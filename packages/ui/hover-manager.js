@@ -158,6 +158,25 @@ export function updateHover(svg, screenX, screenY, state) {
 }
 
 /**
+ * TASK 1051 (BUG-480): hover must never name something the document no longer holds. A Delete (key, glyph / selection, red X, Delete Coincident),
+ * an Undo or a Redo changes the document under a still pointer, and no pointer move follows to re-pick: the renderer kept lighting the geometry
+ * a deleted constraint bound (and an undo restores NEW objects, so the old hovered constraint object is stale too). THE one rule: after the
+ * document changed (input-manager runs it on every history notification: every delete, undo and redo ends one), a hovered constraint / shape /
+ * joint / owner that is no longer in the state is dropped. What is still there stays lit. Derived glyphs (SharedPointCoincident, an offset
+ * relation) are live while their source is (their objects are kept per source, so the identity match holds).
+ */
+export function dropStaleHover(state) {
+    const c = state.hoveredConstraint;
+    if (c && !state.constraints.includes(c)
+        && !sharedPointCoincidents(state.joints, state.shapes).includes(c)
+        && !offsetRelations(state.constraints).includes(c)) state.hoveredConstraint = null;
+    const shapeLive = (id) => state.shapes.some((s) => s && s.id === id);
+    if (state.hoveredShape && !shapeLive(state.hoveredShape)) state.hoveredShape = null;
+    if (state.hoverOwner && !shapeLive(state.hoverOwner)) state.hoverOwner = null;
+    if (state.hoveredJoint && !state.joints.has(state.hoveredJoint)) state.hoveredJoint = null;
+}
+
+/**
  * Clear all hover state
  * Called by tools that take exclusive control (like drawing tools)
  */

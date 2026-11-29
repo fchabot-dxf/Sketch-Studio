@@ -9,7 +9,6 @@
 //
 // The op: { pivot: {x, y}, angle (WORLD radians: the canvas is y-down, so a positive world angle turns CLOCKWISE on screen), scale (> 0) }.
 
-import { CONSTRAINT_TYPES as T } from './constants.js';
 import { shapesInGroup, lockHolder, GROUP_LOCKS } from './group-model.js';
 import { computeGeometryBounds } from './geometry-bounds.js';
 import { constraintOperands } from './creation-placement.js';
@@ -34,13 +33,13 @@ import { registryFacet, constraintType } from './constraint-registry.js'; // TAS
 // TASK 1056: a type declared in #core/constraint-registry.js (parallel, polygon, perpendicular, collinear, horizontal, vertical, coincident; TASK 1060:
 // equal, midpoint, pointOnLine, tangent; TASK 1062: symmetric, circularPattern, rectangularPattern (its directions / spacings: stage C), offset) gives
 // its row there (its `transform` facet), never here.
+// TASK 1063: every type is declared (distance, angle too); a record FORM with another effect gives its own row there (transformRows,
+// transformKey: a horizontal / vertical distance dimension, 'distanceHV').
 export const TRANSFORM_EFFECT = Object.freeze({
-  angle: { rotate: 'keep', scale: 'keep' },
-  distance: { rotate: 'keep', scale: 'scaleValue' },           // aligned, point-to-line, line-to-line, radius, diameter
-  distanceHV: { rotate: 'swapAt90', scale: 'scaleValue' },     // a horizontal / vertical dimension (dimMode)
   ...registryFacet('transform'),
+  ...Object.assign({}, ...Object.values(registryFacet('transformRows'))),
 });
-export const effectKey = (c) => (c.type === T.DISTANCE && (c.dimMode === 'horizontal' || c.dimMode === 'vertical') ? 'distanceHV' : c.type);
+export const effectKey = (c) => { const e = constraintType(c.type); return (e && e.transformKey && e.transformKey(c)) || c.type; };
 
 // THE angle snaps of the rotate handle (degrees): the handle sticks to a multiple of ROTATE_SNAP_DEG within ROTATE_SNAP_MAGNET_DEG of it
 // (a finger has no Shift); Shift snaps to the nearest multiple at any distance.
@@ -153,7 +152,7 @@ export function planGroupTransform(state, gid, op) {
     if (scaling && eff.scale === 'refuse') return { ok: false, reason: `${constraintLabel(c)} inside ${name} cannot scale with it yet` };
     if (rotating && eff.rotate === 'swapAt90' && !driven) {
       if (turns === 1 || turns === 3) swaps.push(c);
-      else if (turns === null) (c.type === T.DISTANCE ? references : removes).push(c);
+      else if (turns === null) (((constraintType(c.type) || {}).dimension || {}).driven ? references : removes).push(c); // TASK 1063: a dimension becomes a reference
     }
     if (scaling && eff.scale === 'scaleValue' && !driven) {
       if (typeof c.expression === 'string' && c.expression) return { ok: false, reason: `the size of ${name} is set by ${constraintLabel(c)} = ${c.expression}: change that value instead` };
@@ -177,12 +176,11 @@ export function transformConfirmText(state, plan) {
 export function applyGroupTransform(state, plan, op, { removals = true } = {}) {
   transformShapes(state, plan.shapeIds, op);
   for (const c of plan.swaps) {
-    const declared = constraintType(c.type); // TASK 1059: the type a quarter turn makes it (#core/constraint-registry.js quarterTurn: H <-> V)
-    if (declared && declared.quarterTurn) c.type = declared.quarterTurn;
-    else if (c.dimMode === 'horizontal' || c.dimMode === 'vertical') {
-      c.dimMode = c.dimMode === 'horizontal' ? 'vertical' : 'horizontal';
-      delete c.dimSign; delete c.dimSignMode; // the engine locks the side again from the turned geometry at the next solve (engine.js)
-    }
+    // TASK 1059: the type a quarter turn makes it (#core/constraint-registry.js quarterTurn: H <-> V); TASK 1063: or its record turned in place
+    // (a horizontal / vertical distance dimension swaps its mode)
+    const turn = (constraintType(c.type) || {}).quarterTurn;
+    if (typeof turn === 'function') turn(c);
+    else if (turn) c.type = turn;
   }
   for (const c of plan.scales) if (Number.isFinite(c.value)) c.value *= op.scale;
   if (!removals) return;

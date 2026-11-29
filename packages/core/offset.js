@@ -815,4 +815,13 @@ export const OFFSET_TYPE = Object.freeze({
   // detached curve is one of its pieces and a curve that stays at the point is another (a copy join OR a source join; Fusion: both remove the
   // Offset relationship)
   dissolvesOnDetach: (c, curveId, stayIds) => Array.isArray(c.shapes) && c.shapes.includes(curveId) && c.shapes.some((id) => stayIds.has(id)),
+
+  // TASK 1063: the dimension facet group (#core/constraint-registry.js dimension; moved verbatim from #core/parameters.js): an offset IS a driving
+  // distance dimension while its distance is dimensioned (task 667: one whose label was deleted has a free distance and is none); it takes any value
+  // but 0 (TASK 690: a negative one puts the offset on the other side); it is never a reference and measures nothing of its own
+  dimension: {
+    kind: 'length',
+    when: (c) => c.dimensioned !== false,
+    valueRefusal: (v) => (!(v !== 0) ? OFFSET_ZERO_REASON : null),
+  },
 });

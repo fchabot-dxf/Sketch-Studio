@@ -3,8 +3,7 @@ import { Definitions, BODY_POINTS } from './definitions.js';
 import { InteractionSolver } from './interaction.js';
 import { SolverConfig } from '../solver-config.js';
 import { getCoincidentJoints } from '../joints.js';
-import { isPointLineDistance, arcSweepInfo } from '../geometry.js';
-import { shapeEndJoints } from '../constraint-forms.js'; // TASK 1056: the joints of a pair of lines, read positionally (one reader)
+import { arcSweepInfo } from '../geometry.js';
 import { rigidBlocks } from '../group-model.js';
 
 // THE declaration of the solver's non-joint unknown (task 515, like Fusion and PlaneGCS): a CIRCLE is one centre joint plus a `radius`,
@@ -668,31 +667,16 @@ export class NewtonSolver {
       // Prefer explicit `c.joints` when present (tests may pass joint-index arrays)
       params.joints = (c.joints || []).map(id => jointIndexMap.get(id));
 
-      // H/V dimension: lock WHICH SIDE b sits on (sign of the projection) on the constraint at first solve, so a drag
-      // across a cannot flip it (same idea as the perpendicular branch lock). Re-locked if the mode changes.
-      if (c.type === 'distance' && (c.dimMode === 'horizontal' || c.dimMode === 'vertical') && params.joints.length === 2 &&
-          typeof params.joints[0] === 'number' && typeof params.joints[1] === 'number') {
-        if (c.dimSign !== 1 && c.dimSign !== -1 || c.dimSignMode !== c.dimMode) {
-          const k = c.dimMode === 'horizontal' ? 0 : 1;
-          const d = densePositions[params.joints[1]*2 + k] - densePositions[params.joints[0]*2 + k];
-          c.dimSign = d < 0 ? -1 : 1;
-          c.dimSignMode = c.dimMode;
-        }
-        params.dimSign = c.dimSign;
-      }
-
-      // Point-to-line dimension: joints [P, A, B] -> the perpendicular distance from P to line AB (the line-line row).
-      if (c.type === 'distance' && isPointLineDistance(c)) params.__lineLine = true;
-
       // TASK 1062: a declared type whose stored record does not name its rows' operands as joints (symmetric: the mirrored pairs and the
-      // symmetry line; offset: its rows; the patterns: one part per row) names them in its Definition (#core/constraint-registry.js
+      // symmetry line; offset: its rows; the patterns: one part per row; TASK 1063: a distance's H / V side lock, its point-to-line row, a
+      // radius's radius operand, a line-line distance's [P, A, B]) names them in its Definition (#core/constraint-registry.js
       // solver.ownOperands): the params fields its rows read, in place of the record's own joints. ctx = this assembly's operand context, with
       // the shape list (the types' ONE operand readers read it: #core/symmetric.js symmetricOperands, #core/offset.js offsetOperands,
       // #core/pattern.js patternOperands). Unresolved -> no rows (the Definition counted none).
       if (typeof def.ownOperands === 'function') Object.assign(params, def.ownOperands(c, operandCtx));
 
-      // Backwards compatibility: many constraints use `joint` + `shape` or `shapes` instead of `joints`.
-      // Synthesize `params.joints` for common shape-backed constraints (angle, distance; a declared type names them in its Definition).
+      // Backwards compatibility: many constraints use `joint` + `shape` or `shapes` instead of `joints`: a declared type names them in its
+      // Definition.
       if ((!params.joints || params.joints.length === 0)) {
         // TASK 1056: a declared type names its operands in its Definition (#core/constraint-registry.js solver.operands: joint ids; TASK 1060:
         // solver.operandParams: the params fields its row reads, e.g. a curve's radius operand: a point-on-line, a midpoint of an arc, a tangent, an
@@ -704,48 +688,12 @@ export class NewtonSolver {
           const o = def.operandParams(c, operandCtx);
           if (o) Object.assign(params, o);
         }
-        // Distance "radius" — {shape, isRadius, value}: a circle's radius unknown (radiusAt), a locked/block circle's constant radius, or an arc's center→rim distance.
-        else if (c.type === 'distance' && c.isRadius && c.shape) {
-          const shape = shapeOf(c.shape);
-          if (this._radiusAt(shape) !== undefined) params.radiusAt = this._radiusAt(shape);
-          else if (shape && shape.type === 'circle' && typeof shape.radius === 'number' && Number.isFinite(shape.radius)) {
-            params.radius = shape.radius;
-          } else if (shape && (shape.type === 'circle' || shape.type === 'arc') && shape.joints && shape.joints.length >= 2) {
-            params.joints = [jointIndexMap.get(shape.joints[0]), jointIndexMap.get(shape.joints[1])];
-          }
-          if (c.isDiameter) params.isDiameter = true;
-        }
-        // Distance line-line — {shapes:[s1,s2], value}: perpendicular distance.
-        // Synthesize as joints = [P, A, B] reusing the point_on_line residual
-        // shifted by `value`. P = s2.joints[0] (one endpoint of line 2);
-        // A,B = s1's endpoints (the reference line). The perpendicular distance
-        // from P to line AB is computed by point_on_line; the distance residual
-        // is that minus the target. Handled below in computeError dispatch.
-        else if (c.type === 'distance' && c.shapes && c.shapes.length === 2) {
-          const s1 = shapeOf(c.shapes[0]);
-          const s2 = shapeOf(c.shapes[1]);
-          if (s1 && s2 && s1.type === 'line' && s2.type === 'line' &&
-              s1.joints && s1.joints.length >= 2 && s2.joints && s2.joints.length >= 1) {
-            const aIdx = jointIndexMap.get(s1.joints[0]);
-            const bIdx = jointIndexMap.get(s1.joints[1]);
-            const pIdx = jointIndexMap.get(s2.joints[0]);
-            if (typeof aIdx === 'number' && typeof bIdx === 'number' && typeof pIdx === 'number') {
-              params.joints = [pIdx, aIdx, bIdx];
-              params.__lineLine = true; // sentinel — distance.computeError checks this
-            }
-          }
-        }
-        else if (c.type === 'angle' && c.shapes && c.shapes.length > 0) {
-          const jointList = shapeEndJoints(c, shapeOf); // #core/constraint-forms.js: the two lines' joints, positionally (TASK 1056 / 1059 / 1060: the operands of parallel, perpendicular, collinear, equal too)
-          // an angle reads its joints POSITIONALLY as [a,b,c,d] (two lines); deduping a shared corner would leave 3 and turn the row into a no-op/NaN.
-          params.joints = jointList.map(id => jointIndexMap.get(id)).filter(idx => typeof idx === 'number');
-        }
       }
 
-      // A radius distance whose shape gives neither a radius unknown nor a centre-rim pair (the shape is missing or has no
-      // radius) has nothing to measure: an EXPLICIT zero row. Definitions.distance would index params.joints[0]/[1] of an empty
-      // array -> positions[NaN] -> NaN, and that NaN poisons the gradient (Algebra.atx) of every column it shares.
-      if (c.type === 'distance' && c.isRadius && params.radiusAt === undefined && typeof params.radius !== 'number' && (!params.joints || params.joints.length < 2)) {
+      // TASK 1063: a row whose operands give it nothing to measure (#core/constraint-registry.js solver.zeroRow: a radius distance whose shape
+      // has neither a radius unknown nor a centre-rim pair) is an EXPLICIT zero row: its Definition would read positions[NaN], and that NaN
+      // poisons the gradient (Algebra.atx) of every column it shares.
+      if (typeof def.zeroRow === 'function' && def.zeroRow(params)) {
         r[row] = 0;
         endRow();
         continue;

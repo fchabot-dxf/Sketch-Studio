@@ -15,11 +15,12 @@
 // Values are quantities { v, L, A } in BASE units (mm, degrees), exactly what expression.js evaluates to.
 // Errors are DATA ({ ok:false, code, message, ... }); nothing here throws on user input.
 
-import { CONSTRAINT_TYPES } from '#core/constants.js';
 import { unitInfo } from '#core/units.js';
 import { lengthText, angleText } from '#core/settings-manager.js';
 import { parseInput, evaluate, canonicalize, dependencies, print, validateName, foldName, functionTable } from '#core/expression.js';
 import { patternValueSlots, patternSlot, patternSlotValue } from '#core/pattern-values.js';
+import { constraintType } from '#core/constraint-registry.js'; // TASK 1063: the dimension types' facet group (#core/constraint-registry.js dimension)
+import { SIZE_REFUSAL, sizeRefusal } from '#core/distance.js'; // TASK 1063: THE length rule, the distance's (re-exported below)
 
 // ── DECLARED DECISIONS (docs/PARAMETERS-DESIGN.md owner table). Each switch is ONE constant. ──
 export const AUTO_NAME_PREFIX = 'd';                  // O22  the automatic dimension name is prefix + number; the number is (highest existing dN) + 1,
@@ -28,27 +29,24 @@ export const PARAMETER_UNITS = ['', 'mm', 'cm', 'in', 'deg', 'rad']; // O18  '' 
 const SAME_VALUE = 1e-9;                              // two values closer than this are the same value (the design's value == evaluate(expression) tolerance)
 
 // TASK 782 / 789 / 789b / 1013 (UX-17b): THE ONE value-domain rule for every dimension kind, shared by previewDimensionInput (canvas edit box +
-// Parameters table), evaluateBoxText (draw-time boxes, fillet, offset) and commitDimensionEdits (solver commit seam).
-export const SIZE_REFUSAL = 'a length must be more than 0';
-/** null, or SIZE_REFUSAL when `v` (a number, base unit) is 0 or less. */
-export const sizeRefusal = (v) => (Number(v) <= 0 ? SIZE_REFUSAL : null);
+// Parameters table), evaluateBoxText (draw-time boxes, fillet, offset) and commitDimensionEdits (solver commit seam). TASK 1063: each kind's rule
+// is its entry's (#core/constraint-registry.js dimension.valueRefusal: the length rule SIZE_REFUSAL of a distance, #core/distance.js; an angle's
+// range, #core/angle.js; an offset's OFFSET_ZERO_REASON, #core/offset.js).
+export { SIZE_REFUSAL, sizeRefusal };
 export const OFFSET_ZERO_REASON = 'an offset distance cannot be 0 (a negative distance puts the offset on the other side)';
 /** null, or the refusal sentence when dimension constraint `c` cannot take `value` (base mm / degrees). */
 export function dimensionValueRefusal(c, value) {
-  if (!c) return null;
-  const v = Number(value);
-  if (c.type === CONSTRAINT_TYPES.ANGLE) {
-    return !(v > 0) ? 'an angle must be more than 0 degrees' : !(v <= 360) ? 'an angle must be at most 360 degrees' : null;
-  }
-  if (c.type === CONSTRAINT_TYPES.OFFSET) return !(v !== 0) ? OFFSET_ZERO_REASON : null;
-  if (c.type === CONSTRAINT_TYPES.DISTANCE) return sizeRefusal(v);
-  return null;
+  const dimension = dimensionOf(c);
+  return dimension ? dimension.valueRefusal(Number(value)) : null;
 }
 
 // ── dimension helpers (the ONE definition of "a dimension" and "a reference dimension") ──
-export const isDimension = (c) => !!c && (c.type === CONSTRAINT_TYPES.DISTANCE || c.type === CONSTRAINT_TYPES.ANGLE || (c.type === CONSTRAINT_TYPES.OFFSET && c.dimensioned !== false));
+// TASK 1063: a dimension type declares its facet group in its entry (#core/constraint-registry.js dimension: a distance, an angle, an offset)
+const dimensionOf = (c) => { const e = c && constraintType(c.type); return e && e.dimension ? e.dimension : null; };
+export const isDimension = (c) => { const d = dimensionOf(c); return !!d && (!d.when || d.when(c)); };
 export const isReferenceDimension = (c) => !!c && !!(c.isDriven || c.driven);
-const dimensionKind = (c) => (c.type === CONSTRAINT_TYPES.ANGLE ? 'angle' : 'length');
+/** The kind of a dimension's value, 'length' or 'angle' (its unit, the boxes' parse, its label's text; anything else: 'length'). */
+export const dimensionKind = (c) => { const d = dimensionOf(c); return d ? d.kind : 'length'; };
 
 // ── the dimension ENTRIES (TASK 694): a dimension constraint, or one value of a sketch pattern ──
 /** Every entry of `constraints` in constraint order: { c, slot } (slot null = the dimension `c`; else that pattern value of `c`). */
@@ -595,7 +593,7 @@ export function quantityText(v, unit, show = 'field') {
   return angleText(v / u.f, { show: show === 'unit' ? 'unit' : 'bare' });
 }
 // the unit a dimension's value is shown in: degrees for an angle, the document unit for a length
-export const dimensionUnit = (c, docUnit) => (c.type === CONSTRAINT_TYPES.ANGLE ? 'deg' : docUnit);
+export const dimensionUnit = (c, docUnit) => (dimensionKind(c) === 'angle' ? 'deg' : docUnit);
 
 // ── the live hint under the dimension box (docs/PARAMETERS-DESIGN.md section E) ──
 // previewDimensionInput(state, c, text, { unit }) → PURE (no solve, nothing touched).

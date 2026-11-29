@@ -5,11 +5,8 @@
 import { dbg } from './debug.js';
 import { CONSTRAINT_TYPES } from './constants.js';
 import { ConstraintManager } from './constraint-manager.js';
-import { SolverConfig } from './solver-config.js';
 import { isDimension, nextDimensionName } from './parameters.js';
-import { angleSectorOf } from './angle-sector.js';
 import { defaultLabelPlacement } from './dim-label.js';
-import { withDimensionState } from './dimension-state.js'; // TASK 1062: THE dimension state (moved verbatim from here; shared with #core/offset.js)
 import { constraintType } from './constraint-registry.js'; // TASK 1056: the declared constraint types (#core/constraint-registry.js)
 
 /**
@@ -35,37 +32,7 @@ export function getConstrainedGeometry(constraint, shapes) {
         const g = declared.geometry(constraint, shapes);
         for (const jid of g.joints) constraintJoints.add(jid);
         for (const sid of g.shapes) constraintShapes.add(sid);
-        return { joints: constraintJoints, shapes: constraintShapes };
     }
-
-    switch (constraint.type) {
-        case CONSTRAINT_TYPES.DISTANCE:
-                if (constraint.joints) {
-                    for (const jid of constraint.joints) constraintJoints.add(jid);
-                    for (const s of shapes) {
-                        if (s.joints && s.joints.some(jid => constraintJoints.has(jid))) {
-                            constraintShapes.add(s.id);
-                        }
-                    }
-                }
-                // Radius-style distance constraints may reference a shape
-                if (constraint.shape) {
-                    constraintShapes.add(constraint.shape);
-                }
-                // Line-Line distance
-                if (constraint.shapes) {
-                    for (const sid of constraint.shapes) constraintShapes.add(sid);
-                }
-            break;
-
-        case CONSTRAINT_TYPES.ANGLE:
-            if (constraint.shapes) {
-                for (const sid of constraint.shapes) constraintShapes.add(sid);
-            }
-            break;
-
-    }
-    
     return { joints: constraintJoints, shapes: constraintShapes };
 }
 
@@ -89,56 +56,8 @@ export function createConstraint(type, params) {
     // TASK 1056: a declared type's stored record is its entry's (#core/constraint-registry.js record)
     const declared = constraintType(type);
     if (declared) return declared.record(params);
-    switch (type) {
-        case CONSTRAINT_TYPES.DISTANCE:
-            // Support both legacy joint-to-joint distance and radius-style distance (shape-based)
-            // Preserve 'isDriven' and optional visual placement fields so import/export round-trips keep
-            // reference dimensions and label placement intact.
-            if (params.isRadius) {
-                if (!params.shape) return null;
-                return withDimensionState({
-                    type: CONSTRAINT_TYPES.DISTANCE,
-                    shape: params.shape,
-                    value: params.value,
-                    offset: Number.isFinite(params.offset) ? params.offset : (SolverConfig.DIMENSION_OFFSET || 30),
-                    isRadius: true
-                }, params);
-            }
-            // Line-Line Distance (Parallel)
-            if (params.shapes && params.shapes.length === 2) {
-                return withDimensionState({
-                    type: CONSTRAINT_TYPES.DISTANCE,
-                    shapes: params.shapes.slice(),
-                    value: params.value,
-                    offset: Number.isFinite(params.offset) ? params.offset : (SolverConfig.DIMENSION_OFFSET || 30)
-                }, params);
-            }
-            if (!params.joints || params.joints.length < 2) return null;
-            return withDimensionState({
-                type: CONSTRAINT_TYPES.DISTANCE,
-                joints: params.joints,
-                value: params.value,
-                offset: Number.isFinite(params.offset) ? params.offset : (SolverConfig.DIMENSION_OFFSET || 30),
-                isRadius: params.isRadius || false
-            }, params);
-        case CONSTRAINT_TYPES.ANGLE: {
-            if (!params.shapes || params.shapes.length !== 2) return null;
-            const angle = withDimensionState({
-                type: CONSTRAINT_TYPES.ANGLE,
-                shapes: params.shapes.slice(),
-                value: params.value,
-                offset: Number.isFinite(params.offset) ? params.offset : (SolverConfig.ANGLE_OFFSET || 40)
-            }, params);
-            // TASK 553: a DRIVING angle measures one stored sector (#core/angle-sector.js), the default when none was given; a reference
-            // measures the sector its label sits in and stores none
-            if (!angle.isDriven) angle.sector = angleSectorOf(params);
-            return angle;
-        }
-
-        default:
-            dbg.warn('app', 'Unknown constraint type:', type);
-            return null;
-    }
+    dbg.warn('app', 'Unknown constraint type:', type);
+    return null;
 }
 
 /**
@@ -149,54 +68,15 @@ export function createConstraint(type, params) {
  * @returns {boolean} True if duplicate exists
  */
 export function hasConstraint(constraints, type, params) {
-    const declared = constraintType(type); // TASK 1056: a declared type's duplicate test is its entry's (#core/constraint-registry.js same)
+    const declared = constraintType(type);
     for (const c of constraints) {
         if (c.type !== type) continue;
-        if (declared) {
-            if (declared.same(c, params)) {
-                dbg.log('constraints', `[hasConstraint] Duplicate found (${type}):`, c);
-                return true;
-            }
-            continue;
-        }
-        
-        switch (type) {
-            case CONSTRAINT_TYPES.DISTANCE:
-                if (params.isRadius && c.isRadius) {
-                    // a REFERENCE radial dimension never blocks a new DRIVING one on the same shape (task 1008, D-13: the same as a shape with none)
-                    if (c.shape && params.shape && c.shape === params.shape) return !((c.isDriven || c.driven) && !(params.isDriven || params.driven));
-                } else if (c.shapes && params.shapes) {
-                    // Line-Line distance check
-                    const [a, b] = c.shapes; const [x, y] = params.shapes;
-                    if ((a === x && b === y) || (a === y && b === x)) {
-                        dbg.log('constraints', '[hasConstraint] Duplicate found (distance shapes):', c);
-                        return true;
-                    }
-                } else if (c.joints && params.joints) {
-                    // legacy joint-based distance duplicate check
-                    const cSet = new Set(c.joints);
-                    if (params.joints.every(j => cSet.has(j)) && params.joints.length === c.joints.length) {
-                        // Check dimMode to allow multiple dimensions (Aligned/Horizontal/Vertical) on same joints
-                        const m1 = c.dimMode || 'aligned';
-                        const m2 = params.dimMode || 'aligned';
-                        if (m1 !== m2) return false;
-
-                        dbg.log('constraints', '[hasConstraint] Duplicate found (distance joints):', c);
-                        return true;
-                    }
-                }
-                break;
-            case CONSTRAINT_TYPES.ANGLE:
-                if (c.shapes && params.shapes) {
-                    const [a,b] = c.shapes; const [x,y] = params.shapes;
-                    if ((a===x && b===y) || (a===y && b===x)) {
-                        dbg.log('constraints', '[hasConstraint] Duplicate found (angle/equal):', c, 'vs params:', params);
-                        return true;
-                    }
-                }
-                break;
-            
-
+        // TASK 1056: a declared type's duplicate test is its entry's (#core/constraint-registry.js same; TASK 1063: null ends the search)
+        const same = declared ? declared.same(c, params) : false;
+        if (same === null) return false;
+        if (same) {
+            dbg.log('constraints', `[hasConstraint] Duplicate found (${type}):`, c);
+            return true;
         }
     }
     

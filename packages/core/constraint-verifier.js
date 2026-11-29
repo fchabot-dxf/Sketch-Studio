@@ -1,87 +1,21 @@
-import { getDist, perpendicularDistance, isPointLineDistance, getLineIntersection } from './geometry.js';
+import { getDist } from './geometry.js';
 import { CONSTRAINT_TYPES } from './constants.js';
 import { constraintReferencesAxis, sceneJoints, sceneShapes } from './reference-lines.js';
-import { angleSectorOf, angleSectorTarget, angleSectorUnderLabel, angleLabelAngle } from './angle-sector.js';
 import { constraintType } from './constraint-registry.js'; // TASK 1056: the declared constraint types (#core/constraint-registry.js)
 import { SolverConfig } from './solver-config.js';
 
-// What a DISTANCE dimension measures in the geometry now (the same convention as its solver row): a radius / diameter, a point-to-line or a
-// line-to-line distance, a joint pair's aligned / horizontal / vertical distance. 0 when its geometry is missing.
-function distanceNow(c, joints, shapes) {
-    let currentDist = 0;
-    if (c.isRadius && c.shape) {
-        const s = shapes.find(sh => sh.id === c.shape);
-        if (s) {
-            if (typeof s.radius === 'number') currentDist = s.radius;
-            else if (s.joints && s.joints.length >= 2) {
-                const center = joints.get(s.joints[0]);
-                const rim = joints.get(s.joints[1]);
-                if (center && rim) currentDist = getDist(center, rim);
-            }
-            if (c.isDiameter) currentDist *= 2;
-        }
-    } else if (isPointLineDistance(c)) {
-        // Point-to-line: the same convention as the solver row (distance.__lineLine) -- |perpendicular distance| from P to line AB.
-        const pt = joints.get(c.joints[0]), a = joints.get(c.joints[1]), b = joints.get(c.joints[2]);
-        if (pt && a && b) currentDist = Math.abs(perpendicularDistance(pt, a, b));
-    } else if (c.shapes && c.shapes.length === 2 && !(c.joints && c.joints.length >= 2)) {
-        // Line-to-line distance: SAME convention as the solver row (solver/engine.js line-line synthesis,
-        // definitions.js distance.__lineLine) -- perpendicular distance from line 2's FIRST endpoint to the
-        // infinite line 1 -- so verifier and solver can never disagree. (Was unmeasured -> currentDist 0 ->
-        // residual == value -> converged=false and the dimension demoted to reference.)
-        const s1 = shapes.find(sh => sh.id === c.shapes[0]);
-        const s2 = shapes.find(sh => sh.id === c.shapes[1]);
-        if (s1 && s2 && s1.joints && s1.joints.length >= 2 && s2.joints && s2.joints.length >= 1) {
-            const a = joints.get(s1.joints[0]), b = joints.get(s1.joints[1]), pt = joints.get(s2.joints[0]);
-            if (a && b && pt) currentDist = Math.abs(perpendicularDistance(pt, a, b));
-        }
-    } else if (c.joints && c.joints.length >= 2) {
-        const j1 = joints.get(c.joints[0]);
-        const j2 = joints.get(c.joints[1]);
-        if (j1 && j2) {
-            if (c.dimMode === 'horizontal') currentDist = Math.abs(j2.x - j1.x);
-            else if (c.dimMode === 'vertical') currentDist = Math.abs(j2.y - j1.y);
-            else currentDist = getDist(j1, j2);
-        }
-    }
-    return currentDist;
-}
-
 /**
  * TASK 789: the value a dimension shows NOW, read from the geometry (what its canvas label shows while it is a reference): a DISTANCE its
- * measurement (distanceNow), an ANGLE between two lines the sector of at most 180 degrees under its label (#core/angle-sector.js, the reference
- * rule). null when it cannot be measured (parallel lines, missing geometry, another type). The Parameters table reads it for a reference row
+ * measurement (#core/distance.js), an ANGLE between two lines the sector of at most 180 degrees under its label (#core/angle.js
+ * measureAngleDimension, the reference rule). null when it cannot be measured (parallel lines, missing geometry, another type). The Parameters table reads it for a reference row
  * after every solve, so a drag shows there as on the canvas.
  */
 export function measureDimension(c, joints, shapes) {
     if (!c) return null;
-    if (c.type === CONSTRAINT_TYPES.ANGLE) { const m = measureAngleDimension(c, joints, shapes); return m && !m.parallel ? m.value : null; }
-    if (constraintReferencesAxis(c)) { joints = sceneJoints(joints); shapes = sceneShapes(shapes); }
-    if (c.type === CONSTRAINT_TYPES.DISTANCE) return distanceNow(c, joints, shapes);
-    return null;
-}
-
-/**
- * TASK 1006 (D-4): what an ANGLE dimension between two lines measures NOW, an axis resolved in the scene: { value, sector, parallel }. Two lines
- * that meet: the sector of at most 180 degrees under its label (#core/angle-sector.js, the reference rule), its span the value (measureDimension's).
- * Parallel lines have no sector: the angle between the directions (0 or 180), the CCW sector from line 1's direction, parallel: true. null when
- * its geometry is missing. A reference made Driving (#core/dimension-seams.js toggleDriving) takes this value AND sector, so nothing moves.
- */
-export function measureAngleDimension(c, joints, shapes) {
-    if (!c || c.type !== CONSTRAINT_TYPES.ANGLE || !Array.isArray(c.shapes) || c.shapes.length !== 2) return null;
-    if (constraintReferencesAxis(c)) { joints = sceneJoints(joints); shapes = sceneShapes(shapes); }
-    const [s1, s2] = c.shapes.map((id) => shapes.find((sh) => sh.id === id));
-    if (!s1 || !s2 || !s1.joints || !s2.joints) return null;
-    const [a, b, p, q] = [s1.joints[0], s1.joints[1], s2.joints[0], s2.joints[1]].map((id) => joints.get(id));
-    if (!a || !b || !p || !q) return null;
-    const d1 = Math.atan2(b.y - a.y, b.x - a.x), d2 = Math.atan2(q.y - p.y, q.x - p.x);
-    const int = getLineIntersection(a, b, p, q);
-    if (!int) {
-        const v = Math.abs((d1 - d2) * 180 / Math.PI);
-        return { value: v > 180 ? 360 - v : v, sector: angleSectorOf(null), parallel: true };
-    }
-    const ch = angleSectorUnderLabel(d1, d2, angleLabelAngle(c, int, d1, d2));
-    return { value: ch.value, sector: ch.sector, parallel: false };
+    // TASK 1063: what the dimension measures is its entry's (#core/constraint-registry.js dimension.measured: a distance, an angle)
+    const dimension = (constraintType(c.type) || {}).dimension;
+    const m = dimension && dimension.measured ? dimension.measured(c, joints, shapes) : null;
+    return m && !m.parallel ? m.value : null;
 }
 
 export function measureResidual(c, joints, shapes) {
@@ -93,41 +27,7 @@ export function measureResidual(c, joints, shapes) {
     const declared = constraintType(c.type);
     if (declared) return declared.residual(c, joints, shapes);
 
-    switch (c.type) {
-        case CONSTRAINT_TYPES.DISTANCE:
-            return Math.abs(distanceNow(c, joints, shapes) - (c.value || 0));
-
-        case CONSTRAINT_TYPES.ANGLE: {
-            // EXACTLY the solver's zero set (definitions.js angle): the CCW angle theta from u to v equals the measured sector's target
-            // alpha (angle-sector.js angleSectorTarget: turn * value + 180 when the sector uses opposite rays) MODULO 360 (task 553: the
-            // opposite pose theta = alpha + 180 is no longer a solution). Reported as an angular error in radians (|d|, d = theta - alpha
-            // wrapped to (-pi, pi]) so VERIFIER_TOLERANCE keeps meaning "radians".
-            let a, b, p, q;
-            if (c.joints && c.joints.length >= 4) {
-                a = joints.get(c.joints[0]); b = joints.get(c.joints[1]); p = joints.get(c.joints[2]); q = joints.get(c.joints[3]);
-            } else {
-                if (!c.shapes || c.shapes.length < 2) return 0;
-                const s1 = shapes.find(s => s.id === c.shapes[0]);
-                const s2 = shapes.find(s => s.id === c.shapes[1]);
-                if (!s1 || !s2 || s1.type !== 'line' || s2.type !== 'line') return 0;
-                a = joints.get(s1.joints[0]); b = joints.get(s1.joints[1]);
-                p = joints.get(s2.joints[0]); q = joints.get(s2.joints[1]);
-            }
-            if (!a || !b || !p || !q) return 0;
-            const ux = b.x - a.x, uy = b.y - a.y, vx = q.x - p.x, vy = q.y - p.y;
-            // A zero-length line has NO angle: the solver row (|u||v| sin(theta - t)) is 0 there, so a solve may collapse a line and look
-            // satisfied. That is not an angle at all: report the largest angular error so such a solve never counts as converged.
-            if (Math.hypot(ux, uy) < 1e-12 || Math.hypot(vx, vy) < 1e-12) return Math.PI / 2;
-            const theta = Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy);
-            let d = theta - angleSectorTarget(angleSectorOf(c), c.value);
-            while (d <= -Math.PI) d += 2 * Math.PI;
-            while (d > Math.PI) d -= 2 * Math.PI;
-            return Math.abs(d);
-        }
-
-        default:
-            return 0;
-    }
+    return 0;
 }
 
 // ---- Degenerate collapse (task 521): no constraint is satisfied by shrinking a shape to a point. ONE shared check, used by every

@@ -66,7 +66,7 @@ import { inertEntities, inActiveSketch } from './sketch-model.js';
 import { isReferenceJointId } from './reference-lines.js';
 import { SolverConfig } from './solver-config.js';
 import { patternSlotTexts } from './pattern-values.js';
-import { namePatternValues } from './parameters.js';
+import { namePatternValues } from './dimension-names.js'; // TASK 1063: a leaf (this entry module must not import #core/parameters.js)
 import { copyGroups, dropEmptyGroups } from './group-model.js'; // TASK 756: a copy of a whole user group is a group
 import { getDist } from './geometry.js';
 import { addGrad } from './solver/grad.js';

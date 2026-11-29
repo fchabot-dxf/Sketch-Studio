@@ -1,8 +1,7 @@
 import { getDist } from './geometry.js';
 import { CONSTRAINT_TYPES } from './constants.js';
 import { constraintReferencesAxis, sceneJoints, sceneShapes } from './reference-lines.js';
-import { constraintType } from './constraint-registry.js'; // TASK 1056: the declared constraint types (#core/constraint-registry.js)
-import { dimensionOf } from './dimension-types.js'; // TASK 1063: the dimension facet groups (dimension.measured)
+import { constraintType, dimensionOf } from './constraint-registry.js'; // TASK 1056: the declared constraint types (#core/constraint-registry.js; TASK 1063: dimensionOf)
 import { SolverConfig } from './solver-config.js';
 
 /**

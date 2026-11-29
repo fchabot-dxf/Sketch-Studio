@@ -8,8 +8,7 @@ import { measureResidual, measureShapeSizes, findCollapsedShape, withIndefiniteA
 import { arcSweepMidpoint } from './geometry.js';
 import { snapshotSolverState, restoreSolverState } from './solver/engine.js';
 import { placeForCreation as placeByTable, constraintOperands } from './creation-placement.js';
-import { dimensionOf } from './dimension-types.js'; // TASK 1063: the dimension facet groups (heldBy, driven)
-import { constraintType, registryTypesWith } from './constraint-registry.js'; // TASK 1056: the declared constraint types (#core/constraint-registry.js)
+import { constraintType, registryTypesWith, dimensionOf } from './constraint-registry.js'; // TASK 1056: the declared constraint types (#core/constraint-registry.js)
 import { curveRefusal } from './curve-kinds.js'; // TASK 762: a point held on a curve kind that cannot hold one
 import { textConstraintRefusal } from './text.js'; // TASK 845: only a text's anchor point takes a constraint
 

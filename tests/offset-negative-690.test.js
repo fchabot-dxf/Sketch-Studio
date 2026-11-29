@@ -12,8 +12,9 @@
 import assert from 'node:assert';
 import * as L from './harness/audit/lib.js';
 import {
-  offsetChainOf, offsetSideAt, applyOffset, parseOffsetDistance, offsetSideAndDistance, offsetValueRefusal, OFFSET_ZERO_REASON
+  offsetChainOf, offsetSideAt, applyOffset, offsetSideAndDistance, offsetValueRefusal, OFFSET_ZERO_REASON
 } from '#core/offset.js';
+import { parseOffsetDistance } from '#core/offset-text.js'; // TASK 1063: moved from #core/offset.js
 import { previewDimensionInput, planChange } from '#core/parameters.js';
 import { applyParameterChange } from '#core/dimension-seams.js';
 import { deleteConstraints } from '#core/delete-manager.js';

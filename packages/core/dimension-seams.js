@@ -8,7 +8,7 @@
 import { SolverConfig } from '#core/solver-config.js';
 import { CONSTRAINT_TYPES } from '#core/constants.js';
 import { measureShapeSizes, findCollapsedShape, withIndefiniteArticle } from '#core/constraint-verifier.js';
-import { dimensionOf } from '#core/dimension-types.js'; // TASK 1063: the dimension facet groups (#core/constraint-registry.js dimension)
+import { dimensionOf } from '#core/constraint-registry.js'; // TASK 1063: the dimension facet group (#core/constraint-registry.js dimension)
 import { seedFilletForRadius, filletHasCollapsedLine, filletLines, isLiveFillet, equalFilletArcs } from '#core/fillet.js';
 import { snapshotSolverState, restoreSolverState } from '#core/solver/engine.js';
 import { ConstraintManager } from '#core/constraint-manager.js';

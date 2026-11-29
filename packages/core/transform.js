@@ -18,8 +18,7 @@ import { measureResidual } from './constraint-verifier.js';
 import { snapshotSolverState, restoreSolverState } from './solver/engine.js';
 import { SolverConfig } from './solver-config.js';
 import { transformText } from './text.js'; // TASK 845: a text's baseline turns and its size scales with its group
-import { dimensionOf } from './dimension-types.js'; // TASK 1063: the dimension facet groups (driven)
-import { registryFacet, constraintType } from './constraint-registry.js'; // TASK 1056: the declared constraint types' rows (their `transform` facet; TASK 1059: and `quarterTurn`)
+import { registryFacet, constraintType, dimensionOf } from './constraint-registry.js'; // TASK 1056: the declared constraint types' rows (their `transform` facet; TASK 1059: and `quarterTurn`)
 
 // THE effect of a rotate / a uniform scale on a constraint whose operands are ALL inside the group (design audit section 2.2, approved),
 // as data. Row key = effectKey(c).

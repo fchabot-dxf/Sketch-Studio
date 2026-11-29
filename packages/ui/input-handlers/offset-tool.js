@@ -10,7 +10,7 @@
 // as the fillet's) sits at #core/offset.js offsetHandleAnchor, pointing the way the distance grows; dragging it (mouse or finger, ONE path)
 // sets the distance live through the SAME state as typing (_open.d, written into the box). Dragging it across the source FLIPS the side (the
 // offset follows the pointer to the other side of the curve); a distance too small to show in the box (< 0.01 mm) is held at 0.01 mm.
-// TASK 690: the box takes a SIGNED distance (#core/offset.js parseOffsetDistance): a negative one puts the offset on the OTHER side of the source
+// TASK 690: the box takes a SIGNED distance (#core/offset-text.js parseOffsetDistance): a negative one puts the offset on the OTHER side of the source
 // at |value| (offsetSideAndDistance, the core's one negative rule), the same flip the arrow drag makes; 0 is refused. _open.side is the side the
 // pointer / the last press picked, _open.d the signed distance in the box: the offset shown and applied is offsetSideAndDistance(side, d), and
 // applyOffset gets the pointer's side and the SIGNED value (task 710): the new offset dimension holds the value as typed (-5 shows -5), exactly what editing a dimension to -5 gives.
@@ -18,9 +18,10 @@ import { screenToWorld, worldToScreen, getZoomFactor } from '#ui/coords.js';
 import { snapBoostFor } from '#ui/snap-detection.js';
 import { dragArrowSvg, dragArrowHit } from '#ui/drag-arrow-handle.js';
 import {
-  offsetChainOf, offsetChainGeometry, offsetSideAt, offsetHandleAnchor, offsetArcSpan, applyOffset, defaultOffsetDistance, parseOffsetDistance,
-  evaluateOffsetDistance, offsetSideAndDistance, offsetDistanceRefusal, OFFSET_UNDO_LABEL
+  offsetChainOf, offsetChainGeometry, offsetSideAt, offsetHandleAnchor, offsetArcSpan, applyOffset, defaultOffsetDistance,
+  offsetSideAndDistance, offsetDistanceRefusal, OFFSET_UNDO_LABEL
 } from '#core/offset.js';
+import { parseOffsetDistance, evaluateOffsetDistance } from '#core/offset-text.js'; // TASK 1063: the box's text (moved from #core/offset.js)
 import { arcSweepInfo } from '#core/geometry.js';
 import { inertEntities, activeSketchPick } from '#core/sketch-model.js';
 import { docUnit, lengthText } from '#core/settings-manager.js';

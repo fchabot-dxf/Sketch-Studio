@@ -44,7 +44,7 @@ import { hasConstraint } from '#core/constraints.js';
 import { measureDimension } from '#core/constraint-verifier.js';
 import { isDimension, dimensionKind, dimensionUnit, dimensionValueRefusal, SIZE_REFUSAL } from '#core/parameters.js';
 import { isDimensionDetermined, toggleDriving } from '#core/dimension-seams.js';
-import { DIMENSION_GROUPS, dimensionOf, OFFSET_DIMENSION } from '#core/dimension-types.js';
+import { dimensionOf } from '#core/constraint-registry.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let checks = 0;
@@ -261,11 +261,14 @@ ok(ConstraintManager.validateParams('equal', { shapes: ['1', '2'] }) && Constrai
 
 // TASK 1063: the dimension family's facets, read by their consumers
 {
-  // the leaf index of the dimension groups IS the entries' facet (the same objects, the same types): a new dimension type joins both
-  const fromEntries = registryFacet('dimension');
-  ok(JSON.stringify(Object.keys(DIMENSION_GROUPS).sort()) === JSON.stringify(Object.keys(fromEntries).sort()) && Object.keys(fromEntries).every((t) => DIMENSION_GROUPS[t] === fromEntries[t])
-    && OFFSET_TYPE.dimension === OFFSET_DIMENSION && dimensionOf({ type: 'angle' }) === ANGLE_TYPE.dimension && dimensionOf({ type: 'parallel' }) === null && dimensionOf({ type: 'constructor' }) === null,
-    'B: #core/dimension-types.js DIMENSION_GROUPS = registryFacet(\'dimension\') (the same group objects: distance, angle, offset)');
+  // the ONE accessor of the dimension group (the entry's facet), and the import rule that keeps it possible: no ENTRY module imports
+  // #core/parameters.js (it reads the registry: registry -> offset -> parameters -> registry was a cycle, 'Cannot access OFFSET_TYPE before
+  // initialization'); the entries name with the leaf #core/dimension-names.js, the Offset box's text lives in #core/offset-text.js
+  ok(dimensionOf({ type: 'angle' }) === ANGLE_TYPE.dimension && dimensionOf({ type: 'distance' }) === DISTANCE_TYPE.dimension && dimensionOf({ type: 'offset' }) === OFFSET_TYPE.dimension
+    && dimensionOf({ type: 'parallel' }) === null && dimensionOf({ type: 'constructor' }) === null && dimensionOf(null) === null && dimensionOf(5) === null, 'B: dimensionOf(c) = the entry\'s dimension group (none: null)');
+  const importsOf = (rel) => [...fs.readFileSync(path.join(ROOT, rel), 'utf8').matchAll(/^\s*(?:import|export)\b[^'";]*?from\s+['"]([^'"]+)['"]/gm)].map((m) => m[1]);
+  for (const rel of ['packages/core/offset.js', 'packages/core/pattern.js', 'packages/core/distance.js', 'packages/core/angle.js', 'packages/core/dimension-names.js'])
+    ok(!importsOf(rel).some((f) => /(^|\/)parameters\.js$/.test(f)), `B: ${rel} does not import #core/parameters.js (the import cycle through the registry)`);
   const t0 = { type: 'distance', joints: ['a', 'b'] };
   ok(TRANSFORM_EFFECT.distanceHV === DISTANCE_TYPE.transformRows.distanceHV && effectKey({ ...t0, dimMode: 'vertical' }) === 'distanceHV' && effectKey(t0) === 'distance', 'B: an H / V distance takes its own transform row (transformRows, transformKey)');
   ok(ConstraintManager.validateParams('distance', { joints: ['a', 'b'] }) && ConstraintManager.validateParams('distance', { joints: ['p', 'a', 'b'] }) && ConstraintManager.validateParams('distance', { shape: 'C', isRadius: true })

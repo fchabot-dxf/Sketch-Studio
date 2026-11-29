@@ -10,7 +10,7 @@ import { showNotification } from '#ui/notification-manager.js';
 import { CONSTRAINT_TYPES, TOOL_MODES, SLOT_MODES } from '#core/constants.js';
 import { makeArc } from '#core/shapes.js';
 import { parseFilletRadius } from '#core/fillet.js';
-import { parseOffsetDistance } from '#core/offset.js';
+import { parseOffsetDistance } from '#core/offset-text.js'; // TASK 1063: moved from #core/offset.js
 import * as ops from '#core/tool-ops.js';
 
 await loadGlyphSheetFromDisk();

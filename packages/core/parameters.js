@@ -19,21 +19,22 @@ import { unitInfo } from '#core/units.js';
 import { lengthText, angleText } from '#core/settings-manager.js';
 import { parseInput, evaluate, canonicalize, dependencies, print, validateName, foldName, functionTable } from '#core/expression.js';
 import { patternValueSlots, patternSlot, patternSlotValue } from '#core/pattern-values.js';
-import { dimensionOf, OFFSET_ZERO_REASON } from '#core/dimension-types.js'; // TASK 1063: the dimension facet groups' leaf index (not the registry: its entries offset.js / pattern.js import this module)
+import { dimensionOf } from '#core/constraint-registry.js'; // TASK 1063: the dimension facet group of a type's entry (#core/constraint-registry.js dimension)
+import { OFFSET_ZERO_REASON } from '#core/offset.js'; // TASK 1063: the offset's zero rule, its entry's (re-exported below)
+import { AUTO_NAME_PREFIX, nextDimensionName, namePatternValues } from '#core/dimension-names.js'; // TASK 1063: THE automatic names (a leaf: the entries offset.js / pattern.js name with it; re-exported below)
 import { SIZE_REFUSAL, sizeRefusal } from '#core/distance.js'; // TASK 1063: THE length rule, the distance's (re-exported below)
 
 // ── DECLARED DECISIONS (docs/PARAMETERS-DESIGN.md owner table). Each switch is ONE constant. ──
-export const AUTO_NAME_PREFIX = 'd';                  // O22  the automatic dimension name is prefix + number; the number is (highest existing dN) + 1,
-                                                      //      derived from the constraints, nothing stored, so a number may be reused after the highest is deleted
 export const PARAMETER_UNITS = ['', 'mm', 'cm', 'in', 'deg', 'rad']; // O18  '' = unitless (a count); the rest are the UNIT_TABLE entries
 const SAME_VALUE = 1e-9;                              // two values closer than this are the same value (the design's value == evaluate(expression) tolerance)
 
 // TASK 782 / 789 / 789b / 1013 (UX-17b): THE ONE value-domain rule for every dimension kind, shared by previewDimensionInput (canvas edit box +
 // Parameters table), evaluateBoxText (draw-time boxes, fillet, offset) and commitDimensionEdits (solver commit seam). TASK 1063: each kind's rule
 // is its entry's (#core/constraint-registry.js dimension.valueRefusal: the length rule SIZE_REFUSAL of a distance, #core/distance.js; an angle's
-// range, #core/angle.js; an offset's OFFSET_ZERO_REASON, #core/dimension-types.js).
+// range, #core/angle.js; an offset's OFFSET_ZERO_REASON, #core/offset.js).
 export { SIZE_REFUSAL, sizeRefusal };
 export { OFFSET_ZERO_REASON };
+export { AUTO_NAME_PREFIX, nextDimensionName, namePatternValues };
 /** null, or the refusal sentence when dimension constraint `c` cannot take `value` (base mm / degrees). */
 export function dimensionValueRefusal(c, value) {
   const dimension = dimensionOf(c);
@@ -42,7 +43,7 @@ export function dimensionValueRefusal(c, value) {
 
 // ── dimension helpers (the ONE definition of "a dimension" and "a reference dimension") ──
 // TASK 1063: a dimension type declares its facet group in its entry (#core/constraint-registry.js dimension: a distance, an angle, an offset),
-// read through the leaf index #core/dimension-types.js dimensionOf
+// read through the registry's dimensionOf
 export const isDimension = (c) => { const d = dimensionOf(c); return !!d && (!d.when || d.when(c)); };
 export const isReferenceDimension = (c) => !!c && !!(c.isDriven || c.driven);
 /** The kind of a dimension's value, 'length' or 'angle' (its unit, the boxes' parse, its label's text; anything else: 'length'). */
@@ -87,38 +88,6 @@ export function writeEntry(e, { name, expression }) {
   if (Object.keys(ex).length) e.c.expressions = ex; else delete e.c.expressions;
 }
 
-// nextDimensionName(constraints, parameters) → 'd' + (highest dN among the constraints' names, their pattern values' names and the parameters'
-// names + 1)  (O22). TASK 709: `parameters` (the document's list) holds the KEPT values of deleted dimensions (O10): a new dimension never takes one.
-export function nextDimensionName(constraints, parameters = []) {
-  let highest = 0;
-  const re = new RegExp(`^${AUTO_NAME_PREFIX}(\\d+)$`);
-  const see = (name) => { const m = typeof name === 'string' ? re.exec(name) : null; if (m) highest = Math.max(highest, parseInt(m[1], 10)); };
-  for (const p of parameters || []) if (p) see(p.name);
-  for (const c of constraints || []) {
-    if (!c) continue;
-    see(c.name);
-    for (const s of patternValueSlots(c)) see(c.names && c.names[s.slot]);
-  }
-  return `${AUTO_NAME_PREFIX}${highest + 1}`;
-}
-/**
- * TASK 694: give every value of the pattern `c` that has no name the next automatic one (O22), in declared order (Fusion's: quantity one / two,
- * distance one / two; quantity, total angle). `constraints` = the document's (with or without `c`). The ONE naming of pattern values: a new
- * pattern (#core/pattern.js applyPattern), a loaded document's patterns saved before task 694 (#core/document.js, after every constraint is
- * loaded, so a name is never one a later constraint of the file carries) and a pasted pattern (#ui/clipboard.js). `parameters` = the document's
- * list (task 709: a kept value's name is taken). → the names given.
- */
-export function namePatternValues(constraints, c, parameters = []) {
-  const given = [];
-  const all = (constraints || []).includes(c) ? constraints : [...(constraints || []), c];
-  for (const s of patternValueSlots(c)) {
-    if (c.names && c.names[s.slot]) continue;
-    const name = nextDimensionName(all, parameters);
-    c.names = { ...(c.names || {}), [s.slot]: name };
-    given.push(name);
-  }
-  return given;
-}
 
 // ── the ONE copy / restore of the parameter list (document save/load, undo snapshot, cancelUndoGroup all use these) ──
 export function cloneParameters(list) {

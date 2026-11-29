@@ -127,8 +127,8 @@
 //                 chain the split separates, a pattern whose source curve is detached)
 //   TASK 1063, the DIMENSION family (distance, angle, the offset's distance):
 //   dimension     optional: the type is a DIMENSION (a named value the parameters read; #core/parameters.js isDimension); its facet group, read
-//                 through the leaf index #core/dimension-types.js dimensionOf (parameters.js is imported by entries of this index: it cannot
-//                 read the index itself), the same object as the entry's:
+//                 through dimensionOf(c) here (no entry module imports #core/parameters.js, which reads it: #core/dimension-names.js,
+//                 #core/offset-text.js):
 //                   kind          'length' | 'angle': the kind of its value (#core/parameters.js dimensionKind: its unit, the boxes' parse, the
 //                                 labels' text, the parameter table)
 //                   when(c)       optional: this record is a dimension now (an offset whose distance is free is not); absent: always
@@ -189,6 +189,9 @@ export function registryFacet(facet, pick = (v) => v) {
   for (const e of Object.values(CONSTRAINT_REGISTRY)) if (e[facet] !== undefined) out[e.type] = pick(e[facet]);
   return out;
 }
+
+/** TASK 1063: the dimension facet group of constraint `c`'s type (its entry's `dimension`), or null: the ONE accessor of every dimension reader. */
+export const dimensionOf = (c) => { const e = c ? constraintType(c.type) : null; return e && e.dimension ? e.dimension : null; };
 
 /** The declared types whose facet `facet` is true (a set such as the ConstraintManager's STRUCTURAL_TYPES). */
 export const registryTypesWith = (facet) => Object.values(CONSTRAINT_REGISTRY).filter((e) => e[facet] === true).map((e) => e.type);

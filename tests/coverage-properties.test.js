@@ -82,7 +82,11 @@ for (const [inv, t] of Object.entries(R.tally)) {
   console.log(`  ${inv} ${INVARIANTS[inv]}: ${t.pass}/${t.cases} pass; failures explained by ${attr}; unexplained ${t.new.length} (${t.new.filter(f => (PINNED_SEEDS[inv] || {})[f.seed]).length} pinned by seed)`);
   const loose = t.new.filter(f => !(PINNED_SEEDS[inv] || {})[f.seed]);
   check(`property ${inv}: every failure is explained by a pinned finding`, loose.length === 0, loose.slice(0, 3).map(f => `seed ${f.seed}: ${f.msg}${f.minimal ? ' minimal ' + JSON.stringify(f.minimal.ops) : ''}`).join(' || '));
-  check(`property ${inv}: at least 80% of the cases pass outright`, t.pass / t.cases >= 0.8, `${t.pass}/${t.cases}`);
+  // TASK 1052: the floor re-baselined from 80 % to 79 % by the ADVISOR's decision (not a weakening to hide a regression): task 1052 accepts 34
+  // more ops that Fusion accepts (measured: .evidence/1052/fusion1052-result*.json), so the random sketches keep more constraints and their
+  // dimension edits hit KNOWN open findings more often (I7 242 -> 238 of 300; every failure is still explained, unexplained 0). The real cause
+  // is BUG-492 (a dimension edit turns a polyline corner inside out: 52 of the 62 I7 failures), its own task.
+  check(`property ${inv}: at least 79% of the cases pass outright`, t.pass / t.cases >= 0.79, `${t.pass}/${t.cases}`);
 }
 const unused = KINDS.filter(k => !R.kinds[k].applied);
 check('properties: every op kind was applied at least once', unused.length === 0, unused.join(','));

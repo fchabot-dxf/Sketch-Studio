@@ -1,6 +1,11 @@
 // packages/core/offset.js - task 650: OFFSET, like Fusion's Sketch > Create > Offset (here in the Modify group, owner ruling). PURE (no DOM).
 // The Offset tool (packages/ui/input-handlers/offset-tool.js) calls it; the solver (solver/engine.js + solver/definitions.js), the verifier and
 // the dimension label read a stored offset constraint through offsetOperands / offsetRowValues here, the ONE reader of the record.
+// TASK 1062: the type DECLARED ONCE, its entry OFFSET_TYPE (end of this file, read through #core/constraint-registry.js, the entry shape documented
+// there): the stored record, the solver rows (moved verbatim from solver/definitions.js) and their operands (moved verbatim from engine.js), the
+// verifier, the transform effect, and the delete / split rules of task 1046 (offsetsAfterDelete, the label's free distance, the dissolve). Its
+// DIMENSION facets (value, name, label placement, the edit's giver: dim-label.js, dimension-seams.js, parameters.js, the renderer's dimension, the
+// creation placement's editGiver) are the dimension family's (phase 2e); its relation GLYPH is derived (OFFSET_RELATION, below).
 //
 // FUSION (advisor-verified with the Fusion API, task 650): sketch.offset(chain, directionPoint, distance) on a chain of a 40 mm line, a 30 mm line
 // and an R10 quarter arc, 5 mm inward, gave 3 new curves JOINED end to end (lines 35 and 25 mm, an R5 arc), ONE OffsetConstraint and ONE driving
@@ -62,12 +67,15 @@
 //   n vertices need their n T rows, so no set of n offset rows reaches full rank; the solver's least squares takes a consistent redundant row).
 // Undo is the caller's (the tool wraps applyOffset in recordConstraintStep: ONE undo step). Refusals are data: { ok: false, reason }.
 import { CONSTRAINT_TYPES } from './constants.js';
-import { arcSweepInfo } from './geometry.js';
+import { arcSweepInfo, getDist } from './geometry.js';
 import { buildNodeMap, curveEnds, findConnectedChain } from './loop-finder.js';
 import { makeArc } from './shapes.js';
 import { newJointId, newShapeId } from './shape-id.js';
 import { nextDimensionName, evaluateBoxText, OFFSET_ZERO_REASON } from './parameters.js';
 import { SolverConfig } from './solver-config.js';
+import { withDimensionState } from './dimension-state.js'; // TASK 1062: THE dimension state (the record: an offset is a distance dimension too)
+import { addGrad } from './solver/grad.js';
+import { radiusValue, addRadiusDerivative } from './solver/radius-operand.js';
 import { inActiveSketch } from './sketch-model.js';
 export { OFFSET_ZERO_REASON };
 // (No import of ./constraints.js: the solver reads this module, and constraints.js -> constraint-manager.js -> creation-placement.js imports the
@@ -676,3 +684,135 @@ export function offsetDimensionEnds(c, joints, shapes) {
   }
   return { j1: { x: C.x + R * Math.cos(ang), y: C.y + R * Math.sin(ang) }, j2: { x: C.x + Ro * Math.cos(ang), y: C.y + Ro * Math.sin(ang) } };
 }
+
+// ---------------------------------------------------------------------------------------------------------- the declared type
+export const OFFSET_TYPE = Object.freeze({
+  type: CONSTRAINT_TYPES.OFFSET,
+  // no name of its own (as before task 1062: the notices name it by its type id; ONE label per type is phase 2f, a visible text change), no
+  // Design panel slot (its row takes the panel's fallback), not structural (a conflict makes it driven), no params test (the ConstraintManager
+  // path refuses it: the Offset tool makes it with its own new geometry)
+  label: CONSTRAINT_TYPES.OFFSET,
+  structural: false,
+
+  // task 650: the stored form is offsetConstraintRecord's, plus the dimension state (moved verbatim from constraints.js createConstraint)
+  record: (params) => {
+    const rec = offsetConstraintRecord(params);
+    return rec ? withDimensionState(rec, params) : null;
+  },
+  // no duplicate test (as before task 1062: each Offset makes new copies, so no stored offset is the one params describe)
+  same: () => false,
+  // task 650: the source pieces and their offset pieces (TASK 1046: a deleted piece is null) (moved verbatim from constraints.js
+  // getConstrainedGeometry)
+  geometry: (c) => ({ joints: [], shapes: (c.shapes || []).filter((sid) => sid != null) }),
+
+  // Offset (task 650, #core/offset.js): params.offsetRows = the stored constraint's rows (offsetOperands) with dense joint indices and, for a
+  // radius, the radius operand { at, radius, rim, centre } (engine.js); params.value = the distance d, or params.dAt when the distance
+  // is a free scalar unknown (dimensioned === false). The VALUES come from the one formula,
+  // #core/offset.js offsetRowValues (the verifier reads the same); the derivatives are here, every operand taking part (a free source moves too).
+  solver: {
+    rows: (c, shapes) => offsetRowCount(c, shapes),
+    scalarUnknown: (c, shapes) => !!c && c.dimensioned === false && offsetRowCount(c, shapes) > 0,
+    validScalar: (v) => Number.isFinite(v) && v > 0,
+    computeError: (params, positions) => offsetRowValues(params.offsetRows || [],
+      params.dAt !== undefined ? positions[params.dAt] : (Number(params.value) || 0),
+      (i) => ({ x: positions[i*2], y: positions[i*2+1] }), (o) => radiusValue(positions, o.at, o.radius, o.rim, o.centre)),
+    computeJacobian: (params, positions, outRows) => {
+      const X = (i) => positions[i*2], Y = (i) => positions[i*2+1];
+      const dCol = params.dAt;
+      let k = 0;
+      for (const r of (params.offsetRows || [])) {
+        if (r.k === 'cen') {
+          addGrad(outRows[k], r.a, 1, 0); addGrad(outRows[k], r.b, -1, 0);
+          addGrad(outRows[k + 1], r.a, 0, 1); addGrad(outRows[k + 1], r.b, 0, -1);
+          k += 2; continue;
+        }
+        const row = outRows[k++];
+        if (r.k === 'rad') {
+          addRadiusDerivative(row, positions, 1, r.off.at, r.off.rim, r.off.centre);
+          addRadiusDerivative(row, positions, -1, r.src.at, r.src.rim, r.src.centre);
+          if (dCol !== undefined) row[dCol] += -r.sign;
+        } else if (r.k === 'nl') {
+          // (q - a) x u / |u|, u = b - a: point_on_line's full derivative
+          const ux = X(r.b) - X(r.a), uy = Y(r.b) - Y(r.a), wx = X(r.q) - X(r.a), wy = Y(r.q) - Y(r.a), lu = Math.hypot(ux, uy) || 1e-12;
+          const f = (wx * uy - wy * ux) / lu, dd = (dux, duy) => (dux * ux + duy * uy) / lu;
+          addGrad(row, r.q, uy / lu, -ux / lu);
+          addGrad(row, r.a, ((-uy + wy) - f * dd(-1, 0)) / lu, ((-wx + ux) - f * dd(0, -1)) / lu);
+          addGrad(row, r.b, ((-wy) - f * dd(1, 0)) / lu, ((wx) - f * dd(0, 1)) / lu);
+          if (dCol !== undefined) row[dCol] += -r.sign;
+        } else if (r.k === 'tl') {
+          // w . u / |u|, w = q - p, u = b - a:  d/dw = u / |u|,  d/du = w / |u| - (w . u) u / |u|^3
+          const ux = X(r.b) - X(r.a), uy = Y(r.b) - Y(r.a), wx = X(r.q) - X(r.p), wy = Y(r.q) - Y(r.p), lu = Math.hypot(ux, uy) || 1e-12;
+          const wu = wx * ux + wy * uy, lu3 = lu * lu * lu;
+          const gux = wx / lu - wu * ux / lu3, guy = wy / lu - wu * uy / lu3;
+          addGrad(row, r.q, ux / lu, uy / lu); addGrad(row, r.p, -ux / lu, -uy / lu);
+          addGrad(row, r.a, -gux, -guy); addGrad(row, r.b, gux, guy);
+        } else if (r.k === 'na') {
+          // |q - c| - R(src) - sign d
+          const dx = X(r.q) - X(r.c), dy = Y(r.q) - Y(r.c), l = Math.hypot(dx, dy) || 1e-12;
+          addGrad(row, r.q, dx / l, dy / l); addGrad(row, r.c, -dx / l, -dy / l);
+          addRadiusDerivative(row, positions, -1, r.src.at, r.src.rim, r.src.centre);
+          if (dCol !== undefined) row[dCol] += -r.sign;
+        } else if (r.k === 'ta') {
+          // |B| th, th = atan2(A x B, A . B) (q on the RAY c -> p, task 654), A = p - c, B = q - c:
+          //   d th/dB = (-By, Bx) / |B|^2,  d th/dA = (Ay, -Ax) / |A|^2  ->  d/dB = th B / |B| + (-By, Bx) / |B|,  d/dA = |B| (Ay, -Ax) / |A|^2
+          const ax = X(r.p) - X(r.c), ay = Y(r.p) - Y(r.c), bx = X(r.q) - X(r.c), by = Y(r.q) - Y(r.c);
+          const la2 = (ax * ax + ay * ay) || 1e-24, lb = Math.hypot(bx, by) || 1e-12, th = Math.atan2(ax * by - ay * bx, ax * bx + ay * by);
+          const gax = lb * ay / la2, gay = -lb * ax / la2, gbx = (th * bx - by) / lb, gby = (th * by + bx) / lb;
+          addGrad(row, r.p, gax, gay); addGrad(row, r.q, gbx, gby); addGrad(row, r.c, -gax - gbx, -gay - gby);
+        } else if (r.k === 'rl') {
+          // |W| th, th = atan2(U x W, U . W) (q on the RAY from p along a -> b, task 656), U = b - a, W = q - p: the 'ta' derivative with A = U,
+          // B = W:  d/dW = th W / |W| + (-Wy, Wx) / |W|,  d/dU = |W| (Uy, -Ux) / |U|^2
+          const ux = X(r.b) - X(r.a), uy = Y(r.b) - Y(r.a), wx = X(r.q) - X(r.p), wy = Y(r.q) - Y(r.p);
+          const lu2 = (ux * ux + uy * uy) || 1e-24, lw = Math.hypot(wx, wy) || 1e-12, th = Math.atan2(ux * wy - uy * wx, ux * wx + uy * wy);
+          const gux = lw * uy / lu2, guy = -lw * ux / lu2, gwx = (th * wx - wy) / lw, gwy = (th * wy + wx) / lw;
+          addGrad(row, r.q, gwx, gwy); addGrad(row, r.p, -gwx, -gwy); addGrad(row, r.b, gux, guy); addGrad(row, r.a, -gux, -guy);
+        }
+      }
+    },
+    // the operands (moved verbatim from engine.js _assemble): ONE operand reader (offsetOperands) -> params.offsetRows with dense joint indices and,
+    // for a radius, the shape's radius operand (a circle's unknown, an arc's live |rim - centre|); params.joints / radiiAt = every operand (the
+    // engine's operandsOf). Unresolved -> no rows (counted none).
+    ownOperands: (c, ctx) => {
+      const params = {};
+      const rows = offsetOperands(c, ctx.shapes) || [];
+      const used = [], ats = [];
+      const J = (id) => { const i = ctx.jointIndex.get(id); used.push(i); return i; };
+      const R = (sid) => {
+        const sh = ctx.shapeOf(sid), op = ctx.radiusOperand(sh);
+        const centre = sh && sh.joints && sh.joints.length ? J(sh.joints[0]) : undefined;
+        if (typeof op.rim === 'number') used.push(op.rim);
+        if (typeof op.at === 'number') ats.push(op.at);
+        return { at: op.at, radius: op.radius, rim: op.rim, centre };
+      };
+      params.offsetRows = rows.map(r => {
+        const m = { k: r.k };
+        for (const key of ['a', 'b', 'q', 'p', 'c']) if (r[key] !== undefined) m[key] = J(r[key]);
+        for (const key of ['off', 'src']) if (r[key] !== undefined) m[key] = R(r[key]);
+        if (r.sign !== undefined) m.sign = r.sign;
+        return m;
+      });
+      if (used.some(i => typeof i !== 'number')) params.offsetRows = [];
+      params.joints = params.offsetRows.length ? used : [];
+      params.radiiAt = ats;
+      return params;
+    },
+  },
+
+  // task 650: the largest offset row (offsetRowValues: the solver rows' one formula) (moved verbatim from constraint-verifier.js)
+  residual: (c, joints, shapes) => offsetResidual(c, joints, shapes, (s) => {
+    if (!s) return 0;
+    if (typeof s.radius === 'number') return s.radius;
+    const center = joints.get(s.joints[0]), rim = joints.get(s.joints[1]);
+    return center && rim ? getDist(center, rim) : 0;
+  }),
+
+  transform: Object.freeze({ rotate: 'keep', scale: 'scaleValue' }),
+  // TASK 1046: its own rule after a delete (delete-manager.js removeGeometry skips its records in the generic rule and runs this once, after)
+  afterDelete: offsetsAfterDelete,
+  // task 667: Delete on its dimension LABEL keeps the relation with a free distance (delete-manager.js deleteConstraints): true when it did
+  deleteInPlace: (c) => c.dimensioned !== false && undimensionOffset(c),
+  // TASK 1041 / 1046: a split of a shared point (shared-point.js detachFromSharedPoint) dissolves it when the split separates its chain: the
+  // detached curve is one of its pieces and a curve that stays at the point is another (a copy join OR a source join; Fusion: both remove the
+  // Offset relationship)
+  dissolvesOnDetach: (c, curveId, stayIds) => Array.isArray(c.shapes) && c.shapes.includes(curveId) && c.shapes.some((id) => stayIds.has(id)),
+});

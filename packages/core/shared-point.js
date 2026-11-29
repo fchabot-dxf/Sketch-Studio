@@ -28,11 +28,10 @@ import { EXPORTED_TYPES } from './curve-kinds.js';
 import { CONSTRAINT_TYPES } from './constants.js';
 import { newJointId } from './shape-id.js';
 import { dropConstraints } from './break.js';
-import { isPatternConstraint } from './pattern.js';
 import { dimensionValuesOf, reconcileKeptDimensions } from './parameters.js';
 import { docUnit } from './settings-manager.js';
 import { getCoincidentJoints } from './joints.js';
-import { registryFacet } from './constraint-registry.js'; // TASK 1056: the declared constraint types' forms (their `jointPairs` facet)
+import { registryFacet, constraintType } from './constraint-registry.js'; // TASK 1056: the declared constraint types' forms (their `jointPairs` facet; TASK 1062: `dissolvesOnDetach`)
 
 /** The derived glyph entity's type (Fusion's SharedPointCoincident). Not a stored constraint type: never in state.constraints. */
 export const SHARED_POINT_COINCIDENT = 'sharedPointCoincident';
@@ -125,11 +124,11 @@ export function detachFromSharedPoint(state, jointId, shapeId) {
   curve.joints = curve.joints.map((j) => (j === jointId ? nid : j));
 
   const stayIds = new Set(stay.map((s) => s.id));
+  // an offset whose chain the split separates (a copy join OR a source join: Fusion removes the Offset relationship), a pattern whose source curve
+  // is detached (TASK 1062: declared, #core/constraint-registry.js dissolvesOnDetach)
   const dissolve = state.constraints.filter((c) => {
-    // an offset ([src0, off0, src1, off1, ...], #core/offset.js) whose chain the split separates: a copy join OR a source join (Fusion: both remove the
-    // Offset relationship)
-    if (c && c.type === CONSTRAINT_TYPES.OFFSET && Array.isArray(c.shapes)) return c.shapes.includes(curve.id) && c.shapes.some((id) => stayIds.has(id));
-    return isPatternConstraint(c) && c.sources && c.sources.shapes.includes(curve.id);
+    const e = c && constraintType(c.type);
+    return !!(e && e.dissolvesOnDetach && e.dissolvesOnDetach(c, curve.id, stayIds));
   });
   dropConstraints(state, dissolve);
   if (dissolve.length) reconcileKeptDimensions(state, dimsBefore, { unit: docUnit() }); // a dissolved offset / pattern value a formula reads keeps its name (O10)

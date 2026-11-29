@@ -2,15 +2,18 @@
 // in its own module (#core/parallel.js PARALLEL_TYPE, #core/polygon.js POLYGON_TYPE, ...), and every consumer reads that entry from here: a type's
 // facet lives in its entry or in its consumer's old per-type code, never both (docs/CONSTRAINT-REGISTRY-1056.md: the survey, the design, the
 // phase-2 plan). PHASE 1 declared PARALLEL and POLYGON; TASK 1059 (phase 2, batches 2a + 2b) PERPENDICULAR, COLLINEAR, HORIZONTAL, VERTICAL and
-// COINCIDENT; TASK 1060 (batch 2c) EQUAL, MIDPOINT, POINT_ON_LINE and TANGENT; every other CONSTRAINT_TYPES value is still read per type by its
-// consumers.
+// COINCIDENT; TASK 1060 (batch 2c) EQUAL, MIDPOINT, POINT_ON_LINE and TANGENT; TASK 1062 (batch 2d) SYMMETRIC, CIRCULAR_PATTERN,
+// RECTANGULAR_PATTERN and OFFSET; every other CONSTRAINT_TYPES value (distance, angle: the dimension family, phase 2e) is still read per type by
+// its consumers.
 //
 // THE ENTRY (each facet is read by exactly the consumer named):
 //   type          the CONSTRAINT_TYPES value (the stored `type`)
 //   label         its name: the notices (constraint-manager.js _friendlyName) and the Design panel row (#ui/design-info-panel.js TYPE_META)
+//                 (TASK 1062: an offset / a pattern has no name of its own: its type id, as before; it has no panel slot)
 //   panelLabel    optional: the Design panel row's name where it differs from the notices' (a point-on-line: 'Point on line'; ONE label per
 //                 type is an owner ruling, phase 2f: a visible text change)
-//   icon          the Design panel row's icon (#ui/design-info-panel.js TYPE_META)
+//   icon          optional: the Design panel row's icon (#ui/design-info-panel.js TYPE_META); absent: the type has no panel slot (TASK 1062: an
+//                 offset, a pattern: its row takes the panel's fallback, as before)
 //   structural    true: it cannot be driven, a conflict refuses it (constraint-manager.js STRUCTURAL_TYPES); false: a conflict makes it driven
 //   validate(p)   the pick-and-check path takes these params (ConstraintManager.validateParams); absent: that path refuses the type
 //   record(p)     the stored record from params, or null (constraints.js createConstraint: a new one, load, undo, paste)
@@ -24,6 +27,12 @@
 //   prepare(state, normalized)  optional: what the ConstraintManager does to the geometry / params before it adds a new one; a returned
 //                 reason (a string) REFUSES it: the request would over-constrain the sketch (the over-constrained notice, nothing added)
 //                 (TASK 1060: a tangent of two circles / arcs locks its branch)
+//   TASK 1062: impossible(params, ctx)  optional: why it cannot exist at all, before any solve, or null (ConstraintManager._mathPreCheck: ctx =
+//                 { joints, shapes, constraints, fixed(jointId), tol }: a symmetric of the same point twice, of fixed points not mirrored)
+//   pickRefusal(reason)  optional: true when a math pre-check reason is an invalid PICK, told as "<label> rejected - <reason>", not the
+//                 over-constrained notice (ConstraintManager.createConstraint; a symmetric's every reason but SYMMETRIC_FIXED_REASON)
+//   refuseRedundant  optional: refused when the sketch already determines it (the engine's rank test: no row of it raises the rank of the
+//                 driving constraints; ConstraintManager.createConstraint: a symmetric)
 //   curveRefusal  optional: the #core/curve-kinds.js CURVE_REFUSALS row the curve it holds a point on (params.shape) is checked against
 //                 (ConstraintManager.pointOnCurveRefusal: a point-on-line on a Bezier is refused with the reason)
 //   solver        the solver Definition (solver/definitions.js Definitions[type]): rows (a number, or (c, shapes, shapeOf) -> number), computeError,
@@ -34,6 +43,12 @@
 //                     (a point on a circle, a tangent, an equal of circles) needs the assembly's radius operand of that curve; ctx = { shapeOf,
 //                     jointIndex (joint id -> dense index), positions (the dense positions), radiusAt(shape), radiusOperand(shape),
 //                     sizeTerm(shape) }: the engine's ONE reader of each (shared with symmetric, offset, the patterns)
+//                   TASK 1062: ownOperands(c, ctx) -> the params fields its rows read, IN PLACE of the joints its record names (engine.js
+//                     _assemble, always): a symmetric's line + mirrored pairs (+ size terms), an offset's rows (+ radius operands), a pattern's
+//                     row parts; ctx as operandParams' plus `shapes` (the shape list its operand reader reads)
+//                   TASK 1062: dragHolds(c, shapes) -> { line, joints } | null: the line it holds still in a drag unless that line (or a point of
+//                     it) is the one dragged (engine.js _mirrorLineDragHolds: a symmetric's free symmetry line)
+//                   scalarUnknown(c, shapes), validScalar(v): a free constraint scalar of its own (engine.js: an undimensioned offset's distance)
 //   residual(c, joints, shapes)  the verifier's residual (constraint-verifier.js measureResidual), the solver rows' zero set
 //   transform     { rotate, scale }: its effect when its group turns / scales (transform.js TRANSFORM_EFFECT)
 //   quarterTurn   optional: the type it becomes when its group turns an exact quarter turn (its transform rotate is 'swapAt90';
@@ -78,11 +93,30 @@
 //                                glyph.curve(c) are drawn (a point-on-line)
 //                   'onPoint'    one glyph ON the point glyph.at(c, joints) -> { x, y } | null (a midpoint)
 //                   'touch'      one glyph at the touch point of its two curves, pushed off it along their normal (a tangent)
+//                   TASK 1062:
+//                   'eachEntity' one glyph on each of its two entities (glyph.entities(c, shapes) -> { shapes: [s1, s2] } each beside its
+//                                shape, or { points: [p, q], line: [a, b] } each point beside itself away from the line, or null), drawn for
+//                                the parent (lit with it) (a symmetric)
+//                 optional: absent, the type draws no glyph of its own (TASK 1062: an offset: its dimension label, phase 2e, and its DERIVED
+//                 relation glyph, #core/offset.js OFFSET_RELATION; a pattern: its value labels)
 //                 joint(c): the point whose glyph bucket it sits in. spot(c): a POINT glyph's spot (its points), or null: it is shown only while
 //                 the glyph or a point of its spot is hovered / selected (the show-on-select rule)
 //   filletKeepsSharp  optional: a filleted corner of it stays its sharp corner V (fillet.js) and V is kept while all its shapes remain
 //                 (delete-manager.js)
 //   bodyJoints(c) optional: the lone points that move with its shapes when a creation places them (creation-placement.js bodyOf)
+//   TASK 1062, the types that already had one module each (symmetric, the patterns, offset):
+//   reads(c, shapes, hasRadiusUnknown)  optional -> { joints, circles, references }: what it reads (creation-placement.js constraintOperands, for
+//                 the transform's inside constraints, the giving-way solve and the ConstraintManager): a symmetric's mirrored joints and its
+//                 symmetry line as a REFERENCE (it stays); a pattern's COPIES only. Absent: its joints / shapes as named
+//   aboutLine(c)  optional -> a line id | null: the Design panel row names its two entities, then "about" that line (#ui/geometry-labels.js)
+//   trimEnds(state, lineId, gone, kept)  optional: what its constraints become when Trim removes the ends `gone` of line `lineId` (trim.js
+//                 keepLineConstraints, once per type: a symmetric's mirror pair becomes the line form)
+//   afterDelete(state)  optional: its records follow their OWN rule after a delete (delete-manager.js removeGeometry: skipped by the generic
+//                 rule, then each distinct rule runs once, in this index's order: the patterns' (it may remove copies) before the offset's)
+//   deleteInPlace(c)  optional: Delete on it changes it in place instead of removing it; true when it did (delete-manager.js deleteConstraints:
+//                 an offset's dimension label keeps the relation with a free distance)
+//   dissolvesOnDetach(c, curveId, stayIds)  optional: a split of a shared point (shared-point.js detachFromSharedPoint) removes it (an offset whose
+//                 chain the split separates, a pattern whose source curve is detached)
 
 import { PARALLEL_TYPE } from './parallel.js';
 import { POLYGON_TYPE } from './polygon.js';
@@ -94,6 +128,9 @@ import { EQUAL_TYPE } from './equal.js';
 import { MIDPOINT_TYPE } from './midpoint.js';
 import { POINT_ON_LINE_TYPE } from './point-on-line.js';
 import { TANGENT_TYPE } from './tangent.js';
+import { SYMMETRIC_TYPE } from './symmetric.js';
+import { CIRCULAR_PATTERN_TYPE, RECTANGULAR_PATTERN_TYPE } from './pattern.js';
+import { OFFSET_TYPE } from './offset.js';
 
 export const CONSTRAINT_REGISTRY = Object.freeze({
   [PARALLEL_TYPE.type]: PARALLEL_TYPE,
@@ -107,6 +144,10 @@ export const CONSTRAINT_REGISTRY = Object.freeze({
   [MIDPOINT_TYPE.type]: MIDPOINT_TYPE,
   [POINT_ON_LINE_TYPE.type]: POINT_ON_LINE_TYPE,
   [TANGENT_TYPE.type]: TANGENT_TYPE,
+  [SYMMETRIC_TYPE.type]: SYMMETRIC_TYPE,
+  [CIRCULAR_PATTERN_TYPE.type]: CIRCULAR_PATTERN_TYPE,
+  [RECTANGULAR_PATTERN_TYPE.type]: RECTANGULAR_PATTERN_TYPE,
+  [OFFSET_TYPE.type]: OFFSET_TYPE,
 });
 
 /** The declared entry of constraint type `type`, or null (a type not declared here yet: its consumers read it per type). */

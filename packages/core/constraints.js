@@ -8,9 +8,8 @@ import { ConstraintManager } from './constraint-manager.js';
 import { SolverConfig } from './solver-config.js';
 import { isDimension, nextDimensionName } from './parameters.js';
 import { angleSectorOf } from './angle-sector.js';
-import { offsetConstraintRecord } from './offset.js';
 import { defaultLabelPlacement } from './dim-label.js';
-import { patternConstraintRecord, patternRefs } from './pattern.js';
+import { withDimensionState } from './dimension-state.js'; // TASK 1062: THE dimension state (moved verbatim from here; shared with #core/offset.js)
 import { constraintType } from './constraint-registry.js'; // TASK 1056: the declared constraint types (#core/constraint-registry.js)
 
 /**
@@ -65,54 +64,9 @@ export function getConstrainedGeometry(constraint, shapes) {
             }
             break;
 
-        case CONSTRAINT_TYPES.OFFSET:
-            // task 650: the source pieces and their offset pieces (TASK 1046: a deleted piece is null)
-            if (constraint.shapes) for (const sid of constraint.shapes) if (sid != null) constraintShapes.add(sid);
-            break;
-
-        case CONSTRAINT_TYPES.CIRCULAR_PATTERN:
-        case CONSTRAINT_TYPES.RECTANGULAR_PATTERN: {
-            // task 658: the sources, every copy, the centre / the direction lines (#core/pattern.js patternRefs)
-            const refs = patternRefs(constraint);
-            refs.joints.forEach((j) => constraintJoints.add(j));
-            refs.shapes.forEach((s) => constraintShapes.add(s));
-            break;
-        }
-
-        case CONSTRAINT_TYPES.SYMMETRIC:
-            // the two entities (points, or shapes) and the symmetry line
-            if (constraint.joints) for (const jid of constraint.joints) constraintJoints.add(jid);
-            if (constraint.shapes) for (const sid of constraint.shapes) constraintShapes.add(sid);
-            if (constraint.line) constraintShapes.add(constraint.line);
-            break;
     }
     
     return { joints: constraintJoints, shapes: constraintShapes };
-}
-
-/**
- * The state every dimension (distance of any mode, radius, angle) carries besides its geometry and value: the driving / reference
- * flags (+ reason), the H/V side lock, and the label placement. ONE place, so save / load and undo (which rebuild each constraint
- * through createConstraint) keep all of it for every dimension mode.
- */
-function withDimensionState(obj, params) {
-    const driven = !!(params.isDriven || params.driven);
-    obj.isDriven = driven;
-    obj.driven = driven;
-    if (params.isDiameter) obj.isDiameter = true;
-    if (params.drivenReason) obj.drivenReason = params.drivenReason;
-    if (params.dimMode !== undefined) obj.dimMode = params.dimMode;
-    if (params.dimSign === 1 || params.dimSign === -1) obj.dimSign = params.dimSign;
-    if (params.dimSignMode !== undefined) obj.dimSignMode = params.dimSignMode;
-    if (params.glyphPos) obj.glyphPos = params.glyphPos;
-    if (params.__pos) obj.__pos = params.__pos;
-    if (Number.isFinite(params.labelAngle)) obj.labelAngle = params.labelAngle;
-    if (Number.isFinite(params.labelSlide)) obj.labelSlide = params.labelSlide;
-    if (params.labelPos) obj.labelPos = { ...params.labelPos };
-    // TASK 535: the dimension's NAME (d1, d2, ... or the user's) and its FORMULA (only when one was typed) travel here, once, for every mode
-    if (typeof params.name === 'string' && params.name) obj.name = params.name;
-    if (typeof params.expression === 'string' && params.expression) obj.expression = params.expression;
-    return obj;
 }
 
 /**
@@ -181,27 +135,6 @@ export function createConstraint(type, params) {
             return angle;
         }
 
-        case CONSTRAINT_TYPES.SYMMETRIC: {
-            // task 563 (#core/symmetric.js): points { joints: [p, q], line }; lines and circles / arcs { shapes, line }. Fields in this one order
-            // (byte-stable saves). Task 572: the line form mirrors the infinite lines, so it has no end pairs; the joints a task-563 file stored
-            // with two lines ([p1, q1, p2, q2]) are dropped here, where every stored constraint (load, undo, paste) becomes one.
-            if (!params.line) return null;
-            if (Array.isArray(params.shapes) && params.shapes.length === 2) return { type: CONSTRAINT_TYPES.SYMMETRIC, shapes: params.shapes.slice(), line: params.line };
-            if (Array.isArray(params.joints) && params.joints.length === 2) return { type: CONSTRAINT_TYPES.SYMMETRIC, joints: params.joints.slice(), line: params.line };
-            return null;
-        }
-
-        case CONSTRAINT_TYPES.OFFSET: {
-            // task 650: the stored form is #core/offset.js offsetConstraintRecord's, plus the dimension state
-            const rec = offsetConstraintRecord(params);
-            return rec ? withDimensionState(rec, params) : null;
-        }
-
-        case CONSTRAINT_TYPES.CIRCULAR_PATTERN:
-        case CONSTRAINT_TYPES.RECTANGULAR_PATTERN:
-            // task 658: the stored form is #core/pattern.js patternConstraintRecord's (load, undo, paste)
-            return patternConstraintRecord({ ...params, type });
-
         default:
             dbg.warn('app', 'Unknown constraint type:', type);
             return null;
@@ -263,14 +196,6 @@ export function hasConstraint(constraints, type, params) {
                 }
                 break;
             
-            case CONSTRAINT_TYPES.SYMMETRIC: {
-                // the same symmetry line and the same two entities, in either pick order
-                if (c.line !== params.line) break;
-                const pair = (x) => (Array.isArray(x.shapes) && x.shapes.length === 2 ? x.shapes : Array.isArray(x.joints) && x.joints.length === 2 ? x.joints : null);
-                const a = pair(c), b = pair(params);
-                if (a && b && ((a[0] === b[0] && a[1] === b[1]) || (a[0] === b[1] && a[1] === b[0]))) return true;
-                break;
-            }
 
         }
     }

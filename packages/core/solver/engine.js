@@ -4,9 +4,6 @@ import { InteractionSolver } from './interaction.js';
 import { SolverConfig } from '../solver-config.js';
 import { getCoincidentJoints } from '../joints.js';
 import { isPointLineDistance, arcSweepInfo } from '../geometry.js';
-import { symmetricOperands } from '../symmetric.js';
-import { offsetOperands } from '../offset.js';
-import { patternOperands, isPatternConstraint } from '../pattern.js';
 import { shapeEndJoints } from '../constraint-forms.js'; // TASK 1056: the joints of a pair of lines, read positionally (one reader)
 import { rigidBlocks } from '../group-model.js';
 
@@ -548,8 +545,8 @@ export class NewtonSolver {
     const denseLen = densePositions.length;
     // TASK 1060: what a declared type's operandParams reads (#core/constraint-registry.js solver.operandParams): this assembly's ONE shape index,
     // joint index and dense positions, and the engine's ONE reader of a curve's radius operand / size term (shared with symmetric, offset, the
-    // patterns, a radius distance)
-    const operandCtx = { shapeOf, jointIndex: jointIndexMap, positions: densePositions, radiusAt: (shape) => this._radiusAt(shape),
+    // patterns, a radius distance); TASK 1062: and the shape list (solver.ownOperands: symmetric, offset, the patterns)
+    const operandCtx = { shapes: this.shapes, shapeOf, jointIndex: jointIndexMap, positions: densePositions, radiusAt: (shape) => this._radiusAt(shape),
       radiusOperand: (shape) => this._radiusOperand(shape, jointIndexMap), sizeTerm: (shape) => this._sizeTerm(shape, jointIndexMap) };
     const colOf = this._colOf, acc = this._acc, mark = this._mark, touched = this._touched, bufs = this._rowBufs;
     // THE operands of a row: the dense indices its Definition reads and differentiates, every one set into the row's params (or a body
@@ -687,75 +684,12 @@ export class NewtonSolver {
       // Point-to-line dimension: joints [P, A, B] -> the perpendicular distance from P to line AB (the line-line row).
       if (c.type === 'distance' && isPointLineDistance(c)) params.__lineLine = true;
 
-      // Symmetric (task 563): ONE operand reader (#core/symmetric.js) -> joints [line s1, line s2, the mirrored pairs (nPairs), the points on a
-      // mirrored line (task 572: q, a1, a2 each)] and, for circles / arcs, the two size terms of the radius equality. Unresolved -> no joints:
-      // the Definition returns no rows (and counted none).
-      if (c.type === 'symmetric') {
-        const o = symmetricOperands(c, this.shapes);
-        params.joints = o ? [...o.line, ...o.pairs.flat(), ...o.onLine.flat()].map(id => jointIndexMap.get(id)) : [];
-        params.nPairs = o ? o.pairs.length : 0;
-        if (o && o.sizes) params.terms = o.sizes.map(sh => this._sizeTerm(sh, jointIndexMap));
-      }
-
-      // Offset (task 650): ONE operand reader (#core/offset.js offsetOperands) -> params.offsetRows with dense joint indices and, for a radius, the
-      // shape's radius operand (a circle's unknown, an arc's live |rim - centre|); params.joints / radiiAt = every operand (operandsOf).
-      // Unresolved -> no rows (the Definition counted none).
-      if (c.type === 'offset') {
-        const rows = offsetOperands(c, this.shapes) || [];
-        const used = [], ats = [];
-        const J = (id) => { const i = jointIndexMap.get(id); used.push(i); return i; };
-        const R = (sid) => {
-          const sh = shapeOf(sid), op = this._radiusOperand(sh, jointIndexMap);
-          const centre = sh && sh.joints && sh.joints.length ? J(sh.joints[0]) : undefined;
-          if (typeof op.rim === 'number') used.push(op.rim);
-          if (typeof op.at === 'number') ats.push(op.at);
-          return { at: op.at, radius: op.radius, rim: op.rim, centre };
-        };
-        params.offsetRows = rows.map(r => {
-          const m = { k: r.k };
-          for (const key of ['a', 'b', 'q', 'p', 'c']) if (r[key] !== undefined) m[key] = J(r[key]);
-          for (const key of ['off', 'src']) if (r[key] !== undefined) m[key] = R(r[key]);
-          if (r.sign !== undefined) m.sign = r.sign;
-          return m;
-        });
-        if (used.some(i => typeof i !== 'number')) params.offsetRows = [];
-        params.joints = params.offsetRows.length ? used : [];
-        params.radiiAt = ats;
-      }
-
-      // Circular / rectangular pattern (task 658): ONE operand reader (#core/pattern.js patternOperands) -> params.patternOps with dense joint
-      // indices (copy / source points, the centre, the direction lines' ends) and, for a circle copy's radius row, both radius operands (as offset).
-      // Unresolved -> no rows (the Definition counted none).
-      // TASK 847: each pattern row is its own PART (params.rowParts, below): the frame (centre / direction lines) and that one row, with that row's
-      // operands only. One part per row of a pattern of thousands of rows: before, every row was emitted over ALL the pattern's operands from
-      // one row buffer per row (O(rows x operands) per assembly, and a dense buffer per row).
-      if (isPatternConstraint(c)) {
-        const ops = patternOperands(c, this.shapes);
-        let used = [], ats = [], resolved = true;
-        const J = (id) => { const i = jointIndexMap.get(id); if (typeof i !== 'number') resolved = false; used.push(i); return i; };
-        const R = (sid) => {
-          const sh = shapeOf(sid), op = this._radiusOperand(sh, jointIndexMap);
-          const centre = sh && sh.joints && sh.joints.length ? J(sh.joints[0]) : undefined;
-          if (typeof op.rim === 'number') used.push(op.rim);
-          if (typeof op.at === 'number') ats.push(op.at);
-          return { at: op.at, radius: op.radius, rim: op.rim, centre };
-        };
-        params.rowParts = [];
-        if (ops) {
-          const frame = { kind: ops.kind };
-          if (ops.centre !== undefined) frame.centre = J(ops.centre);
-          if (ops.dirs) frame.dirs = ops.dirs.map(d => (d.a !== undefined ? { a: J(d.a), b: J(d.b) } : { x: d.x, y: d.y }));
-          const frameUsed = used;
-          for (const r of ops.rows) {
-            used = frameUsed.slice(); ats = [];
-            const o = { k: r.k, th: r.th, t: r.t };
-            for (const key of ['q', 'p', 'cq', 'cs']) if (r[key] !== undefined) o[key] = J(r[key]);
-            for (const key of ['off', 'src']) if (r[key] !== undefined) o[key] = R(r[key]);
-            params.rowParts.push({ patternOps: { ...frame, rows: [o] }, joints: used, radiiAt: ats });
-          }
-          if (!resolved) params.rowParts = [];
-        }
-      }
+      // TASK 1062: a declared type whose stored record does not name its rows' operands as joints (symmetric: the mirrored pairs and the
+      // symmetry line; offset: its rows; the patterns: one part per row) names them in its Definition (#core/constraint-registry.js
+      // solver.ownOperands): the params fields its rows read, in place of the record's own joints. ctx = this assembly's operand context, with
+      // the shape list (the types' ONE operand readers read it: #core/symmetric.js symmetricOperands, #core/offset.js offsetOperands,
+      // #core/pattern.js patternOperands). Unresolved -> no rows (the Definition counted none).
+      if (typeof def.ownOperands === 'function') Object.assign(params, def.ownOperands(c, operandCtx));
 
       // Backwards compatibility: many constraints use `joint` + `shape` or `shapes` instead of `joints`.
       // Synthesize `params.joints` for common shape-backed constraints (angle, distance; a declared type names them in its Definition).
@@ -1050,8 +984,10 @@ export class NewtonSolver {
 
   // UX-10 / B-12d: during a drag, hold every FREE symmetry line's endpoints unless the mirror line itself is being dragged
   // (by its body, an endpoint, or a joint coincident with an endpoint). Matches task 611's solveGivingWay rule for dimension edits.
+  // TASK 1062: the line a constraint holds still in a drag is its declared Definition's (#core/constraint-registry.js solver.dragHolds: a
+  // symmetric's symmetry line, #core/symmetric.js).
   _mirrorLineDragHolds(dragOpt) {
-    const syms = this.constraints.filter(c => c && c.type === 'symmetric' && !c.isDriven && !c.driven);
+    const syms = this.constraints.filter(c => c && !c.isDriven && !c.driven && Definitions[c.type] && typeof Definitions[c.type].dragHolds === 'function');
     if (!syms.length) return null;
     const dragged = new Set();
     let bodyShape = null;
@@ -1070,11 +1006,11 @@ export class NewtonSolver {
     const held = [];
     const seen = new Set();
     for (const c of syms) {
-      if (bodyShape && c.line === bodyShape) continue;
-      const o = symmetricOperands(c, this.shapes);
-      if (!o || !o.line) continue;
-      if (o.line.some(id => draggedCluster.has(id))) continue;
-      for (const id of o.line) {
+      const o = Definitions[c.type].dragHolds(c, this.shapes);   // { line: the line's id, joints: its two joint ids } | null
+      if (!o) continue;
+      if (bodyShape && o.line === bodyShape) continue;
+      if (o.joints.some(id => draggedCluster.has(id))) continue;
+      for (const id of o.joints) {
         if (seen.has(id)) continue;
         const j = this.joints.get(id);
         if (j && !j.fixed) { seen.add(id); held.push(j); }

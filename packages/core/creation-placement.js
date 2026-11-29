@@ -20,12 +20,11 @@ import { snapshotSolverState, restoreSolverState, hasRadiusUnknown } from './sol
 import { SolverConfig } from './solver-config.js';
 import { WHO_MOVES } from './creation-placement-table.js';
 import { symmetricOperands, mirrorPoint } from './symmetric.js';
-import { isPatternConstraint, patternCopyOperands } from './pattern.js';
 import { getCoincidentJoints } from './joints.js';
 import { findShapeById, referenceView } from './reference-lines.js';
 import { isPointLineDistance, arcSweepMidpoint } from './geometry.js';
 import { rigidBlocks } from './group-model.js';
-import { constraintType } from './constraint-registry.js'; // TASK 1056: the declared constraint types (their `bodyJoints` facet)
+import { constraintType } from './constraint-registry.js'; // TASK 1056: the declared constraint types (their `bodyJoints` facet; TASK 1062: `reads`)
 
 const EPS_SAT = 1e-6;     // a residual at or below this (mm or rad) is satisfied
 const EPS_WORSE = 1e-7;   // a placement may not raise an existing constraint's residual by more than this
@@ -636,20 +635,14 @@ export function constraintOperands(state, c) {
     for (const j of s.joints || []) joints.add(j);
     if (hasRadiusUnknown(s)) circles.add(s.id);
   };
-  if (isPatternConstraint(c)) {
-    // task 658: what follows a pattern's edited source is its COPIES (their points and circle radii); the sources, the centre and the
-    // direction lines are never brought in by the pattern
-    const o = patternCopyOperands(c, state.shapes);
-    o.joints.forEach((j) => joints.add(j));
-    o.circles.forEach((s) => circles.add(s));
-  } else if (c.type === T.SYMMETRIC) {
-    const o = symmetricOperands(c, state.shapes);
-    if (o) {
-      for (const p of o.pairs) for (const j of p) joints.add(j);
-      for (const [q, a1, a2] of o.onLine) { joints.add(q); joints.add(a1); joints.add(a2); }
-      for (const s of o.sizes || []) if (hasRadiusUnknown(s)) circles.add(s.id);
-      for (const j of o.line) references.add(j);
-    }
+  // TASK 1062: a type that reads its operands its own way declares them (#core/constraint-registry.js reads: a pattern's COPIES only (task 658);
+  // a symmetric's mirrored joints, its symmetry line a reference (task 563))
+  const declared = constraintType(c.type);
+  if (declared && declared.reads) {
+    const o = declared.reads(c, state.shapes, hasRadiusUnknown);
+    for (const j of o.joints) joints.add(j);
+    for (const s of o.circles) circles.add(s);
+    for (const j of o.references) references.add(j);
   } else {
     for (const j of Array.isArray(c.joints) ? c.joints : []) joints.add(j);
     if (c.joint) joints.add(c.joint);

@@ -2,9 +2,6 @@ import { getDist, perpendicularDistance, isPointLineDistance, getLineIntersectio
 import { CONSTRAINT_TYPES } from './constants.js';
 import { constraintReferencesAxis, sceneJoints, sceneShapes } from './reference-lines.js';
 import { angleSectorOf, angleSectorTarget, angleSectorUnderLabel, angleLabelAngle } from './angle-sector.js';
-import { symmetricResidual } from './symmetric.js';
-import { offsetResidual } from './offset.js';
-import { patternResidual } from './pattern.js';
 import { constraintType } from './constraint-registry.js'; // TASK 1056: the declared constraint types (#core/constraint-registry.js)
 import { SolverConfig } from './solver-config.js';
 
@@ -127,33 +124,6 @@ export function measureResidual(c, joints, shapes) {
             while (d > Math.PI) d -= 2 * Math.PI;
             return Math.abs(d);
         }
-
-        // task 563: the largest |q - mirror(p)| over the mirrored pairs (+ the radius difference of the circle form): the solver rows' zero set
-        case CONSTRAINT_TYPES.SYMMETRIC:
-            return symmetricResidual(c, joints, shapes, (s) => {
-                if (typeof s.radius === 'number') return s.radius;
-                const center = joints.get(s.joints[0]), rim = joints.get(s.joints[1]);
-                return center && rim ? getDist(center, rim) : 0;
-            });
-
-        // task 650: the largest offset row (#core/offset.js offsetRowValues: the solver rows' one formula)
-        case CONSTRAINT_TYPES.OFFSET:
-            return offsetResidual(c, joints, shapes, (s) => {
-                if (!s) return 0;
-                if (typeof s.radius === 'number') return s.radius;
-                const center = joints.get(s.joints[0]), rim = joints.get(s.joints[1]);
-                return center && rim ? getDist(center, rim) : 0;
-            });
-
-        // task 658: the largest pattern row (#core/pattern.js patternRowValues: the solver rows' one formula)
-        case CONSTRAINT_TYPES.CIRCULAR_PATTERN:
-        case CONSTRAINT_TYPES.RECTANGULAR_PATTERN:
-            return patternResidual(c, joints, shapes, (s) => {
-                if (!s) return 0;
-                if (typeof s.radius === 'number') return s.radius;
-                const center = joints.get(s.joints[0]), rim = joints.get(s.joints[1]);
-                return center && rim ? getDist(center, rim) : 0;
-            });
 
         default:
             return 0;

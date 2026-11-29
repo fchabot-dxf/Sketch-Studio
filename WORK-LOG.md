@@ -18882,3 +18882,23 @@ The POLYGON built like Fusion 360: ONE declared Polygon constraint instead of N 
 - **Behaviour changes for existing users:** only the bug: after a Delete / Undo / Redo the hover that named removed items is gone until the pointer moves; a hover that still names a live item is untouched. Nothing else.
 - **Callers:** no function removed.
 - **Tests:** NEW `tests/hover-after-delete-1051-node.test.js` (failed first with the listener off: `glyph delete: hoveredConstraint is null or a live constraint`), NEW `tests/hover-after-delete-1051-live.test.js` (failed first: `desktop: no geometry stays lit after the delete (no mouse move)`; passes desktop 1280x800 + phone 390; evidence `.evidence/1051/`). BUG-480 in docs/BUG-ARCHIVE.md.
+
+## TURN 1057
+UNDO / REDO AUDIT, every tool and every edit (AUDIT ONLY: no code in `packages/` or `apps/` changed; no BUG-ARCHIVE entries, audit rule). Owner-approved 2026-11-28.
+- **What:** `docs/UNDO-AUDIT-1057.md` (method, summary, ranked findings F-1..F-7, 2 owner questions, every row with its verbatim probe fields) and the probes
+  `tests/audits/undo-audit-1057-{kit.js,draw,constraints,modify,hosts,mid,tabs,live}.mjs` (outside the gate: `tests/audits/` is not in `scripts/gate.cjs --list`).
+  Node probes drive the real Design tab (tests/helpers/node-app.js: real clicks, keys, typed boxes, context-menu rows, footer buttons); the live probe drives
+  headless Edge (desktop 1280x800 keys, phone 390x844 footer taps; SketchStudio, Shaper, Trace, Pen Plotter).
+- **Per action:** ONE Ctrl+Z exact (deep compare of the document incl. the host's data), undos-to-before count, steps pushed, stale selection / hover /
+  entered-group refs, the solver (DOF, constrained points / shapes, unsatisfied, residual) after undo and redo, Ctrl+Y / Ctrl+Shift+Z / footer Undo /
+  Redo, save + reload (document, history lengths, what Ctrl+Z does after it). Mid-gesture rows: the document / stacks / tool in the gesture, after the key,
+  after finishing, and after the next Ctrl+Z / Ctrl+Y.
+- **Result:** 214 rows: 192 SAME, 13 DIFFERENT, 9 BUG (4 distinct bugs). Every finished action undoes and redoes exactly on every path, one step per action
+  (a Line chain = one per segment, TASK 549). Findings: F-1 Ctrl+Z during a point / body drag: the drag goes on, the release commits a move with no step of
+  its own, a stale Redo entry (node M-15/M-16, live L-03-desktop); F-2 Ctrl+Z during a transform handle drag undoes the previous step (the Group); F-3 Pen
+  Plotter Toolpath: Ctrl+Z dead while a checkbox has the focus (history.js:87; live L-09); F-4 Pen Plotter's Toolpath history survives a reload, the sketch
+  history never does (live L-08 vs L-04; document-buffer-core.js:26-27 declares the opposite); F-5 an undone Group leaves enteredGroupId stale; F-6 keys vs
+  footer diverge while a box / dialog / modal has the focus (Dimension value box: Ctrl+Z dead, footer commits + undoes, Ctrl+Y then brings back an unplaced
+  dimension); F-7 Ctrl+Z during a box selection undoes the previous step (Fusion?).
+- **Evidence (local, .evidence/1057/):** `draw.out constraints.out modify.out hosts.out mid.out tabs.out live.out`; screenshots `L-01-phone-drawn.png`
+  (md5 ab7b39df9ec2e2fd3005f6bc005e2f71) / `L-01-phone-undone.png` (ad23e5669b324746b831d37766463cef), `L-01-desktop-drawn.png` / `L-01-desktop-undone.png`.

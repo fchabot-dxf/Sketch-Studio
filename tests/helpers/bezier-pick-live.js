@@ -148,7 +148,7 @@ export async function openBezierPickPage({ tag, phone = false, evidence = '.evid
     },
   };
 
-  return { clearNotes, focus, cdp, send, evalJs, waitFor, mouse, T, tap, click, press, drag, dblclick, menuAt, keys, toScreen, pxPerMm, notes, ribbon, shot, worldClip, scene, snapshot, geo, fresh, probes, open, phone, EVID, close: () => cdp.close() };
+  return { clearNotes, focus, cdp, send, evalJs, waitFor, mouse, tap, click, press, drag, dblclick, menuAt, keys, toScreen, pxPerMm, notes, ribbon, shot, worldClip, scene, snapshot, geo, fresh, probes, open, phone, EVID, close: () => cdp.close() };
 }
 
 /** The Bezier tool's facts: three anchors (corner, corner, a dragged smooth one), then the pointer back over the FIRST anchor (the snap shown?) and a

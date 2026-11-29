@@ -5,7 +5,8 @@
 //   a dimension        a DISTANCE, ANGLE or OFFSET (task 650: the offset distance) constraint; it carries `name` (always: d1, d2, ...) and `expression` (only when a formula
 //                      was typed). `value` stays the solver's truth; this module only computes what it SHOULD be.
 //   a pattern value    TASK 694 (Fusion: a sketch pattern's quantity / distance / total angle are model parameters d<n>): each declared value of a sketch
-//                      pattern (#core/pattern-values.js PATTERN_VALUES) is a dimension ENTRY of its own, named and driven exactly like a dimension.
+//                      pattern (TASK 1066: its entry's values.slots, read through #core/pattern-values.js) is a dimension ENTRY of its own, named and
+//                      driven exactly like a dimension.
 //   ENTRY              { c, slot }: slot null = the dimension constraint `c` itself; a slot = that value of the pattern `c`. dimensionEntries lists
 //                      them all in constraint order (a pattern's values in declared order); entryName / entryValue / entryExpression / entryKind read
 //                      one; writeEntry is the ONE writer of a name / formula. A count's kind is 'count' (a plain number, no unit).

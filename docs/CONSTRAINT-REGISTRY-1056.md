@@ -1,4 +1,4 @@
-# One declared list of constraint types (task 1056, phase 1; task 1059, phase 2 batches 2a + 2b; task 1060, batch 2c; task 1062, batch 2d; task 1063, batch 2e part 1; task 1065, batch 2e part 2)
+# One declared list of constraint types (task 1056, phase 1; task 1059, phase 2 batches 2a + 2b; task 1060, batch 2c; task 1062, batch 2d; task 1063, batch 2e part 1; task 1065, batch 2e part 2; task 1066, batch 2e part 3)
 
 Why: adding the Polygon constraint (task 1050, commit 3729e621) touched about ten places (constants, the solver Definition, the verifier,
 createConstraint / hasConstraint / getConstrainedGeometry, the Design panel row, the transform table, the glyph, the notices' name, plus
@@ -216,7 +216,8 @@ The entry (every facet names its one reader):
 MOVED for parallel and polygon: every facet in the table of 2a. TASK 1059: for perpendicular, collinear, horizontal, vertical, coincident every facet
 in the tables of 2d. TASK 1060: for equal, midpoint, pointOnLine, tangent every facet in the tables of 2d (task 1060). TASK 1062: for symmetric,
 circularPattern, rectangularPattern, offset every facet in the tables of 2d (task 1062). TASK 1063: for distance and angle every facet in the tables of
-2d (task 1063), and the offset's dimension group.
+2d (task 1063), and the offset's dimension group. TASK 1065: the dimension label / relink facets (2d, task 1065). TASK 1066: the patterns' VALUES
+(the `values` group, 2d task 1066).
 
 STAYS per type (each needs a design of its own; the guard test lists every kept reference, counted per file, with its reason):
 
@@ -233,7 +234,7 @@ STAYS per type (each needs a design of its own; the guard test lists every kept 
 | TASK 1060: the snap KIND 'midpoint' (input-manager, hover-manager, selection-tools, snap-constraints' case 'midpoint') and the drag's helpers in selection-tools (a point-on-line's guide line: a DOF heuristic; the Center Rectangle's centre handle: its maker's two point-on-lines on the diagonals) | a snap / a drag rule, not the stored constraint | stay (the guide line: 2f, with the `dofRule`) |
 | the dimension family (distance, angle, offset: value, name, label, driven) and the relink rules (delete, fillet, break, trim) for the OTHER types | other types | 2e (TASK 1063: part 1 done, section 10; part 2 the rest, 10d) |
 | TASK 1063: the dimension facets still read per type (10c / 10d): dim-label's label frame, ends and default placement, the renderer's dimension drawing, the Dimension tool's reads, the panel row's text, the delete / fillet relinks of a joint-pair distance, the collapse rule's size a driving distance sets, the template's driving dimensions, the dimension edit handler | the batch's ~1000-line stop rule | 2e part 2 (TASK 1065: done but the four rows below, section 11) |
-| TASK 1065: the Dimension TOOL's reads (dimension-tool.js hasDrivingDistanceForJoints / ForShape: "this pair / shape already has one"; the pending dimension's form while it is placed: a pair's length, a radius) | the tool reading what IT makes and is placing (a maker, like the constraint tools); its two "already has one" tests are not any declared facet: the pair test counts a REFERENCE too and no mode, the shape test wants a value and no isRadius (heldBy differs on all three), so one facet for them is a behaviour decision | 2e part 3 (a facet after an owner ruling on the two tests), or stay as the tool's |
+| TASK 1065: the Dimension TOOL's reads (dimension-tool.js hasDrivingDistanceForJoints / ForShape: "this pair / shape already has one"; the pending dimension's form while it is placed: a pair's length, a radius) | the tool reading what IT makes and is placing (a maker, like the constraint tools); its two "already has one" tests are not any declared facet: the pair test counts a REFERENCE too and no mode, the shape test wants a value and no isRadius (heldBy differs on all three), so one facet for them is a behaviour decision | a facet after an owner ruling on the two tests (TASK 1066: not in part 3, the advisor is measuring it in Fusion), or stay as the tool's |
 | TASK 1065: the template PREVIEW's dimensions (template-picker.js renderTemplatePreview: the driving distances and angles) | a second renderer of a template recipe's OWN dimensions (templates.js makes distances and angles only), drawn by its own lane rule (task 672) from the distance's forms (a gap between two lines, a joint pair, a radius); dispatching it by the label frame would take in an offset it cannot draw; ONE dimension drawing for both renderers is a visible change | 2f / an owner ruling |
 | TASK 1065: apps/sketchstudio/main.js `window.__dimEditHandler` (a distance's edit box) | a hidden global that no code calls (grep of packages, apps, tests, scripts): found, reported (11c); its removal is the owner's call | report |
 | TASK 1065: the renderer's debug overlay radial-lock whisker (the anchor of a joint a distance / a radius holds) | a DOF heuristic of the debug overlay, like its freedom direction | 2f, with the `dofRule` |
@@ -241,7 +242,7 @@ STAYS per type (each needs a design of its own; the guard test lists every kept 
 | TASK 1062: an OFFSET's dimension facets (dim-label.js its dimension ends and label placement, dimension-seams.js its value refusal, parameters.js its zero refusal and isDimension, the renderer's dimension drawing, creation-placement editGiver: its pieces give way when its distance is edited; TASK 1063 / 1065: all but editGiver read its entry now, editGiver goes with creation placement, 2f) and a PATTERN's VALUES (#core/pattern-values.js PATTERN_VALUES, the parameter table's titles, the undo labels, the value labels the renderer draws, the pattern tools' dialog) | an offset IS a driving distance dimension, and a pattern's quantity / angle / distance are named document parameters: the dimension family's facet group, read by the same consumers as distance and angle | 2e: the `dimension` facet group |
 | TASK 1062: the entries' own modules: offset.js (findUndimensionedOffsetPair, undimensionOffset, restoreOffsetDimension, offsetsAfterDelete, offsetRelations read their own record), pattern.js (a circular pattern has a centre, a rectangular one directions: the family's own math), symmetric.js (transferMirrorPairs) | the type's module reading its own record (the module IS the type), not a consumer's branch | stay |
 | TASK 1062: the offset RELATION glyph (#core/offset.js OFFSET_RELATION, fusion-glyphs.js `offsetRelation`, the renderer's two glyphs, delete-manager's Delete on it, the context menu) | a DERIVED entity (never a stored constraint, like SharedPointCoincident): not a type of the index | stay |
-| TASK 1062: `isPatternConstraint` / PATTERN_TYPES (clipboard's remap, the dimension and selection tools' pattern label, the renderer's pattern labels and highlight) | the pattern FAMILY's one predicate, in its module; its readers are about the pattern's value labels and its paste (2e) | stay (2e: the label readers) |
+| TASK 1062: `isPatternConstraint` / PATTERN_TYPES (clipboard's remap, the dimension and selection tools' pattern label, the renderer's pattern labels and highlight) | the pattern FAMILY's one predicate, in its module; its readers are about the pattern's value labels and its paste (2e) | stay (2e: the label readers). TASK 1066: the LABEL readers read `valuesOf(c)` now (the renderer's value labels and their bounds, the Select / Dimension tools' double click and no-drag, the paste's naming of a pasted record's values); left with the family's predicate: the paste's id remap (patternRefs / remapPattern: the family's record readers), the renderer's sketch of a pattern label (its operands are `sources.shapes`: the record's form, isConstraintHidden and dimConstraintUnlessLit), the pattern tool's own guard (editPatternFromLabel) |
 
 ### 2d. The entry, extended (task 1059; task 1060 below)
 
@@ -282,6 +283,43 @@ Shared helpers stay written once: `rightAngleRow` (with the angle row it is buil
 (read by definitions.js: the angle Definition and a tangent at a shared end; and by perpendicular.js); `shapeEndJoints`, `sameUnorderedPair`, and
 TASK 1059's `shapesTouching` and `holdsJoints` in constraint-forms.js; `lineNormalGlyphPos` (the 'eachShape' and 'eachLine' spot) and
 `drawEachShapeGlyphs` (the shape-pair layout parallel, collinear and EQUAL share) in the renderer.
+
+#### The entry, extended (task 1066): the patterns' VALUES, and the module split it needs
+
+Batch 2e part 3 moves the pattern's VALUES (named document parameters: Fusion's quantity / totalAngle, quantityOne / Two, distanceOne / Two) into
+the two pattern entries: one facet group `values` (the registry header documents the shape), read through ONE accessor `valuesOf(c)` in
+#core/constraint-registry.js (as `dimensionOf`):
+
+| facet | read by | was | types |
+| --- | --- | --- | --- |
+| values.slots [{ slot, kind, field, k?, label }] | #core/pattern-values.js (patternValueSlots / patternSlot / patternSlotValue / patternSlotChanges / patternValuesIn, namePatternValues), and through it the parameter model (#core/parameters.js dimensionEntries, entryValue, entryKind, previewDimensionInput, countLabel), #core/dimension-seams.js, the paste (#ui/clipboard.js), the pattern tool | #core/pattern-values.js PATTERN_VALUES (keyed by type) | both patterns |
+| values.title | #ui/parameter-table.js buildParameterRows (a value's row: "<title>: <slot label>") | #ui/parameter-table.js PATTERN_TITLE (keyed by type) | 'Circular pattern', 'Rectangular pattern' |
+| values.undoLabel | #ui/input-handlers/pattern-tool.js (the create / edit undo step, the live edit's label) | #core/pattern.js PATTERN_UNDO_LABEL (keyed by type) | 'circular pattern', 'rectangular pattern' |
+| values.label { handles, anchor, slots(h), text(c, h, fmt) } | #ui/svg-renderer.js valueLabelItemsFor (the value labels drawn, computeDimLabelBounds); the renderer owns the anchors (VALUE_LABEL_ANCHOR: 'beside', 'pastEnd') and injects the text format (`fmt` = { angle, length }: core never imports the UI's text) | #ui/svg-renderer.js patternDimItemsFor's `c.type === CIRCULAR_PATTERN ? ... : ...` | circular: patternHandles, 'beside', ['quantity', 'angle'], "N × A° [sym]"; rectangular: patternHandles, 'pastEnd', [quantity k, distance k], "N × d [extent]" |
+| valuesOf(c) (presence) | the value-label readers: the renderer (draw the value labels, their bounds), the Select and Dimension tools (a value label opens its values' dialog on a double click and has no position of its own to drag), the paste (a pasted record's values take the next free names) | `isPatternConstraint(c)` in those readers | both patterns |
+
+THE CYCLE, and where it is broken (the 1063 rule: an entry module must not import a module that reads the registry; break a cycle at its root,
+never a second index). Before: #core/pattern.js (an entry) imported #core/pattern-values.js (patternSlotTexts, for its record's `names` /
+`expressions`) and the leaf #core/dimension-names.js (namePatternValues, for a new pattern's names), which imported pattern-values.js
+(patternValueSlots: which slots a record has). With the slots in the entries, pattern-values.js must read the registry, so
+registry -> pattern.js -> pattern-values.js -> registry (and registry -> offset.js / pattern.js -> dimension-names.js -> pattern-values.js ->
+registry) would be cycles: a process that loads pattern.js or offset.js first would read CIRCULAR_PATTERN_TYPE / OFFSET_TYPE before it is
+defined. The ROOT: the only modules that need "the slots of ANY record" without the registry are the naming leaf and the pattern module itself.
+The split:
+- #core/pattern-values.js becomes the READER of the values group (it imports the registry and the leaf; no entry imports it: the guard checks).
+  Its exports are unchanged for its readers; `patternSlotTexts` moved into #core/pattern.js (`slotTexts(slots, map)`: its one caller is the
+  record), `namePatternValues` moved here from dimension-names.js (`nameValueSlots(constraints, c, patternValueSlots(c), parameters)`;
+  #core/parameters.js re-exports it from here, its callers are unchanged).
+- #core/pattern.js reads ITS OWN slots (`ownValues(c)`: the record's entry's values; the family module reading its own record, like its centre /
+  directions math): the record keeps its declared slots' names / formulas, applyPattern names its new values with `nameValueSlots` and its slots.
+- #core/dimension-names.js (the leaf the entries import) imports NOTHING: `nameValueSlots` takes the slots to name (moved verbatim from
+  namePatternValues, the slots a parameter), and `nextDimensionName` reads a record's value names from the record itself, its stored
+  `names` ({ slot: name }). That is the same set: every writer of `names` writes declared slots only (patternConstraintRecord keeps only its
+  declared slots with a non-empty text; nameValueSlots names declared slots; #core/parameters.js writeEntry an entry's declared slot; the paste's
+  remapPattern drops them and they are named again), and no other type's record has `names` (its entry's `record` builds it field by field).
+  The guard checks the record drops an undeclared name (B, TASK 1066).
+- No new module: tests/import-order-1063.test.js loads every core module first on its own and names pattern.js, pattern-values.js,
+  dimension-names.js and parameters.js.
 
 #### The entry, extended (task 1065)
 

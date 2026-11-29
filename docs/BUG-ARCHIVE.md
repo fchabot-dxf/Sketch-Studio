@@ -1258,7 +1258,7 @@ An archive of bugs reported by the owner and bugs found by the advisor or worker
 - **Cause:** Tests clicked mid-animation or asserted before async Drive/font/label state settled, slow corpus/stepper tests exceeded budgets under load, and wall-time tests ran concurrently in the shared gate.
 - **Task id(s):** `892`, `893`, `895`, `896`, `899`
 - **Fix merge sha:** `1b5b429e` (892), `1759a39d` (893), `26f3bde4` (895), `ac337ba6` (896), `dddd689d` (899)
-- **Guarding test file(s):** `tests/gate-shared-lock.test.js`, `tests/number-stepper-730-node.test.js`, `tests/gate-start-retry-893.test.js`, `tests/stockkeep-864-live.test.js`, `tests/selection-mirror-795c-live.test.js`, `tests/drive-rename-live.test.js`
+- **Guarding test file(s):** `tests/gate-shared-lock-side-lane.test.js`, `tests/gate-shared-lock-main-lane.test.js`, `tests/gate-shared-lock-wait.test.js` (task 1053: `tests/gate-shared-lock.test.js` split in three on `tests/helpers/gate-lock-fixture.js`), `tests/number-stepper-730-node.test.js`, `tests/gate-start-retry-893.test.js`, `tests/stockkeep-864-live.test.js`, `tests/selection-mirror-795c-live.test.js`, `tests/drive-rename-live.test.js`
 - **Status:** fixed
 - **Family:** `flaky-test`
 - **Related:** BUG-004, BUG-011, BUG-047, BUG-052, BUG-068, BUG-069

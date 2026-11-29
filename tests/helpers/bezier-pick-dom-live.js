@@ -14,6 +14,7 @@ import { installFakeDriveSession } from './fake-drive-session.js';
 import { resetBufferLive } from './reset-buffer.js';
 import { pressRibbonTool } from './ribbon-tool.js';
 import { HOSTS } from './close-path-live.js';
+import { runHostShow } from './host-show.js';
 
 export const TRIM_REFUSAL = 'Trim: not available on a Bezier curve (Trim cuts lines, arcs and circles only)';
 
@@ -40,7 +41,7 @@ export async function runBezierDomScenario(host, { shots = false } = {}) {
     await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
     await resetBufferLive(cdp);
     await navigate(`http://127.0.0.1:${port}${host.url}`, 10000);
-    if (host.show) { await sleep(400); await evalJs(host.show); }
+    if (host.show) await runHostShow(waitFor, host.show); // TASK 1053: once the page has the tab (no fixed 400 ms)
     await waitForApp(host.canvasId); await sleep(500);
     const c = await evalJs(`(() => { const r = document.querySelector('${C}').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
     const A = { x: c.x - 150, y: c.y + 80 }, B = { x: c.x + 150, y: c.y + 80 }, Cc = { x: c.x, y: c.y - 110 };

@@ -43,11 +43,15 @@ if (!h) { console.log('skipped: no headless Edge/Chrome binary installed'); } el
     const hostOf = (name) => ({ canvas: name === 'shaper' ? 'design-canvas' : 'svgCanvas', url: `${origin}/apps/${name}/index.html` });
     const open = async (name) => {
       const H = hostOf(name);
-      await navigate(H.url); await sleepMs(2500);
+      await navigate(H.url);
       if (name === 'shaper') {
+        // TASK 1053: THE page-loaded condition (cdp-browser.js waitForApp), not 2.5 s: until the initial restore settles the buffer holds the canvas's input back
+        // (document-buffer-core.js: a press with a drawing tool waits in its queue); on a loaded PC the rectangle was drawn before it settled and read 0 shapes
+        await h.waitForApp(H.canvas);
         for (let i = 0; i < 5; i++) { await evalJs(`document.querySelector('.sk-header-tab[data-tab="design"]').click()`); await sleepMs(500); if (await evalJs(`!!window.__designController`)) break; }
         await sleepMs(1500);
       } else {
+        await sleepMs(2500);
         await evalJs(`new Promise((res) => { const r = indexedDB.deleteDatabase('sketch-studio-projects'); r.onsuccess = r.onerror = r.onblocked = () => res(1); setTimeout(() => res(1), 1500); })`);
         await navigate(H.url); await sleepMs(2500);
         await evalJs(CREATE_NAMED_DESIGN('sketchstudio')); // TASK 558: only a NAMED design autosaves (SketchStudio is read from its autosave); the next load restores it

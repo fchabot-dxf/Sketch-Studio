@@ -10,6 +10,7 @@ import { launchBrowser, sleep, sendRealKey } from './cdp-browser.js';
 import { installFakeDriveSession } from './fake-drive-session.js';
 import { resetBufferLive } from './reset-buffer.js';
 import { pressRibbonTool } from './ribbon-tool.js';
+import { runHostShow } from './host-show.js';
 
 export const FIXTURE = fs.readFileSync(path.resolve('tests/fixtures/svg/close-path-760-engraving.svg'), 'utf8');
 export const IMPORTED = 8; // 4 engraving lines + 4 plate lines
@@ -76,7 +77,7 @@ export async function openClosePathPage(host, { phone = false, tag = '' } = {}) 
     } else await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
     await resetBufferLive(cdp);
     await navigate(`http://127.0.0.1:${port}${host.url}`, 10000);
-    if (host.show) { await sleep(400); await evalJs(host.show); }
+    if (host.show) await runHostShow(waitFor, host.show); // TASK 1053: once the page has the tab (no fixed 400 ms)
     await waitForApp(host.canvasId); await sleep(400);
     const before = await shapeCount();
     await evalJs(`(() => { const dt = new DataTransfer(); dt.items.add(new File([${JSON.stringify(FIXTURE)}], 'close-path-760-engraving.svg', { type: 'image/svg+xml' })); const c = document.querySelector('${C}');

@@ -18876,3 +18876,59 @@ The POLYGON built like Fusion 360: ONE declared Polygon constraint instead of N 
 - **Live** (one at a time, `node <file>`; the 53 the merge plan lists for polygon / glyph / delete / solver / template / pattern / mirror / offset / fillet / constraint + the 5 that draw a polygon; `.evidence/1050/live-runs.txt`): all exit 0 (the 3 above after their update). `polygon-1050-live`: desktop + phone `ONE constraint, the polygon`, `6 lines, no construction line`, `ONE polygon glyph ... ({"polygon":1}; was equal 20)`, `Delete on the glyph removes the polygon constraint ([])`, `the 6 lines stay (6)`. Screenshots `.evidence/1050/live-polygon{,-glyph,-glyph-selected,-glyph-deleted}-{desktop,phone}.png`, before (origin/main) `before-live-polygon-desktop-main025e9d63.png` (the dashed radii and the 20 equal marks).
 - **Gate:** `npm run gate:quick` on 3729e621 (origin/main 025e9d63 = the merge base, nothing to merge): `GATE tier=quick jobs=quick=22 files=692 pass=692 fail=0 elapsed=167s`, `PROFILES-LEFT 0`.
 
+
+## TURN 1052
+Two FEASIBLE constraints were refused as over-constrained / a conflict (owner-approved 2026-11-28): BUG-471 (fixed), BUG-490 (new, fixed).
+- **The one cause** (`packages/core/creation-placement.js` `placeForCreation`): when no placement satisfies a new constraint cleanly, the solve
+  started from one pose without asking whether it can finish from there; from a pose far from the solution the least-change solve collapses a
+  side and the creation is refused (task 521), although a start the placement knows reaches a solution.
+  - A (BUG-471, matrix NEW-12): Parallel(polygon side, rectangle top) with a corner-to-corner dimension: neither operand's turn is clean, the giving
+    operand's forced start (the rectangle turned off its H / V) collapses a side. The polygon turned (its rule kept, only the dimension to repair)
+    is solved.
+  - B (BUG-490): H / V on ONE line had no placement at all (no pair of bodies): the solve from the drawn pose shortened side 2 of a free 3-point
+    rectangle to a point (`.evidence/1052/probe-b3.mjs`: its two ends met, the parallel residual 1.57, not converged). On main the H/V tool's
+    pick on side 2 is refused for rectangles drawn 35 to 50 deg off the axes (`.evidence/1052/probe-b-angles-main.txt`: `rect at 40 deg, side
+    2: REFUSED`, `rect at 50 deg, side 2: REFUSED`). Fusion: unmeasured (no recording); a free 3-point rectangle has DOF 5 (8 unknowns - 3 rows:
+    translation 2, rotation, width, height), so H / V on any side is feasible (DOF 4, the rectangle turned).
+  - C (BUG-440, check only): NOT the same cause: it is an ACCEPTED Equal from a CLEAN placement whose body is the whole rectangle (`bodyOf`
+    'shape'), no start choice; its 4 KNOWN Fusion cells still differ after this task (`tests/fusion-oracle.test.js` OK).
+- **The fix, ONE place** (`startTheSolveFinishes` + `solvesFrom`): the start it had before (the giving operand's placement, or the drawn pose)
+  when the solve can finish from it (createConstraint's own acceptance: no shape collapsed, the solve converged or left nothing newly
+  unsatisfied); else the other start the placement knows when the solve can finish from that one: the other operand's placement (A), or for H / V
+  on one line the line turned onto its axis with its body, the way its Parallel to the axis (the built-in reference line, task 539) is placed
+  (`lineAxisParallel` + `PLACE.parallel`) (B); else the start before. A dimension's value edit (the constraint is in the sketch already) keeps the
+  giving operand's placement (its solve is the staged `solveGivingWay`).
+- **Proof that only refusals changed:**
+  - matrix (`tests/coverage-matrix.test.js`): `N/A=1516 NA-BUILD=163 NEW-10=2 NEW-12=1 NEW-6=1 PASS=2061` -> `N/A=1516 NA-BUILD=163 NEW-6=1
+    PASS=2064`. A per-cell dump of the verdict and of the geometry after every creation (`.evidence/1052/matrix-cells-{before,after}.tsv`, md5
+    cb7b7e66268b6643aa02811e4e238463 / 65819a1adaff3aabd9e193df01ac512c): 7 cells changed, each refused -> accepted (`parallel SR dimmed` NEW-12,
+    `coincident LF/CF shared` NEW-10, and `midpoint-line RF shared`, `midpoint-line AA shared`, `midpoint-arc RF shared`, `symmetric SF shared`);
+    no accepted cell's geometry changed. The last 4 read "PASS (refused)" because PlaneGCS from the drawn pose failed too (`.evidence/1052/
+    cells-before.jsonl`: status 2 residual 4.7; residual 185.8; 20.0; 22.3 collapsed); their accepted pose is a PlaneGCS-confirmed solution
+    (`cells-after.jsonl`: conflicting 0, residual <= 9.4e-13, not collapsed, DOF delta = ours = finite differences). NEW-12 and NEW-10 deleted
+    from KNOWN (and their classification rules from matrix-run.js).
+  - properties (300 cases, `.evidence/1052/props-firstdiff.mjs`, the first difference of every seed): 34 ops refused -> accepted (V 11, H 9,
+    parallel 4, collinear 3, pointOnLine 3, perpendicular 2, coincident 2), 0 accepted ops changed, 0 accepted -> refused; every accepted op
+    leaves every driving residual <= 7.1e-4.
+  - Fusion oracle unchanged: `which-moves: 315 cells, 289 same`, `which-moves-graded: 2438 cells, 2029 same`, `drawings: 954 rows, 818 same`,
+    `fusion-oracle OK` (H / V on a polygon side keeps Fusion's least change: the drawn pose is tried first).
+- **Behaviour changes for existing users:** (1) the refusals above are accepted (the drawing may move a lot where the solve lands far, e.g.
+  `midpoint-line RF shared`: the rectangle 113.8 x 26.6 -> 20 x 3.9); (2) H / V on a side of a free 3-point rectangle (and any line whose drawn
+  pose the solve cannot finish from) turns its body rigidly; (3) cost: one more solve (up to 500 iterations) in the placement for every H / V
+  on one line not yet satisfied and for every two-body creation with no clean placement, in the sandbox check and the creation each. Nothing else.
+- **Open (asked):** `tests/coverage-properties.test.js` I7 floor: `238/300 pass; failures explained by N-F6:51 F3:11; unexplained 0` (was 242;
+  the floor is 80 % = 240): the random sketches keep 34 more constraints and their dimension edits hit the KNOWN N-F6 / F3 more often.
+- **Tests:** NEW `tests/refusals-1052-node.test.js` (A BUG-471 through the Parallel tool handler: accepted, converged, rectangle + regular polygon,
+  dimension holds, one undo step restores; B through the Rectangle tool's 3-Point row and the H/V tool: 50 deg -> H on side 2, 40 deg -> V on side
+  2, accepted with no notice, side H / V, same size, DOF 5 -> 4, one undo restores; the 1049 rectangle's H on side 2; C controls: H on the
+  adjacent side refused with the over-constrained notice, V on a 2-point rectangle's top refused, a lone free line's H unchanged (least change)).
+  Fail-first on main: `.evidence/1052/failfirst-node.out`. NEW `tests/refusals-1052-live.test.js` (desktop 1280 x 800 + phone 390 x 844).
+- **Gate / runs** (af6323d6, origin/main 6432638b already merged: up to date): `npm run gate:quick`: `GATE tier=quick jobs=quick=22 files=676
+  pass=676 fail=0 deferred=17 elapsed=154s` (another seat's gate:merge held the CPU lock); the 17 deferred files run directly
+  (`.evidence/1052/deferred-runs.txt`): 16 exit 0, `tests/coverage-properties.test.js` exit 1 (the I7 floor above). Live, one at a time
+  (`.evidence/1052/live-runs.txt`), the 20 constraint / rect / polygon / refusal tests the merge plan picks, all exit 0: refusals-1052-live,
+  recipes-1049-live, polygon-1050-live, polygon-tool-live, shared-corners-1045-live, constraint-refusals-871-live, rect-snap-constraint-867-live,
+  tangent-glyph-1038-live, coincident-868-live, transform-753-refusals-live, arc-snap-constraint-live, constraint-glyph-menu-live,
+  direction-777-live, direction-777-phone-live, keyhole-constraint-highlight-820-live, midpoint-arc-875-live, midpoint-snap-glyph-preview-live,
+  rect-menu-desktop / landscape / portrait-live. Screenshots `.evidence/1052/live-{before,after}-{desktop,phone}.png` (md5 9fd5ebb4…, e9bc7f69…,
+  b2f20177…, 5ecb315e…): the tilted rectangle before, the same rectangle turned upright with the H glyph on its top side after.

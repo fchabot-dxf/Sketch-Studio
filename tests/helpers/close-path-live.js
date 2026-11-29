@@ -87,7 +87,7 @@ export async function openClosePathPage(host, { phone = false, tag = '' } = {}) 
     await sleep(500);
     return before;
   };
-  return { cdp, send, evalJs, waitFor, mouse, T, tap, click, press, panDrag, dblclick, menuAt, keys, shapeCount, markers, offer, toScreen, pxPerMm, shot, worldClip, wheel, ribbon, toolActive, menuIds, menuRow, open, close: () => cdp.close() };
+  return { cdp, send, evalJs, waitFor, mouse, tap, click, press, panDrag, dblclick, menuAt, keys, shapeCount, markers, offer, toScreen, pxPerMm, shot, worldClip, wheel, ribbon, toolActive, menuIds, menuRow, open, close: () => cdp.close() };
 }
 
 /** The smoke every app runs (desktop): the offer notice, the open ends marked by Shift+C, the ribbon button beside Break, Close them closes the plate. */

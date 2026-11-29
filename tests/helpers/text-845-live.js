@@ -105,7 +105,7 @@ export async function openTextPage(host, { phone = false, tag = '' } = {}) {
     await sleep(300);
     return editor();
   };
-  return { cdp, send, evalJs, waitFor, mouse, T, tap, click, press, dblclick, menuAt, key, keys, toScreen, toWorld, shot, letters, editor, centreOf, pressEl, typeInto, pickFont,
+  return { cdp, send, evalJs, waitFor, mouse, tap, click, press, dblclick, menuAt, key, keys, toScreen, toWorld, shot, letters, editor, centreOf, pressEl, typeInto, pickFont,
     ribbon, letterPoint, menuIds, menuRow, stateJs, showStage, open, placeText, phone, close: () => cdp.close() };
 }
 

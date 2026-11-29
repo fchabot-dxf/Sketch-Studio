@@ -11,7 +11,7 @@ import { angleSectorOf } from './angle-sector.js';
 import { offsetConstraintRecord } from './offset.js';
 import { defaultLabelPlacement } from './dim-label.js';
 import { patternConstraintRecord, patternRefs } from './pattern.js';
-import { constraintType } from './constraint-registry.js'; // TASK 1056: the declared constraint types (parallel, polygon)
+import { constraintType } from './constraint-registry.js'; // TASK 1056: the declared constraint types (#core/constraint-registry.js)
 
 /**
  * Given a constraint and the list of shapes, returns the joints and shapes affected by the constraint.
@@ -40,37 +40,6 @@ export function getConstrainedGeometry(constraint, shapes) {
     }
 
     switch (constraint.type) {
-        case CONSTRAINT_TYPES.COINCIDENT:
-        case CONSTRAINT_TYPES.HORIZONTAL:
-        case CONSTRAINT_TYPES.VERTICAL:
-            if (constraint.joints) {
-                for (const jid of constraint.joints) constraintJoints.add(jid);
-                for (const s of shapes) {
-                    if (s.joints && s.joints.some(jid => constraintJoints.has(jid))) {
-                        constraintShapes.add(s.id);
-                    }
-                }
-            }
-            break;
-            
-        case CONSTRAINT_TYPES.PERPENDICULAR:
-            if (constraint.shapes) {
-                for (const sid of constraint.shapes) constraintShapes.add(sid);
-            }
-            break;
-            
-        case CONSTRAINT_TYPES.COLLINEAR:
-            if (constraint.shapes) for (const sid of constraint.shapes) constraintShapes.add(sid);
-            if (constraint.joints) {
-                for (const jid of constraint.joints) constraintJoints.add(jid);
-                for (const s of shapes) {
-                    if (s.joints && s.joints.some(jid => constraintJoints.has(jid))) {
-                        constraintShapes.add(s.id);
-                    }
-                }
-            }
-            break;
-            
         case CONSTRAINT_TYPES.TANGENT:
             if (constraint.line) constraintShapes.add(constraint.line);
             if (constraint.circle) constraintShapes.add(constraint.circle);
@@ -205,57 +174,11 @@ export function createConstraint(type, params) {
     const declared = constraintType(type);
     if (declared) return declared.record(params);
     switch (type) {
-        case CONSTRAINT_TYPES.COINCIDENT:
-            {
-                if (!params.joints) return null;
-                // Coerce joint references to primitive ids when possible
-                let ids = [];
-                try{
-                    ids = Array.isArray(params.joints) ? params.joints.map(j => (j && j.id) ? j.id : j) : Array.from(params.joints);
-                }catch(_){ ids = params.joints; }
-                // Filter out falsy entries
-                ids = ids.filter(Boolean);
-                if (ids.length < 2) {
-                    dbg.warn('app', '[createConstraint] coincident rejected - insufficient joint ids', ids);
-                    return null;
-                }
-                if (ids[0] === ids[1]) {
-                    dbg.warn('app', '[createConstraint] coincident rejected - identical joint ids', ids);
-                    return null;
-                }
-                return { type: CONSTRAINT_TYPES.COINCIDENT, joints: ids };
-            }
-            
         case CONSTRAINT_TYPES.POINT_ON_LINE:
             if (!params.joint || !params.shape) return null;
             const pol = { type: CONSTRAINT_TYPES.POINT_ON_LINE, joint: params.joint, shape: params.shape };
             return pol;
-            
-        case CONSTRAINT_TYPES.HORIZONTAL:
-        case CONSTRAINT_TYPES.VERTICAL:
-            if (!params.joints || params.joints.length < 2) return null;
-            return { type, joints: params.joints.slice() };
-            
-        case CONSTRAINT_TYPES.PERPENDICULAR: {
-            if (!params.shapes || params.shapes.length < 2) return null;
-            const out = { type, shapes: params.shapes };
-            // Branch lock: preserve handedness sign (+1 or -1) for perpendicular.
-            if (type === CONSTRAINT_TYPES.PERPENDICULAR && (params.branch === 1 || params.branch === -1)) {
-                out.branch = params.branch;
-            }
-            return out;
-        }
-            
-        case CONSTRAINT_TYPES.COLLINEAR:
-            if (params.shapes && params.shapes.length >= 2) {
-                return { type: CONSTRAINT_TYPES.COLLINEAR, shapes: params.shapes.slice() };
-            }
-            if (!params.joints) return null;
-            // Deduplicate joints to prevent solver singularities (zero-length segments)
-            const uniqueJoints = [...new Set(params.joints)];
-            if (uniqueJoints.length < 3) return null;
-            return { type: CONSTRAINT_TYPES.COLLINEAR, joints: uniqueJoints };
-            
+
         case CONSTRAINT_TYPES.TANGENT: {
             // Support multiple parameterizations:
             // - { line: '<id>', circle: '<id>' }
@@ -386,54 +309,8 @@ export function hasConstraint(constraints, type, params) {
         }
         
         switch (type) {
-            case CONSTRAINT_TYPES.COINCIDENT:
-                // Check both orderings
-                if (c.joints && params.joints) {
-                    const [a, b] = c.joints;
-                    const [x, y] = params.joints;
-                    if ((a === x && b === y) || (a === y && b === x)) {
-                        dbg.log('constraints', '[hasConstraint] Duplicate found (coincident):', c);
-                        return true;
-                    }
-                }
-                break;
-                
             case CONSTRAINT_TYPES.POINT_ON_LINE:
                 if (c.joint === params.joint && c.shape === params.shape) return true;
-                break;
-                
-            case CONSTRAINT_TYPES.HORIZONTAL:
-            case CONSTRAINT_TYPES.VERTICAL:
-                // Same joints in any order
-                if (c.joints && params.joints) {
-                    const cSet = new Set(c.joints);
-                    if (params.joints.every(j => cSet.has(j)) && params.joints.length === c.joints.length) {
-                        dbg.log('constraints', '[hasConstraint] Duplicate found (H/V):', c);
-                        return true;
-                    }
-                }
-                break;
-                
-            case CONSTRAINT_TYPES.PERPENDICULAR:
-                if (c.shapes && params.shapes) {
-                    const [a, b] = c.shapes;
-                    const [x, y] = params.shapes;
-                    if ((a === x && b === y) || (a === y && b === x)) {
-                        dbg.log('constraints', '[hasConstraint] Duplicate found (parallel/perp):', c);
-                        return true;
-                    }
-                }
-                break;
-                
-            case CONSTRAINT_TYPES.COLLINEAR:
-                if (c.shapes && params.shapes) {
-                    const [a, b] = c.shapes; const [x, y] = params.shapes;
-                    if ((a === x && b === y) || (a === y && b === x)) {
-                        dbg.log('constraints', '[hasConstraint] Duplicate found (collinear shapes):', c);
-                        return true;
-                    }
-                }
-                // Fallthrough to check joints if mixed (legacy)
                 break;
 
             case CONSTRAINT_TYPES.TANGENT:
@@ -635,18 +512,17 @@ function addObjectWith(state, constraintObj, add) {
         return false;
     }
     
-    // Expand multi-joint coincident into pairwise constraints so solver and UI treat them consistently
-    if (constraintObj.type === CONSTRAINT_TYPES.COINCIDENT && Array.isArray(constraintObj.joints)) {
-        const ids = constraintObj.joints.map(j => (j && j.id) ? j.id : j).filter(Boolean);
-        if (ids.length > 2) {
-            const anchor = ids[0];
-            let added = false;
-            for (let i = 1; i < ids.length; i++) {
-                const ok = add(state, constraintObj.type, { ...constraintObj, joints: [anchor, ids[i]] });
-                added = added || ok;
-            }
-            return added;
+    // An object that stands for several constraints is added as them, so solver and UI treat them consistently (TASK 1059: declared by its
+    // type, #core/constraint-registry.js expand: a multi-joint coincident is added pairwise)
+    const declared = constraintType(constraintObj.type);
+    const parts = declared && declared.expand ? declared.expand(constraintObj) : null;
+    if (parts) {
+        let added = false;
+        for (const part of parts) {
+            const ok = add(state, constraintObj.type, part);
+            added = added || ok;
         }
+        return added;
     }
 
     // the canonical path: validate (and, for addConstraintObject, dedupe) and push

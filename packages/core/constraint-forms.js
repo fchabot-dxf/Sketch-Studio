@@ -20,3 +20,18 @@ export function shapeEndJoints(c, shapeOf) {
   }
   return out;
 }
+
+/**
+ * TASK 1059: the shapes a constraint stored by its JOINTS constrains besides them: every shape (in `shapes` order) with a joint among `jointIds`
+ * (a horizontal / vertical / coincident's line ends, a joints-form collinear's points).
+ */
+export function shapesTouching(jointIds, shapes) {
+  const ids = new Set(jointIds || []);
+  const out = [];
+  for (const s of shapes) if (s.joints && s.joints.some((jid) => ids.has(jid))) out.push(s.id);
+  return out;
+}
+
+/** TASK 1059: stored record `c` names every joint of `joints` (its joint list holds them all, in any order; it may name more): how the
+ *  ConstraintManager finds the joint-pair constraint (horizontal, vertical, coincident) it just added. */
+export const holdsJoints = (c, joints) => { const held = new Set(c.joints || []); return (joints || []).every((j) => held.has(j)); };

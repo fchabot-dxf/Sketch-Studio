@@ -19,15 +19,16 @@ import { labelGeometry, constraintGeometryText } from '#ui/geometry-labels.js';
 import { constraintType } from '#core/constraint-registry.js'; // TASK 1056: a declared type's row icon + label
 
 // constraint type → row icon + label (keys = CONSTRAINT_TYPES values from #core/constants.js), in the panel's group order (GROUP_ORDER). TASK 1056:
-// a type declared in #core/constraint-registry.js (parallel, polygon) keeps its place here and takes its icon + label from its entry.
+// a type declared in #core/constraint-registry.js (parallel, polygon; TASK 1059: perpendicular, collinear, horizontal, vertical, coincident) keeps its
+// place here and takes its icon + label from its entry.
 const declaredMeta = (type) => { const e = constraintType(type); return { icon: e.icon, label: e.label }; };
 const TYPE_META = {
-  coincident:   { icon: '⊙', label: 'Coincident' },
-  horizontal:   { icon: '─', label: 'Horizontal' },
-  vertical:     { icon: '│', label: 'Vertical' },
+  coincident:   declaredMeta('coincident'),
+  horizontal:   declaredMeta('horizontal'),
+  vertical:     declaredMeta('vertical'),
   parallel:     declaredMeta('parallel'),
-  perpendicular:{ icon: '⊥', label: 'Perpendicular' },
-  collinear:    { icon: '┅', label: 'Collinear' },
+  perpendicular:declaredMeta('perpendicular'),
+  collinear:    declaredMeta('collinear'),
   tangent:      { icon: '◜', label: 'Tangent' },
   pointOnLine:  { icon: '•', label: 'Point on line' },
   distance:     { icon: '↔', label: 'Distance' },

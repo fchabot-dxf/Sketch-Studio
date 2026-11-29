@@ -515,22 +515,10 @@ export class NewtonSolver {
       if (def && typeof def.rows === 'number') {
         rowsPerConstraint[i] = def.rows;
       } else if (def && typeof def.rows === 'function') {
-        // Variable-row constraint (symmetric: 2 per mirrored pair + 1 for a radius equality): the def decides per instance, from the
-        // constraint and the shapes it names.
-        rowsPerConstraint[i] = def.rows(c, this.shapes) | 0;
-      } else if (c.type === 'coincident') {
-        rowsPerConstraint[i] = 2;
-      } else if (c.type === 'collinear') {
-        // variable-length: joints-based (N-2 rows) or shapes-based (~sum(joints)-2)
-        if (c.joints && c.joints.length >= 3) rowsPerConstraint[i] = Math.max(1, c.joints.length - 2);
-        else if (c.shapes && c.shapes.length > 0) {
-          let cnt = 0;
-          for (const sid of c.shapes) {
-            const s = shapeOf(sid);
-            if (s && s.joints) cnt += s.joints.length;
-          }
-          rowsPerConstraint[i] = Math.max(1, cnt - 2);
-        } else rowsPerConstraint[i] = 1;
+        // Variable-row constraint (symmetric: 2 per mirrored pair + 1 for a radius equality; TASK 1059: a collinear, from its joints or its
+        // lines' joints, #core/collinear.js): the def decides per instance, from the constraint and the shapes it names (shapeOf: this
+        // assembly's one index, task 702).
+        rowsPerConstraint[i] = def.rows(c, this.shapes, shapeOf) | 0;
       } else if (c.type === 'mouse_spring') {
         rowsPerConstraint[i] = 2;
       } else {
@@ -765,7 +753,7 @@ export class NewtonSolver {
       }
 
       // Backwards compatibility: many constraints use `joint` + `shape` or `shapes` instead of `joints`.
-      // Synthesize `params.joints` for common shape-backed constraints (pointOnLine, collinear, parallel, perpendicular).
+      // Synthesize `params.joints` for common shape-backed constraints (pointOnLine, equal, angle; a declared type names them in its Definition).
       if ((!params.joints || params.joints.length === 0)) {
         // TASK 1056: a declared type names its operands in its Definition (#core/constraint-registry.js solver.operands: joint ids)
         if (typeof def.operands === 'function') {
@@ -894,12 +882,10 @@ export class NewtonSolver {
           const terms = c.shapes.map(sid => this._sizeTerm(shapeOf(sid), jointIndexMap));
           if (terms.every(Boolean)) params.terms = terms;
         }
-        else if ((c.type === 'collinear' || c.type === 'perpendicular' || c.type === 'equal' || c.type === 'angle') && c.shapes && c.shapes.length > 0) {
-          const jointList = shapeEndJoints(c, shapeOf); // #core/constraint-forms.js: the two lines' joints, positionally (TASK 1056: parallel's operands too)
-          // equal, parallel, perpendicular and angle read their joints POSITIONALLY as [a,b,c,d] (two lines); deduping a shared corner would leave 3 and turn the row into a no-op/NaN.
-          // Only collinear wants a set of unique points.
-          const uniq = c.type === 'collinear' ? [...new Set(jointList)] : jointList;
-          params.joints = uniq.map(id => jointIndexMap.get(id)).filter(idx => typeof idx === 'number');
+        else if ((c.type === 'equal' || c.type === 'angle') && c.shapes && c.shapes.length > 0) {
+          const jointList = shapeEndJoints(c, shapeOf); // #core/constraint-forms.js: the two lines' joints, positionally (TASK 1056 / 1059: the operands of parallel, perpendicular, collinear too)
+          // equal and angle read their joints POSITIONALLY as [a,b,c,d] (two lines); deduping a shared corner would leave 3 and turn the row into a no-op/NaN.
+          params.joints = jointList.map(id => jointIndexMap.get(id)).filter(idx => typeof idx === 'number');
         }
       }
 

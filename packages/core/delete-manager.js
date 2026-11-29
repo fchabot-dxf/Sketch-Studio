@@ -8,7 +8,7 @@ import { docUnit } from './settings-manager.js';
 import { inertEntities, isConstraintInert, isJointInert, isShapeInert, sketchOf, recordUndo, constraintSketch, DEFAULT_SKETCH_ID, DEFAULT_SKETCH_NAME } from './sketch-model.js'; // TASK 577/619
 import { dropEmptyGroups } from './group-model.js'; // TASK 756: a group whose shapes all went goes too
 import { isSharedPointCoincident, sharedPointCoincidents, detachFromSharedPoint } from './shared-point.js'; // TASK 1041: Delete on a SharedPointCoincident splits the point
-import { constraintType } from './constraint-registry.js'; // TASK 1056: the declared constraint types (their `filletKeepsSharp` facet)
+import { constraintType } from './constraint-registry.js'; // TASK 1056: the declared constraint types (their `filletKeepsSharp` facet; TASK 1059: `lineEnds`)
 
 // A fillet's virtual-sharp joint V (joint.virtualSharp) is a deliberate exception to "a joint goes when no
 // surviving shape uses it": the overall dimensions at a filleted corner stay attached to V as a standalone point
@@ -157,7 +157,8 @@ export function removeGeometry(state, shapeIds = [], jointIds = [], opts = {}) {
   const gonePairs = new Set([...removedLinePairs].filter((k) => !survivingLinePairs.has(k)));
   const namesDeletedLinePair = (c) => {
     if (!gonePairs.size || !Array.isArray(c.joints)) return false;
-    if (c.joints.length === 2 && (c.type === CONSTRAINT_TYPES.DISTANCE || c.type === CONSTRAINT_TYPES.HORIZONTAL || c.type === CONSTRAINT_TYPES.VERTICAL)) {
+    // a 2-joint distance, and a constraint stored on a line's two ends (TASK 1059: #core/constraint-registry.js lineEnds: a horizontal / vertical)
+    if (c.joints.length === 2 && (c.type === CONSTRAINT_TYPES.DISTANCE || (constraintType(c.type) || {}).lineEnds === true)) {
       return gonePairs.has(pairKey(c.joints[0], c.joints[1]));
     }
     if (c.joints.length === 3 && c.type === CONSTRAINT_TYPES.DISTANCE) {

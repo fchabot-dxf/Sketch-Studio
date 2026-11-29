@@ -3,6 +3,7 @@
 // naming), so the Design panel and the renderer's constraint highlight share these two helpers.
 // Numbering is per shape type, in state.shapes order → stable while the sketch doesn't change.
 import { referenceShape } from '#core/reference-lines.js';
+import { constraintType } from '#core/constraint-registry.js'; // TASK 1059: a type whose joints are separate points (its `jointsArePoints` facet)
 
 const SHAPE_BASE = { line: 'Line', arc: 'Arc', circle: 'Circle', bezier: 'Bezier' };
 const JOINT_ROLES = { line: ['start', 'end'], arc: ['center', 'start', 'end'], circle: ['center', 'rim'], bezier: ['start', 'end'] };
@@ -80,7 +81,7 @@ export function constraintGeometryText(c, shapes, label) {
   const refs = [...(Array.isArray(c.shapes) ? c.shapes : []), ...['shape', 'line', 'circle'].filter((k) => c[k]).map((k) => c[k])];
   if (refs.length) return [...new Set(refs)].map((id) => label({ shape: id })).join(sep);
   const js = Array.isArray(c.joints) ? c.joints : [];
-  if (c.type === 'coincident' || js.length < 2) return js.map(joint).join(sep);
+  if ((constraintType(c.type) || {}).jointsArePoints === true || js.length < 2) return js.map(joint).join(sep);   // a coincident's points
   if (js.length === 2) return segment(js[0], js[1]);
   if (js.length === 3 && c.type === 'distance') return `${joint(js[0])}${sep}${segment(js[1], js[2])}`;   // a point-to-line dimension: the point, then the line
   if (js.length === 3 && c.type === 'midpoint') return `${joint(js[2])} on ${segment(js[0], js[1])}`;

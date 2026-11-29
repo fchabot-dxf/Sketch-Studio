@@ -1,13 +1,16 @@
-# One declared list of constraint types (task 1056, phase 1)
+# One declared list of constraint types (task 1056, phase 1; task 1059, phase 2 batches 2a + 2b)
 
 Why: adding the Polygon constraint (task 1050, commit 3729e621) touched about ten places (constants, the solver Definition, the verifier,
 createConstraint / hasConstraint / getConstrainedGeometry, the Design panel row, the transform table, the glyph, the notices' name, plus
 delete-manager, fillet and creation placement). PROJECT PRINCIPLE: DECLARE over hand-roll. A constraint type should be ONE declared entry that
 every consumer reads.
 
-Phase 1 (this task): the survey, the design, and a first slice migrated: POLYGON (the newest) and PARALLEL (an older type with many consumers,
-most of them case bodies it SHARES with perpendicular: the slice proves how a type leaves a shared `case A: case B:`). Every other type is
-untouched (phase 2, after review).
+Phase 1 (task 1056): the survey, the design, and a first slice migrated: POLYGON (the newest) and PARALLEL (an older type with many consumers,
+most of them case bodies it SHARES with perpendicular: the slice proves how a type leaves a shared `case A: case B:`).
+
+Phase 2, batches 2a + 2b (task 1059, section 7): PERPENDICULAR and COLLINEAR (the rest of the shape-pair family), HORIZONTAL, VERTICAL and
+COINCIDENT (the joint-pair family). The entry shape grew by the facets those types needed (section 2d). Every other type is untouched (batches
+2c-2f).
 
 ## 1. Survey (origin/main 68a11ea3)
 
@@ -191,18 +194,61 @@ The entry (every facet names its one reader):
 
 ### 2c. What moves now, what stays (and why)
 
-MOVED for parallel and polygon: every facet in the table of 2a.
+MOVED for parallel and polygon: every facet in the table of 2a. TASK 1059: for perpendicular, collinear, horizontal, vertical, coincident every facet
+in the tables of 2d.
 
-STAYS per type in phase 1 (each needs a design of its own; the guard test lists every kept reference, counted per file):
+STAYS per type (each needs a design of its own; the guard test lists every kept reference, counted per file, with its reason):
 
 | kept | why it is not a facet of ONE type | phase 2 |
 | --- | --- | --- |
 | constraint-manager _mathPreCheck | rules BETWEEN two types (parallel vs perpendicular, angle vs parallel, H/V across a parallel): a relation table, not a column of one entry | 2f: a declared RELATIONS table (pairs of types -> the rule) |
 | constraint-status analyzeConstraintStatus | one propagation body shared by the line-orientation family (parallel, perpendicular, collinear); the DOF of record is the engine's nullity | 2f: a `dofRule` family facet, or retire the heuristic |
 | creation-placement placementKey, PLACE, creation-placement-table WHO_MOVES (and, since task 1052, the H / V of one line placed as its parallel to the axis) | keyed by the placement GROUP (equal -> equal-line-line / equal-circle; distance -> dim-aligned / ...), and WHO_MOVES is WRITTEN by scripts/fusion-oracle/fit-placement-table.mjs from the oracle | 2f: the entry's `placementKey(state, c)`; PLACE and the fitted table stay keyed by group |
-| constants.js CONSTRAINT_COLORS | read by nothing (every row the same blue) | remove it (phase 2, its own commit) |
-| makers (shapes, slot, templates, snaps, inference) and the TOOLS (constraint-tools, the renderer's tool previews and inference hint, design-hints) | they name a type to CREATE it, or they are about a tool / an inference, not the stored constraint | stay |
-| the dimension family (distance, angle, offset: value, name, label, driven) and the relink rules (delete, fillet, break, trim) for the OTHER types | other types | 2a-2e |
+| constants.js CONSTRAINT_COLORS | read by nothing (every row the same blue) | remove it (phase 2f, its own commit) |
+| makers (shapes, slot, templates, snaps, inference, break's collinear of two pieces, close-path, the design seed) and the TOOLS (constraint-tools, line-tool, the renderer's tool previews, snap preview and inference hint, the constraint-tool list, design-hints), and the ConstraintManager's addHorizontal / addVertical / addPerpendicular / addHorizontalOrVertical | they name a type to CREATE it, or they are about a tool / an inference, not the stored constraint | stay |
+| TASK 1059: the COINCIDENCE RELATION (which joints are one point): the solver's cluster packing (engine.js _pack), joints.js getCoincidentJoints, loop-finder, fillet's corner cluster, shared-point joinsAt, close-path's cluster index, profile-fill's hash, snap-detection, selection-tools, the renderer's closed-shape clusters and the origin's coincident points, creation-placement's hold classes and partners, the status heuristic | a topology query of the sketch (which joints are one point), not a facet of one stored constraint; and the readers disagree on a coincident of 3+ joints (loop-finder, the renderer's closed-shape clusters, the fillet's corner cluster, close-path, creation-placement and the status heuristic read every joint; engine.js _pack, joints.js, snap-detection and the origin overlay read the first pair only), so ONE cluster reader is a behaviour decision | 2f: one cluster reader (`coincidentClusters(constraints)`), after the owner rules on 3+ joint records |
+| TASK 1059: the renderer's debug overlay freedom direction (a point-on-line's or a collinear's line as a joint's free direction) | a DOF heuristic like analyzeConstraintStatus | 2f, with the `dofRule` |
+| the dimension family (distance, angle, offset: value, name, label, driven) and the relink rules (delete, fillet, break, trim) for the OTHER types | other types | 2c-2e |
+
+### 2d. The entry, extended (task 1059)
+
+The five types of batches 2a + 2b had facets the phase-1 shape did not hold. Each became ONE declared facet with ONE reader (the registry header
+documents the shape), never a branch in its consumer:
+
+| facet | read by | why the phase-1 shape did not hold it | types |
+| --- | --- | --- | --- |
+| justAdded(c, p) | ConstraintManager.createConstraint, the lookup of the constraint it just added | that lookup was NOT the duplicate test for these types: H / V / coincident took the newest record naming every joint of p (a subset, `same` wants the same set), a collinear took the newest collinear of either form (`same` compares two lines only, so a joints-form collinear would have found nothing). Absent: `same` (parallel, perpendicular) | H, V, coincident (`holdsJoints`), collinear (any) |
+| expand(obj) | constraints.js addObjectWith (addConstraintObject, restoreConstraintObject) | a stored coincident of 3+ joints is SEVERAL constraints (the pairs first-other): not one record (the doc's plan called it "a `record` form": it returns the objects to add, so it is its own facet) | coincident |
+| prepare returning a reason | ConstraintManager.createConstraint | the collinear pre-step REFUSES (a level line and a plumb line: the over-constrained notice, nothing added); phase 1's prepare could only change params / geometry. The refusal's debug text is the same (`collinear refused: perpendicular axis-aligned lines (H vs V)`) | collinear (refuses), perpendicular (branch lock) |
+| solver.rows(c, shapes, shapeOf) | solver/engine.js _assemble | the collinear's row count reads its lines' joints; the engine's one shape index of the assembly (task 702) is passed so the count makes no shape scan (symmetric's and the patterns' rows ignore it) | collinear |
+| quarterTurn | transform.js applyGroupTransform | the swap of a 'swapAt90' constraint is a TYPE change (H <-> V), not a row of TRANSFORM_EFFECT (its rows stay { rotate, scale }) | H, V |
+| axis | #core/horizontal-vertical.js heldAxisOfPair (the collinear's refusal) | the collinear reads "is this line held level or plumb" from the H / V family's own reader: the collinear module cannot import the registry (the registry imports it) | H ('H'), V ('V') |
+| lineEnds | delete-manager.js removeGeometry (namesDeletedLinePair), break.js transferOrientationConstraints (break and trim), inference-engine.js (no H / V inference on a held line) | an H / V is stored on its line's two ends: the constraint is that line's; three consumers named the two types for it | H, V |
+| jointsArePoints | #ui/geometry-labels.js constraintGeometryText (the Design panel row) | the row names a coincident's two joints as points, never as the segment between them | coincident |
+| glyph anchors 'eachShapeOrMiddle', 'eachLine', 'point', 'pair'; glyph.joint for any glyph at a point; glyph.spot | #ui/svg-renderer.js DECLARED_GLYPH (draw: the glyph loop; pos: drawConstraintGlyph), the glyph bucket, pointGlyphShown | each type's spot code moved VERBATIM into its anchor: a merge of two anchors that give different spots in an edge case is a behaviour decision (section 6) | collinear, perpendicular, coincident, H / V |
+
+The values of the five entries:
+
+| facet | perpendicular | collinear | horizontal / vertical | coincident |
+| --- | --- | --- | --- | --- |
+| module | #core/perpendicular.js | #core/collinear.js | #core/horizontal-vertical.js (one family factory) | #core/coincident.js |
+| label, icon | 'Perpendicular', '⊥' | 'Collinear', '┅' | 'Horizontal' '─', 'Vertical' '│' | 'Coincident', '⊙' |
+| structural | true | true | true | true |
+| validate | two shapes | two+ shapes, or 3+ joints | 2+ joints | 2+ joints |
+| record | { shapes (the given array, no copy), branch? } | { shapes } or { joints } deduplicated (3+) | { joints } | { joints } coerced to ids (the old silent catch moved verbatim) |
+| same / justAdded | unordered shape pair / - | unordered shape pair / the newest | the same joint set / holdsJoints | unordered joint pair / holdsJoints |
+| geometry | its shapes | its shapes, its joints and their shapes (`shapesTouching`) | its joints and their shapes | its joints and their shapes |
+| prepare | lockPerpendicularBranch (moved from the ConstraintManager) | the H-vs-V refusal (lineAxis: heldAxisOfPair, else the line's geometric axis) | - | - |
+| solver | 1 row, solver/angle-row.js rightAngleRow; operands shapeEndJoints | N rows (rows(c, shapes, shapeOf)); operands the lines' unique joints | 1 row (y or x difference) | 2 rows |
+| residual | the angle error from 90 degrees (branch side) | the largest distance from the line | abs(dy) / abs(dx) | the distance |
+| transform | keep / keep | keep / keep | swapAt90 / keep, quarterTurn the other | keep / keep |
+| jointPairs | { 4: [[0, 1], [2, 3]] } | - | { 2: [[0, 1]] } | - |
+| glyph | glyph-perpendicular, 'eachLine' | glyph-collinear, 'eachShapeOrMiddle' | glyph-horizontal / -vertical, 'pair' | glyph-coincident, 'point', joint = first joint, spot = its two joints |
+
+Shared helpers stay written once: `rightAngleRow` (with the angle row it is built on, `angleRow` / `angleGrad`) moved to `solver/angle-row.js`
+(read by definitions.js: the angle Definition and a tangent at a shared end; and by perpendicular.js); `shapeEndJoints`, `sameUnorderedPair`, and
+TASK 1059's `shapesTouching` and `holdsJoints` in constraint-forms.js; `lineNormalGlyphPos` (the 'eachShape' and 'eachLine' spot) and
+`drawEachShapeGlyphs` (the shape-pair layout parallel, collinear and EQUAL share) in the renderer.
 
 ## 3. Phase 1 slice: what changed
 
@@ -226,12 +272,12 @@ Each batch = one task, the same proof (every oracle identical, saves byte-identi
 
 | batch | types | what moves | est. diff |
 | --- | --- | --- | --- |
-| 2a | perpendicular, collinear | the rest of the shape-pair family: record (perpendicular branch lock), same, geometry, rows (rightAngleRow stays shared in solver/), operands, residual, glyph, jointPairs, the pre-steps (branch lock, collinear axis refusal) | ~+250 / -230 |
-| 2b | horizontal, vertical, coincident | the joint-pair family: + transform swapAt90, the H/V relinks of break / delete / fillet, coincident's multi-joint expansion as a `record` form, the glyph anchors 'pair' and 'joint' | ~+400 / -380 |
+| 2a | perpendicular, collinear | DONE (task 1059, section 7): the rest of the shape-pair family: record (perpendicular branch lock), same, geometry, rows (rightAngleRow stays shared in solver/), operands, residual, glyph, jointPairs, the pre-steps (branch lock, collinear axis refusal) | ~+250 / -230 (2a + 2b: +907 / -750 with the guard) |
+| 2b | horizontal, vertical, coincident | DONE (task 1059): the joint-pair family: + transform swapAt90 (quarterTurn), the H/V relinks of break / delete (lineEnds; fillet has no H / V rule), coincident's multi-joint expansion (expand), the glyph anchors 'pair' and 'point' | ~+400 / -380 |
 | 2c | equal, midpoint, pointOnLine, tangent | the multi-form types (shapes or joints; line or arc): their forms in constraint-forms.js, the operands (radius operands, shared-end tangent), the relinks | ~+650 / -600 |
 | 2d | symmetric, offset, circularPattern, rectangularPattern | already one module each: move their entries in (record, rows, residual, transform, glyph, the dissolve rules) | ~+250 / -230 |
 | 2e | distance, angle | the dimension family: a `dimension` facet group (value, name, label placement, driven, refusals, isDimension) read by dim-label, dimension-seams, parameters, the dimension tool and the renderer's dimension drawing | ~+800 / -750 |
-| 2f | cross-type | the RELATIONS table for _mathPreCheck; the status `dofRule` families (or retire it); `placementKey` into the entries; CONSTRAINT_COLORS removed; ONE label (the two label tables differ today: 'Point on Line' vs 'Point on line': the owner picks one, a visible text change) | ~+300 / -350 |
+| 2f | cross-type | the RELATIONS table for _mathPreCheck; the status `dofRule` families (or retire it; and the debug overlay's freedom direction); `placementKey` into the entries; CONSTRAINT_COLORS removed; ONE label (the two label tables differ today: 'Point on Line' vs 'Point on line': the owner picks one, a visible text change); TASK 1059: ONE coincidence-cluster reader (an owner ruling on 3+ joint coincidents first, 2c); the glyph anchors that differ only in edge cases merged (section 6, an owner ruling) | ~+300 / -350 |
 
 When 2a-2f are in, every per-type switch is gone and the keyed tables are pure projections of the registry; a new constraint type is one module
 plus one index line.
@@ -288,3 +334,104 @@ tree: `.evidence/1056/old-tree-reload-before-saves.txt`), a distance record (not
 - In node-app the polygon-corner drag of the probe gave another result ONCE: the first run of the OLD code in a fresh `git archive` copy of the
   tree (`.evidence/1056/old-probe`); its second run, the new code's copy (first and second run) and every worktree run gave the recorded one. The
   same code and input moved the polygon differently on a cold start: the drag result depends on timing.
+
+## 7. Phase 2, batches 2a + 2b (task 1059)
+
+### 7a. What changed
+
+- NEW type modules: `packages/core/perpendicular.js` PERPENDICULAR_TYPE, `packages/core/collinear.js` COLLINEAR_TYPE,
+  `packages/core/horizontal-vertical.js` HORIZONTAL_TYPE + VERTICAL_TYPE (one family factory) and heldAxisOfPair, `packages/core/coincident.js`
+  COINCIDENT_TYPE; `packages/core/solver/angle-row.js` (angleRow, angleGrad, rightAngleRow, moved verbatim from definitions.js); the forms
+  `shapesTouching` and `holdsJoints` in constraint-forms.js; all five registered in constraint-registry.js, its header documents the extended
+  entry (section 2d).
+- REMOVED per-type code for the five types: definitions.js their five Definitions; engine.js the coincident and collinear row-count branches and
+  'collinear' / 'perpendicular' in the line-pair operands branch; constraints.js their cases of getConstrainedGeometry, createConstraint,
+  hasConstraint and the coincident expansion in addObjectWith; constraint-manager.js the five in STRUCTURAL_TYPES, validateParams,
+  _friendlyName, the "find the one just added" branches, the collinear refusal and the perpendicular branch lock pre-steps,
+  `_lineGeometricAxis`, `_lineAxis`, `lockPerpendicularBranch`; constraint-verifier.js their five residual cases (and its now unused imports
+  projectPointOnLine, resolveJoints); transform.js their five TRANSFORM_EFFECT rows and the H <-> V swap; shared-point.js the H, V,
+  perpendicular JOINT_PAIR_FORMS rows; delete-manager.js, break.js, inference-engine.js their H / V tests; fusion-glyphs.js their five
+  CONSTRAINT_GLYPH ids; design-info-panel.js their five TYPE_META rows (the slots stay, declaredMeta); geometry-labels.js the coincident test;
+  svg-renderer.js the coincident (SharedPointCoincident keeps its case: pointGlyphPos), H, V, perpendicular and collinear glyph cases, their
+  glyph-loop branches, the coincident's bucket and show-on-select tests.
+- Moved, not removed (callers whose last non-test caller went): `ConstraintManager._lineGeometricAxis` and `ConstraintManager._lineAxis` (their only
+  caller was the collinear pre-step: now collinear.js's private lineGeometricAxis / lineAxis, the H / V signal through heldAxisOfPair);
+  `ConstraintManager.lockPerpendicularBranch` (its only non-test caller was the pre-step: now perpendicular.js's exported lockPerpendicularBranch,
+  the entry's prepare; packages/core/tests/solver-branch-lock.test.js imports it from there). No other function lost its last caller.
+- Tests: tests/constraint-registry-1056.test.js covers the seven declared types (A the entries and the new facets, B the tables and the
+  consumers that read the new facets, C the KEEP list per file and per type, the source scan now over every declared type).
+- The guard's KEEP list (references to the type left in packages/ and apps/, the scan of test C): perpendicular 37 in 18 files -> 22 in 12;
+  collinear 34 in 16 -> 18 in 10; horizontal 56 in 20 -> 38 in 12; vertical 50 in 19 -> 33 in 12; coincident 60 in 26 -> 44 in 22 (the "after"
+  counts include each entry's own type and record, 2 or 3 per module). Every kept reference is a reason of 2c: the math pre-check, the status
+  heuristic, the creation placement, the coincidence relation, makers, tools / inference, CONSTRAINT_COLORS, the panel's order slots.
+
+### 7b. Proof of no behaviour change
+
+Run BEFORE (82f30ee3, the worktree untouched; the probe also in a `git archive 82f30ee3` copy, `.evidence/1059/old-tree`) and AFTER, outputs in
+`.evidence/1059/before/` and `.evidence/1059/after/` (local), normalised by `.evidence/1059/norm.sh` (1056's, plus the line tool's debug print of
+the wall clock, `timeSinceLastCommit: 1795924768966`).
+
+| oracle | before | after |
+| --- | --- | --- |
+| coverage matrix, every cell (`node scripts/coverage-audit.cjs --cells`, 2256 lines) | `TOTAL 3744 cells: N/A=1516  NA-BUILD=163  NEW-6=1  PASS=2064` | the same line; the whole normalised output identical |
+| tests/coverage-matrix.test.js (2157 lines) | `matrix: 3744 cells in 10.6s: N/A=1516 NA-BUILD=163 NEW-6=1 PASS=2064` | `matrix: 3744 cells in 7.1s: N/A=1516 NA-BUILD=163 NEW-6=1 PASS=2064`; the same lines, five in another place (below) |
+| coverage-properties tally (`node scripts/coverage-properties.cjs`) | `I2 Design panel DOF == finite-difference nullity  300/300 ...` (all I1-I8) | the whole normalised output identical |
+| tests/coverage-properties.test.js | `coverage-properties: passed in 11.2s, 1 KNOWN findings pinned` | `coverage-properties: passed in 8.2s, 1 KNOWN findings pinned` (identical normalised) |
+| which-moves (tests/fusion-oracle.test.js) | `which-moves: 315 cells, 289 same as Fusion, 26 KNOWN differences (Fusion 2706.1.17, recorded 2026-11-11)` | identical |
+| which-moves-graded | `which-moves-graded: 2438 cells, 2029 same as Fusion, 409 KNOWN differences in 131 classes, origin never moved (...)` | identical |
+| drawings | `drawings: 954 comparison rows, 818 same, 136 KNOWN differences` | identical |
+| recipes (tests/recipes-1049-node.test.js), polygon (polygon-1050-node, polygon-tool) | `recipes-1049-node: all ok`, `polygon-1050-node: ok`, `polygon-tool: ok` | identical (whole normalised outputs) |
+
+The one non-identical text, as in phase 1: tests/coverage-matrix.test.js prints `ok    solver Definition 'coincident' is reached through a constraint
+type` (and 'horizontal', 'vertical', 'collinear', 'perpendicular') in another position, because it walks `Object.keys(Definitions)` and the
+declared rows are spread at the end of the table. The sorted lines are identical; no check result changed.
+
+The FACETS through the real app: `.evidence/1059/probe-1059.mjs` (node-app SketchStudio, a fixed clock so two runs of the same code draw the same:
+the real clock gave two different 3-point rectangles). Rectangles (2-point, 3-point, centre: their makers' H / V / perpendicular / parallel),
+dragged, a corner filleted, the fillet arc deleted, undone, reloaded; seven lines with H / V / perpendicular / collinear / coincident made with
+the TOOLS; the refusals (a collinear of the H and the V line, a duplicate of each type, a perpendicular on the collinear pair, an H on the V
+line); what ConstraintManager.createConstraint returns for each type (the "find the one just added" lookup); a coincident's glyph shown on
+select; drags, undo; the legacy forms (a 3-joint coincident expanded, a joints-form collinear restored and added); reload; the quarter-turn
+swap; a delete of each type and of the line an H is on; a break of an H line and of a V line, undone. Per step: the saved document, the
+glyph markup, the Design panel rows, and per constraint the name, glyph id, geometry, residual, the rows the solver assembles for it, the
+transform row, validate, same, record. With the 1056 probe (parallel, polygon, the same fixed clock): 79 files, all md5-identical before / after
+(`.evidence/1059/md5-before.txt` = `md5-after.txt`), among them:
+
+| save | before md5 | after md5 |
+| --- | --- | --- |
+| rects-save.json | b9957bc05e2364d0553fceec610a1a0c | b9957bc05e2364d0553fceec610a1a0c |
+| rects-fillet-save.json | b52a51a54916ef445146ba8088da64ad | b52a51a54916ef445146ba8088da64ad |
+| lines-save.json | 4274925b8bb14b26d86da40e7bc82c05 | 4274925b8bb14b26d86da40e7bc82c05 |
+| lines-legacy-save.json | b555365ad9201c321486ec3bd2ee396c | b555365ad9201c321486ec3bd2ee396c |
+| lines-deleted-save.json | b72fbb81eac6dbed588a12a269ce9432 | b72fbb81eac6dbed588a12a269ce9432 |
+| break-save.json | 844c6d29df7ae5067acb8d34209cb56d | 844c6d29df7ae5067acb8d34209cb56d |
+| polygon-save.json (1056 probe) | a6c860f5dd40199198ae7606dbbd5c5e | a6c860f5dd40199198ae7606dbbd5c5e |
+| parallel-save.json (1056 probe) | 86974f76cd12645a30c5ffc939f3a100 | 86974f76cd12645a30c5ffc939f3a100 |
+
+The saves the OLD code wrote, loaded by the new code and saved again (`.evidence/1059/reload-before-saves.mjs`, all 30 saved documents of both
+probes): `25/30 re-saved byte-identical`, and the old code (the same script in the `git archive 82f30ee3` copy) gives exactly the same 30 lines
+(the two logs are identical): the 5 that re-save differently do so in the old code too: rects-fillet-save and polygon-fillet (the fillet radius
+dimension's field order, phase 1's finding) and lines-save / lines-made-save / lines-after-drag-save (below, 7c).
+
+### 7c. Found on the way, not fixed (reported)
+
+- A HIDDEN coincident glyph keeps a stale `glyphPos` in the save: the coincident was drawn once (its glyphPos written), then hidden by the
+  show-on-select rule (`__visible: false`); its save carries both. Loaded and saved again, the glyph is never drawn, so no glyphPos: save -> load
+  -> save is not byte-stable for a drawing with a hidden coincident (`"__visible": false,` then `"glyphPos"` | `"__visible": false` last). The old
+  code does the same (main): a render cache in the document, not this change.
+- The renderer anchors that moved verbatim give the same spot in every drawing the probes and oracles make, and differ only in edge cases: the
+  'point' (coincident) and 'joint' (polygon) spots read `joints` / `opJoints` (an axis end) and the coincident falls back to its second joint;
+  'eachLine' (perpendicular) and 'eachShape' give the same spots for two LINES and differ for a non-line operand (no maker makes one);
+  'eachShapeOrMiddle' (collinear) draws a copy at its own spot where 'eachShape' (parallel) needs the first real line's ends. Merging them is a
+  behaviour decision (2f).
+- The coincidence relation is read in about twelve places in two ways: loop-finder, the renderer's closed-shape clusters, the fillet's corner
+  cluster, close-path, creation-placement and the status heuristic read EVERY joint of a coincident; engine.js _pack, joints.js getCoincidentJoints,
+  snap-detection and the origin overlay read the first PAIR only. A coincident of 3+ joints is expanded pairwise when it is added (expand), so
+  the stored ones are pairs, unless code pushes one into state.constraints directly.
+- `#core/geometry.js isCoincidentConstraint` is imported by svg-renderer.js and called by nothing.
+- The debug overlay's freedom direction (svg-renderer.js, SHOW_DEBUG_OVERLAY + SHOW_FREEDOM) reads `c.opShapes.find(...)` for a collinear with
+  shapes and no `line`: `opShapes` is not a field of a constraint, so that expression would throw if reached; a node-app render with both settings on
+  and a collinear of two lines did not throw (`.evidence/1059/debug-overlay-bug.mjs`: `render with the debug overlay + freedom: no error`): not
+  shown to be reachable, so not filed as a bug.
+- The collinear's row count (sum of its lines' joints - 2) and its rows (its lines' UNIQUE joints - 2) differ when the two lines share an end (2
+  counted, 1 emitted): kept exactly (pure refactor).

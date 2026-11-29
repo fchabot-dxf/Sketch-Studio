@@ -30,7 +30,9 @@ const heldBy = (state, type, params) => { const d = dimensionOf({ type }); retur
 // A new dimension such a driving one already holds is REFUSED (Fusion: "Already has same dimension on referenced geometry!"), with the tool's
 // notice: when it is picked (a selected pair in the mode its label takes, a point-to-line, two lines), or when it is dropped (refuseHeldDrop:
 // a pair whose mode its label decides while it is placed; a radius, whose preview a second pick may still turn into its centre's distance)
-const announceHeld = () => showNotification('Joints already dimensioned. Click the label to edit existing dimension.', 'info');
+// (the advisor's wording, task 1067: it covers points, lines, circles and angles; Fusion says "Already has same dimension"; was "Joints already
+// dimensioned. Click the label to edit existing dimension.")
+const announceHeld = () => showNotification('Already has this dimension. Click its label to edit it.', 'info');
 // TASK 1067: the DROP of a dimension born in this placement (a click, Enter, or the release of a press-drag): one a driving dimension of the
 // same kind and mode already holds (its type's heldBy, judged in the mode the label settled) is refused: it goes with its birth snapshot (no
 // undo step), the notice says why. Returns true when it was refused.

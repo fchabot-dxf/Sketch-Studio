@@ -2,7 +2,7 @@
 // (#core/constraint-registry.js dimension.heldBy), Fusion 360's (measured by the advisor 2026-11-29, two ends of a free line): only the SAME
 // dimension (same operands, same kind / orientation) that is DRIVING blocks a new one; a reference never blocks; another orientation is
 // another dimension (then the rank test decides driving or reference). (A) a reference aligned, then an aligned on the same points:
-// accepted, driving. (B) a driving aligned, then the same (by clicks or by a selection): refused ("Joints already dimensioned...", no undo
+// accepted, driving. (B) a driving aligned, then the same (by clicks or by a selection): refused ("Already has this dimension. Click its label to edit it.", no undo
 // step). (C) a reference aligned, then a horizontal: accepted, driving. (D) a driving aligned, then a horizontal: accepted, driving (BUG-611:
 // the placement judges the rank test in the mode under the pointer). Also measured in Fusion by the advisor (2026-11-29): a reference
 // diameter, then a diameter: accepted, driving; a driving diameter, then the same: refused; a reference angle, then an angle: accepted,
@@ -90,13 +90,13 @@ try {
     assert.strictEqual(n.length, 1, `A [${name}]: one new dimension (${JSON.stringify(dims())}; toast: ${toasts()})`);
     assert(n[0].dimMode === 'aligned' && !driven(n[0]), `A [${name}]: the new one is a DRIVING aligned: ${JSON.stringify(n[0])}`);
     assert(driven(first), `A [${name}]: the reference stays a reference`);
-    assert(!/already dimensioned/.test(toasts()), `A [${name}]: no "already dimensioned" notice: ${toasts()}`);
+    assert(!/already dimensioned|Already has this dimension/.test(toasts()), `A [${name}]: no refusal notice: ${toasts()}`);
     console.log(`A [${name}]: a reference aligned, then an aligned: accepted, driving: ok`);
   }
 
   // B: a driving aligned, then the same aligned (by clicks: refused when dropped; by a selection: refused at D): the notice, nothing added,
   // no undo step (was, by clicks: a REFERENCE added)
-  const NOTICE = 'Joints already dimensioned. Click the label to edit existing dimension.';
+  const NOTICE = 'Already has this dimension. Click its label to edit it.'; // TASK 1067 round 3: was "Joints already dimensioned. Click the label to edit existing dimension."
   const refused = (label, before, h) => {
     assert.strictEqual(added(before).length, 0, `${label}: nothing added: ` + JSON.stringify(dims()));
     assert(toasts().includes(NOTICE), `${label}: the notice, verbatim: ` + toasts());
@@ -106,7 +106,7 @@ try {
     lineWithDim(false); const before = dims(); const h = st.history.length;
     make(ALIGNED);
     refused(`B [${name}]`, before, h);
-    console.log(`B [${name}]: a driving aligned, then an aligned: refused, "Joints already dimensioned...", no undo step: ok`);
+    console.log(`B [${name}]: a driving aligned, then an aligned: refused, "Already has this dimension...", no undo step: ok`);
   }
 
   // C: a reference aligned, then a horizontal: accepted, driving (was: "Joints already dimensioned" for a selection)

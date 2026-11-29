@@ -111,7 +111,7 @@ try {
     const opened = await waitFor(`(() => { const i = document.getElementById('dimInput'); return !!i && !i.classList.contains('hidden'); })()`, `${P}: the new dimension's value box (toast: see below)`, 8000).then(() => true, () => false);
     const t = await toast();
     assert(opened, `${P}: the new dimension's value box opened (a driving one); toast: "${t}"`);
-    assert(!/already dimensioned/.test(t), `${P}: no "already dimensioned" notice: "${t}"`);
+    assert(!/already dimensioned|Already has this dimension/.test(t), `${P}: no refusal notice: "${t}"`);
     await key('Enter', 'Enter', 13, 0, '\r'); await sleep(400); await esc(); await esc();
     ls = await labels();
     const refs = ls.filter((l) => isRefText(l.text)), drv = ls.filter((l) => !isRefText(l.text));

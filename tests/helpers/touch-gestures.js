@@ -42,8 +42,15 @@ export const GESTURE_SLOP_PX = Math.max(TOUCH_SLOP_PX, LONG_PRESS_SLOP);
  */
 export function touchGestures(send, { id = 1, radius = 1, round = false } = {}) {
   let last = 0; // ms: the timestamp of the last event this helper sent (each new one is later)
-  const point = (p) => ({ x: round ? Math.round(p.x) : p.x, y: round ? Math.round(p.y) : p.y, id: p.id ?? id, radiusX: radius, radiusY: radius, force: 1 });
-  const dispatch = (type, pts, at) => { last = Math.max(at, last + 1); return send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(point), timestamp: last / 1000 }); };
+  // a point's own integer id is its finger (a two-finger test); any other `id` on a point (a shape id a test read with it) is not a touch id
+  const point = (p) => ({ x: round ? Math.round(p.x) : p.x, y: round ? Math.round(p.y) : p.y, id: Number.isInteger(p.id) ? p.id : id, radiusX: radius, radiusY: radius, force: 1 });
+  // cdp-browser.js send resolves with the reply's result: none means the browser refused the command (it dispatched nothing): that is an error here
+  const dispatch = async (type, pts, at) => {
+    last = Math.max(at, last + 1);
+    const r = await send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(point), timestamp: last / 1000 });
+    if (r === undefined) throw new Error(`touch-gestures: the browser refused Input.dispatchTouchEvent ${type} ${JSON.stringify(pts.map(point))}`);
+    return r;
+  };
   // ONE tick: every event of `events` ([type, points, ms offset]) is written before the first reply is awaited; the last one is stamped now
   const burst = (events) => {
     const t0 = Date.now() - events[events.length - 1][2];

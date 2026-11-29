@@ -17,7 +17,7 @@ import { getDist, perpendicularDistance, isPointLineDistance } from './geometry.
 import { addGrad } from './solver/grad.js';
 import { SolverConfig } from './solver-config.js';
 import { withDimensionState } from './dimension-state.js';
-import { shapesTouching } from './constraint-forms.js';
+import { shapesTouching, recordsOnPair } from './constraint-forms.js';
 import { constraintReferencesAxis, sceneJoints, sceneShapes } from './reference-lines.js';
 import { dbg } from './debug.js';
 
@@ -109,6 +109,110 @@ function drivingDistanceHolding(state, params) {
 
 const isHV = (c) => c.dimMode === 'horizontal' || c.dimMode === 'vertical';
 
+// TASK 1068: why a new distance cannot exist at all, before any solve (ConstraintManager._mathPreCheck; ctx: #core/constraint-registry.js
+// impossible): two pinned joints at another length, a second driving radius of a shape, a driving distance of the same mode on the pair with
+// another value, a triangle the lengths cannot close. Rules of a distance with its OWN records (moved verbatim from the pre-check's DISTANCE case
+// and ConstraintManager._triangleCheck).
+function distanceImpossible(params, ctx) {
+    if (params.isDriven || params.driven) return null; // Already driven, no conflict possible
+    const constraints = ctx.constraints;
+    const getPos = (jid) => { const j = ctx.joints.get(jid); return j ? { x: j.x, y: j.y } : null; };
+
+    // Fixed endpoints with mismatched length → force drive/demote
+    // Only treat as immovable when BOTH are explicitly fixed (or origin), not just constrained by chain.
+    if (params.joints && params.joints.length === 2 && typeof params.value === 'number') {
+        const [j1, j2] = params.joints;
+        if (ctx.pinned(j1) && ctx.pinned(j2)) {
+            const p1 = getPos(j1);
+            const p2 = getPos(j2);
+            if (p1 && p2) {
+                const actual = Math.hypot(p1.x - p2.x, p1.y - p2.y);
+                if (Math.abs(actual - params.value) > ctx.matchTol) {
+                    return `joints are fixed at distance ${actual.toFixed(2)}`;
+                }
+            }
+        }
+    }
+
+    // Radius: check for duplicate radius constraint on same shape
+    if (params.isRadius && params.shape) {
+        for (const c of constraints) {
+            if (c.type === CONSTRAINT_TYPES.DISTANCE && c.isRadius && c.shape === params.shape) {
+                if (!c.isDriven && !c.driven) return 'shape already has a driving radius';
+            }
+        }
+        return null;
+    }
+
+    // Joint-pair distance: check for conflicting distance on same pair (a point-to-line dimension is no pair)
+    if (params.joints && params.joints.length === 2) {
+        const [j1, j2] = params.joints;
+        const dimMode = params.dimMode || 'aligned';
+        const existing = recordsOnPair(constraints, 'joints', j1, j2);
+
+        for (const c of existing) {
+            if (c.type !== CONSTRAINT_TYPES.DISTANCE) continue;
+            if (c.isDriven || c.driven) continue;
+            const cMode = c.dimMode || 'aligned';
+
+            // Same dimension mode on same pair with different value
+            if (cMode === dimMode && typeof c.value === 'number' && typeof params.value === 'number') {
+                if (Math.abs(c.value - params.value) > ctx.matchTol) {
+                    return `conflicts with existing ${cMode} dimension (${c.value.toFixed(1)})`;
+                }
+            }
+        }
+
+        // Triangle inequality: if both joints connect to a common third fixed joint
+        // with known distances, check if the triangle is possible
+        if (typeof params.value === 'number') {
+            const triConflict = triangleConflict(constraints, j1, j2, params.value, dimMode);
+            if (triConflict) return triConflict;
+        }
+    }
+    return null;
+}
+
+/**
+ * Triangle inequality check for distance constraints.
+ * If joints j1 and j2 each have distance constraints to a shared third joint,
+ * verify the triangle inequality holds.
+ */
+function triangleConflict(constraints, j1, j2, newDist, dimMode) {
+    if (dimMode !== 'aligned') return null; // Only applies to euclidean distances
+
+    // Find all distance constraints involving j1 or j2
+    const distTo = (jid) => {
+        const result = [];
+        for (const c of constraints) {
+            if (c.type !== CONSTRAINT_TYPES.DISTANCE) continue;
+            if (c.isDriven || c.driven) continue;
+            if (c.dimMode && c.dimMode !== 'aligned') continue;
+            if (!c.joints || c.joints.length !== 2) continue;
+            if (c.joints[0] === jid) result.push({ other: c.joints[1], dist: c.value });
+            else if (c.joints[1] === jid) result.push({ other: c.joints[0], dist: c.value });
+        }
+        return result;
+    };
+
+    const d1 = distTo(j1); // distances from j1 to other joints
+    const d2 = distTo(j2); // distances from j2 to other joints
+
+    // Find common third joints
+    for (const a of d1) {
+        for (const b of d2) {
+            if (a.other === b.other && typeof a.dist === 'number' && typeof b.dist === 'number') {
+                // Triangle: j1 -- a.dist -- third -- b.dist -- j2, with newDist between j1-j2
+                const sides = [a.dist, b.dist, newDist].sort((x, y) => x - y);
+                if (sides[2] > sides[0] + sides[1] + (SolverConfig.TRIANGLE_INEQ_TOL || 0.01)) {
+                    return `triangle inequality violated (${a.dist.toFixed(1)} + ${b.dist.toFixed(1)} < ${newDist.toFixed(1)})`;
+                }
+            }
+        }
+    }
+    return null;
+}
+
 export const DISTANCE_TYPE = Object.freeze({
   type: CONSTRAINT_TYPES.DISTANCE,
   label: 'Distance',
@@ -184,6 +288,7 @@ export const DISTANCE_TYPE = Object.freeze({
   // the lookup of the one just added: the newest distance (as before task 1063, an undeclared type's lookup)
   sameLogs: true,
   justAdded: () => true,
+  impossible: distanceImpossible,
   // its joints and the shapes they lie on, a radius's shape, a line-line distance's lines
   geometry: (c, shapes) => ({ joints: c.joints || [], shapes: [...(c.joints ? shapesTouching(c.joints, shapes) : []), ...(c.shape ? [c.shape] : []), ...(c.shapes || [])] }),
 
@@ -318,6 +423,32 @@ export const DISTANCE_TYPE = Object.freeze({
     zeroRow: (params) => !!params.isRadius && params.radiusAt === undefined && typeof params.radius !== 'number' && (!params.joints || params.joints.length < 2),
   },
   residual: (c, joints, shapes) => Math.abs(distanceNow(c, joints, shapes) - (c.value || 0)),
+  // TASK 1068: its creation PLACEMENT group (#core/creation-placement.js placementKey: the fitted who-moves table's key; moved verbatim from
+  // placementKey's case)
+  // and, when its value is EDITED, its own giving operand (creation-placement.js editGiver; moved verbatim from editGiver's two distance
+  // branches): a radius: the rim gives way, the centre stays (a circle's radius unknown; an arc's two ends); a point-to-line distance: the
+  // point or the line, by the fitted table's point-on-line ranking (measured for a distance: a lone free point gives way, a line's end point
+  // vs a free line is a tie and the line, the second operand, gives way)
+  placement: {
+    key: (c, q) => {
+      if (!q.isDriving(c) || typeof c.value !== 'number') return null;
+      if (c.isRadius || !Array.isArray(c.joints) || c.joints.length !== 2) return null;       // radius, point-to-line, line-line: no pair to place
+      return 'dim-' + (c.dimMode || 'aligned');
+    },
+    editGiver: {
+      when: (c) => !!c.isRadius || isPointLineDistance(c),
+      giver: (c, q) => {
+        if (c.isRadius) {
+          const sh = q.shape(c.shape);
+          if (!sh || !Array.isArray(sh.joints) || !sh.joints.length) return null;
+          return sh.type === 'circle' ? { joints: [], circles: [sh.id], anchor: [sh.joints[0]] } : { joints: sh.joints.slice(1), circles: [], anchor: [sh.joints[0]] };
+        }
+        const line = q.lineOfPair(c.joints[1], c.joints[2]);
+        if (!line) return null;
+        return q.rankedGiver('pointOnLine', { kind: 'joint', id: c.joints[0] }, { kind: 'shape', id: line.id });
+      },
+    },
+  },
   transform: { rotate: 'keep', scale: 'scaleValue' },           // aligned, point-to-line, line-to-line, radius, diameter
   // a horizontal / vertical dimension (dimMode) is exact at a quarter turn by swapping its mode
   transformRows: { distanceHV: { rotate: 'swapAt90', scale: 'scaleValue' } },

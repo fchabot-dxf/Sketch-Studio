@@ -164,6 +164,9 @@ export const COLLINEAR_TYPE = Object.freeze({
     return 0;
   },
 
+  // TASK 1068: its creation PLACEMENT group (#core/creation-placement.js placementKey: the fitted who-moves table's key; moved verbatim from
+  // placementKey's case)
+  placement: Object.freeze({ key: (c, q) => (q.isLine(q.operand(c, 0)) && q.isLine(q.operand(c, 1)) ? 'collinear' : null) }),
   transform: Object.freeze({ rotate: 'keep', scale: 'keep' }),
   // one glyph beside each line (the shape-pair layout parallel and equal share); the joints form: one, at its middle point
   glyph: Object.freeze({ id: 'glyph-collinear', anchor: 'eachShapeOrMiddle' }),

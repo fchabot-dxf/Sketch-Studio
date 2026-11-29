@@ -14,7 +14,7 @@
 //      tried; if neither can, the solve starts from the giving operand's placement and repairs the rest (TASK 1052: from the other
 //      operand's placement when the solve can finish only from that one, startTheSolveFinishes).
 // The solver rows are not touched: the placement only chooses the pose the solve starts from.
-import { CONSTRAINT_TYPES as T, AXIS_SNAP_TARGETS } from './constants.js';
+import { CONSTRAINT_TYPES as T } from './constants.js';
 import { measureResidual, measureShapeSizes, findCollapsedShape, unsatisfiedConstraints } from './constraint-verifier.js';
 import { snapshotSolverState, restoreSolverState, hasRadiusUnknown } from './solver/engine.js';
 import { SolverConfig } from './solver-config.js';
@@ -22,7 +22,7 @@ import { WHO_MOVES } from './creation-placement-table.js';
 import { symmetricOperands, mirrorPoint } from './symmetric.js';
 import { getCoincidentJoints } from './joints.js';
 import { findShapeById, referenceView } from './reference-lines.js';
-import { isPointLineDistance, arcSweepMidpoint } from './geometry.js';
+import { arcSweepMidpoint } from './geometry.js';
 import { rigidBlocks } from './group-model.js';
 import { constraintType } from './constraint-registry.js'; // TASK 1056: the declared constraint types (their `bodyJoints` facet; TASK 1062: `reads`)
 
@@ -365,35 +365,20 @@ function circleThrough(state, M, sh, X) {
   return motion(C, l / R, 0);
 }
 
-// Which table key a creation belongs to (the graded Fusion groups), or null when no who-moves placement applies.
+// TASK 1068: what a type's `placement` facets read of the sketch (#core/constraint-registry.js placement): a shape by id, a record's i-th shape
+// operand, the shape list, the shape kinds, a driving record, the line whose ends are a joint pair.
+const placementView = (state) => ({
+  shape: (id) => shapeOf(state, id),
+  operand: (c, i) => (Array.isArray(c.shapes) ? shapeOf(state, c.shapes[i]) : null),
+  shapes: state.shapes, isLine, isCirc, isDriving,
+  lineOfPair: (a, b) => lineOfPair(state, a, b),
+});
+
+// Which table key a creation belongs to (the graded Fusion groups), or null when no who-moves placement applies. TASK 1068: the type's entry
+// declares its key (placement.key); PLACE and the fitted WHO_MOVES stay keyed by that group.
 export function placementKey(state, type, c) {
-  const shp = (i) => (Array.isArray(c.shapes) ? shapeOf(state, c.shapes[i]) : null);
-  switch (type) {
-    case T.PARALLEL: case T.PERPENDICULAR: return isLine(shp(0)) && isLine(shp(1)) ? type : null;
-    case T.COLLINEAR: return isLine(shp(0)) && isLine(shp(1)) ? 'collinear' : null;
-    case T.EQUAL: return isLine(shp(0)) && isLine(shp(1)) ? 'equal-line-line' : isCirc(shp(0)) && isCirc(shp(1)) ? 'equal-circle' : null;
-    case T.COINCIDENT: return Array.isArray(c.joints) && c.joints.length === 2 ? 'coincident-pp' : null;
-    case T.HORIZONTAL: case T.VERTICAL:
-      return Array.isArray(c.joints) && c.joints.length === 2 ? type + '-2pt' : null;
-    case T.POINT_ON_LINE: { const s = c.shape ? shapeOf(state, c.shape) : null; return isLine(s) ? 'pointOnLine' : isCirc(s) ? 'pointOnCircle' : null; }
-    case T.DISTANCE: {
-      if (!isDriving(c) || typeof c.value !== 'number') return null;
-      if (c.isRadius || !Array.isArray(c.joints) || c.joints.length !== 2) return null;       // radius, point-to-line, line-line: no pair to place
-      return 'dim-' + (c.dimMode || 'aligned');
-    }
-    case T.ANGLE: return isDriving(c) && typeof c.value === 'number' && isLine(shp(0)) && isLine(shp(1)) ? 'dim-angle' : null;
-    case T.MIDPOINT:
-      if (c.joint && c.shape && !c.joints) { const s = shapeOf(state, c.shape); return s && s.type === 'arc' ? 'midpoint-arc' : null; }   // task 875
-      return Array.isArray(c.joints) && c.joints.length === 3 && lineOfPair(state, c.joints[0], c.joints[1]) ? 'midpoint' : null;
-    case T.SYMMETRIC: return symmetricOperands(c, state.shapes) ? 'symmetric' : null;
-    case T.TANGENT: {
-      const pair = c.line && c.circle ? [shapeOf(state, c.line), shapeOf(state, c.circle)] : [shp(0), shp(1)];
-      if (pair.some(x => !x)) return null;
-      if (pair.some(isLine) && pair.some(isCirc)) return 'tangent-line-circle';
-      return pair.every(isCirc) ? 'tangent-circle-circle' : null;
-    }
-    default: return null;
-  }
+  const e = constraintType(type);
+  return e && e.placement && e.placement.key ? e.placement.key(c, placementView(state)) : null;
 }
 
 // The shapes an operand belongs to: a shape is itself; a picked point belongs to every shape that has it as a joint.
@@ -514,9 +499,10 @@ export function placeForCreation(state, type, normalized) {
   if (measureResidual(cand, state.joints, state.shapes) <= EPS_SAT) return false;        // already satisfied: nothing moves
   // H / V of one line: no pair of bodies, nothing placed (Fusion: the least change from the drawn pose, a polygon side's polygon shrinks and
   // turns); when the solve cannot finish from the drawn pose (BUG-490: a free 3-point rectangle's steep side collapses), the start is the
-  // line turned onto its axis with its body, as its parallel to that axis is placed
-  const onAxis = lineAxisParallel(state, type, normalized);
-  if (onAxis) return startTheSolveFinishes(state, cand, () => false, [() => placeForCreation(referenceView(state), T.PARALLEL, onAxis)]);
+  // line turned onto its axis with its body, as its parallel to that axis is placed (TASK 1068: the type's entry declares it, placement.placeAs)
+  const entry = constraintType(type);
+  const as = entry && entry.placement && entry.placement.placeAs ? entry.placement.placeAs(normalized, placementView(state)) : null;
+  if (as) return startTheSolveFinishes(state, cand, () => false, [() => placeForCreation(referenceView(state), as.type, as.params)]);
   const co = creationOperands(state, type, normalized);
   if (!co) return false;
   const fr = freedomOf(state);
@@ -541,14 +527,6 @@ export function placeForCreation(state, type, normalized) {
   return state.constraints.includes(normalized) ? asBefore() : startTheSolveFinishes(state, cand, asBefore, forced.slice(1));
 }
 
-// TASK 1052 (BUG-490): a Horizontal / Vertical on the two ends of ONE line is that line's PARALLEL to its axis (the built-in reference line,
-// task 539, which never gives way): the parallel's params { shapes: [axis, line] }, or null.
-function lineAxisParallel(state, type, c) {
-  if ((type !== T.HORIZONTAL && type !== T.VERTICAL) || !Array.isArray(c.joints) || c.joints.length !== 2) return null;
-  const line = lineOfPair(state, c.joints[0], c.joints[1]);
-  return line ? { shapes: [AXIS_SNAP_TARGETS[type === T.HORIZONTAL ? 'axis-x' : 'axis-y'].shapeId, line.id] } : null;
-}
-
 // ---------------------------------------------------------------------------------------------------------- 4. editing a dimension's value
 // TASK 611 -- WHO MOVES when the value of an existing dimension is typed, like Fusion (measured with the real mouse in Fusion 2706.1.17,
 // docs/FUSION-COMPARISON.md "Dimension edit: what moves (task 611)"): the operand that GIVES WAY moves, with what must follow it; the rest of
@@ -562,9 +540,6 @@ function lineAxisParallel(state, type, c) {
 const isCircleShape = (s) => !!s && s.type === 'circle';
 const operandJoints = (state, op) => (op.kind === 'joint' ? [op.id] : ((shapeOf(state, op.id) || {}).joints || []).slice());
 const operandCircles = (state, op) => (op.kind === 'shape' && isCircleShape(shapeOf(state, op.id)) ? [op.id] : []);
-// the point-to-line distance has the operands of a point on a line: it reads the pointOnLine ranking of the table (measured for a distance:
-// a lone free point gives way, a line's end point vs a free line is a tie and the line, the second operand, gives way)
-const EDIT_RANK_KEY = Object.freeze({ 'dim-point-line': 'pointOnLine' });
 
 // How held ONE point of a shape is, for the two points of one shape: 2 = cannot move, 1 = attached to geometry outside the shape (another
 // shape's joint, a coincident partner, a point on another curve, a dimension or symmetry to another point), 0 = free.
@@ -589,23 +564,13 @@ export function editGiver(state, c) {
   let fr;
   try { fr = freedomOf(state); } finally { if (idx !== -1) state.constraints.splice(idx, 0, c); }
   const pick = (mover, anchor) => ({ joints: operandJoints(state, mover), circles: operandCircles(state, mover), anchor: operandJoints(state, anchor) });
-  // a radius: the rim gives way, the centre stays (a circle's radius unknown; an arc's two ends)
-  if (c.type === T.DISTANCE && c.isRadius) {
-    const sh = shapeOf(state, c.shape);
-    if (!sh || !Array.isArray(sh.joints) || !sh.joints.length) return null;
-    return isCircleShape(sh) ? { joints: [], circles: [sh.id], anchor: [sh.joints[0]] } : { joints: sh.joints.slice(1), circles: [], anchor: [sh.joints[0]] };
-  }
-  // an offset distance (task 650): the offset pieces give way, their sources stay (Fusion: the offset curves move with the dimension)
-  if (c.type === T.OFFSET && Array.isArray(c.shapes)) {
-    const own = (k) => c.shapes.filter((_, i) => i % 2 === k).map(id => shapeOf(state, id)).filter(Boolean);
-    return { joints: [...new Set(own(1).flatMap(s => s.joints))], circles: own(1).filter(isCircleShape).map(s => s.id), anchor: [...new Set(own(0).flatMap(s => s.joints))] };
-  }
-  // a point-to-line distance: the point or the line, by the table's point-on-line ranking
-  if (c.type === T.DISTANCE && isPointLineDistance(c)) {
-    const line = lineOfPair(state, c.joints[1], c.joints[2]);
-    if (!line) return null;
-    const P = { kind: 'joint', id: c.joints[0] }, Lop = { kind: 'shape', id: line.id };
-    return firstGivesWay(EDIT_RANK_KEY['dim-point-line'], holdClass(state, fr, P), holdClass(state, fr, Lop)) ? pick(P, Lop) : pick(Lop, P);
+  // TASK 1068: a type's own giving operand (its entry's placement.editGiver: a radius, a point-to-line distance, an offset distance); ranked =
+  // the fitted table's ranking of two operands under `key` (the first gives way, or the second)
+  const entry = constraintType(c.type);
+  const own = entry && entry.placement && entry.placement.editGiver;
+  if (own && own.when(c)) {
+    const rankedGiver = (key, first, second) => (firstGivesWay(key, holdClass(state, fr, first), holdClass(state, fr, second)) ? pick(first, second) : pick(second, first));
+    return own.giver(c, { ...placementView(state), rankedGiver });
   }
   // two different bodies: the who-moves table (the creation order)
   const co = creationOperands(state, c.type, c);

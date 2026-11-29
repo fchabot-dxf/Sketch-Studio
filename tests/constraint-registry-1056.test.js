@@ -8,8 +8,8 @@
 //   B  the keyed tables take a declared type's row from its entry (the same object, nowhere else): solver Definitions, TRANSFORM_EFFECT,
 //      CONSTRAINT_GLYPH, the ConstraintManager's names and params test, the Design panel's icon + label; and the consumers read the new facets
 //      (TASK 1059: expand, justAdded, a refusing prepare, quarterTurn, lineEnds, jointsArePoints; TASK 1060: the tangent's branch-lock prepare,
-//      curveRefusal, solver.operandParams, onCurve, pointOnPair, halvesSweep, followSplit, filletLegHold, measuresJoints, ownArcOf, rowJoin,
-//      panelLabel; TASK 1062: impossible, pickRefusal, refuseRedundant, solver.ownOperands, solver.dragHolds, reads, aboutLine, trimEnds,
+//      curveRefusal, solver.operandParams, onCurve, pointOnPair, halvesSweep, followSplit, filletLegHold, measuresJoints, ownArcOf, rowJoin
+//      (TASK 1068: panelLabel gone, one label); TASK 1062: impossible, pickRefusal, refuseRedundant, solver.ownOperands, solver.dragHolds, reads, aboutLine, trimEnds,
 //      afterDelete, deleteInPlace, dissolvesOnDetach, the 'eachEntity' glyph; TASK 1063: same's null, solver.zeroRow, transformRows /
 //      transformKey, a quarterTurn function, the dimension group: kind, when, valueRefusal, driven, heldBy, measured)
 //   C  no consumer hand-rolls a declared type again: every reference to a declared type left in packages/ and apps/ is one of the reasons
@@ -54,6 +54,9 @@ import { labelGeometry } from '#ui/geometry-labels.js';
 import { valuesOf } from '#core/constraint-registry.js';
 import { patternValueSlots, patternSlot, namePatternValues as namePatternValuesPV } from '#core/pattern-values.js';
 import { namePatternValues, nextDimensionName, dimensionEntries, entryKind } from '#core/parameters.js';
+import { CONSTRAINT_RELATIONS } from '#core/constraint-relations.js';
+import { placementKey } from '#core/creation-placement.js';
+import { filletTangent, lineArcTangent, sharpLegs, equalPartner } from '#core/fillet-structure.js';
 import { nameValueSlots } from '#core/dimension-names.js';
 import { patternConstraintRecord } from '#core/pattern.js';
 import { buildParameterRows } from '#ui/parameter-table.js';
@@ -99,16 +102,20 @@ for (const e of declared) {
     && (e.glyph.anchor !== 'above' || fn(e.glyph.curve)) && (e.glyph.anchor !== 'onPoint' || fn(e.glyph.at)) && (e.glyph.anchor !== 'eachEntity' || fn(e.glyph.entities))
     && (e.glyph.spot === undefined || fn(e.glyph.spot))), `A ${t}: the glyph (id, anchor, joint for a glyph at a point, curve, at, entities, spot), or none`);
   ok(e.bodyJoints === undefined || fn(e.bodyJoints), `A ${t}: bodyJoints is a function or absent`);
-  ok(e.panelLabel === undefined || typeof e.panelLabel === 'string', `A ${t}: panelLabel is a string or absent`);
+  ok(e.panelLabel === undefined, `A ${t}: no panelLabel (TASK 1068: ONE label, the notices' and the panel's)`);
+  // TASK 1068: the creation PLACEMENT group: key(c, view) (the fitted table's group), placeAs(c, view), editGiver { when(c), giver(c, view) }
+  const pl = e.placement;
+  ok(pl === undefined || (typeof pl === 'object' && Object.keys(pl).every((k) => ['key', 'placeAs', 'editGiver'].includes(k)) && (pl.key === undefined || fn(pl.key))
+    && (pl.placeAs === undefined || fn(pl.placeAs)) && (pl.editGiver === undefined || (fn(pl.editGiver.when) && fn(pl.editGiver.giver)))), `A ${t}: placement { key, placeAs, editGiver { when, giver } } or absent`);
   for (const f of ['onCurve', 'pointOnPair', 'segmentOf', 'followSplit', 'measuresJoints', 'ownArcOf', 'impossible', 'pickRefusal', 'reads', 'aboutLine', 'trimEnds', 'afterDelete', 'deleteInPlace', 'dissolvesOnDetach']) ok(e[f] === undefined || fn(e[f]), `A ${t}: ${f} is a function or absent`);
   ok(e.refuseRedundant === undefined || e.refuseRedundant === true, `A ${t}: refuseRedundant is true or absent`);
   ok(e.sameLogs === undefined || e.sameLogs === true, `A ${t}: sameLogs is true or absent`);
   ok(!e.halvesSweep || fn(e.onCurve), `A ${t}: halvesSweep reads its onCurve form`);
   const known = new Set(['type', 'label', 'icon', 'structural', 'validate', 'record', 'same', 'justAdded', 'expand', 'geometry', 'prepare', 'solver', 'residual',
     'transform', 'quarterTurn', 'axis', 'jointPairs', 'lineEnds', 'jointsArePoints', 'glyph', 'filletKeepsSharp', 'bodyJoints',
-    'panelLabel', 'curveRefusal', 'onCurve', 'pointOnPair', 'halvesSweep', 'followSplit', 'filletLegHold', 'measuresJoints', 'ownArcOf', 'rowJoin',
+    'curveRefusal', 'onCurve', 'pointOnPair', 'halvesSweep', 'followSplit', 'filletLegHold', 'measuresJoints', 'ownArcOf', 'rowJoin',
     'impossible', 'pickRefusal', 'refuseRedundant', 'reads', 'aboutLine', 'trimEnds', 'afterDelete', 'deleteInPlace', 'dissolvesOnDetach',
-    'transformRows', 'transformKey', 'dimension', 'sameLogs', 'segmentOf', 'values']);
+    'transformRows', 'transformKey', 'dimension', 'sameLogs', 'segmentOf', 'values', 'placement']);
   // TASK 1066: the VALUES group (a pattern's named values): slots (frozen, in order), title, undoLabel, label { handles, anchor, slots, text }
   const v = e.values;
   ok(v === undefined || (Object.isFrozen(v) && Object.isFrozen(v.slots) && v.slots.length > 0 && v.slots.every((s) => Object.isFrozen(s) && typeof s.slot === 'string' && ['count', 'length', 'angle'].includes(s.kind)
@@ -136,7 +143,7 @@ ok(JSON.stringify(registryFacet('transform')) === JSON.stringify({ parallel: kep
 ok(JSON.stringify(registryTypesWith('structural')) === JSON.stringify(['parallel', 'perpendicular', 'collinear', 'horizontal', 'vertical', 'coincident', 'equal', 'midpoint', 'pointOnLine', 'tangent', 'symmetric']), 'B: every declared type but polygon, the patterns and offset is structural (as before task 1056 / 1059 / 1060 / 1062)');
 ok(['offset', 'circularPattern', 'rectangularPattern'].every((t) => ConstraintManager._friendlyName(t) === t && !ConstraintManager.validateParams(t, {})), "B: an offset / a pattern keeps its type id as its notices' name and is refused by the params test (as before task 1062)");
 ok(Definitions.point_on_line === POINT_ON_LINE_TYPE.solver && Definitions.pointOnLine === POINT_ON_LINE_TYPE.solver, 'B: the solver\'s snake_case point_on_line IS the declared entry\'s solver');
-ok(ConstraintManager._friendlyName('pointOnLine') === 'Point on Line' && POINT_ON_LINE_TYPE.panelLabel === 'Point on line', 'B: a point-on-line keeps its two wordings (the notices\' label, the panel\'s panelLabel: one label is phase 2f)');
+ok(ConstraintManager._friendlyName('pointOnLine') === 'Point on line' && POINT_ON_LINE_TYPE.label === 'Point on line', 'B: a point-on-line has ONE name, the notices\' and the panel\'s (TASK 1068, owner ruling: "Point on line")');
 ok(ConstraintManager.validateParams('parallel', { shapes: ['a', 'b'] }) === true && !ConstraintManager.validateParams('parallel', { shapes: ['a'] }), 'B: parallel params test');
 ok(ConstraintManager.validateParams('polygon', { joints: ['c', 'a', 'b', 'd'], shapes: ['1', '2', '3'] }) === false, 'B: the ConstraintManager path refuses a polygon (made by its maker only, as before)');
 ok(ConstraintManager.validateParams('collinear', { joints: ['a', 'b', 'c'] }) && ConstraintManager.validateParams('collinear', { shapes: ['1', '2'] }) && !ConstraintManager.validateParams('collinear', { joints: ['a', 'b'] }), 'B: collinear params test (two lines, or 3+ points)');
@@ -405,17 +412,48 @@ ok(ConstraintManager.validateParams('equal', { shapes: ['1', '2'] }) && Constrai
   ok(importsOf('packages/core/dimension-names.js').length === 0, 'B: #core/dimension-names.js is a leaf (it imports nothing)');
 }
 
+// ------------------------------------------------------------------------------------------------ B TASK 1068 (batch 2f): the cross-type rules
+{
+  // the RELATIONS table: every row names two declared types (or the H / V pair), a form the pre-check reads, a reason
+  const FORMS = ['samePair', 'lineAxes', 'acrossVia', 'sameSize'];
+  for (const r of CONSTRAINT_RELATIONS) ok(constraintType(r.adding) && [].concat(r.existing).every(constraintType) && FORMS.includes(r.on) && (typeof r.reason === 'string' || typeof r.reason === 'function')
+    && (r.on !== 'acrossVia' || constraintType(r.via)) && (r.on !== 'samePair' || ['joints', 'shapes'].includes(r.pair)) && Object.isFrozen(r), `B: relation row ${r.adding} vs ${[].concat(r.existing).join('/')} (${r.on})`);
+  // the pre-check reads it: one scene per form, and a type's own impossible
+  const J = (o) => new Map(Object.entries(o).map(([id, [x, y, fixed]]) => [id, { x, y, fixed: !!fixed }]));
+  const sh = [{ id: 'L1', type: 'line', joints: ['a', 'b'] }, { id: 'L2', type: 'line', joints: ['c', 'd'] }, { id: 'C1', type: 'circle', joints: ['o', 'r'] }, { id: 'C2', type: 'circle', joints: ['p', 'q'] }];
+  const st = (cs, fixed = []) => ({ joints: J({ a: [0, 0, fixed.includes('a')], b: [10, 0, fixed.includes('b')], c: [0, 5], d: [10, 5], o: [30, 0], r: [35, 0], p: [50, 0], q: [56, 0] }), shapes: sh, constraints: cs });
+  const pre = (s, type, p) => ConstraintManager._mathPreCheck(s, type, p);
+  ok(pre(st([{ type: 'vertical', joints: ['b', 'a'] }]), 'horizontal', { joints: ['a', 'b'] }) === 'conflicts with Vertical', 'B: samePair (H vs V, either order)');
+  ok(pre(st([{ type: 'parallel', shapes: ['L2', 'L1'] }]), 'angle', { shapes: ['L1', 'L2'], value: 30 }) === 'conflicts with Parallel (angle must be 0° or 180°)'
+    && pre(st([{ type: 'parallel', shapes: ['L2', 'L1'] }]), 'angle', { shapes: ['L1', 'L2'], value: 180 }) === null, "B: samePair's when (an angle vs a parallel)");
+  ok(pre(st([{ type: 'horizontal', joints: ['a', 'b'] }, { type: 'vertical', joints: ['c', 'd'] }]), 'parallel', { shapes: ['L1', 'L2'] }) === 'one line is Horizontal, other is Vertical', 'B: lineAxes');
+  ok(pre(st([{ type: 'parallel', shapes: ['L1', 'L2'] }, { type: 'horizontal', joints: ['c', 'd'] }]), 'vertical', { joints: ['a', 'b'] }) === 'parallel line is Horizontal', 'B: acrossVia');
+  ok(pre(st([{ type: 'distance', shape: 'C1', isRadius: true, value: 5 }, { type: 'distance', shape: 'C2', isRadius: true, isDiameter: true, value: 12 }]), 'equal', { shapes: ['C1', 'C2'] }) === 'shapes have conflicting fixed dimensions (5.0 vs 6.0)', 'B: sameSize');
+  ok(pre(st([{ type: 'vertical', joints: ['a', 'b'] }], ['a', 'b']), 'horizontal', { joints: ['a', 'b'] }) === 'conflicts with Vertical', 'B: the pre-check order: a samePair relation before the type\'s impossible');
+  ok(pre(st([], ['a', 'b']), 'vertical', { joints: ['a', 'b'] }) === 'joints are fixed and not vertical' && pre(st([], ['a', 'b']), 'coincident', { joints: ['a', 'b'] }) === 'both joints are fixed at different positions'
+    && pre(st([], ['a', 'b']), 'distance', { joints: ['a', 'b'], value: 11 }) === 'joints are fixed at distance 10.00', "B: the entries' impossible (H / V, coincident, distance)");
+  ok(pre(st([{ type: 'distance', joints: ['a', 'c'], value: 3 }, { type: 'distance', joints: ['b', 'c'], value: 3 }]), 'distance', { joints: ['a', 'b'], value: 7 }) === 'triangle inequality violated (3.0 + 3.0 < 7.0)', "B: the distance's triangle rule");
+  // the placement group: placementKey reads the entries
+  const ps = { shapes: sh, joints: J({ a: [0, 0], b: [10, 0], c: [0, 5], d: [10, 5], o: [30, 0], r: [35, 0], p: [50, 0], q: [56, 0] }), constraints: [] };
+  ok(placementKey(ps, 'parallel', { shapes: ['L1', 'L2'] }) === 'parallel' && placementKey(ps, 'equal', { shapes: ['C1', 'C2'] }) === 'equal-circle' && placementKey(ps, 'horizontal', { joints: ['a', 'b'] }) === 'horizontal-2pt'
+    && placementKey(ps, 'distance', { joints: ['a', 'b'], value: 3, dimMode: 'vertical' }) === 'dim-vertical' && placementKey(ps, 'offset', { shapes: ['L1', 'L2'] }) === null && placementKey(ps, 'parallel', { shapes: ['L1', 'C1'] }) === null, "B: placementKey reads the entries' placement.key");
+  ok(['horizontal', 'vertical'].every((t) => { const as = constraintType(t).placement.placeAs({ joints: ['a', 'b'] }, { lineOfPair: () => ({ id: 'L1' }) }); return as.type === 'parallel' && as.params.shapes[1] === 'L1'; }), 'B: an H / V of one line is placed as its axis parallel (task 1052)');
+  // the fillet structure's one reader: both tangent forms, the line-arc form only (BUG-560 kept), V's legs, the equal partner
+  ok(JSON.stringify(filletTangent({ type: 'tangent', line: 'L', circle: 'F' }, 'F')) === '{"viaCircle":true,"legs":["L"]}' && JSON.stringify(filletTangent({ type: 'tangent', shapes: ['F', 'A'] }, 'F')) === '{"viaCircle":false,"legs":["A"]}'
+    && filletTangent({ type: 'tangent', shapes: ['X', 'A'] }, 'F') === null, 'B: filletTangent reads both forms');
+  ok(lineArcTangent({ type: 'tangent', shapes: ['F', 'A'] }) === null && JSON.stringify(lineArcTangent({ type: 'tangent', line: 'L', circle: 'F' })) === '{"line":"L","circle":"F"}', 'B: lineArcTangent reads the line-arc form only (BUG-560: an arc-arc fillet, kept)');
+  ok(JSON.stringify([...sharpLegs([{ type: 'pointOnLine', joint: 'V', shape: 'L' }, { type: 'pointOnLine', joint: 'W', shape: 'M' }], 'V')]) === '["L"]' && equalPartner({ type: 'equal', shapes: ['F', 'G'] }, 'G') === 'F', "B: V's legs, the equal partner");
+}
+
 // ------------------------------------------------------------------------------------------------ C no per-type branch left for a declared type
 // Every reference to a declared type's constant or string in packages/ and apps/ (comments skipped), counted per file, must be one of these.
-const REL = "rules BETWEEN types, phase 2f's relation table";
-const DIM = "the DIMENSION family (an offset is a driving distance dimension: its value, refusal, label placement, isDimension, the renderer's dimension drawing, the edit's giver: phase 2e)";
 const KEEP = {
   // the entries themselves
   'packages/core/parallel.js': { parallel: 2, why: 'the entry (its type, its record)' },
   'packages/core/polygon.js': { polygon: 2, why: 'the entry (its type) and polygonConstraintRecord' },
   'packages/core/perpendicular.js': { perpendicular: 2, why: 'the entry (its type, its record)' },
   'packages/core/collinear.js': { collinear: 3, why: 'the entry (its type, its record: two forms)' },
-  'packages/core/horizontal-vertical.js': { horizontal: 2, vertical: 2, why: 'the two entries (each type, and the type a quarter turn makes it)' },
+  'packages/core/horizontal-vertical.js': { horizontal: 2, vertical: 2, parallel: 1, why: 'the two entries (each type, and the type a quarter turn makes it); TASK 1068: placeAs (on one line it is placed as that line\'s parallel to its axis)' },
   'packages/core/coincident.js': { coincident: 2, why: 'the entry (its type, its record)' },
   'packages/core/equal.js': { equal: 3, why: 'the entry (its type, its record: two forms)' },
   'packages/core/midpoint.js': { midpoint: 3, why: 'the entry (its type, its record: two forms)' },
@@ -425,29 +463,29 @@ const KEEP = {
   'packages/core/symmetric.js': { symmetric: 6, why: 'the entry (its type, its record: two forms) and transferMirrorPairs (its trimEnds: a mirror pair -> the line form)' },
   'packages/core/offset.js': { offset: 8, why: "the entry (its type, its label: the type id) and the module's own record readers (offsetConstraintRecord, findUndimensionedOffsetPair, undimensionOffset, restoreOffsetDimension, offsetsAfterDelete, offsetRelations)" },
   'packages/core/pattern.js': { circularPattern: 20, rectangularPattern: 3, why: "the two entries (their types) and the pattern family's own math (a circular pattern has a centre, a rectangular one directions: its record, slots, transform, operands, rows, handles, delete rule), PATTERN_TYPES; TASK 1066: ownValues (a record's own values group: its record's names and its new values' naming; the undo labels moved into the entries' values)" },
-  'packages/core/constants.js': { parallel: 1, polygon: 1, perpendicular: 1, collinear: 1, horizontal: 1, vertical: 1, coincident: 1, equal: 1, midpoint: 1, pointOnLine: 1, tangent: 1,
-    symmetric: 1, offset: 1, circularPattern: 1, rectangularPattern: 1, why: 'CONSTRAINT_COLORS (read by nothing: phase 2f removes it)' },
   // cross-type rules and heuristics (phase 2f)
-  'packages/core/constraint-manager.js': { parallel: 6, perpendicular: 6, horizontal: 12, vertical: 12, coincident: 2, equal: 1, midpoint: 1,
-    why: `the math pre-check (_mathPreCheck: parallel vs perpendicular / angle, H vs V, a coincident chain to a fixed point, an equal of two shapes with conflicting driving dimensions, a midpoint of fixed points; ${REL}) and the makers addHorizontal / addVertical / addPerpendicular / addHorizontalOrVertical` },
+  'packages/core/constraint-manager.js': { perpendicular: 1, horizontal: 2, vertical: 2, coincident: 1,
+    why: "the makers addHorizontal / addVertical / addPerpendicular / addHorizontalOrVertical; the coincidence relation: the math pre-check's fixed-by-a-coincident-chain walk (isEffectivelyFixed). TASK 1068: the pre-check's rules are the relations table and the entries' impossible" },
+  // TASK 1068: the RELATIONS table (rules BETWEEN two types, read by the math pre-check): its rows name the two types of each rule
+  'packages/core/constraint-relations.js': { parallel: 6, perpendicular: 4, horizontal: 10, vertical: 10, equal: 1, why: 'the RELATIONS table: each row names the type added and the type it is checked against' },
   'packages/core/constraint-status.js': { parallel: 1, perpendicular: 1, collinear: 1, horizontal: 5, vertical: 4, coincident: 3, equal: 1, midpoint: 1, pointOnLine: 2, tangent: 3, why: "the DOF heuristic's propagation rules (the line-orientation family, H / V axis locks, coincident clusters, point-on-line / midpoint / tangent / equal reductions; phase 2f: a dofRule facet, or retire it)" },
-  'packages/core/creation-placement.js': { parallel: 3, perpendicular: 2, collinear: 2, horizontal: 4, vertical: 3, coincident: 4, equal: 1, midpoint: 5, pointOnLine: 4, tangent: 1, symmetric: 2, offset: 1, why: `creation placement: placementKey + PLACE, keyed by the fitted placement group, the hold classes (hv, attached, centred, the coincident partners, the points a body carries), and the H / V of one line placed as its parallel to the axis (task 1052) (phase 2f, with the fitted table); TASK 1062: an offset distance's edit giver (editGiver: ${DIM})` },
+  'packages/core/creation-placement.js': { parallel: 1, perpendicular: 1, collinear: 1, horizontal: 1, vertical: 1, coincident: 3, midpoint: 4, pointOnLine: 3, symmetric: 1, why: "creation placement: PLACE, keyed by the fitted placement GROUP (its keys parallel, perpendicular, collinear, pointOnLine, midpoint, symmetric are group names, as the fitted WHO_MOVES table's: scripts/fusion-oracle/fit-placement-table.mjs), the hold classes (hv, centred, the coincident partners, the points a body carries; the coincidence relation). TASK 1068: placementKey, the H / V of one line placed as its axis parallel (task 1052) and the offset's / a radius's / a point-to-line's edit giver are the entries' placement group" },
   'packages/core/creation-placement-table.js': { parallel: 1, perpendicular: 1, collinear: 1, midpoint: 1, pointOnLine: 1, symmetric: 1, why: 'the placement table FITTED from the Fusion oracle (scripts/fusion-oracle/fit-placement-table.mjs writes it)' },
   // TASK 1066: the pattern's VALUES (the parameter table's titles, PATTERN_VALUES) read the entries' values group now
   // not the constraint type: a string compare that names something else
   'apps/shaper/src/cut-plan.js': { offset: 1, why: "not the constraint type: a tab hold's error kind 'offset' (task 787)" },
   // the coincidence RELATION (which joints are one point): topology readers of the stored coincidents, each reads it its own way (pairs or every
   // joint of a 3+ joint record): one cluster reader is a behaviour decision (phase 2f), not a facet of one constraint
-  'packages/core/solver/engine.js': { coincident: 1, tangent: 1, why: "the coincidence relation: the solver packs a coincident cluster as one unknown (_pack); the FILLET structure: the drag guard of a fillet arc's tangent ends (_keepsFillets reads the fillet's line-arc tangents)" },
+  'packages/core/solver/engine.js': { coincident: 1, why: "the coincidence relation: the solver packs a coincident cluster as one unknown (_pack). TASK 1068: the drag guard of a fillet arc's tangent ends reads the fillet structure's one reader" },
   'packages/core/joints.js': { coincident: 1, why: 'the coincidence relation: getCoincidentJoints' },
-  'packages/core/geometry.js': { coincident: 1, why: 'the coincidence relation: isCoincidentConstraint (imported by the renderer, called by nothing)' },
   'packages/core/loop-finder.js': { coincident: 1, why: 'the coincidence relation: the loop finder joins coincident ends' },
   // TASK 1060: the FILLET structure (the records applyFillet MAKES: V held on each leg by a point-on-line, one tangent per leg, an equal between two
-  // fillet arcs), read back by the fillet feature and its guards: a maker reading its own output, like the coincidence relation; phase 2f: one
-  // fillet-structure reader (its legs, its V's holds, its equal arcs) for the fillet, the lock rule, the drag guard and a split arc's V
-  'packages/core/fillet.js': { coincident: 2, pointOnLine: 2, tangent: 2, equal: 2, why: "the coincidence relation: the fillet's corner cluster and its internal coincidents; the FILLET structure (a virtual sharp held on both legs, filletLines, equalFilletArcs) and its makers (V held on each leg, the equal of a second fillet)" },
-  'packages/core/lock-state.js': { pointOnLine: 1, why: "the FILLET structure: a fillet's tangent end resolves to its V held on the leg (the lock rule)" },
-  'packages/core/break.js': { collinear: 1, pointOnLine: 1, tangent: 1, why: "maker: a broken line's two pieces are made collinear; the FILLET structure: a split fillet arc keeps V while it is tangent to a leg V is held on (touchesFilletLeg)" },
+  // fillet arcs), read back by the fillet feature and its guards: a maker reading its own output, like the coincidence relation. TASK 1068: ONE
+  // reader, #core/fillet-structure.js (its legs, its V's holds, its tangents in either form or the line-arc form only (BUG-560, kept), its equal
+  // arcs), read by the fillet, the lock rule, the drag guard and a split arc's V
+  'packages/core/fillet-structure.js': { pointOnLine: 2, tangent: 2, equal: 1, why: "the FILLET structure's ONE reader: V's hold on a leg (a point-on-line), the fillet arc's tangents, the equal of two fillet arcs" },
+  'packages/core/fillet.js': { coincident: 2, pointOnLine: 1, equal: 1, why: "the coincidence relation: the fillet's corner cluster and its internal coincidents; the FILLET structure's makers (V held on each leg, the equal of a second fillet); TASK 1068: its readers read #core/fillet-structure.js" },
+  'packages/core/break.js': { collinear: 1, why: "maker: a broken line's two pieces are made collinear (TASK 1068: touchesFilletLeg reads #core/fillet-structure.js)" },
   'packages/core/shared-point.js': { coincident: 1, why: 'the coincidence relation: joinsAt, the coincidents that glue a spot' },
   'packages/core/close-path.js': { coincident: 3, why: 'the coincidence relation (its cluster index) and the maker (Close Path joins the ends with a coincident)' },
   'packages/ui/profile-fill.js': { coincident: 1, why: "the coincidence relation: the profile cache's hash of the coincident joints" },
@@ -477,13 +515,12 @@ const KEEP = {
 // template's dimensions, the dimension edit handler.
 const DIM2 = "the DIMENSION family's facets still read per type (2e part 2: label placement, drawing, the tool's picks, the panel row, relinks, the size a driving distance sets)";
 const KEEP_1063 = {
-  'packages/core/distance.js': { distance: 5, why: "the entry (its type, its record: three forms) and the one-driving-distance-per-edge rule reading the type's own records (heldBy)" },
+  'packages/core/distance.js': { distance: 8, why: "the entry (its type, its record: three forms) and the one-driving-distance-per-edge rule reading the type's own records (heldBy); TASK 1068: its impossible (a second driving radius, a conflicting distance on the pair, the triangle rule) reading its own records" },
+  'packages/core/constraint-relations.js': { distance: 1, angle: 5, why: "the RELATIONS table: an angle vs a parallel / perpendicular / its lines' H / V, an equal vs the driving distances" },
   'packages/core/angle.js': { angle: 4, why: "the entry (its type, its record), measureAngleDimension reading its own record and (TASK 1067) the one-driving-angle-per-pair-of-lines rule reading the type's own records (heldBy)" },
   'packages/core/angle-sector.js': { angle: 2, why: "the angle's sector module: reverseLineInAngleSectors and legacyAngleSector read the angle's own record" },
-  'packages/core/constants.js': { distance: 1, angle: 1, why: 'CONSTRAINT_COLORS (read by nothing: phase 2f removes it)' },
-  'packages/core/constraint-manager.js': { distance: 6, angle: 1, why: `the math pre-check: a distance of fixed joints, a second driving radius, a conflicting distance on the pair, the triangle rule, an equal's driving dimensions, the angle vs parallel / perpendicular / H / V (${REL})` },
   'packages/core/constraint-status.js': { distance: 5, why: "the DOF heuristic's distance / radius reductions (phase 2f)" },
-  'packages/core/creation-placement.js': { distance: 6, angle: 1, why: 'creation placement: placementKey (dim-* groups) and the hold classes (a radius dimension holds its circle), the temporary radius distances of a giving-way solve (a maker) (phase 2f)' },
+  'packages/core/creation-placement.js': { distance: 3, why: 'creation placement: the hold class (a radius dimension holds its circle) and the temporary radius distances of a giving-way solve (a maker); TASK 1068: placementKey (dim-* groups) and the edit givers are the entries\' placement group' },
   // TASK 1065 (2e part 2): the label frame / ends / default placement (dim-label, constraints.js), the renderer's dimension drawing, the panel row,
   // the delete / fillet relinks and the collapse rule read the entries now (dimension.label, segmentOf, measuresJoints, dimension.setsSize); left:
   'packages/core/fillet.js': { distance: 1, why: "maker: the fillet's radius dimension" },
@@ -491,7 +528,6 @@ const KEEP_1063 = {
   'packages/ui/input-handlers/dimension-tool.js': { distance: 11, angle: 2, why: `the Dimension TOOL: its picks create the dimension, and it reads its OWN making (the pending dimension's form while it is placed: a pair's length, a radius); TASK 1067: what it would make again is the type's dimension.heldBy, its two own "already has one" tests are gone` },
   'packages/ui/template-picker.js': { distance: 1, angle: 1, why: "the template PREVIEW: a second renderer of a template recipe's dimensions (templates.js makes distances and angles only), drawn by its own lane rule from the distance's own forms (a gap between two lines, a joint pair, a radius): one dimension drawing for both renderers is a visible change (2f / an owner ruling)" },
   'packages/core/templates.js': { distance: 4, why: `maker: the template recipe's dimensions and their label lanes (${DIM2})` },
-  'apps/sketchstudio/main.js': { distance: 1, why: "window.__dimEditHandler: a hidden global no code calls (TASK 1065 found it: reported, its removal is the owner's call)" },
   'packages/core/tool-ops.js': { distance: 5, angle: 1, why: "maker: the headless Dimension tool's picks create the dimension (and read whether a shape has one)" },
   'packages/core/slot.js': { distance: 1, why: "maker: the slot's typed width dimension" },
   'packages/ui/input-handlers/arc-tool.js': { distance: 2, why: "maker: the Arc tool's typed radius / chord" },

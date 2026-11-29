@@ -20,9 +20,9 @@ import { constraintType } from '#core/constraint-registry.js'; // TASK 1056: a d
 
 // constraint type → row icon + label (keys = CONSTRAINT_TYPES values from #core/constants.js), in the panel's group order (GROUP_ORDER). TASK 1056:
 // a type declared in #core/constraint-registry.js (parallel, polygon; TASK 1059: perpendicular, collinear, horizontal, vertical, coincident; TASK 1060:
-// tangent, pointOnLine, equal, midpoint; TASK 1062: symmetric; TASK 1063: distance, angle) keeps its place here and takes its icon + label from its entry (the panel's own wording where the entry
-// declares one, panelLabel).
-const declaredMeta = (type) => { const e = constraintType(type); return { icon: e.icon, label: e.panelLabel || e.label }; };
+// tangent, pointOnLine, equal, midpoint; TASK 1062: symmetric; TASK 1063: distance, angle) keeps its place here and takes its icon + label from its entry (TASK
+// 1068: the ONE label, the notices' too).
+const declaredMeta = (type) => { const e = constraintType(type); return { icon: e.icon, label: e.label }; };
 const TYPE_META = {
   coincident:   declaredMeta('coincident'),
   horizontal:   declaredMeta('horizontal'),

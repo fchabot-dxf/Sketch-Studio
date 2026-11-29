@@ -193,13 +193,6 @@ export function resolveJoints(joints, ids) {
 }
 
 /**
- * Check if a constraint is a valid coincident constraint (has type and 2+ joints).
- */
-export function isCoincidentConstraint(c) {
-    return c.type === 'coincident' && c.joints && c.joints.length >= 2;
-}
-
-/**
  * Generates SVG Path 'd' attribute for Arcs
  * Supports subType: 'CENTER' (center + start + end)
  * Returns an SVG path string (move + arc) or empty string on failure/degenerate case.

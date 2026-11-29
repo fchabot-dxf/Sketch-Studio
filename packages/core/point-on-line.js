@@ -16,9 +16,8 @@ import { jointOnShape } from './constraint-forms.js';
 
 export const POINT_ON_LINE_TYPE = Object.freeze({
   type: CONSTRAINT_TYPES.POINT_ON_LINE,
-  label: 'Point on Line',
-  // the Design panel's own wording (it differs from the notices' label; ONE label is an owner ruling: docs/CONSTRAINT-REGISTRY-1056.md 2f)
-  panelLabel: 'Point on line',
+  // TASK 1068 (owner ruling 2026-11-29): ONE name, the panel's wording, for the notices and the Design panel (the notices said 'Point on Line')
+  label: 'Point on line',
   icon: '•',
   structural: true,
 
@@ -132,6 +131,9 @@ export const POINT_ON_LINE_TYPE = Object.freeze({
     return 0;
   },
 
+  // TASK 1068: its creation PLACEMENT group (#core/creation-placement.js placementKey: the fitted who-moves table's key; moved verbatim from
+  // placementKey's case)
+  placement: Object.freeze({ key: (c, q) => { const s = c.shape ? q.shape(c.shape) : null; return q.isLine(s) ? 'pointOnLine' : q.isCirc(s) ? 'pointOnCircle' : null; } }),
   transform: Object.freeze({ rotate: 'keep', scale: 'keep' }),
   // [p, a, b] (a joints form the solver reads): the line's two ends are one operand
   jointPairs: Object.freeze({ 3: [[1, 2]] }),

@@ -253,6 +253,9 @@ export const SYMMETRIC_TYPE = Object.freeze({
     return center && rim ? getDist(center, rim) : 0;
   }),
 
+  // TASK 1068: its creation PLACEMENT group (#core/creation-placement.js placementKey: the fitted who-moves table's key; moved verbatim from
+  // placementKey's case)
+  placement: Object.freeze({ key: (c, q) => (symmetricOperands(c, q.shapes) ? 'symmetric' : null) }),
   transform: Object.freeze({ rotate: 'keep', scale: 'keep' }),
   // what creation-placement.js constraintOperands reads (moved verbatim from there): the mirrored joints, the circles whose radius unknown it
   // reads, and its REFERENCES (the symmetry line stays, as the symmetric placement keeps it, task 563)

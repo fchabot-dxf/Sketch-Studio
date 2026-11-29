@@ -40,3 +40,12 @@ export const holdsJoints = (c, joints) => { const held = new Set(c.joints || [])
  *  record names no such pair). The entries' `onCurve` facet: curve-cuts.js heldJointsOn, break.js heldBy, the renderer's open-end rule, the
  *  Design panel row ("P on Curve"). */
 export const jointOnShape = (c) => (c.joint && c.shape ? { joint: c.joint, shape: c.shape } : null);
+
+/** TASK 1068: an unordered id pair as ONE key ("a|b", the smaller id first), and the stored records whose first two `field` ids (`joints` |
+ *  `shapes`) are the pair a, b in either order: the math pre-check's same-operand test (moved verbatim from ConstraintManager._mathPreCheck,
+ *  its onJointPair / onShapePair / _hasConstraintType): read by #core/constraint-relations.js and the distance entry's impossible. */
+export const pairKey = (a, b) => (a < b ? `${a}|${b}` : `${b}|${a}`);
+export const recordsOnPair = (records, field, a, b) => {
+  const key = pairKey(a, b);
+  return records.filter((c) => !!(c[field] && c[field].length >= 2) && pairKey(c[field][0], c[field][1]) === key);
+};

@@ -12,6 +12,7 @@
 
 import { inActiveSketch } from './sketch-model.js';
 import { CONSTRAINT_TYPES } from './constants.js';
+import { sharpLegs, filletTangent } from './fillet-structure.js'; // TASK 1068: the fillet structure's ONE reader
 import { constraintType } from './constraint-registry.js'; // TASK 1059: a constraint stored on a line's two ends (its `lineEnds` facet); TASK 1060: `ownArcOf`, `halvesSweep`, `onCurve`, `followSplit`
 import { arcStructuralConstraints } from './shapes.js';
 import { applySnapConstraint, onShapeSnap, SNAP_JOIN } from './snap-constraints.js';
@@ -78,9 +79,9 @@ export function splitArcConstraints(state, target, piece, g, u0, u1) {
 
 // is `arc` tangent to a curve its virtual sharp V is held on (V's pointOnLine on that curve)?
 function touchesFilletLeg(state, arc) {
-  const legs = new Set(state.constraints.filter((c) => c && c.type === CONSTRAINT_TYPES.POINT_ON_LINE && c.joint === arc.filletSharp && c.shape).map((c) => c.shape));
-  return state.constraints.some((c) => c && c.type === CONSTRAINT_TYPES.TANGENT && (
-    (c.circle === arc.id && legs.has(c.line)) || (Array.isArray(c.shapes) && c.shapes.includes(arc.id) && c.shapes.some((id) => id !== arc.id && legs.has(id)))));
+  // TASK 1068: the fillet structure's one reader (V's legs; a tangent of the arc in either form)
+  const legs = sharpLegs(state.constraints, arc.filletSharp);
+  return state.constraints.some((c) => { const t = filletTangent(c, arc.id); return !!t && t.legs.some((id) => legs.has(id)); });
 }
 
 /**

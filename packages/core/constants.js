@@ -82,32 +82,6 @@ export const DEFAULT_VIEW = {
   h: 800 
 };
 
-// Constraint visualization colors
-// Single source of truth for all constraint rendering
-export const CONSTRAINT_COLORS = {
-  // UNIFIED BLUE THEME
-  // Stroke: #2563eb (Geometry Blue)
-  // Fill: #60A5FA (Lighter Blue)
-  [CONSTRAINT_TYPES.COINCIDENT]:    { fill: '#60A5FA', stroke: '#2563eb' },
-  [CONSTRAINT_TYPES.HORIZONTAL]:    { fill: '#60A5FA', stroke: '#2563eb' },
-  [CONSTRAINT_TYPES.VERTICAL]:      { fill: '#60A5FA', stroke: '#2563eb' },
-  [CONSTRAINT_TYPES.PARALLEL]:      { fill: '#60A5FA', stroke: '#2563eb' },
-  [CONSTRAINT_TYPES.PERPENDICULAR]: { fill: '#60A5FA', stroke: '#2563eb' },
-  [CONSTRAINT_TYPES.COLLINEAR]:     { fill: '#60A5FA', stroke: '#2563eb' },
-  [CONSTRAINT_TYPES.TANGENT]:       { fill: '#60A5FA', stroke: '#2563eb' },
-  [CONSTRAINT_TYPES.POINT_ON_LINE]: { fill: '#60A5FA', stroke: '#2563eb' },
-  [CONSTRAINT_TYPES.DISTANCE]:      { fill: '#60A5FA', stroke: '#2563eb' },
-  [CONSTRAINT_TYPES.EQUAL]:         { fill: '#60A5FA', stroke: '#2563eb' },
-  [CONSTRAINT_TYPES.ANGLE]:         { fill: '#60A5FA', stroke: '#2563eb' },
-  // Midpoint uses the standard unified blue to match other glyphs
-  [CONSTRAINT_TYPES.MIDPOINT]:      { fill: '#60A5FA', stroke: '#2563eb' },
-  [CONSTRAINT_TYPES.SYMMETRIC]:     { fill: '#60A5FA', stroke: '#2563eb' },
-  [CONSTRAINT_TYPES.OFFSET]:        { fill: '#60A5FA', stroke: '#2563eb' },
-  [CONSTRAINT_TYPES.CIRCULAR_PATTERN]:    { fill: '#60A5FA', stroke: '#2563eb' },
-  [CONSTRAINT_TYPES.RECTANGULAR_PATTERN]: { fill: '#60A5FA', stroke: '#2563eb' },
-  [CONSTRAINT_TYPES.POLYGON]:       { fill: '#60A5FA', stroke: '#2563eb' },
-};
-
 // Drawing tool modes
 export const TOOL_MODES = {
   SELECT: 'select',

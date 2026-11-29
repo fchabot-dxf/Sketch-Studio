@@ -6,7 +6,7 @@
 // Stored form (constants.js CONSTRAINT_TYPES.HORIZONTAL / VERTICAL): { type, joints: [a, b] }: a and b at the same y (horizontal) / the same x
 // (vertical). Like Fusion's addHorizontal(line) / addVertical(line), stored by the line's two ends (a horizontal of two points is the same record).
 
-import { CONSTRAINT_TYPES } from './constants.js';
+import { CONSTRAINT_TYPES, AXIS_SNAP_TARGETS } from './constants.js';
 import { addGrad } from './solver/grad.js';
 import { resolveJoints } from './geometry.js';
 import { shapesTouching, holdsJoints } from './constraint-forms.js';
@@ -27,6 +27,16 @@ const axisType = (own) => Object.freeze({
     return params.joints.every(j => cSet.has(j)) && params.joints.length === c.joints.length;
   },
   justAdded: (c, params) => holdsJoints(c, params.joints),
+  // TASK 1068: why it cannot exist at all (ConstraintManager._mathPreCheck: two FIXED joints off its axis; moved verbatim from the pre-check's
+  // H / V case, its rules with another type are #core/constraint-relations.js rows)
+  impossible: (params, ctx) => {
+    if (!params.joints || params.joints.length < 2) return null;
+    const [j1, j2] = params.joints;
+    if (!(ctx.fixed(j1) && ctx.fixed(j2))) return null;
+    const p1 = ctx.joints.get(j1), p2 = ctx.joints.get(j2);
+    if (!p1 || !p2) return null;
+    return Math.abs(own.axis === 'H' ? p1.y - p2.y : p1.x - p2.x) > ctx.tol ? own.fixedOffAxis : null;
+  },
   // its joints, and every shape with one of them (the line it holds)
   geometry: (c, shapes) => (c.joints ? { joints: c.joints, shapes: shapesTouching(c.joints, shapes) } : { joints: [], shapes: [] }),
 
@@ -34,6 +44,18 @@ const axisType = (own) => Object.freeze({
   residual: own.residual,
 
   axis: own.axis,
+  // TASK 1068: its creation PLACEMENT group (#core/creation-placement.js placementKey: the fitted who-moves table's key) and (TASK 1052,
+  // BUG-490) placeAs: on the two ends of ONE line it is that line's PARALLEL to its axis (the built-in reference line, task 539, which never
+  // gives way): the solve starts from that parallel's placement (moved verbatim from creation-placement.js placementKey's case and
+  // lineAxisParallel)
+  placement: Object.freeze({
+    key: (c) => (Array.isArray(c.joints) && c.joints.length === 2 ? own.type + '-2pt' : null),
+    placeAs: (c, q) => {
+      if (!Array.isArray(c.joints) || c.joints.length !== 2) return null;
+      const line = q.lineOfPair(c.joints[0], c.joints[1]);
+      return line ? { type: CONSTRAINT_TYPES.PARALLEL, params: { shapes: [AXIS_SNAP_TARGETS[own.axisLine].shapeId, line.id] } } : null;
+    },
+  }),
   transform: Object.freeze({ rotate: 'swapAt90', scale: 'keep' }),
   quarterTurn: own.quarterTurn,
   jointPairs: Object.freeze({ 2: [[0, 1]] }),
@@ -43,7 +65,7 @@ const axisType = (own) => Object.freeze({
 
 export const HORIZONTAL_TYPE = axisType({
   type: CONSTRAINT_TYPES.HORIZONTAL,
-  label: 'Horizontal', icon: '─', axis: 'H', quarterTurn: CONSTRAINT_TYPES.VERTICAL, glyphId: 'glyph-horizontal',
+  label: 'Horizontal', icon: '─', axis: 'H', quarterTurn: CONSTRAINT_TYPES.VERTICAL, glyphId: 'glyph-horizontal', fixedOffAxis: 'joints are fixed and not horizontal', axisLine: 'axis-x',
   // the same y for the two joints
   solver: {
     rows: 1,
@@ -66,7 +88,7 @@ export const HORIZONTAL_TYPE = axisType({
 
 export const VERTICAL_TYPE = axisType({
   type: CONSTRAINT_TYPES.VERTICAL,
-  label: 'Vertical', icon: '│', axis: 'V', quarterTurn: CONSTRAINT_TYPES.HORIZONTAL, glyphId: 'glyph-vertical',
+  label: 'Vertical', icon: '│', axis: 'V', quarterTurn: CONSTRAINT_TYPES.HORIZONTAL, glyphId: 'glyph-vertical', fixedOffAxis: 'joints are fixed and not vertical', axisLine: 'axis-y',
   // the same x for the two joints
   solver: {
     rows: 1,

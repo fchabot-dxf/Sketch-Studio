@@ -6,7 +6,7 @@
 import { dbg } from '#core/debug.js';
 import { updateGridFromSettings, gridSpacingFromSettings } from '#ui/canvas-grid.js';
 import { worldToScreen } from '#ui/coords.js';
-import { calculateArcPath, cubicPathD, perpendicularNormal, resolveJoints, isCoincidentConstraint, getFannedPosition, getLineIntersection, arcSweepInfo, getDist, angleInArcSweep, isPointLineDistance } from '#core/geometry.js';
+import { calculateArcPath, cubicPathD, perpendicularNormal, resolveJoints, getFannedPosition, getLineIntersection, arcSweepInfo, getDist, angleInArcSweep, isPointLineDistance } from '#core/geometry.js';
 import { REFERENCE_SHAPES, isReferenceShapeId, sceneJoints, sceneShapes } from '#core/reference-lines.js';
 import { curveEnds } from '#core/loop-finder.js';
 import { CONSTRAINT_TYPES, TOOL_MODES, INFERENCE_TYPES, AXIS_SNAP_TARGETS } from '#core/constants.js';

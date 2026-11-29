@@ -793,6 +793,17 @@ export const OFFSET_TYPE = Object.freeze({
     return center && rim ? getDist(center, rim) : 0;
   }),
 
+  // TASK 1068: when its distance is EDITED, its own giving operand (#core/creation-placement.js editGiver; moved verbatim from editGiver's
+  // offset branch, task 650): the offset pieces give way, their sources stay (Fusion: the offset curves move with the dimension)
+  placement: Object.freeze({
+    editGiver: Object.freeze({
+      when: (c) => Array.isArray(c.shapes),
+      giver: (c, q) => {
+        const own = (k) => c.shapes.filter((_, i) => i % 2 === k).map(id => q.shape(id)).filter(Boolean);
+        return { joints: [...new Set(own(1).flatMap(s => s.joints))], circles: own(1).filter((s) => s.type === 'circle').map(s => s.id), anchor: [...new Set(own(0).flatMap(s => s.joints))] };
+      },
+    }),
+  }),
   transform: Object.freeze({ rotate: 'keep', scale: 'scaleValue' }),
   // TASK 1046: its own rule after a delete (delete-manager.js removeGeometry skips its records in the generic rule and runs this once, after)
   afterDelete: offsetsAfterDelete,

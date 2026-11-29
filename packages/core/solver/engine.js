@@ -4,6 +4,7 @@ import { InteractionSolver } from './interaction.js';
 import { SolverConfig } from '../solver-config.js';
 import { getCoincidentJoints } from '../joints.js';
 import { arcSweepInfo } from '../geometry.js';
+import { lineArcTangent } from '../fillet-structure.js'; // TASK 1068: the fillet structure's ONE reader (the drag guard of a fillet's tangent ends)
 import { rigidBlocks } from '../group-model.js';
 
 // THE declaration of the solver's non-joint unknown (task 515, like Fusion and PlaneGCS): a CIRCLE is one centre joint plus a `radius`,
@@ -351,8 +352,9 @@ export class NewtonSolver {
       const byId = new Map(), fillets = new Map(), J = (id) => this._jointIndex.get(id);
       for (const s of this.shapes) if (s && !byId.has(s.id)) byId.set(s.id, s);
       for (const c of this.constraints) {
-        if (!c || c.type !== 'tangent' || !c.line || !c.circle || c.isDriven || c.driven) continue;
-        const arc = byId.get(c.circle), line = byId.get(c.line);
+        const t = lineArcTangent(c); // TASK 1068: the fillet structure's one reader (the { line, circle } form only: BUG-560, kept)
+        if (!t || c.isDriven || c.driven) continue;
+        const arc = byId.get(t.circle), line = byId.get(t.line);
         if (!arc || arc.type !== 'arc' || !arc.filletSharp || !line || line.type !== 'line' || !Array.isArray(line.joints)) continue;
         const k = line.joints.findIndex(j => arc.joints.indexOf(j) > 0);
         if (k < 0 || k > 1) continue;

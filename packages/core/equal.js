@@ -152,6 +152,11 @@ export const EQUAL_TYPE = Object.freeze({
     return Math.abs(getLen(s1) - getLen(s2));
   },
 
+  // TASK 1068: its creation PLACEMENT group (#core/creation-placement.js placementKey: the fitted who-moves table's key; moved verbatim from
+  // placementKey's case)
+  placement: Object.freeze({
+    key: (c, q) => (q.isLine(q.operand(c, 0)) && q.isLine(q.operand(c, 1)) ? 'equal-line-line' : q.isCirc(q.operand(c, 0)) && q.isCirc(q.operand(c, 1)) ? 'equal-circle' : null),
+  }),
   transform: Object.freeze({ rotate: 'keep', scale: 'keep' }),
   // [a, b, c, d]: two lengths / radii, each one operand
   jointPairs: Object.freeze({ 4: [[0, 1], [2, 3]] }),

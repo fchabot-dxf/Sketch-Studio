@@ -7,8 +7,8 @@
  * actually references the vars — P1 is byte-identical by construction.
  *
  * Each app retheme = override these in its OWN :root, loaded AFTER this file (Shaper sets a dark palette).
- * Framework-neutral plain custom properties (NO Tailwind). The JS-side glyph fallback stays in
- * #core/constants.js CONSTRAINT_COLORS (the brain never learns about CSS).
+ * Framework-neutral plain custom properties (NO Tailwind). (TASK 1068: #core/constants.js CONSTRAINT_COLORS, a JS-side
+ * copy of the glyph colours that nothing read, is removed: the glyph colours are these vars; the brain never learns about CSS.)
  */
 :root {
   /* Canvas surface (SketchStudio: #svgCanvas bg / .snapping) */
@@ -39,7 +39,7 @@
   --sk-arrow-fill-drag: #9ca3af;
   --sk-arrow-stroke: #374151;
 
-  /* Constraint glyphs (mirror #core CONSTRAINT_COLORS) */
+  /* Constraint glyphs */
   --sk-constraint-fill: #2B9BD6;
   --sk-constraint-stroke: #1F2937;
   --sk-perpendicular-stroke: #0891b2;

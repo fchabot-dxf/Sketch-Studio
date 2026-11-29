@@ -5,7 +5,7 @@ import { CONSTRAINT_TYPES } from './constants.js';
 import * as constraints from './constraints.js';
 import { SolverConfig } from './solver-config.js';
 import { measureResidual, measureShapeSizes, findCollapsedShape, withIndefiniteArticle, unsatisfiedConstraints } from './constraint-verifier.js';
-import { arcSweepMidpoint } from './geometry.js';
+import { relationConflict } from './constraint-relations.js'; // TASK 1068: the rules BETWEEN two types (the math pre-check)
 import { snapshotSolverState, restoreSolverState } from './solver/engine.js';
 import { placeForCreation as placeByTable, constraintOperands } from './creation-placement.js';
 import { constraintType, registryTypesWith, dimensionOf } from './constraint-registry.js'; // TASK 1056: the declared constraint types (#core/constraint-registry.js)
@@ -43,6 +43,10 @@ export function announceOverConstrained() { notify(OVER_CONSTRAINED_TEXT, 'overc
 const STRUCTURAL_TYPES = new Set([
     ...registryTypesWith('structural')
 ]);
+
+// TASK 1068: the math pre-check's order (_mathPreCheck): the relations on the same operand pair, the type's own impossibility, then the relations
+// with the H / V of its lines, across a parallel, of the driving sizes (#core/constraint-relations.js forms): the old per-type switch's order
+const PRE_CHECK_ORDER = Object.freeze(['samePair', 'impossible', 'lineAxes', 'acrossVia', 'sameSize']);
 
 export class ConstraintManager {
     static canAddConstraint(state, type, params, options = {}) {
@@ -574,45 +578,19 @@ export class ConstraintManager {
     // Returns a reason string if conflict found, null if ok.
 
     /**
-     * Index helpers: find existing constraints that share joints/shapes
-     * with the candidate constraint.
-     */
-    static _getJointPairKey(j1, j2) {
-        return j1 < j2 ? `${j1}|${j2}` : `${j2}|${j1}`;
-    }
-
-    static _getShapePairKey(s1, s2) {
-        return s1 < s2 ? `${s1}|${s2}` : `${s2}|${s1}`;
-    }
-
-    /**
      * Math pre-check: test the new constraint against existing constraints
      * for common geometric contradictions.
      *
      * Returns a reason string (conflict found) or null (ok).
+     *
+     * TASK 1068 (batch 2f): no per-type rule here. A rule BETWEEN two types is a row of #core/constraint-relations.js CONSTRAINT_RELATIONS
+     * (read through relationConflict, one form at a time), a type's rule with its own records / fixed points is its entry's `impossible`
+     * (#core/constraint-registry.js). PRE_CHECK_ORDER is the order the old per-type switch tested them in (the first reason wins).
      */
     static _mathPreCheck(state, type, params) {
         const constraints = state.constraints;
         const joints = state.joints;
         const shapes = state.shapes;
-
-        // Helper: get all existing constraints on a joint pair
-        const onJointPair = (j1, j2) => {
-            const key = this._getJointPairKey(j1, j2);
-            return constraints.filter(c => {
-                if (!c.joints || c.joints.length < 2) return false;
-                return this._getJointPairKey(c.joints[0], c.joints[1]) === key;
-            });
-        };
-
-        // Helper: get all existing constraints on a shape pair
-        const onShapePair = (s1, s2) => {
-            const key = this._getShapePairKey(s1, s2);
-            return constraints.filter(c => {
-                if (!c.shapes || c.shapes.length < 2) return false;
-                return this._getShapePairKey(c.shapes[0], c.shapes[1]) === key;
-            });
-        };
 
         // Helper: check if a joint is fully fixed (DOF 0)
         const isFixed = (jid) => {
@@ -642,337 +620,12 @@ export class ConstraintManager {
             return false;
         };
 
-        // Helper: get the effective position of a joint (resolving coincident to fixed)
-        const getPos = (jid) => {
-            const j = joints.get(jid);
-            if (!j) return null;
-            return { x: j.x, y: j.y };
-        };
-
-        // TASK 1062: a declared type's own impossibility (#core/constraint-registry.js impossible: a SYMMETRIC, #core/symmetric.js symmetricImpossible)
         const declared = constraintType(type);
-        if (declared && declared.impossible) {
-            return declared.impossible(params, { joints, shapes, constraints, fixed: isEffectivelyFixed, tol: SolverConfig.GEOMETRY_TOLERANCE || 0.05 });
-        }
-
-        switch (type) {
-
-            // ── HORIZONTAL / VERTICAL ─────────────────────────────────────
-            case CONSTRAINT_TYPES.HORIZONTAL:
-            case CONSTRAINT_TYPES.VERTICAL: {
-                if (!params.joints || params.joints.length < 2) return null;
-                const [j1, j2] = params.joints;
-                const existing = onJointPair(j1, j2);
-
-                for (const c of existing) {
-                    // H + V on same pair → impossible
-                    if (c.type === CONSTRAINT_TYPES.HORIZONTAL && type === CONSTRAINT_TYPES.VERTICAL) return 'conflicts with Horizontal';
-                    if (c.type === CONSTRAINT_TYPES.VERTICAL && type === CONSTRAINT_TYPES.HORIZONTAL) return 'conflicts with Vertical';
-
-                    // H/V + angle on same pair
-                    if (c.type === CONSTRAINT_TYPES.DISTANCE && c.dimMode) {
-                        // Adding H when there's already a vertical dim, or vice versa — that's fine
-                        // But adding H when there's already a horizontal dim AND both joints fixed → over-determined
-                    }
-                }
-
-                // Check if both joints are fixed — adding H/V would require moving them
-                if (isEffectivelyFixed(j1) && isEffectivelyFixed(j2)) {
-                    const p1 = getPos(j1), p2 = getPos(j2);
-                    if (p1 && p2) {
-                        if (type === CONSTRAINT_TYPES.HORIZONTAL && Math.abs(p1.y - p2.y) > (SolverConfig.GEOMETRY_TOLERANCE || 0.05)) {
-                            return 'joints are fixed and not horizontal';
-                        }
-                        if (type === CONSTRAINT_TYPES.VERTICAL && Math.abs(p1.x - p2.x) > (SolverConfig.GEOMETRY_TOLERANCE || 0.05)) {
-                            return 'joints are fixed and not vertical';
-                        }
-                    }
-                }
-
-                // H/V on a line that has parallel to another line that is V/H
-                if (params.joints) {
-                    // Find the shape this joint pair belongs to
-                    const shape = shapes.find(s => s.joints && s.joints.length >= 2 &&
-                        this._getJointPairKey(s.joints[0], s.joints[1]) === this._getJointPairKey(j1, j2));
-                    if (shape) {
-                        for (const c of constraints) {
-                            if (c.type !== CONSTRAINT_TYPES.PARALLEL || !c.shapes) continue;
-                            if (!c.shapes.includes(shape.id)) continue;
-                            const otherId = c.shapes.find(s => s !== shape.id);
-                            const otherShape = shapes.find(s => s.id === otherId);
-                            if (!otherShape || !otherShape.joints || otherShape.joints.length < 2) continue;
-                            // Check if other shape has opposite H/V constraint
-                            const otherExisting = onJointPair(otherShape.joints[0], otherShape.joints[1]);
-                            for (const oc of otherExisting) {
-                                if (oc.type === CONSTRAINT_TYPES.HORIZONTAL && type === CONSTRAINT_TYPES.VERTICAL) return 'parallel line is Horizontal';
-                                if (oc.type === CONSTRAINT_TYPES.VERTICAL && type === CONSTRAINT_TYPES.HORIZONTAL) return 'parallel line is Vertical';
-                            }
-                        }
-                    }
-                }
-                return null;
-            }
-
-            // ── PARALLEL / PERPENDICULAR ──────────────────────────────────
-            case CONSTRAINT_TYPES.PARALLEL:
-            case CONSTRAINT_TYPES.PERPENDICULAR: {
-                if (!params.shapes || params.shapes.length < 2) return null;
-                const [s1, s2] = params.shapes;
-                const existing = onShapePair(s1, s2);
-
-                for (const c of existing) {
-                    // Parallel + Perpendicular on same pair → impossible
-                    if (c.type === CONSTRAINT_TYPES.PARALLEL && type === CONSTRAINT_TYPES.PERPENDICULAR) return 'conflicts with Parallel';
-                    if (c.type === CONSTRAINT_TYPES.PERPENDICULAR && type === CONSTRAINT_TYPES.PARALLEL) return 'conflicts with Perpendicular';
-                }
-
-                // Check H/V cross-conflicts: parallel to a horizontal line + vertical constraint
-                const shape1 = shapes.find(s => s.id === s1);
-                const shape2 = shapes.find(s => s.id === s2);
-                if (shape1 && shape2 && shape1.joints && shape2.joints) {
-                    const h1 = this._hasConstraintType(constraints, shape1, CONSTRAINT_TYPES.HORIZONTAL);
-                    const v1 = this._hasConstraintType(constraints, shape1, CONSTRAINT_TYPES.VERTICAL);
-                    const h2 = this._hasConstraintType(constraints, shape2, CONSTRAINT_TYPES.HORIZONTAL);
-                    const v2 = this._hasConstraintType(constraints, shape2, CONSTRAINT_TYPES.VERTICAL);
-
-                    if (type === CONSTRAINT_TYPES.PARALLEL) {
-                        if ((h1 && v2) || (v1 && h2)) return 'one line is Horizontal, other is Vertical';
-                    }
-                    if (type === CONSTRAINT_TYPES.PERPENDICULAR) {
-                        if ((h1 && h2) || (v1 && v2)) return 'both lines have same orientation';
-                    }
-                }
-                return null;
-            }
-
-            // ── COINCIDENT ────────────────────────────────────────────────
-            case CONSTRAINT_TYPES.COINCIDENT: {
-                if (!params.joints || params.joints.length < 2) return null;
-                const [j1, j2] = params.joints;
-
-                // Both fixed at different positions → impossible
-                if (isEffectivelyFixed(j1) && isEffectivelyFixed(j2)) {
-                    const p1 = getPos(j1), p2 = getPos(j2);
-                    if (p1 && p2) {
-                        const d = Math.hypot(p1.x - p2.x, p1.y - p2.y);
-                        if (d > (SolverConfig.GEOMETRY_TOLERANCE || 0.05)) return 'both joints are fixed at different positions';
-                    }
-                }
-                return null;
-            }
-
-            // ── DISTANCE ──────────────────────────────────────────────────
-            case CONSTRAINT_TYPES.DISTANCE: {
-                if (params.isDriven || params.driven) return null; // Already driven, no conflict possible
-
-                // Fixed endpoints with mismatched length → force drive/demote
-                // Only treat as immovable when BOTH are explicitly fixed (or origin), not just constrained by chain.
-                if (params.joints && params.joints.length === 2 && typeof params.value === 'number') {
-                    const [j1, j2] = params.joints;
-                    if (isFixed(j1) && isFixed(j2)) {
-                        const p1 = getPos(j1);
-                        const p2 = getPos(j2);
-                        if (p1 && p2) {
-                            const actual = Math.hypot(p1.x - p2.x, p1.y - p2.y);
-                            const tol = SolverConfig.DIMENSION_MATCH_TOL || 0.01;
-                            if (Math.abs(actual - params.value) > tol) {
-                                return `joints are fixed at distance ${actual.toFixed(2)}`;
-                            }
-                        }
-                    }
-                }
-
-                // Radius: check for duplicate radius constraint on same shape
-                if (params.isRadius && params.shape) {
-                    for (const c of constraints) {
-                        if (c.type === CONSTRAINT_TYPES.DISTANCE && c.isRadius && c.shape === params.shape) {
-                            if (!c.isDriven && !c.driven) return 'shape already has a driving radius';
-                        }
-                    }
-                    return null;
-                }
-
-                // Joint-pair distance: check for conflicting distance on same pair (a point-to-line dimension is no pair)
-                if (params.joints && params.joints.length === 2) {
-                    const [j1, j2] = params.joints;
-                    const dimMode = params.dimMode || 'aligned';
-                    const existing = onJointPair(j1, j2);
-
-                    for (const c of existing) {
-                        if (c.type !== CONSTRAINT_TYPES.DISTANCE) continue;
-                        if (c.isDriven || c.driven) continue;
-                        const cMode = c.dimMode || 'aligned';
-
-                        // Same dimension mode on same pair with different value
-                        if (cMode === dimMode && typeof c.value === 'number' && typeof params.value === 'number') {
-                            if (Math.abs(c.value - params.value) > (SolverConfig.DIMENSION_MATCH_TOL || 0.01)) {
-                                return `conflicts with existing ${cMode} dimension (${c.value.toFixed(1)})`;
-                            }
-                        }
-                    }
-
-                    // Triangle inequality: if both joints connect to a common third fixed joint
-                    // with known distances, check if the triangle is possible
-                    if (typeof params.value === 'number') {
-                        const triConflict = this._triangleCheck(state, j1, j2, params.value, dimMode);
-                        if (triConflict) return triConflict;
-                    }
-                }
-                return null;
-            }
-
-            // ── ANGLE ─────────────────────────────────────────────────────
-            case CONSTRAINT_TYPES.ANGLE: {
-                if (!params.shapes || params.shapes.length < 2) return null;
-                const [s1, s2] = params.shapes;
-
-                // Check if angle conflicts with parallel/perpendicular
-                const existing = onShapePair(s1, s2);
-                for (const c of existing) {
-                    if (c.type === CONSTRAINT_TYPES.PARALLEL) {
-                        // Parallel means angle is 0 or 180
-                        if (typeof params.value === 'number' && Math.abs(params.value % 180) > 0.5) {
-                            return 'conflicts with Parallel (angle must be 0° or 180°)';
-                        }
-                    }
-                    if (c.type === CONSTRAINT_TYPES.PERPENDICULAR) {
-                        // Perpendicular means angle is 90
-                        if (typeof params.value === 'number' && Math.abs((params.value % 180) - 90) > 0.5) {
-                            return 'conflicts with Perpendicular (angle must be 90°)';
-                        }
-                    }
-                }
-
-                // H/V cross-check
-                const shape1 = shapes.find(s => s.id === s1);
-                const shape2 = shapes.find(s => s.id === s2);
-                if (shape1 && shape2) {
-                    const h1 = this._hasConstraintType(constraints, shape1, CONSTRAINT_TYPES.HORIZONTAL);
-                    const v1 = this._hasConstraintType(constraints, shape1, CONSTRAINT_TYPES.VERTICAL);
-                    const h2 = this._hasConstraintType(constraints, shape2, CONSTRAINT_TYPES.HORIZONTAL);
-                    const v2 = this._hasConstraintType(constraints, shape2, CONSTRAINT_TYPES.VERTICAL);
-                    if (typeof params.value === 'number') {
-                        // Both horizontal → angle must be 0/180
-                        if (h1 && h2 && Math.abs(params.value % 180) > 0.5) return 'both lines are Horizontal';
-                        // Both vertical → angle must be 0/180
-                        if (v1 && v2 && Math.abs(params.value % 180) > 0.5) return 'both lines are Vertical';
-                        // One H one V → angle must be 90
-                        if ((h1 && v2) || (v1 && h2)) {
-                            if (Math.abs((params.value % 180) - 90) > 0.5) return 'lines are H and V (angle is 90°)';
-                        }
-                    }
-                }
-                return null;
-            }
-
-            // ── EQUAL ─────────────────────────────────────────────────────
-            case CONSTRAINT_TYPES.EQUAL: {
-                if (!params.shapes || params.shapes.length < 2) return null;
-                const [s1, s2] = params.shapes;
-                // If both shapes have driving dimensions, check they match
-                const getDriving = (sid) => {
-                    for (const c of constraints) {
-                        if (c.type !== CONSTRAINT_TYPES.DISTANCE) continue;
-                        if (c.isDriven || c.driven) continue;
-                        if (c.isRadius && c.shape === sid && typeof c.value === 'number') return c.isDiameter ? c.value / 2 : c.value; // the radius either way (task 1008: a circle's dimension is a diameter)
-                        if (c.joints && c.joints.length === 2 && (!c.dimMode || c.dimMode === 'aligned')) {
-                            const s = shapes.find(sh => sh.id === sid);
-                            if (s && s.joints && s.joints.length >= 2) {
-                                const key = this._getJointPairKey(s.joints[0], s.joints[1]);
-                                const cKey = this._getJointPairKey(c.joints[0], c.joints[1]);
-                                if (key === cKey && typeof c.value === 'number') return c.value;
-                            }
-                        }
-                    }
-                    return null;
-                };
-                const d1 = getDriving(s1);
-                const d2 = getDriving(s2);
-                if (d1 !== null && d2 !== null && Math.abs(d1 - d2) > (SolverConfig.DIMENSION_MATCH_TOL || 0.01)) {
-                    return `shapes have conflicting fixed dimensions (${d1.toFixed(1)} vs ${d2.toFixed(1)})`;
-                }
-                return null;
-            }
-
-            // ── MIDPOINT ──────────────────────────────────────────────────
-            case CONSTRAINT_TYPES.MIDPOINT: {
-                // task 875: the arc form: the arc's three joints and the point all held, the point off the arc's sweep midpoint
-                if (params.joint && params.shape && !params.joints) {
-                    const arc = shapes.find(s => s && s.id === params.shape);
-                    if (!arc || arc.type !== 'arc' || !arc.joints || arc.joints.length < 3) return null;
-                    const ids = [...arc.joints.slice(0, 3), params.joint];
-                    if (!ids.every(isEffectivelyFixed)) return null;
-                    const [pc, ps, pe, pm] = ids.map(getPos);
-                    if (!pc || !ps || !pe || !pm) return null;
-                    const M = arcSweepMidpoint(pc, ps, pe, { sweep: arc.sweep });
-                    return Math.hypot(pm.x - M.x, pm.y - M.y) > (SolverConfig.GEOMETRY_TOLERANCE || 0.05) ? 'all joints are fixed and the point is not at the arc midpoint' : null;
-                }
-                if (!params.joints || params.joints.length !== 3) return null;
-                const [ep1, ep2, mid] = params.joints;
-                if (isEffectivelyFixed(ep1) && isEffectivelyFixed(ep2) && isEffectivelyFixed(mid)) {
-                    const p1 = getPos(ep1), p2 = getPos(ep2), pm = getPos(mid);
-                    if (p1 && p2 && pm) {
-                        const mx = (p1.x + p2.x) / 2;
-                        const my = (p1.y + p2.y) / 2;
-                        if (Math.hypot(pm.x - mx, pm.y - my) > (SolverConfig.GEOMETRY_TOLERANCE || 0.05)) {
-                            return 'all joints are fixed and midpoint does not lie at center';
-                        }
-                    }
-                }
-                return null;
-            }
-
-            default:
-                return null;
-        }
-    }
-
-    /** Check if a shape has an H or V constraint on its joints */
-    static _hasConstraintType(constraints, shape, type) {
-        if (!shape.joints || shape.joints.length < 2) return false;
-        const key = this._getJointPairKey(shape.joints[0], shape.joints[1]);
-        return constraints.some(c =>
-            c.type === type && c.joints && c.joints.length >= 2 &&
-            this._getJointPairKey(c.joints[0], c.joints[1]) === key
-        );
-    }
-
-    /**
-     * Triangle inequality check for distance constraints.
-     * If joints j1 and j2 each have distance constraints to a shared third joint,
-     * verify the triangle inequality holds.
-     */
-    static _triangleCheck(state, j1, j2, newDist, dimMode) {
-        if (dimMode !== 'aligned') return null; // Only applies to euclidean distances
-
-        // Find all distance constraints involving j1 or j2
-        const distTo = (jid) => {
-            const result = [];
-            for (const c of state.constraints) {
-                if (c.type !== CONSTRAINT_TYPES.DISTANCE) continue;
-                if (c.isDriven || c.driven) continue;
-                if (c.dimMode && c.dimMode !== 'aligned') continue;
-                if (!c.joints || c.joints.length !== 2) continue;
-                if (c.joints[0] === jid) result.push({ other: c.joints[1], dist: c.value });
-                else if (c.joints[1] === jid) result.push({ other: c.joints[0], dist: c.value });
-            }
-            return result;
-        };
-
-        const d1 = distTo(j1); // distances from j1 to other joints
-        const d2 = distTo(j2); // distances from j2 to other joints
-
-        // Find common third joints
-        for (const a of d1) {
-            for (const b of d2) {
-                if (a.other === b.other && typeof a.dist === 'number' && typeof b.dist === 'number') {
-                    // Triangle: j1 -- a.dist -- third -- b.dist -- j2, with newDist between j1-j2
-                    const sides = [a.dist, b.dist, newDist].sort((x, y) => x - y);
-                    if (sides[2] > sides[0] + sides[1] + (SolverConfig.TRIANGLE_INEQ_TOL || 0.01)) {
-                        return `triangle inequality violated (${a.dist.toFixed(1)} + ${b.dist.toFixed(1)} < ${newDist.toFixed(1)})`;
-                    }
-                }
-            }
+        const ctx = { joints, shapes, constraints, fixed: isEffectivelyFixed, pinned: isFixed, tol: SolverConfig.GEOMETRY_TOLERANCE || 0.05,
+            matchTol: SolverConfig.DIMENSION_MATCH_TOL || 0.01 };
+        for (const step of PRE_CHECK_ORDER) {
+            const reason = step === 'impossible' ? (declared && declared.impossible ? declared.impossible(params, ctx) : null) : relationConflict(step, type, params, ctx);
+            if (reason) return reason;
         }
         return null;
     }

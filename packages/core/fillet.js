@@ -17,6 +17,7 @@ import { nextDimensionName, evaluateBoxText, sizeRefusal } from './parameters.js
 import { newJointId } from './shape-id.js';
 import { inActiveSketch } from './sketch-model.js';
 import { ConstraintManager } from './constraint-manager.js';
+import { isSharpHold, filletTangent, equalPartner } from './fillet-structure.js'; // TASK 1068: the fillet structure's ONE reader
 import { constraintType } from './constraint-registry.js'; // TASK 1056: the declared constraint types (their `filletKeepsSharp` facet; TASK 1060: `filletLegHold`, `ownArcOf`, `measuresJoints`)
 
 /** A trimmed line shorter than this (world mm) counts as collapsed. */
@@ -216,7 +217,7 @@ function gapCorner(state, jointId, cluster, a, other, curves) {
   const legOf = (shape, cornerJoint) => ({ shape, cornerJoint, otherJoint: shape.joints.find(j => j !== cornerJoint), cornerIdx: shape.joints.indexOf(cornerJoint) });
   const lineA = legOf(a.shape, endA), lineB = legOf(other, endB);
   const pA = pt(lineA.otherJoint), pB = pt(lineB.otherJoint);
-  const heldOn = (j, s) => (state.constraints || []).some(c => c && c.type === CONSTRAINT_TYPES.POINT_ON_LINE && c.joint === j && c.shape === s.id);
+  const heldOn = (j, s) => (state.constraints || []).some(c => isSharpHold(c, j, s.id)); // TASK 1068: the fillet structure's one reader
   let sharpJoint = null;
   for (const [jid, j] of state.joints) {
     if (j && j.virtualSharp && Math.hypot(j.x - P.x, j.y - P.y) < 1e-4 && heldOn(jid, a.shape) && heldOn(jid, other)) { sharpJoint = jid; break; }
@@ -285,7 +286,8 @@ export function diagnoseNoFillet(state, worldPt, tolerance = 15, include = () =>
   const touching = near.filter(sh => include(sh));
   if (near.length && !touching.length) return null; // only curves the pick leaves out (a locked / hidden sketch): nothing to say
   const arcs = touching.filter(sh => sh.type === 'arc');
-  if (arcs.some(a => (state.constraints || []).some(c => c && c.type === 'tangent' && c.circle === a.id))) {
+  // TASK 1068: a tangent naming the arc as its { line, circle } form's circle (the fillet structure's one reader; BUG-560: not the shapes form)
+  if (arcs.some(a => (state.constraints || []).some(c => { const t = filletTangent(c, a.id); return !!t && t.viaCircle; }))) {
     return 'This corner is already filleted';
   }
   const lines = touching.filter(sh => sh.type === 'line');
@@ -604,7 +606,7 @@ export function applyFillet(state, cornerInfo, radius = 5, options = {}) {
   // V is held on both trimmed curves (a line: pointOnLine; an arc: the same constraint on its circle). Pushed BEFORE removeOrphanJoints, which would otherwise delete V (it is
   // referenced by constraints only, not by a shape).
   for (const leg of [lineA, lineB]) {
-    if (!constraints.some((c) => c && c.type === CONSTRAINT_TYPES.POINT_ON_LINE && c.joint === jV && c.shape === leg.shape.id)) constraints.push({ type: CONSTRAINT_TYPES.POINT_ON_LINE, joint: jV, shape: leg.shape.id });
+    if (!constraints.some((c) => isSharpHold(c, jV, leg.shape.id))) constraints.push({ type: CONSTRAINT_TYPES.POINT_ON_LINE, joint: jV, shape: leg.shape.id });
   }
 
   // Delete the old corner cluster joints
@@ -680,8 +682,8 @@ export function applyFillet(state, cornerInfo, radius = 5, options = {}) {
 export function filletLines(state, arc) {
   const out = [];
   for (const c of (state.constraints || [])) {
-    if (!c || c.type !== CONSTRAINT_TYPES.TANGENT) continue;
-    const id = c.circle === arc.id && c.line ? c.line : (Array.isArray(c.shapes) && c.shapes.includes(arc.id) ? c.shapes.find(s => s !== arc.id) : null);
+    const t = filletTangent(c, arc.id); // TASK 1068: either tangent form (the fillet structure's one reader)
+    const id = t ? t.legs[0] : null;
     const shape = id && (state.shapes || []).find(sh => sh && sh.id === id);
     if (!shape || !Array.isArray(shape.joints)) continue;
     const ends = shape.type === 'arc' ? endJoints(shape) : shape.joints;
@@ -710,8 +712,7 @@ export function equalFilletArcs(state, arc) {
   while (queue.length) {
     const cur = queue.shift();
     for (const c of (state.constraints || [])) {
-      if (!c || c.type !== CONSTRAINT_TYPES.EQUAL || !Array.isArray(c.shapes) || c.shapes.length !== 2) continue;
-      const otherId = c.shapes[0] === cur ? c.shapes[1] : (c.shapes[1] === cur ? c.shapes[0] : null);
+      const otherId = equalPartner(c, cur); // TASK 1068: the fillet structure's one reader
       if (!otherId || seen.has(otherId)) continue;
       seen.add(otherId);
       const other = byId.get(otherId);

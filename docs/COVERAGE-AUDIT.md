@@ -770,4 +770,22 @@ geometry after each creation, `.evidence/1052/matrix-cells-{before,after}.tsv`: 
 Properties (300 cases): 397 -> 366 refused; every op that changed was refused and is accepted now (34: H 9, V 11, parallel 4, collinear 3,
 pointOnLine 3, perpendicular 2, coincident 2; the first difference of every seed, `.evidence/1052/props-firstdiff.mjs`), each solved (no
 accepted op leaves a driving residual above 1e-3). I7 238/300 (was 242): the random sketches now hold more constraints, and their dimension edits
-hit the known N-F6 / F3 more often (N-F6 51, F3 11; unexplained 0); below the test's 80 % floor (240).
+hit the known N-F6 / F3 more often (N-F6 51, F3 11; unexplained 0); below the test's 80 % floor (240). The advisor re-baselined the floor to
+79 % (tests/coverage-properties.test.js, the one threshold line): the 34 ops are ones Fusion accepts (`.evidence/1052/fusion1052-result*.json`),
+every failure is still explained, and the real cause is BUG-492 below (the advisor's decision, not a weakening to hide a regression).
+
+## I7 and N-F6 (task 1054)
+
+What I7's 62 failures are on the task 1052 branch (`.evidence/1054/i7-kinds.mjs`, `.evidence/1054/i7-kinds-without-lock.txt`): a polyline
+CORNER (two lines sharing a joint) turned inside out by the dimension edit, `L (other dim) 42` and `L (angle) 10` (BUG-492, open, its own task);
+an arc whose start and end cross, `A 5` (the harness's arcs carry no stored sweep, `L.arc`; every app tool stores one); a line-circle tangent's
+circle carried across its line, `T 4`; both `AL 1`.
+
+Attempted and NOT landed (advisor ruling): the line tangent's SIDE lock (`.evidence/1054/tangent-side-lock.diff`, md5
+8136639714aad69dc45a1c02760878eb). `lockTangentBranch` recorded `side` = +1 / -1 for a line - circle / arc tangent (not a shared-end fillet),
+saved with the constraint (constraints.js), read by the solver row (definitions.js tangent: side * s - r instead of |s| - r), flipped where a line
+is reversed (alignParallelOrientation). Fusion keeps the side in its recorded drags (`.evidence/1054/fusion-tangent-side.txt`: `line-circle
+tangent drags: side kept 36, flipped 0`); for a dimension edit it is unmeasured. With it I7 read `243/300 pass; failures explained by N-F6:47
+F3:10` (no T flips), the Fusion oracles and the matrix unchanged, but 6 property ops accepted today were refused (`.evidence/1054/new-refusals.txt`:
+7042#10, 7097#8, 7115#12, 7123#9, 7255#4, 7264#2; the sandbox ends at residual 0.0038 and 0.020 (slow), 3.5, 5.2 and 81.6 (stuck or infeasible on
+that side), 1.2e-8 (a collapse)); each had been accepted by carrying a circle to the other side of its line (`.evidence/1054/op-sides.mjs`).

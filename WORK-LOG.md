@@ -18956,3 +18956,7 @@ N-F6 (a dimension edit flips an orientation) so I7 clears its 80 % floor. STOPPE
   was accepted by carrying a circle to the other side of its line (`.evidence/1054/op-sides.mjs` on the 1052 build). Clearing the slow ones
   needs the sandbox's budget (more than the lock): the stop condition. The N-F6 KNOWN repro also passes with the lock (its tangent drawing
   changes), so `prop-findings.js` N-F6 would need a new repro of the remaining corner flips.
+- **Advisor rulings on TURN 1054:** the tangent side lock is NOT landed (recorded in docs/COVERAGE-AUDIT.md "I7 and N-F6 (task 1054)" with the
+  diff's md5); the I7 floor re-baselined 80 % -> 79 % in the one threshold line of tests/coverage-properties.test.js (the advisor's decision,
+  said in its comment); BUG-492 (open) added: a dimension edit turns a polyline corner inside out, 52 of the 62 I7 failures.
+  `coverage-properties: passed` (`I7 ... 238/300 pass; failures explained by N-F6:51 F3:11; unexplained 0`, `.evidence/1052/props-final.out`).

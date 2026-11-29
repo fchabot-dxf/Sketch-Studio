@@ -16,6 +16,7 @@
 import assert from 'node:assert';
 import { launchBrowser, sleep, sendRealKey } from './cdp-browser.js';
 import { LANDSCAPE_HOSTS } from './phone-landscape.js';
+import { runHostShow } from './host-show.js';
 
 const SIZES = [
   { n: 'desktop 1280x800', w: 1280, h: 800, touch: false },
@@ -67,11 +68,16 @@ export async function runRibbonSections(hostName, part) {
       assert.strictEqual(await evalJs(`(() => { const m = document.querySelector('.sk-ribbon-sect-menu.show'); return !!m && m.dataset.section === ${JSON.stringify(key)} && document.querySelector(${JSON.stringify(nameSel(key))}).getAttribute('aria-expanded') === 'true'; })()`), true, tag + ': a press on the ' + key + ' name opens its dropdown');
     };
     const esc = async () => { await sendRealKey(send, 'Escape', 'Escape', 27); await sleep(150); };
+    // TASK 1061: the ribbon DECLARES its fit (packages/ui/tool-ribbon.js data-fitted: "0" while a fit is due, "1" once fit() measured the box it has now). Read after two
+    // frames (a size change reaches the ribbon's ResizeObserver, which marks the fit due, in the next frame), then until its fit has run; never a fixed sleep. `w`: the
+    // window width the page must have first (a resize without a reload).
+    const fitted = (what, w = null) => waitFor(`(async () => { if (${w} !== null && innerWidth !== ${w}) return false;
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); return document.querySelector('.sk-ribbon').dataset.fitted === '1'; })()`, what);
     const load = async () => {
       await navigate(`http://127.0.0.1:${port}${h.url}`, 8000);
-      if (h.enter) { await sleep(800); await evalJs(h.enter); }
+      if (h.enter) await runHostShow(waitFor, h.enter); // TASK 1061: once the page has the tab (no fixed 800 ms)
       await waitFor(`!!document.querySelector('.sk-ribbon .sk-ribbon-group[data-section="constrain"] .sk-ribbon-btn')`, h.name + ': the ribbon');
-      await sleep(700); // the fit runs on the ribbon's first layout (ResizeObserver, next frame)
+      await fitted(h.name + ': the ribbon fitted'); // the fit runs on the ribbon's first layout (ResizeObserver, next frame)
     };
     const layout = () => evalJs(`(() => { const rb = document.querySelector('.sk-ribbon'); const rail = getComputedStyle(rb).flexDirection === 'column';
       const ok = (e) => { const r = e.getBoundingClientRect(); const x = r.left + r.width / 2, y = r.top + r.height / 2; const hit = document.elementFromPoint(x, y); return r.width >= 44 && r.height >= 44 && !!hit && (hit === e || e.contains(hit)); };
@@ -192,11 +198,11 @@ export async function runRibbonSections(hostName, part) {
     // narrowing the window moves tools into the dropdowns, the ribbon still does not scroll
     const count = () => evalJs(`[...document.querySelectorAll('.sk-ribbon .sk-ribbon-btn')].filter((b) => !b.hidden).length`);
     const wide = await count();
-    await metrics(SIZES[0], 700); await sleep(500);
+    await metrics(SIZES[0], 700); await fitted(tag + ': the ribbon fitted at 700 px', 700);
     const narrow = await count();
     assert(narrow < wide, tag + `: narrowing to 700 px shows fewer tools (${wide} -> ${narrow})`);
     assert.strictEqual(await evalJs(`(() => { const r = document.querySelector('.sk-ribbon'); return r.scrollWidth <= r.clientWidth; })()`), true, tag + ': 700 px: no scroll');
-    await metrics(SIZES[0]); await sleep(500);
+    await metrics(SIZES[0]); await fitted(tag + ': the ribbon fitted at 1280 px again', SIZES[0].w);
     assert.strictEqual(await count(), wide, tag + ': widening again brings them back');
     console.log('ok B desktop ' + h.name + ` (tools shown 1280 px: ${wide}, 700 px: ${narrow})`);
 

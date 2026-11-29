@@ -323,6 +323,9 @@ export function createToolRibbon({ state, appId = 'default', extraGroups = [], o
   if (sketchTools) ensureIconSymbols(ICON_IDS);
 
   const el = document.createElement('div'); el.className = 'sk-ribbon';
+  // TASK 1061: the ribbon DECLARES its fit, like data-doc-ready on the Design canvas (document-buffer-core.js): data-fitted="0" while a fit is due (not run yet, or its
+  // box changed and the next frame's fit() has not run), "1" once fit() has measured the box it has now. fit() sets it; nothing reads it in the app.
+  el.dataset.fitted = '0';
   const toolBtns = []; // { btn, tool } — for active-sync
   const menus = [];    // TASK 607: popovers on document.body, removed in destroy()
   const retitles = []; // TASK 747: each button's title setter, run again when a shortcut's key changes
@@ -526,6 +529,7 @@ export function createToolRibbon({ state, appId = 'default', extraGroups = [], o
     const ks = grow(grow(fits(start(MIN_PER_SECTION_PREFERRED)) ? start(MIN_PER_SECTION_PREFERRED) : start(MIN_PER_SECTION), MIN_PER_SECTION_PREFERRED), Infinity);
     sections.forEach((sec, i) => { sec.limit = ks[i]; applySection(sec); });
     refresh();
+    el.dataset.fitted = '1';
   }
   function relayout(sec) { applySection(sec); fit(); refresh(); }
   // TASK 773b: the stored layout changed (another device's, arriving from Google Drive; a reset): every section follows it, re-read against its declared
@@ -674,8 +678,8 @@ export function createToolRibbon({ state, appId = 'default', extraGroups = [], o
   }
 
   // The fit runs once the ribbon is laid out and again whenever its box changes (a window resize, a rotation, a hidden view shown).
-  // Deferred a frame so it never resizes the observed box inside the observer's own callback.
-  const fitObserver = (typeof ResizeObserver !== 'undefined') ? new ResizeObserver(() => requestAnimationFrame(fit)) : null;
+  // Deferred a frame so it never resizes the observed box inside the observer's own callback; until it runs the ribbon says a fit is due (data-fitted="0").
+  const fitObserver = (typeof ResizeObserver !== 'undefined') ? new ResizeObserver(() => { el.dataset.fitted = '0'; requestAnimationFrame(fit); }) : null;
 
   sections.forEach(applySection);
   refresh();

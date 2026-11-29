@@ -58,6 +58,7 @@ import { getDist, perpendicularDistance } from './geometry.js';
 import { updateConstraintOffset, placeRadiusLabel } from './dim-label.js';
 import { sceneJoints, sceneShapes } from './reference-lines.js';
 import { planChange, previewDimensionInput } from './parameters.js';
+import { dimensionOf } from './constraint-registry.js'; // TASK 1067: the dimension rule (dimension.heldBy)
 import { applyParameterChange, dimensionInputLabel } from './dimension-seams.js';
 import { applyPattern } from './pattern.js';
 import { findUndimensionedOffsetPair, restoreOffsetDimension } from './offset.js';
@@ -205,8 +206,10 @@ export function dimension(state, pick, label, text, { unit = 'mm' } = {}) {
   } else if (pick.shape) {
     const sh = S.find((s) => s.id === pick.shape), centre = J.get(sh.joints[0]);
     const radius = typeof sh.radius === 'number' ? sh.radius : getDist(centre, J.get(sh.joints[1]));
-    const has = state.constraints.some((k) => k && k.type === CONSTRAINT_TYPES.DISTANCE && k.shape === sh.id && typeof k.value === 'number');
-    c = ConstraintManager.createConstraint(state, CONSTRAINT_TYPES.DISTANCE, { shape: sh.id, value: radius, isRadius: true, isDriven: has });
+    // TASK 1067: as the tool: a radius a DRIVING one already holds is refused (the type's rule, dimension.heldBy); a reference never blocks
+    const params = { shape: sh.id, value: radius, isRadius: true };
+    if (dimensionOf({ type: CONSTRAINT_TYPES.DISTANCE }).heldBy(state, params)) throw new Error('dimension refused: a driving dimension already holds it');
+    c = ConstraintManager.createConstraint(state, CONSTRAINT_TYPES.DISTANCE, params);
     if (c) { c.glyphPos = label; placeRadiusLabel(c, centre, label); }
   } else if (pick.lines) {
     const [s1, s2] = pick.lines.map((id) => S.find((s) => s.id === id));

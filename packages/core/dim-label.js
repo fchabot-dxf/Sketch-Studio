@@ -10,6 +10,7 @@ import { angleSectorUnderLabel } from './angle-sector.js';
 import { sceneJoints, sceneShapes } from './reference-lines.js';
 import { SolverConfig } from './solver-config.js';
 import { dimensionOf } from './constraint-registry.js'; // TASK 1065: the dimension's label facets (#core/constraint-registry.js dimension.label)
+import { isDimensionDetermined, EDGE_REFERENCE, REDUNDANT_REFERENCE } from './dimension-determined.js'; // TASK 1067: the mode's reference decisions while placing
 
 /** TASK 1065: the label facets of dimension `c` (its type's dimension.label: frame, ends, defaultPlacement, pairMode), or null: the ONE reader. */
 export const labelOf = (c) => { const d = dimensionOf(c); return d && d.label ? d.label : null; };
@@ -280,23 +281,20 @@ export function updateConstraintOffset(state, c, w) {
                 const mode = c.__lockDimMode || detectDimMode(j1, j2, w);
                 c.dimMode = mode;
                 
-                // Check for an existing same-mode DRIVING dim on THIS edge (same joint-pair).
-                const hasConflict = state.constraints.some(oc =>
-                    oc !== c &&
-                    (labelOf(oc) || {}).pairMode === true &&
-                    !oc.isDriven && !oc.driven &&
-                    oc.joints && oc.joints.length >= 2 &&
-                    ((oc.joints[0] === c.joints[0] && oc.joints[1] === c.joints[1]) || (oc.joints[0] === c.joints[1] && oc.joints[1] === c.joints[0])) &&
-                    (oc.dimMode || 'aligned') === mode
-                );
-                // Promote to reference on a same-edge conflict, but NEVER DEMOTE an upstream driven decision
-                // (e.g. a rank-redundant CROSS-edge dim already marked driven by ConstraintManager) back to a
-                // driver — that's the "renders as driver despite the reference notice" bug. Keep both flags in sync.
-                // TASK 1019 (R1-04): for a dimension born in this placement the upstream decision is ConstraintManager's (it names its reason);
-                // the same-edge conflict follows the mode under the pointer NOW: passing through the mode of the pair's driving dimension on
-                // the way to another mode no longer leaves the new dimension a reference.
-                const upstream = c.__newlyPlaced === true ? !!c.drivenReason : !!(c.isDriven || c.driven);
-                const isReference = !!(upstream || c._forcedDriven || hasConflict);
+                // TASK 1067: the decisions that depend on the MODE are taken HERE, in the mode under the pointer (the pair is born with none yet,
+                // 'auto'): (1) a DRIVING dimension of this mode already holds the pair: the type's ONE rule (#core/constraint-registry.js
+                // dimension.heldBy; it never counts this dimension itself): a reference while placed, REFUSED when dropped (dimension-tool.js);
+                // (2) the sketch already DETERMINES it in this mode: the rank test (#core/dimension-determined.js), whose answer at the birth
+                // (ConstraintManager.createConstraint read 'auto' as aligned) is replaced by this mode's. Every other reason ConstraintManager
+                // gave (a math pre-check, a sandbox conflict, an over-constrained add) is kept: NEVER DEMOTE an upstream driven decision (the
+                // "renders as driver despite the reference notice" bug), nor a reference that was not born in this placement.
+                const held = !!(dimensionOf(c) || {}).heldBy?.(state, c);
+                const reason = c.drivenReason || ((c.isDriven || c.driven) && c.__newlyPlaced !== true ? 'reference' : undefined); // a reference by choice: kept
+                const upstream = !!reason && reason !== REDUNDANT_REFERENCE && reason !== EDGE_REFERENCE;
+                const determined = !held && !upstream && !c._forcedDriven && isDimensionDetermined(state, c);
+                if (determined) c.drivenReason = REDUNDANT_REFERENCE;
+                else if (reason === REDUNDANT_REFERENCE || reason === EDGE_REFERENCE) delete c.drivenReason;
+                const isReference = !!(upstream || c._forcedDriven || held || determined);
                 c.isDriven = isReference;
                 c.driven = isReference;
 

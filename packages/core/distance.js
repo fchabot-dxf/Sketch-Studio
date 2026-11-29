@@ -150,16 +150,18 @@ export const DISTANCE_TYPE = Object.freeze({
       isRadius: params.isRadius || false
     }, params);
   },
-  // the duplicate test; null = no duplicate at all, the search stops (the record of the same joints in ANOTHER mode, or a reference radius
-  // under a new driving one, ended the old per-type test with false); it logs its own debug line (sameLogs, moved verbatim)
+  // the duplicate test; null = no duplicate at all, the search stops (the record of the same joints in ANOTHER mode ended the old per-type
+  // test with false); it logs its own debug line (sameLogs, moved verbatim). TASK 1067: a REFERENCE never duplicates a new DRIVING one, in
+  // every form (radial, line-line, joints): the search goes on (false), so a driving one further on is still found; whether a driving one
+  // blocks the new dimension is the dimension rule (dimension.heldBy below). A new REFERENCE still duplicates any record of the same form.
   same: (c, params) => {
+    const referenceUnderDriving = (c.isDriven || c.driven) && !(params.isDriven || params.driven);
     if (params.isRadius && c.isRadius) {
-      // a REFERENCE radial dimension never blocks a new DRIVING one on the same shape (task 1008, D-13: the same as a shape with none)
-      if (c.shape && params.shape && c.shape === params.shape) return !((c.isDriven || c.driven) && !(params.isDriven || params.driven)) || null;
+      if (c.shape && params.shape && c.shape === params.shape) return !referenceUnderDriving;
     } else if (c.shapes && params.shapes) {
       // Line-Line distance check
       const [a, b] = c.shapes; const [x, y] = params.shapes;
-      if ((a === x && b === y) || (a === y && b === x)) {
+      if (((a === x && b === y) || (a === y && b === x)) && !referenceUnderDriving) {
         dbg.log('constraints', '[hasConstraint] Duplicate found (distance shapes):', c);
         return true;
       }
@@ -171,6 +173,7 @@ export const DISTANCE_TYPE = Object.freeze({
         const m1 = c.dimMode || 'aligned';
         const m2 = params.dimMode || 'aligned';
         if (m1 !== m2) return null;
+        if (referenceUnderDriving) return false;
 
         dbg.log('constraints', '[hasConstraint] Duplicate found (distance joints):', c);
         return true;

@@ -4010,6 +4010,22 @@ An archive of bugs reported by the owner and bugs found by the advisor or worker
 - **Related:** BUG-461 (the 3-Point Rectangle recipe, task 1049), BUG-471
 - **History:** found in task `1049` -> fixed in task `1052`. Fail-first (`.evidence/1052/failfirst-node.out`): `FAIL B 50 deg: the H/V tool's horizontal on side 2 is ACCEPTED, no notice (was "Sketch geometry over constrained"); notices ["Sketch geometry over constrained"]`. Screenshots `.evidence/1052/live-{before,after}-{desktop,phone}.png`.
 
+### BUG-491
+- **Date / turn:** 2026-11-28 (found in task `1052`; logged on the advisor's ruling, not fixed)
+- **Reported by:** task `1052` (`.evidence/1052/probe-a-main.txt`, then the standalone probe `.evidence/1052/probe-bug491.mjs`)
+- **App(s) & host:** SketchStudio, Shaper, Pen Plotter, Trace (the Parallel tool, and any caller of `ConstraintManager.createConstraint` with a Parallel)
+- **Report:** a REFUSED Parallel still changes the document: the second line's two joints are swapped. Probe (a 2-point rectangle's top, direction +x, and a LOCKED line from (140, 0) to (80, 10), about -x): `parallel(top, locked line) -> REFUSED ["Sketch geometry over constrained"] | locked line joints after ["j6_…","j5_…"]` (before `["j5_…","j6_…"]`), on origin/main and on `agents/refusals-1052` alike (`.evidence/1052/probe-bug491-{main,branch}.txt`). The same in the coverage matrix's `parallel SR dimmed` cell on main (`.evidence/1052/probe-a-main.txt`: the rectangle top read `Y 0.000` before, `Y 180.000` after `REFUSED`).
+- **What was wrong:** a refusal should leave the document exactly as it was. The swap reverses the line's direction (what an angle dimension's sector and the line's start / end read) although nothing was added.
+- **Cause:** read, not fixed: `packages/core/constraint-manager.js` `createConstraint` calls `alignParallelOrientation` (anti-parallel lines: swap the second shape's joints, and `reverseLineInAngleSectors` on the angle dimensions that name it) BEFORE the duplicate check, the math pre-check and the sandbox check, and no refusal path swaps it back.
+- **Not seen by the tests:** the coverage matrix's `docOf` comparison reads the document as unchanged (the probe: `document unchanged: true`), so `refusedCleanly` passes; property I5 compares joint positions only.
+- **Task id(s):** `1052` (found)
+- **Fix merge sha:** open
+- **Guarding test file(s):** none yet (`.evidence/1052/probe-bug491.mjs` reproduces it)
+- **Status:** open
+- **Family:** `solver`
+- **Related:** BUG-471
+- **History:** found in task `1052`.
+
 ---
 
 ## Family index
@@ -4025,7 +4041,7 @@ Entries in each family are listed in chronological date order (`MM-DD`, oldest f
 | `layout-overlap` | BUG-006 (11-15), BUG-007 (11-15), BUG-017 (11-15), BUG-019 (11-16), BUG-020 (11-16), BUG-028 (11-16), BUG-030 (11-16), BUG-031 (11-16), BUG-040 (11-18), BUG-041 (11-18), BUG-055 (11-20), BUG-057 (11-20), BUG-070 (11-20), BUG-078 (11-23), BUG-083 (11-24), BUG-224 (11-26), BUG-226 (11-26) |
 | `notice-wording` | BUG-079 (11-24), BUG-090 (11-25), BUG-114 (11-26), BUG-227 (11-26), BUG-317 (11-27) |
 | `snap-not-applied` | BUG-073 (11-23), BUG-075 (11-23), BUG-136 (11-26, open), BUG-137 (11-26), BUG-138 (11-26), BUG-183 (11-26), BUG-193 (11-26), BUG-210 (11-27), BUG-212 (11-27), BUG-213 (11-27), BUG-311 (11-27), BUG-350 (11-27), BUG-352 (11-27), BUG-360 (11-27) |
-| `solver` | BUG-005 (11-15), BUG-008 (11-15), BUG-018 (11-15), BUG-046 (11-18), BUG-059 (11-20), BUG-060 (11-20), BUG-076 (11-23), BUG-091 (11-26), BUG-092 (11-26), BUG-094 (11-26), BUG-095 (11-26), BUG-096 (11-26), BUG-098 (11-26), BUG-099 (11-26), BUG-120 (11-26), BUG-121 (11-26), BUG-122 (11-26), BUG-123 (11-26), BUG-126 (11-26), BUG-134 (11-26), BUG-146 (11-26), BUG-152 (11-26), BUG-154 (11-26), BUG-160 (11-26), BUG-170 (11-26), BUG-171 (11-26), BUG-191 (11-26), BUG-192 (11-26), BUG-195 (11-26), BUG-196 (11-26), BUG-197 (11-26), BUG-198 (11-26), BUG-201 (11-26), BUG-373 (11-27), BUG-375 (11-27), BUG-380 (11-27), BUG-381 (11-27), BUG-383 (11-27), BUG-411 (11-27), BUG-431 (11-27), BUG-433 (11-27), BUG-450 (11-27), BUG-451 (11-27), BUG-440 (11-27, open), BUG-460 (11-27), BUG-461 (11-27), BUG-462 (11-27), BUG-470 (11-28), BUG-471 (11-28), BUG-490 (11-28) |
+| `solver` | BUG-005 (11-15), BUG-008 (11-15), BUG-018 (11-15), BUG-046 (11-18), BUG-059 (11-20), BUG-060 (11-20), BUG-076 (11-23), BUG-091 (11-26), BUG-092 (11-26), BUG-094 (11-26), BUG-095 (11-26), BUG-096 (11-26), BUG-098 (11-26), BUG-099 (11-26), BUG-120 (11-26), BUG-121 (11-26), BUG-122 (11-26), BUG-123 (11-26), BUG-126 (11-26), BUG-134 (11-26), BUG-146 (11-26), BUG-152 (11-26), BUG-154 (11-26), BUG-160 (11-26), BUG-170 (11-26), BUG-171 (11-26), BUG-191 (11-26), BUG-192 (11-26), BUG-195 (11-26), BUG-196 (11-26), BUG-197 (11-26), BUG-198 (11-26), BUG-201 (11-26), BUG-373 (11-27), BUG-375 (11-27), BUG-380 (11-27), BUG-381 (11-27), BUG-383 (11-27), BUG-411 (11-27), BUG-431 (11-27), BUG-433 (11-27), BUG-450 (11-27), BUG-451 (11-27), BUG-440 (11-27, open), BUG-460 (11-27), BUG-461 (11-27), BUG-462 (11-27), BUG-470 (11-28), BUG-471 (11-28), BUG-490 (11-28), BUG-491 (11-28, open) |
 | `dimension-display` | BUG-130 (11-26), BUG-131 (11-26), BUG-132 (11-26), BUG-133 (11-26), BUG-225 (11-26) |
 | `stl-relief` | BUG-050 (11-19), BUG-058 (11-20), BUG-063 (11-21) |
 | `stock` | BUG-072 (11-23), BUG-080 (11-24), BUG-088 (11-25) |

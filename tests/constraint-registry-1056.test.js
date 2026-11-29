@@ -302,7 +302,10 @@ ok(ConstraintManager.validateParams('equal', { shapes: ['1', '2'] }) && Constrai
   const dup = [{ type: 'distance', joints: ['a', 'b'], dimMode: 'horizontal' }, { type: 'distance', joints: ['a', 'b'] }];
   ok(hasConstraint(dup, 'distance', { joints: ['b', 'a'] }) === false && hasConstraint(dup.slice(1), 'distance', { joints: ['b', 'a'] }) === true, 'B: hasConstraint stops at a null of same (another mode on the same joints)');
   ok(hasConstraint([{ type: 'distance', shape: 'C', isRadius: true, isDriven: true }], 'distance', { shape: 'C', isRadius: true }) === false
-    && hasConstraint([{ type: 'distance', shape: 'C', isRadius: true }], 'distance', { shape: 'C', isRadius: true, isDriven: true }) === true, 'B: a reference radius never blocks a new driving one (same: null)');
+    && hasConstraint([{ type: 'distance', shape: 'C', isRadius: true }], 'distance', { shape: 'C', isRadius: true, isDriven: true }) === false
+    && hasConstraint([{ type: 'distance', shape: 'C', isRadius: true }], 'distance', { shape: 'C', isRadius: true }) === true
+    && hasConstraint([{ type: 'distance', shape: 'C', isRadius: true, isDriven: true }, { type: 'distance', shape: 'C', isRadius: true }], 'distance', { shape: 'C', isRadius: true }) === true,
+    'B: a reference radius never blocks a new driving one (TASK 1067: a record duplicates a new one only when both drive or both are references; the search goes on past the reference)');
   // the dimension group: isDimension (an offset whose distance is free is none), the kind / unit, the value rules
   ok(isDimension({ type: 'distance' }) && isDimension({ type: 'angle' }) && isDimension({ type: 'offset' }) && !isDimension({ type: 'offset', dimensioned: false }) && !isDimension({ type: 'parallel' }) && !isDimension(null), 'B: isDimension reads dimension (+ when)');
   ok(dimensionKind({ type: 'angle' }) === 'angle' && dimensionKind({ type: 'distance' }) === 'length' && dimensionKind({ type: 'offset' }) === 'length' && dimensionKind({ type: 'parallel' }) === 'length'

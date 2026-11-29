@@ -28,8 +28,8 @@ function logDim() { /* logging disabled */ }
 // registry.js dimension.heldBy, Fusion's: the same dimension, driving, blocks a new one; a reference never does)
 const heldBy = (state, type, params) => { const d = dimensionOf({ type }); return d && d.heldBy ? d.heldBy(state, params) : null; };
 // A new dimension such a driving one already holds is REFUSED (Fusion: "Already has same dimension on referenced geometry!"), with the tool's
-// notice: when it is picked (a selected pair in the mode its label takes, a radius, a point-to-line, two lines), or, a pair whose mode the
-// label decides while it is placed, when it is dropped (refuseHeldDrop)
+// notice: when it is picked (a selected pair in the mode its label takes, a point-to-line, two lines), or when it is dropped (refuseHeldDrop:
+// a pair whose mode its label decides while it is placed; a radius, whose preview a second pick may still turn into its centre's distance)
 const announceHeld = () => showNotification('Joints already dimensioned. Click the label to edit existing dimension.', 'info');
 // TASK 1067: the DROP of a dimension born in this placement (a click, Enter, or the release of a press-drag): one a driving dimension of the
 // same kind and mode already holds (its type's heldBy, judged in the mode the label settled) is refused: it goes with its birth snapshot (no
@@ -572,20 +572,16 @@ function startShapeDimension(svg, state, shape, e, w) {
         let radius = (typeof shape.radius === 'number') ? shape.radius
             : (center && shape.joints && shape.joints.length >= 2 ? getDist(center, sceneJoints(state.joints).get(shape.joints[1])) : 0);
         
-        // TASK 1067: a radius a DRIVING one already holds (the type's rule; a reference radius never blocks it) is REFUSED with the notice;
-        // nothing is created, so the snapshot this pick opened is dropped (no undo step)
+        // TASK 1067: a radius a DRIVING one already holds (the type's rule; a reference radius never blocks it) is born a REFERENCE preview,
+        // so a second pick still makes its centre's distance (task 1008, D-8), and is REFUSED when it is dropped (refuseHeldDrop)
         const radial = radialDimensionParams(shape, radius);
         const type = CONSTRAINT_TYPES.DISTANCE;
-        const held = !!heldBy(state, type, radial);
-        const res = held ? null : ConstraintManager.createConstraint(state, type, radial);
+        const res = ConstraintManager.createConstraint(state, type, { ...radial, isDriven: !!heldBy(state, type, radial) });
         const c = (res && typeof res === 'object') ? res : null;
         if (!c) {
             endDimUndo(state);
             if (state.history && state.history.length > 0 && state.discardSnapshotAt) state.discardSnapshotAt(state.history.length);
-            if (!held) return false;
-            resetDimensionState(state);
-            announceHeld();
-            return true;
+            return false;
         }
 
         try { c.__placing = true; } catch(_){ }

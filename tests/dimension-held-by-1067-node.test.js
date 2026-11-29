@@ -165,8 +165,9 @@ try {
     console.log("E': a line with a driving length, then the line, dropped: refused: ok");
   }
 
-  // F / G: a circle with a reference diameter takes a driving one (Fusion: accepted, driving); with a driving one, a click on the rim is
-  // refused with the notice, no undo step (Fusion: refused; was: the existing one re-offered)
+  // F / G: a circle with a reference diameter takes a driving one (Fusion: accepted, driving); with a driving one, a click on the rim gives
+  // a reference preview (a second pick may still make its centre's distance), REFUSED with the notice when dropped, no undo step (Fusion:
+  // refused; was: the existing one re-offered)
   const C0 = P(700, 300), R = 80;
   for (const [label, reference] of [['F', true], ['G', false]]) {
     clear(); app.tool('circle'); app.click(C0.x, C0.y); app.click(C0.x + R, C0.y); app.esc(); app.tool('select');

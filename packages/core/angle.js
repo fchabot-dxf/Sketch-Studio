@@ -82,8 +82,9 @@ export const ANGLE_TYPE = Object.freeze({
     if (c.shapes && params.shapes) {
       const [a,b] = c.shapes; const [x,y] = params.shapes;
       if ((a===x && b===y) || (a===y && b===x)) {
-        // TASK 1067: a REFERENCE angle never blocks a new DRIVING one on the same lines (the dimension rule, dimension.heldBy below)
-        if ((c.isDriven || c.driven) && !(params.isDriven || params.driven)) return false;
+        // TASK 1067: a record duplicates a new one only when both drive or both are references (a REFERENCE never blocks a new DRIVING
+        // one: the dimension rule, dimension.heldBy below)
+        if (!!(c.isDriven || c.driven) !== !!(params.isDriven || params.driven)) return false;
         dbg.log('constraints', '[hasConstraint] Duplicate found (angle/equal):', c, 'vs params:', params);
         return true;
       }

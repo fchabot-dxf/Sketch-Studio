@@ -151,11 +151,11 @@ export const DISTANCE_TYPE = Object.freeze({
     }, params);
   },
   // the duplicate test; null = no duplicate at all, the search stops (the record of the same joints in ANOTHER mode ended the old per-type
-  // test with false); it logs its own debug line (sameLogs, moved verbatim). TASK 1067: a REFERENCE never duplicates a new DRIVING one, in
-  // every form (radial, line-line, joints): the search goes on (false), so a driving one further on is still found; whether a driving one
-  // blocks the new dimension is the dimension rule (dimension.heldBy below). A new REFERENCE still duplicates any record of the same form.
+  // test with false); it logs its own debug line (sameLogs, moved verbatim). TASK 1067: a record duplicates a new one only when both DRIVE or
+  // both are REFERENCES, in every form (radial, line-line, joints): otherwise the search goes on (false), so one further on is still found.
+  // Whether a driving one blocks a new dimension is the dimension rule (dimension.heldBy below), not this test.
   same: (c, params) => {
-    const referenceUnderDriving = (c.isDriven || c.driven) && !(params.isDriven || params.driven);
+    const referenceUnderDriving = !!(c.isDriven || c.driven) !== !!(params.isDriven || params.driven);
     if (params.isRadius && c.isRadius) {
       if (c.shape && params.shape && c.shape === params.shape) return !referenceUnderDriving;
     } else if (c.shapes && params.shapes) {

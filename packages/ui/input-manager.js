@@ -32,7 +32,7 @@ import { setupDrawingTools, handleDrawingPointerDown, handleDrawingPointerMove, 
 import { setupConstraintTools, activateConstraintTool, handleConstraintPointerDown, handleConstraintPointerMove, handleConstraintPointerUp, resetConstraintState, constraintToolPicks, constraintPickPending } from '#ui/input-handlers/constraint-tools.js';
 import { setupPanZoom, handlePanZoomPointerDown, handlePanZoomPointerMove, handlePanZoomPointerUp, resetPanZoomState, handlePanZoomWheel } from '#ui/input-handlers/pan-zoom.js';
 import { setupDimensionTool, handleDimensionPointerDown, handleDimensionPointerMove, handleDimensionPointerUp, startDimensionFromSelection, anchorPlacingDimension, isDimensionPlacing, getPlacingConstraint, resetDimensionState } from '#ui/input-handlers/dimension-tool.js';
-import { setupNumericInput, showEditInput, placementBoxOpen } from '#ui/numeric-input-manager.js';
+import { setupNumericInput, showEditInput, placementBoxOpen, cancelPlacementBox } from '#ui/numeric-input-manager.js';
 import { setupNotifications, showNotification } from '#ui/notification-manager.js';
 import { curveRefusal } from '#core/curve-kinds.js'; // TASK 762: the uses a curve kind refuses
 import { updatePreview, clearPreview, getPreviewData } from '#ui/preview-manager.js';
@@ -1534,7 +1534,10 @@ function cancelActiveWork(state) {
     cancelPointDrag(state);        // a point / shape drag: everything goes back
     closeTransformInput();
     cancelTextEditor(); // TASK 845: Esc while the text editor is open (the canvas had the keys) cancels the edit
-    if (state.currentTool === TOOL_MODES.DIMENSION) resetDimensionState(state); // a placing preview or a first pick waiting for the second (task 555)
+    if (state.currentTool === TOOL_MODES.DIMENSION) { // a placing preview or a first pick waiting for the second (task 555); TASK 1058 (F-6): a placement
+        cancelPlacementBox();                          // whose value box is open is pending too: it goes (removed, its birth step dropped, the box closed)
+        resetDimensionState(state);
+    }
     try{ if(state.currentTool === TOOL_MODES.LINE) deactivateLineTool(state); }catch(_){ }
     try{ resetBezierState(state); }catch(_){ } // end/clear any in-progress bezier pen path
     try{ resetBreakState(); }catch(_){ }  // TRACE-1

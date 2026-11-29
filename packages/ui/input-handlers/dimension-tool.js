@@ -11,7 +11,7 @@ import { ConstraintManager, announceReference } from '#core/constraint-manager.j
 import { radialDimensionParams } from '#core/constraints.js';
 import { screenToWorld, worldToScreen } from '#ui/coords.js';
 import { getDist, perpendicularDistance, projectPointOnLine, isPointLineDistance } from '#core/geometry.js';
-import { showEditInput, showSingleInput, cancelPlacementBox } from '#ui/numeric-input-manager.js';
+import { showEditInput, showSingleInput } from '#ui/numeric-input-manager.js';
 import { dragDimensionLabel } from '#core/dimension-seams.js';
 import { placeRadiusLabel, updateConstraintOffset } from '#core/dim-label.js'; // TASK 680: the placement rule lives in core (tool-ops places with it too)
 import { findUndimensionedOffsetPair, restoreOffsetDimension } from '#core/offset.js';
@@ -137,7 +137,6 @@ export function setupDimensionTool(svg, appState) {
 }
 
 export function resetDimensionState(state) {
-    cancelPlacementBox(); // TASK 1058 (F-6): a placement whose value box is open is still pending: it goes the same way (removed, no step, the box closed)
     const pc = (state && state.placingConstraint) || dimensionState.placingConstraint;
     if (pc && pc.__placing) {
         if (pc.__restoredDimension) {

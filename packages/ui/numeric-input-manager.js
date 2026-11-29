@@ -1088,7 +1088,7 @@ export function placementBoxOpen() {
 }
 
 /** The pending placement of the open box taken away (the dimension removed, or an offset pair's given back again; its birth step dropped) and the
- *  box closed. Returns true when there was one. The Dimension tool's cancel runs it (dimension-tool.js resetDimensionState: Esc, Undo, another tool). */
+ *  box closed. Returns true when there was one. The Dimension tool's cancel runs it (input-manager.js cancelActiveWork: Esc, Undo, another tool). */
 export function cancelPlacementBox() {
     if (!placementBoxOpen()) return false;
     if ((uiState.target.__newlyPlaced === true || uiState.target.__restoredDimension === true) && typeof uiState.target.__birthHistoryLength === 'number' && uiState.appState && uiState.appState.discardSnapshotAt) {

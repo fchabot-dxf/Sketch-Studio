@@ -2,6 +2,8 @@
 // Shared by input-manager.js (selectionLockState, toggleFixedSelection), svg-renderer.js (LOCKED_LINE_COLOR),
 // and solver/engine.js (hasRadiusUnknown reads shape.fixed on scalar-radius circles).
 
+import { isSharpHold } from './fillet-structure.js'; // TASK 1068: the fillet structure's ONE reader (a fillet's tangent end resolves to V)
+
 export function isJointLocked(joints, jid) {
   if (jid === 'j_origin') return true;
   const j = joints && joints.get(jid);
@@ -23,7 +25,7 @@ function filletVirtualSharpForJoint(state, shape, jid) {
   for (const arc of shapes) {
     if (!arc || arc.type !== 'arc' || !arc.filletSharp || arc.id === shape.id) continue;
     if (!Array.isArray(arc.joints) || !arc.joints.slice(1).includes(jid)) continue;
-    if (constraints.some((c) => c && c.type === 'pointOnLine' && c.joint === arc.filletSharp && c.shape === shape.id)) {
+    if (constraints.some((c) => isSharpHold(c, arc.filletSharp, shape.id))) { // TASK 1068: the fillet structure's one reader
       return arc.filletSharp;
     }
   }

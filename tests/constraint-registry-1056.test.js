@@ -437,15 +437,16 @@ const KEEP = {
   'apps/shaper/src/cut-plan.js': { offset: 1, why: "not the constraint type: a tab hold's error kind 'offset' (task 787)" },
   // the coincidence RELATION (which joints are one point): topology readers of the stored coincidents, each reads it its own way (pairs or every
   // joint of a 3+ joint record): one cluster reader is a behaviour decision (phase 2f), not a facet of one constraint
-  'packages/core/solver/engine.js': { coincident: 1, tangent: 1, why: "the coincidence relation: the solver packs a coincident cluster as one unknown (_pack); the FILLET structure: the drag guard of a fillet arc's tangent ends (_keepsFillets reads the fillet's line-arc tangents)" },
+  'packages/core/solver/engine.js': { coincident: 1, why: "the coincidence relation: the solver packs a coincident cluster as one unknown (_pack). TASK 1068: the drag guard of a fillet arc's tangent ends reads the fillet structure's one reader" },
   'packages/core/joints.js': { coincident: 1, why: 'the coincidence relation: getCoincidentJoints' },
   'packages/core/loop-finder.js': { coincident: 1, why: 'the coincidence relation: the loop finder joins coincident ends' },
   // TASK 1060: the FILLET structure (the records applyFillet MAKES: V held on each leg by a point-on-line, one tangent per leg, an equal between two
-  // fillet arcs), read back by the fillet feature and its guards: a maker reading its own output, like the coincidence relation; phase 2f: one
-  // fillet-structure reader (its legs, its V's holds, its equal arcs) for the fillet, the lock rule, the drag guard and a split arc's V
-  'packages/core/fillet.js': { coincident: 2, pointOnLine: 2, tangent: 2, equal: 2, why: "the coincidence relation: the fillet's corner cluster and its internal coincidents; the FILLET structure (a virtual sharp held on both legs, filletLines, equalFilletArcs) and its makers (V held on each leg, the equal of a second fillet)" },
-  'packages/core/lock-state.js': { pointOnLine: 1, why: "the FILLET structure: a fillet's tangent end resolves to its V held on the leg (the lock rule)" },
-  'packages/core/break.js': { collinear: 1, pointOnLine: 1, tangent: 1, why: "maker: a broken line's two pieces are made collinear; the FILLET structure: a split fillet arc keeps V while it is tangent to a leg V is held on (touchesFilletLeg)" },
+  // fillet arcs), read back by the fillet feature and its guards: a maker reading its own output, like the coincidence relation. TASK 1068: ONE
+  // reader, #core/fillet-structure.js (its legs, its V's holds, its tangents in either form or the line-arc form only (BUG-560, kept), its equal
+  // arcs), read by the fillet, the lock rule, the drag guard and a split arc's V
+  'packages/core/fillet-structure.js': { pointOnLine: 2, tangent: 2, equal: 1, why: "the FILLET structure's ONE reader: V's hold on a leg (a point-on-line), the fillet arc's tangents, the equal of two fillet arcs" },
+  'packages/core/fillet.js': { coincident: 2, pointOnLine: 1, equal: 1, why: "the coincidence relation: the fillet's corner cluster and its internal coincidents; the FILLET structure's makers (V held on each leg, the equal of a second fillet); TASK 1068: its readers read #core/fillet-structure.js" },
+  'packages/core/break.js': { collinear: 1, why: "maker: a broken line's two pieces are made collinear (TASK 1068: touchesFilletLeg reads #core/fillet-structure.js)" },
   'packages/core/shared-point.js': { coincident: 1, why: 'the coincidence relation: joinsAt, the coincidents that glue a spot' },
   'packages/core/close-path.js': { coincident: 3, why: 'the coincidence relation (its cluster index) and the maker (Close Path joins the ends with a coincident)' },
   'packages/ui/profile-fill.js': { coincident: 1, why: "the coincidence relation: the profile cache's hash of the coincident joints" },

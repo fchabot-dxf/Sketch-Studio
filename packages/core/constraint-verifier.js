@@ -2,6 +2,7 @@ import { getDist } from './geometry.js';
 import { CONSTRAINT_TYPES } from './constants.js';
 import { constraintReferencesAxis, sceneJoints, sceneShapes } from './reference-lines.js';
 import { constraintType } from './constraint-registry.js'; // TASK 1056: the declared constraint types (#core/constraint-registry.js)
+import { dimensionOf } from './dimension-types.js'; // TASK 1063: the dimension facet groups (dimension.measured)
 import { SolverConfig } from './solver-config.js';
 
 /**
@@ -13,7 +14,7 @@ import { SolverConfig } from './solver-config.js';
 export function measureDimension(c, joints, shapes) {
     if (!c) return null;
     // TASK 1063: what the dimension measures is its entry's (#core/constraint-registry.js dimension.measured: a distance, an angle)
-    const dimension = (constraintType(c.type) || {}).dimension;
+    const dimension = dimensionOf(c);
     const m = dimension && dimension.measured ? dimension.measured(c, joints, shapes) : null;
     return m && !m.parallel ? m.value : null;
 }

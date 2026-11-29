@@ -19,6 +19,7 @@ import { withDimensionState } from './dimension-state.js';
 import { shapeEndJoints } from './constraint-forms.js';
 import { angleSectorOf, angleSectorTarget, angleSectorUnderLabel, angleLabelAngle } from './angle-sector.js';
 import { constraintReferencesAxis, sceneJoints, sceneShapes } from './reference-lines.js';
+import { dbg } from './debug.js';
 
 /**
  * TASK 1006 (D-4): what an ANGLE dimension between two lines measures NOW, an axis resolved in the scene: { value, sector, parallel }. Two lines
@@ -80,11 +81,15 @@ export const ANGLE_TYPE = Object.freeze({
   same: (c, params) => {
     if (c.shapes && params.shapes) {
       const [a,b] = c.shapes; const [x,y] = params.shapes;
-      if ((a===x && b===y) || (a===y && b===x)) return true;
+      if ((a===x && b===y) || (a===y && b===x)) {
+        dbg.log('constraints', '[hasConstraint] Duplicate found (angle/equal):', c, 'vs params:', params);
+        return true;
+      }
     }
     return false;
   },
   // the lookup of the one just added: the newest angle (as before task 1063, an undeclared type's lookup)
+  sameLogs: true, // its duplicate test logs its own debug line (moved verbatim)
   justAdded: () => true,
   geometry: (c) => ({ joints: [], shapes: c.shapes || [] }),
   // The solver's angle is the SIGNED counter-clockwise angle from line 1 to line 2, while a dimension measures the unsigned interior angle.

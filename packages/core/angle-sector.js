@@ -23,7 +23,7 @@ const unit = (x) => (x === -1 ? -1 : 1);
 const apart = (a, b) => Math.abs(norm(a - b + Math.PI) - Math.PI);
 
 // No stored sector (a constraint built in code without one): the counter-clockwise sector from line 1's direction to line 2's, the
-// meaning the stored CCW pair (task 511, constraint-manager orderAnglePairCCW) gives a value created at the measured angle.
+// meaning the stored CCW pair (task 511, the angle's prepare: #core/angle.js orderAnglePairCCW) gives a value created at the measured angle.
 export const DEFAULT_ANGLE_SECTOR = Object.freeze({ ray1: 1, ray2: 1, turn: 1 });
 
 export function angleSectorOf(c) {

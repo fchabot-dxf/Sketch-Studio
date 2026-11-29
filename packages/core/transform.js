@@ -18,6 +18,7 @@ import { measureResidual } from './constraint-verifier.js';
 import { snapshotSolverState, restoreSolverState } from './solver/engine.js';
 import { SolverConfig } from './solver-config.js';
 import { transformText } from './text.js'; // TASK 845: a text's baseline turns and its size scales with its group
+import { dimensionOf } from './dimension-types.js'; // TASK 1063: the dimension facet groups (driven)
 import { registryFacet, constraintType } from './constraint-registry.js'; // TASK 1056: the declared constraint types' rows (their `transform` facet; TASK 1059: and `quarterTurn`)
 
 // THE effect of a rotate / a uniform scale on a constraint whose operands are ALL inside the group (design audit section 2.2, approved),
@@ -152,7 +153,7 @@ export function planGroupTransform(state, gid, op) {
     if (scaling && eff.scale === 'refuse') return { ok: false, reason: `${constraintLabel(c)} inside ${name} cannot scale with it yet` };
     if (rotating && eff.rotate === 'swapAt90' && !driven) {
       if (turns === 1 || turns === 3) swaps.push(c);
-      else if (turns === null) (((constraintType(c.type) || {}).dimension || {}).driven ? references : removes).push(c); // TASK 1063: a dimension becomes a reference
+      else if (turns === null) ((dimensionOf(c) || {}).driven ? references : removes).push(c); // TASK 1063: a dimension becomes a reference
     }
     if (scaling && eff.scale === 'scaleValue' && !driven) {
       if (typeof c.expression === 'string' && c.expression) return { ok: false, reason: `the size of ${name} is set by ${constraintLabel(c)} = ${c.expression}: change that value instead` };

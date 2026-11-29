@@ -20,6 +20,8 @@
 //   same(c, p)    c (stored, of this type) is the constraint p describes (constraints.js hasConstraint; ConstraintManager.createConstraint's
 //                 lookup of the one it just added, unless justAdded says otherwise). TASK 1063: null = no stored one is, the search stops (a
 //                 distance on the same joints in another mode, a reference radius under a new driving one: the old per-type test ended there)
+//   TASK 1063: sameLogs  optional: its `same` logs its own debug line for a duplicate (moved verbatim: a distance's / an angle's), so hasConstraint
+//                 writes none
 //   justAdded(c, p) optional: that lookup's test instead of `same` (ConstraintManager.createConstraint: the newest stored record of the type it
 //                 holds for is the one just added): a horizontal / vertical / coincident names every joint of p; a collinear: any (the newest)
 //   expand(obj)   optional: a stored object that stands for SEVERAL constraints -> the objects to add instead, or null (constraints.js
@@ -124,7 +126,9 @@
 //   dissolvesOnDetach(c, curveId, stayIds)  optional: a split of a shared point (shared-point.js detachFromSharedPoint) removes it (an offset whose
 //                 chain the split separates, a pattern whose source curve is detached)
 //   TASK 1063, the DIMENSION family (distance, angle, the offset's distance):
-//   dimension     optional: the type is a DIMENSION (a named value the parameters read; #core/parameters.js isDimension); its facet group:
+//   dimension     optional: the type is a DIMENSION (a named value the parameters read; #core/parameters.js isDimension); its facet group, read
+//                 through the leaf index #core/dimension-types.js dimensionOf (parameters.js is imported by entries of this index: it cannot
+//                 read the index itself), the same object as the entry's:
 //                   kind          'length' | 'angle': the kind of its value (#core/parameters.js dimensionKind: its unit, the boxes' parse, the
 //                                 labels' text, the parameter table)
 //                   when(c)       optional: this record is a dimension now (an offset whose distance is free is not); absent: always

@@ -71,7 +71,8 @@ import { arcSweepInfo, getDist } from './geometry.js';
 import { buildNodeMap, curveEnds, findConnectedChain } from './loop-finder.js';
 import { makeArc } from './shapes.js';
 import { newJointId, newShapeId } from './shape-id.js';
-import { nextDimensionName, evaluateBoxText, OFFSET_ZERO_REASON } from './parameters.js';
+import { nextDimensionName, evaluateBoxText } from './parameters.js';
+import { OFFSET_DIMENSION, OFFSET_ZERO_REASON } from './dimension-types.js'; // TASK 1063: its dimension facet group, written in the leaf index (parameters.js reads it there)
 import { SolverConfig } from './solver-config.js';
 import { withDimensionState } from './dimension-state.js'; // TASK 1062: THE dimension state (the record: an offset is a distance dimension too)
 import { addGrad } from './solver/grad.js';
@@ -816,12 +817,7 @@ export const OFFSET_TYPE = Object.freeze({
   // Offset relationship)
   dissolvesOnDetach: (c, curveId, stayIds) => Array.isArray(c.shapes) && c.shapes.includes(curveId) && c.shapes.some((id) => stayIds.has(id)),
 
-  // TASK 1063: the dimension facet group (#core/constraint-registry.js dimension; moved verbatim from #core/parameters.js): an offset IS a driving
-  // distance dimension while its distance is dimensioned (task 667: one whose label was deleted has a free distance and is none); it takes any value
-  // but 0 (TASK 690: a negative one puts the offset on the other side); it is never a reference and measures nothing of its own
-  dimension: {
-    kind: 'length',
-    when: (c) => c.dimensioned !== false,
-    valueRefusal: (v) => (!(v !== 0) ? OFFSET_ZERO_REASON : null),
-  },
+  // TASK 1063: the dimension facet group (#core/constraint-registry.js dimension): written in the leaf index #core/dimension-types.js (its
+  // readers cannot import this module: parameters.js, which this module imports)
+  dimension: OFFSET_DIMENSION,
 });

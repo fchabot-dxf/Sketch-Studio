@@ -19,7 +19,7 @@ import { unitInfo } from '#core/units.js';
 import { lengthText, angleText } from '#core/settings-manager.js';
 import { parseInput, evaluate, canonicalize, dependencies, print, validateName, foldName, functionTable } from '#core/expression.js';
 import { patternValueSlots, patternSlot, patternSlotValue } from '#core/pattern-values.js';
-import { constraintType } from '#core/constraint-registry.js'; // TASK 1063: the dimension types' facet group (#core/constraint-registry.js dimension)
+import { dimensionOf, OFFSET_ZERO_REASON } from '#core/dimension-types.js'; // TASK 1063: the dimension facet groups' leaf index (not the registry: its entries offset.js / pattern.js import this module)
 import { SIZE_REFUSAL, sizeRefusal } from '#core/distance.js'; // TASK 1063: THE length rule, the distance's (re-exported below)
 
 // ── DECLARED DECISIONS (docs/PARAMETERS-DESIGN.md owner table). Each switch is ONE constant. ──
@@ -31,9 +31,9 @@ const SAME_VALUE = 1e-9;                              // two values closer than 
 // TASK 782 / 789 / 789b / 1013 (UX-17b): THE ONE value-domain rule for every dimension kind, shared by previewDimensionInput (canvas edit box +
 // Parameters table), evaluateBoxText (draw-time boxes, fillet, offset) and commitDimensionEdits (solver commit seam). TASK 1063: each kind's rule
 // is its entry's (#core/constraint-registry.js dimension.valueRefusal: the length rule SIZE_REFUSAL of a distance, #core/distance.js; an angle's
-// range, #core/angle.js; an offset's OFFSET_ZERO_REASON, #core/offset.js).
+// range, #core/angle.js; an offset's OFFSET_ZERO_REASON, #core/dimension-types.js).
 export { SIZE_REFUSAL, sizeRefusal };
-export const OFFSET_ZERO_REASON = 'an offset distance cannot be 0 (a negative distance puts the offset on the other side)';
+export { OFFSET_ZERO_REASON };
 /** null, or the refusal sentence when dimension constraint `c` cannot take `value` (base mm / degrees). */
 export function dimensionValueRefusal(c, value) {
   const dimension = dimensionOf(c);
@@ -41,8 +41,8 @@ export function dimensionValueRefusal(c, value) {
 }
 
 // ── dimension helpers (the ONE definition of "a dimension" and "a reference dimension") ──
-// TASK 1063: a dimension type declares its facet group in its entry (#core/constraint-registry.js dimension: a distance, an angle, an offset)
-const dimensionOf = (c) => { const e = c && constraintType(c.type); return e && e.dimension ? e.dimension : null; };
+// TASK 1063: a dimension type declares its facet group in its entry (#core/constraint-registry.js dimension: a distance, an angle, an offset),
+// read through the leaf index #core/dimension-types.js dimensionOf
 export const isDimension = (c) => { const d = dimensionOf(c); return !!d && (!d.when || d.when(c)); };
 export const isReferenceDimension = (c) => !!c && !!(c.isDriven || c.driven);
 /** The kind of a dimension's value, 'length' or 'angle' (its unit, the boxes' parse, its label's text; anything else: 'length'). */

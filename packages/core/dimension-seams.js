@@ -8,7 +8,7 @@
 import { SolverConfig } from '#core/solver-config.js';
 import { CONSTRAINT_TYPES } from '#core/constants.js';
 import { measureShapeSizes, findCollapsedShape, withIndefiniteArticle } from '#core/constraint-verifier.js';
-import { constraintType } from '#core/constraint-registry.js'; // TASK 1063: the dimension facet group (#core/constraint-registry.js dimension)
+import { dimensionOf } from '#core/dimension-types.js'; // TASK 1063: the dimension facet groups (#core/constraint-registry.js dimension)
 import { seedFilletForRadius, filletHasCollapsedLine, filletLines, isLiveFillet, equalFilletArcs } from '#core/fillet.js';
 import { snapshotSolverState, restoreSolverState } from '#core/solver/engine.js';
 import { ConstraintManager } from '#core/constraint-manager.js';
@@ -302,7 +302,7 @@ export function dragDimensionLabel(state, drag, e, w) {
 // lifted out of the constraint list for the test so it is never compared with itself. Every caller (placement, the value box,
 // the Driving toggle) asks THIS function.
 export function isDimensionDetermined(state, c) {
-  if (!c || !((constraintType(c.type) || {}).dimension || {}).driven) return false; // TASK 1063: a dimension that can be a reference (dimension.driven)
+  if (!c || !(dimensionOf(c) || {}).driven) return false; // TASK 1063: a dimension that can be a reference (dimension.driven)
   if (!state || !state.engine || typeof state.engine.isDistanceRedundant !== 'function') return false;
   const idx = state.constraints.indexOf(c);
   if (idx !== -1) state.constraints.splice(idx, 1);
@@ -342,7 +342,7 @@ export function toggleDriving(state, c) {
   if (!c.isDriven) {
     // Now DRIVING: take the value it measures now, so the geometry does not snap to a stale (or wrongly measured) value.
     // (TASK 1063: what it measures is its entry's, #core/constraint-registry.js dimension.measured: an angle's value AND sector)
-    const measured = ((constraintType(c.type) || {}).dimension || {}).measured;
+    const measured = (dimensionOf(c) || {}).measured;
     const m = measured ? measured(c, state.joints, state.shapes) : null;
     if (m) { c.value = m.value; if (m.sector) c.sector = m.sector; }
     if (state.engine && typeof state.engine.solve === 'function') {

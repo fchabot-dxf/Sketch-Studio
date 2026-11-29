@@ -44,6 +44,7 @@ import { hasConstraint } from '#core/constraints.js';
 import { measureDimension } from '#core/constraint-verifier.js';
 import { isDimension, dimensionKind, dimensionUnit, dimensionValueRefusal, SIZE_REFUSAL } from '#core/parameters.js';
 import { isDimensionDetermined, toggleDriving } from '#core/dimension-seams.js';
+import { DIMENSION_GROUPS, dimensionOf, OFFSET_DIMENSION } from '#core/dimension-types.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let checks = 0;
@@ -85,12 +86,13 @@ for (const e of declared) {
   ok(e.panelLabel === undefined || typeof e.panelLabel === 'string', `A ${t}: panelLabel is a string or absent`);
   for (const f of ['onCurve', 'pointOnPair', 'followSplit', 'measuresJoints', 'ownArcOf', 'impossible', 'pickRefusal', 'reads', 'aboutLine', 'trimEnds', 'afterDelete', 'deleteInPlace', 'dissolvesOnDetach']) ok(e[f] === undefined || fn(e[f]), `A ${t}: ${f} is a function or absent`);
   ok(e.refuseRedundant === undefined || e.refuseRedundant === true, `A ${t}: refuseRedundant is true or absent`);
+  ok(e.sameLogs === undefined || e.sameLogs === true, `A ${t}: sameLogs is true or absent`);
   ok(!e.halvesSweep || fn(e.onCurve), `A ${t}: halvesSweep reads its onCurve form`);
   const known = new Set(['type', 'label', 'icon', 'structural', 'validate', 'record', 'same', 'justAdded', 'expand', 'geometry', 'prepare', 'solver', 'residual',
     'transform', 'quarterTurn', 'axis', 'jointPairs', 'lineEnds', 'jointsArePoints', 'glyph', 'filletKeepsSharp', 'bodyJoints',
     'panelLabel', 'curveRefusal', 'onCurve', 'pointOnPair', 'halvesSweep', 'followSplit', 'filletLegHold', 'measuresJoints', 'ownArcOf', 'rowJoin',
     'impossible', 'pickRefusal', 'refuseRedundant', 'reads', 'aboutLine', 'trimEnds', 'afterDelete', 'deleteInPlace', 'dissolvesOnDetach',
-    'transformRows', 'transformKey', 'dimension']);
+    'transformRows', 'transformKey', 'dimension', 'sameLogs']);
   ok(Object.keys(e).every((k) => known.has(k)), `A ${t}: only documented facets (${Object.keys(e).filter((k) => !known.has(k))})`);
 }
 ok(constraintType('mouse_spring') === null && constraintType('radius') === null && constraintType('constructor') === null && constraintType(undefined) === null, 'A: an undeclared type (or a prototype key) has no entry');
@@ -259,6 +261,11 @@ ok(ConstraintManager.validateParams('equal', { shapes: ['1', '2'] }) && Constrai
 
 // TASK 1063: the dimension family's facets, read by their consumers
 {
+  // the leaf index of the dimension groups IS the entries' facet (the same objects, the same types): a new dimension type joins both
+  const fromEntries = registryFacet('dimension');
+  ok(JSON.stringify(Object.keys(DIMENSION_GROUPS).sort()) === JSON.stringify(Object.keys(fromEntries).sort()) && Object.keys(fromEntries).every((t) => DIMENSION_GROUPS[t] === fromEntries[t])
+    && OFFSET_TYPE.dimension === OFFSET_DIMENSION && dimensionOf({ type: 'angle' }) === ANGLE_TYPE.dimension && dimensionOf({ type: 'parallel' }) === null && dimensionOf({ type: 'constructor' }) === null,
+    'B: #core/dimension-types.js DIMENSION_GROUPS = registryFacet(\'dimension\') (the same group objects: distance, angle, offset)');
   const t0 = { type: 'distance', joints: ['a', 'b'] };
   ok(TRANSFORM_EFFECT.distanceHV === DISTANCE_TYPE.transformRows.distanceHV && effectKey({ ...t0, dimMode: 'vertical' }) === 'distanceHV' && effectKey(t0) === 'distance', 'B: an H / V distance takes its own transform row (transformRows, transformKey)');
   ok(ConstraintManager.validateParams('distance', { joints: ['a', 'b'] }) && ConstraintManager.validateParams('distance', { joints: ['p', 'a', 'b'] }) && ConstraintManager.validateParams('distance', { shape: 'C', isRadius: true })

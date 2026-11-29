@@ -19,6 +19,7 @@ import { SolverConfig } from './solver-config.js';
 import { withDimensionState } from './dimension-state.js';
 import { shapesTouching } from './constraint-forms.js';
 import { constraintReferencesAxis, sceneJoints, sceneShapes } from './reference-lines.js';
+import { dbg } from './debug.js';
 
 // TASK 782 / 789 / 789b / 1013 (UX-17b): THE length rule of a distance dimension (moved verbatim from #core/parameters.js, which re-exports it:
 // previewDimensionInput, evaluateBoxText (draw-time boxes, fillet, offset) and commitDimensionEdits read it there).
@@ -139,7 +140,7 @@ export const DISTANCE_TYPE = Object.freeze({
     }, params);
   },
   // the duplicate test; null = no duplicate at all, the search stops (the record of the same joints in ANOTHER mode, or a reference radius
-  // under a new driving one, ended the old per-type test with false)
+  // under a new driving one, ended the old per-type test with false); it logs its own debug line (sameLogs, moved verbatim)
   same: (c, params) => {
     if (params.isRadius && c.isRadius) {
       // a REFERENCE radial dimension never blocks a new DRIVING one on the same shape (task 1008, D-13: the same as a shape with none)
@@ -147,7 +148,10 @@ export const DISTANCE_TYPE = Object.freeze({
     } else if (c.shapes && params.shapes) {
       // Line-Line distance check
       const [a, b] = c.shapes; const [x, y] = params.shapes;
-      if ((a === x && b === y) || (a === y && b === x)) return true;
+      if ((a === x && b === y) || (a === y && b === x)) {
+        dbg.log('constraints', '[hasConstraint] Duplicate found (distance shapes):', c);
+        return true;
+      }
     } else if (c.joints && params.joints) {
       // legacy joint-based distance duplicate check
       const cSet = new Set(c.joints);
@@ -156,12 +160,15 @@ export const DISTANCE_TYPE = Object.freeze({
         const m1 = c.dimMode || 'aligned';
         const m2 = params.dimMode || 'aligned';
         if (m1 !== m2) return null;
+
+        dbg.log('constraints', '[hasConstraint] Duplicate found (distance joints):', c);
         return true;
       }
     }
     return false;
   },
   // the lookup of the one just added: the newest distance (as before task 1063, an undeclared type's lookup)
+  sameLogs: true,
   justAdded: () => true,
   // its joints and the shapes they lie on, a radius's shape, a line-line distance's lines
   geometry: (c, shapes) => ({ joints: c.joints || [], shapes: [...(c.joints ? shapesTouching(c.joints, shapes) : []), ...(c.shape ? [c.shape] : []), ...(c.shapes || [])] }),

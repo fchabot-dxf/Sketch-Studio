@@ -8,6 +8,7 @@ import { measureResidual, measureShapeSizes, findCollapsedShape, withIndefiniteA
 import { arcSweepMidpoint } from './geometry.js';
 import { snapshotSolverState, restoreSolverState } from './solver/engine.js';
 import { placeForCreation as placeByTable, constraintOperands } from './creation-placement.js';
+import { dimensionOf } from './dimension-types.js'; // TASK 1063: the dimension facet groups (heldBy, driven)
 import { constraintType, registryTypesWith } from './constraint-registry.js'; // TASK 1056: the declared constraint types (#core/constraint-registry.js)
 import { curveRefusal } from './curve-kinds.js'; // TASK 762: a point held on a curve kind that cannot hold one
 import { textConstraintRefusal } from './text.js'; // TASK 845: only a text's anchor point takes a constraint
@@ -145,7 +146,7 @@ export class ConstraintManager {
         // happens to agree numerically otherwise slips through as a 2nd driver — the root of the user's
         // ERR-DRIVE-01: two drivers already fighting on the edge.)
         // (TASK 1063: the dimension's own rule, #core/constraint-registry.js dimension.heldBy: a distance)
-        const dimension = declared && declared.dimension;
+        const dimension = dimensionOf({ type });
         if (dimension && dimension.heldBy && !normalized.isDriven && !normalized.driven &&
             dimension.heldBy(state, normalized)) {
             normalized.isDriven = true;

@@ -75,7 +75,7 @@ export function hasConstraint(constraints, type, params) {
         const same = declared ? declared.same(c, params) : false;
         if (same === null) return false;
         if (same) {
-            dbg.log('constraints', `[hasConstraint] Duplicate found (${type}):`, c);
+            if (!declared.sameLogs) dbg.log('constraints', `[hasConstraint] Duplicate found (${type}):`, c);
             return true;
         }
     }

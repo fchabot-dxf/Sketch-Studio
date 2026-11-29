@@ -72,14 +72,25 @@ function distanceNow(c, joints, shapes) {
     return currentDist;
 }
 
-// True if the edge/joint-pair (or radius shape) already carries a DRIVING (non-reference) distance of the same dimMode. Used to keep exactly
-// one driving dimension per edge and quantity. (Moved verbatim from ConstraintManager._edgeHasDrivingDistance.)
-function edgeHasDrivingDistance(state, params) {
-    if (!state || !Array.isArray(state.constraints)) return false;
-    return state.constraints.some(c => {
-        if (c.type !== CONSTRAINT_TYPES.DISTANCE || c.isDriven || c.driven) return false;
+// TASK 1067: THE rule "does an existing dimension block this new one" for a distance (Fusion 360, measured by the advisor 2026-11-29: only
+// the SAME dimension that is DRIVING blocks a new one; a reference never does; another orientation is another dimension): the DRIVING
+// distance that already holds the quantity `params` describes, or null. The same quantity = the same operands and the same form: one
+// radial dimension per circle / arc, one point-to-line per (point, line), one line-line per pair of lines, one per joint pair AND mode (an
+// aligned, a horizontal and a vertical dimension on one pair are three dimensions). `params` itself (a dimension being placed, in the list)
+// never holds itself. (Was ConstraintManager._edgeHasDrivingDistance, moved verbatim to this entry by task 1063; the line-line form and the
+// returned dimension are task 1067's: the Dimension tool re-offers it.)
+function drivingDistanceHolding(state, params) {
+    if (!state || !Array.isArray(state.constraints)) return null;
+    return state.constraints.find(c => {
+        if (c === params || c.type !== CONSTRAINT_TYPES.DISTANCE || c.isDriven || c.driven) return false;
         if (params.isRadius || c.isRadius) {
             return !!(params.isRadius && c.isRadius && c.shape && params.shape && c.shape === params.shape);
+        }
+        if (c.shapes || params.shapes) {
+            // line-line: one driving dimension per pair of lines
+            if (!(c.shapes && params.shapes && c.shapes.length === 2 && params.shapes.length === 2)) return false;
+            const [a, b] = c.shapes; const [x, y] = params.shapes;
+            return (a === x && b === y) || (a === y && b === x);
         }
         if (isPointLineDistance(c) || isPointLineDistance(params)) {
             // point-to-line: one driving dimension per (point, line) -- the same three joints
@@ -93,7 +104,7 @@ function edgeHasDrivingDistance(state, params) {
             return (a === x && b === y) || (a === y && b === x);
         }
         return false;
-    });
+    }) || null;
 }
 
 const isHV = (c) => c.dimMode === 'horizontal' || c.dimMode === 'vertical';
@@ -329,8 +340,8 @@ export const DISTANCE_TYPE = Object.freeze({
     // a reference (driven) dimension: the rank test brings a determined one in as a reference, a non-converging add keeps it as one, the
     // Driving toggle, a group turn that cannot hold it
     driven: true,
-    // a DRIVING one on a quantity another driving distance already holds comes in as a reference (one driving dimension per edge)
-    heldBy: edgeHasDrivingDistance,
+    // TASK 1067: the driving distance that already holds the quantity a new one describes, or null (Fusion's rule: the same dimension, driving)
+    heldBy: drivingDistanceHolding,
     // TASK 1065: a DRIVING one sets a size on purpose (its joint pair's length, its shape's radius): the collapse rule never judges that size
     // collapsed (#core/constraint-verifier.js findCollapsedShape)
     setsSize: true,

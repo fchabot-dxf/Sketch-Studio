@@ -13,9 +13,9 @@ import { screenToWorld, worldToScreen } from '#ui/coords.js';
 import { getDist, perpendicularDistance, projectPointOnLine, isPointLineDistance } from '#core/geometry.js';
 import { showEditInput, showSingleInput } from '#ui/numeric-input-manager.js';
 import { dragDimensionLabel } from '#core/dimension-seams.js';
-import { placeRadiusLabel, updateConstraintOffset } from '#core/dim-label.js'; // TASK 680: the placement rule lives in core (tool-ops places with it too)
+import { placeRadiusLabel, updateConstraintOffset, detectDimMode } from '#core/dim-label.js'; // TASK 680: the placement rule lives in core (tool-ops places with it too)
 import { findUndimensionedOffsetPair, restoreOffsetDimension } from '#core/offset.js';
-import { valuesOf } from '#core/constraint-registry.js'; // TASK 1066: a value label (a pattern's: values) opens its dialog, has no position to drag
+import { valuesOf, dimensionOf } from '#core/constraint-registry.js'; // TASK 1066: a value label (a pattern's: values) opens its dialog, has no position to drag
 import { editPatternFromLabel } from '#ui/input-handlers/pattern-tool.js';
 import { showNotification } from '#ui/notification-manager.js';
 // Constraint / dimension operands resolve through the scene (task 539): the real containers + the two built-in reference lines.
@@ -24,19 +24,9 @@ import { inertEntities, isConstraintInert, isShapeInert } from '#core/sketch-mod
 
 function logDim() { /* logging disabled */ }
 
-// Helper: check if a driving DISTANCE constraint exists for a pair of joints
-function hasDrivingDistanceForJoints(state, aId, bId){
-    if(!state || !Array.isArray(state.constraints)) return false;
-    return state.constraints.some(c => c && c.type === CONSTRAINT_TYPES.DISTANCE && Array.isArray(c.joints) && c.joints.length===2 && (
-        (c.joints[0] === aId && c.joints[1] === bId) || (c.joints[0] === bId && c.joints[1] === aId)
-    ) && (typeof c.value === 'number'));
-}
-
-// Helper: check if a driving DISTANCE constraint exists for a shape (radius)
-function hasDrivingDistanceForShape(state, shapeId){
-    if(!state || !Array.isArray(state.constraints)) return false;
-    return state.constraints.some(c => c && c.type === CONSTRAINT_TYPES.DISTANCE && c.shape === shapeId && !(c.isDriven || c.driven) && (typeof c.value === 'number'));
-}
+// TASK 1067: the driving dimension that already holds what a new one of `type` would measure, or null: the type's own rule (#core/constraint-
+// registry.js dimension.heldBy, Fusion's: the same dimension, driving, blocks a new one; a reference never does)
+const heldBy = (state, type, params) => { const d = dimensionOf({ type }); return d && d.heldBy ? d.heldBy(state, params) : null; };
 
 // Local state for the dimension tool workflow
 let dimensionState = {
@@ -217,7 +207,11 @@ export function startDimensionFromSelection(svg, state, wOverride, opts = {}) {
         const j2 = sceneJoints(state.joints).get(selectedJoints[1]);
         if (!j1 || !j2) return false;
 
-        if (hasDrivingDistanceForJoints(state, selectedJoints[0], selectedJoints[1])) {
+        // TASK 1067: refused only when a DRIVING dimension of the mode its label takes here already holds the pair (a reference, or another
+        // mode, is another dimension: it is made); the same mode rule as while it is placed (#core/dim-label.js detectDimMode)
+        const w = placePos || { x: (j1.x + j2.x) / 2, y: (j1.y + j2.y) / 2 };
+        const type = CONSTRAINT_TYPES.DISTANCE;
+        if (heldBy(state, type, { joints: [selectedJoints[0], selectedJoints[1]], dimMode: detectDimMode(j1, j2, w) })) {
             showNotification(
                 'Joints already dimensioned. Click the label to edit existing dimension.',
                 'info'
@@ -226,7 +220,7 @@ export function startDimensionFromSelection(svg, state, wOverride, opts = {}) {
         }
 
         beginDimUndo(state);
-        const res = ConstraintManager.createConstraint(state, CONSTRAINT_TYPES.DISTANCE, {
+        const res = ConstraintManager.createConstraint(state, type, {
             joints: [selectedJoints[0], selectedJoints[1]],
             value: getDist(j1, j2),
             dimMode: 'auto',
@@ -234,8 +228,6 @@ export function startDimensionFromSelection(svg, state, wOverride, opts = {}) {
         }, { autoSolve: false });
         const c = (res && typeof res === 'object') ? res : state.constraints[state.constraints.length - 1];
         if (!c) { endDimUndo(state); return false; }
-
-        const w = placePos || { x: (j1.x + j2.x) / 2, y: (j1.y + j2.y) / 2 };
 
         logDim('create-joints-dim', { id: c.id || '(new)', keepPlacing, placePos: w, keyboardPlaced: !!opts.keyboardPlaced });
 
@@ -566,12 +558,11 @@ function startShapeDimension(svg, state, shape, e, w) {
         let radius = (typeof shape.radius === 'number') ? shape.radius
             : (center && shape.joints && shape.joints.length >= 2 ? getDist(center, sceneJoints(state.joints).get(shape.joints[1])) : 0);
         
-        const alreadyHasDriving = hasDrivingDistanceForShape(state, shape.id);
-
-        const res = ConstraintManager.createConstraint(state, CONSTRAINT_TYPES.DISTANCE, {
-            ...radialDimensionParams(shape, radius),
-            isDriven: alreadyHasDriving
-        });
+        // TASK 1067: a radius a DRIVING one already holds (the type's rule; a reference radius never blocks it) is asked as a reference, the
+        // duplicate test's case (DISTANCE_TYPE.same): nothing is added and the existing one is re-offered, as before
+        const radial = radialDimensionParams(shape, radius);
+        const type = CONSTRAINT_TYPES.DISTANCE;
+        const res = ConstraintManager.createConstraint(state, type, { ...radial, isDriven: !!heldBy(state, type, radial) });
         
         const c = (res && typeof res === 'object') ? res : state.constraints[state.constraints.length - 1];
         if (!c) { endDimUndo(state); return false; }
@@ -641,10 +632,8 @@ function lineLineDimension(svg, state, s1, s2, e, w) {
         return true;
     }
 
-    // Check if an existing constraint already exists between these two lines
-    let existing = state.constraints.find(c => c && c.type === type && c.shapes && 
-        ((c.shapes[0] === s1.id && c.shapes[1] === s2.id) || (c.shapes[0] === s2.id && c.shapes[1] === s1.id))
-    );
+    // TASK 1067: a DRIVING dimension that already holds these two lines (the type's rule) is re-offered; a reference does not block a new one
+    let existing = heldBy(state, type, { shapes: [s1.id, s2.id] });
 
     if (existing) {
         logDim('recover-existing-constraint', { type, s1: s1.id, s2: s2.id });

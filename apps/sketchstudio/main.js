@@ -1,7 +1,7 @@
 import { dbg } from '#core/debug.js';
 import { DEFAULT_VIEW } from '#core/constants.js';
 import { createSketchState } from '#core/sketch-state.js';
-import { setupInput, showDimInput, sketchHistory } from '#ui/input-manager.js';
+import { setupInput, sketchHistory } from '#ui/input-manager.js';
 import { createHistoryRouter } from '#ui/history-control.js'; // TASK 618
 import { mountAppFooter } from '#ui/app-footer.js'; // TASK 618/619: Undo / Redo / Delete / Clear sketch (left), Recenter (right) in the footer
 import { fitToDrawing } from '#ui/input-handlers/pan-zoom.js'; // TASK 494: frame a restored drawing
@@ -225,14 +225,6 @@ if(!svg){
 } else {
   initApp();
 }
-
-// Setup dimension edit handler
-window.__dimEditHandler = (cIdx) => {
-  const constraint = state.constraints[cIdx];
-  if(constraint && constraint.type === 'distance'){
-    showDimInput(svg, state, constraint);
-  }
-};
 
 // Render loop: solve → draw
 function loop(){

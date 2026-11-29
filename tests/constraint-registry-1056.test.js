@@ -422,8 +422,6 @@ const KEEP = {
   'packages/core/symmetric.js': { symmetric: 6, why: 'the entry (its type, its record: two forms) and transferMirrorPairs (its trimEnds: a mirror pair -> the line form)' },
   'packages/core/offset.js': { offset: 8, why: "the entry (its type, its label: the type id) and the module's own record readers (offsetConstraintRecord, findUndimensionedOffsetPair, undimensionOffset, restoreOffsetDimension, offsetsAfterDelete, offsetRelations)" },
   'packages/core/pattern.js': { circularPattern: 20, rectangularPattern: 3, why: "the two entries (their types) and the pattern family's own math (a circular pattern has a centre, a rectangular one directions: its record, slots, transform, operands, rows, handles, delete rule), PATTERN_TYPES; TASK 1066: ownValues (a record's own values group: its record's names and its new values' naming; the undo labels moved into the entries' values)" },
-  'packages/core/constants.js': { parallel: 1, polygon: 1, perpendicular: 1, collinear: 1, horizontal: 1, vertical: 1, coincident: 1, equal: 1, midpoint: 1, pointOnLine: 1, tangent: 1,
-    symmetric: 1, offset: 1, circularPattern: 1, rectangularPattern: 1, why: 'CONSTRAINT_COLORS (read by nothing: phase 2f removes it)' },
   // cross-type rules and heuristics (phase 2f)
   'packages/core/constraint-manager.js': { parallel: 6, perpendicular: 6, horizontal: 12, vertical: 12, coincident: 2, equal: 1, midpoint: 1,
     why: `the math pre-check (_mathPreCheck: parallel vs perpendicular / angle, H vs V, a coincident chain to a fixed point, an equal of two shapes with conflicting driving dimensions, a midpoint of fixed points; ${REL}) and the makers addHorizontal / addVertical / addPerpendicular / addHorizontalOrVertical` },
@@ -437,7 +435,6 @@ const KEEP = {
   // joint of a 3+ joint record): one cluster reader is a behaviour decision (phase 2f), not a facet of one constraint
   'packages/core/solver/engine.js': { coincident: 1, tangent: 1, why: "the coincidence relation: the solver packs a coincident cluster as one unknown (_pack); the FILLET structure: the drag guard of a fillet arc's tangent ends (_keepsFillets reads the fillet's line-arc tangents)" },
   'packages/core/joints.js': { coincident: 1, why: 'the coincidence relation: getCoincidentJoints' },
-  'packages/core/geometry.js': { coincident: 1, why: 'the coincidence relation: isCoincidentConstraint (imported by the renderer, called by nothing)' },
   'packages/core/loop-finder.js': { coincident: 1, why: 'the coincidence relation: the loop finder joins coincident ends' },
   // TASK 1060: the FILLET structure (the records applyFillet MAKES: V held on each leg by a point-on-line, one tangent per leg, an equal between two
   // fillet arcs), read back by the fillet feature and its guards: a maker reading its own output, like the coincidence relation; phase 2f: one
@@ -477,7 +474,6 @@ const KEEP_1063 = {
   'packages/core/distance.js': { distance: 5, why: "the entry (its type, its record: three forms) and the one-driving-distance-per-edge rule reading the type's own records (heldBy)" },
   'packages/core/angle.js': { angle: 3, why: 'the entry (its type, its record) and measureAngleDimension reading its own record' },
   'packages/core/angle-sector.js': { angle: 2, why: "the angle's sector module: reverseLineInAngleSectors and legacyAngleSector read the angle's own record" },
-  'packages/core/constants.js': { distance: 1, angle: 1, why: 'CONSTRAINT_COLORS (read by nothing: phase 2f removes it)' },
   'packages/core/constraint-manager.js': { distance: 6, angle: 1, why: `the math pre-check: a distance of fixed joints, a second driving radius, a conflicting distance on the pair, the triangle rule, an equal's driving dimensions, the angle vs parallel / perpendicular / H / V (${REL})` },
   'packages/core/constraint-status.js': { distance: 5, why: "the DOF heuristic's distance / radius reductions (phase 2f)" },
   'packages/core/creation-placement.js': { distance: 6, angle: 1, why: 'creation placement: placementKey (dim-* groups) and the hold classes (a radius dimension holds its circle), the temporary radius distances of a giving-way solve (a maker) (phase 2f)' },
@@ -488,7 +484,6 @@ const KEEP_1063 = {
   'packages/ui/input-handlers/dimension-tool.js': { distance: 13, angle: 2, why: `the Dimension TOOL: its picks create the dimension, and it reads its OWN making (the pending dimension's form while it is placed: a pair's length, a radius) and what it would make again (a pair / a shape that already has one: its notice and its reference; ${DIM2}: part 3)` },
   'packages/ui/template-picker.js': { distance: 1, angle: 1, why: "the template PREVIEW: a second renderer of a template recipe's dimensions (templates.js makes distances and angles only), drawn by its own lane rule from the distance's own forms (a gap between two lines, a joint pair, a radius): one dimension drawing for both renderers is a visible change (2f / an owner ruling)" },
   'packages/core/templates.js': { distance: 4, why: `maker: the template recipe's dimensions and their label lanes (${DIM2})` },
-  'apps/sketchstudio/main.js': { distance: 1, why: "window.__dimEditHandler: a hidden global no code calls (TASK 1065 found it: reported, its removal is the owner's call)" },
   'packages/core/tool-ops.js': { distance: 5, angle: 1, why: "maker: the headless Dimension tool's picks create the dimension (and read whether a shape has one)" },
   'packages/core/slot.js': { distance: 1, why: "maker: the slot's typed width dimension" },
   'packages/ui/input-handlers/arc-tool.js': { distance: 2, why: "maker: the Arc tool's typed radius / chord" },

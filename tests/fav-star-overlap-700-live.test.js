@@ -4,6 +4,7 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
 import { launchBrowser, sleep } from './helpers/cdp-browser.js';
+import { touchGestures } from './helpers/touch-gestures.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 
 await (async () => {
@@ -31,7 +32,7 @@ await (async () => {
     }
     return out;
   })()`);
-  const T = (type, pts) => send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p, i) => ({ x: p.x, y: p.y, id: i, radiusX: 1, radiusY: 1, force: 1 })) });
+  const finger = touchGestures(send, { id: 0 }); // TASK 1064: a finger gesture is sent whole (tests/helpers/touch-gestures.js)
   const checkViewport = async (label, touch) => {
     await navigate(url, 10000);
     await resetBufferLive(cdp);
@@ -50,7 +51,7 @@ await (async () => {
     const id = await evalJs(`document.querySelector('.sk-tp-item').dataset.template`);
     const sel = `.sk-tp-star[data-template="${id}"]`;
     const c = await evalJs(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; })()`);
-    if (touch) { await T('touchStart', [c]); await sleep(40); await T('touchEnd', []); }
+    if (touch) { await finger.tap(c, 40); }
     else { await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: c.x, y: c.y, button: 'left', buttons: 1, clickCount: 1 }); await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: c.x, y: c.y, button: 'left', buttons: 0, clickCount: 1 }); }
     await waitFor(`document.querySelector(${JSON.stringify(sel)}).getAttribute('aria-pressed') === 'true'`, label + ' star toggles on');
     await shot(`${label}-rounded-rectangle.png`, '.sk-tp-item[data-template="rounded-rectangle"]');

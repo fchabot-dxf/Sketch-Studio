@@ -19,6 +19,7 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
 import { launchBrowser, sleep, sendRealKey } from './cdp-browser.js';
+import { touchGestures } from './touch-gestures.js';
 import { runHostShow } from './host-show.js';
 import { installFakeDriveSession } from './fake-drive-session.js';
 import { resetBufferLive } from './reset-buffer.js';
@@ -40,12 +41,13 @@ export async function runTransformLive(host, phase) {
   const phone = phase === 'phone';
   const mouse = (type, x, y, buttons, modifiers = 0) => send('Input.dispatchMouseEvent', { type, x: Math.round(x), y: Math.round(y), modifiers, button: type === 'mouseMoved' && !buttons ? 'none' : 'left', buttons, clickCount: type === 'mouseMoved' ? 0 : 1 });
   const T = (type, pts) => send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p, i) => ({ x: Math.round(p.x), y: Math.round(p.y), id: p.id || i + 1, radiusX: 1, radiusY: 1, force: 1 })) });
+  const finger = touchGestures(send, { round: true }); // TASK 1064: a finger gesture is sent whole (tests/helpers/touch-gestures.js)
   const click = async (p) => { await mouse('mouseMoved', p.x, p.y, 0); await sleep(50); await mouse('mousePressed', p.x, p.y, 1); await sleep(40); await mouse('mouseReleased', p.x, p.y, 0); await sleep(350); };
-  const tap = async (p) => { await T('touchStart', [p]); await sleep(70); await T('touchEnd', []); await sleep(400); };
+  const tap = async (p) => { await finger.tap(p, 70); await sleep(400); };
   const press = (p) => (phone ? tap(p) : click(p));
   // a drag from a to b; `beforeRelease` runs with the pointer still down at b (a screenshot of the live readout)
   const drag = async (a, b, steps = 12, beforeRelease = null) => {
-    if (phone) { await T('touchStart', [a]); await sleep(60); for (let i = 1; i <= steps; i++) { await T('touchMove', [{ x: a.x + (b.x - a.x) * i / steps, y: a.y + (b.y - a.y) * i / steps }]); await sleep(30); } await sleep(80); if (beforeRelease) await beforeRelease(); await T('touchEnd', []); await sleep(400); return; }
+    if (phone) { await finger.drag(a, b, { steps, pressMs: 60, stepMs: 30, endMs: 80, beforeLift: beforeRelease }); await sleep(400); return; }
     await mouse('mouseMoved', a.x, a.y, 0); await sleep(50); await mouse('mousePressed', a.x, a.y, 1); await sleep(50);
     for (let i = 1; i <= steps; i++) { await mouse('mouseMoved', a.x + (b.x - a.x) * i / steps, a.y + (b.y - a.y) * i / steps, 1); await sleep(30); }
     await sleep(80); if (beforeRelease) await beforeRelease(); await mouse('mouseReleased', b.x, b.y, 0); await sleep(400);
@@ -215,12 +217,12 @@ export async function runTransformLive(host, phase) {
     out.red = await boxes();
     assert.deepStrictEqual(out.red[0].locks, { sizeAngle: 'on', full: 'on' }, `${name}: the red padlock is on (Full lock implies size & angle)`);
     const f0 = await lines(), fm = await member();
-    if (phone) { await T('touchStart', [fm]); await sleep(60); for (let i = 1; i <= 10; i++) { await T('touchMove', [{ x: fm.x + 4 * i, y: fm.y + 3 * i }]); await sleep(30); } await sleep(150); }
+    if (phone) await finger.drag(fm, { x: fm.x + 40, y: fm.y + 30 }, { steps: 10, pressMs: 60, stepMs: 30, endMs: 150, lift: false }); // the finger stays down: lifted below
     else { await mouse('mouseMoved', fm.x, fm.y, 0); await sleep(50); await mouse('mousePressed', fm.x, fm.y, 1); await sleep(40); for (let i = 1; i <= 10; i++) { await mouse('mouseMoved', fm.x + 4 * i, fm.y + 3 * i, 1); await sleep(30); } await sleep(150); }
     out.redTip = await tipText();
     out.redTipInside = await tipInside();
     out.redShot = await shot(`${name}-8-red-lock-drag-refused.png`, await boxClip(110));
-    if (phone) await T('touchEnd', []); else await mouse('mouseReleased', fm.x + 40, fm.y + 30, 0);
+    if (phone) await finger.lift(); else await mouse('mouseReleased', fm.x + 40, fm.y + 30, 0);
     await sleep(600);
     assert.deepStrictEqual(await lines(), f0, `${name}: with Full lock a drag moves nothing`);
     assert.ok(/has Full lock on: unlock it \(red padlock\) to move/.test(out.redTip || ''), `${name}: the reason shows at the box: ${out.redTip}`);
@@ -231,7 +233,7 @@ export async function runTransformLive(host, phase) {
       await mouse('mouseMoved', mp.x, mp.y, 0); await sleep(40);
       await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: Math.round(mp.x), y: Math.round(mp.y), button: 'right', buttons: 2, clickCount: 1 }); await sleep(40);
       await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: Math.round(mp.x), y: Math.round(mp.y), button: 'right', buttons: 0, clickCount: 1 }); await sleep(400);
-    } else { const mp = await member(); await T('touchStart', [mp]); await sleep(900); await T('touchEnd', []); await sleep(400); }
+    } else { const mp = await member(); await finger.longPress(mp, { holdMs: 900 }); await sleep(400); }
     out.menu = await evalJs(`[...document.querySelectorAll('.sk-context-menu .sk-context-item')].filter((r) => /grp-lock/.test(r.dataset.id)).map((r) => [r.dataset.id, r.getAttribute('aria-checked'), r.getAttribute('aria-disabled') || 'false', Math.round(r.getBoundingClientRect().height)])`);
     assert.deepStrictEqual(out.menu.map((m) => m.slice(0, 3)), [['grp-lock-size', 'true', 'true'], ['grp-lock-full', 'true', 'false']], `${name}: the menu shows both locks on (size & angle held by Full lock): ${JSON.stringify(out.menu)}`);
     if (phone) assert.ok(out.menu.every((m) => m[3] >= 44), `${name}: the hold menu's lock rows are >= 44 px`);

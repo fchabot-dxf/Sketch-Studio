@@ -14,6 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launchBrowser, sleep, sendRealKey } from './helpers/cdp-browser.js';
+import { touchGestures } from './helpers/touch-gestures.js';
 import { installFakeDriveSession } from './helpers/fake-drive-session.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 import { pressRibbonTool } from './helpers/ribbon-tool.js';
@@ -29,14 +30,14 @@ async function run({ width, height, tag }) {
   if (!cdp) { console.log('skipped: no headless Edge/Chrome binary installed'); process.exit(0); }
   const { port, send, evalJs, waitForApp, navigate, close, flushAutosave } = cdp;
   const mouse = async (type, p) => send('Input.dispatchMouseEvent', { type, x: Math.round(p.x), y: Math.round(p.y), button: type === 'mouseMoved' ? 'none' : 'left', buttons: type === 'mousePressed' || p.held ? 1 : 0, clickCount: type === 'mouseMoved' ? 0 : 1 });
-  const touch = async (type, p) => send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: Math.round(p.x), y: Math.round(p.y), id: 1, radiusX: 1, radiusY: 1, force: 1 }] });
+  const finger = touchGestures(send, { round: true }); // TASK 1064: a finger gesture is sent whole (tests/helpers/touch-gestures.js)
   const tap = async (p) => {
-    if (isPhone) { await touch('touchStart', p); await sleep(60); await touch('touchEnd', p); }
+    if (isPhone) { await finger.tap(p, 60); }
     else { await mouse('mouseMoved', p); await sleep(50); await mouse('mousePressed', p); await sleep(40); await mouse('mouseReleased', p); }
     await sleep(250);
   };
   const drag = async (a, b, steps = 12) => {
-    if (isPhone) { await touch('touchStart', a); await sleep(40); for (let i = 1; i <= steps; i++) { await touch('touchMove', { x: a.x + (b.x - a.x) * i / steps, y: a.y + (b.y - a.y) * i / steps }); await sleep(30); } await touch('touchEnd', b); }
+    if (isPhone) { await finger.drag(a, b, { steps, pressMs: 40, stepMs: 30 }); }
     else { await mouse('mouseMoved', a); await sleep(40); await mouse('mousePressed', a); for (let i = 1; i <= steps; i++) { await mouse('mouseMoved', { x: a.x + (b.x - a.x) * i / steps, y: a.y + (b.y - a.y) * i / steps, held: true }); await sleep(30); } await mouse('mouseReleased', b); }
     await sleep(300);
   };
@@ -169,7 +170,7 @@ async function run({ width, height, tag }) {
 
     // 6. the point's menu (desktop: right click; phone: touch and hold): "Delete Coincident" (Fusion, owner-checked) unjoins the spot in ONE step:
     //    the 2 non-owner curves get their own points and the glued line's coincident goes
-    if (isPhone) { await touch('touchStart', corner); await sleep(650); await touch('touchEnd', corner); await sleep(300); }
+    if (isPhone) { await finger.longPress(corner, { holdMs: 650 }); await sleep(300); }
     else { await mouse('mouseMoved', corner); await sleep(60); await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: corner.x, y: corner.y, button: 'right', buttons: 2, clickCount: 1 }); await sleep(40); await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: corner.x, y: corner.y, button: 'right', buttons: 0, clickCount: 1 }); await sleep(300); }
     const item = await evalJs(`(() => { const e = document.querySelector('.sk-context-menu .sk-context-item[data-id="geo-delete-coincident"]'); if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, text: e.textContent.trim() }; })()`);
     check(!!item && /Delete Coincident/.test(item.text), `[${tag}] the corner's menu offers "Delete Coincident" (${item && item.text})`);

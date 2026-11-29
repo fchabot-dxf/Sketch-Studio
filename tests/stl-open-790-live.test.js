@@ -21,6 +21,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { launchBrowser, sleep } from './helpers/cdp-browser.js';
+import { touchGestures } from './helpers/touch-gestures.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 import { CREATE_NAMED_DESIGN } from './helpers/named-design.js';
 import { installFakeDriveSession } from './helpers/fake-drive-session.js'; // a named design lives in the (fake, in-memory) Drive, as for a signed-in user
@@ -60,8 +61,8 @@ const shot = async (name, sels = null) => {
 let touch = false;
 const press = async (x, y) => {
   if (touch) {
-    const T = (type, pts) => send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p) => ({ x: p.x, y: p.y, id: 0, radiusX: 1, radiusY: 1, force: 1 })) });
-    await T('touchStart', [{ x, y }]); await sleep(40); await T('touchEnd', []); await sleep(350);
+    const finger = touchGestures(send, { id: 0 }); // TASK 1064: a finger gesture is sent whole (tests/helpers/touch-gestures.js)
+    await finger.tap({ x, y }, 40); await sleep(350);
     return;
   }
   await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: 'none', clickCount: 0 });

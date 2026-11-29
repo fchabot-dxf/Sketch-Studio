@@ -7,6 +7,7 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
 import { launchBrowser, sendRealKey, sleep } from './helpers/cdp-browser.js';
+import { touchGestures } from './helpers/touch-gestures.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 
 await (async () => {
@@ -16,9 +17,9 @@ await (async () => {
   const mouseEv = (type, x, y, buttons = 0, clickCount = 1) => send('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' ? 'none' : 'left', buttons, clickCount: type === 'mouseMoved' ? 0 : clickCount });
   const mouse = async (x, y) => { await mouseEv('mouseMoved', x, y); await sleep(30); await mouseEv('mousePressed', x, y, 1); await sleep(30); await mouseEv('mouseReleased', x, y); await sleep(250); };
   const dblclick = async (x, y) => { await mouseEv('mouseMoved', x, y); await sleep(60); for (const n of [1, 2]) { await mouseEv('mousePressed', x, y, 1, n); await sleep(30); await mouseEv('mouseReleased', x, y, 0, n); await sleep(60); } await sleep(400); };
-  const T = (type, pts) => send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p, i) => ({ x: p.x, y: p.y, id: i, radiusX: 1, radiusY: 1, force: 1 })) });
-  const touch = async (x, y) => { await T('touchStart', [{ x, y }]); await sleep(40); await T('touchEnd', []); await sleep(350); };
-  const doubleTap = async (x, y) => { await T('touchStart', [{ x, y }]); await sleep(40); await T('touchEnd', []); await sleep(90); await T('touchStart', [{ x, y }]); await sleep(40); await T('touchEnd', []); await sleep(500); };
+  const finger = touchGestures(send, { id: 0 }); // TASK 1064: a finger gesture is sent whole (tests/helpers/touch-gestures.js)
+  const touch = async (x, y) => { await finger.tap({ x, y }, 40); await sleep(350); };
+  const doubleTap = async (x, y) => { await finger.doubleTap({ x, y }, { holdMs: 40, gapMs: 90 }); await sleep(500); };
   let pointer = mouse, twice = dblclick;
   const key = (k, code, vk, mods = 0, text = '') => sendRealKey(send, k, code, vk, mods, text);
   const SIGN = { ' ': ['Space', 32], '=': ['Equal', 187] };

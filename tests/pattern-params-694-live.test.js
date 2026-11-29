@@ -13,6 +13,7 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
 import { launchBrowser, sendRealKey, sleep } from './helpers/cdp-browser.js';
+import { touchGestures } from './helpers/touch-gestures.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 import { pressRibbonTool } from './helpers/ribbon-tool.js';
 
@@ -26,8 +27,8 @@ await (async () => {
   const W = '.sk-pwin';
   const mouseEv = (type, x, y, buttons = 0, clickCount = 1) => send('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' ? 'none' : 'left', buttons, clickCount: type === 'mouseMoved' ? 0 : clickCount });
   const mouse = async (p) => { await mouseEv('mouseMoved', p.x, p.y); await sleep(40); await mouseEv('mousePressed', p.x, p.y, 1); await sleep(30); await mouseEv('mouseReleased', p.x, p.y); await sleep(300); };
-  const T = (type, pts) => send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p, i) => ({ x: p.x, y: p.y, id: i, radiusX: 1, radiusY: 1, force: 1 })) });
-  const touch = async (p) => { await T('touchStart', [p]); await sleep(50); await T('touchEnd', []); await sleep(400); };
+  const finger = touchGestures(send, { id: 0 }); // TASK 1064: a finger gesture is sent whole (tests/helpers/touch-gestures.js)
+  const touch = async (p) => { await finger.tap(p, 50); await sleep(400); };
   let pointer = mouse;
   const key = (k, code, vk, mods = 0, text = '') => sendRealKey(send, k, code, vk, mods, text);
   const Enter = async () => { await key('Enter', 'Enter', 13, 0, '\r'); await sleep(500); };

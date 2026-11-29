@@ -2,6 +2,7 @@
 // Guards browser-rAF quick-type D-1 ('4'+'5'+Enter -> '45', not '5') and B-7/D-20 mid-placement tool switch across all 4 hosts + phone touch.
 import assert from 'node:assert/strict';
 import { launchBrowser, sleep, sendRealKey } from './helpers/cdp-browser.js';
+import { touchGestures } from './helpers/touch-gestures.js';
 import { installFakeDriveSession } from './helpers/fake-drive-session.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 import { pressRibbonTool } from './helpers/ribbon-tool.js';
@@ -75,9 +76,7 @@ async function mouseClick(cdp, x, y) {
 
 async function touchTap(cdp, x, y) {
   const rx = Math.round(x), ry = Math.round(y);
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: rx, y: ry, id: 1, radiusX: 2, radiusY: 2, force: 1 }] });
-  await sleep(45);
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await touchGestures(cdp.send, { radius: 2 }).tap({ x: rx, y: ry }, 45); // TASK 1064: the lift with the press (tests/helpers/touch-gestures.js)
   await sleep(200);
 }
 

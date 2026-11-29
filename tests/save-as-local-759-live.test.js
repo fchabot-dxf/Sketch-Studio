@@ -14,6 +14,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { launchBrowser, sendRealKey, sleep } from './helpers/cdp-browser.js';
+import { touchGestures } from './helpers/touch-gestures.js';
 import { installFakeDriveSession } from './helpers/fake-drive-session.js';
 import { blockRemote } from './helpers/block-remote.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
@@ -55,8 +56,7 @@ await (async () => {
     let touch = false;
     const click = async (x, y) => {
       if (touch) {
-        await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y, id: 0, radiusX: 1, radiusY: 1, force: 1 }] }); await sleep(40);
-        await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await sleep(250); return;
+        await touchGestures(send, { id: 0 }).tap({ x, y }, 40); await sleep(250); return; // TASK 1064: the lift with the press (tests/helpers/touch-gestures.js)
       }
       await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: 'none', clickCount: 0 }); await sleep(20);
       await send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1 }); await sleep(20);

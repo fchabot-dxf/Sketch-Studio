@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { sleep } from '../../helpers/cdp-browser.js';
+import { touchGestures } from '../../helpers/touch-gestures.js';
 import { resetBufferLive } from '../../helpers/reset-buffer.js';
 
 export const EVID = path.resolve('.evidence/1010');
@@ -55,19 +56,12 @@ export async function mouseDrag(cdp, a, b, steps = 14) {
 }
 export async function touchTap(cdp, x, y) {
   const rx = Math.round(x), ry = Math.round(y);
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: rx, y: ry, id: 1, radiusX: 2, radiusY: 2, force: 1 }] });
-  await sleep(45);
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await touchGestures(cdp.send, { radius: 2 }).tap({ x: rx, y: ry }, 45); // TASK 1064: the lift with the press (tests/helpers/touch-gestures.js)
   await sleep(250);
 }
 export async function touchDrag(cdp, a, b, steps = 12) {
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: Math.round(a.x), y: Math.round(a.y), id: 1, radiusX: 2, radiusY: 2, force: 1 }] });
-  for (let k = 1; k <= steps; k++) {
-    await sleep(18);
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: Math.round(a.x + (b.x - a.x) * k / steps), y: Math.round(a.y + (b.y - a.y) * k / steps), id: 1, radiusX: 2, radiusY: 2, force: 1 }] });
-  }
-  await sleep(25);
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  // TASK 1064: tests/helpers/touch-gestures.js (the press and its first moves out of the hold-still circles in one tick); 18 ms between moves, 25 ms after the last
+  await touchGestures(cdp.send, { radius: 2, round: true }).drag(a, b, { steps, pressMs: 18, stepMs: 18, endMs: 7 });
   await sleep(250);
 }
 

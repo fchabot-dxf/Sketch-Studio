@@ -7,6 +7,7 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
 import { launchBrowser } from './helpers/cdp-browser.js';
+import { touchGestures } from './helpers/touch-gestures.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const EVID = path.join(process.cwd(), '.evidence', '682');
@@ -30,9 +31,7 @@ await (async () => {
     const mouse = (type, x, y, buttons) => send('Input.dispatchMouseEvent', {
       type, x, y, button: type === 'mouseMoved' && !buttons ? 'none' : 'left', buttons, clickCount: type === 'mouseMoved' ? 0 : 1,
     });
-    const T = (type, pts) => send('Input.dispatchTouchEvent', {
-      type, touchPoints: pts.map((p, i) => ({ x: p.x, y: p.y, id: i + 1, radiusX: 1, radiusY: 1, force: 1 })),
-    });
+    const finger = touchGestures(send); // TASK 1064: a finger gesture is sent whole (tests/helpers/touch-gestures.js)
     const pointers = {
       mouse: {
         move: async (p) => { await mouse('mouseMoved', p.x, p.y, 0); await sleep(60); },
@@ -48,14 +47,9 @@ await (async () => {
         },
       },
       touch: {
-        tap: async (p) => { await T('touchStart', [p]); await sleep(50); await T('touchEnd', []); await sleep(220); },
+        tap: async (p) => { await finger.tap(p, 50); await sleep(220); },
         drag: async (from, to) => {
-          await T('touchStart', [from]); await sleep(40);
-          for (let i = 1; i <= 5; i++) {
-            await T('touchMove', [{ x: from.x + (to.x - from.x) * i / 5, y: from.y + (to.y - from.y) * i / 5 }]);
-            await sleep(25);
-          }
-          await T('touchEnd', []); await sleep(220);
+          await finger.drag(from, to, { steps: 5, pressMs: 40, stepMs: 25 }); await sleep(220);
         },
       },
     };

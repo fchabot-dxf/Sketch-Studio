@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { launchBrowser } from './helpers/cdp-browser.js';
+import { touchGestures } from './helpers/touch-gestures.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -152,7 +153,7 @@ await (async () => {
     // ---- (6) phone width, touch: the panel is a drawer that fits (SketchStudio, Shaper, Trace), a held finger drags a name, a swipe does not, a still hold opens the menu
     await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
     await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
-    const T = (type, pts) => send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p, i) => ({ x: p.x, y: p.y, id: p.id ?? i, radiusX: 1, radiusY: 1, force: 1 })) });
+    const finger = touchGestures(send, { id: 0 }); // TASK 1064: a finger gesture is sent whole (tests/helpers/touch-gestures.js)
     const phone = {};
     for (const h of [hosts[0], hosts[1], hosts[3]]) {
       await cdp.navigate(`http://127.0.0.1:${port}${h.url}`, 8000);
@@ -161,7 +162,7 @@ await (async () => {
       const toggle = await center('.sk-browser-corner-btn'); assert(toggle, h.name + ': the Sketches button is on the phone screen');
       // every host (Shaper too, since task 581): the real button is inside the screen and a real touch tap shows the floating card
       assert(toggle.x > 0 && toggle.x < 390 && toggle.y > 0 && toggle.y < 844, h.name + ': the Sketches button is inside the viewport: ' + JSON.stringify(toggle));
-      await T('touchStart', [toggle]); await sleep(40); await T('touchEnd', []);
+      await finger.tap(toggle, 40);
       await sleep(500);
       const fit = await evalJs(`(() => { const p = document.querySelector('.sk-browser'); const r = p.getBoundingClientRect(); return { left: r.left, right: r.right, width: r.width, vw: window.innerWidth, scrollW: document.documentElement.scrollWidth, open: p.classList.contains('sk-browser-open') }; })()`);
       assert(fit.open && fit.left >= 0 && fit.right <= fit.vw + 0.5 && fit.scrollW <= fit.vw + 1, h.name + ': the floating card opens and fits the 390 px screen without page scroll: ' + JSON.stringify(fit));
@@ -171,13 +172,13 @@ await (async () => {
         await waitForApp('design-canvas');
         await state(seed); await sleep(600);
         const nameP = await center(head('sketch-3') + ' .sk-sketch-name'); const topP = await rectOf('.sk-sketch-node[data-sketch-id="sketch-1"]');
-        await T('touchStart', [nameP]); await sleep(60); await T('touchMove', [{ x: nameP.x, y: nameP.y - 30 }]); await sleep(60); await T('touchMove', [{ x: nameP.x, y: topP.top + 3 }]); await sleep(60); await T('touchEnd', []); await sleep(400);
+        await finger.drag(nameP, null, { path: [{ x: nameP.x, y: nameP.y - 30 }, { x: nameP.x, y: topP.top + 3 }], pressMs: 60, stepMs: 60 }); await sleep(400); // TASK 1064: the swipe's press and first move in one tick (never a hold)
         assert.deepStrictEqual(await order(), ['sketch-1', 'sketch-2', 'sketch-3'], 'a quick swipe over a name does not reorder (it scrolls)');
-        await T('touchStart', [nameP]); await sleep(380); await T('touchMove', [{ x: nameP.x, y: nameP.y - 20 }]); await sleep(60); await T('touchMove', [{ x: nameP.x, y: topP.top + 3 }]); await sleep(80); await T('touchEnd', []); await sleep(500);
+        // a hold past design-info-panel.js DRAG_HOLD_MS (250 ms) and short of long-press.js LONG_PRESS_MS (500 ms: the row menu), then the drag
+        await finger.drag(nameP, null, { path: [{ x: nameP.x, y: nameP.y - 20 }, { x: nameP.x, y: topP.top + 3 }], holdMs: 380, stepMs: 60, endMs: 20 }); await sleep(500);
         assert.deepStrictEqual(await order(), ['sketch-3', 'sketch-1', 'sketch-2'], 'a held finger drags the name: Holes above Outline');
         const nameQ = await center(head('sketch-2') + ' .sk-sketch-name');
-        await T('touchStart', [nameQ]); await sleep(700);
-        const ids = await menuIds(); await T('touchEnd', []); await sleep(250);
+        const ids = await finger.longPress(nameQ, { holdMs: 700, whileHeld: menuIds }); await sleep(250);
         assert.deepStrictEqual(ids, ['sk-lock=Lock', 'sk-only=Show only this sketch', 'sk-rename=Rename', 'sk-delete=Delete'], 'a still hold opens the row menu: ' + JSON.stringify(ids));
       }
     }

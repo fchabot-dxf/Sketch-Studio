@@ -12,6 +12,7 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
 import { launchBrowser, sleep } from './helpers/cdp-browser.js';
+import { touchGestures } from './helpers/touch-gestures.js';
 import { installFakeDriveSession } from './helpers/fake-drive-session.js';
 import { blockRemote } from './helpers/block-remote.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
@@ -52,11 +53,11 @@ try {
   await B.evalJs(`window.__notReloaded = 'B'`);
   await B.waitFor(`${S}.then((s) => s.get('ANGLE_PRECISION') === 2)`, 'the phone took the desktop\'s Angle precision from Drive at its start', 10000);
   assert.strictEqual(await B.evalJs(`${S}.then((s) => s.get('DOC_UNIT'))`), 'mm', 'the phone (SketchStudio) keeps its own mm default');
-  const T = (type, pts) => B.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p, i) => ({ x: p.x, y: p.y, id: i, radiusX: 1, radiusY: 1, force: 1 })) });
+  const finger = touchGestures(B.send, { id: 0 }); // TASK 1064: a finger gesture is sent whole (tests/helpers/touch-gestures.js)
   const tapEl = async (sel) => {
     const c = await B.evalJs(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(); const x = Math.round(r.left + r.width / 2), y = Math.round(r.top + r.height / 2), hit = document.elementFromPoint(x, y); return { x, y, onTop: !!hit && (hit === e || e.contains(hit)) }; })()`);
     assert.ok(c && c.onTop, sel + ' is on the phone screen and not covered');
-    await T('touchStart', [c]); await sleep(40); await T('touchEnd', []); await sleep(300);
+    await finger.tap(c, 40); await sleep(300);
   };
   const statusOf = (page) => page.evalJs(`(() => { const r = document.querySelector('.sk-style-panel .sk-style-sync'); if (!r) return null; const b = r.querySelector('[data-action="sync-now"]'); return { state: r.dataset.syncState, text: r.querySelector('.sk-style-sync-text').textContent, syncNow: !b.hidden }; })()`);
   const waitState = (page, state, what, ms = 10000) => page.waitFor(`(() => { const r = document.querySelector('.sk-style-panel .sk-style-sync'); return !!r && r.dataset.syncState === ${JSON.stringify(state)}; })()`, what, ms);

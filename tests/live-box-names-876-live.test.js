@@ -10,6 +10,7 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
 import { launchBrowser, sleep, sendRealKey } from './helpers/cdp-browser.js';
+import { touchGestures } from './helpers/touch-gestures.js';
 import { pressRibbonTool } from './helpers/ribbon-tool.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 
@@ -29,8 +30,7 @@ const failed = [];
 try {
   const mouseEv = (type, x, y, buttons = 0, clickCount = 1) =>
     send('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' && !buttons ? 'none' : 'left', buttons, clickCount: type === 'mouseMoved' ? 0 : clickCount });
-  const T = (type, pts) =>
-    send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p, i) => ({ x: p.x, y: p.y, id: i + 1, radiusX: 1, radiusY: 1, force: 1 })) });
+  const finger = touchGestures(send); // TASK 1064: a finger gesture is sent whole (tests/helpers/touch-gestures.js)
   const POINTERS = {
     mouse: {
       tap: async (p) => { await mouseEv('mouseMoved', p.x, p.y); await sleep(60); await mouseEv('mousePressed', p.x, p.y, 1); await sleep(40); await mouseEv('mouseReleased', p.x, p.y); await sleep(250); },
@@ -38,8 +38,8 @@ try {
       away: (p) => mouseEv('mouseMoved', p.x, p.y),
     },
     touch: {
-      tap: async (p) => { await T('touchStart', [p]); await sleep(50); await T('touchEnd', []); await sleep(350); },
-      twice: async (p) => { await T('touchStart', [p]); await sleep(40); await T('touchEnd', []); await sleep(90); await T('touchStart', [p]); await sleep(40); await T('touchEnd', []); await sleep(500); },
+      tap: async (p) => { await finger.tap(p, 50); await sleep(350); },
+      twice: async (p) => { await finger.doubleTap(p, { holdMs: 40, gapMs: 90 }); await sleep(500); },
       away: async () => {},
     },
   };

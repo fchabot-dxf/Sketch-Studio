@@ -14,6 +14,7 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
 import { launchBrowser, sleep, sendRealKey } from './helpers/cdp-browser.js';
+import { touchGestures } from './helpers/touch-gestures.js';
 import { installFakeDriveSession } from './helpers/fake-drive-session.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 import { pressRibbonTool } from './helpers/ribbon-tool.js';
@@ -33,9 +34,10 @@ async function run({ width, height, tag }) {
   const { port, send, evalJs, waitFor, waitForApp, navigate, close } = cdp;
   const mouse = (type, p, button = 'left', buttons) => send('Input.dispatchMouseEvent', { type, x: Math.round(p.x), y: Math.round(p.y), button: type === 'mouseMoved' && buttons === undefined ? 'none' : button,
     buttons: buttons !== undefined ? buttons : type === 'mousePressed' ? ({ left: 1, right: 2, middle: 4 })[button] : 0, clickCount: type === 'mouseMoved' ? 0 : 1 });
+  const finger = touchGestures(send, { round: true }); // TASK 1064: a finger gesture is sent whole (tests/helpers/touch-gestures.js)
   const touches = (type, pts) => send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p) => ({ x: Math.round(p.x), y: Math.round(p.y), id: p.id, radiusX: 1, radiusY: 1, force: 1 })) });
   const tap = async (p) => {
-    if (isPhone) { await touches('touchStart', [{ ...p, id: 1 }]); await sleep(60); await touches('touchEnd', []); }
+    if (isPhone) { await finger.tap(p, 60); }
     else { await mouse('mouseMoved', p); await sleep(40); await mouse('mousePressed', p); await sleep(40); await mouse('mouseReleased', p); }
     await sleep(200);
   };

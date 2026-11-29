@@ -8,6 +8,7 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
 import { launchBrowser, sleep, sendRealKey } from './helpers/cdp-browser.js';
+import { touchGestures } from './helpers/touch-gestures.js';
 import { pressRibbonTool } from './helpers/ribbon-tool.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 
@@ -20,8 +21,7 @@ await (async () => {
   try {
     const mouse = (type, x, y, buttons = 0, clickCount) =>
       send('Input.dispatchMouseEvent', { type, x, y, button: (type === 'mouseMoved' && !buttons) ? 'none' : 'left', buttons, clickCount: clickCount != null ? clickCount : (type === 'mouseMoved' ? 0 : 1) });
-    const touch = (type, pts) =>
-      send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p, i) => ({ x: p.x, y: p.y, id: i + 1, radiusX: 1, radiusY: 1, force: 1 })) });
+    const finger = touchGestures(send); // TASK 1064: a finger gesture is sent whole (tests/helpers/touch-gestures.js)
     const key = async (k, code, vk, mods = 0, text = '') => { await sendRealKey(send, k, code, vk, mods, text); await sleep(150); };
     const insertText = async (text) => { await send('Input.insertText', { text }); await sleep(150); };
     const rectOf = (sel) => evalJs(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e || e.classList.contains('hidden')) return null; const r = e.getBoundingClientRect(); return r.width ? { l: Math.round(r.left), t: Math.round(r.top), r: Math.round(r.right), b: Math.round(r.bottom), w: Math.round(r.width), h: Math.round(r.height) } : null; })()`);
@@ -56,10 +56,10 @@ await (async () => {
       await sleep(400);
 
       const tap = ph.mobile
-        ? async (p) => { await touch('touchStart', [p]); await sleep(50); await touch('touchEnd', []); await sleep(300); }
+        ? async (p) => { await finger.tap(p, 50); await sleep(300); }
         : async (p) => { await mouse('mouseMoved', p.x, p.y); await sleep(50); await mouse('mousePressed', p.x, p.y, 1); await sleep(40); await mouse('mouseReleased', p.x, p.y); await sleep(250); };
       const dbltap = ph.mobile
-        ? async (p) => { await touch('touchStart', [p]); await sleep(40); await touch('touchEnd', []); await sleep(80); await touch('touchStart', [p]); await sleep(40); await touch('touchEnd', []); await sleep(400); }
+        ? async (p) => { await finger.doubleTap(p, { holdMs: 40, gapMs: 80 }); await sleep(400); }
         : async (p) => { await mouse('mouseMoved', p.x, p.y); await sleep(60); for (const n of [1, 2]) { await mouse('mousePressed', p.x, p.y, 1, n); await sleep(30); await mouse('mouseReleased', p.x, p.y, 0, n); await sleep(60); } await sleep(350); };
 
       const cr = await evalJs(`(() => { const r = document.getElementById('svgCanvas').getBoundingClientRect(); return { l: r.left, t: r.top, w: r.width, h: r.height }; })()`);

@@ -8,6 +8,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import assert from 'node:assert';
 import { launchBrowser, sleep, sendRealKey } from './helpers/cdp-browser.js';
+import { touchGestures } from './helpers/touch-gestures.js';
 import { runHostShow } from './helpers/host-show.js';
 import { installFakeDriveSession } from './helpers/fake-drive-session.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
@@ -22,12 +23,12 @@ const { port, send, evalJs, waitFor, navigate, waitForApp } = cdp;
 let C = '#svgCanvas';
 let phone = false;
 const mouse = (type, x, y, buttons, clickCount = 1, button) => send('Input.dispatchMouseEvent', { type, x: Math.round(x), y: Math.round(y), button: button || (type === 'mouseMoved' && !buttons ? 'none' : 'left'), buttons, clickCount: type === 'mouseMoved' ? 0 : clickCount });
-const T = (type, pts) => send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p, i) => ({ x: Math.round(p.x), y: Math.round(p.y), id: i + 1, radiusX: 1, radiusY: 1, force: 1 })) });
-const tap = async (p, hold = 70) => { await T('touchStart', [p]); await sleep(hold); await T('touchEnd', []); await sleep(450); };
+const finger = touchGestures(send, { round: true }); // TASK 1064: a finger gesture is sent whole (tests/helpers/touch-gestures.js)
+const tap = async (p, hold = 70) => { await finger.tap(p, hold); await sleep(450); };
 const click = async (p) => { await mouse('mouseMoved', p.x, p.y, 0); await sleep(40); await mouse('mousePressed', p.x, p.y, 1); await sleep(40); await mouse('mouseReleased', p.x, p.y, 0); await sleep(300); };
 const press = (p) => (phone ? tap(p) : click(p));
 const menuAt = async (p) => {
-  if (phone) { await T('touchStart', [p]); await sleep(750); await T('touchEnd', []); await sleep(300); return; }
+  if (phone) { await finger.longPress(p, { holdMs: 750 }); await sleep(300); return; }
   await mouse('mouseMoved', p.x, p.y, 0); await sleep(40); await mouse('mousePressed', p.x, p.y, 2, 1, 'right'); await sleep(40); await mouse('mouseReleased', p.x, p.y, 0, 1, 'right'); await sleep(350);
 };
 const key = (k, code, vk, mods = 0) => sendRealKey(send, k, code, vk, mods, '').then(() => sleep(300));

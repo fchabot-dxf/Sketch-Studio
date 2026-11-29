@@ -8,6 +8,7 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
 import { launchBrowser, sleep } from './helpers/cdp-browser.js';
+import { touchGestures } from './helpers/touch-gestures.js';
 import { openOpLive } from './helpers/prepare-open-live.js';
 const EVIDENCE_DIR = path.resolve('.evidence/825');
 fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
@@ -24,9 +25,7 @@ async function phase(label, width, height, touch) {
     }
     const press = async (x, y) => {
       if (touch) {
-        await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y, id: 0, radiusX: 1, radiusY: 1, force: 1 }] });
-        await sleep(40);
-        await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        await touchGestures(send, { id: 0 }).tap({ x, y }, 40); // TASK 1064: the lift with the press (tests/helpers/touch-gestures.js)
       } else {
         await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: 'none', clickCount: 0 });
         await send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1 });

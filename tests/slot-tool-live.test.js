@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launchBrowser, sleep, sendRealKey } from './helpers/cdp-browser.js';
+import { touchGestures } from './helpers/touch-gestures.js';
 
 const WORKTREE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const EVID_DIR = path.join(WORKTREE_ROOT, '.evidence', '673');
@@ -54,9 +55,7 @@ await (async () => {
     };
     const touchTap = async (x, y) => {
       const rx = Math.round(x), ry = Math.round(y);
-      await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: rx, y: ry, id: 1, radiusX: 1, radiusY: 1, force: 1 }] });
-      await sleep(50);
-      await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await touchGestures(send).tap({ x: rx, y: ry }, 50); // TASK 1064: the lift with the press (tests/helpers/touch-gestures.js)
       await sleep(220);
     };
     const typeText = async (str) => {

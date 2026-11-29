@@ -9,6 +9,7 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
 import { launchBrowser, sleep } from './helpers/cdp-browser.js';
+import { touchGestures } from './helpers/touch-gestures.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 import { probe } from './helpers/tooltip-live.js';
 import { previewLive } from './helpers/prepare-open-live.js'; // TASK 817: the open operation's clearing note shows after its Preview (paths generated in the background)
@@ -45,9 +46,9 @@ const shot = async (name, sel = null) => {
   fs.writeFileSync(file, Buffer.from(data, 'base64'));
   console.log('screenshot ' + file);
 };
-const T = (type, pts) => send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p, i) => ({ x: p.x, y: p.y, id: i, radiusX: 1, radiusY: 1, force: 1 })) });
+const finger = touchGestures(send, { id: 0 }); // TASK 1064: a finger gesture is sent whole (tests/helpers/touch-gestures.js)
 const press = async (x, y) => {
-  if (touch) { await T('touchStart', [{ x, y }]); await sleep(40); await T('touchEnd', []); await sleep(350); return; }
+  if (touch) { await finger.tap({ x, y }, 40); await sleep(350); return; }
   await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: 'none', clickCount: 0 });
   await send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1 });
   await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', buttons: 0, clickCount: 1 });

@@ -19,6 +19,7 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
 import { launchBrowser, sleep } from './helpers/cdp-browser.js';
+import { touchGestures } from './helpers/touch-gestures.js';
 import { REVIEW_BUILT, reviewBuilt } from './helpers/review-built.js'; // TASK 880: the 3D build is waited for through lastBuild (no build line on screen)
 
 const EVIDENCE_DIR = path.resolve('.evidence/754/live');
@@ -31,9 +32,9 @@ const { port, send, evalJs, waitFor, waitForApp, navigate, close } = cdp;
 
 let touchMode = false;
 const mouse = (type, x, y, extra = {}) => send('Input.dispatchMouseEvent', { type, x, y, button: 'none', clickCount: 0, ...extra });
-const touch = (type, pts) => send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id, radiusX: 1, radiusY: 1, force: 1 })) });
+const finger = touchGestures(send, { id: 0 }); // TASK 1064: a finger gesture is sent whole (tests/helpers/touch-gestures.js)
 const tap = async (x, y) => {
-  if (touchMode) { await touch('touchStart', [[x, y]]); await sleep(40); await touch('touchEnd', []); await sleep(300); return; }
+  if (touchMode) { await finger.tap({ x, y }, 40); await sleep(300); return; }
   await mouse('mouseMoved', x, y);
   await mouse('mousePressed', x, y, { button: 'left', buttons: 1, clickCount: 1 });
   await mouse('mouseReleased', x, y, { button: 'left', buttons: 0, clickCount: 1 });
@@ -280,9 +281,7 @@ try {
   await setGridMode('lines');
   const pc = await evalJs(`(() => { const r = document.querySelector('#review-canvas-host canvas').getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; })()`);
   const pcam = (await state()).camera;
-  await touch('touchStart', [[pc.x, pc.y]]);
-  for (let i = 1; i <= 8; i++) { await touch('touchMove', [[pc.x - 8 * i, pc.y]]); await sleep(30); }
-  await touch('touchEnd', []); await sleep(300);
+  await finger.drag(pc, { x: pc.x - 64, y: pc.y }, { steps: 8, pressMs: 0, stepMs: 30 }); await sleep(300);
   assert.ok(Math.hypot(...(await state()).camera.map((v, i) => v - pcam[i])) > 1, 'phone: one finger orbits');
   await shot('phone-orbit.png', null);
   await checkMarks('lines', 'phone after a one-finger orbit');

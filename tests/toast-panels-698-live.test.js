@@ -7,6 +7,7 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
 import { launchBrowser, sendRealKey, sleep } from './helpers/cdp-browser.js';
+import { touchGestures } from './helpers/touch-gestures.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 
 const EVID = path.resolve('.evidence/698');
@@ -23,7 +24,7 @@ const hits = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom 
 const R = (r) => ({ left: Math.round(r.left), top: Math.round(r.top), right: Math.round(r.right), bottom: Math.round(r.bottom) });
 let failures = 0;
 const check = (cond, msg) => { if (!cond) { failures++; console.log('FAIL: ' + msg); } else console.log('ok: ' + msg); };
-const T = (type, pts) => send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p, i) => ({ x: p.x, y: p.y, id: i, radiusX: 1, radiusY: 1, force: 1 })) });
+const finger = touchGestures(send, { id: 0 }); // TASK 1064: a finger gesture is sent whole (tests/helpers/touch-gestures.js)
 
 try {
   for (const vp of VIEWPORTS) {
@@ -38,7 +39,7 @@ try {
     await waitFor(`!!document.getElementById('btn-parameters')`, 'footer Parameters button');
     const mouseEv = (type, x, y, buttons = 0) => send('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' ? 'none' : 'left', buttons, clickCount: type === 'mouseMoved' ? 0 : 1 });
     const tap = async (x, y) => {
-      if (vp.touch) { await T('touchStart', [{ x, y }]); await sleep(40); await T('touchEnd', []); await sleep(300); return; }
+      if (vp.touch) { await finger.tap({ x, y }, 40); await sleep(300); return; }
       await mouseEv('mouseMoved', x, y); await sleep(30); await mouseEv('mousePressed', x, y, 1); await sleep(30); await mouseEv('mouseReleased', x, y); await sleep(250);
     };
     const center = (sel, i = 0) => evalJs(`(() => { const e = document.querySelectorAll(${JSON.stringify(sel)})[${i}]; if (!e) return null; e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; })()`);

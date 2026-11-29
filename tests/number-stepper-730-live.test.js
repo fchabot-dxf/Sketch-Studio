@@ -7,6 +7,7 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
 import { launchBrowser, sleep } from './helpers/cdp-browser.js';
+import { touchGestures } from './helpers/touch-gestures.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 import { REVIEW_BUILT } from './helpers/review-built.js'; // TASK 880: the 3D build is waited for through lastBuild (no build line on screen)
 import { showExportSettings } from './helpers/export-actions.js'; // TASK 880: the Export settings are the footer's
@@ -28,10 +29,10 @@ try {
     console.log('screenshot ' + path.join(EVIDENCE_DIR, name));
   };
   let phone = false;
-  const T = (type, pts) => send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p, i) => ({ x: p.x, y: p.y, id: i, radiusX: 1, radiusY: 1, force: 1 })) });
+  const finger = touchGestures(send, { id: 0 }); // TASK 1064: a finger gesture is sent whole (tests/helpers/touch-gestures.js)
   // press(x, y, holdMs): a mouse click (desktop) or a touch tap (phone); a hold keeps the button / finger down for holdMs
   const press = async (x, y, holdMs = 40) => {
-    if (phone) { await T('touchStart', [{ x, y }]); await sleep(holdMs); await T('touchEnd', []); }
+    if (phone) { await (holdMs < 250 ? finger.tap({ x, y }, holdMs) : finger.longPress({ x, y }, { holdMs })); } // a hold (the stepper's repeat) is a long press: a stall only makes it longer
     else {
       await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: 'none', clickCount: 0 });
       await send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1 });

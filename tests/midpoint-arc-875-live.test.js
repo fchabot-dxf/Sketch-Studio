@@ -8,6 +8,7 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
 import { launchBrowser, sleep } from './helpers/cdp-browser.js';
+import { touchGestures } from './helpers/touch-gestures.js';
 import { installFakeDriveSession } from './helpers/fake-drive-session.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 import { pressRibbonTool } from './helpers/ribbon-tool.js';
@@ -39,15 +40,15 @@ async function run({ width, height, tag }) {
   const cdp = await launchBrowser({ tag: `875-${tag}`, width, height });
   if (!cdp) { console.log('skipped: no headless Edge/Chrome binary installed'); process.exit(0); }
   const { port, send, evalJs, waitFor, waitForApp, navigate, flushAutosave, close } = cdp;
-  const T = (type, pts) => send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((q, i) => ({ x: Math.round(q.x), y: Math.round(q.y), id: i + 1, radiusX: 1, radiusY: 1, force: 1 })) });
+  const finger = touchGestures(send, { round: true }); // TASK 1064: a finger gesture is sent whole (tests/helpers/touch-gestures.js)
   const M = (type, q, buttons = 0) => send('Input.dispatchMouseEvent', { type, x: Math.round(q.x), y: Math.round(q.y), button: type === 'mouseMoved' && !buttons ? 'none' : 'left', buttons, clickCount: type === 'mouseMoved' ? 0 : 1 });
   const tap = async (q) => {
-    if (isPhone) { await T('touchStart', [q]); await sleep(60); await T('touchEnd', []); }
+    if (isPhone) { await finger.tap(q, 60); }
     else { await M('mouseMoved', q); await sleep(50); await M('mousePressed', q, 1); await sleep(40); await M('mouseReleased', q); }
     await sleep(250);
   };
   const drag = async (pts) => {
-    if (isPhone) { await T('touchStart', [pts[0]]); await sleep(80); for (const q of pts.slice(1)) { await T('touchMove', [q]); await sleep(30); } await T('touchEnd', []); }
+    if (isPhone) { await finger.drag(pts[0], null, { path: pts.slice(1), pressMs: 80, stepMs: 30 }); }
     else { await M('mouseMoved', pts[0]); await sleep(60); await M('mousePressed', pts[0], 1); for (const q of pts.slice(1)) { await M('mouseMoved', q, 1); await sleep(30); } await M('mouseReleased', pts[pts.length - 1]); }
     await sleep(400);
   };

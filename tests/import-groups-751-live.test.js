@@ -22,6 +22,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { launchBrowser, sleep, sendRealKey } from './helpers/cdp-browser.js';
+import { touchGestures } from './helpers/touch-gestures.js';
 import { installFakeDriveSession } from './helpers/fake-drive-session.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 import { pressRibbonTool } from './helpers/ribbon-tool.js';
@@ -51,9 +52,9 @@ const cdp = await launchBrowser({ tag: '751', width: 1280, height: 800 });
 if (!cdp) { console.log('skipped: no headless Edge/Chrome binary installed'); process.exit(0); }
 const { port, send, evalJs, waitFor, navigate, waitForApp, once } = cdp;
 const results = {};
-const T = (type, pts) => send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p, i) => ({ x: Math.round(p.x), y: Math.round(p.y), id: i + 1, radiusX: 1, radiusY: 1, force: 1 })) });
-const tap = async (p, hold = 70) => { await T('touchStart', [p]); await sleep(hold); await T('touchEnd', []); };
-const touchDrag = async (a, b, steps = 14) => { await T('touchStart', [a]); await sleep(60); for (let i = 1; i <= steps; i++) { await T('touchMove', [{ x: a.x + (b.x - a.x) * i / steps, y: a.y + (b.y - a.y) * i / steps }]); await sleep(25); } await sleep(80); await T('touchEnd', []); await sleep(400); };
+const finger = touchGestures(send, { round: true }); // TASK 1064: a finger gesture is sent whole (tests/helpers/touch-gestures.js)
+const tap = async (p, hold = 70) => { await finger.tap(p, hold); };
+const touchDrag = async (a, b, steps = 14) => { await finger.drag(a, b, { steps, pressMs: 60, stepMs: 25, endMs: 80 }); await sleep(400); };
 const mouse = (type, x, y, buttons, clickCount = 1, modifiers = 0) => send('Input.dispatchMouseEvent', { type, x: Math.round(x), y: Math.round(y), modifiers, button: type === 'mouseMoved' && !buttons ? 'none' : 'left', buttons, clickCount: type === 'mouseMoved' ? 0 : clickCount });
 const click = async (p, modifiers = 0) => { await mouse('mouseMoved', p.x, p.y, 0, 0, modifiers); await sleep(60); await mouse('mousePressed', p.x, p.y, 1, 1, modifiers); await sleep(50); await mouse('mouseReleased', p.x, p.y, 0, 1, modifiers); await sleep(650); };
 const dblclick = async (p) => { await mouse('mouseMoved', p.x, p.y, 0); await sleep(60); await mouse('mousePressed', p.x, p.y, 1, 1); await sleep(50); await mouse('mouseReleased', p.x, p.y, 0, 1); await sleep(90); await mouse('mousePressed', p.x, p.y, 1, 2); await sleep(50); await mouse('mouseReleased', p.x, p.y, 0, 2); await sleep(650); };
@@ -106,7 +107,9 @@ try {
     const cases = [];
     for (const [name, off, gap] of [['one tap', null, 0], ['two taps 7 px apart, 180 ms', [5, 5], 180], ['two taps 10 px apart, 220 ms', [6, 8], 220], ['two taps, the second 700 ms later', [3, 2], 700]]) {
       await empty();
-      await tap(at); if (off) { await sleep(gap); await tap({ x: at.x + off[0], y: at.y + off[1] }); }
+      // TASK 1064: a pair meant as a double tap (inside selection-tools.js DOUBLE_CLICK_MS 500) is sent whole; the slow pair stays two taps (a stall only makes it slower)
+      if (off && gap < 500) await finger.doubleTap(at, { holdMs: 70, gapMs: gap, second: { x: at.x + off[0], y: at.y + off[1] } });
+      else { await tap(at); if (off) { await sleep(gap); await tap({ x: at.x + off[0], y: at.y + off[1] }); } }
       await sleep(400);
       const s = await selS();
       cases.push({ name, sel: s });
@@ -117,9 +120,7 @@ try {
     assert.deepStrictEqual(cases[2].sel, ['E1', 'E2', 'E3', 'E4'], 'A. two taps 10 px apart select the chain');
     assert.deepStrictEqual(cases[3].sel, ['E1'], 'A. a slow second tap stays a tap');
     await empty();
-    await T('touchStart', [at]); await sleep(750);
-    const menuN = await evalJs(`document.querySelectorAll('.sk-context-menu').length`);
-    await T('touchEnd', []); await sleep(300);
+    const menuN = await finger.longPress(at, { holdMs: 750, whileHeld: () => evalJs(`document.querySelectorAll('.sk-context-menu').length`) }); await sleep(300);
     console.log('A. touch and hold: menus open = ' + menuN);
     assert.strictEqual(menuN, 1, 'A. touch and hold still opens the context menu');
     await evalJs(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`); await sleep(200);
@@ -322,7 +323,7 @@ try {
     await shot('C2-phone-file-after-move.png', await wordClip());
     p = await onGroupLine('O', 0);
     await sleep(600);
-    await tap(p); await sleep(180); await tap({ x: p.x + 5, y: p.y + 5 }); await sleep(600);
+    await finger.doubleTap(p, { holdMs: 70, gapMs: 180, second: { x: p.x + 5, y: p.y + 5 } }); await sleep(600); // TASK 1064: the double tap sent whole
     assert.deepStrictEqual(await entered(), await groupId('letters'), 'C. a double tap (7 px apart) enters the file');
     const pa = await onGroupLine('A', 0);
     await tap(pa); await sleep(700);
@@ -337,9 +338,7 @@ try {
     await tap(emptyC); await sleep(700);
     assert.strictEqual(await entered(), null, 'C. a tap on empty canvas steps out');
     p = await onGroupLine('O', 0);
-    await T('touchStart', [p]); await sleep(750);
-    const menuN = await evalJs(`document.querySelectorAll('.sk-context-menu').length`);
-    await T('touchEnd', []); await sleep(300);
+    const menuN = await finger.longPress(p, { holdMs: 750, whileHeld: () => evalJs(`document.querySelectorAll('.sk-context-menu').length`) }); await sleep(300);
     assert.strictEqual(menuN, 1, 'C. touch and hold on a grouped letter opens the menu');
     results.C = 'ok';
   }

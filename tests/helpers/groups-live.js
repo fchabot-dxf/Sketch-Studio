@@ -16,6 +16,7 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
 import { launchBrowser, sleep, sendRealKey } from './cdp-browser.js';
+import { touchGestures } from './touch-gestures.js';
 import { installFakeDriveSession } from './fake-drive-session.js';
 import { resetBufferLive } from './reset-buffer.js';
 import { runHostShow } from './host-show.js';
@@ -38,9 +39,9 @@ export async function runGroupsLive(host, phase) {
   const dblclick = async (p) => { await mouse('mouseMoved', p.x, p.y, 0); await sleep(50); await mouse('mousePressed', p.x, p.y, 1, 1); await sleep(40); await mouse('mouseReleased', p.x, p.y, 0, 1); await sleep(90); await mouse('mousePressed', p.x, p.y, 1, 2); await sleep(40); await mouse('mouseReleased', p.x, p.y, 0, 2); await sleep(600); };
   const rightClick = async (p) => { await mouse('mouseMoved', p.x, p.y, 0); await sleep(50); await mouse('mousePressed', p.x, p.y, 2, 1, 0, 'right'); await sleep(40); await mouse('mouseReleased', p.x, p.y, 0, 1, 0, 'right'); await sleep(400); };
   const mouseDrag = async (a, b, steps = 12) => { await mouse('mouseMoved', a.x, a.y, 0); await sleep(50); await mouse('mousePressed', a.x, a.y, 1); await sleep(50); for (let i = 1; i <= steps; i++) { await mouse('mouseMoved', a.x + (b.x - a.x) * i / steps, a.y + (b.y - a.y) * i / steps, 1); await sleep(25); } await sleep(80); await mouse('mouseReleased', b.x, b.y, 0); await sleep(500); };
-  const T = (type, pts) => send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p, i) => ({ x: Math.round(p.x), y: Math.round(p.y), id: i + 1, radiusX: 1, radiusY: 1, force: 1 })) });
-  const tap = async (p, hold = 70) => { await T('touchStart', [p]); await sleep(hold); await T('touchEnd', []); };
-  const touchDrag = async (a, b, steps = 12) => { await T('touchStart', [a]); await sleep(60); for (let i = 1; i <= steps; i++) { await T('touchMove', [{ x: a.x + (b.x - a.x) * i / steps, y: a.y + (b.y - a.y) * i / steps }]); await sleep(25); } await sleep(80); await T('touchEnd', []); await sleep(400); };
+  const finger = touchGestures(send, { round: true }); // TASK 1064: a finger gesture is sent whole (tests/helpers/touch-gestures.js)
+  const tap = async (p, hold = 70) => { await finger.tap(p, hold); };
+  const touchDrag = async (a, b, steps = 12) => { await finger.drag(a, b, { steps, pressMs: 60, stepMs: 25, endMs: 80 }); await sleep(400); };
   const shot = async (name, clip) => { const r = await send('Page.captureScreenshot', { format: 'png', ...(clip ? { clip: { ...clip, scale: 2 } } : {}) }); fs.writeFileSync(path.join(EVID, name), Buffer.from(r.data, 'base64')); return name; };
 
   // what the page draws
@@ -146,7 +147,7 @@ export async function runGroupsLive(host, phase) {
       assert.ok(out.phoneDrag.n === FILE_N && Math.hypot(...out.phoneDrag.v) > 1 && out.phoneDrag.spread < 1e-6, `${host.name} phone: the touch drag moved the file rigidly: ${JSON.stringify(out.phoneDrag)}`);
       w = await where();
       await sleep(600);
-      const dtap = async (p) => { await tap(p); await sleep(180); await tap({ x: p.x + 5, y: p.y + 5 }); await sleep(600); };
+      const dtap = async (p) => { await finger.doubleTap(p, { holdMs: 70, gapMs: 180, second: { x: p.x + 5, y: p.y + 5 } }); await sleep(600); }; // TASK 1064: the double tap sent whole
       await dtap(w.o);
       out.phoneEnteredFile = await lit();
       assert.strictEqual(out.phoneEnteredFile, O_N, `${host.name} phone: a double tap (7 px apart) enters the file: the letter O selected`);
@@ -157,7 +158,7 @@ export async function runGroupsLive(host, phase) {
       await tap(empty(w)); await sleep(600);
       assert.strictEqual(await dimmed(), 0, `${host.name} phone: a tap on empty canvas steps out (back in the file)`);
       await tap(empty(w)); await sleep(600);
-      await T('touchStart', [w.o]); await sleep(750); await T('touchEnd', []); await sleep(300);
+      await finger.longPress(w.o, { holdMs: 750 }); await sleep(300);
       out.phoneMenu = await menuIds();
       const ung = await menuRow('grp-ungroup');
       out.phoneMenuRowH = ung.h;

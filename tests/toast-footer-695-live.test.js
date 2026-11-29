@@ -3,6 +3,7 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
 import { launchBrowser } from './helpers/cdp-browser.js';
+import { touchGestures } from './helpers/touch-gestures.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -115,9 +116,7 @@ try {
       const by = (targetBtn.rect.top + targetBtn.rect.bottom) / 2;
       if (targetBtn.id === 'btn-parameters') {
         if (vp.touch) {
-          await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: bx, y: by, id: 1, radiusX: 1, radiusY: 1, force: 1 }] });
-          await sleep(50);
-          await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+          await touchGestures(send).tap({ x: bx, y: by }, 50); // TASK 1064: the lift with the press (tests/helpers/touch-gestures.js)
         } else {
           await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: bx, y: by, button: 'left', buttons: 1, clickCount: 1 });
           await sleep(40);

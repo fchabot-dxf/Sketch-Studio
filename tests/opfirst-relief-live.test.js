@@ -48,7 +48,10 @@ const measureNow = async () => {
   await evalJs(`import('/packages/core/settings-manager.js').then((m) => { m.default.set('DOC_UNIT', 'mm', { persist: false }); })`);
   await stage('prepare');
   await waitFor(`document.querySelectorAll('#prepare-ops .ops-row').length > 0`, 'the Operations list rows');
-  await sleep(300);
+  // TASK 1053: the rows' levels and depths come from the derivation, made in the BACKGROUND (op-paths.js, TASK 817): until it is back a row reads
+  // "Roughing · depth unset / 1 shape". The list is read once nothing is generating after its repaint (a result's repaint is a setTimeout 0: prepare-stage.js
+  // onPathsChange), not after 300 ms: on a loaded PC the worker was still deriving and the rows were not the baseline's
+  await evalJs(`import('/apps/shaper/src/op-paths.js').then(async (m) => { do { await m.idle(); await new Promise((r) => setTimeout(r, 0)); } while (m.generatingCount() > 0); return true; })`);
   const items = await evalJs(`[...document.querySelector('#prepare-ops .ops-body').children].map((el) => el.classList.contains('ops-tool') ? { heading: el.textContent }
     : el.classList.contains('ops-row') ? { text: el.querySelector('.ops-name').textContent, sub: el.querySelector('.ops-sub').textContent, picked: el.classList.contains('is-picked') } : { empty: el.textContent })`);
   const svg = await evalJs(`Promise.all([import('/apps/shaper/src/export-payload.js'), import('/apps/shaper/src/cut-plan.js')]).then(([E, C]) => E.shaperSvgOf(window.__designController.state, C.planEntries()))`);

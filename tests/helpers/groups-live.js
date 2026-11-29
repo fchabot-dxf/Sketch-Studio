@@ -18,6 +18,7 @@ import path from 'node:path';
 import { launchBrowser, sleep, sendRealKey } from './cdp-browser.js';
 import { installFakeDriveSession } from './fake-drive-session.js';
 import { resetBufferLive } from './reset-buffer.js';
+import { runHostShow } from './host-show.js';
 
 const LETTERS = fs.readFileSync(path.resolve('tests/fixtures/svg/letters-756.svg'), 'utf8');
 const FILE_N = 41, O_N = 8; // the fixture: 41 curves in the file group; the letter O = outline + hole = 8 lines
@@ -59,7 +60,7 @@ export async function runGroupsLive(host, phase) {
   const openApp = async (label) => {
     await resetBufferLive(cdp);
     await navigate(`http://127.0.0.1:${port}${host.url}`, 10000);
-    if (host.show) { await sleep(500); await evalJs(host.show); }
+    if (host.show) await runHostShow(waitFor, host.show); // TASK 1053: once the page has the tab (no fixed 500 ms)
     await waitForApp(host.canvasId); await sleep(500);
     await evalJs(`(() => { const dt = new DataTransfer(); dt.items.add(new File([${JSON.stringify(LETTERS)}], 'letters.svg', { type: 'image/svg+xml' })); const c = document.querySelector('${C}'); c.dispatchEvent(new DragEvent('dragover', { dataTransfer: dt, bubbles: true, cancelable: true })); c.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true })); })()`);
     await waitFor(`${SHAPES}.length >= ${FILE_N}`, label + ': the dropped letters drawn'); await sleep(900);

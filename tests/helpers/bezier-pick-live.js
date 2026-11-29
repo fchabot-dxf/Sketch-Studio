@@ -14,6 +14,7 @@ import { launchBrowser, sleep, sendRealKey } from './cdp-browser.js';
 import { installFakeDriveSession } from './fake-drive-session.js';
 import { resetBufferLive } from './reset-buffer.js';
 import { pressRibbonTool } from './ribbon-tool.js';
+import { runHostShow } from './host-show.js';
 
 export const ST = 'window.__designController.state';
 export const BODY = { line: [20, 0], arc: [70, -10], bezier: [115, -18.75] };
@@ -86,7 +87,7 @@ export async function openBezierPickPage({ tag, phone = false, evidence = '.evid
     } else await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
     await resetBufferLive(cdp);
     await navigate(`http://127.0.0.1:${port}/apps/shaper/index.html`, 10000);
-    await sleep(400); await evalJs(`document.querySelector('.sk-header-tab[data-tab="design"]').click()`);
+    await runHostShow(waitFor, `document.querySelector('.sk-header-tab[data-tab="design"]').click()`); // TASK 1053: once the page has the tab (no fixed 400 ms)
     await waitForApp('design-canvas'); await sleep(400);
     await waitFor(`document.getElementById('design-canvas').getBoundingClientRect().width > 0 && !!window.__designController`, 'Design shown');
     await scene();

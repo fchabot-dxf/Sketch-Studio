@@ -589,7 +589,7 @@
   //     in the box -> the existing dimension is STILL there.
   // ─────────────────────────────────────────────────────────────────────────
   {
-    console.log('Running C5: dimension existing angle dimension -> Escape leaves it intact...');
+    console.log('Running C5: dimension existing angle dimension -> refused (TASK 1067), Escape leaves it intact...');
     const engine = createEngine(null);
     engine.init();
     const state = createSketchState(engine, { x: 0, y: 0, w: 200, h: 200 });
@@ -622,12 +622,13 @@
     const pt1 = { clientX: 50, clientY: 0, pointerId: 1, pointerType: 'mouse', target: { closest: () => null } };
     const pt2 = { clientX: 0, clientY: 50, pointerId: 1, pointerType: 'mouse', target: { closest: () => null } };
 
-    // Click line 1 then line 2 (recovers existing angle constraint)
+    // Click line 1 then line 2: TASK 1067 (Fusion), the driving angle already holds the two lines, so the second pick is REFUSED with the
+    // notice (was: the existing angle re-offered into placing): nothing is placing, no value box, Esc changes nothing
     handleDimensionPointerDown(pt1, svg, state, null, { shape: line1 }, null);
     handleDimensionPointerDown(pt2, svg, state, null, { shape: line2 }, null);
 
-    anchorPlacingDimension(svg, state);
-    assert(isInputActive(), 'Input active');
+    assert(!anchorPlacingDimension(svg, state), 'Nothing is placing (the second pick was refused)');
+    assert(!isInputActive(), 'No value box');
 
     dimInput.dispatchEvent({ type: 'keydown', key: 'Escape', stopPropagation: () => {} });
 

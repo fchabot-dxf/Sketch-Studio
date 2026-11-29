@@ -9,6 +9,7 @@ import { relationConflict } from './constraint-relations.js'; // TASK 1068: the 
 import { snapshotSolverState, restoreSolverState } from './solver/engine.js';
 import { placeForCreation as placeByTable, constraintOperands } from './creation-placement.js';
 import { constraintType, registryTypesWith, dimensionOf } from './constraint-registry.js'; // TASK 1056: the declared constraint types (#core/constraint-registry.js)
+import { EDGE_REFERENCE, REDUNDANT_REFERENCE } from './dimension-determined.js';
 import { curveRefusal } from './curve-kinds.js'; // TASK 762: a point held on a curve kind that cannot hold one
 import { textConstraintRefusal } from './text.js'; // TASK 845: only a text's anchor point takes a constraint
 
@@ -18,8 +19,7 @@ let notify = () => {};
 export function setConstraintNotifier(fn) { notify = typeof fn === 'function' ? fn : () => {}; }
 
 // A distance that comes in as a REFERENCE because the sketch already determines it (createConstraint below): its reason and its notice.
-const EDGE_REFERENCE = 'edge already has a driving dimension — added as reference';
-const REDUNDANT_REFERENCE = 'redundant — already determined by existing dimensions/constraints';
+// (TASK 1067: the two reasons live in #core/dimension-determined.js: the placement reads them too)
 const REFERENCE_NOTICES = {
     [EDGE_REFERENCE]: 'Dimension added as reference — this edge already has a driving dimension.',
     [REDUNDANT_REFERENCE]: 'Dimension added as reference — already determined by the existing dimensions.',

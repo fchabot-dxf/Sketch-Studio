@@ -92,13 +92,13 @@ await test('D-2a: Esc while re-placing existing parallel dimension keeps it inta
   const h0 = app.state.history.length;
   app.tool('dim');
   await clickW({ x: 30, y: 0 });  // L1 -> length preview
-  await clickW({ x: 30, y: 30 }); // L2 -> recovers existing d1 into placing
-  assert.equal(app.state.placingConstraint, dimByName('d1'), 'recovered existing parallel dim into placing');
+  await clickW({ x: 30, y: 30 }); // L2 -> TASK 1067: the driving d1 already holds the two lines: refused (Fusion), nothing placing
+  assert.ok(!app.state.placingConstraint, 'TASK 1067: a driving line-line distance refuses a new one: nothing placing');
   await quiet(() => app.esc());
   app.frames();
   assert.ok(dimByName('d1'), 'existing parallel dim d1 must survive Esc');
   assert.equal(allDims().length, 1, 'still 1 dimension');
-  assert.equal(dimByName('d1').__placing, false, '__placing cleared');
+  assert.ok(!dimByName('d1').__placing, 'not placing (TASK 1067: never re-offered)');
   assert.equal(app.state.history.length, h0, 'history unchanged');
 });
 
@@ -112,7 +112,7 @@ await test('D-2b: Esc while re-placing existing angle dimension keeps it intact'
   app.tool('dim');
   await clickW({ x: 30, y: 0 });
   await clickW({ x: 15, y: 25 });
-  assert.equal(app.state.placingConstraint, dimByName('d1'), 'recovered existing angle dim into placing');
+  assert.ok(!app.state.placingConstraint, 'TASK 1067: a driving angle refuses a new one: nothing placing');
   await quiet(() => app.esc());
   app.frames();
   assert.ok(dimByName('d1'), 'existing angle dim d1 must survive Esc');
@@ -278,7 +278,7 @@ for (const host of ['sketchstudio', 'shaper', 'penplotter']) {
     await clickW({ x: 30, y: 30 });
     app.tool('line');
     assert.ok(dimByName('d1'), 'existing parallel dim preserved on tool switch');
-    assert.equal(dimByName('d1').__placing, false, '__placing cleared on existing dim');
+    assert.ok(!dimByName('d1').__placing, 'not placing (TASK 1067: the second pick is refused; was: re-offered, __placing cleared on the switch)');
 
     // Re-clicking #tool-dim while placing must NOT exit or cancel (owner ruling turn 3741)
     await openDesign(doc, { host });

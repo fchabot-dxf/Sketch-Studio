@@ -154,8 +154,12 @@
 //                   driven        true: it can be a REFERENCE (driven): the rank test brings a determined one in as a reference and a
 //                                 non-converging add keeps it as one (ConstraintManager.createConstraint), isDimensionDetermined and the
 //                                 Driving toggle (#core/dimension-seams.js), a group turn that cannot hold it makes it one (transform.js)
-//                   heldBy(state, params)  optional: another DRIVING dimension already holds the quantity params describe: the new one comes
-//                                 in as a reference (ConstraintManager.createConstraint: one driving distance per edge)
+//                   heldBy(state, params) -> dimension | null  optional: THE rule "does an existing dimension block this new one" (TASK
+//                                 1067, Fusion 360 measured: only the SAME dimension, same operands and same form / orientation, that is
+//                                 DRIVING blocks it; a reference never does): the driving dimension that already holds the quantity params
+//                                 describe. Its readers: ConstraintManager.createConstraint (a new driving one comes in as a reference) and
+//                                 the Dimension tool (#ui/input-handlers/dimension-tool.js: two points already dimensioned in that mode are
+//                                 refused with its notice, a circle's / arc's radius comes in as a reference, two lines re-offer it)
 //                   measured(c, joints, shapes) -> { value, sector?, parallel? } | null: what it measures now (#core/constraint-verifier.js
 //                                 measureDimension: the value, none for parallel lines; the Driving toggle takes the value and the sector)
 //                   TASK 1065:

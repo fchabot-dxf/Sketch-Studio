@@ -206,7 +206,7 @@ function buildDimensionModes() {
   modes.push({ mode: 'point-line', kind: 'distance point to line (one 3-joint distance: perpendicular distance)', ...must(DT, /create-point-to-line/) });
   modes.push({ mode: 'line-line', kind: 'distance between two parallel lines (shapes)', ...must(DT, /create-line-line-distance/) });
   modes.push({ mode: 'angle', kind: 'angle between two lines (shapes), either pick order', ...must(DT, /create-angle'/) });
-  modes.push({ mode: 'radius', kind: 'distance isRadius on a circle (a diameter, isDiameter) or an arc (a radius)', ...must(DT, /\.\.\.radialDimensionParams\(shape, radius\)/) });
+  modes.push({ mode: 'radius', kind: 'distance isRadius on a circle (a diameter, isDiameter) or an arc (a radius)', ...must(DT, /radialDimensionParams\(shape, radius\)/) });
   return modes;
 }
 // the diameter label branch (a circle's dimension, task 1008; the Slot width)

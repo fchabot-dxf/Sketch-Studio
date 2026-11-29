@@ -8,6 +8,7 @@
 import { SolverConfig } from '#core/solver-config.js';
 import { measureShapeSizes, findCollapsedShape, withIndefiniteArticle } from '#core/constraint-verifier.js';
 import { dimensionOf } from '#core/constraint-registry.js'; // TASK 1063: the dimension facet group (#core/constraint-registry.js dimension)
+import { isDimensionDetermined } from '#core/dimension-determined.js';
 import { seedFilletForRadius, filletHasCollapsedLine, filletLines, isLiveFillet, equalFilletArcs } from '#core/fillet.js';
 import { snapshotSolverState, restoreSolverState } from '#core/solver/engine.js';
 import { ConstraintManager } from '#core/constraint-manager.js';
@@ -295,22 +296,8 @@ export function dragDimensionLabel(state, drag, e, w) {
   if (projectDimLabel(drag.constraint, w, state.joints, state.shapes)) delete drag.constraint.__pos;
 }
 
-// THE redundancy test for a dimension (owner ruling, task 516): is this dimension's quantity already DETERMINED by the other
-// DRIVING constraints of the sketch? One engine rank test (engine.isDistanceRedundant, which reads the constraint's own Jacobian
-// row(s), so it covers every mode: aligned / horizontal / vertical, point-to-line, line-line, angle, radius). The dimension is
-// lifted out of the constraint list for the test so it is never compared with itself. Every caller (placement, the value box,
-// the Driving toggle) asks THIS function.
-export function isDimensionDetermined(state, c) {
-  if (!c || !(dimensionOf(c) || {}).driven) return false; // TASK 1063: a dimension that can be a reference (dimension.driven)
-  if (!state || !state.engine || typeof state.engine.isDistanceRedundant !== 'function') return false;
-  const idx = state.constraints.indexOf(c);
-  if (idx !== -1) state.constraints.splice(idx, 1);
-  try {
-    return state.engine.isDistanceRedundant({ ...c, isDriven: false, driven: false });
-  } finally {
-    if (idx !== -1) state.constraints.splice(idx, 0, c);
-  }
-}
+// THE redundancy test for a dimension: #core/dimension-determined.js (TASK 1067: a leaf, so the placement reads it too); re-exported here.
+export { isDimensionDetermined };
 
 // Toggle a dimension between DRIVING and reference (FLIP). A reference whose quantity the rest of the sketch still determines
 // cannot become driving (Fusion: over-constrained): the toggle is REFUSED and nothing changes, returned as { refused: true }.

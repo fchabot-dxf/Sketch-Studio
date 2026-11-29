@@ -309,7 +309,10 @@ ok(ConstraintManager.validateParams('equal', { shapes: ['1', '2'] }) && Constrai
   const dup = [{ type: 'distance', joints: ['a', 'b'], dimMode: 'horizontal' }, { type: 'distance', joints: ['a', 'b'] }];
   ok(hasConstraint(dup, 'distance', { joints: ['b', 'a'] }) === false && hasConstraint(dup.slice(1), 'distance', { joints: ['b', 'a'] }) === true, 'B: hasConstraint stops at a null of same (another mode on the same joints)');
   ok(hasConstraint([{ type: 'distance', shape: 'C', isRadius: true, isDriven: true }], 'distance', { shape: 'C', isRadius: true }) === false
-    && hasConstraint([{ type: 'distance', shape: 'C', isRadius: true }], 'distance', { shape: 'C', isRadius: true, isDriven: true }) === true, 'B: a reference radius never blocks a new driving one (same: null)');
+    && hasConstraint([{ type: 'distance', shape: 'C', isRadius: true }], 'distance', { shape: 'C', isRadius: true, isDriven: true }) === false
+    && hasConstraint([{ type: 'distance', shape: 'C', isRadius: true }], 'distance', { shape: 'C', isRadius: true }) === true
+    && hasConstraint([{ type: 'distance', shape: 'C', isRadius: true, isDriven: true }, { type: 'distance', shape: 'C', isRadius: true }], 'distance', { shape: 'C', isRadius: true }) === true,
+    'B: a reference radius never blocks a new driving one (TASK 1067: a record duplicates a new one only when both drive or both are references; the search goes on past the reference)');
   // the dimension group: isDimension (an offset whose distance is free is none), the kind / unit, the value rules
   ok(isDimension({ type: 'distance' }) && isDimension({ type: 'angle' }) && isDimension({ type: 'offset' }) && !isDimension({ type: 'offset', dimensioned: false }) && !isDimension({ type: 'parallel' }) && !isDimension(null), 'B: isDimension reads dimension (+ when)');
   ok(dimensionKind({ type: 'angle' }) === 'angle' && dimensionKind({ type: 'distance' }) === 'length' && dimensionKind({ type: 'offset' }) === 'length' && dimensionKind({ type: 'parallel' }) === 'length'
@@ -334,7 +337,7 @@ ok(ConstraintManager.validateParams('equal', { shapes: ['1', '2'] }) && Constrai
   st.joints.set('a', { x: 0, y: 0, fixed: true }); st.joints.set('b', { x: 30, y: 0 }); st.joints.set('c', { x: 0, y: 0, fixed: true }); st.joints.set('d', { x: 0, y: 20, fixed: true });
   st.shapes.push({ id: 'L', type: 'line', joints: ['a', 'b'] }, { id: 'M', type: 'line', joints: ['c', 'd'] });
   const d1 = ConstraintManager.createConstraint(st, 'distance', { joints: ['a', 'b'], value: 30 }, { source: 'toolbar', quietReference: true });
-  ok(d1 && !d1.isDriven && DISTANCE_TYPE.dimension.heldBy(st, { joints: ['b', 'a'] }) === true && DISTANCE_TYPE.dimension.heldBy(st, { joints: ['b', 'a'], dimMode: 'vertical' }) === false, 'B: heldBy: a driving distance holds its pair (in its own mode)');
+  ok(d1 && !d1.isDriven && DISTANCE_TYPE.dimension.heldBy(st, { joints: ['b', 'a'] }) === d1 && DISTANCE_TYPE.dimension.heldBy(st, { joints: ['b', 'a'], dimMode: 'vertical' }) === null, 'B: heldBy: a driving distance holds its pair (in its own mode; TASK 1067: it returns that dimension, or null)');
   const ang = ConstraintManager.createConstraint(st, 'angle', { shapes: ['M', 'L'], value: 90 }, { source: 'toolbar', quietReference: true });
   ok(ang && JSON.stringify(ang.shapes) === JSON.stringify(['L', 'M']), "B: the angle's prepare stores the pair counter-clockwise");
   ok(isDimensionDetermined(st, { type: 'offset' }) === false && isDimensionDetermined(st, { type: 'parallel', shapes: ['L', 'M'] }) === false, 'B: isDimensionDetermined reads dimension.driven (an offset, a constraint: never)');
@@ -514,7 +517,7 @@ const DIM2 = "the DIMENSION family's facets still read per type (2e part 2: labe
 const KEEP_1063 = {
   'packages/core/distance.js': { distance: 8, why: "the entry (its type, its record: three forms) and the one-driving-distance-per-edge rule reading the type's own records (heldBy); TASK 1068: its impossible (a second driving radius, a conflicting distance on the pair, the triangle rule) reading its own records" },
   'packages/core/constraint-relations.js': { distance: 1, angle: 5, why: "the RELATIONS table: an angle vs a parallel / perpendicular / its lines' H / V, an equal vs the driving distances" },
-  'packages/core/angle.js': { angle: 3, why: 'the entry (its type, its record) and measureAngleDimension reading its own record' },
+  'packages/core/angle.js': { angle: 4, why: "the entry (its type, its record), measureAngleDimension reading its own record and (TASK 1067) the one-driving-angle-per-pair-of-lines rule reading the type's own records (heldBy)" },
   'packages/core/angle-sector.js': { angle: 2, why: "the angle's sector module: reverseLineInAngleSectors and legacyAngleSector read the angle's own record" },
   'packages/core/constraint-status.js': { distance: 5, why: "the DOF heuristic's distance / radius reductions (phase 2f)" },
   'packages/core/creation-placement.js': { distance: 3, why: 'creation placement: the hold class (a radius dimension holds its circle) and the temporary radius distances of a giving-way solve (a maker); TASK 1068: placementKey (dim-* groups) and the edit givers are the entries\' placement group' },
@@ -522,7 +525,7 @@ const KEEP_1063 = {
   // the delete / fillet relinks and the collapse rule read the entries now (dimension.label, segmentOf, measuresJoints, dimension.setsSize); left:
   'packages/core/fillet.js': { distance: 1, why: "maker: the fillet's radius dimension" },
   'packages/ui/svg-renderer.js': { distance: 1, why: "the debug overlay's radial-lock whisker: the anchor of a joint a distance / radius holds (a DOF heuristic, phase 2f with the dofRule)" },
-  'packages/ui/input-handlers/dimension-tool.js': { distance: 13, angle: 2, why: `the Dimension TOOL: its picks create the dimension, and it reads its OWN making (the pending dimension's form while it is placed: a pair's length, a radius) and what it would make again (a pair / a shape that already has one: its notice and its reference; ${DIM2}: part 3)` },
+  'packages/ui/input-handlers/dimension-tool.js': { distance: 11, angle: 2, why: `the Dimension TOOL: its picks create the dimension, and it reads its OWN making (the pending dimension's form while it is placed: a pair's length, a radius); TASK 1067: what it would make again is the type's dimension.heldBy, its two own "already has one" tests are gone` },
   'packages/ui/template-picker.js': { distance: 1, angle: 1, why: "the template PREVIEW: a second renderer of a template recipe's dimensions (templates.js makes distances and angles only), drawn by its own lane rule from the distance's own forms (a gap between two lines, a joint pair, a radius): one dimension drawing for both renderers is a visible change (2f / an owner ruling)" },
   'packages/core/templates.js': { distance: 4, why: `maker: the template recipe's dimensions and their label lanes (${DIM2})` },
   'packages/core/tool-ops.js': { distance: 5, angle: 1, why: "maker: the headless Dimension tool's picks create the dimension (and read whether a shape has one)" },

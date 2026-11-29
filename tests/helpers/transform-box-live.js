@@ -19,6 +19,7 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
 import { launchBrowser, sleep, sendRealKey } from './cdp-browser.js';
+import { runHostShow } from './host-show.js';
 import { installFakeDriveSession } from './fake-drive-session.js';
 import { resetBufferLive } from './reset-buffer.js';
 
@@ -88,7 +89,7 @@ export async function runTransformLive(host, phase) {
     } else await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
     await resetBufferLive(cdp);
     await navigate(`http://127.0.0.1:${port}${host.url}`, 10000);
-    if (host.show) { await sleep(500); await evalJs(host.show); }
+    if (host.show) await runHostShow(waitFor, host.show); // TASK 1061: once the page has the tab (no fixed 500 ms)
     await waitForApp(host.canvasId); await sleep(500);
     await evalJs(`(() => { window.__errs = []; window.addEventListener('error', (e) => window.__errs.push(String(e.message))); const dt = new DataTransfer(); dt.items.add(new File([${JSON.stringify(LETTERS)}], 'letters.svg', { type: 'image/svg+xml' })); const c = document.querySelector('${C}'); c.dispatchEvent(new DragEvent('dragover', { dataTransfer: dt, bubbles: true, cancelable: true })); c.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true })); })()`);
     await waitFor(`document.querySelectorAll('${C} .shape-elem[data-shape-id]').length >= ${FILE_N}`, 'the dropped letters drawn'); await sleep(900);

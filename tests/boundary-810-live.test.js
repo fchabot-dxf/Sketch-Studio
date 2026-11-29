@@ -49,7 +49,10 @@ const shot = async (name, sel = null) => {
 };
 const T = (type, pts) => send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p, i) => ({ x: p.x, y: p.y, id: i, radiusX: 1, radiusY: 1, force: 1 })) });
 const press = async (x, y) => {
-  if (touch) { await T('touchStart', [{ x, y }]); await sleep(40); await T('touchEnd', []); await sleep(350); return; }
+  // TASK 1061: a finger TAP: the lift is sent with the press (both CDP commands in the same tick), so the page sees it at once however this process is scheduled. Sent
+  // 40 ms apart, a loaded PC (merge gate) could hold the lift back past cursor-tooltip.js LONG_PRESS_MS (450 ms): the page then took a long press on a card tab's name
+  // (data-hint), showed its hint and swallowed the click ("timed out waiting for the tool tab").
+  if (touch) { await Promise.all([T('touchStart', [{ x, y }]), T('touchEnd', [])]); await sleep(350); return; }
   await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: 'none', clickCount: 0 });
   await send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1 });
   await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', buttons: 0, clickCount: 1 });

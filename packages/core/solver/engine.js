@@ -546,6 +546,11 @@ export class NewtonSolver {
     // The dense array the Definitions read (joints in insertion order, then the circle radii).
     const densePositions = this._positionsFromVector(x);
     const denseLen = densePositions.length;
+    // TASK 1060: what a declared type's operandParams reads (#core/constraint-registry.js solver.operandParams): this assembly's ONE shape index,
+    // joint index and dense positions, and the engine's ONE reader of a curve's radius operand / size term (shared with symmetric, offset, the
+    // patterns, a radius distance)
+    const operandCtx = { shapeOf, jointIndex: jointIndexMap, positions: densePositions, radiusAt: (shape) => this._radiusAt(shape),
+      radiusOperand: (shape) => this._radiusOperand(shape, jointIndexMap), sizeTerm: (shape) => this._sizeTerm(shape, jointIndexMap) };
     const colOf = this._colOf, acc = this._acc, mark = this._mark, touched = this._touched, bufs = this._rowBufs;
     // THE operands of a row: the dense indices its Definition reads and differentiates, every one set into the row's params (or a body
     // point's op) by this function: joints / rimJoint / rimJoints / the terms' a and b / a tangent's sharedEnd (both coordinates of a joint), radiusAt / radiiAt /
@@ -753,94 +758,17 @@ export class NewtonSolver {
       }
 
       // Backwards compatibility: many constraints use `joint` + `shape` or `shapes` instead of `joints`.
-      // Synthesize `params.joints` for common shape-backed constraints (pointOnLine, equal, angle; a declared type names them in its Definition).
+      // Synthesize `params.joints` for common shape-backed constraints (angle, distance; a declared type names them in its Definition).
       if ((!params.joints || params.joints.length === 0)) {
-        // TASK 1056: a declared type names its operands in its Definition (#core/constraint-registry.js solver.operands: joint ids)
+        // TASK 1056: a declared type names its operands in its Definition (#core/constraint-registry.js solver.operands: joint ids; TASK 1060:
+        // solver.operandParams: the params fields its row reads, e.g. a curve's radius operand: a point-on-line, a midpoint of an arc, a tangent, an
+        // equal)
         if (typeof def.operands === 'function') {
           params.joints = def.operands(c, shapeOf).map(id => jointIndexMap.get(id)).filter(idx => typeof idx === 'number');
         }
-        else if (c.type === 'pointOnLine' && c.joint && c.shape) {
-          const shape = shapeOf(c.shape);
-          if (shape && shape.type === 'line' && shape.joints && shape.joints.length >= 2) {
-            params.joints = [ jointIndexMap.get(c.joint), jointIndexMap.get(shape.joints[0]), jointIndexMap.get(shape.joints[1]) ];
-          }
-          // Point-on-circle/arc: |P - centre| = radius. joints = [point, center]; a circle's radius is its unknown (radiusAt),
-          // an arc's is live through its rim joint (rimJoint). (Without this branch a circle target left params.joints empty
-          // -> NaN -> the constraint was silently ignored.)
-          else if (shape && (shape.type === 'circle' || shape.type === 'arc') && shape.joints && shape.joints.length >= 1) {
-            params.joints = [ jointIndexMap.get(c.joint), jointIndexMap.get(shape.joints[0]) ];
-            const op = this._radiusOperand(shape, jointIndexMap);
-            params.radiusAt = op.at; params.radius = op.radius; params.rimJoint = op.rim;
-            params.onCircle = true;
-          }
-        }
-        // TASK 875: a midpoint on an ARC { joint, shape } (Fusion's addMidPoint(point, arc)): joints [centre, start, end, point] and the arc's
-        // direction (#core/geometry.js arcSweepInfo: its stored sweep, or the shortest way for an arc that stores none, at this assembly's
-        // positions). An operand that does not resolve leaves no joints: the Definition's explicit zero rows.
-        else if (c.type === 'midpoint' && c.joint && c.shape) {
-          const shape = shapeOf(c.shape);
-          params.onArc = true;
-          const ids = shape && shape.type === 'arc' && shape.joints && shape.joints.length >= 3 ? [shape.joints[0], shape.joints[1], shape.joints[2], c.joint].map(id => jointIndexMap.get(id)) : [];
-          if (ids.length === 4 && ids.every(i => typeof i === 'number')) {
-            const at = (i) => ({ x: densePositions[i*2], y: densePositions[i*2+1] });
-            params.joints = ids;
-            params.dir = arcSweepInfo(at(ids[0]), at(ids[1]), at(ids[2]), { sweep: shape.sweep }).dir;
-          }
-        }
-        // Support tangent: circle-circle (via shapes), or line+circle (via {line, circle} or shapes [line, circle] / [circle, line])
-        else if (c.type === 'tangent') {
-          let lineId = c.line;
-          let circleId = c.circle;
-          if ((!lineId || !circleId) && c.shapes && c.shapes.length === 2) {
-            const sA = shapeOf(c.shapes[0]);
-            const sB = shapeOf(c.shapes[1]);
-            if (sA && sB) {
-              if ((sA.type === 'circle' || sA.type === 'arc') && (sB.type === 'circle' || sB.type === 'arc')) {
-                const cA = sA.joints && sA.joints.length > 0 ? sA.joints[0] : null;
-                const cB = sB.joints && sB.joints.length > 0 ? sB.joints[0] : null;
-                if (cA && cB) {
-                  const idxA = jointIndexMap.get(cA);
-                  const idxB = jointIndexMap.get(cB);
-                  if (typeof idxA === 'number' && typeof idxB === 'number') {
-                    params.joints = [ idxA, idxB ];
-                    const opA = this._radiusOperand(sA, jointIndexMap), opB = this._radiusOperand(sB, jointIndexMap);
-                    params.radii = [opA.radius, opB.radius];
-                    params.radiiAt = [opA.at, opB.at];       // a circle operand reads its radius unknown
-                    params.rimJoints = [opA.rim, opB.rim];   // an arc operand's radius is live through its rim joint
-                    const shared = this._sharedEndTangent(sA, sB, jointIndexMap, c.branch === 'internal' ? 1 : -1);
-                    if (shared) params.sharedEnd = shared;
-                  }
-                }
-              } else if (sA.type === 'line' && (sB.type === 'circle' || sB.type === 'arc')) {
-                lineId = sA.id;
-                circleId = sB.id;
-              } else if (sB.type === 'line' && (sA.type === 'circle' || sA.type === 'arc')) {
-                lineId = sB.id;
-                circleId = sA.id;
-              }
-            }
-          }
-          // Tangent line+circle (created by the UI tool with {line, circle} fields or mapped from shapes).
-          // Synthesize joints = [center, A, B] and pass radius via params.radius.
-          if (lineId && circleId) {
-            const lineShape = shapeOf(lineId);
-            const circShape = shapeOf(circleId);
-            if (lineShape && lineShape.type === 'line' && lineShape.joints && lineShape.joints.length >= 2 &&
-                circShape && (circShape.type === 'circle' || circShape.type === 'arc') && circShape.joints && circShape.joints.length >= 1) {
-              const cIdx = jointIndexMap.get(circShape.joints[0]);
-              const aIdx = jointIndexMap.get(lineShape.joints[0]);
-              const bIdx = jointIndexMap.get(lineShape.joints[1]);
-              if (typeof cIdx === 'number' && typeof aIdx === 'number' && typeof bIdx === 'number') {
-                params.joints = [cIdx, aIdx, bIdx];
-                // Shared endpoint (a fillet: the line ends ON the arc's rim joint): THE shared-end row (definitions.js sharedEndTangent)
-                const shared = this._sharedEndTangent(circShape, lineShape, jointIndexMap, null);
-                if (shared) params.sharedEnd = shared;
-                // a circle's radius unknown or an arc's live |rim - centre| takes part in the row
-                const op = this._radiusOperand(circShape, jointIndexMap);
-                params.radiusAt = op.at; params.radius = op.radius; params.rimJoint = op.rim;
-              }
-            }
-          }
+        else if (typeof def.operandParams === 'function') {
+          const o = def.operandParams(c, operandCtx);
+          if (o) Object.assign(params, o);
         }
         // Distance "radius" — {shape, isRadius, value}: a circle's radius unknown (radiusAt), a locked/block circle's constant radius, or an arc's center→rim distance.
         else if (c.type === 'distance' && c.isRadius && c.shape) {
@@ -873,18 +801,9 @@ export class NewtonSolver {
             }
           }
         }
-        // Equal with a CIRCLE operand: one size term per shape, a circle's radius (unknown or locked constant) or the length of a line / an arc's
-        // centre-rim pair (its first two joints), so equal(circle, circle) is r1 - r2 and equal(circle, arc) r - |rim - centre|.
-        else if (c.type === 'equal' && c.shapes && c.shapes.length === 2 && c.shapes.some(sid => {
-          const sh = shapeOf(sid);
-          return this._radiusAt(sh) !== undefined || (sh && sh.type === 'circle' && typeof sh.radius === 'number' && Number.isFinite(sh.radius));
-        })) {
-          const terms = c.shapes.map(sid => this._sizeTerm(shapeOf(sid), jointIndexMap));
-          if (terms.every(Boolean)) params.terms = terms;
-        }
-        else if ((c.type === 'equal' || c.type === 'angle') && c.shapes && c.shapes.length > 0) {
-          const jointList = shapeEndJoints(c, shapeOf); // #core/constraint-forms.js: the two lines' joints, positionally (TASK 1056 / 1059: the operands of parallel, perpendicular, collinear too)
-          // equal and angle read their joints POSITIONALLY as [a,b,c,d] (two lines); deduping a shared corner would leave 3 and turn the row into a no-op/NaN.
+        else if (c.type === 'angle' && c.shapes && c.shapes.length > 0) {
+          const jointList = shapeEndJoints(c, shapeOf); // #core/constraint-forms.js: the two lines' joints, positionally (TASK 1056 / 1059 / 1060: the operands of parallel, perpendicular, collinear, equal too)
+          // an angle reads its joints POSITIONALLY as [a,b,c,d] (two lines); deduping a shared corner would leave 3 and turn the row into a no-op/NaN.
           params.joints = jointList.map(id => jointIndexMap.get(id)).filter(idx => typeof idx === 'number');
         }
       }
@@ -929,22 +848,6 @@ export class NewtonSolver {
     }
 
     return new Assembly(withJ ? { rowPtr, cols: cols.subarray(0, nnz), vals: vals.subarray(0, nnz) } : null, r, m, n);
-  }
-
-  // THE shared end of a tangent (task 1038, one rule for line-arc and arc-arc): when the other curve (a line's end, an arc's rim) ends ON the
-  // arc's rim joint P, P is the touch point, and the tangent's row is definitions.js sharedEndTangent: the radius C -> P at a right angle to
-  // the other curve's direction at P (a line's B - A; an arc's P - C2 turned +90 degrees, with the tangent's side as the branch: -1
-  // external, +1 internal). The distance rows have a double root there (BUG-381). Returns { at, centre, from, to, turned, branch } as
-  // dense indices, or null when the two share no such joint (a circle has no rim joint).
-  _sharedEndTangent(arc, other, jointIndexMap, branch) {
-    const rim = arc && arc.type === 'arc' && arc.joints ? arc.joints.slice(1) : [];
-    const ends = !other || !other.joints ? [] : other.type === 'line' ? other.joints.slice(0, 2) : other.type === 'arc' ? other.joints.slice(1) : [];
-    const p = ends.find(id => rim.includes(id));
-    if (p === undefined) return null;
-    const [from, to] = other.type === 'line' ? [other.joints[0], other.joints[1]] : [other.joints[0], p];
-    const e = { at: jointIndexMap.get(p), centre: jointIndexMap.get(arc.joints[0]), from: jointIndexMap.get(from), to: jointIndexMap.get(to),
-      turned: other.type === 'arc', branch: other.type === 'arc' ? branch : null };
-    return [e.at, e.centre, e.from, e.to].every(i => typeof i === 'number') ? e : null;
   }
 
   // ── Rank-redundancy of a candidate constraint row ───────────────────────────

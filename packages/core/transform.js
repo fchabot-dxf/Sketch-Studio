@@ -31,13 +31,9 @@ import { registryFacet, constraintType } from './constraint-registry.js'; // TAS
 //           'scaleValue' a length value: its value is multiplied by the factor in the same undo step (a formula-valued one refuses: change
 //                       its parameter instead)
 //           'refuse'    the scale is refused with the reason
-// TASK 1056: a type declared in #core/constraint-registry.js (parallel, polygon, perpendicular, collinear, horizontal, vertical, coincident) gives its
-// row there (its `transform` facet), never here.
+// TASK 1056: a type declared in #core/constraint-registry.js (parallel, polygon, perpendicular, collinear, horizontal, vertical, coincident; TASK 1060:
+// equal, midpoint, pointOnLine, tangent) gives its row there (its `transform` facet), never here.
 export const TRANSFORM_EFFECT = Object.freeze({
-  pointOnLine: { rotate: 'keep', scale: 'keep' },
-  tangent: { rotate: 'keep', scale: 'keep' },
-  equal: { rotate: 'keep', scale: 'keep' },
-  midpoint: { rotate: 'keep', scale: 'keep' },
   symmetric: { rotate: 'keep', scale: 'keep' },
   angle: { rotate: 'keep', scale: 'keep' },
   distance: { rotate: 'keep', scale: 'scaleValue' },           // aligned, point-to-line, line-to-line, radius, diameter

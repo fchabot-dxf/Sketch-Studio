@@ -1,6 +1,6 @@
 (async () => {
-  const { ConstraintManager } = await import('#core/constraint-manager.js');
   const { lockPerpendicularBranch } = await import('#core/perpendicular.js'); // TASK 1059: the perpendicular's own module (its prepare)
+  const { lockTangentBranch } = await import('#core/tangent.js'); // TASK 1060: the tangent's own module (its prepare)
   const { createNewtonSolver } = await import('#core/solver/engine.js');
   const { Definitions } = await import('#core/solver/definitions.js');
   const assert = (cond, msg) => { if (!cond) throw new Error(msg || 'Assertion failed'); };
@@ -15,7 +15,7 @@
     state.shapes.push({ id: 's1', type: 'circle', joints: ['c1', 'r1'] });
     state.shapes.push({ id: 's2', type: 'circle', joints: ['c2', 'r2'] });
     const params = { shapes: ['s1', 's2'] };
-    ConstraintManager.lockTangentBranch(state, params);
+    lockTangentBranch(state, params);
     assert(params.branch === 'external', `expected branch='external', got ${params.branch}`);
   }
 
@@ -29,7 +29,7 @@
     state.shapes.push({ id: 's1', type: 'circle', joints: ['c1', 'r1'] });
     state.shapes.push({ id: 's2', type: 'circle', joints: ['c2', 'r2'] });
     const params = { shapes: ['s1', 's2'] };
-    ConstraintManager.lockTangentBranch(state, params);
+    lockTangentBranch(state, params);
     assert(params.branch === 'internal', `expected branch='internal', got ${params.branch}`);
   }
 
@@ -43,7 +43,7 @@
     state.shapes.push({ id: 's1', type: 'circle', joints: ['c1', 'r1'] });
     state.shapes.push({ id: 's2', type: 'circle', joints: ['c2', 'r2'] });
     const params = { shapes: ['s1', 's2'] };
-    ConstraintManager.lockTangentBranch(state, params);
+    lockTangentBranch(state, params);
     assert(params.branch === 'external', `circles apart lock external, got ${params.branch}`);
   }
 
@@ -57,7 +57,7 @@
     state.shapes.push({ id: 's1', type: 'circle', joints: ['c1', 'r1'] });
     state.shapes.push({ id: 's2', type: 'circle', joints: ['c2', 'r2'] });
     const params = { shapes: ['s1', 's2'] };
-    ConstraintManager.lockTangentBranch(state, params);
+    lockTangentBranch(state, params);
     assert(params.branch === 'internal', `a circle inside another locks internal, got ${params.branch}`);
   }
 

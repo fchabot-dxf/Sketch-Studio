@@ -19,9 +19,10 @@ import { labelGeometry, constraintGeometryText } from '#ui/geometry-labels.js';
 import { constraintType } from '#core/constraint-registry.js'; // TASK 1056: a declared type's row icon + label
 
 // constraint type → row icon + label (keys = CONSTRAINT_TYPES values from #core/constants.js), in the panel's group order (GROUP_ORDER). TASK 1056:
-// a type declared in #core/constraint-registry.js (parallel, polygon; TASK 1059: perpendicular, collinear, horizontal, vertical, coincident) keeps its
-// place here and takes its icon + label from its entry.
-const declaredMeta = (type) => { const e = constraintType(type); return { icon: e.icon, label: e.label }; };
+// a type declared in #core/constraint-registry.js (parallel, polygon; TASK 1059: perpendicular, collinear, horizontal, vertical, coincident; TASK 1060:
+// tangent, pointOnLine, equal, midpoint) keeps its place here and takes its icon + label from its entry (the panel's own wording where the entry
+// declares one, panelLabel).
+const declaredMeta = (type) => { const e = constraintType(type); return { icon: e.icon, label: e.panelLabel || e.label }; };
 const TYPE_META = {
   coincident:   declaredMeta('coincident'),
   horizontal:   declaredMeta('horizontal'),
@@ -29,12 +30,12 @@ const TYPE_META = {
   parallel:     declaredMeta('parallel'),
   perpendicular:declaredMeta('perpendicular'),
   collinear:    declaredMeta('collinear'),
-  tangent:      { icon: '◜', label: 'Tangent' },
-  pointOnLine:  { icon: '•', label: 'Point on line' },
+  tangent:      declaredMeta('tangent'),
+  pointOnLine:  declaredMeta('pointOnLine'),
   distance:     { icon: '↔', label: 'Distance' },
-  equal:        { icon: '=', label: 'Equal' },
+  equal:        declaredMeta('equal'),
   angle:        { icon: '∠', label: 'Angle' },
-  midpoint:     { icon: '◐', label: 'Midpoint' },
+  midpoint:     declaredMeta('midpoint'),
   symmetric:    { icon: '⇹', label: 'Symmetric' },
   polygon:      declaredMeta('polygon'),   // TASK 1050: Fusion's Polygon constraint (#core/polygon.js)
 };

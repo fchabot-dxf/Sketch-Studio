@@ -48,7 +48,7 @@ export const angleGrad = (params, ux, uy, vx, vy) => {
 };
 
 // THE right angle of two vectors u and v (task 1038): ONE row for the perpendicular constraint and for a tangent at a shared end
-// (sharedEndTangent below). Returns its value r and the derivatives gu = dr/du, gv = dr/dv.
+// (#core/tangent.js sharedEndTangent). Returns its value r and the derivatives gu = dr/du, gv = dr/dv.
 //   no branch:   r = u . v   (zero at +90 or -90 degrees)
 //   branch +-1:  the turn from u to v is locked to that sign: it IS the angle constraint's row (angleGrad) at 90 degrees with that turn,
 //                regular at the solution and folded on the other half-plane, so the mirrored right angle is no solution. (The old

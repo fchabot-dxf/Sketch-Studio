@@ -35,3 +35,8 @@ export function shapesTouching(jointIds, shapes) {
 /** TASK 1059: stored record `c` names every joint of `joints` (its joint list holds them all, in any order; it may name more): how the
  *  ConstraintManager finds the joint-pair constraint (horizontal, vertical, coincident) it just added. */
 export const holdsJoints = (c, joints) => { const held = new Set(c.joints || []); return (joints || []).every((j) => held.has(j)); };
+
+/** TASK 1060: the { joint, shape } FORM: a point held ON a curve (a point-on-line; a midpoint of an arc) -> { joint, shape }, or null (the
+ *  record names no such pair). The entries' `onCurve` facet: curve-cuts.js heldJointsOn, break.js heldBy, the renderer's open-end rule, the
+ *  Design panel row ("P on Curve"). */
+export const jointOnShape = (c) => (c.joint && c.shape ? { joint: c.joint, shape: c.shape } : null);

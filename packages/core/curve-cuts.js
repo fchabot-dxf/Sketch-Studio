@@ -8,7 +8,7 @@
 // A CUT is where another curve of the active sketch crosses it (curveCuts): { u, pt, cutters: [shape ids] }. A line's or an arc's own ends are no cut.
 
 import { arcSweepInfo } from './geometry.js';
-import { CONSTRAINT_TYPES } from './constants.js';
+import { constraintType } from './constraint-registry.js'; // TASK 1060: the held point's form is declared by its type (onCurve, pointOnPair)
 import { inActiveSketch } from './sketch-model.js';
 
 const TAU = Math.PI * 2;
@@ -152,9 +152,10 @@ export function heldJointsOn(state, s) {
   for (const c of (state.constraints || [])) {
     if (!c) continue;
     let jid = null;
-    if ((c.type === CONSTRAINT_TYPES.POINT_ON_LINE || c.type === CONSTRAINT_TYPES.MIDPOINT) && c.joint && c.shape === s.id) jid = c.joint;
-    else if (c.type === CONSTRAINT_TYPES.MIDPOINT && s.type === 'line' && Array.isArray(c.joints) && c.joints.length === 3
-      && s.joints.includes(c.joints[0]) && s.joints.includes(c.joints[1])) jid = c.joints[2];
+    // TASK 1060: the held point's form is declared by its type (#core/constraint-registry.js onCurve, pointOnPair)
+    const e = constraintType(c.type), on = e && e.onCurve ? e.onCurve(c) : null, pp = e && e.pointOnPair ? e.pointOnPair(c) : null;
+    if (on && on.shape === s.id) jid = on.joint;
+    else if (pp && s.type === 'line' && s.joints.includes(pp.ends[0]) && s.joints.includes(pp.ends[1])) jid = pp.point;
     if (!jid || ends.has(jid) || out.some((o) => o.joint === jid)) continue;
     const p = state.joints.get(jid);
     if (!p) continue;

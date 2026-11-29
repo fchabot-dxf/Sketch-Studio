@@ -81,7 +81,11 @@
 //   filletLegHold optional: at a filleted corner, one of it on a leg is the fillet's own hold of its virtual sharp V on that leg: dropped, the
 //                 fillet makes it (fillet.js applyFillet)
 //   measuresJoints(c) optional: its joints MEASURE lengths: a filleted corner of it stays the sharp corner V, its value kept (fillet.js), and V
-//                 and its other joints stay while it holds them (delete-manager.js virtualSharpProtectedJoints)
+//                 and its other joints stay while it holds them (delete-manager.js virtualSharpProtectedJoints) (an equal's joint form; TASK 1065:
+//                 a distance's joint pair / point-to-line)
+//   TASK 1065: segmentOf(c) optional -> { ends: [a, b], point? } | null: the segment its joints name (a joint-pair distance; a point-to-line's
+//                 line, and its point): it goes when the line a-b is deleted (delete-manager.js), it binds that line and its Design panel row
+//                 names the point, then the line (#ui/geometry-labels.js constraintTargets, constraintGeometryText)
 //   ownArcOf(c)   optional -> the centre joint of the arc whose own structural constraint it is (#core/shapes.js makeArc's equal), or null:
 //                 a fillet re-links its rim with the arc (fillet.js); a break / trim makes it again per piece (break.js arcOwnEquals)
 //   rowJoin       optional: the Design panel row joins its operands with this (' = '; default ' – ', #ui/geometry-labels.js)
@@ -140,6 +144,20 @@
 //                                 in as a reference (ConstraintManager.createConstraint: one driving distance per edge)
 //                   measured(c, joints, shapes) -> { value, sector?, parallel? } | null: what it measures now (#core/constraint-verifier.js
 //                                 measureDimension: the value, none for parallel lines; the Driving toggle takes the value and the sector)
+//                   TASK 1065:
+//                   setsSize      true: a DRIVING one sets a size on purpose (a pair's length, a radius): the collapse rule never judges that
+//                                 size collapsed (#core/constraint-verifier.js findCollapsedShape)
+//                   geometryRefusal(c, v, joints, shapes, length)  optional: why v cannot be taken in THIS geometry, or null: the cause a
+//                                 refused edit names (#core/dimension-seams.js commitDimensionEdits; an offset arc shrunk past its centre)
+//                   label { frame, ends?, defaultPlacement?, pairMode? }  its label, read through #core/dim-label.js labelOf(c) (dim-label's
+//                                 projection, placing and default placement, constraints.js addConstraint, the renderer's dimension drawing):
+//                     frame       'linear' (on its dimension line: offset + labelSlide) | 'angular' (polar about its lines' crossing); a
+//                                 radius record (isRadius) is polar about its centre whatever the frame: a record form, read first
+//                     ends(c, joints, shapes) -> { j1, j2 }  its own label ends (resolveDimEndpoints; an offset's first piece -> its copy);
+//                                 absent: the ends its record's form names
+//                     defaultPlacement  true: a new one without a placement of its own takes the default placement, which knows its labels
+//                     pairMode    true: its joint-pair form takes its mode from where the label is while placing, and comes in as a reference
+//                                 on a pair another driving one of this facet holds in the same mode
 
 import { PARALLEL_TYPE } from './parallel.js';
 import { POLYGON_TYPE } from './polygon.js';

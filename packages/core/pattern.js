@@ -5,8 +5,9 @@
 // RECTANGULAR_PATTERN_TYPE (end of this file, read through #core/constraint-registry.js, the entry shape documented there): the stored record,
 // the geometry, the solver rows (moved verbatim from solver/definitions.js) and their operands (moved verbatim from engine.js), the verifier,
 // the transform effect, what creation placement reads, and the delete / split rules of task 1046 (patternsAfterDelete, the dissolve). The
-// pattern's VALUES (named parameters: #core/pattern-values.js, the dialog, the parameter table's titles, the undo labels, the value labels the
-// renderer draws) are the dimension family's facet group (phase 2e).
+// pattern's VALUES (named parameters: the dialog, the parameter table's titles, the undo labels, the value labels the renderer draws) are the
+// entries' `values` group (TASK 1066, phase 2e part 3: CIRCULAR_VALUES / RECTANGULAR_VALUES below; read through #core/pattern-values.js and
+// #core/constraint-registry.js valuesOf).
 //
 // FUSION (advisor-verified with the Fusion API, task 658): createCircularPatternInput(entities, centrePoint) -> quantity, totalAngle (default 360),
 // isSymmetric, suppression -> ONE CircularPatternConstraint; quantity and total angle are PARAMETERS (no sketch dimension). Quantity 6 -> 8 makes
@@ -39,7 +40,7 @@
 //   copy left is suppressed. A later quantity / spacing / angle / suppression edit keeps an instance it already has as it is (its deleted copies
 //   stay deleted) and makes the new instances whole; a re-pick of the objects, the centre or a direction line (editPattern's rebuild) makes every
 //   instance afresh, whole.
-//   TASK 694 (Fusion: the values are model parameters d<n>): names: { slot: name } (every value of #core/pattern-values.js PATTERN_VALUES, given by
+//   TASK 694 (Fusion: the values are model parameters d<n>): names: { slot: name } (every value of the entry's values.slots, TASK 1066; given by
 //   #core/parameters.js namePatternValues) and expressions: { slot: formula } (only the values a formula drives), last, after instances.
 //   The values are changed by the parameter model (#core/dimension-seams.js applyParameterChange / editPatternValues), which calls editPattern(s).
 //   The record names no joint / shape in the generic `joints` / `shapes` fields: a delete of one copy curve nulls it in its instance
@@ -65,8 +66,7 @@ import { newJointId, newShapeId } from './shape-id.js';
 import { inertEntities, inActiveSketch } from './sketch-model.js';
 import { isReferenceJointId } from './reference-lines.js';
 import { SolverConfig } from './solver-config.js';
-import { patternSlotTexts } from './pattern-values.js';
-import { namePatternValues } from './dimension-names.js'; // TASK 1063: a leaf (this entry module must not import #core/parameters.js)
+import { nameValueSlots } from './dimension-names.js'; // TASK 1063: a leaf (this entry module must not import #core/parameters.js; TASK 1066: nor #core/pattern-values.js: both read the registry)
 import { copyGroups, dropEmptyGroups } from './group-model.js'; // TASK 756: a copy of a whole user group is a group
 import { getDist } from './geometry.js';
 import { addGrad } from './solver/grad.js';
@@ -75,7 +75,8 @@ import { radiusValue, addRadiusDerivative } from './solver/radius-operand.js';
 const T = CONSTRAINT_TYPES;
 export const PATTERN_TYPES = Object.freeze([T.CIRCULAR_PATTERN, T.RECTANGULAR_PATTERN]);
 export const isPatternConstraint = (c) => !!c && PATTERN_TYPES.includes(c.type);
-export const PATTERN_UNDO_LABEL = Object.freeze({ [T.CIRCULAR_PATTERN]: 'circular pattern', [T.RECTANGULAR_PATTERN]: 'rectangular pattern' });
+// TASK 1066: the family's own VALUES declaration of a pattern record `c` (its entry's `values`, below)
+const ownValues = (c) => (c.type === T.CIRCULAR_PATTERN ? CIRCULAR_PATTERN_TYPE : RECTANGULAR_PATTERN_TYPE).values;
 
 /** The shape kinds a pattern copies (a point needs no entry: it is a source point of its own). */
 export const PATTERN_KINDS = Object.freeze({
@@ -270,7 +271,7 @@ export function patternConstraintRecord(params) {
   const suppressed = [...new Set(asList(params.suppressed).map(String))];
   // TASK 694: the values' names and formulas (copied; only declared values; `expressions` only when a formula drives one)
   const named = (rec) => {
-    const names = patternSlotTexts(rec.type, params.names), expressions = patternSlotTexts(rec.type, params.expressions);
+    const slots = ownValues(rec).slots, names = slotTexts(slots, params.names), expressions = slotTexts(slots, params.expressions);
     if (Object.keys(names).length) rec.names = names;
     if (Object.keys(expressions).length) rec.expressions = expressions;
     return rec;
@@ -292,6 +293,14 @@ export function patternConstraintRecord(params) {
     symmetric: pair(params.symmetric, (v) => !!v),
     suppressed, instances,
   });
+}
+
+/** The stored form of a record's `names` / `expressions` object: only declared slots with a non-empty text, in the declared order (TASK 1066:
+ *  moved from #core/pattern-values.js patternSlotTexts, its one caller is the record above; the slots are the record's own). */
+function slotTexts(slots, map) {
+  const out = {};
+  for (const s of slots) if (map && typeof map[s.slot] === 'string' && map[s.slot]) out[s.slot] = map[s.slot];
+  return out;
 }
 
 /** Every joint / shape a pattern names (the clipboard's "inside the copy" test, the sketch of the constraint). */
@@ -548,7 +557,7 @@ export function applyPattern(state, type, objects, values) {
   const why = patternValuesRefusal(rec) || placementRefusal(state, rec);
   if (why) return { ok: false, reason: why };
   state.constraints.push(rec);
-  namePatternValues(state.constraints, rec, state.parameters);
+  nameValueSlots(state.constraints, rec, ownValues(rec).slots, state.parameters); // TASK 1066: its own slots (was namePatternValues)
   syncPattern(state, rec);
   return { ok: true, constraint: rec, shapes: rec.instances.flatMap((i) => i.shapes), joints: rec.instances.flatMap((i) => i.joints) };
 }
@@ -792,16 +801,51 @@ const patternType = (own) => Object.freeze({
   // TASK 1041 / 1046: a split of a shared point (shared-point.js detachFromSharedPoint) dissolves it when the detached curve is one of its SOURCE
   // curves (a copy's corner keeps it)
   dissolvesOnDetach: (c, curveId) => !!(c.sources && c.sources.shapes.includes(curveId)),
+  // TASK 1066: its VALUES as named document parameters (#core/constraint-registry.js valuesOf: the parameter model, the table, the undo
+  // labels, the value labels)
+  values: own.values,
+});
+
+// TASK 1066 (phase 2e part 3): the pattern's VALUES, the entries' `values` group. slots: its values in Fusion's order (the order their automatic
+// names d<n> are given in; moved verbatim from #core/pattern-values.js PATTERN_VALUES); title: the parameter table's (moved from
+// #ui/parameter-table.js PATTERN_TITLE); undoLabel: the pattern tool's undo step (moved from PATTERN_UNDO_LABEL); label: the value labels the
+// renderer draws (moved from #ui/svg-renderer.js patternDimItemsFor: one per handle, at its anchor, the text of the values it shows, `fmt` the
+// renderer's { angle, length } text).
+const CIRCULAR_VALUES = Object.freeze({
+  slots: Object.freeze([
+    Object.freeze({ slot: 'quantity', kind: 'count', field: 'quantity', label: 'quantity' }),
+    Object.freeze({ slot: 'angle', kind: 'angle', field: 'angle', label: 'total angle' }),
+  ]),
+  title: 'Circular pattern',
+  undoLabel: 'circular pattern',
+  // "N × A°" beside the centre
+  label: Object.freeze({ handles: patternHandles, anchor: 'beside', slots: () => ['quantity', 'angle'],
+    text: (c, h, fmt) => `${c.quantity} × ${fmt.angle(c.angle)}${c.symmetric ? ' sym' : ''}` }),
+});
+const RECTANGULAR_VALUES = Object.freeze({
+  slots: Object.freeze([
+    Object.freeze({ slot: 'quantity1', kind: 'count', field: 'quantity', k: 0, label: 'quantity 1' }),
+    Object.freeze({ slot: 'quantity2', kind: 'count', field: 'quantity', k: 1, label: 'quantity 2' }),
+    Object.freeze({ slot: 'distance1', kind: 'length', field: 'distance', k: 0, label: 'distance 1' }),
+    Object.freeze({ slot: 'distance2', kind: 'length', field: 'distance', k: 1, label: 'distance 2' }),
+  ]),
+  title: 'Rectangular pattern',
+  undoLabel: 'rectangular pattern',
+  // "N × d" past each direction's last instance (d = the distance the dialog shows: the spacing, or the total)
+  label: Object.freeze({ handles: patternHandles, anchor: 'pastEnd', slots: (h) => [`quantity${h.k + 1}`, `distance${h.k + 1}`],
+    text: (c, h, fmt) => `${c.quantity[h.k]} × ${fmt.length(Math.abs(c.distanceType === 'total' ? c.distance[h.k] : patternSpacing(c, h.k)))}${c.distanceType === 'total' ? ' extent' : ''}` }),
 });
 
 export const CIRCULAR_PATTERN_TYPE = patternType({
   type: CONSTRAINT_TYPES.CIRCULAR_PATTERN,
   transform: Object.freeze({ rotate: 'keep', scale: 'keep' }),
   solver: { rows: (c, shapes) => patternRowCount(c, shapes), computeError: (p, x) => patternError(p, x), computeJacobian: (p, x, out) => patternJacobian(p, x, out), ownOperands: patternOwnOperands },
+  values: CIRCULAR_VALUES,
 });
 
 export const RECTANGULAR_PATTERN_TYPE = patternType({
   type: CONSTRAINT_TYPES.RECTANGULAR_PATTERN,
   transform: Object.freeze({ rotate: 'refuse', scale: 'refuse' }),   // its directions / spacings: stage C
   solver: { rows: (c, shapes) => patternRowCount(c, shapes), computeError: (p, x) => patternError(p, x), computeJacobian: (p, x, out) => patternJacobian(p, x, out), ownOperands: patternOwnOperands },
+  values: RECTANGULAR_VALUES,
 });

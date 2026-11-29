@@ -27,8 +27,8 @@ import { TOOL_MODES, CONSTRAINT_TYPES, ORIGIN_JOINT_ID } from '#core/constants.j
 import {
   applyPattern, patternDefaults, patternObjectsOf, patternSlots, patternSlotGeometry, patternHandles,
   patternDistanceFor, patternInstanceOf, patternDirectionPick, patternSourceMiddle, isPatternConstraint,
-  PATTERN_UNDO_LABEL,
 } from '#core/pattern.js';
+import { constraintType } from '#core/constraint-registry.js'; // TASK 1066: the undo label of a pattern's create / edit is its entry's (values.undoLabel)
 import { patternSlot, patternSlotValue, patternSlotChanges, patternValuesIn } from '#core/pattern-values.js';
 import { previewDimensionInput, entryExpression, namePatternValues } from '#core/parameters.js';
 import { applyParameterChange, dimensionInputLabel, editPatternValues, patternPlanRefusal, refusalReason } from '#core/dimension-seams.js';
@@ -246,10 +246,12 @@ function create(objects) {
   setStep('values');
   return true;
 }
+// TASK 1066: the session's pattern type's undo label (its entry's values.undoLabel; was #core/pattern.js PATTERN_UNDO_LABEL)
+const undoLabel = () => constraintType(_s.kind.type).values.undoLabel;
 function takeStep() {
   if (_s.stepTaken) return;
   _committing = true;
-  try { _s.state.saveStateForce(PATTERN_UNDO_LABEL[_s.kind.type], _s.before); } finally { _committing = false; }
+  try { _s.state.saveStateForce(undoLabel(), _s.before); } finally { _committing = false; }
   _s.stepTaken = true;
 }
 // a live change of the pattern (a value, a re-pick, a suppression): through #core/dimension-seams.js editPatternValues (a changed value is set
@@ -259,7 +261,7 @@ function liveEdit(changes) {
     for (const slot of Object.keys(patternValuesIn(currentRec(), changes).values)) delete _s.pending[slot]; // a number replaces a typed formula
     Object.assign(_s.values, changes); refresh(); return true;
   }
-  const res = editPatternValues(_s.state, _s.c, changes, { unit: docUnit(), label: PATTERN_UNDO_LABEL[_s.kind.type] });
+  const res = editPatternValues(_s.state, _s.c, changes, { unit: docUnit(), label: undoLabel() });
   if (!res.ok) { showNotification(`${_s.kind.title}: ${res.reason}.`, 'warning', HINT_MS); refresh(); return false; }
   Object.assign(_s.values, valuesOf(_s.c));
   takeStep();

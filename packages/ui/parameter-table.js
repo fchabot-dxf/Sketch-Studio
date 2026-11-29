@@ -21,7 +21,7 @@ import { evaluateAll, isReferenceDimension, quantityText, planChange, previewDim
   dimensionEntries, entryName, entryValue, entryExpression, entryKind, entryUnit, dimensionKind } from '#core/parameters.js';
 import { patternSlot } from '#core/pattern-values.js';
 import { parseInput } from '#core/expression.js';
-import { CONSTRAINT_TYPES } from '#core/constants.js';
+import { valuesOf } from '#core/constraint-registry.js'; // TASK 1066: a pattern's values' title is its entry's (values.title)
 import { measureDimension } from '#core/constraint-verifier.js';
 import { labelGeometry, constraintGeometryText } from '#ui/geometry-labels.js';
 import { toggleConstraintSelection } from '#ui/design-info-panel.js';
@@ -37,7 +37,6 @@ const isAngle = (c) => dimensionKind(c) === 'angle'; // TASK 1063: the dimension
 const kindLabelOf = (c) => (isAngle(c) ? 'Angle' : (c.isDiameter || c.dimMode === 'diameter' || c.type === 'diameter') ? 'Diameter' : (c.isRadius || c.type === 'radius') ? 'Radius' : 'Distance');
 // TASK 694: a pattern value's row: its kind (Count / Length / Angle) and what it is ('Circular pattern: quantity')
 const PATTERN_KIND_LABEL = Object.freeze({ count: 'Count', length: 'Length', angle: 'Angle' });
-const PATTERN_TITLE = Object.freeze({ [CONSTRAINT_TYPES.CIRCULAR_PATTERN]: 'Circular pattern', [CONSTRAINT_TYPES.RECTANGULAR_PATTERN]: 'Rectangular pattern' });
 
 // the value text of an entry (`v`, default its stored value): a count as a whole number, an angle in degrees, a length in the document unit
 const entryValueText = (e, unit, v = entryValue(e)) => {
@@ -88,7 +87,7 @@ export function buildParameterRows(state, { unit = 'mm', filter = '' } = {}) {
       expression: reference ? '(reference)' : hasExpression ? expression : text,
       value: reference ? `(${text})` : text, unit: entryUnit(e, unit),
       kindLabel: e.slot ? PATTERN_KIND_LABEL[entryKind(e)] : kindLabelOf(c),
-      measures: e.slot ? `${PATTERN_TITLE[c.type]}: ${patternSlot(c, e.slot).label}` : constraintGeometryText(c, (state && state.shapes) || [], geo),
+      measures: e.slot ? `${valuesOf(c).title}: ${patternSlot(c, e.slot).label}` : constraintGeometryText(c, (state && state.shapes) || [], geo),
       error: err ? err.message : null,
     };
   });

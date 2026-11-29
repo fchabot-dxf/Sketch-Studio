@@ -3,7 +3,8 @@
 // registry from #core/parameters.js while #core/offset.js (an entry) imported parameters.js, and a process that loaded offset.js first died with
 // "ReferenceError: Cannot access 'OFFSET_TYPE' before initialization" (tests/delete.test.js and six more). Each module is imported in a child
 // process (a shared process would have loaded the cycle's other members already); offset.js and pattern.js, the entries that import the most,
-// are checked by name too.
+// are checked by name too. TASK 1066 (the patterns' values moved into their entries): #core/pattern-values.js now READS the registry (no entry
+// imports it) and #core/dimension-names.js, the naming leaf the entries import, imports nothing: both checked by name.
 import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -27,4 +28,6 @@ await Promise.all(Array.from({ length: 6 }, async () => { while (queue.length) r
 const failed = results.filter((r) => !r.ok);
 assert.deepStrictEqual(failed.map((r) => `${r.rel}: ${r.why}`), [], 'every core module loads first on its own (no import cycle through the registry)');
 assert.ok(results.find((r) => r.rel === 'packages/core/offset.js').ok, 'offset first: ok');
-console.log(`import-order-1063: ${results.length} core modules each load first on its own (offset first: ok, pattern first: ok)`);
+for (const rel of ['packages/core/pattern.js', 'packages/core/pattern-values.js', 'packages/core/dimension-names.js', 'packages/core/parameters.js'])
+  assert.ok(results.find((r) => r.rel === rel).ok, `${rel} first: ok`);
+console.log(`import-order-1063: ${results.length} core modules each load first on its own (offset first: ok, pattern first: ok; TASK 1066: pattern-values first: ok, dimension-names first: ok, parameters first: ok)`);

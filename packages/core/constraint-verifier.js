@@ -1,4 +1,4 @@
-import { getDist, perpendicularDistance, isPointLineDistance, getLineIntersection, arcSweepMidpoint } from './geometry.js';
+import { getDist, perpendicularDistance, isPointLineDistance, getLineIntersection } from './geometry.js';
 import { CONSTRAINT_TYPES } from './constants.js';
 import { constraintReferencesAxis, sceneJoints, sceneShapes } from './reference-lines.js';
 import { angleSectorOf, angleSectorTarget, angleSectorUnderLabel, angleLabelAngle } from './angle-sector.js';
@@ -100,123 +100,6 @@ export function measureResidual(c, joints, shapes) {
         case CONSTRAINT_TYPES.DISTANCE:
             return Math.abs(distanceNow(c, joints, shapes) - (c.value || 0));
 
-        case CONSTRAINT_TYPES.POINT_ON_LINE: {
-            const pt = joints.get(c.joint);
-            const shape = shapes.find(s => s.id === c.shape);
-            if (pt && shape) {
-                if (shape.type === 'line' && shape.joints.length >= 2) {
-                    const p1 = joints.get(shape.joints[0]);
-                    const p2 = joints.get(shape.joints[1]);
-                    // perpendicularDistance is SIGNED -- point-on-line is satisfied at distance 0
-                    // regardless of which side, so a negative signed value must be abs'd or a point
-                    // sitting well off the line on one particular side reads as "satisfied".
-                    if (p1 && p2) return Math.abs(perpendicularDistance(pt, p1, p2));
-                } else if (shape.type === 'circle' || shape.type === 'arc') {
-                    const center = joints.get(shape.joints[0]);
-                    let radius = shape.radius;
-                    if (typeof radius !== 'number' && shape.joints.length > 1) {
-                        const rim = joints.get(shape.joints[1]);
-                        if (center && rim) radius = getDist(center, rim);
-                    }
-                    if (center && typeof radius === 'number') {
-                        const dist = getDist(pt, center);
-                        return Math.abs(dist - radius);
-                    }
-                }
-            }
-            return 0;
-        }
-
-        case CONSTRAINT_TYPES.TANGENT: {
-            const isCircle = s => s && (s.type === 'circle' || s.type === 'arc');
-            const isLine = s => s && s.type === 'line';
-            const getR = (s, center) => {
-                if (typeof s.radius === 'number') return s.radius;
-                if (s.joints && s.joints.length > 1) {
-                    const rim = joints.get(s.joints[1]);
-                    if (rim) return getDist(center, rim);
-                }
-                return 0;
-            };
-
-            // Line + Circle form (c.line / c.circle)
-            if (c.line && c.circle) {
-                const lineShape = shapes.find(s => s.id === c.line);
-                const circleShape = shapes.find(s => s.id === c.circle);
-                if (lineShape && circleShape && lineShape.joints && circleShape.joints) {
-                    const a = joints.get(lineShape.joints[0]);
-                    const b = joints.get(lineShape.joints[1]);
-                    const center = joints.get(circleShape.joints[0]);
-                    if (a && b && center) {
-                        const r = getR(circleShape, center);
-                        // perpendicularDistance is SIGNED (which side of the line the center is on);
-                        // tangency means |signed dist| == r, so abs the DISTANCE first, then compare --
-                        // `signed - r` (no inner abs) reads as satisfied/violated by the wrong amount
-                        // whenever the center is on the negative-normal side (confirmed live: a genuinely
-                        // near-tangent circle on that side measured ~2r off instead of ~0).
-                        return Math.abs(Math.abs(perpendicularDistance(center, a, b)) - r);
-                    }
-                }
-            }
-            // Shapes form (c.shapes)
-            if (c.shapes && c.shapes.length === 2) {
-                const s1 = shapes.find(s => s.id === c.shapes[0]);
-                const s2 = shapes.find(s => s.id === c.shapes[1]);
-                if (!s1 || !s2) return 0;
-                if ((isLine(s1) && isCircle(s2)) || (isLine(s2) && isCircle(s1))) {
-                    const lineS = isLine(s1) ? s1 : s2;
-                    const circS = isCircle(s1) ? s1 : s2;
-                    const a = joints.get(lineS.joints[0]), b = joints.get(lineS.joints[1]);
-                    const center = joints.get(circS.joints[0]);
-                    if (a && b && center) {
-                        const r = getR(circS, center);
-                        // Same sign fix as the c.line/c.circle branch above.
-                        return Math.abs(Math.abs(perpendicularDistance(center, a, b)) - r);
-                    }
-                }
-                if (isCircle(s1) && isCircle(s2)) {
-                    const c1 = joints.get(s1.joints[0]), c2 = joints.get(s2.joints[0]);
-                    if (c1 && c2) {
-                        const r1 = getR(s1, c1), r2 = getR(s2, c2);
-                        const dist = getDist(c1, c2);
-                        return Math.min(Math.abs(dist - (r1 + r2)), Math.abs(dist - Math.abs(r1 - r2)));
-                    }
-                }
-            }
-            return 0;
-        }
-
-        case CONSTRAINT_TYPES.EQUAL: {
-            // Joint form [a,b,c,d]: | |ab| - |cd| | -- exactly the solver row (definitions.js equal). makeArc and every
-            // fillet emit this form for the arc's centre-to-rim equality; it used to fall through to 0 (never verified).
-            if (c.joints && c.joints.length >= 4) {
-                const a = joints.get(c.joints[0]), b = joints.get(c.joints[1]);
-                const p = joints.get(c.joints[2]), q = joints.get(c.joints[3]);
-                if (!a || !b || !p || !q) return 0;
-                return Math.abs(getDist(a, b) - getDist(p, q));
-            }
-            if (!c.shapes || c.shapes.length < 2) return 0;
-            const s1 = shapes.find(s => s.id === c.shapes[0]);
-            const s2 = shapes.find(s => s.id === c.shapes[1]);
-            if (!s1 || !s2) return 0;
-            const getLen = (s) => {
-                if (s.type === 'line' && s.joints && s.joints.length >= 2) {
-                    const a = joints.get(s.joints[0]), b = joints.get(s.joints[1]);
-                    if (a && b) return getDist(a, b);
-                }
-                if ((s.type === 'circle' || s.type === 'arc') && s.joints) {
-                    if (typeof s.radius === 'number') return s.radius;
-                    const center = joints.get(s.joints[0]);
-                    if (s.joints.length >= 2) {
-                        const rim = joints.get(s.joints[1]);
-                        if (center && rim) return getDist(center, rim);
-                    }
-                }
-                return 0;
-            };
-            return Math.abs(getLen(s1) - getLen(s2));
-        }
-
         case CONSTRAINT_TYPES.ANGLE: {
             // EXACTLY the solver's zero set (definitions.js angle): the CCW angle theta from u to v equals the measured sector's target
             // alpha (angle-sector.js angleSectorTarget: turn * value + 180 when the sector uses opposite rays) MODULO 360 (task 553: the
@@ -243,22 +126,6 @@ export function measureResidual(c, joints, shapes) {
             while (d <= -Math.PI) d += 2 * Math.PI;
             while (d > Math.PI) d -= 2 * Math.PI;
             return Math.abs(d);
-        }
-
-        case CONSTRAINT_TYPES.MIDPOINT: {
-            // task 875: the arc form { joint, shape }: |point - the arc's sweep midpoint| (geometry.js arcSweepMidpoint, the solver row's point)
-            if (c.joint && c.shape && !c.joints) {
-                const arc = shapes.find(s => s && s.id === c.shape);
-                if (!arc || arc.type !== 'arc' || !arc.joints || arc.joints.length < 3) return 0;
-                const [pc, ps, pe] = arc.joints.slice(0, 3).map(id => joints.get(id)), pm = joints.get(c.joint);
-                if (!pc || !ps || !pe || !pm) return 0;
-                const M = arcSweepMidpoint(pc, ps, pe, { sweep: arc.sweep });
-                return Math.hypot(pm.x - M.x, pm.y - M.y);
-            }
-            if (!c.joints || c.joints.length !== 3) return 0;
-            const p1 = joints.get(c.joints[0]), p2 = joints.get(c.joints[1]), mid = joints.get(c.joints[2]);
-            if (!p1 || !p2 || !mid) return 0;
-            return Math.hypot(mid.x - (p1.x + p2.x) / 2, mid.y - (p1.y + p2.y) / 2);
         }
 
         // task 563: the largest |q - mirror(p)| over the mirrored pairs (+ the radius difference of the circle form): the solver rows' zero set

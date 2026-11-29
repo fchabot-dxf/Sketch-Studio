@@ -1,9 +1,12 @@
 // tests/constraint-registry-1056.test.js - TASK 1056 GUARD: ONE declared list of constraint types (#core/constraint-registry.js). TASK 1059 (phase 2,
-// batches 2a + 2b): perpendicular, collinear, horizontal, vertical, coincident declared too.
+// batches 2a + 2b): perpendicular, collinear, horizontal, vertical, coincident declared too. TASK 1060 (batch 2c): equal, midpoint, pointOnLine,
+// tangent.
 //   A  every declared entry carries the facets the consumers read (docs/CONSTRAINT-REGISTRY-1056.md, the entry shape)
 //   B  the keyed tables take a declared type's row from its entry (the same object, nowhere else): solver Definitions, TRANSFORM_EFFECT,
 //      CONSTRAINT_GLYPH, the ConstraintManager's names and params test, the Design panel's icon + label; and the consumers read the new facets
-//      (TASK 1059: expand, justAdded, a refusing prepare, quarterTurn, lineEnds, jointsArePoints)
+//      (TASK 1059: expand, justAdded, a refusing prepare, quarterTurn, lineEnds, jointsArePoints; TASK 1060: the tangent's branch-lock prepare,
+//      curveRefusal, solver.operandParams, onCurve, pointOnPair, halvesSweep, followSplit, filletLegHold, measuresJoints, ownArcOf, rowJoin,
+//      panelLabel)
 //   C  no consumer hand-rolls a declared type again: every reference to a declared type left in packages/ and apps/ is one of the reasons
 //      the design keeps per type for now (phase 2), counted per file. A NEW per-type branch for a declared type fails here: read the entry.
 import assert from 'node:assert';
@@ -16,8 +19,12 @@ import { Definitions } from '#core/solver/definitions.js';
 import { TRANSFORM_EFFECT, effectKey, applyGroupTransform } from '#core/transform.js';
 import { ConstraintManager } from '#core/constraint-manager.js';
 import { addConstraintObject, getConstrainedGeometry } from '#core/constraints.js';
-import { transferOrientationConstraints } from '#core/break.js';
-import { constraintGeometryText } from '#ui/geometry-labels.js';
+import { transferOrientationConstraints, arcOwnEquals, breakShape } from '#core/break.js';
+import { constraintGeometryText, constraintTargets } from '#ui/geometry-labels.js';
+import { heldJointsOn } from '#core/curve-cuts.js';
+import { removeGeometry } from '#core/delete-manager.js';
+import { createNewtonSolver } from '#core/solver/engine.js';
+import { POINT_ON_LINE_TYPE } from '#core/point-on-line.js';
 import { CONSTRAINT_GLYPH } from '#ui/fusion-glyphs.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -26,10 +33,10 @@ const ok = (cond, msg) => { assert.ok(cond, msg); checks++; };
 const fn = (v) => typeof v === 'function';
 
 // ------------------------------------------------------------------------------------------------ A the entries
-const DECLARED = ['parallel', 'polygon', 'perpendicular', 'collinear', 'horizontal', 'vertical', 'coincident'];
+const DECLARED = ['parallel', 'polygon', 'perpendicular', 'collinear', 'horizontal', 'vertical', 'coincident', 'equal', 'midpoint', 'pointOnLine', 'tangent'];
 const declared = Object.values(CONSTRAINT_REGISTRY);
-ok(JSON.stringify(Object.keys(CONSTRAINT_REGISTRY)) === JSON.stringify(DECLARED), 'A: phase 1 declares parallel and polygon; TASK 1059 perpendicular, collinear, horizontal, vertical, coincident');
-const ANCHORS = ['eachShape', 'eachShapeOrMiddle', 'eachLine', 'joint', 'point', 'pair'];
+ok(JSON.stringify(Object.keys(CONSTRAINT_REGISTRY)) === JSON.stringify(DECLARED), 'A: phase 1 declares parallel and polygon; TASK 1059 perpendicular, collinear, horizontal, vertical, coincident; TASK 1060 equal, midpoint, pointOnLine, tangent');
+const ANCHORS = ['eachShape', 'eachShapeOrMiddle', 'eachLine', 'joint', 'point', 'pair', 'eachSize', 'above', 'onPoint', 'touch'];
 for (const e of declared) {
   const t = e.type;
   ok(Object.values(CONSTRAINT_TYPES).includes(t) && CONSTRAINT_REGISTRY[t] === e && constraintType(t) === e, `A ${t}: a CONSTRAINT_TYPES value, keyed by itself`);
@@ -42,18 +49,24 @@ for (const e of declared) {
   ok(e.expand === undefined || fn(e.expand), `A ${t}: expand is a function or absent`);
   ok(e.prepare === undefined || fn(e.prepare), `A ${t}: prepare is a function or absent`);
   ok(e.solver && (typeof e.solver.rows === 'number' || fn(e.solver.rows)) && fn(e.solver.computeError) && fn(e.solver.computeJacobian)
-    && (e.solver.operands === undefined || fn(e.solver.operands)), `A ${t}: the solver Definition (rows, computeError, computeJacobian, operands)`);
+    && (e.solver.operands === undefined || fn(e.solver.operands)) && (e.solver.operandParams === undefined || fn(e.solver.operandParams))
+    && !(e.solver.operands && e.solver.operandParams), `A ${t}: the solver Definition (rows, computeError, computeJacobian, operands or operandParams)`);
   ok(e.transform && ['keep', 'swapAt90', 'refuse'].includes(e.transform.rotate) && ['keep', 'scaleValue', 'refuse'].includes(e.transform.scale), `A ${t}: the transform effect`);
   ok((e.quarterTurn === undefined) === (e.transform.rotate !== 'swapAt90') && (e.quarterTurn === undefined || !!constraintType(e.quarterTurn)), `A ${t}: a quarterTurn exactly when it swaps at 90 degrees, to a declared type`);
   ok(e.axis === undefined || ['H', 'V'].includes(e.axis), `A ${t}: axis is 'H', 'V' or absent`);
-  ok(e.glyph && typeof e.glyph.id === 'string' && ANCHORS.includes(e.glyph.anchor) && (!['joint', 'point'].includes(e.glyph.anchor) || fn(e.glyph.joint))
-    && (e.glyph.spot === undefined || fn(e.glyph.spot)), `A ${t}: the glyph (id, anchor, joint for a glyph at a point, spot)`);
+  ok(e.glyph && typeof e.glyph.id === 'string' && ANCHORS.includes(e.glyph.anchor) && (!['joint', 'point', 'above'].includes(e.glyph.anchor) || fn(e.glyph.joint))
+    && (e.glyph.anchor !== 'above' || fn(e.glyph.curve)) && (e.glyph.anchor !== 'onPoint' || fn(e.glyph.at))
+    && (e.glyph.spot === undefined || fn(e.glyph.spot)), `A ${t}: the glyph (id, anchor, joint for a glyph at a point, curve, at, spot)`);
   ok(e.bodyJoints === undefined || fn(e.bodyJoints), `A ${t}: bodyJoints is a function or absent`);
+  ok(e.panelLabel === undefined || typeof e.panelLabel === 'string', `A ${t}: panelLabel is a string or absent`);
+  for (const f of ['onCurve', 'pointOnPair', 'followSplit', 'measuresJoints', 'ownArcOf']) ok(e[f] === undefined || fn(e[f]), `A ${t}: ${f} is a function or absent`);
+  ok(!e.halvesSweep || fn(e.onCurve), `A ${t}: halvesSweep reads its onCurve form`);
   const known = new Set(['type', 'label', 'icon', 'structural', 'validate', 'record', 'same', 'justAdded', 'expand', 'geometry', 'prepare', 'solver', 'residual',
-    'transform', 'quarterTurn', 'axis', 'jointPairs', 'lineEnds', 'jointsArePoints', 'glyph', 'filletKeepsSharp', 'bodyJoints']);
+    'transform', 'quarterTurn', 'axis', 'jointPairs', 'lineEnds', 'jointsArePoints', 'glyph', 'filletKeepsSharp', 'bodyJoints',
+    'panelLabel', 'curveRefusal', 'onCurve', 'pointOnPair', 'halvesSweep', 'followSplit', 'filletLegHold', 'measuresJoints', 'ownArcOf', 'rowJoin']);
   ok(Object.keys(e).every((k) => known.has(k)), `A ${t}: only documented facets (${Object.keys(e).filter((k) => !known.has(k))})`);
 }
-ok(constraintType('tangent') === null && constraintType('constructor') === null && constraintType(undefined) === null, 'A: an undeclared type (or a prototype key) has no entry');
+ok(constraintType('distance') === null && constraintType('constructor') === null && constraintType(undefined) === null, 'A: an undeclared type (or a prototype key) has no entry');
 
 // ------------------------------------------------------------------------------------------------ B the tables read the entries
 for (const e of declared) {
@@ -64,12 +77,18 @@ for (const e of declared) {
   ok(ConstraintManager._friendlyName(t) === e.label, `B ${t}: the notices' name = the entry's label`);
 }
 const kept = { rotate: 'keep', scale: 'keep' }, swaps = { rotate: 'swapAt90', scale: 'keep' };
-ok(JSON.stringify(registryFacet('transform')) === JSON.stringify({ parallel: kept, polygon: kept, perpendicular: kept, collinear: kept, horizontal: swaps, vertical: swaps, coincident: kept }), 'B: registryFacet collects one facet per declared type');
-ok(JSON.stringify(registryTypesWith('structural')) === JSON.stringify(['parallel', 'perpendicular', 'collinear', 'horizontal', 'vertical', 'coincident']), 'B: every declared type but polygon is structural (as before task 1056 / 1059)');
+ok(JSON.stringify(registryFacet('transform')) === JSON.stringify({ parallel: kept, polygon: kept, perpendicular: kept, collinear: kept, horizontal: swaps, vertical: swaps, coincident: kept, equal: kept, midpoint: kept, pointOnLine: kept, tangent: kept }), 'B: registryFacet collects one facet per declared type');
+ok(JSON.stringify(registryTypesWith('structural')) === JSON.stringify(['parallel', 'perpendicular', 'collinear', 'horizontal', 'vertical', 'coincident', 'equal', 'midpoint', 'pointOnLine', 'tangent']), 'B: every declared type but polygon is structural (as before task 1056 / 1059 / 1060)');
+ok(Definitions.point_on_line === POINT_ON_LINE_TYPE.solver && Definitions.pointOnLine === POINT_ON_LINE_TYPE.solver, 'B: the solver\'s snake_case point_on_line IS the declared entry\'s solver');
+ok(ConstraintManager._friendlyName('pointOnLine') === 'Point on Line' && POINT_ON_LINE_TYPE.panelLabel === 'Point on line', 'B: a point-on-line keeps its two wordings (the notices\' label, the panel\'s panelLabel: one label is phase 2f)');
 ok(ConstraintManager.validateParams('parallel', { shapes: ['a', 'b'] }) === true && !ConstraintManager.validateParams('parallel', { shapes: ['a'] }), 'B: parallel params test');
 ok(ConstraintManager.validateParams('polygon', { joints: ['c', 'a', 'b', 'd'], shapes: ['1', '2', '3'] }) === false, 'B: the ConstraintManager path refuses a polygon (made by its maker only, as before)');
 ok(ConstraintManager.validateParams('collinear', { joints: ['a', 'b', 'c'] }) && ConstraintManager.validateParams('collinear', { shapes: ['1', '2'] }) && !ConstraintManager.validateParams('collinear', { joints: ['a', 'b'] }), 'B: collinear params test (two lines, or 3+ points)');
 ok(ConstraintManager.validateParams('horizontal', { joints: ['a', 'b'] }) && ConstraintManager.validateParams('coincident', { joints: ['a', 'b'] }) && !ConstraintManager.validateParams('vertical', { joints: ['a'] }), 'B: joint-pair params test');
+ok(ConstraintManager.validateParams('equal', { shapes: ['1', '2'] }) && ConstraintManager.validateParams('equal', { joints: ['a', 'b', 'a', 'c'] }) && !ConstraintManager.validateParams('equal', { joints: ['a', 'b', 'c'] })
+  && ConstraintManager.validateParams('midpoint', { joints: ['a', 'b', 'm'] }) && ConstraintManager.validateParams('midpoint', { joint: 'm', shape: 'A' }) && !ConstraintManager.validateParams('midpoint', { joints: ['a', 'b'], joint: 'm', shape: 'A' })
+  && ConstraintManager.validateParams('pointOnLine', { joint: 'p', shape: 'L' }) && !ConstraintManager.validateParams('pointOnLine', { joint: 'p' })
+  && ConstraintManager.validateParams('tangent', { line: 'L', circle: 'C' }) && ConstraintManager.validateParams('tangent', { shapes: ['A', 'B'] }) && !ConstraintManager.validateParams('tangent', { line: 'L' }), 'B: TASK 1060 params tests (both forms of each)');
 
 // TASK 1059: the new facets, read by their consumers
 {
@@ -103,6 +122,58 @@ ok(ConstraintManager.validateParams('horizontal', { joints: ['a', 'b'] }) && Con
     'B: the panel row names a coincident\'s points (geometry-labels reads jointsArePoints), an H its line');
 }
 
+// TASK 1060: the facets of batch 2c, read by their consumers
+{
+  const J = (o) => new Map(Object.entries(o).map(([k, [x, y]]) => [k, { x, y }]));
+  // prepare: a tangent of two circles locks its side (one inside the other: internal); a line + circle keeps none
+  const sc = { joints: J({ c1: [0, 0], r1: [10, 0], c2: [2, 0], r2: [5, 0] }), shapes: [{ id: 'C1', type: 'circle', joints: ['c1', 'r1'] }, { id: 'C2', type: 'circle', joints: ['c2', 'r2'] }], constraints: [] };
+  const p1 = { shapes: ['C1', 'C2'] };
+  ok(constraintType('tangent').prepare(sc, p1) === null && p1.branch === 'internal', 'B: the tangent prepare locks its branch (internal), refusing nothing');
+  ConstraintManager.createConstraint(sc, 'tangent', { shapes: ['C1', 'C2'] }, { autoSolve: false });
+  ok(sc.constraints.length === 1 && sc.constraints[0].branch === 'internal', 'B: the ConstraintManager stores the locked branch (reads prepare)');
+  // curveRefusal: a point on a Bezier is refused with the reason (ConstraintManager.pointOnCurveRefusal reads it); a midpoint names no such row
+  const sb = { joints: J({ b0: [0, 0], b1: [10, 0] }), shapes: [{ id: 'bz', type: 'bezier', joints: ['b0', 'b1'], controls: [{ x: 3, y: 4 }, { x: 7, y: 4 }] }], constraints: [] };
+  ok(typeof ConstraintManager.pointOnCurveRefusal(sb, 'pointOnLine', { joint: 'p', shape: 'bz' }) === 'string' && ConstraintManager.pointOnCurveRefusal(sb, 'midpoint', { joint: 'p', shape: 'bz' }) === null,
+    'B: pointOnCurveRefusal reads the declared curveRefusal');
+  // operandParams: the engine assembles a point on a circle (|P - C| - r) and an equal of two circles (r1 - r2) through them
+  const so = { joints: J({ c: [0, 0], r: [5, 0], p: [0, 7], d: [20, 0], e: [23, 0] }), constraints: [],
+    shapes: [{ id: 'C', type: 'circle', joints: ['c', 'r'] }, { id: 'D', type: 'circle', joints: ['d', 'e'] }] };
+  const res = (cs) => { const s = createNewtonSolver(so.joints, cs, so.shapes, { maxIter: 1 }); return Array.from(s._assemble(s._pack()).r).map((v) => +v.toFixed(9)); };
+  ok(JSON.stringify(res([{ type: 'pointOnLine', joint: 'p', shape: 'C' }])) === '[2]' && JSON.stringify(res([{ type: 'equal', shapes: ['C', 'D'] }])) === '[2]', 'B: the engine reads solver.operandParams (a point on a circle, an equal of circles)');
+  // onCurve / pointOnPair: Break's held points, the open-end rule's and the panel row's forms
+  const sh = { joints: J({ a: [0, 0], b: [10, 0], m: [5, 0], q: [3, 0] }), shapes: [{ id: 'L', type: 'line', joints: ['a', 'b'] }],
+    constraints: [{ type: 'midpoint', joints: ['a', 'b', 'm'] }, { type: 'pointOnLine', joint: 'q', shape: 'L' }] };
+  ok(JSON.stringify(heldJointsOn(sh, sh.shapes[0]).map((h) => h.joint)) === '["m","q"]', 'B: curve-cuts heldJointsOn reads pointOnPair and onCurve');
+  const lbl = (q) => (q.joint ? 'P' + q.joint : 'S' + q.shape);
+  ok(constraintGeometryText(sh.constraints[0], sh.shapes, lbl) === 'Pm on SL' && constraintGeometryText(sh.constraints[1], sh.shapes, lbl) === 'Pq on SL'
+    && JSON.stringify([...constraintTargets(sh.constraints[0], sh.shapes).shapes]) === '["L"]', 'B: the panel row reads pointOnPair and onCurve');
+  ok(constraintGeometryText({ type: 'equal', shapes: ['L', 'L'] }, sh.shapes, lbl) === 'SL' && constraintGeometryText({ type: 'equal', joints: ['a', 'b', 'a', 'm'] }, sh.shapes, lbl) === 'SL = Pa – Pm', 'B: the panel row joins an equal\'s operands with its rowJoin');
+  // pointOnPair: a midpoint goes when its line is deleted (its ends stay: two other lines use them)
+  const sd = { joints: J({ a: [0, 0], b: [10, 0], m: [5, 0], x: [10, 9], y: [0, 9] }), constraints: [{ type: 'midpoint', joints: ['a', 'b', 'm'] }],
+    shapes: [{ id: 'L', type: 'line', joints: ['a', 'b'] }, { id: 'K', type: 'line', joints: ['b', 'x'] }, { id: 'Z', type: 'line', joints: ['a', 'y'] }] };
+  removeGeometry(sd, ['L'], []);
+  ok(sd.joints.has('a') && sd.joints.has('b') && !sd.constraints.some((c) => c.type === 'midpoint'), 'B: delete-manager reads pointOnPair (the midpoint goes with its line, its ends stay)');
+  // followSplit: a broken line's point past the break follows the new piece
+  const sl = { joints: J({ a: [0, 0], b: [10, 0], q: [8, 0] }), shapes: [{ id: 'L', type: 'line', joints: ['a', 'b'] }], constraints: [{ type: 'pointOnLine', joint: 'q', shape: 'L' }], genJ: () => 'n1' };
+  const br = breakShape(sl, 'L', 0.5);
+  ok(br && sl.constraints[0].shape === br.newShapeId, 'B: break.js reads followSplit (a point-on-line follows the piece it lies on)');
+  // halvesSweep + followSplit on an ARC split: the arc's midpoint goes, a point on the new piece and a tangent whose line meets it follow it
+  const r10 = (deg) => [10 * Math.cos(deg * Math.PI / 180), 10 * Math.sin(deg * Math.PI / 180)];
+  let n = 0;
+  const sa = { joints: J({ c: [0, 0], s: [10, 0], e: [0, 10], m: r10(45), q: r10(80), l0: [10, 10] }), constraints: [], genJ: () => 'nj' + (++n),
+    shapes: [{ id: 'A', type: 'arc', joints: ['c', 's', 'e'], sweep: true }, { id: 'T', type: 'line', joints: ['l0', 'e'] }] };
+  sa.constraints.push({ type: 'midpoint', joint: 'm', shape: 'A' }, { type: 'pointOnLine', joint: 'q', shape: 'A' }, { type: 'tangent', line: 'T', circle: 'A' });
+  const ba = breakShape(sa, 'A', 0.5);
+  ok(ba && !sa.constraints.some((c) => c.type === 'midpoint') && sa.constraints.find((c) => c.type === 'pointOnLine').shape === ba.newShapeId
+    && sa.constraints.find((c) => c.type === 'tangent').circle === ba.newShapeId, 'B: an arc split reads halvesSweep (its midpoint goes) and followSplit (the point and the tangent follow the piece)');
+  // ownArcOf: an arc's own structural equal (break / trim make it again per piece)
+  const se = { constraints: [{ type: 'equal', joints: ['c', 's', 'c', 'e'] }, { type: 'equal', joints: ['c', 's', 'd', 'e'] }, { type: 'distance', joints: ['c', 's', 'c', 'e'] }] };
+  ok(arcOwnEquals(se, 'c', ['s', 'e']).length === 1 && arcOwnEquals(se, 'c', ['s', 'e'])[0] === se.constraints[0], 'B: arcOwnEquals reads ownArcOf');
+  // measuresJoints / filletLegHold: the entries the fillet and the delete read
+  ok(constraintType('equal').measuresJoints({ joints: ['a', 'b', 'c', 'd'] }) && !constraintType('equal').measuresJoints({ shapes: ['L', 'M'] }) && constraintType('pointOnLine').filletLegHold === true,
+    'B: measuresJoints (a joints-form equal) and filletLegHold (a point-on-line)');
+}
+
 // ------------------------------------------------------------------------------------------------ C no per-type branch left for a declared type
 // Every reference to a declared type's constant or string in packages/ and apps/ (comments skipped), counted per file, must be one of these.
 const REL = "rules BETWEEN types, phase 2f's relation table";
@@ -114,40 +185,52 @@ const KEEP = {
   'packages/core/collinear.js': { collinear: 3, why: 'the entry (its type, its record: two forms)' },
   'packages/core/horizontal-vertical.js': { horizontal: 2, vertical: 2, why: 'the two entries (each type, and the type a quarter turn makes it)' },
   'packages/core/coincident.js': { coincident: 2, why: 'the entry (its type, its record)' },
-  'packages/core/constants.js': { parallel: 1, polygon: 1, perpendicular: 1, collinear: 1, horizontal: 1, vertical: 1, coincident: 1, why: 'CONSTRAINT_COLORS (read by nothing: phase 2f removes it)' },
+  'packages/core/equal.js': { equal: 3, why: 'the entry (its type, its record: two forms)' },
+  'packages/core/midpoint.js': { midpoint: 3, why: 'the entry (its type, its record: two forms)' },
+  'packages/core/point-on-line.js': { pointOnLine: 2, why: 'the entry (its type, its record)' },
+  'packages/core/tangent.js': { tangent: 3, why: 'the entry (its type, its record: two forms)' },
+  'packages/core/constants.js': { parallel: 1, polygon: 1, perpendicular: 1, collinear: 1, horizontal: 1, vertical: 1, coincident: 1, equal: 1, midpoint: 1, pointOnLine: 1, tangent: 1, why: 'CONSTRAINT_COLORS (read by nothing: phase 2f removes it)' },
   // cross-type rules and heuristics (phase 2f)
-  'packages/core/constraint-manager.js': { parallel: 6, perpendicular: 6, horizontal: 12, vertical: 12, coincident: 2,
-    why: `the math pre-check (_mathPreCheck: parallel vs perpendicular / angle, H vs V, a coincident chain to a fixed point; ${REL}) and the makers addHorizontal / addVertical / addPerpendicular / addHorizontalOrVertical` },
-  'packages/core/constraint-status.js': { parallel: 1, perpendicular: 1, collinear: 1, horizontal: 5, vertical: 4, coincident: 3, why: "the DOF heuristic's propagation rules (the line-orientation family, H / V axis locks, coincident clusters; phase 2f: a dofRule facet, or retire it)" },
-  'packages/core/creation-placement.js': { parallel: 3, perpendicular: 2, collinear: 2, horizontal: 4, vertical: 3, coincident: 4, why: 'creation placement: placementKey + PLACE, keyed by the fitted placement group, the hold classes (hv, attached, the coincident partners), and the H / V of one line placed as its parallel to the axis (task 1052) (phase 2f, with the fitted table)' },
-  'packages/core/creation-placement-table.js': { parallel: 1, perpendicular: 1, collinear: 1, why: 'the placement table FITTED from the Fusion oracle (scripts/fusion-oracle/fit-placement-table.mjs writes it)' },
+  'packages/core/constraint-manager.js': { parallel: 6, perpendicular: 6, horizontal: 12, vertical: 12, coincident: 2, equal: 1, midpoint: 1,
+    why: `the math pre-check (_mathPreCheck: parallel vs perpendicular / angle, H vs V, a coincident chain to a fixed point, an equal of two shapes with conflicting driving dimensions, a midpoint of fixed points; ${REL}) and the makers addHorizontal / addVertical / addPerpendicular / addHorizontalOrVertical` },
+  'packages/core/constraint-status.js': { parallel: 1, perpendicular: 1, collinear: 1, horizontal: 5, vertical: 4, coincident: 3, equal: 1, midpoint: 1, pointOnLine: 2, tangent: 3, why: "the DOF heuristic's propagation rules (the line-orientation family, H / V axis locks, coincident clusters, point-on-line / midpoint / tangent / equal reductions; phase 2f: a dofRule facet, or retire it)" },
+  'packages/core/creation-placement.js': { parallel: 3, perpendicular: 2, collinear: 2, horizontal: 4, vertical: 3, coincident: 4, equal: 1, midpoint: 5, pointOnLine: 4, tangent: 1, why: 'creation placement: placementKey + PLACE, keyed by the fitted placement group, the hold classes (hv, attached, centred, the coincident partners, the points a body carries), and the H / V of one line placed as its parallel to the axis (task 1052) (phase 2f, with the fitted table)' },
+  'packages/core/creation-placement-table.js': { parallel: 1, perpendicular: 1, collinear: 1, midpoint: 1, pointOnLine: 1, why: 'the placement table FITTED from the Fusion oracle (scripts/fusion-oracle/fit-placement-table.mjs writes it)' },
   // the coincidence RELATION (which joints are one point): topology readers of the stored coincidents, each reads it its own way (pairs or every
   // joint of a 3+ joint record): one cluster reader is a behaviour decision (phase 2f), not a facet of one constraint
-  'packages/core/solver/engine.js': { coincident: 1, why: 'the coincidence relation: the solver packs a coincident cluster as one unknown (_pack)' },
+  'packages/core/solver/engine.js': { coincident: 1, tangent: 1, why: "the coincidence relation: the solver packs a coincident cluster as one unknown (_pack); the FILLET structure: the drag guard of a fillet arc's tangent ends (_keepsFillets reads the fillet's line-arc tangents)" },
   'packages/core/joints.js': { coincident: 1, why: 'the coincidence relation: getCoincidentJoints' },
   'packages/core/geometry.js': { coincident: 1, why: 'the coincidence relation: isCoincidentConstraint (imported by the renderer, called by nothing)' },
   'packages/core/loop-finder.js': { coincident: 1, why: 'the coincidence relation: the loop finder joins coincident ends' },
-  'packages/core/fillet.js': { coincident: 2, why: "the coincidence relation: the fillet's corner cluster and its internal coincidents" },
+  // TASK 1060: the FILLET structure (the records applyFillet MAKES: V held on each leg by a point-on-line, one tangent per leg, an equal between two
+  // fillet arcs), read back by the fillet feature and its guards: a maker reading its own output, like the coincidence relation; phase 2f: one
+  // fillet-structure reader (its legs, its V's holds, its equal arcs) for the fillet, the lock rule, the drag guard and a split arc's V
+  'packages/core/fillet.js': { coincident: 2, pointOnLine: 2, tangent: 2, equal: 2, why: "the coincidence relation: the fillet's corner cluster and its internal coincidents; the FILLET structure (a virtual sharp held on both legs, filletLines, equalFilletArcs) and its makers (V held on each leg, the equal of a second fillet)" },
+  'packages/core/lock-state.js': { pointOnLine: 1, why: "the FILLET structure: a fillet's tangent end resolves to its V held on the leg (the lock rule)" },
+  'packages/core/break.js': { collinear: 1, pointOnLine: 1, tangent: 1, why: "maker: a broken line's two pieces are made collinear; the FILLET structure: a split fillet arc keeps V while it is tangent to a leg V is held on (touchesFilletLeg)" },
   'packages/core/shared-point.js': { coincident: 1, why: 'the coincidence relation: joinsAt, the coincidents that glue a spot' },
   'packages/core/close-path.js': { coincident: 3, why: 'the coincidence relation (its cluster index) and the maker (Close Path joins the ends with a coincident)' },
   'packages/ui/profile-fill.js': { coincident: 1, why: "the coincidence relation: the profile cache's hash of the coincident joints" },
   'packages/ui/snap-detection.js': { coincident: 1, why: "the coincidence relation: a snap's coincident cluster" },
-  'packages/ui/input-handlers/selection-tools.js': { coincident: 1, horizontal: 1, vertical: 1, why: "the coincidence relation (a cluster's coincident glyphs shown on select) and the drag's H / V INFERENCE (it creates the constraint)" },
+  'packages/ui/input-handlers/selection-tools.js': { coincident: 1, horizontal: 1, vertical: 1, midpoint: 8, pointOnLine: 2, why: "the coincidence relation (a cluster's coincident glyphs shown on select), the drag's H / V and midpoint INFERENCE (it creates the constraint), the snap kind 'midpoint' (a snap, not the constraint), the drag's guide line (a DOF heuristic, phase 2f) and the Center Rectangle's centre handle (its maker's two point-on-lines)" },
   // makers (they name a type to CREATE it) and the TOOLS / inference (about a tool, not the stored constraint)
-  'packages/core/shapes.js': { parallel: 4, polygon: 1, horizontal: 3, vertical: 2, perpendicular: 2, why: 'makers: the rectangles and the polygon create these constraints' },
-  'packages/core/slot.js': { parallel: 1, why: 'maker: the slot creates a parallel' },
-  'packages/core/templates.js': { parallel: 1, horizontal: 2, vertical: 2, coincident: 1, why: 'maker: the template recipe builder (d.parallel, d.h / d.v, d.coincident)' },
-  'packages/core/break.js': { collinear: 1, why: "maker: a broken line's two pieces are made collinear" },
-  'packages/core/snap-constraints.js': { coincident: 4, why: 'maker: a snap creates a coincident (and its preview)' },
+  'packages/core/shapes.js': { parallel: 4, polygon: 1, horizontal: 3, vertical: 2, perpendicular: 2, pointOnLine: 2, why: 'makers: the rectangles (the Center Rectangle\'s centre on its diagonals) and the polygon create these constraints' },
+  'packages/core/slot.js': { parallel: 1, tangent: 8, pointOnLine: 5, midpoint: 1, why: 'maker: the slot recipes create these constraints' },
+  'packages/core/templates.js': { parallel: 1, horizontal: 2, vertical: 2, coincident: 1, equal: 1, midpoint: 1, why: 'maker: the template recipe builder (d.parallel, d.h / d.v, d.coincident, d.equal, d.midpoint)' },
+  'packages/core/snap-constraints.js': { coincident: 4, pointOnLine: 3, midpoint: 6, why: "maker: a snap creates a coincident / a point-on-line / a midpoint (and its preview); the snap kind 'midpoint' (a snap, not the constraint)" },
   'packages/ui/sketch-canvas.js': { coincident: 2, why: 'maker: the design seed creates coincidents' },
-  'packages/ui/design-info-panel.js': { parallel: 1, perpendicular: 1, collinear: 1, horizontal: 1, vertical: 1, coincident: 1, why: "the panel's ORDER slot (GROUP_ORDER): its icon + label come from the entry (declaredMeta)" },
-  'packages/ui/design-hints.js': { parallel: 1, perpendicular: 1, collinear: 1, coincident: 1, why: "the TOOLS' ribbon hints (RIBBON_HINTS, keyed by tool)" },
-  'packages/ui/input-handlers/constraint-tools.js': { parallel: 1, perpendicular: 1, collinear: 1, horizontal: 4, vertical: 2, coincident: 1, why: 'the constraint TOOLS (their picks create the constraint)' },
-  'packages/ui/input-handlers/line-tool.js': { parallel: 3, perpendicular: 2, horizontal: 2, vertical: 2, why: "the Line tool's inference creates these constraints" },
-  'packages/ui/svg-renderer.js': { parallel: 5, perpendicular: 2, collinear: 6, horizontal: 1, vertical: 1, coincident: 9,
-    why: "the TOOLS' previews, the snap preview icon, the constraint-tool list and the inference hint glyphs (tool / inference side); the coincidence relation (the closed-shape clusters, the origin's coincident points); the debug overlay's freedom direction (a DOF heuristic, phase 2f)" },
+  'packages/ui/design-info-panel.js': { parallel: 1, perpendicular: 1, collinear: 1, horizontal: 1, vertical: 1, coincident: 1, tangent: 1, pointOnLine: 1, equal: 1, midpoint: 1, why: "the panel's ORDER slot (GROUP_ORDER): its icon + label come from the entry (declaredMeta)" },
+  'packages/ui/design-hints.js': { parallel: 1, perpendicular: 1, collinear: 1, coincident: 1, tangent: 1, equal: 1, midpoint: 1, why: "the TOOLS' ribbon hints (RIBBON_HINTS, keyed by tool)" },
+  'packages/ui/hover-manager.js': { midpoint: 1, why: "the snap kind 'midpoint' (a snap, not the constraint)" },
+  'packages/ui/input-manager.js': { midpoint: 5, why: "the snap kind 'midpoint' (a snap, not the constraint)" },
+  'packages/ui/input-handlers/arc-tool.js': { pointOnLine: 1, why: "the Arc tool's snap creates a point-on-line" },
+  'packages/ui/input-handlers/constraint-tools.js': { parallel: 1, perpendicular: 1, collinear: 1, horizontal: 4, vertical: 2, coincident: 1, equal: 2, midpoint: 2, pointOnLine: 2, tangent: 2, why: 'the constraint TOOLS (their picks create the constraint; the Coincident tool refuses a second point-on-line of the cluster on its curve)' },
+  'packages/ui/input-handlers/line-tool.js': { parallel: 3, perpendicular: 2, horizontal: 2, vertical: 2, tangent: 3, midpoint: 3, why: "the Line tool's inference creates these constraints" },
+  'packages/ui/svg-renderer.js': { parallel: 5, perpendicular: 2, collinear: 6, horizontal: 1, vertical: 1, coincident: 9, equal: 1, midpoint: 4, pointOnLine: 3, tangent: 5,
+    why: "the TOOLS' previews, the snap preview icons, the constraint-tool list and the inference hint glyphs (tool / inference side); the coincidence relation (the closed-shape clusters, the origin's coincident points); the debug overlay's freedom direction (a DOF heuristic, phase 2f)" },
 };
-const KEYS = { parallel: 'PARALLEL', perpendicular: 'PERPENDICULAR', collinear: 'COLLINEAR', horizontal: 'HORIZONTAL', vertical: 'VERTICAL', coincident: 'COINCIDENT' };
+const KEYS = { parallel: 'PARALLEL', perpendicular: 'PERPENDICULAR', collinear: 'COLLINEAR', horizontal: 'HORIZONTAL', vertical: 'VERTICAL', coincident: 'COINCIDENT',
+  equal: 'EQUAL', midpoint: 'MIDPOINT', pointOnLine: 'POINT_ON_LINE', tangent: 'TANGENT' };
 const RE = Object.fromEntries(Object.entries(KEYS).map(([t, K]) => [t, new RegExp(`\\b(CONSTRAINT_TYPES|T|CT)\\.${K}\\b|type\\s*[!=]==?\\s*['"]${t}['"]|['"]${t}['"]\\s*[!=]==?|case ['"]${t}['"]|^\\s*['"]?${t}['"]?\\s*:|\\[\\s*CONSTRAINT_TYPES\\.${K}\\s*\\]`)]));
 RE.polygon = /\b(CONSTRAINT_TYPES|T|CT)\.POLYGON\b|type\s*[!=]==?\s*['"]polygon['"]\s*&&\s*\w+\.(joints|shapes)|case CONSTRAINT_TYPES\.POLYGON|^\s*polygon\s*:\s*\{\s*(rows|rotate|icon)|\[\s*CONSTRAINT_TYPES\.POLYGON\s*\]/;
 ok(JSON.stringify(Object.keys(RE).sort()) === JSON.stringify([...DECLARED].sort()), 'C: the scan covers every declared type');

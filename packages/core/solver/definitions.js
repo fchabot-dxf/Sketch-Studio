@@ -1,74 +1,19 @@
-import { angleGrad, rightAngleRow } from './angle-row.js'; // TASK 1059: THE angle row and THE right-angle row (shared with #core/perpendicular.js)
+import { angleGrad } from './angle-row.js'; // TASK 1059: THE angle row (shared with #core/perpendicular.js; THE right-angle row is read by #core/tangent.js)
 import { symmetricRowCount } from '../symmetric.js';
 import { offsetRowCount, offsetRowValues } from '../offset.js';
 import { patternRowCount, patternRowValues } from '../pattern.js';
-import { arcMidpointFromChord } from '../geometry.js';
 import { addGrad } from './grad.js'; // THE one way a row writes a joint's derivative (task 533; TASK 1056: shared with the constraint-type modules)
+import { radiusValue, addRadiusDerivative, sizeValue, addSizeGrad } from './radius-operand.js'; // TASK 1060: THE radius operand and size term (shared with the type modules)
 import { registryFacet } from '../constraint-registry.js';
 
 // Constraint definitions: computeError(params, positions) and computeJacobian(params, positions)
 // positions: Float64Array [x0,y0, x1,y1, ...] for joints referenced by indices in 'params.joints', followed by the circle radius
 // unknowns (engine.js hasRadiusUnknown).
 //
-// THE radius operand of a row (one formulation for point-on-circle and every tangent form): a CIRCLE's radius is its unknown,
-// positions[at] (params.radiusAt, or radiiAt[i]); an ARC's radius is LIVE, |rim - centre| measured from its joints (params.rimJoint,
-// or rimJoints[i], with the row's centre joint), so the rim and centre columns carry its derivative; otherwise the constant
-// params.radius (or radii[i]).
+// THE radius operand of a row (radiusValue / addRadiusDerivative) and THE size term (sizeValue / addSizeGrad) live in ./radius-operand.js
+// (TASK 1060: moved there, shared with #core/point-on-line.js, #core/tangent.js and #core/equal.js).
 
 function idx(positions, jointIndex) { return jointIndex * 2; }
-// The radius a row uses: the circle's unknown, the arc's |rim - centre|, else the constant.
-const radiusValue = (positions, at, constant, rim, centre) => {
-  if (typeof at === 'number') return positions[at];
-  if (typeof rim === 'number' && typeof centre === 'number') {
-    return Math.hypot(positions[rim*2] - positions[centre*2], positions[rim*2+1] - positions[centre*2+1]);
-  }
-  return Number(constant) || 0;
-};
-// ACCUMULATE coef * d(radius)/d(variable) into outRow for the same operand (a constant radius has no columns).
-const addRadiusDerivative = (outRow, positions, coef, at, rim, centre) => {
-  if (typeof at === 'number') { outRow[at] += coef; return; }
-  if (typeof rim === 'number' && typeof centre === 'number') {
-    const rx = positions[rim*2] - positions[centre*2], ry = positions[rim*2+1] - positions[centre*2+1];
-    const rd = Math.hypot(rx, ry) || 1e-12;
-    addGrad(outRow, rim, coef * rx / rd, coef * ry / rd);
-    addGrad(outRow, centre, -coef * rx / rd, -coef * ry / rd);
-  }
-};
-
-// THE size of a shape in a row (equal with a circle operand, the symmetric circle form): a term { at } is a circle's radius unknown,
-// { radius } is a constant (locked or rigid-block) circle radius, { a, b } the length |a - b| (a line, or an arc's centre-rim pair).
-const sizeValue = (t, positions) => (typeof t.at === 'number' ? positions[t.at]
-  : typeof t.radius === 'number' ? t.radius
-  : Math.hypot(positions[t.a*2] - positions[t.b*2], positions[t.a*2+1] - positions[t.b*2+1]));
-// ACCUMULATE sg * d(size)/d(variables) into outRow (the two terms of a row may share a joint).
-const addSizeGrad = (outRow, t, sg, positions) => {
-  if (typeof t.at === 'number') { outRow[t.at] += sg; return; }
-  if (typeof t.radius === 'number') return; // constant radius (locked or rigid-block circle)
-  const dx = positions[t.a*2] - positions[t.b*2], dy = positions[t.a*2+1] - positions[t.b*2+1];
-  const l = Math.hypot(dx, dy) || 1e-12;
-  addGrad(outRow, t.a, sg * dx / l, sg * dy / l);
-  addGrad(outRow, t.b, -sg * dx / l, -sg * dy / l);
-};
-
-// THE tangent at a shared end (task 1038; ONE rule for line-arc and arc-arc): the two curves share their touch point P (one joint of both),
-// so they are tangent when the arc's radius C -> P is at a right angle to the other curve's direction t at P:
-//   r = rightAngleRow(P - C, t) / |t|   (a length)
-// t = B - A for a line (no branch: either way along it); for an arc t = (P - C2) turned +90 degrees, with the tangent's side as the
-// branch (u x t = (P - C) . (P - C2)): 'external', the centres on either side of P, is -1; 'internal' +1.
-// The distance forms (|C - line| = r, |C1C2| = r1 + r2 or |r1 - r2|) have a double root when the curves share P (a zero row: the DOF
-// counted the tangent as free, BUG-381, audit 1037 N-B). e = params.sharedEnd (engine.js): { at: P, centre: C, from, to, turned, branch },
-// t = to - from, turned +90 degrees when `turned`.
-const sharedEndTangent = (e, positions) => {
-  const ux = positions[e.at*2] - positions[e.centre*2], uy = positions[e.at*2+1] - positions[e.centre*2+1];
-  const dx = positions[e.to*2] - positions[e.from*2], dy = positions[e.to*2+1] - positions[e.from*2+1];
-  const tx = e.turned ? -dy : dx, ty = e.turned ? dx : dy;
-  const lt = Math.hypot(tx, ty) || 1e-12;
-  const { r, gu, gv } = rightAngleRow(ux, uy, tx, ty, e.branch);
-  const value = r / lt;
-  // d(value)/dt = gv / |t| - value t / |t|^2; back through the turn (tx = -dy, ty = dx) to d = to - from
-  const gtx = gv[0] / lt - value * tx / (lt * lt), gty = gv[1] / lt - value * ty / (lt * lt);
-  return { value, gu: [gu[0] / lt, gu[1] / lt], gd: e.turned ? [gty, -gtx] : [gtx, gty] };
-};
 
 // THE mirror rows of ONE point pair (p, q) across the line through a and b (task 563, the symmetric constraint; every form uses it). With
 // u = b - a and n = u turned -90 degrees / |u| (the normal of the cross product (w x u) / |u|), the reflection residual q - mirror(p) written
@@ -191,23 +136,6 @@ function patternJacobian(params, positions, outRows) {
   }
 }
 
-// TASK 875: the rows of the arc midpoint (the midpoint Definition's arc form), f = M - m with M = c + r n, r = |s - c| (the arc's live radius
-// through its first rim joint, as _radiusOperand), n = dir R d / |d|, d = e - s, R (x, y) = (y, -x):
-//   d f / d m = -I;  d f / d c = I - n u^T (u = (s - c) / r);  d f / d e = r N;  d f / d s = n u^T - r N,  N = d n / d d = (dir / |d|) (R - p dhat^T), p = R dhat
-function arcMidpointGrad(joints, dir, positions, outRows) {
-  const [c, s, e, m] = joints;
-  const cx = positions[c*2], cy = positions[c*2+1], sx = positions[s*2], sy = positions[s*2+1], ex = positions[e*2], ey = positions[e*2+1];
-  const r = Math.hypot(sx - cx, sy - cy) || 1e-12, ux = (sx - cx) / r, uy = (sy - cy) / r;
-  const dl = Math.hypot(ex - sx, ey - sy) || 1e-12, hx = (ex - sx) / dl, hy = (ey - sy) / dl;
-  const px = hy, py = -hx, nx = dir * px, ny = dir * py, k = dir / dl;
-  const N00 = k * (0 - px * hx), N01 = k * (1 - px * hy), N10 = k * (-1 - py * hx), N11 = k * (0 - py * hy);
-  const [rx, ry] = outRows;
-  addGrad(rx, c, 1 - nx * ux, -nx * uy);           addGrad(ry, c, -ny * ux, 1 - ny * uy);
-  addGrad(rx, s, nx * ux - r * N00, nx * uy - r * N01); addGrad(ry, s, ny * ux - r * N10, ny * uy - r * N11);
-  addGrad(rx, e, r * N00, r * N01);                 addGrad(ry, e, r * N10, r * N11);
-  addGrad(rx, m, -1, 0);                            addGrad(ry, m, 0, -1);
-}
-
 // TASK 789: the direction a distance between two joints ON each other is differentiated along (see distance computeJacobian): a 3-4-5 unit vector.
 const COLLAPSED_DIRECTION = { x: 0.6, y: 0.8 };
 
@@ -289,241 +217,6 @@ export const Definitions = {
       if (r === 0) { addGrad(outRow, ia, COLLAPSED_DIRECTION.x, COLLAPSED_DIRECTION.y); addGrad(outRow, ib, -COLLAPSED_DIRECTION.x, -COLLAPSED_DIRECTION.y); return; }
       addGrad(outRow, ia, dx / r, dy / r);
       addGrad(outRow, ib, -dx / r, -dy / r);
-    }
-  },
-
-  // Point-on-line: project point P onto line AB and require perpendicular distance = 0
-  // Error = ((P - A) x (B - A)) / |B-A|  (scalar perpendicular distance)
-  point_on_line: {
-    rows: 1,
-    computeError: (params, positions) => {
-      // Point-on-circle/arc target: residual = dist(point, center) - radius.
-      if (params.onCircle) {
-        const dx = positions[params.joints[0]*2] - positions[params.joints[1]*2];
-        const dy = positions[params.joints[0]*2+1] - positions[params.joints[1]*2+1];
-        return Math.hypot(dx, dy) - radiusValue(positions, params.radiusAt, params.radius, params.rimJoint, params.joints[1]);
-      }
-      const pi = params.joints[0], ai = params.joints[1], bi = params.joints[2];
-      const px = positions[pi*2], py = positions[pi*2+1];
-      const ax = positions[ai*2], ay = positions[ai*2+1];
-      const bx = positions[bi*2], by = positions[bi*2+1];
-      const ux = bx - ax, uy = by - ay;
-      const wx = px - ax, wy = py - ay;
-      const cross = wx * uy - wy * ux; // signed area
-      const denom = Math.hypot(ux, uy) || 1e-12;
-      return cross / denom;
-    },
-    computeJacobian: (params, positions, outRow) => {
-      // Point-on-circle/arc: r = |P - C| - R, the full derivative (the centre takes part, so a circle can move to meet its point).
-      if (params.onCircle) {
-        const pi = params.joints[0], ci = params.joints[1];
-        const dx = positions[pi*2] - positions[ci*2];
-        const dy = positions[pi*2+1] - positions[ci*2+1];
-        const d = Math.hypot(dx, dy) || 1e-12;
-        addGrad(outRow, pi, dx / d, dy / d);
-        addGrad(outRow, ci, -dx / d, -dy / d);
-        addRadiusDerivative(outRow, positions, -1, params.radiusAt, params.rimJoint, ci);
-        return;
-      }
-      const pi = params.joints[0], ai = params.joints[1], bi = params.joints[2];
-      const px = positions[pi*2], py = positions[pi*2+1];
-      const ax = positions[ai*2], ay = positions[ai*2+1];
-      const bx = positions[bi*2], by = positions[bi*2+1];
-      const ux = bx - ax, uy = by - ay;
-      const wx = px - ax, wy = py - ay;
-      const denom = Math.hypot(ux, uy) || 1e-12;
-
-      // FULL derivative of r = (w x u)/|u|: the point AND both line endpoints take part, so a point on a line that can still move
-      // can move the line (like Fusion), and the DOF analysis reads the same rows the solver steps with.
-      const r = (wx * uy - wy * ux) / denom;
-      const dd = (dux, duy) => (dux * ux + duy * uy) / denom; // d|u|/d(var)
-      addGrad(outRow, pi, uy / denom, -ux / denom);
-      addGrad(outRow, ai, ((-uy + wy) - r * dd(-1, 0)) / denom, ((-wx + ux) - r * dd(0, -1)) / denom);
-      addGrad(outRow, bi, ((-wy) - r * dd(1, 0)) / denom, ((wx) - r * dd(0, 1)) / denom);
-    }
-  },
-
-  // Midpoint: ensure joint[2] is midpoint of joint[0]-joint[1]
-  // TASK 875, the ARC form (params.onArc; engine.js: joints [centre, start, end, point], params.dir = the arc's direction): the point IS the
-  // arc's sweep midpoint M = #core/geometry.js arcMidpointFromChord (the centre + |start - centre| along the chord's normal on the arc's side),
-  // residual M - point. Chosen over the pair |point - centre| = r + "on the bisector line": that pair is also zero at the MIRROR point (the
-  // other end of the bisector diameter, on the chord midpoint's side for a sweep past 180); this point has one zero only, for any sweep in
-  // (0, 360), and d/d(point) = -I like the line form (as well-conditioned as a coincident). Full derivative (arcMidpointGrad): the arc can
-  // move to meet the point. An arc that does not resolve (joints missing) has nothing to hold: explicit zero rows.
-  midpoint: {
-    rows: 2,
-    computeError: (params, positions) => {
-      if (params.onArc) {
-        if (params.joints.length < 4) return [0, 0];
-        const [c, s, e, m] = params.joints;
-        const M = arcMidpointFromChord(positions[c*2], positions[c*2+1], positions[s*2], positions[s*2+1], positions[e*2], positions[e*2+1], params.dir);
-        return [M.x - positions[m*2], M.y - positions[m*2+1]];
-      }
-      const a = params.joints[0], b = params.joints[1], m = params.joints[2];
-      const ax = positions[a*2], ay = positions[a*2+1];
-      const bx = positions[b*2], by = positions[b*2+1];
-      const mx = positions[m*2], my = positions[m*2+1];
-      return [ (ax + bx) * 0.5 - mx, (ay + by) * 0.5 - my ];
-    },
-    computeJacobian: (params, positions, outRows) => {
-      // Full BIDIRECTIONAL Jacobian for residual [(ax+bx)/2 - mx, (ay+by)/2 - my]. Constraining the
-      // midpoint (e.g. coincident -> origin to center a shape) now translates the endpoints too, not just
-      // slaves m to a,b. Least-change keeps placing-a-marker behaviour: m free + endpoints held -> only m
-      // moves; a pinned m -> the endpoints follow.
-      if (params.onArc) { if (params.joints.length >= 4) arcMidpointGrad(params.joints, params.dir, positions, outRows); return; }
-      const a = params.joints[0], b = params.joints[1], m = params.joints[2];
-      addGrad(outRows[0], a, 0.5, 0); addGrad(outRows[0], b, 0.5, 0); addGrad(outRows[0], m, -1, 0);
-      addGrad(outRows[1], a, 0, 0.5); addGrad(outRows[1], b, 0, 0.5); addGrad(outRows[1], m, 0, -1);
-    }
-  },
-
-  // Tangent: for circle/arc-line or arc-arc; simplified as dot of normals = 0 for arc-line
-  // Here we implement point/arc tangent to line as constraint between arc center and line direction + radius sign.
-  //
-  // Circle-circle branch lock: `params.branch` ∈ {'external', 'internal'}
-  //   'external' (default): circles touch on the outside, dist(centers) = r1 + r2
-  //   'internal':           one circle inside the other, dist(centers) = |r1 - r2|
-  // Without a branch, the solver picks whichever side the linearization points
-  // toward — and a fast drag can flip mid-stroke. Locking at creation time
-  // pins the chosen configuration.
-  tangent: {
-    rows: 1,
-    computeError: (params, positions) => {
-      // Curves that share their touch point (a fillet, an arc slot's corner): THE shared-end row (sharedEndTangent), line-arc and arc-arc.
-      if (params.sharedEnd) return sharedEndTangent(params.sharedEnd, positions).value;
-      // Two modes:
-      //   1) circle-circle: params.joints = [C1, C2], params.radii = [r1, r2]
-      //      residual = ‖C2−C1‖ − target, target = r1+r2 (external) or |r1−r2| (internal)
-      //   2) circle-line:   params.joints = [C, A, B], params.radius = r
-      //      residual = (cross² − r²·|u|²) / |u|²  where cross = (C−A) × (B−A), u = B−A
-      //      Smooth (no |·|), zero iff distance(C, line) = r.
-      if (params.joints && params.joints.length === 2 && Array.isArray(params.radii) && params.radii.length === 2) {
-        const i1 = params.joints[0], i2 = params.joints[1];
-        const x1 = positions[i1*2], y1 = positions[i1*2+1];
-        const x2 = positions[i2*2], y2 = positions[i2*2+1];
-        const dx = x2 - x1, dy = y2 - y1;
-        const dist = Math.hypot(dx, dy) || 1e-12;
-        const at = params.radiiAt || [], rim = params.rimJoints || [];
-        const r1 = radiusValue(positions, at[0], params.radii[0], rim[0], i1);
-        const r2 = radiusValue(positions, at[1], params.radii[1], rim[1], i2);
-        const target = (params.branch === 'internal') ? Math.abs(r1 - r2) : (r1 + r2);
-        return dist - target;
-      }
-
-      // Circle-line case: residual = |signed_dist(C, line AB)| − radius
-      // Linear in |d|, so the gradient stays at unit slope all the way to
-      // convergence (unlike d²−r² which shrinks near the optimum and stalls
-      // LM at a few-tenths-of-a-percent geometric error).
-      const cI = params.joints[0], aI = params.joints[1], bI = params.joints[2];
-      const cx = positions[cI*2], cy = positions[cI*2+1];
-      const ax = positions[aI*2], ay = positions[aI*2+1];
-      const bx = positions[bI*2], by = positions[bI*2+1];
-      const ux = bx - ax, uy = by - ay;
-      const wx = cx - ax, wy = cy - ay;
-      const cross = wx * uy - wy * ux;
-      const lu = Math.hypot(ux, uy) || 1e-12;
-      const r = radiusValue(positions, params.radiusAt, params.radius, params.rimJoint, cI);
-      return Math.abs(cross / lu) - r;
-    },
-    computeJacobian: (params, positions, outRow) => {
-      if (params.sharedEnd) { // u = P - C, d = to - from (ACCUMULATE: P is also `to` of an arc's turned direction)
-        const e = params.sharedEnd, { gu, gd } = sharedEndTangent(e, positions);
-        addGrad(outRow, e.at, gu[0], gu[1]);
-        addGrad(outRow, e.centre, -gu[0], -gu[1]);
-        addGrad(outRow, e.to, gd[0], gd[1]);
-        addGrad(outRow, e.from, -gd[0], -gd[1]);
-        return;
-      }
-      // circle-circle Jacobian: same as distance w.r.t centers
-      if (params.joints && params.joints.length === 2 && Array.isArray(params.radii) && params.radii.length === 2) {
-        const i1 = params.joints[0], i2 = params.joints[1];
-        const x1 = positions[i1*2], y1 = positions[i1*2+1];
-        const x2 = positions[i2*2], y2 = positions[i2*2+1];
-        const dx = x2 - x1, dy = y2 - y1;
-        const r = Math.hypot(dx, dy) || 1e-12;
-        addGrad(outRow, i1, -dx / r, -dy / r);
-        addGrad(outRow, i2,  dx / r,  dy / r);
-        // each operand's radius (a circle's unknown or an arc's |rim - centre|): target r1 + r2 (external) or |r1 - r2| (internal)
-        const at = params.radiiAt || [], rim = params.rimJoints || [];
-        const r1 = radiusValue(positions, at[0], params.radii[0], rim[0], i1), r2 = radiusValue(positions, at[1], params.radii[1], rim[1], i2);
-        const internal = params.branch === 'internal', s = r1 - r2 >= 0 ? 1 : -1;
-        addRadiusDerivative(outRow, positions, internal ? -s : -1, at[0], rim[0], i1);
-        addRadiusDerivative(outRow, positions, internal ? s : -1, at[1], rim[1], i2);
-        return;
-      }
-
-      // Circle-line Jacobian for residual = |s| − r where s = cross/|u|.
-      // d|s|/dvar = sgn(s) · ds/dvar.
-      const cI = params.joints[0], aI = params.joints[1], bI = params.joints[2];
-      const cx = positions[cI*2], cy = positions[cI*2+1];
-      const ax = positions[aI*2], ay = positions[aI*2+1];
-      const bx = positions[bI*2], by = positions[bI*2+1];
-      const ux = bx - ax, uy = by - ay;
-      const wx = cx - ax, wy = cy - ay;
-      const cross = wx * uy - wy * ux;
-      const lu = Math.hypot(ux, uy) || 1e-12;
-      const s = cross / lu;
-      const sgn = s >= 0 ? 1 : -1;
-      // ∂cross/∂{Cx,Cy} = (uy, −ux)
-      // ∂cross/∂{Ax,Ay} = (wy − uy,  ux − wx)
-      // ∂cross/∂{Bx,By} = (−wy,       wx)
-      // ∂(1/|u|)/∂{Ax,Ay} = ( ux/|u|³,  uy/|u|³)
-      // ∂(1/|u|)/∂{Bx,By} = (−ux/|u|³, −uy/|u|³)
-      // ∂(1/|u|)/∂{Cx,Cy} = 0
-      const lu3 = lu * lu * lu;
-      addGrad(outRow, cI, sgn * (uy / lu), sgn * (-ux / lu));
-      addGrad(outRow, aI, sgn * ((wy - uy) / lu + cross * (ux / lu3)), sgn * ((ux - wx) / lu + cross * (uy / lu3)));
-      addGrad(outRow, bI, sgn * ((-wy) / lu + cross * (-ux / lu3)), sgn * ((wx) / lu + cross * (-uy / lu3)));
-      addRadiusDerivative(outRow, positions, -1, params.radiusAt, params.rimJoint, cI);
-    }
-  },
-
-  // Equal: enforce length/radius equality between two shapes (line or circle)
-  equal: {
-    rows: 1,
-    computeError: (params, positions) => {
-      // A circle operand (engine.js): params.terms = [t1, t2], each { at } (a circle's radius unknown) or { a, b } (|a - b|).
-      if (params.terms) return sizeValue(params.terms[0], positions) - sizeValue(params.terms[1], positions);
-      // Prefer explicit joint pairs when present: [a,b,c,d] -> len(a,b) - len(c,d)
-      if (params.joints && params.joints.length >= 4) {
-        const a = params.joints[0], b = params.joints[1], c = params.joints[2], d = params.joints[3];
-        const ax = positions[a*2], ay = positions[a*2+1];
-        const bx = positions[b*2], by = positions[b*2+1];
-        const cx = positions[c*2], cy = positions[c*2+1];
-        const dx = positions[d*2], dy = positions[d*2+1];
-        const l1 = Math.hypot(ax - bx, ay - by) || 0;
-        const l2 = Math.hypot(cx - dx, cy - dy) || 0;
-        return l1 - l2;
-      }
-      return 0;
-    },
-    computeJacobian: (params, positions, outRow) => {
-      if (params.terms) {
-        // ACCUMULATE: the two terms may share a joint (see below).
-        params.terms.forEach((t, i) => addSizeGrad(outRow, t, i === 0 ? 1 : -1, positions));
-        return;
-      }
-      if (params.joints && params.joints.length >= 4) {
-        const a = params.joints[0], b = params.joints[1], c = params.joints[2], d = params.joints[3];
-        const ax = positions[a*2], ay = positions[a*2+1];
-        const bx = positions[b*2], by = positions[b*2+1];
-        const cx = positions[c*2], cy = positions[c*2+1];
-        const dx = positions[d*2], dy = positions[d*2+1];
-        const dx1 = ax - bx, dy1 = ay - by;
-        const dx2 = cx - dx, dy2 = cy - dy;
-        const l1 = Math.hypot(dx1, dy1) || 1e-12;
-        const l2 = Math.hypot(dx2, dy2) || 1e-12;
-        // ACCUMULATE (+= / -=), never assign: the two lengths may share a joint. Every arc is
-        // equal [centre, rim1, centre, rim2] (shapes.js makeArc), so a === c, and an assignment let the
-        // second length's partial overwrite the first on the centre -> wrong Jacobian -> drags stalled
-        // (turn 404). The row starts at zero (addGrad), so this is exact for distinct joints too.
-        // ∂len1/∂a = (dx1/l1, dy1/l1); ∂len1/∂b = (-dx1/l1, -dy1/l1)
-        addGrad(outRow, a, dx1 / l1, dy1 / l1);
-        addGrad(outRow, b, -dx1 / l1, -dy1 / l1);
-        // subtract derivatives for second length (len1 - len2)
-        addGrad(outRow, c, -dx2 / l2, -dy2 / l2);
-        addGrad(outRow, d, dx2 / l2, dy2 / l2);
-      }
     }
   },
 
@@ -740,8 +433,7 @@ export const BODY_POINTS = {
   arc: RIM_POINT,
 };
 
-// Backwards-compatible aliases for constraint type names (camelCase → snake_case)
-// Many parts of the codebase use camelCase keys (e.g. CONSTRAINT_TYPES.POINT_ON_LINE === 'pointOnLine')
-// while solver Definitions are snake_cased. Provide aliases so engine.lookup works with either.
-Definitions.pointOnLine = Definitions.point_on_line;
+// Backwards-compatible aliases (camelCase <-> snake_case): the solver's snake_case name of the point-on-line Definition (TASK 1060: declared
+// in #core/point-on-line.js, spread above as Definitions.pointOnLine) and the camelCase name of the drag spring, so a lookup works with either.
+Definitions.point_on_line = Definitions.pointOnLine;
 Definitions.mouseSpring = Definitions.mouse_spring;

@@ -17,7 +17,7 @@ import { nextDimensionName, evaluateBoxText, sizeRefusal } from './parameters.js
 import { newJointId } from './shape-id.js';
 import { inActiveSketch } from './sketch-model.js';
 import { ConstraintManager } from './constraint-manager.js';
-import { constraintType } from './constraint-registry.js'; // TASK 1056: the declared constraint types (their `filletKeepsSharp` facet)
+import { constraintType } from './constraint-registry.js'; // TASK 1056: the declared constraint types (their `filletKeepsSharp` facet; TASK 1060: `filletLegHold`, `ownArcOf`, `measuresJoints`)
 
 /** A trimmed line shorter than this (world mm) counts as collapsed. */
 export const COLLAPSE_TOL = 1e-3;
@@ -538,16 +538,19 @@ export function applyFillet(state, cornerInfo, radius = 5, options = {}) {
 
       // TASK 1018 (R1-07): a constraint that names the corner by its ONE `joint` field (pointOnLine: the corner held on an axis or a line; a midpoint)
       // is about the sharp corner's position, like a measurement: it follows the virtual sharp V, in this same step (it named a joint deleted below,
-      // so it was left dangling until a reload pruned it). V held on lineA / lineB is made below: such a copy is dropped, not doubled.
+      // so it was left dangling until a reload pruned it). V held on lineA / lineB is made below: such a copy is dropped, not doubled (TASK 1060:
+      // the type V is held with is declared, #core/constraint-registry.js filletLegHold: a point-on-line).
+      const declared = constraintType(c.type);
       if (c.joint && cluster.has(c.joint)) {
-        if (c.type === CONSTRAINT_TYPES.POINT_ON_LINE && (c.shape === lineA.shape.id || c.shape === lineB.shape.id)) constraints.splice(i, 1);
+        if (declared && declared.filletLegHold && (c.shape === lineA.shape.id || c.shape === lineB.shape.id)) constraints.splice(i, 1);
         else c.joint = jV;
         continue;
       }
 
       // An ARC leg's own structural equal (makeArc: [centre, rim, centre, rim], it keeps the arc a circle) is part of that arc, not a
-      // measurement: its corner rim follows the leg's tangent joint, like the arc itself (task 649).
-      const ownArc = c.type === CONSTRAINT_TYPES.EQUAL && Array.isArray(c.joints) && c.joints.length === 4 ? [[lineA, jTA], [lineB, jTB]].find(([leg]) => leg.shape.type === 'arc' && c.joints[0] === leg.shape.joints[0] && c.joints[2] === leg.shape.joints[0]) : null;
+      // measurement: its corner rim follows the leg's tangent joint, like the arc itself (task 649). (TASK 1060: declared, ownArcOf.)
+      const ownCentre = declared && declared.ownArcOf ? declared.ownArcOf(c) : null;
+      const ownArc = ownCentre != null ? [[lineA, jTA], [lineB, jTB]].find(([leg]) => leg.shape.type === 'arc' && ownCentre === leg.shape.joints[0]) : null;
       if (ownArc) {
         for (let k = 0; k < c.joints.length; k++) if (cluster.has(c.joints[k])) c.joints[k] = ownArc[1];
         continue;
@@ -559,15 +562,14 @@ export function applyFillet(state, cornerInfo, radius = 5, options = {}) {
         continue;
       }
 
-      // MEASUREMENT constraints (a joint-pair DISTANCE, a joint-form EQUAL) keep meaning the SHARP corner: any
+      // MEASUREMENT constraints (a joint-pair DISTANCE, a joint-form EQUAL: TASK 1060, measuresJoints) keep meaning the SHARP corner: any
       // joint of the corner cluster is re-linked to the virtual-sharp joint V and the ORIGINAL value is kept,
       // so editing the fillet radius never changes an overall dimension (Fusion's behaviour). TASK 1050: so does a type whose entry says its
       // filleted corner stays its sharp corner (TASK 1056, #core/constraint-registry.js filletKeepsSharp: the POLYGON, its corners are POINTS of
       // the regular N-gon; as the construction radial of a polygon saved before task 1050 is re-linked to V above).
-      const declared = constraintType(c.type);
       const isMeasure = !c.isRadius && (
         (c.type === CONSTRAINT_TYPES.DISTANCE && Array.isArray(c.joints) && c.joints.length >= 2) ||
-        (c.type === CONSTRAINT_TYPES.EQUAL && Array.isArray(c.joints) && c.joints.length >= 4) ||
+        !!(declared && declared.measuresJoints && declared.measuresJoints(c)) ||
         !!(declared && declared.filletKeepsSharp));
       if (isMeasure) {
         for (let k = 0; k < c.joints.length; k++) if (cluster.has(c.joints[k])) c.joints[k] = jV;

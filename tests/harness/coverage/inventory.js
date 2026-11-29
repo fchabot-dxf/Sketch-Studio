@@ -88,7 +88,9 @@ function declaredSolverAt(type) {
   }
   throw new Error('inventory: the declared entry of ' + type + ' was not found in packages/core');
 }
-const definitionAt = (k) => (Object.hasOwn(CONSTRAINT_REGISTRY, k) ? declaredSolverAt(k) : at('packages/core/solver/definitions.js', findLine('packages/core/solver/definitions.js', new RegExp(`^  ${k}:`))));
+// TASK 1060: a key whose Definition IS a declared entry's solver (its type, or the snake_case alias point_on_line) is found in that entry
+const declaredOf = (k) => Object.values(CONSTRAINT_REGISTRY).find((e) => e.solver === Definitions[k]);
+const definitionAt = (k) => (declaredOf(k) ? declaredSolverAt(declaredOf(k).type) : at('packages/core/solver/definitions.js', findLine('packages/core/solver/definitions.js', new RegExp(`^  ${k}:`))));
 function structuralTypes() {
   const f = 'packages/core/constraint-manager.js';
   const L = source(f);
@@ -153,12 +155,15 @@ function buildConstraintTypes() {
     createdAt: sites.get(type) || [],
   }));
 }
-// solver Definitions keys (aliases pointOnLine / mouseSpring point at the same object and are folded into the snake_case key)
+// solver Definitions keys (aliases pointOnLine / mouseSpring point at the same object and are folded into the snake_case key; TASK 1060: whichever
+// of the two the table lists first, pointOnLine is declared in #core/point-on-line.js and spread before its alias)
 function buildDefinitions() {
   const seen = new Set(), out = [];
-  for (const [k, def] of Object.entries(Definitions)) {
+  for (const [k0, def] of Object.entries(Definitions)) {
     if (seen.has(def)) continue; seen.add(def);
-    const aliases = Object.entries(Definitions).filter(([k2, d2]) => d2 === def && k2 !== k).map(([k2]) => k2);
+    const names = Object.entries(Definitions).filter(([, d2]) => d2 === def).map(([k2]) => k2);
+    const k = names.find((n) => n.includes('_')) || k0;
+    const aliases = names.filter((n) => n !== k);
     out.push({ key: k, aliases, rows: def.rows, ...definitionAt(k) });
   }
   return out;

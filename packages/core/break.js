@@ -12,7 +12,7 @@
 
 import { inActiveSketch } from './sketch-model.js';
 import { CONSTRAINT_TYPES } from './constants.js';
-import { constraintType } from './constraint-registry.js'; // TASK 1059: a constraint stored on a line's two ends (its `lineEnds` facet)
+import { constraintType } from './constraint-registry.js'; // TASK 1059: a constraint stored on a line's two ends (its `lineEnds` facet); TASK 1060: `ownArcOf`, `halvesSweep`, `onCurve`, `followSplit`
 import { arcStructuralConstraints } from './shapes.js';
 import { applySnapConstraint, onShapeSnap, SNAP_JOIN } from './snap-constraints.js';
 import { curveGeom, curveParamAt, curvePointAt, curveCuts, heldJointsOn, boundsAround, inPiece, sameU } from './curve-cuts.js';
@@ -32,10 +32,11 @@ export function transferOrientationConstraints(state, pair, pieces) {
   }
 }
 
-/** TASK 1018: an arc's own structural equal(s) (#core/shapes.js arcStructuralConstraints: [centre, rim, centre, rim]) on its rims `rims`. */
+/** TASK 1018: an arc's own structural equal(s) (#core/shapes.js arcStructuralConstraints: [centre, rim, centre, rim]) on its rims `rims`. (TASK 1060:
+ *  the constraint that is an arc's own is declared by its type, #core/constraint-registry.js ownArcOf.) */
 export function arcOwnEquals(state, centreId, rims) {
-  return (state.constraints || []).filter((c) => c && c.type === CONSTRAINT_TYPES.EQUAL && Array.isArray(c.joints) && c.joints.length === 4
-    && c.joints[0] === centreId && c.joints[2] === centreId && rims.includes(c.joints[1]) && rims.includes(c.joints[3]));
+  const ownArcOf = (c) => { const e = constraintType(c.type); return e && e.ownArcOf ? e.ownArcOf(c) : null; };
+  return (state.constraints || []).filter((c) => c && ownArcOf(c) === centreId && rims.includes(c.joints[1]) && rims.includes(c.joints[3]));
 }
 
 /** Remove these constraint objects from state.constraints (in place: the list stays the same array). */
@@ -50,7 +51,8 @@ export function dropConstraints(state, drop) {
  * `g` BEFORE the split (#core/curve-cuts.js). The constraints that name `target` and sit on that part follow `piece` (as Break retargets a
  * line's pointOnLine past the split): a point held on the curve there, and a tangent whose line / curve meets `piece` at one of its rims (and
  * not `target`). A midpoint of the arc ({ joint, shape }) halves a sweep that no longer exists: it is dropped. Every other one (a radius /
- * diameter dimension, equal, concentric, a tangent elsewhere) stays on `target`.
+ * diameter dimension, equal, concentric, a tangent elsewhere) stays on `target`. TASK 1060: declared by each type (#core/constraint-registry.js
+ * halvesSweep with onCurve: dropped; followSplit: the point-on-line, the tangent re-link themselves).
  */
 export function splitArcConstraints(state, target, piece, g, u0, u1) {
   if (!Array.isArray(state.constraints)) return;
@@ -58,20 +60,14 @@ export function splitArcConstraints(state, target, piece, g, u0, u1) {
   const meetsPiece = (s) => !!s && Array.isArray(s.joints) && s.joints.some((j) => pieceRims.has(j)) && !s.joints.some((j) => targetRims.has(j));
   const shapeOf = (id) => (state.shapes || []).find((s) => s && s.id === id);
   const drop = [];
+  const split = { from: target.id, to: piece.id, holds: (jid) => { const p = state.joints.get(jid); return !!(p && inPiece(g, u0, u1, p)); },
+    meets: (id) => meetsPiece(shapeOf(id)) };
   for (const c of state.constraints) {
     if (!c) continue;
-    if (c.type === CONSTRAINT_TYPES.MIDPOINT && c.shape === target.id && c.joint) { drop.push(c); continue; }
-    if (c.type === CONSTRAINT_TYPES.POINT_ON_LINE && c.shape === target.id && c.joint) {
-      const p = state.joints.get(c.joint);
-      if (p && inPiece(g, u0, u1, p)) c.shape = piece.id;
-      continue;
-    }
-    if (c.type !== CONSTRAINT_TYPES.TANGENT) continue;
-    if (c.circle === target.id && c.line && meetsPiece(shapeOf(c.line))) c.circle = piece.id;
-    else if (Array.isArray(c.shapes) && c.shapes.includes(target.id)) {
-      const other = c.shapes.find((id) => id !== target.id);
-      if (meetsPiece(shapeOf(other))) c.shapes = c.shapes.map((id) => (id === target.id ? piece.id : id));
-    }
+    const e = constraintType(c.type);
+    if (!e) continue;
+    if (e.halvesSweep && (e.onCurve(c) || {}).shape === target.id) { drop.push(c); continue; }
+    if (e.followSplit) e.followSplit(c, split);
   }
   dropConstraints(state, drop);
   // TASK 1036 (BUG-375, N-7): a fillet arc's virtual sharp V (`filletSharp`) went onto both arcs (the piece is a copy of the target). An arc keeps it
@@ -109,9 +105,12 @@ export function breakShape(state, shapeId, t, options = {}) {
   return shape.type === 'line' ? breakLine(state, shape, t, jointId) : breakArc(state, shape, t, jointId);
 }
 
-// the constraints that held `jointId` on `shape` (a point on it, a midpoint of an arc): the joint becomes the pieces' end, so they go
-const heldBy = (state, jointId, shape) => (state.constraints || []).filter((c) => c && c.joint === jointId && c.shape === shape.id
-  && (c.type === CONSTRAINT_TYPES.POINT_ON_LINE || c.type === CONSTRAINT_TYPES.MIDPOINT));
+// the constraints that held `jointId` on `shape` (a point on it, a midpoint of an arc: TASK 1060, their declared onCurve form): the joint becomes
+// the pieces' end, so they go
+const heldBy = (state, jointId, shape) => (state.constraints || []).filter((c) => {
+  const e = c && constraintType(c.type), on = e && e.onCurve ? e.onCurve(c) : null;
+  return !!on && on.joint === jointId && on.shape === shape.id;
+});
 
 function breakLine(state, shape, t, jointId) {
   const [aId, bId] = shape.joints;
@@ -136,16 +135,15 @@ function breakLine(state, shape, t, jointId) {
   shape.joints = [aId, midJointId];
 
   // UX-04: preserve line orientation constraints on both pieces, bind them collinear, and retarget
-  // pointOnLine constraints past the split onto the new piece. Overall [aId, bId] length dimensions (and a midpoint [aId, bId, M])
-  // stay between aId and bId because no geometry was removed, keeping total length intact while M slides along the line.
+  // pointOnLine constraints past the split onto the new piece (TASK 1060: declared, followSplit). Overall [aId, bId] length dimensions (and a
+  // midpoint [aId, bId, M]) stay between aId and bId because no geometry was removed, keeping total length intact while M slides along the line.
   if (Array.isArray(state.constraints)) {
     if (jointId) dropConstraints(state, heldBy(state, jointId, shape));
     transferOrientationConstraints(state, [aId, bId], [[aId, midJointId], [midJointId, bId]]);
+    const split = { from: shape.id, to: newShapeId, holds: (jid) => { const pj = state.joints.get(jid); return !!(pj && lineParamAtPoint(jA, jB, pj) > t); } };
     for (const c of state.constraints) {
-      if (c && c.type === CONSTRAINT_TYPES.POINT_ON_LINE && c.shape === shape.id && c.joint) {
-        const pj = state.joints.get(c.joint);
-        if (pj && lineParamAtPoint(jA, jB, pj) > t) c.shape = newShapeId;
-      }
+      const e = c && constraintType(c.type);
+      if (e && e.followSplit) e.followSplit(c, split);
     }
     state.constraints.push({ type: CONSTRAINT_TYPES.COLLINEAR, shapes: [shape.id, newShapeId] });
   }

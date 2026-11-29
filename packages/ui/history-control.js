@@ -14,6 +14,13 @@ export function undoRedoKeyAction(e) {
   return id === 'edit.undo' ? 'undo' : id === 'edit.redo' ? 'redo' : null;
 }
 
+/** TASK 1058: the history button an element is (or is inside): 'undo' | 'redo' | null. A press that is about to run a history action can ask it
+ *  (numeric-input-manager: the footer Undo with a pending dimension placement must not place it first). */
+export function historyButtonAction(el) {
+  const b = el && typeof el.closest === 'function' ? el.closest('[data-history-action]') : null;
+  return b ? b.dataset.historyAction : null;
+}
+
 /** createHistoryRouter({ current }) -> { run, runKey, canUndo, canRedo, refresh, onChange }.
  *  refresh(): the host calls it when the stage changes (re-binds the source's change events, then tells the listeners). */
 export function createHistoryRouter({ current }) {
@@ -86,7 +93,7 @@ export function mountHistoryButtons({ router, header, before = null }) {
   const tips = [];
   const paints = BUTTONS.map((d) => {
     const b = document.createElement('button');
-    b.type = 'button'; b.id = d.id; b.className = 'sk-history-btn';
+    b.type = 'button'; b.id = d.id; b.className = 'sk-history-btn'; b.dataset.historyAction = d.action; // TASK 1058: historyButtonAction
     const retitle = () => { const t = titleWithShortcut(d.label, d.shortcut); b.title = t; b.setAttribute('aria-label', t); };
     retitle(); retitles.push(retitle);
     tips.push(mountTooltip({ target: b, getContent: () => ({ title: d.label, key: shortcutHint(d.shortcut), text: CHROME_HINTS[d.action] }) }));

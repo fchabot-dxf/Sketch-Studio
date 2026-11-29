@@ -21,7 +21,7 @@ import { isJointLocked, lockTargets } from '#core/lock-state.js';
 import { showContextMenu, contextMenuItems, CONSTRAINT_MENU_TYPES } from '#ui/context-menu.js';
 
 import { setupSelectionTools, handleSelectionPointerDown, handleSelectionPointerMove, handleSelectionPointerUp, resetSelectionState, cancelPointDrag } from '#ui/input-handlers/selection-tools.js';
-import { stepOutOfGroup, pickOwner, selectUnit, shapesInGroup, enteredGroup, isInGroup, leaveGroups } from '#core/group-model.js'; // TASK 751: Esc steps out of the entered user group, one level; a group is no constraint operand
+import { stepOutOfGroup, pickOwner, selectUnit, shapesInGroup, enteredGroup, isInGroup, leaveGroups, leaveRemovedGroup } from '#core/group-model.js'; // TASK 751: Esc steps out of the entered user group, one level; a group is no constraint operand
 import { groupSelection, ungroupSelection, groupMenuActions } from '#ui/group-actions.js'; // TASK 756: THE group commands (keys + menus), every app
 import { beginClosePath, handleClosePathPointerDown, closePathMenuActions } from '#ui/close-path-actions.js'; // TASK 760: Close path (the tool, its menu entry), every app
 import { handleTextPointerDown, commitTextEditor, cancelTextEditor, textEditorOpen, textMenuActions } from '#ui/input-handlers/text-tool.js'; // TASK 845: the Text tool and its editor, every app
@@ -32,7 +32,7 @@ import { setupDrawingTools, handleDrawingPointerDown, handleDrawingPointerMove, 
 import { setupConstraintTools, activateConstraintTool, handleConstraintPointerDown, handleConstraintPointerMove, handleConstraintPointerUp, resetConstraintState, constraintToolPicks, constraintPickPending } from '#ui/input-handlers/constraint-tools.js';
 import { setupPanZoom, handlePanZoomPointerDown, handlePanZoomPointerMove, handlePanZoomPointerUp, resetPanZoomState, handlePanZoomWheel } from '#ui/input-handlers/pan-zoom.js';
 import { setupDimensionTool, handleDimensionPointerDown, handleDimensionPointerMove, handleDimensionPointerUp, startDimensionFromSelection, anchorPlacingDimension, isDimensionPlacing, getPlacingConstraint, resetDimensionState } from '#ui/input-handlers/dimension-tool.js';
-import { setupNumericInput, showEditInput } from '#ui/numeric-input-manager.js';
+import { setupNumericInput, showEditInput, placementBoxOpen } from '#ui/numeric-input-manager.js';
 import { setupNotifications, showNotification } from '#ui/notification-manager.js';
 import { curveRefusal } from '#core/curve-kinds.js'; // TASK 762: the uses a curve kind refuses
 import { updatePreview, clearPreview, getPreviewData } from '#ui/preview-manager.js';
@@ -245,7 +245,8 @@ export function setupInput(svg, state, opts = {}) {
     setupSelectionTools(svg, state);
     setupDrawingTools(svg, state);
     watchTextOutlines(state, { notify: hostNotify }); // TASK 845
-    state.addHistoryListener(() => dropStaleHover(state)); // TASK 1051: every delete, undo and redo ends with the hover dropped from what is gone
+    // TASK 1051: every delete, undo and redo ends with the hover dropped from what is gone; TASK 1058 (F-5): and an entered group that is gone left
+    state.addHistoryListener(() => { dropStaleHover(state); leaveRemovedGroup(state); });
     setupConstraintTools(svg, state);
     setupBezierTool(svg, state);
     try { setupBreakTool(svg, state); } catch(_) {}  // TRACE-1
@@ -1566,12 +1567,15 @@ export function leaveActiveTool(state, nextTool) {
 
 // TASK 1030 (I-05): what each tool holds between its picks. Undo with one of these pending cancels it and stays in the tool (no undo step, the
 // NEXT Undo undoes the previous finished step); Redo with one pending does nothing. A tool not listed holds nothing between clicks.
+// TASK 1058 (F-1, F-2, advisor ruling): the Select tool's DRAG in progress (a point, a body, a dimension label, a transform-box handle) is pending
+// too: Undo puts it back where it started as Esc does (cancelActiveWork: cancelPointDrag / cancelTransformGesture). A box selection is not (F-7).
 const drawPending = (state) => !!state.active;
 const TOOL_PENDING = Object.freeze({
+    [TOOL_MODES.SELECT]: (state) => !!state.drag,
     ...Object.fromEntries(DRAWING_TOOLS.map((t) => [t, drawPending])),
     ...Object.fromEntries(Object.values(SESSION_TOOLS).map((d) => [d.tool, (state) => toolSession(state, d).pending()])), // TASK 1034: derived from the session
     [TOOL_MODES.TEXT]: () => textEditorOpen(),
-    [TOOL_MODES.DIMENSION]: (state) => !!state.active || isDimensionPlacing(state),
+    [TOOL_MODES.DIMENSION]: (state) => !!state.active || isDimensionPlacing(state) || placementBoxOpen(), // TASK 1058 (F-6): or its value box open
     ...Object.fromEntries(CONSTRAINT_TOOLS.map((t) => [t, constraintPickPending])),
     [TOOL_MODES.FILLET]: () => filletPickPending(),
     [TOOL_MODES.OFFSET]: () => offsetInputOpen(),

@@ -81,9 +81,12 @@ function restore(snap) {
     if (_onRestore) _onRestore();
 }
 
+// TASK 1058 (F-3): the inputs that take no text. A click on one keeps the focus on it, so Ctrl+Z there is this history's Undo; a text-entry field
+// (text, number, ...) keeps the browser's own text undo.
+const NO_TEXT_INPUTS = new Set(["checkbox", "radio", "range", "color", "button", "submit", "reset", "file", "image"]);
+
 function onKey(e) {
     if (!_isActive()) return;
-    // Skip when typing in inputs (let standard text undo work).
-    if (e.target.tagName === "INPUT") return;
+    if (e.target.tagName === "INPUT" && !NO_TEXT_INPUTS.has(e.target.type)) return; // typing in a text field: the browser's text undo
     _router.runKey(e); // the SAME dispatch the header buttons use
 }

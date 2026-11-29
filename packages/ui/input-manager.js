@@ -636,7 +636,10 @@ function handlePointerDown(e, svg, state) {
         // first point needs (a fresh findSnap below would return the bare, unlocked candidate).
         const keepLockedAxisSnap = !!(clickSnap && AXIS_SNAP_TARGETS[clickSnap.type]);
         if (!hitJoint && !hitShape && !keepLockedAxisSnap) {
-            const snapBoost = snapBoostFor(isTouch);
+            // TASK 1069 (BUG-526, owner ruling 2026-11-29): while a dimension is being placed, a press is its DROP unless it is ON another curve or
+            // point within the mouse reach: its second pick takes no touch boost (the boost made the origin / an axis 40 px away a pick, so a
+            // finger's drop turned the length into an angle or a point-to-line distance). Every other touch pick keeps the boosted reach.
+            const snapBoost = snapBoostFor(isTouch && !isDimensionPlacing(state));
             clickSnap = toolSnap(state, svg, { x: screenX, y: screenY }, [], snapBoost);
             if (clickSnap) {
                 if (clickSnap.type === 'joint') {

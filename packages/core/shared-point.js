@@ -81,11 +81,9 @@ export function sharedPointCoincidents(joints, shapes) {
 // curve's own pair. Every other joint a constraint names (a coincident's, a pointOnLine / midpoint / symmetric / collinear point, the P of a
 // point-to-line distance) is a POINT operand. Forms by type and joint count, as the solver reads them (#core/solver/definitions.js). TASK 1056: a
 // type declared in #core/constraint-registry.js (parallel; TASK 1059: perpendicular, horizontal, vertical; TASK 1060: midpoint [a, b, m],
-// pointOnLine [p, a, b], equal [a, b, c, d]) gives its forms there (its `jointPairs` facet), never here.
-const PAIRS = [[0, 1]], TWO_PAIRS = [[0, 1], [2, 3]];
+// pointOnLine [p, a, b], equal [a, b, c, d]; TASK 1063: distance [a, b] / [p, a, b], angle [a, b, c, d]) gives its forms there (its `jointPairs`
+// facet), never here.
 const JOINT_PAIR_FORMS = Object.freeze({
-  [CONSTRAINT_TYPES.DISTANCE]: { 2: PAIRS, 3: [[1, 2]] },  // a length / a centre-rim radius [a, b]; a point-to-line [p, a, b]
-  [CONSTRAINT_TYPES.ANGLE]: { 4: TWO_PAIRS },
   ...registryFacet('jointPairs'),
 });
 const pairsOf = (c) => (c && Array.isArray(c.joints) && (JOINT_PAIR_FORMS[c.type] || {})[c.joints.length]) || [];

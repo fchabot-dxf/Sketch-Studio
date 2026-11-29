@@ -12,6 +12,7 @@ import { CONSTRAINT_TYPES } from '#core/constants.js';
 import { RECT_MODES } from '#core/constants.js';
 import { logDiagnostic } from '#core/debug.js';
 import { dimensionEditLabel } from '#core/dimension-seams.js';
+import { dimensionKind } from '#core/parameters.js'; // TASK 1063: the dimension's kind (an angle's box reads degrees)
 import { snapshotSolverState, restoreSolverState } from '#core/solver/engine.js';
 import { ensureNumericInputStyles, hideNumericInputEl, showNumericInputEl, boxValueText, parseBoxValue } from '#ui/numeric-input-manager.js'; // TASK 769: the boxes' one text / reading
 import SettingsManager, { isPrecisionKey } from '#core/settings-manager.js';
@@ -347,7 +348,7 @@ function handleInputKey(e, input) {
         let detail = {};
         
         if (inputState.mode === 'edit') {
-            detail.value = parseBoxValue(input.value, inputState.target && inputState.target.type === CONSTRAINT_TYPES.ANGLE ? 'angle' : 'length');
+            detail.value = parseBoxValue(input.value, inputState.target ? dimensionKind(inputState.target) : 'length');
         } else {
             // Live Drawing: gather locked values
             if (inputState.locked.width !== null) detail.width = inputState.locked.width;
@@ -419,7 +420,7 @@ export function showEditInput(svg, state, constraint, initialKey) {
         if (ja && jb) prefillValue = Math.abs(jb.y - ja.y);
     }
     
-    input.value = (typeof initialKey === 'string') ? initialKey : (typeof prefillValue === 'number' ? boxValueText(prefillValue, constraint.type === CONSTRAINT_TYPES.ANGLE ? 'angle' : 'length') : '');
+    input.value = (typeof initialKey === 'string') ? initialKey : (typeof prefillValue === 'number' ? boxValueText(prefillValue, dimensionKind(constraint)) : '');
 
     requestAnimationFrame(() => {
         input.focus();

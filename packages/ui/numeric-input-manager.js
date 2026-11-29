@@ -4,11 +4,10 @@
 import { worldToScreen } from '#ui/coords.js';
 import { logDiagnostic } from '#core/debug.js';
 import { showNotification } from '#ui/notification-manager.js';
-import { CONSTRAINT_TYPES } from '#core/constants.js';
 import { applyParameterChange, dimensionInputLabel, isDimensionDetermined, sizeRefusal, SIZE_REFUSAL } from '#core/dimension-seams.js';
 import SettingsManager, { docUnit, isPrecisionKey } from '#core/settings-manager.js';
 import { basePer } from '#core/units.js';
-import { previewDimensionInput, quantityText, dimensionUnit, isDimension, evaluateBoxText } from '#core/parameters.js';
+import { previewDimensionInput, quantityText, dimensionUnit, isDimension, evaluateBoxText, dimensionKind } from '#core/parameters.js';
 import { createParameterCompletion } from '#ui/parameter-completion.js';
 import { undoRedoKeyAction, historyButtonAction } from '#ui/history-control.js';
 import { dimLabelAt } from '#ui/hover-manager.js';
@@ -564,7 +563,7 @@ export function showEditInput(svg, state, constraint, initialKey) {
     if (reference) { const now = measureDimension(constraint, state.joints, state.shapes); if (now !== null) prefillValue = now; }
     // U2: LENGTH dims format through the document unit; ANGLE dims stay in degrees (raw toFixed). docUnit defaults
     // 'mm' (= the world base), so for a LENGTH dim formatUnit(v,'mm') === v.toFixed(1) — byte-identical to before.
-    const isAngleDim = constraint.type === CONSTRAINT_TYPES.ANGLE;
+    const isAngleDim = dimensionKind(constraint) === 'angle'; // TASK 1063: the dimension's kind (#core/parameters.js dimensionKind)
     // TASK 535: a dimension driven by a formula opens with its FORMULA (the stored expression), otherwise with its value. O16: the box takes the full
     // text keyboard (names and "=" must be typable): no numeric inputmode.
     const hasFormula = typeof constraint.expression === 'string' && constraint.expression !== '';

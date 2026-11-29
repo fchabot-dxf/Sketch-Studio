@@ -1,4 +1,3 @@
-import { angleGrad } from './angle-row.js'; // TASK 1059: THE angle row (shared with #core/perpendicular.js; THE right-angle row is read by #core/tangent.js)
 import { addGrad } from './grad.js'; // THE one way a row writes a joint's derivative (task 533; TASK 1056: shared with the constraint-type modules)
 import { radiusValue, addRadiusDerivative } from './radius-operand.js'; // TASK 1060: THE radius operand (shared with the type modules; TASK 1062: and THE size term, read there only)
 import { registryFacet } from '../constraint-registry.js';
@@ -12,123 +11,7 @@ import { registryFacet } from '../constraint-registry.js';
 
 function idx(positions, jointIndex) { return jointIndex * 2; }
 
-// TASK 789: the direction a distance between two joints ON each other is differentiated along (see distance computeJacobian): a 3-4-5 unit vector.
-const COLLAPSED_DIRECTION = { x: 0.6, y: 0.8 };
-
 export const Definitions = {
-  // Distance constraint:
-  //   joint-pair  (joints=[a,b], value):                  |a−b| − value
-  //   radius      (joints=[center,rim], value):           |rim−center| − value     (synthesized from {shape, isRadius})
-  //   line-line   (joints=[P,A,B], value, __lineLine):    |perp dist from P to line AB| − value
-  //
-  // The line-line case is engine-synthesized from {shapes:[s1,s2]} — P is one
-  // endpoint of line 2, AB is line 1. Two parallel lines have constant
-  // perpendicular distance, so a single point measure is sufficient when the
-  // lines are also constrained parallel (which they typically are by shape
-  // construction in CAD UIs); without that, this constraint pulls one endpoint
-  // of line 2 toward the target distance from line 1.
-  distance: {
-    rows: 1,
-    computeError: (params, positions) => {
-      const targetVal = (params.value || 0) * (params.isDiameter ? 0.5 : 1);
-      if (typeof params.radiusAt === 'number') return positions[params.radiusAt] - targetVal;   // a circle's radius (or diameter / 2)
-      if (typeof params.radius === 'number') return params.radius - targetVal;                  // constant (locked or rigid-block) circle radius
-      if (params.__lineLine) {
-        const pi = params.joints[0], ai = params.joints[1], bi = params.joints[2];
-        const px = positions[pi*2], py = positions[pi*2+1];
-        const ax = positions[ai*2], ay = positions[ai*2+1];
-        const bx = positions[bi*2], by = positions[bi*2+1];
-        const ux = bx - ax, uy = by - ay;
-        const wx = px - ax, wy = py - ay;
-        const cross = wx * uy - wy * ux;
-        const lu = Math.hypot(ux, uy) || 1e-12;
-        // Signed perp distance; subtract sign(initial)·value via abs.
-        const signed = cross / lu;
-        return Math.abs(signed) - (params.value || 0);
-      }
-      const ia = params.joints[0], ib = params.joints[1];
-      const ax = positions[ia*2], ay = positions[ia*2+1];
-      const bx = positions[ib*2], by = positions[ib*2+1];
-      // HORIZONTAL / VERTICAL dimension (params.dimMode): drives the PROJECTION, signed so a drag cannot flip it.
-      // s = params.dimSign (locked by the engine at first solve; +1 = b is right of / above-in-y of a).
-      if (params.dimMode === 'horizontal') return (params.dimSign || 1) * (bx - ax) - (params.value || 0);
-      if (params.dimMode === 'vertical') return (params.dimSign || 1) * (by - ay) - (params.value || 0);
-      const dx = ax - bx, dy = ay - by;
-      return Math.hypot(dx, dy) - targetVal;
-    },
-    computeJacobian: (params, positions, outRow) => {
-      if (typeof params.radiusAt === 'number') { outRow[params.radiusAt] += 1; return; }
-      if (typeof params.radius === 'number') return; // constant radius (locked or rigid-block circle)
-      if (params.__lineLine) {
-        const pi = params.joints[0], ai = params.joints[1], bi = params.joints[2];
-        const px = positions[pi*2], py = positions[pi*2+1];
-        const ax = positions[ai*2], ay = positions[ai*2+1];
-        const bx = positions[bi*2], by = positions[bi*2+1];
-        const ux = bx - ax, uy = by - ay;
-        const wx = px - ax, wy = py - ay;
-        const cross = wx * uy - wy * ux;
-        const lu = Math.hypot(ux, uy) || 1e-12;
-        const signed = cross / lu;
-        const sgn = signed >= 0 ? 1 : -1;
-        // d|signed|/dvar = sgn · d(signed)/dvar
-        // d(cross/|u|)/dvar — same chain as in tangent's circle-line case.
-        const lu3 = lu * lu * lu;
-        addGrad(outRow, pi, sgn * (uy / lu), sgn * (-ux / lu));
-        addGrad(outRow, ai, sgn * ((wy - uy) / lu + cross * (ux / lu3)), sgn * ((ux - wx) / lu + cross * (uy / lu3)));
-        addGrad(outRow, bi, sgn * ((-wy) / lu + cross * (-ux / lu3)), sgn * ((wx) / lu + cross * (-uy / lu3)));
-        return;
-      }
-      const ia = params.joints[0], ib = params.joints[1];
-      const ax = positions[ia*2], ay = positions[ia*2+1];
-      const bx = positions[ib*2], by = positions[ib*2+1];
-      if (params.dimMode === 'horizontal') { const sg = params.dimSign || 1; addGrad(outRow, ia, -sg, 0); addGrad(outRow, ib, sg, 0); return; }
-      if (params.dimMode === 'vertical') { const sg = params.dimSign || 1; addGrad(outRow, ia, 0, -sg); addGrad(outRow, ib, 0, sg); return; }
-      const dx = ax - bx, dy = ay - by;
-      const r = Math.hypot(dx, dy);
-      // TASK 789: two joints ON each other (a collapsed line, e.g. saved by an older version that took a 0 length) have no direction: any unit
-      // vector is a gradient of |a - b| there. A zero row made the distance count as already determined (the rank test) and the solve could never
-      // move the joints apart, so the line could not be repaired by a valid value. COLLAPSED_DIRECTION is on no axis and no diagonal, so it is
-      // independent of the horizontal / vertical / perpendicular rows that hold one coordinate of a joint (an axis direction would be dependent on
-      // them, and the solve would stay on that axis): the first step leaves the collapse and the true direction takes over.
-      if (r === 0) { addGrad(outRow, ia, COLLAPSED_DIRECTION.x, COLLAPSED_DIRECTION.y); addGrad(outRow, ib, -COLLAPSED_DIRECTION.x, -COLLAPSED_DIRECTION.y); return; }
-      addGrad(outRow, ia, dx / r, dy / r);
-      addGrad(outRow, ib, -dx / r, -dy / r);
-    }
-  },
-
-  // Angle: the angle dimension between two line segments, value in degrees, in its measured sector (solver/angle-row.js angleRow, task 553).
-  //
-  // Near the answer the row is r = k (cross(u, v) · cos(t) − turn · dot(u, v) · sin(t)) = |u||v| sin(theta − alpha), t = value · π/180.
-  // Special cases there:
-  //   t = 0°  → r = k cross(u, v)         (same as parallel)
-  //   t = 90° → r = −k turn dot(u, v)     (same as perpendicular, no branch lock)
-  // Un-normalized — the residual scales with |u|·|v|, but the Jacobian is exact.
-  angle: {
-    rows: 1,
-    computeError: (params, positions) => {
-      const ax = positions[params.joints[0]*2], ay = positions[params.joints[0]*2+1];
-      const bx = positions[params.joints[1]*2], by = positions[params.joints[1]*2+1];
-      const cx = positions[params.joints[2]*2], cy = positions[params.joints[2]*2+1];
-      const dx = positions[params.joints[3]*2], dy = positions[params.joints[3]*2+1];
-      return angleGrad(params, bx - ax, by - ay, dx - cx, dy - cy).r;
-    },
-    computeJacobian: (params, positions, outRow) => {
-      const aI = params.joints[0], bI = params.joints[1], cI = params.joints[2], dI = params.joints[3];
-      const ax = positions[aI*2], ay = positions[aI*2+1];
-      const bx = positions[bI*2], by = positions[bI*2+1];
-      const cx = positions[cI*2], cy = positions[cI*2+1];
-      const dx = positions[dI*2], dy = positions[dI*2+1];
-      const ux = bx - ax, uy = by - ay;
-      const vx = dx - cx, vy = dy - cy;
-      const { gu, gv } = angleGrad(params, ux, uy, vx, vy);
-      const [drdux, drduy] = gu, [drdvx, drdvy] = gv;
-      addGrad(outRow, aI, -drdux, -drduy);
-      addGrad(outRow, bI,  drdux,  drduy);
-      addGrad(outRow, cI, -drdvx, -drdvy);
-      addGrad(outRow, dI,  drdvx,  drdvy);
-    }
-  },
-
   // Mouse-spring: soft target used by InteractionSolver to represent a drag 'weak constraint'
   mouse_spring: {
     rows: 2,
@@ -152,7 +35,7 @@ export const Definitions = {
   // computeJacobian, and operands when the stored record names shapes): parallel (#core/parallel.js), polygon (#core/polygon.js); TASK 1059:
   // perpendicular, collinear, horizontal, vertical, coincident; TASK 1060: equal, midpoint, pointOnLine, tangent; TASK 1062: symmetric
   // (#core/symmetric.js, its mirror rows), circularPattern, rectangularPattern (#core/pattern.js, the pattern rows), offset (#core/offset.js, the
-  // offset rows, its scalar unknown). Written there once, never here.
+  // offset rows, its scalar unknown); TASK 1063: distance (#core/distance.js, its row and operands), angle (#core/angle.js). Written there once, never here.
   ...registryFacet('solver'),
 };
 

@@ -9,7 +9,7 @@ import { previewDimensionInput } from '#core/parameters.js';
 import { applyParameterChange } from '#core/dimension-seams.js';
 import { SLOT_MODES } from '#core/constants.js';
 import { parseFilletRadius } from '#core/fillet.js';
-import { parseOffsetDistance } from '#core/offset.js';
+import { parseOffsetDistance } from '#core/offset-text.js'; // TASK 1063: moved from #core/offset.js
 
 let passed = 0;
 async function run(name, fn) {

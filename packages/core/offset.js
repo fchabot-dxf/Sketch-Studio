@@ -71,13 +71,13 @@ import { arcSweepInfo, getDist } from './geometry.js';
 import { buildNodeMap, curveEnds, findConnectedChain } from './loop-finder.js';
 import { makeArc } from './shapes.js';
 import { newJointId, newShapeId } from './shape-id.js';
-import { nextDimensionName, evaluateBoxText, OFFSET_ZERO_REASON } from './parameters.js';
+import { nextDimensionName } from './dimension-names.js'; // TASK 1063: THE automatic names (a leaf: this entry module must not import #core/parameters.js)
 import { SolverConfig } from './solver-config.js';
 import { withDimensionState } from './dimension-state.js'; // TASK 1062: THE dimension state (the record: an offset is a distance dimension too)
 import { addGrad } from './solver/grad.js';
 import { radiusValue, addRadiusDerivative } from './solver/radius-operand.js';
 import { inActiveSketch } from './sketch-model.js';
-export { OFFSET_ZERO_REASON };
+export const OFFSET_ZERO_REASON = 'an offset distance cannot be 0 (a negative distance puts the offset on the other side)'; // TASK 1063: moved from #core/parameters.js (it re-exports it)
 // (No import of ./constraints.js: the solver reads this module, and constraints.js -> constraint-manager.js -> creation-placement.js imports the
 // solver. The stored record is built by offsetConstraintRecord below, the one form constraints.js createConstraint also returns.)
 
@@ -100,22 +100,9 @@ export function defaultOffsetDistance(docUnit = 'mm') { return docUnit === 'in' 
 // |value| >= its source radius) is REFUSED (offsetValueRefusal; Fusion accepts it and the offset circle disappears: we refuse, the curve would
 // lose its constraints). The FREE distance of an undimensioned offset (task 667, the solver's scalar unknown) stays > 0: undimensionOffset turns
 // a negative value into |value| with every side flipped (the same geometry) when the dimension is deleted, so a drag can never flip it.
-/** TASK 1013 (B-19e): evaluate a signed offset distance expression (number, unit, formula `d1 / 2`, `-d1 / 2`, or `name = expr`) through evaluateBoxText. */
-export function evaluateOffsetDistance(state, str, unit = 'mm') {
-  const r = evaluateBoxText(state, str, 'length', { unit, allowAssign: !!state });
-  if (!r.ok) return r;
-  const why = offsetDistanceRefusal(r.v);
-  if (why) return { ok: false, code: 'OUT_OF_RANGE', message: why };
-  return r;
-}
 /** TASK 1028 (B-18): THE value rule of an offset distance (any sign, never 0): null, or why not. The Offset box refuses by it (numeric-input-manager boxRefusal). */
 export function offsetDistanceRefusal(v) {
   return Number.isFinite(v) && v !== 0 ? null : OFFSET_ZERO_REASON;
-}
-/** A typed distance in the document unit (a suffix overrides; with `state`, formulas like `d1 / 2` resolve too) -> world mm, SIGNED (task 690), or null when invalid or 0. */
-export function parseOffsetDistance(str, unit = 'mm', state = null) {
-  const r = evaluateOffsetDistance(state, str, unit);
-  return r.ok ? r.v : null;
 }
 /** THE negative rule of the Offset tool (task 690): a signed distance v on `side` -> { side, d }: a negative v is the other side at |v|. */
 export function offsetSideAndDistance(side, v) {
@@ -815,4 +802,13 @@ export const OFFSET_TYPE = Object.freeze({
   // detached curve is one of its pieces and a curve that stays at the point is another (a copy join OR a source join; Fusion: both remove the
   // Offset relationship)
   dissolvesOnDetach: (c, curveId, stayIds) => Array.isArray(c.shapes) && c.shapes.includes(curveId) && c.shapes.some((id) => stayIds.has(id)),
+
+  // TASK 1063: the dimension facet group (#core/constraint-registry.js dimension; moved verbatim from #core/parameters.js): an offset IS a driving
+  // distance dimension while its distance is dimensioned (task 667: one whose label was deleted has a free distance and is none); it takes any value
+  // but 0 (TASK 690: a negative one puts the offset on the other side); it is never a reference and measures nothing of its own
+  dimension: Object.freeze({
+    kind: 'length',
+    when: (c) => c.dimensioned !== false,
+    valueRefusal: (v) => (!(v !== 0) ? OFFSET_ZERO_REASON : null),
+  }),
 });

@@ -20,7 +20,7 @@ import { constraintType } from '#core/constraint-registry.js'; // TASK 1056: a d
 
 // constraint type → row icon + label (keys = CONSTRAINT_TYPES values from #core/constants.js), in the panel's group order (GROUP_ORDER). TASK 1056:
 // a type declared in #core/constraint-registry.js (parallel, polygon; TASK 1059: perpendicular, collinear, horizontal, vertical, coincident; TASK 1060:
-// tangent, pointOnLine, equal, midpoint; TASK 1062: symmetric) keeps its place here and takes its icon + label from its entry (the panel's own wording where the entry
+// tangent, pointOnLine, equal, midpoint; TASK 1062: symmetric; TASK 1063: distance, angle) keeps its place here and takes its icon + label from its entry (the panel's own wording where the entry
 // declares one, panelLabel).
 const declaredMeta = (type) => { const e = constraintType(type); return { icon: e.icon, label: e.panelLabel || e.label }; };
 const TYPE_META = {
@@ -32,9 +32,9 @@ const TYPE_META = {
   collinear:    declaredMeta('collinear'),
   tangent:      declaredMeta('tangent'),
   pointOnLine:  declaredMeta('pointOnLine'),
-  distance:     { icon: '↔', label: 'Distance' },
+  distance:     declaredMeta('distance'),
   equal:        declaredMeta('equal'),
-  angle:        { icon: '∠', label: 'Angle' },
+  angle:        declaredMeta('angle'),
   midpoint:     declaredMeta('midpoint'),
   symmetric:    declaredMeta('symmetric'),
   polygon:      declaredMeta('polygon'),   // TASK 1050: Fusion's Polygon constraint (#core/polygon.js)
@@ -139,7 +139,7 @@ function typeMeta(t) { return TYPE_META[t] || { icon: '◦', label: String(t || 
 function rowLabel(c) {
   return c.isDiameter || c.dimMode === 'diameter' || c.type === 'diameter' ? 'Diameter'
     : c.isRadius || c.type === 'radius' ? 'Radius'
-      : c.type === 'angle' ? 'Angle' : typeMeta(c.type).label;
+      : typeMeta(c.type).label;
 }
 const GROUP_ORDER = Object.values(TYPE_META).map((m) => m.label).flatMap((l) => (l === 'Distance' ? [l, 'Radius', 'Diameter'] : [l]));
 

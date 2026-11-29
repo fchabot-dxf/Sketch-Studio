@@ -18,7 +18,7 @@
 
 import { lengthText, angleText } from '#core/settings-manager.js';
 import { evaluateAll, isReferenceDimension, quantityText, planChange, previewDimensionInput, usersOf, cloneParameters, PARAMETER_UNITS,
-  dimensionEntries, entryName, entryValue, entryExpression, entryKind, entryUnit } from '#core/parameters.js';
+  dimensionEntries, entryName, entryValue, entryExpression, entryKind, entryUnit, dimensionKind } from '#core/parameters.js';
 import { patternSlot } from '#core/pattern-values.js';
 import { parseInput } from '#core/expression.js';
 import { CONSTRAINT_TYPES } from '#core/constants.js';
@@ -33,7 +33,7 @@ import { undoRedoKeyAction } from '#ui/history-control.js';
 export const USER_EMPTY_TEXT = 'No user parameters yet. Press + Add to make one.';
 export const DIMENSION_EMPTY_TEXT = 'No dimensions yet. Use the Dim tool to add one.';
 
-const isAngle = (c) => c.type === CONSTRAINT_TYPES.ANGLE;
+const isAngle = (c) => dimensionKind(c) === 'angle'; // TASK 1063: the dimension's kind (#core/parameters.js dimensionKind)
 const kindLabelOf = (c) => (isAngle(c) ? 'Angle' : (c.isDiameter || c.dimMode === 'diameter' || c.type === 'diameter') ? 'Diameter' : (c.isRadius || c.type === 'radius') ? 'Radius' : 'Distance');
 // TASK 694: a pattern value's row: its kind (Count / Length / Angle) and what it is ('Circular pattern: quantity')
 const PATTERN_KIND_LABEL = Object.freeze({ count: 'Count', length: 'Length', angle: 'Angle' });

@@ -8,6 +8,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import assert from 'node:assert';
 import { launchBrowser, sleep, sendRealKey } from './helpers/cdp-browser.js';
+import { runHostShow } from './helpers/host-show.js';
 import { installFakeDriveSession } from './helpers/fake-drive-session.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 import { pressRibbonTool } from './helpers/ribbon-tool.js';
@@ -17,7 +18,7 @@ const ORIGIN_HINT = "The origin can't be deleted.";
 const EVID = path.resolve('.evidence/1044'); fs.mkdirSync(EVID, { recursive: true });
 const cdp = await launchBrowser({ tag: '1044-delete', width: 1280, height: 800 });
 if (!cdp) { console.log('delete-point-rule-1044-live: skipped (no headless Edge/Chrome binary installed)'); process.exit(0); }
-const { port, send, evalJs, navigate, waitForApp } = cdp;
+const { port, send, evalJs, waitFor, navigate, waitForApp } = cdp;
 let C = '#svgCanvas';
 let phone = false;
 const mouse = (type, x, y, buttons, clickCount = 1, button) => send('Input.dispatchMouseEvent', { type, x: Math.round(x), y: Math.round(y), button: button || (type === 'mouseMoved' && !buttons ? 'none' : 'left'), buttons, clickCount: type === 'mouseMoved' ? 0 : clickCount });
@@ -58,7 +59,7 @@ async function openPage(isPhone, host) {
   else { await send('Emulation.setTouchEmulationEnabled', { enabled: false }); await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false }); }
   await resetBufferLive(cdp);
   await navigate(`http://127.0.0.1:${port}${host.url}`, 10000);
-  if (host.show) { await sleep(400); await evalJs(host.show); }
+  if (host.show) await runHostShow(waitFor, host.show); // TASK 1061: once the page has the tab (no fixed 400 ms)
   await waitForApp(host.canvasId); await sleep(500);
 }
 

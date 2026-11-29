@@ -6,6 +6,7 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
 import { launchBrowser, sleep, sendRealKey } from './cdp-browser.js';
+import { runHostShow } from './host-show.js';
 import { installFakeDriveSession } from './fake-drive-session.js';
 import { resetBufferLive } from './reset-buffer.js';
 import { pressRibbonTool } from './ribbon-tool.js';
@@ -74,7 +75,8 @@ export async function openTextPage(host, { phone = false, tag = '' } = {}) {
   const menuRow = (id) => evalJs(`(() => { const e = document.querySelector('.sk-context-menu .sk-context-item[data-id="${id}"]'); if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, h: r.height }; })()`);
   const stateJs = (body) => (host.state ? evalJs(`(() => { const st = ${host.state}; ${body} })()`) : Promise.resolve(null));
   const showStage = async (tab) => {
-    if (!phone) { await evalJs(`document.querySelector('.sk-header-tab[data-tab="${tab}"]').click()`); await sleep(500); return; }
+    if (!phone) { await runHostShow(waitFor, `document.querySelector('.sk-header-tab[data-tab="${tab}"]').click()`, `the ${tab} stage shown`); await sleep(500); return; } // TASK 1061: once the page has the tab
+    await waitFor(`!!document.querySelector('.sk-sidebar') && !!document.querySelector('.sk-sidebar-chevron')`, 'the drawer and its handle mounted'); // TASK 1061: the page has them before the press
     if (!await evalJs(`document.querySelector('.sk-sidebar').classList.contains('open')`)) await pressEl('.sk-sidebar-chevron');
     await waitFor(`document.querySelector('.sk-sidebar').classList.contains('open')`, 'the drawer opens'); await sleep(300);
     await pressEl(`.sk-sidebar-stage[data-tab="${tab}"]`); await sleep(500);
@@ -87,7 +89,7 @@ export async function openTextPage(host, { phone = false, tag = '' } = {}) {
     } else await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
     await resetBufferLive(cdp);
     await navigate(`http://127.0.0.1:${port}${host.url}`, 10000);
-    if (host.show) { await sleep(400); await showStage(host.show); }
+    if (host.show) await showStage(host.show); // TASK 1061: showStage waits for what it presses (no fixed 400 ms)
     await waitForApp(host.canvasId); await sleep(400);
   };
   /** Text tool (its ribbon button), a press at screen point p, the text typed in the box that opens there. -> the editor read after typing. */

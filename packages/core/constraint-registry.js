@@ -158,6 +158,20 @@
 //                     defaultPlacement  true: a new one without a placement of its own takes the default placement, which knows its labels
 //                     pairMode    true: its joint-pair form takes its mode from where the label is while placing, and comes in as a reference
 //                                 on a pair another driving one of this facet holds in the same mode
+//   TASK 1066, the VALUES of a type (a pattern's quantity / angle / distances: named document parameters, dimension ENTRIES of the parameter
+//   model, never a dimension record of their own):
+//   values        optional: its facet group, read through valuesOf(c) here (no entry module imports a reader of it: #core/pattern-values.js
+//                 reads the registry; the entry's own module reads its own slots, the leaf #core/dimension-names.js a record's stored names):
+//                   slots         [{ slot, kind: 'count' | 'length' | 'angle', field, k?, label }] in Fusion's order (the order their automatic
+//                                 names are given in): #core/pattern-values.js (the parameter model #core/parameters.js, #core/dimension-seams.js,
+//                                 the paste #ui/clipboard.js, the pattern tool); the record stores `names: { slot: name }` of these slots only
+//                   title         the parameter table's name of the values (#ui/parameter-table.js: "<title>: <slot label>")
+//                   undoLabel     the undo step of its tool's create / edit (#ui/input-handlers/pattern-tool.js)
+//                   label { handles(state, c), anchor, slots(h), text(c, h, fmt) }  its value labels (#ui/svg-renderer.js, which owns the
+//                                 anchors' mechanics: 'beside' up and right of the handle's point, 'pastEnd' past the handle's extent along its
+//                                 dir): one per handle, its text `fmt` = the renderer's { angle, length } text, the formula mark 'fx: ' when a
+//                                 value slots(h) names is driven by a formula. A value label opens its values' dialog on a double click and has
+//                                 no position of its own to drag (the Select and Dimension tools)
 
 import { PARALLEL_TYPE } from './parallel.js';
 import { POLYGON_TYPE } from './polygon.js';
@@ -210,6 +224,9 @@ export function registryFacet(facet, pick = (v) => v) {
 
 /** TASK 1063: the dimension facet group of constraint `c`'s type (its entry's `dimension`), or null: the ONE accessor of every dimension reader. */
 export const dimensionOf = (c) => { const e = c ? constraintType(c.type) : null; return e && e.dimension ? e.dimension : null; };
+
+/** TASK 1066: the VALUES facet group of constraint `c`'s type (its entry's `values`), or null: the ONE accessor of every value reader. */
+export const valuesOf = (c) => { const e = c ? constraintType(c.type) : null; return e && e.values ? e.values : null; };
 
 /** The declared types whose facet `facet` is true (a set such as the ConstraintManager's STRUCTURAL_TYPES). */
 export const registryTypesWith = (facet) => Object.values(CONSTRAINT_REGISTRY).filter((e) => e[facet] === true).map((e) => e.type);

@@ -21,7 +21,8 @@ import { parseInput, evaluate, canonicalize, dependencies, print, validateName, 
 import { patternValueSlots, patternSlot, patternSlotValue } from '#core/pattern-values.js';
 import { dimensionOf } from '#core/constraint-registry.js'; // TASK 1063: the dimension facet group of a type's entry (#core/constraint-registry.js dimension)
 import { OFFSET_ZERO_REASON } from '#core/offset.js'; // TASK 1063: the offset's zero rule, its entry's (re-exported below)
-import { AUTO_NAME_PREFIX, nextDimensionName, namePatternValues } from '#core/dimension-names.js'; // TASK 1063: THE automatic names (a leaf: the entries offset.js / pattern.js name with it; re-exported below)
+import { AUTO_NAME_PREFIX, nextDimensionName } from '#core/dimension-names.js'; // TASK 1063: THE automatic names (a leaf: the entries offset.js / pattern.js name with it; re-exported below)
+import { namePatternValues } from '#core/pattern-values.js'; // TASK 1066: a pattern's values named with its entry's slots (moved from dimension-names.js; re-exported below)
 import { SIZE_REFUSAL, sizeRefusal } from '#core/distance.js'; // TASK 1063: THE length rule, the distance's (re-exported below)
 
 // ── DECLARED DECISIONS (docs/PARAMETERS-DESIGN.md owner table). Each switch is ONE constant. ──

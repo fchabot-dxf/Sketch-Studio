@@ -24,6 +24,7 @@ import { deleteSelection } from '#core/delete-manager.js';
 import { newShapeId } from '#core/shape-id.js';
 import { evaluateAll, isDimension, isReferenceDimension, remapExpressionNames, namePatternValues, entryName } from '#core/parameters.js';
 import { patternValueSlots } from '#core/pattern-values.js';
+import { valuesOf } from '#core/constraint-registry.js'; // TASK 1066: a pasted record's VALUES (a pattern's: values) take the next free names
 import { userToWorldY } from '#core/units.js';
 import { SolverConfig } from '#core/solver-config.js';
 import { commitDimensionEdits } from '#core/dimension-seams.js';
@@ -177,7 +178,7 @@ export function pasteDocument(state, document, { step = 1, unit = 'mm' } = {}) {
       if (added && isDimension(added) && name) renamed.set(name, added.name);
       // task 694: a pasted pattern's values take the next free names (remapPattern dropped the copied ones); a formula one of them had is
       // frozen at its value (its pattern is regenerated only through the parameter model, not here), the pasted dimensions read the new names
-      if (added && isPatternConstraint(added)) {
+      if (added && valuesOf(added)) {
         namePatternValues(state.constraints, added, state.parameters);
         for (const s of patternValueSlots(added)) {
           const was = src.names && src.names[s.slot];

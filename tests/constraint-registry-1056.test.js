@@ -2,6 +2,8 @@
 // batches 2a + 2b): perpendicular, collinear, horizontal, vertical, coincident declared too. TASK 1060 (batch 2c): equal, midpoint, pointOnLine,
 // tangent. TASK 1062 (batch 2d): symmetric, circularPattern, rectangularPattern, offset. TASK 1063 (batch 2e, part 1): distance, angle (the
 // dimension family: the entries, and the dimension facet group read by the parameters, the seams, the verifier, the ConstraintManager, the transform).
+// TASK 1066 (batch 2e, part 3): the patterns' VALUES group (slots, title, undoLabel, label), read by the parameter model, the table, the pattern
+// tool, the renderer's value labels and the Select / Dimension tools' value-label rule; no entry module imports a reader of it (the import cycle).
 //   A  every declared entry carries the facets the consumers read (docs/CONSTRAINT-REGISTRY-1056.md, the entry shape)
 //   B  the keyed tables take a declared type's row from its entry (the same object, nowhere else): solver Definitions, TRANSFORM_EFFECT,
 //      CONSTRAINT_GLYPH, the ConstraintManager's names and params test, the Design panel's icon + label; and the consumers read the new facets
@@ -49,6 +51,12 @@ import { labelOf, resolveDimEndpoints, projectDimLabel, defaultLabelPlacement } 
 import { offsetDimensionEnds, offsetValueRefusal } from '#core/offset.js';
 import { findCollapsedShape, measureShapeSizes } from '#core/constraint-verifier.js';
 import { labelGeometry } from '#ui/geometry-labels.js';
+import { valuesOf } from '#core/constraint-registry.js';
+import { patternValueSlots, patternSlot, namePatternValues as namePatternValuesPV } from '#core/pattern-values.js';
+import { namePatternValues, nextDimensionName, dimensionEntries, entryKind } from '#core/parameters.js';
+import { nameValueSlots } from '#core/dimension-names.js';
+import { patternConstraintRecord } from '#core/pattern.js';
+import { buildParameterRows } from '#ui/parameter-table.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let checks = 0;
@@ -100,7 +108,15 @@ for (const e of declared) {
     'transform', 'quarterTurn', 'axis', 'jointPairs', 'lineEnds', 'jointsArePoints', 'glyph', 'filletKeepsSharp', 'bodyJoints',
     'panelLabel', 'curveRefusal', 'onCurve', 'pointOnPair', 'halvesSweep', 'followSplit', 'filletLegHold', 'measuresJoints', 'ownArcOf', 'rowJoin',
     'impossible', 'pickRefusal', 'refuseRedundant', 'reads', 'aboutLine', 'trimEnds', 'afterDelete', 'deleteInPlace', 'dissolvesOnDetach',
-    'transformRows', 'transformKey', 'dimension', 'sameLogs', 'segmentOf']);
+    'transformRows', 'transformKey', 'dimension', 'sameLogs', 'segmentOf', 'values']);
+  // TASK 1066: the VALUES group (a pattern's named values): slots (frozen, in order), title, undoLabel, label { handles, anchor, slots, text }
+  const v = e.values;
+  ok(v === undefined || (Object.isFrozen(v) && Object.isFrozen(v.slots) && v.slots.length > 0 && v.slots.every((s) => Object.isFrozen(s) && typeof s.slot === 'string' && ['count', 'length', 'angle'].includes(s.kind)
+    && typeof s.field === 'string' && (s.k === undefined || Number.isInteger(s.k)) && typeof s.label === 'string' && Object.keys(s).every((k) => ['slot', 'kind', 'field', 'k', 'label'].includes(k)))
+    && new Set(v.slots.map((s) => s.slot)).size === v.slots.length && typeof v.title === 'string' && v.title && typeof v.undoLabel === 'string' && v.undoLabel
+    && Object.isFrozen(v.label) && fn(v.label.handles) && ['beside', 'pastEnd'].includes(v.label.anchor) && fn(v.label.slots) && fn(v.label.text)
+    && Object.keys(v.label).every((k) => ['handles', 'anchor', 'slots', 'text'].includes(k)) && Object.keys(v).every((k) => ['slots', 'title', 'undoLabel', 'label'].includes(k))), `A ${t}: the values group (slots, title, undoLabel, label { handles, anchor, slots, text }), or none`);
+  ok(!(v && e.dimension), `A ${t}: a type with values is not itself a dimension (its values are the parameter model's entries)`);
   ok(Object.keys(e).every((k) => known.has(k)), `A ${t}: only documented facets (${Object.keys(e).filter((k) => !known.has(k))})`);
 }
 ok(constraintType('mouse_spring') === null && constraintType('radius') === null && constraintType('constructor') === null && constraintType(undefined) === null, 'A: an undeclared type (or a prototype key) has no entry');
@@ -353,6 +369,39 @@ ok(ConstraintManager.validateParams('equal', { shapes: ['1', '2'] }) && Constrai
   ok(collapsed([]) === 'L' && collapsed([{ ...pair, value: 40 }]) === null && collapsed([{ ...pair, value: 40, isDriven: true }]) === 'L' && collapsed([{ ...off, joints: ['a', 'b'] }]) === 'L', 'B: the collapse rule reads dimension.setsSize');
 }
 
+// TASK 1066 (2e part 3): the patterns' VALUES group, read by its consumers
+{
+  const CV = CIRCULAR_PATTERN_TYPE.values, RV = RECTANGULAR_PATTERN_TYPE.values;
+  ok(JSON.stringify(Object.entries(registryFacet('values')).map(([k, x]) => [k, x.slots.map((s) => s.slot)])) === JSON.stringify([['circularPattern', ['quantity', 'angle']], ['rectangularPattern', ['quantity1', 'quantity2', 'distance1', 'distance2']]]), "B: the two patterns declare their values (Fusion's order)");
+  const cp = { type: 'circularPattern', quantity: 4, angle: 90, symmetric: true }, rp = { type: 'rectangularPattern', quantity: [3, 2], distance: [20, 15], distanceType: 'total' };
+  ok(valuesOf(cp) === CV && valuesOf(rp) === RV && valuesOf({ type: 'distance' }) === null && valuesOf({ type: 'nope' }) === null && valuesOf(null) === null, "B: valuesOf(c) = the entry's values group (none: null)");
+  ok(patternValueSlots(cp) === CV.slots && patternValueSlots(rp) === RV.slots && patternValueSlots({ type: 'angle' }).length === 0 && patternSlot(rp, 'distance2') === RV.slots[3] && patternSlot({ type: 'angle' }, 'angle') === null, "B: pattern-values' slots are the entry's");
+  ok(dimensionEntries([cp, rp, { type: 'parallel' }]).map((x) => x.slot).join() === 'quantity,angle,quantity1,quantity2,distance1,distance2' && entryKind({ c: rp, slot: 'distance1' }) === 'length' && entryKind({ c: cp, slot: 'angle' }) === 'angle', "B: the parameter model's entries are the declared slots");
+  // the label: its text through the renderer's fmt, the slots its formula mark reads, its anchor
+  const fmt = { angle: (x) => `${x}deg`, length: (x) => `${x}mm` };
+  ok(CV.label.text(cp, { point: { x: 0, y: 0 } }, fmt) === '4 × 90deg sym' && JSON.stringify(CV.label.slots({})) === '["quantity","angle"]' && CV.label.anchor === 'beside'
+    && RV.label.text(rp, { k: 1 }, fmt) === '2 × 15mm extent' && JSON.stringify(RV.label.slots({ k: 1 })) === '["quantity2","distance2"]' && RV.label.anchor === 'pastEnd', "B: the value labels' text, formula slots and anchors");
+  ok(CV.title === 'Circular pattern' && RV.title === 'Rectangular pattern' && CV.undoLabel === 'circular pattern' && RV.undoLabel === 'rectangular pattern', 'B: the table title and the undo label (as before task 1066)');
+  // the naming: the stored record keeps only its declared slots' names (so the leaf's nextDimensionName reads a record's `names` as its values'
+  // names), namePatternValues = nameValueSlots with the entry's slots
+  const rec = patternConstraintRecord({ type: 'rectangularPattern', sources: { shapes: ['L'], points: ['a', 'b'], shapeJoints: [[0, 1]] }, quantity: [2, 2], distance: [1, 1], instances: [],
+    names: { quantity1: 'd4', angle: 'd90', junk: 'd91', distance2: '' }, expressions: { quantity: 'x', distance1: 'w' } });
+  ok(JSON.stringify(rec.names) === '{"quantity1":"d4"}' && JSON.stringify(rec.expressions) === '{"distance1":"w"}', "B: the record keeps only its declared slots' names / formulas");
+  ok(nextDimensionName([rec, { type: 'distance', name: 'd2' }]) === 'd5' && nextDimensionName([{ type: 'distance', name: 'd2' }]) === 'd3', "B: nextDimensionName counts a record's value names");
+  ok(namePatternValues === namePatternValuesPV, "B: #core/parameters.js re-exports the values' naming of #core/pattern-values.js");
+  const fresh = { type: 'circularPattern' }, given = namePatternValues([rec], fresh);
+  ok(JSON.stringify(given) === '["d5","d6"]' && JSON.stringify(fresh.names) === '{"quantity":"d5","angle":"d6"}' && namePatternValues([], { type: 'distance' }).length === 0
+    && JSON.stringify(nameValueSlots([], { type: 'x' }, [{ slot: 'a' }])) === '["d1"]', 'B: the naming names the declared slots in order (none for a type without values)');
+  // the parameter table's title, through the real rows
+  const st = { joints: new Map([['a', { x: 0, y: 0 }]]), shapes: [], constraints: [{ ...cp, names: { quantity: 'd1', angle: 'd2' } }], parameters: [] };
+  ok(buildParameterRows(st).dimensions.map((d) => d.measures).join(' | ') === 'Circular pattern: quantity | Circular pattern: total angle', 'B: the table reads values.title and the slot labels');
+  // the import rule: no ENTRY module imports a reader of the registry's values (pattern-values.js reads it), the naming leaf imports nothing
+  const importsOf = (rel) => [...fs.readFileSync(path.join(ROOT, rel), 'utf8').matchAll(/^\s*(?:import|export)\b[^'";]*?from\s+['"]([^'"]+)['"]/gm)].map((m) => m[1]);
+  for (const rel of ['packages/core/offset.js', 'packages/core/pattern.js', 'packages/core/distance.js', 'packages/core/angle.js'])
+    ok(!importsOf(rel).some((f) => /(^|\/)pattern-values\.js$/.test(f)), `B: ${rel} does not import #core/pattern-values.js (it reads the registry)`);
+  ok(importsOf('packages/core/dimension-names.js').length === 0, 'B: #core/dimension-names.js is a leaf (it imports nothing)');
+}
+
 // ------------------------------------------------------------------------------------------------ C no per-type branch left for a declared type
 // Every reference to a declared type's constant or string in packages/ and apps/ (comments skipped), counted per file, must be one of these.
 const REL = "rules BETWEEN types, phase 2f's relation table";
@@ -372,7 +421,7 @@ const KEEP = {
   // TASK 1062: the batch-2d types already had one module each: the entry sits in it, beside the module's own readers of its record
   'packages/core/symmetric.js': { symmetric: 6, why: 'the entry (its type, its record: two forms) and transferMirrorPairs (its trimEnds: a mirror pair -> the line form)' },
   'packages/core/offset.js': { offset: 8, why: "the entry (its type, its label: the type id) and the module's own record readers (offsetConstraintRecord, findUndimensionedOffsetPair, undimensionOffset, restoreOffsetDimension, offsetsAfterDelete, offsetRelations)" },
-  'packages/core/pattern.js': { circularPattern: 20, rectangularPattern: 4, why: "the two entries (their types) and the pattern family's own math (a circular pattern has a centre, a rectangular one directions: its record, slots, transform, operands, rows, handles, delete rule), PATTERN_TYPES and the undo labels" },
+  'packages/core/pattern.js': { circularPattern: 20, rectangularPattern: 3, why: "the two entries (their types) and the pattern family's own math (a circular pattern has a centre, a rectangular one directions: its record, slots, transform, operands, rows, handles, delete rule), PATTERN_TYPES; TASK 1066: ownValues (a record's own values group: its record's names and its new values' naming; the undo labels moved into the entries' values)" },
   'packages/core/constants.js': { parallel: 1, polygon: 1, perpendicular: 1, collinear: 1, horizontal: 1, vertical: 1, coincident: 1, equal: 1, midpoint: 1, pointOnLine: 1, tangent: 1,
     symmetric: 1, offset: 1, circularPattern: 1, rectangularPattern: 1, why: 'CONSTRAINT_COLORS (read by nothing: phase 2f removes it)' },
   // cross-type rules and heuristics (phase 2f)
@@ -381,9 +430,7 @@ const KEEP = {
   'packages/core/constraint-status.js': { parallel: 1, perpendicular: 1, collinear: 1, horizontal: 5, vertical: 4, coincident: 3, equal: 1, midpoint: 1, pointOnLine: 2, tangent: 3, why: "the DOF heuristic's propagation rules (the line-orientation family, H / V axis locks, coincident clusters, point-on-line / midpoint / tangent / equal reductions; phase 2f: a dofRule facet, or retire it)" },
   'packages/core/creation-placement.js': { parallel: 3, perpendicular: 2, collinear: 2, horizontal: 4, vertical: 3, coincident: 4, equal: 1, midpoint: 5, pointOnLine: 4, tangent: 1, symmetric: 2, offset: 1, why: `creation placement: placementKey + PLACE, keyed by the fitted placement group, the hold classes (hv, attached, centred, the coincident partners, the points a body carries), and the H / V of one line placed as its parallel to the axis (task 1052) (phase 2f, with the fitted table); TASK 1062: an offset distance's edit giver (editGiver: ${DIM})` },
   'packages/core/creation-placement-table.js': { parallel: 1, perpendicular: 1, collinear: 1, midpoint: 1, pointOnLine: 1, symmetric: 1, why: 'the placement table FITTED from the Fusion oracle (scripts/fusion-oracle/fit-placement-table.mjs writes it)' },
-  // TASK 1062: the DIMENSION family (phase 2e) and the pattern's VALUES (named parameters, phase 2e's facet group)
-  'packages/core/pattern-values.js': { circularPattern: 1, rectangularPattern: 1, why: "the pattern's VALUES as named parameters (PATTERN_VALUES, read by the parameter model without #core/pattern.js: phase 2e's dimension facet group)" },
-  'packages/ui/parameter-table.js': { circularPattern: 1, rectangularPattern: 1, why: "the parameter table's titles of a pattern's values (PATTERN_TITLE: phase 2e's dimension facet group)" },
+  // TASK 1066: the pattern's VALUES (the parameter table's titles, PATTERN_VALUES) read the entries' values group now
   // not the constraint type: a string compare that names something else
   'apps/shaper/src/cut-plan.js': { offset: 1, why: "not the constraint type: a tab hold's error kind 'offset' (task 787)" },
   // the coincidence RELATION (which joints are one point): topology readers of the stored coincidents, each reads it its own way (pairs or every
@@ -418,8 +465,8 @@ const KEEP = {
   'packages/ui/input-handlers/arc-tool.js': { pointOnLine: 1, why: "the Arc tool's snap creates a point-on-line" },
   'packages/ui/input-handlers/constraint-tools.js': { parallel: 1, perpendicular: 1, collinear: 1, horizontal: 4, vertical: 2, coincident: 1, equal: 2, midpoint: 2, pointOnLine: 2, tangent: 2, symmetric: 1, why: 'the constraint TOOLS (their picks create the constraint; the Coincident tool refuses a second point-on-line of the cluster on its curve)' },
   'packages/ui/input-handlers/line-tool.js': { parallel: 3, perpendicular: 2, horizontal: 2, vertical: 2, tangent: 3, midpoint: 3, why: "the Line tool's inference creates these constraints" },
-  'packages/ui/svg-renderer.js': { parallel: 5, perpendicular: 2, collinear: 6, horizontal: 1, vertical: 1, coincident: 9, equal: 1, midpoint: 4, pointOnLine: 3, tangent: 5, circularPattern: 1,
-    why: `the TOOLS' previews, the snap preview icons, the constraint-tool list and the inference hint glyphs (tool / inference side); the coincidence relation (the closed-shape clusters, the origin's coincident points); the debug overlay's freedom direction (a DOF heuristic, phase 2f); TASK 1062: a pattern's value labels (${DIM}; TASK 1065: an offset's dimension drawing reads its dimension.label)` },
+  'packages/ui/svg-renderer.js': { parallel: 5, perpendicular: 2, collinear: 6, horizontal: 1, vertical: 1, coincident: 9, equal: 1, midpoint: 4, pointOnLine: 3, tangent: 5,
+    why: "the TOOLS' previews, the snap preview icons, the constraint-tool list and the inference hint glyphs (tool / inference side); the coincidence relation (the closed-shape clusters, the origin's coincident points); the debug overlay's freedom direction (a DOF heuristic, phase 2f) (TASK 1065: an offset's dimension drawing reads its dimension.label; TASK 1066: a pattern's value labels read its values.label)" },
 };
 // TASK 1063 (batch 2e, part 1): the distance / angle references left, each with its reason. PART 2 (docs/CONSTRAINT-REGISTRY-1056.md section 10)
 // moves the dimension facets these consumers still read per type: the label placement (dim-label), the renderer's dimension drawing, the

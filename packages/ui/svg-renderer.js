@@ -16,14 +16,14 @@ import { fusionGlyphMarkup, glyphHitMarkup } from '#ui/fusion-glyphs.js';
 import { placeDimText, placeDimTextCentred, centredRect, dimTextWidth, DIM_TEXT_GAP_PX, freeGlyphSpot } from '#ui/dim-placement.js';
 import { angleDimensionSector, angleLabelAngle, angleSectorArc, angleSectorOf } from '#core/angle-sector.js';
 import { linearDimFrame, linearParamsToPoint, linearPointToParams, polarPointToParams, resolveDimEndpoints, labelOf } from '#core/dim-label.js';
-import { isPatternConstraint, patternHandles, patternSpacing } from '#core/pattern.js';
+import { isPatternConstraint } from '#core/pattern.js';
 import { axisRect, linearLead, radialLead, isNarrowDim, DIM_ARROW_PX, DIM_NARROW_STUB_PX, DIM_LEAD_MIN_PX } from '#ui/dimension-lead.js';
 import { quantityText, dimensionUnit, dimensionKind, isDimension } from '#core/parameters.js';
 import { isAutoDimName } from '#core/expression.js';
 import { isShapeLocked } from '#core/lock-state.js';
 import { SHARED_POINT_COINCIDENT, sharedPointCoincidents } from '#core/shared-point.js'; // TASK 1041: the SharedPointCoincident glyphs of the scene's shared points
 import { offsetRelations, offsetRelationCurves } from '#core/offset.js'; // TASK 1046: the offset RELATION glyphs (derived from the stored offset records)
-import { constraintType } from '#core/constraint-registry.js'; // TASK 1056: a declared type's glyph (its `glyph` facet: sheet id, anchor)
+import { constraintType, valuesOf } from '#core/constraint-registry.js'; // TASK 1056: a declared type's glyph (its `glyph` facet: sheet id, anchor); TASK 1066: a type's value labels (values.label)
 
 // U3c: LENGTH dimension labels display in the document unit (base = world units = 1 mm). Angle labels stay degrees.
 // At DOC_UNIT='mm' + decimals 1, formatUnit(v,'mm',{decimals:1}) === v.toFixed(1) → byte-identical to the old label.
@@ -367,17 +367,20 @@ function angleDimGeomFor(c, opJoints, opShapes) {
   return { int, radius, startAngle, endAngle, theta, labelX, labelY, delta, isPlacing, isDrivenFlag, displayVal };
 }
 
-function patternDimItemsFor(sc, c, scaleFn) {
+// TASK 1066: the ANCHORS of a type's value labels (#core/constraint-registry.js values.label.anchor; the renderer owns their mechanics, moved from
+// patternDimItemsFor's two items): 'beside' up and right of the handle's point (a circular pattern's centre), 'pastEnd' past the objects' extent
+// along the handle's direction (a rectangular pattern's far-end instance). The text `fmt` the entries' label text is given.
+const VALUE_LABEL_ANCHOR = Object.freeze({
+  beside: (h, scaleFn) => ({ x: h.point.x + scaleFn(34), y: h.point.y - scaleFn(26) }),
+  pastEnd: (h, scaleFn) => ({ x: h.point.x + h.dir.x * (h.extent + scaleFn(70)), y: h.point.y + h.dir.y * (h.extent + scaleFn(70)) }),
+});
+const VALUE_LABEL_FORMAT = Object.freeze({ angle: (v) => angleText(v, { show: 'deg' }), length: (v) => formatLenLabel(v) });
+function valueLabelItemsFor(sc, c, scaleFn) {
   // TASK 694: Fusion draws no dimension for a pattern's values (advisor's API run): the label stays, and shows Fusion's formula mark when a value it
-  // shows is driven by a formula (the same 'fx: ' as a dimension label, formatConstraintValue)
-  const fx = (...slots) => (slots.some((s) => c.expressions && c.expressions[s]) ? 'fx: ' : '');
-  const items = c.type === CONSTRAINT_TYPES.CIRCULAR_PATTERN
-    ? patternHandles(sc, c).map((h) => ({ x: h.point.x + scaleFn(34), y: h.point.y - scaleFn(26), text: `${fx('quantity', 'angle')}${c.quantity} × ${angleText(c.angle, { show: 'deg' })}${c.symmetric ? ' sym' : ''}` }))
-    : patternHandles(sc, c).map((h) => ({
-        x: h.point.x + h.dir.x * (h.extent + scaleFn(70)),
-        y: h.point.y + h.dir.y * (h.extent + scaleFn(70)),
-        text: `${fx(`quantity${h.k + 1}`, `distance${h.k + 1}`)}${c.quantity[h.k]} × ${formatLenLabel(Math.abs(c.distanceType === 'total' ? c.distance[h.k] : patternSpacing(c, h.k)))}${c.distanceType === 'total' ? ' extent' : ''}`,
-      }));
+  // shows is driven by a formula (the same 'fx: ' as a dimension label, formatConstraintValue). TASK 1066: each label is its entry's values.label
+  const label = valuesOf(c).label;
+  const fx = (slots) => (slots.some((s) => c.expressions && c.expressions[s]) ? 'fx: ' : '');
+  const items = label.handles(sc, c).map((h) => ({ ...VALUE_LABEL_ANCHOR[label.anchor](h, scaleFn), text: `${fx(label.slots(h))}${label.text(c, h, VALUE_LABEL_FORMAT)}` }));
   return items.map((it) => ({ ...it, w: scaleFn(Math.max(50, 7 * it.text.length + 10)) }));
 }
 
@@ -450,8 +453,8 @@ export function computeDimLabelBounds(state, zoom = 0) {
 
   for (const c of constraints) {
     if (!c || isConstraintHidden(c)) continue;
-    if (isPatternConstraint(c)) {
-      for (const it of patternDimItemsFor(sc, c, scaleFn)) {
+    if (valuesOf(c)) { // TASK 1066: a type's value labels (values.label)
+      for (const it of valueLabelItemsFor(sc, c, scaleFn)) {
         addBox(placeDimLabelFor(it.x, it.y, null, null, it.text, { scaleFn, boxMode: false, boxW: it.w }).bounds, it.text);
         if (boxMode) addBox(centredRect(it.x, it.y, it.w, scaleFn(18)), it.text);
       }
@@ -2644,7 +2647,7 @@ switch(c.type){
     const isHovered = highlight.kind === 'constraint' && highlight.id === c, isSelected = selectedConstraints && selectedConstraints.has(c);
     const color = isHovered ? HOVER_COLOR : isSelected ? '#1e40af' : '#2563eb', strokeW = (isHovered || isSelected) ? scale(2.5) : scale(1.5);
     const sc = { joints: opJoints, shapes: opShapes, constraints };
-    const items = patternDimItemsFor(sc, c, scale);
+    const items = valueLabelItemsFor(sc, c, scale);
     items.forEach((it, i) => {
       out.push(`<g class="dim-label pattern-label" data-constraint-idx="${cIdx}" data-part="${i}" style="cursor:${(currentTool === 'select' || currentTool === TOOL_MODES.DIMENSION) ? 'pointer' : 'default'}">
         ${dimLabelRect(it.x, it.y, it.w, scale(18), scale(2), color, strokeW)}
@@ -2700,7 +2703,7 @@ switch(c.type){
 
   for(const c of constraints){
     dimConstraintUnlessLit(c, (selectedConstraints && selectedConstraints.has(c)) || hoveredConstraint === c);
-    if (isPatternConstraint(c)) { patternLabels(c); continue; }
+    if (valuesOf(c)) { patternLabels(c); continue; } // TASK 1066: a type's value labels (values.label)
     const dg = declaredGlyph(c); // TASK 1056 / 1059: a declared type's glyph(s), drawn by its anchor (#core/constraint-registry.js glyph.anchor, DECLARED_GLYPH)
     const frame = dg ? null : drawnFrame(c); // TASK 1065: a dimension's label frame (#core/constraint-registry.js dimension.label)
     if (dg) {

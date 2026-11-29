@@ -5,6 +5,7 @@
 //   c & d. Phone portrait (390x844, 360x780) & short landscape (844x390, 780x360): NO header bar, .sk-doctabs at top === 0, the .sk-sidebar-chevron at the strip's start (TASK 819; tap to open, backdrop tap to close; no drag), stage buttons at top of sidebar switch stages.
 import assert from 'node:assert';
 import { launchBrowser, sleep } from './helpers/cdp-browser.js';
+import { touchGestures } from './helpers/touch-gestures.js';
 
 
 const APPS = [
@@ -42,21 +43,15 @@ const clickSel = async (sel) => {
   await clickPt(pt.x, pt.y);
 };
 
-const T = (type, pts) => send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p, i) => ({ x: Math.round(p.x), y: Math.round(p.y), id: i, radiusX: 2, radiusY: 2, force: 1 })) });
-const tapPt = async (x, y) => { await T('touchStart', [{ x, y }]); await sleep(40); await T('touchEnd', []); await sleep(280); };
+const finger = touchGestures(send, { id: 0, radius: 2, round: true }); // TASK 1064: a finger gesture is sent whole (tests/helpers/touch-gestures.js)
+const tapPt = async (x, y) => { await finger.tap({ x, y }, 40); await sleep(280); };
 const tapSel = async (sel) => {
   const pt = await evalJs(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; const r = e.getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2), w: r.width, h: r.height }; })()`);
   assert(pt && pt.w > 0 && pt.h > 0, `${sel} is visible to tap`);
   await tapPt(pt.x, pt.y);
 };
 const dragTouch = async (x0, y0, x1, y1, steps = 10) => {
-  await T('touchStart', [{ x: x0, y: y0 }]);
-  await sleep(20);
-  for (let i = 1; i <= steps; i++) {
-    await T('touchMove', [{ x: x0 + (x1 - x0) * (i / steps), y: y0 + (y1 - y0) * (i / steps) }]);
-    await sleep(16);
-  }
-  await T('touchEnd', []);
+  await finger.drag({ x: x0, y: y0 }, { x: x1, y: y1 }, { steps, pressMs: 20, stepMs: 16 });
   await sleep(320);
 };
 

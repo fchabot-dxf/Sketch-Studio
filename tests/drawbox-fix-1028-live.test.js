@@ -7,6 +7,7 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
 import { launchBrowser, sleep, sendRealKey } from './helpers/cdp-browser.js';
+import { touchGestures } from './helpers/touch-gestures.js';
 import { installFakeDriveSession } from './helpers/fake-drive-session.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 import { pressRibbonTool } from './helpers/ribbon-tool.js';
@@ -27,9 +28,7 @@ async function run({ width, height, tag }) {
   const tap = async (p) => {
     const x = Math.round(p.x), y = Math.round(p.y);
     if (isPhone) {
-      await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y, id: 1, radiusX: 1, radiusY: 1, force: 1 }] });
-      await sleep(60);
-      await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await touchGestures(send).tap({ x, y }, 60); // TASK 1064: the lift with the press (tests/helpers/touch-gestures.js)
     } else {
       await mouse('mouseMoved', p); await sleep(50);
       await mouse('mousePressed', p); await sleep(40);

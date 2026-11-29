@@ -4,6 +4,7 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
 import { launchBrowser, sleep } from './helpers/cdp-browser.js';
+import { touchGestures } from './helpers/touch-gestures.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 
 await (async () => {
@@ -24,8 +25,8 @@ await (async () => {
   };
   const mouseEv = (type, x, y, buttons = 0) => send('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' ? 'none' : 'left', buttons, clickCount: type === 'mouseMoved' ? 0 : 1 });
   const mouse = async (x, y) => { await mouseEv('mouseMoved', x, y); await sleep(30); await mouseEv('mousePressed', x, y, 1); await sleep(30); await mouseEv('mouseReleased', x, y); await sleep(250); };
-  const touchEv = (type, pts) => send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p, i) => ({ x: p.x, y: p.y, id: i, radiusX: 1, radiusY: 1, force: 1 })) });
-  const touch = async (x, y) => { await touchEv('touchStart', [{ x, y }]); await sleep(40); await touchEv('touchEnd', []); await sleep(300); };
+  const finger = touchGestures(send, { id: 0 }); // TASK 1064: a finger gesture is sent whole (tests/helpers/touch-gestures.js)
+  const touch = async (x, y) => { await finger.tap({ x, y }, 40); await sleep(300); };
   let pointer = mouse;
   const press = async (sel, i = 0) => {
     await evalJs(`document.querySelectorAll(${JSON.stringify(sel)})[${i}].scrollIntoView({ block: 'nearest', inline: 'nearest' })`);

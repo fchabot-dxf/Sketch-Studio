@@ -6,6 +6,7 @@
 import assert from 'node:assert';
 import path from 'node:path';
 import { sleep } from './helpers/cdp-browser.js';
+import { touchGestures } from './helpers/touch-gestures.js';
 import { pressRibbonTool } from './helpers/ribbon-tool.js';
 
 process.env.EVIDENCE_DIR = path.resolve('.evidence/761');
@@ -14,9 +15,9 @@ const t = await openPocketPage({ tag: '761-phone', phone: true });
 if (!t) { console.log('skipped: no headless Edge/Chrome binary installed'); process.exit(0); }
 const { send, evalJs, waitFor, openMode, clickWorld, clickEl, shot, shotWorld } = t;
 const ST = 'window.__designController.state';
-const T = (type, pts) => send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p, i) => ({ x: Math.round(p.x), y: Math.round(p.y), id: i + 1, radiusX: 1, radiusY: 1, force: 1 })) });
-const tap = async (p) => { await T('touchStart', [p]); await sleep(70); await T('touchEnd', []); await sleep(450); };
-const swipe = async (a, b, steps = 8) => { await T('touchStart', [a]); await sleep(60); for (let i = 1; i <= steps; i++) { await T('touchMove', [{ x: a.x + (b.x - a.x) * i / steps, y: a.y + (b.y - a.y) * i / steps }]); await sleep(30); } await T('touchEnd', []); await sleep(450); };
+const finger = touchGestures(send, { round: true }); // TASK 1064: a finger gesture is sent whole (tests/helpers/touch-gestures.js)
+const tap = async (p) => { await finger.tap(p, 70); await sleep(450); };
+const swipe = async (a, b, steps = 8) => { await finger.drag(a, b, { steps, pressMs: 60, stepMs: 30 }); await sleep(450); };
 const out = {};
 try {
   await openMode('design');

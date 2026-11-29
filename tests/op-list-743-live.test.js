@@ -16,6 +16,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { launchBrowser, sleep } from './helpers/cdp-browser.js';
+import { touchGestures } from './helpers/touch-gestures.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 import { pressExportAction, openCutsCard } from './helpers/export-actions.js'; // TASK 880: the Export actions are the header's; the Cuts list a card over the view
 
@@ -39,10 +40,10 @@ try {
     console.log('screenshot ' + path.join(EVIDENCE_DIR, name));
   };
   let phone = false;
-  const T = (type, pts) => send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p, i) => ({ x: p.x, y: p.y, id: i, radiusX: 1, radiusY: 1, force: 1 })) });
+  const finger = touchGestures(send, { id: 0 }); // TASK 1064: a finger gesture is sent whole (tests/helpers/touch-gestures.js)
   const mouse = (type, x, y, buttons = 0) => send('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' && !buttons ? 'none' : 'left', buttons, clickCount: type === 'mouseMoved' ? 0 : 1 });
   const press = async (x, y) => {
-    if (phone) { await T('touchStart', [{ x, y }]); await sleep(40); await T('touchEnd', []); }
+    if (phone) { await finger.tap({ x, y }, 40); }
     else { await mouse('mouseMoved', x, y); await mouse('mousePressed', x, y, 1); await sleep(40); await mouse('mouseReleased', x, y); }
     await sleep(250);
   };
@@ -61,10 +62,9 @@ try {
     assert.ok(p && p.onTop, `${fromSel} is on screen: ${JSON.stringify(p)}`);
     const steps = 8;
     if (phone) {
-      await T('touchStart', [{ x: p.x, y: p.y }]);
-      await sleep(500);
-      for (let i = 1; i <= steps; i++) { await T('touchMove', [{ x: p.x, y: Math.round(p.y + (to.y - p.y) * i / steps) }]); await sleep(30); }
-      await T('touchEnd', []);
+      // TASK 1064 (tests/helpers/touch-gestures.js): the hold past op-list.js HOLD_MS on purpose (a stall only lengthens it), then the moves
+      const path = Array.from({ length: steps }, (_, k) => ({ x: p.x, y: Math.round(p.y + (to.y - p.y) * (k + 1) / steps) }));
+      await finger.drag({ x: p.x, y: p.y }, to, { path, holdMs: 500, stepMs: 30 });
     } else {
       await mouse('mouseMoved', p.x, p.y); await mouse('mousePressed', p.x, p.y, 1);
       for (let i = 1; i <= steps; i++) { await mouse('mouseMoved', p.x, Math.round(p.y + (to.y - p.y) * i / steps), 1); await sleep(30); }
@@ -192,9 +192,7 @@ try {
       const sel0 = await evalJs(`window.__prepareView.selection.size`);
       const r2 = await boxOf(await rowSel(2, '.ops-name'));
       await evalJs(`document.querySelector('#prepare-ops .ops-body').scrollTop = 0`);
-      await T('touchStart', [{ x: r2.x, y: r2.y }]);
-      for (let i = 1; i <= 6; i++) { await T('touchMove', [{ x: r2.x, y: r2.y - 14 * i }]); await sleep(16); }
-      await T('touchEnd', []);
+      await finger.drag({ x: r2.x, y: r2.y }, { x: r2.x, y: r2.y - 84 }, { steps: 6, pressMs: 0, stepMs: 16 }); // the swipe's press and first move in one tick (never a hold)
       await sleep(400);
       const swiped = await evalJs(`({ lifted: document.querySelectorAll('#prepare-ops .ops-lifted').length, scrollable: (() => { const b = document.querySelector('#prepare-ops .ops-body'); return b.scrollHeight > b.clientHeight; })(), scrollTop: document.querySelector('#prepare-ops .ops-body').scrollTop })`);
       console.log(label + ' swipe: ' + JSON.stringify(swiped));
@@ -204,11 +202,11 @@ try {
       await evalJs(`document.querySelector('#prepare-ops .ops-body').scrollTop = 0`);
       await sleep(200);
       const r3 = await boxOf(await rowSel(3, '.ops-name'));
-      await T('touchStart', [{ x: r3.x, y: r3.y }]);
-      await sleep(550);
-      const lifted = await evalJs(`[...document.querySelectorAll('#prepare-ops .ops-row')].map((r) => r.classList.contains('ops-lifted'))`);
-      await shot(`${D}-ops-row-lifted.png`, '#prepare-ops', 2);
-      await T('touchEnd', []);
+      let lifted = null;
+      await finger.longPress({ x: r3.x, y: r3.y }, { holdMs: 550, whileHeld: async () => {
+        lifted = await evalJs(`[...document.querySelectorAll('#prepare-ops .ops-row')].map((r) => r.classList.contains('ops-lifted'))`);
+        await shot(`${D}-ops-row-lifted.png`, '#prepare-ops', 2);
+      } });
       await sleep(500);
       assert.deepStrictEqual(lifted, [false, false, true, false, false], label + ': after the hold the row is LIFTED');
       assert.deepStrictEqual(rowsText(await list()), order0, label + ': hold + release reorders nothing');
@@ -332,9 +330,7 @@ try {
   const can = await evalJs(`(() => { const b = document.querySelector('#prepare-ops .ops-body'); return { sh: b.scrollHeight, ch: b.clientHeight }; })()`);
   assert.ok(can.sh > can.ch, 'phone: the 12-row list overflows its sheet (it scrolls) ' + JSON.stringify(can));
   const rr = await boxOf('#prepare-ops .ops-row:nth-of-type(3) .ops-name');
-  await T('touchStart', [{ x: rr.x, y: rr.y }]);
-  for (let i = 1; i <= 8; i++) { await T('touchMove', [{ x: rr.x, y: rr.y - 18 * i }]); await sleep(16); }
-  await T('touchEnd', []);
+  await finger.drag({ x: rr.x, y: rr.y }, { x: rr.x, y: rr.y - 144 }, { steps: 8, pressMs: 0, stepMs: 16 }); // TASK 1064: the swipe's press and first move in one tick
   await sleep(600);
   const after = await evalJs(`({ top: document.querySelector('#prepare-ops .ops-body').scrollTop, lifted: document.querySelectorAll('#prepare-ops .ops-lifted').length, sel: window.__prepareView.selection.size })`);
   console.log('phone swipe on a long list: ' + JSON.stringify(after));

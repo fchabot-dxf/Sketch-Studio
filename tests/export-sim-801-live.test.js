@@ -15,6 +15,7 @@ import assert from 'node:assert';
 import path from 'node:path';
 import { openPocketPage } from './helpers/pocket-live.js';
 import { sleep } from './helpers/cdp-browser.js';
+import { touchGestures } from './helpers/touch-gestures.js';
 
 const phone = process.argv.includes('phone');
 const D = phone ? 'phone' : 'desktop';
@@ -32,8 +33,7 @@ async function scrubTo(f) {
   const r = await evalJs(`(() => { const e = document.getElementById('sim-scrub'); e.scrollIntoView({ block: 'nearest' }); const b = e.getBoundingClientRect(); return { x: b.left, y: b.top + b.height / 2, w: b.width }; })()`);
   const x0 = Math.round(r.x + r.w * 0.05), x1 = Math.round(r.x + 8 + (r.w - 16) * f), y = Math.round(r.y);
   if (phone) {
-    const T = (type, pts) => send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p) => ({ x: p.x, y: p.y, id: 0, radiusX: 1, radiusY: 1, force: 1 })) });
-    await T('touchStart', [{ x: x0, y }]); for (let i = 1; i <= 6; i++) { await T('touchMove', [{ x: Math.round(x0 + ((x1 - x0) * i) / 6), y }]); await sleep(30); } await T('touchEnd', []);
+    await touchGestures(send, { id: 0, round: true }).drag({ x: x0, y }, { x: x1, y }, { steps: 6, pressMs: 0, stepMs: 30 }); // TASK 1064: tests/helpers/touch-gestures.js
   } else {
     await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x0, y, button: 'none' });
     await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: x0, y, button: 'left', buttons: 1, clickCount: 1 });

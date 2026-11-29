@@ -11,6 +11,7 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
 import { launchBrowser, sleep } from './helpers/cdp-browser.js';
+import { touchGestures } from './helpers/touch-gestures.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 import { clickOpenLive, stepLive, okLive } from './helpers/prepare-open-live.js';
 
@@ -25,8 +26,9 @@ const { port, send, evalJs, waitFor, navigate, close } = cdp;
 try {
   let phone = false;
   const T = (type, pts) => send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p, i) => ({ x: p.x, y: p.y, id: i, radiusX: 4, radiusY: 4, force: 1 })) });
+  const finger = touchGestures(send, { id: 0, radius: 4 }); // TASK 1064: a finger gesture is sent whole (tests/helpers/touch-gestures.js)
   const press = async (x, y) => {
-    if (phone) { await T('touchStart', [{ x, y }]); await sleep(40); await T('touchEnd', []); }
+    if (phone) { await finger.tap({ x, y }, 40); }
     else {
       await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: 'none', clickCount: 0 });
       await send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1 });

@@ -11,6 +11,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { launchBrowser, sleep, sendRealKey } from './cdp-browser.js';
+import { touchGestures } from './touch-gestures.js';
 import { installFakeDriveSession } from './fake-drive-session.js';
 import { resetBufferLive } from './reset-buffer.js';
 import { pressRibbonTool } from './ribbon-tool.js';
@@ -45,23 +46,23 @@ export async function openBezierPickPage({ tag, phone = false, evidence = '.evid
   if (!cdp) return null;
   const { port, send, evalJs, waitFor, navigate, waitForApp } = cdp;
   const mouse = (type, p, buttons = 0, clickCount = 1, modifiers = 0, button) => send('Input.dispatchMouseEvent', { type, x: Math.round(p.x), y: Math.round(p.y), modifiers, button: button || (type === 'mouseMoved' && !buttons ? 'none' : 'left'), buttons, clickCount: type === 'mouseMoved' ? 0 : clickCount });
-  const T = (type, pts) => send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p, i) => ({ x: Math.round(p.x), y: Math.round(p.y), id: i + 1, radiusX: 1, radiusY: 1, force: 1 })) });
-  const tap = async (p, hold = 70) => { await T('touchStart', [p]); await sleep(hold); await T('touchEnd', []); await sleep(450); };
+  const finger = touchGestures(send, { round: true }); // TASK 1064: a finger gesture is sent whole (tests/helpers/touch-gestures.js)
+  const tap = async (p, hold = 70) => { await finger.tap(p, hold); await sleep(450); };
   const click = async (p, modifiers = 0) => { await mouse('mouseMoved', p, 0, 0, modifiers); await sleep(40); await mouse('mousePressed', p, 1, 1, modifiers); await sleep(40); await mouse('mouseReleased', p, 0, 1, modifiers); await sleep(450); };
   const press = (p) => (phone ? tap(p) : click(p));
   const drag = async (a, b, steps = 10) => {
-    if (phone) { await T('touchStart', [a]); await sleep(60); for (let i = 1; i <= steps; i++) { await T('touchMove', [{ x: a.x + (b.x - a.x) * i / steps, y: a.y + (b.y - a.y) * i / steps }]); await sleep(30); } await sleep(60); await T('touchEnd', []); await sleep(450); return; }
+    if (phone) { await finger.drag(a, b, { steps, pressMs: 60, stepMs: 30, endMs: 60 }); await sleep(450); return; }
     await mouse('mouseMoved', a); await sleep(40); await mouse('mousePressed', a, 1); await sleep(40);
     for (let i = 1; i <= steps; i++) { await mouse('mouseMoved', { x: a.x + (b.x - a.x) * i / steps, y: a.y + (b.y - a.y) * i / steps }, 1); await sleep(25); }
     await sleep(60); await mouse('mouseReleased', b); await sleep(450);
   };
   const dblclick = async (p) => {
-    if (phone) { await T('touchStart', [p]); await sleep(70); await T('touchEnd', []); await sleep(150); await T('touchStart', [{ x: p.x + 4, y: p.y + 4 }]); await sleep(70); await T('touchEnd', []); await sleep(500); return; }
+    if (phone) { await finger.doubleTap(p, { holdMs: 70, gapMs: 150, second: { x: p.x + 4, y: p.y + 4 } }); await sleep(500); return; }
     await mouse('mouseMoved', p); await sleep(40); await mouse('mousePressed', p, 1, 1); await sleep(40); await mouse('mouseReleased', p, 0, 1); await sleep(90);
     await mouse('mousePressed', p, 1, 2); await sleep(40); await mouse('mouseReleased', p, 0, 2); await sleep(500);
   };
   const menuAt = async (p) => {
-    if (phone) { await T('touchStart', [p]); await sleep(750); await T('touchEnd', []); await sleep(350); return; }
+    if (phone) { await finger.longPress(p, { holdMs: 750 }); await sleep(350); return; }
     await mouse('mouseMoved', p); await sleep(40); await mouse('mousePressed', p, 2, 1, 0, 'right'); await sleep(40); await mouse('mouseReleased', p, 0, 1, 0, 'right'); await sleep(350);
   };
   const key = (k, code, vk, mods = 0, text = '') => sendRealKey(send, k, code, vk, mods, text).then(() => sleep(300));

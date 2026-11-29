@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launchBrowser, sleep } from './cdp-browser.js';
+import { touchGestures } from './touch-gestures.js';
 import { resetBufferLive } from './reset-buffer.js';
 import { installFakeDriveSession } from './fake-drive-session.js';
 import { TOOL_TABLE_KEY } from '../../apps/shaper/src/tool-table.js';
@@ -44,9 +45,7 @@ export async function runVbitTipwidthLive({ phone = false } = {}) {
   await installFakeDriveSession(cdp);
 
   const touch = async (x, y) => {
-    await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y, id: 0, radiusX: 1, radiusY: 1, force: 1 }] });
-    await sleep(40);
-    await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await touchGestures(send, { id: 0 }).tap({ x, y }, 40); // TASK 1064: the lift with the press (tests/helpers/touch-gestures.js)
     await sleep(250);
   };
   const mouse = async (x, y) => {

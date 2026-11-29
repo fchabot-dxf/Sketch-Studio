@@ -4,6 +4,7 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
 import { launchBrowser, sleep } from './helpers/cdp-browser.js';
+import { touchGestures } from './helpers/touch-gestures.js';
 import { blockRemote } from './helpers/block-remote.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 import { openOpLive, previewLive } from './helpers/prepare-open-live.js'; // TASK S2: an operation is opened to show its card; TASK 817: its Preview
@@ -19,9 +20,7 @@ const LOCAL = `http://127.0.0.1:${port}/`;
 const net = await blockRemote(cdp);
 
 const touchTap = async (x, y) => {
-  await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y, id: 0, radiusX: 1, radiusY: 1, force: 1 }] });
-  await sleep(40);
-  await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await touchGestures(send, { id: 0 }).tap({ x, y }, 40); // TASK 1064: the lift with the press (tests/helpers/touch-gestures.js)
   await sleep(200);
 };
 const clickEl = async (sel) => {

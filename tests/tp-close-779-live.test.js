@@ -4,6 +4,7 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
 import { launchBrowser, sleep } from './helpers/cdp-browser.js';
+import { touchGestures } from './helpers/touch-gestures.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 
 const EVIDENCE_DIR = process.env.EVIDENCE_DIR || path.resolve('.evidence/779');
@@ -20,8 +21,8 @@ try {
     fs.writeFileSync(file, Buffer.from(data, 'base64'));
     console.log('screenshot ' + file);
   };
-  const T = (type, pts) => send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p, i) => ({ x: p.x, y: p.y, id: i, radiusX: 1, radiusY: 1, force: 1 })) });
-  const tapAt = async (x, y) => { await T('touchStart', [{ x, y }]); await sleep(35); await T('touchEnd', []); await sleep(220); };
+  const finger = touchGestures(send, { id: 0 }); // TASK 1064: a finger gesture is sent whole (tests/helpers/touch-gestures.js)
+  const tapAt = async (x, y) => { await finger.tap({ x, y }, 35); await sleep(220); };
   const clickAt = async (x, y) => {
     await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: 'none', clickCount: 0 });
     await send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1 });

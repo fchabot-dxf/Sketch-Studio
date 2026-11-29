@@ -15,6 +15,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { launchBrowser, sleep } from './helpers/cdp-browser.js';
+import { touchGestures } from './helpers/touch-gestures.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 import { binaryStl } from './helpers/stl-mesh.js';
 import { openOpLive, typeLive } from './helpers/prepare-open-live.js';
@@ -105,8 +106,8 @@ const shot = async (name, sel, pad = 8, scale = 2) => {
 };
 const press = async (x, y) => {
   if (touch) {
-    const T = (type, pts) => send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p) => ({ x: p.x, y: p.y, id: 0, radiusX: 1, radiusY: 1, force: 1 })) });
-    await T('touchStart', [{ x, y }]); await sleep(40); await T('touchEnd', []); await sleep(350);
+    const finger = touchGestures(send, { id: 0 }); // TASK 1064: a finger gesture is sent whole (tests/helpers/touch-gestures.js)
+    await finger.tap({ x, y }, 40); await sleep(350);
     return;
   }
   await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: 'none', clickCount: 0 });

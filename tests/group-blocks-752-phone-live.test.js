@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { launchBrowser, sleep, sendRealKey } from './helpers/cdp-browser.js';
+import { touchGestures } from './helpers/touch-gestures.js';
 import { installFakeDriveSession } from './helpers/fake-drive-session.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 import { pressRibbonTool } from './helpers/ribbon-tool.js';
@@ -25,9 +26,9 @@ const cdp = await launchBrowser({ tag: '752-phone', width: 390, height: 844 });
 if (!cdp) { console.log('skipped: no headless Edge/Chrome binary installed'); process.exit(0); }
 const { port, send, evalJs, waitFor, navigate, waitForApp } = cdp;
 const results = {}, md5s = [];
-const T = (type, pts) => send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p, i) => ({ x: Math.round(p.x), y: Math.round(p.y), id: i + 1, radiusX: 1, radiusY: 1, force: 1 })) });
-const tap = async (p, hold = 70) => { await T('touchStart', [p]); await sleep(hold); await T('touchEnd', []); await sleep(450); };
-const touchDrag = async (a, b, steps = 14) => { await T('touchStart', [a]); await sleep(60); for (let i = 1; i <= steps; i++) { await T('touchMove', [{ x: a.x + (b.x - a.x) * i / steps, y: a.y + (b.y - a.y) * i / steps }]); await sleep(25); } await sleep(80); await T('touchEnd', []); await sleep(400); };
+const finger = touchGestures(send, { round: true }); // TASK 1064: a finger gesture is sent whole (tests/helpers/touch-gestures.js)
+const tap = async (p, hold = 70) => { await finger.tap(p, hold); await sleep(450); };
+const touchDrag = async (a, b, steps = 14) => { await finger.drag(a, b, { steps, pressMs: 60, stepMs: 25, endMs: 80 }); await sleep(400); };
 const shot = async (name, clip) => {
   const r = await send('Page.captureScreenshot', { format: 'png', clip: { ...clip, scale: 2 } });
   const buf = Buffer.from(r.data, 'base64');

@@ -60,11 +60,12 @@ export function touchGestures(send, { id = 1, radius = 1, round = false } = {}) 
   const doubleTap = (p, { holdMs = 40, gapMs = 90, second = p } = {}) => burst([
     ['touchStart', [p], 0], ['touchEnd', [], holdMs], ['touchStart', [second], holdMs + gapMs], ['touchEnd', [], 2 * holdMs + gapMs]]);
 
-  /** A finger held at p for holdMs (past every long-press window), then lifted. whileHeld: runs after the hold, before the lift (reads a menu the hold opened). */
-  const longPress = async (p, { holdMs = 750, whileHeld = null } = {}) => {
+  /** A finger held at p for holdMs (past every long-press window), then lifted. midHold: runs halfway through the hold; whileHeld: runs after the
+   *  hold, before the lift (reads a menu the hold opened); longPress resolves to what whileHeld returned. */
+  const longPress = async (p, { holdMs = 750, midHold = null, whileHeld = null } = {}) => {
     if (!(holdMs > LONG_PRESS_WINDOW_MS)) throw new Error(`touch-gestures: a long press of ${holdMs} ms is inside the ${LONG_PRESS_WINDOW_MS} ms long-press window`);
     await dispatch('touchStart', [p], Date.now());
-    await sleep(holdMs);
+    if (midHold) { await sleep(holdMs / 2); await midHold(); await sleep(holdMs / 2); } else await sleep(holdMs);
     const held = whileHeld ? await whileHeld() : undefined;
     await dispatch('touchEnd', [], Date.now());
     return held;
@@ -74,8 +75,10 @@ export function touchGestures(send, { id = 1, radius = 1, round = false } = {}) 
    * A one-finger drag from a: through `path` (the move points), or `steps` even steps to b. pressMs: press to first move, stepMs: between moves
    * (both in the timestamps; the paced moves also wait stepMs). holdMs > 0: the press is held that long first (a hold-then-drag). endMs: the finger
    * rests that long on the last point before the lift. onStep(p, i): awaited after each paced move (for the burst, once, after its last move).
+   * beforeLift: awaited with the finger still down at the end (a screenshot of the live readout). lift: false leaves the finger down (the caller
+   * reads the page, then calls lift()).
    */
-  const drag = async (a, b, { steps = 8, path = null, pressMs = 40, stepMs = 30, holdMs = 0, endMs = 0, onStep = null } = {}) => {
+  const drag = async (a, b, { steps = 8, path = null, pressMs = 40, stepMs = 30, holdMs = 0, endMs = 0, onStep = null, beforeLift = null, lift: up = true } = {}) => {
     const moves = path || Array.from({ length: steps }, (_, k) => ({ x: a.x + (b.x - a.x) * (k + 1) / steps, y: a.y + (b.y - a.y) * (k + 1) / steps }));
     let i = 0;
     if (holdMs > 0) {
@@ -95,8 +98,12 @@ export function touchGestures(send, { id = 1, radius = 1, round = false } = {}) 
       if (onStep) await onStep(moves[i], i);
     }
     if (endMs) await sleep(endMs);
-    await dispatch('touchEnd', [], Date.now());
+    if (beforeLift) await beforeLift();
+    if (up) await lift();
   };
 
-  return { tap, doubleTap, longPress, drag };
+  /** Lifts the finger a drag({ lift: false }) left down. */
+  const lift = () => dispatch('touchEnd', [], Date.now());
+
+  return { tap, doubleTap, longPress, drag, lift };
 }

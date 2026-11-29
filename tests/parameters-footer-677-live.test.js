@@ -11,6 +11,7 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
 import { launchBrowser, sleep } from './helpers/cdp-browser.js';
+import { touchGestures } from './helpers/touch-gestures.js';
 
 await (async () => {
   const cdp = await launchBrowser({ tag: '677f', width: 1400, height: 860 });
@@ -18,8 +19,8 @@ await (async () => {
   const { port, send, evalJs, waitFor, navigate } = cdp;
   const mouseEv = (type, x, y, buttons = 0) => send('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' ? 'none' : 'left', buttons, clickCount: type === 'mouseMoved' ? 0 : 1 });
   const mouse = async (p) => { await mouseEv('mouseMoved', p.x, p.y); await sleep(30); await mouseEv('mousePressed', p.x, p.y, 1); await sleep(30); await mouseEv('mouseReleased', p.x, p.y); await sleep(300); };
-  const T = (type, pts) => send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p, i) => ({ x: p.x, y: p.y, id: i, radiusX: 1, radiusY: 1, force: 1 })) });
-  const touch = async (p) => { await T('touchStart', [p]); await sleep(40); await T('touchEnd', []); await sleep(350); };
+  const finger = touchGestures(send, { id: 0 }); // TASK 1064: a finger gesture is sent whole (tests/helpers/touch-gestures.js)
+  const touch = async (p) => { await finger.tap(p, 40); await sleep(350); };
   const B = `document.getElementById('btn-parameters')`;
   const info = () => evalJs(`(() => { const b = ${B}; if (!b) return null; const r = b.getBoundingClientRect(); const x = Math.round(r.left + r.width / 2), y = Math.round(r.top + r.height / 2);
     const h = document.elementFromPoint(x, y); const prev = b.previousElementSibling;

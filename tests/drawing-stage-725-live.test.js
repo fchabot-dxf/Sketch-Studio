@@ -19,6 +19,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { launchBrowser, sleep, sendRealKey } from './helpers/cdp-browser.js';
+import { touchGestures } from './helpers/touch-gestures.js';
 import { installFakeDriveSession } from './helpers/fake-drive-session.js';
 
 const EVIDENCE_DIR = path.resolve('.evidence/725');
@@ -275,7 +276,8 @@ try {
   await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true, screenOrientation: { type: 'portraitPrimary', angle: 0 } });
   await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
   const touchEv = (type, pts) => send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p, i) => ({ x: p.x, y: p.y, id: i, radiusX: 1, radiusY: 1, force: 1 })) });
-  const tap = async (x, y) => { await touchEv('touchStart', [{ x, y }]); await sleep(50); await touchEv('touchEnd', []); await sleep(350); };
+  const finger = touchGestures(send, { id: 0 }); // TASK 1064: a finger gesture is sent whole (tests/helpers/touch-gestures.js)
+  const tap = async (x, y) => { await finger.tap({ x, y }, 50); await sleep(350); };
   const tapEl = async (sel) => { const c = await centerOf(sel); assert.ok(c.onTop, sel + ' is not covered: ' + JSON.stringify(c)); await tap(c.x, c.y); };
   await navigate(url, 8000); await waitForApp('svgCanvas');
   await waitFor(`document.querySelectorAll('#svgCanvas .dim-label').length === 4`, 'phone: Design restored'); await sleep(400);

@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launchBrowser, sleep } from './helpers/cdp-browser.js';
+import { touchGestures } from './helpers/touch-gestures.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 
 const WORKTREE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -23,8 +24,8 @@ await (async () => {
     const mouse = (type, x, y, extra = {}) => send('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' ? 'none' : 'left', buttons: 0, clickCount: type === 'mouseMoved' ? 0 : 1, ...extra });
     const move = async (x, y) => { await mouse('mouseMoved', Math.round(x), Math.round(y)); await sleep(30); };
     const click = async (x, y) => { const rx = Math.round(x), ry = Math.round(y); await move(rx, ry); await mouse('mousePressed', rx, ry, { buttons: 1 }); await sleep(40); await mouse('mouseReleased', rx, ry); await sleep(180); };
-    const touch = (type, x, y) => send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: Math.round(x), y: Math.round(y), id: 1, radiusX: 1, radiusY: 1, force: 1 }] });
-    const tap = async (x, y) => { await touch('touchStart', x, y); await sleep(50); await touch('touchEnd'); await sleep(220); };
+    const finger = touchGestures(send, { round: true }); // TASK 1064: a finger gesture is sent whole (tests/helpers/touch-gestures.js)
+    const tap = async (x, y) => { await finger.tap({ x, y }, 50); await sleep(220); };
     const shot = async (file, clip) => {
       await sleep(200);
       const r = await send('Page.captureScreenshot', { format: 'png', clip: { ...clip, scale: 2 } });

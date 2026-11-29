@@ -17,6 +17,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { launchBrowser, sleep } from './helpers/cdp-browser.js';
+import { touchGestures } from './helpers/touch-gestures.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 import { REVIEW_BUILT, REVIEW_BUILD } from './helpers/review-built.js';
 import { pressExportAction, showExportSettings } from './helpers/export-actions.js';
@@ -37,14 +38,14 @@ if (!cdp) { console.log('skipped: no headless Edge/Chrome binary installed'); pr
 const { port, send, evalJs, waitFor, navigate, waitForApp, close } = cdp;
 const dlDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sk-880-dl-'));
 let touchMode = false;
-const T = (type, pts) => send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p, i) => ({ x: p.x, y: p.y, id: i, radiusX: 1, radiusY: 1, force: 1 })) });
+const finger = touchGestures(send, { id: 0 }); // TASK 1064: a finger gesture is sent whole (tests/helpers/touch-gestures.js)
 const centre = (sel) => evalJs(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; const r = e.getBoundingClientRect(); const x = Math.round(r.left + r.width / 2), y = Math.round(r.top + r.height / 2); const h = document.elementFromPoint(x, y); return { x, y, hit: !!h && (h === e || e.contains(h)) }; })()`);
 // a real press at the element's centre; the element (or a child) must be what is there: a user can reach it
 const press = async (sel) => {
   const c = await centre(sel);
   assert.ok(c, sel + ' not found');
   assert.ok(c.hit, sel + ' is covered at its centre ' + JSON.stringify(c));
-  if (touchMode) { await T('touchStart', [c]); await sleep(40); await T('touchEnd', []); await sleep(350); return; }
+  if (touchMode) { await finger.tap(c, 40); await sleep(350); return; }
   await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: c.x, y: c.y, button: 'none', clickCount: 0 });
   await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: c.x, y: c.y, button: 'left', buttons: 1, clickCount: 1 });
   await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: c.x, y: c.y, button: 'left', buttons: 0, clickCount: 1 });
@@ -150,7 +151,7 @@ try {
       assert.deepStrictEqual(dr.items.map((a) => [a.action, a.text, a.id]), ACTIONS.map((id, i) => [id, LABELS[i], '']), D + ': the three actions (no second element with the header ids)');
       assert.ok(dr.items.every((a) => a.left >= 0 && a.right <= dr.vw && a.h >= 44), D + ': inside the screen, 44 px tall');
       await shot(`${D}-drawer.png`);
-      { const x = c.w - 12, y = Math.round(c.h / 2); await T('touchStart', [{ x, y }]); await sleep(40); await T('touchEnd', []); await sleep(350); } // a tap on the backdrop, right of the drawer
+      { const x = c.w - 12, y = Math.round(c.h / 2); await finger.tap({ x, y }, 40); await sleep(350); } // a tap on the backdrop, right of the drawer
       await waitFor(`!document.querySelector('.sk-sidebar.open')`, D + ': the drawer closed');
     }
 

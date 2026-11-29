@@ -4,6 +4,7 @@
 //        away from the glyph opens the line's menu (Lock / Delete).
 import assert from 'node:assert';
 import { launchBrowser, sleep, sendRealKey } from './helpers/cdp-browser.js';
+import { touchGestures } from './helpers/touch-gestures.js';
 
 const h = await launchBrowser({ tag: '571', width: 1600, height: 1000 });
 if (!h) { console.log('skipped: no headless Edge/Chrome binary installed'); } else {
@@ -61,7 +62,7 @@ if (!h) { console.log('skipped: no headless Edge/Chrome binary installed'); } el
     await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 }); await sleep(300);
     const g1 = (await glyphNow()).sort((u, v) => Math.hypot(u.x - g.x, u.y - g.y) - Math.hypot(v.x - g.x, v.y - g.y))[0];
     const dx = g1.x - g.x, dy = g1.y - g.y; console.log('touch layout shift', dx, dy);
-    const hold = async (p) => { await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: p.x, y: p.y, id: 1 }] }); await sleep(800); const ids = await menuIds(); await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await sleep(300); return ids; };
+    const hold = async (p) => { const ids = await touchGestures(send).longPress(p, { holdMs: 800, whileHeld: menuIds }); await sleep(300); return ids; }; // TASK 1064: tests/helpers/touch-gestures.js
     assert.deepStrictEqual(await hold({ x: g.x + dx, y: g.y + dy }), ['con-delete'], 'touch hold on the glyph: the constraint menu');
     await esc();
     assert.deepStrictEqual(await hold({ x: nearPt.x + dx, y: nearPt.y + dy }), ['geo-lock', 'geo-delete'], 'touch hold on the line beside the glyph: the line menu');

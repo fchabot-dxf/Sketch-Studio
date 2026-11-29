@@ -13,6 +13,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { launchBrowser, sleep } from './helpers/cdp-browser.js';
+import { touchGestures } from './helpers/touch-gestures.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 import * as M from './helpers/stl-mesh.js';
 import { REVIEW_BUILT } from './helpers/review-built.js'; // TASK 880: the 3D build is waited for through lastBuild (no build line on screen)
@@ -48,6 +49,7 @@ const shot = async (name, sel) => {
 };
 const mouse = (type, x, y, extra = {}) => send('Input.dispatchMouseEvent', { type, x, y, button: 'none', clickCount: 0, ...extra });
 const finger = (type, pts) => send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id, radiusX: 1, radiusY: 1, force: 1 })) });
+const gesture = touchGestures(send, { id: 0 }); // TASK 1064: a finger gesture is sent whole (tests/helpers/touch-gestures.js)
 const press = async (x, y) => { // the orbit button / one finger down
   if (touchMode) { await finger('touchStart', [[x, y]]); return; }
   await mouse('mouseMoved', x, y); await mouse('mousePressed', x, y, { button: 'left', buttons: 1, clickCount: 1 });
@@ -55,7 +57,7 @@ const press = async (x, y) => { // the orbit button / one finger down
 const dragTo = async (x, y) => { if (touchMode) await finger('touchMove', [[x, y]]); else await mouse('mouseMoved', x, y, { button: 'left', buttons: 1 }); await sleep(250); };
 const release = async (x, y) => { if (touchMode) await finger('touchEnd', []); else await mouse('mouseReleased', x, y, { button: 'left', buttons: 0, clickCount: 1 }); await sleep(200); };
 const tap = async (x, y) => {
-  if (touchMode) { await finger('touchStart', [[x, y]]); await sleep(40); await finger('touchEnd', []); await sleep(300); return; }
+  if (touchMode) { await gesture.tap({ x, y }, 40); await sleep(300); return; }
   await mouse('mouseMoved', x, y); await mouse('mousePressed', x, y, { button: 'left', buttons: 1, clickCount: 1 }); await mouse('mouseReleased', x, y, { button: 'left', buttons: 0, clickCount: 1 }); await sleep(200);
 };
 const clickEl = async (sel) => {

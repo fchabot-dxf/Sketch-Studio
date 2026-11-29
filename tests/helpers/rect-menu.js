@@ -10,6 +10,7 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
 import { launchBrowser, sleep } from './cdp-browser.js';
+import { touchGestures } from './touch-gestures.js';
 import { LANDSCAPE_HOSTS } from './phone-landscape.js';
 
 export const RECT_MENU_LAYOUTS = {
@@ -31,9 +32,7 @@ export async function runRectMenu(layoutName) {
     await send('Emulation.setTouchEmulationEnabled', { enabled: L.touch, maxTouchPoints: 5 });
     const press = async (p) => {
       if (L.touch) {
-        const pt = [{ x: p.x, y: p.y, id: 0, radiusX: 1, radiusY: 1, force: 1 }];
-        await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: pt }); await sleep(40);
-        await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        await touchGestures(send, { id: 0 }).tap(p, 40); // TASK 1064: the lift with the press (tests/helpers/touch-gestures.js)
       } else {
         await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: p.x, y: p.y }); await sleep(30);
         await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: p.x, y: p.y, button: 'left', clickCount: 1 });

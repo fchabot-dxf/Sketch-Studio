@@ -5,6 +5,7 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
 import { sleep } from './cdp-browser.js';
+import { touchGestures } from './touch-gestures.js';
 
 // expectOutsideAt: the Outside cut's badge position (world units) measured on origin/main BEFORE the change; it must not move.
 export async function runBadge780(cdp, { phone, shotPrefix, expectOutsideAt }) {
@@ -20,8 +21,8 @@ export async function runBadge780(cdp, { phone, shotPrefix, expectOutsideAt }) {
   };
   const press = async (x, y) => {
     if (phone) {
-      const T = (type, pts) => send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p, i) => ({ x: p.x, y: p.y, id: i, radiusX: 1, radiusY: 1, force: 1 })) });
-      await T('touchStart', [{ x, y }]); await sleep(35); await T('touchEnd', []); await sleep(250);
+      const finger = touchGestures(send, { id: 0 }); // TASK 1064: a finger gesture is sent whole (tests/helpers/touch-gestures.js)
+      await finger.tap({ x, y }, 35); await sleep(250);
       return;
     }
     await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: 'none', clickCount: 0 });

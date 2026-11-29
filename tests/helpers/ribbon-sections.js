@@ -15,6 +15,7 @@
 //     restores the declared defaults; the layout is saved under this app only; narrowing the window moves tools into the dropdowns.
 import assert from 'node:assert';
 import { launchBrowser, sleep, sendRealKey } from './cdp-browser.js';
+import { touchGestures } from './touch-gestures.js';
 import { LANDSCAPE_HOSTS } from './phone-landscape.js';
 import { runHostShow } from './host-show.js';
 
@@ -46,10 +47,10 @@ export async function runRibbonSections(hostName, part) {
         : { width: w, height: s.h, deviceScaleFactor: 1, mobile: false });
       await send('Emulation.setTouchEmulationEnabled', { enabled: s.touch, maxTouchPoints: s.touch ? 5 : 0 });
     };
-    const touch = (type, pts) => send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p) => ({ x: p.x, y: p.y, id: 0, radiusX: 1, radiusY: 1, force: 1 })) });
+    const finger = touchGestures(send, { id: 0 }); // TASK 1064: a finger gesture is sent whole (tests/helpers/touch-gestures.js)
     const mouse = (type, p, extra = {}) => send('Input.dispatchMouseEvent', { type, x: p.x, y: p.y, button: 'left', ...extra });
     const press = async (p) => {
-      if (size.touch) { await touch('touchStart', [p]); await sleep(40); await touch('touchEnd', []); }
+      if (size.touch) { await finger.tap(p, 40); }
       else { await mouse('mouseMoved', p, { button: 'none' }); await mouse('mousePressed', p, { clickCount: 1, buttons: 1 }); await mouse('mouseReleased', p, { clickCount: 1 }); }
       await sleep(200);
     };
@@ -159,11 +160,10 @@ export async function runRibbonSections(hostName, part) {
       const target = { x: g.x, y: Math.round(first.top + 3) };
       const steps = 8;
       if (size.touch) {
-        await touch('touchStart', [g]); await sleep(450);
-        for (let i = 1; i <= steps; i++) { await touch('touchMove', [{ x: g.x, y: Math.round(g.y + (target.y - g.y) * i / steps) }]); await sleep(40); }
-        await sleep(100);
-        const mid = await rows();
-        await touch('touchEnd', []);
+        // a hold on the grip past tool-ribbon.js HOLD_MS (300 ms) on purpose, then the drag; the rows are read with the finger still down
+        let mid = null;
+        const path = Array.from({ length: steps }, (_, k) => ({ x: g.x, y: Math.round(g.y + (target.y - g.y) * (k + 1) / steps) }));
+        await finger.drag(g, target, { path, holdMs: 450, stepMs: 40, endMs: 100, beforeLift: async () => { mid = await rows(); } });
         await sleep(250);
         return mid;
       }
@@ -212,7 +212,7 @@ export async function runRibbonSections(hostName, part) {
     await openSection('create', tag);
     const before = await evalJs(`[...document.querySelectorAll('.sk-ribbon-sect-menu.show .sk-ribbon-sect-row')].map((r) => r.dataset.id).join(',')`);
     const g0 = await at('.sk-ribbon-sect-menu.show .sk-ribbon-sect-row:first-child .sk-ribbon-grip');
-    await touch('touchStart', [g0]); for (let i = 1; i <= 5; i++) { await touch('touchMove', [{ x: g0.x, y: g0.y + i * 15 }]); await sleep(20); } await touch('touchEnd', []); await sleep(400);
+    await finger.drag(g0, { x: g0.x, y: g0.y + 75 }, { steps: 5, pressMs: 0, stepMs: 20 }); await sleep(400);
     assert.strictEqual(await evalJs(`[...document.querySelectorAll('.sk-ribbon-sect-row')].map((r) => r.dataset.id).join(',')`), before, tag + ': a swipe without the hold reorders nothing');
     if (!(await menuOpen())) await openSection('create', tag);
     const last = before.split(',').pop();

@@ -9,6 +9,7 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
 import { launchBrowser, sleep } from './helpers/cdp-browser.js';
+import { touchGestures } from './helpers/touch-gestures.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 import { drawTray, selectWidths, PHONE } from './polish-757-tray.js';
 import { clickOpenLive, stepLive } from './helpers/prepare-open-live.js'; // TASK S2: an operation is opened, changed, confirmed
@@ -28,8 +29,8 @@ try {
     fs.writeFileSync(path.join(EVIDENCE_DIR, name), Buffer.from(data, 'base64'));
     console.log('screenshot ' + path.join(EVIDENCE_DIR, name));
   };
-  const T = (type, pts) => send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p, i) => ({ x: p.x, y: p.y, id: i, radiusX: 1, radiusY: 1, force: 1 })) });
-  const press = async (x, y) => { await T('touchStart', [{ x, y }]); await sleep(40); await T('touchEnd', []); await sleep(250); };
+  const finger = touchGestures(send, { id: 0 }); // TASK 1064: a finger gesture is sent whole (tests/helpers/touch-gestures.js)
+  const press = async (x, y) => { await finger.tap({ x, y }, 40); await sleep(250); };
   const clickElRaw = async (sel) => {
     const p = await evalJs(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect();
       const x = Math.round(r.left + r.width / 2), y = Math.round(r.top + r.height / 2); const hit = document.elementFromPoint(x, y); return { x, y, onTop: !!hit && (hit === e || e.contains(hit)) }; })()`);

@@ -12,6 +12,7 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
 import { launchBrowser } from './helpers/cdp-browser.js';
+import { touchGestures } from './helpers/touch-gestures.js';
 import { pressRibbonTool } from './helpers/ribbon-tool.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -49,11 +50,7 @@ await (async () => {
         buttons,
         clickCount: type === 'mouseMoved' ? 0 : 1,
       });
-    const T = (type, pts) =>
-      send('Input.dispatchTouchEvent', {
-        type,
-        touchPoints: pts.map((p, i) => ({ x: p.x, y: p.y, id: p.id ?? i + 1, radiusX: 1, radiusY: 1, force: 1 })),
-      });
+    const finger = touchGestures(send); // TASK 1064: a finger gesture is sent whole (tests/helpers/touch-gestures.js)
 
     const pointers = {
       mouse: {
@@ -72,17 +69,11 @@ await (async () => {
         },
       },
       touch: {
-        tap: async (p) => { await T('touchStart', [p]); await sleep(60); await T('touchEnd', []); await sleep(300); },
-        hover: async (p) => { await T('touchStart', [p]); await sleep(60); await T('touchEnd', []); await sleep(300); },
-        longPress: async (p) => { await T('touchStart', [p]); await sleep(650); await T('touchEnd', []); await sleep(300); },
+        tap: async (p) => { await finger.tap(p, 60); await sleep(300); },
+        hover: async (p) => { await finger.tap(p, 60); await sleep(300); },
+        longPress: async (p) => { await finger.longPress(p, { holdMs: 650 }); await sleep(300); },
         drag: async (from, to, steps = 12) => {
-          await T('touchStart', [from]); await sleep(60);
-          for (let i = 1; i <= steps; i++) {
-            const t = i / steps;
-            await T('touchMove', [{ x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t }]);
-            await sleep(30);
-          }
-          await T('touchEnd', []); await sleep(300);
+          await finger.drag(from, to, { steps, pressMs: 60, stepMs: 30 }); await sleep(300);
         },
       },
     };

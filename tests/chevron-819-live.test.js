@@ -7,6 +7,7 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
 import { launchBrowser, sleep } from './helpers/cdp-browser.js';
+import { touchGestures } from './helpers/touch-gestures.js';
 import { FOOTER_PHONE_MIN_W } from '../packages/ui/footer-slot.js';
 
 const EVID = path.join(process.cwd(), '.evidence', '819');
@@ -21,8 +22,8 @@ if (!cdp) { console.log('skipped: no headless Edge/Chrome binary installed'); pr
 const { port, send, evalJs, waitFor, navigate, close } = cdp;
 try {
   fs.mkdirSync(EVID, { recursive: true });
-  const T = (type, pts) => send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p, i) => ({ x: p.x, y: p.y, id: i, radiusX: 1, radiusY: 1, force: 1 })) });
-  const tap = async (p) => { await T('touchStart', [p]); await sleep(40); await T('touchEnd', []); await sleep(400); };
+  const finger = touchGestures(send, { id: 0 }); // TASK 1064: a finger gesture is sent whole (tests/helpers/touch-gestures.js)
+  const tap = async (p) => { await finger.tap(p, 40); await sleep(400); };
   const rect = (sel) => evalJs(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height }; })()`);
   const open = () => evalJs(`document.querySelector('.sk-sidebar').classList.contains('open')`);
 

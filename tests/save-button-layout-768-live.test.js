@@ -14,6 +14,7 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
 import { launchBrowser, sendRealKey, sleep } from './helpers/cdp-browser.js';
+import { touchGestures } from './helpers/touch-gestures.js';
 import { blockRemote } from './helpers/block-remote.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 
@@ -125,7 +126,7 @@ await (async () => {
     };
     const centre = (sel) => evalJs(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; })()`);
     const press = async (sel) => { const c = await centre(sel); await click(c.x, c.y); };
-    const tap = async (sel) => { const c = await centre(sel); const T = (type, pts) => send('Input.dispatchTouchEvent', { type, touchPoints: pts }); await T('touchStart', [{ x: c.x, y: c.y, id: 0, radiusX: 2, radiusY: 2, force: 1 }]); await sleep(40); await T('touchEnd', []); await sleep(200); };
+    const tap = async (sel) => { const c = await centre(sel); await touchGestures(send, { id: 0, radius: 2 }).tap(c, 40); await sleep(200); }; // TASK 1064: the lift with the press (tests/helpers/touch-gestures.js)
     const drawLine = async (fy) => {
       await evalJs(`document.getElementById('tool-line').click()`); await sleep(80);
       const r = await evalJs(`(() => { const b = document.getElementById('svgCanvas').getBoundingClientRect(); return { x: b.left, y: b.top, w: b.width, h: b.height }; })()`);

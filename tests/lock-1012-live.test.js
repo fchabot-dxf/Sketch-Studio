@@ -3,6 +3,7 @@
 // rim drag immovable, Unlock restores drag) and UX-26 (filleted locked line shows green + "Unlock" in context menu).
 import assert from 'node:assert/strict';
 import { launchBrowser, sleep } from './helpers/cdp-browser.js';
+import { touchGestures } from './helpers/touch-gestures.js';
 import { installFakeDriveSession } from './helpers/fake-drive-session.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 import { pressRibbonTool } from './helpers/ribbon-tool.js';
@@ -78,23 +79,14 @@ async function mouseDrag(cdp, from, to, steps = 8) {
 
 async function touchTap(cdp, x, y) {
   const rx = Math.round(x), ry = Math.round(y);
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: rx, y: ry, id: 1, radiusX: 2, radiusY: 2, force: 1 }] });
-  await sleep(45);
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await touchGestures(cdp.send, { radius: 2 }).tap({ x: rx, y: ry }, 45); // TASK 1064: the lift with the press (tests/helpers/touch-gestures.js)
   await sleep(200);
 }
 
 async function touchDrag(cdp, from, to, steps = 8) {
   const ax = Math.round(from.x), ay = Math.round(from.y);
   const bx = Math.round(to.x), by = Math.round(to.y);
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: ax, y: ay, id: 1, radiusX: 3, radiusY: 3, force: 1 }] });
-  await sleep(45);
-  for (let i = 1; i <= steps; i++) {
-    const t = i / steps;
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: Math.round(ax + (bx - ax) * t), y: Math.round(ay + (by - ay) * t), id: 1, radiusX: 3, radiusY: 3, force: 1 }] });
-    await sleep(30);
-  }
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await touchGestures(cdp.send, { radius: 3, round: true }).drag({ x: ax, y: ay }, { x: bx, y: by }, { steps, pressMs: 45, stepMs: 30 }); // TASK 1064: tests/helpers/touch-gestures.js
   await sleep(220);
 }
 

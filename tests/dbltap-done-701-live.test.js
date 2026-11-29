@@ -12,6 +12,7 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
 import { launchBrowser } from './helpers/cdp-browser.js';
+import { touchGestures } from './helpers/touch-gestures.js';
 import { pressRibbonTool } from './helpers/ribbon-tool.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 
@@ -26,15 +27,15 @@ fs.mkdirSync(EVID, { recursive: true });
 
 try {
   const mouse = (type, x, y, buttons) => send('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' && !buttons ? 'none' : 'left', buttons, clickCount: type === 'mouseMoved' ? 0 : 1 });
-  const T = (type, pts) => send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p, i) => ({ x: p.x, y: p.y, id: i + 1, radiusX: 1, radiusY: 1, force: 1 })) });
+  const finger = touchGestures(send); // TASK 1064: a finger gesture is sent whole (tests/helpers/touch-gestures.js)
   const pointers = {
     mouse: {
       tap: async (p) => { await mouse('mouseMoved', p.x, p.y, 0); await sleep(60); await mouse('mousePressed', p.x, p.y, 1); await sleep(40); await mouse('mouseReleased', p.x, p.y, 0); await sleep(250); },
-      down: (p) => mouse('mousePressed', p.x, p.y, 1), up: (p) => mouse('mouseReleased', p.x, p.y, 0), hover: (p) => mouse('mouseMoved', p.x, p.y, 0),
+      press: async (p) => { await mouse('mousePressed', p.x, p.y, 1); await sleep(40); await mouse('mouseReleased', p.x, p.y, 0); }, hover: (p) => mouse('mouseMoved', p.x, p.y, 0),
     },
     touch: {
-      tap: async (p) => { await T('touchStart', [p]); await sleep(60); await T('touchEnd', []); await sleep(300); },
-      down: (p) => T('touchStart', [p]), up: () => T('touchEnd', []), hover: async () => {},
+      tap: async (p) => { await finger.tap(p, 60); await sleep(300); },
+      press: (p) => finger.tap(p, 40), hover: async () => {}, // TASK 1064: one press of the double tap, its lift with it (tests/helpers/touch-gestures.js)
     },
   };
   const key = async (k, code, vk) => { await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: k, code, windowsVirtualKeyCode: vk }); await send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code, windowsVirtualKeyCode: vk }); await sleep(250); };
@@ -90,9 +91,9 @@ try {
     await evalJs(`(() => { const log = []; document.documentElement.dataset.t701 = '[]'; document.addEventListener('click', (e) => { log.push(!!(e.target.closest && e.target.closest('.sk-done'))); document.documentElement.dataset.t701 = JSON.stringify(log); }, true); })()`);
     const before = await doneRect();
     await P.hover(lab);
-    await P.down(lab); await sleep(40); await P.up(lab); await sleep(80);
+    await P.press(lab); await sleep(80);
     const afterTap1 = await doneRect();
-    await P.down(lab); await sleep(40); await P.up(lab); await sleep(400);
+    await P.press(lab); await sleep(400);
     const afterTap2 = await doneRect();
     const open = await dialogOpen();
     const clicks = JSON.parse((await evalJs(`document.documentElement.dataset.t701`)) || '[]');

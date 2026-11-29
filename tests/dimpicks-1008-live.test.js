@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { launchBrowser, sleep, sendRealKey } from './helpers/cdp-browser.js';
+import { touchGestures } from './helpers/touch-gestures.js';
 import { installFakeDriveSession } from './helpers/fake-drive-session.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 import { pressRibbonTool } from './helpers/ribbon-tool.js';
@@ -91,20 +92,11 @@ const mouse = {
 const touch = {
   click: async (cdp, x, y) => {
     const rx = Math.round(x), ry = Math.round(y);
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: rx, y: ry, id: 1, radiusX: 2, radiusY: 2, force: 1 }] });
-    await sleep(45);
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await touchGestures(cdp.send, { radius: 2 }).tap({ x: rx, y: ry }, 45); // TASK 1064: the lift with the press (tests/helpers/touch-gestures.js)
     await sleep(250);
   },
   drag: async (cdp, a, b) => {
-    const tp = (p) => [{ x: Math.round(p.x), y: Math.round(p.y), id: 1, radiusX: 2, radiusY: 2, force: 1 }];
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: tp(a) });
-    await sleep(40);
-    for (let i = 1; i <= 6; i++) {
-      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: tp({ x: a.x + (b.x - a.x) * i / 6, y: a.y + (b.y - a.y) * i / 6 }) });
-      await sleep(25);
-    }
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await touchGestures(cdp.send, { radius: 2, round: true }).drag(a, b, { steps: 6, pressMs: 40, stepMs: 25 }); // TASK 1064: tests/helpers/touch-gestures.js
     await sleep(300);
   },
 };

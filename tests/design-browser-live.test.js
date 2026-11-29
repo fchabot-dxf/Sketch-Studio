@@ -9,6 +9,7 @@
 //  390 px touch: the same box is a drawer opened by the header button, with the same tree.
 import assert from 'node:assert';
 import { launchBrowser } from './helpers/cdp-browser.js';
+import { touchGestures } from './helpers/touch-gestures.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -110,8 +111,8 @@ await (async () => {
     await resetBufferLive(cdp);
     await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
     await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
-    const T = (type, pts) => send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p, i) => ({ x: p.x, y: p.y, id: i, radiusX: 1, radiusY: 1, force: 1 })) });
-    const tap = async (p) => { await T('touchStart', [p]); await sleep(40); await T('touchEnd', []); await sleep(350); };
+    const finger = touchGestures(send, { id: 0 }); // TASK 1064: a finger gesture is sent whole (tests/helpers/touch-gestures.js)
+    const tap = async (p) => { await finger.tap(p, 40); await sleep(350); };
     for (const h of hosts) {
       await resetBufferLive(cdp); // TASK 684: each host from its own empty Untitled (one shared open-tabs list)
       await navigate(`http://127.0.0.1:${port}${h.url}`, 8000);

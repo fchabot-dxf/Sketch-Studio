@@ -18,6 +18,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { launchBrowser, sleep, sendRealKey } from './helpers/cdp-browser.js';
+import { touchGestures } from './helpers/touch-gestures.js';
 import { REVIEW_BUILT, reviewBuilt } from './helpers/review-built.js'; // TASK 880: the 3D build is waited for through lastBuild (no build line on screen)
 import { pressExportAction, showExportSettings } from './helpers/export-actions.js'; // TASK 880: the Export settings are the footer's
 
@@ -34,8 +35,7 @@ let touchMode = false;
 const mouse = (type, x, y, extra = {}) => send('Input.dispatchMouseEvent', { type, x, y, button: 'none', clickCount: 0, ...extra });
 const tap = async (x, y) => {
   if (touchMode) {
-    await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y, id: 0, radiusX: 1, radiusY: 1, force: 1 }] }); await sleep(40);
-    await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await sleep(300); return;
+    await touchGestures(send, { id: 0 }).tap({ x, y }, 40); await sleep(300); return; // TASK 1064: the lift with the press (tests/helpers/touch-gestures.js)
   }
   await mouse('mouseMoved', x, y);
   await mouse('mousePressed', x, y, { button: 'left', buttons: 1, clickCount: 1 });
@@ -256,9 +256,7 @@ try {
   const pc = await centre('#review-canvas-host canvas');
   const T = (type, pts) => send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((q, i) => ({ x: q.x, y: q.y, id: i, radiusX: 1, radiusY: 1, force: 1 })) });
   const t0 = await state();
-  await T('touchStart', [pc]);
-  for (let i = 1; i <= 8; i++) { await T('touchMove', [{ x: pc.x - 8 * i, y: pc.y - 3 * i }]); await sleep(30); }
-  await T('touchEnd', []); await sleep(200);
+  await touchGestures(send, { id: 0 }).drag(pc, { x: pc.x - 64, y: pc.y - 24 }, { steps: 8, pressMs: 0, stepMs: 30 }); await sleep(200); // TASK 1064: tests/helpers/touch-gestures.js
   const t1 = await state();
   console.log(`phone one finger: target moved ${moved(t0.target, t1.target).toFixed(3)} mm, camera moved ${moved(t0.camera, t1.camera).toFixed(1)} mm`);
   // TASK 823: the finger lands on the board: the orbit turns round that point, the target turns with the camera (distance kept)

@@ -3,6 +3,7 @@
 // even on a DISABLED footer button (Clear sketch on an empty sketch never fires click), and stay open on a press inside.
 import assert from 'node:assert';
 import { launchBrowser } from './helpers/cdp-browser.js';
+import { touchGestures } from './helpers/touch-gestures.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -20,8 +21,8 @@ await (async () => {
       await mouse('mousePressed', x, y, 1); await sleep(30);
       await mouse('mouseReleased', x, y, 0); await sleep(250);
     };
-    const T = (type, pts) => send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p, i) => ({ x: p.x, y: p.y, id: i, radiusX: 1, radiusY: 1, force: 1 })) });
-    const tap = async (x, y) => { await T('touchStart', [{ x, y }]); await sleep(40); await T('touchEnd', []); await sleep(300); };
+    const finger = touchGestures(send, { id: 0 }); // TASK 1064: a finger gesture is sent whole (tests/helpers/touch-gestures.js)
+    const tap = async (x, y) => { await finger.tap({ x, y }, 40); await sleep(300); };
     const centerOf = (sel) => evalJs(`(() => {
       const e = document.querySelector(${JSON.stringify(sel)});
       if (!e) return null;

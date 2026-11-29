@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launchBrowser, sleep, sendRealKey } from './helpers/cdp-browser.js';
+import { touchGestures } from './helpers/touch-gestures.js';
 import { installFakeDriveSession } from './helpers/fake-drive-session.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 import { pressRibbonTool } from './helpers/ribbon-tool.js';
@@ -26,9 +27,9 @@ async function run({ width, height, tag }) {
   if (!cdp) { console.log('skipped: no headless Edge/Chrome binary installed'); process.exit(0); }
   const { port, send, evalJs, waitForApp, navigate, close, flushAutosave } = cdp;
   const mouse = async (type, p) => send('Input.dispatchMouseEvent', { type, x: Math.round(p.x), y: Math.round(p.y), button: type === 'mouseMoved' ? 'none' : 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount: type === 'mouseMoved' ? 0 : 1 });
-  const touch = async (type, p) => send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: Math.round(p.x), y: Math.round(p.y), id: 1, radiusX: 1, radiusY: 1, force: 1 }] });
+  const finger = touchGestures(send, { round: true }); // TASK 1064: a finger gesture is sent whole (tests/helpers/touch-gestures.js)
   const tap = async (p) => {
-    if (isPhone) { await touch('touchStart', p); await sleep(60); await touch('touchEnd', p); }
+    if (isPhone) { await finger.tap(p, 60); }
     else { await mouse('mouseMoved', p); await sleep(50); await mouse('mousePressed', p); await sleep(40); await mouse('mouseReleased', p); }
     await sleep(250);
   };
@@ -64,7 +65,7 @@ async function run({ width, height, tag }) {
   const toScreen = (w) => evalJs(`(() => { const svg = document.getElementById('svgCanvas'), pt = svg.createSVGPoint(); pt.x = ${w.x}; pt.y = ${w.y}; const g = svg.querySelector('g'); const p = pt.matrixTransform((g || svg).getScreenCTM()); return { x: Math.round(p.x), y: Math.round(p.y) }; })()`);
   // the point's menu: desktop right click, phone touch and hold
   const menuOn = async (q) => {
-    if (isPhone) { await touch('touchStart', q); await sleep(650); await touch('touchEnd', q); await sleep(300); }
+    if (isPhone) { await finger.longPress(q, { holdMs: 650 }); await sleep(300); }
     else { await mouse('mouseMoved', q); await sleep(60); await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: q.x, y: q.y, button: 'right', buttons: 2, clickCount: 1 }); await sleep(40); await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: q.x, y: q.y, button: 'right', buttons: 0, clickCount: 1 }); await sleep(300); }
   };
   const deleteCoincidentItem = () => evalJs(`(() => { const e = document.querySelector('.sk-context-menu .sk-context-item[data-id="geo-delete-coincident"]'); if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, text: e.textContent.trim() }; })()`);

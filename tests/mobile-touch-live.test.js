@@ -7,6 +7,7 @@ import { FOOTER_PHONE_MIN_W } from '../packages/ui/footer-slot.js'; // TASK 776:
 import fs from 'node:fs';
 import path from 'node:path';
 import { launchBrowser, sleep } from './helpers/cdp-browser.js';
+import { touchGestures } from './helpers/touch-gestures.js';
 import { CREATE_NAMED_DESIGN } from './helpers/named-design.js';
 import { installFakeDriveSession } from './helpers/fake-drive-session.js';
 import { findSnap, snapBoostFor, TOUCH_SNAP_BOOST } from '#ui/snap-detection.js';
@@ -61,8 +62,8 @@ try {
   await navigate(`http://127.0.0.1:${port}/apps/sketchstudio/index.html`, 15000);
   await waitFor(`!!document.querySelector('.sk-ribbon') && !!document.getElementById('svgCanvas')`, 'SketchStudio loaded (phone)');
   await sleep(600);
-  const T = (type, pts) => send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p, i) => ({ x: p.x, y: p.y, id: p.id ?? i, radiusX: 1, radiusY: 1, force: 1 })) });
-  const tap = async (p, hold = 40) => { await T('touchStart', [p]); await sleep(hold); await T('touchEnd', []); await sleep(150); };
+  const finger = touchGestures(send, { id: 0 }); // TASK 1064: a finger gesture is sent whole (tests/helpers/touch-gestures.js)
+  const tap = async (p, hold = 40) => { await finger.tap(p, hold); await sleep(150); };
   const centre = (sel) => evalJs(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; e.scrollIntoView({ inline: 'center', block: 'nearest' }); const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
   const tapSel = async (sel) => { const c = await centre(sel); assert(c, sel + ' missing'); await sleep(60); await tap(await centre(sel)); };
   const shapes = () => evalJs(`document.querySelectorAll('.shape-elem').length`);
@@ -122,13 +123,13 @@ try {
   assert.ok(done0.l > p0.x && done0.t > p0.y && done0.l - p0.x < 40 && done0.t - p0.y < 40, 'Done sits just below-right of the chain end point, not covering it: ' + JSON.stringify({ done0, p0 }));
   // finger down on the second point: the lens shows by itself and the rubber band is drawn
   const second = P(0.7, 0.35);
-  await T('touchStart', [second]); await sleep(120); await T('touchMove', [{ x: second.x + 10, y: second.y + 6 }]); await sleep(150);
+  await finger.drag(second, null, { path: [{ x: second.x + 10, y: second.y + 6 }], pressMs: 120, stepMs: 150, lift: false }); // TASK 1064: the press and its move in one tick; the finger stays down
   const lens = await evalJs(`(() => { const m = document.getElementById('magnifier'); return { shown: m.style.display, hasUse: !!m.querySelector('use'), r: m.querySelector(':scope > circle').getAttribute('r') }; })()`);
   assert.strictEqual(lens.shown, 'block', 'the magnifier is ON while a finger draws (no toggle)');
   assert.ok(lens.hasUse, 'the lens shows the live drawing');
   const band = await evalJs(`document.querySelectorAll('#world-group line, #world-group path').length`);
   await shot('phone-line-finger-down-lens');
-  await T('touchEnd', []); await sleep(250);
+  await finger.lift(); await sleep(250);
   assert.strictEqual(await evalJs(`document.getElementById('magnifier').style.display`), 'none', 'the lens is gone when the finger lifts');
   console.log('lens r(world)=', lens.r, 'line / path elements while drawing=', band);
   assert.strictEqual(await shapes(), 1, 'one segment drawn');
@@ -187,7 +188,7 @@ try {
   const viewBox = () => evalJs(`document.getElementById('svgCanvas').getAttribute('viewBox')`);
   const hotspots = await evalJs(`(() => { const svg = document.getElementById('svgCanvas'); const l = svg.querySelector('.shape-elem'); const m = l.getScreenCTM(); const pt = (x, y) => { const p = svg.createSVGPoint(); p.x = x; p.y = y; const q = p.matrixTransform(m); return { x: q.x, y: q.y }; };
     const a = pt(+l.getAttribute('x1'), +l.getAttribute('y1')), b = pt(+l.getAttribute('x2'), +l.getAttribute('y2')); return { a, b, mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } }; })()`);
-  const holdAt = async (p, ms = 700, during = null) => { await T('touchStart', [p]); if (during) { await sleep(ms / 2); await during(); await sleep(ms / 2); } else await sleep(ms); const mm = await menu(); await T('touchEnd', []); await sleep(250); return mm; };
+  const holdAt = async (p, ms = 700, during = null) => { const mm = await finger.longPress(p, { holdMs: ms, midHold: during, whileHeld: menu }); await sleep(250); return mm; };
   const beforeGeo = await geo(), beforeVb = await viewBox();
   // shape (edge midpoint)
   let m = await holdAt(hotspots.mid);
@@ -219,9 +220,7 @@ try {
   const prevented = await evalJs(`(() => { const el = document.elementFromPoint(${hotspots.mid.x}, ${hotspots.mid.y}); const ev = new PointerEvent('contextmenu', { bubbles: true, cancelable: true, clientX: ${hotspots.mid.x}, clientY: ${hotspots.mid.y}, pointerType: 'touch', button: 2 }); el.dispatchEvent(ev); return { prevented: ev.defaultPrevented, menus: document.querySelectorAll('.sk-context-menu').length }; })()`);
   assert.deepStrictEqual(prevented, { prevented: true, menus: 0 }, 'a stray touch contextmenu opens nothing (the hold detector owns touch) and is not left to the native menu');
   // a hold that drifts: the finger moves 40 px => no menu, a normal drag happens
-  await T('touchStart', [hotspots.a]); await sleep(120);
-  for (let i = 1; i <= 8; i++) { await T('touchMove', [{ x: hotspots.a.x + 5 * i, y: hotspots.a.y + 4 * i }]); await sleep(20); }
-  await sleep(650); await T('touchEnd', []); await sleep(250);
+  await finger.drag(hotspots.a, { x: hotspots.a.x + 40, y: hotspots.a.y + 32 }, { steps: 8, pressMs: 120, stepMs: 20, endMs: 650 }); await sleep(250); // TASK 1064: the press and its moves out of the hold circle in one tick
   assert.strictEqual((await menu()).n, 0, 'a finger that moves more than ~8 px is a drag, not a hold');
   assert.notStrictEqual(await geo(), beforeGeo, 'and the drag moved the joint');
   // a hold on empty canvas: no menu
@@ -253,10 +252,10 @@ try {
   const dc = await evalJs(`(() => { const r = document.getElementById('design-canvas').getBoundingClientRect(); return { l: r.left, t: r.top, w: r.width, h: r.height }; })()`);
   await tap({ x: dc.l + dc.w * 0.3, y: dc.t + dc.h * 0.75 });
   assert.ok(await evalJs(`!document.querySelector('.sk-done').hidden`), 'Shaper Design: Done is shown while a touch chain is open');
-  await T('touchStart', [{ x: dc.l + dc.w * 0.7, y: dc.t + dc.h * 0.75 }]); await sleep(120); await T('touchMove', [{ x: dc.l + dc.w * 0.7 + 8, y: dc.t + dc.h * 0.75 + 4 }]); await sleep(150);
+  await finger.drag({ x: dc.l + dc.w * 0.7, y: dc.t + dc.h * 0.75 }, null, { path: [{ x: dc.l + dc.w * 0.7 + 8, y: dc.t + dc.h * 0.75 + 4 }], pressMs: 120, stepMs: 150, lift: false }); // the finger stays down
   assert.strictEqual(await evalJs(`document.getElementById('design-magnifier') && document.getElementById('design-magnifier').style.display`), 'block', 'Shaper Design: the lens is on under a drawing finger');
   await shot('shaper-design-lens');
-  await T('touchEnd', []); await sleep(250);
+  await finger.lift(); await sleep(250);
   assert.strictEqual(await evalJs(`document.getElementById('design-magnifier').style.display`), 'none');
   await tap(await centre('.sk-done')); await sleep(300);
   assert.ok(await evalJs(`document.querySelector('.sk-done').hidden`), 'Shaper Design: Done ends the chain');

@@ -14,6 +14,7 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
 import { launchBrowser, sleep } from './helpers/cdp-browser.js';
+import { touchGestures } from './helpers/touch-gestures.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 import { pressExportAction } from './helpers/export-actions.js';
 import { openOpLive, okLive } from './helpers/prepare-open-live.js';
@@ -62,10 +63,10 @@ await send('Fetch.enable', { patterns: [{ urlPattern: '*' }] });
 await send('Browser.setDownloadBehavior', { behavior: 'deny' }); // Generate's download: not needed here
 
 let phone = false;
-const T = (type, pts) => send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p, i) => ({ x: p.x, y: p.y, id: i, radiusX: 1, radiusY: 1, force: 1 })) });
+const finger = touchGestures(send, { id: 0 }); // TASK 1064: a finger gesture is sent whole (tests/helpers/touch-gestures.js)
 const mouse = (type, x, y, buttons = 0) => send('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' && !buttons ? 'none' : 'left', buttons, clickCount: type === 'mouseMoved' ? 0 : 1 });
 const press = async (x, y) => {
-  if (phone) { await T('touchStart', [{ x, y }]); await sleep(40); await T('touchEnd', []); }
+  if (phone) { await finger.tap({ x, y }, 40); }
   else { await mouse('mouseMoved', x, y); await mouse('mousePressed', x, y, 1); await sleep(40); await mouse('mouseReleased', x, y); }
   await sleep(250);
 };

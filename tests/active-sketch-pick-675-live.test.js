@@ -6,6 +6,7 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
 import { launchBrowser, sendRealKey, sleep } from './helpers/cdp-browser.js';
+import { touchGestures } from './helpers/touch-gestures.js';
 
 const EVID = path.join(process.cwd(), '.evidence', '675');
 const STATE = 'window.__sketch.controller.state';
@@ -23,14 +24,14 @@ await (async () => {
     const key = (k, code, vk) => sendRealKey(send, k, code, vk);
     const esc = async () => { await key('Escape', 'Escape', 27); await sleep(150); };
     const mouse = (type, x, y, buttons = 0) => send('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' && !buttons ? 'none' : 'left', buttons, clickCount: type === 'mouseMoved' ? 0 : 1 });
-    const touch = (type, pts) => send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p, i) => ({ x: p.x, y: p.y, id: i + 1, radiusX: 1, radiusY: 1, force: 1 })) });
+    const finger = touchGestures(send); // TASK 1064: a finger gesture is sent whole (tests/helpers/touch-gestures.js)
     const pointers = {
       mouse: {
         move: async (p) => { await mouse('mouseMoved', p.x, p.y, 0); await sleep(80); },
         tap: async (p) => { await mouse('mouseMoved', p.x, p.y, 0); await sleep(60); await mouse('mousePressed', p.x, p.y, 1); await sleep(40); await mouse('mouseReleased', p.x, p.y, 0); await sleep(200); },
       },
       touch: {
-        tap: async (p) => { await touch('touchStart', [p]); await sleep(60); await touch('touchEnd', []); await sleep(250); },
+        tap: async (p) => { await finger.tap(p, 60); await sleep(250); },
       },
     };
     const toasts = () => evalJs(`[...document.querySelectorAll('#notification-container [data-level]')].map(e => e.textContent.trim().replace(/^[^A-Za-z]+/, ''))`);

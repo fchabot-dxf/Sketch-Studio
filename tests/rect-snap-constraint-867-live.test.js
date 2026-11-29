@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launchBrowser, sleep, sendRealKey } from './helpers/cdp-browser.js';
+import { touchGestures } from './helpers/touch-gestures.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 import { pressRibbonTool } from './helpers/ribbon-tool.js';
 import { installFakeDriveSession } from './helpers/fake-drive-session.js';
@@ -30,7 +31,7 @@ await (async () => {
   try {
     fs.mkdirSync(EVID, { recursive: true });
     const mouse = (type, x, y, buttons) => send('Input.dispatchMouseEvent', { type, x: Math.round(x), y: Math.round(y), button: type === 'mouseMoved' && !buttons ? 'none' : 'left', buttons, clickCount: type === 'mouseMoved' ? 0 : 1 });
-    const touch = (type, pts) => send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p, i) => ({ x: Math.round(p.x), y: Math.round(p.y), id: i + 1, radiusX: 1, radiusY: 1, force: 1 })) });
+    const finger = touchGestures(send, { round: true }); // TASK 1064: a finger gesture is sent whole (tests/helpers/touch-gestures.js)
 
     for (const kind of ['desktop', 'phone']) {
       const phone = kind === 'phone';
@@ -39,14 +40,12 @@ await (async () => {
 
       const move = async (p) => { if (!phone) { await mouse('mouseMoved', p.x, p.y, 0); await sleep(80); } };
       const tap = async (p) => {
-        if (phone) { await touch('touchStart', [p]); await sleep(60); await touch('touchEnd', []); await sleep(260); }
+        if (phone) { await finger.tap(p, 60); await sleep(260); }
         else { await mouse('mouseMoved', p.x, p.y, 0); await sleep(60); await mouse('mousePressed', p.x, p.y, 1); await sleep(40); await mouse('mouseReleased', p.x, p.y, 0); await sleep(220); }
       };
       const drag = async (a, b) => {
         if (phone) {
-          await touch('touchStart', [a]); await sleep(60);
-          for (let i = 1; i <= 10; i++) { await touch('touchMove', [{ x: a.x + (b.x - a.x) * i / 10, y: a.y + (b.y - a.y) * i / 10 }]); await sleep(25); }
-          await touch('touchEnd', []); await sleep(350);
+          await finger.drag(a, b, { steps: 10, pressMs: 60, stepMs: 25 }); await sleep(350);
         } else {
           await mouse('mouseMoved', a.x, a.y, 0); await sleep(60);
           await mouse('mousePressed', a.x, a.y, 1); await sleep(40);

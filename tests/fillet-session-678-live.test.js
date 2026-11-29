@@ -8,6 +8,7 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
 import { launchBrowser, sendRealKey } from './helpers/cdp-browser.js';
+import { touchGestures } from './helpers/touch-gestures.js';
 import { pressRibbonTool } from './helpers/ribbon-tool.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 
@@ -27,9 +28,7 @@ await (async () => {
   const mouse = (type, x, y, buttons = 0, clickCount = 1) => send('Input.dispatchMouseEvent', {
     type, x, y, button: (buttons || type === 'mouseReleased') ? 'left' : 'none', buttons, clickCount: type === 'mouseMoved' ? 0 : clickCount,
   });
-  const touch = (type, pts) => send('Input.dispatchTouchEvent', {
-    type, touchPoints: pts.map((p, i) => ({ x: p.x, y: p.y, id: i + 1, radiusX: 10, radiusY: 10, force: 1 })),
-  });
+  const finger = touchGestures(send, { radius: 10 }); // TASK 1064: a finger gesture is sent whole (tests/helpers/touch-gestures.js)
   const key = (k, code, vk, mods = 0, text = '') => sendRealKey(send, k, code, vk, mods, text).then(() => sleep(180));
   const typeChars = async (str) => {
     for (const ch of str) {
@@ -192,8 +191,7 @@ await (async () => {
       await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true, hasTouch: true });
       await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
       const tapTouch = async (p) => {
-        await touch('touchStart', [p]); await sleep(45);
-        await touch('touchEnd', []); await sleep(220);
+        await finger.tap(p, 45); await sleep(220);
       };
 
       await resetBufferLive(cdp);

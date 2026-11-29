@@ -9,6 +9,7 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
 import { launchBrowser, sendRealKey, sleep } from './helpers/cdp-browser.js';
+import { touchGestures } from './helpers/touch-gestures.js';
 import { CREATE_NAMED_DESIGN } from './helpers/named-design.js';
 import { installFakeDriveSession } from './helpers/fake-drive-session.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
@@ -121,8 +122,8 @@ await (async () => {
     await navigate(url('sketchstudio'), 10000);
     await waitFor(`document.querySelectorAll('.sk-doctab-name').length === 1`, 'phone: one restored tab');
     await waitFor(`!!document.querySelector('.sk-ribbon .sk-ribbon-btn')`, 'phone: the ribbon');
-    const T = (type, pts) => send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p, i) => ({ x: p.x, y: p.y, id: i, radiusX: 1, radiusY: 1, force: 1 })) });
-    const tap = async (sel) => { await evalJs(`document.querySelector('${sel}').scrollIntoView({ inline: 'nearest', block: 'nearest' })`); await sleep(80); const c = await center(sel); await T('touchStart', [c]); await sleep(40); await T('touchEnd', []); await sleep(350); };
+    const finger = touchGestures(send, { id: 0 }); // TASK 1064: a finger gesture is sent whole (tests/helpers/touch-gestures.js)
+    const tap = async (sel) => { await evalJs(`document.querySelector('${sel}').scrollIntoView({ inline: 'nearest', block: 'nearest' })`); await sleep(80); const c = await center(sel); await finger.tap(c, 40); await sleep(350); };
     const tapNew = async () => { await tap('.sk-doctab-new'); await waitFor(`!!document.querySelector('.sk-tp-card[data-template="blank"]')`, 'the template modal'); await tap('.sk-tp-card[data-template="blank"]'); }; // TASK 651: through the Blank card
     assert.strictEqual(await evalJs(`document.querySelector('.sk-doctabs').offsetHeight`), 31, 'phone: the strip row is 31 px (30 px tabs + its line)');
     await checkPlace('phone');

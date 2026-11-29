@@ -6,6 +6,7 @@
 //     snap()     the bounding box (rounded to 0.01 px) of every card row, menu option, Operations row and Export card in the page: the layout
 //     movedBoxes the entries of two snaps that differ (the owner's gripe: the layout must never move while a tooltip shows: expected [])
 import { sleep } from './cdp-browser.js';
+import { touchGestures } from './touch-gestures.js';
 
 export const HOVER_WAIT_MS = 700; // the declared 400 ms hover delay and 450 ms long press, with room
 const SNAP_SELECTORS = [
@@ -18,6 +19,7 @@ const SNAP_SELECTORS = [
 export function probe(t) {
   const { phone, evalJs, send } = t;
   const T = (type, pts) => send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p, i) => ({ x: p.x, y: p.y, id: i, radiusX: 1, radiusY: 1, force: 1 })) });
+  const finger = touchGestures(send, { id: 0 }); // TASK 1064: a finger gesture is sent whole (tests/helpers/touch-gestures.js)
   const centre = (sel) => evalJs(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect();
     const x = Math.round(r.left + Math.min(r.width / 2, 40)), y = Math.round(r.top + r.height / 2), hit = document.elementFromPoint(x, y); return { x, y, onTop: !!hit && (hit === e || e.contains(hit)), hit: hit ? hit.outerHTML.slice(0, 140) : null, r: [r.left, r.top, r.right, r.bottom].map(Math.round) }; })()`);
   let down = null;
@@ -33,7 +35,7 @@ export function probe(t) {
       return p;
     },
     async release() { if (phone && down) { await T('touchEnd', []); down = null; await sleep(60); } }, // the finger lifts: a long-pressed tooltip stays (until the next tap / Esc)
-    async tapAway() { await api.release(); await T('touchStart', [{ x: 386, y: 4 }]); await sleep(40); await T('touchEnd', []); await sleep(120); }, // phone: the next tap anywhere on empty canvas (TASK 819: not the left corner (4, 4): the drawer chevron is next to it)
+    async tapAway() { await api.release(); await finger.tap({ x: 386, y: 4 }, 40); await sleep(120); }, // phone: the next tap anywhere on empty canvas (TASK 819: not the left corner (4, 4): the drawer chevron is next to it)
     async leave() { // desktop: the mouse moves away; phone: the finger lifts and Esc (a tap would close an open menu)
       if (phone) { await api.release(); if (await api.tip()) { await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); } } // TASK S2: Esc only while a tooltip shows (an Esc with none would Cancel the open operation)
       else await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 3, y: 3, button: 'none', buttons: 0 });

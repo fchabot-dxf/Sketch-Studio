@@ -5,6 +5,7 @@
 // At 1440 px the headers keep their desktop height (44 px or less) and show every control in the header.
 import assert from 'node:assert';
 import { launchBrowser } from './helpers/cdp-browser.js';
+import { touchGestures } from './helpers/touch-gestures.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -13,8 +14,8 @@ await (async () => {
   if (!cdp) { console.log('skipped: no headless Edge/Chrome binary installed'); return; }
   const { port, send, evalJs, waitFor } = cdp;
   try {
-    const T = (type, pts) => send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p, i) => ({ x: p.x, y: p.y, id: i, radiusX: 1, radiusY: 1, force: 1 })) });
-    const tap = async (r) => { await T('touchStart', [{ x: Math.round((r.left + r.right) / 2), y: Math.round((r.top + r.bottom) / 2) }]); await sleep(40); await T('touchEnd', []); await sleep(500); };
+    const finger = touchGestures(send, { id: 0 }); // TASK 1064: a finger gesture is sent whole (tests/helpers/touch-gestures.js)
+    const tap = async (r) => { await finger.tap({ x: Math.round((r.left + r.right) / 2), y: Math.round((r.top + r.bottom) / 2) }, 40); await sleep(500); };
     const hosts = [
       { name: 'shaper-design', url: '/apps/shaper/index.html', enter: `document.querySelector('.sk-header-tab[data-tab="design"]').click()`, ready: `!!document.querySelector('.sk-browser-info .sk-sketch-node')`, drawer: true },
       { name: 'penplotter', url: '/apps/penplotter/index.html', enter: `document.querySelector('.sk-header-tab[data-tab="design"]').click()`, ready: `!!document.querySelector('.sk-browser-info .sk-sketch-node')`, drawer: true, panelToggle: true },

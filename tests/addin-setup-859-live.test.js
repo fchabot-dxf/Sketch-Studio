@@ -12,6 +12,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { launchBrowser, startServer, sleep } from './helpers/cdp-browser.js';
+import { touchGestures } from './helpers/touch-gestures.js';
 import { ADDIN_INSTALL_STEPS, ADDIN_SETUP_STEPS } from '../apps/shaper/src/addin-download.js';
 
 const require = createRequire(import.meta.url);
@@ -26,8 +27,8 @@ await (async () => {
   const { send, evalJs, waitFor, navigate, waitForApp } = cdp;
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'addin-859-live-'));
   const servers = [];
-  const T = (type, pts) => send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p, i) => ({ x: p.x, y: p.y, id: i, radiusX: 1, radiusY: 1, force: 1 })) });
-  const touch = async (x, y) => { await T('touchStart', [{ x, y }]); await sleep(40); await T('touchEnd', []); await sleep(400); };
+  const finger = touchGestures(send, { id: 0 }); // TASK 1064: a finger gesture is sent whole (tests/helpers/touch-gestures.js)
+  const touch = async (x, y) => { await finger.tap({ x, y }, 40); await sleep(400); };
   const mouse = async (x, y) => {
     await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: 'none', clickCount: 0 }); await sleep(30);
     await send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1 }); await sleep(30);

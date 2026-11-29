@@ -18996,3 +18996,71 @@ N-F6 (a dimension edit flips an orientation) so I7 clears its 80 % floor. STOPPE
   diff's md5); the I7 floor re-baselined 80 % -> 79 % in the one threshold line of tests/coverage-properties.test.js (the advisor's decision,
   said in its comment); BUG-492 (open) added: a dimension edit turns a polyline corner inside out, 52 of the 62 I7 failures.
   `coverage-properties: passed` (`I7 ... 238/300 pass; failures explained by N-F6:51 F3:11; unexplained 0`, `.evidence/1052/props-final.out`).
+
+## TURN 1058
+Undo fixes from the undo / redo audit (task 1057, docs/UNDO-AUDIT-1057.md): F-1, F-2, F-3, F-5, F-6, and F-4 (owner ruling 2026-11-28 "keep it
+consistent", added as item 6). BUG-520..BUG-525. Branch `agents/undo-fix-1058`.
+- **F-1 / F-2 (BUG-520, BUG-521)**: the ONE pending rule (TASK 1030 I-05, `packages/ui/input-manager.js TOOL_PENDING`) gets the Select tool:
+  `(state) => !!state.drag`. Undo during a point / body / transform-handle drag runs `restartActiveTool` -> `cancelActiveWork`
+  (`cancelPointDrag` / `cancelTransformGesture`, what Esc runs): back where it started, no step added or undone, no stale Redo. Redo during a
+  drag does nothing. A box selection is no drag (F-7 untouched: M-19 unchanged).
+- **F-3 (BUG-522)**: `apps/penplotter/src/history.js onKey`: only a text-entry input keeps the browser's own undo (`NO_TEXT_INPUTS`: checkbox,
+  radio, range, color, button, submit, reset, file, image no longer block Ctrl+Z). The sketch side (`packages/ui/input-manager.js:1319`) and
+  Shaper Prepare (`apps/shaper/src/prepare-stage.js:506`) still skip EVERY input: they now differ from Pen Plotter; the only shared helper,
+  `isTextEditingTarget` (`packages/ui/clipboard.js:60`), answers true for every INPUT, so no shared text-entry helper exists: reported, not changed.
+- **F-4 (BUG-523)**: Pen Plotter's tab session declares the buffer's `stored()` hook (`apps/penplotter/src/design-canvas.js storedTabSession`):
+  the working buffer keeps the selection, not the Toolpath undo stacks. A reload starts with an empty Toolpath history; the toolpaths come back
+  exactly; a tab switch in the same page still keeps the stacks.
+- **F-5 (BUG-524)**: `packages/core/group-model.js leaveRemovedGroup` (the group substrate owns the entered-group rule), run from the SAME history
+  listener as `dropStaleHover` (input-manager setupInput).
+- **F-6 (BUG-525)**: audit's likely cause confirmed (the placement box is mode `'edit'`, and `numeric-input-manager.js` gave `onAtDefault` only to
+  the live modes). `placementBoxOpen()` joins the Dimension tool's `TOOL_PENDING`; `cancelPlacementBox()` is the one cancel of a pending
+  placement (moved out of `handleCancel`, run by the Dimension branch of `cancelActiveWork`); `handleCancel` tells the canvas first; the box's Ctrl+Z at its opening
+  value is the canvas Undo when a placement is pending; a press on the footer Undo (`history-control.js historyButtonAction`, buttons carry
+  `data-history-action`) does not place the pending dimension first.
+- **Behaviour changes for existing users:** (1) Undo / the footer Undo during a Select-tool drag cancels it (put back as Esc does, no step, no
+  undo of the previous step); Redo during a drag does nothing; as every pending pick (I-05) the Undo also clears the selection (Esc during a
+  transform-box drag keeps it). A dimension LABEL drag is a drag too: Undo there ends it where the label is and keeps its step (what Esc does
+  today: `cancelPointDrag` puts back only a drag that took its snapshot through `ensureDragUndo`); before, it undid the step and the drag went on
+  (`.evidence/1058/label-drag-check.mjs`: before `ha U2 R1 dragAfter dim`, after `ha U3 R0 dragAfter null`). (2) Pen Plotter Ctrl+Z after a
+  checkbox / radio / range / colour click is the Toolpath Undo. (3) Pen Plotter: a reload starts with an empty Toolpath history (the toolpaths
+  come back). (4) The footer Undo with a just-placed dimension's box open cancels the placement (no step, nothing to redo), and Ctrl+Z at the box's
+  opening value does the same (it did nothing). (5) After an undo / redo removes the entered group, no group is entered; a Redo does not re-enter it.
+- **Probes before / after** (`.evidence/1058/before-*.txt`, `after-*.txt`): only the rows of these findings changed: M-15, M-16, M-20, M-26,
+  M-26b, M-27, M-27b, M-38, M-38b, H-P10, H-P11, H-P11b, U-102, L-03-desktop, L-08, L-09 (draw, constraints, tabs: no row changed). E.g.
+  `ROW M-15 | ... | after the key: doc BEFORE (as before the gesture) U2 R0 tool select [idle] | after finishing: doc BEFORE ... U2 R0`;
+  `ROW M-20 | ... | after the key: doc BEFORE (as before the gesture) U2 R0 tool select [idle]`; `ROW M-27b | ... | end dimensions [] labels on the canvas 0`;
+  `ROW M-38 | ... stale refs none`; `ROW H-P11b | ... | undo1 exact | undos to before 1`; `ROW L-03-desktop | ... | after the key BEFORE | after
+  release BEFORE | then Ctrl+Z EMPTY | then Ctrl+Y BEFORE`; `ROW L-08 | ... | RELOAD: [toolpath1,toolpath2] footer Undo disabled Redo disabled |
+  Ctrl+Z after reload [toolpath1,toolpath2]`; `ROW L-09 | ... | Ctrl+Z -> [toolpath1:true,toolpath2:true]`.
+- **Tests:** `tests/undo-fix-1058-node.test.js` 14 cases (fail-first on the unfixed code: `2 passed, 12 failed`, the 2 that pass guard unchanged
+  behaviour: a number field keeps its own undo, Esc in the dimension box); `tests/undo-fix-1058-live.test.js` (desktop F-1, F-6 Ctrl+Z + footer
+  click, Pen Plotter phone F-6 footer tap, F-3, F-4 reload; fail-first: `F-1: moving on and releasing moves nothing`). gate:quick on a6e1a601:
+  `GATE tier=quick jobs=quick=22 files=678 pass=678 fail=0 deferred=17 elapsed=143s` (17 deferred: the shared CPU lock held by bspline).
+  Live, one at a time, all exit 0: undo-fix-1058, interrupts-fix-1030, footer-undo, dim-box-outside-press-723, dim-box-place-723,
+  dimension-1004, dimension-enter-once, reference-dim-box-1006, dimpicks-1008, delete-dims-709, fillet-ctrl-z-675c, hover-after-delete-1051,
+  transform-753 (sketchstudio desktop, phone, refusals), drag-follow, drag-target-release, body-drag-no-snap-1032, group-blocks-752-studio,
+  groups-penplotter-desktop-756, groups-sketchstudio-phone-756, penplotter-art-keys-748, shared-tabs-684, document-tabs-stages.
+- **Found, not fixed:** in SketchStudio on a PHONE (390x844 touch), a tap-placed dimension of a free tilted line is born a reference (label
+  "(8.669)", no value box), on origin/main too; in Pen Plotter's Design tab the same taps open the box. Not investigated.
+- **Follow-ups (advisor on REPORT 1058):** (1) Undo during a drag = Esc exactly: `TOOL_PENDING_CANCEL[select] = handleEscape` (input-manager.js:
+  the cancel Undo runs for a pending item; every other tool keeps `restartActiveTool`), so a transform-box drag keeps the selection as Esc does,
+  and a point / body drag clears it as Esc does. Node: `F-1 point drag` / `F-1 transform drag: Ctrl+Z and the footer Undo in the middle leave
+  exactly what Esc leaves (drawing, history, selection, tool, entered group)` (fail-first on c86cc8a0's parent: the transform case fails).
+  (2) Owner ruling "keep it consistent": ONE helper `packages/ui/clipboard.js isTextEntryTarget` (text, search, url, tel, email, password, number
+  INPUTs, TEXTAREA, contenteditable) is the history keys' rule in `apps/penplotter/src/history.js onKey` (NO_TEXT_INPUTS removed),
+  `packages/ui/input-manager.js` (the Design keys' guard: for Ctrl+Z / Ctrl+Y only, every other shortcut keeps the any-INPUT guard) and
+  `apps/shaper/src/prepare-stage.js`. `isTextEditingTarget` callers unchanged: input-manager.js clipboard keys, app-footer.js Parameters key,
+  apps/penplotter/src/keyboard.js. SketchStudio's Design tab has no field outside an overlay (its Settings panel is an overlay: TASK 783 gives
+  Ctrl+Z to the panel there, `shortcuts.js inOverlay`), so the shared Design handler is tested in Pen Plotter's Design panel (Fill: None) and the
+  node test's Shaper Design text field; Shaper Prepare with its operations-list checkbox. (3) BUG-526 (open): SketchStudio phone tap-placed
+  dimension born a reference.
+  Evidence: gate:quick on c86cc8a0 (origin/main up to date) `GATE tier=quick jobs=quick=22 files=678 pass=678 fail=0 deferred=17 elapsed=122s`;
+  node `19 passed, 0 failed` (fail-first of the new cases: `8 passed, 3 failed`, `.evidence/1058/failfirst-node-2.txt`); live, one at a time, all
+  exit 0 (`.evidence/1058/live-batch3.txt`, 23 files: undo-fix-1058, interrupts-fix-1030, footer-undo, overlay-keys-783, parameters-window,
+  parameters-window-edit-677, drawing-stage-725, op-list-743, op-ticks-798, transform-753 x3, drag-follow, drag-target-release,
+  body-drag-no-snap-1032, fillet-ctrl-z-675c, offset-box-edge-688, pattern-params-694, dim-box-outside-press-723, dimension-1004,
+  groups-penplotter-desktop-756, penplotter-art-keys-748, shared-tabs-684); live fail-first: `F-3: Ctrl+Z with the checkbox focused undoes the line`.
+  Behaviour change added: Ctrl+Z / Ctrl+Y with a non-text input focused (checkbox, radio, range, colour, button) are the page's Undo / Redo in the
+  Design tab and Shaper Prepare too (they did nothing); Pen Plotter Toolpath / Export now also leaves Ctrl+Z to a focused TEXTAREA / editable
+  element (none on those stages today) and to a date / time input no more (none there).

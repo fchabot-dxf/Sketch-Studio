@@ -13,6 +13,7 @@ import { reorderOps, setOpsOn, opById, regionOf, CONTOUR_TYPE } from './operatio
 import { cutTypeById, STOCK_TYPE_ID, CUT_TYPES } from './shaper.js'; // TASK S2: a type's name; the Stock; TASK S3: the toolbar's buttons, one per type
 import { createOpList } from './op-list.js';                   // TASK 743: Prepare's operations list
 import { hold as holdPaths, retain as retainPaths, request as requestPaths, onChange as onPathsChange, isGenerating, hasResult, recalculate as recalculatePaths, forget as forgetPaths, generatedSigs, isUpToDate } from './op-paths.js'; // TASK 817: the paths generated in the background
+import { isTextEntryTarget } from '#ui/clipboard.js'; // TASK 1058: THE text-field rule of the history keys
 import { createToolRibbon } from '#ui/tool-ribbon.js'; // TASK S3: the operations toolbar is Design's shared tool ribbon, with Prepare's own buttons
 import { hintLabel, hintText, choiceId } from './param-hints.js'; // TASK S3: a toolbar button's name and tooltip are its cut type's entry in THE table
 import { loadBits, TOOL_TABLE_KEY } from './tool-table.js'; // TASK 842: the user's tool table (the card's Bit menu)
@@ -503,7 +504,7 @@ export function createPrepareStage({ getController, getMode, history, panelEl, c
   document.addEventListener('keydown', (e) => {
     const designController = getController();
     if (getMode() !== 'prepare' || !designController) return;
-    if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return; // let a text field undo its own text
+    if (isTextEntryTarget(e.target)) return; // let a text field undo its own text (TASK 1058: a checkbox is no text field)
     history.runKey(e);
   });
 

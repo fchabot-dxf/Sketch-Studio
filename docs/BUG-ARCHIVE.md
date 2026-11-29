@@ -4059,6 +4059,113 @@ An archive of bugs reported by the owner and bugs found by the advisor or worker
 - **Related:** BUG-470
 - **History:** found in task `1046` review -> fixed in task `1051`.
 
+### BUG-520
+- **Date / turn:** 2026-11-28 (found by the undo / redo audit, task `1057` F-1; fixed in task `1058` on the advisor's ruling: Undo during a drag cancels it)
+- **Reported by:** task `1057` audit (`docs/UNDO-AUDIT-1057.md` rows M-15, M-16, L-03-desktop)
+- **App(s) & host:** SketchStudio, Shaper, Pen Plotter, Trace (every host's Design tab, the Select tool)
+- **Report:** `ROW M-15 | ... | after the key: doc BEFORE (as before the gesture) U2 R1 tool select [drag joint] | after finishing: doc moved points 1 U2 R1 tool select [idle] | then Ctrl+Z: doc PRIOR (the previous finished step undone) U1 R2`; live `ROW L-03-desktop | ... | after the key BEFORE | after release OTHER (1 shapes 0 labels) | then Ctrl+Z EMPTY`.
+- **What was wrong:** Ctrl+Z / the footer Undo during a point or line-body drag undid the drag's own step but the drag went on; the release then committed the move with no undo step of its own (it rode on the previous step, so the next Ctrl+Z removed the line itself) and left a stale Redo entry (the mid-drag pose).
+- **Cause:** `packages/ui/input-manager.js` `TOOL_PENDING` had no entry for the Select tool, so `sketchHistory().undo` ran `state.undo()` with `state.drag` still set; the drag kept its `undoLen` (`selection-tools.js ensureDragUndo`), so its release took no new snapshot.
+- **Fix:** the ONE pending rule (TASK 1030 I-05): `TOOL_PENDING[select] = (state) => !!state.drag`. Undo with a drag in progress runs Esc's own cancel, `handleEscape` (advisor ruling: Undo during a drag = Esc exactly; declared in `TOOL_PENDING_CANCEL`, every other pending pick keeps `restartActiveTool`): `cancelPointDrag` restores and drops the drag's snapshot: back where it started, no step added or undone, Redo untouched; the next Undo undoes the previous finished step. Redo during a drag does nothing. A box selection is not a drag (F-7, not changed).
+- **Task id(s):** `1057` (found), `1058` (fixed)
+- **Fix merge sha:** open (`agents/undo-fix-1058`, awaiting merge)
+- **Guarding test file(s):** `tests/undo-fix-1058-node.test.js` (F-1: point and line-body drag, Ctrl+Z and the footer Undo), `tests/undo-fix-1058-live.test.js` (F-1 desktop: the real mouse held, Ctrl+Z)
+- **Status:** fixed
+- **Family:** `ui-input`
+- **Related:** BUG-521 (the same rule, the transform box)
+- **History:** found in task `1057` -> fixed in task `1058`.
+
+### BUG-521
+- **Date / turn:** 2026-11-28 (found by the undo / redo audit, task `1057` F-2; fixed in task `1058`)
+- **Reported by:** task `1057` audit (`docs/UNDO-AUDIT-1057.md` row M-20)
+- **App(s) & host:** SketchStudio, Shaper, Pen Plotter, Trace (a group's transform box)
+- **Report:** `ROW M-20 | Transform box: SCALE handle drag in progress, Ctrl+Z, released | ... | after the key: doc PRIOR (the previous finished step undone) U1 R1 tool select [drag transform]`: the Ctrl+Z dissolved the Group under the handle being dragged; the release was then refused.
+- **What was wrong:** Ctrl+Z / the footer Undo during a transform-box handle drag undid the PREVIOUS finished step; the gesture stayed live.
+- **Cause:** the same gap as BUG-520: no pending entry for the Select tool; a transform gesture records its step only at its release (`transform-box.js commitTransform`).
+- **Fix:** the same one rule as BUG-520 (`state.drag` is set during a transform drag too); Undo runs Esc's own cancel (`handleEscape` -> `cancelTransformGesture`): the group goes back and the selection stays, exactly as Esc.
+- **Task id(s):** `1057` (found), `1058` (fixed)
+- **Fix merge sha:** open (`agents/undo-fix-1058`, awaiting merge)
+- **Guarding test file(s):** `tests/undo-fix-1058-node.test.js` (F-2: scale handle, Ctrl+Z and the footer Undo)
+- **Status:** fixed
+- **Family:** `ui-input`
+- **Related:** BUG-520
+- **History:** found in task `1057` -> fixed in task `1058`.
+
+### BUG-522
+- **Date / turn:** 2026-11-28 (found by the undo / redo audit, task `1057` F-3; fixed in task `1058`)
+- **Reported by:** task `1057` audit (`docs/UNDO-AUDIT-1057.md` rows H-P11b, L-09)
+- **App(s) & host:** Pen Plotter (Toolpath and Export stages); then every host's Design tab and Shaper Prepare (the same rule)
+- **Report:** `ROW L-09 | Pen Plotter desktop, Toolpath stage: "Draw outline" checkbox clicked: [toolpath1:true] -> [toolpath1:false], focus INPUT[checkbox] | Ctrl+Z -> [toolpath1:false] (footer Undo enabled Redo disabled) | footer Undo -> [toolpath1:true]`.
+- **What was wrong:** after a click on a checkbox (or a range, a colour, any `<input>`) of the panel, Ctrl+Z did nothing until the focus moved; the footer Undo worked.
+- **Cause:** `apps/penplotter/src/history.js` `onKey`: `if (e.target.tagName === "INPUT") return;` skipped every input type, not only the text fields (a clicked checkbox keeps the focus in Chromium browsers).
+- **Fix:** that one check: an input whose type takes no text (`NO_TEXT_INPUTS`: checkbox, radio, range, color, button, submit, reset, file, image) no longer blocks the key; a text-entry field (text, number, ...) keeps the browser's own text undo. Then (owner ruling "keep it consistent") ONE helper, `packages/ui/clipboard.js isTextEntryTarget` (a text-like INPUT: text, search, url, tel, email, password, number; a TEXTAREA; an editable element), is THE rule of the history keys in all three handlers: `apps/penplotter/src/history.js onKey` (the `NO_TEXT_INPUTS` set removed), `packages/ui/input-manager.js` (the guard of the Design tab's keys: for Ctrl+Z / Ctrl+Y only; every other shortcut keeps the any-INPUT guard) and `apps/shaper/src/prepare-stage.js` (Prepare's key). `isTextEditingTarget`'s callers are unchanged (input-manager clipboard keys, app-footer Parameters key, Pen Plotter keyboard.js).
+- **Task id(s):** `1057` (found), `1058` (fixed)
+- **Fix merge sha:** open (`agents/undo-fix-1058`, awaiting merge)
+- **Guarding test file(s):** `tests/undo-fix-1058-node.test.js` (F-3: Pen Plotter Toolpath checkbox and number field, the shared Design tab's checkbox (Pen Plotter Design panel) and text field, Shaper Prepare's operations-list checkbox and a text field), `tests/undo-fix-1058-live.test.js` (F-3: a real click on Pen Plotter Design's Fill: None and on the Toolpath Draw outline checkbox, a real Ctrl+Z)
+- **Status:** fixed
+- **Family:** `ui-input`
+- **History:** found in task `1057` -> fixed in task `1058`.
+
+### BUG-523
+- **Date / turn:** 2026-11-28 (found by the undo / redo audit, task `1057` F-4; owner ruling 2026-11-28 "keep it consistent"; fixed in task `1058`)
+- **Reported by:** task `1057` audit (`docs/UNDO-AUDIT-1057.md` row L-08)
+- **App(s) & host:** Pen Plotter (Toolpath and Export stages)
+- **Report:** `ROW L-08 | ... | RELOAD: [toolpath1,toolpath2] footer Undo enabled Redo disabled | Ctrl+Z after reload [toolpath1]`, against the sketch: `ROW L-04-desktop | ... | footer Undo disabled Redo disabled | Ctrl+Z after reload: does nothing`.
+- **What was wrong:** Pen Plotter's Toolpath / Export undo history survived a page reload; the declared rule (`packages/ui/document-buffer-core.js`: the undo / redo history stays with the PAGE, a reload starts with an empty history) and the sketch's history say the opposite.
+- **Cause:** the Pen Plotter tab session (`apps/penplotter/src/design-canvas.js captureTabSession`: `history: captureHistorySession()`) was written WHOLE into the shared open-tabs working buffer (`document-buffer-core.js captureBufferSnapshot`: `hostSessions`), and the reload's restore put the stacks back.
+- **Fix:** the session's declared `stored(data)` hook (TASK 684: what of a tab's session the working buffer keeps across a reload): `storedTabSession` keeps the selection and drops `history`. A tab switch in the same page still keeps the stacks (the in-memory tab record holds the whole capture). The toolpaths themselves are the document's sidecar and come back exactly as before.
+- **Task id(s):** `1057` (found), `1058` (fixed)
+- **Fix merge sha:** open (`agents/undo-fix-1058`, awaiting merge)
+- **Guarding test file(s):** `tests/undo-fix-1058-node.test.js` (F-4: the toolpaths back exactly, the history empty, Ctrl+Z does nothing), `tests/undo-fix-1058-live.test.js` (F-4: a real reload, the footer Undo disabled)
+- **Status:** fixed
+- **Family:** `storage-lifecycle`
+- **History:** found in task `1057` (owner question) -> owner ruling 2026-11-28 -> fixed in task `1058`.
+
+### BUG-524
+- **Date / turn:** 2026-11-28 (found by the undo / redo audit, task `1057` F-5; fixed in task `1058`)
+- **Reported by:** task `1057` audit (`docs/UNDO-AUDIT-1057.md` rows U-102, M-38, M-38b)
+- **App(s) & host:** SketchStudio, Shaper, Pen Plotter, Trace (user groups)
+- **Report:** `ROW M-38b | ... | after the key: doc PRIOR (the previous finished step undone) U2 R1 tool select [idle] stale refs [enteredGroupId group-1]`.
+- **What was wrong:** undoing the Group while inside it left `state.enteredGroupId` naming the removed group (no visible effect measured; Esc cleared it).
+- **Cause:** `sketch-state.js _restoreSnapshot` restores `groups` but nothing checked the entered group; the history listener that drops stale state after a history change (`dropStaleHover`, TASK 1051) covered the hover only.
+- **Fix:** `packages/core/group-model.js leaveRemovedGroup(state)` (the group substrate owns the entered-group rule, next to `enteredGroup` / `stepOutOfGroup`): an entered group that no longer exists is left. It runs from the SAME history listener as `dropStaleHover` (`packages/ui/input-manager.js setupInput`), after every delete, undo and redo. A Redo that brings the group back does not re-enter it (entering is session UI, never an undo step).
+- **Task id(s):** `1057` (found), `1058` (fixed)
+- **Fix merge sha:** open (`agents/undo-fix-1058`, awaiting merge)
+- **Guarding test file(s):** `tests/undo-fix-1058-node.test.js` (F-5)
+- **Status:** fixed
+- **Family:** `ui-input`
+- **Related:** BUG-480 (the same listener)
+- **History:** found in task `1057` -> fixed in task `1058`.
+
+### BUG-525
+- **Date / turn:** 2026-11-28 (found by the undo / redo audit, task `1057` F-6; fixed in task `1058`)
+- **Reported by:** task `1057` audit (`docs/UNDO-AUDIT-1057.md` rows M-26, M-26b, M-27, M-27b)
+- **App(s) & host:** SketchStudio, Shaper, Pen Plotter, Trace (the Dimension tool's value box)
+- **Report:** `ROW M-27b | Dimension tool: placed, value box open (nothing typed), footer Undo, then Ctrl+Y at once | ... | end dimensions [{"name":"d1","value":61.857,"driven":false}]`; `ROW M-26 | ... Ctrl+Z | after the key: doc +cons [distance:d1] U4 R0 tool dim [focus input#dimInput]` (nothing).
+- **What was wrong:** with the value box of a just-placed dimension open, Ctrl+Z did nothing, while the footer Undo committed the placement (the press outside the box) and then undid it, so Ctrl+Y brought back a dimension never placed.
+- **Cause:** confirmed: the placement box opens in mode `'edit'` (`numeric-input-manager.js showEditInput`), and the box's Ctrl+Z (`setupListeners`, its `handleBoxUndoKey` call) gave an `onAtDefault` (the canvas Undo) only to the live modes; the Dimension tool's pending rule (`TOOL_PENDING`) did not count the open box (the placement's `__placing` is cleared when the box opens); the footer button's press is a press outside the box (`handleOutsidePress`), which places it first (TASK 723).
+- **Fix:** the box of a pending placement is pending: `placementBoxOpen()` (numeric-input-manager.js) joins the Dimension tool's `TOOL_PENDING`; the cancel of that placement is ONE function, `cancelPlacementBox()` (the removal Esc in the box did, moved out of `handleCancel`), run by the Dimension tool's branch of `input-manager.js cancelActiveWork` (Esc, Undo, another tool); `handleCancel` tells the canvas first (so its Undo sees the placement pending) and closes the box after; the box's Ctrl+Z at its opening value is the canvas Undo in mode `'edit'` too when a placement is pending; a press on the footer Undo (`history-control.js historyButtonAction`) does not place a pending dimension first. Result: Ctrl+Z and the footer Undo both cancel the placement (no step, nothing to redo, the tool stays); the next Undo undoes the previous step.
+- **Task id(s):** `1057` (found), `1058` (fixed)
+- **Fix merge sha:** open (`agents/undo-fix-1058`, awaiting merge)
+- **Guarding test file(s):** `tests/undo-fix-1058-node.test.js` (F-6: Ctrl+Z, the footer Undo, the footer Undo with 45 typed; Esc unchanged), `tests/undo-fix-1058-live.test.js` (F-6: SketchStudio desktop Ctrl+Z and footer click, Pen Plotter phone footer tap)
+- **Status:** fixed
+- **Family:** `ui-input`
+- **History:** found in task `1057` -> fixed in task `1058`.
+
+### BUG-526
+- **Date / turn:** 2026-11-28 (found in task `1058` while writing its phone live test; logged on the advisor's ruling, not fixed)
+- **Reported by:** task `1058` (`.evidence/1058/dbg-phone-ss.mjs`)
+- **App(s) & host:** SketchStudio (phone, 390x844 touch); Pen Plotter's Design tab with the same taps is NOT affected
+- **Report:** a free tilted line drawn by two taps (Line tool), then the Dimension tool, a tap on the line and a tap below it: the dimension is born a REFERENCE (the label reads `(8.669)` while it follows the finger, `.evidence/1058/bug526-sketchstudio-phone-tap1.png` md5 d082f07c1acb1e2f256f220c10d9f013) and no value box opens after the second tap (`{"d":true,"cls":"dim-input hidden","disp":"none","w":0,"labels":1,"shapes":1,"tool":"tool-dim"}`, `.evidence/1058/bug526-sketchstudio-phone.txt`; `.evidence/1058/bug526-sketchstudio-phone-tap2.png` md5 43568ed857b593f55a92fd0e16221d30). The same script on origin/main (task 1058's changes removed) printed the same line. In Pen Plotter's Design tab the same taps open the box (`{"d":true,"cls":"dim-input","disp":"block","w":205,"labels":0,...}`).
+- **What was wrong:** a dimension of a line that nothing constrains should be born driving, with its value box open (as on the desktop, and as in Pen Plotter on a phone).
+- **Cause:** open (not investigated). In the tap-1 screenshot the footer Undo also looks disabled after the line was drawn (not checked).
+- **Task id(s):** `1058` (found)
+- **Fix merge sha:** open
+- **Guarding test file(s):** none yet (`.evidence/1058/dbg-phone-ss.mjs` reproduces it)
+- **Status:** open
+- **Family:** `ui-input`
+- **History:** found in task `1058`.
+
 ---
 
 ## Family index
@@ -4078,11 +4185,11 @@ Entries in each family are listed in chronological date order (`MM-DD`, oldest f
 | `dimension-display` | BUG-130 (11-26), BUG-131 (11-26), BUG-132 (11-26), BUG-133 (11-26), BUG-225 (11-26) |
 | `stl-relief` | BUG-050 (11-19), BUG-058 (11-20), BUG-063 (11-21) |
 | `stock` | BUG-072 (11-23), BUG-080 (11-24), BUG-088 (11-25) |
-| `storage-lifecycle` | BUG-305 (11-27), BUG-306 (11-27), BUG-014 (11-15), BUG-015 (11-15), BUG-023 (11-16), BUG-372 (11-27) |
+| `storage-lifecycle` | BUG-305 (11-27), BUG-306 (11-27), BUG-014 (11-15), BUG-015 (11-15), BUG-023 (11-16), BUG-372 (11-27), BUG-523 (11-28) |
 | `sync` | BUG-001 (11-14), BUG-002 (11-14), BUG-012 (11-15), BUG-013 (11-15), BUG-036 (11-17), BUG-038 (11-17), BUG-065 (11-21), BUG-081 (11-24), BUG-082 (11-24) |
 | `tool-bypasses-constraint-manager` | BUG-074 (11-23) |
 | `toolpath-geometry` | BUG-032 (11-16), BUG-033 (11-16), BUG-044 (11-18), BUG-051 (11-19), BUG-054 (11-20), BUG-056 (11-20), BUG-061 (11-20), BUG-066 (11-21), BUG-067 (11-22), BUG-374 (11-27, open), BUG-400 (11-27) |
-| `ui-input` | BUG-003 (11-14), BUG-009 (11-15), BUG-010 (11-15), BUG-021 (11-16), BUG-027 (11-16), BUG-042 (11-18), BUG-045 (11-18), BUG-053 (11-20), BUG-093 (11-26), BUG-097 (11-26), BUG-100 (11-26), BUG-101 (11-26), BUG-102 (11-26), BUG-103 (11-26), BUG-104 (11-26), BUG-105 (11-26), BUG-110 (11-26), BUG-111 (11-26), BUG-112 (11-26), BUG-113 (11-26), BUG-115 (11-26), BUG-124 (11-26), BUG-125 (11-26), BUG-135 (11-26), BUG-140 (11-26), BUG-141 (11-26), BUG-142 (11-26), BUG-143 (11-26), BUG-144 (11-26), BUG-145 (11-26), BUG-147 (11-26), BUG-150 (11-26), BUG-151 (11-26), BUG-153 (11-26), BUG-161 (11-26), BUG-172 (11-26), BUG-174 (11-26), BUG-180 (11-26), BUG-182 (11-26), BUG-190 (11-26), BUG-194 (11-26), BUG-199 (11-26), BUG-200 (11-26), BUG-211 (11-27), BUG-214 (11-27), BUG-215 (11-27, open), BUG-216 (11-27, open), BUG-220 (11-26), BUG-221 (11-26), BUG-222 (11-26), BUG-223 (11-26), BUG-228 (11-26), BUG-307 (11-27), BUG-310 (11-27), BUG-312 (11-27), BUG-313 (11-27), BUG-314 (11-27), BUG-315 (11-27), BUG-316 (11-27), BUG-318 (11-27), BUG-319 (11-27), BUG-320 (11-27), BUG-321 (11-27), BUG-322 (11-27), BUG-323 (11-27), BUG-324 (11-27), BUG-325 (11-27), BUG-326 (11-27), BUG-327 (11-27), BUG-328 (11-27), BUG-329 (11-27), BUG-330 (11-27), BUG-331 (11-27), BUG-332 (11-27), BUG-333 (11-27), BUG-340 (11-27), BUG-351 (11-27), BUG-361 (11-27), BUG-370 (11-27), BUG-382 (11-27), BUG-390 (11-27), BUG-391 (11-27), BUG-392 (11-27), BUG-410 (11-27), BUG-430 (11-27), BUG-432 (11-27), BUG-434 (11-27), BUG-452 (11-27), BUG-441 (11-27), BUG-480 (11-28) |
+| `ui-input` | BUG-003 (11-14), BUG-009 (11-15), BUG-010 (11-15), BUG-021 (11-16), BUG-027 (11-16), BUG-042 (11-18), BUG-045 (11-18), BUG-053 (11-20), BUG-093 (11-26), BUG-097 (11-26), BUG-100 (11-26), BUG-101 (11-26), BUG-102 (11-26), BUG-103 (11-26), BUG-104 (11-26), BUG-105 (11-26), BUG-110 (11-26), BUG-111 (11-26), BUG-112 (11-26), BUG-113 (11-26), BUG-115 (11-26), BUG-124 (11-26), BUG-125 (11-26), BUG-135 (11-26), BUG-140 (11-26), BUG-141 (11-26), BUG-142 (11-26), BUG-143 (11-26), BUG-144 (11-26), BUG-145 (11-26), BUG-147 (11-26), BUG-150 (11-26), BUG-151 (11-26), BUG-153 (11-26), BUG-161 (11-26), BUG-172 (11-26), BUG-174 (11-26), BUG-180 (11-26), BUG-182 (11-26), BUG-190 (11-26), BUG-194 (11-26), BUG-199 (11-26), BUG-200 (11-26), BUG-211 (11-27), BUG-214 (11-27), BUG-215 (11-27, open), BUG-216 (11-27, open), BUG-220 (11-26), BUG-221 (11-26), BUG-222 (11-26), BUG-223 (11-26), BUG-228 (11-26), BUG-307 (11-27), BUG-310 (11-27), BUG-312 (11-27), BUG-313 (11-27), BUG-314 (11-27), BUG-315 (11-27), BUG-316 (11-27), BUG-318 (11-27), BUG-319 (11-27), BUG-320 (11-27), BUG-321 (11-27), BUG-322 (11-27), BUG-323 (11-27), BUG-324 (11-27), BUG-325 (11-27), BUG-326 (11-27), BUG-327 (11-27), BUG-328 (11-27), BUG-329 (11-27), BUG-330 (11-27), BUG-331 (11-27), BUG-332 (11-27), BUG-333 (11-27), BUG-340 (11-27), BUG-351 (11-27), BUG-361 (11-27), BUG-370 (11-27), BUG-382 (11-27), BUG-390 (11-27), BUG-391 (11-27), BUG-392 (11-27), BUG-410 (11-27), BUG-430 (11-27), BUG-432 (11-27), BUG-434 (11-27), BUG-452 (11-27), BUG-441 (11-27), BUG-480 (11-28), BUG-520 (11-28), BUG-521 (11-28), BUG-522 (11-28), BUG-524 (11-28), BUG-525 (11-28), BUG-526 (11-28, open) |
 | `import-svg` | BUG-302 (11-27), BUG-303 (11-27), BUG-304 (11-27) |
 | `units` | BUG-026 (11-16), BUG-029 (11-16), BUG-037 (11-17), BUG-039 (11-17), BUG-181 (11-26) |
 
@@ -4098,5 +4205,6 @@ Audit-only findings live in their dedicated audit documents rather than being du
 - [docs/FILES-AUDIT-1024.md](FILES-AUDIT-1024.md) — Files and documents audit (task `1024`: Save / Open / tabs / import / templates / export / file dialog; rows `F-01`..).
 - [docs/DESIGN-RUN-AUDIT-1016.md](DESIGN-RUN-AUDIT-1016.md), [docs/DESIGN-RUN-AUDIT-1017.md](DESIGN-RUN-AUDIT-1017.md) — Real-design audits, parts A-D (tasks `1016`, `1017`; rows `R1-*` / `R2-*`; fixes in tasks `1018`-`1021`; BUG-190..BUG-199 from task `1018`: R1-01, R1-02, R1-03, R1-05, R1-07, R1-12, R2-01, R2-03, R2-05, R2-13).
 - [docs/DRAWBOX-AUDIT-1026.md](DRAWBOX-AUDIT-1026.md) — Draw-box audit (task `1026`; every typed size input of the drawing and modify tools, `425` live cells, rows `B-01`..`B-19`; B-01..B-09, B-13, B-14, B-15, B-18, B-19 fixed in task `1028` as BUG-310..BUG-319).
+- [docs/UNDO-AUDIT-1057.md](UNDO-AUDIT-1057.md) — Undo / redo audit (task `1057`; 214 rows; findings F-1..F-7: F-1, F-2, F-3, F-4, F-5, F-6 fixed in task `1058` as BUG-520..BUG-525; F-7 open, a Fusion question).
 - `docs/SHAPE-MODEL-PLAN-1035.md` (branch `agents/shape-model-1035`) — Shape-model audit (task `1035`, plan only; appendix `N-1`..`N-7`: N-1, N-3, N-4, N-5, N-7 fixed in task `1036` as BUG-370..BUG-373 and BUG-375, with BUG-376 found there; N-6 open as BUG-374; N-2 belongs to task `1034`).
 - [docs/INTERRUPTS-AUDIT-1023.md](INTERRUPTS-AUDIT-1023.md) — Interruptions audit (task `1023`: every ribbon tool x Esc / tool switch / re-click / Ctrl+Z / Ctrl+Y / right-click / zoom / pan / panel click / Delete / blur / phone touch; findings `I-01`..`I-23`; I-01..I-06, I-08, I-09, I-12, I-15, I-17..I-19, I-21 fixed in task `1030` as BUG-320..BUG-333; I-07 fixed before it (task `1020`), I-20 / I-22 and the 3-point rectangle half of I-02 by task `1028`; the 1030 guards cover them).

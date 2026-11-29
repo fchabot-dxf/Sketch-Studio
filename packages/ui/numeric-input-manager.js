@@ -10,7 +10,7 @@ import SettingsManager, { docUnit, isPrecisionKey } from '#core/settings-manager
 import { basePer } from '#core/units.js';
 import { previewDimensionInput, quantityText, dimensionUnit, isDimension, evaluateBoxText } from '#core/parameters.js';
 import { createParameterCompletion } from '#ui/parameter-completion.js';
-import { undoRedoKeyAction } from '#ui/history-control.js';
+import { undoRedoKeyAction, historyButtonAction } from '#ui/history-control.js';
 import { dimLabelAt } from '#ui/hover-manager.js';
 import { findSnap } from '#ui/snap-detection.js';
 import { measureDimension } from '#core/constraint-verifier.js';
@@ -365,7 +365,9 @@ function setupListeners() {
                 handlePreview(0);
                 updateAssist({ complete: false });
             }
-        }, uiState.mode === 'edit' ? undefined : {
+        }, uiState.mode === 'edit' ? { // TASK 1058 (F-6): at its opening value, the box of a pending placement is the canvas Undo too (it cancels the placement)
+            onAtDefault: placementBoxOpen() ? () => handleCancel({ undo: true }) : null
+        } : {
             dirty: () => !!uiState.typed[0],
             onAtDefault: (!uiState.typed[0] && !uiState.undoneToDefault) ? () => handleCancel({ undo: true }) : null
         })) return;
@@ -911,6 +913,9 @@ function handleOutsidePress(e) {
     if (!field) return;
     if (e.button === 1) return; // the middle button pans the view (as the wheel zooms it): navigating is not working elsewhere, the box stays
     if (insideBox(e)) return;
+    // TASK 1058 (F-6): the footer Undo pressed while a placement is pending does what Ctrl+Z in the box does (its click runs the canvas Undo, which
+    // cancels the placement: no step): the press must not place the dimension first
+    if (placementBoxOpen() && historyButtonAction(e.target) === 'undo') return;
     const dim = clickedDimensionConstraint(e);
     if (uiState.mode !== 'edit') {
         if (!dim) return;
@@ -1075,26 +1080,42 @@ function showLiveBoxAgain() {
 }
 SettingsManager.subscribe((name) => { if (name === 'DOC_UNIT' || isPrecisionKey(name)) showLiveBoxAgain(); });
 
-// The box is closed by Esc, or by Ctrl+Z at its opening value ({ undo: true }, TASK 1030: input-manager runs the canvas Undo for it, which cancels the
-// pick and stays in the tool; Esc runs the canvas Esc).
-function handleCancel(detail = {}) {
-    if (uiState.mode === 'edit' && uiState.target && (uiState.target.__newlyPlaced || uiState.target.__restoredDimension)) {
-        if ((uiState.target.__newlyPlaced === true || uiState.target.__restoredDimension === true) && typeof uiState.target.__birthHistoryLength === 'number' && uiState.appState && uiState.appState.discardSnapshotAt) {
-            uiState.appState.discardSnapshotAt(uiState.target.__birthHistoryLength);
-        }
-        const state = uiState.appState;
-        if (uiState.target.__restoredDimension) {
-            uiState.target.dimensioned = false;
-            delete uiState.target.name;
-            delete uiState.target.__restoredDimension;
-        } else if (state && Array.isArray(state.constraints)) {
-            const idx = state.constraints.indexOf(uiState.target);
-            if (idx !== -1) state.constraints.splice(idx, 1);
-        }
-        uiState.target.__placing = false;
-        if (state && state.placingConstraint === uiState.target) state.placingConstraint = null;
+/** TASK 1058 (F-6): the box is open on a dimension the Dimension tool has just placed (or given back to an offset pair): its placement is still
+ *  PENDING. Esc or Undo takes it away with no undo step (cancelPlacementBox); input-manager's TOOL_PENDING reads it (the Dimension tool). */
+export function placementBoxOpen() {
+    const t = uiState.active && uiState.mode === 'edit' ? uiState.target : null;
+    return !!t && !!(t.__newlyPlaced || t.__restoredDimension);
+}
+
+/** The pending placement of the open box taken away (the dimension removed, or an offset pair's given back again; its birth step dropped) and the
+ *  box closed. Returns true when there was one. The Dimension tool's cancel runs it (input-manager.js cancelActiveWork: Esc, Undo, another tool). */
+export function cancelPlacementBox() {
+    if (!placementBoxOpen()) return false;
+    if ((uiState.target.__newlyPlaced === true || uiState.target.__restoredDimension === true) && typeof uiState.target.__birthHistoryLength === 'number' && uiState.appState && uiState.appState.discardSnapshotAt) {
+        uiState.appState.discardSnapshotAt(uiState.target.__birthHistoryLength);
     }
+    const state = uiState.appState;
+    if (uiState.target.__restoredDimension) {
+        uiState.target.dimensioned = false;
+        delete uiState.target.name;
+        delete uiState.target.__restoredDimension;
+    } else if (state && Array.isArray(state.constraints)) {
+        const idx = state.constraints.indexOf(uiState.target);
+        if (idx !== -1) state.constraints.splice(idx, 1);
+    }
+    uiState.target.__placing = false;
+    if (state && state.placingConstraint === uiState.target) state.placingConstraint = null;
+    hideInput();
+    return true;
+}
+
+// The box is closed by Esc, or by Ctrl+Z at its opening value ({ undo: true }, TASK 1030: input-manager runs the canvas Undo for it, which cancels the
+// pick and stays in the tool; Esc runs the canvas Esc). TASK 1058 (F-6): the canvas is told FIRST, while the box still holds a pending placement, so
+// its Undo sees the placement pending and cancels it (no step, as the footer Undo does). A box the canvas does not cancel (the Select tool's edit
+// box, a page not active) closes itself after, taking a pending placement away.
+function handleCancel(detail = {}) {
     window.dispatchEvent(new CustomEvent('liveDimensionCancelled', { detail }));
+    cancelPlacementBox();
     hideInput();
 }
 

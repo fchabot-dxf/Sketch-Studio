@@ -33,6 +33,13 @@ export function restoreTabSession(s) {
   state.selectedPenId = s ? s.selectedPenId : null;
   state.selectedShapeIds = new Set(s ? s.selectedShapeIds : []);
 }
+/** TASK 1058 (F-4, owner ruling "keep it consistent"): what the open-tabs working buffer keeps of a tab's session across a reload: the selection, NOT the
+ *  Toolpath / Export undo stacks. The undo history stays with the PAGE (document-buffer-core.js: a reload starts with an empty history, as the sketch's does);
+ *  a tab switch in the same page still keeps them (the in-memory tab record holds the whole capture). */
+export function storedTabSession(s) {
+  const { history, ...kept } = s;
+  return kept;
+}
 
 /**
  * The options createDocumentBuffer gets from Pen Plotter. TASK 474: the SAME restore runs after the initial restore and after Open / New /
@@ -51,7 +58,7 @@ export function plotterBufferOptions({ controller, canvas, refreshPanels = () =>
       if (hosts && hosts.penplotter) applyPlotterDoc(hosts.penplotter); else resetPlotterDoc();
       afterSidecar({ reason });
     },
-    session: { capture: captureTabSession, restore: (s) => { restoreTabSession(s); afterSession(); } }, // TASK 605: afterSession() = the page repaints with the tab's own selection
+    session: { capture: captureTabSession, restore: (s) => { restoreTabSession(s); afterSession(); }, stored: storedTabSession }, // TASK 605: afterSession() = the page repaints with the tab's own selection
     hostName: 'penplotter', getHostData: capturePlotterDoc, // TASK 451: doc size, pens, toolpaths, settings, styles ride in doc.hosts.penplotter
   };
 }

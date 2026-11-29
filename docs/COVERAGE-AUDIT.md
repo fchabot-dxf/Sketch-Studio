@@ -733,3 +733,33 @@ neither operand can satisfy it alone without worsening a driving constraint (the
 dimension, the rectangle's turn breaks its H / V), so the solve starts from the forced placement of the second pick (the rectangle top turned,
 creation-placement.js placeForCreation) and that solve collapses a rectangle side: refused (task 521). Follow-up: let the forced start be the
 operand whose turn keeps its own structural constraints.
+
+Fixed in task 1052 (BUG-471): see "The start of the solve (task 1052)" below.
+
+## The start of the solve (task 1052)
+
+When no placement satisfies a NEW constraint cleanly, the solve starts from the start it had before (the giving operand's placement, or the
+drawn pose; for H / V on ONE line, the drawn pose) when the solve can finish from it (createConstraint's own acceptance: no shape collapsed, the
+solve converged or left nothing newly unsatisfied); else from another start the placement knows, when the solve can finish from that one: the
+other operand's placement, or (H / V on one line, BUG-490) the line turned onto its axis with its body, as its Parallel to that axis is placed
+(creation-placement.js startTheSolveFinishes). A dimension's value edit keeps the giving operand's placement.
+
+Matrix before / after (origin/main 6432638b -> this task): `N/A=1516 NA-BUILD=163 NEW-10=2 NEW-12=1 NEW-6=1 PASS=2061` ->
+`N/A=1516 NA-BUILD=163 NEW-6=1 PASS=2064`. Every cell that changed was REFUSED and is ACCEPTED now (a per-cell dump of the verdict and of the
+geometry after each creation, `.evidence/1052/matrix-cells-{before,after}.tsv`: no accepted cell's geometry changed, no accepted cell is refused):
+
+* `parallel SR dimmed`: NEW-12 -> PASS (BUG-471; entry deleted).
+* `coincident LF shared`, `coincident CF shared`: NEW-10 -> PASS (the coincident onto the fillet arc; entry and its classification rule deleted).
+* `midpoint-line RF shared`, `midpoint-line AA shared`, `midpoint-arc RF shared`, `symmetric SF shared`: PASS (refused) -> PASS (accepted). Their
+  refusal read PASS because PlaneGCS, run from the DRAWN pose on the raw add, failed too (status 2, residual 4.7; residual 185.8; 20.0; 22.3 and
+  collapsed). The
+  accepted pose is a solution PlaneGCS confirms: no conflicting constraint, residual 9.4e-13 / 2.0e-13 / 5.3e-14 / 2.9e-14, nothing collapsed,
+  the DOF change equal to ours and to finite differences (`.evidence/1052/cells-*.jsonl`). The solutions move the drawing a lot (e.g. the
+  rectangle of `midpoint-line RF shared` 113.8 x 26.6 -> 20 x 3.9; the arcs of `midpoint-line AA shared` radius 20 -> 152), as the least-change
+  solve from the other operand's start lands.
+* `vertical-2pt SF shared`, `horizontal-2pt` cells: NA-BUILD before and after (no change of verdict).
+
+Properties (300 cases): 397 -> 366 refused; every op that changed was refused and is accepted now (34: H 9, V 11, parallel 4, collinear 3,
+pointOnLine 3, perpendicular 2, coincident 2; the first difference of every seed, `.evidence/1052/props-firstdiff.mjs`), each solved (no
+accepted op leaves a driving residual above 1e-3). I7 238/300 (was 242): the random sketches now hold more constraints, and their dimension edits
+hit the known N-F6 / F3 more often (N-F6 51, F3 11; unexplained 0); below the test's 80 % floor (240).

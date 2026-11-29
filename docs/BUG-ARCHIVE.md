@@ -3897,7 +3897,7 @@ An archive of bugs reported by the owner and bugs found by the advisor or worker
 - **Guarding test file(s):** `tests/fusion-oracle.test.js` (the 4 KNOWN cells fail loudly when they start agreeing)
 - **Status:** open
 - **Family:** `solver`
-- **History:** found in task `1045` (`.evidence/1045/eq-main.txt` vs `.evidence/1045/eq-after.txt`).
+- **History:** found in task `1045` (`.evidence/1045/eq-main.txt` vs `.evidence/1045/eq-after.txt`). Task `1052` checked: NOT the cause of BUG-471 / BUG-490 (those are refusals: the start of the solve when no placement is clean); here the Equal is accepted from a CLEAN placement whose body is the whole rectangle (`bodyOf` 'shape'). After task 1052 the 4 KNOWN cells still differ from Fusion (`tests/fusion-oracle.test.js` OK).
 
 ### BUG-441
 - **Date / turn:** 2026-11-27 (found in task `1045`)
@@ -3979,19 +3979,36 @@ An archive of bugs reported by the owner and bugs found by the advisor or worker
 - **History:** found in audit `1037` (`D-5`) -> fixed in task `1050`. Probe after: `P-04 verdict: SAME | construction 0 (Fusion 0) | constraints ["polygon"] (Fusion ["Polygon()"]) | points 7 lone 1 (Fusion 7 lone 1) | DOF 4 (Fusion model 4) | glyphs {"polygon":1}`; `P-04 delete the polygon constraint (the user's Delete on its glyph): DOF 14 (was 4) | ... (model without it: 14) | SAME`.
 
 ### BUG-471
-- **Date / turn:** 2026-11-28 (found in task `1050` by the coverage matrix, `docs/COVERAGE-AUDIT.md` NEW-12)
+- **Date / turn:** 2026-11-28 (found in task `1050` by the coverage matrix, `docs/COVERAGE-AUDIT.md` NEW-12; fixed in task `1052`, owner-approved 2026-11-28)
 - **Reported by:** task `1050` (the coverage matrix's PlaneGCS oracle, once the polygon side is the Polygon constraint's)
 - **App(s) & host:** SketchStudio, Shaper, Pen Plotter, Trace (the Parallel tool)
 - **Report:** `parallel SR dimmed refused-feasible`: Parallel between a polygon side and a rectangle's top, with a driving dimension from a polygon corner to a rectangle corner, is refused (`Parallel rejected: creates a conflict`) although the polygon can turn to satisfy it (PlaneGCS solves it).
 - **What was wrong:** a feasible Parallel is refused. Not new behaviour: origin/main 025e9d63 refuses it too (its PlaneGCS verdict was "infeasible" with the old radii + equals recipe).
-- **Cause:** read, not fixed: neither operand can satisfy it alone without worsening a driving constraint, so the solve starts from the forced placement of the second pick (the rectangle top turned, `creation-placement.js` `placeForCreation`), and that solve collapses a rectangle side: refused (task 521).
-- **Task id(s):** unknown (follow-up)
-- **Fix merge sha:** open
-- **Guarding test file(s):** `tests/coverage-matrix.test.js` (pinned as KNOWN NEW-12)
-- **Status:** open
+- **Cause:** `packages/core/creation-placement.js` `placeForCreation`: neither operand can satisfy the Parallel alone without worsening a driving constraint (the polygon's turn changes the corner-to-corner dimension, the rectangle's turn breaks its H / V), so the solve started from the giving operand's forced placement (the rectangle turned, `tryMotion(..., force)`), and the solve from there collapses a rectangle side: refused (task 521). The placement never asked whether the solve can finish from the start it chose, though it knew another start (the polygon turned, its rule kept, only the dimension left to repair).
+- **Fix:** ONE rule for the start of the solve when no placement satisfies a NEW constraint cleanly (`startTheSolveFinishes`, shared with BUG-490): the start it had before (the giving operand's placement, or the drawn pose) when the solve can finish from it (`solvesFrom`: createConstraint's own acceptance, no shape collapsed and the solve converged or left nothing newly unsatisfied), else the other operand's placement when the solve can finish from that one, else the start before. A dimension's value edit keeps the giving operand's placement (its solve is the staged `solveGivingWay`). Behaviour: only refusals become acceptances; the coverage matrix shows no accepted cell's geometry changed and the 300-case property run no accepted op's (`.evidence/1052`).
+- **Task id(s):** `1050` (found), `1052` (fixed)
+- **Fix merge sha:** open (`agents/refusals-1052`, awaiting merge)
+- **Guarding test file(s):** `tests/refusals-1052-node.test.js` (A: accepted, converged, the rectangle stays a rectangle, the polygon stays regular, the dimension holds, one undo step restores), `tests/coverage-matrix.test.js` (NEW-12 deleted from KNOWN: the cell is PASS)
+- **Status:** fixed
 - **Family:** `solver`
-- **Related:** BUG-470
-- **History:** found in task `1050`.
+- **Related:** BUG-470, BUG-490
+- **History:** found in task `1050` -> fixed in task `1052`. Fail-first (`.evidence/1052/failfirst-node.out`): `FAIL A: the Parallel is ACCEPTED, driving (was refused: "Parallel rejected: creates a conflict") msgs ["Sketch geometry over constrained"]`. Matrix `N/A=1516 NA-BUILD=163 NEW-10=2 NEW-12=1 NEW-6=1 PASS=2061` -> `N/A=1516 NA-BUILD=163 NEW-6=1 PASS=2064`.
+
+### BUG-490
+- **Date / turn:** 2026-11-28 (found in task `1049`; fixed in task `1052`, owner-approved 2026-11-28)
+- **Reported by:** task `1049` (the recipe change of the 3-Point Rectangle, BUG-461)
+- **App(s) & host:** SketchStudio, Shaper, Pen Plotter, Trace (the H/V tool on a side of a 3-Point Rectangle)
+- **Report:** Horizontal on side 2 of a FREE 3-point rectangle drawn at an angle (no other constraint added) is refused "Sketch geometry over constrained", with the old recipe (4 Perpendicular) and the new one (Perpendicular + 2 Parallel). Through the H/V tool (it picks H or V from the side's slope), side 2 is refused whenever the rectangle is drawn about 35 to 50 degrees off the axes (`.evidence/1052/probe-b-angles.mjs` on main: `rect at 40 deg, side 2: REFUSED`, `rect at 50 deg, side 2: REFUSED`).
+- **What was wrong:** the free 3-point rectangle has a rotation DOF (8 unknowns - 3 rows = DOF 5: translation 2, rotation, width, height), so H / V on any side is feasible (DOF 4: the rectangle turned). Fusion: no recording of this case (Fusion unmeasured); the DOF argument is above.
+- **Cause:** `packages/core/creation-placement.js` `placeForCreation`: H / V on the two ends of ONE line has no pair of bodies, so nothing was placed and the solve started from the drawn pose; from a side far off the axis the least-change solve shortens that side to a point instead of turning the rectangle (side 2 at -104 deg: its two ends met, `parallel` residual 1.57, not converged) and the creation is refused (task 521).
+- **Fix:** the start rule of BUG-471 (`startTheSolveFinishes`): the drawn pose first (Fusion's least change: a lone line, a polygon side keep exactly their old result), else the line turned onto its axis with its body, the way that line's PARALLEL to the axis (the built-in reference line, task 539) is placed (`lineAxisParallel` + `PLACE.parallel`): the rectangle turns rigidly, keeps its size, the side is H / V.
+- **Task id(s):** `1049` (found), `1052` (fixed)
+- **Fix merge sha:** open (`agents/refusals-1052`, awaiting merge)
+- **Guarding test file(s):** `tests/refusals-1052-node.test.js` (B: the H/V tool on side 2 of a rectangle at 50 deg (Horizontal) and 40 deg (Vertical) through the real Rectangle tool and clicks; the 1049 rectangle's Horizontal on side 2; DOF 5 -> 4; one undo step restores; C: H on the adjacent side and V on a 2-point rectangle's top still refused; a lone line's H unchanged), `tests/refusals-1052-live.test.js` (desktop 1280 x 800 + phone 390 x 844)
+- **Status:** fixed
+- **Family:** `solver`
+- **Related:** BUG-461 (the 3-Point Rectangle recipe, task 1049), BUG-471
+- **History:** found in task `1049` -> fixed in task `1052`. Fail-first (`.evidence/1052/failfirst-node.out`): `FAIL B 50 deg: the H/V tool's horizontal on side 2 is ACCEPTED, no notice (was "Sketch geometry over constrained"); notices ["Sketch geometry over constrained"]`. Screenshots `.evidence/1052/live-{before,after}-{desktop,phone}.png`.
 
 ---
 
@@ -4008,7 +4025,7 @@ Entries in each family are listed in chronological date order (`MM-DD`, oldest f
 | `layout-overlap` | BUG-006 (11-15), BUG-007 (11-15), BUG-017 (11-15), BUG-019 (11-16), BUG-020 (11-16), BUG-028 (11-16), BUG-030 (11-16), BUG-031 (11-16), BUG-040 (11-18), BUG-041 (11-18), BUG-055 (11-20), BUG-057 (11-20), BUG-070 (11-20), BUG-078 (11-23), BUG-083 (11-24), BUG-224 (11-26), BUG-226 (11-26) |
 | `notice-wording` | BUG-079 (11-24), BUG-090 (11-25), BUG-114 (11-26), BUG-227 (11-26), BUG-317 (11-27) |
 | `snap-not-applied` | BUG-073 (11-23), BUG-075 (11-23), BUG-136 (11-26, open), BUG-137 (11-26), BUG-138 (11-26), BUG-183 (11-26), BUG-193 (11-26), BUG-210 (11-27), BUG-212 (11-27), BUG-213 (11-27), BUG-311 (11-27), BUG-350 (11-27), BUG-352 (11-27), BUG-360 (11-27) |
-| `solver` | BUG-005 (11-15), BUG-008 (11-15), BUG-018 (11-15), BUG-046 (11-18), BUG-059 (11-20), BUG-060 (11-20), BUG-076 (11-23), BUG-091 (11-26), BUG-092 (11-26), BUG-094 (11-26), BUG-095 (11-26), BUG-096 (11-26), BUG-098 (11-26), BUG-099 (11-26), BUG-120 (11-26), BUG-121 (11-26), BUG-122 (11-26), BUG-123 (11-26), BUG-126 (11-26), BUG-134 (11-26), BUG-146 (11-26), BUG-152 (11-26), BUG-154 (11-26), BUG-160 (11-26), BUG-170 (11-26), BUG-171 (11-26), BUG-191 (11-26), BUG-192 (11-26), BUG-195 (11-26), BUG-196 (11-26), BUG-197 (11-26), BUG-198 (11-26), BUG-201 (11-26), BUG-373 (11-27), BUG-375 (11-27), BUG-380 (11-27), BUG-381 (11-27), BUG-383 (11-27), BUG-411 (11-27), BUG-431 (11-27), BUG-433 (11-27), BUG-450 (11-27), BUG-451 (11-27), BUG-440 (11-27, open), BUG-460 (11-27), BUG-461 (11-27), BUG-462 (11-27), BUG-470 (11-28), BUG-471 (11-28, open) |
+| `solver` | BUG-005 (11-15), BUG-008 (11-15), BUG-018 (11-15), BUG-046 (11-18), BUG-059 (11-20), BUG-060 (11-20), BUG-076 (11-23), BUG-091 (11-26), BUG-092 (11-26), BUG-094 (11-26), BUG-095 (11-26), BUG-096 (11-26), BUG-098 (11-26), BUG-099 (11-26), BUG-120 (11-26), BUG-121 (11-26), BUG-122 (11-26), BUG-123 (11-26), BUG-126 (11-26), BUG-134 (11-26), BUG-146 (11-26), BUG-152 (11-26), BUG-154 (11-26), BUG-160 (11-26), BUG-170 (11-26), BUG-171 (11-26), BUG-191 (11-26), BUG-192 (11-26), BUG-195 (11-26), BUG-196 (11-26), BUG-197 (11-26), BUG-198 (11-26), BUG-201 (11-26), BUG-373 (11-27), BUG-375 (11-27), BUG-380 (11-27), BUG-381 (11-27), BUG-383 (11-27), BUG-411 (11-27), BUG-431 (11-27), BUG-433 (11-27), BUG-450 (11-27), BUG-451 (11-27), BUG-440 (11-27, open), BUG-460 (11-27), BUG-461 (11-27), BUG-462 (11-27), BUG-470 (11-28), BUG-471 (11-28), BUG-490 (11-28) |
 | `dimension-display` | BUG-130 (11-26), BUG-131 (11-26), BUG-132 (11-26), BUG-133 (11-26), BUG-225 (11-26) |
 | `stl-relief` | BUG-050 (11-19), BUG-058 (11-20), BUG-063 (11-21) |
 | `stock` | BUG-072 (11-23), BUG-080 (11-24), BUG-088 (11-25) |

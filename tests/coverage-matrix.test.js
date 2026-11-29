@@ -96,9 +96,11 @@ ok('a diameter dimension is covered through Slot width (not a separate matrix ro
 // NEW findings (docs/COVERAGE-AUDIT.md). Each is required to have failing cells; its repro (matrix-findings.js) is expected to FAIL.
 const KNOWN = {
   'NEW-6': 'feasible tangent refused in the shared variant: equal concentric circles (lockTangentBranch locks external) and an arc centred on another arc rim (the nearest solve collapses it); the radius-must-change cells were fixed by tasks 515 and 523',
-  'NEW-10': 'coincident onto a fillet arc whose centre is shared with the other operand (LF / CF shared; SF shared passes since task 1050): feasible (PlaneGCS keeps the fillet arc at 83 degrees) but our solve collapses it (its two ends meet, 79 -> 0 degrees): refused (task 550: a zero-sweep arc is never accepted; before task 550 the collapse was accepted and the cell read PASS); solving to the non-collapsed pose is follow-up work, the same family as the feasible cells refused by task 521',
+  // NEW-10 (coincident onto a fillet arc sharing its centre with the other operand: feasible, refused by a collapsing solve) was deleted by task 1052:
+  // the creation placement starts the solve from a start it can finish from (creation-placement.js startTheSolveFinishes); LF / CF shared are accepted.
   // NEW-11 (fillet arc stored sweep=undefined) deleted in task 1009: applyFillet sets arcShape.sweep from creation orientation.
-  'NEW-12': 'parallel between a polygon side and a rectangle top that a dimension ties to it (SR dimmed): feasible (the polygon turns) but refused: neither operand can satisfy it alone without worsening a driving constraint, the forced start turns the rectangle top and that solve collapses a rectangle side (task 521). origin/main refused it too; its PlaneGCS verdict was infeasible with the old polygon recipe and is feasible with the Polygon constraint (task 1050)',
+  // NEW-12 (BUG-471: parallel between a polygon side and a rectangle top a dimension ties to it, SR dimmed: feasible, refused) was deleted by task
+  // 1052: the giving operand's start (the rectangle turned off its H / V) collapsed a side; the solve now starts from the polygon's (startTheSolveFinishes).
   // NEW-9 (coincident of a line end onto a rect corner that shares the line's other end, refused by a collapsing solve) was deleted by task 525:
   // the who-moves placement moves one operand and no matrix cell fails it any more.
 };

@@ -3897,7 +3897,7 @@ An archive of bugs reported by the owner and bugs found by the advisor or worker
 - **Guarding test file(s):** `tests/fusion-oracle.test.js` (the 4 KNOWN cells fail loudly when they start agreeing)
 - **Status:** open
 - **Family:** `solver`
-- **History:** found in task `1045` (`.evidence/1045/eq-main.txt` vs `.evidence/1045/eq-after.txt`).
+- **History:** found in task `1045` (`.evidence/1045/eq-main.txt` vs `.evidence/1045/eq-after.txt`). Task `1052` checked: NOT the cause of BUG-471 / BUG-490 (those are refusals: the start of the solve when no placement is clean); here the Equal is accepted from a CLEAN placement whose body is the whole rectangle (`bodyOf` 'shape'). After task 1052 the 4 KNOWN cells still differ from Fusion (`tests/fusion-oracle.test.js` OK).
 
 ### BUG-441
 - **Date / turn:** 2026-11-27 (found in task `1045`)
@@ -3979,19 +3979,192 @@ An archive of bugs reported by the owner and bugs found by the advisor or worker
 - **History:** found in audit `1037` (`D-5`) -> fixed in task `1050`. Probe after: `P-04 verdict: SAME | construction 0 (Fusion 0) | constraints ["polygon"] (Fusion ["Polygon()"]) | points 7 lone 1 (Fusion 7 lone 1) | DOF 4 (Fusion model 4) | glyphs {"polygon":1}`; `P-04 delete the polygon constraint (the user's Delete on its glyph): DOF 14 (was 4) | ... (model without it: 14) | SAME`.
 
 ### BUG-471
-- **Date / turn:** 2026-11-28 (found in task `1050` by the coverage matrix, `docs/COVERAGE-AUDIT.md` NEW-12)
+- **Date / turn:** 2026-11-28 (found in task `1050` by the coverage matrix, `docs/COVERAGE-AUDIT.md` NEW-12; fixed in task `1052`, owner-approved 2026-11-28)
 - **Reported by:** task `1050` (the coverage matrix's PlaneGCS oracle, once the polygon side is the Polygon constraint's)
 - **App(s) & host:** SketchStudio, Shaper, Pen Plotter, Trace (the Parallel tool)
 - **Report:** `parallel SR dimmed refused-feasible`: Parallel between a polygon side and a rectangle's top, with a driving dimension from a polygon corner to a rectangle corner, is refused (`Parallel rejected: creates a conflict`) although the polygon can turn to satisfy it (PlaneGCS solves it).
 - **What was wrong:** a feasible Parallel is refused. Not new behaviour: origin/main 025e9d63 refuses it too (its PlaneGCS verdict was "infeasible" with the old radii + equals recipe).
-- **Cause:** read, not fixed: neither operand can satisfy it alone without worsening a driving constraint, so the solve starts from the forced placement of the second pick (the rectangle top turned, `creation-placement.js` `placeForCreation`), and that solve collapses a rectangle side: refused (task 521).
-- **Task id(s):** unknown (follow-up)
+- **Cause:** `packages/core/creation-placement.js` `placeForCreation`: neither operand can satisfy the Parallel alone without worsening a driving constraint (the polygon's turn changes the corner-to-corner dimension, the rectangle's turn breaks its H / V), so the solve started from the giving operand's forced placement (the rectangle turned, `tryMotion(..., force)`), and the solve from there collapses a rectangle side: refused (task 521). The placement never asked whether the solve can finish from the start it chose, though it knew another start (the polygon turned, its rule kept, only the dimension left to repair).
+- **Fix:** ONE rule for the start of the solve when no placement satisfies a NEW constraint cleanly (`startTheSolveFinishes`, shared with BUG-490): the start it had before (the giving operand's placement, or the drawn pose) when the solve can finish from it (`solvesFrom`: createConstraint's own acceptance, no shape collapsed and the solve converged or left nothing newly unsatisfied), else the other operand's placement when the solve can finish from that one, else the start before. A dimension's value edit keeps the giving operand's placement (its solve is the staged `solveGivingWay`). Behaviour: only refusals become acceptances; the coverage matrix shows no accepted cell's geometry changed and the 300-case property run no accepted op's (`.evidence/1052`).
+- **Task id(s):** `1050` (found), `1052` (fixed)
+- **Fix merge sha:** open (`agents/refusals-1052`, awaiting merge)
+- **Guarding test file(s):** `tests/refusals-1052-node.test.js` (A: accepted, converged, the rectangle stays a rectangle, the polygon stays regular, the dimension holds, one undo step restores), `tests/coverage-matrix.test.js` (NEW-12 deleted from KNOWN: the cell is PASS)
+- **Status:** fixed
+- **Family:** `solver`
+- **Related:** BUG-470, BUG-490
+- **History:** found in task `1050` -> fixed in task `1052`. Fail-first (`.evidence/1052/failfirst-node.out`): `FAIL A: the Parallel is ACCEPTED, driving (was refused: "Parallel rejected: creates a conflict") msgs ["Sketch geometry over constrained"]`. Matrix `N/A=1516 NA-BUILD=163 NEW-10=2 NEW-12=1 NEW-6=1 PASS=2061` -> `N/A=1516 NA-BUILD=163 NEW-6=1 PASS=2064`.
+
+### BUG-490
+- **Date / turn:** 2026-11-28 (found in task `1049`; fixed in task `1052`, owner-approved 2026-11-28)
+- **Reported by:** task `1049` (the recipe change of the 3-Point Rectangle, BUG-461)
+- **App(s) & host:** SketchStudio, Shaper, Pen Plotter, Trace (the H/V tool on a side of a 3-Point Rectangle)
+- **Report:** Horizontal on side 2 of a FREE 3-point rectangle drawn at an angle (no other constraint added) is refused "Sketch geometry over constrained", with the old recipe (4 Perpendicular) and the new one (Perpendicular + 2 Parallel). Through the H/V tool (it picks H or V from the side's slope), side 2 is refused whenever the rectangle is drawn about 35 to 50 degrees off the axes (`.evidence/1052/probe-b-angles.mjs` on main: `rect at 40 deg, side 2: REFUSED`, `rect at 50 deg, side 2: REFUSED`).
+- **What was wrong:** the free 3-point rectangle has a rotation DOF (8 unknowns - 3 rows = DOF 5: translation 2, rotation, width, height), so H / V on any side is feasible (DOF 4: the rectangle turned). Fusion: no recording of this case (Fusion unmeasured); the DOF argument is above.
+- **Cause:** `packages/core/creation-placement.js` `placeForCreation`: H / V on the two ends of ONE line has no pair of bodies, so nothing was placed and the solve started from the drawn pose; from a side far off the axis the least-change solve shortens that side to a point instead of turning the rectangle (side 2 at -104 deg: its two ends met, `parallel` residual 1.57, not converged) and the creation is refused (task 521).
+- **Fix:** the start rule of BUG-471 (`startTheSolveFinishes`): the drawn pose first (Fusion's least change: a lone line, a polygon side keep exactly their old result), else the line turned onto its axis with its body, the way that line's PARALLEL to the axis (the built-in reference line, task 539) is placed (`lineAxisParallel` + `PLACE.parallel`): the rectangle turns rigidly, keeps its size, the side is H / V.
+- **Task id(s):** `1049` (found), `1052` (fixed)
+- **Fix merge sha:** open (`agents/refusals-1052`, awaiting merge)
+- **Guarding test file(s):** `tests/refusals-1052-node.test.js` (B: the H/V tool on side 2 of a rectangle at 50 deg (Horizontal) and 40 deg (Vertical) through the real Rectangle tool and clicks; the 1049 rectangle's Horizontal on side 2; DOF 5 -> 4; one undo step restores; C: H on the adjacent side and V on a 2-point rectangle's top still refused; a lone line's H unchanged), `tests/refusals-1052-live.test.js` (desktop 1280 x 800 + phone 390 x 844)
+- **Status:** fixed
+- **Family:** `solver`
+- **Related:** BUG-461 (the 3-Point Rectangle recipe, task 1049), BUG-471
+- **History:** found in task `1049` -> fixed in task `1052`. Fail-first (`.evidence/1052/failfirst-node.out`): `FAIL B 50 deg: the H/V tool's horizontal on side 2 is ACCEPTED, no notice (was "Sketch geometry over constrained"); notices ["Sketch geometry over constrained"]`. Screenshots `.evidence/1052/live-{before,after}-{desktop,phone}.png`.
+
+### BUG-491
+- **Date / turn:** 2026-11-28 (found in task `1052`; logged on the advisor's ruling, not fixed)
+- **Reported by:** task `1052` (`.evidence/1052/probe-a-main.txt`, then the standalone probe `.evidence/1052/probe-bug491.mjs`)
+- **App(s) & host:** SketchStudio, Shaper, Pen Plotter, Trace (the Parallel tool, and any caller of `ConstraintManager.createConstraint` with a Parallel)
+- **Report:** a REFUSED Parallel still changes the document: the second line's two joints are swapped. Probe (a 2-point rectangle's top, direction +x, and a LOCKED line from (140, 0) to (80, 10), about -x): `parallel(top, locked line) -> REFUSED ["Sketch geometry over constrained"] | locked line joints after ["j6_…","j5_…"]` (before `["j5_…","j6_…"]`), on origin/main and on `agents/refusals-1052` alike (`.evidence/1052/probe-bug491-{main,branch}.txt`). The same in the coverage matrix's `parallel SR dimmed` cell on main (`.evidence/1052/probe-a-main.txt`: the rectangle top read `Y 0.000` before, `Y 180.000` after `REFUSED`).
+- **What was wrong:** a refusal should leave the document exactly as it was. The swap reverses the line's direction (what an angle dimension's sector and the line's start / end read) although nothing was added.
+- **Cause:** read, not fixed: `packages/core/constraint-manager.js` `createConstraint` calls `alignParallelOrientation` (anti-parallel lines: swap the second shape's joints, and `reverseLineInAngleSectors` on the angle dimensions that name it) BEFORE the duplicate check, the math pre-check and the sandbox check, and no refusal path swaps it back.
+- **Not seen by the tests:** the coverage matrix's `docOf` comparison reads the document as unchanged (the probe: `document unchanged: true`), so `refusedCleanly` passes; property I5 compares joint positions only.
+- **Task id(s):** `1052` (found)
 - **Fix merge sha:** open
-- **Guarding test file(s):** `tests/coverage-matrix.test.js` (pinned as KNOWN NEW-12)
+- **Guarding test file(s):** none yet (`.evidence/1052/probe-bug491.mjs` reproduces it)
 - **Status:** open
 - **Family:** `solver`
+- **Related:** BUG-471
+- **History:** found in task `1052`.
+
+### BUG-492
+- **Date / turn:** 2026-11-28 (found in task `1054`; logged on the advisor's ruling, not fixed: its own task)
+- **Reported by:** task `1054` (the property run's I7, `tests/coverage-properties.test.js`; attributed there to N-F6)
+- **App(s) & host:** SketchStudio, Shaper, Pen Plotter, Trace (a dimension's value edit)
+- **Report:** a dimension edit (x0.9, then back) turns a polyline CORNER (two lines sharing a joint) inside out: the orientation signature's
+  `L:` entry changes sign. 52 of the 62 I7 failures on the task 1052 branch: `L (other dim) 42`, `L (angle) 10`
+  (`.evidence/1054/i7-kinds.mjs`, `.evidence/1054/i7-kinds-without-lock.txt`; e.g. seeds 7005 7023 7028 7031, and 7063 7074 for an angle).
+- **What was wrong:** the corner's side is free in an under-constrained polyline; the edit's solve passes it through straight and on.
+- **Cause:** open (not investigated).
+- **Task id(s):** `1054` (found)
+- **Fix merge sha:** open
+- **Guarding test file(s):** `tests/coverage-properties.test.js` (I7, attributed to N-F6)
+- **Status:** open
+- **Family:** `solver`
+- **Related:** BUG-490, BUG-471 (task 1052 made the random sketches keep more constraints, so I7 hits it more often)
+- **History:** found in task `1054`.
+
+### BUG-480
+- **Date / turn:** 2026-11-28 (found in task `1046` review; fixed in task `1051`, owner-approved 2026-11-28)
+- **Reported by:** task `1046` review
+- **App(s) & host:** SketchStudio, Shaper, Pen Plotter, Trace (every host's Design tab: the input layer is shared)
+- **Report:** hover a constraint glyph, press Delete (or pick it and delete): the constraint is gone but the geometry it bound stays lit until the next mouse move.
+- **What was wrong:** `state.hoveredConstraint` (and `hoveredShape` / `hoverOwner` / `hoveredJoint`) kept naming a constraint, shape or point the document no longer held after a Delete, an Undo or a Redo (an undo restores NEW objects, so the old hovered object is stale too); hover is only re-picked on a pointer move, so the renderer kept lighting `constraintTargets(hoveredConstraint)`. Only Clear sketch cleared hover (`delete-manager.js clearActiveSketch`).
+- **Cause:** nothing re-checked the hover against the document after it changed under a still pointer.
+- **Fix:** ONE rule in the one hover file: `packages/ui/hover-manager.js dropStaleHover(state)` drops a hovered constraint / shape / owner / joint that is no longer in the state (derived SharedPointCoincident and offset-relation glyphs live while their source does); `packages/ui/input-manager.js setupInput` runs it from `state.addHistoryListener`, which every delete (its undo group), undo and redo ends with. No copy elsewhere.
+- **Task id(s):** `1051`
+- **Fix merge sha:** open (`agents/hover-1051`, awaiting merge)
+- **Guarding test file(s):** `tests/hover-after-delete-1051-node.test.js` (glyph delete, selection delete, undo that removes the hovered constraint, shape delete + undo / redo, free-point delete + undo), `tests/hover-after-delete-1051-live.test.js` (desktop 1280x800 + phone 390: no lit geometry after the Delete, no mouse move)
+- **Status:** fixed
+- **Family:** `ui-input`
 - **Related:** BUG-470
-- **History:** found in task `1050`.
+- **History:** found in task `1046` review -> fixed in task `1051`.
+
+### BUG-520
+- **Date / turn:** 2026-11-28 (found by the undo / redo audit, task `1057` F-1; fixed in task `1058` on the advisor's ruling: Undo during a drag cancels it)
+- **Reported by:** task `1057` audit (`docs/UNDO-AUDIT-1057.md` rows M-15, M-16, L-03-desktop)
+- **App(s) & host:** SketchStudio, Shaper, Pen Plotter, Trace (every host's Design tab, the Select tool)
+- **Report:** `ROW M-15 | ... | after the key: doc BEFORE (as before the gesture) U2 R1 tool select [drag joint] | after finishing: doc moved points 1 U2 R1 tool select [idle] | then Ctrl+Z: doc PRIOR (the previous finished step undone) U1 R2`; live `ROW L-03-desktop | ... | after the key BEFORE | after release OTHER (1 shapes 0 labels) | then Ctrl+Z EMPTY`.
+- **What was wrong:** Ctrl+Z / the footer Undo during a point or line-body drag undid the drag's own step but the drag went on; the release then committed the move with no undo step of its own (it rode on the previous step, so the next Ctrl+Z removed the line itself) and left a stale Redo entry (the mid-drag pose).
+- **Cause:** `packages/ui/input-manager.js` `TOOL_PENDING` had no entry for the Select tool, so `sketchHistory().undo` ran `state.undo()` with `state.drag` still set; the drag kept its `undoLen` (`selection-tools.js ensureDragUndo`), so its release took no new snapshot.
+- **Fix:** the ONE pending rule (TASK 1030 I-05): `TOOL_PENDING[select] = (state) => !!state.drag`. Undo with a drag in progress runs Esc's own cancel, `handleEscape` (advisor ruling: Undo during a drag = Esc exactly; declared in `TOOL_PENDING_CANCEL`, every other pending pick keeps `restartActiveTool`): `cancelPointDrag` restores and drops the drag's snapshot: back where it started, no step added or undone, Redo untouched; the next Undo undoes the previous finished step. Redo during a drag does nothing. A box selection is not a drag (F-7, not changed).
+- **Task id(s):** `1057` (found), `1058` (fixed)
+- **Fix merge sha:** open (`agents/undo-fix-1058`, awaiting merge)
+- **Guarding test file(s):** `tests/undo-fix-1058-node.test.js` (F-1: point and line-body drag, Ctrl+Z and the footer Undo), `tests/undo-fix-1058-live.test.js` (F-1 desktop: the real mouse held, Ctrl+Z)
+- **Status:** fixed
+- **Family:** `ui-input`
+- **Related:** BUG-521 (the same rule, the transform box)
+- **History:** found in task `1057` -> fixed in task `1058`.
+
+### BUG-521
+- **Date / turn:** 2026-11-28 (found by the undo / redo audit, task `1057` F-2; fixed in task `1058`)
+- **Reported by:** task `1057` audit (`docs/UNDO-AUDIT-1057.md` row M-20)
+- **App(s) & host:** SketchStudio, Shaper, Pen Plotter, Trace (a group's transform box)
+- **Report:** `ROW M-20 | Transform box: SCALE handle drag in progress, Ctrl+Z, released | ... | after the key: doc PRIOR (the previous finished step undone) U1 R1 tool select [drag transform]`: the Ctrl+Z dissolved the Group under the handle being dragged; the release was then refused.
+- **What was wrong:** Ctrl+Z / the footer Undo during a transform-box handle drag undid the PREVIOUS finished step; the gesture stayed live.
+- **Cause:** the same gap as BUG-520: no pending entry for the Select tool; a transform gesture records its step only at its release (`transform-box.js commitTransform`).
+- **Fix:** the same one rule as BUG-520 (`state.drag` is set during a transform drag too); Undo runs Esc's own cancel (`handleEscape` -> `cancelTransformGesture`): the group goes back and the selection stays, exactly as Esc.
+- **Task id(s):** `1057` (found), `1058` (fixed)
+- **Fix merge sha:** open (`agents/undo-fix-1058`, awaiting merge)
+- **Guarding test file(s):** `tests/undo-fix-1058-node.test.js` (F-2: scale handle, Ctrl+Z and the footer Undo)
+- **Status:** fixed
+- **Family:** `ui-input`
+- **Related:** BUG-520
+- **History:** found in task `1057` -> fixed in task `1058`.
+
+### BUG-522
+- **Date / turn:** 2026-11-28 (found by the undo / redo audit, task `1057` F-3; fixed in task `1058`)
+- **Reported by:** task `1057` audit (`docs/UNDO-AUDIT-1057.md` rows H-P11b, L-09)
+- **App(s) & host:** Pen Plotter (Toolpath and Export stages); then every host's Design tab and Shaper Prepare (the same rule)
+- **Report:** `ROW L-09 | Pen Plotter desktop, Toolpath stage: "Draw outline" checkbox clicked: [toolpath1:true] -> [toolpath1:false], focus INPUT[checkbox] | Ctrl+Z -> [toolpath1:false] (footer Undo enabled Redo disabled) | footer Undo -> [toolpath1:true]`.
+- **What was wrong:** after a click on a checkbox (or a range, a colour, any `<input>`) of the panel, Ctrl+Z did nothing until the focus moved; the footer Undo worked.
+- **Cause:** `apps/penplotter/src/history.js` `onKey`: `if (e.target.tagName === "INPUT") return;` skipped every input type, not only the text fields (a clicked checkbox keeps the focus in Chromium browsers).
+- **Fix:** that one check: an input whose type takes no text (`NO_TEXT_INPUTS`: checkbox, radio, range, color, button, submit, reset, file, image) no longer blocks the key; a text-entry field (text, number, ...) keeps the browser's own text undo. Then (owner ruling "keep it consistent") ONE helper, `packages/ui/clipboard.js isTextEntryTarget` (a text-like INPUT: text, search, url, tel, email, password, number; a TEXTAREA; an editable element), is THE rule of the history keys in all three handlers: `apps/penplotter/src/history.js onKey` (the `NO_TEXT_INPUTS` set removed), `packages/ui/input-manager.js` (the guard of the Design tab's keys: for Ctrl+Z / Ctrl+Y only; every other shortcut keeps the any-INPUT guard) and `apps/shaper/src/prepare-stage.js` (Prepare's key). `isTextEditingTarget`'s callers are unchanged (input-manager clipboard keys, app-footer Parameters key, Pen Plotter keyboard.js).
+- **Task id(s):** `1057` (found), `1058` (fixed)
+- **Fix merge sha:** open (`agents/undo-fix-1058`, awaiting merge)
+- **Guarding test file(s):** `tests/undo-fix-1058-node.test.js` (F-3: Pen Plotter Toolpath checkbox and number field, the shared Design tab's checkbox (Pen Plotter Design panel) and text field, Shaper Prepare's operations-list checkbox and a text field), `tests/undo-fix-1058-live.test.js` (F-3: a real click on Pen Plotter Design's Fill: None and on the Toolpath Draw outline checkbox, a real Ctrl+Z)
+- **Status:** fixed
+- **Family:** `ui-input`
+- **History:** found in task `1057` -> fixed in task `1058`.
+
+### BUG-523
+- **Date / turn:** 2026-11-28 (found by the undo / redo audit, task `1057` F-4; owner ruling 2026-11-28 "keep it consistent"; fixed in task `1058`)
+- **Reported by:** task `1057` audit (`docs/UNDO-AUDIT-1057.md` row L-08)
+- **App(s) & host:** Pen Plotter (Toolpath and Export stages)
+- **Report:** `ROW L-08 | ... | RELOAD: [toolpath1,toolpath2] footer Undo enabled Redo disabled | Ctrl+Z after reload [toolpath1]`, against the sketch: `ROW L-04-desktop | ... | footer Undo disabled Redo disabled | Ctrl+Z after reload: does nothing`.
+- **What was wrong:** Pen Plotter's Toolpath / Export undo history survived a page reload; the declared rule (`packages/ui/document-buffer-core.js`: the undo / redo history stays with the PAGE, a reload starts with an empty history) and the sketch's history say the opposite.
+- **Cause:** the Pen Plotter tab session (`apps/penplotter/src/design-canvas.js captureTabSession`: `history: captureHistorySession()`) was written WHOLE into the shared open-tabs working buffer (`document-buffer-core.js captureBufferSnapshot`: `hostSessions`), and the reload's restore put the stacks back.
+- **Fix:** the session's declared `stored(data)` hook (TASK 684: what of a tab's session the working buffer keeps across a reload): `storedTabSession` keeps the selection and drops `history`. A tab switch in the same page still keeps the stacks (the in-memory tab record holds the whole capture). The toolpaths themselves are the document's sidecar and come back exactly as before.
+- **Task id(s):** `1057` (found), `1058` (fixed)
+- **Fix merge sha:** open (`agents/undo-fix-1058`, awaiting merge)
+- **Guarding test file(s):** `tests/undo-fix-1058-node.test.js` (F-4: the toolpaths back exactly, the history empty, Ctrl+Z does nothing), `tests/undo-fix-1058-live.test.js` (F-4: a real reload, the footer Undo disabled)
+- **Status:** fixed
+- **Family:** `storage-lifecycle`
+- **History:** found in task `1057` (owner question) -> owner ruling 2026-11-28 -> fixed in task `1058`.
+
+### BUG-524
+- **Date / turn:** 2026-11-28 (found by the undo / redo audit, task `1057` F-5; fixed in task `1058`)
+- **Reported by:** task `1057` audit (`docs/UNDO-AUDIT-1057.md` rows U-102, M-38, M-38b)
+- **App(s) & host:** SketchStudio, Shaper, Pen Plotter, Trace (user groups)
+- **Report:** `ROW M-38b | ... | after the key: doc PRIOR (the previous finished step undone) U2 R1 tool select [idle] stale refs [enteredGroupId group-1]`.
+- **What was wrong:** undoing the Group while inside it left `state.enteredGroupId` naming the removed group (no visible effect measured; Esc cleared it).
+- **Cause:** `sketch-state.js _restoreSnapshot` restores `groups` but nothing checked the entered group; the history listener that drops stale state after a history change (`dropStaleHover`, TASK 1051) covered the hover only.
+- **Fix:** `packages/core/group-model.js leaveRemovedGroup(state)` (the group substrate owns the entered-group rule, next to `enteredGroup` / `stepOutOfGroup`): an entered group that no longer exists is left. It runs from the SAME history listener as `dropStaleHover` (`packages/ui/input-manager.js setupInput`), after every delete, undo and redo. A Redo that brings the group back does not re-enter it (entering is session UI, never an undo step).
+- **Task id(s):** `1057` (found), `1058` (fixed)
+- **Fix merge sha:** open (`agents/undo-fix-1058`, awaiting merge)
+- **Guarding test file(s):** `tests/undo-fix-1058-node.test.js` (F-5)
+- **Status:** fixed
+- **Family:** `ui-input`
+- **Related:** BUG-480 (the same listener)
+- **History:** found in task `1057` -> fixed in task `1058`.
+
+### BUG-525
+- **Date / turn:** 2026-11-28 (found by the undo / redo audit, task `1057` F-6; fixed in task `1058`)
+- **Reported by:** task `1057` audit (`docs/UNDO-AUDIT-1057.md` rows M-26, M-26b, M-27, M-27b)
+- **App(s) & host:** SketchStudio, Shaper, Pen Plotter, Trace (the Dimension tool's value box)
+- **Report:** `ROW M-27b | Dimension tool: placed, value box open (nothing typed), footer Undo, then Ctrl+Y at once | ... | end dimensions [{"name":"d1","value":61.857,"driven":false}]`; `ROW M-26 | ... Ctrl+Z | after the key: doc +cons [distance:d1] U4 R0 tool dim [focus input#dimInput]` (nothing).
+- **What was wrong:** with the value box of a just-placed dimension open, Ctrl+Z did nothing, while the footer Undo committed the placement (the press outside the box) and then undid it, so Ctrl+Y brought back a dimension never placed.
+- **Cause:** confirmed: the placement box opens in mode `'edit'` (`numeric-input-manager.js showEditInput`), and the box's Ctrl+Z (`setupListeners`, its `handleBoxUndoKey` call) gave an `onAtDefault` (the canvas Undo) only to the live modes; the Dimension tool's pending rule (`TOOL_PENDING`) did not count the open box (the placement's `__placing` is cleared when the box opens); the footer button's press is a press outside the box (`handleOutsidePress`), which places it first (TASK 723).
+- **Fix:** the box of a pending placement is pending: `placementBoxOpen()` (numeric-input-manager.js) joins the Dimension tool's `TOOL_PENDING`; the cancel of that placement is ONE function, `cancelPlacementBox()` (the removal Esc in the box did, moved out of `handleCancel`), run by the Dimension tool's branch of `input-manager.js cancelActiveWork` (Esc, Undo, another tool); `handleCancel` tells the canvas first (so its Undo sees the placement pending) and closes the box after; the box's Ctrl+Z at its opening value is the canvas Undo in mode `'edit'` too when a placement is pending; a press on the footer Undo (`history-control.js historyButtonAction`) does not place a pending dimension first. Result: Ctrl+Z and the footer Undo both cancel the placement (no step, nothing to redo, the tool stays); the next Undo undoes the previous step.
+- **Task id(s):** `1057` (found), `1058` (fixed)
+- **Fix merge sha:** open (`agents/undo-fix-1058`, awaiting merge)
+- **Guarding test file(s):** `tests/undo-fix-1058-node.test.js` (F-6: Ctrl+Z, the footer Undo, the footer Undo with 45 typed; Esc unchanged), `tests/undo-fix-1058-live.test.js` (F-6: SketchStudio desktop Ctrl+Z and footer click, Pen Plotter phone footer tap)
+- **Status:** fixed
+- **Family:** `ui-input`
+- **History:** found in task `1057` -> fixed in task `1058`.
+
+### BUG-526
+- **Date / turn:** 2026-11-28 (found in task `1058` while writing its phone live test; logged on the advisor's ruling, not fixed)
+- **Reported by:** task `1058` (`.evidence/1058/dbg-phone-ss.mjs`)
+- **App(s) & host:** SketchStudio (phone, 390x844 touch); Pen Plotter's Design tab with the same taps is NOT affected
+- **Report:** a free tilted line drawn by two taps (Line tool), then the Dimension tool, a tap on the line and a tap below it: the dimension is born a REFERENCE (the label reads `(8.669)` while it follows the finger, `.evidence/1058/bug526-sketchstudio-phone-tap1.png` md5 d082f07c1acb1e2f256f220c10d9f013) and no value box opens after the second tap (`{"d":true,"cls":"dim-input hidden","disp":"none","w":0,"labels":1,"shapes":1,"tool":"tool-dim"}`, `.evidence/1058/bug526-sketchstudio-phone.txt`; `.evidence/1058/bug526-sketchstudio-phone-tap2.png` md5 43568ed857b593f55a92fd0e16221d30). The same script on origin/main (task 1058's changes removed) printed the same line. In Pen Plotter's Design tab the same taps open the box (`{"d":true,"cls":"dim-input","disp":"block","w":205,"labels":0,...}`).
+- **What was wrong:** a dimension of a line that nothing constrains should be born driving, with its value box open (as on the desktop, and as in Pen Plotter on a phone).
+- **Cause:** open (not investigated). In the tap-1 screenshot the footer Undo also looks disabled after the line was drawn (not checked).
+- **Task id(s):** `1058` (found)
+- **Fix merge sha:** open
+- **Guarding test file(s):** none yet (`.evidence/1058/dbg-phone-ss.mjs` reproduces it)
+- **Status:** open
+- **Family:** `ui-input`
+- **History:** found in task `1058`.
 
 ---
 
@@ -4008,15 +4181,15 @@ Entries in each family are listed in chronological date order (`MM-DD`, oldest f
 | `layout-overlap` | BUG-006 (11-15), BUG-007 (11-15), BUG-017 (11-15), BUG-019 (11-16), BUG-020 (11-16), BUG-028 (11-16), BUG-030 (11-16), BUG-031 (11-16), BUG-040 (11-18), BUG-041 (11-18), BUG-055 (11-20), BUG-057 (11-20), BUG-070 (11-20), BUG-078 (11-23), BUG-083 (11-24), BUG-224 (11-26), BUG-226 (11-26) |
 | `notice-wording` | BUG-079 (11-24), BUG-090 (11-25), BUG-114 (11-26), BUG-227 (11-26), BUG-317 (11-27) |
 | `snap-not-applied` | BUG-073 (11-23), BUG-075 (11-23), BUG-136 (11-26, open), BUG-137 (11-26), BUG-138 (11-26), BUG-183 (11-26), BUG-193 (11-26), BUG-210 (11-27), BUG-212 (11-27), BUG-213 (11-27), BUG-311 (11-27), BUG-350 (11-27), BUG-352 (11-27), BUG-360 (11-27) |
-| `solver` | BUG-005 (11-15), BUG-008 (11-15), BUG-018 (11-15), BUG-046 (11-18), BUG-059 (11-20), BUG-060 (11-20), BUG-076 (11-23), BUG-091 (11-26), BUG-092 (11-26), BUG-094 (11-26), BUG-095 (11-26), BUG-096 (11-26), BUG-098 (11-26), BUG-099 (11-26), BUG-120 (11-26), BUG-121 (11-26), BUG-122 (11-26), BUG-123 (11-26), BUG-126 (11-26), BUG-134 (11-26), BUG-146 (11-26), BUG-152 (11-26), BUG-154 (11-26), BUG-160 (11-26), BUG-170 (11-26), BUG-171 (11-26), BUG-191 (11-26), BUG-192 (11-26), BUG-195 (11-26), BUG-196 (11-26), BUG-197 (11-26), BUG-198 (11-26), BUG-201 (11-26), BUG-373 (11-27), BUG-375 (11-27), BUG-380 (11-27), BUG-381 (11-27), BUG-383 (11-27), BUG-411 (11-27), BUG-431 (11-27), BUG-433 (11-27), BUG-450 (11-27), BUG-451 (11-27), BUG-440 (11-27, open), BUG-460 (11-27), BUG-461 (11-27), BUG-462 (11-27), BUG-470 (11-28), BUG-471 (11-28, open) |
+| `solver` | BUG-005 (11-15), BUG-008 (11-15), BUG-018 (11-15), BUG-046 (11-18), BUG-059 (11-20), BUG-060 (11-20), BUG-076 (11-23), BUG-091 (11-26), BUG-092 (11-26), BUG-094 (11-26), BUG-095 (11-26), BUG-096 (11-26), BUG-098 (11-26), BUG-099 (11-26), BUG-120 (11-26), BUG-121 (11-26), BUG-122 (11-26), BUG-123 (11-26), BUG-126 (11-26), BUG-134 (11-26), BUG-146 (11-26), BUG-152 (11-26), BUG-154 (11-26), BUG-160 (11-26), BUG-170 (11-26), BUG-171 (11-26), BUG-191 (11-26), BUG-192 (11-26), BUG-195 (11-26), BUG-196 (11-26), BUG-197 (11-26), BUG-198 (11-26), BUG-201 (11-26), BUG-373 (11-27), BUG-375 (11-27), BUG-380 (11-27), BUG-381 (11-27), BUG-383 (11-27), BUG-411 (11-27), BUG-431 (11-27), BUG-433 (11-27), BUG-450 (11-27), BUG-451 (11-27), BUG-440 (11-27, open), BUG-460 (11-27), BUG-461 (11-27), BUG-462 (11-27), BUG-470 (11-28), BUG-471 (11-28), BUG-490 (11-28), BUG-491 (11-28, open), BUG-492 (11-28, open) |
 | `dimension-display` | BUG-130 (11-26), BUG-131 (11-26), BUG-132 (11-26), BUG-133 (11-26), BUG-225 (11-26) |
 | `stl-relief` | BUG-050 (11-19), BUG-058 (11-20), BUG-063 (11-21) |
 | `stock` | BUG-072 (11-23), BUG-080 (11-24), BUG-088 (11-25) |
-| `storage-lifecycle` | BUG-305 (11-27), BUG-306 (11-27), BUG-014 (11-15), BUG-015 (11-15), BUG-023 (11-16), BUG-372 (11-27) |
+| `storage-lifecycle` | BUG-305 (11-27), BUG-306 (11-27), BUG-014 (11-15), BUG-015 (11-15), BUG-023 (11-16), BUG-372 (11-27), BUG-523 (11-28) |
 | `sync` | BUG-001 (11-14), BUG-002 (11-14), BUG-012 (11-15), BUG-013 (11-15), BUG-036 (11-17), BUG-038 (11-17), BUG-065 (11-21), BUG-081 (11-24), BUG-082 (11-24) |
 | `tool-bypasses-constraint-manager` | BUG-074 (11-23) |
 | `toolpath-geometry` | BUG-032 (11-16), BUG-033 (11-16), BUG-044 (11-18), BUG-051 (11-19), BUG-054 (11-20), BUG-056 (11-20), BUG-061 (11-20), BUG-066 (11-21), BUG-067 (11-22), BUG-374 (11-27, open), BUG-400 (11-27) |
-| `ui-input` | BUG-003 (11-14), BUG-009 (11-15), BUG-010 (11-15), BUG-021 (11-16), BUG-027 (11-16), BUG-042 (11-18), BUG-045 (11-18), BUG-053 (11-20), BUG-093 (11-26), BUG-097 (11-26), BUG-100 (11-26), BUG-101 (11-26), BUG-102 (11-26), BUG-103 (11-26), BUG-104 (11-26), BUG-105 (11-26), BUG-110 (11-26), BUG-111 (11-26), BUG-112 (11-26), BUG-113 (11-26), BUG-115 (11-26), BUG-124 (11-26), BUG-125 (11-26), BUG-135 (11-26), BUG-140 (11-26), BUG-141 (11-26), BUG-142 (11-26), BUG-143 (11-26), BUG-144 (11-26), BUG-145 (11-26), BUG-147 (11-26), BUG-150 (11-26), BUG-151 (11-26), BUG-153 (11-26), BUG-161 (11-26), BUG-172 (11-26), BUG-174 (11-26), BUG-180 (11-26), BUG-182 (11-26), BUG-190 (11-26), BUG-194 (11-26), BUG-199 (11-26), BUG-200 (11-26), BUG-211 (11-27), BUG-214 (11-27), BUG-215 (11-27, open), BUG-216 (11-27, open), BUG-220 (11-26), BUG-221 (11-26), BUG-222 (11-26), BUG-223 (11-26), BUG-228 (11-26), BUG-307 (11-27), BUG-310 (11-27), BUG-312 (11-27), BUG-313 (11-27), BUG-314 (11-27), BUG-315 (11-27), BUG-316 (11-27), BUG-318 (11-27), BUG-319 (11-27), BUG-320 (11-27), BUG-321 (11-27), BUG-322 (11-27), BUG-323 (11-27), BUG-324 (11-27), BUG-325 (11-27), BUG-326 (11-27), BUG-327 (11-27), BUG-328 (11-27), BUG-329 (11-27), BUG-330 (11-27), BUG-331 (11-27), BUG-332 (11-27), BUG-333 (11-27), BUG-340 (11-27), BUG-351 (11-27), BUG-361 (11-27), BUG-370 (11-27), BUG-382 (11-27), BUG-390 (11-27), BUG-391 (11-27), BUG-392 (11-27), BUG-410 (11-27), BUG-430 (11-27), BUG-432 (11-27), BUG-434 (11-27), BUG-452 (11-27), BUG-441 (11-27) |
+| `ui-input` | BUG-003 (11-14), BUG-009 (11-15), BUG-010 (11-15), BUG-021 (11-16), BUG-027 (11-16), BUG-042 (11-18), BUG-045 (11-18), BUG-053 (11-20), BUG-093 (11-26), BUG-097 (11-26), BUG-100 (11-26), BUG-101 (11-26), BUG-102 (11-26), BUG-103 (11-26), BUG-104 (11-26), BUG-105 (11-26), BUG-110 (11-26), BUG-111 (11-26), BUG-112 (11-26), BUG-113 (11-26), BUG-115 (11-26), BUG-124 (11-26), BUG-125 (11-26), BUG-135 (11-26), BUG-140 (11-26), BUG-141 (11-26), BUG-142 (11-26), BUG-143 (11-26), BUG-144 (11-26), BUG-145 (11-26), BUG-147 (11-26), BUG-150 (11-26), BUG-151 (11-26), BUG-153 (11-26), BUG-161 (11-26), BUG-172 (11-26), BUG-174 (11-26), BUG-180 (11-26), BUG-182 (11-26), BUG-190 (11-26), BUG-194 (11-26), BUG-199 (11-26), BUG-200 (11-26), BUG-211 (11-27), BUG-214 (11-27), BUG-215 (11-27, open), BUG-216 (11-27, open), BUG-220 (11-26), BUG-221 (11-26), BUG-222 (11-26), BUG-223 (11-26), BUG-228 (11-26), BUG-307 (11-27), BUG-310 (11-27), BUG-312 (11-27), BUG-313 (11-27), BUG-314 (11-27), BUG-315 (11-27), BUG-316 (11-27), BUG-318 (11-27), BUG-319 (11-27), BUG-320 (11-27), BUG-321 (11-27), BUG-322 (11-27), BUG-323 (11-27), BUG-324 (11-27), BUG-325 (11-27), BUG-326 (11-27), BUG-327 (11-27), BUG-328 (11-27), BUG-329 (11-27), BUG-330 (11-27), BUG-331 (11-27), BUG-332 (11-27), BUG-333 (11-27), BUG-340 (11-27), BUG-351 (11-27), BUG-361 (11-27), BUG-370 (11-27), BUG-382 (11-27), BUG-390 (11-27), BUG-391 (11-27), BUG-392 (11-27), BUG-410 (11-27), BUG-430 (11-27), BUG-432 (11-27), BUG-434 (11-27), BUG-452 (11-27), BUG-441 (11-27), BUG-480 (11-28), BUG-520 (11-28), BUG-521 (11-28), BUG-522 (11-28), BUG-524 (11-28), BUG-525 (11-28), BUG-526 (11-28, open) |
 | `import-svg` | BUG-302 (11-27), BUG-303 (11-27), BUG-304 (11-27) |
 | `units` | BUG-026 (11-16), BUG-029 (11-16), BUG-037 (11-17), BUG-039 (11-17), BUG-181 (11-26) |
 
@@ -4032,5 +4205,6 @@ Audit-only findings live in their dedicated audit documents rather than being du
 - [docs/FILES-AUDIT-1024.md](FILES-AUDIT-1024.md) — Files and documents audit (task `1024`: Save / Open / tabs / import / templates / export / file dialog; rows `F-01`..).
 - [docs/DESIGN-RUN-AUDIT-1016.md](DESIGN-RUN-AUDIT-1016.md), [docs/DESIGN-RUN-AUDIT-1017.md](DESIGN-RUN-AUDIT-1017.md) — Real-design audits, parts A-D (tasks `1016`, `1017`; rows `R1-*` / `R2-*`; fixes in tasks `1018`-`1021`; BUG-190..BUG-199 from task `1018`: R1-01, R1-02, R1-03, R1-05, R1-07, R1-12, R2-01, R2-03, R2-05, R2-13).
 - [docs/DRAWBOX-AUDIT-1026.md](DRAWBOX-AUDIT-1026.md) — Draw-box audit (task `1026`; every typed size input of the drawing and modify tools, `425` live cells, rows `B-01`..`B-19`; B-01..B-09, B-13, B-14, B-15, B-18, B-19 fixed in task `1028` as BUG-310..BUG-319).
+- [docs/UNDO-AUDIT-1057.md](UNDO-AUDIT-1057.md) — Undo / redo audit (task `1057`; 214 rows; findings F-1..F-7: F-1, F-2, F-3, F-4, F-5, F-6 fixed in task `1058` as BUG-520..BUG-525; F-7 open, a Fusion question).
 - `docs/SHAPE-MODEL-PLAN-1035.md` (branch `agents/shape-model-1035`) — Shape-model audit (task `1035`, plan only; appendix `N-1`..`N-7`: N-1, N-3, N-4, N-5, N-7 fixed in task `1036` as BUG-370..BUG-373 and BUG-375, with BUG-376 found there; N-6 open as BUG-374; N-2 belongs to task `1034`).
 - [docs/INTERRUPTS-AUDIT-1023.md](INTERRUPTS-AUDIT-1023.md) — Interruptions audit (task `1023`: every ribbon tool x Esc / tool switch / re-click / Ctrl+Z / Ctrl+Y / right-click / zoom / pan / panel click / Delete / blur / phone touch; findings `I-01`..`I-23`; I-01..I-06, I-08, I-09, I-12, I-15, I-17..I-19, I-21 fixed in task `1030` as BUG-320..BUG-333; I-07 fixed before it (task `1020`), I-20 / I-22 and the 3-point rectangle half of I-02 by task `1028`; the 1030 guards cover them).

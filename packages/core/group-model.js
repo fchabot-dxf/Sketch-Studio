@@ -111,6 +111,12 @@ export function enteredGroup(state) {
   return id && ((state.groups || []).some((g) => g.id === id)) ? id : null;
 }
 
+// TASK 1058 (F-5): an entered group that no longer exists (an undo / redo removed it) is left: every level, since the removed entry held the
+// link to its parent. Run after every history change (input-manager setupInput's history listener, with the stale hover).
+export function leaveRemovedGroup(state) {
+  if (state && state.enteredGroupId && !enteredGroup(state)) leaveGroups(state);
+}
+
 // THE level rule (TASK 751): the group a Select-tool click on shape `shapeId` selects = the outermost group of the shape
 // BELOW the entered level. Nothing entered: its outermost group. Inside the entered group: the entered group's child that
 // holds the shape, or null when the shape is a direct member of the entered group (the click selects the curve itself).

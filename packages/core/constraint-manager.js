@@ -8,7 +8,7 @@ import { measureResidual, measureShapeSizes, findCollapsedShape, withIndefiniteA
 import { isPointLineDistance, arcSweepMidpoint } from './geometry.js';
 import { snapshotSolverState, restoreSolverState } from './solver/engine.js';
 import { placeForCreation as placeByTable, constraintOperands } from './creation-placement.js';
-import { reverseLineInAngleSectors } from './angle-sector.js';
+import { constraintType, registryTypesWith } from './constraint-registry.js'; // TASK 1056: the declared constraint types (parallel, polygon)
 import { symmetricImpossible, SYMMETRIC_FIXED_REASON } from './symmetric.js';
 import { curveRefusal } from './curve-kinds.js'; // TASK 762: a point held on a curve kind that cannot hold one
 import { textConstraintRefusal } from './text.js'; // TASK 845: only a text's anchor point takes a constraint
@@ -39,12 +39,14 @@ export function announceReference(c) {
 export const OVER_CONSTRAINED_TEXT = 'Sketch geometry over constrained';
 export function announceOverConstrained() { notify(OVER_CONSTRAINED_TEXT, 'overconstrained', 3000); }
 
-// Structural constraint types — cannot be driven, must be rejected on conflict
+// Structural constraint types — cannot be driven, must be rejected on conflict (TASK 1056: and every declared type whose entry says so,
+// #core/constraint-registry.js structural)
 const STRUCTURAL_TYPES = new Set([
     CONSTRAINT_TYPES.COINCIDENT, CONSTRAINT_TYPES.HORIZONTAL, CONSTRAINT_TYPES.VERTICAL,
-    CONSTRAINT_TYPES.PARALLEL, CONSTRAINT_TYPES.PERPENDICULAR, CONSTRAINT_TYPES.COLLINEAR,
+    CONSTRAINT_TYPES.PERPENDICULAR, CONSTRAINT_TYPES.COLLINEAR,
     CONSTRAINT_TYPES.TANGENT, CONSTRAINT_TYPES.POINT_ON_LINE, CONSTRAINT_TYPES.EQUAL,
-    CONSTRAINT_TYPES.MIDPOINT, CONSTRAINT_TYPES.SYMMETRIC
+    CONSTRAINT_TYPES.MIDPOINT, CONSTRAINT_TYPES.SYMMETRIC,
+    ...registryTypesWith('structural')
 ]);
 
 export class ConstraintManager {
@@ -175,10 +177,10 @@ export class ConstraintManager {
         // Normalize params
         const normalized = this.normalizeParams(type, params);
 
-        // Pre-process PARALLEL constraints to prevent flipping anti-parallel lines
-        if (type === CONSTRAINT_TYPES.PARALLEL && normalized.shapes && normalized.shapes.length === 2) {
-            this.alignParallelOrientation(state, normalized.shapes);
-        }
+        // TASK 1056: a declared type prepares its new constraint itself (#core/constraint-registry.js prepare: a PARALLEL turns an anti-parallel
+        // second line round, so the solver never flips it)
+        const declared = constraintType(type);
+        if (declared && declared.prepare) declared.prepare(state, normalized);
 
         // ANGLE: the solver's angle is the SIGNED counter-clockwise angle from line 1 to line 2, while a dimension measures the
         // unsigned interior angle. Store the pair in the order whose signed angle is the measured one, so the stored value is
@@ -335,11 +337,13 @@ export class ConstraintManager {
         for (let i = state.constraints.length - 1; i >= 0; i--) {
             const c = state.constraints[i];
             if (c.type !== type) continue;
-            // Heuristic match: compare keys
-            if (type === CONSTRAINT_TYPES.HORIZONTAL || type === CONSTRAINT_TYPES.VERTICAL || type === CONSTRAINT_TYPES.COINCIDENT) {
+            // Heuristic match: compare keys (TASK 1056: a declared type by its entry's duplicate test, #core/constraint-registry.js same)
+            if (declared) {
+                if (declared.same(c, normalized)) { created = c; break; }
+            } else if (type === CONSTRAINT_TYPES.HORIZONTAL || type === CONSTRAINT_TYPES.VERTICAL || type === CONSTRAINT_TYPES.COINCIDENT) {
                 const cSet = new Set(c.joints || []);
                 if ((normalized.joints || []).every(j => cSet.has(j))) { created = c; break; }
-            } else if (type === CONSTRAINT_TYPES.PARALLEL || type === CONSTRAINT_TYPES.PERPENDICULAR) {
+            } else if (type === CONSTRAINT_TYPES.PERPENDICULAR) {
                 const [a, b] = c.shapes || [];
                 const [x, y] = normalized.shapes || [];
                 if ((a === x && b === y) || (a === y && b === x)) { created = c; break; }
@@ -647,13 +651,14 @@ export class ConstraintManager {
         return false;
     }
 
-    /** Human-readable constraint name for notifications */
+    /** Human-readable constraint name for notifications (TASK 1056: a declared type's is its entry's label, #core/constraint-registry.js) */
     static _friendlyName(type) {
+        const declared = constraintType(type);
+        if (declared) return declared.label;
         const names = {
             [CONSTRAINT_TYPES.COINCIDENT]: 'Coincident',
             [CONSTRAINT_TYPES.HORIZONTAL]: 'Horizontal',
             [CONSTRAINT_TYPES.VERTICAL]: 'Vertical',
-            [CONSTRAINT_TYPES.PARALLEL]: 'Parallel',
             [CONSTRAINT_TYPES.PERPENDICULAR]: 'Perpendicular',
             [CONSTRAINT_TYPES.COLLINEAR]: 'Collinear',
             [CONSTRAINT_TYPES.TANGENT]: 'Tangent',
@@ -663,7 +668,6 @@ export class ConstraintManager {
             [CONSTRAINT_TYPES.ANGLE]: 'Angle',
             [CONSTRAINT_TYPES.MIDPOINT]: 'Midpoint',
             [CONSTRAINT_TYPES.SYMMETRIC]: 'Symmetric',
-            [CONSTRAINT_TYPES.POLYGON]: 'Polygon',
         };
         return names[type] || type;
     }
@@ -1108,12 +1112,14 @@ export class ConstraintManager {
     }
 
     static validateParams(type, params) {
+        // TASK 1056: a declared type's params test is its entry's (#core/constraint-registry.js validate; none: this path refuses the type)
+        const declared = constraintType(type);
+        if (declared) return declared.validate ? declared.validate(params) : false;
         switch (type) {
             case CONSTRAINT_TYPES.HORIZONTAL:
             case CONSTRAINT_TYPES.VERTICAL:
             case CONSTRAINT_TYPES.COINCIDENT:
                 return params.joints && Array.isArray(params.joints) && params.joints.length >= 2;
-            case CONSTRAINT_TYPES.PARALLEL:
             case CONSTRAINT_TYPES.PERPENDICULAR:
                 return params.shapes && Array.isArray(params.shapes) && params.shapes.length === 2;
             case CONSTRAINT_TYPES.POINT_ON_LINE:
@@ -1220,38 +1226,6 @@ export class ConstraintManager {
         if (!a || !b || !c || !d) return;
         const cross = (b.x - a.x) * (d.y - c.y) - (b.y - a.y) * (d.x - c.x);
         if (cross < 0) { const t = shapeIds[0]; shapeIds[0] = shapeIds[1]; shapeIds[1] = t; }
-    }
-
-    static alignParallelOrientation(state, shapeIds) {
-        try {
-            const s1 = state.shapes.find(s => s.id === shapeIds[0]);
-            const s2 = state.shapes.find(s => s.id === shapeIds[1]);
-            if (!s1 || !s2 || s1.type !== 'line' || s2.type !== 'line') return;
-
-            const j1a = state.joints.get(s1.joints[0]);
-            const j1b = state.joints.get(s1.joints[1]);
-            const j2a = state.joints.get(s2.joints[0]);
-            const j2b = state.joints.get(s2.joints[1]);
-
-            if (!j1a || !j1b || !j2a || !j2b) return;
-
-            const dx1 = j1b.x - j1a.x;
-            const dy1 = j1b.y - j1a.y;
-            const dx2 = j2b.x - j2a.x;
-            const dy2 = j2b.y - j2a.y;
-
-            // Dot product < 0 means vectors are roughly opposing (anti-parallel)
-            if (dx1 * dx2 + dy1 * dy2 < 0) {
-                dbg.log('constraints', '[ConstraintManager] Auto-aligning anti-parallel lines to prevent flip');
-                const temp = s2.joints[0];
-                s2.joints[0] = s2.joints[1];
-                s2.joints[1] = temp;
-                // the line now points the other way: an angle dimension on it keeps its sector (task 553)
-                reverseLineInAngleSectors(state.constraints, s2.id);
-            }
-        } catch (e) {
-            dbg.warn('constraints', '[ConstraintManager] Error aligning parallel lines:', e);
-        }
     }
 
     static normalizeParams(type, params) {

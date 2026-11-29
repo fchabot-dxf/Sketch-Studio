@@ -100,7 +100,7 @@ export function angleSectorUnderLabel(d1, d2, labelAngle) {
   return { value: (arc.end - arc.start) * 180 / Math.PI, sector: angleSectorFromArc(arc, d1, d2) };
 }
 
-// A line whose joints were swapped (constraint-manager alignParallelOrientation) points the other way: every DRIVING angle on it keeps
+// A line whose joints were swapped (#core/parallel.js alignParallelOrientation) points the other way: every DRIVING angle on it keeps
 // measuring the same sector by naming that line's other ray.
 export function reverseLineInAngleSectors(constraints, shapeId) {
   for (const c of constraints || []) {

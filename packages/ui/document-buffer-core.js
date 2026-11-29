@@ -22,7 +22,7 @@
 // active tab, unsaved Untitled tabs included. Each app shows ITS view of a document (its own sidecar, or its defaults when the document
 // has none) and passes every other app's through: the buffer keeps the WHOLE document (fullDoc: every app's sidecar) while an autosave still writes only
 // this app's sidecar (458). What stays per APP: the stage (each host's own MODE_KEY / STAGE_KEY), and each app's SESSION of a tab (hostSessions[app]:
-// Pen Plotter's toolpath undo + selection, Shaper's Prepare state, Trace's photo): written into the buffer under the app's own slot, the other
+// Pen Plotter's toolpath selection (its toolpath undo stays in the page, TASK 1058), Shaper's Prepare state, Trace's photo): written into the buffer under the app's own slot, the other
 // apps' slots passed through. The document's undo / redo history stays with the PAGE (in memory, not in the buffer: a reload starts with an
 // empty history, as a reload always did; an undo step is a whole-state snapshot of this app's state, which another app could not apply).
 //

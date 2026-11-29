@@ -24,6 +24,7 @@ import { isAutoDimName } from '#core/expression.js';
 import { isShapeLocked } from '#core/lock-state.js';
 import { SHARED_POINT_COINCIDENT, sharedPointCoincidents } from '#core/shared-point.js'; // TASK 1041: the SharedPointCoincident glyphs of the scene's shared points
 import { offsetRelations, offsetRelationCurves } from '#core/offset.js'; // TASK 1046: the offset RELATION glyphs (derived from the stored offset records)
+import { constraintType } from '#core/constraint-registry.js'; // TASK 1056: a declared type's glyph (its `glyph` facet: sheet id, anchor)
 
 // U3c: LENGTH dimension labels display in the document unit (base = world units = 1 mm). Angle labels stay degrees.
 // At DOC_UNIT='mm' + decimals 1, formatUnit(v,'mm',{decimals:1}) === v.toFixed(1) → byte-identical to the old label.
@@ -2192,6 +2193,38 @@ export function draw(joints, shapes, svg, active, snapTarget, constraints=[], se
   }
   
   // Draw a single constraint glyph (handles preview visuals when c.__isPreview is set)
+  // The glyph of a constraint on a pair of lines, drawn once (a parallel's each-shape glyph, a perpendicular's): at its explicit c.__pos (the
+  // each-shape layout gives every copy its own), else beside the midpoint of its first real (non-axis) line, offset along that line's normal.
+  // -> the spot (also stored as c.glyphPos), or null when the line is not drawn.
+  function lineNormalGlyphPos(c){
+    const s1 = opShapes.find(s => s.id === c.shapes.find(id => !isReferenceShapeId(id)));
+    if(!s1 || !s1.joints) return null;
+    const j1 = opJoints.get(s1.joints[0]), j2 = opJoints.get(s1.joints[1]);
+    if(!j1 || !j2) return null;
+    const mx = (j1.x + j2.x)/2, my = (j1.y + j2.y)/2;
+    const { nx, ny } = perpendicularNormal(j1, j2);
+    const offset = scale(GLYPH_OFFSET_PX);
+    let gx = mx + nx * offset, gy = my + ny * offset;
+    // Allow explicit placement via c.__pos
+    if(c.__pos){ gx = c.__pos.x; gy = c.__pos.y; }
+    const pos = { x: gx, y: gy };
+    try{ c.glyphPos = pos; }catch(_){ }
+    return pos;
+  }
+  // TASK 1056: where a DECLARED type's glyph sits (#core/constraint-registry.js glyph.anchor) -> the spot, or null (nothing to draw it beside)
+  const DECLARED_GLYPH_POS = {
+    eachShape: (c) => lineNormalGlyphPos(c),
+    // beside the point glyph.joint(c), in that point's glyph bucket (the smart layout: alone, up and right of the point like a point's glyph;
+    // fanned with the other glyphs of that point)
+    joint: (c, glyph) => {
+      const at = opJoints.get(glyph.joint(c));
+      if (!at) return null;
+      const smartPos = smartGlyphPosMap.get(c), offset = scale(GLYPH_OFFSET_PX);
+      return c.__pos ? { x: c.__pos.x, y: c.__pos.y } : (smartPos ? { x: smartPos.x, y: smartPos.y } : { x: at.x + offset, y: at.y - offset });
+    },
+  };
+  const declaredGlyph = (c) => { const e = c && constraintType(c.type); return e ? e.glyph : null; };
+
   function drawConstraintGlyph(svg, c, opts = {}){
     if (!show.glyphs) return; // TASK 725: the clean profile draws no glyph (and stamps no __visible)
     const preview = !!c.__isPreview || !!opts.isPreview;
@@ -2206,6 +2239,14 @@ export function draw(joints, shapes, svg, active, snapTarget, constraints=[], se
 
     // Enforce visibility: if the glyph should be hidden (e.g. unselected coincident), do not render it at all.
     if (!visible) { return; }
+
+    // TASK 1056: a declared type's glyph sits where its entry's anchor says (DECLARED_GLYPH_POS); its icon is the sheet glyph of its type
+    const declared = declaredGlyph(c);
+    if (declared) {
+      const pos = DECLARED_GLYPH_POS[declared.anchor](c, declared);
+      if (pos) drawUnifiedGlyph(c, pos.x, pos.y);
+      return;
+    }
     
 switch(c.type){
       case SHARED_POINT_COINCIDENT: // TASK 1041: drawn as a coincident at its joint (its spot comes from the joint's glyph bucket)
@@ -2264,24 +2305,11 @@ switch(c.type){
         break;
       }
 
-      case CONSTRAINT_TYPES.PARALLEL:
       case CONSTRAINT_TYPES.PERPENDICULAR: {
-        const s1 = opShapes.find(s => s.id === c.shapes.find(id => !isReferenceShapeId(id)));
-        if(!s1 || !s1.joints) return;
-        const j1 = opJoints.get(s1.joints[0]), j2 = opJoints.get(s1.joints[1]);
-        if(!j1 || !j2) return;
-        const mx = (j1.x + j2.x)/2, my = (j1.y + j2.y)/2;
-        const { nx, ny } = perpendicularNormal(j1, j2);
-        const offset = scale(GLYPH_OFFSET_PX);
-        let gx = mx + nx * offset, gy = my + ny * offset;
-        // Allow explicit placement via c.__pos
-        if(c.__pos){ gx = c.__pos.x; gy = c.__pos.y; }
-        const pos = { x: gx, y: gy };
-        try{ c.glyphPos = pos; }catch(_){ }
-        const isHovered = !preview && highlight.kind === 'constraint' && (highlight.id === c || (opts && opts.parent && highlight.id === opts.parent));
-        const isSelected = !preview && selectedConstraints && selectedConstraints.has(c);
-        // Parallel / Perpendicular: use helper to ensure consistent layering
-        drawUnifiedGlyph(c, pos.x, pos.y, c.type === CONSTRAINT_TYPES.PARALLEL ? 'icon-parallel' : 'icon-perpendicular');
+        const pos = lineNormalGlyphPos(c); // the one spot of a line-pair glyph (TASK 1056: a parallel's too)
+        if(!pos) return;
+        // Perpendicular: use helper to ensure consistent layering
+        drawUnifiedGlyph(c, pos.x, pos.y, 'icon-perpendicular');
         break;
       }
 
@@ -2434,17 +2462,6 @@ switch(c.type){
         break;
       }
 
-      case CONSTRAINT_TYPES.POLYGON: {
-        // TASK 1050: ONE glyph per polygon (Fusion shows one Polygon constraint), beside its centre: the centre's joint glyph bucket (the smart
-        // layout below: alone, up and right of the point like a point's glyph; fanned with the other glyphs of that point)
-        const centre = opJoints.get(c.joints && c.joints[0]);
-        if (!centre) return;
-        const smartPos = smartGlyphPosMap.get(c), offset = scale(GLYPH_OFFSET_PX);
-        const pos = c.__pos ? { x: c.__pos.x, y: c.__pos.y } : (smartPos ? { x: smartPos.x, y: smartPos.y } : { x: centre.x + offset, y: centre.y - offset });
-        drawUnifiedGlyph(c, pos.x, pos.y);
-        break;
-      }
-
       default: return;
     }
   }
@@ -2473,9 +2490,10 @@ switch(c.type){
       // 1. Joint-anchored constraints (Coincident, Point-on-Line, etc.)
       // Check if constraint is primarily attached to a single joint (or cluster)
       let primaryJoint = null;
+      const dg = declaredGlyph(c); // TASK 1056: a declared type's glyph (#core/constraint-registry.js)
       if ((c.type === CONSTRAINT_TYPES.COINCIDENT || c.type === SHARED_POINT_COINCIDENT) && c.joints && c.joints.length > 0) primaryJoint = c.joints[0];
       else if (c.type === CONSTRAINT_TYPES.POINT_ON_LINE && c.joint) primaryJoint = c.joint;
-      else if (c.type === CONSTRAINT_TYPES.POLYGON && c.joints && c.joints.length > 0) primaryJoint = c.joints[0]; // TASK 1050: the polygon's centre
+      else if (dg && dg.anchor === 'joint' && dg.joint(c)) primaryJoint = dg.joint(c); // TASK 1050: the polygon's centre (a declared 'joint' glyph)
       else if (c.joint) primaryJoint = c.joint; // Fallback for generic joint constraints
 
       if (primaryJoint) {
@@ -2658,14 +2676,15 @@ switch(c.type){
   for(const c of constraints){
     dimConstraintUnlessLit(c, (selectedConstraints && selectedConstraints.has(c)) || hoveredConstraint === c);
     if (isPatternConstraint(c)) { patternLabels(c); continue; }
+    const dg = declaredGlyph(c); // TASK 1056: a declared type's glyph anchor (#core/constraint-registry.js)
     if(c.type === CONSTRAINT_TYPES.COINCIDENT && c.joints && c.joints.length >= 2){
       const a = getClusterLeader(c.joints[0]);
       const b = getClusterLeader(c.joints[1]);
       // Default anchor (if not explicitly placed) will be computed dynamically in drawConstraintGlyph
       drawConstraintGlyph(svg, c);
-    } else if(c.type === CONSTRAINT_TYPES.MIDPOINT || c.type === CONSTRAINT_TYPES.POLYGON){
-      drawConstraintGlyph(svg, c); // TASK 1050: a polygon has ONE glyph, at its centre
-    } else if((c.type === CONSTRAINT_TYPES.PARALLEL || c.type === CONSTRAINT_TYPES.EQUAL || c.type === CONSTRAINT_TYPES.COLLINEAR) && c.shapes && c.shapes.length >= 2){
+    } else if(c.type === CONSTRAINT_TYPES.MIDPOINT || (dg && dg.anchor === 'joint')){
+      drawConstraintGlyph(svg, c); // TASK 1050: a polygon has ONE glyph, at its centre (a declared 'joint' glyph)
+    } else if(((dg && dg.anchor === 'eachShape') || c.type === CONSTRAINT_TYPES.EQUAL || c.type === CONSTRAINT_TYPES.COLLINEAR) && c.shapes && c.shapes.length >= 2){
       // Dual-glyph rendering for shape-pair constraints (parallel, equal, collinear)
       // Draw two glyphs - one attached to each shape involved in the parallel constraint
       const s1 = opShapes.find(s => s.id === c.shapes[0]);

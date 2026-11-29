@@ -18876,3 +18876,191 @@ The POLYGON built like Fusion 360: ONE declared Polygon constraint instead of N 
 - **Live** (one at a time, `node <file>`; the 53 the merge plan lists for polygon / glyph / delete / solver / template / pattern / mirror / offset / fillet / constraint + the 5 that draw a polygon; `.evidence/1050/live-runs.txt`): all exit 0 (the 3 above after their update). `polygon-1050-live`: desktop + phone `ONE constraint, the polygon`, `6 lines, no construction line`, `ONE polygon glyph ... ({"polygon":1}; was equal 20)`, `Delete on the glyph removes the polygon constraint ([])`, `the 6 lines stay (6)`. Screenshots `.evidence/1050/live-polygon{,-glyph,-glyph-selected,-glyph-deleted}-{desktop,phone}.png`, before (origin/main) `before-live-polygon-desktop-main025e9d63.png` (the dashed radii and the 20 equal marks).
 - **Gate:** `npm run gate:quick` on 3729e621 (origin/main 025e9d63 = the merge base, nothing to merge): `GATE tier=quick jobs=quick=22 files=692 pass=692 fail=0 elapsed=167s`, `PROFILES-LEFT 0`.
 
+
+## TURN 1051
+- **What:** a deleted (or undone) constraint no longer stays lit. `packages/ui/hover-manager.js dropStaleHover(state)` (the ONE place, the only file that modifies hover state) drops a hovered constraint / shape / owner / joint that the state no longer holds; `packages/ui/input-manager.js setupInput` runs it from `state.addHistoryListener` (every delete ends its undo group, every undo / redo notifies). Why not `delete-manager.js:400`: that is Clear sketch only, in core (cannot call the ui hover file), and does not cover a glyph / selection delete or undo / redo (undo restores new constraint objects, so the old hovered one went stale too).
+- **Behaviour changes for existing users:** only the bug: after a Delete / Undo / Redo the hover that named removed items is gone until the pointer moves; a hover that still names a live item is untouched. Nothing else.
+- **Callers:** no function removed.
+- **Tests:** NEW `tests/hover-after-delete-1051-node.test.js` (failed first with the listener off: `glyph delete: hoveredConstraint is null or a live constraint`), NEW `tests/hover-after-delete-1051-live.test.js` (failed first: `desktop: no geometry stays lit after the delete (no mouse move)`; passes desktop 1280x800 + phone 390; evidence `.evidence/1051/`). BUG-480 in docs/BUG-ARCHIVE.md.
+
+## TURN 1057
+UNDO / REDO AUDIT, every tool and every edit (AUDIT ONLY: no code in `packages/` or `apps/` changed; no BUG-ARCHIVE entries, audit rule). Owner-approved 2026-11-28.
+- **What:** `docs/UNDO-AUDIT-1057.md` (method, summary, ranked findings F-1..F-7, 2 owner questions, every row with its verbatim probe fields) and the probes
+  `tests/audits/undo-audit-1057-{kit.js,draw,constraints,modify,hosts,mid,tabs,live}.mjs` (outside the gate: `tests/audits/` is not in `scripts/gate.cjs --list`).
+  Node probes drive the real Design tab (tests/helpers/node-app.js: real clicks, keys, typed boxes, context-menu rows, footer buttons); the live probe drives
+  headless Edge (desktop 1280x800 keys, phone 390x844 footer taps; SketchStudio, Shaper, Trace, Pen Plotter).
+- **Per action:** ONE Ctrl+Z exact (deep compare of the document incl. the host's data), undos-to-before count, steps pushed, stale selection / hover /
+  entered-group refs, the solver (DOF, constrained points / shapes, unsatisfied, residual) after undo and redo, Ctrl+Y / Ctrl+Shift+Z / footer Undo /
+  Redo, save + reload (document, history lengths, what Ctrl+Z does after it). Mid-gesture rows: the document / stacks / tool in the gesture, after the key,
+  after finishing, and after the next Ctrl+Z / Ctrl+Y.
+- **Result:** 214 rows: 192 SAME, 13 DIFFERENT, 9 BUG (4 distinct bugs). Every finished action undoes and redoes exactly on every path, one step per action
+  (a Line chain = one per segment, TASK 549). Findings: F-1 Ctrl+Z during a point / body drag: the drag goes on, the release commits a move with no step of
+  its own, a stale Redo entry (node M-15/M-16, live L-03-desktop); F-2 Ctrl+Z during a transform handle drag undoes the previous step (the Group); F-3 Pen
+  Plotter Toolpath: Ctrl+Z dead while a checkbox has the focus (history.js:87; live L-09); F-4 Pen Plotter's Toolpath history survives a reload, the sketch
+  history never does (live L-08 vs L-04; document-buffer-core.js:26-27 declares the opposite); F-5 an undone Group leaves enteredGroupId stale; F-6 keys vs
+  footer diverge while a box / dialog / modal has the focus (Dimension value box: Ctrl+Z dead, footer commits + undoes, Ctrl+Y then brings back an unplaced
+  dimension); F-7 Ctrl+Z during a box selection undoes the previous step (Fusion?).
+- **Evidence (local, .evidence/1057/):** `draw.out constraints.out modify.out hosts.out mid.out tabs.out live.out`; screenshots `L-01-phone-drawn.png`
+  (md5 ab7b39df9ec2e2fd3005f6bc005e2f71) / `L-01-phone-undone.png` (ad23e5669b324746b831d37766463cef), `L-01-desktop-drawn.png` / `L-01-desktop-undone.png`.
+## TURN 1056
+ONE declared list of constraint types, phase 1 (owner-approved 2026-11-28): the survey, the design and a first slice (PARALLEL, POLYGON) in `docs/CONSTRAINT-REGISTRY-1056.md`. A pure refactor: no behaviour change.
+- **Why:** the Polygon constraint (task 1050) had to touch about ten places; DECLARE over hand-roll: a constraint type is ONE entry every consumer reads.
+- **Survey** (doc section 1): every consumer of every CONSTRAINT_TYPES value in packages/ and apps/ at 68a11ea3 (a raw file x type matrix with line numbers, `.evidence/1056/survey.cjs`), classified by the facet it needs (record, duplicate test, geometry, rows, operands, residual, transform, joint pairs, glyph, panel / notice label, structural, placement, relinks, DOF heuristic, cross-type rules) and its form: TEN separate type-keyed tables plus per-type switches.
+- **Design** (section 2): a type = ONE module exporting its entry (`#core/parallel.js PARALLEL_TYPE`, `#core/polygon.js POLYGON_TYPE`); `#core/constraint-registry.js` is the index (`constraintType`, `registryFacet`, `registryTypesWith`) and documents the entry shape; shared forms once in `#core/constraint-forms.js` (`sameUnorderedPair`, `shapeEndJoints`) and `#core/solver/grad.js` (`addGrad`). A switch asks the entry first (the type's case removed); a keyed table keeps its name and readers and spreads its declared rows from the registry (`Definitions.parallel` IS `PARALLEL_TYPE.solver`); the Design panel keeps its order slot and reads icon + label. Kept per type for now, with reasons (section 2c): the math pre-check (rules BETWEEN types), the DOF heuristic (shared rule families), creation placement (keyed by the fitted group; WHO_MOVES is generated), CONSTRAINT_COLORS (read by nothing), makers and tools.
+- **Slice** (section 3): parallel and polygon read the registry in createConstraint, hasConstraint, getConstrainedGeometry, the ConstraintManager (STRUCTURAL_TYPES, validateParams, the anti-parallel pre-step, the created lookup, _friendlyName), the verifier, the solver Definitions and the engine's operands, TRANSFORM_EFFECT, JOINT_PAIR_FORMS, fillet / delete-manager (filletKeepsSharp), creation-placement bodyOf (bodyJoints), CONSTRAINT_GLYPH, the Design panel, the renderer (glyph anchors 'eachShape' / 'joint'; the line-normal glyph spot is ONE helper perpendicular calls too). `ConstraintManager.alignParallelOrientation` moved to parallel.js (its only caller was the pre-step).
+- **Proof** (section 5; before = the untouched worktree at 68a11ea3, after = the slice; `.evidence/1056/before|after/`, run noise normalised by `.evidence/1056/norm.sh`): coverage matrix `TOTAL 3744 cells: N/A=1516  NA-BUILD=163  NEW-10=2  NEW-12=1  NEW-6=1  PASS=2061` before and after, the whole per-cell dump identical; coverage-properties output identical; `which-moves: 315 cells, 289 same as Fusion, 26 KNOWN differences`, `which-moves-graded: 2438 cells, 2029 same as Fusion, 409 KNOWN differences in 131 classes`, `drawings: 954 comparison rows, 818 same, 136 KNOWN differences` identical; `recipes-1049-node: all ok` identical (the 1037 parity probe is not on main). tests/coverage-matrix.test.js: the same lines, two `solver Definition '...' is reached` lines in another position (Definitions key order). The facet probe `.evidence/1056/probe-1056.mjs` (19 files: saves, glyph markup, panel rows, facets, rows, refusals, drag, fillet, undo, reload): all md5-identical; polygon-save a6c860f5dd40199198ae7606dbbd5c5e, parallel-save 86974f76cd12645a30c5ffc939f3a100, rect-slot-save 3043cc2854e2ea0a7b66aaac322d4a20 before = after. The old code's saves reloaded by the new code re-save byte-identical (the filleted one re-orders its fillet radius dimension's fields: main does the same).
+- **Phase 2 plan** (section 4): 2a perpendicular + collinear, 2b H / V / coincident, 2c equal / midpoint / pointOnLine / tangent, 2d symmetric / offset / patterns, 2e distance + angle (the dimension family), 2f cross-type (relations table, DOF rule families, placementKey, CONSTRAINT_COLORS, one label), est. +2650 / -2540 in all.
+- **Found, not fixed** (section 6): CONSTRAINT_COLORS unread; drawUnifiedGlyph's iconId / rotateDeg unread; two label tables disagree ('Point on Line' / 'Point on line'); a parallel's / perpendicular's record keeps the caller's shapes array; a filleted drawing's save is not byte-stable across a reload; the node-app polygon drag differed once on a cold start.
+- **Tests:** NEW `tests/constraint-registry-1056.test.js` (72 checks: the entries' facets, the tables read them, a source guard: any new reference to a declared type outside the kept reasons fails); `tests/harness/coverage/inventory.js` finds a declared type's Definition / structural flag in its entry.
+- **Behaviour changes for existing users:** none found (the oracles and the probe above).
+## TURN 1052
+Two FEASIBLE constraints were refused as over-constrained / a conflict (owner-approved 2026-11-28): BUG-471 (fixed), BUG-490 (new, fixed).
+- **The one cause** (`packages/core/creation-placement.js` `placeForCreation`): when no placement satisfies a new constraint cleanly, the solve
+  started from one pose without asking whether it can finish from there; from a pose far from the solution the least-change solve collapses a
+  side and the creation is refused (task 521), although a start the placement knows reaches a solution.
+  - A (BUG-471, matrix NEW-12): Parallel(polygon side, rectangle top) with a corner-to-corner dimension: neither operand's turn is clean, the giving
+    operand's forced start (the rectangle turned off its H / V) collapses a side. The polygon turned (its rule kept, only the dimension to repair)
+    is solved.
+  - B (BUG-490): H / V on ONE line had no placement at all (no pair of bodies): the solve from the drawn pose shortened side 2 of a free 3-point
+    rectangle to a point (`.evidence/1052/probe-b3.mjs`: its two ends met, the parallel residual 1.57, not converged). On main the H/V tool's
+    pick on side 2 is refused for rectangles drawn 35 to 50 deg off the axes (`.evidence/1052/probe-b-angles-main.txt`: `rect at 40 deg, side
+    2: REFUSED`, `rect at 50 deg, side 2: REFUSED`). Fusion: unmeasured (no recording); a free 3-point rectangle has DOF 5 (8 unknowns - 3 rows:
+    translation 2, rotation, width, height), so H / V on any side is feasible (DOF 4, the rectangle turned).
+  - C (BUG-440, check only): NOT the same cause: it is an ACCEPTED Equal from a CLEAN placement whose body is the whole rectangle (`bodyOf`
+    'shape'), no start choice; its 4 KNOWN Fusion cells still differ after this task (`tests/fusion-oracle.test.js` OK).
+- **The fix, ONE place** (`startTheSolveFinishes` + `solvesFrom`): the start it had before (the giving operand's placement, or the drawn pose)
+  when the solve can finish from it (createConstraint's own acceptance: no shape collapsed, the solve converged or left nothing newly
+  unsatisfied); else the other start the placement knows when the solve can finish from that one: the other operand's placement (A), or for H / V
+  on one line the line turned onto its axis with its body, the way its Parallel to the axis (the built-in reference line, task 539) is placed
+  (`lineAxisParallel` + `PLACE.parallel`) (B); else the start before. A dimension's value edit (the constraint is in the sketch already) keeps the
+  giving operand's placement (its solve is the staged `solveGivingWay`).
+- **Proof that only refusals changed:**
+  - matrix (`tests/coverage-matrix.test.js`): `N/A=1516 NA-BUILD=163 NEW-10=2 NEW-12=1 NEW-6=1 PASS=2061` -> `N/A=1516 NA-BUILD=163 NEW-6=1
+    PASS=2064`. A per-cell dump of the verdict and of the geometry after every creation (`.evidence/1052/matrix-cells-{before,after}.tsv`, md5
+    cb7b7e66268b6643aa02811e4e238463 / 65819a1adaff3aabd9e193df01ac512c): 7 cells changed, each refused -> accepted (`parallel SR dimmed` NEW-12,
+    `coincident LF/CF shared` NEW-10, and `midpoint-line RF shared`, `midpoint-line AA shared`, `midpoint-arc RF shared`, `symmetric SF shared`);
+    no accepted cell's geometry changed. The last 4 read "PASS (refused)" because PlaneGCS from the drawn pose failed too (`.evidence/1052/
+    cells-before.jsonl`: status 2 residual 4.7; residual 185.8; 20.0; 22.3 collapsed); their accepted pose is a PlaneGCS-confirmed solution
+    (`cells-after.jsonl`: conflicting 0, residual <= 9.4e-13, not collapsed, DOF delta = ours = finite differences). NEW-12 and NEW-10 deleted
+    from KNOWN (and their classification rules from matrix-run.js).
+  - properties (300 cases, `.evidence/1052/props-firstdiff.mjs`, the first difference of every seed): 34 ops refused -> accepted (V 11, H 9,
+    parallel 4, collinear 3, pointOnLine 3, perpendicular 2, coincident 2), 0 accepted ops changed, 0 accepted -> refused; every accepted op
+    leaves every driving residual <= 7.1e-4.
+  - Fusion oracle unchanged: `which-moves: 315 cells, 289 same`, `which-moves-graded: 2438 cells, 2029 same`, `drawings: 954 rows, 818 same`,
+    `fusion-oracle OK` (H / V on a polygon side keeps Fusion's least change: the drawn pose is tried first).
+- **Behaviour changes for existing users:** (1) the refusals above are accepted (the drawing may move a lot where the solve lands far, e.g.
+  `midpoint-line RF shared`: the rectangle 113.8 x 26.6 -> 20 x 3.9); (2) H / V on a side of a free 3-point rectangle (and any line whose drawn
+  pose the solve cannot finish from) turns its body rigidly; (3) cost: one more solve (up to 500 iterations) in the placement for every H / V
+  on one line not yet satisfied and for every two-body creation with no clean placement, in the sandbox check and the creation each. Nothing else.
+- **Open (asked):** `tests/coverage-properties.test.js` I7 floor: `238/300 pass; failures explained by N-F6:51 F3:11; unexplained 0` (was 242;
+  the floor is 80 % = 240): the random sketches keep 34 more constraints and their dimension edits hit the KNOWN N-F6 / F3 more often.
+- **Tests:** NEW `tests/refusals-1052-node.test.js` (A BUG-471 through the Parallel tool handler: accepted, converged, rectangle + regular polygon,
+  dimension holds, one undo step restores; B through the Rectangle tool's 3-Point row and the H/V tool: 50 deg -> H on side 2, 40 deg -> V on side
+  2, accepted with no notice, side H / V, same size, DOF 5 -> 4, one undo restores; the 1049 rectangle's H on side 2; C controls: H on the
+  adjacent side refused with the over-constrained notice, V on a 2-point rectangle's top refused, a lone free line's H unchanged (least change)).
+  Fail-first on main: `.evidence/1052/failfirst-node.out`. NEW `tests/refusals-1052-live.test.js` (desktop 1280 x 800 + phone 390 x 844).
+- **Gate / runs** (af6323d6, origin/main 6432638b already merged: up to date): `npm run gate:quick`: `GATE tier=quick jobs=quick=22 files=676
+  pass=676 fail=0 deferred=17 elapsed=154s` (another seat's gate:merge held the CPU lock); the 17 deferred files run directly
+  (`.evidence/1052/deferred-runs.txt`): 16 exit 0, `tests/coverage-properties.test.js` exit 1 (the I7 floor above). Live, one at a time
+  (`.evidence/1052/live-runs.txt`), the 20 constraint / rect / polygon / refusal tests the merge plan picks, all exit 0: refusals-1052-live,
+  recipes-1049-live, polygon-1050-live, polygon-tool-live, shared-corners-1045-live, constraint-refusals-871-live, rect-snap-constraint-867-live,
+  tangent-glyph-1038-live, coincident-868-live, transform-753-refusals-live, arc-snap-constraint-live, constraint-glyph-menu-live,
+  direction-777-live, direction-777-phone-live, keyhole-constraint-highlight-820-live, midpoint-arc-875-live, midpoint-snap-glyph-preview-live,
+  rect-menu-desktop / landscape / portrait-live. Screenshots `.evidence/1052/live-{before,after}-{desktop,phone}.png` (md5 9fd5ebb4…, e9bc7f69…,
+  b2f20177…, 5ecb315e…): the tilted rectangle before, the same rectangle turned upright with the H glyph on its top side after.
+- **Advisor rulings after the Fusion measurement** (the advisor's files `.evidence/1052/fusion1052-result.json` md5 8b8914d8c0c24d1a743bae759dde7ba6,
+  `fusion1052-result-AA.json` md5 24bc088dc167c467fe0203c1c44da1c2: Fusion ACCEPTS all 6 cases, its poses differ from ours: owner's call). The 4
+  flips stay accepted; the matrix trusts Fusion where it is measured, in ONE place: `tests/harness/coverage/matrix-run.js` `FUSION_MEASURED`
+  replaces the drawn-pose PlaneGCS verdict of a refused cell (593d26ef). Checked on main's placement: `PASS=2057 UNCLASSIFIED=7`, the 7 cells
+  `refused-feasible` (`.evidence/1052/matrix-guard-on-main.out`). Gate on 593d26ef (origin/main up to date): `GATE tier=quick jobs=quick=22
+  files=676 pass=676 fail=0 deferred=17 elapsed=157s`; the 17 deferred run directly: 16 exit 0, coverage-properties exit 1 (I7 238/300).
+
+## TURN 1054
+N-F6 (a dimension edit flips an orientation) so I7 clears its 80 % floor. STOPPED: asked (nothing committed in packages/).
+- **What I7's failures are** (`.evidence/1054/i7-kinds.mjs`, 62 failing cases on the 1052 branch): `L (other dim) 42`, `L (angle) 10` (a polyline
+  CORNER flips: two lines sharing a joint), `A (other dim) 5` (an arc's start / end cross: the harness's arcs carry no stored sweep, `L.arc`
+  without `sweep`; every app tool stores one), `T 4` (a line-circle tangent's circle crosses the line), `AL 1`. The tangent / arc lock can clear
+  at most the T and A ones.
+- **Fusion keeps the tangent side** (drags, not dimension edits: Fusion unmeasured for an edit): `.evidence/1054/fusion-tangent-side.mjs` on
+  `tests/fixtures/fusion-oracle/drag-fusion.json`: `Fusion 2706.1.17: line-circle tangent drags: side kept 36, flipped 0`.
+- **Tried: the line tangent's side lock** (`.evidence/1054/tangent-side-lock.diff`, md5 8136639714aad69dc45a1c02760878eb, NOT committed):
+  `lockTangentBranch` records `side` = +1 / -1 for a line - circle / arc tangent (not a shared-end fillet), persisted by constraints.js, read by
+  engine.js / definitions.js (row side * s - r instead of |s| - r), flipped where a line is reversed (alignParallelOrientation). Results: I7
+  `243/300 pass; failures explained by N-F6:47 F3:10` (T flips gone), fusion-oracle unchanged (`289 same`, `2029 same`, `818 same`), matrix
+  unchanged (`PASS=2064`). BUT 6 property ops that were ACCEPTED are now REFUSED (`.evidence/1054/new-refusals.txt`: the sandbox's 3 x 20
+  iterations end at residual 0.0038 / 0.020 (slow), 3.5 / 5.2 / 81.6 (stuck or infeasible on that side), 1.2e-8 (a collapse)); before, each
+  was accepted by carrying a circle to the other side of its line (`.evidence/1054/op-sides.mjs` on the 1052 build). Clearing the slow ones
+  needs the sandbox's budget (more than the lock): the stop condition. The N-F6 KNOWN repro also passes with the lock (its tangent drawing
+  changes), so `prop-findings.js` N-F6 would need a new repro of the remaining corner flips.
+- **Advisor rulings on TURN 1054:** the tangent side lock is NOT landed (recorded in docs/COVERAGE-AUDIT.md "I7 and N-F6 (task 1054)" with the
+  diff's md5); the I7 floor re-baselined 80 % -> 79 % in the one threshold line of tests/coverage-properties.test.js (the advisor's decision,
+  said in its comment); BUG-492 (open) added: a dimension edit turns a polyline corner inside out, 52 of the 62 I7 failures.
+  `coverage-properties: passed` (`I7 ... 238/300 pass; failures explained by N-F6:51 F3:11; unexplained 0`, `.evidence/1052/props-final.out`).
+
+## TURN 1058
+Undo fixes from the undo / redo audit (task 1057, docs/UNDO-AUDIT-1057.md): F-1, F-2, F-3, F-5, F-6, and F-4 (owner ruling 2026-11-28 "keep it
+consistent", added as item 6). BUG-520..BUG-525. Branch `agents/undo-fix-1058`.
+- **F-1 / F-2 (BUG-520, BUG-521)**: the ONE pending rule (TASK 1030 I-05, `packages/ui/input-manager.js TOOL_PENDING`) gets the Select tool:
+  `(state) => !!state.drag`. Undo during a point / body / transform-handle drag runs `restartActiveTool` -> `cancelActiveWork`
+  (`cancelPointDrag` / `cancelTransformGesture`, what Esc runs): back where it started, no step added or undone, no stale Redo. Redo during a
+  drag does nothing. A box selection is no drag (F-7 untouched: M-19 unchanged).
+- **F-3 (BUG-522)**: `apps/penplotter/src/history.js onKey`: only a text-entry input keeps the browser's own undo (`NO_TEXT_INPUTS`: checkbox,
+  radio, range, color, button, submit, reset, file, image no longer block Ctrl+Z). The sketch side (`packages/ui/input-manager.js:1319`) and
+  Shaper Prepare (`apps/shaper/src/prepare-stage.js:506`) still skip EVERY input: they now differ from Pen Plotter; the only shared helper,
+  `isTextEditingTarget` (`packages/ui/clipboard.js:60`), answers true for every INPUT, so no shared text-entry helper exists: reported, not changed.
+- **F-4 (BUG-523)**: Pen Plotter's tab session declares the buffer's `stored()` hook (`apps/penplotter/src/design-canvas.js storedTabSession`):
+  the working buffer keeps the selection, not the Toolpath undo stacks. A reload starts with an empty Toolpath history; the toolpaths come back
+  exactly; a tab switch in the same page still keeps the stacks.
+- **F-5 (BUG-524)**: `packages/core/group-model.js leaveRemovedGroup` (the group substrate owns the entered-group rule), run from the SAME history
+  listener as `dropStaleHover` (input-manager setupInput).
+- **F-6 (BUG-525)**: audit's likely cause confirmed (the placement box is mode `'edit'`, and `numeric-input-manager.js` gave `onAtDefault` only to
+  the live modes). `placementBoxOpen()` joins the Dimension tool's `TOOL_PENDING`; `cancelPlacementBox()` is the one cancel of a pending
+  placement (moved out of `handleCancel`, run by the Dimension branch of `cancelActiveWork`); `handleCancel` tells the canvas first; the box's Ctrl+Z at its opening
+  value is the canvas Undo when a placement is pending; a press on the footer Undo (`history-control.js historyButtonAction`, buttons carry
+  `data-history-action`) does not place the pending dimension first.
+- **Behaviour changes for existing users:** (1) Undo / the footer Undo during a Select-tool drag cancels it (put back as Esc does, no step, no
+  undo of the previous step); Redo during a drag does nothing; as every pending pick (I-05) the Undo also clears the selection (Esc during a
+  transform-box drag keeps it). A dimension LABEL drag is a drag too: Undo there ends it where the label is and keeps its step (what Esc does
+  today: `cancelPointDrag` puts back only a drag that took its snapshot through `ensureDragUndo`); before, it undid the step and the drag went on
+  (`.evidence/1058/label-drag-check.mjs`: before `ha U2 R1 dragAfter dim`, after `ha U3 R0 dragAfter null`). (2) Pen Plotter Ctrl+Z after a
+  checkbox / radio / range / colour click is the Toolpath Undo. (3) Pen Plotter: a reload starts with an empty Toolpath history (the toolpaths
+  come back). (4) The footer Undo with a just-placed dimension's box open cancels the placement (no step, nothing to redo), and Ctrl+Z at the box's
+  opening value does the same (it did nothing). (5) After an undo / redo removes the entered group, no group is entered; a Redo does not re-enter it.
+- **Probes before / after** (`.evidence/1058/before-*.txt`, `after-*.txt`): only the rows of these findings changed: M-15, M-16, M-20, M-26,
+  M-26b, M-27, M-27b, M-38, M-38b, H-P10, H-P11, H-P11b, U-102, L-03-desktop, L-08, L-09 (draw, constraints, tabs: no row changed). E.g.
+  `ROW M-15 | ... | after the key: doc BEFORE (as before the gesture) U2 R0 tool select [idle] | after finishing: doc BEFORE ... U2 R0`;
+  `ROW M-20 | ... | after the key: doc BEFORE (as before the gesture) U2 R0 tool select [idle]`; `ROW M-27b | ... | end dimensions [] labels on the canvas 0`;
+  `ROW M-38 | ... stale refs none`; `ROW H-P11b | ... | undo1 exact | undos to before 1`; `ROW L-03-desktop | ... | after the key BEFORE | after
+  release BEFORE | then Ctrl+Z EMPTY | then Ctrl+Y BEFORE`; `ROW L-08 | ... | RELOAD: [toolpath1,toolpath2] footer Undo disabled Redo disabled |
+  Ctrl+Z after reload [toolpath1,toolpath2]`; `ROW L-09 | ... | Ctrl+Z -> [toolpath1:true,toolpath2:true]`.
+- **Tests:** `tests/undo-fix-1058-node.test.js` 14 cases (fail-first on the unfixed code: `2 passed, 12 failed`, the 2 that pass guard unchanged
+  behaviour: a number field keeps its own undo, Esc in the dimension box); `tests/undo-fix-1058-live.test.js` (desktop F-1, F-6 Ctrl+Z + footer
+  click, Pen Plotter phone F-6 footer tap, F-3, F-4 reload; fail-first: `F-1: moving on and releasing moves nothing`). gate:quick on a6e1a601:
+  `GATE tier=quick jobs=quick=22 files=678 pass=678 fail=0 deferred=17 elapsed=143s` (17 deferred: the shared CPU lock held by bspline).
+  Live, one at a time, all exit 0: undo-fix-1058, interrupts-fix-1030, footer-undo, dim-box-outside-press-723, dim-box-place-723,
+  dimension-1004, dimension-enter-once, reference-dim-box-1006, dimpicks-1008, delete-dims-709, fillet-ctrl-z-675c, hover-after-delete-1051,
+  transform-753 (sketchstudio desktop, phone, refusals), drag-follow, drag-target-release, body-drag-no-snap-1032, group-blocks-752-studio,
+  groups-penplotter-desktop-756, groups-sketchstudio-phone-756, penplotter-art-keys-748, shared-tabs-684, document-tabs-stages.
+- **Found, not fixed:** in SketchStudio on a PHONE (390x844 touch), a tap-placed dimension of a free tilted line is born a reference (label
+  "(8.669)", no value box), on origin/main too; in Pen Plotter's Design tab the same taps open the box. Not investigated.
+- **Follow-ups (advisor on REPORT 1058):** (1) Undo during a drag = Esc exactly: `TOOL_PENDING_CANCEL[select] = handleEscape` (input-manager.js:
+  the cancel Undo runs for a pending item; every other tool keeps `restartActiveTool`), so a transform-box drag keeps the selection as Esc does,
+  and a point / body drag clears it as Esc does. Node: `F-1 point drag` / `F-1 transform drag: Ctrl+Z and the footer Undo in the middle leave
+  exactly what Esc leaves (drawing, history, selection, tool, entered group)` (fail-first on c86cc8a0's parent: the transform case fails).
+  (2) Owner ruling "keep it consistent": ONE helper `packages/ui/clipboard.js isTextEntryTarget` (text, search, url, tel, email, password, number
+  INPUTs, TEXTAREA, contenteditable) is the history keys' rule in `apps/penplotter/src/history.js onKey` (NO_TEXT_INPUTS removed),
+  `packages/ui/input-manager.js` (the Design keys' guard: for Ctrl+Z / Ctrl+Y only, every other shortcut keeps the any-INPUT guard) and
+  `apps/shaper/src/prepare-stage.js`. `isTextEditingTarget` callers unchanged: input-manager.js clipboard keys, app-footer.js Parameters key,
+  apps/penplotter/src/keyboard.js. SketchStudio's Design tab has no field outside an overlay (its Settings panel is an overlay: TASK 783 gives
+  Ctrl+Z to the panel there, `shortcuts.js inOverlay`), so the shared Design handler is tested in Pen Plotter's Design panel (Fill: None) and the
+  node test's Shaper Design text field; Shaper Prepare with its operations-list checkbox. (3) BUG-526 (open): SketchStudio phone tap-placed
+  dimension born a reference.
+  Evidence: gate:quick on c86cc8a0 (origin/main up to date) `GATE tier=quick jobs=quick=22 files=678 pass=678 fail=0 deferred=17 elapsed=122s`;
+  node `19 passed, 0 failed` (fail-first of the new cases: `8 passed, 3 failed`, `.evidence/1058/failfirst-node-2.txt`); live, one at a time, all
+  exit 0 (`.evidence/1058/live-batch3.txt`, 23 files: undo-fix-1058, interrupts-fix-1030, footer-undo, overlay-keys-783, parameters-window,
+  parameters-window-edit-677, drawing-stage-725, op-list-743, op-ticks-798, transform-753 x3, drag-follow, drag-target-release,
+  body-drag-no-snap-1032, fillet-ctrl-z-675c, offset-box-edge-688, pattern-params-694, dim-box-outside-press-723, dimension-1004,
+  groups-penplotter-desktop-756, penplotter-art-keys-748, shared-tabs-684); live fail-first: `F-3: Ctrl+Z with the checkbox focused undoes the line`.
+  Behaviour change added: Ctrl+Z / Ctrl+Y with a non-text input focused (checkbox, radio, range, colour, button) are the page's Undo / Redo in the
+  Design tab and Shaper Prepare too (they did nothing); Pen Plotter Toolpath / Export now also leaves Ctrl+Z to a focused TEXTAREA / editable
+  element (none on those stages today) and to a date / time input no more (none there).

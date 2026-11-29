@@ -7,6 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CONSTRAINT_TYPES, TOOL_MODES, RECT_MODES, SLOT_MODES } from '#core/constants.js';
 import { Definitions } from '#core/solver/definitions.js';
+import { CONSTRAINT_REGISTRY } from '#core/constraint-registry.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const cache = new Map();
@@ -76,6 +77,18 @@ function buildTools() {
 }
 
 // ---- constraint types: CONSTRAINT_TYPES, STRUCTURAL_TYPES, the solver Definitions, and every creation site ------------------------
+// TASK 1056: a type DECLARED in #core/constraint-registry.js has its facets in its entry (its own module): its solver Definition is the entry's
+// `solver` (the line of `solver:` after the entry's `type: CONSTRAINT_TYPES.<KEY>,` in that module) and it is structural when its entry says so.
+const KEY_OF = Object.fromEntries(Object.entries(CONSTRAINT_TYPES).map(([k, v]) => [v, k]));
+function declaredSolverAt(type) {
+  const entryLine = new RegExp(`^\\s*type: CONSTRAINT_TYPES\\.${KEY_OF[type]},\\s*$`);
+  for (const file of listFiles('packages/core')) {
+    const from = findLine(file, entryLine);
+    if (from) return must(file, /^\s*solver: \{/, from);
+  }
+  throw new Error('inventory: the declared entry of ' + type + ' was not found in packages/core');
+}
+const definitionAt = (k) => (Object.hasOwn(CONSTRAINT_REGISTRY, k) ? declaredSolverAt(k) : at('packages/core/solver/definitions.js', findLine('packages/core/solver/definitions.js', new RegExp(`^  ${k}:`))));
 function structuralTypes() {
   const f = 'packages/core/constraint-manager.js';
   const L = source(f);
@@ -85,6 +98,7 @@ function structuralTypes() {
     for (const m of L[i].matchAll(/CONSTRAINT_TYPES\.(\w+)/g)) out.add(CONSTRAINT_TYPES[m[1]]);
     if (/\]\);/.test(L[i])) break;
   }
+  for (const e of Object.values(CONSTRAINT_REGISTRY)) if (e.structural === true) out.add(e.type); // TASK 1056: ...registryTypesWith('structural')
   return out;
 }
 function creationSites() {
@@ -129,12 +143,12 @@ function creationSites() {
 function buildConstraintTypes() {
   const structural = structuralTypes();
   const sites = creationSites();
-  const defLines = {};
-  for (const k of Object.keys(Definitions)) { const ln = findLine('packages/core/solver/definitions.js', new RegExp(`^  ${k}:`)); if (ln) defLines[k] = ln; }
+  const defAt = {};
+  for (const k of Object.keys(Definitions)) { const w = definitionAt(k); if (w.line) defAt[k] = w; }
   return Object.entries(CONSTRAINT_TYPES).map(([key, type]) => ({
     key, type, ...at('packages/core/constants.js', findLine('packages/core/constants.js', new RegExp(`^  ${key}:`))),
     structural: structural.has(type),
-    definition: Definitions[type] ? at('packages/core/solver/definitions.js', defLines[type] || defLines[type.replace(/[A-Z]/g, c => '_' + c.toLowerCase())]) : null,
+    definition: Definitions[type] ? (defAt[type] || defAt[type.replace(/[A-Z]/g, c => '_' + c.toLowerCase())]) : null,
     rows: Definitions[type] ? Definitions[type].rows : null,
     createdAt: sites.get(type) || [],
   }));
@@ -145,7 +159,7 @@ function buildDefinitions() {
   for (const [k, def] of Object.entries(Definitions)) {
     if (seen.has(def)) continue; seen.add(def);
     const aliases = Object.entries(Definitions).filter(([k2, d2]) => d2 === def && k2 !== k).map(([k2]) => k2);
-    out.push({ key: k, aliases, rows: def.rows, ...at('packages/core/solver/definitions.js', findLine('packages/core/solver/definitions.js', new RegExp(`^  ${k}:`))) });
+    out.push({ key: k, aliases, rows: def.rows, ...definitionAt(k) });
   }
   return out;
 }

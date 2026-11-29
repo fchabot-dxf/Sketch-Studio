@@ -21,18 +21,18 @@ import { isJointLocked, lockTargets } from '#core/lock-state.js';
 import { showContextMenu, contextMenuItems, CONSTRAINT_MENU_TYPES } from '#ui/context-menu.js';
 
 import { setupSelectionTools, handleSelectionPointerDown, handleSelectionPointerMove, handleSelectionPointerUp, resetSelectionState, cancelPointDrag } from '#ui/input-handlers/selection-tools.js';
-import { stepOutOfGroup, pickOwner, selectUnit, shapesInGroup, enteredGroup, isInGroup, leaveGroups } from '#core/group-model.js'; // TASK 751: Esc steps out of the entered user group, one level; a group is no constraint operand
+import { stepOutOfGroup, pickOwner, selectUnit, shapesInGroup, enteredGroup, isInGroup, leaveGroups, leaveRemovedGroup } from '#core/group-model.js'; // TASK 751: Esc steps out of the entered user group, one level; a group is no constraint operand
 import { groupSelection, ungroupSelection, groupMenuActions } from '#ui/group-actions.js'; // TASK 756: THE group commands (keys + menus), every app
 import { beginClosePath, handleClosePathPointerDown, closePathMenuActions } from '#ui/close-path-actions.js'; // TASK 760: Close path (the tool, its menu entry), every app
 import { handleTextPointerDown, commitTextEditor, cancelTextEditor, textEditorOpen, textMenuActions } from '#ui/input-handlers/text-tool.js'; // TASK 845: the Text tool and its editor, every app
 import { watchTextOutlines } from '#ui/text-fonts.js'; // TASK 845: a text's letters are rebuilt whenever its shape comes back without them (an undo)
 import { transformBoxPointerDown, transformBoxPointerMove, transformBoxPointerUp, cancelTransformGesture, closeTransformInput } from '#ui/transform-box.js'; // TASK 753: a group's transform box, every app
-import { updateHover, clearHover, constraintAt, glyphOrJointPick } from '#ui/hover-manager.js';
+import { updateHover, clearHover, dropStaleHover, constraintAt, glyphOrJointPick } from '#ui/hover-manager.js';
 import { setupDrawingTools, handleDrawingPointerDown, handleDrawingPointerMove, handleDrawingPointerUp, resetDrawingState } from '#ui/input-handlers/drawing-tools.js';
 import { setupConstraintTools, activateConstraintTool, handleConstraintPointerDown, handleConstraintPointerMove, handleConstraintPointerUp, resetConstraintState, constraintToolPicks, constraintPickPending } from '#ui/input-handlers/constraint-tools.js';
 import { setupPanZoom, handlePanZoomPointerDown, handlePanZoomPointerMove, handlePanZoomPointerUp, resetPanZoomState, handlePanZoomWheel } from '#ui/input-handlers/pan-zoom.js';
 import { setupDimensionTool, handleDimensionPointerDown, handleDimensionPointerMove, handleDimensionPointerUp, startDimensionFromSelection, anchorPlacingDimension, isDimensionPlacing, getPlacingConstraint, resetDimensionState } from '#ui/input-handlers/dimension-tool.js';
-import { setupNumericInput, showEditInput } from '#ui/numeric-input-manager.js';
+import { setupNumericInput, showEditInput, placementBoxOpen, cancelPlacementBox } from '#ui/numeric-input-manager.js';
 import { setupNotifications, showNotification } from '#ui/notification-manager.js';
 import { curveRefusal } from '#core/curve-kinds.js'; // TASK 762: the uses a curve kind refuses
 import { updatePreview, clearPreview, getPreviewData } from '#ui/preview-manager.js';
@@ -63,7 +63,7 @@ import { analyzeConstraintStatus } from '#core/constraint-status.js';
 import SettingsManager, { docUnit } from '#core/settings-manager.js';
 import { getMagnetThreshold, isWithinMagnet } from '#ui/snap-magnet.js';
 import { doCombine, doUncombine } from '#ui/profile-actions.js';
-import { createClipboard, clipboardKeyAction, isTextEditingTarget } from '#ui/clipboard.js'; // TASK 559: Ctrl+C / Ctrl+X / Ctrl+V
+import { createClipboard, clipboardKeyAction, isTextEditingTarget, isTextEntryTarget } from '#ui/clipboard.js'; // TASK 559: Ctrl+C / Ctrl+X / Ctrl+V
 import { matchesShortcut, matchShortcut } from '#ui/shortcuts.js'; // TASK 727: THE declaration of every key below
 
 // Apply some visual settings to CSS variables at startup and when changed
@@ -245,6 +245,8 @@ export function setupInput(svg, state, opts = {}) {
     setupSelectionTools(svg, state);
     setupDrawingTools(svg, state);
     watchTextOutlines(state, { notify: hostNotify }); // TASK 845
+    // TASK 1051: every delete, undo and redo ends with the hover dropped from what is gone; TASK 1058 (F-5): and an entered group that is gone left
+    state.addHistoryListener(() => { dropStaleHover(state); leaveRemovedGroup(state); });
     setupConstraintTools(svg, state);
     setupBezierTool(svg, state);
     try { setupBreakTool(svg, state); } catch(_) {}  // TRACE-1
@@ -1262,7 +1264,7 @@ export function sketchHistory(state) {
         h = {
             // TASK 1030 (I-05, owner ruling): Undo with a pick pending cancels that pick / half-made shape and STAYS in the tool, with no undo step
             // (the NEXT Undo undoes the previous finished step); Redo with a pick pending does nothing (I-15).
-            undo: () => { if (toolPickPending(state)) restartActiveTool(state); else state.undo(); },
+            undo: () => { if (toolPickPending(state)) cancelPendingPick(state); else state.undo(); },
             redo: () => { if (!toolPickPending(state)) state.redo(); },
             canUndo: () => state.canUndo(),
             canRedo: () => state.canRedo(),
@@ -1313,8 +1315,11 @@ function setupKeyboardShortcuts(state, opts = {}) {
     });
     document.addEventListener('keydown', (e) => {
         if (!isActiveFn()) return; // P5b gate (default-on)
-        // CRITICAL: If the target is an INPUT, the dimension input, or a TEXTAREA, do not process global shortcuts
-        if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.id === 'dimInput')) return;
+        // CRITICAL: If the target is an INPUT, the dimension input, or a TEXTAREA, do not process global shortcuts. TASK 1058 (owner ruling "keep it
+        // consistent"): the history keys (Ctrl+Z / Ctrl+Y) follow THE text-field rule of every history handler (isTextEntryTarget): a text field keeps
+        // its own text undo, a checkbox / radio / range / colour input does not hold them back. Every other shortcut keeps the guard as it was.
+        const historyKey = !!undoRedoKeyAction(e);
+        if (historyKey ? isTextEntryTarget(e.target) : (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.id === 'dimInput'))) return;
 
         // TASK 559: Ctrl/Cmd+C / X / V act on the canvas selection. A text control (isTextEditingTarget, the guard above for the common ones) and
         // selected page text keep the browser's own copy / paste. Not mid-draw: a paste is its own undo step.
@@ -1532,7 +1537,10 @@ function cancelActiveWork(state) {
     cancelPointDrag(state);        // a point / shape drag: everything goes back
     closeTransformInput();
     cancelTextEditor(); // TASK 845: Esc while the text editor is open (the canvas had the keys) cancels the edit
-    if (state.currentTool === TOOL_MODES.DIMENSION) resetDimensionState(state); // a placing preview or a first pick waiting for the second (task 555)
+    if (state.currentTool === TOOL_MODES.DIMENSION) { // a placing preview or a first pick waiting for the second (task 555); TASK 1058 (F-6): a placement
+        cancelPlacementBox();                          // whose value box is open is pending too: it goes (removed, its birth step dropped, the box closed)
+        resetDimensionState(state);
+    }
     try{ if(state.currentTool === TOOL_MODES.LINE) deactivateLineTool(state); }catch(_){ }
     try{ resetBezierState(state); }catch(_){ } // end/clear any in-progress bezier pen path
     try{ resetBreakState(); }catch(_){ }  // TRACE-1
@@ -1565,12 +1573,15 @@ export function leaveActiveTool(state, nextTool) {
 
 // TASK 1030 (I-05): what each tool holds between its picks. Undo with one of these pending cancels it and stays in the tool (no undo step, the
 // NEXT Undo undoes the previous finished step); Redo with one pending does nothing. A tool not listed holds nothing between clicks.
+// TASK 1058 (F-1, F-2, advisor ruling): the Select tool's DRAG in progress (a point, a body, a dimension label, a transform-box handle) is pending
+// too; Undo cancels it with Esc's own cancel (TOOL_PENDING_CANCEL below). A box selection is not (F-7).
 const drawPending = (state) => !!state.active;
 const TOOL_PENDING = Object.freeze({
+    [TOOL_MODES.SELECT]: (state) => !!state.drag,
     ...Object.fromEntries(DRAWING_TOOLS.map((t) => [t, drawPending])),
     ...Object.fromEntries(Object.values(SESSION_TOOLS).map((d) => [d.tool, (state) => toolSession(state, d).pending()])), // TASK 1034: derived from the session
     [TOOL_MODES.TEXT]: () => textEditorOpen(),
-    [TOOL_MODES.DIMENSION]: (state) => !!state.active || isDimensionPlacing(state),
+    [TOOL_MODES.DIMENSION]: (state) => !!state.active || isDimensionPlacing(state) || placementBoxOpen(), // TASK 1058 (F-6): or its value box open
     ...Object.fromEntries(CONSTRAINT_TOOLS.map((t) => [t, constraintPickPending])),
     [TOOL_MODES.FILLET]: () => filletPickPending(),
     [TOOL_MODES.OFFSET]: () => offsetInputOpen(),
@@ -1581,6 +1592,15 @@ const TOOL_PENDING = Object.freeze({
 export function toolPickPending(state) {
     const pending = TOOL_PENDING[state.currentTool];
     return !!pending && pending(state);
+}
+// What Undo runs for a pending item: the tool starts again from its first pick (restartActiveTool, I-05), except where a tool declares its own
+// cancel here. TASK 1058 (advisor ruling): the Select tool's drag is cancelled EXACTLY as Esc cancels it (handleEscape itself, not a copy: a
+// transform-box drag goes back and the selection stays; a point / body drag goes back and the selection is cleared, as Esc does).
+const TOOL_PENDING_CANCEL = Object.freeze({
+    [TOOL_MODES.SELECT]: (state) => handleEscape(state),
+});
+function cancelPendingPick(state) {
+    (TOOL_PENDING_CANCEL[state.currentTool] || restartActiveTool)(state);
 }
 
 // TASK 1030 (I-05): the active tool starts again from its first pick: what it held is cancelled (cancelActiveWork) and the selection its picks lit

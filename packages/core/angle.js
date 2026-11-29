@@ -161,6 +161,9 @@ export const ANGLE_TYPE = Object.freeze({
     while (d > Math.PI) d -= 2 * Math.PI;
     return Math.abs(d);
   },
+  // TASK 1068: its creation PLACEMENT group (#core/creation-placement.js placementKey: the fitted who-moves table's key; moved verbatim from
+  // placementKey's case)
+  placement: { key: (c, q) => (q.isDriving(c) && typeof c.value === 'number' && q.isLine(q.operand(c, 0)) && q.isLine(q.operand(c, 1)) ? 'dim-angle' : null) },
   transform: { rotate: 'keep', scale: 'keep' },
   jointPairs: { 4: [[0, 1], [2, 3]] },
 

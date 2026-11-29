@@ -31,6 +31,10 @@
 //                 reason (a string) REFUSES it: the request would over-constrain the sketch (the over-constrained notice, nothing added)
 //                 (TASK 1060: a tangent of two circles / arcs locks its branch)
 //   TASK 1062: impossible(params, ctx)  optional: why it cannot exist at all, before any solve, or null (ConstraintManager._mathPreCheck: ctx =
+//                 TASK 1068: { joints, shapes, constraints, fixed(jointId) (fixed, or by a coincident chain), pinned(jointId) (itself fixed, or the
+//                 origin), tol, matchTol }: a rule of the type with its OWN records or fixed points (a coincident / an H / V / a midpoint of
+//                 fixed points, a distance's fixed length, second driving radius, conflicting value on its pair and triangle rule); a rule
+//                 BETWEEN two types is a row of #core/constraint-relations.js CONSTRAINT_RELATIONS, read by the same pre-check; the old ctx =
 //                 { joints, shapes, constraints, fixed(jointId), tol }: a symmetric of the same point twice, of fixed points not mirrored)
 //   pickRefusal(reason)  optional: true when a math pre-check reason is an invalid PICK, told as "<label> rejected - <reason>", not the
 //                 over-constrained notice (ConstraintManager.createConstraint; a symmetric's every reason but SYMMETRIC_FIXED_REASON)
@@ -116,6 +120,16 @@
 //   filletKeepsSharp  optional: a filleted corner of it stays its sharp corner V (fillet.js) and V is kept while all its shapes remain
 //                 (delete-manager.js)
 //   bodyJoints(c) optional: the lone points that move with its shapes when a creation places them (creation-placement.js bodyOf)
+//   TASK 1068: placement { key?, placeAs?, editGiver? }  optional: its creation PLACEMENT (#core/creation-placement.js; view = { shape(id),
+//                 operand(c, i) (its i-th shapes operand), shapes, isLine, isCirc, isDriving, lineOfPair(a, b) }):
+//                   key(c, view)  the fitted who-moves table's GROUP it is placed by (placementKey: 'parallel', 'equal-circle', 'dim-aligned',
+//                                 ...), or null: no who-moves placement (PLACE and WHO_MOVES stay keyed by group: the table is fitted by
+//                                 scripts/fusion-oracle/fit-placement-table.mjs)
+//                   placeAs(c, view) -> { type, params } | null  the creation it is placed as instead (placeForCreation: an H / V of one line
+//                                 starts from its parallel to the axis, task 1052)
+//                   editGiver { when(c), giver(c, view) }  when its value is EDITED, its own giving operand { joints, circles, anchor } | null
+//                                 (editGiver: a radius, a point-to-line distance, an offset); view.rankedGiver(key, first, second): the fitted
+//                                 table's ranking of two operands
 //   TASK 1062, the types that already had one module each (symmetric, the patterns, offset):
 //   reads(c, shapes, hasRadiusUnknown)  optional -> { joints, circles, references }: what it reads (creation-placement.js constraintOperands, for
 //                 the transform's inside constraints, the giving-way solve and the ConstraintManager): a symmetric's mirrored joints and its

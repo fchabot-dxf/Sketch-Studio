@@ -59,6 +59,33 @@ export const MIDPOINT_TYPE = Object.freeze({
   },
   // the ConstraintManager's lookup of the one it just added: the newest midpoint (as before task 1060)
   justAdded: () => true,
+  // TASK 1068: why it cannot exist at all (ConstraintManager._mathPreCheck: every joint FIXED and the point not at the middle of its two ends /
+  // of its arc's sweep; moved verbatim from the pre-check's case)
+  impossible: (params, ctx) => {
+    const pos = (id) => { const j = ctx.joints.get(id); return j ? { x: j.x, y: j.y } : null; };
+    // task 875: the arc form: the arc's three joints and the point all held, the point off the arc's sweep midpoint
+    if (params.joint && params.shape && !params.joints) {
+      const arc = ctx.shapes.find(s => s && s.id === params.shape);
+      if (!arc || arc.type !== 'arc' || !arc.joints || arc.joints.length < 3) return null;
+      const ids = [...arc.joints.slice(0, 3), params.joint];
+      if (!ids.every(ctx.fixed)) return null;
+      const [pc, ps, pe, pm] = ids.map(pos);
+      if (!pc || !ps || !pe || !pm) return null;
+      const M = arcSweepMidpoint(pc, ps, pe, { sweep: arc.sweep });
+      return Math.hypot(pm.x - M.x, pm.y - M.y) > ctx.tol ? 'all joints are fixed and the point is not at the arc midpoint' : null;
+    }
+    if (!params.joints || params.joints.length !== 3) return null;
+    const [ep1, ep2, mid] = params.joints;
+    if (ctx.fixed(ep1) && ctx.fixed(ep2) && ctx.fixed(mid)) {
+      const p1 = pos(ep1), p2 = pos(ep2), pm = pos(mid);
+      if (p1 && p2 && pm) {
+        const mx = (p1.x + p2.x) / 2;
+        const my = (p1.y + p2.y) / 2;
+        if (Math.hypot(pm.x - mx, pm.y - my) > ctx.tol) return 'all joints are fixed and midpoint does not lie at center';
+      }
+    }
+    return null;
+  },
   // its joints and every shape with one of them; the arc form: its point and its arc
   geometry: (c, shapes) => ({
     joints: [...(c.joints || []), ...(c.joint ? [c.joint] : [])],
@@ -125,6 +152,14 @@ export const MIDPOINT_TYPE = Object.freeze({
     return Math.hypot(mid.x - (p1.x + p2.x) / 2, mid.y - (p1.y + p2.y) / 2);
   },
 
+  // TASK 1068: its creation PLACEMENT group (#core/creation-placement.js placementKey: the fitted who-moves table's key; moved verbatim from
+  // placementKey's case)
+  placement: Object.freeze({
+    key: (c, q) => {
+      if (c.joint && c.shape && !c.joints) { const s = q.shape(c.shape); return s && s.type === 'arc' ? 'midpoint-arc' : null; }   // task 875
+      return Array.isArray(c.joints) && c.joints.length === 3 && q.lineOfPair(c.joints[0], c.joints[1]) ? 'midpoint' : null;
+    },
+  }),
   transform: Object.freeze({ rotate: 'keep', scale: 'keep' }),
   // [a, b, m]: the two ends are one operand (a line's own pair)
   jointPairs: Object.freeze({ 3: [[0, 1]] }),

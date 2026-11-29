@@ -131,6 +131,9 @@ export const POINT_ON_LINE_TYPE = Object.freeze({
     return 0;
   },
 
+  // TASK 1068: its creation PLACEMENT group (#core/creation-placement.js placementKey: the fitted who-moves table's key; moved verbatim from
+  // placementKey's case)
+  placement: Object.freeze({ key: (c, q) => { const s = c.shape ? q.shape(c.shape) : null; return q.isLine(s) ? 'pointOnLine' : q.isCirc(s) ? 'pointOnCircle' : null; } }),
   transform: Object.freeze({ rotate: 'keep', scale: 'keep' }),
   // [p, a, b] (a joints form the solver reads): the line's two ends are one operand
   jointPairs: Object.freeze({ 3: [[1, 2]] }),

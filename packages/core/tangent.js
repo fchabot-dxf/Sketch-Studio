@@ -332,6 +332,16 @@ export const TANGENT_TYPE = Object.freeze({
     return 0;
   },
 
+  // TASK 1068: its creation PLACEMENT group (#core/creation-placement.js placementKey: the fitted who-moves table's key; moved verbatim from
+  // placementKey's case)
+  placement: Object.freeze({
+    key: (c, q) => {
+      const pair = c.line && c.circle ? [q.shape(c.line), q.shape(c.circle)] : [q.operand(c, 0), q.operand(c, 1)];
+      if (pair.some(x => !x)) return null;
+      if (pair.some(q.isLine) && pair.some(q.isCirc)) return 'tangent-line-circle';
+      return pair.every(q.isCirc) ? 'tangent-circle-circle' : null;
+    },
+  }),
   transform: Object.freeze({ rotate: 'keep', scale: 'keep' }),
   // when its ARC (or circle) is split (break.js splitArcConstraints, Break / Trim), it follows the piece its line / other curve meets at one of
   // the piece's rims (and not the rest of the arc); a split LINE keeps it on its first piece (split.meets absent)

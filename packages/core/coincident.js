@@ -51,6 +51,15 @@ export const COINCIDENT_TYPE = Object.freeze({
   // the same two points, either order
   same: (c, params) => !!(c.joints && params.joints) && sameUnorderedPair(c.joints, params.joints),
   justAdded: (c, params) => holdsJoints(c, params.joints),
+  // TASK 1068: why it cannot exist at all (ConstraintManager._mathPreCheck: two FIXED joints apart; moved verbatim from the pre-check's case)
+  impossible: (params, ctx) => {
+    if (!params.joints || params.joints.length < 2) return null;
+    const [j1, j2] = params.joints;
+    if (!(ctx.fixed(j1) && ctx.fixed(j2))) return null;
+    const p1 = ctx.joints.get(j1), p2 = ctx.joints.get(j2);
+    if (!p1 || !p2) return null;
+    return Math.hypot(p1.x - p2.x, p1.y - p2.y) > ctx.tol ? 'both joints are fixed at different positions' : null;
+  },
   // its points, and every shape with one of them
   geometry: (c, shapes) => (c.joints ? { joints: c.joints, shapes: shapesTouching(c.joints, shapes) } : { joints: [], shapes: [] }),
 
@@ -79,6 +88,9 @@ export const COINCIDENT_TYPE = Object.freeze({
     return getDist(pts[0], pts[1]);
   },
 
+  // TASK 1068: its creation PLACEMENT group (#core/creation-placement.js placementKey: the fitted who-moves table's key; moved verbatim from
+  // placementKey's case)
+  placement: Object.freeze({ key: (c) => (Array.isArray(c.joints) && c.joints.length === 2 ? 'coincident-pp' : null) }),
   transform: Object.freeze({ rotate: 'keep', scale: 'keep' }),
   // the Design panel row names its joints as POINTS (never as one segment)
   jointsArePoints: true,

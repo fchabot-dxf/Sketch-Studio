@@ -115,6 +115,9 @@ export const PERPENDICULAR_TYPE = Object.freeze({
     return 0;
   },
 
+  // TASK 1068: its creation PLACEMENT group (#core/creation-placement.js placementKey: the fitted who-moves table's key; moved verbatim from
+  // placementKey's case)
+  placement: Object.freeze({ key: (c, q) => (q.isLine(q.operand(c, 0)) && q.isLine(q.operand(c, 1)) ? 'perpendicular' : null) }),
   transform: Object.freeze({ rotate: 'keep', scale: 'keep' }),
   jointPairs: Object.freeze({ 4: [[0, 1], [2, 3]] }),
   glyph: Object.freeze({ id: 'glyph-perpendicular', anchor: 'eachLine' }),

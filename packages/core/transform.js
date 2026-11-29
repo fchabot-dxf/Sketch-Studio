@@ -19,6 +19,7 @@ import { measureResidual } from './constraint-verifier.js';
 import { snapshotSolverState, restoreSolverState } from './solver/engine.js';
 import { SolverConfig } from './solver-config.js';
 import { transformText } from './text.js'; // TASK 845: a text's baseline turns and its size scales with its group
+import { registryFacet } from './constraint-registry.js'; // TASK 1056: the declared constraint types' rows (their `transform` facet)
 
 // THE effect of a rotate / a uniform scale on a constraint whose operands are ALL inside the group (design audit section 2.2, approved),
 // as data. Row key = effectKey(c).
@@ -30,12 +31,12 @@ import { transformText } from './text.js'; // TASK 845: a text's baseline turns 
 //           'scaleValue' a length value: its value is multiplied by the factor in the same undo step (a formula-valued one refuses: change
 //                       its parameter instead)
 //           'refuse'    the scale is refused with the reason
+// TASK 1056: a type declared in #core/constraint-registry.js (parallel, polygon) gives its row there (its `transform` facet), never here.
 export const TRANSFORM_EFFECT = Object.freeze({
   coincident: { rotate: 'keep', scale: 'keep' },
   pointOnLine: { rotate: 'keep', scale: 'keep' },
   horizontal: { rotate: 'swapAt90', scale: 'keep' },
   vertical: { rotate: 'swapAt90', scale: 'keep' },
-  parallel: { rotate: 'keep', scale: 'keep' },
   perpendicular: { rotate: 'keep', scale: 'keep' },
   collinear: { rotate: 'keep', scale: 'keep' },
   tangent: { rotate: 'keep', scale: 'keep' },
@@ -47,8 +48,8 @@ export const TRANSFORM_EFFECT = Object.freeze({
   distanceHV: { rotate: 'swapAt90', scale: 'scaleValue' },     // a horizontal / vertical dimension (dimMode)
   offset: { rotate: 'keep', scale: 'scaleValue' },
   circularPattern: { rotate: 'keep', scale: 'keep' },
-  polygon: { rotate: 'keep', scale: 'keep' },                  // TASK 1050: a regular N-gon stays one under a turn and a uniform scale
   rectangularPattern: { rotate: 'refuse', scale: 'refuse' },   // its directions / spacings: stage C
+  ...registryFacet('transform'),
 });
 export const effectKey = (c) => (c.type === T.DISTANCE && (c.dimMode === 'horizontal' || c.dimMode === 'vertical') ? 'distanceHV' : c.type);
 

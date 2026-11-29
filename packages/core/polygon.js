@@ -1,6 +1,7 @@
 // packages/core/polygon.js - TASK 1050: the POLYGON constraint, like Fusion 360's Polygon constraint. PURE (no DOM). THE one reader of a stored
-// polygon constraint: the record (constraints.js createConstraint: load, undo, paste), the solver rows (solver/definitions.js) and the verifier
-// (constraint-verifier.js) all go through the functions here; the maker is shapes.js makePolygon.
+// polygon constraint. TASK 1056: and its type, DECLARED ONCE (POLYGON_TYPE, below): every consumer reads it through #core/constraint-registry.js
+// (the record: constraints.js createConstraint, load, undo, paste; the duplicate test; the solver rows; the verifier; the transform effect; the
+// glyph; the names; the fillet / delete / creation-placement rules of its corners and its centre). The maker is shapes.js makePolygon.
 //
 // FUSION (recorded by the advisor with Fusion's own commands, ShapePolygonInscribed / Circumscribed / Edge, 6 sides; docs/RECIPE-PARITY-1037.md
 // D-5): 6 lines (not construction) sharing their 6 corners, the centre a LONE point, the constraint list ["Polygon()"] and nothing else (no
@@ -20,6 +21,7 @@
 // centre (2), the size and the rotation (v0 about the centre), Fusion's 4.
 
 import { CONSTRAINT_TYPES } from './constants.js';
+import { addGrad } from './solver/grad.js';
 
 const isId = (j) => typeof j === 'string' && j.length > 0;
 
@@ -64,3 +66,51 @@ export function polygonResidual(c, joints) {
   for (let k = 0; k + 1 < r.length; k += 2) worst = Math.max(worst, Math.hypot(r[k], r[k + 1]));
   return worst;
 }
+
+export const POLYGON_TYPE = Object.freeze({
+  type: CONSTRAINT_TYPES.POLYGON,
+  label: 'Polygon',
+  icon: '⬡',
+  structural: false,
+
+  // no `validate`: a polygon is made by its maker (shapes.js makePolygon through constraints.js addConstraint), never through the
+  // ConstraintManager's pick-and-check path (ConstraintManager.validateParams: false, as for a type it does not take)
+  record: (params) => polygonConstraintRecord(params),
+  // the same centre and the same corners in the same order
+  same: (c, params) => Array.isArray(c.joints) && Array.isArray(params.joints) && c.joints.length === params.joints.length
+    && c.joints.every((j, i) => j === params.joints[i]),
+  // the centre and the corners, and the sides
+  geometry: (c) => ({ joints: c.joints || [], shapes: c.shapes || [] }),
+
+  // params.joints = [centre, v0, ..., v(N-1)] as dense indices (engine.js, the stored joints). The VALUES come from the one formula,
+  // polygonRowValues (the verifier reads the same): v(i) - c - R(t_i)(v0 - c), t_i = i 2 pi / N, i = 1 .. N-1, two rows each (x, y). Linear,
+  // so the derivatives are the constant coefficients: d/dv(i) = I, d/dv0 = -R(t_i), d/dc = R(t_i) - I.
+  solver: {
+    rows: (c) => polygonRowCount(c),
+    computeError: (params, positions) => polygonRowValues(params.joints, (i) => ({ x: positions[i*2], y: positions[i*2+1] })),
+    computeJacobian: (params, positions, outRows) => {
+      const j = params.joints, n = j.length - 1, c = j[0], v0 = j[1];
+      for (let i = 1; i < n; i++) {
+        const t = polygonCornerTurn(i, n), cos = Math.cos(t), sin = Math.sin(t);
+        const rx = outRows[2 * (i - 1)], ry = outRows[2 * (i - 1) + 1];
+        // row x = vi.x - c.x - (cos (v0.x - c.x) - sin (v0.y - c.y));  row y = vi.y - c.y - (sin (v0.x - c.x) + cos (v0.y - c.y))
+        addGrad(rx, j[i + 1], 1, 0); addGrad(rx, v0, -cos, sin); addGrad(rx, c, cos - 1, -sin);
+        addGrad(ry, j[i + 1], 0, 1); addGrad(ry, v0, -sin, -cos); addGrad(ry, c, sin, cos - 1);
+      }
+    }
+  },
+  // the largest distance of a corner from where the regular N-gon puts it (polygonRowValues: the solver rows' formula)
+  residual: (c, joints) => polygonResidual(c, joints),
+
+  transform: Object.freeze({ rotate: 'keep', scale: 'keep' }),   // a regular N-gon stays one under a turn and a uniform scale
+  // ONE glyph per polygon (Fusion shows one Polygon constraint), beside its centre: the centre's joint glyph bucket
+  glyph: Object.freeze({ id: 'glyph-polygon', anchor: 'joint', joint: (c) => (c.joints && c.joints.length > 0 ? c.joints[0] : null) }),
+
+  // its corners are POINTS of the regular N-gon: a filleted corner stays one of them as the sharp corner V (fillet.js re-links it), and V is
+  // kept while the polygon's sides all remain, so deleting the fillet arc leaves the polygon whole (delete-manager.js; the construction radial
+  // of a polygon saved before task 1050 kept that V the same way)
+  filletKeepsSharp: true,
+  // its lone CENTRE belongs to the body of its sides (creation-placement.js bodyOf: the constraint ties the centre to the corners; the
+  // construction radii of a polygon saved before task 1050 brought it in as a shape): it moves with the polygon, or holds it as a pivot
+  bodyJoints: (c) => [c.joints[0]],
+});

@@ -5,7 +5,7 @@ import { angleSectorOf, angleSectorTarget, angleSectorUnderLabel, angleLabelAngl
 import { symmetricResidual } from './symmetric.js';
 import { offsetResidual } from './offset.js';
 import { patternResidual } from './pattern.js';
-import { polygonResidual } from './polygon.js';
+import { constraintType } from './constraint-registry.js'; // TASK 1056: the declared constraint types (parallel, polygon)
 import { SolverConfig } from './solver-config.js';
 
 // What a DISTANCE dimension measures in the geometry now (the same convention as its solver row): a radius / diameter, a point-to-line or a
@@ -92,6 +92,10 @@ export function measureResidual(c, joints, shapes) {
     // a constraint that names an axis resolves it in the scene (task 539); every other constraint reads the containers as given
     if (constraintReferencesAxis(c)) { joints = sceneJoints(joints); shapes = sceneShapes(shapes); }
 
+    // TASK 1056: a declared type's residual is its entry's (#core/constraint-registry.js residual: the solver rows' zero set)
+    const declared = constraintType(c.type);
+    if (declared) return declared.residual(c, joints, shapes);
+
     switch (c.type) {
         case CONSTRAINT_TYPES.COINCIDENT: {
             const pts = resolveJoints(joints, c.joints);
@@ -169,30 +173,6 @@ export function measureResidual(c, joints, shapes) {
                     if (err > maxErr) maxErr = err;
                 }
                 return maxErr;
-            }
-            return 0;
-        }
-
-        case CONSTRAINT_TYPES.PARALLEL: {
-            if (c.shapes && c.shapes.length === 2) {
-                const s1 = shapes.find(s => s.id === c.shapes[0]);
-                const s2 = shapes.find(s => s.id === c.shapes[1]);
-                if (s1 && s2 && s1.type === 'line' && s2.type === 'line') {
-                    const j1 = joints.get(s1.joints[0]);
-                    const j2 = joints.get(s1.joints[1]);
-                    const j3 = joints.get(s2.joints[0]);
-                    const j4 = joints.get(s2.joints[1]);
-                    if (j1 && j2 && j3 && j4) {
-                        // Solver residual is cross(u,v) = |u||v| sin(theta): exactly 0 when either line is zero-length (angle undefined),
-                        // so the verifier must not invent an atan2(0,0) angle there. Otherwise the same angular distance mod 180 deg.
-                        if (Math.hypot(j2.x - j1.x, j2.y - j1.y) < 1e-12 || Math.hypot(j4.x - j3.x, j4.y - j3.y) < 1e-12) return 0;
-                        const a1 = Math.atan2(j2.y - j1.y, j2.x - j1.x);
-                        const a2 = Math.atan2(j4.y - j3.y, j4.x - j3.x);
-                        let diff = Math.abs(a1 - a2);
-                        while (diff > Math.PI / 2) diff = Math.abs(diff - Math.PI);
-                        return diff;
-                    }
-                }
             }
             return 0;
         }
@@ -386,10 +366,6 @@ export function measureResidual(c, joints, shapes) {
                 const center = joints.get(s.joints[0]), rim = joints.get(s.joints[1]);
                 return center && rim ? getDist(center, rim) : 0;
             });
-
-        // task 1050: the largest distance of a corner from where the regular N-gon puts it (#core/polygon.js polygonRowValues: the solver rows' formula)
-        case CONSTRAINT_TYPES.POLYGON:
-            return polygonResidual(c, joints);
 
         default:
             return 0;

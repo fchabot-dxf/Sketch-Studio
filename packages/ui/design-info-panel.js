@@ -16,13 +16,16 @@ import { createLongPress } from '#ui/long-press.js';
 import { showNotification } from '#ui/notification-manager.js';
 import { formatConstraintValue } from '#ui/svg-renderer.js';
 import { labelGeometry, constraintGeometryText } from '#ui/geometry-labels.js';
+import { constraintType } from '#core/constraint-registry.js'; // TASK 1056: a declared type's row icon + label
 
-// constraint type → row icon + label (keys = CONSTRAINT_TYPES values from #core/constants.js)
+// constraint type → row icon + label (keys = CONSTRAINT_TYPES values from #core/constants.js), in the panel's group order (GROUP_ORDER). TASK 1056:
+// a type declared in #core/constraint-registry.js (parallel, polygon) keeps its place here and takes its icon + label from its entry.
+const declaredMeta = (type) => { const e = constraintType(type); return { icon: e.icon, label: e.label }; };
 const TYPE_META = {
   coincident:   { icon: '⊙', label: 'Coincident' },
   horizontal:   { icon: '─', label: 'Horizontal' },
   vertical:     { icon: '│', label: 'Vertical' },
-  parallel:     { icon: '∥', label: 'Parallel' },
+  parallel:     declaredMeta('parallel'),
   perpendicular:{ icon: '⊥', label: 'Perpendicular' },
   collinear:    { icon: '┅', label: 'Collinear' },
   tangent:      { icon: '◜', label: 'Tangent' },
@@ -32,7 +35,7 @@ const TYPE_META = {
   angle:        { icon: '∠', label: 'Angle' },
   midpoint:     { icon: '◐', label: 'Midpoint' },
   symmetric:    { icon: '⇹', label: 'Symmetric' },
-  polygon:      { icon: '⬡', label: 'Polygon' },   // TASK 1050: Fusion's Polygon constraint (#core/polygon.js)
+  polygon:      declaredMeta('polygon'),   // TASK 1050: Fusion's Polygon constraint (#core/polygon.js)
 };
 
 let stylesInjected = false;

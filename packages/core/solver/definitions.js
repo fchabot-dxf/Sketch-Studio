@@ -2,8 +2,9 @@ import { angleSectorOf } from '../angle-sector.js';
 import { symmetricRowCount } from '../symmetric.js';
 import { offsetRowCount, offsetRowValues } from '../offset.js';
 import { patternRowCount, patternRowValues } from '../pattern.js';
-import { polygonRowCount, polygonRowValues, polygonCornerTurn } from '../polygon.js';
 import { arcMidpointFromChord } from '../geometry.js';
+import { addGrad } from './grad.js'; // THE one way a row writes a joint's derivative (task 533; TASK 1056: shared with the constraint-type modules)
+import { registryFacet } from '../constraint-registry.js';
 
 // Constraint definitions: computeError(params, positions) and computeJacobian(params, positions)
 // positions: Float64Array [x0,y0, x1,y1, ...] for joints referenced by indices in 'params.joints', followed by the circle radius
@@ -15,12 +16,6 @@ import { arcMidpointFromChord } from '../geometry.js';
 // params.radius (or radii[i]).
 
 function idx(positions, jointIndex) { return jointIndex * 2; }
-// THE one way a row writes a joint's derivative (task 533): ACCUMULATE (gx, gy) into that joint's two columns, never assign. A row
-// can name the same joint more than once (two lines sharing a corner, the same line twice, a point that is an end of its own line,
-// a line ending on a circle's centre): each occurrence adds its own partial. Assigning let the last write overwrite the others
-// (F6: parallel of two lines sharing a corner, |J - fd| = 29; turn 404 for equal). The caller hands every row zeroed
-// (engine._assemble allocates a fresh zero-filled row per constraint).
-const addGrad = (outRow, j, gx, gy) => { outRow[j*2 + 0] += gx; outRow[j*2 + 1] += gy; };
 // The radius a row uses: the circle's unknown, the arc's |rim - centre|, else the constant.
 const radiusValue = (positions, at, constant, rim, centre) => {
   if (typeof at === 'number') return positions[at];
@@ -524,45 +519,6 @@ export const Definitions = {
       }
     }
   },
-  // Parallel: cross(u, v) = 0 where u = B−A, v = D−C.
-  //
-  // We use the un-normalized cross product (not cross/|u||v|) — the residual
-  // scales with |u|·|v| but the Jacobian is exact and clean. The earlier
-  // normalized form had a sign bug in ∂/∂cy and an approximate Jacobian that
-  // ignored the denominator's derivative, causing the solver to step in the
-  // wrong direction and "converge" at the initial state.
-  parallel: {
-    rows: 1,
-    computeError: (params, positions) => {
-      const ax = positions[params.joints[0]*2], ay = positions[params.joints[0]*2+1];
-      const bx = positions[params.joints[1]*2], by = positions[params.joints[1]*2+1];
-      const cx = positions[params.joints[2]*2], cy = positions[params.joints[2]*2+1];
-      const dx = positions[params.joints[3]*2], dy = positions[params.joints[3]*2+1];
-      const ux = bx - ax, uy = by - ay;
-      const vx = dx - cx, vy = dy - cy;
-      return ux * vy - uy * vx;
-    },
-    computeJacobian: (params, positions, outRow) => {
-      const aI = params.joints[0], bI = params.joints[1], cI = params.joints[2], dI = params.joints[3];
-      const ax = positions[aI*2], ay = positions[aI*2+1];
-      const bx = positions[bI*2], by = positions[bI*2+1];
-      const cx = positions[cI*2], cy = positions[cI*2+1];
-      const dx = positions[dI*2], dy = positions[dI*2+1];
-      const ux = bx - ax, uy = by - ay;
-      const vx = dx - cx, vy = dy - cy;
-      // r = ux*vy − uy*vx, with u = b−a, v = d−c. Chain rule:
-      //   ∂r/∂ax = −vy   ∂r/∂ay = vx     (∂u/∂a = −I)
-      //   ∂r/∂bx =  vy   ∂r/∂by = −vx    (∂u/∂b = +I)
-      //   ∂r/∂cx =  uy   ∂r/∂cy = −ux    (∂v/∂c = −I)
-      //   ∂r/∂dx = −uy   ∂r/∂dy =  ux    (∂v/∂d = +I)
-      // ACCUMULATE: the two lines may share a joint (b === c at a corner), each part adds its own partial (addGrad).
-      addGrad(outRow, aI, -vy,  vx);
-      addGrad(outRow, bI,  vy, -vx);
-      addGrad(outRow, cI,  uy, -ux);
-      addGrad(outRow, dI, -uy,  ux);
-    }
-  },
-
   // Perpendicular: (B-A) dot (D-C) = 0, branch-locked (c.branch +-1, CM.lockPerpendicularBranch) to the turn it was made with:
   // THE right-angle row (rightAngleRow above) of u = B - A and v = D - C.
   perpendicular: {
@@ -862,24 +818,6 @@ export const Definitions = {
   circularPattern: { rows: (c, shapes) => patternRowCount(c, shapes), computeError: (p, x) => patternError(p, x), computeJacobian: (p, x, out) => patternJacobian(p, x, out) },
   rectangularPattern: { rows: (c, shapes) => patternRowCount(c, shapes), computeError: (p, x) => patternError(p, x), computeJacobian: (p, x, out) => patternJacobian(p, x, out) },
 
-  // Polygon (task 1050, #core/polygon.js): params.joints = [centre, v0, ..., v(N-1)] as dense indices (engine.js, the stored joints). The VALUES
-  // come from the one formula, polygonRowValues (the verifier reads the same): v(i) - c - R(t_i)(v0 - c), t_i = i 2 pi / N, i = 1 .. N-1, two rows
-  // each (x, y). Linear, so the derivatives are the constant coefficients: d/dv(i) = I, d/dv0 = -R(t_i), d/dc = R(t_i) - I.
-  polygon: {
-    rows: (c) => polygonRowCount(c),
-    computeError: (params, positions) => polygonRowValues(params.joints, (i) => ({ x: positions[i*2], y: positions[i*2+1] })),
-    computeJacobian: (params, positions, outRows) => {
-      const j = params.joints, n = j.length - 1, c = j[0], v0 = j[1];
-      for (let i = 1; i < n; i++) {
-        const t = polygonCornerTurn(i, n), cos = Math.cos(t), sin = Math.sin(t);
-        const rx = outRows[2 * (i - 1)], ry = outRows[2 * (i - 1) + 1];
-        // row x = vi.x - c.x - (cos (v0.x - c.x) - sin (v0.y - c.y));  row y = vi.y - c.y - (sin (v0.x - c.x) + cos (v0.y - c.y))
-        addGrad(rx, j[i + 1], 1, 0); addGrad(rx, v0, -cos, sin); addGrad(rx, c, cos - 1, -sin);
-        addGrad(ry, j[i + 1], 0, 1); addGrad(ry, v0, -sin, -cos); addGrad(ry, c, sin, cos - 1);
-      }
-    }
-  },
-
   // Mouse-spring: soft target used by InteractionSolver to represent a drag 'weak constraint'
   mouse_spring: {
     rows: 2,
@@ -897,7 +835,12 @@ export const Definitions = {
       addGrad(outRows[0], pi, w, 0);
       addGrad(outRows[1], pi, 0, w);
     }
-  }
+  },
+
+  // TASK 1056: the rows of every constraint type DECLARED in #core/constraint-registry.js (its `solver` facet: rows, computeError,
+  // computeJacobian, and operands when the stored record names shapes): parallel (#core/parallel.js), polygon (#core/polygon.js). Written
+  // there once, never here.
+  ...registryFacet('solver'),
 };
 
 // THE body point of a shape (task 538): in a BODY drag the mouse spring pulls the point of the shape that was GRABBED, fixed on the

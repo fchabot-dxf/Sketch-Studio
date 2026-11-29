@@ -8,14 +8,16 @@ import { docUnit } from './settings-manager.js';
 import { inertEntities, isConstraintInert, isJointInert, isShapeInert, sketchOf, recordUndo, constraintSketch, DEFAULT_SKETCH_ID, DEFAULT_SKETCH_NAME } from './sketch-model.js'; // TASK 577/619
 import { dropEmptyGroups } from './group-model.js'; // TASK 756: a group whose shapes all went goes too
 import { isSharedPointCoincident, sharedPointCoincidents, detachFromSharedPoint } from './shared-point.js'; // TASK 1041: Delete on a SharedPointCoincident splits the point
+import { constraintType } from './constraint-registry.js'; // TASK 1056: the declared constraint types (their `filletKeepsSharp` facet)
 
 // A fillet's virtual-sharp joint V (joint.virtualSharp) is a deliberate exception to "a joint goes when no
 // surviving shape uses it": the overall dimensions at a filleted corner stay attached to V as a standalone point
 // even after the lines/arc around it are deleted (Fusion parity). Returns the joint ids to KEEP: every V that a
 // measurement dimension (joint-pair DISTANCE, joint-form EQUAL) is attached to, plus that dimension's other joints.
-// TASK 1050: and a V that is a corner of a POLYGON constraint whose sides all remain (#core/polygon.js; a filleted polygon corner is its virtual
-// sharp, fillet.js): V alone, so deleting the fillet arc leaves the polygon whole (the construction radial of a polygon saved before task 1050
-// kept that V the same way). Deleting V explicitly (deleteJoints) is unaffected and still removes V and its dimensions.
+// TASK 1050: and a V that is a corner of a constraint whose type keeps its filleted corners sharp (TASK 1056, #core/constraint-registry.js
+// filletKeepsSharp: the POLYGON, #core/polygon.js; a filleted polygon corner is its virtual sharp, fillet.js) while its shapes all remain: V
+// alone, so deleting the fillet arc leaves the polygon whole (the construction radial of a polygon saved before task 1050 kept that V the same
+// way). Deleting V explicitly (deleteJoints) is unaffected and still removes V and its dimensions.
 function virtualSharpProtectedJoints(state) {
   const keep = new Set();
   if (!state || !state.joints || !Array.isArray(state.constraints)) return keep;
@@ -25,7 +27,8 @@ function virtualSharpProtectedJoints(state) {
     if (!c || c.isRadius || !Array.isArray(c.joints)) continue;
     const measure = (c.type === 'distance' && c.joints.length >= 2) || (c.type === 'equal' && c.joints.length >= 4);
     if (measure && c.joints.some(isV)) c.joints.forEach(j => keep.add(j));
-    if (c.type === CONSTRAINT_TYPES.POLYGON && asList(c.shapes).every((id) => shapeIds.has(id))) c.joints.filter(isV).forEach((j) => keep.add(j));
+    const declared = constraintType(c.type);
+    if (declared && declared.filletKeepsSharp && asList(c.shapes).every((id) => shapeIds.has(id))) c.joints.filter(isV).forEach((j) => keep.add(j));
   }
   return keep;
 }

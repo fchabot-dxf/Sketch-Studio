@@ -11,7 +11,7 @@ import { angleSectorOf } from './angle-sector.js';
 import { offsetConstraintRecord } from './offset.js';
 import { defaultLabelPlacement } from './dim-label.js';
 import { patternConstraintRecord, patternRefs } from './pattern.js';
-import { polygonConstraintRecord } from './polygon.js';
+import { constraintType } from './constraint-registry.js'; // TASK 1056: the declared constraint types (parallel, polygon)
 
 /**
  * Given a constraint and the list of shapes, returns the joints and shapes affected by the constraint.
@@ -30,6 +30,15 @@ export function getConstrainedGeometry(constraint, shapes) {
         dbg.log('constraints', '[getConstrainedGeometry] type:', constraint.type, 'joints:', constraint.joints, 'shapes:', constraint.shapes, 'constraint:', constraint);
     }
     
+    // TASK 1056: a declared type names its geometry in its entry (#core/constraint-registry.js geometry)
+    const declared = constraintType(constraint.type);
+    if (declared) {
+        const g = declared.geometry(constraint, shapes);
+        for (const jid of g.joints) constraintJoints.add(jid);
+        for (const sid of g.shapes) constraintShapes.add(sid);
+        return { joints: constraintJoints, shapes: constraintShapes };
+    }
+
     switch (constraint.type) {
         case CONSTRAINT_TYPES.COINCIDENT:
         case CONSTRAINT_TYPES.HORIZONTAL:
@@ -44,7 +53,6 @@ export function getConstrainedGeometry(constraint, shapes) {
             }
             break;
             
-        case CONSTRAINT_TYPES.PARALLEL:
         case CONSTRAINT_TYPES.PERPENDICULAR:
             if (constraint.shapes) {
                 for (const sid of constraint.shapes) constraintShapes.add(sid);
@@ -146,12 +154,6 @@ export function getConstrainedGeometry(constraint, shapes) {
             if (constraint.shapes) for (const sid of constraint.shapes) constraintShapes.add(sid);
             if (constraint.line) constraintShapes.add(constraint.line);
             break;
-
-        case CONSTRAINT_TYPES.POLYGON:
-            // TASK 1050 (#core/polygon.js): the centre and the corners, and the sides
-            for (const jid of constraint.joints || []) constraintJoints.add(jid);
-            for (const sid of constraint.shapes || []) constraintShapes.add(sid);
-            break;
     }
     
     return { joints: constraintJoints, shapes: constraintShapes };
@@ -199,6 +201,9 @@ export function radialDimensionParams(shape, radius) {
  * @returns {object|null} Constraint object or null if invalid
  */
 export function createConstraint(type, params) {
+    // TASK 1056: a declared type's stored record is its entry's (#core/constraint-registry.js record)
+    const declared = constraintType(type);
+    if (declared) return declared.record(params);
     switch (type) {
         case CONSTRAINT_TYPES.COINCIDENT:
             {
@@ -231,7 +236,6 @@ export function createConstraint(type, params) {
             if (!params.joints || params.joints.length < 2) return null;
             return { type, joints: params.joints.slice() };
             
-        case CONSTRAINT_TYPES.PARALLEL:
         case CONSTRAINT_TYPES.PERPENDICULAR: {
             if (!params.shapes || params.shapes.length < 2) return null;
             const out = { type, shapes: params.shapes };
@@ -356,10 +360,6 @@ export function createConstraint(type, params) {
             // task 658: the stored form is #core/pattern.js patternConstraintRecord's (load, undo, paste)
             return patternConstraintRecord({ ...params, type });
 
-        case CONSTRAINT_TYPES.POLYGON:
-            // TASK 1050: the stored form is #core/polygon.js polygonConstraintRecord's (load, undo, paste)
-            return polygonConstraintRecord(params);
-
         default:
             dbg.warn('app', 'Unknown constraint type:', type);
             return null;
@@ -374,8 +374,16 @@ export function createConstraint(type, params) {
  * @returns {boolean} True if duplicate exists
  */
 export function hasConstraint(constraints, type, params) {
+    const declared = constraintType(type); // TASK 1056: a declared type's duplicate test is its entry's (#core/constraint-registry.js same)
     for (const c of constraints) {
         if (c.type !== type) continue;
+        if (declared) {
+            if (declared.same(c, params)) {
+                dbg.log('constraints', `[hasConstraint] Duplicate found (${type}):`, c);
+                return true;
+            }
+            continue;
+        }
         
         switch (type) {
             case CONSTRAINT_TYPES.COINCIDENT:
@@ -406,7 +414,6 @@ export function hasConstraint(constraints, type, params) {
                 }
                 break;
                 
-            case CONSTRAINT_TYPES.PARALLEL:
             case CONSTRAINT_TYPES.PERPENDICULAR:
                 if (c.shapes && params.shapes) {
                     const [a, b] = c.shapes;
@@ -519,12 +526,6 @@ export function hasConstraint(constraints, type, params) {
                 }
                 // task 875: the arc form, the same point on the same arc
                 if (c.joint && c.shape && c.joint === params.joint && c.shape === params.shape) return true;
-                break;
-
-            case CONSTRAINT_TYPES.POLYGON:
-                // TASK 1050: the same centre and the same corners in the same order
-                if (Array.isArray(c.joints) && Array.isArray(params.joints) && c.joints.length === params.joints.length
-                    && c.joints.every((j, i) => j === params.joints[i])) return true;
                 break;
         }
     }

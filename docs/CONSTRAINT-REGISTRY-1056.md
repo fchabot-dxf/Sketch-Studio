@@ -1,0 +1,290 @@
+# One declared list of constraint types (task 1056, phase 1)
+
+Why: adding the Polygon constraint (task 1050, commit 3729e621) touched about ten places (constants, the solver Definition, the verifier,
+createConstraint / hasConstraint / getConstrainedGeometry, the Design panel row, the transform table, the glyph, the notices' name, plus
+delete-manager, fillet and creation placement). PROJECT PRINCIPLE: DECLARE over hand-roll. A constraint type should be ONE declared entry that
+every consumer reads.
+
+Phase 1 (this task): the survey, the design, and a first slice migrated: POLYGON (the newest) and PARALLEL (an older type with many consumers,
+most of them case bodies it SHARES with perpendicular: the slice proves how a type leaves a shared `case A: case B:`). Every other type is
+untouched (phase 2, after review).
+
+## 1. Survey (origin/main 68a11ea3)
+
+Method: `.evidence/1056/survey.cjs` (local) greps packages/ and apps/ (tests, vendor and comment lines skipped) for every reference to each
+CONSTRAINT_TYPES value: `CONSTRAINT_TYPES.<NAME>` / `T.<NAME>` / `CT.<NAME>`, `type === '<name>'`, `case '<name>'`, and `<name>:` /
+`'<name>':` table keys. It is a raw grep: a few hits are not the constraint (a TOOL_MODES row, an SVG `polygon` tag, a dimension's `offset:`
+field); the consumer table (1a) reads each one.
+
+### 1a. Consumers by facet
+
+What each consumer needs from a type, and its FORM today: **table** = a keyed table (one row per type), **switch** = per-type code (a `switch`,
+an if-chain, or a `c.type === X` test), **shared** = one case body several types share.
+
+| consumer (file: function) | facet it needs | form | types it handles |
+| --- | --- | --- | --- |
+| core/constants.js CONSTRAINT_TYPES | the type id | table | all 17 |
+| core/constants.js CONSTRAINT_COLORS | glyph fill / stroke | table | all 17 (all the same blue; **read by nothing**) |
+| core/constraints.js createConstraint | the stored record (new, load, undo, paste) | switch (parallel + perpendicular shared) | all 17 |
+| core/constraints.js hasConstraint | duplicate test | switch (parallel + perpendicular shared) | 14 |
+| core/constraints.js getConstrainedGeometry | the joints / shapes it constrains | switch (shared cases) | 16 |
+| core/constraints.js addObjectWith, addConstraint | coincident multi-joint expansion; a distance's default label placement | switch | coincident, distance |
+| core/constraint-manager.js STRUCTURAL_TYPES | refused (never driven) on conflict | table (Set) | 11 |
+| core/constraint-manager.js validateParams | the pick-and-check path takes these params | switch (shared cases) | 13 (polygon, offset, the patterns: refused) |
+| core/constraint-manager.js createConstraint pre-steps | prepare a new one: parallel turns an anti-parallel line round; angle CCW pair order; collinear H-vs-V refusal; perpendicular / tangent branch lock | switch (if-chain) | parallel, angle, collinear, perpendicular, tangent |
+| core/constraint-manager.js createConstraint, "find the one just added" | the duplicate test again (a second copy of hasConstraint's pair compare) | switch | H, V, coincident, parallel + perpendicular |
+| core/constraint-manager.js _friendlyName | the notices' name | table | 14 (a SECOND label table, it differs from the panel's: 'Point on Line' / 'Point on line') |
+| core/constraint-manager.js _mathPreCheck | conflict rules BETWEEN types (parallel vs perpendicular, H vs V, angle vs parallel / perpendicular / H / V, fixed-joint distance, triangle inequality) | switch | H, V, parallel, perpendicular, coincident, distance, angle |
+| core/constraint-manager.js symmetric rank check | refusal of a redundant symmetric | switch | symmetric |
+| core/constraint-verifier.js measureResidual | the verifier residual (the solver rows' zero set) | switch | all 17 |
+| core/constraint-status.js analyzeConstraintStatus | the DOF heuristic's propagation rule | switch (parallel + perpendicular + collinear shared) | coincident, distance, H/V, pointOnLine, midpoint, parallel, perpendicular, collinear, tangent, equal |
+| core/solver/definitions.js Definitions | solver rows: row count, residual, Jacobian | table | all 17 + mouse_spring |
+| core/solver/engine.js _assemble | the operands (a record that names shapes -> the rows' joints, radius operands, H/V dimension sign lock) | switch (if-chain; collinear + parallel + perpendicular + equal + angle shared) | symmetric, offset, patterns, pointOnLine, midpoint, tangent, distance, equal, the line pairs |
+| core/transform.js TRANSFORM_EFFECT, effectKey | rotate / scale effect | table (+ one H/V distance key) | all 17 |
+| core/shared-point.js JOINT_PAIR_FORMS | stored joint pairs that are one two-point operand | table | H, V, distance, midpoint, pointOnLine, equal, parallel, perpendicular, angle |
+| core/shared-point.js detachFromSharedPoint | dissolve on a split | switch | offset, patterns |
+| core/creation-placement.js placementKey, PLACE; creation-placement-table.js WHO_MOVES | who moves when a constraint is created (the Fusion oracle's fitted groups) | switch -> table keyed by placement GROUP (WHO_MOVES written by scripts/fusion-oracle/fit-placement-table.mjs) | 12 types in 18 groups |
+| core/creation-placement.js bodyOf | the lone points a constraint carries with its shapes | switch | polygon |
+| core/delete-manager.js virtualSharpProtectedJoints and the deletes | which joints survive a delete (a fillet's virtual sharp), offset undimension, H/V/distance on a deleted pair | switch | distance, equal, polygon, offset, H, V, midpoint |
+| core/fillet.js applyFillet relinks | how a constraint at a filleted corner is re-linked (to the sharp corner V, to the tangent joints) | switch | coincident, pointOnLine, tangent, equal, distance, polygon |
+| core/break.js, trim.js, curve-cuts.js | re-link / drop when a curve is split or trimmed | switch | H, V, equal, midpoint, pointOnLine, tangent, collinear, symmetric |
+| core/dim-label.js, dimension-seams.js, parameters.js, tool-ops.js; ui dimension-tool.js, live-dimension-input.js | the DIMENSION family: value, name, label placement, refusals, isDimension | switch | distance, angle, offset |
+| core/pattern.js, pattern-values.js; ui parameter-table.js, pattern-tool.js | the pattern family | switch / table | circularPattern, rectangularPattern |
+| core/offset.js, symmetric.js, mirror.js, polygon.js | the type's own module (record, rows, residual) | module | offset, symmetric, polygon |
+| core/snap-constraints.js, inference-engine.js, close-path.js, shapes.js, slot.js, templates.js; ui line-tool, arc-tool, circle-tool, rect-tool, slot-tool, polygon-tool, sketch-canvas, template-picker | MAKERS: create constraints (snaps, inference, tools, recipes) | producer | (they name a type; they read no facet) |
+| ui/input-handlers/constraint-tools.js | the constraint TOOLS (the pick rules of each tool) | switch | per tool |
+| ui/svg-renderer.js drawConstraintGlyph | the glyph's icon and where it sits | switch (parallel + perpendicular shared) | 13 + SharedPointCoincident |
+| ui/svg-renderer.js the glyph loop, the smart bucket | one glyph or one per shape; the bucket key | switch (if-chain; parallel + equal + collinear shared) | every glyph type |
+| ui/svg-renderer.js tool previews, inference hint | the TOOL's preview; inference -> glyph | switch | coincident, parallel, perpendicular, H/V, collinear, tangent |
+| ui/fusion-glyphs.js CONSTRAINT_GLYPH | the sheet glyph id | table | 13 + 3 derived |
+| ui/design-info-panel.js TYPE_META | the panel row's icon + label (its key order is GROUP_ORDER) | table | 14 |
+| ui/geometry-labels.js | the panel row's text | switch | distance, midpoint, equal, pointOnLine, symmetric, coincident |
+| ui/hover-manager.js, selection-tools.js, input-manager.js | pick / drag specifics | switch | midpoint, pointOnLine, coincident, H/V |
+
+Already table-driven: CONSTRAINT_TYPES, CONSTRAINT_COLORS, STRUCTURAL_TYPES, Definitions, TRANSFORM_EFFECT, JOINT_PAIR_FORMS, WHO_MOVES / PLACE,
+CONSTRAINT_GLYPH, TYPE_META, _friendlyName: TEN type-keyed tables, each with its own row per type, beside the switches. Hand-rolled per type:
+createConstraint, hasConstraint, getConstrainedGeometry, validateParams, the pre-steps, "find the one just added", measureResidual, the engine's
+operands, the status heuristic, the math pre-check, placementKey, the renderer's glyph code, and the relink rules of delete / fillet / break /
+trim.
+
+### 1b. Raw reference matrix (file x type, line numbers at 68a11ea3)
+
+| file | coincident | horizontal | vertical | parallel | perpendicular | collinear | tangent | pointOnLine | distance | equal | angle | midpoint | symmetric | offset | circularPattern | rectangularPattern | polygon |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| apps/penplotter/src/svg-import.js |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | 322 |
+| apps/sketchstudio/main.js |  |  |  |  |  |  |  |  | 232 |  |  |  |  |  |  |  |  |
+| packages/core/angle-sector.js |  |  |  |  |  |  |  |  |  |  | 107 122 |  |  |  |  |  |  |
+| packages/core/break.js |  | 27 | 27 |  |  | 148 | 67 84 | 62 83 112 143 |  | 35 |  | 61 112 |  |  |  |  |  |
+| packages/core/close-path.js | 102 127 131 154 |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
+| packages/core/constants.js | 91 | 92 | 93 | 94 | 95 | 96 | 97 | 98 | 99 | 100 | 101 | 103 | 104 | 105 | 106 | 107 | 108 |
+| packages/core/constraint-manager.js | 44 339 653 731 842 1114 | 44 93 339 654 754 762 763 776 800 801 826 828 943 945 1078 1099 1112 | 44 92 339 655 755 762 763 779 800 801 827 829 944 946 1082 1099 1113 | 45 179 342 656 792 810 818 819 831 925 1116 | 45 209 342 657 811 818 819 834 931 1086 1117 | 45 192 658 1126 | 46 216 659 1130 | 46 660 1106 1119 | 128 232 247 385 662 766 858 881 895 968 1049 1121 | 46 661 962 1134 | 187 247 385 663 918 1147 | 47 664 991 1140 | 47 268 282 665 1019 1143 |  |  |  | 666 |
+| packages/core/constraint-status.js | 215 662 820 | 35 376 384 636 798 | 36 377 636 798 | 479 | 480 | 481 | 506 507 798 | 402 761 | 281 282 709 797 | 568 |  | 455 |  |  |  |  |  |
+| packages/core/constraint-verifier.js | 96 | 105 | 111 | 176 | 200 | 144 | 229 | 117 | 63 102 434 | 288 | 61 74 319 | 347 | 364 | 372 | 381 | 382 | 391 |
+| packages/core/constraints.js | 34 203 221 381 638 | 35 229 397 | 36 230 398 | 47 234 409 | 48 235 239 410 | 54 245 247 253 421 | 66 255 261 267 432 | 72 224 226 393 | 77 274 281 291 299 446 557 | 108 305 313 316 471 | 123 318 321 491 | 96 332 334 336 510 | 143 338 343 344 501 | 129 348 | 134 354 | 135 355 | 150 359 524 |
+| packages/core/creation-placement-table.js |  |  |  | 334 | 360 | 45 |  | 422 |  |  |  | 302 | 548 |  |  |  |  |
+| packages/core/creation-placement.js | 76 95 142 370 | 66 371 | 66 371 | 205 367 | 210 367 | 212 368 | 384 | 69 130 246 373 | 71 374 430 535 546 621 | 369 | 379 | 68 131 133 272 380 382 | 312 383 586 | 541 |  |  | 116 |
+| packages/core/curve-cuts.js |  |  |  |  |  |  |  | 155 |  |  |  | 155 156 |  |  |  |  |  |
+| packages/core/delete-manager.js |  | 157 | 157 |  |  |  |  |  | 26 157 160 | 26 |  | 163 |  | 58 182 |  |  | 28 |
+| packages/core/dim-label.js |  | 195 | 195 |  |  |  |  |  | 155 255 293 341 379 388 |  | 146 226 |  |  | 30 155 255 |  |  |  |
+| packages/core/dimension-seams.js |  |  |  |  |  |  |  |  | 304 |  | 304 343 |  |  | 105 |  |  |  |
+| packages/core/fillet.js | 62 531 |  |  |  |  |  | 287 680 | 218 542 604 | 567 638 | 549 568 626 710 |  |  |  |  |  |  | 569 |
+| packages/core/geometry.js | 199 |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
+| packages/core/hold-part.js |  |  |  |  |  |  |  |  |  |  |  |  |  | 498 |  |  |  |
+| packages/core/inference-engine.js |  | 64 | 64 |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
+| packages/core/joints.js | 87 |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
+| packages/core/lock-state.js |  |  |  |  |  |  |  | 26 |  |  |  |  |  |  |  |  |  |
+| packages/core/loop-finder.js | 34 |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
+| packages/core/mirror.js |  |  |  |  |  |  |  |  |  |  |  |  | 134 135 |  |  |  |  |
+| packages/core/offset.js |  |  |  |  |  |  | 169 394 |  |  |  |  |  |  | 390 407 422 463 498 529 |  |  |  |
+| packages/core/parameters.js |  |  |  |  |  |  |  |  | 44 49 |  | 40 49 51 598 |  |  | 43 49 |  |  |  |
+| packages/core/pattern-values.js |  |  |  |  |  |  |  |  |  |  |  |  |  |  | 15 | 19 |  |
+| packages/core/pattern.js |  |  |  |  |  |  |  |  |  |  |  |  |  |  | 68 70 82 157 200 210 230 242 249 270 273 293 328 401 442 539 550 637 | 68 70 278 |  |
+| packages/core/polygon.js |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | 32 |
+| packages/core/shapes.js |  | 47 49 94 | 48 50 | 96 97 142 143 | 95 141 |  |  | 100 101 |  |  |  |  |  |  |  |  | 191 |
+| packages/core/shared-point.js | 151 | 85 | 86 | 91 | 92 |  |  | 89 | 87 | 90 | 93 | 88 |  | 134 |  |  |  |
+| packages/core/slot.js |  |  |  | 189 |  |  | 185 186 187 188 311 312 313 316 | 235 236 237 238 348 | 151 |  |  | 262 |  |  |  |  |  |
+| packages/core/snap-constraints.js | 137 140 141 249 |  |  |  |  |  |  | 179 211 262 |  |  |  | 183 191 201 267 271 277 |  |  |  |  |  |
+| packages/core/solver/definitions.js | 406 | 424 | 438 | 534 | 568 | 486 | 596 |  | 285 | 689 | 744 | 457 | 774 | 797 | 862 | 863 | 868 |
+| packages/core/solver/engine.js | 176 520 |  |  | 892 | 892 | 522 892 902 | 357 798 | 769 | 682 694 853 869 910 | 885 892 | 892 | 787 | 699 1166 | 709 |  |  |  |
+| packages/core/svg-import.js |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | 324 |
+| packages/core/templates.js | 129 | 121 122 142 | 121 122 142 305 | 127 |  |  |  |  | 78 139 149 318 | 125 |  | 128 | 476 |  | 486 753 754 | 591 |  |
+| packages/core/tool-ops.js |  |  |  |  |  |  |  |  | 200 204 208 209 225 |  | 228 |  |  |  |  |  |  |
+| packages/core/transform.js | 34 | 36 190 191 | 37 190 191 193 | 38 | 39 | 40 | 41 | 35 | 46 53 166 | 42 | 45 | 43 | 44 | 48 | 49 | 51 | 50 |
+| packages/core/trim.js |  |  |  |  |  |  |  | 216 |  |  |  | 261 | 236 238 248 |  |  |  |  |
+| packages/ui/design-info-panel.js | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29 | 30 | 31 | 32 137 | 33 | 34 |  |  |  | 35 |
+| packages/ui/geometry-labels.js | 83 |  |  |  |  |  |  | 75 | 53 55 85 | 66 |  | 53 75 86 | 76 |  |  |  |  |
+| packages/ui/hover-manager.js |  |  |  |  |  |  |  |  |  |  |  | 152 |  |  |  |  |  |
+| packages/ui/input-handlers/arc-tool.js |  |  |  |  |  |  |  | 124 | 115 121 |  |  |  |  |  |  |  |  |
+| packages/ui/input-handlers/circle-tool.js |  |  |  |  |  |  |  |  | 34 |  |  |  |  |  |  |  |  |
+| packages/ui/input-handlers/constraint-tools.js | 316 | 98 213 229 237 | 213 237 | 263 | 263 | 365 | 408 412 | 282 286 |  | 107 577 |  | 484 497 | 544 |  |  |  |  |
+| packages/ui/input-handlers/dimension-tool.js |  |  |  |  |  |  |  |  | 30 38 229 418 541 571 599 626 661 709 736 784 871 |  | 626 673 |  |  |  |  |  |  |
+| packages/ui/input-handlers/line-tool.js |  | 152 223 | 155 226 | 165 199 236 | 160 231 |  | 170 204 241 |  | 86 |  |  | 178 212 249 |  |  |  |  |  |
+| packages/ui/input-handlers/live-dimension-input.js |  |  |  |  |  |  |  |  | 190 |  | 350 422 |  |  |  |  |  |  |
+| packages/ui/input-handlers/pattern-tool.js |  |  |  |  |  |  |  |  |  |  |  |  | 726 783 |  | 58 88 143 193 226 564 717 926 970 | 59 117 438 821 871 985 |  |
+| packages/ui/input-handlers/polygon-tool.js |  |  |  |  |  |  |  |  | 165 |  |  |  |  |  |  |  |  |
+| packages/ui/input-handlers/rect-tool.js |  |  |  |  |  |  |  |  | 84 88 |  |  |  |  |  |  |  |  |
+| packages/ui/input-handlers/selection-tools.js | 52 | 623 | 623 |  |  |  |  | 143 437 |  |  |  | 644 845 1158 1174 1208 1224 1257 1272 |  |  |  |  |  |
+| packages/ui/input-handlers/slot-tool.js |  |  |  |  |  |  |  |  | 373 381 |  |  |  |  |  |  |  |  |
+| packages/ui/input-manager.js |  |  |  |  |  |  |  |  |  |  |  | 630 644 652 665 1431 |  |  |  |  |  |
+| packages/ui/numeric-input-manager.js |  |  |  |  |  |  |  |  |  |  | 565 571 |  |  |  |  |  | 214 |
+| packages/ui/parameter-table.js |  |  |  |  |  |  |  |  |  |  | 36 |  |  |  | 40 | 40 |  |
+| packages/ui/preview-manager.js |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | 53 |
+| packages/ui/profile-fill.js | 27 |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
+| packages/ui/sketch-canvas.js | 48 65 |  |  |  |  |  |  |  | 49 66 |  |  |  |  |  |  |  |  |
+| packages/ui/snap-detection.js | 30 |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
+| packages/ui/svg-renderer.js | 630 1393 1396 1401 1475 1488 1582 2030 2050 2053 2212 2476 2661 | 2174 2235 2936 | 2176 2251 2939 | 1393 1405 1414 2050 2180 2267 2284 2668 | 1428 2178 2268 2690 | 1082 1113 1393 1435 1440 2050 2304 2668 2911 | 1393 1444 1455 2050 2182 2344 2932 | 1070 1106 1545 1583 2031 2288 2477 2897 | 456 716 1176 2714 | 1393 2358 2668 | 71 333 467 2831 | 1551 2032 2143 2145 2155 2409 2666 | 2402 2684 | 456 716 2714 | 370 |  | 1849 2437 2478 2666 |
+| packages/ui/template-picker.js |  | 205 | 205 |  |  |  |  |  | 129 |  | 130 |  |  |  |  |  |  |
+
+## 2. Design
+
+### 2a. Where it lives, the entry
+
+- A type = ONE module that exports its ENTRY: `#core/parallel.js` PARALLEL_TYPE, `#core/polygon.js` POLYGON_TYPE (polygon.js already was the one
+  reader of its record and rows). The entry holds every facet the type has: data (label, icon, glyph id, transform effect) and code (record,
+  duplicate test, rows, residual).
+- `#core/constraint-registry.js` is the INDEX: `CONSTRAINT_REGISTRY` (type -> entry, frozen), `constraintType(type)` (the entry or null),
+  `registryFacet(facet, pick)` (a keyed table's declared rows), `registryTypesWith(facet)` (a set's declared members). It documents the entry
+  shape. Adding a type = its module + one line in the index.
+- Shared operand FORMS (several types read the same form) live once in `#core/constraint-forms.js` (`sameUnorderedPair`, `shapeEndJoints`), and
+  the one solver helper the type modules need, `addGrad`, moved to `#core/solver/grad.js`. These, the type modules and the index import only
+  leaf modules (constants, geometry, angle-sector, debug): no import cycle with the solver or the ConstraintManager.
+
+The entry (every facet names its one reader):
+
+| facet | read by | parallel | polygon |
+| --- | --- | --- | --- |
+| type | the index | 'parallel' | 'polygon' |
+| label | constraint-manager _friendlyName (notices), design-info-panel TYPE_META | 'Parallel' | 'Polygon' |
+| icon | design-info-panel TYPE_META | '∥' | '⬡' |
+| structural | constraint-manager STRUCTURAL_TYPES | true | false (as before: never in the set) |
+| validate(p) | ConstraintManager.validateParams | shapes.length === 2 | absent: that path refuses it (as before: made by its maker only) |
+| record(p) | constraints.js createConstraint (new, load, undo, paste) | { type, shapes } | polygonConstraintRecord |
+| same(c, p) | constraints.js hasConstraint; ConstraintManager.createConstraint's "find the one just added" | unordered shape pair | same joints in order |
+| geometry(c, shapes) | constraints.js getConstrainedGeometry | its shapes | its joints + its shapes |
+| prepare(state, p) | ConstraintManager.createConstraint | turn an anti-parallel line round (was CM.alignParallelOrientation) | none |
+| solver { rows, computeError, computeJacobian, operands } | solver/definitions.js Definitions (the solver's table); engine.js reads `operands` | rows 1, cross(u, v), operands = shapeEndJoints | 2(N-1) linear rows (the Jacobian moved from definitions.js) |
+| residual(c, joints, shapes) | constraint-verifier.js measureResidual | angle mod 180 | polygonResidual |
+| transform { rotate, scale } | transform.js TRANSFORM_EFFECT | keep / keep | keep / keep |
+| jointPairs | shared-point.js JOINT_PAIR_FORMS | { 4: [[0,1],[2,3]] } | none |
+| glyph { id, anchor, joint } | fusion-glyphs.js CONSTRAINT_GLYPH (id); svg-renderer.js (anchor) | glyph-parallel, 'eachShape' | glyph-polygon, 'joint' (the centre) |
+| filletKeepsSharp | fillet.js (re-link to V), delete-manager.js (keep V) | none | true |
+| bodyJoints(c) | creation-placement.js bodyOf | none | [centre] |
+
+### 2b. How the consumers read it (no second source of truth)
+
+- A per-type SWITCH asks the entry first and returns its answer; the migrated type's `case` is removed (from a shared `case PARALLEL: case
+  PERPENDICULAR:` only `case PARALLEL:` goes). createConstraint, hasConstraint, getConstrainedGeometry, validateParams, measureResidual,
+  _friendlyName, the CM pre-step and "find the one just added", the renderer's drawConstraintGlyph, glyph loop and smart bucket.
+- A keyed TABLE keeps its name and its readers (the solver, the transform, the split, the glyph loader and their tests read it unchanged); its
+  rows for a declared type are not written in it any more but spread from the registry: `...registryFacet('solver')` (Definitions),
+  `...registryFacet('transform')` (TRANSFORM_EFFECT), `...registryFacet('jointPairs')` (JOINT_PAIR_FORMS), `...registryFacet('glyph', g => g.id)`
+  (CONSTRAINT_GLYPH), `...registryTypesWith('structural')` (STRUCTURAL_TYPES). `Definitions.parallel` IS `PARALLEL_TYPE.solver` (the same
+  object; tests/constraint-registry-1056.test.js B).
+- An ORDERED table keeps its order: the Design panel's TYPE_META key order is the panel's group order (GROUP_ORDER), so the declared types keep
+  their slot and take icon + label from the entry (`parallel: declaredMeta('parallel')`).
+- The renderer DECLARES the anchors and owns their mechanics: `anchor: 'eachShape'` = one glyph beside each shape (the shape-pair layout parallel
+  shared with equal / collinear), `anchor: 'joint'` = one glyph in the point glyph.joint(c)'s bucket. The position code a shared case held once
+  is held once still: `lineNormalGlyphPos` (the parallel + perpendicular body) is called by the 'eachShape' anchor and by perpendicular's case;
+  the engine's two-lines joint list is `shapeEndJoints`, read by parallel's `operands` and by the collinear / perpendicular / equal / angle branch.
+  A one-line idiom repeated by the unmigrated types (the unordered pair compare, the `for (sid of shapes) add` loop) stays in their cases: those
+  go when their types migrate (phase 2), not copied anywhere new.
+
+### 2c. What moves now, what stays (and why)
+
+MOVED for parallel and polygon: every facet in the table of 2a.
+
+STAYS per type in phase 1 (each needs a design of its own; the guard test lists every kept reference, counted per file):
+
+| kept | why it is not a facet of ONE type | phase 2 |
+| --- | --- | --- |
+| constraint-manager _mathPreCheck | rules BETWEEN two types (parallel vs perpendicular, angle vs parallel, H/V across a parallel): a relation table, not a column of one entry | 2f: a declared RELATIONS table (pairs of types -> the rule) |
+| constraint-status analyzeConstraintStatus | one propagation body shared by the line-orientation family (parallel, perpendicular, collinear); the DOF of record is the engine's nullity | 2f: a `dofRule` family facet, or retire the heuristic |
+| creation-placement placementKey, PLACE, creation-placement-table WHO_MOVES (and, since task 1052, the H / V of one line placed as its parallel to the axis) | keyed by the placement GROUP (equal -> equal-line-line / equal-circle; distance -> dim-aligned / ...), and WHO_MOVES is WRITTEN by scripts/fusion-oracle/fit-placement-table.mjs from the oracle | 2f: the entry's `placementKey(state, c)`; PLACE and the fitted table stay keyed by group |
+| constants.js CONSTRAINT_COLORS | read by nothing (every row the same blue) | remove it (phase 2, its own commit) |
+| makers (shapes, slot, templates, snaps, inference) and the TOOLS (constraint-tools, the renderer's tool previews and inference hint, design-hints) | they name a type to CREATE it, or they are about a tool / an inference, not the stored constraint | stay |
+| the dimension family (distance, angle, offset: value, name, label, driven) and the relink rules (delete, fillet, break, trim) for the OTHER types | other types | 2a-2e |
+
+## 3. Phase 1 slice: what changed
+
+- NEW `packages/core/constraint-registry.js` (the index), `packages/core/parallel.js` (PARALLEL_TYPE), `packages/core/constraint-forms.js`,
+  `packages/core/solver/grad.js`; `packages/core/polygon.js` gains POLYGON_TYPE (its Jacobian moved in from definitions.js).
+- REMOVED per-type code: definitions.js `parallel` / `polygon` rows; constraints.js the PARALLEL / POLYGON cases of createConstraint,
+  hasConstraint, getConstrainedGeometry; constraint-manager.js PARALLEL in STRUCTURAL_TYPES, validateParams, the pre-step, the created lookup,
+  _friendlyName (and POLYGON there), `ConstraintManager.alignParallelOrientation` (moved to parallel.js; its only caller was the pre-step);
+  constraint-verifier.js the PARALLEL and POLYGON cases; engine.js 'parallel' in the line-pair branch; transform.js, shared-point.js,
+  fusion-glyphs.js, design-info-panel.js their parallel / polygon rows; fillet.js, delete-manager.js, creation-placement.js their `POLYGON`
+  tests; svg-renderer.js the PARALLEL and POLYGON glyph cases and tests.
+- Callers whose last non-test caller went: `ConstraintManager.alignParallelOrientation` (moved, not removed: now parallel.js's private
+  function). The constraint-manager import of `reverseLineInAngleSectors` went with it (parallel.js imports it).
+- Tests: NEW tests/constraint-registry-1056.test.js (the entries, the tables read them, and a source guard: a new per-type branch for a declared
+  type fails); tests/harness/coverage/inventory.js finds a declared type's solver Definition and structural flag in its entry.
+
+## 4. Phase 2 plan (after review)
+
+Each batch = one task, the same proof (every oracle identical, saves byte-identical), the guard's KEEP list shrinking. Sizes estimated from the
+1a references (lines touched, both signs):
+
+| batch | types | what moves | est. diff |
+| --- | --- | --- | --- |
+| 2a | perpendicular, collinear | the rest of the shape-pair family: record (perpendicular branch lock), same, geometry, rows (rightAngleRow stays shared in solver/), operands, residual, glyph, jointPairs, the pre-steps (branch lock, collinear axis refusal) | ~+250 / -230 |
+| 2b | horizontal, vertical, coincident | the joint-pair family: + transform swapAt90, the H/V relinks of break / delete / fillet, coincident's multi-joint expansion as a `record` form, the glyph anchors 'pair' and 'joint' | ~+400 / -380 |
+| 2c | equal, midpoint, pointOnLine, tangent | the multi-form types (shapes or joints; line or arc): their forms in constraint-forms.js, the operands (radius operands, shared-end tangent), the relinks | ~+650 / -600 |
+| 2d | symmetric, offset, circularPattern, rectangularPattern | already one module each: move their entries in (record, rows, residual, transform, glyph, the dissolve rules) | ~+250 / -230 |
+| 2e | distance, angle | the dimension family: a `dimension` facet group (value, name, label placement, driven, refusals, isDimension) read by dim-label, dimension-seams, parameters, the dimension tool and the renderer's dimension drawing | ~+800 / -750 |
+| 2f | cross-type | the RELATIONS table for _mathPreCheck; the status `dofRule` families (or retire it); `placementKey` into the entries; CONSTRAINT_COLORS removed; ONE label (the two label tables differ today: 'Point on Line' vs 'Point on line': the owner picks one, a visible text change) | ~+300 / -350 |
+
+When 2a-2f are in, every per-type switch is gone and the keyed tables are pure projections of the registry; a new constraint type is one module
+plus one index line.
+
+## 5. Proof of no behaviour change (phase 1)
+
+Every oracle run BEFORE the change (68a11ea3, the worktree untouched) and AFTER (the slice), outputs in `.evidence/1056/before/` and
+`.evidence/1056/after/` (local). Run-to-run noise normalised first (`.evidence/1056/norm.sh`: the clock in generated ids `j12_1795915303266`,
+`s1795915331920_3`, and elapsed times); two before-runs of each were identical after that.
+
+| oracle | before | after |
+| --- | --- | --- |
+| coverage matrix summary + every cell (`node scripts/coverage-audit.cjs --cells`, 2259 lines) | `TOTAL 3744 cells: N/A=1516  NA-BUILD=163  NEW-10=2  NEW-12=1  NEW-6=1  PASS=2061` | the same line; the whole normalised output identical |
+| tests/coverage-matrix.test.js | `matrix: 3744 cells in Ns: N/A=1516 NA-BUILD=163 NEW-10=2 NEW-12=1 NEW-6=1 PASS=2061` | the same line; the same 2159 lines, two of them in another place (see below) |
+| coverage-properties tally (`node scripts/coverage-properties.cjs`) | `I2 Design panel DOF == finite-difference nullity  300/300` ... (all I1-I8) | the whole normalised output identical |
+| tests/coverage-properties.test.js | `coverage-properties: passed in Ns, 1 KNOWN findings pinned` | identical |
+| which-moves (tests/fusion-oracle.test.js) | `which-moves: 315 cells, 289 same as Fusion, 26 KNOWN differences` | identical |
+| which-moves-graded | `which-moves-graded: 2438 cells, 2029 same as Fusion, 409 KNOWN differences in 131 classes, origin never moved` | identical |
+| drawings | `drawings: 954 comparison rows, 818 same, 136 KNOWN differences` | identical |
+| recipes (tests/recipes-1049-node.test.js; the 1037 recipe-parity probe is not on main) | `recipes-1049-node: all ok` (178 lines) | identical |
+
+The one non-identical text: tests/coverage-matrix.test.js prints `ok    solver Definition 'parallel' is reached through a constraint type` and the
+same for 'polygon' in another position, because it walks `Object.keys(Definitions)` and the declared rows are spread at the end of the table now.
+The set of lines is identical (sorted diff empty); no check result changed.
+
+The FACETS through the real app (`.evidence/1056/probe-1056.mjs`, node-app SketchStudio: a 6-gon drawn with the Polygon tool, dragged, a corner
+filleted, the fillet arc deleted, reloaded; two lines drawn opposite ways + the Parallel tool (the anti-parallel turn-round), a perpendicular
+refused on the pair, a duplicate parallel refused, a drag, an undo, a reload; a rectangle + a slot (their makers' parallels)): the saved documents,
+the glyph markup, the Design panel rows, the names, geometry sets, residuals, solver rows (count, rank, values), transform rows, validate / same /
+record. All 19 files md5-identical before / after (`.evidence/1056/probe-md5.txt`), among them:
+
+| save | before md5 | after md5 |
+| --- | --- | --- |
+| polygon-save.json | a6c860f5dd40199198ae7606dbbd5c5e | a6c860f5dd40199198ae7606dbbd5c5e |
+| parallel-save.json | 86974f76cd12645a30c5ffc939f3a100 | 86974f76cd12645a30c5ffc939f3a100 |
+| rect-slot-save.json | 3043cc2854e2ea0a7b66aaac322d4a20 | 3043cc2854e2ea0a7b66aaac322d4a20 |
+
+And the saves the OLD code wrote, loaded by the new code and saved again (`.evidence/1056/reload-before-saves.mjs`): byte-identical for
+polygon-save, polygon-fillet-deleted, parallel-save, parallel-after-drag, rect-slot-save. polygon-fillet re-saves with its fillet RADIUS dimension's
+fields in another order (`"isRadius": true,` | `"offset": 6,`): the old code does exactly the same (the same script in a `git archive 68a11ea3`
+tree: `.evidence/1056/old-tree-reload-before-saves.txt`), a distance record (not migrated), not this change.
+
+## 6. Found on the way, not fixed (reported)
+
+- `constants.js CONSTRAINT_COLORS` is read by nothing (every row the same blue).
+- `svg-renderer.js drawUnifiedGlyph(c, x, y, iconId, rotateDeg, opts)`: `iconId` and `rotateDeg` are never read (the icon is the sheet glyph of
+  `c.type`); every caller still passes an `icon-*` id. Phase 1 dropped it only where parallel's glyph was drawn.
+- Two label tables that disagree: `ConstraintManager._friendlyName` 'Point on Line' vs the Design panel's 'Point on line' (one label per type in
+  phase 2 is a visible text change for one of them: the owner picks).
+- `createConstraint` keeps a parallel's / perpendicular's `params.shapes` ARRAY (no copy), every other shape form copies it (`slice()`): a caller
+  that edits its array afterwards edits the stored constraint. Kept as it was (pure refactor).
+- A fillet's radius dimension is saved with its fields in the fillet's order and re-saved after a reload in createConstraint's order
+  (`"isRadius": true` before `"offset"`), so save -> load -> save is not byte-stable for a filleted drawing (main does the same).
+- In node-app the polygon-corner drag of the probe gave another result ONCE: the first run of the OLD code in a fresh `git archive` copy of the
+  tree (`.evidence/1056/old-probe`); its second run, the new code's copy (first and second run) and every worktree run gave the recorded one. The
+  same code and input moved the polygon differently on a cold start: the drag result depends on timing.

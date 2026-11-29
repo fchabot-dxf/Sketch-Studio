@@ -32,6 +32,7 @@ import { isPatternConstraint } from './pattern.js';
 import { dimensionValuesOf, reconcileKeptDimensions } from './parameters.js';
 import { docUnit } from './settings-manager.js';
 import { getCoincidentJoints } from './joints.js';
+import { registryFacet } from './constraint-registry.js'; // TASK 1056: the declared constraint types' forms (their `jointPairs` facet)
 
 /** The derived glyph entity's type (Fusion's SharedPointCoincident). Not a stored constraint type: never in state.constraints. */
 export const SHARED_POINT_COINCIDENT = 'sharedPointCoincident';
@@ -79,7 +80,8 @@ export function sharedPointCoincidents(joints, shapes) {
 
 // The stored constraint forms in which two joints at positions [i, k] stand for ONE two-point operand (a line, an arc's centre + rim): a
 // curve's own pair. Every other joint a constraint names (a coincident's, a pointOnLine / midpoint / symmetric / collinear point, the P of a
-// point-to-line distance) is a POINT operand. Forms by type and joint count, as the solver reads them (#core/solver/definitions.js).
+// point-to-line distance) is a POINT operand. Forms by type and joint count, as the solver reads them (#core/solver/definitions.js). TASK 1056: a
+// type declared in #core/constraint-registry.js (parallel) gives its forms there (its `jointPairs` facet), never here.
 const PAIRS = [[0, 1]], TWO_PAIRS = [[0, 1], [2, 3]];
 const JOINT_PAIR_FORMS = Object.freeze({
   [CONSTRAINT_TYPES.HORIZONTAL]: { 2: PAIRS },
@@ -88,9 +90,9 @@ const JOINT_PAIR_FORMS = Object.freeze({
   [CONSTRAINT_TYPES.MIDPOINT]: { 3: PAIRS },               // [a, b, m]
   [CONSTRAINT_TYPES.POINT_ON_LINE]: { 3: [[1, 2]] },       // [p, a, b]
   [CONSTRAINT_TYPES.EQUAL]: { 4: TWO_PAIRS },              // two lengths / radii [a, b, c, d]
-  [CONSTRAINT_TYPES.PARALLEL]: { 4: TWO_PAIRS },
   [CONSTRAINT_TYPES.PERPENDICULAR]: { 4: TWO_PAIRS },
   [CONSTRAINT_TYPES.ANGLE]: { 4: TWO_PAIRS },
+  ...registryFacet('jointPairs'),
 });
 const pairsOf = (c) => (c && Array.isArray(c.joints) && (JOINT_PAIR_FORMS[c.type] || {})[c.joints.length]) || [];
 

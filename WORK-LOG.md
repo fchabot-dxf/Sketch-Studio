@@ -18932,3 +18932,27 @@ Two FEASIBLE constraints were refused as over-constrained / a conflict (owner-ap
   direction-777-live, direction-777-phone-live, keyhole-constraint-highlight-820-live, midpoint-arc-875-live, midpoint-snap-glyph-preview-live,
   rect-menu-desktop / landscape / portrait-live. Screenshots `.evidence/1052/live-{before,after}-{desktop,phone}.png` (md5 9fd5ebb4…, e9bc7f69…,
   b2f20177…, 5ecb315e…): the tilted rectangle before, the same rectangle turned upright with the H glyph on its top side after.
+- **Advisor rulings after the Fusion measurement** (the advisor's files `.evidence/1052/fusion1052-result.json` md5 8b8914d8c0c24d1a743bae759dde7ba6,
+  `fusion1052-result-AA.json` md5 24bc088dc167c467fe0203c1c44da1c2: Fusion ACCEPTS all 6 cases, its poses differ from ours: owner's call). The 4
+  flips stay accepted; the matrix trusts Fusion where it is measured, in ONE place: `tests/harness/coverage/matrix-run.js` `FUSION_MEASURED`
+  replaces the drawn-pose PlaneGCS verdict of a refused cell (593d26ef). Checked on main's placement: `PASS=2057 UNCLASSIFIED=7`, the 7 cells
+  `refused-feasible` (`.evidence/1052/matrix-guard-on-main.out`). Gate on 593d26ef (origin/main up to date): `GATE tier=quick jobs=quick=22
+  files=676 pass=676 fail=0 deferred=17 elapsed=157s`; the 17 deferred run directly: 16 exit 0, coverage-properties exit 1 (I7 238/300).
+
+## TURN 1054
+N-F6 (a dimension edit flips an orientation) so I7 clears its 80 % floor. STOPPED: asked (nothing committed in packages/).
+- **What I7's failures are** (`.evidence/1054/i7-kinds.mjs`, 62 failing cases on the 1052 branch): `L (other dim) 42`, `L (angle) 10` (a polyline
+  CORNER flips: two lines sharing a joint), `A (other dim) 5` (an arc's start / end cross: the harness's arcs carry no stored sweep, `L.arc`
+  without `sweep`; every app tool stores one), `T 4` (a line-circle tangent's circle crosses the line), `AL 1`. The tangent / arc lock can clear
+  at most the T and A ones.
+- **Fusion keeps the tangent side** (drags, not dimension edits: Fusion unmeasured for an edit): `.evidence/1054/fusion-tangent-side.mjs` on
+  `tests/fixtures/fusion-oracle/drag-fusion.json`: `Fusion 2706.1.17: line-circle tangent drags: side kept 36, flipped 0`.
+- **Tried: the line tangent's side lock** (`.evidence/1054/tangent-side-lock.diff`, md5 8136639714aad69dc45a1c02760878eb, NOT committed):
+  `lockTangentBranch` records `side` = +1 / -1 for a line - circle / arc tangent (not a shared-end fillet), persisted by constraints.js, read by
+  engine.js / definitions.js (row side * s - r instead of |s| - r), flipped where a line is reversed (alignParallelOrientation). Results: I7
+  `243/300 pass; failures explained by N-F6:47 F3:10` (T flips gone), fusion-oracle unchanged (`289 same`, `2029 same`, `818 same`), matrix
+  unchanged (`PASS=2064`). BUT 6 property ops that were ACCEPTED are now REFUSED (`.evidence/1054/new-refusals.txt`: the sandbox's 3 x 20
+  iterations end at residual 0.0038 / 0.020 (slow), 3.5 / 5.2 / 81.6 (stuck or infeasible on that side), 1.2e-8 (a collapse)); before, each
+  was accepted by carrying a circle to the other side of its line (`.evidence/1054/op-sides.mjs` on the 1052 build). Clearing the slow ones
+  needs the sandbox's budget (more than the lock): the stop condition. The N-F6 KNOWN repro also passes with the lock (its tangent drawing
+  changes), so `prop-findings.js` N-F6 would need a new repro of the remaining corner flips.

@@ -24,6 +24,7 @@ import { transferOrientationConstraints, lineParamAtPoint, arcOwnEquals, dropCon
 import { arcStructuralConstraints } from './shapes.js';
 import { curveGeom, curveParamAt, curvePointAt, curveCuts, boundsAround, curvePiece, CUT_EPS } from './curve-cuts.js';
 import { CONSTRAINT_TYPES, ORIGIN_JOINT_ID } from './constants.js';
+import { constraintType } from './constraint-registry.js'; // TASK 1060: what a trim does to a constraint is declared by its type (followSplit, halvesSweep)
 
 const EPS = CUT_EPS; // parameter epsilon (avoid exact endpoints)
 
@@ -212,11 +213,12 @@ const goneEnds = (state, ends) => {
 function keepLineConstraints(state, lineId, pair, pieces, rightMeta = null) {
   transferOrientationConstraints(state, pair, pieces);
   if (rightMeta && Array.isArray(state.constraints)) {
+    // a point held on the line past the cut follows the right piece (TASK 1060: declared, #core/constraint-registry.js followSplit)
+    const split = { from: rightMeta.targetId, to: rightMeta.rightId,
+      holds: (jid) => { const pj = state.joints.get(jid); return !!(pj && lineParamAtPoint(rightMeta.jA, rightMeta.jB, pj) >= rightMeta.t1 - EPS); } };
     for (const c of state.constraints) {
-      if (c && c.type === CONSTRAINT_TYPES.POINT_ON_LINE && c.shape === rightMeta.targetId && c.joint) {
-        const pj = state.joints.get(c.joint);
-        if (pj && lineParamAtPoint(rightMeta.jA, rightMeta.jB, pj) >= rightMeta.t1 - EPS) c.shape = rightMeta.rightId;
-      }
+      const e = c && constraintType(c.type);
+      if (e && e.followSplit) e.followSplit(c, split);
     }
   }
   const gone = goneEnds(state, pair);
@@ -258,7 +260,7 @@ function keepArcConstraints(state, target, rims, pieces) {
   if (Array.isArray(state.constraints)) {
     dropConstraints(state, [
       ...arcOwnEquals(state, target.joints[0], rims),
-      ...state.constraints.filter((c) => c && c.type === CONSTRAINT_TYPES.MIDPOINT && c.joint && c.shape === target.id),
+      ...state.constraints.filter((c) => { const e = c && constraintType(c.type); return !!(e && e.halvesSweep && (e.onCurve(c) || {}).shape === target.id); }), // TASK 1060: declared, halvesSweep
     ]);
   }
   removeGeometry(state, [], goneEnds(state, rims));

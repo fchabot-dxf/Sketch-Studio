@@ -40,17 +40,6 @@ export function getConstrainedGeometry(constraint, shapes) {
     }
 
     switch (constraint.type) {
-        case CONSTRAINT_TYPES.TANGENT:
-            if (constraint.line) constraintShapes.add(constraint.line);
-            if (constraint.circle) constraintShapes.add(constraint.circle);
-            if (constraint.shapes) for (const sid of constraint.shapes) constraintShapes.add(sid);
-            break;
-            
-        case CONSTRAINT_TYPES.POINT_ON_LINE:
-            if (constraint.joint) constraintJoints.add(constraint.joint);
-            if (constraint.shape) constraintShapes.add(constraint.shape);
-            break;
-            
         case CONSTRAINT_TYPES.DISTANCE:
                 if (constraint.joints) {
                     for (const jid of constraint.joints) constraintJoints.add(jid);
@@ -68,33 +57,6 @@ export function getConstrainedGeometry(constraint, shapes) {
                 if (constraint.shapes) {
                     for (const sid of constraint.shapes) constraintShapes.add(sid);
                 }
-            break;
-
-        case CONSTRAINT_TYPES.MIDPOINT:
-            if (constraint.joints) {
-                for (const jid of constraint.joints) constraintJoints.add(jid);
-                for (const s of shapes) {
-                    if (s.joints && s.joints.some(jid => constraintJoints.has(jid))) constraintShapes.add(s.id);
-                }
-            }
-            // task 875: the arc form { joint, shape }, as point-on-line
-            if (constraint.joint) constraintJoints.add(constraint.joint);
-            if (constraint.shape) constraintShapes.add(constraint.shape);
-            break;
-
-        case CONSTRAINT_TYPES.EQUAL:
-            // Two input modes (mirrors constraints.js's addConstraint): shapes (the usual case) OR
-            // explicit joints (an arc's structural center<->rim equal-radius, one shape, no peer to
-            // be "equal" to).
-            if (constraint.shapes) {
-                for (const sid of constraint.shapes) constraintShapes.add(sid);
-            }
-            if (constraint.joints) {
-                for (const jid of constraint.joints) constraintJoints.add(jid);
-                for (const s of shapes) {
-                    if (s.joints && s.joints.some(jid => constraintJoints.has(jid))) constraintShapes.add(s.id);
-                }
-            }
             break;
 
         case CONSTRAINT_TYPES.ANGLE:
@@ -174,30 +136,6 @@ export function createConstraint(type, params) {
     const declared = constraintType(type);
     if (declared) return declared.record(params);
     switch (type) {
-        case CONSTRAINT_TYPES.POINT_ON_LINE:
-            if (!params.joint || !params.shape) return null;
-            const pol = { type: CONSTRAINT_TYPES.POINT_ON_LINE, joint: params.joint, shape: params.shape };
-            return pol;
-
-        case CONSTRAINT_TYPES.TANGENT: {
-            // Support multiple parameterizations:
-            // - { line: '<id>', circle: '<id>' }
-            // - { shapes: ['id1','id2'] } where each shape is a circle or arc or one is a line and the other is a circle/arc
-            // Branch lock: preserve 'external' (default) vs 'internal' for circle-circle tangent.
-            if (params.line && params.circle) {
-                const out = { type: CONSTRAINT_TYPES.TANGENT, line: params.line, circle: params.circle };
-                if (Array.isArray(params.shapes) && params.shapes.length === 2) out.shapes = params.shapes.slice();
-                if (params.branch === 'external' || params.branch === 'internal') out.branch = params.branch;
-                return out;
-            }
-            if (params.shapes && params.shapes.length === 2) {
-                const out = { type: CONSTRAINT_TYPES.TANGENT, shapes: params.shapes.slice() };
-                if (params.branch === 'external' || params.branch === 'internal') out.branch = params.branch;
-                return out;
-            }
-            return null;
-        }
-            
         case CONSTRAINT_TYPES.DISTANCE:
             // Support both legacy joint-to-joint distance and radius-style distance (shape-based)
             // Preserve 'isDriven' and optional visual placement fields so import/export round-trips keep
@@ -229,19 +167,6 @@ export function createConstraint(type, params) {
                 offset: Number.isFinite(params.offset) ? params.offset : (SolverConfig.DIMENSION_OFFSET || 30),
                 isRadius: params.isRadius || false
             }, params);
-        case CONSTRAINT_TYPES.EQUAL:
-            // Equality normally operates on two shapes (lines or circles) -- engine.js synthesizes
-            // joints from `shapes` at solve time. An arc's two rim points are ONE shape apiece (no
-            // second shape to be equal to), so makeArc()'s structural equal-radius constraint needs
-            // the definition's OTHER supported input mode directly: explicit joints [a,b,c,d] ->
-            // len(a,b) == len(c,d) (packages/core/solver/definitions.js's `equal.computeError`
-            // already prefers this form when present). Mirrors DISTANCE's existing joints/shapes dual mode.
-            if (params.joints && params.joints.length >= 4) {
-                return { type: CONSTRAINT_TYPES.EQUAL, joints: params.joints.slice() };
-            }
-            if (!params.shapes || params.shapes.length < 2) return null;
-            return { type: CONSTRAINT_TYPES.EQUAL, shapes: params.shapes.slice() };
-
         case CONSTRAINT_TYPES.ANGLE: {
             if (!params.shapes || params.shapes.length !== 2) return null;
             const angle = withDimensionState({
@@ -255,12 +180,6 @@ export function createConstraint(type, params) {
             if (!angle.isDriven) angle.sector = angleSectorOf(params);
             return angle;
         }
-
-        case CONSTRAINT_TYPES.MIDPOINT:
-            // task 875: a point on an ARC's sweep midpoint is { joint, shape } (Fusion's addMidPoint(point, arc)); a line's is joints [a, b, m]
-            if (params.joint && params.shape && !params.joints) return { type: CONSTRAINT_TYPES.MIDPOINT, joint: params.joint, shape: params.shape };
-            if (!params.joints || params.joints.length !== 3) return null;
-            return { type: CONSTRAINT_TYPES.MIDPOINT, joints: params.joints.slice() };
 
         case CONSTRAINT_TYPES.SYMMETRIC: {
             // task 563 (#core/symmetric.js): points { joints: [p, q], line }; lines and circles / arcs { shapes, line }. Fields in this one order
@@ -309,24 +228,6 @@ export function hasConstraint(constraints, type, params) {
         }
         
         switch (type) {
-            case CONSTRAINT_TYPES.POINT_ON_LINE:
-                if (c.joint === params.joint && c.shape === params.shape) return true;
-                break;
-
-            case CONSTRAINT_TYPES.TANGENT:
-                // Line+Circle form
-                if (c.line && c.circle && params.line && params.circle) {
-                    if (c.line === params.line && c.circle === params.circle) return true;
-                }
-                // Shapes form
-                if (c.shapes && params.shapes) {
-                    const [a, b] = c.shapes; const [x, y] = params.shapes;
-                    if ((a === x && b === y) || (a === y && b === x)) {
-                        dbg.log('constraints', '[hasConstraint] Duplicate found (tangent):', c);
-                        return true;
-                    }
-                }
-                break;
             case CONSTRAINT_TYPES.DISTANCE:
                 if (params.isRadius && c.isRadius) {
                     // a REFERENCE radial dimension never blocks a new DRIVING one on the same shape (task 1008, D-13: the same as a shape with none)
@@ -352,26 +253,6 @@ export function hasConstraint(constraints, type, params) {
                     }
                 }
                 break;
-            case CONSTRAINT_TYPES.EQUAL:
-                if (c.shapes && params.shapes) {
-                    const [a,b] = c.shapes; const [x,y] = params.shapes;
-                    if ((a===x && b===y) || (a===y && b===x)) {
-                        dbg.log('constraints', '[hasConstraint] Duplicate found (angle/equal):', c, 'vs params:', params);
-                        return true;
-                    }
-                } else if (c.joints && params.joints && c.joints.length === 4 && params.joints.length === 4) {
-                    // Joints-based EQUAL (an arc's structural center<->rim pair) -- same 4 joints, either
-                    // pair order, is the same constraint.
-                    const samePair = (p, q) => (p[0] === q[0] && p[1] === q[1]) || (p[0] === q[1] && p[1] === q[0]);
-                    const cP1 = [c.joints[0], c.joints[1]], cP2 = [c.joints[2], c.joints[3]];
-                    const pP1 = [params.joints[0], params.joints[1]], pP2 = [params.joints[2], params.joints[3]];
-                    if ((samePair(cP1, pP1) && samePair(cP2, pP2)) || (samePair(cP1, pP2) && samePair(cP2, pP1))) {
-                        dbg.log('constraints', '[hasConstraint] Duplicate found (equal joints):', c, 'vs params:', params);
-                        return true;
-                    }
-                }
-                break;
-
             case CONSTRAINT_TYPES.ANGLE:
                 if (c.shapes && params.shapes) {
                     const [a,b] = c.shapes; const [x,y] = params.shapes;
@@ -391,19 +272,6 @@ export function hasConstraint(constraints, type, params) {
                 break;
             }
 
-            case CONSTRAINT_TYPES.MIDPOINT:
-                if (c.joints && params.joints && c.joints.length === 3 && params.joints.length === 3) {
-                    // joints[2] is the midpoint joint — must match exactly
-                    if (c.joints[2] !== params.joints[2]) break;
-                    // Endpoints (joints[0], joints[1]) can be in either order
-                    const cEnds = new Set([c.joints[0], c.joints[1]]);
-                    if (cEnds.has(params.joints[0]) && cEnds.has(params.joints[1])) {
-                        return true;
-                    }
-                }
-                // task 875: the arc form, the same point on the same arc
-                if (c.joint && c.shape && c.joint === params.joint && c.shape === params.shape) return true;
-                break;
         }
     }
     

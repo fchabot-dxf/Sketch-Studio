@@ -1540,22 +1540,15 @@ export function draw(joints, shapes, svg, active, snapTarget, constraints=[], se
       }
     }
   }
+  // A point held ON a curve is no open end (TASK 1060: the held point's declared forms, #core/constraint-registry.js: pointOnPair, a midpoint's point
+  // between its two ends; onCurve, a point-on-line's or an arc midpoint's point on its curve, when that curve is drawn and is no axis)
   const onCurveClusters = new Set();
   for (const c of constraints) {
-    if (!c) continue;
-    if (c.type === CONSTRAINT_TYPES.POINT_ON_LINE) {
-      if (c.joint && c.shape && !isReferenceShapeId(c.shape) && shapeById.has(c.shape)) {
-        onCurveClusters.add(getClusterLeader(c.joint));
-      } else if (!c.shape && Array.isArray(c.joints) && c.joints.length >= 3) {
-        onCurveClusters.add(getClusterLeader(c.joints[0]));
-      }
-    } else if (c.type === CONSTRAINT_TYPES.MIDPOINT) {
-      if (Array.isArray(c.joints) && c.joints.length >= 3 && c.joints[2]) {
-        onCurveClusters.add(getClusterLeader(c.joints[2]));
-      } else if (c.joint && c.shape && !isReferenceShapeId(c.shape) && shapeById.has(c.shape)) {
-        onCurveClusters.add(getClusterLeader(c.joint));
-      }
-    }
+    const e = c && constraintType(c.type);
+    if (!e) continue;
+    const pp = e.pointOnPair ? e.pointOnPair(c) : null, on = e.onCurve ? e.onCurve(c) : null;
+    if (pp && pp.point) onCurveClusters.add(getClusterLeader(pp.point));
+    else if (on && !isReferenceShapeId(on.shape) && shapeById.has(on.shape)) onCurveClusters.add(getClusterLeader(on.joint));
   }
   const isClusterSelected = (id) => {
     if (!selectedJoints || !selectedJoints.has) return false;
@@ -1582,7 +1575,6 @@ export function draw(joints, shapes, svg, active, snapTarget, constraints=[], se
   const pointGlyphShown = (c, parent = null) => {
     const dg = declaredGlyph(c); // TASK 1059: a declared POINT glyph names its spot (#core/constraint-registry.js glyph.spot: a coincident's two points)
     const spotJoints = (dg && dg.spot) ? dg.spot(c)
-      : (c.type === CONSTRAINT_TYPES.POINT_ON_LINE && c.joint) ? [c.joint]
       : (c.type === SHARED_POINT_COINCIDENT) ? [c.joints[0]] : null;
     if (!spotJoints) return true;
     if (highlight.kind === 'constraint' && (highlight.id === c || (parent && highlight.id === parent))) return true;
@@ -2283,6 +2275,51 @@ export function draw(joints, shapes, svg, active, snapTarget, constraints=[], se
     try{ c.glyphPos = pos; }catch(_){ }
     return pos;
   }
+  // TASK 1060: the spot of a glyph of two shapes of any kind (an equal: lines, circles / arcs): its explicit c.__pos (each copy of the each-shape
+  // layout has its own), else beside the middle of its first LINE along its normal, or outside its first circle / arc's rim; the glyph-bucket
+  // spot before that. Recorded as c.glyphPos. -> the spot, or null. (Moved verbatim from the equal's glyph case.)
+  function sizedShapeGlyphPos(c){
+    // Equal glyph: midpoint of first shape (usually a line)
+    let gx = null, gy = null;
+    if (c.__pos) { gx = c.__pos.x; gy = c.__pos.y; }
+    else if (c.shapes && c.shapes.length > 0) {
+      const s0 = opShapes.find(s => s.id === c.shapes[0]);
+      if (s0) {
+        if (s0.type === 'line' && s0.joints && s0.joints.length >= 2) {
+            const a0 = opJoints.get(s0.joints[0]); const b0 = opJoints.get(s0.joints[1]);
+            if (a0 && b0) { 
+                gx = (a0.x + b0.x)/2; gy = (a0.y + b0.y)/2; 
+                const { nx, ny } = perpendicularNormal(a0, b0);
+                const offset = scale(GLYPH_OFFSET_PX);
+                gx += nx * offset; gy += ny * offset;
+            }
+        } else if ((s0.type === 'circle' || s0.type === 'arc') && s0.joints && s0.joints.length >= 1) {
+            const center = joints.get(s0.joints[0]);
+            if (center) {
+                let r = s0.radius;
+                let angle = -Math.PI / 4;
+                if (typeof r !== 'number' && s0.joints.length >= 2) {
+                    const rim = joints.get(s0.joints[1]);
+                    if (rim) {
+                        r = Math.hypot(rim.x - center.x, rim.y - center.y);
+                        angle = Math.atan2(rim.y - center.y, rim.x - center.x);
+                    }
+                }
+                if (typeof r === 'number' || r > 0) {
+                    const offset = scale(GLYPH_OFFSET_PX);
+                    gx = center.x + Math.cos(angle) * (r + offset);
+                    gy = center.y + Math.sin(angle) * (r + offset);
+                }
+            }
+        }
+      }
+    }
+    if (gx === null) return null;
+    const smartPos = smartGlyphPosMap.get(c);
+    const pos = c.__pos ? { x: c.__pos.x, y: c.__pos.y } : (smartPos ? { x: smartPos.x, y: smartPos.y } : { x: gx, y: gy });
+    try{ c.glyphPos = pos; }catch(_){ }
+    return pos;
+  }
   // TASK 1056 / 1059: the mechanics of each glyph ANCHOR a declared type names (#core/constraint-registry.js glyph.anchor), held once here:
   //   draw(c, glyph)  the glyph loop: its glyph, or one per operand (copies at their own c.__pos, drawn for the parent c)
   //   pos(c, glyph)   drawConstraintGlyph: the spot of one glyph, or null (nothing to draw it beside)
@@ -2314,6 +2351,45 @@ export function draw(joints, shapes, svg, active, snapTarget, constraints=[], se
     point: { draw: (c) => { if (c.joints && c.joints.length >= 2) drawConstraintGlyph(svg, c); }, pos: (c) => pointGlyphPos(c) },
     // one glyph beside the middle of its joint pair (pairGlyphPos)
     pair: { draw: (c) => { if (c.joints && c.joints.length >= 2) drawConstraintGlyph(svg, c); }, pos: (c) => pairGlyphPos(c) },
+    // TASK 1060: 'eachShape' for two shapes of any kind (an equal of lines, of circles / arcs); a glyph without its own spot: sizedShapeGlyphPos
+    eachSize: { draw: (c) => { if (c.shapes && c.shapes.length >= 2) drawEachShapeGlyphs(c); }, pos: (c) => sizedShapeGlyphPos(c) },
+    // TASK 1060: a POINT glyph straight above the point glyph.joint(c) (a point-on-line's), in that point's glyph bucket, drawn while that point
+    // and the curve glyph.curve(c) are drawn; shown by the show-on-select rule (pointGlyphShown, its glyph.spot). (Moved verbatim from its case.)
+    above: {
+      draw: (c, glyph) => { if (opJoints.get(glyph.joint(c)) && opShapes.find(s => s.id === glyph.curve(c))) drawConstraintGlyph(svg, c); },
+      pos: (c, glyph) => {
+        const pt = opJoints.get(glyph.joint(c)); if(!pt) return null;
+        const smartPos = smartGlyphPosMap.get(c);
+        const pos = c.__pos ? { x: c.__pos.x, y: c.__pos.y } : (smartPos ? { x: smartPos.x, y: smartPos.y } : { x: pt.x, y: pt.y - scale(GLYPH_OFFSET_PX) });
+        try{ c.glyphPos = { x: pos.x, y: pos.y }; }catch(_){ }
+        return pos;
+      },
+    },
+    // TASK 1060: one glyph ON the point glyph.at(c, joints) (a midpoint's), its explicit c.__pos or its glyph-bucket spot first. Recorded as
+    // c.glyphPos. (Moved verbatim from its case.)
+    onPoint: {
+      draw: (c) => drawConstraintGlyph(svg, c),
+      pos: (c, glyph) => {
+        const p = glyph.at(c, joints);
+        if (!p) return null;
+        const smartPos = smartGlyphPosMap.get(c);
+        const pos = c.__pos ? { x: c.__pos.x, y: c.__pos.y } : (smartPos ? { x: smartPos.x, y: smartPos.y } : { x: p.x, y: p.y });
+        try{ c.glyphPos = pos; }catch(_){ }
+        return pos;
+      },
+    },
+    // TASK 1060: the ONE tangent glyph sits at the touch point, pushed TANGENT_GLYPH_OFFSET_PX off it along the curves' normal there
+    // (tangentGlyphSpot: every tangent, line-circle and circle / arc pairs, task 1038), or at its explicit c.__pos. (Moved verbatim from its case.)
+    touch: {
+      draw: (c) => drawConstraintGlyph(svg, c),
+      pos: (c) => {
+        const spot = tangentGlyphSpot(c, opShapes, opJoints);
+        if (!spot) return null;
+        const offset = scale(TANGENT_GLYPH_OFFSET_PX);
+        const gx = spot.x + spot.nx * offset, gy = spot.y + spot.ny * offset;
+        return c.__pos ? { x: c.__pos.x, y: c.__pos.y } : { x: gx, y: gy };
+      },
+    },
   };
   const declaredGlyph = (c) => { const e = c && constraintType(c.type); return e ? e.glyph : null; };
 
@@ -2348,112 +2424,10 @@ switch(c.type){
         break;
       }
 
-      case CONSTRAINT_TYPES.POINT_ON_LINE: {
-        const pt = opJoints.get(c.joint); if(!pt) return;
-        const isHovered = isGlyphHovered;
-        const isSelected = isGlyphSelected;
-
-        // Draw selection halo (offset upwards to sit above the joint)
-
-        const smartPos = smartGlyphPosMap.get(c);
-        const pos = c.__pos ? { x: c.__pos.x, y: c.__pos.y } : (smartPos ? { x: smartPos.x, y: smartPos.y } : { x: pt.x, y: pt.y - scale(GLYPH_OFFSET_PX) });
-        try{ c.glyphPos = { x: pos.x, y: pos.y }; }catch(_){ }
-
-        // Draw point-on-line using unified helper (badge look keeps the coincident sprite; fusion has its own glyph)
-        drawUnifiedGlyph(c, pos.x, pos.y, 'icon-coincident');
-        break;
-      }
-
-      case CONSTRAINT_TYPES.TANGENT: {
-        // The ONE tangent glyph sits at the touch point, pushed TANGENT_GLYPH_OFFSET_PX off it along the curves' normal there
-        // (tangentGlyphSpot: every tangent, line-circle and circle / arc pairs, task 1038).
-        const spot = tangentGlyphSpot(c, opShapes, opJoints);
-        if (!spot) return;
-        const offset = scale(TANGENT_GLYPH_OFFSET_PX);
-        const gx = spot.x + spot.nx * offset, gy = spot.y + spot.ny * offset;
-        const isHovered = !preview && highlight.kind === 'constraint' && (highlight.id === c || (opts && opts.parent && highlight.id === opts.parent));
-        const isSelected = !preview && selectedConstraints && selectedConstraints.has(c);
-        const pos = c.__pos ? { x: c.__pos.x, y: c.__pos.y } : { x: gx, y: gy };
-        drawUnifiedGlyph(c, pos.x, pos.y, 'icon-tangent');
-        break;
-      }
-
-      case CONSTRAINT_TYPES.EQUAL: {
-        // Equal glyph: midpoint of first shape (usually a line)
-        let gx = null, gy = null;
-        if (c.__pos) { gx = c.__pos.x; gy = c.__pos.y; }
-        else if (c.shapes && c.shapes.length > 0) {
-          const s0 = opShapes.find(s => s.id === c.shapes[0]);
-          if (s0) {
-            if (s0.type === 'line' && s0.joints && s0.joints.length >= 2) {
-                const a0 = opJoints.get(s0.joints[0]); const b0 = opJoints.get(s0.joints[1]);
-                if (a0 && b0) { 
-                    gx = (a0.x + b0.x)/2; gy = (a0.y + b0.y)/2; 
-                    const { nx, ny } = perpendicularNormal(a0, b0);
-                    const offset = scale(GLYPH_OFFSET_PX);
-                    gx += nx * offset; gy += ny * offset;
-                }
-            } else if ((s0.type === 'circle' || s0.type === 'arc') && s0.joints && s0.joints.length >= 1) {
-                const center = joints.get(s0.joints[0]);
-                if (center) {
-                    let r = s0.radius;
-                    let angle = -Math.PI / 4;
-                    if (typeof r !== 'number' && s0.joints.length >= 2) {
-                        const rim = joints.get(s0.joints[1]);
-                        if (rim) {
-                            r = Math.hypot(rim.x - center.x, rim.y - center.y);
-                            angle = Math.atan2(rim.y - center.y, rim.x - center.x);
-                        }
-                    }
-                    if (typeof r === 'number' || r > 0) {
-                        const offset = scale(GLYPH_OFFSET_PX);
-                        gx = center.x + Math.cos(angle) * (r + offset);
-                        gy = center.y + Math.sin(angle) * (r + offset);
-                    }
-                }
-            }
-          }
-        }
-        if (gx === null) break;
-        const smartPos = smartGlyphPosMap.get(c);
-        const pos = c.__pos ? { x: c.__pos.x, y: c.__pos.y } : (smartPos ? { x: smartPos.x, y: smartPos.y } : { x: gx, y: gy });
-        try{ c.glyphPos = pos; }catch(_){ }
-        drawUnifiedGlyph(c, pos.x, pos.y);
-        break;
-      }
-
       case CONSTRAINT_TYPES.SYMMETRIC: {
         // one of the two glyphs (the caller passes each entity's anchor as __pos)
         if (!c.__pos) return;
         drawUnifiedGlyph(c, c.__pos.x, c.__pos.y, 'icon-symmetric', 0, { parent: opts.parent });
-        break;
-      }
-
-      case 'midpoint': {
-        // Midpoint glyph: positioned at the midpoint joint (usually index 2) or average of endpoints
-        let mx, my;
-        if (c.joints && c.joints.length >= 3) {
-            const midJ = joints.get(c.joints[2]);
-            if (midJ) { mx = midJ.x; my = midJ.y; }
-        }
-        if (mx === undefined && c.joint) {   // task 875: the arc form { joint, shape }: at the point
-            const midJ = joints.get(c.joint);
-            if (midJ) { mx = midJ.x; my = midJ.y; }
-        }
-        if (mx === undefined && c.joints && c.joints.length >= 2) {
-            const j1 = joints.get(c.joints[0]);
-            const j2 = joints.get(c.joints[1]);
-            if (j1 && j2) { mx = (j1.x + j2.x)/2; my = (j1.y + j2.y)/2; }
-        }
-        if (mx === undefined) {
-          return;
-        }
-
-        const smartPos = smartGlyphPosMap.get(c);
-        const pos = c.__pos ? { x: c.__pos.x, y: c.__pos.y } : (smartPos ? { x: smartPos.x, y: smartPos.y } : { x: mx, y: my });
-        try{ c.glyphPos = pos; }catch(_){ }
-
-        drawUnifiedGlyph(c, pos.x, pos.y, 'icon-midpoint');
         break;
       }
 
@@ -2487,7 +2461,6 @@ switch(c.type){
       let primaryJoint = null;
       const dg = declaredGlyph(c); // TASK 1056: a declared type's glyph (#core/constraint-registry.js)
       if (c.type === SHARED_POINT_COINCIDENT && c.joints && c.joints.length > 0) primaryJoint = c.joints[0];
-      else if (c.type === CONSTRAINT_TYPES.POINT_ON_LINE && c.joint) primaryJoint = c.joint;
       else if (dg && dg.joint && dg.joint(c)) primaryJoint = dg.joint(c); // TASK 1050 / 1059: a declared glyph at a point (glyph.joint: the polygon's centre, a coincident's first point)
       else if (c.joint) primaryJoint = c.joint; // Fallback for generic joint constraints
 
@@ -2718,10 +2691,6 @@ switch(c.type){
     const dg = declaredGlyph(c); // TASK 1056 / 1059: a declared type's glyph(s), drawn by its anchor (#core/constraint-registry.js glyph.anchor, DECLARED_GLYPH)
     if (dg) {
       DECLARED_GLYPH[dg.anchor].draw(c, dg);
-    } else if(c.type === CONSTRAINT_TYPES.MIDPOINT){
-      drawConstraintGlyph(svg, c);
-    } else if(c.type === CONSTRAINT_TYPES.EQUAL && c.shapes && c.shapes.length >= 2){
-      drawEachShapeGlyphs(c); // the shape-pair layout (a declared 'eachShape' glyph's too)
     } else if(c.type === CONSTRAINT_TYPES.SYMMETRIC){
       const anchors = symmetricGlyphAnchors(c);
       if (anchors) {
@@ -2911,23 +2880,6 @@ switch(c.type){
               out.push(labelHtml);
             }
           }
-    } else if(c.type === CONSTRAINT_TYPES.POINT_ON_LINE){
-      // Small circle with dot for point-on-line constraint
-      // FIGURATIVE COINCIDENT: Hidden by default; drawConstraintGlyph will reveal when the attached joint/cluster is selected
-      const pt = opJoints.get(c.joint);
-      const shape = opShapes.find(s => s.id === c.shape);
-      if(pt && shape){
-        const isHovered = highlight.kind === 'constraint' && highlight.id === c;
-        const isSelected = selectedConstraints && selectedConstraints.has(c);
-        const stroke = (isHovered || isSelected) ? '#1e40af' : '#f97316';
-        const strokeW = (isHovered || isSelected) ? scale(2.5) : scale(1.5);
-        const bgOpacity = (isHovered || isSelected) ? '0.95' : '0.85';
-        const bgColor = '#fb923c'; // orange for point-on-line
-        drawConstraintGlyph(svg, c);
-      }
-    } else if(c.type === CONSTRAINT_TYPES.TANGENT){
-      // every tangent (line-circle, circle / arc pairs): its spot and operands are resolved by drawConstraintGlyph (tangentGlyphSpot, task 1038)
-      drawConstraintGlyph(svg, c);
     }
 
   }

@@ -42,8 +42,7 @@ export function announceOverConstrained() { notify(OVER_CONSTRAINED_TEXT, 'overc
 // Structural constraint types — cannot be driven, must be rejected on conflict (TASK 1056: and every declared type whose entry says so,
 // #core/constraint-registry.js structural)
 const STRUCTURAL_TYPES = new Set([
-    CONSTRAINT_TYPES.TANGENT, CONSTRAINT_TYPES.POINT_ON_LINE, CONSTRAINT_TYPES.EQUAL,
-    CONSTRAINT_TYPES.MIDPOINT, CONSTRAINT_TYPES.SYMMETRIC,
+    CONSTRAINT_TYPES.SYMMETRIC,
     ...registryTypesWith('structural')
 ]);
 
@@ -148,7 +147,8 @@ export class ConstraintManager {
 
         // TASK 1056: a declared type prepares its new constraint itself (#core/constraint-registry.js prepare: a PARALLEL turns an anti-parallel
         // second line round, so the solver never flips it; TASK 1059: a PERPENDICULAR locks its branch, a COLLINEAR of a horizontal and a vertical
-        // line is refused). A returned reason refuses it: it would over-constrain the sketch (the over-constrained notice; nothing is added).
+        // line is refused; TASK 1060: a TANGENT of two circles / arcs locks its side, #core/tangent.js lockTangentBranch). A returned reason refuses
+        // it: it would over-constrain the sketch (the over-constrained notice; nothing is added).
         const declared = constraintType(type);
         const refusal = declared && declared.prepare ? declared.prepare(state, normalized) : null;
         if (refusal) {
@@ -163,13 +163,6 @@ export class ConstraintManager {
         // (A caller that names the measured sector (task 553) has named it for ITS pair order: that order is kept.)
         if (type === CONSTRAINT_TYPES.ANGLE && normalized.shapes && normalized.shapes.length === 2 && !normalized.sector) {
             this.orderAnglePairCCW(state, normalized.shapes);
-        }
-
-        // Branch lock: a TANGENT between two circles / arcs keeps the side they are on (Fusion): chosen ONCE here from the current geometry
-        // (lockTangentBranch: one inside the other = 'internal', else 'external') and stored on the constraint, so it is saved, loaded and undone
-        // with it. A tangent without the field (a file saved before task 789) solves external, as it always did (definitions.js tangent).
-        if (type === CONSTRAINT_TYPES.TANGENT && normalized.shapes && normalized.shapes.length === 2 && normalized.branch == null) {
-            this.lockTangentBranch(state, normalized);
         }
 
         // Check duplicates
@@ -602,12 +595,8 @@ export class ConstraintManager {
         const declared = constraintType(type);
         if (declared) return declared.label;
         const names = {
-            [CONSTRAINT_TYPES.TANGENT]: 'Tangent',
-            [CONSTRAINT_TYPES.POINT_ON_LINE]: 'Point on Line',
-            [CONSTRAINT_TYPES.EQUAL]: 'Equal',
             [CONSTRAINT_TYPES.DISTANCE]: 'Distance',
             [CONSTRAINT_TYPES.ANGLE]: 'Angle',
-            [CONSTRAINT_TYPES.MIDPOINT]: 'Midpoint',
             [CONSTRAINT_TYPES.SYMMETRIC]: 'Symmetric',
         };
         return names[type] || type;
@@ -1046,10 +1035,12 @@ export class ConstraintManager {
     }
 
     /** TASK 762: the reason a point-on-line constraint `params` ({ joint, shape }) cannot be held (its shape's kind holds no point: CURVE_REFUSALS
-     *  pointOnCurve), or null. createConstraint refuses it; the snap path (#core/snap-constraints.js) asks first, so its rank probe never reads it. */
+     *  pointOnCurve), or null. createConstraint refuses it; the snap path (#core/snap-constraints.js) asks first, so its rank probe never reads it.
+     *  TASK 1060: the row its type checks the curve against is declared by the type (#core/constraint-registry.js curveRefusal). */
     static pointOnCurveRefusal(state, type, params) {
-        if (type !== CONSTRAINT_TYPES.POINT_ON_LINE || !params || !params.shape || !state || !Array.isArray(state.shapes)) return null;
-        return curveRefusal(state.shapes.find(s => s && s.id === params.shape), 'pointOnCurve');
+        const refusal = (constraintType(type) || {}).curveRefusal;
+        if (!refusal || !params || !params.shape || !state || !Array.isArray(state.shapes)) return null;
+        return curveRefusal(state.shapes.find(s => s && s.id === params.shape), refusal);
     }
 
     static validateParams(type, params) {
@@ -1057,26 +1048,11 @@ export class ConstraintManager {
         const declared = constraintType(type);
         if (declared) return declared.validate ? declared.validate(params) : false;
         switch (type) {
-            case CONSTRAINT_TYPES.POINT_ON_LINE:
-                return !!(params.joint && params.shape);
             case CONSTRAINT_TYPES.DISTANCE:
                 // Joint-pair, radius, OR line-line (shapes) distance
                 return (params.joints && (params.joints.length === 2 || params.joints.length === 3))
                     || (params.isRadius && params.shape)
                     || (params.shapes && Array.isArray(params.shapes) && params.shapes.length === 2);
-            case CONSTRAINT_TYPES.TANGENT:
-                // Line+circle OR shapes pair (circle+circle, line+circle)
-                return !!(params.line && params.circle)
-                    || (params.shapes && Array.isArray(params.shapes) && params.shapes.length === 2);
-            case CONSTRAINT_TYPES.EQUAL:
-                // Shapes (the usual case) OR explicit joints [a,b,c,d] -> len(a,b)==len(c,d) -- an
-                // arc's structural center<->rim equal-radius has only ONE shape, so it uses the
-                // definition's other input mode directly (mirrors DISTANCE's joints/shapes dual mode).
-                return (params.shapes && Array.isArray(params.shapes) && params.shapes.length === 2)
-                    || (params.joints && Array.isArray(params.joints) && params.joints.length >= 4);
-            case CONSTRAINT_TYPES.MIDPOINT:
-                // three joints (a line's ends + the point), or task 875's point + ARC { joint, shape }
-                return (params.joints && Array.isArray(params.joints) && params.joints.length === 3) || (!params.joints && !!(params.joint && params.shape));
             case CONSTRAINT_TYPES.SYMMETRIC:
                 // two points { joints: [p, q] } or two shapes { shapes: [s1, s2] }, and the symmetry line
                 return !!params.line && ((Array.isArray(params.shapes) && params.shapes.length === 2)
@@ -1086,30 +1062,6 @@ export class ConstraintManager {
             default:
                 return false;
         }
-    }
-
-    // The side of a circle / arc - circle / arc tangent, from the current geometry (TASK 789, Fusion): 'internal' when one is inside the other (the
-    // smaller one's centre is inside the larger circle: |C1C2| < max(r1, r2), exactly where the internal target |r1 - r2| is nearer than the external
-    // r1 + r2), else 'external'. Two circles of equal radius cannot be one inside the other (internal would make them one circle): external.
-    // An arc counts as its whole circle. Writes normalized.branch; a pair that is not two circles / arcs is left without one.
-    static lockTangentBranch(state, normalized) {
-        const s1 = state.shapes.find(s => s.id === normalized.shapes[0]);
-        const s2 = state.shapes.find(s => s.id === normalized.shapes[1]);
-        const isCircular = (s) => !!s && (s.type === 'circle' || s.type === 'arc');
-        if (!isCircular(s1) || !isCircular(s2)) return;
-        const c1 = state.joints.get(s1.joints && s1.joints[0]);
-        const c2 = state.joints.get(s2.joints && s2.joints[0]);
-        if (!c1 || !c2) return;
-        const radiusOf = (s, c) => {
-            if (typeof s.radius === 'number') return s.radius;
-            const rim = s.joints.length >= 2 ? state.joints.get(s.joints[1]) : null;
-            return rim ? Math.hypot(rim.x - c.x, rim.y - c.y) : 0;
-        };
-        const r1 = radiusOf(s1, c1), r2 = radiusOf(s2, c2);
-        const dist = Math.hypot(c2.x - c1.x, c2.y - c1.y);
-        const inside = Math.abs(r1 - r2) > 1e-9 && dist < Math.max(r1, r2);
-        normalized.branch = inside ? 'internal' : 'external';
-        dbg.log('constraints', '[ConstraintManager] tangent branch locked:', normalized.branch);
     }
 
     // CREATION placement, the one place (task 525): which operand gives way and where it goes, read from the declared who-moves table

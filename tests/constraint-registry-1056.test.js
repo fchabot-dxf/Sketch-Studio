@@ -54,6 +54,9 @@ import { labelGeometry } from '#ui/geometry-labels.js';
 import { valuesOf } from '#core/constraint-registry.js';
 import { patternValueSlots, patternSlot, namePatternValues as namePatternValuesPV } from '#core/pattern-values.js';
 import { namePatternValues, nextDimensionName, dimensionEntries, entryKind } from '#core/parameters.js';
+import { CONSTRAINT_RELATIONS } from '#core/constraint-relations.js';
+import { placementKey } from '#core/creation-placement.js';
+import { filletTangent, lineArcTangent, sharpLegs, equalPartner } from '#core/fillet-structure.js';
 import { nameValueSlots } from '#core/dimension-names.js';
 import { patternConstraintRecord } from '#core/pattern.js';
 import { buildParameterRows } from '#ui/parameter-table.js';
@@ -404,6 +407,39 @@ ok(ConstraintManager.validateParams('equal', { shapes: ['1', '2'] }) && Constrai
   for (const rel of ['packages/core/offset.js', 'packages/core/pattern.js', 'packages/core/distance.js', 'packages/core/angle.js'])
     ok(!importsOf(rel).some((f) => /(^|\/)pattern-values\.js$/.test(f)), `B: ${rel} does not import #core/pattern-values.js (it reads the registry)`);
   ok(importsOf('packages/core/dimension-names.js').length === 0, 'B: #core/dimension-names.js is a leaf (it imports nothing)');
+}
+
+// ------------------------------------------------------------------------------------------------ B TASK 1068 (batch 2f): the cross-type rules
+{
+  // the RELATIONS table: every row names two declared types (or the H / V pair), a form the pre-check reads, a reason
+  const FORMS = ['samePair', 'lineAxes', 'acrossVia', 'sameSize'];
+  for (const r of CONSTRAINT_RELATIONS) ok(constraintType(r.adding) && [].concat(r.existing).every(constraintType) && FORMS.includes(r.on) && (typeof r.reason === 'string' || typeof r.reason === 'function')
+    && (r.on !== 'acrossVia' || constraintType(r.via)) && (r.on !== 'samePair' || ['joints', 'shapes'].includes(r.pair)) && Object.isFrozen(r), `B: relation row ${r.adding} vs ${[].concat(r.existing).join('/')} (${r.on})`);
+  // the pre-check reads it: one scene per form, and a type's own impossible
+  const J = (o) => new Map(Object.entries(o).map(([id, [x, y, fixed]]) => [id, { x, y, fixed: !!fixed }]));
+  const sh = [{ id: 'L1', type: 'line', joints: ['a', 'b'] }, { id: 'L2', type: 'line', joints: ['c', 'd'] }, { id: 'C1', type: 'circle', joints: ['o', 'r'] }, { id: 'C2', type: 'circle', joints: ['p', 'q'] }];
+  const st = (cs, fixed = []) => ({ joints: J({ a: [0, 0, fixed.includes('a')], b: [10, 0, fixed.includes('b')], c: [0, 5], d: [10, 5], o: [30, 0], r: [35, 0], p: [50, 0], q: [56, 0] }), shapes: sh, constraints: cs });
+  const pre = (s, type, p) => ConstraintManager._mathPreCheck(s, type, p);
+  ok(pre(st([{ type: 'vertical', joints: ['b', 'a'] }]), 'horizontal', { joints: ['a', 'b'] }) === 'conflicts with Vertical', 'B: samePair (H vs V, either order)');
+  ok(pre(st([{ type: 'parallel', shapes: ['L2', 'L1'] }]), 'angle', { shapes: ['L1', 'L2'], value: 30 }) === 'conflicts with Parallel (angle must be 0° or 180°)'
+    && pre(st([{ type: 'parallel', shapes: ['L2', 'L1'] }]), 'angle', { shapes: ['L1', 'L2'], value: 180 }) === null, "B: samePair's when (an angle vs a parallel)");
+  ok(pre(st([{ type: 'horizontal', joints: ['a', 'b'] }, { type: 'vertical', joints: ['c', 'd'] }]), 'parallel', { shapes: ['L1', 'L2'] }) === 'one line is Horizontal, other is Vertical', 'B: lineAxes');
+  ok(pre(st([{ type: 'parallel', shapes: ['L1', 'L2'] }, { type: 'horizontal', joints: ['c', 'd'] }]), 'vertical', { joints: ['a', 'b'] }) === 'parallel line is Horizontal', 'B: acrossVia');
+  ok(pre(st([{ type: 'distance', shape: 'C1', isRadius: true, value: 5 }, { type: 'distance', shape: 'C2', isRadius: true, isDiameter: true, value: 12 }]), 'equal', { shapes: ['C1', 'C2'] }) === 'shapes have conflicting fixed dimensions (5.0 vs 6.0)', 'B: sameSize');
+  ok(pre(st([{ type: 'vertical', joints: ['a', 'b'] }], ['a', 'b']), 'horizontal', { joints: ['a', 'b'] }) === 'conflicts with Vertical', 'B: the pre-check order: a samePair relation before the type\'s impossible');
+  ok(pre(st([], ['a', 'b']), 'vertical', { joints: ['a', 'b'] }) === 'joints are fixed and not vertical' && pre(st([], ['a', 'b']), 'coincident', { joints: ['a', 'b'] }) === 'both joints are fixed at different positions'
+    && pre(st([], ['a', 'b']), 'distance', { joints: ['a', 'b'], value: 11 }) === 'joints are fixed at distance 10.00', "B: the entries' impossible (H / V, coincident, distance)");
+  ok(pre(st([{ type: 'distance', joints: ['a', 'c'], value: 3 }, { type: 'distance', joints: ['b', 'c'], value: 3 }]), 'distance', { joints: ['a', 'b'], value: 7 }) === 'triangle inequality violated (3.0 + 3.0 < 7.0)', "B: the distance's triangle rule");
+  // the placement group: placementKey reads the entries
+  const ps = { shapes: sh, joints: J({ a: [0, 0], b: [10, 0], c: [0, 5], d: [10, 5], o: [30, 0], r: [35, 0], p: [50, 0], q: [56, 0] }), constraints: [] };
+  ok(placementKey(ps, 'parallel', { shapes: ['L1', 'L2'] }) === 'parallel' && placementKey(ps, 'equal', { shapes: ['C1', 'C2'] }) === 'equal-circle' && placementKey(ps, 'horizontal', { joints: ['a', 'b'] }) === 'horizontal-2pt'
+    && placementKey(ps, 'distance', { joints: ['a', 'b'], value: 3, dimMode: 'vertical' }) === 'dim-vertical' && placementKey(ps, 'offset', { shapes: ['L1', 'L2'] }) === null && placementKey(ps, 'parallel', { shapes: ['L1', 'C1'] }) === null, "B: placementKey reads the entries' placement.key");
+  ok(['horizontal', 'vertical'].every((t) => { const as = constraintType(t).placement.placeAs({ joints: ['a', 'b'] }, { lineOfPair: () => ({ id: 'L1' }) }); return as.type === 'parallel' && as.params.shapes[1] === 'L1'; }), 'B: an H / V of one line is placed as its axis parallel (task 1052)');
+  // the fillet structure's one reader: both tangent forms, the line-arc form only (BUG-560 kept), V's legs, the equal partner
+  ok(JSON.stringify(filletTangent({ type: 'tangent', line: 'L', circle: 'F' }, 'F')) === '{"viaCircle":true,"legs":["L"]}' && JSON.stringify(filletTangent({ type: 'tangent', shapes: ['F', 'A'] }, 'F')) === '{"viaCircle":false,"legs":["A"]}'
+    && filletTangent({ type: 'tangent', shapes: ['X', 'A'] }, 'F') === null, 'B: filletTangent reads both forms');
+  ok(lineArcTangent({ type: 'tangent', shapes: ['F', 'A'] }) === null && JSON.stringify(lineArcTangent({ type: 'tangent', line: 'L', circle: 'F' })) === '{"line":"L","circle":"F"}', 'B: lineArcTangent reads the line-arc form only (BUG-560: an arc-arc fillet, kept)');
+  ok(JSON.stringify([...sharpLegs([{ type: 'pointOnLine', joint: 'V', shape: 'L' }, { type: 'pointOnLine', joint: 'W', shape: 'M' }], 'V')]) === '["L"]' && equalPartner({ type: 'equal', shapes: ['F', 'G'] }, 'G') === 'F', "B: V's legs, the equal partner");
 }
 
 // ------------------------------------------------------------------------------------------------ C no per-type branch left for a declared type

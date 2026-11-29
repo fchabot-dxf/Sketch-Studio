@@ -20,7 +20,7 @@ import { constraintType } from '#core/constraint-registry.js'; // TASK 1056: a d
 
 // constraint type → row icon + label (keys = CONSTRAINT_TYPES values from #core/constants.js), in the panel's group order (GROUP_ORDER). TASK 1056:
 // a type declared in #core/constraint-registry.js (parallel, polygon; TASK 1059: perpendicular, collinear, horizontal, vertical, coincident; TASK 1060:
-// tangent, pointOnLine, equal, midpoint) keeps its place here and takes its icon + label from its entry (the panel's own wording where the entry
+// tangent, pointOnLine, equal, midpoint; TASK 1062: symmetric) keeps its place here and takes its icon + label from its entry (the panel's own wording where the entry
 // declares one, panelLabel).
 const declaredMeta = (type) => { const e = constraintType(type); return { icon: e.icon, label: e.panelLabel || e.label }; };
 const TYPE_META = {
@@ -36,7 +36,7 @@ const TYPE_META = {
   equal:        declaredMeta('equal'),
   angle:        { icon: '∠', label: 'Angle' },
   midpoint:     declaredMeta('midpoint'),
-  symmetric:    { icon: '⇹', label: 'Symmetric' },
+  symmetric:    declaredMeta('symmetric'),
   polygon:      declaredMeta('polygon'),   // TASK 1050: Fusion's Polygon constraint (#core/polygon.js)
 };
 

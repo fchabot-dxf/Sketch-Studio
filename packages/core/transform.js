@@ -32,15 +32,12 @@ import { registryFacet, constraintType } from './constraint-registry.js'; // TAS
 //                       its parameter instead)
 //           'refuse'    the scale is refused with the reason
 // TASK 1056: a type declared in #core/constraint-registry.js (parallel, polygon, perpendicular, collinear, horizontal, vertical, coincident; TASK 1060:
-// equal, midpoint, pointOnLine, tangent) gives its row there (its `transform` facet), never here.
+// equal, midpoint, pointOnLine, tangent; TASK 1062: symmetric, circularPattern, rectangularPattern (its directions / spacings: stage C), offset) gives
+// its row there (its `transform` facet), never here.
 export const TRANSFORM_EFFECT = Object.freeze({
-  symmetric: { rotate: 'keep', scale: 'keep' },
   angle: { rotate: 'keep', scale: 'keep' },
   distance: { rotate: 'keep', scale: 'scaleValue' },           // aligned, point-to-line, line-to-line, radius, diameter
   distanceHV: { rotate: 'swapAt90', scale: 'scaleValue' },     // a horizontal / vertical dimension (dimMode)
-  offset: { rotate: 'keep', scale: 'scaleValue' },
-  circularPattern: { rotate: 'keep', scale: 'keep' },
-  rectangularPattern: { rotate: 'refuse', scale: 'refuse' },   // its directions / spacings: stage C
   ...registryFacet('transform'),
 });
 export const effectKey = (c) => (c.type === T.DISTANCE && (c.dimMode === 'horizontal' || c.dimMode === 'vertical') ? 'distanceHV' : c.type);

@@ -16,7 +16,6 @@ import { fusionGlyphMarkup, glyphHitMarkup } from '#ui/fusion-glyphs.js';
 import { placeDimText, placeDimTextCentred, centredRect, dimTextWidth, DIM_TEXT_GAP_PX, freeGlyphSpot } from '#ui/dim-placement.js';
 import { angleDimensionSector, angleLabelAngle, angleSectorArc, angleSectorOf } from '#core/angle-sector.js';
 import { linearDimFrame, linearParamsToPoint, linearPointToParams, polarPointToParams, resolveDimEndpoints } from '#core/dim-label.js';
-import { symmetricOperands } from '#core/symmetric.js';
 import { isPatternConstraint, patternHandles, patternSpacing } from '#core/pattern.js';
 import { axisRect, linearLead, radialLead, isNarrowDim, DIM_ARROW_PX, DIM_NARROW_STUB_PX, DIM_LEAD_MIN_PX } from '#ui/dimension-lead.js';
 import { quantityText, dimensionUnit } from '#core/parameters.js';
@@ -2390,6 +2389,19 @@ export function draw(joints, shapes, svg, active, snapTarget, constraints=[], se
         return c.__pos ? { x: c.__pos.x, y: c.__pos.y } : { x: gx, y: gy };
       },
     },
+    // TASK 1062: one glyph on EACH of its two entities (glyph.entities: a symmetric's; eachEntityGlyphAnchors), each a copy of c at its spot,
+    // drawn for the parent c and lit with it (forParent). (Moved verbatim from the symmetric's glyph-loop branch and case.)
+    eachEntity: {
+      forParent: true,
+      draw: (c, glyph) => {
+        const anchors = eachEntityGlyphAnchors(c, glyph);
+        if (anchors) {
+          try{ c.glyphPos = anchors.map(p => ({ x: p.x, y: p.y })); }catch(_){ }
+          for (const p of anchors) drawConstraintGlyph(svg, { ...c, __pos: { x: p.x, y: p.y } }, { parent: c });
+        }
+      },
+      pos: (c) => (c.__pos ? { x: c.__pos.x, y: c.__pos.y } : null),
+    },
   };
   const declaredGlyph = (c) => { const e = c && constraintType(c.type); return e ? e.glyph : null; };
 
@@ -2408,11 +2420,13 @@ export function draw(joints, shapes, svg, active, snapTarget, constraints=[], se
     // Enforce visibility: if the glyph should be hidden (e.g. unselected coincident), do not render it at all.
     if (!visible) { return; }
 
-    // TASK 1056: a declared type's glyph sits where its entry's anchor says (DECLARED_GLYPH pos); its icon is the sheet glyph of its type
+    // TASK 1056: a declared type's glyph sits where its entry's anchor says (DECLARED_GLYPH pos); its icon is the sheet glyph of its type (TASK
+    // 1062: an anchor `forParent` draws a copy for its parent constraint: lit when the parent is hovered)
     const declared = declaredGlyph(c);
     if (declared) {
-      const pos = DECLARED_GLYPH[declared.anchor].pos(c, declared);
-      if (pos) drawUnifiedGlyph(c, pos.x, pos.y);
+      const anchor = DECLARED_GLYPH[declared.anchor];
+      const pos = anchor.pos(c, declared);
+      if (pos) drawUnifiedGlyph(c, pos.x, pos.y, null, 0, anchor.forParent ? { parent: opts.parent } : {});
       return;
     }
     
@@ -2421,13 +2435,6 @@ switch(c.type){
         const pos = pointGlyphPos(c);
         if(!pos) return;
         drawUnifiedGlyph(c, pos.x, pos.y);
-        break;
-      }
-
-      case CONSTRAINT_TYPES.SYMMETRIC: {
-        // one of the two glyphs (the caller passes each entity's anchor as __pos)
-        if (!c.__pos) return;
-        drawUnifiedGlyph(c, c.__pos.x, c.__pos.y, 'icon-symmetric', 0, { parent: opts.parent });
         break;
       }
 
@@ -2609,16 +2616,17 @@ switch(c.type){
   };
   // SYMMETRIC (task 563): one glyph on EACH entity, like Fusion (the symmetry line has none). A point's glyph sits beside it on the side away
   // from the line, so the two glyphs mirror each other; a line / circle / arc takes its shape anchor. Operands through the scene (opShapes /
-  // opJoints: an axis line resolves). [{ x, y }, { x, y }] or null.
-  const symmetricGlyphAnchors = (c) => {
-    const o = symmetricOperands(c, opShapes);
+  // opJoints: an axis line resolves). [{ x, y }, { x, y }] or null. TASK 1062: the entities are the entry's (glyph.entities, #core/symmetric.js),
+  // the 'eachEntity' anchor's mechanics.
+  const eachEntityGlyphAnchors = (c, glyph) => {
+    const o = glyph.entities(c, opShapes);
     if (!o) return null;
-    if (o.form !== 'points') {
-      const p = c.shapes.map(id => glyphAnchorOfShape(opShapes.find(s => s.id === id)));
+    if (o.shapes) {
+      const p = o.shapes.map(id => glyphAnchorOfShape(opShapes.find(s => s.id === id)));
       return p.every(Boolean) ? p.map(q => ({ x: q.x, y: q.y })) : null;
     }
     const a = opJoints.get(o.line[0]), b = opJoints.get(o.line[1]);
-    const pts = o.pairs[0].map(id => opJoints.get(id));
+    const pts = o.points.map(id => opJoints.get(id));
     if (!a || !b || pts.some(q => !q)) return null;
     const { nx, ny } = perpendicularNormal(a, b), offset = scale(GLYPH_OFFSET_PX);
     return pts.map(q => { const side = (q.x - a.x) * nx + (q.y - a.y) * ny < 0 ? -1 : 1; return { x: q.x + side * nx * offset, y: q.y + side * ny * offset }; });
@@ -2691,12 +2699,6 @@ switch(c.type){
     const dg = declaredGlyph(c); // TASK 1056 / 1059: a declared type's glyph(s), drawn by its anchor (#core/constraint-registry.js glyph.anchor, DECLARED_GLYPH)
     if (dg) {
       DECLARED_GLYPH[dg.anchor].draw(c, dg);
-    } else if(c.type === CONSTRAINT_TYPES.SYMMETRIC){
-      const anchors = symmetricGlyphAnchors(c);
-      if (anchors) {
-        try{ c.glyphPos = anchors.map(p => ({ x: p.x, y: p.y })); }catch(_){ }
-        for (const p of anchors) drawConstraintGlyph(svg, { ...c, __pos: { x: p.x, y: p.y } }, { parent: c });
-      }
     } else if(c.type === CONSTRAINT_TYPES.DISTANCE || (c.type === CONSTRAINT_TYPES.OFFSET && c.dimensioned !== false)){
       // Dimension annotation with leader lines (an OFFSET, task 650: the linear dimension from its first source piece to its offset)
       const { j1, j2 } = resolveDimEnds(c);

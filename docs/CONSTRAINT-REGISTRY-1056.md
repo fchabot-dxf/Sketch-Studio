@@ -1,4 +1,4 @@
-# One declared list of constraint types (task 1056, phase 1; task 1059, phase 2 batches 2a + 2b; task 1060, batch 2c)
+# One declared list of constraint types (task 1056, phase 1; task 1059, phase 2 batches 2a + 2b; task 1060, batch 2c; task 1062, batch 2d)
 
 Why: adding the Polygon constraint (task 1050, commit 3729e621) touched about ten places (constants, the solver Definition, the verifier,
 createConstraint / hasConstraint / getConstrainedGeometry, the Design panel row, the transform table, the glyph, the notices' name, plus
@@ -15,6 +15,10 @@ COINCIDENT (the joint-pair family). The entry shape grew by the facets those typ
 Phase 2, batch 2c (task 1060, section 8): EQUAL, MIDPOINT, POINT_ON_LINE and TANGENT, the multi-form types (shapes or joints; a point on a line
 or on an arc; a line or an arc). The entry grew by the facets of their operands and of the relinks (section 2d, task 1060). Every other type is
 untouched (batches 2d-2f).
+
+Phase 2, batch 2d (task 1062, section 9): SYMMETRIC, CIRCULAR_PATTERN, RECTANGULAR_PATTERN and OFFSET, the types that already had one module each:
+their entries moved into those modules. The entry grew by the facets of their own operands, the ConstraintManager's refusals and the delete /
+trim / split rules (section 2d, task 1062). Left per type: distance and angle (the dimension family, 2e) and the cross-type rules (2f).
 
 ## 1. Survey (origin/main 68a11ea3)
 
@@ -199,7 +203,8 @@ The entry (every facet names its one reader):
 ### 2c. What moves now, what stays (and why)
 
 MOVED for parallel and polygon: every facet in the table of 2a. TASK 1059: for perpendicular, collinear, horizontal, vertical, coincident every facet
-in the tables of 2d. TASK 1060: for equal, midpoint, pointOnLine, tangent every facet in the tables of 2d (task 1060).
+in the tables of 2d. TASK 1060: for equal, midpoint, pointOnLine, tangent every facet in the tables of 2d (task 1060). TASK 1062: for symmetric,
+circularPattern, rectangularPattern, offset every facet in the tables of 2d (task 1062).
 
 STAYS per type (each needs a design of its own; the guard test lists every kept reference, counted per file, with its reason):
 
@@ -214,7 +219,11 @@ STAYS per type (each needs a design of its own; the guard test lists every kept 
 | TASK 1059: the renderer's debug overlay freedom direction (a point-on-line's or a collinear's line as a joint's free direction) | a DOF heuristic like analyzeConstraintStatus | 2f, with the `dofRule` |
 | TASK 1060: the FILLET structure: the records applyFillet MAKES (its virtual sharp V held on each leg by a point-on-line, one tangent per leg, an equal between two fillet arcs) read back by the fillet feature and its guards: fillet.js (a virtual sharp held on both legs, filletLines, equalFilletArcs, "already filleted"), lock-state.js (a fillet's tangent end resolves to V), break.js touchesFilletLeg (a split fillet arc keeps V), engine.js _keepsFillets (the drag guard of a fillet's line-arc tangent ends) | a feature reading its own makings (like the coincidence relation), not a facet of one stored constraint; and its readers read different forms (filletLines both tangent forms, "already filleted" and the drag guard the line + circle form only: section 8c), so ONE reader is a behaviour decision | 2f: one fillet-structure reader (its legs, its V's holds, its equal arcs) |
 | TASK 1060: the snap KIND 'midpoint' (input-manager, hover-manager, selection-tools, snap-constraints' case 'midpoint') and the drag's helpers in selection-tools (a point-on-line's guide line: a DOF heuristic; the Center Rectangle's centre handle: its maker's two point-on-lines on the diagonals) | a snap / a drag rule, not the stored constraint | stay (the guide line: 2f, with the `dofRule`) |
-| the dimension family (distance, angle, offset: value, name, label, driven) and the relink rules (delete, fillet, break, trim) for the OTHER types | other types | 2d-2e |
+| the dimension family (distance, angle, offset: value, name, label, driven) and the relink rules (delete, fillet, break, trim) for the OTHER types | other types | 2e |
+| TASK 1062: an OFFSET's dimension facets (dim-label.js its dimension ends and label placement, dimension-seams.js its value refusal, parameters.js its zero refusal and isDimension, the renderer's dimension drawing, creation-placement editGiver: its pieces give way when its distance is edited) and a PATTERN's VALUES (#core/pattern-values.js PATTERN_VALUES, the parameter table's titles, the undo labels, the value labels the renderer draws, the pattern tools' dialog) | an offset IS a driving distance dimension, and a pattern's quantity / angle / distance are named document parameters: the dimension family's facet group, read by the same consumers as distance and angle | 2e: the `dimension` facet group |
+| TASK 1062: the entries' own modules: offset.js (findUndimensionedOffsetPair, undimensionOffset, restoreOffsetDimension, offsetsAfterDelete, offsetRelations read their own record), pattern.js (a circular pattern has a centre, a rectangular one directions: the family's own math), symmetric.js (transferMirrorPairs) | the type's module reading its own record (the module IS the type), not a consumer's branch | stay |
+| TASK 1062: the offset RELATION glyph (#core/offset.js OFFSET_RELATION, fusion-glyphs.js `offsetRelation`, the renderer's two glyphs, delete-manager's Delete on it, the context menu) | a DERIVED entity (never a stored constraint, like SharedPointCoincident): not a type of the index | stay |
+| TASK 1062: `isPatternConstraint` / PATTERN_TYPES (clipboard's remap, the dimension and selection tools' pattern label, the renderer's pattern labels and highlight) | the pattern FAMILY's one predicate, in its module; its readers are about the pattern's value labels and its paste (2e) | stay (2e: the label readers) |
 
 ### 2d. The entry, extended (task 1059; task 1060 below)
 
@@ -255,6 +264,48 @@ Shared helpers stay written once: `rightAngleRow` (with the angle row it is buil
 (read by definitions.js: the angle Definition and a tangent at a shared end; and by perpendicular.js); `shapeEndJoints`, `sameUnorderedPair`, and
 TASK 1059's `shapesTouching` and `holdsJoints` in constraint-forms.js; `lineNormalGlyphPos` (the 'eachShape' and 'eachLine' spot) and
 `drawEachShapeGlyphs` (the shape-pair layout parallel, collinear and EQUAL share) in the renderer.
+
+#### The entry, extended (task 1062)
+
+The four types of batch 2d already had one module each; moving their entries in needed these facets (the registry header documents the shape),
+never a branch in their consumer:
+
+| facet | read by | why the shape did not hold it | types |
+| --- | --- | --- | --- |
+| solver.ownOperands(c, ctx) | solver/engine.js _assemble (always, in place of the joints the record names) | their records do not name their rows' operands as joints, and a symmetric's points form HAS joints (so `operandParams`, read only for a record without joints, cannot carry it): the engine's three branches moved VERBATIM into the entries; ctx = operandParams' plus `shapes` (the operand readers symmetricOperands / offsetOperands / patternOperands read the shape list) | symmetric, offset, the patterns |
+| solver.dragHolds(c, shapes) | solver/engine.js _mirrorLineDragHolds (UX-10 / B-12d) | a free symmetry line holds still in a drag unless it is dragged: the engine named the type | symmetric |
+| solver.scalarUnknown, solver.validScalar | solver/engine.js (snapshotSolverState, _pack, _scalarsValid) | already on the offset's Definition: moved with it, unchanged | offset |
+| impossible(params, ctx) | ConstraintManager._mathPreCheck | the symmetric's own impossibility (the same point twice, the line as an entity, fixed points not mirrored) was a case of the pre-check; it is ONE type's rule, not a rule between types (midpoint's fixed-points check, still in the pre-check, can take the same facet in 2f) | symmetric |
+| pickRefusal(reason) | ConstraintManager.createConstraint | an invalid pick is told as "Symmetric rejected - reason", not the over-constrained notice: the manager named the type and its one conflict reason | symmetric |
+| refuseRedundant | ConstraintManager.createConstraint | a symmetric the sketch already determines is refused (the engine's rank test): the manager named the type (its debug text keeps reading `symmetric refused: rank-redundant`, `${type}`) | symmetric |
+| reads(c, shapes, hasRadiusUnknown) | creation-placement.js constraintOperands (the transform's inside constraints, solveGivingWay, the ConstraintManager) | a symmetric reads its mirrored joints and its line as a REFERENCE; a pattern only its COPIES: two type branches (hasRadiusUnknown is passed: the entries cannot import the engine) | symmetric, the patterns |
+| aboutLine(c) | #ui/geometry-labels.js constraintGeometryText | the panel row "A - B about Line" named the type | symmetric |
+| trimEnds(state, lineId, gone, kept) | trim.js keepLineConstraints | TASK 1018's mirror-pair-to-line-form rule (transferMirrorPairs) was trim.js's own function naming the type: moved VERBATIM into symmetric.js | symmetric |
+| afterDelete(state) | delete-manager.js removeGeometry (skips the records, then runs each distinct rule once, in the index's order) | task 1046's own rules (patternsAfterDelete, offsetsAfterDelete) were called by name and the offset skipped by type; the index's order keeps the patterns' rule first (it can remove copies the offset's then reads). A pattern record names nothing in the generic fields, so skipping it changes nothing | the patterns (one shared rule), offset |
+| deleteInPlace(c) | delete-manager.js deleteConstraints | task 667: Delete on an offset's label keeps the relation with a free distance (undimensionOffset): the delete named the type | offset |
+| dissolvesOnDetach(c, curveId, stayIds) | shared-point.js detachFromSharedPoint | TASK 1041 / 1046: the split's dissolve of an offset / a pattern named both types | offset, the patterns |
+| glyph anchor 'eachEntity' (glyph.entities), and an anchor's `forParent` | #ui/svg-renderer.js DECLARED_GLYPH | the symmetric's glyph-loop branch and drawConstraintGlyph case moved VERBATIM into the anchor; its copies were drawn for their parent (lit with it), the other declared anchors' copies are not: `forParent` keeps that difference | symmetric |
+| glyph optional, icon optional | fusion-glyphs.js, the renderer; the Design panel | an offset draws no glyph of its own (its dimension, 2e, and its DERIVED relation glyph), a pattern its value labels; neither has a panel slot (their rows take the panel's fallback icon), as before | offset, the patterns |
+| label = the type id | ConstraintManager._friendlyName | an offset / a pattern had no name of its own in the notices (`names[type] \|\| type`); a real name is a visible text change (ONE label: 2f) | offset, the patterns |
+
+The values of the four entries:
+
+| facet | symmetric | circularPattern / rectangularPattern | offset |
+| --- | --- | --- | --- |
+| module | #core/symmetric.js SYMMETRIC_TYPE | #core/pattern.js (one family factory, patternType) | #core/offset.js OFFSET_TYPE |
+| label, icon | 'Symmetric', '⇹' | the type id, none | 'offset', none |
+| structural | true | false | false |
+| validate | the line and two points, or two shapes | - (the tools make it) | - (the Offset tool makes it) |
+| record | { joints, line } or { shapes, line } (a task-563 lines record's joints dropped) | patternConstraintRecord | offsetConstraintRecord + withDimensionState (moved to #core/dimension-state.js, shared with constraints.js) |
+| same / justAdded | the same line and pair, either order / the newest | none (false) | none (false) |
+| geometry | its joints, its shapes and its line | patternRefs | its pieces (a deleted one is null) |
+| impossible, pickRefusal, refuseRedundant | symmetricImpossible, every reason but SYMMETRIC_FIXED_REASON, true | - | - |
+| solver | the mirror rows (mirrorPair*, mirrorOnLine*, moved from definitions.js), ownOperands, dragHolds | the pattern rows (patternError / patternJacobian moved from definitions.js), ownOperands (the row parts) | the offset rows (moved), scalarUnknown / validScalar, ownOperands |
+| residual | moved verbatim from the verifier | moved verbatim | moved verbatim |
+| transform | keep / keep | keep / keep; refuse / refuse | keep / scaleValue |
+| reads | the mirrored joints, the sizes' radius unknowns, the line a reference | the copies (patternCopyOperands) | - |
+| relinks | aboutLine, trimEnds | afterDelete (patternsAfterDelete), dissolvesOnDetach (a source curve) | afterDelete (offsetsAfterDelete), deleteInPlace (undimensionOffset), dissolvesOnDetach (its chain separated) |
+| glyph | glyph-symmetric, 'eachEntity' | none (value labels) | none (dimension + derived relation glyph) |
 
 #### The entry, extended (task 1060)
 
@@ -328,9 +379,9 @@ Each batch = one task, the same proof (every oracle identical, saves byte-identi
 | 2a | perpendicular, collinear | DONE (task 1059, section 7): the rest of the shape-pair family: record (perpendicular branch lock), same, geometry, rows (rightAngleRow stays shared in solver/), operands, residual, glyph, jointPairs, the pre-steps (branch lock, collinear axis refusal) | ~+250 / -230 (2a + 2b: +907 / -750 with the guard) |
 | 2b | horizontal, vertical, coincident | DONE (task 1059): the joint-pair family: + transform swapAt90 (quarterTurn), the H/V relinks of break / delete (lineEnds; fillet has no H / V rule), coincident's multi-joint expansion (expand), the glyph anchors 'pair' and 'point' | ~+400 / -380 |
 | 2c | equal, midpoint, pointOnLine, tangent | DONE (task 1060, section 8): the multi-form types (shapes or joints; line or arc): their forms in constraint-forms.js, the operands (radius operands, shared-end tangent), the relinks | ~+650 / -600 (task 1060: +1261 / -1013 with the guard) |
-| 2d | symmetric, offset, circularPattern, rectangularPattern | already one module each: move their entries in (record, rows, residual, transform, glyph, the dissolve rules) | ~+250 / -230 |
-| 2e | distance, angle | the dimension family: a `dimension` facet group (value, name, label placement, driven, refusals, isDimension) read by dim-label, dimension-seams, parameters, the dimension tool and the renderer's dimension drawing | ~+800 / -750 |
-| 2f | cross-type | the RELATIONS table for _mathPreCheck; the status `dofRule` families (or retire it; and the debug overlay's freedom direction); `placementKey` into the entries; CONSTRAINT_COLORS removed; ONE label (the two label tables differ today: 'Point on Line' vs 'Point on line': the owner picks one, a visible text change); TASK 1059: ONE coincidence-cluster reader (an owner ruling on 3+ joint coincidents first, 2c); the glyph anchors that differ only in edge cases merged (section 6, an owner ruling); TASK 1060: ONE fillet-structure reader (its readers read different tangent forms, 8c: a behaviour decision) | ~+300 / -350 |
+| 2d | symmetric, offset, circularPattern, rectangularPattern | DONE (task 1062, section 9): already one module each: their entries moved in (record, rows + their own operands, residual, transform, glyph, the ConstraintManager's refusals, the delete / trim / split rules) | ~+250 / -230 (task 1062: +769 / -552 with the guard) |
+| 2e | distance, angle | the dimension family: a `dimension` facet group (value, name, label placement, driven, refusals, isDimension) read by dim-label, dimension-seams, parameters, the dimension tool and the renderer's dimension drawing; TASK 1062: the OFFSET's dimension facets (the same readers) and the PATTERN's values (PATTERN_VALUES, the parameter table's titles, the undo labels, the renderer's value labels, the `isPatternConstraint` label readers) join it | ~+800 / -750 |
+| 2f | cross-type | the RELATIONS table for _mathPreCheck; the status `dofRule` families (or retire it; and the debug overlay's freedom direction); `placementKey` into the entries; CONSTRAINT_COLORS removed; ONE label (the two label tables differ today: 'Point on Line' vs 'Point on line': the owner picks one, a visible text change); TASK 1059: ONE coincidence-cluster reader (an owner ruling on 3+ joint coincidents first, 2c); the glyph anchors that differ only in edge cases merged (section 6, an owner ruling); TASK 1060: ONE fillet-structure reader (its readers read different tangent forms, 8c: a behaviour decision; TASK 1062: BUG-560, an arc-arc fillet's "already filleted" is missed); TASK 1062: the midpoint's fixed-points check as its `impossible` facet; a name for offset and the patterns (ONE label) | ~+300 / -350 |
 
 When 2a-2f are in, every per-type switch is gone and the keyed tables are pure projections of the registry; a new constraint type is one module
 plus one index line.
@@ -597,3 +648,124 @@ stale glyphPos, 7c: pol-after-drag, lines-save, lines-made-save, lines-after-dra
   no state joint): moved verbatim.
 - `ConstraintManager._friendlyName` 'Point on Line' and the panel's 'Point on line' are now both on the entry (label, panelLabel): ONE label is the
   owner's ruling (2f), unchanged here.
+
+## 9. Phase 2, batch 2d (task 1062)
+
+### 9a. What changed
+
+- The four types already had one module each; their entries moved in: `packages/core/symmetric.js` SYMMETRIC_TYPE (the mirror rows mirrorPair* /
+  reflectAcross / mirrorOnLine* moved verbatim from definitions.js; transferMirrorPairs moved verbatim from trim.js), `packages/core/pattern.js`
+  CIRCULAR_PATTERN_TYPE + RECTANGULAR_PATTERN_TYPE (one family factory, patternType; patternError / patternJacobian moved verbatim from
+  definitions.js), `packages/core/offset.js` OFFSET_TYPE (the offset Definition moved verbatim from definitions.js). Their operands (the three
+  branches of engine.js _assemble) moved verbatim into each entry's `solver.ownOperands`. NEW `packages/core/dimension-state.js`: withDimensionState
+  moved verbatim from constraints.js (a leaf, shared by constraints.js and the offset record: offset.js cannot import constraints.js). All four
+  registered in constraint-registry.js (index order: symmetric, circularPattern, rectangularPattern, offset); its header documents the extended entry
+  (2d, task 1062).
+- REMOVED per-type code for the four types: definitions.js their four Definitions and helpers (and the imports of the three modules); engine.js the
+  symmetric / offset / pattern operand branches (one `ownOperands` line reads the entry) and the symmetric filter of _mirrorLineDragHolds (reads
+  `dragHolds`), its three imports; constraints.js their cases of getConstrainedGeometry, createConstraint, hasConstraint (and the imports of
+  offsetConstraintRecord, patternConstraintRecord, patternRefs); constraint-manager.js SYMMETRIC in STRUCTURAL_TYPES (the set is now only
+  `registryTypesWith('structural')`), validateParams, _friendlyName, the pre-check's case, the pick-refusal and rank-refusal tests (and the import of
+  symmetricImpossible / SYMMETRIC_FIXED_REASON); constraint-verifier.js the four residual cases and their imports; transform.js the four
+  TRANSFORM_EFFECT rows; fusion-glyphs.js the symmetric row; design-info-panel.js the symmetric row (its slot stays: declaredMeta); geometry-labels.js
+  the symmetric test (aboutLine); trim.js transferMirrorPairs (trimEnds) and its now unused CONSTRAINT_TYPES import; shared-point.js the offset /
+  pattern dissolve (dissolvesOnDetach) and its pattern import; delete-manager.js the offset skip, the two named rules (afterDelete), the label's
+  undimension (deleteInPlace) and the imports of patternsAfterDelete, offsetsAfterDelete, undimensionOffset; creation-placement.js the pattern and
+  symmetric branches of constraintOperands (reads) and its pattern import; svg-renderer.js the symmetric case of drawConstraintGlyph, its glyph-loop
+  branch (the 'eachEntity' anchor) and its symmetric import.
+- Moved, not removed (callers whose last non-test caller went OUTSIDE the type's own module; each is still called by its entry): symmetric.js
+  symmetricImpossible, SYMMETRIC_FIXED_REASON, symmetricResidual, symmetricRowCount (+ tests/harness/audit/lib.js); offset.js offsetConstraintRecord,
+  offsetOperands, offsetRowCount, offsetRowValues, offsetResidual, offsetsAfterDelete, undimensionOffset (+ tests); pattern.js
+  patternConstraintRecord (+ remapPattern, a test), patternOperands, patternRowCount, patternRowValues, patternResidual, patternCopyOperands,
+  patternsAfterDelete (+ tests). trim.js transferMirrorPairs is now symmetric.js's private function (the entry's trimEnds). No function lost its last
+  caller.
+- Tests: tests/constraint-registry-1056.test.js covers the fifteen declared types (A the entries and the new facets, the optional glyph and icon; B
+  the tables (Definitions, TRANSFORM_EFFECT, CONSTRAINT_GLYPH, the names, STRUCTURAL) and the consumers that read the new facets: impossible +
+  pickRefusal (the notice text), refuseRedundant (a real engine), ownOperands through the engine (2, 3 and 0 rows), dragHolds, reads through
+  constraintOperands, aboutLine, the 'eachEntity' entities, trimEnds, afterDelete (its order), deleteInPlace through deleteConstraints,
+  dissolvesOnDetach through detachFromSharedPoint; C the KEEP list per file and per type, the scan over every declared type). The scan's regex for
+  the batch-2d types counts a keyed row only when its value is a table or a string (`offset:` / `symmetric:` are also FIELDS of a dimension and of a
+  pattern record) and a string compare on either side (`ops.kind === 'circularPattern'`); the older types keep theirs (their counts unchanged).
+- The guard's KEEP list (the scan of test C, references left in packages/ and apps/, each entry's own type + record included; counted before with the
+  same regex on e893e548, `.evidence/1062/guard-scan-before.txt` / `-after.txt`): symmetric 34 in 18 files -> 16 in 9; offset 28 in 16 -> 21 in 9;
+  circularPattern 41 in 12 -> 37 in 8; rectangularPattern 18 in 10 -> 14 in 6. Every kept reference is a reason of 2c: the entries' own modules
+  (offset.js 8, pattern.js 20 + 4, symmetric.js 6), the dimension family and the pattern's values (2e: dim-label, dimension-seams, parameters,
+  pattern-values, parameter-table, the renderer's offset dimension and pattern labels, the offset's edit giver), the creation placement (2f),
+  CONSTRAINT_COLORS, makers (mirror, templates), the TOOLS (constraint-tools, pattern-tool, design-hints), and one string that is not the type
+  (shaper cut-plan's hold error kind 'offset').
+
+### 9b. Proof of no behaviour change
+
+Run BEFORE (e893e548, the worktree untouched; twice: `compared 450 files, 0 differ`) and AFTER, outputs in `.evidence/1062/before/` and
+`.evidence/1062/after/` (local), normalised by `.evidence/1062/norm.sh` (1060's): `compared 450 files, 1 differ` (`.evidence/1062/cmp.sh`), the one below.
+
+| oracle | before | after |
+| --- | --- | --- |
+| coverage matrix, every cell (`node scripts/coverage-audit.cjs --cells`) | `TOTAL 3744 cells: N/A=1516  NA-BUILD=163  NEW-6=1  PASS=2064` | the same line; the whole normalised output identical |
+| tests/coverage-matrix.test.js (2157 lines) | `matrix: 3744 cells in 5.2s: N/A=1516 NA-BUILD=163 NEW-6=1 PASS=2064` | `matrix: 3744 cells in 5.1s: N/A=1516 NA-BUILD=163 NEW-6=1 PASS=2064`; the same lines, four in another place (below) |
+| coverage-properties tally, its test | `I2 Design panel DOF == finite-difference nullity  300/300 ...`; `coverage-properties: passed in 7.7s, 1 KNOWN findings pinned` | identical (normalised) |
+| which-moves / graded / drawings (tests/fusion-oracle.test.js) | `which-moves: 315 cells, 289 same as Fusion, 26 KNOWN differences`, `which-moves-graded: 2438 cells, 2029 same as Fusion, 409 KNOWN differences in 131 classes`, `drawings: 954 comparison rows, 818 same, 136 KNOWN differences` | identical |
+| recipes (recipes-1049-node), polygon (polygon-1050-node, polygon-tool) | `recipes-1049-node: all ok`, `polygon-1050-node: ok`, `polygon-tool: ok` | identical (whole outputs) |
+| the batch's node tests: symmetric, symmetric-node, symmetric-glyph, mirror, mirror-fusion-node, mirror-hosts-node, mirror-sketchstudio-node, trim-mirror-r203-1018-node, drag-mirror-line-stay-ux10-1011-node, offset-650, offset-781-node, offset-arrow-652, offset-fusion-match-667, offset-line-reverse-656, offset-negative-690, offset-negative-radius-654, offset-tool-650-node, polygon-offset, pattern-658, pattern-arcs-846-node, pattern-neg-angle-691-node, pattern-params-694(-node), pattern-tool-658-node, solver-pattern-order, copy-delete-1046-node, transform-753-node | e.g. `symmetric.test.js: 164 checks passed`, `offset-650: 188 checks passed`, `pattern-658: 248 checks passed`, `transform-753-node: 115 checks passed`, `copy-delete-1046-node: ok` | identical (whole outputs) |
+
+The one non-identical text, as in every batch: tests/coverage-matrix.test.js prints `ok    solver Definition 'symmetric' is reached through a constraint
+type` (and 'offset', 'circularPattern', 'rectangularPattern') in another position (the declared rows are spread at the end of the table). The sorted
+lines are identical; no check result changed.
+
+The FACETS through the real app: `.evidence/1062/probe-1062.mjs` (node-app SketchStudio, the 1059 fixed clock; two runs of the old code identical):
+symmetric points / lines / circles / arcs about a sketch line and points / lines about the X / Y axes, the refusals (duplicates in either order, the same
+point twice, the line as an entity, a line with a circle, a rank-redundant one, fixed points not mirrored, bad params, a task-563 lines record), drags
+(an entity point, a circle, the mirror line's end), undo / redo, reload, a group rotate 90 / scale / rotate 30, a delete of the points' symmetric and of
+the mirror line; a Mirror of a constrained rectangle + circle + line (its symmetric pairs), a drag, undo / redo, reload, a Trim of the mirrored line and
+of its copy past a cutter (the pairs become the line form, then a drag); an offset of a rectangle with the Offset TOOL and of an open line-arc-line
+polyline, a distance edit (the dimension seam), a drag, undo / redo, reload, a group transform, the 1046 deletes (a copy curve, then undone; a source
+curve; the label (free distance) then the relation glyph), a split of a copy's shared corner (dissolved); a circular pattern (line + circle about the
+origin) and a rectangular one (a rectangle along a direction line), quantity / angle / symmetric / distance-type edits, drags of a source and of the
+direction line, undo / redo, reload, group transforms (the rectangular refused), the 1046 deletes (a circular copy curve, then a quantity edit and two
+undos; the source; the record), a split of a source corner (dissolved) and of a copy corner (kept). Per step: the saved document, the glyph and label
+markup, the Design panel rows, the notices, and per constraint the name, glyph id, geometry, residual, the rows the solver assembles for it (count,
+residuals, Jacobian values), the counted rows, the scalar unknown, the transform row, what constraintOperands reads, placementKey, validate, same,
+record; per drawing the whole assembly (unknowns, rows, nullity, residuals, the sparse Jacobian), the status DOF and the offset relations. With the
+1056, 1059 and 1060 probes: 410 files, all md5-identical before / after (`.evidence/1062/md5-before.txt` = `md5-after.txt`), among them:
+
+| save | before md5 | after md5 |
+| --- | --- | --- |
+| sym-save.json | e019bfbc8f5718a3e1d9a04571715a21 | e019bfbc8f5718a3e1d9a04571715a21 |
+| sym-after-drag-save.json | fe27a4dabaa63c38ae849c1b4cd71643 | fe27a4dabaa63c38ae849c1b4cd71643 |
+| sym-reload.json | 9ee4f57700379707a73e838e869d4de8 | 9ee4f57700379707a73e838e869d4de8 |
+| sym-transformed-save.json | 6b832402678f82cca71bfce8235080ae | 6b832402678f82cca71bfce8235080ae |
+| mirror-save.json | 373d8aa7b917185833e71d8aa3d054aa | 373d8aa7b917185833e71d8aa3d054aa |
+| mirror-trim-save.json | a1024f2b5c24d7dbfd313906fd87ab30 | a1024f2b5c24d7dbfd313906fd87ab30 |
+| offset-save.json | 57d781e154322a6505bdd7d03be53b9e | 57d781e154322a6505bdd7d03be53b9e |
+| offset-del-copy-save.json | c18d45f39cfacf8398cbfa120df4ea75 | c18d45f39cfacf8398cbfa120df4ea75 |
+| offset-del-label-save.json | 383f72e77f89c1da805d11a0d883c231 | 383f72e77f89c1da805d11a0d883c231 |
+| offset-del-relation-save.json | 8f82a5b034ad5e8440d24e97e6c60a23 | 8f82a5b034ad5e8440d24e97e6c60a23 |
+| offset-detached-save.json | 219839c2f04f730c38fcdb4463834978 | 219839c2f04f730c38fcdb4463834978 |
+| pattern-save.json | 33147c75f383596819df695ea5de1329 | 33147c75f383596819df695ea5de1329 |
+| pattern-circ-q6-save.json | 7bbc35d8508b540821720e2ec6f603c0 | 7bbc35d8508b540821720e2ec6f603c0 |
+| pattern-rect-edit-save.json | 6a08a9e363673a1e4346bf295a80a5d0 | 6a08a9e363673a1e4346bf295a80a5d0 |
+| pattern-del-copy-save.json | 72ca235dfe106f0104fff51d3ea2149f | 72ca235dfe106f0104fff51d3ea2149f |
+| pattern-detach-source-save.json | 54e2c49997b95aedb82eb9a73597bbc9 | 54e2c49997b95aedb82eb9a73597bbc9 |
+| pattern-rect-transformed-save.json | bdb8ddeb5793ca620f8c906408ea2dba | bdb8ddeb5793ca620f8c906408ea2dba |
+
+The saves the OLD code wrote, loaded by the new code and saved again (`.evidence/1062/reload-before-saves.mjs`, the 131 saved documents of the four
+probes, each in its probe's view): `112/131 re-saved byte-identical`, and the old code (the same script in a `git archive e893e548` copy,
+`.evidence/1062/old-tree`) gives exactly the same 131 lines (the two logs are identical: md5 db4e5ea02e5fb67298a0653eb98d1ee8 both). The 19 that
+re-save differently do so in the old code too: the fillet radius dimension's field order (phase 1's finding), a hidden point glyph's stale glyphPos
+(7c), and, new here (9c), a drawn dimension's glyphPos (the offset's, the mirror sketch's distance) re-saved before its name, and stale `__visible` caches of hidden point glyphs in the mirror and pattern
+drawings (7c's kind).
+
+### 9c. Found on the way, not fixed (reported)
+
+- READ-ONLY CHECK (task 1060 8c): `.evidence/1062/fillet-arc-arc-probe.mjs` fillets the same corner three ways (line-line, line-arc, arc-arc, R 8)
+  and asks the Fillet tool's "why not" text at each fillet rim: line-line and line-arc give `"This corner is already filleted"`, arc-arc gives
+  `"These curves already run tangent to each other: nothing to fillet"` (its two tangents are both `{ shapes }`); the drag guard keeps 1 fillet for
+  line-line and line-arc, 0 for arc-arc (it guards a fillet's LINE legs only: an arc-arc fillet has none). REPRODUCES: filed as BUG-560 (open), not
+  fixed here.
+- A drawn DIMENSION's glyphPos (a render cache: the offset's dimension, the mirror sketch's distance) is saved after its `name`, and a reload rebuilds
+  the record through withDimensionState, which writes glyphPos before name: save -> load -> save is not byte-stable for a drawing with a drawn
+  dimension (`"name": "d1",` | `"glyphPos": {`). The old code does the same (main): a render cache in the document, like 7c's.
+- The midpoint's fixed-points check is still a case of ConstraintManager._mathPreCheck while the symmetric's moved to its `impossible` facet: the
+  midpoint's can move the same way (2f), unchanged here (pure refactor).
+- `isPatternConstraint` (the pattern family's predicate) is read by six consumers about the pattern's value LABEL and its paste: they belong to the
+  2e facet group with the pattern's values.

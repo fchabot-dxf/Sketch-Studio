@@ -23,8 +23,8 @@ import { applySnapConstraint, onShapeSnap, SNAP_JOIN } from './snap-constraints.
 import { transferOrientationConstraints, lineParamAtPoint, arcOwnEquals, dropConstraints, splitArcConstraints, circleToArc } from './break.js';
 import { arcStructuralConstraints } from './shapes.js';
 import { curveGeom, curveParamAt, curvePointAt, curveCuts, boundsAround, curvePiece, CUT_EPS } from './curve-cuts.js';
-import { CONSTRAINT_TYPES, ORIGIN_JOINT_ID } from './constants.js';
-import { constraintType } from './constraint-registry.js'; // TASK 1060: what a trim does to a constraint is declared by its type (followSplit, halvesSweep)
+import { ORIGIN_JOINT_ID } from './constants.js';
+import { constraintType, registryFacet } from './constraint-registry.js'; // TASK 1060: what a trim does to a constraint is declared by its type (followSplit, halvesSweep; TASK 1062: trimEnds)
 
 const EPS = CUT_EPS; // parameter epsilon (avoid exact endpoints)
 
@@ -206,7 +206,7 @@ const goneEnds = (state, ends) => {
 /**
  * TASK 789 / UX-11: what the trimmed line's constraints become. `pair` = the line's end pair before the trim, `pieces` = the end pairs of the
  * pieces that stay. The line's ORIENTATION (horizontal / vertical) transfers to every kept piece via transferOrientationConstraints, and its
- * MIRROR (TASK 1018 R2-03) via transferMirrorPairs. Both an end that no surviving curve uses (`gone`) AND any constraints / dimensions on the
+ * MIRROR (TASK 1018 R2-03) via the symmetric's declared trimEnds (#core/symmetric.js transferMirrorPairs). Both an end that no surviving curve uses (`gone`) AND any constraints / dimensions on the
  * trimmed span `pair` itself (e.g. a shared-corner edge's width dim) go through THE delete rule (`removeGeometry`), so no dimension across a
  * removed span is left behind.
  */
@@ -222,33 +222,9 @@ function keepLineConstraints(state, lineId, pair, pieces, rightMeta = null) {
     }
   }
   const gone = goneEnds(state, pair);
-  transferMirrorPairs(state, lineId, gone, pair.filter((j) => !gone.includes(j)));
+  // TASK 1062: what a removed end's constraints become, by type (#core/constraint-registry.js trimEnds: a mirror pair becomes the line form)
+  for (const rule of Object.values(registryFacet('trimEnds'))) rule(state, lineId, gone, pair.filter((j) => !gone.includes(j)));
   removeGeometry(state, [], gone, { trimmedPairs: [pair] });
-}
-
-/**
- * TASK 1018 (R2-03): Mirror ties a mirrored line to its original by its two END pairs (point symmetric { joints: [p, p'], line }: Fusion's,
- * #core/mirror.js), nothing else. When Trim removes one of those ends, its pair would go with it and leave the copy free to turn. The two
- * lines WERE mirror images (both end pairs about the same line), so they stay mirror images AS LINES: the removed end's pair becomes the line
- * form { shapes: [this line, the other], line } (#core/symmetric.js: the infinite lines mirror; where each segment ends stays free, so each
- * keeps its own cut). Only when the other line's other end is the mirror of this line's kept end: a lone pair names no line, and goes as before.
- */
-function transferMirrorPairs(state, lineId, gone, kept) {
-  if (!gone.length || !kept.length || !Array.isArray(state.constraints)) return;
-  const isPair = (c) => c && c.type === CONSTRAINT_TYPES.SYMMETRIC && c.line && Array.isArray(c.joints) && c.joints.length === 2;
-  const pairOf = (p, q, line) => state.constraints.some((c) => isPair(c) && c.line === line && c.joints.includes(p) && c.joints.includes(q));
-  const linesForm = (s1, s2, line) => state.constraints.some((c) => c && c.type === CONSTRAINT_TYPES.SYMMETRIC && c.line === line
-    && Array.isArray(c.shapes) && c.shapes.includes(s1) && c.shapes.includes(s2));
-  for (const c of state.constraints.filter(isPair)) {
-    const g = gone.find((j) => c.joints.includes(j));
-    if (!g) continue;
-    const q = c.joints.find((j) => j !== g);
-    const other = state.shapes.find((s) => s && s.type === 'line' && s.id !== lineId && Array.isArray(s.joints) && s.joints.includes(q));
-    if (!other) continue;
-    const q2 = other.joints.find((j) => j !== q);
-    if (!kept.some((k) => pairOf(k, q2, c.line)) || linesForm(lineId, other.id, c.line)) continue;
-    state.constraints.push({ type: CONSTRAINT_TYPES.SYMMETRIC, shapes: [lineId, other.id], line: c.line });
-  }
 }
 
 /**

@@ -1,14 +1,13 @@
 import { CONSTRAINT_TYPES, ORIGIN_JOINT_ID } from './constants.js';
 import { removeOrphanJoints } from './joints.js';
-import { patternsAfterDelete } from './pattern.js';
-import { undimensionOffset, offsetsAfterDelete, isOffsetRelation } from './offset.js';
+import { isOffsetRelation } from './offset.js';
 import { SolverConfig } from './solver-config.js';
 import { dimensionValuesOf, reconcileKeptDimensions } from './parameters.js';
 import { docUnit } from './settings-manager.js';
 import { inertEntities, isConstraintInert, isJointInert, isShapeInert, sketchOf, recordUndo, constraintSketch, DEFAULT_SKETCH_ID, DEFAULT_SKETCH_NAME } from './sketch-model.js'; // TASK 577/619
 import { dropEmptyGroups } from './group-model.js'; // TASK 756: a group whose shapes all went goes too
 import { isSharedPointCoincident, sharedPointCoincidents, detachFromSharedPoint } from './shared-point.js'; // TASK 1041: Delete on a SharedPointCoincident splits the point
-import { constraintType } from './constraint-registry.js'; // TASK 1056: the declared constraint types (their `filletKeepsSharp` facet; TASK 1059: `lineEnds`; TASK 1060: `measuresJoints`, `pointOnPair`)
+import { constraintType, registryFacet } from './constraint-registry.js'; // TASK 1056: the declared constraint types (their `filletKeepsSharp` facet; TASK 1059: `lineEnds`; TASK 1060: `measuresJoints`, `pointOnPair`; TASK 1062: `afterDelete`, `deleteInPlace`)
 
 // A fillet's virtual-sharp joint V (joint.virtualSharp) is a deliberate exception to "a joint goes when no
 // surviving shape uses it": the overall dimensions at a filleted corner stay attached to V as a standalone point
@@ -59,8 +58,10 @@ export function deleteConstraints(state, constraintsOrIds) {
     const idx = state.constraints.indexOf(c);
     if (idx !== -1) {
       const target = state.constraints[idx];
-      if (target && target.type === CONSTRAINT_TYPES.OFFSET && target.dimensioned !== false) {
-        undimensionOffset(target); // task 667: the relation stays with a free distance (task 690: a negative value turns positive, sides flipped)
+      // task 667: an offset's label keeps the relation with a free distance (task 690: a negative value turns positive, sides flipped) (TASK 1062:
+      // declared, #core/constraint-registry.js deleteInPlace)
+      const declared = target && constraintType(target.type);
+      if (declared && declared.deleteInPlace && declared.deleteInPlace(target)) {
         removed++;
         continue;
       }
@@ -118,6 +119,9 @@ export function deleteSharedPointCoincidents(state, glyphs) {
 const SHAPE_FIELDS = ['shapes', 'shape', 'line', 'circle'], JOINT_FIELDS = ['joints', 'joint'];
 const asList = (v) => (Array.isArray(v) ? v : v == null ? [] : [v]);
 const namesAny = (c, fields, ids) => fields.some((f) => asList(c[f]).some((x) => ids.has(x)));
+// TASK 1046 / 1062: a record of a type with its OWN delete rule (#core/constraint-registry.js afterDelete: an offset, a pattern) is left to it (a
+// pattern record names no joint / shape in the generic fields, so the generic rule never matched one)
+const ownDeleteRule = (c) => { const e = constraintType(c.type); return !!(e && e.afterDelete); };
 const pairKey = (a, b) => (a < b ? `${a}\0${b}` : `${b}\0${a}`);
 
 /**
@@ -185,7 +189,7 @@ export function removeGeometry(state, shapeIds = [], jointIds = [], opts = {}) {
   const goneJ = new Set([...deleteJ, ...sharps, ...[...shapeJoints].filter((j) => !usedBySurvivors.has(j) && !kept.has(j))].filter((j) => j !== ORIGIN_JOINT_ID));
   for (let i = state.constraints.length - 1; i >= 0; i--) {
     const c = state.constraints[i];
-    if (!c || c.type === CONSTRAINT_TYPES.OFFSET) continue; // TASK 1046: an offset record follows its own rule (offsetsAfterDelete, below)
+    if (!c || ownDeleteRule(c)) continue; // TASK 1046: an offset / a pattern record follows its own rule (afterDelete, below)
     if (namesAny(c, SHAPE_FIELDS, goneS) || namesAny(c, JOINT_FIELDS, goneJ) || namesDeletedLinePair(c)) state.constraints.splice(i, 1);
   }
   let joints = 0;
@@ -193,9 +197,9 @@ export function removeGeometry(state, shapeIds = [], jointIds = [], opts = {}) {
   removeOrphanJoints(state);
   // TASK 1046 (Fusion D-38 / D-39 / D-43 / D-44): the relation records follow, each by its module's ONE rule: a deleted COPY curve goes alone
   // (the pattern / offset keeps the rest); a deleted pattern source / centre / direction line ends the pattern; a deleted offset source leaves
-  // its copy as plain geometry and the offset keeps the rest
-  patternsAfterDelete(state);
-  offsetsAfterDelete(state);
+  // its copy as plain geometry and the offset keeps the rest (TASK 1062: declared, #core/constraint-registry.js afterDelete: each distinct rule
+  // once, in the index's order: #core/pattern.js patternsAfterDelete, then #core/offset.js offsetsAfterDelete)
+  for (const rule of new Set(Object.values(registryFacet('afterDelete')))) rule(state);
   dropEmptyGroups(state); // TASK 756: a user group left with no shape (every member deleted, here or by a pattern above) is removed, in this ONE place
   reconcileKeptDimensions(state, dimsBefore, { unit: docUnit() }); // a deleted dimension (or pattern value) a formula reads keeps its name as a value (O10)
   return { shapes, joints };

@@ -9,7 +9,6 @@ import { isPointLineDistance, arcSweepMidpoint } from './geometry.js';
 import { snapshotSolverState, restoreSolverState } from './solver/engine.js';
 import { placeForCreation as placeByTable, constraintOperands } from './creation-placement.js';
 import { constraintType, registryTypesWith } from './constraint-registry.js'; // TASK 1056: the declared constraint types (#core/constraint-registry.js)
-import { symmetricImpossible, SYMMETRIC_FIXED_REASON } from './symmetric.js';
 import { curveRefusal } from './curve-kinds.js'; // TASK 762: a point held on a curve kind that cannot hold one
 import { textConstraintRefusal } from './text.js'; // TASK 845: only a text's anchor point takes a constraint
 
@@ -39,10 +38,9 @@ export function announceReference(c) {
 export const OVER_CONSTRAINED_TEXT = 'Sketch geometry over constrained';
 export function announceOverConstrained() { notify(OVER_CONSTRAINED_TEXT, 'overconstrained', 3000); }
 
-// Structural constraint types — cannot be driven, must be rejected on conflict (TASK 1056: and every declared type whose entry says so,
-// #core/constraint-registry.js structural)
+// Structural constraint types — cannot be driven, must be rejected on conflict (TASK 1056: every declared type whose entry says so,
+// #core/constraint-registry.js structural; TASK 1062: the symmetric too: no type is written here any more)
 const STRUCTURAL_TYPES = new Set([
-    CONSTRAINT_TYPES.SYMMETRIC,
     ...registryTypesWith('structural')
 ]);
 
@@ -212,8 +210,9 @@ export class ConstraintManager {
             if (mathConflict) {
                 const isStructural = STRUCTURAL_TYPES.has(type);
                 if (isStructural) {
-                    // a symmetric that is an invalid pick (the same point twice ...) says so; every other refusal is a conflict with the sketch
-                    if (type !== CONSTRAINT_TYPES.SYMMETRIC || mathConflict === SYMMETRIC_FIXED_REASON) announceOverConstrained();
+                    // an invalid pick (a symmetric of the same point twice ...: TASK 1062, the entry's pickRefusal) says so; every other refusal
+                    // is a conflict with the sketch
+                    if (!(declared && declared.pickRefusal && declared.pickRefusal(mathConflict))) announceOverConstrained();
                     else notify(`${this._friendlyName(type)} rejected — ${mathConflict}`, 'error', 3000);
                     dbg.warn('constraints', `[ConstraintManager] ${type} math-rejected: ${mathConflict} [ERR-CMATH-01]`);
                     return null;
@@ -225,13 +224,14 @@ export class ConstraintManager {
                 }
             }
 
-            // SYMMETRIC (task 563): refused when the sketch already determines it (no row of it raises the rank of the existing driving
-            // constraints, the engine's rank test): already symmetric (redundant), or a contradiction of what already holds the entities.
-            if (!mathConflict && type === CONSTRAINT_TYPES.SYMMETRIC && state.engine && typeof state.engine.isDistanceRedundant === 'function'
+            // SYMMETRIC (task 563; TASK 1062: a type whose entry says refuseRedundant): refused when the sketch already determines it (no row of it
+            // raises the rank of the existing driving constraints, the engine's rank test): already symmetric (redundant), or a contradiction of
+            // what already holds the entities.
+            if (!mathConflict && declared && declared.refuseRedundant && state.engine && typeof state.engine.isDistanceRedundant === 'function'
                 && state.engine.isDistanceRedundant({ ...normalized, type })) {
                 const satisfied = measureResidual({ ...normalized, type }, state.joints, state.shapes) <= (SolverConfig.VERIFIER_TOLERANCE || 0.001);
                 announceOverConstrained();
-                dbg.warn('constraints', `[ConstraintManager] symmetric refused: rank-redundant (${satisfied ? 'already satisfied' : 'unsatisfied'})`);
+                dbg.warn('constraints', `[ConstraintManager] ${type} refused: rank-redundant (${satisfied ? 'already satisfied' : 'unsatisfied'})`);
                 return null;
             }
 
@@ -597,7 +597,6 @@ export class ConstraintManager {
         const names = {
             [CONSTRAINT_TYPES.DISTANCE]: 'Distance',
             [CONSTRAINT_TYPES.ANGLE]: 'Angle',
-            [CONSTRAINT_TYPES.SYMMETRIC]: 'Symmetric',
         };
         return names[type] || type;
     }
@@ -681,6 +680,12 @@ export class ConstraintManager {
             if (!j) return null;
             return { x: j.x, y: j.y };
         };
+
+        // TASK 1062: a declared type's own impossibility (#core/constraint-registry.js impossible: a SYMMETRIC, #core/symmetric.js symmetricImpossible)
+        const declared = constraintType(type);
+        if (declared && declared.impossible) {
+            return declared.impossible(params, { joints, shapes, constraints, fixed: isEffectivelyFixed, tol: SolverConfig.GEOMETRY_TOLERANCE || 0.05 });
+        }
 
         switch (type) {
 
@@ -949,10 +954,6 @@ export class ConstraintManager {
                 return null;
             }
 
-            // ── SYMMETRIC (task 563) ──────────────────────────────────────
-            case CONSTRAINT_TYPES.SYMMETRIC:
-                return symmetricImpossible(params, joints, shapes, constraints, isEffectivelyFixed, SolverConfig.GEOMETRY_TOLERANCE || 0.05);
-
             default:
                 return null;
         }
@@ -1053,10 +1054,6 @@ export class ConstraintManager {
                 return (params.joints && (params.joints.length === 2 || params.joints.length === 3))
                     || (params.isRadius && params.shape)
                     || (params.shapes && Array.isArray(params.shapes) && params.shapes.length === 2);
-            case CONSTRAINT_TYPES.SYMMETRIC:
-                // two points { joints: [p, q] } or two shapes { shapes: [s1, s2] }, and the symmetry line
-                return !!params.line && ((Array.isArray(params.shapes) && params.shapes.length === 2)
-                    || (!params.shapes && Array.isArray(params.joints) && params.joints.length === 2));
             case CONSTRAINT_TYPES.ANGLE:
                 return params.shapes && Array.isArray(params.shapes) && params.shapes.length === 2 && typeof params.value === 'number';
             default:

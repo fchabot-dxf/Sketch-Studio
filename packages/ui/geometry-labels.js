@@ -3,7 +3,7 @@
 // naming), so the Design panel and the renderer's constraint highlight share these two helpers.
 // Numbering is per shape type, in state.shapes order → stable while the sketch doesn't change.
 import { referenceShape } from '#core/reference-lines.js';
-import { constraintType } from '#core/constraint-registry.js'; // TASK 1059: a type whose joints are separate points (its `jointsArePoints` facet); TASK 1060: onCurve, pointOnPair, rowJoin
+import { constraintType } from '#core/constraint-registry.js'; // TASK 1059: a type whose joints are separate points (its `jointsArePoints` facet); TASK 1060: onCurve, pointOnPair, rowJoin; TASK 1062: aboutLine
 
 const SHAPE_BASE = { line: 'Line', arc: 'Arc', circle: 'Circle', bezier: 'Bezier' };
 const JOINT_ROLES = { line: ['start', 'end'], arc: ['center', 'start', 'end'], circle: ['center', 'rim'], bezier: ['start', 'end'] };
@@ -65,7 +65,7 @@ export function constraintTargets(c, shapes = []) {
 
 /** constraintGeometryText(c, shapes, label) → what the constraint binds, e.g. "Line 1 end – Arc 1 start". */
 export function constraintGeometryText(c, shapes, label) {
-  const declared = constraintType(c.type) || {}; // TASK 1060: a declared type's row text facets (#core/constraint-registry.js rowJoin, onCurve, pointOnPair)
+  const declared = constraintType(c.type) || {}; // TASK 1060: a declared type's row text facets (#core/constraint-registry.js rowJoin, onCurve, pointOnPair; TASK 1062: aboutLine)
   const sep = declared.rowJoin || ' – ';
   const joint = (j) => label({ joint: j });
   const segment = (a, b) => {
@@ -77,9 +77,10 @@ export function constraintGeometryText(c, shapes, label) {
   };
   const onCurve = declared.onCurve && declared.onCurve(c);   // a point ON a curve (a point-on-line; task 875: a midpoint of an arc, as a line's)
   if (onCurve) return `${joint(onCurve.joint)} on ${label({ shape: onCurve.shape })}`;
-  if (c.type === 'symmetric' && c.line) {   // task 563: the two entities, then the symmetry line (an axis by its name)
+  const about = declared.aboutLine && declared.aboutLine(c);   // task 563: the two entities, then the symmetry line (an axis by its name) (TASK 1062: aboutLine)
+  if (about) {
     const ents = Array.isArray(c.shapes) && c.shapes.length === 2 ? c.shapes.map((id) => label({ shape: id })) : (Array.isArray(c.joints) ? c.joints : []).map(joint);
-    return `${ents.join(sep)} about ${referenceShape(c.line) ? referenceShape(c.line).label : label({ shape: c.line })}`;
+    return `${ents.join(sep)} about ${referenceShape(about) ? referenceShape(about).label : label({ shape: about })}`;
   }
   const refs = [...(Array.isArray(c.shapes) ? c.shapes : []), ...['shape', 'line', 'circle'].filter((k) => c[k]).map((k) => c[k])];
   if (refs.length) return [...new Set(refs)].map((id) => label({ shape: id })).join(sep);

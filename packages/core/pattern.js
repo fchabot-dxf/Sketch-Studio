@@ -1,7 +1,12 @@
 // packages/core/pattern.js - task 658: CIRCULAR and RECTANGULAR PATTERN, like Fusion's Sketch > Create > Circular / Rectangular Pattern (here in
 // the Modify group, owner ruling, after Mirror). PURE (no DOM). The pattern tool (packages/ui/input-handlers/pattern-tool.js) calls it; the solver
 // (solver/engine.js + solver/definitions.js), the verifier and the delete / paste paths read a stored pattern through the functions here, the ONE
-// reader of the record.
+// reader of the record. TASK 1062: the two types DECLARED ONCE (one family factory), their entries CIRCULAR_PATTERN_TYPE and
+// RECTANGULAR_PATTERN_TYPE (end of this file, read through #core/constraint-registry.js, the entry shape documented there): the stored record,
+// the geometry, the solver rows (moved verbatim from solver/definitions.js) and their operands (moved verbatim from engine.js), the verifier,
+// the transform effect, what creation placement reads, and the delete / split rules of task 1046 (patternsAfterDelete, the dissolve). The
+// pattern's VALUES (named parameters: #core/pattern-values.js, the dialog, the parameter table's titles, the undo labels, the value labels the
+// renderer draws) are the dimension family's facet group (phase 2e).
 //
 // FUSION (advisor-verified with the Fusion API, task 658): createCircularPatternInput(entities, centrePoint) -> quantity, totalAngle (default 360),
 // isSymmetric, suppression -> ONE CircularPatternConstraint; quantity and total angle are PARAMETERS (no sketch dimension). Quantity 6 -> 8 makes
@@ -63,6 +68,9 @@ import { SolverConfig } from './solver-config.js';
 import { patternSlotTexts } from './pattern-values.js';
 import { namePatternValues } from './parameters.js';
 import { copyGroups, dropEmptyGroups } from './group-model.js'; // TASK 756: a copy of a whole user group is a group
+import { getDist } from './geometry.js';
+import { addGrad } from './solver/grad.js';
+import { radiusValue, addRadiusDerivative } from './solver/radius-operand.js';
 
 const T = CONSTRAINT_TYPES;
 export const PATTERN_TYPES = Object.freeze([T.CIRCULAR_PATTERN, T.RECTANGULAR_PATTERN]);
@@ -655,3 +663,145 @@ export function patternInstanceOf(state, id) {
   }
   return null;
 }
+
+// ---------------------------------------------------------------------------------------------------------- the declared types
+// TASK 658: the pattern rows (#core/pattern.js patternOperands, engine.js maps them to dense indices).
+const patternError = (params, positions) => (params.patternOps ? patternRowValues(params.patternOps,
+  (i) => ({ x: positions[i*2], y: positions[i*2+1] }), (o) => radiusValue(positions, o.at, o.radius, o.rim, o.centre)) : []);
+function patternJacobian(params, positions, outRows) {
+  const ops = params.patternOps;
+  if (!ops) return;
+  const X = (i) => positions[i*2], Y = (i) => positions[i*2+1];
+  const circular = ops.kind === 'circularPattern';
+  // a direction's unit vector and, for a line, its ends and length (d u / d b = (I - u u^T) / L, d u / d a = -(that))
+  const dirs = circular ? [] : ops.dirs.map((d) => {
+    if (d.a === undefined) return { u: { x: d.x, y: d.y } };
+    const dx = X(d.b) - X(d.a), dy = Y(d.b) - Y(d.a), L = Math.hypot(dx, dy) || 1e-12;
+    return { a: d.a, b: d.b, L, u: { x: dx / L, y: dy / L } };
+  });
+  let k = 0;
+  for (const r of ops.rows) {
+    if (r.k === 'pt') {
+      const rx = outRows[k], ry = outRows[k + 1];
+      k += 2;
+      addGrad(rx, r.q, 1, 0); addGrad(ry, r.q, 0, 1);
+      if (circular) {
+        // q - C - M (p - C), M = rotation by th:  d/dp = -M,  d/dC = M - I
+        const co = Math.cos(r.th), si = Math.sin(r.th);
+        addGrad(rx, r.p, -co, si); addGrad(ry, r.p, -si, -co);
+        addGrad(rx, ops.centre, co - 1, -si); addGrad(ry, ops.centre, si, co - 1);
+      } else {
+        // q - p - t1 u1 - t2 u2
+        addGrad(rx, r.p, -1, 0); addGrad(ry, r.p, 0, -1);
+        dirs.forEach((d, n) => {
+          if (d.a === undefined || !r.t[n]) return;
+          const f = -r.t[n] / d.L, ux = d.u.x, uy = d.u.y;
+          addGrad(rx, d.b, f * (1 - ux * ux), f * (-ux * uy)); addGrad(rx, d.a, -f * (1 - ux * ux), -f * (-ux * uy));
+          addGrad(ry, d.b, f * (-ux * uy), f * (1 - uy * uy)); addGrad(ry, d.a, -f * (-ux * uy), -f * (1 - uy * uy));
+        });
+      }
+      continue;
+    }
+    const row = outRows[k++];
+    if (r.k === 'rad') {
+      addRadiusDerivative(row, positions, 1, r.off.at, r.off.rim, r.off.centre);
+      addRadiusDerivative(row, positions, -1, r.src.at, r.src.rim, r.src.centre);
+      continue;
+    }
+    // 'ray': |W| th, th = atan2(A x W, A . W), A = M (p - cs) (M = the rotation, or I), W = q - cq: offset's 'ta' derivative with
+    //   d/dW = th W / |W| + (-Wy, Wx) / |W|,  d/dA = |W| (Ay, -Ax) / |A|^2,  d/dp = M^T d/dA,  d/dcs = -M^T d/dA
+    const co = circular ? Math.cos(r.th) : 1, si = circular ? Math.sin(r.th) : 0;
+    const px = X(r.p) - X(r.cs), py = Y(r.p) - Y(r.cs), ax = co * px - si * py, ay = si * px + co * py;
+    const wx = X(r.q) - X(r.cq), wy = Y(r.q) - Y(r.cq);
+    const la2 = (ax * ax + ay * ay) || 1e-24, lw = Math.hypot(wx, wy) || 1e-12, th = Math.atan2(ax * wy - ay * wx, ax * wx + ay * wy);
+    const gax = lw * ay / la2, gay = -lw * ax / la2, gwx = (th * wx - wy) / lw, gwy = (th * wy + wx) / lw;
+    const gpx = co * gax + si * gay, gpy = -si * gax + co * gay;
+    addGrad(row, r.q, gwx, gwy); addGrad(row, r.cq, -gwx, -gwy); addGrad(row, r.p, gpx, gpy); addGrad(row, r.cs, -gpx, -gpy);
+  }
+}
+
+// Circular / rectangular pattern (task 658, #core/pattern.js): params.patternOps = the stored pattern's rows (patternOperands) with dense
+// indices (engine.js). The VALUES come from the one formula, #core/pattern.js patternRowValues (the verifier reads the same); the derivatives
+// are here (patternJacobian), every operand taking part (a free source, the centre and a direction line move too).
+// The operands (moved verbatim from engine.js _assemble): ONE operand reader (patternOperands) -> params.patternOps with dense joint indices (copy /
+// source points, the centre, the direction lines' ends) and, for a circle copy's radius row, both radius operands (as offset). Unresolved -> no
+// rows (counted none). TASK 847: each pattern row is its own PART (params.rowParts): the frame (centre / direction lines) and that one row, with
+// that row's operands only. One part per row of a pattern of thousands of rows: before, every row was emitted over ALL the pattern's operands from
+// one row buffer per row (O(rows x operands) per assembly, and a dense buffer per row).
+const patternOwnOperands = (c, ctx) => {
+  const params = {};
+  const ops = patternOperands(c, ctx.shapes);
+  let used = [], ats = [], resolved = true;
+  const J = (id) => { const i = ctx.jointIndex.get(id); if (typeof i !== 'number') resolved = false; used.push(i); return i; };
+  const R = (sid) => {
+    const sh = ctx.shapeOf(sid), op = ctx.radiusOperand(sh);
+    const centre = sh && sh.joints && sh.joints.length ? J(sh.joints[0]) : undefined;
+    if (typeof op.rim === 'number') used.push(op.rim);
+    if (typeof op.at === 'number') ats.push(op.at);
+    return { at: op.at, radius: op.radius, rim: op.rim, centre };
+  };
+  params.rowParts = [];
+  if (ops) {
+    const frame = { kind: ops.kind };
+    if (ops.centre !== undefined) frame.centre = J(ops.centre);
+    if (ops.dirs) frame.dirs = ops.dirs.map(d => (d.a !== undefined ? { a: J(d.a), b: J(d.b) } : { x: d.x, y: d.y }));
+    const frameUsed = used;
+    for (const r of ops.rows) {
+      used = frameUsed.slice(); ats = [];
+      const o = { k: r.k, th: r.th, t: r.t };
+      for (const key of ['q', 'p', 'cq', 'cs']) if (r[key] !== undefined) o[key] = J(r[key]);
+      for (const key of ['off', 'src']) if (r[key] !== undefined) o[key] = R(r[key]);
+      params.rowParts.push({ patternOps: { ...frame, rows: [o] }, joints: used, radiiAt: ats });
+    }
+    if (!resolved) params.rowParts = [];
+  }
+  return params;
+};
+
+// The facets the two share; `own` = the type's own: its type, its transform effect, its solver Definition.
+const patternType = (own) => Object.freeze({
+  type: own.type,
+  // no name of its own (as before task 1062: the notices name it by its type id; ONE label per type is phase 2f, a visible text change), no
+  // Design panel slot (its row takes the panel's fallback), not structural, no params test (the ConstraintManager path refuses it: the pattern
+  // tools make it with its copies)
+  label: own.type,
+  structural: false,
+
+  // task 658: the stored form is patternConstraintRecord's (load, undo, paste) (moved verbatim from constraints.js createConstraint)
+  record: (params) => patternConstraintRecord({ ...params, type: own.type }),
+  // no duplicate test (as before task 1062: each pattern makes new copies)
+  same: () => false,
+  // task 658: the sources, every copy, the centre / the direction lines (patternRefs) (moved verbatim from constraints.js getConstrainedGeometry)
+  geometry: (c) => patternRefs(c),
+
+  solver: own.solver,
+  // task 658: the largest pattern row (patternRowValues: the solver rows' one formula) (moved verbatim from constraint-verifier.js)
+  residual: (c, joints, shapes) => patternResidual(c, joints, shapes, (s) => {
+    if (!s) return 0;
+    if (typeof s.radius === 'number') return s.radius;
+    const center = joints.get(s.joints[0]), rim = joints.get(s.joints[1]);
+    return center && rim ? getDist(center, rim) : 0;
+  }),
+
+  transform: own.transform,
+  // task 658 (creation-placement.js constraintOperands): what follows a pattern's edited source is its COPIES (their points and circle radii); the
+  // sources, the centre and the direction lines are never brought in by the pattern
+  reads: (c, shapes) => ({ ...patternCopyOperands(c, shapes), references: [] }),
+  // TASK 1046: its own rule after a delete (delete-manager.js removeGeometry runs it once, after the generic rule; both types share it)
+  afterDelete: patternsAfterDelete,
+  // TASK 1041 / 1046: a split of a shared point (shared-point.js detachFromSharedPoint) dissolves it when the detached curve is one of its SOURCE
+  // curves (a copy's corner keeps it)
+  dissolvesOnDetach: (c, curveId) => !!(c.sources && c.sources.shapes.includes(curveId)),
+});
+
+export const CIRCULAR_PATTERN_TYPE = patternType({
+  type: CONSTRAINT_TYPES.CIRCULAR_PATTERN,
+  transform: Object.freeze({ rotate: 'keep', scale: 'keep' }),
+  solver: { rows: (c, shapes) => patternRowCount(c, shapes), computeError: (p, x) => patternError(p, x), computeJacobian: (p, x, out) => patternJacobian(p, x, out), ownOperands: patternOwnOperands },
+});
+
+export const RECTANGULAR_PATTERN_TYPE = patternType({
+  type: CONSTRAINT_TYPES.RECTANGULAR_PATTERN,
+  transform: Object.freeze({ rotate: 'refuse', scale: 'refuse' }),   // its directions / spacings: stage C
+  solver: { rows: (c, shapes) => patternRowCount(c, shapes), computeError: (p, x) => patternError(p, x), computeJacobian: (p, x, out) => patternJacobian(p, x, out), ownOperands: patternOwnOperands },
+});

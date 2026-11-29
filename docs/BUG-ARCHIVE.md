@@ -4213,6 +4213,21 @@ An archive of bugs reported by the owner and bugs found by the advisor or worker
 - **Family:** `solver`
 - **History:** found in task `1067` -> fixed in task `1067`.
 
+### BUG-640
+- **Date / turn:** 2026-11-29 (task `1070`)
+- **Reported by:** the advisor's merge gates (tests/shaperhub-remember-886-live.test.js, phone phase: intermittent in tasks `1004` / `1033`, then 5/5 alone on origin/main b032f5e2)
+- **App(s) & host:** Shaper (website; Sync to ShaperHub + Autosend, task 884 / 886)
+- **Report:** after a Send from the Sync dialog and a reload, Generate did not replace the file on ShaperHub: the status line said "Exported 1 cut → shaper-export.svg. Drop it into ShaperHub (My Files) to sync with Origin." (decision 'no-target').
+- **What was wrong:** the design's ShaperHub target (`hubTargets`, kept with the design: shaper-doc.js captureShaperDoc) was set in page memory by the send, but was not yet in the open-tabs working buffer when the page reloaded, so the reloaded design had no target. Probe (`.evidence/1070/probe-before-fix.txt`): `PROBE phone before reload {... "mem":{"all":{"filename":"shaper-export.svg","remotePath":"/"}} ... "tabs":[{... "designId":null,"shapes":null}]}` (no `hub` in the buffer), then `PROBE phone after reload {... "mem":{} ...}`; with a 1.7 s wait first, the buffer held it and the Autosend ran.
+- **Cause:** apps/shaper/src/shaper-app.js sendToShaperHub (the line after the sends, was `if (fusionUi) fusionUi.notifyProjectChanged(); // ... (the website's document is saved by its autosave)`) left the save to the document buffer's autosave tick (packages/ui/document-buffer-core.js `setInterval(poll, pollMs)`, 1500 ms). A target is no edit (no undo step), so the buffer's immediate edit save (start: the history listener -> saveWorkingBuffer) never sees it; the page-hide save (flushAll) is an IndexedDB write the leaving page does not finish. A reload or a closed tab within ~1.5 s of the send's answer lost the target. The test reloads ~1.2 s after the answer (the dialog's close timer), so it passed or failed by where the tick fell (the phase of the interval, set by the page's load time): green in some gates, red 5/5 alone on this machine today.
+- **Fix:** the same line saves the website's document at once after the sends (`docBuffer.flush()`, its failure logged through dbg.warn), as the Fusion design's project already was (notifyProjectChanged). After: `PROBE phone after send {... "hub":{"all":{"filename":"shaper-export.svg","remotePath":"/"}} ...}` right after the send (`.evidence/1070/probe-after-fix.txt`).
+- **Task id(s):** `1070`
+- **Fix merge sha:** pending (branch `agents/shaper-autosend-1070`)
+- **Guarding test file(s):** `tests/shaperhub-remember-886-live.test.js` (desktop + phone: the reload comes ~1.2 s after the send, inside one autosave tick; a node test cannot reach sendToShaperHub, which runs only in the page with the dialog)
+- **Status:** fixed
+- **Family:** `storage-lifecycle`
+- **History:** intermittent in gates `1004`, `1033` -> 5/5 red alone on b032f5e2 -> fixed in task `1070`.
+
 ---
 
 ## Family index
@@ -4232,7 +4247,7 @@ Entries in each family are listed in chronological date order (`MM-DD`, oldest f
 | `dimension-display` | BUG-130 (11-26), BUG-131 (11-26), BUG-132 (11-26), BUG-133 (11-26), BUG-225 (11-26) |
 | `stl-relief` | BUG-050 (11-19), BUG-058 (11-20), BUG-063 (11-21) |
 | `stock` | BUG-072 (11-23), BUG-080 (11-24), BUG-088 (11-25) |
-| `storage-lifecycle` | BUG-305 (11-27), BUG-306 (11-27), BUG-014 (11-15), BUG-015 (11-15), BUG-023 (11-16), BUG-372 (11-27), BUG-523 (11-28) |
+| `storage-lifecycle` | BUG-305 (11-27), BUG-306 (11-27), BUG-014 (11-15), BUG-015 (11-15), BUG-023 (11-16), BUG-372 (11-27), BUG-523 (11-28), BUG-640 (11-29) |
 | `sync` | BUG-001 (11-14), BUG-002 (11-14), BUG-012 (11-15), BUG-013 (11-15), BUG-036 (11-17), BUG-038 (11-17), BUG-065 (11-21), BUG-081 (11-24), BUG-082 (11-24) |
 | `tool-bypasses-constraint-manager` | BUG-074 (11-23) |
 | `toolpath-geometry` | BUG-032 (11-16), BUG-033 (11-16), BUG-044 (11-18), BUG-051 (11-19), BUG-054 (11-20), BUG-056 (11-20), BUG-061 (11-20), BUG-066 (11-21), BUG-067 (11-22), BUG-374 (11-27, open), BUG-400 (11-27) |

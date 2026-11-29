@@ -562,13 +562,12 @@ export function applyFillet(state, cornerInfo, radius = 5, options = {}) {
         continue;
       }
 
-      // MEASUREMENT constraints (a joint-pair DISTANCE, a joint-form EQUAL: TASK 1060, measuresJoints) keep meaning the SHARP corner: any
+      // MEASUREMENT constraints (a joint-pair DISTANCE, a joint-form EQUAL: TASK 1060 / 1065, measuresJoints) keep meaning the SHARP corner: any
       // joint of the corner cluster is re-linked to the virtual-sharp joint V and the ORIGINAL value is kept,
       // so editing the fillet radius never changes an overall dimension (Fusion's behaviour). TASK 1050: so does a type whose entry says its
       // filleted corner stays its sharp corner (TASK 1056, #core/constraint-registry.js filletKeepsSharp: the POLYGON, its corners are POINTS of
       // the regular N-gon; as the construction radial of a polygon saved before task 1050 is re-linked to V above).
       const isMeasure = !c.isRadius && (
-        (c.type === CONSTRAINT_TYPES.DISTANCE && Array.isArray(c.joints) && c.joints.length >= 2) ||
         !!(declared && declared.measuresJoints && declared.measuresJoints(c)) ||
         !!(declared && declared.filletKeepsSharp));
       if (isMeasure) {

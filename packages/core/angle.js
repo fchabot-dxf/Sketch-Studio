@@ -172,5 +172,8 @@ export const ANGLE_TYPE = Object.freeze({
     driven: true,
     // what it measures now: its value AND sector (measureAngleDimension; parallel lines: parallel, no value of the dimension)
     measured: measureAngleDimension,
+    // TASK 1065: its label (#core/dim-label.js, the renderer): polar about its two lines' crossing ('angular'; while a new one is placed, the
+    // sector under the label is what it measures)
+    label: { frame: 'angular' },
   },
 });

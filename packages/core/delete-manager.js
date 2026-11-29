@@ -1,4 +1,4 @@
-import { CONSTRAINT_TYPES, ORIGIN_JOINT_ID } from './constants.js';
+import { ORIGIN_JOINT_ID } from './constants.js';
 import { removeOrphanJoints } from './joints.js';
 import { isOffsetRelation } from './offset.js';
 import { SolverConfig } from './solver-config.js';
@@ -26,7 +26,7 @@ function virtualSharpProtectedJoints(state) {
   for (const c of state.constraints) {
     if (!c || c.isRadius || !Array.isArray(c.joints)) continue;
     const declared = constraintType(c.type);
-    const measure = (c.type === 'distance' && c.joints.length >= 2) || !!(declared && declared.measuresJoints && declared.measuresJoints(c));
+    const measure = !!(declared && declared.measuresJoints && declared.measuresJoints(c)); // TASK 1065: a distance's too (its measuresJoints)
     if (measure && c.joints.some(isV)) c.joints.forEach(j => keep.add(j));
     if (declared && declared.filletKeepsSharp && asList(c.shapes).every((id) => shapeIds.has(id))) c.joints.filter(isV).forEach((j) => keep.add(j));
   }
@@ -162,12 +162,13 @@ export function removeGeometry(state, shapeIds = [], jointIds = [], opts = {}) {
   const gonePairs = new Set([...removedLinePairs].filter((k) => !survivingLinePairs.has(k)));
   const namesDeletedLinePair = (c) => {
     if (!gonePairs.size || !Array.isArray(c.joints)) return false;
-    // a 2-joint distance, and a constraint stored on a line's two ends (TASK 1059: #core/constraint-registry.js lineEnds: a horizontal / vertical)
-    if (c.joints.length === 2 && (c.type === CONSTRAINT_TYPES.DISTANCE || (constraintType(c.type) || {}).lineEnds === true)) {
+    // TASK 1065: a dimension on the segment of a line's two ends (#core/constraint-registry.js segmentOf: a joint-pair distance, a point-to-line's line)
+    const declared = constraintType(c.type) || {};
+    const seg = declared.segmentOf ? declared.segmentOf(c) : null;
+    if (seg) return gonePairs.has(pairKey(seg.ends[0], seg.ends[1]));
+    // a constraint stored on a line's two ends (TASK 1059: #core/constraint-registry.js lineEnds: a horizontal / vertical)
+    if (c.joints.length === 2 && declared.lineEnds === true) {
       return gonePairs.has(pairKey(c.joints[0], c.joints[1]));
-    }
-    if (c.joints.length === 3 && c.type === CONSTRAINT_TYPES.DISTANCE) {
-      return gonePairs.has(pairKey(c.joints[1], c.joints[2]));
     }
     // TASK 1060: a constraint holding a point relative to a line's two ends (#core/constraint-registry.js pointOnPair: a midpoint [a, b, m])
     const onPair = (constraintType(c.type) || {}).pointOnPair;

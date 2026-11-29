@@ -3,7 +3,7 @@
 // naming), so the Design panel and the renderer's constraint highlight share these two helpers.
 // Numbering is per shape type, in state.shapes order → stable while the sketch doesn't change.
 import { referenceShape } from '#core/reference-lines.js';
-import { constraintType } from '#core/constraint-registry.js'; // TASK 1059: a type whose joints are separate points (its `jointsArePoints` facet); TASK 1060: onCurve, pointOnPair, rowJoin; TASK 1062: aboutLine
+import { constraintType } from '#core/constraint-registry.js'; // TASK 1059: a type whose joints are separate points (its `jointsArePoints` facet); TASK 1060: onCurve, pointOnPair, rowJoin; TASK 1062: aboutLine; TASK 1065: segmentOf
 
 const SHAPE_BASE = { line: 'Line', arc: 'Arc', circle: 'Circle', bezier: 'Bezier' };
 const JOINT_ROLES = { line: ['start', 'end'], arc: ['center', 'start', 'end'], circle: ['center', 'rim'], bezier: ['start', 'end'] };
@@ -51,10 +51,11 @@ export function constraintTargets(c, shapes = []) {
     // task 825: a dimension / midpoint binds exactly what the panel's constraintGeometryText names, so no any-joint fallback: a width = its line; a diagonal (two
     // corners of no one line) = the two points only; a point-to-line dimension (point, then the line's two joints) and a midpoint (the line's two joints, then the
     // point) = that line (the point is a joint, no shape). TASK 1060: the midpoint's two ends are its declared pointOnPair (#core/constraint-registry.js).
-    const onPair = (constraintType(c.type) || {}).pointOnPair;
-    const lineOf = js.length === 3 && c.type === 'distance' ? js.slice(1) : onPair && onPair(c) ? onPair(c).ends : null;
+    // TASK 1065: a dimension's segment (a joint pair, a point-to-line's line) is its declared segmentOf (a distance's)
+    const { pointOnPair: onPair, segmentOf } = constraintType(c.type) || {};
+    const seg = segmentOf && segmentOf(c);
+    const lineOf = seg ? seg.ends : onPair && onPair(c) ? onPair(c).ends : null;
     if (lineOf) holders(lineOf, true).forEach((s) => shapeIds.add(s.id));
-    else if (c.type === 'distance' && js.length === 2) holders(js, true).forEach((s) => shapeIds.add(s.id));
     else {
       const groups = js.length === 4 ? [js.slice(0, 2), js.slice(2)] : [[...joints]];
       for (const g of groups) if (g.length) holders(g).forEach((s) => shapeIds.add(s.id));
@@ -87,7 +88,8 @@ export function constraintGeometryText(c, shapes, label) {
   const js = Array.isArray(c.joints) ? c.joints : [];
   if (declared.jointsArePoints === true || js.length < 2) return js.map(joint).join(sep);   // a coincident's points
   if (js.length === 2) return segment(js[0], js[1]);
-  if (js.length === 3 && c.type === 'distance') return `${joint(js[0])}${sep}${segment(js[1], js[2])}`;   // a point-to-line dimension: the point, then the line
+  const seg = declared.segmentOf && declared.segmentOf(c);   // TASK 1065: a point-to-line dimension (its segmentOf names a point): the point, then the line
+  if (seg && 'point' in seg) return `${joint(seg.point)}${sep}${segment(seg.ends[0], seg.ends[1])}`;
   const onPair = declared.pointOnPair && declared.pointOnPair(c);   // a midpoint's point, on the segment of its two ends
   if (onPair) return `${joint(onPair.point)} on ${segment(onPair.ends[0], onPair.ends[1])}`;
   if (js.length === 4) return `${segment(js[0], js[1])}${sep}${segment(js[2], js[3])}`;

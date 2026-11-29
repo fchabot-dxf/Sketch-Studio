@@ -15,10 +15,10 @@ import SettingsManager, { docUnit, lengthText, angleText } from '#core/settings-
 import { fusionGlyphMarkup, glyphHitMarkup } from '#ui/fusion-glyphs.js';
 import { placeDimText, placeDimTextCentred, centredRect, dimTextWidth, DIM_TEXT_GAP_PX, freeGlyphSpot } from '#ui/dim-placement.js';
 import { angleDimensionSector, angleLabelAngle, angleSectorArc, angleSectorOf } from '#core/angle-sector.js';
-import { linearDimFrame, linearParamsToPoint, linearPointToParams, polarPointToParams, resolveDimEndpoints } from '#core/dim-label.js';
+import { linearDimFrame, linearParamsToPoint, linearPointToParams, polarPointToParams, resolveDimEndpoints, labelOf } from '#core/dim-label.js';
 import { isPatternConstraint, patternHandles, patternSpacing } from '#core/pattern.js';
 import { axisRect, linearLead, radialLead, isNarrowDim, DIM_ARROW_PX, DIM_NARROW_STUB_PX, DIM_LEAD_MIN_PX } from '#ui/dimension-lead.js';
-import { quantityText, dimensionUnit, dimensionKind } from '#core/parameters.js';
+import { quantityText, dimensionUnit, dimensionKind, isDimension } from '#core/parameters.js';
 import { isAutoDimName } from '#core/expression.js';
 import { isShapeLocked } from '#core/lock-state.js';
 import { SHARED_POINT_COINCIDENT, sharedPointCoincidents } from '#core/shared-point.js'; // TASK 1041: the SharedPointCoincident glyphs of the scene's shared points
@@ -280,6 +280,10 @@ function radiusDimInfoFor(c, j1, j2, opJoints, opShapes, offset) {
   return { center, shape, radius, isPlacing, isDrivenFlag, displayVal, angle, labelX, labelY };
 }
 
+// TASK 1065: the label frame a DRAWN dimension declares ('linear' | 'angular', #core/constraint-registry.js dimension.label), or null: not a
+// dimension now (an offset whose distance is free draws none). A radius record (isRadius) of the linear frame is drawn polar about its centre.
+const drawnFrame = (c) => (isDimension(c) ? (labelOf(c) || {}).frame || null : null);
+
 function linearDimGeomFor(c, j1, j2, defaultOffset, scaleFn, boxMode) {
   const frame = linearDimFrame(c, j1, j2);
   const { dimMode, len, ax: adx, ay: ady, nx, ny } = frame;
@@ -330,7 +334,7 @@ function linearDimGeomFor(c, j1, j2, defaultOffset, scaleFn, boxMode) {
 }
 
 function angleDimGeomFor(c, opJoints, opShapes) {
-  if (!c || c.type !== CONSTRAINT_TYPES.ANGLE || !c.shapes || c.shapes.length !== 2) return null;
+  if (!c || (labelOf(c) || {}).frame !== 'angular' || !c.shapes || c.shapes.length !== 2) return null;
   const s1 = opShapes.find(s => s.id === c.shapes[0]);
   const s2 = opShapes.find(s => s.id === c.shapes[1]);
   if (!s1 || !s2 || !s1.joints || !s2.joints) return null;
@@ -453,7 +457,8 @@ export function computeDimLabelBounds(state, zoom = 0) {
       }
       continue;
     }
-    if (c.type === CONSTRAINT_TYPES.DISTANCE || (c.type === CONSTRAINT_TYPES.OFFSET && c.dimensioned !== false)) {
+    const frame = drawnFrame(c);
+    if (frame === 'linear') {
       const { j1, j2 } = resolveDimEndpoints(c, opJoints, opShapes);
       if (!j1) continue;
       const offset = Number.isFinite(c.offset) ? c.offset : (SolverConfig.DIMENSION_OFFSET || 30);
@@ -464,7 +469,7 @@ export function computeDimLabelBounds(state, zoom = 0) {
         const g = linearDimGeomFor(c, j1, j2, offset, scaleFn, boxMode);
         addBox(placeDimLabelFor(g.annotX, g.annotY, g.adx, g.ady, g.displayVal, { scaleFn, boxMode, centred: g.centred }).bounds, g.displayVal);
       }
-    } else if (c.type === CONSTRAINT_TYPES.ANGLE && c.shapes && c.shapes.length === 2) {
+    } else if (frame === 'angular' && c.shapes && c.shapes.length === 2) {
       const a = angleDimGeomFor(c, opJoints, opShapes);
       if (!a) continue;
       addBox(placeDimLabelFor(a.labelX, a.labelY, -Math.sin(a.theta), Math.cos(a.theta), a.displayVal, { scaleFn, boxMode, outward: { x: Math.cos(a.theta), y: Math.sin(a.theta) } }).bounds, a.displayVal);
@@ -713,7 +718,7 @@ export function draw(joints, shapes, svg, active, snapTarget, constraints=[], se
   const dimLabelBounds = [];
   {
     for (const c of constraints) {
-      if (c.type !== CONSTRAINT_TYPES.DISTANCE && (c.type !== CONSTRAINT_TYPES.OFFSET || c.dimensioned === false)) continue;
+      if (drawnFrame(c) !== 'linear') continue;
       const { j1, j2 } = resolveDimEnds(c);
       if (!j1) continue;
       const offset = Number.isFinite(c.offset) ? c.offset : (SolverConfig.DIMENSION_OFFSET || 30);
@@ -2697,9 +2702,10 @@ switch(c.type){
     dimConstraintUnlessLit(c, (selectedConstraints && selectedConstraints.has(c)) || hoveredConstraint === c);
     if (isPatternConstraint(c)) { patternLabels(c); continue; }
     const dg = declaredGlyph(c); // TASK 1056 / 1059: a declared type's glyph(s), drawn by its anchor (#core/constraint-registry.js glyph.anchor, DECLARED_GLYPH)
+    const frame = dg ? null : drawnFrame(c); // TASK 1065: a dimension's label frame (#core/constraint-registry.js dimension.label)
     if (dg) {
       DECLARED_GLYPH[dg.anchor].draw(c, dg);
-    } else if(c.type === CONSTRAINT_TYPES.DISTANCE || (c.type === CONSTRAINT_TYPES.OFFSET && c.dimensioned !== false)){
+    } else if(frame === 'linear'){
       // Dimension annotation with leader lines (an OFFSET, task 650: the linear dimension from its first source piece to its offset)
       const { j1, j2 } = resolveDimEnds(c);
       if(j1){
@@ -2816,7 +2822,7 @@ switch(c.type){
           }
         }
       }
-    } else if (c.type === CONSTRAINT_TYPES.ANGLE && c.shapes && c.shapes.length === 2) {
+    } else if (frame === 'angular' && c.shapes && c.shapes.length === 2) {
       // Angle Dimension
       const angGeom = angleDimGeomFor(c, opJoints, opShapes);
       if (angGeom) {

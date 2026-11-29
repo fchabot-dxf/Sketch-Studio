@@ -6,7 +6,6 @@
 // `state` is { joints:Map, shapes:[], constraints:[], engine }.
 
 import { SolverConfig } from '#core/solver-config.js';
-import { CONSTRAINT_TYPES } from '#core/constants.js';
 import { measureShapeSizes, findCollapsedShape, withIndefiniteArticle } from '#core/constraint-verifier.js';
 import { dimensionOf } from '#core/constraint-registry.js'; // TASK 1063: the dimension facet group (#core/constraint-registry.js dimension)
 import { seedFilletForRadius, filletHasCollapsedLine, filletLines, isLiveFillet, equalFilletArcs } from '#core/fillet.js';
@@ -18,7 +17,6 @@ import { projectDimLabel } from '#core/dim-label.js';
 import { replaceParameters, usersOf, planChange, entryName, entryValue, writeEntry, reconcileKeptDimensions, SIZE_REFUSAL, sizeRefusal, dimensionValueRefusal } from '#core/parameters.js';
 import { editPatterns, patternValuesRefusal } from '#core/pattern.js';
 import { patternSlotChanges, patternValuesIn, patternValueSlots } from '#core/pattern-values.js';
-import { offsetValueRefusal } from '#core/offset.js';
 import { format as formatUnit } from '#core/units.js';
 import { docUnit } from '#core/settings-manager.js';
 
@@ -103,7 +101,8 @@ export function commitDimensionEdits(state, edits, opts = {}) {
   // sketch) instead of the generic collapse / conflict: the solve refused it (it never folds), this only names the cause.
   const offsetCause = (list) => {
     for (const e of list) {
-      const why = e.c.type === CONSTRAINT_TYPES.OFFSET ? offsetValueRefusal(e.c, e.value, joints, shapes, (v) => formatUnit(v, docUnit(), { unit: true })) : null;
+      const d = dimensionOf(e.c); // TASK 1065: the value its geometry refuses (#core/constraint-registry.js dimension.geometryRefusal: an offset's)
+      const why = d && d.geometryRefusal ? d.geometryRefusal(e.c, e.value, joints, shapes, (v) => formatUnit(v, docUnit(), { unit: true })) : null;
       if (why) return why;
     }
     return null;

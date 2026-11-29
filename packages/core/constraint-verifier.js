@@ -1,5 +1,4 @@
 import { getDist } from './geometry.js';
-import { CONSTRAINT_TYPES } from './constants.js';
 import { constraintReferencesAxis, sceneJoints, sceneShapes } from './reference-lines.js';
 import { constraintType, dimensionOf } from './constraint-registry.js'; // TASK 1056: the declared constraint types (#core/constraint-registry.js; TASK 1063: dimensionOf)
 import { SolverConfig } from './solver-config.js';
@@ -65,7 +64,8 @@ export function measureShapeSizes(state) {
 // value: dimension-seams.js judges them by fillet.js filletHasCollapsedLine, an absolute zero length).
 export function findCollapsedShape(state, before, skip = null) {
     const after = measureShapeSizes(state);
-    const driving = (state.constraints || []).filter(c => c.type === CONSTRAINT_TYPES.DISTANCE && !c.isDriven && !c.driven);
+    // TASK 1065: a driving dimension whose type sets sizes on purpose (#core/constraint-registry.js dimension.setsSize: a distance)
+    const driving = (state.constraints || []).filter(c => { const d = dimensionOf(c); return !!(d && d.setsSize) && !c.isDriven && !c.driven; });
     const onPair = (c, p, q) => !c.isRadius && c.joints && c.joints.length === 2 && ((c.joints[0] === p && c.joints[1] === q) || (c.joints[0] === q && c.joints[1] === p));
     const fellSize = (was, now, k) => was[k] >= MIN_TRACKED_SIZE && now[k] < Math.min(COLLAPSE_ABS_SIZE, was[k] * COLLAPSE_RATIO);
     const fellAngle = (was, now, k) => was[k] >= MIN_TRACKED_SIZE && now[k] < was[k] * COLLAPSE_RATIO;

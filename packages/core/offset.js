@@ -810,5 +810,10 @@ export const OFFSET_TYPE = Object.freeze({
     kind: 'length',
     when: (c) => c.dimensioned !== false,
     valueRefusal: (v) => (!(v !== 0) ? OFFSET_ZERO_REASON : null),
+    // TASK 1065: why the value v cannot be taken in THIS geometry (an offset arc / circle shrunk past its centre), or null: the cause a refused
+    // edit names (#core/dimension-seams.js commitDimensionEdits; offsetValueRefusal, its arguments as before)
+    geometryRefusal: offsetValueRefusal,
+    // TASK 1065: its label (#core/dim-label.js, the renderer): linear, between its OWN ends (offsetDimensionEnds: its first piece -> its offset)
+    label: Object.freeze({ frame: 'linear', ends: offsetDimensionEnds }),
   }),
 });

@@ -45,6 +45,10 @@ import { measureDimension } from '#core/constraint-verifier.js';
 import { isDimension, dimensionKind, dimensionUnit, dimensionValueRefusal, SIZE_REFUSAL } from '#core/parameters.js';
 import { isDimensionDetermined, toggleDriving } from '#core/dimension-seams.js';
 import { dimensionOf } from '#core/constraint-registry.js';
+import { labelOf, resolveDimEndpoints, projectDimLabel, defaultLabelPlacement } from '#core/dim-label.js';
+import { offsetDimensionEnds, offsetValueRefusal } from '#core/offset.js';
+import { findCollapsedShape, measureShapeSizes } from '#core/constraint-verifier.js';
+import { labelGeometry } from '#ui/geometry-labels.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let checks = 0;
@@ -77,14 +81,18 @@ for (const e of declared) {
   ok((e.quarterTurn === undefined) === !swaps90 && (e.quarterTurn === undefined || fn(e.quarterTurn) || !!constraintType(e.quarterTurn)), `A ${t}: a quarterTurn exactly when it (or a form of it) swaps at 90 degrees: a declared type, or a record turned in place`);
   const d = e.dimension;
   ok(d === undefined || (['length', 'angle'].includes(d.kind) && fn(d.valueRefusal) && (d.when === undefined || fn(d.when)) && (d.driven === undefined || d.driven === true)
-    && (d.heldBy === undefined || fn(d.heldBy)) && (d.measured === undefined || fn(d.measured)) && Object.keys(d).every((k) => ['kind', 'when', 'valueRefusal', 'driven', 'heldBy', 'measured'].includes(k))), `A ${t}: the dimension facet group (kind, valueRefusal, when, driven, heldBy, measured), or none`);
+    && (d.heldBy === undefined || fn(d.heldBy)) && (d.measured === undefined || fn(d.measured)) && (d.setsSize === undefined || d.setsSize === true)
+    && (d.geometryRefusal === undefined || fn(d.geometryRefusal))
+    && d.label && ['linear', 'angular'].includes(d.label.frame) && (d.label.ends === undefined || fn(d.label.ends))
+    && ['defaultPlacement', 'pairMode'].every((f) => d.label[f] === undefined || d.label[f] === true) && Object.keys(d.label).every((k) => ['frame', 'ends', 'defaultPlacement', 'pairMode'].includes(k))
+    && Object.keys(d).every((k) => ['kind', 'when', 'valueRefusal', 'driven', 'heldBy', 'measured', 'setsSize', 'geometryRefusal', 'label'].includes(k))), `A ${t}: the dimension facet group (kind, valueRefusal, when, driven, heldBy, measured; TASK 1065: setsSize, geometryRefusal, label { frame, ends, defaultPlacement, pairMode }), or none`);
   ok(e.axis === undefined || ['H', 'V'].includes(e.axis), `A ${t}: axis is 'H', 'V' or absent`);
   ok(e.glyph === undefined || (typeof e.glyph.id === 'string' && ANCHORS.includes(e.glyph.anchor) && (!['joint', 'point', 'above'].includes(e.glyph.anchor) || fn(e.glyph.joint))
     && (e.glyph.anchor !== 'above' || fn(e.glyph.curve)) && (e.glyph.anchor !== 'onPoint' || fn(e.glyph.at)) && (e.glyph.anchor !== 'eachEntity' || fn(e.glyph.entities))
     && (e.glyph.spot === undefined || fn(e.glyph.spot))), `A ${t}: the glyph (id, anchor, joint for a glyph at a point, curve, at, entities, spot), or none`);
   ok(e.bodyJoints === undefined || fn(e.bodyJoints), `A ${t}: bodyJoints is a function or absent`);
   ok(e.panelLabel === undefined || typeof e.panelLabel === 'string', `A ${t}: panelLabel is a string or absent`);
-  for (const f of ['onCurve', 'pointOnPair', 'followSplit', 'measuresJoints', 'ownArcOf', 'impossible', 'pickRefusal', 'reads', 'aboutLine', 'trimEnds', 'afterDelete', 'deleteInPlace', 'dissolvesOnDetach']) ok(e[f] === undefined || fn(e[f]), `A ${t}: ${f} is a function or absent`);
+  for (const f of ['onCurve', 'pointOnPair', 'segmentOf', 'followSplit', 'measuresJoints', 'ownArcOf', 'impossible', 'pickRefusal', 'reads', 'aboutLine', 'trimEnds', 'afterDelete', 'deleteInPlace', 'dissolvesOnDetach']) ok(e[f] === undefined || fn(e[f]), `A ${t}: ${f} is a function or absent`);
   ok(e.refuseRedundant === undefined || e.refuseRedundant === true, `A ${t}: refuseRedundant is true or absent`);
   ok(e.sameLogs === undefined || e.sameLogs === true, `A ${t}: sameLogs is true or absent`);
   ok(!e.halvesSweep || fn(e.onCurve), `A ${t}: halvesSweep reads its onCurve form`);
@@ -92,7 +100,7 @@ for (const e of declared) {
     'transform', 'quarterTurn', 'axis', 'jointPairs', 'lineEnds', 'jointsArePoints', 'glyph', 'filletKeepsSharp', 'bodyJoints',
     'panelLabel', 'curveRefusal', 'onCurve', 'pointOnPair', 'halvesSweep', 'followSplit', 'filletLegHold', 'measuresJoints', 'ownArcOf', 'rowJoin',
     'impossible', 'pickRefusal', 'refuseRedundant', 'reads', 'aboutLine', 'trimEnds', 'afterDelete', 'deleteInPlace', 'dissolvesOnDetach',
-    'transformRows', 'transformKey', 'dimension', 'sameLogs']);
+    'transformRows', 'transformKey', 'dimension', 'sameLogs', 'segmentOf']);
   ok(Object.keys(e).every((k) => known.has(k)), `A ${t}: only documented facets (${Object.keys(e).filter((k) => !known.has(k))})`);
 }
 ok(constraintType('mouse_spring') === null && constraintType('radius') === null && constraintType('constructor') === null && constraintType(undefined) === null, 'A: an undeclared type (or a prototype key) has no entry');
@@ -318,6 +326,33 @@ ok(ConstraintManager.validateParams('equal', { shapes: ['1', '2'] }) && Constrai
   ok(hv.dimMode === 'vertical' && hv.dimSign === undefined && hv.dimSignMode === undefined && ANGLE_TYPE.quarterTurn === undefined, "B: a distance's quarterTurn swaps its mode in place");
 }
 
+// TASK 1065 (batch 2e, part 2): the label facets, the segment, the measure, the sizes a driving distance sets, the offset's geometry refusal
+{
+  ok(labelOf({ type: 'distance' }) === DISTANCE_TYPE.dimension.label && DISTANCE_TYPE.dimension.label.frame === 'linear' && DISTANCE_TYPE.dimension.label.defaultPlacement === true
+    && DISTANCE_TYPE.dimension.label.pairMode === true && ANGLE_TYPE.dimension.label.frame === 'angular' && OFFSET_TYPE.dimension.label.frame === 'linear'
+    && OFFSET_TYPE.dimension.label.ends === offsetDimensionEnds && labelOf({ type: 'parallel' }) === null && labelOf(null) === null, 'B: labelOf reads dimension.label (a distance, an angle, an offset with its own ends; no label: none)');
+  ok(OFFSET_TYPE.dimension.geometryRefusal === offsetValueRefusal && DISTANCE_TYPE.dimension.geometryRefusal === undefined && DISTANCE_TYPE.dimension.setsSize === true
+    && OFFSET_TYPE.dimension.setsSize === undefined && ANGLE_TYPE.dimension.setsSize === undefined, "B: the offset's geometry refusal; only a distance sets sizes");
+  const J = new Map([['a', { x: 0, y: 0 }], ['b', { x: 40, y: 0 }], ['c', { x: 0, y: 30 }], ['d', { x: 40, y: 30 }], ['p', { x: 20, y: 10 }]]);
+  const S = [{ id: 'L', type: 'line', joints: ['a', 'b'] }, { id: 'R', type: 'line', joints: ['c', 'd'] }, { id: 'D', type: 'line', joints: ['a', 'd'] }];
+  const pair = { type: 'distance', joints: ['a', 'b'] }, pl = { type: 'distance', joints: ['p', 'c', 'd'] }, ang = { type: 'angle', shapes: ['L', 'D'] };
+  const off = { type: 'offset', shapes: ['L', 'R'], value: 30 };
+  ok(JSON.stringify(resolveDimEndpoints(off, J, S)) === JSON.stringify(offsetDimensionEnds(off, J, S)), "B: an offset's label ends are its own (label.ends)");
+  const pk = { ...pair }, ak = { ...ang }, xk = { type: 'parallel', shapes: ['L', 'R'] };
+  ok(projectDimLabel(pk, { x: 10, y: 5 }, J, S) && pk.offset === 5 && pk.labelSlide === -10 && projectDimLabel(ak, { x: 3, y: 4 }, J, S) && ak.offset === 5 && Math.abs(ak.labelAngle - Math.atan2(4, 3)) < 1e-12
+    && projectDimLabel(xk, { x: 1, y: 1 }, J, S) === false, 'B: projectDimLabel reads label.frame (linear, angular about the vertex; no label: nothing)');
+  const st = { joints: J, shapes: S, constraints: [] };
+  ok(defaultLabelPlacement({ ...pair }, st) !== null && defaultLabelPlacement({ ...off }, st) === null && defaultLabelPlacement({ ...ang }, st) === null, 'B: the default placement is for a type with label.defaultPlacement (a distance)');
+  ok(JSON.stringify(DISTANCE_TYPE.segmentOf(pair)) === '{"ends":["a","b"]}' && JSON.stringify(DISTANCE_TYPE.segmentOf(pl)) === '{"ends":["c","d"],"point":"p"}'
+    && DISTANCE_TYPE.segmentOf({ type: 'distance', shape: 'C', isRadius: true }) === null && DISTANCE_TYPE.segmentOf({ type: 'distance', shapes: ['L', 'R'] }) === null, "B: a distance's segmentOf (a pair; a point-to-line's line and point)");
+  ok(constraintGeometryText(pl, S, labelGeometry(S)) === 'p – Line 2' && [...constraintTargets(pl, S).shapes].join() === 'R' && [...constraintTargets(pair, S).shapes].join() === 'L'
+    && [...constraintTargets({ type: 'distance', joints: ['b', 'c'] }, S).shapes].join() === '', 'B: the panel row and targets read segmentOf (the point, then the line; a pair no one line holds binds no shape)');
+  ok(DISTANCE_TYPE.measuresJoints(pair) && DISTANCE_TYPE.measuresJoints(pl) && !DISTANCE_TYPE.measuresJoints({ type: 'distance', shape: 'C', isRadius: true }), "B: a distance's joints measure (measuresJoints)");
+  // the collapse rule: a driving distance on a line's ends exempts it; a reference one, or an offset record naming the same joints, does not
+  const collapsed = (cs) => { const sz = { joints: new Map([...J].map(([k, v]) => [k, { ...v }])), shapes: S, constraints: cs }; const before = measureShapeSizes(sz); sz.joints.get('b').x = 0.0001; const r = findCollapsedShape(sz, before); return r ? r.id : null; };
+  ok(collapsed([]) === 'L' && collapsed([{ ...pair, value: 40 }]) === null && collapsed([{ ...pair, value: 40, isDriven: true }]) === 'L' && collapsed([{ ...off, joints: ['a', 'b'] }]) === 'L', 'B: the collapse rule reads dimension.setsSize');
+}
+
 // ------------------------------------------------------------------------------------------------ C no per-type branch left for a declared type
 // Every reference to a declared type's constant or string in packages/ and apps/ (comments skipped), counted per file, must be one of these.
 const REL = "rules BETWEEN types, phase 2f's relation table";
@@ -347,8 +382,6 @@ const KEEP = {
   'packages/core/creation-placement.js': { parallel: 3, perpendicular: 2, collinear: 2, horizontal: 4, vertical: 3, coincident: 4, equal: 1, midpoint: 5, pointOnLine: 4, tangent: 1, symmetric: 2, offset: 1, why: `creation placement: placementKey + PLACE, keyed by the fitted placement group, the hold classes (hv, attached, centred, the coincident partners, the points a body carries), and the H / V of one line placed as its parallel to the axis (task 1052) (phase 2f, with the fitted table); TASK 1062: an offset distance's edit giver (editGiver: ${DIM})` },
   'packages/core/creation-placement-table.js': { parallel: 1, perpendicular: 1, collinear: 1, midpoint: 1, pointOnLine: 1, symmetric: 1, why: 'the placement table FITTED from the Fusion oracle (scripts/fusion-oracle/fit-placement-table.mjs writes it)' },
   // TASK 1062: the DIMENSION family (phase 2e) and the pattern's VALUES (named parameters, phase 2e's facet group)
-  'packages/core/dim-label.js': { offset: 3, why: DIM },
-  'packages/core/dimension-seams.js': { offset: 1, why: DIM },
   'packages/core/pattern-values.js': { circularPattern: 1, rectangularPattern: 1, why: "the pattern's VALUES as named parameters (PATTERN_VALUES, read by the parameter model without #core/pattern.js: phase 2e's dimension facet group)" },
   'packages/ui/parameter-table.js': { circularPattern: 1, rectangularPattern: 1, why: "the parameter table's titles of a pattern's values (PATTERN_TITLE: phase 2e's dimension facet group)" },
   // not the constraint type: a string compare that names something else
@@ -385,8 +418,8 @@ const KEEP = {
   'packages/ui/input-handlers/arc-tool.js': { pointOnLine: 1, why: "the Arc tool's snap creates a point-on-line" },
   'packages/ui/input-handlers/constraint-tools.js': { parallel: 1, perpendicular: 1, collinear: 1, horizontal: 4, vertical: 2, coincident: 1, equal: 2, midpoint: 2, pointOnLine: 2, tangent: 2, symmetric: 1, why: 'the constraint TOOLS (their picks create the constraint; the Coincident tool refuses a second point-on-line of the cluster on its curve)' },
   'packages/ui/input-handlers/line-tool.js': { parallel: 3, perpendicular: 2, horizontal: 2, vertical: 2, tangent: 3, midpoint: 3, why: "the Line tool's inference creates these constraints" },
-  'packages/ui/svg-renderer.js': { parallel: 5, perpendicular: 2, collinear: 6, horizontal: 1, vertical: 1, coincident: 9, equal: 1, midpoint: 4, pointOnLine: 3, tangent: 5, offset: 3, circularPattern: 1,
-    why: `the TOOLS' previews, the snap preview icons, the constraint-tool list and the inference hint glyphs (tool / inference side); the coincidence relation (the closed-shape clusters, the origin's coincident points); the debug overlay's freedom direction (a DOF heuristic, phase 2f); TASK 1062: an offset's dimension drawing and a pattern's value labels (${DIM})` },
+  'packages/ui/svg-renderer.js': { parallel: 5, perpendicular: 2, collinear: 6, horizontal: 1, vertical: 1, coincident: 9, equal: 1, midpoint: 4, pointOnLine: 3, tangent: 5, circularPattern: 1,
+    why: `the TOOLS' previews, the snap preview icons, the constraint-tool list and the inference hint glyphs (tool / inference side); the coincidence relation (the closed-shape clusters, the origin's coincident points); the debug overlay's freedom direction (a DOF heuristic, phase 2f); TASK 1062: a pattern's value labels (${DIM}; TASK 1065: an offset's dimension drawing reads its dimension.label)` },
 };
 // TASK 1063 (batch 2e, part 1): the distance / angle references left, each with its reason. PART 2 (docs/CONSTRAINT-REGISTRY-1056.md section 10)
 // moves the dimension facets these consumers still read per type: the label placement (dim-label), the renderer's dimension drawing, the
@@ -401,17 +434,14 @@ const KEEP_1063 = {
   'packages/core/constraint-manager.js': { distance: 6, angle: 1, why: `the math pre-check: a distance of fixed joints, a second driving radius, a conflicting distance on the pair, the triangle rule, an equal's driving dimensions, the angle vs parallel / perpendicular / H / V (${REL})` },
   'packages/core/constraint-status.js': { distance: 5, why: "the DOF heuristic's distance / radius reductions (phase 2f)" },
   'packages/core/creation-placement.js': { distance: 6, angle: 1, why: 'creation placement: placementKey (dim-* groups) and the hold classes (a radius dimension holds its circle), the temporary radius distances of a giving-way solve (a maker) (phase 2f)' },
-  'packages/core/constraint-verifier.js': { distance: 1, why: `the collapse rule: a size a DRIVING distance sets is the user's (${DIM2})` },
-  'packages/core/constraints.js': { distance: 1, why: `a new distance's default label placement (${DIM2})` },
-  'packages/core/dim-label.js': { distance: 6, angle: 2, why: `the label frame and placement of each kind, the same-edge reference while placing, the default placement (${DIM2})` },
-  'packages/core/delete-manager.js': { distance: 3, why: `a joint-pair distance keeps a fillet's virtual sharp, a distance on a deleted line goes (${DIM2})` },
-  'packages/core/fillet.js': { distance: 2, why: `a joint-pair distance at a filleted corner is re-linked to V (${DIM2}); maker: the fillet's radius dimension` },
-  'packages/ui/geometry-labels.js': { distance: 3, why: `the Design panel row of a point-to-line / joint-pair distance (${DIM2})` },
-  'packages/ui/svg-renderer.js': { distance: 4, angle: 3, why: `the dimension drawing of each kind (${DIM2})` },
-  'packages/ui/input-handlers/dimension-tool.js': { distance: 13, angle: 2, why: `the Dimension TOOL (its picks create the dimension; what a pick already has: ${DIM2})` },
-  'packages/ui/template-picker.js': { distance: 1, angle: 1, why: `the template's driving dimensions (${DIM2})` },
+  // TASK 1065 (2e part 2): the label frame / ends / default placement (dim-label, constraints.js), the renderer's dimension drawing, the panel row,
+  // the delete / fillet relinks and the collapse rule read the entries now (dimension.label, segmentOf, measuresJoints, dimension.setsSize); left:
+  'packages/core/fillet.js': { distance: 1, why: "maker: the fillet's radius dimension" },
+  'packages/ui/svg-renderer.js': { distance: 1, why: "the debug overlay's radial-lock whisker: the anchor of a joint a distance / radius holds (a DOF heuristic, phase 2f with the dofRule)" },
+  'packages/ui/input-handlers/dimension-tool.js': { distance: 13, angle: 2, why: `the Dimension TOOL: its picks create the dimension, and it reads its OWN making (the pending dimension's form while it is placed: a pair's length, a radius) and what it would make again (a pair / a shape that already has one: its notice and its reference; ${DIM2}: part 3)` },
+  'packages/ui/template-picker.js': { distance: 1, angle: 1, why: "the template PREVIEW: a second renderer of a template recipe's dimensions (templates.js makes distances and angles only), drawn by its own lane rule from the distance's own forms (a gap between two lines, a joint pair, a radius): one dimension drawing for both renderers is a visible change (2f / an owner ruling)" },
   'packages/core/templates.js': { distance: 4, why: `maker: the template recipe's dimensions and their label lanes (${DIM2})` },
-  'apps/sketchstudio/main.js': { distance: 1, why: `the dimension edit handler (${DIM2})` },
+  'apps/sketchstudio/main.js': { distance: 1, why: "window.__dimEditHandler: a hidden global no code calls (TASK 1065 found it: reported, its removal is the owner's call)" },
   'packages/core/tool-ops.js': { distance: 5, angle: 1, why: "maker: the headless Dimension tool's picks create the dimension (and read whether a shape has one)" },
   'packages/core/slot.js': { distance: 1, why: "maker: the slot's typed width dimension" },
   'packages/ui/input-handlers/arc-tool.js': { distance: 2, why: "maker: the Arc tool's typed radius / chord" },

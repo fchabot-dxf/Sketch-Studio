@@ -31,6 +31,11 @@ dim-label, addConstraint and the renderer's dimension drawing; a distance's `seg
 (a refused edit's cause). Left (11d): the pattern's values (2e part 3), the Dimension TOOL's reads of its own making, the template preview, an
 unreachable edit handler (reported), and creation placement's offset giver (2f, with the rest of creation placement).
 
+Phase 2, batch 2e part 3 (task 1066, section 12): the patterns' VALUES are their entries' `values` group (slots, the parameter table's title, the
+undo label, the value labels), read through `valuesOf(c)` by the parameter model (#core/pattern-values.js), the table, the pattern tool, the
+renderer and the Select / Dimension tools' value-label rule; the import cycle it would close is avoided at its root (2d, task 1066: no entry
+imports a registry reader). Left (12d): the Dimension tool's two "already has one" tests (an owner ruling) and the 2f rows.
+
 ## 1. Survey (origin/main 68a11ea3)
 
 Method: `.evidence/1056/survey.cjs` (local) greps packages/ and apps/ (tests, vendor and comment lines skipped) for every reference to each
@@ -1138,7 +1143,7 @@ Found, not fixed (reported):
   (no isDriven test, any mode: "Joints already dimensioned" for a pair that carries only a reference) and hasDrivingDistanceForShape wants a value
   but no isRadius. Not changed (a behaviour decision; 2c).
 
-### 11d. 2e part 3 (the remainder, not started)
+### 11d. 2e part 3 (the remainder; TASK 1066: the pattern's values done, section 12)
 
 - the PATTERN's values as entry facets: PATTERN_VALUES (#core/pattern-values.js: a leaf the parameter model reads without #core/pattern.js; the
   entries cannot hold the table while pattern.js imports pattern-values.js and pattern-values.js would read the registry: a cycle under 2d's
@@ -1148,3 +1153,111 @@ Found, not fixed (reported):
 - stays for 2f as planned: creation placement (its dim-* groups, hold classes, the radius / point-to-line / offset givers of editGiver), the math
   pre-check's distance / angle cases, the status heuristic and the debug overlay's DOF whiskers, CONSTRAINT_COLORS, and (an owner ruling) one
   dimension drawing for the canvas and the template preview.
+
+
+## 12. Phase 2, batch 2e part 3 (task 1066)
+
+The pattern's VALUES (11d's first item) are the two pattern entries' `values` group now (2d, task 1066: the facets, the import cycle and the
+module split that avoids it), every oracle and save identical (12b). Left of 11d: the Dimension tool's two "already has one" tests (the advisor
+is measuring them in Fusion) and the 2f rows.
+
+### 12a. What changed
+
+- The `values` facet group `{ slots, title, undoLabel, label { handles, anchor, slots, text } }` in #core/pattern.js (CIRCULAR_VALUES,
+  RECTANGULAR_VALUES, each entry's `values`), and ONE accessor #core/constraint-registry.js `valuesOf(c)`. Moved into it: #core/pattern-values.js
+  PATTERN_VALUES (the slots, verbatim), #ui/parameter-table.js PATTERN_TITLE, #core/pattern.js PATTERN_UNDO_LABEL, #ui/svg-renderer.js
+  patternDimItemsFor's two per-type items (their text into `label.text`, their positions into the renderer's VALUE_LABEL_ANCHOR 'beside' /
+  'pastEnd', the formula mark's slots into `label.slots`; the renderer injects the text format `{ angle, length }`).
+- Readers: #core/pattern-values.js (its exports unchanged; it reads valuesOf), the parameter table (`values.title`), the pattern tool
+  (`constraintType(type).values.undoLabel`, both its undo step and its live edit's label), the renderer (valueLabelItemsFor: the drawn value labels
+  and computeDimLabelBounds; `valuesOf(c)` in place of `isPatternConstraint(c)` at both), the Select and Dimension tools (a value label's double
+  click opens its dialog, a press has no drag: `valuesOf`), the paste (#ui/clipboard.js: a pasted record's values are named when it has `values`).
+- The module split (2d): #core/pattern-values.js now imports the registry and #core/dimension-names.js; `patternSlotTexts` moved into
+  #core/pattern.js (`slotTexts(slots, map)`, its one caller the record, with the record's own slots `ownValues(c)`); `namePatternValues` moved from
+  dimension-names.js to pattern-values.js (it passes the entry's slots to the leaf's `nameValueSlots`, the old body with the slots as a parameter;
+  #core/parameters.js re-exports it from there: document.js, the paste and the pattern tool are unchanged); applyPattern names its values with
+  `nameValueSlots` and its own slots; #core/dimension-names.js imports nothing (nextDimensionName reads a record's value names from its stored
+  `names`: the same names, 2d).
+- Removed per type: pattern-values.js 1 circular + 1 rectangular (PATTERN_VALUES), parameter-table.js 1 + 1 (PATTERN_TITLE, and its constants.js
+  import), pattern.js 1 + 1 (PATTERN_UNDO_LABEL) and +1 circular (`ownValues`, the family's own record), the renderer 1 circular (and its
+  patternHandles / patternSpacing imports); dimension-tool.js and selection-tools.js no longer import #core/pattern.js.
+- Callers: no function lost its last caller. Moved: PATTERN_VALUES, PATTERN_TITLE, PATTERN_UNDO_LABEL (no reader left outside their new place:
+  grep of packages, apps, tests, scripts), patternSlotTexts (pattern.js private `slotTexts`), patternDimItemsFor (renamed valueLabelItemsFor),
+  namePatternValues (pattern-values.js; the leaf's is `nameValueSlots`). `patternSpacing` (#core/pattern.js, exported) lost its last caller
+  OUTSIDE pattern.js (the renderer's label text, now the entry's): it is still called inside pattern.js (four places), so it stays.
+- Tests: tests/constraint-registry-1056.test.js A (the values group's shape; a type with values is no dimension) and B (the two declarations in
+  order, valuesOf, pattern-values' slots are the entry's, the parameter model's entries, the labels' text / slots / anchors, the title and undo
+  label, the record keeps only declared slots' names, nextDimensionName counts a record's value names, the re-exported naming, the table's
+  measures text, the import rule: no entry imports pattern-values.js, dimension-names.js imports nothing); C: the KEEP list of 12c.
+  `constraint-registry-1056: 1199 checks passed (17 declared types: ...)`. tests/import-order-1063.test.js names pattern.js, pattern-values.js,
+  dimension-names.js and parameters.js: `import-order-1063: 103 core modules each load first on its own (offset first: ok, pattern first: ok;
+  TASK 1066: pattern-values first: ok, dimension-names first: ok, parameters first: ok)`.
+
+### 12b. Proof of no behaviour change
+
+BEFORE (`.evidence/1066/old-tree`, a `git archive f2777626` copy) and AFTER (fd67f951 + 2d7989ee) by `.evidence/1066/run-oracles.sh` (local; the
+1065 set plus the new `probe-1066.mjs` and three pattern / parameter tests the gate runs exclusively: solver-pattern-order, template-recipes-680,
+parameters-batch), compared by `.evidence/1066/cmp.sh`: `compared 2312 files, 12 differ`, none a behaviour:
+- 7 node tests (construction-toggle-output, document-tabs, groups-exports-756, inch-fractions-728, online-tabs-775, pocket-clearing-745,
+  save-as-local-759): a printed stack trace's path through the copy's folder (`.evidence/1066/old-tree/`); with it masked, identical.
+- `t/import-resolution.test.txt` `checked 873 #-specs` -> `checked 875 #-specs`, `t/site-root-763.test.txt` the reference counts +2 per app
+  (sketchstudio `1108 references` -> `1110`, shaper 1409 -> 1411, penplotter 1295 -> 1297, trace 1080 -> 1082): the two new imports (the pattern
+  tool's and the paste's #core/constraint-registry.js); with the numbers masked, identical.
+- `x-parameters-batch.txt` `n=100 timings: 48 / 48 / N ms` -> `48 / 44 / N ms`: a measured time.
+- `t/constraint-registry-1056.test.txt`, `t/import-order-1063.test.txt`: the guards themselves.
+
+| oracle | before | after |
+| --- | --- | --- |
+| coverage matrix, every cell | `TOTAL 3744 cells: N/A=1516  NA-BUILD=163  NEW-6=1  PASS=2064` | the same line; the whole normalised output identical |
+| tests/coverage-matrix.test.js, coverage-properties | `matrix: 3744 cells in 4.8s: N/A=1516 NA-BUILD=163 NEW-6=1 PASS=2064`, `coverage-properties: passed in 6.7s, 1 KNOWN findings pinned` | `matrix: 3744 cells in 5.0s: N/A=1516 NA-BUILD=163 NEW-6=1 PASS=2064`, `coverage-properties: passed in 6.5s, 1 KNOWN findings pinned` |
+| which-moves / graded / drawings | `which-moves: 315 cells, 289 same as Fusion, 26 KNOWN differences ...`, `which-moves-graded: 2438 cells, 2029 same as Fusion, 409 KNOWN differences in 131 classes ...`, `drawings: 954 comparison rows, 818 same, 136 KNOWN differences` | identical |
+| every quick test file (682: the recipes, polygon, pattern-658 / params-694 / tool-658 / neg-angle-691 / arcs-846, dimension / dim-label / delete-dims / parameters / units / typed-size / angle / save-load node tests) | `quick files: 682, nonzero exits: 0` | the same; every output identical but the 9 above |
+
+The FACETS through the real app: the 1056 / 1059 / 1060 / 1062 / 1063 / 1065 probes (every dimension kind: aligned / horizontal / vertical, a
+point-to-line, a line-to-line, radius, diameter, an angle in each quadrant and pick order; a driven one and its toggle; a value edit with an
+expression and a parameter; mm / inch; label drags; a typed size from each tool; a dimension on an offset / pattern value; deletes; undo / redo;
+save / reload) and NEW `.evidence/1066/probe-1066.mjs`: a circular and a rectangular pattern (applyPattern, given names ignored, two refusals),
+per step the save, the value-label markup, the Design panel, per pattern its slots / each value / slot changes / the split of a changes object,
+the parameter model's entries (name, value, kind, unit mm / in, formula, a preview of '7'), the next automatic name, the parameter table in mm and
+in (every row's measures text), evaluateAll, the label bounds at four zooms, the undo / redo labels; edits (quantity, angle, symmetric, a negative
+angle; quantities, a total extent, symmetric, a quantity 1), formulas on four values (`q + 1`, `90 deg`, `w * 2`, a number) and three refused
+values, a parameter edit; inch; a zoom-out; undo / redo / reload; a paste of the rectangular pattern twice (its values named afresh); the naming
+(fresh / partial / non-pattern records, a kept name, the record's dropped undeclared names); deletes (the record undone, a source); an OLD save of
+both patterns without names (named on load); and the TOOLS through the page: the Circular and Rectangular Pattern tools' OK (their undo labels),
+then on each pattern's label with the Select and the Dimension tool a press-and-drag (nothing moves, no undo step) and a double click (the dialog,
+a value, Enter: its undo label), undo / redo. All 933 probe files md5-identical before / after (`.evidence/1066/md5-before.txt` =
+`md5-after.txt`, md5 995cf8be95b7aa779d04fa661bc49d5c both), among them:
+
+| save | before md5 | after md5 |
+| --- | --- | --- |
+| probe1066/A-save.json | af29666f9db83f29963337237a93ad61 | af29666f9db83f29963337237a93ad61 |
+| probe1066/A-reload-save.json | 5fc40976bf982d619fb146aba06777db | 5fc40976bf982d619fb146aba06777db |
+| probe1066/A-pasted-save.json | 2f74734ba87bfe7a16961ebe2c3f068a | 2f74734ba87bfe7a16961ebe2c3f068a |
+| probe1066/B-old-save.json | 644bcf2026707629cb349b349d18f532 | 644bcf2026707629cb349b349d18f532 |
+| probe1066/C-edited-save.json | 9add1cb6b349257b436fc54add1bbf6f | 9add1cb6b349257b436fc54add1bbf6f |
+| probe1062/pattern-save.json | 33147c75f383596819df695ea5de1329 | 33147c75f383596819df695ea5de1329 |
+| probe1065/kinds-save.json | c87bac9647fe517c3cc05a913fefe7d3 | c87bac9647fe517c3cc05a913fefe7d3 |
+| probe/dims-save.json | a26c5e276ec1d031d410b74d24ec7c14 | a26c5e276ec1d031d410b74d24ec7c14 |
+
+The saves the OLD code wrote (the 226 documents of the seven probes), loaded by the new code and saved again (`.evidence/1066/reload-before-saves.mjs`):
+`168/226 re-saved byte-identical`, and the old code (the same script in the `git archive` copy) gives the same 226 lines (the two logs identical, md5
+9def90e678f85b5a0063d710101d3b86 both); the 58 that re-save differently do so in the old code too (10b's reasons, and the 1066 probe's zoom-out
+drawing re-saved at the script's view).
+
+### 12c. The guard's KEEP list, and what was found
+
+Counted with the guard's regex before (f2777626, `.evidence/1066/guard-scan-before.txt`) and after (`guard-scan-after.txt`): circularPattern 37
+references in 8 files -> 34 in 5, rectangularPattern 14 in 6 -> 11 in 4. Gone from the KEEP list: pattern-values.js, parameter-table.js, the
+renderer's circularPattern. pattern.js circular 20 (PATTERN_UNDO_LABEL out, `ownValues` in), rectangular 4 -> 3. Kept with their reason (2c): the
+pattern family's own math in pattern.js, the pattern tools (their dialog), the template maker, the ribbon hints, CONSTRAINT_COLORS (2f). The
+`isPatternConstraint` readers left (no type reference, not counted by the guard): the paste's id remap, the renderer's sketch of a pattern label
+(its operands are `sources.shapes`), the pattern tool's own guard: the family's record readers (2c).
+
+Found, not fixed (reported): none new. `patternSpacing` is exported but read only inside #core/pattern.js now (12a).
+
+### 12d. What is left of 2e
+
+- the Dimension tool's "already has one" tests (11c's difference), after the owner's ruling on the advisor's Fusion measurement.
+- stays for 2f as planned: creation placement (its dim-* groups, hold classes, the radius / point-to-line / offset givers of editGiver), the math
+  pre-check's distance / angle cases, the status heuristic and the debug overlay's DOF whiskers, CONSTRAINT_COLORS, one dimension drawing for the
+  canvas and the template preview (an owner ruling), and `window.__dimEditHandler` (11c, the owner's call).

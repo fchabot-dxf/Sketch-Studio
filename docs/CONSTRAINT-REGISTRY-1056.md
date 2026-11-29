@@ -235,3 +235,56 @@ Each batch = one task, the same proof (every oracle identical, saves byte-identi
 
 When 2a-2f are in, every per-type switch is gone and the keyed tables are pure projections of the registry; a new constraint type is one module
 plus one index line.
+
+## 5. Proof of no behaviour change (phase 1)
+
+Every oracle run BEFORE the change (68a11ea3, the worktree untouched) and AFTER (the slice), outputs in `.evidence/1056/before/` and
+`.evidence/1056/after/` (local). Run-to-run noise normalised first (`.evidence/1056/norm.sh`: the clock in generated ids `j12_1795915303266`,
+`s1795915331920_3`, and elapsed times); two before-runs of each were identical after that.
+
+| oracle | before | after |
+| --- | --- | --- |
+| coverage matrix summary + every cell (`node scripts/coverage-audit.cjs --cells`, 2259 lines) | `TOTAL 3744 cells: N/A=1516  NA-BUILD=163  NEW-10=2  NEW-12=1  NEW-6=1  PASS=2061` | the same line; the whole normalised output identical |
+| tests/coverage-matrix.test.js | `matrix: 3744 cells in Ns: N/A=1516 NA-BUILD=163 NEW-10=2 NEW-12=1 NEW-6=1 PASS=2061` | the same line; the same 2159 lines, two of them in another place (see below) |
+| coverage-properties tally (`node scripts/coverage-properties.cjs`) | `I2 Design panel DOF == finite-difference nullity  300/300` ... (all I1-I8) | the whole normalised output identical |
+| tests/coverage-properties.test.js | `coverage-properties: passed in Ns, 1 KNOWN findings pinned` | identical |
+| which-moves (tests/fusion-oracle.test.js) | `which-moves: 315 cells, 289 same as Fusion, 26 KNOWN differences` | identical |
+| which-moves-graded | `which-moves-graded: 2438 cells, 2029 same as Fusion, 409 KNOWN differences in 131 classes, origin never moved` | identical |
+| drawings | `drawings: 954 comparison rows, 818 same, 136 KNOWN differences` | identical |
+| recipes (tests/recipes-1049-node.test.js; the 1037 recipe-parity probe is not on main) | `recipes-1049-node: all ok` (178 lines) | identical |
+
+The one non-identical text: tests/coverage-matrix.test.js prints `ok    solver Definition 'parallel' is reached through a constraint type` and the
+same for 'polygon' in another position, because it walks `Object.keys(Definitions)` and the declared rows are spread at the end of the table now.
+The set of lines is identical (sorted diff empty); no check result changed.
+
+The FACETS through the real app (`.evidence/1056/probe-1056.mjs`, node-app SketchStudio: a 6-gon drawn with the Polygon tool, dragged, a corner
+filleted, the fillet arc deleted, reloaded; two lines drawn opposite ways + the Parallel tool (the anti-parallel turn-round), a perpendicular
+refused on the pair, a duplicate parallel refused, a drag, an undo, a reload; a rectangle + a slot (their makers' parallels)): the saved documents,
+the glyph markup, the Design panel rows, the names, geometry sets, residuals, solver rows (count, rank, values), transform rows, validate / same /
+record. All 19 files md5-identical before / after (`.evidence/1056/probe-md5.txt`), among them:
+
+| save | before md5 | after md5 |
+| --- | --- | --- |
+| polygon-save.json | a6c860f5dd40199198ae7606dbbd5c5e | a6c860f5dd40199198ae7606dbbd5c5e |
+| parallel-save.json | 86974f76cd12645a30c5ffc939f3a100 | 86974f76cd12645a30c5ffc939f3a100 |
+| rect-slot-save.json | 3043cc2854e2ea0a7b66aaac322d4a20 | 3043cc2854e2ea0a7b66aaac322d4a20 |
+
+And the saves the OLD code wrote, loaded by the new code and saved again (`.evidence/1056/reload-before-saves.mjs`): byte-identical for
+polygon-save, polygon-fillet-deleted, parallel-save, parallel-after-drag, rect-slot-save. polygon-fillet re-saves with its fillet RADIUS dimension's
+fields in another order (`"isRadius": true,` | `"offset": 6,`): the old code does exactly the same (the same script in a `git archive 68a11ea3`
+tree: `.evidence/1056/old-tree-reload-before-saves.txt`), a distance record (not migrated), not this change.
+
+## 6. Found on the way, not fixed (reported)
+
+- `constants.js CONSTRAINT_COLORS` is read by nothing (every row the same blue).
+- `svg-renderer.js drawUnifiedGlyph(c, x, y, iconId, rotateDeg, opts)`: `iconId` and `rotateDeg` are never read (the icon is the sheet glyph of
+  `c.type`); every caller still passes an `icon-*` id. Phase 1 dropped it only where parallel's glyph was drawn.
+- Two label tables that disagree: `ConstraintManager._friendlyName` 'Point on Line' vs the Design panel's 'Point on line' (one label per type in
+  phase 2 is a visible text change for one of them: the owner picks).
+- `createConstraint` keeps a parallel's / perpendicular's `params.shapes` ARRAY (no copy), every other shape form copies it (`slice()`): a caller
+  that edits its array afterwards edits the stored constraint. Kept as it was (pure refactor).
+- A fillet's radius dimension is saved with its fields in the fillet's order and re-saved after a reload in createConstraint's order
+  (`"isRadius": true` before `"offset"`), so save -> load -> save is not byte-stable for a filleted drawing (main does the same).
+- In node-app the polygon-corner drag of the probe gave another result ONCE: the first run of the OLD code in a fresh `git archive` copy of the
+  tree (`.evidence/1056/old-probe`); its second run, the new code's copy (first and second run) and every worktree run gave the recorded one. The
+  same code and input moved the polygon differently on a cold start: the drag result depends on timing.

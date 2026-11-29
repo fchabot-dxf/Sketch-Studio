@@ -62,6 +62,15 @@ export function isTextEditingTarget(target) {
   const tag = target.tagName;
   return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable === true || target.id === 'dimInput';
 }
+// TASK 1058 (owner ruling "keep it consistent"): a field the user TYPES text into, whose own Ctrl+Z / Ctrl+Y undo the typing: a text-like INPUT
+// (the dimension box is one), a TEXTAREA, an editable element. A checkbox, radio, range, colour, button or file input is no text field: there the
+// history keys are the page's Undo / Redo. THE rule of the history keys in every handler (input-manager, Pen Plotter history.js, Shaper Prepare).
+const TEXT_INPUT_TYPES = new Set(['text', 'search', 'url', 'tel', 'email', 'password', 'number']);
+export function isTextEntryTarget(target) {
+  if (!target) return false;
+  if (target.tagName === 'INPUT') return TEXT_INPUT_TYPES.has(String(target.type || 'text').toLowerCase());
+  return target.tagName === 'TEXTAREA' || target.isContentEditable === true;
+}
 
 // ── copy: the selection -> an envelope, or null (nothing copyable is selected) ──
 export function selectionToEnvelope(state) {

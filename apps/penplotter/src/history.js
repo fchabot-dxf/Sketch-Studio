@@ -9,6 +9,7 @@
 
 import { state } from "./state.js";
 import { captureHistoryState, applyHistoryState } from "./plotter-doc.js"; // TASK 451: one list of what the plotter owns, shared with persistence
+import { isTextEntryTarget } from "#ui/clipboard.js"; // TASK 1058: THE text-field rule of the history keys
 
 const MAX_HISTORY = 100;
 const undoStack = [];
@@ -81,12 +82,8 @@ function restore(snap) {
     if (_onRestore) _onRestore();
 }
 
-// TASK 1058 (F-3): the inputs that take no text. A click on one keeps the focus on it, so Ctrl+Z there is this history's Undo; a text-entry field
-// (text, number, ...) keeps the browser's own text undo.
-const NO_TEXT_INPUTS = new Set(["checkbox", "radio", "range", "color", "button", "submit", "reset", "file", "image"]);
-
 function onKey(e) {
     if (!_isActive()) return;
-    if (e.target.tagName === "INPUT" && !NO_TEXT_INPUTS.has(e.target.type)) return; // typing in a text field: the browser's text undo
+    if (isTextEntryTarget(e.target)) return; // TASK 1058 (F-3): typing in a text field: the browser's own text undo (a checkbox is no text field)
     _router.runKey(e); // the SAME dispatch the header buttons use
 }

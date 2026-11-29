@@ -63,7 +63,7 @@ import { analyzeConstraintStatus } from '#core/constraint-status.js';
 import SettingsManager, { docUnit } from '#core/settings-manager.js';
 import { getMagnetThreshold, isWithinMagnet } from '#ui/snap-magnet.js';
 import { doCombine, doUncombine } from '#ui/profile-actions.js';
-import { createClipboard, clipboardKeyAction, isTextEditingTarget } from '#ui/clipboard.js'; // TASK 559: Ctrl+C / Ctrl+X / Ctrl+V
+import { createClipboard, clipboardKeyAction, isTextEditingTarget, isTextEntryTarget } from '#ui/clipboard.js'; // TASK 559: Ctrl+C / Ctrl+X / Ctrl+V
 import { matchesShortcut, matchShortcut } from '#ui/shortcuts.js'; // TASK 727: THE declaration of every key below
 
 // Apply some visual settings to CSS variables at startup and when changed
@@ -1264,7 +1264,7 @@ export function sketchHistory(state) {
         h = {
             // TASK 1030 (I-05, owner ruling): Undo with a pick pending cancels that pick / half-made shape and STAYS in the tool, with no undo step
             // (the NEXT Undo undoes the previous finished step); Redo with a pick pending does nothing (I-15).
-            undo: () => { if (toolPickPending(state)) restartActiveTool(state); else state.undo(); },
+            undo: () => { if (toolPickPending(state)) cancelPendingPick(state); else state.undo(); },
             redo: () => { if (!toolPickPending(state)) state.redo(); },
             canUndo: () => state.canUndo(),
             canRedo: () => state.canRedo(),
@@ -1315,8 +1315,11 @@ function setupKeyboardShortcuts(state, opts = {}) {
     });
     document.addEventListener('keydown', (e) => {
         if (!isActiveFn()) return; // P5b gate (default-on)
-        // CRITICAL: If the target is an INPUT, the dimension input, or a TEXTAREA, do not process global shortcuts
-        if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.id === 'dimInput')) return;
+        // CRITICAL: If the target is an INPUT, the dimension input, or a TEXTAREA, do not process global shortcuts. TASK 1058 (owner ruling "keep it
+        // consistent"): the history keys (Ctrl+Z / Ctrl+Y) follow THE text-field rule of every history handler (isTextEntryTarget): a text field keeps
+        // its own text undo, a checkbox / radio / range / colour input does not hold them back. Every other shortcut keeps the guard as it was.
+        const historyKey = !!undoRedoKeyAction(e);
+        if (historyKey ? isTextEntryTarget(e.target) : (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.id === 'dimInput'))) return;
 
         // TASK 559: Ctrl/Cmd+C / X / V act on the canvas selection. A text control (isTextEditingTarget, the guard above for the common ones) and
         // selected page text keep the browser's own copy / paste. Not mid-draw: a paste is its own undo step.
@@ -1571,7 +1574,7 @@ export function leaveActiveTool(state, nextTool) {
 // TASK 1030 (I-05): what each tool holds between its picks. Undo with one of these pending cancels it and stays in the tool (no undo step, the
 // NEXT Undo undoes the previous finished step); Redo with one pending does nothing. A tool not listed holds nothing between clicks.
 // TASK 1058 (F-1, F-2, advisor ruling): the Select tool's DRAG in progress (a point, a body, a dimension label, a transform-box handle) is pending
-// too: Undo puts it back where it started as Esc does (cancelActiveWork: cancelPointDrag / cancelTransformGesture). A box selection is not (F-7).
+// too; Undo cancels it with Esc's own cancel (TOOL_PENDING_CANCEL below). A box selection is not (F-7).
 const drawPending = (state) => !!state.active;
 const TOOL_PENDING = Object.freeze({
     [TOOL_MODES.SELECT]: (state) => !!state.drag,
@@ -1589,6 +1592,15 @@ const TOOL_PENDING = Object.freeze({
 export function toolPickPending(state) {
     const pending = TOOL_PENDING[state.currentTool];
     return !!pending && pending(state);
+}
+// What Undo runs for a pending item: the tool starts again from its first pick (restartActiveTool, I-05), except where a tool declares its own
+// cancel here. TASK 1058 (advisor ruling): the Select tool's drag is cancelled EXACTLY as Esc cancels it (handleEscape itself, not a copy: a
+// transform-box drag goes back and the selection stays; a point / body drag goes back and the selection is cleared, as Esc does).
+const TOOL_PENDING_CANCEL = Object.freeze({
+    [TOOL_MODES.SELECT]: (state) => handleEscape(state),
+});
+function cancelPendingPick(state) {
+    (TOOL_PENDING_CANCEL[state.currentTool] || restartActiveTool)(state);
 }
 
 // TASK 1030 (I-05): the active tool starts again from its first pick: what it held is cancelled (cancelActiveWork) and the selection its picks lit

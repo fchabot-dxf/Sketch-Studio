@@ -111,9 +111,116 @@ for (const [way, undo] of UNDO_WAYS) {
   });
 }
 
-// ── F-3 / F-4: Pen Plotter's Toolpath history ──
 const tab = (app, name) => { const e = app.document.querySelector(`.sk-header-tab[data-tab="${name}"]`); assert(e, 'tab ' + name); app.press(e); app.frames(2); };
 const press = (app, sel) => { const e = app.document.querySelector(sel); assert(e, sel); app.press(e); app.frames(2); };
+
+// ── F-1 / F-2 (advisor ruling): Undo during a drag is EXACTLY Esc during it: the same drawing, history, selection, tool and entered group ──
+const session = (app) => JSON.stringify({ doc: docSig(app), hist: hist(app), tool: app.state.currentTool, entered: app.state.enteredGroupId || null, drag: app.state.drag,
+  sel: [[...app.state.selectedShapes].sort(), [...app.state.selectedJoints].sort(), [...app.state.selectedConstraints].sort()] });
+/** In ONE app (the same ids): the drag done once per key of `keys` (Esc, then an Undo), each pressed in the middle of it; what each leaves, right
+ *  after the key and after the release. */
+async function midDrag(kind, keys) {
+  const app = await openFresh();
+  try {
+    let press, path;
+    if (kind === 'point') {
+      line(app, [-60, 30], [-20, 30]); line(app, [-40, -20], [20, 5]);
+      press = [20, 5]; path = (i) => [20 + i * 3, 5 + i * 3];
+    } else {
+      rect(app, [-30, -20], [30, 20]);
+      dragW(app, [-50, 40], [50, -40]); app.key('g', { ctrl: true }); app.esc(); app.esc();
+      clickW(app, 0, 20); await app.pause(600); app.frames(2);
+      const el = [...app.svg.querySelectorAll('.tbox-handle')].find((e) => String(e.dataset.handle).startsWith('scale-'));
+      const m = /translate\(([-\d.e]+)[ ,]([-\d.e]+)\)/.exec(el.getAttribute('transform') || '');
+      press = [+m[1], +m[2]]; path = (i) => [press[0] * (1 + i * 0.08), press[1] * (1 + i * 0.08)];
+    }
+    const out = [];
+    for (const key of keys) {
+      downW(app, ...press);
+      for (let i = 1; i <= 4; i++) heldW(app, ...path(i));
+      assert.notStrictEqual(app.state.drag, null, 'the drag is in progress');
+      key(app);
+      const after = session(app);
+      upW(app, ...path(6));
+      out.push({ after, released: session(app) });
+      await app.pause(600); // the next press is no double click
+    }
+    return out;
+  } finally { await app.close(); }
+}
+for (const kind of ['point', 'transform']) {
+  await run(`F-1 ${kind} drag: Ctrl+Z and the footer Undo in the middle leave exactly what Esc leaves (drawing, history, selection, tool, entered group)`, async () => {
+    for (const [way, undo] of UNDO_WAYS) {
+      const [esc, u] = await midDrag(kind, [(app) => app.esc(), undo]);
+      assert.strictEqual(u.after, esc.after, `${way} mid-${kind}-drag = Esc mid-drag`);
+      assert.strictEqual(u.released, esc.released, `${way} mid-${kind}-drag, then the release = Esc, then the release`);
+      if (kind === 'transform') assert(JSON.parse(u.after).sel[0].length > 0, `${way}: the group stays selected (as Esc keeps it during a box handle drag)`);
+    }
+  });
+}
+
+// ── F-3 (owner ruling "keep it consistent"): THE text-field rule of the history keys in SketchStudio and Shaper Prepare too ──
+// (node-app renders a field unless it or a parent is hidden, as notRendered in tests/helpers/node-app.js: a hidden field loses the focus at the key)
+const rendered = (el) => { for (let e = el; e; e = e.parentElement) if (e.hidden || (e.classList && e.classList.contains('hidden')) || (e.style && e.style.display === 'none')) return false; return true; };
+await run('F-3 the shared Design tab (input-manager): Ctrl+Z after a click on a checkbox of the Pen Plotter Design panel undoes the last line, Ctrl+Y redoes it', async () => {
+  // (SketchStudio's Design tab has no field outside an overlay: its Settings panel is one, where Ctrl+Z belongs to the panel, TASK 783)
+  const app = await openFresh({ host: 'penplotter' });
+  try {
+    line(app, [-60, 30], [-20, 30]);
+    line(app, [-40, -20], [20, 5]);
+    clickW(app, -10, -7.5); app.frames(2); // the line selected: the Style panel's controls are enabled
+    const box = app.document.getElementById('fillNone'); assert(box && box.type === 'checkbox' && rendered(box) && !box.disabled, 'the #fillNone checkbox of the Pen Plotter Design panel, enabled');
+    app.press(box); app.frames(2); // a style edit: no undo step of its own
+    assert.strictEqual(app.document.activeElement, box, 'the checkbox has the focus');
+    app.undo();
+    assert.strictEqual(userLines(app).length, 1, 'Ctrl+Z with the checkbox focused undoes the last line');
+    app.redo();
+    assert.strictEqual(userLines(app).length, 2, 'Ctrl+Y with the checkbox focused redoes it');
+  } finally { await app.close(); }
+});
+
+await run('F-3 the shared Design tab (input-manager): Ctrl+Z in a text field stays the field own undo (no drawing step undone)', async () => {
+  const app = await openFresh({ host: 'shaper' });
+  try {
+    tab(app, 'design');
+    line(app, [-60, 30], [-20, 30]);
+    const h0 = hist(app);
+    const text = app.document.getElementById('sync-filename'); assert(text && text.type === 'text' && rendered(text), 'a rendered text field (#sync-filename)');
+    text.focus();
+    app.undo();
+    assert.strictEqual(app.document.activeElement, text, 'the text field kept the focus');
+    assert.deepStrictEqual(hist(app), h0, 'Ctrl+Z in a text field undoes no drawing step');
+    assert.strictEqual(userLines(app).length, 1, 'the line is there');
+  } finally { await app.close(); }
+});
+
+await run('F-3 Shaper Prepare: Ctrl+Z with a checkbox of the operations list focused undoes the Pocket; in a text field it stays the field own undo', async () => {
+  const app = await openFresh({ host: 'shaper' });
+  try {
+    rect(app, [-30, -20], [30, 20]);
+    tab(app, 'prepare');
+    const pc = app.document.getElementById('prepare-canvas'); assert(pc, '#prepare-canvas');
+    const { worldToScreen } = await import('#ui/coords.js');
+    const p = worldToScreen(pc, { x: 0, y: 0 }); app.click(Math.round(p.x), Math.round(p.y), { target: pc }); app.frames(2);
+    const h0 = hist(app);
+    press(app, '#op-type-pocket'); app.prepare.ok(); app.frames(2);
+    const h1 = hist(app);
+    assert(h1.U > h0.U, 'the Pocket is a step');
+    const text = app.document.getElementById('sync-email'); assert(text && rendered(text), 'a rendered text field (#sync-email: node renders the sync form)');
+    text.focus();
+    app.undo();
+    assert.strictEqual(app.document.activeElement, text, 'the text field kept the focus');
+    assert.deepStrictEqual(hist(app), h1, 'Ctrl+Z in a text field undoes no Prepare step');
+    const box = [...app.document.querySelectorAll('#prepare-ops input[type="checkbox"]')].find(rendered); // the operations list's on / off tick
+    assert(box, 'a rendered checkbox of the Prepare operations list (' + (box ? box.className : 'none') + ')');
+    box.focus();
+    assert.strictEqual(app.document.activeElement, box, 'the checkbox has the focus');
+    app.undo();
+    assert.deepStrictEqual(hist(app), { U: h1.U - 1, R: 1 }, 'Ctrl+Z with the checkbox focused undoes the Pocket');
+  } finally { await app.close(); }
+});
+
+// ── F-3 / F-4: Pen Plotter's Toolpath history ──
 const outlineBox = (app) => { const lab = [...app.document.querySelectorAll('label')].find((l) => l.textContent.trim() === 'Draw outline'); return lab && lab.parentElement.querySelector('input[type="checkbox"]'); };
 const tpSig = (app) => JSON.stringify(app.plotter.toolpaths);
 

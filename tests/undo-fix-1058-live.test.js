@@ -4,6 +4,7 @@
 //       removes the line (the previous step), Ctrl+Y brings it back where it was (audit row L-03-desktop)
 //   F-6 SketchStudio desktop + Pen Plotter phone (the shared Design tab): the Dimension tool's value box open (a placement pending): a real Ctrl+Z (desktop) and a real click / tap
 //       on the footer Undo cancel the placement: no label, nothing to redo
+//   F-3 Pen Plotter desktop, Design (the shared key handler): a click on the Fill: None checkbox, a real Ctrl+Z undoes the line
 //   F-3 Pen Plotter desktop, Toolpath stage: the "Draw outline" checkbox clicked (the focus stays on it), a real Ctrl+Z undoes it (audit row L-09)
 //   F-4 Pen Plotter desktop: + Outline, then a page RELOAD: the toolpaths are back, the footer Undo is disabled, Ctrl+Z does nothing (audit row L-08)
 // Screenshots in .evidence/1058 (local only).
@@ -115,7 +116,23 @@ try {
   // ---- F-3 / F-4: Pen Plotter desktop, the Toolpath stage
   await openPage('penplotter', false);
   {
-    await drawLine();
+    const empty = await sig();
+    const { A, B } = await drawLine();
+    const drawn = await sig();
+    // ---- F-3 (owner ruling "keep it consistent"): the shared Design tab's key handler (input-manager): the line selected, a click on the Style
+    // panel's "Fill: None" CHECKBOX (a style edit: no undo step), the focus stays on it, a real Ctrl+Z undoes the line, Ctrl+Y brings it back.
+    // (SketchStudio's Design tab has no field outside an overlay: its Settings panel is one, where Ctrl+Z belongs to the panel, TASK 783.)
+    await click({ x: (A.x + B.x) / 2, y: (A.y + B.y) / 2 }); await sleep(300);
+    const fill = await centre('#fillNone');
+    assert(fill && fill.shown && !fill.disabled, 'F-3: the Fill: None checkbox is enabled for the selected line');
+    await click(fill);
+    assert.strictEqual(await evalJs(`document.activeElement && document.activeElement.id`), 'fillNone', 'F-3: the checkbox keeps the focus after the click');
+    await K.undo();
+    assert.strictEqual(await sig(), empty, 'F-3: Ctrl+Z with the checkbox focused undoes the line');
+    await shot('F-3-penplotter-design-checkbox-ctrlz.png');
+    await K.redoY();
+    assert.strictEqual(await sig(), drawn, 'F-3: Ctrl+Y with the checkbox focused brings it back');
+    console.log('  ok: F-3 Pen Plotter Design (input-manager): Ctrl+Z after a checkbox click is the sketch Undo');
     const tps = () => evalJs(`(async () => { const m = await import('/apps/penplotter/src/state.js'); return JSON.stringify(m.state.toolpaths.map((t) => ({ id: t.id, outline: t.drawOutline !== false }))); })()`);
     await evalJs(`document.querySelector('.sk-header-tab[data-tab="toolpath"]').click()`); await sleep(500);
     const t0 = await tps();

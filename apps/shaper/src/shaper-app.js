@@ -730,7 +730,11 @@ export function startShaperApp({
     }
 
     showExistsQuestion(false);
-    if (fusionUi) fusionUi.notifyProjectChanged(); // the Fusion design's project (the website's document is saved by its autosave)
+    if (fusionUi) fusionUi.notifyProjectChanged(); // the Fusion design's project
+    // TASK 1070 (BUG-640): the website's document is saved NOW. The targets are no edit (no undo step), so the buffer's edit save (document-buffer-core.js start:
+    // the history listener) never sees them; its autosave tick (pollMs 1500) would, but a reload or a closed tab before that tick lost them: the page-hide save is an
+    // IndexedDB write the leaving page does not finish. The next Generate then said "Drop it into ShaperHub" instead of replacing the file.
+    docBuffer.flush().catch((err) => dbg.warn('shaper', 'saving the design after a ShaperHub send failed', err && err.message));
     showKeepSwitch();
     showSyncStatus('is-success', ...sent);
     const expStatus = document.getElementById('simexport-status');

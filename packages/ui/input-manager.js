@@ -27,7 +27,7 @@ import { beginClosePath, handleClosePathPointerDown, closePathMenuActions } from
 import { handleTextPointerDown, commitTextEditor, cancelTextEditor, textEditorOpen, textMenuActions } from '#ui/input-handlers/text-tool.js'; // TASK 845: the Text tool and its editor, every app
 import { watchTextOutlines } from '#ui/text-fonts.js'; // TASK 845: a text's letters are rebuilt whenever its shape comes back without them (an undo)
 import { transformBoxPointerDown, transformBoxPointerMove, transformBoxPointerUp, cancelTransformGesture, closeTransformInput } from '#ui/transform-box.js'; // TASK 753: a group's transform box, every app
-import { updateHover, clearHover, constraintAt, glyphOrJointPick } from '#ui/hover-manager.js';
+import { updateHover, clearHover, dropStaleHover, constraintAt, glyphOrJointPick } from '#ui/hover-manager.js';
 import { setupDrawingTools, handleDrawingPointerDown, handleDrawingPointerMove, handleDrawingPointerUp, resetDrawingState } from '#ui/input-handlers/drawing-tools.js';
 import { setupConstraintTools, activateConstraintTool, handleConstraintPointerDown, handleConstraintPointerMove, handleConstraintPointerUp, resetConstraintState, constraintToolPicks, constraintPickPending } from '#ui/input-handlers/constraint-tools.js';
 import { setupPanZoom, handlePanZoomPointerDown, handlePanZoomPointerMove, handlePanZoomPointerUp, resetPanZoomState, handlePanZoomWheel } from '#ui/input-handlers/pan-zoom.js';
@@ -245,6 +245,7 @@ export function setupInput(svg, state, opts = {}) {
     setupSelectionTools(svg, state);
     setupDrawingTools(svg, state);
     watchTextOutlines(state, { notify: hostNotify }); // TASK 845
+    state.addHistoryListener(() => dropStaleHover(state)); // TASK 1051: every delete, undo and redo ends with the hover dropped from what is gone
     setupConstraintTools(svg, state);
     setupBezierTool(svg, state);
     try { setupBreakTool(svg, state); } catch(_) {}  // TRACE-1

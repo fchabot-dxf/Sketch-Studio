@@ -7,6 +7,7 @@ import { isPointLineDistance, arcSweepInfo } from '../geometry.js';
 import { symmetricOperands } from '../symmetric.js';
 import { offsetOperands } from '../offset.js';
 import { patternOperands, isPatternConstraint } from '../pattern.js';
+import { shapeEndJoints } from '../constraint-forms.js'; // TASK 1056: the joints of a pair of lines, read positionally (one reader)
 import { rigidBlocks } from '../group-model.js';
 
 // THE declaration of the solver's non-joint unknown (task 515, like Fusion and PlaneGCS): a CIRCLE is one centre joint plus a `radius`,
@@ -766,7 +767,11 @@ export class NewtonSolver {
       // Backwards compatibility: many constraints use `joint` + `shape` or `shapes` instead of `joints`.
       // Synthesize `params.joints` for common shape-backed constraints (pointOnLine, collinear, parallel, perpendicular).
       if ((!params.joints || params.joints.length === 0)) {
-        if (c.type === 'pointOnLine' && c.joint && c.shape) {
+        // TASK 1056: a declared type names its operands in its Definition (#core/constraint-registry.js solver.operands: joint ids)
+        if (typeof def.operands === 'function') {
+          params.joints = def.operands(c, shapeOf).map(id => jointIndexMap.get(id)).filter(idx => typeof idx === 'number');
+        }
+        else if (c.type === 'pointOnLine' && c.joint && c.shape) {
           const shape = shapeOf(c.shape);
           if (shape && shape.type === 'line' && shape.joints && shape.joints.length >= 2) {
             params.joints = [ jointIndexMap.get(c.joint), jointIndexMap.get(shape.joints[0]), jointIndexMap.get(shape.joints[1]) ];
@@ -889,14 +894,8 @@ export class NewtonSolver {
           const terms = c.shapes.map(sid => this._sizeTerm(shapeOf(sid), jointIndexMap));
           if (terms.every(Boolean)) params.terms = terms;
         }
-        else if ((c.type === 'collinear' || c.type === 'parallel' || c.type === 'perpendicular' || c.type === 'equal' || c.type === 'angle') && c.shapes && c.shapes.length > 0) {
-          const jointList = [];
-          for (const sid of c.shapes) {
-            const s = shapeOf(sid);
-            if (!s || !s.joints) continue;
-            if (s.joints.length >= 2) { jointList.push(s.joints[0], s.joints[1]); }
-            else if (s.joints.length === 1) { jointList.push(s.joints[0]); }
-          }
+        else if ((c.type === 'collinear' || c.type === 'perpendicular' || c.type === 'equal' || c.type === 'angle') && c.shapes && c.shapes.length > 0) {
+          const jointList = shapeEndJoints(c, shapeOf); // #core/constraint-forms.js: the two lines' joints, positionally (TASK 1056: parallel's operands too)
           // equal, parallel, perpendicular and angle read their joints POSITIONALLY as [a,b,c,d] (two lines); deduping a shared corner would leave 3 and turn the row into a no-op/NaN.
           // Only collinear wants a set of unique points.
           const uniq = c.type === 'collinear' ? [...new Set(jointList)] : jointList;

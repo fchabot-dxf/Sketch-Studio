@@ -120,7 +120,7 @@ for (const pickFreeFirst of [false, true]) {
     assert(a && Math.abs(a.span - want) < 1e-6 && a.labelInside, `label at ${labelDeg}: the ${want} sector under it is drawn`);
   }
 }
-// a parallel added later turns a dimensioned line's joints round (constraint-manager alignParallelOrientation): the angle names that line's
+// a parallel added later turns a dimensioned line's joints round (#core/parallel.js alignParallelOrientation): the angle names that line's
 // other ray, so it keeps measuring the same sector and is still satisfied (without that the sector would point 180 degrees away)
 {
   const S = L.newSketch();

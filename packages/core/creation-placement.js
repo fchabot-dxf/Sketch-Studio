@@ -24,6 +24,7 @@ import { getCoincidentJoints } from './joints.js';
 import { findShapeById } from './reference-lines.js';
 import { isPointLineDistance, arcSweepMidpoint } from './geometry.js';
 import { rigidBlocks } from './group-model.js';
+import { constraintType } from './constraint-registry.js'; // TASK 1056: the declared constraint types (their `bodyJoints` facet)
 
 const EPS_SAT = 1e-6;     // a residual at or below this (mm or rad) is satisfied
 const EPS_WORSE = 1e-7;   // a placement may not raise an existing constraint's residual by more than this
@@ -112,8 +113,12 @@ function bodyOf(state, op, anchorJoints, mode) {
     }
   }
   // TASK 1050: a polygon's lone CENTRE is part of its body (#core/polygon.js: its one constraint ties the centre to the corners; the construction
-  // radii of a polygon saved before task 1050 brought it in as a shape): it moves with the polygon, or holds it as a pivot when it cannot move
-  for (const c of state.constraints) if (isDriving(c) && c.type === T.POLYGON && Array.isArray(c.shapes) && c.shapes.some(id => seen.has(id))) joints.add(c.joints[0]);
+  // radii of a polygon saved before task 1050 brought it in as a shape): it moves with the polygon, or holds it as a pivot when it cannot move.
+  // TASK 1056: declared by the type (#core/constraint-registry.js bodyJoints: the lone points that move with its shapes)
+  for (const c of state.constraints) {
+    const declared = constraintType(c.type);
+    if (isDriving(c) && declared && declared.bodyJoints && Array.isArray(c.shapes) && c.shapes.some(id => seen.has(id))) for (const j of declared.bodyJoints(c)) joints.add(j);
+  }
   return { joints, shapes };
 }
 

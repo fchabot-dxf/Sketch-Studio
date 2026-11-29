@@ -19032,3 +19032,24 @@ consistent", added as item 6). BUG-520..BUG-525. Branch `agents/undo-fix-1058`.
   groups-penplotter-desktop-756, groups-sketchstudio-phone-756, penplotter-art-keys-748, shared-tabs-684, document-tabs-stages.
 - **Found, not fixed:** in SketchStudio on a PHONE (390x844 touch), a tap-placed dimension of a free tilted line is born a reference (label
   "(8.669)", no value box), on origin/main too; in Pen Plotter's Design tab the same taps open the box. Not investigated.
+- **Follow-ups (advisor on REPORT 1058):** (1) Undo during a drag = Esc exactly: `TOOL_PENDING_CANCEL[select] = handleEscape` (input-manager.js:
+  the cancel Undo runs for a pending item; every other tool keeps `restartActiveTool`), so a transform-box drag keeps the selection as Esc does,
+  and a point / body drag clears it as Esc does. Node: `F-1 point drag` / `F-1 transform drag: Ctrl+Z and the footer Undo in the middle leave
+  exactly what Esc leaves (drawing, history, selection, tool, entered group)` (fail-first on c86cc8a0's parent: the transform case fails).
+  (2) Owner ruling "keep it consistent": ONE helper `packages/ui/clipboard.js isTextEntryTarget` (text, search, url, tel, email, password, number
+  INPUTs, TEXTAREA, contenteditable) is the history keys' rule in `apps/penplotter/src/history.js onKey` (NO_TEXT_INPUTS removed),
+  `packages/ui/input-manager.js` (the Design keys' guard: for Ctrl+Z / Ctrl+Y only, every other shortcut keeps the any-INPUT guard) and
+  `apps/shaper/src/prepare-stage.js`. `isTextEditingTarget` callers unchanged: input-manager.js clipboard keys, app-footer.js Parameters key,
+  apps/penplotter/src/keyboard.js. SketchStudio's Design tab has no field outside an overlay (its Settings panel is an overlay: TASK 783 gives
+  Ctrl+Z to the panel there, `shortcuts.js inOverlay`), so the shared Design handler is tested in Pen Plotter's Design panel (Fill: None) and the
+  node test's Shaper Design text field; Shaper Prepare with its operations-list checkbox. (3) BUG-526 (open): SketchStudio phone tap-placed
+  dimension born a reference.
+  Evidence: gate:quick on c86cc8a0 (origin/main up to date) `GATE tier=quick jobs=quick=22 files=678 pass=678 fail=0 deferred=17 elapsed=122s`;
+  node `19 passed, 0 failed` (fail-first of the new cases: `8 passed, 3 failed`, `.evidence/1058/failfirst-node-2.txt`); live, one at a time, all
+  exit 0 (`.evidence/1058/live-batch3.txt`, 23 files: undo-fix-1058, interrupts-fix-1030, footer-undo, overlay-keys-783, parameters-window,
+  parameters-window-edit-677, drawing-stage-725, op-list-743, op-ticks-798, transform-753 x3, drag-follow, drag-target-release,
+  body-drag-no-snap-1032, fillet-ctrl-z-675c, offset-box-edge-688, pattern-params-694, dim-box-outside-press-723, dimension-1004,
+  groups-penplotter-desktop-756, penplotter-art-keys-748, shared-tabs-684); live fail-first: `F-3: Ctrl+Z with the checkbox focused undoes the line`.
+  Behaviour change added: Ctrl+Z / Ctrl+Y with a non-text input focused (checkbox, radio, range, colour, button) are the page's Undo / Redo in the
+  Design tab and Shaper Prepare too (they did nothing); Pen Plotter Toolpath / Export now also leaves Ctrl+Z to a focused TEXTAREA / editable
+  element (none on those stages today) and to a date / time input no more (none there).

@@ -1,4 +1,5 @@
-import { INFERENCE_TYPES, ANGLE_SNAP_DEG, SNAP, CONSTRAINT_TYPES } from './constants.js';
+import { INFERENCE_TYPES, ANGLE_SNAP_DEG, SNAP } from './constants.js';
+import { constraintType } from './constraint-registry.js'; // TASK 1059: a constraint stored on a line's two ends (its `lineEnds` facet)
 
 // Limit parallel/perpendicular inference to nearby references to avoid noisy hints
 const MAX_REF_DIST = 10; // world units; keep hints local but usable
@@ -61,7 +62,7 @@ export function findInference(startPt, endPt, shapes, joints, snapTarget, option
 
       // A line that already carries a horizontal or vertical constraint takes no H/V inference: the inferred pose (the end straight
       // across or above the other end) contradicts it (task 548 F2: that collapsed an H line on a fast fling)
-      const hasHV = (options.constraints || []).some(c => (c.type === CONSTRAINT_TYPES.HORIZONTAL || c.type === CONSTRAINT_TYPES.VERTICAL) && Array.isArray(c.joints)
+      const hasHV = (options.constraints || []).some(c => (constraintType(c.type) || {}).lineEnds === true && Array.isArray(c.joints)
         && c.joints.includes(attachedLine.joints[0]) && c.joints.includes(attachedLine.joints[1]));
       if(hasHV) continue;
 

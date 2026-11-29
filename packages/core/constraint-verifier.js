@@ -1,11 +1,11 @@
-import { getDist, projectPointOnLine, perpendicularDistance, resolveJoints, isPointLineDistance, getLineIntersection, arcSweepMidpoint } from './geometry.js';
+import { getDist, perpendicularDistance, isPointLineDistance, getLineIntersection, arcSweepMidpoint } from './geometry.js';
 import { CONSTRAINT_TYPES } from './constants.js';
 import { constraintReferencesAxis, sceneJoints, sceneShapes } from './reference-lines.js';
 import { angleSectorOf, angleSectorTarget, angleSectorUnderLabel, angleLabelAngle } from './angle-sector.js';
 import { symmetricResidual } from './symmetric.js';
 import { offsetResidual } from './offset.js';
 import { patternResidual } from './pattern.js';
-import { constraintType } from './constraint-registry.js'; // TASK 1056: the declared constraint types (parallel, polygon)
+import { constraintType } from './constraint-registry.js'; // TASK 1056: the declared constraint types (#core/constraint-registry.js)
 import { SolverConfig } from './solver-config.js';
 
 // What a DISTANCE dimension measures in the geometry now (the same convention as its solver row): a radius / diameter, a point-to-line or a
@@ -97,26 +97,8 @@ export function measureResidual(c, joints, shapes) {
     if (declared) return declared.residual(c, joints, shapes);
 
     switch (c.type) {
-        case CONSTRAINT_TYPES.COINCIDENT: {
-            const pts = resolveJoints(joints, c.joints);
-            if (!pts || pts.length < 2) return 0;
-            return getDist(pts[0], pts[1]);
-        }
-
         case CONSTRAINT_TYPES.DISTANCE:
             return Math.abs(distanceNow(c, joints, shapes) - (c.value || 0));
-
-        case CONSTRAINT_TYPES.HORIZONTAL: {
-            const pts = resolveJoints(joints, c.joints);
-            if (!pts || pts.length < 2) return 0;
-            return Math.abs(pts[0].y - pts[1].y);
-        }
-
-        case CONSTRAINT_TYPES.VERTICAL: {
-            const pts = resolveJoints(joints, c.joints);
-            if (!pts || pts.length < 2) return 0;
-            return Math.abs(pts[0].x - pts[1].x);
-        }
 
         case CONSTRAINT_TYPES.POINT_ON_LINE: {
             const pt = joints.get(c.joint);
@@ -139,67 +121,6 @@ export function measureResidual(c, joints, shapes) {
                     if (center && typeof radius === 'number') {
                         const dist = getDist(pt, center);
                         return Math.abs(dist - radius);
-                    }
-                }
-            }
-            return 0;
-        }
-
-        case CONSTRAINT_TYPES.COLLINEAR: {
-            if (c.shapes && c.shapes.length === 2) {
-                const s1 = shapes.find(s => s.id === c.shapes[0]);
-                const s2 = shapes.find(s => s.id === c.shapes[1]);
-                if (s1 && s2 && s1.type === 'line' && s2.type === 'line') {
-                    const j1 = joints.get(s1.joints[0]);
-                    const j2 = joints.get(s1.joints[1]);
-                    const j3 = joints.get(s2.joints[0]);
-                    const j4 = joints.get(s2.joints[1]);
-                    if (j1 && j2 && j3 && j4) {
-                        const p3 = projectPointOnLine(j3, j1, j2);
-                        const p4 = projectPointOnLine(j4, j1, j2);
-                        return Math.max(getDist(j3, p3), getDist(j4, p4));
-                    }
-                }
-            } else if (c.joints && c.joints.length >= 3) {
-                const pts = resolveJoints(joints, c.joints);
-                if (!pts || pts.length < 3) return 0;
-                const p1 = pts[0];
-                const p2 = pts[1];
-                let maxErr = 0;
-                for (let i = 2; i < pts.length; i++) {
-                    // Same sign fix: a point off the line on the negative-normal side must not
-                    // silently lose to maxErr's 0 starting value.
-                    const err = Math.abs(perpendicularDistance(pts[i], p1, p2));
-                    if (err > maxErr) maxErr = err;
-                }
-                return maxErr;
-            }
-            return 0;
-        }
-
-        case CONSTRAINT_TYPES.PERPENDICULAR: {
-            if (c.shapes && c.shapes.length === 2) {
-                const s1 = shapes.find(s => s.id === c.shapes[0]);
-                const s2 = shapes.find(s => s.id === c.shapes[1]);
-                if (s1 && s2 && s1.type === 'line' && s2.type === 'line') {
-                    const j1 = joints.get(s1.joints[0]);
-                    const j2 = joints.get(s1.joints[1]);
-                    const j3 = joints.get(s2.joints[0]);
-                    const j4 = joints.get(s2.joints[1]);
-                    if (j1 && j2 && j3 && j4) {
-                        // Mirrors the solver residual (definitions.js perpendicular): no branch -> u.v (zero at +90 OR -90);
-                        // branch +-1 -> u x v - branch|u||v| (zero ONLY at theta == branch*90 deg, the locked handedness).
-                        // theta = signed angle u -> v; reported as an angular error in radians so VERIFIER_TOLERANCE keeps its meaning.
-                        const ux = j2.x - j1.x, uy = j2.y - j1.y, vx = j4.x - j3.x, vy = j4.y - j3.y;
-                        if (Math.hypot(ux, uy) < 1e-12 || Math.hypot(vx, vy) < 1e-12) return 0; // degenerate line: angle undefined
-                        const theta = Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy);
-                        if (c.branch === 1 || c.branch === -1) {
-                            let d = theta - c.branch * Math.PI / 2;
-                            while (d <= -Math.PI) d += 2 * Math.PI;
-                            while (d > Math.PI) d -= 2 * Math.PI;
-                            return Math.abs(d);
-                        }
-                        return Math.abs(Math.PI / 2 - Math.abs(theta));
                     }
                 }
             }

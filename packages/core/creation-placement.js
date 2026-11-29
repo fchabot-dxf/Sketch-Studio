@@ -209,9 +209,9 @@ const turnPerpendicular = turnLine(perpendicularTurn, true);
 
 export const PLACE = {
   parallel: { operands: (s, c) => shapesOp(c), place: turnLine(parallelTurn, true) },
-  // perpendicular: the mover turns rigidly to 90 degrees (Fusion), with or without a locked handedness (createConstraint's
+  // perpendicular: the mover turns rigidly to 90 degrees (Fusion), with or without a locked handedness (#core/perpendicular.js
   // lockPerpendicularBranch, read from the same geometry: the smaller turn lands on the locked side; a turn that did not would not satisfy
-  // the constraint and is not taken). TASK 1038: the branched solver row is regular at 90 degrees now (definitions.js rightAngleRow, the angle
+  // the constraint and is not taken). TASK 1038: the branched solver row is regular at 90 degrees now (solver/angle-row.js rightAngleRow, the angle
   // row), so the least-change solve that stood in for the turn while it was stationary there is gone.
   perpendicular: { operands: (s, c) => shapesOp(c), place: turnPerpendicular },
   // collinear: turn parallel about the hard pivot (else the midpoint), then slide onto the anchor's line (only when nothing holds the mover)

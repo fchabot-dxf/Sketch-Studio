@@ -1,4 +1,4 @@
-import { angleSectorOf } from '../angle-sector.js';
+import { angleGrad, rightAngleRow } from './angle-row.js'; // TASK 1059: THE angle row and THE right-angle row (shared with #core/perpendicular.js)
 import { symmetricRowCount } from '../symmetric.js';
 import { offsetRowCount, offsetRowValues } from '../offset.js';
 import { patternRowCount, patternRowValues } from '../pattern.js';
@@ -49,18 +49,6 @@ const addSizeGrad = (outRow, t, sg, positions) => {
   addGrad(outRow, t.a, sg * dx / l, sg * dy / l);
   addGrad(outRow, t.b, -sg * dx / l, -sg * dy / l);
 };
-
-// THE right angle of two vectors u and v (task 1038): ONE row for the perpendicular constraint and for a tangent at a shared end
-// (sharedEndTangent below). Returns its value r and the derivatives gu = dr/du, gv = dr/dv.
-//   no branch:   r = u . v   (zero at +90 or -90 degrees)
-//   branch +-1:  the turn from u to v is locked to that sign: it IS the angle constraint's row (angleGrad) at 90 degrees with that turn,
-//                regular at the solution and folded on the other half-plane, so the mirrored right angle is no solution. (The old
-//                branched row u x v - branch |u||v| is never above 0 and touches 0 at the solution: a double root, its derivative vanishes
-//                there, so the DOF counted a perpendicular that holds as free and the solve stopped short of 90 degrees: BUG-380, audit
-//                1037 N-A.)
-const rightAngleRow = (ux, uy, vx, vy, branch) => ((branch !== 1 && branch !== -1)
-  ? { r: ux * vx + uy * vy, gu: [vx, vy], gv: [ux, uy] }
-  : angleGrad({ value: 90, sector: { ray1: 1, ray2: 1, turn: branch } }, ux, uy, vx, vy));
 
 // THE tangent at a shared end (task 1038; ONE rule for line-arc and arc-arc): the two curves share their touch point P (one joint of both),
 // so they are tangent when the arc's radius C -> P is at a right angle to the other curve's direction t at P:
@@ -146,48 +134,6 @@ const mirrorOnLineGrad = (positions, s1, s2, q, a, b, row) => {
   addGrad(row, q, -gx + gu * R.ux, -gy + gu * R.uy);
   addGrad(row, s2, gu * (R.wx - 2 * R.k * R.ux) + 2 * R.k * gx, gu * (R.wy - 2 * R.k * R.uy) + 2 * R.k * gy);
   addGrad(row, s1, 2 * gx - 2 * R.k * gx + gu * (-R.ux - R.wx + 2 * R.k * R.ux), 2 * gy - 2 * R.k * gy + gu * (-R.uy - R.wy + 2 * R.k * R.uy));
-};
-
-// THE angle row (task 553): the measured SECTOR (#core/angle-sector.js: rays of line 1 and line 2 + the way it turns) holds the CCW angle
-// alpha from u (line 1's direction) to v (line 2's) at  turn * value + (ray1 != ray2 ? 180 : 0)  modulo 360. With k = ray1 * ray2 = +-1:
-//   S = |u||v| sin(theta - alpha) = k (cross cos t - turn dot sin t),   C = |u||v| cos(theta - alpha) = k (dot cos t + turn cross sin t)
-// (t = value in radians; written with cos t / sin t of the VALUE so a sector-less or task-543 row is the same floating-point row as before,
-// up to its sign). Where C >= 0 (within 90 degrees of the target) the residual is S: exactly the row of every build before this one, so a
-// solve near the answer is unchanged. Where C < 0 that row would pull to the OPPOSITE ray (theta = alpha + 180, the modulo-180 twin); the
-// residual continues monotonically instead,  r = 2 sgn(S) |u||v| - S  (|r| grows from |u||v| at 90 degrees to 2|u||v| at 180), so the only
-// zero is theta == alpha: a 190 degree dimension is not satisfied by the 10 or 170 degree pose. Continuous (C1) at C = 0; it jumps only at
-// the exactly opposite pose, which is no solution either way.
-const angleRow = (params, ux, uy, vx, vy) => {
-  const { ray1, ray2, turn } = angleSectorOf(params);
-  const k = ray1 * ray2;
-  const t = ((Number(params.value) || 0) * Math.PI) / 180;
-  const ct = Math.cos(t), st = turn * Math.sin(t);
-  const cross = ux * vy - uy * vx, dot = ux * vx + uy * vy;
-  const S = k * (cross * ct - dot * st), C = k * (dot * ct + cross * st);
-  return { k, ct, st, S, C, far: C < 0, sgn: S < 0 ? -1 : 1, lu: Math.hypot(ux, uy), lv: Math.hypot(vx, vy) };
-};
-
-// THE angle row's value and derivatives (the angle constraint; a branch-locked perpendicular is this row at 90 degrees, rightAngleRow):
-// r = S = k (cross ct - dot st) where the pair is on the sector's side (C >= 0), else folded: 2 sgn(S) |u||v| - S.
-const angleGrad = (params, ux, uy, vx, vy) => {
-  const g = angleRow(params, ux, uy, vx, vy);
-  const { k, ct, st } = g;
-  // S = k (cross·ct − dot·st)
-  // ∂cross/∂(ux,uy) = (vy, −vx); ∂dot/∂(ux,uy) = (vx, vy)
-  // ∂cross/∂(vx,vy) = (−uy, ux); ∂dot/∂(vx,vy) = (ux, uy)
-  let drdux = k * ( vy * ct - vx * st);
-  let drduy = k * (-vx * ct - vy * st);
-  let drdvx = k * (-uy * ct - ux * st);
-  let drdvy = k * ( ux * ct - uy * st);
-  if (g.far) {
-    // r = 2 sgn(S) |u||v| − S:  ∂(|u||v|)/∂u = |v| u/|u|,  ∂(|u||v|)/∂v = |u| v/|v|
-    const lu = g.lu || 1e-12, lv = g.lv || 1e-12, w = 2 * g.sgn;
-    drdux = w * lv * ux / lu - drdux;
-    drduy = w * lv * uy / lu - drduy;
-    drdvx = w * lu * vx / lv - drdvx;
-    drdvy = w * lu * vy / lv - drdvy;
-  }
-  return { r: g.far ? 2 * g.sgn * g.lu * g.lv - g.S : g.S, gu: [drdux, drduy], gv: [drdvx, drdvy] };
 };
 
 // TASK 658: the pattern rows (#core/pattern.js patternOperands, engine.js maps them to dense indices).
@@ -397,51 +343,6 @@ export const Definitions = {
     }
   },
 
-  // Coincident: enforce P1 - P2 = (0,0) (two scalar constraints)
-  coincident: {
-    rows: 2,
-    computeError: (params, positions) => {
-      const a = params.joints[0], b = params.joints[1];
-      const ax = positions[a*2], ay = positions[a*2+1];
-      const bx = positions[b*2], by = positions[b*2+1];
-      return [ax - bx, ay - by];
-    },
-    computeJacobian: (params, positions, outRows) => {
-      const a = params.joints[0], b = params.joints[1];
-      // first row: x difference
-      addGrad(outRows[0], a, 1, 0); addGrad(outRows[0], b, -1, 0);
-      // second row: y difference
-      addGrad(outRows[1], a, 0, 1); addGrad(outRows[1], b, 0, -1);
-    }
-  },
-
-  // Horizontal: enforce same Y coordinate for the two joints
-  horizontal: {
-    rows: 1,
-    computeError: (params, positions) => {
-      const a = params.joints[0], b = params.joints[1];
-      const ay = positions[a*2 + 1], by = positions[b*2 + 1];
-      return ay - by;
-    },
-    computeJacobian: (params, positions, outRow) => {
-      const a = params.joints[0], b = params.joints[1];
-      addGrad(outRow, a, 0, 1); addGrad(outRow, b, 0, -1);
-    }
-  },
-
-  // Vertical: enforce same X coordinate for the two joints
-  vertical: {
-    rows: 1,
-    computeError: (params, positions) => {
-      const a = params.joints[0], b = params.joints[1];
-      const ax = positions[a*2 + 0], bx = positions[b*2 + 0];
-      return ax - bx;
-    },
-    computeJacobian: (params, positions, outRow) => {
-      const a = params.joints[0], b = params.joints[1];
-      addGrad(outRow, a, 1, 0); addGrad(outRow, b, -1, 0);
-    }
-  },
   // Midpoint: ensure joint[2] is midpoint of joint[0]-joint[1]
   // TASK 875, the ARC form (params.onArc; engine.js: joints [centre, start, end, point], params.dir = the arc's direction): the point IS the
   // arc's sweep midpoint M = #core/geometry.js arcMidpointFromChord (the centre + |start - centre| along the chord's normal on the arc's side),
@@ -473,70 +374,6 @@ export const Definitions = {
       const a = params.joints[0], b = params.joints[1], m = params.joints[2];
       addGrad(outRows[0], a, 0.5, 0); addGrad(outRows[0], b, 0.5, 0); addGrad(outRows[0], m, -1, 0);
       addGrad(outRows[1], a, 0, 0.5); addGrad(outRows[1], b, 0, 0.5); addGrad(outRows[1], m, 0, -1);
-    }
-  },
-
-  // Collinear: ensure subsequent joints lie on line defined by first two joints
-  // For joints [A,B,C,...] we produce (N-2) scalar perpendicular-distance rows: cross((B-A),(Ci-A)) / |B-A|
-  collinear: {
-    // NOTE: row-count varies per-constraint (handled by engine._assemble via special-case)
-    computeError: (params, positions) => {
-      const ji = params.joints || [];
-      if (!ji || ji.length < 3) return 0.0;
-      const ax = positions[ji[0]*2], ay = positions[ji[0]*2+1];
-      const bx = positions[ji[1]*2], by = positions[ji[1]*2+1];
-      const ux = bx - ax, uy = by - ay;
-      const denom = Math.hypot(ux, uy) || 1e-12;
-      const out = [];
-      for (let k = 2; k < ji.length; ++k) {
-        const cx = positions[ji[k]*2], cy = positions[ji[k]*2+1];
-        const wx = cx - ax, wy = cy - ay;
-        const cross = ux * wy - uy * wx;
-        out.push(cross / denom);
-      }
-      return out;
-    },
-    computeJacobian: (params, positions, outRows) => {
-      const ji = params.joints || [];
-      if (!ji || ji.length < 3) return;
-      const ax = positions[ji[0]*2], ay = positions[ji[0]*2+1];
-      const bx = positions[ji[1]*2], by = positions[ji[1]*2+1];
-      const ux = bx - ax, uy = by - ay;
-      const denom = Math.hypot(ux, uy) || 1e-12;
-      for (let r = 0; r < ji.length - 2; ++r) {
-        const ci = ji[2 + r];
-        // ∂error/∂Cx = -uy/denom ; ∂error/∂Cy = ux/denom
-        addGrad(outRows[r], ci, -uy / denom, ux / denom);
-        {
-          // the full derivative of r = (u x w)/|u| too: the baseline's own freedom is not hidden and the baseline can move
-          const cx = positions[ci*2], cy = positions[ci*2+1];
-          const wx = cx - ax, wy = cy - ay;
-          const rr = (ux * wy - uy * wx) / denom;
-          const dd = (dux, duy) => (dux * ux + duy * uy) / denom; // d|u|/d(var)
-          addGrad(outRows[r], ji[0], ((-wy + uy) - rr * dd(-1, 0)) / denom, ((-ux + wx) - rr * dd(0, -1)) / denom);
-          addGrad(outRows[r], ji[1], ((wy) - rr * dd(1, 0)) / denom, ((-wx) - rr * dd(0, 1)) / denom);
-        }
-      }
-    }
-  },
-  // Perpendicular: (B-A) dot (D-C) = 0, branch-locked (c.branch +-1, CM.lockPerpendicularBranch) to the turn it was made with:
-  // THE right-angle row (rightAngleRow above) of u = B - A and v = D - C.
-  perpendicular: {
-    rows: 1,
-    computeError: (params, positions) => {
-      const [a, b, c, d] = params.joints;
-      return rightAngleRow(positions[b*2] - positions[a*2], positions[b*2+1] - positions[a*2+1],
-        positions[d*2] - positions[c*2], positions[d*2+1] - positions[c*2+1], params.branch).r;
-    },
-    computeJacobian: (params, positions, outRow) => {
-      const [a, b, c, d] = params.joints;
-      const { gu, gv } = rightAngleRow(positions[b*2] - positions[a*2], positions[b*2+1] - positions[a*2+1],
-        positions[d*2] - positions[c*2], positions[d*2+1] - positions[c*2+1], params.branch);
-      // u = b - a, v = d - c (ACCUMULATE: the two lines may share a joint)
-      addGrad(outRow, a, -gu[0], -gu[1]);
-      addGrad(outRow, b,  gu[0],  gu[1]);
-      addGrad(outRow, c, -gv[0], -gv[1]);
-      addGrad(outRow, d,  gv[0],  gv[1]);
     }
   },
 
@@ -690,7 +527,7 @@ export const Definitions = {
     }
   },
 
-  // Angle: the angle dimension between two line segments, value in degrees, in its measured sector (angleRow above, task 553).
+  // Angle: the angle dimension between two line segments, value in degrees, in its measured sector (solver/angle-row.js angleRow, task 553).
   //
   // Near the answer the row is r = k (cross(u, v) · cos(t) − turn · dot(u, v) · sin(t)) = |u||v| sin(theta − alpha), t = value · π/180.
   // Special cases there:
@@ -838,8 +675,8 @@ export const Definitions = {
   },
 
   // TASK 1056: the rows of every constraint type DECLARED in #core/constraint-registry.js (its `solver` facet: rows, computeError,
-  // computeJacobian, and operands when the stored record names shapes): parallel (#core/parallel.js), polygon (#core/polygon.js). Written
-  // there once, never here.
+  // computeJacobian, and operands when the stored record names shapes): parallel (#core/parallel.js), polygon (#core/polygon.js); TASK 1059:
+  // perpendicular, collinear, horizontal, vertical, coincident. Written there once, never here.
   ...registryFacet('solver'),
 };
 

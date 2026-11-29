@@ -6,12 +6,12 @@ import { getGlyph, loadGlyphSheet } from '#ui/glyph-sheet.js';
 import { registryFacet } from '#core/constraint-registry.js'; // TASK 1056: a declared type's glyph id (its `glyph` facet)
 
 // The constraint type -> sheet glyph id, declared ONCE. `fixed` and `angle` have no glyph (a locked constraint is green
-// geometry, an angle is a dimension). TASK 1056: a type declared in #core/constraint-registry.js (parallel, polygon) gives its id there.
+// geometry, an angle is a dimension). TASK 1056: a type declared in #core/constraint-registry.js (parallel, polygon; TASK 1059: perpendicular,
+// collinear, horizontal, vertical, coincident) gives its id there.
 export const CONSTRAINT_GLYPH = {
-  horizontal: 'glyph-horizontal', vertical: 'glyph-vertical',
-  perpendicular: 'glyph-perpendicular', coincident: 'glyph-coincident', pointOnLine: 'glyph-coincident',
+  pointOnLine: 'glyph-coincident',
   sharedPointCoincident: 'glyph-coincident', // TASK 1041: Fusion's SharedPointCoincident (#core/shared-point.js) has the coincident's look
-  collinear: 'glyph-collinear', tangent: 'glyph-tangent', equal: 'glyph-equal', midpoint: 'glyph-midpoint',
+  tangent: 'glyph-tangent', equal: 'glyph-equal', midpoint: 'glyph-midpoint',
   concentric: 'glyph-concentric', symmetric: 'glyph-symmetric',
   offsetRelation: 'glyph-offset', // TASK 1046: Fusion's Offset constraint glyph (#core/offset.js OFFSET_RELATION), declared in the sheet
   ...registryFacet('glyph', (g) => g.id),

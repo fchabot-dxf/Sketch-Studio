@@ -1,5 +1,6 @@
 (async () => {
   const { ConstraintManager } = await import('#core/constraint-manager.js');
+  const { lockPerpendicularBranch } = await import('#core/perpendicular.js'); // TASK 1059: the perpendicular's own module (its prepare)
   const { createNewtonSolver } = await import('#core/solver/engine.js');
   const { Definitions } = await import('#core/solver/definitions.js');
   const assert = (cond, msg) => { if (!cond) throw new Error(msg || 'Assertion failed'); };
@@ -84,7 +85,7 @@
     state.shapes.push({ id: 's1', type: 'line', joints: ['a', 'b'] });
     state.shapes.push({ id: 's2', type: 'line', joints: ['c', 'd'] });
     const params = { shapes: ['s1', 's2'] };
-    ConstraintManager.lockPerpendicularBranch(state, params);
+    lockPerpendicularBranch(state, params);
     assert(params.branch === 1, `expected branch=+1, got ${params.branch}`);
   }
 
@@ -98,7 +99,7 @@
     state.shapes.push({ id: 's1', type: 'line', joints: ['a', 'b'] });
     state.shapes.push({ id: 's2', type: 'line', joints: ['c', 'd'] });
     const params = { shapes: ['s1', 's2'] };
-    ConstraintManager.lockPerpendicularBranch(state, params);
+    lockPerpendicularBranch(state, params);
     assert(params.branch === -1, `expected branch=-1, got ${params.branch}`);
   }
 
@@ -112,7 +113,7 @@
     state.shapes.push({ id: 's1', type: 'line', joints: ['a', 'b'] });
     state.shapes.push({ id: 's2', type: 'line', joints: ['c', 'd'] });
     const params = { shapes: ['s1', 's2'] };
-    ConstraintManager.lockPerpendicularBranch(state, params);
+    lockPerpendicularBranch(state, params);
     assert(params.branch == null, `expected branch unset for near-parallel, got ${params.branch}`);
   }
 

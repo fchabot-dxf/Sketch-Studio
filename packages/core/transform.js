@@ -19,7 +19,7 @@ import { measureResidual } from './constraint-verifier.js';
 import { snapshotSolverState, restoreSolverState } from './solver/engine.js';
 import { SolverConfig } from './solver-config.js';
 import { transformText } from './text.js'; // TASK 845: a text's baseline turns and its size scales with its group
-import { registryFacet } from './constraint-registry.js'; // TASK 1056: the declared constraint types' rows (their `transform` facet)
+import { registryFacet, constraintType } from './constraint-registry.js'; // TASK 1056: the declared constraint types' rows (their `transform` facet; TASK 1059: and `quarterTurn`)
 
 // THE effect of a rotate / a uniform scale on a constraint whose operands are ALL inside the group (design audit section 2.2, approved),
 // as data. Row key = effectKey(c).
@@ -31,14 +31,10 @@ import { registryFacet } from './constraint-registry.js'; // TASK 1056: the decl
 //           'scaleValue' a length value: its value is multiplied by the factor in the same undo step (a formula-valued one refuses: change
 //                       its parameter instead)
 //           'refuse'    the scale is refused with the reason
-// TASK 1056: a type declared in #core/constraint-registry.js (parallel, polygon) gives its row there (its `transform` facet), never here.
+// TASK 1056: a type declared in #core/constraint-registry.js (parallel, polygon, perpendicular, collinear, horizontal, vertical, coincident) gives its
+// row there (its `transform` facet), never here.
 export const TRANSFORM_EFFECT = Object.freeze({
-  coincident: { rotate: 'keep', scale: 'keep' },
   pointOnLine: { rotate: 'keep', scale: 'keep' },
-  horizontal: { rotate: 'swapAt90', scale: 'keep' },
-  vertical: { rotate: 'swapAt90', scale: 'keep' },
-  perpendicular: { rotate: 'keep', scale: 'keep' },
-  collinear: { rotate: 'keep', scale: 'keep' },
   tangent: { rotate: 'keep', scale: 'keep' },
   equal: { rotate: 'keep', scale: 'keep' },
   midpoint: { rotate: 'keep', scale: 'keep' },
@@ -188,8 +184,8 @@ export function transformConfirmText(state, plan) {
 export function applyGroupTransform(state, plan, op, { removals = true } = {}) {
   transformShapes(state, plan.shapeIds, op);
   for (const c of plan.swaps) {
-    if (c.type === T.HORIZONTAL) c.type = T.VERTICAL;
-    else if (c.type === T.VERTICAL) c.type = T.HORIZONTAL;
+    const declared = constraintType(c.type); // TASK 1059: the type a quarter turn makes it (#core/constraint-registry.js quarterTurn: H <-> V)
+    if (declared && declared.quarterTurn) c.type = declared.quarterTurn;
     else if (c.dimMode === 'horizontal' || c.dimMode === 'vertical') {
       c.dimMode = c.dimMode === 'horizontal' ? 'vertical' : 'horizontal';
       delete c.dimSign; delete c.dimSignMode; // the engine locks the side again from the turned geometry at the next solve (engine.js)

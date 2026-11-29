@@ -12,6 +12,7 @@
 
 import { inActiveSketch } from './sketch-model.js';
 import { CONSTRAINT_TYPES } from './constants.js';
+import { constraintType } from './constraint-registry.js'; // TASK 1059: a constraint stored on a line's two ends (its `lineEnds` facet)
 import { arcStructuralConstraints } from './shapes.js';
 import { applySnapConstraint, onShapeSnap, SNAP_JOIN } from './snap-constraints.js';
 import { curveGeom, curveParamAt, curvePointAt, curveCuts, heldJointsOn, boundsAround, inPiece, sameU } from './curve-cuts.js';
@@ -19,12 +20,13 @@ import { curveGeom, curveParamAt, curvePointAt, curveCuts, heldJointsOn, boundsA
 /**
  * Rebind any Horizontal / Vertical constraints on `pair = [aId, bId]` onto each surviving segment
  * in `pieces` (updating the existing constraint in place for `pieces[0]`, copying onto any rest).
- * Shared by breakShape (#core/break.js) and trimShape (#core/trim.js).
+ * Shared by breakShape (#core/break.js) and trimShape (#core/trim.js). TASK 1059: the constraints stored on a line's two ends are declared by
+ * their type (#core/constraint-registry.js lineEnds).
  */
 export function transferOrientationConstraints(state, pair, pieces) {
   if (!state || !Array.isArray(state.constraints) || !pieces.length) return;
   const onPair = (c) => Array.isArray(c.joints) && c.joints.length === 2 && pair.every((j) => c.joints.includes(j));
-  for (const c of state.constraints.filter((x) => x && (x.type === CONSTRAINT_TYPES.HORIZONTAL || x.type === CONSTRAINT_TYPES.VERTICAL) && onPair(x))) {
+  for (const c of state.constraints.filter((x) => x && (constraintType(x.type) || {}).lineEnds === true && onPair(x))) {
     c.joints = pieces[0].slice();
     for (const piece of pieces.slice(1)) state.constraints.push({ ...c, joints: piece.slice() });
   }

@@ -8,7 +8,7 @@ import { measureResidual, measureShapeSizes, findCollapsedShape, withIndefiniteA
 import { isPointLineDistance, arcSweepMidpoint } from './geometry.js';
 import { snapshotSolverState, restoreSolverState } from './solver/engine.js';
 import { placeForCreation as placeByTable, constraintOperands } from './creation-placement.js';
-import { constraintType, registryTypesWith } from './constraint-registry.js'; // TASK 1056: the declared constraint types (parallel, polygon)
+import { constraintType, registryTypesWith } from './constraint-registry.js'; // TASK 1056: the declared constraint types (#core/constraint-registry.js)
 import { symmetricImpossible, SYMMETRIC_FIXED_REASON } from './symmetric.js';
 import { curveRefusal } from './curve-kinds.js'; // TASK 762: a point held on a curve kind that cannot hold one
 import { textConstraintRefusal } from './text.js'; // TASK 845: only a text's anchor point takes a constraint
@@ -42,8 +42,6 @@ export function announceOverConstrained() { notify(OVER_CONSTRAINED_TEXT, 'overc
 // Structural constraint types — cannot be driven, must be rejected on conflict (TASK 1056: and every declared type whose entry says so,
 // #core/constraint-registry.js structural)
 const STRUCTURAL_TYPES = new Set([
-    CONSTRAINT_TYPES.COINCIDENT, CONSTRAINT_TYPES.HORIZONTAL, CONSTRAINT_TYPES.VERTICAL,
-    CONSTRAINT_TYPES.PERPENDICULAR, CONSTRAINT_TYPES.COLLINEAR,
     CONSTRAINT_TYPES.TANGENT, CONSTRAINT_TYPES.POINT_ON_LINE, CONSTRAINT_TYPES.EQUAL,
     CONSTRAINT_TYPES.MIDPOINT, CONSTRAINT_TYPES.SYMMETRIC,
     ...registryTypesWith('structural')
@@ -69,35 +67,6 @@ export class ConstraintManager {
 
         return { ok: true };
     }
-    // Which axis a line currently lies on, geometrically: 'H' (~0/180°), 'V' (~90°), or null (angled).
-    static _lineGeometricAxis(state, sid, tolDeg = 1.5) {
-        const sh = state.shapes && state.shapes.find(x => x.id === sid);
-        if (!sh || !Array.isArray(sh.joints) || sh.joints.length < 2) return null;
-        const a = state.joints.get(sh.joints[0]), b = state.joints.get(sh.joints[1]);
-        if (!a || !b) return null;
-        const dx = b.x - a.x, dy = b.y - a.y;
-        if (Math.hypot(dx, dy) < 1e-9) return null;
-        const deg = Math.abs(Math.atan2(dy, dx) * 180 / Math.PI); // 0..180
-        if (Math.min(deg, Math.abs(deg - 180)) <= tolDeg) return 'H';
-        if (Math.abs(deg - 90) <= tolDeg) return 'V';
-        return null;
-    }
-    // Axis of a line: prefer a V/H CONSTRAINT signal, fall back to current geometry. 'V' | 'H' | null.
-    static _lineAxis(state, sid) {
-        const sh = state.shapes && state.shapes.find(x => x.id === sid);
-        if (sh && Array.isArray(sh.joints) && sh.joints.length >= 2) {
-            const [a, b] = sh.joints;
-            for (const c of state.constraints) {
-                if (!c.joints || c.joints.length < 2) continue;
-                const match = (c.joints[0] === a && c.joints[1] === b) || (c.joints[0] === b && c.joints[1] === a);
-                if (!match) continue;
-                if (c.type === CONSTRAINT_TYPES.VERTICAL) return 'V';
-                if (c.type === CONSTRAINT_TYPES.HORIZONTAL) return 'H';
-            }
-        }
-        return this._lineGeometricAxis(state, sid);
-    }
-
     // True if EVERY joint a constraint touches (directly via joints, or via its shapes/shape/line/circle)
     // is fixed (or the anchored origin) — i.e. the constraint has NO degrees of freedom to satisfy it, so
     // an unsatisfied one is genuinely infeasible (vs merely slow / not-yet-assembled).
@@ -178,9 +147,15 @@ export class ConstraintManager {
         const normalized = this.normalizeParams(type, params);
 
         // TASK 1056: a declared type prepares its new constraint itself (#core/constraint-registry.js prepare: a PARALLEL turns an anti-parallel
-        // second line round, so the solver never flips it)
+        // second line round, so the solver never flips it; TASK 1059: a PERPENDICULAR locks its branch, a COLLINEAR of a horizontal and a vertical
+        // line is refused). A returned reason refuses it: it would over-constrain the sketch (the over-constrained notice; nothing is added).
         const declared = constraintType(type);
-        if (declared && declared.prepare) declared.prepare(state, normalized);
+        const refusal = declared && declared.prepare ? declared.prepare(state, normalized) : null;
+        if (refusal) {
+            announceOverConstrained();
+            dbg.warn('constraints', `[ConstraintManager] ${type} refused: ${refusal}`);
+            return null;
+        }
 
         // ANGLE: the solver's angle is the SIGNED counter-clockwise angle from line 1 to line 2, while a dimension measures the
         // unsigned interior angle. Store the pair in the order whose signed angle is the measured one, so the stored value is
@@ -188,28 +163,6 @@ export class ConstraintManager {
         // (A caller that names the measured sector (task 553) has named it for ITS pair order: that order is kept.)
         if (type === CONSTRAINT_TYPES.ANGLE && normalized.shapes && normalized.shapes.length === 2 && !normalized.sector) {
             this.orderAnglePairCCW(state, normalized.shapes);
-        }
-
-        // COLLINEAR: which line gives way is the creation placement's (placeForCreation, the who-moves table of task 525).
-        if (type === CONSTRAINT_TYPES.COLLINEAR && normalized.shapes && normalized.shapes.length === 2) {
-            // Two axis-aligned lines on DIFFERENT axes (one vertical, one horizontal) are perpendicular —
-            // making them collinear would force one off its axis. REFUSE up-front (clean pre-add reject):
-            // don't add, leave the geometry untouched, just tell the user.
-            const axA = this._lineAxis(state, normalized.shapes[0]);
-            const axB = this._lineAxis(state, normalized.shapes[1]);
-            if (axA && axB && axA !== axB) {
-                announceOverConstrained();
-                dbg.warn('constraints', `[ConstraintManager] collinear refused: perpendicular axis-aligned lines (${axA} vs ${axB})`);
-                return null;
-            }
-        }
-
-        // Branch lock: PERPENDICULAR records the chosen handedness (+1 / -1) so
-        // the solver can't rotate one line through 180° mid-drag and snap the
-        // sketch inside-out. Skip when geometry is too close to parallel — the
-        // branch is undefined there and the user can re-add once it's clearer.
-        if (type === CONSTRAINT_TYPES.PERPENDICULAR && normalized.shapes && normalized.shapes.length === 2 && normalized.branch == null) {
-            this.lockPerpendicularBranch(state, normalized);
         }
 
         // Branch lock: a TANGENT between two circles / arcs keeps the side they are on (Fusion): chosen ONCE here from the current geometry
@@ -337,16 +290,9 @@ export class ConstraintManager {
         for (let i = state.constraints.length - 1; i >= 0; i--) {
             const c = state.constraints[i];
             if (c.type !== type) continue;
-            // Heuristic match: compare keys (TASK 1056: a declared type by its entry's duplicate test, #core/constraint-registry.js same)
+            // Heuristic match: compare keys (TASK 1056: a declared type by its entry's test, #core/constraint-registry.js justAdded, else same)
             if (declared) {
-                if (declared.same(c, normalized)) { created = c; break; }
-            } else if (type === CONSTRAINT_TYPES.HORIZONTAL || type === CONSTRAINT_TYPES.VERTICAL || type === CONSTRAINT_TYPES.COINCIDENT) {
-                const cSet = new Set(c.joints || []);
-                if ((normalized.joints || []).every(j => cSet.has(j))) { created = c; break; }
-            } else if (type === CONSTRAINT_TYPES.PERPENDICULAR) {
-                const [a, b] = c.shapes || [];
-                const [x, y] = normalized.shapes || [];
-                if ((a === x && b === y) || (a === y && b === x)) { created = c; break; }
+                if ((declared.justAdded || declared.same)(c, normalized)) { created = c; break; }
             } else {
                 created = c; break;
             }
@@ -656,11 +602,6 @@ export class ConstraintManager {
         const declared = constraintType(type);
         if (declared) return declared.label;
         const names = {
-            [CONSTRAINT_TYPES.COINCIDENT]: 'Coincident',
-            [CONSTRAINT_TYPES.HORIZONTAL]: 'Horizontal',
-            [CONSTRAINT_TYPES.VERTICAL]: 'Vertical',
-            [CONSTRAINT_TYPES.PERPENDICULAR]: 'Perpendicular',
-            [CONSTRAINT_TYPES.COLLINEAR]: 'Collinear',
             [CONSTRAINT_TYPES.TANGENT]: 'Tangent',
             [CONSTRAINT_TYPES.POINT_ON_LINE]: 'Point on Line',
             [CONSTRAINT_TYPES.EQUAL]: 'Equal',
@@ -1116,12 +1057,6 @@ export class ConstraintManager {
         const declared = constraintType(type);
         if (declared) return declared.validate ? declared.validate(params) : false;
         switch (type) {
-            case CONSTRAINT_TYPES.HORIZONTAL:
-            case CONSTRAINT_TYPES.VERTICAL:
-            case CONSTRAINT_TYPES.COINCIDENT:
-                return params.joints && Array.isArray(params.joints) && params.joints.length >= 2;
-            case CONSTRAINT_TYPES.PERPENDICULAR:
-                return params.shapes && Array.isArray(params.shapes) && params.shapes.length === 2;
             case CONSTRAINT_TYPES.POINT_ON_LINE:
                 return !!(params.joint && params.shape);
             case CONSTRAINT_TYPES.DISTANCE:
@@ -1129,10 +1064,6 @@ export class ConstraintManager {
                 return (params.joints && (params.joints.length === 2 || params.joints.length === 3))
                     || (params.isRadius && params.shape)
                     || (params.shapes && Array.isArray(params.shapes) && params.shapes.length === 2);
-            case CONSTRAINT_TYPES.COLLINEAR:
-                // Shape-pair (2 lines) or joint-based (3+ joints)
-                return (params.shapes && Array.isArray(params.shapes) && params.shapes.length >= 2)
-                    || (params.joints && params.joints.length >= 3);
             case CONSTRAINT_TYPES.TANGENT:
                 // Line+circle OR shapes pair (circle+circle, line+circle)
                 return !!(params.line && params.circle)
@@ -1154,34 +1085,6 @@ export class ConstraintManager {
                 return params.shapes && Array.isArray(params.shapes) && params.shapes.length === 2 && typeof params.value === 'number';
             default:
                 return false;
-        }
-    }
-
-    // Auto-detect and store the handedness sign for perpendicular constraints.
-    // Branch is +1 if line2 is rotated CCW from line1 (cross > 0), -1 otherwise.
-    // Skipped when lines are nearly parallel: branch is undefined there.
-    static lockPerpendicularBranch(state, normalized) {
-        try {
-            const s1 = state.shapes.find(s => s.id === normalized.shapes[0]);
-            const s2 = state.shapes.find(s => s.id === normalized.shapes[1]);
-            if (!s1 || !s2 || s1.type !== 'line' || s2.type !== 'line') return;
-            if (!s1.joints || s1.joints.length < 2 || !s2.joints || s2.joints.length < 2) return;
-            const a = state.joints.get(s1.joints[0]);
-            const b = state.joints.get(s1.joints[1]);
-            const c = state.joints.get(s2.joints[0]);
-            const d = state.joints.get(s2.joints[1]);
-            if (!a || !b || !c || !d) return;
-            const ux = b.x - a.x, uy = b.y - a.y;
-            const vx = d.x - c.x, vy = d.y - c.y;
-            const lenU = Math.hypot(ux, uy), lenV = Math.hypot(vx, vy);
-            if (lenU < 1e-9 || lenV < 1e-9) return;
-            const cross = ux * vy - uy * vx;
-            // Skip near-parallel: |sin θ| < ~0.1 means the branch is ambiguous.
-            if (Math.abs(cross) < 0.1 * lenU * lenV) return;
-            normalized.branch = cross >= 0 ? 1 : -1;
-            dbg.log('constraints', '[ConstraintManager] perpendicular branch locked:', normalized.branch);
-        } catch (e) {
-            dbg.warn('constraints', '[ConstraintManager] lockPerpendicularBranch error:', e);
         }
     }
 

@@ -313,6 +313,14 @@ export const DISTANCE_TYPE = Object.freeze({
     delete c.dimSign; delete c.dimSignMode; // the engine locks the side again from the turned geometry at the next solve (ownOperands)
   },
   jointPairs: { 2: [[0, 1]], 3: [[1, 2]] },  // a length / a centre-rim radius [a, b]; a point-to-line [p, a, b]
+  // TASK 1065: the segment its joints name: a joint pair's [a, b]; a point-to-line's line [a, b] and its point p. It goes when that line is
+  // deleted (delete-manager.js), it binds that line (or, a pair no one line holds, the two points only) and its Design panel row names the
+  // point, then the line (#ui/geometry-labels.js)
+  segmentOf: (c) => (!Array.isArray(c.joints) ? null : c.joints.length === 2 ? { ends: [c.joints[0], c.joints[1]] }
+    : c.joints.length === 3 ? { ends: [c.joints[1], c.joints[2]], point: c.joints[0] } : null),
+  // TASK 1065: its joints MEASURE a length (a joint pair, a point-to-line): a filleted corner of it stays the sharp corner V (fillet.js), V and
+  // its other joints stay while it holds them (delete-manager.js); a radius (isRadius) is no such measure (both readers skip it)
+  measuresJoints: (c) => Array.isArray(c.joints) && c.joints.length >= 2,
 
   dimension: {
     kind: 'length',
@@ -323,6 +331,14 @@ export const DISTANCE_TYPE = Object.freeze({
     driven: true,
     // a DRIVING one on a quantity another driving distance already holds comes in as a reference (one driving dimension per edge)
     heldBy: edgeHasDrivingDistance,
+    // TASK 1065: a DRIVING one sets a size on purpose (its joint pair's length, its shape's radius): the collapse rule never judges that size
+    // collapsed (#core/constraint-verifier.js findCollapsedShape)
+    setsSize: true,
+    // TASK 1065: its label (#core/dim-label.js, the renderer): on its dimension line ('linear'; a radius record, isRadius, is polar about its
+    // centre: a form, read first); a new one with no placement of its own takes the default placement, which knows its labels
+    // (defaultPlacement); its joint-pair form takes its MODE from where the label is while placing and comes in as a reference on a pair a
+    // driving one of the same mode already holds (pairMode)
+    label: { frame: 'linear', defaultPlacement: true, pairMode: true },
     // what it measures now, { value } (#core/constraint-verifier.js measureDimension; the Driving toggle takes it): an axis resolved in the scene
     measured: (c, joints, shapes) => {
       if (constraintReferencesAxis(c)) { joints = sceneJoints(joints); shapes = sceneShapes(shapes); }

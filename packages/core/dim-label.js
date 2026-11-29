@@ -5,12 +5,14 @@
 //   - Angle: polar frame about line intersection with (offset, labelAngle).
 // Dragging or projecting a legacy free `labelPos` maps world XY -> those parameters so the line / arc / leader follows.
 
-import { CONSTRAINT_TYPES } from './constants.js';
 import { getDist, getLineIntersection, isPointLineDistance, arcSweepInfo, angleInArcSweep } from './geometry.js';
 import { angleSectorUnderLabel } from './angle-sector.js';
 import { sceneJoints, sceneShapes } from './reference-lines.js';
-import { offsetDimensionEnds } from './offset.js';
 import { SolverConfig } from './solver-config.js';
+import { dimensionOf } from './constraint-registry.js'; // TASK 1065: the dimension's label facets (#core/constraint-registry.js dimension.label)
+
+/** TASK 1065: the label facets of dimension `c` (its type's dimension.label: frame, ends, defaultPlacement, pairMode), or null: the ONE reader. */
+export const labelOf = (c) => { const d = dimensionOf(c); return d && d.label ? d.label : null; };
 
 function projectFoot(pt, a, b) {
   const dx = b.x - a.x, dy = b.y - a.y, det = dx * dx + dy * dy;
@@ -27,7 +29,8 @@ export function resolveDimEndpoints(c, joints, shapes) {
   const opJoints = sceneJoints(joints);
   const opShapes = sceneShapes(shapes);
   let j1 = null, j2 = null;
-  if (c.type === CONSTRAINT_TYPES.OFFSET) return offsetDimensionEnds(c, opJoints, opShapes); // task 650: source piece -> its offset
+  const label = labelOf(c);
+  if (label && label.ends) return label.ends(c, opJoints, opShapes); // task 650: an offset's source piece -> its offset (TASK 1065: its label.ends)
   if (c.isRadius && c.shape) {
     const shape = opShapes.find((s) => s.id === c.shape);
     if (shape && shape.joints && shape.joints.length >= 1) j1 = opJoints.get(shape.joints[0]) || null;
@@ -143,7 +146,8 @@ export function projectDimLabel(c, pos, joints, shapes) {
     delete c.labelPos;
     return true;
   }
-  if (c.type === CONSTRAINT_TYPES.ANGLE) {
+  const frame = (labelOf(c) || {}).frame; // TASK 1065: the label frame its type declares (a radius, above, is a record form)
+  if (frame === 'angular') {
     const int = angleVertex(c, joints, shapes);
     if (!int) return false;
     const { offset, labelAngle } = polarPointToParams(int, pos);
@@ -152,7 +156,7 @@ export function projectDimLabel(c, pos, joints, shapes) {
     delete c.labelPos;
     return true;
   }
-  if (c.type === CONSTRAINT_TYPES.DISTANCE || c.type === CONSTRAINT_TYPES.OFFSET) {
+  if (frame === 'linear') {
     const { j1, j2 } = resolveDimEndpoints(c, joints, shapes);
     if (!j1 || !j2) return false;
     const frame = linearDimFrame(c, j1, j2);
@@ -217,13 +221,14 @@ export function placeRadiusLabel(c, center, w) {
 }
 
 export function updateConstraintOffset(state, c, w) {
+    const label = labelOf(c) || {}; // TASK 1065: its frame, and whether its ends are its own (#core/constraint-registry.js dimension.label)
     if (c.isRadius) {
         const shape = state.shapes ? sceneShapes(state.shapes).find(s => s.id === c.shape) : null;
         const center = (shape && shape.joints && shape.joints[0]) ? sceneJoints(state.joints).get(shape.joints[0]) : null;
         if (center) {
             placeRadiusLabel(c, center, w);
         }
-    } else if (c.type === CONSTRAINT_TYPES.ANGLE && c.shapes && c.shapes.length === 2) {
+    } else if (label.frame === 'angular' && c.shapes && c.shapes.length === 2) {
         if (!c.__placing) {
             projectDimLabel(c, w, state.joints, state.shapes);
             return;
@@ -252,20 +257,8 @@ export function updateConstraintOffset(state, c, w) {
                 }
             }
         }
-    } else if ((c.type === CONSTRAINT_TYPES.DISTANCE && c.shapes && c.shapes.length === 2) || c.type === CONSTRAINT_TYPES.OFFSET) {
-        if (!c.__placing) {
-            projectDimLabel(c, w, state.joints, state.shapes);
-            return;
-        }
-        const { j1, j2 } = resolveDimEndpoints(c, state.joints, state.shapes);
-        if (j1 && j2) {
-            const frame = linearDimFrame(c, j1, j2);
-            c.offset = linearPointToParams(frame, w).offset;
-            delete c.labelSlide;
-            delete c.labelPos;
-            c.glyphPos = linearParamsToPoint(frame, c.offset, 0);
-        }
-    } else if (isPointLineDistance(c)) {
+    } else if ((label.frame === 'linear' && (label.ends || (c.shapes && c.shapes.length === 2))) || isPointLineDistance(c)) {
+        // a linear dimension whose ends are its own (an offset), between two lines, or from a point to a line: the label sets its offset only
         if (!c.__placing) {
             projectDimLabel(c, w, state.joints, state.shapes);
             return;
@@ -290,7 +283,7 @@ export function updateConstraintOffset(state, c, w) {
                 // Check for an existing same-mode DRIVING dim on THIS edge (same joint-pair).
                 const hasConflict = state.constraints.some(oc =>
                     oc !== c &&
-                    oc.type === CONSTRAINT_TYPES.DISTANCE &&
+                    (labelOf(oc) || {}).pairMode === true &&
                     !oc.isDriven && !oc.driven &&
                     oc.joints && oc.joints.length >= 2 &&
                     ((oc.joints[0] === c.joints[0] && oc.joints[1] === c.joints[1]) || (oc.joints[0] === c.joints[1] && oc.joints[1] === c.joints[0])) &&
@@ -338,7 +331,7 @@ const centreOf = (shape, joints) => (shape && shape.joints && shape.joints[0] ? 
 /** where an existing dimension's label sits (a point), or null when it has none that is known here */
 function labelPointOf(c, joints, shapes) {
   if (c.glyphPos && Number.isFinite(c.glyphPos.x)) return { x: c.glyphPos.x, y: c.glyphPos.y };
-  if (c.type !== CONSTRAINT_TYPES.DISTANCE) return null;
+  if (!(labelOf(c) || {}).defaultPlacement) return null;
   const { j1, j2 } = resolveDimEndpoints(c, joints, shapes);
   if (!j1) return null;
   const off = Number.isFinite(c.offset) ? c.offset : (SolverConfig.DIMENSION_OFFSET || 30);
@@ -376,7 +369,7 @@ const clearOfShapes = (points, shapes, joints, except) => points.every((p) => sh
  * { offset, labelAngle } for a circle's diameter, { offset } for a linear one, null for any other kind (it keeps the renderer's default).
  */
 export function defaultLabelPlacement(c, state) {
-  if (!c || c.type !== CONSTRAINT_TYPES.DISTANCE || !state || !state.joints || !Array.isArray(state.shapes)) return null;
+  if (!c || !(labelOf(c) || {}).defaultPlacement || !state || !state.joints || !Array.isArray(state.shapes)) return null;
   const others = (state.constraints || []).map((k) => (k === c ? null : labelPointOf(k, state.joints, state.shapes))).filter(Boolean);
   const clearOfLabels = (p) => others.every((q) => getDist(p, q) >= LABEL_GAP);
   if (c.isRadius && c.shape) {
@@ -385,7 +378,7 @@ export function defaultLabelPlacement(c, state) {
     if (!centre || !(shape.radius > 0)) return null;
     const offset = shape.radius + RIM_GAP;
     // concentric circles stagger their ANGLE: a label keeps SAME_CENTRE_ANGLE away from the angle of every diameter label already round this centre
-    const roundCentre = state.constraints.filter((k) => k !== c && k.type === CONSTRAINT_TYPES.DISTANCE && k.isRadius && k.shape).map((k) => {
+    const roundCentre = state.constraints.filter((k) => k !== c && (labelOf(k) || {}).defaultPlacement && k.isRadius && k.shape).map((k) => {
       const s = state.shapes.find((x) => x.id === k.shape), o = s && s.type === 'circle' ? centreOf(s, state.joints) : null;
       return o && getDist(o, centre) < 1e-6 ? (Number.isFinite(k.labelAngle) ? k.labelAngle : 0) : null;
     }).filter((a) => a !== null);

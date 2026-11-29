@@ -60,6 +60,12 @@ export const KNOWN = {
     diagnosis: 'task 1038: since the shared-end tangent row (definitions.js sharedEndTangent, BUG-381) our nullity drops by 1, exactly as the finite-difference Jacobian of our rows does; the r 20 arcs agree with PlaneGCS (-1), only the nearly flat r 5000 ones differ, PlaneGCS printing "1 redundants". Before task 1038 ours said 0 too, for the wrong reason (the zero row of N-F7).',
     task: 'none in our solver (an oracle tolerance on nearly flat arcs); re-check if the oracle changes',
   },
+  'EA-12': {
+    severity: 'LOW',
+    title: 'A DRIVING chord / centre-to-end dimension (aligned or horizontal) on the radius-dimensioned half circle s180cw: our DOF count and PlaneGCS say it holds 1 (-1), the finite-difference count says 0',
+    diagnosis: 'task 1067 (the placement judges the rank test in the mode its label settles in): the arc tool nudges an exact half turn by 1e-6 (arc-tool.js centreArcEnd: `a += 1e-6`), so the chord is tilted by sin 1e-6 and its row is independent of the radius rows by exactly that much; the rank test (solver/engine.js _rowsRaiseRank, REL 1e-6 of the row norm) measured `RANKDBG {"n0":1.4142135623730951,"nrm":0.0000014142135628217505,"rel":0.0000010000000003172473}` (.evidence/1067), i.e. 3e-10 above its threshold: independent, so the dimension drives. That independent part is about 40 x the solver noise, and PlaneGCS agrees (-1); the finite-difference count (lib.js fdJacobian: row-normalised pivot 1e-6) is coarser and drops it. The cell sits ON the threshold (the nudge equals REL): any verdict is rounding. Before task 1067 the birth rank test (the mode read as aligned) made it a reference.',
+    task: 'none (the advisor ruling, task 1067: driving is defensible, no tolerance and no nudge change); re-check if the nudge or REL changes',
+  },
   // EA-10 (an arc picked from anywhere on its circle) FIXED in task 550: snap-detection.js hits an arc only on its drawn sweep (arcSweepInfo);
   // tests/extreme-arcs.test.js asserts it with ui10().
 };
@@ -83,6 +89,7 @@ function idOf(issue, c) {
   if ((base === 'accepted-conflict' || base === 'nullity!=oracle') && c.state === 'locked' && /^(hv-|coincident-own)/.test(c.row)) return 'EA-9';
   if (base === 'nullity!=oracle' && c.row === 'collinear-chord' && c.state === 'shared') return 'F5';
   if (base === 'nullity!=oracle' && c.row === 'tangent-arc' && c.state === 'shared' && c.delta === c.fdDelta) return 'EA-11';
+  if (base === 'nullity!=fd' && c.variant === 's180cw' && c.state === 'dimmed' && /^dim-(h-)?(chord|centre-end)$/.test(c.row) && c.delta === c.oracleDelta) return 'EA-12';
   return null;
 }
 // { v: 'PASS' | 'N/A' | 'NA-BUILD' | 'EA-1+EA-2' ... | 'UNCLASSIFIED', ids: [...] }
@@ -112,6 +119,7 @@ export const REPRO_CELL = {
   'EA-6': ['r0.5s30cw', 'perpendicular-chord', 'sep'],
   'EA-7': ['r0.5s0.1cw', 'collinear-chord', 'sep'],
   'EA-9': ['s0.1cw', 'hv-start-end', 'locked'],
+  'EA-12': ['s180cw', 'dim-h-chord', 'dimmed'],
 };
 export async function repro(id) {
   const [v, r, s] = REPRO_CELL[id];

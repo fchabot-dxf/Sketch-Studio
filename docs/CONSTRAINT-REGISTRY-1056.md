@@ -1257,7 +1257,13 @@ Found, not fixed (reported): none new. `patternSpacing` is exported but read onl
 
 ### 12d. What is left of 2e
 
-- the Dimension tool's "already has one" tests (11c's difference), after the owner's ruling on the advisor's Fusion measurement.
+- ~~the Dimension tool's "already has one" tests (11c's difference)~~: done in task 1067 (BUG-610): `dimension.heldBy` returns the DRIVING
+  dimension that holds the quantity (same operands + same form / mode; Fusion measured: a reference never blocks, another orientation is
+  another dimension), the angle has one too, and the tool reads it (a selected pair in the mode its label takes, a radius, two lines); the
+  guard's KEEP: the tool 13 -> 11, angle.js 3 -> 4. On the advisor's rulings (round 2): a held dimension of any kind is REFUSED (the
+  notice, no undo step), at its pick or, when a label decides its mode (a pair, a line's length, a radius preview), at its drop;
+  #core/dim-label.js reads heldBy (its `hasConflict` copy gone) and re-runs the rank test in the mode under the pointer (BUG-611); the rank
+  test lives in the leaf #core/dimension-determined.js (re-exported from dimension-seams.js).
 - stays for 2f as planned: creation placement (its dim-* groups, hold classes, the radius / point-to-line / offset givers of editGiver), the math
   pre-check's distance / angle cases, the status heuristic and the debug overlay's DOF whiskers, CONSTRAINT_COLORS, one dimension drawing for the
   canvas and the template preview (an owner ruling), and `window.__dimEditHandler` (11c, the owner's call).

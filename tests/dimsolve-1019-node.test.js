@@ -12,6 +12,7 @@ import SettingsManager from '#core/settings-manager.js';
 import { resetDimensionState } from '#ui/input-handlers/dimension-tool.js';
 import { serializeDocument, deserializeDocument } from '#core/document.js';
 import { isPointLineDistance } from '#core/geometry.js';
+import { toggleDriving } from '#core/dimension-seams.js';
 
 SettingsManager.set('GRID_MAGNETISM', 0.001, { persist: 'none' });
 
@@ -122,7 +123,9 @@ await test('R1-04c: a dimension the sketch already determines is still born a re
 });
 
 // a line from the origin, its length dimensioned 80 with the Dimension tool, then a second length dimension on it: the reference (80)
-// (docs/DESIGN-RUN-AUDIT-1017.md E-01)
+// (docs/DESIGN-RUN-AUDIT-1017.md E-01). TASK 1067 (Fusion): a second dimension of the same mode on an edge a DRIVING one holds is REFUSED,
+// so the reference is the FIRST one made a reference (the Driving toggle) and the second one, the driving one, is placed beside it
+const newestPair = () => pointPair('j_origin', 'b').filter((c) => !driven(c));
 async function lineWithReference() {
   await openDesign(makeDoc({ b: [70, 0] }, [{ id: 'L', type: 'line', joints: ['j_origin', 'b'] }]), { centre: { x: 40, y: -20 }, w: 140 });
   app.tool('dim');
@@ -130,9 +133,12 @@ async function lineWithReference() {
   await moveW(35, -18);
   await clickW(35, -18);
   await typeEnter('80');
+  assert.equal(toggleDriving(app.state, newestPair()[0]).refused, false, 'the first length made a reference');
+  app.frames();
   await clickW(40, 0);
   await moveW(40, -30);
   await clickW(40, -34);
+  await typeEnter('80');
   await quiet(() => app.esc()); app.frames();
   const pair = pointPair('j_origin', 'b');
   assert.equal(pair.length, 2, 'two length dimensions on the line');
@@ -144,7 +150,7 @@ await test('R2-02a: Undo then Redo keeps the reference dimension', async () => {
   await lineWithReference();
   const before = pairShape();
   await quiet(() => app.undo()); app.frames();
-  assert.equal(pointPair('j_origin', 'b').length, 1, 'undo takes the reference away');
+  assert.equal(pointPair('j_origin', 'b').length, 1, 'undo takes the newest (driving) one away, the reference stays');
   await quiet(() => app.redo()); app.frames();
   assert.deepEqual(pairShape(), before, 'redo brings it back exactly');
 });
@@ -170,10 +176,13 @@ await test('R2-02c: save + reload keeps the reference dimension', async () => {
 // E-01b: a SECOND reference length on the same line (the probe's third dimension): undo + redo and save + reload bring all three back
 await test('R2-02d: a second reference on the same edge survives Undo + Redo and save + reload', async () => {
   await lineWithReference();
+  assert.equal(toggleDriving(app.state, newestPair()[0]).refused, false, 'the driving length made a reference too');
+  app.frames();
   app.tool('dim');
   await clickW(40, 0);
   await moveW(40, -44);
   await clickW(40, -48);
+  await typeEnter('80');
   await quiet(() => app.esc()); app.frames();
   const before = pairShape();
   assert.equal(before.length, 3, 'three length dimensions: ' + before.join(' '));

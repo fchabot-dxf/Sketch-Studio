@@ -82,6 +82,9 @@ export const ANGLE_TYPE = Object.freeze({
     if (c.shapes && params.shapes) {
       const [a,b] = c.shapes; const [x,y] = params.shapes;
       if ((a===x && b===y) || (a===y && b===x)) {
+        // TASK 1067: a record duplicates a new one only when both drive or both are references (a REFERENCE never blocks a new DRIVING
+        // one: the dimension rule, dimension.heldBy below)
+        if (!!(c.isDriven || c.driven) !== !!(params.isDriven || params.driven)) return false;
         dbg.log('constraints', '[hasConstraint] Duplicate found (angle/equal):', c, 'vs params:', params);
         return true;
       }
@@ -170,6 +173,11 @@ export const ANGLE_TYPE = Object.freeze({
     // are refused, 190 / 270 / 360 accepted)
     valueRefusal: (v) => (!(v > 0) ? 'an angle must be more than 0 degrees' : !(v <= 360) ? 'an angle must be at most 360 degrees' : null),
     driven: true,
+    // TASK 1067: the DRIVING angle that already holds the angle of these two lines, or null (Fusion's rule for a distance, applied to an angle:
+    // the same dimension, driving, blocks a new one; a reference never does; its sector is not another dimension)
+    heldBy: (state, params) => (!state || !Array.isArray(state.constraints) || !params.shapes || params.shapes.length !== 2) ? null
+      : state.constraints.find((c) => c !== params && c.type === CONSTRAINT_TYPES.ANGLE && !(c.isDriven || c.driven) && c.shapes && c.shapes.length === 2
+        && ((c.shapes[0] === params.shapes[0] && c.shapes[1] === params.shapes[1]) || (c.shapes[0] === params.shapes[1] && c.shapes[1] === params.shapes[0]))) || null,
     // what it measures now: its value AND sector (measureAngleDimension; parallel lines: parallel, no value of the dimension)
     measured: measureAngleDimension,
     // TASK 1065: its label (#core/dim-label.js, the renderer): polar about its two lines' crossing ('angular'; while a new one is placed, the

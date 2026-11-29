@@ -124,6 +124,15 @@ export function driveDimensionTool(S, row, hits) {
 }
 
 // ------------------------------------------------------------------------------------------------------------------ the cell
+// TASK 1052: the cells whose feasibility FUSION measured (the advisor, through its API, from .evidence/1052/fusion-cases.json: the results
+// .evidence/1052/fusion1052-result.json md5 8b8914d8c0c24d1a743bae759dde7ba6, fusion1052-result-AA.json md5 24bc088dc167c467fe0203c1c44da1c2).
+// The PlaneGCS verdict on a refusal is a local solve from the DRAWN pose: it failed on these four although Fusion accepts them. Where Fusion
+// measured a cell, its verdict is the oracle (a refusal of a cell Fusion accepts is refused-feasible). The poses Fusion lands differ from ours
+// (which-moves: the owner's call, not this table's).
+export const FUSION_MEASURED = Object.freeze({
+  'midpoint-line RF shared': 'accepted', 'midpoint-line AA shared': 'accepted', 'midpoint-arc RF shared': 'accepted', 'symmetric SF shared': 'accepted',
+  'parallel SR dimmed': 'accepted',
+});
 const eps = SolverConfig.VERIFIER_TOLERANCE;   // the app's own definition of 'satisfied' (0.001); residuals are in the verifier's units
 export const spy = { calls: [], orig: null };
 export function spyOn() { if (spy.orig) return; spy.orig = ConstraintManager.createConstraint; ConstraintManager.createConstraint = function (state, type, params, opts) { const r = spy.orig.call(this, state, type, params, opts); spy.calls.push({ type, params: { ...params }, result: r }); return r; }; }
@@ -203,7 +212,9 @@ export async function runCell(row, cols, variant) {
         let rawOk = false;
         try { rawOk = !!addConstraint(st, t.type, { ...t.params }); } catch (e) { rec.notes.push('raw add threw ' + e.message); }
         const o = await oracleState(S);
-        rec.oracleFeasible = rawOk ? !(o.conflicting > 0 || o.status >= 2 || o.residual > 1e-3 || o.collapsed) : null;
+        const fusion = FUSION_MEASURED[`${row.id} ${cols.join('')} ${variant}`];
+        rec.oracleFeasible = fusion ? fusion === 'accepted' : rawOk ? !(o.conflicting > 0 || o.status >= 2 || o.residual > 1e-3 || o.collapsed) : null;
+        if (fusion) rec.notes.push(`Fusion measured this cell: ${fusion} (task 1052)`);
         if (!rawOk) rec.notes.push('the constraint cannot even be stored (addConstraint refuses): no oracle verdict');
         rec.oracleMapped = o.mapped;
         // restore
@@ -211,9 +222,9 @@ export async function runCell(row, cols, variant) {
         // a SYMMETRIC the app refuses as redundant ("already symmetric", task 563) whose raw add leaves the finite-difference nullity unchanged:
         // refused by rule, rightly (task 572: two rect tops sharing a corner lie on ONE horizontal line, which mirrors onto itself, so the
         // constraint holds for every motion). PlaneGCS's helper-point translation counts it as removing 2 there (.evidence/572/probe-rr.mjs).
-        const redundantByRule = row.id === 'symmetric' && rawOk && S.msgs.some(m => /^Sketch geometry over constrained$/.test(m)) && fdNull(S).nullity === fd0;
+        const redundantByRule = !fusion && row.id === 'symmetric' && rawOk && S.msgs.some(m => /^Sketch geometry over constrained$/.test(m)) && fdNull(S).nullity === fd0;
         if (redundantByRule) rec.notes.push('refused as redundant (already symmetric): the raw add leaves the finite-difference nullity unchanged');
-        else if (rec.oracleFeasible && o.mapped) rec.issues.push('refused-feasible');
+        else if (rec.oracleFeasible && (o.mapped || fusion)) rec.issues.push('refused-feasible');
       } else rec.issues.push('ui-refused-without-attempt');
     }
     rec.refusedCleanly = docOf(S) === doc0;

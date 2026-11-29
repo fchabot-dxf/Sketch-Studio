@@ -757,6 +757,14 @@ geometry after each creation, `.evidence/1052/matrix-cells-{before,after}.tsv`: 
   the DOF change equal to ours and to finite differences (`.evidence/1052/cells-*.jsonl`). The solutions move the drawing a lot (e.g. the
   rectangle of `midpoint-line RF shared` 113.8 x 26.6 -> 20 x 3.9; the arcs of `midpoint-line AA shared` radius 20 -> 152), as the least-change
   solve from the other operand's start lands.
+  FUSION accepts all four (measured by the advisor through the Fusion API from `.evidence/1052/fusion-cases.json`, drift after the build <=
+  7e-5 cm: `.evidence/1052/fusion1052-result.json` md5 8b8914d8c0c24d1a743bae759dde7ba6, the AA retry `fusion1052-result-AA.json` md5
+  24bc088dc167c467fe0203c1c44da1c2; A and B accepted too). Fusion's poses differ from ours (it moves other bodies: in `midpoint-line RF
+  shared` it moves the rectangle UP to y -9.16 cm, ours DOWN to -13.61): a which-moves divergence, the owner's call. The matrix trusts
+  Fusion there, in ONE place: `tests/harness/coverage/matrix-run.js` `FUSION_MEASURED` (cell -> Fusion's verdict) replaces the drawn-pose
+  PlaneGCS verdict of a refused cell (and the symmetric's redundant-by-rule reading), so a refusal of these cells is `refused-feasible`
+  (UNCLASSIFIED: the test fails). Checked on main's placement: `matrix: 3744 cells ... PASS=2057 UNCLASSIFIED=7`, the 7 cells above
+  `refused-feasible` (`.evidence/1052/matrix-guard-on-main.out`).
 * `vertical-2pt SF shared`, `horizontal-2pt` cells: NA-BUILD before and after (no change of verdict).
 
 Properties (300 cases): 397 -> 366 refused; every op that changed was refused and is accepted now (34: H 9, V 11, parallel 4, collinear 3,

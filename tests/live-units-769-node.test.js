@@ -141,9 +141,13 @@ try {
   // ---- A3. a unit / display change while the box is open ----
   set({ ...DEFAULTS, DOC_UNIT: 'in' });
   app.tool('rect'); st.rectMode = RECT_MODES.TWO_POINT;
-  const a = S(20, -20), b = S(83.5, -58.1);
+  // TASK 1053: both corners ON the canvas, clear of its 5 % edge band. A pointer outside the band starts the app's edge pan (input-manager.js: after
+  // EDGE_DELAY_MS = 200 ms of WALL time the view scrolls, and the live corner with it): on a loaded PC that much time passed between the read of h
+  // and the checks below, and the live height read 38.161 instead of 38.097 (S(83.5, -58.1) was 7221, -3938: far outside the canvas)
+  const cv = app.svg.getBoundingClientRect();
+  const a = { x: Math.round(cv.left + cv.width * 0.3), y: Math.round(cv.top + cv.height * 0.7) }, b = { x: Math.round(cv.left + cv.width * 0.6), y: Math.round(cv.top + cv.height * 0.3) };
   app.click(a.x, a.y); app.move(b.x, b.y);
-  const w = Math.abs(st.active.preview.pt.x - st.active.startPt.x), h = Math.abs(st.active.preview.pt.y - st.active.startPt.y);
+  const w =Math.abs(st.active.preview.pt.x - st.active.startPt.x), h = Math.abs(st.active.preview.pt.y - st.active.startPt.y);
   app.type('2');
   eq(boxes(), ['2', formatLenLabel(h)], 'inch: a typed 2 and the live height');
   set({ DOC_UNIT: 'mm' }); app.frames();

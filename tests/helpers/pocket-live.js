@@ -192,6 +192,9 @@ export async function openPocketPage({ tag, phone = false, fusion = false, evide
       await waitFor(`!!window.fusionJavaScriptHandler && !!document.getElementById('btn-fusion-add-selection') && !document.getElementById('view-prepare').hidden`, 'the Fusion Prepare bar');
     } else {
       await navigate(`http://127.0.0.1:${port}/apps/shaper/index.html`, 8000);
+      // TASK 1053: THE page-loaded condition, as the Fusion branch above: until the initial restore of the stored design settles, the buffer holds the canvas's input
+      // back (document-buffer-core.js: a press with a drawing tool waits in its queue); on a loaded PC a test drew before it settled and read no shape
+      await waitForApp('design-canvas');
       if (phone) await waitFor(`!!document.querySelector('.sk-sidebar-chevron')`, 'shaper app ready (phone)');
       else await waitFor(`!!document.querySelector('.sk-header-tab[data-tab="design"]')`, 'shaper app ready');
       await setUnit(phone ? 'in' : 'mm');

@@ -8,8 +8,8 @@
 //   B  the keyed tables take a declared type's row from its entry (the same object, nowhere else): solver Definitions, TRANSFORM_EFFECT,
 //      CONSTRAINT_GLYPH, the ConstraintManager's names and params test, the Design panel's icon + label; and the consumers read the new facets
 //      (TASK 1059: expand, justAdded, a refusing prepare, quarterTurn, lineEnds, jointsArePoints; TASK 1060: the tangent's branch-lock prepare,
-//      curveRefusal, solver.operandParams, onCurve, pointOnPair, halvesSweep, followSplit, filletLegHold, measuresJoints, ownArcOf, rowJoin,
-//      panelLabel; TASK 1062: impossible, pickRefusal, refuseRedundant, solver.ownOperands, solver.dragHolds, reads, aboutLine, trimEnds,
+//      curveRefusal, solver.operandParams, onCurve, pointOnPair, halvesSweep, followSplit, filletLegHold, measuresJoints, ownArcOf, rowJoin
+//      (TASK 1068: panelLabel gone, one label); TASK 1062: impossible, pickRefusal, refuseRedundant, solver.ownOperands, solver.dragHolds, reads, aboutLine, trimEnds,
 //      afterDelete, deleteInPlace, dissolvesOnDetach, the 'eachEntity' glyph; TASK 1063: same's null, solver.zeroRow, transformRows /
 //      transformKey, a quarterTurn function, the dimension group: kind, when, valueRefusal, driven, heldBy, measured)
 //   C  no consumer hand-rolls a declared type again: every reference to a declared type left in packages/ and apps/ is one of the reasons
@@ -99,14 +99,14 @@ for (const e of declared) {
     && (e.glyph.anchor !== 'above' || fn(e.glyph.curve)) && (e.glyph.anchor !== 'onPoint' || fn(e.glyph.at)) && (e.glyph.anchor !== 'eachEntity' || fn(e.glyph.entities))
     && (e.glyph.spot === undefined || fn(e.glyph.spot))), `A ${t}: the glyph (id, anchor, joint for a glyph at a point, curve, at, entities, spot), or none`);
   ok(e.bodyJoints === undefined || fn(e.bodyJoints), `A ${t}: bodyJoints is a function or absent`);
-  ok(e.panelLabel === undefined || typeof e.panelLabel === 'string', `A ${t}: panelLabel is a string or absent`);
+  ok(e.panelLabel === undefined, `A ${t}: no panelLabel (TASK 1068: ONE label, the notices' and the panel's)`);
   for (const f of ['onCurve', 'pointOnPair', 'segmentOf', 'followSplit', 'measuresJoints', 'ownArcOf', 'impossible', 'pickRefusal', 'reads', 'aboutLine', 'trimEnds', 'afterDelete', 'deleteInPlace', 'dissolvesOnDetach']) ok(e[f] === undefined || fn(e[f]), `A ${t}: ${f} is a function or absent`);
   ok(e.refuseRedundant === undefined || e.refuseRedundant === true, `A ${t}: refuseRedundant is true or absent`);
   ok(e.sameLogs === undefined || e.sameLogs === true, `A ${t}: sameLogs is true or absent`);
   ok(!e.halvesSweep || fn(e.onCurve), `A ${t}: halvesSweep reads its onCurve form`);
   const known = new Set(['type', 'label', 'icon', 'structural', 'validate', 'record', 'same', 'justAdded', 'expand', 'geometry', 'prepare', 'solver', 'residual',
     'transform', 'quarterTurn', 'axis', 'jointPairs', 'lineEnds', 'jointsArePoints', 'glyph', 'filletKeepsSharp', 'bodyJoints',
-    'panelLabel', 'curveRefusal', 'onCurve', 'pointOnPair', 'halvesSweep', 'followSplit', 'filletLegHold', 'measuresJoints', 'ownArcOf', 'rowJoin',
+    'curveRefusal', 'onCurve', 'pointOnPair', 'halvesSweep', 'followSplit', 'filletLegHold', 'measuresJoints', 'ownArcOf', 'rowJoin',
     'impossible', 'pickRefusal', 'refuseRedundant', 'reads', 'aboutLine', 'trimEnds', 'afterDelete', 'deleteInPlace', 'dissolvesOnDetach',
     'transformRows', 'transformKey', 'dimension', 'sameLogs', 'segmentOf', 'values']);
   // TASK 1066: the VALUES group (a pattern's named values): slots (frozen, in order), title, undoLabel, label { handles, anchor, slots, text }
@@ -136,7 +136,7 @@ ok(JSON.stringify(registryFacet('transform')) === JSON.stringify({ parallel: kep
 ok(JSON.stringify(registryTypesWith('structural')) === JSON.stringify(['parallel', 'perpendicular', 'collinear', 'horizontal', 'vertical', 'coincident', 'equal', 'midpoint', 'pointOnLine', 'tangent', 'symmetric']), 'B: every declared type but polygon, the patterns and offset is structural (as before task 1056 / 1059 / 1060 / 1062)');
 ok(['offset', 'circularPattern', 'rectangularPattern'].every((t) => ConstraintManager._friendlyName(t) === t && !ConstraintManager.validateParams(t, {})), "B: an offset / a pattern keeps its type id as its notices' name and is refused by the params test (as before task 1062)");
 ok(Definitions.point_on_line === POINT_ON_LINE_TYPE.solver && Definitions.pointOnLine === POINT_ON_LINE_TYPE.solver, 'B: the solver\'s snake_case point_on_line IS the declared entry\'s solver');
-ok(ConstraintManager._friendlyName('pointOnLine') === 'Point on Line' && POINT_ON_LINE_TYPE.panelLabel === 'Point on line', 'B: a point-on-line keeps its two wordings (the notices\' label, the panel\'s panelLabel: one label is phase 2f)');
+ok(ConstraintManager._friendlyName('pointOnLine') === 'Point on line' && POINT_ON_LINE_TYPE.label === 'Point on line', 'B: a point-on-line has ONE name, the notices\' and the panel\'s (TASK 1068, owner ruling: "Point on line")');
 ok(ConstraintManager.validateParams('parallel', { shapes: ['a', 'b'] }) === true && !ConstraintManager.validateParams('parallel', { shapes: ['a'] }), 'B: parallel params test');
 ok(ConstraintManager.validateParams('polygon', { joints: ['c', 'a', 'b', 'd'], shapes: ['1', '2', '3'] }) === false, 'B: the ConstraintManager path refuses a polygon (made by its maker only, as before)');
 ok(ConstraintManager.validateParams('collinear', { joints: ['a', 'b', 'c'] }) && ConstraintManager.validateParams('collinear', { shapes: ['1', '2'] }) && !ConstraintManager.validateParams('collinear', { joints: ['a', 'b'] }), 'B: collinear params test (two lines, or 3+ points)');

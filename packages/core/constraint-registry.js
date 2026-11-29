@@ -10,8 +10,8 @@
 //   type          the CONSTRAINT_TYPES value (the stored `type`)
 //   label         its name: the notices (constraint-manager.js _friendlyName) and the Design panel row (#ui/design-info-panel.js TYPE_META)
 //                 (TASK 1062: an offset / a pattern has no name of its own: its type id, as before; it has no panel slot)
-//   panelLabel    optional: the Design panel row's name where it differs from the notices' (a point-on-line: 'Point on line'; ONE label per
-//                 type is an owner ruling, phase 2f: a visible text change)
+//                 (TASK 1068: ONE label per type, the notices' and the panel's: the panel's own wording, panelLabel, is gone; a point-on-line's
+//                 notices say 'Point on line' as its panel row does, an owner ruling)
 //   icon          optional: the Design panel row's icon (#ui/design-info-panel.js TYPE_META); absent: the type has no panel slot (TASK 1062: an
 //                 offset, a pattern: its row takes the panel's fallback, as before)
 //   structural    true: it cannot be driven, a conflict refuses it (constraint-manager.js STRUCTURAL_TYPES); false: a conflict makes it driven

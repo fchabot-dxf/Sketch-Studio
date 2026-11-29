@@ -16,6 +16,7 @@ import { KINDS, VARIANTS, lineLike, circleLike, build, applyVariant, docOf } fro
 import { oracleState } from './matrix-oracle.js';
 import { measureResidual } from '#core/constraint-verifier.js';
 import { referenceShape } from '#core/reference-lines.js';
+import { dimensionOf } from '#core/constraint-registry.js'; // TASK 1067: the declared dimension rule (dimension.heldBy)
 
 export const svgStub = { viewBox: { baseVal: { x: 0, y: 0, width: 800, height: 800 } }, getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 800 }), innerHTML: '', setPointerCapture() {}, releasePointerCapture() {}, addEventListener() {}, removeEventListener() {}, querySelector() { return null; }, querySelectorAll() { return []; } };
 const evt = (x, y) => ({ clientX: x, clientY: y, pointerType: 'mouse', pointerId: 1, target: { closest: () => null } });
@@ -225,7 +226,15 @@ export async function runCell(row, cols, variant) {
         const redundantByRule = !fusion && row.id === 'symmetric' && rawOk && S.msgs.some(m => /^Sketch geometry over constrained$/.test(m)) && fdNull(S).nullity === fd0;
         if (redundantByRule) rec.notes.push('refused as redundant (already symmetric): the raw add leaves the finite-difference nullity unchanged');
         else if (rec.oracleFeasible && (o.mapped || fusion)) rec.issues.push('refused-feasible');
-      } else rec.issues.push('ui-refused-without-attempt');
+      } else {
+        // TASK 1067: a dimension the tool made and then REFUSED when it was dropped, because a DRIVING dimension of the same kind already
+        // holds it, is a right refusal: the type's declared rule (dimension.heldBy) says so, and Fusion refuses it too (measured by the
+        // advisor 2026-11-29: "Already has same dimension on referenced geometry!")
+        const heldBy = (c) => { const d = dimensionOf(c); return d && d.heldBy ? d.heldBy(st, c) : null; };
+        const held = spy.calls.find((c) => c.type === row.type && c.result && typeof c.result === 'object' && !st.constraints.includes(c.result) && heldBy(c.result));
+        if (held) rec.notes.push('refused: a driving dimension already holds it (dimension.heldBy; Fusion: refused, task 1067)');
+        else rec.issues.push('ui-refused-without-attempt');
+      }
     }
     rec.refusedCleanly = docOf(S) === doc0;
     if (!rec.refusedCleanly) { rec.issues.push('refusal-changed-document'); rec.notes.push(docDiff(docOf(S), doc0)); }

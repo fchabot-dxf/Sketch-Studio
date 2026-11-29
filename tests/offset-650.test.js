@@ -9,9 +9,9 @@
 import assert from 'node:assert';
 import * as L from './harness/audit/lib.js';
 import {
-  offsetChainOf, offsetChainGeometry, offsetSideAt, applyOffset, offsetHandleAnchor, offsetOperands, offsetRowCount, offsetResidual,
-  parseOffsetDistance, defaultOffsetDistance
+  offsetChainOf, offsetChainGeometry, offsetSideAt, applyOffset, offsetHandleAnchor, offsetOperands, offsetRowCount, offsetResidual, defaultOffsetDistance
 } from '#core/offset.js';
+import { parseOffsetDistance } from '#core/offset-text.js'; // TASK 1063: moved from #core/offset.js
 import { measureResidual } from '#core/constraint-verifier.js';
 import { commitDimensionEdit } from '#core/dimension-seams.js';
 import { isDimension } from '#core/parameters.js';

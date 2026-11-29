@@ -5,10 +5,10 @@ import { CONSTRAINT_TYPES } from './constants.js';
 import * as constraints from './constraints.js';
 import { SolverConfig } from './solver-config.js';
 import { measureResidual, measureShapeSizes, findCollapsedShape, withIndefiniteArticle, unsatisfiedConstraints } from './constraint-verifier.js';
-import { isPointLineDistance, arcSweepMidpoint } from './geometry.js';
+import { arcSweepMidpoint } from './geometry.js';
 import { snapshotSolverState, restoreSolverState } from './solver/engine.js';
 import { placeForCreation as placeByTable, constraintOperands } from './creation-placement.js';
-import { constraintType, registryTypesWith } from './constraint-registry.js'; // TASK 1056: the declared constraint types (#core/constraint-registry.js)
+import { constraintType, registryTypesWith, dimensionOf } from './constraint-registry.js'; // TASK 1056: the declared constraint types (#core/constraint-registry.js)
 import { curveRefusal } from './curve-kinds.js'; // TASK 762: a point held on a curve kind that cannot hold one
 import { textConstraintRefusal } from './text.js'; // TASK 845: only a text's anchor point takes a constraint
 
@@ -88,29 +88,6 @@ export class ConstraintManager {
         return true;
     }
 
-    // True if the edge/joint-pair (or radius shape) already carries a DRIVING (non-reference)
-    // distance of the same dimMode. Used to keep exactly one driving dimension per edge and quantity.
-    static _edgeHasDrivingDistance(state, params) {
-        if (!state || !Array.isArray(state.constraints)) return false;
-        return state.constraints.some(c => {
-            if (c.type !== CONSTRAINT_TYPES.DISTANCE || c.isDriven || c.driven) return false;
-            if (params.isRadius || c.isRadius) {
-                return !!(params.isRadius && c.isRadius && c.shape && params.shape && c.shape === params.shape);
-            }
-            if (isPointLineDistance(c) || isPointLineDistance(params)) {
-                // point-to-line: one driving dimension per (point, line) -- the same three joints
-                return isPointLineDistance(c) && isPointLineDistance(params) && c.joints[0] === params.joints[0]
-                    && ((c.joints[1] === params.joints[1] && c.joints[2] === params.joints[2]) || (c.joints[1] === params.joints[2] && c.joints[2] === params.joints[1]));
-            }
-            if (c.joints && c.joints.length >= 2 && params.joints && params.joints.length >= 2) {
-                const [a, b] = c.joints; const [x, y] = params.joints;
-                // Two distances block each other only when they measure the same quantity (a horizontal and a vertical dimension on one pair both drive).
-                if ((c.dimMode || 'aligned') !== (params.dimMode || 'aligned')) return false;
-                return (a === x && b === y) || (a === y && b === x);
-            }
-            return false;
-        });
-    }
     static createConstraint(state, type, params, options = {}) {
         // a constraint naming an axis is validated and placed against the scene (real + the two built-in reference lines, task 539); any other is untouched
         if (constraintReferencesAxis(params)) state = referenceView(state);
@@ -155,14 +132,6 @@ export class ConstraintManager {
             return null;
         }
 
-        // ANGLE: the solver's angle is the SIGNED counter-clockwise angle from line 1 to line 2, while a dimension measures the
-        // unsigned interior angle. Store the pair in the order whose signed angle is the measured one, so the stored value is
-        // satisfiable at the measured value (a clockwise pair is otherwise unsatisfiable and collapses a line).
-        // (A caller that names the measured sector (task 553) has named it for ITS pair order: that order is kept.)
-        if (type === CONSTRAINT_TYPES.ANGLE && normalized.shapes && normalized.shapes.length === 2 && !normalized.sector) {
-            this.orderAnglePairCCW(state, normalized.shapes);
-        }
-
         // Check duplicates
         if (constraints.hasConstraint(state.constraints, type, normalized)) {
             dbg.log('constraints', `[ConstraintManager] Duplicate ${type} constraint rejected`);
@@ -175,8 +144,10 @@ export class ConstraintManager {
         // (hasConstraint above only dedups same-dimMode exact dups; a different-dimMode distance that
         // happens to agree numerically otherwise slips through as a 2nd driver — the root of the user's
         // ERR-DRIVE-01: two drivers already fighting on the edge.)
-        if (type === CONSTRAINT_TYPES.DISTANCE && !normalized.isDriven && !normalized.driven &&
-            this._edgeHasDrivingDistance(state, normalized)) {
+        // (TASK 1063: the dimension's own rule, #core/constraint-registry.js dimension.heldBy: a distance)
+        const dimension = dimensionOf({ type });
+        if (dimension && dimension.heldBy && !normalized.isDriven && !normalized.driven &&
+            dimension.heldBy(state, normalized)) {
             normalized.isDriven = true;
             normalized.driven = true;
             normalized.drivenReason = EDGE_REFERENCE;
@@ -190,7 +161,8 @@ export class ConstraintManager {
         // Bring it in as a REFERENCE, not a 2nd driver. Uses rank-INCREASE of the new row, NOT the global
         // rankDeficient flag (which is also true whenever a legit DOF like an undimensioned height is free).
         // TASK 1006 (B-9 / D-25): ONE rule for every dimension the rank test reads (isDimensionDetermined's types): an ANGLE too.
-        if ((type === CONSTRAINT_TYPES.DISTANCE || type === CONSTRAINT_TYPES.ANGLE) && !normalized.isDriven && !normalized.driven &&
+        // (TASK 1063: every dimension that can be a reference, #core/constraint-registry.js dimension.driven)
+        if (dimension && dimension.driven && !normalized.isDriven && !normalized.driven &&
             state.engine && typeof state.engine.isDistanceRedundant === 'function' &&
             state.engine.isDistanceRedundant({ ...normalized, type })) {
             normalized.isDriven = true;
@@ -325,7 +297,7 @@ export class ConstraintManager {
             .some(oc => oc === created || !_unsatisfiedBefore.has(oc));
         if (_preAdd && created && typeof created === 'object' &&
             _solveRes && _solveRes.converged === false && _newlyUnsatisfied()) {
-            if (type === CONSTRAINT_TYPES.DISTANCE || type === CONSTRAINT_TYPES.ANGLE) {
+            if (dimension && dimension.driven) {
                 // Over-constraining DIMENSION → KEEP it as a driven REFERENCE (never delete a measurement).
                 // The engine skips driven rows, so re-solving lets the geometry settle (the reference no
                 // longer fights) and the reference displays the actual measured value.
@@ -594,11 +566,7 @@ export class ConstraintManager {
     static _friendlyName(type) {
         const declared = constraintType(type);
         if (declared) return declared.label;
-        const names = {
-            [CONSTRAINT_TYPES.DISTANCE]: 'Distance',
-            [CONSTRAINT_TYPES.ANGLE]: 'Angle',
-        };
-        return names[type] || type;
+        return type;
     }
 
     // ── Math Pre-Check ────────────────────────────────────────────────
@@ -1048,17 +1016,7 @@ export class ConstraintManager {
         // TASK 1056: a declared type's params test is its entry's (#core/constraint-registry.js validate; none: this path refuses the type)
         const declared = constraintType(type);
         if (declared) return declared.validate ? declared.validate(params) : false;
-        switch (type) {
-            case CONSTRAINT_TYPES.DISTANCE:
-                // Joint-pair, radius, OR line-line (shapes) distance
-                return (params.joints && (params.joints.length === 2 || params.joints.length === 3))
-                    || (params.isRadius && params.shape)
-                    || (params.shapes && Array.isArray(params.shapes) && params.shapes.length === 2);
-            case CONSTRAINT_TYPES.ANGLE:
-                return params.shapes && Array.isArray(params.shapes) && params.shapes.length === 2 && typeof params.value === 'number';
-            default:
-                return false;
-        }
+        return false;
     }
 
     // CREATION placement, the one place (task 525): which operand gives way and where it goes, read from the declared who-moves table
@@ -1066,18 +1024,6 @@ export class ConstraintManager {
     // by a dimension's value edit (commitDimensionEdit). Returns true when an operand was placed.
     static placeForCreation(state, type, normalized) {
         return placeByTable(state, type, normalized);
-    }
-
-    // Reorder `shapeIds` in place so the signed angle from line 1 to line 2 is counter-clockwise (cross >= 0).
-    static orderAnglePairCCW(state, shapeIds) {
-        const s1 = state.shapes.find(s => s.id === shapeIds[0]);
-        const s2 = state.shapes.find(s => s.id === shapeIds[1]);
-        if (!s1 || !s2 || s1.type !== 'line' || s2.type !== 'line') return;
-        const a = state.joints.get(s1.joints[0]), b = state.joints.get(s1.joints[1]);
-        const c = state.joints.get(s2.joints[0]), d = state.joints.get(s2.joints[1]);
-        if (!a || !b || !c || !d) return;
-        const cross = (b.x - a.x) * (d.y - c.y) - (b.y - a.y) * (d.x - c.x);
-        if (cross < 0) { const t = shapeIds[0]; shapeIds[0] = shapeIds[1]; shapeIds[1] = t; }
     }
 
     static normalizeParams(type, params) {

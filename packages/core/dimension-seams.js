@@ -7,7 +7,8 @@
 
 import { SolverConfig } from '#core/solver-config.js';
 import { CONSTRAINT_TYPES } from '#core/constants.js';
-import { measureShapeSizes, findCollapsedShape, withIndefiniteArticle, measureDimension, measureAngleDimension } from '#core/constraint-verifier.js';
+import { measureShapeSizes, findCollapsedShape, withIndefiniteArticle } from '#core/constraint-verifier.js';
+import { dimensionOf } from '#core/constraint-registry.js'; // TASK 1063: the dimension facet group (#core/constraint-registry.js dimension)
 import { seedFilletForRadius, filletHasCollapsedLine, filletLines, isLiveFillet, equalFilletArcs } from '#core/fillet.js';
 import { snapshotSolverState, restoreSolverState } from '#core/solver/engine.js';
 import { ConstraintManager } from '#core/constraint-manager.js';
@@ -301,7 +302,7 @@ export function dragDimensionLabel(state, drag, e, w) {
 // lifted out of the constraint list for the test so it is never compared with itself. Every caller (placement, the value box,
 // the Driving toggle) asks THIS function.
 export function isDimensionDetermined(state, c) {
-  if (!c || (c.type !== CONSTRAINT_TYPES.DISTANCE && c.type !== CONSTRAINT_TYPES.ANGLE)) return false;
+  if (!c || !(dimensionOf(c) || {}).driven) return false; // TASK 1063: a dimension that can be a reference (dimension.driven)
   if (!state || !state.engine || typeof state.engine.isDistanceRedundant !== 'function') return false;
   const idx = state.constraints.indexOf(c);
   if (idx !== -1) state.constraints.splice(idx, 1);
@@ -316,7 +317,7 @@ export function isDimensionDetermined(state, c) {
 // cannot become driving (Fusion: over-constrained): the toggle is REFUSED and nothing changes, returned as { refused: true }.
 // Every mode goes through that one test, a radius too (a circle's radius is a solver unknown since task 515, so a second driving
 // radius on the same circle, or an equal to a dimensioned circle, determines it: there is no separate radius swap any more).
-// When promoting, the value is what the dimension measures NOW (#core/constraint-verifier.js measureDimension / measureAngleDimension, what
+// When promoting, the value is what the dimension measures NOW (its entry's dimension.measured: #core/distance.js, #core/angle.js measureAngleDimension, what
 // its label shows as a reference: an H / V distance its |dx| / |dy|, a line-line or point-to-axis distance its perpendicular distance, an
 // angle to an axis read in the scene, its sector too), then a re-solve: nothing moves (TASK 1006: UX-01 / B-2 / D-17, B-3, D-4).
 // TASK 535 rule O11: making a DRIVING dimension a REFERENCE clears its formula (a reference has no formula; its value stays the number it had), and is
@@ -340,13 +341,10 @@ export function toggleDriving(state, c) {
   let error = null;
   if (!c.isDriven) {
     // Now DRIVING: take the value it measures now, so the geometry does not snap to a stale (or wrongly measured) value.
-    if (c.type === CONSTRAINT_TYPES.ANGLE) {
-      const m = measureAngleDimension(c, state.joints, state.shapes);
-      if (m) { c.value = m.value; c.sector = m.sector; }
-    } else {
-      const v = measureDimension(c, state.joints, state.shapes);
-      if (v !== null) c.value = v;
-    }
+    // (TASK 1063: what it measures is its entry's, #core/constraint-registry.js dimension.measured: an angle's value AND sector)
+    const measured = (dimensionOf(c) || {}).measured;
+    const m = measured ? measured(c, state.joints, state.shapes) : null;
+    if (m) { c.value = m.value; if (m.sector) c.sector = m.sector; }
     if (state.engine && typeof state.engine.solve === 'function') {
       const result = state.engine.solve(ITER());
       if (result && result.converged === false) error = 'ERR-DRIVE-02';

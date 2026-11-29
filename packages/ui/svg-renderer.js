@@ -18,7 +18,7 @@ import { angleDimensionSector, angleLabelAngle, angleSectorArc, angleSectorOf } 
 import { linearDimFrame, linearParamsToPoint, linearPointToParams, polarPointToParams, resolveDimEndpoints } from '#core/dim-label.js';
 import { isPatternConstraint, patternHandles, patternSpacing } from '#core/pattern.js';
 import { axisRect, linearLead, radialLead, isNarrowDim, DIM_ARROW_PX, DIM_NARROW_STUB_PX, DIM_LEAD_MIN_PX } from '#ui/dimension-lead.js';
-import { quantityText, dimensionUnit } from '#core/parameters.js';
+import { quantityText, dimensionUnit, dimensionKind } from '#core/parameters.js';
 import { isAutoDimName } from '#core/expression.js';
 import { isShapeLocked } from '#core/lock-state.js';
 import { SHARED_POINT_COINCIDENT, sharedPointCoincidents } from '#core/shared-point.js'; // TASK 1041: the SharedPointCoincident glyphs of the scene's shared points
@@ -68,7 +68,7 @@ function constraintValueText(c, options) {
     : !!(c.isDriven || c.driven);
   const wrapParens = isDrivenFlag || isPlacing;
 
-  if (c.type === CONSTRAINT_TYPES.ANGLE || c.type === 'angle') {
+  if (dimensionKind(c) === 'angle') { // TASK 1063: the dimension's kind (#core/parameters.js dimensionKind)
     const s = angleText(val, { show: 'deg' });
     return wrapParens ? `(${s})` : s;
   }

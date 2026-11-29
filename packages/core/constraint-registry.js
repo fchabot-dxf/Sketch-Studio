@@ -3,8 +3,8 @@
 // facet lives in its entry or in its consumer's old per-type code, never both (docs/CONSTRAINT-REGISTRY-1056.md: the survey, the design, the
 // phase-2 plan). PHASE 1 declared PARALLEL and POLYGON; TASK 1059 (phase 2, batches 2a + 2b) PERPENDICULAR, COLLINEAR, HORIZONTAL, VERTICAL and
 // COINCIDENT; TASK 1060 (batch 2c) EQUAL, MIDPOINT, POINT_ON_LINE and TANGENT; TASK 1062 (batch 2d) SYMMETRIC, CIRCULAR_PATTERN,
-// RECTANGULAR_PATTERN and OFFSET; every other CONSTRAINT_TYPES value (distance, angle: the dimension family, phase 2e) is still read per type by
-// its consumers.
+// RECTANGULAR_PATTERN and OFFSET; TASK 1063 (batch 2e) DISTANCE and ANGLE, the dimension family (with the offset's dimension facets): every
+// CONSTRAINT_TYPES value is declared here.
 //
 // THE ENTRY (each facet is read by exactly the consumer named):
 //   type          the CONSTRAINT_TYPES value (the stored `type`)
@@ -18,7 +18,10 @@
 //   validate(p)   the pick-and-check path takes these params (ConstraintManager.validateParams); absent: that path refuses the type
 //   record(p)     the stored record from params, or null (constraints.js createConstraint: a new one, load, undo, paste)
 //   same(c, p)    c (stored, of this type) is the constraint p describes (constraints.js hasConstraint; ConstraintManager.createConstraint's
-//                 lookup of the one it just added, unless justAdded says otherwise)
+//                 lookup of the one it just added, unless justAdded says otherwise). TASK 1063: null = no stored one is, the search stops (a
+//                 distance on the same joints in another mode, a reference radius under a new driving one: the old per-type test ended there)
+//   TASK 1063: sameLogs  optional: its `same` logs its own debug line for a duplicate (moved verbatim: a distance's / an angle's), so hasConstraint
+//                 writes none
 //   justAdded(c, p) optional: that lookup's test instead of `same` (ConstraintManager.createConstraint: the newest stored record of the type it
 //                 holds for is the one just added): a horizontal / vertical / coincident names every joint of p; a collinear: any (the newest)
 //   expand(obj)   optional: a stored object that stands for SEVERAL constraints -> the objects to add instead, or null (constraints.js
@@ -49,10 +52,15 @@
 //                   TASK 1062: dragHolds(c, shapes) -> { line, joints } | null: the line it holds still in a drag unless that line (or a point of
 //                     it) is the one dragged (engine.js _mirrorLineDragHolds: a symmetric's free symmetry line)
 //                   scalarUnknown(c, shapes), validScalar(v): a free constraint scalar of its own (engine.js: an undimensioned offset's distance)
+//                   TASK 1063: zeroRow(params): its operands give it nothing to measure: an explicit zero row (engine.js _assemble: a radius
+//                     distance whose shape has neither a radius unknown nor a centre-rim pair)
 //   residual(c, joints, shapes)  the verifier's residual (constraint-verifier.js measureResidual), the solver rows' zero set
 //   transform     { rotate, scale }: its effect when its group turns / scales (transform.js TRANSFORM_EFFECT)
+//   TASK 1063: transformRows { [key]: { rotate, scale } }, transformKey(c) -> one of those keys | null: a record FORM with another effect
+//                 (transform.js TRANSFORM_EFFECT, effectKey: a horizontal / vertical distance dimension, 'distanceHV')
 //   quarterTurn   optional: the type it becomes when its group turns an exact quarter turn (its transform rotate is 'swapAt90';
-//                 transform.js applyGroupTransform: a horizontal becomes a vertical)
+//                 transform.js applyGroupTransform: a horizontal becomes a vertical); TASK 1063: or a function (c) that turns the record in
+//                 place (a horizontal / vertical distance dimension swaps its mode)
 //   axis          optional 'H' | 'V': the axis it holds its joint pair on (#core/horizontal-vertical.js heldAxisOfPair: the collinear's refusal)
 //   jointPairs    optional { [joint count]: [[i, k], ...] }: the stored joint pairs that are ONE two-point operand (shared-point.js)
 //   lineEnds      optional: its two joints are a LINE's ends, the constraint is that line's (an H / V): it goes when the line is deleted
@@ -117,6 +125,21 @@
 //                 an offset's dimension label keeps the relation with a free distance)
 //   dissolvesOnDetach(c, curveId, stayIds)  optional: a split of a shared point (shared-point.js detachFromSharedPoint) removes it (an offset whose
 //                 chain the split separates, a pattern whose source curve is detached)
+//   TASK 1063, the DIMENSION family (distance, angle, the offset's distance):
+//   dimension     optional: the type is a DIMENSION (a named value the parameters read; #core/parameters.js isDimension); its facet group, read
+//                 through dimensionOf(c) here (no entry module imports #core/parameters.js, which reads it: #core/dimension-names.js,
+//                 #core/offset-text.js):
+//                   kind          'length' | 'angle': the kind of its value (#core/parameters.js dimensionKind: its unit, the boxes' parse, the
+//                                 labels' text, the parameter table)
+//                   when(c)       optional: this record is a dimension now (an offset whose distance is free is not); absent: always
+//                   valueRefusal(v)  why it cannot take the value v (base mm / degrees), or null (#core/parameters.js dimensionValueRefusal)
+//                   driven        true: it can be a REFERENCE (driven): the rank test brings a determined one in as a reference and a
+//                                 non-converging add keeps it as one (ConstraintManager.createConstraint), isDimensionDetermined and the
+//                                 Driving toggle (#core/dimension-seams.js), a group turn that cannot hold it makes it one (transform.js)
+//                   heldBy(state, params)  optional: another DRIVING dimension already holds the quantity params describe: the new one comes
+//                                 in as a reference (ConstraintManager.createConstraint: one driving distance per edge)
+//                   measured(c, joints, shapes) -> { value, sector?, parallel? } | null: what it measures now (#core/constraint-verifier.js
+//                                 measureDimension: the value, none for parallel lines; the Driving toggle takes the value and the sector)
 
 import { PARALLEL_TYPE } from './parallel.js';
 import { POLYGON_TYPE } from './polygon.js';
@@ -131,6 +154,8 @@ import { TANGENT_TYPE } from './tangent.js';
 import { SYMMETRIC_TYPE } from './symmetric.js';
 import { CIRCULAR_PATTERN_TYPE, RECTANGULAR_PATTERN_TYPE } from './pattern.js';
 import { OFFSET_TYPE } from './offset.js';
+import { DISTANCE_TYPE } from './distance.js';
+import { ANGLE_TYPE } from './angle.js';
 
 export const CONSTRAINT_REGISTRY = Object.freeze({
   [PARALLEL_TYPE.type]: PARALLEL_TYPE,
@@ -148,6 +173,8 @@ export const CONSTRAINT_REGISTRY = Object.freeze({
   [CIRCULAR_PATTERN_TYPE.type]: CIRCULAR_PATTERN_TYPE,
   [RECTANGULAR_PATTERN_TYPE.type]: RECTANGULAR_PATTERN_TYPE,
   [OFFSET_TYPE.type]: OFFSET_TYPE,
+  [DISTANCE_TYPE.type]: DISTANCE_TYPE,
+  [ANGLE_TYPE.type]: ANGLE_TYPE,
 });
 
 /** The declared entry of constraint type `type`, or null (a type not declared here yet: its consumers read it per type). */
@@ -162,6 +189,9 @@ export function registryFacet(facet, pick = (v) => v) {
   for (const e of Object.values(CONSTRAINT_REGISTRY)) if (e[facet] !== undefined) out[e.type] = pick(e[facet]);
   return out;
 }
+
+/** TASK 1063: the dimension facet group of constraint `c`'s type (its entry's `dimension`), or null: the ONE accessor of every dimension reader. */
+export const dimensionOf = (c) => { const e = c ? constraintType(c.type) : null; return e && e.dimension ? e.dimension : null; };
 
 /** The declared types whose facet `facet` is true (a set such as the ConstraintManager's STRUCTURAL_TYPES). */
 export const registryTypesWith = (facet) => Object.values(CONSTRAINT_REGISTRY).filter((e) => e[facet] === true).map((e) => e.type);

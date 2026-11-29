@@ -1,4 +1,4 @@
-# One declared list of constraint types (task 1056, phase 1; task 1059, phase 2 batches 2a + 2b; task 1060, batch 2c; task 1062, batch 2d)
+# One declared list of constraint types (task 1056, phase 1; task 1059, phase 2 batches 2a + 2b; task 1060, batch 2c; task 1062, batch 2d; task 1063, batch 2e part 1)
 
 Why: adding the Polygon constraint (task 1050, commit 3729e621) touched about ten places (constants, the solver Definition, the verifier,
 createConstraint / hasConstraint / getConstrainedGeometry, the Design panel row, the transform table, the glyph, the notices' name, plus
@@ -19,6 +19,11 @@ untouched (batches 2d-2f).
 Phase 2, batch 2d (task 1062, section 9): SYMMETRIC, CIRCULAR_PATTERN, RECTANGULAR_PATTERN and OFFSET, the types that already had one module each:
 their entries moved into those modules. The entry grew by the facets of their own operands, the ConstraintManager's refusals and the delete /
 trim / split rules (section 2d, task 1062). Left per type: distance and angle (the dimension family, 2e) and the cross-type rules (2f).
+
+Phase 2, batch 2e part 1 (task 1063, section 10): DISTANCE and ANGLE are each one entry (#core/distance.js, #core/angle.js: every CONSTRAINT_TYPES value
+is declared now), and the DIMENSION facet group (kind, when, valueRefusal, driven, heldBy, measured; the offset's group too) is read by the
+parameters, the seams, the verifier, the ConstraintManager, the transform and the UI's value kind. The batch stopped at the task's ~1000-line rule:
+the label placement, the renderer's dimension drawing, the Dimension tool's reads, the relinks and the pattern's values are 2e part 2 (10d).
 
 ## 1. Survey (origin/main 68a11ea3)
 
@@ -204,7 +209,8 @@ The entry (every facet names its one reader):
 
 MOVED for parallel and polygon: every facet in the table of 2a. TASK 1059: for perpendicular, collinear, horizontal, vertical, coincident every facet
 in the tables of 2d. TASK 1060: for equal, midpoint, pointOnLine, tangent every facet in the tables of 2d (task 1060). TASK 1062: for symmetric,
-circularPattern, rectangularPattern, offset every facet in the tables of 2d (task 1062).
+circularPattern, rectangularPattern, offset every facet in the tables of 2d (task 1062). TASK 1063: for distance and angle every facet in the tables of
+2d (task 1063), and the offset's dimension group.
 
 STAYS per type (each needs a design of its own; the guard test lists every kept reference, counted per file, with its reason):
 
@@ -219,7 +225,9 @@ STAYS per type (each needs a design of its own; the guard test lists every kept 
 | TASK 1059: the renderer's debug overlay freedom direction (a point-on-line's or a collinear's line as a joint's free direction) | a DOF heuristic like analyzeConstraintStatus | 2f, with the `dofRule` |
 | TASK 1060: the FILLET structure: the records applyFillet MAKES (its virtual sharp V held on each leg by a point-on-line, one tangent per leg, an equal between two fillet arcs) read back by the fillet feature and its guards: fillet.js (a virtual sharp held on both legs, filletLines, equalFilletArcs, "already filleted"), lock-state.js (a fillet's tangent end resolves to V), break.js touchesFilletLeg (a split fillet arc keeps V), engine.js _keepsFillets (the drag guard of a fillet's line-arc tangent ends) | a feature reading its own makings (like the coincidence relation), not a facet of one stored constraint; and its readers read different forms (filletLines both tangent forms, "already filleted" and the drag guard the line + circle form only: section 8c), so ONE reader is a behaviour decision | 2f: one fillet-structure reader (its legs, its V's holds, its equal arcs) |
 | TASK 1060: the snap KIND 'midpoint' (input-manager, hover-manager, selection-tools, snap-constraints' case 'midpoint') and the drag's helpers in selection-tools (a point-on-line's guide line: a DOF heuristic; the Center Rectangle's centre handle: its maker's two point-on-lines on the diagonals) | a snap / a drag rule, not the stored constraint | stay (the guide line: 2f, with the `dofRule`) |
-| the dimension family (distance, angle, offset: value, name, label, driven) and the relink rules (delete, fillet, break, trim) for the OTHER types | other types | 2e |
+| the dimension family (distance, angle, offset: value, name, label, driven) and the relink rules (delete, fillet, break, trim) for the OTHER types | other types | 2e (TASK 1063: part 1 done, section 10; part 2 the rest, 10d) |
+| TASK 1063: the dimension facets still read per type (10c / 10d): dim-label's label frame, ends and default placement, the renderer's dimension drawing, the Dimension tool's reads, the panel row's text, the delete / fillet relinks of a joint-pair distance, the collapse rule's size a driving distance sets, the template's driving dimensions, the dimension edit handler | the batch's ~1000-line stop rule | 2e part 2 |
+| TASK 1063: the angle's sector module (#core/angle-sector.js reverseLineInAngleSectors, legacyAngleSector) | the type's own module (its sector math) reading its own record | stay |
 | TASK 1062: an OFFSET's dimension facets (dim-label.js its dimension ends and label placement, dimension-seams.js its value refusal, parameters.js its zero refusal and isDimension, the renderer's dimension drawing, creation-placement editGiver: its pieces give way when its distance is edited) and a PATTERN's VALUES (#core/pattern-values.js PATTERN_VALUES, the parameter table's titles, the undo labels, the value labels the renderer draws, the pattern tools' dialog) | an offset IS a driving distance dimension, and a pattern's quantity / angle / distance are named document parameters: the dimension family's facet group, read by the same consumers as distance and angle | 2e: the `dimension` facet group |
 | TASK 1062: the entries' own modules: offset.js (findUndimensionedOffsetPair, undimensionOffset, restoreOffsetDimension, offsetsAfterDelete, offsetRelations read their own record), pattern.js (a circular pattern has a centre, a rectangular one directions: the family's own math), symmetric.js (transferMirrorPairs) | the type's module reading its own record (the module IS the type), not a consumer's branch | stay |
 | TASK 1062: the offset RELATION glyph (#core/offset.js OFFSET_RELATION, fusion-glyphs.js `offsetRelation`, the renderer's two glyphs, delete-manager's Delete on it, the context menu) | a DERIVED entity (never a stored constraint, like SharedPointCoincident): not a type of the index | stay |
@@ -264,6 +272,44 @@ Shared helpers stay written once: `rightAngleRow` (with the angle row it is buil
 (read by definitions.js: the angle Definition and a tangent at a shared end; and by perpendicular.js); `shapeEndJoints`, `sameUnorderedPair`, and
 TASK 1059's `shapesTouching` and `holdsJoints` in constraint-forms.js; `lineNormalGlyphPos` (the 'eachShape' and 'eachLine' spot) and
 `drawEachShapeGlyphs` (the shape-pair layout parallel, collinear and EQUAL share) in the renderer.
+
+#### The entry, extended (task 1063)
+
+The two types of batch 2e part 1 needed these facets (the registry header documents the shape), never a branch in their consumer:
+
+| facet | read by | why the shape did not hold it | types |
+| --- | --- | --- | --- |
+| same returning null | constraints.js hasConstraint | the distance's old duplicate test ENDED the search with false at the first record of the same joints in another mode, and at a reference radius under a new driving one: a later exact duplicate was never seen. `same` returning false continues the search; null stops it (verbatim) | distance |
+| sameLogs | constraints.js hasConstraint | the two types' duplicate tests wrote their own debug lines ('(distance joints)', '(angle/equal)'): moved verbatim, so hasConstraint writes no second line for them | distance, angle |
+| solver.zeroRow(params) | solver/engine.js _assemble | a radius whose shape gives neither a radius unknown nor a centre-rim pair was an explicit zero row named by type in the engine | distance |
+| solver.ownOperands (the H / V side lock) | solver/engine.js _assemble | the distance's four operand branches (the dimSign lock, the point-to-line row, the radius operand, the line-line [P, A, B]) moved VERBATIM; ownOperands (task 1062) runs always, and the record-joints-empty branches keep their `joints.length === 0` test | distance |
+| transformRows + transformKey(c) | transform.js TRANSFORM_EFFECT, effectKey | a horizontal / vertical distance has another effect than its type's row ('distanceHV': swapAt90): a FORM of the record, not a type | distance |
+| quarterTurn as a function | transform.js applyGroupTransform | the H / V distance's quarter turn swaps its MODE (and drops its side lock) in place; the H / V constraints' quarterTurn is a type id | distance |
+| dimension { kind, when, valueRefusal, driven, heldBy, measured } | #core/parameters.js (isDimension, dimensionKind, dimensionUnit, dimensionValueRefusal), #core/dimension-seams.js (isDimensionDetermined: driven; toggleDriving: measured), #core/constraint-verifier.js measureDimension (measured), the ConstraintManager (heldBy; driven: the rank-test reference, the kept-as-reference add), transform.js (driven: a non-quarter turn makes an H / V dimension a reference), the UI's value kind (dimensionKind) | the dimension family's facets were per-type branches in each of these | distance, angle, offset |
+| dimensionOf(c) in constraint-registry.js; NO entry module imports #core/parameters.js | every reader of the dimension group (parameters.js, dimension-seams, the verifier, the ConstraintManager, transform.js) | #core/parameters.js reads the registry, and two ENTRIES (offset.js, pattern.js) imported parameters.js: a cycle in which the index reads OFFSET_TYPE before offset.js defined it (reproduced: 7 quick tests `Cannot access 'OFFSET_TYPE' before initialization` when offset.js loads first). Broken at its root (advisor review): the automatic names (AUTO_NAME_PREFIX, nextDimensionName, namePatternValues) moved verbatim to the LEAF #core/dimension-names.js (parameters.js re-exports them), the Offset box's text (evaluateOffsetDistance, parseOffsetDistance) to #core/offset-text.js (the box's input, not the entry; no re-export). The guard checks the entries import no parameters.js; tests/import-order-1063.test.js loads every core module first on its own | distance, angle, offset |
+
+The values of the two entries (and the offset's group):
+
+| facet | distance | angle |
+| --- | --- | --- |
+| module | #core/distance.js DISTANCE_TYPE | #core/angle.js ANGLE_TYPE |
+| label, icon | 'Distance', '↔' | 'Angle', '∠' |
+| structural | false | false |
+| validate | a pair or a point-line (2 or 3 joints), a radius, two lines | two lines and a value |
+| record | moved verbatim (a radius, a line-line, a joint pair / point-line; withDimensionState) | moved verbatim (the default sector of a driving one) |
+| same / justAdded | moved verbatim (null ends the search), sameLogs / the newest | the unordered pair, sameLogs / the newest |
+| geometry | its joints and the shapes they lie on, a radius's shape, a line-line's lines | its lines |
+| prepare | - | the counter-clockwise pair order (orderAnglePairCCW, moved from the ConstraintManager) |
+| solver | 1 row (moved from definitions.js), ownOperands (moved from engine.js), zeroRow | 1 row (moved), operands shapeEndJoints (as parallel's) |
+| residual | |measured - value| (distanceNow, moved from the verifier) | moved verbatim from the verifier |
+| transform | keep / scaleValue; transformRows distanceHV swapAt90 / scaleValue, transformKey, quarterTurn (the mode swap) | keep / keep |
+| jointPairs | { 2: [[0, 1]], 3: [[1, 2]] } | { 4: [[0, 1], [2, 3]] } |
+| glyph, panel | none (its dimension label); panel 'Distance' (rowLabel's Radius / Diameter stay the panel's) | none (its dimension label); panel 'Angle' |
+| dimension | length; valueRefusal sizeRefusal (SIZE_REFUSAL moved here); driven; heldBy (_edgeHasDrivingDistance, moved from the ConstraintManager); measured { value } | angle; valueRefusal the 0 < v <= 360 rule (moved from parameters.js); driven; measured measureAngleDimension (moved from the verifier) |
+
+The offset's group (OFFSET_TYPE.dimension, in #core/offset.js): length; when: its distance is dimensioned; valueRefusal: any
+value but 0 (OFFSET_ZERO_REASON, moved from parameters.js to offset.js, re-exported by parameters.js); not driven, no heldBy, no measured (as before: isDimensionDetermined
+and measureDimension named distance / angle only).
 
 #### The entry, extended (task 1062)
 
@@ -380,7 +426,7 @@ Each batch = one task, the same proof (every oracle identical, saves byte-identi
 | 2b | horizontal, vertical, coincident | DONE (task 1059): the joint-pair family: + transform swapAt90 (quarterTurn), the H/V relinks of break / delete (lineEnds; fillet has no H / V rule), coincident's multi-joint expansion (expand), the glyph anchors 'pair' and 'point' | ~+400 / -380 |
 | 2c | equal, midpoint, pointOnLine, tangent | DONE (task 1060, section 8): the multi-form types (shapes or joints; line or arc): their forms in constraint-forms.js, the operands (radius operands, shared-end tangent), the relinks | ~+650 / -600 (task 1060: +1261 / -1013 with the guard) |
 | 2d | symmetric, offset, circularPattern, rectangularPattern | DONE (task 1062, section 9): already one module each: their entries moved in (record, rows + their own operands, residual, transform, glyph, the ConstraintManager's refusals, the delete / trim / split rules) | ~+250 / -230 (task 1062: +769 / -552 with the guard) |
-| 2e | distance, angle | the dimension family: a `dimension` facet group (value, name, label placement, driven, refusals, isDimension) read by dim-label, dimension-seams, parameters, the dimension tool and the renderer's dimension drawing; TASK 1062: the OFFSET's dimension facets (the same readers) and the PATTERN's values (PATTERN_VALUES, the parameter table's titles, the undo labels, the renderer's value labels, the `isPatternConstraint` label readers) join it | ~+800 / -750 |
+| 2e | distance, angle | PART 1 DONE (task 1063, section 10): the two entries (record, same, geometry, rows + operands, residual, transform, jointPairs, the angle's pair order) and the `dimension` group read by parameters, the seams, the verifier, the ConstraintManager, the transform, the UI's value kind (+790 / -552 with the guard, before the docs); PART 2 (10d): the dimension family: a `dimension` facet group (value, name, label placement, driven, refusals, isDimension) read by dim-label, dimension-seams, parameters, the dimension tool and the renderer's dimension drawing; TASK 1062: the OFFSET's dimension facets (the same readers) and the PATTERN's values (PATTERN_VALUES, the parameter table's titles, the undo labels, the renderer's value labels, the `isPatternConstraint` label readers) join it | ~+800 / -750 |
 | 2f | cross-type | the RELATIONS table for _mathPreCheck; the status `dofRule` families (or retire it; and the debug overlay's freedom direction); `placementKey` into the entries; CONSTRAINT_COLORS removed; ONE label (the two label tables differ today: 'Point on Line' vs 'Point on line': the owner picks one, a visible text change); TASK 1059: ONE coincidence-cluster reader (an owner ruling on 3+ joint coincidents first, 2c); the glyph anchors that differ only in edge cases merged (section 6, an owner ruling); TASK 1060: ONE fillet-structure reader (its readers read different tangent forms, 8c: a behaviour decision; TASK 1062: BUG-560, an arc-arc fillet's "already filleted" is missed); TASK 1062: the midpoint's fixed-points check as its `impossible` facet; a name for offset and the patterns (ONE label) | ~+300 / -350 |
 
 When 2a-2f are in, every per-type switch is gone and the keyed tables are pure projections of the registry; a new constraint type is one module
@@ -769,3 +815,164 @@ drawings (7c's kind).
   midpoint's can move the same way (2f), unchanged here (pure refactor).
 - `isPatternConstraint` (the pattern family's predicate) is read by six consumers about the pattern's value LABEL and its paste: they belong to the
   2e facet group with the pattern's values.
+
+## 10. Phase 2, batch 2e part 1 (task 1063)
+
+The batch grew past ~1000 changed lines (the task's stop rule) with the entries and the core readers of the dimension facet group in: it stops here
+as **2e part 1**, every oracle and save identical (10b). The remainder is listed in 10d (2e part 2).
+
+### 10a. What changed
+
+- NEW `packages/core/distance.js` DISTANCE_TYPE and `packages/core/angle.js` ANGLE_TYPE, registered in constraint-registry.js (index order: ... offset,
+  distance, angle: every CONSTRAINT_TYPES value is declared now). Moved VERBATIM into them: constraints.js their record (createConstraint), duplicate
+  test (hasConstraint) and geometry (getConstrainedGeometry); constraint-manager.js their params test (validateParams), names (_friendlyName),
+  `_edgeHasDrivingDistance` (distance.js edgeHasDrivingDistance, the facet `dimension.heldBy`) and `orderAnglePairCCW` (angle.js, its `prepare`);
+  solver/definitions.js their two Definitions (and COLLAPSED_DIRECTION); solver/engine.js the distance operand branches (the H / V side lock, the
+  point-to-line row, the radius operand, the line-line [P, A, B]: distance's `solver.ownOperands`; the angle's two-line joints: `solver.operands =
+  shapeEndJoints`, as parallel's) and the explicit zero row of a radius with nothing to measure (`solver.zeroRow`); constraint-verifier.js
+  `distanceNow`, the two residual cases and `measureAngleDimension` (angle.js); transform.js the angle / distance / distanceHV rows and effectKey's
+  type test (`transformRows`, `transformKey`), the H / V dimension's quarter turn (`quarterTurn` as a function) and the H / V dimension made a
+  reference by a non-quarter turn (`dimension.driven`); shared-point.js their JOINT_PAIR_FORMS rows; design-info-panel.js their TYPE_META rows
+  (declaredMeta) and rowLabel's angle test (TYPE_META gives 'Angle'); parameters.js `SIZE_REFUSAL` / `sizeRefusal` (distance.js, re-exported by
+  parameters.js for its readers).
+- The DIMENSION facet group (`dimension: { kind, when?, valueRefusal, driven?, heldBy?, measured? }`, documented at the registry) and its readers:
+  parameters.js `isDimension` (`when`: an offset whose distance is free is none), `dimensionKind` (now exported: the ONE kind reader), `dimensionUnit`,
+  `dimensionValueRefusal` (the angle's range moved into angle.js, the offset's zero rule into offset.js OFFSET_TYPE.dimension, the distance's length
+  rule is sizeRefusal); dimension-seams.js `isDimensionDetermined` (`driven`) and `toggleDriving` (`measured`: an angle takes its value AND sector);
+  constraint-verifier.js `measureDimension` (`measured`, none for parallel lines); constraint-manager.js the one driving distance per edge
+  (`heldBy`), the rank-test reference and the over-constraining add kept as a reference (`driven`); transform.js (`driven`); the UI's value kind
+  (numeric-input-manager isAngleDim, live-dimension-input's parse and prefill, parameter-table isAngle, svg-renderer constraintValueText) reads
+  `dimensionKind`.
+- Facets added to the entry shape (2d, task 1063 below): `same` may return null (no stored one is: the search stops), `solver.zeroRow`,
+  `transformRows` + `transformKey`, `quarterTurn` as a function, the `dimension` group.
+- Moved, not removed (callers whose last non-test caller went OUTSIDE the type's own module; each is still called by its entry):
+  `ConstraintManager._edgeHasDrivingDistance` (now distance.js edgeHasDrivingDistance = `dimension.heldBy`; tests/harness/audit/findings.js names it in
+  a finding's text only), `ConstraintManager.orderAnglePairCCW` (angle.js private, its `prepare`), constraint-verifier.js `distanceNow` (distance.js
+  private) and `measureAngleDimension` (angle.js, exported; its one non-test caller, toggleDriving, reads it as ANGLE_TYPE.dimension.measured; the
+  verifier no longer exports it). No function lost its last caller. Imports dropped with them: constraints.js SolverConfig / angleSectorOf /
+  withDimensionState, constraint-manager.js isPointLineDistance, constraint-verifier.js perpendicularDistance / isPointLineDistance /
+  getLineIntersection / the angle-sector helpers, definitions.js angleGrad, engine.js isPointLineDistance / shapeEndJoints, transform.js
+  CONSTRAINT_TYPES, parameters.js CONSTRAINT_TYPES, numeric-input-manager.js CONSTRAINT_TYPES, dimension-seams.js measureDimension /
+  measureAngleDimension.
+- Tests: tests/constraint-registry-1056.test.js covers the seventeen declared types (A: the new facets and the dimension group's shape; B: the tables
+  (Definitions, TRANSFORM_EFFECT incl. distanceHV, the names), the params tests, hasConstraint's null stop (another mode on the same pair, a reference
+  radius under a new driving one), isDimension / dimensionKind / dimensionUnit / dimensionValueRefusal, measureDimension, the engine's zero row,
+  heldBy, the angle's CCW prepare through the ConstraintManager, isDimensionDetermined, the Driving toggle's measured value and sector, the distance's
+  quarter turn; C: the scan covers distance and angle with a TYPE-compare regex (`type` / `t` on the left of the compare: 'angle' is also a value
+  KIND, `kind === 'angle'`, which is not the type), the KEEP list of 10c).
+
+### 10b. Proof of no behaviour change
+
+Run BEFORE (4386ee86, the worktree untouched; twice, normalised by `.evidence/1063/norm.sh`: `compared 1941 files, 0 differ` once the three
+perf-printing group tests' frame / drag times are normalised) and AFTER (1ab66b09, the root fix of the import cycle included), outputs in
+`.evidence/1063/before/` and `.evidence/1063/after2/` (local), compared by `.evidence/1063/cmp.sh`: `compared 1941 files, 8 differ`, none a behaviour:
+- `coverage-matrix-test.txt` and `t/jacobian-fd-guard.test.txt`: the `solver Definition 'distance' / 'angle' is reached ...` and `ok distance / ok angle
+  (rows 1, ...)` lines print in another place (the declared rows are spread at the end of Definitions, as in every batch); sorted, the outputs are
+  identical (`sorted-diff: 0` both).
+- `t/analytics-client`, `t/fusion-panel-881-node`, `t/import-resolution`, `t/site-closure`, `t/site-root-763`: they count the source files (four new
+  modules: distance.js, angle.js, dimension-names.js, offset-text.js): `analytics-client: 568 checks pass` -> `572`, `fusion-panel-881-node: ok (425
+  checks)` -> `(429 checks)`, `import-resolution: scanned 360 .js files · checked 870 #-specs` -> `364 .js files · checked 875 #-specs`; with the counts
+  masked site-closure and site-root-763 are identical.
+- `t/constraint-registry-1056.test.txt`: the guard itself (10a).
+
+(An earlier AFTER run, at 763bb4f4, also showed `t/journal-node.test.txt` `"reportBytes":23473` -> `23466`: the report carries wall-clock times, and the
+OLD code run at that time (`.evidence/1063/old-tree`, a `git archive 4386ee86` copy) printed `23466` too; at 1ab66b09 the line is identical.)
+
+The first AFTER run (89b31ef9) had 7 quick tests failing on an import cycle: `ReferenceError: Cannot access 'OFFSET_TYPE' before initialization` at
+constraint-registry.js (delete.test, delete-point-rule-1044-node, dimension-delete, fillet-gap-r105-1018-node, footer-delete-clear-node,
+selection-notice-877-node, trim-break: every test that loads offset.js before the registry). A first fix (763bb4f4) indexed the dimension groups in a
+leaf beside the registry; on review it was replaced (1ab66b09) by breaking the cycle at its root (2d task 1063: no entry module imports
+parameters.js). NEW tests/import-order-1063.test.js loads each of the 103 core modules first in its own process:
+`import-order-1063: 103 core modules each load first on its own (offset first: ok, pattern first: ok)`; on 89b31ef9 it fails
+(`packages/core/offset.js: ReferenceError: Cannot access 'OFFSET_TYPE' before initialization`, and dim-label, delete-manager, pattern, trim).
+
+The oracle set (`.evidence/1063/run-oracles.sh`): the coverage matrix's every cell, its test, the coverage-properties tally and its test, the five
+facet probes (1056, 1059, 1060, 1062 and the new 1063), and the WHOLE output of every quick (no-browser) test file of the gate (681 files, among them
+the fusion-oracle which-moves / graded / drawings, the recipes and polygon node tests, and every dimension / dim-label / parameters / units /
+typed-size / angle-sector / delete-dims / save-load node test).
+
+| oracle | before | after |
+| --- | --- | --- |
+| coverage matrix, every cell (`node scripts/coverage-audit.cjs --cells`) | `TOTAL 3744 cells: N/A=1516  NA-BUILD=163  NEW-6=1  PASS=2064` | the same line; the whole normalised output identical |
+| tests/coverage-matrix.test.js | `matrix: 3744 cells in 4.9s: N/A=1516 NA-BUILD=163 NEW-6=1 PASS=2064` | `matrix: 3744 cells in 6.7s: N/A=1516 NA-BUILD=163 NEW-6=1 PASS=2064`; the same lines, two in another place |
+| coverage-properties tally, its test | `I2 Design panel DOF == finite-difference nullity  300/300 ...`; `coverage-properties: passed in 6.2s, 1 KNOWN findings pinned` | identical (normalised) |
+| which-moves / graded / drawings (tests/fusion-oracle.test.js) | `which-moves: 315 cells, 289 same as Fusion, 26 KNOWN differences ...`, `which-moves-graded: 2438 cells, 2029 same as Fusion, 409 KNOWN differences in 131 classes, origin never moved ...`, `drawings: 954 comparison rows, 818 same, 136 KNOWN differences` | identical |
+| recipes, polygon | `recipes-1049-node: all ok`, `polygon-1050-node: ok`, `polygon-tool: ok` | identical (whole outputs) |
+| the dimension node tests, e.g. | `dimpicks-1008-node: ALL PASSED`, `live-units-769-node: ok (183 checks)`, `parameters-canvas-node: ok`, `angle-dimension-order: 6 order cases and the zero-length verifier case passed.`, `ALL dimension-1004-node tests PASSED`, `transform-753-node: 115 checks passed`, `offset-650: 188 checks passed`, `pattern-658: 248 checks passed`, `delete-dims-709: ok (62 cases)`, `slot-tool-node: all 5 types, DOFs, edits, drags, roundtrips, and pointer flow passed!` | identical (whole outputs, as every one of the 681 quick files but the 9 above) |
+
+The FACETS through the real app: `.evidence/1063/probe-1063.mjs` (node-app SketchStudio, the 1059 fixed clock; two runs of the old code identical):
+every dimension kind made through the Dimension tool's pick rule (#core/tool-ops.js dimension: aligned, horizontal, vertical, an auto-mode pair, a
+point-to-line, a line-to-line, a circle's diameter, an arc's radius, an angle), the refusals (duplicates either order, another mode on the same pair,
+an angle duplicate swapped, a line-line duplicate, a second radius, a value refused (-3, 400 degrees), the params tests and records of every form),
+a reference made by a determined quantity and by `isDriven`, the Driving toggle both ways (an angle, a point-to-line), a user parameter, expressions
+(`w * 2 + 1`, `45 deg`, `d1 / 2`), a value commit, inch display, every label projected and one label dragged for real, geometry drags, undo / redo,
+reload, a group rotate 90 / scale / rotate 30, the deletes (three labels, a line under a point-to-line, a circle under its diameter, a line under an
+angle); the angle with its label in each of the four sectors around a shared vertex and around a crossing, both pick orders (16 drawings), one kept,
+dragged, undone, reloaded; a typed size from each tool through its real box (line length, line length + angle, two-point rect width + height, centre
+rect width, circle, slot width typed and untyped, polygon, arc); an offset's dimension (edit, the zero refusal, a formula, the toggle, Delete on its
+label: a free distance) and a pattern's values (a quantity formula, a dimension on an offset copy, the pattern's delete). Per step: the saved
+document, the label markup, the Design panel rows, and per dimension the name, the geometry, the residual and what it measures, the rows the solver
+assembles for it (count, residual, Jacobian), the transform row and key, the operands creation-placement reads, the placement key, validate / same /
+record, isDimension, the unit (mm / in), the value refusals of nine values, the edit label, determined, the label's ends / vertex, the projected,
+placing (new and not) and placed label parameters, the default placement, and per drawing the whole assembly, the status DOF and the dimension
+entries (name, kind, unit, value). With the 1056, 1059, 1060 and 1062 probes: 569 files, all md5-identical before / after (`.evidence/1063/md5-before.txt` = `md5-after.txt`, md5
+24e0cd2800c796296dc0b35f8c73fb54 both), among them:
+
+| save | before md5 | after md5 |
+| --- | --- | --- |
+| dims-save.json | a26c5e276ec1d031d410b74d24ec7c14 | a26c5e276ec1d031d410b74d24ec7c14 |
+| dims-reload.json | d617cd7c7a33a8c79e056d50608532fe | d617cd7c7a33a8c79e056d50608532fe |
+| dims-expr-save.json | c5090a48e6b8ec512b1e15aedfaebda7 | c5090a48e6b8ec512b1e15aedfaebda7 |
+| dims-inch-save.json | c5090a48e6b8ec512b1e15aedfaebda7 | c5090a48e6b8ec512b1e15aedfaebda7 |
+| dims-transformed-save.json | 350567ff96a38225f2e135dda141a8ec | 350567ff96a38225f2e135dda141a8ec |
+| dims-deleted-shapes-save.json | 0303a80cb17edcfc07f8bcc6c29c37d1 | 0303a80cb17edcfc07f8bcc6c29c37d1 |
+| angle-kept-save.json | 798917e3a2d8843d6e568a9425e9bd87 | 798917e3a2d8843d6e568a9425e9bd87 |
+| typed-save.json | 44744930362da4173758518e1e642733 | 44744930362da4173758518e1e642733 |
+| family-save.json | 1ce00b2fa980617fb0a15d5c055e287a | 1ce00b2fa980617fb0a15d5c055e287a |
+| family-edited-save.json | 709ac37a5217cc3d7adb1400cbd10bca | 709ac37a5217cc3d7adb1400cbd10bca |
+| family-offset-label-deleted-save.json | 50fcce7ffd1b4c21942928e8ea38b3c2 | 50fcce7ffd1b4c21942928e8ea38b3c2 |
+
+The saves the OLD code wrote, loaded by the new code and saved again (`.evidence/1063/reload-before-saves.mjs`, the 177 saved documents of the five
+probes, each in its probe's view): `128/177 re-saved byte-identical`, and the old code (the same script in `.evidence/1063/old-tree`) gives exactly
+the same 177 lines (the two logs are identical: md5 20d4e5a16cb2d276ed350b832ace12ce both). The 49 that re-save differently do so in the old code
+too: a drawn dimension's glyphPos re-saved before its name (9c; 28 of the 1063 probe's), the fillet radius dimension's field order (phase 1), and
+the hidden point glyphs' caches (7c).
+
+### 10c. The guard's KEEP list (distance, angle)
+
+Counted with the guard's regex before (4386ee86, `.evidence/1063/guard-scan-before.txt`) and after (`guard-scan-after.txt`): distance 103 references in 32 files -> 80 in 26, angle 43 in 21 -> 17 in 10, each
+with its reason in the guard: the entries (distance.js 5, angle.js 3) and the angle's sector module (angle-sector.js 2); CONSTRAINT_COLORS (2f); the
+cross-type rules and heuristics (2f: the ConstraintManager's math pre-check 6 + 1, the status DOF heuristic 5, creation placement 6 + 1); the MAKERS
+(tool-ops' headless Dimension tool 5 + 1, slot, templates, the tools' typed sizes: arc 2, circle, line, polygon, rect 2, slot 2, the draw-time box's
+test distance, the design seed 2) and the Dimension TOOL (13 + 2); and the dimension facets still read per type, 2e part 2 (10d): dim-label 6 + 2,
+the renderer 4 + 3, geometry-labels 3, delete-manager 3, fillet 1 (+ 1 maker), the collapse rule in the verifier 1, constraints.js's default label
+placement 1, template-picker 1 + 1, the dimension edit handler in apps/sketchstudio/main.js 1. The offset's two references in parameters.js are gone
+(its dimension group is in its entry).
+
+### 10d. 2e part 2 (the remainder, not started)
+
+- dim-label.js: the label FRAME of each kind (projectDimLabel / updateConstraintOffset: polar about a radius's centre, polar about an angle's vertex,
+  linear for a distance or an offset), the ends (resolveDimEndpoints: the offset's offsetDimensionEnds), the same-edge reference while placing, the
+  default placement (labelPointOf, defaultLabelPlacement) and constraints.js addConstraint's call of it: a `dimension.label` facet (frame, ends,
+  default placement).
+- the renderer's dimension drawing (svg-renderer.js the dimension label loop, the hit / leader code, the angle arc, the offset's dimension) and the
+  dimension TOOL's reads (what a pick already has: a driving distance on the pair, a radius on the shape; the pending dimension's form).
+- the panel row's text (#ui/geometry-labels.js: a point-to-line's "P - Line", a joint-pair's holders), the relinks (delete-manager: a joint-pair
+  distance keeps a fillet's V, a distance on a deleted line goes; fillet.js: a joint-pair distance re-linked to V: the `measuresJoints` facet the
+  equal has), the collapse rule's "a size a driving distance sets" (constraint-verifier.js findCollapsedShape), the template's driving dimensions
+  (template-picker.js), the dimension edit handler (apps/sketchstudio/main.js).
+- the OFFSET's remaining dimension reads (dim-label, dimension-seams' offsetCause, the renderer, creation-placement's editGiver) and the PATTERN's
+  values (#core/pattern-values.js PATTERN_VALUES, the parameter table's PATTERN_TITLE, the undo labels, the renderer's value labels, the
+  `isPatternConstraint` label readers of task 1062 9c).
+- stays for 2f as planned: the math pre-check's distance / angle cases (relations between types, and the distance's own fixed-joint / triangle
+  rules: its `impossible` facet), the status heuristic, creation placement's dim-* groups and hold classes, CONSTRAINT_COLORS.
+
+### 10e. Found on the way, not fixed (reported)
+
+- An import cycle the registry cannot hold (fixed in this task, 10a): an ENTRY module must not import a module that reads the registry
+  (#core/parameters.js does now); the entries name with the leaf #core/dimension-names.js and the Offset box's text lives in #core/offset-text.js.
+  The guard and tests/import-order-1063.test.js keep it so.
+- tests/journal-node.test.js prints the byte size of a report that carries wall-clock times: its printed size changes between runs at different
+  times (23473 / 23466 with the same code), so a byte-exact comparison of that test's output is not a check.
+- the distance's own pre-check rules (fixed joints at another distance, a second driving radius, a conflicting distance on the pair, the triangle
+  rule) are ONE type's rules, not relations between types: in 2f they can take the `impossible` facet (as the symmetric's did, 9c's midpoint too).

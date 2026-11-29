@@ -7,7 +7,7 @@ import { toggleDriving, isDimensionDetermined } from '#core/dimension-seams.js';
 import { deleteSelection, deleteConstraints } from '#core/delete-manager.js';
 import { applyFillet, findCornerAtJoint, parseFilletRadius } from '#core/fillet.js';
 import { mirrorObjects } from '#core/mirror.js';
-import { parseOffsetDistance } from '#core/offset.js';
+import { parseOffsetDistance } from '#core/offset-text.js'; // TASK 1063: moved from #core/offset.js
 import { applyPattern, patternDefaults } from '#core/pattern.js';
 import { findSnap } from '#ui/snap-detection.js';
 import { CONSTRAINT_TYPES } from '#core/constants.js';

@@ -11,6 +11,7 @@ import path from 'node:path';
 import { launchBrowser, sleep, sendRealKey } from './helpers/cdp-browser.js';
 import { CREATE_NAMED_DESIGN } from './helpers/named-design.js';
 import { installFakeDriveSession } from './helpers/fake-drive-session.js';
+import { runHostShow } from './helpers/host-show.js';
 
 const SOURCE = process.env.HOST || 'sketchstudio';
 const CROSS = process.env.CROSS === '1';
@@ -48,8 +49,12 @@ if (!h) { console.log('skipped: no headless Edge/Chrome binary installed'); } el
         // TASK 1053: THE page-loaded condition (cdp-browser.js waitForApp), not 2.5 s: until the initial restore settles the buffer holds the canvas's input back
         // (document-buffer-core.js: a press with a drawing tool waits in its queue); on a loaded PC the rectangle was drawn before it settled and read 0 shapes
         await h.waitForApp(H.canvas);
-        for (let i = 0; i < 5; i++) { await evalJs(`document.querySelector('.sk-header-tab[data-tab="design"]').click()`); await sleepMs(500); if (await evalJs(`!!window.__designController`)) break; }
-        await sleepMs(1500);
+        // TASK 1064: the Design tab is pressed once the page has it (runHostShow), then the test goes on once the Design stage is up: its controller, the canvas laid
+        // out and the ribbon's declared fit (tool-ribbon.js data-fitted, read after two frames), not after 5 x 500 ms presses and 1.5 s
+        await runHostShow(h.waitFor, `document.querySelector('.sk-header-tab[data-tab="design"]').click()`);
+        await h.waitFor(`(async () => { await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+          const c = document.getElementById('${H.canvas}'), rb = [...document.querySelectorAll('.sk-ribbon')].find((r) => r.getClientRects().length > 0);
+          return !!window.__designController && c.getBoundingClientRect().width > 0 && !!rb && rb.dataset.fitted === '1'; })()`, 'the Shaper Design stage up (controller, canvas, ribbon fitted)');
       } else {
         // TASK 1061: each load waits for THE page-loaded condition (waitForApp: the initial restore settled), not 2.5 s
         await h.waitForApp(H.canvas);

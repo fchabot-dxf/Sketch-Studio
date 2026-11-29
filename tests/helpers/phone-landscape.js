@@ -14,6 +14,8 @@
 import { FOOTER_PHONE_MIN_W } from '../../packages/ui/footer-slot.js'; // TASK 776: THE phone footer width floor
 import assert from 'node:assert';
 import { launchBrowser, sleep } from './cdp-browser.js';
+import { runHostShow } from './host-show.js';
+import { touchGestures } from './touch-gestures.js';
 
 export const LANDSCAPE_HOSTS = [
   { name: 'sketchstudio', url: '/apps/sketchstudio/index.html', canvas: '#svgCanvas' },
@@ -31,8 +33,8 @@ export async function runPhoneLandscape(hostName) {
   if (!cdp) { console.log('skipped: no headless Edge/Chrome binary installed'); return; }
   const { port, send, evalJs, waitFor, navigate } = cdp;
   try {
-    const T = (type, pts) => send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p, i) => ({ x: p.x, y: p.y, id: i, radiusX: 1, radiusY: 1, force: 1 })) });
-    const tap = async (p) => { await T('touchStart', [p]); await sleep(40); await T('touchEnd', []); await sleep(250); };
+    const finger = touchGestures(send, { id: 0 }); // TASK 1064: a real tap whose lift comes with the press (tests/helpers/touch-gestures.js)
+    const tap = async (p) => { await finger.tap(p, 40); await sleep(250); };
     const rectOf = (expr) => evalJs(`(() => { const e = ${expr}; if (!e) return null; const r = e.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, w: r.width, h: r.height, x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; })()`);
     // the element at a point is `expr` or inside it
     const hits = (expr, p) => evalJs(`(() => { const e = ${expr}; const h = document.elementFromPoint(${p.x}, ${p.y}); return !!e && !!h && (e === h || e.contains(h)); })()`);
@@ -47,7 +49,7 @@ export async function runPhoneLandscape(hostName) {
       for (const h of HOSTS) {
         const tag = `${h.name} @${size.w}x${size.h}: `;
         await navigate(`http://127.0.0.1:${port}${h.url}`, 8000);
-        if (h.enter) { await sleep(800); await evalJs(h.enter); }
+        if (h.enter) await runHostShow(waitFor, h.enter); // TASK 1064: once the page has the tab (no fixed 800 ms: 'Cannot read properties of null (reading 'click')' under load)
         await waitFor(`!!document.querySelector('.sk-ribbon .sk-ribbon-btn') && !!document.querySelector('.sk-browser .sk-sketch-node')`, tag + 'the Design view');
         await sleep(600);
         assert.strictEqual(await evalJs(`matchMedia('(pointer: coarse)').matches && matchMedia('(orientation: landscape)').matches`), true, tag + 'a coarse pointer, landscape');

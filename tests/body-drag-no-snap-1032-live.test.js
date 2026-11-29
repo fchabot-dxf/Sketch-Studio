@@ -13,6 +13,7 @@ import { launchBrowser, sleep, sendRealKey } from './helpers/cdp-browser.js';
 import { installFakeDriveSession } from './helpers/fake-drive-session.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 import { pressRibbonTool } from './helpers/ribbon-tool.js';
+import { touchGestures } from './helpers/touch-gestures.js';
 
 const EVIDENCE_DIR = path.resolve('.evidence/1032');
 fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
@@ -32,9 +33,9 @@ async function run({ width, height, tag }) {
   const { port, send, evalJs, waitFor, waitForApp, navigate, close } = cdp;
   const mouse = (type, p, buttons) => send('Input.dispatchMouseEvent', { type, x: Math.round(p.x), y: Math.round(p.y), button: type === 'mouseMoved' && !buttons ? 'none' : 'left',
     buttons: buttons !== undefined ? buttons : type === 'mousePressed' ? 1 : 0, clickCount: type === 'mouseMoved' ? 0 : 1 });
-  const touches = (type, pts) => send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p) => ({ x: Math.round(p.x), y: Math.round(p.y), id: 1, radiusX: 1, radiusY: 1, force: 1 })) });
+  const finger = touchGestures(send, { round: true }); // TASK 1064: each finger gesture sent whole (tests/helpers/touch-gestures.js)
   const tap = async (p) => {
-    if (isPhone) { await touches('touchStart', [p]); await sleep(60); await touches('touchEnd', []); }
+    if (isPhone) await finger.tap(p, 60);
     else { await mouse('mouseMoved', p); await sleep(40); await mouse('mousePressed', p); await sleep(40); await mouse('mouseReleased', p); }
     await sleep(200);
   };
@@ -95,11 +96,10 @@ async function run({ width, height, tag }) {
     const a = await w2s(mid0.x, mid0.y), ax = await w2s(1, (mid0.y + endMid.y) / 2), b = await w2s(endMid.x, endMid.y);
     const pts = [];
     for (const [u, v] of [[a, ax], [ax, b]]) for (let i = 1; i <= 14; i++) pts.push({ x: Math.round(u.x + (v.x - u.x) * i / 14), y: Math.round(u.y + (v.y - u.y) * i / 14), atAxis: v === ax && i === 14 });
-    if (isPhone) { await touches('touchStart', [a]); await sleep(40); } else { await mouse('mouseMoved', a); await sleep(60); await mouse('mousePressed', a); await sleep(60); }
     const seen = []; let startWorld = null, axisShot = null, axisGrab = null, dropShot = null;
-    for (const p of pts) {
-      if (isPhone) await touches('touchMove', [p]); else await mouse('mouseMoved', p, 1);
-      await sleep(25);
+    // each pointer of the drag, once the page has it (TASK 1064: on the phone the press and its first moves out of the hold-still circles come in one
+    // tick, then this runs once for the last of them, then once per move)
+    const atPointer = async (p) => {
       const s = await sample();
       if (!startWorld && s.startWorld) startWorld = s.startWorld;
       if (s.snap || s.axis || s.diamonds) seen.push(`(${p.x}, ${p.y}) snap ${s.snap} axis ${s.axis} diamonds ${s.diamonds}`);
@@ -109,8 +109,13 @@ async function run({ width, height, tag }) {
         axisShot = await shot(`live-${tag}-at-axis`, p);
       }
       if (p === pts[pts.length - 1]) dropShot = await shot(`live-${tag}-at-drop`, await w2s(t2.x, t2.y)); // the last pointer, held: around T's end, where L's end is dropped
+    };
+    if (isPhone) await finger.drag(a, b, { path: pts, pressMs: 40, stepMs: 25, onStep: atPointer });
+    else {
+      await mouse('mouseMoved', a); await sleep(60); await mouse('mousePressed', a); await sleep(60);
+      for (const p of pts) { await mouse('mouseMoved', p, 1); await sleep(25); await atPointer(p); }
+      await mouse('mouseReleased', b);
     }
-    if (isPhone) { await touches('touchEnd', []); } else { await mouse('mouseReleased', b); }
     await sleep(400);
     const c1 = await counts();
     const L1 = await line(c0.lines[iL]); const q1 = L1.find((j) => j.id === q0.id);

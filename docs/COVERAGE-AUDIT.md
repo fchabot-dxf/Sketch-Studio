@@ -733,3 +733,59 @@ neither operand can satisfy it alone without worsening a driving constraint (the
 dimension, the rectangle's turn breaks its H / V), so the solve starts from the forced placement of the second pick (the rectangle top turned,
 creation-placement.js placeForCreation) and that solve collapses a rectangle side: refused (task 521). Follow-up: let the forced start be the
 operand whose turn keeps its own structural constraints.
+
+Fixed in task 1052 (BUG-471): see "The start of the solve (task 1052)" below.
+
+## The start of the solve (task 1052)
+
+When no placement satisfies a NEW constraint cleanly, the solve starts from the start it had before (the giving operand's placement, or the
+drawn pose; for H / V on ONE line, the drawn pose) when the solve can finish from it (createConstraint's own acceptance: no shape collapsed, the
+solve converged or left nothing newly unsatisfied); else from another start the placement knows, when the solve can finish from that one: the
+other operand's placement, or (H / V on one line, BUG-490) the line turned onto its axis with its body, as its Parallel to that axis is placed
+(creation-placement.js startTheSolveFinishes). A dimension's value edit keeps the giving operand's placement.
+
+Matrix before / after (origin/main 6432638b -> this task): `N/A=1516 NA-BUILD=163 NEW-10=2 NEW-12=1 NEW-6=1 PASS=2061` ->
+`N/A=1516 NA-BUILD=163 NEW-6=1 PASS=2064`. Every cell that changed was REFUSED and is ACCEPTED now (a per-cell dump of the verdict and of the
+geometry after each creation, `.evidence/1052/matrix-cells-{before,after}.tsv`: no accepted cell's geometry changed, no accepted cell is refused):
+
+* `parallel SR dimmed`: NEW-12 -> PASS (BUG-471; entry deleted).
+* `coincident LF shared`, `coincident CF shared`: NEW-10 -> PASS (the coincident onto the fillet arc; entry and its classification rule deleted).
+* `midpoint-line RF shared`, `midpoint-line AA shared`, `midpoint-arc RF shared`, `symmetric SF shared`: PASS (refused) -> PASS (accepted). Their
+  refusal read PASS because PlaneGCS, run from the DRAWN pose on the raw add, failed too (status 2, residual 4.7; residual 185.8; 20.0; 22.3 and
+  collapsed). The
+  accepted pose is a solution PlaneGCS confirms: no conflicting constraint, residual 9.4e-13 / 2.0e-13 / 5.3e-14 / 2.9e-14, nothing collapsed,
+  the DOF change equal to ours and to finite differences (`.evidence/1052/cells-*.jsonl`). The solutions move the drawing a lot (e.g. the
+  rectangle of `midpoint-line RF shared` 113.8 x 26.6 -> 20 x 3.9; the arcs of `midpoint-line AA shared` radius 20 -> 152), as the least-change
+  solve from the other operand's start lands.
+  FUSION accepts all four (measured by the advisor through the Fusion API from `.evidence/1052/fusion-cases.json`, drift after the build <=
+  7e-5 cm: `.evidence/1052/fusion1052-result.json` md5 8b8914d8c0c24d1a743bae759dde7ba6, the AA retry `fusion1052-result-AA.json` md5
+  24bc088dc167c467fe0203c1c44da1c2; A and B accepted too). Fusion's poses differ from ours (it moves other bodies: in `midpoint-line RF
+  shared` it moves the rectangle UP to y -9.16 cm, ours DOWN to -13.61): a which-moves divergence, the owner's call. The matrix trusts
+  Fusion there, in ONE place: `tests/harness/coverage/matrix-run.js` `FUSION_MEASURED` (cell -> Fusion's verdict) replaces the drawn-pose
+  PlaneGCS verdict of a refused cell (and the symmetric's redundant-by-rule reading), so a refusal of these cells is `refused-feasible`
+  (UNCLASSIFIED: the test fails). Checked on main's placement: `matrix: 3744 cells ... PASS=2057 UNCLASSIFIED=7`, the 7 cells above
+  `refused-feasible` (`.evidence/1052/matrix-guard-on-main.out`).
+* `vertical-2pt SF shared`, `horizontal-2pt` cells: NA-BUILD before and after (no change of verdict).
+
+Properties (300 cases): 397 -> 366 refused; every op that changed was refused and is accepted now (34: H 9, V 11, parallel 4, collinear 3,
+pointOnLine 3, perpendicular 2, coincident 2; the first difference of every seed, `.evidence/1052/props-firstdiff.mjs`), each solved (no
+accepted op leaves a driving residual above 1e-3). I7 238/300 (was 242): the random sketches now hold more constraints, and their dimension edits
+hit the known N-F6 / F3 more often (N-F6 51, F3 11; unexplained 0); below the test's 80 % floor (240). The advisor re-baselined the floor to
+79 % (tests/coverage-properties.test.js, the one threshold line): the 34 ops are ones Fusion accepts (`.evidence/1052/fusion1052-result*.json`),
+every failure is still explained, and the real cause is BUG-492 below (the advisor's decision, not a weakening to hide a regression).
+
+## I7 and N-F6 (task 1054)
+
+What I7's 62 failures are on the task 1052 branch (`.evidence/1054/i7-kinds.mjs`, `.evidence/1054/i7-kinds-without-lock.txt`): a polyline
+CORNER (two lines sharing a joint) turned inside out by the dimension edit, `L (other dim) 42` and `L (angle) 10` (BUG-492, open, its own task);
+an arc whose start and end cross, `A 5` (the harness's arcs carry no stored sweep, `L.arc`; every app tool stores one); a line-circle tangent's
+circle carried across its line, `T 4`; both `AL 1`.
+
+Attempted and NOT landed (advisor ruling): the line tangent's SIDE lock (`.evidence/1054/tangent-side-lock.diff`, md5
+8136639714aad69dc45a1c02760878eb). `lockTangentBranch` recorded `side` = +1 / -1 for a line - circle / arc tangent (not a shared-end fillet),
+saved with the constraint (constraints.js), read by the solver row (definitions.js tangent: side * s - r instead of |s| - r), flipped where a line
+is reversed (alignParallelOrientation). Fusion keeps the side in its recorded drags (`.evidence/1054/fusion-tangent-side.txt`: `line-circle
+tangent drags: side kept 36, flipped 0`); for a dimension edit it is unmeasured. With it I7 read `243/300 pass; failures explained by N-F6:47
+F3:10` (no T flips), the Fusion oracles and the matrix unchanged, but 6 property ops accepted today were refused (`.evidence/1054/new-refusals.txt`:
+7042#10, 7097#8, 7115#12, 7123#9, 7255#4, 7264#2; the sandbox ends at residual 0.0038 and 0.020 (slow), 3.5, 5.2 and 81.6 (stuck or infeasible on
+that side), 1.2e-8 (a collapse)); each had been accepted by carrying a circle to the other side of its line (`.evidence/1054/op-sides.mjs`).

@@ -11,17 +11,18 @@
 //      (rotate / scale about a pivot, or a translation) of the mover's body, its held points staying and coincident partners outside the
 //      body dragged along; or (SOLVE_ALONE) the least-change solve of the mover with the anchor frozen. A placement counts only when it
 //      satisfies the new constraint and leaves every existing driving constraint as satisfied as it was; otherwise the other operand is
-//      tried; if neither can, the solve starts from the giving operand's placement and repairs the rest.
+//      tried; if neither can, the solve starts from the giving operand's placement and repairs the rest (TASK 1052: from the other
+//      operand's placement when the solve can finish only from that one, startTheSolveFinishes).
 // The solver rows are not touched: the placement only chooses the pose the solve starts from.
-import { CONSTRAINT_TYPES as T } from './constants.js';
-import { measureResidual, measureShapeSizes, findCollapsedShape } from './constraint-verifier.js';
+import { CONSTRAINT_TYPES as T, AXIS_SNAP_TARGETS } from './constants.js';
+import { measureResidual, measureShapeSizes, findCollapsedShape, unsatisfiedConstraints } from './constraint-verifier.js';
 import { snapshotSolverState, restoreSolverState, hasRadiusUnknown } from './solver/engine.js';
 import { SolverConfig } from './solver-config.js';
 import { WHO_MOVES } from './creation-placement-table.js';
 import { symmetricOperands, mirrorPoint } from './symmetric.js';
 import { isPatternConstraint, patternCopyOperands } from './pattern.js';
 import { getCoincidentJoints } from './joints.js';
-import { findShapeById } from './reference-lines.js';
+import { findShapeById, referenceView } from './reference-lines.js';
 import { isPointLineDistance, arcSweepMidpoint } from './geometry.js';
 import { rigidBlocks } from './group-model.js';
 import { constraintType } from './constraint-registry.js'; // TASK 1056: the declared constraint types (their `bodyJoints` facet)
@@ -471,29 +472,82 @@ function tryMotion(state, M, mo, cand, before, force = false) {
   return ok;
 }
 
+// THE start test (TASK 1052): from the current pose, the solve of the sketch with `cand` added ends as createConstraint accepts a new constraint:
+// no shape collapsed against `ref.sizes` (task 521) and the solve converged or left no constraint newly unsatisfied against `ref.unsatisfied`
+// (both measured at the pose before any start). The pose is restored either way.
+function solvesFrom(state, cand, ref) {
+  const snap = snapshotSolverState(state.joints, state.shapes, state.constraints);
+  let res = null, ok = false;
+  state.constraints.push(cand);
+  try {
+    res = state.engine.solve(SolverConfig.ITERATIONS || 500);
+    const newly = unsatisfiedConstraints(state.constraints, state.joints, state.shapes).some(c => c === cand || !ref.unsatisfied.has(c));
+    ok = !!res && (res.converged || !newly) && !findCollapsedShape(state, ref.sizes);
+  } finally {
+    const i = state.constraints.indexOf(cand);
+    if (i >= 0) state.constraints.splice(i, 1);
+  }
+  restoreSolverState(state.joints, state.shapes, snap);
+  return ok;
+}
+// THE start of the solve when no placement satisfies the new constraint cleanly (TASK 1052, BUG-471 / BUG-490): the start it had before
+// (`asBefore`: puts the sketch in that pose and says whether it placed an operand; it always leaves a pose, the drawn one when it cannot place)
+// when the solve can finish from it (solvesFrom); else the first of `others` (each places a start and says whether it could) the solve can
+// finish from; else the start before. A start the solve cannot finish from (it collapses a side) refused a feasible constraint although
+// another start the placement knows reaches a solution. Returns true when an operand was placed.
+function startTheSolveFinishes(state, cand, asBefore, others) {
+  const snap = snapshotSolverState(state.joints, state.shapes, state.constraints);
+  const ref = { sizes: measureShapeSizes(state), unsatisfied: new Set(unsatisfiedConstraints(state.constraints, state.joints, state.shapes)) };
+  const placed = asBefore();
+  if (solvesFrom(state, cand, ref)) return placed;
+  for (const other of others) {
+    restoreSolverState(state.joints, state.shapes, snap);
+    if (other() && solvesFrom(state, cand, ref)) return true;
+  }
+  restoreSolverState(state.joints, state.shapes, snap);
+  return asBefore();
+}
 // THE creation placement. Called by ConstraintManager.placeForCreation (createConstraint before the solve, its sandbox check, and a
 // dimension's value edit). Returns true when an operand was placed.
 export function placeForCreation(state, type, normalized) {
   if (!state || !state.engine || typeof state.engine.jointFreedom !== 'function') return false;
   const cand = { ...normalized, type };
   if (measureResidual(cand, state.joints, state.shapes) <= EPS_SAT) return false;        // already satisfied: nothing moves
+  // H / V of one line: no pair of bodies, nothing placed (Fusion: the least change from the drawn pose, a polygon side's polygon shrinks and
+  // turns); when the solve cannot finish from the drawn pose (BUG-490: a free 3-point rectangle's steep side collapses), the start is the
+  // line turned onto its axis with its body, as its parallel to that axis is placed
+  const onAxis = lineAxisParallel(state, type, normalized);
+  if (onAxis) return startTheSolveFinishes(state, cand, () => false, [() => placeForCreation(referenceView(state), T.PARALLEL, onAxis)]);
   const co = creationOperands(state, type, normalized);
   if (!co) return false;
   const fr = freedomOf(state);
   const [first, second] = co.ops;
   const order = firstGivesWay(co.key, holdClass(state, fr, first), holdClass(state, fr, second)) ? [first, second] : [second, first];
   const before = state.constraints.filter(isDriving).map(c => [c, measureResidual(c, state.joints, state.shapes)]);
-  let start = null;
+  const forced = [];
   const rigid = rigidJoints(state);
   for (const [mover, anchor] of [order, [order[1], order[0]]]) {
     const M = moverOf(state, fr, mover, anchor, PLACE[co.key].body || 'shape', rigid);
     const mo = PLACE[co.key].place(state, M, anchor, normalized);
     if (mo === SOLVE_ALONE ? trySolveAlone(state, anchor, cand) : tryMotion(state, M, mo, cand, before)) return true;
-    if (!start && mo && mo !== SOLVE_ALONE) start = { M, mo };
+    if (mo && mo !== SOLVE_ALONE) forced.push(() => tryMotion(state, M, mo, cand, before, true));
   }
-  // neither operand can satisfy it alone: the solve starts from the giving operand's placement (it repairs the rest; from the unplaced
-  // pose the solve may not leave a stationary start, e.g. a perpendicular from exactly parallel lines)
-  return !!start && tryMotion(state, start.M, start.mo, cand, before, true);
+  // neither operand can satisfy it alone: the solve starts from the giving operand's placement and repairs the rest (from the unplaced pose
+  // the solve may not leave a stationary start, e.g. a perpendicular from exactly parallel lines; the drawn pose when that placement cannot be
+  // applied), else from the other operand's when the solve can finish only from that one (BUG-471: a rectangle top turned off its H / V
+  // collapses a side; the polygon turned keeps its rule). Only for a NEW constraint (createConstraint and its sandbox check: the plain solve
+  // follows); a dimension's value edit (the dimension is in the sketch already) keeps the giving operand's placement: its solve is the staged
+  // solveGivingWay, not the plain one.
+  const asBefore = () => forced.length > 0 && forced[0]();
+  return state.constraints.includes(normalized) ? asBefore() : startTheSolveFinishes(state, cand, asBefore, forced.slice(1));
+}
+
+// TASK 1052 (BUG-490): a Horizontal / Vertical on the two ends of ONE line is that line's PARALLEL to its axis (the built-in reference line,
+// task 539, which never gives way): the parallel's params { shapes: [axis, line] }, or null.
+function lineAxisParallel(state, type, c) {
+  if ((type !== T.HORIZONTAL && type !== T.VERTICAL) || !Array.isArray(c.joints) || c.joints.length !== 2) return null;
+  const line = lineOfPair(state, c.joints[0], c.joints[1]);
+  return line ? { shapes: [AXIS_SNAP_TARGETS[type === T.HORIZONTAL ? 'axis-x' : 'axis-y'].shapeId, line.id] } : null;
 }
 
 // ---------------------------------------------------------------------------------------------------------- 4. editing a dimension's value

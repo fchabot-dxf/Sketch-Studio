@@ -63,7 +63,7 @@ const KEEP = {
   'packages/core/polygon.js': { polygon: 2, why: 'the entry (its type) and polygonConstraintRecord' },
   'packages/core/constraint-manager.js': { parallel: 6, why: "the math pre-check (_mathPreCheck): rules BETWEEN types (parallel vs perpendicular / angle / H-V), phase 2's relation table" },
   'packages/core/constraint-status.js': { parallel: 1, why: "the DOF heuristic's line-orientation rule, shared with perpendicular / collinear (phase 2)" },
-  'packages/core/creation-placement.js': { parallel: 2, why: 'creation placement: placementKey + PLACE, keyed by the fitted placement group (phase 2, with the fitted table)' },
+  'packages/core/creation-placement.js': { parallel: 3, why: 'creation placement: placementKey + PLACE, keyed by the fitted placement group, and the H / V of one line placed as its parallel to the axis (task 1052) (phase 2, with the fitted table)' },
   'packages/core/creation-placement-table.js': { parallel: 1, why: 'the placement table FITTED from the Fusion oracle (scripts/fusion-oracle/fit-placement-table.mjs writes it)' },
   'packages/core/shapes.js': { parallel: 4, polygon: 1, why: 'makers: the rectangles and the polygon create these constraints' },
   'packages/core/slot.js': { parallel: 1, why: 'maker: the slot creates a parallel' },

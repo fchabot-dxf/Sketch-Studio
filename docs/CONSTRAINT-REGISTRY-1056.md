@@ -286,7 +286,7 @@ The two types of batch 2e part 1 needed these facets (the registry header docume
 | transformRows + transformKey(c) | transform.js TRANSFORM_EFFECT, effectKey | a horizontal / vertical distance has another effect than its type's row ('distanceHV': swapAt90): a FORM of the record, not a type | distance |
 | quarterTurn as a function | transform.js applyGroupTransform | the H / V distance's quarter turn swaps its MODE (and drops its side lock) in place; the H / V constraints' quarterTurn is a type id | distance |
 | dimension { kind, when, valueRefusal, driven, heldBy, measured } | #core/parameters.js (isDimension, dimensionKind, dimensionUnit, dimensionValueRefusal), #core/dimension-seams.js (isDimensionDetermined: driven; toggleDriving: measured), #core/constraint-verifier.js measureDimension (measured), the ConstraintManager (heldBy; driven: the rank-test reference, the kept-as-reference add), transform.js (driven: a non-quarter turn makes an H / V dimension a reference), the UI's value kind (dimensionKind) | the dimension family's facets were per-type branches in each of these | distance, angle, offset |
-| the leaf index #core/dimension-types.js (DIMENSION_GROUPS, dimensionOf) | every reader of the dimension group | #core/parameters.js is imported by two ENTRIES of the registry (offset.js, pattern.js): parameters.js reading the registry closes an import cycle in which the index reads OFFSET_TYPE before offset.js defined it (reproduced: 7 quick tests `Cannot access 'OFFSET_TYPE' before initialization` when offset.js loads first). The groups are written in leaves (distance.js, angle.js, and the offset's in the index: offset.js imports parameters.js) and each entry's `dimension` IS its group there (the guard checks DIMENSION_GROUPS = registryFacet('dimension'), the same objects) | distance, angle, offset |
+| dimensionOf(c) in constraint-registry.js; NO entry module imports #core/parameters.js | every reader of the dimension group (parameters.js, dimension-seams, the verifier, the ConstraintManager, transform.js) | #core/parameters.js reads the registry, and two ENTRIES (offset.js, pattern.js) imported parameters.js: a cycle in which the index reads OFFSET_TYPE before offset.js defined it (reproduced: 7 quick tests `Cannot access 'OFFSET_TYPE' before initialization` when offset.js loads first). Broken at its root (advisor review): the automatic names (AUTO_NAME_PREFIX, nextDimensionName, namePatternValues) moved verbatim to the LEAF #core/dimension-names.js (parameters.js re-exports them), the Offset box's text (evaluateOffsetDistance, parseOffsetDistance) to #core/offset-text.js (the box's input, not the entry; no re-export). The guard checks the entries import no parameters.js; tests/import-order-1063.test.js loads every core module first on its own | distance, angle, offset |
 
 The values of the two entries (and the offset's group):
 
@@ -307,8 +307,8 @@ The values of the two entries (and the offset's group):
 | glyph, panel | none (its dimension label); panel 'Distance' (rowLabel's Radius / Diameter stay the panel's) | none (its dimension label); panel 'Angle' |
 | dimension | length; valueRefusal sizeRefusal (SIZE_REFUSAL moved here); driven; heldBy (_edgeHasDrivingDistance, moved from the ConstraintManager); measured { value } | angle; valueRefusal the 0 < v <= 360 rule (moved from parameters.js); driven; measured measureAngleDimension (moved from the verifier) |
 
-The offset's group (#core/dimension-types.js OFFSET_DIMENSION = OFFSET_TYPE.dimension): length; when: its distance is dimensioned; valueRefusal: any
-value but 0 (OFFSET_ZERO_REASON, moved from parameters.js, re-exported there); not driven, no heldBy, no measured (as before: isDimensionDetermined
+The offset's group (OFFSET_TYPE.dimension, in #core/offset.js): length; when: its distance is dimensioned; valueRefusal: any
+value but 0 (OFFSET_ZERO_REASON, moved from parameters.js to offset.js, re-exported by parameters.js); not driven, no heldBy, no measured (as before: isDimensionDetermined
 and measureDimension named distance / angle only).
 
 #### The entry, extended (task 1062)
@@ -864,25 +864,27 @@ as **2e part 1**, every oracle and save identical (10b). The remainder is listed
 ### 10b. Proof of no behaviour change
 
 Run BEFORE (4386ee86, the worktree untouched; twice, normalised by `.evidence/1063/norm.sh`: `compared 1941 files, 0 differ` once the three
-perf-printing group tests' frame / drag times are normalised) and AFTER (89b31ef9), outputs in `.evidence/1063/before/` and `.evidence/1063/after/`
-(local), compared by `.evidence/1063/cmp.sh` (AFTER = 763bb4f4, the cycle fix of 10a included): `compared 1941 files, 9 differ`, none a behaviour:
+perf-printing group tests' frame / drag times are normalised) and AFTER (1ab66b09, the root fix of the import cycle included), outputs in
+`.evidence/1063/before/` and `.evidence/1063/after2/` (local), compared by `.evidence/1063/cmp.sh`: `compared 1941 files, 8 differ`, none a behaviour:
 - `coverage-matrix-test.txt` and `t/jacobian-fd-guard.test.txt`: the `solver Definition 'distance' / 'angle' is reached ...` and `ok distance / ok angle
   (rows 1, ...)` lines print in another place (the declared rows are spread at the end of Definitions, as in every batch); sorted, the outputs are
   identical (`sorted-diff: 0` both).
-- `t/analytics-client`, `t/fusion-panel-881-node`, `t/import-resolution`, `t/site-closure`, `t/site-root-763`: they count the source files (three new
-  modules: distance.js, angle.js, dimension-types.js): `analytics-client: 568 checks pass` -> `571`, `fusion-panel-881-node: ok (425 checks)` ->
-  `(428 checks)`, `import-resolution: scanned 360 .js files` -> `363`, `sketchstudio: reaches 237 files` -> `240` (each app + 3); with the counts
-  masked the outputs are identical.
+- `t/analytics-client`, `t/fusion-panel-881-node`, `t/import-resolution`, `t/site-closure`, `t/site-root-763`: they count the source files (four new
+  modules: distance.js, angle.js, dimension-names.js, offset-text.js): `analytics-client: 568 checks pass` -> `572`, `fusion-panel-881-node: ok (425
+  checks)` -> `(429 checks)`, `import-resolution: scanned 360 .js files · checked 870 #-specs` -> `364 .js files · checked 875 #-specs`; with the counts
+  masked site-closure and site-root-763 are identical.
 - `t/constraint-registry-1056.test.txt`: the guard itself (10a).
-- `t/journal-node.test.txt`: `"reportBytes":23473` -> `23466`. The report carries wall-clock times (its `t`, its touch trace); the OLD code run again
-  now (`.evidence/1063/old-tree`, a `git archive 4386ee86` copy) prints `23466` too, twice, and the two reports dumped side by side (old / new
-  code) differ only in those times, the same 23466 bytes each: run-time noise, not this change.
+
+(An earlier AFTER run, at 763bb4f4, also showed `t/journal-node.test.txt` `"reportBytes":23473` -> `23466`: the report carries wall-clock times, and the
+OLD code run at that time (`.evidence/1063/old-tree`, a `git archive 4386ee86` copy) printed `23466` too; at 1ab66b09 the line is identical.)
 
 The first AFTER run (89b31ef9) had 7 quick tests failing on an import cycle: `ReferenceError: Cannot access 'OFFSET_TYPE' before initialization` at
 constraint-registry.js (delete.test, delete-point-rule-1044-node, dimension-delete, fillet-gap-r105-1018-node, footer-delete-clear-node,
-selection-notice-877-node, trim-break: every test that loads offset.js before the registry). Fixed in 763bb4f4 (the leaf index, 2d task 1063);
-every module of packages/core, packages/core/solver, packages/ui and packages/ui/input-handlers then imports first on its own without a
-`before initialization` error.
+selection-notice-877-node, trim-break: every test that loads offset.js before the registry). A first fix (763bb4f4) indexed the dimension groups in a
+leaf beside the registry; on review it was replaced (1ab66b09) by breaking the cycle at its root (2d task 1063: no entry module imports
+parameters.js). NEW tests/import-order-1063.test.js loads each of the 103 core modules first in its own process:
+`import-order-1063: 103 core modules each load first on its own (offset first: ok, pattern first: ok)`; on 89b31ef9 it fails
+(`packages/core/offset.js: ReferenceError: Cannot access 'OFFSET_TYPE' before initialization`, and dim-label, delete-manager, pattern, trim).
 
 The oracle set (`.evidence/1063/run-oracles.sh`): the coverage matrix's every cell, its test, the coverage-properties tally and its test, the five
 facet probes (1056, 1059, 1060, 1062 and the new 1063), and the WHOLE output of every quick (no-browser) test file of the gate (681 files, among them
@@ -967,9 +969,9 @@ placement 1, template-picker 1 + 1, the dimension edit handler in apps/sketchstu
 
 ### 10e. Found on the way, not fixed (reported)
 
-- An import cycle the registry cannot hold (fixed in this task, 10a): #core/parameters.js is imported by two entries (offset.js, pattern.js), so it
-  cannot read the registry; the dimension groups are indexed in a leaf (#core/dimension-types.js). The same rule holds for any future reader
-  imported by an entry module.
+- An import cycle the registry cannot hold (fixed in this task, 10a): an ENTRY module must not import a module that reads the registry
+  (#core/parameters.js does now); the entries name with the leaf #core/dimension-names.js and the Offset box's text lives in #core/offset-text.js.
+  The guard and tests/import-order-1063.test.js keep it so.
 - tests/journal-node.test.js prints the byte size of a report that carries wall-clock times: its printed size changes between runs at different
   times (23473 / 23466 with the same code), so a byte-exact comparison of that test's output is not a check.
 - the distance's own pre-check rules (fixed joints at another distance, a second driving radius, a conflicting distance on the pair, the triangle

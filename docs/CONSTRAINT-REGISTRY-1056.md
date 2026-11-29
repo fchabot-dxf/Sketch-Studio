@@ -1,4 +1,4 @@
-# One declared list of constraint types (task 1056, phase 1; task 1059, phase 2 batches 2a + 2b)
+# One declared list of constraint types (task 1056, phase 1; task 1059, phase 2 batches 2a + 2b; task 1060, batch 2c)
 
 Why: adding the Polygon constraint (task 1050, commit 3729e621) touched about ten places (constants, the solver Definition, the verifier,
 createConstraint / hasConstraint / getConstrainedGeometry, the Design panel row, the transform table, the glyph, the notices' name, plus
@@ -11,6 +11,10 @@ most of them case bodies it SHARES with perpendicular: the slice proves how a ty
 Phase 2, batches 2a + 2b (task 1059, section 7): PERPENDICULAR and COLLINEAR (the rest of the shape-pair family), HORIZONTAL, VERTICAL and
 COINCIDENT (the joint-pair family). The entry shape grew by the facets those types needed (section 2d). Every other type is untouched (batches
 2c-2f).
+
+Phase 2, batch 2c (task 1060, section 8): EQUAL, MIDPOINT, POINT_ON_LINE and TANGENT, the multi-form types (shapes or joints; a point on a line
+or on an arc; a line or an arc). The entry grew by the facets of their operands and of the relinks (section 2d, task 1060). Every other type is
+untouched (batches 2d-2f).
 
 ## 1. Survey (origin/main 68a11ea3)
 
@@ -195,7 +199,7 @@ The entry (every facet names its one reader):
 ### 2c. What moves now, what stays (and why)
 
 MOVED for parallel and polygon: every facet in the table of 2a. TASK 1059: for perpendicular, collinear, horizontal, vertical, coincident every facet
-in the tables of 2d.
+in the tables of 2d. TASK 1060: for equal, midpoint, pointOnLine, tangent every facet in the tables of 2d (task 1060).
 
 STAYS per type (each needs a design of its own; the guard test lists every kept reference, counted per file, with its reason):
 
@@ -208,9 +212,11 @@ STAYS per type (each needs a design of its own; the guard test lists every kept 
 | makers (shapes, slot, templates, snaps, inference, break's collinear of two pieces, close-path, the design seed) and the TOOLS (constraint-tools, line-tool, the renderer's tool previews, snap preview and inference hint, the constraint-tool list, design-hints), and the ConstraintManager's addHorizontal / addVertical / addPerpendicular / addHorizontalOrVertical | they name a type to CREATE it, or they are about a tool / an inference, not the stored constraint | stay |
 | TASK 1059: the COINCIDENCE RELATION (which joints are one point): the solver's cluster packing (engine.js _pack), joints.js getCoincidentJoints, loop-finder, fillet's corner cluster, shared-point joinsAt, close-path's cluster index, profile-fill's hash, snap-detection, selection-tools, the renderer's closed-shape clusters and the origin's coincident points, creation-placement's hold classes and partners, the status heuristic | a topology query of the sketch (which joints are one point), not a facet of one stored constraint; and the readers disagree on a coincident of 3+ joints (loop-finder, the renderer's closed-shape clusters, the fillet's corner cluster, close-path, creation-placement and the status heuristic read every joint; engine.js _pack, joints.js, snap-detection and the origin overlay read the first pair only), so ONE cluster reader is a behaviour decision | 2f: one cluster reader (`coincidentClusters(constraints)`), after the owner rules on 3+ joint records |
 | TASK 1059: the renderer's debug overlay freedom direction (a point-on-line's or a collinear's line as a joint's free direction) | a DOF heuristic like analyzeConstraintStatus | 2f, with the `dofRule` |
-| the dimension family (distance, angle, offset: value, name, label, driven) and the relink rules (delete, fillet, break, trim) for the OTHER types | other types | 2c-2e |
+| TASK 1060: the FILLET structure: the records applyFillet MAKES (its virtual sharp V held on each leg by a point-on-line, one tangent per leg, an equal between two fillet arcs) read back by the fillet feature and its guards: fillet.js (a virtual sharp held on both legs, filletLines, equalFilletArcs, "already filleted"), lock-state.js (a fillet's tangent end resolves to V), break.js touchesFilletLeg (a split fillet arc keeps V), engine.js _keepsFillets (the drag guard of a fillet's line-arc tangent ends) | a feature reading its own makings (like the coincidence relation), not a facet of one stored constraint; and its readers read different forms (filletLines both tangent forms, "already filleted" and the drag guard the line + circle form only: section 8c), so ONE reader is a behaviour decision | 2f: one fillet-structure reader (its legs, its V's holds, its equal arcs) |
+| TASK 1060: the snap KIND 'midpoint' (input-manager, hover-manager, selection-tools, snap-constraints' case 'midpoint') and the drag's helpers in selection-tools (a point-on-line's guide line: a DOF heuristic; the Center Rectangle's centre handle: its maker's two point-on-lines on the diagonals) | a snap / a drag rule, not the stored constraint | stay (the guide line: 2f, with the `dofRule`) |
+| the dimension family (distance, angle, offset: value, name, label, driven) and the relink rules (delete, fillet, break, trim) for the OTHER types | other types | 2d-2e |
 
-### 2d. The entry, extended (task 1059)
+### 2d. The entry, extended (task 1059; task 1060 below)
 
 The five types of batches 2a + 2b had facets the phase-1 shape did not hold. Each became ONE declared facet with ONE reader (the registry header
 documents the shape), never a branch in its consumer:
@@ -250,6 +256,53 @@ Shared helpers stay written once: `rightAngleRow` (with the angle row it is buil
 TASK 1059's `shapesTouching` and `holdsJoints` in constraint-forms.js; `lineNormalGlyphPos` (the 'eachShape' and 'eachLine' spot) and
 `drawEachShapeGlyphs` (the shape-pair layout parallel, collinear and EQUAL share) in the renderer.
 
+#### The entry, extended (task 1060)
+
+The four types of batch 2c had facets the shape did not hold. Each became ONE declared facet with ONE reader set (the registry header documents
+the shape), never a branch in its consumer:
+
+| facet | read by | why the shape did not hold it | types |
+| --- | --- | --- | --- |
+| solver.operandParams(c, ctx) | solver/engine.js _assemble | a record that names a CURVE (a point on a circle, a tangent, an equal of circles, a midpoint of an arc) needs the assembly's radius operand / size term of that curve and dense indices, not only joint ids (`operands`). ctx = { shapeOf, jointIndex, positions, radiusAt, radiusOperand, sizeTerm }: the engine's ONE reader of each, shared with symmetric, offset, the patterns and the radius distance; each type's branch moved VERBATIM (the shared-end tangent's operand, engine.js _sharedEndTangent, moved into #core/tangent.js) | pointOnLine, midpoint, tangent, equal |
+| curveRefusal | ConstraintManager.pointOnCurveRefusal (createConstraint, the snap path) | the curve-kind refusal named the type (`type !== POINT_ON_LINE`) | pointOnLine ('pointOnCurve') |
+| panelLabel | #ui/design-info-panel.js TYPE_META (declaredMeta) | the panel's wording differs from the notices' ('Point on line' / 'Point on Line'); ONE label is an owner ruling (2f) | pointOnLine |
+| onCurve(c) | curve-cuts.js heldJointsOn, break.js heldBy, the renderer's open-end rule, #ui/geometry-labels.js ("P on Curve") | the { joint, shape } FORM (a point held ON a curve) is shared by two types; constraint-forms.js `jointOnShape` reads it once | pointOnLine, midpoint (arc form) |
+| pointOnPair(c) | delete-manager.js (it goes with its line), curve-cuts.js (Break splits that line at the point), the renderer's open-end rule, geometry-labels.js (its line; "m on Line") | the line form [a, b, m] was named per type in four places | midpoint |
+| halvesSweep | break.js splitArcConstraints, trim.js keepArcConstraints | an arc midpoint goes when its arc is split or trimmed: the rule named the type | midpoint |
+| followSplit(c, split) | break.js breakLine + splitArcConstraints, trim.js keepLineConstraints | what a constraint does when a curve it names is split (a point follows the piece it lies on; a tangent follows the piece of a split ARC its other curve meets) was a per-type branch in three places; split = { from, to, holds(joint), meets(shape) (an arc split only) } | pointOnLine, tangent |
+| filletLegHold | fillet.js applyFillet (the corner relink) | a point-on-line at the filleted corner on a leg is dropped (the fillet makes V's own): the rule named the type | pointOnLine |
+| measuresJoints(c) | fillet.js applyFillet (re-linked to V, value kept), delete-manager.js virtualSharpProtectedJoints (V kept) | a joints-form equal measures lengths like a joint-pair distance (`filletKeepsSharp`, the polygon's, keeps V on other terms: V alone while its shapes remain) | equal |
+| ownArcOf(c) | fillet.js applyFillet (its rim follows the arc leg), break.js arcOwnEquals (Break / Trim make it again per piece) | an arc's own structural equal [centre, rim, centre, rim] was recognised per type in two places | equal |
+| rowJoin | #ui/geometry-labels.js constraintGeometryText | the panel row joins an equal's operands with ' = ' | equal |
+| justAdded: () => true | ConstraintManager.createConstraint, the lookup of the one just added | before task 1060 that lookup took the NEWEST record of an undeclared type (any form): kept exactly for these four (their `same` would be another rule) | all four |
+| glyph anchors 'eachSize', 'above' (glyph.joint, glyph.curve), 'onPoint' (glyph.at), 'touch' | #ui/svg-renderer.js DECLARED_GLYPH | each type's spot code moved VERBATIM into its anchor (an equal's spot beside a line or outside a circle's rim: sizedShapeGlyphPos; a point-on-line's straight above its point; a midpoint's on its point; a tangent's at the touch point, tangentGlyphSpot); a merge with 'eachShape' / 'joint' would move glyphs in edge cases (section 6) | equal, pointOnLine, midpoint, tangent |
+
+The values of the four entries:
+
+| facet | equal | midpoint | pointOnLine | tangent |
+| --- | --- | --- | --- | --- |
+| module | #core/equal.js | #core/midpoint.js | #core/point-on-line.js | #core/tangent.js |
+| label, icon | 'Equal', '=' | 'Midpoint', '◐' | 'Point on Line' (panel 'Point on line'), '•' | 'Tangent', '◜' |
+| structural | true | true | true | true |
+| validate | two shapes, or 4+ joints | three joints, or { joint, shape } (no joints) | joint and shape | line and circle, or two shapes |
+| record | { shapes } or { joints } (4+) | { joints: [a, b, m] } or { joint, shape } | { joint, shape } | { line, circle, shapes? (2), branch? } or { shapes, branch? } |
+| same | the unordered shape pair; the joints form: the same two pairs | the same point and unordered ends; the same point on the same arc | the same point on the same curve | the same line + circle; the unordered shape pair |
+| geometry | its shapes; its joints and their shapes | its joints and their shapes, its point and its arc | its point, its curve | its line, circle, shapes |
+| prepare | - | - | - | lockTangentBranch (moved from the ConstraintManager) |
+| solver | 1 row; operandParams: the size terms (a circle operand) or the lines' joints (shapeEndJoints) | 2 rows (the arc form's Jacobian arcMidpointGrad moved in); operandParams: the arc form | 1 row (line or circle); operandParams: [P, A, B] or [P, C] + the radius operand | 1 row (the shared-end row sharedEndTangent moved in); operandParams: the radius operands, the shared end |
+| residual | moved verbatim from the verifier | moved verbatim | moved verbatim | moved verbatim |
+| transform | keep / keep | keep / keep | keep / keep | keep / keep |
+| jointPairs | { 4: [[0, 1], [2, 3]] } | { 3: [[0, 1]] } | { 3: [[1, 2]] } | - |
+| glyph | glyph-equal, 'eachSize' | glyph-midpoint, 'onPoint' | glyph-coincident, 'above', spot = its point | glyph-tangent, 'touch' |
+| relinks | measuresJoints, ownArcOf, rowJoin | onCurve, pointOnPair, halvesSweep | curveRefusal, onCurve, followSplit, filletLegHold, panelLabel | followSplit |
+
+Shared helpers stay written once: THE radius operand (`radiusValue`, `addRadiusDerivative`) and THE size term (`sizeValue`, `addSizeGrad`)
+moved verbatim from definitions.js to `solver/radius-operand.js` (read by definitions.js: symmetric, offset, the patterns, a body point on a
+circle; and by #core/point-on-line.js, #core/tangent.js, #core/equal.js); the engine's `_radiusAt` / `_radiusOperand` / `_sizeTerm` stay the
+engine's (passed in ctx); `jointOnShape` in constraint-forms.js; `rightAngleRow` (solver/angle-row.js) now read by perpendicular.js and
+tangent.js; the solver's snake_case `Definitions.point_on_line` is an alias of the declared `Definitions.pointOnLine` (tests and the coverage
+inventory read it; the inventory folds the pair into the snake_case key, as its comment always said).
+
 ## 3. Phase 1 slice: what changed
 
 - NEW `packages/core/constraint-registry.js` (the index), `packages/core/parallel.js` (PARALLEL_TYPE), `packages/core/constraint-forms.js`,
@@ -274,10 +327,10 @@ Each batch = one task, the same proof (every oracle identical, saves byte-identi
 | --- | --- | --- | --- |
 | 2a | perpendicular, collinear | DONE (task 1059, section 7): the rest of the shape-pair family: record (perpendicular branch lock), same, geometry, rows (rightAngleRow stays shared in solver/), operands, residual, glyph, jointPairs, the pre-steps (branch lock, collinear axis refusal) | ~+250 / -230 (2a + 2b: +907 / -750 with the guard) |
 | 2b | horizontal, vertical, coincident | DONE (task 1059): the joint-pair family: + transform swapAt90 (quarterTurn), the H/V relinks of break / delete (lineEnds; fillet has no H / V rule), coincident's multi-joint expansion (expand), the glyph anchors 'pair' and 'point' | ~+400 / -380 |
-| 2c | equal, midpoint, pointOnLine, tangent | the multi-form types (shapes or joints; line or arc): their forms in constraint-forms.js, the operands (radius operands, shared-end tangent), the relinks | ~+650 / -600 |
+| 2c | equal, midpoint, pointOnLine, tangent | DONE (task 1060, section 8): the multi-form types (shapes or joints; line or arc): their forms in constraint-forms.js, the operands (radius operands, shared-end tangent), the relinks | ~+650 / -600 (task 1060: +1261 / -1013 with the guard) |
 | 2d | symmetric, offset, circularPattern, rectangularPattern | already one module each: move their entries in (record, rows, residual, transform, glyph, the dissolve rules) | ~+250 / -230 |
 | 2e | distance, angle | the dimension family: a `dimension` facet group (value, name, label placement, driven, refusals, isDimension) read by dim-label, dimension-seams, parameters, the dimension tool and the renderer's dimension drawing | ~+800 / -750 |
-| 2f | cross-type | the RELATIONS table for _mathPreCheck; the status `dofRule` families (or retire it; and the debug overlay's freedom direction); `placementKey` into the entries; CONSTRAINT_COLORS removed; ONE label (the two label tables differ today: 'Point on Line' vs 'Point on line': the owner picks one, a visible text change); TASK 1059: ONE coincidence-cluster reader (an owner ruling on 3+ joint coincidents first, 2c); the glyph anchors that differ only in edge cases merged (section 6, an owner ruling) | ~+300 / -350 |
+| 2f | cross-type | the RELATIONS table for _mathPreCheck; the status `dofRule` families (or retire it; and the debug overlay's freedom direction); `placementKey` into the entries; CONSTRAINT_COLORS removed; ONE label (the two label tables differ today: 'Point on Line' vs 'Point on line': the owner picks one, a visible text change); TASK 1059: ONE coincidence-cluster reader (an owner ruling on 3+ joint coincidents first, 2c); the glyph anchors that differ only in edge cases merged (section 6, an owner ruling); TASK 1060: ONE fillet-structure reader (its readers read different tangent forms, 8c: a behaviour decision) | ~+300 / -350 |
 
 When 2a-2f are in, every per-type switch is gone and the keyed tables are pure projections of the registry; a new constraint type is one module
 plus one index line.
@@ -435,3 +488,112 @@ dimension's field order, phase 1's finding) and lines-save / lines-made-save / l
   shown to be reachable, so not filed as a bug.
 - The collinear's row count (sum of its lines' joints - 2) and its rows (its lines' UNIQUE joints - 2) differ when the two lines share an end (2
   counted, 1 emitted): kept exactly (pure refactor).
+
+## 8. Phase 2, batch 2c (task 1060)
+
+### 8a. What changed
+
+- NEW type modules: `packages/core/equal.js` EQUAL_TYPE, `packages/core/midpoint.js` MIDPOINT_TYPE (the arc form's Jacobian `arcMidpointGrad` moved in
+  from definitions.js), `packages/core/point-on-line.js` POINT_ON_LINE_TYPE, `packages/core/tangent.js` TANGENT_TYPE (the shared-end row
+  `sharedEndTangent` from definitions.js, its operand from engine.js `_sharedEndTangent`, `lockTangentBranch` from the ConstraintManager, all moved
+  verbatim); `packages/core/solver/radius-operand.js` (radiusValue, addRadiusDerivative, sizeValue, addSizeGrad, moved verbatim from definitions.js);
+  the form `jointOnShape` in constraint-forms.js; all four registered in constraint-registry.js, its header documents the extended entry (2d, task 1060).
+- REMOVED per-type code for the four types: definitions.js their four Definitions (`Definitions.point_on_line` is now the alias of the declared
+  `pointOnLine`); engine.js the pointOnLine, midpoint (arc form), tangent and equal operand branches (one `operandParams` branch reads the entry);
+  constraints.js their cases of getConstrainedGeometry, createConstraint, hasConstraint; constraint-manager.js the four in STRUCTURAL_TYPES,
+  validateParams and _friendlyName, the tangent branch-lock pre-step and `lockTangentBranch`, the point-on-line test of pointOnCurveRefusal;
+  constraint-verifier.js their four residual cases (and its now unused import arcSweepMidpoint); transform.js their four TRANSFORM_EFFECT rows;
+  shared-point.js their three JOINT_PAIR_FORMS rows; fusion-glyphs.js their four CONSTRAINT_GLYPH ids; design-info-panel.js their four TYPE_META rows
+  (the slots stay, declaredMeta, the panel's own wording panelLabel); geometry-labels.js the equal separator, the point-on-curve text, the midpoint
+  line binding and text; delete-manager.js the joint-form equal measure and the midpoint's line; fillet.js the point-on-line at the corner, the arc
+  leg's own equal and the joint-form equal measure; break.js the arc-own equal, the arc split's midpoint / point-on-line / tangent rules, the held
+  points of heldBy and the broken line's point-on-line; trim.js the line's point-on-line and the arc's midpoint; curve-cuts.js the held points;
+  svg-renderer.js the four glyph cases, their glyph-loop branches, the point-on-line's bucket and show-on-select tests, the open-end rule's tests.
+- Moved, not removed (callers whose last non-test caller went): `ConstraintManager.lockTangentBranch` (its only non-test caller was the pre-step: now
+  #core/tangent.js's exported lockTangentBranch, the entry's prepare; packages/core/tests/solver-branch-lock.test.js imports it there, and no longer
+  imports the ConstraintManager); `NewtonSolver._sharedEndTangent` (its only caller was the tangent operand branch: now tangent.js's private
+  sharedEndOperand); definitions.js `sharedEndTangent` and `arcMidpointGrad` (now tangent.js / midpoint.js private). No other function lost its last
+  caller.
+- ONE code path dropped, not moved: the renderer's open-end rule also read a point-on-line stored as `{ joints: [p, a, b] }` with no `shape`. No
+  record of that form exists: createConstraint returns null for a point-on-line without `joint` and `shape` (the probe's `pol-refusals.json`:
+  `"bad": false`), and every stored constraint (new, load, undo, paste) is made by it; the rule now reads the declared forms (onCurve,
+  pointOnPair), whose midpoint test is createConstraint's `joints.length === 3` (the rule read `>= 3`: createConstraint makes 3 only).
+- Tests: tests/constraint-registry-1056.test.js covers the eleven declared types (A the entries and the new facets, B the consumers that read them:
+  the tangent prepare, curveRefusal, operandParams through the engine, onCurve / pointOnPair through Break's held points, the panel row and the
+  delete, followSplit and halvesSweep through a line break and an arc break, ownArcOf through arcOwnEquals, measuresJoints, filletLegHold, rowJoin,
+  panelLabel; C the KEEP list per file and per type, the source scan over every declared type); tests/harness/coverage/inventory.js finds a key
+  whose Definition IS a declared entry's solver in that entry and folds `pointOnLine` / `point_on_line` into the snake_case key (its documented
+  rule; the declared key is now spread first).
+- The guard's KEEP list (the scan of test C, references left in packages/ and apps/, each entry's own type + record included): equal 33 in 19 files
+  -> 15 in 11; midpoint 67 in 27 -> 45 in 17; pointOnLine 56 in 25 -> 33 in 16; tangent 46 in 18 -> 32 in 13. Every kept reference is a reason of
+  2c: the math pre-check, the status heuristic, the creation placement, the FILLET structure (new, 2c), the snap kind 'midpoint' and the drag
+  helpers (new, 2c), makers, tools / inference / previews, the debug overlay, CONSTRAINT_COLORS, the panel's order slots.
+
+### 8b. Proof of no behaviour change
+
+Run BEFORE (21554486, the worktree untouched; the old code also in a `git archive 21554486` copy, `.evidence/1060/old-tree`) and AFTER, outputs in
+`.evidence/1060/before/` and `.evidence/1060/after/` (local), normalised by `.evidence/1060/norm.sh` (1059's, plus the probes' output path); two
+before-runs compared first: `compared 268 files, 0 differ`. The whole set after: `compared 268 files, 1 differ` (`.evidence/1060/cmp.sh`), the one
+below.
+
+| oracle | before | after |
+| --- | --- | --- |
+| coverage matrix, every cell (`node scripts/coverage-audit.cjs --cells`) | `TOTAL 3744 cells: N/A=1516  NA-BUILD=163  NEW-6=1  PASS=2064` | the same line; the whole normalised output identical |
+| tests/coverage-matrix.test.js (2157 lines) | `matrix: 3744 cells in 6.8s: N/A=1516 NA-BUILD=163 NEW-6=1 PASS=2064` | `matrix: 3744 cells in 5.1s: N/A=1516 NA-BUILD=163 NEW-6=1 PASS=2064`; the same lines, four in another place (below) |
+| coverage-properties tally, its test | `I2 Design panel DOF == finite-difference nullity  300/300 ...`; `coverage-properties: passed in 8.7s, 1 KNOWN findings pinned` | identical (normalised) |
+| which-moves / graded / drawings (tests/fusion-oracle.test.js) | `which-moves: 315 cells, 289 same as Fusion, 26 KNOWN differences`, `which-moves-graded: 2438 cells, 2029 same as Fusion, 409 KNOWN differences in 131 classes`, `drawings: 954 comparison rows, 818 same, 136 KNOWN differences` | identical |
+| recipes (recipes-1049-node), polygon (polygon-1050-node, polygon-tool) | `recipes-1049-node: all ok`, `polygon-1050-node: ok`, `polygon-tool: ok` | identical (whole outputs) |
+| the batch's node tests: tangent-branch-789-node, midpoint-arc-875-node, slot-tool-node, equal-shared-joint, verifier-equal-joint-form, tangent-glyph-position, line-tangent, fillet-virtual-sharp, equal-midpoint-crush, import-arc-equal-789-node | e.g. `PASS tangent-branch-789: 20 checks`, `midpoint-arc-875-node: 81 checks passed` | identical (whole outputs) |
+
+The one non-identical text, as in phases 1 and 2a/2b: tests/coverage-matrix.test.js prints `ok    solver Definition 'point_on_line' is reached
+through a constraint type` (and 'midpoint', 'tangent', 'equal') in another position (the declared rows are spread at the end of the table). The
+sorted lines are identical; no check result changed.
+
+The FACETS through the real app: `.evidence/1060/probe-1060.mjs` (node-app SketchStudio, the 1059 fixed clock): equal lines (the Equal TOOL),
+circles, circle-arc, arc-arc, their refusals (the duplicates in either order, the joints form in either pair order), drags, undo / redo, reload, a
+break and a trim of an equal line, a delete of each equal and of an arc; the midpoint of a line (the Midpoint TOOL: point + line), of an arc (point +
+arc) and of three points, the refusals, Break's held points, drags, undo / redo, reload, a break of the arc (its midpoint goes), a break of the line
+AT its midpoint point, a trim of the arc, a delete of each and of the line; a point on a line (the Coincident TOOL), a circle and an arc, the
+refusals (a duplicate, a Bezier), the show-on-select glyph, drags, undo / redo, reload, a break of the line and of the arc (the points follow their
+pieces), a trim, a delete of each; tangent line-circle (the Tangent TOOL), line-arc, arc-arc, circle-circle internal and external (the branch lock),
+the refusals, drags, undo / redo, reload, a break of the tangent arcs, a trim, a delete of each; shared-end tangents (a line and an arc ending ON an
+arc's rim joint); fillets of two line corners (the second `equalTo` the first: the equal between fillet arcs) and of a line-arc corner (their
+tangents, V on the legs, filletLines, equalFilletArcs, the lock joints, "already filleted"), a drag, a break of a fillet arc, a delete of one; the
+five slot recipes, a drag, a delete of a slot arc, undo / redo, reload. Per step: the saved document, the glyph markup, the Design panel rows, and per
+constraint the name, glyph id, geometry, residual, the rows the solver assembles for it (count, residuals, Jacobian values), the transform row,
+validate, same, record; and per drawing the whole assembly (unknowns, rows, nullity, residuals, the sparse Jacobian). With the 1056 and 1059 probes:
+246 files, all md5-identical before / after (`.evidence/1060/md5-before.txt` = `md5-after.txt`), among them:
+
+| save | before md5 | after md5 |
+| --- | --- | --- |
+| equal-save.json | 02784b68692189c9e3561ef93b212bfb | 02784b68692189c9e3561ef93b212bfb |
+| equal-break-save.json | 5ddb2d2c8bb91aa05397eea02a0e728a | 5ddb2d2c8bb91aa05397eea02a0e728a |
+| midpoint-save.json | fbaa65c66cbbeb485ee4192bf46c1620 | fbaa65c66cbbeb485ee4192bf46c1620 |
+| midpoint-break-arc-save.json | bbc3bbf59a6e118b1214539f21694db4 | bbc3bbf59a6e118b1214539f21694db4 |
+| pol-save.json | 836f42d2d97370cde4c92b612203886e | 836f42d2d97370cde4c92b612203886e |
+| pol-trim-save.json | dbe9dfa2a0e57e8ca8eb0b69d2a7c93b | dbe9dfa2a0e57e8ca8eb0b69d2a7c93b |
+| tangent-save.json | f9866a32db7a2ddd75ae6d13cf8f8d24 | f9866a32db7a2ddd75ae6d13cf8f8d24 |
+| tangent-break-save.json | a38ba6f1ce7343fa78fda9cc1c390c70 | a38ba6f1ce7343fa78fda9cc1c390c70 |
+| tangent-deleted-save.json | 21f1ffbc06040aabf0510b724d36b2d6 | 21f1ffbc06040aabf0510b724d36b2d6 |
+| shared-save.json | 4ceb257add83082f8a6f4ef3854e66c3 | 4ceb257add83082f8a6f4ef3854e66c3 |
+| fillet-save.json | 14cde37b45f9b0e4489306df62d8e513 | 14cde37b45f9b0e4489306df62d8e513 |
+| slots-save.json | 65dc3b3b463ff238760b683451e74831 | 65dc3b3b463ff238760b683451e74831 |
+| rects-fillet-save.json (1059 probe) | b52a51a54916ef445146ba8088da64ad | b52a51a54916ef445146ba8088da64ad |
+
+The saves the OLD code wrote, loaded by the new code and saved again (`.evidence/1060/reload-before-saves.mjs`, the 83 saved documents of the
+three probes): `74/83 re-saved byte-identical`, and the old code (the same script in the `git archive 21554486` copy) gives exactly the same 83 lines
+(the two logs are identical, `.evidence/1060/r-old.txt` = `r-new.txt`): the 9 that re-save differently do so in the old code too (the fillet radius
+dimension's field order, phase 1's finding: fillet-save, fillet-after-drag, fillet-break-arc, rects-fillet, polygon-fillet; a hidden point glyph's
+stale glyphPos, 7c: pol-after-drag, lines-save, lines-made-save, lines-after-drag-save).
+
+### 8c. Found on the way, not fixed (reported)
+
+- By reading: the fillet structure's readers read different tangent forms. fillet.js diagnoseNoFillet's "This corner is already filleted" and
+  engine.js _keepsFillets (the drag guard of a fillet's tangent ends) read only the `{ line, circle }` form, while a fillet arc's tangent to an ARC
+  leg is stored in the shapes form (fillet.js applyFillet); filletLines reads both. So a fillet between two arcs is not found by those two (its
+  "already filleted" check, its drag guard). Kept exactly (pure refactor); ONE fillet-structure reader would change that: a behaviour decision (2f).
+- The renderer's open-end rule read a point-on-line form no record can have (8a, the one path dropped).
+- The midpoint glyph's spot reads the state's `joints` (glyph.at(c, joints)) where every other anchor reads the scene's `opJoints` (an axis end has
+  no state joint): moved verbatim.
+- `ConstraintManager._friendlyName` 'Point on Line' and the panel's 'Point on line' are now both on the entry (label, panelLabel): ONE label is the
+  owner's ruling (2f), unchanged here.

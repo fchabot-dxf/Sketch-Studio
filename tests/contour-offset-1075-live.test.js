@@ -142,6 +142,7 @@ try {
     const r = 3.175 / 2, b0 = await band();
     nearBox(b0, [0, 0, 40, 40], D + ': offset 0: the band from the wall in (an Inside pass, the bit\'s sweep touching the outline)');
     await shot(`${D}-contour-geometry-offset0.png`, '#prepare-panel .cut-card');
+    await shot(`${D}-contour-preview-offset0.png`, '#prepare-canvas', 1);
     // typing an offset changes the preview path
     await typeInto('.cut-offset', '0.5');
     assert.strictEqual(await evalJs(`document.querySelector('.cut-offset').value`), '0.5', D + ': the offset typed');

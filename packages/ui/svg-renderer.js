@@ -92,6 +92,7 @@ import { analyzeConstraintStatus } from '#core/constraint-status.js';
 import { unsatisfiedConstraints } from '#core/constraint-verifier.js';
 import { previewSnapConstraint } from '#core/snap-constraints.js';
 import { computeTrueVertexSet } from '#core/joints.js';
+import { coincidentClusters } from '#core/coincident-clusters.js'; // TASK 1073: THE reader of the coincidence relation (the closed-shape clusters, the origin's coincident points)
 import { resolveProfileViews } from '#core/profile-model.js';
 import { constraintTargets } from '#ui/geometry-labels.js';
 import { profileFillLoops } from '#ui/profile-fill.js';
@@ -613,32 +614,11 @@ export function draw(joints, shapes, svg, active, snapTarget, constraints=[], se
   const ICON_PX = scale(SYMBOL_SIZE_PX); // smaller white icon inside the blue circle
   const INFERENCE_ICON_PX = scale(INFERENCE_SIZE_PX); // inference sprite world size
 
-  // Build coincident clusters so closed shapes treat coincident joints as sealed
-  const clusterParent = new Map();
+  // Build coincident clusters so closed shapes treat coincident joints as sealed (TASK 1073: #core/coincident-clusters.js, a cluster's leader)
+  const coincident = coincidentClusters(constraints);
+  const findCluster = coincident.leaderOf;
   const clusterMembers = new Map();
   const clusterPos = new Map();
-  const findCluster = (id) => {
-    if (!clusterParent.has(id)) clusterParent.set(id, id);
-    const p = clusterParent.get(id);
-    if (p !== id) {
-      const root = findCluster(p);
-      clusterParent.set(id, root);
-      return root;
-    }
-    return p;
-  };
-  const unionCluster = (a, b) => {
-    const ra = findCluster(a);
-    const rb = findCluster(b);
-    if (ra !== rb) clusterParent.set(rb, ra);
-  };
-
-  for (const id of joints.keys()) findCluster(id);
-  for (const c of constraints) {
-    if (c.type !== CONSTRAINT_TYPES.COINCIDENT || !c.joints || c.joints.length < 2) continue;
-    const base = c.joints[0];
-    for (let i = 1; i < c.joints.length; i++) unionCluster(base, c.joints[i]);
-  }
 
   for (const id of joints.keys()) {
     const root = findCluster(id);
@@ -1311,26 +1291,14 @@ export function draw(joints, shapes, svg, active, snapTarget, constraints=[], se
   }
   
   // draw origin first (underneath everything)
-  // Check which points are coincident to origin (via constraints, not distance)
-  const pointsCoincidentToOrigin = new Set();
-  for(const c of constraints){
-    if(c.type === CONSTRAINT_TYPES.COINCIDENT && c.joints){
-      const [j1, j2] = c.joints;
-      if(j1 === 'j_origin') pointsCoincidentToOrigin.add(j2);
-      if(j2 === 'j_origin') pointsCoincidentToOrigin.add(j1);
-    }
-  }
+  // Check which points are coincident to origin (via constraints, not distance; TASK 1073: its partners, #core/coincident-clusters.js)
+  const pointsCoincidentToOrigin = new Set(coincident.partnersOf('j_origin'));
 
   const origin = joints.get('j_origin');
   const isSnap = activeSnap && activeSnap.type === 'joint' && activeSnap.targetId === 'j_origin';
   const isHover = hoveredJoint === 'j_origin';
   const isSelected = selectedJoints.has('j_origin');
-  let originHasCoincident = false;
-  for (const c of constraints) {
-    if (c.type === CONSTRAINT_TYPES.COINCIDENT && c.joints && c.joints.length >= 2) {
-      if (c.joints[0] === 'j_origin' || c.joints[1] === 'j_origin') { originHasCoincident = true; break; }
-    }
-  }
+  const originHasCoincident = coincident.partnersOf('j_origin').length > 0;
   // Draw red overlay for joints coincident to origin *beneath* joints (above grid)
   for (const pid of (show.points ? pointsCoincidentToOrigin : [])) {
     const pj = joints.get(pid);

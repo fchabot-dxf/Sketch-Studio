@@ -157,7 +157,7 @@ ok(ConstraintManager.validateParams('equal', { shapes: ['1', '2'] }) && Constrai
 {
   // expand: a 3-joint coincident is added as the pairs (first, each other one)
   const st = { joints: new Map([['a', { x: 0, y: 0 }], ['b', { x: 0, y: 0 }], ['c', { x: 0, y: 0 }]]), shapes: [], constraints: [] };
-  ok(addConstraintObject(st, { type: 'coincident', joints: ['a', 'b', 'c'] }) && JSON.stringify(st.constraints) === JSON.stringify([{ type: 'coincident', joints: ['a', 'b'] }, { type: 'coincident', joints: ['a', 'c'] }]), 'B: a 3-joint coincident object is added pairwise (constraints.js addConstraintObject reads expand)');
+  ok(addConstraintObject(st, { type: 'coincident', joints: ['a', 'b', 'c'] }) && JSON.stringify(st.constraints) === JSON.stringify([{ type: 'coincident', joints: ['a', 'b'] }, { type: 'coincident', joints: ['a', 'c'] }]), 'B: a 3-joint coincident object is added pairwise (constraints.js storeConstraint, the one store step, reads expand)');
   // geometry: a joint-pair constraint names its joints and the line with them; a collinear its lines first, then the shapes of its points
   const shapes = [{ id: 'L', type: 'line', joints: ['a', 'b'] }, { id: 'M', type: 'line', joints: ['c', 'd'] }];
   const g = getConstrainedGeometry({ type: 'horizontal', joints: ['a', 'b'] }, shapes);
@@ -464,33 +464,30 @@ const KEEP = {
   'packages/core/offset.js': { offset: 8, why: "the entry (its type, its label: the type id) and the module's own record readers (offsetConstraintRecord, findUndimensionedOffsetPair, undimensionOffset, restoreOffsetDimension, offsetsAfterDelete, offsetRelations)" },
   'packages/core/pattern.js': { circularPattern: 20, rectangularPattern: 3, why: "the two entries (their types) and the pattern family's own math (a circular pattern has a centre, a rectangular one directions: its record, slots, transform, operands, rows, handles, delete rule), PATTERN_TYPES; TASK 1066: ownValues (a record's own values group: its record's names and its new values' naming; the undo labels moved into the entries' values)" },
   // cross-type rules and heuristics (phase 2f)
-  'packages/core/constraint-manager.js': { perpendicular: 1, horizontal: 2, vertical: 2, coincident: 1,
-    why: "the makers addHorizontal / addVertical / addPerpendicular / addHorizontalOrVertical; the coincidence relation: the math pre-check's fixed-by-a-coincident-chain walk (isEffectivelyFixed). TASK 1068: the pre-check's rules are the relations table and the entries' impossible" },
+  'packages/core/constraint-manager.js': { perpendicular: 1, horizontal: 2, vertical: 2,
+    why: "the makers addHorizontal / addVertical / addPerpendicular / addHorizontalOrVertical. TASK 1068: the pre-check's rules are the relations table and the entries' impossible. TASK 1073: its fixed-by-a-coincident-chain walk (isEffectivelyFixed) reads #core/coincident-clusters.js" },
   // TASK 1068: the RELATIONS table (rules BETWEEN two types, read by the math pre-check): its rows name the two types of each rule
   'packages/core/constraint-relations.js': { parallel: 6, perpendicular: 4, horizontal: 10, vertical: 10, equal: 1, why: 'the RELATIONS table: each row names the type added and the type it is checked against' },
   // TASK 1071: constraint-status.js (the DOF heuristic's propagation rules) is gone from this list: the heuristic is RETIRED, the status is the engine's
-  'packages/core/creation-placement.js': { parallel: 1, perpendicular: 1, collinear: 1, horizontal: 1, vertical: 1, coincident: 3, midpoint: 4, pointOnLine: 3, symmetric: 1, why: "creation placement: PLACE, keyed by the fitted placement GROUP (its keys parallel, perpendicular, collinear, pointOnLine, midpoint, symmetric are group names, as the fitted WHO_MOVES table's: scripts/fusion-oracle/fit-placement-table.mjs), the hold classes (hv, centred, the coincident partners, the points a body carries; the coincidence relation). TASK 1068: placementKey, the H / V of one line placed as its axis parallel (task 1052) and the offset's / a radius's / a point-to-line's edit giver are the entries' placement group" },
+  'packages/core/creation-placement.js': { parallel: 1, perpendicular: 1, collinear: 1, horizontal: 1, vertical: 1, midpoint: 4, pointOnLine: 3, symmetric: 1, why: "creation placement: PLACE, keyed by the fitted placement GROUP (its keys parallel, perpendicular, collinear, pointOnLine, midpoint, symmetric are group names, as the fitted WHO_MOVES table's: scripts/fusion-oracle/fit-placement-table.mjs), the hold classes (hv, centred, the points a body carries; TASK 1073: the coincident partners read #core/coincident-clusters.js). TASK 1068: placementKey, the H / V of one line placed as its axis parallel (task 1052) and the offset's / a radius's / a point-to-line's edit giver are the entries' placement group" },
   'packages/core/creation-placement-table.js': { parallel: 1, perpendicular: 1, collinear: 1, midpoint: 1, pointOnLine: 1, symmetric: 1, why: 'the placement table FITTED from the Fusion oracle (scripts/fusion-oracle/fit-placement-table.mjs writes it)' },
   // TASK 1066: the pattern's VALUES (the parameter table's titles, PATTERN_VALUES) read the entries' values group now
   // not the constraint type: a string compare that names something else
   'apps/shaper/src/cut-plan.js': { offset: 1, why: "not the constraint type: a tab hold's error kind 'offset' (task 787)" },
-  // the coincidence RELATION (which joints are one point): topology readers of the stored coincidents, each reads it its own way (pairs or every
-  // joint of a 3+ joint record): one cluster reader is a behaviour decision (phase 2f), not a facet of one constraint
-  'packages/core/solver/engine.js': { coincident: 1, why: "the coincidence relation: the solver packs a coincident cluster as one unknown (_pack). TASK 1068: the drag guard of a fillet arc's tangent ends reads the fillet structure's one reader" },
-  'packages/core/joints.js': { coincident: 1, why: 'the coincidence relation: getCoincidentJoints' },
-  'packages/core/loop-finder.js': { coincident: 1, why: 'the coincidence relation: the loop finder joins coincident ends' },
+  // the coincidence RELATION (which joints are one point): TASK 1073: ONE reader, #core/coincident-clusters.js coincidentClusters (its links, a
+  // joint's partners, its cluster, a cluster's leader), read by the solver's packing, getCoincidentJoints, the loop finder, the fillet's corner
+  // cluster, joinsAt, Close path's index, the profile hash, the snap's cluster, the select glyphs, the renderer's clusters and origin points,
+  // creation placement's partners and the pre-check's chain walk (every joint of a record; every path stores pairs: #core/constraints.js storeConstraint)
+  'packages/core/coincident-clusters.js': { coincident: 1, why: 'the coincidence relation: its ONE reader (coincidentClusters)' },
   // TASK 1060: the FILLET structure (the records applyFillet MAKES: V held on each leg by a point-on-line, one tangent per leg, an equal between two
   // fillet arcs), read back by the fillet feature and its guards: a maker reading its own output, like the coincidence relation. TASK 1068: ONE
   // reader, #core/fillet-structure.js (its legs, its V's holds, its tangents in either form or the line-arc form only (the drag guard's line legs), its equal
   // arcs), read by the fillet, the lock rule, the drag guard and a split arc's V
   'packages/core/fillet-structure.js': { pointOnLine: 2, tangent: 2, equal: 1, why: "the FILLET structure's ONE reader: V's hold on a leg (a point-on-line), the fillet arc's tangents, the equal of two fillet arcs" },
-  'packages/core/fillet.js': { coincident: 2, pointOnLine: 1, equal: 1, why: "the coincidence relation: the fillet's corner cluster and its internal coincidents; the FILLET structure's makers (V held on each leg, the equal of a second fillet); TASK 1068: its readers read #core/fillet-structure.js" },
+  'packages/core/fillet.js': { pointOnLine: 1, equal: 1, why: "the FILLET structure's makers (V held on each leg, the equal of a second fillet); TASK 1068: its readers read #core/fillet-structure.js; TASK 1073: the corner cluster and its internal coincidents read #core/coincident-clusters.js" },
   'packages/core/break.js': { collinear: 1, why: "maker: a broken line's two pieces are made collinear (TASK 1068: touchesFilletLeg reads #core/fillet-structure.js)" },
-  'packages/core/shared-point.js': { coincident: 1, why: 'the coincidence relation: joinsAt, the coincidents that glue a spot' },
-  'packages/core/close-path.js': { coincident: 3, why: 'the coincidence relation (its cluster index) and the maker (Close Path joins the ends with a coincident)' },
-  'packages/ui/profile-fill.js': { coincident: 1, why: "the coincidence relation: the profile cache's hash of the coincident joints" },
-  'packages/ui/snap-detection.js': { coincident: 1, why: "the coincidence relation: a snap's coincident cluster" },
-  'packages/ui/input-handlers/selection-tools.js': { coincident: 1, horizontal: 1, vertical: 1, midpoint: 8, pointOnLine: 2, why: "the coincidence relation (a cluster's coincident glyphs shown on select), the drag's H / V and midpoint INFERENCE (it creates the constraint), the snap kind 'midpoint' (a snap, not the constraint), the drag's guide line (a DOF heuristic, phase 2f) and the Center Rectangle's centre handle (its maker's two point-on-lines)" },
+  'packages/core/close-path.js': { coincident: 2, why: 'the maker (Close Path joins the ends with a coincident; its view of the join, closesToLoop). TASK 1073: its coincidents by joint read #core/coincident-clusters.js' },
+  'packages/ui/input-handlers/selection-tools.js': { horizontal: 1, vertical: 1, midpoint: 8, pointOnLine: 2, why: "(TASK 1073: a cluster's coincident glyphs shown on select read #core/coincident-clusters.js) the drag's H / V and midpoint INFERENCE (it creates the constraint), the snap kind 'midpoint' (a snap, not the constraint), the drag's guide line (a DOF heuristic, phase 2f) and the Center Rectangle's centre handle (its maker's two point-on-lines)" },
   // makers (they name a type to CREATE it) and the TOOLS / inference (about a tool, not the stored constraint)
   'packages/core/shapes.js': { parallel: 4, polygon: 1, horizontal: 3, vertical: 2, perpendicular: 2, pointOnLine: 2, why: 'makers: the rectangles (the Center Rectangle\'s centre on its diagonals) and the polygon create these constraints' },
   'packages/core/slot.js': { parallel: 1, tangent: 8, pointOnLine: 5, midpoint: 1, why: 'maker: the slot recipes create these constraints' },
@@ -506,8 +503,8 @@ const KEEP = {
   'packages/ui/input-handlers/arc-tool.js': { pointOnLine: 1, why: "the Arc tool's snap creates a point-on-line" },
   'packages/ui/input-handlers/constraint-tools.js': { parallel: 1, perpendicular: 1, collinear: 1, horizontal: 4, vertical: 2, coincident: 1, equal: 2, midpoint: 2, pointOnLine: 2, tangent: 2, symmetric: 1, why: 'the constraint TOOLS (their picks create the constraint; the Coincident tool refuses a second point-on-line of the cluster on its curve)' },
   'packages/ui/input-handlers/line-tool.js': { parallel: 3, perpendicular: 2, horizontal: 2, vertical: 2, tangent: 3, midpoint: 3, why: "the Line tool's inference creates these constraints" },
-  'packages/ui/svg-renderer.js': { parallel: 5, perpendicular: 2, collinear: 4, horizontal: 1, vertical: 1, coincident: 9, equal: 1, midpoint: 4, pointOnLine: 1, tangent: 5,
-    why: "the TOOLS' previews, the snap preview icons, the constraint-tool list and the inference hint glyphs (tool / inference side); the coincidence relation (the closed-shape clusters, the origin's coincident points) (TASK 1071: the debug overlay's freedom direction reads the engine's, #core/constraint-status.js freedomDir) (TASK 1065: an offset's dimension drawing reads its dimension.label; TASK 1066: a pattern's value labels read its values.label)" },
+  'packages/ui/svg-renderer.js': { parallel: 5, perpendicular: 2, collinear: 4, horizontal: 1, vertical: 1, coincident: 6, equal: 1, midpoint: 4, pointOnLine: 1, tangent: 5,
+    why: "the TOOLS' previews, the snap preview icons, the constraint-tool list and the inference hint glyphs (tool / inference side); (TASK 1073: the closed-shape clusters and the origin's coincident points read #core/coincident-clusters.js) (TASK 1071: the debug overlay's freedom direction reads the engine's, #core/constraint-status.js freedomDir) (TASK 1065: an offset's dimension drawing reads its dimension.label; TASK 1066: a pattern's value labels read its values.label)" },
 };
 // TASK 1063 (batch 2e, part 1): the distance / angle references left, each with its reason. PART 2 (docs/CONSTRAINT-REGISTRY-1056.md section 10)
 // moves the dimension facets these consumers still read per type: the label placement (dim-label), the renderer's dimension drawing, the

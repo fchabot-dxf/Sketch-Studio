@@ -5,6 +5,7 @@ import SettingsManager from '#core/settings-manager.js';
 import { findInference } from '#core/inference-engine.js';
 import { referenceEnds } from '#core/reference-lines.js';
 import { CURVE_KINDS } from '#core/curve-kinds.js'; // TASK 762: a bezier's body is its declared curve
+import { coincidentClusters } from '#core/coincident-clusters.js'; // TASK 1073: THE reader of the coincidence relation
 
 // Find joint at screen position
 export function hitJointAtScreen(joints, svg, screenX, screenY, threshold=14){
@@ -20,21 +21,9 @@ export function hitJointAtScreen(joints, svg, screenX, screenY, threshold=14){
   return best;
 }
 
-// Find all joints in same coincident cluster
+// Find all joints in same coincident cluster (TASK 1073: #core/coincident-clusters.js clusterOf)
 export function findCoincidentCluster(jointId, constraints = []){
-  const cluster = new Set([jointId]);
-  let changed = true;
-  while(changed){
-    changed = false;
-    for(const c of constraints){
-      if(c.type === 'coincident'){
-        const [j1, j2] = c.joints;
-        if(cluster.has(j1) && !cluster.has(j2)){ cluster.add(j2); changed = true; }
-        if(cluster.has(j2) && !cluster.has(j1)){ cluster.add(j1); changed = true; }
-      }
-    }
-  }
-  return cluster;
+  return coincidentClusters(constraints).clusterOf(jointId);
 }
 
 // TASK 562: the ONE touch reach multiplier. A finger is less exact than a mouse, so EVERY pick reach of findSnap (joint, line / shape,

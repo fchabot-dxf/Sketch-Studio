@@ -12,6 +12,7 @@ import { constraintType, registryTypesWith, dimensionOf } from './constraint-reg
 import { EDGE_REFERENCE, REDUNDANT_REFERENCE } from './dimension-determined.js';
 import { curveRefusal } from './curve-kinds.js'; // TASK 762: a point held on a curve kind that cannot hold one
 import { textConstraintRefusal } from './text.js'; // TASK 845: only a text's anchor point takes a constraint
+import { coincidentClusters } from './coincident-clusters.js'; // TASK 1073: THE reader of the coincidence relation (a fixed point through a coincident chain)
 
 // Notification seam: the shell injects a notifier via setConstraintNotifier(); the
 // brain stays headless (default no-op) so core never imports the UI layer.
@@ -598,23 +599,22 @@ export class ConstraintManager {
             return j && (j.fixed || jid === 'j_origin');
         };
 
-        // Helper: check if a joint is fixed by coincident chain to a fixed joint
+        // Helper: check if a joint is fixed by coincident chain to a fixed joint (TASK 1073: its coincident partners, #core/coincident-clusters.js,
+        // read once per pre-check)
+        let coincident = null;
         const isEffectivelyFixed = (jid) => {
             if (isFixed(jid)) return true;
+            if (!coincident) coincident = coincidentClusters(constraints);
             // Walk full coincident chain (BFS for multi-hop)
             const visited = new Set([jid]);
             const queue = [jid];
             while (queue.length > 0) {
                 const current = queue.shift();
-                for (const c of constraints) {
-                    if (c.type !== CONSTRAINT_TYPES.COINCIDENT || !c.joints) continue;
-                    if (!c.joints.includes(current)) continue;
-                    for (const other of c.joints) {
-                        if (other === current || visited.has(other)) continue;
-                        if (isFixed(other)) return true;
-                        visited.add(other);
-                        queue.push(other);
-                    }
+                for (const other of coincident.partnersOf(current)) {
+                    if (other === current || visited.has(other)) continue;
+                    if (isFixed(other)) return true;
+                    visited.add(other);
+                    queue.push(other);
                 }
             }
             return false;

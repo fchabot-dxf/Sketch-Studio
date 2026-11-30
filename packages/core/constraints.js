@@ -90,6 +90,30 @@ export function hasConstraint(constraints, type, params) {
  * @returns {boolean} True if constraint was added
  */
 export function addConstraint(state, type, params) {
+    return storeConstraint(state, type, params, addNewConstraint);
+}
+
+// TASK 1073: THE store step every path that puts a constraint into state.constraints reaches (a new one: addConstraint, so
+// ConstraintManager.createConstraint and tool-ops constrain, and addConstraintObject; a restore: restoreConstraintObject): a request that stands
+// for SEVERAL constraints is stored as them, ONCE here (#core/constraint-registry.js expand: a coincident of 3+ joints is stored as the pairs
+// (first, each other one)), each through `add` (a new one: its duplicate test and default placement, per part; a restore: put back as given).
+// The expansion reads the joints as ids (a Set, a Map's keys, {id} objects: pushConstraint's reading), so no form of a 3+ joint request is
+// stored whole.
+function storeConstraint(state, type, params, add) {
+    const declared = constraintType(type);
+    const parts = declared && declared.expand && params ? declared.expand(params.joints ? { ...params, joints: jointIdList(params.joints) } : params) : null;
+    if (!parts) return add(state, type, params);
+    let added = false;
+    for (const part of parts) {
+        const ok = add(state, type, part);
+        added = added || ok;
+    }
+    return added;
+}
+
+// a NEW constraint (addConstraint's own steps, per stored part): a preview is never stored, a duplicate is refused, a distance created with no
+// placement of its own takes the default one
+function addNewConstraint(state, type, params) {
     // Ignore preview constraints (synthetic previews should never be persisted)
     if (params && params.__isPreview) {
         dbg.log('constraints', '[addConstraint] Ignoring preview constraint:', type, params);
@@ -110,23 +134,31 @@ export function addConstraint(state, type, params) {
     return pushConstraint(state, type, params);
 }
 
-// Validate, name and push ONE constraint (no duplicate check): addConstraint after its duplicate check, and restoreConstraintObject
-// (its object form refuses a preview first, addObjectWith). ONLY what a restore needs too: a step for a NEW constraint (a default, a
-// placement) belongs in addConstraint, never here (a restore puts back exactly what was saved, task 1019).
+// A constraint's `joints` as given (an array, a Set, a Map's keys, any iterable; {id} objects) -> the array of ids; a value Array.from cannot
+// read is kept as given (moved verbatim from pushConstraint, its silent catch included; TASK 1073: storeConstraint's expansion reads it too)
+function jointIdList(joints) {
+    let list = joints;
+    try{
+        if (!Array.isArray(list)) {
+            if (list instanceof Set) list = Array.from(list);
+            else if (list instanceof Map) list = Array.from(list.keys());
+            else list = Array.from(list);
+        }
+        if (Array.isArray(list) && list.length > 0 && typeof list[0] === 'object') {
+            // Support joint objects {id: 'j1'} => convert to ids
+            list = list.map(j => (j && j.id) ? j.id : j);
+        }
+    }catch(_){ }
+    return list;
+}
+
+// Validate, name and push ONE constraint (no duplicate check): addNewConstraint after its duplicate check, and restoreConstraintObject
+// (its object form refuses a preview first, addObjectWith), each per part of storeConstraint. ONLY what a restore needs too: a step for a NEW
+// constraint (a default, a placement) belongs in addNewConstraint, never here (a restore puts back exactly what was saved, task 1019).
 function pushConstraint(state, type, params) {
     // Normalize params for robustness (accept Sets or joint objects)
     const normalized = Object.assign({}, params || {});
-    try{
-        if (normalized.joints && !Array.isArray(normalized.joints)) {
-            if (normalized.joints instanceof Set) normalized.joints = Array.from(normalized.joints);
-            else if (normalized.joints instanceof Map) normalized.joints = Array.from(normalized.joints.keys());
-            else normalized.joints = Array.from(normalized.joints);
-        }
-        if (Array.isArray(normalized.joints) && normalized.joints.length > 0 && typeof normalized.joints[0] === 'object') {
-            // Support joint objects {id: 'j1'} => convert to ids
-            normalized.joints = normalized.joints.map(j => (j && j.id) ? j.id : j);
-        }
-    }catch(_){ }
+    if (normalized.joints) normalized.joints = jointIdList(normalized.joints);
 
     // TASK 535: every dimension has a name; one without (a new dimension, or a version-1 file) gets the next automatic one HERE, the
     // only place. It goes in BEFORE createConstraint so withDimensionState writes name and expression in one fixed order (byte-stable saves).
@@ -157,7 +189,7 @@ function pushConstraint(state, type, params) {
  * @returns {boolean} True if added
  */
 export function addConstraintObject(state, constraintObj) {
-    return addObjectWith(state, constraintObj, addConstraint);
+    return addObjectWith(state, constraintObj, addNewConstraint);
 }
 
 /**
@@ -184,21 +216,9 @@ function addObjectWith(state, constraintObj, add) {
         return false;
     }
     
-    // An object that stands for several constraints is added as them, so solver and UI treat them consistently (TASK 1059: declared by its
-    // type, #core/constraint-registry.js expand: a multi-joint coincident is added pairwise)
-    const declared = constraintType(constraintObj.type);
-    const parts = declared && declared.expand ? declared.expand(constraintObj) : null;
-    if (parts) {
-        let added = false;
-        for (const part of parts) {
-            const ok = add(state, constraintObj.type, part);
-            added = added || ok;
-        }
-        return added;
-    }
-
-    // the canonical path: validate (and, for addConstraintObject, dedupe) and push
-    return add(state, constraintObj.type, constraintObj);
+    // the canonical path: the one store step (an object that stands for several constraints is stored as them: storeConstraint), validate
+    // (and, for addConstraintObject, dedupe) and push
+    return storeConstraint(state, constraintObj.type, constraintObj, add);
 }
 
 // Convenience helpers for common constraints operating on shapes or joints

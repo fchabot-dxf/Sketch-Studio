@@ -21,6 +21,7 @@ import { SolverConfig } from './solver-config.js';
 import { WHO_MOVES } from './creation-placement-table.js';
 import { symmetricOperands, mirrorPoint } from './symmetric.js';
 import { getCoincidentJoints } from './joints.js';
+import { coincidentClusters } from './coincident-clusters.js'; // TASK 1073: THE reader of the coincidence relation (the coincident partners)
 import { findShapeById, referenceView } from './reference-lines.js';
 import { arcSweepMidpoint } from './geometry.js';
 import { rigidBlocks } from './group-model.js';
@@ -71,11 +72,11 @@ function shapeClass(state, fr, sh) {
   if (pinned) f.push('pinned');
   if (cs.some(c => c.type === T.DISTANCE && ((c.isRadius && c.shape === sh.id)
     || (!c.isRadius && isLine(sh) && (c.dimMode || 'aligned') === 'aligned' && c.joints && c.joints.length === 2 && samePair(c.joints, js[0], js[1]))))) f.push('sized');
-  // attached: own joints (still free) shared with another shape or coincident with a joint of another shape
+  // attached: own joints (still free) shared with another shape or coincident with a joint of another shape (TASK 1073: its coincident partners)
+  const coincident = coincidentClusters(cs);
   const attached = js.filter(id => jointFree(fr, id) && (
     state.shapes.some(o => o !== sh && Array.isArray(o.joints) && o.joints.includes(id))
-    || cs.some(c => c.type === T.COINCIDENT && Array.isArray(c.joints) && c.joints.includes(id)
-      && c.joints.some(o => o !== id && !js.includes(o) && state.shapes.some(t => t !== sh && Array.isArray(t.joints) && t.joints.includes(o)))))).length;
+    || coincident.partnersOf(id).some(o => o !== id && !js.includes(o) && state.shapes.some(t => t !== sh && Array.isArray(t.joints) && t.joints.includes(o))))).length;
   if (attached === 1) f.push('corner'); else if (attached >= 2) f.push('chain');
   return family + ':' + (f.length ? f.join('+') : 'free');
 }
@@ -93,7 +94,7 @@ export function holdClass(state, fr, op) {
 // with one of its joints (a rectangle / polyline saved before task 1045, glued by coincidents; a new one SHARES its corners, so its 'shape' body
 // is the whole outline already). Never crossing into the anchor.
 function bodyOf(state, op, anchorJoints, mode) {
-  const coincident = mode === 'component' ? state.constraints.filter(c => isDriving(c) && c.type === T.COINCIDENT && Array.isArray(c.joints)) : [];
+  const coincident = coincidentClusters(mode === 'component' ? state.constraints.filter(isDriving) : []); // TASK 1073: the coincident partners
   const joints = new Set(), shapes = [];
   const start = op.kind === 'shape' ? [shapeOf(state, op.id)].filter(Boolean)
     : state.shapes.filter(s => Array.isArray(s.joints) && s.joints.includes(op.id) && !s.joints.some(x => anchorJoints.has(x)));
@@ -108,7 +109,7 @@ function bodyOf(state, op, anchorJoints, mode) {
       joints.add(j);
       if (anchorJoints.has(j)) continue;
       const linked = [j];
-      for (const c of coincident) if (c.joints.includes(j)) for (const o of c.joints) if (!anchorJoints.has(o) && !linked.includes(o)) linked.push(o);
+      for (const o of coincident.partnersOf(j)) if (!anchorJoints.has(o) && !linked.includes(o)) linked.push(o);
       for (const k of linked) for (const t of state.shapes) if (!seen.has(t.id) && Array.isArray(t.joints) && t.joints.includes(k) && !t.joints.some(x => anchorJoints.has(x))) queue.push(t);
     }
   }
@@ -139,12 +140,13 @@ function moverOf(state, fr, op, anchorOp, mode, rigid) {
   }
   const pivots = [];
   for (const p of hard) if (p && !pivots.some(q => len(sub(p, q)) < EPS_POS)) pivots.push(p);
-  // coincident partners outside the body, transitively (a coincident cluster moves together)
+  // coincident partners outside the body, transitively (a coincident cluster moves together; TASK 1073: #core/coincident-clusters.js partnersOf)
+  const coincident = coincidentClusters(cs);
   const partners = new Map();
   for (const j of body.joints) {
     if (hardIds.includes(j)) continue;
     const cl = new Set([j]); const q = [j];
-    while (q.length) { const x = q.shift(); for (const c of cs) if (c.type === T.COINCIDENT && Array.isArray(c.joints) && c.joints.includes(x)) for (const o of c.joints) if (!cl.has(o) && !body.joints.has(o)) { cl.add(o); q.push(o); } }
+    while (q.length) { const x = q.shift(); for (const o of coincident.partnersOf(x)) if (!cl.has(o) && !body.joints.has(o)) { cl.add(o); q.push(o); } }
     cl.delete(j);
     if (cl.size) partners.set(j, [...cl]);
   }

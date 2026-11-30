@@ -5,6 +5,7 @@
 // changed, never per frame while merely hovering/panning.
 import { findLoops } from '#core/loop-finder.js';
 import { loopToPathD } from '#core/loop-geometry.js';
+import { coincidentClusters } from '#core/coincident-clusters.js'; // TASK 1073: THE reader of the coincidence relation (the hash of its links)
 
 let cache = { sig: null, fills: [] }; // fills: [{ d, shapeId }] (shapeId = the first boundary shape of the loop: its sketch is the fill's sketch)
 
@@ -23,9 +24,7 @@ export function geometrySignature(joints, shapes, constraints) {
     // an arc's path follows its joints (hashed above) and its direction; the large-arc choice is derived from them (task 550)
     if (s.type === 'arc') h = mix(h, typeof s.sweep === 'boolean' ? (s.sweep ? 2 : 3) : 0);
   }
-  for (const c of constraints) {
-    if (c && c.type === 'coincident' && Array.isArray(c.joints)) for (const jid of c.joints) h = mixStr(h, jid);
-  }
+  for (const [a, b] of coincidentClusters(constraints).links) h = mixStr(mixStr(h, a), b);
   return h;
 }
 

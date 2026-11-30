@@ -18,23 +18,12 @@
 // The loop's `edges` keep the shape ids; consumers draw / sample each curve by the same declaration.
 
 import { curveKind } from './curve-kinds.js'; // TASK 761: each curve kind's ends, tangent and bulge, declared once (CURVE_KINDS)
+import { coincidentClusters } from './coincident-clusters.js'; // TASK 1073: THE reader of the coincidence relation
 
 // Build a joint→canonical-node map (coincident joints merged; canonical = the min joint id in the cluster — stable).
-// Equivalent to repeated getCoincidentJoints(), via one union-find pass.
+// TASK 1073: the clusters are #core/coincident-clusters.js's (leaderOf: one leader per cluster).
 export function buildNodeMap(state) {
-  const parent = new Map();
-  const find = (x) => {
-    if (!parent.has(x)) { parent.set(x, x); return x; }
-    let r = x; while (parent.get(r) !== r) r = parent.get(r);
-    while (parent.get(x) !== r) { const n = parent.get(x); parent.set(x, r); x = n; }
-    return r;
-  };
-  const union = (a, b) => { const ra = find(a), rb = find(b); if (ra !== rb) parent.set(ra, rb); };
-  for (const c of (state.constraints || [])) {
-    if (c && c.type === 'coincident' && Array.isArray(c.joints) && c.joints.length >= 2) {
-      for (let i = 1; i < c.joints.length; i++) union(c.joints[0], c.joints[i]);
-    }
-  }
+  const find = coincidentClusters(state.constraints || []).leaderOf;
   // Canonical = the lexicographically-min joint id per cluster, precomputed over ALL joints (query-order-independent).
   const minPerRoot = new Map();
   for (const jid of state.joints.keys()) {

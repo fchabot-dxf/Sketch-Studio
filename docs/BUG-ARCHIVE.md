@@ -4228,6 +4228,35 @@ An archive of bugs reported by the owner and bugs found by the advisor or worker
 - **Family:** `storage-lifecycle`
 - **History:** intermittent in gates `1004`, `1033` -> 5/5 red alone on b032f5e2 -> fixed in task `1070`.
 
+### BUG-650
+- **Date / turn:** 2026-11-29 (task `1071`)
+- **Reported by:** task `1071` (`.evidence/1071/overlay-dump.mjs` on the code before the task, `.evidence/1071/overlay-before.txt`; live: `.evidence/1071/overlay-before.png`)
+- **App(s) & host:** SketchStudio, Shaper, Pen Plotter (the shared Design canvas's debug overlay: SHOW_DEBUG_OVERLAY + SHOW_FREEDOM)
+- **Report:** a horizontal line from the origin: its free end `p (V) d1 [Y]` (Y locked) got the whiskers `["30,2,30,12","30,-2,30,-12"]`: VERTICAL, across the axis it cannot move on; a vertical line's free end `[X]`: `["2,30,12,30","-2,30,-12,30"]`, horizontal.
+- **What was wrong:** the freedom whiskers of a joint with one degree of freedom showed the locked direction, not the free one.
+- **Cause:** `packages/ui/svg-renderer.js` (the debug overlay) took `lockedAxisX` (X locked) as the direction of motion `{ x: 1, y: 0 }` (and `lockedAxisY` as `{ x: 0, y: 1 }`).
+- **Fix:** the overlay reads the ENGINE's one direction of a freedom-1 joint (`#core/constraint-status.js freedomDir`, from `NewtonSolver.jointFreedom`'s `dir`), with the status heuristic retired (docs/CONSTRAINT-REGISTRY-1056.md 14b). After: `["32,0,42,0","28,0,18,0"]` (`.evidence/1071/overlay-after.txt`).
+- **Task id(s):** `1071`
+- **Fix merge sha:** pending (branch `agents/ctype-registry-1071`)
+- **Guarding test file(s):** `tests/status-engine-1071-node.test.js` (B: an H line's / a V line's free end)
+- **Status:** fixed
+- **Family:** `solver`
+- **History:** found and fixed in task `1071`.
+
+### BUG-651
+- **Date / turn:** 2026-11-29 (task `1071`; found, not fixed)
+- **Reported by:** task `1071`'s live check of the debug overlay (`.evidence/1071/overlay-live.mjs`, `.evidence/1071/overlay-after.png`)
+- **App(s) & host:** SketchStudio, Shaper, Pen Plotter (the debug overlay with SHOW_FREEDOM: the `(V)` / `(I)` mark of a joint's label)
+- **Report:** the Shaper Design canvas cleared, then a line `LH` from the origin to `P` added: the overlay labels read `j_origin (I) F d0 [XY]` and `P (I) d1 [Y]` though both are the line's ends (a run on the old code drew `(V)`: its first frame came after the line was added).
+- **What was wrong:** the vertex mark keeps the answer of the first frame drawn for the sketch's shape list.
+- **Cause:** `packages/core/joints.js computeTrueVertexSet` caches its answer in a WeakMap keyed by the shapes ARRAY, which the app mutates in place (`state.shapes.push`), so the cache never sees a new shape (by reading; not changed in task 1071, not named by it).
+- **Task id(s):** `1071` (found)
+- **Fix merge sha:** open
+- **Guarding test file(s):** none yet
+- **Status:** open
+- **Family:** `solver`
+- **History:** found in task `1071`.
+
 ---
 
 ## Family index
@@ -4243,7 +4272,7 @@ Entries in each family are listed in chronological date order (`MM-DD`, oldest f
 | `layout-overlap` | BUG-006 (11-15), BUG-007 (11-15), BUG-017 (11-15), BUG-019 (11-16), BUG-020 (11-16), BUG-028 (11-16), BUG-030 (11-16), BUG-031 (11-16), BUG-040 (11-18), BUG-041 (11-18), BUG-055 (11-20), BUG-057 (11-20), BUG-070 (11-20), BUG-078 (11-23), BUG-083 (11-24), BUG-224 (11-26), BUG-226 (11-26) |
 | `notice-wording` | BUG-079 (11-24), BUG-090 (11-25), BUG-114 (11-26), BUG-227 (11-26), BUG-317 (11-27) |
 | `snap-not-applied` | BUG-073 (11-23), BUG-075 (11-23), BUG-136 (11-26, open), BUG-137 (11-26), BUG-138 (11-26), BUG-183 (11-26), BUG-193 (11-26), BUG-210 (11-27), BUG-212 (11-27), BUG-213 (11-27), BUG-311 (11-27), BUG-350 (11-27), BUG-352 (11-27), BUG-360 (11-27) |
-| `solver` | BUG-005 (11-15), BUG-008 (11-15), BUG-018 (11-15), BUG-046 (11-18), BUG-059 (11-20), BUG-060 (11-20), BUG-076 (11-23), BUG-091 (11-26), BUG-092 (11-26), BUG-094 (11-26), BUG-095 (11-26), BUG-096 (11-26), BUG-098 (11-26), BUG-099 (11-26), BUG-120 (11-26), BUG-121 (11-26), BUG-122 (11-26), BUG-123 (11-26), BUG-126 (11-26), BUG-134 (11-26), BUG-146 (11-26), BUG-152 (11-26), BUG-154 (11-26), BUG-160 (11-26), BUG-170 (11-26), BUG-171 (11-26), BUG-191 (11-26), BUG-192 (11-26), BUG-195 (11-26), BUG-196 (11-26), BUG-197 (11-26), BUG-198 (11-26), BUG-201 (11-26), BUG-373 (11-27), BUG-375 (11-27), BUG-380 (11-27), BUG-381 (11-27), BUG-383 (11-27), BUG-411 (11-27), BUG-431 (11-27), BUG-433 (11-27), BUG-450 (11-27), BUG-451 (11-27), BUG-440 (11-27, open), BUG-460 (11-27), BUG-461 (11-27), BUG-462 (11-27), BUG-470 (11-28), BUG-471 (11-28), BUG-490 (11-28), BUG-491 (11-28, open), BUG-492 (11-28, open), BUG-611 (11-29) |
+| `solver` | BUG-005 (11-15), BUG-008 (11-15), BUG-018 (11-15), BUG-046 (11-18), BUG-059 (11-20), BUG-060 (11-20), BUG-076 (11-23), BUG-091 (11-26), BUG-092 (11-26), BUG-094 (11-26), BUG-095 (11-26), BUG-096 (11-26), BUG-098 (11-26), BUG-099 (11-26), BUG-120 (11-26), BUG-121 (11-26), BUG-122 (11-26), BUG-123 (11-26), BUG-126 (11-26), BUG-134 (11-26), BUG-146 (11-26), BUG-152 (11-26), BUG-154 (11-26), BUG-160 (11-26), BUG-170 (11-26), BUG-171 (11-26), BUG-191 (11-26), BUG-192 (11-26), BUG-195 (11-26), BUG-196 (11-26), BUG-197 (11-26), BUG-198 (11-26), BUG-201 (11-26), BUG-373 (11-27), BUG-375 (11-27), BUG-380 (11-27), BUG-381 (11-27), BUG-383 (11-27), BUG-411 (11-27), BUG-431 (11-27), BUG-433 (11-27), BUG-450 (11-27), BUG-451 (11-27), BUG-440 (11-27, open), BUG-460 (11-27), BUG-461 (11-27), BUG-462 (11-27), BUG-470 (11-28), BUG-471 (11-28), BUG-490 (11-28), BUG-491 (11-28, open), BUG-492 (11-28, open), BUG-611 (11-29), BUG-650 (11-29), BUG-651 (11-29, open) |
 | `dimension-display` | BUG-130 (11-26), BUG-131 (11-26), BUG-132 (11-26), BUG-133 (11-26), BUG-225 (11-26) |
 | `stl-relief` | BUG-050 (11-19), BUG-058 (11-20), BUG-063 (11-21) |
 | `stock` | BUG-072 (11-23), BUG-080 (11-24), BUG-088 (11-25) |

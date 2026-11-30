@@ -512,7 +512,7 @@ export function draw(joints, shapes, svg, active, snapTarget, constraints=[], se
   // holding groups / enteredGroupId / hoverOwner), which every app's Design canvas declares (sketch-canvas.js, SketchStudio design-canvas.js);
   // a render without it (Drawing) has no groups, no entered group and no hover. ONE read, used for the DOF colours, the dimming and the hover.
   const groupState = ctx.getGroups ? ctx.getGroups() : null;
-  const { fixedJoints, constrainedJoints, fixedShapes, constrainedShapes, jointDOFs, lockedAxisX, lockedAxisY, radialLocked, dofSources } = analyzeConstraintStatus({ joints, shapes, constraints: activeConstraints, groups: groupState && groupState.groups, enteredGroupId: groupState && groupState.enteredGroupId });
+  const { fixedJoints, constrainedJoints, fixedShapes, jointDOFs, lockedAxisX, lockedAxisY, freedomDir } = analyzeConstraintStatus({ joints, shapes, constraints: activeConstraints, groups: groupState && groupState.groups, enteredGroupId: groupState && groupState.enteredGroupId });
 
   // Accumulate SVG markup and set once at the end to avoid partial-frame renders
   const out = new MarkupLayers();
@@ -963,9 +963,6 @@ export function draw(joints, shapes, svg, active, snapTarget, constraints=[], se
         if (lockedAxisY && lockedAxisY.has && lockedAxisY.has(jid)) lockList.push('Y');
         const lockStr = lockList.length ? ` [${lockList.join('')}]` : '';
 
-        // Show DOF source(s) for traceability
-        const sources = (dofSources && dofSources.has && dofSources.has(jid)) ? dofSources.get(jid) : [];
-
         // Color by DOF: 0 -> black, 1 -> orange, 2 -> blue
         const color = (dof === 0) ? '#000000' : (dof === 1 ? '#f97316' : '#3b82f6');
 
@@ -974,7 +971,7 @@ export function draw(joints, shapes, svg, active, snapTarget, constraints=[], se
         const isVertexFlag = showFreedom ? (trueVertices && trueVertices.has(jid)) : false;
         const vertexMark = showFreedom ? (isVertexFlag ? ' (V)' : ' (I)') : '';
         const primaryText = `${jid}${vertexMark}${clusterIsFixed ? ' F' : ''} d${dof}${lockStr}`;
-        const linesArr = (sources && sources.length) ? [primaryText, ...sources.map(s => `src: ${s}`)] : [primaryText];
+        const linesArr = [primaryText];
         const linesCount = linesArr.length;
 
         // Positioning origin for this label (anchor point at cluster)
@@ -1051,179 +1048,20 @@ export function draw(joints, shapes, svg, active, snapTarget, constraints=[], se
         const whiskerOffset = scale(2); // start 2px radially away from joint center
         const WHISKER_STROKE_PX = Math.max(0.001, getNum('DEBUG_WHISKER_STROKE_PX', 0.03));
         const WHISKER_STROKE = scale(WHISKER_STROKE_PX);
+        // TASK 1071: the ENGINE's answer (#core/constraint-status.js, the nullspace of the constraint Jacobian): a joint of freedom 2 moves
+        // anywhere (an X and a Y whisker), a joint of freedom 1 along its one direction (freedomDir: two whiskers, both ways; for a point a
+        // distance holds about a fixed point, the tangent of that circle), a joint of freedom 0 not at all (none).
+        const whisker = (x1, y1, x2, y2) => `<line class="debug-whisker" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#9CA3AF" stroke-opacity="0.6" stroke-width="${WHISKER_STROKE}" stroke-linecap="round" />`;
         for (const [jid, jpt] of cluster.joints) {
-          const jdof = jointDOFs && jointDOFs.has(jid) ? jointDOFs.get(jid) : 2;
-          const allowX = jdof === 2 || (jdof === 1 && !(lockedAxisX && lockedAxisX.has && lockedAxisX.has(jid))) || (jdof === 1 && !(lockedAxisX && lockedAxisX.has && lockedAxisX.has(jid)) ? true : false);
-          const allowY = jdof === 2 || (jdof === 1 && !(lockedAxisY && lockedAxisY.has && lockedAxisY.has(jid))) || (jdof === 1 && !(lockedAxisY && lockedAxisY.has && lockedAxisY.has(jid)) ? true : false);
-
-          // Absolute suppression: do not render any whiskers for fully grounded joints (d0)
-          if (jdof === 0) continue;
-
-          // If this joint is radial-locked, render an arc whisker (orbital) later and
-          // skip linear whisker rendering here so the arc fully *replaces* linear whiskers.
-          const isRadial = (radialLocked && radialLocked.has && radialLocked.has(jid));
-
-          // Basic axis-/vector-aligned whiskers are only rendered when NOT radial-locked
-          if (!isRadial) {
-            // If joint has exactly 1 DOF try to compute the actual freedom direction (line/tangent/axis)
-            let freedomDir = null;
-            if (jdof === 1) {
-              // axis locks take precedence
-              if (lockedAxisX && lockedAxisX.has && lockedAxisX.has(jid)) freedomDir = { x: 1, y: 0 };
-              else if (lockedAxisY && lockedAxisY.has && lockedAxisY.has(jid)) freedomDir = { x: 0, y: 1 };
-              else {
-                // Inspect nearby constraints for a line-like direction (POINT_ON_LINE / COLLINEAR / referenced line shape)
-                for (const c of activeConstraints) {
-                  if (!c) continue;
-                  if (c.type === CONSTRAINT_TYPES.POINT_ON_LINE && (c.joint === jid || (c.joints && c.joints.includes && c.joints.includes(jid)))) {
-                    if (c.shape) {
-                      const s = opShapes.find(sh => sh.id === c.shape);
-                      if (s && s.type === 'line' && s.joints && s.joints.length >= 2) {
-                        const a = opJoints.get(s.joints[0]), b = opJoints.get(s.joints[1]);
-                        if (a && b) {
-                          const vx = b.x - a.x, vy = b.y - a.y; const m = Math.hypot(vx, vy);
-                          if (m > 1e-6) { freedomDir = { x: vx / m, y: vy / m }; break; }
-                        }
-                      }
-                    }
-                  }
-                  if (c.type === CONSTRAINT_TYPES.COLLINEAR) {
-                    // prefer explicit line reference
-                    const lineId = c.line || (c.shapes && c.opShapes.find(id => opShapes.find(s => s.id === id && s.type === 'line')));
-                    if (lineId) {
-                      const s = opShapes.find(sh => sh.id === lineId);
-                      if (s && s.type === 'line' && s.joints && s.joints.length >= 2) {
-                        const a = opJoints.get(s.joints[0]), b = opJoints.get(s.joints[1]);
-                        if (a && b) { const vx = b.x - a.x, vy = b.y - a.y; const m = Math.hypot(vx, vy); if (m > 1e-6) { freedomDir = { x: vx / m, y: vy / m }; break; } }
-                      }
-                    } else if (c.joints && c.joints.length >= 2) {
-                      const other = c.joints.find(id => id !== jid);
-                      if (other && joints.has(other)) {
-                        const ov = opJoints.get(other); const vx = ov.x - jpt.x, vy = ov.y - jpt.y; const m = Math.hypot(vx, vy);
-                        if (m > 1e-6) { freedomDir = { x: vx / m, y: vy / m }; break; }
-                      }
-                    }
-                  }
-                }
-
-                // fallback: check dofSources provenance for constraint ids we can resolve
-                if (!freedomDir && dofSources && dofSources.has && dofSources.has(jid)) {
-                  for (const ds of dofSources.get(jid)) {
-                    const matchC = activeConstraints.find(c => `${c.type}:${c.id || 'auto'}` === ds);
-                    if (!matchC) continue;
-                    if (matchC.type === CONSTRAINT_TYPES.POINT_ON_LINE && matchC.shape) {
-                      const s = opShapes.find(sh => sh.id === matchC.shape);
-                      if (s && s.type === 'line' && s.joints && s.joints.length >= 2) {
-                        const a = opJoints.get(s.joints[0]), b = opJoints.get(s.joints[1]);
-                        if (a && b) { const vx = b.x - a.x, vy = b.y - a.y; const m = Math.hypot(vx, vy); if (m > 1e-6) { freedomDir = { x: vx / m, y: vy / m }; break; } }
-                      }
-                    }
-                    if (matchC.type === CONSTRAINT_TYPES.COLLINEAR && matchC.line) {
-                      const s = opShapes.find(sh => sh.id === matchC.line);
-                      if (s && s.type === 'line' && s.joints && s.joints.length >= 2) {
-                        const a = opJoints.get(s.joints[0]), b = opJoints.get(s.joints[1]);
-                        if (a && b) { const vx = b.x - a.x, vy = b.y - a.y; const m = Math.hypot(vx, vy); if (m > 1e-6) { freedomDir = { x: vx / m, y: vy / m }; break; } }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-
-            // Render whiskers aligned to the freedom vector when we have a single DOF
-            if (jdof === 1 && freedomDir) {
-              const dx = freedomDir.x, dy = freedomDir.y;
-              const sx = jpt.x + dx * whiskerOffset;
-              const sy = jpt.y + dy * whiskerOffset;
-              // forward direction
-              whiskerMarkup += `<line class="debug-whisker" x1="${sx}" y1="${sy}" x2="${sx + dx * whiskerLen}" y2="${sy + dy * whiskerLen}" stroke="#9CA3AF" stroke-opacity="0.6" stroke-width="${WHISKER_STROKE}" stroke-linecap="round" />`; 
-              // backward direction
-              const bx = jpt.x - dx * whiskerOffset;
-              const by = jpt.y - dy * whiskerOffset;
-              whiskerMarkup += `<line class="debug-whisker" x1="${bx}" y1="${by}" x2="${bx - dx * whiskerLen}" y2="${by - dy * whiskerLen}" stroke="#9CA3AF" stroke-opacity="0.6" stroke-width="${WHISKER_STROKE}" stroke-linecap="round" />`; 
-            } else {
-              // Basic axis-aligned whiskers (fallback / 2-DOF case)
-              if (allowX) {
-                const sx = jpt.x + whiskerOffset;
-                // Minimal, unobtrusive stroke for line whiskers
-                whiskerMarkup += `<line class="debug-whisker" x1="${sx}" y1="${jpt.y}" x2="${sx + whiskerLen}" y2="${jpt.y}" stroke="#9CA3AF" stroke-opacity="0.6" stroke-width="${WHISKER_STROKE}" stroke-linecap="round" />`;
-              }
-              if (allowY) {
-                const sy = jpt.y - whiskerOffset; // draw upward whisker by default
-                whiskerMarkup += `<line class="debug-whisker" x1="${jpt.x}" y1="${sy}" x2="${jpt.x}" y2="${sy - whiskerLen}" stroke="#9CA3AF" stroke-opacity="0.6" stroke-width="${WHISKER_STROKE}" stroke-linecap="round" />`;
-              }
-            }
-          }
-
-          // (Whisker rendering for the freedom vector / axis fallback was
-          // duplicated from the inner block above — removed as dead code.
-          // The duplicate referenced `freedomDir` which lives in an inner
-          // scope and was undefined here, throwing on every render in any
-          // sketch with at least one joint and the debug overlay enabled.)
-
-          // Dynamic arc whisker for radial-locked joints (unchanged)
-          if (radialLocked && radialLocked.has && radialLocked.has(jid) && jdof > 0) {
-            try {
-              // Resolve an anchor joint for the radial lock. Prefer provenance recorded in dofSources
-              // (e.g. `anchor:<id>`). Fall back to searching nearby distance/radius constraints.
-              let anchor = null;
-
-              try {
-                if (dofSources && dofSources.has && dofSources.has(jid)) {
-                  for (const src of dofSources.get(jid)) {
-                    if (typeof src === 'string' && src.startsWith('anchor:')) {
-                      const aid = src.split(':')[1];
-                      if (aid && joints.has(aid)) { anchor = joints.get(aid); break; }
-                    }
-                  }
-                }
-              } catch (_) { /* noop */ }
-
-              if (!anchor) {
-                for (const c of activeConstraints) {
-                  if (c.type === CONSTRAINT_TYPES.DISTANCE) {
-                    if (c.joints && c.joints.includes(jid)) {
-                      const other = c.joints.find(id => id !== jid);
-                      if (other && joints.has(other)) { anchor = opJoints.get(other); break; }
-                    }
-                    if (c.isRadius && c.shape) {
-                      const s = opShapes.find(sh => sh.id === c.shape);
-                      if (s && s.joints && s.joints.length > 1 && s.joints.includes(jid)) {
-                        const centerId = s.joints[0];
-                        if (centerId && joints.has(centerId)) { anchor = opJoints.get(centerId); break; }
-                      }
-                    }
-                  }
-                }
-              }
-
-              if (anchor) {
-                const dx = jpt.x - anchor.x;
-                const dy = jpt.y - anchor.y;
-                const distWorld = Math.hypot(dx, dy);
-                if (Number.isFinite(distWorld) && distWorld > 1e-6) {
-                  // screen-space distance (px)
-                  const distScreen = Math.abs(distWorld / zoom) || 0;
-                  // clamp between 10px and 40px (screen space)
-                  const radiusPx = Math.max(10, Math.min(40, distScreen));
-                  const rWorld = scale(radiusPx);
-
-                  const baseAng = Math.atan2(dy, dx);
-                  const angDelta = 15 * (Math.PI / 180); // ±15°
-                  const a1 = baseAng - angDelta;
-                  const a2 = baseAng + angDelta;
-
-                  const sx = anchor.x + rWorld * Math.cos(a1);
-                  const sy = anchor.y + rWorld * Math.sin(a1);
-                  const ex = anchor.x + rWorld * Math.cos(a2);
-                  const ey = anchor.y + rWorld * Math.sin(a2);
-
-                  const arcD = `M ${sx} ${sy} A ${rWorld} ${rWorld} 0 0 1 ${ex} ${ey}`;
-                  // Use an ultra-minimal stroke for arc whiskers
-                  whiskerMarkup += `<path class="debug-whisker-arc" d="${arcD}" stroke="#3B82F6" stroke-opacity="1.0" stroke-width="${WHISKER_STROKE}" stroke-linecap="round" fill="none"/>`; 
-                }
-              }
-            } catch (e) { /* defensive: don't fail render on debug visuals */ }
+          const jdof = jointDOFs.has(jid) ? jointDOFs.get(jid) : 2;
+          const dir = jdof === 1 ? freedomDir.get(jid) : null;
+          if (dir) {
+            const sx = jpt.x + dir.x * whiskerOffset, sy = jpt.y + dir.y * whiskerOffset;
+            const bx = jpt.x - dir.x * whiskerOffset, by = jpt.y - dir.y * whiskerOffset;
+            whiskerMarkup += whisker(sx, sy, sx + dir.x * whiskerLen, sy + dir.y * whiskerLen) + whisker(bx, by, bx - dir.x * whiskerLen, by - dir.y * whiskerLen);
+          } else if (jdof === 2) {
+            const sx = jpt.x + whiskerOffset, sy = jpt.y - whiskerOffset; // a rightward and an upward whisker
+            whiskerMarkup += whisker(sx, jpt.y, sx + whiskerLen, jpt.y) + whisker(jpt.x, sy, jpt.x, sy - whiskerLen);
           }
         }
         if (whiskerMarkup) debugLabelGroups.push(`<g class="debug-whisker-group" style="pointer-events:none;">${whiskerMarkup}</g>`);
@@ -1249,32 +1087,29 @@ export function draw(joints, shapes, svg, active, snapTarget, constraints=[], se
           return `<text x="${e.lx}" y="${lineY}" fill="${fillColor}" font-size="${fontSize}" font-family="monospace" class="debug-joint-label">${ln}</text>`;
         }).join('');
 
-        // AI Vision / Health reporting: append failing residual(s) (bold red) when present
+        // AI Vision / Health reporting: the worst failing residual (bold red) of the constraints that bind this joint. TASK 1071: a constraint
+        // binds the joints it names and the points of the curves it binds (#ui/geometry-labels.js constraintTargets, the renderer's one reader of
+        // what a constraint binds); it was matched through the retired heuristic's provenance (dofSources).
         let residualMarkup = '';
-        try {
-          const solverStats = ctx.getSolverStats ? ctx.getSolverStats() : null; // ancillary (P3): default reads window.__lastSolveStats
-          const tol = Number(SolverConfig.VERIFIER_TOLERANCE || 0.001);
-          if ((showHealth || AI_VISION) && solverStats && Array.isArray(solverStats.constraintErrors) && dofSources && dofSources.has && dofSources.has(e.jid)) {
-            // Look for constraint provenance entries (distance:ID, radius:ID, etc.) and match against solverStats
-            const srcs = dofSources.get(e.jid) || [];
-            let worst = null;
-            for (const s of srcs) {
-              if (!s || typeof s !== 'string') continue;
-              const parts = s.split(':');
-              const cid = parts.length > 1 ? parts.slice(1).join(':') : null;
-              if (!cid || cid === 'auto') continue;
-              const match = solverStats.constraintErrors.find(x => String(x.id) === String(cid));
-              if (match && typeof match.residual === 'number' && match.residual > tol) {
-                if (!worst || match.residual > worst) worst = match.residual;
-              }
-            }
-            if (worst) {
-              const rStr = worst < 0.0001 ? worst.toExponential(2) : worst.toFixed(4);
-              const resY = outLy + (e.linesCount * e.lineHeightWorld) + (showFreedom ? -scale(12) : 0);
-              residualMarkup = `<text x="${e.lx}" y="${resY}" fill="#ef4444" font-weight="700" font-size="${fontSize}" font-family="monospace" class="debug-joint-label">res: ${rStr}</text>`;
-            }
+        const solverStats = ctx.getSolverStats ? ctx.getSolverStats() : null; // ancillary (P3): default reads window.__lastSolveStats
+        const tol = Number(SolverConfig.VERIFIER_TOLERANCE || 0.001);
+        if ((showHealth || AI_VISION) && solverStats && Array.isArray(solverStats.constraintErrors)) {
+          const binds = (c) => {
+            const t = constraintTargets(c, shapes);
+            return t.joints.has(e.jid) || [...t.shapes].some((sid) => { const sh = shapes.find((x) => x.id === sid); return !!sh && Array.isArray(sh.joints) && sh.joints.includes(e.jid); });
+          };
+          let worst = null;
+          for (const err of solverStats.constraintErrors) {
+            if (typeof err.residual !== 'number' || err.residual <= tol) continue;
+            const c = activeConstraints.find((k) => k.id != null && String(k.id) === String(err.id));
+            if (c && binds(c) && (!worst || err.residual > worst)) worst = err.residual;
           }
-        } catch (_) {}
+          if (worst) {
+            const rStr = worst < 0.0001 ? worst.toExponential(2) : worst.toFixed(4);
+            const resY = outLy + (e.linesCount * e.lineHeightWorld) + (showFreedom ? -scale(12) : 0);
+            residualMarkup = `<text x="${e.lx}" y="${resY}" fill="#ef4444" font-weight="700" font-size="${fontSize}" font-family="monospace" class="debug-joint-label">res: ${rStr}</text>`;
+          }
+        }
 
         debugLabelGroups.push(`<g class="debug-joint-label-group" style="pointer-events:none;">${textLines}${residualMarkup}</g>`);
         cursorY += e.labelHeight + gap;
@@ -1320,9 +1155,8 @@ export function draw(joints, shapes, svg, active, snapTarget, constraints=[], se
     let strokeColor = '#60A5FA'; // base blue (paler)
     
     // Color rule: black ONLY when the shape is fully rigid (all joints DOF=0
-    // → fixedShapes). `constrainedShapes` includes shapes whose joints have
-    // ANY constraint (e.g. one V/H lock leaves the joint at DOF 1) — those
-    // can still move and should stay blue, otherwise the user has no visual
+    // → fixedShapes). A shape that can still move (e.g. one V/H lock leaves
+    // a joint at DOF 1) stays blue, otherwise the user has no visual
     // signal that the sketch isn't done.
     if (fixedShapes.has(s.id)) {
         // LOCKED (one source of truth in #core/lock-state.js) vs merely fully constrained (DOF 0): both sit in fixedShapes.

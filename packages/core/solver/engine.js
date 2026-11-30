@@ -1328,10 +1328,12 @@ export class NewtonSolver {
   // present configuration (_nullspace). A joint is a point whose gradient is the identity on its two columns (reachableDirections):
   // immovable (0) only if no nullspace vector has a component on its x or y; one free direction -> 1; else 2. A circle's radius column likewise:
   // its id is in radiusFree when a nullspace vector moves the radius.
-  // Returns { freedom: Map(jointId -> 0|1|2), freeX: Set, freeY: Set, radiusFree: Set(circle id), nullity } (nullity = global DOF).
+  // Returns { freedom: Map(jointId -> 0|1|2), freeX: Set, freeY: Set, dir: Map(jointId -> [x, y]), radiusFree: Set(circle id), nullity }
+  // (nullity = global DOF). TASK 1071: dir = the ONE direction a joint of freedom 1 moves along (reachableDirections' unit vector; the sign is
+  // arbitrary): the debug overlay's freedom whiskers read it (#core/constraint-status.js freedomDir).
   jointFreedom() {
     const { N, k } = this._nullspace();
-    const freedom = new Map(), freeX = new Set(), freeY = new Set(), radiusFree = new Set();
+    const freedom = new Map(), freeX = new Set(), freeY = new Set(), dir = new Map(), radiusFree = new Set();
     const nullity = k;
     for (const [id] of this.joints.entries()) {
       const vi = this._varIndex.get(id);
@@ -1339,6 +1341,7 @@ export class NewtonSolver {
       const f = reachableDirections(N, k, [{ col: vi * 2, gx: 1, gy: 0 }, { col: vi * 2 + 1, gx: 0, gy: 1 }]);
       if (f.fx) freeX.add(id);
       if (f.fy) freeY.add(id);
+      if (f.rank === 1) dir.set(id, f.dir);
       freedom.set(id, f.rank);
     }
     for (let q = 0; q < this._radiusShapes.length && k > 0; ++q) {
@@ -1346,7 +1349,7 @@ export class NewtonSolver {
       let rr = 0; for (let t = 0; t < k; ++t) rr += N[base + t] * N[base + t];
       if (rr > 1e-10) radiusFree.add(this._radiusShapes[q].id);
     }
-    return { freedom, freeX, freeY, radiusFree, nullity };
+    return { freedom, freeX, freeY, dir, radiusFree, nullity };
   }
 
   // The freedom of the BODY point of a body drag (task 538), the body-point form of the joint DOF mask: the body point's gradient

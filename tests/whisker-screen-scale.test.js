@@ -10,7 +10,8 @@
   // Helper: parse numeric attr
   const n = (s) => parseFloat(String(s || '').trim());
 
-  // --- ARC WHISKER: stroke + radius must remain constant in SCREEN px across zoom ---
+  // --- A d1 WHISKER (a point held about a fixed point: along the tangent; TASK 1071: the arc whisker is retired): stroke + length must remain
+  // constant in SCREEN px across zoom ---
   const jointsA = new Map();
   jointsA.set('a', { x: 0, y: 0, fixed: true });
   jointsA.set('j1', { x: 100, y: 0 });
@@ -25,11 +26,11 @@
   // Draw at zoom 1
   draw(jointsA, [], svg, null, null, constraintsA, new Set(), new Set(), null, null, new Set(), null, null, null, null, false, null);
   const out1 = svg.innerHTML;
-  const arcMatch1 = out1.match(/<path[^>]*class="debug-whisker-arc"[^>]*d="M\s*([\-\d\.]+)\s+([\-\d\.]+)\s+A\s*([\-\d\.]+)\s+([\-\d\.]+)\s+[\d\s]+([\-\d\.]+)\s+([\-\d\.]+)"/);
-  assert(arcMatch1, 'arc whisker not found at zoom 1');
-  const rWorld1 = n(arcMatch1[3]);
-  const swMatch1 = out1.match(/class="debug-whisker-arc"[^>]*stroke-width="([\d\.]+)"/);
-  assert(swMatch1, 'arc stroke-width not found at zoom 1');
+  const d1Match1 = out1.match(/<line class="debug-whisker" x1="([^"]+)" y1="([^"]+)" x2="([^"]+)" y2="([^"]+)"/);
+  assert(d1Match1, 'd1 whisker not found at zoom 1');
+  const rWorld1 = Math.hypot(n(d1Match1[3]) - n(d1Match1[1]), n(d1Match1[4]) - n(d1Match1[2]));
+  const swMatch1 = out1.match(/class="debug-whisker"[^>]*stroke-width="([\d\.]+)"/);
+  assert(swMatch1, 'd1 whisker stroke-width not found at zoom 1');
   const strokeW1 = n(swMatch1[1]);
   const zoom1 = svg.viewBox.baseVal.width / svg.getBoundingClientRect().width;
   const strokePx1 = strokeW1 / zoom1;
@@ -40,18 +41,18 @@
   svg.innerHTML = '';
   draw(jointsA, [], svg, null, null, constraintsA, new Set(), new Set(), null, null, new Set(), null, null, null, null, false, null);
   const out2 = svg.innerHTML;
-  const arcMatch2 = out2.match(/<path[^>]*class="debug-whisker-arc"[^>]*d="M\s*([\-\d\.]+)\s+([\-\d\.]+)\s+A\s*([\-\d\.]+)\s+([\-\d\.]+)\s+[\d\s]+([\-\d\.]+)\s+([\-\d\.]+)"/);
-  assert(arcMatch2, 'arc whisker not found at zoom 2');
-  const rWorld2 = n(arcMatch2[3]);
-  const swMatch2 = out2.match(/class="debug-whisker-arc"[^>]*stroke-width="([\d\.]+)"/);
-  assert(swMatch2, 'arc stroke-width not found at zoom 2');
+  const d1Match2 = out2.match(/<line class="debug-whisker" x1="([^"]+)" y1="([^"]+)" x2="([^"]+)" y2="([^"]+)"/);
+  assert(d1Match2, 'd1 whisker not found at zoom 2');
+  const rWorld2 = Math.hypot(n(d1Match2[3]) - n(d1Match2[1]), n(d1Match2[4]) - n(d1Match2[2]));
+  const swMatch2 = out2.match(/class="debug-whisker"[^>]*stroke-width="([\d\.]+)"/);
+  assert(swMatch2, 'd1 whisker stroke-width not found at zoom 2');
   const strokeW2 = n(swMatch2[1]);
   const zoom2 = svg.viewBox.baseVal.width / svg.getBoundingClientRect().width;
   const strokePx2 = strokeW2 / zoom2;
   const radiusPx2 = rWorld2 / zoom2;
 
-  assert(Math.abs(strokePx1 - strokePx2) < 1e-6, `Arc stroke (screen px) changed across zoom: ${strokePx1} vs ${strokePx2}`);
-  assert(Math.abs(radiusPx1 - radiusPx2) < 1e-6, `Arc radius (screen px) changed across zoom: ${radiusPx1} vs ${radiusPx2}`);
+  assert(Math.abs(strokePx1 - strokePx2) < 1e-6, `d1 whisker stroke (screen px) changed across zoom: ${strokePx1} vs ${strokePx2}`);
+  assert(Math.abs(radiusPx1 - radiusPx2) < 1e-6, `d1 whisker length (screen px) changed across zoom: ${radiusPx1} vs ${radiusPx2}`);
 
   // --- LINEAR WHISKER: length should remain same in screen px across zoom ---
   const jointsB = new Map();

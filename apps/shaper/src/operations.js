@@ -72,7 +72,7 @@ export function toolOf(rec) {
 // key stays the one before the setting existed). The ORDER of a type's `fields` is the order of the key's settings.
 const SETTING_FIELDS = {
   depth: (rec) => depthOf(rec.cutDepth),
-  offset: (rec) => round6(Number(rec.cutOffset) || 0),
+  offset: (rec, eff) => (eff.levelsOp === 'contour' && !(Number(rec.cutOffset) || 0) ? undefined : round6(Number(rec.cutOffset) || 0)), // TASK 1075: a Contour's offset (0 adds nothing: its key before 1075)
   bit: (rec) => round6(Number(rec.toolDia) || 0), // TASK S1: a type that is not cut has no tool, yet a Guide's bit is written to the file (its settings)
   steps: (rec, eff) => {
     if (eff.terraceAs) { // a sloped Roughing (TASK 714's stepped cut): the step depth, or the adaptive resolution (#core terraceOptions: what the terraces are made with)

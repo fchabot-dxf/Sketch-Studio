@@ -80,6 +80,7 @@ const SPLIT_PRESETS = SPLIT_FILES.modes.map((m) => ({ hint: choiceId('splitFiles
 const WALLS_PRESETS = CONTOUR_WALLS.choices.map((w) => ({ hint: choiceId('walls', w.id), label: hintLabel(choiceId('walls', w.id)), value: w.id })); // TASK 810: a Contour's which walls
 // TASK S2 (owner turn 2713): a Contour's own WALL SIDE (#core levelsCutAs `wallSide`), where its shape's model does not say it (a drawn shape)
 const WALL_SIDE_PRESETS = CONTOUR_WALL_SIDES.map((w) => ({ hint: choiceId('wallSide', w.id), label: hintLabel(choiceId('wallSide', w.id)), value: w.id }));
+const wallSideOf = (rec) => (rec && CONTOUR_WALL_SIDES.some((w) => w.id === rec.wallSide) ? rec.wallSide : 'inside'); // the side in effect (none stored = Inside); TASK 1075: + On line
 // TASK 898 (owner turn 3703): the Stock's Sculpted parts sit on (shaper.js SCULPTED_ON: Floor | Top), as preset buttons (the ONE preset widget)
 const SCULPTED_PRESETS = SCULPTED_ON.choices.map((c) => ({ hint: choiceId('sculptedOn', c.id), label: hintLabel(choiceId('sculptedOn', c.id)), value: c.id }));
 // TASK 810 (owner turns 2657-2658): the ROUGHING and CONTOUR cards are organised in TABS, as Fusion CAM's operation dialogs: the ONE table of which row lives in which tab
@@ -105,7 +106,7 @@ const CHANGED = {
   boundaryTool: (rec) => boundaryOf(rec).tool !== ROUGH_BOUNDARY.defaultTool,
   boundaryOffset: (rec) => boundaryOf(rec).offset != null,
   walls: (rec, op, c) => Boolean(c.walls) && c.walls.value !== c.walls.defaultId,
-  wallSide: (rec, op, c) => c.wallSideFree && rec.wallSide === 'outside', // TASK S2: Inside is what a Contour starts with; it applies only where the model does not say the side
+  wallSide: (rec, op, c) => c.wallSideFree && wallSideOf(rec) !== 'inside', // TASK S2: Inside is what a Contour starts with; it applies only where the model does not say the side
   topDepth: (rec) => Number(rec.topDepth) > 0,
   floorAllowance: (rec) => Number(rec.floorAllowance) > 0,
   roughLayout: (rec) => rec.roughLayout === 'nested',
@@ -801,7 +802,8 @@ export function createCutPanel(hostEl, opts = {}) {
     renderPresets($('.cut-walls'), wallsRow ? WALLS_PRESETS : [], 'walls', wallsRow ? current.walls.value : null);
     // TASK S2 (owner turn 2713): a Contour's own Wall side, in its place on every Contour card; greyed where the model of its shapes says the side (a slope, levels)
     place('wallSide', isContour ? current.wallSideFree || 'Its shapes\u2019 model says which side: a slope or the STL\u2019s levels.' : false);
-    renderPresets($('.cut-wall-side'), isContour ? WALL_SIDE_PRESETS : [], 'wallSide', current.record && current.record.wallSide === 'outside' ? 'outside' : 'inside');
+    renderPresets($('.cut-wall-side'), isContour ? WALL_SIDE_PRESETS : [], 'wallSide', wallSideOf(current.record));
+    hints.cutOffset.refresh({ contour: isContour }); // TASK 1075: what the Offset does on a Contour's walls
     // TASK S2 (owner turn 2740): a Roughing's / Contour's Depth is its ONE depth, a live row: empty = From model (each shape to its own model depth), a value = the cut stops there
     if (heights) { depthInput.value = current.depthFromModel ? '' : fieldText(Number(current.cutDepth)); depthInput.placeholder = Number(current.partDepth) > 0 && current.depthFromModel ? `From model (${fieldText(Number(current.partDepth))})` : 'From model'; } else depthInput.placeholder = 'unset'; // From model: the model's depth beside it when it is known
     place('smoothing', declares('smoothing') && Boolean(current.levels)); // TASK 809: an operation on a part with levels (an STL)

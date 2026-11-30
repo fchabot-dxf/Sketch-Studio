@@ -64,7 +64,7 @@ const PARAMS = {
   // TASK 810: the HEIGHTS of a Roughing / Contour: only a band of depths is cut
   topDepth: { label: 'Top', hint: 'Where the cutting starts, as a depth below the surface: the levels at or above it are not cut (for example, already cleared by another operation). Empty = the surface.' },
   floorAllowance: { label: 'Floor allowance', hint: 'Left above the Depth: the deepest level stops this much higher, for a later pass to finish. Separate from the wall allowance. 0 = none.' },
-  wallSide: { label: 'Wall side', hint: 'Which side of the shape the walls are cut on, for a shape whose model does not say it (a drawn shape). Inside: the walls of a hollow; Outside: the outline of a part.', items: ['wallSide:inside', 'wallSide:outside'] }, // TASK S2
+  wallSide: { label: 'Wall side', hint: 'Which side of the shape the walls are cut on, for a shape whose model does not say it (a drawn shape). Inside: the walls of a hollow; On line: the bit centred on the outline; Outside: the outline of a part.', items: ['wallSide:inside', 'wallSide:online', 'wallSide:outside'] }, // TASK S2; TASK 1075: On line
   walls: { label: 'Walls', hint: 'Which walls the Contour finishes. Sloped only skips the pass whose outline is the shape’s own outline (the straight wall an Outside or Inside cut already makes). Until you pick, it is All.', items: CONTOUR_WALLS.choices.map((w) => `walls:${w.id}`) }, // TASK 810
   roughLayout: { label: 'Layout', hint: 'How the levels are cut. The Origin cuts every path from the surface down.', items: ['roughLayout:terraces', 'roughLayout:nested'] },
   // TASK 775 (owner ruling: a closed loop has no start point on the Origin): the 770 / owner wording
@@ -78,7 +78,7 @@ const PARAMS = {
   tabWidth: { label: 'Tab width', hint: ({ online } = {}) => (online ? 'How long each gap left uncut in the line is; the wood it keeps is this minus the bit diameter.' : 'How long each tab is, along the outline.') }, // TASK 775: an On line cut's tabs are gaps in the line
   holdThickness: { label: 'Tab thickness', hint: 'How much wood each tab keeps, up from the bottom of the cut.' },
   skinThickness: { label: 'Skin thickness', hint: 'How thick the layer left at the bottom is.' }, // the holdThickness row with Onion skin
-  cutOffset: { label: 'Offset', hint: 'Moves the cut this far from the line, toward its waste side: a part comes out bigger, a hole or pocket smaller. The arrows button switches the side. On line cuts ignore it.' },
+  cutOffset: { label: 'Offset', hint: ({ contour } = {}) => (contour ? 'Moves every wall pass this far from the wall: a positive offset leaves that much wood on every wall for a later pass, a negative one cuts further in. The arrows button switches the side. On line ignores it.' : 'Moves the cut this far from the line, toward its waste side: a part comes out bigger, a hole or pocket smaller. The arrows button switches the side. On line cuts ignore it.') }, // TASK 1075: on a Contour
   toolBit: { label: 'Bit', hint: 'A bit from My bits, or Custom to type its diameter and shape. The operation keeps its own copy of the bit, so changing or deleting the bit in My bits later does not change this design.' }, // TASK 842
   bitCustom: { label: 'Custom', hint: 'Type the bit diameter and pick the cutter shape yourself.' },
   toolTableEdit: { label: 'Edit my bits…', hint: 'Add, change, duplicate or delete your bits. They are saved for all your designs.' },
@@ -190,6 +190,7 @@ const CHOICE_HINTS = {
   },
   wallSide: { // TASK S2
     inside: 'The walls inside the shape: a hollow, a pocket.',
+    online: 'The bit centred on the shape’s outline, as an On line cut.', // TASK 1075
     outside: 'The walls outside the shape: the outline of a part.',
   },
   splitFiles: { // TASK 888

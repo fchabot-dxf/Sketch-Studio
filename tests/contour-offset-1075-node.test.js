@@ -80,7 +80,7 @@ try {
   const centreBox = () => {
     const { loops, loopPolys } = loopsWithPolygons(st);
     const d = deriveKeyFootprints(CK, getPlanRecord(CK), st, loops, loopPolys, planOwnedLoops(st, loops, loopPolys));
-    const pts = d.footprints.flatMap((f) => (f.centers || []).flatMap((c) => c.points));
+    const pts = d.footprints.flatMap((f) => (f.toolPaths || []).flatMap((c) => c.points));
     ok(pts.length > 0, 'C: the preview has a bit-centre path');
     return boxOf(pts);
   };

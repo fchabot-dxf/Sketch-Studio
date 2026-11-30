@@ -569,16 +569,17 @@ export function readLevels(raw, { scale = 1, yUp = true } = {}) {
 export const hasLevels = (rec) => Boolean(rec && Array.isArray(rec.levels) && rec.levels.length);
 
 /** The plain type each level of a Roughing / Contour record is cut as: 'pocket' | 'interior' | 'exterior' (a levels Contour mixes Outside and Inside
- *  cuts: 'exterior' is returned for it, its holes are Inside cuts). */
+ *  cuts: 'exterior' is returned for it, its holes are Inside cuts) | 'online' (TASK 1075: a drawn shape's Contour with Wall side On line). */
 export function levelsCutAs(rec) {
   if (!rec) return 'pocket';
   const kind = rec.slope && rec.slope.kind;
   if (rec.levelsOp === 'contour') {
     if (hasLevels(rec)) return 'exterior';
-    // TASK S2 (docs/OPERATIONS-MODEL.md 1.4): a Contour's own WALL SIDE (`wallSide`: 'outside' | 'inside') where the region's slope / levels do not say it (a drawn
-    // shape); `baseType` = the part's cut type, the v2 migration's reading of a stored part (cut-plan.js v2PlanEntries) only
-    const k = kind || (rec.wallSide === 'outside' || rec.wallSide === 'inside' ? rec.wallSide : rec.baseType === 'exterior' ? 'outside' : 'pocket');
-    return k === 'outside' ? 'exterior' : 'interior';
+    // TASK S2 (docs/OPERATIONS-MODEL.md 1.4): a Contour's own WALL SIDE (`wallSide`, CONTOUR_WALL_SIDES: the plain type each side is cut as) where the region's slope /
+    // levels do not say it (a drawn shape); `baseType` = the part's cut type, the v2 migration's reading of a stored part (cut-plan.js v2PlanEntries) only
+    if (kind) return kind === 'outside' ? 'exterior' : 'interior';
+    const side = CONTOUR_WALL_SIDES.find((w) => w.id === rec.wallSide);
+    return side ? side.cutAs : rec.baseType === 'exterior' ? 'exterior' : 'interior';
   }
   if (hasLevels(rec)) return 'pocket';
   return kind === 'outside' ? 'exterior' : kind === 'inside' ? 'interior' : 'pocket';
@@ -751,8 +752,9 @@ export function levelsBand(rec, partDepth) {
 // otherwise; so a Contour cuts byte for byte what it cut before until the user picks.
 export const CONTOUR_WALLS = Object.freeze({ choices: Object.freeze([Object.freeze({ id: 'all', label: 'All' }), Object.freeze({ id: 'sloped', label: 'Sloped only' })]) });
 /** TASK S2 (owner turn 2713): a Contour's own WALL SIDE, record field `wallSide` (levelsCutAs): the side of the shape its walls are cut on where the shape's model does not
- *  say it (a drawn shape: no slope, no levels). None stored = Inside (what a drawn shape's Contour cut before S2: its part could only be a Roughing). */
-export const CONTOUR_WALL_SIDES = Object.freeze([Object.freeze({ id: 'inside', label: 'Inside' }), Object.freeze({ id: 'outside', label: 'Outside' })]);
+ *  say it (a drawn shape: no slope, no levels). None stored = Inside (what a drawn shape's Contour cut before S2: its part could only be a Roughing). `cutAs` = the plain
+ *  cut type its pass is made as. TASK 1075 (owner ruling 2026-11-30): On line = the bit centred on the shape's outline (the plain On line cut). */
+export const CONTOUR_WALL_SIDES = Object.freeze([Object.freeze({ id: 'inside', label: 'Inside', cutAs: 'interior' }), Object.freeze({ id: 'online', label: 'On line', cutAs: 'online' }), Object.freeze({ id: 'outside', label: 'Outside', cutAs: 'exterior' })]);
 export const wallsDefault = (rec) => (rec && rec.slope && !hasLevels(rec) && (rec.baseType === 'exterior' || rec.baseType === 'interior') ? 'sloped' : 'all');
 export const wallsOf = (rec) => (rec && (rec.walls === 'all' || rec.walls === 'sloped') ? rec.walls : wallsDefault(rec));
 /** The depth a cut of a Roughing / Contour is made at (its level's, else its record's). */

@@ -25,7 +25,7 @@
 //   justAdded(c, p) optional: that lookup's test instead of `same` (ConstraintManager.createConstraint: the newest stored record of the type it
 //                 holds for is the one just added): a horizontal / vertical / coincident names every joint of p; a collinear: any (the newest)
 //   expand(obj)   optional: a stored object that stands for SEVERAL constraints -> the objects to add instead, or null (constraints.js
-//                 addConstraintObject / restoreConstraintObject: a coincident of 3+ joints is added as pairs)
+//                 storeConstraint, TASK 1073: the ONE store step every add / restore path reaches: a coincident of 3+ joints is stored as pairs)
 //   geometry(c, shapes) -> { joints, shapes }  the joint / shape ids it constrains (constraints.js getConstrainedGeometry)
 //   prepare(state, normalized)  optional: what the ConstraintManager does to the geometry / params before it adds a new one; a returned
 //                 reason (a string) REFUSES it: the request would over-constrain the sketch (the over-constrained notice, nothing added)

@@ -8,7 +8,8 @@
 // the engine store's mergeJoints, a drawing tool's shared point, Close path's join, a fillet at a three-curve corner, a mirror), and every saved
 // document in tests/fixtures. Each path prints its line: how many coincidents it stored and how many of them name 3+ joints.
 // Found (the ruling's STOP: the coincidence readers are NOT unified, docs/CONSTRAINT-REGISTRY-1056.md 14d): every DATA path stores pairs only; the
-// ADD path stores a 3-joint request whole (KNOWN below).
+// ADD path stored a 3-joint request whole (KNOWN below). TASK 1073: the one store step (#core/constraints.js storeConstraint) expands it for
+// every path: no path stores one (KNOWN is empty; tests/coincident-store-1073-node.test.js pins each add path's pairs).
 import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -238,17 +239,11 @@ for (const version of [1, 2, 3]) {
   report(`fixtures: every coincident record stored in the ${docs} JSON files of tests/fixtures`, stored);
 }
 
-// KNOWN (task 1071, ruling d: its STOP): the ADD path stores a 3-joint REQUEST whole. ConstraintManager.createConstraint (and tool-ops constrain,
-// which calls it) and constraints.addConstraint take a coincident's joints as given (the entry's record keeps every id); only addConstraintObject
-// and restoreConstraintObject (load, paste, undo, mirror) split one into pairs (the entry's expand). No caller makes a 3-joint request today
-// (the Coincident tool, the snap, the templates and the design seed pass two joints), so no data path holds one. When the add path guarantees
-// pairs too, these three rows go and the list below is empty.
-const KNOWN = [
-  'add: ConstraintManager.createConstraint given 3 joints (no caller does)',
-  'add: constraints.addConstraint given 3 joints (no caller does)',
-  'add: tool-ops constrain given 3 joints (a template recipe)',
-];
+// KNOWN (task 1071, ruling d: its STOP) was the ADD path storing a 3-joint REQUEST whole: ConstraintManager.createConstraint (and tool-ops
+// constrain, which calls it) and constraints.addConstraint. TASK 1073: the entry's expand moved from addConstraintObject / restoreConstraintObject
+// to the one store step every path reaches (#core/constraints.js storeConstraint): those three rows pass, the list is empty.
+const KNOWN = [];
 assert.ok(ORIGIN_JOINT_ID);
 assert.deepEqual(failures, KNOWN, `the paths that stored a coincident of 3+ joints: ${failures.join('; ')}`);
 assert.equal(typeof restoreConstraintObject, 'function'); // the restore path's own entry (deserializeDocument, _restoreSnapshot): exercised above
-console.log(`coincident-pairs-1071: no data path (load, paste, undo, templates, import, merges, fixtures) stores a coincident of 3+ joints; ${KNOWN.length} KNOWN: the add path given a 3-joint request`);
+console.log(`coincident-pairs-1071: no data path (load, paste, undo, templates, import, merges, fixtures) stores a coincident of 3+ joints, nor does any add path (${KNOWN.length} KNOWN)`);

@@ -46,6 +46,9 @@ Phase 2, batch 2g (task 1071, section 14): the status heuristic RETIRED (#core/c
 freedom direction; the debug overlay reads it: 14b); the coincidence readers NOT unified: the probe found the add path storing a 3-joint request
 whole (14d, the ruling's STOP); `#ui/input-manager.js showDimInput` removed (14e).
 
+TASK 1073 (section 15): step 1, the pairs are guaranteed at the ONE store step every add / restore path reaches (#core/constraints.js
+storeConstraint applies the entry's `expand`, once: 15a).
+
 ## 1. Survey (origin/main 68a11ea3)
 
 Method: `.evidence/1056/survey.cjs` (local) greps packages/ and apps/ (tests, vendor and comment lines skipped) for every reference to each
@@ -243,7 +246,7 @@ STAYS per type (each needs a design of its own; the guard test lists every kept 
 | creation-placement placementKey, PLACE, creation-placement-table WHO_MOVES (and, since task 1052, the H / V of one line placed as its parallel to the axis) | keyed by the placement GROUP (equal -> equal-line-line / equal-circle; distance -> dim-aligned / ...), and WHO_MOVES is WRITTEN by scripts/fusion-oracle/fit-placement-table.mjs from the oracle | 2f: the entry's `placementKey(state, c)`; PLACE and the fitted table stay keyed by group TASK 1068: DONE (13a): placementKey, placeAs (the H / V axis parallel) and editGiver's own givers are the entries' `placement`; PLACE, WHO_MOVES and the hold classes stay |
 | constants.js CONSTRAINT_COLORS | read by nothing (every row the same blue) | remove it (phase 2f, its own commit) TASK 1068: REMOVED (13a) |
 | makers (shapes, slot, templates, snaps, inference, break's collinear of two pieces, close-path, the design seed) and the TOOLS (constraint-tools, line-tool, the renderer's tool previews, snap preview and inference hint, the constraint-tool list, design-hints), and the ConstraintManager's addHorizontal / addVertical / addPerpendicular / addHorizontalOrVertical | they name a type to CREATE it, or they are about a tool / an inference, not the stored constraint | stay |
-| TASK 1059: the COINCIDENCE RELATION (which joints are one point): the solver's cluster packing (engine.js _pack), joints.js getCoincidentJoints, loop-finder, fillet's corner cluster, shared-point joinsAt, close-path's cluster index, profile-fill's hash, snap-detection, selection-tools, the renderer's closed-shape clusters and the origin's coincident points, creation-placement's hold classes and partners, the status heuristic | a topology query of the sketch (which joints are one point), not a facet of one stored constraint; and the readers disagree on a coincident of 3+ joints (loop-finder, the renderer's closed-shape clusters, the fillet's corner cluster, close-path, creation-placement and the status heuristic read every joint; engine.js _pack, joints.js, snap-detection and the origin overlay read the first pair only), so ONE cluster reader is a behaviour decision | 2f: one cluster reader (`coincidentClusters(constraints)`), after the owner rules on 3+ joint records TASK 1068: the readers listed with their reading (13d); not unified (a behaviour change): 2g after the ruling TASK 1071: the ruling's probe (14d): the add path stores a 3-joint request whole: STOPPED, not unified |
+| TASK 1059: the COINCIDENCE RELATION (which joints are one point): the solver's cluster packing (engine.js _pack), joints.js getCoincidentJoints, loop-finder, fillet's corner cluster, shared-point joinsAt, close-path's cluster index, profile-fill's hash, snap-detection, selection-tools, the renderer's closed-shape clusters and the origin's coincident points, creation-placement's hold classes and partners, the status heuristic | a topology query of the sketch (which joints are one point), not a facet of one stored constraint; and the readers disagree on a coincident of 3+ joints (loop-finder, the renderer's closed-shape clusters, the fillet's corner cluster, close-path, creation-placement and the status heuristic read every joint; engine.js _pack, joints.js, snap-detection and the origin overlay read the first pair only), so ONE cluster reader is a behaviour decision | 2f: one cluster reader (`coincidentClusters(constraints)`), after the owner rules on 3+ joint records TASK 1068: the readers listed with their reading (13d); not unified (a behaviour change): 2g after the ruling TASK 1071: the ruling's probe (14d): the add path stores a 3-joint request whole: STOPPED, not unified TASK 1073: step 1 (15a): every path stores pairs (#core/constraints.js storeConstraint, the one store step) |
 | TASK 1059: the renderer's debug overlay freedom direction (a point-on-line's or a collinear's line as a joint's free direction) | a DOF heuristic like analyzeConstraintStatus | 2f, with the `dofRule` TASK 1068: 13e (with the status heuristic) TASK 1071: RETIRED (14b): the engine's direction (freedomDir) |
 | TASK 1060: the FILLET structure: the records applyFillet MAKES (its virtual sharp V held on each leg by a point-on-line, one tangent per leg, an equal between two fillet arcs) read back by the fillet feature and its guards: fillet.js (a virtual sharp held on both legs, filletLines, equalFilletArcs, "already filleted"), lock-state.js (a fillet's tangent end resolves to V), break.js touchesFilletLeg (a split fillet arc keeps V), engine.js _keepsFillets (the drag guard of a fillet's line-arc tangent ends) | a feature reading its own makings (like the coincidence relation), not a facet of one stored constraint; and its readers read different forms (filletLines both tangent forms, "already filleted" and the drag guard the line + circle form only: section 8c), so ONE reader is a behaviour decision | 2f: one fillet-structure reader (its legs, its V's holds, its equal arcs) TASK 1068: DONE (13a): #core/fillet-structure.js, every reader its old form (BUG-560 kept) |
 | TASK 1060: the snap KIND 'midpoint' (input-manager, hover-manager, selection-tools, snap-constraints' case 'midpoint') and the drag's helpers in selection-tools (a point-on-line's guide line: a DOF heuristic; the Center Rectangle's centre handle: its maker's two point-on-lines on the diagonals) | a snap / a drag rule, not the stored constraint | stay (the guide line: 2f, with the `dofRule`) |
@@ -1413,6 +1416,8 @@ horizontal-vertical.js parallel 1 (placeAs: the type it is placed as), distance.
 
 ### 13d. (d) The coincidence relation's readers: which reading each uses (not unified)
 
+TASK 1073: no path stores a 3+ joint record any more (15a), so the two readings agree on every stored record.
+
 TASK 1071: the ruling's probe (14d) found a path that stores a 3-joint record (the add path given a 3-joint request): not unified. (The status
 heuristic's two rows below are gone with it: 14b.)
 
@@ -1498,6 +1503,9 @@ unchanged); (e) remove the callerless `#ui/input-manager.js showDimInput` re-exp
 2e rulings (12d), the glyph anchors (section 6).
 
 ### 14d. (d) The probe: a path CAN store a coincident of 3+ joints (the add path given 3 joints): STOPPED, the readers NOT unified
+
+TASK 1073: no path can now (15a): the entry's `expand` moved from `addObjectWith` to the one store step (`storeConstraint`); the probe's three
+add rows below store 2 pairs each (`.evidence/1073/probe-1071-after.txt`), its KNOWN list is empty.
 
 `tests/coincident-pairs-1071-node.test.js` tries every path that can put a coincident into `state.constraints`, through the code the app runs, and
 prints per path how many coincidents it stored and how many name 3+ joints (`.evidence/1071/probe-d.txt`, verbatim):
@@ -1617,3 +1625,27 @@ setting (svg-renderer.js `labelPerSrcGap`) was already read by nothing, and ther
 - (d) ONE coincidence-cluster reader: after the add path guarantees pairs (14d) and a ruling.
 - not in this batch (owner rulings first): the hold classes of creation placement (13f), the 2e rulings (12d), the glyph anchors (section 6);
   BUG-560 (its own task).
+
+## 15. Phase 2, batch 2g (d): ONE coincidence-cluster reader (task 1073)
+
+The advisor's ruling: step 1, the pairs guaranteed at the ONE store step every add path reaches; then step 2, ONE reader
+`coincidentClusters(constraints)`.
+
+### 15a. Step 1: the pairs guaranteed at the one store step
+
+Every path that puts a constraint into `state.constraints` through #core/constraints.js reaches ONE function, `storeConstraint(state, type,
+params, add)` (new): `addConstraint` (so `ConstraintManager.createConstraint`, which every tool calls, and `tool-ops constrain`, which calls it),
+`addConstraintObject` (a mirror, a paste) and `restoreConstraintObject` (a load, an undo / redo). It applies the entry's `expand` there, once, on
+the joints read as ids (`jointIdList`, pushConstraint's own reading moved verbatim into a function both read: a Set, a Map's keys, {id} objects),
+then stores each part through `add`: a NEW one (`addNewConstraint`, the old body of `addConstraint`: the preview refusal, the duplicate test
+and the default placement, per part, as addConstraintObject did) or a restore (`pushConstraint`, unchanged: validate, name, push). The
+expansion in `addObjectWith` is gone (no copy). Before / after (`tests/coincident-store-1073-node.test.js`, fail-first:
+`.evidence/1073/step1-failfirst.txt` / `step1-after.txt`): ConstraintManager.createConstraint, tool-ops constrain and constraints.addConstraint
+(the joints as an array, a Set, {id} objects) stored a 3-joint request as ONE record; now each stores the pairs (a, b), (a, c), like
+addConstraintObject and restoreConstraintObject already did. `tests/coincident-pairs-1071-node.test.js`: its 3 KNOWN rows pass (KNOWN is empty).
+
+Unchanged: every request of two joints and every other type (`expand` returns null: the request goes to `add` as given, as before). The
+ConstraintManager's own checks still read the whole REQUEST before the store (its duplicate test, the math pre-check and the sandbox's temporary
+record): unchanged, and no caller makes a 3-joint request (every coincident maker passes two joints: constraint-tools.js:316, snap-constraints.js:137
+/ 140, templates.js:129, sketch-canvas.js:48 / 65). Behaviour change for users: none.
+

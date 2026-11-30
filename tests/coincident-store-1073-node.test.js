@@ -8,6 +8,11 @@ import * as ops from '#core/tool-ops.js';
 import { ConstraintManager } from '#core/constraint-manager.js';
 import { addConstraint, addConstraintObject, restoreConstraintObject } from '#core/constraints.js';
 import { CONSTRAINT_TYPES } from '#core/constants.js';
+import { coincidentClusters } from '#core/coincident-clusters.js';
+import { getCoincidentJoints } from '#core/joints.js';
+import { buildNodeMap } from '#core/loop-finder.js';
+import { getCoincidentCluster } from '#core/fillet.js';
+import { findCoincidentCluster } from '#ui/snap-detection.js';
 
 const T = CONSTRAINT_TYPES;
 // a fresh sketch with three free points a, b, c at one spot, each the end of its own line (a corner of three curves)
@@ -56,4 +61,28 @@ assert.deepEqual(wrong, [], `the add paths that did not store a 3-joint request 
   addConstraint(st, T.COINCIDENT, { joints: [a, b] });
   assert.deepEqual(stored(st), [[a, b]]);
 }
-console.log(`coincident-store-1073: every add path (${PATHS.length}) stores a 3-joint coincident request as its pairs`);
+
+// TASK 1073 (step 2): THE reader of the coincidence relation (#core/coincident-clusters.js coincidentClusters): a record links its first joint
+// with each other one (a list made by hand can still hold a 3-joint record: every joint of it is read), a joint's direct partners in link order,
+// its cluster in the order the links are swept (itself first), one leader per cluster
+{
+  const list = [{ type: 'coincident', joints: ['c', 'd'] }, { type: 'coincident', joints: ['b', 'c'] }, { type: 'coincident', joints: ['a', 'b'] },
+    { type: 'coincident', joints: ['x', 'y', 'z'] }, { type: 'horizontal', joints: ['a', 'x'] }];
+  const cc = coincidentClusters(list);
+  assert.deepEqual(cc.links.map(([a, b]) => [a, b]), [['c', 'd'], ['b', 'c'], ['a', 'b'], ['x', 'y'], ['x', 'z']], 'the links, in record order');
+  assert.ok(cc.links.every(([, , c]) => list.includes(c)), 'each link carries its record');
+  assert.deepEqual([...cc.clusterOf('a')], ['a', 'b', 'c', 'd'], 'a cluster in the sweep order (from a)');
+  assert.deepEqual([...cc.clusterOf('d')], ['d', 'c', 'b', 'a'], 'a cluster in the sweep order (from d)');
+  assert.deepEqual([...cc.clusterOf('q')], ['q'], 'a joint in no link is its own cluster');
+  assert.deepEqual(cc.partnersOf('b'), ['c', 'a'], 'the direct partners, in link order');
+  assert.deepEqual(cc.partnersOf('q'), []);
+  assert.ok(['a', 'b', 'c', 'd'].every((j) => cc.leaderOf(j) === 'a') && cc.leaderOf('z') === 'x' && cc.leaderOf('q') === 'q', 'one leader per cluster');
+  // every reader reads every joint of the record (before task 1073 joints.js, the snap and the engine read its first pair only)
+  assert.deepEqual([...getCoincidentJoints('z', list)], ['z', 'x', 'y'], 'getCoincidentJoints reads every joint');
+  assert.deepEqual([...findCoincidentCluster('z', list)], ['z', 'x', 'y'], 'the snap cluster reads every joint');
+  const st = { joints: new Map([['x', { x: 0, y: 0 }], ['y', { x: 5, y: 0 }], ['z', { x: 9, y: 9 }]]), shapes: [], constraints: list }; // apart: no spot joins them
+  assert.deepEqual([...getCoincidentCluster(st, 'z')].sort(), ['x', 'y', 'z'], "the fillet's corner cluster reads every joint");
+  const node = buildNodeMap(st);
+  assert.ok(node('y') === node('z') && node('x') === node('z'), 'the loop finder reads every joint');
+}
+console.log(`coincident-store-1073: every add path (${PATHS.length}) stores a 3-joint coincident request as its pairs; coincidentClusters reads every joint of a record`);

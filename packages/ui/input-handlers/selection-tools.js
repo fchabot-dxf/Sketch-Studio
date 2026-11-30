@@ -7,6 +7,7 @@
 import { dbg } from '#core/debug.js';
 import { TOOL_MODES, DRAG_TYPES, DRAG_UNDO_LABELS, DRAG_SHAPE_UNDO_LABELS, DRAG_GROUP_UNDO_LABEL, SNAP, CONSTRAINT_TYPES, AXIS_SNAP_TARGETS } from '#core/constants.js';
 import { findCoincidentCluster, hitJointAtScreen } from '#ui/snap-detection.js';
+import { coincidentClusters } from '#core/coincident-clusters.js'; // TASK 1073: THE reader of the coincidence relation (a cluster's coincidents)
 import { addConstraint } from '#core/constraints.js';
 import { screenToWorld, worldToScreen, getZoomFactor } from '#ui/coords.js';
 import { showEditInput } from '#ui/numeric-input-manager.js';
@@ -48,10 +49,8 @@ function clearCoincidentGlyphFlags(state){
 
 function showCoincidentGlyphsForCluster(state, cluster){
     if(!state || !state.constraints || !cluster) return;
-    for(const c of state.constraints){
-        if(c && c.type === 'coincident' && c.joints && c.joints.length >= 2){
-            if(cluster.has(c.joints[0]) && cluster.has(c.joints[1])){ c.__showGlyph = true; }
-        }
+    for(const [a, b, c] of coincidentClusters(state.constraints).links){
+        if(cluster.has(a) && cluster.has(b)){ c.__showGlyph = true; }
     }
 } 
 

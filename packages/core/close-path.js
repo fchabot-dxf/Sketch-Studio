@@ -33,6 +33,7 @@
 import { buildNodeMap, curveEnds, findConnectedChains, findLoops } from './loop-finder.js';
 import { applySnapConstraint, SNAP_JOIN } from './snap-constraints.js';
 import { CONSTRAINT_TYPES } from './constants.js';
+import { coincidentClusters } from './coincident-clusters.js'; // TASK 1073: THE reader of the coincidence relation (the coincidents by joint)
 import { newShapeId } from './shape-id.js';
 import { groupChain, groupIndex } from './group-model.js';
 import { inertEntities, activeSketchPick, sketchOf } from './sketch-model.js';
@@ -97,10 +98,9 @@ function passContext(state) {
   const byId = new Map(state.shapes.map((s) => [s.id, s]));
   const members = new Map(); // node -> its joints
   for (const id of state.joints.keys()) { const n = node(id); if (!members.has(n)) members.set(n, []); members.get(n).push(id); }
-  const coincidents = new Map(); // joint -> the coincident constraints naming it
-  for (const c of (state.constraints || [])) {
-    if (!c || c.type !== CONSTRAINT_TYPES.COINCIDENT || !Array.isArray(c.joints)) continue;
-    for (const j of c.joints) { if (!coincidents.has(j)) coincidents.set(j, []); coincidents.get(j).push(c); }
+  const coincidents = new Map(); // joint -> the coincident constraints naming it (TASK 1073: from their links, each record once per joint)
+  for (const [a, b, c] of coincidentClusters(state.constraints || []).links) {
+    for (const j of [a, b]) { if (!coincidents.has(j)) coincidents.set(j, []); if (!coincidents.get(j).includes(c)) coincidents.get(j).push(c); }
   }
   return { node, byId, cluster: (jid) => members.get(node(jid)) || [jid], coincidents };
 }

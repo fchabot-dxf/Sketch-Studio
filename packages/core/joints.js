@@ -1,4 +1,5 @@
 import { dbg } from './debug.js';
+import { coincidentClusters } from './coincident-clusters.js'; // TASK 1073: THE reader of the coincidence relation
 // ═══════════════════════════════════════════════════════════════════════════════
 // JOINTS - Joint management and operations
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -72,35 +73,13 @@ export function findNearbyJoint(jointsMap, pt, excludeId, eps = 0.01) {
 
 /**
  * Get all joints that are coincident with the given joint (through constraints)
+ * TASK 1073: its cluster as #core/coincident-clusters.js reads it (clusterOf: itself first, then in the order the links are swept)
  * @param {string} jointId - Starting joint ID
  * @param {Array} constraints - Array of constraints
  * @returns {Set<string>} Set of all coincident joint IDs
  */
 export function getCoincidentJoints(jointId, constraints) {
-    const cluster = new Set([jointId]);
-    let changed = true;
-    
-    while (changed) {
-        changed = false;
-        
-        for (const c of constraints) {
-            if (c.type === 'coincident' && c.joints) {
-                const [j1, j2] = c.joints;
-                
-                if (cluster.has(j1) && !cluster.has(j2)) {
-                    cluster.add(j2);
-                    changed = true;
-                }
-                
-                if (cluster.has(j2) && !cluster.has(j1)) {
-                    cluster.add(j1);
-                    changed = true;
-                }
-            }
-        }
-    }
-    
-    return cluster;
+    return coincidentClusters(constraints).clusterOf(jointId);
 }
 
 /**

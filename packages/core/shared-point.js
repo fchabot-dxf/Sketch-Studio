@@ -25,12 +25,11 @@
 // corners now) are not shared points: their coincident is a real constraint, deleted as before.
 
 import { EXPORTED_TYPES } from './curve-kinds.js';
-import { CONSTRAINT_TYPES } from './constants.js';
 import { newJointId } from './shape-id.js';
 import { dropConstraints } from './break.js';
 import { dimensionValuesOf, reconcileKeptDimensions } from './parameters.js';
 import { docUnit } from './settings-manager.js';
-import { getCoincidentJoints } from './joints.js';
+import { coincidentClusters } from './coincident-clusters.js'; // TASK 1073: THE reader of the coincidence relation (a spot, its glue)
 import { registryFacet, constraintType } from './constraint-registry.js'; // TASK 1056: the declared constraint types' forms (their `jointPairs` facet; TASK 1062: `dissolvesOnDetach`)
 
 /** The derived glyph entity's type (Fusion's SharedPointCoincident). Not a stored constraint type: never in state.constraints. */
@@ -135,13 +134,14 @@ export function detachFromSharedPoint(state, jointId, shapeId) {
 
 /**
  * The JOINS at the spot of joint `jointId` (Fusion's point context menu "Delete Coincident", measured by the owner 2026-11-27: on a joined corner
- * it does the same split as deleting the glyph): the spot is the point's coincident cluster (#core/joints.js getCoincidentJoints); its joins are
+ * it does the same split as deleting the glyph): the spot is the point's coincident cluster (#core/coincident-clusters.js clusterOf); its joins are
  * the SharedPointCoincident glyphs of every point of the spot (sharedPointCoincidents) and the stored COINCIDENT constraints that glue two of
  * those points. Deleting them all (#core/delete-manager.js deleteSelection) leaves every curve at the spot on its own point. [] = no join.
  */
 export function joinsAt(state, jointId) {
-  const spot = getCoincidentJoints(jointId, state.constraints || []);
+  const coincident = coincidentClusters(state.constraints || []);
+  const spot = coincident.clusterOf(jointId);
   const glyphs = sharedPointCoincidents(state.joints, state.shapes).filter((g) => spot.has(g.joints[0]));
-  const glue = (state.constraints || []).filter((c) => c && c.type === CONSTRAINT_TYPES.COINCIDENT && Array.isArray(c.joints) && c.joints.length >= 2 && spot.has(c.joints[0]) && spot.has(c.joints[1]));
+  const glue = [...new Set(coincident.links.filter(([a, b]) => spot.has(a) && spot.has(b)).map(([, , c]) => c))];
   return [...glyphs, ...glue];
 }

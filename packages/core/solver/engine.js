@@ -3,6 +3,7 @@ import { Definitions, BODY_POINTS } from './definitions.js';
 import { InteractionSolver } from './interaction.js';
 import { SolverConfig } from '../solver-config.js';
 import { getCoincidentJoints } from '../joints.js';
+import { coincidentClusters } from '../coincident-clusters.js'; // TASK 1073: THE reader of the coincidence relation (the cluster packing's links)
 import { arcSweepInfo } from '../geometry.js';
 import { lineArcTangent } from '../fillet-structure.js'; // TASK 1068: the fillet structure's ONE reader (the drag guard of a fillet's tangent ends)
 import { rigidBlocks } from '../group-model.js';
@@ -170,15 +171,14 @@ export class NewtonSolver {
     // merged: that coincident's rows stay and translate the blocks onto each other.
     const tag = new Map();
     const tagOf = (r) => (tag.has(r) ? tag.get(r) : blocks.blockOf.get(r));
-    for (const c of this.constraints) {
-      if (c.type === 'coincident' && c.joints) {
-        const [j1, j2] = c.joints; const a = find(j1), b = find(j2);
-        if (a === b) continue;
-        if (!blocks) { parent.set(a, b); continue; }
-        const ta = tagOf(a), tb = tagOf(b);
-        if (ta !== undefined && tb !== undefined && ta !== tb) continue;
-        parent.set(a, b); tag.set(b, ta !== undefined ? ta : tb);
-      }
+    // TASK 1073: the links of #core/coincident-clusters.js, in record order (the block rule above reads them in that order)
+    for (const [j1, j2] of coincidentClusters(this.constraints).links) {
+      const a = find(j1), b = find(j2);
+      if (a === b) continue;
+      if (!blocks) { parent.set(a, b); continue; }
+      const ta = tagOf(a), tb = tagOf(b);
+      if (ta !== undefined && tb !== undefined && ta !== tb) continue;
+      parent.set(a, b); tag.set(b, ta !== undefined ? ta : tb);
     }
     const inOrder = new Map(); // component root -> its joints in insertion order
     for (const [id] of this.joints.entries()) {

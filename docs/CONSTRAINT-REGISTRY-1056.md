@@ -47,7 +47,8 @@ freedom direction; the debug overlay reads it: 14b); the coincidence readers NOT
 whole (14d, the ruling's STOP); `#ui/input-manager.js showDimInput` removed (14e).
 
 TASK 1073 (section 15): step 1, the pairs are guaranteed at the ONE store step every add / restore path reaches (#core/constraints.js
-storeConstraint applies the entry's `expand`, once: 15a).
+storeConstraint applies the entry's `expand`, once: 15a); step 2, ONE reader of the coincidence relation, #core/coincident-clusters.js
+`coincidentClusters(constraints)`, read by every reader of 13d (15b).
 
 ## 1. Survey (origin/main 68a11ea3)
 
@@ -246,7 +247,7 @@ STAYS per type (each needs a design of its own; the guard test lists every kept 
 | creation-placement placementKey, PLACE, creation-placement-table WHO_MOVES (and, since task 1052, the H / V of one line placed as its parallel to the axis) | keyed by the placement GROUP (equal -> equal-line-line / equal-circle; distance -> dim-aligned / ...), and WHO_MOVES is WRITTEN by scripts/fusion-oracle/fit-placement-table.mjs from the oracle | 2f: the entry's `placementKey(state, c)`; PLACE and the fitted table stay keyed by group TASK 1068: DONE (13a): placementKey, placeAs (the H / V axis parallel) and editGiver's own givers are the entries' `placement`; PLACE, WHO_MOVES and the hold classes stay |
 | constants.js CONSTRAINT_COLORS | read by nothing (every row the same blue) | remove it (phase 2f, its own commit) TASK 1068: REMOVED (13a) |
 | makers (shapes, slot, templates, snaps, inference, break's collinear of two pieces, close-path, the design seed) and the TOOLS (constraint-tools, line-tool, the renderer's tool previews, snap preview and inference hint, the constraint-tool list, design-hints), and the ConstraintManager's addHorizontal / addVertical / addPerpendicular / addHorizontalOrVertical | they name a type to CREATE it, or they are about a tool / an inference, not the stored constraint | stay |
-| TASK 1059: the COINCIDENCE RELATION (which joints are one point): the solver's cluster packing (engine.js _pack), joints.js getCoincidentJoints, loop-finder, fillet's corner cluster, shared-point joinsAt, close-path's cluster index, profile-fill's hash, snap-detection, selection-tools, the renderer's closed-shape clusters and the origin's coincident points, creation-placement's hold classes and partners, the status heuristic | a topology query of the sketch (which joints are one point), not a facet of one stored constraint; and the readers disagree on a coincident of 3+ joints (loop-finder, the renderer's closed-shape clusters, the fillet's corner cluster, close-path, creation-placement and the status heuristic read every joint; engine.js _pack, joints.js, snap-detection and the origin overlay read the first pair only), so ONE cluster reader is a behaviour decision | 2f: one cluster reader (`coincidentClusters(constraints)`), after the owner rules on 3+ joint records TASK 1068: the readers listed with their reading (13d); not unified (a behaviour change): 2g after the ruling TASK 1071: the ruling's probe (14d): the add path stores a 3-joint request whole: STOPPED, not unified TASK 1073: step 1 (15a): every path stores pairs (#core/constraints.js storeConstraint, the one store step) |
+| TASK 1059: the COINCIDENCE RELATION (which joints are one point): the solver's cluster packing (engine.js _pack), joints.js getCoincidentJoints, loop-finder, fillet's corner cluster, shared-point joinsAt, close-path's cluster index, profile-fill's hash, snap-detection, selection-tools, the renderer's closed-shape clusters and the origin's coincident points, creation-placement's hold classes and partners, the status heuristic | a topology query of the sketch (which joints are one point), not a facet of one stored constraint; and the readers disagree on a coincident of 3+ joints (loop-finder, the renderer's closed-shape clusters, the fillet's corner cluster, close-path, creation-placement and the status heuristic read every joint; engine.js _pack, joints.js, snap-detection and the origin overlay read the first pair only), so ONE cluster reader is a behaviour decision | 2f: one cluster reader (`coincidentClusters(constraints)`), after the owner rules on 3+ joint records TASK 1068: the readers listed with their reading (13d); not unified (a behaviour change): 2g after the ruling TASK 1071: the ruling's probe (14d): the add path stores a 3-joint request whole: STOPPED, not unified TASK 1073: step 1 (15a): every path stores pairs (#core/constraints.js storeConstraint, the one store step); step 2 (15b): ONE reader, #core/coincident-clusters.js coincidentClusters, every reader on it (every joint of a record) |
 | TASK 1059: the renderer's debug overlay freedom direction (a point-on-line's or a collinear's line as a joint's free direction) | a DOF heuristic like analyzeConstraintStatus | 2f, with the `dofRule` TASK 1068: 13e (with the status heuristic) TASK 1071: RETIRED (14b): the engine's direction (freedomDir) |
 | TASK 1060: the FILLET structure: the records applyFillet MAKES (its virtual sharp V held on each leg by a point-on-line, one tangent per leg, an equal between two fillet arcs) read back by the fillet feature and its guards: fillet.js (a virtual sharp held on both legs, filletLines, equalFilletArcs, "already filleted"), lock-state.js (a fillet's tangent end resolves to V), break.js touchesFilletLeg (a split fillet arc keeps V), engine.js _keepsFillets (the drag guard of a fillet's line-arc tangent ends) | a feature reading its own makings (like the coincidence relation), not a facet of one stored constraint; and its readers read different forms (filletLines both tangent forms, "already filleted" and the drag guard the line + circle form only: section 8c), so ONE reader is a behaviour decision | 2f: one fillet-structure reader (its legs, its V's holds, its equal arcs) TASK 1068: DONE (13a): #core/fillet-structure.js, every reader its old form (BUG-560 kept) |
 | TASK 1060: the snap KIND 'midpoint' (input-manager, hover-manager, selection-tools, snap-constraints' case 'midpoint') and the drag's helpers in selection-tools (a point-on-line's guide line: a DOF heuristic; the Center Rectangle's centre handle: its maker's two point-on-lines on the diagonals) | a snap / a drag rule, not the stored constraint | stay (the guide line: 2f, with the `dofRule`) |
@@ -1416,7 +1417,9 @@ horizontal-vertical.js parallel 1 (placeAs: the type it is placed as), distance.
 
 ### 13d. (d) The coincidence relation's readers: which reading each uses (not unified)
 
-TASK 1073: no path stores a 3+ joint record any more (15a), so the two readings agree on every stored record.
+TASK 1073: no path stores a 3+ joint record any more (15a), so the two readings agree on every stored record; every reader below reads ONE
+reader now, #core/coincident-clusters.js `coincidentClusters` (every joint of a record: 15b, each reader before / after). The table is the state
+before task 1073.
 
 TASK 1071: the ruling's probe (14d) found a path that stores a 3-joint record (the add path given a 3-joint request): not unified. (The status
 heuristic's two rows below are gone with it: 14b.)
@@ -1622,7 +1625,7 @@ setting (svg-renderer.js `labelPerSrcGap`) was already read by nothing, and ther
 
 ### 14g. What is left after 2g
 
-- (d) ONE coincidence-cluster reader: after the add path guarantees pairs (14d) and a ruling.
+- (d) ONE coincidence-cluster reader: after the add path guarantees pairs (14d) and a ruling. TASK 1073: DONE (15a, 15b).
 - not in this batch (owner rulings first): the hold classes of creation placement (13f), the 2e rulings (12d), the glyph anchors (section 6);
   BUG-560 (its own task).
 
@@ -1649,3 +1652,64 @@ ConstraintManager's own checks still read the whole REQUEST before the store (it
 record): unchanged, and no caller makes a 3-joint request (every coincident maker passes two joints: constraint-tools.js:316, snap-constraints.js:137
 / 140, templates.js:129, sketch-canvas.js:48 / 65). Behaviour change for users: none.
 
+### 15b. Step 2: ONE reader, `coincidentClusters(constraints)`
+
+#core/coincident-clusters.js (new, a leaf: it imports only constants.js) reads the coincidence relation of any list of records: a record links its
+FIRST joint with EACH OTHER one (the entry's `expand`; with pairs guaranteed, one link per record, its two joints: every joint of a record and
+its first pair are the same reading). It answers, from that one walk of the records: `links` ([a, b, record], in record order), `partnersOf(j)`
+(the joints linked to j directly, in link order), `clusterOf(j)` (j's cluster, j first, in the order the links are swept: getCoincidentJoints'
+old order, which the engine's anchor rule reads) and `leaderOf(j)` (one leader per cluster: the links joined in order, the leader of a link's
+first joint leading; the renderer's old union rule). A reader that needs another shape derives it from these; none walks the constraints for
+coincidents any more.
+
+The readers (re-checked by grep of packages, apps and scripts for `COINCIDENT` / `'coincident'` at ad6ea3b1; constraint-status.js has none
+since task 1071), before (c128d15f) -> after:
+
+| reader | before | after | what it derives |
+| --- | --- | --- | --- |
+| solver/engine.js `_pack` (a cluster is one unknown) | 173-175: `for (const c of this.constraints) if (c.type === 'coincident' && c.joints) { const [j1, j2] = c.joints` | 175: `for (const [j1, j2] of coincidentClusters(this.constraints).links)` | the links, in order (its block rule: two components of different blocks are not merged, an order-dependent union) |
+| joints.js `getCoincidentJoints` | 79-104: its own sweep, `const [j1, j2] = c.joints` | 82: `coincidentClusters(constraints).clusterOf(jointId)` | the cluster (its callers unchanged: the engine's anchor and drag cluster, creation placement's pointHold / solveGivingWay, mirror, pattern, symmetric, transform) |
+| ui/snap-detection.js `findCoincidentCluster` | 24-38: a second copy of that sweep | 26: `clusterOf(jointId)` | the cluster (its callers unchanged: constraint-tools, selection-tools, input-manager) |
+| loop-finder.js `buildNodeMap` | 24-37: its own union-find over every joint | 26: `leaderOf` | the leader, then the min joint id per cluster (as before) |
+| ui/svg-renderer.js the closed-shape clusters | 616-641: its own union-find over every joint | 618-619: `leaderOf` | the leader, its members and their mean position |
+| ui/svg-renderer.js the origin's coincident points, `originHasCoincident` | 1315-1322 `const [j1, j2]`; 1328-1333 `c.joints[0] / [1]` | 1295, 1301: `partnersOf('j_origin')` | the origin's direct partners |
+| ui/input-handlers/selection-tools.js `showCoincidentGlyphsForCluster` | 49-56: `cluster.has(c.joints[0]) && cluster.has(c.joints[1])` | 52: the links with both joints in the cluster | the records to show |
+| shared-point.js `joinsAt` | 143 spot = getCoincidentJoints; 145 glue `spot.has(c.joints[0]) && spot.has(c.joints[1])` | 142-145: `clusterOf` + the links in the spot | the spot and its glue records |
+| fillet.js `getCoincidentCluster` (the corner cluster) | 58-74: its own pass over the records (every joint), then the same-spot joints, in turn | 61, 67-75: one pass over the links, then the same-spot joints, in turn (the same growth order; `clusterOf` of each member gave the same SET in another order on one state, so it was not used: below) | the corner cluster |
+| fillet.js `applyFillet`'s internal coincidents | 534-539: `c.joints.every(j => cluster.has(j))` | 533-535: a record every link of which is in the cluster | the records to remove |
+| close-path.js `passContext` (the coincidents by joint) | 100-104: every joint of each record | 102: each link's two joints, each record once per joint | a map joint -> records |
+| ui/profile-fill.js `geometrySignature` (the profile cache's hash) | 26-28: every joint of each record | 27: each link's two joints | the hash |
+| creation-placement.js `shapeClass` 'attached' | 77-78: `c.joints.includes(id) && c.joints.some(o => ...)` | 76, 79: `partnersOf(id).some(o => ...)` | the direct partners |
+| creation-placement.js `bodyOf` (mode 'component') | 96, 111: `c.joints.includes(j)`, each other joint | 97, 112: `partnersOf(j)` | the direct partners |
+| creation-placement.js `moverOf` (the coincident partners outside the body) | 147: its own BFS over the records | 144, 149: the same BFS over `partnersOf` | a BFS that stops at the body's joints |
+| constraint-manager.js `_mathPreCheck` isEffectivelyFixed | 602-620: its own BFS over the records | 604-621: the same BFS over `partnersOf` (the reader read once per pre-check) | is a fixed joint reachable |
+
+KEPT (not a reader of the relation): snap-constraints.js:141 (the snap's maker deletes the coincident it has just made before it merges the two
+points: a lookup of its own record by its two joints); the makers (close-path's view of the join, templates, sketch-canvas, the constraint
+tool, the renderer's tool preview). Guard (tests/constraint-registry-1056.test.js KEEP): the coincident rows of engine.js, joints.js,
+loop-finder.js, fillet.js, shared-point.js, profile-fill.js, snap-detection.js, selection-tools.js, constraint-manager.js and creation-placement.js
+go (0 references each: `.evidence/1073/guard-scan.txt`); close-path.js 3 -> 2 (the maker), svg-renderer.js 9 -> 6 (the tools / previews); new
+row coincident-clusters.js 1 (the reader). `constraint-registry-1056: 1157 checks passed` (1175 before: the rows gone).
+
+No function lost its last caller: every function changed keeps its callers (grep of packages, apps, tests, scripts); the renderer's local
+`clusterParent` / `unionCluster` and shared-point.js's imports of getCoincidentJoints and CONSTRAINT_TYPES (their only reader was joinsAt) went.
+
+Proof of no behaviour change (`.evidence/1073/corpus.mjs`, the method of task 1071 widened): every reader's output on 181 states (every loadable
+tests/fixtures document: 150, the legacy-angles file's documents included; the 24 templates; 7 held scenes: a three-curve corner, points
+coincident to the origin, a square glued by coincidents, a chain to fixed points, an open chain with a near-closed end, two rigid groups chained
+by coincidents, a saved 3-joint record) on the old tree (`git archive c128d15f`) and the branch, ids made deterministic (a fixed clock),
+compared by `.evidence/1073/cmp.cjs`. Read per state: getCoincidentJoints and the snap cluster of every joint (ORDERED), the fillet's corner
+cluster (as a set and ordered), findCornerAtJoint, diagnoseNoFillet, buildNodeMap, findLoops, joinsAt, planClosePaths, geometrySignature and
+profileFillLoops, holdClass of every joint and shape, the math pre-check of a coincident and an H on joint pairs, placeForCreation and the
+ConstraintManager add of candidate coincidents / a parallel / a perpendicular (every joint's position after), applyFillet at each coincident
+corner, the engine's freedom, a solve and a drag of each coincident joint, and in the app's own page in Node (tests/helpers/node-app.js) the
+rendered SVG, a hover and a click on each coincident point (the SVG and the glyphs the click shows). Result (`.evidence/1073/cmp-old-vs-step2.txt`): `records: 4354 before, 4354 after; identical: 4354; differing / missing: 0` / `states: 181; readers: 25` (step 1 alone: the same line, `cmp-old-vs-step1.txt`). A first branch run (the fillet's corner cluster as `clusterOf` of each member, `cmp-old-vs-step2-run1.txt`) differed in ONE record: `DIFFERS: fixture:drag/owner-two-arcs-575.json | fillet getCoincidentCluster (ordered)`, the same set in another order (`old ["j_origin","j18_T","j1_T","j7_T","j17_T"]`, `new ["j_origin","j18_T","j17_T","j1_T","j7_T"]`, `diff-fillet-order.txt`); the cluster now grows as before (one pass over the links, then the same-spot joints) and the run above is identical.
+
+A record of 3+ joints in a list made by hand (none can be stored): every reader reads every joint now (before, engine.js, joints.js, the
+snap, the origin overlay, selection-tools and joinsAt read its first pair): `.evidence/1073/reading.mjs` on `[{ coincident, joints: [x, y, z] }]`:
+old tree `getCoincidentJoints(z): ["z"] | findCoincidentCluster(z): ["z"]`, branch `getCoincidentJoints(z): ["z","x","y"] |
+findCoincidentCluster(z): ["z","x","y"]`. The one place that can still hold such a list is the ConstraintManager's sandbox record of a 3-joint
+REQUEST (no caller makes one; its store is pairs, 15a). Behaviour change for users: none.
+
+Tests: tests/coincident-store-1073-node.test.js (step 1, fail-first; step 2: the reader's links, partners, cluster order and leader, and
+getCoincidentJoints, the snap cluster, the fillet's corner cluster and the loop finder reading every joint of a hand-made 3-joint record).

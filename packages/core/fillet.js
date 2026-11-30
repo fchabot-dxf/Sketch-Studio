@@ -18,6 +18,7 @@ import { newJointId } from './shape-id.js';
 import { inActiveSketch } from './sketch-model.js';
 import { ConstraintManager } from './constraint-manager.js';
 import { isSharpHold, filletTangent, equalPartner } from './fillet-structure.js'; // TASK 1068: the fillet structure's ONE reader
+import { coincidentClusters } from './coincident-clusters.js'; // TASK 1073: THE reader of the coincidence relation (the corner cluster, its internal coincidents)
 import { constraintType } from './constraint-registry.js'; // TASK 1056: the declared constraint types (their `filletKeepsSharp` facet; TASK 1060: `filletLegHold`, `ownArcOf`, `measuresJoints`)
 
 /** A trimmed line shorter than this (world mm) counts as collapsed. */
@@ -51,24 +52,24 @@ export function parseFilletRadius(str, unit = 'mm', state = null) {
 
 /**
  * Get all joint IDs that form a coincident cluster with startJointId.
+ * (and every joint at the same spot, within 1e-4: the corner of curves that meet without a coincident)
  * @param {object} state
  * @param {string} startJointId
  * @returns {Set<string>}
  */
 export function getCoincidentCluster(state, startJointId) {
+  const coincident = coincidentClusters(state.constraints || []); // TASK 1073: THE reader of the coincidence relation
   const cluster = new Set([startJointId]);
   let changed = true;
   while (changed) {
     changed = false;
-    for (const c of (state.constraints || [])) {
-      if (c && c.type === CONSTRAINT_TYPES.COINCIDENT && Array.isArray(c.joints)) {
-        if (c.joints.some(j => cluster.has(j))) {
-          for (const j of c.joints) {
-            if (!cluster.has(j)) {
-              cluster.add(j);
-              changed = true;
-            }
-          }
+    // one pass over the links, then the same-spot joints, in turn (the order the cluster grows in, as before task 1073)
+    for (const link of coincident.links) {
+      if (!cluster.has(link[0]) && !cluster.has(link[1])) continue;
+      for (const j of [link[0], link[1]]) {
+        if (!cluster.has(j)) {
+          cluster.add(j);
+          changed = true;
         }
       }
     }
@@ -528,16 +529,18 @@ export function applyFillet(state, cornerInfo, radius = 5, options = {}) {
 
   // Update constraints referencing the corner joints
   if (Array.isArray(constraints)) {
+    // the INTERNAL coincidents of the corner cluster: every joint of the record in it (TASK 1073: its links, #core/coincident-clusters.js)
+    const { links } = coincidentClusters(constraints);
+    const internal = new Set(links.map(([, , c]) => c));
+    for (const [a, b, c] of links) if (!cluster.has(a) || !cluster.has(b)) internal.delete(c);
     for (let i = constraints.length - 1; i >= 0; i--) {
       const c = constraints[i];
       if (!c) continue;
 
       // Remove internal coincident constraints of the corner cluster
-      if (c.type === CONSTRAINT_TYPES.COINCIDENT && Array.isArray(c.joints)) {
-        if (c.joints.every(j => cluster.has(j))) {
-          constraints.splice(i, 1);
-          continue;
-        }
+      if (internal.has(c)) {
+        constraints.splice(i, 1);
+        continue;
       }
 
       // TASK 1018 (R1-07): a constraint that names the corner by its ONE `joint` field (pointOnLine: the corner held on an axis or a line; a midpoint)

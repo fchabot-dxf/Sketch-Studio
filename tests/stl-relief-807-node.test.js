@@ -9,11 +9,11 @@
 //     MAP (#core/height-map.js meshHeightGrid + gridContours): every level of the piece is one clean closed loop.
 //  2. DEFECTS: a boss on a plate, clean and with deliberate defects (a crack between two halves of the plate's top: their points 0.004 mm apart, a
 //     needle sliver standing on the top, a degenerate triangle, every boss face twice, a face inside the plate): the SAME levels and work area; the
-//     face inside the part is the one thing the top cannot see (the warning).
+//     face inside the part gives no warning (TASK 1074: the slicer has none).
 //  3. GEOMETRY: the 10-degree drafted pocket (60 x 40 x 8 in a 120 x 80 x 19 block): each level's pocket opening is the top opening inset by
 //     depth x tan 10 within the grid's tolerance (a cell + the simplification); the block's outline within half a cell; the 45-degree wall too.
 //  4. THE PAYLOAD: ONE region (Relief, Roughing, depth = the height, the work area = the silhouette, no holes); upside down the pocket is out of the
-//     top's reach: one warning with its area (2400 mm²); the dovetail's overhang (700 mm²).
+//     top's reach, and the dovetail overhangs: no warning either (TASK 1074).
 //  5. THE APP (tests/helpers/node-app.js): Open STL -> ONE Roughing record (Terraces) with the levels, the notice, the STL card (Up, Units, Size: no
 //     other row), one operation, the export (pocket paths); a design saved with an STL before 807 (no `relief` mark, per-feature records) is sliced
 //     again as a relief when it is opened.
@@ -119,7 +119,7 @@ const bossPlate = () => M.lofted({ outer: [{ z: 10, pts: M.rect(15, 10, 25, 20) 
     eq(P.regions[0].outer, ref.regions[0].outer, `${name}: the same work area`);
   }
   eq(slice(new Float32Array(tris)).payload.warnings, [], 'the crack, the sliver, the doubled faces: no warning');
-  ok(/^\d+(\.\d)? mm² of the part is out of the top's reach/.test(slice(new Float32Array(withInner)).payload.warnings.join('')), 'the face inside the part: the one warning (something under the top)');
+  eq(slice(new Float32Array(withInner)).payload.warnings, [], 'the face inside the part: no warning (TASK 1074: the STL slicer gives none)');
 }
 
 // ── 3. geometry ──
@@ -164,8 +164,8 @@ const bossPlate = () => M.lofted({ outer: [{ z: 10, pts: M.rect(15, 10, 25, 20) 
   ok(apart(loopPts(g.outer), M.rect(0, 0, 120, 80)) <= MESH_GRID.cellMm, 'the work area = the silhouette (the 120 x 80 block) within a cell');
   eq(P.warnings, [], 'nothing hidden: no warning');
   ok(r.info.grid.cols === 1200 && r.info.grid.rows === 800 && r.info.grid.cellMm === 0.1, 'the grid: 1200 x 800 nodes, 0.1 mm: ' + JSON.stringify(r.info.grid));
-  eq(slice(M.blockPocketHole(), { up: '-Z' }).payload.warnings, ['2400 mm² of the part is out of the top\'s reach (an overhang, a hollow, a recess under it): the wood there is left'], 'upside down: the 60 x 40 pocket is under the part');
-  eq(slice(M.dovetailPocket()).payload.warnings, ['700 mm² of the part is out of the top\'s reach (an overhang, a hollow, a recess under it): the wood there is left'], 'the dovetail: its overhang (50 x 30 - 40 x 20)');
+  eq(slice(M.blockPocketHole(), { up: '-Z' }).payload.warnings, [], 'upside down: the 60 x 40 pocket is under the part: no warning (TASK 1074)');
+  eq(slice(M.dovetailPocket()).payload.warnings, [], 'the dovetail: its overhang: no warning (TASK 1074)');
   // several separate pieces seen from above: the work area is the rectangle round them
   const two = new Float32Array([...M.lofted({ outer: [{ z: 5, pts: M.rect(0, 0, 10, 10) }, { z: 0, pts: M.rect(0, 0, 10, 10) }] }), ...M.lofted({ outer: [{ z: 5, pts: M.rect(20, 0, 30, 10) }, { z: 0, pts: M.rect(20, 0, 30, 10) }] })]);
   eq(loopPts(slice(two).payload.regions[0].outer), [[0, 0], [30, 0], [30, 10], [0, 10]], 'two separate parts: the work area is their bounds');

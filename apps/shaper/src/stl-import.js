@@ -5,7 +5,7 @@
 // document), shown by the STL card in Prepare (stl-card.js), whose Up / Units slice it again (one undo step each).
 // Shaper only: the other apps' file picks never offer STL (their shared IMPORT_FILE_PICK is SVG / DXF); this file declares Shaper's own.
 // TASK 807 (owner turns 2638-2640): an STL is a RELIEF, always: ONE part (its work area) whose record is a Roughing (Terraces) with the part's levels,
-// ready to cut. The notice: "Added <file>: a relief, N levels" / "Replaced with <file>: ..." (+ the slicer's warning). A design saved with an STL before
+// ready to cut. The notice: "Added <file>: a relief, N levels" / "Replaced with <file>: ...". A design saved with an STL before
 // 807 (its regions were the per-feature import's) is sliced again as a relief when it is opened (reimportOld: the page calls it after a restore).
 // TASK 841 (owner turns 3076-3078): INSERT STL = the STL ADDED to the design as one more relief PART (Open STL still replaces it): sliced the same way,
 // through the same import as a new selection (addAs) whose shapes go into their OWN Roughing (join: false); everything already in the design stays as it

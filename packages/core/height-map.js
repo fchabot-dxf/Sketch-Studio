@@ -94,9 +94,7 @@ export function levelsHeightMap(levels, { maxPx = HEIGHT_MAP.maxPx } = {}) {
 //  * meshHeightGrid(P, { width, depth }): a Z-BUFFER from above: every triangle (x, y, z per point, the part placed with its lowest x / y at 0) is
 //    rasterised onto NODES at the centres of square cells of MESH_GRID.cellMm (larger when the part would need more than MESH_GRID.maxCells nodes: the
 //    cell grows to keep that count), each node keeping the HIGHEST z of the triangles over it (`h`; a node no triangle covers is EMPTY, -Infinity:
-//    no part there), and, to tell what the top cannot see, the LOWEST (`lo`) and whether its vertical line crosses the mesh at a THIRD height
-//    (`mid`: 1; heights within 1e-6 mm are one: a node on an edge two triangles share): a solid with nothing hidden is crossed twice, its top and
-//    its back. One empty node all round (so every contour closes).
+//    no part there; heights within 1e-6 mm are one: a node on an edge two triangles share). One empty node all round (so every contour closes).
 //  * gridContoursAt(grid, isos, { cliff }) / gridContours(grid, iso, { cliff }): the boundary of { nodes higher than iso } by MARCHING SQUARES, linear interpolation along the cell edges, but
 //    HALF WAY on an edge to an empty node or one whose two heights differ by more than `cliff` (a wall steeper than cliff per cell: the grid cannot say
 //    where in the cell such a wall stands, and interpolating would move a vertical wall by up to a cell from one level to the next); a saddle
@@ -108,7 +106,7 @@ export function meshHeightGrid(P, { width, depth, cellMm = MESH_GRID.cellMm, max
   const c = Math.max(cellMm, Math.sqrt((width * depth) / maxCells));
   const nx = Math.max(1, Math.ceil(width / c)), ny = Math.max(1, Math.ceil(depth / c));
   const W = nx + 2, H = ny + 2; // + the empty node all round
-  const h = new Float64Array(W * H).fill(-Infinity), lo = new Float64Array(W * H).fill(Infinity), mid = new Uint8Array(W * H), same = 1e-6;
+  const h = new Float64Array(W * H).fill(-Infinity), same = 1e-6;
   for (let o = 0; o + 8 < P.length; o += 9) { // node (i, j) sits at x = (i - 0.5) c, y = (j - 0.5) c
     const x0 = P[o], y0 = P[o + 1], z0 = P[o + 2], x1 = P[o + 3], y1 = P[o + 4], z1 = P[o + 5], x2 = P[o + 6], y2 = P[o + 7], z2 = P[o + 8];
     const a2 = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0);
@@ -123,14 +121,11 @@ export function meshHeightGrid(P, { width, depth, cellMm = MESH_GRID.cellMm, max
         const l1 = ((x - x0) * (y2 - y0) - (x2 - x0) * (y - y0)) / a2, l2 = ((x1 - x0) * (y - y0) - (x - x0) * (y1 - y0)) / a2;
         if (l1 < tol || l2 < tol || 1 - l1 - l2 < tol) continue; // the node is not under the triangle (its edges count: shared, never missed)
         const z = z0 + l1 * (z1 - z0) + l2 * (z2 - z0), k = j * W + i;
-        if (h[k] === -Infinity) { h[k] = z; lo[k] = z; continue; }
-        if (z > h[k] + same) { if (h[k] > lo[k] + same) mid[k] = 1; h[k] = z; }
-        else if (z < lo[k] - same) { if (h[k] > lo[k] + same) mid[k] = 1; lo[k] = z; }
-        else if (z > lo[k] + same && z < h[k] - same) mid[k] = 1;
+        if (h[k] === -Infinity || z > h[k] + same) h[k] = z;
       }
     }
   }
-  return { cell: c, W, H, cols: nx, rows: ny, h, lo, mid };
+  return { cell: c, W, H, cols: nx, rows: ny, h };
 }
 
 // The loops of one level from the cells its contour crosses (`cells`: their numbers, any order): see gridContoursAt.

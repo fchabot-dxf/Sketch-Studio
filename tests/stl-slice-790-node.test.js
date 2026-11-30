@@ -65,7 +65,7 @@ const apart = (A, B) => Math.max(...[[A, B], [B, A]].map(([P, Q]) => Math.max(..
   const INV = { '+Z': (x, y, z) => [x, y, z], '-Z': (x, y, z) => [x, -y, -z], '+Y': (x, y, z) => [x, z, -y], '-Y': (x, y, z) => [x, -z, y], '+X': (x, y, z) => [z, x, y], '-X': (x, y, z) => [-z, x, -y] };
   eq(Object.keys(INV), [...STL_UP_SIDES], 'every Up side is tested');
   for (const up of STL_UP_SIDES) eq(JSON.stringify(slice(M.transformMesh(tris, INV[up]), { up }).payload.regions), ref, `Up ${up}: the same relief`);
-  eq(slice(tris, { up: '-Z' }).payload.warnings, ['2400 mm² of the part is out of the top\'s reach (an overhang, a hollow, a recess under it): the wood there is left'], 'the block upside down: the pocket is under it, with a warning, never a silent drop');
+  eq(slice(tris, { up: '-Z' }).payload.warnings, [], 'the block upside down: the pocket is under it: no warning (TASK 1074)');
 }
 {
   // Units: STL has none; the same part drawn in inches and read as `in` = the part drawn in mm
@@ -157,7 +157,7 @@ ok(!IMPORT_FILE_PICK.exts.includes('.stl'), 'the SHARED import pick (SketchStudi
     eq(st.history.length, steps + 1, 'a new Up side: ONE undo step');
     eq(plan(), ['roughing@19'], 'upside down: the relief again');
     ok(V2_PLAN.values().next().value.levels.every((l) => l.loops.length === 2), 'upside down: the pocket is under the part (every level: the block + the hole)');
-    eq(app.document.getElementById('prepare-notice').textContent, `Replaced with block.stl: a relief, ${nLv} levels (2400 mm² of the part is out of the top's reach (an overhang, a hollow, a recess under it): the wood there is left)`, 'the notice: replaced, with the warning');
+    eq(app.document.getElementById('prepare-notice').textContent, `Replaced with block.stl: a relief, ${nLv} levels`, 'the notice: replaced, no brackets (no warning)');
     eq(h.card().up, '−Z', 'the card: -Z');
     st.undo();
     eq([V2_PLAN.values().next().value.levels.some((l) => l.loops.length === 3), h.card().up], [true, '+Z'], 'undo: the +Z design (its pocket in the levels) and its card');

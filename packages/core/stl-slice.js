@@ -28,8 +28,6 @@
 //   * cutType 'roughing' (the app's Roughing: Terraces by default), depth = the mesh height (= the stock thickness);
 //   * `levels` (TASK 792, the contract's ONE optional field for a part's depth information) = [{ zFromTopMm, loops: [{ closed: true, segments }] }],
 //     the MATERIAL SECTIONS above, from the top down (z = depth from the part's top, mm; loops in the payload's frame like `outer`, lines);
-//   * WARNINGS: one, when an area of STL_SLICE.undercutMm2 or more is out of the top's reach (seen from above: something under the top surface
-//     other than the part's own material down to its back: an overhang, a hollow, a recess in the bottom): the wood there is left.
 import { meshHeightGrid, gridContoursAt } from './height-map.js';
 
 /** The slicer's declared numbers (mm). */
@@ -40,7 +38,6 @@ export const STL_SLICE = Object.freeze({
   simplifyMm: 0.05,      // TASK 807: a level's loop is reduced to the fewest points within this of its marching-squares contour (Douglas-Peucker; half a MESH_GRID cell: the contour is only that close to the part)
   workAreaMm: 0.1,       // TASK 807: the work area (the silhouette) within this of it (Roughing grows it by 2 bits round the part)
   sliverMm2: 0.01,       // a loop smaller than this is noise
-  undercutMm2: 0.5,      // TASK 807: an area out of the top's reach (seen from above) of at least this is warned about (less is mesh noise)
 });
 /** The mesh axis that becomes the stock top. */
 export const STL_UP_SIDES = Object.freeze(['+Z', '-Z', '+Y', '-Y', '+X', '-X']);
@@ -50,7 +47,6 @@ export const STL_DEFAULTS = Object.freeze({ up: '+Z', unit: 'mm' });
 
 const fail = (message) => ({ ok: false, message });
 const r6 = (v) => Math.round(v * 1e6) / 1e6;
-const fmt1 = (v) => String(Math.round(v * 10) / 10);
 
 // ── READ ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 function toBytes(input) {
@@ -314,16 +310,6 @@ function reduceLoop(pts, tol) {
 // wall is the same loop at every level it crosses, one cut) reduced to `tol`, slivers dropped.
 const reduced = (loops, tol) => loops.map((L) => reduceLoop(L, tol)).filter((L) => L.length >= 3 && Math.abs(signedArea(L)) >= STL_SLICE.sliverMm2);
 
-// The area the top cannot see (mm²): the grid nodes whose vertical line crosses the mesh at more than two heights (a hollow, an overhang over a
-// lower face, a face inside the part) or whose lowest surface is not the bottom (material over air: an overhang at the edge, a recess in the
-// bottom). Read off the height map (#core/height-map.js meshHeightGrid `mid`, `lo`), not the faces' winding.
-function hiddenMm2(grid, zBot) {
-  const { mid, lo, h, cell } = grid, back = zBot + STL_SLICE.zSnapMm;
-  let k = 0;
-  for (let i = 0; i < h.length; i++) if (mid[i] || (h[i] !== -Infinity && lo[i] > back)) k++;
-  return k * cell * cell;
-}
-
 // ── THE PAYLOAD ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 const lineSegments = (pts) => pts.map((p, i) => { const q = pts[(i + 1) % pts.length]; return { type: 'line', x1: r6(p[0]), y1: r6(p[1]), x2: r6(q[0]), y2: r6(q[1]) }; });
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
@@ -364,10 +350,6 @@ export function sliceStl(tris, { up = STL_DEFAULTS.up, unit = STL_DEFAULTS.unit,
   const outers = reduced(contours[planes.length], STL_SLICE.workAreaMm).filter((L) => signedArea(L) > 0);
   const work = outers.length === 1 ? outers[0] : [[0, 0], [sizeMm.x, 0], [sizeMm.x, sizeMm.y], [0, sizeMm.y]];
 
-  const warnings = [];
-  const hidden = hiddenMm2(grid, zBot);
-  if (hidden >= STL_SLICE.undercutMm2) warnings.push(`${fmt1(hidden)} mm² of the part is out of the top's reach (an overhang, a hollow, a recess under it): the wood there is left`);
-
   const region = {
     id: 'reg_0', label: 'Relief', cutType: 'roughing', depthMm: r6(H), through: true,
     outer: { closed: true, segments: lineSegments(work) }, holes: [],
@@ -383,7 +365,7 @@ export function sliceStl(tris, { up = STL_DEFAULTS.up, unit = STL_DEFAULTS.unit,
       stock: { thicknessMm: r6(H) },
       regions: [region],
       chains: [],
-      warnings,
+      warnings: [],
     },
     info: {
       sizeMm: { x: r6(sizeMm.x), y: r6(sizeMm.y), z: r6(sizeMm.z) }, triangles: n, sections: levels.length, loops: levels.reduce((s, lv) => s + lv.loops.length, 0),

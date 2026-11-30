@@ -4258,6 +4258,104 @@ An archive of bugs reported by the owner and bugs found by the advisor or worker
 - **Family:** `solver`
 - **History:** found in task `1071`.
 
+### BUG-690
+- **Date / turn:** 2026-11-30 (task `1076`; found, not fixed)
+- **Reported by:** task `1076` (Roughing / Contour bug hunt)
+- **App(s) & host:** Shaper (Roughing / Contour, a part with levels: an STL relief, a Fusion payload's `levels`)
+- **Report:** `tests/rough-contour-hunt-1076-node.test.js`: two 10 x 10 blocks 2 mm apart on a plate (`PARTS.closeBlocks`): the Contour's file (every pass read as an end mill, exact offsets) cuts 6.000 mm past the surface over 20.40 mm²; the relief terrain (`tests/fixtures/relief-terrain-889.js`) 0.620 mm over 131.67 mm² at (97.95, -37.75); the wave (`tests/fixtures/wave-relief.js`) 0.274 mm over 1.03 mm² (a small corner island at 9 mm). Live: `.evidence/1076/closeBlocks-contour-end-top-bug690.png`.
+- **What was wrong:** A Contour's Outside pass round one island of a level runs its bit (a 3.175 mm wide band) over a NEIGHBOURING island of the same level when the two are closer than the bit: it cuts into the other island's wall, down to the level's depth (6 mm into the blocks' facing walls, 0.62 mm into the terrain's second peak).
+- **Cause:** `packages/core/stepped-cut.js` levelContourCut (lines 955-967): each loop's centre path is that loop offset ALONE (offsetPolygonRound(polygon, side * (r + off))); levelsContour (861-884) never offsets the level's material as a whole, so the bit is not kept off the other loops of the level (likely cause, by reading; the measure is the node test).
+- **Task id(s):** `1076` (found; tests and evidence only, no fix)
+- **Fix merge sha:** open
+- **Guarding test file(s):** `tests/rough-contour-hunt-1076-node.test.js` (pinned KNOWN: fails today; the test fails loudly when it passes)
+- **Status:** open
+- **Family:** `toolpath-geometry`
+- **History:** found in task `1076` (owner 2026-11-30: "make more tests with roughing and contour, find bugs, send me screenshots of sim").
+
+### BUG-691
+- **Date / turn:** 2026-11-30 (task `1076`; found, not fixed)
+- **Reported by:** task `1076` (Roughing / Contour bug hunt)
+- **App(s) & host:** Shaper (Roughing, Layout Terraces, a part with levels)
+- **Report:** `tests/rough-contour-hunt-1076-node.test.js` `holeThrough roughing terraces: bit room`: the 120 x 80 block with a d12 through hole (`M.blockPocketHole`), Roughing Terraces, ¼″ bit, allowance 0.5: the level-8 path of the vertical pocket writes a SECOND pocket element, a crescent 94.5..97.42 x -44.88..-35.13 (20.07 mm²) inside the through hole, where the bit has no room (no centre path). `.evidence/1076/probe-hole4.mjs` replays the spill. The wave: 19 such elements, the terrain 5.
+- **What was wrong:** A Terraces path's pocket element reaches into ANOTHER area of the level (here the through hole, at the pocket's 8 mm), as a crescent narrower than the bit: a written element the Origin cannot cut, in the wrong area.
+- **Cause:** `packages/core/stepped-cut.js` levelsRoughing (lines 836-838): the spill `intersectRegions(offsetRegions(missed, 2 * (r + m)), R[k])` is clipped to the WHOLE removal R_k (every connected piece of it, so a piece of another area within 2 (r + m) = 9.5 mm is taken), and `missed` = the piece minus `pocketClears(base)` at the 0.1 mm drawing tolerance keeps the round trip's sliver frame along EVERY edge of the piece (10.15 mm², one region), so the spill runs all round the piece, not only where the bit cannot reach.
+- **Task id(s):** `1076` (found; tests and evidence only, no fix)
+- **Fix merge sha:** open
+- **Guarding test file(s):** `tests/rough-contour-hunt-1076-node.test.js` (pinned KNOWN: fails today; the test fails loudly when it passes)
+- **Status:** open
+- **Family:** `toolpath-geometry`
+- **History:** found in task `1076` (owner 2026-11-30: "make more tests with roughing and contour, find bugs, send me screenshots of sim").
+
+### BUG-692
+- **Date / turn:** 2026-11-30 (task `1076`; found, not fixed)
+- **Reported by:** task `1076` (Roughing / Contour bug hunt)
+- **App(s) & host:** Shaper (Open STL relief: Roughing and Contour)
+- **Report:** `tests/rough-contour-hunt-1076-node.test.js`: the wave relief (`waveRelief({ n: 60 })`): no section at 6 mm (its nearest 5.996326, a flat triangle's height); the Contour has no pass at 6.0 (5.75 then 6.25); Roughing at 6 mm (both layouts) is cut at the 6.25 mm section's outline, leaving 241-242 mm² a whole 1 mm step higher than a pocket at 6 reaches (the missed-band check, on the mesh's own model).
+- **What was wrong:** A flat face of the mesh lying within the slicer's 0.01 mm snap ABOVE a step depth replaces that step's section (5.996 instead of 6.000); a Roughing / Contour level at 6 then reads the NEXT deeper section (6.25): the Contour skips the level, the Roughing leaves a band.
+- **Cause:** `packages/core/stl-slice.js` sliceStl (line 337: `if (prev.z - z < STL_SLICE.zSnapMm) { if (flat.has(z) && !prev.top) prev.z = z; continue; }` moves the step's plane up to the flat face) with `packages/core/stepped-cut.js` sectionAt (line 615: the first section at or BELOW d, so 5.996 is passed over for d = 6).
+- **Task id(s):** `1076` (found; tests and evidence only, no fix)
+- **Fix merge sha:** open
+- **Guarding test file(s):** `tests/rough-contour-hunt-1076-node.test.js` (pinned KNOWN: fails today; the test fails loudly when it passes)
+- **Status:** open
+- **Family:** `stl-relief`
+- **History:** found in task `1076` (owner 2026-11-30: "make more tests with roughing and contour, find bugs, send me screenshots of sim").
+
+### BUG-693
+- **Date / turn:** 2026-11-30 (task `1076`; found, not fixed)
+- **Reported by:** task `1076` (Roughing / Contour bug hunt)
+- **App(s) & host:** Shaper (Export simulation label of Roughing / Contour levels)
+- **Report:** `tests/rough-contour-hunt-1076-node.test.js`: the dome, Roughing Terraces, allowance 0.5: 19 levels written, labelled `of 20` (level 19 has no path); the dome with Top 3 / Bottom 10 / Floor allowance 0.5: Roughing 7 levels labelled `4/10 .. 10/10`, Contour 26 labelled `13/38 .. 38/38`; the Fusion slope `x2-outline-chamfer-top-bottom` Contour (Walls: Sloped only): 7 levels labelled `of 8`. Live: `tests/rough-contour-sim-1076-dome-live.test.js` reads the label going `level 18 of 20` -> `level 20 of 20`; `.evidence/1076/dome-roughing-label-bug693.png`.
+- **What was wrong:** The simulation's `level k of N` (the preview copy's `data-step`) numbers levels the file does not have: a level with no path, the levels a Top height drops and the own-wall level Sloped only drops all still count in N (and k skips them).
+- **Cause:** `packages/core/stepped-cut.js` deriveLevelsCutsTo (lines 1011 / 1015: `count: T.steps.length` / `R.steps.length`, `index: p.level`) numbers the levels before deriveLevelsCuts (line 990) drops the band's top levels and ownWallSkipped (997-1002) the own wall; levelsRoughing's steps (844) keep a level whose pieces were all filtered.
+- **Task id(s):** `1076` (found; tests and evidence only, no fix)
+- **Fix merge sha:** open
+- **Guarding test file(s):** `tests/rough-contour-hunt-1076-node.test.js` (pinned KNOWN: fails today; the test fails loudly when it passes)
+- **Status:** open
+- **Family:** `notice-wording`
+- **History:** found in task `1076` (owner 2026-11-30: "make more tests with roughing and contour, find bugs, send me screenshots of sim").
+
+### BUG-694
+- **Date / turn:** 2026-11-30 (task `1076`; found, not fixed)
+- **Reported by:** task `1076` (Roughing / Contour bug hunt)
+- **App(s) & host:** Shaper (Roughing / Contour, a part with levels)
+- **Report:** `tests/rough-contour-hunt-1076-node.test.js` `bit room`: the terrain: Roughing Nested 3 of 26 elements and the Contour 2 of 218 leave the bit no room (no centre path); the owner's panel (task 1076 evidence run, untracked `.evidence/1076/probe-order.mjs panel`): Terraces 36 of 57, Nested 15 of 33, Contour 44 of 226.
+- **What was wrong:** Roughing writes pocket elements narrower than the bit (a valley piece of R_k) and the Contour writes Inside passes round holes smaller than the bit: elements in the file the Origin cannot cut.
+- **Cause:** `packages/core/stepped-cut.js` levelsRoughing (line 830: a piece is dropped only as a sliver or as thinner than the 0.1 mm drawing tolerance) and levelsContour (873-879: every loop is a path), by reading.
+- **Task id(s):** `1076` (found; tests and evidence only, no fix)
+- **Fix merge sha:** open
+- **Guarding test file(s):** `tests/rough-contour-hunt-1076-node.test.js` (pinned KNOWN: fails today; the test fails loudly when it passes)
+- **Status:** open
+- **Family:** `toolpath-geometry`
+- **History:** found in task `1076` (owner 2026-11-30: "make more tests with roughing and contour, find bugs, send me screenshots of sim").
+
+### BUG-695
+- **Date / turn:** 2026-11-30 (task `1076`; found, not fixed)
+- **Reported by:** task `1076` (Roughing / Contour bug hunt)
+- **App(s) & host:** Shaper (Contour with a ball nose: the default ⅛″ ball nose)
+- **Report:** `tests/rough-contour-hunt-1076-node.test.js` `contour ballnose: g finish`: the dome, wood left on the part after Roughing + Contour (the Review's / the simulation's carve, which models the ball): ball nose median 0.853 mm / 95 % 1.296 mm, end mill 0.07 / 0.207; the cone 0.755 / 0.793 vs 0.082 / 0.199. Analytic on the cone (37 degree wall): the ball centred r off the level's loop with its tip at the level misses the wall by 0.4 r = 0.64 mm, 0.79 mm vertically (measured 0.755-0.793).
+- **What was wrong:** A Contour cut with a ball nose is placed as an end mill (tip at the level's depth, centre r off the level's outline), so the ball touches only vertical walls: on any sloped wall it leaves about 10 times the end mill's finish.
+- **Cause:** `packages/core/stepped-cut.js` levelContourCut (955-967), the plain Outside / Inside offset the Origin applies: no ball compensation per level (the cutter shape is read only by the 3D Review, relief-model's shaped-cutter terraces).
+- **Task id(s):** `1076` (found; tests and evidence only, no fix)
+- **Fix merge sha:** open
+- **Guarding test file(s):** `tests/rough-contour-hunt-1076-node.test.js` (pinned KNOWN: fails today; the test fails loudly when it passes)
+- **Status:** open
+- **Family:** `toolpath-geometry`
+- **History:** found in task `1076` (owner 2026-11-30: "make more tests with roughing and contour, find bugs, send me screenshots of sim").
+
+### BUG-696
+- **Date / turn:** 2026-11-30 (task `1076`; found, not fixed)
+- **Reported by:** task `1076` (Roughing / Contour bug hunt)
+- **App(s) & host:** Shaper (Contour order, a part with levels in several areas)
+- **Report:** `tests/rough-contour-hunt-1076-node.test.js` `twoIslands contour: f`: two domes R 12, 8 mm apart: 90 pairs where a deeper pass of one island comes before a shallower pass of the other over the same spot (e.g. element 46 at 11.5 mm before element 66 at 4 mm, 8.0 mm² shared).
+- **What was wrong:** Depth-first per area finishes one island down to its base before the other starts; their bands overlap between them, so a deeper pass runs before a shallower pass over the same wood (the task's invariant: never a deeper pass before the shallower one above it). The two owner rules conflict here: the owner decides.
+- **Cause:** `packages/core/stepped-cut.js` depthFirstPerArea (653-673): the areas are the boxes of the deepest material's pieces, cut one after the other; nothing orders the passes two areas share.
+- **Task id(s):** `1076` (found; tests and evidence only, no fix)
+- **Fix merge sha:** open
+- **Guarding test file(s):** `tests/rough-contour-hunt-1076-node.test.js` (pinned KNOWN: fails today; the test fails loudly when it passes)
+- **Status:** open
+- **Family:** `toolpath-geometry`
+- **History:** found in task `1076` (owner 2026-11-30: "make more tests with roughing and contour, find bugs, send me screenshots of sim").
+
 ---
 
 ## Family index
@@ -4271,16 +4369,16 @@ Entries in each family are listed in chronological date order (`MM-DD`, oldest f
 | `flaky-test` | BUG-004 (11-15), BUG-011 (11-15), BUG-016 (11-15), BUG-047 (11-19), BUG-052 (11-19), BUG-068 (11-22), BUG-069 (11-23), BUG-087 (11-25) |
 | `fusion-frame` | BUG-024 (11-16), BUG-048 (11-19), BUG-064 (11-21), BUG-071 (11-23), BUG-077 (11-23), BUG-084 (11-25), BUG-085 (11-25), BUG-086 (11-25), BUG-089 (11-25), BUG-173 (11-26) |
 | `layout-overlap` | BUG-006 (11-15), BUG-007 (11-15), BUG-017 (11-15), BUG-019 (11-16), BUG-020 (11-16), BUG-028 (11-16), BUG-030 (11-16), BUG-031 (11-16), BUG-040 (11-18), BUG-041 (11-18), BUG-055 (11-20), BUG-057 (11-20), BUG-070 (11-20), BUG-078 (11-23), BUG-083 (11-24), BUG-224 (11-26), BUG-226 (11-26) |
-| `notice-wording` | BUG-079 (11-24), BUG-090 (11-25), BUG-114 (11-26), BUG-227 (11-26), BUG-317 (11-27) |
+| `notice-wording` | BUG-079 (11-24), BUG-090 (11-25), BUG-114 (11-26), BUG-227 (11-26), BUG-317 (11-27), BUG-693 (11-30, open) |
 | `snap-not-applied` | BUG-073 (11-23), BUG-075 (11-23), BUG-136 (11-26, open), BUG-137 (11-26), BUG-138 (11-26), BUG-183 (11-26), BUG-193 (11-26), BUG-210 (11-27), BUG-212 (11-27), BUG-213 (11-27), BUG-311 (11-27), BUG-350 (11-27), BUG-352 (11-27), BUG-360 (11-27) |
 | `solver` | BUG-005 (11-15), BUG-008 (11-15), BUG-018 (11-15), BUG-046 (11-18), BUG-059 (11-20), BUG-060 (11-20), BUG-076 (11-23), BUG-091 (11-26), BUG-092 (11-26), BUG-094 (11-26), BUG-095 (11-26), BUG-096 (11-26), BUG-098 (11-26), BUG-099 (11-26), BUG-120 (11-26), BUG-121 (11-26), BUG-122 (11-26), BUG-123 (11-26), BUG-126 (11-26), BUG-134 (11-26), BUG-146 (11-26), BUG-152 (11-26), BUG-154 (11-26), BUG-160 (11-26), BUG-170 (11-26), BUG-171 (11-26), BUG-191 (11-26), BUG-192 (11-26), BUG-195 (11-26), BUG-196 (11-26), BUG-197 (11-26), BUG-198 (11-26), BUG-201 (11-26), BUG-373 (11-27), BUG-375 (11-27), BUG-380 (11-27), BUG-381 (11-27), BUG-383 (11-27), BUG-411 (11-27), BUG-431 (11-27), BUG-433 (11-27), BUG-450 (11-27), BUG-451 (11-27), BUG-440 (11-27, open), BUG-460 (11-27), BUG-461 (11-27), BUG-462 (11-27), BUG-470 (11-28), BUG-471 (11-28), BUG-490 (11-28), BUG-491 (11-28, open), BUG-492 (11-28, open), BUG-611 (11-29), BUG-650 (11-29), BUG-651 (11-29, open) |
 | `dimension-display` | BUG-130 (11-26), BUG-131 (11-26), BUG-132 (11-26), BUG-133 (11-26), BUG-225 (11-26) |
-| `stl-relief` | BUG-050 (11-19), BUG-058 (11-20), BUG-063 (11-21) |
+| `stl-relief` | BUG-050 (11-19), BUG-058 (11-20), BUG-063 (11-21), BUG-692 (11-30, open) |
 | `stock` | BUG-072 (11-23), BUG-080 (11-24), BUG-088 (11-25) |
 | `storage-lifecycle` | BUG-305 (11-27), BUG-306 (11-27), BUG-014 (11-15), BUG-015 (11-15), BUG-023 (11-16), BUG-372 (11-27), BUG-523 (11-28), BUG-640 (11-29) |
 | `sync` | BUG-001 (11-14), BUG-002 (11-14), BUG-012 (11-15), BUG-013 (11-15), BUG-036 (11-17), BUG-038 (11-17), BUG-065 (11-21), BUG-081 (11-24), BUG-082 (11-24) |
 | `tool-bypasses-constraint-manager` | BUG-074 (11-23) |
-| `toolpath-geometry` | BUG-032 (11-16), BUG-033 (11-16), BUG-044 (11-18), BUG-051 (11-19), BUG-054 (11-20), BUG-056 (11-20), BUG-061 (11-20), BUG-066 (11-21), BUG-067 (11-22), BUG-374 (11-27, open), BUG-400 (11-27) |
+| `toolpath-geometry` | BUG-032 (11-16), BUG-033 (11-16), BUG-044 (11-18), BUG-051 (11-19), BUG-054 (11-20), BUG-056 (11-20), BUG-061 (11-20), BUG-066 (11-21), BUG-067 (11-22), BUG-374 (11-27, open), BUG-400 (11-27), BUG-690 (11-30, open), BUG-691 (11-30, open), BUG-694 (11-30, open), BUG-695 (11-30, open), BUG-696 (11-30, open) |
 | `ui-input` | BUG-003 (11-14), BUG-009 (11-15), BUG-010 (11-15), BUG-021 (11-16), BUG-027 (11-16), BUG-042 (11-18), BUG-045 (11-18), BUG-053 (11-20), BUG-093 (11-26), BUG-097 (11-26), BUG-100 (11-26), BUG-101 (11-26), BUG-102 (11-26), BUG-103 (11-26), BUG-104 (11-26), BUG-105 (11-26), BUG-110 (11-26), BUG-111 (11-26), BUG-112 (11-26), BUG-113 (11-26), BUG-115 (11-26), BUG-124 (11-26), BUG-125 (11-26), BUG-135 (11-26), BUG-140 (11-26), BUG-141 (11-26), BUG-142 (11-26), BUG-143 (11-26), BUG-144 (11-26), BUG-145 (11-26), BUG-147 (11-26), BUG-150 (11-26), BUG-151 (11-26), BUG-153 (11-26), BUG-161 (11-26), BUG-172 (11-26), BUG-174 (11-26), BUG-180 (11-26), BUG-182 (11-26), BUG-190 (11-26), BUG-194 (11-26), BUG-199 (11-26), BUG-200 (11-26), BUG-211 (11-27), BUG-214 (11-27), BUG-215 (11-27, open), BUG-216 (11-27, open), BUG-220 (11-26), BUG-221 (11-26), BUG-222 (11-26), BUG-223 (11-26), BUG-228 (11-26), BUG-307 (11-27), BUG-310 (11-27), BUG-312 (11-27), BUG-313 (11-27), BUG-314 (11-27), BUG-315 (11-27), BUG-316 (11-27), BUG-318 (11-27), BUG-319 (11-27), BUG-320 (11-27), BUG-321 (11-27), BUG-322 (11-27), BUG-323 (11-27), BUG-324 (11-27), BUG-325 (11-27), BUG-326 (11-27), BUG-327 (11-27), BUG-328 (11-27), BUG-329 (11-27), BUG-330 (11-27), BUG-331 (11-27), BUG-332 (11-27), BUG-333 (11-27), BUG-340 (11-27), BUG-351 (11-27), BUG-361 (11-27), BUG-370 (11-27), BUG-382 (11-27), BUG-390 (11-27), BUG-391 (11-27), BUG-392 (11-27), BUG-410 (11-27), BUG-430 (11-27), BUG-432 (11-27), BUG-434 (11-27), BUG-452 (11-27), BUG-441 (11-27), BUG-480 (11-28), BUG-520 (11-28), BUG-521 (11-28), BUG-522 (11-28), BUG-524 (11-28), BUG-525 (11-28), BUG-526 (11-28), BUG-560 (11-29), BUG-610 (11-29) |
 | `import-svg` | BUG-302 (11-27), BUG-303 (11-27), BUG-304 (11-27) |
 | `units` | BUG-026 (11-16), BUG-029 (11-16), BUG-037 (11-17), BUG-039 (11-17), BUG-181 (11-26) |

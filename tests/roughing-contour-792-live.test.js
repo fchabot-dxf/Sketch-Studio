@@ -198,7 +198,7 @@ async function phase(what) {
   const crows = await rows();
   console.log(`${what}: the Contour card ${JSON.stringify(crows)}`);
   assert.deepStrictEqual([crows, await evalJs(`[document.querySelector('.cut-step-depth').value, document.querySelector('.cut-bit').value, document.querySelector('.cut-shape-cur').textContent]`)],
-    [['cutDepth', 'topDepth', 'floorAllowance', 'walls', 'smoothing', 'stepDepth', 'splitFiles', 'bit', 'toolDia', 'cutterShape'] /* TASK 842: the Bit row; TASK 888: Split into files */, ['0.25', '3.175', 'ball nose']], what + ': the Contour card: its Depth, Heights and Walls (TASK 810), its Smoothing (TASK 809), step 0.25, 1/8 in, ball nose');
+    [['cutDepth', 'topDepth', 'floorAllowance', 'walls', 'smoothing', 'stepDepth', 'splitFiles', 'cutOffset', 'bit', 'toolDia', 'cutterShape'] /* TASK 842: the Bit row; TASK 888: Split into files; TASK 1075: the Offset */, ['0.25', '3.175', 'ball nose']], what + ': the Contour card: its Depth, Heights and Walls (TASK 810), its Smoothing (TASK 809), step 0.25, 1/8 in, ball nose');
   await shot(`${what}-contour-card.png`, '#prepare-panel .cut-card');
   t0 = Date.now();
   await okLive(t); // OK: the new Contour confirmed, its passes derived

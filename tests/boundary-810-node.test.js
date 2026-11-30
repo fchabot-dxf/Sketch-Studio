@@ -352,7 +352,7 @@ eq([wallsDefault({ slope: {}, baseType: 'exterior' }), wallsDefault({ slope: {},
     openContour();
     eq(q('.cut-type-cur').textContent, 'Contour', 'the Contour card');
     pressEl('.cut-tab[data-tab="geometry"]');
-    eq(rows(), ['walls'], 'its Geometry tab: Walls');
+    eq(rows(), ['walls', 'cutOffset'], 'its Geometry tab: Walls, the Offset (TASK 1075)');
     eq([...doc.querySelectorAll('.cut-walls .cut-preset')].map((b) => b.textContent + (b.classList.contains('is-active') ? '*' : '')), ['All', 'Sloped only*'], 'Walls: Sloped only (the choice of before, next to an Outside cut)');
     const n0 = st.history.length;
     pressEl('.cut-walls .cut-preset[data-value="all"]');

@@ -94,7 +94,7 @@ export const CUT_TYPES = [
   // fill / stroke = the pocket's / the outside cut's and declared AFTER them, so classify() (import) never reads them. `opRank`: Roughing ranks as a
   // pocket, Contour after (operations.js ranks a levels operation by the cuts it makes, its finish after).
   { id: 'roughing', label: 'Roughing', cutType: 'pocket', fill: '#7F7F7F', stroke: 'none', desc: 'Clear the part level by level, leaving an allowance on the walls', targetKind: 'region', menuLabel: 'Roughing', passColor: '#d97706', levelsOp: 'roughing', depthParam: 'levelsDepth', icon: "<rect x='2' y='2' width='14' height='14' fill='none' stroke='currentColor' stroke-width='1.5'/><path d='M4.5 13.5V10.5h3v-3h3v-3h3' fill='none' stroke='currentColor' stroke-width='1.4' stroke-linejoin='round'/>", opRank: 2, fields: ['depth', 'offset', 'steps', 'allowance', 'layout', 'minWidth', 'smoothing', 'boundary', 'heights', 'split'], params: ['cutDepth', 'cutOffset', 'toolDia', 'stepDepth', 'adaptiveSteps', 'stepDeviation', 'finishAllowance', 'roughLayout', 'minTerraceWidth', 'smoothing', 'boundary', 'boundaryTool', 'boundaryOffset', 'topDepth', 'bottomDepth', 'floorAllowance', ...SPLIT_PARAMS] },
-  { id: 'contour', label: 'Contour', cutType: 'outside', fill: '#000000', stroke: 'none', desc: 'Finish the sloped walls at a fine step, along the walls', targetKind: 'finish', menuLabel: 'Contour', passColor: '#0284c7', levelsOp: 'contour', depthParam: 'levelsDepth', icon: "<path d='M2.5 15.5h3.2c1.2-3.6 2.4-6.2 3.3-8.2c0.9-2 2.1-4 3.4-4.8h3.1' fill='none' stroke='currentColor' stroke-width='1.5' stroke-linecap='round'/><path d='M5.2 12.5h1.6M6.4 9.5h1.6M7.9 6.5h1.6' fill='none' stroke='currentColor' stroke-width='1.2'/>", opRank: 3, fields: ['steps', 'smoothing', 'heights', 'walls', 'split'], params: ['cutDepth', 'toolDia', 'stepDepth', 'smoothing', 'topDepth', 'bottomDepth', 'floorAllowance', 'walls', 'wallSide', ...SPLIT_PARAMS] }, // TASK S2: its OWN Depth (typed or From model) and Wall side (a drawn shape)
+  { id: 'contour', label: 'Contour', cutType: 'outside', fill: '#000000', stroke: 'none', desc: 'Finish the sloped walls at a fine step, along the walls', targetKind: 'finish', menuLabel: 'Contour', passColor: '#0284c7', levelsOp: 'contour', depthParam: 'levelsDepth', icon: "<path d='M2.5 15.5h3.2c1.2-3.6 2.4-6.2 3.3-8.2c0.9-2 2.1-4 3.4-4.8h3.1' fill='none' stroke='currentColor' stroke-width='1.5' stroke-linecap='round'/><path d='M5.2 12.5h1.6M6.4 9.5h1.6M7.9 6.5h1.6' fill='none' stroke='currentColor' stroke-width='1.2'/>", opRank: 3, fields: ['offset', 'steps', 'smoothing', 'heights', 'walls', 'split'], params: ['cutDepth', 'cutOffset', 'toolDia', 'stepDepth', 'smoothing', 'topDepth', 'bottomDepth', 'floorAllowance', 'walls', 'wallSide', ...SPLIT_PARAMS] }, // TASK S2: its OWN Depth (typed or From model) and Wall side (a drawn shape)
 ];
 
 // TASK 745: the Clearing choices of the Pocket card (#core POCKET_CLEARING.patterns, in its order) with the icon of each pattern (18x18 inner markup in
@@ -174,7 +174,6 @@ export function effectiveCutRecord(rec) {
   for (const p of SPLIT_PARAMS) delete out[p]; // TASK 888: Split into files is the export's only, never an input of the paths (changing it leaves them up to date)
   if (!cutTypeHasParam(rec.cutType, 'cutDepth')) out.cutDepth = 'unset';
   if (!cutTypeHasParam(rec.cutType, 'cutOffset')) out.cutOffset = 0;
-  if (cutTypeById(rec.cutType) && cutTypeById(rec.cutType).offsetMovesCut === false) out.cutOffset = 0; // preview only: the cut stays centred
   if (!cutTypeHasParam(rec.cutType, 'toolDia')) out.toolDia = 0;
   const t = cutTypeById(rec.cutType);
   if (t && t.levelsOp) { // TASK 792: Roughing / Contour: the derivation cuts every level as a plain type (#core levelsCutAs); a sloped region's as its terraces (TASK 714)
@@ -182,6 +181,7 @@ export function effectiveCutRecord(rec) {
     if (rec.slope && !hasLevels(rec)) out.terraceAs = levelsCutAs(out);
   }
   const own = t && t.levelsOp ? cutTypeById(levelsCutAs(out)) : t; // a Roughing's pockets take the pocket's automatic offset (a stepped pocket's terraces did)
+  if (own && own.offsetMovesCut === false) out.cutOffset = 0; // preview only: the cut stays centred (TASK 1075: the type each cut is MADE as: a Contour On line too)
   out.autoOffset = (own && own.autoOffsetFraction) ? (Number(out.toolDia) || 0) * own.autoOffsetFraction : 0; // TASK 452: the Origin's automatic pocket offset
   return out;
 }

@@ -1534,3 +1534,11 @@ fixtures: every coincident record stored in the 70 JSON files of tests/fixtures:
 - To unify the readers after a ruling: the add path guarantees pairs first (e.g. the expansion moved from `addObjectWith` to the one store step
   every path reaches, or the entry's `validate` / `record` refusing 3+ joints), then the test's KNOWN list empties and the readers of 13d move onto
   one `coincidentClusters(constraints)`.
+
+### 14e. (e) The callerless `#ui/input-manager.js showDimInput` re-export: REMOVED
+
+Its importers before the removal (grep of packages, apps, tests, scripts for `showDimInput`): the re-export itself (`packages/ui/input-manager.js:1529
+export const showDimInput = showEditInput;` and its comment line 1528), `packages/ui/input-handlers/dimension-input.js:20` (its OWN `showDimInput`, a
+different function), `tests/dimension-inline-edit.test.js:2` (imports dimension-input.js's, not this one), `packages/ui/numeric-input-manager.js:519`
+(a comment). No importer of input-manager.js's (named, namespace or dynamic import: none). Removed with the re-export: input-manager.js's import of
+`showEditInput` (its one reader was the re-export); `showEditInput` keeps its readers (dimension-input.js, dimension-tool.js, selection-tools.js).

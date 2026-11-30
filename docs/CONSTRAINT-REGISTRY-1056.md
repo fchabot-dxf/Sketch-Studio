@@ -1478,3 +1478,59 @@ freedom directions; its `src:` provenance is the one thing lost).
 - carried from 2e (12d): the Dimension tool's two "already has one" tests (the advisor's Fusion measurement), one dimension drawing for the
   canvas and the template preview (an owner ruling).
 - reported (section 6, 7c): the glyph anchors that differ only in edge cases (an owner ruling), BUG-560 (its own task).
+
+## 14. Phase 2, batch 2g (task 1071)
+
+The advisor's rulings on 13d and 13e: (b) RETIRE the status heuristic, the debug overlay reading the engine's answer; (d) ONE coincidence-cluster
+reader ONLY IF no path can store a coincident of 3+ joints (first a probe of every path; any path that can: STOP after the probe, the readers
+unchanged); (e) remove the callerless `#ui/input-manager.js showDimInput` re-export. Not in this batch (owner rulings first): the hold classes, the
+2e rulings (12d), the glyph anchors (section 6).
+
+### 14d. (d) The probe: a path CAN store a coincident of 3+ joints (the add path given 3 joints): STOPPED, the readers NOT unified
+
+`tests/coincident-pairs-1071-node.test.js` tries every path that can put a coincident into `state.constraints`, through the code the app runs, and
+prints per path how many coincidents it stored and how many name 3+ joints (`.evidence/1071/probe-d.txt`, verbatim):
+
+```
+add: the Coincident tool (ConstraintManager, two picks twice): 2 coincident(s), 0 of 3+ joints
+add: ConstraintManager.createConstraint given 3 joints (no caller does): 1 coincident(s), 1 of 3+ joints e.g. {"type":"coincident","joints":["j7_1795998670289","j8_1795998670289","j9_1795998670289"]}
+add: constraints.addConstraint given 3 joints (no caller does): 1 coincident(s), 1 of 3+ joints e.g. {"type":"coincident","joints":["j13_1795998670289","j14_1795998670289","j15_1795998670289"]}
+add: constraints.addConstraintObject given 3 joints (expand): 2 coincident(s), 0 of 3+ joints
+add: tool-ops constrain given 3 joints (a template recipe): 1 coincident(s), 1 of 3+ joints e.g. {"type":"coincident","joints":["j25_1795998670289","j26_1795998670289","j27_1795998670289"]}
+add: the snap (glue, twice): 2 coincident(s), 0 of 3+ joints
+load: deserializeDocument, a version 1 document holding a 3-joint record: 2 coincident(s), 0 of 3+ joints
+load: deserializeDocument, a version 2 document holding a 3-joint record: 2 coincident(s), 0 of 3+ joints
+load: deserializeDocument, a version 3 document holding a 3-joint record: 2 coincident(s), 0 of 3+ joints
+load: a 3-joint record with its joints as objects: 2 coincident(s), 0 of 3+ joints
+load: a project file (.sketch.json) holding a 3-joint record: 2 coincident(s), 0 of 3+ joints
+load: the empty document (the Fusion bridge, a new design): 0 coincident(s), 0 of 3+ joints
+paste: a clipboard document holding a 3-joint record: 2 coincident(s), 0 of 3+ joints
+undo: _restoreSnapshot of a snapshot holding a 3-joint record: 2 coincident(s), 0 of 3+ joints
+undo / redo: two coincidents undone and redone: 2 coincident(s), 0 of 3+ joints
+undo: cancelUndoGroup back to a snapshot holding a 3-joint record: 2 coincident(s), 0 of 3+ joints
+templates: the 24 templates' saved documents: 85 coincident(s), 0 of 3+ joints
+templates: the 24 templates loaded: 85 coincident(s), 0 of 3+ joints
+import: an SVG and every tests/fixtures/dxf file landed: 0 coincident(s), 0 of 3+ joints
+merge: joints.js mergeJoints of a chain a-b, b-c (c into a): 2 coincident(s), 0 of 3+ joints
+merge: the engine store mergeJoints: 2 coincident(s), 0 of 3+ joints
+merge: a drawing tool's shared point (SNAP_JOIN.DRAW): 0 coincident(s), 0 of 3+ joints
+merge: Close path (its coincident join): 0 coincident(s), 0 of 3+ joints
+merge: a fillet at a three-curve coincident corner (filleted): 0 coincident(s), 0 of 3+ joints
+merge: a mirror of a three-curve coincident corner (mirrored): 2 coincident(s), 0 of 3+ joints
+fixtures: every coincident record stored in the 70 JSON files of tests/fixtures: 251 coincident(s), 0 of 3+ joints
+```
+
+- Every DATA path stores pairs: a load (each document version, the project file, the object form of a joint id; the Fusion bridge and a new
+  design open the empty document: every document goes through `deserializeDocument` -> `restoreConstraintObject`), a paste, an undo / redo /
+  cancelled group (`_restoreSnapshot` / `cancelUndoGroup` -> `restoreConstraintObject`), a mirror (`addConstraintObject`): the entry's `expand`
+  splits a 3+ joint record into the pairs (first, each other one). The templates draw with the tools (85 pairs). The SVG / DXF / Fusion imports
+  land static geometry through `landImportedGeometry` (an arc's structural equal only). The merges rewrite a joint id in place (the count stays).
+  No saved fixture holds one.
+- The ADD path does NOT: `ConstraintManager.createConstraint(state, 'coincident', { joints: [a, b, c] })` (every tool's path; `tool-ops constrain`
+  calls it) and `constraints.addConstraint` store the request whole (`validate` takes 2+ joints, `record` keeps every id; only `addObjectWith`,
+  the object form, reads `expand`). No caller makes such a request today (every coincident maker passes two joints: constraint-tools.js:316
+  `{ joints: [first.id, hitJoint.id] }`, snap-constraints.js:137 / 140 `{ joints: [jointId, targetId] }`, templates.js:129 `{ joints: [a, b] }`,
+  sketch-canvas.js:48 / 65), so no drawing holds one; but the path can store one (the ruling's STOP: the readers of 13d are unchanged).
+- To unify the readers after a ruling: the add path guarantees pairs first (e.g. the expansion moved from `addObjectWith` to the one store step
+  every path reaches, or the entry's `validate` / `record` refusing 3+ joints), then the test's KNOWN list empties and the readers of 13d move onto
+  one `coincidentClusters(constraints)`.

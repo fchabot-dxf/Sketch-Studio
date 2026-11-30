@@ -438,10 +438,10 @@ ok(ConstraintManager.validateParams('equal', { shapes: ['1', '2'] }) && Constrai
   ok(placementKey(ps, 'parallel', { shapes: ['L1', 'L2'] }) === 'parallel' && placementKey(ps, 'equal', { shapes: ['C1', 'C2'] }) === 'equal-circle' && placementKey(ps, 'horizontal', { joints: ['a', 'b'] }) === 'horizontal-2pt'
     && placementKey(ps, 'distance', { joints: ['a', 'b'], value: 3, dimMode: 'vertical' }) === 'dim-vertical' && placementKey(ps, 'offset', { shapes: ['L1', 'L2'] }) === null && placementKey(ps, 'parallel', { shapes: ['L1', 'C1'] }) === null, "B: placementKey reads the entries' placement.key");
   ok(['horizontal', 'vertical'].every((t) => { const as = constraintType(t).placement.placeAs({ joints: ['a', 'b'] }, { lineOfPair: () => ({ id: 'L1' }) }); return as.type === 'parallel' && as.params.shapes[1] === 'L1'; }), 'B: an H / V of one line is placed as its axis parallel (task 1052)');
-  // the fillet structure's one reader: both tangent forms, the line-arc form only (BUG-560 kept), V's legs, the equal partner
-  ok(JSON.stringify(filletTangent({ type: 'tangent', line: 'L', circle: 'F' }, 'F')) === '{"viaCircle":true,"legs":["L"]}' && JSON.stringify(filletTangent({ type: 'tangent', shapes: ['F', 'A'] }, 'F')) === '{"viaCircle":false,"legs":["A"]}'
+  // the fillet structure's one reader: both tangent forms, the line-arc form only (the drag guard's line legs), V's legs, the equal partner
+  ok(JSON.stringify(filletTangent({ type: 'tangent', line: 'L', circle: 'F' }, 'F')) === '{"legs":["L"]}' && JSON.stringify(filletTangent({ type: 'tangent', shapes: ['F', 'A'] }, 'F')) === '{"legs":["A"]}'
     && filletTangent({ type: 'tangent', shapes: ['X', 'A'] }, 'F') === null, 'B: filletTangent reads both forms');
-  ok(lineArcTangent({ type: 'tangent', shapes: ['F', 'A'] }) === null && JSON.stringify(lineArcTangent({ type: 'tangent', line: 'L', circle: 'F' })) === '{"line":"L","circle":"F"}', 'B: lineArcTangent reads the line-arc form only (BUG-560: an arc-arc fillet, kept)');
+  ok(lineArcTangent({ type: 'tangent', shapes: ['F', 'A'] }) === null && JSON.stringify(lineArcTangent({ type: 'tangent', line: 'L', circle: 'F' })) === '{"line":"L","circle":"F"}', 'B: lineArcTangent reads the line-arc form only (the drag guard: the line legs of a fillet)');
   ok(JSON.stringify([...sharpLegs([{ type: 'pointOnLine', joint: 'V', shape: 'L' }, { type: 'pointOnLine', joint: 'W', shape: 'M' }], 'V')]) === '["L"]' && equalPartner({ type: 'equal', shapes: ['F', 'G'] }, 'G') === 'F', "B: V's legs, the equal partner");
 }
 
@@ -481,7 +481,7 @@ const KEEP = {
   'packages/core/loop-finder.js': { coincident: 1, why: 'the coincidence relation: the loop finder joins coincident ends' },
   // TASK 1060: the FILLET structure (the records applyFillet MAKES: V held on each leg by a point-on-line, one tangent per leg, an equal between two
   // fillet arcs), read back by the fillet feature and its guards: a maker reading its own output, like the coincidence relation. TASK 1068: ONE
-  // reader, #core/fillet-structure.js (its legs, its V's holds, its tangents in either form or the line-arc form only (BUG-560, kept), its equal
+  // reader, #core/fillet-structure.js (its legs, its V's holds, its tangents in either form or the line-arc form only (the drag guard's line legs), its equal
   // arcs), read by the fillet, the lock rule, the drag guard and a split arc's V
   'packages/core/fillet-structure.js': { pointOnLine: 2, tangent: 2, equal: 1, why: "the FILLET structure's ONE reader: V's hold on a leg (a point-on-line), the fillet arc's tangents, the equal of two fillet arcs" },
   'packages/core/fillet.js': { coincident: 2, pointOnLine: 1, equal: 1, why: "the coincidence relation: the fillet's corner cluster and its internal coincidents; the FILLET structure's makers (V held on each leg, the equal of a second fillet); TASK 1068: its readers read #core/fillet-structure.js" },

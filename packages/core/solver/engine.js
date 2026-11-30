@@ -352,7 +352,7 @@ export class NewtonSolver {
       const byId = new Map(), fillets = new Map(), J = (id) => this._jointIndex.get(id);
       for (const s of this.shapes) if (s && !byId.has(s.id)) byId.set(s.id, s);
       for (const c of this.constraints) {
-        const t = lineArcTangent(c); // TASK 1068: the fillet structure's one reader (the { line, circle } form only: BUG-560, kept)
+        const t = lineArcTangent(c); // TASK 1068: the fillet structure's one reader (the { line, circle } form only: it guards a fillet's LINE legs)
         if (!t || c.isDriven || c.driven) continue;
         const arc = byId.get(t.circle), line = byId.get(t.line);
         if (!arc || arc.type !== 'arc' || !arc.filletSharp || !line || line.type !== 'line' || !Array.isArray(line.joints)) continue;

@@ -286,8 +286,10 @@ export function diagnoseNoFillet(state, worldPt, tolerance = 15, include = () =>
   const touching = near.filter(sh => include(sh));
   if (near.length && !touching.length) return null; // only curves the pick leaves out (a locked / hidden sketch): nothing to say
   const arcs = touching.filter(sh => sh.type === 'arc');
-  // TASK 1068: a tangent naming the arc as its { line, circle } form's circle (the fillet structure's one reader; BUG-560: not the shapes form)
-  if (arcs.some(a => (state.constraints || []).some(c => { const t = filletTangent(c, a.id); return !!t && t.viaCircle; }))) {
+  // TASK 1072 (BUG-560): a touching arc is a whole fillet (isLiveFillet: its virtual sharp V and its two tangent legs, read in EITHER tangent
+  // form by the fillet structure's one reader), so a fillet between two arcs is one too; a user's Tangent of a line and an arc is not (was: any
+  // tangent in the { line, circle } form naming the arc)
+  if (arcs.some(a => isLiveFillet(state, a))) {
     return 'This corner is already filleted';
   }
   const lines = touching.filter(sh => sh.type === 'line');

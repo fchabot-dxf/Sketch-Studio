@@ -12,7 +12,7 @@
 import { CUT_TYPES, CLEARING_CHOICES, CUTTER_SHAPES, SCULPTED_ON } from './shaper.js'; // TASK 898: SCULPTED_ON (the Stock's Sculpted parts sit on)
 import { HOLD_PART } from '#core/hold-part.js';
 import { SPLIT_FILES } from './split-files.js'; // TASK 888
-import { ROUGH_LAYOUT, ROUGH_BOUNDARY, CONTOUR_WALLS, CONTOUR_WALL_SIDES } from '#core/stepped-cut.js'; // TASK 792: Roughing's layouts; TASK 810: its boundary and tool rule, a Contour's walls
+import { ROUGH_LAYOUT, ROUGH_ORDER, ROUGH_BOUNDARY, CONTOUR_WALLS, CONTOUR_WALL_SIDES } from '#core/stepped-cut.js'; // TASK 792: Roughing's layouts; TASK 810: its boundary and tool rule, a Contour's walls; TASK 1077: its orders
 
 
 /** The parameters: the cut card's rows (Prepare) and the Export step's cards. */
@@ -67,6 +67,7 @@ const PARAMS = {
   wallSide: { label: 'Wall side', hint: 'Which side of the shape the walls are cut on, for a shape whose model does not say it (a drawn shape). Inside: the walls of a hollow; On line: the bit centred on the outline; Outside: the outline of a part.', items: ['wallSide:inside', 'wallSide:online', 'wallSide:outside'] }, // TASK S2; TASK 1075: On line
   walls: { label: 'Walls', hint: 'Which walls the Contour finishes. Sloped only skips the pass whose outline is the shape’s own outline (the straight wall an Outside or Inside cut already makes). Until you pick, it is All.', items: CONTOUR_WALLS.choices.map((w) => `walls:${w.id}`) }, // TASK 810
   roughLayout: { label: 'Layout', hint: 'How the levels are cut. The Origin cuts every path from the surface down.', items: ['roughLayout:terraces', 'roughLayout:nested'] },
+  roughOrder: { label: 'Order', hint: 'Which level of each area is cut first. Each area is finished before the next; the paths are the same either way.', items: ROUGH_ORDER.choices.map((c) => `roughOrder:${c.id}`) }, // TASK 1077
   // TASK 775 (owner ruling: a closed loop has no start point on the Origin): the 770 / owner wording
   loop: { label: 'Loop', hint: 'Joins the clearing and the last wall pass into one closed path. Every depth pass then cuts in the same direction; with Loop off, AutoPass runs back along the path, so the direction alternates. The wall is then exact only for the bit size set here.' },
   rasterAngle: { label: 'Raster angle', hint: 'The direction of the back-and-forth passes: 0° runs left to right, 90° up and down. Auto aligns the passes along each pocket’s long side.' },
@@ -202,6 +203,10 @@ const CHOICE_HINTS = {
     terraces: 'Each spot cut once, to its own depth: no passes through air. Best on deep or gentle reliefs.',
     nested: 'One pocket per level over everything that goes at least that deep: fewer, bigger paths. Best on steep or blocky parts.',
   },
+  roughOrder: { // TASK 1077 (owner, 2026-11-30)
+    shallow: 'Each area’s top level is cut first, then the levels below it.',
+    deepest: 'Each area’s deepest level is cut first, then the levels above it; the top stays whole longest for the Origin to ride on. Set the depth passes on the Origin as usual.',
+  },
   clearing: {
     freehand: 'You clear it by hand on the Origin, inside the outline.',
     linked: 'Rings from the middle outward, joined into one path (more if the pocket narrows or has islands).',
@@ -229,6 +234,7 @@ const CHOICE_SOURCES = {
   cutterShape: CUTTER_SHAPES.map((s) => ({ id: s.id, label: s.label })),
   holdPart: HOLD_PART.modes.map((m) => ({ id: m.id, label: m.label })),
   roughLayout: ROUGH_LAYOUT.layouts.map((l) => ({ id: l.id, label: l.label })), // TASK 792: Roughing's layout
+  roughOrder: ROUGH_ORDER.choices.map((c) => ({ id: c.id, label: c.label })), // TASK 1077: Roughing's order
   splitFiles: SPLIT_FILES.modes.map((m) => ({ id: m.id, label: m.label })), // TASK 888: Split into files
   boundary: ROUGH_BOUNDARY.kinds.map((k) => ({ id: k.id, label: k.label })), // TASK 810: Roughing's boundary
   boundaryTool: ROUGH_BOUNDARY.tools.map((t) => ({ id: t.id, label: t.label })), // TASK 810: its tool rule

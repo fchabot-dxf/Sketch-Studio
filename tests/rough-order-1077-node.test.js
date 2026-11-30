@@ -20,6 +20,7 @@ import { opKeyOf } from '../apps/shaper/src/operations.js';
 import { storeOps } from '../apps/shaper/src/operations-store.js';
 import { V2_PLAN } from './helpers/plan-v2.js';
 import { editStep } from './helpers/prepare-open.js';
+import { PARAM_HINTS, hintText } from '../apps/shaper/src/param-hints.js';
 
 let checks = 0;
 const eq = (a, b, m) => { assert.deepStrictEqual(a, b, m); checks++; };
@@ -118,11 +119,17 @@ try {
   const op = storeOps().find((o) => o.type === 'roughing');
   app.prepare.edit(op.id);
   const rows = () => [...doc.querySelectorAll('.cut-rows .cut-row')].filter((r) => r.style.display !== 'none' && !('off' in r.dataset)).map((r) => r.dataset.row || r.dataset.param);
-  const tabOf = (row) => q(`.cut-row[data-row="${row}"]`).dataset.tab;
+  const offTab = (row) => 'offTab' in q(`.cut-row[data-row="${row}"]`).dataset;
+  const showTab = (id) => app.press(q(`.cut-tab[data-tab="${id}"]`));
   ok(rows().includes('roughOrder') && rows().includes('roughLayout'), '3: the card shows the Order row and the Layout row: ' + rows());
   const all = [...doc.querySelectorAll('.cut-rows .cut-row')].map((r) => r.dataset.row || r.dataset.param);
   eq(all.indexOf('roughOrder'), all.indexOf('roughLayout') + 1, '3: the Order row right after Layout');
-  eq(tabOf('roughOrder'), tabOf('roughLayout'), '3: in the Layout\'s tab');
+  showTab('passes');
+  eq([offTab('roughLayout'), offTab('roughOrder')], [false, false], '3: the Passes tab shows Layout and Order');
+  showTab('geometry');
+  eq([offTab('roughLayout'), offTab('roughOrder')], [true, true], '3: another tab hides both');
+  showTab('passes');
+  ok(PARAM_HINTS.roughOrder.items.join() === 'roughOrder:shallow,roughOrder:deepest' && hintText('roughOrder:deepest') === 'Each area’s deepest level is cut first, then the levels above it; the top stays whole longest for the Origin to ride on. Set the depth passes on the Origin as usual.', '3: the Deepest first hint (shown as "Deepest first: ..." under the row\'s)');
   eq([...doc.querySelectorAll('.cut-row[data-row="roughOrder"] .cut-preset')].map((b) => [b.dataset.value, b.textContent, b.classList.contains('is-active')]), [['shallow', 'Shallow first', true], ['deepest', 'Deepest first', false]], '3: its presets, Shallow first in effect');
   eq(q('.cut-row[data-row="roughOrder"] .cut-field-label').textContent, 'Order', '3: its label');
   const n0 = st.history.length;

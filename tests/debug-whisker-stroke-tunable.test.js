@@ -26,7 +26,7 @@
     innerHTML: ''
   });
 
-  // --- ARC whisker respects DEBUG_WHISKER_STROKE_PX ---
+  // --- a d1 whisker (a point held about a fixed point: along the tangent; TASK 1071: the arc whisker is retired) respects DEBUG_WHISKER_STROKE_PX ---
   SettingsManager.set('DEBUG_WHISKER_STROKE_PX', 0.12);
 
   const joints = new Map();
@@ -38,10 +38,10 @@
   draw(joints, [], svg, null, null, constraints, new Set(), new Set(), null, null, new Set(), null, null, null, null, false, null);
   const out = svg.innerHTML;
 
-  const arcStrokeMatch = out.match(/class="debug-whisker-arc"[^>]*stroke-width="([\d\.]+)"/);
-  assert(arcStrokeMatch, 'arc whisker stroke-width not found');
+  const arcStrokeMatch = out.match(/class="debug-whisker"[^>]*stroke-width="([\d\.]+)"/);
+  assert(arcStrokeMatch, 'd1 whisker stroke-width not found');
   const arcStroke = parseFloat(arcStrokeMatch[1]);
-  assert(Math.abs(arcStroke - 0.12) < 1e-6, `Arc whisker stroke should reflect DEBUG_WHISKER_STROKE_PX (expected 0.12, got ${arcStroke})`);
+  assert(Math.abs(arcStroke - 0.12) < 1e-6, `d1 whisker stroke should reflect DEBUG_WHISKER_STROKE_PX (expected 0.12, got ${arcStroke})`);
 
   // --- LINEAR whisker respects DEBUG_WHISKER_STROKE_PX ---
   const jointsB = new Map();

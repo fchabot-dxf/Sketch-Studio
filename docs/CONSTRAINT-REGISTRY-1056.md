@@ -42,6 +42,10 @@ entries' `impossible`; creation placement reads the entries' `placement` group (
 `window.__dimEditHandler` removed. Measured, not changed (an owner / advisor ruling first): the coincidence relation's readers (13d) and the status
 heuristic (13e). The batch stopped at the ~1000-line rule: 2g (13g).
 
+Phase 2, batch 2g (task 1071, section 14): the status heuristic RETIRED (#core/constraint-status.js is the engine's answer, with the engine's
+freedom direction; the debug overlay reads it: 14b); the coincidence readers NOT unified: the probe found the add path storing a 3-joint request
+whole (14d, the ruling's STOP); `#ui/input-manager.js showDimInput` removed (14e).
+
 ## 1. Survey (origin/main 68a11ea3)
 
 Method: `.evidence/1056/survey.cjs` (local) greps packages/ and apps/ (tests, vendor and comment lines skipped) for every reference to each
@@ -235,12 +239,12 @@ STAYS per type (each needs a design of its own; the guard test lists every kept 
 | kept | why it is not a facet of ONE type | phase 2 |
 | --- | --- | --- |
 | constraint-manager _mathPreCheck | rules BETWEEN two types (parallel vs perpendicular, angle vs parallel, H/V across a parallel): a relation table, not a column of one entry | 2f: a declared RELATIONS table (pairs of types -> the rule) TASK 1068: DONE (13a): the relations table + the entries' impossible |
-| constraint-status analyzeConstraintStatus | one propagation body shared by the line-orientation family (parallel, perpendicular, collinear); the DOF of record is the engine's nullity | 2f: a `dofRule` family facet, or retire the heuristic TASK 1068: measured, not changed (13e): its only readers left are the debug overlay's; retire or declare after a ruling (2g) |
+| constraint-status analyzeConstraintStatus | one propagation body shared by the line-orientation family (parallel, perpendicular, collinear); the DOF of record is the engine's nullity | 2f: a `dofRule` family facet, or retire the heuristic TASK 1068: measured, not changed (13e): its only readers left are the debug overlay's; retire or declare after a ruling (2g) TASK 1071: RETIRED (14b): the status is the engine's answer |
 | creation-placement placementKey, PLACE, creation-placement-table WHO_MOVES (and, since task 1052, the H / V of one line placed as its parallel to the axis) | keyed by the placement GROUP (equal -> equal-line-line / equal-circle; distance -> dim-aligned / ...), and WHO_MOVES is WRITTEN by scripts/fusion-oracle/fit-placement-table.mjs from the oracle | 2f: the entry's `placementKey(state, c)`; PLACE and the fitted table stay keyed by group TASK 1068: DONE (13a): placementKey, placeAs (the H / V axis parallel) and editGiver's own givers are the entries' `placement`; PLACE, WHO_MOVES and the hold classes stay |
 | constants.js CONSTRAINT_COLORS | read by nothing (every row the same blue) | remove it (phase 2f, its own commit) TASK 1068: REMOVED (13a) |
 | makers (shapes, slot, templates, snaps, inference, break's collinear of two pieces, close-path, the design seed) and the TOOLS (constraint-tools, line-tool, the renderer's tool previews, snap preview and inference hint, the constraint-tool list, design-hints), and the ConstraintManager's addHorizontal / addVertical / addPerpendicular / addHorizontalOrVertical | they name a type to CREATE it, or they are about a tool / an inference, not the stored constraint | stay |
-| TASK 1059: the COINCIDENCE RELATION (which joints are one point): the solver's cluster packing (engine.js _pack), joints.js getCoincidentJoints, loop-finder, fillet's corner cluster, shared-point joinsAt, close-path's cluster index, profile-fill's hash, snap-detection, selection-tools, the renderer's closed-shape clusters and the origin's coincident points, creation-placement's hold classes and partners, the status heuristic | a topology query of the sketch (which joints are one point), not a facet of one stored constraint; and the readers disagree on a coincident of 3+ joints (loop-finder, the renderer's closed-shape clusters, the fillet's corner cluster, close-path, creation-placement and the status heuristic read every joint; engine.js _pack, joints.js, snap-detection and the origin overlay read the first pair only), so ONE cluster reader is a behaviour decision | 2f: one cluster reader (`coincidentClusters(constraints)`), after the owner rules on 3+ joint records TASK 1068: the readers listed with their reading (13d); not unified (a behaviour change): 2g after the ruling |
-| TASK 1059: the renderer's debug overlay freedom direction (a point-on-line's or a collinear's line as a joint's free direction) | a DOF heuristic like analyzeConstraintStatus | 2f, with the `dofRule` TASK 1068: 13e (with the status heuristic) |
+| TASK 1059: the COINCIDENCE RELATION (which joints are one point): the solver's cluster packing (engine.js _pack), joints.js getCoincidentJoints, loop-finder, fillet's corner cluster, shared-point joinsAt, close-path's cluster index, profile-fill's hash, snap-detection, selection-tools, the renderer's closed-shape clusters and the origin's coincident points, creation-placement's hold classes and partners, the status heuristic | a topology query of the sketch (which joints are one point), not a facet of one stored constraint; and the readers disagree on a coincident of 3+ joints (loop-finder, the renderer's closed-shape clusters, the fillet's corner cluster, close-path, creation-placement and the status heuristic read every joint; engine.js _pack, joints.js, snap-detection and the origin overlay read the first pair only), so ONE cluster reader is a behaviour decision | 2f: one cluster reader (`coincidentClusters(constraints)`), after the owner rules on 3+ joint records TASK 1068: the readers listed with their reading (13d); not unified (a behaviour change): 2g after the ruling TASK 1071: the ruling's probe (14d): the add path stores a 3-joint request whole: STOPPED, not unified |
+| TASK 1059: the renderer's debug overlay freedom direction (a point-on-line's or a collinear's line as a joint's free direction) | a DOF heuristic like analyzeConstraintStatus | 2f, with the `dofRule` TASK 1068: 13e (with the status heuristic) TASK 1071: RETIRED (14b): the engine's direction (freedomDir) |
 | TASK 1060: the FILLET structure: the records applyFillet MAKES (its virtual sharp V held on each leg by a point-on-line, one tangent per leg, an equal between two fillet arcs) read back by the fillet feature and its guards: fillet.js (a virtual sharp held on both legs, filletLines, equalFilletArcs, "already filleted"), lock-state.js (a fillet's tangent end resolves to V), break.js touchesFilletLeg (a split fillet arc keeps V), engine.js _keepsFillets (the drag guard of a fillet's line-arc tangent ends) | a feature reading its own makings (like the coincidence relation), not a facet of one stored constraint; and its readers read different forms (filletLines both tangent forms, "already filleted" and the drag guard the line + circle form only: section 8c), so ONE reader is a behaviour decision | 2f: one fillet-structure reader (its legs, its V's holds, its equal arcs) TASK 1068: DONE (13a): #core/fillet-structure.js, every reader its old form (BUG-560 kept) |
 | TASK 1060: the snap KIND 'midpoint' (input-manager, hover-manager, selection-tools, snap-constraints' case 'midpoint') and the drag's helpers in selection-tools (a point-on-line's guide line: a DOF heuristic; the Center Rectangle's centre handle: its maker's two point-on-lines on the diagonals) | a snap / a drag rule, not the stored constraint | stay (the guide line: 2f, with the `dofRule`) |
 | the dimension family (distance, angle, offset: value, name, label, driven) and the relink rules (delete, fillet, break, trim) for the OTHER types | other types | 2e (TASK 1063: part 1 done, section 10; part 2 the rest, 10d) |
@@ -248,7 +252,7 @@ STAYS per type (each needs a design of its own; the guard test lists every kept 
 | TASK 1065: the Dimension TOOL's reads (dimension-tool.js hasDrivingDistanceForJoints / ForShape: "this pair / shape already has one"; the pending dimension's form while it is placed: a pair's length, a radius) | the tool reading what IT makes and is placing (a maker, like the constraint tools); its two "already has one" tests are not any declared facet: the pair test counts a REFERENCE too and no mode, the shape test wants a value and no isRadius (heldBy differs on all three), so one facet for them is a behaviour decision | a facet after an owner ruling on the two tests (TASK 1066: not in part 3, the advisor is measuring it in Fusion), or stay as the tool's |
 | TASK 1065: the template PREVIEW's dimensions (template-picker.js renderTemplatePreview: the driving distances and angles) | a second renderer of a template recipe's OWN dimensions (templates.js makes distances and angles only), drawn by its own lane rule (task 672) from the distance's forms (a gap between two lines, a joint pair, a radius); dispatching it by the label frame would take in an offset it cannot draw; ONE dimension drawing for both renderers is a visible change | 2f / an owner ruling |
 | TASK 1065: apps/sketchstudio/main.js `window.__dimEditHandler` (a distance's edit box) | a hidden global that no code calls (grep of packages, apps, tests, scripts): found, reported (11c); its removal is the owner's call | report TASK 1068: REMOVED (13a) |
-| TASK 1065: the renderer's debug overlay radial-lock whisker (the anchor of a joint a distance / a radius holds) | a DOF heuristic of the debug overlay, like its freedom direction | 2f, with the `dofRule` TASK 1068: 13e |
+| TASK 1065: the renderer's debug overlay radial-lock whisker (the anchor of a joint a distance / a radius holds) | a DOF heuristic of the debug overlay, like its freedom direction | 2f, with the `dofRule` TASK 1068: 13e TASK 1071: RETIRED (14b): a point held about a fixed point has its two whiskers along the tangent |
 | TASK 1063: the angle's sector module (#core/angle-sector.js reverseLineInAngleSectors, legacyAngleSector) | the type's own module (its sector math) reading its own record | stay |
 | TASK 1062: an OFFSET's dimension facets (dim-label.js its dimension ends and label placement, dimension-seams.js its value refusal, parameters.js its zero refusal and isDimension, the renderer's dimension drawing, creation-placement editGiver: its pieces give way when its distance is edited; TASK 1063 / 1065: all but editGiver read its entry now, editGiver goes with creation placement, 2f) and a PATTERN's VALUES (#core/pattern-values.js PATTERN_VALUES, the parameter table's titles, the undo labels, the value labels the renderer draws, the pattern tools' dialog) | an offset IS a driving distance dimension, and a pattern's quantity / angle / distance are named document parameters: the dimension family's facet group, read by the same consumers as distance and angle | 2e: the `dimension` facet group |
 | TASK 1062: the entries' own modules: offset.js (findUndimensionedOffsetPair, undimensionOffset, restoreOffsetDimension, offsetsAfterDelete, offsetRelations read their own record), pattern.js (a circular pattern has a centre, a rectangular one directions: the family's own math), symmetric.js (transferMirrorPairs) | the type's module reading its own record (the module IS the type), not a consumer's branch | stay |
@@ -507,7 +511,7 @@ Each batch = one task, the same proof (every oracle identical, saves byte-identi
 | 2d | symmetric, offset, circularPattern, rectangularPattern | DONE (task 1062, section 9): already one module each: their entries moved in (record, rows + their own operands, residual, transform, glyph, the ConstraintManager's refusals, the delete / trim / split rules) | ~+250 / -230 (task 1062: +769 / -552 with the guard) |
 | 2e | distance, angle | PART 1 DONE (task 1063, section 10): the two entries (record, same, geometry, rows + operands, residual, transform, jointPairs, the angle's pair order) and the `dimension` group read by parameters, the seams, the verifier, the ConstraintManager, the transform, the UI's value kind (+790 / -552 with the guard, before the docs); PART 2 DONE (task 1065, section 11): the label facets (dim-label, addConstraint, the renderer's dimension drawing), segmentOf / measuresJoints (the panel row, the delete / fillet relinks), setsSize (the collapse rule), the offset's geometryRefusal (+124 / -71 with the guard, before the docs); PART 3 (11d): the PATTERN's values (PATTERN_VALUES, the parameter table's titles, the undo labels, the renderer's value labels, the `isPatternConstraint` label readers) and, after an owner ruling, the Dimension tool's "already has one" tests | ~+300 / -250 |
 | 2f | cross-type | the RELATIONS table for _mathPreCheck; the status `dofRule` families (or retire it; and the debug overlay's freedom direction); `placementKey` into the entries; CONSTRAINT_COLORS removed; ONE label (the two label tables differ today: 'Point on Line' vs 'Point on line': the owner picks one, a visible text change); TASK 1059: ONE coincidence-cluster reader (an owner ruling on 3+ joint coincidents first, 2c); the glyph anchors that differ only in edge cases merged (section 6, an owner ruling); TASK 1060: ONE fillet-structure reader (its readers read different tangent forms, 8c: a behaviour decision; TASK 1062: BUG-560, an arc-arc fillet's "already filleted" is missed); TASK 1062: the midpoint's fixed-points check as its `impossible` facet; a name for offset and the patterns (ONE label) | ~+300 / -350 |
-| 2g | cross-type, the rest | TASK 1068 (2f, section 13) DONE: the relations table, the entries' placement group, the fillet structure's one reader, ONE label, CONSTRAINT_COLORS / isCoincidentConstraint / `__dimEditHandler` removed (+542 / -519 with the guard, before the docs). LEFT for 2g: the status heuristic (13e: retire, or a dofRule facet), ONE coincidence-cluster reader (13d), after their rulings; the hold classes; the 2e owner rulings (12d); the glyph anchors (section 6) | ~+150 / -800 (retiring the heuristic) |
+| 2g | cross-type, the rest | TASK 1068 (2f, section 13) DONE: the relations table, the entries' placement group, the fillet structure's one reader, ONE label, CONSTRAINT_COLORS / isCoincidentConstraint / `__dimEditHandler` removed (+542 / -519 with the guard, before the docs). LEFT for 2g: the status heuristic (13e: retire, or a dofRule facet), ONE coincidence-cluster reader (13d), after their rulings; the hold classes; the 2e owner rulings (12d); the glyph anchors (section 6). TASK 1071 (section 14): the status heuristic RETIRED (14b), `showDimInput` removed (14e); the coincidence readers NOT unified (14d: the add path stores a 3-joint request whole, the ruling's STOP) | ~+150 / -800 (retiring the heuristic) |
 
 When 2a-2f are in, every per-type switch is gone and the keyed tables are pure projections of the registry; a new constraint type is one module
 plus one index line.
@@ -1409,6 +1413,9 @@ horizontal-vertical.js parallel 1 (placeAs: the type it is placed as), distance.
 
 ### 13d. (d) The coincidence relation's readers: which reading each uses (not unified)
 
+TASK 1071: the ruling's probe (14d) found a path that stores a 3-joint record (the add path given a 3-joint request): not unified. (The status
+heuristic's two rows below are gone with it: 14b.)
+
 A coincident of 3+ joints is ADDED as pairs (the entry's `expand`), so the stored ones are pairs unless code pushes one into `state.constraints`
 directly; the readers then disagree. `.evidence/1068/probe1068/D-coincidence.json` (the same on the old and the new code) on joints a, b, c:
 two pair records {a, b}, {b, c} -> every reader below finds a, b, c; ONE record {a, b, c} -> `joints.js getCoincidentJoints(a)` `["a","b"]`,
@@ -1438,6 +1445,8 @@ here (the task's rule). For the advisor's ruling: which reading (pairs only, or 
 (today: only through a direct push; `expand` splits every added one).
 
 ### 13e. (b) The status heuristic: which, with evidence
+
+TASK 1071: RETIRED after the advisor's ruling (14b); the line numbers below are those before it.
 
 `analyzeConstraintStatus` (constraint-status.js, 939 lines) runs its per-type propagation (constraint-status.js: parallel 1, perpendicular 1,
 collinear 1, horizontal 5, vertical 4, coincident 3, equal 1, midpoint 1, pointOnLine 2, tangent 3, distance 5 references), then OVERWRITES its own
@@ -1472,9 +1481,139 @@ freedom directions; its `src:` provenance is the one thing lost).
 
 ### 13g. What is left: 2g
 
+TASK 1071 (section 14): (b) DONE (14b), (d) STOPPED after its probe (14d), `showDimInput` removed (14e); what is left: 14g.
+
 - (b) the status heuristic: retire it (or a `dofRule` facet) after the ruling of 13e.
 - (d) ONE coincidence-cluster reader after the ruling of 13d.
 - the hold classes of creation placement as a facet (13f), if wanted.
 - carried from 2e (12d): the Dimension tool's two "already has one" tests (the advisor's Fusion measurement), one dimension drawing for the
   canvas and the template preview (an owner ruling).
 - reported (section 6, 7c): the glyph anchors that differ only in edge cases (an owner ruling), BUG-560 (its own task).
+
+## 14. Phase 2, batch 2g (task 1071)
+
+The advisor's rulings on 13d and 13e: (b) RETIRE the status heuristic, the debug overlay reading the engine's answer; (d) ONE coincidence-cluster
+reader ONLY IF no path can store a coincident of 3+ joints (first a probe of every path; any path that can: STOP after the probe, the readers
+unchanged); (e) remove the callerless `#ui/input-manager.js showDimInput` re-export. Not in this batch (owner rulings first): the hold classes, the
+2e rulings (12d), the glyph anchors (section 6).
+
+### 14d. (d) The probe: a path CAN store a coincident of 3+ joints (the add path given 3 joints): STOPPED, the readers NOT unified
+
+`tests/coincident-pairs-1071-node.test.js` tries every path that can put a coincident into `state.constraints`, through the code the app runs, and
+prints per path how many coincidents it stored and how many name 3+ joints (`.evidence/1071/probe-d.txt`, verbatim):
+
+```
+add: the Coincident tool (ConstraintManager, two picks twice): 2 coincident(s), 0 of 3+ joints
+add: ConstraintManager.createConstraint given 3 joints (no caller does): 1 coincident(s), 1 of 3+ joints e.g. {"type":"coincident","joints":["j7_1795998670289","j8_1795998670289","j9_1795998670289"]}
+add: constraints.addConstraint given 3 joints (no caller does): 1 coincident(s), 1 of 3+ joints e.g. {"type":"coincident","joints":["j13_1795998670289","j14_1795998670289","j15_1795998670289"]}
+add: constraints.addConstraintObject given 3 joints (expand): 2 coincident(s), 0 of 3+ joints
+add: tool-ops constrain given 3 joints (a template recipe): 1 coincident(s), 1 of 3+ joints e.g. {"type":"coincident","joints":["j25_1795998670289","j26_1795998670289","j27_1795998670289"]}
+add: the snap (glue, twice): 2 coincident(s), 0 of 3+ joints
+load: deserializeDocument, a version 1 document holding a 3-joint record: 2 coincident(s), 0 of 3+ joints
+load: deserializeDocument, a version 2 document holding a 3-joint record: 2 coincident(s), 0 of 3+ joints
+load: deserializeDocument, a version 3 document holding a 3-joint record: 2 coincident(s), 0 of 3+ joints
+load: a 3-joint record with its joints as objects: 2 coincident(s), 0 of 3+ joints
+load: a project file (.sketch.json) holding a 3-joint record: 2 coincident(s), 0 of 3+ joints
+load: the empty document (the Fusion bridge, a new design): 0 coincident(s), 0 of 3+ joints
+paste: a clipboard document holding a 3-joint record: 2 coincident(s), 0 of 3+ joints
+undo: _restoreSnapshot of a snapshot holding a 3-joint record: 2 coincident(s), 0 of 3+ joints
+undo / redo: two coincidents undone and redone: 2 coincident(s), 0 of 3+ joints
+undo: cancelUndoGroup back to a snapshot holding a 3-joint record: 2 coincident(s), 0 of 3+ joints
+templates: the 24 templates' saved documents: 85 coincident(s), 0 of 3+ joints
+templates: the 24 templates loaded: 85 coincident(s), 0 of 3+ joints
+import: an SVG and every tests/fixtures/dxf file landed: 0 coincident(s), 0 of 3+ joints
+merge: joints.js mergeJoints of a chain a-b, b-c (c into a): 2 coincident(s), 0 of 3+ joints
+merge: the engine store mergeJoints: 2 coincident(s), 0 of 3+ joints
+merge: a drawing tool's shared point (SNAP_JOIN.DRAW): 0 coincident(s), 0 of 3+ joints
+merge: Close path (its coincident join): 0 coincident(s), 0 of 3+ joints
+merge: a fillet at a three-curve coincident corner (filleted): 0 coincident(s), 0 of 3+ joints
+merge: a mirror of a three-curve coincident corner (mirrored): 2 coincident(s), 0 of 3+ joints
+fixtures: every coincident record stored in the 70 JSON files of tests/fixtures: 251 coincident(s), 0 of 3+ joints
+```
+
+- Every DATA path stores pairs: a load (each document version, the project file, the object form of a joint id; the Fusion bridge and a new
+  design open the empty document: every document goes through `deserializeDocument` -> `restoreConstraintObject`), a paste, an undo / redo /
+  cancelled group (`_restoreSnapshot` / `cancelUndoGroup` -> `restoreConstraintObject`), a mirror (`addConstraintObject`): the entry's `expand`
+  splits a 3+ joint record into the pairs (first, each other one). The templates draw with the tools (85 pairs). The SVG / DXF / Fusion imports
+  land static geometry through `landImportedGeometry` (an arc's structural equal only). The merges rewrite a joint id in place (the count stays).
+  No saved fixture holds one.
+- The ADD path does NOT: `ConstraintManager.createConstraint(state, 'coincident', { joints: [a, b, c] })` (every tool's path; `tool-ops constrain`
+  calls it) and `constraints.addConstraint` store the request whole (`validate` takes 2+ joints, `record` keeps every id; only `addObjectWith`,
+  the object form, reads `expand`). No caller makes such a request today (every coincident maker passes two joints: constraint-tools.js:316
+  `{ joints: [first.id, hitJoint.id] }`, snap-constraints.js:137 / 140 `{ joints: [jointId, targetId] }`, templates.js:129 `{ joints: [a, b] }`,
+  sketch-canvas.js:48 / 65), so no drawing holds one; but the path can store one (the ruling's STOP: the readers of 13d are unchanged).
+- To unify the readers after a ruling: the add path guarantees pairs first (e.g. the expansion moved from `addObjectWith` to the one store step
+  every path reaches, or the entry's `validate` / `record` refusing 3+ joints), then the test's KNOWN list empties and the readers of 13d move onto
+  one `coincidentClusters(constraints)`.
+
+### 14e. (e) The callerless `#ui/input-manager.js showDimInput` re-export: REMOVED
+
+Its importers before the removal (grep of packages, apps, tests, scripts for `showDimInput`): the re-export itself (`packages/ui/input-manager.js:1529
+export const showDimInput = showEditInput;` and its comment line 1528), `packages/ui/input-handlers/dimension-input.js:20` (its OWN `showDimInput`, a
+different function), `tests/dimension-inline-edit.test.js:2` (imports dimension-input.js's, not this one), `packages/ui/numeric-input-manager.js:519`
+(a comment). No importer of input-manager.js's (named, namespace or dynamic import: none). Removed with the re-export: input-manager.js's import of
+`showEditInput` (its one reader was the re-export); `showEditInput` keeps its readers (dimension-input.js, dimension-tool.js, selection-tools.js).
+
+### 14b. (b) The status heuristic: RETIRED; the status and the debug overlay read the engine
+
+13e re-checked before the change (grep of packages, apps, scripts, tests for `radialLocked|dofSources|radialConstraints`, at b99893a7): the readers
+of the heuristic's own outputs were `packages/ui/svg-renderer.js` (the destructure, line 515; the debug overlay's `src:` label lines 967, radial
+whisker 1064 / 1165-1173, freedom-direction fallback 1110, health residual 1257) and the tests dof-sources, hybrid-propagation, radial-locked; no
+other reader. Its LEFTOVERS in the answer the engine overwrote (measured, not in 13e): `constrainedShapes` was NOT cleared by section 5 (a line
+with one joint the heuristic held kept a place in it) and `jointDOFs` kept the ids it set that are no joint (an axis reference's own joints).
+`constrainedShapes`' readers: the renderer's destructure only (unused there: one comment), the tests/audits kits (dimension-audit-1003,
+solver-ux-audit-1000, undo-audit-1057), bezier-fixed-ends-b20b, group-blocks-752. No user-visible reader.
+
+- `#core/constraint-status.js analyzeConstraintStatus` (939 -> 79 lines): the engine's answer only, read as before (`cachedFreedom` ->
+  `NewtonSolver.jointFreedom`): `jointDOFs`, `fixedJoints`, `constrainedJoints`, `lockedAxisX` / `lockedAxisY`, `fixedShapes`, `constrainedShapes`,
+  `dof` (the nullity), and NEW `freedomDir` (joint -> { x, y }: the one direction a joint of freedom 1 moves along). Gone: the per-type propagation
+  (getHVBetweenJoints, the BFS over every type, the shape / cluster passes, its silent catches) and its outputs `radialLocked`,
+  `radialConstraints`, `dofSources`. Its imports of CONSTRAINT_TYPES and getCoincidentJoints went with it (getCoincidentJoints keeps its readers:
+  creation-placement, mirror, pattern, shared-point).
+- `#core/solver/engine.js jointFreedom` also returns `dir` (joint -> [x, y]: reachableDirections' unit vector of a rank-1 joint, already computed
+  there; nothing else changed).
+- `#ui/svg-renderer.js` the debug overlay (SHOW_DEBUG_OVERLAY; its whiskers with SHOW_FREEDOM, its residual with SHOW_HEALTH / AI_VISION): a joint
+  of freedom 1 has its two whiskers along `freedomDir` (was: an axis lock, else a point-on-line's / collinear's line, else the provenance), a free
+  joint an X and a Y whisker (unchanged), a fixed one none (unchanged); the label has no `src:` lines; the residual line matches a failing
+  constraint by what it BINDS (`constraintTargets`: its joints and the points of its curves; was: the provenance's ids).
+
+BEHAVIOUR CHANGES (the debug overlay only; nothing outside it):
+- an H / V line's free end: its whiskers run ALONG the free axis (the old overlay drew them across it: it read `lockedAxisX` as the direction of
+  motion, the locked axis);
+- a point a distance / a radius holds about a fixed point: two straight whiskers along the circle's tangent at the point, no arc whisker (the old
+  arc was centred on the ANCHOR with its radius clamped to 10-40 px, so it was drawn beside the anchor, not at the point: the screenshots below);
+- no `src:` (provenance) lines under a joint's label (the one thing the engine does not answer: which constraint took the freedom);
+- the `res:` line shows on every point a failing constraint binds (was: only where the provenance named it: the free end, never the fixed end).
+- the status outside the overlay: `constrainedShapes` loses the heuristic's extras (it is the engine's: the same set as fixedShapes); no reader
+  shows it. Measured on 44 states (every tests/fixtures document, the 24 templates, 6 held scenes) on the old tree (`git archive` of b99893a7) and
+  the branch by `.evidence/1071/status-corpus.mjs`, compared by `cmp-status.cjs` (the ids' time stamps masked, lists as sets):
+  `status records: 88, identical: 87, differing fields: 1` / `scene:line-from-origin constrainedShapes: before ["L"] after []`: `dof`, the fixed /
+  constrained joints, `fixedShapes`, the axis locks and every joint's `jointDOFs` (what the Design panel, the colours and the drag mask read) are
+  identical.
+
+Proof (`.evidence/1071`): `overlay-before.txt` / `overlay-after.txt` (the overlay's labels and whiskers in 7 scenes, the old tree / the branch,
+`overlay-dump.mjs`), e.g. `h-line-from-origin` whiskers `["30,2,30,12","30,-2,30,-12"]` -> `["32,0,42,0","28,0,18,0"]`, `distance-anchor` arcs
+`["M 38.637 -10.353 A 40 40 0 0 1 38.637 10.353"]` -> whiskers `["100,2,100,12","100,-2,100,-12"]`. LIVE (headless Edge, the real Shaper Design
+canvas, `overlay-live.mjs`, the whiskers drawn 2 px wide to be seen): `overlay-before.png` (md5 d53148ccea08dfade7862c2208891c9f: `src:` lines, the
+arc beside A, P's whisker vertical) and `overlay-after.png` (md5 6b5ad1d0f51ac733b99408392482db6b: B's two whiskers vertical at B, P's along the
+line, F's X / Y, no `src:`); the page's own count: before `"whiskers":4,"arcs":1`, after `"whiskers":6,"arcs":0`.
+
+Tests: NEW tests/status-engine-1071-node.test.js (17 checks; fail-first: on the old tree `AssertionError [ERR_ASSERTION]: A: no heuristic output
+(radialLocked, radialConstraints, dofSources)`; its H / V whisker checks are the old overlay's inverted direction). Retired with the heuristic:
+tests/dof-sources.test.js (the provenance) and tests/debug-arc-whisker.test.js (the arc whisker's radius / angles). Changed to the engine's answer:
+radial-locked (radialLocked -> the tangent `freedomDir`), hybrid-propagation (its radial-constraint counts dropped; the engine's d0 and axis lock
+kept), debug-whisker-suppression B, whisker-screen-scale and debug-whisker-stroke-tunable (their arc part -> the d1 whisker). The guard's KEEP
+list (tests/constraint-registry-1056.test.js): constraint-status.js's rows gone (parallel 1, perpendicular 1, collinear 1, horizontal 5, vertical 4,
+coincident 3, equal 1, midpoint 1, pointOnLine 2, tangent 3, distance 5), svg-renderer.js collinear 6 -> 4, pointOnLine 3 -> 1, distance 1 -> 0:
+`constraint-registry-1056: 1175 checks passed` (was 1199).
+
+Found on the way, not fixed (reported): `#core/joints.js computeTrueVertexSet` caches its answer per shapes ARRAY (a WeakMap keyed by the array the
+app mutates in place), so the overlay's `(V)` / `(I)` marks keep the first frame's answer after a shape is added (overlay-after.png: `j_origin (I)`,
+`P (I)` though the line LH ends there; overlay-before.png has `(V)`: its first frame came after the line, timing); the `DEBUG_LABEL_PER_SRC_GAP`
+setting (svg-renderer.js `labelPerSrcGap`) was already read by nothing, and there is no `src:` line left to space.
+
+### 14g. What is left after 2g
+
+- (d) ONE coincidence-cluster reader: after the add path guarantees pairs (14d) and a ruling.
+- not in this batch (owner rulings first): the hold classes of creation placement (13f), the 2e rulings (12d), the glyph anchors (section 6);
+  BUG-560 (its own task).

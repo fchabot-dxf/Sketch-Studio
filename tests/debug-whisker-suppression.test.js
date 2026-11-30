@@ -20,7 +20,8 @@
   const outA = svgA.innerHTML;
   assert(!/class="debug-whisker"/.test(outA) && !/class="debug-whisker-arc"/.test(outA), 'No whiskers should render for a grounded single joint');
 
-  // Case B: anchored distance -> anchor (fixed) should not render whisker; only the free joint should show arc
+  // Case B: anchored distance -> anchor (fixed) should not render whisker; only the free joint shows its two whiskers along the circle's tangent
+  // (TASK 1071: the engine's direction; the arc whisker went with the retired heuristic's radial lock)
   const jointsB = new Map();
   jointsB.set('a', { x: 0, y: 0, fixed: true });
   jointsB.set('j1', { x: 100, y: 0 });
@@ -29,12 +30,10 @@
   draw(jointsB, [], svgB, null, null, constraintsB, new Set(), new Set(), null, null, new Set(), null, null, null, null, false, null);
   const outB = svgB.innerHTML;
 
-  // Expect at least one arc for j1 and no linear whiskers anchored at the grounded joint (no whiskers for 'a')
-  assert(/class="debug-whisker-arc"/.test(outB), 'Expected arc whisker for free joint j1');
-  // Single grounded joint 'a' should not produce its own whisker
-  // (we already validated in Case A; here ensure overall whisker count is > 0 but not excessive)
-  const totalWhiskers = (outB.match(/class="debug-whisker(-arc)?"/g) || []).length;
-  assert(totalWhiskers >= 1 && totalWhiskers < 6, `Unexpected whisker count (got ${totalWhiskers})`);
+  // Expect the two whiskers of j1 and none anchored at the grounded joint 'a'
+  assert(!/class="debug-whisker-arc"/.test(outB), 'No arc whisker (retired)');
+  const linesB = Array.from(outB.matchAll(/<line class="debug-whisker" x1="([^"]+)" y1="([^"]+)"/g)).map((m) => [parseFloat(m[1]), parseFloat(m[2])]);
+  assert(linesB.length === 2 && linesB.every(([x, y]) => Math.hypot(x - 100, y) < 3), `Expected the two whiskers of j1 only (got ${JSON.stringify(linesB)})`);
 
   console.log('debug-whisker suppression tests passed ✅');
 })().catch(e => { console.error('debug-whisker suppression test failed ❌', e); process.exit(1); });

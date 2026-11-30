@@ -18,9 +18,9 @@
     { type: CONSTRAINT_TYPES.DISTANCE, joints: ['px','pd'], value: Math.sqrt(2) }
   ];
 
+  // TASK 1071: the status is the engine's (the heuristic's radial-constraint counts are retired)
   const status = analyzeConstraintStatus({ joints, shapes: [], constraints });
   console.log('DEBUG status.jointDOFs:', Array.from(status.jointDOFs.entries()));
-  console.log('DEBUG radialConstraints:', (status.radialConstraints && Array.from(status.radialConstraints.entries()).map(([k,s])=>[k,Array.from(s)])));
 
   // 1) origin is grounded
   assert(status.jointDOFs.get('j_origin') === 0, 'origin should be d0');
@@ -29,14 +29,10 @@
   const pxd = status.jointDOFs.get('px');
   assert(pxd === 0, `px should be d0 but is d${pxd}`);
   assert(status.lockedAxisY.has('px'), 'px should have lockedAxisY');
-  const pxRad = (status.radialConstraints.get('px') || new Set()).size;
-  assert(pxRad >= 1, 'px should have at least one radial constraint counted');
 
   // 3) pd: two radial constraints -> d0
   const pdd = status.jointDOFs.get('pd');
   assert(pdd === 0, `pd should be d0 but is d${pdd}`);
-  const pdRad = (status.radialConstraints.get('pd') || new Set()).size;
-  assert(pdRad >= 2, `pd should report 2 radial constraints (got ${pdRad})`);
 
   console.log('hybrid-propagation tests passed ✅');
 })().catch(e => { console.error('hybrid-propagation test failed ❌', e); process.exit(1); });

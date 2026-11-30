@@ -32,7 +32,7 @@ import { setupDrawingTools, handleDrawingPointerDown, handleDrawingPointerMove, 
 import { setupConstraintTools, activateConstraintTool, handleConstraintPointerDown, handleConstraintPointerMove, handleConstraintPointerUp, resetConstraintState, constraintToolPicks, constraintPickPending } from '#ui/input-handlers/constraint-tools.js';
 import { setupPanZoom, handlePanZoomPointerDown, handlePanZoomPointerMove, handlePanZoomPointerUp, resetPanZoomState, handlePanZoomWheel } from '#ui/input-handlers/pan-zoom.js';
 import { setupDimensionTool, handleDimensionPointerDown, handleDimensionPointerMove, handleDimensionPointerUp, startDimensionFromSelection, anchorPlacingDimension, isDimensionPlacing, getPlacingConstraint, resetDimensionState } from '#ui/input-handlers/dimension-tool.js';
-import { setupNumericInput, showEditInput, placementBoxOpen, cancelPlacementBox } from '#ui/numeric-input-manager.js';
+import { setupNumericInput, placementBoxOpen, cancelPlacementBox } from '#ui/numeric-input-manager.js';
 import { setupNotifications, showNotification } from '#ui/notification-manager.js';
 import { curveRefusal } from '#core/curve-kinds.js'; // TASK 762: the uses a curve kind refuses
 import { updatePreview, clearPreview, getPreviewData } from '#ui/preview-manager.js';
@@ -1524,9 +1524,6 @@ export function toggleFixedSelection(state) {
 
     return true;
 }
-
-// Re-export showDimInput so higher-level modules (e.g. main.js) can open the dim editor
-export const showDimInput = showEditInput;
 
 
 // TASK 1030: THE cancel of what the active tool holds: a pick, a half-made shape and its value boxes, a placement, a drag (put back where it

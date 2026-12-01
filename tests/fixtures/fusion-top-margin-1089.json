@@ -1,0 +1,17 @@
+{
+  "generator": "TASK 1089: the add-in's relief payload tests/fixtures/fusion-body-relief-887.json (base: its `payload`, the 12 mm dome, kept as it is) with the add-in's SA-42 stock (shaper-addin docs/SELECTION-BRIDGE.md 11.1, stock.py stock_message: a picked sketch profile round the part, the Thickness = the part's height + the Top margin, the Top margin 2 mm); its own selection id",
+  "base": "fusion-body-relief-887.json",
+  "selectionId": "5a35b0d1-1089-4e57-9a35-000000001089",
+  "stock": {
+    "mode": "sketch",
+    "thicknessMm": 14,
+    "topOffsetMm": 2,
+    "outline": [{ "closed": true, "segments": [
+      { "type": "line", "x1": -20, "y1": -20, "x2": 44, "y2": -20 },
+      { "type": "line", "x1": 44, "y1": -20, "x2": 44, "y2": 44 },
+      { "type": "line", "x1": 44, "y1": 44, "x2": -20, "y2": 44 },
+      { "type": "line", "x1": -20, "y1": 44, "x2": -20, "y2": -20 }
+    ] }],
+    "sourceName": "Stock sketch"
+  }
+}

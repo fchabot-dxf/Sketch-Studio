@@ -8,7 +8,7 @@ import { open } from './node-app.js';
 import SettingsManager from '#core/settings-manager.js';
 import * as M from './stl-mesh.js';
 import { V2_PLAN, addContourV2 } from './plan-v2.js';
-import { PARTS, designRaster, carveRaster, gouge, idealRoughing, missedArea, leftover, fileCarveLevels, fileCarveRaster } from './rough-contour-hunt.js';
+import { PARTS, designRaster, carveRaster, gouge, idealRoughing, missedArea, leftover, fileCarveLevels, fileCarveRaster, reliefRaster } from './rough-contour-hunt.js';
 import { waveRelief } from '../fixtures/wave-relief.js';
 import { reliefTerrain } from '../fixtures/relief-terrain-889.js';
 import { deriveCuts, LEVELS, sameOutline } from '#core/stepped-cut.js';
@@ -190,7 +190,7 @@ export async function runHunt({ title, parts, extras = false }) {
         const left = {};
         for (const shape of ['endmill', 'ballnose']) {
           V2_PLAN.set(ck, { ...V2_PLAN.get(ck), cutterShape: shape });
-          left[shape] = leftover(fine, carveRaster(fine, buildRelief({ stock, items: planReliefItems(st, TICKED), cache: createReliefCache() }).levels));
+          left[shape] = leftover(fine, reliefRaster(fine, buildRelief({ stock, items: planReliefItems(st, TICKED), cache: createReliefCache() }))); // TASK 1084's carved height grid (merged in 1082)
         }
         check(`${name} contour ballnose: g finish within the end mill's scallop`, left.ballnose.p50 <= left.endmill.p50 + 0.1, `left on the part (median / 95 %): ball nose ${left.ballnose.p50} / ${left.ballnose.p95} mm, end mill ${left.endmill.p50} / ${left.endmill.p95} mm`);
       }

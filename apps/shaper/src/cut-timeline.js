@@ -18,8 +18,7 @@
 // animated, each path is shown at its final depth.
 
 import { scribble, SCRIBBLE } from './sim-scribble.js'; // TASK 801d: a freehand pocket's example hand moves (the simulation's only)
-import { sweptPath } from '#core/polygon-offset.js';
-import { cutTypeById } from './shaper.js'; // TASK 801d: the pocket's automatic offset (CUT_TYPES autoOffsetFraction) // TASK 801d: their footprint in the 3D (the one swept-bit geometry)
+import { cutTypeById } from './shaper.js'; // TASK 801d: the pocket's automatic offset (CUT_TYPES autoOffsetFraction)
 
 /** The simulation's declared values: the speeds (x), the seconds the WHOLE file (every ticked operation) plays in at 1x (a run of some of them takes its share), the
  *  frame budget a 3D rebuild is measured against, and the one line under the controls. */
@@ -83,9 +82,12 @@ export function buildTimeline({ items, ops, bitPaths, elements = null, only = nu
       // TASK 801d: a FREEHAND pocket (the Origin's own Pocket: written as a pocket, no programmed clearing, no level / hold) is cleared by hand before its wall pass:
       // its example hand moves (sim-scribble.js, from its wall and island bit-centre paths) play first, each pass a step of role 'scribble' (no direction)
       const wall = travel.find((tr) => tr.role === 'wall');
-      if (wall && isFreehandPocket(it) && op.tool && op.tool.dia > 0) {
-        const margin = (Number(op.settings && op.settings.offset) || 0) + (cutTypeById('pocket').autoOffsetFraction || 0) * op.tool.dia; // the clearing's distance from the wall (#core deriveCutFootprint stage 1)
-        scribbleOf(wall.path, travel.filter((tr) => tr.role === 'island').map((tr) => tr.path), op.tool.dia, margin).forEach((p, n) => {
+      // TASK 1084 (BUG-734): the diameter the element was PLANNED with, as the file writes it (a V-bit pocket's tip width, cut-plan.js pocketToolDia), not the bit's: the
+      // example moves stay inside the pocket's bit-centre path as the derivation's own clearing would
+      const dia = Number(it.toolDia) || 0;
+      if (wall && isFreehandPocket(it) && dia > 0) {
+        const margin = (Number(op.settings && op.settings.offset) || 0) + (cutTypeById('pocket').autoOffsetFraction || 0) * dia; // the clearing's distance from the wall (#core deriveCutFootprint stage 1)
+        scribbleOf(wall.path, travel.filter((tr) => tr.role === 'island').map((tr) => tr.path), dia, margin).forEach((p, n) => {
           const len = lengthOf(p.points, false);
           out.steps.push({ op: k, element: i, travel: null, scribble: n, role: 'scribble', direction: null, path: p.points, closed: false, len, cum: cumulative(p.points, false), t0: t, t1: t + len, level });
           t += len;
@@ -166,10 +168,11 @@ export function opStepTime(tl, t, dir) {
 
 /**
  * The 3D SCHEDULE: when each relief item (cut-plan.js planReliefItems: one per footprint of a membership, with `member` + `ord`) is carved in the run: its
- * element's end time. A relief item is the `ord`-th footprint of its membership; the element is the membership's element of the same place (the exporter writes one
+ * element's travel. A relief item is the `ord`-th footprint of its membership; the element is the membership's element of the same place (the exporter writes one
  * element per cut, the derivation gives one footprint per cut), the last of them when the membership wrote fewer. An item of an operation in the run that no element
- * maps to is carved at its operation's end. Items of operations not in the run are left out. Returns [{ item, opId, time (its element's end), t0 (its start) }] in time
- * order: an item is carved once the run's time is at its end and past its start (elementStateAt's rule), or the run is at its end.
+ * maps to is carved at its operation's end. Items of operations not in the run are left out. Returns [{ item, opId, time (its element's end), t0 (the start of its
+ * own travel: TASK 1084, after a freehand pocket's example moves) }] in time order: the simulation carves an item's travel as the time goes from t0 to `time` (the
+ * height-map grid, #core/relief-model.js carvePieces), all of it once the run's time is at its end and past its start (elementStateAt's rule).
  */
 export function reliefSchedule(tl, reliefItems) {
   const byMember = new Map(); // membership key -> its elements by ord
@@ -180,28 +183,30 @@ export function reliefSchedule(tl, reliefItems) {
   }
   const opOf = new Map(tl.ops.map((o) => [o.id, o]));
   const out = [], itemOf = new Map(); // element -> its relief item (TASK 801d: a freehand pocket's scribble carves at its depth)
+  const ownStart = (e) => { for (let k = e.first; k <= e.last; k++) if (tl.steps[k].role !== 'scribble') return tl.steps[k].t0; return e.t0; };
   for (const item of reliefItems) {
     const op = opOf.get(item.opId);
     if (!op) continue;
     const own = (byMember.get(item.member) || []).filter(Boolean);
     const e = (byMember.get(item.member) || [])[item.ord] || own[own.length - 1] || null;
-    out.push(e ? { item, opId: item.opId, time: e.t1, t0: e.t0 } : { item, opId: item.opId, time: op.t1, t0: op.t0 });
+    out.push(e ? { item, opId: item.opId, time: e.t1, t0: ownStart(e) } : { item, opId: item.opId, time: op.t1, t0: op.t0 });
     if (e && !itemOf.has(e)) itemOf.set(e, item);
   }
-  // TASK 801d: a freehand pocket's example hand moves carve as they play: each pass the bit's footprint along it (#core sweptPath) at the pocket's depth, carved at the
-  // pass's end; the pocket's own item still carves at its element's end, so the end is exactly the finished part
+  // TASK 801d: a freehand pocket's example hand moves carve as they play: each pass is an item of its own, carved by the pocket's BIT (TASK 1084, BUG-734: its real
+  // profile, the grid carves its path) at the pocket's depth; the pocket's own item still carves its wall and clears its area, so the end is exactly the finished part
   for (const [e, item] of itemOf) {
     for (let k = e.first; k <= e.last; k++) {
       const s = tl.steps[k];
       if (s.role !== 'scribble') continue;
-      out.push({ item: scribbleItem(item, s, tl.ops[s.op].tool.dia / 2), opId: item.opId, time: s.t1, t0: s.t0 });
+      out.push({ item: scribbleItem(item, s), opId: item.opId, time: s.t1, t0: s.t0 });
     }
   }
   return out.sort((a, b) => a.time - b.time);
 }
 const SCRIBBLE_ITEMS = new WeakMap(); // a scribble pass's points -> its relief item (made once)
-function scribbleItem(item, step, r) {
-  if (!SCRIBBLE_ITEMS.has(step.path)) SCRIBBLE_ITEMS.set(step.path, { key: item.key, opId: item.opId, member: item.member, ord: item.ord, sig: `${item.sig}|scribble ${step.scribble}`, cutType: 'pocket', cutDepth: item.cutDepth, footprints: [{ rings: sweptPath(step.path, r), fillRule: 'nonzero' }], scribble: true });
+function scribbleItem(item, step) {
+  if (!SCRIBBLE_ITEMS.has(step.path)) SCRIBBLE_ITEMS.set(step.path, { key: item.key, opId: item.opId, member: item.member, ord: item.ord, sig: `${item.sig}|scribble ${step.scribble}`, cutType: 'pocket', cutDepth: item.cutDepth, shape: item.shape,
+    footprints: [{ kind: 'band', cutType: 'online', fillRule: 'nonzero', rings: [], center: null, toolPaths: [{ points: step.path, closed: false }] }], scribble: true });
   return SCRIBBLE_ITEMS.get(step.path);
 }
 

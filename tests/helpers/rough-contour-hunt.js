@@ -204,6 +204,17 @@ export function fileCarveRaster(grid, cuts, tolMm = 0.01) {
   return out;
 }
 
+/** TASK 1084 (merged in 1082): the Review's / the simulation's carve is a height GRID (#core/relief-model.js buildRelief: `grid` { x0, y0, dx, dy, nx, ny, hc, idx },
+ *  hc = the carved height, 0 = the top): c[k] = its depth at the grid point nearest node k (world y = - the mesh frame's). */
+export function reliefRaster(grid, rel) {
+  const g = rel.grid, out = new Float64Array(grid.W * grid.H);
+  for (let j = 0; j < grid.H; j++) for (let i = 0; i < grid.W; i++) {
+    const x = grid.x(i), y = -grid.y(j), a = Math.round((x - g.x0) / g.dx), b = Math.round((y - g.y0) / g.dy);
+    out[j * grid.W + i] = a < 0 || b < 0 || a >= g.nx || b >= g.ny ? 0 : Math.max(0, -g.hc[g.idx(a, b)]);
+  }
+  return out;
+}
+
 /** The worst cut past the part's surface (mm) and where (header). */
 export function gouge(grid, c, { xyTolMm = 0.1, edgeMm = 0 } = {}) {
   const { W, H, cell, s } = grid, R = Math.ceil(xyTolMm / cell - 1e-9);

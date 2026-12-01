@@ -19,6 +19,7 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
 import { launchBrowser, sleep } from './helpers/cdp-browser.js';
+import { fileImportedOpsLive } from './fusion-op-1086.js'; // TASK 1086
 import { touchGestures } from './helpers/touch-gestures.js';
 import { REVIEW_BUILT, reviewBuilt } from './helpers/review-built.js'; // TASK 880: the 3D build is waited for through lastBuild (no build line on screen)
 
@@ -174,6 +175,7 @@ try {
   await waitFor(`!!window.fusionJavaScriptHandler && !document.getElementById('view-prepare').hidden`, 'the Fusion Prepare bar');
   await S(`(S.set('DOC_UNIT', 'mm'), S.set('GRID_MODE', 'lines'), true)`);
   await evalJs(`window.fusionJavaScriptHandler.handle('selection_data', ${JSON.stringify(realSolid)})`);
+  await fileImportedOpsLive(evalJs); // TASK 1086: a Fusion selection comes in with no operation: the ones the import filed before (tests/fusion-op-1086.js)
   await waitFor(`/8 regions/.test(document.getElementById('prepare-notice').textContent)`, 'the real solid imported (8 regions)');
   await openStage('review');
   await waitFor(REVIEW_BUILT, 'the 3D build', 15000);
@@ -267,6 +269,7 @@ try {
   await waitForApp('design-canvas');
   await waitFor(reviewBuilt({ when: "!document.getElementById('view-review').hidden" }), 'phone: the Export step, 3D', 15000);
   await evalJs(`window.fusionJavaScriptHandler.handle('selection_data', ${JSON.stringify(realSolid)})`);
+  await fileImportedOpsLive(evalJs); // TASK 1086: a Fusion selection comes in with no operation: the ones the import filed before (tests/fusion-op-1086.js)
   await sleep(500);
   await clickEl('#review-reset'); await sleep(400);
   const ph = await state();

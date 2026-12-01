@@ -5,6 +5,7 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
 import { launchBrowser } from './helpers/cdp-browser.js';
+import { fileImportedOpsLive } from './fusion-op-1086.js'; // TASK 1086
 import { makeGoStage } from './helpers/go-stage.js';
 
 const EVIDENCE_DIR = path.resolve('.evidence/795c');
@@ -102,6 +103,7 @@ async function run({ width, height }) {
 
     // 1. Send SA-15 payload with 2 summary.items rows.
     await pushSelection(INITIAL);
+    await fileImportedOpsLive(evalJs); // TASK 1086: a Fusion selection comes in with no operation: the ones the import filed before (tests/fusion-op-1086.js); the updates below keep them
     await waitFor(`document.querySelectorAll('#shaper-fusion-selections .shaper-fusion-sel').length === 2`, '2 summary.items rows rendered');
     assert.deepStrictEqual(await rowsInfo(), [
       { id: 'sel-sa15-live', group: 'face', text: 'Tray · 2 faces' },

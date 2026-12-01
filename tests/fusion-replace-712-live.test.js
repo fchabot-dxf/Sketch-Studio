@@ -75,7 +75,9 @@ async function run({ width, height, pileUp }) {
   };
   const select = (payload) => evalJs(`window.fusionJavaScriptHandler.handle('selection_data', ${JSON.stringify(JSON.stringify(payload))})`);
   // what the palette shows: the notice, the Prepare edges, the sketches, the cut plan (key kind + cut type)
-  const look = () => evalJs(`import('/tests/helpers/plan-v2.js').then((m) => {
+  // TASK 1086: + model: what the payload said of each region of the last selection (its region's source: a Fusion selection comes in with no operation)
+  const look = () => evalJs(`Promise.all([import('/tests/helpers/plan-v2.js'), import('/apps/shaper/src/operations-store.js'), import('/apps/shaper/src/selection-list.js')]).then(([m, o, l]) => {
+    const last = l.getSelections().at(-1);
     const notice = document.getElementById('prepare-notice');
     return {
       notice: notice.hidden ? '' : notice.textContent,
@@ -83,6 +85,7 @@ async function run({ width, height, pileUp }) {
       sketches: window.__designController.state.sketches.map((s) => s.name),
       shapes: window.__designController.state.shapes.length,
       plan: [...m.V2_PLAN.entries()].map(([k, r]) => k.split(':')[0] + ':' + r.cutType).sort(),
+      model: (last ? last.cutKeys : []).map((k) => [k, (o.regionOf(k) || {}).source]).filter(([, s]) => s && s.cutType).map(([k, s]) => k.split(':')[0] + ':' + s.cutType).sort(),
     };
   })`);
   // the page's own pagehide flush writes its open tabs to the shared buffer (IndexedDB); wait until the buffer holds the drawing (n shapes) before leaving
@@ -106,7 +109,7 @@ async function run({ width, height, pileUp }) {
     await waitFor(`document.querySelectorAll('#prepare-world-group .sk-edge').length === 4`, 'the first selection in Prepare');
     const first = await look();
     console.log(`[${label}] first:`, JSON.stringify(first));
-    assert.deepStrictEqual([first.notice, first.sketches, first.plan], ['Added Test plate: 1 region', ['Sketch 1', 'Test plate'], []], `[${label}] the first selection (TASK S1: its region has no cut type, so it is in no operation)`);
+    assert.deepStrictEqual([first.notice, first.sketches, first.plan, first.model], ['Added Test plate: 1 region', ['Sketch 1', 'Test plate'], [], []], `[${label}] the first selection (TASK S1: its region has no cut type, so it is in no operation)`);
     await clickWorld(20, -15);
     // TASK S3: a shape click shows no card; the operations toolbar's Pocket makes the new operation (open) holding the plate
     await waitFor(`window.__prepareView && window.__prepareView.selectedTargets().length === 1`, 'the plate selected');
@@ -120,8 +123,8 @@ async function run({ width, height, pileUp }) {
     const second = await look();
     console.log(`[${label}] second:`, JSON.stringify(second));
     if (width === 480) await shot('second-selection-480x731.png');
-    assert.deepStrictEqual(second, { notice: 'Replaced with Body1: 2 regions', edges: 5, sketches: ['Sketch 1', 'Body1'], shapes: 5, plan: ['loop:exterior', 'loop:interior'] },
-      `[${label}] only the second selection shows`);
+    assert.deepStrictEqual(second, { notice: 'Replaced with Body1: 2 regions', edges: 5, sketches: ['Sketch 1', 'Body1'], shapes: 5, plan: [], model: ['loop:exterior', 'loop:interior'] },
+      `[${label}] only the second selection shows (TASK 1086: in no operation, its regions keep their model)`);
 
     // 3. the footer Undo -> the first with its Pocket; Ctrl+Y -> the second
     await clickEl('#btn-undo');
@@ -132,14 +135,14 @@ async function run({ width, height, pileUp }) {
     await ctrlKey('y');
     await waitFor(`document.querySelectorAll('#prepare-world-group .sk-edge').length === 5`, 'Ctrl+Y: the second selection again');
     const redone = await look();
-    assert.deepStrictEqual([redone.sketches, redone.shapes, redone.plan], [['Sketch 1', 'Body1'], 5, ['loop:exterior', 'loop:interior']], `[${label}] Ctrl+Y: the second selection`);
+    assert.deepStrictEqual([redone.sketches, redone.shapes, redone.plan, redone.model], [['Sketch 1', 'Body1'], 5, [], ['loop:exterior', 'loop:interior']], `[${label}] Ctrl+Y: the second selection`);
 
     // 4. one payload with a body's regions AND chains: one plan
     await select(COMBINED);
     await waitFor(`document.querySelectorAll('#prepare-world-group .sk-edge').length === 7`, 'the combined selection (7 edges)'); // TASK 757: 8 shapes, the construction line c1 is not drawn in Prepare
     const combined = await look();
     console.log(`[${label}] combined:`, JSON.stringify(combined));
-    assert.deepStrictEqual(combined, { notice: 'Replaced with Body2 + lines: 2 regions, 2 paths', edges: 7, sketches: ['Sketch 1', 'Body2 + lines'], shapes: 8, plan: ['loop:exterior', 'loop:interior'] } /* TASK S1: the open chain has no cut type: in no operation */,
+    assert.deepStrictEqual(combined, { notice: 'Replaced with Body2 + lines: 2 regions, 2 paths', edges: 7, sketches: ['Sketch 1', 'Body2 + lines'], shapes: 8, plan: [], model: ['loop:exterior', 'loop:interior'] } /* TASK S1: the open chain has no cut type; TASK 1086: no operation, the regions' model */,
       `[${label}] a body + chains payload lands as one plan`);
 
     // 5. a reload in Fusion mode shows the last selection (the stored design)
@@ -148,7 +151,7 @@ async function run({ width, height, pileUp }) {
     await waitFor(`document.querySelectorAll('#prepare-world-group .sk-edge').length === 7`, 'after a reload: the last selection in Prepare');
     const reloaded = await look();
     console.log(`[${label}] reload:`, JSON.stringify(reloaded));
-    assert.deepStrictEqual([reloaded.sketches, reloaded.plan], [['Sketch 1', 'Body2 + lines'], ['loop:exterior', 'loop:interior']] /* TASK S1: the chain, no cut type, is in no operation */, `[${label}] a reload shows the last selection with its plan`);
+    assert.deepStrictEqual([reloaded.sketches, reloaded.plan, reloaded.model], [['Sketch 1', 'Body2 + lines'], [], ['loop:exterior', 'loop:interior']] /* TASK S1: the chain, no cut type; TASK 1086: no operation, the regions' model kept by the reload */, `[${label}] a reload shows the last selection with its plan`);
 
     if (pileUp) {
       // 6. an older pile-up: made by the normal app's import (each drop a NEW sketch, unchanged), replaced whole by the next selection

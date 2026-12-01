@@ -6,6 +6,7 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
 import { launchBrowser, sleep } from './helpers/cdp-browser.js';
+import { fileImportedOpsLive } from './fusion-op-1086.js'; // TASK 1086
 import { resetBufferLive } from './helpers/reset-buffer.js';
 
 const EVIDENCE_DIR = path.resolve('.evidence/799');
@@ -91,6 +92,7 @@ try {
   };
 
   await evalJs(`window.fusionJavaScriptHandler.handle('selection_data', ${JSON.stringify(JSON.stringify(selPayload))})`);
+  await fileImportedOpsLive(evalJs); // TASK 1086: a Fusion selection comes in with no operation: the ones the import filed before (tests/fusion-op-1086.js)
 
   // Immediately during debounce / in-flight send, spinner must be visible.
   await waitFor(`document.getElementById('shaper-fusion-spin').hidden === false && document.getElementById('shaper-fusion-bar').dataset.syncing === 'true'`, 'spinner visible while syncing');

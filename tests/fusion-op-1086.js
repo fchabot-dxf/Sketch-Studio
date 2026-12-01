@@ -27,6 +27,7 @@ function fileAsImported({ regionOf, memberOf }, { fileShape }, { defaultCutRecor
 export const fileImportedOps = (state, keys = store.regionKeys()) => fileAsImported(store, cutPlan, shaper, state, keys);
 
 /** The same in a REAL page (a live test: `evalJs` of tests/helpers/cdp-browser.js), on every region of the design; `src` = where the page serves the Shaper modules
- *  (the website: /apps/shaper/src; a built site or the Fusion panel: ./src). Prepare shows them at its next render (a stage change, a click). Returns the keys filed. */
+ *  (the website: /apps/shaper/src; a built site: /src; the Fusion panel: ./src). Then Prepare's selection is cleared (window.__prepareView.setSelection([]), as a click
+ *  on the empty canvas: its card and Operations list are drawn again, with them). Returns the keys filed. */
 export const fileImportedOpsLive = (evalJs, src = '/apps/shaper/src') => evalJs(`Promise.all(['operations-store', 'cut-plan', 'shaper'].map((m) => import('${src}/' + m + '.js')))
-  .then(([o, c, s]) => (${fileAsImported.toString()})(o, c, s, window.__designController.state, o.regionKeys()))`);
+  .then(([o, c, s]) => { const filed = (${fileAsImported.toString()})(o, c, s, window.__designController.state, o.regionKeys()); if (window.__prepareView) window.__prepareView.setSelection([]); return filed; })`);

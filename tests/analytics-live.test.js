@@ -18,6 +18,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { launchBrowser, startServer, sleep } from './helpers/cdp-browser.js';
+import { fileImportedOpsLive } from './fusion-op-1086.js'; // TASK 1086
 import worker from '../analytics/src/index.js';
 import { pressExportAction } from './helpers/export-actions.js'; // TASK 880: the Export actions are the header's (the drawer's on a phone)
 
@@ -162,6 +163,7 @@ try {
   await waitFor(`!!window.fusionJavaScriptHandler && !!document.getElementById('btn-fusion-add-selection') && !document.getElementById('view-prepare').hidden`, 'F: the Fusion Prepare bar');
   await until(() => points.length >= f0 + 1, 'F: the visit');
   await evalJs(`window.fusionJavaScriptHandler.handle('selection_data', ${JSON.stringify(realSolid)})`);
+  await fileImportedOpsLive(evalJs, '/src'); // TASK 1086 (the built site serves the Shaper modules at /src): a Fusion selection comes in with no operation: the ones the import filed before (tests/fusion-op-1086.js)
   await waitFor(`/8 regions/.test(document.getElementById('prepare-notice').textContent)`, 'F: the real solid imported (8 regions)');
   await until(() => points.length >= f0 + 2, 'F: import:fusion');
   await openStage('review');

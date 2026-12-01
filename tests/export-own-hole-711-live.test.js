@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { launchBrowser, sleep } from './helpers/cdp-browser.js';
+import { fileImportedOpsLive } from './fusion-op-1086.js'; // TASK 1086
 
 const EVIDENCE_DIR = path.resolve('.evidence/711');
 fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
@@ -43,6 +44,7 @@ try {
   await waitForApp('design-canvas');
   await waitFor(`!!window.fusionJavaScriptHandler`, 'the Fusion handler');
   await evalJs(`window.fusionJavaScriptHandler.handle('selection_data', ${JSON.stringify(payload)})`);
+  await fileImportedOpsLive(evalJs); // TASK 1086: a Fusion selection comes in with no operation: the ones the import filed before (tests/fusion-op-1086.js)
   await waitFor(`document.getElementById('prepare-notice') && /8 regions/.test(document.getElementById('prepare-notice').textContent)`, 'the import notice (8 regions)');
 
   // the Outline region (holes: []) is a derived-loop target, unchanged by task 711

@@ -17,6 +17,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { launchBrowser, sleep } from './helpers/cdp-browser.js';
+import { fileImportedOpsLive } from './fusion-op-1086.js'; // TASK 1086
 import { touchGestures } from './helpers/touch-gestures.js';
 import { clickOpenLive, stepLive } from './helpers/prepare-open-live.js'; // TASK S2: an operation is opened, changed, confirmed
 import { pressExportAction } from './helpers/export-actions.js'; // TASK 880: the Export actions are the header's (the drawer's on a phone)
@@ -141,6 +142,11 @@ try {
   // 2. the real solid sent while 2D shows: the view updates (the Review's rebuild trigger)
   await evalJs(`window.fusionJavaScriptHandler.handle('selection_data', ${JSON.stringify(realSolid)})`);
   await waitFor(`/8 regions/.test(document.getElementById('prepare-notice').textContent)`, 'the real solid imported (8 regions)');
+  assert.strictEqual(await label(), NO_CUTS, 'TASK 1086: the 2D view rebuilt on the selection: it brings no operation, so still no cut');
+  // TASK 1086: its operations then added in Prepare (the ones the import filed before: tests/fusion-op-1086.js), back to the Export step (its 2D view kept)
+  await fileImportedOpsLive(evalJs); // TASK 1086: a Fusion selection comes in with no operation: the ones the import filed before (tests/fusion-op-1086.js)
+  await openStage('prepare');
+  await openStage('review');
   await waitFor(`document.querySelectorAll('#review-2d-canvas .rv2d-doc *').length > 0`, 'the 2D view rebuilt');
   const solidShown = await shownElements();
   const solidFile = await download();
@@ -186,6 +192,7 @@ try {
   // 4. the R3 floor fillet as a Stepped pocket, adaptive Coarse (real clicks in Prepare, as task 717)
   await openStage('prepare');
   await evalJs(`window.fusionJavaScriptHandler.handle('selection_data', ${JSON.stringify(r3Fillet)})`);
+  await fileImportedOpsLive(evalJs); // TASK 1086: a Fusion selection comes in with no operation: the ones the import filed before (tests/fusion-op-1086.js)
   await waitFor(`/Body1: 2 regions/.test(document.getElementById('prepare-notice').textContent)`, 'the R3 floor fillet pocket imported');
   await clickWorld(60, -40);
   await clickEl('#prepare-panel .cut-type-trigger');

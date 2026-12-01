@@ -16,6 +16,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { launchBrowser, sleep } from './helpers/cdp-browser.js';
+import { fileImportedOpsLive } from './fusion-op-1086.js'; // TASK 1086
 import { touchGestures } from './helpers/touch-gestures.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 import { probe } from './helpers/tooltip-live.js';
@@ -213,6 +214,7 @@ try {
   await waitFor(`!!window.fusionJavaScriptHandler`, 'the Fusion handler');
   const plate = fs.readFileSync(new URL('./fixtures/real-solid-plate-711.json', import.meta.url), 'utf8');
   await evalJs(`window.fusionJavaScriptHandler.handle('selection_data', ${JSON.stringify(plate)})`);
+  await fileImportedOpsLive(evalJs); // TASK 1086: a Fusion selection comes in with no operation: the ones the import filed before (tests/fusion-op-1086.js)
   await waitFor(`document.getElementById('prepare-notice') && /8 regions/.test(document.getElementById('prepare-notice').textContent)`, 'the plate imported (8 regions)');
   const same = await evalJs(`Promise.all(['/apps/shaper/src/export-payload.js', '/apps/shaper/src/cut-plan.js', '/apps/shaper/src/op-derive.js', '/apps/shaper/src/op-paths.js'].map((u) => import(u))).then(async ([ep, cp, od, op]) => {
     const canon = (v) => JSON.stringify(v, (k, x) => (x && typeof x === 'object' && !Array.isArray(x) && !(x instanceof Map) ? Object.fromEntries(Object.keys(x).sort().map((q) => [q, x[q]])) : x instanceof Map ? [...x] : typeof x === 'function' ? undefined : x));

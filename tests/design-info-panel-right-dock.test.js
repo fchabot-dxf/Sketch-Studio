@@ -1,6 +1,6 @@
 // tests/design-info-panel-right-dock.test.js — TASK 475 #6: the Design side panel (#design-panel) docks on the RIGHT of
 // the canvas in every host that still has one: since task 586 only Pen Plotter (Document + Style controls); the SKETCHES tree left
-// every side panel for the floating browser (tests/design-browser-live.test.js).
+// every side panel for the floating browser (tests/design-browser-desktop-live.test.js / -phone-live.test.js).
 // Headless CDP. Per host: the panel's box is right of the canvas centre, does not overlap the canvas, the canvas keeps a
 // real size, and the collapse arrow points right (open) / left (collapsed). EVIDENCE_DIR=<dir> saves a screenshot per host.
 

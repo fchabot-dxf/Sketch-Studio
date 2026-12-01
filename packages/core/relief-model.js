@@ -382,6 +382,13 @@ export function planOfItem(rel, item) {
   return OWN_PLANS.get(item);
 }
 
+/** TASK 1084: the board's whole bottom while the simulation plays: beyond the grid (board.outside) and, under the grid's rectangle, one flat quad facing down. */
+export function liveBottom(board) {
+  const m = newMesh(), e = board.extent;
+  flatPoly(m, [[e.minX, e.minY], [e.maxX, e.minY], [e.maxX, e.maxY], [e.minX, e.maxY]], -board.T, -1);
+  return concatMeshes(board.outside.bottom, finish(m));
+}
+
 /** TASK 1084: a new uncut grid of the board's (the simulation's, a pass's own): the same points as the finished part's. `inBoard` false: no board mask (a pass shows
  *  where the bit goes, past the board's edge too). */
 export const boardGrid = (board, inBoard = true) => createCarveGrid({ ...board.extent, thickness: board.T, inBoard: inBoard ? board.inBoard : null });
@@ -565,35 +572,35 @@ export function settledMeshes(g, board) { const b = createSettledBuilder(g, boar
 
 /**
  * THE LIVE SURFACE (DDCS's smooth mesh: a playing simulation): one vertex per grid point at its smooth height, normals from its neighbours, two triangles per quad
- * (none where all four are through, or for a pass: where its bit did not go), and under it the board's bottom (`under: 'bottom'`, facing down; none where through)
- * or, for a pass, a cap at the top (`under: 'cap'`: the swept volume's top face); the skirt where the grid meets the board's edge (`board.skirt`). FIXED topology:
- * updateLiveSurface rewrites the heights, normals and the quads' triangles over a rectangle of points in place.
+ * (none where all four are through, or for a pass: where its bit did not go); for a pass (`cap: true`) also a cap at the top over the same quads (the swept volume's
+ * top face); for the wood the skirt where the grid meets the board's edge (`board.skirt`); the board's bottom under it is the view's one flat quad (it faces down:
+ * never seen from above; from below a through cut shows closed while the simulation plays). FIXED topology: updateLiveSurface rewrites the heights, normals and
+ * the quads' triangles over a rectangle of points in place.
  */
-export function liveSurface(g, board, { under = 'bottom' } = {}) {
-  const { nx, ny } = g, N = nx * ny, Q = (nx - 1) * (ny - 1);
-  const S = under === 'bottom' && board.skirt ? board.skirt : {};
+export function liveSurface(g, board, { cap = false } = {}) {
+  const { nx, ny } = g, N = nx * ny, Q = (nx - 1) * (ny - 1), QS = cap ? 12 : 6, SV = cap ? 2 * N : N;
+  const S = !cap && board.skirt ? board.skirt : {};
   const border = [];
   if (S.minY) for (let i = 0; i < nx; i++) border.push([i, 0, 0, -1]);
   if (S.maxY) for (let i = 0; i < nx; i++) border.push([i, ny - 1, 0, 1]);
   if (S.minX) for (let j = 0; j < ny; j++) border.push([0, j, -1, 0]);
   if (S.maxX) for (let j = 0; j < ny; j++) border.push([nx - 1, j, 1, 0]);
-  const nv = 2 * N + 2 * border.length;
-  const positions = new Float32Array(3 * nv), normals = new Float32Array(3 * nv), indices = new Uint32Array(12 * Q + 6 * Math.max(0, border.length));
-  const yUnder = under === 'bottom' ? -g.T : 0, nUnder = under === 'bottom' ? -1 : 1;
+  const nv = SV + 2 * border.length;
+  const positions = new Float32Array(3 * nv), normals = new Float32Array(3 * nv), indices = new Uint32Array(QS * Q + 6 * border.length);
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
     const k = j * nx + i, x = g.x0 + i * g.dx, y = g.y0 + j * g.dy;
     positions[3 * k] = x; positions[3 * k + 2] = y;
-    positions[3 * (N + k)] = x; positions[3 * (N + k) + 1] = yUnder; positions[3 * (N + k) + 2] = y; normals[3 * (N + k) + 1] = nUnder;
+    if (cap) { positions[3 * (N + k)] = x; positions[3 * (N + k) + 2] = y; normals[3 * (N + k) + 1] = 1; }
   }
-  border.forEach(([i, j, ox, oz], s) => { const v = 2 * N + 2 * s, x = g.x0 + i * g.dx, y = g.y0 + j * g.dy; for (const w of [v, v + 1]) { positions[3 * w] = x; positions[3 * w + 2] = y; normals[3 * w] = ox; normals[3 * w + 2] = oz; } positions[3 * (v + 1) + 1] = -g.T; });
-  const mesh = { positions, normals, indices, nx, ny, N, Q, border, under, T: g.T };
+  border.forEach(([i, j, ox, oz], s) => { const v = SV + 2 * s, x = g.x0 + i * g.dx, y = g.y0 + j * g.dy; for (const w of [v, v + 1]) { positions[3 * w] = x; positions[3 * w + 2] = y; normals[3 * w] = ox; normals[3 * w + 2] = oz; } positions[3 * (v + 1) + 1] = -g.T; });
+  const mesh = { positions, normals, indices, nx, ny, N, Q, QS, SV, border, cap, T: g.T };
   updateLiveSurface(mesh, g, { i0: 0, i1: nx - 1, j0: 0, j1: ny - 1 });
   return mesh;
 }
 /** Rewrite the live surface over the rectangle `r` of points (and the ring round it the normals need): returns the vertex rows and index ranges it changed
- *  ({ v0, v1, q0, q1 }: vertices [v0, v1), quad indices [q0, q1)) for the view to upload. */
+ *  ({ v0, v1, q0, q1 }: vertices [v0, v1), quad indices [q0, q1); `border`: the skirt's too) for the view to upload. */
 export function updateLiveSurface(mesh, g, r) {
-  const { nx, ny, N, positions: P, normals: Nn, indices: I, border, under } = mesh;
+  const { nx, ny, N, QS, SV, positions: P, normals: Nn, indices: I, border, cap } = mesh;
   const j0 = Math.max(0, r.j0 - 1), j1 = Math.min(ny - 1, r.j1 + 1), i0 = Math.max(0, r.i0 - 1), i1 = Math.min(nx - 1, r.i1 + 1), h = g.h, T = g.T;
   for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
     const k = j * nx + i;
@@ -602,31 +609,29 @@ export function updateLiveSurface(mesh, g, r) {
     const gx = (h[j * nx + ir] - h[j * nx + il]) / ((ir - il) * g.dx), gy = (h[ju * nx + i] - h[jd * nx + i]) / ((ju - jd) * g.dy), L = Math.hypot(gx, 1, gy);
     Nn[3 * k] = -gx / L; Nn[3 * k + 1] = 1 / L; Nn[3 * k + 2] = -gy / L;
   }
-  const hidden = under === 'bottom' ? (k) => h[k] <= -T + 1e-9 : (k) => h[k] >= -1e-9; // open: all through; a pass: where its bit did not go
+  const hidden = cap ? (k) => h[k] >= -1e-9 : (k) => h[k] <= -T + 1e-9; // a pass: where its bit did not go; the wood: all through (open)
   const qj0 = Math.max(0, j0 - 1), qj1 = Math.min(ny - 2, j1), qi0 = Math.max(0, i0 - 1), qi1 = Math.min(nx - 2, i1);
   for (let j = qj0; j <= qj1; j++) for (let i = qi0; i <= qi1; i++) {
-    const q = j * (nx - 1) + i, a = j * nx + i, b = a + 1, c = a + nx, d = c + 1, o = 12 * q;
-    if (hidden(a) && hidden(b) && hidden(c) && hidden(d)) { for (let s = 0; s < 12; s++) I[o + s] = a; continue; }
+    const q = j * (nx - 1) + i, a = j * nx + i, b = a + 1, c = a + nx, d = c + 1, o = QS * q;
+    if (hidden(a) && hidden(b) && hidden(c) && hidden(d)) { for (let s = 0; s < QS; s++) I[o + s] = a; continue; }
     I[o] = a; I[o + 1] = c; I[o + 2] = b; I[o + 3] = b; I[o + 4] = c; I[o + 5] = d;
-    const A = N + a, B = N + b, C = N + c, D = N + d;
-    if (under === 'bottom') { I[o + 6] = A; I[o + 7] = B; I[o + 8] = C; I[o + 9] = B; I[o + 10] = D; I[o + 11] = C; }
-    else { I[o + 6] = A; I[o + 7] = C; I[o + 8] = B; I[o + 9] = B; I[o + 10] = C; I[o + 11] = D; }
+    if (cap) { const A = N + a, B = N + b, C = N + c, D = N + d; I[o + 6] = A; I[o + 7] = C; I[o + 8] = B; I[o + 9] = B; I[o + 10] = C; I[o + 11] = D; }
   }
   if (border.length) { // the skirt: each border point's top follows it; a segment between two through points is open
-    const base = 12 * mesh.Q;
+    const base = QS * mesh.Q;
     for (let s = 0; s < border.length; s++) {
-      const [i, j, ox, oz] = border[s], k = j * nx + i, v = 2 * N + 2 * s;
+      const [i, j, ox, oz] = border[s], k = j * nx + i, v = SV + 2 * s;
       P[3 * v + 1] = h[k];
       if (s + 1 >= border.length) continue;
       const [i2, j2] = border[s + 1], k2 = j2 * nx + i2, v2 = v + 2, o = base + 6 * s;
       if (Math.abs(i2 - i) + Math.abs(j2 - j) !== 1 || (h[k] <= -T + 1e-9 && h[k2] <= -T + 1e-9)) { for (let t = 0; t < 6; t++) I[o + t] = v; continue; }
-      // facing (ox, 0, oz): (v, v2, v2+1) has normal (b - a) x (c - a)
-      const ux = (i2 - i) * g.dx, uz = (j2 - j) * g.dy, cx = -uz * 1, cz = ux * 1; // (u, 0, w) x (u, -T, w) ~ (T w, 0, -T u): sign of (w, -u)
+      // facing (ox, 0, oz): (v, v2, v2 + 1) has the normal (u, 0, w) x (u, -T, w) ~ (T w, 0, -T u): the sign of (w, -u)
+      const cx = -(j2 - j) * g.dy, cz = (i2 - i) * g.dx;
       if (cx * ox + cz * oz > 0) { I[o] = v; I[o + 1] = v2; I[o + 2] = v2 + 1; I[o + 3] = v; I[o + 4] = v2 + 1; I[o + 5] = v + 1; }
       else { I[o] = v; I[o + 1] = v2 + 1; I[o + 2] = v2; I[o + 3] = v; I[o + 4] = v + 1; I[o + 5] = v2 + 1; }
     }
   }
-  return { v0: j0 * nx, v1: (j1 + 1) * nx, q0: 12 * (qj0 * (nx - 1)), q1: 12 * ((qj1 + 1) * (nx - 1)), border: border.length > 0 };
+  return { v0: j0 * nx, v1: (j1 + 1) * nx, q0: QS * (qj0 * (nx - 1)), q1: QS * ((qj1 + 1) * (nx - 1)), border: border.length > 0 };
 }
 
 /** Total triangle area of a mesh (for tests and stats). */

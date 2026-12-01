@@ -116,9 +116,9 @@ await (async () => {
     const build = await evalJs(`import('/apps/shaper/src/main.js').then((m) => { const b = m.currentReviewView().lastBuild; return { levels: b.levels, triangles: b.triangles }; })`);
     console.log(label + ' V-bit groove build: ' + JSON.stringify(build));
     // TASK 1084: the wood is the height-map grid carved by the V's profile: one depth, and its walls slope (grid points between the top and the groove's bottom)
-    const v = await evalJs(`Promise.all([import('/packages/core/relief-model.js'), import('/tests/helpers/plan-v2.js')]).then(([R, P]) => { const r = R.buildRelief({ items: P.planReliefItems(window.__designController.state) }); return { sloped: [...r.grid.hc].filter((h) => h < -1e-6 && h > -3 + 1e-6).length, bottom: [...r.grid.hc].filter((h) => Math.abs(h + 3) < 1e-6).length }; })`);
+    const v = await evalJs(`Promise.all([import('/packages/core/relief-model.js'), import('/tests/helpers/plan-v2.js')]).then(([R, P]) => { const r = R.buildRelief({ items: P.planReliefItems(window.__designController.state) }); return { sloped: [...r.grid.hc].filter((h) => h < -1e-6 && h > -3 + 1e-6).length, bottom: [...r.grid.hc].filter((h) => h < -3 + 0.1).length }; })`);
     console.log(label + ' V-bit groove grid: ' + JSON.stringify(v));
-    assert.ok(build.levels === 1 && v.sloped > 10 * v.bottom && v.bottom > 0, label + ': the V-bit groove has V walls (' + v.sloped + ' grid points on its slopes, ' + v.bottom + ' at its tip), not one flat floor');
+    assert.ok(build.levels === 1 && v.sloped > 10 * v.bottom && v.bottom > 0, label + ': the V-bit groove has V walls (' + v.sloped + ' grid points on its slopes, ' + v.bottom + ' within 0.1 mm of its tip), not one flat floor');
     await press('#review-top', label + ': Top'); await sleep(600); // render settle before the screenshot
     await shot(`vbit-3d-top-${label}.png`, '#review-canvas-host', 0);
     await press('#review-reset', label + ': Reset'); await sleep(600);

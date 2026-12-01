@@ -194,7 +194,7 @@ try {
     const it = relief.find((x) => planOfItem(ref, x) && planOfItem(ref, x).cum.length && !x.footprints.some((fp) => fp.cutType === 'pocket'));
     const pg = boardGrid(ref.board, false), plan = planOfItem(ref, it);
     carvePieces(pg, plan); carveFills(pg, plan);
-    const m = liveSurface(pg, ref.board, { under: 'cap' });
+    const m = liveSurface(pg, ref.board, { cap: true });
     let cap = 0;
     for (let t = 0; t < m.indices.length; t += 3) {
       const [a1, b1, c1] = [m.indices[t], m.indices[t + 1], m.indices[t + 2]];

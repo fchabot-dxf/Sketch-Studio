@@ -3,7 +3,7 @@
 // wraps the typed arrays in three.js BufferGeometry, lights it, and runs the orbit camera. three is imported DYNAMICALLY here, so it
 // downloads only when the Review tab first opens (it is vendored under packages/ui/vendor/three, pinned 0.170.0).
 // Render ON DEMAND (controls 'change' / rebuild / resize): no idle animation loop.
-import { buildRelief, createReliefCache, createSettledBuilder, liveSurface, updateLiveSurface, carvePieces, carveFills, piecesAt, planOfItem, boardGrid } from '#core/relief-model.js'; // TASK 1084: the grid, its meshes, the simulation's carve
+import { buildRelief, createReliefCache, createSettledBuilder, liveSurface, updateLiveSurface, liveBottom, carvePieces, carveFills, piecesAt, planOfItem, boardGrid } from '#core/relief-model.js'; // TASK 1084: the grid, its meshes, the simulation's carve
 import { resetCarveGrid, clearDirty } from '#core/heightmap-carve.js';
 import { POCKET_CLEARING } from '#core/pocket-clearing.js'; // TASK 778: pocket start mark circle ratio (declared once)
 import SettingsManager, { docUnit } from '#core/settings-manager.js';
@@ -461,7 +461,7 @@ export async function mountReviewView({ host, info, getInputs, look: initialLook
       const a = spec.run[sim.cursor.n];
       if (a && a.opId === id && sim.cursor.p > 0) todo.push([a.item, sim.cursor.p, false]);
       for (const [it, p1, done] of todo) { const plan = planOf(it); if (plan) { carvePieces(pg.grid, plan, 0, p1); if (done) carveFills(pg.grid, plan); } }
-      pg.mesh = liveSurface(pg.grid, lastRel.rel.board, { under: 'cap' });
+      pg.mesh = liveSurface(pg.grid, lastRel.rel.board, { cap: true });
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(pg.mesh.positions, 3));
       g.setAttribute('normal', new THREE.BufferAttribute(pg.mesh.normals, 3));
@@ -478,8 +478,8 @@ export async function mountReviewView({ host, info, getInputs, look: initialLook
     const r = updateLiveSurface(mesh, grid, grid.dirty), g = obj.geometry, T = lastRel.rel.stockBox.thickness;
     const pos = g.getAttribute('position'), nor = g.getAttribute('normal'), col = g.getAttribute('color'), idx = g.getIndex();
     if (col) for (let v = r.v0; v < r.v1; v++) col.array[3 * v] = col.array[3 * v + 1] = col.array[3 * v + 2] = shadeOf('floor', mesh.positions[3 * v + 1], T);
-    for (const a of [pos, nor, col]) if (a) { a.clearUpdateRanges(); a.addUpdateRange(3 * r.v0, 3 * (r.v1 - r.v0)); if (r.border) a.addUpdateRange(3 * 2 * mesh.N, 3 * (a.count - 2 * mesh.N)); a.needsUpdate = true; }
-    idx.clearUpdateRanges(); idx.addUpdateRange(r.q0, r.q1 - r.q0); if (r.border) idx.addUpdateRange(12 * mesh.Q, idx.count - 12 * mesh.Q); idx.needsUpdate = true;
+    for (const a of [pos, nor, col]) if (a) { a.clearUpdateRanges(); a.addUpdateRange(3 * r.v0, 3 * (r.v1 - r.v0)); if (r.border) a.addUpdateRange(3 * mesh.SV, 3 * (a.count - mesh.SV)); a.needsUpdate = true; }
+    idx.clearUpdateRanges(); idx.addUpdateRange(r.q0, r.q1 - r.q0); if (r.border) idx.addUpdateRange(mesh.QS * mesh.Q, idx.count - mesh.QS * mesh.Q); idx.needsUpdate = true;
     clearDirty(grid);
   }
   const simMarks = () => lastRel.rel.marks.filter((m) => (m.keys || [m.key]).some((k) => sim.done.has(k)));
@@ -491,7 +491,7 @@ export async function mountReviewView({ host, info, getInputs, look: initialLook
     sim.live = liveSurface(sim.grid, lastRel.rel.board);
     sim.live.live = true;
     const out = lastRel.rel.board.outside;
-    showRelief(lastRel.rel, { top: out.top, floor: sim.live, bottom: out.bottom, side: out.side }, simMarks());
+    showRelief(lastRel.rel, { top: out.top, floor: sim.live, bottom: liveBottom(lastRel.rel.board), side: out.side }, simMarks());
     sim.liveObj = group.children.find((o) => o.name === 'floor') || null;
     clearDirty(sim.grid);
     sim.shown = sim.version;

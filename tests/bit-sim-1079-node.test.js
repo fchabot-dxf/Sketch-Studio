@@ -221,7 +221,7 @@ try {
   }
   const passWall = {};
   { // Show passes (TASK 1084): a pass is its operation's items carved alone on their own grid (review-view.js syncPasses), drawn as its bottom and a cap at the top
-    // (relief-model.js liveSurface under 'cap'): its bottom IS the wood's profile, and it has no faces inside it (no vertical faces stacking up translucent)
+    // (relief-model.js liveSurface cap): its bottom IS the wood's profile, and it has no faces inside it (no vertical faces stacking up translucent)
     for (const name of ['endmill', 'ballnose', 'vbit90']) {
       const b = BITS[name];
       clear(); poly('S', [[0, 0], [30, 0], [30, 30], [0, 30]]);
@@ -229,7 +229,7 @@ try {
       const rel = wood(items), pg = boardGrid(rel.board, false);
       for (const it of items) { const pl = planOfItem(rel, it); if (pl) { carvePieces(pg, pl); carveFills(pg, pl); } }
       check(`D: ${name}: Show passes' swept volume has the bit's shape`, pg.hc.every((v, k) => v === rel.grid.hc[k]), `the pass's bottom = the wood's profile at every one of ${pg.hc.length} points`);
-      const m = liveSurface(pg, rel.board, { under: 'cap' });
+      const m = liveSurface(pg, rel.board, { cap: true });
       let wall = 0;
       for (let t = 0; t < m.indices.length; t += 3) {
         if (m.indices[t] === m.indices[t + 1]) continue; // a hidden quad (the bit did not go there)

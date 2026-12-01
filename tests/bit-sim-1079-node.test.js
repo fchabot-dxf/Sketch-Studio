@@ -1,0 +1,307 @@
+// tests/bit-sim-1079-node.test.js — TASK 1079 (owner 2026-11-30: "there needs to be attention put on bit profiles and cut simulation"): an AUDIT of the BIT SHAPES
+// (#core/cutter-profile.js) and the Export SIMULATION's picture of them, through the Shaper node page (tests/helpers/node-app.js) and the app's own derivation
+// (cut-plan.js planReliefItems, #core/relief-model.js buildRelief: the wood the 3D Review and the simulation's 3D draw; export-sim.js markerRadius: the Paths
+// view's bit; cut-timeline.js: the run and its 3D schedule). Every bit shape: end mill, ball nose, V-bit 60 and 90, tapered ball nose, tapered end mill, bowl.
+//  A. THE GROOVE: an On line pass sampled across (the carved height field, every 0.02 mm): its depth = the bit's D(x) within the model's resolution (one
+//     terrace step H / n: cutterTerraces), its width at the surface = 2 xMax (a shallow ball nose sqrt(r^2 - (r-d)^2), a V-bit 2 d tan(half angle), capped).
+//     The same wood in an inch document.
+//  B. THE WALLS of an Outside / Inside cut: the rule the derivation uses for EVERY bit shape (#core/profile-model.js deriveCutFootprint): the bit CENTRE runs
+//     toolDia / 2 (+ the offset) from the line (the Origin offsets by the toolDia it is given; a tapered bit's toolDia is its TIP), so the wall at the board's
+//     surface is toolDia / 2 - xMax(depth) off the line (a V-bit / ball / bowl shallower than its radius leaves the part that much bigger; a tapered bit's cone cuts
+//     into it: its draft). Measured on the sim's wood.
+//  C. THE PATHS VIEW's BIT: markerRadius (the circle drawn on the path) = the bit's half-width where it meets the board at that depth (the 3D's xMax).
+//  D. THE SIM's END STATE = the finished part (the 3D Review's build) per bit, with a freehand pocket and an Outside cut; stepping back and forth = the same
+//     wood; Show passes' swept volume has the bit's shape (its terraces).
+//  E. THE TOOL TABLE: a bit's profile fields (inch sizes, angles, the cone, the corner) reach the 3D unchanged; a cut deeper than its cutting length notes it.
+//  F. MY BITS: a bit whose TYPE is changed in My bits after operations picked it (the owner's case, 2026-11-30).
+// Found bugs are KNOWN below (BUG-730..BUG-749, docs/BUG-ARCHIVE.md): their checks run and are expected to fail; one that starts passing fails the test (delete it).
+import assert from 'node:assert';
+import { open } from './helpers/node-app.js';
+import * as M from './helpers/stl-mesh.js';
+import SettingsManager from '#core/settings-manager.js';
+import { parse as parseUnit } from '#core/units.js';
+import { findLoops } from '#core/loop-finder.js';
+import { buildRelief, createReliefCache, sweptVolumes } from '#core/relief-model.js';
+import { cutterProfile, terraceCount, vbitHalfAngleTan } from '#core/cutter-profile.js';
+import { V2_PLAN } from './helpers/plan-v2.js';
+import { planReliefItems, planEntries } from '../apps/shaper/src/cut-plan.js';
+import { resolveStock } from '../apps/shaper/src/stock.js';
+import { toolOf } from '../apps/shaper/src/operations.js';
+import { storeOps } from '../apps/shaper/src/operations-store.js';
+import { exportFileOf, bitCentrePaths, simElements } from '../apps/shaper/src/export-payload.js';
+import { parseShaperSvg, previewItems } from '../apps/shaper/src/export-preview.js';
+import { buildTimeline, reliefSchedule, createPreviewSession } from '../apps/shaper/src/cut-timeline.js';
+import { markerRadius } from '../apps/shaper/src/export-sim.js';
+import { DEFAULT_BITS, saveBits, loadBits, recordFieldsOf, normalizeBit, DEFAULT_VBIT_TIP_WIDTH_MM } from '../apps/shaper/src/tool-table.js';
+import { createToolTableWindow } from '../apps/shaper/src/tool-table-window.js';
+
+// ── KNOWN: the bugs this audit found (docs/BUG-ARCHIVE.md); each name is a check below ──
+const KNOWN = {
+  'BUG-730 F: an operation follows its bit when the bit TYPE is changed in My bits': 'the operation keeps its copy (recordFieldsOf at pick time): cutterShape stays endmill, the card shows no sign',
+  'BUG-731 B: a V-bit pocket wall at the surface (the V cone)': 'the 3D carves a V-bit pocket with toolDia = tipWidth (0.508 mm): vertical walls, no cone overcut',
+  'BUG-732 A: a V-bit groove has its flat tip (tipWidth)': 'cutterProfile vbit ignores tipWidth: every V groove is tipWidth narrower, pointed',
+  'BUG-733 C: a bowl bit\'s Paths circle at a shallow depth': 'markerRadius gives a bowl bit no corner radius: its full radius at any depth',
+  'BUG-734 D: freehand pocket, run end = finished part (ballnose)': 'the example hand moves carve a flat floor of the full radius (no bit shape)',
+  'BUG-734 D: freehand pocket, run end = finished part (vbit90)': 'the example hand moves carve a flat floor of the full radius (no bit shape), at the stored 12.7 mm, outside the pocket',
+  'BUG-734 D: freehand pocket, run end = finished part (bowl)': 'the example hand moves carve a flat floor of the full radius (no bit shape)',
+  'BUG-734 D: freehand pocket, run end = finished part (taperball)': 'the example hand moves carve a flat floor of the tip radius (no cone)',
+  'BUG-735 G: a shaped bit cut to the board\'s thickness (vbit90)': 'a through cut is cleared full width with vertical walls (no terraces): a V cut to the bottom is shown as a slot',
+  'BUG-735 G: a shaped bit cut to the board\'s thickness (ballnose)': 'a through cut is cleared full width with vertical walls (no terraces)',
+};
+let failures = 0, checks = 0;
+const seen = new Set();
+const fail = (m) => { failures++; console.log('FAIL ' + m); };
+function check(name, ok, detail = '') {
+  checks++; seen.add(name);
+  if (name in KNOWN) {
+    if (ok) fail(`KNOWN entry now PASSES, delete it from KNOWN (${name}: ${KNOWN[name]}) ${detail}`);
+    else console.log(`known ${name}  [${KNOWN[name]}]  ${detail}`);
+  } else if (!ok) fail(`${name}  ${detail}`);
+}
+const t0 = Date.now();
+SettingsManager.set('DOC_UNIT', 'mm', { persist: false });
+SettingsManager.set('LENGTH_PRECISION', null);
+
+// the bits (mm; the tool table's record fields)
+const IN = (t) => parseUnit(t, 'in');
+const BITS = {
+  endmill: { cutterShape: 'endmill', toolDia: 6.35 },
+  ballnose: { cutterShape: 'ballnose', toolDia: 6.35 },
+  vbit60: { cutterShape: 'vbit', toolDia: 12.7, cutterAngle: 60, tipWidth: DEFAULT_VBIT_TIP_WIDTH_MM },
+  vbit90: { cutterShape: 'vbit', toolDia: 12.7, cutterAngle: 90, tipWidth: DEFAULT_VBIT_TIP_WIDTH_MM },
+  taperball: { cutterShape: 'taperball', toolDia: 1, taperAngle: 10, shankDia: 6.35 },
+  taperflat: { cutterShape: 'taperflat', toolDia: 1, taperAngle: 10, shankDia: 6.35 },
+  bowl: { cutterShape: 'bowl', toolDia: 12.7, cornerRadius: 3.175 },
+};
+const extraOf = (b) => (b.cutterShape === 'bowl' ? { cornerRadius: b.cornerRadius } : b.taperAngle ? { taperAngle: b.taperAngle, shankDia: b.shankDia } : null);
+const profileOf = (b, d) => cutterProfile(b.cutterShape, b.toolDia, b.cutterAngle, d, extraOf(b));
+// the widest the bit reaches (its shank for a tapered bit)
+const reachOf = (b) => (b.shankDia ? b.shankDia / 2 : b.toolDia / 2);
+
+// the carved height field: the depth at (x, y) = the deepest level whose region holds the point (what the 3D meshes)
+const ptIn = (g, x, y) => { let c = false; for (let i = 0, j = g.length - 1; i < g.length; j = i++) { if ((g[i][1] > y) !== (g[j][1] > y) && x < (g[j][0] - g[i][0]) * (y - g[i][1]) / (g[j][1] - g[i][1]) + g[i][0]) c = !c; } return c; };
+const depthAt = (rel, x, y) => rel.levels.reduce((m, l) => (m >= l.depth ? m : l.regions.some((g) => ptIn(g.outer, x, y) && !g.holes.some((h) => ptIn(h, x, y))) ? l.depth : m), 0);
+const f3 = (v) => (v == null ? '-' : Number(v).toFixed(3));
+
+const app = await open({ host: 'shaper' });
+const st = app.state;
+const clear = () => { for (const k of [...st.joints.keys()]) st.joints.delete(k); st.shapes.length = 0; st.constraints.length = 0; st.profiles.length = 0; };
+const poly = (n, pts) => { pts.forEach(([x, y], i) => st.joints.set(n + 'j' + i, { x, y })); pts.forEach((_, i) => st.shapes.push({ id: n + 's' + i, type: 'line', joints: [n + 'j' + i, n + 'j' + ((i + 1) % pts.length)] })); };
+const loopOf = (p) => findLoops(st).find((l) => l.edges.every((e) => e.startsWith(p)));
+// the square S (0,0)-(30,30): its bottom edge is y = 0, the outside is y < 0; sections are taken across it at x = 15
+function plan(recs) { // [[name, record]] on the squares drawn
+  V2_PLAN.use(st).load(recs.map(([n, r]) => ['loop:' + loopOf(n).id, { cutOffset: 0, ...r }]));
+  return planReliefItems(st, { ticked: true });
+}
+const wood = (items) => buildRelief({ stock: resolveStock(st).stock, items, cache: createReliefCache() });
+// the section across the edge y = 0 at x = 15: [[y, depth]]
+const section = (rel, from, to, step = 0.02) => { const out = []; for (let y = from; y <= to + 1e-9; y += step) out.push([y, depthAt(rel, 15, y)]); return out; };
+const extent = (sec) => { const c = sec.filter(([, d]) => d > 1e-9); return c.length ? [c[0][0], c[c.length - 1][0]] : null; };
+
+try {
+  // ── A. THE GROOVE (On line along the square's edge: its centre ON the line y = 0) ──
+  const groove = {};
+  console.log('A. bit        depth  levels  xMax    width(sim)  width(2xMax)  maxErr  allowed(H/n)');
+  for (const [name, b] of Object.entries(BITS)) for (const d of [1, 4]) {
+    clear(); poly('S', [[0, 0], [30, 0], [30, 30], [0, 30]]);
+    const items = plan([['S', { ...b, cutType: 'online', cutDepth: d }]]);
+    const rel = wood(items);
+    const p = profileOf(b, d), R = reachOf(b) + 0.4;
+    const xMax = p ? p.xMax : b.toolDia / 2;
+    const H = p ? d - p.depthAt(p.xMax) : 0, n = p ? terraceCount(b.cutterShape, b.toolDia, b.cutterAngle, d, extraOf(b)) : 1, allowed = H / n + 0.002;
+    const sec = section(rel, -R, R);
+    let maxErr = 0;
+    for (const [y, got] of sec) {
+      const ax = Math.abs(y);
+      if (Math.abs(ax - xMax) < 0.03) continue; // the wall at the edge of the groove (a vertical step between two samples)
+      const want = ax > xMax ? 0 : p ? p.depthAt(ax) : d;
+      maxErr = Math.max(maxErr, Math.abs(got - want));
+    }
+    const ext = extent(sec), width = ext ? ext[1] - ext[0] : 0;
+    groove[`${name}|${d}`] = { rel, width, xMax };
+    console.log(`A. ${name.padEnd(10)} ${String(d).padEnd(5)}  ${String(rel.levels.length).padEnd(6)}  ${f3(xMax)}   ${f3(width)}       ${f3(2 * xMax)}         ${f3(maxErr)}   ${f3(allowed)}`);
+    check(`A: ${name} ${d} mm groove depth = D(x)`, maxErr <= allowed, `max error ${f3(maxErr)} mm (allowed one terrace step ${f3(allowed)} mm)`);
+    check(`A: ${name} ${d} mm groove width at the surface = 2 xMax`, Math.abs(width - 2 * xMax) <= 0.05, `${f3(width)} vs ${f3(2 * xMax)}`);
+    if (b.cutterShape === 'ballnose' && d < b.toolDia / 2) check(`A: a shallow ball nose groove is sqrt(r^2 - (r-d)^2) wide`, Math.abs(width / 2 - Math.sqrt((b.toolDia / 2) ** 2 - (b.toolDia / 2 - d) ** 2)) <= 0.03, `${f3(width / 2)} mm`);
+    if (b.cutterShape === 'vbit') {
+      const t = vbitHalfAngleTan(b.cutterAngle);
+      check(`A: a ${b.cutterAngle} V-bit groove is 2 d tan(half angle) wide (capped at r)`, Math.abs(width / 2 - Math.min(b.toolDia / 2, d * t)) <= 0.03, `${f3(width / 2)} mm`);
+      if (name === 'vbit90' && d === 1) { // the real bit has a FLAT tip tipWidth wide (tool-table.js, TASK 852d): its groove is tipWidth + 2 d tan wide with a flat floor
+        const real = Math.min(b.toolDia, b.tipWidth + 2 * d * t);
+        const floor = sec.filter(([, dd]) => Math.abs(dd - d) < 1e-6);
+        check('BUG-732 A: a V-bit groove has its flat tip (tipWidth)', Math.abs(width - real) <= 0.05 && floor.length * 0.02 >= b.tipWidth - 0.05, `width ${f3(width)} mm, the bit's ${f3(real)} mm (tip ${b.tipWidth}); flat floor ${f3(floor.length * 0.02)} mm`);
+      }
+    }
+  }
+  // the same wood in an inch document (every length is stored in mm: the document's unit only labels them)
+  SettingsManager.set('DOC_UNIT', 'in', { persist: false });
+  for (const name of ['ballnose', 'vbit90']) {
+    clear(); poly('S', [[0, 0], [30, 0], [30, 30], [0, 30]]);
+    const rel = wood(plan([['S', { ...BITS[name], cutType: 'online', cutDepth: 4 }]]));
+    const mm = groove[`${name}|4`].rel;
+    check(`A: ${name}: the same groove in an inch document`, JSON.stringify(rel.levels.map((l) => l.depth)) === JSON.stringify(mm.levels.map((l) => l.depth)) && rel.stats.triangles === mm.stats.triangles, `${rel.levels.length} levels, ${rel.stats.triangles} triangles`);
+  }
+  SettingsManager.set('DOC_UNIT', 'mm', { persist: false });
+
+  // ── B. THE WALLS: Outside / Inside of the square, 4 mm deep; the V-bit pocket ──
+  console.log('B. bit        side      centre(from line)  wall@surface(from line)  rule: centre = toolDia/2, wall = toolDia/2 - xMax');
+  for (const [name, b] of Object.entries(BITS)) for (const side of ['exterior', 'interior']) {
+    clear(); poly('S', [[0, 0], [30, 0], [30, 30], [0, 30]]);
+    const rel = wood(plan([['S', { ...b, cutType: side, cutDepth: 4 }]]));
+    const sgn = side === 'exterior' ? -1 : 1; // the waste side of the line y = 0 (Outside: y < 0)
+    const R = b.toolDia / 2 + reachOf(b) + 0.5;
+    const sec = section(rel, sgn < 0 ? -R : -1, sgn < 0 ? 1 : R).map(([y, dd]) => [y * sgn, dd]).sort((a, c) => a[0] - c[0]); // y measured INTO the waste
+    const ext = extent(sec), p = profileOf(b, 4), xMax = p ? p.xMax : b.toolDia / 2;
+    const centre = (ext[0] + ext[1]) / 2, wall = ext[0];
+    console.log(`B. ${name.padEnd(10)} ${side.padEnd(9)} ${f3(centre).padEnd(18)} ${f3(wall).padEnd(24)} want ${f3(b.toolDia / 2)} / ${f3(b.toolDia / 2 - xMax)}`);
+    check(`B: ${name} ${side}: the bit centre runs toolDia/2 from the line`, Math.abs(centre - b.toolDia / 2) <= 0.03, `${f3(centre)} mm`);
+    check(`B: ${name} ${side}: the wall at the surface is toolDia/2 - xMax from the line`, Math.abs(wall - (b.toolDia / 2 - xMax)) <= 0.03, `${f3(wall)} mm`);
+  }
+  for (const name of ['vbit60', 'vbit90']) { // the V-bit POCKET: the Origin plans it with the tip width (cut-plan.js pocketToolDia); the V cone above the tip still cuts
+    const b = BITS[name], d = 4, t = vbitHalfAngleTan(b.cutterAngle);
+    clear(); poly('S', [[0, 0], [30, 0], [30, 30], [0, 30]]);
+    const items = plan([['S', { ...b, cutType: 'pocket', cutDepth: d }]]);
+    const rel = wood(items);
+    const sec = section(rel, -4, 6).sort((a, c) => a[0] - c[0]);
+    const ext = extent(sec), wall = ext ? ext[0] : null; // + = inside the pocket (left uncut), - = past the line (overcut)
+    const margin = b.tipWidth * 0.25; // the pocket's automatic offset at the planned (tip) diameter
+    const want = margin - d * t; // the cone's edge at the surface: the tip's edge (margin from the line) less d tan(half angle)
+    console.log(`B. ${name} pocket ${d} mm: 3D item toolDia ${items[0].shape.toolDia}, wall at the surface ${f3(wall)} mm from the line (the bit's cone: ${f3(want)})`);
+    check('BUG-731 B: a V-bit pocket wall at the surface (the V cone)', Math.abs(wall - want) <= 0.1, `${name}: ${f3(wall)} mm vs ${f3(want)} mm`);
+  }
+
+  // ── C. THE PATHS VIEW's BIT: markerRadius of the operation's tool (toolOf: what the timeline's operation carries) ──
+  for (const [name, b] of Object.entries(BITS)) for (const d of [1, 4]) {
+    const tool = toolOf({ cutType: 'online', ...b });
+    const want = groove[`${name}|${d}`].xMax, got = markerRadius(tool, d);
+    const nm = b.cutterShape === 'bowl' && d < b.cornerRadius ? 'BUG-733 C: a bowl bit\'s Paths circle at a shallow depth' : `C: ${name} ${d} mm: the Paths circle = the groove's half-width`;
+    check(nm, Math.abs(got - want) <= 1e-6, `${name} ${d} mm: marker ${f3(got)} vs the 3D's ${f3(want)}`);
+  }
+
+  // ── D. THE SIM's END STATE, stepping, Show passes ──
+  const timelineOf = () => {
+    const p = exportFileOf(st, { preview: true });
+    const items = previewItems(parseShaperSvg(p.svg, app.document));
+    const bitPaths = bitCentrePaths(st, p.written), elements = simElements(st, p.written, bitPaths);
+    return { p, items, bitPaths, elements, tl: buildTimeline({ items, ops: p.ops, bitPaths, elements }) };
+  };
+  for (const name of ['endmill', 'ballnose', 'vbit90', 'bowl', 'taperball']) {
+    const b = BITS[name];
+    clear(); poly('P', [[0, 0], [60, 0], [60, 40], [0, 40]]); poly('Q', [[120, 0], [150, 0], [150, 20], [120, 20]]); // Q far enough that its Outside groove stays off P's section
+    const relief = plan([['P', { ...b, cutType: 'pocket', cutDepth: 3 }], ['Q', { ...b, cutType: 'exterior', cutDepth: 3 }]]);
+    const { tl, p } = timelineOf();
+    const sched = reliefSchedule(tl, relief);
+    const fin = wood(relief), end = wood(sched.map((s) => s.item));
+    let diff = 0, outside = 0;
+    for (let x = -8; x <= 68; x += 0.5) for (let y = -8; y <= 48; y += 0.5) {
+      const a = depthAt(fin, x, y), e = depthAt(end, x, y);
+      diff = Math.max(diff, Math.abs(a - e));
+      if (e > 1e-9 && (x < 0 || x > 60 || y < 0 || y > 40)) outside = Math.max(outside, e);
+    }
+    const scr = sched.filter((s) => s.item.scribble).length;
+    const nm = name === 'endmill' ? 'D: freehand pocket, run end = finished part (endmill)' : `BUG-734 D: freehand pocket, run end = finished part (${name})`;
+    check(nm, diff <= 1e-6, `${name}: ${scr} example hand moves; the wood at the run's end differs from the finished part by up to ${f3(diff)} mm deep; carved up to ${f3(outside)} mm deep OUTSIDE the drawn pocket`);
+    // stepping: the wood at a time = the schedule's items done then; back and forth gives the same items
+    const S = createPreviewSession({ animate: false });
+    S.setTimeline((only) => buildTimeline({ items: timelineOf().items, ops: p.ops, bitPaths: bitCentrePaths(st, exportFileOf(st, { preview: true }).written), only }));
+    S.previewAll(tl.ops.map((o) => o.id));
+    const doneAt = (v) => sched.filter((s) => v.t >= v.total || (v.t >= s.time && v.t > s.t0)).map((s) => s.item);
+    S.seek(tl.total * 0.4); const a1 = doneAt(S.view());
+    S.seek(tl.total * 0.8); S.seek(tl.total * 0.4); const a2 = doneAt(S.view());
+    check(`D: ${name}: stepping back and forth gives the same wood`, a1.length === a2.length && a1.every((it, i) => it === a2[i]), `${a1.length} items at 40 %`);
+  }
+  { // Show passes: the swept volume of a ball-nose pass has the ball's terraces (its floors at the terrace depths), an end mill's one floor
+    for (const name of ['endmill', 'ballnose', 'vbit90']) {
+      const b = BITS[name];
+      clear(); poly('S', [[0, 0], [30, 0], [30, 30], [0, 30]]);
+      const items = plan([['S', { ...b, cutType: 'online', cutDepth: 4 }]]);
+      const sv = sweptVolumes(items, { thickness: 19.05 });
+      const floors = new Set();
+      for (let i = 0; i < sv.normals.length; i += 3) if (sv.normals[i + 1] === -1) floors.add(Number((-sv.positions[i + 1]).toFixed(6)));
+      const want = profileOf(b, 4) ? terraceCount(b.cutterShape, b.toolDia, b.cutterAngle, 4, extraOf(b)) : 1;
+      // (a deep ball's last terrace can be an empty ring: its side is vertical there, so the last two terraces reach the same half-width)
+      check(`D: ${name}: Show passes' swept volume has the bit's shape`, floors.size >= want - 1 && floors.size <= want && Math.max(...floors) === 4, `${floors.size} floor depths (the bit's terraces: ${want}), deepest ${Math.max(...floors)}`);
+    }
+  }
+
+  // ── E. THE TOOL TABLE: inch bits through recordFieldsOf to the 3D; the cutting length ──
+  {
+    const bits = [
+      { id: 'e1', name: 'BN 1/8', type: 'ballnose', unit: 'in', diameter: IN('1/8'), cutLength: IN('1/2') },
+      { id: 'e2', name: 'V 1/2 60', type: 'vbit', unit: 'in', diameter: IN('1/2'), angle: 60, tipWidth: IN('0.02') },
+      { id: 'e3', name: 'TBN', type: 'taperball', unit: 'in', tipDiameter: IN('1/32'), taperAngle: 3.5, shankDiameter: IN('1/4') },
+      { id: 'e4', name: 'Bowl', type: 'bowl', unit: 'in', diameter: IN('1/2'), cornerRadius: IN('1/8') },
+    ];
+    for (const bit of bits) {
+      clear(); poly('S', [[0, 0], [30, 0], [30, 30], [0, 30]]);
+      const items = plan([['S', { cutType: 'online', cutDepth: 2, ...recordFieldsOf(normalizeBit(bit)) }]]);
+      const sh = items[0].shape, nb = normalizeBit(bit);
+      const want = nb.type === 'taperball' ? [nb.tipDiameter, nb.taperAngle, nb.shankDiameter] : nb.type === 'vbit' ? [nb.diameter, nb.angle] : nb.type === 'bowl' ? [nb.diameter, nb.cornerRadius] : [nb.diameter];
+      const got = nb.type === 'taperball' ? [sh.toolDia, sh.taperAngle, sh.shankDia] : nb.type === 'vbit' ? [sh.toolDia, sh.cutterAngle] : nb.type === 'bowl' ? [sh.toolDia, sh.cornerRadius] : [sh.toolDia];
+      check(`E: ${bit.name}: the bit's profile fields reach the 3D unchanged`, sh.cutterShape === bit.type && JSON.stringify(got) === JSON.stringify(want), `${JSON.stringify(sh)}`);
+    }
+    // a relief's Roughing and Contour (their depth is the model's: cutDepth 'model') deeper than the bit's cutting length: the card's one note line (task 842)
+    clear();
+    app.stl.openFile(M.binaryStl(M.dome(14, 16, 48)), 'dome.stl');
+    const short = recordFieldsOf(normalizeBit({ ...bits[0], cutLength: 8 }));
+    const [pk, pr] = [...V2_PLAN.entries()].find(([, r]) => r.levels);
+    V2_PLAN.set(pk, { ...pr, ...short });
+    V2_PLAN.set(`contour:${pk}`, { cutType: 'contour', cutDepth: 'model', stepDepth: 1.1, ...short });
+    app.modes.showMode('prepare');
+    for (const type of ['roughing', 'contour']) {
+      app.prepare.edit(storeOps().find((o) => o.type === type).id);
+      const notes = [...app.document.querySelectorAll('.cut-note div')].map((d) => d.textContent);
+      app.prepare.cancel();
+      check(`E: a ${type} 14 mm deep with an 8 mm cutting length notes it`, notes.includes('This cut goes 14 mm deep, deeper than the 8 mm cutting length of BN 1/8.'), JSON.stringify(notes));
+    }
+    app.modes.showMode('design');
+  }
+
+  // ── F. MY BITS: the type changed after the operations picked the bit (the owner's case) ──
+  {
+    const doc = app.document, q = (s) => doc.querySelector(s);
+    const pressEl = (s) => { const e = q(s); assert.ok(e, s + ' not found'); app.press(e); };
+    saveBits(DEFAULT_BITS.map((x) => ({ ...x })));
+    clear(); poly('S', [[0, 0], [30, 0], [30, 30], [0, 30]]);
+    plan([['S', { cutType: 'pocket', cutDepth: 3, cutterShape: 'endmill', toolDia: 3.175 }]]);
+    app.modes.showMode('prepare');
+    const opId = storeOps().find((o) => o.type === 'pocket').id;
+    app.prepare.edit(opId);
+    pressEl('.cut-bit-trigger'); pressEl('.cut-bit-opt[data-bit="em-1-8in"]');
+    app.prepare.ok();
+    const win = createToolTableWindow({ doc });
+    if (!win.dialog.isConnected) doc.body.append(win.dialog);
+    win.open();
+    app.press(win.dialog.querySelector('.tt-row[data-bit="em-1-8in"] .tt-edit'));
+    app.press(win.dialog.querySelector('.tt-type[data-type="ballnose"]'));
+    win.dialog.querySelector('.tt-save').form.dispatchEvent(new app.window.Event('submit', { cancelable: true, bubbles: true }));
+    win.close();
+    const table = loadBits().find((x) => x.id === 'em-1-8in');
+    const rec = storeOps().find((o) => o.id === opId).settings;
+    app.prepare.edit(opId);
+    const card = `Bit "${q('.cut-bit-cur').textContent}", Cutter shape "${q('.cut-shape-cur').textContent}"`;
+    app.prepare.cancel();
+    check('F: My bits saved the new type, the name kept', table.type === 'ballnose' && table.name === '1/8 in end mill', JSON.stringify(table));
+    check('BUG-730 F: an operation follows its bit when the bit TYPE is changed in My bits', rec.cutterShape === table.type || /changed|update/i.test(card), `the table bit ${table.id} is a ${table.type}; the operation's record says ${rec.cutterShape}; its card: ${card}`);
+    saveBits(DEFAULT_BITS.map((x) => ({ ...x })));
+  }
+
+  // ── G. A SHAPED BIT CUT TO THE BOARD's THICKNESS: what reaches the bottom face is the bit's tip, not its full width ──
+  for (const name of ['vbit90', 'ballnose']) {
+    const b = BITS[name];
+    clear(); poly('S', [[0, 0], [30, 0], [30, 30], [0, 30]]);
+    const T = resolveStock(st).stock.thickness;
+    const rel = wood(plan([['S', { ...b, cutType: 'exterior', cutDepth: T }]]));
+    const sec = section(rel, -b.toolDia - 0.5, 0.5);
+    const atBottom = sec.filter(([, d]) => d >= T - 1e-9).length * 0.02; // the width cut all the way through
+    const p = profileOf(b, T), real = b.cutterShape === 'vbit' ? b.tipWidth : 0; // at the bottom face: the V's flat tip / the ball's lowest point
+    check(`BUG-735 G: a shaped bit cut to the board's thickness (${name})`, atBottom <= real + 0.1 && rel.levels.length > 1, `${name} to ${f3(T)} mm: cut through over ${f3(atBottom)} mm (the bit's tip: ${f3(real)} mm, its xMax at the surface ${f3(p.xMax)}); ${rel.levels.length} level(s)`);
+  }
+} finally {
+  V2_PLAN.clear();
+  saveBits(DEFAULT_BITS.map((x) => ({ ...x })));
+  await app.close();
+}
+for (const k of Object.keys(KNOWN)) if (!seen.has(k)) fail(`KNOWN entry '${k}' matches no check, delete or rename it`);
+console.log(`bit-sim-1079-node: ${checks} checks, ${failures} failure(s), ${Object.keys(KNOWN).length} KNOWN findings pinned, ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+if (failures) process.exit(1);

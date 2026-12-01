@@ -4356,6 +4356,35 @@ An archive of bugs reported by the owner and bugs found by the advisor or worker
 - **Family:** `toolpath-geometry`
 - **History:** found in task `1076` (owner 2026-11-30: "make more tests with roughing and contour, find bugs, send me screenshots of sim"); first read as a conflict of two order rules, then traced to the area assignment (probe-islands.mjs, Smoothing 0 vs 0.05).
 
+### BUG-710
+- **Date / turn:** 2026-11-30 (task `1077`; found, not fixed: advisor ruling, log only)
+- **Reported by:** task `1077` follow-up (`.evidence/1077/nested-2d.mjs`, `.evidence/1077/nested-2d.txt`; screenshots `.evidence/1077/export2d-nested-shallow-first.png` vs `export2d-nested-deepest-first.png`)
+- **App(s) & host:** Shaper (the Export step's 2D view)
+- **Report:** a dome STL, Roughing Nested, Step 4 mm, Order Deepest first: the Export 2D view shows ONE light-grey annulus (the 4 mm pocket's shade) instead of the 4 / 8 / 12 / 16 / 20 mm rings; the element on top along the centre line is the 4 mm pocket everywhere (`["4.000 mm" x7, null x11, "4.000 mm" x7]`), with Shallow first it is `20, 20, 20, 16, 8, 4, 4 ... 4, 4, 8, 16, 20, 20, 20`. A tap there can pick only the 4 mm pocket.
+- **What was wrong:** the 2D view paints the file's elements in file order; Nested's pockets nest (each shallower pocket holds every deeper one), so with Deepest first the last-written, shallowest pocket's opaque shade covers all the deeper ones.
+- **Cause:** `apps/shaper/src/export-preview.js` mounts the copy in file order and gives each pocket an opaque depth shade (`pocketShades`); only OUTSIDE elements are re-stacked for display (TASK 743: deepest at the back), pockets are not. The written SVG itself is not visibly different: every pocket is `fill="#7F7F7F"` with no stroke, so a plain viewer shows the same grey union in both orders (`.evidence/1077/nested-shallow-first.svg`, `nested-deepest-first.svg`). What the Origin's screen shows for overlapping same-grey pockets, and whether a later fill blocks picking an earlier one there, is not measured.
+- **Fix (proposed, not made):** display only, on the mounted copy, in the one place TASK 743 already re-stacks: the stepped pockets (`it.step`) also painted shallowest at the back, deeper in front (sorted by depth), so every level shows whatever the file order; `items` (file order) stays what the list and picks read.
+- **Task id(s):** `1077` (found)
+- **Fix merge sha:** open
+- **Guarding test file(s):** none yet
+- **Status:** open
+- **Family:** `export-svg`
+- **History:** found in task `1077` (advisor asked for the proof).
+
+### BUG-711
+- **Date / turn:** 2026-11-30 (task `1077`; found, not fixed)
+- **Reported by:** task `1077`'s evidence run (`.evidence/1077/nested-2d.mjs`, `.evidence/1077/nested-2d.txt`)
+- **App(s) & host:** Shaper (the cut card), desktop, real mouse (CDP)
+- **Report:** the Roughing card open, Step depth typed 4 + Enter, then (2 s later) one press on Layout's Nested: nothing changes (`after 1st press: [["terraces","cut-preset is-active"],["nested","cut-preset"]] focus=sk-has-footer`); a second press sets Nested. Reproduced in 3 runs. The same card's Order presets took the first press after a Preview press (rough-order-1077-live).
+- **What was wrong:** the first press on a choice after typing a value and Enter is lost.
+- **Cause:** not investigated (the press's target may be re-rendered between press and release).
+- **Task id(s):** `1077` (found)
+- **Fix merge sha:** open
+- **Guarding test file(s):** none yet
+- **Status:** open
+- **Family:** `ui-input`
+- **History:** found in task `1077`.
+
 ---
 
 ## Family index
@@ -4365,7 +4394,7 @@ Entries in each family are listed in chronological date order (`MM-DD`, oldest f
 | Family | Timeline (oldest first) |
 |---|---|
 | `build-deploy` | BUG-062 (11-21) |
-| `export-svg` | BUG-300 (11-27), BUG-301 (11-27), BUG-022 (11-16), BUG-025 (11-16), BUG-034 (11-16), BUG-035 (11-17), BUG-043 (11-18), BUG-049 (11-19), BUG-371 (11-27), BUG-376 (11-27), BUG-401 (11-27), BUG-402 (11-27), BUG-420 (11-27, open), BUG-421 (11-27) |
+| `export-svg` | BUG-300 (11-27), BUG-301 (11-27), BUG-022 (11-16), BUG-025 (11-16), BUG-034 (11-16), BUG-035 (11-17), BUG-043 (11-18), BUG-049 (11-19), BUG-371 (11-27), BUG-376 (11-27), BUG-401 (11-27), BUG-402 (11-27), BUG-420 (11-27, open), BUG-421 (11-27), BUG-710 (11-30, open) |
 | `flaky-test` | BUG-004 (11-15), BUG-011 (11-15), BUG-016 (11-15), BUG-047 (11-19), BUG-052 (11-19), BUG-068 (11-22), BUG-069 (11-23), BUG-087 (11-25) |
 | `fusion-frame` | BUG-024 (11-16), BUG-048 (11-19), BUG-064 (11-21), BUG-071 (11-23), BUG-077 (11-23), BUG-084 (11-25), BUG-085 (11-25), BUG-086 (11-25), BUG-089 (11-25), BUG-173 (11-26) |
 | `layout-overlap` | BUG-006 (11-15), BUG-007 (11-15), BUG-017 (11-15), BUG-019 (11-16), BUG-020 (11-16), BUG-028 (11-16), BUG-030 (11-16), BUG-031 (11-16), BUG-040 (11-18), BUG-041 (11-18), BUG-055 (11-20), BUG-057 (11-20), BUG-070 (11-20), BUG-078 (11-23), BUG-083 (11-24), BUG-224 (11-26), BUG-226 (11-26) |
@@ -4379,7 +4408,7 @@ Entries in each family are listed in chronological date order (`MM-DD`, oldest f
 | `sync` | BUG-001 (11-14), BUG-002 (11-14), BUG-012 (11-15), BUG-013 (11-15), BUG-036 (11-17), BUG-038 (11-17), BUG-065 (11-21), BUG-081 (11-24), BUG-082 (11-24) |
 | `tool-bypasses-constraint-manager` | BUG-074 (11-23) |
 | `toolpath-geometry` | BUG-032 (11-16), BUG-033 (11-16), BUG-044 (11-18), BUG-051 (11-19), BUG-054 (11-20), BUG-056 (11-20), BUG-061 (11-20), BUG-066 (11-21), BUG-067 (11-22), BUG-374 (11-27, open), BUG-400 (11-27), BUG-690 (11-30, open), BUG-691 (11-30, open), BUG-694 (11-30, open), BUG-695 (11-30, open), BUG-696 (11-30, open) |
-| `ui-input` | BUG-003 (11-14), BUG-009 (11-15), BUG-010 (11-15), BUG-021 (11-16), BUG-027 (11-16), BUG-042 (11-18), BUG-045 (11-18), BUG-053 (11-20), BUG-093 (11-26), BUG-097 (11-26), BUG-100 (11-26), BUG-101 (11-26), BUG-102 (11-26), BUG-103 (11-26), BUG-104 (11-26), BUG-105 (11-26), BUG-110 (11-26), BUG-111 (11-26), BUG-112 (11-26), BUG-113 (11-26), BUG-115 (11-26), BUG-124 (11-26), BUG-125 (11-26), BUG-135 (11-26), BUG-140 (11-26), BUG-141 (11-26), BUG-142 (11-26), BUG-143 (11-26), BUG-144 (11-26), BUG-145 (11-26), BUG-147 (11-26), BUG-150 (11-26), BUG-151 (11-26), BUG-153 (11-26), BUG-161 (11-26), BUG-172 (11-26), BUG-174 (11-26), BUG-180 (11-26), BUG-182 (11-26), BUG-190 (11-26), BUG-194 (11-26), BUG-199 (11-26), BUG-200 (11-26), BUG-211 (11-27), BUG-214 (11-27), BUG-215 (11-27, open), BUG-216 (11-27, open), BUG-220 (11-26), BUG-221 (11-26), BUG-222 (11-26), BUG-223 (11-26), BUG-228 (11-26), BUG-307 (11-27), BUG-310 (11-27), BUG-312 (11-27), BUG-313 (11-27), BUG-314 (11-27), BUG-315 (11-27), BUG-316 (11-27), BUG-318 (11-27), BUG-319 (11-27), BUG-320 (11-27), BUG-321 (11-27), BUG-322 (11-27), BUG-323 (11-27), BUG-324 (11-27), BUG-325 (11-27), BUG-326 (11-27), BUG-327 (11-27), BUG-328 (11-27), BUG-329 (11-27), BUG-330 (11-27), BUG-331 (11-27), BUG-332 (11-27), BUG-333 (11-27), BUG-340 (11-27), BUG-351 (11-27), BUG-361 (11-27), BUG-370 (11-27), BUG-382 (11-27), BUG-390 (11-27), BUG-391 (11-27), BUG-392 (11-27), BUG-410 (11-27), BUG-430 (11-27), BUG-432 (11-27), BUG-434 (11-27), BUG-452 (11-27), BUG-441 (11-27), BUG-480 (11-28), BUG-520 (11-28), BUG-521 (11-28), BUG-522 (11-28), BUG-524 (11-28), BUG-525 (11-28), BUG-526 (11-28), BUG-560 (11-29), BUG-610 (11-29) |
+| `ui-input` | BUG-003 (11-14), BUG-009 (11-15), BUG-010 (11-15), BUG-021 (11-16), BUG-027 (11-16), BUG-042 (11-18), BUG-045 (11-18), BUG-053 (11-20), BUG-093 (11-26), BUG-097 (11-26), BUG-100 (11-26), BUG-101 (11-26), BUG-102 (11-26), BUG-103 (11-26), BUG-104 (11-26), BUG-105 (11-26), BUG-110 (11-26), BUG-111 (11-26), BUG-112 (11-26), BUG-113 (11-26), BUG-115 (11-26), BUG-124 (11-26), BUG-125 (11-26), BUG-135 (11-26), BUG-140 (11-26), BUG-141 (11-26), BUG-142 (11-26), BUG-143 (11-26), BUG-144 (11-26), BUG-145 (11-26), BUG-147 (11-26), BUG-150 (11-26), BUG-151 (11-26), BUG-153 (11-26), BUG-161 (11-26), BUG-172 (11-26), BUG-174 (11-26), BUG-180 (11-26), BUG-182 (11-26), BUG-190 (11-26), BUG-194 (11-26), BUG-199 (11-26), BUG-200 (11-26), BUG-211 (11-27), BUG-214 (11-27), BUG-215 (11-27, open), BUG-216 (11-27, open), BUG-220 (11-26), BUG-221 (11-26), BUG-222 (11-26), BUG-223 (11-26), BUG-228 (11-26), BUG-307 (11-27), BUG-310 (11-27), BUG-312 (11-27), BUG-313 (11-27), BUG-314 (11-27), BUG-315 (11-27), BUG-316 (11-27), BUG-318 (11-27), BUG-319 (11-27), BUG-320 (11-27), BUG-321 (11-27), BUG-322 (11-27), BUG-323 (11-27), BUG-324 (11-27), BUG-325 (11-27), BUG-326 (11-27), BUG-327 (11-27), BUG-328 (11-27), BUG-329 (11-27), BUG-330 (11-27), BUG-331 (11-27), BUG-332 (11-27), BUG-333 (11-27), BUG-340 (11-27), BUG-351 (11-27), BUG-361 (11-27), BUG-370 (11-27), BUG-382 (11-27), BUG-390 (11-27), BUG-391 (11-27), BUG-392 (11-27), BUG-410 (11-27), BUG-430 (11-27), BUG-432 (11-27), BUG-434 (11-27), BUG-452 (11-27), BUG-441 (11-27), BUG-480 (11-28), BUG-520 (11-28), BUG-521 (11-28), BUG-522 (11-28), BUG-524 (11-28), BUG-525 (11-28), BUG-526 (11-28), BUG-560 (11-29), BUG-610 (11-29), BUG-711 (11-30 |
 | `import-svg` | BUG-302 (11-27), BUG-303 (11-27), BUG-304 (11-27) |
 | `units` | BUG-026 (11-16), BUG-029 (11-16), BUG-037 (11-17), BUG-039 (11-17), BUG-181 (11-26) |
 

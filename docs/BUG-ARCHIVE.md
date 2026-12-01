@@ -4303,32 +4303,34 @@ An archive of bugs reported by the owner and bugs found by the advisor or worker
 - **History:** found in task `1076` (owner 2026-11-30: "make more tests with roughing and contour, find bugs, send me screenshots of sim") -> fixed in task `1083` (owner 2026-11-30: "yes fix").
 
 ### BUG-693
-- **Date / turn:** 2026-11-30 (task `1076`; found, not fixed)
+- **Date / turn:** 2026-11-30 (task `1076`; found) -> fixed in task `1083`
 - **Reported by:** task `1076` (Roughing / Contour bug hunt)
 - **App(s) & host:** Shaper (Export simulation label of Roughing / Contour levels)
 - **Report:** `tests/rough-contour-hunt-1076-node.test.js`: the dome, Roughing Terraces, allowance 0.5: 19 levels written, labelled `of 20` (level 19 has no path); the dome with Top 3 / Bottom 10 / Floor allowance 0.5: Roughing 7 levels labelled `4/10 .. 10/10`, Contour 26 labelled `13/38 .. 38/38`; the Fusion slope `x2-outline-chamfer-top-bottom` Contour (Walls: Sloped only): 7 levels labelled `of 8`. Live: `tests/rough-contour-sim-1076-dome-live.test.js` reads the label going `level 18 of 20` -> `level 20 of 20`; `.evidence/1076/dome-roughing-label-bug693.png`.
 - **What was wrong:** The simulation's `level k of N` (the preview copy's `data-step`) numbers levels the file does not have: a level with no path, the levels a Top height drops and the own-wall level Sloped only drops all still count in N (and k skips them).
 - **Cause:** `packages/core/stepped-cut.js` deriveLevelsCutsTo (lines 1011 / 1015: `count: T.steps.length` / `R.steps.length`, `index: p.level`) numbers the levels before deriveLevelsCuts (line 990) drops the band's top levels and ownWallSkipped (997-1002) the own wall; levelsRoughing's steps (844) keep a level whose pieces were all filtered.
-- **Task id(s):** `1076` (found; tests and evidence only, no fix)
-- **Fix merge sha:** open
-- **Guarding test file(s):** `tests/rough-contour-hunt-1076-node.test.js` (pinned KNOWN: fails today; the test fails loudly when it passes)
-- **Status:** open
+- **Fix:** `packages/core/stepped-cut.js` deriveLevelsCuts: ONE numbering, `numberWrittenLevels`, after every rule that drops a level (the heights' top, Sloped only's own wall, the bit room of BUG-694, a level whose pieces were all filtered): N = the distinct levels the cuts write, k = the level's rank among them, shallow to deep; the exporter's `data-step` (`#core/shaper-export.js`, the only reader of `terrace.index` / `count`) reads it unchanged. After (`tests/rough-contour-hunt-1076-node.test.js`, verbatim): `dome roughing terraces: g labels number the file's levels  19 levels written, labelled of 19`; `dome heights 3..10: ...  7 levels written, labelled of 7; 26 levels written, labelled of 26`; `x2 slope contour (Sloped only): ...  7 levels written, labelled of 7`. The downloaded file is unchanged by it (only the preview copy's labels: `.evidence/1083/md5-exports.mjs`, the dome's file md5 the same).
+- **Task id(s):** `1076` (found), `1083` (fixed)
+- **Fix merge sha:** pending (branch `agents/rough-fix-1083`)
+- **Guarding test file(s):** `tests/rough-contour-hunt-1076-node.test.js` (`dome roughing terraces`, `dome heights 3..10`, `x2 slope contour (Sloped only)`: `g labels number the file's levels`, passing rows since task 1083); `tests/rough-contour-sim-1076-dome-live.test.js` (the label read live)
+- **Status:** fixed
 - **Family:** `notice-wording`
-- **History:** found in task `1076` (owner 2026-11-30: "make more tests with roughing and contour, find bugs, send me screenshots of sim").
+- **History:** found in task `1076` (owner 2026-11-30: "make more tests with roughing and contour, find bugs, send me screenshots of sim") -> fixed in task `1083` (owner 2026-11-30: "yes fix").
 
 ### BUG-694
-- **Date / turn:** 2026-11-30 (task `1076`; found, not fixed)
+- **Date / turn:** 2026-11-30 (task `1076`; found) -> fixed in task `1083`
 - **Reported by:** task `1076` (Roughing / Contour bug hunt)
 - **App(s) & host:** Shaper (Roughing / Contour, a part with levels)
 - **Report:** `tests/rough-contour-hunt-1076-node.test.js` `bit room`: the terrain: Roughing Nested 3 of 26 elements and the Contour 2 of 218 leave the bit no room (no centre path); the owner's panel (task 1076 evidence run, untracked `.evidence/1076/probe-order.mjs panel`): Terraces 36 of 57, Nested 15 of 33, Contour 44 of 226.
 - **What was wrong:** Roughing writes pocket elements narrower than the bit (a valley piece of R_k) and the Contour writes Inside passes round holes smaller than the bit: elements in the file the Origin cannot cut.
 - **Cause:** `packages/core/stepped-cut.js` levelsRoughing (line 830: a piece is dropped only as a sliver or as thinner than the 0.1 mm drawing tolerance) and levelsContour (873-879: every loop is a path), by reading.
-- **Task id(s):** `1076` (found; tests and evidence only, no fix)
-- **Fix merge sha:** open
-- **Guarding test file(s):** `tests/rough-contour-hunt-1076-node.test.js` (pinned KNOWN: fails today; the test fails loudly when it passes)
-- **Status:** open
+- **Fix:** `packages/core/stepped-cut.js` THE BIT ROOM rule, declared once: `bitHasRoom(cut)` = the element's centre path (`centers`: the element kept back by the bit radius + the Origin's offset, a pocket's automatic + the user's, a contour pass's offset) is not empty (no bit: nothing to measure); deriveLevelsCuts applies it to every Roughing / Contour element made from levels (path 1), where they are written, before the numbering (BUG-693). Terraces' Min terrace width stays the user's own rule (levelsRoughing). The Contour's element is filtered by its own `centers`, so task `1082`'s Contour placement (levelContourCut) is read by the same rule, not a copy. Each element's centre geometry is made once per source and keep-back (`centresOnce`: the rule reads it on every derivation, an export too; without it a terrain Roughing's deriveCuts went 0.5 -> 139.5 ms, `.evidence/1083/bench-room.mjs`). After: the terrain Terraces 0 of 67, Nested 0 of 23, Contour 0 of 216 roomless (`tests/rough-contour-hunt-1076-b-node.test.js`); the owner's panel (`.evidence/1083/probe-order-panel-before.txt` / `-after.txt`): Terraces 57 elements (36 roomless) -> 21 (0), Nested 33 (15) -> 18 (0), Contour 226 (44) -> 182 (0); the wood cut is the same (a roomless element cuts nothing: the panel's and the terrain's Terraces-vs-Nested wood 20.7 / 26.4 mm² before, 20.2 / 26.3 after, every missed-band check of the hunt passing). Path 2 / 3 (a slope's stepped engine, a drawn region) carry no centre path in their cuts (the profile model's footprint): not covered here.
+- **Task id(s):** `1076` (found), `1083` (fixed)
+- **Fix merge sha:** pending (branch `agents/rough-fix-1083`)
+- **Guarding test file(s):** `tests/rough-contour-hunt-1076-b-node.test.js` (`wave roughing terraces`, `terrain roughing terraces`, `terrain roughing nested`, `terrain contour`: `bit room (every element)`, passing rows since task 1083)
+- **Status:** fixed
 - **Family:** `toolpath-geometry`
-- **History:** found in task `1076` (owner 2026-11-30: "make more tests with roughing and contour, find bugs, send me screenshots of sim").
+- **History:** found in task `1076` (owner 2026-11-30: "make more tests with roughing and contour, find bugs, send me screenshots of sim") -> fixed in task `1083` (owner 2026-11-30: "yes fix").
 
 ### BUG-695
 - **Date / turn:** 2026-11-30 (task `1076`; found, not fixed)
@@ -4371,7 +4373,7 @@ Entries in each family are listed in chronological date order (`MM-DD`, oldest f
 | `flaky-test` | BUG-004 (11-15), BUG-011 (11-15), BUG-016 (11-15), BUG-047 (11-19), BUG-052 (11-19), BUG-068 (11-22), BUG-069 (11-23), BUG-087 (11-25) |
 | `fusion-frame` | BUG-024 (11-16), BUG-048 (11-19), BUG-064 (11-21), BUG-071 (11-23), BUG-077 (11-23), BUG-084 (11-25), BUG-085 (11-25), BUG-086 (11-25), BUG-089 (11-25), BUG-173 (11-26) |
 | `layout-overlap` | BUG-006 (11-15), BUG-007 (11-15), BUG-017 (11-15), BUG-019 (11-16), BUG-020 (11-16), BUG-028 (11-16), BUG-030 (11-16), BUG-031 (11-16), BUG-040 (11-18), BUG-041 (11-18), BUG-055 (11-20), BUG-057 (11-20), BUG-070 (11-20), BUG-078 (11-23), BUG-083 (11-24), BUG-224 (11-26), BUG-226 (11-26) |
-| `notice-wording` | BUG-079 (11-24), BUG-090 (11-25), BUG-114 (11-26), BUG-227 (11-26), BUG-317 (11-27), BUG-693 (11-30, open) |
+| `notice-wording` | BUG-079 (11-24), BUG-090 (11-25), BUG-114 (11-26), BUG-227 (11-26), BUG-317 (11-27), BUG-693 (11-30) |
 | `snap-not-applied` | BUG-073 (11-23), BUG-075 (11-23), BUG-136 (11-26, open), BUG-137 (11-26), BUG-138 (11-26), BUG-183 (11-26), BUG-193 (11-26), BUG-210 (11-27), BUG-212 (11-27), BUG-213 (11-27), BUG-311 (11-27), BUG-350 (11-27), BUG-352 (11-27), BUG-360 (11-27) |
 | `solver` | BUG-005 (11-15), BUG-008 (11-15), BUG-018 (11-15), BUG-046 (11-18), BUG-059 (11-20), BUG-060 (11-20), BUG-076 (11-23), BUG-091 (11-26), BUG-092 (11-26), BUG-094 (11-26), BUG-095 (11-26), BUG-096 (11-26), BUG-098 (11-26), BUG-099 (11-26), BUG-120 (11-26), BUG-121 (11-26), BUG-122 (11-26), BUG-123 (11-26), BUG-126 (11-26), BUG-134 (11-26), BUG-146 (11-26), BUG-152 (11-26), BUG-154 (11-26), BUG-160 (11-26), BUG-170 (11-26), BUG-171 (11-26), BUG-191 (11-26), BUG-192 (11-26), BUG-195 (11-26), BUG-196 (11-26), BUG-197 (11-26), BUG-198 (11-26), BUG-201 (11-26), BUG-373 (11-27), BUG-375 (11-27), BUG-380 (11-27), BUG-381 (11-27), BUG-383 (11-27), BUG-411 (11-27), BUG-431 (11-27), BUG-433 (11-27), BUG-450 (11-27), BUG-451 (11-27), BUG-440 (11-27, open), BUG-460 (11-27), BUG-461 (11-27), BUG-462 (11-27), BUG-470 (11-28), BUG-471 (11-28), BUG-490 (11-28), BUG-491 (11-28, open), BUG-492 (11-28, open), BUG-611 (11-29), BUG-650 (11-29), BUG-651 (11-29, open) |
 | `dimension-display` | BUG-130 (11-26), BUG-131 (11-26), BUG-132 (11-26), BUG-133 (11-26), BUG-225 (11-26) |
@@ -4380,7 +4382,7 @@ Entries in each family are listed in chronological date order (`MM-DD`, oldest f
 | `storage-lifecycle` | BUG-305 (11-27), BUG-306 (11-27), BUG-014 (11-15), BUG-015 (11-15), BUG-023 (11-16), BUG-372 (11-27), BUG-523 (11-28), BUG-640 (11-29) |
 | `sync` | BUG-001 (11-14), BUG-002 (11-14), BUG-012 (11-15), BUG-013 (11-15), BUG-036 (11-17), BUG-038 (11-17), BUG-065 (11-21), BUG-081 (11-24), BUG-082 (11-24) |
 | `tool-bypasses-constraint-manager` | BUG-074 (11-23) |
-| `toolpath-geometry` | BUG-032 (11-16), BUG-033 (11-16), BUG-044 (11-18), BUG-051 (11-19), BUG-054 (11-20), BUG-056 (11-20), BUG-061 (11-20), BUG-066 (11-21), BUG-067 (11-22), BUG-374 (11-27, open), BUG-400 (11-27), BUG-690 (11-30, open), BUG-691 (11-30), BUG-694 (11-30, open), BUG-695 (11-30, open), BUG-696 (11-30, open) |
+| `toolpath-geometry` | BUG-032 (11-16), BUG-033 (11-16), BUG-044 (11-18), BUG-051 (11-19), BUG-054 (11-20), BUG-056 (11-20), BUG-061 (11-20), BUG-066 (11-21), BUG-067 (11-22), BUG-374 (11-27, open), BUG-400 (11-27), BUG-690 (11-30, open), BUG-691 (11-30), BUG-694 (11-30), BUG-695 (11-30, open), BUG-696 (11-30, open) |
 | `ui-input` | BUG-003 (11-14), BUG-009 (11-15), BUG-010 (11-15), BUG-021 (11-16), BUG-027 (11-16), BUG-042 (11-18), BUG-045 (11-18), BUG-053 (11-20), BUG-093 (11-26), BUG-097 (11-26), BUG-100 (11-26), BUG-101 (11-26), BUG-102 (11-26), BUG-103 (11-26), BUG-104 (11-26), BUG-105 (11-26), BUG-110 (11-26), BUG-111 (11-26), BUG-112 (11-26), BUG-113 (11-26), BUG-115 (11-26), BUG-124 (11-26), BUG-125 (11-26), BUG-135 (11-26), BUG-140 (11-26), BUG-141 (11-26), BUG-142 (11-26), BUG-143 (11-26), BUG-144 (11-26), BUG-145 (11-26), BUG-147 (11-26), BUG-150 (11-26), BUG-151 (11-26), BUG-153 (11-26), BUG-161 (11-26), BUG-172 (11-26), BUG-174 (11-26), BUG-180 (11-26), BUG-182 (11-26), BUG-190 (11-26), BUG-194 (11-26), BUG-199 (11-26), BUG-200 (11-26), BUG-211 (11-27), BUG-214 (11-27), BUG-215 (11-27, open), BUG-216 (11-27, open), BUG-220 (11-26), BUG-221 (11-26), BUG-222 (11-26), BUG-223 (11-26), BUG-228 (11-26), BUG-307 (11-27), BUG-310 (11-27), BUG-312 (11-27), BUG-313 (11-27), BUG-314 (11-27), BUG-315 (11-27), BUG-316 (11-27), BUG-318 (11-27), BUG-319 (11-27), BUG-320 (11-27), BUG-321 (11-27), BUG-322 (11-27), BUG-323 (11-27), BUG-324 (11-27), BUG-325 (11-27), BUG-326 (11-27), BUG-327 (11-27), BUG-328 (11-27), BUG-329 (11-27), BUG-330 (11-27), BUG-331 (11-27), BUG-332 (11-27), BUG-333 (11-27), BUG-340 (11-27), BUG-351 (11-27), BUG-361 (11-27), BUG-370 (11-27), BUG-382 (11-27), BUG-390 (11-27), BUG-391 (11-27), BUG-392 (11-27), BUG-410 (11-27), BUG-430 (11-27), BUG-432 (11-27), BUG-434 (11-27), BUG-452 (11-27), BUG-441 (11-27), BUG-480 (11-28), BUG-520 (11-28), BUG-521 (11-28), BUG-522 (11-28), BUG-524 (11-28), BUG-525 (11-28), BUG-526 (11-28), BUG-560 (11-29), BUG-610 (11-29) |
 | `import-svg` | BUG-302 (11-27), BUG-303 (11-27), BUG-304 (11-27) |
 | `units` | BUG-026 (11-16), BUG-029 (11-16), BUG-037 (11-17), BUG-039 (11-17), BUG-181 (11-26) |

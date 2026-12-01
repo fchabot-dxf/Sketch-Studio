@@ -929,6 +929,16 @@ function smoothedSections(st, per, tol) {
 // comes from `centers` / `sweep`, #core/profile-model deriveCutFootprint: Clipper offsets, so a wavy part outline or an island narrower than the bit is
 // drawn too, where the simple-loop #core/polygon-offset returns nothing); `terrace` = its level { index, count, depth, label } as a stepped cut's ──
 const lazy = (o, name, make) => { let v; Object.defineProperty(o, name, { enumerable: true, configurable: true, get: () => (v === undefined ? (v = make()) : v) }); return o; };
+// TASK 1083: a level's element's CENTRE geometry (a pocket element's centre regions, a contour loop's centre rings), made ONCE per source and signed keep-back
+// (the bit radius + the Origin's offset): the bit room rule (bitHasRoom) reads every element's centre path on every derivation (an export too). The sources are a
+// memoised levels result's regions / loop polygons (levelsRoughing's paths, smoothedRoughing's, levelsContour's), never mutated; so is what is kept here.
+const CENTRES = new WeakMap(); // source -> Map(keep -> centre geometry)
+function centresOnce(source, keep, make) {
+  let byKeep = CENTRES.get(source);
+  if (!byKeep) { byKeep = new Map(); CENTRES.set(source, byKeep); }
+  if (!byKeep.has(keep)) byKeep.set(keep, make());
+  return byKeep.get(keep);
+}
 function levelPocketCut(reg, rec, terrace, smoothD = null) { // TASK 809: smoothD = the smoothed region's path (its rings' cubics), reg its sampled rings
   const outerPoly = ptsOf(reg.outer), holePolys = reg.holes.map(ptsOf);
   const d = smoothD || [outerPoly, ...holePolys].map(polyToPathD).join(' '); // Clipper winds a hole opposite to its outer (TASK 786's rule holds)
@@ -936,7 +946,7 @@ function levelPocketCut(reg, rec, terrace, smoothD = null) { // TASK 809: smooth
   const cut = { kind: 'profile', cutType: 'pocket', isCompound: true, isHole: false, outerPoly, holePolys, outerOffsetSide: -1, holeOffsetSide: 1,
     rec: { ...rec, cutType: 'pocket', cutDepth: terrace.depth }, d, geom: { tag: 'path', a: `d="${d}"` }, terrace };
   let centre = null;
-  const centreOf = () => centre || (centre = r > 0 ? offsetRegions([reg], -(r + margin), LEVELS.drawTolMm) : []);
+  const centreOf = () => centre || (centre = r > 0 ? centresOnce(reg, r + margin, () => offsetRegions([reg], -(r + margin), LEVELS.drawTolMm)) : []);
   const memo = new Map();
   lazy(cut, 'centers', () => centreOf().flatMap((g) => [g.outer, ...g.holes]).map((ring) => ({ points: ptsOf(ring), closed: true })));
   cut.sweep = (w) => { if (!memo.has(w)) memo.set(w, w > 0 ? offsetRegions(centreOf(), w, LEVELS.drawTolMm).flatMap((g) => [g.outer, ...g.holes]).map(ptsOf) : []); return memo.get(w); };
@@ -967,7 +977,7 @@ function levelContourCut(polygon, outer, rec, terrace, ring = null) { // TASK 80
   const cut = { kind: 'loop', polygon, cutType, offsetSide: side, isHole: !outer, isCompound: false, rec: { ...rec, cutType, cutDepth: terrace.depth },
     geom: { tag: 'path', a: `d="${ring && ring.segs ? ringPathD(ring.segs) : polyToPathD(polygon)}"` }, terrace };
   const memo = new Map();
-  lazy(cut, 'centers', () => (r > 0 ? offsetPolygonRound(polygon.map((p) => [p.x, p.y]), side * (r + off), LEVELS.drawTolMm).map((ring) => ({ points: ptsOf(reduceRing(ring, LEVELS.drawTolMm)), closed: true })) : []));
+  lazy(cut, 'centers', () => (r > 0 ? centresOnce(polygon, side * (r + off), () => offsetPolygonRound(polygon.map((p) => [p.x, p.y]), side * (r + off), LEVELS.drawTolMm).map((ring) => reduceRing(ring, LEVELS.drawTolMm))).map((ring) => ({ points: ptsOf(ring), closed: true })) : [])); // TASK 1083: made once (centresOnce)
   cut.sweep = (w) => { // the band the bit sweeps along its centre path (hold-part sweeper's rule, at the drawing tolerance)
     if (!memo.has(w)) memo.set(w, w > 0 ? sweepPaths(cut.centers.map((c) => ({ points: c.points.map((p) => [p.x, p.y]), closed: true })), w, LEVELS.drawTolMm).flatMap((g) => [g.outer, ...g.holes]).map(ptsOf) : []);
     return memo.get(w);
@@ -990,13 +1000,30 @@ function smoothedRoughing(R, tol) {
   return byTol.get(tol);
 }
 
+/** TASK 1083 (BUG-694): THE BIT ROOM rule of a Roughing / Contour element made from levels (path 1: levelPocketCut / levelContourCut; declared ONCE here, the
+ *  Contour's placement reads it through its cut's centre path): the element is written only if the bit's centre has room in it, i.e. its centre path `centers`
+ *  (the element kept back by the bit radius + the Origin's offset: a pocket's automatic offset + the user's, a contour pass's offset) is not empty. A piece narrower
+ *  than the bit (a Roughing valley, an Inside pass round a hole smaller than the bit) is a path the Origin cannot cut. No bit (toolDia 0): nothing to measure.
+ *  (Terraces' Min terrace width stays the user's own extra rule, levelsRoughing.) */
+export const bitHasRoom = (cut) => !(Number(cut.rec && cut.rec.toolDia) > 0) || cut.centers.length > 0;
+/** TASK 1083 (BUG-693): THE numbering of a Roughing's / Contour's levels, `level k of N` (`terrace.index` / `count`: the preview's data-step, #core/shaper-export):
+ *  the levels its cuts WRITE, shallow to deep, after every rule that drops one (the heights' top, Sloped only's own wall, the bit room, a level whose pieces were
+ *  all filtered). The cuts are the ones deriveLevelsCutsTo just made (never shared): their `terrace` is replaced. */
+function numberWrittenLevels(cuts) {
+  const written = [...new Set(cuts.filter((c) => c.terrace).map((c) => c.terrace.index))].sort((a, b) => a - b);
+  const rank = new Map(written.map((index, k) => [index, k]));
+  for (const c of cuts) if (c.terrace) c.terrace = { ...c.terrace, index: rank.get(c.terrace.index), count: written.length };
+  return cuts;
+}
 // deriveCuts for a record with `levelsOp` (header). The record carries `levels` and / or `slope` (a Contour: its part's, with `baseDepth` / `baseType`).
 // TASK 810: only the band of its heights (levelsBand): made down to the band's depth, the levels at or above its top dropped; an empty band cuts nothing.
+// TASK 1083: a level's element the bit has no room in is not written (bitHasRoom, path 1); the levels numbered as written (numberWrittenLevels).
 function deriveLevelsCuts(target, rec, state, loops, loopPolys, ownedLoops) {
   const band = levelsBand(rec, rec.levelsOp === 'contour' ? rec.baseDepth : rec.cutDepth);
   if (band.empty) return [];
   const cuts = deriveLevelsCutsTo(target, rec, band.depth, state, loops, loopPolys, ownedLoops);
-  return band.top > 0 ? cuts.filter((c) => cutLevelDepth(c) > band.top + Z_EPS) : cuts;
+  const inBand = band.top > 0 ? cuts.filter((c) => cutLevelDepth(c) > band.top + Z_EPS) : cuts;
+  return numberWrittenLevels(hasLevels(rec) ? inBand.filter(bitHasRoom) : inBand);
 }
 function deriveLevelsCutsTo(target, rec, depth, state, loops, loopPolys, ownedLoops) {
   const op = rec.levelsOp;

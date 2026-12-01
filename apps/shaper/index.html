@@ -580,6 +580,13 @@
     .cut-type-cur { text-transform: lowercase; }
     .cut-type-cur, .cut-shape-cur, .cut-clear-cur, .cut-bit-cur { flex: 1; text-align: left; }
     .cut-bit-cur { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* TASK 842: a long bit name stays on one line */
+    /* TASK 1085 (BUG-730): under the Bit row's menu, its copy differs from the bit in My bits: the words (its tooltip: hover / long press) and Update (the line's own
+       action, as the out-of-date line's Recalculate; 44 px tall on a touch screen) */
+    .cut-bit-changed { display: flex; align-items: center; gap: 8px; padding: 6px 12px 0; font-size: 12px; color: #93c5fd; }
+    .cut-bit-changed[hidden] { display: none; }
+    .cut-bit-changed-text { flex: 1; min-width: 0; }
+    .cut-bit-update { font: 600 12px system-ui, sans-serif; color: #fff; background: #2c65ff; border: 1px solid #4c9aff; border-radius: 6px; padding: 4px 10px; cursor: pointer; flex: 0 0 auto; }
+    @media (pointer: coarse) { .cut-bit-update { min-height: 44px; padding: 0 14px; font-size: 14px; } }
     .cut-caret { flex: 0 0 auto; color: var(--sk-prep-chip-text); transition: transform 0.12s; }
     .cut-type-trigger.is-open .cut-caret, .cut-shape-trigger.is-open .cut-caret, .cut-clear-trigger.is-open .cut-caret, .cut-bit-trigger.is-open .cut-caret { transform: rotate(180deg); }
     .cut-ic { width: 18px; height: 18px; flex: 0 0 auto; color: var(--sk-prep-chip-text); }
@@ -663,6 +670,8 @@
     @media (pointer: coarse) { .sk-wait-action { min-height: 44px; padding: 0 14px; font-size: 14px; } }
     .ops-text { display: flex; flex-direction: column; min-width: 0; gap: 1px; }
     .ops-stale { flex: 0 0 auto; display: flex; align-items: center; margin-left: auto; padding: 0 2px; } /* TASK S3: the out-of-date mark (op-list.js OUT_OF_DATE_SVG; its tooltip: hover / long press) */
+    .ops-bit-changed { flex: 0 0 auto; display: flex; align-items: center; margin-left: auto; padding: 0 2px; color: var(--sk-prep-chip-text); } /* TASK 1085: the changed-bit mark (op-list.js BIT_CHANGED_SVG; its tooltip: hover / long press) */
+    .ops-bit-changed + .ops-stale { margin-left: 0; }
     /* TASK S2: one line each (the full words are the row's tooltip): the selected row's actions appearing beside the text never change its height */
     .ops-name { font-size: 13px; font-weight: 600; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .ops-sub { font-size: 11px; line-height: 1.3; color: var(--sk-prep-unit); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -809,6 +818,10 @@
     .tt-template-name { color: #f3f4f6; font-size: 13px; }
     .tt-template-desc { color: #9ca3af; font-size: 11px; overflow-wrap: anywhere; }
     .tt-bit-note { font-size: 12px; color: #fbbf24; }
+    /* TASK 1085: the question after a changed bit was saved (in place of the list) */
+    .tt-copies { display: flex; flex-direction: column; gap: 10px; }
+    .tt-copies[hidden] { display: none; }
+    .tt-copies-text { margin: 0; color: #f3f4f6; font-size: 14px; line-height: 1.4; }
     .tt-form { display: flex; flex-direction: column; gap: 10px; }
     .tt-label { font-size: 12px; color: #9ca3af; }
     .tt-types { display: flex; flex-wrap: wrap; gap: 6px; }

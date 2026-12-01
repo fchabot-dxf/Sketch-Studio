@@ -1,0 +1,228 @@
+// tests/bit-copy-1085-live.test.js — TASK 1085 (BUG-730, the owner's case: "I changed the cutters to ballnose, I just didn't change the name") in the real Shaper page,
+// real mouse (DESKTOP 1280 x 800) then real touch (PHONE 390 x 844, tests/helpers/touch-gestures.js), mm:
+//   a dome STL (a relief: its Roughing) + a Contour of its outline (the operations toolbar); both pick "1/8 in end mill" in their card's Bit row; My bits (the toolbar's
+//   Tools button): that bit's type changed to ball nose, Save -> the question "2 operations in this design use this bit. Update them to the new settings?" ->
+//   Keep their copy: both list rows carry the changed-bit mark, both cards say "Changed in My bits" with Update, the copies are still end mills, the 3D Review as
+//   before -> the Contour card's Update: its Cutter shape row says ball nose, the line is gone, OK -> its row unmarked, the Roughing's still marked; the 3D Review's
+//   groove is rounded (the build's levels: the ball nose's terraces; the Contour's 3D items carry the ball nose).
+// No console error / page exception. Screenshots .evidence/1085/ (the question, the marks, the cards, the 3D kept vs updated).
+import assert from 'node:assert';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { launchBrowser, sleep } from './helpers/cdp-browser.js';
+import { touchGestures } from './helpers/touch-gestures.js';
+import { resetBufferLive } from './helpers/reset-buffer.js';
+import * as M from './helpers/stl-mesh.js';
+import { openOpLive, okLive } from './helpers/prepare-open-live.js';
+import { REVIEW_BUILT, REVIEW_BUILD } from './helpers/review-built.js';
+
+const EVIDENCE_DIR = path.resolve('.evidence/1085');
+fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sk-1085-'));
+const STL = path.join(tmp, 'dome.stl');
+fs.writeFileSync(STL, M.binaryStl(M.dome(14, 16, 48)));
+
+const cdp = await launchBrowser({ tag: '1085-bitcopy', width: 1280, height: 800, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+if (!cdp) { console.log('skipped: no headless Edge/Chrome binary installed'); process.exit(0); }
+const { port, send, once, ws, evalJs, waitFor, waitForApp, navigate, close } = cdp;
+const problems = [];
+ws.addEventListener('message', (e) => {
+  const m = JSON.parse(e.data);
+  if (m.method === 'Runtime.exceptionThrown') problems.push('exception: ' + JSON.stringify(m.params.exceptionDetails).slice(0, 400));
+  if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') problems.push('console.error: ' + JSON.stringify(m.params.args.map((a) => a.value ?? a.description)).slice(0, 400));
+});
+let touch = false, sfx = '';
+const shot = async (name, sels = null, scale = 1) => {
+  let clip = null;
+  if (sels) clip = await evalJs(`(() => { const rs = ${JSON.stringify([].concat(sels))}.map((q) => document.querySelector(q)).filter(Boolean).map((e) => e.getBoundingClientRect());
+    const x = Math.max(0, Math.min(...rs.map((r) => r.left)) - 8), y = Math.max(0, Math.min(...rs.map((r) => r.top)) - 8);
+    return { x, y, width: Math.min(innerWidth, Math.max(...rs.map((r) => r.right)) + 8) - x, height: Math.min(innerHeight, Math.max(...rs.map((r) => r.bottom)) + 8) - y, scale: ${scale} }; })()`);
+  const { data } = await send('Page.captureScreenshot', { format: 'png', ...(clip ? { clip } : {}) });
+  const file = path.join(EVIDENCE_DIR, `1085-${name}${sfx}.png`);
+  fs.writeFileSync(file, Buffer.from(data, 'base64'));
+  console.log('screenshot ' + file);
+};
+const press = async (x, y) => {
+  if (touch) { const finger = touchGestures(send, { id: 0 }); await finger.tap({ x, y }, 40); await sleep(350); return; }
+  await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: 'none', clickCount: 0 });
+  await send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1 });
+  await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', buttons: 0, clickCount: 1 });
+  await sleep(150);
+};
+const clickEl = async (sel) => {
+  await evalJs(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (e && e.scrollIntoView) e.scrollIntoView({ block: 'nearest' }); })()`);
+  const p = await evalJs(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; const r = e.getBoundingClientRect();
+    const x = Math.round(r.left + r.width / 2), y = Math.round(r.top + r.height / 2); const hit = document.elementFromPoint(x, y);
+    return { x, y, onTop: !!hit && (hit === e || e.contains(hit)) }; })()`);
+  assert.ok(p && p.onTop, `${sel} is on screen and not covered: ${JSON.stringify(p)}`);
+  await press(p.x, p.y);
+};
+const t = { evalJs, waitFor, clickEl };
+const opOf = (type) => evalJs(`import('/apps/shaper/src/operations-store.js').then((m) => m.storeOps().find((o) => o.type === ${JSON.stringify(type)}).id)`);
+const recOf = (id) => evalJs(`import('/apps/shaper/src/operations-store.js').then((m) => { const s = m.storeOps().find((o) => o.id === ${JSON.stringify(id)}).settings; return { bitId: s.bitId, bitName: s.bitName, cutterShape: s.cutterShape, toolDia: s.toolDia }; })`);
+const marks = () => evalJs(`[...document.querySelectorAll('#prepare-ops .ops-row')].map((r) => [r.dataset.id, !!r.querySelector('.ops-bit-changed')])`);
+const openStage = async (id) => { // desktop: the header's stage tab; a phone: the drawer's stage button
+  if (touch) { await clickEl('.sk-sidebar-chevron'); await waitFor(`document.querySelector('.sk-sidebar').classList.contains('open')`, 'the drawer opens'); await sleep(300); await clickEl(`.sk-sidebar-stage[data-tab="${id}"]`); }
+  else await clickEl(`.sk-header-tab[data-tab="${id}"]`);
+  await waitFor(`!document.getElementById('view-${id}').hidden`, `the ${id} stage`);
+};
+const openStl = async () => {
+  await evalJs('delete window.showOpenFilePicker');
+  await send('DOM.getDocument', { depth: 0 });
+  await send('Page.setInterceptFileChooserDialog', { enabled: true });
+  await clickEl(touch ? '.sk-sidebar-chevron' : '.sk-sidebar-btn');
+  await waitFor(`document.querySelector('.sk-sidebar').classList.contains('open')`, 'the drawer opens'); await sleep(300);
+  const chooser = once('Page.fileChooserOpened');
+  await clickEl('[data-action="open-stl"]');
+  const ch = await Promise.race([chooser, sleep(5000).then(() => null)]);
+  assert.ok(ch, 'the file chooser opened');
+  await send('DOM.setFileInputFiles', { files: [STL], backendNodeId: ch.backendNodeId });
+  await waitFor(`!document.getElementById('view-prepare').hidden && document.getElementById('prepare-notice').textContent.includes(': a relief, ')`, 'the import notice', 120000);
+  await waitFor(`document.getElementById('prepare-notice').hidden`, 'the import notice gone', 10000);
+};
+const pressOutline = async () => { // a press on the outline's edge (its top-most point on the canvas, away from the edges)
+  const p = await evalJs(`import('/tests/helpers/plan-v2.js').then((m) => { const k = [...m.V2_PLAN.entries()].find(([, r]) => r.levels)[0];
+    const { loops } = m.loopsWithPolygons(window.__designController.state); const l = loops.find((x) => 'loop:' + x.id === k);
+    const svg = document.getElementById('prepare-canvas'), CTM = svg.getScreenCTM();
+    for (const q of [...l.polygon].sort((a, b) => a.y - b.y)) { const pt = svg.createSVGPoint(); pt.x = q.x; pt.y = q.y; const s = pt.matrixTransform(CTM); const x = Math.round(s.x), y = Math.round(s.y);
+      const hit = document.elementFromPoint(x, y); if (hit && svg.contains(hit) && x > 60 && y > 60 && x < innerWidth - 60 && y < innerHeight - 60) return { x, y }; }
+    return null; })`);
+  assert.ok(p, 'a point of the outline on the canvas');
+  await press(p.x, p.y);
+  await waitFor(`!!document.querySelector('#prepare-ops .ops-row.is-picked')`, 'the outline selected');
+};
+const toolbarPick = async (id) => { // the operations toolbar's button (a phone: possibly in its section's dropdown)
+  if (await evalJs(`!document.getElementById('${id}').hidden`)) { await clickEl(`#${id}`); return; }
+  const sect = await evalJs(`document.getElementById('${id}').closest('.sk-ribbon-group').dataset.section`);
+  await clickEl(`#prepare-ribbon .sk-ribbon-group[data-section="${sect}"] button.sk-ribbon-group-label`);
+  await waitFor(`document.querySelector('.sk-ribbon-sect-menu').classList.contains('show')`, 'the section dropdown');
+  await clickEl(`.sk-ribbon-sect-item[data-id="${id}"]`);
+};
+const toolTab = async () => { if (await evalJs(`!!document.querySelector('.cut-tab[data-tab="tool"]') && !document.querySelector('.cut-tabs').hidden`)) await clickEl('.cut-tab[data-tab="tool"]'); };
+const pickBit = async (id) => {
+  await toolTab();
+  await clickEl('#prepare-panel .cut-bit-trigger');
+  await waitFor(`!document.querySelector('.cut-bit-pop').hidden`, 'the Bit menu');
+  await clickEl(`.cut-bit-opt[data-bit="${id}"]`);
+  await waitFor(`document.querySelector('.cut-bit-cur').textContent === '1/8 in end mill'`, 'the card names the picked bit');
+};
+const bitRow = () => evalJs(`({ bit: document.querySelector('.cut-bit-cur').textContent, shape: document.querySelector('.cut-shape-cur').textContent, changed: !document.querySelector('.cut-bit-changed').hidden, line: document.querySelector('.cut-bit-changed').textContent })`);
+const rowInView = async (sel) => { // the card's rows scrolled so the element `sel` ends at their bottom (the card's rows scroll in a short box on the desktop)
+  await evalJs(`(() => { const rows = document.querySelector('#prepare-panel .cut-rows'), e = rows.querySelector(${JSON.stringify(sel)}); rows.scrollTop += e.getBoundingClientRect().bottom - rows.getBoundingClientRect().bottom + 4; })()`);
+  await sleep(250);
+};
+const listOpen = async () => { if (await evalJs(`document.querySelector('#prepare-ops .ops-body').hidden`)) { await clickEl('#prepare-ops .ops-head'); await sleep(300); } };
+const listFold = async () => { if (touch && !await evalJs(`document.querySelector('#prepare-ops .ops-body').hidden`)) { await clickEl('#prepare-ops .ops-head'); await sleep(300); } };
+const review = async (what) => {
+  await openStage('review');
+  await waitFor(REVIEW_BUILT, what + ': the 3D built', 240000);
+  await sleep(800);
+  const b = await evalJs(REVIEW_BUILD);
+  const items = await evalJs(`Promise.all([import('/apps/shaper/src/cut-plan.js')]).then(([c]) => [...new Set(c.planReliefItems(window.__designController.state, { ticked: true }).map((it) => it.opId + ':' + it.shape.cutterShape))])`);
+  console.log(`${what}${sfx}: 3D levels ${b.levels}, triangles ${b.triangles}, items ${JSON.stringify(items)}`);
+  // the view Reset, then zoomed onto the dome (the board's centre; the wheel zooms toward the pointer), the same for both shots
+  await clickEl('#review-reset'); await sleep(400);
+  const c = await evalJs(`import('/apps/shaper/src/main.js').then((m) => { const v = m.currentReviewView(), b = v.inspect().box, r = document.getElementById('review-canvas-host').getBoundingClientRect();
+    const p = v.screenOf([(b.minX + b.maxX) / 2, 0, (b.minZ + b.maxZ) / 2]); return { x: Math.round(r.left + p.x), y: Math.round(r.top + p.y) }; })`);
+  await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: c.x, y: c.y, button: 'none', clickCount: 0 });
+  for (let i = 0; i < 16; i++) { await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: c.x, y: c.y, deltaX: 0, deltaY: -240 }); await sleep(120); }
+  await sleep(1000);
+  return { levels: b.levels, items };
+};
+
+async function phase(phone) {
+  touch = phone; sfx = phone ? '-phone' : '';
+  await resetBufferLive(cdp);
+  if (phone) {
+    await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+    await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+  }
+  await navigate(`http://127.0.0.1:${port}/apps/shaper/index.html`, 15000);
+  await waitForApp('design-canvas'); await sleep(700);
+  await evalJs(`import('/packages/core/settings-manager.js').then((m) => { m.default.set('DOC_UNIT', 'mm'); m.default.set('SHAPER_TOOL_TABLE', null, { persist: 'local' }); })`); // first use: the five inch end mills
+  await openStl();
+  // the Contour of the outline (the toolbar), then both operations pick 1/8 in end mill
+  await pressOutline();
+  await toolbarPick('op-type-contour');
+  await waitFor(`document.querySelector('.cut-type-cur').textContent === 'Contour' && !document.querySelector('#prepare-panel .cut-actions').hidden`, 'the new Contour, open', 60000);
+  await pickBit('em-1-8in');
+  await okLive(t);
+  const R = await opOf('roughing'), C = await opOf('contour');
+  await openOpLive(t, R);
+  await pickBit('em-1-8in');
+  await okLive(t);
+  assert.deepStrictEqual([await recOf(R), await recOf(C)], [{ bitId: 'em-1-8in', bitName: '1/8 in end mill', cutterShape: 'endmill', toolDia: 3.175 }, { bitId: 'em-1-8in', bitName: '1/8 in end mill', cutterShape: 'endmill', toolDia: 3.175 }], 'both picked the bit');
+  await listOpen();
+  assert.deepStrictEqual(await marks(), [[R, false], [C, false]], 'just picked: no row mark');
+  await listFold();
+  // My bits: the bit's TYPE -> ball nose, Save: the question
+  await toolbarPick('op-tool-table');
+  await waitFor(`document.getElementById('tool-table-modal').open`, 'My bits opens');
+  await clickEl('#tool-table-modal .tt-row[data-bit="em-1-8in"] .tt-edit');
+  await waitFor(`!document.querySelector('#tool-table-modal .tt-form').hidden`, 'the bit\'s form');
+  await clickEl('#tool-table-modal .tt-type[data-type="ballnose"]');
+  await clickEl('#tool-table-modal .tt-save');
+  await waitFor(`!document.querySelector('#tool-table-modal .tt-copies').hidden`, 'the question after the save');
+  const ask = await evalJs(`[...document.querySelectorAll('#tool-table-modal .tt-copies-text, #tool-table-modal .tt-copies button')].map((e) => e.textContent)`);
+  assert.deepStrictEqual(ask, ['2 operations in this design use this bit. Update them to the new settings?', 'Keep their copy', 'Update'], 'the question and its two answers');
+  assert.ok(await evalJs(`document.querySelector('#tool-table-modal .tt-list').hidden`), 'in place of the list');
+  await shot('question', '#tool-table-modal .tt-card', phone ? 2 : 1.5);
+  // KEEP their copy
+  await clickEl('#tool-table-modal .tt-copies-keep');
+  await waitFor(`!document.querySelector('#tool-table-modal .tt-list').hidden`, 'Keep: back to the list');
+  assert.ok(await evalJs(`document.querySelector('#tool-table-modal .tt-row[data-bit="em-1-8in"] .tt-row-size').textContent.startsWith('ball nose')`), 'My bits: the bit is a ball nose now');
+  await clickEl('#tool-table-modal .tt-close');
+  await waitFor(`!document.getElementById('tool-table-modal').open`, 'My bits closes');
+  assert.deepStrictEqual([(await recOf(R)).cutterShape, (await recOf(C)).cutterShape], ['endmill', 'endmill'], 'Keep: both copies unchanged');
+  await listOpen();
+  await waitFor(`document.querySelectorAll('#prepare-ops .ops-row .ops-bit-changed').length === 2`, 'both rows marked');
+  assert.deepStrictEqual(await marks(), [[R, true], [C, true]], 'both list rows carry the changed-bit mark');
+  assert.strictEqual(await evalJs(`document.querySelector('#prepare-ops .ops-bit-changed').dataset.hint`), 'bitChanged', 'the mark\'s tooltip: the card\'s words');
+  await shot('list-marks', '#prepare-ops', 2);
+  await listFold();
+  for (const [id, name] of [[R, 'roughing'], [C, 'contour']]) {
+    await openOpLive(t, id);
+    await toolTab();
+    assert.deepStrictEqual(await bitRow(), { bit: '1/8 in end mill', shape: 'end mill', changed: true, line: 'Changed in My bitsUpdate' }, `the ${name} card: Changed in My bits + Update`);
+    await rowInView('.cut-row[data-row="bit"]'); // the bit's name and its Changed line
+    await shot(`card-changed-${name}`, phone ? '#prepare-panel' : '#prepare-panel .cut-rows', 2);
+    if (id === R) { await clickEl('#prepare-panel .cut-cancel'); await sleep(300); }
+  }
+  const kept = await review('kept');
+  assert.ok(kept.items.every((x) => x.endsWith(':endmill')), 'kept: the 3D cuts with the end mill copies');
+  await shot('3d-kept', '#review-canvas-host', 1);
+  // the Contour card's UPDATE
+  await openStage('prepare');
+  await openOpLive(t, C);
+  await toolTab();
+  await clickEl('#prepare-panel .cut-bit-update');
+  await waitFor(`document.querySelector('.cut-shape-cur').textContent === 'ball nose'`, 'Update: the Cutter shape row says ball nose');
+  assert.deepStrictEqual(await bitRow(), { bit: '1/8 in end mill', shape: 'ball nose', changed: false, line: 'Changed in My bitsUpdate' }, 'Update: ball nose, the Changed line gone');
+  await rowInView('.cut-row[data-row="bit"]'); // no Changed line any more
+  await shot('card-updated-contour', phone ? '#prepare-panel' : '#prepare-panel .cut-rows', 2);
+  if (!phone) { await rowInView('.cut-row[data-row="cutterShape"]'); await shot('card-updated-contour-shape', '#prepare-panel .cut-rows', 2); } // its Cutter shape row (greyed: set by the bit)
+  await okLive(t);
+  assert.deepStrictEqual([(await recOf(R)).cutterShape, (await recOf(C)).cutterShape], ['endmill', 'ballnose'], 'only the Contour took the new copy');
+  await listOpen();
+  await waitFor(`document.querySelectorAll('#prepare-ops .ops-row .ops-bit-changed').length === 1`, 'one row marked');
+  assert.deepStrictEqual(await marks(), [[R, true], [C, false]], 'the Contour\'s row unmarked, the Roughing\'s still marked');
+  await shot('list-after-update', '#prepare-ops', 2);
+  await listFold();
+  const upd = await review('updated');
+  assert.ok(upd.items.includes(`${C}:ballnose`) && upd.items.includes(`${R}:endmill`), 'the 3D: the Contour cuts with the ball nose');
+  assert.ok(upd.levels > 4 * kept.levels, `the 3D groove is rounded: the ball nose's terraces (${kept.levels} -> ${upd.levels} levels)`);
+  await shot('3d-updated', '#review-canvas-host', 1);
+  console.log(`phase${sfx}: ok (3D levels kept ${kept.levels}, updated ${upd.levels})`);
+}
+
+try {
+  await phase(false);
+  await phase(true);
+  assert.deepStrictEqual(problems, [], 'no console error / page exception');
+  console.log('bit-copy-1085-live.test.js: ok');
+} finally {
+  await evalJs(`import('/packages/core/settings-manager.js').then((m) => m.default.set('SHAPER_TOOL_TABLE', null, { persist: 'local' }))`).catch((e) => console.warn('reset the table:', e.message));
+  await close();
+  fs.rmSync(tmp, { recursive: true, force: true });
+}

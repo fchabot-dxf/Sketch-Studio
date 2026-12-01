@@ -22,6 +22,7 @@ try {
   await clickEl('#sim-preview-sel');
   await waitFor(`import('/apps/shaper/src/main.js').then((m) => { const s = m.currentExportSim().inspect(); return s.active && s.total > 0; })`, 'the pocket run ready', 60000);
   // half way through the scribble (the run's scribble steps: the timeline the page plays, rebuilt here from the same modules and the same preview copy)
+  // task 1084 (merged in 1082): a scribble item carries its bit-centre path (toolPaths) and its bit, no rings; the grid carves the bit's width round it: carvedBox = that path's box grown by the bit radius
   const facts = await evalJs(`(async () => {
     const st = window.__designController.state;
     const ep = await import('/apps/shaper/src/export-payload.js'), pv = await import('/apps/shaper/src/export-preview.js'), tlm = await import('/apps/shaper/src/cut-timeline.js'), cp = await import('/apps/shaper/src/cut-plan.js');
@@ -37,7 +38,7 @@ try {
     const sched = tlm.reliefSchedule(tl, cp.planReliefItems(st, { ticked: true }));
     const carved = sched.filter((x) => x.time <= half && x.item.scribble);
     return { total: tl.total, half, passes: scr.length, played: played.length, playedBox: box(played.flatMap((x) => x.path)), carved: carved.length,
-      carvedBox: box(carved.flatMap((x) => x.item.footprints.flatMap((f) => f.rings.flat()))), depth: carved.length ? carved[0].item.cutDepth : null, pocketDepth: sched.find((x) => !x.item.scribble && x.item.cutType === 'pocket').item.cutDepth };
+      carvedBox: (() => { const c = box(carved.flatMap((x) => x.item.footprints.flatMap((f) => (f.toolPaths || []).flatMap((tp) => tp.points)))), r = carved.length ? carved[0].item.shape.toolDia / 2 : 0; return [c[0] - r, c[1] - r, c[2] + r, c[3] + r].map((v) => +v.toFixed(2)); })(), depth: carved.length ? carved[0].item.cutDepth : null, pocketDepth: sched.find((x) => !x.item.scribble && x.item.cutType === 'pocket').item.cutDepth };
   })()`);
   console.log('scribble half way:', JSON.stringify(facts));
   const run = await page.sim();

@@ -134,6 +134,11 @@ const phone = async (w, h) => {
   await clickEl('#prepare-panel .stl-head');
   const pB = await checkState(`${tag} B mesh open`, { ops: false, stl: true, card: false });
   assert.ok(pB.card, `${tag} B: the folded card still shows (its title)`);
+  // the folded title is whole (inside its card, inside the view), and the Mesh card's rows stay inside it (it scrolls them when the column is short: the phone turned)
+  const fit = await evalJs(`(() => { const R = (q) => { const r = document.querySelector(q).getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }; };
+    return { head: R('#prepare-panel .cut-op-headrow'), body: R('#prepare-panel .stl-body') }; })()`);
+  assert.ok(inside(fit.head, pB.card) && inside(fit.head, pB.view), `${tag} B: the folded card's title is whole: ${JSON.stringify(fit.head)} in ${JSON.stringify(pB.card)}`);
+  assert.ok(inside(fit.body, pB.stl), `${tag} B: the Mesh card's rows are inside it: ${JSON.stringify(fit.body)} in ${JSON.stringify(pB.stl)}`);
   assert.strictEqual(await evalJs(`document.querySelector('#prepare-panel .cut-op-title').textContent.startsWith('Roughing')`), true, `${tag} B: the folded card shows its title`);
   await shot(`after-${tag}-B-meshcard.png`);
   // C: the sheet opened: the Mesh card and the card fold

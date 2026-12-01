@@ -882,10 +882,21 @@ export function levelsContour(levels, { step, depth, smoothing = 0, cutter = nul
   const depths = depthList(s, D);
   const seeds = contourSeeds(st, depths, reach); // per level (shallow to deep) the region Y whose lines are written
   const loopsAt = tol > 0 ? smoothedLevels(seeds, tol, rho) : seeds.map((Y) => plainPasses(Y, rho));
+  // TASK 1082: a pass whose bit is narrower near its tip (a ball, a V ...) is placed differently at each level of a VERTICAL wall (a level within the cutter's
+  // height below the wall's top sees the wall shorter): such a pass is still the wall's, cut once at the deepest level: a loop whose material (every loop
+  // of the level's section of its side within the bit's reach of it, + the Smoothing) is all the next level's section's too is not cut here (the next
+  // level's pass of that wall reaches all of it: a cutter's radius never grows less with height, so the deeper pass keeps nearer the wall at every height)
+  const sec = depths.map((d) => sectionAt(st, Math.min(d, zMax))), reachMm = reach.r + Math.max(LEVELS.drawTolMm, tol);
+  const wallOnly = (l, k) => {
+    const M = regionLoops(st.cumulative[sec[k]]), N = regionLoops(st.cumulative[sec[k + 1]]);
+    if (M === N) return true; // one section read at both levels
+    const guarded = M.filter((m) => m.outer === l.outer && nearestPoints(m.polygon, l.polygon, reachMm));
+    return guarded.length > 0 && guarded.every((m) => N.some((q) => q.outer === m.outer && sameOutline(m.polygon, q.polygon)));
+  };
   const steps = [], items = [];
   depths.forEach((d, k) => {
     const next = k + 1 < depths.length ? loopsAt[k + 1] : null;
-    const loops = !next ? loopsAt[k] : next === loopsAt[k] ? [] : loopsAt[k].filter((l) => !next.some((q) => q.outer === l.outer && sameOutline(l.polygon, q.polygon)));
+    const loops = !next ? loopsAt[k] : next === loopsAt[k] ? [] : loopsAt[k].filter((l) => !next.some((q) => q.outer === l.outer && sameOutline(l.polygon, q.polygon)) && !wallOnly(l, k));
     if (!loops.length) return;
     for (const l of loops) items.push({ depth: d, level: steps.length, polygon: l.polygon, outer: l.outer, box: boxOf(l.polygon), ring: l.ring || null });
     steps.push({ depth: d, loops, outline: loopsAt[k] }); // TASK 809: outline = every loop of the level (those cut deeper too: the material it nests in)

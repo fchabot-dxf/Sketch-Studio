@@ -15,7 +15,7 @@
 //    halve the fitting budget; on the owner's rose at Roughing's 0.1 mm the pieces would drop 2.8 times instead of 11.6).
 //    TASK 1082 (advisor ruling for the owner: a Contour's Smoothing never cuts past the surface): the CONTOUR's curves are ONE-SIDED: its caller
 //    (#core/stepped-cut.js) grows each level's region by LEVEL_SMOOTH.contourGrowShare of the tolerance and fits that within the rest, so the curve
-//    stays between the traced outline and the tolerance off it on the wood-free side, never inside it (at the cost of half the fitting budget).
+//    stays between the traced outline and the tolerance off it on the wood-free side, never inside it (at the cost of most of the fitting budget).
 //  * NO TOUCHING, NESTING KEPT: the fitted rings are COMBINED, not trusted: a region = its fitted outer MINUS its fitted holes, the regions = their
 //    UNION, and (Contour) a level's material = that INTERSECTED with the next deeper level's smoothed material, by Clipper on the curves' samples (the
 //    result rings cannot cross; StrictlySimple when they would touch at a vertex), every result vertex traced back to the cubic and parameter it was
@@ -53,7 +53,7 @@ export const LEVEL_SMOOTH = Object.freeze({
   densifyMm: 0.5,       // a straight segment longer than this gets points every this much (the least squares need points along it)
   denoiseMm: 0.1,       // the cubics are fitted to the traced points averaged over this much arc length (a Gaussian sigma: one height-map cell)
   newtonPasses: 4,      // Newton-Raphson reparameterisations before a cubic is given up (Schneider)
-  contourGrowShare: 0.5, // TASK 1082: a Contour level's region is grown by this share of its tolerance and fitted within the rest (one-sided, header)
+  contourGrowShare: 0.6, // TASK 1082: a Contour level's region is grown by this share of its tolerance and fitted within the rest (one-sided, header): the fit keeps fitShare of the rest, so the curve stands 0.3 to 0.9 of the tolerance off the outline, on its wood-free side
 });
 
 /** The smoothing tolerance (base mm) of a Roughing ('roughing') / Contour ('contour') record whose `smoothing` is `value`: missing = the op's default,

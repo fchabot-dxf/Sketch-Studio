@@ -32,6 +32,7 @@ import { getStlSources, getStlSource } from '../apps/shaper/src/stl-source.js';
 import { getStock, setStock } from '../apps/shaper/src/stock.js';
 import { describeOperations } from '../apps/shaper/src/operations.js';
 
+import { addOnRelief } from './relief-op-1078.js'; // TASK 1078: a relief part's Roughing added as the user does
 import { INSERT_PLACE } from '../apps/shaper/src/stl-import.js';
 
 let checks = 0;
@@ -90,6 +91,7 @@ try {
     const res = app.stl.openFile(SMALL, 'small.stl');
     ok(res.ok && res.imported, '1: Open STL');
     toPrepare();
+    addOnRelief(app); // TASK 1078: the part comes in in no operation: its Roughing added as the user does (the derivation below reads it)
     const e = entryOf('small.stl'), key = keyOfPart(e), lv0 = regionOf(key).levels;
     ok(Array.isArray(lv0) && lv0.length > 2, `1: the relief has ${lv0.length} levels`);
     const pivot = { x: 20, y: -15 };
@@ -134,9 +136,8 @@ try {
     const added = st.shapes.filter((s) => !shapeIds.has(s.id));
     eq(added.map((s) => s.type), ['line', 'line', 'line', 'line'], '2: ONE new part: its work area (4 sides)');
     const newOps = storeOps().filter((o) => !opIds.includes(o.id));
-    eq(newOps.map((o) => [o.type, o.geometry.length]), [['roughing', 1]], '2: ONE new operation: a Roughing holding the part');
+    eq(newOps.map((o) => [o.type, o.geometry.length]), [], '2: TASK 1078: NO new operation (the part comes in in none)');
     const e = entryOf('small.stl'), key = keyOfPart(e);
-    eq(newOps[0].geometry[0].key, key, '2: the Roughing holds the part');
     eq(regionOf(key).levels.length, n, '2: with its levels');
     ok(regionOf(key).frame && regionOf(key).frame.joints.length === 4, "2: and the part's own frame (its 4 corners)");
     eq(getSelections().map((x) => x.kind), ['stl'], '2: one selection (the part)');
@@ -151,7 +152,9 @@ try {
     app.modes.showMode('design'); st.undo(); toPrepare();
     eq([J(st.shapes), J(captureStore().operations), getStlSources().length, getSelections().length], [before.shapes, before.ops, 0, 0], '2: Undo: the design as before the insert');
     app.modes.showMode('design'); st.redo(); toPrepare();
-    eq([st.shapes.length, storeOps().length, getStlSources().length, getSelections().length], [12, 3, 1, 1], '2: Redo: the insert again');
+    eq([st.shapes.length, storeOps().length, getStlSources().length, getSelections().length], [12, 2, 1, 1], '2: Redo: the insert again (TASK 1078: no operation of its own)');
+    const userRough = addOnRelief(app, 'roughing', key); // TASK 1078: its Roughing added as the user does
+    eq([userRough.type, userRough.geometry.map((r) => r.key)], ['roughing', [key]], '2: the Roughing the user added holds the part');
   }
 
   // ── 3. a second insert (taller than the stock), the card, a re-slice of one part
@@ -162,6 +165,7 @@ try {
     eq(res.message, `Inserted dome.stl: a relief, ${n} levels · dome.stl is 30 mm tall: the stock is 19.05 mm`, '3: a part taller than the stock: said in the notice');
     eq(getStock().thickness, 19.05, '3: the stock is NOT changed');
     eq(getStlSources().map((s) => s.name), ['small.stl', 'dome.stl'], '3: two STL sources');
+    addOnRelief(app); // TASK 1078: the dome's Roughing added as the user does
     eq(storeOps().filter((o) => o.type === 'roughing').length, 2, '3: two Roughings, one per part');
     eq(getStlSource().name, 'dome.stl', '3: the card shows the part just inserted');
     toPrepare();
@@ -237,11 +241,11 @@ try {
     const res = app.stl.openFile(DOME, 'dome.stl');
     eq(res.message, `Replaced with dome.stl: a relief, ${res.info.sections} levels`, '5: Open STL: the design replaced');
     eq(getStlSources().map((s) => [s.name, s.opened]), [['dome.stl', true]], '5: the list = its one STL');
-    eq(storeOps().map((o) => o.type), ['roughing'], '5: one Roughing');
+    eq(storeOps().map((o) => o.type), [], '5: TASK 1078: no operation');
     eq(getStock().thickness, 30, '5: the stock = its height (as Open STL always did)');
     const domeEntry = entryOf('dome.stl');
     eq([getSelections().length, st.shapes.every((s) => domeEntry.shapeIds.includes(s.id))], [1, true], '5: only the opened part is in the design');
-    ok(opById(storeOps()[0].id).geometry[0].key === keyOfPart(domeEntry), '5: its Roughing holds it');
+    eq(regionOf(keyOfPart(domeEntry)).levels.length, res.info.sections, '5: TASK 1078: the part holds its levels (its region)');
   }
 } finally { await app.close(); }
 

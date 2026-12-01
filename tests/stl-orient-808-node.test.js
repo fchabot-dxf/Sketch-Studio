@@ -15,6 +15,7 @@ import SettingsManager from '#core/settings-manager.js';
 import * as M from './helpers/stl-mesh.js';
 import { setStlSource, getStlSource, rememberMesh, captureStlDoc, applyStlDoc } from '../apps/shaper/src/stl-source.js';
 import { open } from './helpers/node-app.js';
+import { addOnRelief } from './relief-op-1078.js'; // TASK 1078: a relief part's Roughing added as the user does
 import { V2_PLAN } from './helpers/plan-v2.js'; // TASK S1: the test's v2 document of the plan, loaded through applyShaperDoc
 
 
@@ -192,6 +193,8 @@ const slice = (tris, o = {}) => { const r = sliceStl(tris, { name: 'part.stl', .
     const tilted = M.transformMesh(block, tilt.fn);
     const res = app.stl.openFile(M.binaryStl(tilted), 'tilted.stl');
     ok(res.ok, 'Open STL: the tilted block opens as it is');
+    eq(V2_PLAN.size, 0, 'TASK 1078: the relief comes in in no operation');
+    addOnRelief(app); // TASK 1078: its Roughing added as the user does
     const asOpened = getStlSource();
     ok(asOpened.sizeMm.z < 19 + 69.3 + 1 && asOpened.sizeMm.z > 50, `as opened: the tilted size (${asOpened.sizeMm.z.toFixed(1)} mm tall)`);
     eq(asOpened.up, '+Z', 'as opened: +Z up');
@@ -204,7 +207,7 @@ const slice = (tris, o = {}) => { const r = sliceStl(tris, { name: 'part.stl', .
     const s1 = getStlSource();
     eq([s1.up, s1.rotation, s1.floor], [null, o.rotation, o.floor], 'the source holds the rotation and the picked normal');
     near(s1.sizeMm.x, 120, 1e-3, 'width back to the block\'s'); near(s1.sizeMm.y, 80, 1e-3, 'length'); near(s1.sizeMm.z, 19, 1e-3, 'height');
-    eq([...V2_PLAN.values()].map((r) => r.cutType), ['roughing'], 'the relief: one Roughing');
+    eq([...V2_PLAN.values()].map((r) => r.cutType), ['roughing'], 'the relief: its one Roughing (BUG-720: the user one, kept by the re-slice)');
     near([...V2_PLAN.values()][0].cutDepth, 19, 1e-3, 'depth 19 mm (float noise under a micron)');
     eq(app.document.querySelectorAll('.stl-card .stl-ups .is-active').length, 0, 'no Up side is lit for a clicked floor');
     // undo restores the tilted import (one step)

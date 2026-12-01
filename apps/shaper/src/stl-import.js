@@ -4,14 +4,16 @@
 // the stock thickness = the part's height, in ONE undo step). The STL it came from is then the design's STL source (stl-source.js: saved with the
 // document), shown by the STL card in Prepare (stl-card.js), whose Up / Units slice it again (one undo step each).
 // Shaper only: the other apps' file picks never offer STL (their shared IMPORT_FILE_PICK is SVG / DXF); this file declares Shaper's own.
-// TASK 807 (owner turns 2638-2640): an STL is a RELIEF, always: ONE part (its work area) whose record is a Roughing (Terraces) with the part's levels,
-// ready to cut. The notice: "Added <file>: a relief, N levels" / "Replaced with <file>: ...". A design saved with an STL before
-// 807 (its regions were the per-feature import's) is sliced again as a relief when it is opened (reimportOld: the page calls it after a restore).
+// TASK 807 (owner turns 2638-2640): an STL is a RELIEF, always: ONE part (its work area) with the part's levels. TASK 1078 (owner 2026-11-30: "I dont want any
+// automatic op added"): it comes in in NO operation (fusion-import.js filedRecord): its levels are its region's, what a Roughing / Contour the user adds reads. The notice: "Added <file>: a relief, N levels" / "Replaced with <file>: ...". A design saved with an STL before
+// 807 (its regions were the per-feature import's) is sliced again as a relief when it is opened (reimportOld: the page calls it after a restore; BUG-720, task
+// 1078: as any re-slice, every operation that held one of its shapes holds the relief part, its settings kept).
 // TASK 841 (owner turns 3076-3078): INSERT STL = the STL ADDED to the design as one more relief PART (Open STL still replaces it): sliced the same way,
-// through the same import as a new selection (addAs) whose shapes go into their OWN Roughing (join: false); everything already in the design stays as it
+// through the same import as a new selection (addAs), in no operation (TASK 1078; join: false: a shape filed goes into a NEW operation); everything already in the design stays as it
 // is; one undo step; the stock thickness is never changed (a taller part is SAID: "<file> is 1.2 in tall: the stock is 0.75 in"). It lands where
 // INSERT_PLACE says (freePlace) and then moves like any shape: its levels follow it (relief-frame.js). Every part has its own STL source (stl-source.js
-// list); the card shows the selected relief's (setCurrentStl, from Prepare's focus) and a re-slice replaces THAT part only, where it is now.
+// list); the card shows the selected relief's (setCurrentStl, from Prepare's focus) and a re-slice replaces THAT part only, where it is now (BUG-720, task
+// 1078: its operations kept, holding the re-sliced part).
 // TASK 897 (owner turn 3690): the file may be an STL, an OBJ or a 3MF (mesh-formats.js readMesh, the ONE mesh-reading step: the same triangle list); all that
 // follows is this STL path. A 3MF's declared unit is the source's Units (mesh-formats.js); a file of several objects is ONE part (the notice says so). An STL is
 // read at once (openFile / insertFile return the result); an OBJ / 3MF loads its reader first (they return a Promise of the result).
@@ -96,7 +98,7 @@ export function createStlImporter({ ensureSketch, getController, prepare, panelE
   const tallerText = (name, h) => tallerNote(name, h, getStock().thickness);
   /**
    * Slice the mesh and import it: `part` null = the design is REPLACED (Open STL; a source from before the selection list); a part = that part is put in again in
-   * place (a re-slice: its own Roughing, the stock as its source says: an opened part sets it, an inserted one leaves it); `at` = TASK 841, a NEW part inserted at
+   * place (a re-slice: its operations kept, BUG-720; the stock as its source says: an opened part sets it, an inserted one leaves it); `at` = TASK 841, a NEW part inserted at
    * that placement. On success the part's STL source is this mesh with these settings.
    */
   const land = (tris, key, { name, up, rotation, floor, unit, part = null, opened = false, at = null, format = 'stl', objects = 1 }) => {

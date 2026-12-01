@@ -6,6 +6,7 @@ import path from 'node:path';
 import { launchBrowser, sleep } from './cdp-browser.js';
 import * as M from './stl-mesh.js';
 import { waveRelief } from '../fixtures/wave-relief.js';
+import { addOnReliefLive } from '../relief-op-1078.js'; // TASK 1078: a relief part's operations added as the user does
 
 export const SIM_PERF_CONFIG = Object.freeze({
   width: 1280,
@@ -112,7 +113,13 @@ export async function openWaveReliefSession({ tag }) {
     await send('DOM.setFileInputFiles', { files: [STL], backendNodeId: ch.backendNodeId });
     await waitFor(`!document.getElementById('view-prepare').hidden && document.getElementById('prepare-notice').textContent.includes(': a relief, ')`, 'the import notice', SIM_PERF_CONFIG.openWaitMs);
     console.log(`PERF open STL: ${Date.now() - t0} ms: ${await evalJs(`document.getElementById('prepare-notice').textContent`)}`);
-    await evalJs(`Promise.all([import('/apps/shaper/src/cut-plan.js'), import('/apps/shaper/src/operations-store.js')]).then(([cp, os]) => { const r = os.storeOps().find((o) => o.type === 'roughing'); cp.newOperation('contour', [r.geometry[0].key], window.__designController.state); })`);
+    // TASK 1078: the relief comes in in no operation: its Roughing and its Contour added as the user does (the part picked, the toolbar's button, OK; the paths
+    // generated in the background, timed below as before)
+    assert.strictEqual(await evalJs(`import('/apps/shaper/src/operations-store.js').then((m) => m.storeOps().length)`), 0, 'TASK 1078: the relief comes in in no operation');
+    await waitFor(`document.getElementById('prepare-notice').hidden`, 'the import notice gone', 15000);
+    const t = { evalJs, waitFor, clickEl };
+    await addOnReliefLive(t, 'roughing', null, { wait: false });
+    await addOnReliefLive(t, 'contour', null, { wait: false });
     await openStage('review');
     t0 = Date.now();
     await waitFor(`!document.getElementById('sim-preview-all').disabled`, 'the Simulate card ready', SIM_PERF_CONFIG.readyWaitMs);

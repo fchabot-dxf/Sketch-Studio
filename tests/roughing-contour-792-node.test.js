@@ -32,6 +32,7 @@ import { captureShaperDoc, applyShaperDoc } from '../apps/shaper/src/shaper-doc.
 import { shaperSvgOf } from '../apps/shaper/src/export-payload.js';
 import { describeOperations, opKeyOf } from '../apps/shaper/src/operations.js';
 import { effectiveCutRecord } from '../apps/shaper/src/shaper.js';
+import { addOnRelief } from './relief-op-1078.js'; // TASK 1078: a relief part's Roughing added as the user does
 import { V2_PLAN, storedRecords, storedOpKeys, addContourV2 } from './helpers/plan-v2.js'; // TASK S1: the test's v2 document of the plan, loaded through applyShaperDoc
 import { clickOpen, editStep } from './helpers/prepare-open.js'; // TASK S2: an operation is opened to edit it
 
@@ -342,8 +343,10 @@ const TAN10 = Math.tan((10 * Math.PI) / 180);
 
     // 1 + 2 + 3 in the app: an STL part (the boss plate) and a payload with its own levels
     app.stl.openFile(M.binaryStl(bossPlate()), 'boss.stl');
+    eq(V2_PLAN.size, 0, 'TASK 1078: the relief comes in in no operation');
+    addOnRelief(app); // TASK 1078: its Roughing added as the user does
     const [ok1, orec] = recAt((r) => r.levels);
-    ok(orec && orec.cutType === 'roughing' && orec.levels.length >= 40, 'Open STL (TASK 807: a relief): the part is ONE Roughing record carrying the levels');
+    ok(orec && orec.cutType === 'roughing' && orec.levels.length >= 40, 'Open STL (TASK 807: a relief): the part in ONE Roughing record carrying the levels (TASK 1078: the user’s)');
     eq(V2_PLAN.size, 1, 'the relief: one record (no per-feature pockets)');
     orec.cutType = 'exterior';
     const before = exportOf(app);
@@ -362,6 +365,7 @@ const TAN10 = Math.tan((10 * Math.PI) / 180);
     eq(cont.map((e) => e.depth), ['4.000 mm', '10.000 mm'], 'its Contour: the boss wall (4 mm) and the plate wall (10 mm): Outside cuts');
 
     importFusionSelection(twoSquaresPayload(), { controller: app.controller, prepare: app.prepare });
+    addOnRelief(app); // TASK 1078: the part with levels comes in in no operation: its Roughing added as the user does
     const [tk, trec] = recAt((r) => r.levels);
     eq(trec.levels.length, 4, 'a Fusion payload with `levels`: kept on the outline record');
     trec.cutType = 'roughing'; trec.stepDepth = 1; trec.toolDia = 6.35; trec.finishAllowance = 0.5;

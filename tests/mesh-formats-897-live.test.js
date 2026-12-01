@@ -2,7 +2,7 @@
 // Page.setInterceptFileChooserDialog + DOM.setFileInputFiles) and real clicks / touches, like an STL (insert-stl-841-live):
 //  DESKTOP 1280 x 800 and PHONE 390 x 844 (touch), each from an empty design (resetBufferLive):
 //   Insert (desktop: the Prepare toolbar's INSERT > Mesh; phone: the drawer's Insert 3D mesh…) relief.obj (the synthetic relief of task 889, written as an OBJ
-//   by tests/fixtures/mesh-writers-897.js): the notice "Inserted relief.obj: a relief, N levels · ... tall: the stock is ..."; ONE Roughing holding the part and its levels; the card shows relief.obj,
+//   by tests/fixtures/mesh-writers-897.js): the notice "Inserted relief.obj: a relief, N levels · ... tall: the stock is ..."; no operation (TASK 1078), then ONE Roughing (added as the user does) holding the part and its levels; the card shows relief.obj,
 //   OBJ; the OBJ / 3MF readers load only then (no mesh loader script before the first OBJ). Then cube.3mf (tests/fixtures/mesh-897/): a second part, a second
 //   Roughing; the card shows cube.3mf, 3MF. The chooser offers .stl, .obj, .3mf.
 // No console error / page exception. Screenshots (.evidence/897/): <phase>-1-card-obj.png, <phase>-2-card-3mf.png (the card), <phase>-3-prepare.png.
@@ -14,6 +14,7 @@ import { launchBrowser, sleep } from './helpers/cdp-browser.js';
 import { touchGestures } from './helpers/touch-gestures.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 import { objText } from './fixtures/mesh-writers-897.js';
+import { addOnReliefLive } from './relief-op-1078.js'; // TASK 1078: a relief part's Roughing added as the user does
 import { reliefTerrain } from './fixtures/relief-terrain-889.js';
 
 const EVIDENCE_DIR = path.resolve('.evidence/897');
@@ -119,6 +120,9 @@ async function phase(name) {
   await insert(name, OBJ);
   // the relief is 23.5 mm tall, the default stock 19.05 mm: the insert says so (task 841), the stock unchanged
   assert.ok(/^Inserted relief\.obj: a relief, \d+ levels · relief\.obj is 23\.501 mm tall: the stock is 19\.05 mm$/.test(await notice()), name + ': the OBJ notice: ' + await notice());
+  const a0 = await facts();
+  assert.deepStrictEqual(a0.ops, [], name + ': TASK 1078: the OBJ relief comes in in no operation');
+  await addOnReliefLive({ evalJs, waitFor, clickEl }, 'roughing', a0.parts[0].keys[0]); // TASK 1078: its Roughing added as the user does
   const a = await facts();
   assert.deepStrictEqual(a.ops.map((o) => [o.type, o.keys]), [['roughing', a.parts[0].keys]], name + ': ONE Roughing holding the OBJ relief');
   assert.ok(a.parts.length === 1 && a.parts[0].levels > 20, name + ': the relief part and its levels: ' + JSON.stringify(a.parts));
@@ -130,6 +134,9 @@ async function phase(name) {
 
   await insert(name, TMF);
   assert.ok(/^Inserted cube\.3mf: a relief, \d+ levels$/.test(await notice()), name + ': the 3MF notice: ' + await notice());
+  const b0 = await facts();
+  assert.deepStrictEqual(b0.ops.map((o) => o.type), ['roughing'], name + ': TASK 1078: the 3MF relief comes in in no operation');
+  await addOnReliefLive({ evalJs, waitFor, clickEl }, 'roughing', b0.parts[1].keys[0]); // TASK 1078: its Roughing added as the user does
   const b = await facts();
   assert.deepStrictEqual(b.ops.map((o) => o.type), ['roughing', 'roughing'], name + ': a second Roughing');
   assert.deepStrictEqual(b.ops.map((o) => JSON.stringify(o.keys)).sort(), b.parts.map((p) => JSON.stringify(p.keys)).sort(), name + ': ... each Roughing holds one part (the 3MF its own)');

@@ -19,6 +19,7 @@ import { touchGestures } from './helpers/touch-gestures.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 import { binaryStl } from './helpers/stl-mesh.js';
 import { openOpLive, typeLive } from './helpers/prepare-open-live.js';
+import { addOnReliefLive } from './relief-op-1078.js'; // TASK 1078: a relief part's Roughing added as the user does
 import { pressExportAction } from './helpers/export-actions.js';
 import { reliefTerrain } from './fixtures/relief-terrain-889.js';
 import { createFakeShaperApi, FAKE_LOGIN } from './shaperhub-fake-api.js';
@@ -155,6 +156,9 @@ const results = {};
 const MM = { unit: 'mm', first: '5', band: '10', bandMm: 10, top: '0-10 mm' }, IN = { unit: 'in', first: '0.1', band: '0.25', bandMm: 6.35, top: '0-0.25 in' };
 async function phase(what, U) {
   const R = results[what] = { U };
+  // TASK 1078: the relief comes in in no operation: its Roughing added as the user does (the part picked, the toolbar's Roughing, OK)
+  assert.strictEqual(await opOf('roughing'), null, what + ': TASK 1078: the relief comes in in no operation');
+  await addOnReliefLive(t, 'roughing', null, { src: SRC });
   // the Contour on the relief's part: its Roughing's row picked, the toolbar's Contour (a NEW operation, open), OK
   const rId = await opOf('roughing');
   assert.ok(rId, what + ': the relief\'s Roughing');
@@ -272,7 +276,7 @@ try {
   await clickEl('#btn-fusion-add-selection');
   await waitFor(`window.adsk._sent.some((m) => m.action === 'add_selection')`, 'add_selection sent');
   await evalJs(`window.fusionJavaScriptHandler.handle('selection_data', ${JSON.stringify(JSON.stringify(BODY))})`);
-  await waitFor(`import('./src/cut-plan.js').then((m) => m.planEntries().length === 1)`, 'the body relief imported: one operation', 30000);
+  await waitFor(`import('./src/operations-store.js').then((m) => m.regionKeys().some((k) => Array.isArray((m.regionOf(k) || {}).levels)) && m.storeOps().every((o) => o.type === 'stock'))`, 'the body relief imported (TASK 1078: in no cut operation)', 30000);
   await idle('fusion: the relief\'s paths');
   await phase('fusion', IN); // the panel's document unit: inches
 

@@ -115,7 +115,8 @@ try {
     const ch = await Promise.race([chooser, sleep(5000).then(() => null)]);
     assert.ok(ch, D + ': the file chooser opened');
     await send('DOM.setFileInputFiles', { files: [STL], backendNodeId: ch.backendNodeId });
-    await waitFor(`!document.getElementById('view-prepare').hidden && import('/apps/shaper/src/operations-store.js').then((m) => m.storeOps().some((o) => o.type === 'roughing' && o.geometry.length))`, D + ': the STL part in Prepare', 120000);
+    await waitFor(`!document.getElementById('view-prepare').hidden && import('/apps/shaper/src/operations-store.js').then((m) => m.regionKeys().some((k) => Array.isArray((m.regionOf(k) || {}).levels)))`, D + ': the STL part in Prepare (TASK 1078: its levels, in no operation)', 120000);
+    assert.deepStrictEqual(await evalJs(`import('/apps/shaper/src/operations-store.js').then((m) => m.storeOps().map((o) => o.type))`), [], D + ': TASK 1078: the STL comes in in no operation');
     await waitFor(`document.getElementById('prepare-notice').hidden`, D + ': the import notice gone', 15000);
     await sleep(400);
   };
@@ -166,7 +167,7 @@ try {
 
     // an STL relief: its Contour's Wall side greyed (its levels say the side): no On line
     await openStl(D);
-    const outline = await evalJs(`import('/tests/helpers/plan-v2.js').then((m) => { const k = [...m.V2_PLAN.entries()].find(([, r]) => r.levels)[0];
+    const outline = await evalJs(`Promise.all([import('/tests/helpers/plan-v2.js'), import('/apps/shaper/src/operations-store.js')]).then(([m, O]) => { const k = O.regionKeys().find((x) => Array.isArray((O.regionOf(x) || {}).levels)); // TASK 1078: the part's region (no operation)
       const { loops } = m.loopsWithPolygons(window.__designController.state); const l = loops.find((x) => 'loop:' + x.id === k); const poly = l.polygon;
       const svg = document.getElementById('prepare-canvas'), M = svg.getScreenCTM();
       for (const q of [...poly].sort((a, b) => a.y - b.y)) { const pt = svg.createSVGPoint(); pt.x = q.x; pt.y = q.y; const s = pt.matrixTransform(M); const x = Math.round(s.x), y = Math.round(s.y);
@@ -174,7 +175,7 @@ try {
       return null; })`);
     assert.ok(outline, D + ': a point of the STL outline on the canvas');
     await press(outline.x, outline.y);
-    await waitFor(`!!document.querySelector('#prepare-ops .ops-row.is-picked')`, D + ': the STL outline selected');
+    await waitFor(`window.__prepareView.selectedTargets().length === 1`, D + ': the STL outline selected'); // TASK 1078: in no operation: no list row to light
     await pressType('contour');
     await waitFor(`document.querySelector('.cut-type-cur').textContent === 'Contour' && !document.querySelector('#prepare-panel .cut-actions').hidden`, D + ': the STL\'s Contour operation, open', 60000);
     await tab('geometry');

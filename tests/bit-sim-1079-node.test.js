@@ -23,6 +23,7 @@ import { parse as parseUnit } from '#core/units.js';
 import { findLoops } from '#core/loop-finder.js';
 import { buildRelief, createReliefCache, boardGrid, planOfItem, carvePieces, carveFills, liveSurface } from '#core/relief-model.js';
 import { cutterProfile, vbitHalfAngleTan, pocketScallop } from '#core/cutter-profile.js';
+import { addOnRelief } from './relief-op-1078.js'; // TASK 1078: a relief part's Roughing added as the user does
 import { V2_PLAN } from './helpers/plan-v2.js';
 import { planReliefItems, planEntries } from '../apps/shaper/src/cut-plan.js';
 import { resolveStock } from '../apps/shaper/src/stock.js';
@@ -262,6 +263,7 @@ try {
     // a relief's Roughing and Contour (their depth is the model's: cutDepth 'model') deeper than the bit's cutting length: the card's one note line (task 842)
     clear();
     app.stl.openFile(M.binaryStl(M.dome(14, 16, 48)), 'dome.stl');
+    addOnRelief(app); // TASK 1078: the part comes in in no operation: its Roughing added as the user does
     const short = recordFieldsOf(normalizeBit({ ...bits[0], cutLength: 8 }));
     const [pk, pr] = [...V2_PLAN.entries()].find(([, r]) => r.levels);
     V2_PLAN.set(pk, { ...pr, ...short });

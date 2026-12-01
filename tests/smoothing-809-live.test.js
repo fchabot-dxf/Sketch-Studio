@@ -1,7 +1,7 @@
 // tests/smoothing-809-live.test.js — TASK 809: SMOOTHING, a toolpath setting of Roughing and Contour, in the real Shaper page (web mode), real clicks /
 // touches / typing. The part is built here (tests/helpers/stl-mesh.js: a dome, R 30 mm). `node tests/smoothing-809-live.test.js <file.stl>` runs the same
 // steps on another STL (its numbers are printed; the screenshots are named after it).
-//  DESKTOP 1280 x 800: the drawer's Open STL -> the relief's card: the Smoothing row, 0.1 (Roughing's default) -> the Export step's Paths view: every
+//  DESKTOP 1280 x 800: the drawer's Open STL (TASK 1078: no operation; its Roughing added from the toolbar) -> the relief's card: the Smoothing row, 0.1 (Roughing's default) -> the Export step's Paths view: every
 //   written path of the Roughing is cubics (C), zoomed screenshot -> back in Prepare, typed 0 in Smoothing (one undo step): the Paths view's paths are
 //   straight segments only (no C), the same zoom, screenshot -> the footer's Undo: 0.1 again -> Contour On, Edit contour: its card's Smoothing 0.05 (TASK 810, owner turn 2688; was 0.02).
 //  PHONE 390 x 844 (touch): Open STL -> a tap on the relief: the card's Smoothing row on the screen, 0.1.
@@ -15,6 +15,7 @@ import { launchBrowser, sleep } from './helpers/cdp-browser.js';
 import { touchGestures } from './helpers/touch-gestures.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 import * as M from './helpers/stl-mesh.js';
+import { addOnReliefLive } from './relief-op-1078.js'; // TASK 1078: a relief part's Roughing added as the user does
 import { openOpLive, okLive } from './helpers/prepare-open-live.js'; // TASK S2: an operation is opened, changed, confirmed
 
 const EVIDENCE_DIR = path.resolve('.evidence/809');
@@ -82,6 +83,8 @@ const openStl = async (what) => {
   await send('DOM.setFileInputFiles', { files: [STL], backendNodeId: ch.backendNodeId });
   await waitFor(`!document.getElementById('view-prepare').hidden && document.getElementById('prepare-notice').textContent.includes(': a relief, ')`, what + ': the import notice', 120000);
   await waitFor(`document.getElementById('prepare-notice').hidden`, what + ': the import notice gone', 15000);
+  assert.deepStrictEqual(await evalJs(`import('/apps/shaper/src/operations-store.js').then((m) => m.storeOps().map((o) => o.type))`), [], what + ': TASK 1078: the relief comes in in no operation');
+  await addOnReliefLive(t, 'roughing'); // TASK 1078: its Roughing added as the user does
 };
 // the relief: a press on its outline (top-most vertex on the canvas, away from the edges)
 const pressOutline = async () => {

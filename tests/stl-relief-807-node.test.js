@@ -14,7 +14,7 @@
 //     depth x tan 10 within the grid's tolerance (a cell + the simplification); the block's outline within half a cell; the 45-degree wall too.
 //  4. THE PAYLOAD: ONE region (Relief, Roughing, depth = the height, the work area = the silhouette, no holes); upside down the pocket is out of the
 //     top's reach, and the dovetail overhangs: no warning either (TASK 1074).
-//  5. THE APP (tests/helpers/node-app.js): Open STL -> ONE Roughing record (Terraces) with the levels, the notice, the STL card (Up, Units, Size: no
+//  5. THE APP (tests/helpers/node-app.js): Open STL -> no operation (TASK 1078), a Roughing added on the part -> ONE Roughing record (Terraces) with the levels, the notice, the STL card (Up, Units, Size: no
 //     other row), one operation, the export (pocket paths); a design saved with an STL before 807 (no `relief` mark, per-feature records) is sliced
 //     again as a relief when it is opened.
 import assert from 'node:assert';
@@ -25,6 +25,7 @@ import SettingsManager from '#core/settings-manager.js';
 import * as M from './helpers/stl-mesh.js';
 import { open, createProfile, createNamedDesign } from './helpers/node-app.js';
 import { worldToScreen } from '#ui/coords.js';
+import { addOnRelief } from './relief-op-1078.js'; // TASK 1078: a relief part's Roughing added as the user does
 import { planEntries } from '../apps/shaper/src/cut-plan.js';
 import { getStock } from '../apps/shaper/src/stock.js';
 import { getStlSource } from '../apps/shaper/src/stl-source.js';
@@ -194,6 +195,8 @@ const plan = () => [...V2_PLAN.values()].map((r) => `${r.cutType}@${r.cutDepth}`
       const n = res.info.sections;
       eq([res.ok, res.message], [true, `Added block.stl: a relief, ${n} levels`], 'Open STL: the notice');
       eq(app.document.getElementById('prepare-notice').textContent, `Added block.stl: a relief, ${n} levels`, "Prepare's notice");
+      eq(plan(), [], 'TASK 1078: the relief comes in in no operation');
+      addOnRelief(app); // TASK 1078: its Roughing added as the user does
       eq(plan(), ['roughing@19'], 'ONE record: Roughing to the full height');
       const rec = [...V2_PLAN.values()][0];
       ok(Array.isArray(rec.levels) && rec.levels.length === n, 'it carries the levels');
@@ -225,7 +228,7 @@ const plan = () => [...V2_PLAN.values()].map((r) => `${r.cutType}@${r.cutDepth}`
     const app = await open({ host: 'shaper', profile: p2 });
     try {
       app.modes.showMode('design');
-      eq(plan(), ['roughing@19'], 'an STL design from before 807 opens as the relief (Roughing)');
+      eq(plan(), ['exterior@19'], 'an STL design from before 807 opens as the relief, its operation kept (BUG-720, task 1078: the re-slice keeps the part’s operations: its Outside, now on the relief part)');
       ok([...V2_PLAN.values()][0].levels.length > 70, 'with its levels');
       eq(getStlSource().old, undefined, 'its STL source is a relief now (the stored file is rewritten at the next change: the re-import is part of opening it)');
     } finally { await app.close(); }

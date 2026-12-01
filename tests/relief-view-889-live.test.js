@@ -15,6 +15,7 @@ import { touchGestures } from './helpers/touch-gestures.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 import { binaryStl } from './helpers/stl-mesh.js';
 import { openOpLive, okLive, previewLive } from './helpers/prepare-open-live.js';
+import { addOnReliefLive } from './relief-op-1078.js'; // TASK 1078: a relief part's Roughing added as the user does
 import { reliefTerrain } from './fixtures/relief-terrain-889.js';
 
 const EVIDENCE_DIR = path.resolve('.evidence/889');
@@ -124,7 +125,9 @@ async function phase(what) {
   R.stlClipped = stl.filter((p) => !p.inside);
   if (touch) { await clickEl('#prepare-panel .stl-head'); await sleep(300); } // folded again (it would cover the card on a phone)
 
-  // ── the ROUGHING (the insert's own), opened: every choice row
+  // ── the ROUGHING, opened: every choice row. TASK 1078: the insert makes no operation: its Roughing added as the user does (the toolbar), then opened
+  assert.strictEqual(await opOf('roughing'), null, what + ': TASK 1078: the relief comes in in no operation');
+  await addOnReliefLive(t);
   const rId = await opOf('roughing');
   await openOpLive(t, rId);
   await waitFor(`document.querySelector('.cut-type-cur').textContent === 'Roughing'`, what + ': the Roughing card', 60000);

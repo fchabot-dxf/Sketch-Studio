@@ -17,6 +17,7 @@ import { bindHint, setOffReason } from './hint.js'; // TASK 805: a row's label a
 import { hintLabel, hintText, choiceId } from './param-hints.js'; // TASK 770: THE table of every row's label and hint
 import { bitOfRecord, bitSummary, recordFieldsOf, customFields, vbitTipWidth } from './tool-table.js'; // TASK 842: the Bit row picks from the user's tool table
 import { isTaperedCutter, pocketScallop } from '#core/cutter-profile.js'; // TASK 842: a tapered bit's shape; TASK 852d: pocketScallop
+import { mountDisclosure, CARET_SVG } from './disclosure.js'; // TASK 1080: the card folds to its title on a phone (one Prepare panel open at a time)
 
 // Menu order per the Shaper mockup: path types first (on line / guide), then region (inside / pocket / outside).
 // TASK 714: each STEPPED type right after its plain type; a stepped type is listed only when the target can take it (its record carries that slope).
@@ -152,7 +153,8 @@ export function createCutPanel(hostEl, opts = {}) {
   card.hidden = true;
   card.innerHTML = `
     <div class="cut-card-title">Cut</div>
-    <div class="cut-op-headrow" hidden><div class="cut-op-head"></div><button type="button" class="cut-op-dup" data-hint="opDuplicate"></button></div>
+    <div class="cut-op-headrow" hidden><button type="button" class="cut-op-head"><span class="cut-op-title"></span>${CARET_SVG}</button><button type="button" class="cut-op-dup" data-hint="opDuplicate"></button></div>
+    <div class="cut-body"><!-- TASK 1080: all under the title (display: contents: laid out as the card's own rows); hidden while the card is folded (a phone) -->
     <div class="cut-field">
       <button type="button" class="cut-field-label" data-hint="cutType"></button>
       <div class="cut-type-dd">
@@ -358,6 +360,7 @@ export function createCutPanel(hostEl, opts = {}) {
     </div>
     <div class="cut-note-wrap"><div class="cut-note"></div><span class="cut-note-fade" aria-hidden="true"></span><button type="button" class="cut-note-more" aria-label="More below: scroll the notes" title="More below" hidden><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 5l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
     <div class="cut-actions" hidden><button type="button" class="cut-preview" data-hint="opPreview"></button><button type="button" class="cut-cancel" data-hint="opCancel"></button><button type="button" class="cut-ok" data-hint="opOk"></button></div>
+    </div>
     <div class="cut-pop cut-type-menu" role="listbox" hidden></div>
     <div class="cut-pop cut-offset-pop" hidden></div>
     <div class="cut-pop cut-shape-pop" role="listbox" hidden></div>
@@ -391,8 +394,12 @@ export function createCutPanel(hostEl, opts = {}) {
   // TASK S2 (owner rulings turns 2710-2717): the OPEN operation's card: its header ("Pocket 2 · 3 shapes") with Duplicate, its Shapes (one row each with an X that takes
   // it out), its rows (810's tabs, 813's layout), the note area, OK / Cancel. (TASK S3: with shapes selected and no operation open there is no card: the quick flow's
   // type menu that card held is the operations toolbar now, prepare-stage.js.)
-  const headRow = $('.cut-op-headrow'), opHead = $('.cut-op-head'), dupBtn = $('.cut-op-dup'), geoEl = $('.cut-geo'), geoList = $('.cut-geo-list'), actionsEl = $('.cut-actions');
+  const headRow = $('.cut-op-headrow'), opHead = $('.cut-op-head'), opTitle = $('.cut-op-title'), dupBtn = $('.cut-op-dup'), geoEl = $('.cut-geo'), geoList = $('.cut-geo-list'), actionsEl = $('.cut-actions');
   dupBtn.addEventListener('click', () => onDuplicate());
+  // TASK 1080: on a phone the card is one of Prepare's panels open one at a time (disclosure.js: the Operations sheet, the Mesh card): its title folds and unfolds it,
+  // and an operation opening in it opens it (folding the others); on a wider screen it never folds
+  const fold = mountDisclosure({ host: card, head: opHead, body: $('.cut-body'), open: true, phoneOnly: true });
+  let shownOp = null; // the operation the card shows (null: none)
   $('.cut-ok').addEventListener('click', () => onOk());
   $('.cut-cancel').addEventListener('click', () => onCancel());
   const previewBtn = $('.cut-preview');
@@ -892,7 +899,7 @@ export function createCutPanel(hostEl, opts = {}) {
   // TASK S2: the header, the chips, the Geometry row and a Contour's part line of the card in hand (see above)
   function renderOpParts(model) {
     const op = model.mode === 'op';
-    headRow.hidden = !op; opHead.textContent = op ? model.title : '';
+    headRow.hidden = !op; opTitle.textContent = op ? model.title : '';
     geoEl.hidden = !op; actionsEl.hidden = !op;
     // TASK 817: the Preview's state (prepare-stage.js): 'idle' (none), 'busy' (generating), 'fresh' (drawn: the card's settings now), 'stale' (drawn faded: changed since)
     const pv = op ? model.preview || 'idle' : 'idle';
@@ -916,7 +923,7 @@ export function createCutPanel(hostEl, opts = {}) {
 
   // update(model | null): null → hide the card; else show + reflect the selected target's record (values in BASE mm).
   const update = (model) => {
-    if (!model) { card.hidden = true; closeMenu(); current = { mode: null, kind: null, cutType: null, cutDepth: 'unset', cutOffset: 0, toolDia: TOOLDIA_DEFAULT_MM, cutterShape: 'endmill', cutterAngle: 90, stepDepth: null, adaptiveSteps: false, stepDeviation: null, holdPart: 'off', tabCount: 'auto', tabWidth: null, holdThickness: null, hold: null, clearing: 'freehand', stepover: null, finishAllowance: null, loop: false, rasterAngle: null, rasterResolved: null, clearingInfo: null, boundaryCtx: { hasStock: false, picking: false }, record: null, note: [] }; return; }
+    if (!model) { card.hidden = true; shownOp = null; closeMenu(); current = { mode: null, kind: null, cutType: null, cutDepth: 'unset', cutOffset: 0, toolDia: TOOLDIA_DEFAULT_MM, cutterShape: 'endmill', cutterAngle: 90, stepDepth: null, adaptiveSteps: false, stepDeviation: null, holdPart: 'off', tabCount: 'auto', tabWidth: null, holdThickness: null, hold: null, clearing: 'freehand', stepover: null, finishAllowance: null, loop: false, rasterAngle: null, rasterResolved: null, clearingInfo: null, boundaryCtx: { hasStock: false, picking: false }, record: null, note: [] }; return; }
     const rec = model.record || {};
     current = { kind: model.kind, cutType: rec.cutType || null, cutDepth: rec.cutDepth, cutOffset: rec.cutOffset, toolDia: rec.toolDia, cutterShape: rec.cutterShape || 'endmill', cutterAngle: rec.cutterAngle || 90, stepDepth: rec.stepDepth, adaptiveSteps: rec.adaptiveSteps === true, stepDeviation: rec.stepDeviation, holdPart: rec.holdPart || 'off', tabCount: rec.tabCount ?? 'auto', tabWidth: rec.tabWidth, holdThickness: rec.holdThickness, hold: model.hold || null,
       clearing: rec.clearing || 'freehand', stepover: rec.stepover ?? null, finishAllowance: rec.finishAllowance ?? null, loop: rec.loop === true, rasterAngle: rec.rasterAngle ?? null, rasterResolved: model.rasterResolved ?? null, clearingInfo: model.clearing || null, clearingSum: model.clearingSum || null, // TASK 745 / 852d / 853
@@ -929,6 +936,7 @@ export function createCutPanel(hostEl, opts = {}) {
       walls: model.walls || null, // TASK 810: a Contour's walls { shown, value (in effect), defaultId }
       record: rec, note: Array.isArray(model.note) ? model.note : [] };
     card.hidden = false;
+    if (model.opId !== shownOp) { shownOp = model.opId; fold.setOpen(true); } // TASK 1080: an operation opening shows its whole card (on a phone the other panels fold)
     renderOpParts(model);
     const t = current.cutType ? cutTypeById(current.cutType) : null;
     curLabel.textContent = t ? hintLabel(choiceId('cutType', t.id)) : 'Select type';

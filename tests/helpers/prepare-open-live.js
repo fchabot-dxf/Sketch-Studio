@@ -31,8 +31,8 @@ export async function openOpLive(t, opId) {
   await t.clickEl(`#prepare-ops .ops-row[data-id="${opId}"] .ops-pick`);
   await t.clickEl(`#prepare-ops .ops-row[data-id="${opId}"] .ops-edit`);
   await t.waitFor(`(() => { const a = document.querySelector('#prepare-panel .cut-actions'); return a && !a.hidden && window.__prepareView.activeOp() && window.__prepareView.activeOp().id === ${JSON.stringify(opId)}; })()`, `operation ${opId} open`);
-  // folded again when its bar is free (the open card may cover the open sheet's bar on a phone: then the sheet stays open)
-  const free = folded && await t.evalJs(`(() => { const e = document.querySelector('#prepare-ops .ops-head'), r = e.getBoundingClientRect(), h = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!h && e.contains(h); })()`);
+  // folded again when it is still open and its bar is free (TASK 1080: on a phone the card opening has folded it already)
+  const free = folded && !(await t.evalJs(`document.querySelector('#prepare-ops .ops-body').hidden`)) && await t.evalJs(`(() => { const e = document.querySelector('#prepare-ops .ops-head'), r = e.getBoundingClientRect(), h = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!h && e.contains(h); })()`);
   if (free) { await t.clickEl('#prepare-ops .ops-head'); await sleep(250); }
 }
 

@@ -22,7 +22,7 @@ import SettingsManager from '#core/settings-manager.js';
 import { parse as parseUnit } from '#core/units.js';
 import { findLoops } from '#core/loop-finder.js';
 import { buildRelief, createReliefCache, sweptVolumes } from '#core/relief-model.js';
-import { cutterProfile, terraceCount, vbitHalfAngleTan } from '#core/cutter-profile.js';
+import { cutterProfile, terraceCount, vbitHalfAngleTan, pocketScallop } from '#core/cutter-profile.js';
 import { V2_PLAN } from './helpers/plan-v2.js';
 import { planReliefItems, planEntries } from '../apps/shaper/src/cut-plan.js';
 import { resolveStock } from '../apps/shaper/src/stock.js';
@@ -143,6 +143,16 @@ try {
     check(`A: ${name}: the same groove in an inch document`, JSON.stringify(rel.levels.map((l) => l.depth)) === JSON.stringify(mm.levels.map((l) => l.depth)) && rel.stats.triangles === mm.stats.triangles, `${rel.levels.length} levels, ${rel.stats.triangles} triangles`);
   }
   SettingsManager.set('DOC_UNIT', 'mm', { persist: false });
+  // a Raster pocket with a ball nose: the floor between two passes = the ball's scallop (#core pocketScallop), within one terrace step; a bowl's flats meet
+  for (const [name, b] of [['ballnose', BITS.ballnose], ['bowl', BITS.bowl]]) {
+    clear(); poly('S', [[0, 0], [40, 0], [40, 30], [0, 30]]);
+    const items = plan([['S', { ...b, cutType: 'pocket', cutDepth: 3, clearing: 'raster', stepover: 40, finishAllowance: 0, rasterAngle: 0, loop: false }]]);
+    const rel = wood(items);
+    const col = []; for (let y = 8; y <= 22; y += 0.02) col.push(depthAt(rel, 20.013, y));
+    const got = Math.max(...col) - Math.min(...col), s = b.toolDia * 0.4, want = pocketScallop(b.cutterShape, b.toolDia, s, extraOf(b)).scallopHeight;
+    const step = (b.cornerRadius || b.toolDia / 2) / terraceCount(b.cutterShape, b.toolDia, b.cutterAngle, 3, extraOf(b));
+    check(`A: a ${name} Raster pocket's floor scallops = pocketScallop`, Math.abs(got - want) <= step + 1e-6, `${f3(got)} mm vs ${f3(want)} mm (one terrace step ${f3(step)})`);
+  }
 
   // ── B. THE WALLS: Outside / Inside of the square, 4 mm deep; the V-bit pocket ──
   console.log('B. bit        side      centre(from line)  wall@surface(from line)  rule: centre = toolDia/2, wall = toolDia/2 - xMax');

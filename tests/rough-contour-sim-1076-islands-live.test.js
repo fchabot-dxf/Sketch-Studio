@@ -3,7 +3,7 @@
 // FIRST island's area and the run ended on its 11.25 mm pass ("level 45 of 48"); fixed (task 1082): each island top to bottom, the run ends on the second
 // island's deepest pass, "level 48 of 48" (asserted here).
 // Frames: the Contour's middle (Top view, Show passes), the end (passes, and the wood alone).
-// Roughing: ¼″ end mill, 1 mm step, allowance 0.5; Preview all; 3D with Show passes (and the wood alone). Shots .evidence/1076/twoIslands-<frame>.png (captions.txt).
+// Roughing: ¼″ end mill, 1 mm step, allowance 0.5; the Contour cut with a ⅛″ END MILL (the ball nose's shaped 3D terraces made the run too slow for the gate: its finish is BUG-695's own file, -cone-ball-live); Preview all; 3D with Show passes (and the wood alone). Shots .evidence/1076/twoIslands-<frame>.png (captions.txt).
 import assert from 'node:assert';
 import { openSimPage, partShots } from './helpers/rough-contour-sim-live.js';
 import { PARTS } from './helpers/rough-contour-hunt.js';
@@ -13,7 +13,7 @@ const BOX = [-2, -26, 58, 2]; // the box (world mm, y down) the bug's frame zoom
 const page = await openSimPage('1076-islands');
 if (!page) { console.log('skipped: no headless Edge/Chrome binary installed'); process.exit(0); }
 try {
-  const r = await partShots(page, { name: 'twoIslands', tris: PARTS.twoIslands(), rough: { roughLayout: 'terraces', finishAllowance: 0.5, stepDepth: 1, toolDia: 6.35 }, contour: {}, frames: [
+  const r = await partShots(page, { name: 'twoIslands', tris: PARTS.twoIslands(), rough: { roughLayout: 'terraces', finishAllowance: 0.5, stepDepth: 1, toolDia: 6.35 }, contour: { cutterShape: 'endmill' }, frames: [
     ['contour-mid-top-bug696', 'mid-contour', { zoom: BOX, top: true, px: 900 }],
     ['contour-end', 1, { zoom: BOX }],
     ['contour-end-wood', 1, { zoom: BOX, passes: false }],

@@ -22,6 +22,7 @@ import { exportFileOf, shaperSvgOf, bitCentrePaths, simElements } from '../../ap
 import { parseShaperSvg, previewItems } from '../../apps/shaper/src/export-preview.js';
 import { buildTimeline, reliefSchedule } from '../../apps/shaper/src/cut-timeline.js';
 import { importFusionSelection } from '../../apps/shaper/src/fusion-import.js';
+import { addOnRelief } from '../relief-op-1078.js'; // TASK 1078: a relief part's operation added the user's way
 
 const BIT = 6.35, STEP = 1, ALLOWANCE = 0.5;          // the Roughing of every part: 1/4 in end mill, 1 mm step, 0.5 mm allowance
 const FILE_XY_TOL_MM = 0.16, IDEAL_XY_TOL_MM = 0.25;  // see the header (a); the ideal pocket keeps this much more off the part (+ Roughing's 0.1 mm Smoothing)
@@ -126,6 +127,7 @@ export async function runHunt({ title, parts, extras = false }) {
       const tris = make();
       const res = app.stl.openFile(M.binaryStl(tris), name + '.stl');
       assert.ok(res.ok, `${name}: opens as a relief: ${res.message}`);
+      addOnRelief(app, 'roughing'); // TASK 1078: a relief comes in in no operation: its Roughing added the user's way (the import's automatic one of before, byte for byte)
       const [rk, rrec] = [...V2_PLAN.entries()].find(([, r]) => r.levels);
       const D = Number(rrec.cutDepth);
       const fine = designRaster(tris, { cellMm: 0.1 }), coarse = designRaster(tris, { block: 2 }); // 0.2 mm nodes, each the shallowest of its 4 (a bump smaller than the cell stays material)
@@ -223,6 +225,7 @@ export async function runHunt({ title, parts, extras = false }) {
     if (extras) {
       const tris = PARTS.dome();
       app.stl.openFile(M.binaryStl(tris), 'dome.stl');
+      addOnRelief(app, 'roughing'); // TASK 1078 (above)
       const [rk, rrec] = [...V2_PLAN.entries()].find(([, r]) => r.levels);
       const ck = contourKeyOf(rk), fine = designRaster(tris, { cellMm: 0.1 });
       const set = (r = {}, c = {}) => { V2_PLAN.load([[rk, { ...rrec, finishAllowance: ALLOWANCE, stepDepth: STEP, toolDia: BIT, ...r }]]); addContourV2(rk); V2_PLAN.set(ck, { ...V2_PLAN.get(ck), ...c }); };

@@ -17,6 +17,7 @@ import path from 'node:path';
 import { sleep } from './cdp-browser.js';
 import { launchSimPerfSession } from './export-sim-perf-live.js';
 import * as M from './stl-mesh.js';
+import { addOnReliefLive } from '../relief-op-1078.js'; // TASK 1078
 
 export const EVIDENCE = path.resolve('.evidence/1076');
 
@@ -45,7 +46,9 @@ export async function openPart(page, tris, name) {
   assert.ok(ch, `${name}: the file chooser opened`);
   await send('DOM.setFileInputFiles', { files: [file], backendNodeId: ch.backendNodeId });
   await waitFor(`!document.getElementById('view-prepare').hidden && document.getElementById('prepare-notice').textContent.includes(': a relief, ')`, `${name}: the import notice`, 120000);
-  return evalJs(`document.getElementById('prepare-notice').textContent`);
+  const notice = await evalJs(`document.getElementById('prepare-notice').textContent`);
+  await addOnReliefLive(page, 'roughing'); // TASK 1078: a relief comes in in no operation: its Roughing added the user's way (picked, the toolbar's button, OK)
+  return notice;
 }
 
 export async function setPlan(page, rough = {}, contour = {}) {

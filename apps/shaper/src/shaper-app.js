@@ -26,7 +26,8 @@ import { createPrepareStage } from './prepare-stage.js'; // TASK 583: Prepare's 
 import { mountAppFooter } from '#ui/app-footer.js'; // TASK 618: Undo / Redo, Recenter in the footer
 import { MODE_KEY, shaperStagesFor, resolveInitialMode, findViews, createModeRouter, createShaperHistory } from './modes.js'; // TASK 583 + 663: the mode router, declared once
 import { FUSION_ACTIONS, mountFusionPrepareBar } from './fusion-bridge.js'; // TASK 663: Fusion mode & palette bridge
-import { createFusionToolpathsSync } from './fusion-toolpaths.js'; // TASK 799: live toolpaths in Fusion
+import { createFusionToolpathsSync, selectionFrame } from './fusion-toolpaths.js'; // TASK 799: live toolpaths in Fusion; TASK 1092: the selection's frame
+import { createFusionPartSync, mountFusionPartControls, simStepOf, partDetail, PART_DETAIL_KEY } from './fusion-part.js'; // TASK 1092: the machined part in Fusion
 import { getSelections } from './selection-list.js'; // TASK 795 / 799: selections and their 3D frames
 import { removeSelection, clearSelections } from './selection-edit.js'; // TASK 795: the selection list's X and Clear all
 import { importFusionSelection } from './fusion-import.js'; // TASK 664: Fusion selection_data -> sketch + the plan + stock
@@ -58,8 +59,9 @@ import { bindHint, installHintTooltip } from './hint.js'; // TASK 805: the one t
 import { mountTooltip } from '#ui/hint.js';
 
 // The running page's Export simulation and 3D view (null until they exist): read by the live tests through currentExportSim / currentReviewView.
-const shown = { exportSim: () => null, reviewView: () => null };
+const shown = { exportSim: () => null, reviewView: () => null, fusionPart: () => null };
 export const currentExportSim = () => shown.exportSim();
+export const currentFusionPart = () => shown.fusionPart(); // TASK 1092: the Fusion panel's machined-part sender (null elsewhere), read by the live tests
 export const currentReviewView = () => shown.reviewView();
 
 /**
@@ -75,6 +77,7 @@ export const currentReviewView = () => shown.reviewView();
  *   prepareLeadGroups(app) -> the Prepare toolbar's own sections at its start (the website: INSERT, Insert STL; TASK 841) or none
  *   createSettingsPanel() -> the Settings panel (the drawer's and the footer's gear) or null
  *   onDesignContext(ctx, app)  Fusion mode: the page's own work when Fusion names the current design
+ *   showInFusion          TASK 1092: the Simulate panel's "Show in Fusion" and the machined part it sends (fusion-part.js): the Fusion PANEL only (fusion-main.js)
  */
 export function startShaperApp({
   fusion = false,
@@ -90,6 +93,7 @@ export function startShaperApp({
   prepareLeadGroups = () => [],
   createSettingsPanel = () => null,
   onDesignContext = () => {},
+  showInFusion = false,
 }) {
   applyAppIdentity('shaper'); // TASK 473: tab title + favicon from the registry
 
@@ -781,13 +785,14 @@ export function startShaperApp({
   const toolTableWindow = createToolTableWindow({ changedCopies: (bitId) => prepare.changedCopies(bitId), updateCopies: (bitId) => prepare.updateCopies(bitId) });
   let fusionToolpaths = null; // TASK 799: set in fusionMode below; notified on every Prepare change
   let fusionUi = null; // TASK 806: set in fusionMode below; lets operation rows open Select in Fusion
+  let fusionPart = null; // TASK 1092: set below when the page declares showInFusion (the Fusion panel); told every change the finished part may follow
   const prepare = createPrepareStage({
     getController: () => designController, getMode: () => modes.current(), history,
     panelEl: document.getElementById('prepare-panel'), canvasEl: document.getElementById('prepare-canvas'), noticeEl: document.getElementById('prepare-notice'), opsEl: document.getElementById('prepare-ops'), ribbonEl: document.getElementById('prepare-ribbon'), // TASK 743: the operations list; TASK S3: the operations toolbar
     ensureSketch, onViewChange: (v) => { window.__prepareView = v; }, // the page's dev / test seam
     leadGroups: prepareLeadGroups(app), // TASK 841 / 885: the page's sections first (the website: INSERT, Insert STL); none: the toolbar starts with Operations
     openToolTable: () => toolTableWindow.open(), // TASK 842: the cut card's "Edit tool table..."
-    onPlanChange: () => { if (fusionToolpaths) fusionToolpaths.notify(); if (fusionUi) fusionUi.notifyProjectChanged(); }, // TASK 799 / 855: automatic Fusion toolpath & project sync
+    onPlanChange: () => { if (fusionToolpaths) fusionToolpaths.notify(); if (fusionUi) fusionUi.notifyProjectChanged(); if (fusionPart) fusionPart.changed(); }, // TASK 799 / 855: automatic Fusion toolpath & project sync; TASK 1092: the machined part
     ...(fusionMode ? {
       onSelectInFusion: (op) => fusionUi && fusionUi.selectForOperation(op),
       showSelectInFusion: (op) => Boolean(fusionUi && fusionUi.canSelectForOperation(op)),
@@ -801,6 +806,7 @@ export function startShaperApp({
     if (modes.current() === 'review') enterReview(designController.state);
     if (fusionToolpaths) fusionToolpaths.notify();
     if (fusionUi) fusionUi.notifyProjectChanged();
+    if (fusionPart) fusionPart.changed(); // TASK 1092
   };
   // TASK 790: Open STL (the drawer entry above) and the STL card at the top of Prepare's right column (stl-import.js, declared once: the node test kit calls it too)
   // TASK 885: the page's STL part (the website's; null on a page without STL: the Fusion panel)
@@ -966,6 +972,7 @@ export function startShaperApp({
     reliefItems: () => planReliefItems(designController.state, TICKED),
     mode: () => reviewViewMode, flat: exportPreview, solid: () => reviewView,
     reducedMotion: typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches,
+    onRender: (v, relief) => { if (fusionPart) { const all = relief ? relief() : null; const step = all && simStepOf(v, all); fusionPart.simStep(step && { ...step, all }); } }, // TASK 1092: Fusion follows a run
   });
   shown.exportSim = () => exportSim; // read by the live tests through currentExportSim (above this function), as currentReviewView
   function showReviewViewMode() {
@@ -1024,7 +1031,7 @@ export function startShaperApp({
   {
     const stockHint = bindHint({ el: document.getElementById('review-stock-label') }); // TASK 880: what the board is (stock-card.js boardOf) is the label's tooltip, not a note under it
     const stockCard = createStockCard({ input: document.getElementById('review-stock-thickness'), onBoard: (board) => stockHint.refresh({ board }), getController: () => designController,
-      onChange: () => { if (fusionUi) fusionUi.notifyProjectChanged(); if (reviewViewMode !== '3d') enterReview(designController.state); else if (reviewView) { exportSim.refresh(reviewSig(designController.state)); reviewView.refresh(reviewSig(designController.state)); } } }); // TASK 583 (stock-card.js): the thickness field of the Review card; TASK 817: the 2D file is made again (in the background); TASK 801: the simulation's board is the new one
+      onChange: () => { if (fusionUi) fusionUi.notifyProjectChanged(); if (fusionPart) fusionPart.changed(); if (reviewViewMode !== '3d') enterReview(designController.state); else if (reviewView) { exportSim.refresh(reviewSig(designController.state)); reviewView.refresh(reviewSig(designController.state)); } } }); // TASK 583 (stock-card.js): the thickness field of the Review card; TASK 817: the 2D file is made again (in the background); TASK 801: the simulation's board is the new one
     showStockThickness = stockCard.show;
     SettingsManager.subscribe((key) => { if (fusionUi) fusionUi.notifyProjectChanged(); if ((key === null || key === 'DOC_UNIT' || isPrecisionKey(key)) && modes.current() === 'review' && designController) enterReview(designController.state); });
     document.getElementById('review-reset').addEventListener('click', () => reviewView && reviewView.reset());
@@ -1093,6 +1100,7 @@ export function startShaperApp({
         history.refresh();
         if (modes.current() === 'review') enterReview(designController.state);
         if (fusionToolpaths) fusionToolpaths.notify();
+        if (fusionPart) fusionPart.changed(); // TASK 1092
         if (ctx && typeof ctx.docName === 'string' && ctx.docName.trim()) {
           nameAfterSelection(ctx.docName.trim().replace(/\s+v\d+$/, ''));
         }
@@ -1124,6 +1132,18 @@ export function startShaperApp({
       getSelections,
       onSpin: fusionUi.setSyncing,
     });
+    if (showInFusion) { // TASK 1092: the machined part (fusion-part.js), on at first; its controls in the Simulate panel
+      fusionPart = createFusionPartSync({
+        bridge: fusionUi.bridge,
+        ready: () => whenGenerated(designController.state),
+        inputs: () => { const st = designController.state; return { ...reviewInputs(st), board: resolveStock(st).board, frame: selectionFrame(getSelections()), detail: partDetail() }; },
+        sig: () => JSON.stringify([reviewSig(designController.state), resolveStock(designController.state).board.topOffsetMm ?? 0, selectionFrame(getSelections()), partDetail()]),
+      });
+      const controls = mountFusionPartControls({ label: simEl('sim-label'), more: simEl('sim-more'), onToggle: (on) => fusionPart.setOn(on) });
+      SettingsManager.subscribe((key) => { if (key === null || key === PART_DETAIL_KEY || key === 'DOC_UNIT' || isPrecisionKey(key)) { controls.show(); fusionPart.changed(); } });
+      fusionPart.setOn(controls.toggle.checked);
+      shown.fusionPart = () => fusionPart;
+    }
     window.addEventListener('pagehide', () => { fusionUi.flushProjectSave(); fusionToolpaths.clearNow(); });
     window.addEventListener('beforeunload', () => { fusionUi.flushProjectSave(); fusionToolpaths.clearNow(); });
     showMode(initMode);

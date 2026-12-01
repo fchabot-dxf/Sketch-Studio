@@ -36,13 +36,15 @@ export function markerRadius(tool, depth) {
 }
 
 /**
- * mountExportSim({ els, ensure, reliefItems, mode, flat, solid, reducedMotion }) -> { refresh(sig), invalidate(), render(), inspect(), session }
+ * mountExportSim({ els, ensure, reliefItems, mode, flat, solid, reducedMotion, onRender }) -> { refresh(sig), invalidate(), render(), inspect(), session }
  *   els          the panel's elements: { toggle (its button over the view), card (the panel), moreToggle + more (TASK 801c: its fold), op, previewSel, previewAll, reset, play, prev, next, scrub, speed, animate, passes, passesRow, label }
  *   ensure       async (sig, say) => the preview copy { svg, ops, bitPaths, simElements } for this plan, or null (the page's: it waits for the paths and says why)
  *   reliefItems  () => the finished part's relief items (cut-plan.js planReliefItems of the ticked operations)
  *   mode         () => '3d' | '2d' | 'paths' (the view shown); flat = the 2D / Paths view (export-preview.js); solid = () => the 3D view (review-view.js) or null
+ *   onRender     TASK 1092: (view, relief) each time the panel draws: the session's view and () => the run's relief items (null: no plan yet); the Fusion panel's
+ *                machined part follows the run with it (fusion-part.js simStepOf)
  */
-export function mountExportSim({ els, ensure, reliefItems, mode, flat, solid, reducedMotion = false }) {
+export function mountExportSim({ els, ensure, reliefItems, mode, flat, solid, reducedMotion = false, onRender = () => {} }) {
   const session = createPreviewSession({ animate: !reducedMotion });
   let data = null, dataSig, call = 0, raf = 0, last = 0, fullSched = null, runSched = null, schedRun = -1;
   const frames = [], rebuilds = [];
@@ -104,6 +106,7 @@ export function mountExportSim({ els, ensure, reliefItems, mode, flat, solid, re
 
   function render() {
     const v = session.view();
+    onRender(v, data ? reliefOf : null);
     setEnabled(!!data);
     els.play.dataset.state = v.playing ? 'pause' : 'play';
     els.play.setAttribute('aria-label', v.playing ? 'Pause' : 'Play');

@@ -158,6 +158,9 @@ function frameByKeyMap(selections) {
   return { topFrame: topFrame || normalizeFrame(null), byKey };
 }
 
+/** TASK 1092: the selection's frame (the first selection that has one, 6.1), as the `toolpaths` message carries it: the Fusion part is drawn in it too. */
+export const selectionFrame = (selections) => frameByKeyMap(selections).topFrame;
+
 function pathDepthMm(fp, rec) {
   const raw = fp.terrace
     ? fp.terrace.depth

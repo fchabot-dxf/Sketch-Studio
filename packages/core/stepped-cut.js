@@ -773,6 +773,14 @@ export const roughLayout = (rec) => (rec && rec.roughLayout === 'nested' ? 'nest
 // a string of slivers. Such a piece lies within the Origin's offset m of the wall at its depth, where no pocket cuts to that depth anyway.
 const thinnerThanTol = (g) => !offsetRegions([g], -LEVELS.drawTolMm / 2, LEVELS.drawTolMm).length;
 const pocketClears = (regions, r, m) => (r > 0 ? offsetRegions(offsetRegions(regions, -(r + m), LEVELS.drawTolMm), r, LEVELS.drawTolMm) : regions);
+// TASK 1083 (BUG-691): a terrace piece's AREA = the connected piece of the removal R_k it lies in (one: the piece is connected and inside R_k). Its spill (2) keeps
+// only its regions in that area: clipped to the whole R_k, it took a piece of ANOTHER area within 2 (r + m) of it (a through hole beside a pocket: a crescent
+// narrower than the bit, in the hole). Each region of a clip to R_k lies in ONE connected piece of R_k (they are disjoint), so this is the spill clipped to the
+// area, written as before wherever no region was elsewhere. (1) never leaves the area: the piece lies m inside R_k (E_k = R_k shrunk by m).
+const inAreaOf = (piece, Rk, regions) => {
+  const b = boxOfRing(piece.outer), area = Rk.filter((g) => boxIn(b, boxOfRing(g.outer)) && intersectRegions([g], [piece]).length > 0);
+  return regions.filter((g) => intersectRegions([g], area).length > 0);
+};
 
 /**
  * levelsRoughing(levels, { outer, grow, step, depth, toolDia, allowance, layout }) -> { steps, paths, layout, zMax, error } — Roughing from a levels list (header,
@@ -789,7 +797,8 @@ const pocketClears = (regions, r, m) => (r > 0 ? offsetRegions(offsetRegions(reg
  *    for the finish). Each connected piece is a path. Its cut region = the piece SPILLED over DEEPER wood (inside R_k: never a shallower terrace, the
  *    design or its allowance) only where needed: (1) round the piece by m (the pocket keeps its bit m back: without it the piece's own border would be
  *    left), (2) round every spot of the piece a pocket over (1) still cannot clear (thinner than the bit, a narrow end) by 2 (r + m), the width the bit
- *    needs to enter. Overlap = the cut area minus the terrace area. MIN TERRACE WIDTH (`minWidth`, base mm; owner turns 2605-2607): a piece narrower than
+ *    needs to enter; both inside the piece's own AREA (its connected piece of R_k: TASK 1083, never another area of the level). Overlap = the cut area
+ *    minus the terrace area. MIN TERRACE WIDTH (`minWidth`, base mm; owner turns 2605-2607): a piece narrower than
  *    it (nothing left after shrinking it by half of it) is not roughed at all (no path, no spill; counted in its step's `thin`); 0 = every piece.
  * steps: [{ depth, pieces, islands, small, area (R_k), cut (the area its paths cut) }] (islands = material standing in R_k, small = those narrower than
  * the bit); paths in cutting order (depthFirstPerArea over the pieces of R_1): [{ depth, level, region (the terrace / nested piece), regions (the pocket
@@ -835,7 +844,7 @@ export function levelsRoughing(levels, { outer, grow, step, depth, toolDia, allo
       if (!nested && dia > 0) {
         const base = intersectRegions(offsetRegions([piece], m, LEVELS.drawTolMm), R[k]); // (1) its own area + the Origin's offset round it, inside R_k
         const missed = diffRegions([piece], pocketClears(base, r, m)).filter((g) => regionsArea([g]) > LEVELS.sliverMm2);
-        regions = missed.length ? unionRegions(base, intersectRegions(offsetRegions(missed, 2 * (r + m), LEVELS.drawTolMm), R[k])) : base; // (2) room for the bit, only there
+        regions = missed.length ? unionRegions(base, inAreaOf(piece, R[k], intersectRegions(offsetRegions(missed, 2 * (r + m), LEVELS.drawTolMm), R[k]))) : base; // (2) room for the bit, only there, in its own area
       }
       cut += regionsArea(regions);
       items.push({ depth: d, level: k, region: piece, regions, box: boxOfRing(piece.outer) });

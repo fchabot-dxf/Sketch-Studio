@@ -25,7 +25,7 @@
 //    here reads it, so it is ignored (it cuts the same as before 715).
 //  * An outline that equals one ring (read or interpolated) keeps that ring's exact walk (lines / arcs / circles) for the export; an outline
 //    the boolean actually made (an undercut, rings that cross) is the Clipper polygon (#core/plot/clip.js, 1e-3 mm grid).
-import { regionsFromRings, intersectRegions, unionRegions, diffRegions, offsetRegions, offsetPolygonRound, sweepPaths, regionsArea } from './plot/clip.js';
+import { regionsFromRings, intersectRegions, unionRegions, diffRegions, offsetRegions, offsetPolygonRound, sweepPaths, regionsArea, ClipperLib, CLIP_SCALE } from './plot/clip.js';
 import { num, polyToPathD, compoundPathD } from './loop-geometry.js';
 import { deriveProfileCuts } from './profile-model.js';
 import { applyHoldPart } from './hold-part.js'; // TASK 742: tabs / onion skin on a plain Outside / Inside cut
@@ -1100,6 +1100,10 @@ function plainPasses(Y, rho) {
 // the index of the region loop k of regionLoops(Y) belongs to
 function regionOfLoop(Y, k) { let n = 0; for (let g = 0; g < Y.length; g++) { n += 1 + Y[g].holes.length; if (k < n) return g; } return -1; }
 
+// a smoothed ring's sampled polygon without the vertices the booleans leave within Clipper's grid of a neighbour or of the line through its neighbours (a
+// crossing's lone point beside a run: ClipperLib CleanPolygon at its default distance, sqrt 2 grid steps): its offset (the drawn centre path, the 3D) is then
+// Clipper's clean one (such a vertex left a spike back to it in the offset); the written curve (`ring`) is unchanged
+const cleanPts = (ring) => ClipperLib.Clipper.CleanPolygon(ring.slice(0, -1).map((q) => ({ X: Math.round(q[0] * CLIP_SCALE), Y: Math.round(q[1] * CLIP_SCALE) }))).map((v) => P(v.X / CLIP_SCALE, v.Y / CLIP_SCALE));
 // TASK 809 / 1082: the SMOOTHED passes of each level (seeds: the regions Y, shallow to deep, each holding the one before), deepest first: S_k = Y_k grown by
 // LEVEL_SMOOTH.contourGrowShare of the tolerance, fitted within the rest (#core/level-smooth.js smoothRegions: each loop, outer minus holes, one union: so
 // the curve stays on the wood-free side of Y_k's lines, never into them), then INTERSECTED with the next deeper level's S (intersectSmoothed: a level's loops
@@ -1125,7 +1129,7 @@ function smoothedLevels(seeds, tol, rho) {
     };
     const own = smoothRegions(grown, fitTol, { fit });
     const regions = deeper ? intersectSmoothed(own, deeper.regions, fitTol, grown) : own;
-    const ringsOf = (R) => R.flatMap((g, i) => [{ polygon: ptsOf(g.outer.poly), outer: true, ring: g.outer, region: i }, ...g.holes.map((h) => ({ polygon: ptsOf(h.poly), outer: false, ring: h, region: i }))]);
+    const ringsOf = (R) => R.flatMap((g, i) => [{ polygon: cleanPts(g.outer.poly), outer: true, ring: g.outer, region: i }, ...g.holes.map((h) => ({ polygon: cleanPts(h.poly), outer: false, ring: h, region: i }))]);
     let R = regions, rings = ringsOf(R);
     for (let it = 0; it < BRIDGE_ROUNDS; it++) {
       const b = bridgesOf(rings, rho);

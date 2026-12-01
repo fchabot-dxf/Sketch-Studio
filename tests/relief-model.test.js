@@ -248,9 +248,9 @@ function ptIn(g, x, y) { let c = false; for (let i = 0, j = g.length - 1; i < g.
   const loop = findLoops(st)[0];
   const items = withPlan(st, new Map([['loop:' + loop.id, { cutType: 'online', cutDepth: 3, cutOffset: 0, toolDia: 6, cutterShape: 'vbit', cutterAngle: 90 }]]), () => planReliefItems(st));
   assert.strictEqual(items.length, 1, 'one V-bit On Line cut = one item');
-  assert.deepStrictEqual(items[0].shape, { cutterShape: 'vbit', cutterAngle: 90, toolDia: 6 }, 'the item carries the V-bit cutter shape');
+  assert.deepStrictEqual(items[0].shape, { cutterShape: 'vbit', cutterAngle: 90, toolDia: 6, tipWidth: 0.508 }, 'the item carries the V-bit cutter shape (TASK 1082, BUG-732: and its flat tip, the read-time default 0.508 mm)');
   const rel = buildRelief({ stock, bounds, items });
-  assert.strictEqual(rel.stats.levels, terraceCount('vbit', 6, 90, 3), 'a V-bit groove = its V terraces');
+  assert.strictEqual(rel.stats.levels, terraceCount('vbit', 6, 90, 3, { tipWidth: 0.508 }), 'a V-bit groove = its V terraces');
   const depthAt = (x, y) => rel.levels.reduce((m, l) => (l.regions.some((g) => ptIn(g.outer, x, y) && !g.holes.some((h) => ptIn(h, x, y))) ? Math.max(m, l.depth) : m), 0);
   near(depthAt(20.01, 50), 3, 1e-6, 'the tip of the V is on the line, at the cut depth');
   assert.ok(depthAt(21.5, 50) < 3 && depthAt(21.5, 50) > 0, 'the depth falls away from the line (a V wall)');

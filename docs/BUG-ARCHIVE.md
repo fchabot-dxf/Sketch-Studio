@@ -4258,6 +4258,35 @@ An archive of bugs reported by the owner and bugs found by the advisor or worker
 - **Family:** `solver`
 - **History:** found in task `1071`.
 
+### BUG-750
+- **Date / turn:** 2026-11-30 (task `1080`)
+- **Reported by:** the owner, two screenshots from his phone (Chrome, about 390 wide, an STL open: `.evidence/1080/phone-bit-list.png`, `.evidence/1080/phone-mesh-card.png`); reproduced headless at 390x844 and 360x780 touch (`.evidence/1080/before-390x844-A-bitlist.png`, `before-360x780-A-bitlist.png`, `before-*-B-meshcard.png`)
+- **App(s) & host:** Shaper, Prepare, phone layout (the narrow `(max-width: 640px)` layout and a phone turned, the short landscape viewport)
+- **Report:** the Roughing card's bit list ran under the Operations sheet (its last rows cut off) and, at 360 wide, under the import notice (its first row hidden); the Operations sheet covered the lower half of the screen over the card; with the Mesh (STL) card open the operation card was pushed under the sheet (390 portrait) or squeezed to a 32 px sliver (844x390 turned).
+- **What was wrong:** the three Prepare panels (the Operations sheet, the open operation's card, the Mesh card) were open together on a screen with room for one, and a card's menu was drawn under the sheet (z 7) and the notice (z 6, later in the page) because the card column was z 6.
+- **Cause:** each panel folded on its own (apps/shaper/src/disclosure.js: the sheet and the Mesh card; the operation card did not fold at all) and nothing declared that a phone has room for one of them; the stacking order put the card column (and so its menus) under the sheet and the notice (apps/shaper/index.html `#prepare-panel` z 6, `#prepare-ops` z 7, `#prepare-notice` after the panel in the page).
+- **Fix:** ONE phone rule, declared once in disclosure.js: the disclosures inside apps/shaper/index.html's `[data-fold-one]` (the Prepare view) are open one at a time while `ONE_OPEN_QUERY` matches (`(max-width: 640px)` or `#ui/short-viewport.js` SHORT_VIEWPORT_QUERY): opening one folds the others (the sheet to its bar, the Mesh card to its header, the operation card to its title: its title is now its fold, `phoneOnly`, a plain title on a wider screen); an operation opening in the card opens it. While the rule is in force the view carries `data-fold-one="on"` and the card column is the view's top layer (`#view-prepare[data-fold-one="on"] #prepare-panel { z-index: 8 }`) and, in a column too short for both cards (a phone turned), a folded card keeps its title's height while the open Mesh card scrolls its rows. Desktop and tablet unchanged (geometry identical; the 768x1024 tablet shots byte-identical).
+- **Task id(s):** `1080`
+- **Fix merge sha:** pending (branch `agents/phone-prepare-1080`)
+- **Guarding test file(s):** `tests/prepare-phone-fold-1080-live.test.js` (390x844, 360x780, 844x390 touch: which panel is open, the three rects never intersect, the bit list inside the viewport with every row on top, the canvas on at least 25 % of the view; desktop 1280x800 unchanged)
+- **Status:** fixed
+- **Family:** `layout-overlap`
+- **History:** found and fixed in task `1080`.
+
+### BUG-751
+- **Date / turn:** 2026-11-30 (task `1080`; found, not fixed)
+- **Reported by:** task `1080`'s landscape reproduction (`.evidence/1080/before-844x390-A-bitlist.png`, `after-844x390-A-bitlist.png`)
+- **App(s) & host:** Shaper, Prepare, a phone turned (844x390, the short landscape viewport)
+- **Report:** an operation's card open on a phone held sideways shows its title, type, tabs, notes and the Preview / Cancel / OK bar but NONE of its rows (the bit row's centre is off the card: `elementFromPoint` finds nothing there), and the action bar runs past the card's bottom edge.
+- **What was wrong:** the card's fixed parts are taller than its column on a 390 px tall screen, so its scrolling rows get no room.
+- **Cause:** by reading (not changed in task 1080): apps/shaper/index.html `#prepare-panel .cut-rows` (min-height 0) is the only part of the card that shrinks; the title (44 px Duplicate on touch), the type field, the 44 px tabs, the 3-line note area (`.cut-note` 4.2em) and the 44 px action bar add up to about 344 px against a column of 275 px (103..378) below the folded Mesh card.
+- **Task id(s):** `1080` (found)
+- **Fix merge sha:** open
+- **Guarding test file(s):** none yet (tests/prepare-phone-fold-1080-live.test.js checks the bit list upright only, saying why)
+- **Status:** open
+- **Family:** `layout-overlap`
+- **History:** found in task `1080`.
+
 ### BUG-730
 - **Date / turn:** 2026-11-30 (task `1079`)
 - **Reported by:** owner ("all my toolpaths are made with ballnose but I see a lot of sharp edge cuts"; "I changed the cutters to ballnose, I just didn't change the name"), reproduced by task `1079`
@@ -4423,7 +4452,7 @@ Entries in each family are listed in chronological date order (`MM-DD`, oldest f
 | `export-svg` | BUG-300 (11-27), BUG-301 (11-27), BUG-022 (11-16), BUG-025 (11-16), BUG-034 (11-16), BUG-035 (11-17), BUG-043 (11-18), BUG-049 (11-19), BUG-371 (11-27), BUG-376 (11-27), BUG-401 (11-27), BUG-402 (11-27), BUG-420 (11-27, open), BUG-421 (11-27), BUG-710 (11-30, open) |
 | `flaky-test` | BUG-004 (11-15), BUG-011 (11-15), BUG-016 (11-15), BUG-047 (11-19), BUG-052 (11-19), BUG-068 (11-22), BUG-069 (11-23), BUG-087 (11-25) |
 | `fusion-frame` | BUG-024 (11-16), BUG-048 (11-19), BUG-064 (11-21), BUG-071 (11-23), BUG-077 (11-23), BUG-084 (11-25), BUG-085 (11-25), BUG-086 (11-25), BUG-089 (11-25), BUG-173 (11-26) |
-| `layout-overlap` | BUG-006 (11-15), BUG-007 (11-15), BUG-017 (11-15), BUG-019 (11-16), BUG-020 (11-16), BUG-028 (11-16), BUG-030 (11-16), BUG-031 (11-16), BUG-040 (11-18), BUG-041 (11-18), BUG-055 (11-20), BUG-057 (11-20), BUG-070 (11-20), BUG-078 (11-23), BUG-083 (11-24), BUG-224 (11-26), BUG-226 (11-26) |
+| `layout-overlap` | BUG-006 (11-15), BUG-007 (11-15), BUG-017 (11-15), BUG-019 (11-16), BUG-020 (11-16), BUG-028 (11-16), BUG-030 (11-16), BUG-031 (11-16), BUG-040 (11-18), BUG-041 (11-18), BUG-055 (11-20), BUG-057 (11-20), BUG-070 (11-20), BUG-078 (11-23), BUG-083 (11-24), BUG-224 (11-26), BUG-226 (11-26), BUG-750 (11-30), BUG-751 (11-30, open) |
 | `notice-wording` | BUG-079 (11-24), BUG-090 (11-25), BUG-114 (11-26), BUG-227 (11-26), BUG-317 (11-27) |
 | `snap-not-applied` | BUG-073 (11-23), BUG-075 (11-23), BUG-136 (11-26, open), BUG-137 (11-26), BUG-138 (11-26), BUG-183 (11-26), BUG-193 (11-26), BUG-210 (11-27), BUG-212 (11-27), BUG-213 (11-27), BUG-311 (11-27), BUG-350 (11-27), BUG-352 (11-27), BUG-360 (11-27) |
 | `solver` | BUG-005 (11-15), BUG-008 (11-15), BUG-018 (11-15), BUG-046 (11-18), BUG-059 (11-20), BUG-060 (11-20), BUG-076 (11-23), BUG-091 (11-26), BUG-092 (11-26), BUG-094 (11-26), BUG-095 (11-26), BUG-096 (11-26), BUG-098 (11-26), BUG-099 (11-26), BUG-120 (11-26), BUG-121 (11-26), BUG-122 (11-26), BUG-123 (11-26), BUG-126 (11-26), BUG-134 (11-26), BUG-146 (11-26), BUG-152 (11-26), BUG-154 (11-26), BUG-160 (11-26), BUG-170 (11-26), BUG-171 (11-26), BUG-191 (11-26), BUG-192 (11-26), BUG-195 (11-26), BUG-196 (11-26), BUG-197 (11-26), BUG-198 (11-26), BUG-201 (11-26), BUG-373 (11-27), BUG-375 (11-27), BUG-380 (11-27), BUG-381 (11-27), BUG-383 (11-27), BUG-411 (11-27), BUG-431 (11-27), BUG-433 (11-27), BUG-450 (11-27), BUG-451 (11-27), BUG-440 (11-27, open), BUG-460 (11-27), BUG-461 (11-27), BUG-462 (11-27), BUG-470 (11-28), BUG-471 (11-28), BUG-490 (11-28), BUG-491 (11-28, open), BUG-492 (11-28, open), BUG-611 (11-29), BUG-650 (11-29), BUG-651 (11-29, open) |

@@ -228,20 +228,21 @@ function boardProfile(profile) {
 const SIDE = { interior: 'in', inside: 'in', exterior: 'out', outside: 'out' };
 function itemRings(it, rule) {
   const bounds = [Infinity, -Infinity, Infinity, -Infinity], freed = [], part = [];
-  let regions = null, big = null;
+  let regions = null;
   for (const fp of it.footprints || []) {
-    for (const g of (fp.rings || []).filter((r) => r.length >= 3)) {
-      const r = toRing(g);
-      for (const q of r) { bounds[0] = Math.min(bounds[0], q[0]); bounds[1] = Math.max(bounds[1], q[0]); bounds[2] = Math.min(bounds[2], q[1]); bounds[3] = Math.max(bounds[3], q[1]); }
-      if (!big || Math.abs(area2([...r, r[0]])) > Math.abs(area2([...big, big[0]]))) big = r;
-    }
+    for (const g of (fp.rings || []).filter((r) => r.length >= 3)) for (const q of toRing(g)) { bounds[0] = Math.min(bounds[0], q[0]); bounds[1] = Math.max(bounds[1], q[0]); bounds[2] = Math.min(bounds[2], q[1]); bounds[3] = Math.max(bounds[3], q[1]); }
     if (!fp || fp.clearing || fp.terrace || !Array.isArray(fp.center) || fp.center.length < 3) continue;
     const side = SIDE[fp.cutType || it.cutType];
     if (side === 'in' && rule.through && !fp.hold) freed.push(fp.center);
     else if (side === 'out' && (rule.through || fp.hold)) part.push(fp.center);
   }
   const regionsOf = () => regions || (regions = (it.footprints || []).flatMap((fp) => regionsFromRings((fp.rings || []).filter((g) => g.length >= 3).map(toRing), fp.fillRule)));
-  return { bounds, freed, part, regionsOf, markPoint: rule.depthUnset && big ? [big[0][0], big[0][1]] : null };
+  let markPoint = null;
+  if (rule.depthUnset) { // a vertex of its largest outer ring (the cut's own removed region)
+    const rs = regionsOf();
+    if (rs.length) { const big = rs.reduce((m, r) => (Math.abs(area2(r.outer)) > Math.abs(area2(m.outer)) ? r : m), rs[0]); markPoint = [big.outer[0][0], big.outer[0][1]]; }
+  }
+  return { bounds, freed, part, regionsOf, markPoint };
 }
 
 /**

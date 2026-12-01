@@ -15,7 +15,7 @@ import * as M from './helpers/stl-mesh.js';
 import { worldToScreen } from '#ui/coords.js';
 import SettingsManager, { createSettingsManager } from '#core/settings-manager.js';
 import { parse as parseUnit } from '#core/units.js';
-import { cutterHeightAt, cutterProfile, cutterTerraces, terraceCount, isShapedCutter } from '#core/cutter-profile.js';
+import { cutterHeightAt, cutterProfile, isShapedCutter } from '#core/cutter-profile.js';
 import { buildRelief } from '#core/relief-model.js';
 import { findLoops } from '#core/loop-finder.js';
 import { DEFAULT_BITS, validateBit, normalizeBit, loadBits, saveBits, bitLengthText, bitSizeText, parseBitLength, recordFieldsOf, cutLengthNote, TOOL_TABLE_KEY, duplicateBit } from '../apps/shaper/src/tool-table.js';
@@ -101,10 +101,7 @@ const IN = (t) => parseUnit(t, 'in');
   eq(cutterProfile('taperball', 1, 90, 60, taper).xMax, 3.175, 'deeper than the cone is tall: capped at the shank radius');
   near(cutterProfile('taperball', 1, 90, 5, taper).depthAt(2), 5 - (ht + (2 - xt) / t), 1e-12, 'the depth at 2 mm = the cut depth minus the cutter height there');
   eq(cutterProfile('taperball', 1, 90, 5, { taperAngle: 3.5 }), null, 'no shank: no profile (never guessed)');
-  const ter = cutterTerraces('taperball', 1, 90, 5, taper);
-  eq([ter.length, ter[0].depth], [terraceCount('taperball', 1, 90, 5, taper), 5], 'its terraces: the innermost at the cut depth');
-  ok(ter.every((x, i) => i === 0 || (x.depth < ter[i - 1].depth && x.halfWidth > ter[i - 1].halfWidth)), 'wider = shallower');
-  ok(isShapedCutter('taperball') && isShapedCutter('taperflat'), 'both tapered shapes make terraced grooves');
+  ok(isShapedCutter('taperball') && isShapedCutter('taperflat'), 'both tapered shapes make shaped grooves (TASK 1084: the height-map grid carves their profile)');
   console.log('3 tapered profiles: ok');
 }
 
@@ -222,11 +219,12 @@ try {
   ok(items.length > 0 && items.every((it) => it.shape.cutterShape === 'taperball' && it.shape.taperAngle === 3.5 && it.shape.shankDia === 6.35 && it.shape.toolDia === 1), 'every Roughing item carries the tapered cone to the 3D Review');
   const stock = { thickness: 12 };
   const relief = buildRelief({ stock, items });
-  const want = [...new Set(items.map((it) => it.cutDepth))].flatMap((d) => cutterTerraces('taperball', 1, 90, d, items[0].shape).map((x) => x.depth));
-  const got = relief.levels.map((l) => l.depth);
-  ok(want.every((d) => got.some((g) => Math.abs(g - d) < 1e-9)), `the Roughing grooves are the tapered ball nose's terraces at each level (${got.map((d) => d.toFixed(3)).join(', ')})`);
-  eq(Math.max(...got), 10, 'the deepest terrace at the plate level');
-  ok(got.length >= 2 * terraceCount('taperball', 1, 90, 10, items[0].shape) - 1, 'each level is a shaped groove (not one flat floor)');
+  // TASK 1084: the wood is the height-map grid carved by the tapered ball nose's profile: the levels' floors, and between them the cone's slopes (not flat steps)
+  const got = relief.levels.map((l) => l.depth), floors = new Set(got.map((d) => -d)), hc = [...relief.grid.hc];
+  eq(Math.max(...got), 10, 'the deepest level at the plate level');
+  ok(Math.min(...hc) >= -10 - 1e-9, 'never below the deepest level');
+  const sloped = hc.filter((v) => v < -1e-9 && ![...floors].some((f) => Math.abs(v - f) < 1e-9)).length;
+  ok(sloped > hc.filter((v) => v < -1e-9).length * 0.05, `each level is a shaped groove, not one flat floor (${sloped} grid points on the cone's slopes)`);
   eq([...new Set(toolDiaAttrs(exportOf()))], ['1.000 mm'], 'its pockets are written with the tip diameter');
   // the CONTOUR of the part with the same tapered bit
   addContourV2(pk);
@@ -235,8 +233,8 @@ try {
   const citems = planReliefItems(st).filter((it) => it.key === ck);
   ok(citems.length > 0 && citems.every((it) => it.shape.cutterShape === 'taperball' && it.shape.taperAngle === 3.5), 'the Contour items carry the tapered cone');
   const crel = buildRelief({ stock, items: citems });
-  const cwant = [...new Set(citems.map((it) => it.cutDepth))].flatMap((d) => cutterTerraces('taperball', 1, 90, d, citems[0].shape).map((x) => x.depth));
-  ok(cwant.every((d) => crel.levels.some((l) => Math.abs(l.depth - d) < 1e-9)), 'the Contour grooves are the tapered terraces at each level');
+  const cfloors = new Set(crel.levels.map((l) => -l.depth)), chc = [...crel.grid.hc];
+  ok(chc.filter((v) => v < -1e-9 && ![...cfloors].some((f) => Math.abs(v - f) < 1e-9)).length > 0, 'the Contour grooves have the tapered profile at each level (points on the cone between its depths)');
   const contourDia = [...exportOf().matchAll(/<path [^>]*shaper:cutType="outside"[^>]*>/g)].map((m) => (/shaper:toolDia="([^"]+)"/.exec(m[0]) || [])[1]);
   ok(contourDia.length > 0 && contourDia.every((d) => d === '1.000 mm'), 'its passes are written with the tip diameter: ' + JSON.stringify([...new Set(contourDia)]));
   eq(describeOperations(st, planEntries()).filter((o) => o.tool).map((o) => o.heading), ['Change to TBN 1mm', 'Change to TBN 1mm'], 'both operations under the bit\'s tool change');

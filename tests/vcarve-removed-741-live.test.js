@@ -12,7 +12,6 @@ import { touchGestures } from './helpers/touch-gestures.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 import { installFakeDriveSession } from './helpers/fake-drive-session.js'; // saving is Google Drive only: an in-memory fake Drive (no real Google call)
 import { findLoops } from '#core/loop-finder.js';
-import { terraceCount } from '#core/cutter-profile.js';
 import { REVIEW_BUILT } from './helpers/review-built.js'; // TASK 880: the 3D build is waited for through lastBuild (no build line on screen)
 
 // the old design: a 60 x 40 rectangle whose loop was V-carved (a region picked in the removed Vcarve stage), and nothing in its cut plan
@@ -116,7 +115,10 @@ await (async () => {
     await waitFor(REVIEW_BUILT, label + ': the 3D board is built', 20000);
     const build = await evalJs(`import('/apps/shaper/src/main.js').then((m) => { const b = m.currentReviewView().lastBuild; return { levels: b.levels, triangles: b.triangles }; })`);
     console.log(label + ' V-bit groove build: ' + JSON.stringify(build));
-    assert.strictEqual(build.levels, terraceCount('vbit', 6.35, 60, 3), label + ': the V-bit groove is ' + terraceCount('vbit', 6.35, 60, 3) + ' terraces (its V walls), not one flat floor');
+    // TASK 1084: the wood is the height-map grid carved by the V's profile: one depth, and its walls slope (grid points between the top and the groove's bottom)
+    const v = await evalJs(`Promise.all([import('/packages/core/relief-model.js'), import('/tests/helpers/plan-v2.js')]).then(([R, P]) => { const r = R.buildRelief({ items: P.planReliefItems(window.__designController.state) }); return { sloped: [...r.grid.hc].filter((h) => h < -1e-6 && h > -3 + 1e-6).length, bottom: [...r.grid.hc].filter((h) => Math.abs(h + 3) < 1e-6).length }; })`);
+    console.log(label + ' V-bit groove grid: ' + JSON.stringify(v));
+    assert.ok(build.levels === 1 && v.sloped > 10 * v.bottom && v.bottom > 0, label + ': the V-bit groove has V walls (' + v.sloped + ' grid points on its slopes, ' + v.bottom + ' at its tip), not one flat floor');
     await press('#review-top', label + ': Top'); await sleep(600); // render settle before the screenshot
     await shot(`vbit-3d-top-${label}.png`, '#review-canvas-host', 0);
     await press('#review-reset', label + ': Reset'); await sleep(600);

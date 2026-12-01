@@ -1093,9 +1093,12 @@ function crossesRing(p, q, poly, b) {
   }
   return false;
 }
-// a strip w wide along pq, reaching w past each end (into the loops it joins) -> regions
+// a strip w wide along pq, reaching w past each end (into the loops it joins) -> regions; BUG-772: two loops that touch (their nearest points nearer than w: no
+// direction to run along) get a square 2 w wide over the point, which overlaps both (a strip of no length had no area: the touching loops stayed two)
 function strip(p, q, w) {
-  const L = Math.hypot(q.x - p.x, q.y - p.y) || 1, ux = (q.x - p.x) / L, uy = (q.y - p.y) / L, nx = -uy * (w / 2), ny = ux * (w / 2);
+  const L0 = Math.hypot(q.x - p.x, q.y - p.y);
+  if (L0 < w) { const c = P((p.x + q.x) / 2, (p.y + q.y) / 2); return regionsFromRings([[[c.x - w, c.y - w], [c.x + w, c.y - w], [c.x + w, c.y + w], [c.x - w, c.y + w], [c.x - w, c.y - w]]], 'nonzero'); }
+  const L = L0, ux = (q.x - p.x) / L, uy = (q.y - p.y) / L, nx = -uy * (w / 2), ny = ux * (w / 2);
   const a = P(p.x - ux * w, p.y - uy * w), b = P(q.x + ux * w, q.y + uy * w);
   return regionsFromRings([[[a.x + nx, a.y + ny], [b.x + nx, b.y + ny], [b.x - nx, b.y - ny], [a.x - nx, a.y - ny], [a.x + nx, a.y + ny]]], 'nonzero');
 }

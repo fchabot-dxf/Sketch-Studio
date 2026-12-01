@@ -4356,6 +4356,129 @@ An archive of bugs reported by the owner and bugs found by the advisor or worker
 - **Family:** `toolpath-geometry`
 - **History:** found in task `1076` (owner 2026-11-30: "make more tests with roughing and contour, find bugs, send me screenshots of sim"); first read as a conflict of two order rules, then traced to the area assignment (probe-islands.mjs, Smoothing 0 vs 0.05).
 
+### BUG-730
+- **Date / turn:** 2026-11-30 (task `1079`)
+- **Reported by:** owner ("all my toolpaths are made with ballnose but I see a lot of sharp edge cuts"; "I changed the cutters to ballnose, I just didn't change the name"), reproduced by task `1079`
+- **App(s) & host:** Shaper (Prepare: My bits, the cut card, the Operations list; Export: the 3D and the simulation; the exported file)
+- **Report:** his phone screenshots: a GreenMan STL relief, Roughing "Change to 1/4 in end mill" + Contour "Change to 1/8 in end mill" (13 levels, 0.031 to 0.551 in), the 3D showing vertical, sharp-topped terrace walls. Repro (`.evidence/1079/owner-bits.txt`, node kit, the real My bits window and card): the bits picked first, their TYPE then changed to ball nose in My bits: the table says `["em-1-8in","1/8 in end mill","ballnose"]`, the operations' records still `cutterShape: "endmill"`; the card shows `Bit row: "1/8 in end mill" | Cutter shape row: "end mill"` (greyed); the 3D has `vertical steps >0.5 mm: 9`. Changed BEFORE the pick: the records are ball nose and the 3D is rounded (`0` vertical steps).
+- **What was wrong:** an operation that picked a bit from My bits keeps the bit's settings as they were at the pick; a later change of the bit (its type here) in My bits never reaches it, and nothing on the card, the Bit menu or the list says the copy differs from the table bit of the same id and name (only a DELETED bit is flagged "(not in My bits)"). The copy is DECLARED (task 842) and My bits says so in one line ("An operation keeps its own copy of the bit it uses: changing or deleting a bit here does not change a design.", `.evidence/1079/BUG-730-mybits-edit.png`): the trap is that the operation keeps the bit's NAME, so the card and the list name the changed bit while cutting with its old copy. Screenshots: `.evidence/1079/BUG-730-*.png` (My bits, the card, the list, the 3D end state), `owner-dome-ballnose-repicked-sim-end-crop.png` (after re-picking).
+- **Cause:** `apps/shaper/src/tool-table.js:104 recordFieldsOf` copies the bit into the record once, at the pick (cut-panel.js Bit menu); `apps/shaper/src/cut-panel.js:869` compares the copy with the table only for presence (`bitOfRecord`), never for its fields.
+- **Fix:** open (owner rules). Options: the card's Bit row says the bit changed in My bits with an Update action (and the Operations list row marks it); or saving a bit in My bits offers to update the operations that use it.
+- **Task id(s):** `1079` (found)
+- **Fix merge sha:** open
+- **Guarding test file(s):** `tests/bit-sim-1079-node.test.js` (KNOWN `BUG-730 F`)
+- **Status:** open
+- **Family:** `bit-sim`
+- **History:** reported by the owner 2026-11-30; reproduced in task `1079`.
+
+### BUG-731
+- **Date / turn:** 2026-11-30 (task `1079`)
+- **Reported by:** task `1079` (audit)
+- **App(s) & host:** Shaper (Export 3D / simulation, the 3D Review)
+- **Report:** a V-bit (12.7 mm, 90 deg, tip 0.508) Pocket 4 mm deep: the 3D item's `toolDia 0.508`; its wall at the board's surface `0.140 mm` inside the line, where the bit's cone (the tip's edge at the pocket's automatic offset, plus d tan(half angle)) reaches `-3.873 mm` (past the line); 60 deg: `0.140` vs `-2.182`.
+- **What was wrong:** a V-bit Pocket is drawn with vertical walls the width of the tip: the V cone above the tip, which the real bit has, is not drawn, so the overcut past the pocket's line at the surface (d tan(half angle) less the automatic offset) never shows.
+- **Cause:** `apps/shaper/src/cut-plan.js:1127 planReliefItems` gives the 3D item `toolDia: d.rec.toolDia`, the record after `withPocketTool` (cut-plan.js:167: a V-bit pocket's toolDia = its tipWidth, for planning and the file); `#core/cutter-profile.js` then profiles a 0.508 mm V-bit (capped at r = 0.254). The Paths view's bit circle uses the stored 12.7 mm (export-sim.js markerRadius), so the two views disagree.
+- **Fix:** open (owner rules: the 3D item should carry the bit's real cone (diameter + tip) while the plan keeps the tip).
+- **Task id(s):** `1079` (found)
+- **Fix merge sha:** open
+- **Guarding test file(s):** `tests/bit-sim-1079-node.test.js` (KNOWN `BUG-731 B`)
+- **Status:** open
+- **Family:** `bit-sim`
+- **Related:** BUG-734
+- **History:** found in task `1079`.
+
+### BUG-732
+- **Date / turn:** 2026-11-30 (task `1079`)
+- **Reported by:** task `1079` (audit)
+- **App(s) & host:** Shaper (Export 3D / simulation, the 3D Review, the Paths view's bit circle)
+- **Report:** a 90 deg V-bit with its declared tip width 0.508 mm (task 852d), an On line groove 1 mm deep: the 3D groove is `1.980 mm` wide with a pointed floor (`flat floor 0.100 mm`, one terrace); the bit's own groove is `2.508 mm` (tip + 2 d tan) with a 0.508 mm flat floor.
+- **What was wrong:** every V-bit groove is drawn as a sharp V: the bit's flat tip is ignored, so the groove is tipWidth narrower than the bit cuts, everywhere (On line, Outside / Inside, the Paths circle).
+- **Cause:** `packages/core/cutter-profile.js:75` (`cutterProfile` vbit branch: D(x) = d - x / tan(half), xMax = min(r, d tan)) takes no tip width; `tipWidth` is read only for pocket planning (cut-plan.js pocketToolDia).
+- **Fix:** open (owner rules whether the 3D draws the flat tip: D(x) = d for x <= tipWidth / 2, then the cone).
+- **Task id(s):** `1079` (found)
+- **Fix merge sha:** open
+- **Guarding test file(s):** `tests/bit-sim-1079-node.test.js` (KNOWN `BUG-732 A`)
+- **Status:** open
+- **Family:** `bit-sim`
+- **History:** found in task `1079`.
+
+### BUG-733
+- **Date / turn:** 2026-11-30 (task `1079`)
+- **Reported by:** task `1079` (audit)
+- **App(s) & host:** Shaper (Export: the Paths view's bit circle during the simulation)
+- **Report:** a bowl bit (12.7 mm, corner radius 3.175) 1 mm deep: `marker 6.350 vs the 3D's 5.488` (markerRadius of the operation's tool vs cutterProfile xMax).
+- **What was wrong:** the Paths view draws a bowl bit's circle at its full radius at any depth; shallower than its corner radius the bit meets the board narrower (the 3D's groove).
+- **Cause:** `apps/shaper/src/export-sim.js:34 markerRadius` passes the profile extras only for a TAPERED bit (`isTaperedCutter`), so `cutterProfile('bowl', ..., null)` returns null (no corner radius) and the full radius is used; the operation's tool carries the corner as `corner` (operations.js toolOf), not `cornerRadius`.
+- **Fix:** open.
+- **Task id(s):** `1079` (found)
+- **Fix merge sha:** open
+- **Guarding test file(s):** `tests/bit-sim-1079-node.test.js` (KNOWN `BUG-733 C`)
+- **Status:** open
+- **Family:** `bit-sim`
+- **History:** found in task `1079`.
+
+### BUG-734
+- **Date / turn:** 2026-11-30 (task `1079`)
+- **Reported by:** task `1079` (audit)
+- **App(s) & host:** Shaper (Export simulation 3D: a FREEHAND pocket's example hand moves, task 801d)
+- **Report:** a freehand Pocket 3 mm deep (60 x 40) run to its end: the wood differs from the finished part by up to `1.625 mm` (ball nose), `1.775 mm` (bowl), `0.123 mm` (tapered ball nose), `3.000 mm` (90 deg V-bit, which also carves `3.000 mm deep OUTSIDE the drawn pocket`); an end mill: equal.
+- **What was wrong:** with any bit but an end mill, the run's end is not the finished part: the example hand moves carve a FLAT floor of the bit's full radius at the pocket's depth (a flat floor from a ball nose); with a V-bit they carve with the stored 12.7 mm radius around a bit-centre region planned with the 0.508 mm tip, so they cut past the pocket's walls. The wood then changes again when the next preview marks the operation carved.
+- **Cause:** `apps/shaper/src/cut-timeline.js:197` / `:203 scribbleItem` makes each pass a plain swept band of `tl.ops[s.op].tool.dia / 2` (the stored diameter) with no cutter shape (no `shape` / `footprintsAt`); `cut-timeline.js:87` also takes the margin from `op.tool.dia`.
+- **Fix:** open.
+- **Task id(s):** `1079` (found)
+- **Fix merge sha:** open
+- **Guarding test file(s):** `tests/bit-sim-1079-node.test.js` (KNOWN `BUG-734 D` x 4)
+- **Status:** open
+- **Family:** `bit-sim`
+- **Related:** BUG-731 (the V-bit pocket's two diameters)
+- **History:** found in task `1079`.
+
+### BUG-735
+- **Date / turn:** 2026-11-30 (task `1079`)
+- **Reported by:** task `1079` (audit)
+- **App(s) & host:** Shaper (the 3D Review, Export 3D / simulation)
+- **Report:** a 90 deg V-bit Outside cut 19.05 mm deep (the board's thickness): `cut through over 12.700 mm (the bit's tip: 0.508 mm, its xMax at the surface 6.350); 1 level(s)`; a ball nose: `cut through over 6.340 mm (the bit's tip: 0.000 mm)`.
+- **What was wrong:** a shaped bit (ball nose, V-bit, bowl, tapered) cut to the board's thickness is drawn as a full-width slot with vertical walls through the board; the real bit reaches the bottom face only with its tip (a V cut to the bottom does not free the part).
+- **Cause:** `packages/core/relief-model.js:229 cutPieces` draws the terraces only when the cut is not THROUGH (`!rule.through && isShapedCutter(...)`): a through cut is one full-width region (declared in task 464: "a through cut is cleared at full width (no terraces)", tests/relief-model.test.js).
+- **Fix:** open (owner rules: it is the declared rule of task 464).
+- **Task id(s):** `1079` (found)
+- **Fix merge sha:** open
+- **Guarding test file(s):** `tests/bit-sim-1079-node.test.js` (KNOWN `BUG-735 G` x 2)
+- **Status:** open
+- **Family:** `bit-sim`
+- **History:** found in task `1079`.
+
+### BUG-736
+- **Date / turn:** 2026-11-30 (task `1079`)
+- **Reported by:** task `1079` (audit)
+- **App(s) & host:** Shaper (Export simulation 3D and the 3D Review: a FREEHAND pocket)
+- **Report:** a freehand Pocket (60 x 40, 3 mm, 1/4 in end mill): the run plays `["scribble" x 12, "wall"]`, the wall pass's bit centre `3.175` mm from the line (its edge ON the line); the wood at the run's end 0.2 / 0.8 / 1.4 mm from the line: `0 / 0 / 0` mm deep (`.evidence/1079/wallpass.txt`). A Raster pocket of the same rectangle: `3` mm deep there (its wall carved).
+- **What was wrong:** the simulation plays a freehand pocket's wall pass along the line, but neither the simulation's wood nor the finished part (the 3D Review) carves it: a strip a quarter of the bit wide (the Origin's automatic pocket offset) stays standing along every wall, while a programmed (Raster / Spiral) pocket reaches its wall.
+- **Cause:** the 3D carves a freehand pocket's footprint `rings` = its stage-1 clearing only (`packages/core/profile-model.js:872`, the opened region kept `autoOffset` + offset from the wall; `finishRings`, the wall pass, are drawn by Prepare and the Paths view but never read by `packages/core/relief-model.js:224 cutPieces`), while `cut-timeline.js` plays the element's `wall` travel. Task 452 declared stage 2 as "the FINISH pass the user then runs": which of the two pictures is right is the owner's ruling.
+- **Fix:** open (owner rules: the 3D carves the wall pass of a freehand pocket, or the simulation does not play it as the pocket's).
+- **Task id(s):** `1079` (found)
+- **Fix merge sha:** open
+- **Guarding test file(s):** `tests/bit-sim-1079-node.test.js` (KNOWN `BUG-736 D`)
+- **Status:** open
+- **Family:** `bit-sim`
+- **Related:** BUG-734
+- **History:** found in task `1079`.
+
+### BUG-737
+- **Date / turn:** 2026-11-30 (task `1079`)
+- **Reported by:** task `1079` (audit; seen in the per-bit screenshots)
+- **App(s) & host:** Shaper (Export simulation 3D: Show passes)
+- **Report:** an On line groove 4 mm deep along a 30 mm square: the pass's vertical faces `71548 mm²` for a ball nose, `59896 mm²` for a 90 deg V-bit, against `938 mm²` for an end mill (the groove's own walls). Screenshots `.evidence/1079/<bit>-online-end-passes.png`: the end mill's pass is a translucent purple band with the wood seen through it; a V-bit's / bowl's / ball nose's pass is a solid, opaque purple band.
+- **What was wrong:** Show passes draws a shaped bit's pass as an opaque block: it hides the groove under it and shows nothing of the bit's shape, though passes are meant translucent (opacity 0.22, overlapping passes stacking darker).
+- **Cause:** `packages/core/relief-model.js sweptVolumes` (task 801) draws each of the pass's terraces as a full-depth column (its own top face, floor and walls, `col` = the wider terrace minus the narrower) for up to 64 terraces: the walls between neighbouring terraces are faces INSIDE the volume, and at the passes' opacity 0.22 (`apps/shaper/src/review-view.js passMaterial`) they stack to opaque.
+- **Fix:** open (the pass as its outer surface only: the terraces' floors as a staircase and the outer wall).
+- **Task id(s):** `1079` (found)
+- **Fix merge sha:** open
+- **Guarding test file(s):** `tests/bit-sim-1079-node.test.js` (KNOWN `BUG-737 D` x 2)
+- **Status:** open
+- **Family:** `bit-sim`
+- **History:** found in task `1079`.
+
 ---
 
 ## Family index
@@ -4365,6 +4488,7 @@ Entries in each family are listed in chronological date order (`MM-DD`, oldest f
 | Family | Timeline (oldest first) |
 |---|---|
 | `build-deploy` | BUG-062 (11-21) |
+| `bit-sim` | BUG-730 (11-30, open), BUG-731 (11-30, open), BUG-732 (11-30, open), BUG-733 (11-30, open), BUG-734 (11-30, open), BUG-735 (11-30, open), BUG-736 (11-30, open), BUG-737 (11-30, open) |
 | `export-svg` | BUG-300 (11-27), BUG-301 (11-27), BUG-022 (11-16), BUG-025 (11-16), BUG-034 (11-16), BUG-035 (11-17), BUG-043 (11-18), BUG-049 (11-19), BUG-371 (11-27), BUG-376 (11-27), BUG-401 (11-27), BUG-402 (11-27), BUG-420 (11-27, open), BUG-421 (11-27) |
 | `flaky-test` | BUG-004 (11-15), BUG-011 (11-15), BUG-016 (11-15), BUG-047 (11-19), BUG-052 (11-19), BUG-068 (11-22), BUG-069 (11-23), BUG-087 (11-25) |
 | `fusion-frame` | BUG-024 (11-16), BUG-048 (11-19), BUG-064 (11-21), BUG-071 (11-23), BUG-077 (11-23), BUG-084 (11-25), BUG-085 (11-25), BUG-086 (11-25), BUG-089 (11-25), BUG-173 (11-26) |

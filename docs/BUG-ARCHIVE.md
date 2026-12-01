@@ -4350,6 +4350,22 @@ An archive of bugs reported by the owner and bugs found by the advisor or worker
 - **Family:** `bit-sim`
 - **History:** found in task `1079`.
 
+### BUG-736
+- **Date / turn:** 2026-11-30 (task `1079`)
+- **Reported by:** task `1079` (audit)
+- **App(s) & host:** Shaper (Export simulation 3D and the 3D Review: a FREEHAND pocket)
+- **Report:** a freehand Pocket (60 x 40, 3 mm, 1/4 in end mill): the run plays `["scribble" x 12, "wall"]`, the wall pass's bit centre `3.175` mm from the line (its edge ON the line); the wood at the run's end 0.2 / 0.8 / 1.4 mm from the line: `0 / 0 / 0` mm deep (`.evidence/1079/wallpass.txt`). A Raster pocket of the same rectangle: `3` mm deep there (its wall carved).
+- **What was wrong:** the simulation plays a freehand pocket's wall pass along the line, but neither the simulation's wood nor the finished part (the 3D Review) carves it: a strip a quarter of the bit wide (the Origin's automatic pocket offset) stays standing along every wall, while a programmed (Raster / Spiral) pocket reaches its wall.
+- **Cause:** the 3D carves a freehand pocket's footprint `rings` = its stage-1 clearing only (`packages/core/profile-model.js:872`, the opened region kept `autoOffset` + offset from the wall; `finishRings`, the wall pass, are drawn by Prepare and the Paths view but never read by `packages/core/relief-model.js:224 cutPieces`), while `cut-timeline.js` plays the element's `wall` travel. Task 452 declared stage 2 as "the FINISH pass the user then runs": which of the two pictures is right is the owner's ruling.
+- **Fix:** open (owner rules: the 3D carves the wall pass of a freehand pocket, or the simulation does not play it as the pocket's).
+- **Task id(s):** `1079` (found)
+- **Fix merge sha:** open
+- **Guarding test file(s):** `tests/bit-sim-1079-node.test.js` (KNOWN `BUG-736 D`)
+- **Status:** open
+- **Family:** `bit-sim`
+- **Related:** BUG-734
+- **History:** found in task `1079`.
+
 ---
 
 ## Family index
@@ -4359,7 +4375,7 @@ Entries in each family are listed in chronological date order (`MM-DD`, oldest f
 | Family | Timeline (oldest first) |
 |---|---|
 | `build-deploy` | BUG-062 (11-21) |
-| `bit-sim` | BUG-730 (11-30, open), BUG-731 (11-30, open), BUG-732 (11-30, open), BUG-733 (11-30, open), BUG-734 (11-30, open), BUG-735 (11-30, open) |
+| `bit-sim` | BUG-730 (11-30, open), BUG-731 (11-30, open), BUG-732 (11-30, open), BUG-733 (11-30, open), BUG-734 (11-30, open), BUG-735 (11-30, open), BUG-736 (11-30, open) |
 | `export-svg` | BUG-300 (11-27), BUG-301 (11-27), BUG-022 (11-16), BUG-025 (11-16), BUG-034 (11-16), BUG-035 (11-17), BUG-043 (11-18), BUG-049 (11-19), BUG-371 (11-27), BUG-376 (11-27), BUG-401 (11-27), BUG-402 (11-27), BUG-420 (11-27, open), BUG-421 (11-27) |
 | `flaky-test` | BUG-004 (11-15), BUG-011 (11-15), BUG-016 (11-15), BUG-047 (11-19), BUG-052 (11-19), BUG-068 (11-22), BUG-069 (11-23), BUG-087 (11-25) |
 | `fusion-frame` | BUG-024 (11-16), BUG-048 (11-19), BUG-064 (11-21), BUG-071 (11-23), BUG-077 (11-23), BUG-084 (11-25), BUG-085 (11-25), BUG-086 (11-25), BUG-089 (11-25), BUG-173 (11-26) |

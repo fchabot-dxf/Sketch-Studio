@@ -45,6 +45,7 @@ const KNOWN = {
   'BUG-734 D: freehand pocket, run end = finished part (vbit90)': 'the example hand moves carve a flat floor of the full radius (no bit shape), at the stored 12.7 mm, outside the pocket',
   'BUG-734 D: freehand pocket, run end = finished part (bowl)': 'the example hand moves carve a flat floor of the full radius (no bit shape)',
   'BUG-734 D: freehand pocket, run end = finished part (taperball)': 'the example hand moves carve a flat floor of the tip radius (no cone)',
+  'BUG-736 D: a freehand pocket\'s wall pass is carved': 'the run plays the wall pass along the line, the 3D carves only the clearing (the automatic offset in): a strip 1/4 of the bit wide stays',
   'BUG-735 G: a shaped bit cut to the board\'s thickness (vbit90)': 'a through cut is cleared full width with vertical walls (no terraces): a V cut to the bottom is shown as a slot',
   'BUG-735 G: a shaped bit cut to the board\'s thickness (ballnose)': 'a through cut is cleared full width with vertical walls (no terraces)',
 };
@@ -201,6 +202,11 @@ try {
     const scr = sched.filter((s) => s.item.scribble).length;
     const nm = name === 'endmill' ? 'D: freehand pocket, run end = finished part (endmill)' : `BUG-734 D: freehand pocket, run end = finished part (${name})`;
     check(nm, diff <= 1e-6, `${name}: ${scr} example hand moves; the wood at the run's end differs from the finished part by up to ${f3(diff)} mm deep; carved up to ${f3(outside)} mm deep OUTSIDE the drawn pocket`);
+    if (name === 'endmill') { // the run plays the pocket's WALL pass (its bit's edge on the line); the wood along the wall after it
+      const wall = tl.steps.find((s) => s.role === 'wall'), wy = Math.min(...wall.path.map((q) => q.y));
+      const strip = [0.2, 0.8, 1.4].map((y) => depthAt(end, 30, y));
+      check('BUG-736 D: a freehand pocket\'s wall pass is carved', Math.abs(wy - b.toolDia / 2) < 1e-6 && strip.every((d) => Math.abs(d - 3) < 1e-6), `the wall pass's bit centre ${f3(wy)} mm from the line (its edge on the line); the wood 0.2 / 0.8 / 1.4 mm from the line at the run's end: ${strip.join(' / ')} mm deep (the pocket: 3)`);
+    }
     // stepping: the wood at a time = the schedule's items done then; back and forth gives the same items
     const S = createPreviewSession({ animate: false });
     S.setTimeline((only) => buildTimeline({ items: timelineOf().items, ops: p.ops, bitPaths: bitCentrePaths(st, exportFileOf(st, { preview: true }).written), only }));

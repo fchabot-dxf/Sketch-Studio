@@ -15,7 +15,7 @@ import { attachStepper } from './number-stepper.js';
 import { parse as parseUnit, unitNumber } from '#core/units.js';
 import { bindHint, setOffReason } from './hint.js'; // TASK 805: a row's label and its tooltip (the cursor tooltip is installed once by main.js)
 import { hintLabel, hintText, choiceId } from './param-hints.js'; // TASK 770: THE table of every row's label and hint
-import { bitOfRecord, bitCopyState, bitSummary, recordFieldsOf, customFields, vbitTipWidth } from './tool-table.js'; // TASK 842: the Bit row picks from the user's tool table
+import { bitOfRecord, bitCopyState, bitSummary, recordFieldsOf, customFields, vbitTipWidth, nameSaysType } from './tool-table.js'; // TASK 842: the Bit row picks from the user's tool table; TASK 1081: a row names the type its bit's name does not say; TASK 1085: the copy's state
 import { isTaperedCutter, pocketScallop } from '#core/cutter-profile.js'; // TASK 842: a tapered bit's shape; TASK 852d: pocketScallop
 
 // Menu order per the Shaper mockup: path types first (on line / guide), then region (inside / pocket / outside).
@@ -618,14 +618,15 @@ export function createCutPanel(hostEl, opts = {}) {
 
   // TASK 842: the BIT menu: every bit of the user's tool table (its type's glyph, its name, its size), then Custom (the Bit diameter / Cutter shape rows below), then
   // "Edit tool table...". Picking a bit copies its settings into the operation (tool-table.js recordFieldsOf: ONE undo step with the rest of the session).
+  // TASK 1081: each row's glyph is its type's shape picture; its size line starts with the type when the bit's name does not say it ("end mill · 1/8 in ...").
   const buildBitPop = () => {
     bitPop.innerHTML = '';
     const rec = current.record || {};
     for (const bit of getBits()) {
       const opt = document.createElement('button');
-      opt.type = 'button'; opt.className = 'cut-type-opt cut-bit-opt' + (rec.bitId === bit.id ? ' is-current' : ''); opt.setAttribute('role', 'option'); opt.dataset.bit = bit.id;
+      opt.type = 'button'; opt.className = 'cut-type-opt cut-bit-opt' + (rec.bitId === bit.id ? ' is-current' : ''); opt.setAttribute('role', 'option'); opt.dataset.bit = bit.id; opt.dataset.type = bit.type;
       opt.innerHTML = `${iconSvg(CUTTER_SHAPES.find((x) => x.id === bit.type))}<span class="cut-opt-name"></span><span class="cut-bit-size"></span>`;
-      opt.querySelector('.cut-opt-name').textContent = bit.name; opt.querySelector('.cut-bit-size').textContent = bitSummary(bit);
+      opt.querySelector('.cut-opt-name').textContent = bit.name; opt.querySelector('.cut-bit-size').textContent = `${nameSaysType(bit) ? '' : `${hintLabel(`cutterShape:${bit.type}`)} · `}${bitSummary(bit)}`;
       opt.addEventListener('click', () => { closePops(null); onSetFields(recordFieldsOf(bit)); });
       bitPop.appendChild(opt);
     }

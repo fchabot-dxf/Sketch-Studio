@@ -99,6 +99,11 @@ const PARAMS = {
   ttTipDiameter: { label: 'Tip diameter', hint: 'The diameter of the tip (twice the ball’s radius on a ball tip). It is written to the file as the bit diameter: the tip is what cuts on the line at the bottom of a cut.' },
   ttTaperAngle: { label: 'Taper angle (per side)', hint: 'How much each side of the cone leans from the bit’s axis.' },
   ttCornerRadius: { label: 'Corner radius', hint: 'How round the bit’s lower corners are, up to half the diameter (half the diameter is a ball nose). The flat floor is the diameter minus two corner radii.' },
+  ttCatalogue: { label: 'Add from catalogue', hint: 'Common bits, ready to add: pick the ones you own. Each one you add is your own copy, to edit or delete like any bit.' }, // TASK 1081
+  ttCatalogueTitle: { label: 'Common bits', hint: 'Grouped by type. Nothing is added until you press its Add.' },
+  ttCatalogueAdd: { label: 'Add', hint: 'Adds a copy of this bit to My bits.' },
+  ttCatalogueIn: { label: 'In My bits', hint: 'My bits already has a bit of this type and these sizes (whatever its name).' },
+  ttCatalogueDone: { label: 'Done', hint: 'Back to the list of My bits.' },
   ttPickType: { label: 'Pick the bit’s type', hint: 'Each type is a template for a kind of bit: pick the one that matches yours, then fill in its sizes.' },
   ttShankDiameter: { label: 'Shank diameter', hint: 'Where the cone stops widening: the bit is never wider than its shank.' },
   ttCutLength: { label: 'Cutting length', hint: 'How deep the flutes reach. An operation deeper than this shows a note. Leave it empty if you do not know it.' },

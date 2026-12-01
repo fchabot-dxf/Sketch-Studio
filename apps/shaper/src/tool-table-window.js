@@ -7,8 +7,11 @@
 // TASK 1085 (BUG-730): saving a CHANGED bit (its copy's fields: tool-table.js bitCopyState) that operations of the open design use asks, in the window: "N operations
 // in this design use this bit. Update them to the new settings?" Update = each takes the new copy (the page's updateCopies: one undo step); Keep their copy (or
 // closing the window) = nothing changes (their card and list row then say Changed in My bits).
+// TASK 1081: Add from catalogue: the CATALOGUE of common bits (tool-table.js BIT_CATALOGUE) grouped by type, each entry with its type's glyph, its name and size and
+// an Add button; Add puts a COPY in the table (catalogueCopy: its own id, editable and deletable as any bit); an entry already in the table (catalogueMatch: the same
+// type and sizes) says "In My bits" instead of its Add. Nothing is added unless the user presses Add.
 import { CUTTER_SHAPES } from './shaper.js';
-import { loadBits, saveBits, validateBit, normalizeBit, newBitId, duplicateBit, bitSummary, suggestBitName, bitNote, bitLengthText, parseBitLength, typeFields, BIT_UNITS, DEFAULT_VBIT_TIP_WIDTH_MM, bitCopyState, recordFieldsOf } from './tool-table.js';
+import { loadBits, saveBits, validateBit, normalizeBit, newBitId, duplicateBit, bitSummary, suggestBitName, bitNote, bitLengthText, parseBitLength, typeFields, BIT_UNITS, DEFAULT_VBIT_TIP_WIDTH_MM, BIT_CATALOGUE, catalogueMatch, catalogueCopy, bitCopyState, recordFieldsOf } from './tool-table.js';
 import { hintLabel, hintText } from './param-hints.js';
 import { bindHint } from './hint.js';
 import { docUnit } from '#core/settings-manager.js';
@@ -44,7 +47,12 @@ export function createToolTableWindow({ doc = document, settings, onChange = () 
       </div>
       <p class="sync-modal-desc tt-desc"></p>
       <div class="tt-list" role="list"></div>
-      <div class="tt-list-actions"><button type="button" class="sync-btn-secondary tt-add" data-hint="ttAdd"></button></div>
+      <div class="tt-list-actions"><button type="button" class="sync-btn-secondary tt-add" data-hint="ttAdd"></button><button type="button" class="sync-btn-secondary tt-catalogue-open" data-hint="ttCatalogue"></button></div>
+      <div class="tt-catalogue" hidden>
+        <span class="tt-label" data-hint="ttCatalogueTitle"></span>
+        <div class="tt-catalogue-list"></div>
+        <div class="sync-actions"><button type="button" class="sync-btn-primary tt-catalogue-done" data-hint="ttCatalogueDone"></button></div>
+      </div>
       <div class="tt-templates" hidden>
         <span class="tt-label" data-hint="ttPickType"></span>
         <div class="tt-template-list" role="list"></div>
@@ -69,8 +77,8 @@ export function createToolTableWindow({ doc = document, settings, onChange = () 
   doc.body.appendChild(dlg);
   const $ = (sel) => dlg.querySelector(sel);
   for (const el of dlg.querySelectorAll('[data-hint]')) bindHint({ el });
-  $('.tt-desc').textContent = 'Your bits, for all your designs. Add bit starts from a type (a template for a kind of bit). An operation keeps its own copy of the bit it uses: when you change a bit here, the operations of the open design that use it can take the new settings (you are asked); any other operation shows Changed in My bits, with Update. Deleting a bit here does not change a design.';
-  const listEl = $('.tt-list'), formEl = $('.tt-form'), nameIn = $('.tt-name'), typesEl = $('.tt-types'), unitsEl = $('.tt-units'), sizesEl = $('.tt-sizes'), cutIn = $('.tt-cutlength'), notesIn = $('.tt-notes'), refusalsEl = $('.tt-refusals'), templatesEl = $('.tt-templates'), templateList = $('.tt-template-list'), noteEl = $('.tt-bit-note'), typeField = $('.tt-type-field'), copiesEl = $('.tt-copies'), copiesText = $('.tt-copies-text');
+  $('.tt-desc').textContent = 'Your bits, for all your designs. Add bit starts from a type (a template for a kind of bit); Add from catalogue offers common bits to pick from. An operation keeps its own copy of the bit it uses: when you change a bit here, the operations of the open design that use it can take the new settings (you are asked); any other operation shows Changed in My bits, with Update. Deleting a bit here does not change a design.';
+  const listEl = $('.tt-list'), formEl = $('.tt-form'), nameIn = $('.tt-name'), typesEl = $('.tt-types'), unitsEl = $('.tt-units'), sizesEl = $('.tt-sizes'), cutIn = $('.tt-cutlength'), notesIn = $('.tt-notes'), refusalsEl = $('.tt-refusals'), templatesEl = $('.tt-templates'), templateList = $('.tt-template-list'), catalogueEl = $('.tt-catalogue'), catalogueList = $('.tt-catalogue-list'), noteEl = $('.tt-bit-note'), typeField = $('.tt-type-field'), copiesEl = $('.tt-copies'), copiesText = $('.tt-copies-text');
   let bits = load();
   let draft = null; // the bit being edited (lengths in base mm), or null (the list)
   let isNew = false;
@@ -165,15 +173,40 @@ export function createToolTableWindow({ doc = document, settings, onChange = () 
       return b;
     }));
   }
+  // TASK 1081: Add from catalogue: the catalogue's entries under their type (in the CUTTER_SHAPES order), each with Add, or "In My bits" when the table has it
+  function showCatalogue() {
+    listEl.hidden = true; $('.tt-list-actions').hidden = true; formEl.hidden = true; templatesEl.hidden = true; catalogueEl.hidden = false;
+    renderCatalogue();
+  }
+  function renderCatalogue() {
+    catalogueList.replaceChildren(...CUTTER_SHAPES.filter((t) => BIT_CATALOGUE.some((e) => e.type === t.id)).map((t) => {
+      const group = doc.createElement('div'); group.className = 'tt-cat-group'; group.dataset.type = t.id; group.setAttribute('role', 'list');
+      group.innerHTML = `<div class="tt-cat-head">${glyph(t.id)}<span></span></div>`;
+      group.querySelector('.tt-cat-head span').textContent = hintLabel(`cutterShape:${t.id}`);
+      for (const entry of BIT_CATALOGUE.filter((e) => e.type === t.id)) {
+        const row = doc.createElement('div'); row.className = 'tt-row tt-cat-row'; row.setAttribute('role', 'listitem'); row.dataset.cat = entry.id;
+        const isIn = Boolean(catalogueMatch(entry, bits));
+        row.innerHTML = `${glyph(entry.type)}<span class="tt-text"><span class="tt-row-name"></span><span class="tt-row-size"></span></span>${isIn
+          ? '<span class="tt-cat-in" data-hint="ttCatalogueIn"></span>' : '<button type="button" class="sync-link-btn tt-cat-add" data-hint="ttCatalogueAdd"></button>'}`;
+        row.querySelector('.tt-row-name').textContent = entry.name;
+        row.querySelector('.tt-row-size').textContent = bitSummary(entry);
+        bindHint({ el: row.querySelector('[data-hint]') });
+        row.classList.toggle('is-in', isIn);
+        if (!isIn) row.querySelector('.tt-cat-add').addEventListener('click', () => { commit([...bits, catalogueCopy(entry, bits)]); renderCatalogue(); });
+        group.appendChild(row);
+      }
+      return group;
+    }));
+  }
   function closeForm() {
-    draft = null; asking = null; formEl.hidden = true; templatesEl.hidden = true; copiesEl.hidden = true; listEl.hidden = false; $('.tt-list-actions').hidden = false;
+    draft = null; asking = null; formEl.hidden = true; templatesEl.hidden = true; catalogueEl.hidden = true; copiesEl.hidden = true; listEl.hidden = false; $('.tt-list-actions').hidden = false;
     renderList();
   }
   // TASK 1085: the question after a changed bit was saved, in place of the list (n = the operations of the open design whose copy now differs)
   function askCopies(bitId, n) {
     asking = bitId;
     copiesText.textContent = n === 1 ? '1 operation in this design uses this bit. Update it to the new settings?' : `${n} operations in this design use this bit. Update them to the new settings?`;
-    formEl.hidden = true; templatesEl.hidden = true; listEl.hidden = true; $('.tt-list-actions').hidden = true; copiesEl.hidden = false;
+    formEl.hidden = true; templatesEl.hidden = true; catalogueEl.hidden = true; listEl.hidden = true; $('.tt-list-actions').hidden = true; copiesEl.hidden = false;
     $('.tt-copies-update').focus();
   }
   nameIn.addEventListener('input', () => { nameAuto = false; if (draft) draft = { ...draft, name: nameIn.value }; });
@@ -197,6 +230,8 @@ export function createToolTableWindow({ doc = document, settings, onChange = () 
   $('.tt-copies-keep').addEventListener('click', () => closeForm());
   $('.tt-cancel').addEventListener('click', () => closeForm());
   $('.tt-add').addEventListener('click', () => showTemplates());
+  $('.tt-catalogue-open').addEventListener('click', () => showCatalogue());
+  $('.tt-catalogue-done').addEventListener('click', () => closeForm());
   $('.tt-close').addEventListener('click', () => api.close());
   dlg.addEventListener('close', () => { if (draft || asking) closeForm(); }); // TASK 1085: closed while asking = Keep their copy
 

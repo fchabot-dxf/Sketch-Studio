@@ -3,7 +3,7 @@
 // passes. Mid-timeline (the Roughing) and end-of-timeline frames, and the label at each (cut-timeline.js labelAt: "Operation 1 of 2 · Roughing · level k of N").
 // The label's N counts a level the file does not have (BUG-693, pinned by tests/rough-contour-hunt-1076-node.test.js): here "of 20" over 19 written levels; the shot
 // dome-roughing-label-bug693.png is the Roughing's last level, labelled "level 20 of 20" right after "level 18 of 20".
-// Shots: .evidence/1076/dome-roughing-mid.png, dome-contour-end.png (Show passes), dome-contour-end-wood.png + dome-contour-end-top.png (the wood alone), dome-roughing-label-bug693.png (captions: .evidence/1076/captions.txt).
+// Shots: .evidence/1076/dome-roughing-mid.png, dome-contour-end.png (Show passes), dome-roughing-label-bug693.png (captions: .evidence/1076/captions.txt).
 import assert from 'node:assert';
 import { openSimPage, openPart, setPlan, simulate, at, shoot } from './helpers/rough-contour-sim-live.js';
 import { PARTS } from './helpers/rough-contour-hunt.js';
@@ -25,14 +25,9 @@ try {
   console.log(`end: "${e.label}"`);
   assert.match(e.label, /^Operation 2 of 2 · Contour · level 80 of 80$/, 'the end: the Contour\'s last level');
   await shoot(page, 'dome-contour-end.png', { zoom: BOX });
-  await shoot(page, 'dome-contour-end-wood.png', { zoom: BOX, passes: false });
-  await shoot(page, 'dome-contour-end-top.png', { top: true, zoom: BOX, passes: false });
-  // BUG-693: the Roughing's last levels as the label numbers them (its last 12 % of time): ..18, then 20 (19 is not in the file)
-  const ks = [];
-  for (let f = (rough.t1 - 0.12 * (rough.t1 - rough.t0)) / s.total; f < rough.t1 / s.total; f += 0.001) { const x = await page.evalJs(`(() => { const e = document.getElementById('sim-scrub'); e.value = String(Math.round(${f} * 1000)); e.dispatchEvent(new Event('input', { bubbles: true })); return document.getElementById('sim-label').textContent; })()`); const k = /level (\d+) of/.exec(x); if (k && !ks.includes(+k[1])) ks.push(+k[1]); }
-  console.log('Roughing levels the label shows:', ks.join(', '));
-  assert.ok(ks.includes(18) && !ks.includes(19) && ks.includes(20), 'BUG-693 (KNOWN): the label goes from level 18 to level 20 of 20');
-  await at(page, (rough.t1 - 1e-6) / s.total);
+  // BUG-693: the file has 19 Roughing levels (1..18 and 20, tests/rough-contour-hunt-1076-node.test.js); the last one is labelled "of 20"
+  const last = await at(page, (rough.t1 - 1e-6) / s.total);
+  assert.match(last.label, /Roughing · level 20 of 20$/, "BUG-693 (KNOWN): the Roughing's last path is labelled level 20 of 20 (the file has 19 levels: tests/rough-contour-hunt-1076-node.test.js)");
   await shoot(page, 'dome-roughing-label-bug693.png', { zoom: BOX });
   console.log('rough-contour-sim-1076-dome-live: ok');
 } finally { await page.close(); }

@@ -904,11 +904,24 @@ export function levelsContour(levels, { step, depth, smoothing = 0, cutter = nul
   // of the level's section of its side within the bit's reach of it, + the Smoothing) is all the next level's section's too is not cut here (the next
   // level's pass of that wall reaches all of it: a cutter's radius never grows less with height, so the deeper pass keeps nearer the wall at every height)
   const sec = depths.map((d) => sectionAt(st, Math.min(d, zMax))), reachMm = reach.r + Math.max(LEVELS.drawTolMm, tol);
+  const persists = new Map(); // level k -> per loop of its section: is it a loop of the next level's section too (found once per level)
   const wallOnly = (l, k) => {
     const M = regionLoops(st.cumulative[sec[k]]), N = regionLoops(st.cumulative[sec[k + 1]]);
     if (M === N) return true; // one section read at both levels
-    const guarded = M.filter((m) => m.outer === l.outer && nearestPoints(m.polygon, l.polygon, reachMm));
-    return guarded.length > 0 && guarded.every((m) => N.some((q) => q.outer === m.outer && sameOutline(m.polygon, q.polygon)));
+    if (!persists.has(k)) persists.set(k, M.map((m) => N.some((q) => q.outer === m.outer && sameOutline(m.polygon, q.polygon))));
+    const kept = persists.get(k), b = boxOf(l.polygon);
+    let any = false; // the loops of l's side within reach of l (a box test, then the exact one): one that does not go on deeper keeps l here
+    for (let i = 0; i < M.length; i++) {
+      const m = M[i];
+      if (m.outer !== l.outer) continue;
+      const c = boxOf(m.polygon);
+      if (c[0] > b[2] + reachMm || b[0] > c[2] + reachMm || c[1] > b[3] + reachMm || b[1] > c[3] + reachMm) continue;
+      if (kept[i] && any) continue; // already guarded by one that goes on: only a near one that stops can change the answer
+      if (!nearestPoints(m.polygon, l.polygon, reachMm)) continue;
+      if (!kept[i]) return false;
+      any = true;
+    }
+    return any;
   };
   const steps = [], items = [];
   depths.forEach((d, k) => {

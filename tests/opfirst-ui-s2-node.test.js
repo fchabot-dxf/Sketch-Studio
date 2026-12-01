@@ -21,7 +21,7 @@ import { worldToScreen } from '#ui/coords.js';
 import SettingsManager from '#core/settings-manager.js';
 import { findLoops } from '#core/loop-finder.js';
 import { keyOf, planEntries } from '../apps/shaper/src/cut-plan.js';
-import { storeOps, captureStore, reorderOps } from '../apps/shaper/src/operations-store.js';
+import { storeOps, captureStore, reorderOps, regionOf } from '../apps/shaper/src/operations-store.js';
 import { captureShaperDoc, applyShaperDoc } from '../apps/shaper/src/shaper-doc.js';
 import { importFusionSelection } from '../apps/shaper/src/fusion-import.js';
 
@@ -241,8 +241,10 @@ try {
   const res = importFusionSelection({ action: 'selection_data', version: 1, units: 'mm', coordSystem: { yAxis: 'up', frame: 'plane-2d' }, source: { name: 'Body1' }, selectionId: 'sel-s2',
     regions: [{ id: 'r0', label: 'Plate', cutType: 'pocket', depthMm: 3, through: false, outer: sq(200, 0, 240, 40), holes: [] }], chains: [], warnings: [] }, { controller: app.controller, prepare: app.prepare });
   ok(res.ok, '12: the import went in');
-  eq([openId(), hist() - h12, storeOps().find((o) => o.id === contourId).settings.cutDepth, storeOps().length > n12], [null, 2, 7, true], '12: the open edit confirmed first (one step), then the import (its own step)');
+  // TASK 1086: the import makes no operation (no Stock either): it is in by its region (its model)
+  eq([openId(), hist() - h12, storeOps().find((o) => o.id === contourId).settings.cutDepth, storeOps().length === n12, Boolean(regionOf(res.cutKeys[0]))], [null, 2, 7, true, true], '12: the open edit confirmed first (one step), then the import (its own step: its region, no operation)');
   app.undo();
+  ok(!regionOf(res.cutKeys[0]), '12: Undo: the import\'s region gone (TASK 1086)');
   eq([storeOps().length, storeOps().find((o) => o.id === contourId).settings.cutDepth], [n12, 7], '12: Undo: the import gone, the confirmed edit kept');
   app.undo();
   eq(storeOps().find((o) => o.id === contourId).settings.cutDepth, 5, '12: Undo again: the edit gone');

@@ -171,7 +171,9 @@ try {
   eq(st.shapes.length, 8, 'only the replacing selection\'s shapes');
   eq(board(), 7, '898: a replace with no stock: the declared record\'s');
   const stl = msg('part.stl', [{ id: 'o', cutType: 'outside', depthMm: 8, outer: { closed: true, segments: rectSegs(0, 0, 10, 10) }, holes: [] }], { kind: 'stl', stock: { thicknessMm: 8 } });
-  imp(stl);
+  // TASK 1086: an STL comes in as stl-import.js brings it (Open STL: stock 'part', the declared record its height); not through the Fusion path, whose STL-kind
+  // parts never make a selection board (cut-plan.js selectionBoard)
+  importFusionSelection(stl, { controller: app.controller, prepare: app.prepare, stock: 'part' });
   eq(texts(), ['part.stl'], 'an STL\'s row is its file name');
   eq(board(), 8, 'an STL: the thickness is the part\'s height');
 

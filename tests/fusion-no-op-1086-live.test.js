@@ -3,8 +3,8 @@
 // answers through window.fusionJavaScriptHandler). Desktop (1280 x 800, a real mouse) then a phone (390 x 844, real touch: tests/helpers/touch-gestures.js), each from
 // an empty page:
 //   pong -> Add selection -> selection_data (the add-in's own 2.5D payload tests/fixtures/sa7-slope/02-drafted-pocket.json: an Outline outside 19 mm + a drafted
-//   Pocket 8 mm; with a selectionId, as Add selection sends it) -> the notice "Added Body1: 2 regions (<the add-in's warnings>)" (no operation named); the Operations list holds NO cut
-//   operation -> a press inside the pocket selects it; the operations toolbar's Pocket (a phone: its dropdown row) makes its NEW Pocket, open: its Depth from the
+//   Pocket 8 mm; with a selectionId, as Add selection sends it) -> the notice "Added Body1: 2 regions (<the add-in's warnings>)" (no operation named); the Operations list is EMPTY
+//   (no Stock row: the board is the selection's, 19 mm) -> a press inside the pocket selects it; the operations toolbar's Pocket (a phone: its dropdown row) makes its NEW Pocket, open: its Depth from the
 //   model (8 mm, the region's) -> OK: the list holds that ONE Pocket.
 // No console error / page exception. Screenshots (legible, .evidence/1086/): <phase>-1-ops-after-add.png (the Operations list after Add selection),
 // <phase>-2-pocket-card.png (the new Pocket's card, its Depth), <phase>-3-ops-pocket.png (the list after OK).
@@ -113,10 +113,13 @@ async function phase(tag, { width, height, mobile }) {
   // 1. no cut operation
   const ops0 = await ops();
   console.log(`${tag}: the operations after Add selection ${JSON.stringify(ops0)}`);
-  assert.deepStrictEqual(ops0.filter((o) => o.type !== 'stock'), [], `${tag}: NO cut operation`);
+  assert.deepStrictEqual(ops0, [], `${tag}: NO operation at all (no Stock row either: the board is the selection's)`);
+  const board = await evalJs(`${M('stock')}.then((m) => m.resolveStock(window.__designController.state).board)`);
+  console.log(`${tag}: the board ${JSON.stringify(board)}`);
+  assert.deepStrictEqual(board, { kind: 'bounds', key: null, thickness: 19, thicknessFrom: 'model' }, `${tag}: the selection board: the body's 19 mm (as the automatic Stock gave)`);
   const rows0 = await listShown(async () => { await shot(`${tag}-1-ops-after-add.png`, '#prepare-ops'); return listRows(); });
   console.log(`${tag}: the Operations list after Add selection ${JSON.stringify(rows0)}`);
-  assert.ok(!rows0.some((r) => /Pocket|Outside|Inside|On line|Guide|Roughing|Contour/.test(r)), `${tag}: the Operations list shows no cut operation: ${JSON.stringify(rows0)}`);
+  assert.deepStrictEqual(rows0, [], `${tag}: the Operations list is empty`);
 
   // 2. a press inside the pocket selects it; the toolbar's Pocket: its new Pocket, open, its Depth from the model
   const pocketKey = await evalJs(`${M('selection-list')}.then((m) => m.getSelections().find((e) => e.id === ${JSON.stringify(PAYLOAD.selectionId)}).cutKeys[1])`);
@@ -135,10 +138,10 @@ async function phase(tag, { width, height, mobile }) {
   await press('#prepare-panel .cut-ok');
   await waitFor(pathsDone, `${tag}: its paths generated`, 120000);
   const ops1 = await ops();
-  assert.deepStrictEqual(ops1.filter((o) => o.type !== 'stock'), [{ type: 'pocket', keys: [pocketKey], cutDepth: 'model' }], `${tag}: OK: ONE Pocket, holding the pocket`);
+  assert.deepStrictEqual(ops1, [{ type: 'pocket', keys: [pocketKey], cutDepth: 'model' }], `${tag}: OK: ONE Pocket, holding the pocket (the only operation)`);
   const rows1 = await listShown(async () => { await shot(`${tag}-3-ops-pocket.png`, '#prepare-ops'); return listRows(); });
   console.log(`${tag}: the Operations list after OK ${JSON.stringify(rows1)}`);
-  assert.strictEqual(rows1.filter((r) => /Pocket/.test(r)).length, 1, `${tag}: the list shows the one Pocket`);
+  assert.ok(rows1.length === 1 && /Pocket/.test(rows1[0]), `${tag}: the list shows the one Pocket: ${JSON.stringify(rows1)}`);
 }
 
 try {

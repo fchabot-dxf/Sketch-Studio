@@ -1130,7 +1130,8 @@ export function planReliefItems(state, opts) {
       ...(stored.cutterShape === 'vbit' ? { tipWidth: vbitTipWidth(stored) } : {}), ...(isTaperedCutter(stored.cutterShape) ? { taperAngle: stored.taperAngle, shankDia: stored.shankDia } : {}), ...(stored.cutterShape === 'bowl' ? { cornerRadius: stored.cornerRadius } : {}) };
     const geo = d.rec.levelsOp ? sigHash(cutsSig(d.cuts, state)) : cutsSig(d.cuts, state); // TASK 792: a Roughing / Contour hashes its geometry ONCE (254 contour passes re-stringified it per item); every other record's signature is the one before 792
     const recSig = d.rec.levelsOp ? sigHash(d.rec.levels ? { ...d.rec, levels: levelsSig(d.rec.levels) } : d.rec) : d.rec; // TASK 792: the same for its record (its part's sections by their own hash, made once per list)
-    d.footprints.forEach((fp, i) => items.push({ key, opId, member, ord: i, sig: sigHash([i, recSig, geo, shape]), cutType: fp.cutType, cutDepth: fp.terrace ? fp.terrace.depth : fp.hold && fp.hold.depth != null ? fp.hold.depth : d.rec.cutDepth, footprints: [fp], shape })); // TASK 714: a terrace at its own depth; TASK 742: a held cut's pass / gap strip at its own
+    // (the signature: the record shapes the item; a V-bit's own diameter too, which a V-bit pocket's planned record replaces with its tip width: TASK 1084)
+    d.footprints.forEach((fp, i) => items.push({ key, opId, member, ord: i, sig: sigHash(stored.cutterShape === 'vbit' ? [i, recSig, geo, shape.toolDia] : [i, recSig, geo]), cutType: fp.cutType, cutDepth: fp.terrace ? fp.terrace.depth : fp.hold && fp.hold.depth != null ? fp.hold.depth : d.rec.cutDepth, footprints: [fp], shape })); // TASK 714: a terrace at its own depth; TASK 742: a held cut's pass / gap strip at its own
   }
   return items;
 }

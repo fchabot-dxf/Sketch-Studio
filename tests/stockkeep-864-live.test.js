@@ -194,6 +194,7 @@ async function run({ width, height, tag }) {
     assert.strictEqual(insideOp.count, 1, `[${label}] Inside kept geometry after editing its cut card settings`);
 
     // Candidate action (1): Select in Fusion -> Update on another op (Online op sharing Sketch2 selection with Stock)
+    await openOpsSheet(); // TASK 1080: on a phone the Inside card opening folded the sheet; the user opens it again for the Online row
     await click(`#prepare-ops .ops-row[data-id="${onlineOp.id}"] .ops-pick`);
     await waitFor(`!!document.querySelector('#prepare-ops .ops-row[data-id="${onlineOp.id}"] .ops-fusion-sel')`, 'Select in Fusion visible on Online op');
     await evalJs(`window.__sent.length = 0`);

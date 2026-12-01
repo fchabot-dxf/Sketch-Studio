@@ -8,13 +8,13 @@ import { open } from './node-app.js';
 import SettingsManager from '#core/settings-manager.js';
 import * as M from './stl-mesh.js';
 import { V2_PLAN, addContourV2 } from './plan-v2.js';
-import { PARTS, designRaster, carveRaster, gouge, idealRoughing, missedArea, leftover, fileCarveLevels } from './rough-contour-hunt.js';
+import { PARTS, designRaster, carveRaster, gouge, idealRoughing, missedArea, leftover, fileCarveLevels, fileCarveRaster } from './rough-contour-hunt.js';
 import { waveRelief } from '../fixtures/wave-relief.js';
 import { reliefTerrain } from '../fixtures/relief-terrain-889.js';
-import { deriveCuts, LEVELS } from '#core/stepped-cut.js';
+import { deriveCuts, LEVELS, sameOutline } from '#core/stepped-cut.js';
 import { findLoops } from '#core/loop-finder.js';
 import { buildRelief, createReliefCache } from '#core/relief-model.js';
-import { intersectRegions, regionsArea } from '#core/plot/clip.js';
+import { intersectRegions, regionsArea, regionsFromRings, unionRegions, offsetPolygonRound } from '#core/plot/clip.js';
 import { planReliefItems, contourKeyOf, resolveEntry, planEntries, keyOf, fileShape, getPlanRecord, deriveKeyFootprints, loopsWithPolygons, planOwnedLoops } from '../../apps/shaper/src/cut-plan.js';
 import { effectiveCutRecord } from '../../apps/shaper/src/shaper.js';
 import { resolveStock } from '../../apps/shaper/src/stock.js';
@@ -30,24 +30,44 @@ const SAME_WOOD_SHARE = 0.01;                          // (e) Terraces may leave
 
 // name -> the BUG of docs/BUG-ARCHIVE.md the check shows (expected to FAIL today)
 export const KNOWN = {
-  'closeBlocks contour: a no cut past the surface (file)': 'BUG-690 (an Outside pass round one island cuts into a neighbouring island nearer than the bit)',
-  'terrain contour: a no cut past the surface (file)': 'BUG-690',
-  'wave contour: a no cut past the surface (file)': 'BUG-690 (the small level-9 island at the corner: its Outside pass reaches 3.1 mm into the main material)',
   'holeThrough roughing terraces: bit room (every element)': 'BUG-691 (a terrace spill takes a piece of another area: a crescent in the through hole)',
   'wave roughing terraces: bit room (every element)': 'BUG-691',
   'terrain roughing terraces: bit room (every element)': 'BUG-691',
   'terrain roughing nested: bit room (every element)': 'BUG-694 (elements the bit cannot enter are written)',
-  'terrain contour: bit room (every element)': 'BUG-694',
   'wave slicer: c a section at every step depth': 'BUG-692 (a flat face just above a step depth replaces its section)',
   'wave roughing terraces: b no missed band': 'BUG-692',
   'wave roughing nested: b no missed band': 'BUG-692',
   'dome roughing terraces: g labels number the file\'s levels': 'BUG-693 (level k of N counts levels the file does not have)',
   'dome heights 3..10: g labels number the file\'s levels': 'BUG-693',
   'x2 slope contour (Sloped only): g labels number the file\'s levels': 'BUG-693',
-  'dome contour ballnose: g finish within the end mill\'s scallop': 'BUG-695 (a ball nose Contour is placed as an end mill: it never touches a sloped wall)',
-  'cone contour ballnose: g finish within the end mill\'s scallop': 'BUG-695',
-  'twoIslands contour: f never deeper before shallower over a spot': 'BUG-696 (with Smoothing on, the other island\'s deepest passes fall into the first area: cut before their own shallow passes)',
 };
+
+// ── TASK 1082: the END MILL Contour of before 1082, from the record's levels (the oracle of check d): per level depth (a step every LEVELS.contourStepMm to D)
+// the cumulative material of the first section at or below it, each loop offset by r ON ITS OWN, a loop the next level has too cut only there ──
+const ringOfFlat = (f) => { const o = []; for (let i = 0; i < f.length; i += 2) o.push([f[i], f[i + 1]]); o.push(o[0].slice()); return o; };
+function todaysCentres(levels, D, r) {
+  const zs = levels.map((l) => l.z), cum = [];
+  let C = [];
+  for (const l of levels) { const M = l.loops.length ? regionsFromRings(l.loops.map(ringOfFlat), 'evenodd') : []; C = !C.length ? M : M.length ? unionRegions(C, M) : C; cum.push(C); }
+  const depths = [];
+  for (let i = 1; i * LEVELS.contourStepMm < D - 1e-9; i++) depths.push(Math.round(i * LEVELS.contourStepMm * 1e9) / 1e9);
+  depths.push(D);
+  const at = (d) => { const k = zs.findIndex((z) => z >= Math.min(d, zs[zs.length - 1]) - 1e-9); return k < 0 ? zs.length - 1 : k; };
+  const loopsOf = (R) => R.flatMap((g) => [{ p: g.outer.slice(0, -1).map(([x, y]) => ({ x, y })), outer: true }, ...g.holes.map((h) => ({ p: h.slice(0, -1).map(([x, y]) => ({ x, y })), outer: false }))]);
+  const out = new Map();
+  depths.forEach((d, k) => {
+    const material = cum[at(d)], L = loopsOf(material), N = k + 1 < depths.length ? loopsOf(cum[at(depths[k + 1])]) : null;
+    const keep = !N ? L : L.filter((l) => !N.some((q) => q.outer === l.outer && sameOutline(l.p, q.p)));
+    if (keep.length) out.set(d, { material, centres: keep.flatMap((l) => offsetPolygonRound(l.p.map((q) => [q.x, q.y]), (l.outer ? 1 : -1) * r, 0.005)) });
+  });
+  return out;
+}
+const segDist = (p, a, b) => { const vx = b[0] - a[0], vy = b[1] - a[1], L = vx * vx + vy * vy; const t = L ? Math.max(0, Math.min(1, ((p[0] - a[0]) * vx + (p[1] - a[1]) * vy) / L)) : 0; return Math.hypot(p[0] - a[0] - t * vx, p[1] - a[1] - t * vy); };
+const nearestOn = (p, rings) => { let m = Infinity; for (const R of rings) for (let i = 0; i + 1 < R.length && m > 1e-9; i++) m = Math.min(m, segDist(p, R[i], R[i + 1])); return m; };
+const farthest = (A, B) => { let w = 0; for (const R of A) for (const p of R) w = Math.max(w, nearestOn(p, B)); return w; };
+const inRing = (p, R) => { let c = false; for (let i = 0, j = R.length - 1; i < R.length; j = i++) if ((R[i][1] > p[1]) !== (R[j][1] > p[1]) && p[0] < ((R[j][0] - R[i][0]) * (p[1] - R[i][1])) / (R[j][1] - R[i][1]) + R[i][0]) c = !c; return c; };
+// the distance from p to a region list (0 inside)
+const nearestToRegion = (p, regions) => (regions.some((g) => inRing(p, g.outer) && !g.holes.some((h) => inRing(p, h))) ? 0 : nearestOn(p, regions.flatMap((g) => [g.outer, ...g.holes])));
 
 export async function runHunt({ title, parts, extras = false }) {
   SettingsManager.set('DOC_UNIT', 'mm', { persist: false });
@@ -129,12 +149,11 @@ export async function runHunt({ title, parts, extras = false }) {
       for (const layout of ['terraces', 'nested']) {
         V2_PLAN.load([[rk, { ...rrec, roughLayout: layout, finishAllowance: ALLOWANCE, stepDepth: STEP, toolDia: BIT }]]);
         const cuts = cutsOf(rk), S = `${name} roughing ${layout}`;
-        const fileLv = fileCarveLevels(cuts);
-        const g = gouge(fine, carveRaster(fine, fileLv), { xyTolMm: FILE_XY_TOL_MM, edgeMm: EDGE_MM });
+        const g = gouge(fine, fileCarveRaster(fine, cuts), { xyTolMm: FILE_XY_TOL_MM, edgeMm: EDGE_MM });
         check(`${S}: a no cut past the surface (file)`, g.worst <= 0.02, `worst ${g.worst.toFixed(3)} mm over ${g.area.toFixed(2)} mm² ${g.at ? JSON.stringify(g.at) : ''}`);
         const depths = [...new Set(cuts.map(levelOf))].sort((p, q) => p - q);
         check(`${S}: c depths`, depths.every((d) => isStepMultiple(d, STEP, D)) && near(depths[depths.length - 1], D), `${depths.join(', ')} (part ${D})`);
-        const c = carveRaster(coarse, fileCarveLevels(cuts));
+        const c = fileCarveRaster(coarse, cuts);
         carve[layout] = c;
         const ideal = idealRoughing(coarse, depths, { r: BIT / 2, keep: ALLOWANCE + LEVELS.pocketKeepBackBits * BIT, xyTolMm: IDEAL_XY_TOL_MM });
         const miss = missedArea(coarse, c, ideal, 0.01);
@@ -155,7 +174,7 @@ export async function runHunt({ title, parts, extras = false }) {
       addContourV2(rk);
       const ck = contourKeyOf(rk), S = `${name} contour`;
       const cc = cutsOf(ck);
-      const g = gouge(fine, carveRaster(fine, fileCarveLevels(cc)), { xyTolMm: FILE_XY_TOL_MM, edgeMm: EDGE_MM });
+      const g = gouge(fine, fileCarveRaster(fine, cc), { xyTolMm: FILE_XY_TOL_MM, edgeMm: EDGE_MM });
       check(`${S}: a no cut past the surface (file)`, g.worst <= 0.02, `worst ${g.worst.toFixed(3)} mm over ${g.area.toFixed(2)} mm² ${g.at ? JSON.stringify(g.at) : ''}`);
       const cd = cc.map(levelOf);
       check(`${S}: c depths`, cd.every((d) => isStepMultiple(d, LEVELS.contourStepMm, D)) && near(Math.max(...cd), D), `${new Set(cd).size} levels, deepest ${Math.max(...cd)} (part ${D})`);
@@ -185,6 +204,28 @@ export async function runHunt({ title, parts, extras = false }) {
         }
         check(`${name} contour ballnose: g finish within the end mill's scallop`, left.ballnose.p50 <= left.endmill.p50 + 0.1, `left on the part (median / 95 %): ball nose ${left.ballnose.p50} / ${left.ballnose.p95} mm, end mill ${left.endmill.p50} / ${left.endmill.p95} mm`);
       }
+      // TASK 1082 (d): an END MILL Contour (Smoothing off) cuts as before 1082 (every loop of the level's material offset by r on its own: todaysCentres), except
+      // where that pass entered the level's material (a neighbouring island nearer than the bit, BUG-690): the new centre paths lie on the old ones (bridges
+      // aside: CONTOUR_PLACE.bridgeMm), and an old centre point the new paths left is one within r of the material (a cut past the surface), or one the
+      // BRIDGE that joins the two loops keeps the bit off (beyond r of the material near the neck: wood left, never a cut; at most another r)
+      {
+        V2_PLAN.set(ck, { ...V2_PLAN.get(ck), cutterShape: 'endmill', smoothing: 0 });
+        const r = 3.175 / 2, cuts = cutsOf(ck), byDepth = new Map();
+        for (const c of cuts) { const d = levelOf(c); byDepth.set(d, [...(byDepth.get(d) || []), ...offsetPolygonRound(c.polygon.map((p) => [p.x, p.y]), (c.isHole ? -1 : 1) * r, 0.005)]); }
+        let onOld = 0, left = 0, kept = 0, wrong = 0, byBridge = 0, extra = 0;
+        for (const [d, { centres, material }] of todaysCentres(rrec.levels, D, r)) {
+          const neu = byDepth.get(d) || [];
+          onOld = Math.max(onOld, farthest(neu, centres));
+          for (const ring of centres) for (const q of ring) { if (nearestOn(q, neu) <= 0.01) { kept++; continue; } left++; const e = nearestToRegion(q, material) - r; if (e >= -0.01) { byBridge++; extra = Math.max(extra, e); if (e > r) wrong++; } }
+        }
+        check(`${name} contour endmill: d the paths of before 1082 (but none into the material)`, onOld <= 0.01 && wrong === 0, `new centre paths at most ${onOld.toFixed(4)} mm off the old; ${left} of ${kept + left} old centre points gone: ${left - byBridge} within r of the level's material (a cut into it), ${byBridge} kept off by a bridge (up to ${extra.toFixed(3)} mm more wood), ${wrong} beyond that`);
+      }
+      // TASK 1082 (a): other bit shapes' Contour (each its own profile, its own carve) never cuts past the surface
+      if (name === 'cone') for (const [bit, b] of Object.entries({ vbit90: { toolDia: 6.35, cutterShape: 'vbit', cutterAngle: 90, tipWidth: 0.508 }, bowl: { toolDia: 6.35, cutterShape: 'bowl', cornerRadius: 1.5 }, taperball: { toolDia: 1, cutterShape: 'taperball', taperAngle: 5, shankDia: 3.175 } })) {
+        V2_PLAN.set(ck, { ...V2_PLAN.get(ck), smoothing: undefined, ...b });
+        const gb = gouge(fine, fileCarveRaster(fine, cutsOf(ck)), { xyTolMm: FILE_XY_TOL_MM, edgeMm: EDGE_MM });
+        check(`cone contour ${bit}: a no cut past the surface (file)`, gb.worst <= 0.02, `worst ${gb.worst.toFixed(3)} mm over ${gb.area.toFixed(2)} mm² ${gb.at ? JSON.stringify(gb.at) : ''}`);
+      }
       console.log(`  (${name}: ${((Date.now() - t0) / 1000).toFixed(1)} s)`);
     }
 
@@ -213,8 +254,14 @@ export async function runHunt({ title, parts, extras = false }) {
       // (e) Smoothing (the defaults, then off): no cut past the surface
       for (const sm of [undefined, 0]) {
         set(sm === undefined ? {} : { smoothing: sm }, sm === undefined ? {} : { smoothing: sm });
-        const gr = gouge(fine, carveRaster(fine, fileCarveLevels(cutsOf(rk))), { xyTolMm: FILE_XY_TOL_MM, edgeMm: EDGE_MM }), gc = gouge(fine, carveRaster(fine, fileCarveLevels(cutsOf(ck))), { xyTolMm: FILE_XY_TOL_MM, edgeMm: EDGE_MM });
+        const gr = gouge(fine, fileCarveRaster(fine, cutsOf(rk)), { xyTolMm: FILE_XY_TOL_MM, edgeMm: EDGE_MM }), gc = gouge(fine, fileCarveRaster(fine, cutsOf(ck)), { xyTolMm: FILE_XY_TOL_MM, edgeMm: EDGE_MM });
         check(`dome smoothing ${sm === undefined ? 'default (0.1 / 0.05)' : 'off'}: e no cut past the surface`, gr.worst <= 0.02 && gc.worst <= 0.02, `Roughing ${gr.worst.toFixed(3)} mm, Contour ${gc.worst.toFixed(3)} mm`);
+      }
+      // TASK 1082 (the advisor's ruling for the owner: Smoothing never past the surface): a Contour's Smoothing 0.5 (ten times its default), ball nose and end mill
+      for (const shape of ['ballnose', 'endmill']) {
+        set({}, { smoothing: 0.5, cutterShape: shape });
+        const gc = gouge(fine, fileCarveRaster(fine, cutsOf(ck)), { xyTolMm: FILE_XY_TOL_MM, edgeMm: EDGE_MM });
+        check(`dome smoothing 0.5 contour ${shape}: e no cut past the surface`, gc.worst <= 0.02, `worst ${gc.worst.toFixed(3)} mm over ${gc.area.toFixed(2)} mm² ${gc.at ? JSON.stringify(gc.at) : ''}`);
       }
       // (e) Split into files: every element of the whole file once over the files
       set({}, {});

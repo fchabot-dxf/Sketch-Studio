@@ -7,7 +7,8 @@
 //   endmill   flat: D = depth for x <= r                                  (no terraces needed: the footprint IS the floor)
 //   ballnose  the ball centre is r above the lowest point: D(x) = (depth - r) + sqrt(r^2 - x^2); at the surface (shallow cut,
 //             depth < r) the groove is only sqrt(r^2 - (r-depth)^2) wide
-//   vbit      D(x) = depth - x / tan(halfAngle), reaching the surface at x = depth * tan(halfAngle) (capped at the flute radius r)
+//   vbit      D(x) = depth - x / tan(halfAngle), reaching the surface at x = depth * tan(halfAngle) (capped at the flute radius r); TASK 1082 (BUG-732): its flat
+//             tip `tipWidth` (the record's, TASK 852d; none = a sharp V) cuts flat: D = depth for x <= tipWidth / 2, then the cone from there
 //   TASK 842, the TAPERED bits: D(x) = depth - cutterHeightAt(x), the cutter's own surface (its height above its tip at radius x):
 //   taperflat a flat tip of radius rt, then a cone of half-angle a: h = 0 for x <= rt, h = (x - rt) / tan a beyond
 //   taperball a ball tip of radius rt, the cone TANGENT to it: the tangent point is at x_t = rt cos a, h_t = rt (1 - sin a); h = rt - sqrt(rt^2 - x^2) for
@@ -24,6 +25,9 @@ export function vbitHalfAngleTan(angle) {
   return Math.tan((halfAngle * Math.PI) / 180);
 }
 
+
+// TASK 1082 (BUG-732): half a V-bit's flat tip (its extra field `tipWidth`, mm), within the bit (0 when none: a sharp V)
+const vbitTipHalf = (r, extra) => Math.min(r, Math.max(0, Number(extra && extra.tipWidth) || 0) / 2);
 
 /** TASK 842: is this shape a TAPERED bit (a cone from its tip, capped by its shank: `taper` = { taperAngle, shankDia })? */
 export const isTaperedCutter = (shape) => shape === 'taperball' || shape === 'taperflat';
@@ -64,7 +68,8 @@ export function cutterHeightAt(shape, toolDia, x, taper) {
   return g.ht + (r - g.xt) / g.t;
 }
 
-/** The depth profile D(x) and widest half-width xMax of a groove, or null for an endmill / a degenerate cut. TASK 842: `taper` = a tapered bit's cone. */
+/** The depth profile D(x) and widest half-width xMax of a groove, or null for an endmill / a degenerate cut. TASK 842: `taper` = the bit's extra fields (a tapered
+ *  bit's cone { taperAngle, shankDia }; TASK 852 a bowl's { cornerRadius }; TASK 1082 a V-bit's { tipWidth }). */
 export function cutterProfile(shape, toolDia, angle, depth, taper = null) {
   const r = (Number(toolDia) || 0) / 2, d = Number(depth);
   if (!(r > 0) || !(d > 0)) return null;
@@ -72,9 +77,9 @@ export function cutterProfile(shape, toolDia, angle, depth, taper = null) {
     const xMax = d < r ? Math.sqrt(r * r - (r - d) * (r - d)) : r;
     return { shape, r, xMax, depthAt: (x) => (d - r) + Math.sqrt(Math.max(0, r * r - x * x)) };
   }
-  if (shape === 'vbit') {
-    const t = vbitHalfAngleTan(Number(angle) || 90);
-    return { shape, r, xMax: Math.min(r, d * t), depthAt: (x) => d - x / t };
+  if (shape === 'vbit') { // TASK 1082 (BUG-732): its FLAT TIP (`tipWidth`, the record's: TASK 852d) cuts flat, the cone starts at its edge
+    const t = vbitHalfAngleTan(Number(angle) || 90), tip = vbitTipHalf(r, taper);
+    return { shape, r, xMax: Math.min(r, tip + d * t), depthAt: (x) => (x <= tip ? d : d - (x - tip) / t) };
   }
   if (shape === 'bowl') { // TASK 852: the flat floor, then the corner's quarter circle; as wide as the bit once the cut is deeper than the corner
     const g = bowlCorner(toolDia, taper);
@@ -90,6 +95,22 @@ export function cutterProfile(shape, toolDia, angle, depth, taper = null) {
     return { shape, r, xMax: Math.min(g.rs, reach), depthAt: (x) => d - cutterHeightAt(shape, toolDia, Math.min(x, g.rs), taper) };
   }
   return null;
+}
+
+/**
+ * TASK 1082: the cutter seen from its side, for PLACING it (#core/stepped-cut.js, the Contour of a part with levels): `radiusAt(height)` = the radius of its
+ * cross-section `height` mm above its tip (the widest x its surface reaches by then: cutterProfile's xMax for a cut that deep; a flat end mill (or a shape whose
+ * declaration is not valid, drawn as the flat end mill it then is) is its full radius at any height >= 0), `height` = how high above its tip it reaches its
+ * widest (0 for an end mill, r for a ball, r / tan(half angle) for a V, the corner radius for a bowl, the cone's top for a tapered bit), `widest` = that radius
+ * (toolDia / 2; a tapered bit's shank radius), `r` = toolDia / 2 (what the Origin offsets a line by). `extra` = the record's extra bit fields (taperAngle,
+ * shankDia / cornerRadius), as cutterProfile's `taper`.
+ */
+export function cutterReach(shape, toolDia, angle, extra = null) {
+  const r = (Number(toolDia) || 0) / 2, deep = 1e4 * Math.max(1, r); // deeper than any bit reaches its widest
+  const big = r > 0 ? cutterProfile(shape, toolDia, angle, deep, extra) : null;
+  if (!big) return { r: Math.max(0, r), widest: Math.max(0, r), height: 0, radiusAt: () => Math.max(0, r) };
+  const height = deep - big.depthAt(big.xMax);
+  return { r, widest: big.xMax, height, radiusAt: (h) => (h >= height ? big.xMax : cutterProfile(shape, toolDia, angle, Math.max(Number(h) || 0, 1e-9), extra).xMax) };
 }
 
 /**

@@ -1,6 +1,7 @@
 // tests/rough-contour-sim-1076-islands-live.test.js — TASK 1076: the Export SIMULATION in the real Shaper page (desktop 1280 x 800): BUG-696 on TWO ISLANDS
-// (PARTS.twoIslands: two domes R 12, 8 mm apart), the default Contour (Smoothing 0.05): the second island's three deepest passes fall into the FIRST island's area
-// and are cut during its run; the last element of the file is the second island's 11.25 mm pass, so the end of the run reads "level 45 of 48" (asserted here).
+// (PARTS.twoIslands: two domes R 12, 8 mm apart), the default Contour (Smoothing 0.05). Before task 1082 the second island's three deepest passes fell into the
+// FIRST island's area and the run ended on its 11.25 mm pass ("level 45 of 48"); fixed (task 1082): each island top to bottom, the run ends on the second
+// island's deepest pass, "level 48 of 48" (asserted here).
 // Frames: the Contour's middle (Top view, Show passes), the end (passes, and the wood alone).
 // Roughing: ¼″ end mill, 1 mm step, allowance 0.5; Preview all; 3D with Show passes (and the wood alone). Shots .evidence/1076/twoIslands-<frame>.png (captions.txt).
 import assert from 'node:assert';
@@ -18,6 +19,6 @@ try {
     ['contour-end-wood', 1, { zoom: BOX, passes: false }],
   ] });
   assert.deepStrictEqual(r.sim.run.map((o) => o.label), ['Roughing', 'Contour'], 'the run');
-  assert.match(r.labels['contour-end'], /level 45 of 48$/, "BUG-696 (KNOWN): the run ends on the second island's 11.25 mm pass (its deeper passes were cut in the first island's run)");
+  assert.match(r.labels['contour-end'], /level 48 of 48$/, "BUG-696 fixed (task 1082): the run ends on the second island's deepest pass (each island top to bottom)");
   console.log('rough-contour-sim-1076-islands-live: ok');
 } finally { await page.close(); }

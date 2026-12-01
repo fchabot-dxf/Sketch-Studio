@@ -30,6 +30,7 @@ import { holdMode, tabsHaveThickness } from '#core/hold-part.js';
 import { POCKET_CLEARING, clearingPattern, clearingSettings } from '#core/pocket-clearing.js'; // TASK 745: a programmed pocket's clearing is one of its settings
 import { docUnit, lengthText, angleText } from '#core/settings-manager.js';
 import { isTaperedCutter } from '#core/cutter-profile.js'; // TASK 842: a tapered bit (its tool key carries its cone)
+import { vbitTipWidth } from './tool-table.js'; // TASK 1082 (BUG-732): a V-bit's flat tip, for its profile (not its key)
 
 const round6 = (n) => Math.round(Number(n) * 1e6) / 1e6;
 const isSet = (d) => d != null && d !== 'unset' && Number.isFinite(Number(d));
@@ -64,6 +65,7 @@ export function toolOf(rec) {
   const shank = tapered ? round6(Number(rec.shankDia) || 0) : null;
   const name = typeof rec.bitName === 'string' && rec.bitName ? rec.bitName : null; // TASK 842: a table bit's name (its copy in the record): two bits of one size are two tools
   const tool = { key: `${shape}|${dia}|${angle ?? ''}${tapered ? `|${shank}` : ''}${corner != null ? `|c${corner}` : ''}${name ? `|${name}` : ''}`, shape, dia, angle, ...(tapered ? { shank } : {}), ...(corner != null ? { corner } : {}), ...(name ? { name } : {}) };
+  if (shape === 'vbit') tool.tip = vbitTipWidth(rec); // TASK 1082 (BUG-732): its flat tip shapes its groove (#core cutter-profile); not in its key (the tool it was)
   return { ...tool, label: toolName(tool) };
 }
 

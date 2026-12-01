@@ -6,6 +6,7 @@
 // with the PART (the mesh itself, rasterised top-down: #core/height-map meshHeightGrid, the highest triangle over each node), on ONE node grid:
 //   designRaster(tris, { cellMm, padMm })  -> the grid: s[k] = the part's surface depth below its top at node k (Infinity where no part: waste to any depth)
 //   carveRaster(grid, levels)             -> c[k] = the deepest level region holding node k (0 = uncut); `levels` = buildRelief(...).levels ([{ depth, regions }])
+//   fileCarveRaster(grid, cuts)           -> c[k] = the deepest THE FILE's cuts reach at node k, each with its own bit's shape (TASK 1082)
 //   gouge(grid, c, { xyTolMm, edgeMm })   -> the worst CUT PAST THE SURFACE: max over nodes of c - (the deepest surface within xyTolMm of the node): a cut boundary
 //                                            within xyTolMm of the true wall is forgiven (the slicer reads the part off a 0.1 mm grid); nodes within edgeMm of the
 //                                            part's own side (where the mesh stops) are not judged
@@ -18,6 +19,7 @@
 import { orientMesh } from '#core/stl-slice.js';
 import { meshHeightGrid } from '#core/height-map.js';
 import { regionsFromRings, offsetRegions, offsetPolygonRound, sweepPaths, unionRegions } from '#core/plot/clip.js';
+import { cutterProfile, isShapedCutter } from '#core/cutter-profile.js';
 import * as M from './stl-mesh.js';
 
 // ── parts ──
@@ -168,6 +170,38 @@ export function fileCarveLevels(cuts, tolMm = 0.01) {
     byDepth.set(d, [...(byDepth.get(d) || []), ...regs]);
   }
   return [...byDepth.entries()].map(([depth, regions]) => ({ depth, regions: unionRegions(regions) })); // one union per depth: carveRaster fills even-odd
+}
+
+/** TASK 1082: THE FILE's carve on the grid with EACH BIT'S OWN SHAPE (a Contour placed for its ball nose / V-bit sits nearer the wall than its end mill
+ *  cylinder would allow: reading it as an end mill is no longer an upper bound of what it cuts): c[k] = the deepest any cut reaches at node k. A flat end
+ *  mill's cut (and every pocket) as fileCarveLevels; a shaped bit's loop cut stamped along its centre path (as fileCarveLevels finds it: the Origin's offset):
+ *  at distance x from the path the bit cuts to depth - h(x), its declared profile (#core/cutter-profile.js cutterProfile: the same function the Review
+ *  carves with), every node within the bit's reach. */
+export function fileCarveRaster(grid, cuts, tolMm = 0.01) {
+  const shaped = (c) => !c.isCompound && c.polygon && isShapedCutter(c.rec && c.rec.cutterShape);
+  const out = carveRaster(grid, fileCarveLevels(cuts.filter((c) => !shaped(c)), tolMm));
+  const { W, H, cell, pad, off } = grid;
+  for (const c of cuts.filter(shaped)) {
+    const rec = c.rec, d = Number(c.terrace ? c.terrace.depth : rec.cutDepth), r = (Number(rec.toolDia) || 0) / 2, o = Number(rec.cutOffset) || 0, t = rec.cutType;
+    const prof = cutterProfile(rec.cutterShape, rec.toolDia, rec.cutterAngle, d, rec);
+    if (!(d > 0) || !(r > 0) || !prof) continue;
+    const centres = t === 'online' ? [c.polygon.map((p) => [p.x, p.y])] : offsetPolygonRound(c.polygon.map((p) => [p.x, p.y]), (t === 'exterior' ? 1 : -1) * (r + o), tolMm);
+    const X = prof.xMax;
+    for (const ring of centres) for (let s = 0; s + 1 < ring.length; s++) {
+      const ax = ring[s][0], ay = -ring[s][1], bx = ring[s + 1][0], by = -ring[s + 1][1]; // world -> mesh frame
+      const vx = bx - ax, vy = by - ay, L = vx * vx + vy * vy;
+      const i0 = Math.max(0, Math.ceil((Math.min(ax, bx) - X) / cell + pad - off)), i1 = Math.min(W - 1, Math.floor((Math.max(ax, bx) + X) / cell + pad - off));
+      const j0 = Math.max(0, Math.ceil((Math.min(ay, by) - X) / cell + pad - off)), j1 = Math.min(H - 1, Math.floor((Math.max(ay, by) + X) / cell + pad - off));
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+        const x = grid.x(i), y = grid.y(j);
+        const u = L ? Math.max(0, Math.min(1, ((x - ax) * vx + (y - ay) * vy) / L)) : 0, dist = Math.hypot(x - ax - u * vx, y - ay - u * vy);
+        if (dist > X) continue;
+        const k = j * W + i, depth = prof.depthAt(dist);
+        if (depth > out[k]) out[k] = depth;
+      }
+    }
+  }
+  return out;
 }
 
 /** The worst cut past the part's surface (mm) and where (header). */

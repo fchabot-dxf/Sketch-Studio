@@ -31,7 +31,7 @@ const depthMm = fileLengthMm; // a depth as the file writes it ("6 mm", "0.25 in
 export function markerRadius(tool, depth) {
   if (!tool || !(tool.dia > 0)) return 0;
   if (isShapedCutter(tool.shape) && depth > 0) {
-    const p = cutterProfile(tool.shape, tool.dia, tool.angle, depth, isTaperedCutter(tool.shape) ? { taperAngle: tool.angle, shankDia: tool.shank } : null);
+    const p = cutterProfile(tool.shape, tool.dia, tool.angle, depth, isTaperedCutter(tool.shape) ? { taperAngle: tool.angle, shankDia: tool.shank } : tool.shape === 'vbit' ? { tipWidth: tool.tip } : null); // TASK 1082 (BUG-732): a V-bit's flat tip
     if (p) return p.xMax;
   }
   return tool.dia / 2;

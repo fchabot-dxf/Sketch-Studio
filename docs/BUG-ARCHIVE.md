@@ -4263,7 +4263,7 @@ An archive of bugs reported by the owner and bugs found by the advisor or worker
 - **Reported by:** owner ("all my toolpaths are made with ballnose but I see a lot of sharp edge cuts"; "I changed the cutters to ballnose, I just didn't change the name"), reproduced by task `1079`
 - **App(s) & host:** Shaper (Prepare: My bits, the cut card, the Operations list; Export: the 3D and the simulation; the exported file)
 - **Report:** his phone screenshots: a GreenMan STL relief, Roughing "Change to 1/4 in end mill" + Contour "Change to 1/8 in end mill" (13 levels, 0.031 to 0.551 in), the 3D showing vertical, sharp-topped terrace walls. Repro (`.evidence/1079/owner-bits.txt`, node kit, the real My bits window and card): the bits picked first, their TYPE then changed to ball nose in My bits: the table says `["em-1-8in","1/8 in end mill","ballnose"]`, the operations' records still `cutterShape: "endmill"`; the card shows `Bit row: "1/8 in end mill" | Cutter shape row: "end mill"` (greyed); the 3D has `vertical steps >0.5 mm: 9`. Changed BEFORE the pick: the records are ball nose and the 3D is rounded (`0` vertical steps).
-- **What was wrong:** an operation that picked a bit from My bits keeps the bit's settings as they were at the pick; a later change of the bit (its type here) in My bits never reaches it, and nothing on the card, the Bit menu or the list says the copy differs from the table bit of the same id and name (only a DELETED bit is flagged "(not in My bits)").
+- **What was wrong:** an operation that picked a bit from My bits keeps the bit's settings as they were at the pick; a later change of the bit (its type here) in My bits never reaches it, and nothing on the card, the Bit menu or the list says the copy differs from the table bit of the same id and name (only a DELETED bit is flagged "(not in My bits)"). The copy is DECLARED (task 842) and My bits says so in one line ("An operation keeps its own copy of the bit it uses: changing or deleting a bit here does not change a design.", `.evidence/1079/BUG-730-mybits-edit.png`): the trap is that the operation keeps the bit's NAME, so the card and the list name the changed bit while cutting with its old copy. Screenshots: `.evidence/1079/BUG-730-*.png` (My bits, the card, the list, the 3D end state), `owner-dome-ballnose-repicked-sim-end-crop.png` (after re-picking).
 - **Cause:** `apps/shaper/src/tool-table.js:104 recordFieldsOf` copies the bit into the record once, at the pick (cut-panel.js Bit menu); `apps/shaper/src/cut-panel.js:869` compares the copy with the table only for presence (`bitOfRecord`), never for its fields.
 - **Fix:** open (owner rules). Options: the card's Bit row says the bit changed in My bits with an Update action (and the Operations list row marks it); or saving a bit in My bits offers to update the operations that use it.
 - **Task id(s):** `1079` (found)
@@ -4366,6 +4366,21 @@ An archive of bugs reported by the owner and bugs found by the advisor or worker
 - **Related:** BUG-734
 - **History:** found in task `1079`.
 
+### BUG-737
+- **Date / turn:** 2026-11-30 (task `1079`)
+- **Reported by:** task `1079` (audit; seen in the per-bit screenshots)
+- **App(s) & host:** Shaper (Export simulation 3D: Show passes)
+- **Report:** an On line groove 4 mm deep along a 30 mm square: the pass's vertical faces `71548 mm²` for a ball nose, `59896 mm²` for a 90 deg V-bit, against `938 mm²` for an end mill (the groove's own walls). Screenshots `.evidence/1079/<bit>-online-end-passes.png`: the end mill's pass is a translucent purple band with the wood seen through it; a V-bit's / bowl's / ball nose's pass is a solid, opaque purple band.
+- **What was wrong:** Show passes draws a shaped bit's pass as an opaque block: it hides the groove under it and shows nothing of the bit's shape, though passes are meant translucent (opacity 0.22, overlapping passes stacking darker).
+- **Cause:** `packages/core/relief-model.js sweptVolumes` (task 801) draws each of the pass's terraces as a full-depth column (its own top face, floor and walls, `col` = the wider terrace minus the narrower) for up to 64 terraces: the walls between neighbouring terraces are faces INSIDE the volume, and at the passes' opacity 0.22 (`apps/shaper/src/review-view.js passMaterial`) they stack to opaque.
+- **Fix:** open (the pass as its outer surface only: the terraces' floors as a staircase and the outer wall).
+- **Task id(s):** `1079` (found)
+- **Fix merge sha:** open
+- **Guarding test file(s):** `tests/bit-sim-1079-node.test.js` (KNOWN `BUG-737 D` x 2)
+- **Status:** open
+- **Family:** `bit-sim`
+- **History:** found in task `1079`.
+
 ---
 
 ## Family index
@@ -4375,7 +4390,7 @@ Entries in each family are listed in chronological date order (`MM-DD`, oldest f
 | Family | Timeline (oldest first) |
 |---|---|
 | `build-deploy` | BUG-062 (11-21) |
-| `bit-sim` | BUG-730 (11-30, open), BUG-731 (11-30, open), BUG-732 (11-30, open), BUG-733 (11-30, open), BUG-734 (11-30, open), BUG-735 (11-30, open), BUG-736 (11-30, open) |
+| `bit-sim` | BUG-730 (11-30, open), BUG-731 (11-30, open), BUG-732 (11-30, open), BUG-733 (11-30, open), BUG-734 (11-30, open), BUG-735 (11-30, open), BUG-736 (11-30, open), BUG-737 (11-30, open) |
 | `export-svg` | BUG-300 (11-27), BUG-301 (11-27), BUG-022 (11-16), BUG-025 (11-16), BUG-034 (11-16), BUG-035 (11-17), BUG-043 (11-18), BUG-049 (11-19), BUG-371 (11-27), BUG-376 (11-27), BUG-401 (11-27), BUG-402 (11-27), BUG-420 (11-27, open), BUG-421 (11-27) |
 | `flaky-test` | BUG-004 (11-15), BUG-011 (11-15), BUG-016 (11-15), BUG-047 (11-19), BUG-052 (11-19), BUG-068 (11-22), BUG-069 (11-23), BUG-087 (11-25) |
 | `fusion-frame` | BUG-024 (11-16), BUG-048 (11-19), BUG-064 (11-21), BUG-071 (11-23), BUG-077 (11-23), BUG-084 (11-25), BUG-085 (11-25), BUG-086 (11-25), BUG-089 (11-25), BUG-173 (11-26) |

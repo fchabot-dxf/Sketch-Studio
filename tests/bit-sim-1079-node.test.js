@@ -45,6 +45,8 @@ const KNOWN = {
   'BUG-734 D: freehand pocket, run end = finished part (vbit90)': 'the example hand moves carve a flat floor of the full radius (no bit shape), at the stored 12.7 mm, outside the pocket',
   'BUG-734 D: freehand pocket, run end = finished part (bowl)': 'the example hand moves carve a flat floor of the full radius (no bit shape)',
   'BUG-734 D: freehand pocket, run end = finished part (taperball)': 'the example hand moves carve a flat floor of the tip radius (no cone)',
+  'BUG-737 D: ballnose: Show passes\' volume is its surface only (no faces inside it)': 'sweptVolumes draws each terrace as a full-depth column (top, floor, walls): the walls between terraces stack the translucent pass opaque',
+  'BUG-737 D: vbit90: Show passes\' volume is its surface only (no faces inside it)': 'as above (a V-bit)',
   'BUG-736 D: a freehand pocket\'s wall pass is carved': 'the run plays the wall pass along the line, the 3D carves only the clearing (the automatic offset in): a strip 1/4 of the bit wide stays',
   'BUG-735 G: a shaped bit cut to the board\'s thickness (vbit90)': 'a through cut is cleared full width with vertical walls (no terraces): a V cut to the bottom is shown as a slot',
   'BUG-735 G: a shaped bit cut to the board\'s thickness (ballnose)': 'a through cut is cleared full width with vertical walls (no terraces)',
@@ -226,6 +228,7 @@ try {
     S.seek(tl.total * 0.8); S.seek(tl.total * 0.4); const a2 = doneAt(S.view());
     check(`D: ${name}: stepping back and forth gives the same wood`, a1.length === a2.length && a1.every((it, i) => it === a2[i]), `${a1.length} items at 40 %`);
   }
+  const passWall = {};
   { // Show passes: the swept volume of a ball-nose pass has the ball's terraces (its floors at the terrace depths), an end mill's one floor
     for (const name of ['endmill', 'ballnose', 'vbit90']) {
       const b = BITS[name];
@@ -237,6 +240,17 @@ try {
       const want = profileOf(b, 4) ? terraceCount(b.cutterShape, b.toolDia, b.cutterAngle, 4, extraOf(b)) : 1;
       // (a deep ball's last terrace can be an empty ring: its side is vertical there, so the last two terraces reach the same half-width)
       check(`D: ${name}: Show passes' swept volume has the bit's shape`, floors.size >= want - 1 && floors.size <= want && Math.max(...floors) === 4, `${floors.size} floor depths (the bit's terraces: ${want}), deepest ${Math.max(...floors)}`);
+      // its WALL area (the vertical faces): a pass is drawn translucent (review-view.js passMaterial opacity 0.22), so faces INSIDE the volume stack up; the
+      // groove's own surface has about the end mill's wall area (its risers add up to the depth on each side)
+      let wall = 0;
+      for (let t = 0; t < sv.indices.length; t += 3) {
+        const [a, c, d] = [sv.indices[t], sv.indices[t + 1], sv.indices[t + 2]].map((i) => [sv.positions[3 * i], sv.positions[3 * i + 1], sv.positions[3 * i + 2]]);
+        if (sv.normals[3 * sv.indices[t] + 1] !== 0) continue;
+        const u = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], v = [d[0] - a[0], d[1] - a[1], d[2] - a[2]];
+        wall += 0.5 * Math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]);
+      }
+      passWall[name] = wall;
+      if (name !== 'endmill') check(`BUG-737 D: ${name}: Show passes' volume is its surface only (no faces inside it)`, wall <= 1.5 * passWall.endmill, `the pass's vertical faces: ${wall.toFixed(0)} mm² (the end mill's groove: ${passWall.endmill.toFixed(0)} mm²)`);
     }
   }
 

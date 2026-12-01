@@ -111,11 +111,11 @@ function buildCutRecord(item, warnings, slope = null, levels = null) {
   return rec;
 }
 
-/** TASK 1078 (owner 2026-11-30: "I dont want any automatic op added"): the record the import FILES for a region (cut-plan.js fileShape). A RELIEF region (its payload
- *  carries `levels`: an STL's, #core/stl-slice.js; a Fusion sculpted body's, add-in SA-35) comes in as a PART: its levels go to its region (regions[key].levels, what
- *  a Roughing / Contour the user adds on it reads: cut-plan.js recordOf / freshRecord) and it is in NO operation (no cut type filed; its region's `source` still
- *  says what the payload said). Every other region files the cut type its payload gives it, as before. */
-const filedRecord = (reg, rec) => (reg && Array.isArray(reg.levels) ? { ...rec, cutType: null } : rec);
+/** TASK 1078 / TASK 1086 (owner 2026-11-30: "I dont want any automatic op added", "yes even fusion"): the record the import FILES for a region or a path
+ *  (cut-plan.js fileShape): its MODEL with NO cut type, so it is in NO operation. fileShape writes the model to its region (regions[key]: a sculpted part's levels, a
+ *  sloped wall's rings: what an operation the user adds on it reads, cut-plan.js recordOf / freshRecord); the payload's cut type and depth stay on the region's `source`
+ *  (setRegionSource, before it: a Depth 'model' follows it). Every region and path, a Fusion 2.5D one too (1078 did the relief parts only). */
+const filedRecord = (rec) => ({ ...rec, cutType: null });
 
 const SLOPE_KINDS = { pocket: 'pocket', inside: 'inside', outside: 'outside' };
 /**
@@ -189,18 +189,17 @@ export function selectionDesignName(source) {
  * (`deserializeDocument(emptyDocument())`), and the selection lands alone in a new named active sketch. Undo gives the previous design
  * back with its cut plan (the snapshot is taken before the reset); redo the new one. To combine things the user selects them together
  * in the add-in's dialog: one payload. A payload with nothing importable changes nothing.
- * Deduplicates shared curves across outer regions and hole loops, populates the plan (TASK S1: the operations store, grouped as the list groups them; each region's
- * imported type / depth as its source) and `stock.thickness`, fits the view, and
+ * Deduplicates shared curves across outer regions and hole loops, files every region / path with its model and NO operation (TASK 1078 / 1086: filedRecord; each
+ * region's imported type / depth as its source, the hint a Depth 'model' follows) and `stock.thickness`, fits the view, and
  * refreshes Prepare. Called by the Fusion palette (main.js, Fusion mode) and, TASK 790, by Open STL (stl-import.js: #core/stl-slice.js makes the same
  * payload from an STL); the normal Import SVG / DXF is #ui/sketch-import.js.
  * TASK 841 (Insert STL, stl-import.js): `addAs` = the selection id to ADD the payload as (a new id: a new part; an id already in the list: that part replaced in
  * place, BUG-720: its operations kept), as a payload's own selectionId does, but never sent to the add-in (fusion: false); `place` = the placement (relief-frame.js, a rotation + move) the
- * payload's geometry and levels land at (default: where the payload says); `join: false` = its shapes go into NEW operations, never into one that is already
- * there (cut-plan.js fileShape); `stock` = 'keep' (the stock thickness is not touched) | 'part' (the declared record's becomes the payload's) | null (a Fusion selection,
+ * payload's geometry and levels land at (default: where the payload says); `stock` = 'keep' (the stock thickness is not touched) | 'part' (the declared record's becomes the payload's) | null (a Fusion selection,
  * TASK 898: the design's ONE Stock operation, an EMPTY one from the part when there is none: cut-plan.js ensureStock);
  * `fit: false` = the view is left as it is. Every region with levels keeps its part's own FRAME (relief-frame.js: its levels follow its outline when it moves).
  */
-export function importFusionSelection(payload, { controller, prepare = null, onImport = null, addAs = null, place = null, join = true, stock = null, fit = true, clearGroup = null } = {}) {
+export function importFusionSelection(payload, { controller, prepare = null, onImport = null, addAs = null, place = null, stock = null, fit = true, clearGroup = null } = {}) {
   let data = payload;
   if (typeof data === 'string') {
     try { data = JSON.parse(data); } catch (e) { return { ok: false, message: `Invalid selection_data JSON: ${e.message}` }; }
@@ -447,7 +446,7 @@ export function importFusionSelection(payload, { controller, prepare = null, onI
     };
     if (!isSameIdUpdate) {
       setRegionSource(key, rec); // TASK S1: what the import said (a Depth of 'model' follows it)
-      fileShape(key, filedRecord(m.reg, rec), st, { join }); // TASK 1078: a relief region: its levels, no operation
+      fileShape(key, filedRecord(rec), st); // TASK 1078 / 1086: its model on its region, no operation
       if (rec.levels) setRegionFrame(key, regData.frame); // TASK 841: the part's own frame: its levels follow its outline
       if (sources.length) setRegion(key, { ...(regionOf(key) || {}), sources });
     } else {
@@ -478,7 +477,7 @@ export function importFusionSelection(payload, { controller, prepare = null, onI
       const sources = sourcesOf(cr.chain);
       if (!isSameIdUpdate) {
         setRegionSource(key, rec);
-        fileShape(key, rec, st, { join });
+        fileShape(key, filedRecord(rec), st); // TASK 1086: no operation
         if (sources.length) setRegion(key, { ...(regionOf(key) || {}), sources });
       } else {
         builtRegions.set(key, {

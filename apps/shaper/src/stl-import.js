@@ -9,7 +9,7 @@
 // 807 (its regions were the per-feature import's) is sliced again as a relief when it is opened (reimportOld: the page calls it after a restore; BUG-720, task
 // 1078: as any re-slice, every operation that held one of its shapes holds the relief part, its settings kept).
 // TASK 841 (owner turns 3076-3078): INSERT STL = the STL ADDED to the design as one more relief PART (Open STL still replaces it): sliced the same way,
-// through the same import as a new selection (addAs), in no operation (TASK 1078; join: false: a shape filed goes into a NEW operation); everything already in the design stays as it
+// through the same import as a new selection (addAs), in no operation (TASK 1078); everything already in the design stays as it
 // is; one undo step; the stock thickness is never changed (a taller part is SAID: "<file> is 1.2 in tall: the stock is 0.75 in"). It lands where
 // INSERT_PLACE says (freePlace) and then moves like any shape: its levels follow it (relief-frame.js). Every part has its own STL source (stl-source.js
 // list); the card shows the selected relief's (setCurrentStl, from Prepare's focus) and a re-slice replaces THAT part only, where it is now (BUG-720, task
@@ -112,7 +112,7 @@ export function createStlImporter({ ensureSketch, getController, prepare, panelE
     const keep = Boolean(id) && !(entry && opened); // an inserted part never changes the stock; an opened one is the design's own (its height, as Open)
     showPrepare();
     const res = importFusionSelection(sliced.payload, id
-      ? { controller: getController(), prepare, onImport: afterImport, addAs: id, place: placed, join: false, stock: keep ? 'keep' : 'part', fit: Boolean(entry && opened) }
+      ? { controller: getController(), prepare, onImport: afterImport, addAs: id, place: placed, stock: keep ? 'keep' : 'part', fit: Boolean(entry && opened) }
       : { controller: getController(), prepare, onImport: afterImport, stock: 'part' }); // TASK 898: Open STL says it (the stock = its height, as before); a Fusion selection's default makes a Stock row
     if (!res.ok) return res;
     const n = sliced.info.sections;

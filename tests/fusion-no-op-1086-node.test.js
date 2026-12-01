@@ -3,7 +3,7 @@
 // multibody tests/fixtures/fusion-multibody-891.json) or built here, never an owner's design.
 //  1. A Fusion 2.5D payload (an Outline outside, a Pocket, an Inside, a sloped pocket, an On line and a Guide path; Add selection: its selectionId): NO cut operation;
 //     every region / chain keeps its model on its region (source = the payload's cut type and depth, the slope rings); the notice names no operation
-//     ("Added <name>: N regions, M paths"). Each cut type then added from the operations toolbar on its shape cuts exactly what today's automatic operation cut:
+//     ("Added <name>: N regions, M paths", the import's message: fusion-bridge.js shows it as the Prepare notice; the live test reads that notice). Each cut type then added from the operations toolbar on its shape cuts exactly what today's automatic operation cut:
 //     the Shaper SVG byte for byte against the records the import filed before 1086 (fusion-import.js buildCutRecord + fileShape: the default record, the payload's
 //     cut type and depth, the region's slope).
 //  2. The add-in's sloped payloads (sa7-slope 02-drafted-pocket, 06-countersink: an Outline + a drafted Pocket / a countersunk Inside): the same, byte for byte.
@@ -62,7 +62,6 @@ const app = await open({ host: 'shaper' });
 try {
   const st = app.state;
   const pv = () => app.prepare.view();
-  const notice = () => app.document.getElementById('prepare-notice').textContent;
   const fresh = () => { app.modes.showMode('design'); app.prepare.ok(); st.clearDocument(); applyPrepare(null); app.modes.showMode('prepare'); };
   const cutOps = () => storeOps().filter((op) => op.type !== 'stock');
   const svg = () => { forgetPaths(); return shaperSvgOf(st, planEntries()); };
@@ -114,7 +113,6 @@ try {
     const drafted = regionOf(res.cutKeys[4]);
     eq([drafted.slope.kind, drafted.slope.rings.length], ['pocket', 2], '2.5D: the sloped pocket keeps its slope rings on its region');
     eq(res.message, 'Added Panel: 5 regions, 2 paths', '2.5D: the notice says what came in, no operation named');
-    eq(notice(), 'Added Panel: 5 regions, 2 paths', '2.5D: the Prepare notice the same');
     const entry = getSelections().find((e) => e.id === FLAT.selectionId);
     eq(entry.thicknessMm, 12, '2.5D: the selection keeps its stock thickness as its DATA (its entry: the parts\' thickness a Stock "From model" reads)');
     const user = compare(res.cutKeys, '2.5D');

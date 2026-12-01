@@ -140,7 +140,7 @@ operation is placed by the default rule while `"default"`).
 |---|---|---|
 | `cutType` | operation `type` | the operation IS a type |
 | `cutDepth`, `cutOffset`, `toolDia`, `cutterShape`, `cutterAngle` | operation `settings` | machining settings |
-| `stepDepth`, `adaptiveSteps`, `stepDeviation`, `finishAllowance`, `roughLayout`, `minTerraceWidth`, `smoothing` (`operations.js:77-84`) | operation `settings` | |
+| `stepDepth`, `adaptiveSteps`, `stepDeviation`, `finishAllowance`, `roughLayout`, `roughOrder` (TASK 1077), `minTerraceWidth`, `smoothing` (`operations.js:77-84`) | operation `settings` | |
 | `holdPart`, `tabCount`, `tabWidth`, `holdThickness` (`operations.js:85-87`) | operation `settings` | |
 | `clearing`, `stepover`, `rasterAngle`, `loop`, `loopPitch` (`operations.js:88-89`, `packages/core/pocket-clearing.js:152-161`) | operation `settings` | |
 | `leadIn`, `leadInSide`, `leadInRadius`, `leadInSweep`, `leadInLength`, `leadInAt` | none (TASK 836: lead-ins removed; dropped on load, `apps/shaper/src/shaper-doc.js` dropLeadIn) | |

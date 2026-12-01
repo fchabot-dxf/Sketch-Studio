@@ -1,6 +1,7 @@
 // tests/stock-placement-898-node.test.js — TASK 898 = STOCK step T2 (docs/STOCK-MODEL-890.md section 5 row T2) + the SCULPTED PART'S PLACEMENT in a thicker stock
 // (owner turn 3703: "2 allow to choose"), on the Shaper node page (tests/helpers/node-app.js):
-//  1. T2: a Fusion selection (fusion-import.js, the `stock` option null) ensures ONE EMPTY Stock operation whose thickness is FROM THE PART ('model'): no number is
+//  1. T2: a Fusion selection (fusion-import.js, the `stock` option null) is cut from a board whose thickness is FROM THE PART (TASK 1086: the selection board, no
+//     Stock row; the toolbar's Stock proposes it, an EMPTY Stock 'model'): no number is
 //     written into the declared record; a thicker part added re-reads it; a TYPED Stock thickness survives an add, and the notice says the part is taller (the
 //     stl-import.js rule); a selection that replaces the design (no selection id) gets its own one Stock again; the Fusion per-design project saved and opened again
 //     keeps it, resolved from the persisted part thickness. Open STL (the website) makes no Stock row and still sets the record (its 'part' option).
@@ -57,15 +58,17 @@ try {
     setStock({ ...DEFAULT_STOCK, thickness: 25 }); // the declared record holds a typed 25 mm (the website's card)
     const r1 = importFusionSelection(body('sel-a', 'Body A', 20, 0), { controller: app.controller, prepare: app.prepare });
     ok(r1.ok && r1.imported, `1: body A imported (${r1.message})`);
-    eq(stocks().map((o) => [o.geometry.length, o.settings.cutDepth]), [[0, 'model']], '1: ONE EMPTY Stock operation, its thickness from the part (model)');
+    eq(stocks(), [], '1: TASK 1086 (owner ruling 2026-12-01): NO Stock row; the board is the selection board (from the part)');
     eq(getStock().thickness, 25, '1: no number written into the declared record');
     eq(resolveStock(st).board, { kind: 'bounds', key: null, thickness: 20, thicknessFrom: 'model' }, '1: the board = the part bounds + margin, 20 mm from the part');
-    const stockId = stocks()[0].id;
     const r2 = importFusionSelection(body('sel-b', 'Body B', 30, 50), { controller: app.controller, prepare: app.prepare });
     ok(r2.ok && r2.imported, `1: body B added (${r2.message})`);
-    eq(stocks().map((o) => [o.id, o.settings.cutDepth]), [[stockId, 'model']], '1: still ONE Stock (the same), from the part');
+    eq(stocks(), [], '1: still no Stock row');
     eq(resolveStock(st).board.thickness, 30, '1: a thicker part added: the board re-reads it (30 mm)');
     eq(getStock().thickness, 25, '1: the record still untouched');
+    setStockOp(null, st); // TASK 1086: the user adds the Stock (the operations toolbar's, nothing selected): it proposes the selection board
+    eq(stocks().map((o) => [o.geometry.length, o.settings.cutDepth]), [[0, 'model']], '1: the toolbar’s Stock: ONE EMPTY Stock, its thickness from the part (model)');
+    eq(resolveStock(st).board, { kind: 'bounds', key: null, thickness: 30, thicknessFrom: 'model' }, '1: with it the board is the same (30 mm from the parts)');
     setOpFields(stocks()[0], { cutDepth: 40 }, st); // the user types 40 mm on the Stock
     eq(resolveStock(st).board, { kind: 'bounds', key: null, thickness: 40, thicknessFrom: 'typed' }, '1: a typed Stock thickness');
     const r3 = importFusionSelection(body('sel-c', 'Body C', 50, 100), { controller: app.controller, prepare: app.prepare });
@@ -76,14 +79,14 @@ try {
     const { selectionId, ...replacing } = body('x', 'Body E', 12, 0);
     const r5 = importFusionSelection(replacing, { controller: app.controller, prepare: app.prepare });
     eq(r5.message, 'Replaced with Body E: 1 region', '1: a selection with no id replaces the design');
-    eq(stocks().map((o) => [o.geometry.length, o.settings.cutDepth]), [[0, 'model']], '1: the new design: its own ONE EMPTY Stock from the part');
+    eq(stocks(), [], '1: the new design: no Stock row (its own selection board, from the part)');
     eq([resolveStock(st).board.thickness, getStock().thickness], [12, 25], '1: board 12 mm from the part; the record untouched');
     // the Fusion per-design project (fusion-bridge.js): saved and opened again, the Stock is there, still from the part, resolved from the persisted thicknessMm
     const project = JSON.parse(JSON.stringify(captureFusionProject()));
     applyFusionProject(null, { controller: app.controller, prepare: app.prepare });
     eq([stocks().length, resolveStock(st).board.thickness], [0, DEFAULT_STOCK.thickness], '1: (an empty design in between)');
     applyFusionProject(project, { controller: app.controller, prepare: app.prepare, hasSelection: true });
-    eq(stocks().map((o) => [o.geometry.length, o.settings.cutDepth]), [[0, 'model']], '1: the project opened again: its ONE EMPTY Stock, from the part');
+    eq(stocks(), [], '1: the project opened again: no Stock row (the selection board)');
     eq(resolveStock(st).board, { kind: 'bounds', key: null, thickness: 12, thicknessFrom: 'model' }, "1: resolved at once from the persisted part thickness (12 mm)");
     // the website: Open STL makes no Stock row and sets the record to the part's height (its own 'part' option, as before)
     fresh();

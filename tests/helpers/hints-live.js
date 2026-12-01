@@ -16,6 +16,7 @@ import { sleep } from './cdp-browser.js';
 import { setupPockets } from './pocket-live.js';
 import { probe, tipProblems } from './tooltip-live.js';
 import { showExportSettings } from './export-actions.js'; // TASK 880: the Export settings are the footer's
+import { fileImportedOpsLive } from '../fusion-op-1086.js'; // TASK 1086
 
 const fixture = (name) => fs.readFileSync(new URL(`../fixtures/sa7-slope/${name}.json`, import.meta.url), 'utf8');
 const HINT = {
@@ -33,6 +34,7 @@ export async function hintsPhase(t, { fusion = false, part = 'all' } = {}) {
     await setUnit('mm');
     await evalJs(`import('/tests/helpers/plan-v2.js').then((m) => m.V2_PLAN.clear())`);
     await evalJs(`window.fusionJavaScriptHandler.handle('selection_data', ${JSON.stringify(fixture('02-drafted-pocket'))})`);
+    await fileImportedOpsLive(evalJs); // TASK 1086: a Fusion selection comes in with no operation: the ones the import filed before (tests/fusion-op-1086.js)
     await waitFor(`/Body1: 2 regions/.test(document.getElementById('prepare-notice').textContent)`, 'Fusion: the drafted pocket imported');
     await clickWorld(60, -40);
     await waitFor(`!document.querySelector('#prepare-panel .cut-card').hidden && document.querySelector('.cut-type-cur').textContent === 'Pocket'`, 'Fusion: the imported pocket\'s card');

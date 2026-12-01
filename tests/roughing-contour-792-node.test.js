@@ -28,6 +28,7 @@ import { levelsHeightMap, HEIGHT_MAP } from '#core/height-map.js';
 import { planEntries, planReliefItems, contourKeyOf, contourOf, resolveEntry, typeRefusal } from '../apps/shaper/src/cut-plan.js';
 import { membersOf } from '../apps/shaper/src/operations-store.js'; // TASK S2: a shape's operations
 import { importFusionSelection } from '../apps/shaper/src/fusion-import.js';
+import { fileImportedOps } from './fusion-op-1086.js'; // TASK 1086: a Fusion selection comes in with no operation
 import { captureShaperDoc, applyShaperDoc } from '../apps/shaper/src/shaper-doc.js';
 import { shaperSvgOf } from '../apps/shaper/src/export-payload.js';
 import { describeOperations, opKeyOf } from '../apps/shaper/src/operations.js';
@@ -254,7 +255,7 @@ const TAN10 = Math.tan((10 * Math.PI) / 180);
     const st = app.state, h = harness(app);
 
     // 4. MIGRATION: the drafted pocket saved as a Stepped pocket (step 2, offset 0.3) opens as Roughing, allowance 0, the same step
-    importFusionSelection(payload('02-drafted-pocket'), { controller: app.controller, prepare: app.prepare });
+    importFusionSelection(payload('02-drafted-pocket'), { controller: app.controller, prepare: app.prepare }); fileImportedOps(app.state); // TASK 1086: the operations the import filed before (tests/fusion-op-1086.js)
     const [pk] = recAt((r) => r.slope);
     const doc0 = captureShaperDoc();
     const stepped = { stepDepth: 2, adaptiveSteps: false, stepDeviation: 0.25, cutOffset: 0.3 };
@@ -275,7 +276,7 @@ const TAN10 = Math.tan((10 * Math.PI) / 180);
     eq(exportOf(app), migSvg, 'allowance 0 again: the stepped export');
 
     // 3. POCKET + CONTOUR on the drafted pocket (Pocket 1/4 in on the floor, Contour 1/8 in ball 0.25 mm): every contour pass on the wall at its depth
-    importFusionSelection(payload('02-drafted-pocket'), { controller: app.controller, prepare: app.prepare });
+    importFusionSelection(payload('02-drafted-pocket'), { controller: app.controller, prepare: app.prepare }); fileImportedOps(app.state); // TASK 1086: the operations the import filed before (tests/fusion-op-1086.js)
     const [pk2, prec] = recAt((r) => r.slope);
     h.clickAt(60, -40);
     eq(h.menu(), ['online', 'guide', 'interior', 'pocket', 'roughing', 'contour', 'exterior', 'stock'] /* TASK S2: the Contour in the menus */, 'the menu: Roughing right after Pocket (TASK S2: then the Contour, a type of its own)');
@@ -295,7 +296,7 @@ const TAN10 = Math.tan((10 * Math.PI) / 180);
     ok(cuts.every((c) => c.terrace.depth <= 8), 'none below the floor');
     ok(!cuts.some((c) => sameOutline(c.polygon, V2_PLAN.get(pk2) && deriveCuts({ kind: 'loop', id: pk2.slice(5) }, effectiveCutRecord(prec), st).find((x) => x.isCompound).outerPoly)), 'none is the Pocket\'s own outline (the floor cut\'s wall)');
     const allOps = describeOperations(st, planEntries());
-    eq(allOps[0].cutType, 'stock', "TASK 898: a Fusion selection's Stock row first (an EMPTY Stock, from the part)");
+    eq(allOps.some((o) => o.cutType === 'stock'), false, 'TASK 1086 (owner ruling 2026-12-01): no Stock row (the selection board is no operation)');
     const ops = allOps.filter((o) => o.cutType !== 'stock'); // the cut operations
     eq(ops.map((o) => [o.cutType, o.tool.label]), [['pocket', '¼″ end mill'], ['contour', '⅛″ ball nose'], ['exterior', '⅛″ end mill']], 'the Operations list: the Pocket, then its Contour (its own bit group), then the outline');
     eq(ops[1].rowText, 'Contour · 0.25–8 mm', 'the Contour row: its levels\' depths');
@@ -364,7 +365,7 @@ const TAN10 = Math.tan((10 * Math.PI) / 180);
     const cont = elems(exportOf(app)).filter((e) => e.type === 'outside' && e.dia === '3.175 mm');
     eq(cont.map((e) => e.depth), ['4.000 mm', '10.000 mm'], 'its Contour: the boss wall (4 mm) and the plate wall (10 mm): Outside cuts');
 
-    importFusionSelection(twoSquaresPayload(), { controller: app.controller, prepare: app.prepare });
+    importFusionSelection(twoSquaresPayload(), { controller: app.controller, prepare: app.prepare }); fileImportedOps(app.state); // TASK 1086: the operations the import filed before (tests/fusion-op-1086.js)
     addOnRelief(app); // TASK 1078: the part with levels comes in in no operation: its Roughing added as the user does
     const [tk, trec] = recAt((r) => r.levels);
     eq(trec.levels.length, 4, 'a Fusion payload with `levels`: kept on the outline record');

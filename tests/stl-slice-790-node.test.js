@@ -20,6 +20,7 @@ import { worldToScreen } from '#ui/coords.js';
 import { planReliefItems } from '../apps/shaper/src/cut-plan.js';
 import { getStock } from '../apps/shaper/src/stock.js';
 import { importFusionSelection } from '../apps/shaper/src/fusion-import.js';
+import { fileImportedOps } from './fusion-op-1086.js'; // TASK 1086: a Fusion selection comes in with no operation
 import { MESH_FILE_PICK } from '../apps/shaper/src/mesh-formats.js'; // TASK 897: Shaper's pick (was STL_FILE_PICK)
 import { addOnRelief } from './relief-op-1078.js'; // TASK 1078: a relief part's Roughing added as the user does
 import { V2_PLAN } from './helpers/plan-v2.js'; // TASK S1: the test's v2 document of the plan, loaded through applyShaperDoc
@@ -181,7 +182,7 @@ ok(!IMPORT_FILE_PICK.exts.includes('.stl'), 'the SHARED import pick (SketchStudi
     eq([bad.ok, bad.message, st.shapes.length, st.history.length], [false, 'This is not an STL file.', shapes, before], 'a broken file: refused, the design and its history unchanged');
 
     // a Fusion selection replaces the design: no STL card; undo puts the STL design (and its card) back
-    importFusionSelection(fs.readFileSync(new URL('./fixtures/sa7-slope/06-countersink.json', import.meta.url), 'utf8'), { controller: app.controller, prepare: app.prepare });
+    importFusionSelection(fs.readFileSync(new URL('./fixtures/sa7-slope/06-countersink.json', import.meta.url), 'utf8'), { controller: app.controller, prepare: app.prepare }); fileImportedOps(app.state); // TASK 1086: the operations the import filed before (tests/fusion-op-1086.js)
     eq(h.card(), null, 'a design from Fusion has no STL card');
     st.undo();
     eq(h.card() && h.card().name, 'block.stl', 'undo: the STL design and its card');
@@ -204,7 +205,7 @@ ok(!IMPORT_FILE_PICK.exts.includes('.stl'), 'the SHARED import pick (SketchStudi
   {
     const app = await open({ host: 'shaper', profile });
     try {
-      importFusionSelection(fs.readFileSync(new URL('./fixtures/sa7-slope/06-countersink.json', import.meta.url), 'utf8'), { controller: app.controller, prepare: app.prepare });
+      importFusionSelection(fs.readFileSync(new URL('./fixtures/sa7-slope/06-countersink.json', import.meta.url), 'utf8'), { controller: app.controller, prepare: app.prepare }); fileImportedOps(app.state); // TASK 1086: the operations the import filed before (tests/fusion-op-1086.js)
       const d0 = await app.storedDoc();
       eq(Object.keys(d0.hosts.shaper), ['version', 'operations', 'regions', 'nextSeq', 'listOrder', 'stock', 'selections'], 'a design not from an STL (here from Fusion) stores no `stl`: its Shaper part is as before (TASK 795: + its selection list, one row; TASK S1: the operations store, version 3)');
       app.stl.openFile(M.binaryStl(M.draftedPocket(10)), 'drafted.stl');

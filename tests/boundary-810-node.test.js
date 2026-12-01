@@ -24,6 +24,7 @@ import { regionsFromRings, offsetRegions, regionsArea } from '#core/plot/clip.js
 import { planEntries, contourKeyOf, renamePlanKeys } from '../apps/shaper/src/cut-plan.js';
 import { storeOps } from '../apps/shaper/src/operations-store.js'; // TASK S2: the Contour operation
 import { importFusionSelection } from '../apps/shaper/src/fusion-import.js';
+import { fileImportedOps } from './fusion-op-1086.js'; // TASK 1086: a Fusion selection comes in with no operation
 import { captureShaperDoc, applyShaperDoc } from '../apps/shaper/src/shaper-doc.js';
 import { shaperSvgOf } from '../apps/shaper/src/export-payload.js';
 import { opKeyOf } from '../apps/shaper/src/operations.js';
@@ -161,6 +162,7 @@ const payload = () => ({
 
     const res = importFusionSelection(payload(), { controller: app.controller, prepare: app.prepare });
     ok(res.ok !== false, 'the payload imported');
+    fileImportedOps(app.state); // TASK 1086: the operations the import filed before (tests/fusion-op-1086.js)
     addOnRelief(app); // TASK 1078: the part (levels) comes in in no operation: its Roughing added as the user does
     const [pk, prec] = [...V2_PLAN.entries()].find(([, x]) => x.levels);
     prec.cutType = 'roughing'; prec.stepDepth = 1; prec.toolDia = 6.35; prec.roughLayout = 'nested'; prec.smoothing = 0; // Smoothing off: the pockets are the exact polygons (their coordinates read below)
@@ -348,7 +350,7 @@ eq([wallsDefault({ slope: {}, baseType: 'exterior' }), wallsDefault({ slope: {},
     const rows = () => [...doc.querySelectorAll('.cut-rows .cut-row')].filter((x) => x.style.display !== 'none' && !('off' in x.dataset) && !('offTab' in x.dataset)).map((x) => x.dataset.row || x.dataset.param);
     const contourEls = () => [...shaperSvgOf(st, planEntries()).matchAll(/<path [^>]*\/>|<circle [^>]*\/>/g)].map((x) => x[0]).filter((x) => /shaper:toolDia="3\.175 mm"/.test(x) && /shaper:cutType="(outside|inside)"/.test(x));
     const fx = JSON.parse(fs.readFileSync(new URL('./fixtures/sa7-slope/01-chamfer-outline.json', import.meta.url), 'utf8'));
-    importFusionSelection(fx, { controller: app.controller, prepare: app.prepare });
+    importFusionSelection(fx, { controller: app.controller, prepare: app.prepare }); fileImportedOps(app.state); // TASK 1086: the operations the import filed before (tests/fusion-op-1086.js)
     const [key, rec] = [...V2_PLAN.entries()].find(([, x]) => x.slope);
     eq(rec.cutType, 'exterior', 'the chamfered outline: a plain Outside cut with its slope rings');
     rec.toolDia = 6.35;

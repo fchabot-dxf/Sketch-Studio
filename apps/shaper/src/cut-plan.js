@@ -7,7 +7,7 @@
 // Extracted from prepare-view.js (SP1j-4) so it is the SINGLE source of truth read by BOTH Prepare AND shaper-export.
 
 import { defaultCutRecord, effectiveCutRecord, STOCK_TYPE_ID, cutTypeById, cutTypeHasParam, CUT_TYPES, sculptedOnOf } from './shaper.js'; // TASK 898: sculptedOnOf (where a sculpted part sits)
-import { deriveProfileCuts, deriveCutFootprintAt, makeProfile, ownedLoopIds, resolveProfileForLoop, derivedProfileForLoop, shapeIndexOf } from '#core/profile-model.js';
+import { deriveProfileCuts, makeProfile, ownedLoopIds, resolveProfileForLoop, derivedProfileForLoop, shapeIndexOf } from '#core/profile-model.js';
 import { steppedTerraces, stepGaps, terraceOptions, deriveCuts, STEP_DEPTH, STEP_RESOLUTION, resolutionLevel, LEVELS, hasLevels, roughingAllowance, roughLayout, boundaryOf, levelsCutAs } from '#core/stepped-cut.js'; // TASK 810: a Roughing's boundary (TASK 817: the levels facts and the footprints are op-derive.js's)
 import { docUnit, lengthText, angleText, areaText as coreAreaText } from '#core/settings-manager.js';
 import { findLoops, findOpenChains } from '#core/loop-finder.js';
@@ -1108,8 +1108,8 @@ const cutsSig = (cuts, state) => cuts.map((c) => [c.kind, c.cutType, c.offsetSid
 
 /**
  * planReliefItems(state, opts) — the cut plan as the 3D Review's input, one item per derived
- * footprint: [{ key, cutType, cutDepth, footprints:[fp], shape, footprintsAt }], via deriveKeyFootprints / deriveCutFootprintAt
- * (the same derivation at another cutter half-width). Stale keys derive to nothing, as in the exporter. TASK 798: `opts` = planRecords' { ticked } (the 3D Review
+ * footprint: [{ key, cutType, cutDepth, footprints:[fp], shape }] (TASK 1084: `shape` = the BIT itself, the record's own: the grid carves each footprint's travel
+ * with it, a V-bit pocket's planned tip width aside). Stale keys derive to nothing, as in the exporter. TASK 798: `opts` = planRecords' { ticked } (the 3D Review
  * shows the ticked operations); the hole ownership stays the whole plan's (planOwnedLoops), so a ticked cut is derived exactly as with everything ticked.
  * TASK 801: each item also names its operation (`opId`), its membership (`member`: '<op id>|<geometry key>', planEntries' key) and its place among that membership's
  * footprints (`ord`): the Export simulation carves it when the timeline passes its element (cut-timeline.js reliefSchedule). buildRelief reads none of them.
@@ -1124,15 +1124,13 @@ export function planReliefItems(state, opts) {
     if (!stored || !stored.cutType || stored.cutType === STOCK_TYPE_ID) continue; // a Stock loop is the board, not a cut (planStockProfile)
     const d = pathsOf(key, stored, ctx);
     if (!d) continue; // nothing to cut (TASK 817: or not generated yet)
-    const shape = { cutterShape: stored.cutterShape || 'endmill', cutterAngle: stored.cutterAngle, toolDia: d.rec.toolDia, ...(isTaperedCutter(stored.cutterShape) ? { taperAngle: stored.taperAngle, shankDia: stored.shankDia } : {}), ...(stored.cutterShape === 'bowl' ? { cornerRadius: stored.cornerRadius } : {}) }; // TASK 852: a bowl bit's corner radius // TASK 842: a tapered bit's cone (#core cutter-profile: the one profile)
-    const at = new Map(); // halfWidth -> footprints (one derivation per width, shared by this key's footprints)
-    // TASK 817: a shaped cutter's other widths sweep the cuts again (#core deriveCutFootprintAt calls each cut's `sweep`, a function that does not cross from the worker):
-    // they are derived from the main thread's own derivation of the same item (deriveKeyFootprints), made once, only when the 3D build asks for a width
-    let own = null;
-    const atW = (w) => { if (!at.has(w)) { if (!own) own = deriveKeyFootprints(key, stored, state, loops, loopPolys, owned); at.set(w, deriveCutFootprintAt(own.cuts, own.rec, state, w)); } return at.get(w); };
+    // TASK 1084 (BUG-731): the BIT as it is, from the stored record: its own diameter (a V-bit pocket is planned with its tip width, d.rec's, but the V cuts with its
+    // cone), its angle and flat tip, a tapered bit's cone (TASK 842), a bowl's corner (TASK 852): the height-map carve reads its profile (#core cutter-profile)
+    const shape = { cutterShape: stored.cutterShape || 'endmill', cutterAngle: stored.cutterAngle, toolDia: stored.cutterShape === 'vbit' ? Number(stored.toolDia) : d.rec.toolDia,
+      ...(stored.cutterShape === 'vbit' ? { tipWidth: vbitTipWidth(stored) } : {}), ...(isTaperedCutter(stored.cutterShape) ? { taperAngle: stored.taperAngle, shankDia: stored.shankDia } : {}), ...(stored.cutterShape === 'bowl' ? { cornerRadius: stored.cornerRadius } : {}) };
     const geo = d.rec.levelsOp ? sigHash(cutsSig(d.cuts, state)) : cutsSig(d.cuts, state); // TASK 792: a Roughing / Contour hashes its geometry ONCE (254 contour passes re-stringified it per item); every other record's signature is the one before 792
     const recSig = d.rec.levelsOp ? sigHash(d.rec.levels ? { ...d.rec, levels: levelsSig(d.rec.levels) } : d.rec) : d.rec; // TASK 792: the same for its record (its part's sections by their own hash, made once per list)
-    d.footprints.forEach((fp, i) => items.push({ key, opId, member, ord: i, sig: sigHash([i, recSig, geo]), cutType: fp.cutType, cutDepth: fp.terrace ? fp.terrace.depth : fp.hold && fp.hold.depth != null ? fp.hold.depth : d.rec.cutDepth, footprints: [fp], shape, footprintsAt: (w) => [atW(w)[i]].filter(Boolean) })); // TASK 714: a terrace at its own depth; TASK 742: a held cut's pass / gap strip at its own
+    d.footprints.forEach((fp, i) => items.push({ key, opId, member, ord: i, sig: sigHash([i, recSig, geo, shape]), cutType: fp.cutType, cutDepth: fp.terrace ? fp.terrace.depth : fp.hold && fp.hold.depth != null ? fp.hold.depth : d.rec.cutDepth, footprints: [fp], shape })); // TASK 714: a terrace at its own depth; TASK 742: a held cut's pass / gap strip at its own
   }
   return items;
 }

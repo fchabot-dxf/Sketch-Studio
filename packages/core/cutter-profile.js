@@ -64,57 +64,32 @@ export function cutterHeightAt(shape, toolDia, x, taper) {
   return g.ht + (r - g.xt) / g.t;
 }
 
-/**
- * TASK 1084: each bit's own SURFACE, declared ONCE per profile: the cutter's height above its tip at radius x (`heightAt`), the radius at a height h above its tip
- * (`radiusAt`, its inverse: where a cut h deep meets the board), its widest cutting radius (`reach`: a tapered bit's shank, a V-bit's flutes: no wider) and the
- * radius its flat tip spans (`flatTo`: 0 for a pointed or round tip). The height-map carve (#core/heightmap-carve.js) and cutterProfile read it; nothing else
- * restates a profile. `bit` = { cutterShape, toolDia (a tapered bit's TIP diameter), cutterAngle (a V-bit's INCLUDED angle), tipWidth (a V-bit's flat tip, mm;
- * none = a sharp point), taperAngle + shankDia (a tapered bit), cornerRadius (a bowl) }.
- */
-const SURFACES = {
-  endmill(b) {
-    const r = (Number(b.toolDia) || 0) / 2;
-    return r > 0 ? { reach: r, flatTo: r, heightAt: () => 0, radiusAt: () => r } : null;
-  },
-  ballnose(b) {
-    const r = (Number(b.toolDia) || 0) / 2;
-    if (!(r > 0)) return null;
-    return { reach: r, flatTo: 0, heightAt: (x) => r - Math.sqrt(Math.max(0, r * r - x * x)), radiusAt: (h) => (h >= r ? r : Math.sqrt(Math.max(0, r * r - (r - h) * (r - h)))) };
-  },
-  vbit(b) { // the V's cone from its flat tip (half the tip width), at the half-angle of its included angle; no wider than its flutes
-    const r = (Number(b.toolDia) || 0) / 2, w = b.tipWidth == null || b.tipWidth === '' ? 0 : Number(b.tipWidth) / 2, t = vbitHalfAngleTan(Number(b.cutterAngle) || 90);
-    if (!(r > 0) || !(w >= 0 && w < r)) return null;
-    return { reach: r, flatTo: w, heightAt: (x) => (x <= w ? 0 : (x - w) / t), radiusAt: (h) => Math.min(r, w + h * t) };
-  },
-  taperball: (b) => taperSurface('taperball', b),
-  taperflat: (b) => taperSurface('taperflat', b),
-  bowl(b) { // TASK 852: the flat floor, then the corner's quarter circle
-    const g = bowlCorner(b.toolDia, b);
-    if (!g) return null;
-    return { reach: g.r, flatTo: g.r - g.c, heightAt: (x) => bowlHeight(g, Math.min(Math.abs(x), g.r)),
-      radiusAt: (h) => (h >= g.c ? g.r : (g.r - g.c) + Math.sqrt(Math.max(0, g.c * g.c - (g.c - h) * (g.c - h)))) };
-  },
-};
-function taperSurface(shape, b) { // TASK 842: the tip (a ball or a flat), the cone tangent to it, capped by the shank
-  const g = taperGeom(shape, b.toolDia, b);
-  if (!g) return null;
-  return { reach: g.rs, flatTo: g.ball ? 0 : g.rt, heightAt: (x) => cutterHeightAt(shape, b.toolDia, Math.min(Math.abs(x), g.rs), b),
-    radiusAt: (h) => Math.min(g.rs, h <= g.ht ? (g.ball ? Math.sqrt(Math.max(0, g.rt * g.rt - (g.rt - h) * (g.rt - h))) : g.rt) : g.xt + (h - g.ht) * g.t) };
-}
-/** TASK 1084: the surface of a bit (SURFACES above), or null for an unknown shape or an invalid bit (never guessed). */
-export function cutterSurface(bit) {
-  const make = bit && SURFACES[bit.cutterShape || 'endmill'];
-  return make ? make(bit) : null;
-}
-
-/** The depth profile D(x) and widest half-width xMax of a groove, or null for an endmill / a degenerate cut. TASK 842: `taper` = a tapered bit's cone. TASK 1084:
- *  read off the bit's declared surface (cutterSurface): D(x) = depth - its height at x, xMax = where it meets the board (never wider than its reach). */
+/** The depth profile D(x) and widest half-width xMax of a groove, or null for an endmill / a degenerate cut. TASK 842: `taper` = a tapered bit's cone. */
 export function cutterProfile(shape, toolDia, angle, depth, taper = null) {
-  const d = Number(depth);
-  if (shape === 'endmill' || !SURFACES[shape] || !(d > 0)) return null;
-  const s = cutterSurface({ ...(taper || {}), cutterShape: shape, toolDia, cutterAngle: angle });
-  if (!s) return null;
-  return { shape, r: (Number(toolDia) || 0) / 2, xMax: Math.min(s.reach, s.radiusAt(d)), depthAt: (x) => d - s.heightAt(Math.min(Math.abs(x), s.reach)) };
+  const r = (Number(toolDia) || 0) / 2, d = Number(depth);
+  if (!(r > 0) || !(d > 0)) return null;
+  if (shape === 'ballnose') {
+    const xMax = d < r ? Math.sqrt(r * r - (r - d) * (r - d)) : r;
+    return { shape, r, xMax, depthAt: (x) => (d - r) + Math.sqrt(Math.max(0, r * r - x * x)) };
+  }
+  if (shape === 'vbit') {
+    const t = vbitHalfAngleTan(Number(angle) || 90);
+    return { shape, r, xMax: Math.min(r, d * t), depthAt: (x) => d - x / t };
+  }
+  if (shape === 'bowl') { // TASK 852: the flat floor, then the corner's quarter circle; as wide as the bit once the cut is deeper than the corner
+    const g = bowlCorner(toolDia, taper);
+    if (!g) return null;
+    const xMax = d >= g.c ? g.r : (g.r - g.c) + Math.sqrt(g.c * g.c - (g.c - d) * (g.c - d));
+    return { shape, r, xMax, depthAt: (x) => d - bowlHeight(g, Math.min(Math.abs(x), g.r)) };
+  }
+  if (isTaperedCutter(shape)) {
+    const g = taperGeom(shape, toolDia, taper);
+    if (!g) return null;
+    // where the cutter's surface reaches the top of the cut (height = d): on the ball / the flat tip, or on the cone; never wider than the shank
+    const reach = d <= g.ht ? Math.sqrt(Math.max(0, g.rt * g.rt - (g.rt - d) * (g.rt - d))) : g.xt + (d - g.ht) * g.t;
+    return { shape, r, xMax: Math.min(g.rs, reach), depthAt: (x) => d - cutterHeightAt(shape, toolDia, Math.min(x, g.rs), taper) };
+  }
+  return null;
 }
 
 /**

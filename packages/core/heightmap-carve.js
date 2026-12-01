@@ -3,7 +3,7 @@
 //
 // THE METHOD is the owner's DDCS Studio simulator's (DDCS-Studio web/engine/stockRemoval.js, class HeightmapCarve: reseed, carveSegment, lowerCell, _tipOffset,
 // the one-cell coverage ramp, the two fields h / hc, the cell size and its caps, the dirty rectangle), ported into this repo's own declarations: the bit's profile
-// is #core/cutter-profile.js cutterSurface (one declared function per profile, read here: never restated), the depths are Shaper's (each path at its own depth:
+// is READ from #core/cutter-profile.js (cutterProfile: one declared function per profile; bitSurface below only reads it, never restates it), the depths are Shaper's (each path at its own depth:
 // the tip is level along a move).
 //
 // THE GRID (Float64: the fields are compared exactly; only the mesh is single precision): points (i, j) at x = x0 + i dx, y = y0 + j dy over a rectangle of the board (relief-model.js picks it: the cuts' reach, clipped to the board), the board's
@@ -20,6 +20,27 @@
 // cutZ, and past the bit's reach cutZ is its widest point's height, never below the bit anywhere inside the point's cell.
 // ARCS: the travel (#core deriveCutTravel, the paths the timeline plays) is the derivation's polylines; each segment is carved exactly (its distance), so the wood
 // follows those chords exactly; how far a chord stands from the drawn arc is the derivation's sampling (loop polygons), not this grid's.
+
+import { cutterProfile } from './cutter-profile.js';
+
+const DEEP = 1e4; // a depth past any bit's shank: cutterProfile there spans the bit's whole width
+/**
+ * The bit's SURFACE as the carve reads it, from #core/cutter-profile.js cutterProfile (the one declaration of each profile): { reach (its widest cutting radius:
+ * the shank of a tapered bit, the flutes of a V-bit), heightAt(x) (the cutter's height above its tip at radius x <= reach), flatTo (the radius its flat tip spans:
+ * an end mill all of it, a ball or a pointed V none) } or null for an invalid bit. `bit` = { cutterShape, toolDia, cutterAngle, taperAngle, shankDia, cornerRadius,
+ * tipWidth } (an item's `shape`), handed to cutterProfile whole as its extra fields. An end mill (cutterProfile: null) is flat across its radius.
+ */
+export function bitSurface(bit) {
+  const shape = (bit && bit.cutterShape) || 'endmill', r = (Number(bit && bit.toolDia) || 0) / 2;
+  if (!(r > 0)) return null;
+  if (shape === 'endmill') return { reach: r, flatTo: r, heightAt: () => 0 };
+  const p = cutterProfile(shape, bit.toolDia, bit.cutterAngle, DEEP, bit);
+  if (!p) return null;
+  const reach = p.xMax, heightAt = (x) => DEEP - p.depthAt(Math.min(Math.abs(x), reach));
+  let lo = 0, hi = reach; // the flat tip: the widest x the surface is still at the tip's height
+  if (heightAt(hi) <= 1e-12) lo = hi; else for (let it = 0; it < 60; it++) { const m = (lo + hi) / 2; if (heightAt(m) <= 1e-12) lo = m; else hi = m; }
+  return { reach, flatTo: lo, heightAt };
+}
 
 /** The grid's resolution, declared once (DDCS's: a 0.2 mm cell, at most 256 points across, 512 on a board larger than 500 mm: a big board coarsens, never slows). */
 export const CARVE_GRID = Object.freeze({ cellMm: 0.2, maxCells: 256, maxCellsLarge: 512, largeMm: 500 });

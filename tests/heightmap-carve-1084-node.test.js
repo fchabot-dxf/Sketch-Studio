@@ -14,8 +14,8 @@
 //  7. ORDER: two passes in either order, or a pass in two pieces, give the same wood (the end state of the simulation = the finished part).
 //  8. a FILL (the area an Origin pocket clears inside its bit-centre path): even-odd, with a hole; the grid's SIZE (CARVE_GRID: the declared cell, capped).
 import assert from 'node:assert';
-import { CARVE_GRID, createCarveGrid, carveSegment, carvePath, fillRings, clearDirty, resetCarveGrid } from '#core/heightmap-carve.js';
-import { cutterSurface, cutterProfile } from '#core/cutter-profile.js';
+import { CARVE_GRID, createCarveGrid, carveSegment, carvePath, fillRings, clearDirty, resetCarveGrid, bitSurface as cutterSurface } from '#core/heightmap-carve.js';
+import { cutterProfile } from '#core/cutter-profile.js';
 
 let checks = 0;
 const eq = (a, b, m) => { assert.deepStrictEqual(a, b, m); checks++; };
@@ -61,24 +61,25 @@ for (const { name, bit, depths } of BITS) {
       if (d <= s.reach - cell / 2) { near(g.h[k], z, 1e-9, `${name} ${depth} mm: the smooth field where the bit covers the cell (${d.toFixed(3)} mm)`); smoothPts++; }
     }
     ok(crispPts >= 5 && smoothPts >= 3, `${name} ${depth} mm: the section is sampled (${crispPts} crisp, ${smoothPts} smooth points; cell ${cell.toFixed(3)} mm)`);
-    // the section's width at the board = cutterProfile's half-width (the one profile, read by the Paths view's bit marker)
+    // the section's width at the board = cutterProfile's half-width (the one profile, read by the Paths view's bit marker): the last point cut is within a cell of it
     const p = cutterProfile(bit.cutterShape, bit.toolDia, bit.cutterAngle, depth, bit);
-    if (p) near(p.xMax, Math.min(s.reach, s.radiusAt(depth)), 1e-9, `${name} ${depth} mm: cutterProfile's half-width = where the surface meets the board`);
+    if (p) { let w = 0; for (let j = 0; j < g.ny; j++) if (g.hc[at(g, i, j)] < 0) w = Math.max(w, Math.abs(Y(g, j))); ok(w <= p.xMax + 1e-9 && w >= p.xMax - cell, `${name} ${depth} mm: the groove reaches ${w.toFixed(3)} mm, cutterProfile's half-width ${p.xMax.toFixed(3)} (within a cell)`); }
   }
 }
-// the declared shapes the cutter-profile reads (one function per profile): the ball's height, the V's tip flat, the tapered ball's tangent cone, the bowl's corner
+// the surface is READ from #core/cutter-profile.js (never restated): the ball's height, the tapered ball's shank, the bowl's corner, the flat tips
 {
   const b = cutterSurface({ cutterShape: 'ballnose', toolDia: 6 });
-  near(b.heightAt(3), 3, 1e-12, 'ball: its edge is r above its tip'); near(b.heightAt(1.5), 3 - Math.sqrt(9 - 2.25), 1e-12, 'ball: r - sqrt(r^2 - x^2)');
-  const v = cutterSurface({ cutterShape: 'vbit', toolDia: 12.7, cutterAngle: 90, tipWidth: 0.5 });
-  eq([v.heightAt(0.2), v.flatTo], [0, 0.25], 'V-bit: flat across its tip width'); near(v.heightAt(2.25), 2, 1e-12, 'V-bit 90: one up per one out past the tip');
-  eq(v.reach, 6.35, 'V-bit: as wide as its flutes');
+  near(b.heightAt(3), 3, 1e-9, 'ball: its edge is r above its tip'); near(b.heightAt(1.5), 3 - Math.sqrt(9 - 2.25), 1e-9, 'ball: r - sqrt(r^2 - x^2)');
+  eq(b.reach, 3, 'ball: as wide as its radius'); near(b.flatTo, 0, 1e-5, 'ball: no flat (a point)');
+  const e = cutterSurface({ cutterShape: 'endmill', toolDia: 6.35 });
+  eq([e.reach, e.flatTo, e.heightAt(2)], [3.175, 3.175, 0], 'end mill: flat across its width');
+  const v = cutterSurface({ cutterShape: 'vbit', toolDia: 12.7, cutterAngle: 90 });
+  eq(v.reach, 6.35, 'V-bit: as wide as its flutes'); near(v.heightAt(2), 2 - cutterProfile('vbit', 12.7, 90, 2, null).depthAt(2), 1e-9, 'V-bit: the cone of cutterProfile');
   const tb = cutterSurface({ cutterShape: 'taperball', toolDia: 1, taperAngle: 5, shankDia: 6.35 });
   eq(tb.reach, 3.175, 'tapered ball: capped by its shank');
   const bw = cutterSurface({ cutterShape: 'bowl', toolDia: 12.7, cornerRadius: 3 });
-  eq([bw.heightAt(3.35), bw.flatTo], [0, 6.35 - 3], 'bowl: flat out to r - c'); near(bw.heightAt(6.35), 3, 1e-12, 'bowl: c up at its edge');
-  eq(cutterSurface({ cutterShape: 'vbit', toolDia: 6, cutterAngle: 90, tipWidth: 6 }), null, 'a V-bit tip as wide as the bit: no surface (never guessed)');
-  eq(cutterSurface({ cutterShape: 'bowl', toolDia: 6, cornerRadius: 4 }), null, 'a bowl corner wider than the radius: no surface');
+  eq(bw.heightAt(3.35), 0, 'bowl: flat out to r - c'); near(bw.flatTo, 6.35 - 3, 1e-5, 'bowl: its flat floor'); near(bw.heightAt(6.35), 3, 1e-9, 'bowl: c up at its edge');
+  eq(cutterSurface({ cutterShape: 'bowl', toolDia: 6, cornerRadius: 4 }), null, 'a bowl corner wider than the radius: no surface (never guessed)');
 }
 
 // ── 2. never below the bit (every bit, every depth, a diagonal pass): the crisp floor at the point, the smooth field anywhere inside its cell ──

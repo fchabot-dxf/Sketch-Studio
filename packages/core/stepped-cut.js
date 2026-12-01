@@ -598,9 +598,15 @@ export function levelsWorkRecord(rec) {
 // ── the section STACK of a levels list: per section its depth and the CUMULATIVE material (the union of every section from the top down to it) ──
 const flatRing = (f) => { const r = []; for (let i = 0; i + 1 < f.length; i += 2) r.push([f[i], f[i + 1]]); if (r.length) r.push(r[0].slice()); return r; };
 const STACKS = new WeakMap(); // levels array (never mutated) -> stack
+// TASK 1082: the same levels reach a derivation as COPIES (the record cloned for the paths worker, a reloaded plan): one stack per CONTENT (the levels' JSON,
+// exact), so every memo of the stack (the Contour's placement, the Roughing's levels) is made once per content; the last STACKS_BY_CONTENT_MAX contents kept
+const STACKS_BY_CONTENT = new Map(), STACKS_BY_CONTENT_MAX = 8;
 function levelStack(levels) {
   let s = STACKS.get(levels);
   if (s) return s;
+  const content = JSON.stringify(levels);
+  s = STACKS_BY_CONTENT.get(content);
+  if (s) { STACKS.set(levels, s); return s; }
   const zs = [], cumulative = [];
   let C = [];
   for (const lv of levels) {
@@ -610,6 +616,8 @@ function levelStack(levels) {
   }
   s = { zs, cumulative, memo: new Map() };
   STACKS.set(levels, s);
+  STACKS_BY_CONTENT.set(content, s);
+  if (STACKS_BY_CONTENT.size > STACKS_BY_CONTENT_MAX) STACKS_BY_CONTENT.delete(STACKS_BY_CONTENT.keys().next().value);
   return s;
 }
 // the section a cut at depth d reads: the first at or below d (its cumulative material holds everything above d: conservative), else the deepest

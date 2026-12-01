@@ -23,7 +23,7 @@ import { cutTypeById, cutTypeHasParam, effectiveCutRecord, defaultCutRecord, CUT
 import { parseKey, loopsWithPolygons, clearingWords, planEntries, recordOf, resolveEntry, isTicked, pathsCtx, entryPathsOf, entryOutOfDate } from './cut-plan.js'; // TASK 745: clearingWords; TASK S1: the store's entries; TASK 817: the generated paths
 import { storeOps, planKeyOf } from './operations-store.js'; // TASK S1: the stored operations
 import { ownedLoopIds } from '#core/profile-model.js';
-import { deriveCuts, terraceOptions, resolutionLevel, STEP_DEPTH, LEVELS, roughingAllowance, hasLevels, roughLayout, boundaryOf, ROUGH_BOUNDARY, wallsDefault } from '#core/stepped-cut.js'; // TASK 810: a Roughing's boundary; a Contour's walls
+import { deriveCuts, terraceOptions, resolutionLevel, STEP_DEPTH, LEVELS, roughingAllowance, hasLevels, roughLayout, roughOrder, ROUGH_ORDER, boundaryOf, ROUGH_BOUNDARY, wallsDefault } from '#core/stepped-cut.js'; // TASK 810: a Roughing's boundary; a Contour's walls; TASK 1077: its Order
 import { smoothingOf } from '#core/level-smooth.js'; // TASK 809
 import { splitOf } from './split-files.js'; // TASK 888: Split into files
 import { holdMode, tabsHaveThickness } from '#core/hold-part.js';
@@ -86,6 +86,7 @@ const SETTING_FIELDS = {
   },
   allowance: (rec, eff) => (roughingAllowance(eff) > 0 ? round6(roughingAllowance(eff)) : undefined), // TASK 792: a Roughing's allowance (0 adds nothing: a stepped record's key is the one before 792)
   layout: (rec, eff) => (eff.levelsOp === 'roughing' && hasLevels(eff) && roughLayout(eff) === 'nested' ? 'nested' : undefined), // TASK 792 (owner turn 2604): the Nested layout (Terraces, the default, adds nothing)
+  order: (rec, eff) => (eff.levelsOp === 'roughing' && hasLevels(eff) && roughOrder(eff) !== ROUGH_ORDER.defaultId ? roughOrder(eff) : undefined), // TASK 1077: Deepest first (Shallow first, the default, adds nothing)
   minWidth: (rec, eff) => (eff.levelsOp === 'roughing' && hasLevels(eff) && roughLayout(eff) === 'terraces' && Number(rec.minTerraceWidth) > 0 ? round6(rec.minTerraceWidth) : undefined), // TASK 792: the Min terrace width (0 adds nothing)
   smoothing: (rec, eff) => (eff.levelsOp && smoothingOf(eff.levelsOp, rec.smoothing) !== smoothingOf(eff.levelsOp, undefined) ? round6(smoothingOf(eff.levelsOp, rec.smoothing)) : undefined), // TASK 809: a Smoothing other than the operation's default (the default adds nothing)
   walls: (rec, eff) => (eff.levelsOp === 'contour' && (rec.walls === 'all' || rec.walls === 'sloped') && rec.walls !== wallsDefault(eff) ? rec.walls : undefined), // TASK 810: a Contour's which walls off its default (today's choice adds nothing)
@@ -200,7 +201,7 @@ function describe(op) {
     if (depths.length) depthText = `${Math.min(...depths) === Math.max(...depths) ? '' : len(Math.min(...depths)).split(' ')[0] + '–'}${len(Math.max(...depths))}`;
     const lo = Math.min(...counts), hi = Math.max(...counts);
     if (counts.length) detail = `${lo === hi ? lo : `${lo}–${hi}`} level${hi === 1 ? '' : 's'}` + (s.steps && s.steps.deviation != null ? `, adaptive ${(resolutionLevel(s.steps.deviation) || { label: 'Custom' }).label}` : '')
-      + (s.allowance ? `, allowance ${len(s.allowance)}` : '') + (s.layout ? ', nested' : '');
+      + (s.allowance ? `, allowance ${len(s.allowance)}` : '') + (s.layout ? ', nested' : '') + (s.order ? `, ${ROUGH_ORDER.choices.find((c) => c.id === s.order).label.toLowerCase()}` : ''); // TASK 1077: Deepest first (its declared label)
   }
   if (s.hold) { // a held operation: its pass and its gap strips (summed over its regions), from the derivation
     const holds = op.records.map((r) => (r.cuts.find((c) => c.hold && c.hold.role !== 'strip') || {}).hold).filter(Boolean);

@@ -645,13 +645,14 @@ const narrowerThan = (ring, dia) => { let x0 = Infinity, y0 = Infinity, x1 = -In
 // ── TASK 792 (owner turns 2600-2602): the cutting ORDER of a levels operation: DEPTH-FIRST PER AREA. An area = one connected piece of the part's
 // top removal region (Roughing) / of its deepest material (Contour); the areas in travel order (the top-left one first, then always the nearest next);
 // inside an area its paths shallow to deep, the paths of one level nearest-next. (For AutoPass the order changes no depth: every path is cut from the
-// surface; depth-first keeps the bit in one area, shallow before deep as the owner reads a part.) ──
+// surface; depth-first keeps the bit in one area, shallow before deep as the owner reads a part.) TASK 1077: `deepestFirst` (a Roughing's Deepest first,
+// ROUGH_ORDER) = inside an area its levels deep to shallow; the areas, and which paths, unchanged. ──
 const boxOfRing = (ring) => { const b = [Infinity, Infinity, -Infinity, -Infinity]; for (const q of ring) { if (q[0] < b[0]) b[0] = q[0]; if (q[1] < b[1]) b[1] = q[1]; if (q[0] > b[2]) b[2] = q[0]; if (q[1] > b[3]) b[3] = q[1]; } return b; };
 const centreOf = (b) => [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
 const boxIn = (a, b, eps = 1e-3) => a[0] >= b[0] - eps && a[1] >= b[1] - eps && a[2] <= b[2] + eps && a[3] <= b[3] + eps;
 // the area of a path: the smallest area box that holds its box
 const areaOfBox = (box, areaBoxes) => { let best = -1, size = Infinity; areaBoxes.forEach((b, i) => { const s = (b[2] - b[0]) * (b[3] - b[1]); if (boxIn(box, b) && s < size) { size = s; best = i; } }); return best < 0 ? 0 : best; };
-function depthFirstPerArea(items, areaBoxes) {
+function depthFirstPerArea(items, areaBoxes, { deepestFirst = false } = {}) {
   const boxes = areaBoxes.length ? areaBoxes : [[-Infinity, -Infinity, Infinity, Infinity]];
   const byArea = boxes.map(() => []);
   for (const it of items) byArea[areaOfBox(it.box, boxes)].push(it);
@@ -668,7 +669,7 @@ function depthFirstPerArea(items, areaBoxes) {
     return seq;
   };
   for (const area of nearestFirst(byArea.map((list, i) => ({ box: boxes[i], list })).filter((a) => a.list.length))) {
-    for (const lv of [...new Set(area.list.map((x) => x.level))].sort((p, q) => p - q)) out.push(...nearestFirst(area.list.filter((x) => x.level === lv)));
+    for (const lv of [...new Set(area.list.map((x) => x.level))].sort((p, q) => (deepestFirst ? q - p : p - q))) out.push(...nearestFirst(area.list.filter((x) => x.level === lv)));
   }
   return out;
 }
@@ -720,11 +721,11 @@ export function roughingBoundary(rec, partOuter, state, loops, loopPolys) {
   const polygon = own && (own.isCompound ? own.outerPoly : own.polygon);
   return polygon && polygon.length >= 3 ? { polygon } : { error: 'shape-gone' };
 }
-/** The Roughing of a record with levels (levelsRoughing on its boundary, work area growth, step, depth, bit, allowance, layout, min width), or the boundary's error. */
+/** The Roughing of a record with levels (levelsRoughing on its boundary, work area growth, step, depth, bit, allowance, layout, min width, order), or the boundary's error. */
 export function levelsRoughingFor(rec, partOuter, state, loops, loopPolys) {
   const b = roughingBoundary(rec, partOuter, state, loops, loopPolys);
   if (b.error) return { steps: [], paths: [], layout: roughLayout(rec), zMax: null, error: b.error };
-  return levelsRoughing(rec.levels, { outer: b.polygon, grow: roughingWorkGrow(rec), step: rec.stepDepth, depth: rec.cutDepth, toolDia: rec.toolDia, allowance: roughingAllowance(rec), layout: roughLayout(rec), minWidth: rec.minTerraceWidth });
+  return levelsRoughing(rec.levels, { outer: b.polygon, grow: roughingWorkGrow(rec), step: rec.stepDepth, depth: rec.cutDepth, toolDia: rec.toolDia, allowance: roughingAllowance(rec), layout: roughLayout(rec), minWidth: rec.minTerraceWidth, order: roughOrder(rec) });
 }
 
 // ── TASK 810 (owner turns 2657-2658): the HEIGHTS of a Roughing / Contour (any source: levels, slope rings, a drawn region): it cuts only a BAND of depths.
@@ -766,6 +767,12 @@ const cutLevelDepth = (c) => Number(c.terrace ? c.terrace.depth : c.rec && c.rec
  *  `nested`: level k = one pocket over everything that must reach at least d_k (fewer, bigger, continuous paths; best on steep or blocky parts). */
 export const ROUGH_LAYOUT = Object.freeze({ layouts: Object.freeze([Object.freeze({ id: 'terraces', label: 'Terraces' }), Object.freeze({ id: 'nested', label: 'Nested' })]), defaultId: 'terraces' });
 export const roughLayout = (rec) => (rec && rec.roughLayout === 'nested' ? 'nested' : 'terraces');
+/** TASK 1077 (owner, 2026-11-30): Roughing's ORDER, the record field `roughOrder` (a part with levels, beside its Layout). `shallow` (the default: today's order)
+ *  = each area's levels from the top down. `deepest` = each area's deepest level first, then the levels above it (the Origin's own depth passes take each path
+ *  down; the wide top stays whole longest for the base to ride on, the later wider levels pass over the deep spots in air). The areas keep their order (each
+ *  finished before the next); the paths, their regions and depths are the same: only their order changes (depthFirstPerArea). */
+export const ROUGH_ORDER = Object.freeze({ choices: Object.freeze([Object.freeze({ id: 'shallow', label: 'Shallow first' }), Object.freeze({ id: 'deepest', label: 'Deepest first' })]), defaultId: 'shallow' });
+export const roughOrder = (rec) => (rec && ROUGH_ORDER.choices.some((c) => c.id === rec.roughOrder) ? rec.roughOrder : ROUGH_ORDER.defaultId);
 // what the Origin's pocket clears inside a region (TASK 452's footprint rule: the bit kept back from the boundary by its radius + the automatic offset,
 // opened by its radius): erode by r + m, grow by r
 // TASK 807: a TERRACE piece narrower than the drawing tolerance (LEVELS.drawTolMm: nothing left once shrunk by half of it) is the offsets' own noise,
@@ -776,7 +783,7 @@ const thinnerThanTol = (g) => !offsetRegions([g], -LEVELS.drawTolMm / 2, LEVELS.
 const pocketClears = (regions, r, m) => (r > 0 ? offsetRegions(offsetRegions(regions, -(r + m), LEVELS.drawTolMm), r, LEVELS.drawTolMm) : regions);
 
 /**
- * levelsRoughing(levels, { outer, grow, step, depth, toolDia, allowance, layout }) -> { steps, paths, layout, zMax, error } — Roughing from a levels list (header,
+ * levelsRoughing(levels, { outer, grow, step, depth, toolDia, allowance, layout, minWidth, order }) -> { steps, paths, layout, zMax, error } — Roughing from a levels list (header,
  * path 1). Levels: one every `step` (base mm, STEP_DEPTH.defaultMm when missing) down to `depth` (the part's depth; missing = the deepest section);
  * identical consecutive levels (the same cumulative material within SAME_OUTLINE_TOL_MM, compared with the run's FIRST level) are ONE level at the deeper
  * depth. REMOVAL R_k = the work area W minus the material at d_k grown by the allowance (R_1 holds R_2 ...). W = `outer` grown by `grow` (base mm; TASK 810: the
@@ -793,19 +800,19 @@ const pocketClears = (regions, r, m) => (r > 0 ? offsetRegions(offsetRegions(reg
  *    needs to enter. Overlap = the cut area minus the terrace area. MIN TERRACE WIDTH (`minWidth`, base mm; owner turns 2605-2607): a piece narrower than
  *    it (nothing left after shrinking it by half of it) is not roughed at all (no path, no spill; counted in its step's `thin`); 0 = every piece.
  * steps: [{ depth, pieces, islands, small, area (R_k), cut (the area its paths cut) }] (islands = material standing in R_k, small = those narrower than
- * the bit); paths in cutting order (depthFirstPerArea over the pieces of R_1): [{ depth, level, region (the terrace / nested piece), regions (the pocket
+ * the bit); paths in cutting order (depthFirstPerArea over the pieces of R_1; TASK 1077: `order` 'deepest' = each area's levels deep to shallow, ROUGH_ORDER): [{ depth, level, region (the terrace / nested piece), regions (the pocket
  * elements written), box }].
  */
-export function levelsRoughing(levels, { outer, grow, step, depth, toolDia, allowance = 0, layout = 'terraces', minWidth = 0 } = {}) {
+export function levelsRoughing(levels, { outer, grow, step, depth, toolDia, allowance = 0, layout = 'terraces', minWidth = 0, order = ROUGH_ORDER.defaultId } = {}) {
   if (!Array.isArray(levels) || !levels.length) return { steps: [], paths: [], layout, zMax: null, error: 'no levels' };
   if (!Array.isArray(outer) || outer.length < 3) return { steps: [], paths: [], layout, zMax: null, error: 'no outline' };
   const st = levelStack(levels), zMax = st.zs[st.zs.length - 1];
   const D = Number(depth) > 0 && depth !== true ? Number(depth) : zMax;
   const dia = Math.max(0, Number(toolDia) || 0), a = Math.max(0, Number(allowance) || 0);
-  const nested = layout === 'nested';
+  const nested = layout === 'nested', deepestFirst = order === 'deepest';
   const minW = !nested && Number(minWidth) > 0 ? Number(minWidth) : 0;
   const g = grow != null && Number.isFinite(Number(grow)) ? Number(grow) : a + LEVELS.workMarginBits * dia; // TASK 810: the boundary's growth (roughingWorkGrow)
-  const key = ['R', nested ? 'N' : 'T', step, D, dia, a, minW, g, outer.length, ...boxOf(outer)].join('|');
+  const key = ['R', nested ? 'N' : 'T', deepestFirst ? 'D' : 'S', step, D, dia, a, minW, g, outer.length, ...boxOf(outer)].join('|');
   if (st.memo.has(key)) return st.memo.get(key);
   const W = offsetRegions(regionsFromRings([ringOf(outer)], 'nonzero'), g);
   if (!W.length || (dia > 0 && !offsetRegions(W, -(dia / 2 + LEVELS.pocketKeepBackBits * dia), LEVELS.drawTolMm).length)) { // TASK 810: no room for the bit's centre
@@ -844,7 +851,7 @@ export function levelsRoughing(levels, { outer, grow, step, depth, toolDia, allo
     const holes = R[k].flatMap((g) => g.holes);
     steps.push({ depth: d, pieces: pieces.length, thin, islands: holes.length, small: holes.filter((h) => narrowerThan(h, dia)).length, area: regionsArea(R[k]), cut });
   });
-  const out = { steps, paths: depthFirstPerArea(items, R.length ? R[0].map((g) => boxOfRing(g.outer)) : []), layout: nested ? 'nested' : 'terraces', zMax, error: null };
+  const out = { steps, paths: depthFirstPerArea(items, R.length ? R[0].map((g) => boxOfRing(g.outer)) : [], { deepestFirst }), layout: nested ? 'nested' : 'terraces', zMax, error: null };
   st.memo.set(key, out);
   return out;
 }
@@ -1197,7 +1204,7 @@ function deriveLevelsCutsTo(target, rec, depth, state, loops, loopPolys, ownedLo
     const wall = own && (own.isCompound ? own.outerPoly : own.polygon);
     return wall ? cuts.filter((c) => !c.terrace || !sameOutline(c.isCompound ? c.outerPoly : c.polygon, wall)) : cuts;
   };
-  for (const k of ['levelsOp', 'levels', 'terraceAs', 'baseType', 'baseDepth', 'finishAllowance', 'roughLayout', 'minTerraceWidth', 'smoothing', 'boundary', 'boundaryShape', 'boundaryTarget', 'boundaryTool', 'boundaryOffset', 'topDepth', 'bottomDepth', 'floorAllowance', 'walls']) delete work[k]; // TASK 810: + the boundary's, the heights' and the walls' fields // `slope` stays: the stepped engine reads it
+  for (const k of ['levelsOp', 'levels', 'terraceAs', 'baseType', 'baseDepth', 'finishAllowance', 'roughLayout', 'roughOrder', 'minTerraceWidth', 'smoothing', 'boundary', 'boundaryShape', 'boundaryTarget', 'boundaryTool', 'boundaryOffset', 'topDepth', 'bottomDepth', 'floorAllowance', 'walls']) delete work[k]; // TASK 810: + the boundary's, the heights' and the walls' fields // `slope` stays: the stepped engine reads it
   if (hasLevels(rec)) { // path 1
     const plain = deriveProfileCuts(target, { ...work, cutType: 'pocket' }, state, loops, loopPolys, ownedLoops).find((c) => c.isCompound);
     if (!plain) return [];

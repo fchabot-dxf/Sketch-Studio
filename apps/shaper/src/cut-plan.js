@@ -58,7 +58,22 @@ const partHeightOf = (key, reg) => {
   const e = getSelections().find((s) => Array.isArray(s.cutKeys) && s.cutKeys.includes(key));
   return e && Number.isFinite(e.thicknessMm) && e.thicknessMm > 0 ? e.thicknessMm : reg.levels[reg.levels.length - 1].z;
 };
+// ── TASK 1089 (owner 2026-12-01: "Ok"): THE BOARD'S TOP IS THE DEPTH ORIGIN. A board that DECLARES a top margin (the selection board's topOffsetMm, the add-in's
+// SA-42 "Top margin": the board's top that far above the part's top; cut-plan.js selectionBoard) has every part's top that far below the board's top, for EVERY
+// cut (a flat one too): reliefDrop returns it, so through the one mechanism above a Depth 'model' is the design's depth + m (a Pocket 8 mm -> 10 mm, an Outline
+// through the part -> the part's depth + m: the board's thickness when the board's bottom is at the part's bottom, the add-in's default), a relief's levels / a
+// sloped wall's rings are placed m deeper (the Roughing's first level the FACING at m over its work area, a Contour from the part's top, never above it), the 3D /
+// the simulation / the export read those depths, the Fusion viewport draws every path from the part's top (fusion-toolpaths.js partTopOf). A typed Depth is
+// measured from the board's top as before (written as typed). Only the selection board declares one: a design with a Stock OPERATION keeps 898's rule (its own
+// Sculpted parts sit on), and with no declared margin (or 0) every reading is byte for byte as before. ──
+export function boardTopMargin() {
+  if (stockOpNow() || !hasFusionSelection()) return 0;
+  const b = declaredBoard(), m = b ? Number(b.topOffsetMm) : 0;
+  return m > 1e-9 ? m : 0;
+}
 export function reliefDrop(type, key) {
+  const margin = boardTopMargin();
+  if (margin > 0) return margin; // TASK 1089: declared by the board, every cut
   if (!key || !(cutTypeById(type) || {}).levelsOp) return 0;
   const reg = regionOf(key);
   if (!reg || !hasLevels(reg)) return 0;
@@ -83,6 +98,28 @@ function placedLevels(levels, drop) {
   if (!byDrop) { byDrop = new Map(); PLACED.set(levels, byDrop); }
   if (!byDrop.has(drop)) byDrop.set(drop, [{ z: drop, loops: [] }, ...levels.map((lv) => ({ z: lv.z + drop, loops: lv.loops }))]);
   return byDrop.get(drop);
+}
+// TASK 1089: a sloped wall's rings (#core stepped-cut slope: z = depth from the part's top) placed `drop` deeper, the same way (above its first ring the wall is that
+// ring: #core outlinesAt). Only a declared margin places one (898's Floor drop is 0 for a region without levels). Memoised per slope and drop, as the levels.
+const PLACED_SLOPE = new WeakMap(); // slope -> Map(drop -> placed slope)
+function placedSlope(slope, drop) {
+  if (!(drop > 0) || !slope || !Array.isArray(slope.rings)) return slope;
+  let byDrop = PLACED_SLOPE.get(slope);
+  if (!byDrop) { byDrop = new Map(); PLACED_SLOPE.set(slope, byDrop); }
+  if (!byDrop.has(drop)) byDrop.set(drop, { ...slope, rings: slope.rings.map((r) => ({ ...r, z: Number(r.z) + drop })) });
+  return byDrop.get(drop);
+}
+// TASK 1089: what the derivation is handed for a shape `key` cut as `type`: its levels / slope placed (reliefDrop) and, with a DECLARED margin, `partTop` = m: the
+// origin of a Roughing's / Contour's level grid (#core stepped-cut depthList: the facing at m, then every level of the part's own grid + m). 898's Floor drop keeps
+// its grid from the board's top (no `partTop`: a user Stock's behaviour, unchanged).
+function placedPart(type, key, levels, slope) {
+  const drop = reliefDrop(type, key), margin = boardTopMargin();
+  return { ...(slope ? { slope: placedSlope(slope, drop) } : {}), ...(levels ? { levels: placedLevels(levels, drop) } : {}), ...(margin > 0 ? { partTop: margin } : {}) };
+}
+// a record carrying levels / a slope, placed (placedPart); the record itself when nothing moves (no drop: the same object, as before 1089)
+function placedRec(rec, key) {
+  const p = placedPart(rec.cutType, key, rec.levels, rec.slope);
+  return p.levels === rec.levels && p.slope === rec.slope && p.partTop === undefined ? (rec.levels ? { ...rec, levels: p.levels } : rec) : { ...rec, ...p };
 }
 /** TASK 894: whether 'model' reads a value for the WHOLE operation: a Stock's, when the parts have a thickness (an EMPTY Stock too); any other's, when every shape has an
  *  imported depth. */
@@ -167,10 +204,10 @@ export function pocketToolDia(rec) {
 const withPocketTool = (rec) => (rec && rec.cutterShape === 'vbit' && isPocketType(rec) ? { ...rec, toolDia: vbitTipWidth(rec) } : rec);
 
 export function resolveEntry(key, rec) {
-  if (!isContourKey(key)) return { key, target: parseKey(key), rec: withPocketTool(withBoundaryTarget(rec && rec.levels ? { ...rec, levels: placedLevels(rec.levels, reliefDrop(rec.cutType, key)) } : rec)) }; // TASK 898: a sculpted part's levels where it sits in the stock
+  if (!isContourKey(key)) return { key, target: parseKey(key), rec: withPocketTool(withBoundaryTarget(rec && (rec.levels || rec.slope) ? placedRec(rec, key) : rec)) }; // TASK 898: a sculpted part's levels where it sits in the stock (TASK 1089: a sloped wall's rings too, and the level grid's origin)
   if (!rec) return null;
   const pk = partKeyOf(key), reg = regionOf(pk) || {};
-  return { key, target: parseKey(pk), rec: { ...rec, baseDepth: rec.cutDepth, ...(reg.slope ? { slope: reg.slope } : {}), ...(reg.levels ? { levels: placedLevels(reg.levels, reliefDrop(rec.cutType, pk)) } : {}) } }; // TASK 898: placed (reliefDrop)
+  return { key, target: parseKey(pk), rec: { ...rec, baseDepth: rec.cutDepth, ...placedPart(rec.cutType, pk, reg.levels, reg.slope) } }; // TASK 898: placed (reliefDrop); TASK 1089: its slope too, and the level grid's origin
 }
 /** TASK 810: a Roughing record whose boundary (#core boundaryOf) is the Stock or a picked Shape, with that shape's target `boundaryTarget` ({ kind, id }: the Stock
  *  of the plan, stockKeyOf; the picked `boundaryShape` key); without one (no Stock, nothing picked) the record as stored: the derivation then refuses with its reason.

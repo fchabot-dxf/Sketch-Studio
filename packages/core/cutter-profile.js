@@ -1,10 +1,10 @@
-// packages/core/cutter-profile.js — TASK 464: the cross-section of a ROUND-bit cut for each declared cutter shape, as TERRACES.
+// packages/core/cutter-profile.js — TASK 464: the cross-section of a ROUND-bit cut for each declared cutter shape (its depth across the groove).
 // PURE. The shape is the cut record's declared `cutterShape` ('endmill' | 'ballnose' | 'vbit' | TASK 842: 'taperball' | 'taperflat') + `cutterAngle` (V-bit
 // included angle, the VBIT_PRESETS value; vbitHalfAngleTan stays the ONE V-bit helper). toolDia = the bit's widest diameter (TASK 842: a TAPERED bit's toolDia
 // is its TIP diameter, its cone is `taper` = { taperAngle (degrees per side), shankDia (mm) }).
 //
 // A groove cut to `depth` (tip at `depth`) has depth D(x) at distance x from its centre line:
-//   endmill   flat: D = depth for x <= r                                  (no terraces needed: the footprint IS the floor)
+//   endmill   flat: D = depth for x <= r                                  (the footprint IS the floor)
 //   ballnose  the ball centre is r above the lowest point: D(x) = (depth - r) + sqrt(r^2 - x^2); at the surface (shallow cut,
 //             depth < r) the groove is only sqrt(r^2 - (r-depth)^2) wide
 //   vbit      D(x) = depth - x / tan(halfAngle), reaching the surface at x = depth * tan(halfAngle) (capped at the flute radius r)
@@ -15,8 +15,8 @@
 //   TASK 852, the BOWL bit (a flat bottom with rounded corners): `bowl` = { cornerRadius c }, 0 < c <= r. h = 0 for x <= r - c (the flat floor, diameter - 2 c wide), then
 //             the quarter circle of the corner: h = c - sqrt(c^2 - (x - (r - c))^2), reaching h = c at the edge x = r. c = r IS the ball nose.
 //   both are CAPPED by the shank (radius rs): the cutter is no wider than rs (a cut deeper than the cone is a straight wall at rs, as a V-bit at r).
-// The relief model builds stair-steps: n terraces over half-widths e_j = xMax * j / n, each cut at D(mid of its step) (the
-// innermost at the true depth), so each step is within half a step of the true profile.
+// TASK 1084: the 3D Review / simulation carve this profile into a height-map grid (#core/heightmap-carve.js bitSurface reads cutterProfile); the stair-step
+// terraces it was drawn with before are gone.
 
 /** tan(half the V-bit's INCLUDED angle) (90 -> 1, 60 -> tan 30). The ONE V-bit helper (TASK 741: its home since V-carve was removed). */
 export function vbitHalfAngleTan(angle) {
@@ -27,7 +27,7 @@ export function vbitHalfAngleTan(angle) {
 
 /** TASK 842: is this shape a TAPERED bit (a cone from its tip, capped by its shank: `taper` = { taperAngle, shankDia })? */
 export const isTaperedCutter = (shape) => shape === 'taperball' || shape === 'taperflat';
-/** Does this shape need terraces (is it anything but a flat endmill)? */
+/** Is this shape anything but a flat endmill (its groove has a profile)? */
 export const isShapedCutter = (shape) => shape === 'ballnose' || shape === 'vbit' || shape === 'bowl' || isTaperedCutter(shape);
 
 // the cone of a tapered bit: tip radius, half-angle tan, shank radius, the ball's tangent point (x_t, h_t); null when it is not a valid cone
@@ -90,54 +90,6 @@ export function cutterProfile(shape, toolDia, angle, depth, taper = null) {
     return { shape, r, xMax: Math.min(g.rs, reach), depthAt: (x) => d - cutterHeightAt(shape, toolDia, Math.min(x, g.rs), taper) };
   }
   return null;
-}
-
-/**
- * TASK 852b (owner: the bowl's rounded corner "looks like stepped"): the terraces of a shaped groove are placed by a declared HEIGHT TOLERANCE, not a fixed
- * count: TERRACE_STEP_MM is the tallest a step may be (the stepped surface then stands within a step of the true profile), up to TERRACE_MAX terraces (a
- * deeper groove would need more than the 3D view can afford: there each step is H / TERRACE_MAX high, said in the WORK-LOG).
- */
-export const TERRACE_STEP_MM = 0.05;
-export const TERRACE_MAX = 64;
-const TERRACE_MIN = 2;
-
-/**
- * The whole model's terrace budget: the relief model unions every terrace of every item, so its build time grows with (items x terraces). TERRACE_BUDGET is the
- * most terraces all the shaped items of one model may have between them (about what the old fixed 6 per item cost on a 381-item relief); `terracesPerItem(n)` is
- * each of n items' share (never below TERRACE_BUDGET_MIN). A model of a few shaped cuts gets the full terraceCount; a big relief gets a coarser one.
- */
-export const TERRACE_BUDGET = 3000;
-export const TERRACE_BUDGET_MIN = 6;
-export const terracesPerItem = (items) => (items > 0 ? Math.max(TERRACE_BUDGET_MIN, Math.floor(TERRACE_BUDGET / items)) : TERRACE_MAX);
-
-/** How many terraces a groove gets: its drop from the centre to the widest edge (H) over TERRACE_STEP_MM, between TERRACE_MIN and TERRACE_MAX; 0 for none. */
-export function terraceCount(shape, toolDia, angle, depth, taper = null) {
-  const p = cutterProfile(shape, toolDia, angle, depth, taper);
-  if (!p) return 0;
-  const H = Number(depth) - p.depthAt(p.xMax);
-  return Math.min(TERRACE_MAX, Math.max(TERRACE_MIN, Math.ceil(H / TERRACE_STEP_MM)));
-}
-
-/**
- * The terraces of a shaped groove: [{ halfWidth, depth }] from the narrowest (deepest) to the widest (shallowest). TASK 842: `taper` = a tapered bit's cone.
- * TASK 852b: the terraces are EQUAL STEPS IN HEIGHT: terrace j reaches out to where the profile has dropped j H / n (bisection on the one profile function, so the
- * steep rim of a ball or bowl gets as fine steps as its flat middle), cut to the depth at the middle of its band (the innermost at the true depth): the step is
- * H / n high. `count` defaults to terraceCount.
- */
-export function cutterTerraces(shape, toolDia, angle, depth, taper = null, count = terraceCount(shape, toolDia, angle, depth, taper)) {
-  const p = cutterProfile(shape, toolDia, angle, depth, taper), n = count;
-  if (!p || !(n >= 1)) return [];
-  const d = Number(depth), H = d - p.depthAt(p.xMax), out = [];
-  for (let j = 1; j <= n; j++) {
-    let e = p.xMax;
-    if (j < n) { // the widest x where the profile has dropped at most j H / n (the drop never decreases with x)
-      let lo = 0, hi = p.xMax;
-      for (let it = 0; it < 48; it++) { const m = (lo + hi) / 2; if (d - p.depthAt(m) <= (H * j) / n) lo = m; else hi = m; }
-      e = lo;
-    }
-    out.push({ halfWidth: e, depth: j === 1 ? d : Math.max(1e-6, d - (H * (j - 0.5)) / n) });
-  }
-  return out;
 }
 
 /**

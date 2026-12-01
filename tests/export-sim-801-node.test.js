@@ -10,14 +10,14 @@
 //  4. THE SESSION (VCarve's Preview toolpaths): inactive until a preview; Preview selected carves one operation into the current board, which keeps it; Preview all
 //     every ticked operation in list order; a new preview finishes the one playing; Reset = the uncut board; Animate off = straight to the end; speeds; stepOp.
 //  5. 3D SCHEDULE: every relief item (cut-plan.js planReliefItems: + opId, member, ord) is carved at the end of ITS element (same membership, same place): the counts
-//     match per membership; at the end of Preview all the wood is the finished part (buildRelief of the scheduled items == the Review's build, triangle for triangle);
-//     the passes (#core sweptVolumes): one range per item, the first item's top face area = its footprint's area.
+//     match per membership; at the end of Preview all the wood is the finished part (TASK 1084: the run's schedule carved in time order on the board's grid == the
+//     Review's grid, point for point); a pass (an item carved alone, its swept volume's cap): its area = its footprint's, within the grid's resolution.
 //  6. The bit marker's radius: an end mill's radius; a V-bit's half-width at a shallow depth (#core cutterProfile).
 import assert from 'node:assert';
 import { open } from './helpers/node-app.js';
 import SettingsManager from '#core/settings-manager.js';
 import { findLoops } from '#core/loop-finder.js';
-import { buildRelief, createReliefCache, sweptVolumes } from '#core/relief-model.js';
+import { buildRelief, createReliefCache, boardGrid, planOfItem, carvePieces, carveFills, liveSurface } from '#core/relief-model.js';
 import { regionsFromRings } from '#core/plot/clip.js';
 import * as M from './helpers/stl-mesh.js';
 import { V2_PLAN } from './helpers/plan-v2.js';
@@ -185,25 +185,28 @@ try {
   for (let i = 1; i < sched.length; i++) ok(sched[i].time >= sched[i - 1].time, 'in time order');
   const stock = resolveStock(st).stock;
   const ref = buildRelief({ stock, items: relief, cache: createReliefCache() });
-  const atEnd = buildRelief({ stock, items: sched.map((s) => s.item), cache: createReliefCache() });
-  eq(atEnd.stats.triangles, ref.stats.triangles, `at the end of Preview all the wood is the finished part (${ref.stats.triangles} triangles)`);
-  eq([...atEnd.meshes.floor.positions], [...ref.meshes.floor.positions], 'its floors vertex for vertex');
+  const g = boardGrid(ref.board); // TASK 1084: what the simulation carves: the schedule's items in time order, each along its travel, on the board's grid
+  for (const sc of sched) { const plan = planOfItem(ref, sc.item); if (plan) { carvePieces(g, plan); carveFills(g, plan); } }
+  ok(g.h.every((v, k) => v === ref.grid.h[k]) && g.hc.every((v, k) => v === ref.grid.hc[k]), `at the end of Preview all the wood is the finished part (${g.nx} x ${g.ny} points, point for point)`);
   const first = sched.filter((s) => s.time <= full.ops[0].t1);
   ok(first.length > 0 && first.length < sched.length, `after operation 1, ${first.length} of ${sched.length} items are carved`);
-  const sv = sweptVolumes(relief, { thickness: stock.thickness });
-  eq(sv.ends.length, relief.length, 'the passes: one index range per item');
-  ok(sv.ends.every((e, i) => i === 0 || e >= sv.ends[i - 1]), 'the ranges grow in order (a draw range shows the first k)');
-  { // the first item that removes wood: its top face (y = 0, normal +y) has the area of its footprint
-    const k = sv.ends.findIndex((e) => e > 0), it = relief[k];
-    const from = k ? sv.ends[k - 1] : 0;
-    let top = 0;
-    for (let t = from; t < sv.ends[k]; t += 3) {
-      const [a, b, c] = [sv.indices[t], sv.indices[t + 1], sv.indices[t + 2]].map((i) => [sv.positions[3 * i], sv.positions[3 * i + 1], sv.positions[3 * i + 2]]);
-      if (a[1] === 0 && b[1] === 0 && c[1] === 0 && sv.normals[3 * sv.indices[t] + 1] === 1) top += Math.abs((b[0] - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (b[2] - a[2])) / 2;
+  { // a pass: the first item that removes wood, carved alone (its swept volume): the cap at the top covers its footprint, within the grid's resolution
+    const it = relief.find((x) => planOfItem(ref, x) && planOfItem(ref, x).cum.length && !x.footprints.some((fp) => fp.cutType === 'pocket'));
+    const pg = boardGrid(ref.board, false), plan = planOfItem(ref, it);
+    carvePieces(pg, plan); carveFills(pg, plan);
+    const m = liveSurface(pg, ref.board, { cap: true });
+    let cap = 0;
+    for (let t = 0; t < m.indices.length; t += 3) {
+      const [a1, b1, c1] = [m.indices[t], m.indices[t + 1], m.indices[t + 2]];
+      if (a1 === b1 || a1 < m.N) continue; // a hidden quad; the bottom (the bit's profile)
+      const P = (i) => [m.positions[3 * i], m.positions[3 * i + 2]], [A, B, C] = [P(a1), P(b1), P(c1)];
+      cap += Math.abs((B[0] - A[0]) * (C[1] - A[1]) - (C[0] - A[0]) * (B[1] - A[1])) / 2;
     }
-    const regs = it.footprints.flatMap((fp) => regionsFromRings((fp.rings || []).filter((g) => g.length >= 3).map((g) => g.map((q) => [q.x, q.y])), fp.fillRule));
-    const area = regs.reduce((s, r) => s + Math.abs(r.outer.slice(0, -1).reduce((a, q, i, o) => a + q[0] * o[(i + 1) % o.length][1] - o[(i + 1) % o.length][0] * q[1], 0)) / 2 - r.holes.reduce((h, g) => h + Math.abs(g.slice(0, -1).reduce((a, q, i, o) => a + q[0] * o[(i + 1) % o.length][1] - o[(i + 1) % o.length][0] * q[1], 0)) / 2, 0), 0);
-    near(top, area, Math.max(0.05, area * 1e-6), `the first pass's top face = its footprint's area (${area.toFixed(2)} mm²)`);
+    const regs = it.footprints.flatMap((fp) => regionsFromRings((fp.rings || []).filter((r) => r.length >= 3).map((r) => r.map((q) => [q.x, q.y])), fp.fillRule));
+    const area = regs.reduce((acc, r) => acc + Math.abs(r.outer.slice(0, -1).reduce((x, q, i, o) => x + q[0] * o[(i + 1) % o.length][1] - o[(i + 1) % o.length][0] * q[1], 0)) / 2 - r.holes.reduce((h, hh) => h + Math.abs(hh.slice(0, -1).reduce((x, q, i, o) => x + q[0] * o[(i + 1) % o.length][1] - o[(i + 1) % o.length][0] * q[1], 0)) / 2, 0), 0);
+    const perim = regs.reduce((acc, r) => acc + [r.outer, ...r.holes].reduce((x, ring) => x + ring.slice(1).reduce((y, q, i) => y + Math.hypot(q[0] - ring[i][0], q[1] - ring[i][1]), 0), 0), 0);
+    const cell = Math.max(pg.dx, pg.dy);
+    near(cap, area, 1.5 * perim * cell, `a pass's cap = its footprint's area (${area.toFixed(1)} mm²; drawn ${cap.toFixed(1)}), within the grid's resolution along its edges (a quad the bit's one-cell ramp touches is drawn whole: 1.5 cells, ${(1.5 * perim * cell).toFixed(1)} mm²)`);
   }
 
   // ── 3b. a Roughing's levels in the label (an STL relief: a dome) ──

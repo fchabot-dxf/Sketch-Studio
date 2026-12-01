@@ -6,7 +6,6 @@
 import assert from 'node:assert';
 import { buildRelief } from '#core/relief-model.js';
 import { polyArea } from '#core/loop-geometry.js';
-import { regionsArea } from '#core/plot/clip.js';
 import { loopsWithPolygons, planReliefItems } from '../apps/shaper/src/cut-plan.js';
 import { defaultCutRecord } from '../apps/shaper/src/shaper.js';
 import { withPlan } from './helpers/plan-v2.js';
@@ -29,10 +28,12 @@ const loopIds = (st) => { // the loops largest first
   const { loops, loopPolys } = loopsWithPolygons(st);
   return loops.sort((a, b) => Math.abs(polyArea(loopPolys[b.id])) - Math.abs(polyArea(loopPolys[a.id]))).map((l) => `loop:${l.id}`);
 };
-const ptIn = (g, x, y) => { let c = false; for (let i = 0, j = g.length - 1; i < g.length; j = i++) { if ((g[i][1] > y) !== (g[j][1] > y) && x < (g[j][0] - g[i][0]) * (y - g[i][1]) / (g[j][1] - g[i][1]) + g[i][0]) c = !c; } return c; };
-const inRegions = (rs, x, y) => rs.some((g) => ptIn(g.outer, x, y) && !g.holes.some((h) => ptIn(h, x, y)));
-// the depth the model cuts at (x, y): 0 = the top face, BOARD = through
-const depthAt = (rel, x, y) => { let d = 0; for (const l of rel.levels) if (inRegions(l.regions, x, y)) d = Math.max(d, l.depth); return d; };
+// the depth the model cuts at (x, y): 0 = the top face, BOARD = through (TASK 1084: the carved height-map grid's crisp floor at the nearest point; beyond the grid
+// (the cuts' reach) the board is uncut)
+const depthAt = (rel, x, y) => { const g = rel.grid; if (!g) return 0; const i = Math.round((x - g.x0) / g.dx), j = Math.round((y - g.y0) / g.dy); return i < 0 || j < 0 || i >= g.nx || j >= g.ny ? 0 : -g.hc[g.idx(i, j)] || 0; };
+// the area cut through (the grid's points at the bottom, each a cell) and a mesh's flat faces at a height
+const throughArea = (rel) => { const g = rel.grid; let n = 0; for (const v of g.hc) if (v <= -BOARD + 1e-9) n++; return n * g.dx * g.dy; };
+const flatAt = (rel, y, s) => { let a = 0; for (const m of Object.values(rel.meshes)) for (let t = 0; t < m.indices.length; t += 3) { const P = [0, 1, 2].map((v) => m.indices[t + v] * 3); if (P[0] === P[1] || P.some((i) => Math.abs(m.positions[i + 1] - y) > 1e-5) || Math.sign(m.normals[P[0] + 1]) !== s) continue; a += Math.abs((m.positions[P[1]] - m.positions[P[0]]) * (m.positions[P[2] + 2] - m.positions[P[0] + 2]) - (m.positions[P[2]] - m.positions[P[0]]) * (m.positions[P[1] + 2] - m.positions[P[0] + 2])) / 2; } return a; };
 const bounds = { minX: 0, maxX: 100, minY: 0, maxY: 100 };
 const relief = (st, plan) => buildRelief({ stock: { thickness: BOARD, margin: 0 }, bounds, items: withPlan(st, plan, () => planReliefItems(st)) });
 const rec = (over) => ({ ...defaultCutRecord(), toolDia: BIT, ...over });
@@ -47,8 +48,7 @@ const rec = (over) => ({ ...defaultCutRecord(), toolDia: BIT, ...over });
     eq(depthAt(rel, 50 + 0.24 * IN, 50), BOARD, `${clearing}: just inside the hole's line: through`);
     eq(depthAt(rel, 50 + 0.5 * IN, 50), 0.25 * IN, `${clearing}: the pocket's floor at 0.25 in (the counterbore)`);
     eq(depthAt(rel, 50 + 0.8 * IN, 50), 0, `${clearing}: outside the pocket: the top face`);
-    const thr = rel.levels.find((l) => l.through);
-    near(regionsArea(thr.regions), Math.PI * (0.25 * IN) ** 2, 0.02 * Math.PI * (0.25 * IN) ** 2, `${clearing}: the through region is the whole hole`);
+    near(throughArea(rel), Math.PI * (0.25 * IN) ** 2, 0.04 * Math.PI * (0.25 * IN) ** 2, `${clearing}: the through region is the whole hole (the grid's points)`);
   }
 }
 
@@ -58,8 +58,9 @@ const rec = (over) => ({ ...defaultCutRecord(), toolDia: BIT, ...over });
   const [hole] = loopIds(st);
   const rel = relief(st, [[hole, rec({ cutType: 'interior', cutDepth: T })]]);
   eq(depthAt(rel, 50, 50), BOARD, 'a through Inside cut: its middle is open');
-  near(rel.stats.areas.top, 100 * 100 - Math.PI * 100, 2, 'the top face loses the whole hole');
-  near(rel.stats.areas.bottom, 100 * 100 - Math.PI * 100, 2, 'the bottom face loses the whole hole');
+  const cell = Math.max(rel.grid.dx, rel.grid.dy);
+  near(flatAt(rel, 0, 1), 100 * 100 - Math.PI * 100, 2 * Math.PI * 10 * cell, 'the top face loses the whole hole (within a cell round it)');
+  near(flatAt(rel, -BOARD, -1), 100 * 100 - Math.PI * 100, 2 * Math.PI * 10 * cell, 'the bottom face loses the whole hole');
   // depth unset = through (TASK 459): also open, with its label
   const un = relief(st, [[hole, rec({ cutType: 'interior', cutDepth: 'unset' })]]);
   eq([depthAt(un, 50, 50), un.marks.filter((m) => m.kind === 'depth-unset').length], [BOARD, 1], 'a depth-unset Inside (through): open, its label kept');

@@ -2,7 +2,7 @@
 //   A drawing with a plate (Outside) and its hole (Inside), a Raster pocket, a Spiral pocket and a plain On line square, as the page plans them (plan-v2.js).
 //   1. the Simulate panel over the view (closed until its toggle is pressed): its operations (the list's order), Preview selected / Preview all / Reset preview, Play / Pause, the scrubber, the speeds, prev / next, the
 //      Animate and Show passes boxes (Show passes only in 3D), the note under the controls; touch-sized on a phone.
-//   2. 3D: Preview all plays (the time moves, the wood is rebuilt as paths end: fewer triangles cut than at the end), Pause stops it, a drag of the scrubber moves
+//   2. 3D: Preview all plays (the time moves, the wood is carved as the bit goes: TASK 1084, the height-map grid), Pause stops it, a drag of the scrubber moves
 //      to that point (the label names the operation there), next / previous operation, Show passes draws translucent passes; 4 frames 1 s apart.
 //   3. 2D: the same run: elements not cut yet are hidden, the count grows while it plays; 4 frames 1 s apart; a zoomed shot.
 //   4. Paths: the bit marker (a circle of the bit's radius, to scale) and its trail, the rest faint; 4 frames 1 s apart; a zoomed shot.
@@ -153,8 +153,9 @@ try {
   await clickEl('#sim-prev');
   s = await sim();
   ok(Math.abs(s.t - (before ? before.t0 : 0)) < 1e-6, `Previous operation again: the one before (${s.label})`);
-  await scrubTo(0.15); const w15 = await view3d();
-  await scrubTo(1); const w100 = await view3d();
+  const settled = () => waitFor(`import('/apps/shaper/src/main.js').then((m) => { const v = m.currentReviewView().inspect().sim; return !!(v && v.last && !v.last.pending); })`, 'the 3D wood settled (TASK 1084: the settled mesh is built in bands)', 60000);
+  await scrubTo(0.15); await settled(); const w15 = await view3d();
+  await scrubTo(1); await settled(); const w100 = await view3d();
   ok(w15.key !== w100.key, `the wood changes with the time: ${w15.key} -> ${w100.key}`);
   const finished = await evalJs(`import('/apps/shaper/src/main.js').then((m) => m.currentReviewView().lastBuild.triangles)`);
   ok(w100.triangles === finished, `at the end of Preview all the wood is the finished part (${w100.triangles} = ${finished} triangles)`);

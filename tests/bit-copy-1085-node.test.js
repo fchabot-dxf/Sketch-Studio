@@ -9,6 +9,7 @@
 //     brings the old copy and the mark back); the window's Update = every changed copy at once, ONE undo step; with a card open it stays open; one operation =
 //     the singular; no question for a save that changes no copy field, a bit no operation uses, a new bit, or a Custom operation.
 //  3. a design opened after the table changed (its saved document applied as a restore does) shows 'changed'; the bit deleted: "(not in My bits)" (today's).
+//  4. with TASK 1081's catalogue: a bit added from it, picked, then edited asks the same question; after Update the catalogue still says "In My bits".
 import assert from 'node:assert/strict';
 import { open } from './helpers/node-app.js';
 import * as M from './helpers/stl-mesh.js';
@@ -177,6 +178,27 @@ try {
   eq([rec(R).cutterShape, card(R).changed, marks()[0]], ['endmill', true, [R, true]], 'the design opened again: its copy kept, Changed in My bits, the row marked');
   saveBits(loadBits().filter((b) => b.id !== 'em-1-8in'));
   eq([card(R).bit, card(R).changed, marks()[0]], ['1/8 in end mill (not in My bits)', false, [R, false]], 'the bit deleted: "(not in My bits)" as today, no Changed line, no mark');
+
+  // ── 4. with TASK 1081's catalogue: a bit ADDED from the catalogue, picked, then edited asks the same question; after Update the catalogue still says "In My bits" ──
+  win.open();
+  app.press(W('.tt-catalogue-open'));
+  app.press(W('.tt-cat-row[data-cat="cat-bn-1-2in"] .tt-cat-add'));
+  ok(Boolean(W('.tt-cat-row[data-cat="cat-bn-1-2in"] .tt-cat-in')), 'the 1/2 in ball nose added from the catalogue: "In My bits"');
+  app.press(W('.tt-catalogue-done'));
+  win.close();
+  const added = loadBits().find((b) => b.name === '1/2 in ball nose');
+  ok(added && added.id !== 'cat-bn-1-2in', 'the catalogue gave it an id of its own: ' + (added && added.id));
+  pick(R, added.id);
+  eq(bitCopyState(rec(R), loadBits()), 'same', 'picked in the Roughing: the same copy');
+  editBit(added.id, setField('cutlength', '3/4'));
+  eq(W('.tt-copies-text').textContent, '1 operation in this design uses this bit. Update it to the new settings?', 'the catalogue\'s bit edited (its cutting length): the question');
+  h = histLen();
+  app.press(W('.tt-copies-update'));
+  eq([rec(R).cutLength, rec(R).cutterShape, histLen(), marks()[0]], [IN('3/4'), 'ballnose', h + 1, [R, false]], 'Update: the Roughing takes the cutting length, one undo step, no mark');
+  app.press(W('.tt-catalogue-open'));
+  ok(Boolean(W('.tt-cat-row[data-cat="cat-bn-1-2in"] .tt-cat-in')) && !W('.tt-cat-row[data-cat="cat-bn-1-2in"] .tt-cat-add'), 'after the Update the catalogue still says "In My bits" (the same type and size)');
+  app.press(W('.tt-catalogue-done'));
+  win.close();
 } finally {
   saveBits(DEFAULT_BITS.map((b) => ({ ...b })));
   await app.close();

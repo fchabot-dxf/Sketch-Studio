@@ -1,6 +1,6 @@
 // tests/bit-copy-1085-live.test.js — TASK 1085 (BUG-730, the owner's case: "I changed the cutters to ballnose, I just didn't change the name") in the real Shaper page,
 // real mouse (DESKTOP 1280 x 800) then real touch (PHONE 390 x 844, tests/helpers/touch-gestures.js), mm:
-//   a dome STL (a relief: its Roughing) + a Contour of its outline (the operations toolbar); both pick "1/8 in end mill" in their card's Bit row; My bits (the toolbar's
+//   a dome STL (a relief, TASK 1078: no operation) + its Roughing and a Contour added the user's way (the part picked, the operations toolbar, OK); both pick "1/8 in end mill" in their card's Bit row; My bits (the toolbar's
 //   Tools button): that bit's type changed to ball nose, Save -> the question "2 operations in this design use this bit. Update them to the new settings?" ->
 //   Keep their copy: both list rows carry the changed-bit mark, both cards say "Changed in My bits" with Update, the copies are still end mills, the 3D Review as
 //   before -> the Contour card's Update: its Cutter shape row says ball nose, the line is gone, OK -> its row unmarked, the Roughing's still marked; the 3D Review's
@@ -16,6 +16,7 @@ import { resetBufferLive } from './helpers/reset-buffer.js';
 import * as M from './helpers/stl-mesh.js';
 import { openOpLive, okLive } from './helpers/prepare-open-live.js';
 import { REVIEW_BUILT, REVIEW_BUILD } from './helpers/review-built.js';
+import { addOnReliefLive } from './relief-op-1078.js'; // TASK 1078: an opened relief has no operation
 
 const EVIDENCE_DIR = path.resolve('.evidence/1085');
 fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
@@ -81,17 +82,6 @@ const openStl = async () => {
   await waitFor(`!document.getElementById('view-prepare').hidden && document.getElementById('prepare-notice').textContent.includes(': a relief, ')`, 'the import notice', 120000);
   await waitFor(`document.getElementById('prepare-notice').hidden`, 'the import notice gone', 10000);
 };
-const pressOutline = async () => { // a press on the outline's edge (its top-most point on the canvas, away from the edges)
-  const p = await evalJs(`import('/tests/helpers/plan-v2.js').then((m) => { const k = [...m.V2_PLAN.entries()].find(([, r]) => r.levels)[0];
-    const { loops } = m.loopsWithPolygons(window.__designController.state); const l = loops.find((x) => 'loop:' + x.id === k);
-    const svg = document.getElementById('prepare-canvas'), CTM = svg.getScreenCTM();
-    for (const q of [...l.polygon].sort((a, b) => a.y - b.y)) { const pt = svg.createSVGPoint(); pt.x = q.x; pt.y = q.y; const s = pt.matrixTransform(CTM); const x = Math.round(s.x), y = Math.round(s.y);
-      const hit = document.elementFromPoint(x, y); if (hit && svg.contains(hit) && x > 60 && y > 60 && x < innerWidth - 60 && y < innerHeight - 60) return { x, y }; }
-    return null; })`);
-  assert.ok(p, 'a point of the outline on the canvas');
-  await press(p.x, p.y);
-  await waitFor(`!!document.querySelector('#prepare-ops .ops-row.is-picked')`, 'the outline selected');
-};
 const toolbarPick = async (id) => { // the operations toolbar's button (a phone: possibly in its section's dropdown)
   if (await evalJs(`!document.getElementById('${id}').hidden`)) { await clickEl(`#${id}`); return; }
   const sect = await evalJs(`document.getElementById('${id}').closest('.sk-ribbon-group').dataset.section`);
@@ -150,16 +140,11 @@ async function phase(phone) {
   await waitForApp('design-canvas'); await sleep(700);
   await evalJs(`import('/packages/core/settings-manager.js').then((m) => { m.default.set('DOC_UNIT', 'mm'); m.default.set('SHAPER_TOOL_TABLE', null, { persist: 'local' }); })`); // first use: the five inch end mills
   await openStl();
-  // the Contour of the outline (the toolbar), then both operations pick 1/8 in end mill
-  await pressOutline();
-  await toolbarPick('op-type-contour');
-  await waitFor(`document.querySelector('.cut-type-cur').textContent === 'Contour' && !document.querySelector('#prepare-panel .cut-actions').hidden`, 'the new Contour, open', 60000);
-  await pickBit('em-1-8in');
-  await okLive(t);
+  // TASK 1078: the part comes in with no operation: its Roughing and a Contour are added the user's way (the part picked, the toolbar's button, OK: tests/relief-op-1078.js)
+  await addOnReliefLive(t, 'roughing');
+  await addOnReliefLive(t, 'contour');
   const R = await opOf('roughing'), C = await opOf('contour');
-  await openOpLive(t, R);
-  await pickBit('em-1-8in');
-  await okLive(t);
+  for (const id of [C, R]) { await openOpLive(t, id); await pickBit('em-1-8in'); await okLive(t); } // both pick 1/8 in end mill
   assert.deepStrictEqual([await recOf(R), await recOf(C)], [{ bitId: 'em-1-8in', bitName: '1/8 in end mill', cutterShape: 'endmill', toolDia: 3.175 }, { bitId: 'em-1-8in', bitName: '1/8 in end mill', cutterShape: 'endmill', toolDia: 3.175 }], 'both picked the bit');
   await listOpen();
   assert.deepStrictEqual(await marks(), [[R, false], [C, false]], 'just picked: no row mark');

@@ -4,7 +4,7 @@
 //  1. bitCopyState for each case: Custom, gone, the same copy (also within 1e-9, a unit / notes change, an old V-bit record without its tip width), and changed
 //     for each field a bit sets (type, diameter, angle, tip width, tip diameter, taper, shank, corner, cutting length set / cleared, name).
 //  2. the node page (tests/helpers/node-app.js) with the real My bits window (tool-table-window.js, wired as shaper-app.js wires it): a dome STL's Roughing and a
-//     Contour both pick "1/8 in end mill"; its type changed to ball nose in My bits: the question lists 2 operations; Keep = nothing changes (no undo step), both
+//     Contour (TASK 1078: added by the user, tests/relief-op-1078.js) both pick "1/8 in end mill"; its type changed to ball nose in My bits: the question lists 2 operations; Keep = nothing changes (no undo step), both
 //     cards say "Changed in My bits" with Update, both list rows carry the mark; the card's Update = the new copy (the card's session: OK = one undo step; Undo
 //     brings the old copy and the mark back); the window's Update = every changed copy at once, ONE undo step; with a card open it stays open; one operation =
 //     the singular; no question for a save that changes no copy field, a bit no operation uses, a new bit, or a Custom operation.
@@ -18,7 +18,7 @@ import { parse as parseUnit } from '#core/units.js';
 import { DEFAULT_BITS, saveBits, loadBits, recordFieldsOf, normalizeBit, bitCopyState, DEFAULT_VBIT_TIP_WIDTH_MM } from '../apps/shaper/src/tool-table.js';
 import { createToolTableWindow } from '../apps/shaper/src/tool-table-window.js';
 import { storeOps } from '../apps/shaper/src/operations-store.js';
-import { planEntries } from '../apps/shaper/src/cut-plan.js';
+import { addOnRelief } from './relief-op-1078.js'; // TASK 1078: an opened relief has no operation
 import { captureShaperDoc, applyShaperDoc } from '../apps/shaper/src/shaper-doc.js';
 
 let checks = 0;
@@ -80,10 +80,7 @@ try {
   const res = app.stl.openFile(M.binaryStl(M.dome(14, 16, 48)), 'dome.stl');
   ok(/relief/.test(res.message), 'the dome opens as a relief: ' + res.message);
   app.modes.showMode('prepare');
-  const key = planEntries()[0].planKey, i = key.indexOf(':');
-  app.prepare.view().setSelection([{ kind: key.slice(0, i), id: key.slice(i + 1) }]);
-  app.press(doc.getElementById('op-type-contour'));
-  app.prepare.ok();
+  addOnRelief(app, 'roughing'); addOnRelief(app, 'contour'); // TASK 1078: the part comes in with no operation: the user adds them (the toolbar, OK)
   const opOf = (type) => storeOps().find((o) => o.type === type);
   const R = opOf('roughing').id, C = opOf('contour').id;
   const rec = (id) => storeOps().find((o) => o.id === id).settings;

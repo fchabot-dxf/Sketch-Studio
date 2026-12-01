@@ -20,6 +20,7 @@ import { touchGestures } from './helpers/touch-gestures.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 import { probe } from './helpers/tooltip-live.js';
 import { openOpLive, typeLive } from './helpers/prepare-open-live.js';
+import { addOnReliefLive } from './relief-op-1078.js'; // TASK 1078: a relief part's Roughing added as the user does
 import * as M from './helpers/stl-mesh.js';
 
 const EVIDENCE_DIR = process.env.EVIDENCE_DIR || path.resolve('.evidence/817');
@@ -94,9 +95,11 @@ try {
   const phase = async () => {
     const R = results[D] = {};
     await openStl();
-    await waitFor(`import('/apps/shaper/src/op-paths.js').then((m) => m.generatingCount() === 0)`, D + ': the imported Roughing generated', 120000);
+    assert.strictEqual(await opIdOf('roughing'), undefined, D + ': TASK 1078: the relief comes in in no operation');
+    await addOnReliefLive(t); // TASK 1078: its Roughing added as the user does (the toolbar, OK)
+    await waitFor(`import('/apps/shaper/src/op-paths.js').then((m) => m.generatingCount() === 0)`, D + ': the Roughing generated', 120000);
     const rough = await opIdOf('roughing');
-    assert.ok(rough, D + ': the import made a Roughing');
+    assert.ok(rough, D + ': the Roughing of the part');
     await listOpen(true);
     await sleep(300);
     // ── 1. open: its shapes, its paths as opened FAINT, no new path; a change asks for nothing ──

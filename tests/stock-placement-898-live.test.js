@@ -16,6 +16,7 @@ import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 import { launchBrowser, sleep } from './helpers/cdp-browser.js';
 import { touchGestures } from './helpers/touch-gestures.js';
+import { addOnReliefLive } from './relief-op-1078.js'; // TASK 1078: a relief part's Roughing added as the user does
 
 const require = createRequire(import.meta.url);
 const { buildFusionPanel, PANEL_MIME } = require('../scripts/build-site.cjs');
@@ -124,6 +125,8 @@ async function phase(tag, { width, height, mobile }) {
   await waitFor(`window.adsk._sent.some((m) => m.action === 'add_selection')`, tag + ': add_selection sent');
   await evalJs(`window.fusionJavaScriptHandler.handle('selection_data', ${JSON.stringify(JSON.stringify(PAYLOAD))})`);
   await waitFor(`/^Added Body1/.test(document.getElementById('prepare-notice').textContent)`, tag + ': the selection notice');
+  assert.strictEqual(await evalJs(roughDepth), null, `${tag}: TASK 1078: the relief comes in in no Roughing`);
+  await addOnReliefLive({ evalJs, waitFor, clickEl: press }, 'roughing', null, { src: './src' }); // TASK 1078: its Roughing added as the user does (the panel serves its modules at ./src)
   await waitFor(pathsDone, tag + ': the Roughing generated', 120000);
 
   // T2: the first add made ONE EMPTY Stock, from the part, listed in the Operations list

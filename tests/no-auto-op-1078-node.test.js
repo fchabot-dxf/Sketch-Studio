@@ -11,6 +11,7 @@
 //  4. BUG-720 (advisor ruling, task 1078): a RE-SLICE (the STL card's Up) KEEPS the part's operations: a user Roughing (its step depth set) + a Contour on an STL
 //     part, Up -Z: both still there, the same ids and settings, holding the new part; their paths are the new levels' (byte for byte against the same two
 //     operations added on a part opened and turned -Z first). Before 1078 the re-slice dropped the Contour and reset the Roughing to a fresh automatic one.
+//  Prepare's height map of a relief shows as soon as it comes in (advisor ruling, task 1078: read from the part's levels, not from the operations' records).
 //  5. A design SAVED with an automatic Roughing (before 1078) keeps it: opened again, its operations are the saved ones, byte for byte.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -63,6 +64,7 @@ try {
   const svg = () => { forgetPaths(); return shaperSvgOf(st, planEntries()); };
   const partKey = (kind) => getSelections().filter((e) => e.kind === kind).pop().cutKeys[0];
   const cutOps = () => storeOps().filter((op) => op.type !== 'stock');
+  const maps = () => app.document.querySelectorAll('#prepare-heightmap-group image.sk-heightmap').length; // Prepare's height maps (TASK 792)
   // the user's Roughing (+ Contour) vs today's automatic Roughing (+ the user's Contour) on the part `key`, from the store as the import left it
   const compare = (key, depth, what, join = true) => {
     const before = captureStore();
@@ -92,7 +94,10 @@ try {
     const key = partKey('stl');
     eq(regionOf(key).levels.length, n, `Open STL: the part (its region) keeps its ${n} levels`);
     eq(notice(), `Added small.stl: a relief, ${n} levels`, 'the notice names no operation');
+    eq(maps(), 1, 'Open STL: Prepare shows the part height map at once (advisor ruling: read from the part, in no operation)');
     const r = compare(key, 12, 'Open STL');
+    add(key, 'roughing');
+    eq(maps(), 1, 'Open STL: the same one height map with its Roughing added');
     fs.writeFileSync(`${EVIDENCE}/open-user-roughing.svg`, r.userR);
   }
 
@@ -124,6 +129,7 @@ try {
     eq(storeOps().map((op) => op.type), ['stock'], 'Fusion relief: the Stock row only (TASK 898), no cut operation');
     const key = partKey('body');
     eq(regionOf(key).levels.length, BODY.regions[0].levels.length, 'Fusion relief: the part keeps its levels');
+    eq(maps(), 1, 'Fusion relief: Prepare shows its height map at once');
     const r = compare(key, BODY.regions[0].depthMm, 'Fusion relief');
     fs.writeFileSync(`${EVIDENCE}/fusion-user-roughing.svg`, r.userR);
 

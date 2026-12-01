@@ -2,10 +2,10 @@
 // The part (built here, tests/helpers/stl-mesh.js): a RELIEF, a dome (R 20 mm, 20 mm high) on a sloped skirt (R 20 -> 30 mm over the last 4 mm): its
 // levels change at every step (no flat shoulder, so the STL gives ONE region: the outline). `node tests/roughing-contour-792-live.test.js <file.stl>` runs the same steps on another STL (the owner's rose, local evidence only: its
 // numbers are printed, the relief's own counts are not asserted).
-//  TASK 807: an STL opens as a RELIEF: ONE Roughing (Terraces) on its work area, ready; the run also switches the Layout to Nested and reviews it
+//  TASK 807: an STL opens as a RELIEF (TASK 1078: in no operation; its ONE Roughing (Terraces) on its work area added from the toolbar); the run also switches the Layout to Nested and reviews it
 //  (screenshots <name>-nested-review-*.png) and prints the Operations count. `node tests/roughing-contour-792-live.test.js <file.stl> [name]`.
 //  TASK S3: a press on the outline shows no card (its row lit); the types are the operations toolbar's buttons (#op-type-<id>; on a phone one may be in its dropdown).
-//  DESKTOP 1280 x 800: the drawer's Open STL -> the part (already Roughing) -> TASK S2: the outline pressed: the type menu (Contour in it) -> the Roughing operation
+//  DESKTOP 1280 x 800: the drawer's Open STL -> the part (TASK 1078: its Roughing added from the toolbar) -> TASK S2: the outline pressed: the type menu (Contour in it) -> the Roughing operation
 //   opened (its list row, Edit): its card (Depth, Finish allowance 0, Step depth, bit) -> the bit 1/4 in -> OK -> the outline, Contour in the type menu: a NEW Contour
 //   operation, open: its card (its Depth, step 0.25, 1/8 in, ball nose) -> OK -> the Operations list (two operations under two bit headings, the Contour after the
 //   Roughing) -> the 3D Review (levels, zoomed top + angled screenshots); the time of each OK printed (TIMINGS roughingOk / contourOk)
@@ -22,6 +22,7 @@ import { touchGestures } from './helpers/touch-gestures.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 import * as M from './helpers/stl-mesh.js';
 import { openOpLive, okLive, previewLive } from './helpers/prepare-open-live.js'; // TASK S2: an operation is opened, changed, confirmed; TASK 817: its Preview
+import { addOnReliefLive } from './relief-op-1078.js'; // TASK 1078: a relief part's Roughing added as the user does
 import { REVIEW_BUILT } from './helpers/review-built.js'; // TASK 880: the 3D build is waited for through lastBuild (no build line on screen)
 import { pressExportAction } from './helpers/export-actions.js'; // TASK 880: the Export actions are the header's (the drawer's on a phone)
 
@@ -155,14 +156,16 @@ const timings = {};
 async function phase(what) {
   timings[what] = {};
   timings[what].open = await openStl(what);
-  assert.deepStrictEqual(await plan(), ['roughing'], what + ': the STL opens as ONE Roughing (TASK 807: a relief)');
-  // G: the HEIGHT MAP under the cut lines (always shown for a part with levels): one image, the first layer of the canvas, never taking a press
+  assert.deepStrictEqual(await plan(), [], what + ': TASK 1078: the STL (a relief, TASK 807) opens in no operation');
+  // G: the HEIGHT MAP under the cut lines (always shown for a part with levels; TASK 1078: read from the part, so shown in no operation): one image, the first layer of the canvas, never taking a press
   const hm = await evalJs(`(() => { const svg = document.getElementById('prepare-canvas'), g = svg.querySelector('#prepare-heightmap-group'), im = g && g.querySelector('image');
     const kids = [...svg.children].map((c) => c.id || c.tagName); return { images: g ? g.querySelectorAll('image').length : 0, under: kids.indexOf('prepare-heightmap-group') < kids.indexOf('prepare-world-group') && kids.indexOf('prepare-heightmap-group') < kids.indexOf('prepare-cut-group'),
       png: !!im && im.getAttribute('href').startsWith('data:image/png;base64,'), pe: im && im.getAttribute('pointer-events') }; })()`);
   console.log(`${what}: height map ${JSON.stringify(hm)}`);
   assert.deepStrictEqual(hm, { images: 1, under: true, png: true, pe: 'none' }, what + ': the height map: one PNG under the edges and the cut layers, no pointer events');
   await waitFor(`document.getElementById('prepare-notice').hidden`, what + ': the import notice gone', 10000); // (it covers the canvas on a phone)
+  await addOnReliefLive(t, 'roughing'); // TASK 1078: its Roughing added as the user does
+  assert.deepStrictEqual(await plan(), ['roughing'], what + ': ONE Roughing (the user’s)');
   await shot(`${what}-heightmap.png`, '#prepare-canvas');
   // TASK S2 (docs/OPERATIONS-MODEL.md 9.1-9.3): a press on the outline only SELECTS it; TASK S3: no card, the types are the operations toolbar's buttons (every type, the Contour one of them)
   await pressOutline();

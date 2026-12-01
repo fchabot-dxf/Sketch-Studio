@@ -19,6 +19,7 @@ import { exportShaperSVG } from '#core/shaper-export.js';
 import { steppedTerraces, stepDeviation, terraceOptions, STEP_RESOLUTION, resolutionLevel } from '#core/stepped-cut.js';
 import { planEntries, planReliefItems, planSteppedNotes, lastAdaptiveSteps, lastStepDeviation } from '../apps/shaper/src/cut-plan.js';
 import { importFusionSelection, slopeFromRegion } from '../apps/shaper/src/fusion-import.js';
+import { fileImportedOps } from './fusion-op-1086.js'; // TASK 1086: a Fusion selection comes in with no operation
 import { exportEncoding, CUT_TYPES } from '../apps/shaper/src/shaper.js';
 import { V2_PLAN, storedRecords } from './helpers/plan-v2.js'; // TASK S1: the test's v2 document of the plan, loaded through applyShaperDoc
 import { clickOpen, editStep } from './helpers/prepare-open.js'; // TASK S2: an operation is opened to edit it
@@ -150,7 +151,7 @@ const mmStr = (ds) => ds.map((d) => d.toFixed(3) + ' mm');
     app.modes.showMode('prepare');
     const h = harness(app);
     // a vertical pocket (08: spline walls, no slope): no stepped type, so no checkbox either
-    importFusionSelection(payload('08-spline'), { controller: app.controller, prepare: app.prepare });
+    importFusionSelection(payload('08-spline'), { controller: app.controller, prepare: app.prepare }); fileImportedOps(app.state); // TASK 1086: the operations the import filed before (tests/fusion-op-1086.js)
     h.clickAt(60, -40);
     eq(h.menu().filter((id) => id.startsWith('stepped')), [], 'a vertical pocket offers no stepped type');
     eq(CUT_TYPES.filter((t) => t.slopeKind).length, 0, 'no stepped type is declared (TASK 792: Roughing replaced them)');
@@ -159,7 +160,7 @@ const mmStr = (ds) => ds.map((d) => d.toFixed(3) + ' mm');
 
     // the R3 floor fillet (03), Stepped pocket: OFF by default = 716
     V2_PLAN.clear();
-    importFusionSelection(payload('03-pocket-floor-fillet'), { controller: app.controller, prepare: app.prepare });
+    importFusionSelection(payload('03-pocket-floor-fillet'), { controller: app.controller, prepare: app.prepare }); fileImportedOps(app.state); // TASK 1086: the operations the import filed before (tests/fusion-op-1086.js)
     const [pk] = recAt('pocket');
     h.clickAt(60, -40);
     h.pick('roughing');
@@ -234,7 +235,7 @@ const mmStr = (ds) => ds.map((d) => d.toFixed(3) + ' mm');
 
     // the last value is the next stepped cut's default: the countersunk hole (06), Stepped inside
     h.pressEl('.cut-row[data-row="stepDeviation"] .cut-preset[data-value="0.1"]');
-    importFusionSelection(payload('06-countersink'), { controller: app.controller, prepare: app.prepare });
+    importFusionSelection(payload('06-countersink'), { controller: app.controller, prepare: app.prepare }); fileImportedOps(app.state); // TASK 1086: the operations the import filed before (tests/fusion-op-1086.js)
     h.clickAt(60, -40);
     h.pick('roughing');
     const [hk, hr] = recAt('roughing');
@@ -263,7 +264,7 @@ const mmStr = (ds) => ds.map((d) => d.toFixed(3) + ' mm');
     try {
       app.modes.showMode('prepare');
       const h = harness(app);
-      importFusionSelection(payload('03-pocket-floor-fillet'), { controller: app.controller, prepare: app.prepare });
+      importFusionSelection(payload('03-pocket-floor-fillet'), { controller: app.controller, prepare: app.prepare }); fileImportedOps(app.state); // TASK 1086: the operations the import filed before (tests/fusion-op-1086.js)
       h.clickAt(60, -40);
       h.pick('roughing');
       h.check(true);

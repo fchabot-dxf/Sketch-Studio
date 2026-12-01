@@ -33,13 +33,16 @@ export function setStock(next) {
  * form with ITS thickness (F1); no Stock = the bounds form with the declared record's. A Stock's thickness 'model' = the parts' (cut-plan.js recordOf).
  * Returns { stock, board }: `stock` is what buildRelief takes (with `profile` for the loop form); `board` = { kind: 'profile' | 'bounds', key (the Stock's shape or
  * null), thickness (base mm, the one the board has), thicknessFrom: 'typed' (set on the Stock) | 'model' (the parts') | 'default' (the declared record's) }.
+ * TASK 1086: a Fusion selection's design with no Stock operation resolves to its SELECTION BOARD (cut-plan.js selectionBoard): the bounds form, or (add-in SA-42) its
+ * declared outline as the profile (kind 'profile', key null), its thickness from the parts, + `board.topOffsetMm` when the selection declares one. THE one call that
+ * gives a design's board outline + thickness: resolveStock(state) (`stock.profile.outer` or, the bounds form, #core relief-model buildRelief's stockBox).
  */
 export function resolveStock(state) {
   const base = getStock();
   const sp = planStock(state);
   const set = sp && sp.thickness != null;
   const thickness = set ? sp.thickness : base.thickness;
-  const board = { kind: sp && sp.profile ? 'profile' : 'bounds', key: sp ? sp.key : null, thickness, thicknessFrom: !set ? 'default' : sp.model ? 'model' : 'typed' };
+  const board = { kind: sp && sp.profile ? 'profile' : 'bounds', key: sp ? sp.key : null, thickness, thicknessFrom: !set ? 'default' : sp.model ? 'model' : 'typed', ...(sp && sp.topOffsetMm != null ? { topOffsetMm: sp.topOffsetMm } : {}) }; // TASK 1086: + the selection board's top offset (add-in SA-42), when it declares one
   if (!sp) return { stock: base, board };
   const profile = sp.profile ? { profile: { outer: sp.profile.outer, holes: sp.profile.holes, sig: sp.profile.sig } } : {};
   return { stock: { ...base, thickness, ...profile }, board };

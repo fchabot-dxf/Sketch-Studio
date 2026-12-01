@@ -10,6 +10,7 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
 import { launchBrowser, sleep } from './helpers/cdp-browser.js';
+import { fileImportedOpsLive } from './fusion-op-1086.js'; // TASK 1086
 import { resetBufferLive } from './helpers/reset-buffer.js';
 import { clickOpenLive, stepLive } from './helpers/prepare-open-live.js'; // TASK S2: an operation is opened, changed, confirmed
 
@@ -78,6 +79,7 @@ try {
   await waitFor(`!!window.fusionJavaScriptHandler && !!document.getElementById('btn-fusion-add-selection')`, 'the Fusion Prepare bar');
   await evalJs(`(() => { localStorage.removeItem('sketch-studio-settings'); return import('/packages/core/settings-manager.js').then((m) => { m.default.set('DOC_UNIT', 'mm'); m.default.set('LENGTH_PRECISION', null); m.default.set('ANGLE_PRECISION', null); }); })()`);
   await evalJs(`window.fusionJavaScriptHandler.handle('selection_data', ${JSON.stringify(fixture('02-drafted-pocket'))})`);
+  await fileImportedOpsLive(evalJs); // TASK 1086: a Fusion selection comes in with no operation: the ones the import filed before (tests/fusion-op-1086.js)
   await waitFor(`/Body1: 2 regions/.test(document.getElementById('prepare-notice').textContent)`, 'the drafted pocket imported');
   await clickEl('.sk-header-tab[data-tab="prepare"]');
   await waitFor(`!document.getElementById('view-prepare').hidden`, 'the prepare stage');
@@ -226,6 +228,7 @@ try {
   await waitForApp('design-canvas');
   await waitFor(`!!window.fusionJavaScriptHandler`, 'the Fusion bar');
   await evalJs(`window.fusionJavaScriptHandler.handle('selection_data', ${JSON.stringify(fixture('02-drafted-pocket'))})`);
+  await fileImportedOpsLive(evalJs); // TASK 1086: a Fusion selection comes in with no operation: the ones the import filed before (tests/fusion-op-1086.js)
   await waitFor(`/Body1: 2 regions/.test(document.getElementById('prepare-notice').textContent)`, 'imported');
   await clickEl('.sk-header-tab[data-tab="prepare"]');
   await clickWorld(60, -40);

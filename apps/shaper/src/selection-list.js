@@ -96,6 +96,7 @@ function sane(e) {
     ...(typeof e.contentSig === 'string' && e.contentSig ? { contentSig: e.contentSig } : {}),
     ...(e.frame && typeof e.frame === 'object' && !Array.isArray(e.frame) ? { frame: clone(e.frame) } : {}),
     ...(e.frames && typeof e.frames === 'object' && !Array.isArray(e.frames) && Object.keys(e.frames).length ? { frames: clone(e.frames) } : {}),
+    ...(e.board && typeof e.board === 'object' && !Array.isArray(e.board) ? { board: clone(e.board) } : {}), // TASK 1086: the board its payload's stock declares
   };
 }
 

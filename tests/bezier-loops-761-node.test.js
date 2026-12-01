@@ -34,6 +34,7 @@ import { shaperSvgOf } from '../apps/shaper/src/export-payload.js';
 import { planEntries, planReliefItems, reconcileStore, cutPlanNotice } from '../apps/shaper/src/cut-plan.js';
 import { opKeyOf, describeOperations } from '../apps/shaper/src/operations.js';
 import { importFusionSelection } from '../apps/shaper/src/fusion-import.js';
+import { fileImportedOps } from './fusion-op-1086.js'; // TASK 1086: a Fusion selection comes in with no operation
 import { captureShaperDoc, applyShaperDoc } from '../apps/shaper/src/shaper-doc.js';
 import { exportEncoding } from '../apps/shaper/src/shaper.js';
 import { open, createProfile, createNamedDesign } from './helpers/node-app.js';
@@ -115,7 +116,7 @@ for (const d of docs) digest[d.name] = { bezier: hasBezier(d.st), ...digestOf(d.
     app.modes.showMode('prepare');
     for (const f of ['real-solid-plate-711.json', ...fs.readdirSync(fx('sa7-slope')).map((x) => 'sa7-slope/' + x)]) {
       V2_PLAN.clear(); V2_PLAN.setOrder([]);
-      importFusionSelection(fs.readFileSync(fx(f), 'utf8'), { controller: app.controller, prepare: app.prepare });
+      importFusionSelection(fs.readFileSync(fx(f), 'utf8'), { controller: app.controller, prepare: app.prepare }); fileImportedOps(app.state); // TASK 1086: the operations the import filed before (tests/fusion-op-1086.js)
       const st = app.state;
       const relief = planReliefItems(st).map((i) => [i.key, i.sig, i.cutType, i.cutDepth, i.footprints]);
       digest['fusion/' + f] = { bezier: hasBezier(st), ...digestOf(st), plan: hash([...V2_PLAN]), download: hash(pageBefore879(shaperSvgOf(st, planEntries()), st)), relief: hash(relief) };

@@ -6,6 +6,7 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
 import { launchBrowser } from './helpers/cdp-browser.js';
+import { fileImportedOpsLive } from './fusion-op-1086.js'; // TASK 1086
 import { makeGoStage } from './helpers/go-stage.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 
@@ -136,6 +137,7 @@ async function run({ width, height, tag }) {
     await waitFor(`document.getElementById('btn-fusion-add-selection') && !document.getElementById('btn-fusion-add-selection').disabled`, 'fusion host ready');
 
     await pushSelection(INITIAL);
+    await fileImportedOpsLive(evalJs); // TASK 1086: a Fusion selection comes in with no operation: the ones the import filed before (tests/fusion-op-1086.js); the assign below sets one of them
     await goStage('prepare');
     await openOpsSheet();
 

@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { launchBrowser, sleep } from './helpers/cdp-browser.js';
+import { fileImportedOpsLive } from './fusion-op-1086.js'; // TASK 1086
 import { touchGestures } from './helpers/touch-gestures.js';
 import { clickOpenLive, stepLive } from './helpers/prepare-open-live.js'; // TASK S2: an operation is opened, changed, confirmed
 import { pressExportAction } from './helpers/export-actions.js'; // TASK 880: the Export actions are the header's (the drawer's on a phone)
@@ -115,6 +116,10 @@ try {
   // 1. the real solid: 4 pockets at 4 / 6 / 8 / 10 mm
   await evalJs(`window.fusionJavaScriptHandler.handle('selection_data', ${JSON.stringify(fixture('real-solid-plate-711'))})`);
   await waitFor(`/8 regions/.test(document.getElementById('prepare-notice').textContent)`, 'the real solid imported');
+  // TASK 1086: its operations then added in Prepare (the ones the import filed before: tests/fusion-op-1086.js), back to the Export step (its 2D view kept)
+  await fileImportedOpsLive(evalJs); // TASK 1086: a Fusion selection comes in with no operation: the ones the import filed before (tests/fusion-op-1086.js)
+  await openStage('prepare');
+  await openStage('review');
   await waitFor(`document.querySelectorAll('#review-2d-canvas .rv2d-doc *').length > 0`, 'the 2D view rebuilt');
   const solid = await pocketLooks();
   console.log('real solid, looks: ' + JSON.stringify(solid));
@@ -142,6 +147,7 @@ try {
   // 2. the R3 floor fillet as a Stepped pocket: Coarse, then Fine
   await openStage('prepare');
   await evalJs(`window.fusionJavaScriptHandler.handle('selection_data', ${JSON.stringify(fixture('sa7-slope/03-pocket-floor-fillet'))})`);
+  await fileImportedOpsLive(evalJs); // TASK 1086: a Fusion selection comes in with no operation: the ones the import filed before (tests/fusion-op-1086.js)
   await waitFor(`/Body1: 2 regions/.test(document.getElementById('prepare-notice').textContent)`, 'R3 imported');
   await clickWorld(60, -40);
   await setPlan('roughing');
@@ -189,6 +195,7 @@ try {
   };
   await openStage('prepare');
   await evalJs(`window.fusionJavaScriptHandler.handle('selection_data', ${JSON.stringify(fixture('sa7-slope/x2-outline-chamfer-top-bottom'))})`);
+  await fileImportedOpsLive(evalJs); // TASK 1086: a Fusion selection comes in with no operation: the ones the import filed before (tests/fusion-op-1086.js)
   await waitFor(`/Replaced with Body1: 1 region/.test(document.getElementById('prepare-notice').textContent)`, 'x2 imported');
   await clickWorld(60, -40);
   await setPlan('roughing');
@@ -210,6 +217,7 @@ try {
 
   await openStage('prepare');
   await evalJs(`window.fusionJavaScriptHandler.handle('selection_data', ${JSON.stringify(fixture('sa7-slope/06-countersink'))})`);
+  await fileImportedOpsLive(evalJs); // TASK 1086: a Fusion selection comes in with no operation: the ones the import filed before (tests/fusion-op-1086.js)
   await waitFor(`/Replaced with Body1: 2 regions/.test(document.getElementById('prepare-notice').textContent)`, '06 imported');
   await clickWorld(60, -40);
   await setPlan('roughing');

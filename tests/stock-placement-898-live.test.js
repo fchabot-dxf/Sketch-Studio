@@ -1,8 +1,8 @@
 // tests/stock-placement-898-live.test.js — TASK 898 = STOCK step T2 + the sculpted part's placement, in the BUILT Fusion panel (scripts/build-site.cjs shaper-fusion),
 // served the way the add-in serves it (its own static server on 127.0.0.1), in headless Edge with the fake Fusion bridge of fusion-panel-881-live (a window.adsk
 // stub before load, the add-in's answers through window.fusionJavaScriptHandler). Desktop (1280 x 800) then a phone (390 x 844, touch), each from an empty page:
-//   pong -> Add selection -> selection_data (the add-in's own SA-35 body relief, tests/fixtures/fusion-body-relief-887.json: a 12 mm dome) -> the Operations list
-//   shows the Stock row (EMPTY, its thickness from the part: 12 mm) -> its card: Thickness 20 mm typed, "Sculpted parts sit on" Floor (the default) -> Export: the
+//   pong -> Add selection -> selection_data (the add-in's own SA-35 body relief, tests/fixtures/fusion-body-relief-887.json: a 12 mm dome) -> TASK 1086: no Stock row
+//   (the selection board: 12 mm); the toolbar's Stock -> the Operations list shows the Stock row (EMPTY, its thickness from the part: 12 mm) -> its card: Thickness 20 mm typed, "Sculpted parts sit on" Floor (the default) -> Export: the
 //   3D board built (the Roughing to 20 mm: the part on the stock's floor) -> Prepare, the Stock's card: Top -> Export: another build (the Roughing to 12 mm: the
 //   part's top at the stock's top, as before 898).
 // Screenshots (legible) to .evidence/898/: the Operations list with the Stock row, the Stock card, the two 3D builds (desktop and phone).
@@ -17,6 +17,7 @@ import { createRequire } from 'node:module';
 import { launchBrowser, sleep } from './helpers/cdp-browser.js';
 import { touchGestures } from './helpers/touch-gestures.js';
 import { addOnReliefLive } from './relief-op-1078.js'; // TASK 1078: a relief part's Roughing added as the user does
+import { typeLive } from './helpers/prepare-open-live.js'; // TASK 1086: the operations toolbar's Stock
 
 const require = createRequire(import.meta.url);
 const { buildFusionPanel, PANEL_MIME } = require('../scripts/build-site.cjs');
@@ -129,9 +130,16 @@ async function phase(tag, { width, height, mobile }) {
   await addOnReliefLive({ evalJs, waitFor, clickEl: press }, 'roughing', null, { src: './src' }); // TASK 1078: its Roughing added as the user does (the panel serves its modules at ./src)
   await waitFor(pathsDone, tag + ': the Roughing generated', 120000);
 
-  // T2: the first add made ONE EMPTY Stock, from the part, listed in the Operations list
+  // TASK 1086 (owner ruling 2026-12-01): the add makes NO Stock row: the board is the SELECTION BOARD (the part's 12 mm, Floor), the Roughing to 12 mm
+  assert.strictEqual(await evalJs(stockOp), null, `${tag}: no Stock operation comes in (the selection board)`);
+  assert.strictEqual(await evalJs(roughDepth), 12, `${tag}: the Roughing to the part's 12 mm (the selection board = the part)`);
+  // the user adds the Stock: the operations toolbar's Stock, nothing selected: a NEW EMPTY Stock, open, proposing the selection board (From model), OK
+  await evalJs(`window.__prepareView.setSelection([])`);
+  await typeLive({ evalJs, waitFor, clickEl: press }, 'stock');
+  await waitFor(`(() => { const op = window.__prepareView.activeOp(); return !!op && op.type === 'stock'; })()`, `${tag}: the new Stock, open`);
+  await okCard();
   const s0 = await evalJs(stockOp);
-  assert.deepStrictEqual([s0 && s0.geometry, s0 && s0.cutDepth], [0, 'model'], `${tag}: ONE EMPTY Stock operation, its thickness from the part: ${JSON.stringify(s0)}`);
+  assert.deepStrictEqual([s0 && s0.geometry, s0 && s0.cutDepth], [0, 'model'], `${tag}: ONE EMPTY Stock operation, its thickness proposed from the part (the selection board): ${JSON.stringify(s0)}`);
   await opsOpen();
   const rows = await evalJs(`[...document.querySelectorAll('#prepare-ops .ops-row')].map((r) => ({ id: r.dataset.id, num: r.querySelector('.ops-num').textContent, text: r.querySelector('.ops-name').textContent }))`);
   assert.ok(rows.some((r) => r.id === s0.id && /Stock/.test(r.text)), `${tag}: the Operations list shows the Stock row: ${JSON.stringify(rows)}`);

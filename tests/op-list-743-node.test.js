@@ -25,6 +25,7 @@ import { shaperSvgOf, shaperPreviewOf } from '../apps/shaper/src/export-payload.
 import { parseShaperSvg, previewItems, previewRows } from '../apps/shaper/src/export-preview.js';
 import { captureShaperDoc } from '../apps/shaper/src/shaper-doc.js';
 import { importFusionSelection } from '../apps/shaper/src/fusion-import.js';
+import { fileImportedOps } from './fusion-op-1086.js'; // TASK 1086: a Fusion selection comes in with no operation
 import { V2_PLAN } from './helpers/plan-v2.js'; // TASK S1: the test's v2 document of the plan, loaded through applyShaperDoc
 import { reorderOps, storeOps } from '../apps/shaper/src/operations-store.js';
 const storedIds = () => storeOps().map((o) => o.id); // TASK S1: the list order IS the stored operations' order
@@ -176,7 +177,7 @@ V2_PLAN.clear(); V2_PLAN.setOrder([]);
   const app = await open({ host: 'shaper' });
   try {
     app.modes.showMode('prepare');
-    importFusionSelection(fs.readFileSync(new URL('./fixtures/sa7-slope/03-pocket-floor-fillet.json', import.meta.url), 'utf8'), { controller: app.controller, prepare: app.prepare });
+    importFusionSelection(fs.readFileSync(new URL('./fixtures/sa7-slope/03-pocket-floor-fillet.json', import.meta.url), 'utf8'), { controller: app.controller, prepare: app.prepare }); fileImportedOps(app.state); // TASK 1086: the operations the import filed before (tests/fusion-op-1086.js)
     const [pk, r] = [...V2_PLAN.entries()].find(([, x]) => x.cutType === 'pocket');
     V2_PLAN.set(pk, { ...r, cutType: 'roughing', stepDepth: 1, adaptiveSteps: true, stepDeviation: 0.5 });
     const ops = describeOperations(app.state, planEntries());
@@ -187,7 +188,7 @@ V2_PLAN.clear(); V2_PLAN.setOrder([]);
     eq(ops.map((o) => o.cutType), ['roughing', 'exterior'], 'the stepped pocket before the outside');
     checkFiles('R3 floor fillet, Stepped pocket adaptive Coarse', app.state, app.document);
     V2_PLAN.clear();
-    importFusionSelection(fs.readFileSync(new URL('./fixtures/real-solid-plate-711.json', import.meta.url), 'utf8'), { controller: app.controller, prepare: app.prepare });
+    importFusionSelection(fs.readFileSync(new URL('./fixtures/real-solid-plate-711.json', import.meta.url), 'utf8'), { controller: app.controller, prepare: app.prepare }); fileImportedOps(app.state); // TASK 1086: the operations the import filed before (tests/fusion-op-1086.js)
     checkFiles('real Fusion solid (711)', app.state, app.document);
   } finally { V2_PLAN.clear(); await app.close(); }
 }

@@ -19,6 +19,7 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
 import { launchBrowser, sleep, sendRealKey } from './helpers/cdp-browser.js';
+import { fileImportedOpsLive } from './fusion-op-1086.js'; // TASK 1086
 import { touchGestures } from './helpers/touch-gestures.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 import { pageLoginPlaces } from './shaperhub-login-scan.js'; // TASK 886: the page scan, shared with shaperhub-remember-886-live
@@ -280,6 +281,7 @@ try {
   const planFusion = async (label) => {
     await openStage('prepare');
     await evalJs(`window.fusionJavaScriptHandler.handle('selection_data', ${JSON.stringify(fixture('sa7-slope/06-countersink'))})`);
+    await fileImportedOpsLive(evalJs); // TASK 1086: a Fusion selection comes in with no operation: the ones the import filed before (tests/fusion-op-1086.js)
     await waitFor(`/Body1: 2 regions/.test(document.getElementById('prepare-notice').textContent)`, label + ': the Fusion selection imported');
     await clickWorld(60, -40);
     await selected(label);

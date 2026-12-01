@@ -21,6 +21,7 @@ import {
   createFusionToolpathsSync,
 } from '../apps/shaper/src/fusion-toolpaths.js';
 import { importFusionSelection } from '../apps/shaper/src/fusion-import.js';
+import { fileImportedOps } from './fusion-op-1086.js'; // TASK 1086: a Fusion selection comes in with no operation
 import { getSelections } from '../apps/shaper/src/selection-list.js';
 import { removeSelection, clearSelections } from '../apps/shaper/src/selection-edit.js';
 import { storeOps, setOpsOn } from '../apps/shaper/src/operations-store.js';
@@ -126,6 +127,7 @@ try {
   app.modes.showMode('prepare');
   const res = importFusionSelection(payload, { controller: app.controller, prepare: app.prepare });
   ok(res.ok && res.imported > 0, 'selection imported');
+  fileImportedOps(app.state, res.cutKeys); app.prepare.afterRestore(); // TASK 1086 (+ Prepare drawn again with them: its list rows): a Fusion selection comes in with no operation: the ones the import filed before (tests/fusion-op-1086.js)
   sync.notify();
   ok(spinStates[0] === true && sync.isPending(), 'spinner shown immediately before debounce');
   eq(sent.length, 0, 'nothing sent before debounce');

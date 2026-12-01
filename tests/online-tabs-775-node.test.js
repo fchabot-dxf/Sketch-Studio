@@ -183,7 +183,8 @@ const XY = (a) => a.map(([x, y]) => ({ x, y }));
   for (const [name, sets] of Object.entries(base)) for (const [set, facets] of Object.entries(sets)) {
     if (changed804.has(set) || changed804b.has(set)) continue;
     if (changed822(name, set)) { ok(now[name][set].download !== facets.download, `${name} ${set}: its refused tabs are placed now (TASK 822)`); n++; continue; }
-    if (stockRow898(name, set)) { const { ops: o1, ...r1 } = now[name][set], { ops: o2, ...r2 } = facets; eq(r1, r2, `${name} ${set}: download, preview copy and 3D footprints identical to origin/main 5e79336`); ok(o1 !== o2, `${name} ${set}: its Operations list has the selection's Stock row (TASK 898)`); stockRows++; n += 4; continue; }
+    // TASK 1086 (owner ruling 2026-12-01): no automatic Stock OPERATION any more (the selection's board is no row): the Operations list is identical again too
+    if (stockRow898(name, set)) { eq(now[name][set], facets, `${name} ${set}: download, preview copy, operations (TASK 1086: no Stock row) and 3D footprints identical to origin/main 5e79336`); stockRows++; n += 4; continue; }
     if (GUIDE_DEPTH_WORDS_825.has(name)) { const { ops: o1, ...r1 } = now[name][set], { ops: o2, ...r2 } = facets; eq(r1, r2, `${name} ${set}: download, preview copy and 3D footprints identical to origin/main 5e79336`); guideWordsDiffer ||= o1 !== o2; n += 4; continue; }
     eq(now[name][set], facets, `${name} ${set}: download, preview copy, operations and 3D footprints identical to origin/main 5e79336 (TASK 786: the downloads to the 786 exporter)`); n += Object.keys(facets).length;
   }

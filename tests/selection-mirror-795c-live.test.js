@@ -5,6 +5,7 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
 import { launchBrowser } from './helpers/cdp-browser.js';
+import { fileImportedOpsLive } from './fusion-op-1086.js'; // TASK 1086
 import { makeGoStage } from './helpers/go-stage.js';
 
 const EVIDENCE_DIR = path.resolve('.evidence/795c');
@@ -102,6 +103,7 @@ async function run({ width, height }) {
 
     // 1. Send SA-15 payload with 2 summary.items rows.
     await pushSelection(INITIAL);
+    await fileImportedOpsLive(evalJs); // TASK 1086: a Fusion selection comes in with no operation: the ones the import filed before (tests/fusion-op-1086.js); the updates below keep them
     await waitFor(`document.querySelectorAll('#shaper-fusion-selections .shaper-fusion-sel').length === 2`, '2 summary.items rows rendered');
     assert.deepStrictEqual(await rowsInfo(), [
       { id: 'sel-sa15-live', group: 'face', text: 'Tray · 2 faces' },
@@ -161,13 +163,13 @@ async function run({ width, height }) {
     await goStage('review');
     // TASK 898: the declared record is the card's (the selection left it as it was); the board is 12 mm from the part (the Stock row, 'model') before and after
     const record0 = await stockVal();
-    assert.deepStrictEqual(await boardVal(), { board: 12, stockRows: ['model'] }, `[${label}] the board: 12 mm from the part (the selection's Stock row)`);
+    assert.deepStrictEqual(await boardVal(), { board: 12, stockRows: [] }, `[${label}] the board: 12 mm from the part (TASK 1086: the selection board, no Stock row)`);
     await evalJs(`(() => { const el = document.getElementById('review-stock-thickness'); el.value = '25 mm'; el.dispatchEvent(new Event('change', { bubbles: true })); })()`);
     assert.strictEqual(await stockVal(), 25, `[${label}] stock changed to 25 mm`);
     await goStage('prepare');
     await click('#btn-undo');
     assert.strictEqual(await stockVal(), record0, `[${label}] Undo reverted the stock thickness (the record) to ${record0} mm`);
-    assert.deepStrictEqual(await boardVal(), { board: 12, stockRows: ['model'] }, `[${label}] after the Undo the board is still 12 mm from the part (the Stock row kept)`);
+    assert.deepStrictEqual(await boardVal(), { board: 12, stockRows: [] }, `[${label}] after the Undo the board is still 12 mm from the part (TASK 1086: the selection board)`);
     assert.strictEqual((await rowsInfo()).length, 2, `[${label}] earlier selection remained intact after undoing stock edit`);
 
     console.log(`[${label}] ok`);

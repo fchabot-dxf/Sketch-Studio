@@ -12,6 +12,7 @@ import { findLoops } from '#core/loop-finder.js';
 import { loopPolygon } from '#core/loop-geometry.js';
 import { planEntries } from '../apps/shaper/src/cut-plan.js';
 import { importFusionSelection } from '../apps/shaper/src/fusion-import.js';
+import { fileImportedOps } from './fusion-op-1086.js'; // TASK 1086: a Fusion selection comes in with no operation
 import { exportEncoding } from '../apps/shaper/src/shaper.js';
 import { shaperSvgOf } from '../apps/shaper/src/export-payload.js';
 import { parseShaperSvg, previewItems, pocketShades, outsideStepShades } from '../apps/shaper/src/export-preview.js';
@@ -34,7 +35,7 @@ const app = await open({ host: 'shaper' });
 try {
   app.modes.showMode('prepare');
   V2_PLAN.clear();
-  importFusionSelection(fs.readFileSync(new URL('./fixtures/real-solid-plate-711.json', import.meta.url), 'utf8'), { controller: app.controller, prepare: app.prepare });
+  importFusionSelection(fs.readFileSync(new URL('./fixtures/real-solid-plate-711.json', import.meta.url), 'utf8'), { controller: app.controller, prepare: app.prepare }); fileImportedOps(app.state); // TASK 1086: the operations the import filed before (tests/fusion-op-1086.js)
   {
     const download = shaperSvgOf(app.state, planEntries());
     eq(download, plainExport(app.state), 'real solid: the downloaded file is byte-identical to the exporter output before 719');
@@ -50,7 +51,7 @@ try {
     ok(!shades.has('19.000 mm'), 'outside / inside depths get no shade');
   }
   V2_PLAN.clear();
-  importFusionSelection(fs.readFileSync(new URL('./fixtures/sa7-slope/03-pocket-floor-fillet.json', import.meta.url), 'utf8'), { controller: app.controller, prepare: app.prepare });
+  importFusionSelection(fs.readFileSync(new URL('./fixtures/sa7-slope/03-pocket-floor-fillet.json', import.meta.url), 'utf8'), { controller: app.controller, prepare: app.prepare }); fileImportedOps(app.state); // TASK 1086: the operations the import filed before (tests/fusion-op-1086.js)
   {
     const [pk, rec] = [...V2_PLAN.entries()].find(([, r]) => r.cutType === 'pocket');
     V2_PLAN.set(pk, { ...rec, cutType: 'roughing', stepDepth: 1, adaptiveSteps: true, stepDeviation: 0.5 });
@@ -70,7 +71,7 @@ try {
   }
   // a stepped OUTSIDE (x2 outline, Step depth 1 mm): download byte-identical; the terraces' shades run 25% (shallowest) .. 0% (deepest); a plain outside gets none
   V2_PLAN.clear();
-  importFusionSelection(fs.readFileSync(new URL('./fixtures/sa7-slope/x2-outline-chamfer-top-bottom.json', import.meta.url), 'utf8'), { controller: app.controller, prepare: app.prepare });
+  importFusionSelection(fs.readFileSync(new URL('./fixtures/sa7-slope/x2-outline-chamfer-top-bottom.json', import.meta.url), 'utf8'), { controller: app.controller, prepare: app.prepare }); fileImportedOps(app.state); // TASK 1086: the operations the import filed before (tests/fusion-op-1086.js)
   {
     const [pk, rec] = [...V2_PLAN.entries()][0];
     V2_PLAN.set(pk, { ...rec, cutType: 'roughing', stepDepth: 1 });

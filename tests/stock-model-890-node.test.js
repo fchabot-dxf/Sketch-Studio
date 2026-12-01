@@ -51,13 +51,18 @@ V2_PLAN.use(st); V2_PLAN.clear(); setSelections([]);
 setStock({ ...DEFAULT_STOCK, thickness: RECORD });
 V2_PLAN.set(keyC, { cutType: 'pocket', cutDepth: 5, toolDia: 3.175, cutOffset: 0 });
 
-// row 3: no Stock op: the bounds + margin, the declared record's thickness, whatever the parts are
+// row 3: no Stock op: the bounds + margin, the declared record's thickness, when no part came in as a Fusion selection (none, or parts with no `board`: an STL's)
 {
   for (const parts of [[], PARTS]) {
     const r = resolveWith(parts);
-    eq(r.board, { kind: 'bounds', key: null, thickness: RECORD, thicknessFrom: 'default' }, `no Stock (${parts.length} parts): the record's thickness`);
+    eq(r.board, { kind: 'bounds', key: null, thickness: RECORD, thicknessFrom: 'default' }, `no Stock (${parts.length} parts, no Fusion selection): the record's thickness`);
     eq(r.stock, getStock(), 'no Stock: the stock IS the declared record (byte-identical to before)');
   }
+  // TASK 1086 (owner ruling 2026-12-01): parts from Fusion and no Stock op: the SELECTION BOARD (cut-plan.js selectionBoard), the board the automatic EMPTY Stock
+  // 'model' gave: the bounds form, the parts' largest thickness
+  const r = resolveWith(PARTS.map((p) => ({ ...p, board: {} }))); // as fusion-import.js keeps them (boardFromStock: {} for an older payload)
+  eq(r.board, { kind: 'bounds', key: null, thickness: 25, thicknessFrom: 'model' }, 'no Stock, Fusion parts: the selection board, the parts\' largest thickness (25)');
+  eq(r.stock, { ...getStock(), thickness: 25 }, 'no Stock, Fusion parts: the declared record at the parts\' thickness (as the automatic EMPTY Stock gave)');
 }
 
 // row 1: a Stock WITH a shape (the loop A): its profile, its thickness

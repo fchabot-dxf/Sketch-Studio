@@ -22,6 +22,7 @@ import { exportFileOf, shaperSvgOf, bitCentrePaths, simElements } from '../../ap
 import { parseShaperSvg, previewItems } from '../../apps/shaper/src/export-preview.js';
 import { buildTimeline, reliefSchedule } from '../../apps/shaper/src/cut-timeline.js';
 import { importFusionSelection } from '../../apps/shaper/src/fusion-import.js';
+import { fileImportedOps } from '../fusion-op-1086.js'; // TASK 1086
 import { addOnRelief } from '../relief-op-1078.js'; // TASK 1078: a relief part's operation added the user's way
 
 const BIT = 6.35, STEP = 1, ALLOWANCE = 0.5;          // the Roughing of every part: 1/4 in end mill, 1 mm step, 0.5 mm allowance
@@ -277,6 +278,7 @@ export async function runHunt({ title, parts, extras = false }) {
     if (extras) {
       V2_PLAN.clear();
       importFusionSelection(JSON.parse(fs.readFileSync(new URL('../fixtures/sa7-slope/x2-outline-chamfer-top-bottom.json', import.meta.url), 'utf8')), { controller: app.controller, prepare: app.prepare });
+      fileImportedOps(app.state); // TASK 1086: a Fusion selection comes in with no operation: the ones the import filed before (tests/fusion-op-1086.js)
       const [k] = [...V2_PLAN.entries()].find(([, r]) => r.slope);
       addContourV2(k);
       check('x2 slope contour (Sloped only): g labels number the file\'s levels', ...Object.values(labelsMatch(timelineOf().items)));

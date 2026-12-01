@@ -12,11 +12,11 @@ import { loopPolygon } from '#core/loop-geometry.js';
 import { makeProfile, directlyContainedLoops } from '#core/profile-model.js';
 import { newShapeId } from '#core/shape-id.js';
 import { fitToDrawing } from '#ui/input-handlers/pan-zoom.js';
-import { keyOf, fileShape, setRegionSource, setRegionFrame, ensureStock } from './cut-plan.js'; // TASK S1: the one writer; the imported cut type / depth of a region
+import { keyOf, fileShape, setRegionSource, setRegionFrame } from './cut-plan.js'; // TASK S1: the one writer; the imported cut type / depth of a region
 import { storeOps, regionKeys, applyStore, memberOf, opById, renameGeometry, regionOf, setRegion, setOpGeometry, takeSeq, deleteOp } from './operations-store.js'; // TASK S1: the operations + regions store
 import { CUT_TYPES, STOCK_TYPE_ID, defaultCutRecord } from './shaper.js';
-import { getStock, setStock, resolveStock, tallerNote } from './stock.js'; // TASK 898: a Fusion selection's Stock row, the taller note
-import { ringWalk, readLevels } from '#core/stepped-cut.js'; // TASK 792: readLevels (a part's material sections, the payload's `levels`)
+import { getStock, setStock, resolveStock, tallerNote } from './stock.js'; // TASK 898: the taller note (TASK 1086: against the selection's board)
+import { ringWalk, walkPolygon, readLevels } from '#core/stepped-cut.js'; // TASK 792: readLevels (a part's material sections, the payload's `levels`)
 import { setStlSource } from './stl-source.js'; // TASK 790: the replaced design's STL source goes with it (an STL import sets its own after)
 import { DEFAULT_STOCK } from '#core/relief-model.js'; // TASK 794: the stock thickness of a design that starts over, when the payload has none
 import { getSelections, setSelections, makeClearToken } from './selection-list.js'; // TASK 795: the selection list
@@ -111,13 +111,49 @@ function buildCutRecord(item, warnings, slope = null, levels = null) {
   return rec;
 }
 
-/** TASK 1078 (owner 2026-11-30: "I dont want any automatic op added"): the record the import FILES for a region (cut-plan.js fileShape). A RELIEF region (its payload
- *  carries `levels`: an STL's, #core/stl-slice.js; a Fusion sculpted body's, add-in SA-35) comes in as a PART: its levels go to its region (regions[key].levels, what
- *  a Roughing / Contour the user adds on it reads: cut-plan.js recordOf / freshRecord) and it is in NO operation (no cut type filed; its region's `source` still
- *  says what the payload said). Every other region files the cut type its payload gives it, as before. */
-const filedRecord = (reg, rec) => (reg && Array.isArray(reg.levels) ? { ...rec, cutType: null } : rec);
+/** TASK 1078 / TASK 1086 (owner 2026-11-30: "I dont want any automatic op added", "yes even fusion"): the record the import FILES for a region or a path
+ *  (cut-plan.js fileShape): its MODEL with NO cut type, so it is in NO operation. fileShape writes the model to its region (regions[key]: a sculpted part's levels, a
+ *  sloped wall's rings: what an operation the user adds on it reads, cut-plan.js recordOf / freshRecord); the payload's cut type and depth stay on the region's `source`
+ *  (setRegionSource, before it: a Depth 'model' follows it). Every region and path, a Fusion 2.5D one too (1078 did the relief parts only). */
+const filedRecord = (rec) => ({ ...rec, cutType: null });
 
 const SLOPE_KINDS = { pocket: 'pocket', inside: 'inside', outside: 'outside' };
+/** A payload segment (SA-7 form: { type, x1, y1, ... } in the payload frame) in WORLD coordinates: the SAME transform the region's geometry gets (#core/dxf-import
+ *  buildShapesFromPrimitives: x * scale, y * scale negated for a Y-up payload, an arc's direction flipped with it; `ccw` then means the angle increases in world
+ *  coordinates, the #core/stepped-cut.js convention). The one transform of a slope ring (slopeFromRegion) and of a stock outline (boardFromStock). */
+function worldSegment(q, { scale = 1, yUp = true } = {}) {
+  const ys = yUp ? -1 : 1;
+  const t = String((q && q.type) || '').toLowerCase(), n = (k) => Number(q[k]) * scale, y = (k) => ys * Number(q[k]) * scale;
+  if (t === 'line') return { type: 'line', x1: n('x1'), y1: y('y1'), x2: n('x2'), y2: y('y2') };
+  if (t === 'arc') return { type: 'arc', cx: n('cx'), cy: y('cy'), r: n('r'), x1: n('x1'), y1: y('y1'), x2: n('x2'), y2: y('y2'), ccw: yUp ? !q.ccw : Boolean(q.ccw) };
+  if (t === 'circle') return { type: 'circle', cx: n('cx'), cy: y('cy'), r: n('r') };
+  return { type: t };
+}
+
+/**
+ * boardFromStock(stock, { scale, yUp }, warnings) — TASK 1086 (the add-in's SA-42 stock: mode 'sketch', a picked sketch profile): the BOARD a Fusion selection
+ * declares beyond its thickness (the thickness stays `stock.thicknessMm`, the selection entry's thicknessMm): { outline, topOffsetMm }; {} when the payload's stock
+ * declares neither (an older add-in: the selection board is the design's bounds, cut-plan.js selectionBoard). Every selection the import brings as a FUSION
+ * selection (the `stock` option null) keeps one (its entry's `board`: it HAS a selection board); an opened / inserted STL none. `outline` = the board's outline from above, a
+ * closed ring [[x, y], ...] in WORLD coordinates (`stock.outline[0].segments`, the payload frame like the regions: worldSegment; arcs sampled at #core/stepped-cut
+ * RING_CHORD_TOL_MM), absent when there is none or it does not close (a warning says so). `topOffsetMm` = how far the board's top sits above the part's top (mm,
+ * >= 0; 0 when absent).
+ */
+export function boardFromStock(stock, { scale = 1, yUp = true } = {}, warnings = null) {
+  if (!stock || typeof stock !== 'object') return {};
+  const ring = Array.isArray(stock.outline) ? stock.outline.find((o) => o && Array.isArray(o.segments) && o.segments.length) : null;
+  let outline = null;
+  if (ring) {
+    const walk = ringWalk(ring.segments.map((q) => worldSegment(q, { scale, yUp })));
+    if (walk) { const poly = walkPolygon(walk); outline = [...poly.map((p) => [p.x, p.y]), [poly[0].x, poly[0].y]]; }
+    else if (warnings) warnings.push('The stock outline does not close into one ring: the board is the design’s bounds');
+  }
+  const off = stock.topOffsetMm == null ? null : Number(stock.topOffsetMm);
+  const topOffsetMm = off != null && Number.isFinite(off) && off >= 0 ? off : null;
+  if (!outline && topOffsetMm == null) return {};
+  return { ...(outline ? { outline } : {}), topOffsetMm: topOffsetMm ?? 0 };
+}
+
 /**
  * slopeFromRegion(reg, { scale, yUp }, warnings) — TASK 714: a region's `slope` (SA-7, SELECTION-BRIDGE.md rule 3a: rings top-down,
  * { zFromTopMm, segments }) -> the cut record's `slope` = { kind, label, rings: [{ z, segments }] } in WORLD coordinates, the SAME transform
@@ -133,14 +169,7 @@ export function slopeFromRegion(reg, { scale = 1, yUp = true } = {}, warnings = 
   const label = (reg.label && String(reg.label)) || null;
   const name = label || 'A region';
   if (!kind) { if (warnings) warnings.push(`${name}: a slope on a region that is not a pocket, inside or outside cut is ignored`); return null; }
-  const ys = yUp ? -1 : 1;
-  const seg = (q) => {
-    const t = String((q && q.type) || '').toLowerCase(), n = (k) => Number(q[k]) * scale, y = (k) => ys * Number(q[k]) * scale;
-    if (t === 'line') return { type: 'line', x1: n('x1'), y1: y('y1'), x2: n('x2'), y2: y('y2') };
-    if (t === 'arc') return { type: 'arc', cx: n('cx'), cy: y('cy'), r: n('r'), x1: n('x1'), y1: y('y1'), x2: n('x2'), y2: y('y2'), ccw: yUp ? !q.ccw : Boolean(q.ccw) };
-    if (t === 'circle') return { type: 'circle', cx: n('cx'), cy: y('cy'), r: n('r') };
-    return { type: t };
-  };
+  const seg = (q) => worldSegment(q, { scale, yUp });
   const rings = [];
   for (const r of raw) {
     const z = Number(r && r.zFromTopMm);
@@ -189,18 +218,17 @@ export function selectionDesignName(source) {
  * (`deserializeDocument(emptyDocument())`), and the selection lands alone in a new named active sketch. Undo gives the previous design
  * back with its cut plan (the snapshot is taken before the reset); redo the new one. To combine things the user selects them together
  * in the add-in's dialog: one payload. A payload with nothing importable changes nothing.
- * Deduplicates shared curves across outer regions and hole loops, populates the plan (TASK S1: the operations store, grouped as the list groups them; each region's
- * imported type / depth as its source) and `stock.thickness`, fits the view, and
+ * Deduplicates shared curves across outer regions and hole loops, files every region / path with its model and NO operation (TASK 1078 / 1086: filedRecord; each
+ * region's imported type / depth as its source, the hint a Depth 'model' follows) and `stock.thickness`, fits the view, and
  * refreshes Prepare. Called by the Fusion palette (main.js, Fusion mode) and, TASK 790, by Open STL (stl-import.js: #core/stl-slice.js makes the same
  * payload from an STL); the normal Import SVG / DXF is #ui/sketch-import.js.
  * TASK 841 (Insert STL, stl-import.js): `addAs` = the selection id to ADD the payload as (a new id: a new part; an id already in the list: that part replaced in
  * place, BUG-720: its operations kept), as a payload's own selectionId does, but never sent to the add-in (fusion: false); `place` = the placement (relief-frame.js, a rotation + move) the
- * payload's geometry and levels land at (default: where the payload says); `join: false` = its shapes go into NEW operations, never into one that is already
- * there (cut-plan.js fileShape); `stock` = 'keep' (the stock thickness is not touched) | 'part' (the declared record's becomes the payload's) | null (a Fusion selection,
- * TASK 898: the design's ONE Stock operation, an EMPTY one from the part when there is none: cut-plan.js ensureStock);
+ * payload's geometry and levels land at (default: where the payload says); `stock` = 'keep' (the stock thickness is not touched) | 'part' (the declared record's becomes the payload's) | null (a Fusion selection,
+ * TASK 1086: no Stock operation: the design's board is its Stock's, else the selection's own: cut-plan.js selectionBoard);
  * `fit: false` = the view is left as it is. Every region with levels keeps its part's own FRAME (relief-frame.js: its levels follow its outline when it moves).
  */
-export function importFusionSelection(payload, { controller, prepare = null, onImport = null, addAs = null, place = null, join = true, stock = null, fit = true, clearGroup = null } = {}) {
+export function importFusionSelection(payload, { controller, prepare = null, onImport = null, addAs = null, place = null, stock = null, fit = true, clearGroup = null } = {}) {
   let data = payload;
   if (typeof data === 'string') {
     try { data = JSON.parse(data); } catch (e) { return { ok: false, message: `Invalid selection_data JSON: ${e.message}` }; }
@@ -447,7 +475,7 @@ export function importFusionSelection(payload, { controller, prepare = null, onI
     };
     if (!isSameIdUpdate) {
       setRegionSource(key, rec); // TASK S1: what the import said (a Depth of 'model' follows it)
-      fileShape(key, filedRecord(m.reg, rec), st, { join }); // TASK 1078: a relief region: its levels, no operation
+      fileShape(key, filedRecord(rec), st); // TASK 1078 / 1086: its model on its region, no operation
       if (rec.levels) setRegionFrame(key, regData.frame); // TASK 841: the part's own frame: its levels follow its outline
       if (sources.length) setRegion(key, { ...(regionOf(key) || {}), sources });
     } else {
@@ -478,7 +506,7 @@ export function importFusionSelection(payload, { controller, prepare = null, onI
       const sources = sourcesOf(cr.chain);
       if (!isSameIdUpdate) {
         setRegionSource(key, rec);
-        fileShape(key, rec, st, { join });
+        fileShape(key, filedRecord(rec), st); // TASK 1086: no operation
         if (sources.length) setRegion(key, { ...(regionOf(key) || {}), sources });
       } else {
         builtRegions.set(key, {
@@ -554,7 +582,8 @@ export function importFusionSelection(payload, { controller, prepare = null, onI
   // TASK 795: the selection's entry in the list (an update keeps the settings of the regions still there)
   const stockThickness = data.stock && data.stock.thicknessMm != null ? Number(data.stock.thicknessMm) : null;
   const thicknessMm = stockThickness != null && Number.isFinite(stockThickness) && stockThickness > 0 ? stockThickness : null;
-  const entry = buildEntry({ id: selectionId, data, sourceName, regionCount: regions.length, sketch, shapes: built.shapes, cutKeys, cutInfo, thicknessMm });
+  const board = stock === null ? boardFromStock(data.stock, { scale, yUp }, warnings) : null; // TASK 1086 (SA-42): the board the selection declares (its outline, its top offset), its DATA
+  const entry = buildEntry({ id: selectionId, data, sourceName, regionCount: regions.length, sketch, shapes: built.shapes, cutKeys, cutInfo, thicknessMm, board });
   setSelections(selectionId ? upsert(getSelections(), entry) : [entry], {
     sync: !selectionId,
     ...(clearTok ? { clearToken: clearTok } : {}),
@@ -562,14 +591,12 @@ export function importFusionSelection(payload, { controller, prepare = null, onI
 
   // Stock thickness. TASK 841: `stock` 'part' = the declared record becomes this part's (the app's default when the payload has none: TASK 794; Open STL, an opened
   // STL's re-slice), 'keep' = untouched (an inserted STL). TASK 898 (docs/STOCK-MODEL-890.md section 5 row T2): a FUSION SELECTION (null) writes no number: the
-  // design's ONE Stock operation gives the board (cut-plan.js ensureStock: an EMPTY one, its thickness from the part, when there is none), so the parts' thickness is
-  // re-read at every resolution and a thickness the user typed on it stays; a part added taller than the board is said (tallerNote), never fixed.
+  // design's board is its ONE Stock operation's, else (TASK 1086: no automatic Stock operation any more, owner ruling 2026-12-01) the SELECTION BOARD (cut-plan.js
+  // selectionBoard: the board the automatic EMPTY Stock gave, its thickness from the parts), so the parts' thickness is re-read at every resolution and a thickness the
+  // user typed on a Stock stays; a part added taller than the board is said (tallerNote), never fixed.
   let taller = null;
   if (stock === 'part') setStock({ ...getStock(), thickness: thicknessMm != null ? thicknessMm : DEFAULT_STOCK.thickness });
-  else if (stock !== 'keep') {
-    ensureStock(st);
-    if (thicknessMm != null) taller = tallerNote(sourceName, thicknessMm, resolveStock(st).board.thickness);
-  }
+  else if (stock !== 'keep' && thicknessMm != null) taller = tallerNote(sourceName, thicknessMm, resolveStock(st).board.thickness);
 
   if (controller.svg && fit) {
     fitToDrawing(controller.svg, Object.create(st, { shapes: { value: selectionId ? st.shapes : built.shapes } })); // an added selection: the view frames the whole design

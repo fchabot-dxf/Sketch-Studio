@@ -9,6 +9,7 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
 import { launchBrowser } from './helpers/cdp-browser.js';
+import { fileImportedOpsLive } from './fusion-op-1086.js'; // TASK 1086
 import { resetBufferLive } from './helpers/reset-buffer.js';
 
 const EVIDENCE_DIR = path.resolve('.evidence/855');
@@ -179,6 +180,7 @@ async function run({ width, height, tag }) {
     assert.strictEqual(hasLegacyAgain, false, `[${label}] legacy offer is one-time only`);
 
     await handleFusion('selection_data', DOC_A_SELECTION);
+    await fileImportedOpsLive(evalJs); // TASK 1086: a Fusion selection comes in with no operation: the ones the import filed before (tests/fusion-op-1086.js), the workspace this test saves
     await openOpsSheet();
     const noticeAfterImport = await evalJs(`(() => { const n = document.getElementById('prepare-notice'); return { hidden: n.hidden, text: n.textContent }; })()`);
     assert.ok(!noticeAfterImport.hidden && noticeAfterImport.text.length > 0, `[${label}] #prepare-notice shown after DocA import`);

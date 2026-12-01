@@ -12,6 +12,7 @@ import { importFusionSelection } from '../apps/shaper/src/fusion-import.js';
 import { findLoops, findOpenChains } from '#core/loop-finder.js';
 import { V2_PLAN } from './helpers/plan-v2.js'; // TASK S1: the test's v2 document of the plan, loaded through applyShaperDoc
 import { getSelections } from '../apps/shaper/src/selection-list.js';
+import { regionOf } from '../apps/shaper/src/operations-store.js'; // TASK 1086: a region's model (its source: the payload's cut type)
 import { clickOpen } from './helpers/prepare-open.js'; // TASK S2: an operation is opened to edit it
 
 let checks = 0;
@@ -39,6 +40,8 @@ const SECOND = msg('Body1', [
 const sketchNames = (st) => st.sketches.map((s) => s.name);
 const planTypes = () => [...V2_PLAN.entries()].map(([k, r]) => [k.split(':')[0], r.cutType]).sort();
 const shapeIds = (st) => st.shapes.map((s) => s.id).sort();
+// TASK 1086: a Fusion selection comes in with no operation: what its payload said of each region / path is its region's model (regions[key].source)
+const sourceTypes = () => getSelections().at(-1).cutKeys.map((k) => [k.split(':')[0], (regionOf(k).source || {}).cutType]).filter(([, t]) => t).sort();
 
 // ── 1. Two selections in a row: only the second shows; ONE undo step; undo -> the first with its edited cut type; redo -> the second ──
 {
@@ -82,9 +85,9 @@ const shapeIds = (st) => st.shapes.map((s) => s.id).sort();
     eq(st.shapes.length, 5, 'only the new selection\'s shapes: 4 lines + 1 circle');
     ok(!firstShapes.some((id) => st.shapes.some((s) => s.id === id)), 'no shape of the first selection is left');
     eq([...st.joints.keys()].filter((id) => st.shapes.every((s) => !(s.joints || []).includes(id))), ['j_origin'], 'no joint of the first selection is left (only the origin is unused)');
-    eq(V2_PLAN.size, 2, 'only the new selection\'s cut-plan records');
+    eq(V2_PLAN.size, 0, 'TASK 1086: the new selection comes in in no operation (the first selection\'s Pocket gone with it)');
     ok(!V2_PLAN.has(firstKey), 'the first selection\'s cut record is gone');
-    eq(planTypes(), [['loop', 'exterior'], ['loop', 'interior']], 'the new plan: outline exterior + hole interior');
+    eq(sourceTypes(), [['loop', 'exterior'], ['loop', 'interior']], 'TASK 1086: the new selection\'s model: outline exterior + hole interior (its regions\' source)');
     eq(st.history.length, histBefore + 1, 'the replace is ONE undo step');
     const secondShapes = shapeIds(st);
     const secondPlan = planTypes();
@@ -127,7 +130,8 @@ const shapeIds = (st) => st.shapes.map((s) => s.id).sort();
     eq(res.message, 'Replaced with Body1 + lines: 2 regions, 2 paths', 'the combined notice counts the regions and the chains');
     eq(sketchNames(st), ['Sketch 1', 'Body1 + lines'], 'the combined selection is ONE sketch');
     eq(st.shapes.length, 8, '4 outline lines + 1 circle + 2 chain lines + 1 construction line');
-    eq(planTypes(), [['loop', 'exterior'], ['loop', 'interior']], 'ONE plan: the body\'s outline + hole (TASK S1: the open chain has no cut type: in no operation)');
+    eq(planTypes(), [], 'TASK 1086: no operation');
+    eq(sourceTypes(), [['loop', 'exterior'], ['loop', 'interior']], 'ONE selection: the body\'s outline + hole keep their model (TASK S1: the open chain has no cut type)');
     eq(getSelections().at(-1).cutKeys.map((k) => k.split(':')[0]).sort(), ['chain', 'loop', 'loop'], 'the selection names the outline, the hole AND the open chain');
     const loops = findLoops(st);
     eq(findOpenChains(st, loops).length, 1, 'the open chain is one cuttable path');

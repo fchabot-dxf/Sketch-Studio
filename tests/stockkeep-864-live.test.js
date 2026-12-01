@@ -7,6 +7,7 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
 import { launchBrowser } from './helpers/cdp-browser.js';
+import { fileImportedOpsLive } from './fusion-op-1086.js'; // TASK 1086
 import { makeGoStage } from './helpers/go-stage.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 
@@ -122,6 +123,7 @@ async function run({ width, height, tag }) {
 
     // Import Sketch2 (Profile 1 outer rectangle + chain_1)
     await handleFusion('selection_data', { ...SKETCH2, docToken: 'tok-bromont-1' });
+    await fileImportedOpsLive(evalJs); // TASK 1086: a Fusion selection comes in with no operation: the ones the import filed before (tests/fusion-op-1086.js)
     await goStage('prepare');
     await waitFor(`document.getElementById('prepare-canvas').children.length > 0`, 'prepare canvas rendered');
 
@@ -152,6 +154,7 @@ async function run({ width, height, tag }) {
 
     // Candidate action (3a): Add selection Body1 (Single Solid Body) and convert its Outside op to an Inside cut
     await handleFusion('selection_data', { ...BODY1, docToken: 'tok-bromont-1' });
+    await fileImportedOpsLive(evalJs); // TASK 1086: a Fusion selection comes in with no operation: the ones the import filed before (tests/fusion-op-1086.js)
     await openOpsSheet();
     ops = await opsInfo();
     stockOp = ops.find((o) => o.type === 'stock');
@@ -170,6 +173,7 @@ async function run({ width, height, tag }) {
 
     // Candidate action (3b): Add selection Body1 Top Face
     await handleFusion('selection_data', { ...BODY1_TOP_FACE, docToken: 'tok-bromont-1' });
+    await fileImportedOpsLive(evalJs); // TASK 1086: a Fusion selection comes in with no operation: the ones the import filed before (tests/fusion-op-1086.js)
     await openOpsSheet();
     ops = await opsInfo();
     stockOp = ops.find((o) => o.type === 'stock');

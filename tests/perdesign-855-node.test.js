@@ -5,6 +5,7 @@ import assert from 'node:assert';
 import { open } from './helpers/node-app.js';
 
 import { importFusionSelection } from '../apps/shaper/src/fusion-import.js';
+import { fileImportedOps } from './fusion-op-1086.js'; // TASK 1086: a Fusion selection comes in with no operation
 import { FUSION_ACTIONS, mountFusionPrepareBar, PROJECT_SAVE_DEBOUNCE_MS, captureFusionProject, applyFusionProject, isPerDesignProject } from '../apps/shaper/src/fusion-bridge.js';
 import { getSelections } from '../apps/shaper/src/selection-list.js';
 import { storeOps, opById, regionOf, setOpSettings, setRefTabsAt, setOpsOn } from '../apps/shaper/src/operations-store.js';
@@ -80,11 +81,17 @@ fusionUi = mountFusionPrepareBar({
   saveDebounceMs: 25,
   getController: () => app.controller,
   prepare,
-  onSelectionData: (payload, meta) => importFusionSelection(payload, {
-    controller: app.controller,
-    prepare,
-    clearGroup: meta && meta.clearGroup ? meta.clearGroup : null,
-  }),
+  onSelectionData: (payload, meta) => {
+    const res = importFusionSelection(payload, {
+      controller: app.controller,
+      prepare,
+      clearGroup: meta && meta.clearGroup ? meta.clearGroup : null,
+    });
+    // TASK 1086: a Fusion selection comes in with no operation: an ADD then files the operations the import filed before (tests/fusion-op-1086.js), as this test's
+    // workspace (an update of the same selection never filed any)
+    if (res && res.ok && /^Added /.test(res.message)) fileImportedOps(app.controller.state, res.cutKeys);
+    return res;
+  },
 });
 
 try {

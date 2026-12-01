@@ -50,7 +50,7 @@ async function run(payload, label) {
     app.press(app.document.getElementById('op-type-contour'));
     app.prepare.ok();
     const ops = describeOperations(app.state, planEntries());
-    eq(ops.map((o) => o.cutType), ['stock', 'roughing', 'contour'], `${label}: the Stock row (TASK 898: a Fusion selection's, from the part), the Roughing, then its Contour`);
+    eq(ops.map((o) => o.cutType), ['roughing', 'contour'], `${label}: the Roughing, then its Contour (TASK 1086: no Stock row: the selection board, from the part)`);
     const svg = shaperSvgOf(app.state, planEntries());
     const pockets = (svg.match(/shaper:cutType="pocket"/g) || []).length, contours = (svg.match(/shaper:cutType="(outside|inside)"/g) || []).length;
     ok(pockets >= 2 && contours >= 2, `${label}: the Shaper SVG has the Roughing's pockets (${pockets}) and the Contour's cuts (${contours})`);

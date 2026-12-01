@@ -18,6 +18,7 @@ import { formatConstraintValue as constraintLabel } from '#ui/svg-renderer.js';
 import { buildParameterRows } from '#ui/parameter-table.js';
 import { planEntries, steppedNoteItems } from '../apps/shaper/src/cut-plan.js';
 import { importFusionSelection } from '../apps/shaper/src/fusion-import.js';
+import { fileImportedOps } from './fusion-op-1086.js'; // TASK 1086: a Fusion selection comes in with no operation
 import { shaperSvgOf } from '../apps/shaper/src/export-payload.js';
 import { parseShaperSvg, previewItems, itemLabel, depthText } from '../apps/shaper/src/export-preview.js';
 import { TEMPLATES, buildTemplate, defaultParams } from '#core/templates.js';
@@ -123,7 +124,7 @@ try {
   mode('in', 'decimal');
   app.modes.showMode('prepare');
   V2_PLAN.clear();
-  importFusionSelection(fs.readFileSync(new URL('./fixtures/sa7-slope/03-pocket-floor-fillet.json', import.meta.url), 'utf8'), { controller: app.controller, prepare: app.prepare });
+  importFusionSelection(fs.readFileSync(new URL('./fixtures/sa7-slope/03-pocket-floor-fillet.json', import.meta.url), 'utf8'), { controller: app.controller, prepare: app.prepare }); fileImportedOps(app.state); // TASK 1086: the operations the import filed before (tests/fusion-op-1086.js)
   const [pk, rec] = [...V2_PLAN.entries()].find(([, r]) => r.cutType === 'pocket');
   V2_PLAN.set(pk, { ...rec, cutType: 'roughing', stepDepth: 1, adaptiveSteps: false });
   const base = shaperSvgOf(app.state, planEntries()), basePv = shaperSvgOf(app.state, planEntries(), { preview: true });

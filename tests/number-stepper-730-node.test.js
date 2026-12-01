@@ -11,6 +11,7 @@ import { worldToScreen } from '#ui/coords.js';
 import SettingsManager from '#core/settings-manager.js';
 
 import { importFusionSelection } from '../apps/shaper/src/fusion-import.js';
+import { fileImportedOps } from './fusion-op-1086.js'; // TASK 1086: a Fusion selection comes in with no operation
 import { nextValue, stepIn, HOLD_DELAY_MS, HOLD_REPEAT_MS } from '../apps/shaper/src/number-stepper.js';
 import { V2_PLAN } from './helpers/plan-v2.js'; // TASK S1: the test's v2 document of the plan, loaded through applyShaperDoc
 import { clickOpen, editStep } from './helpers/prepare-open.js'; // TASK S2: a change of the open operation = its own step
@@ -44,7 +45,7 @@ try {
   const pc = doc.getElementById('prepare-canvas');
   const pressElRaw = (s) => { const e = q(s); assert(e, s + ' not found'); app.press(e); };
   const pressEl = (s) => editStep(app, () => pressElRaw(s)); // TASK S2: a change of the open operation = its own step (tests/helpers/prepare-open.js)
-  importFusionSelection(JSON.parse(fs.readFileSync(new URL('03-pocket-floor-fillet.json', FIX), 'utf8')), { controller: app.controller, prepare: app.prepare });
+  importFusionSelection(JSON.parse(fs.readFileSync(new URL('03-pocket-floor-fillet.json', FIX), 'utf8')), { controller: app.controller, prepare: app.prepare }); fileImportedOps(app.state); // TASK 1086: the operations the import filed before (tests/fusion-op-1086.js)
   const p = worldToScreen(pc, { x: 60, y: -40 }); clickOpen(app, () => app.click(Math.round(p.x), Math.round(p.y), { target: pc })); // TASK S2: the imported Pocket opened (its type then changed to Roughing)
   pressEl('.cut-type-trigger'); pressEl('.cut-type-opt[data-id="roughing"]');
   const rec = () => [...V2_PLAN.values()].find((r) => r.cutType === 'roughing' || r.cutType === 'pocket'); // (TASK S2: a Pocket for the Depth presses)

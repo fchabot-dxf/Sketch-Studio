@@ -1,4 +1,6 @@
-// tests/shortcuts-740-live.test.js: TASK 740 (live headless, REAL keys and mouse), SketchStudio and Shaper on a desktop (1600 x 1000).
+// tests/helpers/shortcuts-740-live.js: TASK 740 (live headless, REAL keys and mouse), ONE host's page on a desktop (1600 x 1000). TASK 1088: was
+// tests/shortcuts-740-live.test.js (both hosts in one file, ~80 s alone): one file per host now, tests/shortcuts-740-sketchstudio-live.test.js and
+// tests/shortcuts-740-shaper-live.test.js, every check unchanged.
 //  A. every ribbon button's title shows its key, read from THE declaration (shortcuts.js): "Line (L)", "Break (Shift+B)", ...; the footer's
 //     Parameters button: "Parameters (Shift+P)".
 //  B. every ribbon tool and constraint key, pressed from Select, makes that tool the active one (Mirror and both patterns start their pick:
@@ -12,17 +14,18 @@
 import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
-import { launchBrowser, sendRealKey } from './helpers/cdp-browser.js';
-import { resetBufferLive } from './helpers/reset-buffer.js';
+import { launchBrowser, sendRealKey } from './cdp-browser.js';
+import { resetBufferLive } from './reset-buffer.js';
 import { RIBBON_TOOLS } from '#ui/tool-ribbon.js';
 import { shortcutById, shortcutHint, comboCaps } from '#ui/shortcuts.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const EVID = path.join(process.cwd(), '.evidence', '740');
 
-await (async () => {
-  const cdp = await launchBrowser({ tag: '740', width: 1600, height: 1000 });
-  if (!cdp) { console.log('skipped: no headless Edge/Chrome binary installed'); return; }
+/** The whole of A-F in ONE host's page (its own browser). Returns false when no headless browser is installed. */
+export async function shortcutsPhase(name) {
+  const cdp = await launchBrowser({ tag: '740-' + name, width: 1600, height: 1000 });
+  if (!cdp) { console.log('skipped: no headless Edge/Chrome binary installed'); return false; }
   const { port, send, once, evalJs, waitFor } = cdp;
   try {
     fs.mkdirSync(EVID, { recursive: true });
@@ -56,7 +59,7 @@ await (async () => {
     const glyphs = (canvas, type) => evalJs(`document.querySelectorAll('#${canvas} .constraint-glyph[data-ctype="${type}"]').length`);
     const scene = (canvas) => evalJs(`({ shapes: document.querySelectorAll('#${canvas} [data-shape-id]').length, glyphs: [...document.querySelectorAll('#${canvas} .constraint-glyph')].map((g) => g.dataset.ctype), selected: !document.getElementById('btn-delete-selection').disabled, tools: [...document.querySelectorAll('.sk-ribbon-btn.active')].map((b) => b.id) })`);
 
-    for (const name of Object.keys(HOSTS)) {
+    {
       const h = HOSTS[name];
       await resetBufferLive(cdp); // TASK 684: the open tabs are ONE list for all apps: every phase starts on a fresh Untitled
       await goto(h.url, h.ready);
@@ -192,7 +195,7 @@ await (async () => {
       await evalJs(`document.getElementById('btn-settings').click()`); await sleep(300);
       console.log(name, 'F ok:', Object.keys(rows).length, 'rows listed');
     }
-    console.log('shortcuts-740-live: ok');
+    console.log(`shortcuts-740-${name}-live: ok`);
   } finally { await cdp.close(); }
-})();
-process.exit(0);
+  return true;
+}

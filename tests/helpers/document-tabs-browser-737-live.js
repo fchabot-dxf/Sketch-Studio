@@ -1,4 +1,5 @@
-// tests/document-tabs-browser-737-live.test.js — TASK 737 (owner turn 2074: "make the file tab nicer or clearer", picked BROWSER-STYLE): the ONE shared document tab
+// tests/helpers/document-tabs-browser-737-live.js — TASK 737 (TASK 1088: was tests/document-tabs-browser-737-live.test.js, both modes in one file, ~75 s;
+// now one file per mode and pair of apps: tests/document-tabs-browser-737-{desktop,phone}-{studio-shaper,plotter-trace}-live.test.js, every check unchanged) (owner turn 2074: "make the file tab nicer or clearer", picked BROWSER-STYLE): the ONE shared document tab
 // strip in the real pages of all four apps, with a mouse (1400 x 800) and under a finger (390 x 844), in EVERY stage of each app (Shaper: Design, Prepare,
 // Export; Pen Plotter: Design, Prepare, Export; Trace: Trace, Design, Export; SketchStudio: Design and its menu's Export view; the strip is uncovered in each.
 // SketchStudio's Drawing step (TASK 725) covers the strip with its page on purpose (drawing-stage-725-live asserts it): there the test checks only that it is covered):
@@ -16,14 +17,15 @@
 import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
-import { launchBrowser, sendRealKey, sleep } from './helpers/cdp-browser.js';
-import { CREATE_NAMED_DESIGN } from './helpers/named-design.js';
-import { resetBufferLive } from './helpers/reset-buffer.js';
-import { installFakeDriveSession } from './helpers/fake-drive-session.js';
+import { launchBrowser, sendRealKey, sleep } from './cdp-browser.js';
+import { CREATE_NAMED_DESIGN } from './named-design.js';
+import { resetBufferLive } from './reset-buffer.js';
+import { installFakeDriveSession } from './fake-drive-session.js';
 
-await (async () => {
-  const cdp = await launchBrowser({ tag: '737', width: 1400, height: 800 });
-  if (!cdp) { console.log('skipped: no headless Edge/Chrome binary installed'); return; }
+/** Every stage of the apps `hosts` (in this order) in ONE mode ('desktop': a mouse at 1400 x 800, 'phone': a finger at 390 x 844), in its own browser. */
+export async function tabsBrowserPhase(only, hosts) {
+  const cdp = await launchBrowser({ tag: '737-' + only, width: 1400, height: 800 });
+  if (!cdp) { console.log('skipped: no headless Edge/Chrome binary installed'); return false; }
   const { port, send, evalJs, waitFor, navigate } = cdp;
   await installFakeDriveSession(cdp);
   const out = [];
@@ -94,14 +96,14 @@ await (async () => {
       fs.writeFileSync(path.join(process.env.EVIDENCE_DIR, name), Buffer.from(s.data, 'base64'));
     };
 
-    for (const mode of ['desktop', 'phone']) {
+    for (const mode of [only]) {
       const phone = mode === 'phone';
       if (phone) {
         await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true, screenOrientation: { type: 'portraitPrimary', angle: 0 } });
         await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
       }
       const W = phone ? 390 : 1400;
-      for (const host of ['sketchstudio', 'shaper', 'penplotter', 'trace']) {
+      for (const host of hosts) {
         const tag0 = `${host} ${mode}`;
         const drawn = host === 'sketchstudio' || host === 'shaper'; // the not-saved dot needs a drawing in the Untitled tab: the shared Design canvas these two open "+" in
         await resetBufferLive(cdp);
@@ -202,6 +204,7 @@ await (async () => {
       if (phone) { await send('Emulation.setTouchEmulationEnabled', { enabled: false }); await send('Emulation.setDeviceMetricsOverride', { width: 1400, height: 800, deviceScaleFactor: 1, mobile: false }); }
     }
     console.log(out.join('\n'));
-    console.log('document-tabs-browser-737-live: ok');
+    console.log(`document-tabs-browser-737-${only} ${hosts.join(' ')}: ok`);
   } finally { await cdp.close(); }
-})();
+  return true;
+}

@@ -6,7 +6,7 @@
 import { cutTypeById, cutTypeHasParam, cutTypeHasField, CUTTER_SHAPES, OFFSET_PRESETS, VBIT_PRESETS, BIT_PRESETS, CLEARING_CHOICES, SCULPTED_ON, sculptedOnOf } from './shaper.js'; // TASK 743: BIT_PRESETS is declared there now (an operation names its bit by it); TASK 745: the Clearing choices
 import { POCKET_CLEARING, allowanceDefault, finishInLoop } from '#core/pocket-clearing.js'; // TASK 745: the programmed pocket's defaults
 import { CLEARING_REFUSED, CONTOUR_DEFAULTS, pocketToolDia } from './cut-plan.js'; // TASK 810: what a Contour starts with (its tab dots); TASK 852d: V-bit pocket tip width
-import { STEP_DEPTH, STEP_RESOLUTION, ROUGH_LAYOUT, ROUGH_BOUNDARY, CONTOUR_WALLS, CONTOUR_WALL_SIDES, boundaryOf, boundaryCalcOffset, hasLevels } from '#core/stepped-cut.js'; // TASK 810: Roughing's machining boundary; a Contour's walls
+import { STEP_DEPTH, STEP_RESOLUTION, ROUGH_LAYOUT, ROUGH_ORDER, roughOrder, ROUGH_BOUNDARY, CONTOUR_WALLS, CONTOUR_WALL_SIDES, boundaryOf, boundaryCalcOffset, hasLevels } from '#core/stepped-cut.js'; // TASK 810: Roughing's machining boundary; a Contour's walls
 import { SPLIT_FILES, splitModeOf, splitOf } from './split-files.js'; // TASK 888: Split into files
 import { smoothingOf } from '#core/level-smooth.js'; // TASK 809: a Roughing / Contour's Smoothing (its default by operation)
 import { HOLD_PART, holdDefaults, tabsHaveThickness } from '#core/hold-part.js'; // TASK 742: the Hold part choice and its defaults; TASK 775: an On line cut's tabs have no thickness
@@ -71,6 +71,8 @@ const COUNT_PRESETS = [{ label: 'Auto', value: 'auto' }];
 const TOOLDIA_DEFAULT_MM = 3.175; // 1/8 in
 // TASK 792 (owner turn 2604): Roughing's Layout row (#core ROUGH_LAYOUT), as preset buttons (the ONE preset widget)
 const LAYOUT_PRESETS = ROUGH_LAYOUT.layouts.map((l) => ({ hint: choiceId('roughLayout', l.id), label: hintLabel(choiceId('roughLayout', l.id)), value: l.id }));
+// TASK 1077: Roughing's Order row beside it (#core ROUGH_ORDER: Shallow first | Deepest first), the same preset buttons
+const ORDER_PRESETS = ROUGH_ORDER.choices.map((c) => ({ hint: choiceId('roughOrder', c.id), label: hintLabel(choiceId('roughOrder', c.id)), value: c.id }));
 // TASK 810: Roughing's Boundary (#core ROUGH_BOUNDARY.kinds; the Stock greyed, with its reason as its tooltip, while the design has none) and Tool rule (ROUGH_BOUNDARY.tools)
 const boundaryPresets = (hasStock) => ROUGH_BOUNDARY.kinds.map((k) => (k.id === 'stock' && !hasStock
   ? { hint: 'boundaryNoStock', label: hintLabel('boundaryNoStock'), value: k.id, disabled: true }
@@ -91,7 +93,7 @@ const CARD_TABS = [
   { id: 'tool', hint: 'tabTool', rows: ['bit', 'toolDia', 'cutterShape'] }, // TASK 842: the Bit pick (the tool table) first
   { id: 'geometry', hint: 'tabGeometry', rows: ['boundary', 'boundaryShape', 'boundaryTool', 'boundaryOffset', 'cutOffset', 'minTerraceWidth', 'walls', 'wallSide'] }, // TASK S2: a Contour's Wall side
   { id: 'heights', hint: 'tabHeights', rows: ['cutDepth', 'topDepth', 'floorAllowance'] }, // TASK S2 (owner turn 2740): 810's Bottom row is gone: the Depth is the one depth
-  { id: 'passes', hint: 'tabPasses', rows: ['roughLayout', 'stepDepth', 'adaptiveSteps', 'stepDeviation', 'finishAllowance', 'smoothing', 'splitFiles', 'splitEvery'] }, // TASK 888: Split into files // TASK S2: the Contour row is gone (Contour is an operation type)
+  { id: 'passes', hint: 'tabPasses', rows: ['roughLayout', 'roughOrder', 'stepDepth', 'adaptiveSteps', 'stepDeviation', 'finishAllowance', 'smoothing', 'splitFiles', 'splitEvery'] }, // TASK 888: Split into files // TASK S2: the Contour row is gone (Contour is an operation type)
 ];
 const TAB_OF_ROW = new Map(CARD_TABS.flatMap((t) => t.rows.map((r) => [r, t.id])));
 const tabbedType = (cutType) => Boolean(cutType && cutTypeById(cutType) && cutTypeById(cutType).levelsOp); // Roughing, Contour
@@ -111,6 +113,7 @@ const CHANGED = {
   topDepth: (rec) => Number(rec.topDepth) > 0,
   floorAllowance: (rec) => Number(rec.floorAllowance) > 0,
   roughLayout: (rec) => rec.roughLayout === 'nested',
+  roughOrder: (rec) => roughOrder(rec) !== ROUGH_ORDER.defaultId, // TASK 1077: Shallow first is what a Roughing starts with
   stepDepth: (rec, op) => Number(rec.stepDepth) > 0 && !near6(rec.stepDepth, op === 'contour' ? CONTOUR_DEFAULTS.stepDepth : STEP_DEPTH.defaultMm),
   adaptiveSteps: (rec) => rec.adaptiveSteps === true,
   stepDeviation: (rec) => Number(rec.stepDeviation) > 0 && !near6(rec.stepDeviation, STEP_RESOLUTION.defaultMm),
@@ -218,6 +221,10 @@ export function createCutPanel(hostEl, opts = {}) {
       <div class="cut-row" data-row="roughLayout">
         <button type="button" class="cut-field-label" data-hint="roughLayout"></button>
         <div class="cut-presets cut-layout-modes"></div>
+      </div>
+      <div class="cut-row" data-row="roughOrder">
+        <button type="button" class="cut-field-label" data-hint="roughOrder"></button>
+        <div class="cut-presets cut-order-modes"></div>
       </div>
       <div class="cut-row" data-row="boundary">
         <button type="button" class="cut-field-label" data-hint="boundary"></button>
@@ -378,7 +385,7 @@ export function createCutPanel(hostEl, opts = {}) {
   const clearTrigger = $('.cut-clear-trigger'), clearPop = $('.cut-clear-pop'), clearIc = $('.cut-clear-ic'), clearCur = $('.cut-clear-cur'); // TASK 745
   const bitTrigger = $('.cut-bit-trigger'), bitPop = $('.cut-bit-pop'), bitIc = $('.cut-bit-ic'), bitCur = $('.cut-bit-cur'), bitNoteEl = $('.cut-bit-note'); // TASK 842 / 852d
   const stepoverInput = $('.cut-stepover'), stepoverLen = $('.cut-stepover-len'), allowanceInput = $('.cut-finish-allowance'), loopInput = $('.cut-loop'), angleInput = $('.cut-raster-angle'), angleUnit = $('.cut-row[data-row="rasterAngle"] .cut-unit-fixed'), anglePresetsWrap = $('.cut-angle-presets');
-  const layoutModesWrap = $('.cut-layout-modes'), minTerraceInput = $('.cut-min-terrace'); // TASK 792
+  const layoutModesWrap = $('.cut-layout-modes'), orderModesWrap = $('.cut-order-modes'), minTerraceInput = $('.cut-min-terrace'); // TASK 792
   minTerraceInput.addEventListener('change', () => { const n = parseUnit(minTerraceInput.value, docUnit()); if (n != null && Number.isFinite(n) && n >= 0) onSetField('minTerraceWidth', n); else renderFields(); });
   const smoothingInput = $('.cut-smoothing'); // TASK 809
   smoothingInput.addEventListener('change', () => { const n = parseUnit(smoothingInput.value, docUnit()); if (n != null && Number.isFinite(n) && n >= 0) onSetField('smoothing', n); else renderFields(); });
@@ -784,6 +791,8 @@ export function createCutPanel(hostEl, opts = {}) {
     const layoutRow = declares('roughLayout') && Boolean(current.record && Array.isArray(current.record.levels) && current.record.levels.length);
     place('roughLayout', layoutRow);
     renderPresets(layoutModesWrap, layoutRow ? LAYOUT_PRESETS : [], 'roughLayout', current.record && current.record.roughLayout === 'nested' ? 'nested' : 'terraces');
+    place('roughOrder', layoutRow); // TASK 1077: the Order row, where the Layout row is (a Roughing of a part with levels)
+    renderPresets(orderModesWrap, layoutRow ? ORDER_PRESETS : [], 'roughOrder', roughOrder(current.record));
     place('minTerraceWidth', layoutRow ? !(current.record && current.record.roughLayout === 'nested') || 'Only the Terraces layout has bands to leave: choose Terraces in Layout to set this.' : false); // the Terraces layout's row
     minTerraceInput.value = fieldText(fieldBase('minTerraceWidth'));
     // TASK 810: Roughing's machining boundary (a part with levels, as the Layout): Boundary, the picked Shape (with Shape), Tool, Offset (calculated while unset)

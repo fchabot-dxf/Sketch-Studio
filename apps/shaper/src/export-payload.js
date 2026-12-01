@@ -6,12 +6,13 @@ import { svgOf, exportFilesOf, bitCentrePaths, simElements } from './op-derive.j
 import { exportJob, idle as pathsIdle, onRecalculate } from './op-paths.js'; // TASK 817: the page's export, made in the background (the worker's memo caches warm from the paths it generated)
 import { docUnit, lengthText } from '#core/settings-manager.js';
 import { splitOf } from './split-files.js'; // TASK 888: Split into files (the setting; the chunks are made with the file, op-derive.js exportFilesOf)
-import { exportEncoding, cutTypeById, STOCK_TYPE_ID } from './shaper.js';            // injected as the exporter's encoding; TASK 884: the type labels (the Operations list's)
+import { exportEncoding, cutTypeById, cutTypeHasField, STOCK_TYPE_ID } from './shaper.js';            // injected as the exporter's encoding; TASK 884: the type labels (the Operations list's)
 import { describeOperations, listNumbers } from './operations.js'; // TASK 743: the operations (display only) the preview copy maps its elements to
 import { hintLabel } from './param-hints.js'; // TASK S3: the Recalculate action's name (the toolbar button's)
 import { planEntries, isTicked } from './cut-plan.js'; // TASK 798: the ticked operations (the file) and the whole plan (its frame); TASK 884: THE tick filter
 import { storeOps } from './operations-store.js'; // TASK 884: the operations in the Operations list's order
-import { shaperFileName, SHAPER_DEFAULT_NAME } from '#core/shaper-cloud.js';   // TASK 767: the one name rule (the upload applies it too)
+import { shaperFileName, SHAPER_DEFAULT_NAME } from '#core/shaper-cloud.js';
+import { roughOrder } from '#core/stepped-cut.js'; // TASK 1077: a split Roughing's Deepest first writes its files deepest band first   // TASK 767: the one name rule (the upload applies it too)
 import { UNTITLED } from '#ui/document-buffer-core.js'; // TASK 881: the autosave loop's own module (not the page-store wrapper)
 
 // TASK 884 (owner turns 3607-3608): the file holds the TICKED operations only (task 798), so its NAME says which when it is not all of them. The operations a file can
@@ -66,11 +67,12 @@ export const namedFiles = (files, name, ops = storeOps()) => (files && files.len
 /** TASK 888: the name of the zip a split export downloads as (main.js / shaper-app.js): the export's name with .zip. */
 export const zipFileName = (name) => shaperFileName(name).replace(/\.svg$/i, '.zip');
 /** TASK 888: the chunk files' plan of the ticked operations (split-files.js fileSpecs' `plan`), or null when none of them is split. A split is read only on a type that
- *  has levels (Roughing, Contour: CUT_TYPES levelsOp): a setting kept from another type splits nothing. */
+ *  has levels (Roughing, Contour: CUT_TYPES levelsOp): a setting kept from another type splits nothing. TASK 1077: `deepestFirst` = the operation's Order is Deepest first
+ *  (read only on a type that declares the Order field: Roughing). */
 export function splitPlan(ops = storeOps()) {
   const ticked = ops.filter((op) => isTicked(op));
   const plan = {
-    ops: ticked.filter((op) => op.type !== STOCK_TYPE_ID).map((op) => ({ id: op.id, split: (cutTypeById(op.type) || {}).levelsOp ? splitOf(op.settings, docUnit()) : null })),
+    ops: ticked.filter((op) => op.type !== STOCK_TYPE_ID).map((op) => ({ id: op.id, split: (cutTypeById(op.type) || {}).levelsOp ? splitOf(op.settings, docUnit()) : null, deepestFirst: cutTypeHasField(op.type, 'order') && roughOrder(op.settings) === 'deepest' })),
     stock: ticked.filter((op) => op.type === STOCK_TYPE_ID).map((op) => op.id),
   };
   return plan.ops.some((o) => o.split) ? plan : null;

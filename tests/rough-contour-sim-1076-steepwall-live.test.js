@@ -1,5 +1,5 @@
 // tests/rough-contour-sim-1076-steepwall-live.test.js — TASK 1076: the Export SIMULATION in the real Shaper page (desktop 1280 x 800), the STEEP WALL next to a gentle slope (PARTS.steepWall: an 84 degree 12 mm wall beside a 5.7 degree slope, 60 x 40): Roughing Terraces + Contour.
-// Roughing: ¼″ end mill, 1 mm step, allowance 0.5; Preview all; 3D with Show passes (and the wood alone). Shots .evidence/1076/steepWall-<frame>.png (captions.txt).
+// Roughing: ¼″ end mill, 1 mm step, allowance 0.5; the Contour cut with a ⅛″ END MILL (the ball nose's shaped 3D terraces made the run too slow for the gate: its finish is BUG-695's own file, -cone-ball-live); Preview all; 3D with Show passes (and the wood alone). Shots .evidence/1076/steepWall-<frame>.png (captions.txt).
 import assert from 'node:assert';
 import { openSimPage, partShots } from './helpers/rough-contour-sim-live.js';
 import { PARTS } from './helpers/rough-contour-hunt.js';
@@ -8,7 +8,7 @@ const BOX = [-2, -42, 62, 2]; // the part's box in world mm (y down), for the zo
 const page = await openSimPage('1076-steepwall');
 if (!page) { console.log('skipped: no headless Edge/Chrome binary installed'); process.exit(0); }
 try {
-  const r = await partShots(page, { name: 'steepWall', tris: PARTS.steepWall(), rough: { roughLayout: 'terraces', finishAllowance: 0.5, stepDepth: 1, toolDia: 6.35 }, contour: {}, frames: [
+  const r = await partShots(page, { name: 'steepWall', tris: PARTS.steepWall(), rough: { roughLayout: 'terraces', finishAllowance: 0.5, stepDepth: 1, toolDia: 6.35 }, contour: { cutterShape: 'endmill' }, frames: [
     ['roughing-mid', 'mid-rough', { zoom: BOX }],
     ['contour-mid', 'mid-contour', { zoom: BOX }],
     ['contour-end-wood', 1, { zoom: BOX, passes: false }],

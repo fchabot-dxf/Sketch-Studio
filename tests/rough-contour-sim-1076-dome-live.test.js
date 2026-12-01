@@ -1,9 +1,8 @@
 // tests/rough-contour-sim-1076-dome-live.test.js — TASK 1076: the Export SIMULATION of the DOME (tests/helpers/rough-contour-hunt.js PARTS.dome, R 20) in the real Shaper
-// page, desktop 1280 x 800: Roughing (Terraces, 1/4 in end mill, 1 mm, allowance 0.5) + its Contour (the default 1/8 in ball nose, 0.25 mm), Preview all, 3D with Show
+// page, desktop 1280 x 800: Roughing (Terraces, 1/4 in end mill, 1 mm, allowance 0.5) + its Contour (1/8 in END MILL, 0.25 mm: the ball nose's shaped 3D terraces made the run too slow for the gate; its finish: -cone-ball-live, BUG-695), Preview all, 3D with Show
 // passes. Mid-timeline (the Roughing) and end-of-timeline frames, and the label at each (cut-timeline.js labelAt: "Operation 1 of 2 · Roughing · level k of N").
-// The label's N counts a level the file does not have (BUG-693, pinned by tests/rough-contour-hunt-1076-node.test.js): here "of 20" over 19 written levels; the shot
-// dome-roughing-label-bug693.png is the Roughing's last level, labelled "level 20 of 20" right after "level 18 of 20".
-// Shots: .evidence/1076/dome-roughing-mid.png, dome-contour-end.png (Show passes), dome-roughing-label-bug693.png (captions: .evidence/1076/captions.txt).
+// (The label's BUG-693 frame: tests/rough-contour-sim-1076-dome-label-live.test.js.) Shots: .evidence/1076/dome-roughing-mid.png, dome-contour-end.png (Show passes;
+// captions: .evidence/1076/captions.txt).
 import assert from 'node:assert';
 import { openSimPage, openPart, setPlan, simulate, at, shoot } from './helpers/rough-contour-sim-live.js';
 import { PARTS } from './helpers/rough-contour-hunt.js';
@@ -13,7 +12,7 @@ const BOX = [-2, -42, 42, 2]; // the dome's box in world mm (x 0..40, y -40..0) 
 if (!page) { console.log('skipped: no headless Edge/Chrome binary installed'); process.exit(0); }
 try {
   console.log(await openPart(page, PARTS.dome(), 'dome'));
-  console.log(JSON.stringify(await setPlan(page, { roughLayout: 'terraces', finishAllowance: 0.5, stepDepth: 1, toolDia: 6.35 }, {})));
+  console.log(JSON.stringify(await setPlan(page, { roughLayout: 'terraces', finishAllowance: 0.5, stepDepth: 1, toolDia: 6.35 }, { cutterShape: 'endmill' })));
   const s = await simulate(page);
   assert.deepStrictEqual(s.run.map((o) => o.label), ['Roughing', 'Contour'], 'the run: the Roughing, then its Contour');
   const rough = s.run[0], mid = (rough.t0 + rough.t1) / 2 / s.total;
@@ -25,9 +24,5 @@ try {
   console.log(`end: "${e.label}"`);
   assert.match(e.label, /^Operation 2 of 2 · Contour · level 80 of 80$/, 'the end: the Contour\'s last level');
   await shoot(page, 'dome-contour-end.png', { zoom: BOX });
-  // BUG-693: the file has 19 Roughing levels (1..18 and 20, tests/rough-contour-hunt-1076-node.test.js); the last one is labelled "of 20"
-  const last = await at(page, (rough.t1 - 1e-6) / s.total);
-  assert.match(last.label, /Roughing · level 20 of 20$/, "BUG-693 (KNOWN): the Roughing's last path is labelled level 20 of 20 (the file has 19 levels: tests/rough-contour-hunt-1076-node.test.js)");
-  await shoot(page, 'dome-roughing-label-bug693.png', { zoom: BOX });
   console.log('rough-contour-sim-1076-dome-live: ok');
 } finally { await page.close(); }

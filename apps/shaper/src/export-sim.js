@@ -6,10 +6,10 @@
 //   2D     the file's elements appear in cutting order (export-preview.js setSim: what is not cut yet is hidden)
 //   Paths  the same, the rest faint, and the BIT (a circle of the operation's own bit, to scale: its diameter where it meets the board at that path's depth for a ball
 //          nose / V-bit / tapered bit, #core cutter-profile) travelling along the bit-centre path, the part of the path it has travelled drawn solid
-//   3D     the WOOD left after the carved paths (review-view.js setSim: the finished part's relief items carved as the timeline passes their element, cut-timeline.js
-//          reliefSchedule) and, with "Show passes", each played path's swept volume in its operation's colour (shaper.js CUT_TYPES passColor)
-// The 3D steps PER PATH: the wood is rebuilt when the timeline passes the end of a path (never between), the latest wins while a rebuild runs, and the last builds
-// are kept (stepping back shows them again without a rebuild).
+//   3D     the WOOD left after the carved paths (review-view.js setSim: TASK 1084, the height-map grid carved along each relief item's travel as the timeline
+//          passes it, cut-timeline.js reliefSchedule) and, with "Show passes", each operation's swept volume in its colour (shaper.js CUT_TYPES passColor)
+// The 3D follows the bit (TASK 1084, the DDCS Studio simulator's method): the grid is carved piece by piece as the time passes, the live mesh redrawn over what
+// changed (throttled by the view); paused, stepped or at the end the settled mesh is built in bands and swapped in.
 // While the plan's paths are generating or a ticked operation is OUT OF DATE the card shows the Export step's own line (export-payload.js whenGenerated, through the
 // page's `ensure`) and no run: the simulation never plays stale paths. Reduced motion: no auto-play (Animate starts off, a preview goes straight to its end); the
 // scrubber, the steps and Play still work.
@@ -22,16 +22,14 @@ import { mountDisclosure } from './disclosure.js'; // the panel's toggle: the de
 const SCRUB_STEPS = 1000; // the scrubber's resolution (a run of any length)
 const MAX_FRAME_S = 0.5;  // a frame longer than this (the tab was hidden) moves the run by this much at most
 const FRAME_LOG = 240;    // the frame times kept for inspect()
-const BUILD_SHARE = 0.25; // while a run PLAYS, the 3D wood is rebuilt at most this share of the time (after a rebuild of c ms, the next waits c / share - c ms): the
-                          // frames in between stay free (the camera, the label, the scrubber); paused, scrubbed or stepped it is rebuilt at once
 
 const depthMm = fileLengthMm; // a depth as the file writes it ("6 mm", "0.25 in") in mm, or null (TASK 857: the one reader, export-preview.js)
 /** The bit marker's radius (mm) for an operation's tool at a path's depth: the bit's radius, or for a shaped bit its half-width where it meets the board (#core
  *  cutterProfile xMax: a shallow V-bit / ball-nose path is narrower than the bit). */
 export function markerRadius(tool, depth) {
   if (!tool || !(tool.dia > 0)) return 0;
-  if (isShapedCutter(tool.shape) && depth > 0) {
-    const p = cutterProfile(tool.shape, tool.dia, tool.angle, depth, isTaperedCutter(tool.shape) ? { taperAngle: tool.angle, shankDia: tool.shank } : null);
+  if (isShapedCutter(tool.shape) && depth > 0) { // TASK 1084 (BUG-733): a bowl's corner radius too (operations.js toolOf: `corner`)
+    const p = cutterProfile(tool.shape, tool.dia, tool.angle, depth, isTaperedCutter(tool.shape) ? { taperAngle: tool.angle, shankDia: tool.shank } : tool.shape === 'bowl' ? { cornerRadius: tool.corner } : tool.shape === 'vbit' ? { tipWidth: tool.tip } : null); // TASK 1082 (BUG-732): a V-bit's flat tip
     if (p) return p.xMax;
   }
   return tool.dia / 2;
@@ -46,7 +44,7 @@ export function markerRadius(tool, depth) {
  */
 export function mountExportSim({ els, ensure, reliefItems, mode, flat, solid, reducedMotion = false }) {
   const session = createPreviewSession({ animate: !reducedMotion });
-  let data = null, dataSig, call = 0, raf = 0, last = 0, fullSched = null, runSched = null, schedRun = -1, woodKey = null, nextBuildAt = 0;
+  let data = null, dataSig, call = 0, raf = 0, last = 0, fullSched = null, runSched = null, schedRun = -1;
   const frames = [], rebuilds = [];
   mountDisclosure({ host: els.toggle, head: els.toggle, body: els.card, open: false }); // over the view: open while the user simulates
   mountDisclosure({ host: els.card, head: els.moreToggle, body: els.more }); // TASK 801c: its "more" (the Operation pick, the boxes, the note): the declared fold's rule, open on a wide screen, folded on a phone
@@ -54,7 +52,7 @@ export function mountExportSim({ els, ensure, reliefItems, mode, flat, solid, re
   els.speed.replaceChildren(...SIM.speeds.map((x) => new Option(`${x}×`, String(x))));
 
   function invalidate() {
-    data = null; dataSig = undefined; fullSched = null; runSched = null; schedRun = -1; woodKey = null;
+    data = null; dataSig = undefined; fullSched = null; runSched = null; schedRun = -1;
     session.setTimeline(null);
     stop();
     render();
@@ -103,7 +101,6 @@ export function mountExportSim({ els, ensure, reliefItems, mode, flat, solid, re
     if (v.run && schedRun !== v.runId) { runSched = reliefSchedule(v.run, reliefOf()); schedRun = v.runId; }
     if (!v.run) { runSched = []; schedRun = v.runId; }
   }
-  const isDone = (s, v) => v.t >= v.total || (v.t >= s.time && v.t > s.t0);
 
   function render() {
     const v = session.view();
@@ -115,9 +112,8 @@ export function mountExportSim({ els, ensure, reliefItems, mode, flat, solid, re
     els.passesRow.hidden = mode() !== '3d';
     if (data) els.label.textContent = !v.active ? 'Press Preview to simulate the cuts' : v.run ? v.label || 'Nothing to cut in this preview' : 'Uncut board: press Preview';
     const m = mode();
-    if (!data || !v.active) { woodKey = null; flat.setSim(null); const s = solid(); if (s) s.setSim(null); return; }
+    if (!data || !v.active) { flat.setSim(null); const s = solid(); if (s) s.setSim(null); return; }
     if (m === '3d') { const s = solid(); if (s) render3d(v, s); return; }
-    woodKey = null;
     flat.setSim(flatView(v));
   }
   function flatView(v) {
@@ -152,21 +148,14 @@ export function mountExportSim({ els, ensure, reliefItems, mode, flat, solid, re
   function render3d(v, s) {
     schedules(v);
     const inRun = new Set(v.run ? v.run.ops.map((o) => o.id) : []);
-    const doneRun = runSched.filter((x) => isDone(x, v));
-    const key = `${v.runId}|${[...v.carved].sort().join(',')}|${doneRun.length}`; // the set grows with the time in a run: its size names it
-    const items = () => [...reliefOf().filter((it) => v.carved.has(it.opId)), ...doneRun.filter((x) => !v.carved.has(x.opId)).map((x) => x.item)];
-    const shownOps = [...new Set([...v.carved, ...inRun])];
-    const count = (id) => (v.carved.has(id) ? (fullSched.get(id) || []).length : doneRun.filter((x) => x.opId === id).length);
-    const passes = { key: dataSig, show: els.passes.checked, ops: shownOps.filter((id) => fullSched.has(id)).map((id) => ({ id, color: passColorOf(id), items: fullSched.get(id), count: count(id) })) };
-    const now = performance.now();
-    const wait = v.playing && woodKey !== null && key !== woodKey && now < nextBuildAt; // playing: the last rebuild's share of the time is not over yet
-    const r = s.setSim({ key, items, passes, keepWood: wait });
-    if (!wait) woodKey = key;
-    if (r && r.built) {
-      nextBuildAt = performance.now() + r.woodMs * (1 / BUILD_SHARE - 1);
-      rebuilds.push({ ms: Math.round(r.woodMs), run: doneRun.length }); if (rebuilds.length > FRAME_LOG) rebuilds.shift();
-    }
+    const shownOps = [...new Set([...v.carved, ...inRun])].filter((id) => fullSched.has(id));
+    // the board before the run: the operations carved by earlier previews (all their items); the run: its schedule, carved along as the time passes
+    const r = s.setSim({ key: `${dataSig}|${v.runId}|${[...v.carved].sort().join(',')}`, base: () => reliefOf().filter((it) => v.carved.has(it.opId)),
+      run: runSched.filter((x) => !v.carved.has(x.opId)), t: v.t, end: !!v.run && v.t >= v.total, playing: v.playing,
+      passes: { show: els.passes.checked, colors: Object.fromEntries(shownOps.map((id) => [id, passColorOf(id)])) }, onBuilt });
+    if (r && r.degraded && v.run) els.label.textContent = `${v.label} · 3D: the end state (this device is too slow to follow the cut live)`; // the >8 ms fallback (review-view.js)
   }
+  function onBuilt(ms, kind) { rebuilds.push({ ms: Math.round(ms), kind }); if (rebuilds.length > FRAME_LOG) rebuilds.shift(); } // each time the 3D wood is drawn again
   const passColorOf = (id) => cutTypeById(data.ops.find((o) => o.id === id).cutType).passColor; // a cutting operation's type declares it (shaper.js CUT_TYPES)
 
   // the loop: one requestAnimationFrame while a run plays

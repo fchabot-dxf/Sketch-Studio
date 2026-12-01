@@ -18,7 +18,6 @@ import { V2_PLAN } from './helpers/plan-v2.js'; // TASK S1: the test's v2 docume
 const near = (a, b, tol, msg) => assert.ok(Math.abs(a - b) <= tol, `${msg}: ${a} vs ${b}`);
 const ptIn = (g, x, y) => { let c = false; for (let i = 0, j = g.length - 1; i < g.length; j = i++) { if ((g[i][1] > y) !== (g[j][1] > y) && x < (g[j][0] - g[i][0]) * (y - g[i][1]) / (g[j][1] - g[i][1]) + g[i][0]) c = !c; } return c; };
 const rect = (x, y, w, h) => [{ x, y }, { x: x + w, y }, { x: x + w, y: y + h }, { x, y: y + h }];
-const fp = (rings, fillRule = 'nonzero') => [{ rings, fillRule }];
 
 // a sketch state from closed polygons: [{ id, pts:[[x,y],...] }]
 function sketch(polys) {
@@ -74,41 +73,43 @@ const areaL = 60 * 30 + 30 * 30, areaHole = 14 * 14;
     const onBoard = ptIn(L, px, pz) && !ptIn(HOLE, px, pz);
     assert.ok(!onBoard, `side wall at (${mx.toFixed(1)}, ${mz.toFixed(1)}) must face OUT of the material`);
   }
-  // a pocket that leaves the board: only the part ON the board is cut; a cut wholly off the board is reported, nothing is cut there
-  const pk = { key: 'p', cutType: 'pocket', cutDepth: 5, footprints: fp([rect(40, 10, 40, 10)]) };   // x 40..80: only 40..60 is on the board
-  const off = { key: 'o', cutType: 'pocket', cutDepth: 5, footprints: fp([rect(40, 40, 10, 10)]) };  // inside the L's missing corner
-  const hole = { key: 'h', cutType: 'pocket', cutDepth: 5, footprints: fp([rect(10, 10, 10, 10)]) }; // wholly inside the stock's HOLE
-  const r2 = buildRelief({ stock: board, items: [pk, off, hole] });
-  near(r2.stats.areas.floor, 20 * 10, 1e-6, 'only the on-board 20x10 of the pocket is cut');
-  assert.deepStrictEqual(r2.stats.partlyOutside, ['p']); assert.deepStrictEqual(r2.stats.outsideStock, ['o', 'h']);
-  for (let t = 0; t < r2.meshes.floor.indices.length; t += 3) { let cx = 0, cz = 0; for (let v = 0; v < 3; v++) { cx += r2.meshes.floor.positions[r2.meshes.floor.indices[t + v] * 3] / 3; cz += r2.meshes.floor.positions[r2.meshes.floor.indices[t + v] * 3 + 2] / 3; } assert.ok(ptIn(L, cx, cz) && !ptIn(HOLE, cx, cz), 'a floor triangle lies off the board'); }
+  // TASK 1084: the cuts are the REAL derivation (drawn loops + their plan), carved into the height-map grid: only what lies ON the board is cut; a point of the grid
+  // off the board has no wood (its bottom), and no floor is drawn there (within the grid's resolution: one cell)
+  const cutItems = (polys, recs) => { const st = sketch(polys); const plan = V2_PLAN.use(st); plan.clear(); plan.load(recs.map(([id, r]) => ['loop:' + loopAt(st, ...polys.find((q) => q.id === id).pts[0]).id, { cutOffset: 0, toolDia: 6.35, cutterShape: 'endmill', ...r }])); const items = planReliefItems(st); plan.clear(); return items; };
+  const sq = (id, x, y, w, h) => ({ id, pts: [[x, y], [x + w, y], [x + w, y + h], [x, y + h]] });
+  const [pk, off, hole] = cutItems([sq('P', 40, 10, 40, 10), sq('O', 40, 40, 10, 10), sq('H', 10, 10, 10, 10)], [['P', { cutType: 'pocket', cutDepth: 5 }], ['O', { cutType: 'pocket', cutDepth: 5 }], ['H', { cutType: 'pocket', cutDepth: 5 }]]);
+  const r2 = buildRelief({ stock: board, items: [pk, off, hole] }), cell = Math.max(r2.grid.dx, r2.grid.dy);
+  const floorUp = (r, y) => { let a = 0; const m = r.meshes.floor; for (let t = 0; t < m.indices.length; t += 3) { const P = [0, 1, 2].map((v) => m.indices[t + v] * 3); if (P.some((i) => Math.abs(m.positions[i + 1] - y) > 1e-5)) continue; a += Math.abs((m.positions[P[1]] - m.positions[P[0]]) * (m.positions[P[2] + 2] - m.positions[P[0] + 2]) - (m.positions[P[2]] - m.positions[P[0]]) * (m.positions[P[1] + 2] - m.positions[P[0] + 2])) / 2; } return a; };
+  near(floorUp(r2, -5), 20 * 10 - 2 * (4 - Math.PI) * 3.175 ** 2 / 4, 60 * cell, 'only the on-board 20x10 of the pocket is cut (its two corners on the board round the bit)');
+  assert.deepStrictEqual(r2.stats.partlyOutside, [pk.key]); assert.deepStrictEqual(r2.stats.outsideStock, [off.key, hole.key]);
+  for (let t = 0; t < r2.meshes.floor.indices.length; t += 3) { let cx = 0, cz = 0, cy = 0; for (let v = 0; v < 3; v++) { const i = r2.meshes.floor.indices[t + v] * 3; cx += r2.meshes.floor.positions[i] / 3; cy += r2.meshes.floor.positions[i + 1] / 3; cz += r2.meshes.floor.positions[i + 2] / 3; } if (cy < -1e-6) assert.ok(cx <= 60 + cell && cz <= 30 + cell, `a cut floor triangle lies off the board (${cx.toFixed(2)}, ${cz.toFixed(2)})`); }
   // a through cut across the board's edge leaves the edge intact outside it
-  const thr = buildRelief({ stock: board, items: [{ key: 't', cutType: 'inside', cutDepth: T, footprints: fp([rect(50, 5, 20, 10)]) }] });
-  near(thr.stats.areas.bottom, areaL - areaHole - 10 * 10, 1e-6, 'a through cut on the board edge opens only the part on the board');
+  const [tc] = cutItems([sq('T', 50, 5, 20, 10)], [['T', { cutType: 'interior', cutDepth: T }]]);
+  const thr = buildRelief({ stock: board, items: [tc] });
+  const bottomArea = (r) => { let a = 0; for (const m of [r.meshes.bottom]) for (let t = 0; t < m.indices.length; t += 3) { const P = [0, 1, 2].map((v) => m.indices[t + v] * 3); a += Math.abs((m.positions[P[1]] - m.positions[P[0]]) * (m.positions[P[2] + 2] - m.positions[P[0] + 2]) - (m.positions[P[2]] - m.positions[P[0]]) * (m.positions[P[1] + 2] - m.positions[P[0] + 2])) / 2; } return a; };
+  near(bottomArea(thr), areaL - areaHole - 10 * 10, 40 * Math.max(thr.grid.dx, thr.grid.dy), 'a through cut on the board edge opens only the part on the board (within a cell along its edges)');
   // cached builds agree with cold builds for a profile board too
-  const items = [{ key: 'p', sig: 's1', cutType: 'pocket', cutDepth: 5, footprints: fp([rect(40, 10, 40, 10)]) }];
+  const items = [pk];
   const { createReliefCache } = await import('#core/relief-model.js');
   const cache = createReliefCache();
   const cold = buildRelief({ stock: board, items }), c1 = buildRelief({ stock: board, items, cache }), c2 = buildRelief({ stock: board, items, cache });
-  assert.deepStrictEqual(Array.from(c2.meshes.top.positions), Array.from(cold.meshes.top.positions)); assert.strictEqual(c2.stats.cache.misses, 0); assert.ok(c1.stats.cache.misses > 0);
+  assert.deepStrictEqual(Array.from(c2.meshes.floor.positions), Array.from(cold.meshes.floor.positions)); assert.strictEqual(c2.stats.cache.misses, 0); assert.ok(c1.stats.cache.misses > 0);
   // another board shape must not reuse the cached clip of the first
   const board2 = { thickness: T, profile: { outer: [[0, 0], [60, 0], [60, 60], [0, 60], [0, 0]], holes: [] } };
   const other = buildRelief({ stock: board2, items, cache });
-  near(other.stats.areas.floor, 20 * 10, 1e-6, 'on the full square board the pocket (x 40..80) shows its 20x10 on-board part (not the first board clip)');
+  near(floorUp(other, -5), 20 * 10 - 2 * (4 - Math.PI) * 3.175 ** 2 / 4, 60 * Math.max(other.grid.dx, other.grid.dy), 'on the full square board the pocket (x 40..80) shows its 20x10 on-board part (not the first board clip)');
 }
-// FALLBACK UNCHANGED: with no Stock loop the rectangle meshes are byte-identical to the build before this task (golden hashes taken from the previous code)
+// FALLBACK: with no Stock loop the board is the rectangle round the cuts (TASK 1084: carved on the grid; the same build twice is the same mesh)
 {
-  const fnv = (h, arr) => { const u = new Uint8Array(arr.buffer, arr.byteOffset, arr.byteLength); for (let i = 0; i < u.length; i++) { h ^= u[i]; h = Math.imul(h, 16777619) >>> 0; } return h; };
-  const H = (r) => Object.fromEntries(['top', 'floor', 'wall', 'bottom', 'side'].map((k) => { let h = 2166136261; const m = r.meshes[k]; h = fnv(h, m.positions); h = fnv(h, m.normals); h = fnv(h, m.indices); return [k, h.toString(16)]; }));
-  const items = [
-    { key: 'a', cutType: 'inside', cutDepth: 19.05, footprints: fp([rect(10, 10, 20, 20)]) },
-    { key: 'p', cutType: 'pocket', cutDepth: 5, footprints: fp([rect(50, 10, 30, 30), rect(60, 20, 10, 10)], 'evenodd') },
-    { key: 'q', cutType: 'pocket', cutDepth: 9, footprints: fp([rect(55, 15, 8, 8)]) },
-    { key: 'u', cutType: 'outside', cutDepth: 'unset', footprints: fp([rect(10, 60, 15, 15)]) },
-  ];
-  const r = buildRelief({ stock: { thickness: 19.05, margin: 12.7 }, items });
-  assert.strictEqual(r.stats.board, 'rectangle'); assert.strictEqual(r.stats.triangles, 102);
-  assert.deepStrictEqual(H(r), { top: '2b6c2019', floor: 'c7b50f90', wall: '15d4851d', bottom: '293f1619', side: 'deb7d885' }, 'the rectangle board is byte-identical to before');
+  const sq = (id, x, y, w, h) => ({ id, pts: [[x, y], [x + w, y], [x + w, y + h], [x, y + h]] });
+  const st = sketch([sq('A', 10, 10, 20, 20), sq('P', 50, 10, 30, 30), sq('Q', 55, 15, 8, 8), sq('U', 10, 60, 15, 15)]);
+  const plan = V2_PLAN.use(st); plan.clear();
+  const k = (id, x, y) => 'loop:' + loopAt(st, x, y).id;
+  plan.load([[k('A', 10, 10), { cutType: 'interior', cutDepth: 19.05, cutOffset: 0, toolDia: 6.35 }], [k('P', 50, 10), { cutType: 'pocket', cutDepth: 5, cutOffset: 0, toolDia: 6.35 }], [k('U', 10, 60), { cutType: 'exterior', cutDepth: 'unset', cutOffset: 0, toolDia: 6.35 }]]);
+  const items = planReliefItems(st); plan.clear();
+  const r = buildRelief({ stock: { thickness: 19.05, margin: 12.7 }, items }), again = buildRelief({ stock: { thickness: 19.05, margin: 12.7 }, items });
+  assert.strictEqual(r.stats.board, 'rectangle');
+  for (const m of ['top', 'floor', 'wall', 'bottom', 'side']) assert.deepStrictEqual(Array.from(again.meshes[m].positions), Array.from(r.meshes[m].positions), `the same build twice: ${m}`);
   assert.deepStrictEqual(r.stats.outsideStock, []); assert.deepStrictEqual(r.stats.partlyOutside, []);
 }
 

@@ -16,7 +16,7 @@ import fs from 'node:fs';
 import zlib from 'node:zlib';
 import './node-app.js';
 import { loadCase, md5, canonical } from './opfirst-measure.js';
-import { TABS_PLACED_822, LEAD_IN_REMOVED_836 } from './opfirst-corpus.js'; // the cases whose files changed on purpose since the baseline (tasks 822, 836)
+import { TABS_PLACED_822, LEAD_IN_REMOVED_836, ROUGHING_FIXES_1083 } from './opfirst-corpus.js'; // the cases whose files changed on purpose since the baseline (tasks 822, 836, 1083)
 import { nodeWorkerPort } from './node-paths-worker.js';
 import { pageBefore879 } from './page-879.js'; // TASK 879: the baseline's page held every joint (the file is compared with its page as then)
 import { applyShaperDoc } from '../../apps/shaper/src/shaper-doc.js';
@@ -76,8 +76,8 @@ export async function runPathsCorpus(part, parts, slice = 0, slices = 1) {
       const bg = await exportFileInBackground(state);
       if (!bg) continue;
       const base = baseline[c.name];
-      const changed = TABS_PLACED_822.has(c.name) ? 'task 822' : LEAD_IN_REMOVED_836.has(c.name) ? 'task 836' : null;
-      if (changed) { // changed on purpose (822: its refused tabs are placed now; 836: its lead-in dropped on load): the worker's files = the main thread's own, directly
+      const changed = TABS_PLACED_822.has(c.name) ? 'task 822' : LEAD_IN_REMOVED_836.has(c.name) ? 'task 836' : ROUGHING_FIXES_1083.has(c.name) ? 'task 1083' : null;
+      if (changed) { // changed on purpose (822: its refused tabs are placed now; 836: its lead-in dropped on load; 1083: Roughing / levels fixes): the worker's files = the main thread's own, directly
         const pm = exportFileOf(state, { preview: true }), pb = await exportFileInBackground(state, { preview: true });
         eq([bg.svg, pb.svg, canonical(pb.bitPaths)], [exportFileOf(state).svg, pm.svg, canonical(bitCentrePaths(state, pm.written))], `${c.name}: (${changed}'s changed case) the worker's file, preview and Paths = the main thread's`);
         files++;

@@ -13,6 +13,9 @@
 //    covers three traced segments (a cubic costs three straight segments in the file) the traced segment itself is kept. The fit is SYMMETRIC: the
 //    curve strays at most the tolerance to either side, so it moves into the material by at most the tolerance (not biased: a waste-side bias would
 //    halve the fitting budget; on the owner's rose at Roughing's 0.1 mm the pieces would drop 2.8 times instead of 11.6).
+//    TASK 1082 (advisor ruling for the owner: a Contour's Smoothing never cuts past the surface): the CONTOUR's curves are ONE-SIDED: its caller
+//    (#core/stepped-cut.js) grows each level's region by LEVEL_SMOOTH.contourGrowShare of the tolerance and fits that within the rest, so the curve
+//    stays between the traced outline and the tolerance off it on the wood-free side, never inside it (at the cost of most of the fitting budget).
 //  * NO TOUCHING, NESTING KEPT: the fitted rings are COMBINED, not trusted: a region = its fitted outer MINUS its fitted holes, the regions = their
 //    UNION, and (Contour) a level's material = that INTERSECTED with the next deeper level's smoothed material, by Clipper on the curves' samples (the
 //    result rings cannot cross; StrictlySimple when they would touch at a vertex), every result vertex traced back to the cubic and parameter it was
@@ -29,6 +32,7 @@
 //   smoothRegions(regions, tol, { fit }) -> SMOOTHED REGIONS [{ outer, holes }] of Clipper regions (rings [[x, y], ...] closed); `fit(ring, isOuter)`
 //                                    may hand back a SMOOTHED RING made before (a Contour level whose loop is the next level's)
 //   intersectSmoothed(A, B, tol, traced) -> A ∩ B, SMOOTHED REGIONS (a run along B's curve is B's piece; mergeRuns within the tolerance of `traced`)
+//   unionSmoothed(A, B, tol)       -> A ∪ B, SMOOTHED REGIONS (TASK 1082: a Contour level and its bridges, each piece its source's own curve)
 //   ringPathD(segs)                -> 'M x y C ... Z' (TASK 761's exported path numbers: #core/curve-kinds num; a line piece is `L`)
 //   ringsTouch(A, B) / ringsCross(A, B) / ringSelfTouch(A): sampled closed rings [[x, y], ...] share a point / cross / one touches itself (the tests')
 // A SMOOTHED RING = { segs (SEGS), poly: its polygon [[x, y], ...] closed = work.pts (the curves sampled at a chord deviation of LEVEL_SMOOTH.workShare
@@ -49,6 +53,7 @@ export const LEVEL_SMOOTH = Object.freeze({
   densifyMm: 0.5,       // a straight segment longer than this gets points every this much (the least squares need points along it)
   denoiseMm: 0.1,       // the cubics are fitted to the traced points averaged over this much arc length (a Gaussian sigma: one height-map cell)
   newtonPasses: 4,      // Newton-Raphson reparameterisations before a cubic is given up (Schneider)
+  contourGrowShare: 0.6, // TASK 1082: a Contour level's region is grown by this share of its tolerance and fitted within the rest (one-sided, header): the fit keeps fitShare of the rest, so the curve stands 0.3 to 0.9 of the tolerance off the outline, on its wood-free side
 });
 
 /** The smoothing tolerance (base mm) of a Roughing ('roughing') / Contour ('contour') record whose `smoothing` is `value`: missing = the op's default,
@@ -485,6 +490,13 @@ export function intersectSmoothed(A, B, tol, traced = null) {
   if (!A.length || !B.length) return [];
   const within = traced ? nearChecker(traced.flatMap((g) => [g.outer, ...g.holes]), tol - workChord(tol)) : null;
   return combine(ClipperLib.ClipType.ctIntersection, A, B, tol, within);
+}
+
+/** TASK 1082: unionSmoothed(A, B, tol) -> A ∪ B (SMOOTHED REGIONS): every run of a result ring is its source ring's own piece (a Contour level's
+ *  smoothed region and the straight bridges that join its loops, #core/stepped-cut.js). */
+export function unionSmoothed(A, B, tol) {
+  if (!B.length) return A;
+  return combine(ClipperLib.ClipType.ctUnion, A, B, tol);
 }
 
 // ── touching / crossing of sampled rings (the tests' check; a grid of segment boxes) ──────────────────────────────────────────────────────────────

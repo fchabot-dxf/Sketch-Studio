@@ -2,7 +2,8 @@
 // phone 390 x 844 (touch):
 //   1. the step bar has 3 steps: Design, Prepare, Export (desktop: the header; phone: the drawer's stage row), and Prepare, Export in Fusion mode (?host=fusion);
 //   2. an old design that had a V-carve region (geometry.vcarves) opens with no V-carve in the state, and Prepare shows the one-time notice (#prepare-notice);
-//   3. a V-bit On Line cut (the V-bit cutter shape on the cut card) still previews with V walls in Export 3D: its groove is SHAPE_SLICES.vbit terraces deep.
+//   3. a V-bit On Line cut (the V-bit cutter shape on the cut card) still previews with V walls in Export 3D: its groove is the V-bit's true profile (a flat
+//      floor its tip wide, then V walls: TASK 1082, BUG-732).
 // EVIDENCE_DIR set: cropped screenshots (stepbar-*, notice-*, vbit-3d-*).
 import assert from 'node:assert';
 import fs from 'node:fs';
@@ -12,7 +13,8 @@ import { touchGestures } from './helpers/touch-gestures.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 import { installFakeDriveSession } from './helpers/fake-drive-session.js'; // saving is Google Drive only: an in-memory fake Drive (no real Google call)
 import { findLoops } from '#core/loop-finder.js';
-import { terraceCount } from '#core/cutter-profile.js';
+import { DEFAULT_VBIT_TIP_WIDTH_MM } from '../apps/shaper/src/tool-table.js'; // TASK 1082 (BUG-732): the V-bit's flat tip
+import { vbitHalfAngleTan } from '#core/cutter-profile.js';
 import { REVIEW_BUILT } from './helpers/review-built.js'; // TASK 880: the 3D build is waited for through lastBuild (no build line on screen)
 
 // the old design: a 60 x 40 rectangle whose loop was V-carved (a region picked in the removed Vcarve stage), and nothing in its cut plan
@@ -116,7 +118,16 @@ await (async () => {
     await waitFor(REVIEW_BUILT, label + ': the 3D board is built', 20000);
     const build = await evalJs(`import('/apps/shaper/src/main.js').then((m) => { const b = m.currentReviewView().lastBuild; return { levels: b.levels, triangles: b.triangles }; })`);
     console.log(label + ' V-bit groove build: ' + JSON.stringify(build));
-    assert.strictEqual(build.levels, terraceCount('vbit', 6.35, 60, 3), label + ': the V-bit groove is ' + terraceCount('vbit', 6.35, 60, 3) + ' terraces (its V walls), not one flat floor');
+    // TASK 1084: the wood is the height-map grid carved by the V's profile. TASK 1082 (BUG-732): the V-bit's TRUE profile has a FLAT TIP (tipWidth: the record's
+    // read-time default 0.508 mm, tool-table.js DEFAULT_VBIT_TIP_WIDTH_MM), then its 60-degree cone: along the 200 mm loop (60 x 40) the groove = a flat floor the
+    // tip wide at the cut depth + two V walls d tan(30) wide each, measured as the grid's areas over the loop's length (within a grid cell): a V, not a flat-bottomed
+    // slot as wide as the bit (its 6.35 mm)
+    const v = await evalJs(`Promise.all([import('/packages/core/relief-model.js'), import('/tests/helpers/plan-v2.js')]).then(([R, P]) => { const r = R.buildRelief({ items: P.planReliefItems(window.__designController.state) }); const g = r.grid, a = g.dx * g.dy, hc = [...g.hc];
+      return { cell: Math.max(g.dx, g.dy), floor: hc.filter((h) => h <= -3 + 1e-6).length * a, sloped: hc.filter((h) => h < -1e-6 && h > -3 + 1e-6).length * a }; })`);
+    const LOOP = 2 * (60 + 40), TIP = DEFAULT_VBIT_TIP_WIDTH_MM, WALL = 3 * vbitHalfAngleTan(60);
+    const floorW = v.floor / LOOP, wallW = v.sloped / LOOP / 2;
+    console.log(label + ' V-bit groove grid: ' + JSON.stringify(v) + ` -> flat floor ${floorW.toFixed(3)} mm wide (the tip ${TIP}), each wall ${wallW.toFixed(3)} mm (d tan 30 = ${WALL.toFixed(3)})`);
+    assert.ok(build.levels === 1 && Math.abs(floorW - TIP) <= v.cell && Math.abs(wallW - WALL) <= v.cell && floorW < 6.35 / 2, label + `: the V-bit groove is its true profile: a flat floor the tip wide (${floorW.toFixed(3)} vs ${TIP} mm) and V walls (${wallW.toFixed(3)} vs ${WALL.toFixed(3)} mm each), within a grid cell (${v.cell} mm), not a slot as wide as the bit`);
     await press('#review-top', label + ': Top'); await sleep(600); // render settle before the screenshot
     await shot(`vbit-3d-top-${label}.png`, '#review-canvas-host', 0);
     await press('#review-reset', label + ': Reset'); await sleep(600);

@@ -16,7 +16,7 @@
 //
 // LEVELS (top-down machining sees the part as its height field): the mesh's HEIGHT MAP from above (#core/height-map.js meshHeightGrid: the highest
 // surface over every node of a grid, MESH_GRID.cellMm apart), then a LEVEL every STL_SLICE.stepMm from the top, one at every FLAT face of the mesh (a
-// floor: its exact depth; faces closer than STL_SLICE.zSnapMm are one), one just below the top and one just above the bottom. A level at height z =
+// floor); levels closer than STL_SLICE.zSnapMm are one, at the deepest of them (TASK 1083: every step depth has a level at or just below it)), one just below the top and one just above the bottom. A level at height z =
 // the area where the surface is more than STL_SLICE.zSnapMm ABOVE z (just above a floor: the floor is not in it; the top level: the area within
 // zSnapMm of the top), its loops by marching squares (#core/height-map.js gridContours: closed by construction, nested: material = inside an odd
 // number of them; a wall steeper than one STL_SLICE.stepMm per cell put half way between its nodes, the same at every level), each reduced to within STL_SLICE.simplifyMm (Douglas-Peucker), a loop under STL_SLICE.sliverMm2 dropped as noise. What the top
@@ -330,7 +330,10 @@ export function sliceStl(tris, { up = STL_DEFAULTS.up, unit = STL_DEFAULTS.unit,
   const grid = meshHeightGrid(P, { width: sizeMm.x, depth: sizeMm.y });
   const tGrid = now();
 
-  // the level heights: the top (just below it), every step, every flat face (just above it), the bottom (just above it); closer than zSnapMm: one
+  // the level heights: the top (just below it), every step, every flat face (just above it), the bottom (just above it); closer than zSnapMm: one, at the
+  // DEEPEST of them (TASK 1083, BUG-692: a cut at a step's depth reads the first section at or below it, #core/stepped-cut.js sectionAt; a step merged into a
+  // flat face just ABOVE it left no section at its depth, so the cut read the next deeper one). A flat face within zSnapMm above the plane is still not in
+  // that level's material (a level = the area more than zSnapMm above its height).
   const flat = new Set();
   for (let o = 0; o < P.length; o += 9) if (P[o + 2] === P[o + 5] && P[o + 5] === P[o + 8]) flat.add(P[o + 2]);
   const planes = [{ z: zTop, top: true }];
@@ -339,7 +342,7 @@ export function sliceStl(tris, { up = STL_DEFAULTS.up, unit = STL_DEFAULTS.unit,
   cand.sort((a, b) => b - a);
   for (const z of cand) {
     const prev = planes[planes.length - 1];
-    if (prev.z - z < STL_SLICE.zSnapMm) { if (flat.has(z) && !prev.top) prev.z = z; continue; } // a step on a flat face: the face's own height
+    if (prev.z - z < STL_SLICE.zSnapMm) { if (!prev.top) prev.z = z; continue; } // one level, at the deepest (cand runs top down)
     planes.push({ z, top: false });
   }
   // every level's loops and the silhouette (the nodes a triangle covers) in ONE pass over the grid

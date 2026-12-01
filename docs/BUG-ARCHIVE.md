@@ -2578,6 +2578,7 @@ An archive of bugs reported by the owner and bugs found by the advisor or worker
 - **History:** found by the advisor in a live Fusion comparison; not yet assigned.
 
 ---
+
 ### BUG-241
 - **Date / turn:** 2026-11-26 (advisor review of task 1008)
 - **Reported by:** advisor, code review
@@ -2593,6 +2594,7 @@ An archive of bugs reported by the owner and bugs found by the advisor or worker
 - **History:** found in review of task 1008; the 1008 guard limits the damage, the fallback remains.
 
 ---
+
 ### BUG-242
 - **Date / turn:** 2026-11-26 (advisor live Fusion check, turn ~3790)
 - **Reported by:** advisor, live Fusion check
@@ -2608,6 +2610,7 @@ An archive of bugs reported by the owner and bugs found by the advisor or worker
 - **History:** found in the advisor's live Fusion check; left out of task 1008 by scope.
 
 ---
+
 ### BUG-243
 - **Date / turn:** 2026-11-26 (merge gates)
 - **Reported by:** advisor, merge gate
@@ -2623,6 +2626,7 @@ An archive of bugs reported by the owner and bugs found by the advisor or worker
 - **History:** seen in several merge gates on 2026-11-26.
 
 ---
+
 ### BUG-244
 - **Date / turn:** 2026-11-26 (merge gate of task 1008)
 - **Reported by:** advisor, merge gate
@@ -2638,6 +2642,7 @@ An archive of bugs reported by the owner and bugs found by the advisor or worker
 - **History:** seen in the 1004, 1006, 1007 and 1008 merge gates.
 
 ---
+
 ### BUG-245
 - **Date / turn:** 2026-11-26 (audit `UX-20`, advisor watch)
 - **Reported by:** audit `1000` (UX-20), advisor
@@ -2671,6 +2676,7 @@ An archive of bugs reported by the owner and bugs found by the advisor or worker
 - **History:** found in audit `1016` -> fixed in task `1019`. Probe before: `ROW R1-04 | ... | BUG | 2nd orthogonal point-to-point dim born [ref] while Y free (A11b d13Ref=true nullity=1; A12 d16Ref=true)`. After: `ROW R1-04 | Part A / A11b,A12 | OK | ... (A11b d13Ref=false nullity=1; A12 d16Ref=false)`.
 
 ---
+
 ### BUG-201
 - **Date / turn:** 2026-11-26 (audit ID `R2-02`; fixed in task `1019`)
 - **Reported by:** audit `1017` (`R2-02`, `E-01a`, `E-01b`)
@@ -2809,6 +2815,7 @@ An archive of bugs reported by the owner and bugs found by the advisor or worker
 - **History:** F-id `F-81 / F-81b` of `docs/FILES-AUDIT-1024.md`; probe `tests/audits/files-audit-1024-*.mjs`.
 
 ---
+
 ### BUG-301
 - **Date / turn:** 2026-11-27 (task 1027, from the files and documents audit 1024, row F-84)
 - **Reported by:** audit `1024`
@@ -2826,6 +2833,7 @@ An archive of bugs reported by the owner and bugs found by the advisor or worker
 - **History:** F-id `F-84` of `docs/FILES-AUDIT-1024.md`; probe `tests/audits/files-audit-1024-*.mjs`.
 
 ---
+
 ### BUG-302
 - **Date / turn:** 2026-11-27 (task 1027, from the files and documents audit 1024, row F-47a)
 - **Reported by:** audit `1024`
@@ -2843,6 +2851,7 @@ An archive of bugs reported by the owner and bugs found by the advisor or worker
 - **History:** F-id `F-47a` of `docs/FILES-AUDIT-1024.md`; probe `tests/audits/files-audit-1024-*.mjs`.
 
 ---
+
 ### BUG-303
 - **Date / turn:** 2026-11-27 (task 1027, from the files and documents audit 1024, row F-47b)
 - **Reported by:** audit `1024`
@@ -2860,6 +2869,7 @@ An archive of bugs reported by the owner and bugs found by the advisor or worker
 - **History:** F-id `F-47b` of `docs/FILES-AUDIT-1024.md`; probe `tests/audits/files-audit-1024-*.mjs`.
 
 ---
+
 ### BUG-304
 - **Date / turn:** 2026-11-27 (task 1027, from the files and documents audit 1024, row F-58)
 - **Reported by:** audit `1024`
@@ -2877,6 +2887,7 @@ An archive of bugs reported by the owner and bugs found by the advisor or worker
 - **History:** F-id `F-58` of `docs/FILES-AUDIT-1024.md`; probe `tests/audits/files-audit-1024-*.mjs`.
 
 ---
+
 ### BUG-305
 - **Date / turn:** 2026-11-27 (task 1027, from the files and documents audit 1024, row F-105)
 - **Reported by:** audit `1024`
@@ -2894,6 +2905,7 @@ An archive of bugs reported by the owner and bugs found by the advisor or worker
 - **History:** F-id `F-105` of `docs/FILES-AUDIT-1024.md`; probe `tests/audits/files-audit-1024-*.mjs`.
 
 ---
+
 ### BUG-306
 - **Date / turn:** 2026-11-27 (task 1027, from the files and documents audit 1024, row F-03 / F-32)
 - **Reported by:** audit `1024`
@@ -2911,6 +2923,7 @@ An archive of bugs reported by the owner and bugs found by the advisor or worker
 - **History:** F-id `F-03 / F-32` of `docs/FILES-AUDIT-1024.md`; probe `tests/audits/files-audit-1024-*.mjs`.
 
 ---
+
 ### BUG-307
 - **Date / turn:** 2026-11-27 (task 1027, from the files and documents audit 1024, row F-94)
 - **Reported by:** audit `1024`
@@ -4258,6 +4271,337 @@ An archive of bugs reported by the owner and bugs found by the advisor or worker
 - **Family:** `solver`
 - **History:** found in task `1071`.
 
+### BUG-690
+- **Date / turn:** 2026-11-30 (task `1076`; found, not fixed)
+- **Reported by:** task `1076` (Roughing / Contour bug hunt)
+- **App(s) & host:** Shaper (Roughing / Contour, a part with levels: an STL relief, a Fusion payload's `levels`)
+- **Report:** `tests/rough-contour-hunt-1076-node.test.js`: two 10 x 10 blocks 2 mm apart on a plate (`PARTS.closeBlocks`): the Contour's file (every pass read as an end mill, exact offsets) cuts 6.000 mm past the surface over 20.40 mm²; the relief terrain (`tests/fixtures/relief-terrain-889.js`) 0.620 mm over 131.67 mm² at (97.95, -37.75); the wave (`tests/fixtures/wave-relief.js`) 0.274 mm over 1.03 mm² (a small corner island at 9 mm). Live: `.evidence/1076/closeBlocks-contour-end-top-bug690.png`.
+- **What was wrong:** A Contour's Outside pass round one island of a level runs its bit (a 3.175 mm wide band) over a NEIGHBOURING island of the same level when the two are closer than the bit: it cuts into the other island's wall, down to the level's depth (6 mm into the blocks' facing walls, 0.62 mm into the terrain's second peak).
+- **Cause:** `packages/core/stepped-cut.js` levelContourCut (lines 955-967): each loop's centre path is that loop offset ALONE (offsetPolygonRound(polygon, side * (r + off))); levelsContour (861-884) never offsets the level's material as a whole, so the bit is not kept off the other loops of the level (likely cause, by reading; the measure is the node test).
+- **Fix (task 1082):** ONE placement rule for every bit (`packages/core/stepped-cut.js` levelsContour / contourSeeds / bridgesOf, the header THE CONTOUR'S PLACEMENT): a level's forbidden centre region is made from ALL the level's material together, and the lines written are joined where the Origin's one-line-at-a-time offset would overlap: two loops bordering the same free space nearer than 2 (r + offset) get a 0.01 mm BRIDGE between their nearest points, so the Origin offsets them as one line. A flat end mill's passes are otherwise the lines of before (check `d`: on every 1076 part the new centre paths lie within 0.0097 mm of the old; the old centre points that are gone are within r of the material: closeBlocks 24 + 7 at a bridge (0.000 mm more wood), terrain 315 + 1, wave 251 + 10 (with task 1083's 6 mm level back)). Measured after: closeBlocks / terrain / wave Contour `worst 0.000 mm over 0.00 mm²` (`.evidence/1082/node-B.txt`).
+- **Task id(s):** `1076` (found), `1082` (fixed)
+- **Fix merge sha:** open (branch `agents/contour-fix-1082`, merged by the advisor)
+- **Guarding test file(s):** `tests/rough-contour-hunt-1076-node.test.js` + `tests/rough-contour-hunt-1076-b-node.test.js` (helper `tests/helpers/rough-contour-hunt-node.js`): `closeBlocks / terrain / wave contour: a no cut past the surface (file)` pass (KNOWN rows deleted); `<part> contour endmill: d the paths of before 1082`
+- **Status:** fixed (task 1082)
+- **Family:** `toolpath-geometry`
+- **History:** found in task `1076` (owner 2026-11-30: "make more tests with roughing and contour, find bugs, send me screenshots of sim"). Task `1083` (fixing BUG-692, not this one): with the wave's 6 mm section back, its worst is 0.367 mm over 171.22 mm² at (14.15, -18.95): the 6 mm Outside pass of one island (element 181) over the loop of another island of that level (element 182) (`.evidence/1083/probe-wave6.mjs`); still open.
+
+### BUG-691
+- **Date / turn:** 2026-11-30 (task `1076`; found) -> fixed in task `1083`
+- **Reported by:** task `1076` (Roughing / Contour bug hunt)
+- **App(s) & host:** Shaper (Roughing, Layout Terraces, a part with levels)
+- **Report:** `tests/rough-contour-hunt-1076-node.test.js` `holeThrough roughing terraces: bit room`: the 120 x 80 block with a d12 through hole (`M.blockPocketHole`), Roughing Terraces, ¼″ bit, allowance 0.5: the level-8 path of the vertical pocket writes a SECOND pocket element, a crescent 94.5..97.42 x -44.88..-35.13 (20.07 mm²) inside the through hole, where the bit has no room (no centre path). `.evidence/1076/probe-hole4.mjs` replays the spill. The wave: 19 such elements, the terrain 5.
+- **What was wrong:** A Terraces path's pocket element reaches into ANOTHER area of the level (here the through hole, at the pocket's 8 mm), as a crescent narrower than the bit: a written element the Origin cannot cut, in the wrong area.
+- **Cause:** `packages/core/stepped-cut.js` levelsRoughing (lines 836-838): the spill `intersectRegions(offsetRegions(missed, 2 * (r + m)), R[k])` is clipped to the WHOLE removal R_k (every connected piece of it, so a piece of another area within 2 (r + m) = 9.5 mm is taken), and `missed` = the piece minus `pocketClears(base)` at the 0.1 mm drawing tolerance keeps the round trip's sliver frame along EVERY edge of the piece (10.15 mm², one region), so the spill runs all round the piece, not only where the bit cannot reach. Measured in task `1083` (`.evidence/1083/probe-hole-missed.mjs`): the level-8 piece's `missed` (10.15 mm², one region) is the pocket's four sharp CORNERS the bit cannot reach (10.02 mm² in 4 pieces survive an opening at the drawing tolerance) joined by 0.13 mm² of round-trip strips: the corners' spill, clipped to the whole R_k, carried the crescent into the hole; the strips are not the cause (they make the spill run round the piece inside its own area, wood a deeper terrace has anyway: not changed, it would change every terrace part's file).
+- **Fix:** `packages/core/stepped-cut.js` levelsRoughing: a terrace piece's spill (2) keeps only its regions in the piece's own AREA (`inAreaOf`: the connected piece of R_k the piece lies in; each region of a clip to R_k lies in one such piece, so this is the spill clipped to the area, and the file is byte for byte the same wherever no spill region was elsewhere); (1) never leaves the area (the piece lies m inside R_k). `.evidence/1083/probe-spill.mjs` (15 parts): written paths reaching another area of their level 0 on every part (the old rule's spill reached one on holeThrough 1, wave 14, terrain 2, the owner's panel 8); levelsRoughing's paths unchanged (md5) on the 11 parts with none; the exports (`.evidence/1083/md5-exports.mjs`) changed only for holeThrough Terraces, terrain Terraces and the wave. `tests/boundary-810-node.test.js`'s goldens block/terraces14, block/minw, block/contour (1/4 in bit) = the old files minus the 8 mm crescent (`.evidence/1083/block-before-after.txt`).
+- **Task id(s):** `1076` (found), `1083` (fixed)
+- **Fix merge sha:** pending (branch `agents/rough-fix-1083`)
+- **Guarding test file(s):** `tests/rough-contour-hunt-1076-b-node.test.js` (`holeThrough roughing terraces: bit room (every element)`: a passing row since task 1083; the wave's and the terrain's Terraces rows are BUG-694's after this fix)
+- **Status:** fixed
+- **Family:** `toolpath-geometry`
+- **History:** found in task `1076` (owner 2026-11-30: "make more tests with roughing and contour, find bugs, send me screenshots of sim") -> fixed in task `1083` (owner 2026-11-30: "yes fix").
+
+### BUG-692
+- **Date / turn:** 2026-11-30 (task `1076`; found) -> fixed in task `1083`
+- **Reported by:** task `1076` (Roughing / Contour bug hunt)
+- **App(s) & host:** Shaper (Open STL relief: Roughing and Contour)
+- **Report:** `tests/rough-contour-hunt-1076-node.test.js`: the wave relief (`waveRelief({ n: 60 })`): no section at 6 mm (its nearest 5.996326, a flat triangle's height); the Contour has no pass at 6.0 (5.75 then 6.25); Roughing at 6 mm (both layouts) is cut at the 6.25 mm section's outline, leaving 241-242 mm² a whole 1 mm step higher than a pocket at 6 reaches (the missed-band check, on the mesh's own model).
+- **What was wrong:** A flat face of the mesh lying within the slicer's 0.01 mm snap ABOVE a step depth replaces that step's section (5.996 instead of 6.000); a Roughing / Contour level at 6 then reads the NEXT deeper section (6.25): the Contour skips the level, the Roughing leaves a band.
+- **Cause:** `packages/core/stl-slice.js` sliceStl's merge of level heights closer than `STL_SLICE.zSnapMm` (`if (prev.z - z < STL_SLICE.zSnapMm) { if (flat.has(z) && !prev.top) prev.z = z; continue; }`): the heights run top down, so a step BELOW a flat face within the snap was dropped (only a flat face moved the plane), leaving the level at the flat face's 5.996326, ABOVE the step; `packages/core/stepped-cut.js` sectionAt reads the first section at or below a cut's depth (correct for exact levels: its material holds everything above the depth), so it passed over 5.996326 to 6.25. Proof (task 1083, `.evidence/1083/probe-slicer-before.txt` / `-after.txt`): of 15 parts (the hunt's 12 + pyramid + the owner's panel) only the wave lacked a step section (`missing step: 6(5.996326)`); the section at 6 now holds 6918.316 mm² of material against 6902.790 at 5.996326 (the surface between 5.986 and 5.990 mm deep, within the snap) and 7600.133 at 6.25. Fixed in the slicer, not in sectionAt: reading a SHALLOWER section would let every cut (a Fusion payload's exact levels too) cut up to the snap into the part.
+- **Fix:** `packages/core/stl-slice.js` sliceStl: heights closer than `zSnapMm` are ONE level at the DEEPEST of them (`if (!prev.top) prev.z = z`, any candidate, not only a flat face), so every step depth has a section at or just below it; a flat face within the snap above the plane is still not in that level's material (a level = the area more than zSnapMm above its height). Only the wave's levels changed among the 15 parts probed (levels md5 `03acb3fd81` -> `ca25afa16f`; every other part's the same).
+- **Task id(s):** `1076` (found), `1083` (fixed)
+- **Fix merge sha:** pending (branch `agents/rough-fix-1083`)
+- **Guarding test file(s):** `tests/rough-contour-hunt-1076-b-node.test.js` (`wave slicer: c a section at every step depth`, `wave roughing terraces: b no missed band`, `wave roughing nested: b no missed band`: passing rows since task 1083)
+- **Status:** fixed
+- **Family:** `stl-relief`
+- **History:** found in task `1076` (owner 2026-11-30: "make more tests with roughing and contour, find bugs, send me screenshots of sim") -> fixed in task `1083` (owner 2026-11-30: "yes fix").
+
+### BUG-693
+- **Date / turn:** 2026-11-30 (task `1076`; found) -> fixed in task `1083`
+- **Reported by:** task `1076` (Roughing / Contour bug hunt)
+- **App(s) & host:** Shaper (Export simulation label of Roughing / Contour levels)
+- **Report:** `tests/rough-contour-hunt-1076-node.test.js`: the dome, Roughing Terraces, allowance 0.5: 19 levels written, labelled `of 20` (level 19 has no path); the dome with Top 3 / Bottom 10 / Floor allowance 0.5: Roughing 7 levels labelled `4/10 .. 10/10`, Contour 26 labelled `13/38 .. 38/38`; the Fusion slope `x2-outline-chamfer-top-bottom` Contour (Walls: Sloped only): 7 levels labelled `of 8`. Live: `tests/rough-contour-sim-1076-dome-live.test.js` reads the label going `level 18 of 20` -> `level 20 of 20`; `.evidence/1076/dome-roughing-label-bug693.png`.
+- **What was wrong:** The simulation's `level k of N` (the preview copy's `data-step`) numbers levels the file does not have: a level with no path, the levels a Top height drops and the own-wall level Sloped only drops all still count in N (and k skips them).
+- **Cause:** `packages/core/stepped-cut.js` deriveLevelsCutsTo (lines 1011 / 1015: `count: T.steps.length` / `R.steps.length`, `index: p.level`) numbers the levels before deriveLevelsCuts (line 990) drops the band's top levels and ownWallSkipped (997-1002) the own wall; levelsRoughing's steps (844) keep a level whose pieces were all filtered.
+- **Fix:** `packages/core/stepped-cut.js` deriveLevelsCuts: ONE numbering, `numberWrittenLevels`, after every rule that drops a level (the heights' top, Sloped only's own wall, the bit room of BUG-694, a level whose pieces were all filtered): N = the distinct levels the cuts write, k = the level's rank among them, shallow to deep; the exporter's `data-step` (`#core/shaper-export.js`, the only reader of `terrace.index` / `count`) reads it unchanged. After (`tests/rough-contour-hunt-1076-node.test.js`, verbatim): `dome roughing terraces: g labels number the file's levels  19 levels written, labelled of 19`; `dome heights 3..10: ...  7 levels written, labelled of 7; 26 levels written, labelled of 26`; `x2 slope contour (Sloped only): ...  7 levels written, labelled of 7`. The downloaded file is unchanged by it (only the preview copy's labels: `.evidence/1083/md5-exports.mjs`, the dome's file md5 the same).
+- **Task id(s):** `1076` (found), `1083` (fixed)
+- **Fix merge sha:** pending (branch `agents/rough-fix-1083`)
+- **Guarding test file(s):** `tests/rough-contour-hunt-1076-node.test.js` (`dome roughing terraces`, `dome heights 3..10`, `x2 slope contour (Sloped only)`: `g labels number the file's levels`, passing rows since task 1083); `tests/rough-contour-sim-1076-dome-live.test.js` (the label read live)
+- **Status:** fixed
+- **Family:** `notice-wording`
+- **History:** found in task `1076` (owner 2026-11-30: "make more tests with roughing and contour, find bugs, send me screenshots of sim") -> fixed in task `1083` (owner 2026-11-30: "yes fix").
+
+### BUG-694
+- **Date / turn:** 2026-11-30 (task `1076`; found) -> fixed in task `1083`
+- **Reported by:** task `1076` (Roughing / Contour bug hunt)
+- **App(s) & host:** Shaper (Roughing / Contour, a part with levels)
+- **Report:** `tests/rough-contour-hunt-1076-node.test.js` `bit room`: the terrain: Roughing Nested 3 of 26 elements and the Contour 2 of 218 leave the bit no room (no centre path); the owner's panel (task 1076 evidence run, untracked `.evidence/1076/probe-order.mjs panel`): Terraces 36 of 57, Nested 15 of 33, Contour 44 of 226.
+- **What was wrong:** Roughing writes pocket elements narrower than the bit (a valley piece of R_k) and the Contour writes Inside passes round holes smaller than the bit: elements in the file the Origin cannot cut.
+- **Cause:** `packages/core/stepped-cut.js` levelsRoughing (line 830: a piece is dropped only as a sliver or as thinner than the 0.1 mm drawing tolerance) and levelsContour (873-879: every loop is a path), by reading.
+- **Fix:** `packages/core/stepped-cut.js` THE BIT ROOM rule, declared once: `bitHasRoom(cut)` = the element kept back by what the ORIGIN keeps the bit back from it (the bit radius + the user's offset + a pocket's automatic offset, `LEVELS.pocketKeepBackBits`) is not empty (no bit: nothing to measure); each level element carries it as `room` (levelPocketCut: its region kept back so, NOT from the record's `autoOffset`, which only the app's effective record carries: the export's record has none, so a rule read off the drawn `centers` kept in the FILE elements the app dropped, `.evidence/1083/probe-autooffset.mjs`: `export written cut rec.autoOffset = undefined`, `effectiveCutRecord autoOffset = 1.5875`; levelContourCut: its centre path); deriveLevelsCuts applies it to every Roughing / Contour element made from levels (path 1), where they are written, before the numbering (BUG-693). Terraces' Min terrace width stays the user's own rule (levelsRoughing). The Contour's element is filtered by its own `centers`, so task `1082`'s Contour placement (levelContourCut) is read by the same rule, not a copy. Each element's centre geometry is made once per source and keep-back (`centresOnce`: the rule reads it on every derivation, an export too; without it a terrain Roughing's deriveCuts went 0.5 -> 139.5 ms, `.evidence/1083/bench-room.mjs`). After: the terrain Terraces 0 of 67, Nested 0 of 23, Contour 0 of 216 roomless (`tests/rough-contour-hunt-1076-b-node.test.js`); the owner's panel (`.evidence/1083/probe-order-panel-before.txt` / `-after.txt`): Terraces 57 elements (36 roomless) -> 21 (0), Nested 33 (15) -> 18 (0), Contour 226 (44) -> 182 (0); the wood cut is the same (a roomless element cuts nothing: the panel's and the terrain's Terraces-vs-Nested wood 20.7 / 26.4 mm² before, 20.2 / 26.3 after, every missed-band check of the hunt passing). Path 2 / 3 (a slope's stepped engine, a drawn region) carry no centre path in their cuts (the profile model's footprint): not covered here.
+- **Task 1082:** the Contour's placement (`levelsContour`) writes no hole whose bit centre has no room (`roomlessOf`: its forbidden region covers it), before this rule reads it.
+- **Task id(s):** `1076` (found), `1083` (fixed), `1082` (the Contour's placement)
+- **Fix merge sha:** pending (branch `agents/rough-fix-1083`)
+- **Guarding test file(s):** `tests/rough-contour-hunt-1076-b-node.test.js` (`wave roughing terraces`, `terrain roughing terraces`, `terrain roughing nested`, `terrain contour`: `bit room (every element)`, passing rows since task 1083)
+- **Status:** fixed
+- **Family:** `toolpath-geometry`
+- **History:** found in task `1076` (owner 2026-11-30: "make more tests with roughing and contour, find bugs, send me screenshots of sim") -> fixed in task `1083` (owner 2026-11-30: "yes fix").
+
+### BUG-695
+- **Date / turn:** 2026-11-30 (task `1076`; found, not fixed)
+- **Reported by:** task `1076` (Roughing / Contour bug hunt)
+- **App(s) & host:** Shaper (Contour with a ball nose: the default ⅛″ ball nose)
+- **Report:** `tests/rough-contour-hunt-1076-node.test.js` `contour ballnose: g finish`: the dome, wood left on the part after Roughing + Contour (the Review's / the simulation's carve, which models the ball): ball nose median 0.853 mm / 95 % 1.296 mm, end mill 0.07 / 0.207; the cone 0.755 / 0.793 vs 0.082 / 0.199. Analytic on the cone (37 degree wall): the ball centred r off the level's loop with its tip at the level misses the wall by 0.4 r = 0.64 mm, 0.79 mm vertically (measured 0.755-0.793).
+- **What was wrong:** A Contour cut with a ball nose is placed as an end mill (tip at the level's depth, centre r off the level's outline), so the ball touches only vertical walls: on any sloped wall it leaves about 10 times the end mill's finish.
+- **Cause:** `packages/core/stepped-cut.js` levelContourCut (955-967), the plain Outside / Inside offset the Origin applies: no ball compensation per level (the cutter shape is read only by the 3D Review, relief-model's shaped-cutter terraces).
+- **Fix (task 1082):** the Contour places each bit by its own side profile (`packages/core/cutter-profile.js` cutterReach: the radius of the cutter's cross-section h above its tip, from cutterProfile): the centre at depth d stays out of the union of each section's material grown by the cutter's radius at (d - its depth), each line read a quarter of its band higher (`CONTOUR_PLACE.bandShare`: the most a ball's tip dips between two lines of a plane), a wall's band read at its top; the line written is the region whose offset by r covers that (shrunk where the bit is narrower, never losing a part thinner than that; grown for a tapered bit's cone). Measured after (merged with task 1083): cone ball nose left `0.046 / 0.083 mm` (median / 95 %) vs end mill `0.107 / 0.223`; dome `0.048 / 0.416` vs `0.105 / 0.249` (the 95 % is the ball's own fillet at the dome's foot); no cut past the surface on any 1076 part with the file carved by each bit's own shape (`tests/helpers/rough-contour-hunt.js fileCarveRaster`), also a 90 deg V-bit, a bowl and a tapered ball on the cone.
+- **Task id(s):** `1076` (found), `1082` (fixed)
+- **Fix merge sha:** open (branch `agents/contour-fix-1082`, merged by the advisor)
+- **Guarding test file(s):** `tests/rough-contour-hunt-1076-node.test.js` + `tests/rough-contour-hunt-1076-b-node.test.js` (helper `tests/helpers/rough-contour-hunt-node.js`): `dome / cone contour ballnose: g finish within the end mill's scallop` pass (KNOWN rows deleted); `cone contour vbit90 / bowl / taperball: a no cut past the surface (file)`
+- **Status:** fixed (task 1082)
+- **Family:** `toolpath-geometry`
+- **History:** found in task `1076` (owner 2026-11-30: "make more tests with roughing and contour, find bugs, send me screenshots of sim").
+
+### BUG-696
+- **Date / turn:** 2026-11-30 (task `1076`; found, not fixed)
+- **Reported by:** task `1076` (Roughing / Contour bug hunt)
+- **App(s) & host:** Shaper (Contour cutting order, a part with levels in several areas, Smoothing on: the Contour's default 0.05 mm)
+- **Report:** `tests/rough-contour-hunt-1076-node.test.js` `twoIslands contour: f`: two domes R 12, 8 mm apart: 90 pairs where a deeper pass comes before a shallower pass over the same spot (e.g. element 46 at 11.5 mm before element 66 at 4 mm, 8.0 mm² shared). `.evidence/1076/probe-islands.mjs 0.05` (levelsContour on the same levels): with Smoothing 0.05 the order is `... 44:11.25/A 45:11.5/A 46:11.5/B 47:11.75/B 48:11.75/A 49:12/A 50:12/B 51:0.25/B ...`: island B's three deepest passes are cut in the middle of island A's run, before B's own shallow passes; with Smoothing 0 the order is A 0.25..12 then B 0.25..12 (correct). The simulation's last label reads `level 45 of 48` (B's 11.25 pass is the file's last element); `.evidence/1076/twoIslands-contour-mid-top-bug696.png`.
+- **What was wrong:** With Smoothing on, a Contour pass can be put in the WRONG area: island B's deepest passes are cut while island A is being cut, so B's deep passes come before B's shallow passes above them (the owner's depth-first per area rule broken).
+- **Cause:** `packages/core/stepped-cut.js` depthFirstPerArea / areaOfBox (lines 650-656): a pass goes to the smallest area box that holds its box within 1e-3 mm, else to area 0 (the first); the area boxes are the UNSMOOTHED deepest material's (levelsContour line 880) while the passes are the smoothed loops, which stray up to the tolerance outside it, so a smoothed base loop is in no box and falls to area 0.
+- **Fix (task 1082):** levelsContour's areas are the deepest level's WRITTEN outer loops (the same loops, smoothed, the passes are; a level's smoothed region nests in the next deeper one's), not the unsmoothed material: every pass is inside its own area's box. depthFirstPerArea / areaOfBox (shared with Roughing) unchanged. Before / after (`.evidence/1082/before-after.txt`, Smoothing 0.05): `45:11.5/A 46:11.5/B 47:11.75/B 48:11.75/A ... last: 95:11.25/B` -> `46:11.75/A 47:12/A 48:0.25/B 49:0.5/B ... last: 95:12/B`.
+- **Task id(s):** `1076` (found), `1082` (fixed)
+- **Fix merge sha:** open (branch `agents/contour-fix-1082`, merged by the advisor)
+- **Guarding test file(s):** `tests/rough-contour-hunt-1076-node.test.js` + `tests/rough-contour-hunt-1076-b-node.test.js` (helper `tests/helpers/rough-contour-hunt-node.js`): `twoIslands contour: f never deeper before shallower over a spot` passes (KNOWN row deleted); `tests/rough-contour-sim-1076-islands-live.test.js` (the run ends `level 48 of 48`)
+- **Status:** fixed (task 1082)
+- **Family:** `toolpath-geometry`
+- **History:** found in task `1076` (owner 2026-11-30: "make more tests with roughing and contour, find bugs, send me screenshots of sim"); first read as a conflict of two order rules, then traced to the area assignment (probe-islands.mjs, Smoothing 0 vs 0.05).
+
+### BUG-770
+- **Date / turn:** 2026-11-30 (task `1082`)
+- **Reported by:** advisor ruling for the owner (task 1082: Smoothing never past the surface), from task `1076`'s evidence
+- **App(s) & host:** Shaper (Contour Smoothing, a part with levels)
+- **Report:** the dome (PARTS.dome), Contour Smoothing 0.5: before 1082 `past the surface worst 2.200 mm over 87.77 mm²` (end mill), `0.809 mm over 0.12 mm²` (ball nose) (`.evidence/1082/before-after.txt`, the file carved by each bit's own shape); task 1076 measured 0.262 mm over 49.67 mm² with the ball read as an end mill.
+- **What was wrong:** a Contour's smoothed curve strays up to the tolerance to EITHER side of the level's outline, so the Origin's offset of it puts the bit up to that much into the design.
+- **Cause:** `packages/core/level-smooth.js` fits symmetrically (its header: the fit is SYMMETRIC), and `packages/core/stepped-cut.js` smoothedSections fitted the material's own outline.
+- **Fix:** the Contour's smoothing is ONE-SIDED (`stepped-cut.js` smoothedLevels): each level's region is grown by `LEVEL_SMOOTH.contourGrowShare` (0.6) of the tolerance and fitted within the rest (the curve 0.3 to 0.9 of the tolerance off the outline), then nested in the next deeper level's (which holds it): the curve stays between the outline and the tolerance off it, on the wood-free side. Roughing's Smoothing stays symmetric (its allowance takes it). After: `0.000 mm` at Smoothing 0.5 for both bits.
+- **Task id(s):** `1082`
+- **Fix merge sha:** open (branch `agents/contour-fix-1082`, merged by the advisor)
+- **Guarding test file(s):** `tests/rough-contour-hunt-1076-node.test.js`: `dome smoothing 0.5 contour ballnose / endmill: e no cut past the surface`
+- **Status:** fixed (task 1082)
+- **Family:** `toolpath-geometry`
+- **History:** found and fixed in task `1082`.
+
+### BUG-771
+- **Date / turn:** 2026-11-30 (task `1082`; found, not fixed: outside its scope)
+- **Reported by:** task `1082` (the placement rule's paths that keep today's rule)
+- **App(s) & host:** Shaper (Contour of a DRAWN shape or of a Fusion slope-ring region: paths 3 and 2 of #core/stepped-cut.js deriveLevelsCutsTo)
+- **Report:** a tapered end mill (tip 1 mm, 10 deg per side, shank 3.175 mm) is offset by its TIP radius (0.5 mm) from the line; its cone is `0.853` mm in radius 2 mm above the tip and `1.382` mm 5 mm above it (`.evidence/1082/taper-drawn.txt`, cutterReach), so a 5 mm deep Contour of a drawn circle (a vertical wall) cuts up to 0.88 mm into the wall at its top. A ball nose / V-bit / bowl stays inside its end mill cylinder of radius r there, so those bits are gouge-free on paths 2 and 3.
+- **What was wrong:** only a part with LEVELS is placed by the bit's own profile (task 1082); a drawn shape (path 3: the plain Outside / Inside / On line cut at its depth) and a slope-ring region (path 2: the stepped engine) keep the plain offset by r, which a tapered bit's cone outgrows on any wall steeper than its taper.
+- **Cause:** `packages/core/stepped-cut.js` deriveLevelsCutsTo paths 2 / 3 (deriveCuts / deriveProfileCuts: the offset by toolDia / 2 + offset) read no cutter profile.
+- **Task id(s):** `1082` (found)
+- **Fix merge sha:** open
+- **Guarding test file(s):** none yet
+- **Status:** open
+- **Family:** `toolpath-geometry`
+- **History:** found in task `1082` (the task asked which paths keep today's rule and whether they stay gouge-free).
+
+### BUG-772
+- **Date / turn:** 2026-12-01 (task `1082`; found and fixed)
+- **Reported by:** task `1082` (a speed experiment's comparison with the exact rule showed an unjoined loop; advisor ruling: fix at the cause)
+- **App(s) & host:** Shaper (Contour of a part with levels)
+- **Report:** `tests/contour-touch-bridge-1082-node.test.js`, a level with two islands touching at ONE point (two squares corner to corner; a triangle's tip on a square's edge): before the fix `the level writes ONE loop (the touching islands joined), got outer 4, outer 4` (`.evidence/1082/touch-before.txt`).
+- **What was wrong:** two loops of a level that touch were not joined: each was written as its own Outside pass, and the Origin, offsetting each on its own, ran the bit over the other island.
+- **Cause:** `packages/core/stepped-cut.js` strip (task 1082's bridges): the bridge between the two loops' nearest points runs along them; touching loops have no length between them, so the strip had no direction and no area, and the union left the loops two.
+- **Fix:** strip: nearest points nearer than the bridge width get a square 2 x bridgeMm wide over the point (it overlaps both loops: the union joins them). After: `one loop, the centre at least 1.5870 mm off the material` for both parts and both bits (`.evidence/1082/touch-after.txt`); the 1076 hunt's check lines unchanged (md5 f2c2bd7d / 1997e777: the touch case does not occur there); it DOES occur in 3 corpus cases (level-smooth-809-node__0004, __0005, matrix__relief-dome-contourWallsAll: dome Contours with Smoothing, whose file and preview change: rebased by name, rebased['1082']).
+- **Task id(s):** `1082`
+- **Fix merge sha:** open (branch `agents/contour-fix-1082`, merged by the advisor)
+- **Guarding test file(s):** `tests/contour-touch-bridge-1082-node.test.js`
+- **Status:** fixed (task 1082)
+- **Family:** `toolpath-geometry`
+- **History:** found and fixed in task `1082`.
+
+### BUG-750
+- **Date / turn:** 2026-11-30 (task `1080`)
+- **Reported by:** the owner, two screenshots from his phone (Chrome, about 390 wide, an STL open: `.evidence/1080/phone-bit-list.png`, `.evidence/1080/phone-mesh-card.png`); reproduced headless at 390x844 and 360x780 touch (`.evidence/1080/before-390x844-A-bitlist.png`, `before-360x780-A-bitlist.png`, `before-*-B-meshcard.png`)
+- **App(s) & host:** Shaper, Prepare, phone layout (the narrow `(max-width: 640px)` layout and a phone turned, the short landscape viewport)
+- **Report:** the Roughing card's bit list ran under the Operations sheet (its last rows cut off) and, at 360 wide, under the import notice (its first row hidden); the Operations sheet covered the lower half of the screen over the card; with the Mesh (STL) card open the operation card was pushed under the sheet (390 portrait) or squeezed to a 32 px sliver (844x390 turned).
+- **What was wrong:** the three Prepare panels (the Operations sheet, the open operation's card, the Mesh card) were open together on a screen with room for one, and a card's menu was drawn under the sheet (z 7) and the notice (z 6, later in the page) because the card column was z 6.
+- **Cause:** each panel folded on its own (apps/shaper/src/disclosure.js: the sheet and the Mesh card; the operation card did not fold at all) and nothing declared that a phone has room for one of them; the stacking order put the card column (and so its menus) under the sheet and the notice (apps/shaper/index.html `#prepare-panel` z 6, `#prepare-ops` z 7, `#prepare-notice` after the panel in the page).
+- **Fix:** ONE phone rule, declared once in disclosure.js: the disclosures inside apps/shaper/index.html's `[data-fold-one]` (the Prepare view) are open one at a time while `ONE_OPEN_QUERY` matches (`(max-width: 640px)` or `#ui/short-viewport.js` SHORT_VIEWPORT_QUERY): opening one folds the others (the sheet to its bar, the Mesh card to its header, the operation card to its title: its title is now its fold, `phoneOnly`, a plain title on a wider screen); an operation opening in the card opens it. While the rule is in force the view carries `data-fold-one="on"` and the card column is the view's top layer (`#view-prepare[data-fold-one="on"] #prepare-panel { z-index: 8 }`) and, in a column too short for both cards (a phone turned), a folded card keeps its title's height while the open Mesh card scrolls its rows. Desktop and tablet unchanged (geometry identical; the 768x1024 tablet shots byte-identical).
+- **Task id(s):** `1080`
+- **Fix merge sha:** pending (branch `agents/phone-prepare-1080`)
+- **Guarding test file(s):** `tests/prepare-phone-fold-1080-live.test.js` (390x844, 360x780, 844x390 touch: which panel is open, the three rects never intersect, the bit list inside the viewport with every row on top, the canvas on at least 25 % of the view; desktop 1280x800 unchanged)
+- **Status:** fixed
+- **Family:** `layout-overlap`
+- **History:** found and fixed in task `1080`.
+
+### BUG-751
+- **Date / turn:** 2026-11-30 (task `1080`; found, not fixed)
+- **Reported by:** task `1080`'s landscape reproduction (`.evidence/1080/before-844x390-A-bitlist.png`, `after-844x390-A-bitlist.png`)
+- **App(s) & host:** Shaper, Prepare, a phone turned (844x390, the short landscape viewport)
+- **Report:** an operation's card open on a phone held sideways shows its title, type, tabs, notes and the Preview / Cancel / OK bar but NONE of its rows (the bit row's centre is off the card: `elementFromPoint` finds nothing there), and the action bar runs past the card's bottom edge.
+- **What was wrong:** the card's fixed parts are taller than its column on a 390 px tall screen, so its scrolling rows get no room.
+- **Cause:** by reading (not changed in task 1080): apps/shaper/index.html `#prepare-panel .cut-rows` (min-height 0) is the only part of the card that shrinks; the title (44 px Duplicate on touch), the type field, the 44 px tabs, the 3-line note area (`.cut-note` 4.2em) and the 44 px action bar add up to about 344 px against a column of 275 px (103..378) below the folded Mesh card.
+- **Task id(s):** `1080` (found)
+- **Fix merge sha:** open
+- **Guarding test file(s):** none yet (tests/prepare-phone-fold-1080-live.test.js checks the bit list upright only, saying why)
+- **Status:** open
+- **Family:** `layout-overlap`
+- **History:** found in task `1080`.
+
+### BUG-720
+- **Date / turn:** 2026-11-30 (task `1078`, advisor ruling)
+- **Reported by:** the advisor's ruling in task `1078` (a re-slice of an STL part must keep its operations)
+- **App(s) & host:** Shaper (the STL card's Up / Units / Orient re-slice of a relief part; reimportOld on opening a design saved with an STL before task 807)
+- **Report:** a user Roughing (its step depth set) and a Contour on an STL part, then Up -Z on the STL card: the Contour was gone and the Roughing was a fresh automatic one (its settings lost).
+- **What was wrong:** a re-slice dropped every operation the part was in and the import filed a new automatic Roughing.
+- **Cause:** `apps/shaper/src/fusion-import.js importFusionSelection`, the re-slice branch (addAs an id already in the list): `renameGeometry(new Map(), new Set(prior.cutKeys))` REMOVED the part's old keys from every operation (an operation left empty is deleted) before the new part was filed.
+- **Fix:** the re-slice keeps the old keys until the re-sliced part is filed, then ONE rename maps each old key to the new part's keys (`renameGeometry(new Map(prior.cutKeys.map((k) => [k, cutKeys])))`): every operation that held the part holds the re-sliced part, its id, settings, tick and place kept; its paths are the new levels'. With task 1078 the import files no operation for a relief, so nothing is added either.
+- **Task id(s):** `1078`
+- **Fix merge sha:** pending (branch `agents/no-auto-op-1078`)
+- **Guarding test file(s):** `tests/no-auto-op-1078-node.test.js` (section 4: Roughing + Contour on an STL part, Up -Z: both kept with their settings, their paths byte for byte those of the same operations on a part turned -Z first)
+- **Status:** fixed
+- **Family:** `stl-relief`
+- **History:** found and fixed in task `1078`.
+
+### BUG-800
+- **Date / turn:** 2026-12-01 (task `1085`'s gate:quick after merging main; found, not fixed: not this task's code)
+- **Reported by:** task `1085` (`.evidence/1085/gate-quick-3.txt`)
+- **App(s) & host:** test suite (`tests/drag-like-fusion-node.test.js`, the shared sketch drag)
+- **Report:** `npm run gate:quick` (22 jobs, beside a gate:merge on the main lane): `M2 free R dragged onto Q: R (8.003, 4.592) cm (Fusion (8, 4.3) cm, on Q), constraints 1 -> 1 []` then `AssertionError: one constraint is added  0 !== 1` (line 85). Run alone right after, 4 times: `drag-like-fusion-node: ok`.
+- **What was wrong:** under a loaded machine the free point R dragged onto Q stops short of Q (no coincident made), so the check fails; alone it lands on Q.
+- **Cause:** not investigated (likely a time-based step of the drag / snap under load).
+- **Task id(s):** `1085` (found)
+- **Fix merge sha:** open
+- **Guarding test file(s):** `tests/drag-like-fusion-node.test.js` (the flaky check itself)
+- **Status:** open
+- **Family:** `flaky-test`
+- **History:** found in task `1085`.
+
+### BUG-730
+- **Date / turn:** 2026-11-30 (found in task `1079`; fixed in task `1085`, owner "ok" to BOTH of the advisor's options)
+- **Reported by:** owner ("all my toolpaths are made with ballnose but I see a lot of sharp edge cuts"; "I changed the cutters to ballnose, I just didn't change the name"), reproduced by task `1079`
+- **App(s) & host:** Shaper (Prepare: My bits, the cut card, the Operations list; Export: the 3D and the simulation; the exported file)
+- **Report:** his phone screenshots: a GreenMan STL relief, Roughing "Change to 1/4 in end mill" + Contour "Change to 1/8 in end mill" (13 levels, 0.031 to 0.551 in), the 3D showing vertical, sharp-topped terrace walls. Repro (`.evidence/1079/owner-bits.txt`, node kit, the real My bits window and card): the bits picked first, their TYPE then changed to ball nose in My bits: the table says `["em-1-8in","1/8 in end mill","ballnose"]`, the operations' records still `cutterShape: "endmill"`; the card shows `Bit row: "1/8 in end mill" | Cutter shape row: "end mill"` (greyed); the 3D has `vertical steps >0.5 mm: 9`. Changed BEFORE the pick: the records are ball nose and the 3D is rounded (`0` vertical steps).
+- **What was wrong:** an operation that picked a bit from My bits keeps the bit's settings as they were at the pick; a later change of the bit (its type here) in My bits never reaches it, and nothing on the card, the Bit menu or the list says the copy differs from the table bit of the same id and name (only a DELETED bit is flagged "(not in My bits)"). The copy is DECLARED (task 842) and My bits says so in one line ("An operation keeps its own copy of the bit it uses: changing or deleting a bit here does not change a design.", `.evidence/1079/BUG-730-mybits-edit.png`): the trap is that the operation keeps the bit's NAME, so the card and the list name the changed bit while cutting with its old copy. Screenshots: `.evidence/1079/BUG-730-*.png` (My bits, the card, the list, the 3D end state), `owner-dome-ballnose-repicked-sim-end-crop.png` (after re-picking).
+- **Cause:** `apps/shaper/src/tool-table.js:104 recordFieldsOf` copies the bit into the record once, at the pick (cut-panel.js Bit menu); `apps/shaper/src/cut-panel.js:869` compares the copy with the table only for presence (`bitOfRecord`), never for its fields.
+- **Fix:** the rule declared ONCE: `apps/shaper/src/tool-table.js bitCopyState(rec, bits)` -> 'custom' (no bitId) | 'gone' (its bitId not in My bits) | 'same' | 'changed' (the bit's copy now, recordFieldsOf, against the record field by field; numbers within 1e-9; a V-bit record's tip width read as vbitTipWidth reads it). Read by: (1) My bits (`tool-table-window.js`): saving a bit whose copy fields changed asks, in place of the list, "N operations in this design use this bit. Update them to the new settings?" [Keep their copy] [Update] (the count = Prepare's `changedCopies`, wired in `shaper-app.js`); Update = `prepare-stage.js updateCopies`: each operation of the open design whose copy is 'changed' takes recordFieldsOf (cut-plan.js setOpFields), ONE undo step (cutEdit; an open card is confirmed first and opened again); Keep or closing the window = nothing changes. (2) The cut card's Bit row (`cut-panel.js`): 'changed' shows "Changed in My bits" + Update (= the bit's copy now, as re-picking it: an edit of the card's session); 'gone' keeps "(not in My bits)". (3) The Operations list row (`op-list.js isBitChanged`, from prepare-stage): a small mark (a bit with a blue dot), its tooltip the card's words (param-hints `bitChanged`). My bits' description line, the Bit row's hint say what now happens. Nothing changes silently: Update is always the user's press; designs not open are not touched (opened later, their copies read 'changed').
+- **Task id(s):** `1079` (found), `1085` (fixed)
+- **Fix merge sha:** pending (branch `agents/bit-copy-1085`)
+- **Guarding test file(s):** `tests/bit-copy-1085-node.test.js` (bitCopyState per field; the question's count, Keep / Update and their undo; the card's line and Update; the row mark; a design opened after the table changed); `tests/bit-sim-1079-node.test.js` (F: the owner's case, now passing checks: the BUG-730 KNOWN row removed); `tests/bit-copy-1085-live.test.js` (desktop mouse + phone touch: the question, Keep, both cards' line and the rows' mark, the Contour card's Update, the 3D rounded: after task 1084's height grid, the dome's slope samples between the end mill's 0.25 mm terraces 2/58 kept -> 52/59 updated)
+- **Status:** fixed
+- **Family:** `bit-sim`
+- **History:** reported by the owner 2026-11-30; reproduced in task `1079`. -> fixed in task `1085`.
+
+### BUG-731
+- **Date / turn:** 2026-11-30 (task `1079`)
+- **Reported by:** task `1079` (audit)
+- **App(s) & host:** Shaper (Export 3D / simulation, the 3D Review)
+- **Report:** a V-bit (12.7 mm, 90 deg, tip 0.508) Pocket 4 mm deep: the 3D item's `toolDia 0.508`; its wall at the board's surface `0.140 mm` inside the line, where the bit's cone (the tip's edge at the pocket's automatic offset, plus d tan(half angle)) reaches `-3.873 mm` (past the line); 60 deg: `0.140` vs `-2.182`.
+- **What was wrong:** a V-bit Pocket is drawn with vertical walls the width of the tip: the V cone above the tip, which the real bit has, is not drawn, so the overcut past the pocket's line at the surface (d tan(half angle) less the automatic offset) never shows.
+- **Cause:** `apps/shaper/src/cut-plan.js:1127 planReliefItems` gives the 3D item `toolDia: d.rec.toolDia`, the record after `withPocketTool` (cut-plan.js:167: a V-bit pocket's toolDia = its tipWidth, for planning and the file); `#core/cutter-profile.js` then profiles a 0.508 mm V-bit (capped at r = 0.254). The Paths view's bit circle uses the stored 12.7 mm (export-sim.js markerRadius), so the two views disagree.
+- **Fix:** planReliefItems gives the 3D item the BIT itself (the stored record's own diameter, angle and tip width; the plan and the file keep the tip width), and the 3D carves each footprint's travel with the bit's real profile (#core heightmap-carve.js, task 1084): a V-bit pocket's walls are the V cone, its overcut past the line at the surface shown. The audit's check reads the cone from #core cutterProfile (with BUG-732 open the V has no flat tip: the overcut is the tip's half width less than the bug report's figure).
+- **Task id(s):** `1079` (found), `1084` (fixed)
+- **Fix merge sha:** branch `agents/sim-heightmap-1084` (the merge's sha: the advisor's)
+- **Guarding test file(s):** `tests/bit-sim-1079-node.test.js` (`BUG-731 B` (now a passing row))
+- **Status:** fixed (task 1084)
+- **Family:** `bit-sim`
+- **Related:** BUG-734
+- **History:** found in task `1079`; fixed in task `1084` (the height-map carve).
+
+### BUG-732
+- **Date / turn:** 2026-11-30 (task `1079`)
+- **Reported by:** task `1079` (audit)
+- **App(s) & host:** Shaper (Export 3D / simulation, the 3D Review, the Paths view's bit circle)
+- **Report:** a 90 deg V-bit with its declared tip width 0.508 mm (task 852d), an On line groove 1 mm deep: the 3D groove is `1.980 mm` wide with a pointed floor (`flat floor 0.100 mm`, one terrace); the bit's own groove is `2.508 mm` (tip + 2 d tan) with a 0.508 mm flat floor.
+- **What was wrong:** every V-bit groove is drawn as a sharp V: the bit's flat tip is ignored, so the groove is tipWidth narrower than the bit cuts, everywhere (On line, Outside / Inside, the Paths circle).
+- **Cause:** `packages/core/cutter-profile.js:75` (`cutterProfile` vbit branch: D(x) = d - x / tan(half), xMax = min(r, d tan)) takes no tip width; `tipWidth` is read only for pocket planning (cut-plan.js pocketToolDia).
+- **Fix:** task 1082 (advisor: ONE place in cutter-profile.js): `cutterProfile` vbit reads the extra field `tipWidth`: D = d for x <= tipWidth / 2, then the cone from there, xMax = min(r, tipWidth / 2 + d tan); the tip reaches it from the record (cut-plan.js planReliefItems' shape: `tipWidth: vbitTipWidth(stored)`, kept in task 1084's item shape, whose height-grid carve reads cutterProfile; operations.js toolOf `tip` (not in the tool key) for export-sim.js markerRadius, so the Paths circle stays the 3D's half-width). After: `width 2.500 mm, the bit's 2.508 mm (tip 0.508); flat floor 0.600 mm`; the Contour places a V-bit by the same profile.
+- **Task id(s):** `1079` (found), `1082` (fixed)
+- **Fix merge sha:** open (branch `agents/contour-fix-1082`, merged by the advisor)
+- **Guarding test file(s):** `tests/bit-sim-1079-node.test.js` (`BUG-732 A` passes, KNOWN row deleted; the V groove width checks read tipWidth + 2 d tan)
+- **Status:** fixed (task 1082)
+- **Family:** `bit-sim`
+- **History:** found in task `1079`.
+
+### BUG-733
+- **Date / turn:** 2026-11-30 (task `1079`)
+- **Reported by:** task `1079` (audit)
+- **App(s) & host:** Shaper (Export: the Paths view's bit circle during the simulation)
+- **Report:** a bowl bit (12.7 mm, corner radius 3.175) 1 mm deep: `marker 6.350 vs the 3D's 5.488` (markerRadius of the operation's tool vs cutterProfile xMax).
+- **What was wrong:** the Paths view draws a bowl bit's circle at its full radius at any depth; shallower than its corner radius the bit meets the board narrower (the 3D's groove).
+- **Cause:** `apps/shaper/src/export-sim.js:34 markerRadius` passes the profile extras only for a TAPERED bit (`isTaperedCutter`), so `cutterProfile('bowl', ..., null)` returns null (no corner radius) and the full radius is used; the operation's tool carries the corner as `corner` (operations.js toolOf), not `cornerRadius`.
+- **Fix:** export-sim.js markerRadius hands a bowl bit's corner radius (operations.js toolOf `corner`) to #core cutterProfile: the Paths circle is the bowl's width where it meets the board.
+- **Task id(s):** `1079` (found), `1084` (fixed)
+- **Fix merge sha:** branch `agents/sim-heightmap-1084` (the merge's sha: the advisor's)
+- **Guarding test file(s):** `tests/bit-sim-1079-node.test.js` (`BUG-733 C` (now a passing row))
+- **Status:** fixed (task 1084)
+- **Family:** `bit-sim`
+- **History:** found in task `1079`; fixed in task `1084` (the height-map carve).
+
+### BUG-734
+- **Date / turn:** 2026-11-30 (task `1079`)
+- **Reported by:** task `1079` (audit)
+- **App(s) & host:** Shaper (Export simulation 3D: a FREEHAND pocket's example hand moves, task 801d)
+- **Report:** a freehand Pocket 3 mm deep (60 x 40) run to its end: the wood differs from the finished part by up to `1.625 mm` (ball nose), `1.775 mm` (bowl), `0.123 mm` (tapered ball nose), `3.000 mm` (90 deg V-bit, which also carves `3.000 mm deep OUTSIDE the drawn pocket`); an end mill: equal.
+- **What was wrong:** with any bit but an end mill, the run's end is not the finished part: the example hand moves carve a FLAT floor of the bit's full radius at the pocket's depth (a flat floor from a ball nose); with a V-bit they carve with the stored 12.7 mm radius around a bit-centre region planned with the 0.508 mm tip, so they cut past the pocket's walls. The wood then changes again when the next preview marks the operation carved.
+- **Cause:** `apps/shaper/src/cut-timeline.js:197` / `:203 scribbleItem` makes each pass a plain swept band of `tl.ops[s.op].tool.dia / 2` (the stored diameter) with no cutter shape (no `shape` / `footprintsAt`); `cut-timeline.js:87` also takes the margin from `op.tool.dia`.
+- **Fix:** a freehand pocket's example hand moves are planned at the diameter the element was planned with (the file's toolDia: a V-bit pocket's tip width), so they stay inside the pocket's bit-centre path, and each carves along its path with the pocket's bit by its real profile on the height-map grid (cut-timeline.js scribbleItem, task 1084); the grid's carve is a plain minimum, so the run's end is the finished part point for point.
+- **Task id(s):** `1079` (found), `1084` (fixed)
+- **Fix merge sha:** branch `agents/sim-heightmap-1084` (the merge's sha: the advisor's)
+- **Guarding test file(s):** `tests/bit-sim-1079-node.test.js` (`BUG-734 D` x 4 (now passing rows))
+- **Status:** fixed (task 1084)
+- **Family:** `bit-sim`
+- **Related:** BUG-731 (the V-bit pocket's two diameters)
+- **History:** found in task `1079`; fixed in task `1084` (the height-map carve).
+
+### BUG-735
+- **Date / turn:** 2026-11-30 (task `1079`)
+- **Reported by:** task `1079` (audit)
+- **App(s) & host:** Shaper (the 3D Review, Export 3D / simulation)
+- **Report:** a 90 deg V-bit Outside cut 19.05 mm deep (the board's thickness): `cut through over 12.700 mm (the bit's tip: 0.508 mm, its xMax at the surface 6.350); 1 level(s)`; a ball nose: `cut through over 6.340 mm (the bit's tip: 0.000 mm)`.
+- **What was wrong:** a shaped bit (ball nose, V-bit, bowl, tapered) cut to the board's thickness is drawn as a full-width slot with vertical walls through the board; the real bit reaches the bottom face only with its tip (a V cut to the bottom does not free the part).
+- **Cause:** `packages/core/relief-model.js:229 cutPieces` draws the terraces only when the cut is not THROUGH (`!rule.through && isShapedCutter(...)`): a through cut is one full-width region (declared in task 464: "a through cut is cleared at full width (no terraces)", tests/relief-model.test.js).
+- **Fix:** advisor ruling (task 1084): a shaped bit cut to the board's thickness keeps its profile: the height-map grid carves the bit's true surface whatever the depth (a V cut through is a V whose tip reaches the bottom); a through Inside cut's freed piece still drops out.
+- **Task id(s):** `1079` (found), `1084` (fixed)
+- **Fix merge sha:** branch `agents/sim-heightmap-1084` (the merge's sha: the advisor's)
+- **Guarding test file(s):** `tests/bit-sim-1079-node.test.js` (`BUG-735 G` x 2 (now passing rows))
+- **Status:** fixed (task 1084)
+- **Family:** `bit-sim`
+- **History:** found in task `1079`; fixed in task `1084` (the height-map carve).
+
+### BUG-736
+- **Date / turn:** 2026-11-30 (task `1079`)
+- **Reported by:** task `1079` (audit)
+- **App(s) & host:** Shaper (Export simulation 3D and the 3D Review: a FREEHAND pocket)
+- **Report:** a freehand Pocket (60 x 40, 3 mm, 1/4 in end mill): the run plays `["scribble" x 12, "wall"]`, the wall pass's bit centre `3.175` mm from the line (its edge ON the line); the wood at the run's end 0.2 / 0.8 / 1.4 mm from the line: `0 / 0 / 0` mm deep (`.evidence/1079/wallpass.txt`). A Raster pocket of the same rectangle: `3` mm deep there (its wall carved).
+- **What was wrong:** the simulation plays a freehand pocket's wall pass along the line, but neither the simulation's wood nor the finished part (the 3D Review) carves it: a strip a quarter of the bit wide (the Origin's automatic pocket offset) stays standing along every wall, while a programmed (Raster / Spiral) pocket reaches its wall.
+- **Cause:** the 3D carves a freehand pocket's footprint `rings` = its stage-1 clearing only (`packages/core/profile-model.js:872`, the opened region kept `autoOffset` + offset from the wall; `finishRings`, the wall pass, are drawn by Prepare and the Paths view but never read by `packages/core/relief-model.js:224 cutPieces`), while `cut-timeline.js` plays the element's `wall` travel. Task 452 declared stage 2 as "the FINISH pass the user then runs": which of the two pictures is right is the owner's ruling.
+- **Fix:** the 3D carves every footprint's bit-centre travel (#core deriveCutTravel: a freehand pocket's wall and islands) with the bit, then clears the area inside it (task 1084, #core relief-model.js carvePlan): the wall pass is carved.
+- **Task id(s):** `1079` (found), `1084` (fixed)
+- **Fix merge sha:** branch `agents/sim-heightmap-1084` (the merge's sha: the advisor's)
+- **Guarding test file(s):** `tests/bit-sim-1079-node.test.js` (`BUG-736 D` (now a passing row))
+- **Status:** fixed (task 1084)
+- **Family:** `bit-sim`
+- **Related:** BUG-734
+- **History:** found in task `1079`; fixed in task `1084` (the height-map carve).
+
+### BUG-737
+- **Date / turn:** 2026-11-30 (task `1079`)
+- **Reported by:** task `1079` (audit; seen in the per-bit screenshots)
+- **App(s) & host:** Shaper (Export simulation 3D: Show passes)
+- **Report:** an On line groove 4 mm deep along a 30 mm square: the pass's vertical faces `71548 mm²` for a ball nose, `59896 mm²` for a 90 deg V-bit, against `938 mm²` for an end mill (the groove's own walls). Screenshots `.evidence/1079/<bit>-online-end-passes.png`: the end mill's pass is a translucent purple band with the wood seen through it; a V-bit's / bowl's / ball nose's pass is a solid, opaque purple band.
+- **What was wrong:** Show passes draws a shaped bit's pass as an opaque block: it hides the groove under it and shows nothing of the bit's shape, though passes are meant translucent (opacity 0.22, overlapping passes stacking darker).
+- **Cause:** `packages/core/relief-model.js sweptVolumes` (task 801) draws each of the pass's terraces as a full-depth column (its own top face, floor and walls, `col` = the wider terrace minus the narrower) for up to 64 terraces: the walls between neighbouring terraces are faces INSIDE the volume, and at the passes' opacity 0.22 (`apps/shaper/src/review-view.js passMaterial`) they stack to opaque.
+- **Fix:** Show passes draws each operation's swept volume on its own height-map grid (its items carved alone): its bottom (the bit's true profile) and a cap at the top, translucent, with no faces inside it (review-view.js syncPasses, relief-model.js liveSurface 'cap'; sweptVolumes removed, task 1084).
+- **Task id(s):** `1079` (found), `1084` (fixed)
+- **Fix merge sha:** branch `agents/sim-heightmap-1084` (the merge's sha: the advisor's)
+- **Guarding test file(s):** `tests/bit-sim-1079-node.test.js` (`BUG-737 D` x 2 (now passing rows))
+- **Status:** fixed (task 1084)
+- **Family:** `bit-sim`
+- **History:** found in task `1079`; fixed in task `1084` (the height-map carve).
+
 ### BUG-710
 - **Date / turn:** 2026-11-30 (task `1077`; found, not fixed: advisor ruling, log only)
 - **Reported by:** task `1077` follow-up (`.evidence/1077/nested-2d.mjs`, `.evidence/1077/nested-2d.txt`; screenshots `.evidence/1077/export2d-nested-shallow-first.png` vs `export2d-nested-deepest-first.png`)
@@ -4287,21 +4631,6 @@ An archive of bugs reported by the owner and bugs found by the advisor or worker
 - **Family:** `ui-input`
 - **History:** found in task `1077`.
 
-### BUG-720
-- **Date / turn:** 2026-11-30 (task `1078`, advisor ruling)
-- **Reported by:** the advisor's ruling in task `1078` (a re-slice of an STL part must keep its operations)
-- **App(s) & host:** Shaper (the STL card's Up / Units / Orient re-slice of a relief part; reimportOld on opening a design saved with an STL before task 807)
-- **Report:** a user Roughing (its step depth set) and a Contour on an STL part, then Up -Z on the STL card: the Contour was gone and the Roughing was a fresh automatic one (its settings lost).
-- **What was wrong:** a re-slice dropped every operation the part was in and the import filed a new automatic Roughing.
-- **Cause:** `apps/shaper/src/fusion-import.js importFusionSelection`, the re-slice branch (addAs an id already in the list): `renameGeometry(new Map(), new Set(prior.cutKeys))` REMOVED the part's old keys from every operation (an operation left empty is deleted) before the new part was filed.
-- **Fix:** the re-slice keeps the old keys until the re-sliced part is filed, then ONE rename maps each old key to the new part's keys (`renameGeometry(new Map(prior.cutKeys.map((k) => [k, cutKeys])))`): every operation that held the part holds the re-sliced part, its id, settings, tick and place kept; its paths are the new levels'. With task 1078 the import files no operation for a relief, so nothing is added either.
-- **Task id(s):** `1078`
-- **Fix merge sha:** pending (branch `agents/no-auto-op-1078`)
-- **Guarding test file(s):** `tests/no-auto-op-1078-node.test.js` (section 4: Roughing + Contour on an STL part, Up -Z: both kept with their settings, their paths byte for byte those of the same operations on a part turned -Z first)
-- **Status:** fixed
-- **Family:** `stl-relief`
-- **History:** found and fixed in task `1078`.
-
 ---
 
 ## Family index
@@ -4311,20 +4640,21 @@ Entries in each family are listed in chronological date order (`MM-DD`, oldest f
 | Family | Timeline (oldest first) |
 |---|---|
 | `build-deploy` | BUG-062 (11-21) |
+| `bit-sim` | BUG-730 (11-30, fixed), BUG-731 (11-30, fixed), BUG-732 (11-30), BUG-733 (11-30, fixed), BUG-734 (11-30, fixed), BUG-735 (11-30, fixed), BUG-736 (11-30, fixed), BUG-737 (11-30, fixed) |
 | `export-svg` | BUG-300 (11-27), BUG-301 (11-27), BUG-022 (11-16), BUG-025 (11-16), BUG-034 (11-16), BUG-035 (11-17), BUG-043 (11-18), BUG-049 (11-19), BUG-371 (11-27), BUG-376 (11-27), BUG-401 (11-27), BUG-402 (11-27), BUG-420 (11-27, open), BUG-421 (11-27), BUG-710 (11-30, open) |
-| `flaky-test` | BUG-004 (11-15), BUG-011 (11-15), BUG-016 (11-15), BUG-047 (11-19), BUG-052 (11-19), BUG-068 (11-22), BUG-069 (11-23), BUG-087 (11-25) |
+| `flaky-test` | BUG-004 (11-15), BUG-011 (11-15), BUG-016 (11-15), BUG-047 (11-19), BUG-052 (11-19), BUG-068 (11-22), BUG-069 (11-23), BUG-087 (11-25), BUG-800 (12-01, open) |
 | `fusion-frame` | BUG-024 (11-16), BUG-048 (11-19), BUG-064 (11-21), BUG-071 (11-23), BUG-077 (11-23), BUG-084 (11-25), BUG-085 (11-25), BUG-086 (11-25), BUG-089 (11-25), BUG-173 (11-26) |
-| `layout-overlap` | BUG-006 (11-15), BUG-007 (11-15), BUG-017 (11-15), BUG-019 (11-16), BUG-020 (11-16), BUG-028 (11-16), BUG-030 (11-16), BUG-031 (11-16), BUG-040 (11-18), BUG-041 (11-18), BUG-055 (11-20), BUG-057 (11-20), BUG-070 (11-20), BUG-078 (11-23), BUG-083 (11-24), BUG-224 (11-26), BUG-226 (11-26) |
-| `notice-wording` | BUG-079 (11-24), BUG-090 (11-25), BUG-114 (11-26), BUG-227 (11-26), BUG-317 (11-27) |
+| `layout-overlap` | BUG-006 (11-15), BUG-007 (11-15), BUG-017 (11-15), BUG-019 (11-16), BUG-020 (11-16), BUG-028 (11-16), BUG-030 (11-16), BUG-031 (11-16), BUG-040 (11-18), BUG-041 (11-18), BUG-055 (11-20), BUG-057 (11-20), BUG-070 (11-20), BUG-078 (11-23), BUG-083 (11-24), BUG-224 (11-26), BUG-226 (11-26), BUG-750 (11-30), BUG-751 (11-30, open) |
+| `notice-wording` | BUG-079 (11-24), BUG-090 (11-25), BUG-114 (11-26), BUG-227 (11-26), BUG-317 (11-27), BUG-693 (11-30) |
 | `snap-not-applied` | BUG-073 (11-23), BUG-075 (11-23), BUG-136 (11-26, open), BUG-137 (11-26), BUG-138 (11-26), BUG-183 (11-26), BUG-193 (11-26), BUG-210 (11-27), BUG-212 (11-27), BUG-213 (11-27), BUG-311 (11-27), BUG-350 (11-27), BUG-352 (11-27), BUG-360 (11-27) |
 | `solver` | BUG-005 (11-15), BUG-008 (11-15), BUG-018 (11-15), BUG-046 (11-18), BUG-059 (11-20), BUG-060 (11-20), BUG-076 (11-23), BUG-091 (11-26), BUG-092 (11-26), BUG-094 (11-26), BUG-095 (11-26), BUG-096 (11-26), BUG-098 (11-26), BUG-099 (11-26), BUG-120 (11-26), BUG-121 (11-26), BUG-122 (11-26), BUG-123 (11-26), BUG-126 (11-26), BUG-134 (11-26), BUG-146 (11-26), BUG-152 (11-26), BUG-154 (11-26), BUG-160 (11-26), BUG-170 (11-26), BUG-171 (11-26), BUG-191 (11-26), BUG-192 (11-26), BUG-195 (11-26), BUG-196 (11-26), BUG-197 (11-26), BUG-198 (11-26), BUG-201 (11-26), BUG-373 (11-27), BUG-375 (11-27), BUG-380 (11-27), BUG-381 (11-27), BUG-383 (11-27), BUG-411 (11-27), BUG-431 (11-27), BUG-433 (11-27), BUG-450 (11-27), BUG-451 (11-27), BUG-440 (11-27, open), BUG-460 (11-27), BUG-461 (11-27), BUG-462 (11-27), BUG-470 (11-28), BUG-471 (11-28), BUG-490 (11-28), BUG-491 (11-28, open), BUG-492 (11-28, open), BUG-611 (11-29), BUG-650 (11-29), BUG-651 (11-29, open) |
 | `dimension-display` | BUG-130 (11-26), BUG-131 (11-26), BUG-132 (11-26), BUG-133 (11-26), BUG-225 (11-26) |
-| `stl-relief` | BUG-050 (11-19), BUG-058 (11-20), BUG-063 (11-21), BUG-720 (11-30) |
+| `stl-relief` | BUG-050 (11-19), BUG-058 (11-20), BUG-063 (11-21), BUG-692 (11-30), BUG-720 (11-30) |
 | `stock` | BUG-072 (11-23), BUG-080 (11-24), BUG-088 (11-25) |
 | `storage-lifecycle` | BUG-305 (11-27), BUG-306 (11-27), BUG-014 (11-15), BUG-015 (11-15), BUG-023 (11-16), BUG-372 (11-27), BUG-523 (11-28), BUG-640 (11-29) |
 | `sync` | BUG-001 (11-14), BUG-002 (11-14), BUG-012 (11-15), BUG-013 (11-15), BUG-036 (11-17), BUG-038 (11-17), BUG-065 (11-21), BUG-081 (11-24), BUG-082 (11-24) |
 | `tool-bypasses-constraint-manager` | BUG-074 (11-23) |
-| `toolpath-geometry` | BUG-032 (11-16), BUG-033 (11-16), BUG-044 (11-18), BUG-051 (11-19), BUG-054 (11-20), BUG-056 (11-20), BUG-061 (11-20), BUG-066 (11-21), BUG-067 (11-22), BUG-374 (11-27, open), BUG-400 (11-27) |
+| `toolpath-geometry` | BUG-032 (11-16), BUG-033 (11-16), BUG-044 (11-18), BUG-051 (11-19), BUG-054 (11-20), BUG-056 (11-20), BUG-061 (11-20), BUG-066 (11-21), BUG-067 (11-22), BUG-374 (11-27, open), BUG-400 (11-27), BUG-690 (11-30), BUG-691 (11-30), BUG-694 (11-30), BUG-695 (11-30), BUG-696 (11-30), BUG-770 (11-30), BUG-771 (11-30, open), BUG-772 (12-01) |
 | `ui-input` | BUG-003 (11-14), BUG-009 (11-15), BUG-010 (11-15), BUG-021 (11-16), BUG-027 (11-16), BUG-042 (11-18), BUG-045 (11-18), BUG-053 (11-20), BUG-093 (11-26), BUG-097 (11-26), BUG-100 (11-26), BUG-101 (11-26), BUG-102 (11-26), BUG-103 (11-26), BUG-104 (11-26), BUG-105 (11-26), BUG-110 (11-26), BUG-111 (11-26), BUG-112 (11-26), BUG-113 (11-26), BUG-115 (11-26), BUG-124 (11-26), BUG-125 (11-26), BUG-135 (11-26), BUG-140 (11-26), BUG-141 (11-26), BUG-142 (11-26), BUG-143 (11-26), BUG-144 (11-26), BUG-145 (11-26), BUG-147 (11-26), BUG-150 (11-26), BUG-151 (11-26), BUG-153 (11-26), BUG-161 (11-26), BUG-172 (11-26), BUG-174 (11-26), BUG-180 (11-26), BUG-182 (11-26), BUG-190 (11-26), BUG-194 (11-26), BUG-199 (11-26), BUG-200 (11-26), BUG-211 (11-27), BUG-214 (11-27), BUG-215 (11-27, open), BUG-216 (11-27, open), BUG-220 (11-26), BUG-221 (11-26), BUG-222 (11-26), BUG-223 (11-26), BUG-228 (11-26), BUG-307 (11-27), BUG-310 (11-27), BUG-312 (11-27), BUG-313 (11-27), BUG-314 (11-27), BUG-315 (11-27), BUG-316 (11-27), BUG-318 (11-27), BUG-319 (11-27), BUG-320 (11-27), BUG-321 (11-27), BUG-322 (11-27), BUG-323 (11-27), BUG-324 (11-27), BUG-325 (11-27), BUG-326 (11-27), BUG-327 (11-27), BUG-328 (11-27), BUG-329 (11-27), BUG-330 (11-27), BUG-331 (11-27), BUG-332 (11-27), BUG-333 (11-27), BUG-340 (11-27), BUG-351 (11-27), BUG-361 (11-27), BUG-370 (11-27), BUG-382 (11-27), BUG-390 (11-27), BUG-391 (11-27), BUG-392 (11-27), BUG-410 (11-27), BUG-430 (11-27), BUG-432 (11-27), BUG-434 (11-27), BUG-452 (11-27), BUG-441 (11-27), BUG-480 (11-28), BUG-520 (11-28), BUG-521 (11-28), BUG-522 (11-28), BUG-524 (11-28), BUG-525 (11-28), BUG-526 (11-28), BUG-560 (11-29), BUG-610 (11-29), BUG-711 (11-30, open) |
 | `import-svg` | BUG-302 (11-27), BUG-303 (11-27), BUG-304 (11-27) |
 | `units` | BUG-026 (11-16), BUG-029 (11-16), BUG-037 (11-17), BUG-039 (11-17), BUG-181 (11-26) |

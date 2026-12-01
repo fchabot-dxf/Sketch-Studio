@@ -7,16 +7,16 @@ import { capturePrepare, applyPrepare, comparablePrepare } from './shaper-doc.js
 import { mountPrepareView } from './prepare-view.js'; // SP1a/c/d/e: Prepare render + loop/edge select + cut preview
 import SettingsManager, { isPrecisionKey } from '#core/settings-manager.js';
 import { createCutPanel } from './cut-panel.js';       // SP1f: the cut-settings card (cut-type control)
-import { cutPlanNotice, stockKeyOf, keyOf, typeRefusal, newOperation, setStock, changeOpType, addShapeToOp, removeShapeFromOp, duplicateOperation, deleteOperation, setShapeTabsAt, followDesign, planMemberItems, pathsSigOf, pathsInputOf, settleWaiting, orderWaiting, pathsCtx } from './cut-plan.js'; // TASK 810: stockKeyOf (the Boundary's Stock choice); TASK 761: the reconciliation's notice; TASK S2: the operation writers
+import { cutPlanNotice, stockKeyOf, keyOf, typeRefusal, newOperation, setStock, changeOpType, addShapeToOp, removeShapeFromOp, duplicateOperation, deleteOperation, setShapeTabsAt, followDesign, planMemberItems, pathsSigOf, pathsInputOf, settleWaiting, orderWaiting, pathsCtx, setOpFields } from './cut-plan.js'; // TASK 810: stockKeyOf (the Boundary's Stock choice); TASK 761: the reconciliation's notice; TASK S2: the operation writers
 import { describeOperations } from './operations.js'; // TASK 743 / S1: the stored operations, described
-import { reorderOps, setOpsOn, opById, regionOf, CONTOUR_TYPE } from './operations-store.js'; // TASK S1: the list order is the stored operations' order; TASK 798: the ticks
+import { reorderOps, setOpsOn, opById, regionOf, storeOps, CONTOUR_TYPE } from './operations-store.js'; // TASK S1: the list order is the stored operations' order; TASK 798: the ticks
 import { cutTypeById, STOCK_TYPE_ID, CUT_TYPES } from './shaper.js'; // TASK S2: a type's name; the Stock; TASK S3: the toolbar's buttons, one per type
 import { createOpList } from './op-list.js';                   // TASK 743: Prepare's operations list
 import { hold as holdPaths, retain as retainPaths, request as requestPaths, onChange as onPathsChange, isGenerating, hasResult, recalculate as recalculatePaths, forget as forgetPaths, generatedSigs, isUpToDate } from './op-paths.js'; // TASK 817: the paths generated in the background
 import { isTextEntryTarget } from '#ui/clipboard.js'; // TASK 1058: THE text-field rule of the history keys
 import { createToolRibbon } from '#ui/tool-ribbon.js'; // TASK S3: the operations toolbar is Design's shared tool ribbon, with Prepare's own buttons
 import { hintLabel, hintText, choiceId } from './param-hints.js'; // TASK S3: a toolbar button's name and tooltip are its cut type's entry in THE table
-import { loadBits, TOOL_TABLE_KEY } from './tool-table.js'; // TASK 842: the user's tool table (the card's Bit menu)
+import { loadBits, TOOL_TABLE_KEY, bitCopyState, recordFieldsOf } from './tool-table.js'; // TASK 842: the user's tool table (the card's Bit menu); TASK 1085: an operation's copy of its bit
 
 /**
  * createPrepareStage({ getController, getMode, panelEl, canvasEl, noticeEl, opsEl, ribbonEl, ensureSketch, onViewChange })
@@ -294,6 +294,7 @@ export function createPrepareStage({ getController, getMode, history, panelEl, c
     isSelected: (op) => op.id === rowId,
     isOpen: (op) => Boolean(session && session.opId === op.id),
     isGenerating: (op) => isSpinning(op), // TASK 817: its paths are generating (shown after SPIN_AFTER_MS)
+    isBitChanged: (op) => { const s = opById(op.id); return Boolean(s) && bitCopyState(s.settings, loadBits()) === 'changed'; }, // TASK 1085: its copy of its bit differs from My bits now (the row's mark)
     // TASK S2: the bin DELETES the operation (its shapes stay in their other operations), ONE undo step (cutEdit: Undo brings it back in its place); the open operation's
     // bin = Cancel, then the delete (an operation the session created is gone with the Cancel). The sketch is never touched.
     onDelete: (op) => {
@@ -305,6 +306,20 @@ export function createPrepareStage({ getController, getMode, history, panelEl, c
     // ticked operations only (prepare-view.js), the selection and the card stay as they are
     onTick: (ids, on) => { commitSession(); cutEdit(() => { setOpsOn(ids, on); if (prepareView) prepareView.refreshLook(); }); },
   });
+
+  // TASK 1085 (BUG-730): the operations of this design whose copy of the bit `bitId` differs from the bit in My bits now (tool-table.js bitCopyState 'changed'), and
+  // My bits' Update (the question after a changed bit was saved): each of them takes the bit's copy now (recordFieldsOf, as a pick), ONE undo step (cutEdit). An
+  // operation open in the card is confirmed first (OK, as any other action: S2) and opened again after the update, so the card stays where the user was.
+  const changedCopies = (bitId) => { const bits = loadBits(); return storeOps().filter((op) => op.settings.bitId === bitId && bitCopyState(op.settings, bits) === 'changed'); };
+  function updateCopies(bitId) {
+    const bit = loadBits().find((b) => b.id === bitId), ids = changedCopies(bitId).map((op) => op.id);
+    if (!bit || !ids.length) return [];
+    const open = session ? session.opId : null;
+    commitSession();
+    cutEdit(() => { for (const id of ids) setOpFields(opById(id), recordFieldsOf(bit), sketchState()); });
+    if (open && opById(open)) openForEdit(open);
+    return ids;
+  }
 
   // TASK S3 addition (owner turns 3046-3047, "Fusion style"; op-paths.js OUT OF DATE): an operation whose inputs changed since its paths were made (a Design edit, a
   // change while it is closed) is not generated again by itself: its row shows the out-of-date mark and its last paths are drawn faint until it is RECALCULATED.
@@ -536,6 +551,7 @@ export function createPrepareStage({ getController, getMode, history, panelEl, c
     ok: () => commitSession(), cancel: () => cancelSession(), openId: () => (session ? session.opId : null),
     preview: () => previewSession(), previewState, // TASK 817: the open operation's Preview (the test kit presses what the button presses)
     recalculate, // TASK S3: THE Recalculate (the toolbar's button; the Export step's out-of-date line calls it)
+    changedCopies: (bitId) => changedCopies(bitId).length, updateCopies, // TASK 1085: My bits' question after a changed bit was saved (the page's window, shaper-app.js)
     notice: prepareNotice, // TASK 790: Open STL's notice (stl-import.js)
     onFocusChange: (fn) => { focusListeners.add(fn); return () => focusListeners.delete(fn); }, // TASK 841: the STL card follows the relief in focus (stl-import.js)
   };

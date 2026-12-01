@@ -128,7 +128,8 @@ for (const { name, bit, depths } of BITS) {
     if (Math.abs(g.hc[k] - z) > 1e-9) assert.fail(`arc: ${g.hc[k]} vs ${z}`);
     n++;
     const off = Math.abs(Math.hypot(X(g, i), Y(g, j)) - R);
-    if (off <= 0.5) worst = Math.max(worst, Math.abs(d - off));
+    const ang = Math.atan2(Y(g, j), X(g, i));
+    if (off <= 0.5 && ang >= 0 && ang <= Math.PI / 2) worst = Math.max(worst, Math.abs(d - off)); // within the arc's sweep
   }
   const sagitta = R * (1 - Math.cos(Math.PI / N));
   checks++;

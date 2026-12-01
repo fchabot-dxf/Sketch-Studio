@@ -14,6 +14,7 @@ import * as steppedCut from '#core/stepped-cut.js';
 import { steppedTerraces, stepGaps } from '#core/stepped-cut.js';
 import { planEntries, planReliefItems, steppedNoteItems, planSteppedNotes } from '../apps/shaper/src/cut-plan.js';
 import { importFusionSelection, slopeFromRegion } from '../apps/shaper/src/fusion-import.js';
+import { fileImportedOps } from './fusion-op-1086.js'; // TASK 1086: a Fusion selection comes in with no operation
 import { exportEncoding } from '../apps/shaper/src/shaper.js';
 import { V2_PLAN, storedRecords } from './helpers/plan-v2.js'; // TASK S1: the test's v2 document of the plan, loaded through applyShaperDoc
 import { clickOpen } from './helpers/prepare-open.js'; // TASK S2: an operation is opened to edit it
@@ -68,7 +69,7 @@ const reviewDepths = (app) => planReliefItems(app.state).filter((i) => i.cutType
   try {
     app.modes.showMode('prepare');
     const h = harness(app);
-    importFusionSelection(payload('02-drafted-pocket'), { controller: app.controller, prepare: app.prepare });
+    importFusionSelection(payload('02-drafted-pocket'), { controller: app.controller, prepare: app.prepare }); fileImportedOps(app.state); // TASK 1086: the operations the import filed before (tests/fusion-op-1086.js)
     const [pk] = recAt('pocket');
     h.clickAt(60, -40);
     h.pick('roughing');
@@ -93,7 +94,7 @@ const reviewDepths = (app) => planReliefItems(app.state).filter((i) => i.cutType
     eq(pocketDepths(exportOf(app)).length, 8, 'its export: 8 pockets');
     delete V2_PLAN.get(pk).stepSpacing;
     // the R3 floor fillet: a range
-    importFusionSelection(payload('03-pocket-floor-fillet'), { controller: app.controller, prepare: app.prepare });
+    importFusionSelection(payload('03-pocket-floor-fillet'), { controller: app.controller, prepare: app.prepare }); fileImportedOps(app.state); // TASK 1086: the operations the import filed before (tests/fusion-op-1086.js)
     h.clickAt(60, -40);
     h.pick('roughing');
     const n = steppedNoteItems(recAt('roughing')[1]);
@@ -119,7 +120,7 @@ const reviewDepths = (app) => planReliefItems(app.state).filter((i) => i.cutType
     try {
       app.modes.showMode('prepare');
       const h = harness(app);
-      importFusionSelection(payload('03-pocket-floor-fillet'), { controller: app.controller, prepare: app.prepare });
+      importFusionSelection(payload('03-pocket-floor-fillet'), { controller: app.controller, prepare: app.prepare }); fileImportedOps(app.state); // TASK 1086: the operations the import filed before (tests/fusion-op-1086.js)
       h.clickAt(60, -40);
       h.pick('roughing');
       planBefore = JSON.stringify([...V2_PLAN.entries()]);

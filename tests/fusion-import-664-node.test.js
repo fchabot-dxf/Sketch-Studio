@@ -9,6 +9,8 @@ import { findLoops, findOpenChains } from '#core/loop-finder.js';
 import { createFusionBridge, FUSION_ACTIONS } from '../apps/shaper/src/fusion-bridge.js';
 import { V2_PLAN } from './helpers/plan-v2.js'; // TASK S1: the test's v2 document of the plan, loaded through applyShaperDoc
 import { getSelections } from '../apps/shaper/src/selection-list.js';
+import { regionOf, regionKeys } from '../apps/shaper/src/operations-store.js'; // TASK 1086: a region's model (its source: the payload's cut type and depth)
+import { fileImportedOps } from './fusion-op-1086.js'; // TASK 1086: a Fusion selection comes in with no operation
 
 let checks = 0;
 const ok = (c, m) => { assert.ok(c, m); checks++; };
@@ -248,12 +250,14 @@ const realSketchMessage = {
     eq(app.state.profiles.length, 1, 'pocket with non-standalone island creates 1 combined profile via makeProfile');
 
     const profKey = keyOf('profile', app.state.profiles[0].id);
-    const profRec = V2_PLAN.get(profKey);
-    ok(profRec, 'V2_PLAN has profile:<id> record');
+    // TASK 1086: a Fusion selection comes in with no operation: what the payload said of each region is its region's model (regions[key].source)
+    eq(V2_PLAN.size, 0, 'TASK 1086: no operation');
+    const profRec = (regionOf(profKey) || {}).source;
+    ok(profRec, 'the profile:<id> region keeps its model');
     eq(profRec.cutType, 'pocket', 'pocket cutType mapped');
     eq(profRec.cutDepth, 6.5, 'pocket cutDepth set to 6.5mm');
 
-    const entries = [...V2_PLAN.values()];
+    const entries = regionKeys().map((k) => regionOf(k).source).filter(Boolean);
     ok(entries.some((r) => r.cutType === 'interior' && r.cutDepth === 19.05), 'inside mapped to interior with 19.05mm depth');
     ok(entries.some((r) => r.cutType === 'exterior' && r.cutDepth === 19.05), 'outside mapped to exterior with 19.05mm depth');
     near(getStock().thickness, 19.05, 1e-6, 'stock.thicknessMm updated via setStock');
@@ -288,6 +292,8 @@ const realSketchMessage = {
     };
 
     const r1 = importFusionSelection(msg1, { controller: app.controller, prepare: app.prepare });
+    eq(V2_PLAN.size, 0, 'TASK 1086: the first selection comes in in no operation');
+    fileImportedOps(app.state, r1.cutKeys); // TASK 1086: FirstPart then in its Outside (the operation the import filed before: tests/fusion-op-1086.js)
     const shapesAfterFirst = app.state.shapes.length;
     const sketchesAfterFirst = app.state.sketches.length;
     const planAfterFirst = V2_PLAN.size;
@@ -298,8 +304,8 @@ const realSketchMessage = {
     eq(r2.message, 'Replaced with SecondPart: 1 region', 'the second notice says Replaced');
     eq(app.state.sketches.map((s) => s.name).join('|'), 'Sketch 1|SecondPart', 'only SecondPart after the 2nd Add selection (FirstPart replaced)');
     eq(app.state.shapes.length, 4, 'only the second selection shapes');
-    eq(V2_PLAN.size, 1, 'only the second selection cut plan entry');
-    ok(!V2_PLAN.has(r1.cutKeys[0]) && V2_PLAN.has(r2.cutKeys[0]), 'FirstPart cut entry gone, SecondPart in V2_PLAN');
+    eq(V2_PLAN.size, 0, 'FirstPart\'s operation gone; the second selection in no operation (TASK 1086)');
+    ok(!regionOf(r1.cutKeys[0]) && (regionOf(r2.cutKeys[0]) || {}).source.cutType === 'pocket', 'FirstPart\'s region gone, SecondPart\'s there with its model (a Pocket)');
 
     // ONE undo gives FirstPart back (sketch, geometry, and cut plan entry)
     const histBeforeUndo = app.state.history.length;

@@ -10,6 +10,7 @@ import { findLoops } from '#core/loop-finder.js';
 import { loopPolygon } from '#core/loop-geometry.js';
 import { planEntries } from '../apps/shaper/src/cut-plan.js';
 import { importFusionSelection } from '../apps/shaper/src/fusion-import.js';
+import { fileImportedOps } from './fusion-op-1086.js'; // TASK 1086: a Fusion selection comes in with no operation
 import { exportEncoding } from '../apps/shaper/src/shaper.js';
 import { shaperSvgOf } from '../apps/shaper/src/export-payload.js';
 import { parseShaperSvg, previewItems, insideStepShades } from '../apps/shaper/src/export-preview.js';
@@ -32,7 +33,7 @@ const app = await open({ host: 'shaper' });
 try {
   app.modes.showMode('prepare');
   V2_PLAN.clear();
-  importFusionSelection(fs.readFileSync(new URL('./fixtures/sa7-slope/06-countersink.json', import.meta.url), 'utf8'), { controller: app.controller, prepare: app.prepare });
+  importFusionSelection(fs.readFileSync(new URL('./fixtures/sa7-slope/06-countersink.json', import.meta.url), 'utf8'), { controller: app.controller, prepare: app.prepare }); fileImportedOps(app.state); // TASK 1086: the operations the import filed before (tests/fusion-op-1086.js)
   const hole = [...V2_PLAN.entries()].find(([, r]) => r.slope);
   for (const [name, patch] of [['Step 1 mm', { stepDepth: 1 }], ['adaptive Fine', { stepDepth: 1, adaptiveSteps: true, stepDeviation: 0.1 }]]) {
     V2_PLAN.set(hole[0], { ...hole[1], cutType: 'roughing', ...patch });

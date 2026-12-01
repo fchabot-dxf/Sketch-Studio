@@ -4,6 +4,7 @@ import assert from 'node:assert';
 import { open } from './helpers/node-app.js';
 
 import { importFusionSelection } from '../apps/shaper/src/fusion-import.js';
+import { fileImportedOps } from './fusion-op-1086.js'; // TASK 1086: a Fusion selection comes in with no operation
 import { FUSION_ACTIONS, mountFusionPrepareBar } from '../apps/shaper/src/fusion-bridge.js';
 import { getSelections, setSelections } from '../apps/shaper/src/selection-list.js';
 import { clearSelections, regionSig, payloadSig } from '../apps/shaper/src/selection-edit.js';
@@ -90,11 +91,17 @@ const globalTarget = {
   adsk: { fusionSendData: (a, b) => { sent.push([a, JSON.parse(b)]); } },
   location: { search: '?host=fusion' },
 };
-const imp = (p, meta) => importFusionSelection(p, {
-  controller: app.controller,
-  prepare: app.prepare,
-  clearGroup: meta && meta.clearGroup ? meta.clearGroup : null,
-});
+const imp = (p, meta) => {
+  const res = importFusionSelection(p, {
+    controller: app.controller,
+    prepare: app.prepare,
+    clearGroup: meta && meta.clearGroup ? meta.clearGroup : null,
+  });
+  // TASK 1086: a Fusion selection comes in with no operation: an ADD then files the operations the import filed before (tests/fusion-op-1086.js), as this test's
+  // plan (an update of the same selection never filed any: its new regions stay in none)
+  if (res && res.ok && /^Added /.test(res.message)) fileImportedOps(st, res.cutKeys);
+  return res;
+};
 
 const bar = mountFusionPrepareBar({
   viewPrepareEl: view,

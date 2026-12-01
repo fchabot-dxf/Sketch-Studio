@@ -5,6 +5,7 @@ import assert from 'node:assert';
 import { open } from './helpers/node-app.js';
 
 import { importFusionSelection } from '../apps/shaper/src/fusion-import.js';
+import { fileImportedOps } from './fusion-op-1086.js'; // TASK 1086: a Fusion selection comes in with no operation
 import { FUSION_ACTIONS, mountFusionPrepareBar } from '../apps/shaper/src/fusion-bridge.js';
 import { regionSig } from '../apps/shaper/src/selection-edit.js';
 import { getSelections, setSelections, formatSummaryItem } from '../apps/shaper/src/selection-list.js';
@@ -118,11 +119,17 @@ fusionUi = mountFusionPrepareBar({
   viewPrepareEl: view,
   noticeEl: notice,
   globalTarget,
-  onSelectionData: (payload, meta) => importFusionSelection(payload, {
-    controller: app.controller,
-    prepare,
-    clearGroup: meta && meta.clearGroup ? meta.clearGroup : null,
-  }),
+  onSelectionData: (payload, meta) => {
+    const res = importFusionSelection(payload, {
+      controller: app.controller,
+      prepare,
+      clearGroup: meta && meta.clearGroup ? meta.clearGroup : null,
+    });
+    // TASK 1086: a Fusion selection comes in with no operation: an ADD then files the operations the import filed before (tests/fusion-op-1086.js), as this test's
+    // plan (an update / assign of the same selection never filed any)
+    if (res && res.ok && /^Added /.test(res.message)) { fileImportedOps(app.controller.state, res.cutKeys); prepare.afterRestore(); } // Prepare shown again with them (its list rows)
+    return res;
+  },
 });
 
 try {

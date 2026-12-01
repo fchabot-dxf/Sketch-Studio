@@ -6,6 +6,7 @@ import assert from 'node:assert';
 import { open } from './helpers/node-app.js';
 
 import { importFusionSelection, mapFusionCutType } from '../apps/shaper/src/fusion-import.js';
+import { fileImportedOps } from './fusion-op-1086.js'; // TASK 1086: a Fusion selection comes in with no operation
 import { mountFusionPrepareBar } from '../apps/shaper/src/fusion-bridge.js';
 import { getSelections, setSelections } from '../apps/shaper/src/selection-list.js';
 import { removeSelection, clearSelections } from '../apps/shaper/src/selection-edit.js';
@@ -42,7 +43,8 @@ const C = () => msg('Big', [{ id: 'r', cutType: 'outside', depthMm: 25, outer: {
 
 const app = await open({ host: 'shaper' });
 const st = app.state;
-const imp = (p) => importFusionSelection(p, { controller: app.controller, prepare: app.prepare });
+// TASK 1086: a Fusion selection comes in with no operation: the add then files the operations the import filed before (tests/fusion-op-1086.js), as this test's plan
+const imp = (p) => { const r = importFusionSelection(p, { controller: app.controller, prepare: app.prepare }); fileImportedOps(st, r.cutKeys || []); return r; };
 const ids = () => getSelections().map((e) => e.id);
 const texts = () => getSelections().map((e) => e.text);
 const plan = () => [...V2_PLAN.keys()].sort();

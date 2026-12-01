@@ -13,6 +13,7 @@ import { shaperSvgOf, shaperPreviewOf } from '../../apps/shaper/src/export-paylo
 import { planEntries, planReliefItems } from '../../apps/shaper/src/cut-plan.js';
 import { describeOperations } from '../../apps/shaper/src/operations.js';
 import { importFusionSelection } from '../../apps/shaper/src/fusion-import.js';
+import { fileImportedOps } from '../fusion-op-1086.js'; // TASK 1086: a Fusion selection comes in with no operation
 import { open } from './node-app.js';
 import { pageBefore879 } from './page-879.js'; // TASK 879: the downloads and previews are hashed with their page as before 879 (the base's page held every joint)
 import { V2_PLAN } from './plan-v2.js'; // TASK S1: the test's v2 document of the plan, loaded through applyShaperDoc
@@ -114,7 +115,7 @@ export async function leadinDigest() {
     app.modes.showMode('prepare');
     for (const f of ['real-solid-plate-711.json', ...fs.readdirSync(fx('sa7-slope')).sort().map((x) => 'sa7-slope/' + x)]) {
       V2_PLAN.clear(); V2_PLAN.setOrder([]);
-      importFusionSelection(fs.readFileSync(fx(f), 'utf8'), { controller: app.controller, prepare: app.prepare });
+      importFusionSelection(fs.readFileSync(fx(f), 'utf8'), { controller: app.controller, prepare: app.prepare }); fileImportedOps(app.state); // TASK 1086: the operations the import filed before (tests/fusion-op-1086.js): 'plan' = the selection as imported then
       const st = app.state, entries = planEntries();
       const relief = reliefOf(st);
       const pv = { svg: pageBefore879(shaperPreviewOf(st, entries).svg, st) }; // TASK 879

@@ -7,7 +7,7 @@
 //  2. INSERT STL into a design with a plate in an Outside: the operations unchanged (no new one); the inserted part keeps its levels; a Roughing added on it: byte
 //     for byte against today's (its own operation: join false).
 //  3. The FUSION RELIEF payload (tests/fixtures/fusion-body-relief-887.json, the add-in's): the Stock row only (TASK 898: a Fusion selection's); the levels on the
-//     part; a Roughing added: byte for byte against today's. A Fusion 2.5D region (a pocket, no levels) still files its Pocket (not changed by 1078).
+//     part; a Roughing added: byte for byte against today's. A Fusion 2.5D region (a pocket, no levels): TASK 1086 ("yes even fusion"): no Pocket filed either.
 //  4. BUG-720 (advisor ruling, task 1078): a RE-SLICE (the STL card's Up) KEEPS the part's operations: a user Roughing (its step depth set) + a Contour on an STL
 //     part, Up -Z: both still there, the same ids and settings, holding the new part; their paths are the new levels' (byte for byte against the same two
 //     operations added on a part opened and turned -Z first). Before 1078 the re-slice dropped the Contour and reset the Roughing to a fresh automatic one.
@@ -140,7 +140,7 @@ try {
       chains: [], stock: { thicknessMm: 12 } };
     const flat = importFusionSelection(pocket, { controller: app.controller, prepare: app.prepare });
     ok(flat.ok, `Fusion 2.5D: ${flat.message}`);
-    eq(storeOps().map((op) => op.type).sort(), ['pocket', 'stock'], 'a Fusion 2.5D region still files its Pocket (not changed by 1078)');
+    eq(storeOps().map((op) => op.type).sort(), ['stock'], 'TASK 1086 ("yes even fusion"): a Fusion 2.5D region files no Pocket either (tests/fusion-no-op-1086-node.test.js)');
   }
 
   // 4. BUG-720: a RE-SLICE keeps the part's operations

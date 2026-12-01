@@ -1138,7 +1138,8 @@ const stockMember = () => membersInFileOrder().find(({ op }) => op.type === STOC
 /** TASK 898: THE Stock operation (one per document, as planStock reads it): the one holding a shape (stockMember), else an EMPTY one; null when there is none. */
 const stockOpNow = () => { const m = stockMember(); return m ? m.op : storeOps().find((o) => o.type === STOCK_TYPE_ID && !o.geometry.length) || null; };
 // ── TASK 1086 (owner ruling 2026-12-01: "the sim in Fusion needs a stock to realistically cut into"): THE SELECTION BOARD. A design that holds a selection from Fusion
-// (a selection entry that is not an STL's: selection-list.js; the add-in's Add selection) and has NO Stock operation is still cut from a board: the one the selection
+// (a selection entry with its `board`: the import brought it as a Fusion selection, fusion-import.js boardFromStock; never an opened / inserted STL) and has NO
+// Stock operation is still cut from a board: the one the selection
 // declares, here where the selections' thickness is read (partsThickness): its outline the BOUNDS form (no shape: the design's extent + the declared margin,
 // stock.js resolveStock / #core relief-model buildRelief), its thickness FROM THE PARTS ('model': the selections' thicknessMm, re-read at every resolution: recordOf),
 // the Stock's own defaults (Sculpted parts sit on: Floor). It is exactly the board the import's automatic EMPTY Stock gave (TASK 898, no longer made), but it is
@@ -1149,8 +1150,8 @@ const stockOpNow = () => { const m = stockMember(); return m ? m.op : storeOps()
 // above the part's top, mm; told with the board, stock.js resolveStock board.topOffsetMm). Several selections declaring one: the LAST one's (the latest picked stock).
 // An older payload declares neither: the board above, byte for byte. ──
 const SELECTION_BOARD_DEPTH = 'model';
-const hasFusionSelection = () => getSelections().some((e) => e.kind !== 'stl');
-const declaredBoard = () => { let b = null; for (const e of getSelections()) if (e.kind !== 'stl' && e.board) b = e.board; return b; };
+const hasFusionSelection = () => getSelections().some((e) => e.board);
+const declaredBoard = () => { let b = null; for (const e of getSelections()) if (e.board && (e.board.outline || e.board.topOffsetMm != null)) b = e.board; return b; };
 const selectionBoard = () => ({ type: STOCK_TYPE_ID, settings: { ...settingsPart({ ...defaultCutRecord(), cutType: STOCK_TYPE_ID }), cutDepth: SELECTION_BOARD_DEPTH }, geometry: [], board: declaredBoard() });
 /** TASK 1086: THE board's operation: the design's Stock operation (stockOpNow), else the SELECTION BOARD (above), else null (the declared record's board). */
 const boardOpNow = () => stockOpNow() || (hasFusionSelection() ? selectionBoard() : null);

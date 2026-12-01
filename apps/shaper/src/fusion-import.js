@@ -132,14 +132,15 @@ function worldSegment(q, { scale = 1, yUp = true } = {}) {
 
 /**
  * boardFromStock(stock, { scale, yUp }, warnings) — TASK 1086 (the add-in's SA-42 stock: mode 'sketch', a picked sketch profile): the BOARD a Fusion selection
- * declares beyond its thickness (the thickness stays `stock.thicknessMm`, the selection entry's thicknessMm): { outline, topOffsetMm }, or null when the payload's
- * stock declares neither (an older add-in: the selection board is the design's bounds, cut-plan.js selectionBoard). `outline` = the board's outline from above, a
+ * declares beyond its thickness (the thickness stays `stock.thicknessMm`, the selection entry's thicknessMm): { outline, topOffsetMm }; {} when the payload's stock
+ * declares neither (an older add-in: the selection board is the design's bounds, cut-plan.js selectionBoard). Every selection the import brings as a FUSION
+ * selection (the `stock` option null) keeps one (its entry's `board`: it HAS a selection board); an opened / inserted STL none. `outline` = the board's outline from above, a
  * closed ring [[x, y], ...] in WORLD coordinates (`stock.outline[0].segments`, the payload frame like the regions: worldSegment; arcs sampled at #core/stepped-cut
  * RING_CHORD_TOL_MM), absent when there is none or it does not close (a warning says so). `topOffsetMm` = how far the board's top sits above the part's top (mm,
  * >= 0; 0 when absent).
  */
 export function boardFromStock(stock, { scale = 1, yUp = true } = {}, warnings = null) {
-  if (!stock || typeof stock !== 'object') return null;
+  if (!stock || typeof stock !== 'object') return {};
   const ring = Array.isArray(stock.outline) ? stock.outline.find((o) => o && Array.isArray(o.segments) && o.segments.length) : null;
   let outline = null;
   if (ring) {
@@ -149,7 +150,7 @@ export function boardFromStock(stock, { scale = 1, yUp = true } = {}, warnings =
   }
   const off = stock.topOffsetMm == null ? null : Number(stock.topOffsetMm);
   const topOffsetMm = off != null && Number.isFinite(off) && off >= 0 ? off : null;
-  if (!outline && topOffsetMm == null) return null;
+  if (!outline && topOffsetMm == null) return {};
   return { ...(outline ? { outline } : {}), topOffsetMm: topOffsetMm ?? 0 };
 }
 
@@ -581,7 +582,7 @@ export function importFusionSelection(payload, { controller, prepare = null, onI
   // TASK 795: the selection's entry in the list (an update keeps the settings of the regions still there)
   const stockThickness = data.stock && data.stock.thicknessMm != null ? Number(data.stock.thicknessMm) : null;
   const thicknessMm = stockThickness != null && Number.isFinite(stockThickness) && stockThickness > 0 ? stockThickness : null;
-  const board = boardFromStock(data.stock, { scale, yUp }, warnings); // TASK 1086 (SA-42): the board the selection declares (its outline, its top offset), its DATA
+  const board = stock === null ? boardFromStock(data.stock, { scale, yUp }, warnings) : null; // TASK 1086 (SA-42): the board the selection declares (its outline, its top offset), its DATA
   const entry = buildEntry({ id: selectionId, data, sourceName, regionCount: regions.length, sketch, shapes: built.shapes, cutKeys, cutInfo, thicknessMm, board });
   setSelections(selectionId ? upsert(getSelections(), entry) : [entry], {
     sync: !selectionId,

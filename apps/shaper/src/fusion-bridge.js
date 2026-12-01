@@ -104,6 +104,7 @@ export function captureFusionProject({ reviewLook = null, reviewViewMode = null 
     thicknessMm: e.thicknessMm ?? null,
     regionCount: e.regionCount ?? 0,
     ...(Array.isArray(e.items) && e.items.length ? { items: e.items } : {}),
+    ...(e.board ? { board: e.board } : {}), // TASK 1086: its board (cut-plan.js selectionBoard): a reopened design is cut from it at once, before the add-in resends
   }));
   return {
     version: 1,

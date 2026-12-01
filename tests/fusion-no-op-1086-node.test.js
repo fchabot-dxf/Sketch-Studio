@@ -26,7 +26,7 @@ import { importFusionSelection, mapFusionCutType } from '../apps/shaper/src/fusi
 import { getSelections, setSelections } from '../apps/shaper/src/selection-list.js';
 import { forget as forgetPaths } from '../apps/shaper/src/op-paths.js';
 import { resolveStock, getStock, setStock } from '../apps/shaper/src/stock.js';
-import { planStock, reliefDrop, planReliefItems } from '../apps/shaper/src/cut-plan.js';
+import { planStock, partTopDepth, planReliefItems } from '../apps/shaper/src/cut-plan.js';
 import { buildRelief } from '#core/relief-model.js';
 import { drawingExtent } from '#core/geometry-bounds.js';
 import { addOnRelief } from './relief-op-1078.js';
@@ -147,7 +147,7 @@ try {
     ok(res.ok, `multibody: ${res.message}`);
     eq(cutOps().map((op) => op.type), [], 'multibody: NO cut operation (neither the relief nor the Outline)');
     const outlineKey = res.cutKeys[1];
-    eq(regionOf(outlineKey).source, { cutType: 'exterior', cutDepth: 5 }, 'multibody: the Outline keeps its model (Outside, 5 mm) on its region');
+    eq(regionOf(outlineKey).source, { cutType: 'exterior', cutDepth: 5, through: true }, 'multibody: the Outline keeps its model (Outside, 5 mm; TASK 1089: through, as the payload says) on its region');
     ok(Array.isArray(regionOf(res.cutKeys[0]).levels), 'multibody: the Relief keeps its levels');
     compare([outlineKey], 'multibody Outline');
   }
@@ -184,7 +184,7 @@ try {
   //    automatic one: an EMPTY Stock, Thickness From model): with it, every reading is byte for byte the same.
   const boardNow = () => J({
     board: resolveStock(st).board, stock: resolveStock(st).stock, planStock: planStock(st),
-    drops: planEntries().filter((e) => e.rec.levels).map((e) => reliefDrop(e.rec.cutType, e.planKey)),
+    drops: planEntries().filter((e) => e.rec.levels).map((e) => partTopDepth(e.planKey)),
     entries: planEntries().map((e) => ({ key: e.planKey, depth: e.rec.cutDepth, top: e.rec.levels ? e.rec.levels[0].z : null, n: e.rec.levels ? e.rec.levels.length : null })),
     svg: svg(),
   });
@@ -200,7 +200,7 @@ try {
     if (relief) addOnRelief(app); else fileImportedOps(st);
     const without = boardNow();
     eq(resolveStock(st).board, board, `board ${name}: the selection board (the one the automatic Stock gave: ${J(board)})`);
-    eq(JSON.parse(without).drops.map((d) => +d.toFixed(6)), drops, `board ${name}: a relief sits on the Floor of that board as before (reliefDrop ${J(drops)})`);
+    eq(JSON.parse(without).drops.map((d) => +d.toFixed(6)), drops, `board ${name}: a relief sits on the Floor of that board as before (partTopDepth ${J(drops)})`);
     const s = toolbarStock();
     eq([s.geometry.length, s.settings.cutDepth], [0, 'model'], `board ${name}: the toolbar's Stock proposes the selection board (EMPTY, Thickness From model)`);
     eq(boardNow(), without, `board ${name}: with that Stock (= today's automatic one) every reading is byte for byte the same (board, stock, drops, depths, the Shaper SVG)`);
@@ -242,7 +242,7 @@ try {
     app.stl.openFile(SMALL, 'small.stl');
     eq(resolveStock(st).board, { kind: 'bounds', key: null, thickness: 12, thicknessFrom: 'default' }, 'Open STL: its board is the declared record (its height, 12 mm), as before');
     addOnRelief(app);
-    eq(planEntries().filter((e) => e.rec.levels).map((e) => reliefDrop(e.rec.cutType, e.planKey)), [0], 'Open STL: no board operation: the part\'s top at the stock\'s top, as before');
+    eq(planEntries().filter((e) => e.rec.levels).map((e) => partTopDepth(e.planKey)), [0], 'Open STL: no board operation: the part\'s top at the stock\'s top, as before');
     fresh();
     setStock({ ...getStock(), thickness: 30 });
     app.modes.showMode('design');
@@ -252,7 +252,7 @@ try {
     app.stl.insertFile(SMALL, 'small.stl');
     eq(resolveStock(st).board, { kind: 'bounds', key: null, thickness: 30, thicknessFrom: 'default' }, 'Insert STL: the design\'s board is its declared stock exactly as before (30 mm, untouched)');
     addOnRelief(app);
-    eq(planEntries().filter((e) => e.rec.levels).map((e) => reliefDrop(e.rec.cutType, e.planKey)), [0], 'Insert STL: no board operation: the part\'s top at the stock\'s top, as before');
+    eq(planEntries().filter((e) => e.rec.levels).map((e) => partTopDepth(e.planKey)), [0], 'Insert STL: no board operation: the part\'s top at the stock\'s top, as before');
     const s = toolbarStock();
     eq(s.settings.cutDepth, 'unset', 'Insert STL design: the toolbar\'s Stock starts as before (no selection board to propose)');
   }

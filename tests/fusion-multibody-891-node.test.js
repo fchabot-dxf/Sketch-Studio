@@ -18,7 +18,7 @@ import { importFusionSelection } from '../apps/shaper/src/fusion-import.js';
 import { getSelections } from '../apps/shaper/src/selection-list.js';
 import { clearSelections } from '../apps/shaper/src/selection-edit.js';
 import { storeOps } from '../apps/shaper/src/operations-store.js';
-import { planEntries, reliefDrop } from '../apps/shaper/src/cut-plan.js';
+import { planEntries, partTopDepth } from '../apps/shaper/src/cut-plan.js';
 import { addOnRelief } from './relief-op-1078.js'; // TASK 1078: a relief part's Roughing added as the user does
 import { fileImportedOps } from './fusion-op-1086.js'; // TASK 1086
 import { roughingWorkGrow } from '#core/stepped-cut.js';
@@ -61,7 +61,7 @@ async function run(payload) {
     ok(msg && msg.payload.paths.length > 0, 'a toolpaths message with paths was sent');
     const roughRec = (planEntries().find((e) => e.rec.cutType === 'roughing') || {}).rec || null;
     const roughKey = (planEntries().find((e) => e.rec.cutType === 'roughing') || {}).planKey || null;
-    const out = { msg: msg.payload, entry: getSelections().find((e) => e.id === payload.selectionId), ops: storeOps().map((o) => ({ id: o.id, type: o.type })), roughRec, drop: roughKey ? reliefDrop('roughing', roughKey) : 0 };
+    const out = { msg: msg.payload, entry: getSelections().find((e) => e.id === payload.selectionId), ops: storeOps().map((o) => ({ id: o.id, type: o.type })), roughRec, drop: roughKey ? partTopDepth(roughKey) : 0 };
     clearSelections(app.controller, { prepare: app.prepare }); // the list is module state: the next run starts empty
     return out;
   } finally { await app.close(); }

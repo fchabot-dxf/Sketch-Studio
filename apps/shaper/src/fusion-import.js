@@ -116,6 +116,10 @@ function buildCutRecord(item, warnings, slope = null, levels = null) {
  *  sloped wall's rings: what an operation the user adds on it reads, cut-plan.js recordOf / freshRecord); the payload's cut type and depth stay on the region's `source`
  *  (setRegionSource, before it: a Depth 'model' follows it). Every region and path, a Fusion 2.5D one too (1078 did the relief parts only). */
 const filedRecord = (rec) => ({ ...rec, cutType: null });
+/** TASK 1089 (advisor ruling 1): a region's SOURCE (regions[key].source, cut-plan.js setRegionSource): the payload's cut type and depth, + `through` when the add-in
+ *  says an Outside / Inside region reaches the part's bottom (SELECTION-BRIDGE 3.2 `through: true`): cut as an Outside / Inside it goes through the BOARD
+ *  (cut-plan.js placedDepth). */
+const sourceOf = (reg, rec) => ({ cutType: rec.cutType ?? null, cutDepth: rec.cutDepth ?? 'unset', ...(reg && reg.through === true && (rec.cutType === 'exterior' || rec.cutType === 'interior') ? { through: true } : {}) });
 
 const SLOPE_KINDS = { pocket: 'pocket', inside: 'inside', outside: 'outside' };
 /** A payload segment (SA-7 form: { type, x1, y1, ... } in the payload frame) in WORLD coordinates: the SAME transform the region's geometry gets (#core/dxf-import
@@ -467,14 +471,14 @@ export function importFusionSelection(payload, { controller, prepare = null, onI
     const rec = buildCutRecord(m.reg, warnings, slopeFromRegion(m.reg, { scale, yUp }, warnings), levelsOf(m.reg));
     const sources = sourcesOf(m.reg);
     const regData = {
-      source: { cutType: rec.cutType ?? null, cutDepth: rec.cutDepth ?? 'unset' },
+      source: sourceOf(m.reg, rec), // TASK 1089: + `through`
       ...(sources.length ? { sources } : {}),
       ...(rec.slope ? { slope: rec.slope } : {}),
       ...(rec.levels ? { levels: rec.levels } : {}),
       ...(rec.levels ? { frame: frameOf(st, m.outerLoop.edges, localOf, at) } : {}),
     };
     if (!isSameIdUpdate) {
-      setRegionSource(key, rec); // TASK S1: what the import said (a Depth of 'model' follows it)
+      setRegionSource(key, regData.source); // TASK S1: what the import said (a Depth of 'model' follows it; TASK 1089: a through region says so)
       fileShape(key, filedRecord(rec), st); // TASK 1078 / 1086: its model on its region, no operation
       if (rec.levels) setRegionFrame(key, regData.frame); // TASK 841: the part's own frame: its levels follow its outline
       if (sources.length) setRegion(key, { ...(regionOf(key) || {}), sources });
@@ -550,7 +554,7 @@ export function importFusionSelection(payload, { controller, prepare = null, onI
       if (matchedNew.has(newKey)) {
         setRegion(newKey, regData);
       } else {
-        setRegion(newKey, { ...regData, source: { cutType: null, cutDepth: regData.source ? regData.source.cutDepth : 'unset' } });
+        setRegion(newKey, { ...regData, source: { cutType: null, cutDepth: regData.source ? regData.source.cutDepth : 'unset', ...(regData.source && regData.source.through ? { through: true } : {}) } }); // TASK 1089: the region still reaches the part's bottom
       }
     }
     dropPriorSketchOnly(st, prior);

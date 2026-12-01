@@ -4280,14 +4280,14 @@ An archive of bugs reported by the owner and bugs found by the advisor or worker
 - **Report:** a V-bit (12.7 mm, 90 deg, tip 0.508) Pocket 4 mm deep: the 3D item's `toolDia 0.508`; its wall at the board's surface `0.140 mm` inside the line, where the bit's cone (the tip's edge at the pocket's automatic offset, plus d tan(half angle)) reaches `-3.873 mm` (past the line); 60 deg: `0.140` vs `-2.182`.
 - **What was wrong:** a V-bit Pocket is drawn with vertical walls the width of the tip: the V cone above the tip, which the real bit has, is not drawn, so the overcut past the pocket's line at the surface (d tan(half angle) less the automatic offset) never shows.
 - **Cause:** `apps/shaper/src/cut-plan.js:1127 planReliefItems` gives the 3D item `toolDia: d.rec.toolDia`, the record after `withPocketTool` (cut-plan.js:167: a V-bit pocket's toolDia = its tipWidth, for planning and the file); `#core/cutter-profile.js` then profiles a 0.508 mm V-bit (capped at r = 0.254). The Paths view's bit circle uses the stored 12.7 mm (export-sim.js markerRadius), so the two views disagree.
-- **Fix:** open (owner rules: the 3D item should carry the bit's real cone (diameter + tip) while the plan keeps the tip).
-- **Task id(s):** `1079` (found)
-- **Fix merge sha:** open
-- **Guarding test file(s):** `tests/bit-sim-1079-node.test.js` (KNOWN `BUG-731 B`)
-- **Status:** open
+- **Fix:** planReliefItems gives the 3D item the BIT itself (the stored record's own diameter, angle and tip width; the plan and the file keep the tip width), and the 3D carves each footprint's travel with the bit's real profile (#core heightmap-carve.js, task 1084): a V-bit pocket's walls are the V cone, its overcut past the line at the surface shown. The audit's check reads the cone from #core cutterProfile (with BUG-732 open the V has no flat tip: the overcut is the tip's half width less than the bug report's figure).
+- **Task id(s):** `1079` (found), `1084` (fixed)
+- **Fix merge sha:** branch `agents/sim-heightmap-1084` (the merge's sha: the advisor's)
+- **Guarding test file(s):** `tests/bit-sim-1079-node.test.js` (`BUG-731 B` (now a passing row))
+- **Status:** fixed (task 1084)
 - **Family:** `bit-sim`
 - **Related:** BUG-734
-- **History:** found in task `1079`.
+- **History:** found in task `1079`; fixed in task `1084` (the height-map carve).
 
 ### BUG-732
 - **Date / turn:** 2026-11-30 (task `1079`)
@@ -4311,13 +4311,13 @@ An archive of bugs reported by the owner and bugs found by the advisor or worker
 - **Report:** a bowl bit (12.7 mm, corner radius 3.175) 1 mm deep: `marker 6.350 vs the 3D's 5.488` (markerRadius of the operation's tool vs cutterProfile xMax).
 - **What was wrong:** the Paths view draws a bowl bit's circle at its full radius at any depth; shallower than its corner radius the bit meets the board narrower (the 3D's groove).
 - **Cause:** `apps/shaper/src/export-sim.js:34 markerRadius` passes the profile extras only for a TAPERED bit (`isTaperedCutter`), so `cutterProfile('bowl', ..., null)` returns null (no corner radius) and the full radius is used; the operation's tool carries the corner as `corner` (operations.js toolOf), not `cornerRadius`.
-- **Fix:** open.
-- **Task id(s):** `1079` (found)
-- **Fix merge sha:** open
-- **Guarding test file(s):** `tests/bit-sim-1079-node.test.js` (KNOWN `BUG-733 C`)
-- **Status:** open
+- **Fix:** export-sim.js markerRadius hands a bowl bit's corner radius (operations.js toolOf `corner`) to #core cutterProfile: the Paths circle is the bowl's width where it meets the board.
+- **Task id(s):** `1079` (found), `1084` (fixed)
+- **Fix merge sha:** branch `agents/sim-heightmap-1084` (the merge's sha: the advisor's)
+- **Guarding test file(s):** `tests/bit-sim-1079-node.test.js` (`BUG-733 C` (now a passing row))
+- **Status:** fixed (task 1084)
 - **Family:** `bit-sim`
-- **History:** found in task `1079`.
+- **History:** found in task `1079`; fixed in task `1084` (the height-map carve).
 
 ### BUG-734
 - **Date / turn:** 2026-11-30 (task `1079`)
@@ -4326,14 +4326,14 @@ An archive of bugs reported by the owner and bugs found by the advisor or worker
 - **Report:** a freehand Pocket 3 mm deep (60 x 40) run to its end: the wood differs from the finished part by up to `1.625 mm` (ball nose), `1.775 mm` (bowl), `0.123 mm` (tapered ball nose), `3.000 mm` (90 deg V-bit, which also carves `3.000 mm deep OUTSIDE the drawn pocket`); an end mill: equal.
 - **What was wrong:** with any bit but an end mill, the run's end is not the finished part: the example hand moves carve a FLAT floor of the bit's full radius at the pocket's depth (a flat floor from a ball nose); with a V-bit they carve with the stored 12.7 mm radius around a bit-centre region planned with the 0.508 mm tip, so they cut past the pocket's walls. The wood then changes again when the next preview marks the operation carved.
 - **Cause:** `apps/shaper/src/cut-timeline.js:197` / `:203 scribbleItem` makes each pass a plain swept band of `tl.ops[s.op].tool.dia / 2` (the stored diameter) with no cutter shape (no `shape` / `footprintsAt`); `cut-timeline.js:87` also takes the margin from `op.tool.dia`.
-- **Fix:** open.
-- **Task id(s):** `1079` (found)
-- **Fix merge sha:** open
-- **Guarding test file(s):** `tests/bit-sim-1079-node.test.js` (KNOWN `BUG-734 D` x 4)
-- **Status:** open
+- **Fix:** a freehand pocket's example hand moves are planned at the diameter the element was planned with (the file's toolDia: a V-bit pocket's tip width), so they stay inside the pocket's bit-centre path, and each carves along its path with the pocket's bit by its real profile on the height-map grid (cut-timeline.js scribbleItem, task 1084); the grid's carve is a plain minimum, so the run's end is the finished part point for point.
+- **Task id(s):** `1079` (found), `1084` (fixed)
+- **Fix merge sha:** branch `agents/sim-heightmap-1084` (the merge's sha: the advisor's)
+- **Guarding test file(s):** `tests/bit-sim-1079-node.test.js` (`BUG-734 D` x 4 (now passing rows))
+- **Status:** fixed (task 1084)
 - **Family:** `bit-sim`
 - **Related:** BUG-731 (the V-bit pocket's two diameters)
-- **History:** found in task `1079`.
+- **History:** found in task `1079`; fixed in task `1084` (the height-map carve).
 
 ### BUG-735
 - **Date / turn:** 2026-11-30 (task `1079`)
@@ -4342,13 +4342,13 @@ An archive of bugs reported by the owner and bugs found by the advisor or worker
 - **Report:** a 90 deg V-bit Outside cut 19.05 mm deep (the board's thickness): `cut through over 12.700 mm (the bit's tip: 0.508 mm, its xMax at the surface 6.350); 1 level(s)`; a ball nose: `cut through over 6.340 mm (the bit's tip: 0.000 mm)`.
 - **What was wrong:** a shaped bit (ball nose, V-bit, bowl, tapered) cut to the board's thickness is drawn as a full-width slot with vertical walls through the board; the real bit reaches the bottom face only with its tip (a V cut to the bottom does not free the part).
 - **Cause:** `packages/core/relief-model.js:229 cutPieces` draws the terraces only when the cut is not THROUGH (`!rule.through && isShapedCutter(...)`): a through cut is one full-width region (declared in task 464: "a through cut is cleared at full width (no terraces)", tests/relief-model.test.js).
-- **Fix:** open (owner rules: it is the declared rule of task 464).
-- **Task id(s):** `1079` (found)
-- **Fix merge sha:** open
-- **Guarding test file(s):** `tests/bit-sim-1079-node.test.js` (KNOWN `BUG-735 G` x 2)
-- **Status:** open
+- **Fix:** advisor ruling (task 1084): a shaped bit cut to the board's thickness keeps its profile: the height-map grid carves the bit's true surface whatever the depth (a V cut through is a V whose tip reaches the bottom); a through Inside cut's freed piece still drops out.
+- **Task id(s):** `1079` (found), `1084` (fixed)
+- **Fix merge sha:** branch `agents/sim-heightmap-1084` (the merge's sha: the advisor's)
+- **Guarding test file(s):** `tests/bit-sim-1079-node.test.js` (`BUG-735 G` x 2 (now passing rows))
+- **Status:** fixed (task 1084)
 - **Family:** `bit-sim`
-- **History:** found in task `1079`.
+- **History:** found in task `1079`; fixed in task `1084` (the height-map carve).
 
 ### BUG-736
 - **Date / turn:** 2026-11-30 (task `1079`)
@@ -4357,14 +4357,14 @@ An archive of bugs reported by the owner and bugs found by the advisor or worker
 - **Report:** a freehand Pocket (60 x 40, 3 mm, 1/4 in end mill): the run plays `["scribble" x 12, "wall"]`, the wall pass's bit centre `3.175` mm from the line (its edge ON the line); the wood at the run's end 0.2 / 0.8 / 1.4 mm from the line: `0 / 0 / 0` mm deep (`.evidence/1079/wallpass.txt`). A Raster pocket of the same rectangle: `3` mm deep there (its wall carved).
 - **What was wrong:** the simulation plays a freehand pocket's wall pass along the line, but neither the simulation's wood nor the finished part (the 3D Review) carves it: a strip a quarter of the bit wide (the Origin's automatic pocket offset) stays standing along every wall, while a programmed (Raster / Spiral) pocket reaches its wall.
 - **Cause:** the 3D carves a freehand pocket's footprint `rings` = its stage-1 clearing only (`packages/core/profile-model.js:872`, the opened region kept `autoOffset` + offset from the wall; `finishRings`, the wall pass, are drawn by Prepare and the Paths view but never read by `packages/core/relief-model.js:224 cutPieces`), while `cut-timeline.js` plays the element's `wall` travel. Task 452 declared stage 2 as "the FINISH pass the user then runs": which of the two pictures is right is the owner's ruling.
-- **Fix:** open (owner rules: the 3D carves the wall pass of a freehand pocket, or the simulation does not play it as the pocket's).
-- **Task id(s):** `1079` (found)
-- **Fix merge sha:** open
-- **Guarding test file(s):** `tests/bit-sim-1079-node.test.js` (KNOWN `BUG-736 D`)
-- **Status:** open
+- **Fix:** the 3D carves every footprint's bit-centre travel (#core deriveCutTravel: a freehand pocket's wall and islands) with the bit, then clears the area inside it (task 1084, #core relief-model.js carvePlan): the wall pass is carved.
+- **Task id(s):** `1079` (found), `1084` (fixed)
+- **Fix merge sha:** branch `agents/sim-heightmap-1084` (the merge's sha: the advisor's)
+- **Guarding test file(s):** `tests/bit-sim-1079-node.test.js` (`BUG-736 D` (now a passing row))
+- **Status:** fixed (task 1084)
 - **Family:** `bit-sim`
 - **Related:** BUG-734
-- **History:** found in task `1079`.
+- **History:** found in task `1079`; fixed in task `1084` (the height-map carve).
 
 ### BUG-737
 - **Date / turn:** 2026-11-30 (task `1079`)
@@ -4373,13 +4373,13 @@ An archive of bugs reported by the owner and bugs found by the advisor or worker
 - **Report:** an On line groove 4 mm deep along a 30 mm square: the pass's vertical faces `71548 mm²` for a ball nose, `59896 mm²` for a 90 deg V-bit, against `938 mm²` for an end mill (the groove's own walls). Screenshots `.evidence/1079/<bit>-online-end-passes.png`: the end mill's pass is a translucent purple band with the wood seen through it; a V-bit's / bowl's / ball nose's pass is a solid, opaque purple band.
 - **What was wrong:** Show passes draws a shaped bit's pass as an opaque block: it hides the groove under it and shows nothing of the bit's shape, though passes are meant translucent (opacity 0.22, overlapping passes stacking darker).
 - **Cause:** `packages/core/relief-model.js sweptVolumes` (task 801) draws each of the pass's terraces as a full-depth column (its own top face, floor and walls, `col` = the wider terrace minus the narrower) for up to 64 terraces: the walls between neighbouring terraces are faces INSIDE the volume, and at the passes' opacity 0.22 (`apps/shaper/src/review-view.js passMaterial`) they stack to opaque.
-- **Fix:** open (the pass as its outer surface only: the terraces' floors as a staircase and the outer wall).
-- **Task id(s):** `1079` (found)
-- **Fix merge sha:** open
-- **Guarding test file(s):** `tests/bit-sim-1079-node.test.js` (KNOWN `BUG-737 D` x 2)
-- **Status:** open
+- **Fix:** Show passes draws each operation's swept volume on its own height-map grid (its items carved alone): its bottom (the bit's true profile) and a cap at the top, translucent, with no faces inside it (review-view.js syncPasses, relief-model.js liveSurface 'cap'; sweptVolumes removed, task 1084).
+- **Task id(s):** `1079` (found), `1084` (fixed)
+- **Fix merge sha:** branch `agents/sim-heightmap-1084` (the merge's sha: the advisor's)
+- **Guarding test file(s):** `tests/bit-sim-1079-node.test.js` (`BUG-737 D` x 2 (now passing rows))
+- **Status:** fixed (task 1084)
 - **Family:** `bit-sim`
-- **History:** found in task `1079`.
+- **History:** found in task `1079`; fixed in task `1084` (the height-map carve).
 
 ---
 

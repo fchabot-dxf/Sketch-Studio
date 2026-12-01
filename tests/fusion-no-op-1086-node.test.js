@@ -11,6 +11,8 @@
 //  4. The Fusion same-id update and SA-16 assign (they rename keys / set an EXISTING operation's shapes) still do what they did: an operation the user added on a
 //     region keeps its id and settings across an update of the same selection, holding the region's new key; an assign puts the payload's shapes in the
 //     targeted operation (its settings kept) and makes no other operation.
+//  5. THE SELECTION BOARD (advisor ruling, owner 2026-12-01, option 3): no Stock operation comes in, and the board is the one the automatic Stock gave (byte for byte
+//     with the toolbar's Stock, = today's automatic one); the add-in's SA-42 stock outline / top offset; Open / Insert STL keep their declared board.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import SettingsManager from '#core/settings-manager.js';
@@ -21,10 +23,12 @@ import { planEntries } from '../apps/shaper/src/cut-plan.js';
 import { fileImportedOps } from './fusion-op-1086.js'; // today's automatic operations (the import's own call before 1086), the one definition the other tests use
 import { shaperSvgOf } from '../apps/shaper/src/export-payload.js';
 import { importFusionSelection, mapFusionCutType } from '../apps/shaper/src/fusion-import.js';
-import { getSelections } from '../apps/shaper/src/selection-list.js';
+import { getSelections, setSelections } from '../apps/shaper/src/selection-list.js';
 import { forget as forgetPaths } from '../apps/shaper/src/op-paths.js';
 import { resolveStock, getStock, setStock } from '../apps/shaper/src/stock.js';
-import { planStock, reliefDrop } from '../apps/shaper/src/cut-plan.js';
+import { planStock, reliefDrop, planReliefItems } from '../apps/shaper/src/cut-plan.js';
+import { buildRelief } from '#core/relief-model.js';
+import { drawingExtent } from '#core/geometry-bounds.js';
 import { addOnRelief } from './relief-op-1078.js';
 import { rect } from '#core/tool-ops.js';
 import * as M from './helpers/stl-mesh.js';
@@ -200,6 +204,37 @@ try {
     const s = toolbarStock();
     eq([s.geometry.length, s.settings.cutDepth], [0, 'model'], `board ${name}: the toolbar's Stock proposes the selection board (EMPTY, Thickness From model)`);
     eq(boardNow(), without, `board ${name}: with that Stock (= today's automatic one) every reading is byte for byte the same (board, stock, drops, depths, the Shaper SVG)`);
+  }
+  // the add-in's SA-42 stock (mode 'sketch': a picked sketch profile as the stock outline + thicknessMm + topOffsetMm): the selection board IS that outline (a profile,
+  // in world coordinates: Y-up negated like the regions), its thickness thicknessMm, its top offset told with it; kept by the entry through a save (selection-list.js
+  // sane); a Stock the user adds replaces it
+  {
+    fresh();
+    const p = JSON.parse(J(FLAT));
+    p.selectionId = 'sel-1086-sa42';
+    p.stock = { mode: 'sketch', thicknessMm: 12, topOffsetMm: 2, sourceName: 'Stock sketch', outline: [{ closed: true, segments: rectSegs(-10, -10, 140, 100) }] };
+    const res = importIt(p);
+    ok(res.ok, `SA-42 stock: ${res.message}`);
+    eq(storeOps().map((op) => op.type), [], 'SA-42 stock: NO operation');
+    eq(resolveStock(st).board, { kind: 'profile', key: null, thickness: 12, thicknessFrom: 'model', topOffsetMm: 2 }, 'SA-42 stock: the board is the declared outline, 12 mm (From the parts), 2 mm above the part\'s top');
+    const outer = resolveStock(st).stock.profile.outer;
+    eq(outer.slice(0, -1).map(([x, y]) => `${x},${y}`).sort(), ['-10,-90', '-10,10', '130,-90', '130,10'], 'SA-42 stock: its outline in world coordinates (the payload frame, Y-up negated like the regions)');
+    eq(outer[0], outer.at(-1), 'SA-42 stock: a closed ring');
+    fileImportedOps(st);
+    const rel = buildRelief({ stock: resolveStock(st).stock, items: planReliefItems(st, { ticked: true }), bounds: drawingExtent(st) });
+    eq([rel.stockBox.minX, rel.stockBox.maxX, rel.stockBox.minY, rel.stockBox.maxY, rel.stockBox.thickness], [-10, 130, -90, 10, 12], 'SA-42 stock: the 3D board is that outline (no bounds margin), 12 mm thick');
+    const e = getSelections().find((x) => x.id === 'sel-1086-sa42');
+    eq(e.board.topOffsetMm, 2, 'SA-42 stock: the selection keeps it as its DATA');
+    setSelections(getSelections());
+    eq(resolveStock(st).board.topOffsetMm, 2, 'SA-42 stock: kept through the selection list\'s own read (a save / reload)');
+    const s = toolbarStock();
+    eq([s.settings.cutDepth, resolveStock(st).board], ['model', { kind: 'bounds', key: null, thickness: 12, thicknessFrom: 'model' }], 'SA-42 stock: a Stock the user adds replaces the selection board (its own, EMPTY: the bounds form, From the parts)');
+    // an outline that does not close: said, and the board is the design's bounds
+    fresh();
+    const q = JSON.parse(J(p)); q.selectionId = 'sel-1086-open'; q.stock.outline = [{ closed: false, segments: rectSegs(-10, -10, 140, 100).slice(0, 3) }];
+    const r2 = importIt(q);
+    ok(r2.warnings.some((w) => /stock outline does not close/.test(w)), `an open stock outline is said: ${J(r2.warnings)}`);
+    eq(resolveStock(st).board, { kind: 'bounds', key: null, thickness: 12, thicknessFrom: 'model', topOffsetMm: 2 }, 'an open stock outline: the bounds form, the top offset kept');
   }
   // a design with no Fusion selection keeps its declared board: Open STL (its height), Insert STL into a drawn plate (the declared record, untouched)
   {

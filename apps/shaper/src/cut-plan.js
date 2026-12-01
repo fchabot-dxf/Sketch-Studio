@@ -1143,10 +1143,15 @@ const stockOpNow = () => { const m = stockMember(); return m ? m.op : storeOps()
 // stock.js resolveStock / #core relief-model buildRelief), its thickness FROM THE PARTS ('model': the selections' thicknessMm, re-read at every resolution: recordOf),
 // the Stock's own defaults (Sculpted parts sit on: Floor). It is exactly the board the import's automatic EMPTY Stock gave (TASK 898, no longer made), but it is
 // NO operation (never in the store, the Operations list or a file). A Stock the user adds (the toolbar) replaces it and starts from it (stockDraft). A design with no
-// Fusion selection (drawn, an opened / inserted STL) has none: its board is the declared record's, as before. ──
+// Fusion selection (drawn, an opened / inserted STL) has none: its board is the declared record's, as before.
+// The add-in's SA-42 stock (a picked sketch profile) declares more, kept on the selection entry with its thickness (`board`: fusion-import.js boardFromStock): its
+// OUTLINE (the board's outline from above, world coordinates: the board is then that profile, not the bounds form) and its TOP OFFSET (how far the board's top sits
+// above the part's top, mm; told with the board, stock.js resolveStock board.topOffsetMm). Several selections declaring one: the LAST one's (the latest picked stock).
+// An older payload declares neither: the board above, byte for byte. ──
 const SELECTION_BOARD_DEPTH = 'model';
 const hasFusionSelection = () => getSelections().some((e) => e.kind !== 'stl');
-const selectionBoard = () => ({ type: STOCK_TYPE_ID, settings: { ...settingsPart({ ...defaultCutRecord(), cutType: STOCK_TYPE_ID }), cutDepth: SELECTION_BOARD_DEPTH }, geometry: [] });
+const declaredBoard = () => { let b = null; for (const e of getSelections()) if (e.kind !== 'stl' && e.board) b = e.board; return b; };
+const selectionBoard = () => ({ type: STOCK_TYPE_ID, settings: { ...settingsPart({ ...defaultCutRecord(), cutType: STOCK_TYPE_ID }), cutDepth: SELECTION_BOARD_DEPTH }, geometry: [], board: declaredBoard() });
 /** TASK 1086: THE board's operation: the design's Stock operation (stockOpNow), else the SELECTION BOARD (above), else null (the declared record's board). */
 const boardOpNow = () => stockOpNow() || (hasFusionSelection() ? selectionBoard() : null);
 /** TASK 898: the Stock operation's thickness read WITHOUT the sketch (stock.js boardThickness): base mm, or null (no Stock; its thickness unset). planStock's, except
@@ -1192,7 +1197,9 @@ export function planStock(state) {
   const op = boardOpNow(); // no Stock holds a shape: the EMPTY one (TASK 898: THE lookup), else TASK 1086 the selection board
   if (!op) return null;
   const thickness = stockThicknessOf(recordOf(op));
-  return { key: null, thickness, model: thickness != null && op.settings.cutDepth === 'model', profile: null };
+  const decl = op.board || null; // TASK 1086: the selection board's declared outline / top offset (an operation has none)
+  const profile = decl && decl.outline ? { key: null, outer: decl.outline, holes: [], sig: sigHash([decl.outline, []]) } : null;
+  return { key: null, thickness, model: thickness != null && op.settings.cutDepth === 'model', profile, ...(decl ? { topOffsetMm: decl.topOffsetMm } : {}) };
 }
 
 

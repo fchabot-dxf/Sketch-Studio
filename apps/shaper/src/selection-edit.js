@@ -69,7 +69,9 @@ export function priorRecords(entry) {
 }
 
 /** Build the entry of a selection just imported: its shapes, its plan keys (cutInfo: key -> the payload's region / chain), what Fusion said of each. */
-export function buildEntry({ id: given = null, data, sourceName, regionCount, sketch, shapes, cutKeys, cutInfo, thicknessMm }) {
+/** TASK 1086: `board` = the board the payload's stock declares beyond its thickness (fusion-import.js boardFromStock: { outline, topOffsetMm }), or null: kept on the
+ *  entry with its thicknessMm (the selection's DATA the selection board reads: cut-plan.js selectionBoard). */
+export function buildEntry({ id: given = null, data, sourceName, regionCount, sketch, shapes, cutKeys, cutInfo, thicknessMm, board = null }) {
   const id = typeof data.selectionId === 'string' && data.selectionId ? data.selectionId : given || localSelectionId(); // TASK 841: `given` = the id the import adds it as (Insert STL)
   const base = {}, sigs = {}, frames = {};
   for (const key of cutKeys) {
@@ -91,6 +93,7 @@ export function buildEntry({ id: given = null, data, sourceName, regionCount, sk
     ...(cSig ? { contentSig: cSig } : {}),
     ...(data && data.frame && typeof data.frame === 'object' && !Array.isArray(data.frame) ? { frame: data.frame } : {}),
     ...(Object.keys(frames).length ? { frames } : {}),
+    ...(board ? { board } : {}),
   };
 }
 

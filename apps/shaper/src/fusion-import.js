@@ -16,7 +16,7 @@ import { keyOf, fileShape, setRegionSource, setRegionFrame } from './cut-plan.js
 import { storeOps, regionKeys, applyStore, memberOf, opById, renameGeometry, regionOf, setRegion, setOpGeometry, takeSeq, deleteOp } from './operations-store.js'; // TASK S1: the operations + regions store
 import { CUT_TYPES, STOCK_TYPE_ID, defaultCutRecord } from './shaper.js';
 import { getStock, setStock, resolveStock, tallerNote } from './stock.js'; // TASK 898: the taller note (TASK 1086: against the selection's board)
-import { ringWalk, readLevels } from '#core/stepped-cut.js'; // TASK 792: readLevels (a part's material sections, the payload's `levels`)
+import { ringWalk, walkPolygon, readLevels } from '#core/stepped-cut.js'; // TASK 792: readLevels (a part's material sections, the payload's `levels`)
 import { setStlSource } from './stl-source.js'; // TASK 790: the replaced design's STL source goes with it (an STL import sets its own after)
 import { DEFAULT_STOCK } from '#core/relief-model.js'; // TASK 794: the stock thickness of a design that starts over, when the payload has none
 import { getSelections, setSelections, makeClearToken } from './selection-list.js'; // TASK 795: the selection list
@@ -118,6 +118,41 @@ function buildCutRecord(item, warnings, slope = null, levels = null) {
 const filedRecord = (rec) => ({ ...rec, cutType: null });
 
 const SLOPE_KINDS = { pocket: 'pocket', inside: 'inside', outside: 'outside' };
+/** A payload segment (SA-7 form: { type, x1, y1, ... } in the payload frame) in WORLD coordinates: the SAME transform the region's geometry gets (#core/dxf-import
+ *  buildShapesFromPrimitives: x * scale, y * scale negated for a Y-up payload, an arc's direction flipped with it; `ccw` then means the angle increases in world
+ *  coordinates, the #core/stepped-cut.js convention). The one transform of a slope ring (slopeFromRegion) and of a stock outline (boardFromStock). */
+function worldSegment(q, { scale = 1, yUp = true } = {}) {
+  const ys = yUp ? -1 : 1;
+  const t = String((q && q.type) || '').toLowerCase(), n = (k) => Number(q[k]) * scale, y = (k) => ys * Number(q[k]) * scale;
+  if (t === 'line') return { type: 'line', x1: n('x1'), y1: y('y1'), x2: n('x2'), y2: y('y2') };
+  if (t === 'arc') return { type: 'arc', cx: n('cx'), cy: y('cy'), r: n('r'), x1: n('x1'), y1: y('y1'), x2: n('x2'), y2: y('y2'), ccw: yUp ? !q.ccw : Boolean(q.ccw) };
+  if (t === 'circle') return { type: 'circle', cx: n('cx'), cy: y('cy'), r: n('r') };
+  return { type: t };
+}
+
+/**
+ * boardFromStock(stock, { scale, yUp }, warnings) — TASK 1086 (the add-in's SA-42 stock: mode 'sketch', a picked sketch profile): the BOARD a Fusion selection
+ * declares beyond its thickness (the thickness stays `stock.thicknessMm`, the selection entry's thicknessMm): { outline, topOffsetMm }, or null when the payload's
+ * stock declares neither (an older add-in: the selection board is the design's bounds, cut-plan.js selectionBoard). `outline` = the board's outline from above, a
+ * closed ring [[x, y], ...] in WORLD coordinates (`stock.outline[0].segments`, the payload frame like the regions: worldSegment; arcs sampled at #core/stepped-cut
+ * RING_CHORD_TOL_MM), absent when there is none or it does not close (a warning says so). `topOffsetMm` = how far the board's top sits above the part's top (mm,
+ * >= 0; 0 when absent).
+ */
+export function boardFromStock(stock, { scale = 1, yUp = true } = {}, warnings = null) {
+  if (!stock || typeof stock !== 'object') return null;
+  const ring = Array.isArray(stock.outline) ? stock.outline.find((o) => o && Array.isArray(o.segments) && o.segments.length) : null;
+  let outline = null;
+  if (ring) {
+    const walk = ringWalk(ring.segments.map((q) => worldSegment(q, { scale, yUp })));
+    if (walk) { const poly = walkPolygon(walk); outline = [...poly.map((p) => [p.x, p.y]), [poly[0].x, poly[0].y]]; }
+    else if (warnings) warnings.push('The stock outline does not close into one ring: the board is the design’s bounds');
+  }
+  const off = stock.topOffsetMm == null ? null : Number(stock.topOffsetMm);
+  const topOffsetMm = off != null && Number.isFinite(off) && off >= 0 ? off : null;
+  if (!outline && topOffsetMm == null) return null;
+  return { ...(outline ? { outline } : {}), topOffsetMm: topOffsetMm ?? 0 };
+}
+
 /**
  * slopeFromRegion(reg, { scale, yUp }, warnings) — TASK 714: a region's `slope` (SA-7, SELECTION-BRIDGE.md rule 3a: rings top-down,
  * { zFromTopMm, segments }) -> the cut record's `slope` = { kind, label, rings: [{ z, segments }] } in WORLD coordinates, the SAME transform
@@ -133,14 +168,7 @@ export function slopeFromRegion(reg, { scale = 1, yUp = true } = {}, warnings = 
   const label = (reg.label && String(reg.label)) || null;
   const name = label || 'A region';
   if (!kind) { if (warnings) warnings.push(`${name}: a slope on a region that is not a pocket, inside or outside cut is ignored`); return null; }
-  const ys = yUp ? -1 : 1;
-  const seg = (q) => {
-    const t = String((q && q.type) || '').toLowerCase(), n = (k) => Number(q[k]) * scale, y = (k) => ys * Number(q[k]) * scale;
-    if (t === 'line') return { type: 'line', x1: n('x1'), y1: y('y1'), x2: n('x2'), y2: y('y2') };
-    if (t === 'arc') return { type: 'arc', cx: n('cx'), cy: y('cy'), r: n('r'), x1: n('x1'), y1: y('y1'), x2: n('x2'), y2: y('y2'), ccw: yUp ? !q.ccw : Boolean(q.ccw) };
-    if (t === 'circle') return { type: 'circle', cx: n('cx'), cy: y('cy'), r: n('r') };
-    return { type: t };
-  };
+  const seg = (q) => worldSegment(q, { scale, yUp });
   const rings = [];
   for (const r of raw) {
     const z = Number(r && r.zFromTopMm);
@@ -553,7 +581,8 @@ export function importFusionSelection(payload, { controller, prepare = null, onI
   // TASK 795: the selection's entry in the list (an update keeps the settings of the regions still there)
   const stockThickness = data.stock && data.stock.thicknessMm != null ? Number(data.stock.thicknessMm) : null;
   const thicknessMm = stockThickness != null && Number.isFinite(stockThickness) && stockThickness > 0 ? stockThickness : null;
-  const entry = buildEntry({ id: selectionId, data, sourceName, regionCount: regions.length, sketch, shapes: built.shapes, cutKeys, cutInfo, thicknessMm });
+  const board = boardFromStock(data.stock, { scale, yUp }, warnings); // TASK 1086 (SA-42): the board the selection declares (its outline, its top offset), its DATA
+  const entry = buildEntry({ id: selectionId, data, sourceName, regionCount: regions.length, sketch, shapes: built.shapes, cutKeys, cutInfo, thicknessMm, board });
   setSelections(selectionId ? upsert(getSelections(), entry) : [entry], {
     sync: !selectionId,
     ...(clearTok ? { clearToken: clearTok } : {}),

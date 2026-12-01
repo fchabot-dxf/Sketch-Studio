@@ -4345,16 +4345,16 @@ An archive of bugs reported by the owner and bugs found by the advisor or worker
 ### BUG-696
 - **Date / turn:** 2026-11-30 (task `1076`; found, not fixed)
 - **Reported by:** task `1076` (Roughing / Contour bug hunt)
-- **App(s) & host:** Shaper (Contour order, a part with levels in several areas)
-- **Report:** `tests/rough-contour-hunt-1076-node.test.js` `twoIslands contour: f`: two domes R 12, 8 mm apart: 90 pairs where a deeper pass of one island comes before a shallower pass of the other over the same spot (e.g. element 46 at 11.5 mm before element 66 at 4 mm, 8.0 mm² shared).
-- **What was wrong:** Depth-first per area finishes one island down to its base before the other starts; their bands overlap between them, so a deeper pass runs before a shallower pass over the same wood (the task's invariant: never a deeper pass before the shallower one above it). The two owner rules conflict here: the owner decides.
-- **Cause:** `packages/core/stepped-cut.js` depthFirstPerArea (653-673): the areas are the boxes of the deepest material's pieces, cut one after the other; nothing orders the passes two areas share.
+- **App(s) & host:** Shaper (Contour cutting order, a part with levels in several areas, Smoothing on: the Contour's default 0.05 mm)
+- **Report:** `tests/rough-contour-hunt-1076-node.test.js` `twoIslands contour: f`: two domes R 12, 8 mm apart: 90 pairs where a deeper pass comes before a shallower pass over the same spot (e.g. element 46 at 11.5 mm before element 66 at 4 mm, 8.0 mm² shared). `.evidence/1076/probe-islands.mjs 0.05` (levelsContour on the same levels): with Smoothing 0.05 the order is `... 44:11.25/A 45:11.5/A 46:11.5/B 47:11.75/B 48:11.75/A 49:12/A 50:12/B 51:0.25/B ...`: island B's three deepest passes are cut in the middle of island A's run, before B's own shallow passes; with Smoothing 0 the order is A 0.25..12 then B 0.25..12 (correct). The simulation's last label reads `level 45 of 48` (B's 11.25 pass is the file's last element); `.evidence/1076/twoIslands-contour-mid-top-bug696.png`.
+- **What was wrong:** With Smoothing on, a Contour pass can be put in the WRONG area: island B's deepest passes are cut while island A is being cut, so B's deep passes come before B's shallow passes above them (the owner's depth-first per area rule broken).
+- **Cause:** `packages/core/stepped-cut.js` depthFirstPerArea / areaOfBox (lines 650-656): a pass goes to the smallest area box that holds its box within 1e-3 mm, else to area 0 (the first); the area boxes are the UNSMOOTHED deepest material's (levelsContour line 880) while the passes are the smoothed loops, which stray up to the tolerance outside it, so a smoothed base loop is in no box and falls to area 0.
 - **Task id(s):** `1076` (found; tests and evidence only, no fix)
 - **Fix merge sha:** open
 - **Guarding test file(s):** `tests/rough-contour-hunt-1076-node.test.js` (pinned KNOWN: fails today; the test fails loudly when it passes)
 - **Status:** open
 - **Family:** `toolpath-geometry`
-- **History:** found in task `1076` (owner 2026-11-30: "make more tests with roughing and contour, find bugs, send me screenshots of sim").
+- **History:** found in task `1076` (owner 2026-11-30: "make more tests with roughing and contour, find bugs, send me screenshots of sim"); first read as a conflict of two order rules, then traced to the area assignment (probe-islands.mjs, Smoothing 0 vs 0.05).
 
 ---
 

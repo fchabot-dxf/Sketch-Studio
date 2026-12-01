@@ -1,0 +1,23 @@
+// tests/rough-contour-sim-1076-islands-live.test.js — TASK 1076: the Export SIMULATION in the real Shaper page (desktop 1280 x 800): BUG-696 on TWO ISLANDS
+// (PARTS.twoIslands: two domes R 12, 8 mm apart), the default Contour (Smoothing 0.05): the second island's three deepest passes fall into the FIRST island's area
+// and are cut during its run; the last element of the file is the second island's 11.25 mm pass, so the end of the run reads "level 45 of 48" (asserted here).
+// Frames: the Contour's middle (Top view, Show passes), the end (passes, and the wood alone).
+// Roughing: ¼″ end mill, 1 mm step, allowance 0.5; Preview all; 3D with Show passes (and the wood alone). Shots .evidence/1076/twoIslands-<frame>.png (captions.txt).
+import assert from 'node:assert';
+import { openSimPage, partShots } from './helpers/rough-contour-sim-live.js';
+import { PARTS } from './helpers/rough-contour-hunt.js';
+
+
+const BOX = [-2, -26, 58, 2]; // the box (world mm, y down) the bug's frame zooms on
+const page = await openSimPage('1076-islands');
+if (!page) { console.log('skipped: no headless Edge/Chrome binary installed'); process.exit(0); }
+try {
+  const r = await partShots(page, { name: 'twoIslands', tris: PARTS.twoIslands(), rough: { roughLayout: 'terraces', finishAllowance: 0.5, stepDepth: 1, toolDia: 6.35 }, contour: {}, frames: [
+    ['contour-mid-top-bug696', 'mid-contour', { zoom: BOX, top: true, px: 900 }],
+    ['contour-end', 1, { zoom: BOX }],
+    ['contour-end-wood', 1, { zoom: BOX, passes: false }],
+  ] });
+  assert.deepStrictEqual(r.sim.run.map((o) => o.label), ['Roughing', 'Contour'], 'the run');
+  assert.match(r.labels['contour-end'], /level 45 of 48$/, "BUG-696 (KNOWN): the run ends on the second island's 11.25 mm pass (its deeper passes were cut in the first island's run)");
+  console.log('rough-contour-sim-1076-islands-live: ok');
+} finally { await page.close(); }

@@ -72,9 +72,8 @@ function arcTable(state, N = 24) {
   }
   return { N, byId };
 }
-const ptIn = (g, x, y) => { let c = false; for (let i = 0, j = g.length - 1; i < g.length; j = i++) { if ((g[i][1] > y) !== (g[j][1] > y) && x < (g[j][0] - g[i][0]) * (y - g[i][1]) / (g[j][1] - g[i][1]) + g[i][0]) c = !c; } return c; };
-const inRegions = (rs, x, y) => rs.some((g) => ptIn(g.outer, x, y) && !g.holes.some((h) => ptIn(h, x, y)));
-const depthAt = (rel, p) => { let d = 0; for (const l of rel.levels) if (inRegions(l.regions, p.x, p.y)) d = Math.max(d, l.depth); return d; };
+// TASK 1084: the carved height-map grid's crisp floor at the nearest point (beyond the grid, the cuts' reach, the board is uncut)
+const depthAt = (rel, p) => { const g = rel.grid; if (!g) return 0; const i = Math.round((p.x - g.x0) / g.dx), j = Math.round((p.y - g.y0) / g.dy); return i < 0 || j < 0 || i >= g.nx || j >= g.ny ? 0 : -g.hc[g.idx(i, j)] || 0; };
 
 for (const [name, build] of Object.entries(SOURCES)) {
   for (const [type, valuesOf] of Object.entries(PATTERNS)) {

@@ -12,6 +12,7 @@ import { touchGestures } from './touch-gestures.js';
 import { resetBufferLive } from './reset-buffer.js';
 import { installFakeDriveSession } from './fake-drive-session.js';
 import { TOOL_TABLE_KEY } from '../../apps/shaper/src/tool-table.js';
+import { openOpLive } from './prepare-open-live.js'; // TASK 1080: an operation opened the user's way
 import { REVIEW_BUILT } from './review-built.js'; // TASK 880: the 3D build is waited for through lastBuild (no build line on screen)
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -251,13 +252,9 @@ export async function runVbitTipwidthLive({ phone = false } = {}) {
 
     // Back to Prepare, switch bit to 1/2 bowl bit -> verify scallop note & 3D Review
     await openStage('prepare', 'back to prepare for bowl bit');
-    if (phone) {
-      await press('.ops-head', 'open operations sheet on phone');
-      await waitFor(`!!document.querySelector('.ops-row')?.getBoundingClientRect().height`, 'ops row visible on phone');
-    }
-    await press('.ops-row', 'select op row');
-    await waitFor(`!!document.querySelector('.ops-edit')`, 'edit button visible');
-    await press('.ops-edit', 'open pocket op');
+    // the pocket opened the user's way (prepare-open-live.js: the phone's folded sheet opened, its row, its Edit). TASK 1080: the sheet folds when the card opens on a
+    // phone; the hand-made sequence here tapped the sheet's header then the row 265 ms apart, which the browser took as a double tap (the row's dblclick opens it)
+    await openOpLive({ evalJs, waitFor, clickEl: (sel) => press(sel, sel) }, await evalJs(`import('/apps/shaper/src/operations-store.js').then((m) => m.storeOps().find((o) => o.type === 'pocket').id)`));
     await press('.cut-bit-trigger', 'open bit pop for bowl bit');
     const bwSel = `.cut-bit-opt[data-bit="${await evalJs(`[...document.querySelectorAll('.cut-bit-opt')].find(e => e.textContent.includes('1/2 bowl bit'))?.dataset.bit`)}"]`;
     await press(bwSel, 'pick bowl bit');

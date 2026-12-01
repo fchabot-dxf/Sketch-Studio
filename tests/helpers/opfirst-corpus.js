@@ -8,6 +8,9 @@
 //   are EQUAL to the baseline for every case. Not asserted (advisor settlement, task S1): (d) the items' sig (it hashes a record's key ORDER: a record rebuilt from
 //   its operation has the same fields in another order) and (e) the rows WITH their data-id (an operation's id was derived from its settings, it is stored now:
 //   op-1 ... op-n).
+//   EXPECTED (dContent) DIFFERENCE, by rule (task 1084, BUG-731): a V-bit's 3D item carries the BIT itself (its own diameter: a V-bit pocket was given its planned
+//   tip width; and its tip width): such a case's items are the baseline's exactly once each V-bit item's shape is put back as it was ({ cutterShape, cutterAngle,
+//   toolDia: the planned diameter, cut-plan.js pocketToolDia }); nothing else of them may differ.
 //   EXPECTED (e)/(eNoId) DIFFERENCES, by name (advisor ruling 1, task S1): a design whose Guides hold different Depth / Offset / Bit lists one Guide operation per
 //   value set (a Guide declares those settings now: they are written to the file per element); its file (a, b, c) stays the same.
 // Then, per case: the migration report has 0 splits; the version 3 document saved, reloaded = the same version 3 JSON and the same measurements; an undo snapshot
@@ -17,10 +20,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import zlib from 'node:zlib';
 import './node-app.js';
-import { loadCase, measure, md5 } from './opfirst-measure.js';
+import { loadCase, measure, md5, canonical } from './opfirst-measure.js';
 import { shaperSvgOf } from '../../apps/shaper/src/export-payload.js';
 import { pageBefore879 } from './page-879.js';
-import { planEntries, planReliefItems } from '../../apps/shaper/src/cut-plan.js';
+import { planEntries, planReliefItems, getPlanRecord, pocketToolDia } from '../../apps/shaper/src/cut-plan.js';
 import { describeOperations } from '../../apps/shaper/src/operations.js';
 import { applyShaperDoc, captureShaperDoc, capturePrepare, applyPrepare, DOC_VERSION } from '../../apps/shaper/src/shaper-doc.js';
 import { getSelections } from '../../apps/shaper/src/selection-list.js';
@@ -32,6 +35,9 @@ const DIR = new URL('../fixtures/opfirst/', import.meta.url);
 const cases = JSON.parse(fs.readFileSync(new URL('cases.json', DIR), 'utf8'));
 const pool = JSON.parse(zlib.gunzipSync(fs.readFileSync(new URL('pool.json.gz', DIR))));
 const baseline = JSON.parse(fs.readFileSync(new URL('baseline.json', DIR), 'utf8')).cases;
+// task 1084 (header): the 3D items' content with each V-bit item's shape as it was before task 1084 (opfirst-measure.js dContent's own form)
+const vbitShapesBefore1084 = (state) => md5(canonical(planReliefItems(state).map((i) => ({ cutType: i.cutType, cutDepth: i.cutDepth, footprints: i.footprints,
+  shape: i.shape.cutterShape === 'vbit' ? { cutterShape: 'vbit', cutterAngle: i.shape.cutterAngle, toolDia: pocketToolDia(getPlanRecord(i.key)) } : i.shape }))));
 const expand = (c) => {
   const sidecar = JSON.parse(JSON.stringify(c.sidecar));
   for (const e of sidecar.cutPlan || []) if (e && e[1] && e[1].levels && e[1].levels.$levels) e[1].levels = pool.levels[e[1].levels.$levels];
@@ -119,6 +125,7 @@ export async function runCorpus(part, parts) {
       if (k === 'eNoId' && GUIDE_DEPTH_WORDS.has(c.name)) { ok(now[k] !== base[k] && describeOperations(state, planEntries()).some((o) => /^Guide · /.test(o.rowText)), `${c.name}: its Guide's row shows its depth (TASK 825 V4)`); continue; }
       if (TABS_PLACED_822.has(c.name) && k !== 'f') { ok(now[k] !== base[k] && planReliefItems(state).some((i) => i.footprints.some((fp) => fp.hold && fp.hold.role === 'pass' && fp.hold.narrow === true && fp.hold.count === 21)), `${c.name}.${k}: its refused tabs are placed now: 21 tabs kept off the stretches too narrow for a gap strip (TASK 822)`); continue; }
       if (k === 'eNoId' && CUT_NOTHING_ROWS.has(c.name)) { ok(now[k] !== base[k] && describeOperations(state, planEntries()).some((o) => /: nothing to cut$/.test(o.regions)), `${c.name}: its Roughing that cuts nothing is listed (TASK S2)`); continue; }
+      if (k === 'dContent' && now[k] !== base[k] && vbitShapesBefore1084(state) === base[k]) { report.vbitShape1084 = (report.vbitShape1084 || 0) + 1; checks++; continue; } // task 1084 (header)
       if (now[k] !== base[k]) differ.push(`${c.name}.${k}`);
       checks++;
     }

@@ -72,7 +72,9 @@ try {
     const m = await measureNow();
     console.log(`${label}: list ${JSON.stringify(m.items)}`);
     assert.strictEqual(m.eNoId, base.eNoId, `${label}: the Operations list rows are the baseline's`);
-    assert.strictEqual(m.dContent, base.dContent, `${label}: the 3D Review's items are the baseline's`);
+    // TASK 1083 (BUG-693): this case's Contour writes 7 levels; its 3D items' level numbering (terrace k of N) counted 8: they differ from the baseline only by it
+    // (tests/helpers/opfirst-corpus.js ROUGHING_FIXES_1083; the node measure of the case: dContent 0e397ff5529ba4a9516b9e734462fa49, its download and rows the baseline's)
+    assert.strictEqual(m.dContent, '0e397ff5529ba4a9516b9e734462fa49', `${label}: the 3D Review's items are the node measure's (TASK 1083: the baseline's with the levels numbered as written)`);
     assert.strictEqual(m.a, base.a, `${label}: the download is the baseline's (md5 ${m.a})`);
     if (label === 'phone' && await evalJs(`document.querySelector('#prepare-ops .ops-body').hidden`)) await evalJs(`document.querySelector('#prepare-ops .ops-head').click()`);
     await sleep(300);

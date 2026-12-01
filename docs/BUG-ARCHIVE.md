@@ -4270,7 +4270,7 @@ An archive of bugs reported by the owner and bugs found by the advisor or worker
 - **Guarding test file(s):** `tests/rough-contour-hunt-1076-node.test.js` (pinned KNOWN: fails today; the test fails loudly when it passes)
 - **Status:** open
 - **Family:** `toolpath-geometry`
-- **History:** found in task `1076` (owner 2026-11-30: "make more tests with roughing and contour, find bugs, send me screenshots of sim").
+- **History:** found in task `1076` (owner 2026-11-30: "make more tests with roughing and contour, find bugs, send me screenshots of sim"). Task `1083` (fixing BUG-692, not this one): with the wave's 6 mm section back, its worst is 0.367 mm over 171.22 mm² at (14.15, -18.95): the 6 mm Outside pass of one island (element 181) over the loop of another island of that level (element 182) (`.evidence/1083/probe-wave6.mjs`); still open.
 
 ### BUG-691
 - **Date / turn:** 2026-11-30 (task `1076`; found, not fixed)
@@ -4287,18 +4287,19 @@ An archive of bugs reported by the owner and bugs found by the advisor or worker
 - **History:** found in task `1076` (owner 2026-11-30: "make more tests with roughing and contour, find bugs, send me screenshots of sim").
 
 ### BUG-692
-- **Date / turn:** 2026-11-30 (task `1076`; found, not fixed)
+- **Date / turn:** 2026-11-30 (task `1076`; found) -> fixed in task `1083`
 - **Reported by:** task `1076` (Roughing / Contour bug hunt)
 - **App(s) & host:** Shaper (Open STL relief: Roughing and Contour)
 - **Report:** `tests/rough-contour-hunt-1076-node.test.js`: the wave relief (`waveRelief({ n: 60 })`): no section at 6 mm (its nearest 5.996326, a flat triangle's height); the Contour has no pass at 6.0 (5.75 then 6.25); Roughing at 6 mm (both layouts) is cut at the 6.25 mm section's outline, leaving 241-242 mm² a whole 1 mm step higher than a pocket at 6 reaches (the missed-band check, on the mesh's own model).
 - **What was wrong:** A flat face of the mesh lying within the slicer's 0.01 mm snap ABOVE a step depth replaces that step's section (5.996 instead of 6.000); a Roughing / Contour level at 6 then reads the NEXT deeper section (6.25): the Contour skips the level, the Roughing leaves a band.
-- **Cause:** `packages/core/stl-slice.js` sliceStl (line 337: `if (prev.z - z < STL_SLICE.zSnapMm) { if (flat.has(z) && !prev.top) prev.z = z; continue; }` moves the step's plane up to the flat face) with `packages/core/stepped-cut.js` sectionAt (line 615: the first section at or BELOW d, so 5.996 is passed over for d = 6).
-- **Task id(s):** `1076` (found; tests and evidence only, no fix)
-- **Fix merge sha:** open
-- **Guarding test file(s):** `tests/rough-contour-hunt-1076-node.test.js` (pinned KNOWN: fails today; the test fails loudly when it passes)
-- **Status:** open
+- **Cause:** `packages/core/stl-slice.js` sliceStl's merge of level heights closer than `STL_SLICE.zSnapMm` (`if (prev.z - z < STL_SLICE.zSnapMm) { if (flat.has(z) && !prev.top) prev.z = z; continue; }`): the heights run top down, so a step BELOW a flat face within the snap was dropped (only a flat face moved the plane), leaving the level at the flat face's 5.996326, ABOVE the step; `packages/core/stepped-cut.js` sectionAt reads the first section at or below a cut's depth (correct for exact levels: its material holds everything above the depth), so it passed over 5.996326 to 6.25. Proof (task 1083, `.evidence/1083/probe-slicer-before.txt` / `-after.txt`): of 15 parts (the hunt's 12 + pyramid + the owner's panel) only the wave lacked a step section (`missing step: 6(5.996326)`); the section at 6 now holds 6918.316 mm² of material against 6902.790 at 5.996326 (the surface between 5.986 and 5.990 mm deep, within the snap) and 7600.133 at 6.25. Fixed in the slicer, not in sectionAt: reading a SHALLOWER section would let every cut (a Fusion payload's exact levels too) cut up to the snap into the part.
+- **Fix:** `packages/core/stl-slice.js` sliceStl: heights closer than `zSnapMm` are ONE level at the DEEPEST of them (`if (!prev.top) prev.z = z`, any candidate, not only a flat face), so every step depth has a section at or just below it; a flat face within the snap above the plane is still not in that level's material (a level = the area more than zSnapMm above its height). Only the wave's levels changed among the 15 parts probed (levels md5 `03acb3fd81` -> `ca25afa16f`; every other part's the same).
+- **Task id(s):** `1076` (found), `1083` (fixed)
+- **Fix merge sha:** pending (branch `agents/rough-fix-1083`)
+- **Guarding test file(s):** `tests/rough-contour-hunt-1076-b-node.test.js` (`wave slicer: c a section at every step depth`, `wave roughing terraces: b no missed band`, `wave roughing nested: b no missed band`: passing rows since task 1083)
+- **Status:** fixed
 - **Family:** `stl-relief`
-- **History:** found in task `1076` (owner 2026-11-30: "make more tests with roughing and contour, find bugs, send me screenshots of sim").
+- **History:** found in task `1076` (owner 2026-11-30: "make more tests with roughing and contour, find bugs, send me screenshots of sim") -> fixed in task `1083` (owner 2026-11-30: "yes fix").
 
 ### BUG-693
 - **Date / turn:** 2026-11-30 (task `1076`; found, not fixed)
@@ -4373,7 +4374,7 @@ Entries in each family are listed in chronological date order (`MM-DD`, oldest f
 | `snap-not-applied` | BUG-073 (11-23), BUG-075 (11-23), BUG-136 (11-26, open), BUG-137 (11-26), BUG-138 (11-26), BUG-183 (11-26), BUG-193 (11-26), BUG-210 (11-27), BUG-212 (11-27), BUG-213 (11-27), BUG-311 (11-27), BUG-350 (11-27), BUG-352 (11-27), BUG-360 (11-27) |
 | `solver` | BUG-005 (11-15), BUG-008 (11-15), BUG-018 (11-15), BUG-046 (11-18), BUG-059 (11-20), BUG-060 (11-20), BUG-076 (11-23), BUG-091 (11-26), BUG-092 (11-26), BUG-094 (11-26), BUG-095 (11-26), BUG-096 (11-26), BUG-098 (11-26), BUG-099 (11-26), BUG-120 (11-26), BUG-121 (11-26), BUG-122 (11-26), BUG-123 (11-26), BUG-126 (11-26), BUG-134 (11-26), BUG-146 (11-26), BUG-152 (11-26), BUG-154 (11-26), BUG-160 (11-26), BUG-170 (11-26), BUG-171 (11-26), BUG-191 (11-26), BUG-192 (11-26), BUG-195 (11-26), BUG-196 (11-26), BUG-197 (11-26), BUG-198 (11-26), BUG-201 (11-26), BUG-373 (11-27), BUG-375 (11-27), BUG-380 (11-27), BUG-381 (11-27), BUG-383 (11-27), BUG-411 (11-27), BUG-431 (11-27), BUG-433 (11-27), BUG-450 (11-27), BUG-451 (11-27), BUG-440 (11-27, open), BUG-460 (11-27), BUG-461 (11-27), BUG-462 (11-27), BUG-470 (11-28), BUG-471 (11-28), BUG-490 (11-28), BUG-491 (11-28, open), BUG-492 (11-28, open), BUG-611 (11-29), BUG-650 (11-29), BUG-651 (11-29, open) |
 | `dimension-display` | BUG-130 (11-26), BUG-131 (11-26), BUG-132 (11-26), BUG-133 (11-26), BUG-225 (11-26) |
-| `stl-relief` | BUG-050 (11-19), BUG-058 (11-20), BUG-063 (11-21), BUG-692 (11-30, open) |
+| `stl-relief` | BUG-050 (11-19), BUG-058 (11-20), BUG-063 (11-21), BUG-692 (11-30) |
 | `stock` | BUG-072 (11-23), BUG-080 (11-24), BUG-088 (11-25) |
 | `storage-lifecycle` | BUG-305 (11-27), BUG-306 (11-27), BUG-014 (11-15), BUG-015 (11-15), BUG-023 (11-16), BUG-372 (11-27), BUG-523 (11-28), BUG-640 (11-29) |
 | `sync` | BUG-001 (11-14), BUG-002 (11-14), BUG-012 (11-15), BUG-013 (11-15), BUG-036 (11-17), BUG-038 (11-17), BUG-065 (11-21), BUG-081 (11-24), BUG-082 (11-24) |

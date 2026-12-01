@@ -1,7 +1,7 @@
 // tests/fusion-body-relief-887-live.test.js — TASK 887 (add-in SA-35): the BUILT Fusion panel (scripts/build-site.cjs shaper-fusion, served as the add-in serves
 // it: the harness of fusion-panel-881-live.test.js) receives the add-in's RELIEF of a body (tests/fixtures/fusion-body-relief-887.json: source.kind 'body', ONE
 // region with its levels, written by shaper-addin's own fusion_selection.extract_selection) and treats it as an STL relief:
-//   pong -> Add selection -> selection_data -> ONE Roughing operation (its levels) -> a Contour added with the operations toolbar on the part -> both generate
+//   pong -> Add selection -> selection_data -> no operation (TASK 1078) -> its Roughing added (the toolbar: its levels) -> a Contour added with the operations toolbar on the part -> both generate
 //   their paths -> Export: the 3D board is the CARVED relief (its levels) -> Generate Shaper SVG: the Roughing's pockets and the Contour's cuts.
 // Screenshots (legible) to .evidence/887/: Prepare with the two operations, the Export's 3D view of the carved relief (zoomed on the board).
 import assert from 'node:assert';
@@ -13,6 +13,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { launchBrowser, sleep } from './helpers/cdp-browser.js';
 import { pressExportAction } from './helpers/export-actions.js';
+import { addOnReliefLive } from './relief-op-1078.js'; // TASK 1078: a relief part's Roughing added as the user does
 import { typeLive } from './helpers/prepare-open-live.js';
 
 const require = createRequire(import.meta.url);
@@ -79,7 +80,9 @@ try {
   await press('#btn-fusion-add-selection');
   await waitFor(`window.adsk._sent.some((m) => m.action === 'add_selection')`, 'add_selection sent');
   await evalJs(`window.fusionJavaScriptHandler.handle('selection_data', ${JSON.stringify(JSON.stringify(PAYLOAD))})`);
-  await waitFor(`import('./src/cut-plan.js').then((m) => m.planEntries().length === 1)`, 'the relief imported: one operation', 30000);
+  await waitFor(`import('./src/operations-store.js').then((m) => m.regionKeys().some((k) => Array.isArray((m.regionOf(k) || {}).levels)))`, 'the relief imported', 30000);
+  assert.deepStrictEqual(await plan(), [], 'TASK 1078: the relief comes in in no operation');
+  await addOnReliefLive({ clickEl: press, evalJs, waitFor }, 'roughing', null, { src: './src' }); // TASK 1078: its Roughing added as the user does (the panel serves its modules at ./src)
   const p1 = await plan();
   assert.deepStrictEqual(p1.map((e) => [e.type, e.levels]), [['roughing', PAYLOAD.regions[0].levels.length]], 'ONE Roughing operation carrying the body\'s levels');
   const notice = await evalJs(`document.getElementById('prepare-notice').textContent`);

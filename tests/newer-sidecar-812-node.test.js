@@ -14,7 +14,7 @@ import { serializeProjectFile } from '#ui/project-file.js';
 const NEWER = 'Made by a newer version of the app: reload to edit.';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const mk = () => ({ joints: new Map(), shapes: [], constraints: [] });
-const sidecar = (version) => ({ version, cutPlan: [], stock: null, opOrder: [], operations: [{ id: 'op-1', type: 'pocket', shapes: ['loop:a', 'loop:b'] }], regions: { 'loop:a': { levels: [1, 2, 3] } } });
+const sidecar = (version) => ({ version, cutPlan: [], stock: null, opOrder: [], operations: [{ id: 'op-1', type: 'pocket', shapes: ['loop:a', 'loop:b'] }], regions: { 'loop:a': { levels: [{ z: 1, loops: [] }, { z: 2, loops: [] }] } } }); // TASK 1078: levels in their form (Prepare's height map reads a part's levels now: [{ z, loops }])
 const docWith = (shaper) => ({ version: 2, geometry: { joints: [['j_origin', { x: 0, y: 0, fixed: true, sketchId: 'sketch-1' }]], shapes: [], constraints: [], sketches: [{ id: 'sketch-1', name: 'Sketch 1', visible: true }], activeSketchId: 'sketch-1' }, hosts: { shaper } });
 
 // a store whose every write is counted (the buffer's writes: autosave, Save as, the Drive write-through all go through these)

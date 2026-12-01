@@ -11,6 +11,7 @@ import SettingsManager from '#core/settings-manager.js';
 import { binaryStl } from './helpers/stl-mesh.js';
 import { reliefTerrain, RELIEF_TERRAIN } from './fixtures/relief-terrain-889.js';
 import { storeOps } from '../apps/shaper/src/operations-store.js';
+import { addOnRelief } from './relief-op-1078.js'; // TASK 1078: a relief part's Roughing added as the user does
 import { getSelections } from '../apps/shaper/src/selection-list.js';
 import { exportFileOf } from '../apps/shaper/src/export-payload.js';
 
@@ -42,7 +43,9 @@ try {
   const res = app.stl.insertFile(STL, 'relief.stl');
   ok(res.ok, 'the relief is inserted: ' + res.message);
   const part = getSelections().find((x) => x.kind === 'stl'), key = part.cutKeys[0];
-  eq(storeOps().map((o) => o.type), ['roughing'], 'the insert made its Roughing');
+  eq(storeOps().map((o) => o.type), [], 'TASK 1078: the insert made no operation');
+  addOnRelief(app, 'roughing', key); // TASK 1078: its Roughing added as the user does
+  eq(storeOps().map((o) => o.type), ['roughing'], 'the part’s Roughing');
 
   // ── 1. the open Contour draws every pass
   app.prepare.ok();

@@ -4439,6 +4439,20 @@ An archive of bugs reported by the owner and bugs found by the advisor or worker
 - **Family:** `ui-input`
 - **History:** found in task `1077`.
 
+### BUG-720
+- **Date / turn:** 2026-11-30 (task `1078`, advisor ruling)
+- **Reported by:** the advisor's ruling in task `1078` (a re-slice of an STL part must keep its operations)
+- **App(s) & host:** Shaper (the STL card's Up / Units / Orient re-slice of a relief part; reimportOld on opening a design saved with an STL before task 807)
+- **Report:** a user Roughing (its step depth set) and a Contour on an STL part, then Up -Z on the STL card: the Contour was gone and the Roughing was a fresh automatic one (its settings lost).
+- **What was wrong:** a re-slice dropped every operation the part was in and the import filed a new automatic Roughing.
+- **Cause:** `apps/shaper/src/fusion-import.js importFusionSelection`, the re-slice branch (addAs an id already in the list): `renameGeometry(new Map(), new Set(prior.cutKeys))` REMOVED the part's old keys from every operation (an operation left empty is deleted) before the new part was filed.
+- **Fix:** the re-slice keeps the old keys until the re-sliced part is filed, then ONE rename maps each old key to the new part's keys (`renameGeometry(new Map(prior.cutKeys.map((k) => [k, cutKeys])))`): every operation that held the part holds the re-sliced part, its id, settings, tick and place kept; its paths are the new levels'. With task 1078 the import files no operation for a relief, so nothing is added either.
+- **Task id(s):** `1078`
+- **Fix merge sha:** pending (branch `agents/no-auto-op-1078`)
+- **Guarding test file(s):** `tests/no-auto-op-1078-node.test.js` (section 4: Roughing + Contour on an STL part, Up -Z: both kept with their settings, their paths byte for byte those of the same operations on a part turned -Z first)
+- **Status:** fixed
+- **Family:** `stl-relief`
+- **History:** found and fixed in task `1078`.
 
 ### BUG-800
 - **Date / turn:** 2026-12-01 (task `1085`'s gate:quick after merging main; found, not fixed: not this task's code)
@@ -4472,7 +4486,7 @@ Entries in each family are listed in chronological date order (`MM-DD`, oldest f
 | `snap-not-applied` | BUG-073 (11-23), BUG-075 (11-23), BUG-136 (11-26, open), BUG-137 (11-26), BUG-138 (11-26), BUG-183 (11-26), BUG-193 (11-26), BUG-210 (11-27), BUG-212 (11-27), BUG-213 (11-27), BUG-311 (11-27), BUG-350 (11-27), BUG-352 (11-27), BUG-360 (11-27) |
 | `solver` | BUG-005 (11-15), BUG-008 (11-15), BUG-018 (11-15), BUG-046 (11-18), BUG-059 (11-20), BUG-060 (11-20), BUG-076 (11-23), BUG-091 (11-26), BUG-092 (11-26), BUG-094 (11-26), BUG-095 (11-26), BUG-096 (11-26), BUG-098 (11-26), BUG-099 (11-26), BUG-120 (11-26), BUG-121 (11-26), BUG-122 (11-26), BUG-123 (11-26), BUG-126 (11-26), BUG-134 (11-26), BUG-146 (11-26), BUG-152 (11-26), BUG-154 (11-26), BUG-160 (11-26), BUG-170 (11-26), BUG-171 (11-26), BUG-191 (11-26), BUG-192 (11-26), BUG-195 (11-26), BUG-196 (11-26), BUG-197 (11-26), BUG-198 (11-26), BUG-201 (11-26), BUG-373 (11-27), BUG-375 (11-27), BUG-380 (11-27), BUG-381 (11-27), BUG-383 (11-27), BUG-411 (11-27), BUG-431 (11-27), BUG-433 (11-27), BUG-450 (11-27), BUG-451 (11-27), BUG-440 (11-27, open), BUG-460 (11-27), BUG-461 (11-27), BUG-462 (11-27), BUG-470 (11-28), BUG-471 (11-28), BUG-490 (11-28), BUG-491 (11-28, open), BUG-492 (11-28, open), BUG-611 (11-29), BUG-650 (11-29), BUG-651 (11-29, open) |
 | `dimension-display` | BUG-130 (11-26), BUG-131 (11-26), BUG-132 (11-26), BUG-133 (11-26), BUG-225 (11-26) |
-| `stl-relief` | BUG-050 (11-19), BUG-058 (11-20), BUG-063 (11-21) |
+| `stl-relief` | BUG-050 (11-19), BUG-058 (11-20), BUG-063 (11-21), BUG-720 (11-30) |
 | `stock` | BUG-072 (11-23), BUG-080 (11-24), BUG-088 (11-25) |
 | `storage-lifecycle` | BUG-305 (11-27), BUG-306 (11-27), BUG-014 (11-15), BUG-015 (11-15), BUG-023 (11-16), BUG-372 (11-27), BUG-523 (11-28), BUG-640 (11-29) |
 | `sync` | BUG-001 (11-14), BUG-002 (11-14), BUG-012 (11-15), BUG-013 (11-15), BUG-036 (11-17), BUG-038 (11-17), BUG-065 (11-21), BUG-081 (11-24), BUG-082 (11-24) |

@@ -12,7 +12,7 @@ import { keyOf, parseKey, recordOf, getCutRecord, getPlanRecord, planRecords, pl
   holdSummary, holdNoteItems, lastTabCount, rememberTabCount, lastTabWidth, rememberTabWidth, lastHoldThickness, rememberHoldThickness,
   clearingSummary, clearingNoteItems, clearingAvailability, pocketAutoAngle, lastStepover, rememberStepover, lastFinishAllowance, rememberFinishAllowance, lastLoop, rememberLoop, lastRasterAngle, rememberRasterAngle,
   CONTOUR_KIND, rememberContour, levelsSummary, levelsNoteItems, resolveEntry, setOpFields } from './cut-plan.js'; // SP1j-4: shared cut-plan store; TASK 742: Hold part; TASK 745: the programmed pocket; TASK 792: Roughing / Contour; TASK S2: the operation writers
-import { CONTOUR_TYPE, opById, membersOf, planKeyOf } from './operations-store.js'; // TASK S2: the active operation, a shape's memberships
+import { CONTOUR_TYPE, opById, membersOf, planKeyOf, regionKeys, regionOf } from './operations-store.js'; // TASK S2: the active operation, a shape's memberships; TASK 1078: the parts' levels (the height map)
 import { cutLengthNote } from './tool-table.js'; // TASK 842: an operation deeper than its bit's cutting length (one note line)
 import { resultOf, staleOf } from './op-paths.js'; // TASK 817: the generated paths by their signature (the open operation's: as opened, its Preview)
 import { holdMode, tabHandles, holdTabDragAt } from '#core/hold-part.js'; // TASK 822: draggable tabs (the hold's own layout, ONE pure derivation)
@@ -678,12 +678,14 @@ export function mountPrepareView(state, svgEl, opts = {}) {
   };
   // ONE reactive refresh: repaint the look layers (getLook recomputes only the changed target — its sig changed). Wired
   // to every cut-field change AND to hover / selection changes so the look follows the state.
-  // TASK 792 (owner turns 2484-2485): every record that carries a part's LEVELS (an STL's outline, a Fusion part that sends them) shows its height map,
-  // always (no toggle), never for a drawn design (no record has levels). Rebuilt only when the set of levels lists changes (each map is memoised).
+  // TASK 792 (owner turns 2484-2485): every part with LEVELS (an STL's outline, a Fusion part that sends them) shows its height map, always (no toggle), never
+  // for a drawn design (no part has levels). TASK 1078 (advisor ruling): read from the PART (its region: regions[key].levels, where the part keeps its model), not
+  // from the operations' records, so a relief shows it as soon as it comes in (in no operation). Rebuilt only when the set of levels lists changes (each map is
+  // memoised).
   let heightLists = [];
   const renderHeightMap = () => {
     const lists = [];
-    for (const [, rec] of planRecords(TICKED)) if (rec && hasLevels(rec) && !lists.includes(rec.levels)) lists.push(rec.levels);
+    for (const key of regionKeys()) { const reg = regionOf(key); if (reg && hasLevels(reg) && !lists.includes(reg.levels)) lists.push(reg.levels); }
     if (lists.length === heightLists.length && lists.every((l, i) => l === heightLists[i])) return;
     heightLists = lists;
     heightG.innerHTML = lists.map((l) => levelsHeightMap(l)).filter(Boolean)

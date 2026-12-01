@@ -111,6 +111,12 @@ function buildCutRecord(item, warnings, slope = null, levels = null) {
   return rec;
 }
 
+/** TASK 1078 (owner 2026-11-30: "I dont want any automatic op added"): the record the import FILES for a region (cut-plan.js fileShape). A RELIEF region (its payload
+ *  carries `levels`: an STL's, #core/stl-slice.js; a Fusion sculpted body's, add-in SA-35) comes in as a PART: its levels go to its region (regions[key].levels, what
+ *  a Roughing / Contour the user adds on it reads: cut-plan.js recordOf / freshRecord) and it is in NO operation (no cut type filed; its region's `source` still
+ *  says what the payload said). Every other region files the cut type its payload gives it, as before. */
+const filedRecord = (reg, rec) => (reg && Array.isArray(reg.levels) ? { ...rec, cutType: null } : rec);
+
 const SLOPE_KINDS = { pocket: 'pocket', inside: 'inside', outside: 'outside' };
 /**
  * slopeFromRegion(reg, { scale, yUp }, warnings) — TASK 714: a region's `slope` (SA-7, SELECTION-BRIDGE.md rule 3a: rings top-down,
@@ -188,7 +194,7 @@ export function selectionDesignName(source) {
  * refreshes Prepare. Called by the Fusion palette (main.js, Fusion mode) and, TASK 790, by Open STL (stl-import.js: #core/stl-slice.js makes the same
  * payload from an STL); the normal Import SVG / DXF is #ui/sketch-import.js.
  * TASK 841 (Insert STL, stl-import.js): `addAs` = the selection id to ADD the payload as (a new id: a new part; an id already in the list: that part replaced in
- * place), as a payload's own selectionId does, but never sent to the add-in (fusion: false); `place` = the placement (relief-frame.js, a rotation + move) the
+ * place, BUG-720: its operations kept), as a payload's own selectionId does, but never sent to the add-in (fusion: false); `place` = the placement (relief-frame.js, a rotation + move) the
  * payload's geometry and levels land at (default: where the payload says); `join: false` = its shapes go into NEW operations, never into one that is already
  * there (cut-plan.js fileShape); `stock` = 'keep' (the stock thickness is not touched) | 'part' (the declared record's becomes the payload's) | null (a Fusion selection,
  * TASK 898: the design's ONE Stock operation, an EMPTY one from the part when there is none: cut-plan.js ensureStock);
@@ -371,11 +377,12 @@ export function importFusionSelection(payload, { controller, prepare = null, onI
     deserializeDocument(emptyDocument(), st);
     applyStore(null); // TASK S1: no operation, no region
     setStlSource(null); // TASK 790: so is the STL it came from (an STL import, stl-import.js, sets the new one once this returns)
-  } else if (prior && !isSameIdUpdate) {
-    // TASK 841: STL re-slice via addAs replaces in place using the prior STL slot.
-    renameGeometry(new Map(), new Set(prior.cutKeys));
-    dropPriorSketchOnly(st, prior);
   }
+  // TASK 841: an STL RE-SLICE (addAs an id already in the list: stl-import.js) replaces the part in place using the prior STL slot. BUG-720 (task 1078, advisor
+  // ruling): it KEEPS the part's operations: its old shapes stay in them until the re-sliced part is filed, then every operation that held one holds the new part
+  // (one rename, below: its settings, tick and place kept); its old region data goes.
+  const resliced = prior && !isSameIdUpdate ? prior : null;
+  if (resliced) dropPriorSketchOnly(st, prior);
 
   const sketch = addSketch(st, sourceName);
   activateSketch(st, sketch.id);
@@ -440,7 +447,7 @@ export function importFusionSelection(payload, { controller, prepare = null, onI
     };
     if (!isSameIdUpdate) {
       setRegionSource(key, rec); // TASK S1: what the import said (a Depth of 'model' follows it)
-      fileShape(key, rec, st, { join });
+      fileShape(key, filedRecord(m.reg, rec), st, { join }); // TASK 1078: a relief region: its levels, no operation
       if (rec.levels) setRegionFrame(key, regData.frame); // TASK 841: the part's own frame: its levels follow its outline
       if (sources.length) setRegion(key, { ...(regionOf(key) || {}), sources });
     } else {
@@ -482,6 +489,8 @@ export function importFusionSelection(payload, { controller, prepare = null, onI
       cutKeys.push(key); cutInfo.set(key, cr.chain);
     }
   }
+
+  if (resliced) renameGeometry(new Map(resliced.cutKeys.map((k) => [k, cutKeys])), new Set()); // BUG-720: the part's operations hold the re-sliced part
 
   if (isSameIdUpdate) {
     // TASK 795c (SELECTION-BRIDGE.md 5.5 rule 2): match regions/chains by canonical JSON except `id` and `label`.

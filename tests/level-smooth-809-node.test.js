@@ -30,6 +30,7 @@ import { worldToScreen } from '#ui/coords.js';
 import { planEntries, contourKeyOf, deriveKeyFootprints, loopsWithPolygons, planOwnedLoops } from '../apps/shaper/src/cut-plan.js';
 import { shaperSvgOf } from '../apps/shaper/src/export-payload.js';
 import { describeOperations } from '../apps/shaper/src/operations.js';
+import { addOnRelief } from './relief-op-1078.js'; // TASK 1078: a relief part's Roughing added as the user does
 import { V2_PLAN, storedRecords } from './helpers/plan-v2.js'; // TASK S1: the test's v2 document of the plan, loaded through applyShaperDoc
 import { clickOpen, editStep } from './helpers/prepare-open.js'; // TASK S2: an operation is opened to edit it
 
@@ -197,6 +198,7 @@ for (const [name, tris, tol] of [['the dome', M.dome(30), 0.02], ['the dome', M.
     const rowShown = (name) => { const r = q(`.cut-row[data-row="${name}"]`); return Boolean(r) && r.style.display !== 'none'; };
     const res = app.stl.openFile(M.binaryStl(M.dome(30)), 'dome.stl');
     ok(res.ok, 'Open STL: the dome');
+    addOnRelief(app); // TASK 1078: the part comes in in no operation: its Roughing added as the user does
     const [key, rec] = [...V2_PLAN.entries()].find(([, r]) => r.cutType === 'roughing');
     eq('smoothing' in rec, false, 'the Roughing record has no smoothing of its own: the default');
     const levelsJson = JSON.stringify(rec.levels), mapBefore = levelsHeightMap(rec.levels).href;

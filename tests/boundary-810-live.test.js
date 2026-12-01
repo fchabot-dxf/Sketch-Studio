@@ -1,5 +1,6 @@
 // tests/boundary-810-live.test.js — TASK 810 in the real page (Shaper, real mouse / touch input), desktop 1280 x 800 then a phone 390 x 844 (touch):
-//  a Fusion-style payload (a part with levels: an 80 x 50 outline round a 20 x 20 boss; a 40 x 40 "window" round the boss) -> the part as a Nested Roughing
+//  a Fusion-style payload (a part with levels: an 80 x 50 outline round a 20 x 20 boss; a 40 x 40 "window" round the boss; TASK 1078: in no operation, its Roughing
+//  added from the toolbar) -> the part as a Nested Roughing
 //  (1/4 in, Smoothing 0) -> its card is TABBED (Tool, Geometry, Heights, Passes):
 //   * the LAYOUT PROBE (task 805's rule): every tab shown in turn, the card, its type field, its tab bar, its rows panel, its note, the panel, the Operations list,
 //     the direction legend and the canvas keep their boxes (0 px: switching tabs moves nothing outside the card, the card keeps its height);
@@ -14,6 +15,7 @@ import { launchBrowser, sleep } from './helpers/cdp-browser.js';
 import { touchGestures } from './helpers/touch-gestures.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 import { clickOpenLive, stepLive } from './helpers/prepare-open-live.js'; // TASK S2: an operation is opened, changed, confirmed
+import { addOnReliefLive } from './relief-op-1078.js'; // TASK 1078: a relief part's Roughing added as the user does
 import { REVIEW_BUILT, REVIEW_BUILD } from './helpers/review-built.js'; // TASK 880: the 3D build is waited for through lastBuild (no build line on screen)
 
 const EVIDENCE_DIR = path.resolve('.evidence/810');
@@ -110,8 +112,11 @@ const pathsMinX = () => evalJs(`(() => { const els = [...document.querySelectorA
 async function phase() {
   await openStage('prepare');
   await evalJs(`import('/apps/shaper/src/fusion-import.js').then((m) => m.importFusionSelection(${JSON.stringify(PAYLOAD)}, { controller: window.__designController }))`);
-  await evalJs(`import('/tests/helpers/plan-v2.js').then((m) => { const r = [...m.V2_PLAN.values()].find((x) => x.levels); Object.assign(r, { cutType: 'roughing', toolDia: 6.35, stepDepth: 1, roughLayout: 'nested', smoothing: 0 }); })`);
   await openStage('design'); await openStage('prepare'); // Prepare mounts the imported design
+  assert.strictEqual(await evalJs(`import('/tests/helpers/plan-v2.js').then((m) => [...m.V2_PLAN.values()].some((x) => x.levels))`), false, `${device}: TASK 1078: the part (levels) comes in in no operation`);
+  await addOnReliefLive(s2Steps, 'roughing'); // TASK 1078: its Roughing added as the user does
+  await evalJs(`import('/tests/helpers/plan-v2.js').then((m) => { const r = [...m.V2_PLAN.values()].find((x) => x.levels); Object.assign(r, { cutType: 'roughing', toolDia: 6.35, stepDepth: 1, roughLayout: 'nested', smoothing: 0 }); })`);
+  await openStage('design'); await openStage('prepare'); // Prepare mounts the design with the record set
   await waitFor(`document.getElementById('prepare-notice').hidden`, 'the notice gone', 10000);
   await openWorld(PART_PTS, 'the part');
   await waitFor(`document.querySelector('.cut-type-cur').textContent === 'Roughing'`, `${device}: the Roughing card`);

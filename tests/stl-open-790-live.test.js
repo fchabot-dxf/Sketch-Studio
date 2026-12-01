@@ -2,7 +2,7 @@
 // through the drawer's "Open STL…" and the real file chooser (<input type=file>: Page.setInterceptFileChooserDialog + DOM.setFileInputFiles), real
 // mouse clicks / touches:
 //  DESKTOP 1280 x 800
-//   TASK 807: an STL opens as a RELIEF: ONE Roughing (Terraces) with its levels, ready to cut.
+//   TASK 807: an STL opens as a RELIEF: its levels. TASK 1078: in NO operation; each phase adds its Roughing (Terraces) as the user does (the toolbar).
 //   1. the block (60 x 40 x 8 pocket, d12 through hole): the notice "Added block.stl: a relief, N levels", ONE Roughing to 19 mm, Prepare shows the
 //      STL card (file, Up +Z, Units mm, size 120 x 80 x 19 mm) above the cut card; Up -Z re-slices (notice "Replaced with ...", the card -Z); the
 //      footer's Undo puts +Z back. (TASK S3: a click on the relief only selects it; its Roughing is opened from its row to show the cut card, then Cancel.)
@@ -26,6 +26,7 @@ import { resetBufferLive } from './helpers/reset-buffer.js';
 import { CREATE_NAMED_DESIGN } from './helpers/named-design.js';
 import { installFakeDriveSession } from './helpers/fake-drive-session.js'; // a named design lives in the (fake, in-memory) Drive, as for a signed-in user
 import * as M from './helpers/stl-mesh.js';
+import { addOnReliefLive } from './relief-op-1078.js'; // TASK 1078: a relief part's Roughing added as the user does
 import { openOpLive } from './helpers/prepare-open-live.js'; // TASK S3: a click on the relief only selects it; its operation is opened to show its card
 import { reviewBuilt } from './helpers/review-built.js'; // TASK 880: the 3D build is waited for through lastBuild (no build line on screen)
 import { pressExportAction } from './helpers/export-actions.js'; // TASK 880: the Export actions are the header's (the drawer's on a phone)
@@ -130,6 +131,8 @@ try {
   // 1. the block
   await openStl(BLOCK, '1');
   assert.ok(/^Added block\.stl: a relief, \d+ levels$/.test(await notice()), '1: the notice: ' + await notice());
+  assert.deepStrictEqual(await plan(), [], '1: TASK 1078: the relief comes in in no operation');
+  await addOnReliefLive({ evalJs, waitFor, clickEl }); // TASK 1078: its Roughing added as the user does
   assert.deepStrictEqual(await plan(), ['roughing@19'], '1: ONE Roughing to the full height');
   assert.deepStrictEqual(await card(), { name: 'block.stl', up: '+Z', unit: 'mm', size: '120 × 80 × 19 mm', open: 'true' }, '1: the STL card');
   assert.strictEqual(await evalJs(`(() => { const s = document.querySelector('#review-stock-thickness'); return s.value; })()`), '19', '1: the stock thickness = the height');
@@ -143,7 +146,7 @@ try {
   await waitFor(`document.querySelector('#prepare-panel .cut-card').hidden`, '1: the card closed');
   await clickEl('.stl-ups .cut-preset[data-value="-Z"]');
   await waitFor(`/^Replaced with block\\.stl: a relief/.test(document.getElementById('prepare-notice').textContent)`, '1: -Z re-sliced');
-  assert.deepStrictEqual([await plan(), (await card()).up], [['roughing@19'], '−Z'], '1: upside down: the relief, -Z');
+  assert.deepStrictEqual([await plan(), (await card()).up], [['roughing@19'], '−Z'], '1: upside down: the relief, -Z (BUG-720: its Roughing kept)');
   await clickEl('#btn-undo');
   await waitFor(`document.querySelector('.stl-ups .is-active').textContent === '+Z'`, '1: undo');
   assert.strictEqual((await card()).up, '+Z', '1: undo puts +Z back');
@@ -151,6 +154,8 @@ try {
   // 2. the drafted pocket as it opens (Roughing), the Review, the export
   await openStl(DRAFTED, '2');
   assert.ok(/^Replaced with drafted\.stl: a relief, \d+ levels$/.test(await notice()), '2: the notice: ' + await notice());
+  assert.deepStrictEqual(await plan(), [], '2: TASK 1078: no operation');
+  await addOnReliefLive({ evalJs, waitFor, clickEl }); // TASK 1078: its Roughing added as the user does
   assert.deepStrictEqual(await plan(), ['roughing@19'], '2: Roughing');
   await review(9);
   await zoomReview(false);
@@ -169,6 +174,7 @@ try {
   // 3. the dome as it opens (Roughing): the terraces
   await openStage('prepare');
   await openStl(DOME, '3');
+  await addOnReliefLive({ evalJs, waitFor, clickEl }); // TASK 1078: the part comes in in no operation: its Roughing added as the user does
   await review(null); // any level count (TASK 880: the wait reads lastBuild; the terraces are checked below from the plan)
   console.log('3: ' + await evalJs(`document.getElementById('review-info').textContent`));
   const levels = await evalJs(`import('/tests/helpers/plan-v2.js').then((m) => [...new Set(m.planReliefItems(window.__designController.state).map((i) => i.cutDepth))].sort((a, b) => a - b))`);

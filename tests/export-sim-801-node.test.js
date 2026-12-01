@@ -20,6 +20,7 @@ import { findLoops } from '#core/loop-finder.js';
 import { buildRelief, createReliefCache, boardGrid, planOfItem, carvePieces, carveFills, liveSurface } from '#core/relief-model.js';
 import { regionsFromRings } from '#core/plot/clip.js';
 import * as M from './helpers/stl-mesh.js';
+import { addOnRelief } from './relief-op-1078.js'; // TASK 1078: a relief part's Roughing added as the user does
 import { V2_PLAN } from './helpers/plan-v2.js';
 import { exportFileOf, bitCentrePaths, simElements } from '../apps/shaper/src/export-payload.js';
 import { parseShaperSvg, previewItems } from '../apps/shaper/src/export-preview.js';
@@ -213,6 +214,7 @@ try {
   {
     const res = app.stl.openFile(M.binaryStl(M.dome(25, 16, 48)), 'dome.stl');
     ok(res.ok, 'the dome opens as a relief: ' + res.message);
+    addOnRelief(app); // TASK 1078: the part comes in in no operation: its Roughing added as the user does
     const { tl: rt, items: ri } = timelineOf(app.state);
     const ro = rt.ops.find((o) => typeOf(o.id) === 'roughing');
     const levels = ri.filter((it) => it.op === ro.id && it.step);

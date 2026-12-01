@@ -755,13 +755,14 @@
     .cut-bit-pop .cut-type-opt { height: auto; min-height: 30px; flex-wrap: wrap; row-gap: 1px; padding: 5px 10px; }
     .cut-bit-pop .cut-type-opt span { text-transform: none; }
     .cut-bit-pop .cut-opt-name { flex: 1; min-width: 0; line-height: 1.2; overflow-wrap: anywhere; }
-    .cut-bit-size { flex: 0 0 100%; padding-left: 26px; box-sizing: border-box; font-size: 11px; color: var(--sk-prep-unit); line-height: 1.2; }
+    .cut-bit-pop .cut-bit-opt .cut-ic { width: 20px; height: 20px; flex: 0 0 auto; } /* TASK 1081: each row's shape picture (its type's glyph), legible: an end mill is never taken for a ball nose */
+    .cut-bit-size { flex: 0 0 100%; padding-left: 30px; box-sizing: border-box; font-size: 11px; color: var(--sk-prep-unit); line-height: 1.2; }
     .cut-bit-edit { all: unset; box-sizing: border-box; min-height: 30px; padding: 5px 10px; border-radius: 6px; border: 1px solid var(--sk-prep-field-bg); color: var(--sk-prep-chip-text); font-size: 13px; cursor: pointer; text-align: center; }
     .cut-bit-edit:hover { background: var(--sk-prep-list-hover); }
     @media (max-width: 640px), (pointer: coarse) {
       .cut-bit-pop { width: min(210px, calc(100vw - 262px)); padding: 8px; gap: 4px; }
       .cut-bit-pop .cut-type-opt, .cut-bit-edit { min-height: 44px; font-size: 13px; gap: 6px; padding: 4px 8px; }
-      .cut-bit-size { padding-left: 22px; }
+      .cut-bit-size { padding-left: 26px; }
     }
     /* TASK 842: the My bits window (the Sync dialog's card, header and buttons: .sync-modal ...) */
     .tt-modal { max-width: 520px; }
@@ -773,7 +774,15 @@
     .tt-text { flex: 1 1 140px; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
     .tt-row-name { color: #f3f4f6; font-size: 13px; overflow-wrap: anywhere; }
     .tt-row-size { color: #9ca3af; font-size: 11px; overflow-wrap: anywhere; }
-    .tt-list-actions { display: flex; justify-content: flex-start; }
+    .tt-list-actions { display: flex; justify-content: flex-start; flex-wrap: wrap; gap: 8px; } /* TASK 1081: Add bit | Add from catalogue */
+    /* TASK 1081: Add from catalogue: the common bits under their type's heading, each with Add or "In My bits"; Done stays in view at the card's bottom */
+    .tt-catalogue { display: flex; flex-direction: column; gap: 8px; }
+    .tt-catalogue[hidden] { display: none; }
+    .tt-catalogue-list { display: flex; flex-direction: column; gap: 12px; }
+    .tt-cat-group { display: flex; flex-direction: column; gap: 4px; }
+    .tt-cat-head { display: flex; align-items: center; gap: 6px; color: #e5e7eb; font-size: 12px; font-weight: 600; }
+    .tt-cat-in { flex: 0 0 auto; color: #34d399; font-size: 12px; padding: 5px 4px; }
+    .tt-catalogue .sync-actions { position: sticky; bottom: -20px; margin: 0 -20px -20px; padding: 10px 20px 20px; background: #111827; border-top: 1px solid #1f2937; }
     /* TASK 852: Add bit's template list (the bit types: glyph, name, one-line description) and the note under a bit's sizes */
     .tt-templates { display: flex; flex-direction: column; gap: 8px; }
     .tt-templates[hidden], .tt-type-field[hidden], .tt-bit-note:empty { display: none; }
@@ -799,6 +808,7 @@
     @media (max-width: 640px), (pointer: coarse) {
       .tt-type, .tt-template, .tt-unit-btn, .tt-num input { min-height: 44px; }
       .tt-row .sync-link-btn { flex: 1 1 0; }
+      .tt-cat-row .tt-cat-add { flex: 0 0 auto; min-width: 64px; min-height: 44px; } /* TASK 1081: the catalogue's Add beside its bit, a touch target */
     }
   </style>
 </head>

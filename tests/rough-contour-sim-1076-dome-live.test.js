@@ -26,7 +26,8 @@ try {
   assert.match(e.label, /^Operation 2 of 2 · Contour · level 80 of 80$/, 'the end: the Contour\'s last level');
   await shoot(page, 'dome-contour-end.png', { zoom: BOX });
   // BUG-693 (fixed, task 1083): the file has 19 Roughing levels (depths 1..18 and 20, tests/rough-contour-hunt-1076-node.test.js); the last one is level 19 of 19
-  const last = await at(page, (rough.t1 - 1e-6) / s.total);
+  const last = await at(page, (Math.floor((rough.t1 / s.total) * 1000) - 1) / 1000); // the scrubber's step before the Roughing ends (it has 1000 steps: a fraction rounded up past t1 reads the Contour's first level; task 1082's Contour made the run longer)
+  console.log(`the Roughing's last path: "${last.label}"`);
   assert.match(last.label, /Roughing · level 19 of 19$/, "the Roughing's last path is labelled level 19 of 19 (the file has 19 levels: tests/rough-contour-hunt-1076-node.test.js)");
   await shoot(page, 'dome-roughing-label.png', { zoom: BOX });
   console.log('rough-contour-sim-1076-dome-live: ok');

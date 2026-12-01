@@ -20,7 +20,8 @@ const pool = JSON.parse(zlib.gunzipSync(fs.readFileSync(new URL('pool.json.gz', 
 const base = JSON.parse(fs.readFileSync(new URL('baseline.json', DIR), 'utf8')).cases[CASE];
 // TASK 1083 (BUG-693): this case's Contour writes 7 levels; its 3D items' level numbering (terrace k of N) counted 8: they differ from the baseline's only by it
 // (tests/helpers/opfirst-corpus.js ROUGHING_FIXES_1083; the node measure of the case; its download and rows are the baseline's)
-const DCONTENT_1083 = '0e397ff5529ba4a9516b9e734462fa49';
+// TASK 1082: and its Contour placed for its ball nose (the node measure of the case again: .evidence/1082/measure-one.mjs; its download is the baseline's, rebased['1082'])
+const DCONTENT_1083 = 'b2a2a6f9a61b4d8943425f776fd923f0';
 const sidecar = JSON.parse(JSON.stringify(c.sidecar));
 for (const e of sidecar.cutPlan) if (e[1] && e[1].levels && e[1].levels.$levels) e[1].levels = pool.levels[e[1].levels.$levels];
 if (sidecar.stl && sidecar.stl.$stl) sidecar.stl = pool.stl[sidecar.stl.$stl];

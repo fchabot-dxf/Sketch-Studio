@@ -25,7 +25,7 @@ export async function runRectMenu(layoutName) {
   if (!L) throw new Error('rect-menu: unknown layout ' + layoutName);
   const cdp = await launchBrowser({ tag: '607-' + layoutName, width: L.w, height: L.h });
   if (!cdp) { console.log('skipped: no headless Edge/Chrome binary installed'); return; }
-  const { port, send, evalJs, waitFor, navigate } = cdp;
+  const { port, send, evalJs, waitFor, navigate, waitForApp } = cdp;
   try {
     const metrics = (w) => send('Emulation.setDeviceMetricsOverride', { width: w, height: L.h, deviceScaleFactor: L.touch ? 2 : 1, mobile: L.touch, ...(L.orientation ? { screenOrientation: L.orientation } : {}) });
     await metrics(L.w);
@@ -54,6 +54,9 @@ export async function runRectMenu(layoutName) {
       await navigate(`http://127.0.0.1:${port}${h.url}`, 8000);
       if (h.enter) { await sleep(800); await evalJs(h.enter); }
       await waitFor(`!!document.querySelector('#tool-rect')`, tag + ': the ribbon');
+      // TASK 1088: until the app's initial restore settles (data-doc-ready) the document buffer swallows a key that is not typed into a field
+      // (document-buffer-core.js gate): the Esc below was eaten on a page whose restore was slow ("Esc closes the menu" in the merge gate)
+      await waitForApp(h.canvas.slice(1));
       await sleep(600);
       assert.strictEqual(await evalJs(`matchMedia('(pointer: coarse)').matches`), L.touch, tag + ': pointer kind');
       await evalJs(`document.querySelector('#tool-rect').scrollIntoView({ block: 'nearest', inline: 'nearest' })`); await sleep(150);

@@ -4,8 +4,11 @@
 // and notes. Every change is validated by the ONE validation (validateBit: its plain refusal lines under the form) and saved at once for all the user's designs
 // (saveBits: the settings store). A length is parsed only when its field is changed (an untouched field keeps its exact stored value: no drift on a re-save).
 // Opened from the cut card's Bit menu ("Edit my bits...") and from Prepare's ribbon (TASK S3).
+// TASK 1081: Add from catalogue: the CATALOGUE of common bits (tool-table.js BIT_CATALOGUE) grouped by type, each entry with its type's glyph, its name and size and
+// an Add button; Add puts a COPY in the table (catalogueCopy: its own id, editable and deletable as any bit); an entry already in the table (catalogueMatch: the same
+// type and sizes) says "In My bits" instead of its Add. Nothing is added unless the user presses Add.
 import { CUTTER_SHAPES } from './shaper.js';
-import { loadBits, saveBits, validateBit, normalizeBit, newBitId, duplicateBit, bitSummary, suggestBitName, bitNote, bitLengthText, parseBitLength, typeFields, BIT_UNITS, DEFAULT_VBIT_TIP_WIDTH_MM } from './tool-table.js';
+import { loadBits, saveBits, validateBit, normalizeBit, newBitId, duplicateBit, bitSummary, suggestBitName, bitNote, bitLengthText, parseBitLength, typeFields, BIT_UNITS, DEFAULT_VBIT_TIP_WIDTH_MM, BIT_CATALOGUE, catalogueMatch, catalogueCopy } from './tool-table.js';
 import { hintLabel, hintText } from './param-hints.js';
 import { bindHint } from './hint.js';
 import { docUnit } from '#core/settings-manager.js';
@@ -39,7 +42,12 @@ export function createToolTableWindow({ doc = document, settings, onChange = () 
       </div>
       <p class="sync-modal-desc tt-desc"></p>
       <div class="tt-list" role="list"></div>
-      <div class="tt-list-actions"><button type="button" class="sync-btn-secondary tt-add" data-hint="ttAdd"></button></div>
+      <div class="tt-list-actions"><button type="button" class="sync-btn-secondary tt-add" data-hint="ttAdd"></button><button type="button" class="sync-btn-secondary tt-catalogue-open" data-hint="ttCatalogue"></button></div>
+      <div class="tt-catalogue" hidden>
+        <span class="tt-label" data-hint="ttCatalogueTitle"></span>
+        <div class="tt-catalogue-list"></div>
+        <div class="sync-actions"><button type="button" class="sync-btn-primary tt-catalogue-done" data-hint="ttCatalogueDone"></button></div>
+      </div>
       <div class="tt-templates" hidden>
         <span class="tt-label" data-hint="ttPickType"></span>
         <div class="tt-template-list" role="list"></div>
@@ -60,8 +68,8 @@ export function createToolTableWindow({ doc = document, settings, onChange = () 
   doc.body.appendChild(dlg);
   const $ = (sel) => dlg.querySelector(sel);
   for (const el of dlg.querySelectorAll('[data-hint]')) bindHint({ el });
-  $('.tt-desc').textContent = 'Your bits, for all your designs. Add bit starts from a type (a template for a kind of bit). An operation keeps its own copy of the bit it uses: changing or deleting a bit here does not change a design.';
-  const listEl = $('.tt-list'), formEl = $('.tt-form'), nameIn = $('.tt-name'), typesEl = $('.tt-types'), unitsEl = $('.tt-units'), sizesEl = $('.tt-sizes'), cutIn = $('.tt-cutlength'), notesIn = $('.tt-notes'), refusalsEl = $('.tt-refusals'), templatesEl = $('.tt-templates'), templateList = $('.tt-template-list'), noteEl = $('.tt-bit-note'), typeField = $('.tt-type-field');
+  $('.tt-desc').textContent = 'Your bits, for all your designs. Add bit starts from a type (a template for a kind of bit); Add from catalogue offers common bits to pick from. An operation keeps its own copy of the bit it uses: changing or deleting a bit here does not change a design.';
+  const listEl = $('.tt-list'), formEl = $('.tt-form'), nameIn = $('.tt-name'), typesEl = $('.tt-types'), unitsEl = $('.tt-units'), sizesEl = $('.tt-sizes'), cutIn = $('.tt-cutlength'), notesIn = $('.tt-notes'), refusalsEl = $('.tt-refusals'), templatesEl = $('.tt-templates'), templateList = $('.tt-template-list'), catalogueEl = $('.tt-catalogue'), catalogueList = $('.tt-catalogue-list'), noteEl = $('.tt-bit-note'), typeField = $('.tt-type-field');
   let bits = load();
   let draft = null; // the bit being edited (lengths in base mm), or null (the list)
   let isNew = false;
@@ -155,8 +163,33 @@ export function createToolTableWindow({ doc = document, settings, onChange = () 
       return b;
     }));
   }
+  // TASK 1081: Add from catalogue: the catalogue's entries under their type (in the CUTTER_SHAPES order), each with Add, or "In My bits" when the table has it
+  function showCatalogue() {
+    listEl.hidden = true; $('.tt-list-actions').hidden = true; formEl.hidden = true; templatesEl.hidden = true; catalogueEl.hidden = false;
+    renderCatalogue();
+  }
+  function renderCatalogue() {
+    catalogueList.replaceChildren(...CUTTER_SHAPES.filter((t) => BIT_CATALOGUE.some((e) => e.type === t.id)).map((t) => {
+      const group = doc.createElement('div'); group.className = 'tt-cat-group'; group.dataset.type = t.id; group.setAttribute('role', 'list');
+      group.innerHTML = `<div class="tt-cat-head">${glyph(t.id)}<span></span></div>`;
+      group.querySelector('.tt-cat-head span').textContent = hintLabel(`cutterShape:${t.id}`);
+      for (const entry of BIT_CATALOGUE.filter((e) => e.type === t.id)) {
+        const row = doc.createElement('div'); row.className = 'tt-row tt-cat-row'; row.setAttribute('role', 'listitem'); row.dataset.cat = entry.id;
+        const isIn = Boolean(catalogueMatch(entry, bits));
+        row.innerHTML = `${glyph(entry.type)}<span class="tt-text"><span class="tt-row-name"></span><span class="tt-row-size"></span></span>${isIn
+          ? '<span class="tt-cat-in" data-hint="ttCatalogueIn"></span>' : '<button type="button" class="sync-link-btn tt-cat-add" data-hint="ttCatalogueAdd"></button>'}`;
+        row.querySelector('.tt-row-name').textContent = entry.name;
+        row.querySelector('.tt-row-size').textContent = bitSummary(entry);
+        bindHint({ el: row.querySelector('[data-hint]') });
+        row.classList.toggle('is-in', isIn);
+        if (!isIn) row.querySelector('.tt-cat-add').addEventListener('click', () => { commit([...bits, catalogueCopy(entry, bits)]); renderCatalogue(); });
+        group.appendChild(row);
+      }
+      return group;
+    }));
+  }
   function closeForm() {
-    draft = null; formEl.hidden = true; templatesEl.hidden = true; listEl.hidden = false; $('.tt-list-actions').hidden = false;
+    draft = null; formEl.hidden = true; templatesEl.hidden = true; catalogueEl.hidden = true; listEl.hidden = false; $('.tt-list-actions').hidden = false;
     renderList();
   }
   nameIn.addEventListener('input', () => { nameAuto = false; if (draft) draft = { ...draft, name: nameIn.value }; });
@@ -174,6 +207,8 @@ export function createToolTableWindow({ doc = document, settings, onChange = () 
   });
   $('.tt-cancel').addEventListener('click', () => closeForm());
   $('.tt-add').addEventListener('click', () => showTemplates());
+  $('.tt-catalogue-open').addEventListener('click', () => showCatalogue());
+  $('.tt-catalogue-done').addEventListener('click', () => closeForm());
   $('.tt-close').addEventListener('click', () => api.close());
   dlg.addEventListener('close', () => { if (draft) closeForm(); });
 

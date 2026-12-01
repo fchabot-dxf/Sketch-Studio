@@ -47,6 +47,46 @@ export const DEFAULT_BITS = Object.freeze([
   ...[['1-16', '1/16'], ['1-8', '1/8'], ['1-4', '1/4'], ['3-8', '3/8'], ['1-2', '1/2']].map(([id, f]) => ({ id: `em-${id}in`, name: `${f} in end mill`, type: 'endmill', unit: 'in', diameter: len(f, 'in') })),
 ].map((b) => Object.freeze(b)));
 
+/**
+ * TASK 1081 (owner 2026-11-30: "add common tools to add and I'll decide which I want to add in my table"): THE CATALOGUE of common bits for the Shaper Origin (the
+ * shanks it takes: 1/8 in, 1/4 in, 6 mm, 8 mm), in the same BIT form as the table, ids 'cat-...' (stable), grouped by type in the CUTTER_SHAPES order. Each name is
+ * its size + its type, as the window suggests it (suggestBitName). Every length is the units parser's base mm of the size as written in the bit's unit. No cutting
+ * length (it differs from one bit to the next of the same size: the user types his own). NOTHING here is added by itself: an entry becomes a bit of the user's
+ * table only by his Add in My bits (catalogueCopy: a copy with its own id); DEFAULT_BITS stays the first-use list and a stored table is never touched.
+ * V-bit tip widths: the small flat a ground V point has (0.005 in on the sharp 30 / 60 degree engraving bits, 0.01 in on the wide 90 / 120 degree ones).
+ */
+const cat = (id, name, type, unit, sizes) => Object.freeze({ id: `cat-${id}`, name, type, unit,
+  ...Object.fromEntries(Object.entries(sizes).map(([f, v]) => [f, typeof v === 'string' ? len(v, unit) : v])) }); // a length as its text in the bit's unit, an angle in degrees
+const inSize = (f) => f.replace('/', '-'); // '1/8' -> '1-8' (an id part)
+export const BIT_CATALOGUE = Object.freeze([
+  ...['1/16', '1/8', '3/16', '1/4', '3/8', '1/2'].map((f) => cat(`em-${inSize(f)}in`, `${f} in end mill`, 'endmill', 'in', { diameter: f })),
+  ...['3', '6', '8'].map((d) => cat(`em-${d}mm`, `${d} mm end mill`, 'endmill', 'mm', { diameter: d })),
+  ...['1/16', '1/8', '1/4', '1/2'].map((f) => cat(`bn-${inSize(f)}in`, `${f} in ball nose`, 'ballnose', 'in', { diameter: f })),
+  ...['3', '6'].map((d) => cat(`bn-${d}mm`, `${d} mm ball nose`, 'ballnose', 'mm', { diameter: d })),
+  cat('bowl-1-4in', '1/4 in bowl bit, 1/16 in corner', 'bowl', 'in', { diameter: '1/4', cornerRadius: '1/16' }),
+  cat('bowl-1-2in', '1/2 in bowl bit, 1/8 in corner', 'bowl', 'in', { diameter: '1/2', cornerRadius: '1/8' }),
+  cat('vbit-30', '1/4 in 30° V-bit', 'vbit', 'in', { diameter: '1/4', angle: 30, tipWidth: '0.005' }),
+  cat('vbit-60', '1/2 in 60° V-bit', 'vbit', 'in', { diameter: '1/2', angle: 60, tipWidth: '0.005' }),
+  cat('vbit-90', '1/2 in 90° V-bit', 'vbit', 'in', { diameter: '1/2', angle: 90, tipWidth: '0.01' }),
+  cat('vbit-120', '1/2 in 120° V-bit', 'vbit', 'in', { diameter: '1/2', angle: 120, tipWidth: '0.01' }),
+  cat('tbn-1-32in', '1/32 in 3.6° tapered ball nose', 'taperball', 'in', { tipDiameter: '1/32', taperAngle: 3.6, shankDiameter: '1/4' }),
+  cat('tbn-1-16in', '1/16 in 3.6° tapered ball nose', 'taperball', 'in', { tipDiameter: '1/16', taperAngle: 3.6, shankDiameter: '1/4' }),
+  cat('tbn-0.5mm', '0.5 mm 5° tapered ball nose', 'taperball', 'mm', { tipDiameter: '0.5', taperAngle: 5, shankDiameter: '6' }),
+  cat('tem-1-16in', '1/16 in 3.6° tapered end mill', 'taperflat', 'in', { tipDiameter: '1/16', taperAngle: 3.6, shankDiameter: '1/4' }),
+  cat('tem-1mm', '1 mm 5° tapered end mill', 'taperflat', 'mm', { tipDiameter: '1', taperAngle: 5, shankDiameter: '6' }),
+]);
+const sameSize = (a, b) => Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(b));
+/**
+ * The bit of `bits` that IS this catalogue entry, or null: the same type and every size of that type equal (in base mm, so a 1/4 in bit and a 6.35 mm one are the
+ * same bit), whatever its name (a renamed copy is still that bit: the catalogue shows it "in My bits" and offers no second Add).
+ */
+export function catalogueMatch(entry, bits) {
+  const e = normalizeBit(entry), fields = typeFields(e.type);
+  return bits.find((b) => b && b.type === e.type && fields.every((f) => b[f] != null && sameSize(Number(b[f]), e[f]))) || null;
+}
+/** The copy of a catalogue entry the user's Add puts in his table: its own new id, the entry's name (or, when a bit of his already has that name, the first free "name 2"). */
+export const catalogueCopy = (entry, bits) => ({ ...normalizeBit(entry), id: newBitId(bits), name: unusedName(normalizeBit(entry).name, bits) });
+
 /** A bit with ONLY the fields its type has (+ id, name, type, unit, cutLength, notes); anything else is dropped. Numbers stay as given (never rounded). */
 export function normalizeBit(raw) {
   const b = raw && typeof raw === 'object' ? raw : {};
@@ -152,11 +192,22 @@ export function suggestBitName(bit) {
   const b = normalizeBit(bit), L = (mm) => `${bitLengthText(mm, b.unit)} ${b.unit}`, t = bitType(b.type);
   const need = b.type === 'vbit' ? ['diameter', 'angle'] : t ? t.fields : [];
   if (!t || need.some((f) => !positive(b[f]))) return '';
-  const label = b.type === 'bowl' ? 'bowl bit' : t.label;
+  const label = typeWord(b.type);
   if (b.type === 'bowl') return `${L(b.diameter)} ${label}, ${L(b.cornerRadius)} corner`;
   if (isTapered(b.type)) return `${L(b.tipDiameter)} ${angleText(b.taperAngle, { show: 'deg' })} ${label}`;
   if (b.type === 'vbit') return `${L(b.diameter)} ${angleText(b.angle, { show: 'deg' })} ${label}`;
   return `${L(b.diameter)} ${label}`;
+}
+/** The words a bit's NAME uses for its type (suggestBitName): the type's label; a bowl is a "bowl bit". */
+const typeWord = (type) => (type === 'bowl' ? 'bowl bit' : (bitType(type) || { label: '' }).label);
+/**
+ * TASK 1081: does the bit's NAME say its type? The type its name says is the LONGEST type word in it ("1 mm tapered ball nose" says tapered ball nose, not ball
+ * nose), and it must be the bit's own. The cut card's Bit menu adds the type to a row whose name does not say it ("1/8 upcut": end mill).
+ */
+export function nameSaysType(bit) {
+  const n = String((bit && bit.name) || '').toLowerCase();
+  const said = CUTTER_SHAPES.map((t) => t.id).filter((id) => typeWord(id) && n.includes(typeWord(id).toLowerCase())).sort((a, b) => typeWord(b).length - typeWord(a).length)[0];
+  return said === bit.type;
 }
 /** The one plain line the window shows under a bit's sizes when it is valid but another type fits better, else null: a bowl corner of half the diameter IS a ball nose. */
 export function bitNote(bit) {
@@ -196,12 +247,15 @@ export function newBitId(bits) {
   while (bits.some((b) => b.id === `bit-${n}`)) n++;
   return `bit-${n}`;
 }
-/** A copy of `bit` for the table (Duplicate): a new id and a name not used yet ("… copy", "… copy 2"). */
-export function duplicateBit(bit, bits) {
-  const base = `${normalizeBit(bit).name} copy`;
+/** `base`, or (a bit of `bits` already has that name) the first of "base 2", "base 3" ... no bit has. */
+function unusedName(base, bits) {
   let name = base, k = 2;
   while (bits.some((b) => String(b.name).trim().toLowerCase() === name.toLowerCase())) name = `${base} ${k++}`;
-  return { ...normalizeBit(bit), id: newBitId(bits), name };
+  return name;
+}
+/** A copy of `bit` for the table (Duplicate): a new id and a name not used yet ("… copy", "… copy 2"). */
+export function duplicateBit(bit, bits) {
+  return { ...normalizeBit(bit), id: newBitId(bits), name: unusedName(`${normalizeBit(bit).name} copy`, bits) };
 }
 
 /** TASK 842 item 6: the one plain note line when an operation goes deeper than its bit's cutting length (`depth` in mm), else null. Never a refusal. */

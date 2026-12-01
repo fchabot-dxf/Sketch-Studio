@@ -4288,19 +4288,19 @@ An archive of bugs reported by the owner and bugs found by the advisor or worker
 - **History:** found in task `1080`.
 
 ### BUG-730
-- **Date / turn:** 2026-11-30 (task `1079`)
+- **Date / turn:** 2026-11-30 (found in task `1079`; fixed in task `1085`, owner "ok" to BOTH of the advisor's options)
 - **Reported by:** owner ("all my toolpaths are made with ballnose but I see a lot of sharp edge cuts"; "I changed the cutters to ballnose, I just didn't change the name"), reproduced by task `1079`
 - **App(s) & host:** Shaper (Prepare: My bits, the cut card, the Operations list; Export: the 3D and the simulation; the exported file)
 - **Report:** his phone screenshots: a GreenMan STL relief, Roughing "Change to 1/4 in end mill" + Contour "Change to 1/8 in end mill" (13 levels, 0.031 to 0.551 in), the 3D showing vertical, sharp-topped terrace walls. Repro (`.evidence/1079/owner-bits.txt`, node kit, the real My bits window and card): the bits picked first, their TYPE then changed to ball nose in My bits: the table says `["em-1-8in","1/8 in end mill","ballnose"]`, the operations' records still `cutterShape: "endmill"`; the card shows `Bit row: "1/8 in end mill" | Cutter shape row: "end mill"` (greyed); the 3D has `vertical steps >0.5 mm: 9`. Changed BEFORE the pick: the records are ball nose and the 3D is rounded (`0` vertical steps).
 - **What was wrong:** an operation that picked a bit from My bits keeps the bit's settings as they were at the pick; a later change of the bit (its type here) in My bits never reaches it, and nothing on the card, the Bit menu or the list says the copy differs from the table bit of the same id and name (only a DELETED bit is flagged "(not in My bits)"). The copy is DECLARED (task 842) and My bits says so in one line ("An operation keeps its own copy of the bit it uses: changing or deleting a bit here does not change a design.", `.evidence/1079/BUG-730-mybits-edit.png`): the trap is that the operation keeps the bit's NAME, so the card and the list name the changed bit while cutting with its old copy. Screenshots: `.evidence/1079/BUG-730-*.png` (My bits, the card, the list, the 3D end state), `owner-dome-ballnose-repicked-sim-end-crop.png` (after re-picking).
 - **Cause:** `apps/shaper/src/tool-table.js:104 recordFieldsOf` copies the bit into the record once, at the pick (cut-panel.js Bit menu); `apps/shaper/src/cut-panel.js:869` compares the copy with the table only for presence (`bitOfRecord`), never for its fields.
-- **Fix:** open (owner rules). Options: the card's Bit row says the bit changed in My bits with an Update action (and the Operations list row marks it); or saving a bit in My bits offers to update the operations that use it.
-- **Task id(s):** `1079` (found)
-- **Fix merge sha:** open
-- **Guarding test file(s):** `tests/bit-sim-1079-node.test.js` (KNOWN `BUG-730 F`)
-- **Status:** open
+- **Fix:** the rule declared ONCE: `apps/shaper/src/tool-table.js bitCopyState(rec, bits)` -> 'custom' (no bitId) | 'gone' (its bitId not in My bits) | 'same' | 'changed' (the bit's copy now, recordFieldsOf, against the record field by field; numbers within 1e-9; a V-bit record's tip width read as vbitTipWidth reads it). Read by: (1) My bits (`tool-table-window.js`): saving a bit whose copy fields changed asks, in place of the list, "N operations in this design use this bit. Update them to the new settings?" [Keep their copy] [Update] (the count = Prepare's `changedCopies`, wired in `shaper-app.js`); Update = `prepare-stage.js updateCopies`: each operation of the open design whose copy is 'changed' takes recordFieldsOf (cut-plan.js setOpFields), ONE undo step (cutEdit; an open card is confirmed first and opened again); Keep or closing the window = nothing changes. (2) The cut card's Bit row (`cut-panel.js`): 'changed' shows "Changed in My bits" + Update (= the bit's copy now, as re-picking it: an edit of the card's session); 'gone' keeps "(not in My bits)". (3) The Operations list row (`op-list.js isBitChanged`, from prepare-stage): a small mark (a bit with a blue dot), its tooltip the card's words (param-hints `bitChanged`). My bits' description line, the Bit row's hint say what now happens. Nothing changes silently: Update is always the user's press; designs not open are not touched (opened later, their copies read 'changed').
+- **Task id(s):** `1079` (found), `1085` (fixed)
+- **Fix merge sha:** pending (branch `agents/bit-copy-1085`)
+- **Guarding test file(s):** `tests/bit-copy-1085-node.test.js` (bitCopyState per field; the question's count, Keep / Update and their undo; the card's line and Update; the row mark; a design opened after the table changed); `tests/bit-sim-1079-node.test.js` (F: the owner's case, now passing checks: the BUG-730 KNOWN row removed); `tests/bit-copy-1085-live.test.js` (desktop mouse + phone touch: the question, Keep, both cards' line and the rows' mark, the Contour card's Update, the 3D rounded: after task 1084's height grid, the dome's slope samples between the end mill's 0.25 mm terraces 2/58 kept -> 52/59 updated)
+- **Status:** fixed
 - **Family:** `bit-sim`
-- **History:** reported by the owner 2026-11-30; reproduced in task `1079`.
+- **History:** reported by the owner 2026-11-30; reproduced in task `1079`. -> fixed in task `1085`.
 
 ### BUG-731
 - **Date / turn:** 2026-11-30 (task `1079`)
@@ -4454,6 +4454,20 @@ An archive of bugs reported by the owner and bugs found by the advisor or worker
 - **Family:** `stl-relief`
 - **History:** found and fixed in task `1078`.
 
+### BUG-800
+- **Date / turn:** 2026-12-01 (task `1085`'s gate:quick after merging main; found, not fixed: not this task's code)
+- **Reported by:** task `1085` (`.evidence/1085/gate-quick-3.txt`)
+- **App(s) & host:** test suite (`tests/drag-like-fusion-node.test.js`, the shared sketch drag)
+- **Report:** `npm run gate:quick` (22 jobs, beside a gate:merge on the main lane): `M2 free R dragged onto Q: R (8.003, 4.592) cm (Fusion (8, 4.3) cm, on Q), constraints 1 -> 1 []` then `AssertionError: one constraint is added  0 !== 1` (line 85). Run alone right after, 4 times: `drag-like-fusion-node: ok`.
+- **What was wrong:** under a loaded machine the free point R dragged onto Q stops short of Q (no coincident made), so the check fails; alone it lands on Q.
+- **Cause:** not investigated (likely a time-based step of the drag / snap under load).
+- **Task id(s):** `1085` (found)
+- **Fix merge sha:** open
+- **Guarding test file(s):** `tests/drag-like-fusion-node.test.js` (the flaky check itself)
+- **Status:** open
+- **Family:** `flaky-test`
+- **History:** found in task `1085`.
+
 ---
 
 ## Family index
@@ -4463,9 +4477,9 @@ Entries in each family are listed in chronological date order (`MM-DD`, oldest f
 | Family | Timeline (oldest first) |
 |---|---|
 | `build-deploy` | BUG-062 (11-21) |
-| `bit-sim` | BUG-730 (11-30, open), BUG-731 (11-30, fixed), BUG-732 (11-30, open), BUG-733 (11-30, fixed), BUG-734 (11-30, fixed), BUG-735 (11-30, fixed), BUG-736 (11-30, fixed), BUG-737 (11-30, fixed) |
+| `bit-sim` | BUG-730 (11-30, fixed), BUG-731 (11-30, fixed), BUG-732 (11-30, open), BUG-733 (11-30, fixed), BUG-734 (11-30, fixed), BUG-735 (11-30, fixed), BUG-736 (11-30, fixed), BUG-737 (11-30, fixed) |
 | `export-svg` | BUG-300 (11-27), BUG-301 (11-27), BUG-022 (11-16), BUG-025 (11-16), BUG-034 (11-16), BUG-035 (11-17), BUG-043 (11-18), BUG-049 (11-19), BUG-371 (11-27), BUG-376 (11-27), BUG-401 (11-27), BUG-402 (11-27), BUG-420 (11-27, open), BUG-421 (11-27), BUG-710 (11-30, open) |
-| `flaky-test` | BUG-004 (11-15), BUG-011 (11-15), BUG-016 (11-15), BUG-047 (11-19), BUG-052 (11-19), BUG-068 (11-22), BUG-069 (11-23), BUG-087 (11-25) |
+| `flaky-test` | BUG-004 (11-15), BUG-011 (11-15), BUG-016 (11-15), BUG-047 (11-19), BUG-052 (11-19), BUG-068 (11-22), BUG-069 (11-23), BUG-087 (11-25), BUG-800 (12-01, open) |
 | `fusion-frame` | BUG-024 (11-16), BUG-048 (11-19), BUG-064 (11-21), BUG-071 (11-23), BUG-077 (11-23), BUG-084 (11-25), BUG-085 (11-25), BUG-086 (11-25), BUG-089 (11-25), BUG-173 (11-26) |
 | `layout-overlap` | BUG-006 (11-15), BUG-007 (11-15), BUG-017 (11-15), BUG-019 (11-16), BUG-020 (11-16), BUG-028 (11-16), BUG-030 (11-16), BUG-031 (11-16), BUG-040 (11-18), BUG-041 (11-18), BUG-055 (11-20), BUG-057 (11-20), BUG-070 (11-20), BUG-078 (11-23), BUG-083 (11-24), BUG-224 (11-26), BUG-226 (11-26), BUG-750 (11-30), BUG-751 (11-30, open) |
 | `notice-wording` | BUG-079 (11-24), BUG-090 (11-25), BUG-114 (11-26), BUG-227 (11-26), BUG-317 (11-27) |

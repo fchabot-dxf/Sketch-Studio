@@ -4,11 +4,14 @@
 // and notes. Every change is validated by the ONE validation (validateBit: its plain refusal lines under the form) and saved at once for all the user's designs
 // (saveBits: the settings store). A length is parsed only when its field is changed (an untouched field keeps its exact stored value: no drift on a re-save).
 // Opened from the cut card's Bit menu ("Edit my bits...") and from Prepare's ribbon (TASK S3).
+// TASK 1085 (BUG-730): saving a CHANGED bit (its copy's fields: tool-table.js bitCopyState) that operations of the open design use asks, in the window: "N operations
+// in this design use this bit. Update them to the new settings?" Update = each takes the new copy (the page's updateCopies: one undo step); Keep their copy (or
+// closing the window) = nothing changes (their card and list row then say Changed in My bits).
 // TASK 1081: Add from catalogue: the CATALOGUE of common bits (tool-table.js BIT_CATALOGUE) grouped by type, each entry with its type's glyph, its name and size and
 // an Add button; Add puts a COPY in the table (catalogueCopy: its own id, editable and deletable as any bit); an entry already in the table (catalogueMatch: the same
 // type and sizes) says "In My bits" instead of its Add. Nothing is added unless the user presses Add.
 import { CUTTER_SHAPES } from './shaper.js';
-import { loadBits, saveBits, validateBit, normalizeBit, newBitId, duplicateBit, bitSummary, suggestBitName, bitNote, bitLengthText, parseBitLength, typeFields, BIT_UNITS, DEFAULT_VBIT_TIP_WIDTH_MM, BIT_CATALOGUE, catalogueMatch, catalogueCopy } from './tool-table.js';
+import { loadBits, saveBits, validateBit, normalizeBit, newBitId, duplicateBit, bitSummary, suggestBitName, bitNote, bitLengthText, parseBitLength, typeFields, BIT_UNITS, DEFAULT_VBIT_TIP_WIDTH_MM, BIT_CATALOGUE, catalogueMatch, catalogueCopy, bitCopyState, recordFieldsOf } from './tool-table.js';
 import { hintLabel, hintText } from './param-hints.js';
 import { bindHint } from './hint.js';
 import { docUnit } from '#core/settings-manager.js';
@@ -26,10 +29,12 @@ const FIELD_ROWS = [
 ];
 
 /**
- * createToolTableWindow({ doc, settings, onChange }) -> { open(), close(), isOpen(), dialog, bits() }
+ * createToolTableWindow({ doc, settings, onChange, changedCopies, updateCopies }) -> { open(), close(), isOpen(), dialog, bits() }
  *   settings: the settings store (default: the page's SettingsManager, through tool-table.js); onChange(bits): told after every saved change.
+ *   changedCopies(bitId) -> n: TASK 1085, how many operations of the open design have a copy of that bit that differs from it now (prepare-stage.js); none: 0.
+ *   updateCopies(bitId): TASK 1085, those operations take the bit's copy now (one undo step).
  */
-export function createToolTableWindow({ doc = document, settings, onChange = () => {} } = {}) {
+export function createToolTableWindow({ doc = document, settings, onChange = () => {}, changedCopies = () => 0, updateCopies = () => {} } = {}) {
   const load = () => (settings ? loadBits(settings) : loadBits());
   const save = (bits) => (settings ? saveBits(bits, settings) : saveBits(bits));
   const dlg = doc.createElement('dialog');
@@ -64,16 +69,21 @@ export function createToolTableWindow({ doc = document, settings, onChange = () 
         <div class="sync-status is-error tt-refusals" role="alert"></div>
         <div class="sync-actions"><button type="button" class="sync-btn-secondary tt-cancel" data-hint="ttCancel"></button><button type="submit" class="sync-btn-primary tt-save" data-hint="ttSave"></button></div>
       </form>
+      <div class="tt-copies" role="alertdialog" aria-labelledby="tt-copies-text" hidden>
+        <p class="tt-copies-text" id="tt-copies-text"></p>
+        <div class="sync-actions"><button type="button" class="sync-btn-secondary tt-copies-keep" data-hint="ttCopiesKeep"></button><button type="button" class="sync-btn-primary tt-copies-update" data-hint="ttCopiesUpdate"></button></div>
+      </div>
     </div>`;
   doc.body.appendChild(dlg);
   const $ = (sel) => dlg.querySelector(sel);
   for (const el of dlg.querySelectorAll('[data-hint]')) bindHint({ el });
-  $('.tt-desc').textContent = 'Your bits, for all your designs. Add bit starts from a type (a template for a kind of bit); Add from catalogue offers common bits to pick from. An operation keeps its own copy of the bit it uses: changing or deleting a bit here does not change a design.';
-  const listEl = $('.tt-list'), formEl = $('.tt-form'), nameIn = $('.tt-name'), typesEl = $('.tt-types'), unitsEl = $('.tt-units'), sizesEl = $('.tt-sizes'), cutIn = $('.tt-cutlength'), notesIn = $('.tt-notes'), refusalsEl = $('.tt-refusals'), templatesEl = $('.tt-templates'), templateList = $('.tt-template-list'), catalogueEl = $('.tt-catalogue'), catalogueList = $('.tt-catalogue-list'), noteEl = $('.tt-bit-note'), typeField = $('.tt-type-field');
+  $('.tt-desc').textContent = 'Your bits, for all your designs. Add bit starts from a type (a template for a kind of bit); Add from catalogue offers common bits to pick from. An operation keeps its own copy of the bit it uses: when you change a bit here, the operations of the open design that use it can take the new settings (you are asked); any other operation shows Changed in My bits, with Update. Deleting a bit here does not change a design.';
+  const listEl = $('.tt-list'), formEl = $('.tt-form'), nameIn = $('.tt-name'), typesEl = $('.tt-types'), unitsEl = $('.tt-units'), sizesEl = $('.tt-sizes'), cutIn = $('.tt-cutlength'), notesIn = $('.tt-notes'), refusalsEl = $('.tt-refusals'), templatesEl = $('.tt-templates'), templateList = $('.tt-template-list'), catalogueEl = $('.tt-catalogue'), catalogueList = $('.tt-catalogue-list'), noteEl = $('.tt-bit-note'), typeField = $('.tt-type-field'), copiesEl = $('.tt-copies'), copiesText = $('.tt-copies-text');
   let bits = load();
   let draft = null; // the bit being edited (lengths in base mm), or null (the list)
   let isNew = false;
   let nameAuto = false; // a new bit's name follows its sizes (suggestBitName) until the user types his own
+  let asking = null; // TASK 1085: the id of the saved bit whose operations' copies the window asks about (the question shows), or null
 
   // ── the list ──
   function renderList() {
@@ -189,8 +199,15 @@ export function createToolTableWindow({ doc = document, settings, onChange = () 
     }));
   }
   function closeForm() {
-    draft = null; formEl.hidden = true; templatesEl.hidden = true; catalogueEl.hidden = true; listEl.hidden = false; $('.tt-list-actions').hidden = false;
+    draft = null; asking = null; formEl.hidden = true; templatesEl.hidden = true; catalogueEl.hidden = true; copiesEl.hidden = true; listEl.hidden = false; $('.tt-list-actions').hidden = false;
     renderList();
+  }
+  // TASK 1085: the question after a changed bit was saved, in place of the list (n = the operations of the open design whose copy now differs)
+  function askCopies(bitId, n) {
+    asking = bitId;
+    copiesText.textContent = n === 1 ? '1 operation in this design uses this bit. Update it to the new settings?' : `${n} operations in this design use this bit. Update them to the new settings?`;
+    formEl.hidden = true; templatesEl.hidden = true; catalogueEl.hidden = true; listEl.hidden = true; $('.tt-list-actions').hidden = true; copiesEl.hidden = false;
+    $('.tt-copies-update').focus();
   }
   nameIn.addEventListener('input', () => { nameAuto = false; if (draft) draft = { ...draft, name: nameIn.value }; });
   notesIn.addEventListener('input', () => { if (draft) draft = { ...draft, notes: notesIn.value }; });
@@ -202,15 +219,21 @@ export function createToolTableWindow({ doc = document, settings, onChange = () 
     const others = bits.filter((b) => b.id !== bit.id);
     const why = validateBit(bit, others);
     if (why.length) { refusalsEl.replaceChildren(...why.map((line) => { const d = doc.createElement('div'); d.textContent = line; return d; })); return; }
+    const before = isNew ? null : bits.find((b) => b.id === bit.id);
     commit(isNew ? [...bits, bit] : bits.map((b) => (b.id === bit.id ? bit : b)));
+    // TASK 1085: a changed bit (its copy's fields: the one rule, bitCopyState) that operations of the open design use: ask whether they take the new settings
+    const n = before && bitCopyState(recordFieldsOf(before), bits) === 'changed' ? changedCopies(bit.id) : 0;
     closeForm();
+    if (n > 0) askCopies(bit.id, n);
   });
+  $('.tt-copies-update').addEventListener('click', () => { const id = asking; closeForm(); updateCopies(id); });
+  $('.tt-copies-keep').addEventListener('click', () => closeForm());
   $('.tt-cancel').addEventListener('click', () => closeForm());
   $('.tt-add').addEventListener('click', () => showTemplates());
   $('.tt-catalogue-open').addEventListener('click', () => showCatalogue());
   $('.tt-catalogue-done').addEventListener('click', () => closeForm());
   $('.tt-close').addEventListener('click', () => api.close());
-  dlg.addEventListener('close', () => { if (draft) closeForm(); });
+  dlg.addEventListener('close', () => { if (draft || asking) closeForm(); }); // TASK 1085: closed while asking = Keep their copy
 
   const api = {
     dialog: dlg,

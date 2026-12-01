@@ -80,7 +80,11 @@ const PARAMS = {
   holdThickness: { label: 'Tab thickness', hint: 'How much wood each tab keeps, up from the bottom of the cut.' },
   skinThickness: { label: 'Skin thickness', hint: 'How thick the layer left at the bottom is.' }, // the holdThickness row with Onion skin
   cutOffset: { label: 'Offset', hint: ({ contour } = {}) => (contour ? 'Moves every wall pass this far from the wall: a positive offset leaves that much wood on every wall for a later pass, a negative one cuts further in. The arrows button switches the side. On line ignores it.' : 'Moves the cut this far from the line, toward its waste side: a part comes out bigger, a hole or pocket smaller. The arrows button switches the side. On line cuts ignore it.') }, // TASK 1075: on a Contour
-  toolBit: { label: 'Bit', hint: 'A bit from My bits, or Custom to type its diameter and shape. The operation keeps its own copy of the bit, so changing or deleting the bit in My bits later does not change this design.' }, // TASK 842
+  toolBit: { label: 'Bit', hint: 'A bit from My bits, or Custom to type its diameter and shape. The operation keeps its own copy of the bit: a bit changed in My bits later shows Changed in My bits here, and Update takes its new settings; a deleted bit changes nothing.' }, // TASK 842; TASK 1085: the copy's Changed / Update
+  // TASK 1085 (BUG-730): an operation whose copy of its bit differs from the bit in My bits now (tool-table.js bitCopyState 'changed'): the card's Bit row and the
+  // Operations list row's mark say it (the same words), the card's Update takes the bit's new settings
+  bitChanged: { label: 'Changed in My bits', hint: 'This bit was changed in My bits after the operation took its copy. The operation still cuts with its copy until you press Update.' },
+  bitUpdate: { label: 'Update', hint: 'Takes the bit’s settings from My bits now.' },
   bitCustom: { label: 'Custom', hint: 'Type the bit diameter and pick the cutter shape yourself.' },
   toolTableEdit: { label: 'Edit my bits…', hint: 'Add, change, duplicate or delete your bits. They are saved for all your designs.' },
   // ── TASK 842 / 852: the My bits window ──
@@ -106,6 +110,9 @@ const PARAMS = {
   ttNotes: { label: 'Notes', hint: 'Anything you want to remember about this bit.' },
   ttCancel: { label: 'Cancel', hint: 'Back to the list without saving.' },
   ttSave: { label: 'Save', hint: 'Saves the bit to My bits.' },
+  // TASK 1085: saving a changed bit that operations of the open design use: the question's two answers
+  ttCopiesUpdate: { label: 'Update', hint: 'Each of these operations takes the bit’s new settings (one undo step).' },
+  ttCopiesKeep: { label: 'Keep their copy', hint: 'Nothing changes: the operations keep their copy of the bit and show Changed in My bits.' },
   toolDia: { label: 'Bit diameter', hint: 'The bit you plan to use. It is written to the file, and the previews and programmed paths are drawn for it.' },
   cutterShape: { label: 'Cutter shape', hint: 'For the 3D preview and the operations list only: the Origin is not told the shape, so load the matching bit.' },
   vbitPocketNote: { label: 'V-bit pocket', hint: ({ passes, tip } = {}) => (passes != null && tip ? `V-bit pocket: ${passes} ${passes === 1 ? 'pass' : 'passes'} per depth with a ${tip} tip` : 'V-bit pocket: clearing passes per depth planned with the tip width.') },

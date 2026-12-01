@@ -200,11 +200,18 @@ export async function launchBrowser(opts = {}) {
       return r && r.result ? r.result.value : undefined;
     };
     const waitFor = (expression, what, timeoutMs = 20000) => pollUntil(() => evalJs(expression), what, timeoutMs, 50);
-    // Navigates and waits for the load event (or timeoutMs, then carries on: callers waitFor their own app state).
+    // Navigates and waits for the load event (or timeoutMs, then carries on: callers waitFor their own app state). TASK 1088: it never carries on
+    // before the navigated document has PARSED: until the parser has passed its import map, an evalJs import() of a module that imports '#ui/...'
+    // fails ("Failed to resolve module specifier"). SketchStudio's parser waits there on its blocking <script src="https://cdn.tailwindcss.com">, above
+    // the import map: a slow CDN held it past the load timeout in a merge gate. (A navigation that made no new document, a failed one or a hash
+    // change, has no loaderId / has errorText: nothing to parse.)
     const navigate = async (url, timeoutMs = 20000) => {
       const loaded = once('Page.loadEventFired');
-      await send('Page.navigate', { url });
-      await raceWithTimeout(loaded, timeoutMs);
+      const nav = await send('Page.navigate', { url });
+      if (await raceWithTimeout(loaded.then(() => true), timeoutMs)) return;
+      if (!nav || !nav.loaderId || nav.errorText) return;
+      await pollUntil(async () => (await send('Page.getFrameTree')).frameTree.frame.loaderId === nav.loaderId && (await evalJs('document.readyState')) !== 'loading',
+        `${url} to finish parsing (its import map in effect)`, 20000, 50);
     };
     // Waits until the app has finished its initial restore of the stored design (document-buffer.js sets data-doc-ready="1" on the Design canvas, TASK 474/542): the app is
     // then ready for input. This is THE "page loaded" condition for a live test; never a fixed sleep after navigate.

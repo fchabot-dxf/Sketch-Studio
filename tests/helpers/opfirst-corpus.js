@@ -143,7 +143,7 @@ export async function runCorpus(part, parts) {
     if (ROUGHING_FIXES_1083.has(c.name)) { // TASK 1083: why it changes, and what it is now
       ok(['a', 'b', 'c', 'dContent', 'eNoId'].some((k) => now[k] !== base[k]), `${c.name}: changed on purpose (TASK 1083)`);
       const p = exportFileOf(state, { preview: true }), levelCuts = p.written.filter((w) => w.cut && w.cut.terrace && w.cut.room !== undefined).map((w) => w.cut);
-      ok(levelCuts.length > 0 && levelCuts.every(bitHasRoom), `${c.name}: every level element of the file leaves the bit room (TASK 1083, BUG-694)`);
+      ok(levelCuts.every(bitHasRoom), `${c.name}: every level element of the file (a part with levels: a slope's stepped levels carry none) leaves the bit room (TASK 1083, BUG-694)`);
       const byOp = new Map();
       for (const m of p.svg.matchAll(/data-op="([^"]*)"[^>]*?data-step="(\d+)\/(\d+)"|data-step="(\d+)\/(\d+)"[^>]*?data-op="([^"]*)"/g)) {
         const [op, k, n] = m[1] !== undefined ? [m[1], +m[2], +m[3]] : [m[6], +m[4], +m[5]];

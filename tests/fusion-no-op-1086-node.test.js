@@ -17,8 +17,8 @@ import SettingsManager from '#core/settings-manager.js';
 import { open } from './helpers/node-app.js';
 import { storeOps, regionOf, captureStore, applyStore, opById } from '../apps/shaper/src/operations-store.js';
 import { applyPrepare } from '../apps/shaper/src/shaper-doc.js';
-import { planEntries, fileShape } from '../apps/shaper/src/cut-plan.js';
-import { defaultCutRecord } from '../apps/shaper/src/shaper.js';
+import { planEntries } from '../apps/shaper/src/cut-plan.js';
+import { fileImportedOps } from './fusion-op-1086.js'; // today's automatic operations (the import's own call before 1086), the one definition the other tests use
 import { shaperSvgOf } from '../apps/shaper/src/export-payload.js';
 import { importFusionSelection, mapFusionCutType } from '../apps/shaper/src/fusion-import.js';
 import { getSelections } from '../apps/shaper/src/selection-list.js';
@@ -78,13 +78,8 @@ try {
   };
   // the payload item (region / chain) of each of the selection's keys, from what the import kept on its region (its source: the payload's type and depth)
   const typed = (keys) => keys.map((key) => ({ key, type: (regionOf(key).source || {}).cutType })).filter((k) => k.type);
-  // TODAY'S AUTOMATIC OPERATIONS: the one call the import made per region / chain before 1086 (fusion-import.js buildCutRecord + fileShape, join on)
-  const autoFile = (keys) => {
-    for (const { key, type } of typed(keys)) {
-      const reg = regionOf(key);
-      fileShape(key, { ...defaultCutRecord(), cutType: type, cutDepth: reg.source.cutDepth, ...(reg.slope ? { slope: reg.slope } : {}), ...(reg.levels ? { levels: reg.levels } : {}) }, st);
-    }
-  };
+  // TODAY'S AUTOMATIC OPERATIONS: the one call the import made per region / chain before 1086 (fusion-import.js buildCutRecord + fileShape, join on): tests/fusion-op-1086.js
+  const autoFile = (keys) => fileImportedOps(st, keys);
   // the user's operations (one per shape, toolbar) vs today's automatic ones, from the store as the import left it
   const compare = (keys, what) => {
     const before = captureStore();

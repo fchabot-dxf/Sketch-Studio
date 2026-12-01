@@ -11,13 +11,13 @@ fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
 
 const session = await openWaveReliefSession({ tag: '801-perf-wave-passes' });
 if (!session) { console.log('skipped: no headless Edge/Chrome binary installed'); process.exit(0); }
-const { send, evalJs, clickEl, view3d, setView, measureRun, scrubFraction, finished, cleanup } = session;
+const { send, evalJs, clickEl, view3d, setView, measureRun, scrubFraction, finished, waitFor, cleanup } = session;
 
 try {
   await clickEl('#sim-passes');
   await sleep(300);
   const pv = await view3d();
-  console.log(`PERF Show passes, first build: ${Math.round(pv.last.passesMs)} ms; ${JSON.stringify(pv.passes)}`);
+  console.log(`PERF Show passes, first build: ${Math.round(pv.last.woodMs)} ms (the wood and the passes' grids); ${JSON.stringify(pv.passes)}`);
   const AP = await measureRun('wave relief 3D + Show passes, 4x', 8);
   await evalJs(`document.getElementById('review-top').click()`); await sleep(500);
   {
@@ -30,6 +30,7 @@ try {
   }
   await clickEl('#sim-passes');
   await scrubFraction(1); await sleep(300);
+  await waitFor(`import('/apps/shaper/src/main.js').then((m) => { const v = m.currentReviewView().inspect().sim; return !!(v && v.last && !v.last.pending); })`, 'the end state settled (TASK 1084: built in bands)', 60000);
   const end = await view3d();
   assert.strictEqual(end.triangles, finished.triangles, `at the end the wood is the finished part (${end.triangles} = ${finished.triangles} triangles)`);
   await scrubFraction(0.05);

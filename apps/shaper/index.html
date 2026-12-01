@@ -531,7 +531,24 @@
     /* TASK S2: the OPEN operation's card: its header (its name and shapes; Duplicate), its Shapes (one row per shape with an X that takes it out; the list scrolls
        past 5 rows) and OK / Cancel; 44 px targets on a phone */
     .cut-op-headrow { display: flex; align-items: flex-start; gap: 6px; }
-    .cut-op-head { flex: 1 1 auto; min-width: 0; font-size: 13px; font-weight: 600; line-height: 1.3; }
+    .cut-op-head { all: unset; box-sizing: border-box; flex: 1 1 auto; min-width: 0; display: flex; align-items: flex-start; gap: 6px; font-size: 13px; font-weight: 600; line-height: 1.3; }
+    /* TASK 1080: the card's title is its fold (disclosure.js phoneOnly): a plain title where the card never folds (no data-open on the card), a button with the
+       sheet's caret on a phone; all under the title is ONE body (display: contents: laid out as the card's own rows), hidden while folded */
+    .cut-op-title { flex: 1 1 auto; min-width: 0; }
+    .cut-op-head .ops-caret { display: none; flex: 0 0 auto; margin-top: 2px; }
+    #prepare-panel .cut-card[data-open] .cut-op-head { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+    #prepare-panel .cut-card[data-open] .cut-op-head .ops-caret { display: block; }
+    .cut-op-head:focus-visible { outline: 2px solid var(--sk-prep-focus); outline-offset: 2px; border-radius: 4px; }
+    .cut-body { display: contents; }
+    .cut-body[hidden] { display: none; }
+    /* TASK 1080: while Prepare's panels are open one at a time (a phone: disclosure.js marks the view data-fold-one="on"), the card column is the view's top layer: a
+       card's menu is above every other panel (the Operations sheet, the notice) */
+    #view-prepare[data-fold-one="on"] #prepare-panel { z-index: 8; }
+    /* and in a column too short for both (a phone turned), the OPEN one of the two cards gives way: a folded card keeps its title's height, the open Mesh card scrolls its rows
+       (the open operation card already scrolls its own: TASK 742) */
+    #view-prepare[data-fold-one="on"] #prepare-panel .cut-card[data-open="false"] { flex-shrink: 0; }
+    #view-prepare[data-fold-one="on"] #prepare-panel .stl-card[data-open="true"] { flex-shrink: 1; min-height: 0; }
+    #view-prepare[data-fold-one="on"] #prepare-panel .stl-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
     .cut-op-headrow[hidden], .cut-geo[hidden] { display: none; }
     .cut-geo { display: flex; flex-direction: column; }
     .cut-op-dup { all: unset; box-sizing: border-box; height: 30px; display: flex; align-items: center; justify-content: center; padding: 0 8px; border-radius: 6px; font-size: 12px; white-space: nowrap; color: var(--sk-prep-chip-text); cursor: pointer; background: var(--sk-prep-field-bg); }
@@ -825,7 +842,7 @@
   <!-- S6a stub views (Prepare / Simulate-Export) — fleshed out in a later slice. -->
   <!-- SP1a/d/e/f: Prepare = a Prepare-local render of the shared #core sketch (edges, joints hidden) + loop/edge
        select + the cut-settings card (#prepare-panel, mounted by main.js). -->
-  <section id="view-prepare" hidden>
+  <section id="view-prepare" hidden data-fold-one><!-- TASK 1080: its panels (the Operations sheet, the Mesh card, the operation card) are open one at a time on a phone (disclosure.js) -->
     <svg id="prepare-canvas" viewBox="-60 -45 120 90" preserveAspectRatio="xMidYMid meet"></svg>
     <!-- TASK S3: the operations toolbar (Design's shared tool ribbon, its own buttons: prepare-stage.js); its frame holds it over the canvas's left edge -->
     <div id="prepare-ribbon-frame"><div id="prepare-ribbon"></div></div>

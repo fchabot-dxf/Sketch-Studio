@@ -7,8 +7,8 @@
 //  3. COVERS: the bit's footprint along the scribble covers at least 97 % of that region's area (the stated tolerance: the wobble keeps a few slivers at the turns).
 //  4. LOOKS HAND-MADE: more than one patch, passes along AND across, not straight lines (points off the pass's chord).
 //  5. DETERMINISTIC: two builds of the timeline (two preview copies) give the same scribble, point for point.
-//  6. 3D: each scribble pass carves the pocket progressively (relief items at its depth, at the pass's end); at the end of the run the wood is the finished part
-//     (triangle for triangle, as without the scribble).
+//  6. 3D: each scribble pass carves the pocket progressively (relief items at its depth, along the pass: TASK 1084, the height-map grid with the pocket's bit); at
+//     the end of the run the wood is the finished part (point for point, as without the scribble).
 //  7. NO LEAK: the exported file is byte-identical before and after the simulation is built and played; the generated paths (op-paths.js) of the plan are unchanged; the
 //     exporter, the derivation, the generated paths and Prepare never import the simulation modules.
 import assert from 'node:assert';
@@ -16,7 +16,7 @@ import fs from 'node:fs';
 import { open } from './helpers/node-app.js';
 import SettingsManager from '#core/settings-manager.js';
 import { findLoops } from '#core/loop-finder.js';
-import { buildRelief, createReliefCache } from '#core/relief-model.js';
+import { buildRelief, createReliefCache, boardGrid, planOfItem, carvePieces, carveFills } from '#core/relief-model.js';
 import { regionsFromRings, offsetRegions, intersectRegions, sweepPaths, regionsArea } from '#core/plot/clip.js';
 import { V2_PLAN } from './helpers/plan-v2.js';
 import { exportFileOf, bitCentrePaths, simElements } from '../apps/shaper/src/export-payload.js';
@@ -100,12 +100,13 @@ try {
   eq(sItems.length, scr.length, 'one relief item per scribble pass');
   ok(sItems.every((x, i) => x.time === scr[i].t1 && x.item.cutDepth === relief[0].cutDepth), 'each carved at its pass\'s end, at the pocket\'s depth');
   const stock = resolveStock(st).stock;
-  const half = buildRelief({ stock, items: sched.filter((x) => x.time <= scr[Math.floor(scr.length / 2)].t1).map((x) => x.item), cache: createReliefCache() });
-  ok(half.stats.levels === 1 && half.stats.areas.floor > 0, 'half way through the scribble the pocket floor is partly cut');
   const full = buildRelief({ stock, items: relief, cache: createReliefCache() });
-  ok(half.stats.areas.floor < full.stats.areas.floor * 0.9, `... less than the finished floor (${half.stats.areas.floor.toFixed(0)} < ${full.stats.areas.floor.toFixed(0)} mm²)`);
-  const end = buildRelief({ stock, items: sched.map((x) => x.item), cache: createReliefCache() });
-  eq([end.stats.triangles, end.stats.areas.floor.toFixed(6)], [full.stats.triangles, full.stats.areas.floor.toFixed(6)], 'at the end the wood is the finished part (triangles, floor area)');
+  const carved = (list) => { const g = boardGrid(full.board); for (const x of list) { const plan = planOfItem(full, x.item); if (plan) { carvePieces(g, plan); carveFills(g, plan); } } return g; };
+  const floorPts = (g) => g.hc.reduce((n, v) => n + (Math.abs(v + relief[0].cutDepth) < 1e-9 ? 1 : 0), 0); // points at the pocket's depth
+  const half = carved(sched.filter((x) => x.time <= scr[Math.floor(scr.length / 2)].t1)), fullPts = floorPts(full.grid);
+  ok(floorPts(half) > 0 && floorPts(half) < fullPts * 0.9, `half way through the scribble the pocket floor is partly cut (${floorPts(half)} of ${fullPts} floor points)`);
+  const end = carved(sched);
+  ok(end.h.every((v, k) => v === full.grid.h[k]) && end.hc.every((v, k) => v === full.grid.hc[k]), 'at the end the wood is the finished part, point for point');
 
   // ── 7. no leak ──
   const S = createPreviewSession({ animate: true });

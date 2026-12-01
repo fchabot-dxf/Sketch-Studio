@@ -149,7 +149,7 @@ const PARAMS = {
   simMore: { label: 'More', hint: 'The operation Preview selected cuts, Animate, Show passes and what the preview shows. Folded on a phone so the drawing stays in sight.' }, // TASK 801c
   // TASK 1092: the Fusion panel's machined part (fusion-part.js; the Fusion panel only)
   simShowInFusion: { label: 'Show in Fusion', hint: 'Shows the machined part in Fusion as solid wood: the finished part (every ticked operation cut), updated after each change. While a preview plays, Fusion steps through it (after each operation, each level of a Roughing or Contour) and shows the finished part again at its end or on Reset preview.' },
-  fusionPartDetail: { label: 'Fusion part detail', hint: 'The size of one cell of the part shown in Fusion. Finer = slower to make and send, and more Fusion memory. Default 0.2 mm.' },
+  fusionPartDetail: { label: 'Fusion part detail', hint: 'The size of one cell of the part shown in Fusion. Finer = slower to make and send, and more Fusion memory.' },
   simPasses: { label: 'Show passes', hint: 'Shows each path the bit has cut as a see-through volume in its operation’s colour, from the board’s top to the path’s depth: where passes overlap, the colour is darker.' },
   syncFolder: { label: 'Destination Folder', hint: 'Sign in once to browse My Files folders, pick where the file uploads, or add a subfolder. Session stays in tab memory only.' },
   syncNewFolder: { label: 'New folder', hint: 'Create a subfolder inside the ShaperHub folder currently open.' },

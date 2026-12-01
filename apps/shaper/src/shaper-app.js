@@ -1140,7 +1140,7 @@ export function startShaperApp({
         sig: () => JSON.stringify([reviewSig(designController.state), resolveStock(designController.state).board.topOffsetMm ?? 0, selectionFrame(getSelections()), partDetail()]),
       });
       const controls = mountFusionPartControls({ label: simEl('sim-label'), more: simEl('sim-more'), onToggle: (on) => fusionPart.setOn(on) });
-      SettingsManager.subscribe((key) => { if (key === null || key === PART_DETAIL_KEY || key === 'DOC_UNIT' || isPrecisionKey(key)) { controls.show(); fusionPart.changed(); } });
+      SettingsManager.subscribe((key) => { controls.show(); if (key === null || key === PART_DETAIL_KEY) fusionPart.changed(); }); // the field in the unit / precision of now
       fusionPart.setOn(controls.toggle.checked);
       shown.fusionPart = () => fusionPart;
     }

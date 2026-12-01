@@ -116,7 +116,7 @@ export const STOCK_TYPE_ID = 'stock';
 // sculpted part = a region with relief levels (an STL's, a Fusion body's) cut by Roughing / Contour. Floor = the part's bottom on the stock's bottom (its levels go
 // (stock - part) deeper: the Roughing's first levels take the stock above the part off); Top = the part's top at the stock's top. A FLAT cut (Outside, Inside,
 // Pocket, On line) always cuts from the top (the Shaper cuts from the surface): no choice. Unset = the default. It is the Stock OPERATION's: a design with no Stock
-// operation (the website's default) places its parts at the Top, as before 898; a Fusion selection always has one (cut-plan.js ensureStock). Applied in ONE place:
+// operation (the website's default) places its parts at the Top, as before 898; a Fusion selection always has a board (TASK 1086: its Stock, else the selection board: cut-plan.js selectionBoard). Applied in ONE place:
 // cut-plan.js reliefDrop.
 export const SCULPTED_ON = Object.freeze({
   choices: Object.freeze([Object.freeze({ id: 'floor', label: 'Floor' }), Object.freeze({ id: 'top', label: 'Top' })]),

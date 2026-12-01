@@ -62,8 +62,8 @@ export function reliefDrop(type, key) {
   if (!key || !(cutTypeById(type) || {}).levelsOp) return 0;
   const reg = regionOf(key);
   if (!reg || !hasLevels(reg)) return 0;
-  const sop = stockOpNow();
-  if (!sop) return 0; // no Stock operation (the website's default): nowhere to see the choice, so the part's top at the stock's top, as before 898 (advisor ruling)
+  const sop = boardOpNow();
+  if (!sop) return 0; // no board operation (the website's default): nowhere to see the choice, so the part's top at the stock's top, as before 898 (advisor ruling)
   if (sculptedOnOf(sop.settings) !== 'floor') return 0;
   const drop = boardThickness() - partHeightOf(key, reg);
   return drop > 1e-9 ? drop : 0;
@@ -374,19 +374,9 @@ export function setStock(key, state = null) {
   settleOrder(state);
   return { op, moved };
 }
-// a NEW Stock operation holding the shape `key` (null: EMPTY), its settings from the shape's fresh record (setStock, ensureStock)
-const stockDraft = (key) => ({ type: STOCK_TYPE_ID, settings: settingsPart({ ...(key ? freshRecord(key) : defaultCutRecord()), cutType: STOCK_TYPE_ID }), geometry: key ? [{ key, seq: takeSeq() }] : [] });
-/** TASK 898 (docs/STOCK-MODEL-890.md section 5 row T2, 2.2): a Fusion selection's Stock: the document's ONE Stock as it is (a picked footprint, a typed thickness: the
- *  user's), else a NEW EMPTY Stock (the footprint = the parts' bounds + margin) whose thickness is FROM THE PART ('model': the parts' largest thicknessMm, re-read at
- *  every resolution, recordOf; the declared record's while no part has one). Returns the Stock operation. */
-export function ensureStock(state = null) {
-  const prev = storeOps().find((op) => op.type === STOCK_TYPE_ID);
-  if (prev) return prev;
-  const draft = stockDraft(null);
-  const op = placeNew(state, { ...draft, settings: { ...draft.settings, cutDepth: 'model' } });
-  settleOrder(state);
-  return op;
-}
+// a NEW Stock operation holding the shape `key` (null: EMPTY), its settings from the shape's fresh record (setStock); TASK 1086: in a design with a Fusion selection,
+// its thickness the SELECTION BOARD's (FROM THE PARTS: 'model'): the toolbar's Stock proposes the board the design already has (selectionBoard below)
+const stockDraft = (key) => ({ type: STOCK_TYPE_ID, settings: { ...settingsPart({ ...(key ? freshRecord(key) : defaultCutRecord()), cutType: STOCK_TYPE_ID }), ...(hasFusionSelection() ? { cutDepth: SELECTION_BOARD_DEPTH } : {}) }, geometry: key ? [{ key, seq: takeSeq() }] : [] });
 /** TASK S2: change an operation's type (allowed when every shape can take it: typeRefusal; the card greys it otherwise). Its id, tick, place and shapes are kept, its
  *  settings too, plus what the type starts with (startRecord; a Contour starts from the last Contour's). To the Stock: it becomes the one Stock (another goes). */
 export function changeOpType(op, type, state = null) {
@@ -1147,9 +1137,21 @@ export function stockKeyOf() {
 const stockMember = () => membersInFileOrder().find(({ op }) => op.type === STOCK_TYPE_ID) || null;
 /** TASK 898: THE Stock operation (one per document, as planStock reads it): the one holding a shape (stockMember), else an EMPTY one; null when there is none. */
 const stockOpNow = () => { const m = stockMember(); return m ? m.op : storeOps().find((o) => o.type === STOCK_TYPE_ID && !o.geometry.length) || null; };
+// ── TASK 1086 (owner ruling 2026-12-01: "the sim in Fusion needs a stock to realistically cut into"): THE SELECTION BOARD. A design that holds a selection from Fusion
+// (a selection entry that is not an STL's: selection-list.js; the add-in's Add selection) and has NO Stock operation is still cut from a board: the one the selection
+// declares, here where the selections' thickness is read (partsThickness): its outline the BOUNDS form (no shape: the design's extent + the declared margin,
+// stock.js resolveStock / #core relief-model buildRelief), its thickness FROM THE PARTS ('model': the selections' thicknessMm, re-read at every resolution: recordOf),
+// the Stock's own defaults (Sculpted parts sit on: Floor). It is exactly the board the import's automatic EMPTY Stock gave (TASK 898, no longer made), but it is
+// NO operation (never in the store, the Operations list or a file). A Stock the user adds (the toolbar) replaces it and starts from it (stockDraft). A design with no
+// Fusion selection (drawn, an opened / inserted STL) has none: its board is the declared record's, as before. ──
+const SELECTION_BOARD_DEPTH = 'model';
+const hasFusionSelection = () => getSelections().some((e) => e.kind !== 'stl');
+const selectionBoard = () => ({ type: STOCK_TYPE_ID, settings: { ...settingsPart({ ...defaultCutRecord(), cutType: STOCK_TYPE_ID }), cutDepth: SELECTION_BOARD_DEPTH }, geometry: [] });
+/** TASK 1086: THE board's operation: the design's Stock operation (stockOpNow), else the SELECTION BOARD (above), else null (the declared record's board). */
+const boardOpNow = () => stockOpNow() || (hasFusionSelection() ? selectionBoard() : null);
 /** TASK 898: the Stock operation's thickness read WITHOUT the sketch (stock.js boardThickness): base mm, or null (no Stock; its thickness unset). planStock's, except
  *  that a Stock whose shape no longer derives to a loop still gives its thickness here (planStock then has no Stock: the declared record's). */
-export function planStockThickness() { const op = stockOpNow(); return op ? stockThicknessOf(recordOf(op)) : null; }
+export function planStockThickness() { const op = boardOpNow(); return op ? stockThicknessOf(recordOf(op)) : null; } // TASK 1086: the board's (a Stock, else the selection board)
 /** TASK 894: a Stock record's thickness: base mm, or null when unset (the declared record's applies). */
 const stockThicknessOf = (rec) => { const t = Number(rec.cutDepth); return rec.cutDepth !== 'unset' && Number.isFinite(t) && t > 0 ? t : null; };
 
@@ -1187,7 +1189,7 @@ export function planStock(state) {
     const profile = planStockProfile(state);
     return profile ? { key: m.ref.key, thickness: profile.thickness, model: profile.thickness != null && m.op.settings.cutDepth === 'model', profile } : null;
   }
-  const op = stockOpNow(); // no Stock holds a shape: the EMPTY one (TASK 898: THE lookup)
+  const op = boardOpNow(); // no Stock holds a shape: the EMPTY one (TASK 898: THE lookup), else TASK 1086 the selection board
   if (!op) return null;
   const thickness = stockThicknessOf(recordOf(op));
   return { key: null, thickness, model: thickness != null && op.settings.cutDepth === 'model', profile: null };

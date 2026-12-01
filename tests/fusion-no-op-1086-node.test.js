@@ -23,6 +23,11 @@ import { shaperSvgOf } from '../apps/shaper/src/export-payload.js';
 import { importFusionSelection, mapFusionCutType } from '../apps/shaper/src/fusion-import.js';
 import { getSelections } from '../apps/shaper/src/selection-list.js';
 import { forget as forgetPaths } from '../apps/shaper/src/op-paths.js';
+import { resolveStock, getStock, setStock } from '../apps/shaper/src/stock.js';
+import { planStock, reliefDrop } from '../apps/shaper/src/cut-plan.js';
+import { addOnRelief } from './relief-op-1078.js';
+import { rect } from '#core/tool-ops.js';
+import * as M from './helpers/stl-mesh.js';
 
 let checks = 0;
 const eq = (a, b, m) => { assert.deepEqual(a, b, m); checks++; };
@@ -30,6 +35,11 @@ const ok = (c, m) => { assert.ok(c, m); checks++; };
 SettingsManager.set('DOC_UNIT', 'mm', { persist: false });
 const J = (v) => JSON.stringify(v);
 const fixture = (f) => JSON.parse(fs.readFileSync(new URL(`./fixtures/${f}`, import.meta.url), 'utf8'));
+// a 40 x 30 x 12 block with a 20 x 14 x 4 pocket (tests/no-auto-op-1078-node.test.js's), built here
+const SMALL = M.binaryStl(M.lofted({
+  outer: [{ z: 12, pts: M.rect(0, 0, 40, 30) }, { z: 0, pts: M.rect(0, 0, 40, 30) }],
+  cavities: [{ rings: [{ z: 12, pts: M.rect(8, 8, 28, 22) }, { z: 8, pts: M.rect(8, 8, 28, 22) }] }],
+}));
 const EVIDENCE = '.evidence/1086';
 fs.mkdirSync(EVIDENCE, { recursive: true });
 
@@ -163,6 +173,53 @@ try {
     eq(cutOps().map((op) => op.id), [id], 'assign: still the one operation');
     eq(opById(id).geometry.map((r) => r.key), [asg.cutKeys[2]], 'assign: it holds the assigned region (Pocket B)');
     eq(opById(id).settings.cutDepth, 3, 'assign: its settings kept');
+  }
+
+  // 5. THE SELECTION BOARD (owner ruling 2026-12-01: "the sim in Fusion needs a stock to realistically cut into"): no Stock operation comes in, and the design is cut from
+  //    the board the automatic EMPTY Stock gave (cut-plan.js selectionBoard); the operations toolbar's Stock (nothing selected) makes exactly that Stock (= today's
+  //    automatic one: an EMPTY Stock, Thickness From model): with it, every reading is byte for byte the same.
+  const boardNow = () => J({
+    board: resolveStock(st).board, stock: resolveStock(st).stock, planStock: planStock(st),
+    drops: planEntries().filter((e) => e.rec.levels).map((e) => reliefDrop(e.rec.cutType, e.planKey)),
+    entries: planEntries().map((e) => ({ key: e.planKey, depth: e.rec.cutDepth, top: e.rec.levels ? e.rec.levels[0].z : null, n: e.rec.levels ? e.rec.levels.length : null })),
+    svg: svg(),
+  });
+  const toolbarStock = () => { app.prepare.ok(); pv().setSelection([]); app.prepare.addOperation('stock'); app.prepare.ok(); return storeOps().find((op) => op.type === 'stock'); };
+  for (const [name, payload, relief, board, drops] of [
+    ['02-drafted-pocket', { ...fixture('sa7-slope/02-drafted-pocket.json'), selectionId: 'sel-1086-board' }, false, { kind: 'bounds', key: null, thickness: 19, thicknessFrom: 'model' }, []],
+    ['multibody', fixture('fusion-multibody-891.json').payload, true, { kind: 'bounds', key: null, thickness: 19.05, thicknessFrom: 'default' }, [7.050002]],
+  ]) {
+    fresh();
+    const res = importIt(payload);
+    ok(res.ok, `board ${name}: ${res.message}`);
+    eq(storeOps().map((op) => op.type), [], `board ${name}: NO operation at all (no Stock row)`);
+    if (relief) addOnRelief(app); else fileImportedOps(st);
+    const without = boardNow();
+    eq(resolveStock(st).board, board, `board ${name}: the selection board (the one the automatic Stock gave: ${J(board)})`);
+    eq(JSON.parse(without).drops.map((d) => +d.toFixed(6)), drops, `board ${name}: a relief sits on the Floor of that board as before (reliefDrop ${J(drops)})`);
+    const s = toolbarStock();
+    eq([s.geometry.length, s.settings.cutDepth], [0, 'model'], `board ${name}: the toolbar's Stock proposes the selection board (EMPTY, Thickness From model)`);
+    eq(boardNow(), without, `board ${name}: with that Stock (= today's automatic one) every reading is byte for byte the same (board, stock, drops, depths, the Shaper SVG)`);
+  }
+  // a design with no Fusion selection keeps its declared board: Open STL (its height), Insert STL into a drawn plate (the declared record, untouched)
+  {
+    fresh();
+    app.stl.openFile(SMALL, 'small.stl');
+    eq(resolveStock(st).board, { kind: 'bounds', key: null, thickness: 12, thicknessFrom: 'default' }, 'Open STL: its board is the declared record (its height, 12 mm), as before');
+    addOnRelief(app);
+    eq(planEntries().filter((e) => e.rec.levels).map((e) => reliefDrop(e.rec.cutType, e.planKey)), [0], 'Open STL: no board operation: the part\'s top at the stock\'s top, as before');
+    fresh();
+    setStock({ ...getStock(), thickness: 30 });
+    app.modes.showMode('design');
+    rect(st, -200, -120, -100, -40);
+    app.engine.solve(500);
+    app.modes.showMode('prepare');
+    app.stl.insertFile(SMALL, 'small.stl');
+    eq(resolveStock(st).board, { kind: 'bounds', key: null, thickness: 30, thicknessFrom: 'default' }, 'Insert STL: the design\'s board is its declared stock exactly as before (30 mm, untouched)');
+    addOnRelief(app);
+    eq(planEntries().filter((e) => e.rec.levels).map((e) => reliefDrop(e.rec.cutType, e.planKey)), [0], 'Insert STL: no board operation: the part\'s top at the stock\'s top, as before');
+    const s = toolbarStock();
+    eq(s.settings.cutDepth, 'unset', 'Insert STL design: the toolbar\'s Stock starts as before (no selection board to propose)');
   }
 } finally { await app.close(); }
 

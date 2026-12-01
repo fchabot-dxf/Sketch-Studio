@@ -19,6 +19,7 @@ import { shaperSvgOf, exportFileOf } from '../apps/shaper/src/export-payload.js'
 import { opKeyOf } from '../apps/shaper/src/operations.js';
 import { storeOps } from '../apps/shaper/src/operations-store.js';
 import { V2_PLAN } from './helpers/plan-v2.js';
+import { addOnRelief } from './relief-op-1078.js'; // TASK 1078: a relief part's Roughing added as the user does
 import { editStep } from './helpers/prepare-open.js';
 import { PARAM_HINTS, hintText } from '../apps/shaper/src/param-hints.js';
 
@@ -84,8 +85,9 @@ try {
   app.modes.showMode('prepare');
   const st = app.state, doc = app.document, q = (s) => doc.querySelector(s);
   app.stl.openFile(M.binaryStl(M.dome(20, 16, 48)), 'dome.stl');
+  addOnRelief(app); // TASK 1078: the part comes in in no operation: its Roughing added as the user does
   const [key, rec] = [...V2_PLAN.entries()].find(([, r]) => r.levels);
-  ok(rec.cutType === 'roughing' && rec.levels.length > 5, '3: the dome opens as ONE Roughing with its levels');
+  ok(rec.cutType === 'roughing' && rec.levels.length > 5, '3: the dome in ONE Roughing with its levels (TASK 1078: the user’s)');
   rec.stepDepth = 2; rec.toolDia = 6.35;
   const exportOf = () => shaperSvgOf(st, planEntries());
   const today = exportOf();

@@ -3,7 +3,7 @@
 // Page.setInterceptFileChooserDialog + DOM.setFileInputFiles), real mouse clicks / touches:
 //  DESKTOP 1280 x 800 and PHONE 390 x 844 (touch), each from an empty design (resetBufferLive):
 //   a 100 x 60 plate drawn, made an Outside in Prepare (a click inside it, the type menu, OK); the drawer's Insert STL…: the notice "Inserted small.stl: a relief,
-//   N levels"; the plate and its Outside untouched; ONE new Roughing holding the part, which lies clear of the plate; the stock unchanged; the STL card shows
+//   N levels"; the plate and its Outside untouched; no new operation (TASK 1078), then the part's Roughing added (the toolbar): ONE new Roughing holding the part, which lies clear of the plate; the stock unchanged; the STL card shows
 //   small.stl; the 3D Review shows BOTH (its info line names the relief's Roughing and the plate's Outside; screenshots).
 // No console error / page exception. Screenshots (.evidence/841/): desktop-1-prepare.png, desktop-2-review-top.png, desktop-3-review-angled.png,
 // phone-1-prepare.png, phone-2-review.png.
@@ -15,6 +15,7 @@ import { launchBrowser, sleep } from './helpers/cdp-browser.js';
 import { touchGestures } from './helpers/touch-gestures.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 import * as M from './helpers/stl-mesh.js';
+import { addOnReliefLive } from './relief-op-1078.js'; // TASK 1078: a relief part's Roughing added as the user does
 import { REVIEW_BUILT } from './helpers/review-built.js'; // TASK 880: the 3D build is waited for through lastBuild (no build line on screen)
 // the Insert STL tests' part: a 40 x 30 x 12 block (z 0..12) with a 20 x 14 x 4 pocket at (8..28, 8..22), off centre (a turn shows); built here, never an owner's file
 const smallBlock = () => M.lofted({
@@ -130,10 +131,13 @@ async function phase(name) {
   await send('DOM.setFileInputFiles', { files: [SMALL], backendNodeId: ch.backendNodeId });
   await waitFor(`!document.getElementById('view-prepare').hidden && document.getElementById('prepare-notice').textContent.startsWith('Inserted small.stl: a relief, ')`, name + ': the insert notice');
   await sleep(500);
-  const after = await facts();
+  const inserted = await facts();
   assert.ok(/^Inserted small\.stl: a relief, \d+ levels$/.test(await notice()), name + ': the notice: ' + await notice());
+  assert.deepStrictEqual(inserted.ops, before.ops, name + ': TASK 1078: the insert made no operation (the plate’s Outside untouched)');
+  await addOnReliefLive({ evalJs, waitFor, clickEl }, 'roughing', inserted.part.keys[0]); // TASK 1078: the part's Roughing added as the user does
+  const after = await facts();
   assert.deepStrictEqual(after.ops.filter((o) => o.id === before.ops[0].id), before.ops, name + ': the plate’s Outside untouched');
-  assert.deepStrictEqual(after.ops.filter((o) => o.id !== before.ops[0].id).map((o) => [o.type, o.keys]), [['roughing', after.part.keys]], name + ': ONE new Roughing holding the part');
+  assert.deepStrictEqual(after.ops.filter((o) => o.id !== before.ops[0].id).map((o) => [o.type, o.keys]), [['roughing', after.part.keys]], name + ': ONE new Roughing holding the part (TASK 1078: the user’s)');
   assert.deepStrictEqual([after.selections, after.sources, after.card, after.stock], [['stl'], ['small.stl'], 'small.stl', before.stock], name + ': one part, its STL source and card, the stock unchanged');
   const b = after.part.box;
   assert.ok(b.minX >= 105 - 1e-6 || b.maxX <= -5 + 1e-6 || b.minY >= 5 - 1e-6 || b.maxY <= -65 + 1e-6, name + ': the part lies clear of the plate: ' + JSON.stringify(b));

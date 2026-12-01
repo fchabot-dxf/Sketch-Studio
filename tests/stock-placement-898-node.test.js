@@ -26,6 +26,7 @@ import { importFusionSelection } from '../apps/shaper/src/fusion-import.js';
 import { getSelections } from '../apps/shaper/src/selection-list.js';
 import { shaperSvgOf } from '../apps/shaper/src/export-payload.js';
 import { applyPrepare } from '../apps/shaper/src/shaper-doc.js';
+import { addOnRelief } from './relief-op-1078.js'; // TASK 1078: a relief part's Roughing added as the user does
 import { hintLabel, hintText } from '../apps/shaper/src/param-hints.js';
 import { captureFusionProject, applyFusionProject } from '../apps/shaper/src/fusion-bridge.js';
 
@@ -105,7 +106,8 @@ try {
     fresh();
     ok(app.stl.openFile(FRUSTUM, 'frustum.stl').ok, '2: the relief opened');
     const key = getSelections()[0].cutKeys[0];
-    const rough = storeOps().find((op) => op.type === 'roughing');
+    eq(storeOps().length, 0, '2: TASK 1078: the relief comes in in no operation');
+    const rough = addOnRelief(app, 'roughing', key); // TASK 1078: its Roughing added as the user does
     setOpFields(rough, { stepDepth: 1, smoothing: 0 }, st);
     // a drawn square next to it, in a Pocket 5 mm deep (a flat cut)
     app.modes.showMode('design');

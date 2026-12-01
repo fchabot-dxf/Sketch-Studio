@@ -18,6 +18,7 @@ import { levelsCutAs, CONTOUR_WALL_SIDES } from '#core/stepped-cut.js';
 import { CUT_TYPES, cutTypeHasParam, cutTypeHasField, effectiveCutRecord } from '../apps/shaper/src/shaper.js';
 import { opKeyOf } from '../apps/shaper/src/operations.js';
 import { keyOf, planEntries, fileShape, contourKeyOf, deriveKeyFootprints, loopsWithPolygons, planOwnedLoops, getPlanRecord } from '../apps/shaper/src/cut-plan.js';
+import { addOnRelief } from './relief-op-1078.js'; // TASK 1078: a relief part's Roughing added as the user does
 import { shaperSvgOf } from '../apps/shaper/src/export-payload.js';
 import { PARAM_HINTS, hintText } from '../apps/shaper/src/param-hints.js';
 
@@ -123,6 +124,7 @@ try {
 
   // D. an STL (levels) Contour with a stored On line: its model's sides, never On line
   app.stl.openFile(fs.readFileSync(new URL('./fixtures/mesh-897/cube.stl', import.meta.url)), 'cube.stl');
+  addOnRelief(app); // TASK 1078: the part comes in in no operation: its Roughing added as the user does
   const lk = planEntries().map((e) => e.planKey).find((k) => !k.startsWith('contour:') && getPlanRecord(k) && getPlanRecord(k).levels);
   ok(lk, 'D: the STL part has levels');
   fileShape(contourKeyOf(lk), { ...base, cutDepth: 'unset', wallSide: 'online' }, st, { join: false });

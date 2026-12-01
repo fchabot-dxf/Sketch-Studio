@@ -24,6 +24,7 @@ import { storeOps } from '../apps/shaper/src/operations-store.js';
 import { describeOperations, toolOf } from '../apps/shaper/src/operations.js';
 import { shaperSvgOf } from '../apps/shaper/src/export-payload.js';
 import { captureShaperDoc, applyShaperDoc } from '../apps/shaper/src/shaper-doc.js';
+import { addOnRelief } from './relief-op-1078.js'; // TASK 1078: a relief part's Roughing added as the user does
 import { V2_PLAN, addContourV2 } from './helpers/plan-v2.js';
 
 let checks = 0;
@@ -212,8 +213,9 @@ try {
   const bossPlate = () => M.lofted({ outer: [{ z: 10, pts: M.rect(20, 10, 40, 30) }, { z: 6, pts: M.rect(20, 10, 40, 30) }, { z: 6, pts: M.rect(0, 0, 60, 40) }, { z: 0, pts: M.rect(0, 0, 60, 40) }] });
   V2_PLAN.use(st);
   app.stl.openFile(M.binaryStl(bossPlate()), 'boss.stl');
+  addOnRelief(app); // TASK 1078: the part comes in in no operation: its Roughing added as the user does
   const [pk, prec] = [...V2_PLAN.entries()].find(([, r]) => r.levels);
-  ok(prec.cutType === 'roughing', 'the relief opens as one Roughing');
+  ok(prec.cutType === 'roughing', 'the relief in its one Roughing (TASK 1078: the user’s)');
   V2_PLAN.set(pk, { ...prec, stepDepth: 1, ...recordFieldsOf(TBN) });
   const items = planReliefItems(st);
   ok(items.length > 0 && items.every((it) => it.shape.cutterShape === 'taperball' && it.shape.taperAngle === 3.5 && it.shape.shankDia === 6.35 && it.shape.toolDia === 1), 'every Roughing item carries the tapered cone to the 3D Review');

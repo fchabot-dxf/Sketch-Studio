@@ -17,6 +17,7 @@ import { touchGestures } from './helpers/touch-gestures.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 import { okLive, previewLive, openOpLive } from './helpers/prepare-open-live.js';
 import * as M from './helpers/stl-mesh.js';
+import { addOnReliefLive } from './relief-op-1078.js'; // TASK 1078: a relief part's Roughing added as the user does
 
 const EVIDENCE_DIR = path.resolve('.evidence/1077');
 fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
@@ -102,8 +103,10 @@ try {
     const ch = await Promise.race([chooser, sleep(5000).then(() => null)]);
     assert.ok(ch, D + ': the file chooser opened');
     await send('DOM.setFileInputFiles', { files: [STL], backendNodeId: ch.backendNodeId });
-    await waitFor(`!document.getElementById('view-prepare').hidden && import('/apps/shaper/src/operations-store.js').then((m) => m.storeOps().some((o) => o.type === 'roughing' && o.geometry.length))`, D + ': the dome in Prepare', 120000);
+    await waitFor(`!document.getElementById('view-prepare').hidden && import('/apps/shaper/src/operations-store.js').then((m) => m.regionKeys().some((k) => Array.isArray((m.regionOf(k) || {}).levels)))`, D + ': the dome in Prepare', 120000);
+    assert.strictEqual(await roughOp(), null, D + ': TASK 1078: the dome comes in in no operation');
     await waitFor(`document.getElementById('prepare-notice').hidden`, D + ': the import notice gone', 15000);
+    await addOnReliefLive(t, 'roughing'); // TASK 1078: its Roughing added as the user does
     await sleep(400);
   };
   // ── the Export step's Simulate (desktop): 3D, Preview all, paused, Show passes, scrubbed to the middle ──

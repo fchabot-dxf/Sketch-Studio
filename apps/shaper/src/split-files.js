@@ -9,7 +9,8 @@
 //  * By depth, every N (base mm): band k (k = 1, 2, ...) holds the levels deeper than (k - 1) * N and down to k * N INCLUSIVE: a level exactly on a boundary is in the
 //    shallower band (the file that ends there). Band 1 also holds a level at the surface or above it and an element with no depth. A band with no level makes no file.
 //  * By levels, N per file: the first N levels, the next N, ...; the last file holds what is left (fewer when the count does not divide).
-//  * THE FILES of an export whose ticked operations hold a split one: for each split operation, in the Operations list's order, one file per chunk, top down. Every file
+//  * THE FILES of an export whose ticked operations hold a split one: for each split operation, in the Operations list's order, one file per chunk, top down (TASK 1077:
+//    a Roughing whose Order is Deepest first: bottom up, its deepest chunk's file first, so the whole job goes deepest first; each chunk keeps its own numbers). Every file
 //    holds the Stock (the board: a guide, never cut; it is what every file is placed by). The ticked operations that are NOT split are in the FIRST file only (so
 //    nothing is cut twice). A split operation's elements are in its own files only. Every file is written on the whole plan's page (#core exportShaperSVG options.keep).
 //  * No split operation ticked: no chunks (the one file of today, byte for byte).
@@ -79,8 +80,8 @@ export function inChunk(depth, chunk) {
 }
 
 /**
- * fileSpecs(plan, depthsOf) — THE FILES of an export (the rules above). `plan` = { ops: [{ id, split }] (the TICKED operations other than the Stock, in the Operations
- * list's order; `split` = splitOf), stock: [the Stock operations' ids] }; `depthsOf(opId)` = the depths of that operation's elements in the file. Returns null when no
+ * fileSpecs(plan, depthsOf) — THE FILES of an export (the rules above). `plan` = { ops: [{ id, split, deepestFirst }] (the TICKED operations other than the Stock, in the
+ * Operations list's order; `split` = splitOf; TASK 1077: `deepestFirst` = its chunks' files deepest first), stock: [the Stock operations' ids] }; `depthsOf(opId)` = the depths of that operation's elements in the file. Returns null when no
  * operation is split, else [{ whole: [op ids written whole], chunk: { opId, mode, every, ...chunksOf's chunk } }] in file order.
  */
 export function fileSpecs(plan, depthsOf) {
@@ -89,7 +90,8 @@ export function fileSpecs(plan, depthsOf) {
   const rest = plan.ops.filter((o) => !o.split).map((o) => o.id);
   const files = [];
   for (const o of split) {
-    for (const c of chunksOf(depthsOf(o.id), o.split)) {
+    const chunks = chunksOf(depthsOf(o.id), o.split);
+    for (const c of o.deepestFirst ? chunks.reverse() : chunks) {
       files.push({ whole: [...plan.stock, ...(files.length ? [] : rest)], chunk: { opId: o.id, mode: o.split.mode, every: o.split.every, ...c } });
     }
   }

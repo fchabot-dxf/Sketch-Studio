@@ -137,14 +137,28 @@ try {
   eq([V2_PLAN.get(key).roughOrder, st.history.length], ['deepest', n0 + 1], '3: Deepest first pressed: stored, one undo step');
   ok(q('.cut-row[data-row="roughOrder"] .cut-preset[data-value="deepest"]').classList.contains('is-active'), '3: Deepest first in effect on the card');
   eq(elems(exportOf()).map(depthOf), dD, '3: the file: deepest first');
-  // Split into files with Deepest first: every element in exactly one file
-  for (const [mode, field, n] of [['levels', 'splitLevels', 2], ['depth', 'splitDepth', 6]]) {
+  // Split into files (advisor ruling 2026-11-30): with Deepest first the FILES go deepest band first too (the whole job deepest first), every element in exactly one
+  // file; Shallow first: top down, the files byte for byte the code before 1077's (md5 of [svg, chunk] per file, taken on 6ea10b88's split-files.js / export-payload.js)
+  const SPLIT = [
+    ['levels', 'splitLevels', 2, '20 18 | 16 14 | 12 10 | 8 6 | 4 2', '2 4 | 6 8 | 10 12 | 14 16 | 18 20', 'e3d9377a6aa3d3db69868b978c438b18'],
+    ['depth', 'splitDepth', 6, '20 | 18 16 14 | 12 10 8 | 6 4 2', '2 4 6 | 8 10 12 | 14 16 18 | 20', 'bc9164c36d4fce3bbe22921cd7b7d168'],
+  ];
+  const filesDepths = (f) => f.files.map((x) => elems(x.svg).filter((e) => /cutType="pocket"/.test(e)).map(depthOf).join(' ')).join(' | ');
+  for (const [mode, field, n, deepTxt, shallowTxt, shallowMd5] of SPLIT) {
     V2_PLAN.get(key).splitFiles = mode; V2_PLAN.get(key)[field] = n;
     const f = exportFileOf(st);
     ok(f.files && f.files.length >= 2, `3: Split ${mode}: ${f.files && f.files.length} files`);
     const per = f.files.map((x) => elems(x.svg).filter((e) => /cutType="pocket"/.test(e)));
     eq(per.flat().sort(), [...eD].sort(), `3: Split ${mode}, Deepest first: every element in exactly one file`);
-    console.log(`split ${mode} ${n}, deepest first: the files' depths ${per.map((l) => l.map(depthOf).join(' ')).join(' | ')}`);
+    console.log(`split ${mode} ${n}, deepest first: the files' depths ${filesDepths(f)}`);
+    eq(filesDepths(f), deepTxt, `3: Split ${mode}, Deepest first: the deepest file first, each deepest first`);
+    eq(f.files.map((x) => x.chunk.index), [...f.files.map((x) => x.chunk.index)].sort((a, b) => b - a), `3: Split ${mode}, Deepest first: the chunks keep their own numbers, the last band's file first`);
+    V2_PLAN.get(key).roughOrder = 'shallow';
+    const s = exportFileOf(st);
+    console.log(`split ${mode} ${n}, shallow first: the files' depths ${filesDepths(s)}`);
+    eq(filesDepths(s), shallowTxt, `3: Split ${mode}, Shallow first: top down`);
+    eq(md5(JSON.stringify(s.files.map((x) => [x.svg, x.chunk]))), shallowMd5, `3: Split ${mode}, Shallow first: the files are today's bytes`);
+    V2_PLAN.get(key).roughOrder = 'deepest';
     delete V2_PLAN.get(key).splitFiles; delete V2_PLAN.get(key)[field];
   }
   st.undo();

@@ -123,7 +123,8 @@ export function createFusionPartSync({ bridge, ready, inputs, sig, timers = glob
   const log = []; // what was sent: { kind: 'finished' | 'step' | 'hide', key, messages, ms }
   const want = () => (target ? `S|${sig()}|${target.key}` : `F|${sig()}`);
   function schedule(delay) { if (timer !== null) timers.clearTimeout(timer); timer = timers.setTimeout(() => { timer = null; flush(); }, Math.max(0, delay)); }
-  async function sendAll(msgs) { for (const m of msgs) { const r = bridge.send(m.action, m.payload); if (!r || !r.ok) return false; await r.promise; } return true; }
+  // each message awaited before the next (SA-44: the add-in's replies are the flow control); turned off meanwhile: the rest is not sent (hide_machined_part dropped the part)
+  async function sendAll(msgs) { for (const m of msgs) { if (!on) return false; const r = bridge.send(m.action, m.payload); if (!r || !r.ok) return false; await r.promise; } return true; }
   async function flush() {
     if (!on || !bridge.canSend()) return;
     if (busy) { again = true; return; }
@@ -149,7 +150,9 @@ export function createFusionPartSync({ bridge, ready, inputs, sig, timers = glob
       }
       const msgs = part ? machinedPartMessages(part, { id: `part-${++transfers}`, maxChars }) : (shown ? [{ action: FUSION_ACTIONS.HIDE_MACHINED_PART, payload: {} }] : []);
       lastSend = now();
-      if (msgs.length && await sendAll(msgs)) log.push({ kind: part ? (step ? 'step' : 'finished') : 'hide', key, messages: msgs.map((m) => m.action), cols: part ? part.header.cols : 0, rows: part ? part.header.rows : 0, ms: Math.round(lastSend - t0) });
+      if (!msgs.length) { shown = null; return; }
+      if (!await sendAll(msgs)) return; // the bridge refused (it said why): nothing is shown as sent, the next change tries again
+      log.push({ kind: part ? (step ? 'step' : 'finished') : 'hide', key, messages: msgs.map((m) => m.action), cols: part ? part.header.cols : 0, rows: part ? part.header.rows : 0, ms: Math.round(lastSend - t0) });
       shown = part ? key : null;
     } finally {
       busy = false;
@@ -163,7 +166,7 @@ export function createFusionPartSync({ bridge, ready, inputs, sig, timers = glob
       if (on && !was) { shown = null; schedule(0); }
       if (!on && was) {
         if (timer !== null) { timers.clearTimeout(timer); timer = null; }
-        shown = null; sim = null;
+        shown = null; sim = null; target = null; // (a run going on meanwhile is followed again from its next frame)
         if (bridge.canSend()) { bridge.send(FUSION_ACTIONS.HIDE_MACHINED_PART, {}); log.push({ kind: 'hide', key: null, messages: [FUSION_ACTIONS.HIDE_MACHINED_PART], ms: 0 }); }
       }
     },

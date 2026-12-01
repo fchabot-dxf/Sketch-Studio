@@ -238,5 +238,13 @@ eq(sentBig, ['show_machined_part_begin', 'show_machined_part_piece'], 'the reply
 while (sentBig[sentBig.length - 1] !== FUSION_ACTIONS.SHOW_MACHINED_PART_END) { pending(); await settle(); }
 eq(sentBig.length, msgs.length, `then every piece and the end, one at a time (${sentBig.length} messages)`);
 pending(); await settle();
+// turned off in the middle of a transfer: hide, and the rest of it is not sent
+sentBig.length = 0;
+bigSync.setOn(false); bigSync.setOn(true); await clock2.advance(0); // (a new transfer: off and on again)
+eq(sentBig, ['hide_machined_part', 'show_machined_part_begin'], 'off and on: hide, then a new transfer begins');
+pending(); await settle();
+bigSync.setOn(false);
+for (let i = 0; i < 5; i++) { pending(); await settle(); }
+eq(sentBig, ['hide_machined_part', 'show_machined_part_begin', 'show_machined_part_piece', 'hide_machined_part'], 'off in the middle of a transfer: hide, the rest of its pieces and its end not sent');
 
 console.log(`fusion-part-1092-node: ok (${checks} checks)`);

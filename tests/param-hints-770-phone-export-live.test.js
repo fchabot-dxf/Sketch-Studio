@@ -1,6 +1,6 @@
 // tests/param-hints-770-phone-export-live.test.js — TASK 770: the parameter hints on a phone, 390 x 844, real touch, an inch document: a TAP on a row's label opens
 // its hint under the field, a second tap closes it, one at a time, inside the card (tests/helpers/hints-live.js hintsPhase; the desktop and Fusion mode:
-// tests/param-hints-770-live.test.js). Screenshots to EVIDENCE_DIR (or .evidence/805/).
+// tests/param-hints-770-{depth,rows,menus,menus2,export}-live.test.js and -fusion-*-live.test.js). Screenshots to EVIDENCE_DIR (or .evidence/805/).
 import path from 'node:path';
 import { openPocketPage } from './helpers/pocket-live.js';
 import { hintsPhase } from './helpers/hints-live.js';

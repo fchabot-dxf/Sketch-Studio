@@ -4,7 +4,7 @@
 //   Tools button): that bit's type changed to ball nose, Save -> the question "2 operations in this design use this bit. Update them to the new settings?" ->
 //   Keep their copy: both list rows carry the changed-bit mark, both cards say "Changed in My bits" with Update, the copies are still end mills, the 3D Review as
 //   before -> the Contour card's Update: its Cutter shape row says ball nose, the line is gone, OK -> its row unmarked, the Roughing's still marked; the 3D Review's
-//   groove is rounded (the build's levels: the ball nose's terraces; the Contour's 3D items carry the ball nose).
+//   groove is rounded (the carved height grid along the dome's slope falls between the end mill's 0.25 mm terraces; the Contour's 3D items carry the ball nose).
 // No console error / page exception. Screenshots .evidence/1085/ (the question, the marks, the cards, the 3D kept vs updated).
 import assert from 'node:assert';
 import fs from 'node:fs';
@@ -120,7 +120,15 @@ const review = async (what) => {
   await sleep(800);
   const b = await evalJs(REVIEW_BUILD);
   const items = await evalJs(`Promise.all([import('/apps/shaper/src/cut-plan.js')]).then(([c]) => [...new Set(c.planReliefItems(window.__designController.state, { ticked: true }).map((it) => it.opId + ':' + it.shape.cutterShape))])`);
-  console.log(`${what}${sfx}: 3D levels ${b.levels}, triangles ${b.triangles}, items ${JSON.stringify(items)}`);
+  // the carved wood the 3D draws (TASK 1084: #core relief-model buildRelief's height grid, from the page's own plan items and stock), sampled along a radius of the dome
+  // from its apex: on the slope, an end mill leaves only the Contour's 0.25 mm terraces (every depth a multiple of 0.25); a ball nose's rounded grooves fall between them
+  const prof = await evalJs(`Promise.all([import('/apps/shaper/src/cut-plan.js'), import('/packages/core/relief-model.js'), import('/apps/shaper/src/stock.js')]).then(([c, r, s]) => {
+    const st = window.__designController.state, rel = r.buildRelief({ stock: s.resolveStock(st).stock, items: c.planReliefItems(st, { ticked: true }) }), g = rel.grid;
+    const cx = (rel.stockBox.minX + rel.stockBox.maxX) / 2, cy = (rel.stockBox.minY + rel.stockBox.maxY) / 2, d = [];
+    for (let x = 0; x <= 16; x += g.dx) d.push(-g.h[g.idx(Math.round((cx + x - g.x0) / g.dx), Math.round((cy - g.y0) / g.dy))]);
+    const slope = d.filter((v) => v > 0.01 && v < 13.9);
+    return { slope: slope.length, offTerrace: slope.filter((v) => Math.abs(v / 0.25 - Math.round(v / 0.25)) > 0.04).length }; })`);
+  console.log(`${what}${sfx}: 3D levels ${b.levels}, triangles ${b.triangles}, items ${JSON.stringify(items)}, the dome's slope: ${prof.offTerrace} of ${prof.slope} samples between the 0.25 mm terraces`);
   // the view Reset, then zoomed onto the dome (the board's centre; the wheel zooms toward the pointer), the same for both shots
   await clickEl('#review-reset'); await sleep(400);
   const c = await evalJs(`import('/apps/shaper/src/main.js').then((m) => { const v = m.currentReviewView(), b = v.inspect().box, r = document.getElementById('review-canvas-host').getBoundingClientRect();
@@ -128,7 +136,7 @@ const review = async (what) => {
   await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: c.x, y: c.y, button: 'none', clickCount: 0 });
   for (let i = 0; i < 16; i++) { await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: c.x, y: c.y, deltaX: 0, deltaY: -240 }); await sleep(120); }
   await sleep(1000);
-  return { levels: b.levels, items };
+  return { levels: b.levels, items, prof };
 };
 
 async function phase(phone) {
@@ -211,9 +219,9 @@ async function phase(phone) {
   await listFold();
   const upd = await review('updated');
   assert.ok(upd.items.includes(`${C}:ballnose`) && upd.items.includes(`${R}:endmill`), 'the 3D: the Contour cuts with the ball nose');
-  assert.ok(upd.levels > 4 * kept.levels, `the 3D groove is rounded: the ball nose's terraces (${kept.levels} -> ${upd.levels} levels)`);
+  assert.ok(kept.prof.offTerrace <= 0.2 * kept.prof.slope && upd.prof.offTerrace >= 0.6 * upd.prof.slope, `the 3D groove is rounded: samples of the dome's slope between the end mill's 0.25 mm terraces ${kept.prof.offTerrace}/${kept.prof.slope} -> ${upd.prof.offTerrace}/${upd.prof.slope}`);
   await shot('3d-updated', '#review-canvas-host', 1);
-  console.log(`phase${sfx}: ok (3D levels kept ${kept.levels}, updated ${upd.levels})`);
+  console.log(`phase${sfx}: ok (the dome's slope between the terraces: kept ${kept.prof.offTerrace}/${kept.prof.slope}, updated ${upd.prof.offTerrace}/${upd.prof.slope})`);
 }
 
 try {

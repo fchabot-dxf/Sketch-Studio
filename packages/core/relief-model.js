@@ -176,12 +176,12 @@ function carvePlan(it, rule) {
   if (Number.isFinite(box[0])) { box[0] -= reach; box[1] -= reach; box[2] += reach; box[3] += reach; }
   return { surf, depth: rule.depth, moves: Float64Array.from(mv), cum: Float64Array.from(cum), length: L, fills, box };
 }
-/** TASK 1084: carve pieces [p0, p1) of a plan into the grid (the simulation plays them in order; the finished part carves them all). True if the wood changed. */
+/** TASK 1084: carve pieces [p0, p1) of a plan into the grid (p1 past its last piece: all the rest) (the simulation plays them in order; the finished part carves them all). True if the wood changed. */
 export function carvePieces(g, plan, p0 = 0, p1 = plan.cum.length) {
   if (!plan.surf) return false;
   let changed = false;
-  const M = plan.moves;
-  for (let k = p0; k < p1; k++) if (carveSegment(g, M[4 * k], M[4 * k + 1], M[4 * k + 2], M[4 * k + 3], plan.depth, plan.surf)) changed = true;
+  const M = plan.moves, end = Math.min(p1, plan.cum.length); // (p1 past the last piece: to its end)
+  for (let k = p0; k < end; k++) if (carveSegment(g, M[4 * k], M[4 * k + 1], M[4 * k + 2], M[4 * k + 3], plan.depth, plan.surf)) changed = true;
   return changed;
 }
 /** TASK 1084: a plan's areas, once its paths are carved: the pocket an Origin clears, a through Inside cut's freed piece. */

@@ -79,6 +79,10 @@ const checkState = async (tag, want) => {
   assert.deepStrictEqual({ ops: p.opsOpen, stl: p.stlOpen, card: p.cardOpen }, want, `${tag}: which panel is open`);
   assert.ok(!meet(p.ops, p.stl) && !meet(p.ops, p.card) && !meet(p.stl, p.card), `${tag}: the three panels do not overlap: ${JSON.stringify(p)}`);
   for (const k of ['ops', 'stl', 'card']) if (p[k]) assert.ok(inside(p[k], p.view), `${tag}: the ${k} panel is inside the view: ${JSON.stringify(p[k])} in ${JSON.stringify(p.view)}`);
+  // every shown panel's header (its title, the fold) is whole: inside its panel, which keeps the header's height (a folded panel never shrinks under it)
+  const heads = await evalJs(`(() => { const R = (q) => { const e = document.querySelector(q); if (!e || !e.getClientRects().length) return null; const r = e.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }; };
+    return { ops: R('#prepare-ops .ops-header'), stl: R('#prepare-panel .stl-head-row'), card: R('#prepare-panel .cut-op-headrow') }; })()`);
+  for (const k of ['ops', 'stl', 'card']) if (p[k]) assert.ok(heads[k] && inside(heads[k], p[k]), `${tag}: the ${k} panel's header is whole: ${JSON.stringify(heads[k])} in ${JSON.stringify(p[k])}`);
   const share = await canvasShare();
   console.log(`${tag}: the canvas shows on ${(share * 100).toFixed(1)} % of the view`);
   assert.ok(share >= CANVAS_MIN, `${tag}: the canvas keeps at least ${CANVAS_MIN * 100} % of the view (${(share * 100).toFixed(1)} %)`);

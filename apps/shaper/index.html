@@ -544,9 +544,10 @@
     /* TASK 1080: while Prepare's panels are open one at a time (a phone: disclosure.js marks the view data-fold-one="on"), the card column is the view's top layer: a
        card's menu is above every other panel (the Operations sheet, the notice) */
     #view-prepare[data-fold-one="on"] #prepare-panel { z-index: 8; }
-    /* and in a column too short for the open Mesh card and the folded card's title (a phone turned), the folded title keeps its height and the Mesh card scrolls its rows */
+    /* and in a column too short for both (a phone turned), the OPEN one of the two cards gives way: a folded card keeps its title's height, the open Mesh card scrolls its rows
+       (the open operation card already scrolls its own: TASK 742) */
     #view-prepare[data-fold-one="on"] #prepare-panel .cut-card[data-open="false"] { flex-shrink: 0; }
-    #view-prepare[data-fold-one="on"] #prepare-panel .stl-card { flex-shrink: 1; min-height: 0; }
+    #view-prepare[data-fold-one="on"] #prepare-panel .stl-card[data-open="true"] { flex-shrink: 1; min-height: 0; }
     #view-prepare[data-fold-one="on"] #prepare-panel .stl-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
     .cut-op-headrow[hidden], .cut-geo[hidden] { display: none; }
     .cut-geo { display: flex; flex-direction: column; }

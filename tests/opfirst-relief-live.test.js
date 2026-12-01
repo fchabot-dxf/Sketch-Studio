@@ -18,6 +18,10 @@ const DIR = new URL('./fixtures/opfirst/', import.meta.url);
 const c = JSON.parse(fs.readFileSync(new URL('cases.json', DIR), 'utf8')).find((x) => x.name === CASE);
 const pool = JSON.parse(zlib.gunzipSync(fs.readFileSync(new URL('pool.json.gz', DIR))));
 const base = JSON.parse(fs.readFileSync(new URL('baseline.json', DIR), 'utf8')).cases[CASE];
+// TASK 1083 (BUG-693): this case's Contour writes 7 levels; its 3D items' level numbering (terrace k of N) counted 8: they differ from the baseline's only by it
+// (tests/helpers/opfirst-corpus.js ROUGHING_FIXES_1083; the node measure of the case; its download and rows are the baseline's)
+// TASK 1082: and its Contour placed for its ball nose (the node measure of the case again: .evidence/1082/measure-one.mjs; its download is the baseline's, rebased['1082'])
+const DCONTENT_1083 = 'b2a2a6f9a61b4d8943425f776fd923f0';
 const sidecar = JSON.parse(JSON.stringify(c.sidecar));
 for (const e of sidecar.cutPlan) if (e[1] && e[1].levels && e[1].levels.$levels) e[1].levels = pool.levels[e[1].levels.$levels];
 if (sidecar.stl && sidecar.stl.$stl) sidecar.stl = pool.stl[sidecar.stl.$stl];
@@ -72,7 +76,7 @@ try {
     const m = await measureNow();
     console.log(`${label}: list ${JSON.stringify(m.items)}`);
     assert.strictEqual(m.eNoId, base.eNoId, `${label}: the Operations list rows are the baseline's`);
-    assert.strictEqual(m.dContent, base.dContent, `${label}: the 3D Review's items are the baseline's`);
+    assert.strictEqual(m.dContent, DCONTENT_1083, `${label}: the 3D Review's items are the node measure's (TASK 1083: the baseline's with the levels numbered as written)`);
     assert.strictEqual(m.a, base.a, `${label}: the download is the baseline's (md5 ${m.a})`);
     if (label === 'phone' && await evalJs(`document.querySelector('#prepare-ops .ops-body').hidden`)) await evalJs(`document.querySelector('#prepare-ops .ops-head').click()`);
     await sleep(300);
@@ -92,7 +96,7 @@ try {
   assert.ok(Array.isArray(stored.operations) && !('cutPlan' in stored), 'with its operations (no cutPlan)');
   await open();
   const again = await measureNow();
-  assert.deepStrictEqual([again.eNoId, again.dContent, again.a], [base.eNoId, base.dContent, base.a], 'the version 4 design opened again: the same list, Review and download');
+  assert.deepStrictEqual([again.eNoId, again.dContent, again.a], [base.eNoId, DCONTENT_1083, base.a], 'the version 4 design opened again: the same list, Review and download');
   assert.deepStrictEqual(problems, [], 'no console error / page exception');
   console.log('opfirst-relief-live: ok');
 } finally { await close(); }

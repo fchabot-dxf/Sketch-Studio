@@ -39,7 +39,6 @@ import { createToolTableWindow } from '../apps/shaper/src/tool-table-window.js';
 
 // ── KNOWN: the bugs this audit found (docs/BUG-ARCHIVE.md); each name is a check below ──
 const KNOWN = {
-  'BUG-732 A: a V-bit groove has its flat tip (tipWidth)': 'cutterProfile vbit ignores tipWidth: every V groove is tipWidth narrower, pointed',
 };
 let failures = 0, checks = 0;
 const seen = new Set();
@@ -66,7 +65,7 @@ const BITS = {
   taperflat: { cutterShape: 'taperflat', toolDia: 1, taperAngle: 10, shankDia: 6.35 },
   bowl: { cutterShape: 'bowl', toolDia: 12.7, cornerRadius: 3.175 },
 };
-const extraOf = (b) => (b.cutterShape === 'bowl' ? { cornerRadius: b.cornerRadius } : b.taperAngle ? { taperAngle: b.taperAngle, shankDia: b.shankDia } : null);
+const extraOf = (b) => (b.cutterShape === 'bowl' ? { cornerRadius: b.cornerRadius } : b.taperAngle ? { taperAngle: b.taperAngle, shankDia: b.shankDia } : b.cutterShape === 'vbit' ? { tipWidth: b.tipWidth } : null); // TASK 1082 (BUG-732): a V-bit's flat tip is in its profile
 const profileOf = (b, d) => cutterProfile(b.cutterShape, b.toolDia, b.cutterAngle, d, extraOf(b));
 // the widest the bit reaches (its shank for a tapered bit)
 const reachOf = (b) => (b.shankDia ? b.shankDia / 2 : b.toolDia / 2);
@@ -118,7 +117,7 @@ try {
     if (b.cutterShape === 'ballnose' && d < b.toolDia / 2) check(`A: a shallow ball nose groove is sqrt(r^2 - (r-d)^2) wide`, Math.abs(width / 2 - Math.sqrt((b.toolDia / 2) ** 2 - (b.toolDia / 2 - d) ** 2)) <= cell, `${f3(width / 2)} mm`);
     if (b.cutterShape === 'vbit') {
       const t = vbitHalfAngleTan(b.cutterAngle);
-      check(`A: a ${b.cutterAngle} V-bit groove is 2 d tan(half angle) wide (capped at r)`, Math.abs(width / 2 - Math.min(b.toolDia / 2, d * t)) <= cell, `${f3(width / 2)} mm`);
+      check(`A: a ${b.cutterAngle} V-bit groove is tipWidth + 2 d tan(half angle) wide (capped at the bit)`, Math.abs(width / 2 - Math.min(b.toolDia / 2, b.tipWidth / 2 + d * t)) <= cell, `${f3(width / 2)} mm`); // TASK 1082 (BUG-732): its flat tip
       if (name === 'vbit90' && d === 1) { // the real bit has a FLAT tip tipWidth wide (tool-table.js, TASK 852d): its groove is tipWidth + 2 d tan wide with a flat floor
         const real = Math.min(b.toolDia, b.tipWidth + 2 * d * t);
         const floor = sec.filter(([, dd]) => Math.abs(dd - d) < 1e-6);

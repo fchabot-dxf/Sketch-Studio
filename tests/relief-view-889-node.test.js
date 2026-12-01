@@ -71,13 +71,14 @@ try {
   // the part is centred on the file's origin (y down): the cliff at x = cliffX - w/2, the ridge's crest at model y ~ 61 mm -> svg y ~ -21
   const cell = RELIEF_TERRAIN.w / RELIEF_TERRAIN.nx, x0 = Math.floor(RELIEF_TERRAIN.cliffX / cell) * cell - RELIEF_TERRAIN.w / 2, Y = -22; // the grid cell the step falls in
   const onCliff = els.filter((e) => e.type === 'outside').flatMap((e) => crossings(e.d, Y).filter((x) => x > x0 - 0.05 && x < x0 + cell + 0.05).map((x) => ({ x, depth: e.depth })));
-  onCliff.sort((a, b) => a.x - b.x);
+  onCliff.sort((a, b) => a.x - b.x || b.depth - a.depth); // TASK 1082: passes at one x (the ball's centre held off the cliff's top by its full radius) deepest first
   console.log(`ROW 3 contour passes on the cliff at y ${Y}: ${onCliff.length} | ${onCliff.map((p) => `${p.depth}@${p.x.toFixed(3)}`).join(' ')}`);
   ok(onCliff.length >= 15, `3: the streak is the Contour's passes on the cliff: ${onCliff.length}`);
   const depths = onCliff.map((p) => p.depth);
   eq(new Set(depths).size, depths.length, '3: one pass per level on the cliff (no level twice)');
-  ok(depths.every((d, i) => i === 0 || Math.abs(Math.abs(d - depths[i - 1]) - 0.25) < 1e-6), '3: consecutive levels, 0.25 mm apart, deeper further out on the wall');
-  ok(onCliff.every((p, i) => i === 0 || p.x - onCliff[i - 1].x > 0.01), '3: each at its own place on the wall (none coincident)');
+  ok(depths.every((d, i) => i === 0 || Math.abs(Math.abs(d - depths[i - 1]) - 0.25) < 1e-6), '3: consecutive levels, 0.25 mm apart, deeper further out on the wall (or at the same x: TASK 1082)');
+  const shared = onCliff.filter((p, i) => i > 0 && !(p.x - onCliff[i - 1].x > 0.01)).length; // TASK 1082: the default ball nose's passes share a place where its full radius holds it off the cliff's top
+  ok(onCliff.every((p, i) => i === 0 || p.x - onCliff[i - 1].x > 0.01 || p.depth < onCliff[i - 1].depth), `3: each at its own place on the wall, or (TASK 1082: ${shared} of them) at a deeper pass's place`);
   ok(onCliff[onCliff.length - 1].x - onCliff[0].x <= cell + 0.05, `3: all inside the one grid cell the 5 mm step crosses (${cell.toFixed(2)} mm)`);
 } finally {
   app.close();

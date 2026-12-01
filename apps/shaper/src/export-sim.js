@@ -29,7 +29,7 @@ const depthMm = fileLengthMm; // a depth as the file writes it ("6 mm", "0.25 in
 export function markerRadius(tool, depth) {
   if (!tool || !(tool.dia > 0)) return 0;
   if (isShapedCutter(tool.shape) && depth > 0) { // TASK 1084 (BUG-733): a bowl's corner radius too (operations.js toolOf: `corner`)
-    const p = cutterProfile(tool.shape, tool.dia, tool.angle, depth, isTaperedCutter(tool.shape) ? { taperAngle: tool.angle, shankDia: tool.shank } : tool.shape === 'bowl' ? { cornerRadius: tool.corner } : null);
+    const p = cutterProfile(tool.shape, tool.dia, tool.angle, depth, isTaperedCutter(tool.shape) ? { taperAngle: tool.angle, shankDia: tool.shank } : tool.shape === 'bowl' ? { cornerRadius: tool.corner } : tool.shape === 'vbit' ? { tipWidth: tool.tip } : null); // TASK 1082 (BUG-732): a V-bit's flat tip
     if (p) return p.xMax;
   }
   return tool.dia / 2;

@@ -130,6 +130,29 @@ const typeIn = async (sel, text) => { await clickEl(sel); await evalJs(`(() => {
 const idle = (what) => waitFor(`import('${SRC}/op-paths.js').then((m) => m.generatingCount() === 0)`, what, 180000);
 const opOf = (type) => evalJs(`import('${SRC}/operations-store.js').then((m) => { const o = m.storeOps().find((o) => o.type === ${JSON.stringify(type)}); return o ? o.id : null; })`);
 const okCard = async () => { await clickEl('#prepare-panel .cut-ok'); await sleep(200); await idle('the paths of OK generated'); }; // the card's OK (prepare-open-live.js okLive, with the page's own module paths: the Fusion panel serves them at ./src)
+const tab = async (id) => { await clickEl(`#prepare-panel .cut-tab[data-tab="${id}"]`); await waitFor(`document.querySelector('#prepare-panel .cut-tab[data-tab="${id}"]').classList.contains('is-active')`, `the ${id} tab`); await sleep(150); };
+const openStage = async (id) => {
+  if (touch) { await clickEl('.sk-sidebar-chevron'); await waitFor(`document.querySelector('.sk-sidebar').classList.contains('open')`, 'the drawer opens'); await sleep(300); await clickEl(`.sk-sidebar-stage[data-tab="${id}"]`); }
+  else await clickEl(`.sk-header-tab[data-tab="${id}"]`);
+  await waitFor(`!document.getElementById('view-${id}').hidden`, `the ${id} stage`); await sleep(300);
+};
+const chooseStl = async (opener, what) => {
+  await evalJs('delete window.showOpenFilePicker');
+  await send('DOM.getDocument', { depth: 0 });
+  await send('Page.setInterceptFileChooserDialog', { enabled: true });
+  const chooser = once('Page.fileChooserOpened');
+  await opener();
+  const ch = await Promise.race([chooser, sleep(5000).then(() => null)]);
+  assert.ok(ch, what + ': the file chooser opened');
+  await send('DOM.setFileInputFiles', { files: [STL], backendNodeId: ch.backendNodeId });
+  await waitFor(`document.getElementById('prepare-notice').textContent.includes(': a relief, ')`, what + ': the notice', 180000);
+  await idle(what + ': the insert\'s paths');
+};
+const row = (r) => evalJs(`(() => { const e = document.querySelector('#prepare-panel .cut-row[data-row="${r}"]'); return e ? { shown: e.style.display !== 'none' && !('offTab' in e.dataset), off: 'off' in e.dataset, label: e.querySelector('.cut-field-label').textContent,
+  presets: [...e.querySelectorAll('.cut-preset')].map((b) => b.textContent + (b.classList.contains('is-active') ? '*' : '')), value: (e.querySelector('input') || {}).value, unit: (e.querySelector('.cut-split-unit') || {}).textContent } : null; })()`);
+
+const results = {};
+// U = the document unit's values: the depths typed (a first value, then the band), the band in base mm, the top band's name
 const MM = { unit: 'mm', first: '5', band: '10', bandMm: 10, top: '0-10 mm' }, IN = { unit: 'in', first: '0.1', band: '0.25', bandMm: 6.35, top: '0-0.25 in' };
 async function phase(what, U) {
   const R = results[what] = { U };

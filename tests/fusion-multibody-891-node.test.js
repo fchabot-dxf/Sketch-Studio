@@ -19,6 +19,7 @@ import { getSelections } from '../apps/shaper/src/selection-list.js';
 import { clearSelections } from '../apps/shaper/src/selection-edit.js';
 import { storeOps } from '../apps/shaper/src/operations-store.js';
 import { planEntries, reliefDrop } from '../apps/shaper/src/cut-plan.js';
+import { addOnRelief } from './relief-op-1078.js'; // TASK 1078: a relief part's Roughing added as the user does
 import { roughingWorkGrow } from '#core/stepped-cut.js';
 import { setPathsPort, localPort } from '../apps/shaper/src/op-paths.js';
 
@@ -51,6 +52,8 @@ async function run(payload) {
     app.modes.showMode('prepare');
     const res = importFusionSelection(JSON.parse(JSON.stringify(payload)), { controller: app.controller, prepare: app.prepare });
     ok(res.ok, `imported (${res.message})`);
+    ok(!storeOps().some((o) => o.type === 'roughing'), 'TASK 1078: the relief comes in in no operation');
+    addOnRelief(app); // TASK 1078: its Roughing added as the user does
     for (let i = 0; i < 100 && !(sent.length && !sync.isPending()); i++) { sync.notify(); await wait(60); }
     const msg = sent.filter((s) => s.action === FUSION_ACTIONS.TOOLPATHS).at(-1);
     ok(msg && msg.payload.paths.length > 0, 'a toolpaths message with paths was sent');

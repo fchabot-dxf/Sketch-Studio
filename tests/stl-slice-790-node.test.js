@@ -21,6 +21,7 @@ import { planReliefItems } from '../apps/shaper/src/cut-plan.js';
 import { getStock } from '../apps/shaper/src/stock.js';
 import { importFusionSelection } from '../apps/shaper/src/fusion-import.js';
 import { MESH_FILE_PICK } from '../apps/shaper/src/mesh-formats.js'; // TASK 897: Shaper's pick (was STL_FILE_PICK)
+import { addOnRelief } from './relief-op-1078.js'; // TASK 1078: a relief part's Roughing added as the user does
 import { V2_PLAN } from './helpers/plan-v2.js'; // TASK S1: the test's v2 document of the plan, loaded through applyShaperDoc
 import { clickOpen } from './helpers/prepare-open.js'; // TASK S2: an operation is opened to edit it
 
@@ -149,13 +150,15 @@ ok(!IMPORT_FILE_PICK.exts.includes('.stl'), 'the SHARED import pick (SketchStudi
     eq([res.ok, res.message], [true, `Added block.stl: a relief, ${nLv} levels`], 'Open STL: the notice');
     eq(app.modes.current(), 'prepare', 'shown in Prepare (its cuts and its card)');
     eq(app.document.getElementById('prepare-notice').textContent, `Added block.stl: a relief, ${nLv} levels`, "Prepare's notice says it");
-    eq(plan(), ['roughing@19'], 'the cut plan: ONE Roughing (TASK 807: the relief)');
+    eq(plan(), [], 'TASK 1078: the relief comes in in no operation');
+    addOnRelief(app); // TASK 1078: its Roughing added as the user does
+    eq(plan(), ['roughing@19'], 'the cut plan: ONE Roughing (TASK 807: the relief; TASK 1078: the user’s)');
     eq(getStock().thickness, 19, 'the stock thickness = the part height');
     eq(h.card(), { name: 'block.stl', up: '+Z', unit: 'mm', size: '120 × 80 × 19 mm', ups: ['+Z', '−Z', '+Y', '−Y', '+X', '−X'], labels: ['Up', 'Units', 'Size'] }, 'the STL card');
     const steps = st.history.length;
     h.pressEl('.stl-ups .cut-preset[data-value="-Z"]');
     eq(st.history.length, steps + 1, 'a new Up side: ONE undo step');
-    eq(plan(), ['roughing@19'], 'upside down: the relief again');
+    eq(plan(), ['roughing@19'], 'upside down: the relief again (BUG-720: its Roughing kept)');
     ok(V2_PLAN.values().next().value.levels.every((l) => l.loops.length === 2), 'upside down: the pocket is under the part (every level: the block + the hole)');
     eq(app.document.getElementById('prepare-notice').textContent, `Replaced with block.stl: a relief, ${nLv} levels`, 'the notice: replaced, no brackets (no warning)');
     eq(h.card().up, '−Z', 'the card: -Z');
@@ -185,6 +188,7 @@ ok(!IMPORT_FILE_PICK.exts.includes('.stl'), 'the SHARED import pick (SketchStudi
 
     // the dome, Roughing (TASK 807: an STL opens as Roughing with its levels: a pocket round the part at each level): the 3D Review has a level per step
     app.stl.openFile(M.asciiStl(M.dome(30), 'dome'), 'dome.stl');
+    addOnRelief(app); // TASK 1078: the part comes in in no operation: its Roughing added as the user does
     eq(plan(), ['roughing@30'], 'the dome: one Roughing');
     const items = planReliefItems(st);
     ok(items.length >= 30 && items.length <= 34, `Roughing at the default 1 mm step: a terrace path per level (${items.length}: TASK 807, the levels off the height map split the 0.03 mm bands at the dome's foot in a few pieces)`);
@@ -204,6 +208,7 @@ ok(!IMPORT_FILE_PICK.exts.includes('.stl'), 'the SHARED import pick (SketchStudi
       const d0 = await app.storedDoc();
       eq(Object.keys(d0.hosts.shaper), ['version', 'operations', 'regions', 'nextSeq', 'listOrder', 'stock', 'selections'], 'a design not from an STL (here from Fusion) stores no `stl`: its Shaper part is as before (TASK 795: + its selection list, one row; TASK S1: the operations store, version 3)');
       app.stl.openFile(M.binaryStl(M.draftedPocket(10)), 'drafted.stl');
+      addOnRelief(app); // TASK 1078: the part comes in in no operation: its Roughing added as the user does (saved with the design)
       harness(app).pressEl('.stl-units .cut-preset[data-value="mm"]'); // the current unit: nothing happens
       const d = await app.storedDoc();
       const [s] = d.hosts.shaper.stl; // TASK 841: a list of STL sources (one per relief part)

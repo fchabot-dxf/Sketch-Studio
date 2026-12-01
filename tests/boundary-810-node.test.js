@@ -27,6 +27,7 @@ import { importFusionSelection } from '../apps/shaper/src/fusion-import.js';
 import { captureShaperDoc, applyShaperDoc } from '../apps/shaper/src/shaper-doc.js';
 import { shaperSvgOf } from '../apps/shaper/src/export-payload.js';
 import { opKeyOf } from '../apps/shaper/src/operations.js';
+import { addOnRelief } from './relief-op-1078.js'; // TASK 1078: a relief part's Roughing added as the user does
 import { V2_PLAN, storedRecords, addContourV2 } from './helpers/plan-v2.js'; // TASK S1: the test's v2 document of the plan, loaded through applyShaperDoc
 import { clickOpen, editStep } from './helpers/prepare-open.js'; // TASK S2: an operation is opened to edit it
 
@@ -113,6 +114,7 @@ const CONFIGS = {
         V2_PLAN.clear();
         const res = app.stl.openFile(bytes, `${name}.stl`);
         ok(res.ok, `${name}: opened`);
+        addOnRelief(app); // TASK 1078: the part comes in in no operation: its Roughing added as the user does
         const [key, rec] = [...V2_PLAN.entries()].find(([, x]) => x.levels);
         apply(rec, key);
         const svg = shaperSvgOf(app.state, planEntries());
@@ -155,6 +157,7 @@ const payload = () => ({
 
     const res = importFusionSelection(payload(), { controller: app.controller, prepare: app.prepare });
     ok(res.ok !== false, 'the payload imported');
+    addOnRelief(app); // TASK 1078: the part (levels) comes in in no operation: its Roughing added as the user does
     const [pk, prec] = [...V2_PLAN.entries()].find(([, x]) => x.levels);
     prec.cutType = 'roughing'; prec.stepDepth = 1; prec.toolDia = 6.35; prec.roughLayout = 'nested'; prec.smoothing = 0; // Smoothing off: the pockets are the exact polygons (their coordinates read below)
     const keyBefore = opKeyOf(prec);
@@ -281,6 +284,7 @@ eq(levelsBand({ topDepth: 5, bottomDepth: 5 }, 7).empty, true, 'Top = Bottom: an
     const depthOf = (e) => Number(/shaper:cutDepth="([\d.]+) mm"/.exec(e)[1]);
     const res = app.stl.openFile(M.binaryStl(M.dome(30)), 'dome.stl');
     ok(res.ok, 'the dome');
+    addOnRelief(app); // TASK 1078: the part comes in in no operation: its Roughing added as the user does
     const [key, rec] = [...V2_PLAN.entries()].find(([, x]) => x.levels);
     rec.toolDia = 6.35;
     const D = Number(rec.cutDepth);

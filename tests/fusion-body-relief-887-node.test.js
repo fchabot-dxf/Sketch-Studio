@@ -3,7 +3,7 @@
 // Contour, the 3D Review's carved relief, the export) keys on the region's `levels`, never on source.kind; the four `kind === 'stl'` sites mean "the STL card /
 // file" (no card, no STL source, Select in Fusion kept for a body). The payload is the add-in's own output (tests/fixtures/fusion-body-relief-887.json: written by
 // shaper-addin's fusion_selection.extract_selection, branch sa-35-relief-orientation, for a faceted dome R 12 mm).
-//   1. import -> ONE Roughing operation with the levels (as an STL), the stock = the body's height, no STL source / card;
+//   1. import -> NO cut operation (TASK 1078), a Roughing added (the user's) holds the levels (as an STL), the stock = the body's height, no STL source / card;
 //   2. a Contour added on the part (the operations toolbar) -> its paths; the Shaper SVG has the Roughing pockets and the Contour cuts;
 //   3. the SAME region in sliceStl's envelope (source.kind 'stl', no selection id) -> the same plan and the same SVG, byte for byte (the kind changes nothing
 //      but the STL card's sites);
@@ -12,6 +12,7 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import SettingsManager from '#core/settings-manager.js';
 import { open } from './helpers/node-app.js';
+import { addOnRelief } from './relief-op-1078.js'; // TASK 1078: a relief part's Roughing added as the user does
 import { importFusionSelection } from '../apps/shaper/src/fusion-import.js';
 import { planEntries, planReliefItems } from '../apps/shaper/src/cut-plan.js';
 import { describeOperations } from '../apps/shaper/src/operations.js';
@@ -36,8 +37,10 @@ async function run(payload, label) {
     app.modes.showMode('prepare');
     const res = importFusionSelection(JSON.parse(JSON.stringify(payload)), { controller: app.controller, prepare: app.prepare });
     ok(res.ok, `${label}: imported (${res.message})`);
+    eq(planEntries().map((e) => e.rec.cutType), [], `${label}: TASK 1078: no cut operation (the part comes in in none)`);
+    addOnRelief(app); // TASK 1078: its Roughing added as the user does
     const entries = planEntries();
-    eq(entries.map((e) => e.rec.cutType), ['roughing'], `${label}: ONE Roughing operation`);
+    eq(entries.map((e) => e.rec.cutType), ['roughing'], `${label}: ONE Roughing operation (the user's)`);
     const rough = entries[0];
     ok(Array.isArray(rough.rec.levels) && rough.rec.levels.length === payload.regions[0].levels.length, `${label}: it carries the relief's ${payload.regions[0].levels.length} levels`);
     eq(resolveStock(app.state).board.thickness, payload.stock.thicknessMm, `${label}: the stock = the part's height (TASK 898: the Stock row, from the part)`);

@@ -33,6 +33,7 @@ import { exportEncoding } from '../apps/shaper/src/shaper.js';
 import { applyShaperDoc } from '../apps/shaper/src/shaper-doc.js';
 import { planEntries } from '../apps/shaper/src/cut-plan.js';
 import { describeOperations } from '../apps/shaper/src/operations.js';
+import { addOnRelief } from './relief-op-1078.js'; // TASK 1078: a relief part's Roughing added as the user does
 import { createFakeShaperApi, FAKE_LOGIN } from './shaperhub-fake-api.js';
 import { handleShaperUpload } from '../packages/core/shaper-cloud.js';
 import { setHubTargets, setHubTarget, getHubTarget, targetOfSend, autoSendDecision, createReplaceQueue, keepSwitchView } from '../apps/shaper/src/shaperhub-target.js';
@@ -106,6 +107,8 @@ try {
   const res = app2.stl.insertFile(binaryStl(reliefTerrain()), 'relief.stl');
   ok(res.ok, '3: the relief is inserted: ' + res.message);
   const part = getSelections().find((x) => x.kind === 'stl'), key = part.cutKeys[0];
+  eq(storeOps().length, 0, '3: TASK 1078: the relief comes in in no operation');
+  addOnRelief(app2, 'roughing', key); // TASK 1078: its Roughing added as the user does
   app2.prepare.ok();
   app2.prepare.view().setSelection([{ kind: key.slice(0, key.indexOf(':')), id: key.slice(key.indexOf(':') + 1) }]);
   app2.prepare.addOperation('contour');

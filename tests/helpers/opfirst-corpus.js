@@ -18,7 +18,8 @@ import fs from 'node:fs';
 import zlib from 'node:zlib';
 import './node-app.js';
 import { loadCase, measure, md5 } from './opfirst-measure.js';
-import { shaperSvgOf } from '../../apps/shaper/src/export-payload.js';
+import { shaperSvgOf, exportFileOf } from '../../apps/shaper/src/export-payload.js';
+import { bitHasRoom } from '#core/stepped-cut.js'; // TASK 1083
 import { pageBefore879 } from './page-879.js';
 import { planEntries, planReliefItems } from '../../apps/shaper/src/cut-plan.js';
 import { describeOperations } from '../../apps/shaper/src/operations.js';
@@ -74,6 +75,22 @@ export const LEAD_IN_REMOVED_836 = new Set([
   'leadin-arc-778-node__0012__936ea33c', 'leadin-arc-778-node__0013__e81cf77a', 'matrix__old-values', 'matrix__online-leadin-calc',
   'matrix__online-leadin-custom', 'matrix__online-leadin-dragged',
 ]);
+// TASK 1083 (owner 2026-11-30 "yes fix": BUG-691 / BUG-693 / BUG-694, docs/BUG-ARCHIVE.md): REBASED BY NAME: the cases with a Roughing / Contour from levels whose file
+// held an element the bit has no room in (BUG-694: the Origin's keep-back leaves nothing), a Terraces spill in another area of its level (BUG-691), or whose preview's
+// "level k of N" counted levels the file does not write (BUG-693). Their download (a: those elements gone, BUG-691's pocket re-united), preview (b: the labels), Paths (c),
+// 3D items (dContent) and Operations row (eNoId: its pass count) change on purpose; the selection list (f) is unchanged, and the case is checked for what the fix
+// guarantees: every level element of the FILE leaves the bit room (#core bitHasRoom) and each operation's labels number 1..N. Per case, the file before / after
+// (.evidence/1083/cases-diff.txt, the code before 1083 swapped in): only elements removed (and the BUG-691 pocket), labels renumbered. Every other case stays byte-identical.
+export const ROUGHING_FIXES_1083 = new Set([
+  'boundary-810-node__0008__dd73173c', 'boundary-810-node__0010__bb08a6dd', 'boundary-810-node__0020__de3fe924', 'boundary-810-node__0028__2fa2ada1',
+  'boundary-810-node__0032__e32d2d13', 'boundary-810-node__0034__660f277d', 'boundary-810-node__0054__14c6aa3e', 'boundary-810-node__0061__c61094cf',
+  'boundary-810-node__0062__c6b15c4a', 'boundary-810-node__0064__27552fa0', 'boundary-810-node__0066__201d8ae2', 'matrix__relief-block-boundaryBox',
+  'matrix__relief-block-boundaryOn', 'matrix__relief-block-contour', 'matrix__relief-block-minw', 'matrix__relief-block-terraces14',
+  'matrix__relief-dome-boundaryBox', 'matrix__relief-dome-boundaryOn', 'matrix__relief-dome-contour', 'matrix__relief-dome-contourSettings',
+  'matrix__relief-dome-heights', 'matrix__relief-dome-minw', 'matrix__relief-drafted-boundaryBox', 'matrix__relief-drafted-boundaryOn',
+  'matrix__relief-drafted-contourSettings', 'matrix__relief-drafted-heights', 'matrix__relief-drafted-minw', 'roughing-contour-792-node__0022__fac21c90',
+  'stl-orient-808-node__0001__b81e3abc', 'stl-orient-808-node__0003__7e69461c', 'stl-orient-808-node__0004__de0d9334',
+]);
 const onlineLeadIn = (sidecar) => (sidecar.cutPlan || []).filter((e) => Array.isArray(e) && e[1] && e[1].cutType === 'online' && e[1].leadIn === true);
 const ASSERTED = ['a', 'b', 'c', 'dContent', 'eNoId', 'f'];
 
@@ -119,8 +136,22 @@ export async function runCorpus(part, parts) {
       if (k === 'eNoId' && GUIDE_DEPTH_WORDS.has(c.name)) { ok(now[k] !== base[k] && describeOperations(state, planEntries()).some((o) => /^Guide · /.test(o.rowText)), `${c.name}: its Guide's row shows its depth (TASK 825 V4)`); continue; }
       if (TABS_PLACED_822.has(c.name) && k !== 'f') { ok(now[k] !== base[k] && planReliefItems(state).some((i) => i.footprints.some((fp) => fp.hold && fp.hold.role === 'pass' && fp.hold.narrow === true && fp.hold.count === 21)), `${c.name}.${k}: its refused tabs are placed now: 21 tabs kept off the stretches too narrow for a gap strip (TASK 822)`); continue; }
       if (k === 'eNoId' && CUT_NOTHING_ROWS.has(c.name)) { ok(now[k] !== base[k] && describeOperations(state, planEntries()).some((o) => /: nothing to cut$/.test(o.regions)), `${c.name}: its Roughing that cuts nothing is listed (TASK S2)`); continue; }
+      if (ROUGHING_FIXES_1083.has(c.name) && k !== 'f') continue; // TASK 1083: checked below
       if (now[k] !== base[k]) differ.push(`${c.name}.${k}`);
       checks++;
+    }
+    if (ROUGHING_FIXES_1083.has(c.name)) { // TASK 1083: why it changes, and what it is now
+      ok(['a', 'b', 'c', 'dContent', 'eNoId'].some((k) => now[k] !== base[k]), `${c.name}: changed on purpose (TASK 1083)`);
+      const p = exportFileOf(state, { preview: true }), levelCuts = p.written.filter((w) => w.cut && w.cut.terrace && w.cut.room !== undefined).map((w) => w.cut);
+      ok(levelCuts.every(bitHasRoom), `${c.name}: every level element of the file (a part with levels: a slope's stepped levels carry none) leaves the bit room (TASK 1083, BUG-694)`);
+      const byOp = new Map();
+      for (const m of p.svg.matchAll(/data-op="([^"]*)"[^>]*?data-step="(\d+)\/(\d+)"|data-step="(\d+)\/(\d+)"[^>]*?data-op="([^"]*)"/g)) {
+        const [op, k, n] = m[1] !== undefined ? [m[1], +m[2], +m[3]] : [m[6], +m[4], +m[5]];
+        if (!byOp.has(op)) byOp.set(op, { k: new Set(), n: new Set() });
+        byOp.get(op).k.add(k); byOp.get(op).n.add(n);
+      }
+      ok(byOp.size > 0 && [...byOp.values()].every(({ k, n }) => n.size === 1 && [...n][0] === k.size && [...k].every((x) => x >= 1 && x <= k.size)), `${c.name}: each operation's labels number its written levels 1..N (TASK 1083, BUG-693)`);
+      report.roughingFixed = (report.roughingFixed || 0) + 1;
     }
     // the version 4 document (TASK S2; `v3` below = the current version's document): saved, reloaded = the same JSON and the same measurements
     const v3 = JSON.parse(JSON.stringify(captureShaperDoc()));

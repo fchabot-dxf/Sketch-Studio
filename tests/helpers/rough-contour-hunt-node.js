@@ -30,16 +30,6 @@ const SAME_WOOD_SHARE = 0.01;                          // (e) Terraces may leave
 
 // name -> the BUG of docs/BUG-ARCHIVE.md the check shows (expected to FAIL today)
 export const KNOWN = {
-  'holeThrough roughing terraces: bit room (every element)': 'BUG-691 (a terrace spill takes a piece of another area: a crescent in the through hole)',
-  'wave roughing terraces: bit room (every element)': 'BUG-691',
-  'terrain roughing terraces: bit room (every element)': 'BUG-691',
-  'terrain roughing nested: bit room (every element)': 'BUG-694 (elements the bit cannot enter are written)',
-  'wave slicer: c a section at every step depth': 'BUG-692 (a flat face just above a step depth replaces its section)',
-  'wave roughing terraces: b no missed band': 'BUG-692',
-  'wave roughing nested: b no missed band': 'BUG-692',
-  'dome roughing terraces: g labels number the file\'s levels': 'BUG-693 (level k of N counts levels the file does not have)',
-  'dome heights 3..10: g labels number the file\'s levels': 'BUG-693',
-  'x2 slope contour (Sloped only): g labels number the file\'s levels': 'BUG-693',
 };
 
 // ── TASK 1082: the END MILL Contour of before 1082, from the record's levels (the oracle of check d): per level depth (a step every LEVELS.contourStepMm to D)

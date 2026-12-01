@@ -13,7 +13,8 @@
 //  D. THE SIM's END STATE = the finished part (the 3D Review's build) per bit, with a freehand pocket and an Outside cut; stepping back and forth = the same
 //     wood; Show passes' swept volume has the bit's shape (its terraces).
 //  E. THE TOOL TABLE: a bit's profile fields (inch sizes, angles, the cone, the corner) reach the 3D unchanged; a cut deeper than its cutting length notes it.
-//  F. MY BITS: a bit whose TYPE is changed in My bits after operations picked it (the owner's case, 2026-11-30).
+//  F. MY BITS: a bit whose TYPE is changed in My bits after operations picked it (the owner's case, 2026-11-30). TASK 1085 (BUG-730 fixed): My bits asks whether the
+//     operation takes the new settings; kept, its card says "Changed in My bits" with Update; Update = it cuts with the ball nose.
 // Found bugs are KNOWN below (BUG-730..BUG-749, docs/BUG-ARCHIVE.md): their checks run and are expected to fail; one that starts passing fails the test (delete it).
 import assert from 'node:assert';
 import { open } from './helpers/node-app.js';
@@ -37,7 +38,6 @@ import { createToolTableWindow } from '../apps/shaper/src/tool-table-window.js';
 
 // ── KNOWN: the bugs this audit found (docs/BUG-ARCHIVE.md); each name is a check below ──
 const KNOWN = {
-  'BUG-730 F: an operation follows its bit when the bit TYPE is changed in My bits': 'the operation keeps its copy (recordFieldsOf at pick time): cutterShape stays endmill, the card shows no sign',
   'BUG-731 B: a V-bit pocket wall at the surface (the V cone)': 'the 3D carves a V-bit pocket with toolDia = tipWidth (0.508 mm): vertical walls, no cone overcut',
   'BUG-732 A: a V-bit groove has its flat tip (tipWidth)': 'cutterProfile vbit ignores tipWidth: every V groove is tipWidth narrower, pointed',
   'BUG-733 C: a bowl bit\'s Paths circle at a shallow depth': 'markerRadius gives a bowl bit no corner radius: its full radius at any depth',
@@ -299,20 +299,25 @@ try {
     app.prepare.edit(opId);
     pressEl('.cut-bit-trigger'); pressEl('.cut-bit-opt[data-bit="em-1-8in"]');
     app.prepare.ok();
-    const win = createToolTableWindow({ doc });
+    const win = createToolTableWindow({ doc, changedCopies: (id) => app.prepare.changedCopies(id), updateCopies: (id) => app.prepare.updateCopies(id) }); // wired as shaper-app.js
     if (!win.dialog.isConnected) doc.body.append(win.dialog);
     win.open();
     app.press(win.dialog.querySelector('.tt-row[data-bit="em-1-8in"] .tt-edit'));
     app.press(win.dialog.querySelector('.tt-type[data-type="ballnose"]'));
     win.dialog.querySelector('.tt-save').form.dispatchEvent(new app.window.Event('submit', { cancelable: true, bubbles: true }));
+    const asked = win.dialog.querySelector('.tt-copies').hidden ? '(no question)' : win.dialog.querySelector('.tt-copies-text').textContent;
+    app.press(win.dialog.querySelector('.tt-copies-keep')); // kept: the owner's case (the operation still cuts with its old copy)
     win.close();
     const table = loadBits().find((x) => x.id === 'em-1-8in');
     const rec = storeOps().find((o) => o.id === opId).settings;
     app.prepare.edit(opId);
-    const card = `Bit "${q('.cut-bit-cur').textContent}", Cutter shape "${q('.cut-shape-cur').textContent}"`;
-    app.prepare.cancel();
+    const card = `Bit "${q('.cut-bit-cur').textContent}", Cutter shape "${q('.cut-shape-cur').textContent}", ${q('.cut-bit-changed').hidden ? 'no Changed line' : `"${q('.cut-bit-changed').textContent}"`}`;
+    pressEl('.cut-bit-update');
+    const updated = storeOps().find((o) => o.id === opId).settings.cutterShape;
+    app.prepare.ok();
     check('F: My bits saved the new type, the name kept', table.type === 'ballnose' && table.name === '1/8 in end mill', JSON.stringify(table));
-    check('BUG-730 F: an operation follows its bit when the bit TYPE is changed in My bits', rec.cutterShape === table.type || /changed|update/i.test(card), `the table bit ${table.id} is a ${table.type}; the operation's record says ${rec.cutterShape}; its card: ${card}`);
+    check('F: My bits asks whether the operation takes the new type of its bit', asked === '1 operation in this design uses this bit. Update it to the new settings?', asked);
+    check('F: a kept copy of a bit changed in My bits says so on its card, and Update follows the bit (BUG-730)', rec.cutterShape === 'endmill' && card === 'Bit "1/8 in end mill", Cutter shape "end mill", "Changed in My bitsUpdate"' && updated === table.type, `the table bit ${table.id} is a ${table.type}; the kept record says ${rec.cutterShape}; its card: ${card}; after Update: ${updated}`);
     saveBits(DEFAULT_BITS.map((x) => ({ ...x })));
   }
 

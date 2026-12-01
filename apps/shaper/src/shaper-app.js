@@ -776,7 +776,9 @@ export function startShaperApp({
   // SP1c-f, TASK 463, TASK 472 (prepare-stage.js): the Prepare view, the cut-settings card, every cut-plan edit as ONE step of the shared history, the cut
   // plan in the sketch's undo snapshots, the Ctrl+Z / Ctrl+Y keys while Prepare shows, the one-line notice
   const history = createShaperHistory({ getController: () => designController, getMode: () => modes.current() }); // TASK 618
-  const toolTableWindow = createToolTableWindow(); // TASK 842: saved in the settings store; the cut card follows a change through its settings subscription (prepare-stage.js)
+  // TASK 842: saved in the settings store; the cut card follows a change through its settings subscription (prepare-stage.js). TASK 1085: a changed bit's question
+  // (the operations of the open design whose copy differs: Update / Keep their copy) asks Prepare (`prepare`, created below; read when the bit is saved)
+  const toolTableWindow = createToolTableWindow({ changedCopies: (bitId) => prepare.changedCopies(bitId), updateCopies: (bitId) => prepare.updateCopies(bitId) });
   let fusionToolpaths = null; // TASK 799: set in fusionMode below; notified on every Prepare change
   let fusionUi = null; // TASK 806: set in fusionMode below; lets operation rows open Select in Fusion
   const prepare = createPrepareStage({

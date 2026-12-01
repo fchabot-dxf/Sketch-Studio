@@ -13,7 +13,9 @@
 // which is this browser's local storage and, while the user is signed in, follows him to his other devices through his Google Drive (TASK 773: the key is a
 // synced setting). Nothing stored (first use) = DEFAULT_BITS (the standard inch end mills; a stored table is never touched). A DOCUMENT never refers to the table for its cuts: an operation that picks a bit takes a COPY of its
 // settings into its own record (recordFieldsOf: toolDia / cutterShape / cutterAngle / cornerRadius / taperAngle / shankDia, + bitId / bitName / cutLength), so a design opens and
-// cuts the same after the bit is changed or deleted in the table.
+// cuts the same after the bit is changed or deleted in the table. TASK 1085 (BUG-730): the copy is never changed silently, but a copy that differs from its bit
+// is SAID (bitCopyState 'changed': the card's "Changed in My bits" + Update, the Operations list row's mark) and saving a changed bit in My bits asks whether the
+// operations of the open design that use it take the new settings (Update, one undo step) or keep their copy.
 
 import { CUTTER_SHAPES } from './shaper.js';
 import { parse as parseUnit, formatFraction, basePer } from '#core/units.js';
@@ -116,6 +118,24 @@ export function recordFieldsOf(bit) {
 export const customFields = () => Object.fromEntries(CUSTOM_CLEARS.map((f) => [f, undefined]));
 /** The table bit an operation's record picked (its bitId), or null (Custom, or the bit is no longer in the table). */
 export const bitOfRecord = (rec, bits) => (rec && rec.bitId ? bits.find((b) => b.id === rec.bitId) || null : null);
+// one field of a bit's copy against the record's: both unset, the same text, or the same number within 1e-9 (lengths in base mm, angles in degrees)
+const sameField = (a, b) => (a == null || b == null ? a == null && b == null : typeof a === 'number' && typeof b === 'number' ? Math.abs(a - b) <= 1e-9 : a === b);
+/**
+ * TASK 1085 (BUG-730): THE state of an operation's COPY of its bit against My bits now (`bits`: the table, loadBits), read by every place that shows or offers it:
+ *   'custom'   no bitId: the operation's own bit (the card's Custom)
+ *   'gone'     its bitId names no bit of the table (deleted there): the card's "(not in My bits)"
+ *   'same'     the bit's copy now (recordFieldsOf) equals the record's, field by field (type, sizes, angle, tip, taper, corner, cutting length, name)
+ *   'changed'  the bit was changed in My bits after the operation took its copy: the card's "Changed in My bits" with Update, the Operations list row's mark, and
+ *              saving the bit in My bits asks whether to update the operations of the open design
+ * A V-bit record's tip width is read as the cut reads it (vbitTipWidth: a record made before TASK 852d has none and cuts with the default).
+ */
+export function bitCopyState(rec, bits) {
+  if (!rec || !rec.bitId) return 'custom';
+  const bit = bitOfRecord(rec, bits);
+  if (!bit) return 'gone';
+  const recValue = (f) => (f === 'tipWidth' && rec.cutterShape === 'vbit' ? vbitTipWidth(rec) : rec[f]);
+  return Object.entries(recordFieldsOf(bit)).every(([f, v]) => sameField(v, recValue(f))) ? 'same' : 'changed';
+}
 
 // ── display, in the BIT'S unit ──
 const EXACT_DEN = 64; // an inch size that is a whole number of 64ths is shown as its fraction (1/8, 1/4, 3/8, 1 1/2 ...)

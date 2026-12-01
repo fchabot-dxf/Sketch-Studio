@@ -30,6 +30,9 @@ const GRIP_SVG = '<svg width="10" height="16" viewBox="0 0 10 16" aria-hidden="t
 // TASK S3 addition (owner turns 3046-3047, Fusion style): the OUT-OF-DATE mark of a row (op.outOfDate: its inputs changed since its paths were made): a warning-style
 // triangle with an exclamation mark, declared once; its tooltip is the table's (param-hints.js opOutOfDate)
 export const OUT_OF_DATE_SVG = '<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M7 1.6L13 12.4H1z" fill="#f59e0b" stroke="#f59e0b" stroke-width="1.2" stroke-linejoin="round"/><path d="M7 5.4v3.4" stroke="#111" stroke-width="1.6" stroke-linecap="round"/><circle cx="7" cy="10.6" r="0.9" fill="#111"/></svg>';
+// TASK 1085 (BUG-730): the CHANGED-BIT mark of a row (its copy of its bit differs from the bit in My bits now: tool-table.js bitCopyState): a bit (shank, flutes) with a
+// blue dot, declared once; its tooltip is the table's (param-hints.js bitChanged: the card's words)
+export const BIT_CHANGED_SVG = '<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M4 1.5h3v4M4 1.5v4M3.2 5.5h4.6v7l-2.3 1-2.3-1zM3.4 8l4.2-1.4M3.4 10.6l4.2-1.4" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/><circle cx="11" cy="3.5" r="2.4" fill="#4c9aff"/></svg>';
 const FUSION_SEL_SVG = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2.5 5V2.5H5M11 2.5h2.5V5M13.5 11v2.5H11M5 13.5H2.5V11" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M6.2 5.2l5 4.2-2.4.5.9 2.3-1.2.5-.9-2.3-1.4 1.6z" fill="currentColor"/></svg>';
 const ACTIONS = [ // TASK S2: the selected row's actions, in this order (their label = aria-label and tooltip)
   { cls: 'ops-fusion-sel', svg: FUSION_SEL_SVG, words: (w) => `Select in Fusion for ${w}`, call: 'onSelectInFusion', show: true },
@@ -39,7 +42,7 @@ const ACTIONS = [ // TASK S2: the selected row's actions, in this order (their l
 ];
 
 /**
- * createOpList(hostEl, { getOps, onMove, onPick, isPicked, isSelected, isOpen, onEdit, onDuplicate, onDelete, onTick, onSelectInFusion, showSelectInFusion }) -> { refresh(), reveal(), inspect(), inspectActions(), inspectTicks(), setOpen(open) }
+ * createOpList(hostEl, { getOps, onMove, onPick, isPicked, isSelected, isOpen, isGenerating, isBitChanged, onEdit, onDuplicate, onDelete, onTick, onSelectInFusion, showSelectInFusion }) -> { refresh(), reveal(), inspect(), inspectActions(), inspectTicks(), setOpen(open) }
  *   getOps()       the operations, in order (operations.js describeOperations)
  *   onMove(keys)   a reorder: the operation keys in their new order
  *   onPick(op)     a tap on an operation (TASK S2: it selects it)
@@ -48,10 +51,11 @@ const ACTIONS = [ // TASK S2: the selected row's actions, in this order (their l
  *   isOpen(op)     TASK S2: whether it is the operation open in the card
  *   isGenerating(op) TASK 817: whether its paths are being generated (its row spins: a ring over its number, in the number's own box, so nothing moves)
  *   (TASK S3: an operation with op.outOfDate shows the out-of-date mark after its text, its tooltip the table's opOutOfDate)
+ *   isBitChanged(op) TASK 1085: whether its copy of its bit differs from the bit in My bits now (the changed-bit mark after its text, its tooltip the table's bitChanged)
  *   onEdit(op) / onDuplicate(op) / onDelete(op)   TASK S2: the selected row's actions (TASK 745: the delete)
  *   onTick(ids, on) TASK 798: a row's or a heading's checkbox (the operation ids, ticked or not)
  */
-export function createOpList(hostEl, { getOps, onMove, onPick, isPicked = () => false, isSelected = () => false, isOpen = () => false, isGenerating = () => false, onEdit = () => {}, onDuplicate = () => {}, onDelete = () => {}, onTick = () => {}, onSelectInFusion = null, showSelectInFusion = (op) => op.tickable !== false }) {
+export function createOpList(hostEl, { getOps, onMove, onPick, isPicked = () => false, isSelected = () => false, isOpen = () => false, isGenerating = () => false, isBitChanged = () => false, onEdit = () => {}, onDuplicate = () => {}, onDelete = () => {}, onTick = () => {}, onSelectInFusion = null, showSelectInFusion = (op) => op.tickable !== false }) {
   if (!hostEl) return { refresh() {}, reveal() {}, inspect: () => null, inspectActions: () => null, inspectTicks: () => null };
   const calls = { onEdit, onDuplicate, onDelete, onSelectInFusion };
   const doc = hostEl.ownerDocument;
@@ -210,6 +214,12 @@ export function createOpList(hostEl, { getOps, onMove, onPick, isPicked = () => 
       const sub = doc.createElement('span'); sub.className = 'ops-sub'; sub.textContent = [op.regions, op.detail].filter(Boolean).join(' · ');
       text.append(name, sub);
       pick.append(num, text);
+      if (isBitChanged(op)) { // TASK 1085: the changed-bit mark, after the text (before an out-of-date mark; the row's height never changes)
+        row.classList.add('is-bit-changed');
+        const mark = doc.createElement('span'); mark.className = 'ops-bit-changed'; mark.dataset.hint = 'bitChanged'; mark.setAttribute('role', 'img'); mark.setAttribute('aria-label', `${what[0].toUpperCase()}${what.slice(1)}: its bit was changed in My bits`); mark.innerHTML = BIT_CHANGED_SVG;
+        bindHint({ el: mark, iconOnly: true });
+        pick.append(mark);
+      }
       if (op.outOfDate) { // TASK S3: the out-of-date mark, after the text (the row's height never changes)
         row.classList.add('is-out-of-date');
         const mark = doc.createElement('span'); mark.className = 'ops-stale'; mark.dataset.hint = 'opOutOfDate'; mark.setAttribute('role', 'img'); mark.setAttribute('aria-label', `${what[0].toUpperCase()}${what.slice(1)}: out of date, press Recalculate`); mark.innerHTML = OUT_OF_DATE_SVG;
@@ -248,7 +258,7 @@ export function createOpList(hostEl, { getOps, onMove, onPick, isPicked = () => 
   const inspect = () => ({
     open: fold.open,
     items: [...body.children].map((el) => (el.classList.contains('ops-tool') ? { heading: el.textContent }
-      : el.classList.contains('ops-row') ? { id: el.dataset.id, text: el.querySelector('.ops-name').textContent, sub: el.querySelector('.ops-sub').textContent, picked: el.classList.contains('is-picked'), ...(el.classList.contains('is-out-of-date') ? { outOfDate: true } : {}) } : { empty: el.textContent })),
+      : el.classList.contains('ops-row') ? { id: el.dataset.id, text: el.querySelector('.ops-name').textContent, sub: el.querySelector('.ops-sub').textContent, picked: el.classList.contains('is-picked'), ...(el.classList.contains('is-out-of-date') ? { outOfDate: true } : {}), ...(el.classList.contains('is-bit-changed') ? { bitChanged: true } : {}) } : { empty: el.textContent })),
   });
   /** TASK S2: each row's actions (the selected row's Edit, Duplicate, X): [{ id, actions: ['ops-edit', ...] }] (tests). */
   const inspectActions = () => [...body.querySelectorAll('.ops-row')].map((el) => ({ id: el.dataset.id, actions: [...el.querySelectorAll('.ops-act')].map((b) => b.classList[1]) }));

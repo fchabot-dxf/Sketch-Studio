@@ -15,7 +15,7 @@ import { attachStepper } from './number-stepper.js';
 import { parse as parseUnit, unitNumber } from '#core/units.js';
 import { bindHint, setOffReason } from './hint.js'; // TASK 805: a row's label and its tooltip (the cursor tooltip is installed once by main.js)
 import { hintLabel, hintText, choiceId } from './param-hints.js'; // TASK 770: THE table of every row's label and hint
-import { bitOfRecord, bitSummary, recordFieldsOf, customFields, vbitTipWidth } from './tool-table.js'; // TASK 842: the Bit row picks from the user's tool table
+import { bitOfRecord, bitCopyState, bitSummary, recordFieldsOf, customFields, vbitTipWidth } from './tool-table.js'; // TASK 842: the Bit row picks from the user's tool table
 import { isTaperedCutter, pocketScallop } from '#core/cutter-profile.js'; // TASK 842: a tapered bit's shape; TASK 852d: pocketScallop
 
 // Menu order per the Shaper mockup: path types first (on line / guide), then region (inside / pocket / outside).
@@ -345,6 +345,7 @@ export function createCutPanel(hostEl, opts = {}) {
         <button type="button" class="cut-bit-trigger" aria-haspopup="listbox" aria-expanded="false">
           <span class="cut-bit-ic"></span><span class="cut-bit-cur"></span><svg class="cut-caret" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 5l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </button>
+        <div class="cut-bit-changed" hidden><span class="cut-bit-changed-text" data-hint="bitChanged"></span><button type="button" class="cut-bit-update" data-hint="bitUpdate"></button></div><!-- TASK 1085: its copy differs from the bit in My bits -->
         <div class="cut-hint cut-bit-note" role="note" hidden></div>
       </div>
       <div class="cut-row" data-param="toolDia">
@@ -380,7 +381,7 @@ export function createCutPanel(hostEl, opts = {}) {
   const holdModesWrap = $('.cut-hold-modes'), countInput = $('.cut-tab-count'), countPresetsWrap = $('.cut-row[data-row="tabCount"] .cut-presets') /* the Auto button, inside the count box (a row of its own would push the card past a phone's screen) */, tabWidthInput = $('.cut-tab-width'), holdThicknessInput = $('.cut-hold-thickness'); // TASK 742
   const unitEls = card.querySelectorAll('.cut-unit'); // the unit suffix labels — re-labeled to the doc unit (TASK 745: % and \u00b0 are .cut-unit-fixed)
   const clearTrigger = $('.cut-clear-trigger'), clearPop = $('.cut-clear-pop'), clearIc = $('.cut-clear-ic'), clearCur = $('.cut-clear-cur'); // TASK 745
-  const bitTrigger = $('.cut-bit-trigger'), bitPop = $('.cut-bit-pop'), bitIc = $('.cut-bit-ic'), bitCur = $('.cut-bit-cur'), bitNoteEl = $('.cut-bit-note'); // TASK 842 / 852d
+  const bitTrigger = $('.cut-bit-trigger'), bitPop = $('.cut-bit-pop'), bitIc = $('.cut-bit-ic'), bitCur = $('.cut-bit-cur'), bitNoteEl = $('.cut-bit-note'), bitChangedEl = $('.cut-bit-changed'); // TASK 842 / 852d; TASK 1085
   const stepoverInput = $('.cut-stepover'), stepoverLen = $('.cut-stepover-len'), allowanceInput = $('.cut-finish-allowance'), loopInput = $('.cut-loop'), angleInput = $('.cut-raster-angle'), angleUnit = $('.cut-row[data-row="rasterAngle"] .cut-unit-fixed'), anglePresetsWrap = $('.cut-angle-presets');
   const layoutModesWrap = $('.cut-layout-modes'), orderModesWrap = $('.cut-order-modes'), minTerraceInput = $('.cut-min-terrace'); // TASK 792
   minTerraceInput.addEventListener('change', () => { const n = parseUnit(minTerraceInput.value, docUnit()); if (n != null && Number.isFinite(n) && n >= 0) onSetField('minTerraceWidth', n); else renderFields(); });
@@ -640,6 +641,8 @@ export function createCutPanel(hostEl, opts = {}) {
     bitPop.appendChild(edit);
   };
   bitTrigger.addEventListener('click', (e) => { e.stopPropagation(); if (bitPop.hidden) { buildBitPop(); openPop(bitPop, bitTrigger); } else closePops(null); });
+  // TASK 1085 (BUG-730): Update = the bit's copy now (as picking it again in the Bit menu: an edit of the open operation, ONE undo step with its session)
+  $('.cut-bit-update').addEventListener('click', () => { const bit = bitOfRecord(current.record, getBits()); if (bit) onSetFields(recordFieldsOf(bit)); });
 
   // TASK 745: the Clearing dropdown (the card's own popover widget, as the cut type / cutter shape): Freehand | Spiral (TASK 749) | Raster | Morphed spiral, each
   // with its pattern's icon; a choice the target cannot take (the Morphed spiral on a pocket with islands / a neck) stays listed, greyed, with its reason under it
@@ -875,7 +878,10 @@ export function createCutPanel(hostEl, opts = {}) {
     place('bit', hasBit);
     if (hasBit) { const why = picked ? 'Set by the picked bit: pick Custom in Bit to type your own' : true; place('toolDia', why); place('cutterShape', why); }
     bitIc.innerHTML = iconSvg(shape);
-    bitCur.textContent = picked ? `${bitRec.bitName}${bitOfRecord(bitRec, getBits()) ? '' : ' (not in My bits)'}` : hintLabel('bitCustom');
+    // TASK 1085 (BUG-730): the copy against My bits now (tool-table.js bitCopyState): deleted there = "(not in My bits)"; changed there = "Changed in My bits" + Update
+    const copy = picked ? bitCopyState(bitRec, getBits()) : 'custom';
+    bitCur.textContent = picked ? `${bitRec.bitName}${copy === 'gone' ? ' (not in My bits)' : ''}` : hintLabel('bitCustom');
+    bitChangedEl.hidden = copy !== 'changed';
     const u = docUnit();
     let bitNote = '';
     if (hasBit && clearing && clearing !== 'freehand') {

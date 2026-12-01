@@ -572,7 +572,7 @@ export async function mountReviewView({ host, info, getInputs, look: initialLook
     for (const tex of textures.values()) if (tex) tex.dispose();
     renderer.dispose(); renderer.domElement.remove();
   }
-  // inspect(): the look and both materials as applied, the meshes (name, geometry id, which material) and the top mesh's first vertex with
+  // inspect(): (TASK 1084: sim.key names the wood carved: the run and how far its cursor is) the look and both materials as applied, the meshes (name, geometry id, which material) and the top mesh's first vertex with
   // its uv, the camera target / position (read by the tests)
   const inspect = () => {
     const t = group && group.children.find((o) => o.name === 'top');
@@ -588,7 +588,7 @@ export async function mountReviewView({ host, info, getInputs, look: initialLook
       background: '#' + scene.background.getHexString(),
       box: box && { minX: box.minX, maxX: box.maxX, minZ: box.minY, maxZ: box.maxY, y: -box.thickness }, // the board in scene axes (y = its underside)
       grid: gridSpec && { ...gridSpec, shown: gridMesh.visible, y: gridMesh.position.y, minorColor: '#' + gridUniforms.uMinorColor.value.getHexString(), majorColor: '#' + gridUniforms.uMajorColor.value.getHexString() },
-      sim: simOn && sim ? { key: sim.key, last: lastSim, triangles: group ? group.children.filter((o) => o.isMesh).reduce((n, o) => n + o.geometry.index.count / 3, 0) : 0, // TASK 801
+      sim: simOn && sim ? { key: `${sim.key}#${sim.cursor.n}:${sim.cursor.p}`, last: lastSim, triangles: group ? group.children.filter((o) => o.isMesh).reduce((n, o) => n + o.geometry.index.count / 3, 0) : 0, // TASK 801
         cursor: { ...sim.cursor }, degraded: sim.degraded, mode: sim.live ? 'live' : 'settled', grid: { nx: sim.grid.nx, ny: sim.grid.ny, cell: Math.max(sim.grid.dx, sim.grid.dy) }, // TASK 1084
         passes: [...sim.passes.entries()].map(([id, pg]) => ({ op: id, visible: pg.obj.visible, color: '#' + pg.obj.material.color.getHexString(), drawn: countDrawn(pg.mesh) })) } : null, // `drawn`: the pass's visible triangles
     };

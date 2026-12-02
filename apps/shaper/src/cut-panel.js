@@ -149,6 +149,7 @@ export function createCutPanel(hostEl, opts = {}) {
   const onPickBoundary = opts.onPickBoundary || (() => {}); // TASK 810: Roughing's boundary "Pick" (then a click on a closed shape in Prepare); pressed again while picking: cancel
   const getBits = opts.getBits || (() => []); // TASK 842: the user's tool table (tool-table.js loadBits), read each time the Bit menu opens or the card renders
   const onOpenToolTable = opts.onOpenToolTable || (() => {}); // TASK 842: the Bit menu's "Edit tool table..."
+  const keepClear = opts.keepClear || []; // TASK 1100 (BUG-901): the panels beside the card's column that its menus never cover (prepare-stage.js: the Operations sheet)
   hostEl.innerHTML = '';
 
   const card = document.createElement('div');
@@ -486,13 +487,24 @@ export function createCutPanel(hostEl, opts = {}) {
   };
   const closePops = (except) => { for (const p of pops) if (p !== except) p.hidden = true; syncOpenState(); };
   const openPop = (pop, anchor) => { closePops(pop); const row = anchor.closest('.cut-row, .cut-field') || anchor; pop.style.top = (row.getBoundingClientRect().top - card.getBoundingClientRect().top) + 'px'; pop.hidden = false; keepOnScreen(pop); syncOpenState(); };
-  // TASK 770 / 805: a menu taller than the room below its row (the cutter shape row is the last of the card) moves up to end where the card's panel ends (above the phone's
-  // Operations bar), and scrolls when it is taller than the panel; one that fits stays at its row
+  // TASK 770 / 805: a menu taller than the room below its row (the cutter shape row is the last of the card) moves up to end where its room ends, and scrolls when it is
+  // taller than its room; one that fits stays at its row. TASK 1100 (BUG-901): its room is the card's column as laid out (it ends above the phone's Operations bar),
+  // less whatever of keepClear lies across the strip the menu opens in (the phone turned: the folded Operations bar beside the column's top): one above the menu's row
+  // moves the room's top below it, one below the row its bottom above it, the panels' 12 px apart (upright, the column already ends 12 px above the bar); one beside
+  // the row itself, or not across the strip, leaves the room as it was
+  const PANEL_GAP = 12;
   const keepOnScreen = (pop) => {
-    const room = hostEl.getBoundingClientRect();
-    pop.style.maxHeight = `${room.height}px`;
-    const r = pop.getBoundingClientRect(), over = r.bottom - room.bottom;
-    if (over > 0) pop.style.top = `${parseFloat(pop.style.top) - Math.min(over, r.top - room.top)}px`;
+    const col = hostEl.getBoundingClientRect(), at = pop.getBoundingClientRect();
+    let top = col.top, bottom = col.bottom;
+    for (const el of keepClear) {
+      const p = el.getBoundingClientRect();
+      if (!p.width || !p.height || p.right <= at.left || p.left >= at.right) continue;
+      if (p.bottom + PANEL_GAP <= at.top) top = Math.max(top, p.bottom + PANEL_GAP);
+      else if (p.top - PANEL_GAP >= at.top) bottom = Math.min(bottom, p.top - PANEL_GAP);
+    }
+    pop.style.maxHeight = `${bottom - top}px`;
+    const r = pop.getBoundingClientRect(), over = r.bottom - bottom;
+    if (over > 0) pop.style.top = `${parseFloat(pop.style.top) - Math.min(over, r.top - top)}px`;
   };
 
   // ── cut-type dropdown (SP1f) ──

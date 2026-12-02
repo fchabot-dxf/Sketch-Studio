@@ -4452,32 +4452,34 @@ An archive of bugs reported by the owner and bugs found by the advisor or worker
 - **History:** found in task `1080`; fixed in task `1098`.
 
 ### BUG-900
-- **Date / turn:** 2026-12-02 (task `1098`; found, not fixed: the Mesh card's rule, not the operation card's)
+- **Date / turn:** 2026-12-02 (task `1098`; found, not fixed: the Mesh card's rule, not the operation card's); fixed 2026-12-02 (task `1100`)
 - **Reported by:** task `1098`'s measurement (`tests/landscape-card-1098-live.test.js`, the 1280x500 Mesh-open pass, measured only)
 - **App(s) & host:** Shaper, Prepare, a short desktop window (1280x500), an STL open
 - **Report:** with the Mesh card open (as it opens on a wide screen) the operation's card gets 47 px of the column (401..448): its title only; its type field, tabs, rows and OK / Cancel are below the window.
 - **What was wrong:** the open Mesh card (300 px) never gives way on a wide screen.
-- **Cause:** by reading: apps/shaper/index.html `#prepare-panel .stl-card { flex: 0 0 auto }`; only the phone rule (`#view-prepare[data-fold-one="on"] ... .stl-card[data-open="true"] { flex-shrink: 1; min-height: 0 }`, TASK 1080) lets the open Mesh card shrink and scroll its body. Folding the Mesh card (its header) leaves the card 299 px, where task 1098's fix gives its rows room.
-- **Task id(s):** `1098` (found)
-- **Fix merge sha:** open
-- **Guarding test file(s):** none yet
-- **Status:** open
+- **Cause:** by reading: apps/shaper/index.html `#prepare-panel .stl-card { flex: 0 0 auto }`; only the phone rule (`#view-prepare[data-fold-one="on"] ... .stl-card[data-open="true"] { flex-shrink: 1; min-height: 0 }`, TASK 1080) lets the open Mesh card shrink and scroll its body. Folding the Mesh card (its header) leaves the card 299 px, where task 1098's fix gives its rows room. Measured in task `1100` (`tests/landscape-card-1098-live.test.js`, before the fix): the column 89..448 (359 px), the Mesh card 300 + its 12 px margin, the operation card 401..448 (47 px), its action bar at 462.8..496.8, outside it. A plain shrinking Mesh card (both cards sharing the shortfall in flex proportion) would also change 1280 x 800, where the operation card already shrinks its rows (347 px under the 300 px Mesh card).
+- **Fix:** apps/shaper/index.html, TASK 1100 rule after the STL card's: while an operation card is open below it (`.stl-card[data-open="true"]:has(~ .cut-card:not([hidden]):not([data-open="false"]))`) the open Mesh card's `max-height` is `max(115px, 100% - 12px - 344px)`: it gives way first, down to its header and one row (115 px), so it never leaves the operation card less than that card's fixed parts and one row at mouse sizes (344 px), plus its 12 px margin; with room for both (1280 x 800: 659 >= 300 + 12 + 344) nothing changes. The Mesh card's body (`.stl-body`) is its scroll box on every screen (TASK 1080's phone-only rule moved there) and, as the operation card's body (BUG-751), clips nothing that sticks out of its parts (`padding: 12px 3px 0; margin: -12px -3px 0`: the labels' 12 px touch target, a 2 + 1 px focus ring). The phone keeps its own rule (an open Mesh card above a folded operation card shrinks by flex: the two are never open together there). After: 1280 x 500 the Mesh card 89..204 (115 px, its body scrolling, every row reachable), the operation card 216..448 (232 px), its rows reachable. Layout probe (`.evidence/1100/probe-layout.mjs`, every type x tab, Mesh card open and folded): 1280 x 800 28 entries and 390 x 844 15 entries, 0 differing apart from the Mesh body's own box (its padding: 12 px up, 3 px each side); 844 x 390 likewise.
+- **Task id(s):** `1098` (found), `1100` (fixed)
+- **Fix merge sha:** pending (branch `agents/prepare-short-1100`)
+- **Guarding test file(s):** `tests/landscape-card-1098-live.test.js` (1280 x 500 with the Mesh card open: the operation card's checks (inside the view, the action bar inside it, the Bit row's centre on the card in its rows, the bit list at its row, another bit tapped, nothing clipped above / around the cut-type label) and the Mesh card's own: inside the view, its header whole, each of its rows reachable, 6 px above its "up" label is the label and shows its tooltip, its focus ring inside the box that clips it; the Mesh card's checks also at 1280 x 800)
+- **Status:** fixed (task 1100)
 - **Family:** `layout-overlap`
-- **History:** found in task `1098`.
+- **History:** found in task `1098`; fixed in task `1100`.
 
 ### BUG-901
-- **Date / turn:** 2026-12-02 (task `1098`; found, not fixed: the popover's placement, not the card's layout)
+- **Date / turn:** 2026-12-02 (task `1098`; found, not fixed: the popover's placement, not the card's layout); fixed 2026-12-02 (task `1100`)
 - **Reported by:** task `1098`, running tests/prepare-phone-fold-1080-live.test.js's bit-list check on the phone turned (844x390) once the card's rows were reachable
 - **App(s) & host:** Shaper, Prepare, a phone turned (844x390), an STL open
 - **Report:** the Bit row's list opened from the card covers the folded Operations bar while it is open: the list `{"left":376,"top":43,"right":586,"bottom":378}`, the Operations bar `{"left":173,"top":43,"right":461,"bottom":83}` (every row of the list is on top and tappable).
 - **What was wrong:** the list is taller than the room below its row, so it moves up to the column's top, where the folded Operations bar sits left of the column on the phone turned.
-- **Cause:** by reading: apps/shaper/src/cut-panel.js `keepOnScreen` moves a popover up to end at the column's foot and caps it at the column's height; it does not know the Operations bar.
-- **Task id(s):** `1098` (found)
-- **Fix merge sha:** open
-- **Guarding test file(s):** none yet (tests/prepare-phone-fold-1080-live.test.js checks the bit list upright only)
-- **Status:** open
+- **Cause:** apps/shaper/src/cut-panel.js `keepOnScreen` took the card's column (`#prepare-panel`'s rect) as a popover's whole room: it moves a popover up to end at the column's foot and caps it at the column's height, but a popover opens LEFT of the column, in a strip the column's rect does not describe; on the phone turned the folded Operations bar (173..461 x 43..83) lies across that strip at the column's top (43). Upright the column is declared to end 12 px above the bar (`#prepare-panel { bottom: 68px }`), so the bar was never in the room there. Measured in task `1100` (tests/prepare-phone-fold-1080-live.test.js with its landscape bit-list check on, before the fix): the list `{"left":376,"top":43,"right":586,"bottom":378}`.
+- **Fix:** apps/shaper/src/cut-panel.js `keepOnScreen` (the one place every card menu is placed): the room is the column as laid out less whatever of `keepClear` lies across the strip the menu opens in (horizontally overlapping the menu): one above the menu's row moves the room's top below it, one below the row its bottom above it, 12 px apart (the panels' spacing: upright, the column already ends 12 px above the bar, so nothing changes there); one beside the row itself leaves the room as it was. `keepClear` is injected by apps/shaper/src/prepare-stage.js: the Operations sheet (`opsEl`). After, at 844 x 390: the bit list 376..586 x 95..378 (the bar's bottom 83 + 12), its rows scroll inside it. Menu probe (`.evidence/1100/probe-menus.mjs`: the type, bit, cutter-shape, clearing and offset menus of a Roughing, a Pocket and an Outside card, Mesh card open and folded, at 1280 x 800, 1280 x 500, 390 x 844, 360 x 780, 844 x 390, 768 x 1024, 1024 x 768, 700 x 800, 660 x 800): only the 844 x 390 menus that moved up differ (the bit list's top 43 -> 95, the type menu's 90 -> 95).
+- **Task id(s):** `1098` (found), `1100` (fixed)
+- **Fix merge sha:** pending (branch `agents/prepare-short-1100`)
+- **Guarding test file(s):** `tests/prepare-phone-fold-1080-live.test.js` (its bit-list check now also on the phone turned, 844 x 390: inside the viewport, every shown row on top, meeting neither the Operations sheet nor the Mesh card); `tests/landscape-card-1098-live.test.js` (the bit list at its row)
+- **Status:** fixed (task 1100)
 - **Family:** `layout-overlap`
-- **History:** found in task `1098`.
+- **History:** found in task `1098`; fixed in task `1100`.
 
 ### BUG-720
 - **Date / turn:** 2026-11-30 (task `1078`, advisor ruling)
@@ -4740,7 +4742,7 @@ Entries in each family are listed in chronological date order (`MM-DD`, oldest f
 | `export-svg` | BUG-300 (11-27), BUG-301 (11-27), BUG-022 (11-16), BUG-025 (11-16), BUG-034 (11-16), BUG-035 (11-17), BUG-043 (11-18), BUG-049 (11-19), BUG-371 (11-27), BUG-376 (11-27), BUG-401 (11-27), BUG-402 (11-27), BUG-420 (11-27, open), BUG-421 (11-27), BUG-710 (11-30, fixed 1097) |
 | `flaky-test` | BUG-004 (11-15), BUG-011 (11-15), BUG-016 (11-15), BUG-047 (11-19), BUG-052 (11-19), BUG-068 (11-22), BUG-069 (11-23), BUG-087 (11-25), BUG-800 (12-01, fixed) |
 | `fusion-frame` | BUG-024 (11-16), BUG-048 (11-19), BUG-064 (11-21), BUG-071 (11-23), BUG-077 (11-23), BUG-084 (11-25), BUG-085 (11-25), BUG-086 (11-25), BUG-089 (11-25), BUG-173 (11-26) |
-| `layout-overlap` | BUG-006 (11-15), BUG-007 (11-15), BUG-017 (11-15), BUG-019 (11-16), BUG-020 (11-16), BUG-028 (11-16), BUG-030 (11-16), BUG-031 (11-16), BUG-040 (11-18), BUG-041 (11-18), BUG-055 (11-20), BUG-057 (11-20), BUG-070 (11-20), BUG-078 (11-23), BUG-083 (11-24), BUG-224 (11-26), BUG-226 (11-26), BUG-750 (11-30), BUG-751 (11-30), BUG-900 (12-02, open), BUG-901 (12-02, open) |
+| `layout-overlap` | BUG-006 (11-15), BUG-007 (11-15), BUG-017 (11-15), BUG-019 (11-16), BUG-020 (11-16), BUG-028 (11-16), BUG-030 (11-16), BUG-031 (11-16), BUG-040 (11-18), BUG-041 (11-18), BUG-055 (11-20), BUG-057 (11-20), BUG-070 (11-20), BUG-078 (11-23), BUG-083 (11-24), BUG-224 (11-26), BUG-226 (11-26), BUG-750 (11-30), BUG-751 (11-30), BUG-900 (12-02), BUG-901 (12-02) |
 | `notice-wording` | BUG-079 (11-24), BUG-090 (11-25), BUG-114 (11-26), BUG-227 (11-26), BUG-317 (11-27), BUG-693 (11-30) |
 | `snap-not-applied` | BUG-073 (11-23), BUG-075 (11-23), BUG-136 (11-26, open), BUG-137 (11-26), BUG-138 (11-26), BUG-183 (11-26), BUG-193 (11-26), BUG-210 (11-27), BUG-212 (11-27), BUG-213 (11-27), BUG-311 (11-27), BUG-350 (11-27), BUG-352 (11-27), BUG-360 (11-27) |
 | `solver` | BUG-005 (11-15), BUG-008 (11-15), BUG-018 (11-15), BUG-046 (11-18), BUG-059 (11-20), BUG-060 (11-20), BUG-076 (11-23), BUG-091 (11-26), BUG-092 (11-26), BUG-094 (11-26), BUG-095 (11-26), BUG-096 (11-26), BUG-098 (11-26), BUG-099 (11-26), BUG-120 (11-26), BUG-121 (11-26), BUG-122 (11-26), BUG-123 (11-26), BUG-126 (11-26), BUG-134 (11-26), BUG-146 (11-26), BUG-152 (11-26), BUG-154 (11-26), BUG-160 (11-26), BUG-170 (11-26), BUG-171 (11-26), BUG-191 (11-26), BUG-192 (11-26), BUG-195 (11-26), BUG-196 (11-26), BUG-197 (11-26), BUG-198 (11-26), BUG-201 (11-26), BUG-373 (11-27), BUG-375 (11-27), BUG-380 (11-27), BUG-381 (11-27), BUG-383 (11-27), BUG-411 (11-27), BUG-431 (11-27), BUG-433 (11-27), BUG-450 (11-27), BUG-451 (11-27), BUG-440 (11-27, open), BUG-460 (11-27), BUG-461 (11-27), BUG-462 (11-27), BUG-470 (11-28), BUG-471 (11-28), BUG-490 (11-28), BUG-491 (11-28, open), BUG-492 (11-28, open), BUG-611 (11-29), BUG-650 (11-29), BUG-651 (11-29, open) |

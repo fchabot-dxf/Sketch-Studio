@@ -6,8 +6,11 @@
 //  - a row is tappable and its value changes: the Bit trigger tapped opens the bit list (at its row), another bit tapped is the Bit row's value;
 //  - touch: the title's Duplicate, the tabs and the action bar's buttons stay >= 44 px tall;
 //  - nothing that sticks out of the body is clipped by its scroll box: the "cut type" label's touch target above it and its focus ring (overhang below).
-// Viewports: 844 x 390 (the phone turned: the bug), 390 x 844 (upright), desktop 1280 x 800 and a short desktop window 1280 x 500 (its Mesh card folded by the user;
-// with the Mesh card open it is measured only: BUG-900).
+// Viewports: 844 x 390 (the phone turned: the bug), 390 x 844 (upright), desktop 1280 x 800 and a short desktop window 1280 x 500 (its Mesh card folded by the user,
+// and open: TASK 1100, BUG-900).
+// TASK 1100 (BUG-900): where the Mesh (STL) card is open beside the card (a desktop window: 1280 x 800, 1280 x 500), the operation card's checks above hold AND the Mesh
+// card's own content stays reachable: the card inside the view, its header whole, each of its rows (scrolled to, as a finger or the wheel does) with its centre on
+// the Mesh card, in its body's box, nothing over it; what sticks out of its body (the "up" label's touch target above it, its focus ring) is not clipped.
 // A card that fits is unchanged: its note area keeps its three lines (4.2em) wherever the card's natural height fits its column (390 x 844, 1280 x 800).
 // Screenshots (.evidence/1098/): <phase>-<w>x<h>.png as opened, <phase>-<w>x<h>-bitrow.png scrolled to the Bit row (PHASE env: before / after; default after).
 import assert from 'node:assert';
@@ -85,41 +88,67 @@ const openStl = async () => {
 
 // TASK 1098 (advisor review): what sticks out of the card's body is never clipped by its scroll box: the "cut type" label's touch target reaching 12 px up into the
 // gap above it (its ::before, TASK 805) and its focus ring (outline + offset). At rest (the body not scrolled):
-//  - the label focused from the keyboard (:focus-visible): its ring's box (the label grown by outline-width + outline-offset) is inside the body's box (the clip)
-//    and inside the card; a crop of it is saved (<phase>-<tag>-typelabel-focus.png);
+//  - the label focused from the keyboard (:focus-visible): its ring's box (the label grown by outline-width + outline-offset) is inside the body's box (the clip:
+//    TASK 1100, every box between the label and the card that clips, intersected) and inside the card; a crop of it is saved (<phase>-<tag>-typelabel-focus.png);
 //  - elementFromPoint 6 px above the label is the label, and a hover (mouse) / long press (touch) there shows its tooltip (#sk-cursor-tip, the cutType hint).
-const overhang = async (tag, mobile) => {
-  const LBL = '#prepare-panel .cut-field .cut-field-label';
+// TASK 1100: the same checks for the Mesh card's body (its first label, "up": the stlUp hint), where its body is its scroll box: overhang(tag, mobile, MESH_PARTS).
+const CARD_PARTS = { label: '#prepare-panel .cut-field .cut-field-label', body: '#prepare-panel .cut-body', card: '#prepare-panel .cut-card', hint: 'cutType', shot: 'typelabel' };
+const MESH_PARTS = { label: '#prepare-panel .stl-row[data-row="stlUp"] .cut-field-label', body: '#prepare-panel .stl-body', card: '#prepare-panel .stl-card', hint: 'stlUp', shot: 'meshlabel' };
+const overhang = async (tag, mobile, { label: LBL, body: BODY, card: CARD, hint: HINT, shot: SHOT } = CARD_PARTS) => {
   const bad = []; // every check is made (a before run shows each): asserted together at the end
   const check = (ok, msg) => { if (!ok) bad.push(msg); };
   const ring = await evalJs(`(() => { const e = document.querySelector(${JSON.stringify(LBL)}); e.focus({ focusVisible: true }); const cs = getComputedStyle(e), g = parseFloat(cs.outlineWidth) + parseFloat(cs.outlineOffset), r = e.getBoundingClientRect();
     const R = (q) => { const b = document.querySelector(q).getBoundingClientRect(); return { left: b.left, top: b.top, right: b.right, bottom: b.bottom }; };
-    return { focusVisible: e.matches(':focus-visible'), grow: g, ring: { left: r.left - g, top: r.top - g, right: r.right + g, bottom: r.bottom + g }, body: R('#prepare-panel .cut-body'), card: R('#prepare-panel .cut-card') }; })()`);
+    // the clip: every box between the label and the card that clips its overflow (the body's scroll box), intersected (TASK 1100: none = nothing clips)
+    const card = document.querySelector(${JSON.stringify(CARD)}), clip = { left: -1e9, top: -1e9, right: 1e9, bottom: 1e9 };
+    for (let a = e.parentElement; a && a !== card; a = a.parentElement) { const s = getComputedStyle(a); if (s.overflowX === 'visible' && s.overflowY === 'visible') continue; const b = a.getBoundingClientRect();
+      clip.left = Math.max(clip.left, b.left); clip.top = Math.max(clip.top, b.top); clip.right = Math.min(clip.right, b.right); clip.bottom = Math.min(clip.bottom, b.bottom); }
+    return { focusVisible: e.matches(':focus-visible'), grow: g, ring: { left: r.left - g, top: r.top - g, right: r.right + g, bottom: r.bottom + g }, body: R(${JSON.stringify(BODY)}), clip, card: R(${JSON.stringify(CARD)}) }; })()`);
   console.log(`${tag} the focused label's ring: ${JSON.stringify(ring)}`);
   const clip = { x: Math.max(0, ring.ring.left - 12), y: Math.max(0, ring.ring.top - 12), width: ring.ring.right - ring.ring.left + 24, height: ring.ring.bottom - ring.ring.top + 24, scale: 3 };
   const { data } = await send('Page.captureScreenshot', { format: 'png', clip });
-  fs.writeFileSync(path.join(EVID, `${PHASE}-${tag}-typelabel-focus.png`), Buffer.from(data, 'base64'));
+  fs.writeFileSync(path.join(EVID, `${PHASE}-${tag}-${SHOT}-focus.png`), Buffer.from(data, 'base64'));
   await evalJs(`document.activeElement && document.activeElement.blur()`);
   check(ring.focusVisible && ring.grow > 0, `${tag}: the label shows its focus ring: ${JSON.stringify(ring)}`);
-  check(inside(ring.ring, ring.body) && inside(ring.ring, ring.card), `${tag}: the focus ring is whole: inside the body's box (its clip) and the card: ${JSON.stringify(ring)}`);
+  check(inside(ring.ring, ring.clip) && inside(ring.ring, ring.card), `${tag}: the focus ring is whole: inside the box that clips it (the body's scroll box) and the card: ${JSON.stringify(ring)}`);
   const pt = await evalJs(`(() => { const e = document.querySelector(${JSON.stringify(LBL)}), r = e.getBoundingClientRect(); const x = Math.round(r.left + Math.min(r.width / 2, 40)), y = Math.round(r.top - 6);
-    const hit = document.elementFromPoint(x, y); return { x, y, onLabel: !!hit && (hit === e || e.contains(hit)), hit: hit ? hit.tagName + '.' + hit.className : null, bodyScroll: document.querySelector('#prepare-panel .cut-body').scrollTop }; })()`);
-  console.log(`${tag} 6 px above the cut-type label: ${JSON.stringify(pt)}`);
-  check(pt.onLabel, `${tag}: 6 px above the "cut type" label is its touch target (its ::before): ${JSON.stringify(pt)}`);
+    const hit = document.elementFromPoint(x, y); return { x, y, onLabel: !!hit && (hit === e || e.contains(hit)), hit: hit ? hit.tagName + '.' + hit.className : null, bodyScroll: document.querySelector(${JSON.stringify(BODY)}).scrollTop }; })()`);
+  console.log(`${tag} 6 px above the ${HINT} label: ${JSON.stringify(pt)}`);
+  check(pt.onLabel, `${tag}: 6 px above the ${HINT} label is its touch target (its ::before): ${JSON.stringify(pt)}`);
   if (mobile) await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: pt.x, y: pt.y, id: 0, radiusX: 1, radiusY: 1, force: 1 }] });
   else { await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: pt.x - 2, y: pt.y - 2, button: 'none', buttons: 0 }); await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: pt.x, y: pt.y, button: 'none', buttons: 0 }); }
   await sleep(700); // the declared 400 ms hover delay / 450 ms long press, with room
   const tip = await evalJs(`(() => { const b = document.getElementById('sk-cursor-tip'); return b && !b.hidden ? b.textContent : null; })()`);
-  const want = await evalJs(`import('/apps/shaper/src/param-hints.js').then((m) => m.hintText('cutType'))`);
+  const want = await evalJs(`import('/apps/shaper/src/param-hints.js').then((m) => m.hintText(${JSON.stringify(HINT)}))`);
   if (mobile) { await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await sleep(60); } // the finger lifts (a long-pressed tooltip stays until the next tap: the Bit row's below; Esc would cancel the operation)
   else await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 3, y: 3, button: 'none', buttons: 0 });
   await sleep(150);
   console.log(`${tag} its tooltip: ${JSON.stringify(tip)}`);
-  check(tip === want, `${tag}: the ${mobile ? 'long press' : 'hover'} 6 px above the "cut type" label shows its tooltip: ${JSON.stringify(tip)}`);
+  check(tip === want, `${tag}: the ${mobile ? 'long press' : 'hover'} 6 px above the ${HINT} label shows its tooltip: ${JSON.stringify(tip)}`);
   assert.deepStrictEqual(bad, [], `${tag}: what sticks out of the card's body is not clipped`);
 };
 
-const checkCard = async ({ w, h, mobile, foldMesh = false, measureOnly = false }) => {
+// TASK 1100 (BUG-900): the open Mesh card beside the operation card: inside the view, its header whole, each row reachable (scrolled to: block 'nearest', as a finger or
+// the wheel does; its centre on the Mesh card, in its body's box, nothing over it), what sticks out of its body not clipped; then its body back at its top
+const meshCheck = async (tag, mobile) => {
+  const m = await evalJs(`(() => { const R = (e) => { const r = e.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, h: r.height }; };
+    const P = document.querySelector('#prepare-panel'), stl = P.querySelector('.stl-card'), body = P.querySelector('.stl-body'), rows = [];
+    for (const row of P.querySelectorAll('.stl-row')) {
+      row.scrollIntoView({ block: 'nearest' });
+      const r = row.getBoundingClientRect(), b = body.getBoundingClientRect(), c = stl.getBoundingClientRect(), x = r.left + Math.min(r.width / 2, 40), y = r.top + r.height / 2, hit = document.elementFromPoint(x, y);
+      rows.push({ row: row.dataset.row, y, onTop: !!hit && row.contains(hit), inBody: y > b.top && y < b.bottom, inCard: y > c.top && y < c.bottom, hit: hit ? hit.tagName + '.' + hit.className : null });
+    }
+    body.scrollTop = 0;
+    return { view: R(document.getElementById('view-prepare')), stl: R(stl), head: R(P.querySelector('.stl-head-row')), body: R(body), rows }; })()`);
+  console.log(`${tag} the Mesh card: ${JSON.stringify(m)}`);
+  assert.ok(inside(m.stl, m.view), `${tag}: the Mesh card is inside the Prepare view: ${JSON.stringify(m.stl)}`);
+  assert.ok(inside(m.head, m.stl), `${tag}: the Mesh card's header is whole: ${JSON.stringify(m.head)} in ${JSON.stringify(m.stl)}`);
+  for (const r of m.rows) assert.ok(r.onTop && r.inBody && r.inCard, `${tag}: the Mesh card's row ${r.row} is reachable (its centre on the card, in its body): ${JSON.stringify(r)}`);
+  await sleep(100);
+  await overhang(`${tag}-mesh`, mobile, MESH_PARTS);
+};
+
+const checkCard = async ({ w, h, mobile, foldMesh = false }) => {
   const tag = `${w}x${h}${foldMesh ? '-meshfolded' : ''}`, land = mobile && w > h;
   await resetBufferLive(cdp);
   touch = mobile;
@@ -140,7 +169,8 @@ const checkCard = async ({ w, h, mobile, foldMesh = false, measureOnly = false }
   const L = await layout();
   console.log(`${tag} layout: ${JSON.stringify(L)}`);
   await shot(`${PHASE}-${tag}.png`);
-  if (measureOnly) return L; // measured and shown only (see the viewport list)
+  // TASK 1100: where the Mesh card is open beside the card (a desktop window), its own content stays reachable
+  if (await evalJs(`document.querySelector('#prepare-panel .stl-card').dataset.open === 'true'`)) await meshCheck(tag, mobile);
   // the card is inside the view, its action bar inside the card
   assert.ok(L.card && inside(L.card, L.view), `${tag}: the card is inside the Prepare view: ${JSON.stringify(L.card)} in ${JSON.stringify(L.view)}`);
   assert.ok(L.actions && inside(L.actions, L.card), `${tag}: the action bar is inside the card: ${JSON.stringify(L.actions)} in ${JSON.stringify(L.card)}`);
@@ -181,9 +211,9 @@ const checkCard = async ({ w, h, mobile, foldMesh = false, measureOnly = false }
 try {
   await navigate(`http://127.0.0.1:${port}/apps/shaper/index.html`, 15000); await waitForApp('design-canvas');
   const failed = [];
-  // 1280 x 500 with the Mesh card OPEN: measured only: the open Mesh card (300 px, it never gives way on a wide screen) leaves the operation's card ~47 px, its title
-  // only, before and after this task (BUG-900: the Mesh card's rule, not the card's); the same window with the Mesh card folded is the card's own short case
-  for (const vp of [{ w: 844, h: 390, mobile: true }, { w: 390, h: 844, mobile: true }, { w: 1280, h: 800, mobile: false }, { w: 1280, h: 500, mobile: false, foldMesh: true }, { w: 1280, h: 500, mobile: false, measureOnly: true }]) {
+  // 1280 x 500 with the Mesh card OPEN (TASK 1100, BUG-900: before, the open Mesh card (300 px, it never gave way on a wide screen) left the operation's card ~47 px,
+  // its title only); the same window with the Mesh card folded is the card's own short case (TASK 1098)
+  for (const vp of [{ w: 844, h: 390, mobile: true }, { w: 390, h: 844, mobile: true }, { w: 1280, h: 800, mobile: false }, { w: 1280, h: 500, mobile: false, foldMesh: true }, { w: 1280, h: 500, mobile: false }]) {
     try { await checkCard(vp); } catch (e) { failed.push(`${vp.w}x${vp.h}: ${e.message}`); console.log(`FAIL ${vp.w}x${vp.h}: ${e.message}`); }
   }
   assert.deepStrictEqual(failed, [], 'every viewport');

@@ -487,11 +487,21 @@
     #prepare-panel .stl-card { position: relative; pointer-events: auto; box-sizing: border-box; flex: 0 0 auto; margin-bottom: 12px; background: var(--sk-prep-card-bg); border-radius: 14px; padding: 4px 14px 14px; color: var(--sk-prep-chip-text); font: 15px 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', sans-serif; box-shadow: 0 8px 28px rgba(0,0,0,0.5); display: flex; flex-direction: column; gap: 6px; }
     #prepare-panel .stl-card[hidden], .stl-body[hidden] { display: none; }
     #prepare-panel .stl-card[data-open="false"] { padding-bottom: 4px; }
+    /* TASK 1100 (BUG-900): the open Mesh card and the open operation card in a column too short for both (a short window: 1280 x 500): the Mesh card gives way first,
+       down to its header and one row (115 px: padding 4 + header 40 + gap 6 + one row 51, a label and a 30 px preset line + padding 14), its body scrolling, so it
+       never leaves the operation card less than that card's fixed parts and one row at mouse sizes (344 px: padding 32, title 34, type field 55, tabs 28, one row 55,
+       the note area 46, the action bar 34, five 12 px gaps) plus its own 12 px margin. A column with room for both (1280 x 800: 659 px, 300 + 12 + 344 = 656) is laid
+       out as before; below 115 px for the Mesh card the operation card scrolls under its title (TASK 1098). On a phone the two are never open together (TASK 1080:
+       the folded card's rule below) */
+    #prepare-panel .stl-card[data-open="true"]:has(~ .cut-card:not([hidden]):not([data-open="false"])) { max-height: max(115px, 100% - 12px - 344px); }
     .stl-head-row { display: flex; align-items: center; gap: 4px; }
     .stl-head { all: unset; box-sizing: border-box; flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 8px; height: 40px; cursor: pointer; font-size: 14px; font-weight: 600; }
     .stl-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 400; color: var(--sk-prep-unit); }
     .stl-format { flex: 0 0 auto; font-size: 11px; font-weight: 600; letter-spacing: 0.02em; color: var(--sk-prep-unit); border: 1px solid currentColor; border-radius: 4px; padding: 0 4px; line-height: 16px; } /* TASK 897: the source's format (STL / OBJ / 3MF) */
-    .stl-body { display: flex; flex-direction: column; gap: 10px; }
+    /* TASK 1100: the Mesh card's body is its scroll box (TASK 1080's phone rule, now on every screen: it scrolls only while its card is shorter than it, above);
+       as the operation card's body (TASK 1098) it clips nothing that sticks out of its parts: room for the labels' 12 px touch target above them
+       (.cut-field-label::before) and a 2 + 1 px focus ring (padding) and the matching negative margin, every part's box where it was */
+    .stl-body { display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; padding: 12px 3px 0; margin: -12px -3px 0; }
     .stl-row { display: flex; flex-direction: column; } /* laid out as the cut card's .cut-row (its own class: the cut card's rows stay the cut card's) */
     .stl-card .cut-presets { margin-top: 0; }
     .stl-card .stl-ups { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -557,8 +567,7 @@
     /* and in a column too short for both (a phone turned), the OPEN one of the two cards gives way: a folded card keeps its title's height, the open Mesh card scrolls its rows
        (the open operation card already scrolls its own: TASK 742) */
     #view-prepare[data-fold-one="on"] #prepare-panel .cut-card[data-open="false"] { flex-shrink: 0; }
-    #view-prepare[data-fold-one="on"] #prepare-panel .stl-card[data-open="true"] { flex-shrink: 1; min-height: 0; }
-    #view-prepare[data-fold-one="on"] #prepare-panel .stl-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+    #view-prepare[data-fold-one="on"] #prepare-panel .stl-card[data-open="true"] { flex-shrink: 1; min-height: 0; } /* its body scrolls: TASK 1100, .stl-body */
     .cut-op-headrow[hidden], .cut-geo[hidden] { display: none; }
     .cut-geo { display: flex; flex-direction: column; }
     .cut-op-dup { all: unset; box-sizing: border-box; height: 30px; display: flex; align-items: center; justify-content: center; padding: 0 8px; border-radius: 6px; font-size: 12px; white-space: nowrap; color: var(--sk-prep-chip-text); cursor: pointer; background: var(--sk-prep-field-bg); }

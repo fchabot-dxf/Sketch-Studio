@@ -168,7 +168,10 @@ const smallInputs = { stock: { thickness: T, width: 40, height: 30 }, bounds: { 
 const sItems = [item('s1', 'op-1', 'online', 2, END, line([[5, 5], [35, 5]])), item('s2', 'op-2', 'online', 3, END, line([[5, 15], [35, 15]])), item('s3', 'op-3', 'online', 4, END, line([[5, 25], [35, 25]]))];
 let sigN = 1, hold = null;
 const sent = [];
-const bridge = { canSend: () => true, send: (action, payload) => { sent.push({ action, payload }); const promise = hold ? new Promise((r) => { hold.push(r); }) : Promise.resolve(); return { ok: true, promise }; } };
+// TASK 1094: these fakes are an add-in WITHOUT the mesh form (SA-44's): it answers show_machined_mesh_begin `Unknown action` (the bridge's returnData), so the
+// sender sends the grid form (tests/fusion-part-mesh-1094-node.test.js: the mesh form and this fallback)
+const older = (action) => (action.startsWith('show_machined_mesh') ? { ok: true, promise: Promise.resolve(JSON.stringify({ action: 'error', message: `Unknown action: '${action}'`, receivedAction: action })) } : null);
+const bridge = { canSend: () => true, send: (action, payload) => { const o = older(action); if (o) return o; sent.push({ action, payload }); const promise = hold ? new Promise((r) => { hold.push(r); }) : Promise.resolve(); return { ok: true, promise }; } };
 const clock = fakeClock();
 const sync = createFusionPartSync({ bridge, ready: async () => {}, inputs: () => ({ ...smallInputs, items: sItems, board: { thickness: T }, frame: FRAME, detail: 0.5 }), sig: () => `sig${sigN}`, timers: clock });
 const actions = () => sent.map((m) => m.action);
@@ -228,7 +231,7 @@ eq(actions(), ['hide_machined_part', 'show_machined_part'], 'on again: the part 
 // a large part goes in pieces through the sender, each awaited before the next
 const sentBig = [];
 let pending = null;
-const slowBridge = { canSend: () => true, send: (action, payload) => { sentBig.push(action); const promise = new Promise((r) => { pending = r; }); return { ok: true, promise }; } };
+const slowBridge = { canSend: () => true, send: (action, payload) => { const o = older(action); if (o) return o; sentBig.push(action); const promise = new Promise((r) => { pending = r; }); return { ok: true, promise }; } };
 const clock2 = fakeClock();
 const bigSync = createFusionPartSync({ bridge: slowBridge, ready: async () => {}, inputs: () => ({ stock: STOCK, bounds: BOUNDS, items: ITEMS, board: { thickness: T }, frame: FRAME, detail: 0.2 }), sig: () => 'big', timers: clock2 });
 bigSync.setOn(true); await clock2.advance(0);

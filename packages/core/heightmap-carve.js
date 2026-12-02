@@ -275,18 +275,17 @@ function windowPieces(e, piece, out) {
   return out;
 }
 const WIN = [];
-// the distance from (x, y) to the travel of point k's cut (its window: windowPieces), with its nearest travel point in `foot` ([fx, fy, d]) when given
-function distOf(g, k, x, y, foot = null) {
+// the distance from (x, y) to the travel of point k's cut (its window: windowPieces)
+function distOf(g, k, x, y) {
   const e = g.sources[g.own[k]], M = e.src.moves;
-  let best = Infinity, fx = 0, fy = 0;
+  let best = Infinity;
   for (const q of windowPieces(e, g.ownPiece[k], WIN)) {
     const ax = M[4 * q], ay = M[4 * q + 1], vx = M[4 * q + 2] - ax, vy = M[4 * q + 3] - ay, L2 = vx * vx + vy * vy;
     let t = L2 > 1e-18 ? ((x - ax) * vx + (y - ay) * vy) / L2 : 0;
     if (t < 0) t = 0; else if (t > 1) t = 1;
-    const px = ax + t * vx, py = ay + t * vy, d = Math.hypot(x - px, y - py);
-    if (d < best) { best = d; fx = px; fy = py; }
+    const d = Math.hypot(x - ax - t * vx, y - ay - t * vy);
+    if (d < best) best = d;
   }
-  if (foot) { foot[0] = fx; foot[1] = fy; foot[2] = best; }
   return best;
 }
 // does point k's cut reach (x, y)? (its own piece first: most points are well inside it)
@@ -389,18 +388,6 @@ function oneSurface(g, ka, kb) {
   if (Math.abs(pa - pb) <= RIM.window && (!src.pathOf || src.pathOf[pa] === src.pathOf[pb])) return true; // (both carved: they own points)
   return windowPieces(g.sources[sa], pa, WIN).includes(pb);
 }
-const FOOT = [0, 0, 0];
-/** TASK 1095: the exact surface normal (z up, unit [nx, ny, nz]) at (x, y) of the cut that made point k (a flat floor, the top: straight up). */
-export function rimNormal(g, k, x, y) {
-  if (g.flat[k] || g.own[k] < 0 || !g.sources[g.own[k]].surf) return [0, 0, 1];
-  const e = g.sources[g.own[k]];
-  if (!(distOf(g, k, x, y, FOOT) <= e.surf.reach) || !(FOOT[2] > 1e-9)) return [0, 0, 1];
-  const d = Math.min(FOOT[2], e.surf.reach), h = 1e-5, a = Math.max(0, d - h), b = Math.min(e.surf.reach, d + h);
-  const slope = (e.surf.heightAt(b) - e.surf.heightAt(a)) / (b - a);
-  const gx = (slope * (x - FOOT[0])) / FOOT[2], gy = (slope * (y - FOOT[1])) / FOOT[2], L = Math.hypot(gx, gy, 1);
-  return [-gx / L, -gy / L, 1 / L];
-}
-
 /**
  * TASK 1095: the rim rule over a carved grid: createRimRule(g) -> { edge(ka, kb), cell(i, j, isoOn), same(ka, kb) }.
  *   edge(ka, kb) (ka < kb, neighbours): null, or the crossing { t (from ka), x, y, za (ka's side's height), zb (kb's side's), wall (za != zb) }: on an edge with a

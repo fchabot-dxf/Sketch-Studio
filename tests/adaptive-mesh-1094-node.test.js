@@ -10,9 +10,10 @@
 //     crisp cells (quadClass 2) as the settled rule.
 //  4. NORMALS: unit; a flat floor's straight up; each corner's normal within the crease angle of its face's; a wall's top edge split (two normals there).
 //  5. the settled rule is ONE declaration: relief-model imports quadClass / isoFromHigh from heightmap-carve (no copy).
+// TASK 1095: the grid's heights the mesh is checked against are the exact carve it draws (heightmap-carve meshZ), no longer the smooth field.
 import assert from 'node:assert';
 import fs from 'node:fs';
-import { createCarveGrid, carvePath, fillRings, bitSurface, settledZ, quadClass } from '#core/heightmap-carve.js';
+import { createCarveGrid, carvePath, fillRings, bitSurface, meshZ, quadClass } from '#core/heightmap-carve.js';
 import { ADAPTIVE_MESH, rtinTriangles, partMesh } from '#core/adaptive-mesh.js';
 import { settledMeshes, meshArea } from '#core/relief-model.js';
 
@@ -30,7 +31,7 @@ function job() {
   carvePath(g, [{ x: -1, y: 12.9 }, { x: 21, y: 12.2 }], false, 6, em); // through, along the board's edge
   return g;
 }
-const zOf = (g) => Float64Array.from({ length: g.nx * g.ny }, (_, k) => Math.max(-g.T, settledZ(g, k)));
+const zOf = (g) => Float64Array.from({ length: g.nx * g.ny }, (_, k) => Math.max(-g.T, meshZ(g, k))); // TASK 1095: the meshes draw the exact carve (meshZ)
 
 // ── 1. the RTIN ──
 {

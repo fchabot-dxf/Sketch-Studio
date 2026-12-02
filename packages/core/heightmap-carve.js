@@ -18,6 +18,10 @@
 // carves a path in pieces as it plays) or in another order ends deeper. Here it blends toward the board's TOP (c x cutZ): every write is a plain minimum, so the
 // wood does not depend on the order or the pieces: the simulation's end state IS the finished part, point for point. Never deeper than the true bit: c x cutZ >=
 // cutZ, and past the bit's reach cutZ is its widest point's height, never below the bit anywhere inside the point's cell.
+// TASK 1095 (BUG-860, the slope sawtooth): each point also records WHICH cut made its crisp floor (`own`: its source, `ownPiece`: the piece of that source's
+// travel; -1 the seed: the uncut board), so the meshes can draw a sloped bit's RIM exactly (rimRule below): where two different surfaces meet on a cell's edge
+// (a ball's flank and the board's top or a floor, two passes' cusp, a shank wall) is SOLVED on that edge from the two cuts' exact profiles, not read off the
+// samples. The crisp floor `hc` is the exact carve at every point (a cut writes it only where its bit truly covers the point: d <= reach), so the meshes draw `hc`.
 // ARCS: the travel (#core deriveCutTravel, the paths the timeline plays) is the derivation's polylines; each segment is carved exactly (its distance), so the wood
 // follows those chords exactly; how far a chord stands from the drawn arc is the derivation's sampling (loop polygons), not this grid's.
 
@@ -68,24 +72,27 @@ export function gridPoints(W, H, res = CARVE_GRID) {
 /**
  * createCarveGrid({ minX, minY, maxX, maxY, thickness, inBoard, resolution }) -> the uncut grid over that rectangle (base mm). `inBoard(x, y)` (optional): false where
  * there is no board (a Stock loop's outside / its holes): those points start at -T. `resolution` (gridPoints): CARVE_GRID (the web's) unless given (TASK 1092: the
- * Fusion part's). { nx, ny, dx, dy, x0, y0, T, h, hc, cov, flat, idx(i, j), dirty: null }.
+ * Fusion part's). { nx, ny, dx, dy, x0, y0, T, h, hc, cov, flat, own, ownPiece, sources, sourceOf, idx(i, j), dirty: null } (TASK 1095: own / ownPiece / sources:
+ * carveSource).
  */
 export function createCarveGrid({ minX, minY, maxX, maxY, thickness, inBoard = null, resolution = CARVE_GRID }) {
   const W = Math.max(1e-3, maxX - minX), H = Math.max(1e-3, maxY - minY), T = Number(thickness);
   const { nx, ny, dx, dy, ox, oy } = gridPoints(W, H, resolution);
   const n = nx * ny;
-  const g = { nx, ny, dx, dy, x0: minX + ox, y0: minY + oy, T, h: new Float64Array(n), hc: new Float64Array(n), cov: new Float64Array(n), flat: new Uint8Array(n).fill(1), dirty: null, idx: (i, j) => j * nx + i };
+  const g = { nx, ny, dx, dy, x0: minX + ox, y0: minY + oy, T, h: new Float64Array(n), hc: new Float64Array(n), cov: new Float64Array(n), flat: new Uint8Array(n).fill(1),
+    own: new Int32Array(n).fill(-1), ownPiece: new Int32Array(n), sources: [], sourceOf: new Map(), dirty: null, idx: (i, j) => j * nx + i };
   if (inBoard) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) if (!inBoard(g.x0 + i * g.dx, g.y0 + j * g.dy)) { const k = j * nx + i; g.h[k] = g.hc[k] = -T; g.cov[k] = 1; }
   g.seed = { h: g.h.slice(), hc: g.hc.slice(), cov: g.cov.slice() };
   return g;
 }
 /** TASK 1092: a point's SETTLED height (the finished part's surface): its crisp floor where a flat part of a bit (or the top, a fill) made it, else the smooth field.
- *  Declared once: the settled mesh (#core relief-model createSettledBuilder) and the Fusion part (apps/shaper/src/fusion-part.js) read it. */
+ *  Declared once: the Fusion part's GRID form (apps/shaper/src/fusion-part.js machinedPartFields: the add-in draws the grid by its own rule) reads it. TASK 1095:
+ *  the meshes (#core relief-model createSettledBuilder, #core adaptive-mesh partMesh) draw meshZ (the exact carve) and the rim rule instead. */
 export const settledZ = (g, k) => (g.flat[k] ? g.hc[k] : g.h[k]);
 /** Two crisp floors this close (mm) are one level (the settled rule's). */
 export const LEVEL_EPS = 1e-6;
 /**
- * TASK 1094: THE SETTLED RULE's class of the quad (i, j) (points (i, j) .. (i + 1, j + 1)) of `z` (each point's settledZ): 0 open (all four through), 1 one
+ * TASK 1094: THE SETTLED RULE's class of the quad (i, j) (points (i, j) .. (i + 1, j + 1)) of `z` (each point's height: TASK 1095 meshZ): 0 open (all four through), 1 one
  * floor (four flat points on one level), 2 two floors (four flat points on two levels: marching squares, a crisp wall between), 3 smooth (the displaced grid).
  * Declared once: #core relief-model createSettledBuilder (the web's settled mesh) and #core adaptive-mesh (the Fusion part's mesh) read it.
  */
@@ -106,7 +113,7 @@ export function isoFromHigh(g, low, len) {
 }
 /** Back to the uncut board (its seed); all of it dirty. */
 export function resetCarveGrid(g) {
-  g.h.set(g.seed.h); g.hc.set(g.seed.hc); g.cov.set(g.seed.cov); g.flat.fill(1);
+  g.h.set(g.seed.h); g.hc.set(g.seed.hc); g.cov.set(g.seed.cov); g.flat.fill(1); g.own.fill(-1); g.sources.length = 0; g.sourceOf.clear();
   g.dirty = { i0: 0, i1: g.nx - 1, j0: 0, j1: g.ny - 1 };
 }
 /** The dirty rectangle (points, inclusive) the meshes have taken: cleared. */
@@ -117,8 +124,9 @@ function grow(g, i, j) {
   else { if (i < r.i0) r.i0 = i; if (i > r.i1) r.i1 = i; if (j < r.j0) r.j0 = j; if (j > r.j1) r.j1 = j; }
 }
 
-// THE ONE WRITE (DDCS lowerCell): point k toward the cut cutZ (<= 0, never below the bottom) with coverage c; `isFlat`: the bit's flat part made it. True if it changed.
-function lower(g, k, cutZ, c, isFlat) {
+// THE ONE WRITE (DDCS lowerCell): point k toward the cut cutZ (<= 0, never below the bottom) with coverage c; `isFlat`: the bit's flat part made it; `sid` /
+// `piece`: the source (carveSource) and piece that cut it (TASK 1095: recorded with the crisp floor it makes). True if it changed.
+function lower(g, k, cutZ, c, isFlat, sid, piece) {
   if (!(c > 0) || !(cutZ < 0)) return false;
   if (cutZ < -g.T) cutZ = -g.T;
   let changed = false;
@@ -126,7 +134,7 @@ function lower(g, k, cutZ, c, isFlat) {
   if (s < g.h[k]) { g.h[k] = s; changed = true; }
   if (c >= 0.5) {
     const hc = g.hc[k];
-    if (cutZ < hc - EPS) { g.hc[k] = cutZ; g.cov[k] = c; g.flat[k] = isFlat ? 1 : 0; changed = true; }
+    if (cutZ < hc - EPS) { g.hc[k] = cutZ; g.cov[k] = c; g.flat[k] = isFlat ? 1 : 0; g.own[k] = sid; g.ownPiece[k] = piece; changed = true; }
     else if (cutZ <= hc + EPS) { // the same floor again: the largest coverage, flat if any cut made it flat (both independent of the order)
       if (c > g.cov[k]) { g.cov[k] = c; changed = true; }
       if (isFlat && !g.flat[k]) { g.flat[k] = 1; changed = true; }
@@ -136,11 +144,32 @@ function lower(g, k, cutZ, c, isFlat) {
 }
 
 /**
- * Carve the bit along the segment (ax, ay) -> (bx, by) with its tip `depth` mm below the top (> 0), `surf` = #core cutterSurface(bit). True if any point changed.
- * Only the rows the capsule crosses, and in each row only the span within reach of the segment, are visited.
+ * TASK 1095: the SOURCE of a carve: a travel's pieces (a plan of #core relief-model: { moves (Float64Array, [ax, ay, bx, by] per piece), pathOf? (Int32Array: each
+ * piece's path; none: one path), paths? (Int32Array [start, end, closed] per path; none: one open path over all the pieces) }) cut at `depth` with `surf`, or a
+ * FILL's rings (`surf` null: a flat floor at `depth`). Registered once per grid (a plan carved again at the same depth is the same source) -> its index in g.sources:
+ * { src, depth, surf, lo, hi (the pieces carved so far: a simulation carves a path in order) }.
  */
-export function carveSegment(g, ax, ay, bx, by, depth, surf) {
+export function carveSource(g, src, depth, surf) {
+  let ids = g.sourceOf.get(src);
+  if (!ids) g.sourceOf.set(src, ids = []);
+  for (const id of ids) { const e = g.sources[id]; if (e.depth === depth && e.surf === surf) return id; }
+  const id = g.sources.length;
+  g.sources.push({ src, depth, surf, lo: Infinity, hi: -Infinity });
+  ids.push(id);
+  return id;
+}
+
+/**
+ * Carve the bit along the segment (ax, ay) -> (bx, by) with its tip `depth` mm below the top (> 0), `surf` = #core cutterSurface(bit). True if any point changed.
+ * Only the rows the capsule crosses, and in each row only the span within reach of the segment, are visited. `sid` / `piece` (TASK 1095): the segment is piece
+ * `piece` of source `sid` (carveSource); none: a source of its own.
+ */
+export function carveSegment(g, ax, ay, bx, by, depth, surf, sid = -1, piece = 0) {
   if (!surf || !(depth > 0)) return false;
+  if (sid < 0) { sid = carveSource(g, { moves: Float64Array.of(ax, ay, bx, by) }, depth, surf); piece = 0; }
+  const e = g.sources[sid];
+  if (piece < e.lo) e.lo = piece;
+  if (piece > e.hi) e.hi = piece;
   const cell = Math.max(g.dx, g.dy), R = surf.reach, band = R + cell / 2, flatTo = surf.flatTo;
   const vx = bx - ax, vy = by - ay, L2 = vx * vx + vy * vy;
   const j0 = Math.max(0, Math.floor((Math.min(ay, by) - band - g.y0) / g.dy)), j1 = Math.min(g.ny - 1, Math.ceil((Math.max(ay, by) + band - g.y0) / g.dy));
@@ -162,19 +191,22 @@ export function carveSegment(g, ax, ay, bx, by, depth, surf) {
       const c = Math.min(1, Math.max(0, 0.5 + (R - d) / cell));
       const cutZ = -depth + surf.heightAt(d < R ? d : R);
       const k = j * g.nx + i;
-      if (lower(g, k, cutZ, c, d <= flatTo)) { changed = true; grow(g, i, j); }
+      if (lower(g, k, cutZ, c, d <= flatTo, sid, piece)) { changed = true; grow(g, i, j); }
     }
   }
   return changed;
 }
 
-/** Carve a path (points [{ x, y }], closed: back to its first point) segment by segment. True if any point changed. */
+/** Carve a path (points [{ x, y }], closed: back to its first point) segment by segment (one source: TASK 1095). True if any point changed. */
 export function carvePath(g, pts, closed, depth, surf) {
-  let changed = false;
   const n = pts.length;
   if (n === 1) return carveSegment(g, pts[0].x, pts[0].y, pts[0].x, pts[0].y, depth, surf);
-  for (let i = 1; i < n; i++) if (carveSegment(g, pts[i - 1].x, pts[i - 1].y, pts[i].x, pts[i].y, depth, surf)) changed = true;
-  if (closed && n > 2 && carveSegment(g, pts[n - 1].x, pts[n - 1].y, pts[0].x, pts[0].y, depth, surf)) changed = true;
+  const mv = [];
+  for (let i = 1; i < n; i++) mv.push(pts[i - 1].x, pts[i - 1].y, pts[i].x, pts[i].y);
+  if (closed && n > 2) mv.push(pts[n - 1].x, pts[n - 1].y, pts[0].x, pts[0].y);
+  const m = mv.length / 4, src = { moves: Float64Array.from(mv), paths: Int32Array.of(0, m, closed && n > 2 ? 1 : 0) }, sid = carveSource(g, src, depth, surf);
+  let changed = false;
+  for (let p = 0; p < m; p++) if (carveSegment(g, mv[4 * p], mv[4 * p + 1], mv[4 * p + 2], mv[4 * p + 3], depth, surf, sid, p)) changed = true;
   return changed;
 }
 
@@ -188,6 +220,7 @@ export function fillRings(g, rings, depth) {
   const edges = [];
   for (const r of rings) for (let a = 0, n = r.length; a < n; a++) { const p = r[a], q = r[(a + 1) % n]; if (p.y !== q.y) edges.push(p.x, p.y, q.x, q.y); }
   if (!edges.length) return false;
+  const sid = carveSource(g, rings, depth, null); // (a fill: no bit)
   let minY = Infinity, maxY = -Infinity;
   for (let e = 1; e < edges.length; e += 2) { if (edges[e] < minY) minY = edges[e]; if (edges[e] > maxY) maxY = edges[e]; }
   const j0 = Math.max(0, Math.ceil((minY - g.y0) / g.dy)), j1 = Math.min(g.ny - 1, Math.floor((maxY - g.y0) / g.dy));
@@ -203,8 +236,296 @@ export function fillRings(g, rings, depth) {
     xs.sort((a, b) => a - b);
     for (let q = 0; q + 1 < xs.length; q += 2) {
       const i0 = Math.max(0, Math.ceil((xs[q] - g.x0) / g.dx)), i1 = Math.min(g.nx - 1, Math.floor((xs[q + 1] - g.x0) / g.dx));
-      for (let i = i0; i <= i1; i++) if (lower(g, j * g.nx + i, -depth, 1, true)) { changed = true; grow(g, i, j); }
+      for (let i = i0; i <= i1; i++) if (lower(g, j * g.nx + i, -depth, 1, true, sid, 0)) { changed = true; grow(g, i, j); }
     }
   }
   return changed;
+}
+
+// ── TASK 1095 (BUG-860, the slope sawtooth): THE RIM RULE, read by BOTH meshes (#core adaptive-mesh partMesh: the Fusion part; #core relief-model
+// createSettledBuilder: the web 3D). A sloped bit's RIM is where its surface ENDS: on a flat surface (the board's top, a floor: a crease, the ball's kink) or at
+// its reach (a ball at or past its radius: its SHANK WALL, the wood beyond). A cell edge with a sloped point (flat 0) whose two points were cut by different
+// surfaces holds it: its place on the edge is SOLVED from the two points' own cuts (each a bit's exact profile at its exact distance to its travel, read from
+// the cut's source; the seed's: the board's top), not read off the samples: where the travel's capsules of the radius at that height end (exact), with each
+// side's height there: one height (a crease) or two (a wall between). The cell is then split along that line (two pieces at their exact heights, the wall
+// between), as marching squares splits a quad on two crisp floors (quadClass / isoFromHigh: the flat bits' rule, unchanged: an edge of two flat points keeps
+// it). Two passes side by side (a CUSP: each bit's surface reaches past the other's point) stay a straight edge, as before (the passes' scallops). Every vertex
+// is on the exact carve; each piece is one bit's surface (convex: its chords lie above it), so a piece is never deeper than its bit.
+
+/** The rim rule's values: `tolMm` the mesh's tolerance (the largest vertical distance from the exact carve a straight edge may keep: a crease gentler than
+ *  that is drawn straight; #core adaptive-mesh ADAPTIVE_MESH.maxErrorMm reads it); `window` the pieces of a travel either side of a point's own piece its
+ *  surface reads (a point near a piece's end may be nearer the next one); `margin` how far (a fraction of the edge) a crossing stays inside its edge (each
+ *  piece keeps an area). */
+export const RIM = Object.freeze({ tolMm: 0.02, window: 2, margin: 1e-3 });
+/** TASK 1095: the height the meshes draw at a point: its crisp floor, the exact carve there (the smooth field `h` is the live surface's: settledZ, the add-in's
+ *  grid form's). */
+export const meshZ = (g, k) => g.hc[k];
+
+// the pieces of source `e` whose surface a point of piece `piece` reads: its own and RIM.window either side along its path (round a closed one), carved only
+function windowPieces(e, piece, out) {
+  const src = e.src, np = src.moves.length / 4;
+  let st = 0, en = np, closed = false;
+  if (src.paths) { const p = src.pathOf ? src.pathOf[piece] : 0; st = src.paths[3 * p]; en = src.paths[3 * p + 1]; closed = src.paths[3 * p + 2] === 1; }
+  out.length = 0;
+  for (let dj = -RIM.window; dj <= RIM.window; dj++) {
+    let q = piece + dj;
+    if (q < st || q >= en) { if (!closed || en - st <= 2 * RIM.window) continue; q = st + ((((q - st) % (en - st)) + (en - st)) % (en - st)); }
+    if (q >= e.lo && q <= e.hi) out.push(q);
+  }
+  return out;
+}
+const WIN = [];
+// the distance from (x, y) to the travel of point k's cut (its window: windowPieces), with its nearest travel point in `foot` ([fx, fy, d]) when given
+function distOf(g, k, x, y, foot = null) {
+  const e = g.sources[g.own[k]], M = e.src.moves;
+  let best = Infinity, fx = 0, fy = 0;
+  for (const q of windowPieces(e, g.ownPiece[k], WIN)) {
+    const ax = M[4 * q], ay = M[4 * q + 1], vx = M[4 * q + 2] - ax, vy = M[4 * q + 3] - ay, L2 = vx * vx + vy * vy;
+    let t = L2 > 1e-18 ? ((x - ax) * vx + (y - ay) * vy) / L2 : 0;
+    if (t < 0) t = 0; else if (t > 1) t = 1;
+    const px = ax + t * vx, py = ay + t * vy, d = Math.hypot(x - px, y - py);
+    if (d < best) { best = d; fx = px; fy = py; }
+  }
+  if (foot) { foot[0] = fx; foot[1] = fy; foot[2] = best; }
+  return best;
+}
+// does point k's cut reach (x, y)? (its own piece first: most points are well inside it)
+function reaches(g, k, x, y) {
+  const e = g.sources[g.own[k]], M = e.src.moves, q = g.ownPiece[k], R = e.surf.reach;
+  const ax = M[4 * q], ay = M[4 * q + 1], vx = M[4 * q + 2] - ax, vy = M[4 * q + 3] - ay, L2 = vx * vx + vy * vy;
+  let t = L2 > 1e-18 ? ((x - ax) * vx + (y - ay) * vy) / L2 : 0;
+  if (t < 0) t = 0; else if (t > 1) t = 1;
+  return Math.hypot(x - ax - t * vx, y - ay - t * vy) <= R || distOf(g, k, x, y) <= R;
+}
+// the exact surface of point k's cut at (x, y): Infinity where its bit does not reach; the seed's (the uncut board) for an uncut point; a fill's floor
+function surfaceOf(g, k, x, y) {
+  const sid = g.own[k];
+  if (sid < 0) return g.seed.hc[k];
+  const e = g.sources[sid];
+  if (!e.surf) return Math.max(-g.T, -e.depth);
+  const d = distOf(g, k, x, y);
+  return d <= e.surf.reach ? Math.max(-g.T, -e.depth + e.surf.heightAt(d)) : Infinity;
+}
+// the ONE height of point k's surface when it is flat (the seed: the uncut board; a fill's floor; a flat bit's floor (an end mill's), within its reach), else null
+function levelOf(g, k) {
+  const sid = g.own[k];
+  if (sid < 0) return g.seed.hc[k];
+  const e = g.sources[sid];
+  return !e.surf || e.surf.flatTo >= e.surf.reach ? Math.max(-g.T, -e.depth) : null;
+}
+// the radius (<= reach) where source e's surface reaches height z (its profile inverted: monotone), cached per height; `wall`: the surface stops below z
+function radiusAt(e, z) {
+  if (!e.rho) e.rho = new Map();
+  let r = e.rho.get(z);
+  if (r) return r;
+  const R = e.surf.reach, want = e.depth + z;
+  if (e.surf.heightAt(R) < want - 1e-12) r = { rho: R, wall: true, slope: Infinity };
+  else {
+    let lo = 0, hi = R;
+    for (let it = 0; it < 50; it++) { const m = (lo + hi) / 2; if (e.surf.heightAt(m) < want) lo = m; else hi = m; }
+    const rho = (lo + hi) / 2, a = Math.max(0, rho - 1e-5), b = Math.min(R, rho + 1e-5);
+    r = { rho, wall: false, slope: b > a ? (e.surf.heightAt(b) - e.surf.heightAt(a)) / (b - a) : 0 }; // (the kink's slope: the bit's there, the level's 0)
+  }
+  e.rho.set(z, r);
+  return r;
+}
+// the part [t0, t1] of the segment (px, py) + t (vx, vy), t in [0, 1], within `rho` of the segment (ax, ay)-(bx, by) (a capsule: convex, so one interval), or null
+function capsuleSpan(px, py, vx, vy, ax, ay, bx, by, rho) {
+  let t0 = Infinity, t1 = -Infinity;
+  const disk = (cx, cy) => { // |p + t v - c| = rho
+    const ox = px - cx, oy = py - cy, A = vx * vx + vy * vy, B = 2 * (ox * vx + oy * vy), C = ox * ox + oy * oy - rho * rho, D = B * B - 4 * A * C;
+    if (A < 1e-30 || D < 0) return;
+    const q = Math.sqrt(D);
+    t0 = Math.min(t0, (-B - q) / (2 * A)); t1 = Math.max(t1, (-B + q) / (2 * A));
+  };
+  disk(ax, ay); disk(bx, by);
+  const wx = bx - ax, wy = by - ay, W = Math.hypot(wx, wy);
+  if (W > 1e-12) { // the band beside the segment: |cross| <= rho and the foot within it
+    const ux = wx / W, uy = wy / W, c0 = (px - ax) * uy - (py - ay) * ux, c1 = vx * uy - vy * ux, f0 = (px - ax) * ux + (py - ay) * uy, f1 = vx * ux + vy * uy;
+    let lo = -Infinity, hi = Infinity;
+    const clip = (a, b, min, max) => { // min <= a + b t <= max
+      if (Math.abs(b) < 1e-30) { if (a < min || a > max) { lo = Infinity; hi = -Infinity; } return; }
+      const u = (min - a) / b, w = (max - a) / b;
+      lo = Math.max(lo, Math.min(u, w)); hi = Math.min(hi, Math.max(u, w));
+    };
+    clip(c0, c1, -rho, rho); clip(f0, f1, 0, W);
+    if (lo <= hi) { t0 = Math.min(t0, lo); t1 = Math.max(t1, hi); }
+  }
+  if (!(t0 <= t1) || t1 < 0 || t0 > 1) return null;
+  return [Math.max(0, t0), Math.min(1, t1)];
+}
+// where the edge from (xs, ys) (point k's end) leaves the union of k's window capsules of radius rho: t in [0, 1], or -1 (it starts outside them)
+function exitSpan(g, k, xs, ys, xe, ye, rho) {
+  const e = g.sources[g.own[k]], M = e.src.moves, spans = [];
+  const x0 = Math.min(xs, xe) - rho, x1 = Math.max(xs, xe) + rho, y0 = Math.min(ys, ye) - rho, y1 = Math.max(ys, ye) + rho;
+  for (const q of windowPieces(e, g.ownPiece[k], WIN)) {
+    const ax = M[4 * q], ay = M[4 * q + 1], bx = M[4 * q + 2], by = M[4 * q + 3];
+    if (Math.max(ax, bx) < x0 || Math.min(ax, bx) > x1 || Math.max(ay, by) < y0 || Math.min(ay, by) > y1) continue; // (too far to reach the edge)
+    const sp = capsuleSpan(xs, ys, xe - xs, ye - ys, ax, ay, bx, by, rho);
+    if (sp) spans.push(sp);
+  }
+  spans.sort((p, q) => p[0] - q[0]);
+  let cur = -1;
+  for (const [a, b] of spans) { if (cur < 0) { if (a > 1e-12) break; cur = b; } else if (a <= cur + 1e-12) cur = Math.max(cur, b); else break; }
+  return cur;
+}
+// where the edge from point k (at its start) leaves the region its cut takes below the height z: [t, the cut's height there (z; at a wall: the bit's height
+// at its reach, it stops below z)], or null. A crease whose slope s a straight edge follows within RIM.tolMm (it leaves a crease by up to s / 4 of the cell) is
+// drawn straight: null (decided by the bit, its depth and the level alone, so every cell along that rim agrees)
+function exitBelow(g, k, xs, ys, xe, ye, z) {
+  const e = g.sources[g.own[k]], { rho, wall, slope } = radiusAt(e, z);
+  if (!wall && (slope * Math.max(g.dx, g.dy)) / 4 <= RIM.tolMm) return null;
+  const t = exitSpan(g, k, xs, ys, xe, ye, rho);
+  return t < 0 ? null : [t, wall ? Math.max(-g.T, -e.depth + e.surf.heightAt(rho)) : z];
+}
+// do points ka, kb lie on ONE surface (the same source, pieces within the window along one path)?
+function oneSurface(g, ka, kb) {
+  const sa = g.own[ka];
+  if (ka === kb) return true;
+  if (sa !== g.own[kb]) return false;
+  if (sa < 0 || !g.sources[sa].surf) return true;
+  const pa = g.ownPiece[ka], pb = g.ownPiece[kb];
+  const src = g.sources[sa].src;
+  if (Math.abs(pa - pb) <= RIM.window && (!src.pathOf || src.pathOf[pa] === src.pathOf[pb])) return true; // (both carved: they own points)
+  return windowPieces(g.sources[sa], pa, WIN).includes(pb);
+}
+const FOOT = [0, 0, 0];
+/** TASK 1095: the exact surface normal (z up, unit [nx, ny, nz]) at (x, y) of the cut that made point k (a flat floor, the top: straight up). */
+export function rimNormal(g, k, x, y) {
+  if (g.flat[k] || g.own[k] < 0 || !g.sources[g.own[k]].surf) return [0, 0, 1];
+  const e = g.sources[g.own[k]];
+  if (!(distOf(g, k, x, y, FOOT) <= e.surf.reach) || !(FOOT[2] > 1e-9)) return [0, 0, 1];
+  const d = Math.min(FOOT[2], e.surf.reach), h = 1e-5, a = Math.max(0, d - h), b = Math.min(e.surf.reach, d + h);
+  const slope = (e.surf.heightAt(b) - e.surf.heightAt(a)) / (b - a);
+  const gx = (slope * (x - FOOT[0])) / FOOT[2], gy = (slope * (y - FOOT[1])) / FOOT[2], L = Math.hypot(gx, gy, 1);
+  return [-gx / L, -gy / L, 1 / L];
+}
+
+/**
+ * TASK 1095: the rim rule over a carved grid: createRimRule(g) -> { edge(ka, kb), cell(i, j, isoOn), same(ka, kb) }.
+ *   edge(ka, kb) (ka < kb, neighbours): null, or the crossing { t (from ka), x, y, za (ka's side's height), zb (kb's side's), wall (za != zb) }: on an edge with a
+ *     sloped point (flat 0) whose two points are on different surfaces, where a sloped bit's surface ends: on a flat one (the board's top, a fill's or a flat
+ *     bit's floor; the flat bit's own wall where its floor ends) or at its reach (its shank wall). Exact: where the edge leaves the travel's capsules (the radius
+ *     at that height, or the reach). Cached: each edge is solved once, the same for both cells that share it.
+ *   same(ka, kb): the two points lie on one surface (one source, neighbouring pieces of one path).
+ *   cell(i, j, isoOn) -> null (no crossing on the quad (i, j)'s edges: the mesh draws it as before) or { polys, walls }: polys = the quad's pieces, each a convex
+ *     ring (counter-clockwise, z up) of points { x, y, z, key, k } (key: one vertex per key (a grid point: its index; a crossing's side: 'x' + edge + side,
+ *     one for a crease); k: the grid point whose cut the point lies on, for its normal); walls = [p1, q1, q2, p2] quads (p: the first piece's side, q: the
+ *     second's) facing `f` ([fx, fy]: toward the lower side). `isoOn(ka, kb, e)` (e: the quad's edge 0 (j), 1 (i + 1), 2 (j + 1), 3 (i), counter-clockwise from
+ *     (i, j)): an edge of two flat points with a crisp neighbour (quadClass 2): its iso point
+ *     ({ iso: [ka, kb] }, placed by the mesh as the crisp quad places it) is a point of the ring. A quad crossed by other than one line (two in a saddle) is a
+ *     fan round its centre (a junction of three surfaces).
+ */
+export function createRimRule(g) {
+  const { nx, dx, dy, x0, y0, flat, hc, own } = g, slot = new Int32Array(2 * nx * g.ny), found = []; // per edge: 0 unsolved, 1 none, n + 2: found[n]
+  const X = (k) => x0 + (k % nx) * dx, Y = (k) => y0 + ((k - (k % nx)) / nx) * dy;
+  const reachOf = (k) => g.sources[own[k]].surf.reach;
+  // the crossing where the cut of point k (its end at (xs, ys)) STOPS at its reach on the way to the other point ko: [t from k, k's side's height, the other's],
+  // or null when the two surfaces meet before it (a cusp)
+  function stopAt(k, ko, xs, ys, xe, ye, top) {
+    const t = exitSpan(g, k, xs, ys, xe, ye, reachOf(k));
+    if (t < 0 || t >= 1) return null;
+    const e = g.sources[own[k]], hk = Math.max(-g.T, -e.depth + e.surf.heightAt(e.surf.reach)), ho = Math.min(top, surfaceOf(g, ko, xs + (xe - xs) * t, ys + (ye - ys) * t));
+    return hk <= ho + LEVEL_EPS ? [t, hk, ho] : null;
+  }
+  function solve(ka, kb) {
+    if (flat[ka] && flat[kb]) return null;
+    if (oneSurface(g, ka, kb)) return null;
+    const xa = X(ka), ya = Y(ka), xb = X(kb), yb = Y(kb), top = Math.max(g.seed.hc[ka], g.seed.hc[kb]);
+    const la = levelOf(g, ka), lb = levelOf(g, kb);
+    let t, hA, hB;
+    if (la === null && lb === null) { // two sloped cuts: side by side (each reaches the other's point: a cusp, drawn straight as the passes' scallops), or the
+      // wall where one stops at its reach (a ball at or past its radius: its shank)
+      const rA = reaches(g, ka, xb, yb), rB = reaches(g, kb, xa, ya);
+      if (rA && rB) return null;
+      let r = !rA ? stopAt(ka, kb, xa, ya, xb, yb, top) : null;
+      if (r) [t, hA, hB] = r;
+      else if (!rB && (r = stopAt(kb, ka, xb, yb, xa, ya, top))) { t = 1 - r[0]; hB = r[1]; hA = r[2]; }
+      else return null;
+    } else if (la === null || lb === null) { // a sloped cut against a FLAT surface (the board's top, a floor): where it leaves the region below that level
+      const fromA = lb !== null, k = fromA ? ka : kb, ko = fromA ? kb : ka, level = fromA ? lb : la;
+      const xs = fromA ? xa : xb, ys = fromA ? ya : yb, xe = fromA ? xb : xa, ye = fromA ? yb : ya;
+      const flatBit = own[ko] >= 0 && g.sources[own[ko]].surf; // a flat bit's floor ends at its reach (its wall)
+      let r = hc[k] < level ? exitBelow(g, k, xs, ys, xe, ye, level) : null;
+      if (r && flatBit && !(distOf(g, ko, xs + (xe - xs) * r[0], ys + (ye - ys) * r[0]) <= reachOf(ko))) r = null; // (the floor does not reach there)
+      let tk, hk, ho;
+      if (r) { tk = r[0]; hk = r[1]; ho = level; }
+      else if (flatBit) { // the flat bit's own wall: where its floor ends, toward the sloped cut (above it there)
+        const w = stopAt(ko, k, xe, ye, xs, ys, top);
+        if (!w) return null;
+        tk = 1 - w[0]; ho = w[1]; hk = w[2];
+      } else return null;
+      t = fromA ? tk : 1 - tk;
+      if (fromA) { hA = hk; hB = ho; } else { hA = ho; hB = hk; }
+    } else return null;
+    return finish(t, hA, hB, xa, ya, xb, yb, top);
+  }
+  function finish(t, hA, hB, xa, ya, xb, yb, top) {
+    hA = Math.min(top, hA); hB = Math.min(top, hB);
+    t = Math.min(1 - RIM.margin, Math.max(RIM.margin, t));
+    const wall = Math.abs(hA - hB) > LEVEL_EPS;
+    return { t, x: xa + (xb - xa) * t, y: ya + (yb - ya) * t, za: hA, zb: wall ? hB : hA, wall };
+  }
+  function edge(ka, kb) {
+    const id = kb - ka === 1 ? 2 * ka : 2 * ka + 1, c = slot[id];
+    if (c) return c === 1 ? null : found[c - 2];
+    const r = solve(ka, kb);
+    if (r) { slot[id] = found.length + 2; found.push(r); } else slot[id] = 1;
+    return r;
+  }
+  function cell(i, j, isoOn) {
+    const a = j * nx + i, ks = [a, a + 1, a + nx + 1, a + nx];
+    const cr = [null, null, null, null];
+    let n = 0;
+    for (let e = 0; e < 4; e++) { const p = ks[e], q = ks[(e + 1) % 4]; if ((cr[e] = edge(Math.min(p, q), Math.max(p, q)))) n++; }
+    if (!n) return null;
+    // the ring round the quad: corners, and on each edge its crossing (its two sides in ring order) or its iso point; T = the transitions [start, end] in it
+    const ring = [], T = [];
+    for (let e = 0; e < 4; e++) {
+      const p = ks[e], q = ks[(e + 1) % 4];
+      ring.push({ x: X(p), y: Y(p), z: hc[p], key: p, k: p });
+      const r = cr[e];
+      if (r) {
+        const lo = Math.min(p, q), id = q - p === 1 || p - q === 1 ? 2 * lo : 2 * lo + 1, pFirst = p === lo;
+        const side = (s) => ({ x: r.x, y: r.y, z: s ? r.zb : r.za, key: r.wall ? `x${id}.${s}` : `x${id}`, k: s ? Math.max(p, q) : lo });
+        const sp = side(pFirst ? 0 : 1), sq = side(pFirst ? 1 : 0);
+        T.push([ring.length, ring.length + 1]); ring.push(sp, sq);
+      } else if (isoOn(p, q, e)) { T.push([ring.length, ring.length]); ring.push({ iso: [p, q], k: p }); }
+    }
+    const L = ring.length, arc = (from, to) => { const out = []; for (let s = from; ; s = (s + 1) % L) { out.push(ring[s]); if (s === to) break; } return out; };
+    const wallOf = (A, B) => { // the chord from transition A to B: the first piece's sides (A's end, B's start), the second's (B's end, A's start)
+      const p1 = ring[A[1]], q1 = ring[B[0]], q2 = ring[B[1]], p2 = ring[A[0]];
+      if (p1.key === p2.key && q1.key === q2.key) return null;
+      const lowFirst = p1.z + q1.z < p2.z + q2.z;
+      let fx = -(q1.y - p1.y), fy = q1.x - p1.x; // the left of p1 -> q1: toward the second piece (the first runs q1 -> p1, counter-clockwise)
+      if (lowFirst) { fx = -fx; fy = -fy; }
+      return { quad: [p1, q1, q2, p2], f: [fx, fy] };
+    };
+    if (T.length === 2) {
+      const polys = [arc(T[0][1], T[1][0]), arc(T[1][1], T[0][0])], w = wallOf(T[0], T[1]);
+      return { polys, walls: w ? [w] : [] };
+    }
+    if (T.length === 4) { // a saddle: the two opposite parts that are deeper at the centre join through it; each other part is cut off by its own chord
+      const cx = X(a) + dx / 2, cy = Y(a) + dy / 2;
+      const zc = (s) => surfaceOf(g, ring[(T[s][1] + 1) % L].k, cx, cy); // the part after transition s: its first corner's cut at the centre
+      const o = Math.min(zc(0), zc(2)) <= Math.min(zc(1), zc(3)) ? 1 : 0; // parts o and o + 2 are cut off
+      const A = T[o], B = T[(o + 1) % 4], C = T[(o + 2) % 4], D = T[(o + 3) % 4];
+      const polys = [arc(A[1], B[0]), arc(C[1], D[0]), [...arc(B[1], C[0]), ...arc(D[1], A[0])]], walls = [];
+      for (const [P, Q] of [[A, B], [C, D]]) { const w = wallOf(P, Q); if (w) walls.push(w); }
+      return { polys, walls };
+    }
+    // a junction (three surfaces meet in the quad): a fan round its centre at the corners' mean height
+    const c = { x: X(a) + dx / 2, y: Y(a) + dy / 2, z: (hc[ks[0]] + hc[ks[1]] + hc[ks[2]] + hc[ks[3]]) / 4, key: null, k: a };
+    const polys = [], walls = [];
+    for (let s = 0; s < L; s++) {
+      const p = ring[s], q = ring[(s + 1) % L];
+      if (p.key !== undefined && p.key === q.key) continue; // (a crease's one point)
+      if (p.x !== q.x || p.y !== q.y) { polys.push([c, p, q]); continue; }
+      // a wall's two sides: the vertical triangle up to the centre, facing the lower side (p's: before the ray from the centre, counter-clockwise)
+      const ux = p.x - c.x, uy = p.y - c.y;
+      walls.push({ quad: [c, p, q, c], f: p.z < q.z ? [uy, -ux] : [-uy, ux] });
+    }
+    return { polys, walls, fan: true };
+  }
+  return { edge, cell, same: (ka, kb) => oneSurface(g, ka, kb) };
 }

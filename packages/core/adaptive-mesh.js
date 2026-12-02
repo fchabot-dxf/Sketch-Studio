@@ -1,7 +1,7 @@
 // packages/core/adaptive-mesh.js — TASK 1094 (owner 2026-12-01, idea 1 of the DDCS / b-spline survey): the MACHINED PART as ONE closed, ADAPTIVE triangle mesh built
 // from a carved grid (#core heightmap-carve), for the Fusion part (apps/shaper/src/fusion-part.js sends it: SELECTION-BRIDGE 10.4, the mesh form). PURE: no DOM.
 //
-// THE TOP: the grid's SETTLED heights (#core heightmap-carve settledZ) and floors, by the SETTLED RULE (heightmap-carve quadClass / isoFromHigh, the same rule as
+// THE TOP: the grid's heights (TASK 1095: #core heightmap-carve meshZ, the exact carve) and floors, by the SETTLED RULE (heightmap-carve quadClass / isoFromHigh, the same rule as
 // #core relief-model createSettledBuilder): a quad on TWO crisp floors is cut by marching squares into its two floors and a VERTICAL wall between (the iso point
 // on each edge from the low point's coverage); every other quad is the displaced grid, here ADAPTIVE: an RTIN (right-triangulated irregular network, the Martini
 // scheme) over the grid's own points, PORTED from the owner's b-spline generator (D:/APPS/b-spline-generator-web-addin, bspline-frame-builder/b-spline-gen/html/
@@ -10,25 +10,30 @@
 // a gentle slope takes few big triangles and a ball's scallops keep full resolution. A crisp quad, and a smooth quad beside one (it takes the step's point on
 // their edge: fanned from its centre, the two gap triangles of the settled builder close the step), are FORCED to full resolution. A through point is drawn at
 // the board's bottom (the add-in's rule, SELECTION-BRIDGE 10.1: the part has no holes).
+// TASK 1095 (BUG-860): the heights are the EXACT carve (#core heightmap-carve meshZ: each point's crisp floor), and a smooth cell a sloped bit's RIM crosses
+// (heightmap-carve createRimRule: a ball's crease on the board's top or a floor, its shank wall) is SPLIT along it: its pieces at their exact heights and the
+// wall between, its corners vertices of every triangle round them (the RTIN's `corners`).
 // THE SOLID: the top, the four sides (each point of the grid's edge, and each wall's point on it, down to the bottom) and the bottom: ONE closed mesh, watertight
 // (every edge in exactly two triangles, before the normals split the vertices), wound counter-clockwise seen from outside.
 // THE NORMALS: CREASED (b-spline's core/preview/frame-mesh.js creasedNormals, ported): each corner averages (area-weighted) the faces round its vertex whose
 // normal is within `creaseDeg` of its own face's; a vertex whose corners differ is split (a wall's edge stays sharp, a ball's flank smooth).
 // FRAME: the GRID's, millimetres: x, y as the grid's points (x0 + i dx, y0 + j dy), z = the height (0 = the board's top, -T its bottom), right-handed, z up.
 // The caller maps it to its own frame (fusion-part.js: the add-in's Y-up frame flips y and the winding).
-import { settledZ, quadClass, isoFromHigh, LEVEL_EPS } from './heightmap-carve.js';
+import { meshZ, quadClass, isoFromHigh, LEVEL_EPS, createRimRule, RIM } from './heightmap-carve.js';
 
-/** The mesh's declared values: the largest vertical distance (mm) from any grid point to the adaptive surface; the crease angle (degrees) of the normals; how far
+/** The mesh's declared values: the largest vertical distance (mm) from any grid point to the adaptive surface (the carve's mesh tolerance, #core heightmap-carve
+ *  RIM.tolMm: the rim rule's too); the crease angle (degrees) of the normals; how far
  *  (a fraction of the edge) a wall's point stays inside its edge so every piece keeps an area (the add-in's ISO_EDGE_MARGIN, SELECTION-BRIDGE 10.2). */
-export const ADAPTIVE_MESH = Object.freeze({ maxErrorMm: 0.02, creaseDeg: 30, isoMargin: 1e-3 });
+export const ADAPTIVE_MESH = Object.freeze({ maxErrorMm: RIM.tolMm, creaseDeg: 30, isoMargin: 1e-3 });
 
 /**
  * THE RTIN (b-spline adaptiveGridIndices, ported): the adaptive triangles of an nx x ny height grid `z` (z[j * nx + i]) as grid points [ax, ay, bx, by, cx, cy]
  * (a, b the hypotenuse, c the right angle) handed to `emit`, crack-free (a conforming triangulation: the split flags are shared across each hypotenuse).
  * A triangle is split while a grid point inside it (its edges included) lies more than `maxError` from its plane, it touches a `forced` point (Uint8Array per
- * point, 1: keep full resolution round it), it has an edge on the grid's boundary, or it straddles the grid's edge. The leaves are half cells.
+ * point, 1: keep full resolution round it), a `corners` point (TASK 1095: 1: a vertex of every triangle round it, of any size) lies inside it or on an edge
+ * of it, it has an edge on the grid's boundary, or it straddles the grid's edge. The leaves are half cells.
  */
-export function rtinTriangles(z, nx, ny, { maxError = ADAPTIVE_MESH.maxErrorMm, forced = null, emit }) {
+export function rtinTriangles(z, nx, ny, { maxError = ADAPTIVE_MESH.maxErrorMm, forced = null, corners = null, emit }) {
   if (nx < 2 || ny < 2) return;
   const maxI = nx - 1, maxJ = ny - 1;
   let tile = 1;
@@ -46,6 +51,7 @@ export function rtinTriangles(z, nx, ny, { maxError = ADAPTIVE_MESH.maxErrorMm, 
         if (sn < 0 || tn < 0 || sn + tn > L2) continue;
         const k = y * nx + x;
         if (forced && forced[k]) return true;
+        if (corners && corners[k] && !((x === ax && y === ay) || (x === bx && y === by) || (x === cx && y === cy))) return true;
         if (Math.abs(z[k] - (zc + (sn / L2) * (za - zc) + (tn / L2) * (zb - zc))) > maxError) return true;
       }
     }
@@ -151,7 +157,7 @@ export function partMesh(g, { maxErrorMm = ADAPTIVE_MESH.maxErrorMm, creaseDeg =
   const t0 = performance.now();
   const { nx, ny, dx, dy, x0, y0, T } = g, N = nx * ny, CX = nx - 1, CY = ny - 1, m = ADAPTIVE_MESH.isoMargin;
   const z = new Float64Array(N);
-  for (let k = 0; k < N; k++) z[k] = Math.max(-T, settledZ(g, k));
+  for (let k = 0; k < N; k++) z[k] = Math.max(-T, meshZ(g, k));
   const X = (i) => x0 + i * dx, Y = (j) => y0 + j * dy;
   // the cells: 2 = crisp (the settled rule's two floors), 3 = smooth, 1 = one floor (an open one too: drawn at the bottom)
   const cls = new Uint8Array(CX * CY);
@@ -162,14 +168,24 @@ export function partMesh(g, { maxErrorMm = ADAPTIVE_MESH.maxErrorMm, creaseDeg =
     [j * nx + i, j * nx + i + 1, i, j - 1, 0, -1], [j * nx + i + 1, (j + 1) * nx + i + 1, i + 1, j, 1, 0],
     [(j + 1) * nx + i + 1, (j + 1) * nx + i, i, j + 1, 0, 1], [(j + 1) * nx + i, j * nx + i, i - 1, j, -1, 0]];
   const stepped = (ka, kb) => Math.abs(z[ka] - z[kb]) > LEVEL_EPS;
-  // a smooth cell beside a crisp one across a stepped edge is FANNED (it takes the step's point)
-  const fan = new Uint8Array(CX * CY);
+  // TASK 1095: a smooth cell an exact RIM crosses (#core heightmap-carve createRimRule: the rim rule) is split along it (rimc)
+  const rule = createRimRule(g), rimc = new Uint8Array(CX * CY);
   for (let j = 0; j < CY; j++) for (let i = 0; i < CX; i++) {
     if (cls[j * CX + i] !== 3) continue;
+    const a = j * nx + i;
+    if (rule.edge(a, a + 1) || rule.edge(a + 1, a + nx + 1) || rule.edge(a + nx, a + nx + 1) || rule.edge(a, a + nx)) rimc[j * CX + i] = 1;
+  }
+  // a smooth cell beside a crisp one across a stepped edge is FANNED (it takes the step's point), unless the rim splits it (its ring takes the point)
+  const fan = new Uint8Array(CX * CY);
+  for (let j = 0; j < CY; j++) for (let i = 0; i < CX; i++) {
+    if (cls[j * CX + i] !== 3 || rimc[j * CX + i]) continue;
     for (const [ka, kb, ni, nj] of edgesOf(i, j)) if (cellAt(ni, nj) === 2 && stepped(ka, kb)) { fan[j * CX + i] = 1; break; }
   }
-  const forced = new Uint8Array(N);
+  const forced = new Uint8Array(N), corners = new Uint8Array(N);
   for (let j = 0; j < CY; j++) for (let i = 0; i < CX; i++) if (cls[j * CX + i] === 2 || fan[j * CX + i]) { const a = j * nx + i; forced[a] = forced[a + 1] = forced[a + nx] = forced[a + nx + 1] = 1; }
+  // a rim cell's corners are vertices of every triangle round them (so no larger triangle covers the cell: it is drawn as its pieces), the triangles there as
+  // large as the tolerance allows
+  for (let j = 0; j < CY; j++) for (let i = 0; i < CX; i++) if (rimc[j * CX + i]) { const a = j * nx + i; corners[a] = corners[a + 1] = corners[a + nx] = corners[a + nx + 1] = 1; }
 
   // vertices (grid points on demand; the steps' points by edge and level) and triangles
   const P = [], I = [];
@@ -191,6 +207,17 @@ export function partMesh(g, { maxErrorMm = ADAPTIVE_MESH.maxErrorMm, creaseDeg =
     if (v === undefined) { const p = isoPlace(ka, kb); v = add(p.x, p.y, level === 0 ? p.zHi : level === 1 ? p.zLo : p.zMid); isoV.set(key, v); }
     return v;
   };
+  // TASK 1095: a rim point (a crossing's side: its key, one vertex per key) and a rim cell's ring point (a grid point, a crossing side, a crisp neighbour's iso
+  // point at its straight edge's height, a junction's centre) as a vertex
+  const rimV = new Map();
+  const ringV = (p) => {
+    if (p.iso) return iso(p.iso[0], p.iso[1], 2);
+    if (typeof p.key === 'number') return vtx(p.key);
+    if (p.key === null) return add(p.x, p.y, p.z);
+    let v = rimV.get(p.key);
+    if (v === undefined) { v = add(p.x, p.y, Math.max(-T, p.z)); rimV.set(p.key, v); }
+    return v;
+  };
   // a triangle facing (nx, ny, nz) (its winding chosen from its geometry)
   const tri = (a, b, c, fx, fy, fz) => {
     const ux = P[3 * b] - P[3 * a], uy = P[3 * b + 1] - P[3 * a + 1], uz = P[3 * b + 2] - P[3 * a + 2];
@@ -207,14 +234,14 @@ export function partMesh(g, { maxErrorMm = ADAPTIVE_MESH.maxErrorMm, creaseDeg =
       else { tri(A[a], B[b], B[b + 1], fx, fy, 0); b++; }
     }
   };
-  const stats = { cells: CX * CY, crisp: 0, fanned: 0, rtin: 0 };
+  const stats = { cells: CX * CY, crisp: 0, fanned: 0, rtin: 0, rim: 0, junctions: 0 };
 
   // THE TOP, adaptive: the RTIN's triangles; a forced cell's leaves give way to its crisp quad / its fan (drawn once below)
   rtinTriangles(z, nx, ny, {
-    maxError: maxErrorMm, forced,
+    maxError: maxErrorMm, forced, corners,
     emit(ax, ay, bx, by, cx, cy) {
       const ci = Math.min(ax, bx, cx), cj = Math.min(ay, by, cy);
-      if (Math.abs(ax - cx) + Math.abs(ay - cy) === 1 && (cls[cj * CX + ci] === 2 || fan[cj * CX + ci])) return;
+      if (Math.abs(ax - cx) + Math.abs(ay - cy) === 1 && (cls[cj * CX + ci] === 2 || fan[cj * CX + ci] || rimc[cj * CX + ci])) return;
       stats.rtin++;
       up(vtx(ay * nx + ax), vtx(by * nx + bx), vtx(cy * nx + cx));
     },
@@ -222,7 +249,18 @@ export function partMesh(g, { maxErrorMm = ADAPTIVE_MESH.maxErrorMm, creaseDeg =
   for (let j = 0; j < CY; j++) for (let i = 0; i < CX; i++) {
     const c = j * CX + i;
     if (cls[c] === 2) { stats.crisp++; crispCell(i, j); }
-    else if (fan[c]) { // the smooth cell fanned from its centre, the step's point on each edge it shares with a crisp cell (at the height of its straight edge)
+    else if (rimc[c]) { // TASK 1095: split along the rim: its pieces (each one surface) and the wall between
+      stats.rim++;
+      const E = edgesOf(i, j), cut = rule.cell(i, j, (ka, kb, e) => cellAt(E[e][2], E[e][3]) === 2 && stepped(ka, kb));
+      if (cut.fan) stats.junctions++;
+      const V = (p) => (p.v === undefined ? (p.v = ringV(p)) : p.v); // (each ring point once: a junction's centre is one vertex)
+      for (const poly of cut.polys) fanUp(poly.map(V));
+      for (const { quad, f } of cut.walls) {
+        const [p1, q1, q2, p2] = quad.map(V);
+        if (p1 !== q1 && q1 !== q2 && p1 !== q2) tri(p1, q1, q2, f[0], f[1], 0);
+        if (p1 !== q2 && q2 !== p2 && p1 !== p2) tri(p1, q2, p2, f[0], f[1], 0);
+      }
+    } else if (fan[c]) { // the smooth cell fanned from its centre, the step's point on each edge it shares with a crisp cell (at the height of its straight edge)
       stats.fanned++;
       const ring = [], E = edgesOf(i, j);
       let zs = 0;
@@ -281,14 +319,24 @@ export function partMesh(g, { maxErrorMm = ADAPTIVE_MESH.maxErrorMm, creaseDeg =
   const bottom = (v) => { if (P[3 * v + 2] <= -T + 1e-9) return v; let w = botOf.get(v); if (w === undefined) { w = add(P[3 * v], P[3 * v + 1], -T); botOf.set(v, w); } return w; };
   const side = (ks, cells, ox, oy) => { // ks: the edge's grid points in order; cells: the cell along each segment
     const col = []; // per position: its vertices from the top down to the bottom
-    const at = (verts, step) => { const b = bottom(verts[verts.length - 1]); col.push({ step, v: b === verts[verts.length - 1] ? verts : [...verts, b] }); };
+    const at = (verts, step, rimHigh = 0) => { const b = bottom(verts[verts.length - 1]); col.push({ step, rimHigh, v: b === verts[verts.length - 1] ? verts : [...verts, b] }); };
     for (let s = 0; s < ks.length; s++) {
       at([vtx(ks[s])], false);
       if (s + 1 < ks.length && cells[s] === 2 && stepped(ks[s], ks[s + 1])) at([iso(ks[s], ks[s + 1], 0), iso(ks[s], ks[s + 1], 1)], true);
+      else if (s + 1 < ks.length) { // TASK 1095: a rim crossing on the edge: its point (a crease) or its wall's two points (the cell's own vertices)
+        const lo = Math.min(ks[s], ks[s + 1]), hi = Math.max(ks[s], ks[s + 1]), r = rule.edge(lo, hi);
+        if (r) {
+          const id = hi - lo === 1 ? 2 * lo : 2 * lo + 1, here = ks[s] === lo ? 0 : 1; // the side of this segment's first point
+          const pt = (sd) => ringV({ x: r.x, y: r.y, z: sd ? r.zb : r.za, key: r.wall ? `x${id}.${sd}` : `x${id}` });
+          if (!r.wall) at([pt(0)], false);
+          else { const vPrev = pt(here), vNext = pt(1 - here), prevHigh = P[3 * vPrev + 2] > P[3 * vNext + 2]; at(prevHigh ? [vPrev, vNext] : [vNext, vPrev], false, prevHigh ? -1 : 1); }
+        }
+      }
     }
-    // each segment between two positions; a step's column (its high and low points): toward its high corner all of it, toward its low corner from the low point
-    const part = (c, o) => (c.step && Math.abs(P[3 * c.v[0] + 2] - P[3 * o.v[0] + 2]) > LEVEL_EPS ? c.v.slice(1) : c.v);
-    for (let s = 0; s + 1 < col.length; s++) ladder(part(col[s], col[s + 1]), part(col[s + 1], col[s]), ox, oy);
+    // each segment between two positions; a step's column (its high and low points): toward its high corner all of it, toward its low corner from the low point;
+    // a rim wall's column (rimHigh: its high side, -1 toward the previous position, 1 the next): all of it toward its high side, from its low point toward the other
+    const part = (c, o, dir) => (c.rimHigh ? (c.rimHigh === dir ? c.v : c.v.slice(1)) : c.step && Math.abs(P[3 * c.v[0] + 2] - P[3 * o.v[0] + 2]) > LEVEL_EPS ? c.v.slice(1) : c.v);
+    for (let s = 0; s + 1 < col.length; s++) ladder(part(col[s], col[s + 1], 1), part(col[s + 1], col[s], -1), ox, oy);
     for (let s = 0; s < col.length - 1; s++) bottomRing.push(col[s].v[col[s].v.length - 1]);
   };
   const rowK = (j) => Array.from({ length: nx }, (_, i) => j * nx + i), colK = (i) => Array.from({ length: ny }, (_, j) => j * nx + i);

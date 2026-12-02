@@ -11,7 +11,8 @@
 //
 // MESHES: the SETTLED mesh (the finished part, a paused simulation): the grid's points at their crisp floor where a flat bit (or the top) made them, else at the
 // smooth field; a quad whose four points are flat floors on TWO levels is cut by the iso line between them (marching squares, placed by the coverage) into its two
-// floors and a VERTICAL WALL (the crisp walls of a flat bit); every other quad is the displaced grid (a ball's, a V's sloped surface). The LIVE mesh (a playing
+// floors and a VERTICAL WALL (the crisp walls of a flat bit); every other quad is the displaced grid (a ball's, a V's sloped surface). TASK 1095: the settled
+// heights are the exact carve (heightmap-carve meshZ), and a quad a sloped bit's RIM crosses (heightmap-carve createRimRule) is split along it. The LIVE mesh (a playing
 // simulation, DDCS's): the displaced grid of the smooth field, updated in place over the dirty rectangle.
 //
 // WORLD AXES of the output (already three.js's layout, so the view does no swizzling): X = sketch x, Y = HEIGHT (top face y=0, bottom y=-T), Z = sketch y (down
@@ -19,7 +20,7 @@
 import { regionsFromRings, diffRegions, intersectRegions } from './plot/clip.js';
 import earcut from './plot/vendor/earcut.js';
 import { deriveCutTravel } from './profile-model.js';
-import { createCarveGrid, carveSegment, fillRings, bitSurface, settledZ, quadClass, isoFromHigh, LEVEL_EPS } from './heightmap-carve.js';
+import { createCarveGrid, carveSegment, carveSource, fillRings, bitSurface, meshZ, quadClass, isoFromHigh, LEVEL_EPS, createRimRule } from './heightmap-carve.js';
 
 // Declared stock (all BASE mm, like cutDepth). width/height null = derived from the design bounds + margin on every side.
 // TASK 879 (owner turn 3480): the margin is 6 in (152.4 mm) round the design; no field sets it, so it is always this declaration's (apps/shaper/src/stock.js setStock).
@@ -138,7 +139,8 @@ function outsideRect(x1, y1, x2, y2, r) {
  * TASK 1084: the CARVE PLAN of one relief item: { surf (its bit's surface), depth, moves (Float64Array [ax, ay, bx, by] per piece of at most CARVE_STEP_MM along its
  * bit-centre travel, in order), cum (the length carved after each piece), length, fills ([{ rings, depth }]: the area an Origin pocket clears inside its bit-centre
  * path), box ([minX, minY, maxX, maxY] of all it can touch) }. Its footprints' travel (#core deriveCutTravel) or, with none, their tool paths (a plain On line, a
- * Roughing level, a held cut's gap strip), as the simulation's timeline plays them (op-derive.js simElements).
+ * Roughing level, a held cut's gap strip), as the simulation's timeline plays them (op-derive.js simElements). TASK 1095: + pathOf (each piece's path), paths
+ * ([start, end, closed] per path): the carve's source (#core heightmap-carve carveSource: a point's cut reads its neighbouring pieces along its path).
  */
 function carvePlan(it, rule) {
   const surf = bitSurface(it.shape);
@@ -164,23 +166,27 @@ function carvePlan(it, rule) {
     }
     box[0] = Math.min(box[0], ax, bx); box[1] = Math.min(box[1], ay, by); box[2] = Math.max(box[2], ax, bx); box[3] = Math.max(box[3], ay, by);
   };
+  const pathRange = [];
   for (const p of paths) {
-    const P = p.points, n = P.length;
+    const P = p.points, n = P.length, start = cum.length;
     if (n === 1) piece(P[0].x, P[0].y, P[0].x, P[0].y);
     for (let i = 1; i < n; i++) piece(P[i - 1].x, P[i - 1].y, P[i].x, P[i].y);
     if (p.closed && n > 2) piece(P[n - 1].x, P[n - 1].y, P[0].x, P[0].y);
+    pathRange.push(start, cum.length, p.closed && n > 2 ? 1 : 0);
   }
+  const pathOf = new Int32Array(cum.length);
+  for (let q = 0; q < pathRange.length; q += 3) pathOf.fill(q / 3, pathRange[q], pathRange[q + 1]);
   for (const f of fills) for (const r of f.rings) for (const q of r) { box[0] = Math.min(box[0], q.x); box[1] = Math.min(box[1], q.y); box[2] = Math.max(box[2], q.x); box[3] = Math.max(box[3], q.y); }
   const reach = surf ? surf.reach : 0;
   if (Number.isFinite(box[0])) { box[0] -= reach; box[1] -= reach; box[2] += reach; box[3] += reach; }
-  return { surf, depth: rule.depth, moves: Float64Array.from(mv), cum: Float64Array.from(cum), length: L, fills, box };
+  return { surf, depth: rule.depth, moves: Float64Array.from(mv), cum: Float64Array.from(cum), length: L, fills, box, pathOf, paths: Int32Array.from(pathRange) };
 }
 /** TASK 1084: carve pieces [p0, p1) of a plan into the grid (p1 past its last piece: all the rest) (the simulation plays them in order; the finished part carves them all). True if the wood changed. */
 export function carvePieces(g, plan, p0 = 0, p1 = plan.cum.length) {
   if (!plan.surf) return false;
   let changed = false;
-  const M = plan.moves, end = Math.min(p1, plan.cum.length); // (p1 past the last piece: to its end)
-  for (let k = p0; k < end; k++) if (carveSegment(g, M[4 * k], M[4 * k + 1], M[4 * k + 2], M[4 * k + 3], plan.depth, plan.surf)) changed = true;
+  const M = plan.moves, end = Math.min(p1, plan.cum.length), sid = carveSource(g, plan, plan.depth, plan.surf); // (p1 past the last piece: to its end)
+  for (let k = p0; k < end; k++) if (carveSegment(g, M[4 * k], M[4 * k + 1], M[4 * k + 2], M[4 * k + 3], plan.depth, plan.surf, sid, k)) changed = true;
   return changed;
 }
 /** TASK 1084: a plan's areas, once its paths are carved: the pocket an Origin clears, a through Inside cut's freed piece. */
@@ -443,32 +449,81 @@ function concatMeshes(a, b) {
 /**
  * THE SETTLED MESH of a grid (the finished part; the simulation when it rests), built ROW BY ROW: createSettledBuilder(grid, board) -> { step(budgetMs) (rows
  * until the budget is spent; true when done), result() }. The view builds it in bands across frames and swaps it in when done (DDCS's end state); settledMeshes =
- * the same, at once. Each point's height: its crisp floor where a flat bit (or the top, a fill) made it, else the smooth field. A quad whose four points are such
+ * the same, at once. Each point's height: its crisp floor (TASK 1095: the exact carve, heightmap-carve meshZ). A quad whose four points are flat
  * floors on two levels: marching squares (the iso point on an edge from its coverage), its two floors and the vertical wall between; a quad on ONE floor: that
- * floor (consecutive ones merged); any other: the displaced grid. A quad all through: open. The board's bottom under the grid, the skirt where the grid meets the
+ * floor (consecutive ones merged); TASK 1095: a quad a sloped bit's rim crosses: its pieces and the wall between (heightmap-carve createRimRule); any other:
+ * the displaced grid (a bit's flank: its normal from the neighbours on its own surface). A quad all through: open. The board's bottom under the grid, the skirt where the grid meets the
  * board's edge; the board beyond the grid (board.outside) merged in.
  */
 export function createSettledBuilder(g, board) {
   const { nx, ny, dx, dy, x0, y0, T } = g, N = nx * ny;
   const floor = newMesh(), wall = newMesh(), bottom = newMesh(), side = newMesh();
   const z = new Float64Array(N);
-  for (let k = 0; k < N; k++) z[k] = settledZ(g, k);
+  for (let k = 0; k < N; k++) z[k] = meshZ(g, k);
   const open = (k) => z[k] <= -T + 1e-9;
   const X = (i) => x0 + i * dx, Y = (j) => y0 + j * dy;
   // a quad's class: 0 open, 1 one floor, 2 two floors (crisp), 3 smooth (#core heightmap-carve quadClass: the settled rule, declared once)
   const qclass = (i, j) => quadClass(g, z, i, j);
   // the iso point's place on the edge from the HIGH point to the LOW point (heightmap-carve isoFromHigh)
   const iso = (b2, len) => isoFromHigh(g, b2, len);
+  // TASK 1095: the rim rule (heightmap-carve createRimRule): a smooth quad a sloped bit's rim crosses is split along it
+  const rule = createRimRule(g);
+  const rimQuad = (i, j) => { const a = j * nx + i; return rule.edge(a, a + 1) || rule.edge(a + 1, a + nx + 1) || rule.edge(a + nx, a + nx + 1) || rule.edge(a, a + nx); };
   const vtx = new Int32Array(N).fill(-1); // the smooth quads' shared vertices
+  // a point's normal (world [x, height, y]) from its neighbours' heights, once per point (nn); TASK 1095: a bit's flank reads only the neighbours on its own
+  // surface (one-sided at its rim: across it is another surface)
+  const nn = new Float32Array(3 * N), nnDone = new Uint8Array(N);
+  const nrm = (k) => {
+    if (nnDone[k]) return k;
+    const i = k % nx, j = (k - i) / nx;
+    let il = Math.max(0, i - 1), ir = Math.min(nx - 1, i + 1), jd = Math.max(0, j - 1), ju = Math.min(ny - 1, j + 1);
+    if (!g.flat[k]) {
+      if (!rule.same(k, j * nx + il)) il = i; if (!rule.same(k, j * nx + ir)) ir = i;
+      if (!rule.same(k, jd * nx + i)) jd = j; if (!rule.same(k, ju * nx + i)) ju = j;
+    }
+    const gx = ir > il ? (z[j * nx + ir] - z[j * nx + il]) / ((ir - il) * dx) : 0, gy = ju > jd ? (z[ju * nx + i] - z[jd * nx + i]) / ((ju - jd) * dy) : 0;
+    const L = Math.hypot(gx, 1, gy);
+    nn[3 * k] = -gx / L; nn[3 * k + 1] = 1 / L; nn[3 * k + 2] = -gy / L; nnDone[k] = 1;
+    return k;
+  };
   const sv = (k) => {
     if (vtx[k] >= 0) return vtx[k];
     const i = k % nx, j = (k - i) / nx;
-    const zl = z[j * nx + Math.max(0, i - 1)], zr = z[j * nx + Math.min(nx - 1, i + 1)], zd = z[Math.max(0, j - 1) * nx + i], zu = z[Math.min(ny - 1, j + 1) * nx + i];
-    const gx = (zr - zl) / ((Math.min(nx - 1, i + 1) - Math.max(0, i - 1)) * dx), gy = (zu - zd) / ((Math.min(ny - 1, j + 1) - Math.max(0, j - 1)) * dy);
-    const L = Math.hypot(gx, 1, gy);
     room(floor, 1, 0);
-    return (vtx[k] = vert(floor, X(i), z[k], Y(j), -gx / L, 1 / L, -gy / L));
+    nrm(k);
+    return (vtx[k] = vert(floor, X(i), z[k], Y(j), nn[3 * k], nn[3 * k + 1], nn[3 * k + 2]));
   };
+  // TASK 1095: a quad the rim crosses: its pieces (each one surface: its points at their exact heights and normals) and the wall between
+  function rimSplit(i, j) {
+    const nb = [[i, j - 1], [i + 1, j], [i, j + 1], [i - 1, j]];
+    const isCrisp = (ni, nj) => ni >= 0 && nj >= 0 && ni < nx - 1 && nj < ny - 1 && qclass(ni, nj) === 2;
+    const cut = rule.cell(i, j, (ka, kb, e) => isCrisp(...nb[e]) && Math.abs(z[ka] - z[kb]) > LEVEL_EPS);
+    const pt = (p) => { // [x, height, y, nx, ny, nz] (world)
+      if (p.iso) { // the crisp neighbour's iso point, at its straight edge's height (as crispQuad places it)
+        const [ka, kb] = p.iso, hiK = z[ka] > z[kb] ? ka : kb, loK = hiK === ka ? kb : ka, len = Math.abs(kb - ka) === 1 ? dx : dy, t = iso(loK, len);
+        const xh = X(hiK % nx), yh = Y((hiK - (hiK % nx)) / nx), xl = X(loK % nx), yl = Y((loK - (loK % nx)) / nx), x = xh + (xl - xh) * t, y = yh + (yl - yh) * t;
+        const s = Math.hypot(x - X(ka % nx), y - Y((ka - (ka % nx)) / nx)) / len;
+        return [x, z[ka] + (z[kb] - z[ka]) * s, y, 0, 1, 0];
+      }
+      if (p.key === null) return [p.x, Math.max(-T, p.z), p.y, 0, 1, 0];
+      const k = nrm(p.k);
+      return [p.x, Math.max(-T, p.z), p.y, nn[3 * k], nn[3 * k + 1], nn[3 * k + 2]];
+    };
+    for (const poly of cut.polys) {
+      const V = poly.map(pt);
+      room(floor, V.length, 3 * (V.length - 2));
+      const ids = V.map((v) => vert(floor, ...v));
+      for (let s = 1; s + 1 < V.length; s++) { // each triangle wound to face up (+height)
+        const A = V[0], B = V[s], C = V[s + 1];
+        const ny2 = (B[2] - A[2]) * (C[0] - A[0]) - (B[0] - A[0]) * (C[2] - A[2]);
+        if (ny2 >= 0) tri3(floor, ids[0], ids[s], ids[s + 1]); else tri3(floor, ids[0], ids[s + 1], ids[s]);
+      }
+    }
+    for (const { quad: [p1, q1, q2, p2], f } of cut.walls) {
+      const L = Math.hypot(f[0], f[1]) || 1, A = pt(p1), B = pt(q1), A2 = pt(p2), B2 = pt(q2);
+      wallQuad(wall, A[0], A[2], B[0], B[2], Math.max(A[1], A2[1]), Math.max(B[1], B2[1]), Math.min(A[1], A2[1]), Math.min(B[1], B2[1]), f[0] / L, f[1] / L);
+    }
+  }
   // the crisp quad's step along its edge (pa -> pb, world [x, z]) with heights za, zb: [t, zHigh, zLow] or null (one level)
   function crispQuad(i, j) {
     const ks = [j * nx + i, j * nx + i + 1, (j + 1) * nx + i + 1, (j + 1) * nx + i]; // corners in order round the quad
@@ -544,6 +599,7 @@ export function createSettledBuilder(g, board) {
       const holed = cl === 0 || (cl === 2 && Math.min(z[k], z[k + 1], z[k + nx], z[k + nx + 1]) <= -T + 1e-9);
       if (holed) flushBot(i); else if (botStart < 0) botStart = i;
       if (cl === 2) { const q = crispQuad(i, jj); if (i === 0 || jj === 0 || i === nx - 2 || jj === ny - 2) crispAt.set(k, q); }
+      else if (cl === 3 && rimQuad(i, jj)) rimSplit(i, jj);
       else if (cl === 3) { const a = sv(k), b2 = sv(k + 1), c = sv(k + nx), d = sv(k + nx + 1); room(floor, 0, 6); tri3(floor, a, c, b2); tri3(floor, b2, c, d); }
     }
     flushRun(nx - 1); flushBot(nx - 1);
@@ -559,7 +615,9 @@ export function createSettledBuilder(g, board) {
         const A = [X(ia), Y(ja)], B = [X(ib), Y(jb)];
         let I = null;
         if (q) { const e = q.ks.indexOf(ka) >= 0 && q.ks.indexOf(kb) >= 0 ? [0, 1, 2, 3].find((e2) => { const u = q.ks[e2], v = q.ks[(e2 + 1) % 4]; return (u === ka && v === kb) || (u === kb && v === ka); }) : -1; if (e >= 0 && q.isos[e]) I = q.isos[e]; }
+        const r = I ? null : rule.edge(Math.min(ka, kb), Math.max(ka, kb)); // TASK 1095: a rim crossing on the edge: the skirt's top follows each side to it
         if (I) { wallQuad(side, A[0], A[1], I[0], I[1], z[ka], z[ka], -T, -T, nxo, nzo); wallQuad(side, I[0], I[1], B[0], B[1], z[kb], z[kb], -T, -T, nxo, nzo); }
+        else if (r) { const za = ka < kb ? r.za : r.zb, zb = ka < kb ? r.zb : r.za; wallQuad(side, A[0], A[1], r.x, r.y, z[ka], za, -T, -T, nxo, nzo); wallQuad(side, r.x, r.y, B[0], B[1], zb, z[kb], -T, -T, nxo, nzo); }
         else wallQuad(side, A[0], A[1], B[0], B[1], z[ka], z[kb], -T, -T, nxo, nzo);
       }
     };

@@ -4500,13 +4500,14 @@ An archive of bugs reported by the owner and bugs found by the advisor or worker
 - **App(s) & host:** test suite (`tests/drag-like-fusion-node.test.js`, the shared sketch drag)
 - **Report:** `npm run gate:quick` (22 jobs, beside a gate:merge on the main lane): `M2 free R dragged onto Q: R (8.003, 4.592) cm (Fusion (8, 4.3) cm, on Q), constraints 1 -> 1 []` then `AssertionError: one constraint is added  0 !== 1` (line 85). Run alone right after, 4 times: `drag-like-fusion-node: ok`.
 - **What was wrong:** under a loaded machine the free point R dragged onto Q stops short of Q (no coincident made), so the check fails; alone it lands on Q.
-- **Cause:** not investigated (likely a time-based step of the drag / snap under load).
-- **Task id(s):** `1085` (found)
-- **Fix merge sha:** open
-- **Guarding test file(s):** `tests/drag-like-fusion-node.test.js` (the flaky check itself)
-- **Status:** open
+- **Cause:** the TEST's scene, not the solver or the snap: the view centre (45, 15) at 130 mm across a 701 px canvas (about 10.1 px per mm) put R (20, 60) 45 mm above the centre, off the top (the canvas shows 34.7 mm up). A press and move in the canvas's 5% edge band start the edge pan (`packages/ui/input-manager.js:838`), which pans the view only after `EDGE_DELAY_MS` = 200 ms of WALL CLOCK (`input-manager.js:212`, on purpose: a held press at a canvas edge). The test's 30 moves take under 200 ms alone, so no pan; under load they take longer, the view pans mid-drag, the cursor the test computed once is no longer over Q, R stops short and no coincident is made. Reproduced deterministically with `Date.now` advancing 20 ms per call (a `--import` preload): `R (8.003, 5.381) cm ... constraints 1 -> 1 []`, `one constraint is added  0 !== 1`; the snap-release recovery window (`input-manager.js:911`, 200 ms) was ruled out (forcing it true changed nothing).
+- **Task id(s):** `1085` (found), `1099` (fixed)
+- **Fix:** `tests/drag-like-fusion-node.test.js`: the M1 / M2 view centre is now (45, 45) (`SCENE_CENTRE`), every dragged point well inside the canvas and clear of the edge band: no pan can start, so the test does not depend on the clock. No app code changed.
+- **Fix merge sha:** pending (branch `agents/drag-flake-1099`)
+- **Guarding test file(s):** `tests/drag-like-fusion-node.test.js` (the flaky check itself, now run with a clock that jumps and under load: passes)
+- **Status:** fixed
 - **Family:** `flaky-test`
-- **History:** found in task `1085`.
+- **History:** found in task `1085`. -> fixed in task `1099`.
 
 ### BUG-730
 - **Date / turn:** 2026-11-30 (found in task `1079`; fixed in task `1085`, owner "ok" to BOTH of the advisor's options)
@@ -4737,7 +4738,7 @@ Entries in each family are listed in chronological date order (`MM-DD`, oldest f
 | `build-deploy` | BUG-062 (11-21) |
 | `bit-sim` | BUG-730 (11-30, fixed), BUG-731 (11-30, fixed), BUG-732 (11-30), BUG-733 (11-30, fixed), BUG-734 (11-30, fixed), BUG-735 (11-30, fixed), BUG-736 (11-30, fixed), BUG-737 (11-30, fixed), BUG-860 (12-01, fixed in part) |
 | `export-svg` | BUG-300 (11-27), BUG-301 (11-27), BUG-022 (11-16), BUG-025 (11-16), BUG-034 (11-16), BUG-035 (11-17), BUG-043 (11-18), BUG-049 (11-19), BUG-371 (11-27), BUG-376 (11-27), BUG-401 (11-27), BUG-402 (11-27), BUG-420 (11-27, open), BUG-421 (11-27), BUG-710 (11-30, fixed 1097) |
-| `flaky-test` | BUG-004 (11-15), BUG-011 (11-15), BUG-016 (11-15), BUG-047 (11-19), BUG-052 (11-19), BUG-068 (11-22), BUG-069 (11-23), BUG-087 (11-25), BUG-800 (12-01, open) |
+| `flaky-test` | BUG-004 (11-15), BUG-011 (11-15), BUG-016 (11-15), BUG-047 (11-19), BUG-052 (11-19), BUG-068 (11-22), BUG-069 (11-23), BUG-087 (11-25), BUG-800 (12-01, fixed) |
 | `fusion-frame` | BUG-024 (11-16), BUG-048 (11-19), BUG-064 (11-21), BUG-071 (11-23), BUG-077 (11-23), BUG-084 (11-25), BUG-085 (11-25), BUG-086 (11-25), BUG-089 (11-25), BUG-173 (11-26) |
 | `layout-overlap` | BUG-006 (11-15), BUG-007 (11-15), BUG-017 (11-15), BUG-019 (11-16), BUG-020 (11-16), BUG-028 (11-16), BUG-030 (11-16), BUG-031 (11-16), BUG-040 (11-18), BUG-041 (11-18), BUG-055 (11-20), BUG-057 (11-20), BUG-070 (11-20), BUG-078 (11-23), BUG-083 (11-24), BUG-224 (11-26), BUG-226 (11-26), BUG-750 (11-30), BUG-751 (11-30), BUG-900 (12-02, open), BUG-901 (12-02, open) |
 | `notice-wording` | BUG-079 (11-24), BUG-090 (11-25), BUG-114 (11-26), BUG-227 (11-26), BUG-317 (11-27), BUG-693 (11-30) |

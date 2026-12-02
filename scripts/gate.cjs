@@ -443,11 +443,12 @@ function runSmoke() {
   return { score, pid: res.pid, tail: ((res.stdout || '') + (res.stderr || '')).slice(-4000) };
 }
 
-// Count only MAIN browser processes (no --type=), scoped to THIS smoke run's profile dir sk-shell-smoke-<pid>
+// Count only MAIN browser processes (no --type=), scoped to THIS smoke run's profile dir sk-shell-smoke-<pid> (TASK 1088: chrome.exe or msedge.exe, whichever
+// tests/helpers/cdp-browser.js findBrowser chose; only the harness's own profile prefix is counted, never a browser of the owner's)
 // (whole-token match so PID 123 does not match 1234); parallel runs on other seats do not trip the gate (TASK 423b/c).
 function countHeadless(smokePid) {
   const pattern = `sk-shell-smoke-${smokePid}(?=[\\\\/"''\\s]|$)`;
-  const psScript = `$all = Get-CimInstance Win32_Process -Filter "name = 'msedge.exe'" | Where-Object { $_.CommandLine -match 'sk-shell-smoke' -and $_.CommandLine -notmatch '--type=' }; $mine = ($all | Where-Object { $_.CommandLine -match '${pattern}' } | Measure-Object).Count; $other = ($all | Where-Object { $_.CommandLine -notmatch '${pattern}' } | Measure-Object).Count; Write-Output "$mine,$other"`;
+  const psScript = `$all = Get-CimInstance Win32_Process -Filter "name = 'msedge.exe' or name = 'chrome.exe'" | Where-Object { $_.CommandLine -match 'sk-shell-smoke' -and $_.CommandLine -notmatch '--type=' }; $mine = ($all | Where-Object { $_.CommandLine -match '${pattern}' } | Measure-Object).Count; $other = ($all | Where-Object { $_.CommandLine -notmatch '${pattern}' } | Measure-Object).Count; Write-Output "$mine,$other"`;
   const psRes = spawnSyncRetryOnce('powershell', ['-NoProfile', '-Command', psScript], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, timeout: 15000 });
   if (psRes.error) throw psRes.error;
   if (psRes.status !== 0 || !psRes.stdout) throw new Error(`gate: headless count failed: ${psRes.stderr}`);

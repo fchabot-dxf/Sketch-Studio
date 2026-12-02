@@ -12,6 +12,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { spawn, execSync } from 'node:child_process';
+import { findBrowser } from '../tests/helpers/cdp-browser.js'; // TASK 1088: THE test browser's choice (Chrome first), not a copy
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.resolve(process.argv[2] || path.join(ROOT, '.evidence', '561'));
@@ -25,10 +26,6 @@ const DEVICES = [
   { id: 't820', w: 820, h: 1180, dpr: 2, full: false },
 ];
 
-function findBrowser() {
-  for (const c of ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Google/Chrome/Application/chrome.exe']) if (fs.existsSync(c)) return c;
-  return null;
-}
 function startServer() {
   return new Promise((resolve) => {
     const server = http.createServer(async (req, res) => {

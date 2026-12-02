@@ -24,12 +24,16 @@ const MIME = {
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// THE test browser, chosen here once: Chrome first, Edge only where Chrome is missing (TASK 1088, advisor ruling). A FRESH headless Edge profile stalls
+// browser-side for 12-27 s a few seconds after launch (navigator.locks, indexedDB.open, module fetches, Page.navigate's reply all held), in 40 of 88
+// fresh Edge 158 browsers 8 at once under load; the same pages, flags and load on Chrome 158: 0 of 16. On the gate's own files (8 at once, 24 busy loops)
+// Edge 39/48, Chrome 46/48 (the 2: their own download folder's EPERM). It was the merge gate's "reset page" / "data-doc-ready" timeouts.
 export function findBrowser() {
   const candidates = [
-    'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
-    'C:/Program Files/Microsoft/Edge/Application/msedge.exe',
     'C:/Program Files/Google/Chrome/Application/chrome.exe',
     'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
+    'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+    'C:/Program Files/Microsoft/Edge/Application/msedge.exe',
   ];
   for (const c of candidates) if (fs.existsSync(c)) return c;
   for (const cmd of ['google-chrome', 'chromium', 'chromium-browser']) {

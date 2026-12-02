@@ -145,9 +145,10 @@ error message (Inverness 2021 [S42]).
 - **The offset on the tool.** An offset is the gap between the design and the cut path; "Positive offsets ... go inside of
   the design", negative ones outside; the +/- key flips it [S4]. On line and Guide cannot be offset because they have no
   inside or outside [S4]. Typical use: rough with an offset, then one finishing pass at zero [S4].
-- **The offset from a file or Studio does NOT reach the Origin.** Studio's Cut Plan: "Offsets are not carried into the
-  design when it's placed on Origin" (Studio shows them only as a preview) [S39]. So on the Origin the offset is whatever is
-  set on the tool for the highlighted path [S24].
+- **The offset from a file or Studio: does it reach the Origin? PENDING OWNER CHECK.** Studio's Cut Plan: "Offsets are not
+  carried into the design when it's placed on Origin" (Studio shows them only as a preview) [S39]. Whether the SVG's
+  `shaper:cutOffset` reaches the Origin, and with which sign, is being verified by the owner on the machine (2026-12-01).
+  Until then: on the Origin the offset is whatever is set on the tool for the highlighted path [S24].
 - **Settings are per path.** Depth, offset and cut type changed on the tool apply only to the highlighted path [S24].
 - **The pocket's automatic offset.** The Origin keeps the bit back from a pocket's wall so that you can finish the edge with an
   Inside cut: since Napa it is "1/4th of the specified cutter diameter" (1/6 before) [S5]. Then cut the edge with Inside at
@@ -162,7 +163,7 @@ error message (Inverness 2021 [S42]).
 ## 6. The bit
 
 - **Diameter is entered on the tool**, as Bit Size, before cutting. Studio: "Bit Diameter is not encoded into the design"
-  (it is only for the preview) [S39]. The Origin offsets Inside / Outside cuts by half this diameter [S1].
+  (it is only for the preview) [S39]. **OWNER OBSERVATION (2026-12-01): "bit diameter does travel to the machine"** (the owner uses the Origin). This is the opposite of S39. Likely reconciliation (unverified): S39 describes Studio's Cut Plan bit setting (a preview), not the SVG's `shaper:toolDia` attribute, which the Origin may read on import. The Origin offsets Inside / Outside cuts by half this diameter [S1].
 - **Shape.** The Origin knows only the diameter: no help page mentions a ball-nose or V-bit setting, or any compensation by
   bit shape. Shaper's stock bits include a 1/4 in 60 degree V-bit "for engraving" [S37]; how much diameter to type for it is
   not documented (see the open questions).
@@ -223,6 +224,7 @@ error message (Inverness 2021 [S42]).
   way to encode cut types and depths [S3].
   - `shaper:cutType`, `shaper:cutOffset`, `shaper:toolDia`: **not documented** on any official page. Studio writes them in its
     exports (our measured samples), but Studio's help says offset and bit diameter do not reach the Origin [S39].
+    **OWNER OBSERVATION (2026-12-01): "bit diameter does travel to the machine"** (the owner uses the Origin). This is the opposite of S39. Likely reconciliation (unverified): S39 describes Studio's Cut Plan bit setting (a preview), not the SVG's `shaper:toolDia` attribute, which the Origin may read on import. The file's `shaper:cutOffset` (and its sign): PENDING OWNER CHECK.
   - Attributes on a group (`<g>`) instead of each path: not documented.
   - Fill rule / holes (a path inside a path): not documented. If letters or shapes vanish on the Origin, Shaper's fix is to
     encode the paths as On line and, on the tool, set the cutter to .001 in and the offset to 0 [S51].
@@ -232,7 +234,7 @@ error message (Inverness 2021 [S42]).
 
 - Studio is Shaper's own design app. Its Cut Plan sets per path: the cut type ("will carry over to Origin when you place your
   file"), the depth (becomes the Encoded Depth on the Origin), an offset and a bit diameter that are preview only (NOT carried
-  to the Origin) [S39].
+  to the Origin) [S39]. Bit diameter: see the owner observation in section 6 (it does travel); offset: pending owner check.
 - With a Studio licence, designs sync to any Origin logged in to the same Shaper account; without one, you Export, limited to
   three exports a month [S40]. On the Origin they appear under Design > Import > My Files > Studio [S40]. Since Napa 7.0.2.0
   Studio designs load on the Origin without first being exported to SVG [S42].
@@ -248,8 +250,9 @@ error message (Inverness 2021 [S42]).
 1. How the Origin draws and picks OVERLAPPING or NESTED pockets at different depths (which one a press picks, whether an
    inner deeper pocket is shown on top).
 2. Which box the nine anchor points sit on: the SVG page (viewBox) or the drawn extent of the file.
-3. Whether the Origin reads `shaper:cutOffset` and `shaper:toolDia` from a non-Studio SVG at all (Studio says its offset and
-   bit are not carried; the SVG page documents only `cutDepth`).
+3. Whether the Origin reads `shaper:cutOffset` from the SVG, and its sign (Studio says its offset is not carried; the SVG page
+   documents only `cutDepth`): PENDING OWNER CHECK. `shaper:toolDia`: the owner observed (2026-12-01) that the bit diameter
+   does travel to the machine, against S39 (likely S39 means Studio's Cut Plan setting, not the attribute; unverified).
 4. Whether `shaper:*` attributes on a `<g>` group are read (our owner measured: no).
 5. The fill rule the Origin uses for holes (nonzero vs even-odd), and how a compound path with a hole is cut.
 6. What an AutoPass OPEN path does at its ends (reverse and come back, or lift and return). Open paths are supported by

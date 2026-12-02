@@ -5,6 +5,8 @@
 //   -> ONE finished-part transfer (the contract's keys, the grid at the 0.2 mm default); untick the Pocket -> ONE more; toggle off -> hide_machined_part; on -> ONE
 //   finished-part transfer; Export -> Simulate -> Preview all (Play) -> the run's steps (each operation's end, at most one send every 2 s), the run's end -> the
 //   finished part again; off -> hide.
+//   TASK 1094: that fake add-in has no mesh form (it answers the mesh's actions 'Unknown action'): the grid form, the mesh tried once; then an add-in WITH it:
+//   ONE mesh transfer (begin, pieces of vertices then triangles, end, each <= 1 MB), no grid message.
 //   The website in Fusion mode (?host=fusion) and the plain website: no Show in Fusion, no machined-part message.
 // Screenshots (legible) to .evidence/1092/: the Simulate panel with its Show in Fusion toggle (1280 x 800, zoomed) and its More fold's Fusion part detail.
 import assert from 'node:assert';
@@ -89,7 +91,10 @@ const idle = (label) => waitFor(`import('${MOD}').then((m) => { const s = m.curr
 try {
   await send('Page.addScriptToEvaluateOnNewDocument', { source: `(() => {
     try { localStorage.setItem('shaper-mode', 'prepare'); } catch (e) {}
-    window.adsk = { _sent: [], fusionSendData(action, data) { this._sent.push({ action, data }); return '{}'; } };
+    // TASK 1094: the fake add-in answers as Fusion does (a promise of its returnData); without the mesh form (SA-44's add-in) it answers the mesh's actions
+    // 'Unknown action' (the sender then sends the grid form); with it (sessionStorage 'fake-addin-mesh', phase 7) it takes them
+    const mesh = sessionStorage.getItem('fake-addin-mesh') === '1';
+    window.adsk = { _sent: [], _meshBegins: 0, fusionSendData(action, data) { this._sent.push({ action, data }); if (action === 'show_machined_mesh_begin') this._meshBegins++; return Promise.resolve(!mesh && action.startsWith('show_machined_mesh') ? JSON.stringify({ action: 'error', message: "Unknown action: '" + action + "'", receivedAction: action }) : '{}'); } };
   })();` });
   await resetBufferLive(cdp);
 
@@ -127,6 +132,7 @@ try {
   assert.ok(ms.every((m) => m.len <= 1000000 + 64), `every message within the piece limit (the longest ${Math.max(...ms.map((m) => m.len))} characters)`);
   const kinds1 = (await partLog()).sent.map((s) => s.kind);
   assert.deepStrictEqual(kinds1, ['finished'], 'the sender: one finished part');
+  assert.deepStrictEqual((await partLog()).sent.map((s) => s.form), ['grid'], 'TASK 1094: an add-in without the mesh form: the grid form');
 
   // 3. an operation changes: ONE more
   await clearSent();
@@ -189,7 +195,39 @@ try {
   await waitFor(`window.adsk._sent.some((m) => m.action === 'hide_machined_part')`, 'off: hide');
   assert.deepStrictEqual((await machined()).map((m) => m.action), ['hide_machined_part'], 'off again: hide_machined_part');
 
-  // 7. the website, in Fusion mode and plain: no Show in Fusion, no machined part
+  assert.strictEqual(await evalJs(`window.adsk._meshBegins`), 1, 'TASK 1094: the mesh form tried once only over every part sent (its Unknown action remembered)');
+
+  // 7. TASK 1094: an add-in WITH the mesh form (SELECTION-BRIDGE 10.4, proposed): the part goes as the palette's adaptive mesh, in pieces
+  await resetBufferLive(cdp);
+  await navigate(`http://127.0.0.1:${panel.port}/index.html`);
+  await evalJs(`sessionStorage.setItem('fake-addin-mesh', '1')`); // (the panel's origin), then the panel again with it
+  await navigate(`http://127.0.0.1:${panel.port}/index.html`);
+  await waitForApp('design-canvas');
+  await waitFor(`!!document.getElementById('sim-show-fusion')`, 'the panel again');
+  await evalJs(`window.fusionJavaScriptHandler.handle('pong', JSON.stringify({ action: 'pong', fusionVersion: '2.0.20256', documentName: 'TrayDoc v1', lengthUnits: 'mm' }))`);
+  await evalJs(`window.fusionJavaScriptHandler.handle('selection_data', ${JSON.stringify(JSON.stringify(PAYLOAD))})`);
+  await fileImportedOpsLive(evalJs, './src');
+  await waitFor(`window.adsk._sent.some((m) => m.action === 'show_machined_mesh_end')`, 'the mesh sent', 60000);
+  await sleep(2500); await idle('the sender idle');
+  const meshMsgs = await evalJs(`window.adsk._sent.filter((m) => m.action.startsWith('show_machined')).map((m) => { const p = JSON.parse(m.data); return { action: m.action, keys: Object.keys(p).sort(), kind: p.kind, index: p.index, first: p.first, count: p.count, pieces: p.pieces, vertexCount: p.vertexCount, triangleCount: p.triangleCount, frame: p.frame, len: m.data.length }; })`);
+  console.log('the mesh form:', meshMsgs.map((m) => m.action.replace('show_machined_mesh_', '') + (m.kind ? ':' + m.kind : '')).join(' '));
+  const mb = meshMsgs.filter((m) => m.action === 'show_machined_mesh_begin');
+  assert.strictEqual(mb.length, 1, 'ONE mesh transfer');
+  assert.ok(!meshMsgs.some((m) => m.action.startsWith('show_machined_part')), 'no grid-form message');
+  assert.deepStrictEqual(mb[0].keys, ['action', 'frame', 'id', 'pieces', 'stockThicknessMm', 'triangleCount', 'vertexCount', 'visible'], 'the begin: its proposed keys');
+  assert.deepStrictEqual(mb[0].frame, FRAME, 'the frame of the selection');
+  const mp = meshMsgs.filter((m) => m.action === 'show_machined_mesh_piece');
+  assert.strictEqual(mp.length, mb[0].pieces, 'every piece sent');
+  let nv = 0, nt = 0;
+  mp.forEach((p, n) => { assert.strictEqual(p.index, n, `piece ${n} in order`); if (p.kind === 'vertices') { assert.strictEqual(nt, 0, 'the vertices first'); assert.strictEqual(p.first, nv); nv += p.count; } else { assert.strictEqual(p.first, nt); nt += p.count; } });
+  assert.deepStrictEqual([nv, nt], [mb[0].vertexCount, mb[0].triangleCount], 'the pieces tile the vertices and the triangles');
+  assert.strictEqual(meshMsgs.at(-1).action, 'show_machined_mesh_end', 'then end');
+  assert.ok(meshMsgs.every((m) => m.len <= 1000000 + 64), `every message within the piece limit (the longest ${Math.max(...meshMsgs.map((m) => m.len))} characters)`);
+  assert.ok(mb[0].triangleCount < 2 * 650 * 450, `lighter: ${mb[0].triangleCount} triangles vs the 651 x 451 grid's ${2 * 650 * 450} on top alone`);
+  assert.deepStrictEqual((await partLog()).sent.map((s) => s.form), ['mesh'], 'the sender: the mesh form');
+  await evalJs(`sessionStorage.removeItem('fake-addin-mesh')`);
+
+  // 8. the website, in Fusion mode and plain: no Show in Fusion, no machined part
   for (const url of [`http://127.0.0.1:${port}/apps/shaper/index.html?host=fusion`, `http://127.0.0.1:${port}/apps/shaper/index.html`]) {
     await resetBufferLive(cdp);
     await navigate(url);

@@ -264,6 +264,7 @@ export function createPrepareStage({ getController, getMode, history, panelEl, c
     onPreview: () => { if (previewState() !== 'busy') previewSession(); }, // TASK 817
     getBits: () => loadBits(), // TASK 842: the Bit menu lists the user's tool table
     onOpenToolTable: () => openToolTable(), // TASK 842: the Bit menu's "Edit tool table..."
+    keepClear: opsEl ? [opsEl] : [], // TASK 1100 (BUG-901): the card's menus never cover the Operations sheet (its folded bar beside the column's top on a phone turned)
     onHoverShape: (key) => { if (prepareView) prepareView.hoverKey(key); },
     // TASK 810: Roughing's boundary Pick: the next click on a closed shape in Prepare sets the open Roughing's `boundaryShape` (TASK S2: an edit of its session); pressed
     // again, a click on nothing, or Esc: cancelled, nothing changes; a click on an open line: the line says why

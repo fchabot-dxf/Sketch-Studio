@@ -452,6 +452,15 @@ export function mountExportPreview({ canvas, list, info, getPreview, emptyText }
           back.appendChild(it.el);
         }
       }
+      // TASK 1097 (BUG-710): a STEPPED pocket's levels nest (each shallower one holds the deeper ones), and its fill is opaque: the file written Deepest first puts the
+      // shallowest on top and hides every deeper level. The stepped pockets are repainted shallowest at the back, deeper in front, in the SAME places of the paint
+      // order they already hold (every other element keeps its stacking). Display only, on the mounted copy: `items` (file order) is what the list and picks read.
+      const stepped = items.filter((it) => it.cutType === 'pocket' && it.step && !it.clear && Number.isFinite(parseFloat(it.depth)));
+      if (stepped.length > 1) {
+        const slots = stepped.map((it) => { const mark = doc.createComment(''); it.el.replaceWith(mark); return mark; }); // `items` is in document order
+        const painted = [...stepped].sort((a, b) => parseFloat(a.depth) - parseFloat(b.depth)); // stable: equal depths keep the file's order
+        slots.forEach((mark, i) => mark.replaceWith(painted[i].el));
+      }
       // TASK 757: every GUIDE as its outline (GUIDE_FILL), behind everything: its group goes first, under the outsides' back group above
       // TASK 778: a pocket start mark (data-clear="start") is a guide painted in FRONT of the pocket's wall fill so the blue target stays visible
       const guides = items.filter((it) => it.cutType === 'guide' && !(it.clear && it.clear.role === 'start'));

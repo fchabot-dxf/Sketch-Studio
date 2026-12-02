@@ -5,7 +5,8 @@
 // (getBoundingClientRect / elementFromPoint), at 390 x 844 and 360 x 780 (portrait) and 844 x 390 (the phone turned):
 //  - in each state (an operation opened from the sheet; its bit list open; the Mesh card opened; the sheet opened; the card's title tapped) the three panels' rects
 //    do not intersect and the right one is open;
-//  - the bit list is fully inside the viewport and nothing covers it (elementFromPoint at each row's centre is that row);
+//  - the bit list is fully inside the viewport and nothing covers it (elementFromPoint at each row's centre is that row), and it covers neither the Operations sheet
+//    (its folded bar) nor the Mesh card (TASK 1100, BUG-901: on the phone turned too);
 //  - THE CANVAS MINIMUM: with no menu open, at least CANVAS_MIN of the Prepare view's area shows the canvas (sampled every 6 px with elementFromPoint): the strip left
 //    of the card column, from under the toolbar to above the folded bar, is never covered;
 //  - every panel is inside the view (a card taller than its room scrolls inside itself).
@@ -131,9 +132,9 @@ const phone = async (w, h) => {
   await openOperation(tag);
   // the card opened: the sheet folded to its bar, the Mesh card to its header
   await checkState(`${tag} card open`, { ops: false, stl: false, card: true });
-  // A: its bit list (upright only: on the phone turned, 844 x 390, the card's own fixed parts (title, type, tabs, the 3-line note area, OK / Cancel) are taller
-  // than its column, so its rows get no room at all: found in TASK 1080 and reported, not this task's fix)
-  if (!land) await bitList(tag);
+  // A: its bit list (TASK 1100, BUG-901: also on the phone turned, 844 x 390, where TASK 1098 gave the card's rows room: the list, taller than the room below its row,
+  // moved up to the column's top and covered the folded Operations bar beside it)
+  await bitList(tag);
   // B: the Mesh card opened: the card folds to its title (the sheet stays folded)
   await clickEl('#prepare-panel .stl-head');
   const pB = await checkState(`${tag} B mesh open`, { ops: false, stl: true, card: false });

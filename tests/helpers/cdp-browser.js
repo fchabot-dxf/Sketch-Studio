@@ -158,6 +158,10 @@ export async function launchBrowser(opts = {}) {
       '--headless=new', '--disable-gpu', '--no-sandbox', '--no-first-run', '--disable-extensions',
       '--disable-component-update', '--disable-background-networking', '--disable-default-apps',
       '--disable-sync', '--no-default-browser-check', '--disable-component-extensions-with-background-pages',
+      // TASK 1088: Chrome's Optimization Guide downloads its on-device models (a 33.6 MB CRX: model-info.pb, sentencepiece.model, model.tflite) through the
+      // download manager, INTO the folder a test gave Browser.setDownloadBehavior, as "downloads.htm": the merge gate's EPERM when the test removed that
+      // folder (pocket-loop-750, export-header-880, hold-part-742; save-as-local-759 / pocket-auto-angle-853 in the load runs). Off, as Playwright launches it.
+      '--disable-features=OptimizationGuideModelDownloading,OptimizationHintsFetching,OptimizationTargetPrediction,OptimizationHints',
       '--remote-debugging-port=0', `--user-data-dir=${userDir}`, ...args, 'about:blank',
     ], { stdio: 'ignore' });
     let earlyErr = null;

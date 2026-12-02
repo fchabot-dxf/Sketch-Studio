@@ -518,17 +518,27 @@ export function createCutPanel(hostEl, opts = {}) {
 
   // ── param rows (SP1g + U3a units) — values stored/emitted in BASE mm ──
   // ONE preset widget for the bit and the step rows: a button per preset (value in BASE mm), the one equal to the field's value is_active
+  // TASK 1096 (BUG-711): a render that offers the SAME presets keeps their buttons (only which one is active changes). A typed value is committed by its
+  // `change`, which fires when a press elsewhere takes the focus (the press's mousedown): the card re-renders inside that press, and a rebuilt row lost the
+  // pressed button (its release landed on a new one: no click) or, emptied for a moment, the rows' scroll (a finger's release landed on another row).
+  const presetsShown = new WeakMap(); // wrap -> the presets its buttons show (value, label, hint, disabled)
   const renderPresets = (wrap, presets, field, value) => {
-    wrap.innerHTML = '';
-    for (const p of presets) {
-      const b = document.createElement('button');
-      const same = typeof p.value === 'number' ? Math.abs(p.value - value) < 1e-6 : p.value === value; // TASK 742: a choice preset (a string value) is active when equal
-      b.type = 'button'; b.className = 'cut-preset' + (same ? ' is-active' : ''); b.dataset.value = String(p.value); b.textContent = p.label;
-      if (p.hint) b.dataset.hint = p.hint; // TASK 805: a choice with a hint of its own (Hold part modes, Contour, Layout) shows it as a tooltip
-      if (p.disabled) { b.classList.add('is-disabled'); b.setAttribute('aria-disabled', 'true'); wrap.appendChild(b); continue; } // TASK 810: greyed, its reason in its tooltip (not `disabled`: it keeps its tooltip)
-      b.addEventListener('click', () => onSetField(field, p.value)); // base mm
-      wrap.appendChild(b);
+    const key = JSON.stringify(presets.map((p) => [p.value, p.label, p.hint || '', !!p.disabled]));
+    if (presetsShown.get(wrap) !== key) {
+      presetsShown.set(wrap, key);
+      wrap.innerHTML = '';
+      for (const p of presets) {
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'cut-preset'; b.dataset.value = String(p.value); b.textContent = p.label;
+        if (p.hint) b.dataset.hint = p.hint; // TASK 805: a choice with a hint of its own (Hold part modes, Contour, Layout) shows it as a tooltip
+        if (p.disabled) { b.classList.add('is-disabled'); b.setAttribute('aria-disabled', 'true'); wrap.appendChild(b); continue; } // TASK 810: greyed, its reason in its tooltip (not `disabled`: it keeps its tooltip)
+        b.addEventListener('click', () => onSetField(field, p.value)); // base mm
+        wrap.appendChild(b);
+      }
     }
+    presets.forEach((p, i) => { // TASK 742: a choice preset (a string value) is active when equal
+      wrap.children[i].classList.toggle('is-active', typeof p.value === 'number' ? Math.abs(p.value - value) < 1e-6 : p.value === value);
+    });
   };
   // ONE stepper widget (number-stepper.js) for every stepped field: it reads the record's exact value (never the rounded text) and commits a doc-unit number -> base mm
   const stepperFor = (field, input, label, opts) => attachStepper(input, STEPPERS[field], {
@@ -735,8 +745,10 @@ export function createCutPanel(hostEl, opts = {}) {
     }
     const showTab = (id) => { for (const r of rows) { if (TAB_OF_ROW.get(rowKey(r)) === id) delete r.dataset.offTab; else r.dataset.offTab = ''; } };
     let tallest = 0;
+    const scrolled = rowsEl.scrollTop; // TASK 1096 (BUG-711): laying out a shorter tab to measure it clamps the rows' scroll; the shown tab gets it back
     for (const t of offered) { showTab(t.id); tallest = Math.max(tallest, rowsEl.scrollHeight); }
     showTab(tab);
+    rowsEl.scrollTop = scrolled;
     rowsEl.setAttribute('role', 'tabpanel'); rowsEl.setAttribute('aria-labelledby', `cut-tab-${tab}`);
     if (tallest > 0) rowsEl.style.flex = `0 1 ${tallest}px`;
   }

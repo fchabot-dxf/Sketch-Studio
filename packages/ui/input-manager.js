@@ -1173,6 +1173,12 @@ svg.addEventListener('wheel', (e) => { console.debug && console.debug('[input-ma
                 if (session) desktopTranslator.hover(state, session, { x: sx, y: sy }, w); // TASK 1034: the re-preview after a pan is a hover
                 else if (drawingTools.includes(state.currentTool)) {
                     try { handleDrawingPointerMove({ clientX: sx, clientY: sy, pointerType: 'mouse' }, svg, state, w); } catch(_) { }
+                } else if (state.drag && state.currentTool === TOOL_MODES.SELECT) {
+                    // TASK 1096 (BUG-820): a Select-tool drag held still while the view moves (the edge pan) follows the pointer's new world point,
+                    // as a pointer move there would (handlePointerMove's routing): the dragged geometry stays under the cursor while the view scrolls.
+                    const at = { clientX: sx, clientY: sy, pointerType: 'mouse' };
+                    if (state.drag.type === DRAG_TYPES.TRANSFORM) transformBoxPointerMove(at, svg, state);
+                    else handleSelectionPointerMove(at, svg, state);
                 } else {
                     // Update hover using centralized hover manager
                     try { updateHover(svg, sx, sy, state); } catch(_) { }

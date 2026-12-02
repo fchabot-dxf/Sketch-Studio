@@ -4632,18 +4632,19 @@ An archive of bugs reported by the owner and bugs found by the advisor or worker
 - **History:** found in task `1077`.
 
 ### BUG-820
-- **Date / turn:** 2026-12-01 (task `1088`; found, not fixed: app code, the task's stop rule)
+- **Date / turn:** 2026-12-01 (task `1088`; found, not fixed: app code, the task's stop rule); fixed 2026-12-02 (task `1096`)
 - **Reported by:** task `1088` (the merge gate's `body-drag-no-snap-1032-live` failures, 6 in the 11-30 / 12-01 gates and 1 in task 1088's own gate run 1; `.evidence/1088/diag-bodydrag.mjs`)
 - **App(s) & host:** Shaper (the shared Design canvas, so every host), desktop, real mouse (CDP)
 - **Report:** the gate's `FAIL [1280x800] the end is at the cursor offset (41.4950, 15.8477) vs (41.4950, 17.9961)` (the second number varies run to run: 16.28 .. 19.71; the line's end is always 15.8477). The test drops a body-dragged line at screen y 735.9 on a canvas whose bottom is at 760 (603 px high): inside the 5 % edge-pan band. Held there 1 s before the release (DWELL=1000): the view moves from y -8 to 18.21 (the edge pan), the line stays at 15.8477, the cursor is then over y 42.06: the line is dropped 26 drawing units (world y) away from the cursor.
 - **What was wrong:** while a body drag is held still in the canvas's edge band, the edge pan scrolls the view but the dragged geometry does not follow the pointer's world position; on release the geometry is not under the cursor. Under load the test's own per-pointer samples hold the pointer there past `EDGE_DELAY_MS` (200 ms wall time), hence the gate-only failure.
-- **Cause:** `packages/ui/input-manager.js` edgePanLoop moves `state.view` and dispatches `panzoom:viewportChanged`; its one listener (input-manager.js:1163) re-runs a drawing tool's / session's preview or the hover, never an active Select-tool drag, which moves only on the next pointermove (selection-tools.js).
-- **Task id(s):** `1088` (found)
-- **Fix merge sha:** open
-- **Guarding test file(s):** `tests/body-drag-no-snap-1032-live.test.js` (its "the end is at the cursor offset" check fails when the drop dwells past 200 ms)
-- **Status:** open
+- **Cause:** `packages/ui/input-manager.js` edgePanLoop moves `state.view` and dispatches `panzoom:viewportChanged`; its one listener (input-manager.js:1163) re-runs a drawing tool's / session's preview or the hover, never an active Select-tool drag, which moves only on the next pointermove (selection-tools.js). Task 1096 confirmed it: a point drag is the same (the joint stays where the last pointer move put it); the screen point the listener reads (`state.lastMouse`) is the current one, the view is fresh, only the drag is not re-run.
+- **Fix:** the same listener (input-manager.js, `panzoom:viewportChanged`) re-runs a Select-tool drag at the pointer, routed as `handlePointerMove` routes it (a transform-box handle drag to `transformBoxPointerMove`, any other drag to `handleSelectionPointerMove`), in place of the hover it ran before: each edge-pan frame the dragged geometry moves to the pointer's new world point (Fusion's behaviour: it stays under the cursor while the view scrolls). Every view change that dispatches the event during a held Select drag does the same (the edge pan, a wheel zoom, a canvas resize). After (`.evidence/1096/edge-pan-drag-820-after.txt`): `[1280x800 body] view y 15.00 -> 37.77; held: q (43.7313, 67.7323) want (43.7313, 67.7323)`; before (`edge-pan-drag-820-before.txt`): `held after the pan ... (43.7313, 44.9589) vs (43.7313, 67.7323)`.
+- **Task id(s):** `1088` (found), `1096` (fixed)
+- **Fix merge sha:** pending (branch `agents/ui-bugs-1096`)
+- **Guarding test file(s):** `tests/edge-pan-drag-820-live.test.js` (a body drag and a point drag held 1 s in the bottom band, desktop mouse and phone touch: the end follows the cursor while held and after the release; 8 of 16 checks fail before the fix), `tests/body-drag-no-snap-1032-live.test.js` (its "the end is at the cursor offset" check failed when the drop dwelled past 200 ms)
+- **Status:** fixed
 - **Family:** `ui-input`
-- **History:** found in task `1088`.
+- **History:** found in task `1088`; fixed in task `1096` (the viewport listener re-runs the held drag).
 
 ### BUG-840
 - **Date / turn:** 2026-12-01 (task `1089`; found, then fixed in the same task by the advisor's ruling 2)

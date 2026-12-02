@@ -5,12 +5,12 @@
 //     written into the declared record; a thicker part added re-reads it; a TYPED Stock thickness survives an add, and the notice says the part is taller (the
 //     stl-import.js rule); a selection that replaces the design (no selection id) gets its own one Stock again; the Fusion per-design project saved and opened again
 //     keeps it, resolved from the persisted part thickness. Open STL (the website) makes no Stock row and still sets the record (its 'part' option).
-//  2. The placement (the Stock card's "Sculpted parts sit on": Floor | Top, default Floor; cut-plan.js reliefDrop, the ONE place). With NO Stock operation (the
+//  2. The placement (the Stock card's "Sculpted parts sit on": Floor | Top, default Floor; cut-plan.js partTopDepth, the ONE place). With NO Stock operation (the
 //     website's default) a relief in a thicker board stays at the Top: today's file, byte for byte. With a Stock operation, a 20 mm relief in a 30 mm stock:
 //     Floor = the part's bottom on the stock's bottom: the Roughing runs 10 .. 30 mm, its first level (10 mm) clears the 10 mm of stock above the part's top, every
 //     other level is Top's 10 mm deeper; Top = the part's top at the stock's top: 1 .. 20 mm, the Shaper SVG byte for byte the one of today (the part in a 20 mm
-//     stock); a Contour follows (no pass above the part's top, its deepest at 30 mm); a flat cut (a Pocket on a drawn shape, a Pocket on the relief's own region)
-//     ignores it; stock == part: Floor and Top write the same file, byte for byte.
+//     stock); a Contour follows (no pass above the part's top, its deepest at 30 mm); a flat cut on a drawn shape ignores it (no part), a flat cut on the relief's
+//     own region From model follows it (TASK 1089, advisor ruling 4: one rule for the board above the part); stock == part: Floor and Top write the same file.
 import assert from 'node:assert/strict';
 import { open } from './helpers/node-app.js';
 import SettingsManager from '#core/settings-manager.js';
@@ -170,8 +170,11 @@ try {
       "2: Floor: every other level is Top's, 10 mm deeper, the same paths");
     eq(pocketEls(S30F), pocketEls(S30T), '2: the flat Pocket on the drawn square: the same element on Floor and Top');
     eq(pocketEls(S30F).length, 1, '2: (it is there)');
-    eq(planEntries().find((e) => e.opId === flatOnRelief.id).rec.cutDepth, flatDepth, "2: the flat Pocket on the relief's region: the part's own depth on Floor too");
-    eq(flatDepth, 20, '2: (20 mm)');
+    eq(planEntries().find((e) => e.opId === flatOnRelief.id).rec.cutDepth, flatDepth + 10, "2: TASK 1089 (advisor ruling 4): the flat Pocket on the relief's region (From model) is placed as the relief is: the part's own 20 mm + 10 on Floor");
+    eq(flatDepth, 20, '2: (20 mm when the stock is the part)');
+    sitsOn('top');
+    eq(planEntries().find((e) => e.opId === flatOnRelief.id).rec.cutDepth, flatDepth, "2: on Top: the part's own depth");
+    sitsOn('floor');
 
     // a Contour on the part follows
     const contour = newOperation('contour', [key], st);

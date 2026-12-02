@@ -55,7 +55,7 @@ export function stockSig(state) {
   return profile ? { ...stock, profile: profile.sig } : stock;
 }
 
-/** TASK 898: the board's thickness read WITHOUT the sketch (cut-plan.js reliefDrop: the stock a sculpted part sits in): the Stock operation's (typed, or the parts'
+/** TASK 898: the board's thickness read WITHOUT the sketch (cut-plan.js partTopDepth: the board a part sits in): the Stock operation's (typed, or the parts'
  *  for 'model': cut-plan.js planStockThickness), else the declared record's; resolveStock's board.thickness, except for a Stock whose shape no longer derives to a
  *  loop (resolveStock then reads the record, this the Stock's own thickness). */
 export function boardThickness() {

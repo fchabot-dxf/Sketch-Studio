@@ -4611,11 +4611,11 @@ An archive of bugs reported by the owner and bugs found by the advisor or worker
 - **Cause:** `apps/shaper/src/export-preview.js` mounts the copy in file order and gives each pocket an opaque depth shade (`pocketShades`); only OUTSIDE elements are re-stacked for display (TASK 743: deepest at the back), pockets are not. The written SVG itself is not visibly different: every pocket is `fill="#7F7F7F"` with no stroke, so a plain viewer shows the same grey union in both orders (`.evidence/1077/nested-shallow-first.svg`, `nested-deepest-first.svg`). What the Origin's screen shows for overlapping same-grey pockets, and whether a later fill blocks picking an earlier one there, is not measured.
 - **Fix (proposed, not made):** display only, on the mounted copy, in the one place TASK 743 already re-stacks: the stepped pockets (`it.step`) also painted shallowest at the back, deeper in front (sorted by depth), so every level shows whatever the file order; `items` (file order) stays what the list and picks read.
 - **Task id(s):** `1077` (found)
-- **Fix merge sha:** open
-- **Guarding test file(s):** none yet
-- **Status:** open
+- **Fix merge sha:** pending (branch `agents/nested-2d-1097`; the advisor's)
+- **Guarding test file(s):** `tests/nested-2d-1097-node.test.js`
+- **Status:** fixed (task 1097)
 - **Family:** `export-svg`
-- **History:** found in task `1077` (advisor asked for the proof).
+- **History:** found in task `1077` (advisor asked for the proof); fixed in task `1097`.
 
 ### BUG-711
 - **Date / turn:** 2026-11-30 (task `1077`; found, not fixed)
@@ -4703,7 +4703,7 @@ Entries in each family are listed in chronological date order (`MM-DD`, oldest f
 |---|---|
 | `build-deploy` | BUG-062 (11-21) |
 | `bit-sim` | BUG-730 (11-30, fixed), BUG-731 (11-30, fixed), BUG-732 (11-30), BUG-733 (11-30, fixed), BUG-734 (11-30, fixed), BUG-735 (11-30, fixed), BUG-736 (11-30, fixed), BUG-737 (11-30, fixed), BUG-860 (12-01, fixed in part) |
-| `export-svg` | BUG-300 (11-27), BUG-301 (11-27), BUG-022 (11-16), BUG-025 (11-16), BUG-034 (11-16), BUG-035 (11-17), BUG-043 (11-18), BUG-049 (11-19), BUG-371 (11-27), BUG-376 (11-27), BUG-401 (11-27), BUG-402 (11-27), BUG-420 (11-27, open), BUG-421 (11-27), BUG-710 (11-30, open) |
+| `export-svg` | BUG-300 (11-27), BUG-301 (11-27), BUG-022 (11-16), BUG-025 (11-16), BUG-034 (11-16), BUG-035 (11-17), BUG-043 (11-18), BUG-049 (11-19), BUG-371 (11-27), BUG-376 (11-27), BUG-401 (11-27), BUG-402 (11-27), BUG-420 (11-27, open), BUG-421 (11-27), BUG-710 (11-30, fixed 1097) |
 | `flaky-test` | BUG-004 (11-15), BUG-011 (11-15), BUG-016 (11-15), BUG-047 (11-19), BUG-052 (11-19), BUG-068 (11-22), BUG-069 (11-23), BUG-087 (11-25), BUG-800 (12-01, open) |
 | `fusion-frame` | BUG-024 (11-16), BUG-048 (11-19), BUG-064 (11-21), BUG-071 (11-23), BUG-077 (11-23), BUG-084 (11-25), BUG-085 (11-25), BUG-086 (11-25), BUG-089 (11-25), BUG-173 (11-26) |
 | `layout-overlap` | BUG-006 (11-15), BUG-007 (11-15), BUG-017 (11-15), BUG-019 (11-16), BUG-020 (11-16), BUG-028 (11-16), BUG-030 (11-16), BUG-031 (11-16), BUG-040 (11-18), BUG-041 (11-18), BUG-055 (11-20), BUG-057 (11-20), BUG-070 (11-20), BUG-078 (11-23), BUG-083 (11-24), BUG-224 (11-26), BUG-226 (11-26), BUG-750 (11-30), BUG-751 (11-30, open) |

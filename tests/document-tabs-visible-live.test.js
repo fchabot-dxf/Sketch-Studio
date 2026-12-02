@@ -4,7 +4,7 @@
 //   - an INACTIVE tab: title contrast >= 4.5:1 against the strip, hover changes its background (mouse);
 //   - tab height: 32 px with a mouse, 30 px under a finger (TASK 608's thin phone strip kept, owner ruling), titles 13 px;
 //   - the close x and the unsaved dot are inside their tab and vertically centred.
-// TASK 737 (owner turn 2074, browser-style tabs) REPLACED three checks of this file, now in document-tabs-browser-737-live.test.js: the active tab's top accent line
+// TASK 737 (owner turn 2074, browser-style tabs) REPLACED three checks of this file, now in document-tabs-browser-737-*-live.test.js (helpers/document-tabs-browser-737-live.js): the active tab's top accent line
 // (now an inset shadow, checked there by pixels, not a border), its background (now the surface DECLARED per stage below the strip, not always --sk-ribbon-bg),
 // and the outlined inactive tabs / outlined "+" (now flat, as the owner picked).
 import assert from 'node:assert';

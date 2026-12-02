@@ -2,9 +2,9 @@
 //  1. THE CHUNKS (apps/shaper/src/split-files.js chunksOf): By depth every N = bands ((k-1)N, kN], a level exactly on a boundary in the SHALLOWER band, a band
 //     with no level makes no file, the last band partial; By levels N = the first N levels, the next N ..., the last chunk what is left; an element with no
 //     depth in the first chunk. THE FILES (fileSpecs): per split operation, top down; the Stock in every file, the unsplit operations in the FIRST file only.
-//  2. #core exportShaperSVG options.keep: without it (and with a keep that keeps everything) the file is BYTE-IDENTICAL, on every Shaper document fixture
-//     of the operation-first corpus (tests/fixtures/opfirst, whose files tests/opfirst-corpus-<n>-node.test.js hold to their frozen baseline; the count is printed);
-//     with it the page is the whole file's and a plan with no Stock gets the frame guide (row 3).
+//  2. (TASK 1088: in its own files, tests/split-files-888-keep-<n>-node.test.js through tests/helpers/split-files-888-keep.js: the corpus oracle was 25 of
+//     this file's ~30 s alone) #core exportShaperSVG options.keep: without it (and with a keep that keeps everything) the file is BYTE-IDENTICAL, on every
+//     Shaper document fixture of the operation-first corpus; with it the page is the whole file's and a plan with no Stock gets the frame guide (row 3).
 //  3. ON THE SHAPER NODE PAGE (tests/helpers/node-app.js), an inserted STL relief (tests/fixtures/relief-terrain-889.js, 23.5 mm deep): its Roughing + a Contour.
 //     The card's Passes tab has the row (Off by default); By depth 10 mm on the Contour -> exportFileOf gives 3 files; their NAMES (export-payload.js
 //     chunkFileName, the 884 rule + the chunk); every file has the whole file's page (the same header) and the same frame guide (no Stock: a partial file);
@@ -43,6 +43,7 @@ let checks = 0;
 const eq = (a, b, m) => { assert.deepEqual(a, b, m); checks++; };
 const ok = (c, m) => { assert.ok(c, m); checks++; };
 SettingsManager.set('DOC_UNIT', 'mm', { persist: false });
+const enc = exportEncoding();
 
 // ── 1. the chunks and the files ──
 const D = (mode, every) => ({ mode, every });
@@ -65,38 +66,6 @@ eq(fileSpecs({ ops: [{ id: 'a', split: null }], stock: [] }, () => []), null, '1
 const k1 = keepOf(specs[0]), k2 = keepOf(specs[1]);
 const meta = (opId, depth) => ({ entry: { opId }, cut: { rec: { cutDepth: depth } } });
 eq([k1(meta('s', 19)), k1(meta('a', 5)), k1(meta('b', 2)), k1(meta('b', 3)), k1(meta('d', 4)), k2(meta('a', 5)), k2(meta('b', 3)), k2(meta('s', 19))], [true, true, true, false, false, false, true, true], '1: keepOf: what each file writes');
-
-// ── 2. the exporter's keep: the ORACLE over the export fixtures (the operation-first corpus, tests/fixtures/opfirst: every case's file is frozen in its baseline and
-// checked by tests/opfirst-corpus-<n>-node.test.js): with no operation split, the Export step's file has no chunk files and is the plain export, and a keep that
-// keeps everything writes the same bytes as no keep (#core exportShaperSVG options.keep default off) ──
-const enc = exportEncoding();
-const DIR = new URL('./fixtures/opfirst/', import.meta.url);
-const cases = JSON.parse(fs.readFileSync(new URL('cases.json', DIR), 'utf8'));
-const pool = JSON.parse(zlib.gunzipSync(fs.readFileSync(new URL('pool.json.gz', DIR))));
-const expand = (c) => { // as tests/helpers/opfirst-corpus.js expands a case
-  const sidecar = JSON.parse(JSON.stringify(c.sidecar));
-  for (const e of sidecar.cutPlan || []) if (e && e[1] && e[1].levels && e[1].levels.$levels) e[1].levels = pool.levels[e[1].levels.$levels];
-  if (sidecar.stl && sidecar.stl.$stl) sidecar.stl = pool.stl[sidecar.stl.$stl];
-  return { geometry: pool.geometry[c.geometry], sidecar, settings: c.settings };
-};
-let oracle = 0;
-for (const c of cases) {
-  const x = expand(c), state = loadCase(x);
-  applyShaperDoc(x.sidecar, state);
-  const entries = planEntries();
-  if (!entries.length) continue;
-  const frame = planEntries();
-  const plain = exportShaperSVG({ state, entries, encoding: enc, docUnit: docUnit() });
-  const kept = exportShaperSVG({ state, entries, encoding: enc, docUnit: docUnit(), options: { keep: () => true } });
-  if (kept !== plain) assert.fail(`2: ${c.name}: a keep that keeps everything writes other bytes`);
-  const file = exportFileOf(state);
-  if (file.files !== null || file.svg !== exportShaperSVG({ state, entries: planEntries({ ticked: true }), encoding: enc, docUnit: docUnit(), options: frame.length > planEntries({ ticked: true }).length ? { frame: { entries: frame } } : {} })) assert.fail(`2: ${c.name}: the Export step's file is not the plain export`);
-  oracle++;
-}
-checks += oracle;
-applyShaperDoc(undefined, null); // a new design: the corpus's last plan goes
-SettingsManager.set('DOC_UNIT', 'mm', { persist: false });
-console.log(`ROW 2 oracle: ${oracle} corpus cases (of ${cases.length}): no chunk files, the plain export, keep-all byte-identical`);
 
 // ── 3. on the page: an STL relief, its Roughing and a Contour ──
 const app2 = await open({ host: 'shaper' });

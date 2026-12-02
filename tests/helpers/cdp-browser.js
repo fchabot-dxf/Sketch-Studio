@@ -24,12 +24,16 @@ const MIME = {
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// THE test browser, chosen here once: Chrome first, Edge only where Chrome is missing (TASK 1088, advisor ruling). A FRESH headless Edge profile stalls
+// browser-side for 12-27 s a few seconds after launch (navigator.locks, indexedDB.open, module fetches, Page.navigate's reply all held), in 40 of 88
+// fresh Edge 158 browsers 8 at once under load; the same pages, flags and load on Chrome 158: 0 of 16. On the gate's own files (8 at once, 24 busy loops)
+// Edge 39/48, Chrome 46/48 (the 2: their own download folder's EPERM). It was the merge gate's "reset page" / "data-doc-ready" timeouts.
 export function findBrowser() {
   const candidates = [
-    'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
-    'C:/Program Files/Microsoft/Edge/Application/msedge.exe',
     'C:/Program Files/Google/Chrome/Application/chrome.exe',
     'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
+    'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+    'C:/Program Files/Microsoft/Edge/Application/msedge.exe',
   ];
   for (const c of candidates) if (fs.existsSync(c)) return c;
   for (const cmd of ['google-chrome', 'chromium', 'chromium-browser']) {
@@ -154,6 +158,10 @@ export async function launchBrowser(opts = {}) {
       '--headless=new', '--disable-gpu', '--no-sandbox', '--no-first-run', '--disable-extensions',
       '--disable-component-update', '--disable-background-networking', '--disable-default-apps',
       '--disable-sync', '--no-default-browser-check', '--disable-component-extensions-with-background-pages',
+      // TASK 1088: Chrome's Optimization Guide downloads its on-device models (a 33.6 MB CRX: model-info.pb, sentencepiece.model, model.tflite) through the
+      // download manager, INTO the folder a test gave Browser.setDownloadBehavior, as "downloads.htm": the merge gate's EPERM when the test removed that
+      // folder (pocket-loop-750, export-header-880, hold-part-742; save-as-local-759 / pocket-auto-angle-853 in the load runs). Off, as Playwright launches it.
+      '--disable-features=OptimizationGuideModelDownloading,OptimizationHintsFetching,OptimizationTargetPrediction,OptimizationHints',
       '--remote-debugging-port=0', `--user-data-dir=${userDir}`, ...args, 'about:blank',
     ], { stdio: 'ignore' });
     let earlyErr = null;
@@ -200,11 +208,18 @@ export async function launchBrowser(opts = {}) {
       return r && r.result ? r.result.value : undefined;
     };
     const waitFor = (expression, what, timeoutMs = 20000) => pollUntil(() => evalJs(expression), what, timeoutMs, 50);
-    // Navigates and waits for the load event (or timeoutMs, then carries on: callers waitFor their own app state).
+    // Navigates and waits for the load event (or timeoutMs, then carries on: callers waitFor their own app state). TASK 1088: it never carries on
+    // before the navigated document has PARSED: until the parser has passed its import map, an evalJs import() of a module that imports '#ui/...'
+    // fails ("Failed to resolve module specifier"). SketchStudio's parser waits there on its blocking <script src="https://cdn.tailwindcss.com">, above
+    // the import map: a slow CDN held it past the load timeout in a merge gate. (A navigation that made no new document, a failed one or a hash
+    // change, has no loaderId / has errorText: nothing to parse.)
     const navigate = async (url, timeoutMs = 20000) => {
       const loaded = once('Page.loadEventFired');
-      await send('Page.navigate', { url });
-      await raceWithTimeout(loaded, timeoutMs);
+      const nav = await send('Page.navigate', { url });
+      if (await raceWithTimeout(loaded.then(() => true), timeoutMs)) return;
+      if (!nav || !nav.loaderId || nav.errorText) return;
+      await pollUntil(async () => (await send('Page.getFrameTree')).frameTree.frame.loaderId === nav.loaderId && (await evalJs('document.readyState')) !== 'loading',
+        `${url} to finish parsing (its import map in effect)`, 20000, 50);
     };
     // Waits until the app has finished its initial restore of the stored design (document-buffer.js sets data-doc-ready="1" on the Design canvas, TASK 474/542): the app is
     // then ready for input. This is THE "page loaded" condition for a live test; never a fixed sleep after navigate.

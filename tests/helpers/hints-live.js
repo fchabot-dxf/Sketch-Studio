@@ -1,6 +1,6 @@
 // tests/helpers/hints-live.js — TASK 805 (replaces task 770's laid-out hints): the parameter hints are a TOOLTIP AT THE CURSOR in the real Shaper page
 // (packages/ui/cursor-tooltip.js through apps/shaper/src/hint.js; the texts: apps/shaper/src/param-hints.js), one phase per page: the desktop app (mm, a real mouse),
-// the phone 390 (inches, real touch) and Fusion mode (?host=fusion, mm, a mouse). Files: tests/param-hints-770-live.test.js (desktop), -fusion-live (Fusion mode),
+// the phone 390 (inches, real touch) and Fusion mode (?host=fusion, mm, a mouse). Files (TASK 1088: one per part, as the phone): tests/param-hints-770-<part>-live.test.js (desktop), -fusion-<part>-live (Fusion mode),
 // -phone-live (phone). The page tools are tests/helpers/pocket-live.js openPocketPage's; the tooltip tools tests/helpers/tooltip-live.js.
 //   - at rest no tooltip, and no hint text or (i) is laid out in the card, the Operations list, the STL card or the Export cards;
 //   - desktop: a mouse resting on a label / a menu choice shows its hint NEAR THE POINTER (not under it, on screen, a fixed pointer-events-none overlay) after the delay, gone on

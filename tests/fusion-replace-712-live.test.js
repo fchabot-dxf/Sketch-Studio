@@ -89,7 +89,7 @@ async function run({ width, height, pileUp }) {
     };
   })`);
   // the page's own pagehide flush writes its open tabs to the shared buffer (IndexedDB); wait until the buffer holds the drawing (n shapes) before leaving
-  // the page (as tests/shared-tabs-684-live.test.js waits for the write to land)
+  // the page (as tests/helpers/shared-tabs-684-live.js waits for the write to land)
   const leaveWhenStored = async (n) => {
     await flushAutosave();
     await waitFor(`import('/packages/ui/project-store.js').then((m) => m.getProjectStore().readBuffer({})).then((b) => !!b && b.tabs.some((t) => t.doc && t.doc.geometry && t.doc.geometry.shapes.length === ${n}))`,

@@ -1,4 +1,4 @@
-// tests/template-start-674-node.test.js -- TASK 674 (node half of tests/templates-674-live.test.js): the start views of the frame templates, through
+// tests/template-start-674-node.test.js -- TASK 674 (node half of tests/templates-674-desktop-live.test.js / -phone-live.test.js): the start views of the frame templates, through
 // the shared sidebar of Shaper's Design tab (tests/helpers/node-app.js open({ sidebar: true })).
 //   - each frame template (polygon / box frame, right-angle brace and corner, trapezoid, parallelogram, triangle) shows a joint glyph picker ON
 //     EACH CORNER of its preview (as many as its corners, each bound to its corner's choice); frame-calc's JointPicker interaction there: the

@@ -445,9 +445,8 @@ export function createRimRule(g) {
     } else if (la === null || lb === null) { // a sloped cut against a FLAT surface (the board's top, a floor): where it leaves the region below that level
       const fromA = lb !== null, k = fromA ? ka : kb, ko = fromA ? kb : ka, level = fromA ? lb : la;
       const xs = fromA ? xa : xb, ys = fromA ? ya : yb, xe = fromA ? xb : xa, ye = fromA ? yb : ya;
-      const flatBit = own[ko] >= 0 && g.sources[own[ko]].surf; // a flat bit's floor ends at its reach (its wall)
-      let r = hc[k] < level ? exitBelow(g, k, xs, ys, xe, ye, level) : null;
-      if (r && flatBit && !(distOf(g, ko, xs + (xe - xs) * r[0], ys + (ye - ys) * r[0]) <= reachOf(ko))) r = null; // (the floor does not reach there)
+      const flatBit = own[ko] >= 0 && g.sources[own[ko]].surf; // a flat bit's floor ends at its reach (its wall: below)
+      const r = hc[k] < level ? exitBelow(g, k, xs, ys, xe, ye, level) : null; // (a floor is most often many passes and a fill: one level, whichever made it there)
       let tk, hk, ho;
       if (r) { tk = r[0]; hk = r[1]; ho = level; }
       else if (flatBit) { // the flat bit's own wall: where its floor ends, toward the sloped cut (above it there)
@@ -514,8 +513,14 @@ export function createRimRule(g) {
       for (const [P, Q] of [[A, B], [C, D]]) { const w = wallOf(P, Q); if (w) walls.push(w); }
       return { polys, walls };
     }
-    // a junction (three surfaces meet in the quad): a fan round its centre at the corners' mean height
-    const c = { x: X(a) + dx / 2, y: Y(a) + dy / 2, z: (hc[ks[0]] + hc[ks[1]] + hc[ks[2]] + hc[ks[3]]) / 4, key: null, k: a };
+    // a junction (three surfaces meet in the quad): a fan round the crossings' mean point, at the exact carve there (the lowest of the corners' cuts)
+    let jx = 0, jy = 0, nj = 0;
+    for (const p of ring) if (typeof p.key === 'string') { jx += p.x; jy += p.y; nj++; }
+    if (!nj) { jx = X(a) + dx / 2; jy = Y(a) + dy / 2; nj = 1; }
+    jx /= nj; jy /= nj;
+    let jz = Math.max(g.seed.hc[ks[0]], g.seed.hc[ks[1]], g.seed.hc[ks[2]], g.seed.hc[ks[3]]);
+    for (const k of ks) jz = Math.min(jz, surfaceOf(g, k, jx, jy));
+    const c = { x: jx, y: jy, z: Math.max(-g.T, jz), key: null, k: a };
     const polys = [], walls = [];
     for (let s = 0; s < L; s++) {
       const p = ring[s], q = ring[(s + 1) % L];

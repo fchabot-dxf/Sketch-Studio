@@ -31,6 +31,9 @@ deepEq(FUSION_ACTIONS, {
   SHOW_MACHINED_PART_PIECE: 'show_machined_part_piece',
   SHOW_MACHINED_PART_END: 'show_machined_part_end',
   HIDE_MACHINED_PART: 'hide_machined_part',
+  SHOW_MACHINED_MESH_BEGIN: 'show_machined_mesh_begin', // TASK 1094 (SELECTION-BRIDGE 10.4, proposed)
+  SHOW_MACHINED_MESH_PIECE: 'show_machined_mesh_piece',
+  SHOW_MACHINED_MESH_END: 'show_machined_mesh_end',
 }, 'declared Fusion action names match protocol');
 
 // 2. Mode detection via ?host=fusion ONLY (one place, never sniffing window.adsk)

@@ -82,6 +82,28 @@ export function createCarveGrid({ minX, minY, maxX, maxY, thickness, inBoard = n
 /** TASK 1092: a point's SETTLED height (the finished part's surface): its crisp floor where a flat part of a bit (or the top, a fill) made it, else the smooth field.
  *  Declared once: the settled mesh (#core relief-model createSettledBuilder) and the Fusion part (apps/shaper/src/fusion-part.js) read it. */
 export const settledZ = (g, k) => (g.flat[k] ? g.hc[k] : g.h[k]);
+/** Two crisp floors this close (mm) are one level (the settled rule's). */
+export const LEVEL_EPS = 1e-6;
+/**
+ * TASK 1094: THE SETTLED RULE's class of the quad (i, j) (points (i, j) .. (i + 1, j + 1)) of `z` (each point's settledZ): 0 open (all four through), 1 one
+ * floor (four flat points on one level), 2 two floors (four flat points on two levels: marching squares, a crisp wall between), 3 smooth (the displaced grid).
+ * Declared once: #core relief-model createSettledBuilder (the web's settled mesh) and #core adaptive-mesh (the Fusion part's mesh) read it.
+ */
+export function quadClass(g, z, i, j) {
+  const nx = g.nx, T = g.T, a = j * nx + i, b = a + 1, c = a + nx, d = c + 1;
+  if (z[a] <= -T + 1e-9 && z[b] <= -T + 1e-9 && z[c] <= -T + 1e-9 && z[d] <= -T + 1e-9) return 0;
+  if (!(g.flat[a] && g.flat[b] && g.flat[c] && g.flat[d])) return 3;
+  const lv = [z[a]];
+  for (const k of [b, c, d]) if (!lv.some((v) => Math.abs(v - z[k]) <= LEVEL_EPS)) lv.push(z[k]);
+  return lv.length === 1 ? 1 : lv.length === 2 ? 2 : 3;
+}
+/** TASK 1094 (the settled rule's, declared once): the crisp wall's place on an edge of length `len` from its HIGH point to its LOW point `low` (0 at the high
+ *  point), from the low point's coverage: the bit's edge is (cov - 1/2) cells from it; a coverage of 1 (the point well inside) says only "at least half a cell":
+ *  the middle. */
+export function isoFromHigh(g, low, len) {
+  const c = g.cov[low], cell = Math.max(g.dx, g.dy);
+  return c < 1 - 1e-9 ? Math.min(1, Math.max(0, 1 - ((c - 0.5) * cell) / len)) : 0.5;
+}
 /** Back to the uncut board (its seed); all of it dirty. */
 export function resetCarveGrid(g) {
   g.h.set(g.seed.h); g.hc.set(g.seed.hc); g.cov.set(g.seed.cov); g.flat.fill(1);

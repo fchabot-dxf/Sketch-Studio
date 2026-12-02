@@ -19,7 +19,7 @@
 import { regionsFromRings, diffRegions, intersectRegions } from './plot/clip.js';
 import earcut from './plot/vendor/earcut.js';
 import { deriveCutTravel } from './profile-model.js';
-import { createCarveGrid, carveSegment, fillRings, bitSurface, settledZ } from './heightmap-carve.js';
+import { createCarveGrid, carveSegment, fillRings, bitSurface, settledZ, quadClass, isoFromHigh, LEVEL_EPS } from './heightmap-carve.js';
 
 // Declared stock (all BASE mm, like cutDepth). width/height null = derived from the design bounds + margin on every side.
 // TASK 879 (owner turn 3480): the margin is 6 in (152.4 mm) round the design; no field sets it, so it is always this declaration's (apps/shaper/src/stock.js setStock).
@@ -32,7 +32,6 @@ const MARK_MERGE_MM = 10;
 const finite = (v) => Number.isFinite(Number(v)) && v !== null && v !== '' && v !== true;
 // A cut that reaches the board's bottom is THROUGH: within this tolerance (TASK 839: a 3/4 in depth typed in inches is 19.049999999999997 mm, the 3/4 in board 19.05)
 const isThrough = (d, T) => d >= T - 1e-9;
-const LEVEL_EPS = 1e-6; // two crisp floors this close are one level
 
 /** How one cut item enters the model: { kind: 'cut', depth, through, depthUnset } or { kind: 'skip', reason }. */
 export function reliefDepth(cutTypeIn, cutDepth, T) {
@@ -450,24 +449,16 @@ function concatMeshes(a, b) {
  * board's edge; the board beyond the grid (board.outside) merged in.
  */
 export function createSettledBuilder(g, board) {
-  const { nx, ny, dx, dy, x0, y0, T } = g, cell = Math.max(dx, dy), N = nx * ny;
+  const { nx, ny, dx, dy, x0, y0, T } = g, N = nx * ny;
   const floor = newMesh(), wall = newMesh(), bottom = newMesh(), side = newMesh();
   const z = new Float64Array(N);
   for (let k = 0; k < N; k++) z[k] = settledZ(g, k);
   const open = (k) => z[k] <= -T + 1e-9;
   const X = (i) => x0 + i * dx, Y = (j) => y0 + j * dy;
-  // a quad's class: 0 open, 1 one floor, 2 two floors (crisp), 3 smooth
-  const qclass = (i, j) => {
-    const a = j * nx + i, b2 = a + 1, c = a + nx, d = c + 1;
-    if (open(a) && open(b2) && open(c) && open(d)) return 0;
-    if (!(g.flat[a] && g.flat[b2] && g.flat[c] && g.flat[d])) return 3;
-    const lv = [z[a]];
-    for (const k of [b2, c, d]) if (!lv.some((v) => Math.abs(v - z[k]) <= LEVEL_EPS)) lv.push(z[k]);
-    return lv.length === 1 ? 1 : lv.length === 2 ? 2 : 3;
-  };
-  // the iso point's place on the edge from the HIGH point a to the LOW point b (0 at a): from the low point's coverage, the bit's edge is (cov - 1/2) cells from it;
-  // a coverage of 1 (the point well inside) says only "at least half a cell": the middle
-  const iso = (b2, len) => { const c = g.cov[b2]; return c < 1 - 1e-9 ? Math.min(1, Math.max(0, 1 - ((c - 0.5) * cell) / len)) : 0.5; };
+  // a quad's class: 0 open, 1 one floor, 2 two floors (crisp), 3 smooth (#core heightmap-carve quadClass: the settled rule, declared once)
+  const qclass = (i, j) => quadClass(g, z, i, j);
+  // the iso point's place on the edge from the HIGH point to the LOW point (heightmap-carve isoFromHigh)
+  const iso = (b2, len) => isoFromHigh(g, b2, len);
   const vtx = new Int32Array(N).fill(-1); // the smooth quads' shared vertices
   const sv = (k) => {
     if (vtx[k] >= 0) return vtx[k];

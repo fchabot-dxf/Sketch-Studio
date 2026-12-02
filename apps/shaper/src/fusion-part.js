@@ -13,6 +13,9 @@
 // FUSION_PART.debounceMs after the last change; one transfer in flight, the latest wins. While a Simulate run is under way (simStepOf), Fusion follows it: the
 // board after each finished operation (a Roughing / Contour: after each level), at most one send every FUSION_PART.stepMs; the run's end or Reset: the finished part
 // again. Off: hide_machined_part. Only the Fusion PANEL declares it (fusion-main.js showInFusion: shaper-app.js mounts the toggle); the website has none.
+// TASK 1094: THE MESH FORM (machinedMeshFields, machinedMeshMessages; SELECTION-BRIDGE 10.4, proposed in task 1094's contract-proposal.md): the palette builds the
+// part's mesh itself (#core adaptive-mesh partMesh: adaptive, crisp walls, creased normals, one closed solid) and sends its arrays in pieces (begin / pieces of
+// vertices then of triangles / end); an add-in without it answers the begin `Unknown action`: that part, and every later one, goes in the grid form above.
 
 import { buildRelief, carveBoardGrid, carveItems, createReliefCache } from '#core/relief-model.js';
 import { settledZ } from '#core/heightmap-carve.js';
@@ -22,7 +25,8 @@ import { parse as parseUnit } from '#core/units.js';
 import { bindHint } from './hint.js';
 import { reliefSchedule } from './cut-timeline.js';
 import { cutTypeById } from './shaper.js';
-import { FUSION_ACTIONS } from './fusion-bridge.js';
+import { FUSION_ACTIONS, unknownActionReply } from './fusion-bridge.js';
+import { partMesh } from '#core/adaptive-mesh.js';
 
 /** The Fusion part's declared values: the add-in's per-axis cap (SA-44 bridge MACHINED_MAX_CELLS_PER_AXIS), the debounce after a change, the least time between two
  *  sends while a simulation steps. */
@@ -93,6 +97,52 @@ export function machinedPartMessages(part, { id, maxChars = MACHINED_PIECE_MAX_C
 }
 
 /**
+ * TASK 1094: the part's MESH from a grid (#core adaptive-mesh partMesh) in the add-in's frame: { header ({ frame (the selection's, moved up to the board's top as
+ * machinedPartFields does), stockThicknessMm, vertexCount, triangleCount, visible }), positions (Float32Array x, y, z mm: x along the frame's uAxis, y along its
+ * vAxis (y_fusion = -y_palette), z along its normal, 0 = the board's top), normals (Int8Array, each unit normal x 127, the same frame), indices (Uint32Array, 3 per
+ * triangle, counter-clockwise seen from outside in that frame: the Y flip mirrors, so each triangle's last two corners swap), stats (partMesh's) }.
+ */
+export function machinedMeshFields(g, { frame, topOffsetMm = 0 }) {
+  const M = partMesh(g), nv = M.positions.length / 3;
+  const positions = new Float32Array(3 * nv), normals = new Int8Array(3 * nv), indices = new Uint32Array(M.indices.length);
+  for (let v = 0; v < nv; v++) {
+    positions[3 * v] = M.positions[3 * v]; positions[3 * v + 1] = -M.positions[3 * v + 1]; positions[3 * v + 2] = M.positions[3 * v + 2];
+    normals[3 * v] = Math.round(127 * M.normals[3 * v]); normals[3 * v + 1] = Math.round(-127 * M.normals[3 * v + 1]); normals[3 * v + 2] = Math.round(127 * M.normals[3 * v + 2]);
+  }
+  for (let t = 0; t < indices.length; t += 3) { indices[t] = M.indices[t]; indices[t + 1] = M.indices[t + 2]; indices[t + 2] = M.indices[t + 1]; }
+  const m = Number(topOffsetMm) || 0;
+  const f = m ? { ...frame, originMm: add3(frame.originMm, frame.normal, m), topHeightMm: frame.topHeightMm + m } : frame;
+  return { header: { frame: f, stockThicknessMm: g.T, vertexCount: nv, triangleCount: indices.length / 3, visible: true }, positions, normals, indices, stats: M.stats };
+}
+
+/**
+ * TASK 1094: the mesh's messages, in order: show_machined_mesh_begin { id, ...header, pieces }, then show_machined_mesh_piece { id, index, kind: 'vertices', first,
+ * count, positions, normals } (base64 of the vertices first .. first + count - 1: Float32 xyz, Int8 xyz) until every vertex is sent, then { id, index, kind:
+ * 'triangles', first, count, indices } (base64 of those triangles' Uint32 corner indices), each message's JSON at most `maxChars`; show_machined_mesh_end { id }.
+ */
+export function machinedMeshMessages(mesh, { id, maxChars = MACHINED_PIECE_MAX_CHARS }) {
+  const { vertexCount: nv, triangleCount: nt } = mesh.header, big = Math.max(nv, nt);
+  // the JSON length of a piece whose base64 strings are empty, with the widest numbers; each vertex adds 20 base64 characters (12 + 3 bytes), each triangle 16 (12)
+  const shell = (kind) => JSON.stringify({ action: FUSION_ACTIONS.SHOW_MACHINED_MESH_PIECE, id, index: big, kind, first: big, count: big,
+    ...(kind === 'vertices' ? { positions: '', normals: '' } : { indices: '' }) }).length;
+  const perV = Math.floor((maxChars - shell('vertices')) / 20), perT = Math.floor((maxChars - shell('triangles')) / 16);
+  if (perV < 1 || perT < 1) throw new Error(`one vertex or triangle of the Fusion part does not fit a message of ${maxChars} characters`);
+  const pieces = [];
+  const piece = (payload) => pieces.push({ action: FUSION_ACTIONS.SHOW_MACHINED_MESH_PIECE, payload: { id, index: pieces.length, ...payload } });
+  for (let first = 0; first < nv; first += perV) {
+    const count = Math.min(perV, nv - first);
+    piece({ kind: 'vertices', first, count, positions: toBase64(new Uint8Array(mesh.positions.buffer, 12 * first, 12 * count)),
+      normals: toBase64(new Uint8Array(mesh.normals.buffer, 3 * first, 3 * count)) });
+  }
+  for (let first = 0; first < nt; first += perT) {
+    const count = Math.min(perT, nt - first);
+    piece({ kind: 'triangles', first, count, indices: toBase64(new Uint8Array(mesh.indices.buffer, 12 * first, 12 * count)) });
+  }
+  return [{ action: FUSION_ACTIONS.SHOW_MACHINED_MESH_BEGIN, payload: { id, ...mesh.header, pieces: pieces.length } }, ...pieces,
+    { action: FUSION_ACTIONS.SHOW_MACHINED_MESH_END, payload: { id } }];
+}
+
+/**
  * Where a Simulate run has got to, as the Fusion part shows it: null = the FINISHED part (no preview, Reset, or the run at its end); else { key, items } = the relief
  * items cut so far (`all`: the simulation's relief items, cut-plan.js planReliefItems): every item of the operations earlier previews cut, then the run's: an
  * operation's items once it is done, a Roughing's / Contour's (shaper.js levelsOp) level by level. `key` names that set. `v` = export-sim's session view.
@@ -123,8 +173,33 @@ export function createFusionPartSync({ bridge, ready, inputs, sig, timers = glob
   const log = []; // what was sent: { kind: 'finished' | 'step' | 'hide', key, messages, ms }
   const want = () => (target ? `S|${sig()}|${target.key}` : `F|${sig()}`);
   function schedule(delay) { if (timer !== null) timers.clearTimeout(timer); timer = timers.setTimeout(() => { timer = null; flush(); }, Math.max(0, delay)); }
-  // each message awaited before the next (SA-44: the add-in's replies are the flow control); turned off meanwhile: the rest is not sent (hide_machined_part dropped the part)
-  async function sendAll(msgs) { for (const m of msgs) { if (!on) return false; const r = bridge.send(m.action, m.payload); if (!r || !r.ok) return false; await r.promise; } return true; }
+  let meshForm = null; // TASK 1094: null = not known yet, true = the add-in takes the mesh form, false = it answered `Unknown action` (the grid form)
+  // each message awaited before the next (SA-44: the add-in's replies are the flow control); turned off meanwhile: the rest is not sent (hide_machined_part dropped
+  // the part). 'unknown': the add-in refused the first message as an unknown action (nothing else sent)
+  async function sendAll(msgs) {
+    for (const m of msgs) {
+      if (!on) return false;
+      const r = bridge.send(m.action, m.payload);
+      if (!r || !r.ok) return false;
+      const reply = await r.promise;
+      if (m === msgs[0] && unknownActionReply(reply, m.action)) return 'unknown';
+    }
+    return true;
+  }
+  // the part of grid `g`: the mesh form unless the add-in has none, else (or when it answers the mesh's begin `Unknown action`) the grid form
+  async function sendPart(g, inp) {
+    const id = `part-${++transfers}`, where = { frame: inp.frame, topOffsetMm: inp.board.topOffsetMm };
+    if (meshForm !== false) {
+      const mesh = machinedMeshFields(g, where), msgs = machinedMeshMessages(mesh, { id, maxChars });
+      lastSend = now();
+      const res = await sendAll(msgs);
+      if (res !== 'unknown') { if (res) meshForm = true; return { res, form: 'mesh', msgs, triangles: mesh.header.triangleCount }; }
+      meshForm = false;
+    }
+    const part = machinedPartFields(g, where), msgs = machinedPartMessages(part, { id, maxChars });
+    lastSend = now();
+    return { res: await sendAll(msgs), form: 'grid', msgs, cols: part.header.cols, rows: part.header.rows };
+  }
   async function flush() {
     if (!on || !bridge.canSend()) return;
     if (busy) { again = true; return; }
@@ -135,25 +210,32 @@ export function createFusionPartSync({ bridge, ready, inputs, sig, timers = glob
       const key = want();
       if (key === shown) return;
       const t0 = now(), step = target, inp = inputs();
-      let part = null;
+      let g = null;
       if (step) { // the simulation's items: ONE grid carved on as the run goes on (every write is a minimum: the order and the pieces do not matter)
         if (!sim || sim.all !== step.all || sim.detail !== inp.detail || [...sim.done].some((it) => !step.items.includes(it))) {
           const rel = buildRelief({ stock: inp.stock, items: step.all, bounds: inp.bounds, cache });
           sim = { all: step.all, detail: inp.detail, rel, grid: fusionPartGrid(rel, [], inp.detail), done: new Set() };
         }
         const fresh = step.items.filter((it) => !sim.done.has(it));
-        if (sim.grid) { carveItems(sim.rel, sim.grid, fresh); for (const it of fresh) sim.done.add(it); part = machinedPartFields(sim.grid, { frame: inp.frame, topOffsetMm: inp.board.topOffsetMm }); }
+        if (sim.grid) { carveItems(sim.rel, sim.grid, fresh); for (const it of fresh) sim.done.add(it); g = sim.grid; }
       } else {
         const rel = buildRelief({ stock: inp.stock, items: inp.items, bounds: inp.bounds, cache });
-        const g = fusionPartGrid(rel, inp.items, inp.detail);
-        if (g) part = machinedPartFields(g, { frame: inp.frame, topOffsetMm: inp.board.topOffsetMm });
+        g = fusionPartGrid(rel, inp.items, inp.detail);
       }
-      const msgs = part ? machinedPartMessages(part, { id: `part-${++transfers}`, maxChars }) : (shown ? [{ action: FUSION_ACTIONS.HIDE_MACHINED_PART, payload: {} }] : []);
-      lastSend = now();
-      if (!msgs.length) { shown = null; return; }
-      if (!await sendAll(msgs)) return; // the bridge refused (it said why): nothing is shown as sent, the next change tries again
-      log.push({ kind: part ? (step ? 'step' : 'finished') : 'hide', key, messages: msgs.map((m) => m.action), cols: part ? part.header.cols : 0, rows: part ? part.header.rows : 0, ms: Math.round(lastSend - t0) });
-      shown = part ? key : null;
+      if (!g) { // no board: the shown part goes
+        lastSend = now();
+        if (!shown) return;
+        const msgs = [{ action: FUSION_ACTIONS.HIDE_MACHINED_PART, payload: {} }];
+        if (!await sendAll(msgs)) return;
+        log.push({ kind: 'hide', key, messages: msgs.map((m) => m.action), cols: 0, rows: 0, ms: Math.round(lastSend - t0) });
+        shown = null;
+        return;
+      }
+      const sent = await sendPart(g, inp); // (lastSend: once its messages are built, as they go)
+      if (!sent.res) return; // the bridge refused (it said why): nothing is shown as sent, the next change tries again
+      log.push({ kind: step ? 'step' : 'finished', key, form: sent.form, messages: sent.msgs.map((m) => m.action), cols: sent.cols || 0, rows: sent.rows || 0,
+        triangles: sent.triangles || 0, ms: Math.round(lastSend - t0) });
+      shown = key;
     } finally {
       busy = false;
       if (again) { again = false; schedule(target ? lastSend + stepMs - now() : 0); }

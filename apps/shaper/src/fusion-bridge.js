@@ -82,10 +82,20 @@ export const FUSION_ACTIONS = Object.freeze({
   SHOW_MACHINED_PART_PIECE: 'show_machined_part_piece',
   SHOW_MACHINED_PART_END: 'show_machined_part_end',
   HIDE_MACHINED_PART: 'hide_machined_part',
+  // TASK 1094 (SELECTION-BRIDGE 10.4, proposed): the machined part as the palette's own MESH (#core adaptive-mesh), in pieces; an add-in without it: the grid form
+  SHOW_MACHINED_MESH_BEGIN: 'show_machined_mesh_begin',
+  SHOW_MACHINED_MESH_PIECE: 'show_machined_mesh_piece',
+  SHOW_MACHINED_MESH_END: 'show_machined_mesh_end',
 });
 // TASK 1092: the machined part's actions: an older add-in answers them `Unknown action` (SELECTION-BRIDGE 10), which the palette ignores (any other refusal is said)
 const MACHINED_ACTIONS = new Set([FUSION_ACTIONS.SHOW_MACHINED_PART, FUSION_ACTIONS.SHOW_MACHINED_PART_BEGIN, FUSION_ACTIONS.SHOW_MACHINED_PART_PIECE,
-  FUSION_ACTIONS.SHOW_MACHINED_PART_END, FUSION_ACTIONS.HIDE_MACHINED_PART]);
+  FUSION_ACTIONS.SHOW_MACHINED_PART_END, FUSION_ACTIONS.HIDE_MACHINED_PART,
+  FUSION_ACTIONS.SHOW_MACHINED_MESH_BEGIN, FUSION_ACTIONS.SHOW_MACHINED_MESH_PIECE, FUSION_ACTIONS.SHOW_MACHINED_MESH_END]);
+/** TASK 1094: is `reply` (what a send's promise resolved with: the add-in's returnData) the add-in's `Unknown action` refusal of `action` (an add-in without it)? */
+export function unknownActionReply(reply, action) {
+  const r = parsePayload(reply);
+  return r.ok && r.data.action === FUSION_ACTIONS.ERROR && r.data.receivedAction === action && typeof r.data.message === 'string' && r.data.message.startsWith('Unknown action');
+}
 
 /**
  * Capture the Shaper palette's Fusion-mode project for `shaper-addin/project` attribute (TASK 855 / SA-19).

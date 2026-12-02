@@ -377,7 +377,7 @@ export function createCutPanel(hostEl, opts = {}) {
   hostEl.appendChild(card);
 
   const $ = (sel) => card.querySelector(sel);
-  const rowsEl = $('.cut-rows'); // TASK 742: a tall card scrolls its rows: a popover sits at its row as shown (offsetTop minus that scroll); TASK 810: the tabs' panel
+  const rowsEl = $('.cut-rows'); // TASK 742: a tall card scrolls its rows: a popover sits at its row as shown (TASK 1098: its place in the card as drawn, whichever box scrolled: the rows, or the body of a card too short for them); TASK 810: the tabs' panel
   const trigger = $('.cut-type-trigger'), menu = $('.cut-type-menu'), offsetPop = $('.cut-offset-pop'), shapePop = $('.cut-shape-pop'), shapeTrigger = $('.cut-shape-trigger'), shapeIc = $('.cut-shape-ic'), shapeCur = $('.cut-shape-cur'), curLabel = $('.cut-type-cur'), curSw = $('.cut-ic-slot');
   const depthInput = $('.cut-depth'), stepInput = $('.cut-step-depth'), noteEl = $('.cut-note'), noteMore = $('.cut-note-more'), noteFade = $('.cut-note-fade'), offsetInput = $('.cut-offset'), flipBtn = $('.cut-flip'), bitInput = $('.cut-bit'), presetsWrap = $('.cut-row[data-param="toolDia"] .cut-presets'), stepPresetsWrap = $('.cut-row[data-row="stepDepth"] .cut-presets');
   const adaptiveInput = $('.cut-adaptive'), deviationInput = $('.cut-step-deviation'), deviationPresetsWrap = $('.cut-row[data-row="stepDeviation"] .cut-presets'); // TASK 717
@@ -485,7 +485,7 @@ export function createCutPanel(hostEl, opts = {}) {
     bitTrigger.setAttribute('aria-expanded', String(!bitPop.hidden)); bitTrigger.classList.toggle('is-open', !bitPop.hidden);
   };
   const closePops = (except) => { for (const p of pops) if (p !== except) p.hidden = true; syncOpenState(); };
-  const openPop = (pop, anchor) => { closePops(pop); const row = anchor.closest('.cut-row, .cut-field') || anchor; pop.style.top = (row.offsetTop - (rowsEl.contains(row) ? rowsEl.scrollTop : 0)) + 'px'; pop.hidden = false; keepOnScreen(pop); syncOpenState(); };
+  const openPop = (pop, anchor) => { closePops(pop); const row = anchor.closest('.cut-row, .cut-field') || anchor; pop.style.top = (row.getBoundingClientRect().top - card.getBoundingClientRect().top) + 'px'; pop.hidden = false; keepOnScreen(pop); syncOpenState(); };
   // TASK 770 / 805: a menu taller than the room below its row (the cutter shape row is the last of the card) moves up to end where the card's panel ends (above the phone's
   // Operations bar), and scrolls when it is taller than the panel; one that fits stays at its row
   const keepOnScreen = (pop) => {

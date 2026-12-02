@@ -470,7 +470,14 @@
        so every row of a long card (a stepped cut, an Outside with Tabs) stays reachable on a short screen; a card that fits is unchanged */
     #prepare-panel { bottom: 12px; display: flex; flex-direction: column; align-items: stretch; }
     #prepare-panel .cut-card { max-height: 100%; min-height: 0; }
-    #prepare-panel .cut-rows { min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scrollbar-width: none; } /* no scrollbar: it would narrow every row; the wheel / a finger / the focus scroll it */
+    #prepare-panel .cut-rows { min-height: 55px; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scrollbar-width: none; } /* no scrollbar: it would narrow every row; the wheel / a finger / the focus scroll it */
+    /* TASK 1098 (BUG-751): the rows shrink and scroll only down to ONE row's room (55 px: a label and a 34 px field, the type field's height); a card too short for its
+       fixed parts (the type field, the tabs, the note, the action bar) plus that row (a phone turned, 844 x 390: 275 px under the folded Mesh card; a short window)
+       scrolls ALL under its title instead (the body: its own column, no scrollbar), the action bar pinned at the body's foot (a row scrolled to, by the focus or
+       scrollIntoView, stops above it: scroll-padding 56 px = the bar's 44 px touch height and the gap). A card with room is laid out as before
+       (the rows are never shorter than one row in it: every card's rows hold more). The popovers sit at their row as shown, whichever box scrolled (cut-panel.js openPop). */
+    .cut-body { display: flex; flex-direction: column; gap: 12px; flex: 0 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scrollbar-width: none; scroll-padding-bottom: 56px; }
+    .cut-body > .cut-actions { position: sticky; bottom: 0; background: var(--sk-prep-card-bg); }
     /* TASK 790: the STL card (src/stl-card.js): the cut card's look, FIRST in Prepare's right column while the design came from an STL (the cut card
        shrinks under it); its header folds it (src/disclosure.js: open on a wide screen, folded on a phone) */
     #prepare-panel .stl-card { position: relative; pointer-events: auto; box-sizing: border-box; flex: 0 0 auto; margin-bottom: 12px; background: var(--sk-prep-card-bg); border-radius: 14px; padding: 4px 14px 14px; color: var(--sk-prep-chip-text); font: 15px 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', sans-serif; box-shadow: 0 8px 28px rgba(0,0,0,0.5); display: flex; flex-direction: column; gap: 6px; }
@@ -533,13 +540,12 @@
     .cut-op-headrow { display: flex; align-items: flex-start; gap: 6px; }
     .cut-op-head { all: unset; box-sizing: border-box; flex: 1 1 auto; min-width: 0; display: flex; align-items: flex-start; gap: 6px; font-size: 13px; font-weight: 600; line-height: 1.3; }
     /* TASK 1080: the card's title is its fold (disclosure.js phoneOnly): a plain title where the card never folds (no data-open on the card), a button with the
-       sheet's caret on a phone; all under the title is ONE body (display: contents: laid out as the card's own rows), hidden while folded */
+       sheet's caret on a phone; all under the title is ONE body (TASK 1098: its own column, laid out as the card's rows were; see TASK 742 above), hidden while folded */
     .cut-op-title { flex: 1 1 auto; min-width: 0; }
     .cut-op-head .ops-caret { display: none; flex: 0 0 auto; margin-top: 2px; }
     #prepare-panel .cut-card[data-open] .cut-op-head { cursor: pointer; -webkit-tap-highlight-color: transparent; }
     #prepare-panel .cut-card[data-open] .cut-op-head .ops-caret { display: block; }
     .cut-op-head:focus-visible { outline: 2px solid var(--sk-prep-focus); outline-offset: 2px; border-radius: 4px; }
-    .cut-body { display: contents; }
     .cut-body[hidden] { display: none; }
     /* TASK 1080: while Prepare's panels are open one at a time (a phone: disclosure.js marks the view data-fold-one="on"), the card column is the view's top layer: a
        card's menu is above every other panel (the Operations sheet, the notice) */

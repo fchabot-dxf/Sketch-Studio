@@ -4437,18 +4437,47 @@ An archive of bugs reported by the owner and bugs found by the advisor or worker
 - **History:** found and fixed in task `1080`.
 
 ### BUG-751
-- **Date / turn:** 2026-11-30 (task `1080`; found, not fixed)
+- **Date / turn:** 2026-11-30 (task `1080`; found, not fixed); fixed 2026-12-02 (task `1098`)
 - **Reported by:** task `1080`'s landscape reproduction (`.evidence/1080/before-844x390-A-bitlist.png`, `after-844x390-A-bitlist.png`)
-- **App(s) & host:** Shaper, Prepare, a phone turned (844x390, the short landscape viewport)
+- **App(s) & host:** Shaper, Prepare, a phone turned (844x390, the short landscape viewport); also a short desktop window (1280x500, the Mesh card folded)
 - **Report:** an operation's card open on a phone held sideways shows its title, type, tabs, notes and the Preview / Cancel / OK bar but NONE of its rows (the bit row's centre is off the card: `elementFromPoint` finds nothing there), and the action bar runs past the card's bottom edge.
 - **What was wrong:** the card's fixed parts are taller than its column on a 390 px tall screen, so its scrolling rows get no room.
-- **Cause:** by reading (not changed in task 1080): apps/shaper/index.html `#prepare-panel .cut-rows` (min-height 0) is the only part of the card that shrinks; the title (44 px Duplicate on touch), the type field, the 44 px tabs, the 3-line note area (`.cut-note` 4.2em) and the 44 px action bar add up to about 344 px against a column of 275 px (103..378) below the folded Mesh card.
-- **Task id(s):** `1080` (found)
+- **Cause:** measured in task `1098` (`tests/landscape-card-1098-live.test.js`, before the fix): apps/shaper/index.html `#prepare-panel .cut-rows` (min-height 0) was the only part of the card that shrinks. At 844x390 the card's column under the folded Mesh card is 275 px (103..378); its fixed parts: padding 32, title row 44 (Duplicate, touch), type field 55, tabs 44 (-4 margin), note area 46.2 (4.2em), action bar 44, five 12 px gaps = 321 px, so the rows got 0 px and the bar ended at 408 (card bottom 378). Even with the note area gone the fixed parts that hold 44 px touch targets plus the padding and gaps are 263 px: no shrinking of the fixed parts can give a row room. 1280x500 with the Mesh card folded: column 299 px, fixed parts 290 px (mouse sizes): rows 0, the bit row's centre on the card's padding.
+- **Fix:** apps/shaper/index.html, TASK 742's block (the card's short-column rules): the rows shrink and scroll only down to one row's room (`min-height: 55px`, the type field's height); all under the title (`.cut-body`, was `display: contents`) is a column of its own that scrolls (no scrollbar) when the card is shorter than its fixed parts plus that row, the action bar pinned at its foot (`position: sticky; bottom: 0`, `scroll-padding-bottom: 56px` so a row scrolled to stops above it). A card with room is laid out as before: the rects of every type x tab card at 1280x800 and 390x844 are identical before and after (64 configurations, `.evidence/1098/layout-before.json` / `layout-after.json`). apps/shaper/src/cut-panel.js `openPop`: a popover's top is its row's place in the card as drawn (`getBoundingClientRect` difference; was offsetTop minus the rows' scroll), so it sits at its row whichever box scrolled.
+- **Task id(s):** `1080` (found), `1098` (fixed)
+- **Fix merge sha:** pending (branch `agents/landscape-card-1098`)
+- **Guarding test file(s):** `tests/landscape-card-1098-live.test.js` (844x390 touch, 390x844 touch, 1280x800, 1280x500 Mesh folded: the card inside the view, the action bar inside the card, the Bit row's centre on the card in its rows, the bit list at its row, another bit tapped is the row's value, 44 px targets on touch, the 3-line note area where the card fits)
+- **Status:** fixed (task 1098)
+- **Family:** `layout-overlap`
+- **History:** found in task `1080`; fixed in task `1098`.
+
+### BUG-900
+- **Date / turn:** 2026-12-02 (task `1098`; found, not fixed: the Mesh card's rule, not the operation card's)
+- **Reported by:** task `1098`'s measurement (`tests/landscape-card-1098-live.test.js`, the 1280x500 Mesh-open pass, measured only)
+- **App(s) & host:** Shaper, Prepare, a short desktop window (1280x500), an STL open
+- **Report:** with the Mesh card open (as it opens on a wide screen) the operation's card gets 47 px of the column (401..448): its title only; its type field, tabs, rows and OK / Cancel are below the window.
+- **What was wrong:** the open Mesh card (300 px) never gives way on a wide screen.
+- **Cause:** by reading: apps/shaper/index.html `#prepare-panel .stl-card { flex: 0 0 auto }`; only the phone rule (`#view-prepare[data-fold-one="on"] ... .stl-card[data-open="true"] { flex-shrink: 1; min-height: 0 }`, TASK 1080) lets the open Mesh card shrink and scroll its body. Folding the Mesh card (its header) leaves the card 299 px, where task 1098's fix gives its rows room.
+- **Task id(s):** `1098` (found)
 - **Fix merge sha:** open
-- **Guarding test file(s):** none yet (tests/prepare-phone-fold-1080-live.test.js checks the bit list upright only, saying why)
+- **Guarding test file(s):** none yet
 - **Status:** open
 - **Family:** `layout-overlap`
-- **History:** found in task `1080`.
+- **History:** found in task `1098`.
+
+### BUG-901
+- **Date / turn:** 2026-12-02 (task `1098`; found, not fixed: the popover's placement, not the card's layout)
+- **Reported by:** task `1098`, running tests/prepare-phone-fold-1080-live.test.js's bit-list check on the phone turned (844x390) once the card's rows were reachable
+- **App(s) & host:** Shaper, Prepare, a phone turned (844x390), an STL open
+- **Report:** the Bit row's list opened from the card covers the folded Operations bar while it is open: the list `{"left":376,"top":43,"right":586,"bottom":378}`, the Operations bar `{"left":173,"top":43,"right":461,"bottom":83}` (every row of the list is on top and tappable).
+- **What was wrong:** the list is taller than the room below its row, so it moves up to the column's top, where the folded Operations bar sits left of the column on the phone turned.
+- **Cause:** by reading: apps/shaper/src/cut-panel.js `keepOnScreen` moves a popover up to end at the column's foot and caps it at the column's height; it does not know the Operations bar.
+- **Task id(s):** `1098` (found)
+- **Fix merge sha:** open
+- **Guarding test file(s):** none yet (tests/prepare-phone-fold-1080-live.test.js checks the bit list upright only)
+- **Status:** open
+- **Family:** `layout-overlap`
+- **History:** found in task `1098`.
 
 ### BUG-720
 - **Date / turn:** 2026-11-30 (task `1078`, advisor ruling)
@@ -4623,7 +4652,9 @@ An archive of bugs reported by the owner and bugs found by the advisor or worker
 - **App(s) & host:** Shaper (the cut card), desktop, real mouse (CDP)
 - **Report:** the Roughing card open, Step depth typed 4 + Enter, then (2 s later) one press on Layout's Nested: nothing changes (`after 1st press: [["terraces","cut-preset is-active"],["nested","cut-preset"]] focus=sk-has-footer`); a second press sets Nested. Reproduced in 3 runs. The same card's Order presets took the first press after a Preview press (rough-order-1077-live).
 - **What was wrong:** the first press on a choice after typing a value and Enter is lost.
-- **Cause:** (task 1096, `.evidence/1096/diag-711b.mjs`, `diag-711-modes.txt`) the typed value was not committed yet when the press came: 1077's Enter was a CDP keyDown WITHOUT its character (``), which fires no `change` (a real Enter key, sent with it, commits at once: `phone real` / `desktop` with `sendRealKey(... '')` took the first press); the same happens to any typed value the user does not commit with Enter. The press's mousedown moves the focus, the field's `change` fires INSIDE the press, `onSetField` re-renders the card, and the re-render moves what is under the pointer: (1) `apps/shaper/src/cut-panel.js` renderPresets (`wrap.innerHTML = ''`, every render) rebuilt the pressed preset button, so the release landed on a new button: no click (desktop: `mousedown cut-preset[nested]`, `change`, `mouseup cut-preset[nested]`, no click); (2) cut-panel.js applyTabs lays out every offered tab to measure the tallest, and a shorter one clamps the rows' scroll (phone: `rows.scrollTop 187` -> `99` during the press, the finger's release landed on `cut-unit`; also on Enter: desktop 327 -> 216, phone 237 -> 99).
+- **Cause:** (task 1096, `.evidence/1096/diag-711b.mjs`, `diag-711-modes.txt`) the typed value was not committed yet when the press came: 1077's Enter was a CDP keyDown WITHOUT its character (`
+`), which fires no `change` (a real Enter key, sent with it, commits at once: `phone real` / `desktop` with `sendRealKey(... '
+')` took the first press); the same happens to any typed value the user does not commit with Enter. The press's mousedown moves the focus, the field's `change` fires INSIDE the press, `onSetField` re-renders the card, and the re-render moves what is under the pointer: (1) `apps/shaper/src/cut-panel.js` renderPresets (`wrap.innerHTML = ''`, every render) rebuilt the pressed preset button, so the release landed on a new button: no click (desktop: `mousedown cut-preset[nested]`, `change`, `mouseup cut-preset[nested]`, no click); (2) cut-panel.js applyTabs lays out every offered tab to measure the tallest, and a shorter one clamps the rows' scroll (phone: `rows.scrollTop 187` -> `99` during the press, the finger's release landed on `cut-unit`; also on Enter: desktop 327 -> 216, phone 237 -> 99).
 - **Fix:** both in `apps/shaper/src/cut-panel.js`, each where it happens: renderPresets keeps a row's buttons when the render offers the same presets (value, label, hint, disabled; only `is-active` follows the value), and rebuilds them only when they change; applyTabs gives the rows back the scroll its measuring clamped. After (`.evidence/1096/cut-first-press-711-after.txt`): `[desktop] after ONE press on Nested (Step depth typed 4, not committed): layout [["terraces",false],["nested",true]], stored {"roughLayout":"nested","stepDepth":4}`, the same on the phone. Behaviour for existing users: a pressed preset keeps the keyboard focus after its own re-render (it was dropped to the page); the card's rows keep their scroll across a re-render (an Enter or any change no longer scrolls the rows).
 - **Task id(s):** `1077` (found), `1096` (fixed)
 - **Fix merge sha:** pending (branch `agents/ui-bugs-1096`)
@@ -4708,7 +4739,7 @@ Entries in each family are listed in chronological date order (`MM-DD`, oldest f
 | `export-svg` | BUG-300 (11-27), BUG-301 (11-27), BUG-022 (11-16), BUG-025 (11-16), BUG-034 (11-16), BUG-035 (11-17), BUG-043 (11-18), BUG-049 (11-19), BUG-371 (11-27), BUG-376 (11-27), BUG-401 (11-27), BUG-402 (11-27), BUG-420 (11-27, open), BUG-421 (11-27), BUG-710 (11-30, fixed 1097) |
 | `flaky-test` | BUG-004 (11-15), BUG-011 (11-15), BUG-016 (11-15), BUG-047 (11-19), BUG-052 (11-19), BUG-068 (11-22), BUG-069 (11-23), BUG-087 (11-25), BUG-800 (12-01, open) |
 | `fusion-frame` | BUG-024 (11-16), BUG-048 (11-19), BUG-064 (11-21), BUG-071 (11-23), BUG-077 (11-23), BUG-084 (11-25), BUG-085 (11-25), BUG-086 (11-25), BUG-089 (11-25), BUG-173 (11-26) |
-| `layout-overlap` | BUG-006 (11-15), BUG-007 (11-15), BUG-017 (11-15), BUG-019 (11-16), BUG-020 (11-16), BUG-028 (11-16), BUG-030 (11-16), BUG-031 (11-16), BUG-040 (11-18), BUG-041 (11-18), BUG-055 (11-20), BUG-057 (11-20), BUG-070 (11-20), BUG-078 (11-23), BUG-083 (11-24), BUG-224 (11-26), BUG-226 (11-26), BUG-750 (11-30), BUG-751 (11-30, open) |
+| `layout-overlap` | BUG-006 (11-15), BUG-007 (11-15), BUG-017 (11-15), BUG-019 (11-16), BUG-020 (11-16), BUG-028 (11-16), BUG-030 (11-16), BUG-031 (11-16), BUG-040 (11-18), BUG-041 (11-18), BUG-055 (11-20), BUG-057 (11-20), BUG-070 (11-20), BUG-078 (11-23), BUG-083 (11-24), BUG-224 (11-26), BUG-226 (11-26), BUG-750 (11-30), BUG-751 (11-30), BUG-900 (12-02, open), BUG-901 (12-02, open) |
 | `notice-wording` | BUG-079 (11-24), BUG-090 (11-25), BUG-114 (11-26), BUG-227 (11-26), BUG-317 (11-27), BUG-693 (11-30) |
 | `snap-not-applied` | BUG-073 (11-23), BUG-075 (11-23), BUG-136 (11-26, open), BUG-137 (11-26), BUG-138 (11-26), BUG-183 (11-26), BUG-193 (11-26), BUG-210 (11-27), BUG-212 (11-27), BUG-213 (11-27), BUG-311 (11-27), BUG-350 (11-27), BUG-352 (11-27), BUG-360 (11-27) |
 | `solver` | BUG-005 (11-15), BUG-008 (11-15), BUG-018 (11-15), BUG-046 (11-18), BUG-059 (11-20), BUG-060 (11-20), BUG-076 (11-23), BUG-091 (11-26), BUG-092 (11-26), BUG-094 (11-26), BUG-095 (11-26), BUG-096 (11-26), BUG-098 (11-26), BUG-099 (11-26), BUG-120 (11-26), BUG-121 (11-26), BUG-122 (11-26), BUG-123 (11-26), BUG-126 (11-26), BUG-134 (11-26), BUG-146 (11-26), BUG-152 (11-26), BUG-154 (11-26), BUG-160 (11-26), BUG-170 (11-26), BUG-171 (11-26), BUG-191 (11-26), BUG-192 (11-26), BUG-195 (11-26), BUG-196 (11-26), BUG-197 (11-26), BUG-198 (11-26), BUG-201 (11-26), BUG-373 (11-27), BUG-375 (11-27), BUG-380 (11-27), BUG-381 (11-27), BUG-383 (11-27), BUG-411 (11-27), BUG-431 (11-27), BUG-433 (11-27), BUG-450 (11-27), BUG-451 (11-27), BUG-440 (11-27, open), BUG-460 (11-27), BUG-461 (11-27), BUG-462 (11-27), BUG-470 (11-28), BUG-471 (11-28), BUG-490 (11-28), BUG-491 (11-28, open), BUG-492 (11-28, open), BUG-611 (11-29), BUG-650 (11-29), BUG-651 (11-29, open) |

@@ -4633,6 +4633,22 @@ An archive of bugs reported by the owner and bugs found by the advisor or worker
 
 ---
 
+### BUG-860
+- **Date / turn:** 2026-12-01 (task `1094`; measured, not fixed: the two proposed fixes tested, neither kept)
+- **Reported by:** the owner (task 1091's Fusion close-up of the panel job at 0.2 mm: a sawtooth along the top of the ball-nose flanks)
+- **App(s) & host:** Shaper Simulate / Review (web 3D) and the Fusion part (the add-in draws the same grid)
+- **Report:** the top edge of a ball-nose flank (where the flank meets a floor or the board's top) draws as teeth, about one per grid row.
+- **What was wrong:** a ball's RIM (where the bit's surface meets the uncut wood or a floor) is a line the grid does not sample: a kink (a ball shallower than its radius) or a near-vertical wall (a ball at or past its radius, its shank). The displaced grid draws it between two samples, so its place jumps by up to a cell from row to row. Measured (`.evidence/1094/saw-run*.mjs`, a 1/4 in ball pass at 23 deg to a 0.2 mm grid, the along-the-pass variation of the drawn height at a fixed distance = the tooth height): depth 0.5 r 0.101 mm, r 0.463, 1.2 r 0.842, 2 r 2.36; 1/8 in contour flank (0.25 mm steps) 0.060; 1/4 in terraces 1 mm deep past r 0.956. On the owner's panel job (task 1091's spot, 30 mm, every sample vs the exact carve): smooth cells max 1.333 mm, p99 0.083 mm, the worst at a 1/4 in ball's shank wall where the inner ring of points is blended halfway up (`h = coverage x cut`) while the floor points outside it keep their crisp floor (`settledZ` = `hc` where `flat`): the anti-aliasing ramp acts on one side only.
+- **Cause:** measured above; the two proposed fixes do not remove it: (1) DDCS's edge blend radius for a ball (the ball's radius at the board's top, sqrt(r^2 - (r - d)^2)): NO effect (0.000-0.002 mm on every case): past that radius the cut is above the board, so there is nothing to blend; (2) b-spline's 4x supersampling (here: the mean of the cut over 4 x 4 samples of each cell the rim crosses, and a floor point beside a sloped rim drawn at that mean): the teeth about HALVED (0.101 -> 0.062, 0.463 -> 0.244, 0.842 -> 0.445, 2.36 -> 1.30, 0.060 -> 0.037, 0.956 -> 0.509 mm) but not gone (as many teeth), and the panel's max error vs the exact carve ROSE (1.333 -> 2.969 mm: the floors beside a wall are blurred into it); a 2-cell tent filter: about a third. Not kept; the advisor decides (task 1094 REPORT).
+- **Task id(s):** `1094` (measured)
+- **Fix merge sha:** open
+- **Guarding test file(s):** none yet
+- **Status:** open
+- **Family:** `bit-sim`
+- **History:** reported in task 1091 (the owner's Fusion close-up); measured in task `1094`.
+
+---
+
 ## Family index
 
 Entries in each family are listed in chronological date order (`MM-DD`, oldest first) so recurring patterns read as a timeline.
@@ -4640,7 +4656,7 @@ Entries in each family are listed in chronological date order (`MM-DD`, oldest f
 | Family | Timeline (oldest first) |
 |---|---|
 | `build-deploy` | BUG-062 (11-21) |
-| `bit-sim` | BUG-730 (11-30, fixed), BUG-731 (11-30, fixed), BUG-732 (11-30), BUG-733 (11-30, fixed), BUG-734 (11-30, fixed), BUG-735 (11-30, fixed), BUG-736 (11-30, fixed), BUG-737 (11-30, fixed) |
+| `bit-sim` | BUG-730 (11-30, fixed), BUG-731 (11-30, fixed), BUG-732 (11-30), BUG-733 (11-30, fixed), BUG-734 (11-30, fixed), BUG-735 (11-30, fixed), BUG-736 (11-30, fixed), BUG-737 (11-30, fixed), BUG-860 (12-01, open) |
 | `export-svg` | BUG-300 (11-27), BUG-301 (11-27), BUG-022 (11-16), BUG-025 (11-16), BUG-034 (11-16), BUG-035 (11-17), BUG-043 (11-18), BUG-049 (11-19), BUG-371 (11-27), BUG-376 (11-27), BUG-401 (11-27), BUG-402 (11-27), BUG-420 (11-27, open), BUG-421 (11-27), BUG-710 (11-30, open) |
 | `flaky-test` | BUG-004 (11-15), BUG-011 (11-15), BUG-016 (11-15), BUG-047 (11-19), BUG-052 (11-19), BUG-068 (11-22), BUG-069 (11-23), BUG-087 (11-25), BUG-800 (12-01, open) |
 | `fusion-frame` | BUG-024 (11-16), BUG-048 (11-19), BUG-064 (11-21), BUG-071 (11-23), BUG-077 (11-23), BUG-084 (11-25), BUG-085 (11-25), BUG-086 (11-25), BUG-089 (11-25), BUG-173 (11-26) |

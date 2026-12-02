@@ -26,6 +26,11 @@ deepEq(FUSION_ACTIONS, {
   PROJECT_SAVED: 'project_saved',
   TOOLPATHS: 'toolpaths',
   TOOLPATHS_CLEAR: 'toolpaths_clear',
+  SHOW_MACHINED_PART: 'show_machined_part', // TASK 1092 (add-in SA-41 / SA-44, SELECTION-BRIDGE 10)
+  SHOW_MACHINED_PART_BEGIN: 'show_machined_part_begin',
+  SHOW_MACHINED_PART_PIECE: 'show_machined_part_piece',
+  SHOW_MACHINED_PART_END: 'show_machined_part_end',
+  HIDE_MACHINED_PART: 'hide_machined_part',
 }, 'declared Fusion action names match protocol');
 
 // 2. Mode detection via ?host=fusion ONLY (one place, never sniffing window.adsk)

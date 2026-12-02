@@ -19,7 +19,7 @@
 import { regionsFromRings, diffRegions, intersectRegions } from './plot/clip.js';
 import earcut from './plot/vendor/earcut.js';
 import { deriveCutTravel } from './profile-model.js';
-import { createCarveGrid, carveSegment, fillRings, bitSurface } from './heightmap-carve.js';
+import { createCarveGrid, carveSegment, fillRings, bitSurface, settledZ } from './heightmap-carve.js';
 
 // Declared stock (all BASE mm, like cutDepth). width/height null = derived from the design bounds + margin on every side.
 // TASK 879 (owner turn 3480): the margin is 6 in (152.4 mm) round the design; no field sets it, so it is always this declaration's (apps/shaper/src/stock.js setStock).
@@ -382,6 +382,30 @@ export function planOfItem(rel, item) {
   return OWN_PLANS.get(item);
 }
 
+/**
+ * TASK 1092: the WHOLE board (its box: rel.stockBox) as a grid at `resolution` (#core heightmap-carve createCarveGrid; the Fusion part's square cell), carved by
+ * `items` (some or all of the items buildRelief was given: the finished part's, or the operations a simulation has cut so far) with buildRelief's OWN plans (a
+ * through cut's freed piece included), so each point is carved exactly as the Review's grid carves it, only sampled elsewhere. An item buildRelief did not cut
+ * (no depth, off the board) carves nothing, as there. A point past the board (a profile's outside or holes, the part of a cell past its box) starts at -T.
+ * null when buildRelief had no board.
+ */
+export function carveBoardGrid(rel, items, resolution) {
+  if (!rel.board || !rel.stockBox) return null;
+  const { T, box, prof } = rel.board;
+  const rings = prof ? [prof.region.outer, ...prof.region.holes] : null;
+  const inBoard = rings ? (x, y) => evenOdd(rings, x, y) : (x, y) => x >= box.minX - 1e-9 && x <= box.maxX + 1e-9 && y >= box.minY - 1e-9 && y <= box.maxY + 1e-9;
+  const g = createCarveGrid({ minX: box.minX, minY: box.minY, maxX: box.maxX, maxY: box.maxY, thickness: T, inBoard, resolution });
+  carveItems(rel, g, items);
+  return g;
+}
+/** TASK 1092: carve more of buildRelief's `items` into a grid of carveBoardGrid (a simulation's next operations: every write is a minimum, so carving on gives the
+ *  grid carving them all at once would). True if the wood changed. */
+export function carveItems(rel, g, items) {
+  let changed = false;
+  for (const it of items) { const plan = rel.plans.get(it); if (plan) { if (carvePieces(g, plan)) changed = true; if (carveFills(g, plan)) changed = true; } }
+  return changed;
+}
+
 /** TASK 1084: the board's whole bottom while the simulation plays: beyond the grid (board.outside) and, under the grid's rectangle, one flat quad facing down. */
 export function liveBottom(board) {
   const m = newMesh(), e = board.extent;
@@ -429,7 +453,7 @@ export function createSettledBuilder(g, board) {
   const { nx, ny, dx, dy, x0, y0, T } = g, cell = Math.max(dx, dy), N = nx * ny;
   const floor = newMesh(), wall = newMesh(), bottom = newMesh(), side = newMesh();
   const z = new Float64Array(N);
-  for (let k = 0; k < N; k++) z[k] = g.flat[k] ? g.hc[k] : g.h[k];
+  for (let k = 0; k < N; k++) z[k] = settledZ(g, k);
   const open = (k) => z[k] <= -T + 1e-9;
   const X = (i) => x0 + i * dx, Y = (j) => y0 + j * dy;
   // a quad's class: 0 open, 1 one floor, 2 two floors (crisp), 3 smooth

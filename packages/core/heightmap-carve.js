@@ -47,19 +47,41 @@ export const CARVE_GRID = Object.freeze({ cellMm: 0.2, maxCells: 256, maxCellsLa
 const EPS = 1e-9;
 
 /**
- * createCarveGrid({ minX, minY, maxX, maxY, thickness, inBoard }) -> the uncut grid over that rectangle (base mm). `inBoard(x, y)` (optional): false where there is no
- * board (a Stock loop's outside / its holes): those points start at -T. { nx, ny, dx, dy, x0, y0, T, h, hc, cov, flat, idx(i, j), dirty: null }.
+ * TASK 1092: the points of a grid over a W x H rectangle at a resolution: { nx, ny, dx, dy, ox, oy } (ox, oy: the first point's offset from the rectangle's corner).
+ *   CARVE_GRID's form (the web's): at most `cellMm` apart, stretched so the first and last points sit on the rectangle's edges, at most `maxCells` (`maxCellsLarge`
+ *   past `largeMm`) points across.
+ *   { cellMm, maxCells, square: true } (the Fusion part, apps/shaper/src/fusion-part.js: the add-in draws ONE square cell): every cell `cellMm` square (coarser when
+ *   `maxCells` points would not reach across: the side / (maxCells - 1)), a whole number of cells covering the rectangle, centred on it (at most half a cell past
+ *   each edge; none when the side is a multiple of the cell).
  */
-export function createCarveGrid({ minX, minY, maxX, maxY, thickness, inBoard = null }) {
+export function gridPoints(W, H, res = CARVE_GRID) {
+  if (res.square) {
+    const cell = Math.max(res.cellMm, W / (res.maxCells - 1), H / (res.maxCells - 1));
+    const kx = Math.max(1, Math.ceil(W / cell - 1e-6)), ky = Math.max(1, Math.ceil(H / cell - 1e-6));
+    return { nx: kx + 1, ny: ky + 1, dx: cell, dy: cell, ox: (W - kx * cell) / 2, oy: (H - ky * cell) / 2 };
+  }
+  const cap = Math.max(W, H) > res.largeMm ? res.maxCellsLarge : res.maxCells;
+  const nx = Math.max(2, Math.min(cap, Math.floor(W / res.cellMm) + 1)), ny = Math.max(2, Math.min(cap, Math.floor(H / res.cellMm) + 1));
+  return { nx, ny, dx: W / (nx - 1), dy: H / (ny - 1), ox: 0, oy: 0 };
+}
+
+/**
+ * createCarveGrid({ minX, minY, maxX, maxY, thickness, inBoard, resolution }) -> the uncut grid over that rectangle (base mm). `inBoard(x, y)` (optional): false where
+ * there is no board (a Stock loop's outside / its holes): those points start at -T. `resolution` (gridPoints): CARVE_GRID (the web's) unless given (TASK 1092: the
+ * Fusion part's). { nx, ny, dx, dy, x0, y0, T, h, hc, cov, flat, idx(i, j), dirty: null }.
+ */
+export function createCarveGrid({ minX, minY, maxX, maxY, thickness, inBoard = null, resolution = CARVE_GRID }) {
   const W = Math.max(1e-3, maxX - minX), H = Math.max(1e-3, maxY - minY), T = Number(thickness);
-  const cap = Math.max(W, H) > CARVE_GRID.largeMm ? CARVE_GRID.maxCellsLarge : CARVE_GRID.maxCells;
-  const nx = Math.max(2, Math.min(cap, Math.floor(W / CARVE_GRID.cellMm) + 1)), ny = Math.max(2, Math.min(cap, Math.floor(H / CARVE_GRID.cellMm) + 1));
+  const { nx, ny, dx, dy, ox, oy } = gridPoints(W, H, resolution);
   const n = nx * ny;
-  const g = { nx, ny, dx: W / (nx - 1), dy: H / (ny - 1), x0: minX, y0: minY, T, h: new Float64Array(n), hc: new Float64Array(n), cov: new Float64Array(n), flat: new Uint8Array(n).fill(1), dirty: null, idx: (i, j) => j * nx + i };
+  const g = { nx, ny, dx, dy, x0: minX + ox, y0: minY + oy, T, h: new Float64Array(n), hc: new Float64Array(n), cov: new Float64Array(n), flat: new Uint8Array(n).fill(1), dirty: null, idx: (i, j) => j * nx + i };
   if (inBoard) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) if (!inBoard(g.x0 + i * g.dx, g.y0 + j * g.dy)) { const k = j * nx + i; g.h[k] = g.hc[k] = -T; g.cov[k] = 1; }
   g.seed = { h: g.h.slice(), hc: g.hc.slice(), cov: g.cov.slice() };
   return g;
 }
+/** TASK 1092: a point's SETTLED height (the finished part's surface): its crisp floor where a flat part of a bit (or the top, a fill) made it, else the smooth field.
+ *  Declared once: the settled mesh (#core relief-model createSettledBuilder) and the Fusion part (apps/shaper/src/fusion-part.js) read it. */
+export const settledZ = (g, k) => (g.flat[k] ? g.hc[k] : g.h[k]);
 /** Back to the uncut board (its seed); all of it dirty. */
 export function resetCarveGrid(g) {
   g.h.set(g.seed.h); g.hc.set(g.seed.hc); g.cov.set(g.seed.cov); g.flat.fill(1);

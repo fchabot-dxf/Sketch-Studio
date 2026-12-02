@@ -84,6 +84,9 @@ const DEFAULT_SETTINGS = {
     // Task 842: Shaper's TOOL TABLE, the user's bit library ({ v: 1, bits: [...] }); null = the table's first-use bits. Read and written only by
     // apps/shaper/src/tool-table.js (it validates every bit on read); per user, for all his designs (a design keeps a copy of each bit it uses), never in a document.
     SHAPER_TOOL_TABLE: null,
+    // Task 1092: Shaper's FUSION PART DETAIL (mm): the cell of the machined part the Fusion panel sends to the add-in (apps/shaper/src/fusion-part.js, its only
+    // reader and writer; the Simulate panel's "Fusion part detail" field, the Fusion panel only). Finer = slower and more Fusion memory. Per device, never in a document.
+    SHAPER_FUSION_PART_DETAIL_MM: 0.2,
 
     // Debug
     SHOW_DEBUG_OVERLAY: false,

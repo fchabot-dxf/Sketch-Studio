@@ -219,4 +219,5 @@ function pngGreyAlpha(w, h, raw) {
   let q = 0; for (const p of parts) { png.set(p, q); q += p.length; }
   return png;
 }
-function toBase64(bytes) { let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(s); }
+/** Bytes as base64 text (TASK 1092: also the Fusion part's grids, apps/shaper/src/fusion-part.js). */
+export function toBase64(bytes) { let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(s); }

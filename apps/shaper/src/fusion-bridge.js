@@ -76,7 +76,16 @@ export const FUSION_ACTIONS = Object.freeze({
   PROJECT_SAVED: 'project_saved', // TASK 855 (SA-19): { docToken, designKey } confirms minted/saved designKey
   TOOLPATHS: 'toolpaths', // TASK 799 (SA-13): live bit-centre toolpaths overlay in Fusion
   TOOLPATHS_CLEAR: 'toolpaths_clear', // TASK 799 (SA-13): clears the Fusion toolpaths overlay
+  // TASK 1092 (SA-41 / SA-43 / SA-44, SELECTION-BRIDGE 10): the MACHINED PART (fusion-part.js): one message, or begin / pieces / end for a large one; hide
+  SHOW_MACHINED_PART: 'show_machined_part',
+  SHOW_MACHINED_PART_BEGIN: 'show_machined_part_begin',
+  SHOW_MACHINED_PART_PIECE: 'show_machined_part_piece',
+  SHOW_MACHINED_PART_END: 'show_machined_part_end',
+  HIDE_MACHINED_PART: 'hide_machined_part',
 });
+// TASK 1092: the machined part's actions: an older add-in answers them `Unknown action` (SELECTION-BRIDGE 10), which the palette ignores (any other refusal is said)
+const MACHINED_ACTIONS = new Set([FUSION_ACTIONS.SHOW_MACHINED_PART, FUSION_ACTIONS.SHOW_MACHINED_PART_BEGIN, FUSION_ACTIONS.SHOW_MACHINED_PART_PIECE,
+  FUSION_ACTIONS.SHOW_MACHINED_PART_END, FUSION_ACTIONS.HIDE_MACHINED_PART]);
 
 /**
  * Capture the Shaper palette's Fusion-mode project for `shaper-addin/project` attribute (TASK 855 / SA-19).
@@ -361,6 +370,10 @@ export function createFusionBridge({
     if (action === FUSION_ACTIONS.ERROR) {
       const recAct = typeof data.receivedAction === 'string' ? data.receivedAction : '';
       if (recAct === FUSION_ACTIONS.TOOLPATHS || recAct === FUSION_ACTIONS.TOOLPATHS_CLEAR || recAct === FUSION_ACTIONS.SAVE_PROJECT || recAct === FUSION_ACTIONS.REQUEST_SELECTION) {
+        dbg.warn('fusion', `Older add-in ignored ${recAct}`, data);
+        return 'OK';
+      }
+      if (MACHINED_ACTIONS.has(recAct) && typeof data.message === 'string' && data.message.startsWith('Unknown action')) { // TASK 1092: an add-in before SA-41 / SA-44
         dbg.warn('fusion', `Older add-in ignored ${recAct}`, data);
         return 'OK';
       }

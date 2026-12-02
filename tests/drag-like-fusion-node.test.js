@@ -58,10 +58,13 @@ const SCENE = () => design(
   { c0: [0, 0, true], c1: [100, 50, true], a: [20, -30, true], p: [60, 30], q: [80, 43], r: [20, 60] },
   [{ id: 'C', type: 'line', joints: ['c0', 'c1'], isConstruction: true }, { id: 'L', type: 'line', joints: ['a', 'p'], isConstruction: false }],
   [{ type: 'pointOnLine', joint: 'p', shape: 'C' }]);
+// The view's centre: every point dragged (P, Q, R) sits well inside the canvas, clear of the 5% edge band where a held press starts the edge pan after
+// 200 ms of wall clock (input-manager.js EDGE_DELAY_MS): R (20, 60) was off the top of a 701 px canvas, so under load the view panned mid-drag (BUG-800).
+const SCENE_CENTRE = { x: 45, y: 45 };
 const offC = (pt) => Math.abs(pt.x * 50 - pt.y * 100) / Math.hypot(100, 50); // distance from the line through (0,0) and (100,50)
 
 { // M1: the held point P dragged onto Q
-  const app = await openDesign(SCENE(), { x: 45, y: 15 });
+  const app = await openDesign(SCENE(), SCENE_CENTRE);
   try {
     const st = app.state, n0 = st.constraints.length, q0 = pos(st, 'q');
     assert.ok(offC(pos(st, 'p')) < 1e-9 && residual(st) < 1e-6, 'the scene loads solved, P on C');
@@ -76,7 +79,7 @@ const offC = (pt) => Math.abs(pt.x * 50 - pt.y * 100) / Math.hypot(100, 50); // 
   } finally { await app.close(); }
 }
 { // M2: the free point R dragged onto Q
-  const app = await openDesign(SCENE(), { x: 45, y: 15 });
+  const app = await openDesign(SCENE(), SCENE_CENTRE);
   try {
     const st = app.state, n0 = st.constraints.length, q0 = pos(st, 'q');
     await dragJoint(app, 'r', q0);

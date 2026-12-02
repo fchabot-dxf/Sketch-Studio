@@ -11,7 +11,7 @@ import * as shaper from '../apps/shaper/src/shaper.js';
 // THE filing, one definition: run in Node on the modules above (fileImportedOps) and, from its source, in a live page on the page's own modules (fileImportedOpsLive).
 // For each key of `keys` whose region kept a cut type from its payload (regions[key].source.cutType) and is in no operation yet: the operation the import filed before
 // 1086. A relief part (its region has levels: 1078) is skipped: its Roughing is added as the user does (tests/relief-op-1078.js addOnRelief). Returns the keys filed.
-function fileAsImported({ regionOf, memberOf }, { fileShape }, { defaultCutRecord }, state, keys) {
+function fileAsImported({ regionOf, memberOf, setOpSettings }, { fileShape }, { defaultCutRecord }, state, keys) {
   const filed = [];
   for (const key of keys) {
     const reg = regionOf(key);
@@ -19,6 +19,12 @@ function fileAsImported({ regionOf, memberOf }, { fileShape }, { defaultCutRecor
     if (!type || Array.isArray(reg.levels) || memberOf(key)) continue;
     fileShape(key, { ...defaultCutRecord(), cutType: type, cutDepth: reg.source.cutDepth, ...(reg.slope ? { slope: reg.slope } : {}) }, state);
     filed.push(key);
+  }
+  // TASK 1089: the writer stored that depth From model when every shape's IMPORTED depth equalled it (as before 1089); it now does so only when it equals what From
+  // model READS (placed in the board: BUG-840), so the import's operations of before are made exactly so here, where a part's top is below the board's top
+  for (const key of filed) {
+    const m = memberOf(key), d = m && m.op.settings.cutDepth;
+    if (typeof d === 'number' && m.op.geometry.every((r) => { const s = (regionOf(r.key) || {}).source; return s && Number(s.cutDepth) === d; })) setOpSettings(m.op, { ...m.op.settings, cutDepth: 'model' });
   }
   return filed;
 }

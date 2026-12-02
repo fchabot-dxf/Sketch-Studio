@@ -4631,6 +4631,36 @@ An archive of bugs reported by the owner and bugs found by the advisor or worker
 - **Family:** `ui-input`
 - **History:** found in task `1077`.
 
+### BUG-840
+- **Date / turn:** 2026-12-01 (task `1089`; found, then fixed in the same task by the advisor's ruling 2)
+- **Reported by:** task `1089` (`.evidence/1089/probe-typed.mjs`)
+- **App(s) & host:** Shaper (Prepare: a cut card's Depth; Fusion panel and website)
+- **Report:** a Fusion selection with the add-in's SA-42 Top margin 2 mm (02-drafted-pocket on a 21 mm board), the Pocket's Depth From model reads 10 mm (the design's 8 + 2). Typing on its card: `typed 5 mm -> stored 5, written 5 mm`; `typed 8 mm -> stored "model", written 10 mm`; `typed 10 mm -> stored 10, written 10 mm`.
+- **What was wrong:** a typed Depth that equals the region's IMPORTED depth (measured from the part's top) was stored back as From model, which reads the depth PLACED in the board (+ the margin, or + 898's Floor drop for a relief on a user Stock): the user typed 8 and the file cut 10.
+- **Cause:** `apps/shaper/src/cut-plan.js normalizeDepth` compared the typed value with `importedDepth` (unplaced, task 898's choice), while 'model' reads `placedDepth`.
+- **Fix:** `normalizeDepth` compares with what From model READS (`modelDepth`, placed in the board); `importedDepth` is gone. With the part's top at the board's top (every design without a drop: all designs before 898's drop / 1089's margin) the comparison is the same as before, and a document is never normalised on load (applyStore / the v2 migration write the operations as stored), so old designs keep their bytes; a typed value equal to what From model shows still becomes From model (S1's rule). After (`.evidence/1089/probe-typed-after.txt`): `typed 8 mm -> stored 8, written 8 mm`, `typed 10 mm -> stored "model", written 10 mm`.
+- **Task id(s):** `1089` (found and fixed)
+- **Fix merge sha:** pending (branch `agents/top-margin-1089`)
+- **Guarding test file(s):** `tests/top-margin-1089-node.test.js` (section 6: typed 8 -> 8, 5 -> 5, 10 -> From model; no margin: typed 8 -> From model as before)
+- **Status:** fixed
+- **Family:** `stock`
+- **History:** found in task `1089` -> fixed in task `1089` (advisor ruling 2).
+
+### BUG-841
+- **Date / turn:** 2026-12-01 (task `1089`; found, then fixed in the same task by the advisor's ruling 3)
+- **Reported by:** task `1089` (`.evidence/1089/probe-floor.mjs`)
+- **App(s) & host:** Shaper (a Roughing on a relief, a user Stock set to Sculpted parts sit on: Floor; the Fusion selection board on Floor)
+- **Report:** Open STL of a 20 mm frustum, its Roughing (step 1 mm), an EMPTY Stock on the record's 30.5 mm (Floor): `drop 10.5; Roughing levels [10,11,12,13] ... 30.5 (22)`.
+- **What was wrong:** the levels counted from the board's top, not from the part's top: with a drop (stock - part) that is not a multiple of the step, the facing level fell at the step multiple above the part's top (10 mm for 10.5) and the next level already read the part, so a skin of (drop mod step) (0.5 mm here) was left over the part's top.
+- **Cause:** `#core stepped-cut depthList` made the grid from the board's top; task 898's placedLevels moved the part, not the grid.
+- **Fix:** the grid's ORIGIN (`depthList(step, D, top, face)`, the record's `partTop`) = the part's placed top for every drop (`cut-plan.js placedPart`: partTop = partTopDepth). After (`.evidence/1089/probe-floor-after.txt`): `Roughing levels [10.5,11.5,12.5,13.5] ... 30.5 (21)`. Changes the multibody payload's relief on the selection board's Floor (drop 7.05: the facing at 7.05, not 7).
+- **Task id(s):** `1089` (found and fixed)
+- **Fix merge sha:** pending (branch `agents/top-margin-1089`)
+- **Guarding test file(s):** `tests/top-margin-1089-node.test.js` (section 5: drop 10.5, step 1: the facing at 10.5, then Top's levels + 10.5, the same paths; section 2: the margin 2.3)
+- **Status:** fixed
+- **Family:** `stock`
+- **History:** found in task `1089` -> fixed in task `1089` (advisor ruling 3).
+
 ---
 
 ## Family index
@@ -4650,7 +4680,7 @@ Entries in each family are listed in chronological date order (`MM-DD`, oldest f
 | `solver` | BUG-005 (11-15), BUG-008 (11-15), BUG-018 (11-15), BUG-046 (11-18), BUG-059 (11-20), BUG-060 (11-20), BUG-076 (11-23), BUG-091 (11-26), BUG-092 (11-26), BUG-094 (11-26), BUG-095 (11-26), BUG-096 (11-26), BUG-098 (11-26), BUG-099 (11-26), BUG-120 (11-26), BUG-121 (11-26), BUG-122 (11-26), BUG-123 (11-26), BUG-126 (11-26), BUG-134 (11-26), BUG-146 (11-26), BUG-152 (11-26), BUG-154 (11-26), BUG-160 (11-26), BUG-170 (11-26), BUG-171 (11-26), BUG-191 (11-26), BUG-192 (11-26), BUG-195 (11-26), BUG-196 (11-26), BUG-197 (11-26), BUG-198 (11-26), BUG-201 (11-26), BUG-373 (11-27), BUG-375 (11-27), BUG-380 (11-27), BUG-381 (11-27), BUG-383 (11-27), BUG-411 (11-27), BUG-431 (11-27), BUG-433 (11-27), BUG-450 (11-27), BUG-451 (11-27), BUG-440 (11-27, open), BUG-460 (11-27), BUG-461 (11-27), BUG-462 (11-27), BUG-470 (11-28), BUG-471 (11-28), BUG-490 (11-28), BUG-491 (11-28, open), BUG-492 (11-28, open), BUG-611 (11-29), BUG-650 (11-29), BUG-651 (11-29, open) |
 | `dimension-display` | BUG-130 (11-26), BUG-131 (11-26), BUG-132 (11-26), BUG-133 (11-26), BUG-225 (11-26) |
 | `stl-relief` | BUG-050 (11-19), BUG-058 (11-20), BUG-063 (11-21), BUG-692 (11-30), BUG-720 (11-30) |
-| `stock` | BUG-072 (11-23), BUG-080 (11-24), BUG-088 (11-25) |
+| `stock` | BUG-072 (11-23), BUG-080 (11-24), BUG-088 (11-25), BUG-840 (12-01), BUG-841 (12-01) |
 | `storage-lifecycle` | BUG-305 (11-27), BUG-306 (11-27), BUG-014 (11-15), BUG-015 (11-15), BUG-023 (11-16), BUG-372 (11-27), BUG-523 (11-28), BUG-640 (11-29) |
 | `sync` | BUG-001 (11-14), BUG-002 (11-14), BUG-012 (11-15), BUG-013 (11-15), BUG-036 (11-17), BUG-038 (11-17), BUG-065 (11-21), BUG-081 (11-24), BUG-082 (11-24) |
 | `tool-bypasses-constraint-manager` | BUG-074 (11-23) |

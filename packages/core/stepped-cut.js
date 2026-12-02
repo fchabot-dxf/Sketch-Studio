@@ -401,6 +401,7 @@ const sameOutlines = (A, B) => A.length === B.length && A.every((o, i) => sameOu
 export function terraceOptions(rec) {
   const o = { kind: terraceKind(rec.terraceAs), step: rec.stepDepth, depth: rec.levelsOp === 'contour' ? rec.baseDepth : rec.cutDepth }; // TASK 792: a Contour runs to its part's depth
   if (rec.adaptiveSteps === true) o.deviation = Number(rec.stepDeviation) > 0 ? Number(rec.stepDeviation) : STEP_RESOLUTION.defaultMm;
+  if (Number(rec.partTop) > 0) { o.top = Number(rec.partTop); o.face = rec.levelsOp === 'roughing' || rec.partFace === true; } // TASK 1089: the level grid's origin (a Roughing faces it)
   return o;
 }
 
@@ -411,11 +412,12 @@ export function terraceOptions(rec) {
  *   deviation  TASK 717: ADAPTIVE stepping when > 0: the steps are placed by this maximum deviation (base mm;
  *          adaptiveDepths) instead of every `step`; everything else (outlines, merge, undercut) is the same
  *   depth  the cut's full depth (base mm); missing / unset = the slope's deepest ring. Below the deepest ring the wall is vertical.
+ *   top, face  TASK 1089: the level grid's origin and the facing level (depthList)
  *   steps  [{ depth, outlines: [{ polygon:[{x,y}], walk|null }] }], shallow to deep, identical consecutive steps merged into the deeper one
  *   undercutBelow  the depth (mm) below which the wall comes back under material left above (cut straight there), or null
  *   error  why there are no steps (a ring that does not close, fewer than 2 rings), else null
  */
-export function steppedTerraces(slope, { kind = 'pocket', step, depth, deviation } = {}) {
+export function steppedTerraces(slope, { kind = 'pocket', step, depth, deviation, top = 0, face = false } = {}) {
   const none = (error) => ({ steps: [], undercutBelow: null, zTop: null, zMax: null, error });
   if (!slope || typeof slope !== 'object') return none('no slope');
   const k = kind === 'outside' ? 'outside' : kind === 'inside' ? 'inside' : 'pocket';
@@ -425,13 +427,10 @@ export function steppedTerraces(slope, { kind = 'pocket', step, depth, deviation
   const D = Number(depth) > 0 && depth !== true ? Number(depth) : zMax;
   const tol = Number(deviation) > 0 ? Number(deviation) : null;
   let depths;
-  if (tol !== null) depths = adaptiveDepths(pr, tol, D);
-  else {
-    const s = Number(step) > 0 ? Number(step) : STEP_DEPTH.defaultMm;
-    depths = [];
-    for (let i = 1; i * s < D - Z_EPS; i++) depths.push(Math.round(i * s * 1e9) / 1e9);
-    depths.push(D);
-  }
+  if (tol !== null) { // (adaptive: walked from the slope's first ring, already the part's top: TASK 1089's facing level first when asked)
+    depths = adaptiveDepths(pr, tol, D);
+    if (face && Number(top) > 0 && depths[0] > Number(top) + Z_EPS) depths = [Number(top), ...depths];
+  } else depths = depthList(step, D, top, face); // THE level grid (TASK 1089: its origin `top`)
   // identical steps merge into the DEEPER one (the bottom-of-step rule), compared with the run's FIRST outline (its reference), never with the step just merged:
   // a gradual slope otherwise creeps into one step, so a smaller step could give fewer steps. Drift inside one merged step stays within SAME_OUTLINE_TOL_MM.
   const steps = [];
@@ -642,9 +641,15 @@ function sameRegionSets(A, B) {
   }
   return true;
 }
-function depthList(step, D) {
+// THE level grid of a levels operation (and a stepped cut's fixed step): one level every `step` down to D, then D. TASK 1089: `top` (base mm, > 0: the part's top
+// that far below the board's top, the app's declared top margin: record field `partTop`) = the grid's ORIGIN: every level of the part's own grid that much deeper
+// (top + step, top + 2 step, ...), and with `face` (a Roughing) first the FACING level at `top` (the board above the part's top, cleared over the work area). No
+// `top` (or one not above D): the grid from the board's top, as before.
+function depthList(step, D, top = 0, face = false) {
   const s = Number(step) > 0 ? Number(step) : STEP_DEPTH.defaultMm, out = [];
-  for (let i = 1; i * s < D - Z_EPS; i++) out.push(Math.round(i * s * 1e9) / 1e9);
+  const t = Number(top) > 0 && Number(top) < D - Z_EPS ? Number(top) : 0;
+  if (t && face) out.push(t);
+  for (let i = 1; t + i * s < D - Z_EPS; i++) out.push(Math.round((t + i * s) * 1e9) / 1e9);
   out.push(D);
   return out;
 }
@@ -733,7 +738,7 @@ export function roughingBoundary(rec, partOuter, state, loops, loopPolys) {
 export function levelsRoughingFor(rec, partOuter, state, loops, loopPolys) {
   const b = roughingBoundary(rec, partOuter, state, loops, loopPolys);
   if (b.error) return { steps: [], paths: [], layout: roughLayout(rec), zMax: null, error: b.error };
-  return levelsRoughing(rec.levels, { outer: b.polygon, grow: roughingWorkGrow(rec), step: rec.stepDepth, depth: rec.cutDepth, toolDia: rec.toolDia, allowance: roughingAllowance(rec), layout: roughLayout(rec), minWidth: rec.minTerraceWidth, order: roughOrder(rec) });
+  return levelsRoughing(rec.levels, { outer: b.polygon, grow: roughingWorkGrow(rec), step: rec.stepDepth, depth: rec.cutDepth, toolDia: rec.toolDia, allowance: roughingAllowance(rec), layout: roughLayout(rec), minWidth: rec.minTerraceWidth, order: roughOrder(rec), top: rec.partTop }); // TASK 1089: + the level grid's origin
 }
 
 // ── TASK 810 (owner turns 2657-2658): the HEIGHTS of a Roughing / Contour (any source: levels, slope rings, a drawn region): it cuts only a BAND of depths.
@@ -820,7 +825,7 @@ const inAreaOf = (piece, Rk, regions) => {
  * the bit); paths in cutting order (depthFirstPerArea over the pieces of R_1; TASK 1077: `order` 'deepest' = each area's levels deep to shallow, ROUGH_ORDER): [{ depth, level, region (the terrace / nested piece), regions (the pocket
  * elements written), box }].
  */
-export function levelsRoughing(levels, { outer, grow, step, depth, toolDia, allowance = 0, layout = 'terraces', minWidth = 0, order = ROUGH_ORDER.defaultId } = {}) {
+export function levelsRoughing(levels, { outer, grow, step, depth, toolDia, allowance = 0, layout = 'terraces', minWidth = 0, order = ROUGH_ORDER.defaultId, top = 0 } = {}) {
   if (!Array.isArray(levels) || !levels.length) return { steps: [], paths: [], layout, zMax: null, error: 'no levels' };
   if (!Array.isArray(outer) || outer.length < 3) return { steps: [], paths: [], layout, zMax: null, error: 'no outline' };
   const st = levelStack(levels), zMax = st.zs[st.zs.length - 1];
@@ -829,7 +834,8 @@ export function levelsRoughing(levels, { outer, grow, step, depth, toolDia, allo
   const nested = layout === 'nested', deepestFirst = order === 'deepest';
   const minW = !nested && Number(minWidth) > 0 ? Number(minWidth) : 0;
   const g = grow != null && Number.isFinite(Number(grow)) ? Number(grow) : a + LEVELS.workMarginBits * dia; // TASK 810: the boundary's growth (roughingWorkGrow)
-  const key = ['R', nested ? 'N' : 'T', deepestFirst ? 'D' : 'S', step, D, dia, a, minW, g, outer.length, ...boxOf(outer)].join('|');
+  const t = Number(top) > 0 ? Number(top) : 0; // TASK 1089: the level grid's origin (depthList), the facing first
+  const key = ['R', nested ? 'N' : 'T', deepestFirst ? 'D' : 'S', step, D, dia, a, minW, g, outer.length, ...boxOf(outer), ...(t ? ['top', t] : [])].join('|');
   if (st.memo.has(key)) return st.memo.get(key);
   const W = offsetRegions(regionsFromRings([ringOf(outer)], 'nonzero'), g);
   if (!W.length || (dia > 0 && !offsetRegions(W, -(dia / 2 + LEVELS.pocketKeepBackBits * dia), LEVELS.drawTolMm).length)) { // TASK 810: no room for the bit's centre
@@ -839,7 +845,7 @@ export function levelsRoughing(levels, { outer, grow, step, depth, toolDia, allo
   }
   const runs = [];
   let ref = -1;
-  for (const d of depthList(step, D)) {
+  for (const d of depthList(step, D, t, true)) {
     const i = sectionAt(st, Math.min(d, zMax));
     if (runs.length && sameRegionSets(st.cumulative[ref], st.cumulative[i])) runs[runs.length - 1] = { depth: d, section: i }; // compared with the run's FIRST level
     else { runs.push({ depth: d, section: i }); ref = i; }
@@ -885,7 +891,7 @@ export function levelsRoughing(levels, { outer, grow, step, depth, toolDia, allo
  * TASK 809: `smoothing` (base mm, 0 = off) = the Contour's Smoothing: each level's region is then SMOOTHED (smoothedLevels: one-sided, TASK 1082), its loops
  * the smoothed rings (`ring`: #core/level-smooth.js, `polygon` its sampled curve); the same rule of the same outline (on the smoothed loops) and order.
  */
-export function levelsContour(levels, { step, depth, smoothing = 0, cutter = null } = {}) {
+export function levelsContour(levels, { step, depth, smoothing = 0, cutter = null, top = 0 } = {}) {
   if (!Array.isArray(levels) || !levels.length) return { steps: [], paths: [], zMax: null, error: 'no levels' };
   const st = levelStack(levels), zMax = st.zs[st.zs.length - 1];
   const D = Number(depth) > 0 && depth !== true ? Number(depth) : zMax;
@@ -894,9 +900,10 @@ export function levelsContour(levels, { step, depth, smoothing = 0, cutter = nul
   const c = cutter || {}, x = c.extra || {};
   const reach = cutterReach(c.shape, c.toolDia, c.angle, c.extra || null);
   const rho = reach.r + (Number(c.offset) || 0); // how far the Origin puts the bit's centre off a written line
-  const key = ['C', s, D, tol, reach.r, c.shape, c.angle, x.taperAngle, x.shankDia, x.cornerRadius, rho].join('|');
+  const t = Number(top) > 0 ? Number(top) : 0; // TASK 1089: the level grid's origin (depthList; no facing: a Contour has no pass above the part's top)
+  const key = ['C', s, D, tol, reach.r, c.shape, c.angle, x.taperAngle, x.shankDia, x.cornerRadius, rho, ...(t ? ['top', t] : [])].join('|');
   if (st.memo.has(key)) return st.memo.get(key);
-  const depths = depthList(s, D);
+  const depths = depthList(s, D, t);
   const seeds = contourSeeds(st, depths, reach); // per level (shallow to deep) the region Y whose lines are written
   const loopsAt = tol > 0 ? smoothedLevels(seeds, tol, rho) : seeds.map((Y) => plainPasses(Y, rho));
   // TASK 1082: a pass whose bit is narrower near its tip (a ball, a V ...) is placed differently at each level of a VERTICAL wall (a level within the cutter's
@@ -1291,7 +1298,7 @@ function deriveLevelsCutsTo(target, rec, depth, state, loops, loopPolys, ownedLo
     delete work.slope;
     const tol = smoothingOf(op, rec.smoothing); // TASK 809: the operation's Smoothing (0 = its polylines)
     if (op === 'contour') { // its paths in cutting order (depth-first per area)
-      const T = levelsContour(rec.levels, { step: rec.stepDepth, depth, smoothing: tol, cutter: { toolDia: work.toolDia, shape: work.cutterShape, angle: work.cutterAngle, extra: work, offset: work.cutOffset } }); // TASK 1082: placed for its bit
+      const T = levelsContour(rec.levels, { step: rec.stepDepth, depth, smoothing: tol, cutter: { toolDia: work.toolDia, shape: work.cutterShape, angle: work.cutterAngle, extra: work, offset: work.cutOffset }, top: rec.partTop }); // TASK 1082: placed for its bit; TASK 1089: the grid's origin
       return ownWallSkipped(T.paths.map((p) => levelContourCut(p.polygon, p.outer, work, { index: p.level, count: T.steps.length, depth: p.depth, undercutBelow: null, label }, p.ring)), levelsCutAs(rec)); // TASK 810: Sloped only
     }
     const R = levelsRoughingFor({ ...rec, cutDepth: depth }, plain.outerPoly, state, loops, loopPolys); // TASK 810: on its boundary (an error: no path)
@@ -1300,7 +1307,7 @@ function deriveLevelsCutsTo(target, rec, depth, state, loops, loopPolys, ownedLo
   }
   const as = levelsCutAs(rec);
   if (rec.slope) { // path 2: THE stepped engine (allowance 0: the stepped cut of 714 byte for byte)
-    return ownWallSkipped(deriveCuts(target, { ...work, terraceAs: as }, state, loops, loopPolys, ownedLoops), as); // TASK 810: Sloped only = TASK 792's skip next to a plain Outside / Inside cut (its default there)
+    return ownWallSkipped(deriveCuts(target, { ...work, terraceAs: as, ...(op === 'roughing' && Number(work.partTop) > 0 ? { partFace: true } : {}) }, state, loops, loopPolys, ownedLoops), as); // TASK 810: Sloped only = TASK 792's skip next to a plain Outside / Inside cut (its default there); TASK 1089: a Roughing faces the grid's origin (terraceOptions)
   }
   return deriveProfileCuts(target, { ...work, cutType: as }, state, loops, loopPolys, ownedLoops); // path 3: one level, the drawn region at its depth
 }

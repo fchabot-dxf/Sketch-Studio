@@ -16,7 +16,7 @@ import { holdMode, holdDefaults } from '#core/hold-part.js'; // TASK 742: tabs /
 import { POCKET_CLEARING, clearingPattern, allowanceDefault, morphedBlocker, finishInLoop, autoRasterAngle, pocketRings } from '#core/pocket-clearing.js'; // TASK 745: the programmed pocket; TASK 853: autoRasterAngle
 import { CONTOUR_TYPE, memberOf, membersInFileOrder, planKeyOf, regionOf, setRegion, storeOps, insertOp, addRef, removeRef, deleteOp, setOpType, setOpSettings, setOpsOn, setRefTabsAt, takeSeq, renameGeometry, regionKeys, listOrder, setOpsOrder, opById } from './operations-store.js'; // TASK S1: the operations + regions store
 import { getSelections } from './selection-list.js'; // TASK 894: the parts' thickness (a Stock's 'model')
-import { boardThickness } from './stock.js'; // TASK 898: the stock a sculpted part sits in (reliefDrop); stock.js imports this module too (functions only, read at call time)
+import { boardThickness } from './stock.js'; // TASK 898: the board a part sits in (partTopDepth); stock.js imports this module too (functions only, read at call time)
 import { opKeyOf, newOpPlace, defaultOrderIds } from './operations.js'; // TASK S1: which operation a shape goes into (the operation key), where a new one goes
 import { isTaperedCutter } from '#core/cutter-profile.js'; // TASK 842: a tapered bit's cone goes to the 3D Review with its shape
 import { BIT_RECORD_FIELDS, DEFAULT_VBIT_TIP_WIDTH_MM, vbitTipWidth } from './tool-table.js'; // TASK 842: the fields a bit sets in an operation (a Contour remembers them whole); TASK 852d: V-bit tipWidth
@@ -40,36 +40,54 @@ const sourceDepth = (key) => { const s = (regionOf(key) || {}).source; return s 
 // body's; add-in SA-37: a several-body selection's is its thickest body's), undefined when no part has one (sketch-only parts, a drawn design). Re-read, never copied.
 const partsThickness = () => { let t; for (const e of getSelections()) if (Number.isFinite(e.thicknessMm) && e.thicknessMm > 0 && !(t >= e.thicknessMm)) t = e.thicknessMm; return t; };
 /** TASK 894: what a Depth of 'model' reads, per operation type (THE one place): a Stock's = the parts' thickness; any other type's = the shape's (`key`) imported
- *  depth (TASK 898: placed in the stock: a sculpted part on the Floor of a thicker stock is reliefDrop deeper). undefined = nothing to read ('model' then reads as
- *  'unset'). */
+ *  depth placed in the board (placedDepth: TASK 898 / 1089, partTopDepth deeper; a THROUGH Outside / Inside: the board's thickness). undefined = nothing to read
+ *  ('model' then reads as 'unset'). TASK 1089 (BUG-840): normalizeDepth stores a typed Depth as 'model' only when it equals THIS (what From model reads). */
 const modelDepth = (op, key) => (op.type === STOCK_TYPE_ID ? partsThickness() : placedDepth(op.type, key));
-/** TASK 898: the depth a Depth is STORED 'model' against (normalizeDepth): the model's own (a Stock's: the parts' thickness; any other: the shape's imported depth),
- *  not placed in the stock, so what a Depth is stored as never depends on the stock at the time (an import files its regions before its part and its Stock are known). */
-const importedDepth = (op, key) => (op.type === STOCK_TYPE_ID ? partsThickness() : sourceDepth(key));
-// ── TASK 898 (owner turn 3703: "2 allow to choose"; shaper.js SCULPTED_ON, the Stock's setting): WHERE A SCULPTED PART SITS in a stock thicker than it, THE one place:
-// reliefDrop = the depth of the part's top below the stock's top. A region with relief LEVELS (an STL's, a Fusion body's) cut by a Roughing / Contour (`type`), the
-// design's Stock OPERATION set to Floor (its default) and the stock thicker than the part: (stock - part), so the part's bottom is on the stock's bottom; else 0 (NO
-// Stock operation: the choice is that operation's, so a design without one keeps the part's top at the stock's top, byte for byte as before 898; Top: the same; a FLAT cut type: Outside / Inside / Pocket / On line always cut from the top; no levels; a stock not thicker). The part's height =
-// its selection's thicknessMm (the STL's height, the Fusion body's), else its levels' deepest (a relief region is its whole part, from its top to its bottom:
-// #core stl-slice, the add-in's SA-35 body relief); the stock = stock.js boardThickness. Its readers: modelDepth (the part's model depth, its bottom: a Roughing /
-// Contour Depth 'model'), resolveEntry (its levels, for the derivation: placedLevels) and fusion-toolpaths.js (the Fusion viewport draws a path from its PART's
-// top). The region keeps its levels as imported (the plan, the save, the Prepare height map read them so); only what the derivation is handed is placed. ──
-const partHeightOf = (key, reg) => {
-  const e = getSelections().find((s) => Array.isArray(s.cutKeys) && s.cutKeys.includes(key));
-  return e && Number.isFinite(e.thicknessMm) && e.thicknessMm > 0 ? e.thicknessMm : reg.levels[reg.levels.length - 1].z;
+// ── TASK 898 + TASK 1089 (owner 2026-12-01: "Ok"; advisor rulings 1-4): THE BOARD'S TOP IS THE DEPTH ORIGIN. partTopDepth(key) = how far the part's top sits below the
+// board's top, THE one place (one rule for the board above the part, whoever declares it):
+//  * the selection board DECLARES it (no Stock operation, a Fusion selection whose stock says its top margin: the add-in's SA-42 topOffsetMm, cut-plan.js
+//    selectionBoard): that margin;
+//  * else the board's operation (a user Stock, or the selection board) set to Sculpted parts sit on: Floor (its default, shaper.js SCULPTED_ON): the board's thickness
+//    (stock.js boardThickness) - the part's height (the part's bottom on the board's bottom), when that is > 0;
+//  * else 0 (no board operation: an STL opened on the website, a drawn design; Top; a board not thicker; a shape that is no part: no selection, no levels).
+// The part's height = its selection's thicknessMm (the STL's height, the Fusion body's), else its levels' deepest (a relief region is its whole part). Its readers, for
+// EVERY cut type (a flat one too, TASK 1089 ruling 4): placedDepth (a Depth From model: the design's depth + it; a THROUGH Outside / Inside: the board's thickness,
+// ruling 1), placedPart (a relief's levels / a sloped wall's rings placed that much deeper, and the level grid's ORIGIN there: #core stepped-cut depthList, the
+// Roughing's facing at it, then the part's own grid; ruling 3, BUG-841) and fusion-toolpaths.js (the Fusion viewport draws every path from its PART's top). A TYPED
+// Depth is measured from the board's top (written as typed). The region keeps its levels / rings / depth as imported (the plan, the save, the Prepare height map read
+// them so); only what the derivation is handed is placed. 0 everywhere = byte for byte as before. ──
+// A part's own height told by a region: a relief's deepest level, or a THROUGH region's depth (the add-in's `through`: an Outline / a through hole reaches the
+// body's bottom, SELECTION-BRIDGE 3.2: its depth = the body's height); null otherwise. The part's height of a shape: its selection's thicknessMm, except for a
+// selection whose stock DECLARES its board (the add-in's SA-42: its thicknessMm is then the BOARD's): the tallest of its regions' own heights; a selection that
+// tells none (several bodies: SA-37, no stock thickness): the shape's own height.
+const ownHeight = (key) => {
+  const reg = regionOf(key) || {}, src = reg.source || {}, d = Number(src.cutDepth);
+  return hasLevels(reg) ? reg.levels[reg.levels.length - 1].z : src.through === true && Number.isFinite(d) && d > 0 ? d : null;
 };
-export function reliefDrop(type, key) {
-  if (!key || !(cutTypeById(type) || {}).levelsOp) return 0;
-  const reg = regionOf(key);
-  if (!reg || !hasLevels(reg)) return 0;
+const partHeightOf = (key) => {
+  const e = getSelections().find((s) => Array.isArray(s.cutKeys) && s.cutKeys.includes(key));
+  if (e && e.board && e.board.topOffsetMm != null) { const hs = e.cutKeys.map(ownHeight).filter((h) => h != null); return hs.length ? Math.max(...hs) : null; }
+  if (e && Number.isFinite(e.thicknessMm) && e.thicknessMm > 0) return e.thicknessMm;
+  return ownHeight(key);
+};
+export function partTopDepth(key) {
+  if (!key) return 0;
   const sop = boardOpNow();
-  if (!sop) return 0; // no board operation (the website's default): nowhere to see the choice, so the part's top at the stock's top, as before 898 (advisor ruling)
+  if (!sop) return 0; // no board operation (the website's default): nowhere to see the choice, so the part's top at the board's top, as before 898 (advisor ruling)
+  const declared = sop.board && sop.board.topOffsetMm != null ? Number(sop.board.topOffsetMm) : null; // the selection board's declared margin (an operation has none)
+  if (declared != null && Number.isFinite(declared)) return declared > 1e-9 ? declared : 0;
   if (sculptedOnOf(sop.settings) !== 'floor') return 0;
-  const drop = boardThickness() - partHeightOf(key, reg);
+  const h = partHeightOf(key);
+  const drop = h != null ? boardThickness() - h : 0;
   return drop > 1e-9 ? drop : 0;
 }
+// TASK 1089 (ruling 1): a THROUGH cut's region (the payload's `through`, an Outside / Inside the add-in says reaches the part's bottom: regions[key].source.through)
+// cut as an Outside / Inside goes through the BOARD: its From-model depth = the board's thickness, whatever the part's top.
+const THROUGH_TYPES = new Set(['exterior', 'interior']);
 const placedDepth = (type, key) => {
-  const d = sourceDepth(key), drop = reliefDrop(type, key);
+  const d = sourceDepth(key);
+  if (THROUGH_TYPES.has(type) && ((regionOf(key) || {}).source || {}).through === true) return boardThickness();
+  const drop = partTopDepth(key);
   return drop > 0 && d !== 'unset' && Number.isFinite(Number(d)) ? Number(d) + drop : d;
 };
 // a levels list (never mutated) placed `drop` deeper: every section `drop` deeper, and first an EMPTY section at the part's top (z = drop): there is no part above
@@ -83,6 +101,27 @@ function placedLevels(levels, drop) {
   if (!byDrop) { byDrop = new Map(); PLACED.set(levels, byDrop); }
   if (!byDrop.has(drop)) byDrop.set(drop, [{ z: drop, loops: [] }, ...levels.map((lv) => ({ z: lv.z + drop, loops: lv.loops }))]);
   return byDrop.get(drop);
+}
+// TASK 1089: a sloped wall's rings (#core stepped-cut slope: z = depth from the part's top) placed `drop` deeper, the same way (above its first ring the wall is that
+// ring: #core outlinesAt). Memoised per slope and drop, as the levels.
+const PLACED_SLOPE = new WeakMap(); // slope -> Map(drop -> placed slope)
+function placedSlope(slope, drop) {
+  if (!(drop > 0) || !slope || !Array.isArray(slope.rings)) return slope;
+  let byDrop = PLACED_SLOPE.get(slope);
+  if (!byDrop) { byDrop = new Map(); PLACED_SLOPE.set(slope, byDrop); }
+  if (!byDrop.has(drop)) byDrop.set(drop, { ...slope, rings: slope.rings.map((r) => ({ ...r, z: Number(r.z) + drop })) });
+  return byDrop.get(drop);
+}
+// TASK 1089: what the derivation is handed for a shape `key`: its levels / slope placed (partTopDepth) and `partTop` = that depth: the ORIGIN of a Roughing's /
+// Contour's level grid (#core stepped-cut depthList: the facing at it, then every level of the part's own grid that much deeper; BUG-841: no skin over the part's top).
+function placedPart(key, levels, slope) {
+  const drop = partTopDepth(key);
+  return { ...(slope ? { slope: placedSlope(slope, drop) } : {}), ...(levels ? { levels: placedLevels(levels, drop) } : {}), ...(drop > 0 ? { partTop: drop } : {}) };
+}
+// a record carrying levels / a slope, placed (placedPart); the record itself when nothing moves (no drop: the same object, as before 1089)
+function placedRec(rec, key) {
+  const p = placedPart(key, rec.levels, rec.slope);
+  return p.levels === rec.levels && p.slope === rec.slope && p.partTop === undefined ? (rec.levels ? { ...rec, levels: p.levels } : rec) : { ...rec, ...p };
 }
 /** TASK 894: whether 'model' reads a value for the WHOLE operation: a Stock's, when the parts have a thickness (an EMPTY Stock too); any other's, when every shape has an
  *  imported depth. */
@@ -167,10 +206,10 @@ export function pocketToolDia(rec) {
 const withPocketTool = (rec) => (rec && rec.cutterShape === 'vbit' && isPocketType(rec) ? { ...rec, toolDia: vbitTipWidth(rec) } : rec);
 
 export function resolveEntry(key, rec) {
-  if (!isContourKey(key)) return { key, target: parseKey(key), rec: withPocketTool(withBoundaryTarget(rec && rec.levels ? { ...rec, levels: placedLevels(rec.levels, reliefDrop(rec.cutType, key)) } : rec)) }; // TASK 898: a sculpted part's levels where it sits in the stock
+  if (!isContourKey(key)) return { key, target: parseKey(key), rec: withPocketTool(withBoundaryTarget(rec && (rec.levels || rec.slope) ? placedRec(rec, key) : rec)) }; // TASK 898: a sculpted part's levels where it sits in the stock (TASK 1089: a sloped wall's rings too, and the level grid's origin)
   if (!rec) return null;
   const pk = partKeyOf(key), reg = regionOf(pk) || {};
-  return { key, target: parseKey(pk), rec: { ...rec, baseDepth: rec.cutDepth, ...(reg.slope ? { slope: reg.slope } : {}), ...(reg.levels ? { levels: placedLevels(reg.levels, reliefDrop(rec.cutType, pk)) } : {}) } }; // TASK 898: placed (reliefDrop)
+  return { key, target: parseKey(pk), rec: { ...rec, baseDepth: rec.cutDepth, ...placedPart(pk, reg.levels, reg.slope) } }; // TASK 898: placed (partTopDepth); TASK 1089: its slope too, and the level grid's origin
 }
 /** TASK 810: a Roughing record whose boundary (#core boundaryOf) is the Stock or a picked Shape, with that shape's target `boundaryTarget` ({ kind, id }: the Stock
  *  of the plan, stockKeyOf; the picked `boundaryShape` key); without one (no Stock, nothing picked) the record as stored: the derivation then refuses with its reason.
@@ -216,8 +255,10 @@ const memberKey = (planKey, rec) => { const e = isContourKey(planKey) ? resolveE
 function normalizeDepth(op) {
   const refs = op.type === STOCK_TYPE_ID ? [null] : op.geometry; // TASK 894: a Stock's 'model' is the parts' thickness, one value for the operation (an EMPTY one too)
   if (!refs.length || op.settings.cutDepth === undefined) return;
-  const d = op.settings.cutDepth === 'model' ? importedDepth(op, refs[0] && refs[0].key) ?? 'unset' : recordOf(op, refs[0]).cutDepth; // TASK 898: compared unplaced (importedDepth)
-  const model = d !== 'unset' && Number.isFinite(Number(d)) && refs.every((r) => { const s = importedDepth(op, r && r.key); return s !== undefined && Number(s) === Number(d); });
+  // TASK 1089 (BUG-840): compared with what From model READS (modelDepth: placed in the board), so a typed Depth is the typed value (from the board's top) unless it is
+  // exactly what From model gives; with the part's top at the board's top (every design before 898's drop / 1089's margin) the same comparison as before
+  const d = op.settings.cutDepth === 'model' ? modelDepth(op, refs[0] && refs[0].key) ?? 'unset' : recordOf(op, refs[0]).cutDepth;
+  const model = d !== 'unset' && Number.isFinite(Number(d)) && refs.every((r) => { const s = modelDepth(op, r && r.key); return s !== undefined && s !== 'unset' && Number(s) === Number(d); });
   const next = model ? 'model' : d;
   if (op.settings.cutDepth !== next) setOpSettings(op, { ...op.settings, cutDepth: next });
 }
@@ -225,8 +266,9 @@ function writeRegionData(key, rec) {
   const reg = regionOf(key) || {};
   if ((rec.slope || undefined) !== reg.slope || (rec.levels || undefined) !== reg.levels) setRegion(key, { ...reg, slope: rec.slope || undefined, levels: rec.levels || undefined });
 }
-/** TASK S1: the imported cut type / depth of a geometry (regions[key].source: what Fusion / the STL said; a Depth of 'model' follows it). */
-export function setRegionSource(key, source) { setRegion(key, { ...(regionOf(key) || {}), source: source ? { cutType: source.cutType ?? null, cutDepth: source.cutDepth ?? 'unset' } : undefined }); }
+/** TASK S1: the imported cut type / depth of a geometry (regions[key].source: what Fusion / the STL said; a Depth of 'model' follows it). TASK 1089: + `through` (a
+ *  through Outside / Inside region: placedDepth), kept only when true. */
+export function setRegionSource(key, source) { setRegion(key, { ...(regionOf(key) || {}), source: source ? { cutType: source.cutType ?? null, cutDepth: source.cutDepth ?? 'unset', ...(source.through === true ? { through: true } : {}) } : undefined }); }
 /** TASK 841: the part's own frame of a geometry with levels (relief-frame.js: its outline's points in the part's frame + where its levels are placed). */
 export function setRegionFrame(key, frame) { setRegion(key, { ...(regionOf(key) || {}), frame: frame || undefined }); }
 /** TASK S1 (advisor ruling turn 2702): while the user has never reordered the list (listOrder 'default'), it is re-sorted by the default rule after every change

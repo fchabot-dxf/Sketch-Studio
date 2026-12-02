@@ -475,8 +475,12 @@
        fixed parts (the type field, the tabs, the note, the action bar) plus that row (a phone turned, 844 x 390: 275 px under the folded Mesh card; a short window)
        scrolls ALL under its title instead (the body: its own column, no scrollbar), the action bar pinned at the body's foot (a row scrolled to, by the focus or
        scrollIntoView, stops above it: scroll-padding 56 px = the bar's 44 px touch height and the gap). A card with room is laid out as before
-       (the rows are never shorter than one row in it: every card's rows hold more). The popovers sit at their row as shown, whichever box scrolled (cut-panel.js openPop). */
-    .cut-body { display: flex; flex-direction: column; gap: 12px; flex: 0 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scrollbar-width: none; scroll-padding-bottom: 56px; }
+       (the rows are never shorter than one row in it: every card's rows hold more). The popovers sit at their row as shown, whichever box scrolled (cut-panel.js openPop).
+       The body's scroll box clips nothing that sticks out of its parts: it has room for the largest overhang (padding: 12 px on top = the labels' touch target
+       reaching 12 px up into the gap, .cut-field-label::before; 3 px on the sides = a label's focus ring, 2 px outline + 1 px offset) and the matching negative
+       margin, so every part's box stays where it was (the card's 12 px gap above the body is the body's top padding). */
+    .cut-body { display: flex; flex-direction: column; gap: 12px; flex: 0 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scrollbar-width: none; scroll-padding-bottom: 56px;
+      padding: 12px 3px 0; margin: -12px -3px 0; }
     .cut-body > .cut-actions { position: sticky; bottom: 0; background: var(--sk-prep-card-bg); }
     /* TASK 790: the STL card (src/stl-card.js): the cut card's look, FIRST in Prepare's right column while the design came from an STL (the cut card
        shrinks under it); its header folds it (src/disclosure.js: open on a wide screen, folded on a phone) */

@@ -19525,3 +19525,6 @@ Mesh card touch targets in Shaper Prepare (`apps/shaper/index.html`, TASK 1101):
 - **Evidence** (`.evidence/1101/`): `before-390x844-mesh.png` (MD5 `C39C3B54441ABFC3F7D9BE7FDE21922D`, 236×300), `after-390x844-mesh.png` (MD5 `BC1908DE38F60F9535D1186433FD9BAF`, 236×356).
 - **Found, not fixed** (`docs/BUG-ARCHIVE.md` `BUG-902`, open): other `#prepare-panel` buttons under 44 px on touch: `.stl-head` (40 px), `.cut-op-head` (33.8 px), `.cut-type-trigger` / `.cut-bit-trigger` / `.cut-shape-trigger` (34 px; `.cut-clear-trigger` also 34 px in CSS), `.cut-preset` on `toolDia` / `stepDepth` / `stepDeviation` (30 px), and `.cut-field-label` tooltip buttons (15 px box, 33 px hit box via `::before`).
 - **Behaviour change for users**: only the Mesh card's button heights (30 → 44 px) and its short-column floor (115 → 129 px) on narrow (`<= 640 px`) or coarse-pointer screens in Shaper; desktop mouse and all other hosts unchanged.
+
+## TURN BUG-771 ruling (advisor)
+Owner ruling 2026-12-03 ("Tapered, by its tip"): BUG-771 closed, kept by owner: a tapered end mill on a drawn shape / slope-ring region stays offset by its tip radius (today's rule). docs/BUG-ARCHIVE.md entry + family index updated. No code change.

@@ -4400,11 +4400,12 @@ An archive of bugs reported by the owner and bugs found by the advisor or worker
 - **What was wrong:** only a part with LEVELS is placed by the bit's own profile (task 1082); a drawn shape (path 3: the plain Outside / Inside / On line cut at its depth) and a slope-ring region (path 2: the stepped engine) keep the plain offset by r, which a tapered bit's cone outgrows on any wall steeper than its taper.
 - **Cause:** `packages/core/stepped-cut.js` deriveLevelsCutsTo paths 2 / 3 (deriveCuts / deriveProfileCuts: the offset by toolDia / 2 + offset) read no cutter profile.
 - **Task id(s):** `1082` (found)
-- **Fix merge sha:** open
+- **Owner ruling (2026-12-03, advisor turn 4348):** "Tapered, by its tip": a tapered end mill stays placed by its TIP radius on paths 2 and 3 (today's rule, the same as the Origin's offset by the bit size the user enters); the cone reaching into a steep wall's top is the user's call. No code change.
+- **Fix merge sha:** none (kept by owner ruling)
 - **Guarding test file(s):** none yet
-- **Status:** open
+- **Status:** closed: kept by owner ruling
 - **Family:** `toolpath-geometry`
-- **History:** found in task `1082` (the task asked which paths keep today's rule and whether they stay gouge-free).
+- **History:** found in task `1082` (the task asked which paths keep today's rule and whether they stay gouge-free); closed 2026-12-03 by the owner's ruling (placed by its tip).
 
 ### BUG-772
 - **Date / turn:** 2026-12-01 (task `1082`; found and fixed)
@@ -4767,7 +4768,7 @@ Entries in each family are listed in chronological date order (`MM-DD`, oldest f
 | `storage-lifecycle` | BUG-305 (11-27), BUG-306 (11-27), BUG-014 (11-15), BUG-015 (11-15), BUG-023 (11-16), BUG-372 (11-27), BUG-523 (11-28), BUG-640 (11-29) |
 | `sync` | BUG-001 (11-14), BUG-002 (11-14), BUG-012 (11-15), BUG-013 (11-15), BUG-036 (11-17), BUG-038 (11-17), BUG-065 (11-21), BUG-081 (11-24), BUG-082 (11-24) |
 | `tool-bypasses-constraint-manager` | BUG-074 (11-23) |
-| `toolpath-geometry` | BUG-032 (11-16), BUG-033 (11-16), BUG-044 (11-18), BUG-051 (11-19), BUG-054 (11-20), BUG-056 (11-20), BUG-061 (11-20), BUG-066 (11-21), BUG-067 (11-22), BUG-374 (11-27, open), BUG-400 (11-27), BUG-690 (11-30), BUG-691 (11-30), BUG-694 (11-30), BUG-695 (11-30), BUG-696 (11-30), BUG-770 (11-30), BUG-771 (11-30, open), BUG-772 (12-01) |
+| `toolpath-geometry` | BUG-032 (11-16), BUG-033 (11-16), BUG-044 (11-18), BUG-051 (11-19), BUG-054 (11-20), BUG-056 (11-20), BUG-061 (11-20), BUG-066 (11-21), BUG-067 (11-22), BUG-374 (11-27, open), BUG-400 (11-27), BUG-690 (11-30), BUG-691 (11-30), BUG-694 (11-30), BUG-695 (11-30), BUG-696 (11-30), BUG-770 (11-30), BUG-771 (11-30, kept by owner), BUG-772 (12-01) |
 | `ui-input` | BUG-003 (11-14), BUG-009 (11-15), BUG-010 (11-15), BUG-021 (11-16), BUG-027 (11-16), BUG-042 (11-18), BUG-045 (11-18), BUG-053 (11-20), BUG-093 (11-26), BUG-097 (11-26), BUG-100 (11-26), BUG-101 (11-26), BUG-102 (11-26), BUG-103 (11-26), BUG-104 (11-26), BUG-105 (11-26), BUG-110 (11-26), BUG-111 (11-26), BUG-112 (11-26), BUG-113 (11-26), BUG-115 (11-26), BUG-124 (11-26), BUG-125 (11-26), BUG-135 (11-26), BUG-140 (11-26), BUG-141 (11-26), BUG-142 (11-26), BUG-143 (11-26), BUG-144 (11-26), BUG-145 (11-26), BUG-147 (11-26), BUG-150 (11-26), BUG-151 (11-26), BUG-153 (11-26), BUG-161 (11-26), BUG-172 (11-26), BUG-174 (11-26), BUG-180 (11-26), BUG-182 (11-26), BUG-190 (11-26), BUG-194 (11-26), BUG-199 (11-26), BUG-200 (11-26), BUG-211 (11-27), BUG-214 (11-27), BUG-215 (11-27, open), BUG-216 (11-27, open), BUG-220 (11-26), BUG-221 (11-26), BUG-222 (11-26), BUG-223 (11-26), BUG-228 (11-26), BUG-307 (11-27), BUG-310 (11-27), BUG-312 (11-27), BUG-313 (11-27), BUG-314 (11-27), BUG-315 (11-27), BUG-316 (11-27), BUG-318 (11-27), BUG-319 (11-27), BUG-320 (11-27), BUG-321 (11-27), BUG-322 (11-27), BUG-323 (11-27), BUG-324 (11-27), BUG-325 (11-27), BUG-326 (11-27), BUG-327 (11-27), BUG-328 (11-27), BUG-329 (11-27), BUG-330 (11-27), BUG-331 (11-27), BUG-332 (11-27), BUG-333 (11-27), BUG-340 (11-27), BUG-351 (11-27), BUG-361 (11-27), BUG-370 (11-27), BUG-382 (11-27), BUG-390 (11-27), BUG-391 (11-27), BUG-392 (11-27), BUG-410 (11-27), BUG-430 (11-27), BUG-432 (11-27), BUG-434 (11-27), BUG-452 (11-27), BUG-441 (11-27), BUG-480 (11-28), BUG-520 (11-28), BUG-521 (11-28), BUG-522 (11-28), BUG-524 (11-28), BUG-525 (11-28), BUG-526 (11-28), BUG-560 (11-29), BUG-610 (11-29), BUG-711 (11-30), BUG-820 (12-01), BUG-902 (12-02, open) |
 | `import-svg` | BUG-302 (11-27), BUG-303 (11-27), BUG-304 (11-27) |
 | `units` | BUG-026 (11-16), BUG-029 (11-16), BUG-037 (11-17), BUG-039 (11-17), BUG-181 (11-26) |

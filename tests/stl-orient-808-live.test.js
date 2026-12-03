@@ -61,7 +61,7 @@ const clickEl = async (sel) => {
   assert.ok(p && p.onTop, `${sel} is on screen and not covered: ${JSON.stringify(p)}`);
   await press(p.x, p.y);
 };
-const cardSize = () => evalJs(`(() => { const c = document.querySelector('#prepare-panel .stl-card'); return c && !c.querySelector('.stl-body').hidden ? c.querySelector('.stl-size').textContent : null; })()`);
+const cardSize = () => evalJs(`(() => { const c = document.querySelector('#prepare-panel .stl-card'); return c && !c.querySelector('.stl-body').hidden ? [...c.querySelectorAll('.stl-dim .cut-num')].map((i) => i.value).join(' × ') + ' ' + c.querySelector('.stl-size-unit').textContent : null; })()`); // TASK 1108: the three size fields, read as the old text was
 const dims = (s) => s.replace(/ mm$/, '').split(' × ').map(Number);
 const near = (got, want, tol, what) => got.forEach((v, i) => assert.ok(Math.abs(v - want[i]) <= tol, `${what}: ${got} vs ${want}`));
 const openStl = async (stl) => {
@@ -118,7 +118,7 @@ try {
   assert.strictEqual(await evalJs(`document.querySelector('.stl-ups .is-active')`), null, 'desktop: no Up preset is active for a clicked face');
   await shot('2-desktop-done-card.png', '#prepare-panel .stl-card');
   await clickEl('#btn-undo');
-  await waitFor(`document.querySelector('.stl-size') && document.querySelector('.stl-size').textContent === ${JSON.stringify(before)}`, 'desktop: Undo restores the tilted size');
+  await waitFor(`(() => { const c = document.querySelector('#prepare-panel .stl-card'); return !!c && [...c.querySelectorAll('.stl-dim .cut-num')].map((i) => i.value).join(' × ') + ' ' + c.querySelector('.stl-size-unit').textContent === ${JSON.stringify(before)}; })()`, 'desktop: Undo restores the tilted size'); // TASK 1108: the three size fields
   // Cancel leaves it as it was
   await clickEl('#prepare-panel .stl-orient');
   await waitFor(`!!document.querySelector('.orient-view')`, 'desktop: the view again');

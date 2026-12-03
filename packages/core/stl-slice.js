@@ -6,12 +6,14 @@
 // to end point: the spikes, the loops that did not close, the floral's back as noise): the levels are read from the part's HEIGHT MAP.
 //
 //   parseStl(bytes | text)                       -> { ok, triangles: Float32Array (9 per triangle), count, format } | { ok: false, message }
-//   sliceStl(triangles, { up, unit, name, rotation }) -> { ok, payload, info: { sizeMm, triangles, sections, loops, grid, ms } } | { ok: false, message }
+//   sliceStl(triangles, { up, unit, name, rotation, scale }) -> { ok, payload, info: { sizeMm, triangles, sections, loops, grid, ms } } | { ok: false, message }
+//   scaleForSize(triangles, { rotation, unit, scale }, axis, mm, { linked })    TASK 1108: the scale that makes the part `mm` long on that axis
 //   meshToBase64(triangles) / meshFromBase64(s)  the mesh as text (the Shaper document keeps it, so Up / Units can slice it again)
 //
 // READ: binary STL (80-byte header, uint32 count, 50 bytes per triangle) when the size matches the count, else ASCII (`solid` ... `facet` / `vertex`
 // ... `endsolid`); anything else, a count that does not match, a number that is not one, no triangles, or more than STL_SLICE.maxTriangles: refused
-// with a message. STL has no unit: `unit` (STL_UNITS) scales it to mm. `up` (STL_UP_SIDES) is the mesh axis that becomes the STOCK TOP (a proper
+// with a message. STL has no unit: `unit` (STL_UNITS) scales it to mm; TASK 1108: `scale` ({ x, y, z }, in the TURNED frame: x / y the plan, z the height;
+// default 1, 1, 1) then scales it per axis, in the same ONE place (orientedBounds / orientMesh). `up` (STL_UP_SIDES) is the mesh axis that becomes the STOCK TOP (a proper
 // rotation: never a mirror), or (TASK 808) any stored `rotation` (3x3, row-major: the Up sides are its presets, a clicked floor face sets it); the part is then placed with its lowest x / y at 0 (Y up, as the add-in's plane-2d frame) and its top at depth 0.
 //
 // LEVELS (top-down machining sees the part as its height field): the mesh's HEIGHT MAP from above (#core/height-map.js meshHeightGrid: the highest
@@ -179,31 +181,60 @@ export function orientationOf({ rotation = null, up = STL_DEFAULTS.up } = {}) {
 
 const unitMm = (unit) => (STL_UNITS.find((u) => u.id === unit) || STL_UNITS[0]).mm;
 
-/** The mesh turned by `rotation` and scaled to mm: its bounds { minX, minY, minZ, maxX, maxY, maxZ } (no copy of the mesh). */
-export function orientedBounds(tris, { rotation, unit = STL_DEFAULTS.unit } = {}) {
-  const R = rotationOk(rotation) ? rotation : UP_ROTATIONS[STL_DEFAULTS.up], mm = unitMm(unit);
+// ── SCALE ──────────────────────────────────────────────────────────────────────────────────
+// TASK 1108 (owner 2026-12-03): the part's SIZE is editable: a per-axis SCALE factor { x, y, z } in the TURNED frame (x / y the plan, z the height), applied after
+// the unit and the rotation, in the ONE place the unit is (orientedBounds / orientMesh). 1, 1, 1 = the file's own size (a source stored without one: the same
+// numbers, bit for bit: a coordinate times 1 is itself). A factor that is not a finite number above 0 is 1.
+export const STL_SCALE_ONE = Object.freeze({ x: 1, y: 1, z: 1 });
+const factor = (v) => (Number.isFinite(v) && v > 0 ? v : 1);
+/** A stored scale (or none) as { x, y, z }, each a finite number above 0 (else 1). */
+export const scaleOf = (s) => (s && typeof s === 'object' ? { x: factor(s.x), y: factor(s.y), z: factor(s.z) } : { ...STL_SCALE_ONE });
+/** Is it 1, 1, 1 (the file's own size)? */
+export const scaleIsOne = (s) => { const k = scaleOf(s); return k.x === 1 && k.y === 1 && k.z === 1; };
+/** The axes of the turned frame: x the width, y the length, z the height. */
+export const STL_AXES = Object.freeze(['x', 'y', 'z']);
+
+/** The mesh turned by `rotation`, scaled to mm and by `scale`: its bounds { minX, minY, minZ, maxX, maxY, maxZ } (no copy of the mesh). */
+export function orientedBounds(tris, { rotation, unit = STL_DEFAULTS.unit, scale = null } = {}) {
+  const R = rotationOk(rotation) ? rotation : UP_ROTATIONS[STL_DEFAULTS.up], mm = unitMm(unit), k = scaleOf(scale);
   let minX = Infinity, minY = Infinity, minZ = Infinity, maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
   for (let i = 0; i < tris.length; i += 3) {
     const a = tris[i] * mm, b = tris[i + 1] * mm, c = tris[i + 2] * mm;
-    const x = R[0] * a + R[1] * b + R[2] * c, y = R[3] * a + R[4] * b + R[5] * c, z = R[6] * a + R[7] * b + R[8] * c;
+    const x = (R[0] * a + R[1] * b + R[2] * c) * k.x, y = (R[3] * a + R[4] * b + R[5] * c) * k.y, z = (R[6] * a + R[7] * b + R[8] * c) * k.z;
     if (x < minX) minX = x; if (x > maxX) maxX = x;
     if (y < minY) minY = y; if (y > maxY) maxY = y;
     if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
   }
   return { minX, minY, minZ, maxX, maxY, maxZ };
 }
-/** The triangles turned and scaled to mm, placed with min x = min y = 0 and the floor at z 0: { P: Float64Array, zTop, zBot (0), sizeMm }. `rotation` wins over `up`. */
-export function orientMesh(tris, { up = STL_DEFAULTS.up, unit = STL_DEFAULTS.unit, rotation = null } = {}) {
-  const R = orientationOf({ rotation, up }).rotation, mm = unitMm(unit);
-  const { minX, minY, minZ, maxX, maxY, maxZ } = orientedBounds(tris, { rotation: R, unit });
+/** The triangles turned, scaled to mm and by `scale` (TASK 1108), placed with min x = min y = 0 and the floor at z 0: { P: Float64Array, zTop, zBot (0), sizeMm }.
+ *  `rotation` wins over `up`. */
+export function orientMesh(tris, { up = STL_DEFAULTS.up, unit = STL_DEFAULTS.unit, rotation = null, scale = null } = {}) {
+  const R = orientationOf({ rotation, up }).rotation, mm = unitMm(unit), k = scaleOf(scale);
+  const { minX, minY, minZ, maxX, maxY, maxZ } = orientedBounds(tris, { rotation: R, unit, scale: k });
   const P = new Float64Array(tris.length);
   for (let i = 0; i < tris.length; i += 3) {
     const a = tris[i] * mm, b = tris[i + 1] * mm, c = tris[i + 2] * mm;
-    P[i] = R[0] * a + R[1] * b + R[2] * c - minX;
-    P[i + 1] = R[3] * a + R[4] * b + R[5] * c - minY;
-    P[i + 2] = R[6] * a + R[7] * b + R[8] * c - minZ;
+    P[i] = (R[0] * a + R[1] * b + R[2] * c) * k.x - minX;
+    P[i + 1] = (R[3] * a + R[4] * b + R[5] * c) * k.y - minY;
+    P[i + 2] = (R[6] * a + R[7] * b + R[8] * c) * k.z - minZ;
   }
   return { P, zTop: maxZ - minZ, zBot: 0, sizeMm: { x: maxX - minX, y: maxY - minY, z: maxZ - minZ } };
+}
+/**
+ * TASK 1108: the scale that makes the part `mm` long on `axis` ('x' width, 'y' length, 'z' height; turned by `rotation`, read in `unit`, now scaled by `scale`):
+ * that axis's factor = mm / the part's size there at scale 1. `linked` (keep the proportions): the other two factors change by the same ratio; else they stay.
+ * -> { x, y, z }, or null (no such axis, a size that is not above 0, or a part with no extent on that axis).
+ */
+export function scaleForSize(tris, { rotation = null, up = STL_DEFAULTS.up, unit = STL_DEFAULTS.unit, scale = null } = {}, axis, mm, { linked = true } = {}) {
+  if (!STL_AXES.includes(axis) || !(Number.isFinite(mm) && mm > 0)) return null;
+  const b = orientedBounds(tris, { rotation: orientationOf({ rotation, up }).rotation, unit });
+  const base = { x: b.maxX - b.minX, y: b.maxY - b.minY, z: b.maxZ - b.minZ }[axis];
+  if (!(base > 1e-9)) return null;
+  const k = scaleOf(scale), f = mm / base;
+  if (!linked) return { ...k, [axis]: f };
+  const r = f / k[axis];
+  return { x: k.x * r, y: k.y * r, z: k.z * r, [axis]: f };
 }
 
 // ── THE FLOOR FACE ───────────────────────────────────────────────────────────────────────────
@@ -315,16 +346,16 @@ const lineSegments = (pts) => pts.map((p, i) => { const q = pts[(i + 1) % pts.le
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
 /**
- * sliceStl(triangles, { up, unit, name }) -> { ok, payload, info } | { ok: false, message }
+ * sliceStl(triangles, { up, unit, name, rotation, scale }) -> { ok, payload, info } | { ok: false, message }   (scale: TASK 1108, orientMesh)
  *   payload  a `selection_data` payload (the add-in's contract: units mm, Y up, stock.thicknessMm = the part's height, warnings) with ONE region, the
  *            RELIEF (header), whose source is { kind: 'stl', name, documentName: the name without .stl }
  *   info     { sizeMm: { x, y, z }, triangles, sections (levels), loops (in all levels), grid: { cols, rows, cellMm, ms }, ms }
  */
-export function sliceStl(tris, { up = STL_DEFAULTS.up, unit = STL_DEFAULTS.unit, name = 'part.stl', rotation = null } = {}) {
+export function sliceStl(tris, { up = STL_DEFAULTS.up, unit = STL_DEFAULTS.unit, name = 'part.stl', rotation = null, scale = null } = {}) {
   const t0 = now();
   const n = Math.floor((tris && tris.length) / 9);
   if (!n) return fail('This STL has no triangles.');
-  const { P, zTop, zBot, sizeMm } = orientMesh(tris, { up, unit, rotation });
+  const { P, zTop, zBot, sizeMm } = orientMesh(tris, { up, unit, rotation, scale });
   const H = zTop - zBot;
   if (!(H > 1e-6) || !(sizeMm.x > 1e-6) || !(sizeMm.y > 1e-6)) return fail('This STL is flat: it has no height or no area seen from the chosen Up side.');
   const grid = meshHeightGrid(P, { width: sizeMm.x, depth: sizeMm.y });

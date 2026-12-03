@@ -198,7 +198,7 @@ const slice = (tris, o = {}) => { const r = sliceStl(tris, { name: 'part.stl', .
     const asOpened = getStlSource();
     ok(asOpened.sizeMm.z < 19 + 69.3 + 1 && asOpened.sizeMm.z > 50, `as opened: the tilted size (${asOpened.sizeMm.z.toFixed(1)} mm tall)`);
     eq(asOpened.up, '+Z', 'as opened: +Z up');
-    eq([...app.document.querySelectorAll('.stl-card [data-row]')].map((r) => r.dataset.row), ['stlUp', 'stlOrient', 'stlUnits', 'stlSize'], 'the STL card: Up, Orient, Units, Size');
+    eq([...app.document.querySelectorAll('.stl-card [data-row]')].map((r) => r.dataset.row), ['stlUp', 'stlOrient', 'stlUnits', 'stlSize', 'stlWidth', 'stlLength', 'stlHeight'], 'the STL card: Up, Orient, Units, Size (TASK 1108: its Width / Length / Height fields)');
     eq(app.document.querySelector('.stl-card .stl-orient').textContent, 'Orient…', 'the Orient button');
     // the floor face clicked in the Orient view: Done -> reslice({ orient })
     const o = rotationForFloor(faceOf(tilted, tilt.fn(0, 0, -1)).normal);

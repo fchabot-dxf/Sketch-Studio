@@ -11,6 +11,7 @@ import { touchGestures } from './helpers/touch-gestures.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 import { REVIEW_BUILT } from './helpers/review-built.js'; // TASK 880: the 3D build is waited for through lastBuild (no build line on screen)
 import { showExportSettings } from './helpers/export-actions.js'; // TASK 880: the Export settings are the footer's
+import { CARD_TYPE_JS } from './helpers/card-type.js'; // TASK 1105: the card's title names the type (no cut type row)
 
 const EVIDENCE_DIR = process.env.EVIDENCE_DIR || path.resolve('.evidence/730');
 fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
@@ -98,7 +99,7 @@ try {
     // TASK S3: a shape click shows no card; the operations toolbar's Pocket makes the selected loop's new Pocket, open
     await waitFor(`window.__prepareView.selectedTargets().length === 1 && document.querySelector('.cut-card').hidden`, 'the loop selected, no card');
     await clickEl('#op-type-pocket');
-    await waitFor(`document.querySelector('.cut-type-cur').textContent.toLowerCase().includes('pocket')`, 'Pocket picked');
+    await waitFor(`${CARD_TYPE_JS}.toLowerCase().includes('pocket')`, 'Pocket picked');
 
     // a plain Pocket: none of the stepped rows (Adaptive stepping, Step depth, Resolution) shows
     assert.deepStrictEqual(await evalJs(`['adaptiveSteps', 'stepDepth', 'stepDeviation'].map((r) => getComputedStyle(document.querySelector('.cut-row[data-row="' + r + '"]')).display)`), ['none', 'none', 'none'], label + ': a plain Pocket has no stepped rows');

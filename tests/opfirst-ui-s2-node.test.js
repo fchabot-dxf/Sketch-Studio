@@ -8,7 +8,7 @@
 //  5. a click on a shape in operations: no card (TASK S3); the rows of its operations highlighted (Roughing + Contour: exactly those 2 rows);
 //  6. the list: a row tap selects (its shapes); the SELECTED row alone shows Edit, Duplicate, X (in that order); a tap on another row moves them; a double-click opens;
 //  7. Edit + changes + Cancel = the operation as it was, no undo entry; Duplicate + Cancel = no copy; Duplicate + OK = the copy right after (the user's order), one step;
-//  8. in the open card: a shape row's X takes the shape out; a type change (refused with its line: the Stock and two shapes);
+//  8. in the open card: a shape row's X takes the shape out (TASK 1105: no type change: the card has no type menu);
 //  9. (owner rulings turns 2713, 2740) the CONTOUR is a plain operation: its own Depth (the one live Depth row: From model or a stop depth; no Bottom row) and Wall side;
 //     editing a Roughing's depth does not move it; no allowance coupling;
 // 10. the bin: of the open operation = Cancel + delete; of another operation while one is open = OK first; Undo while open = Cancel; leaving Prepare = OK;
@@ -24,6 +24,8 @@ import { keyOf, planEntries } from '../apps/shaper/src/cut-plan.js';
 import { storeOps, captureStore, reorderOps, regionOf } from '../apps/shaper/src/operations-store.js';
 import { captureShaperDoc, applyShaperDoc } from '../apps/shaper/src/shaper-doc.js';
 import { importFusionSelection } from '../apps/shaper/src/fusion-import.js';
+import { cardTypeOf } from './helpers/card-type.js'; // TASK 1105: the card's title names the type (no cut type row)
+import { remakeAs } from './helpers/prepare-open.js'; // TASK 1105
 
 let checks = 0;
 const eq = (a, b, m) => { assert.deepEqual(a, b, m); checks++; };
@@ -49,8 +51,7 @@ try {
   const AT = { A: [0, 20], B: [60, 20], C: [120, 20], L: [80, 70], none: [50, 120] }; // on an edge of each (the ink pick), and empty canvas
   const clickAt = (n, o) => { const pc = doc.getElementById('prepare-canvas'); const p = worldToScreen(pc, { x: AT[n][0], y: AT[n][1] }); app.click(Math.round(p.x), Math.round(p.y), { target: pc, ...o }); };
   const pressEl = (s) => { const e = q(s); assert.ok(e, s + ' not found'); app.press(e); };
-  const menu = () => { pressEl('.cut-type-trigger'); const out = qa('.cut-type-opt').map((o) => [o.dataset.id, o.getAttribute('aria-disabled') === 'true']); pressEl('.cut-type-trigger'); return out; };
-  const pick = (id) => { if (app.prepare.openId()) { pressEl('.cut-type-trigger'); pressEl(`.cut-type-opt[data-id="${id}"]`); } else pressEl(`#op-type-${id}`); }; // TASK S3: an open operation: the card's type menu (a type change); none: the operations toolbar (a NEW operation, open)
+  const pick = (id) => remakeAs(app, id); // TASK 1105: the operations toolbar's button (a NEW operation, open); an operation open: Cancel / its list row's X, its shapes selected again, then the button (no type menu in the card: tests/helpers/prepare-open.js remakeAs)
   const typed = (cls, v) => { const i = q(cls); i.value = v; i.dispatchEvent(new app.window.Event('change')); };
   const head = () => (q('.cut-op-headrow').hidden ? null : q('.cut-op-head').textContent);
   const nameOf = (key) => Object.keys(K).find((n) => K[n] === key);
@@ -152,14 +153,12 @@ try {
   app.undo();
   eq(JSON.stringify(captureStore()), s7b, '7: Undo: the copy gone');
 
-  // 8. in the open card: a shape row's X; a type change and its refusal line
+  // 8. in the open card: a shape row's X (TASK 1105: the type-change checks here (the Stock refused on two shapes with its line, Outside changed) went with the card's
+  // type menu: an operation's type is never changed, a wrong one is deleted and made again)
   pressEl(`#prepare-ops .ops-row[data-id="${pocketId}"] .ops-pick`); app.press(rowBtn(pocketId, 'ops-edit'));
-  pick('stock');
-  eq([storeOps().find((o) => o.id === pocketId).type, note()[0]], ['pocket', 'The Stock is one shape, not 2'], '8: the Stock and two shapes: not changed, the line says why');
-  pick('exterior');
-  eq([storeOps().find((o) => o.id === pocketId).type, head()], ['exterior', `Outside ${nOf(pocketId)} · 2 shapes`], '8: Outside: changed (previewed)');
+  eq(head(), `Pocket ${nOf(pocketId)} · 2 shapes`, '8: the open card title names its type');
   app.press(xOf('B'));
-  eq([shapes(), ops().find((o) => o.startsWith('exterior:A'))], [['A: Rectangle 40 × 40 mm'], 'exterior:A1'], '8: the X of B takes it out');
+  eq([shapes(), ops().find((o) => o.startsWith('pocket:A'))], [['A: Rectangle 40 × 40 mm'], 'pocket:A1'], '8: the X of B takes it out');
   pressEl('.cut-cancel');
   eq(JSON.stringify(captureStore()), s7b, '8: (Cancel: as it was)');
 
@@ -255,7 +254,7 @@ try {
   eq(s13.open, contourId, '13: the session names the open operation');
   pressEl('.cut-ok');
   app.prepare.afterRestore(); app.prepare.restoreSession(JSON.parse(JSON.stringify(s13)));
-  eq([openId(), q('.cut-type-cur').textContent, q('.cut-actions').hidden], [contourId, 'Contour', false], '13: restored: the operation open again, its card');
+  eq([openId(), cardTypeOf(doc), q('.cut-actions').hidden], [contourId, 'Contour', false], '13: restored: the operation open again, its card');
   pressEl('.cut-cancel');
   eq(openId(), null, '13: and its Cancel closes it');
 

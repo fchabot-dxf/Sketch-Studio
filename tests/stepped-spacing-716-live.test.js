@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { launchBrowser, sleep } from './helpers/cdp-browser.js';
 import { fileImportedOpsLive } from './fusion-op-1086.js'; // TASK 1086
-import { clickOpenLive, stepLive } from './helpers/prepare-open-live.js'; // TASK S2: an operation is opened, changed, confirmed
+import { clickOpenLive, stepLive, typeLive } from './helpers/prepare-open-live.js'; // TASK S2: an operation is opened, changed, confirmed
 import { reviewBuilt } from './helpers/review-built.js'; // TASK 880: the 3D build is waited for through lastBuild (no build line on screen)
 import { pressExportAction } from './helpers/export-actions.js'; // TASK 880: the Export actions are the header's (the drawer's on a phone)
 const EVIDENCE_DIR = path.resolve('.evidence/716');
@@ -54,11 +54,6 @@ const openStage = async (id) => {
   await clickEl(`.sk-header-tab[data-tab="${id}"]`);
   await waitFor(`!document.getElementById('view-${id}').hidden`, `the ${id} stage`);
 };
-const menuIds = async () => {
-  await clickEl('#prepare-panel .cut-type-trigger');
-  await waitFor(`!document.querySelector('.cut-type-menu').hidden`, 'the cut type menu');
-  return evalJs(`[...document.querySelectorAll('.cut-type-opt')].map((o) => o.dataset.id)`);
-};
 // the Review, built: its levels (the relief's distinct depths) and its info lines
 const review = async (expectLevels) => {
   await openStage('review');
@@ -101,8 +96,7 @@ try {
   await fileImportedOpsLive(evalJs); // TASK 1086: a Fusion selection comes in with no operation: the ones the import filed before (tests/fusion-op-1086.js)
   await waitFor(`/Body1: 2 regions/.test(document.getElementById('prepare-notice').textContent)`, 'the drafted pocket imported');
   await clickWorld(60, -40);
-  await clickEl('#prepare-panel .cut-type-trigger');
-  await clickEl('.cut-type-opt[data-id="roughing"]');
+  await stepLive(s2Steps, () => typeLive(s2Steps, 'roughing')); // TASK 1105: no type change: the operation deleted and a Roughing made of its shape
   await waitFor(`import('/tests/helpers/plan-v2.js').then((m) => [...m.V2_PLAN.values()].some((r) => r.cutType === 'roughing'))`, 'Stepped pocket set');
   await clickEl('.cut-tab[data-tab="passes"]'); await sleep(150); // TASK 810: the Roughing card is tabbed: the Step depth row is in Passes (the card stays on it)
   // step 1: 8 steps, 0.18 mm apart, flagged

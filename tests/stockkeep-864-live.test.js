@@ -10,6 +10,7 @@ import { launchBrowser } from './helpers/cdp-browser.js';
 import { fileImportedOpsLive } from './fusion-op-1086.js'; // TASK 1086
 import { makeGoStage } from './helpers/go-stage.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
+import { typeLive } from './helpers/prepare-open-live.js'; // TASK 1105
 
 const EVIDENCE_DIR = path.resolve('.evidence/864');
 fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
@@ -162,13 +163,13 @@ async function run({ width, height, tag }) {
     assert.ok(stockOp && stockOp.count === 1, `[${label}] Stock kept geometry after Add selection (Body1)`);
     assert.ok(bodyOpInitial && bodyOpInitial.count === 1, `[${label}] Body1 op imported`);
 
-    // Convert Body1's op to an Inside ('interior') cut via Edit card -> type trigger -> Inside -> OK
+    // Convert Body1's op to an Inside ('interior') cut. TASK 1105: an operation's type is never changed (the card has no type menu): the Outside is deleted (its list
+    // row's X), its shape selected again, the toolbar's Inside makes the new operation, OK (tests/helpers/prepare-open-live.js typeLive)
     await click(`#prepare-ops .ops-row[data-id="${bodyOpInitial.id}"] .ops-pick`);
     await click(`#prepare-ops .ops-row[data-id="${bodyOpInitial.id}"] .ops-edit`);
-    await waitFor(`!!document.querySelector('#prepare-panel .cut-type-trigger')`, 'cut card open for Body1 op');
-    await click('#prepare-panel .cut-type-trigger');
-    await waitFor(`!!document.querySelector('.cut-type-opt[data-id="interior"]')`, 'Inside option visible');
-    await click('.cut-type-opt[data-id="interior"]');
+    await waitFor(`!document.querySelector('#prepare-panel .cut-actions').hidden`, 'cut card open for Body1 op');
+    await typeLive({ evalJs, waitFor, clickEl: click }, 'interior');
+    await waitFor(`!!window.__prepareView.activeOp() && window.__prepareView.activeOp().type === 'interior'`, 'the new Inside open');
     await click('#prepare-panel .cut-ok');
 
     // Candidate action (3b): Add selection Body1 Top Face

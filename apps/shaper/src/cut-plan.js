@@ -14,7 +14,7 @@ import { findLoops, findOpenChains } from '#core/loop-finder.js';
 import { loopPolygon, pointInPolygon, loopSuccessors } from '#core/loop-geometry.js'; // TASK 832: loopSuccessors (followDesign)
 import { holdMode, holdDefaults } from '#core/hold-part.js'; // TASK 742: tabs / onion skin on an Outside / Inside cut
 import { POCKET_CLEARING, clearingPattern, allowanceDefault, morphedBlocker, finishInLoop, autoRasterAngle, pocketRings } from '#core/pocket-clearing.js'; // TASK 745: the programmed pocket; TASK 853: autoRasterAngle
-import { CONTOUR_TYPE, memberOf, membersInFileOrder, planKeyOf, regionOf, setRegion, storeOps, insertOp, addRef, removeRef, deleteOp, setOpType, setOpSettings, setOpsOn, setRefTabsAt, takeSeq, renameGeometry, regionKeys, listOrder, setOpsOrder, opById } from './operations-store.js'; // TASK S1: the operations + regions store
+import { CONTOUR_TYPE, memberOf, membersInFileOrder, planKeyOf, regionOf, setRegion, storeOps, insertOp, addRef, removeRef, deleteOp, setOpSettings, setOpsOn, setRefTabsAt, takeSeq, renameGeometry, regionKeys, listOrder, setOpsOrder, opById } from './operations-store.js'; // TASK S1: the operations + regions store
 import { getSelections } from './selection-list.js'; // TASK 894: the parts' thickness (a Stock's 'model')
 import { boardThickness } from './stock.js'; // TASK 898: the board a part sits in (partTopDepth); stock.js imports this module too (functions only, read at call time)
 import { opKeyOf, newOpPlace, defaultOrderIds } from './operations.js'; // TASK S1: which operation a shape goes into (the operation key), where a new one goes
@@ -377,7 +377,7 @@ export function typeRefusal(type, keys) {
 }
 // what a record of `type` starts with, as a type pick set it before task S2: a Roughing takes the last step depth / adaptive choice / resolution used and the
 // allowance of a part with no Contour (0; the Contour no longer sets it: owner rule "no setting silently changes another"); a Contour the last Contour's bit /
-// cutter shape / step (lastContour) and the depth `rec` has (the shape's imported depth, or the operation's on a type change)
+// cutter shape / step (lastContour) and the depth `rec` has (the shape's imported depth)
 function startRecord(type, rec) {
   if (type === CONTOUR_TYPE) return { ...defaultCutRecord(), cutDepth: rec.cutDepth ?? 'unset', ...lastContour(), cutType: type };
   const r = { ...rec, cutType: type };
@@ -406,7 +406,7 @@ export function newOperation(type, keys, state = null) {
 }
 /** TASK S2: the STOCK pick keeps the one-Stock move of before (task 472): the Stock operation holds the shape `key` alone (a previous Stock operation goes; the shape's
  *  other operations are untouched). Returns { op, moved } (moved = another shape was the Stock); the Stock as it is when `key` already is it. TASK S3: `key` null = an
- *  EMPTY Stock (the toolbar's Stock with nothing selected: a shape click then puts one in), replacing the Stock as a type change to the Stock does (one per document). */
+ *  EMPTY Stock (the toolbar's Stock with nothing selected: a shape click then puts one in), replacing the Stock (one per document). */
 export function setStock(key, state = null) {
   const prev = storeOps().find((op) => op.type === STOCK_TYPE_ID) || null;
   if (key && prev && prev.geometry.length === 1 && prev.geometry[0].key === key) return { op: prev, moved: false };
@@ -419,22 +419,6 @@ export function setStock(key, state = null) {
 // a NEW Stock operation holding the shape `key` (null: EMPTY), its settings from the shape's fresh record (setStock); TASK 1086: in a design with a Fusion selection,
 // its thickness the SELECTION BOARD's (FROM THE PARTS: 'model'): the toolbar's Stock proposes the board the design already has (selectionBoard below)
 const stockDraft = (key) => ({ type: STOCK_TYPE_ID, settings: { ...settingsPart({ ...(key ? freshRecord(key) : defaultCutRecord()), cutType: STOCK_TYPE_ID }), ...(hasFusionSelection() ? { cutDepth: SELECTION_BOARD_DEPTH } : {}) }, geometry: key ? [{ key, seq: takeSeq() }] : [] });
-/** TASK S2: change an operation's type (allowed when every shape can take it: typeRefusal; the card greys it otherwise). Its id, tick, place and shapes are kept, its
- *  settings too, plus what the type starts with (startRecord; a Contour starts from the last Contour's). To the Stock: it becomes the one Stock (another goes). */
-export function changeOpType(op, type, state = null) {
-  if (op.type === type) return op;
-  if (type === STOCK_TYPE_ID) for (const o of storeOps().filter((x) => x !== op && x.type === STOCK_TYPE_ID)) deleteOp(o);
-  const rec = startRecord(type, { cutType: op.type, ...op.settings });
-  // TASK 894: 'model' reads the parts' thickness on a Stock and the shape's imported depth on any other type (modelDepth): a change across the Stock keeps the VALUE
-  // it read, then the new type's 'model' where they are equal (normalizeDepth)
-  const across = rec.cutDepth === 'model' && (op.type === STOCK_TYPE_ID) !== (type === STOCK_TYPE_ID);
-  if (across) rec.cutDepth = recordOf(op, op.geometry[0] || null).cutDepth;
-  setOpType(op, type);
-  setOpSettings(op, settingsPart(rec));
-  if (across) normalizeDepth(op);
-  settleOrder(state);
-  return op;
-}
 /** TASK S2: set an operation's settings (`patch`: field -> value, base mm): they apply to ALL its shapes. A typed depth equal to every shape's imported depth is stored 'model' (as since S1). TASK 822: a tab count set (a number or Auto)
  *  lays the tabs out again: every shape's dragged tabs (`tabsAt`) are dropped. */
 export function setOpFields(op, patch, state = null) {

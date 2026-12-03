@@ -9,6 +9,7 @@
 import assert from 'node:assert';
 import { openClosePathPage, HOSTS, IMPORTED } from './helpers/close-path-live.js';
 import { sleep } from './helpers/cdp-browser.js';
+import { CARD_TYPE_JS } from './helpers/card-type.js'; // TASK 1105: the card's title names the type (no cut type row)
 
 const t = await openClosePathPage(HOSTS.shaper);
 if (!t) console.log('skipped: no headless Edge/Chrome binary installed');
@@ -48,7 +49,7 @@ else {
       assert.strictEqual(note, `This open line can\u2019t be ${name === 'Inside' || name === 'Outside' ? 'an' : 'a'} ${name}: ${name === 'Inside' || name === 'Outside' ? 'an' : 'a'} ${name.toLowerCase()} needs a closed shape`, `1: ${name}: the plain refusal line: ${note}`);
     }
     await pickOpt('online');
-    assert.deepStrictEqual([await nOps(), await evalJs(`document.querySelector('#prepare-panel .cut-type-cur').textContent`), await evalJs(`!document.querySelector('#prepare-panel .cut-actions').hidden`)], [n0 + 1, 'On line', true], '1: On line on the open chain: a new operation, open');
+    assert.deepStrictEqual([await nOps(), await evalJs(`${CARD_TYPE_JS}`), await evalJs(`!document.querySelector('#prepare-panel .cut-actions').hidden`)], [n0 + 1, 'On line', true], '1: On line on the open chain: a new operation, open');
     await t.click(await evalJs(`(() => { const r = document.querySelector('#prepare-panel .cut-cancel').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`));
     await sleep(200);
     assert.strictEqual(await nOps(), n0, '1: its Cancel removes it');
@@ -78,7 +79,7 @@ else {
     out.menuAfter = await typeMenu();
     assert.strictEqual(out.menuAfter.interior, true, '3: Inside is enabled: ' + JSON.stringify(out.menuAfter));
     await pickOpt('interior');
-    out.type = await evalJs(`document.querySelector('#prepare-panel .cut-type-cur').textContent`);
+    out.type = await evalJs(`${CARD_TYPE_JS}`);
     assert.strictEqual(out.type, 'Inside', '3: the plate takes an Inside cut');
     await t.shot('shaper-prepare-after-inside-cut.png', await evalJs(`(() => { const svg = document.getElementById('prepare-canvas').getBoundingClientRect(), c = document.querySelector('#prepare-panel').getBoundingClientRect(); const x = Math.max(0, Math.min(svg.left, c.left)); return { x, y: svg.top, width: Math.min(innerWidth, Math.max(svg.right, c.right)) - x, height: Math.min(svg.height, 700), scale: 1 }; })()`));
     console.log(`close-path-760-shaper-live: ALL CHECKS PASSED ${JSON.stringify(out)}`);

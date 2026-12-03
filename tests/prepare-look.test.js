@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { CUT_TYPES } from '../apps/shaper/src/shaper.js';
 import { launchBrowser, sendRealKey, sleep } from './helpers/cdp-browser.js';
 import { clickOpenLive, openOpLive, okLive } from './helpers/prepare-open-live.js'; // TASK S2: an operation is opened, changed, confirmed
+import { CARD_TYPE_JS } from './helpers/card-type.js'; // TASK 1105: the card's title names the type (no cut type row)
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..');
@@ -140,14 +141,11 @@ await (async () => {
     assert.deepStrictEqual(card.presets, ['Off', 'Tabs', 'Onion skin', 'Auto', '.02', '⅛', '¼', '½'], 'an Outside card: the Hold part choice (TASK 742), the greyed Tab count Auto (TASK 813) and the bit presets');
     const popOpen = (sel) => waitFor(`(() => { const e = document.querySelector('${sel}'); return !!e && !e.hidden && getComputedStyle(e).display !== 'none'; })()`, sel + ' open');
     const planHas = (cond) => waitFor(`import('/tests/helpers/plan-v2.js').then(({ V2_PLAN }) => [...V2_PLAN.values()].some((r) => r.cutType === 'exterior' && (${cond})))`, 'exterior cut record: ' + cond);
-    await clickEl('.cut-type-trigger'); await popOpen('.cut-type-menu');
-    const typeRows = await evalJs(`[...document.querySelectorAll('.cut-type-opt')].map((o) => ({ id: o.dataset.id, icon: !!o.querySelector('svg.cut-ic'), current: o.classList.contains('is-current'), disabled: o.classList.contains('is-disabled') }))`);
-    assert.ok(typeRows.every((o) => o.icon), 'every type row has an icon');
-    assert.deepStrictEqual(typeRows.filter((o) => o.current).map((o) => o.id), ['exterior'], 'the current type is highlighted');
+    // TASK 1105: the card has no cut type row (its title names the type); the menu look below is checked on the cutter shape menu (the same popover and rows)
+    assert.deepStrictEqual(await evalJs(`[!!document.querySelector('.cut-card .cut-type-trigger'), ${CARD_TYPE_JS}]`), [false, 'Outside'], 'no cut type row: the title names the type');
     // ── 4. TASK 455 amendments: hover boundary, chip rides the path, popovers to the LEFT, offset presets, cutter shape ──
     const rectOf = (sel) => evalJs(`(() => { const e = document.querySelector('${sel}'); if (!e) return null; const r = e.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, cx: (r.left + r.right) / 2, cy: (r.top + r.bottom) / 2 }; })()`);
     const planRec = (kind, idx) => evalJs(`(async () => { const { V2_PLAN } = await import('/tests/helpers/plan-v2.js'); return JSON.stringify([...V2_PLAN.entries()]); })()`).then((j) => JSON.parse(j));
-    await clickEl('.cut-type-trigger'); await waitFor(`document.querySelector('.cut-type-menu').hidden === true`, 'cut-type menu closed');
     await okLive(t3); // TASK S2: the Outside confirmed (unchanged: no undo step)
     await click(away.x, away.y);
     // hover boundary: bold white #F6F7F9, 3px
@@ -167,15 +165,19 @@ await (async () => {
 
     // the selected target is the outside rect: open the cut card popovers
     const cardR = await rectOf('.cut-card');
-    await clickEl('.cut-type-trigger'); await popOpen('.cut-type-menu');
-    const pm = await rectOf('.cut-type-menu');
-    assert.ok(pm.right <= cardR.left, 'the cut-type popover opens to the LEFT of the card');
-    assert.strictEqual(await evalJs(`getComputedStyle(document.querySelector('.cut-type-menu')).borderTopColor`), 'rgb(44, 101, 255)', 'blue popover border');
+    // (TASK 1105: these were the cut type menu's; the card has none: the cutter shape menu, the same popover and rows)
+    await clickEl('.cut-shape-trigger'); await popOpen('.cut-shape-pop');
+    const shapeRows = await evalJs(`[...document.querySelectorAll('.cut-shape-pop .cut-type-opt')].map((o) => ({ id: o.dataset.shape, icon: !!o.querySelector('svg.cut-ic'), current: o.classList.contains('is-current') }))`);
+    assert.ok(shapeRows.every((o) => o.icon), 'every menu row has an icon');
+    assert.deepStrictEqual(shapeRows.filter((o) => o.current).map((o) => o.id), ['endmill'], 'the current choice is highlighted');
+    const pm = await rectOf('.cut-shape-pop');
+    assert.ok(pm.right <= cardR.left, 'the popover opens to the LEFT of the card');
+    assert.strictEqual(await evalJs(`getComputedStyle(document.querySelector('.cut-shape-pop')).borderTopColor`), 'rgb(44, 101, 255)', 'blue popover border');
     // the chevron rotates with a 0.12s CSS transition: wait for the settled transform, never read it mid-transition
-    await waitFor(`getComputedStyle(document.querySelector('.cut-type-trigger .cut-caret')).transform === 'matrix(-1, 0, 0, -1, 0, 0)'`, 'the chevron flips while open');
-    assert.strictEqual(await evalJs(`getComputedStyle(document.querySelector('.cut-type-opt.is-current')).backgroundColor`), 'rgb(24, 46, 109)', 'the current type row is filled #182E6D');
-    await clickEl('.cut-type-trigger'); await waitFor(`document.querySelector('.cut-type-menu').hidden === true`, 'cut-type menu closed');
-    assert.strictEqual(await evalJs(`document.querySelector('.cut-type-menu').hidden`), true, 'clicking again closes it');
+    await waitFor(`getComputedStyle(document.querySelector('.cut-shape-trigger .cut-caret')).transform === 'matrix(-1, 0, 0, -1, 0, 0)'`, 'the chevron flips while open');
+    assert.strictEqual(await evalJs(`getComputedStyle(document.querySelector('.cut-shape-pop .cut-type-opt.is-current')).backgroundColor`), 'rgb(24, 46, 109)', 'the current row is filled #182E6D');
+    await clickEl('.cut-shape-trigger'); await waitFor(`document.querySelector('.cut-shape-pop').hidden === true`, 'the menu closed');
+    assert.strictEqual(await evalJs(`document.querySelector('.cut-shape-pop').hidden`), true, 'clicking again closes it');
 
     // offset: focus selects the value and opens the 3x2 presets popover to the left
     await clickEl('.cut-offset'); await popOpen('.cut-offset-pop');

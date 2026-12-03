@@ -17,6 +17,7 @@ import { binaryStl } from './helpers/stl-mesh.js';
 import { openOpLive, okLive, previewLive } from './helpers/prepare-open-live.js';
 import { addOnReliefLive } from './helpers/relief-op-1078-live.js'; // TASK 1078: a relief part's Roughing added as the user does
 import { reliefTerrain } from './fixtures/relief-terrain-889.js';
+import { CARD_TYPE_JS } from './helpers/card-type.js'; // TASK 1105: the card's title names the type (no cut type row)
 
 const EVIDENCE_DIR = path.resolve('.evidence/889');
 fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
@@ -130,7 +131,7 @@ async function phase(what) {
   await addOnReliefLive(t);
   const rId = await opOf('roughing');
   await openOpLive(t, rId);
-  await waitFor(`document.querySelector('.cut-type-cur').textContent === 'Roughing'`, what + ': the Roughing card', 60000);
+  await waitFor(`${CARD_TYPE_JS} === 'Roughing'`, what + ': the Roughing card', 60000);
   await tab('passes');
   await shot(`${what}-roughing-layout-row.png`, '#prepare-panel .cut-row[data-row="roughLayout"]', 12);
   R.layout = await evalJs(`(() => { const bs = [...document.querySelectorAll('.cut-layout-modes .cut-preset')].map((b) => b.getBoundingClientRect()); return { n: bs.length, sameRow: bs.length === 2 && Math.abs(bs[0].top - bs[1].top) < 1, apart: bs.length === 2 && bs[0].right <= bs[1].left + 0.5 }; })()`);
@@ -143,7 +144,7 @@ async function phase(what) {
   await clickEl(`#prepare-ops .ops-row[data-id="${rId}"] .ops-pick`);
   await sleep(300);
   await toolbarPick('contour');
-  await waitFor(`document.querySelector('.cut-type-cur') && document.querySelector('.cut-type-cur').textContent === 'Contour' && !document.querySelector('#prepare-panel .cut-actions').hidden`, what + ': the new Contour, open', 180000);
+  await waitFor(`${CARD_TYPE_JS} === 'Contour' && !document.querySelector('#prepare-panel .cut-actions').hidden`, what + ': the new Contour, open', 180000);
   if (touch && !(await evalJs(`document.querySelector('#prepare-ops .ops-body').hidden`))) { await clickEl('#prepare-ops .ops-head'); await sleep(300); } // the list opened for the pick: folded (it covers the card on a phone)
   await previewLive(t, what + ': the Contour preview');
   await frame();

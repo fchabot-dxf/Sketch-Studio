@@ -12,7 +12,7 @@ import fs from 'node:fs';
 import { open } from './helpers/node-app.js';
 import { buildRelief, DEFAULT_STOCK } from '#core/relief-model.js';
 import { findLoops } from '#core/loop-finder.js';
-import { keyOf, setStock as setStockOp, setOpFields, changeOpType, getPlanRecord, stockKeyOf, setRegionSource } from '../apps/shaper/src/cut-plan.js';
+import { keyOf, setStock as setStockOp, setOpFields, getPlanRecord, stockKeyOf } from '../apps/shaper/src/cut-plan.js';
 import { storeOps, setOpSettings } from '../apps/shaper/src/operations-store.js';
 import { STOCK_TYPE_ID } from '../apps/shaper/src/shaper.js';
 import { getStock, setStock, resolveStock, stockSig } from '../apps/shaper/src/stock.js';
@@ -115,18 +115,8 @@ V2_PLAN.set(keyC, { cutType: 'pocket', cutDepth: 5, toolDia: 3.175, cutOffset: 0
   setSelections([]);
   setOpFields(stockOp(), { cutDepth: 25 }, st);
   eq(stockOp().settings.cutDepth, 25, 'no part thickness: a typed value stays typed');
-  // a type change across the Stock keeps the VALUE 'model' read (a Pocket's 'model' = its shape's imported depth, a Stock's = the parts')
-  setRegionSource(keyC, { cutType: 'pocket', cutDepth: 8 }); // C's imported depth: 8
-  const pocket = storeOps().find((o) => o.type === 'pocket');
-  setOpSettings(pocket, { ...pocket.settings, cutDepth: 'model' });
-  eq(getPlanRecord(keyC).cutDepth, 8, "a Pocket's 'model' = its shape's imported depth (unchanged)");
-  setSelections(PARTS);
-  changeOpType(pocket, STOCK_TYPE_ID, st);
-  eq([pocket.settings.cutDepth, storeOps().filter((o) => o.type === STOCK_TYPE_ID).length], [8, 1], "Pocket 'model' (8) -> Stock: the Stock is 8 thick, typed (not the parts' 25); one Stock");
-  eq(resolveStock(st).board, { kind: 'profile', key: keyC, thickness: 8, thicknessFrom: 'typed' }, 'the board after the type change: C at 8');
-  setThickness('model');
-  changeOpType(pocket, 'pocket', st);
-  eq(pocket.settings.cutDepth, 25, "Stock 'model' (the parts' 25) -> Pocket: 25 typed (not C's imported 8)");
+  // (TASK 1105: an operation's type is never changed any more (the card's type menu is gone: a wrong type is deleted and made again): the type-change-across-the-
+  // Stock checks went with cut-plan.js changeOpType)
   setSelections([]);
 }
 

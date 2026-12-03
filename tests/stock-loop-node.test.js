@@ -8,7 +8,7 @@ import { open } from './helpers/node-app.js';
 import { worldToScreen } from '#ui/coords.js';
 import { stockKeyOf } from '../apps/shaper/src/cut-plan.js';
 import { V2_PLAN } from './helpers/plan-v2.js'; // TASK S1: the test's v2 document of the plan, loaded through applyShaperDoc
-import { clickOpen, editStep } from './helpers/prepare-open.js'; // TASK S2: an operation is opened to edit it
+import { clickOpen, editStep, remakeAs } from './helpers/prepare-open.js'; // TASK S2: an operation is opened to edit it
 
 const app = await open({ host: 'shaper' });
 try {
@@ -30,7 +30,7 @@ try {
   assert(pc.children.length > 0, 'prepare canvas ready');
   const clickRaw = (x, y) => { const p = worldToScreen(pc, { x, y }); app.click(Math.round(p.x), Math.round(p.y), { target: pc }); };
   const clickAt = (x, y) => clickOpen(app, () => clickRaw(x, y)); // TASK S2: OK the open operation, click, open the clicked shape's operation (tests/helpers/prepare-open.js)
-  const pickType = (tid) => { if (app.prepare.openId()) { pressEl('.cut-type-trigger'); assert(q(`.cut-type-opt[data-id="${tid}"]`), 'cut type menu open'); pressEl(`.cut-type-opt[data-id="${tid}"]`); } else pressEl(`#op-type-${tid}`); }; // TASK S3: no operation open = the operations toolbar
+  const pickType = (tid) => editStep(app, () => remakeAs(app, tid)); // TASK 1105: the operations toolbar's button; an operation open: Cancel / its list row's X, its shapes selected again, then the button (tests/helpers/prepare-open.js remakeAs)
   const stockKey = () => stockKeyOf(V2_PLAN);
   const notice = () => { const e = doc.getElementById('prepare-notice'); return e && !e.hidden ? e.textContent : ''; };
 

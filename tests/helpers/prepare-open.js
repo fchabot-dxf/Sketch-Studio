@@ -3,6 +3,9 @@
 // then clicked the next shape. clickOpen(app, click) stands for the user's steps of today, through the page's own calls (the buttons' calls, prepare-stage.js):
 //   OK on the operation open now (the previous pick's), the click, and, when it picked exactly ONE shape that is already in an operation, that operation opened (its
 //   first in the list: the row's Edit). A click on a shape in no operation, on several, or on nothing only selects (the quick flow's type menu).
+// remakeAs(app, type) (TASK 1105) stands for what a user does today where the tests changed the OPEN operation's type in its card (the card's type menu is gone, owner:
+//   "id rather delete it and make a new one"): the card's Cancel, the operation (when it is still there: it was not this session's new one) deleted by its list row's X,
+//   its shapes selected again, then the operations toolbar's button of `type` (a NEW operation of the type holding them, open). No operation open: the button alone.
 import { membersOf } from '../../apps/shaper/src/operations-store.js';
 import { keyOf } from '../../apps/shaper/src/cut-plan.js';
 
@@ -23,4 +26,16 @@ export function editStep(app, change) {
   change();
   const now = app.prepare.openId();
   if (now && (now !== id || app.state.history.length > h)) { app.prepare.ok(); app.prepare.edit(now); }
+}
+
+export function remakeAs(app, type) {
+  const doc = app.document, pv = app.prepare.view(), op = pv ? pv.activeOp() : null;
+  const press = (sel) => { const e = doc.querySelector(sel); if (!e) throw new Error(sel + ' not found'); app.press(e); };
+  if (op) {
+    const keys = op.geometry.map((r) => r.key);
+    press('.cut-cancel');
+    if (doc.querySelector(`#prepare-ops .ops-row[data-id="${op.id}"]`)) { press(`#prepare-ops .ops-row[data-id="${op.id}"] .ops-pick`); press(`#prepare-ops .ops-row[data-id="${op.id}"] .ops-del`); }
+    pv.setSelection(keys.map((k) => { const i = k.indexOf(':'); return { kind: k.slice(0, i), id: k.slice(i + 1) }; }));
+  }
+  press(`#op-type-${type}`);
 }

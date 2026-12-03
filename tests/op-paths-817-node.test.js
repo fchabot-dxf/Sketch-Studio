@@ -28,6 +28,7 @@ import { exportFileOf, exportWhenGenerated } from '../apps/shaper/src/export-pay
 import { createPathsServer } from '../apps/shaper/src/op-derive.js';
 import { sampleArc, arcSamplesOf, withArcSamples } from '#core/curve-kinds.js';
 import { setPathsPort, localPort, resultOf, generatingCount } from '../apps/shaper/src/op-paths.js';
+import { remakeAs } from './helpers/prepare-open.js'; // TASK 1105
 
 let checks = 0;
 const eq = (a, b, m) => { assert.deepEqual(a, b, m); checks++; };
@@ -66,7 +67,7 @@ try {
   const AT = { A: [0, 20], B: [80, 20], C: [140, 20] };
   const clickAt = (n) => { const pc = doc.getElementById('prepare-canvas'); const p = worldToScreen(pc, { x: AT[n][0], y: AT[n][1] }); app.click(Math.round(p.x), Math.round(p.y), { target: pc }); };
   const pressEl = (s) => { const e = typeof s === 'string' ? q(s) : s; assert.ok(e, s + ' not found'); app.press(e); };
-  const pick = (id) => { if (app.prepare.openId()) { pressEl('.cut-type-trigger'); pressEl(`.cut-type-opt[data-id="${id}"]`); } else pressEl(`#op-type-${id}`); }; // TASK S3: an open operation: the card's type menu (a type change); none: the operations toolbar (a NEW operation, open)
+  const pick = (id) => remakeAs(app, id); // TASK 1105: the operations toolbar's button (a NEW operation, open); an operation open: Cancel / its list row's X, its shapes selected again, then the button (no type menu in the card: tests/helpers/prepare-open.js remakeAs)
   const typed = (cls, v) => { const i = q(cls); i.value = v; i.dispatchEvent(new app.window.Event('change')); };
   const row = (id) => q(`#prepare-ops .ops-row[data-id="${id}"]`);
   const spinning = (id) => Boolean(row(id) && row(id).classList.contains('is-generating') && row(id).querySelector('.ops-spin'));

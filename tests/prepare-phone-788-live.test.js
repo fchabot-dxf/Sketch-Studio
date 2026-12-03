@@ -7,7 +7,7 @@ import { launchBrowser, sleep } from './helpers/cdp-browser.js';
 import { touchGestures } from './helpers/touch-gestures.js';
 import { blockRemote } from './helpers/block-remote.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
-import { openOpLive, previewLive } from './helpers/prepare-open-live.js'; // TASK S2: an operation is opened to show its card; TASK 817: its Preview
+import { openOpLive, previewLive, typeLive } from './helpers/prepare-open-live.js'; // TASK S2: an operation is opened to show its card; TASK 817: its Preview
 
 const EVID = process.env.EVIDENCE_DIR ? path.resolve(process.env.EVIDENCE_DIR) : path.resolve('.evidence/788');
 const PREFIX = process.env.SHOT_PREFIX || 'after';
@@ -76,8 +76,8 @@ try {
 
   // (b) the legend (its box and every child's box) does not overlap the cut card: a tall card (On-line with Tabs: TASK 836, the Lead-in it used is gone) reaches down to it
   await evalJs(`document.querySelector('.cut-offset').blur()`);
-  await clickEl('.cut-type-trigger');
-  await clickEl('.cut-type-opt[data-id="online"]');
+  await typeLive({ evalJs, waitFor, clickEl }, 'online'); // TASK 1105: no type change in the card: the operation deleted and an On line made of its shape
+  await waitFor(`!!window.__prepareView.activeOp() && window.__prepareView.activeOp().type === 'online'`, '9b: the On line operation open');
   await clickEl('.cut-row[data-row="holdPart"] .cut-preset[data-value="tabs"]');
   await preview(); // TASK 817: the On line's paths drawn (its legend)
   await sleep(300);

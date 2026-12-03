@@ -17,8 +17,7 @@ import { ROUGH_LAYOUT, ROUGH_ORDER, ROUGH_BOUNDARY, CONTOUR_WALLS, CONTOUR_WALL_
 
 /** The parameters: the cut card's rows (Prepare) and the Export step's cards. */
 const PARAMS = {
-  // ── the cut card (Prepare) ──
-  cutType: { label: 'Cut type', hint: 'How the Origin cuts this shape.' },
+  // ── the cut card (Prepare) ── (TASK 1105: no Cut type row: an operation's type is the operations toolbar's button, its CHOICE entries below: cutType:<id>)
   cutDepth: { label: 'Depth', hint: 'One flat depth for every shape. From model: each shape’s own model depth (the deepest point of a sloped shape).' }, // TASK S2 (owner turn 2733): a flat type's Depth
   // TASK S2 (owner turn 2740): a Roughing's / Contour's Depth row (CUT_TYPES depthParam): its ONE depth (810's Bottom row is gone)
   levelsDepth: { label: 'Depth', hint: 'From model: each shape to its own model depth. A typed depth: the cut follows the model’s slope and stops flat at that depth.' },
@@ -28,11 +27,10 @@ const PARAMS = {
   stepover: { label: 'Stepover', hint: 'How far the bit moves sideways between passes, as a share of its diameter. Smaller is smoother and slower.' },
   // TASK 766: the last pass that takes the allowance off is the Origin's own inside cut with Loop off, the loop's turn along the wall with Loop on (pocket-clearing.js)
   finishAllowance: { label: 'Finish allowance', hint: ({ loop, roughing } = {}) => (roughing ? 'Left on every wall by the roughing levels, for a finishing pass (a Contour) to take off. 0 = none.' : `Left on the walls by the clearing passes; ${loop ? 'the loop’s turn along the wall' : 'the Origin’s inside cut'} takes it off for a clean edge. 0 = none.`) }, // TASK 792: Roughing's allowance
-  // TASK S2 (docs/OPERATIONS-MODEL.md 4.3, owner rulings turns 2710-2716): the OPEN operation's card: its Shapes (an X each), Duplicate, OK, Cancel. TASK 792's
-  // Contour row and Edit contour are gone: the Contour is an operation type of its own (the type menu).
+  // TASK S2 (docs/OPERATIONS-MODEL.md 4.3, owner rulings turns 2710-2716): the OPEN operation's card: its Shapes (an X each), OK, Cancel (TASK 1105: its Duplicate is the Operations list row's). TASK 792's
+  // Contour row and Edit contour are gone: the Contour is an operation type of its own (the operations toolbar).
   opShapes: { label: 'Shapes', hint: 'The shapes this operation cuts. Click a shape on the drawing to add it, or click it again to take it out.', items: ['opRemoveShape'] },
   opRemoveShape: { label: 'Take out', hint: 'Takes this shape out of the operation. It stays in its other operations.' },
-  opDuplicate: { label: 'Duplicate', hint: 'A copy of this operation, with the same type, settings and shapes, to change separately.' },
   opOk: { label: 'OK', hint: 'Keeps the changes: one step of Undo.' },
   opCancel: { label: 'Cancel', hint: 'Puts the operation back as it was when you opened it (Esc does the same).' },
   // TASK 817 (owner turns 2745-2748): toolpaths are made on OK, in the background; Preview makes them for the card's settings now, on request

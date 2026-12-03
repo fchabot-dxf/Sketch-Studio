@@ -24,7 +24,7 @@ import { fileImportedOps } from './fusion-op-1086.js'; // TASK 1086: a Fusion se
 import { MESH_FILE_PICK } from '../apps/shaper/src/mesh-formats.js'; // TASK 897: Shaper's pick (was STL_FILE_PICK)
 import { addOnRelief } from './relief-op-1078.js'; // TASK 1078: a relief part's Roughing added as the user does
 import { V2_PLAN } from './helpers/plan-v2.js'; // TASK S1: the test's v2 document of the plan, loaded through applyShaperDoc
-import { clickOpen } from './helpers/prepare-open.js'; // TASK S2: an operation is opened to edit it
+import { clickOpen, remakeAs } from './helpers/prepare-open.js'; // TASK S2: an operation is opened to edit it
 
 let checks = 0;
 const eq = (a, b, m) => { assert.deepStrictEqual(a, b, m); checks++; };
@@ -125,7 +125,7 @@ const harness = (app) => {
   const pc = doc.getElementById('prepare-canvas');
   const clickRaw = (x, y) => { const p = worldToScreen(pc, { x, y }); app.click(Math.round(p.x), Math.round(p.y), { target: pc }); };
   const clickAt = (x, y) => clickOpen(app, () => clickRaw(x, y)); // TASK S2: OK the open operation, click, open the clicked shape's operation (tests/helpers/prepare-open.js)
-  const pick = (id) => { pressEl('.cut-type-trigger'); pressEl(`.cut-type-opt[data-id="${id}"]`); };
+  const pick = (id) => remakeAs(app, id); // TASK 1105: the operations toolbar's button (a NEW operation, open); an operation open: Cancel / its list row's X, its shapes selected again, then the button (no type menu in the card: tests/helpers/prepare-open.js remakeAs)
   const card = () => {
     const c = q('.stl-card');
     if (!c || c.hidden) return null;

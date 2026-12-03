@@ -127,14 +127,23 @@ await (async () => {
     const tapNew = async () => { await tap('.sk-doctab-new'); await waitFor(`!!document.querySelector('.sk-tp-card[data-template="blank"]')`, 'the template modal'); await tap('.sk-tp-card[data-template="blank"]'); }; // TASK 651: through the Blank card
     assert.strictEqual(await evalJs(`document.querySelector('.sk-doctabs').offsetHeight`), 31, 'phone: the strip row is 31 px (30 px tabs + its line)');
     await checkPlace('phone');
+    // TASK 1110: the phone row also holds the workspace switch (app-sidebar.js stageSwitch) after the chevron: the tabs share what is left of the row, the room
+    // measured from the strip's other children (chevron, switch, "+", message line, with their margins) and its gaps; n tabs are each room / n wide, within 104..240 px
+    const tabRoom = () => evalJs(`(() => { const s = document.querySelector('.sk-doctabs'); const cs = getComputedStyle(s); const gap = parseFloat(cs.columnGap) || 0; const kids = [...s.children];
+      const others = kids.filter((e) => !e.classList.contains('sk-doctab')).reduce((a, e) => { const m = getComputedStyle(e); return a + e.getBoundingClientRect().width + (parseFloat(m.marginLeft) || 0) + (parseFloat(m.marginRight) || 0); }, 0);
+      return s.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - others - gap * (kids.length - 1); })()`);
+    const evenW = (room, n) => Math.round(Math.min(240, Math.max(104, room / n)));
+    assert.strictEqual(await evalJs(`!!document.querySelector('.sk-doctabs > .sk-stage-switch')`), true, 'phone: the workspace switch is in the strip (TASK 1110)');
     const phoneW = { 1: await widths() };
+    const room1 = await tabRoom();
     await tapNew(); phoneW[2] = await widths();
+    const room2 = await tabRoom();
     for (let i = 0; i < 3; i++) await tapNew();
     phoneW[5] = await widths();
     for (let i = 0; i < 5; i++) await tapNew();
     phoneW[10] = await widths();
-    assert.deepStrictEqual(phoneW[1], [240], 'phone, 1 tab: full width');
-    assert(phoneW[2].length === 2 && phoneW[2][0] === phoneW[2][1] && phoneW[2][0] < 240 && phoneW[2][0] > 104, 'phone, 2 tabs share the row evenly: ' + JSON.stringify(phoneW[2]));
+    assert.deepStrictEqual(phoneW[1], [evenW(room1, 1)], 'phone, 1 tab: the room left, up to 240 px: ' + JSON.stringify({ w: phoneW[1], room1 }));
+    assert(phoneW[2].length === 2 && phoneW[2][0] === phoneW[2][1] && phoneW[2][0] === evenW(room2, 2), 'phone, 2 tabs share the row evenly (down to the 104 px minimum): ' + JSON.stringify({ w: phoneW[2], room2 }));
     assert(phoneW[5].every((w) => w === 104) && phoneW[10].length === 10 && phoneW[10].every((w) => w === 104), 'phone, 5 and 10 tabs stop at the 104 px minimum: ' + JSON.stringify([phoneW[5], phoneW[10]]));
     const phone = await evalJs(`(() => { const s = document.querySelector('.sk-doctabs'); const tops = [...s.querySelectorAll('.sk-doctab')].map((e) => Math.round(e.getBoundingClientRect().top)); const a = s.querySelector('.sk-doctab.active').getBoundingClientRect(); const sr = s.getBoundingClientRect();
       const targets = [...s.querySelectorAll('.sk-doctab-main, .sk-doctab-x, .sk-doctab-new')].map((e) => { const r = e.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; });

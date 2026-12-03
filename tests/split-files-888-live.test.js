@@ -24,6 +24,7 @@ import { pressExportAction } from './helpers/export-actions.js';
 import { reliefTerrain } from './fixtures/relief-terrain-889.js';
 import { createFakeShaperApi, FAKE_LOGIN } from './shaperhub-fake-api.js';
 import { handleShaperUpload } from '../packages/core/shaper-cloud.js';
+import { CARD_TYPE_JS } from './helpers/card-type.js'; // TASK 1105: the card's title names the type (no cut type row)
 
 const require = createRequire(import.meta.url);
 const { buildFusionPanel, PANEL_MIME } = require('../scripts/build-site.cjs');
@@ -166,7 +167,7 @@ async function phase(what, U) {
   await clickEl(`#prepare-ops .ops-row[data-id="${rId}"] .ops-pick`);
   await sleep(300);
   await typeLive(t, 'contour');
-  await waitFor(`document.querySelector('.cut-type-cur') && document.querySelector('.cut-type-cur').textContent === 'Contour' && !document.querySelector('#prepare-panel .cut-actions').hidden`, what + ': the new Contour, open', 180000);
+  await waitFor(`${CARD_TYPE_JS} === 'Contour' && !document.querySelector('#prepare-panel .cut-actions').hidden`, what + ': the new Contour, open', 180000);
   if (touch && !(await evalJs(`document.querySelector('#prepare-ops .ops-body').hidden`))) { await clickEl('#prepare-ops .ops-head'); await sleep(300); } // the list opened for the pick: folded (it covers the card on a phone)
   await okCard();
   const cId = await opOf('contour');

@@ -50,7 +50,10 @@ try {
   const copyC = st.shapes.find(s => s.id === res.shapes[1]);
   app.tool('select');
   const r = app.svg.getBoundingClientRect();
-  Object.assign(st.view, { x: 0, y: 0, w: 240 });
+  // TASK 1117 (BUG-904): 300 mm across (1566 x 701 px: y +-67 mm shown, the 5% edge band beyond +-60 mm), so no dragged point (m2 at y 50 the
+  // closest) sits in the edge-pan band: at 240 mm m2 was 3.7 mm from the top edge, inside the band, and a drag that took over 200 ms of wall
+  // clock under load started the edge pan mid-drag (m2 ended at y 59.6, "4a. dragging ML endpoint moved ML"). As BUG-800 (task 1099).
+  Object.assign(st.view, { x: 0, y: 0, w: 300 });
   st.view.h = st.view.w / (r.width / r.height);
   app.svg.setAttribute('viewBox', `${st.view.x - st.view.w / 2} ${st.view.y - st.view.h / 2} ${st.view.w} ${st.view.h}`);
   app.frames();

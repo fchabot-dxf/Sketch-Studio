@@ -182,7 +182,7 @@ export function mountProjectSidebar({ appId, getBuffer, importFile = null, hostA
       },
       onPress: () => { saveNow().catch(fail); },
     });
-    tabStrip = createDocumentTabs({ getBuffer, store, actions: { activateTab: projectActions.activateTab, closeTab: projectActions.closeTab, newDesign: projectActions.newDesign }, onChange: refreshName, leading: sidebar.chevron,
+    tabStrip = createDocumentTabs({ getBuffer, store, actions: { activateTab: projectActions.activateTab, closeTab: projectActions.closeTab, newDesign: projectActions.newDesign }, onChange: refreshName, leading: [sidebar.chevron, sidebar.stageSwitch].filter(Boolean), // TASK 1110: the workspace switch right of the chevron (2+ stages)
       activity, signedIn, onRefresh: (list) => { shownTabs = list; saveButton.refresh(); } });
     overlay = mountLoadingOverlay({ activity, below: () => tabStrip.el });
   }

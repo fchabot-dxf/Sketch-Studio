@@ -19635,3 +19635,41 @@ Flaky tests, batch 1 (audit 1114 plan row 1). Logs: `.evidence/1117/gate-logs/` 
 - **Already fixed on main, proved 20/20 under load, no change:** body-drag-no-snap-1032 (BUG-820 / task 1096; the gate's exact failure reproduced on the pre-1096 input-manager.js by releasing right after one edge-pan step: `FAIL [1280x800] the end is at the cursor offset (41.4950, 15.8477) vs (41.4950, 16.2773)`; current code passes), parameters-window-clamp (all 7 failures pre-1088; 20/20, max 46.4 s; on Edge 9/9 pass, so the hang is not reproduced), trace-ribbon-colour (1088), ui-fixes-774 (1029), fav-templates-692 (all 4 hangs pre-1088; 20/20, max 40.2 s), rect-menu-landscape (1088), clipboard-live-shaper (1053), bezier-loops-761-shaper (1053).
 - Logs: `.evidence/1117/proof-node.log`, `.evidence/1117/proof-live.log` (every run line + `LOOP ... fail=0 pass=20`).
 - **op-paths-817-live** (exclusive timing test; gate failures `no main-thread long task over 100 ms during the generation: [[8967,101]]` .. `[[12358,112]]`, the last on 11-29): 20 runs ALONE under the CPU lock (as the gate's exclusive phase runs it, `.evidence/1117/op-paths-alone.log`): `LOOP op-paths-817-live.test.js runs=20 fail=0 pass=20`; of the 40 phases (desktop + phone) 7 had any long task, all 53 .. 81 ms (max 81 ms, 19 ms under the limit). Not reproduced; its cause (the generation's delivery and repaint, `apps/shaper/src/op-paths.js` receive + `prepare-stage.js` onPathsChange repaint, near the 100 ms budget then) not pinned: left unchanged, for batch 2 if it returns.
+
+## TURN 1106
+Shaper Prepare, two owner requests (2026-12-03). TAKEOVER: a Gemini seat started this task and ran out of usage; its uncommitted WIP (25 files + the new
+test) was committed as found (`task 1106 (1)`), reviewed, and reworked by a Claude Opus seat in the commits after it.
+- **(A) "i should NOT be able to see the list if an op is open"**: `prepare-stage.js` setSession (THE one place a session starts and ends: openSession via
+  beginSession, OK / Cancel via endSession, Undo of the session, another document, a tab's restored session) hides `#prepare-ops` (the sheet, its bar
+  included) while a session is open, on every screen size, and shows it again as it was: its fold is kept there (`opList.open`, a new getter on
+  op-list.js), because on a phone the card opening folds the list (TASK 1080). `index.html`: `#prepare-ops[hidden] { display: none }` (its id rule's
+  `display: flex` beat `[hidden]`). No per-screen CSS.
+  Not reachable while a card is open any more (all of the list's): a row tap (select; it was OK-then-select), the row's Edit / Duplicate / Delete (Delete of
+  the OPEN operation was Cancel-then-delete), the ticks (row and heading), reorder (drag, grip arrow keys), the list's fold, a row's double-click, Fusion's
+  Select in Fusion, the rows' spinner / out-of-date / changed-bit marks. The list has no "Preview all"; the card's own Preview stays. The card needs nothing
+  from the list (its Add shapes picks on the canvas).
+- **(B) "Make a right click menu for delete duplicate and edit"**: `op-list.js` ROW_MENU (Edit, Duplicate, Delete: the stage's same onEdit / onDuplicate /
+  onDelete, so the same undo) through THE context menu (`#ui/context-menu.js showContextMenu`): a right click on a row; a finger held still
+  (`#ui/long-press.js` createLongPress, LONG_PRESS_MS 500); the Menu key / Shift+F10 on a focused row (project-manager.js's keyboard precedent). The inline
+  Edit pencil, Duplicate and X are gone; in Fusion the selected row keeps its Select in Fusion button (TASK 806, not part of the request).
+  Touch hold vs reorder: the Design tab's own LIST rule (`packages/ui/design-info-panel.js` wireRow, a sketch name: held DRAG_HOLD_MS then moved = drag, held
+  still = its menu through the one long-press detector) rather than input-manager.js's canvas rule (there a finger that moves before the hold drags at once:
+  in a list that move must stay a scroll). So: moved before HOLD_MS (350) = a scroll; held HOLD_MS then moved out of LONG_PRESS_SLOP = the row lifts and
+  reorders; held still to 500 ms = the menu, nothing lifted. "Still" is long-press.js's own slop circle (one definition). The Gemini WIP had made the grip
+  lift at once on touch (touch-action none) and the row body hold = menu, with a timing guard against the browser's touch contextmenu (700 ms window,
+  hidden flags): replaced by the sibling's `lastType` rule (a touch's own contextmenu is ignored: the long press opens the menu).
+- Tests. New `tests/list-menu-1106-live.test.js` (desktop 1280x800, 390x844, 844x390, resetBufferLive between phases): list + bar hidden while open (Edit,
+  Duplicate, toolbar op), back open / folded after OK / Cancel; right click / hold / Shift+F10 / Menu key menu; Edit, Duplicate, Delete + Undo / Redo; touch
+  rows 44 px; hold-then-move on the row text and on the grip reorders with no menu; a still hold = menu, no select, no move; a quick swipe = nothing.
+  Fail-first on origin/main (detached worktree, PHASE=before): 8 FAIL lines (inline buttons 3, no menu, list shown while open).
+  Changed: helpers `prepare-open.js` (rowMenuAction: a right click then the item; refuses while the list is hidden) and `prepare-open-live.js`
+  (rowMenuActionLive: the row focused + its Menu key, then the item clicked / tapped for real; openOpLive / typeLive use it); every test that pressed
+  .ops-edit / .ops-dup / .ops-del now uses them (cut-band-857-node, fusion-toolpaths-799-node/-live, op-ticks-798-node + helper op-ticks-798-live,
+  opfirst-store-node, opfirst-ui-s2-node/-live, op-paths-817-node/-live, pocket-clearing-745-node, roughing-contour-792-node, op-list-743-node,
+  design-only-706-live, no-type-change-1105-live, stock-placement-898-live, stockkeep-864-live). Tests that encoded the list beside an open card:
+  prepare-phone-fold-1080-live (C, the sheet vs the Mesh card, now after Cancel; the sheet back as it was), opfirst-ui-s2-live (the 805 layout probe
+  leaves out the hidden bar), opfirst-ui-s2-node 10 (the open operation's bin and "a tap on another row = OK" are unreachable: dropped; Cancel then Delete).
+  op-list-743-live: a still hold = the menu (was: the row lifts), real right click / hold for Delete, hold-then-drag 400 ms (was 500 = now the menu's).
+  shortcuts.test.js: op-list.js's widget-local key count 2 -> 4.
+- Evidence `.evidence/1106/`: before/after phone 390x844 list row (inline pencil / ⧉ / X vs none) and operation open (Operations bar under the card vs no
+  bar), after: the row's touch menu.

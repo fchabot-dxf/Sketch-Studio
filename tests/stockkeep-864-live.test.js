@@ -10,7 +10,7 @@ import { launchBrowser } from './helpers/cdp-browser.js';
 import { fileImportedOpsLive } from './fusion-op-1086.js'; // TASK 1086
 import { makeGoStage } from './helpers/go-stage.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
-import { typeLive } from './helpers/prepare-open-live.js'; // TASK 1105
+import { typeLive, rowMenuActionLive } from './helpers/prepare-open-live.js'; // TASK 1105; TASK 1106: a row's menu
 
 const EVIDENCE_DIR = path.resolve('.evidence/864');
 fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
@@ -164,7 +164,7 @@ async function run({ width, height, tag }) {
     assert.ok(bodyOpInitial && bodyOpInitial.count === 1, `[${label}] Body1 op imported`);
 
     // Convert Body1's op to an Inside ('interior') cut. TASK 1105: an operation's type is never changed (the card has no type menu): the Outside is deleted (its list
-    // row's X), its shape selected again, the toolbar's Inside makes the new operation, OK (tests/helpers/prepare-open-live.js typeLive)
+    // row's Delete, TASK 1106: its menu), its shape selected again, the toolbar's Inside makes the new operation, OK (tests/helpers/prepare-open-live.js typeLive)
     await rowMenuActionLive({ evalJs, waitFor, clickEl: click }, bodyOpInitial.id, 'ops-edit');
     await waitFor(`!document.querySelector('#prepare-panel .cut-actions').hidden`, 'cut card open for Body1 op');
     await typeLive({ evalJs, waitFor, clickEl: click }, 'interior');

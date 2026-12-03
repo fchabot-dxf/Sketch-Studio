@@ -86,6 +86,7 @@ export async function hintsPhase(t, { fusion = false, part = 'all' } = {}) {
     assert.strictEqual(await tp.tip(), null, D + ': the next tap hides it');
   } else {
     // Esc dismisses it, a keyboard Tab shows it beside the control, a click dismisses it
+    await evalJs(`document.querySelector('#prepare-panel .cut-rows').scrollTop = 0`); await sleep(150); // (TASK 1111: the Tool row, the card's last, was clicked to pick the bit: the rows back at their top, so the Tab below scrolls nothing: a scroll hides the tooltip)
     await tp.show(label('cutDepth'));
     assert.ok(await tp.tip(), D + ': shown');
     await key('Escape', 'Escape', 27);

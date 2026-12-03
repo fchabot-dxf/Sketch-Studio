@@ -71,7 +71,7 @@ await (async () => {
       const cp = await import('/apps/shaper/src/cut-plan.js'); const { findLoops } = await import('/packages/core/loop-finder.js');
       const st = window.__designController.state, sq = ${JSON.stringify(sq)};
       sq.forEach((s, i) => { const l = findLoops(st).find((x) => x.edges.length === 4 && s.lines.every((e) => x.edges.includes(e)));
-        const op = cp.newOperation('pocket', [cp.keyOf('loop', l.id)], st); cp.setOpFields(op, { cutDepth: [3.175, 6.35, 9.525][i] }, st); });
+        const op = cp.newOperation('pocket', [cp.keyOf('loop', l.id)], st); cp.setOpFields(op, { cutDepth: [3.175, 6.35, 9.525][i], bitId: 'test-bit' /* TASK 1111: its bit (tests/bits-1111.js PICKED) */ }, st); });
     })()`);
     await openMode('design'); await openMode('prepare');
     await waitFor(`document.querySelectorAll('#prepare-ops .ops-row').length >= 3`, 'three operations listed');

@@ -74,7 +74,27 @@ export async function pickBitLive(t, id, src = '/apps/shaper/src') {
   await t.clickEl(`.cut-bit-pop .cut-bit-opt[data-bit="${id}"]`);
   await t.waitFor(`(() => { const op = window.__prepareView && window.__prepareView.activeOp(); return !!op && op.settings.bitId === ${JSON.stringify(id)}; })()`, `the bit ${id} picked`);
 }
-/** The OPEN operation of the page picks pickedFor(its type) when it has no bit (a new one: the toolbar's button), in its card's session (pickOpen, in a page). */
-export const pickOpenLive = (t) => t.evalJs(`(() => { const pv = window.__prepareView, op = pv && pv.activeOp(); if (op && !${JSON.stringify([...NOT_CUT])}.includes(op.type) && !op.settings.bitId) { pv.setOpField('bitId', ${JSON.stringify(PICKED.bitId)}); if (op.type === 'contour') pv.setOpField('cutterShape', 'ballnose'); } return true; })()`);
+/** The bits a live test's new operation picks in its card's Tool menu (pickOpenLive): the bit each type started with before TASK 1111, named as the operation named
+ *  it then ("⅛″ end mill": its list heading and file names read the same), a Roughing's step depth the default 1 mm (TASK 1104 takes it from the bit). */
+export const LIVE_PICK_BITS = Object.freeze([
+  Object.freeze({ id: 'test-bit', name: '⅛″ end mill', type: 'endmill', unit: 'in', diameter: 3.175, stepDepth: 1 }),
+  Object.freeze({ id: 'test-ball', name: '⅛″ ball nose', type: 'ballnose', unit: 'in', diameter: 3.175, stepDepth: 1 }),
+]);
+/** The OPEN operation of the page picks its type's LIVE_PICK_BITS bit when it has no bit (a new one: the toolbar's button), as the user does: the bit is put in My bits
+ *  when missing, then picked in the card's Tool menu (its click handlers: the stage's session edit, the card drawn again). The page's ./src modules (the website's, a
+ *  built site's, the Fusion panel's). */
+export const pickOpenLive = (t) => t.evalJs(`(async () => { const pv = window.__prepareView, op = pv && pv.activeOp(); if (!op || ${JSON.stringify([...NOT_CUT])}.includes(op.type) || op.settings.bitId) return false;
+  const T = await import('./src/tool-table.js'), mine = ${JSON.stringify(LIVE_PICK_BITS)}, bits = T.loadBits(), add = mine.filter((b) => !bits.some((x) => x.id === b.id));
+  if (add.length) T.saveBits([...bits, ...add]);
+  const id = op.type === 'contour' ? 'test-ball' : 'test-bit';
+  document.querySelector('#prepare-panel .cut-bit-trigger').click(); document.querySelector('.cut-bit-pop .cut-bit-opt[data-bit="' + id + '"]').click();
+  return pv.activeOp().settings.bitId === id; })()`);
+/** BEFORE a new operation of `type` is made in the page (typeLive): its LIVE_PICK_BITS bit is put in My bits when missing and remembered as the last bit picked for
+ *  its kind (cut-plan.js rememberBit), as when the user picked it before: the new operation STARTS with it (no edit of the open operation: an open operation edited
+ *  waits for its OK, and the Fusion panel's machined part waits for every operation's paths). */
+export const primeBitLive = (t, type) => t.evalJs(`(async () => { if (${JSON.stringify([...NOT_CUT])}.includes(${JSON.stringify(type)})) return false;
+  const T = await import('./src/tool-table.js'), C = await import('./src/cut-plan.js'), mine = ${JSON.stringify(LIVE_PICK_BITS)}, bits = T.loadBits(), add = mine.filter((b) => !bits.some((x) => x.id === b.id));
+  if (add.length) T.saveBits([...bits, ...add]);
+  C.rememberBit(${JSON.stringify(type)}, ${JSON.stringify(type === 'contour' ? 'test-ball' : 'test-bit')}); return true; })()`);
 /** pickAllOps in a page (`src` = where it serves the Shaper modules: /apps/shaper/src, a built site's /src): every stored operation without a bit picks PICKED. */
 export const pickAllOpsLive = (t, src = '/apps/shaper/src') => t.evalJs(`import('${src}/operations-store.js').then((S) => { let n = 0; for (const op of S.storeOps()) if (!${JSON.stringify([...NOT_CUT])}.includes(op.type) && !op.settings.bitId) { S.setOpSettings(op, { ...op.settings, bitId: ${JSON.stringify(PICKED.bitId)} }); n++; } return n; })`);

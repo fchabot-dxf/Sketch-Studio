@@ -188,6 +188,7 @@ export async function roughingContourPhase(part) {
     assert.strictEqual(await evalJs(`document.querySelector('.cut-finish-allowance').value`), '0', what + ': allowance 0');
     await pickBitLive({ evalJs, waitFor, clickEl }, 'em-1-4in'); // TASK 1111: the 1/4 in end mill of My bits (no diameter presets)
     await waitFor(`document.querySelector('.cut-bit-cur').textContent === '1/4 in end mill'`, what + ': the 1/4 in bit');
+    await evalJs(`(() => { const i = document.querySelector('#prepare-panel .cut-step-depth'); i.value = '1'; i.dispatchEvent(new Event('change')); })()`); // (TASK 1104: a Roughing picking a bit takes its step depth, its diameter: the 1 mm step it had typed again)
     // TASK 817: the open operation's new paths (and the levels note they carry) are made on request: the card's Preview, in the background
     await previewLive({ clickEl, waitFor }, what + ': the preview of the 1/4 in bit');
     await tab('passes');

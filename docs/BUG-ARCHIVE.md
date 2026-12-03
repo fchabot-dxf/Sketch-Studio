@@ -4543,6 +4543,21 @@ An archive of bugs reported by the owner and bugs found by the advisor or worker
 - **Family:** `flaky-test`
 - **History:** found and fixed in task `1117`.
 
+
+### BUG-907
+- **Date / turn:** 2026-12-03 (task `1111`, found while adapting the live tests)
+- **Reported by:** the Claude seat of task `1111` (`tests/top-margin-1089-live.test.js` hung in the Fusion panel page when the open operation was edited)
+- **App(s) & host:** Shaper (the Fusion panel with "Show in Fusion" on; any caller of `whenGenerated`)
+- **Report:** the page stops answering (every CDP evaluate times out) right after an edit of the OPEN operation; the main thread's stack: `whenGenerated -> describeOperations -> ...`.
+- **What was wrong:** `apps/shaper/src/export-payload.js whenGenerated` waits while an operation is `pending`, with `await pathsIdle()`. An open operation whose settings were edited is pending (its new paths are made on OK or by its Preview: nothing is generating), so `pathsIdle()` resolves at once and the loop spins on microtasks forever. The Fusion panel's machined part (`fusion-part.js`, `ready: () => whenGenerated(...)`, run after every plan change) runs it while the user edits an open operation.
+- **Cause:** as above; reproduced on origin/main 7c38b4cb in Node (an open Pocket, its depth typed, then `await whenGenerated(state)`: never returns; `timeout 60` exit 124).
+- **Task id(s):** `1111` (found, NOT fixed: outside the task; the live tests of 1111 start a new operation with its bit instead of editing it while open)
+- **Fix:** none yet.
+- **Fix merge sha:** -
+- **Guarding test file(s):** none yet.
+- **Status:** open
+- **Family:** `export`
+- **History:** found in task `1111`.
 ### BUG-720
 - **Date / turn:** 2026-11-30 (task `1078`, advisor ruling)
 - **Reported by:** the advisor's ruling in task `1078` (a re-slice of an STL part must keep its operations)

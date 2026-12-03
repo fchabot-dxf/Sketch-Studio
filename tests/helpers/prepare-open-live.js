@@ -9,7 +9,7 @@
 //   previewLive(t, what)    TASK 817: the open operation's Preview (the card's button), then waits until its paths for the card's settings now are drawn (the
 //                           button's state 'fresh'): the open operation's paths, tab marks, direction legend and levels / clearing notes show after it (or OK)
 import { sleep } from './cdp-browser.js';
-import { pickOpenLive } from '../bits-1111.js'; // TASK 1111: a new operation picks a bit (the test's subject is not the bit)
+import { primeBitLive } from '../bits-1111.js'; // TASK 1111: a new operation starts with a bit (the test's subject is not the bit)
 
 const openId = (t) => t.evalJs(`(() => { const op = window.__prepareView && window.__prepareView.activeOp(); return op ? op.id : null; })()`); // the operation open now (null: none)
 
@@ -66,6 +66,7 @@ export async function typeLive(t, id, { bit = true } = {}) {
     }
     await t.evalJs(`window.__prepareView.setSelection(${JSON.stringify(open.keys)}.map((k) => { const i = k.indexOf(':'); return { kind: k.slice(0, i), id: k.slice(i + 1) }; }))`);
   }
+  if (bit) await primeBitLive(t, id); // TASK 1111: the new operation starts with a bit (tests/bits-1111.js primeBitLive; `bit: false`: none, it asks)
   if (await t.evalJs(`(() => { const b = document.getElementById('op-type-${id}'); return !b || b.hidden; })()`)) {
     const name = await t.evalJs(`(() => { const b = document.getElementById('op-type-${id}'), g = b && b.closest('.sk-ribbon-group'); return g ? '#prepare-ribbon .sk-ribbon-group[data-section="' + g.dataset.section + '"] button.sk-ribbon-group-label' : null; })()`);
     await t.clickEl(name);
@@ -73,9 +74,6 @@ export async function typeLive(t, id, { bit = true } = {}) {
     await t.clickEl(`.sk-ribbon-sect-menu.show .sk-ribbon-sect-item[data-id="op-type-${id}"]`);
   } else await t.clickEl(`#op-type-${id}`);
   await sleep(150);
-  // TASK 1111: a new operation has no bit (it makes no toolpath and asks); a test whose subject is not the bit picks one for it, as the user does: pickedFor of
-  // tests/bits-1111.js (its sizes the record's own; a Contour the 1/8 in ball nose that was its default), set in the card's session (a type that is cut, no bitId: the rule of tool-table.js missingBit). `bit: false`: none.
-  if (bit) await pickOpenLive(t);
 }
 export async function selectedLive(t, what = 'the click picks a shape') {
   await t.waitFor(`!!window.__prepareView && window.__prepareView.selectedTargets().length > 0`, what);

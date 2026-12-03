@@ -12,7 +12,7 @@ try {
   await drawPlan(page, {
     shapes: `poly('A', [[0, 0], [120, 0], [120, 80], [0, 80]]); st.joints.set('Cc', { x: 60, y: 40 }); st.shapes.push({ id: 'Cs', type: 'circle', joints: ['Cc'], radius: 20 });`,
     records: `[['loop:' + loopOf('A').id, { cutType: 'exterior', cutDepth: 19.05, cutOffset: 0, toolDia: 6.35, cutterShape: 'endmill' }]]`,
-    after: `cp.fileShape(cp.contourKeyOf('loop:' + lf.findLoops(st).find((l) => l.edges.includes('Cs')).id), { cutType: 'contour', cutDepth: 5, cutOffset: 0, toolDia: 3.175, cutterShape: 'endmill', cutterAngle: 90, stepDepth: 1, wallSide: 'online' }, st, { join: false });`,
+    after: `cp.fileShape(cp.contourKeyOf('loop:' + lf.findLoops(st).find((l) => l.edges.includes('Cs')).id), { cutType: 'contour', cutDepth: 5, cutOffset: 0, toolDia: 3.175, cutterShape: 'endmill', cutterAngle: 90, stepDepth: 1, wallSide: 'online', bitId: 'test-bit' /* TASK 1111: its bit (tests/bits-1111.js PICKED) */ }, st, { join: false });`,
   });
   await openSimPanel(page);
   await evalJs(`(() => { const a = document.getElementById('sim-animate'); if (a.checked) a.click(); const p = document.getElementById('sim-passes'); if (!p.checked) p.click(); })()`);

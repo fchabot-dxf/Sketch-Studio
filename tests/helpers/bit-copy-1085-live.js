@@ -197,7 +197,7 @@ export async function bitCopyPhase(phone) {
     assert.deepStrictEqual(await bitRow(), { bit: '1/8 in end mill', shape: 'Ball nose', changed: false, line: 'Changed in My bitsUpdate' } /* TASK 1111: the line says the type its name does not */, 'Update: ball nose, the Changed line gone');
     await rowInView('.cut-row[data-row="bit"]'); // no Changed line any more
     await shot('card-updated-contour', phone ? '#prepare-panel' : '#prepare-panel .cut-rows', 2);
-    if (!phone) { await rowInView('.cut-row[data-row="cutterShape"]'); await shot('card-updated-contour-shape', '#prepare-panel .cut-rows', 2); } // its Cutter shape row (greyed: set by the bit)
+    // (TASK 1111: no Cutter shape row any more: the line under the Tool menu, in the shot above, says Ball nose)
     await okLive(t);
     assert.deepStrictEqual([(await recOf(R)).cutterShape, (await recOf(C)).cutterShape], ['endmill', 'ballnose'], 'only the Contour took the new copy');
     await listOpen();

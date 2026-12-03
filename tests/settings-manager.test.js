@@ -1,10 +1,15 @@
 import SettingsManager from '#core/settings-manager.js';
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 
 (async function(){
+  // The project config is read / written in the process's cwd (packages/core/settings-manager.js): work in OWN temp dir, never the repo root's file, which a
+  // test running in parallel (tests/settings-project-config.test.js) used to write and delete too (BUG-907).
+  const REPO_CWD = process.cwd();
+  const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'sk-settings-manager-'));
+  process.chdir(TMP);
   const TEST_P = path.resolve(process.cwd(), 'sketch-studio.config.json');
-  try { if (fs.existsSync(TEST_P)) fs.unlinkSync(TEST_P); } catch(_){}
 
   // Ensure defaults present
   const all = SettingsManager.getAll();
@@ -22,7 +27,8 @@ import path from 'path';
   if (fresh.get('SNAP_MAGNETISM') !== 77) throw new Error('Project persisted SNAP_MAGNETISM not found');
 
   // Cleanup
-  try { fs.unlinkSync(TEST_P); } catch(_){}
+  process.chdir(REPO_CWD);
+  fs.rmSync(TMP, { recursive: true, force: true });
 
   console.log('settings-manager tests passed ✅');
 })().catch(e=>{ console.error('settings-manager tests failed ❌', e); process.exit(1); });

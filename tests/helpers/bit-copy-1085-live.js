@@ -18,6 +18,7 @@ import * as M from './stl-mesh.js';
 import { openOpLive, okLive } from './prepare-open-live.js';
 import { REVIEW_BUILT, REVIEW_BUILD } from './review-built.js';
 import { addOnReliefLive } from '../relief-op-1078.js'; // TASK 1078: an opened relief has no operation
+import { showRowLive } from '../card-tab-1107.js'; // TASK 1107: every operation card is tabbed (a row's tab pressed first, as a user does)
 
 const EVIDENCE_DIR = path.resolve('.evidence/1085');
 fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
@@ -55,6 +56,7 @@ export async function bitCopyPhase(phone) {
     await sleep(150);
   };
   const clickEl = async (sel) => {
+    await showRowLive({ evalJs, clickEl }, sel); // TASK 1107: a row of the card on another tab: its tab pressed first
     await evalJs(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (e && e.scrollIntoView) e.scrollIntoView({ block: 'nearest' }); })()`);
     const p = await evalJs(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; const r = e.getBoundingClientRect();
       const x = Math.round(r.left + r.width / 2), y = Math.round(r.top + r.height / 2); const hit = document.elementFromPoint(x, y);

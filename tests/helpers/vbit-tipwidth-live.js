@@ -15,6 +15,7 @@ import { TOOL_TABLE_KEY } from '../../apps/shaper/src/tool-table.js';
 import { openOpLive } from './prepare-open-live.js'; // TASK 1080: an operation opened the user's way
 import { REVIEW_BUILT } from './review-built.js'; // TASK 880: the 3D build is waited for through lastBuild (no build line on screen)
 import { pickOpenLive } from '../bits-1111.js'; // TASK 1111: a new operation picks a bit
+import { showRowLive } from '../card-tab-1107.js'; // TASK 1107: every operation card is tabbed (a row's tab pressed first, as a user does)
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SHOT_DIR = process.env.EVIDENCE_DIR || path.join(REPO_ROOT, '.evidence', '852d');
@@ -61,6 +62,7 @@ export async function runVbitTipwidthLive({ phone = false } = {}) {
   const tapAt = (x, y) => (phone ? touch(x, y) : mouse(x, y));
 
   const press = async (sel, what) => {
+    await showRowLive({ evalJs, clickEl: (s) => press(s, 'the tab of ' + what) }, sel); // TASK 1107: a row of the card on another tab: its tab pressed first
     const p = await evalJs(`(() => {
       const e = document.querySelector(${JSON.stringify(sel)});
       if (!e) return null;

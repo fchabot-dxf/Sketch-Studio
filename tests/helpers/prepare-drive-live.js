@@ -14,6 +14,7 @@ import { blockRemote } from './block-remote.js';
 import { resetBufferLive } from './reset-buffer.js';
 import { parseProjectFile, serializeProjectFile } from '../../packages/ui/project-file.js';
 import { pickOpenLive } from '../bits-1111.js'; // TASK 1111: a new operation picks a bit
+import { showRowLive } from '../card-tab-1107.js'; // TASK 1107: every operation card is tabbed (a row's tab pressed first, as a user does)
 
 // every (re)mount of the Prepare view (main.js sets window.__prepareView on each one) is counted
 const COUNT_MOUNTS = `(() => { let pv = null; window.__prepareMounts = 0;
@@ -54,6 +55,7 @@ export async function openBromont({ tag, drive: sharedDrive }) { // TASK 773: `d
     const mouse = (type, x, y, buttons = 0) => send('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' && !buttons ? 'none' : 'left', buttons, clickCount: type === 'mouseMoved' ? 0 : 1 });
     const press = async (x, y) => { await mouse('mouseMoved', x, y); await mouse('mousePressed', x, y, 1); await sleep(40); await mouse('mouseReleased', x, y); await sleep(250); };
     const clickEl = async (sel) => {
+      await showRowLive({ evalJs, clickEl }, sel); // TASK 1107: a row of the card on another tab: its tab pressed first
       const p = await evalJs(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect();
         const x = Math.round(r.left + r.width / 2), y = Math.round(r.top + r.height / 2), hit = document.elementFromPoint(x, y); return { x, y, onTop: !!hit && (hit === e || e.contains(hit)) }; })()`);
       assert.ok(p && p.onTop, `${sel} is on screen and not covered`);

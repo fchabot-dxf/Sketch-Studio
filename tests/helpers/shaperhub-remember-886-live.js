@@ -22,6 +22,7 @@ import { openOpLive, okLive } from './prepare-open-live.js';
 import { createFakeShaperApi, FAKE_LOGIN } from '../shaperhub-fake-api.js';
 import { pageLoginPlaces, REMEMBERED_PLACE } from '../shaperhub-login-scan.js';
 import { handleShaperUpload } from '../../packages/core/shaper-cloud.js';
+import { showRowLive } from '../card-tab-1107.js'; // TASK 1107: every operation card is tabbed (a row's tab pressed first, as a user does)
 
 const EVID = path.resolve('.evidence/886');
 fs.mkdirSync(EVID, { recursive: true });
@@ -76,6 +77,7 @@ export async function rememberPhase(part) {
     await sleep(250);
   };
   const clickEl = async (sel) => {
+    await showRowLive({ evalJs, clickEl }, sel); // TASK 1107: a row of the card on another tab: its tab pressed first
     const p = await evalJs(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect();
       const x = Math.round(r.left + r.width / 2), y = Math.round(r.top + r.height / 2); const hit = document.elementFromPoint(x, y);
       return { x, y, onTop: !!hit && (hit === e || e.contains(hit)) }; })()`);

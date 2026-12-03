@@ -4,6 +4,7 @@
 // metric ones below), picked in the card (pickBit), and a stored record carries the copy of one (bitFields: tool-table.js recordFieldsOf).
 import { DEFAULT_BITS, saveBits, recordFieldsOf, missingBit } from '../apps/shaper/src/tool-table.js';
 import { storeOps, setOpSettings } from '../apps/shaper/src/operations-store.js';
+import { showRowLive } from './card-tab-1107.js'; // TASK 1107: every operation card is tabbed
 
 /** The bits the tests' typed diameters and default bits were: a 6 mm end mill, the 1/8 in ball nose (the Contour's default before TASK 1111). */
 export const MM_BITS = Object.freeze([
@@ -69,6 +70,7 @@ export const useTestBitsLive = (t, src = '/apps/shaper/src') => t.evalJs(`import
 export async function pickBitLive(t, id, src = '/apps/shaper/src') {
   const extra = MM_BITS.find((b) => b.id === id);
   if (extra) await t.evalJs(`import('${src}/tool-table.js').then((m) => { const bits = m.loadBits(); if (!bits.some((b) => b.id === ${JSON.stringify(id)})) m.saveBits([...bits, ${JSON.stringify(extra)}]); return true; })`);
+  await showRowLive(t, '#prepare-panel .cut-bit-trigger', src); // TASK 1107: the card's Tool tab, when another tab is shown
   await t.clickEl('#prepare-panel .cut-bit-trigger');
   await t.waitFor(`!document.querySelector('.cut-bit-pop').hidden`, 'the Tool menu');
   await t.clickEl(`.cut-bit-pop .cut-bit-opt[data-bit="${id}"]`);

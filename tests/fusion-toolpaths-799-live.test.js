@@ -135,8 +135,9 @@ try {
   // Edit Pocket -> Spiral clearing + OK -> clearing lines + start mark cross sent!
   await evalJs(`window.adsk._sent.length = 0`);
   await evalJs(`(() => {
-    document.querySelector('#prepare-ops .ops-row[data-id="${pocketId}"] .ops-pick').click();
-    document.querySelector('#prepare-ops .ops-row[data-id="${pocketId}"] .ops-edit').click();
+    const r = document.querySelector('#prepare-ops .ops-row[data-id="${pocketId}"]');
+    r.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 50, clientY: 50, button: 2 }));
+    document.querySelector('.sk-context-menu [data-id="ops-edit"]').click();
     document.querySelector('.cut-clear-trigger').click();
     document.querySelector('.cut-clear-opt[data-clearing="linked"]').click();
     document.querySelector('.cut-ok').click();

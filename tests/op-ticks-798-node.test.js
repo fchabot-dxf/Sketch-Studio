@@ -13,6 +13,7 @@
 //     guide's encoding; the everything-ticked file has none (unchanged); the Paths view skips it.
 import assert from 'node:assert/strict';
 import { open } from './helpers/node-app.js';
+import { rowMenuAction } from './helpers/prepare-open.js';
 import SettingsManager from '#core/settings-manager.js';
 import { findLoops } from '#core/loop-finder.js';
 import { planEntries, planReliefItems, keyOf } from '../apps/shaper/src/cut-plan.js';
@@ -152,8 +153,7 @@ try {
 
   // 6. a design with NO Stock (advisor turn 2705, option b): a PARTIAL file starts with the frame guide = the full file's drawn extent (the union of its elements'
   //    boxes), in the Stock guide's encoding; the everything-ticked file is unchanged (no guide); the Paths view skips the guide
-  const stockRow = () => [...app.document.querySelectorAll('#prepare-ops .ops-row')].find((r) => r.dataset.id === idOf('stock'));
-  app.press(stockRow().querySelector('.ops-pick')); app.press(stockRow().querySelector('.ops-del')); // TASK S2: the row selected, then its X
+  rowMenuAction(app, idOf('stock'), 'ops-del'); // TASK 1106: row context menu Delete
   eq(storeOps().map((o) => o.type), ['pocket', 'interior', 'exterior'], '6: the Stock binned: no Stock');
   const fullNs = shaperSvgOf(st, planEntries());
   eq(exportFileOf(st).svg, fullNs, '6: everything ticked: the plain whole-plan file (no frame guide)');

@@ -20,7 +20,7 @@ import { launchBrowser, sleep } from './helpers/cdp-browser.js';
 import { touchGestures } from './helpers/touch-gestures.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 import { blockRemote } from './helpers/block-remote.js';
-import { typeLive } from './helpers/prepare-open-live.js';
+import { typeLive, rowMenuActionLive } from './helpers/prepare-open-live.js';
 import * as M from './helpers/stl-mesh.js';
 import { ONE_OPEN_QUERY } from '../apps/shaper/src/disclosure.js'; // THE phone of the one-open rule (upright or turned)
 
@@ -111,8 +111,7 @@ const openOperation = async (tag, onPhone = true) => {
     if (!(await panels()).opsOpen) { await clickEl('#prepare-ops .ops-head'); await sleep(250); }
     if (onPhone) await checkState(`${tag} sheet opened`, { ops: true, stl: false, card: false }); // a phone: opening the sheet folded the Mesh card
     const id = await evalJs(`import('/apps/shaper/src/operations-store.js').then((m) => m.storeOps().find((o) => o.type === 'roughing').id)`);
-    await clickEl(`#prepare-ops .ops-row[data-id="${id}"] .ops-pick`);
-    await clickEl(`#prepare-ops .ops-row[data-id="${id}"] .ops-edit`);
+    await rowMenuActionLive(t, id, 'ops-edit'); // TASK 1106: row context menu Edit
   }
   await waitFor(`!document.querySelector('#prepare-panel .cut-card').hidden && !document.querySelector('#prepare-panel .cut-actions').hidden`, `${tag}: the operation's card`);
   await sleep(300);
@@ -130,14 +129,16 @@ const phone = async (w, h) => {
   if (land) { await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile: true, screenOrientation: { type: 'landscapePrimary', angle: 90 } }); await sleep(800); }
   assert.ok(await evalJs(`matchMedia(${JSON.stringify(ONE_OPEN_QUERY)}).matches && document.getElementById('view-prepare').dataset.foldOne === 'on'`), `${tag}: a phone: the one-open rule is in force`);
   await openOperation(tag);
-  // the card opened: the sheet folded to its bar, the Mesh card to its header
-  await checkState(`${tag} card open`, { ops: false, stl: false, card: true });
+  // the card opened: TASK 1106 hides the Operations list (header bar included) while an op is open; the Mesh card folded to its header
+  const pOpen = await checkState(`${tag} card open`, { ops: false, stl: false, card: true });
+  assert.strictEqual(pOpen.ops, null, `${tag}: TASK 1106: Operations list is hidden while op card is open`);
   // A: its bit list (TASK 1100, BUG-901: also on the phone turned, 844 x 390, where TASK 1098 gave the card's rows room: the list, taller than the room below its row,
   // moved up to the column's top and covered the folded Operations bar beside it)
   await bitList(tag);
-  // B: the Mesh card opened: the card folds to its title (the sheet stays folded)
+  // B: the Mesh card opened: the card folds to its title (Operations list stays hidden while the op is open)
   await clickEl('#prepare-panel .stl-head');
   const pB = await checkState(`${tag} B mesh open`, { ops: false, stl: true, card: false });
+  assert.strictEqual(pB.ops, null, `${tag} B: TASK 1106: Operations list stays hidden while op is open`);
   assert.ok(pB.card, `${tag} B: the folded card still shows (its title)`);
   // the folded title is whole (inside its card, inside the view), and the Mesh card's rows stay inside it (it scrolls them when the column is short: the phone turned)
   const fit = await evalJs(`(() => { const R = (q) => { const r = document.querySelector(q).getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }; };
@@ -146,14 +147,17 @@ const phone = async (w, h) => {
   assert.ok(inside(fit.body, pB.stl), `${tag} B: the Mesh card's rows are inside it: ${JSON.stringify(fit.body)} in ${JSON.stringify(pB.stl)}`);
   assert.strictEqual(await evalJs(`document.querySelector('#prepare-panel .cut-op-title').textContent.startsWith('Roughing')`), true, `${tag} B: the folded card shows its title`);
   await shot(`after-${tag}-B-meshcard.png`);
-  // C: the sheet opened: the Mesh card and the card fold
-  await clickEl('#prepare-ops .ops-head');
-  await checkState(`${tag} C sheet open`, { ops: true, stl: false, card: false });
-  await shot(`after-${tag}-C-sheet.png`);
-  // D: the card's title tapped: the card opens, the sheet folds
+  // D: the card's title tapped: the card opens, the Mesh card folds
   await clickEl('#prepare-panel .cut-op-head');
   await checkState(`${tag} D card reopened`, { ops: false, stl: false, card: true });
   await clickEl('#prepare-panel .cut-cancel');
+  await waitFor(`document.querySelector('#prepare-panel .cut-card').hidden`, `${tag}: card closed`);
+  // C: after Cancel closes the op, the Operations sheet is back and opening it folds the Mesh card (TASK 1080 one-open rule)
+  await clickEl('#prepare-panel .stl-head');
+  await checkState(`${tag} C1 mesh open after cancel`, { ops: false, stl: true, card: false });
+  await clickEl('#prepare-ops .ops-head');
+  await checkState(`${tag} C sheet open`, { ops: true, stl: false, card: false });
+  await shot(`after-${tag}-C-sheet.png`);
 };
 // the bit list: fully on screen, above every panel (each row's centre is that row)
 const bitList = async (tag) => {
@@ -182,7 +186,7 @@ try {
   await navigate(`http://127.0.0.1:${port}/apps/shaper/index.html`, 15000); await waitForApp('design-canvas');
   for (const [w, h] of [[390, 844], [360, 780], [844, 390]]) await phone(w, h);
 
-  // DESKTOP 1280 x 800: unchanged: the three are open together; the card's title folds nothing
+  // DESKTOP 1280 x 800: Mesh card and operation card open together (card's title folds nothing); TASK 1106 hides Operations list while op is open and restores it on Cancel
   await resetBufferLive(cdp);
   touch = false;
   await send('Emulation.setTouchEmulationEnabled', { enabled: false });
@@ -192,11 +196,15 @@ try {
   await openStl();
   await openOperation('desktop', false);
   let p = await panels();
-  assert.deepStrictEqual({ ops: p.opsOpen, stl: p.stlOpen, card: p.cardOpen }, { ops: true, stl: true, card: true }, 'desktop: the sheet, the Mesh card and the card are open together');
+  assert.deepStrictEqual({ ops: p.ops, stl: p.stlOpen, card: p.cardOpen }, { ops: null, stl: true, card: true }, 'desktop: TASK 1106 hides Operations list while op is open; Mesh card and op card stay open together');
   await clickEl('#prepare-panel .cut-op-head');
   p = await panels();
-  assert.deepStrictEqual({ ops: p.opsOpen, stl: p.stlOpen, card: p.cardOpen }, { ops: true, stl: true, card: true }, 'desktop: the card\'s title folds nothing');
+  assert.deepStrictEqual({ ops: p.ops, stl: p.stlOpen, card: p.cardOpen }, { ops: null, stl: true, card: true }, 'desktop: the card\'s title folds nothing');
   await shot('after-desktop.png');
+  await clickEl('#prepare-panel .cut-cancel');
+  await waitFor(`document.querySelector('#prepare-panel .cut-card').hidden`, 'desktop: card closed');
+  p = await panels();
+  assert.deepStrictEqual({ opsOpen: p.opsOpen, stl: p.stlOpen, card: p.cardOpen }, { opsOpen: true, stl: true, card: false }, 'desktop: Cancel brings the Operations list back open');
   assert.deepStrictEqual(problems, [], 'no console error / page exception');
   console.log(`prepare-phone-fold-1080-live: ok (${net.blocked().length} non-local requests blocked)`);
 } finally {

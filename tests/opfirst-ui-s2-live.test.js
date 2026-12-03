@@ -19,7 +19,7 @@ import { launchBrowser, sleep } from './helpers/cdp-browser.js';
 import { touchGestures } from './helpers/touch-gestures.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 import { probe, tipProblems } from './helpers/tooltip-live.js';
-import { okLive, openOpLive, typeLive } from './helpers/prepare-open-live.js';
+import { okLive, openOpLive, typeLive, rowMenuActionLive } from './helpers/prepare-open-live.js';
 
 const EVIDENCE_DIR = process.env.EVIDENCE_DIR || path.resolve('.evidence/S2');
 fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
@@ -81,7 +81,7 @@ try {
     }
     assert.fail('could not open the ' + mode + ' stage');
   };
-  const listOpen = async (open) => { if (phone && await evalJs(`document.querySelector('#prepare-ops .ops-body').hidden`) === open) { await clickEl('#prepare-ops .ops-head'); await sleep(300); } };
+  const listOpen = async (open) => { if (phone && await evalJs(`!document.getElementById('prepare-ops').hidden && document.querySelector('#prepare-ops .ops-body').hidden === ${open}`)) { await clickEl('#prepare-ops .ops-head'); await sleep(300); } };
   const t = { get phone() { return phone; }, evalJs, send, waitFor, clickEl, clickWorld };
   const draw = () => evalJs(`import('/tests/helpers/plan-v2.js').then((C) => {
     const st = window.__designController.state;
@@ -109,7 +109,17 @@ try {
   const tab = async (id) => { if (!await evalJs(`document.querySelector('.cut-tab[data-tab="${id}"]').classList.contains('is-active')`)) await clickEl(`.cut-tab[data-tab="${id}"]`); };
   // THE 805 LAYOUT PROBE: the boxes OUTSIDE the card (the canvas, the Operations list's bar, the footer's Undo / Redo, the header / drawer handle)
   const outside = () => evalJs(`(() => { const out = {}; for (const sel of ['#prepare-canvas', '#prepare-ops .ops-head', '#btn-undo', '#btn-redo', '.sk-header', '.sk-sidebar-chevron']) { const e = document.querySelector(sel); if (!e) continue; const b = e.getBoundingClientRect(); out[sel] = [b.left, b.top, b.width, b.height].map((n) => Math.round(n * 100) / 100).join(','); } return out; })()`);
-  const sameOutside = async (ref, what) => { const now = await outside(); assert.deepStrictEqual(now, ref, `${what}: NOTHING outside the card moved (0 px)`); };
+  const sameOutside = async (ref, what, { opsHidden = false } = {}) => {
+    const now = await outside();
+    if (opsHidden) {
+      assert.strictEqual(await evalJs(`document.getElementById('prepare-ops').hidden`), true, `${what}: TASK 1106: Operations list hidden while op is open`);
+      const { ['#prepare-ops .ops-head']: _a, ...nowRest } = now;
+      const { ['#prepare-ops .ops-head']: _b, ...refRest } = ref;
+      assert.deepStrictEqual(nowRest, refRest, `${what}: NOTHING outside the card moved (0 px)`);
+      return;
+    }
+    assert.deepStrictEqual(now, ref, `${what}: NOTHING outside the card moved (0 px)`);
+  };
 
   const phase = async (label) => {
     const D = phone ? 'phone' : 'desktop';
@@ -133,7 +143,7 @@ try {
     const s0 = await store(), h0 = await hist();
     await pickType('pocket');
     assert.deepStrictEqual([await cardState(), await head(), await shapes()], ['open', 'Pocket 1 · 1 shape', ['Rectangle 40 × 40 mm']], label + ': a NEW Pocket, OPEN: its header, its Shapes');
-    await sameOutside(ref, label + ': the operation card opens');
+    await sameOutside(ref, label + ': the operation card opens', { opsHidden: true });
     await clickEl('#prepare-panel .cut-cancel');
     assert.deepStrictEqual([await store(), await hist(), await cardState()], [s0, h0, 'hidden'], label + ': Cancel: nothing created, nothing in the undo stack, the card closes');
     await sameOutside(ref, label + ': the card closes');
@@ -186,22 +196,20 @@ try {
     assert.ok(r2.every((r) => r.acts.length === 0), label + ': (a shape click selects no row: no row actions)');
     await shot(`${D}-5-two-rows-highlighted.png`, '#prepare-ops', 2);
 
-    // the list: the selected row alone shows Edit, Duplicate, X; another row tap moves them; the heights never change
+    // the list: TASK 1106: no inline Edit / Duplicate / Delete buttons on any row; row heights never change; Edit & Duplicate live in the context menu
     const h1 = (await rows()).map((r) => r.h);
     await clickEl(`#prepare-ops .ops-row[data-id="${pocketId}"] .ops-pick`);
     const r3 = await rows();
-    assert.deepStrictEqual(r3.map((r) => [r.id, r.acts]), r3.map((r) => [r.id, r.id === pocketId ? ['ops-edit', 'ops-dup', 'ops-del'] : []]), label + ': only the selected row shows Edit, Duplicate, X (in that order)');
+    assert.deepStrictEqual(r3.map((r) => [r.id, r.acts]), r3.map((r) => [r.id, []]), label + ': TASK 1106: no inline row actions on selected row');
     assert.deepStrictEqual(r3.map((r) => r.h), h1, label + ': the row heights are unchanged (0 px)');
-    if (phone) assert.ok(r3.find((r) => r.id === pocketId).actBox.every(([w, h]) => w >= 44 && h >= 44), label + ': 44 px action targets on a phone: ' + JSON.stringify(r3.find((r) => r.id === pocketId).actBox));
     await shot(`${D}-6-row-actions.png`, '#prepare-ops', 2);
     await clickEl(`#prepare-ops .ops-row[data-id="${roughId}"] .ops-pick`);
     const r4 = await rows();
-    assert.deepStrictEqual(r4.filter((r) => r.acts.length).map((r) => r.id), [roughId], label + ': a tap on another row moves them');
+    assert.deepStrictEqual(r4.filter((r) => r.acts.length).map((r) => r.id), [], label + ': TASK 1106: tapping another row keeps 0 inline actions');
     assert.deepStrictEqual(r4.map((r) => r.h), h1, label + ': the row heights still unchanged');
-    // Edit + a change + Cancel; Duplicate + Cancel
+    // Edit + a change + Cancel; Duplicate + Cancel (via row context menu)
     const s5 = await store(), h5 = await hist();
-    await clickEl(`#prepare-ops .ops-row[data-id="${pocketId}"] .ops-pick`); await clickEl(`#prepare-ops .ops-row[data-id="${pocketId}"] .ops-edit`);
-    await listOpen(false);
+    await rowMenuActionLive(t, pocketId, 'ops-edit');
     assert.strictEqual(await cardState(), 'open', label + ': Edit opens it');
     await typeField('.cut-depth', '9');
     const tpF = probe(t), ptF = await tpF.show('#prepare-panel .cut-row[data-param="cutDepth"] .cut-field-label'), tipF = await tpF.tip();
@@ -216,8 +224,7 @@ try {
     await clickEl('#prepare-panel .cut-cancel');
     assert.deepStrictEqual([await store(), await hist()], [s5, h5], label + ': Cancel: as it was, nothing in the undo stack');
     await listOpen(true);
-    await clickEl(`#prepare-ops .ops-row[data-id="${pocketId}"] .ops-pick`); await clickEl(`#prepare-ops .ops-row[data-id="${pocketId}"] .ops-dup`);
-    await listOpen(false);
+    await rowMenuActionLive(t, pocketId, 'ops-dup');
     assert.ok((await ops()).length === 4 && await cardState() === 'open', label + ': Duplicate: the copy, open');
     await clickEl('#prepare-panel .cut-cancel');
     assert.deepStrictEqual([await store(), await hist()], [s5, h5], label + ': Duplicate + Cancel: no copy, nothing in the undo stack');

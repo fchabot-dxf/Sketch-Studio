@@ -3,29 +3,25 @@
 // of operations with the same bit). Per row: a drag grip, the number, the operation (type · depth(s) in the doc unit, its regions and steps / tabs), and
 // TASK 745 a delete bin. A tap on the operation selects its regions on the canvas (onPick(op)). The header folds the list (open by default on a wide screen,
 // folded on a phone: the one layout rule below).
-// REORDER (TASK 745, owner turns 2171-2173: no arrow buttons; "on phone it's hold and drag so no conflict with scroll"): onMove(keys) gets the whole new order.
-//  * Mouse / pen: a drag on the GRIP starts at once (pointer capture on the grip).
-//  * Touch: PRESS-AND-HOLD anywhere on the row (not the bin) for HOLD_MS, then drag: a touch that moves more than SCROLL_SLOP_PX before the hold is a normal
-//    scroll of the list (native scrolling: nothing on the list has touch-action none); after the hold the row LIFTS (.ops-lifted, a light haptic through
-//    navigator.vibrate where the browser has it) and follows the finger (the touchmoves are then cancelled so the list does not scroll); release drops it. A
-//    hold released without a move reorders nothing, and it never also fires the row's tap (the click that follows is swallowed).
-//  * Keyboard: the grip is focusable; ArrowUp / ArrowDown on it move the row (the grip keeps the focus).
-// DELETE (owner turn 2174): the bin calls onDelete(op) (TASK S2: the stage deletes the operation, ONE undo step; its shapes stay in their other operations).
-// TASK S2 (owner turns 2716-2719): a tap on a row SELECTS it (onPick: the stage selects its shapes; nothing opens); the SELECTED row (isSelected: the one tapped)
-// alone shows its actions, inside the row beside its text: Edit (onEdit: opens the operation), Duplicate (onDuplicate: its copy, opened) and the X (onDelete); a
-// double-click on a row opens it too. The rows of the operations the selected shapes are in are highlighted (isPicked: the selected row style); reveal() scrolls the
-// first of them into view while the list is open (never opening anything). A row's text is one line each (its full words are its tooltip), so the actions
-// appearing never change its height.
+// REORDER (TASK 745, owner turns 2171-2173: no arrow buttons; TASK 1106: the ⋮⋮ grip drags at once on mouse, pen AND touch, matching Design's handle-grabs-at-once
+// rule in input-manager.js, while the row body keeps native scrolling and touch-and-hold opens the shared context menu via #ui/long-press.js): onMove(keys) gets the
+// whole new order.
+//  * Mouse / pen / touch on the GRIP (.ops-grip, 44 px on phone, touch-action: none): lifts at once (.ops-lifted + haptic on touch) and drags to reorder; release drops it.
+//  * Touch on the row body (.ops-pick): quick swipe = native scroll (no touch-action: none); tap = select (onPick); hold still (LONG_PRESS_MS, #ui/long-press.js) = context menu.
+//  * Keyboard: the grip is focusable (ArrowUp / ArrowDown move the row); ContextMenu / Shift+F10 on a focused row open its context menu.
+// ROW ACTIONS (TASK 1106): Edit, Duplicate and Delete live in the ONE shared context menu (#ui/context-menu.js showContextMenu: right click on desktop, touch-and-hold
+// on a phone, ContextMenu / Shift+F10 on keyboard); no inline Edit / Duplicate / Delete buttons remain in a row. (In Fusion mode only, the Fusion-specific Select in
+// Fusion button stays on the selected row.) Double-click on a row still opens Edit.
 // TICKS (TASK 798, owner turns 2515-2537): every row has a checkbox (op.on: ticked = shown in Prepare, the 3D Review, Paths / 2D and in the exported SVG; unticked =
 // left out, its settings kept: the row stays, dimmed, and its tap still opens its card). Each tool heading has one too: ticked when all its operations are,
 // mixed (indeterminate) when some, empty when none; a tap ticks them all, or unticks them all when all were ticked. onTick(ids, on) gets the operation ids. The
 // Stock's box is ticked and disabled (op.tickable false: the board is in every file, the guide each export is placed by).
-// ONE tap of a box never starts a drag or picks the row (the box is its own control, like the bin).
+// ONE tap of a box never starts a drag or picks the row (the box is its own control).
 import { mountDisclosure, CARET_SVG } from './disclosure.js'; // TASK 757: the fold (open on a wide screen, folded on a phone)
 import { bindHint } from './hint.js';
-const DRAG_START_PX = 4;    // a grip press (mouse / pen) that moves less than this is not a drag
-export const HOLD_MS = 350; // a touch held this long without moving lifts the row
-const SCROLL_SLOP_PX = 8;   // a touch that moves more than this before the hold is a scroll
+import { showContextMenu } from '#ui/context-menu.js'; // TASK 1106: the ONE shared context menu
+import { createLongPress } from '#ui/long-press.js';   // TASK 1106: the ONE touch-and-hold detector
+const DRAG_START_PX = 4;    // a grip press that moves less than this is not a drag
 const GRIP_SVG = '<svg width="10" height="16" viewBox="0 0 10 16" aria-hidden="true"><g fill="currentColor"><circle cx="3" cy="3" r="1.4"/><circle cx="7" cy="3" r="1.4"/><circle cx="3" cy="8" r="1.4"/><circle cx="7" cy="8" r="1.4"/><circle cx="3" cy="13" r="1.4"/><circle cx="7" cy="13" r="1.4"/></g></svg>';
 // TASK S3 addition (owner turns 3046-3047, Fusion style): the OUT-OF-DATE mark of a row (op.outOfDate: its inputs changed since its paths were made): a warning-style
 // triangle with an exclamation mark, declared once; its tooltip is the table's (param-hints.js opOutOfDate)
@@ -34,11 +30,14 @@ export const OUT_OF_DATE_SVG = '<svg width="14" height="14" viewBox="0 0 14 14" 
 // blue dot, declared once; its tooltip is the table's (param-hints.js bitChanged: the card's words)
 export const BIT_CHANGED_SVG = '<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M4 1.5h3v4M4 1.5v4M3.2 5.5h4.6v7l-2.3 1-2.3-1zM3.4 8l4.2-1.4M3.4 10.6l4.2-1.4" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/><circle cx="11" cy="3.5" r="2.4" fill="#4c9aff"/></svg>';
 const FUSION_SEL_SVG = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2.5 5V2.5H5M11 2.5h2.5V5M13.5 11v2.5H11M5 13.5H2.5V11" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M6.2 5.2l5 4.2-2.4.5.9 2.3-1.2.5-.9-2.3-1.4 1.6z" fill="currentColor"/></svg>';
-const ACTIONS = [ // TASK S2: the selected row's actions, in this order (their label = aria-label and tooltip)
+// TASK 1106: Edit, Duplicate, Delete live in the shared context menu (no inline buttons in web mode); Fusion-only Select in Fusion stays on the selected Fusion row
+const ROW_MENU = [
+  { id: 'ops-edit', label: 'Edit', call: 'onEdit' },
+  { id: 'ops-dup', label: 'Duplicate', call: 'onDuplicate' },
+  { id: 'ops-del', label: 'Delete', call: 'onDelete' },
+];
+const ACTIONS = [
   { cls: 'ops-fusion-sel', svg: FUSION_SEL_SVG, words: (w) => `Select in Fusion for ${w}`, call: 'onSelectInFusion', show: true },
-  { cls: 'ops-edit', glyph: '\u270E', words: (w) => `Edit ${w}`, call: 'onEdit' },
-  { cls: 'ops-dup', glyph: '\u29C9', words: (w) => `Duplicate ${w}`, call: 'onDuplicate' },
-  { cls: 'ops-del', glyph: '\u2715', words: (w) => `Delete ${w} (its shapes stay in their other operations)`, call: 'onDelete' },
 ];
 
 /**
@@ -87,8 +86,24 @@ export function createOpList(hostEl, { getOps, onMove, onPick, isPicked = () => 
   };
 
   // a drag: the row under the pointer is where it goes (above its middle: before it); the gap shows while dragging
-  let drag = null;           // { from, y0, x0, pointerId, touch, lifted, moved, timer, row }
-  let swallowClick = false;  // a lifted touch's release must not also tap the row
+  let drag = null;           // { from, y0, x0, pointerId, touch, lifted, moved, row }
+  let swallowClick = false;  // a lifted grip's or fired hold's release must not also tap the row
+  let holdOp = null, holdPick = null, activeTouchRow = false, lastTouchRowAt = 0;
+  const openMenu = (op, x, y, touch, returnFocusTo) => showContextMenu({
+    x, y, touch, returnFocusTo,
+    items: ROW_MENU.map((m) => ({ id: m.id, label: m.label, onSelect: () => calls[m.call](op) })),
+  });
+  // TASK 1106: the ONE touch-and-hold detector (#ui/long-press.js): holding still on a row opens its context menu; moving > LONG_PRESS_SLOP disarms it for native scroll
+  const hold = createLongPress({
+    onFire: (x, y) => {
+      const op = holdOp, ret = holdPick;
+      holdOp = null; holdPick = null;
+      if (!op) return;
+      swallowClick = true; setTimeout(() => { swallowClick = false; }, 600);
+      openMenu(op, x, y, true, ret);
+    },
+  });
+  const cancelHold = () => { hold.cancel(); holdOp = null; holdPick = null; };
   const rowEls = () => [...body.querySelectorAll('.ops-row')];
   const dropIndex = (y) => {
     const rows = rowEls();
@@ -98,40 +113,45 @@ export function createOpList(hostEl, { getOps, onMove, onPick, isPicked = () => 
   };
   const showDrop = (at) => rowEls().forEach((r, i) => { r.classList.toggle('ops-drop-before', i === at && at !== drag.from && at !== drag.from + 1); r.classList.toggle('ops-drop-after', at === rowEls().length && i === at - 1 && at !== drag.from + 1); });
   const clearMarks = () => { for (const r of rowEls()) r.classList.remove('ops-dragging', 'ops-lifted', 'ops-drop-before', 'ops-drop-after'); };
-  const endDrag = () => { if (drag && drag.timer) clearTimeout(drag.timer); drag = null; clearMarks(); };
+  const endDrag = () => { drag = null; clearMarks(); };
 
-  function onDown(e, i, row) {
+  function onDown(e, i, op, row, pick) {
+    swallowClick = false;
     if (drag || (e.button != null && e.button !== 0)) return;
-    if (e.target.closest && e.target.closest('.ops-act, .ops-tick')) return; // the actions (TASK S2) and (TASK 798) the checkbox are controls of their own
+    if (e.target.closest && e.target.closest('.ops-act, .ops-tick')) return; // the Fusion action and (TASK 798) the checkbox are controls of their own
     const touch = e.pointerType === 'touch';
-    if (!touch) {
-      if (!(e.target.closest && e.target.closest('.ops-grip'))) return; // a mouse / pen drags by the grip only (a click on the row picks it)
+    if (touch) { activeTouchRow = true; lastTouchRowAt = Date.now(); }
+    const grip = e.target.closest && e.target.closest('.ops-grip');
+    if (grip) { // TASK 1106: the ⋮⋮ grip lifts at once on mouse, pen AND touch (matches Design's handle-grabs-at-once rule; row body keeps scroll + hold menu)
+      cancelHold();
       e.preventDefault();
-      const grip = row.querySelector('.ops-grip');
-      if (grip.setPointerCapture) grip.setPointerCapture(e.pointerId);
-      drag = { from: i, y0: e.clientY, x0: e.clientX, pointerId: e.pointerId, touch: false, lifted: true, moved: false, row };
+      if (!touch && grip.setPointerCapture) grip.setPointerCapture(e.pointerId);
+      drag = { from: i, y0: e.clientY, x0: e.clientX, pointerId: e.pointerId, touch, lifted: true, moved: false, row };
+      if (touch) {
+        row.classList.add('ops-lifted');
+        if (win.navigator && typeof win.navigator.vibrate === 'function') win.navigator.vibrate(12); // a light haptic where the browser has one
+      }
       return;
     }
-    drag = { from: i, y0: e.clientY, x0: e.clientX, pointerId: e.pointerId, touch: true, lifted: false, moved: false, row, timer: null };
-    drag.timer = setTimeout(() => {
-      if (!drag || drag.pointerId !== e.pointerId) return;
-      drag.lifted = true; drag.timer = null;
-      row.classList.add('ops-lifted');
-      if (win.navigator && typeof win.navigator.vibrate === 'function') win.navigator.vibrate(12); // a light haptic where the browser has one
-    }, HOLD_MS);
+    if (!touch) return; // mouse / pen: a click on the row picks it, right click opens the context menu
+    holdOp = op; holdPick = pick;
+    hold.start(e);
   }
   function onMoveEv(e) {
-    if (!drag || e.pointerId !== drag.pointerId) return;
-    if (!drag.lifted) { // a touch before the hold: moving is a scroll
-      if (Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) > SCROLL_SLOP_PX) endDrag();
-      return;
+    if (e.pointerType === 'touch' && hold.pending) {
+      if (!hold.move(e)) { holdOp = null; holdPick = null; } // left slop circle: cancel hold so native scroll takes over
     }
+    if (!drag || e.pointerId !== drag.pointerId) return;
     if (!drag.moved && Math.abs(e.clientY - drag.y0) < DRAG_START_PX) return;
     drag.moved = true;
     drag.row.classList.add('ops-dragging');
     showDrop(dropIndex(e.clientY));
   }
   function onUp(e) {
+    if (e.pointerType === 'touch') {
+      activeTouchRow = false; lastTouchRowAt = Date.now();
+      if (hold.pointerId === e.pointerId) cancelHold();
+    }
     if (!drag || e.pointerId !== drag.pointerId) return;
     const d = drag;
     endDrag();
@@ -140,9 +160,8 @@ export function createOpList(hostEl, { getOps, onMove, onPick, isPicked = () => 
     const at = dropIndex(e.clientY);
     move(d.from, at > d.from ? at - 1 : at);
   }
-  // after the hold the finger drags the row, not the list: its touchmoves are cancelled (non-passive), so the browser does not take the gesture for a scroll
+  // while dragging a grip on touch, cancel touchmoves (non-passive) so the browser does not scroll the list
   body.addEventListener('touchmove', (e) => { if (drag && drag.touch && drag.lifted && e.cancelable) e.preventDefault(); }, { passive: false });
-  body.addEventListener('contextmenu', (e) => { if (drag && drag.touch) e.preventDefault(); }); // a held touch is a lift, not a menu
   hostEl.addEventListener('click', (e) => { if (swallowClick) { swallowClick = false; e.stopPropagation(); e.preventDefault(); } }, true);
   win.addEventListener('pointermove', onMoveEv);
   win.addEventListener('pointerup', onUp);
@@ -162,6 +181,7 @@ export function createOpList(hostEl, { getOps, onMove, onPick, isPicked = () => 
 
   function refresh() {
     endDrag();
+    cancelHold();
     ops = getOps();
     head.querySelector('.ops-count').textContent = String(ops.length);
     const out = [];
@@ -236,7 +256,19 @@ export function createOpList(hostEl, { getOps, onMove, onPick, isPicked = () => 
         b.addEventListener('click', () => calls[a.call](op));
         return b;
       }) : [];
-      row.addEventListener('pointerdown', (e) => onDown(e, i, row));
+      row.addEventListener('pointerdown', (e) => onDown(e, i, op, row, pick));
+      row.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        if (e.pointerType === 'touch' || activeTouchRow || hold.pending || hold.fired || Date.now() - lastTouchRowAt < 700) return;
+        openMenu(op, e.clientX, e.clientY, false, pick);
+      });
+      row.addEventListener('keydown', (e) => {
+        if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) {
+          e.preventDefault();
+          const r = row.getBoundingClientRect();
+          openMenu(op, Math.round(r.left + 24), Math.round(r.bottom), false, e.target);
+        }
+      });
       const tick = tickBox(op.on !== false, false, op.tickable === false,
         op.tickable === false ? 'The Stock is always exported: every file is placed by it' : op.on === false ? `Tick ${what}: show and export it` : `Untick ${what}: leave it out of the views and the file`);
       tick.querySelector('input').addEventListener('change', (e) => onTick([op.id], e.target.checked));
@@ -248,7 +280,7 @@ export function createOpList(hostEl, { getOps, onMove, onPick, isPicked = () => 
 
   /** TASK S2 (owner turn 2718): the first highlighted row in view, while the list is open (a folded list, e.g. the phone's closed sheet: nothing). */
   function reveal() {
-    if (!fold.open) return;
+    if (hostEl.hidden || !fold.open) return;
     const row = body.querySelector('.ops-row.is-picked');
     if (!row) return;
     const r = row.getBoundingClientRect(), b = body.getBoundingClientRect();

@@ -165,8 +165,7 @@ async function run({ width, height, tag }) {
 
     // Convert Body1's op to an Inside ('interior') cut. TASK 1105: an operation's type is never changed (the card has no type menu): the Outside is deleted (its list
     // row's X), its shape selected again, the toolbar's Inside makes the new operation, OK (tests/helpers/prepare-open-live.js typeLive)
-    await click(`#prepare-ops .ops-row[data-id="${bodyOpInitial.id}"] .ops-pick`);
-    await click(`#prepare-ops .ops-row[data-id="${bodyOpInitial.id}"] .ops-edit`);
+    await rowMenuActionLive({ evalJs, waitFor, clickEl: click }, bodyOpInitial.id, 'ops-edit');
     await waitFor(`!document.querySelector('#prepare-panel .cut-actions').hidden`, 'cut card open for Body1 op');
     await typeLive({ evalJs, waitFor, clickEl: click }, 'interior');
     await waitFor(`!!window.__prepareView.activeOp() && window.__prepareView.activeOp().type === 'interior'`, 'the new Inside open');
@@ -186,8 +185,7 @@ async function run({ width, height, tag }) {
     assert.ok(onlineOp && topFaceOp, `[${label}] Online and Top Face ops present`);
 
     // Candidate action (2): Edit Inside op's cut card settings (depth -> 12 mm) and confirm OK
-    await click(`#prepare-ops .ops-row[data-id="${insideOp.id}"] .ops-pick`);
-    await click(`#prepare-ops .ops-row[data-id="${insideOp.id}"] .ops-edit`);
+    await rowMenuActionLive({ evalJs, waitFor, clickEl: click }, insideOp.id, 'ops-edit');
     await waitFor(`!!document.querySelector('#prepare-panel .cut-depth')`, 'Inside cutDepth field ready');
     await evalJs(`(() => { const inp = document.querySelector('#prepare-panel .cut-depth'); inp.value = '12'; inp.dispatchEvent(new Event('change', { bubbles: true })); })()`);
     await click('#prepare-panel .cut-ok');

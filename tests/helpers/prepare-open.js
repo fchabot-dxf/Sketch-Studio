@@ -28,13 +28,23 @@ export function editStep(app, change) {
   if (now && (now !== id || app.state.history.length > h)) { app.prepare.ok(); app.prepare.edit(now); }
 }
 
+/** TASK 1106: open an Operations list row's context menu and press one of its items ('ops-edit' | 'ops-dup' | 'ops-del'). */
+export function rowMenuAction(app, opId, actionId) {
+  const doc = app.document, row = doc.querySelector(`#prepare-ops .ops-row[data-id="${opId}"]`);
+  if (!row) throw new Error(`#prepare-ops .ops-row[data-id="${opId}"] not found`);
+  row.dispatchEvent(new app.window.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 50, clientY: 50, button: 2 }));
+  const item = doc.querySelector(`.sk-context-menu [data-id="${actionId}"]`);
+  if (!item) throw new Error(`.sk-context-menu [data-id="${actionId}"] not found`);
+  app.press(item);
+}
+
 export function remakeAs(app, type) {
   const doc = app.document, pv = app.prepare.view(), op = pv ? pv.activeOp() : null;
   const press = (sel) => { const e = doc.querySelector(sel); if (!e) throw new Error(sel + ' not found'); app.press(e); };
   if (op) {
     const keys = op.geometry.map((r) => r.key);
     press('.cut-cancel');
-    if (doc.querySelector(`#prepare-ops .ops-row[data-id="${op.id}"]`)) { press(`#prepare-ops .ops-row[data-id="${op.id}"] .ops-pick`); press(`#prepare-ops .ops-row[data-id="${op.id}"] .ops-del`); }
+    if (doc.querySelector(`#prepare-ops .ops-row[data-id="${op.id}"]`)) rowMenuAction(app, op.id, 'ops-del');
     pv.setSelection(keys.map((k) => { const i = k.indexOf(':'); return { kind: k.slice(0, i), id: k.slice(i + 1) }; }));
   }
   press(`#op-type-${type}`);

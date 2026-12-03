@@ -24,16 +24,21 @@ export async function previewLive(t, what = 'the preview') {
   await t.waitFor(`document.querySelector('#prepare-panel .cut-preview').dataset.state === 'fresh'`, `${what} drawn (TASK 817: generated in the background)`, 120000);
 }
 
-export async function openOpLive(t, opId) {
+/** TASK 1106: open an Operations list row's context menu and click one of its items ('ops-edit' | 'ops-dup' | 'ops-del'). Returns whether the list was folded before. */
+export async function rowMenuActionLive(t, opId, actionId) {
   const folded = await t.evalJs(`document.querySelector('#prepare-ops .ops-body').hidden`); // the list folded (the phone's closed sheet): opened for the row
   if (folded) { await t.clickEl('#prepare-ops .ops-head'); await sleep(250); }
   await t.waitFor(`!!document.querySelector('#prepare-ops .ops-row[data-id="${opId}"]')`, `the list row of ${opId} (listed: ` + JSON.stringify(await t.evalJs(`[...document.querySelectorAll('#prepare-ops .ops-row')].map((r) => r.dataset.id + ' ' + r.textContent)`)) + ')');
-  await t.clickEl(`#prepare-ops .ops-row[data-id="${opId}"] .ops-pick`);
-  await t.clickEl(`#prepare-ops .ops-row[data-id="${opId}"] .ops-edit`);
+  await t.evalJs(`(() => { const r = document.querySelector('#prepare-ops .ops-row[data-id="${opId}"]'); r.scrollIntoView({ block: 'nearest' }); const b = r.getBoundingClientRect();
+    r.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: Math.round(b.left + b.width / 2), clientY: Math.round(b.top + b.height / 2), button: 2 })); })()`);
+  await t.waitFor(`!!document.querySelector('.sk-context-menu [data-id="${actionId}"]')`, `row menu item ${actionId} for ${opId}`);
+  await t.clickEl(`.sk-context-menu [data-id="${actionId}"]`);
+  return folded;
+}
+
+export async function openOpLive(t, opId) {
+  await rowMenuActionLive(t, opId, 'ops-edit');
   await t.waitFor(`(() => { const a = document.querySelector('#prepare-panel .cut-actions'); return a && !a.hidden && window.__prepareView.activeOp() && window.__prepareView.activeOp().id === ${JSON.stringify(opId)}; })()`, `operation ${opId} open`);
-  // folded again when it is still open and its bar is free (TASK 1080: on a phone the card opening has folded it already)
-  const free = folded && !(await t.evalJs(`document.querySelector('#prepare-ops .ops-body').hidden`)) && await t.evalJs(`(() => { const e = document.querySelector('#prepare-ops .ops-head'), r = e.getBoundingClientRect(), h = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!h && e.contains(h); })()`);
-  if (free) { await t.clickEl('#prepare-ops .ops-head'); await sleep(250); }
 }
 
 export async function clickOpenLive(t, click) {
@@ -56,10 +61,7 @@ export async function typeLive(t, id) {
   if (open) {
     await t.clickEl('#prepare-panel .cut-cancel'); await sleep(200);
     if (await t.evalJs(`!!document.querySelector('#prepare-ops .ops-row[data-id="${open.id}"]')`)) {
-      const folded = await t.evalJs(`document.querySelector('#prepare-ops .ops-body').hidden`);
-      if (folded) { await t.clickEl('#prepare-ops .ops-head'); await sleep(250); }
-      await t.clickEl(`#prepare-ops .ops-row[data-id="${open.id}"] .ops-pick`);
-      await t.clickEl(`#prepare-ops .ops-row[data-id="${open.id}"] .ops-del`);
+      const folded = await rowMenuActionLive(t, open.id, 'ops-del');
       await t.waitFor(`!document.querySelector('#prepare-ops .ops-row[data-id="${open.id}"]')`, `operation ${open.id} deleted`);
       if (folded && !(await t.evalJs(`document.querySelector('#prepare-ops .ops-body').hidden`))) { await t.clickEl('#prepare-ops .ops-head'); await sleep(250); }
     }

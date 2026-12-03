@@ -26,7 +26,7 @@ import { planEntries, keyOf, planReliefItems } from '../apps/shaper/src/cut-plan
 import { exportEncoding } from '../apps/shaper/src/shaper.js';
 import { shaperSvgOf } from '../apps/shaper/src/export-payload.js';
 import { V2_PLAN, storedRecords } from './helpers/plan-v2.js'; // TASK S1: the test's v2 document of the plan, loaded through applyShaperDoc
-import { clickOpen, editStep, remakeAs } from './helpers/prepare-open.js'; // TASK S2: an operation is opened to edit it
+import { clickOpen, editStep, remakeAs, rowMenuAction } from './helpers/prepare-open.js'; // TASK S2 / 1106
 
 
 let checks = 0;
@@ -384,10 +384,8 @@ V2_PLAN.clear(); V2_PLAN.setOrder([]);
     h.pressEl(rows[0].querySelector('.ops-pick'));
     eq(app.prepare.view().selection.size, 2, 'the pockets\' operation is picked');
     const before = shaperSvgOf(st, planEntries()), elsBefore = elementsOf(before), plan0 = JSON.stringify([...V2_PLAN]), order0 = V2_PLAN.order();
-    const bin = app.document.querySelector(`#prepare-ops .ops-row[data-id="${rows[0].dataset.id}"] .ops-del`); // TASK S2: the selected row's X (its actions show on the selected row only)
-    eq([bin.textContent, bin.getAttribute('aria-label')], ['\u2715', 'Delete operation 1 (its shapes stay in their other operations)'], 'the selected row\'s X');
     const n0 = st.history.length;
-    h.pressEl(bin);
+    rowMenuAction(app, rows[0].dataset.id, 'ops-del'); // TASK 1106: row context menu Delete
     eq(st.history.length, n0 + 1, 'the delete is ONE undo step');
     eq([V2_PLAN.get(kA), V2_PLAN.get(kB), V2_PLAN.get(kI).cutType], [null, null, 'exterior'], 'both regions unassigned (TASK S1: they leave the operation, which goes), the other kept');
     eq(h.ops(), ['Outside · 12 mm | 1 region'], 'the list loses the operation');

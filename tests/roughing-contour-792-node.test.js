@@ -35,7 +35,7 @@ import { describeOperations, opKeyOf } from '../apps/shaper/src/operations.js';
 import { effectiveCutRecord } from '../apps/shaper/src/shaper.js';
 import { addOnRelief } from './relief-op-1078.js'; // TASK 1078: a relief part's Roughing added as the user does
 import { V2_PLAN, storedRecords, storedOpKeys, addContourV2 } from './helpers/plan-v2.js'; // TASK S1: the test's v2 document of the plan, loaded through applyShaperDoc
-import { clickOpen, editStep, remakeAs } from './helpers/prepare-open.js'; // TASK S2: an operation is opened to edit it
+import { clickOpen, editStep, remakeAs, rowMenuAction } from './helpers/prepare-open.js'; // TASK S2: an operation is opened to edit it
 import { cardTypeOf } from './helpers/card-type.js'; // TASK 1105: the card's title names the type (no cut type row)
 
 let checks = 0;
@@ -238,7 +238,7 @@ const harness = (app) => {
     const part = app.prepare.view().activeOp(), key = part.geometry[0].key;
     app.prepare.ok();
     if (on) { const i = key.indexOf(':'); app.prepare.view().setSelection([{ kind: key.slice(0, i), id: key.slice(i + 1) }]); pick('contour'); }
-    else { const c = membersOf(key).find((m) => m.op.type === 'contour').op, row = () => q(`#prepare-ops .ops-row[data-id="${c.id}"]`); app.press(row().querySelector('.ops-pick')); app.press(row().querySelector('.ops-del')); }
+    else { const c = membersOf(key).find((m) => m.op.type === 'contour').op; rowMenuAction(app, c.id, 'ops-del'); }
     app.prepare.ok(); app.prepare.edit(part.id);
   };
   const openContour = (key) => { app.prepare.ok(); app.prepare.edit(membersOf(key).find((m) => m.op.type === 'contour').op.id); }; // the Contour operation opened

@@ -20,7 +20,7 @@ import { storeOps, listOrder, reorderOps, membersOf } from '../apps/shaper/src/o
 import { captureShaperDoc, applyShaperDoc } from '../apps/shaper/src/shaper-doc.js';
 import { shaperSvgOf } from '../apps/shaper/src/export-payload.js';
 import { V2_PLAN } from './helpers/plan-v2.js';
-import { remakeAs } from './helpers/prepare-open.js'; // TASK 1105
+import { remakeAs, rowMenuAction } from './helpers/prepare-open.js'; // TASK 1105 / 1106
 
 let checks = 0;
 const eq = (a, b, m) => { assert.deepEqual(a, b, m); checks++; };
@@ -73,9 +73,7 @@ try {
   // 2. the bin deletes the operation; picked again, a shape starts from the defaults and is written last; the Stock move
   const opABC = storeOps()[0];
   app.prepare.opList.refresh();
-  const rowOf = (id) => [...app.document.querySelectorAll('#prepare-ops .ops-row')].find((r) => r.dataset.id === id);
-  app.press(rowOf(opABC.id).querySelector('.ops-pick')); // the row selected: its actions show
-  app.press(rowOf(opABC.id).querySelector('.ops-del'));
+  rowMenuAction(app, opABC.id, 'ops-del'); // TASK 1106: row context menu Delete
   eq([getPlanRecord(K.A), getPlanRecord(K.B), getPlanRecord(K.C), rows(st)], [null, null, null, []], '2: the bin deletes the operation: its shapes are in no operation');
   make(['B', 'C'], { cutType: 'pocket', cutDepth: 6 });
   make(['A'], { cutType: 'pocket' });

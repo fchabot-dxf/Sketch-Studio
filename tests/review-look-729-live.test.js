@@ -3,7 +3,7 @@
 // DESKTOP 1280 x 800
 //  1. the Export step opens on 3D with the Look card: Material = Plywood (the default), no colour swatches; the photos load;
 //  2. each look picked with REAL input (the Material select by keyboard, the swatches by click): Plywood, Solid colour (natural / red / blue),
-//     MDF, Walnut, Acrylic (clear / white / black): the face and wall materials carry the look (map / colour / transparent / opacity /
+//     MDF, Walnut, Aluminum (natural / black anodized / blue anodized): the face and wall materials carry the look (map / colour / transparent / opacity /
 //     roughness / metalness / edge glow == lookSpec), the SAME two materials, the SAME geometries and the same build (no rebuild), the same
 //     camera -> one screenshot per look; the downloaded SVG is byte-identical to the Plywood one every time; the 2D view is unchanged;
 //  3. a custom colour (the native colour input's value + its input event: a native picker dialog can't be driven) applies;
@@ -94,7 +94,7 @@ const checkMaterials = (s, why) => {
     const m = s[name], part = s.spec[name];
     const map = part.image ? 'image' : part.paint ? 'painted' : null;
     assert.strictEqual(m.map, map, `${why}: the ${name} map`);
-    assert.strictEqual(m.color, map ? 'ffffff' : s.spec.color.slice(1), `${why}: the ${name} colour`);
+    assert.strictEqual(m.color, map && s.spec.id !== 'aluminum' ? 'ffffff' : s.spec.color.slice(1), `${why}: the ${name} colour`); // aluminum: the picked colour tints its painted streaks
     assert.deepStrictEqual([m.transparent, m.opacity, m.roughness, m.metalness], [s.spec.transparent, s.spec.opacity, s.spec.roughness, s.spec.metalness], `${why}: the ${name} surface`);
     assert.strictEqual(m.emissive !== '000000', part.glow > 0, `${why}: the ${name} glow`);
   }
@@ -129,7 +129,7 @@ try {
   const s0 = await state();
   console.log('first open: ' + JSON.stringify({ look: s0.look, select: s0.select, colorsShown: s0.colorsShown, stored: s0.stored, build: s0.build, meshes: s0.meshes.map((m) => m.name + ':' + m.material) }));
   assert.deepStrictEqual([s0.look.id, s0.select, s0.colorsShown, s0.stored], ['plywood', 'plywood', false, null], 'the default: Plywood, no swatches, nothing stored yet');
-  assert.deepStrictEqual(await evalJs(`[...document.getElementById('review-look-select').options].map((o) => o.textContent)`), ['Plywood', 'Solid colour', 'MDF', 'Walnut', 'Acrylic'], 'the Material options (from LOOKS)');
+  assert.deepStrictEqual(await evalJs(`[...document.getElementById('review-look-select').options].map((o) => o.textContent)`), ['Plywood', 'Solid colour', 'MDF', 'Walnut', 'Aluminum'], 'the Material options (from LOOKS)');
   checkMaterials(s0, 'Plywood');
   const plyFile = await download();
   fs.writeFileSync(path.join(EVIDENCE_DIR, 'real-solid-plywood.svg'), plyFile);
@@ -146,7 +146,7 @@ try {
   const steps = [
     ['solid', '#eddabc', 'solid-natural'], ['solid', '#c0392b', 'solid-red'], ['solid', '#2f6fc4', 'solid-blue'],
     ['mdf', null, 'mdf'], ['walnut', null, 'walnut'],
-    ['acrylic', '#d8eef2', 'acrylic-clear'], ['acrylic', '#f4f4f2', 'acrylic-white'], ['acrylic', '#1b1c1f', 'acrylic-black'],
+    ['aluminum', '#e6e9ed', 'aluminum-natural'], ['aluminum', '#2f5f9e', 'aluminum-blue'], ['aluminum', '#34363a', 'aluminum-black'],
   ];
   for (const [id, hex, name] of steps) {
     await pickMaterial(id);
@@ -224,7 +224,7 @@ try {
   await waitFor(reviewBuilt({ when: "!document.getElementById('view-review').hidden" }), 'the reloaded page on the Export step, 3D', 15000);
   const r = await state();
   console.log('reload: ' + JSON.stringify({ look: r.look, select: r.select, stored: r.stored }));
-  assert.deepStrictEqual([r.look.id, r.select, r.look.colors.solid, r.look.colors.acrylic], ['walnut', 'walnut', '#3c8d5a', '#1b1c1f'], 'reload: the look and each look\'s colour are remembered');
+  assert.deepStrictEqual([r.look.id, r.select, r.look.colors.solid, r.look.colors.aluminum], ['walnut', 'walnut', '#3c8d5a', '#34363a'], 'reload: the look and each look\'s colour are remembered');
   checkMaterials(r, 'reload');
 
   // PHONE 390 x 844
@@ -240,19 +240,19 @@ try {
   const p0 = await state();
   assert.strictEqual(p0.look.id, 'walnut', 'phone: the remembered look');
   await showExportSettings({ evalJs, waitFor }, clickEl); // TASK 880: the Material is the footer's: one footer button opens it on a phone
-  await pickMaterial('acrylic');
-  await clickEl('#review-look-colors button[data-hex="#d8eef2"]');
+  await pickMaterial('aluminum');
+  await clickEl('#review-look-colors button[data-hex="#e6e9ed"]');
   await sleep(300);
   const p1 = await state();
-  console.log('phone acrylic clear: ' + JSON.stringify({ look: p1.look, face: p1.face, edge: p1.edge }));
-  checkMaterials(p1, 'phone acrylic clear');
-  assert.strictEqual(p1.look.colors.acrylic, '#d8eef2', 'phone: the tapped swatch applies');
+  console.log('phone aluminum natural: ' + JSON.stringify({ look: p1.look, face: p1.face, edge: p1.edge }));
+  checkMaterials(p1, 'phone aluminum natural');
+  assert.strictEqual(p1.look.colors.aluminum, '#e6e9ed', 'phone: the tapped swatch applies');
   assert.strictEqual(JSON.stringify(p1.meshes), JSON.stringify(p0.meshes), 'phone: no rebuild');
   const lk = await evalJs(`(() => { const box = (q) => { const r = document.querySelector(q).getBoundingClientRect(); return { left: Math.round(r.left), right: Math.round(r.right) }; }; return { select: box('#review-look-select'), colors: box('#review-look-colors'), card: box('#review-look') }; })()`);
   for (const k of Object.keys(lk)) assert.ok(lk[k].left >= 0 && lk[k].right <= 390, `phone: ${k} inside the screen width: ${JSON.stringify(lk[k])}`);
   const sc2 = await noSideScroll();
   assert.ok(sc2.doc <= 390 && sc2.body <= 390, 'phone: no sideways scroll: ' + JSON.stringify(sc2));
-  await shot('phone-acrylic-clear.png', '#view-review');
+  await shot('phone-aluminum-natural.png', '#view-review');
   // touch: one finger orbits, two fingers pan
   await evalJs(`document.getElementById('review-stage').scrollIntoView({ block: 'nearest' })`);
   const pc = await centre('#review-canvas-host canvas');

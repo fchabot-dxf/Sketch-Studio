@@ -38,15 +38,20 @@ export const LOOKS = [
   { id: 'walnut', label: 'Walnut', color: '#553624', roughness: 0.7, metalness: 0, // a fine straight grain along the board; the edge is the same wood, its grain along the wall
     face: { paint: 'grain', dark: '#3a2418', light: '#6e4a33', tileMm: 240, along: 'v', seed: 21 },
     edge: { paint: 'grain', dark: '#342015', light: '#634130', tileMm: 120, along: 'u', seed: 22 } },
-  { id: 'acrylic', label: 'Acrylic', roughness: 0.08, metalness: 0, edge: { glow: 0.35 },
-    colors: [{ label: 'Clear', hex: '#d8eef2', opacity: 0.38 }, { label: 'White', hex: '#f4f4f2', opacity: 0.88 }, { label: 'Black', hex: '#1b1c1f', opacity: 0.92 }] },
+  { id: 'aluminum', label: 'Aluminum', roughness: 0.45, metalness: 0.5, // brushed metal: the Review's lights have no environment map, so a metalness near 1 renders black; 0.5 keeps enough diffuse to read as light grey metal, the rough 0.45 spreads the sun into a satin sheen (not a mirror)
+    face: { paint: 'brushed', dark: '#c4c8cd', light: '#f6f8fa', tileMm: 120, along: 'v', seed: 31 }, // fine streaks along the board; the picked colour tints it (applyLook)
+    edge: { paint: 'brushed', dark: '#d4d8dc', light: '#fcfdfe', tileMm: 60, along: 'u', seed: 32, glow: 0.2 }, // the cut edge: brighter, bare metal
+    colors: [{ label: 'Natural', hex: '#e6e9ed' }, { label: 'Black anodized', hex: '#34363a' }, { label: 'Blue anodized', hex: '#2f5f9e' }] },
 ];
 export const DEFAULT_LOOK_ID = 'plywood';
 const HEX = /^#[0-9a-f]{6}$/;
+// TASK 1109: a look id an older saved setting may hold, and the look it opens as (Acrylic was replaced by Aluminum; without this it would open as Plywood)
+const RENAMED_LOOK_IDS = { acrylic: 'aluminum' };
 
 // the one valid look state { id, colors: { <look id>: hex } } (each colour-taking look keeps its own pick) from any stored / passed value
 export function normaliseLook(v) {
-  const id = v && LOOKS.some((l) => l.id === v.id) ? v.id : DEFAULT_LOOK_ID;
+  const wanted = v && (RENAMED_LOOK_IDS[v.id] || v.id);
+  const id = LOOKS.some((l) => l.id === wanted) ? wanted : DEFAULT_LOOK_ID;
   const colors = {};
   for (const l of LOOKS) {
     if (!l.colors) continue;
@@ -82,6 +87,18 @@ export const PAINTERS = {
       if (rnd() < p.flecks) k *= 0.82;
       for (let c = 0; c < 3; c++) px[i * 4 + c] = base[c] * k;
       px[i * 4 + 3] = 255;
+    }
+    return px;
+  },
+  // brushed metal (TASK 1109): hundreds of fine straight scratch lines along `along`, each its own random shade between dark and light, a little per-pixel noise
+  brushed(p, size) {
+    const px = new Uint8ClampedArray(size * size * 4), dark = rgbOf(p.dark), light = rgbOf(p.light), rnd = seeded(p.seed);
+    const line = Array.from({ length: size }, () => rnd());
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+      const t = Math.min(1, Math.max(0, line[p.along === 'u' ? y : x] + (rnd() - 0.5) * 0.15));
+      const i = (y * size + x) * 4;
+      for (let c = 0; c < 3; c++) px[i + c] = dark[c] + (light[c] - dark[c]) * t;
+      px[i + 3] = 255;
     }
     return px;
   },
@@ -189,10 +206,10 @@ export async function mountReviewView({ host, info, getInputs, look: initialLook
       const part = spec[name];
       const map = textureOf(part, name);
       mat.map = map;
-      mat.color.set(map ? 0xffffff : spec.color);
+      mat.color.set(map && !LOOKS.find((l) => l.id === spec.id).colors ? 0xffffff : spec.color); // a photo / texture shows as is; a look that takes colours tints its texture with the pick (aluminum)
       mat.roughness = spec.roughness; mat.metalness = spec.metalness;
       mat.transparent = spec.transparent; mat.opacity = spec.opacity;
-      mat.emissive.set(spec.color).lerp(WHITE, 0.5).multiplyScalar(part.glow); // an edge highlight (acrylic's lit cut edge, light even on black); 0 = none
+      mat.emissive.set(spec.color).lerp(WHITE, 0.5).multiplyScalar(part.glow); // an edge highlight (a lit cut edge, light even on a dark colour); 0 = none
       mat.needsUpdate = true;
     }
   }

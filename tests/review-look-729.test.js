@@ -11,7 +11,7 @@ const root = path.resolve(import.meta.dirname, '..');
 const HEX = /^#[0-9a-f]{6}$/;
 
 // the table: unique ids, the owner's five looks in order, every part names a photo or a painter
-assert.deepStrictEqual(LOOKS.map((l) => l.id), ['plywood', 'solid', 'mdf', 'walnut', 'acrylic'], 'the five looks');
+assert.deepStrictEqual(LOOKS.map((l) => l.id), ['plywood', 'solid', 'mdf', 'walnut', 'aluminum'], 'the five looks');
 assert.strictEqual(new Set(LOOKS.map((l) => l.id)).size, LOOKS.length, 'unique ids');
 for (const l of LOOKS) {
   assert.ok(l.label && Number.isFinite(l.roughness) && Number.isFinite(l.metalness), l.id + ': label, roughness, metalness');
@@ -49,20 +49,37 @@ const toSrgb = (c) => (c < 0.0031308 ? c * 12.92 : 1.055 * Math.pow(c, 0.41666) 
 assert.strictEqual(BOARD_HEX, '#' + [0.85, 0.70, 0.50].map((c) => Math.round(toSrgb(c) * 255).toString(16).padStart(2, '0')).join(''), 'BOARD_HEX = the old BOARD colour');
 assert.strictEqual(LOOKS.find((l) => l.id === 'solid').colors[0].hex, BOARD_HEX, 'Solid colour\'s first preset is the natural wood tan (the old Wood-off look)');
 
-// Acrylic: see-through per colour, glossy, and the edge (only) glows
-for (const [hex, op] of LOOKS.find((l) => l.id === 'acrylic').colors.map((c) => [c.hex, c.opacity])) {
-  const s = lookSpec({ id: 'acrylic', colors: { acrylic: hex } });
-  assert.ok(s.transparent && s.opacity === op && s.roughness < 0.2 && s.face.glow === 0 && s.edge.glow > 0, 'acrylic ' + hex);
+// Aluminum (task 1109, replaces Acrylic): opaque brushed metal; high metalness but rough (not a mirror), painted streaked face and edge, a lit cut
+// edge, Natural + Black anodized + Blue anodized, and the picked colour tints the streaks (the colour is the tint, not a flat fill)
+const alu = LOOKS.find((l) => l.id === 'aluminum');
+assert.strictEqual(alu.label, 'Aluminum');
+assert.deepStrictEqual(alu.colors.map((c) => c.label), ['Natural', 'Black anodized', 'Blue anodized'], 'the aluminum colour presets');
+assert.ok(alu.colors.every((c) => c.opacity === undefined), 'aluminum has no opacity: it is opaque');
+assert.ok(alu.metalness >= 0.4 && alu.metalness < 1 && alu.roughness >= 0.3 && alu.roughness <= 0.6, 'metal, but not a mirror and not the black of metalness 1 without an environment map');
+for (const c of alu.colors) {
+  const s = lookSpec({ id: 'aluminum', colors: { aluminum: c.hex } });
+  assert.ok(!s.transparent && s.opacity === 1 && s.color === c.hex && s.face.paint && s.edge.paint && s.edge.glow > 0 && s.face.glow === 0, 'aluminum ' + c.hex);
 }
+// the other four looks' specs are exactly what they were before the Acrylic -> Aluminum swap (snapshot taken from the code before the change)
+const BEFORE = JSON.parse(JSON.stringify({"plywood":[{"id":"plywood","color":"#eddabc","roughness":0.85,"metalness":0,"opacity":1,"transparent":false,"face":{"image":"@WOOD","paint":null,"key":"plywood.face","glow":0},"edge":{"image":"@EDGE","paint":null,"key":"plywood.edge","glow":0}}],"solid":[{"id":"solid","color":"#eddabc","roughness":0.85,"metalness":0,"opacity":1,"transparent":false,"face":{"image":null,"paint":null,"key":"solid.face","glow":0},"edge":{"image":null,"paint":null,"key":"solid.edge","glow":0}},{"id":"solid","color":"#f2f2ef","roughness":0.85,"metalness":0,"opacity":1,"transparent":false,"face":{"image":null,"paint":null,"key":"solid.face","glow":0},"edge":{"image":null,"paint":null,"key":"solid.edge","glow":0}},{"id":"solid","color":"#c3c6cb","roughness":0.85,"metalness":0,"opacity":1,"transparent":false,"face":{"image":null,"paint":null,"key":"solid.face","glow":0},"edge":{"image":null,"paint":null,"key":"solid.edge","glow":0}},{"id":"solid","color":"#2a2c30","roughness":0.85,"metalness":0,"opacity":1,"transparent":false,"face":{"image":null,"paint":null,"key":"solid.face","glow":0},"edge":{"image":null,"paint":null,"key":"solid.edge","glow":0}},{"id":"solid","color":"#c0392b","roughness":0.85,"metalness":0,"opacity":1,"transparent":false,"face":{"image":null,"paint":null,"key":"solid.face","glow":0},"edge":{"image":null,"paint":null,"key":"solid.edge","glow":0}},{"id":"solid","color":"#2f6fc4","roughness":0.85,"metalness":0,"opacity":1,"transparent":false,"face":{"image":null,"paint":null,"key":"solid.face","glow":0},"edge":{"image":null,"paint":null,"key":"solid.edge","glow":0}}],"mdf":[{"id":"mdf","color":"#b48e66","roughness":0.92,"metalness":0,"opacity":1,"transparent":false,"face":{"image":null,"paint":{"paint":"speckle","base":"#b48e66","tileMm":60,"amount":0.07,"flecks":0.05,"seed":11},"key":"mdf.face","glow":0},"edge":{"image":null,"paint":{"paint":"speckle","base":"#a07a54","tileMm":30,"amount":0.1,"flecks":0.08,"seed":12},"key":"mdf.edge","glow":0}}],"walnut":[{"id":"walnut","color":"#553624","roughness":0.7,"metalness":0,"opacity":1,"transparent":false,"face":{"image":null,"paint":{"paint":"grain","dark":"#3a2418","light":"#6e4a33","tileMm":240,"along":"v","seed":21},"key":"walnut.face","glow":0},"edge":{"image":null,"paint":{"paint":"grain","dark":"#342015","light":"#634130","tileMm":120,"along":"u","seed":22},"key":"walnut.edge","glow":0}}]}
+).replaceAll('@WOOD', WOOD_URL).replaceAll('@EDGE', EDGE_URL));
+for (const l of LOOKS.filter((x) => x.id !== 'aluminum')) {
+  const states = l.colors ? l.colors.map((c) => ({ id: l.id, colors: { [l.id]: c.hex } })) : [{ id: l.id }];
+  assert.deepStrictEqual(states.map(lookSpec), BEFORE[l.id], l.id + ': lookSpec unchanged');
+}
+assert.deepStrictEqual(Object.keys(BEFORE), ['plywood', 'solid', 'mdf', 'walnut'], 'the snapshot covers the four unchanged looks');
 // MDF and Walnut: painted face AND edge (solid materials: no plies), opaque
 for (const id of ['mdf', 'walnut']) { const s = lookSpec({ id }); assert.ok(s.face.paint && s.edge.paint && !s.transparent, id + ': painted face and edge, opaque'); }
 
 // normaliseLook: unknown -> default; each colour-taking look keeps its own pick; a custom colour only where the look allows one
-assert.deepStrictEqual(normaliseLook({ id: 'nope' }), { id: 'plywood', colors: { solid: BOARD_HEX, acrylic: LOOKS.find((l) => l.id === 'acrylic').colors[0].hex } });
+assert.deepStrictEqual(normaliseLook({ id: 'nope' }), { id: 'plywood', colors: { solid: BOARD_HEX, aluminum: alu.colors[0].hex } });
 assert.strictEqual(normaliseLook({ id: 'solid', colors: { solid: '#12AB34' } }).colors.solid, '#12ab34', 'any colour on Solid colour (lower-cased)');
 assert.strictEqual(normaliseLook({ id: 'solid', colors: { solid: 'red' } }).colors.solid, BOARD_HEX, 'not a hex: the first preset');
-assert.strictEqual(normaliseLook({ id: 'acrylic', colors: { acrylic: '#12ab34' } }).colors.acrylic, '#d8eef2', 'Acrylic takes only its presets');
-assert.deepStrictEqual(normaliseLook({ id: 'acrylic', colors: { solid: '#2a2c30', acrylic: '#1b1c1f' } }).colors, { solid: '#2a2c30', acrylic: '#1b1c1f' }, 'both picks kept');
+assert.strictEqual(normaliseLook({ id: 'aluminum', colors: { aluminum: '#12ab34' } }).colors.aluminum, alu.colors[0].hex, 'Aluminum takes only its presets');
+assert.deepStrictEqual(normaliseLook({ id: 'aluminum', colors: { solid: '#2a2c30', aluminum: '#34363a' } }).colors, { solid: '#2a2c30', aluminum: '#34363a' }, 'both picks kept');
+// a saved setting holding the old 'acrylic' id opens as Aluminum (not Plywood); its old colour (not an aluminum preset) falls to Natural
+assert.strictEqual(normaliseLook({ id: 'acrylic', colors: { acrylic: '#1b1c1f' } }).id, 'aluminum', 'the old acrylic id opens as Aluminum');
+assert.deepStrictEqual(normaliseLook({ id: 'acrylic' }).colors.aluminum, alu.colors[0].hex, 'and in its Natural colour');
 
 // the painters: deterministic, opaque, seamless (the wrap step is no bigger than an interior step), grain along the declared direction
 const lum = (px, size, x, y) => { const i = (((y + size) % size) * size + ((x + size) % size)) * 4; return 0.3 * px[i] + 0.59 * px[i + 1] + 0.11 * px[i + 2]; };

@@ -15,7 +15,7 @@ import { attachStepper } from './number-stepper.js';
 import { parse as parseUnit, unitNumber } from '#core/units.js';
 import { bindHint, setOffReason } from './hint.js'; // TASK 805: a row's label and its tooltip (the cursor tooltip is installed once by main.js)
 import { hintLabel, hintText, choiceId } from './param-hints.js'; // TASK 770: THE table of every row's label and hint
-import { bitOfRecord, bitCopyState, bitSummary, recordFieldsOf, customFields, vbitTipWidth, nameSaysType } from './tool-table.js'; // TASK 842: the Bit row picks from the user's tool table; TASK 1081: a row names the type its bit's name does not say; TASK 1085: the copy's state
+import { bitOfRecord, bitCopyState, bitSummary, recordFieldsOf, bitPickFields, customFields, vbitTipWidth, nameSaysType } from './tool-table.js'; // TASK 842: the Bit row picks from the user's tool table; TASK 1081: a row names the type its bit's name does not say; TASK 1085: the copy's state; TASK 1104: a pick (bitPickFields)
 import { isTaperedCutter, pocketScallop } from '#core/cutter-profile.js'; // TASK 842: a tapered bit's shape; TASK 852d: pocketScallop
 import { mountDisclosure, CARET_SVG } from './disclosure.js'; // TASK 1080: the card folds to its title on a phone (one Prepare panel open at a time)
 
@@ -656,7 +656,7 @@ export function createCutPanel(hostEl, opts = {}) {
       opt.type = 'button'; opt.className = 'cut-type-opt cut-bit-opt' + (rec.bitId === bit.id ? ' is-current' : ''); opt.setAttribute('role', 'option'); opt.dataset.bit = bit.id; opt.dataset.type = bit.type;
       opt.innerHTML = `${iconSvg(CUTTER_SHAPES.find((x) => x.id === bit.type))}<span class="cut-opt-name"></span><span class="cut-bit-size"></span>`;
       opt.querySelector('.cut-opt-name').textContent = bit.name; opt.querySelector('.cut-bit-size').textContent = `${nameSaysType(bit) ? '' : `${hintLabel(`cutterShape:${bit.type}`)} · `}${bitSummary(bit)}`;
-      opt.addEventListener('click', () => { closePops(null); onSetFields(recordFieldsOf(bit)); });
+      opt.addEventListener('click', () => { closePops(null); onSetFields(bitPickFields(bit, current.cutType)); }); // TASK 1104: a Roughing also takes the bit's step depth
       bitPop.appendChild(opt);
     }
     const custom = document.createElement('button');

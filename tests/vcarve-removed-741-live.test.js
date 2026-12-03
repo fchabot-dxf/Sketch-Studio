@@ -85,14 +85,14 @@ await (async () => {
     if (phone) await openMenu(label + ' step bar');
     const st = await stages();
     console.log(label + ' stages: ' + JSON.stringify(st));
-    assert.deepStrictEqual(st, [['design', 'Design'], ['prepare', 'Prepare'], ['review', 'Export']], label + ': the step bar has 3 steps: Design, Prepare, Export');
+    assert.deepStrictEqual(st, [['design', 'Design'], ['prepare', 'Prepare'], ['review', 'Simulation']], label + ': the step bar has 3 steps: Design, Prepare, Simulation');
     await shot(`stepbar-${label}.png`, phone ? '.sk-sidebar' : 'header.sk-header');
     if (phone) await closeMenu();
     await fresh('?host=fusion');
     if (phone) await openMenu(label + ' fusion step bar');
     const fst = await stages();
     console.log(label + ' fusion stages: ' + JSON.stringify(fst));
-    assert.deepStrictEqual(fst, [['prepare', 'Prepare'], ['review', 'Export']], label + ': Fusion mode: Prepare, Export');
+    assert.deepStrictEqual(fst, [['prepare', 'Prepare'], ['review', 'Simulation']], label + ': Fusion mode: Prepare, Simulation');
     await shot(`stepbar-fusion-${label}.png`, phone ? '.sk-sidebar' : 'header.sk-header');
     if (phone) await closeMenu();
 

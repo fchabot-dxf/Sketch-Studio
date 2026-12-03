@@ -147,6 +147,7 @@ export async function bitStepPhase(phone) {
     await editBit('em-1-4in');
     const empty = await evalJs(`(() => { const i = document.getElementById('tt-stepdepth'); return { label: document.querySelector('label[for="tt-stepdepth"]').textContent, value: i.value, placeholder: i.placeholder, unit: i.parentElement.querySelector('.tt-unit').textContent }; })()`);
     assert.deepStrictEqual(empty, { label: 'Step depth', value: '', placeholder: '= diameter (1/4)', unit: 'in' }, 'the field, empty: its placeholder says the diameter');
+    await evalJs(`document.getElementById('tt-stepdepth').scrollIntoView({ block: 'center' })`); await sleep(250); // a phone's form scrolls: the field in view
     await shot('mybits-empty', ['#tool-table-modal .tt-sizes', '#tool-table-modal label[for="tt-stepdepth"]', '#tt-stepdepth'], phone ? 2 : 1.5);
     await typeInto('#tt-stepdepth', '1/16');
     await shot('mybits-set', ['#tool-table-modal .tt-sizes', '#tool-table-modal label[for="tt-stepdepth"]', '#tt-stepdepth'], phone ? 2 : 1.5);

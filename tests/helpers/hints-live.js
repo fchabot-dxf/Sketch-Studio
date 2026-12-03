@@ -173,12 +173,13 @@ export async function hintsPhase(t, { fusion = false, part = 'all' } = {}) {
     await showExportSettings({ evalJs, waitFor }, clickEl);
     await checkTip(sel, await hintOf(id), 'Export setting', { shotName: `${D}-tooltip-export-${id}.png`, shotSels: [phone ? '.sk-footer-controls-box' : '.sk-footer'] });
   }
+  await openMode('prepare'); // TASK 1113: the export actions are Prepare's header actions (Simulation keeps Generate only)
   const actions = [['btn-generate-svg', 'generateSvg'], ['btn-sync-shaper', 'syncShaperHub'], ['link-shaper-hub', 'openShaperHub']];
   if (!phone) {
-    for (const [elId, id] of actions) await checkTip('#' + elId, await hintOf(id), 'Export action', { shotName: `${D}-tooltip-export-${id}.png`, shotSels: ['.sk-header'] });
-    assert.deepStrictEqual(await evalJs(`[...document.querySelectorAll('.sk-header-stage-actions[data-stage="review"] .sk-action-label')].map((e) => e.textContent)`), ['Generate Shaper SVG', 'Sync to ShaperHub', 'Open ShaperHub (My Files)'], D + ': the Export action labels (from the table)');
+    for (const [elId, id] of actions) await checkTip('#' + elId, await hintOf(id), 'Prepare export action', { shotName: `${D}-tooltip-export-${id}.png`, shotSels: ['.sk-header'] });
+    assert.deepStrictEqual(await evalJs(`[...document.querySelectorAll('.sk-header-stage-actions[data-stage="prepare"] .sk-action-label')].map((e) => e.textContent)`), ['Generate Shaper SVG', 'Sync to ShaperHub', 'Open ShaperHub (My Files)'], D + ': the Prepare export action labels (from the table)');
   } else { // the drawer's copies: the same hint keys and labels (a long press there is not tried: the drawer's rows act on release, as its other entries)
-    assert.deepStrictEqual(await evalJs(`[...document.querySelectorAll('.sk-sidebar-stage-actions[data-stage="review"] > *')].map((e) => [e.dataset.action, e.dataset.hint, e.textContent.trim()])`),
+    assert.deepStrictEqual(await evalJs(`[...document.querySelectorAll('.sk-sidebar-stage-actions[data-stage="prepare"] > *')].map((e) => [e.dataset.action, e.dataset.hint, e.textContent.trim()])`),
       actions.map(([elId, id], i) => [elId, id, ['Generate Shaper SVG', 'Sync to ShaperHub', 'Open ShaperHub (My Files)'][i]]), D + ': the drawer Export actions carry the table hints and labels');
   }
   assert.strictEqual(await evalJs(`document.getElementById('link-shaper-hub').hasAttribute('title')`), false, D + ': no native title duplicates the tooltip');

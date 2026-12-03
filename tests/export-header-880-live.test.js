@@ -1,4 +1,4 @@
-// tests/export-header-880-live.test.js -- TASK 880 (owner turns 3484-3485): Shaper's Export view has NO side panel; the canvas takes the view's width.
+// tests/export-header-880-live.test.js -- TASK 880 (owner turns 3484-3485; TASK 1113: the three actions are PREPARE's header actions, the third stage is Simulation and keeps only Generate): Shaper's Export view has NO side panel; the canvas takes the view's width.
 //   - its three export ACTIONS (Generate Shaper SVG, Sync to ShaperHub, Open ShaperHub (My Files)) are the Export stage's HEADER actions, at the header's right
 //     end (icons only below 1000 px); where the header hides (a phone) the drawer lists them under the stage buttons. Same in Fusion mode (?host=fusion).
 //   - its SETTINGS (Thickness stepper, Material select) are in the shared footer, with their labels; folded into one footer button where the row is short.
@@ -122,40 +122,51 @@ try {
     assert.ok(!/No Stock loop|machine-ready/.test(text), D + ': no explanatory note on screen');
     assert.ok((await evalJs(`import('/apps/shaper/src/hint.js').then((m) => m.hintFor(document.getElementById('review-stock-label')))`)).includes('No Stock loop: the board is the design bounds + margin.'), D + ': the board note is the Thickness tooltip');
 
-    // the header (desktop) or the drawer (phone): the three actions
+    await openStage('prepare');
+    // the header (desktop) or the drawer (phone): the three actions (TASK 1113, Prepare)
     if (!c.mobile) {
-      const hd = await evalJs(`(() => { const h = document.querySelector('.sk-header'), hr = h.getBoundingClientRect(); const g = h.querySelector('.sk-header-stage-actions[data-stage="review"]');
+      const hd = await evalJs(`(() => { const h = document.querySelector('.sk-header'), hr = h.getBoundingClientRect(); const g = h.querySelector('.sk-header-stage-actions[data-stage="prepare"]');
         const tabs = [...h.querySelectorAll('.sk-header-tab')].map((t) => t.getBoundingClientRect().right);
-        const acts = [...g.children].map((a) => { const r = a.getBoundingClientRect(); const l = a.querySelector('.sk-action-label'); return { id: a.id, aria: a.getAttribute('aria-label'), left: Math.round(r.left), right: Math.round(r.right), top: Math.round(r.top), bottom: Math.round(r.bottom), label: getComputedStyle(l).display !== 'none' }; });
+        const acts = [...g.children].map((a) => { const r = a.getBoundingClientRect(); const l = a.querySelector('.sk-action-label'); return { id: a.dataset.action, aria: a.getAttribute('aria-label'), left: Math.round(r.left), right: Math.round(r.right), top: Math.round(r.top), bottom: Math.round(r.bottom), label: getComputedStyle(l).display !== 'none' }; });
         return { hidden: g.hidden, sw: h.scrollWidth, cw: h.clientWidth, right: Math.round(hr.right), top: Math.round(hr.top), bottom: Math.round(hr.bottom), tabsRight: Math.round(Math.max(...tabs)), acts }; })()`);
       console.log(D + ' header ' + JSON.stringify(hd));
-      assert.strictEqual(hd.hidden, false, D + ': the Export actions show in the header');
-      assert.deepStrictEqual(hd.acts.map((a) => a.id), ACTIONS, D + ': the three actions, in order');
+      assert.strictEqual(hd.hidden, false, D + ': the export actions show in the Prepare header');
+      assert.deepStrictEqual(hd.acts.map((a) => a.id), ACTIONS, D + ': the three actions (TASK 1113: Prepare header actions), in order');
       assert.deepStrictEqual(hd.acts.map((a) => a.aria), LABELS, D + ': their names');
       assert.ok(hd.sw <= hd.cw, D + ': the header does not overflow');
       assert.ok(hd.acts[0].left > hd.tabsRight + 8, D + ': the actions start after the stage tabs');
       assert.ok(hd.right - hd.acts[2].right <= 16 && hd.acts[2].right <= hd.right, D + ': right-aligned');
       assert.ok(hd.acts.every((a, i) => i === 0 || a.left >= hd.acts[i - 1].right) && hd.acts.every((a) => a.top >= hd.top && a.bottom <= hd.bottom), D + ': no overlap, inside the bar');
       assert.ok(hd.acts.every((a) => a.label === c.labels), D + (c.labels ? ': icon + label' : ': icons only (the label its name)'));
-      await shot(`${D}-page.png`);
-      await shot(`${D}-header.png`, { x: Math.max(0, c.w - 620), y: 0, width: Math.min(620, c.w), height: 48 }, 2);
+      await shot(`${D}-prepare-page.png`);
+      await shot(`${D}-prepare-header.png`, { x: Math.max(0, c.w - 620), y: 0, width: Math.min(620, c.w), height: 48 }, 2);
     } else {
       assert.strictEqual(await shown('.sk-header'), false, D + ': no header bar on a phone');
-      await shot(`${D}-page.png`);
+      await shot(`${D}-prepare-page.png`);
       await press('.sk-sidebar-chevron');
       await waitFor(`!!document.querySelector('.sk-sidebar.open')`, D + ': the drawer');
       await sleep(300);
-      const dr = await evalJs(`(() => { const g = document.querySelector('.sk-sidebar-stage-actions[data-stage="review"]'); return { hidden: g.hidden, items: [...g.children].map((a) => { const r = a.getBoundingClientRect(); return { action: a.dataset.action, text: a.textContent.trim(), id: a.id, left: Math.round(r.left), right: Math.round(r.right), h: Math.round(r.height) }; }), vw: innerWidth }; })()`);
+      const dr = await evalJs(`(() => { const g = document.querySelector('.sk-sidebar-stage-actions[data-stage="prepare"]'); return { hidden: g.hidden, items: [...g.children].map((a) => { const r = a.getBoundingClientRect(); return { action: a.dataset.action, text: a.textContent.trim(), id: a.id, left: Math.round(r.left), right: Math.round(r.right), h: Math.round(r.height) }; }), vw: innerWidth }; })()`);
       console.log(D + ' drawer ' + JSON.stringify(dr));
-      assert.ok(!dr.hidden && dr.items.length === 3, D + ': the drawer lists the Export actions');
-      assert.deepStrictEqual(dr.items.map((a) => [a.action, a.text, a.id]), ACTIONS.map((id, i) => [id, LABELS[i], '']), D + ': the three actions (no second element with the header ids)');
+      assert.ok(!dr.hidden && dr.items.length === 3, D + ': the drawer lists the Prepare export actions');
+      assert.deepStrictEqual(dr.items.map((a) => [a.action, a.text, a.id]), ACTIONS.map((id, i) => [id, LABELS[i], '']), D + ': the three actions (TASK 1113, Prepare) (no second element with the header ids)');
       assert.ok(dr.items.every((a) => a.left >= 0 && a.right <= dr.vw && a.h >= 44), D + ': inside the screen, 44 px tall');
-      await shot(`${D}-drawer.png`);
+      await shot(`${D}-prepare-drawer.png`);
       { const x = c.w - 12, y = Math.round(c.h / 2); await finger.tap({ x, y }, 40); await sleep(350); } // a tap on the backdrop, right of the drawer
       await waitFor(`!document.querySelector('.sk-sidebar.open')`, D + ': the drawer closed');
     }
 
-    // 2. Generate Shaper SVG: the exporter's file, byte for byte
+    // 3. (in Prepare) Sync to ShaperHub: the dialog (Cancel closes it, nothing sent); Open ShaperHub: a new-tab link to My Files
+    await pressExportAction(cdp, press, 'btn-sync-shaper');
+    await waitFor(`document.getElementById('shaper-sync-modal').open`, D + ': the Sync dialog opened');
+    await press('#sync-btn-cancel');
+    await waitFor(`!document.getElementById('shaper-sync-modal').open`, D + ': the Sync dialog closed');
+    const hub = await evalJs(`[...document.querySelectorAll('[data-action="link-shaper-hub"]')].map((a) => [a.tagName, a.getAttribute('href'), a.target, a.rel])`);
+    assert.ok(hub.length >= 1 && hub.every((h) => JSON.stringify(h) === JSON.stringify(['A', 'https://hub.shapertools.com/my-files', '_blank', 'noopener noreferrer'])), D + ': Open ShaperHub opens My Files in a new tab: ' + JSON.stringify(hub));
+
+    await openStage('review');
+    await waitFor(REVIEW_BUILT, D + ': the 3D board built again', 60000);
+    // 2. (in Simulation, TASK 1113: its one action) Generate Shaper SVG: the exporter's file, byte for byte
     const file = await downloaded(() => pressExportAction(cdp, press, 'btn-generate-svg'));
     const expected = await evalJs(`import('/apps/shaper/src/export-payload.js').then((m) => m.exportWhenGenerated(window.__designController.state)).then((p) => p.svg)`);
     assert.strictEqual(file, expected, D + ': Generate wrote the exporter\'s file, byte for byte');
@@ -166,14 +177,6 @@ try {
     assert.ok(status.shown && status.l >= 0 && status.r <= c.w, D + ': the status line on screen');
     await shot(`${D}-generated.png`);
     if (D === 'desktop-1280') fs.writeFileSync(path.join(EVIDENCE_DIR || os.tmpdir(), '880-generated.svg'), file);
-
-    // 3. Sync to ShaperHub: the dialog (Cancel closes it, nothing sent); Open ShaperHub: a new-tab link to My Files
-    await pressExportAction(cdp, press, 'btn-sync-shaper');
-    await waitFor(`document.getElementById('shaper-sync-modal').open`, D + ': the Sync dialog opened');
-    await press('#sync-btn-cancel');
-    await waitFor(`!document.getElementById('shaper-sync-modal').open`, D + ': the Sync dialog closed');
-    const hub = await evalJs(`[...document.querySelectorAll('[data-action="link-shaper-hub"]')].map((a) => [a.tagName, a.getAttribute('href'), a.target, a.rel])`);
-    assert.ok(hub.length >= 1 && hub.every((h) => JSON.stringify(h) === JSON.stringify(['A', 'https://hub.shapertools.com/my-files', '_blank', 'noopener noreferrer'])), D + ': Open ShaperHub opens My Files in a new tab: ' + JSON.stringify(hub));
 
     // 4. the footer's settings: labelled; Thickness + makes the board thicker; Material walnut
     const folded = await showExportSettings(cdp, press);
@@ -203,11 +206,22 @@ try {
     await shot(`${D}-walnut.png`);
     if (folded) { await press('#btn-footer-controls'); await waitFor(`document.querySelector('.sk-footer-controls').dataset.open === 'false'`, D + ': the fold card closes'); }
 
-    // 5. another stage: no Export actions, no Export settings; back: both
-    await openStage('prepare');
-    assert.strictEqual(await evalJs(`(() => { const g = document.querySelector('.sk-header-stage-actions[data-stage="review"]'); return g.hidden && document.getElementById('review-settings').hidden && document.querySelector('.sk-footer-controls').hidden; })()`), true, D + ': Prepare: no Export actions or settings');
+    // 5. Simulation shows ONE export action (the same Generate) and the settings; Prepare the three and no settings (TASK 1113)
+    const groups = () => evalJs(`(() => { const g = (st) => { const e = document.querySelector('.sk-header-stage-actions[data-stage="' + st + '"]'); return e && !e.hidden ? [...e.children].map((a) => a.dataset.action) : null; }; return { prepare: g('prepare'), review: g('review'), settings: !document.getElementById('review-settings').hidden }; })()`);
+    if (!c.mobile) {
+      assert.deepStrictEqual(await groups(), { prepare: null, review: ['btn-generate-svg'], settings: true }, D + ': Simulation: Generate only, and the settings');
+      await openStage('prepare');
+      assert.deepStrictEqual(await groups(), { prepare: ACTIONS, review: null, settings: false }, D + ': Prepare: the three actions, no settings');
+    } else {
+      await press('.sk-sidebar-chevron'); await waitFor(`!!document.querySelector('.sk-sidebar.open')`, D + ': the drawer'); await sleep(300);
+      assert.deepStrictEqual(await evalJs(`[...document.querySelectorAll('.sk-sidebar-stage-actions:not([hidden]) > *')].map((a) => a.dataset.action)`), ['btn-generate-svg'], D + ': Simulation drawer: Generate only');
+      await finger.tap({ x: c.w - 12, y: Math.round(c.h / 2) }, 40); await sleep(350);
+    }
+    // the stage's names: Simulation (id review), never Export
+    const names = async () => evalJs(`[...document.querySelectorAll(${c.mobile ? "'.sk-sidebar-stage'" : "'.sk-header-tab'"})].map((b) => b.textContent.trim())`);
+    if (!c.mobile) assert.deepStrictEqual(await names(), c.q ? ['Prepare', 'Simulation'] : ['Design', 'Prepare', 'Simulation'], D + ': the stage names');
     await openStage('review');
-    assert.strictEqual(await evalJs(`(() => { const g = document.querySelector('.sk-header-stage-actions[data-stage="review"]'); return !g.hidden && !document.getElementById('review-settings').hidden; })()`), true, D + ': Export again: both back');
+    assert.strictEqual(await evalJs(`document.getElementById('review-settings').hidden`), false, D + ': Simulation: the settings are back');
     console.log(D + ': ok');
   }
   await send('Emulation.setTouchEmulationEnabled', { enabled: false });

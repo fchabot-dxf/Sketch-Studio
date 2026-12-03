@@ -19685,3 +19685,15 @@ test) was committed as found (`task 1106 (1)`), reviewed, and reworked by a Clau
   bar), after: the row's touch menu.
 - (1113, after 1110/1105/1117 landed) merged origin/main; tests/stage-switch-1110-live.test.js (Shaper's workspace menu: third entry "Simulation", id review) and tests/vcarve-removed-741-live.test.js (step bar labels) expect "Simulation"; wording of design-only-706 / vcarve-removed-741-node messages updated. No other test reads the old label or the actions on Review.
 - (1113, merge-gate red on display-precision-724-live) Cause: the phone phase is 390 x 800 in Prepare; the Prepare drawer now lists the three export actions (3 rows) under the stage buttons, so the drawer (taller than the phone) puts its Settings entry at y=864, below the 800 px screen; elementFromPoint there is not the entry. The drawer content scrolls (app-sidebar.js .sk-sidebar-content overflow-y: auto) and the footer has the Settings gear, so users keep Settings; the test clicked without scrolling the drawer. Fix is the test's clickElRaw: scrollIntoView before the press, as a user scrolls the drawer. No app change.
+- **Merge gate RED (10 of 1194), fixed** after merging origin/main (task 1113, e8b50244; clean merge). Each re-run alone:
+  - pocket-clearing-745-phone-lists (i): `tests/helpers/pocket-live.js` listsPhase tapped the sheet's bar with an operation open (the bar is hidden): it presses OK first.
+  - opbar-s3-desktop / -phone (i): `tests/helpers/opbar-s3-live.js`'s 805 probe expected the list's bar unmoved while a card is open: now it asserts the list
+    hidden while an operation is open (its bar's box 0,0,0,0) and everything else unmoved, shown otherwise.
+  - param-hints-770-export / -fusion-export / -phone-export (i, not 1113): `tests/helpers/hints-live.js` hovered the list's title with the card open: OK first.
+  - text-845-shaper-phone (i): the sheet a helper opened to reach a row's Edit came back OPEN after OK (as (A) asks) and covered the canvas click.
+    `tests/helpers/prepare-open-live.js`: foldBack folds such a sheet once its operation closes (okLive, typeLive's Cancel), the step the pre-1106 openOpLive
+    took right after Edit.
+  - op-list-743, chevron-819-portrait, stepped-cut-714: pass alone and in the gate:live run below (load).
+- gate:live once: `GATE tier=live jobs=live=8 files=490 pass=489 fail=1 elapsed=6704s`, SMOKE 13/13, HEADLESS-LEFT 0. The one fail,
+  shaperhub-remember-886-desktop-live, is `TIMEOUT after 90s` after its last line printed `ok`; alone 38 / 39 / 27 s on the branch, 33 s on origin/main
+  (temp detached worktree): load, not this change. Not fixed.

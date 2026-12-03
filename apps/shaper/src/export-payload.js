@@ -172,15 +172,24 @@ function previewEntries(state, entries, frame) {
 // (TASK 817: the background export computes it next to the file); re-exported here for its callers.
 export { bitCentrePaths, simElements }; // TASK 801: + what the simulation reads of each element (op-derive.js)
 
-/** TASK 798: the Export step's ONE line while an operation is unticked (phone-readable): "Exporting 2 of 4 operations (unticked: 3. Contour · 1 mm (⅛″ ball nose),
- *  4. Outside · 19 mm (¼″ end mill)). Place it with the same anchor as the earlier file." — `ops` = describeOperations(state) (every listed operation, with its `on` /
- *  `tickable`; the Stock is not counted: it is in every file). Everything ticked (or nothing to tick): ''. */
+/** TASK 798 / TASK 1111: the Export step's ONE line while an operation is left out of the export (unticked, or missing a My-bits tool: phone-readable).
+ *  `ops` = describeOperations(state) (every listed operation, with its `on` / `tickable` / `missingBit`; the Stock is not counted: it is in every file).
+ *  Everything ticked and with a tool (or nothing to tick): ''. */
 export function exportTickLine(ops) {
   const tickable = ops.filter((op) => op.tickable !== false);
-  const on = tickable.filter((op) => op.on !== false);
-  if (on.length === tickable.length) return '';
+  const unticked = tickable.filter((op) => op.on === false);
+  const noTool = tickable.filter((op) => op.on !== false && op.missingBit);
+  const exported = tickable.filter((op) => op.on !== false && !op.missingBit);
+  if (exported.length === tickable.length) return '';
   const n = tickable.length, ops1 = n === 1 ? 'operation' : 'operations';
-  if (!on.length) return `Exporting 0 of ${n} ${ops1}: every one is unticked. Tick one in Prepare's Operations list.`;
-  const name = (op) => `${op.number}. ${op.rowText}` + (op.tool ? ` (${op.tool.label})` : ''); // TASK 825 (V2): the operation's words in the Operations list (its row's text: a Spiral pocket is "Pocket (spiral) · 6 mm") and its number there (TASK 898: op.number, operations.js listNumbers)
-  return `Exporting ${on.length} of ${n} ${ops1} (unticked: ${tickable.filter((op) => op.on === false).map(name).join(', ')}). Place it with the same anchor as the earlier file.`;
+  const name = (op) => `${op.number}. ${op.rowText}` + (op.tool ? ` (${op.tool.label})` : ''); // TASK 825 (V2): the operation's words in the Operations list and its number there (TASK 898: op.number)
+  if (!noTool.length) {
+    if (!exported.length) return `Exporting 0 of ${n} ${ops1}: every one is unticked. Tick one in Prepare's Operations list.`;
+    return `Exporting ${exported.length} of ${n} ${ops1} (unticked: ${unticked.map(name).join(', ')}). Place it with the same anchor as the earlier file.`;
+  }
+  const parts = [];
+  if (unticked.length) parts.push(`unticked: ${unticked.map(name).join(', ')}`);
+  parts.push(`no tool: ${noTool.map(name).join(', ')}`);
+  const tail = `Choose a tool in Prepare to include ${noTool.length === 1 ? 'it' : 'them'}.` + (unticked.length && exported.length ? ' Place it with the same anchor as the earlier file.' : '');
+  return `Exporting ${exported.length} of ${n} ${ops1} (${parts.join('; ')}). ${tail}`;
 }

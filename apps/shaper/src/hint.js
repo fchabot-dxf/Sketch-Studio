@@ -31,8 +31,9 @@ export function setOffReason(el, reason) {
   if (reason) offReasons.set(el, reason); else offReasons.delete(el);
 }
 
-/** The hint text of an element that has data-hint, in its context now (after the reason, while its row is greyed). */
+/** The hint text of an element that has data-hint (or data-hint-text for dynamic descriptions like the card's tool line), in its context now (after the reason, while its row is greyed). */
 export function hintFor(el) {
+  if (el.dataset.hintText) return el.dataset.hintText;
   const text = hintText(el.dataset.hint, contexts.get(el) || {}), why = offReasons.get(el);
   return why ? `${why}${/[.!?]$/.test(why) ? '' : '.'} ${text}` : text;
 }
@@ -40,14 +41,14 @@ export function hintFor(el) {
 /** The Review toolbar's buttons have their own element-anchored tooltip (#ui mountTooltip with a title and the text): they are not this one's. */
 const OWN_TOOLTIP = '#review-toolbar';
 
-/** Install the one tooltip of the page: every element with data-hint. TASK S2: an Esc that hides a showing tooltip does only that (it is marked handled: an open
+/** Install the one tooltip of the page: every element with data-hint or data-hint-text. TASK S2: an Esc that hides a showing tooltip does only that (it is marked handled: an open
  *  operation's Esc = Cancel, prepare-view.js, leaves it alone), registered before the tooltip's own listener so it sees the tooltip still showing. */
 export function installHintTooltip(doc = document) {
   let tip = null;
   doc.addEventListener('keydown', (e) => { if (e.key === 'Escape' && tip && tip.isShown()) e.preventDefault(); }, true);
   tip = installCursorTooltip({
     doc,
-    selector: '[data-hint]',
+    selector: '[data-hint], [data-hint-text]',
     resolve: (el) => (el.closest(OWN_TOOLTIP) ? null : hintFor(el)),
   });
   return tip;

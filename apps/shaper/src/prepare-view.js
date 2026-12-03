@@ -13,7 +13,7 @@ import { keyOf, parseKey, recordOf, getCutRecord, getPlanRecord, planRecords, pl
   clearingSummary, clearingNoteItems, clearingAvailability, pocketAutoAngle, lastStepover, rememberStepover, lastFinishAllowance, rememberFinishAllowance, lastLoop, rememberLoop, lastRasterAngle, rememberRasterAngle,
   CONTOUR_KIND, rememberContour, levelsSummary, levelsNoteItems, resolveEntry, setOpFields } from './cut-plan.js'; // SP1j-4: shared cut-plan store; TASK 742: Hold part; TASK 745: the programmed pocket; TASK 792: Roughing / Contour; TASK S2: the operation writers
 import { CONTOUR_TYPE, opById, membersOf, planKeyOf, regionKeys, regionOf } from './operations-store.js'; // TASK S2: the active operation, a shape's memberships; TASK 1078: the parts' levels (the height map)
-import { cutLengthNote } from './tool-table.js'; // TASK 842: an operation deeper than its bit's cutting length (one note line)
+import { cutLengthNote, missingBit, rememberBit } from './tool-table.js'; // TASK 842: cutting length note; TASK 1111: missing-bit gate + per-kind last-bit memory
 import { resultOf, staleOf } from './op-paths.js'; // TASK 817: the generated paths by their signature (the open operation's: as opened, its Preview)
 import { holdMode, tabHandles, holdTabDragAt } from '#core/hold-part.js'; // TASK 822: draggable tabs (the hold's own layout, ONE pure derivation)
 import { hasLevels, wallsOf, wallsDefault } from '#core/stepped-cut.js'; // TASK 792: a record that carries a part's levels; TASK 810: a Contour's walls
@@ -580,6 +580,7 @@ export function mountPrepareView(state, svgEl, opts = {}) {
   // made once per record (its JSON)
   const tabCache = new Map(); // membership id -> { key, handles }
   const tabHandlesOf = (it) => {
+    if (missingBit(it.rec)) return []; // TASK 1111: no paths, no tab handles until a tool is chosen
     const key = JSON.stringify(it.rec, (k, v) => (k === 'levels' || k === 'slope' ? undefined : v));
     const hit = tabCache.get(it.id);
     if (hit && hit.key === key) return hit.handles;
@@ -915,7 +916,7 @@ export function mountPrepareView(state, svgEl, opts = {}) {
     const note = [...steppedNoteItems(rec), ...levelsNoteItems(rec, levelsSummary(pk, rec, state, loops, loopPolys, own, peek)), // TASK 792: Roughing / Contour
       ...holdNoteItems(rec, hold), ...clearingNoteItems(rec, clearSum)];
     const d = e ? (contour ? e.rec.baseDepth : e.rec.cutDepth) : null;
-    const deep = cutLengthNote(rec, Number(rec.cutDepth) > 0 ? Number(rec.cutDepth) : d, docUnit()); // TASK 842: deeper than the bit's cutting length: one plain line (never blocks)
+    const deep = missingBit(rec) ? null : cutLengthNote(rec, Number(rec.cutDepth) > 0 ? Number(rec.cutDepth) : d, docUnit()); // TASK 842: deeper than the bit's cutting length: one plain line (never blocks)
     if (deep) note.push({ text: deep });
     let clearAvail;
     const getClearingAvail = () => (clearAvail !== undefined ? clearAvail : (clearAvail = clearingAvailability(pk, rec, state, loops, loopPolys)));
@@ -971,7 +972,8 @@ export function mountPrepareView(state, svgEl, opts = {}) {
       if (field === 'finishAllowance') value = rememberFinishAllowance(value);
       if (field === 'loop') value = rememberLoop(value); // TASK 750
       if (field === 'rasterAngle') value = rememberRasterAngle(value);
-      if (contour) rememberContour(field, value); // TASK 792: the next Contour starts from this one's bit / shape / step
+      if (field === 'bitId' && value) rememberBit(op.type, value); // TASK 1111: the next new op of this kind (Roughing / Contour / 2D) starts with this My-bits tool
+      if (contour) rememberContour(field, value); // TASK 792: the next Contour starts from this one's fine step
       const r = op.settings, patch = {};
       if (field === 'clearing' && value !== 'freehand') { // TASK 745: the Morphed spiral only where every shape can take it; a computed pattern without its own values takes the last ones
         if (value === 'morphed' && op.geometry.some((ref) => { const av = clearingAvailability(ref.key, recordOf(op, ref), state, loops, loopPolys); return !av || av.morphed; })) return null;

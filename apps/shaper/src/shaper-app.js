@@ -37,10 +37,11 @@ import { resolveStock, stockSig } from './stock.js'; // TASK 459: the declared s
 import { createStockCard } from './stock-card.js'; // TASK 583: the Review card's stock thickness field, declared once (the node test kit calls it too)
 import { mountDisclosure, CARET_SVG } from './disclosure.js'; // TASK 880: the Export view's Cuts card folds as the Operations sheet does
 import { bindTemplateTokens } from '#ui/style-templates.js';
-import { followDesign, planEntries, planReliefItems, planNotes } from './cut-plan.js'; // SP1j-4: the shared cut-plan store; TASK 839: planNotes = the Review's info lines (stepped, hold, clearing, levels)
+import { followDesign, planEntries, planReliefItems, planNotes, isTicked } from './cut-plan.js'; // SP1j-4: the shared cut-plan store; TASK 839: planNotes = the Review's info lines (stepped, hold, clearing, levels)
 import { exportFileName, exportTickLine, exportWhenGenerated, whenGenerated, tickedSetKey, namedFiles, zipFileName, chunkSetKey, splitPlan } from './export-payload.js';  // SP1j / TASK 718: the ONE exporter call (the download and the 2D preview copy); TASK 743: the preview copy + its operations; TASK 767: the file's name; TASK 817: made in the background
 import { setPathsPort, workerPort } from './op-paths.js'; // TASK 817: the operations' paths are generated in the background (paths-worker.js)
-import { storeSignature } from './operations-store.js'; // TASK 743 / S1: the operations store (the 2D view and the 3D Review rebuild when it changes)
+import { storeSignature, storeOps } from './operations-store.js'; // TASK 743 / S1: the operations store (the 2D view and the 3D Review rebuild when it changes)
+import { missingBit } from './tool-table.js'; // TASK 1111: broken operations without a My-bits tool
 import { describeOperations } from './operations.js'; // TASK 798: the Export step's line about unticked operations
 import { mountExportPreview } from './export-preview.js'; // TASK 718: the Export step's 2D view of that file
 import { mountExportSim } from './export-sim.js'; // TASK 801: the Export step's simulation (the Simulate panel over the view), one timeline for the three views
@@ -155,7 +156,8 @@ export function startShaperApp({
   const NO_CUTS = 'No cuts assigned — assign cut types in Prepare first.'; // the Export step's message with an empty plan (Generate, Download, the 2D view)
   // TASK 798: the message when the plan has operations but none is ticked (Generate, Download, Send to ShaperHub)
   const NOTHING_TICKED = "Every operation is unticked: tick one in Prepare's Operations list to export it.";
-  const emptyExportText = () => (planEntries().length ? NOTHING_TICKED : NO_CUTS);
+  const NO_TOOL = "No tool chosen — choose a tool in Prepare's Operations list to export.";
+  const emptyExportText = () => (planEntries().length ? NOTHING_TICKED : storeOps().some((op) => isTicked(op) && missingBit({ cutType: op.type, ...op.settings })) ? NO_TOOL : NO_CUTS);
   const TICKED = Object.freeze({ ticked: true }); // TASK 798: the ticked operations (cut-plan.js planEntries' one filter)
 
   // SP1j-4: the Sim/Export tab → serialize the Prepare cut plan + the design into a machine-ready Shaper Origin SVG and

@@ -19,7 +19,7 @@ import { getSelections } from './selection-list.js'; // TASK 894: the parts' thi
 import { boardThickness } from './stock.js'; // TASK 898: the board a part sits in (partTopDepth); stock.js imports this module too (functions only, read at call time)
 import { opKeyOf, newOpPlace, defaultOrderIds } from './operations.js'; // TASK S1: which operation a shape goes into (the operation key), where a new one goes
 import { isTaperedCutter } from '#core/cutter-profile.js'; // TASK 842: a tapered bit's cone goes to the 3D Review with its shape
-import { BIT_RECORD_FIELDS, DEFAULT_VBIT_TIP_WIDTH_MM, vbitTipWidth } from './tool-table.js'; // TASK 842: the fields a bit sets in an operation (a Contour remembers them whole); TASK 852d: V-bit tipWidth
+import { DEFAULT_VBIT_TIP_WIDTH_MM, vbitTipWidth, missingBit, lastBitFor, bitPickFields } from './tool-table.js'; // TASK 842 / 852d / 1111: THE one missing-bit gate, per-kind last-bit memory, bit pick fields
 import { loopsWithPolygons, deriveFootprints } from './op-derive.js'; // TASK 817: THE derivation, shared with the background worker (paths-worker.js)
 import { followReliefs } from './relief-frame.js'; // TASK 841: a part's levels follow the part (followDesign)
 import { lookup as lookupPaths, pathsContext, pathsSig as pathsSigFn, isOutOfDate, followRenames } from './op-paths.js'; // TASK 817: the GENERATED paths (on OK, in the background)
@@ -206,8 +206,8 @@ export function pocketToolDia(rec) {
 const withPocketTool = (rec) => (rec && rec.cutterShape === 'vbit' && isPocketType(rec) ? { ...rec, toolDia: vbitTipWidth(rec) } : rec);
 
 export function resolveEntry(key, rec) {
+  if (!rec || missingBit(rec)) return null; // TASK 1111: THE one gate: a cutting operation without a My-bits tool derives no toolpath (Prepare, Review, export, Fusion)
   if (!isContourKey(key)) return { key, target: parseKey(key), rec: withPocketTool(withBoundaryTarget(rec && (rec.levels || rec.slope) ? placedRec(rec, key) : rec)) }; // TASK 898: a sculpted part's levels where it sits in the stock (TASK 1089: a sloped wall's rings too, and the level grid's origin)
-  if (!rec) return null;
   const pk = partKeyOf(key), reg = regionOf(pk) || {};
   return { key, target: parseKey(pk), rec: { ...rec, baseDepth: rec.cutDepth, ...placedPart(pk, reg.levels, reg.slope) } }; // TASK 898: placed (partTopDepth); TASK 1089: its slope too, and the level grid's origin
 }
@@ -348,15 +348,12 @@ function leaveOp(op, ref) { removeRef(op, ref); if (!op.geometry.length) deleteO
 /** Set one field of a shape's record (Prepare's card edits): fileShape with the resulting record. */
 export function setFieldFor(key, field, value, state = null) { return fileShape(key, { ...getCutRecord(key), [field]: value }, state); }
 
-// The Contour defaults: the last bit / cutter shape / step set on any Contour (owner's example: a 1/8 in ball nose at 0.25 mm). App state, like the step depth.
-export const CONTOUR_DEFAULTS = Object.freeze({ toolDia: 3.175, cutterShape: 'ballnose', cutterAngle: 90, stepDepth: LEVELS.contourStepMm }); // TASK 810: declared (the card's tab dots read what a Contour starts with)
+// The Contour defaults: its fine step (TASK 1111: no hardcoded bit; the bit comes from the per-kind last-bit memory in tool-table.js, else none). App state, like the step depth.
+export const CONTOUR_DEFAULTS = Object.freeze({ stepDepth: LEVELS.contourStepMm }); // TASK 810: declared (the card's tab dots read what a Contour starts with)
 let lastContourV = { ...CONTOUR_DEFAULTS };
 export const lastContour = () => ({ ...lastContourV });
-// TASK 842: the bit a Contour picked from the tool table is remembered WHOLE (its copy: name, shape, tip, cone, cutting length); a field the bit does not have
-// (undefined) is forgotten, so the next Contour never mixes two bits
 export function rememberContour(field, value) {
-  if (BIT_RECORD_FIELDS.includes(field) && value === undefined) { const { [field]: _gone, ...rest } = lastContourV; lastContourV = { ...CONTOUR_DEFAULTS, ...rest }; return lastContour(); }
-  if ((field in lastContourV || BIT_RECORD_FIELDS.includes(field)) && value != null) lastContourV = { ...lastContourV, [field]: value };
+  if (field in lastContourV && value != null) lastContourV = { ...lastContourV, [field]: value };
   return lastContour();
 }
 // ── TASK S2 (docs/OPERATIONS-MODEL.md 4.2-4.4, section 6 S2): the OPERATION-FIRST writers. Prepare edits OPERATIONS: the active operation's settings are every one
@@ -375,12 +372,14 @@ export function typeRefusal(type, keys) {
   if (type === STOCK_TYPE_ID && keys.length > 1) return `The Stock is one shape, not ${keys.length}`;
   return null;
 }
-// what a record of `type` starts with, as a type pick set it before task S2: a Roughing takes the last step depth / adaptive choice / resolution used and the
-// allowance of a part with no Contour (0; the Contour no longer sets it: owner rule "no setting silently changes another"); a Contour the last Contour's bit /
-// cutter shape / step (lastContour) and the depth `rec` has (the shape's imported depth)
+// what a record of `type` starts with (TASK 1111): its bit = the last My-bits bit picked for its kind (Roughing / Contour / 2D) while that bit still exists in My bits
+// (tool-table.js lastBitFor, through bitPickFields so a Roughing also gets the bit's step depth, TASK 1104), else NO bit (the card asks); Roughing keeps the last step
+// depth (when no bit set one) / adaptive choice / resolution and allowance 0; Contour keeps its fine step (lastContour) and the shape's imported depth.
 function startRecord(type, rec) {
-  if (type === CONTOUR_TYPE) return { ...defaultCutRecord(), cutDepth: rec.cutDepth ?? 'unset', ...lastContour(), cutType: type };
-  const r = { ...rec, cutType: type };
+  const bit = lastBitFor(type);
+  const bitFields = bit ? Object.fromEntries(Object.entries(bitPickFields(bit, type)).filter(([, v]) => v !== undefined)) : {};
+  if (type === CONTOUR_TYPE) return { ...defaultCutRecord(), cutDepth: rec.cutDepth ?? 'unset', ...lastContour(), ...bitFields, cutType: type };
+  const r = { ...rec, ...bitFields, cutType: type };
   if ((cutTypeById(type) || {}).levelsOp === 'roughing') {
     if (!(Number(r.stepDepth) > 0)) r.stepDepth = lastStepDepth();
     if (typeof r.adaptiveSteps !== 'boolean') r.adaptiveSteps = lastAdaptiveSteps();
@@ -489,6 +488,7 @@ export function rememberStepDeviation(mm) { const n = Number(mm); if (n > 0) las
  * resolution, base mm, or null when the steps are every Step depth) }, or null for any other record.
  */
 export function steppedSummary(storedRec) {
+  if (!storedRec || missingBit(storedRec)) return null;
   const rec = effectiveCutRecord(storedRec);
   if (!rec || !rec.terraceAs || !rec.slope) return null;
   const T = steppedTerraces(rec.slope, terraceOptions(rec));
@@ -510,6 +510,7 @@ export function rememberHoldThickness(mm) { const n = Number(mm); if (n > 0) las
  * depth / count / requested ..., or 'refused' with its error), or null when the record holds nothing.
  */
 export function holdSummary(key, storedRec, state, loops, loopPolys, owned) {
+  if (!storedRec || missingBit(storedRec)) return null;
   const rec = effectiveCutRecord(storedRec);
   if (holdMode(rec) === 'off') return null;
   const cuts = deriveCuts(parseKey(key), rec, state, loops, loopPolys, owned) || [];

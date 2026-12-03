@@ -613,11 +613,20 @@ function levelStack(levels) {
     C = !C.length ? M : M.length ? unionRegions(C, M) : C;
     zs.push(lv.z); cumulative.push(C);
   }
-  s = { zs, cumulative, memo: new Map() };
+  s = { zs, cumulative, cid: contentIds(cumulative), memo: new Map() };
   STACKS.set(levels, s);
   STACKS_BY_CONTENT.set(content, s);
   if (STACKS_BY_CONTENT.size > STACKS_BY_CONTENT_MAX) STACKS_BY_CONTENT.delete(STACKS_BY_CONTENT.keys().next().value);
   return s;
+}
+// TASK 1103: section k's CONTENT id: section k - 1's when its cumulative material is the same, point for point (the levels of a vertical wall: one section read
+// again), else k. Work on a section that depends only on its content (and its neighbours') is then shared by such a run (standingAt, contourSeeds' terms)
+const sameRing = (a, b) => { if (a.length !== b.length) return false; for (let i = 0; i < a.length; i++) if (a[i][0] !== b[i][0] || a[i][1] !== b[i][1]) return false; return true; };
+const sameRegionsExact = (A, B) => A.length === B.length && A.every((g, i) => sameRing(g.outer, B[i].outer) && g.holes.length === B[i].holes.length && g.holes.every((h, j) => sameRing(h, B[i].holes[j])));
+function contentIds(C) {
+  const id = C.map((_, k) => k);
+  for (let k = 1; k < C.length; k++) if (sameRegionsExact(C[k], C[k - 1])) id[k] = id[k - 1];
+  return id;
 }
 // the section a cut at depth d reads: the first at or below d (its cumulative material holds everything above d: conservative), else the deepest
 const sectionAt = (st, d) => { for (let i = 0; i < st.zs.length; i++) if (st.zs[i] >= d - Z_EPS) return i; return st.zs.length - 1; };
@@ -924,7 +933,7 @@ export function levelsContour(levels, { step, depth, smoothing = 0, cutter = nul
       const c = boxOf(m.polygon);
       if (c[0] > b[2] + reachMm || b[0] > c[2] + reachMm || c[1] > b[3] + reachMm || b[1] > c[3] + reachMm) continue;
       if (kept[i] && any) continue; // already guarded by one that goes on: only a near one that stops can change the answer
-      if (!nearestPoints(m.polygon, l.polygon, reachMm)) continue;
+      if (!nearestPoints(m.polygon, l.polygon, reachMm, true)) continue;
       if (!kept[i]) return false;
       any = true;
     }
@@ -970,22 +979,29 @@ export function levelsContour(levels, { step, depth, smoothing = 0, cutter = nul
 export const CONTOUR_PLACE = Object.freeze({ wallTolMm: LEVELS.drawTolMm, arcTolMm: 0.01, residueMm: LEVELS.drawTolMm, bridgeMm: 0.01, bandShare: 0.25 });
 
 // the material that may stand at z_j or shallower (the header): C_j + the pieces of the band below it (C_j+1 minus C_j) that touch a WALL of section j+1
-// (where it is within wallTolMm of section j+2's outline; the deepest band: every piece, nothing below it is known). Memoised per stack.
+// (where it is within wallTolMm of section j+2's outline; the deepest band: every piece, nothing below it is known). Memoised per stack; TASK 1103: made once per
+// CONTENT of the three sections it reads (standingKey): a section of the same content as one made before takes its pieces (a copy of the list: each section's
+// own object, as when made)
+const standingKey = (st, j) => { const n = st.cid.length; return `A${st.cid[j]}|${j + 1 < n ? st.cid[j + 1] : ''}|${j + 2 < n ? st.cid[j + 2] : ''}`; };
 function standingAt(st, j) {
   const key = 'A|' + j;
   if (st.memo.has(key)) return st.memo.get(key);
-  const C = st.cumulative, n = C.length, tol = CONTOUR_PLACE.arcTolMm;
+  const C = st.cumulative, n = C.length, tol = CONTOUR_PLACE.arcTolMm, ck = standingKey(st, j);
   let A = C[j];
-  if (j + 1 < n) {
-    const band = diffRegions(C[j + 1], C[j]).filter((g) => regionsArea([g]) > LEVELS.sliverMm2);
-    if (band.length) {
-      const wall = j + 2 < n ? diffRegions(C[j + 1], offsetRegions(C[j + 2], -CONTOUR_PLACE.wallTolMm, tol)) : C[j + 1];
-      const touch = wall.length ? intersectRegions(band, wall).filter((g) => regionsArea([g]) > LEVELS.sliverMm2) : [];
-      const boxes = touch.map((g) => boxOfRing(g.outer));
-      const meets = (b) => boxes.some((t) => t[0] <= b[2] && b[0] <= t[2] && t[1] <= b[3] && b[1] <= t[3]);
-      const at = band.filter((g) => meets(boxOfRing(g.outer)) && regionsArea(intersectRegions([g], touch)) > LEVELS.sliverMm2);
-      if (at.length) A = unionRegions(C[j], at);
+  if (st.memo.has(ck)) { const made = st.memo.get(ck); if (made) A = made.slice(); } // made = null: no piece of the band stands (C_j itself)
+  else {
+    if (j + 1 < n) {
+      const band = diffRegions(C[j + 1], C[j]).filter((g) => regionsArea([g]) > LEVELS.sliverMm2);
+      if (band.length) {
+        const wall = j + 2 < n ? diffRegions(C[j + 1], offsetRegions(C[j + 2], -CONTOUR_PLACE.wallTolMm, tol)) : C[j + 1];
+        const touch = wall.length ? intersectRegions(band, wall).filter((g) => regionsArea([g]) > LEVELS.sliverMm2) : [];
+        const boxes = touch.map((g) => boxOfRing(g.outer));
+        const meets = (b) => boxes.some((t) => t[0] <= b[2] && b[0] <= t[2] && t[1] <= b[3] && b[1] <= t[3]);
+        const at = band.filter((g) => meets(boxOfRing(g.outer)) && regionsArea(intersectRegions([g], touch)) > LEVELS.sliverMm2);
+        if (at.length) A = unionRegions(C[j], at);
+      }
     }
+    st.memo.set(ck, A === C[j] ? null : A);
   }
   st.memo.set(key, A);
   return A;
@@ -1000,27 +1016,31 @@ function shrinkSafe(X, a) {
   return [...E, ...kept];
 }
 // per level depth (shallow to deep) the region Y of the header. A level whose only term is the cumulative material at its depth read at the bit's own radius
-// (a flat end mill) is that material ITSELF (the same object: its loops are found once, and two levels of one section are one)
+// (a flat end mill) is that material ITSELF (the same object: its loops are found once, and two levels of one section are one). TASK 1103: a term's region
+// (its material grown / shrunk) and a level's union of terms are made once per CONTENT in this call (`made`: keyed by the sections' content ids, contentIds,
+// and the radius): the levels of a vertical wall read the same sections at the same heights; a union made before is taken as a copy (each level's own object)
 function contourSeeds(st, depths, reach) {
-  const zs = st.zs, C = st.cumulative, r = reach.r;
+  const zs = st.zs, C = st.cumulative, r = reach.r, cid = st.cid;
   const isMaterial = (Y) => C.includes(Y);
+  const made = new Map(), once = (key, make) => { if (!made.has(key)) made.set(key, make()); return made.get(key); };
   const out = [];
   for (const d of depths) {
     const i = sectionAt(st, d), terms = []; // nested: each term's region holds the next one's (C_i holds A_i-1 holds C_i-1 ...)
     // the band holding d: a section at d (or d below every section) stands at its own depth; else the deeper section's material may stand as high as the one above
     const lift = (k) => CONTOUR_PLACE.bandShare * (zs[k] - (k > 0 ? zs[k - 1] : 0)); // a line read a share of its band higher (the header)
-    terms.push({ X: () => C[i], h: zs[i] > d + Z_EPS ? d - (i > 0 ? zs[i - 1] : 0) : Math.max(0, d - zs[i]) + lift(i) });
+    terms.push({ X: () => C[i], id: 'C' + cid[i], h: zs[i] > d + Z_EPS ? d - (i > 0 ? zs[i - 1] : 0) : Math.max(0, d - zs[i]) + lift(i) });
     let j = i - 1;
-    for (; j >= 0 && !(terms[terms.length - 1].h >= reach.height); j--) { const k = j; terms.push({ X: () => standingAt(st, k), h: d - zs[k] + lift(k) }); }
-    if (j < 0 && !(terms[terms.length - 1].h >= reach.height)) terms.push({ X: () => C[0], h: d }); // the top: the first section's material may stand at the surface
+    for (; j >= 0 && !(terms[terms.length - 1].h >= reach.height); j--) { const k = j; terms.push({ X: () => standingAt(st, k), id: standingKey(st, k), h: d - zs[k] + lift(k) }); }
+    if (j < 0 && !(terms[terms.length - 1].h >= reach.height)) terms.push({ X: () => C[0], id: 'C' + cid[0], h: d }); // the top: the first section's material may stand at the surface
     const kept = [];
     let most = -Infinity;
     for (const t of terms) { // a radius within half the noise of the bit's (residueMm / 2) is read as the bit's: its material itself, not shrunk (a term less)
       const at = reach.radiusAt(t.h), rho = at < r && at >= r - CONTOUR_PLACE.residueMm / 2 ? r : at;
-      if (rho > most + 1e-9) { kept.push({ X: t.X, rho }); most = rho; }
+      if (rho > most + 1e-9) { kept.push({ X: t.X, id: t.id, rho }); most = rho; }
     }
+    const region = ({ X, id, rho }) => (rho > r + 1e-9 ? once(`G${id}|${rho - r}`, () => offsetRegions(X(), rho - r, CONTOUR_PLACE.arcTolMm)) : rho < r - 1e-9 ? once(`S${id}|${r - rho}`, () => shrinkSafe(X(), r - rho)) : X());
     let Y = kept.length === 1 && Math.abs(kept[0].rho - r) <= 1e-9 ? kept[0].X() // the material itself (a flat end mill)
-      : unionRegions(kept.flatMap(({ X, rho }) => (rho > r + 1e-9 ? offsetRegions(X(), rho - r, CONTOUR_PLACE.arcTolMm) : rho < r - 1e-9 ? shrinkSafe(X(), r - rho) : X())));
+      : once('U' + kept.map((t) => `${t.id}@${t.rho}`).join(';'), () => unionRegions(kept.flatMap(region))).slice();
     const prev = out[out.length - 1];
     if (prev && prev !== Y && !(isMaterial(prev) && isMaterial(Y))) Y = unionRegions(Y, prev); // the shallower level's region nests in this one's
     out.push(Y);
@@ -1063,32 +1083,46 @@ function bridgesOf(rings, rho) {
 // the holes among the rings whose bit centre (rho inside them) has no room: no pass
 const roomlessOf = (rings, rho) => new Set(rho > 0 ? rings.map((l, a) => (!l.outer && !offsetPolygonRound(l.polygon.map((p) => [p.x, p.y]), -rho, LEVELS.drawTolMm).length ? a : -1)).filter((a) => a >= 0) : []);
 const inPoly = (p, poly) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const a = poly[i], b = poly[j]; if ((a.y > p.y) !== (b.y > p.y) && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) c = !c; } return c; };
-// the nearest points of two closed polygons when nearer than W (a grid of A's edges, W cells): { p (on A), q (on B), d } | null
-function nearestPoints(A, B, W) {
-  const cells = new Map(), key = (i, j) => i * 1048576 + j, cell = Math.max(W, 1e-3);
-  A.forEach((a, k) => { const b = A[(k + 1) % A.length]; for (let i = Math.floor(Math.min(a.x, b.x) / cell); i <= Math.floor(Math.max(a.x, b.x) / cell); i++) for (let j = Math.floor(Math.min(a.y, b.y) / cell); j <= Math.floor(Math.max(a.y, b.y) / cell); j++) { const kk = key(i, j); let l = cells.get(kk); if (!l) cells.set(kk, (l = [])); l.push(k); } });
-  let best = null;
+// the nearest points of two closed polygons when nearer than W (a grid of A's edges, W cells): { p (on A), q (on B), d } | null. TASK 1103: `any` = only WHETHER
+// they are nearer than W (the first pair found nearer). A pair of edges whose boxes stand farther apart than the nearest pair found yet (or than W) is not
+// measured: the boxes' gap is never more than the edges' distance, so it could not be nearer (NEAR_SLACK_MM covers the rounding): the same answer, pair for pair
+const NEAR_SLACK_MM = 1e-9;
+function nearestPoints(A, B, W, any = false) {
+  const cells = new Map(), key = (i, j) => i * 1048576 + j, cell = Math.max(W, 1e-3), nA = A.length;
+  A.forEach((a, k) => { const b = A[(k + 1) % nA]; for (let i = Math.floor(Math.min(a.x, b.x) / cell); i <= Math.floor(Math.max(a.x, b.x) / cell); i++) for (let j = Math.floor(Math.min(a.y, b.y) / cell); j <= Math.floor(Math.max(a.y, b.y) / cell); j++) { const kk = key(i, j); let l = cells.get(kk); if (!l) cells.set(kk, (l = [])); l.push(k); } });
+  let best = null, bound = W + NEAR_SLACK_MM;
   const seen = new Set();
-  B.forEach((c, m) => {
-    const e = B[(m + 1) % B.length];
+  for (let m = 0; m < B.length; m++) {
+    const c = B[m], e = B[(m + 1) % B.length];
+    const cx0 = Math.min(c.x, e.x), cx1 = Math.max(c.x, e.x), cy0 = Math.min(c.y, e.y), cy1 = Math.max(c.y, e.y);
     seen.clear();
-    for (let i = Math.floor(Math.min(c.x, e.x) / cell) - 1; i <= Math.floor(Math.max(c.x, e.x) / cell) + 1; i++) for (let j = Math.floor(Math.min(c.y, e.y) / cell) - 1; j <= Math.floor(Math.max(c.y, e.y) / cell) + 1; j++) {
+    for (let i = Math.floor(cx0 / cell) - 1; i <= Math.floor(cx1 / cell) + 1; i++) for (let j = Math.floor(cy0 / cell) - 1; j <= Math.floor(cy1 / cell) + 1; j++) {
       for (const k of cells.get(key(i, j)) || []) {
         if (seen.has(k)) continue;
         seen.add(k);
-        const s = segSegNearest(A[k], A[(k + 1) % A.length], c, e);
-        if (!best || s.d < best.d) best = s;
+        const a = A[k], b = A[(k + 1) % nA];
+        const gx = Math.max(0, cx0 - Math.max(a.x, b.x), Math.min(a.x, b.x) - cx1), gy = Math.max(0, cy0 - Math.max(a.y, b.y), Math.min(a.y, b.y) - cy1);
+        if (gx * gx + gy * gy > bound * bound) continue;
+        const s = segSegNearest(a, b, c, e);
+        if (!best || s.d < best.d) {
+          best = s;
+          if (s.d < W) { if (any) return s; bound = s.d + NEAR_SLACK_MM; }
+        }
       }
     }
-  });
+  }
   return best && best.d < W ? best : null;
 }
-// the nearest points of segments ab and ce (they do not cross: the loops of one region set never do)
+// the nearest points of segments ab and ce (they do not cross: the loops of one region set never do): the first nearest of the four end-to-segment feet
 function segSegNearest(a, b, c, e) {
-  const foot = (p, u, v) => { const vx = v.x - u.x, vy = v.y - u.y, L = vx * vx + vy * vy; const t = L ? Math.max(0, Math.min(1, ((p.x - u.x) * vx + (p.y - u.y) * vy) / L)) : 0; return P(u.x + t * vx, u.y + t * vy); };
-  let best = null;
-  for (const [p, q] of [[a, foot(a, c, e)], [b, foot(b, c, e)], [foot(c, a, b), c], [foot(e, a, b), e]]) { const d = Math.hypot(p.x - q.x, p.y - q.y); if (!best || d < best.d) best = { p, q, d }; }
-  return best;
+  let bp = null, bq = null, bd = Infinity, fx = 0, fy = 0;
+  const foot = (p, u, v) => { const vx = v.x - u.x, vy = v.y - u.y, L = vx * vx + vy * vy; const t = L ? Math.max(0, Math.min(1, ((p.x - u.x) * vx + (p.y - u.y) * vy) / L)) : 0; fx = u.x + t * vx; fy = u.y + t * vy; };
+  const end = (p, onA) => { const d = onA ? Math.hypot(p.x - fx, p.y - fy) : Math.hypot(fx - p.x, fy - p.y); if (bp === null || d < bd) { bd = d; if (onA) { bp = p; bq = P(fx, fy); } else { bp = P(fx, fy); bq = p; } } };
+  foot(a, c, e); end(a, true);
+  foot(b, c, e); end(b, true);
+  foot(c, a, b); end(c, false);
+  foot(e, a, b); end(e, false);
+  return { p: bp, q: bq, d: bd };
 }
 // does the open segment pq cross the polygon (its box given)?
 function crossesRing(p, q, poly, b) {

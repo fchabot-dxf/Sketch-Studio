@@ -119,7 +119,11 @@ try {
       rowGap: parseFloat(getComputedStyle(c).rowGap), tabsMargin: parseFloat(getComputedStyle(c.querySelector('.cut-tabs')).marginTop),
       titleH: H('.cut-op-title'), titleLine: parseFloat(getComputedStyle(c.querySelector('.cut-op-title')).lineHeight),
       card: Math.round(c.getBoundingClientRect().height * 10) / 10, head: H('.cut-op-headrow'), typeField: H('.cut-field'), bodyContent: Math.round(body.scrollHeight * 10) / 10,
-      natural: Math.round((parseFloat(getComputedStyle(c).paddingTop) + parseFloat(getComputedStyle(c).paddingBottom) + c.querySelector('.cut-op-headrow').getBoundingClientRect().height + parseFloat(getComputedStyle(c).rowGap) + body.scrollHeight) * 10) / 10 }; })()`);
+      // the card's height with room for all of it: padding, its title, the gap, and its body's parts at their own heights (the rows: all of them, scrolled or not) with
+      // the body's gaps; the card in a column too short for it is capped (its rows scroll), so its drawn height alone does not show a part gone
+      natural: (() => { const cs = getComputedStyle(c), bs = getComputedStyle(body), parts = [...body.children].filter((e) => e.getClientRects().length);
+        const inner = parts.reduce((n, e) => n + (e.classList.contains('cut-rows') ? e.scrollHeight : e.getBoundingClientRect().height) + parseFloat(getComputedStyle(e).marginTop) + parseFloat(getComputedStyle(e).marginBottom), 0) + parseFloat(bs.rowGap) * Math.max(0, parts.length - 1);
+        return Math.round((parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) + c.querySelector('.cut-op-headrow').getBoundingClientRect().height + parseFloat(cs.rowGap) + inner) * 10) / 10; })() }; })()`);
 
   // 5. the card's top: the title line (one line of text) and the tabs directly under it
   const topCheck = (D, name, f, check) => {

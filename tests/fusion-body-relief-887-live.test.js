@@ -13,7 +13,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { launchBrowser, sleep } from './helpers/cdp-browser.js';
 import { pressExportAction } from './helpers/export-actions.js';
-import { addOnReliefLive } from './relief-op-1078.js'; // TASK 1078: a relief part's Roughing added as the user does
+import { addOnReliefLive } from './helpers/relief-op-1078-live.js'; // TASK 1078: a relief part's Roughing added as the user does
 import { typeLive } from './helpers/prepare-open-live.js';
 
 const require = createRequire(import.meta.url);

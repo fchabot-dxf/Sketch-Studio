@@ -26,7 +26,7 @@ import { resetBufferLive } from './helpers/reset-buffer.js';
 import { CREATE_NAMED_DESIGN } from './helpers/named-design.js';
 import { installFakeDriveSession } from './helpers/fake-drive-session.js'; // a named design lives in the (fake, in-memory) Drive, as for a signed-in user
 import * as M from './helpers/stl-mesh.js';
-import { addOnReliefLive } from './relief-op-1078.js'; // TASK 1078: a relief part's Roughing added as the user does
+import { addOnReliefLive } from './helpers/relief-op-1078-live.js'; // TASK 1078: a relief part's Roughing added as the user does
 import { openOpLive } from './helpers/prepare-open-live.js'; // TASK S3: a click on the relief only selects it; its operation is opened to show its card
 import { reviewBuilt } from './helpers/review-built.js'; // TASK 880: the 3D build is waited for through lastBuild (no build line on screen)
 import { pressExportAction } from './helpers/export-actions.js'; // TASK 880: the Export actions are the header's (the drawer's on a phone)

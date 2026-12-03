@@ -15,7 +15,7 @@ import { launchBrowser, sleep } from './helpers/cdp-browser.js';
 import { touchGestures } from './helpers/touch-gestures.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 import { clickOpenLive, stepLive } from './helpers/prepare-open-live.js'; // TASK S2: an operation is opened, changed, confirmed
-import { addOnReliefLive } from './relief-op-1078.js'; // TASK 1078: a relief part's Roughing added as the user does
+import { addOnReliefLive } from './helpers/relief-op-1078-live.js'; // TASK 1078: a relief part's Roughing added as the user does
 import { REVIEW_BUILT, REVIEW_BUILD } from './helpers/review-built.js'; // TASK 880: the 3D build is waited for through lastBuild (no build line on screen)
 
 const EVIDENCE_DIR = path.resolve('.evidence/810');

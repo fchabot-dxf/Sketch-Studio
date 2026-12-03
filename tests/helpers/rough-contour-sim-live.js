@@ -17,7 +17,7 @@ import path from 'node:path';
 import { sleep } from './cdp-browser.js';
 import { launchSimPerfSession } from './export-sim-perf-live.js';
 import * as M from './stl-mesh.js';
-import { addOnReliefLive } from '../relief-op-1078.js'; // TASK 1078
+import { addOnReliefLive } from './relief-op-1078-live.js'; // TASK 1078
 
 export const EVIDENCE = path.resolve('.evidence/1076');
 

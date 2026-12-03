@@ -21,6 +21,7 @@ import { effectiveCutRecord, defaultCutRecord, exportEncoding } from '../apps/sh
 import { open, createProfile, createNamedDesign } from './helpers/node-app.js';
 import { worldToScreen } from '#ui/coords.js';
 import SettingsManager from '#core/settings-manager.js';
+import { PICKED } from './bits-1111.js'; // TASK 1111: a record of a cut type picked a bit (else it makes no toolpath)
 import { V2_PLAN, withPlan } from './helpers/plan-v2.js'; // TASK S1: the test's v2 document of the plan, loaded through applyShaperDoc
 
 let checks = 0;
@@ -115,7 +116,7 @@ const rec = (over) => effectiveCutRecord({ ...defaultCutRecord(), ...over });
 // ── 3. (bug 5) the 3D model: a pocket's start mark beside a depth-unset cut ──
 {
   const POCKET = { cutType: 'pocket', cutDepth: 5, toolDia: 3.175, clearing: 'linked', stepover: 40, finishAllowance: 0.5 };
-  const planOf = (st, recs) => { const { loops, loopPolys } = sortedLoops(st); return new Map(recs.map((r, i) => [`loop:${loops[i].id}`, { ...defaultCutRecord(), ...r }])); };
+  const planOf = (st, recs) => { const { loops, loopPolys } = sortedLoops(st); return new Map(recs.map((r, i) => [`loop:${loops[i].id}`, { ...defaultCutRecord(), ...PICKED, ...r }])); }; // TASK 1111: each record picked a bit (PICKED)
   // the hunt's case: a 10 x 10 programmed pocket (start mark near its middle) and a 2 x 2 Outside cut, depth unset, 7.6 mm away
   for (const [name, st, other] of [
     ['pocket + an Outside cut beside it', partState([[0, 0, 10, 10], [10.5, 4, 2, 2]]), { cutType: 'exterior', cutDepth: 'unset', toolDia: 3.175 }],
@@ -158,7 +159,7 @@ const rec = (over) => effectiveCutRecord({ ...defaultCutRecord(), ...over });
   const big = partState([[0, 0, 60, 40]], [[30, 20, 5]]);
   const bl = sortedLoops(big);
   const keyOf = `loop:${bl.loops[0].id}`;
-  const reliefOf = (r) => buildRelief({ items: withPlan(big, [[keyOf, { ...defaultCutRecord(), ...r }]], () => planReliefItems(big)), bounds: { minX: 0, maxX: 60, minY: 0, maxY: 40 } }); // the design's bounds (the app passes them): a board even when nothing is cut
+  const reliefOf = (r) => buildRelief({ items: withPlan(big, [[keyOf, { ...defaultCutRecord(), ...PICKED, ...r }]], () => planReliefItems(big)), bounds: { minX: 0, maxX: 60, minY: 0, maxY: 40 } }); // the design's bounds (the app passes them): a board even when nothing is cut
   const freehand = reliefOf({ cutType: 'pocket', cutDepth: 'unset', toolDia: 6.35 });
   eq([freehand.levels.length, freehand.stats.unsetThrough.length], [0, 0], 'a depth-unset Freehand pocket: nothing cut, no through label (the reference)');
   ok(freehand.stats.skipped.every((s) => s.reason === 'no-depth'), 'a depth-unset Freehand pocket: not shown (no depth)');
@@ -177,7 +178,7 @@ const rec = (over) => effectiveCutRecord({ ...defaultCutRecord(), ...over });
   eq(deep.levels.map((l) => [l.depth, l.through]), [[6, false]], 'a 6 mm programmed pocket, Loop off: one level at 6 mm, not through');
 }
 
-// ── 5. (bug 13) a positive field with no min (the bit diameter): − stops at the smallest positive multiple of the step ──
+// ── 5. (bug 13) a positive field with no min (the bit diameter): − stopped at the smallest positive multiple of the step; TASK 1111: the field is gone ──
 SettingsManager.set('DOC_UNIT', 'mm');
 SettingsManager.set('LENGTH_PRECISION', null);
 {
@@ -202,11 +203,8 @@ SettingsManager.set('LENGTH_PRECISION', null);
     pressEl('#op-type-online'); // TASK S3: the operations toolbar's button (the quick flow: a NEW operation, open)
     typed('.cut-depth', '3');
     const key = [...V2_PLAN.keys()][0];
-    // a positive field with NO min (the bit diameter) keeps its rule: − stops at the smallest positive multiple of the step
-    typed('.cut-bit', '0.5');
-    const h3 = st.history.length;
-    pressEl('.cut-row[data-param="toolDia"] .cut-step[data-d="-1"]');
-    eq([V2_PLAN.get(key).toolDia, st.history.length], [0.5, h3], 'bit diameter 0.5 mm: − stays (positive, no min: unchanged)');
+    // TASK 1111: the card has no bit diameter field any more (the bit is picked from My bits); the rule stays the other sizes' (tests/number-stepper-730-node.test.js)
+    ok(key && !q('.cut-bit') && !q('.cut-row[data-param="toolDia"]'), 'no bit diameter field on the card');
   } finally { await app.close(); }
 }
 

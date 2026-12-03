@@ -25,6 +25,7 @@ import { POCKET_CLEARING, planClearing, clearingSettings, pocketRings, applyPock
 import { planEntries, keyOf, planReliefItems } from '../apps/shaper/src/cut-plan.js';
 import { exportEncoding } from '../apps/shaper/src/shaper.js';
 import { shaperSvgOf } from '../apps/shaper/src/export-payload.js';
+import { useTestBits, bitFields, pickBit } from './bits-1111.js'; // TASK 1111: the bits are bits of My bits (no Custom typed diameter)
 import { V2_PLAN, storedRecords } from './helpers/plan-v2.js'; // TASK S1: the test's v2 document of the plan, loaded through applyShaperDoc
 import { clickOpen, editStep, remakeAs } from './helpers/prepare-open.js'; // TASK S2: an operation is opened to edit it
 
@@ -268,10 +269,12 @@ const harness = (app) => {
   const shown = (row) => { const r = q(`.cut-row[data-row="${row}"]`); return r.style.display !== 'none' && !('off' in r.dataset); }; // TASK 813: a row that does not apply stays in place, greyed (data-off): not shown as an applicable row
   const step = (row, d) => pressEl(`.cut-row[data-row="${row}"] .cut-step[data-d="${d}"]`);
   const ops = () => [...doc.querySelectorAll('#prepare-ops .ops-row')].map((r) => `${r.querySelector('.ops-name').textContent} | ${r.querySelector('.ops-sub').textContent}`);
-  return { q, pressEl, clickAt, pick, clearing, note, typed, shown, step, ops };
+  const bit = (id) => editStep(app, () => pickBit(app, id)); // TASK 1111: a bit of My bits picked in the Tool menu (its own step)
+  return { q, pressEl, clickAt, pick, clearing, note, typed, bit, shown, step, ops };
 };
 const keyAt = (st, x, y) => { const loops = findLoops(st), lp = polysOf(st); const l = loops.filter((x0) => inPoly({ x, y }, lp[x0.id])).sort((a, b) => Math.abs(area(lp[a.id])) - Math.abs(area(lp[b.id])))[0]; return keyOf('loop', l.id); };
 let svgSaved = null, recSaved = null;
+useTestBits();
 const profile = await createProfile();
 await createNamedDesign(profile, 'shaper', 'Pocket 745');
 {
@@ -287,7 +290,7 @@ await createNamedDesign(profile, 'shaper', 'Pocket 745');
     h.clickAt(170, 10);
     h.pick('pocket');
     h.typed('.cut-depth', '6');
-    h.typed('.cut-bit', '6');
+    h.bit('em-6mm');
     ok(h.shown('clearing') && !h.shown('stepover') && !h.shown('finishAllowance') && !h.shown('loop') && !h.shown('rasterAngle'), 'Pocket: the Clearing row, Freehand: no other clearing row');
     eq([h.q('.cut-clear-cur').textContent, h.note()], ['Freehand', []], 'Freehand by default, no note');
     const kR = keyAt(st, 170, 10), svgFree = shaperSvgOf(st, planEntries());
@@ -320,7 +323,7 @@ await createNamedDesign(profile, 'shaper', 'Pocket 745');
     h.step('stepover', 1);
     eq([V2_PLAN.get(kR).stepover, st.history.length], [45, n0 + 1], 'stepover + -> 45 %, ONE undo step');
     ok(/^Pocket: spiral, 10 turns in 1 line \+ wall, stepover 2\.7 mm/.test(facts(h.note())[0]), 'the note follows: ' + facts(h.note())[0]);
-    h.typed('.cut-bit', '3.175');
+    h.bit('em-1-8in');
     ok(/^Pocket: spiral, \d+ turns in 1 line \+ wall, stepover 1\.429 mm/.test(facts(h.note())[0]) && facts(h.note())[1] === 'Drawn for a 3.175 mm bit: a smaller bit leaves ridges', 'a smaller bit: more rings, the stepover follows the bit: ' + h.note().slice(0, 2).join(' / '));
     app.undo();
     eq(V2_PLAN.get(kR).toolDia, 6, 'undo: the bit back to 6 mm');
@@ -339,7 +342,7 @@ await createNamedDesign(profile, 'shaper', 'Pocket 745');
     ok(/^Pocket: morphed spiral: \d+ turns \+ wall/.test(facts(h.note())[0]) && !h.shown('rasterAngle') && h.shown('loop'), 'Morphed spiral: its note, no angle row, the Loop row');
     // the island pocket: the spiral greyed with its reason
     h.clickAt(5, 5);
-    h.pick('pocket'); h.typed('.cut-depth', '6'); h.typed('.cut-bit', '6');
+    h.pick('pocket'); h.typed('.cut-depth', '6'); h.bit('em-6mm');
     h.pressEl('.cut-clear-trigger');
     const spiralOpt = h.q('.cut-clear-opt[data-clearing="morphed"]');
     eq([spiralOpt.getAttribute('aria-disabled'), spiralOpt.classList.contains('is-disabled'), spiralOpt.querySelector('.cut-clear-why'), hintFor(spiralOpt).startsWith('has islands: use Spiral or Raster.')], ['true', true, null, true], 'the island pocket: Morphed spiral greyed, its reason is its tooltip (TASK 813: no line under it)');
@@ -369,15 +372,15 @@ V2_PLAN.clear(); V2_PLAN.setOrder([]);
     eq(shaperSvgOf(app.state, planEntries()), svgSaved, 'and the download is byte-identical');
     // the bin of an operation with 2 regions: both unassigned in ONE undo step
     const h = harness(app), st = app.state;
-    h.clickAt(130, 90); h.pick('pocket'); h.typed('.cut-depth', '6'); h.typed('.cut-bit', '6');
+    h.clickAt(130, 90); h.pick('pocket'); h.typed('.cut-depth', '6'); h.bit('em-6mm');
     h.clickAt(5, 5); h.pick('exterior');
     h.clickAt(130, 90, { shift: true });
     // two plain pockets of the same settings = one operation: make the second like the first
     V2_PLAN.clear(); V2_PLAN.setOrder([]);
     const kA = keyAt(st, 170, 10), kB = keyAt(st, 130, 90), kI = keyAt(st, 5, 5);
-    V2_PLAN.set(kA, { cutType: 'pocket', cutDepth: 6, cutOffset: 0, toolDia: 6, cutterShape: 'endmill', cutterAngle: 90 });
-    V2_PLAN.set(kB, { cutType: 'pocket', cutDepth: 6, cutOffset: 0, toolDia: 6, cutterShape: 'endmill', cutterAngle: 90 });
-    V2_PLAN.set(kI, { cutType: 'exterior', cutDepth: 12, cutOffset: 0, toolDia: 6, cutterShape: 'endmill', cutterAngle: 90 });
+    V2_PLAN.set(kA, { cutType: 'pocket', cutDepth: 6, cutOffset: 0, toolDia: 6, cutterShape: 'endmill', cutterAngle: 90, ...bitFields('em-6mm') });
+    V2_PLAN.set(kB, { cutType: 'pocket', cutDepth: 6, cutOffset: 0, toolDia: 6, cutterShape: 'endmill', cutterAngle: 90, ...bitFields('em-6mm') });
+    V2_PLAN.set(kI, { cutType: 'exterior', cutDepth: 12, cutOffset: 0, toolDia: 6, cutterShape: 'endmill', cutterAngle: 90, ...bitFields('em-6mm') });
     app.prepare.view().refreshLook(); app.prepare.opList.refresh();
     const rows = [...app.document.querySelectorAll('#prepare-ops .ops-row')];
     eq(h.ops(), ['Pocket · 6 mm | 2 regions', 'Outside · 12 mm | 1 region'], 'two operations: the 2 pockets, the outside');
@@ -410,7 +413,7 @@ V2_PLAN.clear(); V2_PLAN.setOrder([]);
     h.pressEl('.sk-header-tab[data-tab="design"]');
     drawInto(app, polyState([RECT])); st.saveState('draw');
     h.pressEl('.sk-header-tab[data-tab="prepare"]');
-    h.clickAt(50, 30); h.pick('pocket'); h.typed('.cut-depth', '0.25'); h.typed('.cut-bit', '0.25');
+    h.clickAt(50, 30); h.pick('pocket'); h.typed('.cut-depth', '0.25'); h.bit('em-1-4in'); // (an inch document: the 0.25 typed before was 1/4 in)
     h.clearing('linked');
     const r = V2_PLAN.get(keyAt(st, 50, 30));
     eq(r.finishAllowance, 0.508, 'inches: the allowance default 0.02 in (0.508 mm)');

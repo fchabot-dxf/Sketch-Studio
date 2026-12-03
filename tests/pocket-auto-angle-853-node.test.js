@@ -21,6 +21,7 @@ import { deriveProfileCuts } from '#core/profile-model.js';
 import { planEntries, keyOf } from '../apps/shaper/src/cut-plan.js';
 import { exportEncoding } from '../apps/shaper/src/shaper.js';
 import { shaperSvgOf } from '../apps/shaper/src/export-payload.js';
+import { useTestBits, bitFields, pickBit } from './bits-1111.js'; // TASK 1111: the bits are bits of My bits (no Custom typed diameter)
 import { V2_PLAN } from './helpers/plan-v2.js';
 import { clickOpen, editStep } from './helpers/prepare-open.js';
 import { SHAPES_804, BIT_MM, ALLOW_MM } from './helpers/pocket-shapes-804.js';
@@ -106,6 +107,7 @@ SettingsManager.set('DOC_UNIT', 'mm');
 SettingsManager.set('LENGTH_PRECISION', null);
 SettingsManager.set('ANGLE_PRECISION', null);
 
+useTestBits();
 const profile = await createProfile();
 await createNamedDesign(profile, 'shaper', 'AutoAngle 853');
 let savedPlan = null, savedSvg = null;
@@ -134,7 +136,7 @@ let savedPlan = null, savedSvg = null;
     clickAt(60, 40);
     pressEl('#op-type-pocket');
     typed('.cut-depth', '6');
-    typed('.cut-bit', '6');
+    editStep(app, () => pickBit(app, 'em-6mm')); // TASK 1111: the 6 mm end mill of My bits (no typed diameter)
     clearing('raster');
 
     const k30 = keyAt(app.state, 60, 40);
@@ -218,7 +220,7 @@ V2_PLAN.clear(); V2_PLAN.setOrder([]);
     const doc = {
       version: 3,
       geometry: { joints, shapes, constraints: [], sketches: [{ id: 'sketch-1', name: 'Sketch 1', visible: true }], activeSketchId: 'sketch-1', groups: [], profiles: [], parameters: [] },
-      hosts: { shaper: { version: 3, operations: [{ id: 'op-1', type: 'pocket', on: true, settings: { cutDepth: 6, cutOffset: 0, toolDia: 6, cutterShape: 'endmill', clearing: 'raster', stepover: 40, finishAllowance: 0.5, loop: false, ...recExtra }, geometry: [{ key: keyOf('loop', lid), seq: 1 }] }], regions: {}, nextSeq: 2, listOrder: 'default' } },
+      hosts: { shaper: { version: 3, operations: [{ id: 'op-1', type: 'pocket', on: true, settings: { cutDepth: 6, cutOffset: 0, ...bitFields('em-6mm'), clearing: 'raster', stepover: 40, finishAllowance: 0.5, loop: false, ...recExtra }, geometry: [{ key: keyOf('loop', lid), seq: 1 }] }], regions: {}, nextSeq: 2, listOrder: 'default' } },
     };
     const pf = await createProfile(); await createNamedDesign(pf, 'shaper', 'Legacy ' + label, doc);
     const app = await open({ host: 'shaper', profile: pf });

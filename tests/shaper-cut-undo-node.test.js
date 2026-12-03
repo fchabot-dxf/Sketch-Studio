@@ -64,39 +64,36 @@ try {
   assert.strictEqual(hist(), h0 + 1);
   assert.strictEqual(recs()[0].cutDepth, depthSet);
 
-  // ── offset preset, bit preset, cutter shape + angle: each ONE step; a no-op pick adds none ──
+  // ── offset preset, a bit of the Tool menu (TASK 1111: no Custom diameter presets or shape menu): each ONE step; a no-op pick adds none ──
+  const pickBit = (id) => { pressElRaw('.cut-bit-trigger'); pressEl(`.cut-bit-opt[data-bit="${id}"]`); };
   h0 = hist();
   pressEl('.cut-offset');
   assert(q('.cut-offset-pop .cut-preset:nth-child(5)'), 'the offset presets');
   pressEl('.cut-offset-pop .cut-preset:nth-child(5)');
   assert.strictEqual(hist(), h0 + 1, 'an offset preset is ONE step');
   h0 = hist();
-  pressEl('.cut-presets .cut-preset:nth-child(3)'); // 1/4 in
-  assert.strictEqual(hist(), h0 + 1, 'a bit-diameter preset is ONE step');
+  pickBit('em-1-4in');
+  assert.strictEqual(hist(), h0 + 1, 'a bit picked in the Tool menu is ONE step');
   h0 = hist();
-  pressEl('.cut-presets .cut-preset:nth-child(3)'); // the same value again: nothing to wait for, only absence to check
-  assert.strictEqual(hist(), h0, 'picking the value it already has adds NO step');
-  pressEl('.cut-shape-trigger');
-  assert(q('.cut-shape-pop .cut-type-opt[data-shape="vbit"]'), 'the cutter shape menu');
-  pressEl('.cut-shape-pop .cut-type-opt[data-shape="vbit"]');
-  assert(q('.cut-shape-pop .cut-shape-angles .cut-preset[data-angle="60"]'), 'the V-bit angle presets');
+  pickBit('em-1-4in'); // the same bit again: nothing to wait for, only absence to check
+  assert.strictEqual(hist(), h0, 'picking the bit it already has adds NO step');
   h0 = hist();
-  pressEl('.cut-shape-pop .cut-shape-angles .cut-preset[data-angle="60"]');
-  assert.strictEqual(hist(), h0 + 1, 'choosing a V-bit angle (shape + angle) is ONE step');
+  pickBit('em-1-2in');
+  assert.strictEqual(hist(), h0 + 1, 'another bit (its copy: name, diameter, shape) is ONE step');
   let r0 = recs()[0];
-  assert.deepStrictEqual([r0.cutterShape, r0.cutterAngle], ['vbit', 60]);
+  assert.deepStrictEqual([r0.bitId, r0.toolDia], ['em-1-2in', 12.7]);
   ctrl('z');
   assert.strictEqual(hist(), h0);
   r0 = recs()[0];
-  assert.deepStrictEqual([r0.cutterShape, r0.cutterAngle], ['vbit', 90], 'one undo reverts the angle step');
+  assert.deepStrictEqual([r0.bitId, r0.toolDia], ['em-1-4in', 6.35], 'one undo reverts the bit step');
   ctrl('y');
   assert.strictEqual(hist(), h0 + 1);
 
   // ── the ribbon Undo/Redo buttons (Design) reflect it and drive the same history ──
   h0 = hist();
-  pressEl('.cut-presets .cut-preset:nth-child(2)');
+  pickBit('em-1-8in');
   assert.strictEqual(hist(), h0 + 1);
-  pressEl('.cut-presets .cut-preset:nth-child(4)');
+  pickBit('em-3-8in');
   assert.strictEqual(hist(), h0 + 2);
   ctrl('z'); // one step undone, one still undoable
   assert.strictEqual(hist(), h0 + 1);

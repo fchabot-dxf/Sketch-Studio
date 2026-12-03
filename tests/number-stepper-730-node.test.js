@@ -59,8 +59,8 @@ try {
     ['Decrease depth', 'Increase depth', 'Decrease top', 'Increase top', 'Decrease floor allowance', 'Increase floor allowance', 'Decrease stepover', 'Increase stepover', 'Decrease finish allowance', 'Increase finish allowance', 'Decrease boundary offset', 'Increase boundary offset', 'Decrease min terrace width', 'Increase min terrace width', 'Decrease smoothing', 'Increase smoothing', 'Decrease raster angle', 'Increase raster angle', // TASK 745: the programmed pocket's rows (hidden for a stepped type)
       'Decrease step depth', 'Increase step depth', 'Decrease resolution', 'Increase resolution',
       'Decrease tab count', 'Increase tab count', 'Decrease tab width', 'Increase tab width', 'Decrease thickness', 'Increase thickness', // TASK 742: the Hold part rows (hidden for a stepped type)
-      'Decrease offset', 'Increase offset', 'Decrease bit diameter', 'Increase bit diameter'],
-    'a − / + pair on depth, step depth, resolution, the Hold part rows, offset and bit diameter');
+      'Decrease offset', 'Increase offset'], // TASK 1111: no bit diameter row (the bit is picked from My bits)
+    'a − / + pair on depth, step depth, resolution, the Hold part rows and offset');
 
   // depth: unset -> 0.5; ONE undo step per press; - at 0 clamps. TASK S2: on a flat type (a Roughing's Depth emptied is From model, not unset): the operation made a
   // Pocket for these presses, then a Roughing again
@@ -86,8 +86,6 @@ try {
 
   step('cutOffset', 1); near(rec().cutOffset, 0.25, 'offset + -> 0.25');
   step('cutOffset', -1); step('cutOffset', -1); near(rec().cutOffset, -0.25, 'offset goes negative (as typing does)');
-  step('toolDia', 1); near(rec().toolDia, 3.5, 'bit 3.175 + 0.5 -> 3.5');
-  typed('.cut-bit', '0.3'); step('toolDia', -1); near(rec().toolDia, 0.3, 'bit 0.3 - 0.5 would be 0: a size stays where it is (TASK 736: no minimum)');
   step('stepDepth', 1); near(rec().stepDepth, 1.5, 'step depth 1 + -> 1.5');
   typed('.cut-step-depth', '0.3'); step('stepDepth', -1); near(rec().stepDepth, 0.3, 'step depth 0.3 - 0.5 would be 0: stays (no minimum)');
   const cb = q('.cut-adaptive'); editStep(app, () => { cb.checked = true; cb.dispatchEvent(new app.window.Event('change')); }); // TASK S2: its own step
@@ -116,12 +114,11 @@ try {
     eq(rec().cutDepth, after, 'releasing stops the repeat');
   } finally { mock.timers.reset(); }
 
-  // inches: depth 1/32, offset 1/64, bit 1/32, resolution 0.002 (the display follows the document unit)
+  // inches: depth 1/32, offset 1/64, resolution 0.002 (TASK 1111: no bit diameter field) (the display follows the document unit)
   SettingsManager.set('DOC_UNIT', 'in');
   typed('.cut-depth', '0.25');
   step('cutDepth', 1); near(rec().cutDepth, (0.25 + 1 / 32) * 25.4, 'inches: depth + 1/32 in');
   typed('.cut-offset', '0'); step('cutOffset', 1); near(rec().cutOffset, 25.4 / 64, 'inches: offset + 1/64 in');
-  typed('.cut-bit', '0.125'); step('toolDia', 1); near(rec().toolDia, (0.125 + 1 / 32) * 25.4, 'inches: bit + 1/32 in');
   typed('.cut-step-deviation', '0.01'); step('stepDeviation', 1); near(rec().stepDeviation, 0.012 * 25.4, 'inches: resolution + 0.002 in');
   SettingsManager.set('DOC_UNIT', 'mm');
 } finally { await app.close(); }

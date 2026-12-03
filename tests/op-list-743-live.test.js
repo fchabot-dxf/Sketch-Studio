@@ -20,7 +20,6 @@ import { touchGestures } from './helpers/touch-gestures.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 import { pressExportAction, openCutsCard } from './helpers/export-actions.js'; // TASK 880: the Export actions are the header's; the Cuts list a card over the view
 import { CARD_TYPE_JS } from './helpers/card-type.js'; // TASK 1105: the card's title names the type (no cut type row)
-import { rowMenuActionLive } from './helpers/prepare-open-live.js'; // TASK 1106: row context menu
 
 const EVIDENCE_DIR = process.env.EVIDENCE_DIR || path.resolve('.evidence/743');
 fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
@@ -58,7 +57,16 @@ try {
     await press(p.x, p.y);
     return p;
   };
-  // a drag from the centre of `fromSel` to the point `to` in small moves (mouse on the desktop: at once; one finger on the phone: TASK 745, held HOLD_MS + 150 first)
+  // TASK 1106: a row's menu item (Edit, Duplicate, Delete): the row's text right clicked (a phone: held still past long-press.js LONG_PRESS_MS), then the item
+  const rowMenu = async (rowSelector, item) => {
+    const p = await boxOf(rowSelector + ' .ops-name');
+    assert.ok(p && p.onTop, `${rowSelector} is on screen and not covered: ${JSON.stringify(p)}`);
+    if (phone) await finger.longPress({ x: p.x, y: p.y }, { holdMs: 650 });
+    else { await mouse('mouseMoved', p.x, p.y); await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: p.x, y: p.y, button: 'right', buttons: 2, clickCount: 1 }); await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: p.x, y: p.y, button: 'right', buttons: 0, clickCount: 1 }); }
+    await waitFor(`!!document.querySelector('.sk-context-menu [data-id="${item}"]')`, `the row menu's ${item}`);
+    await clickEl(`.sk-context-menu [data-id="${item}"]`);
+  };
+  // a drag from the centre of `fromSel` to the point `to` in small moves (mouse on the desktop: at once; one finger on the phone: TASK 745, held HOLD_MS + 50 first)
   const drag = async (fromSel, to) => {
     const p = await boxOf(fromSel);
     assert.ok(p && p.onTop, `${fromSel} is on screen: ${JSON.stringify(p)}`);
@@ -66,7 +74,7 @@ try {
     if (phone) {
       // TASK 1064 (tests/helpers/touch-gestures.js): the hold past op-list.js HOLD_MS on purpose (a stall only lengthens it), then the moves
       const path = Array.from({ length: steps }, (_, k) => ({ x: p.x, y: Math.round(p.y + (to.y - p.y) * (k + 1) / steps) }));
-      await finger.drag({ x: p.x, y: p.y }, to, { path, holdMs: 500, stepMs: 30 });
+      await finger.drag({ x: p.x, y: p.y }, to, { path, holdMs: 400, stepMs: 30 }); // TASK 1106: inside long-press.js LONG_PRESS_MS (500): held STILL that long is the row's menu
     } else {
       await mouse('mouseMoved', p.x, p.y); await mouse('mousePressed', p.x, p.y, 1);
       for (let i = 1; i <= steps; i++) { await mouse('mouseMoved', p.x, Math.round(p.y + (to.y - p.y) * i / steps), 1); await sleep(30); }
@@ -164,7 +172,7 @@ try {
       '# Change to ¼″ end mill', `3. Pocket · ${L.shallow} | 1 region`, `4. Pocket · ${L.deep} | 2 regions`, `5. Outside · ${L.full} | 1 region`], label + ': the default order under tool headings');
     def0 = await stored(); // TASK S1: the default order, as stored
     assert.strictEqual(await evalJs(`document.querySelectorAll('#prepare-ops .ops-up, #prepare-ops .ops-down, #prepare-ops .ops-move').length`), 0, label + ': TASK 745: no arrow buttons');
-    // TASK S2 (owner turns 2719-2720): a grip on each row; Edit, Duplicate and the bin only on the SELECTED row (checked below, once a row is tapped)
+    // TASK S2 (owner turns 2719-2720): a grip on each row; TASK 1106: no Edit, Duplicate or bin on any row (checked again below, once a row is tapped): they are its menu
     const targets = await evalJs(`[...document.querySelectorAll('#prepare-ops .ops-grip, #prepare-ops .ops-act')].map((b) => { const r = b.getBoundingClientRect(); return [b.className, Math.round(r.width), Math.round(r.height)]; })`);
     assert.strictEqual(targets.length, 5, label + ': a grip on each of the 5 rows, no row action while no row is selected');
     if (phone) for (const [c, w, h] of targets) assert.ok(w >= 44 && h >= 44, `${label}: ${c} is ${w} x ${h} (44 px on a phone)`);
@@ -179,7 +187,7 @@ try {
     assert.deepStrictEqual(picked.sel, [keys[2], keys[5]].sort(), label + ': the tap selected the two 1/4 in deep pockets');
     assert.strictEqual(picked.drawn, 2, label + ': both are drawn selected on the canvas');
     assert.strictEqual(picked.card, null, label + ': TASK S2: a tap only selects: no operation card names a type (TASK S3: no card; TASK 1105: its "Select type" row is gone)');
-    assert.deepStrictEqual(picked.acts.map((a) => a.map((x) => x[0])), [[], [], [], [], []], label + ': TASK 1106: no inline row actions (moved to context menu)');
+    assert.deepStrictEqual(picked.acts.map((a) => a.map((x) => x[0])), [[], [], [], [], []], label + ': TASK 1106: no Edit, Duplicate or X on the selected row either (they are its menu)');
     assert.deepStrictEqual(picked.marked, [false, false, false, true, false], label + ': the row is marked');
     await shot(`${D}-prepare-op-picked.png`);
     const file0 = await download(); // the export before any reorder (Generate lives on the Export step: come back after)
@@ -187,7 +195,8 @@ try {
     await openMode('prepare');
     if (phone && await evalJs(`document.querySelector('#prepare-ops .ops-body').hidden`)) await clickEl('#prepare-ops .ops-head');
 
-    // TASK 745, the phone: a quick swipe on the list scrolls and reorders nothing; a hold released without a move lifts the row, then selects and reorders nothing
+    // TASK 745, the phone: a quick swipe on the list scrolls and reorders nothing; TASK 1106: a hold released without a move opens the row's menu (lifts nothing), then
+    // selects and reorders nothing
     if (phone) {
       const order0 = rowsText(await list());
       const sel0 = await evalJs(`window.__prepareView.selection.size`);
@@ -203,21 +212,21 @@ try {
       await evalJs(`document.querySelector('#prepare-ops .ops-body').scrollTop = 0`);
       await sleep(200);
       const r3 = await boxOf(await rowSel(3, '.ops-name'));
-      let menuOpen = false;
+      let held = null;
       await finger.longPress({ x: r3.x, y: r3.y }, { holdMs: 650, whileHeld: async () => {
-        menuOpen = await evalJs(`!!document.querySelector('.sk-context-menu.touch')`);
-        await shot(`${D}-ops-row-menu.png`, '#prepare-ops', 2);
+        held = await evalJs(`({ menu: [...document.querySelectorAll('.sk-context-menu.touch .sk-context-item')].map((i) => i.textContent.trim()), lifted: document.querySelectorAll('#prepare-ops .ops-lifted').length })`);
+        await shot(`${D}-ops-row-menu.png`);
       } });
       await sleep(300);
-      assert.strictEqual(menuOpen, true, label + ': TASK 1106: touch hold on a row opens its context menu');
+      assert.deepStrictEqual(held, { menu: ['Edit', 'Duplicate', 'Delete'], lifted: 0 }, label + ': TASK 1106: the hold opens the row\u2019s menu (touch rows), nothing lifted');
       assert.deepStrictEqual(rowsText(await list()), order0, label + ': hold + release reorders nothing');
       assert.strictEqual(await evalJs(`window.__prepareView.selection.size`), sel0, label + ': hold + release selects nothing (the row\u2019s tap is swallowed)');
-      await evalJs(`import('/packages/ui/context-menu.js').then((m) => m.closeContextMenu())`);
-      await sleep(150);
+      await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+      await waitFor(`!document.querySelector('.sk-context-menu')`, label + ': Escape closes the menu');
     }
-    // a drag of operation 1 (On line) below operation 2 (Inside): Inside first; the order is stored; the footer Undo puts it back, Redo again (TASK 1106: grip drags on both desktop & phone)
+    // a drag of operation 1 (On line) below operation 2 (Inside): Inside first; the order is stored; the footer Undo puts it back, Redo again
     const b2 = await boxOf(await rowSel(2));
-    await drag(await rowSel(1, '.ops-grip'), { y: b2.y + Math.round(b2.h / 2) - 4 });
+    await drag(phone ? await rowSel(1, '.ops-name') : await rowSel(1, '.ops-grip'), { y: b2.y + Math.round(b2.h / 2) - 4 });
     const l1 = await list();
     console.log(label + ' after drag 1: ' + JSON.stringify(l1));
     assert.deepStrictEqual(rowsText(l1), [`Inside · ${L.full}`, `On line · ${L.online}`, `Pocket · ${L.shallow}`, `Pocket · ${L.deep}`, `Outside · ${L.full}`], label + ': the drag moved On line below Inside');
@@ -229,13 +238,13 @@ try {
     await waitFor(`document.querySelector('#prepare-ops .ops-row .ops-name').textContent.startsWith('Inside')`, label + ': Redo moves it again');
     // the last (Outside) dragged above the deep pocket
     const b4 = await boxOf(await rowSel(4));
-    await drag(await rowSel(5, '.ops-grip'), { y: b4.y - Math.round(b4.h / 2) + 6 });
+    await drag(phone ? await rowSel(5, '.ops-name') : await rowSel(5, '.ops-grip'), { y: b4.y - Math.round(b4.h / 2) + 6 });
     const l2 = await list();
     console.log(label + ' after drag 2: ' + JSON.stringify(l2));
     assert.deepStrictEqual(rowsText(l2), [`Inside · ${L.full}`, `On line · ${L.online}`, `Pocket · ${L.shallow}`, `Outside · ${L.full}`, `Pocket · ${L.deep}`], label + ': the drag moved Outside above the deep pocket');
     // a drag on the grip of row 5 (Pocket 1/4 in) to the top of row 3 (Pocket 1/8 in): it goes before it
     const r3 = await boxOf(await rowSel(3));
-    await drag(await rowSel(5, '.ops-grip'), { y: r3.top + 6 });
+    await drag(await rowSel(5, phone ? '.ops-name' : '.ops-grip'), { y: r3.top + 6 }); // the phone holds the row anywhere
     const l3 = await list();
     console.log(label + ' after drag: ' + JSON.stringify(l3));
     assert.deepStrictEqual(rowsText(l3), [`Inside · ${L.full}`, `On line · ${L.online}`, `Pocket · ${L.deep}`, `Pocket · ${L.shallow}`, `Outside · ${L.full}`], label + ': the drag put the deep pocket above the shallow one');
@@ -272,8 +281,7 @@ try {
     const plan0 = await evalJs(`import('/tests/helpers/plan-v2.js').then((m) => JSON.stringify([...m.V2_PLAN]))`);
     const order0 = await stored();
     assert.ok(/^Inside/.test(rowsText(await list())[0]), label + ': row 1 is the Inside operation');
-    const firstId = await evalJs(`document.querySelectorAll('#prepare-ops .ops-row')[0].dataset.id`);
-    await rowMenuActionLive({ evalJs, waitFor, clickEl }, firstId, 'ops-del'); // TASK 1106: row context menu Delete
+    await rowMenu(await rowSel(1), 'ops-del'); // TASK 1106: its row's menu (a right click; a phone: a hold), Delete
     await waitFor(`document.querySelectorAll('#prepare-ops .ops-row').length === 4`, label + ': the operation is gone');
     const holes = await evalJs(`import('/tests/helpers/plan-v2.js').then((m) => [${JSON.stringify(keys[1])}, ${JSON.stringify(keys[4])}].map((k) => m.V2_PLAN.get(k) && m.V2_PLAN.get(k).cutType))`); // TASK S1: binned, they are in no operation (get: null)
     assert.deepStrictEqual(holes, [null, null], label + ': both holes unassigned');

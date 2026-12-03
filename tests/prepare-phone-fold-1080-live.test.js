@@ -152,7 +152,11 @@ const phone = async (w, h) => {
   await checkState(`${tag} D card reopened`, { ops: false, stl: false, card: true });
   await clickEl('#prepare-panel .cut-cancel');
   await waitFor(`document.querySelector('#prepare-panel .cut-card').hidden`, `${tag}: card closed`);
-  // C: after Cancel closes the op, the Operations sheet is back and opening it folds the Mesh card (TASK 1080 one-open rule)
+  // TASK 1106: the operation closed, the sheet shows again as it was when the operation opened (folded: the toolbar's Roughing was made with the sheet folded)
+  const pBack = await checkState(`${tag} after Cancel`, { ops: false, stl: false, card: false });
+  assert.ok(pBack.ops, `${tag}: TASK 1106: the Operations sheet's bar shows again after Cancel`);
+  // C (TASK 1106: the sheet is hidden while the operation is open, so its one-open check with the Mesh card is made after Cancel): the Mesh card opened folds the
+  // sheet; the sheet opened folds the Mesh card
   await clickEl('#prepare-panel .stl-head');
   await checkState(`${tag} C1 mesh open after cancel`, { ops: false, stl: true, card: false });
   await clickEl('#prepare-ops .ops-head');

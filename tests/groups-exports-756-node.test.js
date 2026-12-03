@@ -22,6 +22,7 @@ import { shaperSvgOf, shaperPreviewOf } from '../apps/shaper/src/export-payload.
 import { importDrawing } from '../apps/penplotter/src/sketch-stage.js';
 import { collectToolpathShapes } from '../apps/penplotter/src/core-geometry.js';
 import { buildGcodeEntries } from '../apps/penplotter/src/export.js';
+import { pickAllOps } from './bits-1111.js'; // TASK 1111: an imported Shaper SVG's operations have no bit (they ask): the user picks one for each
 
 SettingsManager.set('GRID_MAGNETISM', 0.001, { persist: 'none' });
 const quiet = (fn) => async (...a) => { const log = console.log; console.log = () => {}; try { return await fn(...a); } finally { console.log = log; } };
@@ -55,7 +56,7 @@ const landedGrouped = (st, host) => {
   const app = await quiet(open)({ host: 'sketchstudio', sidebar: true });
   try {
     const st = app.state;
-    await quiet(app.importFile)(SVG, 'letters.svg');
+    await quiet(app.importFile)(SVG, 'letters.svg'); pickAllOps(); // TASK 1111: a tool picked for each imported operation
     landedGrouped(st, 'sketchstudio');
     const world = app.document.createElementNS('http://www.w3.org/2000/svg', 'g'); app.svg.appendChild(world);
     const r = withAndWithout(st, () => {
@@ -73,7 +74,7 @@ const landedGrouped = (st, host) => {
   const app = await quiet(open)({ host: 'shaper', sidebar: true });
   try {
     const st = app.state, doc = app.document;
-    await quiet(app.importFile)(SVG, 'letters.svg');
+    await quiet(app.importFile)(SVG, 'letters.svg'); pickAllOps(); // TASK 1111: a tool picked for each imported operation
     landedGrouped(st, 'shaper');
     const entries = planEntries();
     const r = withAndWithout(st, () => ({ svg: shaperSvgOf(st, entries), preview: shaperPreviewOf(st, entries).svg }));

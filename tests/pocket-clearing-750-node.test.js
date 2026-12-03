@@ -31,6 +31,7 @@ import { planEntries, keyOf } from '../apps/shaper/src/cut-plan.js';
 import { exportEncoding } from '../apps/shaper/src/shaper.js';
 import { shaperSvgOf } from '../apps/shaper/src/export-payload.js';
 import { opKeyOf } from '../apps/shaper/src/operations.js';
+import { useTestBits, bitFields, pickBit } from './bits-1111.js'; // TASK 1111: the bits are bits of My bits (no Custom typed diameter)
 import { V2_PLAN, storedRecords, storedOpKeys } from './helpers/plan-v2.js'; // TASK S1: the test's v2 document of the plan, loaded through applyShaperDoc
 import { clickOpen, editStep, remakeAs } from './helpers/prepare-open.js'; // TASK S2: an operation is opened to edit it
 import { passCoverage } from './helpers/raster-passes-835.js'; // TASK 835: how a Raster loop cuts the passes
@@ -251,9 +252,11 @@ const harness = (app) => {
   const typed = (cls, v) => editStep(app, () => typedRaw(cls, v)); // TASK S2: a change of the open operation = its own step (tests/helpers/prepare-open.js)
   const shown = (row) => { const r = q(`.cut-row[data-row="${row}"]`); return r.style.display !== 'none' && !('off' in r.dataset); }; // TASK 813: a row that does not apply stays in place, greyed (data-off): not shown as an applicable row
   const toggleLoop = () => editStep(app, () => { const i = q('.cut-loop'); i.checked = !i.checked; i.dispatchEvent(new app.window.Event('change')); }); // TASK S2: a change of the open operation = its own step (tests/helpers/prepare-open.js)
-  return { q, pressEl, clickAt, pick, clearing, note, typed, shown, toggleLoop };
+  const bit = (id) => editStep(app, () => pickBit(app, id)); // TASK 1111: a bit of My bits picked in the Tool menu (its own step)
+  return { q, pressEl, clickAt, pick, clearing, note, typed, bit, shown, toggleLoop };
 };
 const keyAt = (st, x, y) => { const loops = findLoops(st), lp = polysOf(st); const l = loops.filter((x0) => inPoly({ x, y }, lp[x0.id])).sort((a, b) => Math.abs(area(lp[a.id])) - Math.abs(area(lp[b.id])))[0]; return keyOf('loop', l.id); };
+useTestBits();
 const profile = await createProfile();
 await createNamedDesign(profile, 'shaper', 'Loop 750');
 let saved = null;
@@ -266,7 +269,7 @@ let saved = null;
     drawInto(app, polyState([RECT, [[120, 0], [220, 0], [220, 60], [120, 60]]]));
     st.saveState('draw');
     h.pressEl('.sk-header-tab[data-tab="prepare"]');
-    h.clickAt(10, 10); h.pick('pocket'); h.typed('.cut-depth', '6'); h.typed('.cut-bit', '6');
+    h.clickAt(10, 10); h.pick('pocket'); h.typed('.cut-depth', '6'); h.bit('em-6mm');
     ok(!h.shown('loop') && !h.q('.cut-pass-depth') && !h.q('.cut-row[data-row="passDepth"]'), 'Freehand: no Loop row; no Depth per pass row at all');
     const kA = keyAt(st, 10, 10);
     for (const pat of ['linked', 'raster', 'morphed']) {
@@ -294,7 +297,7 @@ let saved = null;
     }
     h.toggleLoop(); // the Morphed spiral with Loop on: the last value set
     // the last value remembered: the next pocket set to a programmed clearing starts with Loop on
-    h.clickAt(130, 10); h.pick('pocket'); h.typed('.cut-depth', '6'); h.typed('.cut-bit', '6');
+    h.clickAt(130, 10); h.pick('pocket'); h.typed('.cut-depth', '6'); h.bit('em-6mm');
     h.clearing('linked');
     eq([V2_PLAN.get(keyAt(st, 130, 10)).loop, h.q('.cut-loop').checked], [true, true], 'the last Loop set (on) is the next pocket\'s');
     const ops = [...app.document.querySelectorAll('#prepare-ops .ops-row')].map((r) => `${r.querySelector('.ops-name').textContent} | ${r.querySelector('.ops-sub').textContent}`);
@@ -322,7 +325,7 @@ V2_PLAN.clear(); V2_PLAN.setOrder([]);
   const scratch = createSketchState();
   deserializeDocument({ version: 3, geometry: { joints, shapes, constraints: [] } }, scratch);
   const loopOf = (prefix) => findLoops(scratch).find((l) => l.edges.includes(prefix + 's0')).id;
-  const recs = { A: POCKET({ clearing: 'linked' }), B: POCKET({ clearing: 'raster' }), C: POCKET({ clearing: 'morphed', toolDia: 3.175 }) };
+  const recs = { A: POCKET({ clearing: 'linked', ...bitFields('em-6mm') }), B: POCKET({ clearing: 'raster', ...bitFields('em-6mm') }), C: POCKET({ clearing: 'morphed', ...bitFields('em-1-8in') }) }; // TASK 1111: each with its bit's copy (a stored operation without one makes no toolpath)
   const keysNow = Object.values(recs).map(opKeyOf).reverse();
   const oldKey = (k) => k.replace(/("allowance":[\d.]+)/, '$1,"passDepth":2'); // 745 wrote passDepth after the allowance
   ok(keysNow.every((k) => oldKey(k) !== k), 'the old keys carry passDepth');

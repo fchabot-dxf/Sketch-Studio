@@ -30,6 +30,7 @@ import { applyPrepare } from '../apps/shaper/src/shaper-doc.js';
 import { addOnRelief } from './relief-op-1078.js'; // TASK 1078: a relief part's Roughing added as the user does
 import { hintLabel, hintText } from '../apps/shaper/src/param-hints.js';
 import { captureFusionProject, applyFusionProject } from '../apps/shaper/src/fusion-bridge.js';
+import { pickedFor } from './bits-1111.js'; // TASK 1111: a new operation picks a bit (the test's subject is not the bit)
 
 let checks = 0;
 const eq = (a, b, m) => { assert.deepEqual(a, b, m); checks++; };
@@ -118,9 +119,9 @@ try {
     app.engine.solve(500);
     app.modes.showMode('prepare');
     const sqKey = keyOf('loop', findLoops(st).find((l) => l.edges.length === 4 && sq.lines.every((e) => l.edges.includes(e))).id);
-    const pocket = newOperation('pocket', [sqKey], st);
+    const pocket = setOpFields(newOperation('pocket', [sqKey], st), { ...pickedFor('pocket') }, st); // TASK 1111: its bit
     setOpFields(pocket, { cutDepth: 5 }, st);
-    const flatOnRelief = newOperation('pocket', [key], st); // a FLAT cut on the relief's own region: its depth from the model
+    const flatOnRelief = setOpFields(newOperation('pocket', [key], st), { ...pickedFor('pocket') }, st); // a FLAT cut on the relief's own region: its depth from the model
     eq(flatOnRelief.settings.cutDepth, 'model', '2: a Pocket on the relief region, its depth from the model');
     const svg = () => shaperSvgOf(st, planEntries());
     const pocketEls = (s) => [...s.matchAll(/<path [^>]*shaper:cutType="pocket"[^>]*\/>/g)].map((x) => x[0]).filter((x) => x.includes('d="M 80 -30 ')); // the drawn square's
@@ -177,7 +178,7 @@ try {
     sitsOn('floor');
 
     // a Contour on the part follows
-    const contour = newOperation('contour', [key], st);
+    const contour = setOpFields(newOperation('contour', [key], st), { ...pickedFor('contour') }, st);
     setOpFields(contour, { smoothing: 0 }, st);
     const cF = depths(cutsOf('contour'));
     ok(cF[0] > 10 && cF[cF.length - 1] === 30, `2: Floor: the Contour has no pass above the part's top, its deepest at 30 mm (${cF[0]} .. ${cF[cF.length - 1]})`);

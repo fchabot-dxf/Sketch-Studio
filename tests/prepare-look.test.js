@@ -136,9 +136,9 @@ await (async () => {
     await clickOpenLive(t3, () => click(targets.outside.x, targets.outside.y));
     const card = await evalJs(`(() => { const c = getComputedStyle(document.querySelector('.cut-card')); const f = getComputedStyle(document.querySelector('.cut-box')); const l = document.querySelector('.cut-field-label');
       return { bg: c.backgroundColor, radius: c.borderRadius, field: f.backgroundColor, labelCase: getComputedStyle(l).textTransform, dPrefix: !!document.querySelector('.cut-dia-prefix'), presets: [...document.querySelectorAll('.cut-preset')].map((b) => b.textContent), bitPresets: [...document.querySelectorAll('.cut-row[data-param="toolDia"] .cut-preset')].map((b) => b.textContent) }; })()`);
-    assert.strictEqual(card.bg, 'rgb(10, 10, 11)'); assert.strictEqual(card.field, 'rgb(42, 43, 45)'); assert.strictEqual(card.labelCase, 'lowercase'); assert.ok(card.dPrefix);
-    assert.deepStrictEqual(card.bitPresets, ['.02', '⅛', '¼', '½']);
-    assert.deepStrictEqual(card.presets, ['Off', 'Tabs', 'Onion skin', 'Auto', '.02', '⅛', '¼', '½'], 'an Outside card: the Hold part choice (TASK 742), the greyed Tab count Auto (TASK 813) and the bit presets');
+    assert.strictEqual(card.bg, 'rgb(10, 10, 11)'); assert.strictEqual(card.field, 'rgb(42, 43, 45)'); assert.strictEqual(card.labelCase, 'lowercase'); assert.ok(!card.dPrefix, 'TASK 1111: no bit diameter field');
+    assert.deepStrictEqual(card.bitPresets, [], 'TASK 1111: no bit diameter presets');
+    assert.deepStrictEqual(card.presets, ['Off', 'Tabs', 'Onion skin', 'Auto'], 'an Outside card: the Hold part choice (TASK 742) and the greyed Tab count Auto (TASK 813); TASK 1111: no bit presets');
     const popOpen = (sel) => waitFor(`(() => { const e = document.querySelector('${sel}'); return !!e && !e.hidden && getComputedStyle(e).display !== 'none'; })()`, sel + ' open');
     const planHas = (cond) => waitFor(`import('/tests/helpers/plan-v2.js').then(({ V2_PLAN }) => [...V2_PLAN.values()].some((r) => r.cutType === 'exterior' && (${cond})))`, 'exterior cut record: ' + cond);
     // TASK 1105: the card has no cut type row (its title names the type); the menu look below is checked on the cutter shape menu (the same popover and rows)
@@ -165,19 +165,25 @@ await (async () => {
 
     // the selected target is the outside rect: open the cut card popovers
     const cardR = await rectOf('.cut-card');
-    // (TASK 1105: these were the cut type menu's; the card has none: the cutter shape menu, the same popover and rows)
-    await clickEl('.cut-shape-trigger'); await popOpen('.cut-shape-pop');
-    const shapeRows = await evalJs(`[...document.querySelectorAll('.cut-shape-pop .cut-type-opt')].map((o) => ({ id: o.dataset.shape, icon: !!o.querySelector('svg.cut-ic'), current: o.classList.contains('is-current') }))`);
-    assert.ok(shapeRows.every((o) => o.icon), 'every menu row has an icon');
-    assert.deepStrictEqual(shapeRows.filter((o) => o.current).map((o) => o.id), ['endmill'], 'the current choice is highlighted');
-    const pm = await rectOf('.cut-shape-pop');
+    // (TASK 1105: these were the cut type menu's; the card has none. TASK 1111: no cutter shape menu either: the Tool menu, the same popover and rows; its bit picked
+    // first, the 1/4 in end mill of My bits: the record's own 6.35 mm)
+    await clickEl('.cut-bit-trigger'); await popOpen('.cut-bit-pop');
+    await clickEl('.cut-bit-pop .cut-bit-opt[data-bit="em-1-4in"]');
+    await waitFor(`document.querySelector('.cut-bit-cur').textContent === '1/4 in end mill'`, 'the Tool menu names the picked bit');
+    await clickEl('.cut-bit-trigger'); await popOpen('.cut-bit-pop');
+    const bitRows = await evalJs(`[...document.querySelectorAll('.cut-bit-pop .cut-type-opt')].map((o) => ({ id: o.dataset.bit, icon: !!o.querySelector('svg.cut-ic'), current: o.classList.contains('is-current') }))`);
+    assert.ok(bitRows.every((o) => o.icon), 'every menu row has an icon');
+    assert.deepStrictEqual(bitRows.filter((o) => o.current).map((o) => o.id), ['em-1-4in'], 'the current choice is highlighted');
+    assert.deepStrictEqual(bitRows.map((o) => o.id), ['em-1-16in', 'em-1-8in', 'em-1-4in', 'em-3-8in', 'em-1-2in'], 'TASK 1111: the Tool menu lists My bits only (no Custom)');
+    const pm = await rectOf('.cut-bit-pop');
     assert.ok(pm.right <= cardR.left, 'the popover opens to the LEFT of the card');
-    assert.strictEqual(await evalJs(`getComputedStyle(document.querySelector('.cut-shape-pop')).borderTopColor`), 'rgb(44, 101, 255)', 'blue popover border');
+    assert.strictEqual(await evalJs(`getComputedStyle(document.querySelector('.cut-bit-pop')).borderTopColor`), 'rgb(44, 101, 255)', 'blue popover border');
     // the chevron rotates with a 0.12s CSS transition: wait for the settled transform, never read it mid-transition
-    await waitFor(`getComputedStyle(document.querySelector('.cut-shape-trigger .cut-caret')).transform === 'matrix(-1, 0, 0, -1, 0, 0)'`, 'the chevron flips while open');
-    assert.strictEqual(await evalJs(`getComputedStyle(document.querySelector('.cut-shape-pop .cut-type-opt.is-current')).backgroundColor`), 'rgb(24, 46, 109)', 'the current row is filled #182E6D');
-    await clickEl('.cut-shape-trigger'); await waitFor(`document.querySelector('.cut-shape-pop').hidden === true`, 'the menu closed');
-    assert.strictEqual(await evalJs(`document.querySelector('.cut-shape-pop').hidden`), true, 'clicking again closes it');
+    await waitFor(`getComputedStyle(document.querySelector('.cut-bit-trigger .cut-caret')).transform === 'matrix(-1, 0, 0, -1, 0, 0)'`, 'the chevron flips while open');
+    assert.strictEqual(await evalJs(`getComputedStyle(document.querySelector('.cut-bit-pop .cut-type-opt.is-current')).backgroundColor`), 'rgb(24, 46, 109)', 'the current row is filled #182E6D');
+    await clickEl('.cut-bit-trigger'); await waitFor(`document.querySelector('.cut-bit-pop').hidden === true`, 'the menu closed');
+    assert.strictEqual(await evalJs(`document.querySelector('.cut-bit-pop').hidden`), true, 'clicking again closes it');
+    assert.ok(!(await evalJs(`!!document.querySelector('.cut-shape-trigger, .cut-shape-pop')`)), 'TASK 1111: no cutter shape menu');
 
     // offset: focus selects the value and opens the 3x2 presets popover to the left
     await clickEl('.cut-offset'); await popOpen('.cut-offset-pop');
@@ -194,31 +200,11 @@ await (async () => {
     const outsideRec = plan.map(([, r]) => r).find((r) => r.cutType === 'exterior');
     assert.ok(Math.abs(outsideRec.cutOffset - 3.175) < 1e-9, 'picking 1/8 stores 3.175 mm as the offset');
 
-    // bit diameter: the preset matching the value is filled
-    assert.strictEqual(await evalJs(`getComputedStyle(document.querySelector('.cut-row[data-param="toolDia"] .cut-presets .cut-preset.is-active')).backgroundColor`), 'rgb(24, 46, 109)', 'the active bit preset is #182E6D'); // TASK 742: the bit row's (the Hold part choice also has an active button)
-    assert.strictEqual(await evalJs(`document.querySelector('.cut-row[data-param="toolDia"] .cut-presets .cut-preset.is-active').textContent`), '¼', '0.250 in -> the 1/4 preset');
-
-    // cutter shape: the row sits below bit diameter; popover to the left with flat / ball / V-bit (+ the V-bit angle presets)
-    const order = await evalJs(`[...document.querySelectorAll('.cut-rows .cut-row')].filter((r) => getComputedStyle(r).display !== 'none' && !('off' in r.dataset)).map((r) => r.dataset.param || r.dataset.row)`); // the rows shown (TASK 714: a stepped type's Step depth row is hidden here)
-    assert.deepStrictEqual(order, ['cutDepth', 'holdPart', 'cutOffset', 'bit', 'toolDia', 'cutterShape'] /* TASK 842: the Bit row */, 'cutter shape is directly below bit diameter (TASK 742: an Outside card has its Hold part row under the depth)');
-    await clickEl('.cut-shape-trigger'); await popOpen('.cut-shape-pop');
-    const sp = await rectOf('.cut-shape-pop');
-    assert.ok(sp && sp.right <= cardR.left, 'cutter shape popover opens to the LEFT');
-    assert.deepStrictEqual(await evalJs(`[...document.querySelectorAll('.cut-shape-pop .cut-type-opt')].map((o) => o.dataset.shape)`), ['endmill', 'ballnose', 'vbit']);
-    assert.strictEqual(await evalJs(`document.querySelectorAll('.cut-shape-pop .cut-shape-angles').length`), 0, 'V-bit angles appear only when V-bit is chosen');
-    await clickEl('.cut-shape-pop .cut-type-opt[    data-shape="ballnose"]');
-        await planHas(`r.cutterShape === 'ballnose'`);
-        plan = await planRec();
-        assert.strictEqual(plan.map(([, r]) => r).find((r) => r.cutType === 'exterior').cutterShape, 'ballnose', 'cutterShape is stored on the cut record');
-        await clickEl('.cut-shape-trigger'); await popOpen('.cut-shape-pop');
-        await clickEl('.cut-shape-pop .cut-type-opt[data-shape="vbit"]'); await waitFor(`!!document.querySelector('.cut-shape-pop .cut-shape-angles')`, 'V-bit angles shown'); // stays open and now shows its angles
-    assert.deepStrictEqual(await evalJs(`[...document.querySelectorAll('.cut-shape-pop .cut-shape-angles .cut-preset')].map((b) => b.textContent)`), ['90°', '60°', '45°', '30°', '20°'], 'the V-bit angles are the existing VBIT_PRESETS');
-    await clickEl('.cut-shape-pop .cut-shape-angles .cut-preset[data-angle="60"]');
-    await planHas('r.cutterAngle === 60');
+    // TASK 1111: the card's one bit row (the Tool menu); no bit diameter presets, no cutter shape row or menu
+    const order = await evalJs(`[...document.querySelectorAll('.cut-rows .cut-row')].filter((r) => getComputedStyle(r).display !== 'none' && !('off' in r.dataset)).map((r) => r.dataset.param || r.dataset.row)`); // the rows shown
+    assert.deepStrictEqual(order, ['cutDepth', 'holdPart', 'cutOffset', 'bit'], 'an Outside card: its Hold part row under the depth (TASK 742), the Tool row last (TASK 1111)');
     plan = await planRec();
-    const rec = plan.map(([, r]) => r).find((r) => r.cutType === 'exterior');
-    assert.deepStrictEqual([rec.cutterShape, rec.cutterAngle], ['vbit', 60], 'a V-bit angle comes from VBIT_PRESETS');
-    assert.strictEqual(await evalJs(`document.querySelector('.cut-shape-cur').textContent`), 'V-bit 60°');
+    assert.deepStrictEqual((({ bitId, toolDia, cutterShape }) => [bitId, toolDia, cutterShape])(plan.map(([, r]) => r).find((r) => r.cutType === 'exterior')), ['em-1-4in', 6.35, 'endmill'], 'the record holds the picked bit\'s copy');
 
     // the cutter shape is NEVER exported: the Shaper SVG has no attribute for it (byte-identical export)
     {

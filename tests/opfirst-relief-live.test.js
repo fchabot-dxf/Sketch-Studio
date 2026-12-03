@@ -12,6 +12,7 @@ import { launchBrowser, sleep } from './helpers/cdp-browser.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 import { installFakeDriveSession } from './helpers/fake-drive-session.js';
 import { md5, canonical } from './helpers/opfirst-measure.js';
+import { pickedSidecar } from './bits-1111.js'; // TASK 1111
 
 const CASE = 'matrix__relief-dome-contourSettings';
 const DIR = new URL('./fixtures/opfirst/', import.meta.url);
@@ -25,6 +26,7 @@ const DCONTENT_1083 = 'b2a2a6f9a61b4d8943425f776fd923f0';
 const sidecar = JSON.parse(JSON.stringify(c.sidecar));
 for (const e of sidecar.cutPlan) if (e[1] && e[1].levels && e[1].levels.$levels) e[1].levels = pool.levels[e[1].levels.$levels];
 if (sidecar.stl && sidecar.stl.$stl) sidecar.stl = pool.stl[sidecar.stl.$stl];
+pickedSidecar(sidecar); // TASK 1111: its records picked a bit (written before My bits: else they make no toolpath)
 const document = { version: 3, geometry: pool.geometry[c.geometry], hosts: { shaper: sidecar } };
 assert.strictEqual(sidecar.version, 2, 'the stored design is a version 2 one');
 

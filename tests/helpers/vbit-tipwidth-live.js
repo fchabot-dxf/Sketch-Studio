@@ -14,6 +14,7 @@ import { installFakeDriveSession } from './fake-drive-session.js';
 import { TOOL_TABLE_KEY } from '../../apps/shaper/src/tool-table.js';
 import { openOpLive } from './prepare-open-live.js'; // TASK 1080: an operation opened the user's way
 import { REVIEW_BUILT } from './review-built.js'; // TASK 880: the 3D build is waited for through lastBuild (no build line on screen)
+import { pickOpenLive } from '../bits-1111.js'; // TASK 1111: a new operation picks a bit
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SHOT_DIR = process.env.EVIDENCE_DIR || path.join(REPO_ROOT, '.evidence', '852d');
@@ -141,6 +142,7 @@ export async function runVbitTipwidthLive({ phone = false } = {}) {
 
     // Create Pocket operation, pick the 40x30 rect
     await press('#op-type-pocket', 'create pocket op');
+    await pickOpenLive({ evalJs }); // TASK 1111: its bit (a new operation has none: no toolpath)
     await waitFor(`!!document.querySelector('.cut-card') && !document.querySelector('.cut-card').hidden`, 'cut card visible');
     const pt = await evalJs(`(() => {
       const svg = document.getElementById('prepare-canvas');

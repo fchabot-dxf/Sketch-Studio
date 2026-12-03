@@ -15,6 +15,7 @@ import { planEntries, cutPlanNotice } from '../apps/shaper/src/cut-plan.js';
 import { applyShaperDoc, captureShaperDoc } from '../apps/shaper/src/shaper-doc.js';
 import { HOLE_RULE_CASES, holeRuleDoc } from './fixtures/hole-rule-774/docs.js';
 import { V2_PLAN } from './helpers/plan-v2.js'; // TASK S1: the test's v2 document of the plan, loaded through applyShaperDoc
+import { pickedSidecar } from './bits-1111.js'; // TASK 1111: a stored v2 / v1 sidecar's records picked a bit (they were written before My bits)
 
 let checks = 0;
 const eq = (a, b, m) => { assert.deepStrictEqual(a, b, m); checks++; };
@@ -34,7 +35,7 @@ function savedDoc(name, version = 1) {
   const { state, plan } = holeRuleDoc(name);
   const loops = findLoops(state);
   const cutPlan = plan.map(([t, rec]) => [`loop:${loops.find((l) => l.edges.includes(t.edge)).id}`, rec]);
-  return { state, sidecar: { version, cutPlan, stock: null, opOrder: [] } };
+  return { state, sidecar: pickedSidecar({ version, cutPlan, stock: null, opOrder: [] }) }; // TASK 1111: its records picked a bit
 }
 const counts = (r) => ({ keptHoles: r.keptHoles, lostHoles: r.lostHoles });
 

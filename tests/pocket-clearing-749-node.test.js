@@ -31,6 +31,7 @@ import { exportEncoding } from '../apps/shaper/src/shaper.js';
 import { shaperSvgOf } from '../apps/shaper/src/export-payload.js';
 import { opKeyOf } from '../apps/shaper/src/operations.js';
 import { V2_PLAN, storedOpKeys } from './helpers/plan-v2.js'; // TASK S1: the test's v2 document of the plan, loaded through applyShaperDoc
+import { pickedSidecar } from './bits-1111.js'; // TASK 1111: a stored v2 / v1 sidecar's records picked a bit (they were written before My bits)
 
 let checks = 0;
 const eq = (a, b, m) => { assert.deepStrictEqual(a, b, m); checks++; };
@@ -229,7 +230,7 @@ console.log('spiral: ' + JSON.stringify(measured));
   const doc = (recOf, keys) => JSON.parse(JSON.stringify({
     version: 3,
     geometry: { joints, shapes, constraints: [], sketches: [{ id: 'sketch-1', name: 'Sketch 1', visible: true }], activeSketchId: 'sketch-1', groups: [], profiles: [], parameters: [] },
-    hosts: { shaper: { version: 1, cutPlan: Object.entries(recs).map(([p, r]) => [keyOf('loop', loopOf(p)), recOf(r)]), stock: { thickness: 19.05, width: null, height: null, margin: 12.7 }, opOrder: keys } },
+    hosts: { shaper: { version: 1, cutPlan: Object.entries(recs).map(([p, r]) => [keyOf('loop', loopOf(p)), pickedSidecar({ cutPlan: [[null, recOf(r)]] }).cutPlan[0][1]]), stock: { thickness: 19.05, width: null, height: null, margin: 12.7 }, opOrder: keys } },
   }));
   const OLD = { linked: 'concentric', morphed: 'spiral' };
   const docNew = doc((r) => r, keysNew);

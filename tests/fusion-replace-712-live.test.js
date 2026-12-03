@@ -13,6 +13,7 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
 import { launchBrowser } from './helpers/cdp-browser.js';
+import { pickOpenLive } from './bits-1111.js'; // TASK 1111: a new operation picks a bit
 
 const EVIDENCE_DIR = path.resolve('.evidence/712');
 fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
@@ -114,6 +115,7 @@ async function run({ width, height, pileUp }) {
     // TASK S3: a shape click shows no card; the operations toolbar's Pocket makes the new operation (open) holding the plate
     await waitFor(`window.__prepareView && window.__prepareView.selectedTargets().length === 1`, 'the plate selected');
     await clickEl('#op-type-pocket');
+    await pickOpenLive({ evalJs }); // TASK 1111: its bit (a new operation has none: no toolpath)
     await waitFor(`!!document.querySelector('#prepare-panel .cut-card') && !document.querySelector('#prepare-panel .cut-card').hidden`, 'the Pocket open in its card');
     await waitFor(`import('/tests/helpers/plan-v2.js').then((m) => [...m.V2_PLAN.values()].some((r) => r.cutType === 'pocket'))`, 'Pocket set on the plate');
 

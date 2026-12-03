@@ -34,6 +34,7 @@ import { open } from './helpers/node-app.js';
 import { buildSVG, buildDXF } from '../apps/sketchstudio/ui/export-manager.js';
 import { planEntries } from '../apps/shaper/src/cut-plan.js';
 import { shaperSvgOf, shaperPreviewOf } from '../apps/shaper/src/export-payload.js';
+import { pickAllOps } from './bits-1111.js'; // TASK 1111: an imported Shaper SVG's operations have no bit (they ask): the user picks one for each
 
 SettingsManager.set('GRID_MAGNETISM', 0.001, { persist: 'none' });
 let checks = 0;
@@ -329,7 +330,7 @@ function rectGroup() {
     const app = await quiet(open)({ host, sidebar: true });
     try {
       const st = app.state;
-      await quiet(app.importFile)(SVG, 'letters.svg');
+      await quiet(app.importFile)(SVG, 'letters.svg'); pickAllOps(); // TASK 1111: a tool picked for each imported operation
       const file = st.groups.find((g) => !g.parentId);
       const outputs = () => (host === 'shaper' ? (() => { const e = planEntries(); return { svg: shaperSvgOf(st, e), preview: shaperPreviewOf(st, e).svg }; })() : { svg: buildSVG(st), dxf: buildDXF(st) });
       app.frames();

@@ -207,8 +207,7 @@ try {
   // Old document without tipWidth reads 0.508 mm
   const oldDoc = JSON.parse(JSON.stringify(savedDoc));
   delete oldDoc.operations[0].settings.tipWidth;
-  oldDoc.operations[0].settings.bitId = undefined;
-  oldDoc.operations[0].settings.bitName = undefined;
+  // (its bit's copy kept: TASK 842 came before 852d; TASK 1111: an operation without a bit makes no toolpath)
   applyShaperDoc(oldDoc, st);
   eq(getPlanRecord(storeOps()[0].geometry[0].key).tipWidth, 0.508, 'old document without tipWidth reads 0.508 mm');
   ok(/shaper:toolDia="0\.508 mm"/.test(shaperSvgOf(st, planEntries())), 'old V-bit pocket exports with 0.508 mm tip');

@@ -8,6 +8,7 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
 import { CARD_TYPE_JS } from './helpers/card-type.js'; // TASK 1105: the card's title names the type (no cut type row)
+import { primeBitLive } from './bits-1111.js'; // TASK 1111: a new operation starts with the bit last picked
 
 process.env.EVIDENCE_DIR = path.resolve('.evidence/761');
 const { openPocketPage } = await import('./helpers/pocket-live.js');
@@ -45,6 +46,7 @@ try {
   await waitFor(`window.__prepareView.selectedTargets().length === 1`, '2: a click inside picks the region'); // TASK S3: a click shows no card; the toolbar makes the operation
   out.menu = await evalJs(`Object.fromEntries([...document.querySelectorAll('#prepare-ribbon [id^="op-type-"]')].map((o) => [o.id.slice(8), !o.disabled]))`);
   assert.deepStrictEqual([out.menu.interior, out.menu.exterior, out.menu.pocket], [true, true, true], '2: Inside / Outside / Pocket offered (the toolbar)');
+  await primeBitLive({ evalJs }, 'exterior'); // TASK 1111: the bit last picked for its kind: the new operation starts with it (a new operation has no bit else: no toolpath)
   await clickEl('#op-type-exterior');
   await waitFor(`${CARD_TYPE_JS} === 'Outside'`, 'Outside picked');
   await typeField('.cut-depth', '18');

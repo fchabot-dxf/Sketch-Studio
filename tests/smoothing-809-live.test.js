@@ -18,6 +18,7 @@ import * as M from './helpers/stl-mesh.js';
 import { addOnReliefLive } from './helpers/relief-op-1078-live.js'; // TASK 1078: a relief part's Roughing added as the user does
 import { openOpLive, okLive } from './helpers/prepare-open-live.js'; // TASK S2: an operation is opened, changed, confirmed
 import { CARD_TYPE_JS } from './helpers/card-type.js'; // TASK 1105: the card's title names the type (no cut type row)
+import { pickOpenLive } from './bits-1111.js'; // TASK 1111: a new operation picks a bit
 
 const EVIDENCE_DIR = path.resolve('.evidence/809');
 fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
@@ -183,6 +184,7 @@ try {
   // the part's Contour: its own Smoothing (0.05: TASK 810, owner turn 2688); TASK S2: the outline selected, Contour in the type menu = a NEW operation, open
   await pressOutline();
   await clickEl('#op-type-contour'); // TASK S3: the operations toolbar's Contour (desktop: every type in the column)
+  await pickOpenLive({ evalJs }); // TASK 1111: its bit (a new operation has none: no toolpath)
   await waitFor(`${CARD_TYPE_JS} === 'Contour' && !document.querySelector('#prepare-panel .cut-actions').hidden`, 'desktop: the Contour card', 60000);
   await passesTab();
   assert.deepStrictEqual([await rowShown('smoothing'), await smoothingValue()], [true, '0.05'], 'desktop: the Contour card: Smoothing 0.05 (its default)');

@@ -26,6 +26,7 @@ import { installFakeDriveSession } from './helpers/fake-drive-session.js';
 import { createFakeShaperApi, FAKE_LOGIN } from './shaperhub-fake-api.js';
 import { handleShaperUpload } from '../packages/core/shaper-cloud.js';
 import { pressExportAction } from './helpers/export-actions.js'; // TASK 880: the Export actions are the header's (the drawer's on a phone)
+import { pickOpenLive } from './bits-1111.js'; // TASK 1111
 
 const EVIDENCE_DIR = process.env.EVIDENCE_DIR || path.resolve('.evidence/767');
 fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
@@ -120,6 +121,7 @@ const planSize = () => evalJs(`import('/tests/helpers/plan-v2.js').then((m) => m
 const selected = (label) => waitFor(`window.__prepareView.selectedTargets().length === 1 && document.querySelector('#prepare-panel .cut-card').hidden`, label + ': the shape selected (no card)');
 const pickPocket = async () => {
   await clickEl('#op-type-pocket');
+  await pickOpenLive({ evalJs }); // TASK 1111: its bit (a new operation has none: no toolpath)
   await waitFor(`import('/tests/helpers/plan-v2.js').then((m) => m.planEntries().length > 0)`, 'a planned cut');
 };
 // a 120 x 70 rectangle, planned as a Pocket in Prepare

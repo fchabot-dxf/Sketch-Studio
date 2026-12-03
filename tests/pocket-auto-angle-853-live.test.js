@@ -23,7 +23,7 @@ async function checkPhase(phone) {
   const t = await openPocketPage({ tag: `853-auto-${D}`, phone, evidenceDir: EVIDENCE_DIR });
   if (!t) { console.log('skipped: no headless Edge/Chrome binary installed'); return false; }
   try {
-    const { evalJs, waitFor, openMode, clickEl, clickWorld, pickType, typeField, pickClearing, card, shot, shotWorld } = t;
+    const { evalJs, waitFor, openMode, clickEl, clickWorld, pickType, typeField, pickBit, pickClearing, card, shot, shotWorld } = t;
     const raw = { phone, evalJs, waitFor, clickEl };
     const preview = () => previewLive(raw, `${D}: Preview`);
 
@@ -44,7 +44,7 @@ async function checkPhase(phone) {
     await clickWorld(60, 40);
     await pickType('pocket');
     await typeField('.cut-depth', phone ? '0.25' : '6');
-    await typeField('.cut-bit', phone ? '0.25' : '6');
+    await pickBit(phone ? 'em-1-4in' : 'em-6mm'); // TASK 1111: the bit of My bits (it was typed)
     await pickClearing('raster');
 
     const readAngleRow = () => evalJs(`(() => {

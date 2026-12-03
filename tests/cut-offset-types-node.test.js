@@ -67,7 +67,8 @@ try {
     pressEl('.cut-cancel');
     console.log(`${label}: rows ${JSON.stringify(shown[typeId])}`);
   }
-  assert.deepStrictEqual(shown, { online: ALL3, guide: ALL3, interior: ALL3, pocket: ALL3, exterior: ALL3 }, 'card rows follow the params declaration (Guide shows all three)');
+  const CARD = ALL3.filter((p) => p !== 'toolDia'); // TASK 1111: the bit's size (toolDia) has no row any more: the Tool row picks a bit of My bits (its data-row 'bit')
+  assert.deepStrictEqual(shown, { online: CARD, guide: CARD, interior: CARD, pocket: CARD, exterior: CARD }, 'card rows follow the params declaration (Guide shows its depth and offset; the bit is the Tool row)');
   console.log('cut-offset-types-node: ok');
 } finally {
   await app.close();

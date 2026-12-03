@@ -20,7 +20,7 @@
 //  operation that comes before it in the default order (at the top when none does). The v2 migration orders an old document's operations by its stored order.
 // An operation's regions are listed in the plan's order.
 import { cutTypeById, cutTypeHasParam, effectiveCutRecord, defaultCutRecord, CUTTER_SHAPES, BIT_PRESETS, CUT_TYPES, STOCK_TYPE_ID } from './shaper.js';
-import { parseKey, loopsWithPolygons, clearingWords, planEntries, recordOf, resolveEntry, isTicked, pathsCtx, entryPathsOf, entryOutOfDate } from './cut-plan.js'; // TASK 745: clearingWords; TASK S1: the store's entries; TASK 817: the generated paths
+import { parseKey, loopsWithPolygons, clearingWords, planEntries, frameEntries, frameEntry, recordOf, resolveEntry, isTicked, pathsCtx, entryPathsOf, entryOutOfDate } from './cut-plan.js'; // TASK 745: clearingWords; TASK S1: the store's entries; TASK 817: the generated paths
 import { storeOps, planKeyOf } from './operations-store.js'; // TASK S1: the stored operations
 import { ownedLoopIds } from '#core/profile-model.js';
 import { deriveCuts, terraceOptions, resolutionLevel, STEP_DEPTH, LEVELS, roughingAllowance, hasLevels, roughLayout, roughOrder, ROUGH_ORDER, boundaryOf, ROUGH_BOUNDARY, wallsDefault } from '#core/stepped-cut.js'; // TASK 810: a Roughing's boundary; a Contour's walls; TASK 1077: its Order
@@ -30,7 +30,8 @@ import { holdMode, tabsHaveThickness } from '#core/hold-part.js';
 import { POCKET_CLEARING, clearingPattern, clearingSettings } from '#core/pocket-clearing.js'; // TASK 745: a programmed pocket's clearing is one of its settings
 import { docUnit, lengthText, angleText } from '#core/settings-manager.js';
 import { isTaperedCutter } from '#core/cutter-profile.js'; // TASK 842: a tapered bit (its tool key carries its cone)
-import { vbitTipWidth } from './tool-table.js'; // TASK 1082 (BUG-732): a V-bit's flat tip, for its profile (not its key)
+import { hintLabel } from './param-hints.js'; // TASK 1111: an operation without a bit asks with its card's words (bitMissing)
+import { vbitTipWidth, missingBit, NO_TOOL_WORDS } from './tool-table.js'; // TASK 1082 (BUG-732): a V-bit's flat tip, for its profile (not its key); TASK 1111: an operation without a bit
 
 const round6 = (n) => Math.round(Number(n) * 1e6) / 1e6;
 const isSet = (d) => d != null && d !== 'unset' && Number.isFinite(Number(d));
@@ -146,21 +147,21 @@ const rankOf = (op) => op.rank ?? (cutTypeById(op.cutType) || {}).opRank ?? 9; /
 const cutSettings = (op) => ((cutTypeById(op.cutType) || {}).opRank > 0 ? op.settings : null); // TASK S1: a Guide's settings (declared since S1) never order it: what is not cut keeps the plan's order
 const depthNum = (op) => { const s = cutSettings(op); return s && isSet(s.depth) ? s.depth : Infinity; };
 const shapeIndex = (tool) => CUTTER_SHAPES.findIndex((s) => s.id === tool.shape);
-const toolKeyOf = (op) => (op.tool ? op.tool.key : '');
+const toolKeyOf = (op) => (op.missingBit ? '__missing__' : op.tool ? op.tool.key : '');
 // inside one tool: on line, pockets, inside, outside (opRank); shallow before deep; the smaller offset; the plan's order
 const offsetNum = (op) => { const s = cutSettings(op); return (s && s.offset) || 0; };
 const inTool = (a, b) => rankOf(a) - rankOf(b) || depthNum(a) - depthNum(b) || offsetNum(a) - offsetNum(b) || (a.first === b.first ? 0 : a.first - b.first); // TASK S2: an empty operation has no file place (Infinity): after the others
 
 /** The DEFAULT order of `ops` (see the header). */
 export function defaultOpOrder(ops) {
-  const tools = new Map(); // tool key ('' = not cut) → { tool, ops, rank }
+  const tools = new Map(); // tool key ('' = not cut; '__missing__' = no tool yet) → { tool, missing, ops, rank }
   for (const op of ops) {
-    const k = op.tool ? op.tool.key : '';
-    if (!tools.has(k)) tools.set(k, { tool: op.tool, ops: [], rank: -1 });
+    const k = toolKeyOf(op);
+    if (!tools.has(k)) tools.set(k, { tool: op.tool, missing: Boolean(op.missingBit), ops: [], rank: -1 });
     const g = tools.get(k);
     g.ops.push(op); g.rank = Math.max(g.rank, rankOf(op));
   }
-  const byTool = (a, b) => (!a.tool ? -1 : !b.tool ? 1 : a.rank - b.rank || a.tool.dia - b.tool.dia || shapeIndex(a.tool) - shapeIndex(b.tool) || (a.tool.angle ?? 0) - (b.tool.angle ?? 0));
+  const byTool = (a, b) => (!a.tool && !a.missing ? -1 : !b.tool && !b.missing ? 1 : a.missing !== b.missing ? (a.missing ? 1 : -1) : a.rank - b.rank || a.tool.dia - b.tool.dia || shapeIndex(a.tool) - shapeIndex(b.tool) || (a.tool.angle ?? 0) - (b.tool.angle ?? 0));
   return [...tools.values()].sort(byTool).flatMap((g) => g.ops.sort(inTool));
 }
 
@@ -224,7 +225,7 @@ function describe(op) {
     detail = [words.join('; '), refused ? `refused on ${refused}: cut as Freehand` : null].filter(Boolean).join(', ') || null;
   }
   if (s.offset) detail = (detail ? detail + ', ' : '') + `offset ${len(s.offset)}`;
-  if (op.cutType !== 'stock' && !op.tool && s.bit > 0 && Math.abs(s.bit - defaultCutRecord().toolDia) > 1e-6) detail = (detail ? detail + ', ' : '') + `bit ${len(s.bit)}`; // TASK 825 (V4): a Guide's own bit (it is no tool heading: a Guide is not cut) when it is not the default one
+  if (op.cutType !== 'stock' && !op.tool && !op.missingBit && s.bit > 0 && Math.abs(s.bit - defaultCutRecord().toolDia) > 1e-6) detail = (detail ? detail + ', ' : '') + `bit ${len(s.bit)}`; // TASK 825 (V4): a Guide's own bit (it is no tool heading: a Guide is not cut) when it is not the default one
   const what = [typeWords, depthText].filter(Boolean).join(' · ');
   const tail = detail ? ` · ${detail}` : '';
   return { typeLabel, depthText, detail, regions,
@@ -289,7 +290,7 @@ export function listNumbers(ops) {
   return out;
 }
 
-export function describeOperations(state, entries = planEntries(), frame = null, { every = true } = {}) {
+export function describeOperations(state, entries = planEntries(), frame = frameEntries(), { every = true } = {}) { // TASK 1111: the frame by default (an operation without a bit keeps its holes)
   const numbers = listNumbers(storeOps()); // TASK 898: the list's numbers (the Stock none)
   const ents = (entries || []).filter((e) => e && e.target && e.rec && e.rec.cutType);
   const pending = new Set(); // TASK 817: the operations whose paths are being generated (or, open, wait for their OK)
@@ -300,13 +301,16 @@ export function describeOperations(state, entries = planEntries(), frame = null,
     const records = (byOp.get(stored.id) || []).map(({ i, ...r }) => r);
     if (!records.length && !every && !pending.has(stored.id) && !outOfDate.has(stored.id)) continue; // TASK S2: an export's list (every: false): only what it cuts
     const storedRec = { cutType: stored.type, ...stored.settings };
-    const rec = records.length ? records[0].rec : storedRec; // TASK S2: EVERY operation is listed (an empty one, one that cuts nothing), with its own settings
-    const op = { key: stored.id, id: stored.id, tool: toolOf(storedRec), cutType: stored.type, settings: settingsOf(rec), records, shapes: stored.geometry.map((r) => r.key), first: records.length ? byOp.get(stored.id)[0].i : Infinity, on: isTicked(stored), tickable: stored.type !== STOCK_TYPE_ID, number: numbers.get(stored.id) }; // TASK 898: `number` = its list number (listNumbers; the Stock null); TASK 798: its tick (the Stock: always, not tickable); TASK S2: `shapes` = its geometry keys
+    const noBit = missingBit(storedRec); // TASK 1111: an operation without a bit: no tool heading, no paths (cut-plan.js resolveEntry), its row asks for one
+    const framed = noBit && (frame || []).find((e) => e && e.opId === stored.id); // TASK 1111: an operation without a bit has no records: its words read its frame entry (a relief's depth)
+    const rec = records.length ? records[0].rec : framed ? framed.rec : storedRec; // TASK S2: EVERY operation is listed (an empty one, one that cuts nothing), with its own settings
+    const op = { key: stored.id, id: stored.id, tool: noBit ? null : toolOf(storedRec), missingBit: noBit, cutType: stored.type, settings: settingsOf(rec), records, shapes: stored.geometry.map((r) => r.key), first: records.length ? byOp.get(stored.id)[0].i : Infinity, on: isTicked(stored), tickable: stored.type !== STOCK_TYPE_ID, number: numbers.get(stored.id) }; // TASK 898: `number` = its list number (listNumbers; the Stock null); TASK 798: its tick (the Stock: always, not tickable); TASK S2: `shapes` = its geometry keys
     op.rank = levelsRank(op);
     op.pending = pending.has(stored.id); // TASK 817: its paths are not generated yet (its row spins while they are generating)
     op.outOfDate = outOfDate.has(stored.id); // TASK S3: its inputs changed since it was generated (its row's mark; Recalculate)
-    Object.assign(op, describe(op), { heading: toolHeading(op.tool) });
-    if (!stored.geometry.length) op.regions = EMPTY_WORDS; // TASK S2
+    Object.assign(op, describe(op), { heading: noBit ? NO_TOOL_WORDS : toolHeading(op.tool) });
+    if (noBit) { const n = stored.geometry.length; op.regions = `${hintLabel('bitMissing')} · ${n ? `${n} shape${n === 1 ? '' : 's'}` : EMPTY_WORDS}`; } // TASK 1111: an operation without a bit asks for one (its card's words)
+    else if (!stored.geometry.length) op.regions = EMPTY_WORDS; // TASK S2
     else if (op.pending || op.outOfDate) { const n = stored.geometry.length; op.regions = `${n} shape${n === 1 ? '' : 's'}`; } // TASK 817: what it cuts is told when its paths are there
     else if (!records.length) { const n = stored.geometry.length; op.regions = `${n} shape${n === 1 ? '' : 's'}: nothing to cut`; } // TASK S2: listed all the same (it is opened from its row)
     ops.push(op);
@@ -332,7 +336,8 @@ function orderView(state, op, entries, geo) {
   const unknown = pending.size > 0, derived = levelsRank({ cutType: op.type, records });
   if (levels && !unknown) LAST_RANK.set(op, derived);
   const was = unknown ? LAST_RANK.get(op) : undefined; // TASK 817: while its new paths are generating (or it is open), the rank its last generated cuts gave (`provisional`)
-  return { key: op.id, tool: toolOf(storedRec), cutType: op.type, settings: settingsOf(rec), rank: was !== undefined ? was : derived, first: Math.min(...op.geometry.map((r) => r.seq)), unknown, provisional: unknown && was !== undefined };
+  const noBit = missingBit(storedRec);
+  return { key: op.id, tool: noBit ? null : toolOf(storedRec), missingBit: noBit, cutType: op.type, settings: settingsOf(rec), rank: was !== undefined ? was : derived, first: Math.min(...op.geometry.map((r) => r.seq)), unknown, provisional: unknown && was !== undefined };
 }
 const LAST_RANK = new WeakMap(); // TASK 817: a stored operation -> the rank its generated cuts last gave
 const OLD_GUIDE_KEY = JSON.stringify([null, 'guide', null]); // the one Guide operation's key before task S1 (a Guide declared no settings)
@@ -365,7 +370,7 @@ export function migrationOrder(state, groups, storedOrder) {
 export function defaultOrderIds(state) {
   const st = state || EMPTY_STATE;
   const entries = planEntries();
-  let g = null; const geo = () => g || (g = plannedGeometry(st, entries)); // only a Roughing / Contour ranks by its cuts: the loops are read for one only
+  let g = null; const geo = () => g || (g = plannedGeometry(st, frameEntries())); // only a Roughing / Contour ranks by its cuts: the loops are read for one only; TASK 1111: the frame's ownership
   const views = storeOps().map((op) => orderView(st, op, entries, geo));
   const waits = views.some((v) => v.unknown);
   if (views.some((v) => v.unknown && !v.provisional)) return { ids: null, waits };
@@ -383,7 +388,8 @@ export function newOpPlace(state, draft, { without = null } = {}) {
   const ops = storeOps().filter((op) => op.id !== without);
   const entries = planEntries();
   const draftEntries = draft.geometry.map((ref) => { const pk = planKeyOf(draft, ref), e = resolveEntry(pk, recordOf(draft, ref)); return e ? { ...e, planKey: pk } : null; }).filter(Boolean);
-  let g = null; const geo = () => g || (g = plannedGeometry(st, [...entries, ...draftEntries]));
+  const draftFrame = draft.geometry.map((ref) => frameEntry(planKeyOf(draft, ref), recordOf(draft, ref))).filter(Boolean); // TASK 1111: its loops are its own whatever its bit
+  let g = null; const geo = () => g || (g = plannedGeometry(st, [...frameEntries(), ...draftFrame]));
   const views = ops.map((op) => orderView(st, op, entries, geo));
   const mine = { ...orderView(st, { ...draft, id: '\u0000new' }, draftEntries, geo), key: '\u0000new' };
   const ordered = orderOps([...views, mine], ops.map((op) => op.id));

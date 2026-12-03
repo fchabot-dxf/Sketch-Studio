@@ -1,13 +1,13 @@
 // tests/bit-copy-1085-node.test.js — TASK 1085 (BUG-730, owner 2026-11-30: "ok" to BOTH: saving a changed bit in My bits asks to update the operations that use it,
 // and an operation whose copy differs from its bit shows it on its card and its list row with an Update action). The rule is declared ONCE
-// (apps/shaper/src/tool-table.js bitCopyState: 'custom' | 'gone' | 'same' | 'changed'), read by the card's Bit row, the Operations list's mark and My bits' question.
-//  1. bitCopyState for each case: Custom, gone, the same copy (also within 1e-9, a unit / notes change, an old V-bit record without its tip width), and changed
+// (apps/shaper/src/tool-table.js bitCopyState: 'none' (TASK 1111) | 'gone' | 'same' | 'changed'), read by the card's Bit row, the Operations list's mark and My bits' question.
+//  1. bitCopyState for each case: no bit, gone, the same copy (also within 1e-9, a unit / notes change, an old V-bit record without its tip width), and changed
 //     for each field a bit sets (type, diameter, angle, tip width, tip diameter, taper, shank, corner, cutting length set / cleared, name).
 //  2. the node page (tests/helpers/node-app.js) with the real My bits window (tool-table-window.js, wired as shaper-app.js wires it): a dome STL's Roughing and a
 //     Contour (TASK 1078: added by the user, tests/relief-op-1078.js) both pick "1/8 in end mill"; its type changed to ball nose in My bits: the question lists 2 operations; Keep = nothing changes (no undo step), both
 //     cards say "Changed in My bits" with Update, both list rows carry the mark; the card's Update = the new copy (the card's session: OK = one undo step; Undo
 //     brings the old copy and the mark back); the window's Update = every changed copy at once, ONE undo step; with a card open it stays open; one operation =
-//     the singular; no question for a save that changes no copy field, a bit no operation uses, a new bit, or a Custom operation.
+//     the singular; no question for a save that changes no copy field, a bit no operation uses, a new bit, or an operation on another bit.
 //  3. a design opened after the table changed (its saved document applied as a restore does) shows 'changed'; the bit deleted: "(not in My bits)" (today's).
 //  4. with TASK 1081's catalogue: a bit added from it, picked, then edited asks the same question; after Update the catalogue still says "In My bits".
 import assert from 'node:assert/strict';
@@ -39,8 +39,8 @@ const IN = (t) => parseUnit(t, 'in');
   ].map(normalizeBit);
   const table = (id, patch) => BITS.map((b) => (b.id === id ? normalizeBit({ ...b, ...patch }) : b));
   const rec = (id) => ({ cutType: 'pocket', cutDepth: 3, ...recordFieldsOf(BITS.find((b) => b.id === id)) });
-  eq(bitCopyState({ cutType: 'pocket', toolDia: 3.175, cutterShape: 'endmill' }, BITS), 'custom', 'no bitId: Custom');
-  eq(bitCopyState(null, BITS), 'custom', 'no record: Custom');
+  eq(bitCopyState({ cutType: 'pocket', toolDia: 3.175, cutterShape: 'endmill' }, BITS), 'none', 'no bitId: no bit (TASK 1111: no Custom any more)');
+  eq(bitCopyState(null, BITS), 'none', 'no record: none');
   eq(bitCopyState(rec('em'), BITS.filter((b) => b.id !== 'em')), 'gone', 'the bit deleted from the table: gone');
   for (const b of BITS) eq(bitCopyState(rec(b.id), BITS), 'same', `${b.name}: just picked: the same copy`);
   eq(bitCopyState(rec('em'), table('em', { diameter: IN('1/8') + 1e-12 })), 'same', 'a length within 1e-9 mm: the same');
@@ -89,13 +89,14 @@ try {
   const histLen = () => app.state.history.length;
   const card = (id) => { // the card of operation `id`, opened then cancelled: its Bit row
     app.prepare.edit(id);
-    const out = { bit: q('.cut-bit-cur').textContent, shape: q('.cut-shape-cur').textContent, changed: !q('.cut-bit-changed').hidden, words: q('.cut-bit-changed-text').textContent, button: q('.cut-bit-update').textContent };
+    const out = { bit: q('.cut-bit-cur').textContent, line: q('.cut-bit-line').hidden ? '' : q('.cut-bit-line').textContent, // TASK 1111: the line under the Tool menu (the copy's words its name does not say; no shape row any more)
+      changed: !q('.cut-bit-changed').hidden, words: q('.cut-bit-changed-text').textContent, button: q('.cut-bit-update').textContent };
     app.prepare.cancel();
     return out;
   };
   const marks = () => app.prepare.opList.inspect().items.filter((x) => x.id).map((x) => [x.id, Boolean(x.bitChanged)]);
   eq([bitCopyState(rec(R), loadBits()), bitCopyState(rec(C), loadBits())], ['same', 'same'], 'both picked the bit: the same copy');
-  eq(card(C), { bit: '1/8 in end mill', shape: 'end mill', changed: false, words: 'Changed in My bits', button: 'Update' }, 'just picked: no Changed line');
+  eq(card(C), { bit: '1/8 in end mill', line: '', changed: false, words: 'Changed in My bits', button: 'Update' }, 'just picked: no Changed line');
   eq(marks(), [[R, false], [C, false]], 'just picked: no row mark');
 
   // the TYPE changed to ball nose in My bits: the question (2 operations); KEEP = nothing changes
@@ -109,7 +110,7 @@ try {
   eq([rec(R).cutterShape, rec(C).cutterShape, histLen()], ['endmill', 'endmill', h], 'Keep: the copies unchanged, no undo step');
   win.close();
   eq([bitCopyState(rec(R), loadBits()), bitCopyState(rec(C), loadBits())], ['changed', 'changed'], 'Keep: both copies changed against My bits');
-  for (const id of [R, C]) eq(card(id), { bit: '1/8 in end mill', shape: 'end mill', changed: true, words: 'Changed in My bits', button: 'Update' }, `${id}'s card: Changed in My bits + Update`);
+  for (const id of [R, C]) eq(card(id), { bit: '1/8 in end mill', line: '', changed: true, words: 'Changed in My bits', button: 'Update' }, `${id}'s card: Changed in My bits + Update`);
   eq(marks(), [[R, true], [C, true]], 'both list rows carry the changed-bit mark');
   { const m = q('#prepare-ops .ops-row .ops-bit-changed'); eq([m.dataset.hint, m.getAttribute('role')], ['bitChanged', 'img'], 'the mark: its tooltip is the card\'s words (bitChanged)'); }
 
@@ -117,7 +118,7 @@ try {
   h = histLen();
   app.prepare.edit(C);
   pressEl('.cut-bit-update');
-  eq([rec(C).cutterShape, q('.cut-shape-cur').textContent, q('.cut-bit-changed').hidden, q('.cut-bit-cur').textContent], ['ballnose', 'ball nose', true, '1/8 in end mill'], 'Update: the Contour cuts with a ball nose, the Changed line gone');
+  eq([rec(C).cutterShape, q('.cut-bit-line').textContent, q('.cut-bit-changed').hidden, q('.cut-bit-cur').textContent], ['ballnose', 'Ball nose', true, '1/8 in end mill'], 'Update: the Contour cuts with a ball nose, the Changed line gone, the line under the menu says the type its name does not (TASK 1111)');
   app.prepare.ok();
   eq([histLen(), marks()], [h + 1, [[R, true], [C, false]]], 'OK: one undo step; only the Roughing still marked');
   app.undo();
@@ -150,13 +151,13 @@ try {
   eq([app.prepare.openId(), rec(R).cutLength, rec(C).cutLength, histLen(), q('.cut-bit-changed').hidden], [R, 12.7, 12.7, h + 1, true], 'the Roughing\'s card open again, both with the cutting length, one step');
   app.prepare.cancel();
 
-  // ONE operation: the singular; the Contour back to Custom = not counted
-  app.prepare.edit(C); pressEl('.cut-bit-trigger'); pressEl('.cut-bit-custom'); app.prepare.ok();
-  eq(bitCopyState(rec(C), loadBits()), 'custom', 'the Contour on Custom');
+  // ONE operation: the singular; the Contour on another bit = not counted (TASK 1111: no Custom to go back to)
+  app.prepare.edit(C); pressEl('.cut-bit-trigger'); pressEl('.cut-bit-opt[data-bit="em-1-2in"]'); app.prepare.ok();
+  eq([rec(C).bitId, bitCopyState(rec(C), loadBits())], ['em-1-2in', 'same'], 'the Contour on another bit');
   editBit('em-1-8in', setType('endmill'));
   eq(W('.tt-copies-text').textContent, '1 operation in this design uses this bit. Update it to the new settings?', 'one operation uses it: the singular');
   app.press(W('.tt-copies-keep'));
-  eq([card(C).changed, marks()], [false, [[R, true], [C, false]]], 'a Custom operation: no line, no mark');
+  eq([card(C).changed, marks()], [false, [[R, true], [C, false]]], 'an operation on another bit: no line, no mark');
   // no question: a save that changes nothing the copy holds (its notes), a bit no operation uses, a new bit
   editBit('em-1-8in', () => {});
   ok(!asking(), 'saved unchanged (the Roughing\'s copy still differs): no question');

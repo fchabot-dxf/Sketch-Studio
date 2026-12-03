@@ -26,6 +26,7 @@ import { exportShaperSVG } from '#core/shaper-export.js';
 import { findLoops } from '#core/loop-finder.js';
 import { loopPolygon } from '#core/loop-geometry.js';
 import { V2_PLAN } from './helpers/plan-v2.js'; // TASK S1: the test's v2 document of the plan, loaded through applyShaperDoc
+import { pickAllOps } from './bits-1111.js'; // TASK 1111: an imported Shaper SVG's operations have no bit (they ask): the user picks one for each
 
 let checks = 0;
 const eq = (a, b, msg) => { assert.deepStrictEqual(a, b, msg); checks++; };
@@ -134,7 +135,7 @@ const record = (r) => [r.cutType, Math.round(Number(r.cutDepth) * 1000) / 1000, 
       '<rect x="110" y="10" width="40" height="40" fill="#000000" shaper:cutType="outside" shaper:cutDepth="12 mm" shaper:cutOffset="0.5 mm"/>' +
       '<path d="M 10 80 L 90 80 L 90 95" fill="none" stroke="#7F7F7F" shaper:cutType="online" shaper:cutDepth="1 mm" shaper:toolDia="3 mm"/></svg>';
     const before = new Set(V2_PLAN.keys());
-    sh.importFile(src, 'cuts.svg');
+    sh.importFile(src, 'cuts.svg'); pickAllOps(); // TASK 1111: a tool picked for each imported operation
     const keysA = [...V2_PLAN.keys()].filter((k) => !before.has(k));
     const original = keysA.map((k) => record(V2_PLAN.get(k))).sort();
     eq(original, [['exterior', 12, 0.5, 3.175], ['online', 1, 0, 3], ['pocket', 6, 0, 6.35], ['pocket', 6, 0, 6.35]], 'the source design: 4 cuts');

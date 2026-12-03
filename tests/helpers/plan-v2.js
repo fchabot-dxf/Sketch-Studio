@@ -17,6 +17,7 @@ import { memberOf, regionKeys, regionOf, storeOps, planKeyOf } from '../../apps/
 import { getStock } from '../../apps/shaper/src/stock.js';
 import { captureStlDoc } from '../../apps/shaper/src/stl-source.js';
 import { getSelections } from '../../apps/shaper/src/selection-list.js';
+import { pickedSidecar } from '../bits-1111.js'; // TASK 1111: the v2 plan's records stand for operations of today: each picked a bit
 export * from '../../apps/shaper/src/cut-plan.js'; // TASK S1: a live test's page imports this module in place of cut-plan.js (V2_PLAN + the cut plan's own API)
 export { storedRecords } from './stored-records.js'; // the saved sidecar's per-shape records
 
@@ -44,7 +45,7 @@ function records() {
 }
 function load(list) {
   const stl = captureStlDoc(), selections = getSelections();
-  return applyShaperDoc({ version: 2, cutPlan: list, stock: getStock(), opOrder: ORDER, ...(stl ? { stl } : {}), ...(selections.length ? { selections } : {}) }, STATE);
+  return applyShaperDoc(pickedSidecar({ version: 2, cutPlan: list, stock: getStock(), opOrder: ORDER, ...(stl ? { stl } : {}), ...(selections.length ? { selections } : {}) }), STATE); // TASK 1111: the test's records picked a bit (tests/bits-1111.js)
 }
 
 export const V2_PLAN = {
@@ -81,4 +82,4 @@ export function withPlan(state, plan, fn) { V2_PLAN.use(state).load([...plan]); 
 /** TASK S2: the v2 document's CONTOUR record of the part `key`, as the part card's Contour row added it before S2 (the last Contour settings: cut-plan.js lastContour),
  *  written through V2_PLAN (loaded: migrateContours gives the Contour its part's depth, walls and wall side as its own values). The row also set a Roughing part's
  *  allowance; a test that needs an allowance sets it itself. */
-export function addContourV2(key) { V2_PLAN.set(contourKeyOf(key), { ...defaultCutRecord(), ...lastContour(), cutType: 'contour' }); }
+export function addContourV2(key) { V2_PLAN.set(contourKeyOf(key), { ...defaultCutRecord(), ...lastContour(), cutterShape: 'ballnose', cutType: 'contour' }); } // TASK 1111: the 1/8 in ball nose that was the Contour's default (the bit: pickedSidecar)

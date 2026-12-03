@@ -14,6 +14,7 @@ import { storeOps } from '../apps/shaper/src/operations-store.js';
 import { addOnRelief } from './relief-op-1078.js'; // TASK 1078: a relief part's Roughing added as the user does
 import { getSelections } from '../apps/shaper/src/selection-list.js';
 import { exportFileOf } from '../apps/shaper/src/export-payload.js';
+import { pickOpen } from './bits-1111.js'; // TASK 1111: a new operation picks a bit (the test's subject is not the bit)
 
 let checks = 0;
 const eq = (a, b, m) => { assert.deepEqual(a, b, m); checks++; };
@@ -50,7 +51,7 @@ try {
   // ── 1. the open Contour draws every pass
   app.prepare.ok();
   app.prepare.view().setSelection([{ kind: key.slice(0, key.indexOf(':')), id: key.slice(key.indexOf(':') + 1) }]);
-  app.prepare.addOperation('contour');
+  app.prepare.addOperation('contour'); pickOpen(app); // TASK 1111: its bit
   app.prepare.preview();
   eq(app.prepare.previewState(), 'fresh', '1: the Contour\'s Preview is drawn');
   const note = [...doc.querySelectorAll('#prepare-panel .cut-note div')].map((d) => d.textContent).join(' ');

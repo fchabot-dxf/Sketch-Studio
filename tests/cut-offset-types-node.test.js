@@ -55,7 +55,10 @@ try {
   const pc = doc.getElementById('prepare-canvas');
   const inside = worldToScreen(pc, { x: 30, y: 20 });
   const select = () => app.click(Math.round(inside.x), Math.round(inside.y), { target: pc }); // select the loop
-  const rowsShown = () => [...doc.querySelectorAll('.cut-row[data-param]')].filter((r) => doc.defaultView.getComputedStyle(r).display !== 'none').map((r) => r.dataset.param);
+  const rowsNow = () => [...doc.querySelectorAll('.cut-row[data-param]')].filter((r) => doc.defaultView.getComputedStyle(r).display !== 'none').map((r) => r.dataset.param);
+  // TASK 1107: every operation card is tabbed (cut-panel.js CARD_TABS): its rows are read tab by tab, each tab pressed as a user does (in the card's order)
+  const rowsShown = () => { const tabs = [...doc.querySelectorAll('.cut-tab')].filter((b) => !b.hidden && !q('.cut-tabs').hidden); if (!tabs.length) return rowsNow();
+    const seen = new Set(); for (const b of tabs) { app.press(b); for (const r of rowsNow()) seen.add(r); } return [...doc.querySelectorAll('.cut-row[data-param]')].map((r) => r.dataset.param).filter((r) => seen.has(r)); };
   const shown = {};
   for (const [typeId, label] of [['online', 'On line'], ['guide', 'Guide'], ['interior', 'Inside'], ['pocket', 'Pocket'], ['exterior', 'Outside']]) {
     // TASK 1105: an operation's type is the operations toolbar's (the card has no type menu): the loop selected, the toolbar's button = a NEW operation of the type,

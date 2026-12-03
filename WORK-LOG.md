@@ -19528,3 +19528,41 @@ Mesh card touch targets in Shaper Prepare (`apps/shaper/index.html`, TASK 1101):
 
 ## TURN BUG-771 ruling (advisor)
 Owner ruling 2026-12-03 ("Tapered, by its tip"): BUG-771 closed, kept by owner: a tapered end mill on a drawn shape / slope-ring region stays offset by its tip radius (today's rule). docs/BUG-ARCHIVE.md entry + family index updated. No code change.
+
+## TURN 1105
+Owner 2026-12-03 (phone screenshot of the Prepare operation card, `.evidence/1105/owner-phone-cut-type.png`): "I dont need to change a cut type after its created,
+remove this, id rather delete it and make a new one, save the space"; then "Duplicate button too"; then "So top on card is name and tabs directly".
+- **Map of how an operation gets its type (before the change):** the operations toolbar's buttons (`prepare-stage.js addOperation` -> `cut-plan.js newOperation`
+  / `setStock`: the type is the button's); Duplicate (`duplicateOperation`: the original's type); SVG / DXF imports (`assignImportedCuts` -> `fileShape`: an
+  operation only for a record WITH a `cutType`, `fileShapeOnly` returns before any operation when it has none); Fusion (`fusion-import.js` files every region with
+  `cutType: null` = no operation, TASK 1086; `fusion-bridge.js setStock` is the stock record, not an operation); a saved document (`operations-store.js` keeps only
+  operations whose `type` is a string); `shaper-doc.js` migrations (`insertOp` with the old operation's type). The card's type menu only CHANGED the open
+  operation's type (`pickType` -> `changeOpType`; "Select type" showed only for a card with no type, which since TASK S3 never shows). No path needed the card's
+  picker, and none makes an operation without a type: the row, its menu and its code are removed entirely.
+- **Change (Shaper only):** `cut-panel.js`: the cut type field (`.cut-field` / `.cut-type-trigger` / "Select type"), its menu (`.cut-type-menu`, `MENU_ORDER`,
+  `buildMenu`, `closeMenu`), the card's Duplicate (`.cut-op-dup`) and the `onPickType` / `onDuplicate` options are gone; the title names the type and the tabs
+  (a Roughing's / Contour's) follow it directly. `index.html`: their CSS (and `.cut-field`); task 1100's room rule 344 -> 260 px (padding 32, title 17 one line,
+  tabs 28, one row 55, note 46, action bar 34, four 12 px gaps), its comment and the TASK 742 / 1098 comments. `prepare-stage.js`: `pickType` (and its export) and
+  the card's `onDuplicate`. Dead after them: `cut-plan.js changeOpType`, `operations-store.js setOpType`, `param-hints.js` `cutType` (the row label) and `opDuplicate`
+  (the `cutType:<id>` choice entries stay: the toolbar's buttons read them). `docs/OPERATIONS-MODEL.md` marked; BUG-902 history notes the trigger is gone.
+- **Removed callers:** `changeOpType` (last non-test caller `pickType`, removed), `setOpType` (last caller `changeOpType`), `pickType` (callers: the card's menu;
+  test `opfirst-store-node`). `duplicateAndOpen` stays (the list row's Duplicate).
+- **Tests:** new `tests/no-type-change-1105-live.test.js` (fail-first: commit 205bcfb9; desktop 1280x800, phone 390x844 touch, phone turned 844x390): no type
+  row / menu / label and no Duplicate on an existing Contour, Roughing, Pocket, Inside; the title one line and the tabs directly under it (8 px = row gap 12 + the
+  tabs' own -4 margin); the toolbar still types a new operation; Delete + a new Pocket; the list row's Duplicate still opens a copy. `tests/helpers/card-type.js`
+  reads the type from the title; `remakeAs` (node, `tests/helpers/prepare-open.js`) / `typeLive` (live) do what a user does now instead of a type change: Cancel,
+  the list row's X when the operation is still there, its shapes selected again, the toolbar's button.
+- **Checks deleted (their point was the removed menu or a type change):** `opfirst-ui-s2-node` 8 (the Stock refused on two shapes with its line; Outside
+  changed); `stock-model-890-node` (a type change across the Stock keeps the depth value: 3 checks); `opfirst-store-node` 5 (stored list: a type change joins its
+  tool's run); `stepped-cut-714-node` (the type row's stair icon); `stepped-cut-714-live` (the type menu's 134 px width, its growth, its screenshot);
+  `param-hints-770` part 'menus' (the type menu's compact rows, tooltips, long press not picking) and its three files (`param-hints-770-menus-live`,
+  `-fusion-menus-live`, `-phone-menus-live`); `landscape-card-1098-live` (the type label's overhang check and the Duplicate's 44 px target).
+  Changed, not deleted: the menu-order checks (`roughing-contour-792-node`, `stepped-cut-714-node`) read the toolbar's types (sorted); `prepare-look`'s popover
+  look checks (left of the card, blue border, chevron, current row) run on the cutter shape menu; `roughing-contour-792-node` sets the new Roughing's bit to 1/4 in
+  (a type change kept the Pocket's; a new operation starts with the default); `stepped-cut-714-node` undoes two steps (the delete, the new Roughing).
+- **Card height (the live test's natural height: padding, title, its body's parts unscrolled; `.evidence/1105/<phase>-<device>-cards.json`):** desktop Contour /
+  Roughing 579 -> 495.1, Pocket 1029 -> 945.1, Inside 933.2 -> 857.1; phone Contour / Roughing 639.2 -> 545.1, Pocket 1123.2 -> 1029.1, Inside 1035.2 -> 941.1
+  (the type field 55 + its 12 px gap, and the title 33.8 / 44 -> 16.9 px: one line). In a column too short for it the card keeps its height and its rows get the room.
+- **Evidence** (`.evidence/1105/`): before/after `*-desktop-contour-card.png`, `*-phone-contour-card.png` (the owner's view), `*-phone-turned-contour-card.png`.
+- **Behaviour changes for existing users:** an operation's card has no cut type row and no Duplicate button (the Operations list row keeps Duplicate); it is shorter
+  (its title one line, the tabs directly under it). Following from it: an existing operation's type can no longer be changed (delete it, make a new one).

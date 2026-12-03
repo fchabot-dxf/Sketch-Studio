@@ -6,7 +6,7 @@
 import { capturePrepare, applyPrepare, comparablePrepare } from './shaper-doc.js'; // TASK 460: the cut plan + stock ride in doc.hosts.shaper; TASK S1: the operations store
 import { mountPrepareView } from './prepare-view.js'; // SP1a/c/d/e: Prepare render + loop/edge select + cut preview
 import SettingsManager, { isPrecisionKey } from '#core/settings-manager.js';
-import { createCutPanel } from './cut-panel.js';       // SP1f: the cut-settings card (cut-type control)
+import { createCutPanel } from './cut-panel.js';       // SP1f: the cut-settings card (TASK 1105: no cut-type control: the operations toolbar sets a type)
 import { cutPlanNotice, stockKeyOf, keyOf, typeRefusal, newOperation, setStock, addShapeToOp, removeShapeFromOp, duplicateOperation, deleteOperation, setShapeTabsAt, followDesign, planMemberItems, pathsSigOf, pathsInputOf, settleWaiting, orderWaiting, pathsCtx, setOpFields } from './cut-plan.js'; // TASK 810: stockKeyOf (the Boundary's Stock choice); TASK 761: the reconciliation's notice; TASK S2: the operation writers
 import { describeOperations } from './operations.js'; // TASK 743 / S1: the stored operations, described
 import { reorderOps, setOpsOn, opById, regionOf, storeOps, CONTOUR_TYPE } from './operations-store.js'; // TASK S1: the list order is the stored operations' order; TASK 798: the ticks

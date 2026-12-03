@@ -38,11 +38,18 @@ async function run({ width, height, tag }) {
     await sleep(200);
   };
   const w2s = (wx, wy) => evalJs(`(() => { const svg = document.getElementById('design-canvas'); const pt = svg.createSVGPoint(); pt.x = ${wx}; pt.y = ${wy}; const p = pt.matrixTransform(svg.getScreenCTM()); return { x: p.x, y: p.y }; })()`);
-  const s2w = (p) => evalJs(`(() => { const svg = document.getElementById('design-canvas'); const pt = svg.createSVGPoint(); pt.x = ${Math.round(p.x)}; pt.y = ${Math.round(p.y)}; const w = pt.matrixTransform(svg.getScreenCTM().inverse()); return { x: w.x, y: w.y }; })()`);
   const esc = async () => { await sendRealKey(send, 'Escape', 'Escape', 27, 0, ''); await sleep(150); };
   const view = () => evalJs(`(() => { const v = ${ST}.view; return { x: v.x, y: v.y, w: v.w }; })()`);
   const joints = () => evalJs(`(() => { const st = ${ST}; const s = st.shapes.find((x) => x.type === 'line'); return s.joints.map((j) => ({ id: j, x: st.joints.get(j).x, y: st.joints.get(j).y })); })()`);
-  const dragInfo = () => evalJs(`(() => { const d = ${ST}.drag; return d ? { type: d.type, body: !!d.body, startWorld: d.startWorld } : null; })()`);
+  // One synchronous JS turn: edgePanLoop updates view, joints, and screenCTM together, so split evalJs calls can straddle a pan step.
+  const snapshot = (qid, p) => evalJs(`(() => {
+    const st = ${ST}, svg = document.getElementById('design-canvas'), ctm = svg.getScreenCTM();
+    const toPt = (m, x, y) => { const pt = svg.createSVGPoint(); pt.x = x; pt.y = y; const r = pt.matrixTransform(m); return { x: r.x, y: r.y }; };
+    const j = st.joints.get(${JSON.stringify(qid)});
+    const q = j ? { id: ${JSON.stringify(qid)}, x: j.x, y: j.y } : null;
+    const d = st.drag ? { type: st.drag.type, body: !!st.drag.body, startWorld: st.drag.startWorld ? { x: st.drag.startWorld.x, y: st.drag.startWorld.y } : null } : null;
+    return { v: { x: st.view.x, y: st.view.y, w: st.view.w }, d, q, cw: toPt(ctm.inverse(), ${Math.round(p.x)}, ${Math.round(p.y)}), qs: q ? toPt(ctm, q.x, q.y) : null };
+  })()`);
   const canvasRect = () => evalJs(`(() => { const r = document.getElementById('design-canvas').getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height }; })()`);
   const resetView = () => evalJs(`(async () => { const st = ${ST}; st.view.x = 30; st.view.y = 15; st.view.w = 110;
       const { updateViewBox } = await import('/packages/ui/input-handlers/pan-zoom.js'); updateViewBox(document.getElementById('design-canvas'), st.view); })()`);
@@ -84,9 +91,7 @@ async function run({ width, height, tag }) {
       const pts = []; for (let i = 1; i <= 16; i++) pts.push({ x: Math.round(a.x + (b.x - a.x) * i / 16), y: Math.round(a.y + (b.y - a.y) * i / 16) });
       let held = null;
       const readHeld = async () => {
-        const v = await view(); const d = await dragInfo(); const J = await joints(); const cw = await s2w(b);
-        const q = J.find((j) => j.id === q0.id);
-        held = { v, d, q, cw, qs: await w2s(q.x, q.y), shot: await shot(`edge-${tag}-${kind}-held`, b) };
+        held = { ...(await snapshot(q0.id, b)), shot: await shot(`edge-${tag}-${kind}-held`, b) };
       };
       const v0 = await view();
       if (isPhone) await finger.drag(a, b, { path: pts, pressMs: 40, stepMs: 25, endMs: HOLD_MS, beforeLift: readHeld });
@@ -97,7 +102,7 @@ async function run({ width, height, tag }) {
         await mouse('mouseReleased', b);
       }
       await sleep(300);
-      const J1 = await joints(); const q1 = J1.find((j) => j.id === q0.id); const cw1 = await s2w(b); const q1s = await w2s(q1.x, q1.y);
+      const { q: q1, cw: cw1, qs: q1s } = await snapshot(q0.id, b);
       const sw = held.d && held.d.startWorld;
       // where q must be: a body drag keeps the press's offset (q0 - startWorld), a point drag puts q at the cursor
       const want = (cw) => kind === 'body' ? { x: q0.x + cw.x - sw.x, y: q0.y + cw.y - sw.y } : { x: cw.x, y: cw.y };

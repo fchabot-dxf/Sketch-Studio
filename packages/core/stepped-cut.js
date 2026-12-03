@@ -1080,8 +1080,9 @@ function bridgesOf(rings, rho) {
   }
   return out;
 }
-// the holes among the rings whose bit centre (rho inside them) has no room: no pass
-const roomlessOf = (rings, rho) => new Set(rho > 0 ? rings.map((l, a) => (!l.outer && !offsetPolygonRound(l.polygon.map((p) => [p.x, p.y]), -rho, LEVELS.drawTolMm).length ? a : -1)).filter((a) => a >= 0) : []);
+// the holes among the rings whose bit centre (rho inside them) has no room: no pass. TASK 1103: read from the loop's own centre path (contourCentres: the same
+// offset the hole's Inside cut draws and its bit room reads, made once)
+const roomlessOf = (rings, rho) => new Set(rho > 0 ? rings.map((l, a) => (!l.outer && !contourCentres(l.polygon, -rho).length ? a : -1)).filter((a) => a >= 0) : []);
 const inPoly = (p, poly) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const a = poly[i], b = poly[j]; if ((a.y > p.y) !== (b.y > p.y) && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) c = !c; } return c; };
 // the nearest points of two closed polygons when nearer than W (a grid of A's edges, W cells): { p (on A), q (on B), d } | null. TASK 1103: `any` = only WHETHER
 // they are nearer than W (the first pair found nearer). A pair of edges whose boxes stand farther apart than the nearest pair found yet (or than W) is not
@@ -1259,13 +1260,16 @@ function reduceRing(ring, tol) {
   const out = pts.filter((_, k) => keep[k]);
   return out.length >= 3 ? [...out, out[0]] : ring;
 }
+// a contour loop's CENTRE path: its polygon offset by `keep` (signed: the bit radius + the Offset, + outside, - inside) at the drawing tolerance, each ring reduced
+// (reduceRing); made once per polygon and keep (centresOnce: TASK 1083 the cut's centres and bit room, TASK 1103 the placement's roomless holes read the same one)
+const contourCentres = (polygon, keep) => centresOnce(polygon, keep, () => offsetPolygonRound(polygon.map((p) => [p.x, p.y]), keep, LEVELS.drawTolMm).map((ring) => reduceRing(ring, LEVELS.drawTolMm)));
 function levelContourCut(polygon, outer, rec, terrace, ring = null) { // TASK 809: ring = the smoothed ring (its cubics are the path), polygon its sampled curve
   const cutType = outer ? 'exterior' : 'interior', side = outer ? 1 : -1;
   const r = (Number(rec.toolDia) || 0) / 2, off = Number(rec.cutOffset) || 0;
   const cut = { kind: 'loop', polygon, cutType, offsetSide: side, isHole: !outer, isCompound: false, rec: { ...rec, cutType, cutDepth: terrace.depth },
     geom: { tag: 'path', a: `d="${ring && ring.segs ? ringPathD(ring.segs) : polyToPathD(polygon)}"` }, terrace };
   const memo = new Map();
-  lazy(cut, 'centers', () => (r > 0 ? centresOnce(polygon, side * (r + off), () => offsetPolygonRound(polygon.map((p) => [p.x, p.y]), side * (r + off), LEVELS.drawTolMm).map((ring) => reduceRing(ring, LEVELS.drawTolMm))).map((ring) => ({ points: ptsOf(ring), closed: true })) : [])); // TASK 1083: made once (centresOnce)
+  lazy(cut, 'centers', () => (r > 0 ? contourCentres(polygon, side * (r + off)).map((ring) => ({ points: ptsOf(ring), closed: true })) : [])); // TASK 1083: made once (centresOnce)
   lazy(cut, 'room', () => !(r > 0) || cut.centers.length > 0); // TASK 1083 (bitHasRoom): the Origin's room = its centre path (an Outside / Inside cut has no automatic offset)
   cut.sweep = (w) => { // the band the bit sweeps along its centre path (hold-part sweeper's rule, at the drawing tolerance)
     if (!memo.has(w)) memo.set(w, w > 0 ? sweepPaths(cut.centers.map((c) => ({ points: c.points.map((p) => [p.x, p.y]), closed: true })), w, LEVELS.drawTolMm).flatMap((g) => [g.outer, ...g.holes]).map(ptsOf) : []);

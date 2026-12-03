@@ -184,7 +184,7 @@ const stlCardJs = fs.readFileSync(new URL('../apps/shaper/src/stl-card.js', impo
 const toolTableJs = fs.readFileSync(new URL('../apps/shaper/src/tool-table-window.js', import.meta.url), 'utf8'); // TASK 842: the Tool table window's labels
 for (const m of toolTableJs.matchAll(/data-hint="([A-Za-z]+)"|hint: '([A-Za-z]+)'/g)) seen.add(m[1] || m[2]);
 if (toolTableJs.includes('b.dataset.hint = `cutterShape:${t.id}`')) for (const sh of CUTTER_SHAPES) seen.add(choiceId('cutterShape', sh.id)); // its Type buttons: every cutter shape (the tapered ones are offered only there)
-for (const m of stlCardJs.matchAll(/data-hint="([A-Za-z]+)"|hintLabel\('([A-Za-z]+)'\)/g)) seen.add(m[1] || m[2]);
+for (const m of stlCardJs.matchAll(/data-hint="([A-Za-z]+)"|hintLabel\('([A-Za-z]+)'\)|hint: '([A-Za-z]+)'/g)) seen.add(m[1] || m[2] || m[3]); // TASK 1108: its size fields (SIZE_FIELDS: hint ids as data)
 const fusionPartJs = fs.readFileSync(new URL('../apps/shaper/src/fusion-part.js', import.meta.url), 'utf8'); // TASK 1092: the Fusion panel's Show in Fusion / Fusion part detail
 for (const m of fusionPartJs.matchAll(/data-hint="([A-Za-z]+)"/g)) seen.add(m[1]);
 // TASK 880: the Export title (its 'export' entry) went with the side panel; the actions are the stage's header actions (main.js EXPORT_ACTIONS), the settings the footer's

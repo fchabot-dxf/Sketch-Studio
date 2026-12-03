@@ -132,7 +132,7 @@ try {
     // the quick flow and its Cancel
     const s0 = await store(), h0 = await hist();
     await pickType('pocket');
-    assert.deepStrictEqual([await cardState(), await head(), await shapes()], ['open', 'Pocket 1 · 1 shape', ['Shape 40 × 40 mm']], label + ': a NEW Pocket, OPEN: its header, its Shapes');
+    assert.deepStrictEqual([await cardState(), await head(), await shapes()], ['open', 'Pocket 1 · 1 shape', ['Rectangle 40 × 40 mm']], label + ': a NEW Pocket, OPEN: its header, its Shapes');
     await sameOutside(ref, label + ': the operation card opens');
     await clickEl('#prepare-panel .cut-cancel');
     assert.deepStrictEqual([await store(), await hist(), await cardState()], [s0, h0, 'hidden'], label + ': Cancel: nothing created, nothing in the undo stack, the card closes');
@@ -141,7 +141,7 @@ try {
     // an open operation: clicks put shapes in / take them out; an open line refused with its line; OK = ONE undo step
     await clickWorld(0, 20); await pickType('pocket');
     await clickWorld(60, 20);
-    assert.deepStrictEqual([await head(), await shapes()], ['Pocket 1 · 2 shapes', ['Shape 40 × 40 mm', 'Shape 40 × 40 mm']], label + ': a click on B puts it in');
+    assert.deepStrictEqual([await head(), await shapes()], ['Pocket 1 · 2 shapes', ['Rectangle 40 × 40 mm', 'Rectangle 40 × 40 mm']], label + ': a click on B puts it in');
     await clickWorld(80, 70);
     assert.strictEqual((await note())[0], 'This open line can’t be a Pocket: a pocket needs a closed shape', label + ': the open line is not added: the card\'s note area says why');
     assert.strictEqual(await head(), 'Pocket 1 · 2 shapes', label + ': (still 2 shapes)');

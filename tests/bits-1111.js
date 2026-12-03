@@ -5,9 +5,10 @@
 import { DEFAULT_BITS, saveBits, recordFieldsOf, missingBit } from '../apps/shaper/src/tool-table.js';
 import { storeOps, setOpSettings } from '../apps/shaper/src/operations-store.js';
 
-/** The metric end mills the tests' typed diameters were (mm). */
+/** The bits the tests' typed diameters and default bits were: a 6 mm end mill, the 1/8 in ball nose (the Contour's default before TASK 1111). */
 export const MM_BITS = Object.freeze([
   { id: 'em-6mm', name: '6 mm end mill', type: 'endmill', unit: 'mm', diameter: 6 },
+  { id: 'bn-1-8in', name: '1/8 in ball nose', type: 'ballnose', unit: 'in', diameter: 3.175 }, // the Contour's default bit before TASK 1111
 ].map((b) => Object.freeze(b)));
 const ALL = [...DEFAULT_BITS, ...MM_BITS];
 

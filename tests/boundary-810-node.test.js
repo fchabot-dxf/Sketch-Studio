@@ -32,6 +32,7 @@ import { addOnRelief } from './relief-op-1078.js'; // TASK 1078: a relief part's
 import { V2_PLAN, storedRecords, addContourV2 } from './helpers/plan-v2.js'; // TASK S1: the test's v2 document of the plan, loaded through applyShaperDoc
 import { clickOpen, editStep } from './helpers/prepare-open.js'; // TASK S2: an operation is opened to edit it
 import { cardTypeOf } from './helpers/card-type.js'; // TASK 1105: the card's title names the type (no cut type row)
+import { PICKED } from './bits-1111.js'; // TASK 1111
 
 let checks = 0;
 const eq = (a, b, m) => { assert.deepStrictEqual(a, b, m); checks++; };
@@ -122,6 +123,7 @@ const CONFIGS = {
         ok(res.ok, `${name}: opened`);
         addOnRelief(app); // TASK 1078: the part comes in in no operation: its Roughing added as the user does
         const [key, rec] = [...V2_PLAN.entries()].find(([, x]) => x.levels);
+        rec.bitId = PICKED.bitId; // TASK 1111: its bit picked (a new operation has none: no toolpath)
         apply(rec, key);
         const svg = shaperSvgOf(app.state, planEntries());
         eq(`${sha(svg)} ${svg.length}`, GOLDEN[`${name}/${cfg}`], `${name} / ${cfg}: the default export is byte for byte the one before task 810`);
@@ -166,11 +168,11 @@ const payload = () => ({
     fileImportedOps(app.state); // TASK 1086: the operations the import filed before (tests/fusion-op-1086.js)
     addOnRelief(app); // TASK 1078: the part (levels) comes in in no operation: its Roughing added as the user does
     const [pk, prec] = [...V2_PLAN.entries()].find(([, x]) => x.levels);
-    prec.cutType = 'roughing'; prec.stepDepth = 1; prec.toolDia = 6.35; prec.roughLayout = 'nested'; prec.smoothing = 0; // Smoothing off: the pockets are the exact polygons (their coordinates read below)
+    prec.cutType = 'roughing'; prec.stepDepth = 1; prec.toolDia = 6.35; prec.bitId = PICKED.bitId; /* TASK 1111 */ prec.roughLayout = 'nested'; prec.smoothing = 0; // Smoothing off: the pockets are the exact polygons (their coordinates read below)
     const keyBefore = opKeyOf(prec);
     clickAt(5, -5); // the part, outside the window and the boss
     eq(cardTypeOf(doc), 'Roughing', 'the part\'s Roughing card');
-    eq(tabs(), ['tool*.', 'geometry', 'heights', 'passes.'], 'its tabs: Tool (shown; a dot: the 1/4 in bit is not the default 1/8), Geometry, Heights, Passes (a dot: Nested, Smoothing 0)');
+    eq(tabs(), ['tool*', 'geometry', 'heights', 'passes.'], 'its tabs: Tool (shown; TASK 1111: no dot, a bit of My bits has no default), Geometry, Heights, Passes (a dot: Nested, Smoothing 0)');
     eq(rows(), ['bit'] /* TASK 1111: no Custom diameter / shape rows */ /* TASK 842: the Bit row */, 'the Tool tab: the bit and its shape');
     pressEl('.cut-tab[data-tab="geometry"]');
     eq(rows(), ['boundary', 'boundaryTool', 'boundaryOffset', 'cutOffset'], 'the Geometry tab: Boundary, Tool, Boundary offset, Offset (Nested: no Min terrace width)');
@@ -185,7 +187,7 @@ const payload = () => ({
     pressEl('.cut-boundary-tools .cut-preset[data-value="inside"]');
     eq([V2_PLAN.get(pk).boundaryTool, st.history.length], ['inside', n0 + 1], 'Inside: stored, ONE undo step');
     ok(pockets().join('\n') !== area0, 'Inside: a different export (the band round the part is gone)');
-    eq(tabs(), ['tool.', 'geometry*.', 'heights', 'passes.'], 'the Geometry tab shows its dot');
+    eq(tabs(), ['tool' /* TASK 1111: no dot */, 'geometry*.', 'heights', 'passes.'], 'the Geometry tab shows its dot');
     ok(opKeyOf(V2_PLAN.get(pk)) !== keyBefore, 'a boundary off its default is part of the operation key');
     st.undo();
     eq([V2_PLAN.get(pk).boundaryTool, opKeyOf(V2_PLAN.get(pk)), pockets().join('\n')], [undefined, keyBefore, area0], 'undo: the default again, the key of before, the same export');

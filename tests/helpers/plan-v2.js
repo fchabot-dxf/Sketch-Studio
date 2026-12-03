@@ -82,4 +82,4 @@ export function withPlan(state, plan, fn) { V2_PLAN.use(state).load([...plan]); 
 /** TASK S2: the v2 document's CONTOUR record of the part `key`, as the part card's Contour row added it before S2 (the last Contour settings: cut-plan.js lastContour),
  *  written through V2_PLAN (loaded: migrateContours gives the Contour its part's depth, walls and wall side as its own values). The row also set a Roughing part's
  *  allowance; a test that needs an allowance sets it itself. */
-export function addContourV2(key) { V2_PLAN.set(contourKeyOf(key), { ...defaultCutRecord(), ...lastContour(), cutType: 'contour' }); }
+export function addContourV2(key) { V2_PLAN.set(contourKeyOf(key), { ...defaultCutRecord(), ...lastContour(), cutterShape: 'ballnose', cutType: 'contour' }); } // TASK 1111: the 1/8 in ball nose that was the Contour's default (the bit: pickedSidecar)

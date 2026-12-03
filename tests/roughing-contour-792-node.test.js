@@ -37,6 +37,7 @@ import { addOnRelief } from './relief-op-1078.js'; // TASK 1078: a relief part's
 import { V2_PLAN, storedRecords, storedOpKeys, addContourV2 } from './helpers/plan-v2.js'; // TASK S1: the test's v2 document of the plan, loaded through applyShaperDoc
 import { clickOpen, editStep, remakeAs } from './helpers/prepare-open.js'; // TASK S2: an operation is opened to edit it
 import { cardTypeOf } from './helpers/card-type.js'; // TASK 1105: the card's title names the type (no cut type row)
+import { useTestBits, pickBit } from './bits-1111.js'; // TASK 1111: the bits are bits of My bits
 
 let checks = 0;
 const eq = (a, b, m) => { assert.deepStrictEqual(a, b, m); checks++; };
@@ -237,12 +238,13 @@ const harness = (app) => {
   const contour = (on) => {
     const part = app.prepare.view().activeOp(), key = part.geometry[0].key;
     app.prepare.ok();
-    if (on) { const i = key.indexOf(':'); app.prepare.view().setSelection([{ kind: key.slice(0, i), id: key.slice(i + 1) }]); pick('contour'); }
+    if (on) { const i = key.indexOf(':'); app.prepare.view().setSelection([{ kind: key.slice(0, i), id: key.slice(i + 1) }]); editStep(app, () => { remakeAs(app, 'contour'); pickBit(app, 'bn-1-8in'); }); } // TASK 1111: its 1/8 in ball nose picked (it was the Contour's default bit)
     else { const c = membersOf(key).find((m) => m.op.type === 'contour').op, row = () => q(`#prepare-ops .ops-row[data-id="${c.id}"]`); app.press(row().querySelector('.ops-pick')); app.press(row().querySelector('.ops-del')); }
     app.prepare.ok(); app.prepare.edit(part.id);
   };
+  const bit = (id) => editStep(app, () => pickBit(app, id)); // TASK 1111: a bit of My bits picked in the Tool menu (its own step)
   const openContour = (key) => { app.prepare.ok(); app.prepare.edit(membersOf(key).find((m) => m.op.type === 'contour').op.id); }; // the Contour operation opened
-  return { q, pressEl, clickAt, menu, pick, note, rows, setField, contour, openContour };
+  return { bit, q, pressEl, clickAt, menu, pick, note, rows, setField, contour, openContour };
 };
 const recAt = (pred) => [...V2_PLAN.entries()].find(([, r]) => pred(r));
 const exportOf = (app) => shaperSvgOf(app.state, planEntries());
@@ -250,6 +252,7 @@ const TAN10 = Math.tan((10 * Math.PI) / 180);
 
 {
   V2_PLAN.clear();
+  useTestBits(); // TASK 1111
   const app = await open({ host: 'shaper' });
   try {
     app.modes.showMode('prepare');
@@ -281,10 +284,10 @@ const TAN10 = Math.tan((10 * Math.PI) / 180);
     const [pk2, prec] = recAt((r) => r.slope);
     h.clickAt(60, -40);
     eq(h.menu(), ['contour', 'exterior', 'guide', 'interior', 'online', 'pocket', 'roughing', 'stock'] /* TASK S2: the Contour in the menus */, 'every type is offered, Roughing and the Contour too (TASK 1105: on the operations toolbar; the menu order went with the card menu)');
-    h.setField('.cut-bit', '6.35');
+    h.bit('em-1-4in'); // TASK 1111: the 1/4 in end mill of My bits (no typed diameter)
     h.contour(true);
     const ck = contourKeyOf(pk2), crec = V2_PLAN.get(ck);
-    eq([crec.cutType, crec.toolDia, crec.cutterShape, crec.stepDepth], ['contour', 3.175, 'ballnose', 0.25], 'Contour On: its own record, 1/8 in ball nose, 0.25 mm step (the owner\'s example: the defaults)');
+    eq([crec.cutType, crec.toolDia, crec.cutterShape, crec.stepDepth], ['contour', 3.175, 'ballnose', 0.25], 'Contour On: its own record, 1/8 in ball nose, 0.25 mm step (the owner\'s example; TASK 1111: the ball nose picked in My bits, no default bit)');
     eq(prec.finishAllowance, undefined, 'a Pocket has no Roughing allowance to set');
     const cuts = deriveCuts(resolveEntry(ck, crec).target, effectiveCutRecord(resolveEntry(ck, crec).rec), st);
     eq(cuts.length, 32, 'the contour: 32 passes, every 0.25 mm down to the 8 mm floor');
@@ -299,7 +302,7 @@ const TAN10 = Math.tan((10 * Math.PI) / 180);
     const allOps = describeOperations(st, planEntries());
     eq(allOps.some((o) => o.cutType === 'stock'), false, 'TASK 1086 (owner ruling 2026-12-01): no Stock row (the selection board is no operation)');
     const ops = allOps.filter((o) => o.cutType !== 'stock'); // the cut operations
-    eq(ops.map((o) => [o.cutType, o.tool.label]), [['pocket', '¼″ end mill'], ['contour', '⅛″ ball nose'], ['exterior', '⅛″ end mill']], 'the Operations list: the Pocket, then its Contour (its own bit group), then the outline');
+    eq(ops.map((o) => [o.cutType, o.tool.label]), [['pocket', '1/4 in end mill'], ['contour', '1/8 in ball nose'], ['exterior', '⅛″ end mill']] /* TASK 1111: the picked bits' names */, 'the Operations list: the Pocket, then its Contour (its own bit group), then the outline');
     eq(ops[1].rowText, 'Contour · 0.25–8 mm', 'the Contour row: its levels\' depths');
     eq(ops[1].detail, '32 levels', 'and how many levels');
     const svg = exportOf(app), E = elems(svg);
@@ -322,7 +325,8 @@ const TAN10 = Math.tan((10 * Math.PI) / 180);
     // ROUGHING + CONTOUR on the same pocket: TASK S2 (owner rule "no setting silently changes another"): the allowance is a plain Roughing setting
     h.clickAt(60, -40);
     h.pick('roughing');
-    h.setField('.cut-bit', '6.35'); // TASK 1105: a NEW Roughing (its Pocket deleted: no type change) starts with the default bit: the user sets the Pocket's 1/4 in one again
+    h.bit('em-1-4in'); // TASK 1105: a NEW Roughing (its Pocket deleted: no type change) starts with the default bit: the user sets the Pocket's 1/4 in one again (TASK 1111: picks it in My bits)
+    h.setField('.cut-step-depth', '1'); // (TASK 1104: a Roughing picking a bit takes its step depth, the diameter: the 1 mm step of before typed again)
     eq([V2_PLAN.get(pk2).cutType, V2_PLAN.get(pk2).finishAllowance], ['roughing', 0], 'Roughing on a part that has a Contour: allowance 0, its own default (the Contour sets nothing)');
     eq(h.rows(), ['cutDepth', 'topDepth', 'floorAllowance', 'finishAllowance', 'adaptiveSteps', 'stepDepth', 'splitFiles', 'cutOffset', 'bit'] /* TASK 1111: no Custom diameter / shape rows */ /* TASK 842: the Bit row; TASK 888: Split into files */, 'the Roughing card: depth, TASK 810 its Heights (Top, Bottom, Floor allowance), allowance, Contour, adaptive, step, offset, bit, shape');
     h.setField('.cut-finish-allowance', '0.5');
@@ -334,7 +338,7 @@ const TAN10 = Math.tan((10 * Math.PI) / 180);
     eq(h.note()[1], 'Roughing: 0.5 mm left on every wall for the Contour', 'and says the allowance');
     const ops2 = describeOperations(st, planEntries()).filter((o) => o.cutType !== 'stock'); // the cut operations (TASK 898: + the selection's Stock row)
     eq(ops2.map((o) => o.cutType), ['roughing', 'contour', 'exterior'], 'the Contour after the Roughing');
-    eq(ops2[0].label, '¼″ end mill · Roughing · 1–8 mm (1 region) · 8 levels, allowance 0.5 mm', 'the Roughing operation');
+    eq(ops2[0].label, '1/4 in end mill · Roughing · 1–8 mm (1 region) · 8 levels, allowance 0.5 mm', 'the Roughing operation');
 
     // a DRAWN pocket (no slope, no levels): ONE level; its Contour = its wall + its island
     const lk = recAt((r) => r.cutType === 'exterior')[0];

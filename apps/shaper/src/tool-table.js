@@ -13,6 +13,12 @@
 //              Roughing that picks the bit starts its Step depth from it (bitPickFields); it is NOT part of the operation's copy of the bit (recordFieldsOf,
 //              bitCopyState, the Updates never touch an operation's Step depth)
 //   notes   free text, optional
+//   source  TASK 1112 (owner 2026-12-03: "In my bit i dont want to change a preprogrammed bit either"): where a PRE-PROGRAMMED bit came from, declared once:
+//           { kind: 'default', id } (DEFAULT_BITS, the first-use list) | { kind: 'catalogue', id } (catalogueCopy: the user's Add of a BIT_CATALOGUE entry). Its
+//           type and sizes are its entry's and never change (presetOf, validateBit); its name, unit, cutting length, step depth and notes stay the user's. No source =
+//           the user's own bit (New bit, Duplicate): its sizes are his to change. EVERY bit's TYPE is fixed once it is made (changeRefusals: "a bit profile can never
+//           be edited"). A table stored before TASK 1112 (v 1, no source) reads a bit whose type and sizes ARE a default or catalogue entry as that entry's
+//           (legacySource); the store is only rewritten by the user's next save (v 2).
 // THE TABLE is saved ONCE for all the user's designs: the per-user settings store (#core/settings-manager.js, key SHAPER_TOOL_TABLE = { v: 1, bits: [...] }),
 // which is this browser's local storage and, while the user is signed in, follows him to his other devices through his Google Drive (TASK 773: the key is a
 // synced setting). Nothing stored (first use) = DEFAULT_BITS (the standard inch end mills; a stored table is never touched). A DOCUMENT never refers to the table for its cuts: an operation that picks a bit takes a COPY of its
@@ -26,7 +32,7 @@ import { parse as parseUnit, formatFraction, basePer } from '#core/units.js';
 import SettingsManager, { lengthText, angleText } from '#core/settings-manager.js';
 
 export const TOOL_TABLE_KEY = 'SHAPER_TOOL_TABLE';
-export const TOOL_TABLE_VERSION = 1;
+export const TOOL_TABLE_VERSION = 2; // TASK 1112: v 2 carries each bit's `source`; a v 1 table reads its pre-programmed bits by their sizes (legacySource)
 export const BIT_UNITS = Object.freeze(['mm', 'in']);
 /** TASK 852d: default V-bit flat tip width (0.02 in = 0.508 mm) for new V-bits and read-time fallback for stored V-bits/records without one. */
 export const DEFAULT_VBIT_TIP_WIDTH_MM = 0.508;
@@ -48,36 +54,71 @@ const len = (text, unit) => parseUnit(text, unit);
  * (ball nose, bowl, V-bit, tapered) is a TYPE template: the user adds the sizes he owns (the window's Add bit). No cutting length is assumed.
  */
 export const DEFAULT_BITS = Object.freeze([
-  ...[['1-16', '1/16'], ['1-8', '1/8'], ['1-4', '1/4'], ['3-8', '3/8'], ['1-2', '1/2']].map(([id, f]) => ({ id: `em-${id}in`, name: `${f} in end mill`, type: 'endmill', unit: 'in', diameter: len(f, 'in') })),
+  ...[['1-16', '1/16'], ['1-8', '1/8'], ['1-4', '1/4'], ['3-8', '3/8'], ['1-2', '1/2']].map(([id, f]) => ({ id: `em-${id}in`, name: `${f} in end mill`, type: 'endmill', unit: 'in', diameter: len(f, 'in'),
+    source: Object.freeze({ kind: 'default', id: `em-${id}in` }) })), // TASK 1112: pre-programmed (its sizes are fixed)
 ].map((b) => Object.freeze(b)));
 
 /**
  * TASK 1081 (owner 2026-11-30: "add common tools to add and I'll decide which I want to add in my table"): THE CATALOGUE of common bits for the Shaper Origin (the
- * shanks it takes: 1/8 in, 1/4 in, 6 mm, 8 mm), in the same BIT form as the table, ids 'cat-...' (stable), grouped by type in the CUTTER_SHAPES order. Each name is
- * its size + its type, as the window suggests it (suggestBitName). Every length is the units parser's base mm of the size as written in the bit's unit. No cutting
- * length (it differs from one bit to the next of the same size: the user types his own). NOTHING here is added by itself: an entry becomes a bit of the user's
- * table only by his Add in My bits (catalogueCopy: a copy with its own id); DEFAULT_BITS stays the first-use list and a stored table is never touched.
- * V-bit tip widths: the small flat a ground V point has (0.005 in on the sharp 30 / 60 degree engraving bits, 0.01 in on the wide 90 / 120 degree ones).
+ * shanks it takes: 1/8 in, 1/4 in, 6 mm, 8 mm; cutters up to 1 in: docs/ORIGIN-MANUAL.md), in the same BIT form as the table, ids 'cat-...' (stable), grouped by
+ * type in the CUTTER_SHAPES order. Every length is the units parser's base mm of the size as written in the bit's unit. No cutting length (it differs from one bit
+ * to the next of the same size: the user types his own). NOTHING here is added by itself: an entry becomes a bit of the user's table only by his Add in My bits
+ * (catalogueCopy: a copy with its own id and its `source`: a PRE-PROGRAMMED bit, TASK 1112); DEFAULT_BITS stays the first-use list and a stored table is never touched.
+ * TASK 1112 (owner 2026-12-03: "Look at common brands library", "ideally i dont want user to create bits"): the catalogue is the MAIN way to get a bit, built from
+ * the makers' own catalogues and tool libraries (Shaper Tools, Amana Tool's Vectric and Fusion 360 libraries, Whiteside's catalogue, Freud, Bits & Bits, SpeTool,
+ * Genmitsu, PwnCNC): every entry is a geometry at least one of them sells, its sources in docs/BIT-CATALOGUE-SOURCES.md; names stay generic (size + type, no brand).
+ * Each name is its size + its type (suggestBitName's words) and, where two entries would share it, what tells them apart: a V-bit's flat tip, a tapered bit's shank.
+ * V-bit tip widths: the maker's flat; a POINTED (zero point) V-bit has the small flat a ground point has (the TASK 1081 rule: pointedTip).
+ * The 1081 entries no maker sells were dropped in TASK 1112 (cat-vbit-120, cat-tbn-1-32in, cat-tbn-1-16in, cat-tbn-0.5mm, cat-tem-1-16in, cat-tem-1mm).
  */
 const cat = (id, name, type, unit, sizes) => Object.freeze({ id: `cat-${id}`, name, type, unit,
-  ...Object.fromEntries(Object.entries(sizes).map(([f, v]) => [f, typeof v === 'string' ? len(v, unit) : v])) }); // a length as its text in the bit's unit, an angle in degrees
+  ...Object.fromEntries(Object.entries(sizes).map(([f, v]) => [f, typeof v === 'string' ? len(v, unit) : v])) }); // a length as its text in the bit's unit (a typed unit suffix wins), an angle in degrees
 const inSize = (f) => f.replace('/', '-'); // '1/8' -> '1-8' (an id part)
+/** TASK 1081 rule, TASK 1112 named: the flat of a POINTED V-bit (the maker gives none): 0.005 in on the sharp ones (60° and less), 0.01 in on the wide ones. */
+const pointedTip = (angle) => (angle <= 60 ? '0.005' : '0.01');
+// a V-bit in inches: [diameter, included angle, the maker's flat (in) or null = pointed, id (the 1081 ids kept)]
+const vIn = (d, a, tip, id) => cat(id || `vbit-${inSize(d)}in-${a}${tip ? `-${tip.replace('0.', '')}` : ''}`, `${d} in ${a}° V-bit${tip ? `, ${bitTipName(tip)} in tip` : ''}`, 'vbit', 'in', { diameter: d, angle: a, tipWidth: tip || pointedTip(a) });
+const bitTipName = (t) => (t === '0.0625' ? '1/16' : t); // the one flat that is a 64th
+// a tapered bit: [type, unit, tip, taper per side (degrees), shank (text, a unit suffix when it is not the tip's unit)]
+const TAPER_ID = { taperball: 'tbn', taperflat: 'tem' };
+const TAPER_WORD = { taperball: 'tapered ball nose', taperflat: 'tapered end mill' };
+const taper = (type, unit, tip, deg, shank) => {
+  const shankName = /in$/.test(shank) ? shank.replace(/\s*in$/, ' in') : `${shank} ${unit}`;
+  return cat(`${TAPER_ID[type]}-${inSize(tip)}${unit}-${deg}-${inSize(shankName.replace(/\s/g, ''))}`, `${tip} ${unit} ${deg}° ${TAPER_WORD[type]}, ${shankName} shank`, type, unit, { tipDiameter: tip, taperAngle: deg, shankDiameter: shank });
+};
 export const BIT_CATALOGUE = Object.freeze([
-  ...['1/16', '1/8', '3/16', '1/4', '3/8', '1/2'].map((f) => cat(`em-${inSize(f)}in`, `${f} in end mill`, 'endmill', 'in', { diameter: f })),
-  ...['3', '6', '8'].map((d) => cat(`em-${d}mm`, `${d} mm end mill`, 'endmill', 'mm', { diameter: d })),
-  ...['1/16', '1/8', '1/4', '1/2'].map((f) => cat(`bn-${inSize(f)}in`, `${f} in ball nose`, 'ballnose', 'in', { diameter: f })),
+  // END MILLS (flat): inch every 1/8 in to 1 in that the makers sell on a 1/4 in shank (7/8 in: none found), the common small sizes, metric 2 to 8 mm
+  ...['1/32', '1/16', '3/32', '1/8', '5/32', '3/16', '7/32', '1/4', '5/16', '3/8', '7/16', '1/2', '5/8', '3/4', '1'].map((f) => cat(`em-${inSize(f)}in`, `${f} in end mill`, 'endmill', 'in', { diameter: f })),
+  ...['2', '3', '4', '5', '6', '8'].map((d) => cat(`em-${d}mm`, `${d} mm end mill`, 'endmill', 'mm', { diameter: d })),
+  // BALL NOSE (spiral ball nose; 5/16 in and up: the core box / round nose bits)
+  ...['1/16', '1/8', '3/16', '1/4', '5/16', '3/8', '1/2', '5/8', '3/4', '1'].map((f) => cat(`bn-${inSize(f)}in`, `${f} in ball nose`, 'ballnose', 'in', { diameter: f })),
   ...['3', '6'].map((d) => cat(`bn-${d}mm`, `${d} mm ball nose`, 'ballnose', 'mm', { diameter: d })),
-  cat('bowl-1-4in', '1/4 in bowl bit, 1/16 in corner', 'bowl', 'in', { diameter: '1/4', cornerRadius: '1/16' }),
-  cat('bowl-1-2in', '1/2 in bowl bit, 1/8 in corner', 'bowl', 'in', { diameter: '1/2', cornerRadius: '1/8' }),
-  cat('vbit-30', '1/4 in 30° V-bit', 'vbit', 'in', { diameter: '1/4', angle: 30, tipWidth: '0.005' }),
-  cat('vbit-60', '1/2 in 60° V-bit', 'vbit', 'in', { diameter: '1/2', angle: 60, tipWidth: '0.005' }),
-  cat('vbit-90', '1/2 in 90° V-bit', 'vbit', 'in', { diameter: '1/2', angle: 90, tipWidth: '0.01' }),
-  cat('vbit-120', '1/2 in 120° V-bit', 'vbit', 'in', { diameter: '1/2', angle: 120, tipWidth: '0.01' }),
-  cat('tbn-1-32in', '1/32 in 3.6° tapered ball nose', 'taperball', 'in', { tipDiameter: '1/32', taperAngle: 3.6, shankDiameter: '1/4' }),
-  cat('tbn-1-16in', '1/16 in 3.6° tapered ball nose', 'taperball', 'in', { tipDiameter: '1/16', taperAngle: 3.6, shankDiameter: '1/4' }),
-  cat('tbn-0.5mm', '0.5 mm 5° tapered ball nose', 'taperball', 'mm', { tipDiameter: '0.5', taperAngle: 5, shankDiameter: '6' }),
-  cat('tem-1-16in', '1/16 in 3.6° tapered end mill', 'taperflat', 'in', { tipDiameter: '1/16', taperAngle: 3.6, shankDiameter: '1/4' }),
-  cat('tem-1mm', '1 mm 5° tapered end mill', 'taperflat', 'mm', { tipDiameter: '1', taperAngle: 5, shankDiameter: '6' }),
+  // BOWL / tray / dish carving bits on a 1/4 in shank (TASK 1112: shown as Diameter and Radius; the bigger ones are sold on 1/2 in shanks only)
+  cat('bowl-1-4in', '1/4 in bowl bit, 1/16 in radius', 'bowl', 'in', { diameter: '1/4', cornerRadius: '1/16' }),
+  cat('bowl-7-16in-1-8in', '7/16 in bowl bit, 1/8 in radius', 'bowl', 'in', { diameter: '7/16', cornerRadius: '1/8' }),
+  cat('bowl-1-2in', '1/2 in bowl bit, 1/8 in radius', 'bowl', 'in', { diameter: '1/2', cornerRadius: '1/8' }),
+  cat('bowl-3-4in-1-4in', '3/4 in bowl bit, 1/4 in radius', 'bowl', 'in', { diameter: '3/4', cornerRadius: '1/4' }),
+  // V-BITS: engraving bits (a flat tip) and V-groove / sign bits (pointed); the included angle
+  vIn('1/8', 30, '0.005'),
+  vIn('1/4', 15, '0.005'), vIn('1/4', 15, '0.02'), vIn('1/4', 15, '0.0625'), vIn('1/4', 18, null), vIn('1/4', 22, null),
+  vIn('1/4', 30, null, 'vbit-30'), vIn('1/4', 30, '0.01'), vIn('1/4', 30, '0.02'), vIn('1/4', 30, '0.03'), vIn('1/4', 30, '0.04'), vIn('1/4', 30, '0.06'), vIn('1/4', 30, '0.09'),
+  vIn('1/4', 45, null), vIn('1/4', 45, '0.025'), vIn('1/4', 45, '0.042'),
+  vIn('1/4', 60, null), vIn('1/4', 60, '0.01'), vIn('1/4', 60, '0.02'), vIn('1/4', 60, '0.03'), vIn('1/4', 60, '0.04'), vIn('1/4', 60, '0.09'),
+  vIn('1/4', 90, null), vIn('1/4', 120, '0.015'),
+  vIn('3/8', 30, null), vIn('3/8', 90, null),
+  vIn('1/2', 60, null, 'vbit-60'), vIn('1/2', 90, null, 'vbit-90'),
+  vIn('3/4', 60, null), vIn('3/4', 90, null), vIn('3/4', 120, null),
+  vIn('1', 90, null), vIn('1', 120, null),
+  ...[[20, '0.1'], [30, '0.1'], [45, '0.2'], [60, '0.1'], [60, '0.2']].map(([a, tip]) => cat(`vbit-3.175mm-${a}-${tip}`, `3.175 mm ${a}° V-bit, ${tip} mm tip`, 'vbit', 'mm', { diameter: '3.175', angle: a, tipWidth: tip })), // the 1/8 in shank engraving set
+  // TAPERED BALL NOSE (carving bits): the tip (the ball's diameter), the taper PER SIDE, the shank
+  ...[['1/32', 6], ['1/32', 6.2], ['1/16', 3.5], ['1/16', 5.4], ['1/16', 5.5], ['1/16', 6], ['1/8', 1], ['1/8', 3.5], ['1/8', 3.6], ['1/8', 5], ['1/8', 6], ['1/8', 7], ['3/16', 1]]
+    .map(([tip, deg]) => taper('taperball', 'in', tip, deg, '1/4 in')),
+  taper('taperball', 'in', '1/32', 6.2, '1/8 in'), taper('taperball', 'in', '1/16', 5.4, '1/8 in'),
+  taper('taperball', 'mm', '1', 5.4, '1/4 in'),
+  ...[['0.5', 5.8], ['0.5', 6.2], ['0.8', 6.2], ['1.5', 5.4], ['3.2', 1]].map(([tip, deg]) => taper('taperball', 'mm', tip, deg, '6')),
+  // TAPERED END MILLS (flat tip carving bits)
+  taper('taperflat', 'in', '1/32', 6.2, '1/4 in'), taper('taperflat', 'in', '1/32', 6.2, '1/8 in'), taper('taperflat', 'in', '1/16', 5.4, '1/4 in'),
+  taper('taperflat', 'in', '1/8', 3.6, '1/4 in'), taper('taperflat', 'in', '1/8', 7, '1/4 in'),
 ]);
 const sameSize = (a, b) => Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(b));
 /**
@@ -88,8 +129,41 @@ export function catalogueMatch(entry, bits) {
   const e = normalizeBit(entry), fields = typeFields(e.type);
   return bits.find((b) => b && b.type === e.type && fields.every((f) => b[f] != null && sameSize(Number(b[f]), e[f]))) || null;
 }
-/** The copy of a catalogue entry the user's Add puts in his table: its own new id, the entry's name (or, when a bit of his already has that name, the first free "name 2"). */
-export const catalogueCopy = (entry, bits) => ({ ...normalizeBit(entry), id: newBitId(bits), name: unusedName(normalizeBit(entry).name, bits) });
+/** The copy of a catalogue entry the user's Add puts in his table: its own new id, the entry's name (or, when a bit of his already has that name, the first free "name 2"),
+ *  TASK 1112: and its `source` (the entry: a PRE-PROGRAMMED bit, its type and sizes fixed). */
+export const catalogueCopy = (entry, bits) => ({ ...normalizeBit(entry), id: newBitId(bits), name: unusedName(normalizeBit(entry).name, bits), source: { kind: 'catalogue', id: entry.id } });
+
+// ── TASK 1112: PRE-PROGRAMMED bits (a default or a catalogue copy): their type and sizes are their entry's ──
+const SOURCE_LISTS = Object.freeze({ default: DEFAULT_BITS, catalogue: BIT_CATALOGUE }); // a `source` kind -> the declared list its id names
+/** The default or catalogue entry a bit was made from (its `source`), or null: the user's own bit (no source; or an entry no longer in its list). */
+export const presetOf = (bit) => {
+  const src = bit && bit.source;
+  return (src && SOURCE_LISTS[src.kind] && SOURCE_LISTS[src.kind].find((e) => e.id === src.id)) || null;
+};
+/** Is the bit pre-programmed (its type and sizes locked in My bits)? */
+export const isPreset = (bit) => Boolean(presetOf(bit));
+/** A table stored before TASK 1112 (v 1, no `source`): the source a bit IS by its type and sizes (catalogueMatch: whatever its name and unit), a default entry
+ *  first, then a catalogue entry; null: the user's own (editable) bit. */
+export function legacySource(bit) {
+  for (const kind of ['default', 'catalogue']) {
+    const entry = SOURCE_LISTS[kind].find((e) => catalogueMatch(e, [bit]));
+    if (entry) return { kind, id: entry.id };
+  }
+  return null;
+}
+const sameSource = (a, b) => (a && b ? a.kind === b.kind && a.id === b.id : !a && !b);
+/**
+ * TASK 1112: the refusal lines of SAVING `bit` over `before` (the same id in the stored table, or null: a new bit), [] when it may be saved. The one rule of what
+ * never changes, read by the window and by saveBits (so a forced save is refused too): EVERY bit's type once it is made ("a bit profile can never be edited");
+ * a pre-programmed bit's source (it stays that entry's bit). Its sizes are validateBit's (they must be its entry's).
+ */
+export function changeRefusals(bit, before) {
+  if (!before) return [];
+  const out = [];
+  if (String(bit.type) !== String(before.type)) out.push('A bit’s type can’t be changed. Make a new bit of the other type.');
+  if (isPreset(before) && !sameSource(bit.source, before.source)) out.push('A pre-programmed bit stays pre-programmed. Duplicate it to make your own.');
+  return out;
+}
 
 /** A bit with ONLY the fields its type has (+ id, name, type, unit, cutLength, stepDepth, notes); anything else is dropped. Numbers stay as given (never rounded). */
 export function normalizeBit(raw) {
@@ -99,8 +173,10 @@ export function normalizeBit(raw) {
   if (b.cutLength != null && b.cutLength !== '') out.cutLength = Number(b.cutLength);
   if (b.stepDepth != null && b.stepDepth !== '') out.stepDepth = Number(b.stepDepth); // TASK 1104: empty = none (its diameter: bitStepDepth)
   if (typeof b.notes === 'string' && b.notes.trim()) out.notes = b.notes;
+  if (b.source && typeof b.source === 'object' && SOURCE_KINDS.includes(b.source.kind) && typeof b.source.id === 'string' && b.source.id) out.source = { kind: b.source.kind, id: b.source.id }; // TASK 1112
   return out;
 }
+const SOURCE_KINDS = Object.freeze(['default', 'catalogue']); // TASK 1112: a bit's `source` kinds (SOURCE_LISTS)
 
 const positive = (v) => typeof v === 'number' && Number.isFinite(v) && v > 0;
 /**
@@ -116,9 +192,9 @@ export function validateBit(raw, others = []) {
   if (!t) { out.push('Pick the bit’s type.'); return out; }
   const has = (f) => t.fields.includes(f);
   if (has('diameter') && !positive(b.diameter)) out.push('The diameter must be more than 0.');
-  if (has('cornerRadius')) {
-    if (!positive(b.cornerRadius)) out.push('The corner radius must be more than 0.');
-    else if (positive(b.diameter) && b.cornerRadius > b.diameter / 2 * (1 + 1e-12)) out.push('The corner radius can be at most half the diameter.');
+  if (has('cornerRadius')) { // TASK 1112: a bowl bit's two sizes are its Diameter and its Radius (the stored field stays cornerRadius)
+    if (!positive(b.cornerRadius)) out.push('The radius must be more than 0.');
+    else if (positive(b.diameter) && b.cornerRadius > b.diameter / 2 * (1 + 1e-12)) out.push('The radius can be at most half the diameter.');
   }
   if (has('angle') && !(positive(b.angle) && b.angle < 180)) out.push('The V-bit’s angle must be between 0° and 180°.');
   if (has('tipWidth')) {
@@ -133,6 +209,8 @@ export function validateBit(raw, others = []) {
   }
   if (b.cutLength != null && !positive(b.cutLength)) out.push('The cutting length must be more than 0 (or empty).');
   if (b.stepDepth != null && !positive(b.stepDepth)) out.push('The step depth must be more than 0 (or empty).'); // TASK 1104
+  const preset = presetOf(b); // TASK 1112: a pre-programmed bit is its entry's type and sizes (catalogueMatch: equal in base mm)
+  if (preset && !catalogueMatch(preset, [b])) out.push('A pre-programmed bit’s size can’t be changed. Duplicate it to make your own.');
   return out;
 }
 
@@ -237,26 +315,26 @@ const nameSays = (name, text) => Boolean(text) && new RegExp(`(^|[^\\d./])${esca
  * THE bit summary (one formatter):
  * - the size a bit is LISTED with (My bits, the catalogue, the Tool menu's rows): "1/4 in (6.35 mm)", "1/4 in (6.35 mm) 60°", "tip 1 mm (0.039 in), 3.5° per side".
  * - TASK 1111 `{ unsaid: true }`: the card's ONE describing line under its Tool dropdown, with only what the bit's NAME does not already say (nameSaysType, nameSays):
- *   its type, the sizes that shape the cut (a diameter; a V-bit's angle and tip width; a tapered bit's tip, taper per side and shank; a bowl bit's corner radius), in
+ *   its type, the sizes that shape the cut (a diameter; a V-bit's angle and tip width; a tapered bit's tip, taper per side and shank; a bowl bit's radius), in
  *   the bit's unit, and its cutting length when set: "Ball nose · Ø 3.175 mm · cuts 12.7 mm deep". '' when the name says it all.
  */
 export function bitSummary(bit, { unsaid = false } = {}) {
   const b = normalizeBit(bit);
   if (!unsaid) {
     if (isTapered(b.type)) return `tip ${bitSizeText(b.tipDiameter, b.unit)}, ${angleText(b.taperAngle, { show: 'deg' })} per side`;
-    if (b.type === 'bowl') return `${bitSizeText(b.diameter, b.unit)}, ${bitSizeText(b.cornerRadius, b.unit)} corner`;
+    if (b.type === 'bowl') return `${bitSizeText(b.diameter, b.unit)}, ${bitSizeText(b.cornerRadius, b.unit)} radius`; // TASK 1112: Diameter and Radius
     return `${bitSizeText(b.diameter, b.unit)}${b.type === 'vbit' ? ` ${angleText(b.angle, { show: 'deg' })}` : ''}`;
   }
   const num = (mm) => bitLengthText(mm, b.unit), deg = (d) => angleText(d, { show: 'deg' });
   const size = (mm, words) => (positive(mm) && !nameSays(b.name, num(mm)) ? words(`${num(mm)} ${b.unit}`) : null);
   const ang = (d, words) => (positive(d) && !nameSays(b.name, deg(d)) ? words(deg(d)) : null);
   const sizes = isTapered(b.type) ? [size(b.tipDiameter, (t) => `tip ${t}`), ang(b.taperAngle, (t) => `${t} per side`), size(b.shankDiameter, (t) => `shank ${t}`)]
-    : [size(b.diameter, (t) => `Ø ${t}`), ...(b.type === 'vbit' ? [ang(b.angle, (t) => t), size(b.tipWidth, (t) => `tip ${t}`)] : []), ...(b.type === 'bowl' ? [size(b.cornerRadius, (t) => `${t} corner`)] : [])];
+    : [size(b.diameter, (t) => `Ø ${t}`), ...(b.type === 'vbit' ? [ang(b.angle, (t) => t), size(b.tipWidth, (t) => `tip ${t}`)] : []), ...(b.type === 'bowl' ? [size(b.cornerRadius, (t) => `${t} radius`)] : [])];
   return [nameSaysType(b) ? null : cap(typeWord(b.type)), ...sizes, positive(b.cutLength) ? `cuts ${num(b.cutLength)} ${b.unit} deep` : null].filter(Boolean).join(' · ');
 }
 
 /**
- * The name the window suggests for a bit from its sizes ('' while a size is missing): "1/4 in end mill", "3 mm ball nose", "1/4 in bowl bit, 1/16 in corner",
+ * The name the window suggests for a bit from its sizes ('' while a size is missing): "1/4 in end mill", "3 mm ball nose", "1/4 in bowl bit, 1/16 in radius",
  * "1/4 in 60° V-bit", "1 mm 3.5° tapered ball nose". Lengths in the bit's unit (bitLengthText).
  */
 export function suggestBitName(bit) {
@@ -264,13 +342,13 @@ export function suggestBitName(bit) {
   const need = b.type === 'vbit' ? ['diameter', 'angle'] : t ? t.fields : [];
   if (!t || need.some((f) => !positive(b[f]))) return '';
   const label = typeWord(b.type);
-  if (b.type === 'bowl') return `${L(b.diameter)} ${label}, ${L(b.cornerRadius)} corner`;
+  if (b.type === 'bowl') return `${L(b.diameter)} ${label}, ${L(b.cornerRadius)} radius`; // TASK 1112
   if (isTapered(b.type)) return `${L(b.tipDiameter)} ${angleText(b.taperAngle, { show: 'deg' })} ${label}`;
   if (b.type === 'vbit') return `${L(b.diameter)} ${angleText(b.angle, { show: 'deg' })} ${label}`;
   return `${L(b.diameter)} ${label}`;
 }
-/** The words a bit's NAME uses for its type (suggestBitName): the type's label; a bowl is a "bowl bit". */
-const typeWord = (type) => (type === 'bowl' ? 'bowl bit' : (bitType(type) || { label: '' }).label);
+/** The words a bit's NAME uses for its type (suggestBitName): the type's label (TASK 1112: a bowl's label is "bowl bit"). */
+const typeWord = (type) => (bitType(type) || { label: '' }).label;
 /**
  * TASK 1081: does the bit's NAME say its type? The type its name says is the LONGEST type word in it ("1 mm tapered ball nose" says tapered ball nose, not ball
  * nose), and it must be the bit's own. The cut card's Tool menu adds the type to a row whose name does not say it ("1/8 upcut": end mill).
@@ -280,35 +358,43 @@ export function nameSaysType(bit) {
   const said = CUTTER_SHAPES.map((t) => t.id).filter((id) => typeWord(id) && n.includes(typeWord(id).toLowerCase())).sort((a, b) => typeWord(b).length - typeWord(a).length)[0];
   return said === bit.type;
 }
-/** The one plain line the window shows under a bit's sizes when it is valid but another type fits better, else null: a bowl corner of half the diameter IS a ball nose. */
+/** The one plain line the window shows under a bit's sizes when it is valid but another type fits better, else null: a bowl radius of half the diameter IS a ball nose. */
 export function bitNote(bit) {
   const b = normalizeBit(bit);
   return b.type === 'bowl' && positive(b.diameter) && positive(b.cornerRadius) && Math.abs(b.cornerRadius - b.diameter / 2) <= b.diameter * 1e-9
-    ? 'A corner radius of half the diameter is a ball nose: pick the Ball nose type for it.' : null;
+    ? 'A radius of half the diameter is a ball nose: make it a Ball nose instead.' : null; // TASK 1112: a bit's type is picked when it is made
 }
 
 // ── the stored table ──
 /**
  * The user's table: [bit] from the settings store (`settings` injectable for a node test). Nothing stored = DEFAULT_BITS (copies). A stored bit that fails the
- * validation (an older or a hand-edited store) is left out with a console warning; the store itself is never rewritten by reading it.
+ * validation (an older or a hand-edited store) is left out with a console warning; the store itself is never rewritten by reading it. TASK 1112: a table stored
+ * before v 2 (no `source`) reads each bit's source by its sizes (legacySource: a default or catalogue entry's bit is pre-programmed, anything else the user's own).
  */
 export function loadBits(settings = SettingsManager) {
   const v = settings.get(TOOL_TABLE_KEY);
-  if (v == null) return DEFAULT_BITS.map((b) => ({ ...b }));
-  if (!v || typeof v !== 'object' || !Array.isArray(v.bits)) { console.warn('[tool-table] the stored table is not { v, bits }: the defaults are shown'); return DEFAULT_BITS.map((b) => ({ ...b })); }
+  if (v == null) return defaultBits();
+  if (!v || typeof v !== 'object' || !Array.isArray(v.bits)) { console.warn('[tool-table] the stored table is not { v, bits }: the defaults are shown'); return defaultBits(); }
+  const legacy = !(v.v >= 2); // TASK 1112
   const out = [];
   for (const raw of v.bits) {
     const withDefaults = raw && raw.type === 'vbit' && (raw.tipWidth == null || raw.tipWidth === '') ? { ...raw, tipWidth: DEFAULT_VBIT_TIP_WIDTH_MM } : raw; // TASK 852d: read-time default for stored V-bits without tipWidth (stored table untouched)
-    const b = normalizeBit(withDefaults), why = validateBit(b, out);
+    const read = normalizeBit(withDefaults), src = legacy ? legacySource(read) : null;
+    const b = src ? { ...read, source: src } : read, why = validateBit(b, out);
     if (!b.id || why.length) { console.warn('[tool-table] a stored bit was left out:', b.name || b.id, why.join(' ')); continue; }
     out.push(b);
   }
   return out;
 }
-/** Save the whole table (every bit validated first: throws on an invalid one, the store is then unchanged). */
+const defaultBits = () => DEFAULT_BITS.map((b) => normalizeBit(b)); // the first-use table: copies (TASK 1112: with their source)
+/** Save the whole table (every bit validated first: throws on an invalid one, the store is then unchanged). TASK 1112: and against the stored table (changeRefusals:
+ *  no bit's type changes, a pre-programmed bit stays its entry's), so a forced save of a locked field is refused too. */
 export function saveBits(bits, settings = SettingsManager) {
-  const clean = bits.map(normalizeBit);
-  clean.forEach((b, i) => { const why = validateBit(b, clean.slice(0, i)); if (!b.id || why.length) throw new Error(`tool-table: invalid bit ${b.name || b.id}: ${why.join(' ')}`); });
+  const clean = bits.map(normalizeBit), stored = loadBits(settings);
+  clean.forEach((b, i) => {
+    const why = [...validateBit(b, clean.slice(0, i)), ...changeRefusals(b, stored.find((s) => s.id === b.id) || null)];
+    if (!b.id || why.length) throw new Error(`tool-table: invalid bit ${b.name || b.id}: ${why.join(' ')}`);
+  });
   settings.set(TOOL_TABLE_KEY, { v: TOOL_TABLE_VERSION, bits: clean }, { persist: 'local' });
   return clean;
 }
@@ -324,9 +410,11 @@ function unusedName(base, bits) {
   while (bits.some((b) => String(b.name).trim().toLowerCase() === name.toLowerCase())) name = `${base} ${k++}`;
   return name;
 }
-/** A copy of `bit` for the table (Duplicate): a new id and a name not used yet ("… copy", "… copy 2"). */
+/** A copy of `bit` for the table (Duplicate): a new id and a name not used yet ("… copy", "… copy 2"). TASK 1112: the copy is the USER'S OWN (no `source`: its sizes
+ *  are his to change, its type stays the bit's), also of a pre-programmed bit: the way to make a variant of one. */
 export function duplicateBit(bit, bits) {
-  return { ...normalizeBit(bit), id: newBitId(bits), name: unusedName(`${normalizeBit(bit).name} copy`, bits) };
+  const { source, ...own } = normalizeBit(bit); // eslint-disable-line no-unused-vars
+  return { ...own, id: newBitId(bits), name: unusedName(`${own.name} copy`, bits) };
 }
 
 /** TASK 842 item 6: the one plain note line when an operation goes deeper than its bit's cutting length (`depth` in mm), else null. Never a refusal. */

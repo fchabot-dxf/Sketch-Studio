@@ -57,8 +57,8 @@ const line = (bit) => bitSummary(bit, { unsaid: true });
   eq(line({ name: 'Engraver', type: 'vbit', unit: 'in', diameter: IN('1/4'), angle: 60, tipWidth: IN('0.005') }), 'V-bit · Ø 1/4 in · 60° · tip 0.005 in', 'V-bit: type, diameter, angle, tip width');
   eq(line({ name: '1/16 in 3.6° tapered ball nose', type: 'taperball', unit: 'in', tipDiameter: IN('1/16'), taperAngle: 3.6, shankDiameter: IN('1/4') }), 'shank 1/4 in', 'tapered: only its shank');
   eq(line({ name: 'Carver', type: 'taperflat', unit: 'mm', tipDiameter: 1, taperAngle: 5, shankDiameter: 6 }), 'Tapered end mill · tip 1 mm · 5° per side · shank 6 mm', 'tapered: tip, taper per side, shank');
-  eq(line({ name: '1/4 in bowl bit, 1/16 in corner', type: 'bowl', unit: 'in', diameter: IN('1/4'), cornerRadius: IN('1/16') }), '', 'bowl bit whose name says it all');
-  eq(line({ name: 'Tray', type: 'bowl', unit: 'in', diameter: IN('1/4'), cornerRadius: IN('1/16') }), 'Bowl bit · Ø 1/4 in · 1/16 in corner', 'bowl bit: type, diameter, corner radius');
+  eq(line({ name: '1/4 in bowl bit, 1/16 in radius', type: 'bowl', unit: 'in', diameter: IN('1/4'), cornerRadius: IN('1/16') }), '', 'bowl bit whose name says it all');
+  eq(line({ name: 'Tray', type: 'bowl', unit: 'in', diameter: IN('1/4'), cornerRadius: IN('1/16') }), 'Bowl bit · Ø 1/4 in · 1/16 in radius', 'bowl bit: type, diameter, radius (TASK 1112)');
   eq(line({ name: '1/16 in end mill', type: 'endmill', unit: 'in', diameter: IN('1/8') }), 'Ø 1/8 in', 'a number inside another is not said (1/16 does not say 1/8 nor 1/1)');
   eq(bitSummary({ name: 'x', type: 'vbit', unit: 'in', diameter: IN('1/4'), angle: 60 }), '1/4 in (6.35 mm) 60°', 'the listed size is unchanged');
 }

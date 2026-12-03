@@ -10,8 +10,13 @@
 // TASK 1081: Add from catalogue: the CATALOGUE of common bits (tool-table.js BIT_CATALOGUE) grouped by type, each entry with its type's glyph, its name and size and
 // an Add button; Add puts a COPY in the table (catalogueCopy: its own id, editable and deletable as any bit); an entry already in the table (catalogueMatch: the same
 // type and sizes) says "In My bits" instead of its Add. Nothing is added unless the user presses Add.
+// TASK 1112 (owner 2026-12-03: "In my bit i dont want to change a preprogrammed bit either", "a bit profile can never be edited"): a PRE-PROGRAMMED bit (a default
+// or a catalogue copy: tool-table.js presetOf) shows its sizes LOCKED (shown, not editable) with one plain line under them; its name, unit, cutting length, step
+// depth and notes stay editable. EVERY bit's type is shown, never offered for a change, once it is made (New bit picks it from the templates). Duplicate = the
+// user's own copy (its sizes editable). The catalogue leads (its Add from catalogue is the first, primary button; New bit second) and shows ONE TAB PER TYPE
+// (the operation card's tab bar look, .cut-tabs / .cut-tab; the tab chosen last is kept while the page lives).
 import { CUTTER_SHAPES } from './shaper.js';
-import { loadBits, saveBits, validateBit, normalizeBit, newBitId, duplicateBit, bitSummary, suggestBitName, bitNote, bitLengthText, parseBitLength, typeFields, bitToolDia, BIT_UNITS, DEFAULT_VBIT_TIP_WIDTH_MM, BIT_CATALOGUE, catalogueMatch, catalogueCopy, bitCopyState, recordFieldsOf } from './tool-table.js';
+import { loadBits, saveBits, validateBit, changeRefusals, normalizeBit, newBitId, duplicateBit, bitSummary, suggestBitName, bitNote, bitLengthText, parseBitLength, typeFields, bitToolDia, BIT_UNITS, DEFAULT_VBIT_TIP_WIDTH_MM, BIT_CATALOGUE, catalogueMatch, catalogueCopy, bitCopyState, recordFieldsOf, isPreset } from './tool-table.js';
 import { hintLabel, hintText } from './param-hints.js';
 import { bindHint } from './hint.js';
 import { docUnit } from '#core/settings-manager.js';
@@ -47,10 +52,11 @@ export function createToolTableWindow({ doc = document, settings, onChange = () 
       </div>
       <p class="sync-modal-desc tt-desc"></p>
       <div class="tt-list" role="list"></div>
-      <div class="tt-list-actions"><button type="button" class="sync-btn-secondary tt-add" data-hint="ttAdd"></button><button type="button" class="sync-btn-secondary tt-catalogue-open" data-hint="ttCatalogue"></button></div>
+      <div class="tt-list-actions"><button type="button" class="sync-btn-primary tt-catalogue-open" data-hint="ttCatalogue"></button><button type="button" class="sync-btn-secondary tt-add" data-hint="ttAdd"></button></div>
       <div class="tt-catalogue" hidden>
         <span class="tt-label" data-hint="ttCatalogueTitle"></span>
-        <div class="tt-catalogue-list"></div>
+        <div class="cut-tabs tt-cat-tabs" role="tablist" aria-label="Bit types"></div>
+        <div class="tt-catalogue-list" role="tabpanel"></div>
         <div class="sync-actions"><button type="button" class="sync-btn-primary tt-catalogue-done" data-hint="ttCatalogueDone"></button></div>
       </div>
       <div class="tt-templates" hidden>
@@ -62,6 +68,7 @@ export function createToolTableWindow({ doc = document, settings, onChange = () 
         <div class="sync-field tt-type-field"><span class="tt-label" data-hint="ttType"></span><div class="tt-types" role="radiogroup"></div></div>
         <div class="sync-field"><span class="tt-label" data-hint="ttUnit"></span><div class="tt-units" role="radiogroup"></div></div>
         <div class="tt-sizes"></div>
+        <div class="tt-preset-note" role="note" data-hint="ttPreset" hidden></div>
         <div class="tt-bit-note" role="note"></div>
         <div class="sync-field"><label for="tt-name" data-hint="ttName"></label><input id="tt-name" class="tt-name" type="text" maxlength="60" autocomplete="off"></div>
         <div class="sync-field"><label for="tt-cutlength" data-hint="ttCutLength"></label><div class="tt-num"><input id="tt-cutlength" class="tt-cutlength" type="text" inputmode="decimal" autocomplete="off"><span class="tt-unit"></span></div></div>
@@ -78,13 +85,15 @@ export function createToolTableWindow({ doc = document, settings, onChange = () 
   doc.body.appendChild(dlg);
   const $ = (sel) => dlg.querySelector(sel);
   for (const el of dlg.querySelectorAll('[data-hint]')) bindHint({ el });
-  $('.tt-desc').textContent = 'Your bits, for all your designs. Add bit starts from a type (a template for a kind of bit); Add from catalogue offers common bits to pick from. An operation keeps its own copy of the bit it uses: when you change a bit here, the operations of the open design that use it can take the new settings (you are asked); any other operation shows Changed in My bits, with Update. Deleting a bit here does not change a design.';
-  const listEl = $('.tt-list'), formEl = $('.tt-form'), nameIn = $('.tt-name'), typesEl = $('.tt-types'), unitsEl = $('.tt-units'), sizesEl = $('.tt-sizes'), cutIn = $('.tt-cutlength'), stepIn = $('.tt-stepdepth'), notesIn = $('.tt-notes'), refusalsEl = $('.tt-refusals'), templatesEl = $('.tt-templates'), templateList = $('.tt-template-list'), catalogueEl = $('.tt-catalogue'), catalogueList = $('.tt-catalogue-list'), noteEl = $('.tt-bit-note'), typeField = $('.tt-type-field'), copiesEl = $('.tt-copies'), copiesText = $('.tt-copies-text');
+  $('.tt-desc').textContent = 'Your bits, for all your designs. Add from catalogue offers common bits to pick from (their sizes are the real bits’); New bit starts from a type, for a bit the catalogue does not have. An operation keeps its own copy of the bit it uses: when you change a bit here, the operations of the open design that use it can take the new settings (you are asked); any other operation shows Changed in My bits, with Update. Deleting a bit here does not change a design.';
+  const listEl = $('.tt-list'), formEl = $('.tt-form'), nameIn = $('.tt-name'), typesEl = $('.tt-types'), unitsEl = $('.tt-units'), sizesEl = $('.tt-sizes'), cutIn = $('.tt-cutlength'), stepIn = $('.tt-stepdepth'), notesIn = $('.tt-notes'), refusalsEl = $('.tt-refusals'), templatesEl = $('.tt-templates'), templateList = $('.tt-template-list'), catalogueEl = $('.tt-catalogue'), catalogueList = $('.tt-catalogue-list'), catTabsEl = $('.tt-cat-tabs'), presetNoteEl = $('.tt-preset-note'), noteEl = $('.tt-bit-note'), typeField = $('.tt-type-field'), copiesEl = $('.tt-copies'), copiesText = $('.tt-copies-text');
   let bits = load();
   let draft = null; // the bit being edited (lengths in base mm), or null (the list)
   let isNew = false;
   let nameAuto = false; // a new bit's name follows its sizes (suggestBitName) until the user types his own
   let asking = null; // TASK 1085: the id of the saved bit whose operations' copies the window asks about (the question shows), or null
+  const catTypes = CUTTER_SHAPES.filter((t) => BIT_CATALOGUE.some((e) => e.type === t.id)).map((t) => t.id); // TASK 1112: the catalogue's tabs (CUTTER_SHAPES order)
+  let catTab = catTypes[0]; // TASK 1112: the catalogue tab shown; kept while the page lives (the window opens the catalogue on the tab chosen last)
 
   // ── the list ──
   function renderList() {
@@ -109,13 +118,11 @@ export function createToolTableWindow({ doc = document, settings, onChange = () 
 
   // ── the edit form: only the fields of the draft's type ──
   function renderTypes() {
-    typesEl.replaceChildren(...CUTTER_SHAPES.map((t) => {
-      const b = doc.createElement('button'); b.type = 'button'; b.className = 'tt-type' + (draft.type === t.id ? ' is-active' : ''); b.dataset.type = t.id;
-      b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(draft.type === t.id));
-      b.innerHTML = `${glyph(t.id)}<span></span>`; b.querySelector('span').textContent = hintLabel(`cutterShape:${t.id}`); b.dataset.hint = `cutterShape:${t.id}`; // its hint: the type's (the table's cutter shape entry)
-      b.addEventListener('click', () => { draft = { ...draft, type: t.id, ...(t.id === 'vbit' && draft.tipWidth == null ? { tipWidth: DEFAULT_VBIT_TIP_WIDTH_MM } : {}) }; renderForm(); });
-      return b;
-    }));
+    // TASK 1112: the bit's type, SHOWN (its glyph and name), never changed: it was picked when the bit was made (tool-table.js changeRefusals)
+    const t = CUTTER_SHAPES.find((x) => x.id === draft.type) || { id: draft.type };
+    const chip = doc.createElement('span'); chip.className = 'tt-type is-active is-fixed'; chip.dataset.type = t.id; chip.dataset.hint = `cutterShape:${t.id}`; // its hint: the type's (the table's cutter shape entry)
+    chip.innerHTML = `${glyph(t.id)}<span></span>`; chip.querySelector('span').textContent = hintLabel(`cutterShape:${t.id}`);
+    typesEl.replaceChildren(chip);
     unitsEl.replaceChildren(...BIT_UNITS.map((u) => {
       const b = doc.createElement('button'); b.type = 'button'; b.className = 'tt-unit-btn' + (draft.unit === u ? ' is-active' : ''); b.dataset.unit = u; b.textContent = u;
       b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(draft.unit === u));
@@ -137,7 +144,9 @@ export function createToolTableWindow({ doc = document, settings, onChange = () 
   }
   function renderForm() {
     renderTypes();
-    typeField.hidden = isNew; // a new bit's type was picked from the templates; an existing bit's type can still be changed here
+    typeField.hidden = isNew; // a new bit's type was picked from the templates; an existing bit's type is shown (TASK 1112: never changed)
+    const locked = isPreset(draft); // TASK 1112: a pre-programmed bit's sizes are shown, not editable
+    presetNoteEl.hidden = !locked;
     const fields = typeFields(draft.type);
     sizesEl.replaceChildren(...FIELD_ROWS.filter((r) => fields.includes(r.field)).map((r) => {
       const wrap = doc.createElement('div'); wrap.className = 'sync-field'; wrap.dataset.field = r.field;
@@ -147,6 +156,7 @@ export function createToolTableWindow({ doc = document, settings, onChange = () 
       const input = wrap.querySelector('input');
       input.value = r.kind === 'length' ? bitLengthText(draft[r.field], draft.unit) : draft[r.field] == null ? '' : String(draft[r.field]);
       wrap.querySelector('.tt-unit').textContent = r.kind === 'length' ? draft.unit : '°';
+      input.disabled = locked; wrap.classList.toggle('is-locked', locked); // TASK 1112
       input.addEventListener('change', () => { // parsed only when changed: an untouched size keeps its exact stored value
         const t = input.value.trim();
         draft = { ...draft, [r.field]: t === '' ? null : r.kind === 'length' ? parseBitLength(t, draft.unit) ?? NaN : Number(t.replace('°', '').trim()) };
@@ -183,16 +193,38 @@ export function createToolTableWindow({ doc = document, settings, onChange = () 
       return b;
     }));
   }
-  // TASK 1081: Add from catalogue: the catalogue's entries under their type (in the CUTTER_SHAPES order), each with Add, or "In My bits" when the table has it
+  // TASK 1081: Add from catalogue: the catalogue's entries of a type, each with Add, or "In My bits" when the table has it. TASK 1112: one TAB per type (the CUTTER_SHAPES
+  // order and labels; the operation card's tab bar look, .cut-tabs / .cut-tab), its panel the entries of that type only
   function showCatalogue() {
     listEl.hidden = true; $('.tt-list-actions').hidden = true; formEl.hidden = true; templatesEl.hidden = true; catalogueEl.hidden = false;
     renderCatalogue();
   }
+  const capital = (s) => (s ? s[0].toUpperCase() + s.slice(1) : '');
+  catTabsEl.replaceChildren(...catTypes.map((id) => {
+    const b = doc.createElement('button'); b.type = 'button'; b.className = 'cut-tab tt-cat-tab'; b.dataset.type = id; b.setAttribute('role', 'tab'); b.id = `tt-cat-tab-${id}`;
+    b.innerHTML = `<span class="cut-tab-name"></span>`; b.querySelector('span').textContent = capital(hintLabel(`cutterShape:${id}`)); b.dataset.hint = `cutterShape:${id}`;
+    b.addEventListener('click', () => { if (catTab === id) return; showCatTab(id); });
+    return b;
+  }));
+  catTabsEl.addEventListener('keydown', (e) => { // the arrow keys move along the tabs (the tablist pattern, as the operation card's)
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    const i = catTypes.indexOf(catTab);
+    e.preventDefault(); showCatTab(catTypes[(i + (e.key === 'ArrowRight' ? 1 : catTypes.length - 1)) % catTypes.length]); catTabsEl.querySelector(`[data-type="${catTab}"]`).focus();
+  });
+  // a tab chosen: its entries from the top (the card scrolls back to the tab bar), the tab in view in the bar (it scrolls sideways on a narrow screen)
+  function showCatTab(id) {
+    catTab = id; renderCatalogue();
+    $('.tt-card').scrollTop = 0;
+    catTabsEl.querySelector(`[data-type="${id}"]`).scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
   function renderCatalogue() {
-    catalogueList.replaceChildren(...CUTTER_SHAPES.filter((t) => BIT_CATALOGUE.some((e) => e.type === t.id)).map((t) => {
+    for (const b of catTabsEl.children) {
+      const on = b.dataset.type === catTab;
+      b.classList.toggle('is-active', on); b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1;
+    }
+    catalogueList.setAttribute('aria-labelledby', `tt-cat-tab-${catTab}`);
+    catalogueList.replaceChildren(...CUTTER_SHAPES.filter((t) => t.id === catTab).map((t) => {
       const group = doc.createElement('div'); group.className = 'tt-cat-group'; group.dataset.type = t.id; group.setAttribute('role', 'list');
-      group.innerHTML = `<div class="tt-cat-head">${glyph(t.id)}<span></span></div>`;
-      group.querySelector('.tt-cat-head span').textContent = hintLabel(`cutterShape:${t.id}`);
       for (const entry of BIT_CATALOGUE.filter((e) => e.type === t.id)) {
         const row = doc.createElement('div'); row.className = 'tt-row tt-cat-row'; row.setAttribute('role', 'listitem'); row.dataset.cat = entry.id;
         const isIn = Boolean(catalogueMatch(entry, bits));
@@ -228,7 +260,7 @@ export function createToolTableWindow({ doc = document, settings, onChange = () 
     e.preventDefault();
     const bit = normalizeBit({ ...draft, name: nameIn.value, notes: notesIn.value });
     const others = bits.filter((b) => b.id !== bit.id);
-    const why = validateBit(bit, others);
+    const why = [...validateBit(bit, others), ...changeRefusals(bit, isNew ? null : bits.find((b) => b.id === bit.id) || null)]; // TASK 1112: what never changes
     if (why.length) { refusalsEl.replaceChildren(...why.map((line) => { const d = doc.createElement('div'); d.textContent = line; return d; })); return; }
     const before = isNew ? null : bits.find((b) => b.id === bit.id);
     commit(isNew ? [...bits, bit] : bits.map((b) => (b.id === bit.id ? bit : b)));

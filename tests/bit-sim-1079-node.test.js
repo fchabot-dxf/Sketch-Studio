@@ -278,38 +278,39 @@ try {
     app.modes.showMode('design');
   }
 
-  // ── F. MY BITS: the type changed after the operations picked the bit (the owner's case) ──
+  // ── F. MY BITS: the bit changed after the operations picked it (the owner's case). TASK 1112: a bit's TYPE never changes now and a default bit's sizes are fixed:
+  //    the user's OWN 1/8 in bit's DIAMETER changes instead ──
   {
     const doc = app.document, q = (s) => doc.querySelector(s);
     const pressEl = (s) => { const e = q(s); assert.ok(e, s + ' not found'); app.press(e); };
-    saveBits(DEFAULT_BITS.map((x) => ({ ...x })));
+    saveBits([...DEFAULT_BITS.filter((x) => x.id !== 'em-1-8in').map((x) => ({ ...x })), { id: 'my-1-8in', name: '1/8 in end mill', type: 'endmill', unit: 'in', diameter: 3.175 }]); // his own (no source)
     clear(); poly('S', [[0, 0], [30, 0], [30, 30], [0, 30]]);
     plan([['S', { cutType: 'pocket', cutDepth: 3, cutterShape: 'endmill', toolDia: 3.175 }]]);
     app.modes.showMode('prepare');
     const opId = storeOps().find((o) => o.type === 'pocket').id;
     app.prepare.edit(opId);
-    pressEl('.cut-bit-trigger'); pressEl('.cut-bit-opt[data-bit="em-1-8in"]');
+    pressEl('.cut-bit-trigger'); pressEl('.cut-bit-opt[data-bit="my-1-8in"]');
     app.prepare.ok();
     const win = createToolTableWindow({ doc, changedCopies: (id) => app.prepare.changedCopies(id), updateCopies: (id) => app.prepare.updateCopies(id) }); // wired as shaper-app.js
     if (!win.dialog.isConnected) doc.body.append(win.dialog);
     win.open();
-    app.press(win.dialog.querySelector('.tt-row[data-bit="em-1-8in"] .tt-edit'));
-    app.press(win.dialog.querySelector('.tt-type[data-type="ballnose"]'));
+    app.press(win.dialog.querySelector('.tt-row[data-bit="my-1-8in"] .tt-edit'));
+    { const i = win.dialog.querySelector('#tt-diameter'); i.value = '1/4'; i.dispatchEvent(new app.window.Event('change')); }
     win.dialog.querySelector('.tt-save').form.dispatchEvent(new app.window.Event('submit', { cancelable: true, bubbles: true }));
     const asked = win.dialog.querySelector('.tt-copies').hidden ? '(no question)' : win.dialog.querySelector('.tt-copies-text').textContent;
     app.press(win.dialog.querySelector('.tt-copies-keep')); // kept: the owner's case (the operation still cuts with its old copy)
     win.close();
-    const table = loadBits().find((x) => x.id === 'em-1-8in');
+    const table = loadBits().find((x) => x.id === 'my-1-8in');
     const rec = storeOps().find((o) => o.id === opId).settings;
     app.prepare.edit(opId);
     const card = `Tool "${q('.cut-bit-cur').textContent}", line "${q('.cut-bit-line').textContent}", `; // TASK 1111: the Tool row and the line under it (no Cutter shape row)
     const changedLine = `${q('.cut-bit-changed').hidden ? 'no Changed line' : `"${q('.cut-bit-changed').textContent}"`}`;
     pressEl('.cut-bit-update');
-    const updated = storeOps().find((o) => o.id === opId).settings.cutterShape;
+    const updated = storeOps().find((o) => o.id === opId).settings.toolDia;
     app.prepare.ok();
-    check('F: My bits saved the new type, the name kept', table.type === 'ballnose' && table.name === '1/8 in end mill', JSON.stringify(table));
-    check('F: My bits asks whether the operation takes the new type of its bit', asked === '1 operation in this design uses this bit. Update it to the new settings?', asked);
-    check('F: a kept copy of a bit changed in My bits says so on its card, and Update follows the bit (BUG-730)', rec.cutterShape === 'endmill' && card + changedLine === 'Tool "1/8 in end mill", line "", "Changed in My bitsUpdate"' && updated === table.type, `the table bit ${table.id} is a ${table.type}; the kept record says ${rec.cutterShape}; its card: ${card}; after Update: ${updated}`);
+    check('F: My bits saved the new diameter, the name kept', table.diameter === 6.35 && table.name === '1/8 in end mill', JSON.stringify(table));
+    check('F: My bits asks whether the operation takes the new diameter of its bit', asked === '1 operation in this design uses this bit. Update it to the new settings?', asked);
+    check('F: a kept copy of a bit changed in My bits says so on its card, and Update follows the bit (BUG-730)', rec.toolDia === 3.175 && card + changedLine === 'Tool "1/8 in end mill", line "", "Changed in My bitsUpdate"' && updated === table.diameter, `the table bit ${table.id} is ${table.diameter} mm; the kept record says ${rec.toolDia}; its card: ${card}; after Update: ${updated}`);
     saveBits(DEFAULT_BITS.map((x) => ({ ...x })));
   }
 

@@ -834,8 +834,13 @@
     .tt-catalogue[hidden] { display: none; }
     .tt-catalogue-list { display: flex; flex-direction: column; gap: 12px; }
     .tt-cat-group { display: flex; flex-direction: column; gap: 4px; }
-    .tt-cat-head { display: flex; align-items: center; gap: 6px; color: #e5e7eb; font-size: 12px; font-weight: 600; }
     .tt-cat-in { flex: 0 0 auto; color: #34d399; font-size: 12px; padding: 5px 4px; }
+    .tt-cat-tabs { overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; margin-top: 0; flex: 0 0 auto; } /* TASK 1112: the catalogue's tab per type (the card's .cut-tabs look); sideways scroll when the six do not fit */
+    .tt-cat-tabs .cut-tab { flex: 0 0 auto; padding: 0 10px; font-size: 12px; text-transform: none; white-space: nowrap; }
+    .tt-type.is-fixed { cursor: default; } /* TASK 1112: a bit's type is shown, never changed */
+    .tt-sizes .is-locked input { color: #9ca3af; background: #111827; border-style: dashed; cursor: not-allowed; } /* TASK 1112: a pre-programmed bit's sizes */
+    .tt-preset-note { font-size: 12px; color: #93c5fd; }
+    .tt-preset-note[hidden] { display: none; }
     .tt-catalogue .sync-actions { position: sticky; bottom: -20px; margin: 0 -20px -20px; padding: 10px 20px 20px; background: #111827; border-top: 1px solid #1f2937; }
     /* TASK 852: Add bit's template list (the bit types: glyph, name, one-line description) and the note under a bit's sizes */
     .tt-templates { display: flex; flex-direction: column; gap: 8px; }

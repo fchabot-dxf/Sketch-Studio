@@ -32,6 +32,9 @@ export function pickBit(app, id) {
 /** A stored record's bit when the test's subject is not the bit (a geometry test writing its records): it PICKED a bit (its bitId), its sizes are the record's own
  *  (toolDia, cutterShape: its copy; the bit is not in My bits, TASK 1085's "gone": it cuts with its copy). Without it a record of a cut type makes no toolpath. */
 export const PICKED = Object.freeze({ bitId: 'test-bit' });
+/** The bit a test's NEW operation picks (pickOpen, typeLive): PICKED with the sizes the operation started with before TASK 1111, the default bit of its type (a
+ *  Contour's was the 1/8 in ball nose: its record's toolDia is the 1/8 in already; every other type's the 1/8 in end mill of the default record). */
+export const pickedFor = (type) => (type === 'contour' ? Object.freeze({ ...PICKED, cutterShape: 'ballnose' }) : PICKED);
 
 /** A stored VERSION 2 Shaper sidecar (a corpus case, a test's v2 plan: written before My bits, its records never had a bit) whose records stand for operations of
  *  today: each record of a type that is cut gets PICKED (in place; a record that has a bit keeps it). Returns the sidecar. */
@@ -55,6 +58,6 @@ export function pickAllOps() {
 export function pickOpen(app, { reopen = false } = {}) {
   const pv = app.prepare.view(), op = pv && pv.activeOp();
   if (!op) return;
-  if (missingBit({ cutType: op.type, ...op.settings })) pv.setOpField('bitId', PICKED.bitId);
+  if (missingBit({ cutType: op.type, ...op.settings })) for (const [f, v] of Object.entries(pickedFor(op.type))) pv.setOpField(f, v);
   if (reopen) { app.prepare.ok(); app.prepare.edit(op.id); }
 }

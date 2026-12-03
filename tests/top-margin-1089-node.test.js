@@ -34,6 +34,7 @@ import { buildRelief } from '#core/relief-model.js';
 import { drawingExtent } from '#core/geometry-bounds.js';
 import { deriveCuts } from '#core/stepped-cut.js';
 import { addOnRelief } from './relief-op-1078.js';
+import { pickedFor } from './bits-1111.js'; // TASK 1111: a new operation picks a bit (the test's subject is not the bit)
 
 let checks = 0;
 const eq = (a, b, m) => { assert.deepEqual(a, b, m); checks++; };
@@ -67,7 +68,7 @@ try {
   const sigOf = (c) => J([c.isCompound ? c.outerPoly : c.polygon, c.holePolys || null]);
   const relief3d = () => buildRelief({ stock: resolveStock(st).stock, items: planReliefItems(st, { ticked: true }), bounds: drawingExtent(st) });
   // each imported region in its own operation of the payload's type, from the operations toolbar (newOperation: Depth From model)
-  const addOps = () => { for (const k of regionKeys()) { const src = (regionOf(k) || {}).source; if (src && src.cutType && !Array.isArray(regionOf(k).levels)) newOperation(src.cutType, [k], st); } };
+  const addOps = () => { for (const k of regionKeys()) { const src = (regionOf(k) || {}).source; if (src && src.cutType && !Array.isArray(regionOf(k).levels)) setOpFields(newOperation(src.cutType, [k], st), { ...pickedFor(src.cutType) }, st); /* TASK 1111: its bit */ } };
   const userStock = (thickness) => { const { op } = setStockOp(null, st); if (thickness != null) setOpFields(op, { cutDepth: thickness }, st); return op; }; // the toolbar's Stock (EMPTY, Floor), typed
 
   // ── 1. a 2.5D body, m = 2 ──

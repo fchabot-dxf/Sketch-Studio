@@ -21,6 +21,7 @@ import { getStlSource } from '../apps/shaper/src/stl-source.js';
 import { resolveStock } from '../apps/shaper/src/stock.js';
 import { isStlOperation } from '../apps/shaper/src/fusion-bridge.js';
 import { getSelections } from '../apps/shaper/src/selection-list.js';
+import { pickOpen } from './bits-1111.js'; // TASK 1111: a new operation picks a bit (the test's subject is not the bit)
 
 let checks = 0;
 const eq = (a, b, m) => { assert.deepStrictEqual(a, b, m); checks++; };
@@ -47,7 +48,7 @@ async function run(payload, label) {
     // 2. a Contour on the part: the operations toolbar with the part's shape picked (a NEW operation, OK)
     const key = rough.planKey, i = key.indexOf(':');
     app.prepare.view().setSelection([{ kind: key.slice(0, i), id: key.slice(i + 1) }]);
-    app.press(app.document.getElementById('op-type-contour'));
+    app.press(app.document.getElementById('op-type-contour')); pickOpen(app); // TASK 1111: its bit
     app.prepare.ok();
     const ops = describeOperations(app.state, planEntries());
     eq(ops.map((o) => o.cutType), ['roughing', 'contour'], `${label}: the Roughing, then its Contour (TASK 1086: no Stock row: the selection board, from the part)`);

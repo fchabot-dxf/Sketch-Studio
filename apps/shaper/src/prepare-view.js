@@ -11,7 +11,7 @@ import { cutTypeById, STOCK_TYPE_ID, effectiveCutRecord } from './shaper.js'; //
 import { keyOf, parseKey, recordOf, getCutRecord, getPlanRecord, planRecords, planMemberItems, pathsCtx, pathsOf, pathsSigOf, itemOutOfDate, planOwnedLoops, stockKeyOf, rememberStepDepth, rememberAdaptiveSteps, rememberStepDeviation, steppedNoteItems,
   holdSummary, holdNoteItems, lastTabCount, rememberTabCount, lastTabWidth, rememberTabWidth, lastHoldThickness, rememberHoldThickness,
   clearingSummary, clearingNoteItems, clearingAvailability, pocketAutoAngle, lastStepover, rememberStepover, lastFinishAllowance, rememberFinishAllowance, lastLoop, rememberLoop, lastRasterAngle, rememberRasterAngle,
-  CONTOUR_KIND, rememberContour, rememberBit, levelsSummary, levelsNoteItems, resolveEntry, setOpFields } from './cut-plan.js'; // SP1j-4: shared cut-plan store; TASK 742: Hold part; TASK 745: the programmed pocket; TASK 792: Roughing / Contour; TASK S2: the operation writers; TASK 1111: the bit a new operation starts with
+  CONTOUR_KIND, rememberContour, rememberBit, levelsSummary, levelsNoteItems, resolveEntry, frameEntry, setOpFields } from './cut-plan.js'; // SP1j-4: shared cut-plan store; TASK 742: Hold part; TASK 745: the programmed pocket; TASK 792: Roughing / Contour; TASK S2: the operation writers; TASK 1111: the bit a new operation starts with
 import { CONTOUR_TYPE, opById, membersOf, planKeyOf, regionKeys, regionOf } from './operations-store.js'; // TASK S2: the active operation, a shape's memberships; TASK 1078: the parts' levels (the height map)
 import { cutLengthNote } from './tool-table.js'; // TASK 842: an operation deeper than its bit's cutting length (one note line)
 import { resultOf, staleOf } from './op-paths.js'; // TASK 817: the generated paths by their signature (the open operation's: as opened, its Preview)
@@ -907,7 +907,7 @@ export function mountPrepareView(state, svgEl, opts = {}) {
   const factsOf = (op, key) => {
     const ref = key ? op.geometry.find((r) => r.key === key) : null;
     if (!ref) return { kind: null, record: { cutType: op.type, ...op.settings }, note: [], hold: null, clearing: null, levels: false, partDepth: null, walls: null };
-    const pk = planKeyOf(op, ref), rec = recordOf(op, ref), own = ownedNow().set, e = resolveEntry(pk, rec), contour = op.type === CONTOUR_TYPE;
+    const pk = planKeyOf(op, ref), rec = recordOf(op, ref), own = ownedNow().set, e = frameEntry(pk, rec), contour = op.type === CONTOUR_TYPE; // TASK 1111: the card's facts of the entry whatever its bit (its derivations gate themselves: resolveEntry)
     const hold = holdSummary(pk, rec, state, loops, loopPolys, own);
     // TASK 817: the levels / clearing notes read the GENERATED paths of these very settings (a peek: the open operation's edits are generated on OK or by its Preview),
     // so they show as opened and after a Preview of the current settings; the tabs' are read here (a light outline derivation)

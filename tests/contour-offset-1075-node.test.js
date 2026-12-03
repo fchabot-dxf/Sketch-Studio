@@ -21,6 +21,7 @@ import { keyOf, planEntries, fileShape, contourKeyOf, deriveKeyFootprints, loops
 import { addOnRelief } from './relief-op-1078.js'; // TASK 1078: a relief part's Roughing added as the user does
 import { shaperSvgOf } from '../apps/shaper/src/export-payload.js';
 import { PARAM_HINTS, hintText } from '../apps/shaper/src/param-hints.js';
+import { PICKED } from './bits-1111.js'; // TASK 1111
 
 let checks = 0;
 const eq = (a, b, m) => { assert.deepStrictEqual(a, b, m); checks++; };
@@ -74,7 +75,7 @@ try {
   [[0, 0], [40, 0], [40, 40], [0, 40]].forEach(([x, y], i) => st.joints.set(`Aj${i}`, { x, y, sketchId: 'sketch-1' }));
   for (let i = 0; i < 4; i++) st.shapes.push({ id: `As${i}`, type: 'line', joints: [`Aj${i}`, `Aj${(i + 1) % 4}`], sketchId: 'sketch-1' });
   const K = keyOf('loop', findLoops(st)[0].id), CK = contourKeyOf(K);
-  const base = { cutType: 'contour', cutDepth: 5, toolDia: 3.175, cutterShape: 'ballnose', cutterAngle: 90, stepDepth: 0.25 };
+  const base = { cutType: 'contour', cutDepth: 5, toolDia: 3.175, cutterShape: 'ballnose', cutterAngle: 90, stepDepth: 0.25, ...PICKED }; // TASK 1111: it picked a bit
   const setContour = (rec) => fileShape(CK, rec, st, { join: false });
   const svg = () => shaperSvgOf(st, planEntries({ ticked: true }));
   const r = 3.175 / 2;

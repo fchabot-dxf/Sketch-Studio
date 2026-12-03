@@ -124,10 +124,10 @@ try {
   ok(planEntries().some((e) => e.opId === R1) && planReliefItems(app.state).some((it) => it.opId === R1) && exportFileOf(app.state), 'picking a bit makes paths, Review items and a file');
   ok(!row(R1).missingBit, 'its row no longer asks');
   // the next new Roughing starts with that bit (and its step depth)
-  const R2 = addOnRelief(app, 'roughing');
+  const R2 = addOnRelief(app, 'roughing', undefined, { bit: false });
   eq([R2.settings.bitId, R2.settings.stepDepth, broken(R2.id)], ['em-slow', IN('1/16'), false], 'a new Roughing starts with the last bit picked for a Roughing');
   // kinds are separate: a new Contour has no Contour memory yet
-  const C1 = addOnRelief(app, 'contour');
+  const C1 = addOnRelief(app, 'contour', undefined, { bit: false });
   ok(broken(C1.id) && !('toolDia' in C1.settings && C1.settings.cutterShape === 'ballnose' && C1.settings.bitId), 'a new Contour starts with no bit (no 1/8 in ball nose)');
   // ── 7. the describing line for a picked end mill / ball nose / V-bit / tapered bit ──
   app.prepare.edit(C1.id);
@@ -142,13 +142,13 @@ try {
   pick('tem-1');
   eq(lineEl().textContent, 'Tapered end mill · tip 1 mm · 5° per side · shank 6 mm', 'tapered bit line');
   app.prepare.ok();
-  const C2 = addOnRelief(app, 'contour');
+  const C2 = addOnRelief(app, 'contour', undefined, { bit: false });
   eq(C2.settings.bitId, 'tem-1', 'a new Contour starts with the last bit picked for a Contour');
   // a 2D type: its own memory
-  const P1 = addOnRelief(app, 'pocket');
+  const P1 = addOnRelief(app, 'pocket', undefined, { bit: false });
   ok(broken(P1.id), 'a new Pocket has no 2D memory yet: no bit');
   app.prepare.edit(P1.id); pick('em-1-4in'); app.prepare.ok();
-  const E1 = addOnRelief(app, 'exterior');
+  const E1 = addOnRelief(app, 'exterior', undefined, { bit: false });
   eq(E1.settings.bitId, 'em-1-4in', 'a new Outside starts with the last bit picked for a 2D type');
   // a Duplicate copies the bit
   const before = storeOps().length;
@@ -159,7 +159,7 @@ try {
   eq([storeOps().length, dup.settings.bitId, dup.settings.toolDia], [before + 1, 'em-slow', IN('1/4')], 'a Duplicate copies the bit');
   // ── 5. a bit DELETED from My bits: the remembered one is gone (the next Contour asks), its operations keep their copy and cut ──
   saveBits(BITS.filter((b) => b.id !== 'tem-1'));
-  const C3 = addOnRelief(app, 'contour');
+  const C3 = addOnRelief(app, 'contour', undefined, { bit: false });
   ok(broken(C3.id), 'the remembered Contour bit was deleted: the next Contour asks');
   ok(!broken(C2.id) && planEntries().some((e) => e.opId === C2.id) && planReliefItems(app.state).some((it) => it.opId === C2.id), 'an operation whose bit was deleted keeps its copy and cuts');
   app.prepare.edit(C2.id);
@@ -199,7 +199,7 @@ try {
   app.prepare.edit('op-ok'); pressEl('.cut-tab[data-tab="passes"]'); ok(tabOn('passes'), 'Passes shown'); app.prepare.cancel();
   app.undo();
   ok(broken('op-old'), 'broken again');
-  const C4 = addOnRelief(app, 'contour'); app.prepare.edit(C4.id);
+  const C4 = addOnRelief(app, 'contour', undefined, { bit: false }); app.prepare.edit(C4.id);
   ok(broken(C4.id) && tabOn('tool'), 'an operation without a bit opens on its Tool tab, whichever tab was shown before');
   app.prepare.cancel();
 } finally {

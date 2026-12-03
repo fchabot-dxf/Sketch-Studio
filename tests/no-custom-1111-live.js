@@ -122,7 +122,7 @@ export async function noCustomPhase(phone) {
     await openStl();
 
     // a fresh page: the new Roughing has no bit, and asks
-    await addOnReliefLive(t, 'roughing');
+    await addOnReliefLive(t, 'roughing', null, { bit: false });
     const R = await evalJs(`${STORE}.then((m) => m.storeOps().find((o) => o.type === 'roughing').id)`);
     assert.strictEqual((await recOf(R)).bitId, null, 'a new Roughing on a fresh page: no bit');
     assert.strictEqual(await hasEntries(R), false, 'no entry: no paths');
@@ -161,7 +161,7 @@ export async function noCustomPhase(phone) {
     assert.ok(!(await row(R)).mark, 'its row no longer asks');
 
     // the next new Roughing starts with the last bit picked for a Roughing
-    await addOnReliefLive(t, 'roughing');
+    await addOnReliefLive(t, 'roughing', null, { bit: false });
     const R2 = await evalJs(`${STORE}.then((m) => m.storeOps().filter((o) => o.type === 'roughing').pop().id)`);
     assert.strictEqual((await recOf(R2)).bitId, 'bn-finisher', 'a new Roughing starts with the last bit picked');
 

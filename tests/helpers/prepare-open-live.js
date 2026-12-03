@@ -51,7 +51,7 @@ export async function clickOpenLive(t, click) {
 // operation open, the user's steps: the card's Cancel, the operation (when it is still there: it was not this session's new one) deleted by its list row's X, its
 // shapes selected again, then the button. A button that does not fit the toolbar (a phone held upright) is in its section's dropdown (the section's name button), as
 // in Design's ribbon. selectedLive(t, what) waits until the click selected a shape.
-export async function typeLive(t, id) {
+export async function typeLive(t, id, { bit = true } = {}) {
   const open = await t.evalJs(`(() => { const op = window.__prepareView && window.__prepareView.activeOp(); return op ? { id: op.id, keys: op.geometry.map((r) => r.key) } : null; })()`);
   if (open) {
     await t.clickEl('#prepare-panel .cut-cancel'); await sleep(200);
@@ -72,6 +72,9 @@ export async function typeLive(t, id) {
     await t.clickEl(`.sk-ribbon-sect-menu.show .sk-ribbon-sect-item[data-id="op-type-${id}"]`);
   } else await t.clickEl(`#op-type-${id}`);
   await sleep(150);
+  // TASK 1111: a new operation has no bit (it makes no toolpath and asks); a test whose subject is not the bit picks one for it, as the user does: pickedFor of
+  // tests/bits-1111.js (its sizes the record's own; a Contour the 1/8 in ball nose that was its default), set in the card's session (a type that is cut, no bitId: the rule of tool-table.js missingBit). `bit: false`: none.
+  if (bit) await t.evalJs(`(() => { const pv = window.__prepareView, op = pv && pv.activeOp(); if (op && !['stock', 'guide'].includes(op.type) && !op.settings.bitId) { pv.setOpField('bitId', 'test-bit'); if (op.type === 'contour') pv.setOpField('cutterShape', 'ballnose'); } return true; })()`); // (tests/bits-1111.js pickedFor)
 }
 export async function selectedLive(t, what = 'the click picks a shape') {
   await t.waitFor(`!!window.__prepareView && window.__prepareView.selectedTargets().length > 0`, what);

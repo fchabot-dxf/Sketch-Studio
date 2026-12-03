@@ -89,7 +89,7 @@ try {
   const res = app.stl.openFile(M.binaryStl(M.dome(14, 16, 48)), 'dome.stl');
   ok(/relief/.test(res.message), 'the dome opens as a relief: ' + res.message);
   app.modes.showMode('prepare');
-  addOnRelief(app, 'roughing'); addOnRelief(app, 'contour');
+  addOnRelief(app, 'roughing', undefined, { bit: false }); addOnRelief(app, 'contour', undefined, { bit: false }); // TASK 1111: no bit picked (the test reads the operations as made)
   const opOf = (type) => storeOps().find((o) => o.type === type);
   const R = opOf('roughing').id, C = opOf('contour').id;
   const rec = (id) => storeOps().find((o) => o.id === id).settings;

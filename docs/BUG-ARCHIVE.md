@@ -4544,7 +4544,7 @@ An archive of bugs reported by the owner and bugs found by the advisor or worker
 - **History:** found and fixed in task `1117`.
 
 
-### BUG-907
+### BUG-908
 - **Date / turn:** 2026-12-03 (task `1111`, found while adapting the live tests)
 - **Reported by:** the Claude seat of task `1111` (`tests/top-margin-1089-live.test.js` hung in the Fusion panel page when the open operation was edited)
 - **App(s) & host:** Shaper (the Fusion panel with "Show in Fusion" on; any caller of `whenGenerated`)

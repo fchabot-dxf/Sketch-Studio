@@ -136,8 +136,8 @@ export async function bitStepPhase(phone) {
     await waitForApp('design-canvas'); await sleep(700);
     await evalJs(`import('/packages/core/settings-manager.js').then((m) => { m.default.set('DOC_UNIT', 'mm'); m.default.set('SHAPER_TOOL_TABLE', null, { persist: 'local' }); })`); // first use: the five inch end mills
     await openStl();
-    await addOnReliefLive(t, 'roughing');
-    await addOnReliefLive(t, 'contour');
+    await addOnReliefLive(t, 'roughing', null, { bit: false }); // TASK 1111: no bit picked (the test reads them as made)
+    await addOnReliefLive(t, 'contour', null, { bit: false });
     const R = await opOf('roughing'), C = await opOf('contour');
     const r0 = await recOf(R), c0 = await recOf(C);
     assert.ok(r0.stepDepth > 0 && c0.stepDepth > 0 && r0.bitId === null, `the Roughing and the Contour start with their own step depth: ${JSON.stringify([r0, c0])}`);

@@ -17,6 +17,7 @@ import { loopPolygon } from '#core/loop-geometry.js';
 import { effectiveCutRecord } from '../apps/shaper/src/shaper.js';
 import { clearingSummary, clearingNoteItems, OPEN_PATH_AUTOPASS_NOTE, keyOf } from '../apps/shaper/src/cut-plan.js';
 import { TRAVEL_STYLE, TRAVEL_MIN_GAP_PX } from '../apps/shaper/src/prepare-view.js';
+import { PICKED } from './bits-1111.js'; // TASK 1111: a record of a cut type picked a bit (else it makes no toolpath)
 
 let checks = 0;
 const ok = (c, m) => { assert.ok(c, m); checks++; };
@@ -197,7 +198,7 @@ const travelFor = (g, loopIdx, rawRec) => {
   const k = keyOf('loop', g.loopFor(0).id);
   const owned = new Set();
   for (const pat of ['linked', 'raster', 'morphed']) {
-    const recOff = { cutType: 'pocket', cutDepth: 10, cutOffset: 0, toolDia: 6, clearing: pat, stepover: 50, finishAllowance: 0.5, rasterAngle: 0, loop: false };
+    const recOff = { cutType: 'pocket', cutDepth: 10, cutOffset: 0, toolDia: 6, ...PICKED, clearing: pat, stepover: 50, finishAllowance: 0.5, rasterAngle: 0, loop: false };
     const notesOff = clearingNoteItems(recOff, clearingSummary(k, recOff, g.state, g.loops, g.loopPolys, owned)).map((i) => i.text);
     eq(notesOff.filter((t) => t === OPEN_PATH_AUTOPASS_NOTE).length, 1, `7 ${pat} Loop off: includes AutoPass reverse line once`);
 

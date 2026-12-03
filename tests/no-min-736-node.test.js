@@ -70,17 +70,15 @@ try {
   importFusionSelection(payload('03-pocket-floor-fillet'), { controller: app.controller, prepare: app.prepare });
   const p = worldToScreen(pc, { x: 60, y: -40 }); app.click(Math.round(p.x), Math.round(p.y), { target: pc });
   pressEl('#op-type-roughing'); // TASK S3: the operations toolbar's button (the quick flow: a NEW operation, open)
+  pressEl('.cut-bit-trigger'); pressEl('.cut-bit-opt[data-bit="em-1-8in"]'); // TASK 1111: its bit picked from My bits (a new operation has none: no toolpath)
   const rec = () => [...V2_PLAN.values()].find((r) => r.cutType === 'roughing');
   const typed = (cls, v) => { const i = q(cls); i.value = v; i.dispatchEvent(new app.window.Event('change')); };
   const cb = q('.cut-adaptive'); cb.checked = true; cb.dispatchEvent(new app.window.Event('change'));
-  for (const [cls, field, label, v] of [['.cut-bit', 'toolDia', 'bit', 0.05], ['.cut-step-depth', 'stepDepth', 'step depth', 0.01], ['.cut-step-deviation', 'stepDeviation', 'resolution', 0.001]]) {
+  for (const [cls, field, label, v] of [['.cut-step-depth', 'stepDepth', 'step depth', 0.01], ['.cut-step-deviation', 'stepDeviation', 'resolution', 0.001]]) { // TASK 1111: no typed bit diameter (the bit is picked from My bits)
     typed(cls, String(v)); eq(rec()[field], v, `${label}: typed ${v} mm is kept exactly`);
     for (const bad of ['0', '-1', 'abc']) { typed(cls, bad); eq(rec()[field], v, `${label}: "${bad}" is refused`); }
     ok(Number(q(cls).value) > 0, `${label}: the box reverts to the stored value (${q(cls).value})`);
   }
-  // the − button at one step stops (no 0)
-  typed('.cut-bit', '0.5'); app.press(q('.cut-row[data-param="toolDia"] .cut-step[data-d="-1"]'));
-  eq(rec().toolDia, 0.5, 'bit: - at one step stays 0.5 (never 0)');
   // the export build at 0.01 mm step / 0.001 mm resolution stays quick, the note names the steps
   typed('.cut-step-depth', '0.01'); cb.checked = false; cb.dispatchEvent(new app.window.Event('change'));
   ok(/steps/.test(q('.cut-note').textContent), 'the note shows: ' + q('.cut-note').textContent.slice(0, 80));

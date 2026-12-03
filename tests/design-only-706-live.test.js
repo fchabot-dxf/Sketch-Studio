@@ -149,7 +149,7 @@ await (async () => {
         const p = document.querySelector('#prepare-ops .ops-row[data-id="' + m.op.id + '"] .ops-pick'); p.focus(); // its Menu key (TASK 1106: the row's menu), Edit
         p.dispatchEvent(new KeyboardEvent('keydown', { key: 'ContextMenu', bubbles: true, cancelable: true }));
         document.querySelector('.sk-context-menu [data-id="ops-edit"]').click();
-        out.push({ type: ${CARD_TYPE_JS}, depth: document.querySelector('.cut-depth').value, bit: document.querySelector('.cut-bit').value });
+        out.push({ type: ${CARD_TYPE_JS}, depth: document.querySelector('.cut-depth').value, bit: document.querySelector('.cut-bit-cur').textContent }); /* TASK 1111: the Tool row (an imported cut has no bit: No tool) */
         document.querySelector('#prepare-panel .cut-ok').click(); } return out; })`);
       console.log('B Prepare cut cards ' + JSON.stringify(cards));
       await shot('B-shaper-prepare-cut-card.png', { x: 0, y: 0, width: 1280, height: 600 });

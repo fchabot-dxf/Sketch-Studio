@@ -14,6 +14,7 @@ import { sleep, sendRealKey } from './helpers/cdp-browser.js';
 import { pressRibbonTool } from './helpers/ribbon-tool.js';
 import { REVIEW_BUILT } from './helpers/review-built.js'; // TASK 880: the 3D build is waited for through lastBuild (no build line on screen)
 import { CARD_TYPE_JS } from './helpers/card-type.js'; // TASK 1105: the card's title names the type (no cut type row)
+import { primeBitLive } from './bits-1111.js'; // TASK 1111: a new operation starts with the bit last picked
 
 process.env.EVIDENCE_DIR = path.resolve('.evidence/761');
 const { openPocketPage } = await import('./helpers/pocket-live.js');
@@ -72,6 +73,7 @@ try {
   out.menu = await evalJs(`Object.fromEntries([...document.querySelectorAll('#prepare-ribbon [id^="op-type-"]')].map((o) => [o.id.slice(8), !o.disabled && !o.hidden]))`);
   assert.deepStrictEqual([out.menu.interior, out.menu.exterior, out.menu.pocket], [true, true, true], '2: Inside, Outside and Pocket are offered (the toolbar): ' + JSON.stringify(out.menu));
   await shot('shaper-prepare-type-menu.png', ['#prepare-ribbon'], 2);
+  await primeBitLive({ evalJs }, 'pocket'); // TASK 1111: the bit last picked for its kind: the new operation starts with it (a new operation has no bit else: no toolpath)
   await clickEl('#op-type-pocket');
   await waitFor(`${CARD_TYPE_JS} === 'Pocket'`, 'Pocket picked');
   await typeField('.cut-depth', '6');

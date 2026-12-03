@@ -24,6 +24,7 @@ import { setPathsPort, localPort, staleOf, resultOf } from '../apps/shaper/src/o
 import { whenGenerated, exportWhenGenerated } from '../apps/shaper/src/export-payload.js';
 import { captureShaperDoc, applyShaperDoc } from '../apps/shaper/src/shaper-doc.js';
 import { RIBBON_TOOLS } from '#ui/tool-ribbon.js';
+import { pickOpen } from './bits-1111.js'; // TASK 1111: a new operation picks a bit (the test's subject is not the bit)
 
 let checks = 0;
 const eq = (a, b, m) => { assert.deepEqual(a, b, m); checks++; };
@@ -135,7 +136,7 @@ try {
   clickAt('A');
   eq(card(), 'hidden', '2: a click on A: NO card (owner: "dont understand why there a window with cut type when i select a path")');
   let h0 = hist();
-  pressEl('#op-type-pocket');
+  pressEl('#op-type-pocket'); pickOpen(app); // TASK 1111: its bit
   eq([card(), head(), ops()], ['open', 'Pocket 1 · 1 shape', ['pocket:A']], '2: Pocket with A selected: a NEW Pocket holding A, OPEN');
   pressEl('.cut-ok');
   eq(hist() - h0, 1, '2: OK = one undo step');
@@ -159,11 +160,11 @@ try {
   pressEl('#op-type-pocket');
   eq([ops(), card(), notice(), hist() - h0], [before, 'hidden', 'This open line can’t be a Pocket: a pocket needs a closed shape', 0], '2: a Pocket of the open line: nothing created, the one plain line says why');
   clickAt('A'); clickAt('L', { shift: true });
-  pressEl('#op-type-exterior');
+  pressEl('#op-type-exterior'); pickOpen(app); // TASK 1111: its bit
   eq([head(), q('.cut-note div') && q('.cut-note div').textContent], ['Outside 2 · 1 shape', 'This open line can’t be an Outside: an outside needs a closed shape (left out)'], '2: A + L: an Outside of A; the line says L was left out');
   // an open operation, a button: OK on it first; its shapes are the new one's
-  pressEl('#op-type-online');
-  eq([head(), ops().sort()], ['On line 1 · 1 shape', ['exterior:A', 'online:A', 'pocket:A']], '2: a button while Outside is open: Outside confirmed, a NEW On line of its shape A, open');
+  pressEl('#op-type-online'); pickOpen(app); // TASK 1111: its bit
+  eq([head(), ops().sort()], ['On line 3 · 1 shape', /* TASK 1111: its list number while open: made without a bit it was placed last (No tool), placed by its bit on OK */ ['exterior:A', 'online:A', 'pocket:A']], '2: a button while Outside is open: Outside confirmed, a NEW On line of its shape A, open');
   pressEl('.cut-ok');
   // the Stock: the one-Stock move
   clickAt('B'); pressEl('#op-type-stock'); pressEl('.cut-ok');

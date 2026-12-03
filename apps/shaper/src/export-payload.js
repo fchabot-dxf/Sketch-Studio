@@ -9,7 +9,7 @@ import { splitOf } from './split-files.js'; // TASK 888: Split into files (the s
 import { exportEncoding, cutTypeById, cutTypeHasField, STOCK_TYPE_ID } from './shaper.js';            // injected as the exporter's encoding; TASK 884: the type labels (the Operations list's)
 import { describeOperations, listNumbers } from './operations.js'; // TASK 743: the operations (display only) the preview copy maps its elements to
 import { hintLabel } from './param-hints.js'; // TASK S3: the Recalculate action's name (the toolbar button's)
-import { planEntries, isTicked } from './cut-plan.js'; // TASK 798: the ticked operations (the file) and the whole plan (its frame); TASK 884: THE tick filter
+import { planEntries, frameEntries, isTicked } from './cut-plan.js'; // TASK 798: the ticked operations (the file) and the whole plan (its frame: TASK 1111 frameEntries); TASK 884: THE tick filter
 import { storeOps } from './operations-store.js'; // TASK 884: the operations in the Operations list's order
 import { shaperFileName, SHAPER_DEFAULT_NAME } from '#core/shaper-cloud.js';
 import { roughOrder } from '#core/stepped-cut.js'; // TASK 1077: a split Roughing's Deepest first writes its files deepest band first   // TASK 767: the one name rule (the upload applies it too)
@@ -104,7 +104,7 @@ export function exportFileOf(state, { preview = false } = {}) {
 function exportFileJob(state, { preview = false } = {}) {
   const entries = planEntries({ ticked: true });
   if (!entries.length) return null;
-  const frame = planEntries();
+  const frame = frameEntries(); // TASK 1111: the whole plan's frame, an operation without a bit too (its holes stay its own)
   const base = { state, encoding: exportEncoding(), docUnit: docUnit(), frame, preview };
   if (!preview) return { entries, ops: null, args: { ...base, entries, split: splitPlan() } }; // TASK 888: the chunk files of a split operation (the views show the whole operation)
   const p = previewEntries(state, entries, frame);
@@ -174,13 +174,17 @@ export { bitCentrePaths, simElements }; // TASK 801: + what the simulation reads
 
 /** TASK 798: the Export step's ONE line while an operation is unticked (phone-readable): "Exporting 2 of 4 operations (unticked: 3. Contour · 1 mm (⅛″ ball nose),
  *  4. Outside · 19 mm (¼″ end mill)). Place it with the same anchor as the earlier file." — `ops` = describeOperations(state) (every listed operation, with its `on` /
- *  `tickable`; the Stock is not counted: it is in every file). Everything ticked (or nothing to tick): ''. */
+ *  `tickable`; the Stock is not counted: it is in every file). Everything ticked (or nothing to tick): ''. TASK 1111: an operation WITHOUT A BIT (its `missingBit`:
+ *  it makes no toolpath) is left out of the file too, and the line says so and asks: "(no tool: 2. Pocket · 6 mm). Choose a tool for it in Prepare to export it." */
 export function exportTickLine(ops) {
   const tickable = ops.filter((op) => op.tickable !== false);
-  const on = tickable.filter((op) => op.on !== false);
-  if (on.length === tickable.length) return '';
+  const out = tickable.filter((op) => op.on !== false && !op.missingBit);
+  if (out.length === tickable.length) return '';
   const n = tickable.length, ops1 = n === 1 ? 'operation' : 'operations';
-  if (!on.length) return `Exporting 0 of ${n} ${ops1}: every one is unticked. Tick one in Prepare's Operations list.`;
+  const unticked = tickable.filter((op) => op.on === false), noTool = tickable.filter((op) => op.on !== false && op.missingBit);
+  if (!out.length && !noTool.length) return `Exporting 0 of ${n} ${ops1}: every one is unticked. Tick one in Prepare's Operations list.`;
   const name = (op) => `${op.number}. ${op.rowText}` + (op.tool ? ` (${op.tool.label})` : ''); // TASK 825 (V2): the operation's words in the Operations list (its row's text: a Spiral pocket is "Pocket (spiral) · 6 mm") and its number there (TASK 898: op.number, operations.js listNumbers)
-  return `Exporting ${on.length} of ${n} ${ops1} (unticked: ${tickable.filter((op) => op.on === false).map(name).join(', ')}). Place it with the same anchor as the earlier file.`;
+  const why = [unticked.length ? `unticked: ${unticked.map(name).join(', ')}` : null, noTool.length ? `no tool: ${noTool.map(name).join(', ')}` : null].filter(Boolean).join('; ');
+  const it = noTool.length === 1 ? 'it' : 'them', ask = noTool.length ? ` Choose a tool for ${it} in Prepare to export ${it}.` : '';
+  return `Exporting ${out.length} of ${n} ${ops1} (${why}).${ask}${out.length ? ' Place it with the same anchor as the earlier file.' : ''}`;
 }

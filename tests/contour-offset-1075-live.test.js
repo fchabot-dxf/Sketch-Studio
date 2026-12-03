@@ -15,6 +15,7 @@ import { touchGestures } from './helpers/touch-gestures.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 import { okLive, previewLive } from './helpers/prepare-open-live.js';
 import { CARD_TYPE_JS } from './helpers/card-type.js'; // TASK 1105: the card's title names the type (no cut type row)
+import { pickOpenLive } from './bits-1111.js'; // TASK 1111: a new operation picks a bit
 
 const EVIDENCE_DIR = path.resolve('.evidence/1075');
 fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
@@ -70,9 +71,10 @@ try {
     assert.fail('could not open the ' + mode + ' stage');
   };
   const pressType = async (id) => { // the operations toolbar's button, or (not in the bar: a phone) its row in the Operations dropdown
-    if (await evalJs(`!document.getElementById('op-type-${id}').hidden`)) { await clickEl(`#op-type-${id}`); return; }
+    if (await evalJs(`!document.getElementById('op-type-${id}').hidden`)) { await clickEl(`#op-type-${id}`); await pickOpenLive({ evalJs }); return; } // TASK 1111: its bit
     await clickEl('#prepare-ribbon .sk-ribbon-group[data-section="operations"] button.sk-ribbon-group-label');
     await clickEl(`.sk-ribbon-sect-menu.show .sk-ribbon-sect-item[data-id="op-type-${id}"]`);
+    await pickOpenLive({ evalJs }); // TASK 1111: its bit
   };
   const tab = async (id) => { await clickEl(`.cut-tab[data-tab="${id}"]`); await waitFor(`document.querySelector('.cut-tab[data-tab="${id}"]').classList.contains('is-active')`, `the ${id} tab`); };
   // the rows the Geometry tab shows: [row, 'live' | 'greyed'] in their order on the card

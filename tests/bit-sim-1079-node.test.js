@@ -65,6 +65,7 @@ const BITS = {
   taperflat: { cutterShape: 'taperflat', toolDia: 1, taperAngle: 10, shankDia: 6.35 },
   bowl: { cutterShape: 'bowl', toolDia: 12.7, cornerRadius: 3.175 },
 };
+for (const [k, b] of Object.entries(BITS)) b.bitId = `bit-${k}`; // TASK 1111: an operation's bit is a copy of a bit of My bits (its bitId): without one it makes no toolpath
 const extraOf = (b) => (b.cutterShape === 'bowl' ? { cornerRadius: b.cornerRadius } : b.taperAngle ? { taperAngle: b.taperAngle, shankDia: b.shankDia } : b.cutterShape === 'vbit' ? { tipWidth: b.tipWidth } : null); // TASK 1082 (BUG-732): a V-bit's flat tip is in its profile
 const profileOf = (b, d) => cutterProfile(b.cutterShape, b.toolDia, b.cutterAngle, d, extraOf(b));
 // the widest the bit reaches (its shank for a tapered bit)
@@ -301,13 +302,14 @@ try {
     const table = loadBits().find((x) => x.id === 'em-1-8in');
     const rec = storeOps().find((o) => o.id === opId).settings;
     app.prepare.edit(opId);
-    const card = `Bit "${q('.cut-bit-cur').textContent}", Cutter shape "${q('.cut-shape-cur').textContent}", ${q('.cut-bit-changed').hidden ? 'no Changed line' : `"${q('.cut-bit-changed').textContent}"`}`;
+    const card = `Tool "${q('.cut-bit-cur').textContent}", line "${q('.cut-bit-line').textContent}", `; // TASK 1111: the Tool row and the line under it (no Cutter shape row)
+    const changedLine = `${q('.cut-bit-changed').hidden ? 'no Changed line' : `"${q('.cut-bit-changed').textContent}"`}`;
     pressEl('.cut-bit-update');
     const updated = storeOps().find((o) => o.id === opId).settings.cutterShape;
     app.prepare.ok();
     check('F: My bits saved the new type, the name kept', table.type === 'ballnose' && table.name === '1/8 in end mill', JSON.stringify(table));
     check('F: My bits asks whether the operation takes the new type of its bit', asked === '1 operation in this design uses this bit. Update it to the new settings?', asked);
-    check('F: a kept copy of a bit changed in My bits says so on its card, and Update follows the bit (BUG-730)', rec.cutterShape === 'endmill' && card === 'Bit "1/8 in end mill", Cutter shape "end mill", "Changed in My bitsUpdate"' && updated === table.type, `the table bit ${table.id} is a ${table.type}; the kept record says ${rec.cutterShape}; its card: ${card}; after Update: ${updated}`);
+    check('F: a kept copy of a bit changed in My bits says so on its card, and Update follows the bit (BUG-730)', rec.cutterShape === 'endmill' && card + changedLine === 'Tool "1/8 in end mill", line "", "Changed in My bitsUpdate"' && updated === table.type, `the table bit ${table.id} is a ${table.type}; the kept record says ${rec.cutterShape}; its card: ${card}; after Update: ${updated}`);
     saveBits(DEFAULT_BITS.map((x) => ({ ...x })));
   }
 

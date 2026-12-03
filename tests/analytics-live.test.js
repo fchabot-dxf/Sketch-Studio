@@ -21,6 +21,7 @@ import { launchBrowser, startServer, sleep } from './helpers/cdp-browser.js';
 import { fileImportedOpsLive } from './fusion-op-1086.js'; // TASK 1086
 import worker from '../analytics/src/index.js';
 import { pressExportAction } from './helpers/export-actions.js'; // TASK 880: the Export actions are the header's (the drawer's on a phone)
+import { pickAllOpsLive } from './bits-1111.js'; // TASK 1111
 
 const require = createRequire(import.meta.url);
 const { buildSite } = require('../scripts/build-site.cjs');
@@ -124,6 +125,7 @@ try {
   assert.ok(ch, 'W: the file chooser opened');
   await send('DOM.setFileInputFiles', { files: [SVG], backendNodeId: ch.backendNodeId });
   await until(() => points.length >= w0 + 3, 'W: import:svg');
+  await waitFor(`import('/src/operations-store.js').then((m) => m.storeOps().length > 0)`, 'W: the imported operation'); await pickAllOpsLive({ evalJs }, '/src'); // TASK 1111: an imported cut has no bit: the user picks one
   await waitFor(`import('/src/cut-plan.js').then((m) => m.planEntries().length > 0)`, 'W: the imported cut in the plan');
   await openStage('review');
   await generate();

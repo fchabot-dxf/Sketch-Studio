@@ -21,6 +21,7 @@ import { launchBrowser, sleep } from './helpers/cdp-browser.js';
 import { touchGestures } from './helpers/touch-gestures.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 import { okLive, openOpLive, rowMenuActionLive } from './helpers/prepare-open-live.js';
+import { pickOpenLive } from './bits-1111.js'; // TASK 1111: a new operation picks a bit
 
 const PHASE = process.env.PHASE || 'after';
 const EVID = path.resolve('.evidence/1105');
@@ -96,9 +97,10 @@ try {
     await waitFor(`window.__prepareView.selectedTargets().length === 1`, D + ': the STL outline selected');
   };
   const pressType = async (id) => { // the operations toolbar's button, or (not in the bar: a phone) its row in the Operations dropdown
-    if (await evalJs(`!document.getElementById('op-type-${id}').hidden`)) { await clickEl(`#op-type-${id}`); return; }
+    if (await evalJs(`!document.getElementById('op-type-${id}').hidden`)) { await clickEl(`#op-type-${id}`); await pickOpenLive({ evalJs }); return; } // TASK 1111: its bit
     await clickEl('#prepare-ribbon .sk-ribbon-group[data-section="operations"] button.sk-ribbon-group-label');
     await clickEl(`.sk-ribbon-sect-menu.show .sk-ribbon-sect-item[data-id="op-type-${id}"]`);
+    await pickOpenLive({ evalJs }); // TASK 1111: its bit
   };
   const openOp = () => evalJs(`(() => { const op = window.__prepareView && window.__prepareView.activeOp(); return op ? { id: op.id, type: op.type } : null; })()`);
   const storeTypes = () => evalJs(`import('/apps/shaper/src/operations-store.js').then((m) => m.storeOps().map((o) => o.id + ':' + o.type))`);

@@ -31,6 +31,7 @@ import { getSelections } from '../../apps/shaper/src/selection-list.js';
 import { createDocumentBuffer } from '#ui/document-buffer.js';
 import { createProfile, createNamedDesign } from './node-app.js';
 import { serializeDocument } from '#core/document.js';
+import { pickedSidecar } from '../bits-1111.js'; // TASK 1111: a v2 corpus case's records picked a bit (they were written before My bits)
 
 const DIR = new URL('../fixtures/opfirst/', import.meta.url);
 const cases = JSON.parse(fs.readFileSync(new URL('cases.json', DIR), 'utf8'));
@@ -41,7 +42,7 @@ const vbitShapesBefore1084 = (state) => md5(canonical(planReliefItems(state).map
   shape: i.shape.cutterShape === 'vbit' ? { cutterShape: 'vbit', cutterAngle: i.shape.cutterAngle, toolDia: pocketToolDia(getPlanRecord(i.key)) } : i.shape }))));
 const expand = (c) => {
   const sidecar = JSON.parse(JSON.stringify(c.sidecar));
-  for (const e of sidecar.cutPlan || []) if (e && e[1] && e[1].levels && e[1].levels.$levels) e[1].levels = pool.levels[e[1].levels.$levels];
+  for (const e of sidecar.cutPlan || []) if (e && e[1] && e[1].levels && e[1].levels.$levels) e[1].levels = pool.levels[e[1].levels.$levels]; pickedSidecar(sidecar); // TASK 1111: its records picked a bit (else no toolpath)
   if (sidecar.stl && sidecar.stl.$stl) sidecar.stl = pool.stl[sidecar.stl.$stl];
   return { geometry: pool.geometry[c.geometry], sidecar, settings: c.settings };
 };

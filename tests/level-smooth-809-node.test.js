@@ -34,6 +34,7 @@ import { addOnRelief } from './relief-op-1078.js'; // TASK 1078: a relief part's
 import { V2_PLAN, storedRecords } from './helpers/plan-v2.js'; // TASK S1: the test's v2 document of the plan, loaded through applyShaperDoc
 import { clickOpen, editStep } from './helpers/prepare-open.js'; // TASK S2: an operation is opened to edit it
 import { cardTypeOf } from './helpers/card-type.js'; // TASK 1105: the card's title names the type (no cut type row)
+import { pickOpen } from './bits-1111.js'; // TASK 1111: a new operation picks a bit (the test's subject is not the bit)
 
 let checks = 0;
 const eq = (a, b, m) => { assert.deepStrictEqual(a, b, m); checks++; };
@@ -229,7 +230,7 @@ for (const [name, tris, tol] of [['the dome', M.dome(30), 0.02], ['the dome', M.
     ok(cubicsIn(svgOf()) > 0, 'undo: cubics again');
     // the part's Contour: its own Smoothing (0.05 by default: TASK 810, owner turn 2688). TASK S2: a Contour operation of its own: the shape picked, Contour in the type menu
     app.prepare.ok(); clickRaw(30, -30);
-    pressEl('#op-type-contour'); // TASK S3: the operations toolbar's button (the quick flow: a NEW operation, open)
+    pressEl('#op-type-contour'); pickOpen(app); // TASK S3: the operations toolbar's button (the quick flow: a NEW operation, open); TASK 1111: its bit
     eq(cardTypeOf(doc), 'Contour', 'the Contour card (a new Contour operation, open)');
     ok(rowShown('smoothing'), 'the Contour card: its Smoothing row (its part has levels)');
     eq(q('.cut-smoothing').value, '0.05', 'the Contour: 0.05 (its default)');

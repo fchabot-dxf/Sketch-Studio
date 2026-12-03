@@ -131,10 +131,10 @@ try {
   assert.deepStrictEqual([c.note, c.warn], [['Pocket 1 (8mm): 1 step, 8 mm'], []], 'step 8: one step, no spacing, no warning');
   await shot('card-nowarn-step8.png', '#prepare-panel .cut-card');
   assert.deepStrictEqual(await exportDepths(), ['8.000 mm'], 'step 8: export one pocket');
-  // TASK 736: no minimum: a 0.05 mm bit and a 0.01 mm step depth are kept exactly, 0 is refused, the note follows
-  await evalJs(`(() => { for (const [c, v] of [['.cut-bit', '0.05'], ['.cut-step-depth', '0.01']]) { const i = document.querySelector(c); i.value = v; i.dispatchEvent(new Event('change')); } })()`);
-  const tiny = await evalJs(`import('/tests/helpers/plan-v2.js').then((m) => { const r = [...m.V2_PLAN.values()].find((x) => x.cutType === 'roughing'); return [r.toolDia, r.stepDepth]; })`);
-  assert.deepStrictEqual(tiny, [0.05, 0.01], 'a 0.05 mm bit and a 0.01 mm step depth are kept exactly');
+  // TASK 736: no minimum: a 0.01 mm step depth is kept exactly, 0 is refused, the note follows (TASK 1111: no typed bit diameter any more)
+  await evalJs(`(() => { for (const [c, v] of [['.cut-step-depth', '0.01']]) { const i = document.querySelector(c); i.value = v; i.dispatchEvent(new Event('change')); } })()`);
+  const tiny = await evalJs(`import('/tests/helpers/plan-v2.js').then((m) => { const r = [...m.V2_PLAN.values()].find((x) => x.cutType === 'roughing'); return [r.stepDepth]; })`);
+  assert.deepStrictEqual(tiny, [0.01], 'a 0.01 mm step depth is kept exactly');
   await evalJs(`(() => { const i = document.querySelector('.cut-step-depth'); i.value = '0'; i.dispatchEvent(new Event('change')); })()`);
   c = await cardState();
   console.log('step 0.01: ' + JSON.stringify(c.note) + ' ' + JSON.stringify(c.warn) + ' box ' + c.step);

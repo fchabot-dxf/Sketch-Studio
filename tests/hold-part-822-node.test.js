@@ -21,6 +21,7 @@ import { planEntries, keyOf, holdNoteItems } from '../apps/shaper/src/cut-plan.j
 import { membersOf } from '../apps/shaper/src/operations-store.js';
 import { exportEncoding } from '../apps/shaper/src/shaper.js';
 import { editStep } from './helpers/prepare-open.js';
+import { pickOpen } from './bits-1111.js'; // TASK 1111: a new operation picks a bit (the test's subject is not the bit)
 
 let checks = 0;
 const eq = (a, b, m) => { assert.deepStrictEqual(a, b, m); checks++; };
@@ -172,6 +173,7 @@ await createNamedDesign(profile, 'shaper', 'Tabs 822');
     h.pressRaw('.sk-header-tab[data-tab="prepare"]');
     h.clickAt(0, -L / 2); // inside the keyhole, in its stem (TASK 847: Node arc fallback fixed (847-C): in Node an arc is sampled by its two ENDS, so the keyhole's polygon here is the stem; the circle's centre, the click before, was only inside while the fallback returned [centre, end])
     h.pressEl('#op-type-interior'); // the quick flow (TASK S3: the operations toolbar): a new Inside operation, open
+    pickOpen(app); // TASK 1111: its bit
     opId = app.prepare.openId();
     ok(opId, 'an Inside operation, open');
     h.typed('.cut-depth', '0.156');

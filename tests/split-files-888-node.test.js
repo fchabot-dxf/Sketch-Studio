@@ -37,6 +37,7 @@ import { addOnRelief } from './relief-op-1078.js'; // TASK 1078: a relief part's
 import { createFakeShaperApi, FAKE_LOGIN } from './shaperhub-fake-api.js';
 import { handleShaperUpload } from '../packages/core/shaper-cloud.js';
 import { setHubTargets, setHubTarget, getHubTarget, targetOfSend, autoSendDecision, createReplaceQueue, keepSwitchView } from '../apps/shaper/src/shaperhub-target.js';
+import { pickOpen } from './bits-1111.js'; // TASK 1111: a new operation picks a bit (the test's subject is not the bit)
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let checks = 0;
@@ -80,7 +81,7 @@ try {
   addOnRelief(app2, 'roughing', key); // TASK 1078: its Roughing added as the user does
   app2.prepare.ok();
   app2.prepare.view().setSelection([{ kind: key.slice(0, key.indexOf(':')), id: key.slice(key.indexOf(':') + 1) }]);
-  app2.prepare.addOperation('contour');
+  app2.prepare.addOperation('contour'); pickOpen(app2); // TASK 1111: its bit
   app2.prepare.ok();
   eq(storeOps().map((o) => o.type), ['roughing', 'contour'], '3: Roughing 1, Contour 2');
   const before = exportFileOf(st);

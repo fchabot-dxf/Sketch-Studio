@@ -10,6 +10,7 @@
 //   previewLive(t, what)    TASK 817: the open operation's Preview (the card's button), then waits until its paths for the card's settings now are drawn (the
 //                           button's state 'fresh'): the open operation's paths, tab marks, direction legend and levels / clearing notes show after it (or OK)
 import { sleep } from './cdp-browser.js';
+import { primeBitLive } from '../bits-1111.js'; // TASK 1111: a new operation starts with a bit (the test's subject is not the bit)
 
 const openId = (t) => t.evalJs(`(() => { const op = window.__prepareView && window.__prepareView.activeOp(); return op ? op.id : null; })()`); // the operation open now (null: none)
 
@@ -73,7 +74,7 @@ export async function clickOpenLive(t, click) {
 // operation open, the user's steps: the card's Cancel, the operation (when it is still there: it was not this session's new one) deleted by its list row's Delete, its
 // shapes selected again, then the button. A button that does not fit the toolbar (a phone held upright) is in its section's dropdown (the section's name button), as
 // in Design's ribbon. selectedLive(t, what) waits until the click selected a shape.
-export async function typeLive(t, id) {
+export async function typeLive(t, id, { bit = true } = {}) {
   const open = await t.evalJs(`(() => { const op = window.__prepareView && window.__prepareView.activeOp(); return op ? { id: op.id, keys: op.geometry.map((r) => r.key) } : null; })()`);
   if (open) {
     await t.clickEl('#prepare-panel .cut-cancel'); await sleep(200);
@@ -85,6 +86,7 @@ export async function typeLive(t, id) {
     await foldBack(t);
     await t.evalJs(`window.__prepareView.setSelection(${JSON.stringify(open.keys)}.map((k) => { const i = k.indexOf(':'); return { kind: k.slice(0, i), id: k.slice(i + 1) }; }))`);
   }
+  if (bit) await primeBitLive(t, id); // TASK 1111: the new operation starts with a bit (tests/bits-1111.js primeBitLive; `bit: false`: none, it asks)
   if (await t.evalJs(`(() => { const b = document.getElementById('op-type-${id}'); return !b || b.hidden; })()`)) {
     const name = await t.evalJs(`(() => { const b = document.getElementById('op-type-${id}'), g = b && b.closest('.sk-ribbon-group'); return g ? '#prepare-ribbon .sk-ribbon-group[data-section="' + g.dataset.section + '"] button.sk-ribbon-group-label' : null; })()`);
     await t.clickEl(name);

@@ -77,7 +77,7 @@ async function drawShapes(t, js) {
 
 /** A plain On line outline (no Lead-in row: TASK 836), then Tabs on a second outline; Generate; Export 2D / 3D. */
 export async function linePhase(t, label) {
-  const { evalJs, waitFor, clickEl, pickType, typeField, shot, shotWorld, download, openMode, fileElements } = t;
+  const { evalJs, waitFor, clickEl, pickType, typeField, pickBit, shot, shotWorld, download, openMode, fileElements } = t;
   const { D, pick, rows, note, count, preset, pageSvg, unit } = tools(t);
   // two 1 in squares (the owner's machine test): A at 0..1 in, B at 1.5..2.5 in
   await drawShapes(t, `poly('A', [[0, 0], [${IN}, 0], [${IN}, ${IN}], [0, ${IN}]]); poly('B', [[${1.5 * IN}, 0], [${2.5 * IN}, 0], [${2.5 * IN}, ${IN}], [${1.5 * IN}, ${IN}]]);`);
@@ -142,7 +142,7 @@ export async function linePhase(t, label) {
 /** TASK 778: A programmed pocket with Loop on stays closed; it shows 1 pocket start mark target in Prepare and 1 guide start mark in export;
  *  Spiral / Raster / Morphed spiral; an island pocket; an open line has the Hold part row. */
 export async function pocketPhase(t, label, { patterns = ['linked', 'raster', 'morphed'], island = true } = {}) {
-  const { evalJs, pickType, typeField, shot, shotWorld, pickClearing, setLoop, fileElements } = t;
+  const { evalJs, pickType, typeField, pickBit, shot, shotWorld, pickClearing, setLoop, fileElements } = t;
   const { D, pick, rows, note, count, pageSvg, unit } = tools(t);
   await drawShapes(t, `poly('P', [[0, 0], [100, 0], [100, 60], [0, 60]]); poly('I', [[0, 80], [100, 80], [100, 140], [0, 140]]); poly('Ii', [[40, 100], [60, 100], [60, 120], [40, 120]]);
     poly('C', [[120, 0], [170, 0], [170, 40]], false);`);
@@ -150,7 +150,7 @@ export async function pocketPhase(t, label, { patterns = ['linked', 'raster', 'm
   await pick(10, 10);
   await pickType('pocket');
   await typeField('.cut-depth', u === 'in' ? '0.25' : '6');
-  await typeField('.cut-bit', u === 'in' ? '0.25' : '6');
+  await pickBit(u === 'in' ? 'em-1-4in' : 'em-6mm'); // TASK 1111: the bit of My bits (it was typed)
   for (const pat of patterns) {
     await pickClearing(pat);
     await setLoop(true);
@@ -168,7 +168,7 @@ export async function pocketPhase(t, label, { patterns = ['linked', 'raster', 'm
     await pick(10, 90);
     await pickType('pocket');
     await typeField('.cut-depth', u === 'in' ? '0.25' : '6');
-    await typeField('.cut-bit', u === 'in' ? '0.25' : '6');
+    await pickBit(u === 'in' ? 'em-1-4in' : 'em-6mm'); // TASK 1111: the bit of My bits (it was typed)
     await pickClearing('linked');
     await setLoop(true);
     const n = await note();
@@ -212,13 +212,13 @@ export async function fusionPhase(t) {
 
 /** TASK 775 (added): the card's note (and the operations row) follow a document-unit change made in the Settings panel, without reselecting. */
 export async function unitsPhase(t, label) {
-  const { evalJs, waitFor, clickEl, pickType, typeField, pickClearing, shot } = t;
+  const { evalJs, waitFor, clickEl, pickType, typeField, pickBit, pickClearing, shot } = t;
   const { pick, note } = tools(t);
   await drawShapes(t, `poly('P', [[0, 0], [100, 0], [100, 60], [0, 60]]);`);
   await pick(10, 10);
   await pickType('pocket');
   await typeField('.cut-depth', '0.25');
-  await typeField('.cut-bit', '0.25');
+  await pickBit('em-1-4in'); // TASK 1111: the 1/4 in end mill of My bits (it was typed)
   await pickClearing('linked');
   const before = await note();
   console.log(label + ' note (in): ' + JSON.stringify(before));
@@ -236,7 +236,7 @@ export async function unitsPhase(t, label) {
   await sleep(300);
   const after = await note();
   console.log(label + ' note (mm, no reselect): ' + JSON.stringify(after));
-  assert.strictEqual(await evalJs(`document.querySelector('.cut-bit').value`), '6.35', label + ': the bit field reads mm');
+  // (TASK 1111: no bit field any more: the note and the operations row read mm)
   assert.ok(/stepover 2\.54 mm/.test(after[0]) && /mm\/min/.test(after[0]) && after.includes('Drawn for a 6.35 mm bit: a smaller bit leaves ridges') && !after.some((x) => /\d in\b|in\/min|in²/.test(x)), label + ': the note reads mm at once: ' + JSON.stringify(after));
   const ops = await evalJs(`[...document.querySelectorAll('#prepare-ops [data-id]')].map((e) => e.textContent).join(' | ')`);
   assert.ok(/6\.35 mm/.test(ops) && !/\d in\b/.test(ops), label + ': the operations row reads mm: ' + ops);

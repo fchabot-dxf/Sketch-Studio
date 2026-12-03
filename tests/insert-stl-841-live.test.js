@@ -17,6 +17,7 @@ import { resetBufferLive } from './helpers/reset-buffer.js';
 import * as M from './helpers/stl-mesh.js';
 import { addOnReliefLive } from './relief-op-1078.js'; // TASK 1078: a relief part's Roughing added as the user does
 import { REVIEW_BUILT } from './helpers/review-built.js'; // TASK 880: the 3D build is waited for through lastBuild (no build line on screen)
+import { pickOpenLive } from './bits-1111.js'; // TASK 1111: a new operation picks a bit
 // the Insert STL tests' part: a 40 x 30 x 12 block (z 0..12) with a 20 x 14 x 4 pocket at (8..28, 8..22), off centre (a turn shows); built here, never an owner's file
 const smallBlock = () => M.lofted({
   outer: [{ z: 12, pts: M.rect(0, 0, 40, 30) }, { z: 0, pts: M.rect(0, 0, 40, 30) }],
@@ -103,6 +104,7 @@ async function phase(name) {
   // TASK S3: a click inside selects the plate; the toolbar's Outside = a new Outside of it, open; OK
   await clickWorld(80, -10); await sleep(200);
   await pressToolbar('op-type-exterior', 'operations');
+  await pickOpenLive({ evalJs }); // TASK 1111: its bit
   await waitFor(`!document.querySelector('#prepare-panel .cut-card').hidden && !!document.querySelector('#prepare-panel .cut-ok')`, name + ': the new Outside, open');
   await clickEl('#prepare-panel .cut-ok'); await sleep(300);
   const before = await facts();

@@ -190,7 +190,7 @@ try {
     pressEl(`.cut-bit-opt[data-bit="${bn.id}"]`);
     const rec = () => storeOps().find((o) => o.type === 'contour').settings;
     eq([rec().bitId, rec().bitName, rec().cutterShape, rec().toolDia], [bn.id, '1/8 in ball nose', 'ballnose', IN('1/8')], 'picked: the operation stores cutterShape ballnose (the catalogue copy\'s)');
-    eq([q('.cut-bit-cur').textContent, q('.cut-shape-cur').textContent], ['1/8 in ball nose', 'ball nose'], 'the card: its Bit row and its Cutter shape row say ball nose');
+    eq([q('.cut-bit-cur').textContent, q('.cut-bit-line').hidden], ['1/8 in ball nose', true], 'the card: its Tool row says ball nose (TASK 1111: its name says it all: no line under it; no Cutter shape row)');
     eq(pathsOf(q('.cut-bit-ic svg')), iconOf('ballnose'), 'the Bit row shows the ball nose picture');
     app.prepare.ok();
     const ops = describeOperations(st, planEntries());

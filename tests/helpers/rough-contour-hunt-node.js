@@ -293,7 +293,7 @@ export async function runHunt({ title, parts, extras = false }) {
       st.shapes.push({ id: 'Cs', type: 'circle', joints: ['Cc'], radius: 20, sketchId: 'sketch-1' });
       const K = keyOf('loop', findLoops(st)[0].id), CK = contourKeyOf(K), r = 3.175 / 2;
       for (const side of ['inside', 'online', 'outside']) for (const off of [0.5, -0.5]) {
-        fileShape(CK, { cutType: 'contour', cutDepth: 5, toolDia: 3.175, cutterShape: 'endmill', cutterAngle: 90, stepDepth: 0.25, wallSide: side, cutOffset: off }, st, { join: false });
+        fileShape(CK, { cutType: 'contour', cutDepth: 5, toolDia: 3.175, cutterShape: 'endmill', cutterAngle: 90, stepDepth: 0.25, wallSide: side, cutOffset: off, bitId: 'test-bit' /* TASK 1111: it picked a bit (tests/bits-1111.js PICKED) */ }, st, { join: false });
         const { loops, loopPolys } = loopsWithPolygons(st);
         const d = deriveKeyFootprints(CK, getPlanRecord(CK), st, loops, loopPolys, planOwnedLoops(st, loops, loopPolys));
         const pts = d.footprints.flatMap((fp) => (fp.toolPaths || []).flatMap((c) => c.points));

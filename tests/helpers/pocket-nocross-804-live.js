@@ -18,7 +18,7 @@ const pathsOf = (ds) => ds.map((d) => {
 });
 
 export async function bowtiePhase(t, label) {
-  const { phone, evalJs, waitFor, openMode, clickEl, clickWorld, pickType, typeField, card, pickClearing, setLoop, download, shotWorld } = t;
+  const { phone, evalJs, waitFor, openMode, clickEl, clickWorld, pickType, typeField, pickBit, card, pickClearing, setLoop, download, shotWorld } = t;
   const inch = await evalJs(`import('/packages/core/settings-manager.js').then((m) => m.docUnit() === 'in')`);
   const D = phone ? 'phone' : 'desktop';
   await openMode('design');
@@ -40,7 +40,7 @@ export async function bowtiePhase(t, label) {
   await selectedLive(t, label + ': the bow-tie selected (TASK S3: no card before its operation exists)');
   await pickType('pocket');
   await typeField('.cut-depth', inch ? '0.125' : '3.175');
-  await typeField('.cut-bit', inch ? '0.125' : '3.175');
+  await pickBit('em-1-8in'); // TASK 1111: the 1/8 in end mill of My bits (it was typed)
   // the clearing drawn on the Prepare canvas (the Paths): its d's, checked with THE crossing check
   const drawn = async () => pathsOf(await evalJs(`[...document.querySelectorAll('#prepare-toolpath-group .sk-clear-path')].map((p) => p.getAttribute('d'))`));
   const box = [-4, -4, 6.4 * IN + 4, 4.2 * IN + 4];

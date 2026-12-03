@@ -12,6 +12,7 @@ import { resetBufferLive } from './helpers/reset-buffer.js';
 import { REVIEW_BUILT } from './helpers/review-built.js'; // TASK 880: the 3D build is waited for through lastBuild (no build line on screen)
 import { showExportSettings } from './helpers/export-actions.js'; // TASK 880: the Export settings are the footer's
 import { CARD_TYPE_JS } from './helpers/card-type.js'; // TASK 1105: the card's title names the type (no cut type row)
+import { pickOpenLive } from './bits-1111.js'; // TASK 1111: a new operation picks a bit
 
 const EVIDENCE_DIR = process.env.EVIDENCE_DIR || path.resolve('.evidence/730');
 fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
@@ -99,13 +100,14 @@ try {
     // TASK S3: a shape click shows no card; the operations toolbar's Pocket makes the selected loop's new Pocket, open
     await waitFor(`window.__prepareView.selectedTargets().length === 1 && document.querySelector('.cut-card').hidden`, 'the loop selected, no card');
     await clickEl('#op-type-pocket');
+    await pickOpenLive({ evalJs }); // TASK 1111: its bit (a new operation has none: no toolpath)
     await waitFor(`${CARD_TYPE_JS}.toLowerCase().includes('pocket')`, 'Pocket picked');
 
     // a plain Pocket: none of the stepped rows (Adaptive stepping, Step depth, Resolution) shows
     assert.deepStrictEqual(await evalJs(`['adaptiveSteps', 'stepDepth', 'stepDeviation'].map((r) => getComputedStyle(document.querySelector('.cut-row[data-row="' + r + '"]')).display)`), ['none', 'none', 'none'], label + ': a plain Pocket has no stepped rows');
     // every stepper target on the card: size, and the card fits
     const sizes = await evalJs(`[...document.querySelectorAll('.cut-card .cut-step, .cut-card .cut-flip')].filter((b) => !b.closest('[data-off]')).map((b) => { const r = b.getBoundingClientRect(); return [b.className + ':' + (b.dataset.d || ''), Math.round(r.width), Math.round(r.height)]; }).filter((x) => x[1] > 0)`); // the hidden Step depth / Resolution rows have no box
-    assert.strictEqual(sizes.length, 7, 'depth, offset, bit: six steppers + the flip'); console.log(label + ' card targets: ' + JSON.stringify(sizes));
+    assert.strictEqual(sizes.length, 5, 'depth, offset: four steppers + the flip (TASK 1111: no bit diameter field)'); console.log(label + ' card targets: ' + JSON.stringify(sizes));
     for (const [n, w, h] of sizes) assert.ok(w >= touchMin && h >= touchMin, `${label} ${n}: ${w} x ${h} (>= ${touchMin})`);
     const fit = await evalJs(`(() => { const c = document.querySelector('.cut-card').getBoundingClientRect(); const bx = [...document.querySelectorAll('.cut-card .cut-box')].map((b) => b.scrollWidth - b.clientWidth);
       return { left: c.left, right: c.right, vw: innerWidth, docScroll: document.documentElement.scrollWidth, boxOverflow: Math.max(...bx) }; })()`);
@@ -134,10 +136,8 @@ try {
     near((await rec()).cutOffset, -0.25, label + ' offset goes negative');
     await clickEl('.cut-flip');
     near((await rec()).cutOffset, 0.25, label + ' the flip still flips the sign');
-    // bit: 3.175 -> 3.5; the preset row is kept
-    await clickEl('.cut-row[data-param="toolDia"] .cut-step[data-d="1"]');
-    near((await rec()).toolDia, 3.5, label + ' bit + (3.175 -> the next 0.5 multiple)');
-    assert.strictEqual(await evalJs(`document.querySelectorAll('.cut-row[data-param="toolDia"] .cut-preset').length`), 4, 'the bit presets are kept');
+    // TASK 1111: no bit diameter field or presets any more (the bit is picked from My bits)
+    assert.strictEqual(await evalJs(`document.querySelectorAll('.cut-row[data-param="toolDia"], .cut-bit').length`), 0, 'no bit diameter field');
     await shot(`cut-card-${label}.png`, '#prepare-panel .cut-card');
 
     // Review: the stock thickness

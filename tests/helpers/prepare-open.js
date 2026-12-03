@@ -9,6 +9,7 @@
 //   its shapes selected again, then the operations toolbar's button of `type` (a NEW operation of the type holding them, open). No operation open: the button alone.
 import { membersOf } from '../../apps/shaper/src/operations-store.js';
 import { keyOf } from '../../apps/shaper/src/cut-plan.js';
+import { pickOpen } from '../bits-1111.js'; // TASK 1111: the bit a test's new operation picks when its subject is not the bit
 
 export function clickOpen(app, click) {
   app.prepare.ok();
@@ -55,4 +56,7 @@ export function remakeAs(app, type) {
     pv.setSelection(keys.map((k) => { const i = k.indexOf(':'); return { kind: k.slice(0, i), id: k.slice(i + 1) }; }));
   }
   press(`#op-type-${type}`);
+  // TASK 1111: a new operation has no bit (it makes no toolpath and asks): the user then picks one; these tests' subject is not the bit: it picks PICKED (its sizes
+  // the record's own, the default 1/8 in end mill's: tests/bits-1111.js), as the open operation's field (the card's session)
+  pickOpen(app);
 }

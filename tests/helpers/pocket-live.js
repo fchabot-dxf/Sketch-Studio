@@ -24,6 +24,7 @@ import { REVIEW_BUILT } from './review-built.js'; // TASK 880: the 3D build is w
 import { pressExportAction, openCutsCard } from './export-actions.js'; // TASK 880: the Export actions are the header's; the Cuts list a card over the view
 import { fileImportedOpsLive } from '../fusion-op-1086.js'; // TASK 1086
 import { CARD_TYPE_JS } from './card-type.js'; // TASK 1105: the card's title names the type (no cut type row)
+import { pickBitLive } from '../bits-1111.js'; // TASK 1111: a bit of My bits picked in the card
 
 const fixture = (name) => fs.readFileSync(new URL(`../fixtures/sa7-slope/${name}.json`, import.meta.url), 'utf8');
 
@@ -132,9 +133,10 @@ export async function openPocketPage({ tag, phone = false, fusion = false, evide
     const look = () => evalJs(`({ paths: document.querySelectorAll('#prepare-toolpath-group .sk-clear-path').length, cleanup: document.querySelectorAll('#prepare-toolpath-group .sk-clear-cleanup').length,
       leftover: document.querySelectorAll('#prepare-cut-group .sk-leftover').length, band: document.querySelectorAll('#prepare-cut-group .sk-band').length,
       d: [...document.querySelectorAll('#prepare-toolpath-group .sk-clear-path')].map((p) => p.getAttribute('d').length).reduce((a, b) => a + b, 0) })`);
-    const pickType = (id) => stepLive(raw, () => typeLive(raw, id)); // TASK S3: the toolbar's new operation (TASK 1105: an open one is deleted first: no type change)
+    const pickType = (id, o) => stepLive(raw, () => typeLive(raw, id, o)); // (TASK 1111: `o` = typeLive's { bit }) // TASK S3: the toolbar's new operation (TASK 1105: an open one is deleted first: no type change)
     const typeFieldRaw = async (cls, v) => { await evalJs(`(() => { const i = document.querySelector('${cls}'); i.value = '${v}'; i.dispatchEvent(new Event('change')); })()`); await sleep(200); };
     const typeField = (cls, v) => stepLive(raw, () => typeFieldRaw(cls, v)); // TASK S2: its own step
+    const pickBit = (id) => stepLive(raw, () => pickBitLive(raw, id)); // TASK 1111: a bit of My bits picked in the Tool menu (no typed diameter)
     const openClearing = async () => { await clickEl('#prepare-panel .cut-clear-trigger'); await waitFor(`!document.querySelector('.cut-clear-pop').hidden`, 'the Clearing popover'); };
     const pickClearing = async (id) => { await openClearing(); await clickEl(`.cut-clear-opt[data-clearing="${id}"]`); await waitFor(`document.querySelector('.cut-clear-pop').hidden`, 'the popover closes'); await sleep(300); };
     const rec = (x, y) => evalJs(`Promise.all([import('/packages/core/loop-finder.js'), import('/packages/core/loop-geometry.js'), import('/tests/helpers/plan-v2.js')]).then(([L, G, C]) => {
@@ -202,7 +204,7 @@ export async function openPocketPage({ tag, phone = false, fusion = false, evide
       else await waitFor(`!!document.querySelector('.sk-header-tab[data-tab="design"]')`, 'shaper app ready');
       await setUnit(phone ? 'in' : 'mm');
     }
-    return { phone, EVIDENCE_DIR, send, evalJs, waitFor, close, shot, shotWorld, press, clickEl, clickElRaw, clickWorld, clickWorldRaw, openMode, setUnit, draw, card, look, pickType, typeField,
+    return { phone, EVIDENCE_DIR, send, evalJs, waitFor, close, shot, shotWorld, press, clickEl, clickElRaw, clickWorld, clickWorldRaw, openMode, setUnit, draw, card, look, pickType, typeField, pickBit,
       openClearing, pickClearing, rec, download, fileElements, export2d, preview2dElements, setLoop, markers, dlDir };
   } catch (e) { await close(); throw e; }
 }
@@ -210,7 +212,7 @@ export async function openPocketPage({ tag, phone = false, fusion = false, evide
 /** The drawing (a 120 x 70 rectangle, an L, a pocket with an island) and the rectangle as a Pocket (depth, bit 6 mm / 1/4 in): Freehand, no clearing rows,
  *  no Depth per pass row. */
 export async function setupPockets(t, label) {
-  const { phone, evalJs, waitFor, openMode, draw, clickEl, clickWorld, pickType, typeField, card } = t;
+  const { phone, evalJs, waitFor, openMode, draw, clickEl, clickWorld, pickType, typeField, pickBit, card } = t;
     const D = phone ? 'phone' : 'desktop';
     const inch = await evalJs(`import('/packages/core/settings-manager.js').then((m) => m.docUnit() === 'in')`);
     const bitWords = inch ? '0.25 in' : '6 mm';
@@ -225,7 +227,7 @@ export async function setupPockets(t, label) {
     await pickRect();
     await pickType('pocket');
     await typeField('.cut-depth', inch ? '0.25' : '6');
-    await typeField('.cut-bit', inch ? '0.25' : '6');
+    await pickBit(inch ? 'em-1-4in' : 'em-6mm'); // TASK 1111: the bit of My bits (it was typed)
     const c0 = await card();
     assert.deepStrictEqual([c0.type, c0.clearing, c0.rows, c0.note], ['Pocket', 'Freehand', [], []], label + ': Pocket, Clearing Freehand, no clearing rows, no note');
     assert.strictEqual(await evalJs(`!!document.querySelector('.cut-pass-depth, .cut-row[data-row="passDepth"]')`), false, label + ': no Depth per pass row (TASK 750)');
@@ -235,7 +237,7 @@ export async function setupPockets(t, label) {
 /** TASKS 745 / 749 / 750, the card: the dropdown (4 choices, no Loop entry), Spiral with Loop off (its rows, the note, one open line), the stepover + (the
  *  line redraws), the Raster row. */
 export async function cardPhase(t, label) {
-  const { phone, evalJs, shot, clickEl, card, look, rec, openClearing, pickClearing, markers } = t;
+  const { phone, evalJs, shot, clickEl, card, look, rec, openClearing, pickClearing, markers, pickBit } = t;
   const { D, inch } = await setupPockets(t, label);
       await openClearing();
     const opts = await evalJs(`[...document.querySelectorAll('.cut-clear-opt')].map((o) => [o.dataset.clearing, o.querySelector('.cut-clear-name').textContent, !!o.querySelector('svg.cut-ic path, svg.cut-ic rect'), o.disabled])`);
@@ -271,7 +273,7 @@ export async function cardPhase(t, label) {
     const c2 = await card(), l2 = await look();
     assert.strictEqual(c2.stepover, '45', label + ': stepover + -> 45 %');
     assert.ok(l2.paths === 1 && l2.d < lA.d && c2.note[0] !== c1.note[0], label + `: the line redraws with fewer turns (${lA.d} -> ${l2.d} chars), the note follows: ${c2.note[0]}`);
-    await clickEl('#prepare-panel .cut-row[data-param="toolDia"] .cut-preset[data-value="6.35"]');
+    await pickBit('em-1-4in'); // TASK 1111: the 1/4 in end mill of My bits (no diameter presets)
     await sleep(300);
     // Raster: its angle row
     await pickClearing('raster');
@@ -283,16 +285,16 @@ export async function cardPhase(t, label) {
 /** The three pockets as the lists and the export check them: the rectangle as cardPhase leaves it (Spiral, Loop off, stepover 45 %, the 1/4 in bit), the L
  *  (Spiral, Loop on), the island pocket (Morphed spiral greyed with its reason, Spiral with the remembered Loop); `shots`: their screenshots. */
 async function threePockets(t, label, shots) {
-  const { evalJs, shotWorld, clickEl, clickWorld, pickType, typeField, card, look, openClearing, pickClearing, setLoop, markers } = t;
+  const { evalJs, shotWorld, clickEl, clickWorld, pickType, typeField, pickBit, card, look, openClearing, pickClearing, setLoop, markers } = t;
   const { D, inch } = await setupPockets(t, label);
     await pickClearing('linked');
     await clickEl('.cut-row[data-row="stepover"] .cut-step[data-d="1"]');
     await sleep(300);
     assert.strictEqual((await card()).stepover, '45', label + ': the rectangle: stepover 45 % (as cardPhase leaves it)');
-    await clickEl('#prepare-panel .cut-row[data-param="toolDia"] .cut-preset[data-value="6.35"]');
+    await pickBit('em-1-4in'); // TASK 1111: the 1/4 in end mill of My bits (no diameter presets)
     await sleep(300);
     // the L pocket: Spiral, Loop on (one closed line); the island pocket: the Morphed spiral greyed with its reason, Spiral, Loop on (several loops)
-    const quarter = () => clickEl('#prepare-panel .cut-row[data-param="toolDia"] .cut-preset[data-value="6.35"]'); // the 1/4 in preset (as the rectangle's now)
+    const quarter = () => pickBit('em-1-4in'); // the 1/4 in bit (as the rectangle's now; TASK 1111: of My bits)
     await clickWorld(150, 90);
     await pickType('pocket'); await typeField('.cut-depth', inch ? '0.25' : '6'); await quarter();
     await pickClearing('linked');

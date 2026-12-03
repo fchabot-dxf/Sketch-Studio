@@ -57,7 +57,7 @@ try {
   assert.ok(/<path[^>]*sk-hl-select/.test(sel), '10: a selected open bezier draws its select highlight: ' + sel.slice(0, 120));
   // TASK S2 (docs/OPERATIONS-MODEL.md 9.1): the quick flow makes a NEW On line operation of the selection, OPEN; its Depth typed; OK. TASK S3: the quick flow is the
   // operations toolbar's On line button (the card's type menu only changes an open operation)
-  await evalJs(`(() => { document.getElementById('op-type-online').click();
+  await evalJs(`(() => { document.getElementById('op-type-online').click(); window.__prepareView.setOpField('bitId', 'test-bit'); /* TASK 1111: its bit (tests/bits-1111.js PICKED) */
     const d = document.querySelector('#prepare-panel .cut-depth'); d.value = '5'; d.dispatchEvent(new Event('change', { bubbles: true })); document.querySelector('#prepare-panel .cut-ok').click(); })()`);
   await sleep(250);
   const tp = await html('prepare-toolpath-group');

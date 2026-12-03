@@ -21,6 +21,7 @@ import { describeOperations } from '../apps/shaper/src/operations.js';
 import { storeOps } from '../apps/shaper/src/operations-store.js';
 import { captureShaperDoc, applyShaperDoc } from '../apps/shaper/src/shaper-doc.js';
 import { shaperSvgOf, exportFileOf, exportTickLine, bitCentrePaths } from '../apps/shaper/src/export-payload.js';
+import { pickOpen } from './bits-1111.js'; // TASK 1111: a new operation picks a bit (its subject is not the bit)
 
 let checks = 0;
 const eq = (a, b, m) => { assert.deepEqual(a, b, m); checks++; };
@@ -45,7 +46,7 @@ try {
   app.modes.showMode('prepare');
   let pv = app.prepare.view();
   // TASK S2: the shape picked, its type (a NEW operation, open), its fields set in it, OK
-  const edit = (k, o) => { app.prepare.ok(); pv.setSelection([target(K[k])]); for (const [f, v] of Object.entries(o)) (f === 'cutType' ? app.prepare.addOperation(v) : pv.setOpField(f, v)); app.prepare.ok(); }; // TASK S3: a type = the operations toolbar's button (addOperation; TASK 1105: no type change of an open operation)
+  const edit = (k, o) => { app.prepare.ok(); pv.setSelection([target(K[k])]); for (const [f, v] of Object.entries(o)) (f === 'cutType' ? (app.prepare.addOperation(v), pickOpen(app)) : pv.setOpField(f, v)); app.prepare.ok(); }; // TASK S3: a type = the operations toolbar's button (addOperation; TASK 1105: no type change of an open operation)
   edit('S', { cutType: 'stock' });
   edit('Q', { cutType: 'pocket', toolDia: 6.35, cutDepth: 6 });
   edit('H', { cutType: 'interior', toolDia: 6.35, cutDepth: 19 });

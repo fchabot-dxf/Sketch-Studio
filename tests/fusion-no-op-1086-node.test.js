@@ -32,6 +32,7 @@ import { drawingExtent } from '#core/geometry-bounds.js';
 import { addOnRelief } from './relief-op-1078.js';
 import { rect } from '#core/tool-ops.js';
 import * as M from './helpers/stl-mesh.js';
+import { pickOpen } from './bits-1111.js'; // TASK 1111: a new operation picks a bit (the test's subject is not the bit)
 
 let checks = 0;
 const eq = (a, b, m) => { assert.deepEqual(a, b, m); checks++; };
@@ -85,7 +86,7 @@ try {
     app.prepare.ok();
     const i = key.indexOf(':');
     pv().setSelection([{ kind: key.slice(0, i), id: key.slice(i + 1) }]);
-    app.prepare.addOperation(type);
+    app.prepare.addOperation(type); pickOpen(app); // TASK 1111: its bit
     for (const [f, v] of Object.entries(fields)) pv().setOpField(f, v);
     app.prepare.ok();
     return storeOps().filter((op) => op.type === type && op.geometry.some((r) => r.key === key)).pop();

@@ -26,6 +26,7 @@ import { captureShaperDoc, applyShaperDoc } from '../apps/shaper/src/shaper-doc.
 import { importFusionSelection } from '../apps/shaper/src/fusion-import.js';
 import { cardTypeOf } from './helpers/card-type.js'; // TASK 1105: the card's title names the type (no cut type row)
 import { remakeAs, rowMenuAction } from './helpers/prepare-open.js'; // TASK 1105 / 1106
+import { pickBit } from './bits-1111.js'; // TASK 1111: a bit of My bits picked in the card
 
 let checks = 0;
 const eq = (a, b, m) => { assert.deepEqual(a, b, m); checks++; };
@@ -225,7 +226,7 @@ try {
   reorderOps(storeOps().map((o) => o.id).reverse());
   const place = storeOps().findIndex((o) => o.id === contourId);
   rowAct(contourId, 'ops-edit');
-  tab('tool'); pressEl('.cut-row[data-param="toolDia"] .cut-preset[data-value="6.35"]'); pressEl('.cut-ok');
+  tab('tool'); pickBit(app, 'em-1-4in'); pressEl('.cut-ok'); // TASK 1111: the 1/4 in end mill of My bits (no diameter presets on the card)
   eq([storeOps().findIndex((o) => o.id === contourId), storeOps()[place].settings.toolDia], [place, 6.35], '11: an edited operation keeps its place (the user\'s list order)');
 
   // 12. a Fusion import while an operation is open

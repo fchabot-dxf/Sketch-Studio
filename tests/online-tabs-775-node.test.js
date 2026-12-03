@@ -33,6 +33,7 @@ import { shaperSvgOf } from '../apps/shaper/src/export-payload.js';
 import { describeOperations } from '../apps/shaper/src/operations.js';
 import { V2_PLAN, storedRecords } from './helpers/plan-v2.js'; // TASK S1: the test's v2 document of the plan, loaded through applyShaperDoc
 import { clickOpen, editStep, remakeAs } from './helpers/prepare-open.js'; // TASK S2: an operation is opened to edit it
+import { useTestBits, pickBit } from './bits-1111.js'; // TASK 1111
 
 let checks = 0;
 const eq = (a, b, m) => { assert.deepStrictEqual(a, b, m); checks++; };
@@ -194,6 +195,7 @@ const XY = (a) => a.map(([x, y]) => ({ x, y }));
 }
 
 // ── 6. the app ──
+useTestBits(); // TASK 1111: My bits + the 6 mm end mill the card picks
 SettingsManager.set('DOC_UNIT', 'mm');
 SettingsManager.set('LENGTH_PRECISION', null);
 const drawInto = (app, src) => {
@@ -273,7 +275,7 @@ let saved = null;
     eq(h.note(), ['On line: tabs refused: tabs need a closed outline: this is an open line; cut without them'], 'tabs on an open line: refused, the reason');
     h.preset('holdPart', 'off');
     // a programmed pocket with Loop on: a start mark target (TASK 778)
-    h.clickAt(10, 90); h.pick('pocket'); h.typed('.cut-depth', '6'); h.typed('.cut-bit', '6');
+    h.clickAt(10, 90); h.pick('pocket'); h.typed('.cut-depth', '6'); editStep(app, () => pickBit(app, 'em-6mm')); // TASK 1111: the 6 mm end mill of My bits
     const kP = keyAt(st, 10, 90);
     h.clearing('linked');
     h.toggleLoop();

@@ -150,6 +150,7 @@ export async function noCustomPhase(phone) {
     if (phone) {
       const one = await evalJs(`(() => { const l = document.querySelector('#prepare-panel .cut-bit-line'), s = getComputedStyle(l); return { nowrap: s.whiteSpace, ellipsis: s.textOverflow, lines: Math.round(l.getBoundingClientRect().height / parseFloat(s.lineHeight || '15')) }; })()`);
       assert.strictEqual(`${one.nowrap} ${one.ellipsis}`, 'nowrap ellipsis', `a phone: one line, ellipsised: ${JSON.stringify(one)}`);
+      assert.strictEqual(await evalJs(`document.querySelector('#prepare-panel .cut-bit-line').title`), 'Tapered end mill · tip 1 mm · 5° per side · shank 6 mm', 'its whole text in its title');
     }
     await pickBit('bn-finisher', 'My finisher');
     const c1 = await card();

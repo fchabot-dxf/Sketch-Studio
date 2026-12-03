@@ -21,6 +21,7 @@ import { findConnectedChain } from '#core/loop-finder.js';
 import { planEntries } from '../apps/shaper/src/cut-plan.js';
 import { shaperSvgOf, shaperPreviewOf } from '../apps/shaper/src/export-payload.js';
 import { buildSVG, buildDXF } from '../apps/sketchstudio/ui/export-manager.js';
+import { pickAllOps } from './bits-1111.js'; // TASK 1111: an imported Shaper SVG's operations have no bit (they ask): the user picks one for each
 
 SettingsManager.set('GRID_MAGNETISM', 0.001, { persist: 'none' });
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -79,7 +80,7 @@ let letterEdge;
 try {
   const st = shaper.state;
   const sk0 = st.sketches.length, g0 = st.groups.length;
-  await quiet(shaper.importFile)(SVG, 'letters.svg');
+  await quiet(shaper.importFile)(SVG, 'letters.svg'); pickAllOps(); // TASK 1111: a tool picked for each imported operation
   const imported = st.shapes.filter((s) => s.sketchId === st.activeSketchId);
   const G = groupsByName(st);
   const file = G.letters;

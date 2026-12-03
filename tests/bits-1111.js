@@ -2,7 +2,8 @@
 // break, ask to change bit"): an operation's bit is a bit of My bits, picked in its card's Tool menu; an operation without one makes no toolpath. A test that used the
 // card's Custom bit (a typed diameter) or a stored record without a bit now does what a user does: its sizes are bits of My bits (the five inch end mills, plus the
 // metric ones below), picked in the card (pickBit), and a stored record carries the copy of one (bitFields: tool-table.js recordFieldsOf).
-import { DEFAULT_BITS, saveBits, recordFieldsOf } from '../apps/shaper/src/tool-table.js';
+import { DEFAULT_BITS, saveBits, recordFieldsOf, missingBit } from '../apps/shaper/src/tool-table.js';
+import { storeOps, setOpSettings } from '../apps/shaper/src/operations-store.js';
 
 /** The metric end mills the tests' typed diameters were (mm). */
 export const MM_BITS = Object.freeze([
@@ -30,3 +31,29 @@ export function pickBit(app, id) {
 /** A stored record's bit when the test's subject is not the bit (a geometry test writing its records): it PICKED a bit (its bitId), its sizes are the record's own
  *  (toolDia, cutterShape: its copy; the bit is not in My bits, TASK 1085's "gone": it cuts with its copy). Without it a record of a cut type makes no toolpath. */
 export const PICKED = Object.freeze({ bitId: 'test-bit' });
+
+/** A stored VERSION 2 Shaper sidecar (a corpus case, a test's v2 plan: written before My bits, its records never had a bit) whose records stand for operations of
+ *  today: each record of a type that is cut gets PICKED (in place; a record that has a bit keeps it). Returns the sidecar. */
+export function pickedSidecar(sidecar) {
+  for (const e of (sidecar && sidecar.cutPlan) || []) if (e && e[1] && e[1].cutType && !NOT_CUT.has(e[1].cutType) && !e[1].bitId) Object.assign(e[1], PICKED);
+  return sidecar;
+}
+const NOT_CUT = new Set(['guide', 'stock']);
+
+/** Every stored operation without a bit (an imported Shaper SVG's: its records carry their cut type and size, no bit of My bits) PICKS one: PICKED (its sizes kept),
+ *  as the user picks a tool for each operation that asks. Returns how many. */
+export function pickAllOps() {
+  let n = 0;
+  for (const op of storeOps()) if (missingBit({ cutType: op.type, ...op.settings })) { setOpSettings(op, { ...op.settings, ...PICKED }); n++; }
+  return n;
+}
+
+/** The OPEN operation (the node page `app`'s, tests/helpers/node-app.js) picks PICKED when it has no bit (a new one: the toolbar's button), in its card's session
+ *  (the operation's paths are generated on its OK, as ever). `{ reopen: true }`: then OK and the operation opened again, so its card shows what the bit makes (the
+ *  notes) at once, as a pick in the Tool menu does. */
+export function pickOpen(app, { reopen = false } = {}) {
+  const pv = app.prepare.view(), op = pv && pv.activeOp();
+  if (!op) return;
+  if (missingBit({ cutType: op.type, ...op.settings })) pv.setOpField('bitId', PICKED.bitId);
+  if (reopen) { app.prepare.ok(); app.prepare.edit(op.id); }
+}

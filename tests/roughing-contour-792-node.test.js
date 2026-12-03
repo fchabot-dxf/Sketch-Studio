@@ -307,7 +307,7 @@ const TAN10 = Math.tan((10 * Math.PI) / 180);
     ok(E.filter((e) => e.type === 'inside').every((e) => e.dia === '3.175 mm'), 'with the Contour\'s bit');
     // the Contour operation's own card (TASK S2: its own Depth; its Wall side greyed: the slope says the side)
     h.openContour(pk2);
-    eq([cardTypeOf(app.document), h.rows()], ['Contour', ['cutDepth', 'topDepth', 'floorAllowance', 'walls', 'stepDepth', 'splitFiles', 'cutOffset', 'bit', 'toolDia', 'cutterShape'] /* TASK 842: the Bit row; TASK 888: Split into files; TASK 1075: the Offset */], 'Edit contour: the Contour card (TASK 810: its Heights, its Walls, then its step, bit, cutter shape)');
+    eq([cardTypeOf(app.document), h.rows()], ['Contour', ['cutDepth', 'topDepth', 'floorAllowance', 'walls', 'stepDepth', 'splitFiles', 'cutOffset', 'bit'] /* TASK 1111: no Custom diameter / shape rows */ /* TASK 842: the Bit row; TASK 888: Split into files; TASK 1075: the Offset */], 'Edit contour: the Contour card (TASK 810: its Heights, its Walls, then its step, bit, cutter shape)');
     eq(h.menu(), ['contour', 'exterior', 'guide', 'interior', 'online', 'pocket', 'roughing', 'stock'], 'every type is still offered (TASK 1105: on the operations toolbar: a type is never changed, a new operation is made)');
     h.setField('.cut-step-depth', '1');
     eq([V2_PLAN.get(ck).stepDepth, planEntries().filter((e) => e.planKey === ck).length], [1, 1], 'its step is its own (1 mm)');
@@ -324,7 +324,7 @@ const TAN10 = Math.tan((10 * Math.PI) / 180);
     h.pick('roughing');
     h.setField('.cut-bit', '6.35'); // TASK 1105: a NEW Roughing (its Pocket deleted: no type change) starts with the default bit: the user sets the Pocket's 1/4 in one again
     eq([V2_PLAN.get(pk2).cutType, V2_PLAN.get(pk2).finishAllowance], ['roughing', 0], 'Roughing on a part that has a Contour: allowance 0, its own default (the Contour sets nothing)');
-    eq(h.rows(), ['cutDepth', 'topDepth', 'floorAllowance', 'finishAllowance', 'adaptiveSteps', 'stepDepth', 'splitFiles', 'cutOffset', 'bit', 'toolDia', 'cutterShape'] /* TASK 842: the Bit row; TASK 888: Split into files */, 'the Roughing card: depth, TASK 810 its Heights (Top, Bottom, Floor allowance), allowance, Contour, adaptive, step, offset, bit, shape');
+    eq(h.rows(), ['cutDepth', 'topDepth', 'floorAllowance', 'finishAllowance', 'adaptiveSteps', 'stepDepth', 'splitFiles', 'cutOffset', 'bit'] /* TASK 1111: no Custom diameter / shape rows */ /* TASK 842: the Bit row; TASK 888: Split into files */, 'the Roughing card: depth, TASK 810 its Heights (Top, Bottom, Floor allowance), allowance, Contour, adaptive, step, offset, bit, shape');
     h.setField('.cut-finish-allowance', '0.5');
     h.contour(false);
     eq([contourOf(pk2), V2_PLAN.get(pk2).finishAllowance], [null, 0.5], 'the Contour removed: the allowance stays 0.5 (TASK S2)');

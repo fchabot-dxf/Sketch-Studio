@@ -22,6 +22,7 @@ import { planEntries, planReliefItems, keyOf, holdNoteItems, holdSummary, loopsW
 import { exportEncoding } from '../apps/shaper/src/shaper.js';
 import { V2_PLAN, storedRecords } from './helpers/plan-v2.js'; // TASK S1: the test's v2 document of the plan, loaded through applyShaperDoc
 import { clickOpen, editStep, remakeAs } from './helpers/prepare-open.js'; // TASK S2: an operation is opened to edit it
+import { PICKED } from './bits-1111.js'; // TASK 1111: a record of a cut type picked a bit (else it makes no toolpath)
 
 let checks = 0;
 const eq = (a, b, m) => { assert.deepStrictEqual(a, b, m); checks++; };
@@ -42,7 +43,7 @@ const circleState = () => ({ joints: new Map([['o', { x: 50, y: 50 }]]), shapes:
 const loopOf = (st, edge) => findLoops(st).find((l) => l.edges.includes(edge));
 const polysOf = (st) => { const by = new Map(st.shapes.map((s) => [s.id, s])); const lp = {}; for (const l of findLoops(st)) lp[l.id] = loopPolygon(l, st, by); return lp; };
 const exportOf = (st, entries, options = {}) => exportShaperSVG({ state: st, entries, encoding: exportEncoding(), docUnit: 'mm', options, loopPolys: polysOf(st) });
-const TABS = { cutType: 'exterior', cutDepth: 18, cutOffset: 0, toolDia: BIT, holdPart: 'tabs', tabCount: 'auto', tabWidth: 10, holdThickness: 2 };
+const TABS = { cutType: 'exterior', cutDepth: 18, cutOffset: 0, toolDia: BIT, ...PICKED, holdPart: 'tabs', tabCount: 'auto', tabWidth: 10, holdThickness: 2 };
 const cutsOf = (st, edge, rec) => { const loops = findLoops(st); return deriveCuts({ kind: 'loop', id: loopOf(st, edge).id }, rec, st, loops, polysOf(st), new Set()); };
 
 // the export's elements (a <g> hoists the shared attributes; its children inherit them)

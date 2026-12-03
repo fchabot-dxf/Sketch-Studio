@@ -40,6 +40,7 @@ import { exportEncoding } from '../apps/shaper/src/shaper.js';
 import { open, createProfile, createNamedDesign } from './helpers/node-app.js';
 import { V2_PLAN } from './helpers/plan-v2.js'; // TASK S1: the test's v2 document of the plan, loaded through applyShaperDoc
 import { pageBefore879 } from './helpers/page-879.js'; // TASK 879
+import { PICKED } from './bits-1111.js'; // TASK 1111: a stored record of a cut type picked a bit (else it makes no toolpath)
 
 let checks = 0;
 const eq = (a, b, m) => { assert.deepStrictEqual(a, b, m); checks++; };
@@ -142,6 +143,9 @@ if (WRITE) {
     // TASK 1043 (BUG-402): the SketchStudio DXF (studioDxf) writes each closed outline as ONE closed LWPOLYLINE and each open chain as one LWPOLYLINE now (read
     // from the same decomposition as the SVG; tests/dxf-loops-1043-node.test.js guards it): that facet changed on purpose too
     const mine = { ...digest[name], studioSvg: null, studioDxf: null }, was = { ...d, studioSvg: null, studioDxf: null };
+    // TASK 1111: an operation without a bit makes no toolpath: the Fusion selection's operations (tests/fusion-op-1086.js) PICK one (their records hold its bitId), so
+    // the hash of the records (plan) and the 3D items' signatures (relief) changed on purpose; the download and every other facet are as they were
+    if (name.startsWith('fusion/')) { eq({ ...mine, plan: null, relief: null }, { ...was, plan: null, relief: null }, `${name}: every facet but its records' (TASK 1111: a bit picked) bit-identical, the download too`); n++; continue; }
     if (name === 'report/midpoint-move.json') { ok(digest[name].shaperTabs !== d.shaperTabs, `${name}: its refused tabs are placed now (TASK 822)`); eq({ ...mine, shaperTabs: null }, { ...was, shaperTabs: null }, `${name}: every other facet bit-identical`); n++; continue; }
     eq(mine, was, `${name}: no bezier -> every facet but the SketchStudio SVG (TASK 1040) and DXF (TASK 1043) bit-identical to origin/main 97a5dba (TASK 786: its downloads to the 786 exporter)`);
     n++;
@@ -279,9 +283,9 @@ const parseD = (d) => [...d.matchAll(/([MLCAZ])([^MLCAZ]*)/g)].map((m) => ({ c: 
 // ── 4. EXISTING CUT PLANS (the advisor's ruling on the 761 STOP) ──
 const docOf = (joints, shapes, shaper) => ({ version: 2, geometry: { joints: [['j_origin', { x: 0, y: 0, fixed: true, sketchId: 'sketch-1' }], ...Object.entries(joints).map(([k, [x, y]]) => [k, { x, y, fixed: false, sketchId: 'sketch-1' }])],
   shapes: shapes.map((x) => ({ ...x, sketchId: 'sketch-1' })), constraints: [], sketches: [{ id: 'sketch-1', name: 'Sketch 1', visible: true }], activeSketchId: 'sketch-1' }, hosts: { shaper: shaper } });
-const online = { cutType: 'online', cutDepth: 3, cutOffset: 0, toolDia: 3.175, cutterShape: 'endmill', cutterAngle: 90 };
-const pocketRec = { cutType: 'pocket', cutDepth: 5, cutOffset: 0, toolDia: 3.175, cutterShape: 'endmill', cutterAngle: 90 };
-const outsideRec = { cutType: 'exterior', cutDepth: 12, cutOffset: 0, toolDia: 3.175, cutterShape: 'endmill', cutterAngle: 90 };
+const online = { cutType: 'online', cutDepth: 3, cutOffset: 0, toolDia: 3.175, cutterShape: 'endmill', cutterAngle: 90, ...PICKED }; // TASK 1111: it picked a bit
+const pocketRec = { cutType: 'pocket', cutDepth: 5, cutOffset: 0, toolDia: 3.175, cutterShape: 'endmill', cutterAngle: 90, ...PICKED }; // TASK 1111: it picked a bit
+const outsideRec = { cutType: 'exterior', cutDepth: 12, cutOffset: 0, toolDia: 3.175, cutterShape: 'endmill', cutterAngle: 90, ...PICKED }; // TASK 1111: it picked a bit
 const noticeOf = (app) => { const el = app.document.getElementById('prepare-notice'); return el && !el.hidden ? el.textContent : null; };
 const profile = await createProfile();
 { // (a) an On line record on the closed bezier outline (a chain when it was saved) + a pocket elsewhere; the stored order puts the pocket first

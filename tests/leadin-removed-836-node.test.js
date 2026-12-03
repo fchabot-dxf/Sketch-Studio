@@ -19,6 +19,7 @@ import { captureShaperDoc, applyShaperDoc } from '../apps/shaper/src/shaper-doc.
 import { describeOperations, opKeyOf } from '../apps/shaper/src/operations.js';
 import { storeOps } from '../apps/shaper/src/operations-store.js';
 import { PARAM_HINTS } from '../apps/shaper/src/param-hints.js';
+import { pickedSidecar } from './bits-1111.js'; // TASK 1111
 
 let checks = 0;
 const eq = (a, b, m) => { assert.deepStrictEqual(a, b, m); checks++; };
@@ -36,7 +37,7 @@ const rect = (x, y, w, h) => [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
 const ONLINE = { cutType: 'online', cutDepth: 3.175, cutOffset: 0, toolDia: 3.175, cutterShape: 'endmill', cutterAngle: 90 };
 const POCKET = { cutType: 'pocket', cutDepth: 6, cutOffset: 0, toolDia: 6, cutterShape: 'endmill', cutterAngle: 90, clearing: 'linked', loop: true, stepover: 40, finishAllowance: 0.5 };
 const LEAD_FIELDS = /"leadIn/;
-const v2 = (cutPlan, opOrder = []) => ({ version: 2, cutPlan, opOrder, stock: { thickness: 19.05, width: null, height: null, margin: 12.7 } });
+const v2 = (cutPlan, opOrder = []) => pickedSidecar({ version: 2, cutPlan, opOrder, stock: { thickness: 19.05, width: null, height: null, margin: 12.7 } }); // TASK 1111: its records picked a bit
 const elementsOf = (svg) => [...svg.matchAll(/<path d="([^"]*)"[^>]*shaper:cutType="(\w+)"/g)].map((m) => ({ d: m[1], cutType: m[2] }));
 const noLeadInLeft = (label) => {
   const doc = JSON.stringify(captureShaperDoc());

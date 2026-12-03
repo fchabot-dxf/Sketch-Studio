@@ -17,7 +17,9 @@ function fileAsImported({ regionOf, memberOf, setOpSettings }, { fileShape }, { 
     const reg = regionOf(key);
     const type = reg && reg.source ? reg.source.cutType : null;
     if (!type || Array.isArray(reg.levels) || memberOf(key)) continue;
-    fileShape(key, { ...defaultCutRecord(), cutType: type, cutDepth: reg.source.cutDepth, ...(reg.slope ? { slope: reg.slope } : {}) }, state);
+    // TASK 1111: an operation of today picked a bit (else it makes no toolpath): the record's sizes are the import's (its copy); 'test-bit' = tests/bits-1111.js PICKED
+    // (written out here: this function also runs in a live page from its source)
+    fileShape(key, { ...defaultCutRecord(), bitId: 'test-bit', cutType: type, cutDepth: reg.source.cutDepth, ...(reg.slope ? { slope: reg.slope } : {}) }, state);
     filed.push(key);
   }
   // TASK 1089: the writer stored that depth From model when every shape's IMPORTED depth equalled it (as before 1089); it now does so only when it equals what From

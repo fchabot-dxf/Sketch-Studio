@@ -28,6 +28,7 @@ import { describeOperations } from '../apps/shaper/src/operations.js';
 import { storeOps, applyStore } from '../apps/shaper/src/operations-store.js';
 import { captureShaperDoc, applyShaperDoc } from '../apps/shaper/src/shaper-doc.js';
 import { keyOf } from '../apps/shaper/src/cut-plan.js';
+import { pickOpen } from './bits-1111.js'; // TASK 1111: a new operation picks a bit (the test's subject is not the bit)
 
 let checks = 0;
 const eq = (a, b, m) => { assert.deepEqual(a, b, m); checks++; };
@@ -75,6 +76,7 @@ try {
     app.prepare.ok();
     pv().setSelection(keys.map((k) => { const i = k.indexOf(':'); return { kind: k.slice(0, i), id: k.slice(i + 1) }; }));
     app.prepare.addOperation(type); // TASK S3: the operations toolbar's button (a NEW operation of the selection, open)
+    pickOpen(app); // TASK 1111: its bit
     for (const [f, v] of Object.entries(fields)) pv().setOpField(f, v);
     app.prepare.ok();
     return storeOps()[storeOps().length - 1].id;

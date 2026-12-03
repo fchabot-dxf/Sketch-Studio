@@ -14,6 +14,7 @@ import { describeOperations } from '../apps/shaper/src/operations.js';
 import { storeOps } from '../apps/shaper/src/operations-store.js';
 import { constraintTargets } from '../packages/ui/geometry-labels.js';
 import { exportTickLine } from '../apps/shaper/src/export-payload.js';
+import { pickOpen } from './bits-1111.js'; // TASK 1111: a new operation picks a bit (its subject is not the bit)
 
 let checks = 0;
 const eq = (a, b, m) => { assert.deepEqual(a, b, m); checks++; };
@@ -34,7 +35,7 @@ try {
   const K = Object.fromEntries(['SB', 'G1', 'G2', 'G3', 'P1', 'P2'].map((n) => [n, keyOf('loop', loops.find((l) => l.edges.includes(`${n}s0`)).id)]));
   app.modes.showMode('prepare');
   const pv = app.prepare.view();
-  const edit = (k, o) => { app.prepare.ok(); pv.setSelection([target(K[k])]); for (const [f, v] of Object.entries(o)) (f === 'cutType' ? app.prepare.addOperation(v) : pv.setOpField(f, v)); app.prepare.ok(); }; // TASK S3: a type = the operations toolbar's button (addOperation; TASK 1105: no type change of an open operation)
+  const edit = (k, o) => { app.prepare.ok(); pv.setSelection([target(K[k])]); for (const [f, v] of Object.entries(o)) (f === 'cutType' ? (app.prepare.addOperation(v), pickOpen(app)) : pv.setOpField(f, v)); app.prepare.ok(); }; // TASK S3: a type = the operations toolbar's button (addOperation; TASK 1105: no type change of an open operation)
   edit('SB', { cutType: 'stock' });
   edit('G1', { cutType: 'guide', cutDepth: 0 });
   edit('G2', { cutType: 'guide', cutDepth: 1.5, cutOffset: 1 });

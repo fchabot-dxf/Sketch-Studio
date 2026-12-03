@@ -22,6 +22,7 @@ import { removedVcarvesNotice } from '../apps/shaper/src/prepare-stage.js';
 import { SHAPER_STAGES, shaperStagesFor } from '../apps/shaper/src/modes.js';
 import { applyShaperUnitDefault } from '../apps/shaper/src/design-canvas.js';
 import { V2_PLAN, storedRecords } from './helpers/plan-v2.js'; // TASK S1: the test's v2 document of the plan, loaded through applyShaperDoc
+import { pickedSidecar } from './bits-1111.js'; // TASK 1111: a stored v2 / v1 sidecar's records picked a bit (they were written before My bits)
 
 const createSketchState = () => { const e = createEngine(null); e.init(); return sketchState(e, { x: 0, y: 0, w: 100, h: 100 }); }; // a headless sketch state (no DOM)
 let checks = 0;
@@ -50,7 +51,7 @@ const oldDoc = (withVcarves) => JSON.parse(JSON.stringify({
   version: 3,
   geometry: { joints, shapes, constraints: [], sketches: [{ id: 'sketch-1', name: 'Sketch 1', visible: true }], activeSketchId: 'sketch-1', groups: [], profiles: [], parameters: [],
     ...(withVcarves ? { vcarves: VCARVES } : {}) },
-  hosts: { shaper: { version: 1, cutPlan: [[keyOf('loop', loopB), outsideB]], stock: { thickness: 19.05, width: null, height: null, margin: 12.7 }, opOrder: [] } },
+  hosts: { shaper: { version: 1, cutPlan: pickedSidecar({ cutPlan: [[keyOf('loop', loopB), { ...outsideB }]] }).cutPlan, stock: { thickness: 19.05, width: null, height: null, margin: 12.7 }, opOrder: [] } },
 }));
 
 // ---- A. the one normaliser ------------------------------------------------------------------------------------------------------------------------------

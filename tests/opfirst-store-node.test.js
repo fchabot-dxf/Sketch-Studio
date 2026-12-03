@@ -21,6 +21,7 @@ import { captureShaperDoc, applyShaperDoc } from '../apps/shaper/src/shaper-doc.
 import { shaperSvgOf } from '../apps/shaper/src/export-payload.js';
 import { V2_PLAN } from './helpers/plan-v2.js';
 import { remakeAs } from './helpers/prepare-open.js'; // TASK 1105
+import { pickOpen } from './bits-1111.js'; // TASK 1111: a new operation picks a bit (its subject is not the bit)
 
 let checks = 0;
 const eq = (a, b, m) => { assert.deepEqual(a, b, m); checks++; };
@@ -45,7 +46,7 @@ const flows = (app, K) => {
   const pv = () => app.prepare.view();
   // TASK S3: a type = the operations toolbar's button; TASK 1105: an operation open (no type change any more): it is deleted and a new one of the type made of its shapes
   // (tests/helpers/prepare-open.js remakeAs: Cancel, its list row's X, its shapes selected again, the button)
-  const fields = (o) => { for (const [f, v] of Object.entries(o)) if (f === 'cutType') { if (app.prepare.openId()) remakeAs(app, v); else app.prepare.addOperation(v); } else pv().setOpField(f, v); };
+  const fields = (o) => { for (const [f, v] of Object.entries(o)) if (f === 'cutType') { if (app.prepare.openId()) remakeAs(app, v); else { app.prepare.addOperation(v); pickOpen(app); } } else pv().setOpField(f, v); };
   return {
     make: (keys, o) => { app.prepare.ok(); pv().setSelection(keys.map((k) => target(K[k]))); fields(o); app.prepare.ok(); },
     editOp: (k, o) => { app.prepare.ok(); app.prepare.edit(membersOf(K[k])[0].op.id); fields(o); app.prepare.ok(); },

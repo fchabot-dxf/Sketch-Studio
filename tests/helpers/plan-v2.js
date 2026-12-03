@@ -17,6 +17,7 @@ import { memberOf, regionKeys, regionOf, storeOps, planKeyOf } from '../../apps/
 import { getStock } from '../../apps/shaper/src/stock.js';
 import { captureStlDoc } from '../../apps/shaper/src/stl-source.js';
 import { getSelections } from '../../apps/shaper/src/selection-list.js';
+import { pickedSidecar } from '../bits-1111.js'; // TASK 1111: the v2 plan's records stand for operations of today: each picked a bit
 export * from '../../apps/shaper/src/cut-plan.js'; // TASK S1: a live test's page imports this module in place of cut-plan.js (V2_PLAN + the cut plan's own API)
 export { storedRecords } from './stored-records.js'; // the saved sidecar's per-shape records
 
@@ -44,7 +45,7 @@ function records() {
 }
 function load(list) {
   const stl = captureStlDoc(), selections = getSelections();
-  return applyShaperDoc({ version: 2, cutPlan: list, stock: getStock(), opOrder: ORDER, ...(stl ? { stl } : {}), ...(selections.length ? { selections } : {}) }, STATE);
+  return applyShaperDoc(pickedSidecar({ version: 2, cutPlan: list, stock: getStock(), opOrder: ORDER, ...(stl ? { stl } : {}), ...(selections.length ? { selections } : {}) }), STATE); // TASK 1111: the test's records picked a bit (tests/bits-1111.js)
 }
 
 export const V2_PLAN = {

@@ -8,6 +8,7 @@ import SettingsManager from '#core/settings-manager.js';
 import { loopsWithPolygons, planNotes, clearingNoteItems, clearingSummary, holdNoteItems, holdSummary, planOwnedLoops, OPEN_PATH_AUTOPASS_NOTE } from '../apps/shaper/src/cut-plan.js';
 import { defaultCutRecord } from '../apps/shaper/src/shaper.js';
 import { withPlan } from './helpers/plan-v2.js';
+import { PICKED } from './bits-1111.js'; // TASK 1111: a record of a cut type picked a bit (else it makes no toolpath)
 
 let checks = 0;
 const eq = (a, b, m) => { assert.deepStrictEqual(a, b, m); checks++; };
@@ -28,7 +29,7 @@ function rects(list) {
 const st = rects([[0, 0, 12, 8], [2.1, 3.4, 1.5, 1.2], [8.4, 3.5, 1.4, 1.0], [5, 1, 1.5, 1.2]]);
 const { loops, loopPolys } = loopsWithPolygons(st);
 const [plate, p1, p3, p2] = loops.sort((a, b) => Math.abs(polyArea(loopPolys[b.id])) - Math.abs(polyArea(loopPolys[a.id]))).map((l) => `loop:${l.id}`);
-const rec = (over) => ({ ...defaultCutRecord(), toolDia: BIT, ...over });
+const rec = (over) => ({ ...defaultCutRecord(), toolDia: BIT, ...PICKED, ...over }); // TASK 1111: PICKED
 const OUTSIDE = rec({ cutType: 'exterior', cutDepth: 0.75 * IN, holdPart: 'tabs', tabCount: 6, tabWidth: 0.375 * IN, holdThickness: 0.0625 * IN });
 const SPIRAL = rec({ cutType: 'pocket', cutDepth: 0.25 * IN, clearing: 'linked', stepover: 40 });
 const RASTER = rec({ cutType: 'pocket', cutDepth: 0.1 * IN, clearing: 'raster', stepover: 40 });

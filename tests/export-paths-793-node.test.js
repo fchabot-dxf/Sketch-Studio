@@ -23,6 +23,7 @@ import { exportEncoding } from '../apps/shaper/src/shaper.js';
 import { shaperPreviewOf, bitCentrePaths } from '../apps/shaper/src/export-payload.js';
 import { parseShaperSvg, previewItems } from '../apps/shaper/src/export-preview.js';
 import { V2_PLAN } from './helpers/plan-v2.js'; // TASK S1: the test's v2 document of the plan, loaded through applyShaperDoc
+import { PICKED } from './bits-1111.js'; // TASK 1111: a record of a cut type picked a bit (else it makes no toolpath)
 
 let checks = 0;
 const eq = (a, b, m) => { assert.deepStrictEqual(a, b, m); checks++; };
@@ -44,10 +45,10 @@ const area = (p) => { let a = 0; for (let i = 0, j = p.length - 1; i < p.length;
 const polysOf = (st) => { const by = new Map(st.shapes.map((s) => [s.id, s])); const lp = {}; for (const l of findLoops(st)) lp[l.id] = loopPolygon(l, st, by); return lp; };
 const loopsBySize = (st) => { const lp = polysOf(st); return findLoops(st).sort((a, b) => Math.abs(area(lp[b.id])) - Math.abs(area(lp[a.id]))); };
 const tgt = (l) => ({ kind: 'loop', id: l.id });
-const POCKET = (more = {}) => ({ cutType: 'pocket', cutDepth: 6, cutOffset: 0, toolDia: BIT, cutterShape: 'endmill', stepover: 40, finishAllowance: 0.5, rasterAngle: 0, ...more });
-const OUTSIDE = (more = {}) => ({ cutType: 'exterior', cutDepth: 18, cutOffset: 0, toolDia: BIT, ...more });
+const POCKET = (more = {}) => ({ cutType: 'pocket', cutDepth: 6, cutOffset: 0, toolDia: BIT, ...PICKED, cutterShape: 'endmill', stepover: 40, finishAllowance: 0.5, rasterAngle: 0, ...more });
+const OUTSIDE = (more = {}) => ({ cutType: 'exterior', cutDepth: 18, cutOffset: 0, toolDia: BIT, ...PICKED, ...more });
 const INSIDE = (more = {}) => ({ cutType: 'interior', cutDepth: 18, cutOffset: 0, toolDia: BIT, ...more });
-const ONLINE = (more = {}) => ({ cutType: 'online', cutDepth: 3, cutOffset: 0, toolDia: BIT, ...more });
+const ONLINE = (more = {}) => ({ cutType: 'online', cutDepth: 3, cutOffset: 0, toolDia: BIT, ...PICKED, ...more });
 const GUIDE = { cutType: 'guide', cutDepth: 0, cutOffset: 0, toolDia: BIT };
 
 // the file's elements read line by line (a <g> hoists the shared attributes): the downloaded string's own elements

@@ -13,6 +13,7 @@ import { exportFileOf } from '../../apps/shaper/src/export-payload.js';
 import { exportEncoding } from '../../apps/shaper/src/shaper.js';
 import { applyShaperDoc } from '../../apps/shaper/src/shaper-doc.js';
 import { planEntries } from '../../apps/shaper/src/cut-plan.js';
+import { pickedSidecar } from '../bits-1111.js'; // TASK 1111: a v2 corpus case's records picked a bit (they were written before My bits)
 
 /** Row 2 over the corpus cases i with i % parts === part; returns how many cases it checked (it throws on the first that fails). */
 export function keepOracle(part, parts) {
@@ -23,7 +24,7 @@ export function keepOracle(part, parts) {
   const pool = JSON.parse(zlib.gunzipSync(fs.readFileSync(new URL('pool.json.gz', DIR))));
   const expand = (c) => { // as tests/helpers/opfirst-corpus.js expands a case
     const sidecar = JSON.parse(JSON.stringify(c.sidecar));
-    for (const e of sidecar.cutPlan || []) if (e && e[1] && e[1].levels && e[1].levels.$levels) e[1].levels = pool.levels[e[1].levels.$levels];
+    for (const e of sidecar.cutPlan || []) if (e && e[1] && e[1].levels && e[1].levels.$levels) e[1].levels = pool.levels[e[1].levels.$levels]; pickedSidecar(sidecar); // TASK 1111: its records picked a bit (else no toolpath)
     if (sidecar.stl && sidecar.stl.$stl) sidecar.stl = pool.stl[sidecar.stl.$stl];
     return { geometry: pool.geometry[c.geometry], sidecar, settings: c.settings };
   };

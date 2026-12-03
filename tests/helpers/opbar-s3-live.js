@@ -98,7 +98,12 @@ export async function opbarPhase(part) {
     const layout = () => evalJs(`import('/packages/core/settings-manager.js').then((m) => JSON.stringify(m.default.get('RIBBON_LAYOUT') || null))`);
     // THE 805 PROBE: what lies outside the cut card (the canvas, the toolbar, the Operations list's header, Undo, the header)
     const outside = () => evalJs(`(() => { const out = {}; for (const sel of ['#prepare-canvas', '#prepare-ribbon-frame', '#prepare-ops .ops-head', '#btn-undo', '.sk-header']) { const e = document.querySelector(sel); if (!e) continue; const b = e.getBoundingClientRect(); out[sel] = [b.left, b.top, b.width, b.height].map((n) => Math.round(n * 100) / 100).join(','); } return out; })()`);
-    const sameOutside = async (ref, what) => assert.deepStrictEqual(await outside(), ref, `${what}: NOTHING outside the card moved (0 px)`);
+    // TASK 1106: while an operation is open the Operations list is hidden (its header's box 0,0,0,0); everything else outside the card stays where it was
+    const sameOutside = async (ref, what) => {
+      const open = await evalJs(`!!window.__prepareView && !!window.__prepareView.activeOp()`);
+      assert.strictEqual(await evalJs(`document.getElementById('prepare-ops').hidden`), open, `${what}: TASK 1106: the Operations list is ${open ? 'hidden (an operation is open)' : 'shown'}`);
+      assert.deepStrictEqual(await outside(), open ? { ...ref, '#prepare-ops .ops-head': '0,0,0,0' } : ref, `${what}: NOTHING outside the card moved (0 px)`);
+    };
     const pressType = async (id) => { // the type's bar button, or (not in the bar: a phone) its row in the Operations dropdown
       if (await evalJs(`!document.getElementById('op-type-${id}').hidden`)) { await clickEl(`#op-type-${id}`); return; }
       await clickEl('#prepare-ribbon .sk-ribbon-group[data-section="operations"] button.sk-ribbon-group-label');

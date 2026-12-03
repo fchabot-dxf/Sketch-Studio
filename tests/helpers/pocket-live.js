@@ -19,7 +19,7 @@ import path from 'node:path';
 import { launchBrowser, sleep } from './cdp-browser.js';
 import { touchGestures } from './touch-gestures.js';
 import { probe, tipProblems } from './tooltip-live.js';
-import { clickOpenLive, stepLive, typeLive, selectedLive } from './prepare-open-live.js'; // TASK S2: an operation is opened, changed, confirmed; TASK S3: a new one from the toolbar
+import { clickOpenLive, stepLive, typeLive, selectedLive, okLive } from './prepare-open-live.js'; // TASK S2: an operation is opened, changed, confirmed; TASK S3: a new one from the toolbar
 import { REVIEW_BUILT } from './review-built.js'; // TASK 880: the 3D build is waited for through lastBuild (no build line on screen)
 import { pressExportAction, openCutsCard } from './export-actions.js'; // TASK 880: the Export actions are the header's; the Cuts list a card over the view
 import { fileImportedOpsLive } from '../fusion-op-1086.js'; // TASK 1086
@@ -320,8 +320,9 @@ async function threePockets(t, label, shots) {
 export async function listsPhase(t, label) {
   const { phone, evalJs, shot, clickEl } = t;
   const { D } = await threePockets(t, label, true);
-    // the operations list
-    if (phone) await clickEl('#prepare-ops .ops-head');
+    // the operations list (TASK 1106: hidden while an operation is open: the open one's OK first, as a user now; then, on a phone, the sheet opened when folded)
+    await okLive(t);
+    if (phone && await evalJs(`document.querySelector('#prepare-ops .ops-body').hidden`)) await clickEl('#prepare-ops .ops-head');
     const ops = await evalJs(`[...document.querySelectorAll('#prepare-ops .ops-row')].map((r) => r.querySelector('.ops-name').textContent + ' | ' + r.querySelector('.ops-sub').textContent)`);
     console.log(label + ' ops: ' + JSON.stringify(ops));
     // TASK S2 (docs/OPERATIONS-MODEL.md 9.1): the quick flow makes a NEW operation each time: the rectangle, the L and the island are three operations (before S2 the

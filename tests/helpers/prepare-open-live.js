@@ -13,11 +13,21 @@ import { sleep } from './cdp-browser.js';
 
 const openId = (t) => t.evalJs(`(() => { const op = window.__prepareView && window.__prepareView.activeOp(); return op ? op.id : null; })()`); // the operation open now (null: none)
 
+// TASK 1106: a folded list (the phone's closed sheet) a helper OPENED to reach a row's Edit / Duplicate: the list is hidden while that operation is open and shows
+// again, open, when it closes; the user folds it back then (the steps before 1106 folded it right after Edit). foldBack(t) does that once the operation is closed.
+let refold = false;
+async function foldBack(t) {
+  if (!refold) return;
+  refold = false;
+  if (await t.evalJs(`!document.getElementById('prepare-ops').hidden && !document.querySelector('#prepare-ops .ops-body').hidden`)) { await t.clickEl('#prepare-ops .ops-head'); await sleep(250); }
+}
+
 export async function okLive(t) {
   if (await openId(t)) {
     await t.clickEl('#prepare-panel .cut-ok'); await sleep(200);
     await t.waitFor(`import('/apps/shaper/src/op-paths.js').then((m) => m.generatingCount() === 0)`, 'the paths of OK generated (TASK 817: in the background)', 120000);
   }
+  await foldBack(t);
 }
 
 export async function previewLive(t, what = 'the preview') {
@@ -39,6 +49,7 @@ export async function rowMenuActionLive(t, opId, item) {
     p.dispatchEvent(new KeyboardEvent('keydown', { key: 'ContextMenu', code: 'ContextMenu', bubbles: true, cancelable: true })); })()`);
   await t.waitFor(`!!document.querySelector('.sk-context-menu [data-id="${item}"]')`, `the row menu of ${opId}: ${item}`);
   await t.clickEl(`.sk-context-menu [data-id="${item}"]`);
+  if (folded && item !== 'ops-del') refold = true; // its operation opens: folded back when it closes (foldBack)
   return folded;
 }
 
@@ -69,8 +80,9 @@ export async function typeLive(t, id) {
     if (await t.evalJs(`!!document.querySelector('#prepare-ops .ops-row[data-id="${open.id}"]')`)) {
       const folded = await rowMenuActionLive(t, open.id, 'ops-del');
       await t.waitFor(`!document.querySelector('#prepare-ops .ops-row[data-id="${open.id}"]')`, `operation ${open.id} deleted`);
-      if (folded && !(await t.evalJs(`document.querySelector('#prepare-ops .ops-body').hidden`))) { await t.clickEl('#prepare-ops .ops-head'); await sleep(250); }
+      if (folded) refold = true;
     }
+    await foldBack(t);
     await t.evalJs(`window.__prepareView.setSelection(${JSON.stringify(open.keys)}.map((k) => { const i = k.indexOf(':'); return { kind: k.slice(0, i), id: k.slice(i + 1) }; }))`);
   }
   if (await t.evalJs(`(() => { const b = document.getElementById('op-type-${id}'); return !b || b.hidden; })()`)) {

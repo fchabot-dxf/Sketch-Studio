@@ -7,7 +7,7 @@ import { capturePrepare, applyPrepare, comparablePrepare } from './shaper-doc.js
 import { mountPrepareView } from './prepare-view.js'; // SP1a/c/d/e: Prepare render + loop/edge select + cut preview
 import SettingsManager, { isPrecisionKey } from '#core/settings-manager.js';
 import { createCutPanel } from './cut-panel.js';       // SP1f: the cut-settings card (cut-type control)
-import { cutPlanNotice, stockKeyOf, keyOf, typeRefusal, newOperation, setStock, changeOpType, addShapeToOp, removeShapeFromOp, duplicateOperation, deleteOperation, setShapeTabsAt, followDesign, planMemberItems, pathsSigOf, pathsInputOf, settleWaiting, orderWaiting, pathsCtx, setOpFields } from './cut-plan.js'; // TASK 810: stockKeyOf (the Boundary's Stock choice); TASK 761: the reconciliation's notice; TASK S2: the operation writers
+import { cutPlanNotice, stockKeyOf, keyOf, typeRefusal, newOperation, setStock, addShapeToOp, removeShapeFromOp, duplicateOperation, deleteOperation, setShapeTabsAt, followDesign, planMemberItems, pathsSigOf, pathsInputOf, settleWaiting, orderWaiting, pathsCtx, setOpFields } from './cut-plan.js'; // TASK 810: stockKeyOf (the Boundary's Stock choice); TASK 761: the reconciliation's notice; TASK S2: the operation writers
 import { describeOperations } from './operations.js'; // TASK 743 / S1: the stored operations, described
 import { reorderOps, setOpsOn, opById, regionOf, storeOps, CONTOUR_TYPE } from './operations-store.js'; // TASK S1: the list order is the stored operations' order; TASK 798: the ticks
 import { cutTypeById, STOCK_TYPE_ID, CUT_TYPES } from './shaper.js'; // TASK S2: a type's name; the Stock; TASK S3: the toolbar's buttons, one per type
@@ -26,7 +26,7 @@ import { loadBits, TOOL_TABLE_KEY, bitCopyState, recordFieldsOf } from './tool-t
  *   ribbonEl: TASK S3, the operations toolbar's host (its parent is the frame that places it: apps/shaper/index.html #prepare-ribbon-frame); null = no toolbar.
  *   leadGroups: TASK 841, the page's own toolbar sections put at its START, as declared ribbon sections ({ label, buttons }: the INSERT section's STL).
  *   onViewChange(view): told when the Prepare view is (re)mounted (the page's dev / test seam). (TASK 761: no `notify` any more: the cut plan's notice is the one-time Prepare notice.)
- * Returns { hostSnapshot, mount, enter, view, afterRestore, captureSession, restoreSession, cutPanel, opList, pickType (TASK S2: the card's type pick) }: hostSnapshot = state.hostSnapshot of the sketch (the cut plan in its undo snapshots);
+ * Returns { hostSnapshot, mount, enter, view, afterRestore, captureSession, restoreSession, cutPanel, opList, addOperation (TASK S3: the toolbar's button) }: hostSnapshot = state.hostSnapshot of the sketch (the cut plan in its undo snapshots);
  * mount() = (re)mount the Prepare view; enter(enteringMode) = the mode router's hook for entering Prepare (modes.js); view() = the mounted view or null;
  * afterRestore(restore) = what a document restore does with Prepare (restore = the document buffer's onRestored payload: TASK 741, its removedVcarves).
  */
@@ -167,7 +167,7 @@ export function createPrepareStage({ getController, getMode, history, panelEl, c
     session.n = st.history.length;
   }
   let rowId = null; // TASK S2 (owner turn 2719): the SELECTED (tapped) row of the list: it alone shows Edit, Duplicate, X
-  // Duplicate (the selected row's, the open card's): OK on the open operation first, then the copy is created OPEN (Cancel removes it)
+  // Duplicate (the selected row's; TASK 1105: the card has none): OK on the open operation first, then the copy is created OPEN (Cancel removes it)
   function duplicateAndOpen(opId) { commitSession(); const op = opById(opId); if (!op || !prepareView) return; beginSession(); changed(); let copy; withCarry(() => { copy = duplicateOperation(op, sketchState()); }); rowId = copy.id; openSession(copy.id); }
   // the list's Edit: open the operation (OK on another open one first); nothing when it is the open one
   function openForEdit(opId) { if (!prepareView || (session && session.opId === opId)) return; commitSession(); if (!opById(opId)) return; beginSession(); openSession(opId); }
@@ -217,22 +217,12 @@ export function createPrepareStage({ getController, getMode, history, panelEl, c
     const fresh = now.length === p.sigs.size && now.every((it) => p.sigs.get(it.id) === pathsSigOf(it.planKey, it.rec, ctx)) && sigs.every((s) => hasResult(s));
     return fresh ? 'fresh' : 'stale';
   }
-  // a type picked in the OPEN operation's card changes its type (refused with its line when one of its shapes cannot take it). TASK S3: a new operation is the
-  // toolbar's (addOperation below); the card shows only for an open operation.
-  function pickType(id) {
-    const pv = prepareView, st = sketchState();
-    const op = session && pv ? pv.activeOp() : null;
-    if (!op) return;
-    const why = typeRefusal(id, op.geometry.map((r) => r.key));
-    if (why) { say(why); refreshCutPanel(); return; }
-    sessionEdit(() => changeOpType(op, id, st)); // TASK 878: a Stock moved here shows (one Stock per document: the Stock type's hint, param-hints.js): no message
-  }
   // TASK S3 (owner turns 2944-2950; docs/OPERATIONS-MODEL.md 4.1-4.2): a button of the OPERATIONS TOOLBAR = ALWAYS a NEW operation of its type, created OPEN (S2's
   // session: OK keeps it, Cancel removes it), holding the selected shapes that can take the type (the quick flow, 4.4), or EMPTY when nothing is selected (a click on a
   // shape then puts it in). An open operation is confirmed first (OK, as any other action: S2); its shapes are the selection, so the new operation holds them. Never
   // greyed: a pick none of the selected shapes can take creates NOTHING and the one plain line says why (cut-plan.js typeRefusal: in the open card's note area, else
   // in Prepare's one-line notice: no card shows for a selection); some cannot: they are left out and the line says so. The Stock keeps the one-Stock move (the last
-  // closed shape picked; with nothing selected an empty Stock replaces the Stock, as a type change to the Stock does).
+  // closed shape picked; with nothing selected an empty Stock replaces the Stock).
   function addOperation(id) {
     const pv = prepareView, st = sketchState();
     if (!pv) return;
@@ -252,13 +242,11 @@ export function createPrepareStage({ getController, getMode, history, panelEl, c
     if (out.length) { say(`${typeRefusal(id, out)} (left out)`); refreshCutPanel(); }
   }
   const cutPanel = createCutPanel(panelEl, {
-    onPickType: (id) => pickType(id),
     onSetField: (field, value) => sessionEdit(() => prepareView.setOpField(field, value)), // TASK S2: the open operation, every one of its shapes (previewed; OK confirms)
     onSetFields: (o) => sessionEdit(() => { for (const [k, v] of Object.entries(o)) prepareView.setOpField(k, v); }),
-    // TASK S2: the open operation's card: an X per shape (that shape leaves it), Duplicate (OK on it, then its copy is opened: Cancel removes the copy), OK, Cancel; a
-    // shape row under the pointer shows its shape on the canvas
+    // TASK S2: the open operation's card: an X per shape (that shape leaves it), OK, Cancel; a shape row under the pointer shows its shape on the canvas (TASK 1105:
+    // no type menu (a type is the toolbar's, chosen once: a wrong one is deleted and made again) and no Duplicate (the Operations list row's))
     onRemoveShape: (key) => sessionEdit(() => removeShapeFromOp(prepareView.activeOp(), key, sketchState())),
-    onDuplicate: () => { if (session) duplicateAndOpen(session.opId); },
     onOk: () => commitSession(),
     onCancel: () => cancelSession(),
     onPreview: () => { if (previewState() !== 'busy') previewSession(); }, // TASK 817
@@ -544,7 +532,6 @@ export function createPrepareStage({ getController, getMode, history, panelEl, c
     },
     cutPanel,
     opList,
-    pickType, // TASK S2: the card's type pick (a type change of the open operation)
     addOperation, // TASK S3: the operations toolbar's button (a new operation, OPEN: the selection's, or empty)
     ribbon: () => ribbon, // TASK S3: the operations toolbar (null without ribbonEl)
     // TASK S2: the edit session (the list's Edit, OK, Cancel; the test kit drives the same calls the buttons make)

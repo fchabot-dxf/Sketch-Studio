@@ -116,7 +116,9 @@ export function startShaperApp({
     { id: 'btn-sync-shaper', label: hintLabel('syncShaperHub'), icon: BOLT_ICON, variant: 'accent', data: { hint: 'syncShaperHub' }, onClick: () => openSyncDialog() },
     { id: 'link-shaper-hub', label: hintLabel('openShaperHub'), icon: EXTERNAL_ICON, href: SHAPERHUB_FILES_URL, data: { hint: 'openShaperHub' } },
   ];
-  const activeStages = shaperStagesFor({ fusion: fusionMode }).map((s) => (s.id === 'review' ? { ...s, actions: EXPORT_ACTIONS } : s));
+  // TASK 1113 (owner 2026-12-03): the export actions are PREPARE's header actions; Simulation keeps ONE of them, the same declared Download SVG (EXPORT_ACTIONS[0], not a copy)
+  const STAGE_ACTIONS = { prepare: EXPORT_ACTIONS, review: [EXPORT_ACTIONS[0]] };
+  const activeStages = shaperStagesFor({ fusion: fusionMode }).map((s) => (STAGE_ACTIONS[s.id] ? { ...s, actions: STAGE_ACTIONS[s.id] } : s));
   let initMode = null;
   try { initMode = localStorage.getItem(MODE_KEY); } catch (err) { dbg.warn('shaper', 'MODE_KEY read failed', err && err.message); }
   beforeChrome(); // TASK 881: the page's own start (the website: the Google session probe, TASK 488; the old ShaperHub login's removal, TASK 758)

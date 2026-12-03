@@ -15,7 +15,7 @@ import { touchGestures } from './helpers/touch-gestures.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 
 const EVID = path.join(process.cwd(), '.evidence', '1110');
-const SHAPER = { name: 'shaper', url: '/apps/shaper/index.html', stages: [['design', 'Design'], ['prepare', 'Prepare'], ['review', 'Export']] };
+const SHAPER = { name: 'shaper', url: '/apps/shaper/index.html', stages: [['design', 'Design'], ['prepare', 'Prepare'], ['review', 'Simulation']] };
 const OTHERS = [
   { name: 'sketchstudio', url: '/apps/sketchstudio/index.html', stages: [['design', 'Design'], ['drawing', 'Drawing']] },
   { name: 'penplotter', url: '/apps/penplotter/index.html', stages: [['design', 'Design'], ['toolpath', 'Prepare'], ['export', 'Export']] },
@@ -104,15 +104,15 @@ await (async () => {
       assert.strictEqual(await evalJs(`document.querySelector('.sk-sidebar').classList.contains('open')`), false, tag + 'the drawer\'s stage button closes the drawer');
       assert.strictEqual(await evalJs(`document.querySelector('.sk-stage-switch').textContent.trim() + '|' + document.documentElement.dataset.skStage`), 'Design|design', tag + 'the switch follows the drawer\'s pick');
 
-      // back and forth through the switch: Export, then Design again
+      // back and forth through the switch: Simulation, then Design again
       await tap(mid(await rect('.sk-stage-switch')));
       await tap(mid(await rect('.sk-context-menu .sk-context-item[data-id="review"]'))); await sleep(500);
-      assert.strictEqual(await evalJs(`document.querySelector('.sk-stage-switch').textContent.trim() + '|' + document.documentElement.dataset.skStage`), 'Export|review', tag + 'Export picked');
+      assert.strictEqual(await evalJs(`document.querySelector('.sk-stage-switch').textContent.trim() + '|' + document.documentElement.dataset.skStage`), 'Simulation|review', tag + 'Simulation picked');
       const swE = await rect('.sk-stage-switch'), tabE = await rect('.sk-doctab');
-      assert(swE.r <= tabE.l + 0.5, tag + 'in Export the switch still sits before the first tab: ' + JSON.stringify({ swE, tabE }));
+      assert(swE.r <= tabE.l + 0.5, tag + 'in Simulation the switch still sits before the first tab: ' + JSON.stringify({ swE, tabE }));
       await tap(mid(swE));
       rows = await menuRows();
-      assert.deepStrictEqual(rows.filter((r) => r.checked === 'true').map((r) => r.id), ['review'], tag + 'Export checked');
+      assert.deepStrictEqual(rows.filter((r) => r.checked === 'true').map((r) => r.id), ['review'], tag + 'Simulation checked');
       await tap(mid(await rect('.sk-context-menu .sk-context-item[data-id="design"]'))); await sleep(500);
       assert.strictEqual(await evalJs(`document.querySelector('.sk-stage-switch').textContent.trim() + '|' + document.documentElement.dataset.skStage`), 'Design|design', tag + 'back to Design');
       ds = await drawerStages();

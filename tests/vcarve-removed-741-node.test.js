@@ -113,8 +113,8 @@ let exportOld = null;
 }
 
 // ---- D. the stage lists (and so the analytics stage events) ------------------------------------------------------------------------------------------------
-eq(SHAPER_STAGES.map((s) => s.id), ['design', 'prepare', 'review'], 'Shaper: Design, Prepare, Export (id review): no V-carve stage');
-eq(shaperStagesFor({ fusion: true }).map((s) => s.id), ['prepare', 'review'], 'Shaper in Fusion mode: Prepare, Export');
+eq(SHAPER_STAGES.map((s) => s.id), ['design', 'prepare', 'review'], 'Shaper: Design, Prepare, Simulation (id review): no V-carve stage');
+eq(shaperStagesFor({ fusion: true }).map((s) => s.id), ['prepare', 'review'], 'Shaper in Fusion mode: Prepare, Simulation');
 
 // ---- E. the V-bit cutter shape is unchanged ------------------------------------------------------------------------------------------------------------------
 eq(vbitHalfAngleTan(90), Math.tan(Math.PI / 4), 'tan(45) for a 90 deg V-bit');

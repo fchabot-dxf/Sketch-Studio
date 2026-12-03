@@ -115,6 +115,7 @@ export function createAppHeader({ tabs = [], onTabChange = null, activeTab = nul
   const actionsEl = document.createElement('div');
   actionsEl.className = 'sk-header-actions';
 
+  const builtIds = new Set(); // an action declared by two stages (the same object) is built in each group; only the first copy carries the id (one element per id)
   for (const t of tabs) {
     const b = document.createElement('button');
     b.type = 'button';
@@ -130,7 +131,7 @@ export function createAppHeader({ tabs = [], onTabChange = null, activeTab = nul
     if (Array.isArray(t.actions) && t.actions.length) {
       const g = document.createElement('div');
       g.className = 'sk-header-stage-actions'; g.dataset.stage = t.id;
-      for (const a of t.actions) g.appendChild(buildStageAction(a, { className: 'sk-header-stage-action' }));
+      for (const a of t.actions) { g.appendChild(buildStageAction(a, { className: 'sk-header-stage-action', withId: !builtIds.has(a.id) })); builtIds.add(a.id); }
       actionGroups.set(t.id, g);
       actionsEl.appendChild(g);
     }

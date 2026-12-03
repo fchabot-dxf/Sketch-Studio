@@ -33,11 +33,11 @@ for (const rel of ['apps/shaper/src', 'packages/core', 'apps/penplotter/src', 'a
 }
 
 // the tab: Simulate/Export is renamed Review; its export panel stays; a stored 'simexport' maps to 'review'
-assert.match(modes, /commonStage\('export', 'review'\)/); // TASK 707: the stage id stays 'review', its label is the common "Export"
+assert.match(modes, /\{ id: 'review', label: 'Simulation' \}/); // TASK 1113: the stage id stays 'review', its label is "Simulation"
 assert.doesNotMatch(modes, /id:\s*'simexport'/);
 assert.doesNotMatch(html, /Simulate\/Export/);
 // TASK 880: no export panel: the actions are the Export stage's header actions, its settings the footer's (declared in main.js, the markup in the page)
-assert.match(main, /s\.id === 'review' \? \{ \.\.\.s, actions: EXPORT_ACTIONS \}/, 'the Export stage declares its header actions');
+assert.match(main, /STAGE_ACTIONS = \{ prepare: EXPORT_ACTIONS, review: \[EXPORT_ACTIONS\[0\]\] \}/, 'Prepare declares the export header actions, Simulation the same Generate one (TASK 1113)');
 assert.match(main, /id: 'btn-generate-svg'[\s\S]*id: 'btn-sync-shaper'[\s\S]*id: 'link-shaper-hub'/, 'Generate, Sync, Open ShaperHub');
 assert.match(main, /controls: \[\{ el: document\.getElementById\('review-settings'\), stage: 'review'/, 'the Export settings are the footer settings, on the Export stage');
 assert.doesNotMatch(html, /id="review-side"/, 'no side panel');

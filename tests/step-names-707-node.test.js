@@ -19,11 +19,11 @@ assert.throws(() => commonStage('review'), /unknown common step/); checks++;
 const labels = (stages) => stages.map((s) => s.label);
 const common = (stages) => labels(stages).filter((l) => Object.values(COMMON_STEPS).includes(l));
 
-// Shaper: Design, Prepare, Export (stage id 'review'). TASK 741: its own Vcarve step is gone (a V-groove is a cut with the V-bit cutter shape)
-eq(labels(SHAPER_STAGES), ['Design', 'Prepare', 'Export'], 'Shaper: Design, Prepare, Export');
+// Shaper: Design, Prepare, Simulation (stage id 'review'; TASK 1113: shown as Simulation, the export actions are Prepare's). TASK 741: its own Vcarve step is gone (a V-groove is a cut with the V-bit cutter shape)
+eq(labels(SHAPER_STAGES), ['Design', 'Prepare', 'Simulation'], 'Shaper: Design, Prepare, Simulation');
 eq(SHAPER_STAGES.map((s) => s.id), ['design', 'prepare', 'review'], 'Shaper: the stage ids are unchanged');
-eq(common(SHAPER_STAGES), ['Design', 'Prepare', 'Export'], 'Shaper: the common words in the common order');
-eq(labels(shaperStagesFor({ fusion: true })), ['Prepare', 'Export'], 'Shaper in Fusion mode: Prepare, Export');
+eq(common(SHAPER_STAGES), ['Design', 'Prepare'], 'Shaper: the common words in the common order (TASK 1113: its third stage is Simulation, not the common Export)');
+eq(labels(shaperStagesFor({ fusion: true })), ['Prepare', 'Simulation'], 'Shaper in Fusion mode: Prepare, Simulation');
 for (const old of ['design', 'prepare', 'review', 'simexport']) {
   eq(resolveInitialMode(old), old === 'simexport' ? 'review' : old, `Shaper: a stored "${old}" opens the same stage as before`);
 }

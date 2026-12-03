@@ -1,4 +1,4 @@
-// tests/helpers/bit-step-1104-live.js — TASK 1104 (owner 2026-12-03: "For roughing it should be using a bit's default") in the real Shaper page, one phase per file
+// tests/bit-step-1104-live.js (outside tests/helpers: a helper there makes every live test a merge-gate pick) — TASK 1104 (owner 2026-12-03: "For roughing it should be using a bit's default") in the real Shaper page, one phase per file
 // (tests/bit-step-1104-desktop-live.test.js: 1280 x 800, a real mouse; tests/bit-step-1104-phone-live.test.js: 390 x 844, real touch, tests/helpers/touch-gestures.js), mm:
 //   a dome STL (a relief, TASK 1078: no operation) + its Roughing and a Contour added the user's way; My bits (the toolbar's Tools button): the 1/4 in end mill's
 //   Step depth typed 1/16 (the field, its placeholder "= diameter (1/4)" while empty), Save (no question: no operation uses it) -> the Contour card picks it: its fine
@@ -11,12 +11,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { launchBrowser, sleep } from './cdp-browser.js';
-import { touchGestures } from './touch-gestures.js';
-import { resetBufferLive } from './reset-buffer.js';
-import * as M from './stl-mesh.js';
-import { openOpLive, okLive } from './prepare-open-live.js';
-import { addOnReliefLive } from '../relief-op-1078.js';
+import { launchBrowser, sleep } from './helpers/cdp-browser.js';
+import { touchGestures } from './helpers/touch-gestures.js';
+import { resetBufferLive } from './helpers/reset-buffer.js';
+import * as M from './helpers/stl-mesh.js';
+import { openOpLive, okLive } from './helpers/prepare-open-live.js';
+import { addOnReliefLive } from './relief-op-1078.js';
 
 const EVIDENCE_DIR = path.resolve('.evidence/1104');
 fs.mkdirSync(EVIDENCE_DIR, { recursive: true });

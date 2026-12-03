@@ -16,6 +16,7 @@ import { resetBufferLive } from './helpers/reset-buffer.js';
 import { clickOpenLive, stepLive, okLive } from './helpers/prepare-open-live.js';
 import { CARD_TYPE_JS } from './helpers/card-type.js'; // TASK 1105: the card's title names the type (no cut type row)
 import { primeBitLive } from './bits-1111.js'; // TASK 1111: a new operation starts with the bit last picked
+import { showRowLive } from './card-tab-1107.js'; // TASK 1107: every operation card is tabbed (a row's tab pressed first, as a user does)
 
 const EVIDENCE_DIR = process.env.EVIDENCE_DIR || path.resolve('.evidence/822');
 fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
@@ -54,7 +55,7 @@ try {
     if (phone) await T('touchEnd', []); else await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: last.x, y: last.y, button: 'left', buttons: 0, clickCount: 1 });
     await sleep(300);
   };
-  const clickElRaw = async (sel) => {
+  const clickElRaw = async (sel) => { await showRowLive({ evalJs, clickEl: clickElRaw }, sel);
     await evalJs(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (e) e.scrollIntoView({ block: 'nearest' }); })()`);
     const p = await evalJs(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; const r = e.getBoundingClientRect();
       const x = Math.round(r.left + r.width / 2), y = Math.round(r.top + r.height / 2); const hit = document.elementFromPoint(x, y);

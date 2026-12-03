@@ -13,6 +13,7 @@ import { touchGestures } from './helpers/touch-gestures.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 import { probe } from './helpers/tooltip-live.js';
 import { previewLive, typeLive } from './helpers/prepare-open-live.js'; // TASK 817: the open operation's clearing note shows after its Preview (paths generated in the background)
+import { showRowLive } from './card-tab-1107.js'; // TASK 1107: every operation card is tabbed (a row's tab pressed first, as a user does)
 
 const EVIDENCE_DIR = path.resolve('.evidence/813');
 fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
@@ -54,7 +55,7 @@ const press = async (x, y) => {
   await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', buttons: 0, clickCount: 1 });
   await sleep(150);
 };
-const clickEl = async (sel) => {
+const clickEl = async (sel) => { await showRowLive({ evalJs, clickEl }, sel);
   await evalJs(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (e && e.scrollIntoView) e.scrollIntoView({ block: 'nearest' }); })()`);
   await sleep(60);
   const p = await evalJs(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; const r = e.getBoundingClientRect();
@@ -112,6 +113,7 @@ async function phase() {
   // OUTSIDE: Hold part
   await pressWorld(A_PTS, 'shape A');
   await pickType('exterior');
+  await showRowLive({ evalJs, clickEl }, '.cut-row[data-row="holdPart"]'); // TASK 1107: the card's Geometry tab (every operation card is tabbed)
   const outsideRows = await rowsOf();
   assert.deepStrictEqual(outsideRows.filter((r) => /^(holdPart|tabCount|tabWidth|holdThickness)/.test(r)), ['holdPart', 'tabCount:off', 'tabWidth:off', 'holdThickness:off'], `${device}: Outside, Hold part Off: its rows stay, greyed`);
   await shot('outside-hold-off.png', '#prepare-panel .cut-card');
@@ -133,6 +135,7 @@ async function phase() {
 
   // POCKET: Clearing, Loop, the note
   await pickType('pocket');
+  await showRowLive({ evalJs, clickEl }, '.cut-row[data-row="clearing"]'); // TASK 1107: the card's Passes tab
   assert.deepStrictEqual((await rowsOf()).filter((r) => /^(clearing|stepover|loop|finishAllowance|rasterAngle)/.test(r)), ['clearing', 'stepover:off', 'finishAllowance:off', 'loop:off', 'rasterAngle:off'], `${device}: Pocket, Freehand: the pattern rows stay, greyed`);
   const stepTip = await tooltipOf('.cut-row[data-row="stepover"] .cut-field-label');
   assert.ok(stepTip && stepTip.startsWith('Freehand has no passes'), `${device}: the greyed Stepover row says why: ${JSON.stringify(stepTip)}`);

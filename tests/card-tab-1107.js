@@ -4,11 +4,11 @@
 // is on a tab not shown now (null: shown, no tab bar, or no such row); showRowLive(t, sel) presses it (t.clickEl: a real press).
 
 /** The tab button selector of the row holding `sel` when that row is on another tab of the open card, else null. `src` = where the page serves the Shaper modules. */
-export const tabOfRowLive = (t, sel, src = '/apps/shaper/src') => t.evalJs(`import('${src}/cut-panel.js').then((m) => {
-  const e = document.querySelector(${JSON.stringify(sel)}), row = e && e.closest('.cut-row');
-  if (!row || !('offTab' in row.dataset) || document.querySelector('#prepare-panel .cut-tabs').hidden) return null;
-  const key = row.dataset.row || row.dataset.param, tab = m.CARD_TABS.find((x) => x.rows.includes(key));
-  return tab ? '#prepare-panel .cut-tab[data-tab="' + tab.id + '"]' : null; })`);
+export const tabOfRowLive = (t, sel, src = '/apps/shaper/src') => t.evalJs(`(() => {
+  const e = document.querySelector(${JSON.stringify(sel)}), row = e && e.closest('.cut-row'), bar = row && row.closest('.cut-card') && row.closest('.cut-card').querySelector('.cut-tabs');
+  if (!row || !('offTab' in row.dataset) || !bar || bar.hidden) return null; // (a page with no such row: nothing imported)
+  return import('${src}/cut-panel.js').then((m) => { const key = row.dataset.row || row.dataset.param, tab = m.CARD_TABS.find((x) => x.rows.includes(key));
+    return tab ? '#prepare-panel .cut-tab[data-tab="' + tab.id + '"]' : null; }); })()`);
 
 /** Press the tab of the row holding `sel` when it is on a tab not shown now (a real press through t.clickEl); nothing when it is shown. */
 export async function showRowLive(t, sel, src) {

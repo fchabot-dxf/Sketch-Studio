@@ -253,8 +253,6 @@ try {
     if (!st.shapes.some((s) => s.id === 'Rs0')) { [[0, 0], [120, 0], [120, 70], [0, 70]].forEach(([x, y], i) => st.joints.set('Rj' + i, { x, y })); for (let i = 0; i < 4; i++) st.shapes.push({ id: 'Rs' + i, type: 'line', joints: ['Rj' + i, 'Rj' + ((i + 1) % 4)] }); st.saveState('draw'); }
     const lf = await import('/packages/core/loop-finder.js'); const cp = await import('/tests/helpers/plan-v2.js');
     if (!cp.planEntries().length) cp.V2_PLAN.set('loop:' + lf.findLoops(st)[0].id, { cutType: 'pocket', cutDepth: 6, cutOffset: 0, toolDia: 6.35 }); })()`);
-  await clickEl('.sk-header-tab[data-tab="review"]');
-  await waitFor(`!document.getElementById('view-review').hidden`, 'phone Export tab');
   await pressExportAction({ evalJs, waitFor }, clickEl, 'btn-sync-shaper');
   await waitFor(`document.getElementById('shaper-sync-modal').open`, 'phone Sync modal open');
   await typeVal('#sync-email', FAKE_LOGIN.email);

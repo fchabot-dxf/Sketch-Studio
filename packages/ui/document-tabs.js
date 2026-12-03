@@ -19,7 +19,7 @@
 // createDocumentTabs({ getBuffer, store, actions, onChange, doc }) -> { el, refresh, note, destroy }
 //   getBuffer(): the host's document buffer (it may not exist yet: the strip is empty until it does)
 //   actions: { activateTab(key), closeTab(key) -> false when the user cancelled, newDesign() }  (project-actions.js: the same declaration the menu uses)
-//   leading: OPTIONAL element placed first in the strip (TASK 819: the sidebar's chevron, app-sidebar.js)
+//   leading: OPTIONAL elements placed first in the strip, in order (TASK 819: the sidebar's chevron; TASK 1110: then its workspace switch, app-sidebar.js)
 //   onChange(): called when the active design / the tab names changed (the sidebar follows the active tab's name, status and the page title)
 // Accessibility: role=tablist "Open designs"; the arrow keys move between tabs (Home / End jump), Enter / Space activate, Delete closes.
 // Every width: ONE line; when the tabs reach their minimum width the line scrolls sideways and the active tab is scrolled into view (no second row).
@@ -105,7 +105,7 @@ function injectStyles() {
   stylesInjected = true;
 }
 
-export function createDocumentTabs({ getBuffer, store, actions, onChange = () => {}, doc = globalThis.document, pollMs = 500, activity = createDocumentActivity(), signedIn = () => true, onRefresh = () => {}, leading = null } = {}) {
+export function createDocumentTabs({ getBuffer, store, actions, onChange = () => {}, doc = globalThis.document, pollMs = 500, activity = createDocumentActivity(), signedIn = () => true, onRefresh = () => {}, leading = [] } = {}) {
   injectStyles();
   const el = doc.createElement('div');
   el.className = 'sk-doctabs'; // the row has its fixed height from the first paint (nothing below it moves when the tabs appear); the tabs are drawn once the stored design has restored
@@ -113,7 +113,7 @@ export function createDocumentTabs({ getBuffer, store, actions, onChange = () =>
   const msg = doc.createElement('span'); msg.className = 'sk-doctabs-msg'; msg.setAttribute('role', 'status');
   const plus = doc.createElement('button'); plus.type = 'button'; plus.className = 'sk-doctab-new'; plus.title = 'New design in a new tab'; plus.setAttribute('aria-label', 'New design in a new tab'); plus.textContent = '+';
   plus.addEventListener('click', () => run('new', null, () => actions.newDesign()));
-  el.append(...(leading ? [leading] : []), plus, msg); // TASK 819: `leading` = the host's drawer chevron, the strip's first child (left of the first tab)
+  el.append(...leading, plus, msg); // TASK 819 / 1110: `leading` = the host's drawer chevron (the strip's first child) and its workspace switch, left of the first tab
   let names = new Map();     // stored design id -> its current name (a rename happens in the store; the buffer's copy is not updated)
   let shown = '';            // the signature of what is drawn: the strip is rebuilt only when it changes
   let lastActive = null;     // `${key}|${designId}|${name}` of the active tab, to tell the sidebar when it changed
@@ -214,8 +214,12 @@ export function createDocumentTabs({ getBuffer, store, actions, onChange = () =>
     if (act) { // phone width: the one line scrolls; keep the active tab in view (the strip's own scroll only, never the page's)
       // TASK 768: clear of what is pinned at the strip's end (the Save button where the header is hidden), which declares itself as the strip's scroll-padding
       const endPad = parseFloat(doc.defaultView.getComputedStyle(el).scrollPaddingRight) || 0;
+      // TASK 1110: and clear of what is pinned at its START, the `leading` elements (the drawer's chevron and the workspace switch, sticky while the tabs scroll):
+      // the right edge of the shown ones, from the strip's left (0 where none is shown, e.g. on desktop)
+      const left0 = el.getBoundingClientRect().left;
+      const startPad = leading.reduce((m, e) => (e.getClientRects().length ? Math.max(m, e.getBoundingClientRect().right - left0) : m), 0);
       const l = act.offsetLeft, r = l + act.offsetWidth;
-      if (l < el.scrollLeft) el.scrollLeft = l - 8; else if (r > el.scrollLeft + el.clientWidth - endPad) el.scrollLeft = r - el.clientWidth + 8 + endPad;
+      if (l - startPad < el.scrollLeft) el.scrollLeft = l - startPad - 8; else if (r > el.scrollLeft + el.clientWidth - endPad) el.scrollLeft = r - el.clientWidth + 8 + endPad;
     }
   }
 

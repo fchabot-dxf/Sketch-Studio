@@ -186,8 +186,8 @@ try {
   requested.length = 0;
   const p = await flow('panel', `http://127.0.0.1:${panel.port}/index.html`, './src/fusion-main.js', { evidence: true });
   assert.strictEqual(p.boot.prepareShown, true, 'the panel opens on Prepare (a stored Design stage ignored)');
-  assert.deepStrictEqual(p.boot.headerTabs, ['prepare', 'review'], 'the panel header: Prepare and Export');
-  assert.deepStrictEqual(p.boot.drawerStages, ['prepare', 'review'], 'the panel drawer stages: Prepare and Export');
+  assert.deepStrictEqual(p.boot.headerTabs, ['prepare', 'review'], 'the panel header: Prepare and Simulation');
+  assert.deepStrictEqual(p.boot.drawerStages, ['prepare', 'review'], 'the panel drawer stages: Prepare and Simulation');
   assert.deepStrictEqual(p.boot.drawerActions, ['log'], 'the panel drawer: Log only (owner turns 3494 / 3503)');
   assert.strictEqual(p.boot.docTabs, 0, 'no document tabs');
   assert.strictEqual(p.boot.account, 0, 'no account');

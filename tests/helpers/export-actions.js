@@ -1,4 +1,4 @@
-// tests/helpers/export-actions.js -- TASK 880 (owner turn 3484): Shaper's Export view has no side panel. Its three actions are the Export stage's HEADER
+// tests/helpers/export-actions.js -- TASK 880 (owner turn 3484): Shaper's Export view has no side panel. Its three actions are (TASK 1113: now PREPARE's, Simulation keeps Generate) the stage's HEADER
 // actions (#btn-generate-svg, #btn-sync-shaper, #link-shaper-hub: app-header.js buildStageAction); where the header hides (a phone, a phone in landscape) the
 // drawer lists the same actions under its stage buttons (.sk-sidebar-stage-actions [data-action="<id>"]). Its Thickness and Material are the footer's
 // controls (#review-settings), folded into one footer button (#btn-footer-controls) where the footer row is short (app-footer.js FOOTER_FOLD_QUERY).
@@ -9,10 +9,13 @@
 // showExportSettings(cdp, click): makes the footer's Export settings reachable (opens the fold card where they are folded); returns true if it opened it.
 const shown = (sel) => `(() => { const e = document.querySelector(${JSON.stringify(sel)}); return !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden'; })()`;
 
+// TASK 1113: the export actions are Prepare's header actions and Simulation keeps Download SVG (the same declaration): both stages' groups hold a button with
+// that id, so the press is scoped to the SHOWN group (.sk-header-stage-actions:not([hidden])).
 export async function pressExportAction({ evalJs, waitFor }, click, id) {
-  if (await evalJs(shown('#' + id))) { await click('#' + id); return 'header'; }
+  const head = `.sk-header-stage-actions:not([hidden]) [id="${id}"]`;
+  if (await evalJs(shown(head))) { await click(head); return 'header'; }
   await click('.sk-sidebar-chevron');
-  const sel = `.sk-sidebar-stage-actions [data-action="${id}"]`;
+  const sel = `.sk-sidebar-stage-actions:not([hidden]) [data-action="${id}"]`;
   await waitFor(shown(sel), 'the drawer lists the Export action ' + id);
   await click(sel);
   return 'drawer';

@@ -19537,3 +19537,11 @@ Owner 2026-12-03: "instead of acrylic use a aluminum material". Shaper 3D Review
 - `applyLook`: a look that takes colours now tints its texture with the pick (a texture was always white-tinted; no other look has both a texture and colours, so no other look changes).
 - `RENAMED_LOOK_IDS = { acrylic: 'aluminum' }` read by `normaliseLook`: a stored 'acrylic' opens as Aluminum (Natural), not Plywood.
 - Behaviour change for existing users: only Acrylic -> Aluminum (and the old-id mapping). Evidence: `.evidence/1109/` (Plywood before/after byte-identical, md5 e739235e95384507aeb2b994efadef11).
+
+## TURN 1113
+Owner 2026-12-03 ("export function should be in prepare directly, simulation tab is simulation" -> "Sure"). Shaper only.
+- apps/shaper/src/shaper-app.js: `STAGE_ACTIONS = { prepare: EXPORT_ACTIONS, review: [EXPORT_ACTIONS[0]] }`: Prepare's header (and phone drawer, Fusion mode too) holds Generate Shaper SVG / Sync to ShaperHub / Open ShaperHub; Simulation keeps the same declared Generate object (no copy, one generateShaperSvg).
+- apps/shaper/src/modes.js: the third stage is `{ id: 'review', label: 'Simulation' }` (id unchanged, a stored 'review' opens it).
+- README.md (apps/shaper) step names updated. Words about exporting a file unchanged.
+- Tests: new tests/export-prepare-1113-live.test.js (fail-first: before the change the desktop run failed `[] vs [btn-generate-svg, btn-sync-shaper, link-shaper-hub]`); adapted export-header-880-live, hints-live (param-hints-770-export), fusion-panel-881-live, shared-header-live, step-names-707-node, review-wiring, helpers/export-actions.js (press scoped to the shown group: Prepare and Simulation both carry a button with id btn-generate-svg).
+- Evidence: .evidence/1113/{before,after}/ (Prepare header 1280, phone drawer on Prepare).

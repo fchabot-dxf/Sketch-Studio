@@ -11,7 +11,7 @@
 // card beside an open operation: one row), under the Size label, the unit (once) and the LINK toggle (on by default: a new size on one axis scales all three
 // by the same ratio, keeping the proportions; off: that axis alone). A typed size calls onChange({ size: { axis, mm, linked } }) (stl-import.js: the part's scale, sliced
 // again in place, one undo step); a value that is not a size above 0 is put back. The toggle is the card's own state (not saved: it starts linked).
-import { STL_UP_SIDES, STL_UNITS, STL_AXES } from '#core/stl-slice.js';
+import { STL_UP_SIDES, STL_UNITS } from '#core/stl-slice.js';
 import SettingsManager, { lengthText, isPrecisionKey, docUnit } from '#core/settings-manager.js';
 import { parse as parseUnit, unitNumber } from '#core/units.js';
 import { attachStepper } from './number-stepper.js';
@@ -24,7 +24,8 @@ import { meshFormatById } from './mesh-formats.js';
 const UP_LABEL = (id) => id.replace('-', '−'); // the sign as a real minus
 // TASK 1108: a size field's − / + step (document unit; a size: any value above 0, as the stock thickness's)
 const SIZE_STEPPER = { step: { mm: 1, in: 1 / 16 }, positive: true };
-const AXIS_HINT = { x: 'stlWidth', y: 'stlLength', z: 'stlHeight' };
+// the size fields: the turned part's axis (#core/stl-slice.js STL_AXES) and the table entry of its name and hint (param-hints.js)
+const SIZE_FIELDS = Object.freeze([{ axis: 'x', hint: 'stlWidth' }, { axis: 'y', hint: 'stlLength' }, { axis: 'z', hint: 'stlHeight' }]);
 // the link toggle's icon: two chain links (linked); the links apart (not linked)
 const LINK_SVG = '<svg class="stl-link-on" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M6.5 9.5l3-3M7 4.5l1.2-1.2a2.6 2.6 0 0 1 3.7 3.7L10.7 8.2M9 11.5l-1.2 1.2a2.6 2.6 0 0 1-3.7-3.7L5.3 7.8"/></svg>'
   + '<svg class="stl-link-off" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M7 4.5l1.2-1.2a2.6 2.6 0 0 1 3.7 3.7L10.7 8.2M9 11.5l-1.2 1.2a2.6 2.6 0 0 1-3.7-3.7L5.3 7.8M2.5 2.5l2 2M13.5 13.5l-2-2"/></svg>';
@@ -42,8 +43,8 @@ export function mountStlCard(hostEl, { onChange = () => {}, onOrient = () => {} 
       <div class="stl-row" data-row="stlUp"><button type="button" class="cut-field-label" data-hint="stlUp"></button><div class="cut-presets stl-ups" role="group"></div></div>
       <div class="stl-row" data-row="stlOrient"><button type="button" class="stl-orient" data-hint="stlOrient"></button></div>
       <div class="stl-row" data-row="stlUnits"><button type="button" class="cut-field-label" data-hint="stlUnits"></button><div class="cut-presets stl-units" role="group"></div></div>
-      <div class="stl-row" data-row="stlSize"><div class="stl-size-head"><button type="button" class="cut-field-label" data-hint="stlSize"></button><span class="cut-unit stl-size-unit">mm</span><button type="button" class="stl-link" data-hint="stlLink" aria-pressed="true">${LINK_SVG}</button></div></div>
-      ${STL_AXES.map((a) => `<div class="stl-row stl-dim-row" data-row="${AXIS_HINT[a]}"><div class="cut-inline cut-box stl-dim" data-axis="${a}"><button type="button" class="stl-axis" data-hint="${AXIS_HINT[a]}"></button><input type="text" class="cut-num" inputmode="decimal"></div></div>`).join('')}
+      <div class="stl-row" data-row="stlSize"><div class="stl-size-head"><button type="button" class="cut-field-label" data-hint="stlSize"></button><span class="stl-size-unit">mm</span><button type="button" class="stl-link" data-hint="stlLink" aria-pressed="true">${LINK_SVG}</button></div></div>
+      ${SIZE_FIELDS.map((f) => `<div class="stl-row stl-dim-row" data-row="${f.hint}"><div class="cut-inline cut-box stl-dim" data-axis="${f.axis}"><button type="button" class="stl-axis" data-hint="${f.hint}"></button><input type="text" class="cut-num" inputmode="decimal"></div></div>`).join('')}
     </div>`;
   hostEl.prepend(card);
   const head = card.querySelector('.stl-head'), body = card.querySelector('.stl-body');
@@ -74,15 +75,15 @@ export function mountStlCard(hostEl, { onChange = () => {}, onOrient = () => {} 
     if (mm != null && Number.isFinite(mm) && mm > 0 && cur != null && Math.abs(mm - cur) > 1e-9) onChange({ size: { axis, mm, linked } });
     else refresh(); // not a size, or the same one: the field shows the part's size again
   };
-  for (const axis of STL_AXES) {
+  for (const { axis, hint } of SIZE_FIELDS) {
     const box = card.querySelector(`.stl-dim[data-axis="${axis}"]`), input = box.querySelector('.cut-num'), axisEl = box.querySelector('.stl-axis');
-    input.setAttribute('aria-labelledby', axisEl.id = `stl-${AXIS_HINT[axis]}-label`);
+    input.setAttribute('aria-labelledby', axisEl.id = `stl-${hint}-label`);
     input.addEventListener('change', () => setSize(axis, parseUnit(input.value, docUnit())));
     attachStepper(input, SIZE_STEPPER, {
       unit: docUnit, toDoc: (mm) => unitNumber(mm, docUnit()),
       read: () => { const mm = sizeMmOf(axis); return mm == null ? null : unitNumber(mm, docUnit()); },
       commit: (docNum) => setSize(axis, parseUnit(String(docNum), docUnit())), // -> base mm
-    }, { label: hintLabel(AXIS_HINT[axis]).toLowerCase(), box, before: axisEl });
+    }, { label: hintLabel(hint).toLowerCase(), box, before: axisEl });
     dims[axis] = input;
   }
   // ONE preset row per choice list: a button per choice, the current one active; a press on another one calls onChange
@@ -109,7 +110,7 @@ export function mountStlCard(hostEl, { onChange = () => {}, onOrient = () => {} 
     presets(units, STL_UNITS.map((u) => ({ id: u.id, label: u.label })), 'unit', s.unit);
     // TASK 1108: the one length formatter, the number in a field whose unit is printed beside it (once, after the Size label: three in a 200 px card left the
     // numbers too little room)
-    for (const axis of STL_AXES) dims[axis].value = lengthText(s.sizeMm[axis], { show: 'field' });
+    for (const { axis } of SIZE_FIELDS) dims[axis].value = lengthText(s.sizeMm[axis], { show: 'field' });
     sizeUnit.textContent = docUnit();
   };
   // the size follows the document unit and the display precision (the one length formatter), like the cut card's notes

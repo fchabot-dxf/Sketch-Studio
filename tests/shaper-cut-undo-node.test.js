@@ -53,7 +53,7 @@ try {
   // ── DEPTH: change -> undo -> old depth ──
   app.prepare.edit(storeOps()[0].id); // TASK S2: the operation opened (the list's Edit): its depth is edited in its card
   h0 = hist();
-  pressEl('.cut-step[data-d="1"]');
+  pressEl('.cut-card .cut-step[data-d="1"]'); // TASK 1108: the cut card's (the Mesh card's size fields have the same stepper)
   assert.strictEqual(hist(), h0 + 1, 'a depth step is ONE history step');
   const depthSet = recs()[0].cutDepth;
   assert.ok(typeof depthSet === 'number' && depthSet > 0, 'depth set: ' + depthSet);

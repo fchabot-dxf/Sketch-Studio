@@ -79,7 +79,10 @@ await (async () => {
       await click(Math.round(r.x + r.w * 0.35), Math.round(r.y + r.h * fy)); await click(Math.round(r.x + r.w * 0.6), Math.round(r.y + r.h * (fy + 0.1)));
       await esc(); await sleep(120);
     };
-    const shapes = (canvas) => evalJs(`document.querySelectorAll('#${canvas} .shape-elem').length`);
+    // the shapes the canvas DRAWS, counted after the render loop's next frame (TASK 1117, BUG-906): the tab strip renders a newly opened file's
+    // name at once, the canvas draws its design on the next animation frame; read before that frame (a loaded machine), the canvas still showed
+    // the previous design ("it shows the file's one line  2 !== 1")
+    const shapes = (canvas) => evalJs(`new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(document.querySelectorAll('#${canvas} .shape-elem').length))))`);
     const tabs = () => evalJs(`[...document.querySelectorAll('.sk-doctab')].map((t) => ({ name: t.querySelector('.sk-doctab-name').textContent, active: t.classList.contains('active'), home: (t.querySelector('.sk-doctab-home') || {}).dataset ? t.querySelector('.sk-doctab-home').dataset.home : null, dot: !!t.querySelector('.sk-doctab-dot') }))`);
     const active = async () => (await tabs()).find((t) => t.active);
     // no sign-in UI anywhere on the page but the Save as / Open dialog's Google Drive tab (and the menu's own account row, which is not open)

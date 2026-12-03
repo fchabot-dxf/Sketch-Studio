@@ -491,7 +491,8 @@
        the Mesh card gives way first, down to its header and one row (85 px: padding 4 + header 40 + gap 6 + label 21 + padding 14, plus --stl-btn-h: 115 px at 30 px mouse
        buttons, 129 px at 44 px touch buttons), its body scrolling, so it never leaves the operation card less than that card's fixed parts and one row at mouse sizes (260 px:
        padding 32, title 17 (one line: TASK 1105, no Duplicate beside it, no type field under it), tabs 28, one row 55, the note area 46, the action bar 34, four 12 px gaps)
-       plus its own 12 px margin. A column with room for both (1280 x 800: 659 px, 300 + 12 + 260 = 572) is laid out as before; below the floor for the Mesh card the operation card scrolls under its title (TASK 1098). On a phone
+       plus its own 12 px margin. A Mesh card that fits the room left is laid out as it is; at 1280 x 800 (659 px) it is taller since TASK 1108's size rows and
+       gets 659 - 12 - 260 = 387 px, its body scrolling; below the floor for the Mesh card the operation card scrolls under its title (TASK 1098). On a phone
        the two are never open together (TASK 1080: the folded card's rule below) */
     #prepare-panel .stl-card[data-open="true"]:has(~ .cut-card:not([hidden]):not([data-open="false"])) { max-height: max(calc(85px + var(--stl-btn-h)), 100% - 12px - 260px); }
     .stl-head-row { display: flex; align-items: center; gap: 4px; }

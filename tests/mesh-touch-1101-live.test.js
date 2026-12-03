@@ -10,7 +10,8 @@
 //    all 9 Mesh buttons >= 44 px, Task 1100 floor is 129 px (header + one 44 px row, Units row fits whole in visible body content), both cards' rows stay reachable;
 //  - 1280 x 800 desktop mouse: all 9 Mesh buttons stay 30 px, both cards open and reachable; the Mesh card's height: its natural 300 px before TASK 1108; TASK 1108's
 //    size rows (Width / Length / Height) made it taller than the column's room beside the open operation card, so TASK 1100's rule gives it that room (the column
-//    less the operation card's 344 px floor and the 12 px gap: 659 - 356 = 303 px), its body scrolling;
+//    less the operation card's floor and the 12 px gap; TASK 1105: that floor is 260 px (no cut type row, a one-line title; it was 344): 659 - 272 = 387 px),
+//    its body scrolling;
 //  - 1280 x 500 short desktop mouse: all 9 Mesh buttons stay 30 px, Task 1100 floor stays 115 px, both cards open and reachable.
 import assert from 'node:assert';
 import fs from 'node:fs';
@@ -240,7 +241,7 @@ try {
     await clickEl('#prepare-panel .cut-cancel');
   });
 
-  // 4. 1280 x 800 desktop mouse (unchanged: 30 px buttons; TASK 1108: the card is the room TASK 1100's rule leaves it, 303 px, no longer its natural 300 px)
+  // 4. 1280 x 800 desktop mouse (unchanged: 30 px buttons; TASK 1108: the card is the room TASK 1100's rule leaves it, 387 px (TASK 1105; 303 before), no longer its natural 300 px)
   await runCase('1280x800-mouse', async () => {
     await setupVp({ w: 1280, h: 800, mobile: false });
     await typeLive(t, 'roughing');
@@ -248,8 +249,8 @@ try {
     await sleep(300);
     await checkMeshButtons('1280x800-mouse', 30, true);
     const m = await meshCheck('1280x800-mouse', false);
-    const room = await evalJs(`document.querySelector('#prepare-panel').getBoundingClientRect().height - 12 - 344`);
-    assert.ok(Math.abs(m.stl.h - room) < 0.5 && Math.abs(room - 303) < 0.5, `1280x800-mouse: Mesh card is the room TASK 1100 leaves it beside the operation card (303 px; got ${m.stl.h}, room ${room})`);
+    const room = await evalJs(`document.querySelector('#prepare-panel').getBoundingClientRect().height - 12 - 260`); // TASK 1105: the operation card's floor (apps/shaper/index.html, task 1100's rule) is 260 px
+    assert.ok(Math.abs(m.stl.h - room) < 0.5 && Math.abs(room - 387) < 0.5, `1280x800-mouse: Mesh card is the room TASK 1100 leaves it beside the operation card (387 px; got ${m.stl.h}, room ${room})`);
     await opCardCheck('1280x800-mouse');
     await clickEl('#prepare-panel .cut-cancel');
   });

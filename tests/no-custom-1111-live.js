@@ -19,7 +19,7 @@ import { resetBufferLive } from './helpers/reset-buffer.js';
 import { installFakeDriveSession } from './helpers/fake-drive-session.js';
 import * as M from './helpers/stl-mesh.js';
 import { openOpLive, okLive } from './helpers/prepare-open-live.js';
-import { addOnReliefLive } from './relief-op-1078.js';
+import { addOnReliefLive } from './helpers/relief-op-1078-live.js';
 
 const EVIDENCE_DIR = path.resolve('.evidence/1111');
 fs.mkdirSync(EVIDENCE_DIR, { recursive: true });

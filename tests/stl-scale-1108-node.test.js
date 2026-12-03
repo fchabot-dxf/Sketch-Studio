@@ -1,3 +1,4 @@
+// gate: exclusive
 // tests/stl-scale-1108-node.test.js — TASK 1108 (owner 2026-12-03: "Can we scale stl in shaper?" ... "Exactly yes"): the Mesh card's SIZE is editable.
 // Every mesh is BUILT IN THE TEST (tests/helpers/stl-mesh.js), never a stored binary.
 //  1. the slicer (#core/stl-slice.js), pure: a part's per-axis SCALE ({ x, y, z }, in the turned frame) is applied in the ONE place the unit is

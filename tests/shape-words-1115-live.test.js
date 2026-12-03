@@ -9,7 +9,7 @@ import path from 'node:path';
 import { launchBrowser, sleep } from './helpers/cdp-browser.js';
 import { touchGestures } from './helpers/touch-gestures.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
-import { addOnReliefLive } from './relief-op-1078.js';
+import { addOnReliefLive } from './helpers/relief-op-1078-live.js';
 import { okLive, openOpLive, typeLive } from './helpers/prepare-open-live.js';
 
 const EVIDENCE_DIR = process.env.EVIDENCE_DIR || path.resolve('.evidence/1115');

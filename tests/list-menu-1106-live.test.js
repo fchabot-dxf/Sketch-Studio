@@ -5,7 +5,8 @@
 //  (B) The Operations list row's inline Edit / Duplicate / Delete buttons are gone; they live in the shared context menu (.sk-context-menu, packages/ui/context-menu.js):
 //      - desktop: right click a row (and keyboard ContextMenu / Shift+F10 on a focused row) -> Edit, Duplicate, Delete; each performs its action (Delete is undoable);
 //      - phone: touch-and-hold on a row (.ops-pick, packages/ui/long-press.js) -> the same menu in touch mode (>= 44 px rows), each performs its action;
-//      - touch reorder: dragging (and hold-then-moving) the ⋮⋮ grip (.ops-grip) lifts and reorders; quick swipe on .ops-pick scrolls and reorders nothing;
+//      - touch reorder (op-list.js, the Design tab's sketch list rule): a finger held HOLD_MS (350 ms) then moved lifts the row and reorders (no menu); a quick
+//        swipe on a row reorders nothing and opens no menu;
 //      - zero inline action buttons (.ops-act) in web mode on unselected or selected rows.
 // Screenshots (.evidence/1106/): <PHASE>-phone-390x844-list-row.png, <PHASE>-phone-390x844-op-open.png, <PHASE>-phone-390x844-row-menu.png (PHASE=before|after).
 import assert from 'node:assert';
@@ -352,21 +353,45 @@ try {
       await clickEl('#btn-redo');
       await waitFor(`!document.querySelector('#prepare-ops .ops-row[data-id="${copyId}"]')`, `${D}: Redo removes copy`);
 
-      // Touch reorder: hold-and-move on .ops-grip reorders row 1 below row 2; quick swipe on .ops-pick reorders nothing
-      const g1 = await boxOf(`#prepare-ops .ops-row[data-id="${op1}"] .ops-grip`);
+      // Touch reorder: a finger held 400 ms (past op-list.js HOLD_MS 350, inside long-press.js LONG_PRESS_MS 500) on row 1's text, then moved below row 2: it
+      // lifts and reorders, and no menu opens
+      const n1 = await boxOf(`#prepare-ops .ops-row[data-id="${op1}"] .ops-name`);
       const r2 = await boxOf(`#prepare-ops .ops-row[data-id="${op2}"]`);
-      const pathPts = Array.from({ length: 8 }, (_, k) => ({ x: g1.x, y: Math.round(g1.y + (r2.bottom - 2 - g1.y) * (k + 1) / 8) }));
-      await finger.drag({ x: g1.x, y: g1.y }, { x: g1.x, y: r2.bottom - 2 }, { path: pathPts, holdMs: 250, stepMs: 30 });
+      const pathPts = Array.from({ length: 8 }, (_, k) => ({ x: n1.x, y: Math.round(n1.y + (r2.bottom - 2 - n1.y) * (k + 1) / 8) }));
+      let lifted = null;
+      await finger.drag({ x: n1.x, y: n1.y }, { x: n1.x, y: r2.bottom - 2 }, { path: pathPts, holdMs: 400, stepMs: 30,
+        beforeLift: async () => { lifted = await evalJs(`({ lifted: [...document.querySelectorAll('#prepare-ops .ops-row.ops-lifted')].map((r) => r.dataset.id), menu: !!document.querySelector('.sk-context-menu') })`); } });
       await sleep(300);
       const ord = await evalJs(`[...document.querySelectorAll('#prepare-ops .ops-row')].map((r) => r.dataset.id)`);
-      check(JSON.stringify(ord) === JSON.stringify([op2, op1]), `${D}: hold-and-move on grip reorders: ${JSON.stringify(ord)}`);
+      check(JSON.stringify(lifted) === JSON.stringify({ lifted: [op1], menu: false }), `${D}: held then moved: row 1 lifted, no menu: ${JSON.stringify(lifted)}`);
+      check(JSON.stringify(ord) === JSON.stringify([op2, op1]) && !(await menuItems()), `${D}: hold then move reorders (no menu): ${JSON.stringify(ord)}`);
+      // the grip held then moved: the same (row 2, now first, back below row 1)
+      const g2 = await boxOf(`#prepare-ops .ops-row[data-id="${op2}"] .ops-grip`);
+      const r1 = await boxOf(`#prepare-ops .ops-row[data-id="${op1}"]`);
+      const gPts = Array.from({ length: 8 }, (_, k) => ({ x: g2.x, y: Math.round(g2.y + (r1.bottom - 2 - g2.y) * (k + 1) / 8) }));
+      await finger.drag({ x: g2.x, y: g2.y }, { x: g2.x, y: r1.bottom - 2 }, { path: gPts, holdMs: 400, stepMs: 30 });
+      await sleep(300);
+      const ordG = await evalJs(`[...document.querySelectorAll('#prepare-ops .ops-row')].map((r) => r.dataset.id)`);
+      check(JSON.stringify(ordG) === JSON.stringify([op1, op2]) && !(await menuItems()), `${D}: the grip held then moved reorders too (no menu): ${JSON.stringify(ordG)}`);
+
+      // a hold released still: the menu, and the release is no tap (the selection is unchanged)
+      const sel0 = await evalJs(`window.__prepareView.selection.size`);
+      const p2 = await boxOf(`#prepare-ops .ops-row[data-id="${op2}"] .ops-pick`);
+      await finger.longPress({ x: p2.x, y: p2.y }, { holdMs: 650 });
+      await sleep(250);
+      check(!!(await menuItems()) && await evalJs(`window.__prepareView.selection.size`) === sel0 && JSON.stringify(await evalJs(`[...document.querySelectorAll('#prepare-ops .ops-row')].map((r) => r.dataset.id)`)) === JSON.stringify([op1, op2]),
+        `${D}: a hold released still: its menu, nothing selected or moved`);
+      await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+      await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+      await sleep(150);
+      check(!(await menuItems()), `${D}: Escape closes the menu`);
 
       // Quick swipe on .ops-pick reorders nothing and opens no menu
       const s2 = await boxOf(`#prepare-ops .ops-row[data-id="${op2}"] .ops-pick`);
       await finger.drag({ x: s2.x, y: s2.y }, { x: s2.x, y: s2.y - 60 }, { steps: 6, pressMs: 0, stepMs: 16 });
-      await sleep(300);
+      await sleep(700);
       const ordAfterSwipe = await evalJs(`[...document.querySelectorAll('#prepare-ops .ops-row')].map((r) => r.dataset.id)`);
-      check(JSON.stringify(ordAfterSwipe) === JSON.stringify([op2, op1]) && !(await menuItems()), `${D}: quick swipe on row reorders nothing and opens no menu`);
+      check(JSON.stringify(ordAfterSwipe) === JSON.stringify([op1, op2]) && !(await menuItems()), `${D}: quick swipe on row reorders nothing and opens no menu: ${JSON.stringify(ordAfterSwipe)}`);
     } else {
       // before-phase screenshot: open an op and capture the phone screen showing the Operations bar/sheet still present
       await openToolbarPocket();

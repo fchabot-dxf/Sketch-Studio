@@ -1,8 +1,9 @@
 // tests/helpers/prepare-open-live.js — TASK S2 (docs/OPERATIONS-MODEL.md 9.1, owner rulings turns 2716-2720): editing is deliberate in the real Shaper page. An operation
-// is OPENED (the Operations list: its row tapped, then its Edit), edited and confirmed (the card's OK); a click on the canvas only selects. The live tests written before
+// is OPENED (the Operations list: its row's Edit, TASK 1106: in its menu), edited and confirmed (the card's OK); a click on the canvas only selects. The live tests written before
 // S2 clicked a shape to see and edit its settings; these helpers stand for the user's steps today, through the page's own buttons (real mouse / touch, t.clickEl):
 //   okLive(t)               the card's OK, when an operation is open; TASK 817: then waits until its paths are generated (in the background) as before they were at once
-//   openOpLive(t, opId)     its list row tapped (selected), then its Edit (a folded list, the phone's closed sheet, is opened for it, then folded again)
+//   openOpLive(t, opId)     its list row's menu, Edit (TASK 1106: rowMenuActionLive below; a folded list, the phone's closed sheet, is opened for it: it is hidden
+//                           while the operation is open and shows again, open, when it closes)
 //   clickOpenLive(t, click) OK, the click (t.clickWorld ...), and when it picked exactly ONE shape that is already in an operation, that operation opened (its first in
 //                           the list); a shape in no operation, several, or nothing: only selected (TASK S3: no card; a new operation: typeLive below)
 //   stepLive(t, change)     a change made in the open operation, then OK and the operation opened again: its own undo step (as each card change was before S2)
@@ -24,15 +25,20 @@ export async function previewLive(t, what = 'the preview') {
   await t.waitFor(`document.querySelector('#prepare-panel .cut-preview').dataset.state === 'fresh'`, `${what} drawn (TASK 817: generated in the background)`, 120000);
 }
 
-/** TASK 1106: open an Operations list row's context menu and click one of its items ('ops-edit' | 'ops-dup' | 'ops-del'). Returns whether the list was folded before. */
-export async function rowMenuActionLive(t, opId, actionId) {
-  const folded = await t.evalJs(`document.querySelector('#prepare-ops .ops-body').hidden`); // the list folded (the phone's closed sheet): opened for the row
+/** TASK 1106 (owner: "Make a right click menu for delete duplicate and edit"): a row's action is in its MENU. rowMenuActionLive(t, opId, item): a folded list (the
+ *  phone's closed sheet) opened for the row, the row's text focused and its Menu key pressed (op-list.js: the same menu a right click and a finger held still open;
+ *  those two gestures are tests/list-menu-1106-live.test.js's: this helper needs only t's evalJs, waitFor, clickEl), then the menu's item clicked / tapped for real
+ *  (t.clickEl): 'ops-edit' Edit, 'ops-dup' Duplicate, 'ops-del' Delete. Returns whether the list was folded. The list must be showing: while an operation is open it
+ *  is hidden (TASK 1106), so a user presses OK or Cancel first. */
+export async function rowMenuActionLive(t, opId, item) {
+  if (await t.evalJs(`document.getElementById('prepare-ops').hidden`)) throw new Error(`rowMenuActionLive(${opId}, ${item}): the Operations list is hidden (an operation is open: OK or Cancel it first)`);
+  const folded = await t.evalJs(`document.querySelector('#prepare-ops .ops-body').hidden`);
   if (folded) { await t.clickEl('#prepare-ops .ops-head'); await sleep(250); }
   await t.waitFor(`!!document.querySelector('#prepare-ops .ops-row[data-id="${opId}"]')`, `the list row of ${opId} (listed: ` + JSON.stringify(await t.evalJs(`[...document.querySelectorAll('#prepare-ops .ops-row')].map((r) => r.dataset.id + ' ' + r.textContent)`)) + ')');
-  await t.evalJs(`(() => { const r = document.querySelector('#prepare-ops .ops-row[data-id="${opId}"]'); r.scrollIntoView({ block: 'nearest' }); const b = r.getBoundingClientRect();
-    r.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: Math.round(b.left + b.width / 2), clientY: Math.round(b.top + b.height / 2), button: 2 })); })()`);
-  await t.waitFor(`!!document.querySelector('.sk-context-menu [data-id="${actionId}"]')`, `row menu item ${actionId} for ${opId}`);
-  await t.clickEl(`.sk-context-menu [data-id="${actionId}"]`);
+  await t.evalJs(`(() => { const p = document.querySelector('#prepare-ops .ops-row[data-id="${opId}"] .ops-pick'); p.scrollIntoView({ block: 'nearest' }); p.focus();
+    p.dispatchEvent(new KeyboardEvent('keydown', { key: 'ContextMenu', code: 'ContextMenu', bubbles: true, cancelable: true })); })()`);
+  await t.waitFor(`!!document.querySelector('.sk-context-menu [data-id="${item}"]')`, `the row menu of ${opId}: ${item}`);
+  await t.clickEl(`.sk-context-menu [data-id="${item}"]`);
   return folded;
 }
 
@@ -53,7 +59,7 @@ export async function clickOpenLive(t, click) {
 // TASK S3 (owner turns 2944-2950): a NEW operation comes from Prepare's operations toolbar (#prepare-ribbon: #op-type-<id>), and a click on a shape shows no card.
 // typeLive(t, id) = the type pick the tests made in the card before S3: the toolbar's button (the selected shapes' NEW operation, opened; nothing selected: an empty
 // one). TASK 1105 (owner: "I dont need to change a cut type after its created ... id rather delete it and make a new one"): the card has no type menu; with an
-// operation open, the user's steps: the card's Cancel, the operation (when it is still there: it was not this session's new one) deleted by its list row's X, its
+// operation open, the user's steps: the card's Cancel, the operation (when it is still there: it was not this session's new one) deleted by its list row's Delete, its
 // shapes selected again, then the button. A button that does not fit the toolbar (a phone held upright) is in its section's dropdown (the section's name button), as
 // in Design's ribbon. selectedLive(t, what) waits until the click selected a shape.
 export async function typeLive(t, id) {

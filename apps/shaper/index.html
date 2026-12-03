@@ -671,11 +671,12 @@
     }
     /* TASK 743: the OPERATIONS list (op-list.js): a card like the cut card, top-left of the Prepare view on a wide screen (it ends above the direction
        legend; its rows scroll), a folding bar along the bottom on a phone (open: up to 55 % of the view; the cut card then ends above the bar).
-       Rows: a drag grip, the number, the operation (type · depths, regions · steps / tabs), and (TASK 745) a delete bin (44 px on a phone); no arrow buttons:
-       a mouse drags the grip, a finger holds then drags the row (the list keeps native scrolling: no touch-action none), the keyboard moves a focused grip. */
+       Rows: a drag grip, the number, the operation (type · depths, regions · steps / tabs); TASK 1106: no inline Edit / Duplicate / X, they are the row's menu
+       (a right click, a finger held still); no arrow buttons: a mouse drags the grip, a finger holds then drags the row (the list keeps native scrolling: no
+       touch-action none), the keyboard moves a focused grip. */
     #prepare-ops { position: absolute; top: calc(12px + var(--sk-prep-ribbon-h, 0px)); left: calc(12px + var(--sk-prep-ribbon-w, 0px)); width: 288px; max-height: calc(100% - 52px - var(--sk-prep-ribbon-h, 0px)); z-index: 7; box-sizing: border-box; display: flex; flex-direction: column;
       background: var(--sk-prep-card-bg); border-radius: 14px; box-shadow: 0 8px 28px rgba(0,0,0,0.5); color: var(--sk-prep-chip-text); font: 13px 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', sans-serif; overflow: hidden; }
-    #prepare-ops[hidden] { display: none; } /* TASK 1106: hidden while an operation is open (display: flex above would otherwise beat [hidden]) */
+    #prepare-ops[hidden] { display: none; } /* TASK 1106: hidden while an operation is open (prepare-stage.js setSession; the display: flex above would beat [hidden]) */
     #view-prepare.is-fusion #prepare-ops { top: calc(var(--sk-fusion-bar-h, 44px) + 12px + var(--sk-prep-ribbon-h, 0px)); max-height: calc(100% - var(--sk-fusion-bar-h, 44px) - 52px - var(--sk-prep-ribbon-h, 0px)); }
     .ops-header { display: flex; align-items: center; flex: 0 0 auto; }
     .ops-head { all: unset; box-sizing: border-box; flex: 1 1 auto; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 10px 0 14px; cursor: pointer; font-size: 14px; font-weight: 600; }
@@ -688,7 +689,7 @@
     .ops-row { display: flex; align-items: stretch; gap: 0; min-height: 44px; margin-bottom: 4px; background: var(--sk-prep-field-bg); border: 2px solid transparent; border-radius: 6px; box-sizing: border-box; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
     .ops-row.is-picked { border-color: var(--sk-prep-geo-selected); }
     .ops-row.is-open { background: var(--sk-prep-selected-fill); } /* TASK S2: the operation open in the card */
-    .ops-grip { flex: 0 0 24px; display: flex; align-items: center; justify-content: center; color: var(--sk-prep-unit); cursor: grab; border-radius: 4px; touch-action: none; } /* TASK 1106: touch drags the ⋮⋮ grip at once (the row body keeps native scroll + long-press menu) */
+    .ops-grip { flex: 0 0 24px; display: flex; align-items: center; justify-content: center; color: var(--sk-prep-unit); cursor: grab; border-radius: 4px; }
     .ops-grip:focus-visible { outline: 2px solid var(--sk-prep-focus); outline-offset: -2px; }
     .ops-pick { all: unset; box-sizing: border-box; flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 5px 4px; cursor: pointer; }
     .ops-num { flex: 0 0 20px; height: 20px; border-radius: 50%; background: var(--sk-prep-card-bg); display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600; }
@@ -728,7 +729,7 @@
       .ops-head { height: 44px; }
       .ops-row { min-height: 48px; }
       .ops-grip { flex-basis: 44px; }
-      .ops-act { flex-basis: 44px; font-size: 17px; } /* TASK S2: the selected row's actions, 44 px targets */
+      .ops-act { flex-basis: 44px; font-size: 17px; } /* TASK S2: the selected row's inline action (TASK 1106: Fusion's Select in Fusion), a 44 px target */
       .ops-tick { flex-basis: 44px; min-height: 44px; }   /* TASK 798: 44 px touch targets (row and heading) */
       .ops-tick input { width: 20px; height: 20px; }
       #prepare-panel { bottom: 68px; }        /* the cut card ends above the folded bar (12 + 44 + 12) */

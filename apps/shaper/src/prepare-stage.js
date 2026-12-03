@@ -15,7 +15,6 @@ import { createOpList } from './op-list.js';                   // TASK 743: Prep
 import { hold as holdPaths, retain as retainPaths, request as requestPaths, onChange as onPathsChange, isGenerating, hasResult, recalculate as recalculatePaths, forget as forgetPaths, generatedSigs, isUpToDate } from './op-paths.js'; // TASK 817: the paths generated in the background
 import { isTextEntryTarget } from '#ui/clipboard.js'; // TASK 1058: THE text-field rule of the history keys
 import { createToolRibbon } from '#ui/tool-ribbon.js'; // TASK S3: the operations toolbar is Design's shared tool ribbon, with Prepare's own buttons
-import { closeContextMenu } from '#ui/context-menu.js'; // TASK 1106: close any open list row menu when an operation opens and hides the list
 import { hintLabel, hintText, choiceId } from './param-hints.js'; // TASK S3: a toolbar button's name and tooltip are its cut type's entry in THE table
 import { loadBits, TOOL_TABLE_KEY, bitCopyState, recordFieldsOf } from './tool-table.js'; // TASK 842: the user's tool table (the card's Bit menu); TASK 1085: an operation's copy of its bit
 
@@ -155,19 +154,17 @@ export function createPrepareStage({ getController, getMode, history, panelEl, c
   // the end), Cancel puts the state back and drops it. Opening and cancelling with no change touch no history (Redo is kept).
   let session = null; // { opId, pre (capturePrepare), before (comparable), n (the history length after its undo point; null before its first change), preview (TASK 817) }
   // TASK 817 (owner turns 2745-2746): while an operation is OPEN its edits are not generated (no new paths until OK; the Preview asks for them): its requests are
-  // held (op-paths.js hold: set when it opens, openSession); every other operation's paths are generated as ever.
-  // TASK 1106 (owner 2026-12-03: "i should NOT be able to see the list if an op is open"): while an edit session is open, the Operations list (#prepare-ops, header
-  // bar included) is hidden on every screen size; closing the session (OK, Cancel, Delete, Undo, stage leave, tab restore) restores it in the exact state (open or
-  // folded) it had before the session opened.
-  let opsWasOpen = null;
+  // held (op-paths.js hold: set when it opens, openSession); every other operation's paths are generated as ever
+  // TASK 1106 (owner 2026-12-03: "i should NOT be able to see the list if an op is open"): while a session is open the Operations list (opsEl: the sheet, its bar
+  // included) is hidden, on every screen size; it shows again as it was (open or folded: its fold is kept here, as the card opening folds it on a phone, TASK 1080)
+  // when the session ends (OK, Cancel, a delete, Undo, leaving Prepare, another document)
+  let listWasOpen = null; // the list's fold when the session hid it (null: not hidden)
   const setSession = (s) => {
     session = s;
-    if (s) {
-      if (opsEl && opsWasOpen === null) { closeContextMenu(); opsWasOpen = Boolean(opList.inspect()?.open); opsEl.hidden = true; }
-    } else {
-      holdPaths(null);
-      if (opsEl && opsWasOpen !== null) { const was = opsWasOpen; opsWasOpen = null; opsEl.hidden = false; opList.setOpen(was); }
-    }
+    if (!s) holdPaths(null);
+    if (!opsEl || Boolean(s) === (listWasOpen !== null)) return;
+    if (s) { listWasOpen = opList.open; opsEl.hidden = true; }
+    else { opsEl.hidden = false; opList.setOpen(listWasOpen); listWasOpen = null; }
   };
   function beginSession() {
     const pre = capturePrepare();

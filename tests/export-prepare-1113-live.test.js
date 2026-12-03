@@ -72,8 +72,8 @@ const seed = () => evalJs(`(async () => {
   const loops = findLoops(st).map((l) => ({ ...l, polygon: loopPolygon(l, st, new Map(st.shapes.map((sh) => [sh.id, sh]))) }));
   const minX = (l) => Math.min(...l.polygon.map((p) => p.x));
   const A = loops.find((l) => Math.abs(minX(l)) < 1e-6), B = loops.find((l) => Math.abs(minX(l) - 70) < 1e-6);
-  plan.V2_PLAN.set(plan.keyOf('loop', A.id), { cutType: 'interior', cutDepth: 3, cutOffset: 0, toolDia: 3.175 });
-  plan.V2_PLAN.set(plan.keyOf('loop', B.id), { cutType: 'pocket', cutDepth: 8, cutOffset: 0, toolDia: 6.35 });
+  plan.V2_PLAN.set(plan.keyOf('loop', A.id), { cutType: 'interior', cutDepth: 3, cutOffset: 0, toolDia: 3.175, bitId: 'test-bit' }); // TASK 1111: each record picked a bit (else it makes no toolpath)
+  plan.V2_PLAN.set(plan.keyOf('loop', B.id), { cutType: 'pocket', cutDepth: 8, cutOffset: 0, toolDia: 6.35, bitId: 'test-bit' });
 })()`);
 
 try {

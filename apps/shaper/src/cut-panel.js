@@ -951,7 +951,7 @@ export function createCutPanel(hostEl, opts = {}) {
     }
     geoList.replaceChildren(...((op && model.shapes) || []).map(({ key, label }) => { // one row per shape: its words and an X that takes it out of the operation
       const row = document.createElement('div'); row.className = 'cut-geo-shape'; row.dataset.key = key;
-      const name = document.createElement('span'); name.className = 'cut-geo-name'; name.textContent = label;
+      const name = document.createElement('span'); name.className = 'cut-geo-name'; name.textContent = label; name.title = label; // TASK 1115: a long name is ellipsised: its full words in the title
       const x = document.createElement('button'); x.type = 'button'; x.className = 'cut-geo-x'; x.dataset.hint = 'opRemoveShape'; x.textContent = '\u2715'; x.setAttribute('aria-label', `Take ${label} out of this operation`);
       bindHint({ el: x, iconOnly: true });
       x.addEventListener('click', () => onRemoveShape(key));

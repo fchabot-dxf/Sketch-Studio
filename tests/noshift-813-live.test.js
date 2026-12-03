@@ -12,7 +12,7 @@ import { launchBrowser, sleep } from './helpers/cdp-browser.js';
 import { touchGestures } from './helpers/touch-gestures.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 import { probe } from './helpers/tooltip-live.js';
-import { previewLive } from './helpers/prepare-open-live.js'; // TASK 817: the open operation's clearing note shows after its Preview (paths generated in the background)
+import { previewLive, typeLive } from './helpers/prepare-open-live.js'; // TASK 817: the open operation's clearing note shows after its Preview (paths generated in the background)
 
 const EVIDENCE_DIR = path.resolve('.evidence/813');
 fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
@@ -78,17 +78,11 @@ const openStage = async (id) => {
   await waitFor(`!document.getElementById('${id === 'design' ? 'design-view' : 'view-' + id}').hidden`, `the ${id} stage`);
   await sleep(300);
 };
-// TASK S3: with no operation open (no card: a shape click shows none) the operations toolbar's button makes the new operation, open; an open operation's type
-// changes in its card's type menu
+// TASK S3: with no operation open (no card: a shape click shows none) the operations toolbar's button makes the new operation, open; TASK 1105: an open operation's
+// type is never changed (the card has no type menu): it is deleted and a new one of the type made of its shapes (tests/helpers/prepare-open-live.js typeLive)
 const pickType = async (id) => {
-  if (await evalJs(`document.querySelector('#prepare-panel .cut-card').hidden`)) {
-    await clickEl(`#op-type-${id}`);
-    await waitFor(`!document.querySelector('#prepare-panel .cut-card').hidden`, 'the new operation open'); await sleep(250);
-    return;
-  }
-  await clickEl('.cut-type-trigger'); await waitFor(`!document.querySelector('.cut-type-menu').hidden`, 'the type menu');
-  await clickEl(`.cut-type-opt[data-id="${id}"]`);
-  await waitFor(`document.querySelector('.cut-type-menu').hidden`, 'the menu closes'); await sleep(250);
+  await typeLive({ evalJs, waitFor, clickEl }, id);
+  await waitFor(`!document.querySelector('#prepare-panel .cut-card').hidden && !!window.__prepareView.activeOp() && window.__prepareView.activeOp().type === ${JSON.stringify(id)}`, `the new ${id} operation open`); await sleep(250);
 };
 const rowsOf = () => evalJs(`[...document.querySelectorAll('#prepare-panel .cut-rows .cut-row')].filter((r) => getComputedStyle(r).display !== 'none').map((r) => (r.dataset.row || r.dataset.param) + ('off' in r.dataset ? ':off' : ''))`);
 const blur = () => evalJs(`document.activeElement && document.activeElement.blur && document.activeElement.blur()`);

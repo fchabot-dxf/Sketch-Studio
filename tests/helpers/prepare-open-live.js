@@ -45,16 +45,25 @@ export async function clickOpenLive(t, click) {
   if (opId) await openOpLive(t, opId);
 }
 
-// TASK S3 (owner turns 2944-2950): a NEW operation comes from Prepare's operations toolbar (#prepare-ribbon: #op-type-<id>); the card's type menu only changes the type
-// of the OPEN operation, and a click on a shape shows no card. typeLive(t, id) = the type pick the tests made in the card before S3: an operation open = the card's type
-// menu (a type change); none = the toolbar's button (the selected shapes' NEW operation, opened; nothing selected: an empty one). A button that does not fit the toolbar
-// (a phone held upright) is in its section's dropdown (the section's name button), as in Design's ribbon. selectedLive(t, what) waits until the click selected a shape.
+// TASK S3 (owner turns 2944-2950): a NEW operation comes from Prepare's operations toolbar (#prepare-ribbon: #op-type-<id>), and a click on a shape shows no card.
+// typeLive(t, id) = the type pick the tests made in the card before S3: the toolbar's button (the selected shapes' NEW operation, opened; nothing selected: an empty
+// one). TASK 1105 (owner: "I dont need to change a cut type after its created ... id rather delete it and make a new one"): the card has no type menu; with an
+// operation open, the user's steps: the card's Cancel, the operation (when it is still there: it was not this session's new one) deleted by its list row's X, its
+// shapes selected again, then the button. A button that does not fit the toolbar (a phone held upright) is in its section's dropdown (the section's name button), as
+// in Design's ribbon. selectedLive(t, what) waits until the click selected a shape.
 export async function typeLive(t, id) {
-  if (await openId(t)) {
-    await t.clickEl('#prepare-panel .cut-type-trigger');
-    await t.waitFor(`!document.querySelector('.cut-type-menu').hidden`, 'the type menu');
-    await t.clickEl(`.cut-type-opt[data-id="${id}"]`);
-    return;
+  const open = await t.evalJs(`(() => { const op = window.__prepareView && window.__prepareView.activeOp(); return op ? { id: op.id, keys: op.geometry.map((r) => r.key) } : null; })()`);
+  if (open) {
+    await t.clickEl('#prepare-panel .cut-cancel'); await sleep(200);
+    if (await t.evalJs(`!!document.querySelector('#prepare-ops .ops-row[data-id="${open.id}"]')`)) {
+      const folded = await t.evalJs(`document.querySelector('#prepare-ops .ops-body').hidden`);
+      if (folded) { await t.clickEl('#prepare-ops .ops-head'); await sleep(250); }
+      await t.clickEl(`#prepare-ops .ops-row[data-id="${open.id}"] .ops-pick`);
+      await t.clickEl(`#prepare-ops .ops-row[data-id="${open.id}"] .ops-del`);
+      await t.waitFor(`!document.querySelector('#prepare-ops .ops-row[data-id="${open.id}"]')`, `operation ${open.id} deleted`);
+      if (folded && !(await t.evalJs(`document.querySelector('#prepare-ops .ops-body').hidden`))) { await t.clickEl('#prepare-ops .ops-head'); await sleep(250); }
+    }
+    await t.evalJs(`window.__prepareView.setSelection(${JSON.stringify(open.keys)}.map((k) => { const i = k.indexOf(':'); return { kind: k.slice(0, i), id: k.slice(i + 1) }; }))`);
   }
   if (await t.evalJs(`(() => { const b = document.getElementById('op-type-${id}'); return !b || b.hidden; })()`)) {
     const name = await t.evalJs(`(() => { const b = document.getElementById('op-type-${id}'), g = b && b.closest('.sk-ribbon-group'); return g ? '#prepare-ribbon .sk-ribbon-group[data-section="' + g.dataset.section + '"] button.sk-ribbon-group-label' : null; })()`);

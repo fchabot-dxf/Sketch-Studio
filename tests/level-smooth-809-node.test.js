@@ -33,6 +33,7 @@ import { describeOperations } from '../apps/shaper/src/operations.js';
 import { addOnRelief } from './relief-op-1078.js'; // TASK 1078: a relief part's Roughing added as the user does
 import { V2_PLAN, storedRecords } from './helpers/plan-v2.js'; // TASK S1: the test's v2 document of the plan, loaded through applyShaperDoc
 import { clickOpen, editStep } from './helpers/prepare-open.js'; // TASK S2: an operation is opened to edit it
+import { cardTypeOf } from './helpers/card-type.js'; // TASK 1105: the card's title names the type (no cut type row)
 
 let checks = 0;
 const eq = (a, b, m) => { assert.deepStrictEqual(a, b, m); checks++; };
@@ -203,7 +204,7 @@ for (const [name, tris, tol] of [['the dome', M.dome(30), 0.02], ['the dome', M.
     eq('smoothing' in rec, false, 'the Roughing record has no smoothing of its own: the default');
     const levelsJson = JSON.stringify(rec.levels), mapBefore = levelsHeightMap(rec.levels).href;
     clickAt(30, -30);
-    eq(q('.cut-type-cur').textContent, 'Roughing', 'its card');
+    eq(cardTypeOf(doc), 'Roughing', 'its card');
     ok(rowShown('smoothing'), 'the Smoothing row (a part with levels)');
     eq([q('.cut-row[data-row="smoothing"] .cut-field-label').textContent, q('.cut-smoothing').value], ['Smoothing', '0.1'], 'Smoothing: 0.1 (the default)');
     const svgOf = () => shaperSvgOf(st, planEntries());
@@ -229,7 +230,7 @@ for (const [name, tris, tol] of [['the dome', M.dome(30), 0.02], ['the dome', M.
     // the part's Contour: its own Smoothing (0.05 by default: TASK 810, owner turn 2688). TASK S2: a Contour operation of its own: the shape picked, Contour in the type menu
     app.prepare.ok(); clickRaw(30, -30);
     pressEl('#op-type-contour'); // TASK S3: the operations toolbar's button (the quick flow: a NEW operation, open)
-    eq(q('.cut-type-cur').textContent, 'Contour', 'the Contour card (a new Contour operation, open)');
+    eq(cardTypeOf(doc), 'Contour', 'the Contour card (a new Contour operation, open)');
     ok(rowShown('smoothing'), 'the Contour card: its Smoothing row (its part has levels)');
     eq(q('.cut-smoothing').value, '0.05', 'the Contour: 0.05 (its default)');
     const crec = V2_PLAN.get(contourKeyOf(key));

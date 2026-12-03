@@ -26,6 +26,7 @@ import { openOpLive, okLive, previewLive } from './prepare-open-live.js'; // TAS
 import { addOnReliefLive } from '../relief-op-1078.js'; // TASK 1078: a relief part's Roughing added as the user does
 import { REVIEW_BUILT } from './review-built.js'; // TASK 880: the 3D build is waited for through lastBuild (no build line on screen)
 import { pressExportAction } from './export-actions.js'; // TASK 880: the Export actions are the header's (the drawer's on a phone)
+import { CARD_TYPE_JS } from './card-type.js'; // TASK 1105: the card's title names the type (no cut type row)
 
 const EVIDENCE_DIR = path.resolve('.evidence/792');
 fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
@@ -177,7 +178,7 @@ export async function roughingContourPhase(part) {
     // the STL's Roughing operation OPENED (its list row, then Edit): its card
     let t0 = Date.now();
     await openOpLive(t, await opOf('roughing'));
-    await waitFor(`document.querySelector('.cut-type-cur').textContent === 'Roughing'`, what + ': the Roughing card', 60000);
+    await waitFor(`${CARD_TYPE_JS} === 'Roughing'`, what + ': the Roughing card', 60000);
     timings[what].roughing = Date.now() - t0;
     assert.deepStrictEqual(await rows(), ['cutDepth', 'topDepth', 'floorAllowance', 'finishAllowance', 'roughLayout', 'roughOrder', 'boundary', 'boundaryTool', 'boundaryOffset', 'minTerraceWidth', 'smoothing', 'stepDepth', 'splitFiles', 'cutOffset', 'bit', 'toolDia', 'cutterShape'] /* TASK 842: the Bit row; TASK 888: Split into files; TASK 1077: the Order row */, what + ': the Roughing card of a part with levels (Layout Terraces: its Boundary, the narrowest terrace, the smoothing; TASK 810: its Heights; TASK S2: one Depth, no Contour row)');
     await tab('tool');
@@ -199,7 +200,7 @@ export async function roughingContourPhase(part) {
     await pressOutline();
     t0 = Date.now();
     await toolbarPick('contour');
-    await waitFor(`document.querySelector('.cut-type-cur').textContent === 'Contour' && !document.querySelector('#prepare-panel .cut-actions').hidden`, what + ': the new Contour operation, open', 60000);
+    await waitFor(`${CARD_TYPE_JS} === 'Contour' && !document.querySelector('#prepare-panel .cut-actions').hidden`, what + ': the new Contour operation, open', 60000);
     timings[what].contour = Date.now() - t0;
     const crows = await rows();
     console.log(`${what}: the Contour card ${JSON.stringify(crows)}`);

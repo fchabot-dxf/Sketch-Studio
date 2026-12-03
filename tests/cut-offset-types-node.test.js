@@ -54,15 +54,17 @@ try {
   pressEl('.sk-header-tab[data-tab="prepare"]');
   const pc = doc.getElementById('prepare-canvas');
   const inside = worldToScreen(pc, { x: 30, y: 20 });
-  app.click(Math.round(inside.x), Math.round(inside.y), { target: pc }); // select the loop
+  const select = () => app.click(Math.round(inside.x), Math.round(inside.y), { target: pc }); // select the loop
   const rowsShown = () => [...doc.querySelectorAll('.cut-row[data-param]')].filter((r) => doc.defaultView.getComputedStyle(r).display !== 'none').map((r) => r.dataset.param);
   const shown = {};
   for (const [typeId, label] of [['online', 'On line'], ['guide', 'Guide'], ['interior', 'Inside'], ['pocket', 'Pocket'], ['exterior', 'Outside']]) {
-    pressEl('.cut-type-trigger');
-    assert(!q('.cut-type-menu').hidden, 'cut type menu open');
-    pressEl(`.cut-type-opt[data-id="${typeId}"]`);
-    assert(q('.cut-type-menu').hidden, 'cut type menu closed');
+    // TASK 1105: an operation's type is the operations toolbar's (the card has no type menu): the loop selected, the toolbar's button = a NEW operation of the type,
+    // open; its card's rows read; Cancel removes it (and the selection) for the next type
+    select();
+    pressEl(`#op-type-${typeId}`);
+    assert(app.prepare.openId() && !q('.cut-card').hidden, `${label}: a new operation, its card open`);
     shown[typeId] = rowsShown();
+    pressEl('.cut-cancel');
     console.log(`${label}: rows ${JSON.stringify(shown[typeId])}`);
   }
   assert.deepStrictEqual(shown, { online: ALL3, guide: ALL3, interior: ALL3, pocket: ALL3, exterior: ALL3 }, 'card rows follow the params declaration (Guide shows all three)');

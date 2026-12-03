@@ -35,7 +35,8 @@ import { describeOperations, opKeyOf } from '../apps/shaper/src/operations.js';
 import { effectiveCutRecord } from '../apps/shaper/src/shaper.js';
 import { addOnRelief } from './relief-op-1078.js'; // TASK 1078: a relief part's Roughing added as the user does
 import { V2_PLAN, storedRecords, storedOpKeys, addContourV2 } from './helpers/plan-v2.js'; // TASK S1: the test's v2 document of the plan, loaded through applyShaperDoc
-import { clickOpen, editStep } from './helpers/prepare-open.js'; // TASK S2: an operation is opened to edit it
+import { clickOpen, editStep, remakeAs } from './helpers/prepare-open.js'; // TASK S2: an operation is opened to edit it
+import { cardTypeOf } from './helpers/card-type.js'; // TASK 1105: the card's title names the type (no cut type row)
 
 let checks = 0;
 const eq = (a, b, m) => { assert.deepStrictEqual(a, b, m); checks++; };
@@ -225,8 +226,8 @@ const harness = (app) => {
   const pc = doc.getElementById('prepare-canvas');
   const clickRaw = (x, y) => { const p = worldToScreen(pc, { x, y }); app.click(Math.round(p.x), Math.round(p.y), { target: pc }); };
   const clickAt = (x, y) => clickOpen(app, () => clickRaw(x, y)); // TASK S2: OK the open operation, click, open the clicked shape's operation (tests/helpers/prepare-open.js)
-  const menu = () => { pressEl('.cut-type-trigger'); const ids = [...doc.querySelectorAll('.cut-type-opt')].map((o) => o.dataset.id + (o.disabled ? ':off' : '')); pressEl('.cut-type-trigger'); return ids; };
-  const pick = (id) => { if (app.prepare.openId()) { pressEl('.cut-type-trigger'); pressEl(`.cut-type-opt[data-id="${id}"]`); } else pressEl(`#op-type-${id}`); }; // TASK S3: an open operation: the card's type menu (a type change); none: the operations toolbar (a NEW operation, open)
+  const menu = () => [...doc.querySelectorAll('#prepare-ribbon .sk-ribbon-group[data-section="operations"] .sk-ribbon-btn')].map((b) => b.id.replace(/^op-type-/, '')).sort(); // TASK 1105: the types offered = the operations toolbar's buttons (the card's type menu is gone), sorted
+  const pick = (id) => editStep(app, () => remakeAs(app, id)); // TASK 1105: the operations toolbar's button (a NEW operation, open); an operation open: Cancel / its list row's X, its shapes selected again, then the button (no type menu in the card: tests/helpers/prepare-open.js remakeAs)
   const note = () => [...doc.querySelectorAll('.cut-note div')].map((d) => d.textContent);
   const rows = () => [...doc.querySelectorAll('.cut-rows .cut-row')].filter((r) => r.style.display !== 'none' && !('off' in r.dataset)).map((r) => r.dataset.row || r.dataset.param);
   const setFieldRaw = (sel, text) => { const inp = q(sel); inp.value = text; inp.dispatchEvent(new app.window.Event('change')); };
@@ -279,7 +280,7 @@ const TAN10 = Math.tan((10 * Math.PI) / 180);
     importFusionSelection(payload('02-drafted-pocket'), { controller: app.controller, prepare: app.prepare }); fileImportedOps(app.state); // TASK 1086: the operations the import filed before (tests/fusion-op-1086.js)
     const [pk2, prec] = recAt((r) => r.slope);
     h.clickAt(60, -40);
-    eq(h.menu(), ['online', 'guide', 'interior', 'pocket', 'roughing', 'contour', 'exterior', 'stock'] /* TASK S2: the Contour in the menus */, 'the menu: Roughing right after Pocket (TASK S2: then the Contour, a type of its own)');
+    eq(h.menu(), ['contour', 'exterior', 'guide', 'interior', 'online', 'pocket', 'roughing', 'stock'] /* TASK S2: the Contour in the menus */, 'every type is offered, Roughing and the Contour too (TASK 1105: on the operations toolbar; the menu order went with the card menu)');
     h.setField('.cut-bit', '6.35');
     h.contour(true);
     const ck = contourKeyOf(pk2), crec = V2_PLAN.get(ck);
@@ -306,8 +307,8 @@ const TAN10 = Math.tan((10 * Math.PI) / 180);
     ok(E.filter((e) => e.type === 'inside').every((e) => e.dia === '3.175 mm'), 'with the Contour\'s bit');
     // the Contour operation's own card (TASK S2: its own Depth; its Wall side greyed: the slope says the side)
     h.openContour(pk2);
-    eq([h.q('.cut-type-cur').textContent, h.rows()], ['Contour', ['cutDepth', 'topDepth', 'floorAllowance', 'walls', 'stepDepth', 'splitFiles', 'cutOffset', 'bit', 'toolDia', 'cutterShape'] /* TASK 842: the Bit row; TASK 888: Split into files; TASK 1075: the Offset */], 'Edit contour: the Contour card (TASK 810: its Heights, its Walls, then its step, bit, cutter shape)');
-    eq(h.menu(), ['online', 'guide', 'interior', 'pocket', 'roughing', 'contour', 'exterior', 'stock'], 'its menu offers every type (TASK S2: a type change of the operation)');
+    eq([cardTypeOf(app.document), h.rows()], ['Contour', ['cutDepth', 'topDepth', 'floorAllowance', 'walls', 'stepDepth', 'splitFiles', 'cutOffset', 'bit', 'toolDia', 'cutterShape'] /* TASK 842: the Bit row; TASK 888: Split into files; TASK 1075: the Offset */], 'Edit contour: the Contour card (TASK 810: its Heights, its Walls, then its step, bit, cutter shape)');
+    eq(h.menu(), ['contour', 'exterior', 'guide', 'interior', 'online', 'pocket', 'roughing', 'stock'], 'every type is still offered (TASK 1105: on the operations toolbar: a type is never changed, a new operation is made)');
     h.setField('.cut-step-depth', '1');
     eq([V2_PLAN.get(ck).stepDepth, planEntries().filter((e) => e.planKey === ck).length], [1, 1], 'its step is its own (1 mm)');
     eq(deriveCuts(resolveEntry(ck, V2_PLAN.get(ck)).target, effectiveCutRecord(resolveEntry(ck, V2_PLAN.get(ck)).rec), st).length, 8, '8 passes at 1 mm');
@@ -321,6 +322,7 @@ const TAN10 = Math.tan((10 * Math.PI) / 180);
     // ROUGHING + CONTOUR on the same pocket: TASK S2 (owner rule "no setting silently changes another"): the allowance is a plain Roughing setting
     h.clickAt(60, -40);
     h.pick('roughing');
+    h.setField('.cut-bit', '6.35'); // TASK 1105: a NEW Roughing (its Pocket deleted: no type change) starts with the default bit: the user sets the Pocket's 1/4 in one again
     eq([V2_PLAN.get(pk2).cutType, V2_PLAN.get(pk2).finishAllowance], ['roughing', 0], 'Roughing on a part that has a Contour: allowance 0, its own default (the Contour sets nothing)');
     eq(h.rows(), ['cutDepth', 'topDepth', 'floorAllowance', 'finishAllowance', 'adaptiveSteps', 'stepDepth', 'splitFiles', 'cutOffset', 'bit', 'toolDia', 'cutterShape'] /* TASK 842: the Bit row; TASK 888: Split into files */, 'the Roughing card: depth, TASK 810 its Heights (Top, Bottom, Floor allowance), allowance, Contour, adaptive, step, offset, bit, shape');
     h.setField('.cut-finish-allowance', '0.5');

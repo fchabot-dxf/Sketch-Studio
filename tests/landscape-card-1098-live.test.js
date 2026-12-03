@@ -4,8 +4,8 @@
 //  - the card is inside the Prepare view and its action bar (Preview / Cancel / OK) is inside the card;
 //  - its rows get room: the Tool tab's Bit row's trigger has its centre on the card (elementFromPoint there is the trigger, inside the card and inside the rows' box);
 //  - a row is tappable and its value changes: the Bit trigger tapped opens the bit list (at its row), another bit tapped is the Bit row's value;
-//  - touch: the title's Duplicate, the tabs and the action bar's buttons stay >= 44 px tall;
-//  - nothing that sticks out of the body is clipped by its scroll box: the "cut type" label's touch target above it and its focus ring (overhang below).
+//  - touch: the tabs and the action bar's buttons stay >= 44 px tall (TASK 1105: the title's Duplicate is gone);
+//  - (TASK 1105: the "cut type" label, the part that stuck out of the operation card's body at its top, is gone: the overhang checks are the Mesh card's below).
 // Viewports: 844 x 390 (the phone turned: the bug), 390 x 844 (upright), desktop 1280 x 800 and a short desktop window 1280 x 500 (its Mesh card folded by the user,
 // and open: TASK 1100, BUG-900).
 // TASK 1100 (BUG-900): where the Mesh (STL) card is open beside the card (a desktop window: 1280 x 800, 1280 x 500), the operation card's checks above hold AND the Mesh
@@ -68,7 +68,7 @@ const inside = (a, b) => a.left >= b.left - 0.5 && a.right <= b.right + 0.5 && a
 const layout = () => evalJs(`(() => { const R = (q) => { const e = document.querySelector(q); if (!e || !e.getClientRects().length) return null; const r = e.getBoundingClientRect();
     return { left: Math.round(r.left * 10) / 10, top: Math.round(r.top * 10) / 10, right: Math.round(r.right * 10) / 10, bottom: Math.round(r.bottom * 10) / 10, h: Math.round(r.height * 10) / 10 }; };
   const P = '#prepare-panel ';
-  return { view: R('#view-prepare'), panel: R('#prepare-panel'), stl: R(P + '.stl-card'), card: R(P + '.cut-card'), head: R(P + '.cut-op-headrow'), dup: R(P + '.cut-op-dup'), type: R(P + '.cut-field'),
+  return { view: R('#view-prepare'), panel: R('#prepare-panel'), stl: R(P + '.stl-card'), card: R(P + '.cut-card'), head: R(P + '.cut-op-headrow'),
     tabs: R(P + '.cut-tabs'), tab: R(P + '.cut-tab.is-active'), rows: R(P + '.cut-rows'), bit: R(P + '.cut-bit-trigger'), note: R(P + '.cut-note'), noteWrap: R(P + '.cut-note-wrap'),
     actions: R(P + '.cut-actions'), ok: R(P + '.cut-ok'), cancel: R(P + '.cut-cancel'), preview: R(P + '.cut-preview'), noteEm: parseFloat(getComputedStyle(document.querySelector(P + '.cut-note')).fontSize) }; })()`);
 const openStl = async () => {
@@ -86,15 +86,15 @@ const openStl = async () => {
   await sleep(600);
 };
 
-// TASK 1098 (advisor review): what sticks out of the card's body is never clipped by its scroll box: the "cut type" label's touch target reaching 12 px up into the
+// TASK 1098 (advisor review): what sticks out of a card's body is never clipped by its scroll box (TASK 1105: it was the operation card's "cut type" label, gone with
+// its row: the checks stay for the Mesh card's): the label's touch target reaching 12 px up into the
 // gap above it (its ::before, TASK 805) and its focus ring (outline + offset). At rest (the body not scrolled):
 //  - the label focused from the keyboard (:focus-visible): its ring's box (the label grown by outline-width + outline-offset) is inside the body's box (the clip:
-//    TASK 1100, every box between the label and the card that clips, intersected) and inside the card; a crop of it is saved (<phase>-<tag>-typelabel-focus.png);
+//    TASK 1100, every box between the label and the card that clips, intersected) and inside the card; a crop of it is saved (<phase>-<tag>-meshlabel-focus.png);
 //  - elementFromPoint 6 px above the label is the label, and a hover (mouse) / long press (touch) there shows its tooltip (#sk-cursor-tip, the cutType hint).
 // TASK 1100: the same checks for the Mesh card's body (its first label, "up": the stlUp hint), where its body is its scroll box: overhang(tag, mobile, MESH_PARTS).
-const CARD_PARTS = { label: '#prepare-panel .cut-field .cut-field-label', body: '#prepare-panel .cut-body', card: '#prepare-panel .cut-card', hint: 'cutType', shot: 'typelabel' };
 const MESH_PARTS = { label: '#prepare-panel .stl-row[data-row="stlUp"] .cut-field-label', body: '#prepare-panel .stl-body', card: '#prepare-panel .stl-card', hint: 'stlUp', shot: 'meshlabel' };
-const overhang = async (tag, mobile, { label: LBL, body: BODY, card: CARD, hint: HINT, shot: SHOT } = CARD_PARTS) => {
+const overhang = async (tag, mobile, { label: LBL, body: BODY, card: CARD, hint: HINT, shot: SHOT }) => {
   const bad = []; // every check is made (a before run shows each): asserted together at the end
   const check = (ok, msg) => { if (!ok) bad.push(msg); };
   const ring = await evalJs(`(() => { const e = document.querySelector(${JSON.stringify(LBL)}); e.focus({ focusVisible: true }); const cs = getComputedStyle(e), g = parseFloat(cs.outlineWidth) + parseFloat(cs.outlineOffset), r = e.getBoundingClientRect();
@@ -174,7 +174,6 @@ const checkCard = async ({ w, h, mobile, foldMesh = false }) => {
   // the card is inside the view, its action bar inside the card
   assert.ok(L.card && inside(L.card, L.view), `${tag}: the card is inside the Prepare view: ${JSON.stringify(L.card)} in ${JSON.stringify(L.view)}`);
   assert.ok(L.actions && inside(L.actions, L.card), `${tag}: the action bar is inside the card: ${JSON.stringify(L.actions)} in ${JSON.stringify(L.card)}`);
-  await overhang(tag, mobile);
   // the rows get room: the Bit row's trigger, scrolled to (as a finger or the wheel does: block 'nearest', every scroll of the card), has its centre on the card,
   // inside the rows' box, nothing over it
   await evalJs(`document.querySelector('#prepare-panel .cut-bit-trigger').scrollIntoView({ block: 'nearest' })`); await sleep(150);
@@ -200,7 +199,7 @@ const checkCard = async ({ w, h, mobile, foldMesh = false }) => {
   await waitFor(`document.querySelector('#prepare-panel .cut-bit-cur').textContent === ${JSON.stringify(other.name)}`, `${tag}: the Bit row shows the bit tapped ("${other.name}", was "${before}")`);
   console.log(`${tag}: the Bit row changed: "${before}" -> "${other.name}"`);
   // touch targets
-  if (mobile) for (const k of ['dup', 'tab', 'ok', 'cancel', 'preview']) assert.ok(L[k] && L[k].h >= 44 - 0.5, `${tag}: the ${k} target is >= 44 px tall: ${JSON.stringify(L[k])}`);
+  if (mobile) for (const k of ['tab', 'ok', 'cancel', 'preview']) assert.ok(L[k] && L[k].h >= 44 - 0.5, `${tag}: the ${k} target is >= 44 px tall: ${JSON.stringify(L[k])}`);
   // a card that fits its column is unchanged: the note area keeps its three lines
   const natural = await evalJs(`(() => { const c = document.querySelector('#prepare-panel .cut-card'), rows = c.querySelector('.cut-rows'); return rows.scrollHeight <= rows.clientHeight + 0.5; })()`);
   if (natural) assert.ok(Math.abs(L.note.h - 4.2 * L.noteEm) < 1,`${tag}: the card fits: its note area keeps its three lines (4.2em = ${4.2 * L.noteEm} px): ${JSON.stringify(L.note)}`);

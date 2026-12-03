@@ -16,6 +16,7 @@ import { launchBrowser, sleep } from './helpers/cdp-browser.js';
 import { touchGestures } from './helpers/touch-gestures.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 import { okLive, previewLive, typeLive } from './helpers/prepare-open-live.js';
+import { CARD_TYPE_JS } from './helpers/card-type.js'; // TASK 1105: the card's title names the type (no cut type row)
 
 const EVIDENCE_DIR = path.resolve('.evidence/1078');
 fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
@@ -113,7 +114,7 @@ try {
     await press(outline.x, outline.y);
     await waitFor(`window.__prepareView.selectedTargets().length === 1 && 'loop:' + window.__prepareView.selectedTargets()[0].id === ${JSON.stringify(key)}`, D + ': the part selected');
     await typeLive(t, 'roughing');
-    await waitFor(`document.querySelector('.cut-type-cur').textContent === 'Roughing' && !document.querySelector('#prepare-panel .cut-actions').hidden`, D + ': the part\'s new Roughing, open', 60000);
+    await waitFor(`${CARD_TYPE_JS} === 'Roughing' && !document.querySelector('#prepare-panel .cut-actions').hidden`, D + ': the part\'s new Roughing, open', 60000);
     const layoutRow = await evalJs(`(() => { const r = document.querySelector('#prepare-panel .cut-row[data-row="roughLayout"]'); return !!r && !('off' in r.dataset); })()`);
     await previewLive(t, D + ': the Roughing preview');
     const note = await evalJs(`[...document.querySelectorAll('#prepare-panel .cut-note div')].map((d) => d.textContent)`);

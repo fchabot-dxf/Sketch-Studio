@@ -20,6 +20,7 @@ import { planEntries } from '../apps/shaper/src/cut-plan.js';
 import { storeOps } from '../apps/shaper/src/operations-store.js';
 import { describeOperations, toolOf } from '../apps/shaper/src/operations.js';
 import { createToolTableWindow } from '../apps/shaper/src/tool-table-window.js';
+import { cardTypeOf } from './helpers/card-type.js'; // TASK 1105: the card's title names the type (no cut type row)
 
 const { DEFAULT_BITS, validateBit, normalizeBit, loadBits, saveBits, suggestBitName, bitLengthText, typeFields, TOOL_TABLE_KEY } = TT;
 let checks = 0;
@@ -177,7 +178,7 @@ try {
     const p = worldToScreen(pc, { x: 0, y: 20 }); app.click(Math.round(p.x), Math.round(p.y), { target: pc });
     const pressEl = (sel) => { const e = q(sel); assert.ok(e, sel + ' not found'); app.press(e); };
     pressEl('#op-type-contour');
-    eq(q('.cut-type-cur').textContent, 'Contour', 'a new Contour, open');
+    eq(cardTypeOf(doc), 'Contour', 'a new Contour, open');
     pressEl('.cut-bit-trigger');
     const rows = qa('.cut-bit-opt').map((o) => ({ id: o.dataset.bit, type: o.dataset.type, icon: pathsOf(o.querySelector('svg.cut-ic')), size: o.querySelector('.cut-bit-size').textContent }));
     eq(rows.map((r) => [r.id, r.type, r.icon]), table.map((b) => [b.id, b.type, iconOf(b.type)]), 'every row shows its type\'s shape picture');

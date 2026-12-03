@@ -92,8 +92,6 @@ export function deleteOp(op) {
   S.ops = S.ops.filter((o) => o !== op);
   bump();
 }
-/** TASK S2: change an operation's type (its id, tick, place, shapes and their file places kept). */
-export function setOpType(op, type) { op.type = type; bump(); }
 /** TASK 798: tick / untick operations (the Operations list's checkboxes: `on` false = left out of Prepare's look, the 3D Review, Paths / 2D and the exported file;
  *  cut-plan.js planEntries({ ticked: true }) is the one filter). `ids` = the operation ids; an unknown id is ignored. Saved and undone with the store (captureStore). */
 export function setOpsOn(ids, on) {

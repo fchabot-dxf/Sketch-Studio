@@ -14,6 +14,7 @@ import { launchBrowser, sleep } from './helpers/cdp-browser.js';
 import { touchGestures } from './helpers/touch-gestures.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 import { okLive, previewLive } from './helpers/prepare-open-live.js';
+import { CARD_TYPE_JS } from './helpers/card-type.js'; // TASK 1105: the card's title names the type (no cut type row)
 
 const EVIDENCE_DIR = path.resolve('.evidence/1075');
 fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
@@ -129,7 +130,7 @@ try {
     // the square selected, the toolbar's Contour: a NEW Contour operation, open
     await clickWorld(0, 20);
     await pressType('contour');
-    await waitFor(`document.querySelector('.cut-type-cur').textContent === 'Contour' && !document.querySelector('#prepare-panel .cut-actions').hidden`, D + ': the new Contour operation, open', 60000);
+    await waitFor(`${CARD_TYPE_JS} === 'Contour' && !document.querySelector('#prepare-panel .cut-actions').hidden`, D + ': the new Contour operation, open', 60000);
     await tab('heights');
     await typeInto('.cut-depth', '5');
     assert.strictEqual(await evalJs(`document.querySelector('.cut-depth').value`), '5', D + ': its depth 5 mm');
@@ -177,7 +178,7 @@ try {
     await press(outline.x, outline.y);
     await waitFor(`window.__prepareView.selectedTargets().length === 1`, D + ': the STL outline selected'); // TASK 1078: in no operation: no list row to light
     await pressType('contour');
-    await waitFor(`document.querySelector('.cut-type-cur').textContent === 'Contour' && !document.querySelector('#prepare-panel .cut-actions').hidden`, D + ': the STL\'s Contour operation, open', 60000);
+    await waitFor(`${CARD_TYPE_JS} === 'Contour' && !document.querySelector('#prepare-panel .cut-actions').hidden`, D + ': the STL\'s Contour operation, open', 60000);
     await tab('geometry');
     const srows = await geometryRows();
     console.log(`${D}: the STL Contour's Geometry tab ${JSON.stringify(srows)}`);

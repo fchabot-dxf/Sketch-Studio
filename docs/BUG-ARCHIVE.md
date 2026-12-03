@@ -4495,7 +4495,7 @@ An archive of bugs reported by the owner and bugs found by the advisor or worker
 - **Status:** open
 - **Family:** `ui-input`
 - **Related:** BUG-750, BUG-751, BUG-900
-- **History:** found in task `1101` probe (2026-12-02), reported only per task 1101 scope.
+- **History:** found in task `1101` probe (2026-12-02), reported only per task 1101 scope. Task `1105` (2026-12-03): `.cut-type-trigger` is gone with the operation card's cut type row (owner: no type change after creation), and the card's title is one line now that its Duplicate is gone (`.cut-op-head` 16.9 px tall: still under 44 px); the rest stays open.
 
 ### BUG-720
 - **Date / turn:** 2026-11-30 (task `1078`, advisor ruling)

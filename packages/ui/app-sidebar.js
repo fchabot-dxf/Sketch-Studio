@@ -15,6 +15,8 @@
 //              render and by refreshStatus().
 //     actions may carry `visible: () => bool` (hidden, not just disabled, when it returns false).
 //   stages   the host's stages ({ id, label, actions? }): shown as buttons at the top where the header hides; TASK 880: the shown stage's `actions` under them.
+//            TASK 1110: with 2+ stages, `stageSwitch` is the WORKSPACE SWITCH the document tab strip mounts right of the chevron (shown where the header hides):
+//            the shown stage's name; a tap drops THE shared menu (context-menu.js, anchored under it) of the stages, and a pick runs the drawer's stage pick.
 //     notify(text, kind, link?) shows a message line in the drawer ('error' | 'info'), optionally ending in a link { href, label } that opens
 //              in a new tab — e.g. the reason a store refused something, or "Saved to Google Drive" + "Open in Drive".
 //   views    OPTIONAL extra VIEWS the drawer can show instead of the main list (e.g. a Projects browser that drills down from
@@ -32,6 +34,7 @@
 import { appById } from './app-registry.js';
 import { SHORT_VIEWPORT_QUERY } from './short-viewport.js';
 import { buildStageAction } from './app-header.js'; // TASK 880: a stage's declared actions, built as the header builds them
+import { showContextMenu, closeContextMenu } from './context-menu.js'; // TASK 1110: THE menu, dropped from the workspace switch
 
 // THE gear artwork (Settings), drawn once: the drawer's style / gear items below and the footer's Settings button (app-footer.js) wrap it.
 export const GEAR_GLYPH = '<circle cx="9" cy="9" r="2.5"/><path d="M14.2 11a1.2 1.2 0 0 0 .2 1.3l.05.05a1.4 1.4 0 1 1-2 2l-.05-.05a1.2 1.2 0 0 0-1.3-.2 1.2 1.2 0 0 0-.7 1.1V15.5a1.4 1.4 0 1 1-2.8 0v-.1a1.2 1.2 0 0 0-.8-1.1 1.2 1.2 0 0 0-1.3.2l-.05.05a1.4 1.4 0 1 1-2-2l.05-.05a1.2 1.2 0 0 0 .2-1.3 1.2 1.2 0 0 0-1.1-.7H2.5a1.4 1.4 0 0 1 0-2.8h.1a1.2 1.2 0 0 0 1.1-.8 1.2 1.2 0 0 0-.2-1.3l-.05-.05a1.4 1.4 0 1 1 2-2l.05.05a1.2 1.2 0 0 0 1.3.2H7a1.2 1.2 0 0 0 .7-1.1V2.5a1.4 1.4 0 1 1 2.8 0v.1a1.2 1.2 0 0 0 .7 1.1 1.2 1.2 0 0 0 1.3-.2l.05-.05a1.4 1.4 0 1 1 2 2l-.05.05a1.2 1.2 0 0 0-.2 1.3v.1a1.2 1.2 0 0 0 1.1.7h.1a1.4 1.4 0 0 1 0 2.8h-.1a1.2 1.2 0 0 0-1.1.7z"/>';
@@ -79,6 +82,7 @@ function injectStyles() {
 .sk-sidebar-content { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; height: 100%; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
 .sk-sidebar-stages { display: none; }
 .sk-sidebar-chevron { display: none; }
+.sk-stage-switch { display: none; }
 @media (max-width: 640px), ${SHORT_VIEWPORT_QUERY} {
   .sk-sidebar-stages { display: flex; flex-wrap: wrap; gap: 6px; padding: 12px 12px 10px; border-bottom: 1px solid var(--sk-sidebar-sep, rgba(127,127,127,0.3)); }
   .sk-sidebar-stage { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; padding: 0 12px;
@@ -100,6 +104,13 @@ function injectStyles() {
   .sk-sidebar-chevron svg { transition: transform 0.18s ease; }
   .sk-sidebar-chevron[aria-expanded="true"] svg { transform: rotate(180deg); }
   .sk-sidebar-chevron:focus-visible { outline: 2px solid var(--sk-selection, #3B82F6); outline-offset: -2px; }
+  /* TASK 1110: the WORKSPACE SWITCH, right of the chevron (the strip mounts it second; it stays beside the chevron while the tabs scroll): the shown stage's name
+     as a pill in the drawer's active-stage look; the button fills the strip's row */
+  .sk-stage-switch { display: flex; align-items: center; position: sticky; left: calc(44px + var(--sk-doctabs-gap, 0px)); z-index: 2; flex: 0 0 auto; height: var(--sk-doctabs-h, 30px);
+    margin: 0; padding: 0 4px; border: 0; background: var(--sk-doctab-strip, var(--sk-header-bg, #fff)); color: #fff; cursor: pointer; }
+  .sk-stage-switch-name { display: inline-flex; align-items: center; height: calc(100% - 8px); padding: 0 12px; border-radius: 999px; white-space: nowrap;
+    background: var(--sk-selection, var(--sk-sidebar-accent, #2c65ff)); font: 600 13px/1 system-ui, -apple-system, 'Segoe UI', sans-serif; }
+  .sk-stage-switch:focus-visible { outline: 2px solid var(--sk-selection, #3B82F6); outline-offset: -2px; }
 }
 .sk-sidebar-top { padding: 16px 16px 8px; }
 .sk-sidebar-doc { font-size: 17px; font-weight: 600; margin: 0 0 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -165,6 +176,18 @@ export function createAppSidebar({ current, docName = 'Untitled', actions = [], 
   chevron.innerHTML = SIDEBAR_ICONS.chevron; // TASK 819: mounted by the host at the start of the document tab strip (the phone breakpoints only show it)
   drawer.append(content);
   document.body.append(backdrop, drawer);
+  // TASK 1110: the workspace switch (2+ stages only): its menu's rows run pickStage, the drawer's own stage buttons' function
+  let stageSwitch = null, switchName = null, switchMenu = null;
+  if (stageList.length >= 2) {
+    stageSwitch = document.createElement('button'); stageSwitch.type = 'button'; stageSwitch.className = 'sk-stage-switch'; stageSwitch.title = 'Switch workspace'; stageSwitch.setAttribute('aria-haspopup', 'menu');
+    switchName = document.createElement('span'); switchName.className = 'sk-stage-switch-name';
+    stageSwitch.appendChild(switchName);
+    stageSwitch.addEventListener('click', () => {
+      if (switchMenu && switchMenu.isConnected) { closeContextMenu(); return; } // a second tap closes it
+      switchMenu = showContextMenu({ anchor: stageSwitch, returnFocusTo: stageSwitch,
+        items: stageList.map((s) => ({ id: s.id, label: s.label || '', checked: s.id === curStage, onSelect: () => pickStage(s) })) });
+    });
+  }
 
   const enabledOf = (a) => (typeof a.enabled === 'function' ? !!a.enabled() : a.enabled !== false);
 
@@ -191,12 +214,7 @@ export function createAppSidebar({ current, docName = 'Untitled', actions = [], 
       const sb = document.createElement('div'); sb.className = 'sk-sidebar-stages'; sb.dataset.section = 'stages';
       for (const s of stageList) {
         const b = document.createElement('button'); b.type = 'button'; b.className = 'sk-sidebar-stage' + (s.id === curStage ? ' active' : ''); b.dataset.tab = s.id; b.textContent = s.label || '';
-        b.addEventListener('click', () => {
-          setActiveStage(s.id);
-          close();
-          if (s.onSelect) s.onSelect(s.id);
-          else if (onStageChange) onStageChange(s.id);
-        });
+        b.addEventListener('click', () => pickStage(s));
         sb.appendChild(b);
       }
       for (const s of stageList) { // TASK 880: each stage's declared actions; only the shown stage's are visible
@@ -374,14 +392,24 @@ export function createAppSidebar({ current, docName = 'Untitled', actions = [], 
 
   chevron.addEventListener('click', toggle);
 
+  /** A stage picked in the drawer (its stage buttons) or in the workspace switch's menu (TASK 1110): ONE path. */
+  function pickStage(s) {
+    setActiveStage(s.id);
+    close();
+    if (s.onSelect) s.onSelect(s.id);
+    else if (onStageChange) onStageChange(s.id);
+  }
   function setActiveStage(id) {
     curStage = id;
+    if (switchName) { const s = stageList.find((x) => x.id === id); switchName.textContent = s ? s.label || '' : ''; }
     for (const b of content.querySelectorAll('.sk-sidebar-stage')) b.classList.toggle('active', b.dataset.tab === id);
     for (const g of content.querySelectorAll('.sk-sidebar-stage-actions')) g.hidden = g.dataset.stage !== id;
   }
 
+  setActiveStage(curStage); // the switch's name
+
   return {
-    el, chevron, open, close, toggle, isOpen: () => isOpenFlag,
+    el, chevron, stageSwitch, open, close, toggle, isOpen: () => isOpenFlag,
     // updates the heading in place: a full re-render would reset an open view (e.g. the Projects browser back to its first level)
     setDocName(n) { name = n; const h = content.querySelector('h2.sk-sidebar-doc'); if (h) h.textContent = n; },
     /** Repaint the status line in place (the store's state changed). */
@@ -389,6 +417,6 @@ export function createAppSidebar({ current, docName = 'Untitled', actions = [], 
     setActiveStage,
     showView, notify, ask, registerView(id, def) { viewDefs[id] = def; },
     setActions(a) { acts = Array.isArray(a) ? a : []; if (isOpenFlag) render(); },
-    destroy() { close(); try { el.remove(); chevron.remove(); backdrop.remove(); drawer.remove(); } catch (_) {} },
+    destroy() { close(); try { el.remove(); chevron.remove(); if (stageSwitch) stageSwitch.remove(); backdrop.remove(); drawer.remove(); } catch (_) {} },
   };
 }

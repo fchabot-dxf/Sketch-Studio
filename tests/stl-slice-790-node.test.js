@@ -129,7 +129,7 @@ const harness = (app) => {
   const card = () => {
     const c = q('.stl-card');
     if (!c || c.hidden) return null;
-    return { name: q('.stl-name').textContent, up: q('.stl-ups .is-active').textContent, unit: q('.stl-units .is-active').textContent, size: q('.stl-size').textContent,
+    return { name: q('.stl-name').textContent, up: q('.stl-ups .is-active').textContent, unit: q('.stl-units .is-active').textContent, size: [...q('.stl-card').querySelectorAll('.stl-dim .cut-num')].map((i) => i.value).join(' × ') + ' ' + q('.stl-card').querySelector('.stl-dim .cut-unit').textContent, // TASK 1108: the three size fields, read as the old text was
       ups: [...doc.querySelectorAll('.stl-ups .cut-preset')].map((b) => b.textContent), labels: [...doc.querySelectorAll('.stl-card .cut-field-label')].map((b) => b.textContent) };
   };
   return { q, pressEl, clickAt, pick, card };

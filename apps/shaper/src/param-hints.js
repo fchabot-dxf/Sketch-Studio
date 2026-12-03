@@ -165,11 +165,16 @@ const PARAMS = {
   insertStlTool: { label: 'Mesh', hint: 'Insert 3D mesh: adds a 3D part (an STL, OBJ or 3MF file) as one more relief, its own Roughing, placed clear of the other shapes. Nothing else changes.' }, // TASK 841: the Prepare toolbar's INSERT section
   openStl: { label: 'Open 3D mesh…', hint: 'Opens a 3D part (an STL, OBJ or 3MF file) as a relief to carve from the top: one part, roughed level by level, and the board thickness. It replaces the design.' }, // TASK 807
   insertStl: { label: 'Insert 3D mesh…', hint: 'Adds a 3D part (an STL, OBJ or 3MF file) to the design as one more relief: its own Roughing, level by level, placed in the view clear of the other shapes. Nothing else changes, the board thickness included.' }, // TASK 841
-  stlCard: { label: 'Mesh', hint: 'The 3D part this relief was sliced from (the selected relief), its file and format. Changing Up or Units slices it again and replaces that part where it is; Undo brings the previous one back.' }, // TASK 841: one per relief
+  stlCard: { label: 'Mesh', hint: 'The 3D part this relief was sliced from (the selected relief), its file and format. Changing Up, Units or its size slices it again and replaces that part where it is; Undo brings the previous one back.' }, // TASK 841: one per relief
   stlUp: { label: 'Up', hint: 'Which side of the part faces up, toward the bit. Only what can be reached from that side is cut.' },
   stlOrient: { label: 'Orient…', hint: 'Shows the part in 3D: click the face that sits on the bed (any face, any angle) and the part turns to rest on it. Done slices it again; Cancel leaves it as it was.' }, // TASK 808
   stlUnits: { label: 'Units', hint: 'What one unit in the file is: STL and OBJ files do not say; a 3MF says its unit, and is read in it.' }, // TASK 897
-  stlSize: { label: 'Size', hint: 'The part as sliced: width × length × height. An opened part’s height is the board thickness too; an inserted one leaves the board as it is.' }, // TASK 841
+  stlSize: { label: 'Size', hint: 'The part as sliced: width × length × height. Type a size to scale the part. An opened part’s height is the board thickness too; an inserted one leaves the board as it is.' }, // TASK 841; TASK 1108: editable
+  // TASK 1108: the three size fields and the link between them
+  stlWidth: { label: 'Width', hint: 'The part’s width, left to right as it lies on the board. Type one to scale it.' },
+  stlLength: { label: 'Length', hint: 'The part’s length, front to back as it lies on the board. Type one to scale it.' },
+  stlHeight: { label: 'Height', hint: 'The part’s height, from the board up. Type one to make the relief shallower or deeper.' },
+  stlLink: { label: 'Keep proportions', hint: 'On: a new width, length or height scales the whole part the same, keeping its shape. Off: only that size changes (e.g. the height alone, for a shallower or deeper relief).' },
   fusionSwitchDesign: { label: 'Switch design', hint: ({ doc } = {}) => `Switch back to ${doc || 'that design'} in Fusion to edit this operation.` },
 };
 

@@ -105,7 +105,7 @@ try {
   SettingsManager.set('DOC_UNIT', 'mm', { persist: false });
   const st = app.state, doc = app.document;
   const notice = () => doc.getElementById('prepare-notice').textContent;
-  const card = () => { const c = doc.querySelector('#prepare-panel .stl-card'); return c && !c.hidden ? { name: c.querySelector('.stl-name').textContent, format: c.querySelector('.stl-format').textContent, unit: c.querySelector('.stl-units .is-active').textContent, size: c.querySelector('.stl-size').textContent } : null; };
+  const card = () => { const c = doc.querySelector('#prepare-panel .stl-card'); return c && !c.hidden ? { name: c.querySelector('.stl-name').textContent, format: c.querySelector('.stl-format').textContent, unit: c.querySelector('.stl-units .is-active').textContent, size: [...c.querySelectorAll('.stl-dim .cut-num')].map((i) => i.value).join(' × ') + ' ' + c.querySelector('.stl-dim .cut-unit').textContent } : null; }; // TASK 1108: the size is three fields (Width / Length / Height), read as the old text was
   const levelsOf = () => regionKeys().map((k) => regionOf(k)).filter((r) => r && r.levels).map((r) => JSON.stringify(r.levels));
   const RELIEF = reliefTerrain();
   {

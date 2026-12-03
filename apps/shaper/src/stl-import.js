@@ -17,8 +17,11 @@
 // TASK 897 (owner turn 3690): the file may be an STL, an OBJ or a 3MF (mesh-formats.js readMesh, the ONE mesh-reading step: the same triangle list); all that
 // follows is this STL path. A 3MF's declared unit is the source's Units (mesh-formats.js); a file of several objects is ONE part (the notice says so). An STL is
 // read at once (openFile / insertFile return the result); an OBJ / 3MF loads its reader first (they return a Promise of the result).
+// TASK 1108 (owner 2026-12-03): the card's SIZE is editable: reslice({ size: { axis, mm, linked } }) sets the part's scale (#core/stl-slice.js scaleForSize: that
+// axis's factor = the typed size / the part's size at scale 1; linked: the other two by the same ratio) and slices it again as a Units change does (its part only,
+// where it is now, its operations kept: BUG-720's path, one undo step). Up, Orient and Units keep the scale.
 import { browserFileSeam } from '#ui/project-file.js';
-import { sliceStl, STL_DEFAULTS, orientationForUp, orientationOf, orientedBounds } from '#core/stl-slice.js';
+import { sliceStl, STL_DEFAULTS, orientationForUp, orientationOf, orientedBounds, scaleForSize, scaleOf } from '#core/stl-slice.js';
 import { computeGeometryBounds } from '#core/geometry-bounds.js';
 import { findLoops } from '#core/loop-finder.js';
 import { importFusionSelection } from './fusion-import.js';
@@ -77,7 +80,7 @@ function partPlacement(st, entry) {
 
 /**
  * createStlImporter({ ensureSketch, getController, prepare, panelEl, showPrepare, afterImport, notice, getView })
- *   -> { openFile(bytes, name), insertFile(bytes, name), reslice({ up } | { unit } | { orient }), orient(), reimportOld(), pickAndOpen(), pickAndInsert() }
+ *   -> { openFile(bytes, name), insertFile(bytes, name), reslice({ up } | { unit } | { orient } | { size }), orient(), reimportOld(), pickAndOpen(), pickAndInsert() }
  *   ensureSketch(): mounts the sketcher. getController(): the sketcher. prepare: the Prepare stage (prepare-stage.js; the import re-mounts it; TASK 841: its focus
  *   picks the card's relief). panelEl: Prepare's right column (#prepare-panel): the STL card goes first in it. showPrepare(): the mode router's (the result is shown
  *   in Prepare, where its cuts and its card are). afterImport(): the page's refresh after any selection import (the Review card's thickness, the history buttons).
@@ -101,9 +104,9 @@ export function createStlImporter({ ensureSketch, getController, prepare, panelE
    * place (a re-slice: its operations kept, BUG-720; the stock as its source says: an opened part sets it, an inserted one leaves it); `at` = TASK 841, a NEW part inserted at
    * that placement. On success the part's STL source is this mesh with these settings.
    */
-  const land = (tris, key, { name, up, rotation, floor, unit, part = null, opened = false, at = null, format = 'stl', objects = 1 }) => {
+  const land = (tris, key, { name, up, rotation, floor, unit, scale = null, part = null, opened = false, at = null, format = 'stl', objects = 1 }) => {
     ensureSketch();
-    const sliced = sliceStl(tris, { name, up, unit, rotation });
+    const sliced = sliceStl(tris, { name, up, unit, rotation, scale });
     if (!sliced.ok) return sliced;
     const st = getController().state;
     const entry = part ? getSelections().find((e) => e.id === part) : null;
@@ -117,7 +120,7 @@ export function createStlImporter({ ensureSketch, getController, prepare, panelE
     if (!res.ok) return res;
     const n = sliced.info.sections;
     if (!res.imported) { notice(res.message, false); return { ...res, info: sliced.info }; }
-    const src = { name, up, rotation, floor, unit, triangles: sliced.info.triangles, sizeMm: sliced.info.sizeMm, key, part: res.selectionId, opened: !id || opened,
+    const src = { name, up, rotation, floor, unit, scale: scaleOf(scale), triangles: sliced.info.triangles, sizeMm: sliced.info.sizeMm, key, part: res.selectionId, opened: !id || opened,
       ...(format !== 'stl' ? { format } : {}) }; // TASK 897: an STL's source is as before (no format: an STL)
     if (id) putStlSource(src); else setStlSource(src); // the card follows (stl-card.js); Open STL: the list is this one source
     setCurrentStl(res.selectionId);
@@ -149,14 +152,20 @@ export function createStlImporter({ ensureSketch, getController, prepare, panelE
     const c = freePlace({ w, h }, view, occupiedBoxes(st));
     return land(tris, key, { name: nm, ...settings, at: placement(0, c.x - w / 2, c.y + h / 2) });
   });
-  // a source sliced again with another Up side / rotation or Units (its part only, where it is now)
+  // a source sliced again with another Up side / rotation, Units or size (its part only, where it is now)
   const resliceSource = (s, next = {}) => {
     // TASK 808: ONE orientation (a stored rotation), set two ways: an Up preset (`up`) or a clicked floor face (`orient`: { up, rotation, floor })
     const o = next.orient ? orientationOf(next.orient) : next.up ? orientationForUp(next.up) : { up: s.up, rotation: s.rotation };
     const floor = next.orient ? next.orient.floor || null : next.up ? null : s.floor;
-    return land(meshOf(s.key), s.key, { name: s.name, up: o.up, rotation: o.rotation, floor, unit: next.unit || s.unit, part: s.part, opened: Boolean(s.opened), format: s.format || 'stl' });
+    // TASK 1108: a typed size sets the scale (every other change keeps the factors: relative to the file's size on each turned axis)
+    let scale = s.scale;
+    if (next.size) {
+      scale = scaleForSize(meshOf(s.key), { rotation: s.rotation, unit: s.unit, scale: s.scale }, next.size.axis, next.size.mm, { linked: next.size.linked !== false });
+      if (!scale) return { ok: false, message: 'A size must be a number above 0.' };
+    }
+    return land(meshOf(s.key), s.key, { name: s.name, up: o.up, rotation: o.rotation, floor, unit: next.unit || s.unit, scale, part: s.part, opened: Boolean(s.opened), format: s.format || 'stl' });
   };
-  /** The card's STL sliced again with another Up side or Units (null when the design has no STL source). */
+  /** The card's STL sliced again with another Up side, Units or size (null when the design has no STL source). */
   const reslice = (next = {}) => {
     const s = getStlSource();
     return s ? resliceSource(s, next) : null;

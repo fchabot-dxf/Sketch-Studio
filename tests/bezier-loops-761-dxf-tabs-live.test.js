@@ -8,6 +8,7 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
 import { CARD_TYPE_JS } from './helpers/card-type.js'; // TASK 1105: the card's title names the type (no cut type row)
+import { pickOpenLive } from './bits-1111.js'; // TASK 1111: a new operation picks a bit
 
 process.env.EVIDENCE_DIR = path.resolve('.evidence/761');
 const { openPocketPage } = await import('./helpers/pocket-live.js');
@@ -46,6 +47,7 @@ try {
   out.menu = await evalJs(`Object.fromEntries([...document.querySelectorAll('#prepare-ribbon [id^="op-type-"]')].map((o) => [o.id.slice(8), !o.disabled]))`);
   assert.deepStrictEqual([out.menu.interior, out.menu.exterior, out.menu.pocket], [true, true, true], '2: Inside / Outside / Pocket offered (the toolbar)');
   await clickEl('#op-type-exterior');
+  await pickOpenLive({ evalJs }); // TASK 1111: its bit (a new operation has none: no toolpath)
   await waitFor(`${CARD_TYPE_JS} === 'Outside'`, 'Outside picked');
   await typeField('.cut-depth', '18');
   await clickEl('.cut-row[data-row="holdPart"] .cut-preset[data-value="tabs"]');

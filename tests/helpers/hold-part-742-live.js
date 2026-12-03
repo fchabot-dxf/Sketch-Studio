@@ -20,6 +20,7 @@ import { clickOpenLive, stepLive, previewLive } from './prepare-open-live.js'; /
 import { REVIEW_BUILT } from './review-built.js'; // TASK 880: the 3D build is waited for through lastBuild (no build line on screen)
 import { pressExportAction, showExportSettings } from './export-actions.js'; // TASK 880: the Export actions are the header's (the drawer's on a phone)
 import { CARD_TYPE_JS } from './card-type.js'; // TASK 1105: the card's title names the type (no cut type row)
+import { pickOpenLive } from '../bits-1111.js'; // TASK 1111: a new operation picks a bit
 
 const EVIDENCE_DIR = process.env.EVIDENCE_DIR || path.resolve('.evidence/742');
 fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
@@ -170,6 +171,7 @@ export async function holdPartPhase(part) {
       await clickWorld(20, 20); // inside the plate, off the hole
       await waitFor(`window.__prepareView.selectedTargets().length === 1 && document.querySelector('.cut-card').hidden`, 'the plate selected (TASK S3: no card)');
       await clickEl('#op-type-exterior'); // TASK S3: the operations toolbar's Outside: a new Outside of the plate, open
+      await pickOpenLive({ evalJs }); // TASK 1111: its bit
       await waitFor(`${CARD_TYPE_JS}.toLowerCase().includes('outside')`, 'Outside picked');
       const unit = await evalJs(`import('/packages/core/settings-manager.js').then((m) => m.docUnit())`);
       await typeInto('.cut-depth', unit === 'in' ? '0.75' : '18');
@@ -200,9 +202,9 @@ export async function holdPartPhase(part) {
         return { left: c.left, right: c.right, vw: innerWidth, docScroll: document.documentElement.scrollWidth, boxOverflow: Math.max(...bx), hold: [...document.querySelectorAll('.cut-row[data-row="holdPart"] .cut-preset')].map((b) => b.scrollWidth - b.clientWidth) }; })()`);
       console.log(label + ' card fit: ' + JSON.stringify(fit));
       assert.ok(fit.left >= 0 && fit.right <= fit.vw && fit.docScroll <= fit.vw && fit.boxOverflow <= 0 && Math.max(...fit.hold) <= 0, label + ': the card and its Hold part buttons fit');
-      // the card with the Tabs rows still fits the Prepare view: its rows scroll, so the last row (cutter shape) is reachable
+      // the card with the Tabs rows still fits the Prepare view: its rows scroll, so the last row (TASK 1111: the Tool row) is reachable
       const reach = await evalJs(`(() => { const v = document.getElementById('view-prepare').getBoundingClientRect(), c = document.querySelector('.cut-card').getBoundingClientRect();
-        const sh = document.querySelector('.cut-row[data-row="cutterShape"] .cut-shape-trigger'); sh.scrollIntoView({ block: 'nearest' }); const r = sh.getBoundingClientRect();
+        const sh = document.querySelector('.cut-row[data-row="bit"] .cut-bit-trigger'); sh.scrollIntoView({ block: 'nearest' }); const r = sh.getBoundingClientRect();
         const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); const rows = document.querySelector('.cut-card .cut-rows');
         return { cardBottom: Math.round(c.bottom), viewBottom: Math.round(v.bottom), shapeReachable: !!hit && sh.contains(hit), scroll: [rows.scrollHeight, rows.clientHeight, rows.scrollTop] }; })()`);
       console.log(label + ' card reach: ' + JSON.stringify(reach));

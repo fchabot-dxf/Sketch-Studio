@@ -18,6 +18,7 @@ import { launchBrowser, sleep } from './cdp-browser.js';
 import { touchGestures } from './touch-gestures.js';
 import { resetBufferLive } from './reset-buffer.js';
 import { pressExportAction } from './export-actions.js'; // TASK 880: the Export actions are the header's (the drawer's on a phone)
+import { pickOpenLive } from '../bits-1111.js'; // TASK 1111: a new operation picks a bit
 
 const EVIDENCE_DIR = process.env.EVIDENCE_DIR || path.resolve('.evidence/S3');
 fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
@@ -100,9 +101,10 @@ export async function opbarPhase(part) {
     const outside = () => evalJs(`(() => { const out = {}; for (const sel of ['#prepare-canvas', '#prepare-ribbon-frame', '#prepare-ops .ops-head', '#btn-undo', '.sk-header']) { const e = document.querySelector(sel); if (!e) continue; const b = e.getBoundingClientRect(); out[sel] = [b.left, b.top, b.width, b.height].map((n) => Math.round(n * 100) / 100).join(','); } return out; })()`);
     const sameOutside = async (ref, what) => assert.deepStrictEqual(await outside(), ref, `${what}: NOTHING outside the card moved (0 px)`);
     const pressType = async (id) => { // the type's bar button, or (not in the bar: a phone) its row in the Operations dropdown
-      if (await evalJs(`!document.getElementById('op-type-${id}').hidden`)) { await clickEl(`#op-type-${id}`); return; }
+      if (await evalJs(`!document.getElementById('op-type-${id}').hidden`)) { await clickEl(`#op-type-${id}`); await pickOpenLive({ evalJs }); return; } // TASK 1111: its bit
       await clickEl('#prepare-ribbon .sk-ribbon-group[data-section="operations"] button.sk-ribbon-group-label');
       await clickEl(`.sk-ribbon-sect-menu.show .sk-ribbon-sect-item[data-id="op-type-${id}"]`);
+      await pickOpenLive({ evalJs }); // TASK 1111: its bit
     };
     const load = async () => {
       await navigate(`http://127.0.0.1:${port}/apps/shaper/index.html`, 8000);

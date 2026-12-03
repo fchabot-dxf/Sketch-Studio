@@ -26,12 +26,12 @@ export async function toolTablePhase({ phone }) {
     await openMode('prepare');
     await sleep(500);
     await t.clickWorldRaw(0, 35); // the rectangle A's left edge: selected (the quick flow's type menu)
-    await pickType('pocket');
+    await pickType('pocket', { bit: false }); // TASK 1111: no bit picked: the card asks
     await waitFor(`!document.querySelector('.cut-actions').hidden`, 'the new Pocket is open');
     await evalJs(`(() => { const i = document.querySelector('.cut-depth'); i.value = ${JSON.stringify(phone ? '1' : '20')}; i.dispatchEvent(new Event('change')); })()`);
     await sleep(300);
     if (await evalJs(`!!document.querySelector('.cut-tab[data-tab="tool"]') && !document.querySelector('.cut-tabs').hidden`)) await clickElRaw('.cut-tab[data-tab="tool"]');
-    assert.strictEqual(await evalJs(`document.querySelector('.cut-bit-cur').textContent`), 'Custom', 'a new operation: Custom');
+    assert.deepStrictEqual(await evalJs(`[document.querySelector('.cut-bit-cur').textContent, document.querySelector('.cut-bit-line').textContent]`), ['No tool', 'Choose a tool'], 'a new operation (TASK 1111): no bit, the card asks (no Custom)');
     // the Bit menu -> Edit tool table...
     await clickElRaw('#prepare-panel .cut-bit-trigger');
     await waitFor(`!document.querySelector('.cut-bit-pop').hidden`, 'the Bit menu');

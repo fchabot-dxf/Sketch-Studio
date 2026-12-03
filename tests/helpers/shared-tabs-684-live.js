@@ -19,6 +19,7 @@ import { touchGestures } from './touch-gestures.js';
 import { installFakeDriveSession } from './fake-drive-session.js';
 import { resetBufferLive } from './reset-buffer.js';
 import { storedRecords } from './stored-records.js'; // TASK S1: the saved sidecar (version 3) read as per-shape records
+import { pickOpenLive } from '../bits-1111.js'; // TASK 1111: a new operation picks a bit
 
 const STORE = `import('/packages/ui/project-store.js').then((m) => m.getProjectStore())`;
 const CANVAS = { sketchstudio: 'svgCanvas', shaper: 'design-canvas', penplotter: 'design-canvas', trace: 'design-canvas' };
@@ -97,6 +98,7 @@ export async function sharedTabsPhase(parts) {
         // TASK S3: the press selects the loop (no card); the operations toolbar's Pocket makes the operation
         await waitFor(`!!window.__prepareView && window.__prepareView.selectedTargets().length === 1`, `${mode}: the loop selected (${what})`);
         await press('#op-type-pocket');
+        await pickOpenLive({ evalJs }); // TASK 1111: its bit (a new operation has none: no toolpath)
         await waitFor(`import('/tests/helpers/plan-v2.js').then((m) => [...m.V2_PLAN.values()].some((r) => r.cutType === 'pocket'))`, `${mode}: a Pocket on ${what}`);
       };
 

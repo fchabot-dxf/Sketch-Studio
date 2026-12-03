@@ -21,6 +21,7 @@ import { launchBrowser, startServer, sleep, sendRealKey } from './helpers/cdp-br
 import { touchGestures } from './helpers/touch-gestures.js';
 import worker from '../analytics/src/index.js';
 import { pressExportAction } from './helpers/export-actions.js'; // TASK 880: the Export actions are the header's (the drawer's on a phone)
+import { pickAllOpsLive } from './bits-1111.js'; // TASK 1111
 
 const require = createRequire(import.meta.url);
 const { buildSite } = require('../scripts/build-site.cjs');
@@ -159,6 +160,7 @@ const generate = async () => {
 async function shaperToExport(url) {
   await navigate(url); await waitForApp('design-canvas');
   await importSvg();
+  await waitFor(`import('/src/operations-store.js').then((m) => m.storeOps().length > 0)`, 'the imported operation'); await pickAllOpsLive({ evalJs }, '/src'); // TASK 1111: an imported cut has no bit: the user picks one
   await waitFor(`import('/src/cut-plan.js').then((m) => m.planEntries().length > 0)`, 'the imported cut in the plan');
   await openStage('review');
 }
@@ -325,6 +327,7 @@ try {
   await shot('shaper-phone-window.png');
   await finish();
   await importSvg();
+  await waitFor(`import('/src/operations-store.js').then((m) => m.storeOps().length > 0)`, 'P: the imported operation'); await pickAllOpsLive({ evalJs }, '/src'); // TASK 1111: an imported cut has no bit: the user picks one
   await waitFor(`import('/src/cut-plan.js').then((m) => m.planEntries().length > 0)`, 'P: the imported cut');
   await openStage('review');
   await generate();

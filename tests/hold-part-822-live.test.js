@@ -15,6 +15,7 @@ import { touchGestures } from './helpers/touch-gestures.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 import { clickOpenLive, stepLive, okLive } from './helpers/prepare-open-live.js';
 import { CARD_TYPE_JS } from './helpers/card-type.js'; // TASK 1105: the card's title names the type (no cut type row)
+import { pickOpenLive } from './bits-1111.js'; // TASK 1111: a new operation picks a bit
 
 const EVIDENCE_DIR = process.env.EVIDENCE_DIR || path.resolve('.evidence/822');
 fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
@@ -135,6 +136,7 @@ try {
     await clickWorld(0, 0); // inside the circle: the keyhole
     await waitFor(`window.__prepareView.selectedTargets().length === 1 && document.querySelector('.cut-card').hidden`, 'the keyhole selected (TASK S3: no card)');
     await clickEl('#op-type-interior'); // TASK S3: the operations toolbar's Inside: a new Inside operation, open
+    await pickOpenLive({ evalJs }); // TASK 1111: its bit
     await waitFor(`${CARD_TYPE_JS}.toLowerCase().includes('inside')`, 'Inside picked');
     await typeInto('.cut-depth', '0.156');
     await clickEl('.cut-row[data-row="holdPart"] .cut-preset[data-value="tabs"]');

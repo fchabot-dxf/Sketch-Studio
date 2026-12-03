@@ -151,8 +151,7 @@ export async function hintsPhase(t, { fusion = false, part = 'all' } = {}) {
   if (on('menus2')) {
   await menu('#prepare-panel .cut-clear-trigger', '.cut-clear-pop', '.cut-clear-opt', 'clearing menu', 'clearing');
   await clickEl('#prepare-panel .cut-clear-trigger');
-  await menu('#prepare-panel .cut-shape-trigger', '.cut-shape-pop', '.cut-type-opt', 'cutter shape menu', 'cutterShape');
-  await clickEl('#prepare-panel .cut-shape-trigger');
+  // (TASK 1111: the cutter shape menu went with the Custom bit; the Tool menu's rows are the user's bits, its Edit my bits... its hint: tests/param-hints-770-node.test.js)
   await noLaidOut('after the menus');
   }
   }

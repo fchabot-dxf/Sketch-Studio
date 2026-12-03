@@ -27,6 +27,8 @@ import { addOnReliefLive } from '../relief-op-1078.js'; // TASK 1078: a relief p
 import { REVIEW_BUILT } from './review-built.js'; // TASK 880: the 3D build is waited for through lastBuild (no build line on screen)
 import { pressExportAction } from './export-actions.js'; // TASK 880: the Export actions are the header's (the drawer's on a phone)
 import { CARD_TYPE_JS } from './card-type.js'; // TASK 1105: the card's title names the type (no cut type row)
+import { pickBitLive } from '../bits-1111.js'; // TASK 1111: a bit of My bits picked in the card
+import { pickOpenLive } from '../bits-1111.js'; // TASK 1111: a new operation picks a bit
 
 const EVIDENCE_DIR = path.resolve('.evidence/792');
 fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
@@ -128,10 +130,11 @@ export async function roughingContourPhase(part) {
   };
   // TASK S3: the operations toolbar's button (on a phone held upright a type that does not fit is in the Operations section's dropdown)
   const toolbarPick = async (id) => {
-    if (await evalJs(`!document.getElementById('op-type-${id}').hidden`)) { await clickEl(`#op-type-${id}`); return; }
+    if (await evalJs(`!document.getElementById('op-type-${id}').hidden`)) { await clickEl(`#op-type-${id}`); await pickOpenLive({ evalJs }); return; } // TASK 1111: its bit
     await clickEl('#prepare-ribbon .sk-ribbon-group[data-section="operations"] button.sk-ribbon-group-label');
     await waitFor(`document.querySelector('.sk-ribbon-sect-menu').classList.contains('show')`, 'the Operations dropdown');
     await clickEl(`.sk-ribbon-sect-item[data-id="op-type-${id}"]`);
+    await pickOpenLive({ evalJs }); // TASK 1111: its bit
   };
   const tab = async (id) => { await clickEl(`.cut-tab[data-tab="${id}"]`); await waitFor(`document.querySelector('.cut-tab[data-tab="${id}"]').classList.contains('is-active')`, `the ${id} tab`); }; // TASK 810: the Roughing / Contour cards are tabbed
   const rows = () => evalJs(`[...document.querySelectorAll('#prepare-panel .cut-rows .cut-row')].filter((r) => r.style.display !== 'none' && !('off' in r.dataset)).map((r) => r.dataset.row || r.dataset.param)`);
@@ -183,8 +186,8 @@ export async function roughingContourPhase(part) {
     assert.deepStrictEqual(await rows(), ['cutDepth', 'topDepth', 'floorAllowance', 'finishAllowance', 'roughLayout', 'roughOrder', 'boundary', 'boundaryTool', 'boundaryOffset', 'minTerraceWidth', 'smoothing', 'stepDepth', 'splitFiles', 'cutOffset', 'bit'] /* TASK 1111: no Custom diameter / shape rows */ /* TASK 842: the Bit row; TASK 888: Split into files; TASK 1077: the Order row */, what + ': the Roughing card of a part with levels (Layout Terraces: its Boundary, the narrowest terrace, the smoothing; TASK 810: its Heights; TASK S2: one Depth, no Contour row)');
     await tab('tool');
     assert.strictEqual(await evalJs(`document.querySelector('.cut-finish-allowance').value`), '0', what + ': allowance 0');
-    await clickEl('.cut-row[data-param="toolDia"] .cut-preset[data-value="6.35"]');
-    await waitFor(`document.querySelector('.cut-bit').value === '6.35'`, what + ': the 1/4 in bit');
+    await pickBitLive({ evalJs, waitFor, clickEl }, 'em-1-4in'); // TASK 1111: the 1/4 in end mill of My bits (no diameter presets)
+    await waitFor(`document.querySelector('.cut-bit-cur').textContent === '1/4 in end mill'`, what + ': the 1/4 in bit');
     // TASK 817: the open operation's new paths (and the levels note they carry) are made on request: the card's Preview, in the background
     await previewLive({ clickEl, waitFor }, what + ': the preview of the 1/4 in bit');
     await tab('passes');
@@ -202,10 +205,11 @@ export async function roughingContourPhase(part) {
     await toolbarPick('contour');
     await waitFor(`${CARD_TYPE_JS} === 'Contour' && !document.querySelector('#prepare-panel .cut-actions').hidden`, what + ': the new Contour operation, open', 60000);
     timings[what].contour = Date.now() - t0;
+    await pickBitLive({ evalJs, waitFor, clickEl }, 'bn-1-8in'); // TASK 1111: the 1/8 in ball nose (a Contour has no default bit any more: it asks)
     const crows = await rows();
     console.log(`${what}: the Contour card ${JSON.stringify(crows)}`);
-    assert.deepStrictEqual([crows, await evalJs(`[document.querySelector('.cut-step-depth').value, document.querySelector('.cut-bit').value, document.querySelector('.cut-shape-cur').textContent]`)],
-      [['cutDepth', 'topDepth', 'floorAllowance', 'walls', 'smoothing', 'stepDepth', 'splitFiles', 'cutOffset', 'bit'] /* TASK 1111: no Custom diameter / shape rows */ /* TASK 842: the Bit row; TASK 888: Split into files; TASK 1075: the Offset */, ['0.25', '3.175', 'ball nose']], what + ': the Contour card: its Depth, Heights and Walls (TASK 810), its Smoothing (TASK 809), step 0.25, 1/8 in, ball nose');
+    assert.deepStrictEqual([crows, await evalJs(`[document.querySelector('.cut-step-depth').value, document.querySelector('.cut-bit-cur').textContent]`)],
+      [['cutDepth', 'topDepth', 'floorAllowance', 'walls', 'smoothing', 'stepDepth', 'splitFiles', 'cutOffset', 'bit'] /* TASK 1111: no Custom diameter / shape rows */ /* TASK 842: the Bit row; TASK 888: Split into files; TASK 1075: the Offset */, ['0.25', '1/8 in ball nose']], what + ': the Contour card: its Depth, Heights and Walls (TASK 810), its Smoothing (TASK 809), step 0.25, the 1/8 in ball nose (TASK 1111: picked in My bits)');
     await shot(`${what}-contour-card.png`, '#prepare-panel .cut-card');
     t0 = Date.now();
     await okLive(t); // OK: the new Contour confirmed, its passes derived
@@ -214,7 +218,7 @@ export async function roughingContourPhase(part) {
     console.log(`${what}: Operations ${JSON.stringify(list)}`);
     const iR = list.findIndex((x) => x.startsWith('Roughing')), iC = list.findIndex((x) => x.startsWith('Contour'));
     assert.ok(iR >= 0 && iC > iR, what + ': the Contour after the Roughing');
-    assert.ok(list[iR - 1] === '# Change to \u00bc\u2033 end mill' && list[iC - 1] === '# Change to \u215b\u2033 ball nose', what + ': each under its own bit heading');
+    assert.ok(list[iR - 1] === '# Change to 1/4 in end mill' && list[iC - 1] === '# Change to 1/8 in ball nose', what + ': each under its own bit heading (TASK 1111: the picked bits\' names): ' + JSON.stringify(list));
     assert.ok(/levels?$/.test(list[iR]) && /levels?$/.test(list[iC]), what + ': the rows say their levels');
     await shot(`${what}-operations.png`, '#prepare-ops');
     await shot(`${what}-prepare.png`);

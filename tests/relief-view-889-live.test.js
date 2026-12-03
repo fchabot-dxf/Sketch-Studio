@@ -18,6 +18,7 @@ import { openOpLive, okLive, previewLive } from './helpers/prepare-open-live.js'
 import { addOnReliefLive } from './relief-op-1078.js'; // TASK 1078: a relief part's Roughing added as the user does
 import { reliefTerrain } from './fixtures/relief-terrain-889.js';
 import { CARD_TYPE_JS } from './helpers/card-type.js'; // TASK 1105: the card's title names the type (no cut type row)
+import { pickOpenLive } from './bits-1111.js'; // TASK 1111: a new operation picks a bit
 
 const EVIDENCE_DIR = path.resolve('.evidence/889');
 fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
@@ -90,10 +91,11 @@ const frame = async () => { // the part framed in the canvas (Prepare's own setV
   await sleep(500);
 };
 const toolbarPick = async (id) => { // TASK S3: on a phone held upright a type that does not fit is in the Operations section's dropdown
-  if (await evalJs(`!document.getElementById('op-type-${id}').hidden`)) { await clickEl(`#op-type-${id}`); return; }
+  if (await evalJs(`!document.getElementById('op-type-${id}').hidden`)) { await clickEl(`#op-type-${id}`); await pickOpenLive({ evalJs }); return; } // TASK 1111: its bit
   await clickEl('#prepare-ribbon .sk-ribbon-group[data-section="operations"] button.sk-ribbon-group-label');
   await waitFor(`document.querySelector('.sk-ribbon-sect-menu').classList.contains('show')`, 'the Operations dropdown');
   await clickEl(`.sk-ribbon-sect-item[data-id="op-type-${id}"]`);
+  await pickOpenLive({ evalJs }); // TASK 1111: its bit
 };
 const openStage = async (id) => {
   if (touch) { await clickEl('.sk-sidebar-chevron'); await waitFor(`document.querySelector('.sk-sidebar').classList.contains('open')`, 'the drawer opens'); await sleep(300); await clickEl(`.sk-sidebar-stage[data-tab="${id}"]`); }

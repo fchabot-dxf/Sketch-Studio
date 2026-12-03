@@ -101,7 +101,7 @@ try {
     await pressType('contour');
     await waitFor(`${CARD_TYPE_JS} === 'Contour' && !document.querySelector('#prepare-panel .cut-actions').hidden`, D + ': the new Contour operation, open', 60000);
     if (await evalJs(`!!document.querySelector('.cut-tab[data-tab="tool"]') && !document.querySelector('.cut-tabs').hidden`)) await clickEl('.cut-tab[data-tab="tool"]');
-    assert.strictEqual(await evalJs(`document.querySelector('.cut-bit-cur').textContent`), 'Custom', D + ': a new Contour: Custom');
+    assert.strictEqual(await evalJs(`document.querySelector('.cut-bit-cur').textContent`), 'No tool', D + ': a new Contour (TASK 1111): no bit, it asks');
     // the Bit menu -> Edit my bits… -> Add from catalogue
     await clickEl('#prepare-panel .cut-bit-trigger');
     await waitFor(`!document.querySelector('.cut-bit-pop').hidden`, D + ': the Bit menu');
@@ -156,11 +156,11 @@ try {
     await shot(`${D}-bit-menu.png`, ['.cut-bit-pop', '#prepare-panel .cut-row[data-row="bit"]'], touch ? 3 : 2.5);
     await clickEl('.cut-bit-opt[data-bit="bit-6"]');
     await sleep(400);
-    const cardNow = await evalJs(`({ bit: document.querySelector('.cut-bit-cur').textContent, shape: document.querySelector('.cut-shape-cur').textContent, pic: [...document.querySelectorAll('.cut-bit-ic path')].map((p) => p.getAttribute('d')) })`);
-    assert.deepStrictEqual([cardNow.bit, cardNow.shape], ['1/8 in ball nose', 'ball nose'], D + ': the card: Bit and Cutter shape say ball nose');
+    const cardNow = await evalJs(`({ bit: document.querySelector('.cut-bit-cur').textContent, shape: document.querySelector('.cut-bit-line').hidden ? '' : document.querySelector('.cut-bit-line').textContent, /* TASK 1111: the line under the Tool menu */ pic: [...document.querySelectorAll('.cut-bit-ic path')].map((p) => p.getAttribute('d')) })`);
+    assert.deepStrictEqual([cardNow.bit, cardNow.shape], ['1/8 in ball nose', ''], D + ': the card: the Tool row says ball nose (TASK 1111: its name says it all: no line under it)');
     assert.deepStrictEqual(cardNow.pic, icons.ballnose, D + ': the Bit row\'s picture is the ball nose\'s');
     await evalJs(`document.querySelector('#prepare-panel .cut-rows').scrollTop = 1e6`); await sleep(200);
-    await shot(`${D}-card-ballnose.png`, touch ? '#prepare-panel' : ['#prepare-panel .cut-row[data-row="bit"]', '#prepare-panel .cut-row[data-row="cutterShape"]'], 2);
+    await shot(`${D}-card-ballnose.png`, touch ? '#prepare-panel' : ['#prepare-panel .cut-row[data-row="bit"]'], 2);
     await okLive(t);
     const rec = await evalJs(`import('/apps/shaper/src/operations-store.js').then((m) => { const r = m.storeOps().find((o) => o.type === 'contour').settings; return [r.bitId, r.bitName, r.cutterShape, r.toolDia]; })`);
     assert.deepStrictEqual(rec, ['bit-6', '1/8 in ball nose', 'ballnose', 3.175], D + ': the operation stores the ball nose (cutterShape ballnose)');

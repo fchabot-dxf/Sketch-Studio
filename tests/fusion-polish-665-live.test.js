@@ -6,6 +6,7 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
 import { launchBrowser } from './helpers/cdp-browser.js';
+import { pickOpenLive } from './bits-1111.js'; // TASK 1111: a new operation picks a bit
 
 const EVIDENCE_DIR = path.resolve('.evidence/665');
 fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
@@ -128,6 +129,7 @@ try {
   await click(rectScreen.x, rectScreen.y);
   await waitFor(`window.__prepareView.selectedTargets().length === 1 && document.querySelector('#prepare-panel .cut-card').hidden`, 'the rectangle selected, no card (TASK S3)');
   await pressToolbar('op-type-pocket');
+  await pickOpenLive({ evalJs }); // TASK 1111: its bit
   await waitFor(`!document.getElementById('prepare-panel').hidden && !document.querySelector('#prepare-panel .cut-card').hidden`, 'cut card open');
 
   const check = await evalJs(`(() => {
@@ -182,6 +184,7 @@ try {
   await click(normalRectPt.x, normalRectPt.y);
   // (the Pocket left open in the Fusion phase is open again here: TASK S2, the tab's open operation; TASK S3: with none open, the toolbar makes one for the selection)
   if (await evalJs(`document.querySelector('#prepare-panel .cut-card').hidden`)) await pressToolbar('op-type-pocket');
+  await pickOpenLive({ evalJs }); // TASK 1111: its bit
   await waitFor(`!document.querySelector('#prepare-panel .cut-card').hidden`, 'normal Shaper cut card opens');
   const normalUnits = await evalJs(`[...document.querySelectorAll('#prepare-panel .cut-unit')].map((el) => el.textContent)`);
   assert.ok(normalUnits.every((u) => u === 'in'), `normal Shaper cut card shows saved DOC_UNIT=in: ${JSON.stringify(normalUnits)}`);

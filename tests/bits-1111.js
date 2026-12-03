@@ -61,3 +61,20 @@ export function pickOpen(app, { reopen = false } = {}) {
   if (missingBit({ cutType: op.type, ...op.settings })) for (const [f, v] of Object.entries(pickedFor(op.type))) pv.setOpField(f, v);
   if (reopen) { app.prepare.ok(); app.prepare.edit(op.id); }
 }
+
+// ── the same in a REAL page (a live test: `t` = { evalJs, waitFor, clickEl }, tests/helpers/prepare-open-live.js) ──
+/** The page's My bits = the five inch end mills + TEST_BITS (MM_BITS), saved through the page's own tool-table.js. */
+export const useTestBitsLive = (t, src = '/apps/shaper/src') => t.evalJs(`import('${src}/tool-table.js').then((m) => { m.saveBits([...m.DEFAULT_BITS.map((b) => ({ ...b })), ...${JSON.stringify(MM_BITS)}]); return m.loadBits().length; })`);
+/** The open operation's card: its Tool menu opened (a real click / tap), the bit `id` picked (one of MM_BITS is added to the page's My bits first when missing). */
+export async function pickBitLive(t, id, src = '/apps/shaper/src') {
+  const extra = MM_BITS.find((b) => b.id === id);
+  if (extra) await t.evalJs(`import('${src}/tool-table.js').then((m) => { const bits = m.loadBits(); if (!bits.some((b) => b.id === ${JSON.stringify(id)})) m.saveBits([...bits, ${JSON.stringify(extra)}]); return true; })`);
+  await t.clickEl('#prepare-panel .cut-bit-trigger');
+  await t.waitFor(`!document.querySelector('.cut-bit-pop').hidden`, 'the Tool menu');
+  await t.clickEl(`.cut-bit-pop .cut-bit-opt[data-bit="${id}"]`);
+  await t.waitFor(`(() => { const op = window.__prepareView && window.__prepareView.activeOp(); return !!op && op.settings.bitId === ${JSON.stringify(id)}; })()`, `the bit ${id} picked`);
+}
+/** The OPEN operation of the page picks pickedFor(its type) when it has no bit (a new one: the toolbar's button), in its card's session (pickOpen, in a page). */
+export const pickOpenLive = (t) => t.evalJs(`(() => { const pv = window.__prepareView, op = pv && pv.activeOp(); if (op && !${JSON.stringify([...NOT_CUT])}.includes(op.type) && !op.settings.bitId) { pv.setOpField('bitId', ${JSON.stringify(PICKED.bitId)}); if (op.type === 'contour') pv.setOpField('cutterShape', 'ballnose'); } return true; })()`);
+/** pickAllOps in a page (`src` = where it serves the Shaper modules: /apps/shaper/src, a built site's /src): every stored operation without a bit picks PICKED. */
+export const pickAllOpsLive = (t, src = '/apps/shaper/src') => t.evalJs(`import('${src}/operations-store.js').then((S) => { let n = 0; for (const op of S.storeOps()) if (!${JSON.stringify([...NOT_CUT])}.includes(op.type) && !op.settings.bitId) { S.setOpSettings(op, { ...op.settings, bitId: ${JSON.stringify(PICKED.bitId)} }); n++; } return n; })`);

@@ -9,6 +9,7 @@
 //   previewLive(t, what)    TASK 817: the open operation's Preview (the card's button), then waits until its paths for the card's settings now are drawn (the
 //                           button's state 'fresh'): the open operation's paths, tab marks, direction legend and levels / clearing notes show after it (or OK)
 import { sleep } from './cdp-browser.js';
+import { pickOpenLive } from '../bits-1111.js'; // TASK 1111: a new operation picks a bit (the test's subject is not the bit)
 
 const openId = (t) => t.evalJs(`(() => { const op = window.__prepareView && window.__prepareView.activeOp(); return op ? op.id : null; })()`); // the operation open now (null: none)
 
@@ -74,7 +75,7 @@ export async function typeLive(t, id, { bit = true } = {}) {
   await sleep(150);
   // TASK 1111: a new operation has no bit (it makes no toolpath and asks); a test whose subject is not the bit picks one for it, as the user does: pickedFor of
   // tests/bits-1111.js (its sizes the record's own; a Contour the 1/8 in ball nose that was its default), set in the card's session (a type that is cut, no bitId: the rule of tool-table.js missingBit). `bit: false`: none.
-  if (bit) await t.evalJs(`(() => { const pv = window.__prepareView, op = pv && pv.activeOp(); if (op && !['stock', 'guide'].includes(op.type) && !op.settings.bitId) { pv.setOpField('bitId', 'test-bit'); if (op.type === 'contour') pv.setOpField('cutterShape', 'ballnose'); } return true; })()`); // (tests/bits-1111.js pickedFor)
+  if (bit) await pickOpenLive(t);
 }
 export async function selectedLive(t, what = 'the click picks a shape') {
   await t.waitFor(`!!window.__prepareView && window.__prepareView.selectedTargets().length > 0`, what);

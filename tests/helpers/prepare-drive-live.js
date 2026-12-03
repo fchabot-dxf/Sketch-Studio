@@ -13,6 +13,7 @@ import { installFakeDriveSession } from './fake-drive-session.js';
 import { blockRemote } from './block-remote.js';
 import { resetBufferLive } from './reset-buffer.js';
 import { parseProjectFile, serializeProjectFile } from '../../packages/ui/project-file.js';
+import { pickOpenLive } from '../bits-1111.js'; // TASK 1111: a new operation picks a bit
 
 // every (re)mount of the Prepare view (main.js sets window.__prepareView on each one) is counted
 const COUNT_MOUNTS = `(() => { let pv = null; window.__prepareMounts = 0;
@@ -97,6 +98,7 @@ export async function openBromont({ tag, drive: sharedDrive }) { // TASK 773: `d
     // TASK S3: the press selects the shape (no card); the operations toolbar's Pocket makes the operation, open (its card)
     await waitFor(`window.__prepareView.selectedTargets().length === 1 && document.querySelector('#prepare-panel .cut-card').hidden`, 'the shape selected (no card)');
     await clickEl('#op-type-pocket'); await waitFor(`!document.querySelector('#prepare-panel .cut-card').hidden`, 'the pocket\'s card');
+    await pickOpenLive({ evalJs }); // TASK 1111: its bit (a new operation has none: no toolpath)
     await clickEl('#prepare-panel .cut-clear-trigger'); await waitFor(`!document.querySelector('.cut-clear-pop').hidden`, 'the Clearing popover'); await clickEl('.cut-clear-opt[data-clearing="linked"]');
     await sleep(300);
     const z = await toScreen(50, 150);
@@ -115,7 +117,7 @@ export const CARD_EDITS = [
   ['finish allowance +', '#prepare-panel .cut-row[data-row="finishAllowance"] .cut-step[data-d="1"]', 'finishAllowance'],
   ['Loop', '#prepare-panel .cut-row[data-row="loop"] .cut-check', 'loop'],
   ['depth +', '#prepare-panel .cut-row[data-param="cutDepth"] .cut-step[data-d="1"]', 'cutDepth'],
-  ['bit +', '#prepare-panel .cut-row[data-param="toolDia"] .cut-step[data-d="1"]', 'toolDia'],
+  ['offset +', '#prepare-panel .cut-row[data-param="cutOffset"] .cut-step[data-d="1"]', 'cutOffset'], // TASK 1111: was 'bit +' (no bit diameter field any more)
 ];
 
 /** The records of a plan JSON (look().plan) with `field` of `key` left out: what an edit of that field must leave unchanged. */

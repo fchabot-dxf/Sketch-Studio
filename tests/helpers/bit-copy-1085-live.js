@@ -100,7 +100,7 @@ export async function bitCopyPhase(phone) {
     await clickEl(`.cut-bit-opt[data-bit="${id}"]`);
     await waitFor(`document.querySelector('.cut-bit-cur').textContent === '1/8 in end mill'`, 'the card names the picked bit');
   };
-  const bitRow = () => evalJs(`({ bit: document.querySelector('.cut-bit-cur').textContent, shape: document.querySelector('.cut-shape-cur').textContent, changed: !document.querySelector('.cut-bit-changed').hidden, line: document.querySelector('.cut-bit-changed').textContent })`);
+  const bitRow = () => evalJs(`({ bit: document.querySelector('.cut-bit-cur').textContent, shape: document.querySelector('.cut-bit-line').textContent, /* TASK 1111: the line under the Tool menu (no Cutter shape row) */ changed: !document.querySelector('.cut-bit-changed').hidden, line: document.querySelector('.cut-bit-changed').textContent })`);
   const rowInView = async (sel) => { // the card's rows scrolled so the element `sel` ends at their bottom (the card's rows scroll in a short box on the desktop)
     await evalJs(`(() => { const rows = document.querySelector('#prepare-panel .cut-rows'), e = rows.querySelector(${JSON.stringify(sel)}); rows.scrollTop += e.getBoundingClientRect().bottom - rows.getBoundingClientRect().bottom + 4; })()`);
     await sleep(250);
@@ -180,7 +180,7 @@ export async function bitCopyPhase(phone) {
     for (const [id, name] of [[R, 'roughing'], [C, 'contour']]) {
       await openOpLive(t, id);
       await toolTab();
-      assert.deepStrictEqual(await bitRow(), { bit: '1/8 in end mill', shape: 'end mill', changed: true, line: 'Changed in My bitsUpdate' }, `the ${name} card: Changed in My bits + Update`);
+      assert.deepStrictEqual(await bitRow(), { bit: '1/8 in end mill', shape: '', changed: true, line: 'Changed in My bitsUpdate' } /* TASK 1111: its copy, an end mill its name says */, `the ${name} card: Changed in My bits + Update`);
       await rowInView('.cut-row[data-row="bit"]'); // the bit's name and its Changed line
       await shot(`card-changed-${name}`, phone ? '#prepare-panel' : '#prepare-panel .cut-rows', 2);
       if (id === R) { await clickEl('#prepare-panel .cut-cancel'); await sleep(300); }
@@ -193,8 +193,8 @@ export async function bitCopyPhase(phone) {
     await openOpLive(t, C);
     await toolTab();
     await clickEl('#prepare-panel .cut-bit-update');
-    await waitFor(`document.querySelector('.cut-shape-cur').textContent === 'ball nose'`, 'Update: the Cutter shape row says ball nose');
-    assert.deepStrictEqual(await bitRow(), { bit: '1/8 in end mill', shape: 'ball nose', changed: false, line: 'Changed in My bitsUpdate' }, 'Update: ball nose, the Changed line gone');
+    await waitFor(`document.querySelector('.cut-bit-line').textContent === 'Ball nose'`, 'Update: the line under the Tool menu says Ball nose (TASK 1111: no Cutter shape row)');
+    assert.deepStrictEqual(await bitRow(), { bit: '1/8 in end mill', shape: 'Ball nose', changed: false, line: 'Changed in My bitsUpdate' } /* TASK 1111: the line says the type its name does not */, 'Update: ball nose, the Changed line gone');
     await rowInView('.cut-row[data-row="bit"]'); // no Changed line any more
     await shot('card-updated-contour', phone ? '#prepare-panel' : '#prepare-panel .cut-rows', 2);
     if (!phone) { await rowInView('.cut-row[data-row="cutterShape"]'); await shot('card-updated-contour-shape', '#prepare-panel .cut-rows', 2); } // its Cutter shape row (greyed: set by the bit)

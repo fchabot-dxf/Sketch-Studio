@@ -4,17 +4,13 @@
 //   2. docs/ORIGIN-RULES.md is the CURRENT output of scripts/gen-origin-rules-index.mjs, and holds no statement
 //   3. the validator flags a grouped-attribute file, a same-winding compound path, a missing toolDia, a unit-less length, a wrong order, a wrong page, a wrong colour; each finding names its element
 //   4. a finding measured on one target is not reported for the other
-//   5. EVERY export of the migration corpus (tests/fixtures/opfirst: the designs through the app's own export call) passes with no error and no warning
+//   5. EVERY export of the migration corpus (tests/fixtures/opfirst: the designs through the app's own export call) passes with no error and no warning:
+//      TASK 1117 (BUG-905) moved it to tests/origin-rules-803-corpus.js, run in four parts (tests/origin-rules-803-corpus-<1..4>-node.test.js)
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import zlib from 'node:zlib';
 import './helpers/node-app.js';
-import { loadCase } from './helpers/opfirst-measure.js';
 import { ORIGIN_RULES, ORIGIN_TARGETS, CHECK_KINDS, checkOriginRules, formatOriginRuleWarning, exportForm, getTargetCaps, originRuleById } from '#core/origin-rules.js';
 import { buildIndex, INDEX_FILE, workLogLine } from '../scripts/gen-origin-rules-index.mjs';
-import { shaperSvgOf } from '../apps/shaper/src/export-payload.js';
-import { planEntries } from '../apps/shaper/src/cut-plan.js';
-import { applyShaperDoc } from '../apps/shaper/src/shaper-doc.js';
 import { exportEncoding } from '../apps/shaper/src/shaper.js';
 
 const ROOT = new URL('../', import.meta.url);
@@ -120,34 +116,5 @@ eq(originRuleById('studio-param-format').targets, ['studio'], 'the number format
 eq(exportForm('attrOrder'), ['cutType', 'cutDepth', 'cutOffset', 'toolDia'], 'the exporter reads Studio order');
 eq(exportForm('paramFormat').decimals, 3, 'and Studio decimals');
 
-// ── 5. every export fixture passes ──
-const DIR = new URL('fixtures/opfirst/', import.meta.url);
-const cases = JSON.parse(fs.readFileSync(new URL('cases.json', DIR), 'utf8'));
-const pool = JSON.parse(zlib.gunzipSync(fs.readFileSync(new URL('pool.json.gz', DIR))));
-const expand = (c) => {
-  const sidecar = JSON.parse(JSON.stringify(c.sidecar));
-  for (const e of sidecar.cutPlan || []) if (e && e[1] && e[1].levels && e[1].levels.$levels) e[1].levels = pool.levels[e[1].levels.$levels];
-  if (sidecar.stl && sidecar.stl.$stl) sidecar.stl = pool.stl[sidecar.stl.$stl];
-  return { geometry: pool.geometry[c.geometry], sidecar, settings: c.settings };
-};
-const failures = [];
-let files = 0, withElements = 0, partial = 0;
-for (const c of cases) {
-  const x = expand(c), state = loadCase(x);
-  applyShaperDoc(x.sidecar, state);
-  const entries = planEntries();
-  if (!entries.length) continue;
-  const svg = shaperSvgOf(state, entries);
-  files++;
-  if (/<(path|circle)\b/.test(svg)) withElements++;
-  const r = run(svg);
-  for (const h of r.hits) if (h.sev !== 'info') failures.push(`${c.name}: ${h.ruleId} ${h.element} ${h.detail || ''}`);
-  if (entries.length > 1) { // TASK 798: a PARTIAL file (the first operation only, on the whole plan's frame: the page, the Stock guide or the frame guide)
-    partial++;
-    for (const h of run(shaperSvgOf(state, [entries[0]], { frame: entries })).hits) if (h.sev !== 'info') failures.push(`${c.name} (partial): ${h.ruleId} ${h.element} ${h.detail || ''}`);
-  }
-}
-assert.deepEqual(failures.slice(0, 25), [], `${failures.length} rule hits over the corpus exports`); checks++;
-ok(files > 400 && withElements > 400, `the corpus exports were checked (${files} files, ${withElements} with elements)`);
-ok(partial > 50, `partial files were checked too (${partial})`);
-console.log(`origin-rules-803-node: ${checks} checks passed (${ORIGIN_RULES.length} rules, ${files} export files checked)`);
+// ── 5. every export of the corpus passes: tests/origin-rules-803-corpus-<1..4>-node.test.js (TASK 1117: run in four parts, BUG-905) ──
+console.log(`origin-rules-803-node: ${checks} checks passed (${ORIGIN_RULES.length} rules)`);

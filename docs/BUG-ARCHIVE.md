@@ -4497,6 +4497,52 @@ An archive of bugs reported by the owner and bugs found by the advisor or worker
 - **Related:** BUG-750, BUG-751, BUG-900
 - **History:** found in task `1101` probe (2026-12-02), reported only per task 1101 scope. Task `1105` (2026-12-03): `.cut-type-trigger` is gone with the operation card's cut type row (owner: no type change after creation), and the card's title is one line now that its Duplicate is gone (`.cut-op-head` 16.9 px tall: still under 44 px); the rest stays open.
 
+### BUG-904
+- **Date / turn:** 2026-12-03 (task `1117`, flaky tests batch 1)
+- **Reported by:** the advisor (task 1117 list: "failed under load twice today"); merge gate of task `1101` (`.evidence/1117/gate-logs/gate-1101.txt`: `FAIL tests/drag-mirror-line-stay-ux10-1011-node.test.js (8.0s)`), also task `1077`'s gate
+- **App(s) & host:** test suite (`tests/drag-mirror-line-stay-ux10-1011-node.test.js`, SketchStudio's Design canvas in the node kit)
+- **Report:** under load: `4a. dragging ML endpoint moved ML`; alone it passes.
+- **What was wrong:** the mirror line's end m2 dragged to (20, 50) ended at (20.11, 59.61).
+- **Cause:** the TEST's view, as BUG-800: 240 mm across the kit's 1566 x 701 px canvas shows y -53.7 .. 53.7 mm, so m2 at y 50 sat 3.7 mm (24 px) from the top edge, inside the 5 % edge-pan band (35 px). A drag held there longer than `EDGE_DELAY_MS` (200 ms of WALL clock, `packages/ui/input-manager.js:212`) starts the edge pan (`input-manager.js:838`) and the dragged point follows the panned view; the test's 15 moves take under 200 ms alone, longer under load. Reproduced deterministically with `Date.now` advancing 20 ms per call (`node --import ./.evidence/1117/slow-clock.mjs`): `AssertionError: 4a. dragging ML endpoint moved ML (m2={"x":20.114254057356938,"y":59.609761697511956})`.
+- **Task id(s):** `1117` (found and fixed)
+- **Fix:** `tests/drag-mirror-line-stay-ux10-1011-node.test.js`: the view is 300 mm across (y -67 .. 67 mm shown, the band beyond 60 mm), so no dragged point is in the edge band: no pan can start, the test does not depend on the clock. Every check kept; no app code changed.
+- **Fix merge sha:** pending (branch `agents/flaky-1117`)
+- **Guarding test file(s):** `tests/drag-mirror-line-stay-ux10-1011-node.test.js` (the flaky check itself; passes with the jumping clock, and 20 of 20 under load)
+- **Status:** fixed
+- **Family:** `flaky-test`
+- **Related:** BUG-800 (the same edge-band cause in drag-like-fusion-node)
+- **History:** found and fixed in task `1117`.
+
+### BUG-905
+- **Date / turn:** 2026-12-03 (task `1117`, flaky tests batch 1)
+- **Reported by:** the advisor (task 1117: "timed out at 90 s under load in at least 4 recent gates and in seats' gate:quick"); merge gates of tasks `1026`, `1092`, `1101` (`TIMEOUT after 90s`)
+- **App(s) & host:** test suite (`tests/origin-rules-803-node.test.js`)
+- **Report:** `FAIL tests/origin-rules-803-node.test.js (94.1s)` / `TIMEOUT after 90s` under load; alone it passes.
+- **What was wrong:** the file took 46 s ALONE (measured beside a merge gate, 2026-12-03), about half the gate's 90 s per-file limit, so a loaded machine pushed it past the limit.
+- **Cause:** the file does too much: its check 5 exports and validates every case of the operation-first corpus (909 files + 526 partial files), about 45 of its 46 s; checks 1-4 take 0.2 s.
+- **Task id(s):** `1117` (found and fixed)
+- **Fix:** check 5 moved unchanged to `tests/origin-rules-803-corpus.js` (`runOriginRulesCorpus(part, parts)`, every 4th case, as the paths corpus) run by `tests/origin-rules-803-corpus-1..4-node.test.js` (10-14 s each alone); each part asserts no rule hit and its share of the counts (files > 400 / 4, partial > 50 / 4): the parts checked 228 + 227 + 227 + 227 = 909 files and 133 + 131 + 134 + 128 = 526 partial files, the one file's 909 / 526. Checks 1-4 stay in `tests/origin-rules-803-node.test.js`.
+- **Fix merge sha:** pending (branch `agents/flaky-1117`)
+- **Guarding test file(s):** `tests/origin-rules-803-node.test.js`, `tests/origin-rules-803-corpus-1-node.test.js` .. `-4-node.test.js` (20 of 20 under load each)
+- **Status:** fixed
+- **Family:** `flaky-test`
+- **History:** found and fixed in task `1117`.
+
+### BUG-906
+- **Date / turn:** 2026-12-03 (task `1117`, flaky tests batch 1)
+- **Reported by:** merge gates of tasks `1034` and `1088` (run b) (`.evidence/1117/gate-logs/gate-1034.txt`, `gate-1088b.txt`)
+- **App(s) & host:** test suite (`tests/save-as-local-759-live.test.js`, SketchStudio)
+- **Report:** `AssertionError: it shows the file's one line  2 !== 1` (save-as-local-759-live.test.js:161) under load.
+- **What was wrong:** right after Open > Local > Choose a file, the test read 2 drawn shapes (the previous design's two lines) for a file that holds one.
+- **Cause:** a test read racing the render: the test waits for the tab strip to name the opened file (the strip renders at once), then counts the canvas's drawn `.shape-elem`, which the render loop (`apps/sketchstudio/main.js` loop, every animation frame) redraws only on its next frame. Measured (`.evidence/1117/save-as-probe.txt`, a MutationObserver in the page): `drawn shapes when the strip named the opened file: 2 ; after two frames: 1`. The app is right (the canvas shows the file one frame later); under load the test's read landed before that frame.
+- **Task id(s):** `1117` (found and fixed)
+- **Fix:** the test's `shapes()` reader counts the drawn shapes after the render loop's next frame (two animation frames), as the other canvas readers do; no app code changed.
+- **Fix merge sha:** pending (branch `agents/flaky-1117`)
+- **Guarding test file(s):** `tests/save-as-local-759-live.test.js`
+- **Status:** fixed
+- **Family:** `flaky-test`
+- **History:** found and fixed in task `1117`.
+
 ### BUG-720
 - **Date / turn:** 2026-11-30 (task `1078`, advisor ruling)
 - **Reported by:** the advisor's ruling in task `1078` (a re-slice of an STL part must keep its operations)
@@ -4756,7 +4802,7 @@ Entries in each family are listed in chronological date order (`MM-DD`, oldest f
 | `build-deploy` | BUG-062 (11-21) |
 | `bit-sim` | BUG-730 (11-30, fixed), BUG-731 (11-30, fixed), BUG-732 (11-30), BUG-733 (11-30, fixed), BUG-734 (11-30, fixed), BUG-735 (11-30, fixed), BUG-736 (11-30, fixed), BUG-737 (11-30, fixed), BUG-860 (12-01, fixed in part) |
 | `export-svg` | BUG-300 (11-27), BUG-301 (11-27), BUG-022 (11-16), BUG-025 (11-16), BUG-034 (11-16), BUG-035 (11-17), BUG-043 (11-18), BUG-049 (11-19), BUG-371 (11-27), BUG-376 (11-27), BUG-401 (11-27), BUG-402 (11-27), BUG-420 (11-27, open), BUG-421 (11-27), BUG-710 (11-30, fixed 1097) |
-| `flaky-test` | BUG-004 (11-15), BUG-011 (11-15), BUG-016 (11-15), BUG-047 (11-19), BUG-052 (11-19), BUG-068 (11-22), BUG-069 (11-23), BUG-087 (11-25), BUG-800 (12-01, fixed) |
+| `flaky-test` | BUG-004 (11-15), BUG-011 (11-15), BUG-016 (11-15), BUG-047 (11-19), BUG-052 (11-19), BUG-068 (11-22), BUG-069 (11-23), BUG-087 (11-25), BUG-800 (12-01, fixed), BUG-904 (12-03, fixed), BUG-905 (12-03, fixed), BUG-906 (12-03, fixed) |
 | `fusion-frame` | BUG-024 (11-16), BUG-048 (11-19), BUG-064 (11-21), BUG-071 (11-23), BUG-077 (11-23), BUG-084 (11-25), BUG-085 (11-25), BUG-086 (11-25), BUG-089 (11-25), BUG-173 (11-26) |
 | `layout-overlap` | BUG-006 (11-15), BUG-007 (11-15), BUG-017 (11-15), BUG-019 (11-16), BUG-020 (11-16), BUG-028 (11-16), BUG-030 (11-16), BUG-031 (11-16), BUG-040 (11-18), BUG-041 (11-18), BUG-055 (11-20), BUG-057 (11-20), BUG-070 (11-20), BUG-078 (11-23), BUG-083 (11-24), BUG-224 (11-26), BUG-226 (11-26), BUG-750 (11-30), BUG-751 (11-30), BUG-900 (12-02), BUG-901 (12-02) |
 | `notice-wording` | BUG-079 (11-24), BUG-090 (11-25), BUG-114 (11-26), BUG-227 (11-26), BUG-317 (11-27), BUG-693 (11-30) |

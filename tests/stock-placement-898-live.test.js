@@ -16,7 +16,7 @@ import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 import { launchBrowser, sleep } from './helpers/cdp-browser.js';
 import { touchGestures } from './helpers/touch-gestures.js';
-import { addOnReliefLive } from './relief-op-1078.js'; // TASK 1078: a relief part's Roughing added as the user does
+import { addOnReliefLive } from './helpers/relief-op-1078-live.js'; // TASK 1078: a relief part's Roughing added as the user does
 import { typeLive } from './helpers/prepare-open-live.js'; // TASK 1086: the operations toolbar's Stock
 
 const require = createRequire(import.meta.url);

@@ -23,7 +23,7 @@ import { touchGestures } from './touch-gestures.js';
 import { resetBufferLive } from './reset-buffer.js';
 import * as M from './stl-mesh.js';
 import { openOpLive, okLive, previewLive } from './prepare-open-live.js'; // TASK S2: an operation is opened, changed, confirmed; TASK 817: its Preview
-import { addOnReliefLive } from '../relief-op-1078.js'; // TASK 1078: a relief part's Roughing added as the user does
+import { addOnReliefLive } from './relief-op-1078-live.js'; // TASK 1078: a relief part's Roughing added as the user does
 import { REVIEW_BUILT } from './review-built.js'; // TASK 880: the 3D build is waited for through lastBuild (no build line on screen)
 import { pressExportAction } from './export-actions.js'; // TASK 880: the Export actions are the header's (the drawer's on a phone)
 import { CARD_TYPE_JS } from './card-type.js'; // TASK 1105: the card's title names the type (no cut type row)

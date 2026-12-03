@@ -19,7 +19,7 @@ import { touchGestures } from './helpers/touch-gestures.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 import { binaryStl } from './helpers/stl-mesh.js';
 import { openOpLive, typeLive } from './helpers/prepare-open-live.js';
-import { addOnReliefLive } from './relief-op-1078.js'; // TASK 1078: a relief part's Roughing added as the user does
+import { addOnReliefLive } from './helpers/relief-op-1078-live.js'; // TASK 1078: a relief part's Roughing added as the user does
 import { pressExportAction } from './helpers/export-actions.js';
 import { reliefTerrain } from './fixtures/relief-terrain-889.js';
 import { createFakeShaperApi, FAKE_LOGIN } from './shaperhub-fake-api.js';

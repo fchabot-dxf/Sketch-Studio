@@ -183,16 +183,22 @@ export function effectiveCutRecord(rec) {
 }
 
 // A fresh per-target cut record. Numeric fields are in BASE mm (U3a; 1 world unit = 1 mm) — the cut panel
-// displays/parses them through the document unit. TASK 1111: starts with no bit (the user picks a My-bits tool, or the last picked one applies).
+// displays/parses them through the document unit. toolDia default 3.175 mm = 1/8 in (TASK 1111: a Guide's bit size, written to its file element; an operation
+// that is cut has no bit until one is picked from My bits: tool-table.js missingBit reads its bitId, never this size).
 export function defaultCutRecord() {
-  return { cutType: null, cutDepth: 'unset', cutOffset: 0 };
+  return { cutType: null, cutDepth: 'unset', cutOffset: 0, toolDia: 3.175, cutterShape: 'endmill', cutterAngle: 90 };
 }
 
-// TASK 455 / 842 / 852 / 1111: the CUTTER SHAPES — the TOOL TABLE's bit TYPES (apps/shaper/src/tool-table.js): `fields` = the size fields a bit of that type has
-// (the one declaration the table's validation, its window and the card read): `diameter` (mm), `angle` (a V-bit's INCLUDED angle, degrees), `tipWidth` (mm, TASK 852d:
-// the flat at the V's point, used for pocket planning, default 0.508 mm = 0.02 in), `cornerRadius` (bowl bit: 0 < cornerRadius <= diameter / 2), `tipDiameter` /
-// `taperAngle` (degrees PER SIDE) / `shankDiameter` (a tapered bit: a cone from its tip, capped by its shank; #core/cutter-profile.js). `icon` = 18x18 inner markup
-// in currentColor. The two TAPERED shapes go into the cut record as cutterShape 'taperball' | 'taperflat', toolDia = the TIP diameter, + `taperAngle` and `shankDia`.
+// TASK 455: the CUTTER SHAPE (a cut-record field, NEVER exported: the Shaper SVG has no attribute for it; the 3D Review of task
+// 457 will read it): 'endmill' (flat, default) | 'ballnose' | 'vbit' (its INCLUDED angle: `cutterAngle`; vbitHalfAngleTan stays the one V-bit helper). `icon` = 16x16
+// inner markup in currentColor.
+// TASK 842: the shapes are also the TOOL TABLE's bit TYPES (apps/shaper/src/tool-table.js): `fields` = the size fields a bit of that type has (the one
+// declaration the table's validation, its window and the card read): `diameter` (mm), `angle` (a V-bit's INCLUDED angle, degrees), `tipWidth` (mm, TASK 852d:
+// the flat at the V's point, used for pocket planning, default 0.508 mm = 0.02 in), `tipDiameter` / `taperAngle` (degrees PER SIDE) / `shankDiameter` (a tapered
+// bit: a cone from its tip, capped by its shank; #core/cutter-profile.js). TASK 1111: an operation takes its shape from a bit of My bits only (the card's Custom
+// bit, its typed diameter and shape popover are gone: the `custom` flags with them).
+// TASK 852: `bowl` = a flat bottom with rounded corners: `cornerRadius` (0 < cornerRadius <= diameter / 2; half the diameter is a ball nose), recorded as `cornerRadius`.
+// The two TAPERED shapes go into the cut record as cutterShape 'taperball' | 'taperflat', toolDia = the TIP diameter, + `taperAngle` and `shankDia`.
 export const CUTTER_SHAPES = [
   { id: 'endmill', label: 'end mill', fields: ['diameter'], icon: "<path d='M6 1v12h6V1' fill='none' stroke='currentColor' stroke-width='1.5'/><path d='M5 13h8' fill='none' stroke='currentColor' stroke-width='1.8'/>" },
   { id: 'ballnose', label: 'ball nose', fields: ['diameter'], icon: "<path d='M6 1v10a3 3 0 0 0 6 0V1' fill='none' stroke='currentColor' stroke-width='1.5'/>" },
@@ -201,8 +207,8 @@ export const CUTTER_SHAPES = [
   { id: 'taperball', label: 'tapered ball nose', fields: ['tipDiameter', 'taperAngle', 'shankDiameter'], icon: "<path d='M5 1v5l2.6 7.6a1.5 1.5 0 0 0 2.8 0L13 6V1' fill='none' stroke='currentColor' stroke-width='1.5' stroke-linejoin='round'/>" },
   { id: 'taperflat', label: 'tapered end mill', fields: ['tipDiameter', 'taperAngle', 'shankDiameter'], icon: "<path d='M5 1v5l2.4 9h3.2L13 6V1' fill='none' stroke='currentColor' stroke-width='1.5' stroke-linejoin='round'/><path d='M6.6 15h4.8' fill='none' stroke='currentColor' stroke-width='1.8'/>" },
 ];
-// DECLARED data: standard imperial bit sizes (VALUES are BASE mm; LABELS are fractions, x 25.4 mm/in). Still read by apps/shaper/src/operations.js `toolName`
-// for naming legacy nameless records (e.g. v2 migration).
+// DECLARED data: the imperial bit sizes an operation names its bit by ("¼″ end mill": apps/shaper/src/operations.js toolName; VALUES are BASE mm, LABELS the
+// fractions, x 25.4 mm/in). TASK 743: moved here from cut-panel.js. TASK 1111: no longer the card's diameter presets (the card picks a bit of My bits only).
 export const BIT_PRESETS = [
   { label: '.02', value: 0.508 },   // .02 in
   { label: '⅛', value: 3.175 },   // 1/8 in

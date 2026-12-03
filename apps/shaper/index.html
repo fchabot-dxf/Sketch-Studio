@@ -609,19 +609,25 @@
     #prepare-canvas.is-adding { cursor: copy; } /* TASK S2: Add shapes mode (a click puts a shape in / takes it out) */
     @media (max-width: 640px), (pointer: coarse) { .cut-row[data-row="boundary"] .cut-preset, .cut-row[data-row="boundaryTool"] .cut-preset, .cut-row[data-row="walls"] .cut-preset, .cut-row[data-row="wallSide"] .cut-preset, .cut-row[data-row="roughLayout"] .cut-preset, .cut-row[data-row="roughOrder"] .cut-preset, .cut-row[data-row="splitFiles"] .cut-preset { height: 44px; } }
     @media (max-width: 640px), (pointer: coarse) { #prepare-panel .stl-card { --stl-btn-h: 44px; } }
-    .cut-shape-trigger, .cut-clear-trigger, .cut-bit-trigger { all: unset; box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: 10px; background: var(--sk-prep-field-bg); border-radius: 6px; height: 34px; padding: 0 10px; color: var(--sk-prep-chip-text); font-size: 15px; font-weight: 600; cursor: pointer; }
-    .cut-shape-trigger.is-open, .cut-clear-trigger.is-open, .cut-bit-trigger.is-open { height: 34px; box-shadow: inset 0 0 0 2px var(--sk-prep-focus); }
-    .cut-shape-cur, .cut-clear-cur, .cut-bit-cur { flex: 1; text-align: left; }
+    .cut-clear-trigger, .cut-bit-trigger { all: unset; box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: 10px; background: var(--sk-prep-field-bg); border-radius: 6px; height: 34px; padding: 0 10px; color: var(--sk-prep-chip-text); font-size: 15px; font-weight: 600; cursor: pointer; }
+    .cut-clear-trigger.is-open, .cut-bit-trigger.is-open { height: 34px; box-shadow: inset 0 0 0 2px var(--sk-prep-focus); }
+    .cut-clear-cur, .cut-bit-cur { flex: 1; text-align: left; }
     .cut-bit-cur { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* TASK 842: a long bit name stays on one line */
-    /* TASK 1085 (BUG-730): under the Bit row's menu, its copy differs from the bit in My bits: the words (its tooltip: hover / long press) and Update (the line's own
+    /* TASK 1085 (BUG-730): under the Tool row's menu, its copy differs from the bit in My bits: the words (its tooltip: hover / long press) and Update (the line's own
        action, as the out-of-date line's Recalculate; 44 px tall on a touch screen) */
+    .cut-bit-ic:empty { display: none; } /* TASK 1111: no bit: no glyph (its gap neither) */
+    .cut-bit-trigger.is-missing .cut-bit-cur { color: var(--sk-prep-unit); font-weight: 500; } /* TASK 1111: an operation without a bit: "No tool" */
+    .cut-bit-line { padding: 4px 12px 0; font-size: 12px; color: var(--sk-prep-unit); overflow-wrap: anywhere; } /* TASK 1111: what the bit's name does not say (cut-panel.js; its hint: the whole text) */
+    .cut-bit-line[hidden] { display: none; }
+    .cut-bit-line.is-missing { color: var(--sk-warning, #f59e0b); font-weight: 600; } /* TASK 1111: "Choose a tool" */
+    @media (max-width: 640px), (pointer: coarse) { .cut-bit-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; } } /* TASK 1111: one line on a phone */
     .cut-bit-changed { display: flex; align-items: center; gap: 8px; padding: 6px 12px 0; font-size: 12px; color: #93c5fd; }
     .cut-bit-changed[hidden] { display: none; }
     .cut-bit-changed-text { flex: 1; min-width: 0; }
     .cut-bit-update { font: 600 12px system-ui, sans-serif; color: #fff; background: #2c65ff; border: 1px solid #4c9aff; border-radius: 6px; padding: 4px 10px; cursor: pointer; flex: 0 0 auto; }
     @media (pointer: coarse) { .cut-bit-update { min-height: 44px; padding: 0 14px; font-size: 14px; } }
     .cut-caret { flex: 0 0 auto; color: var(--sk-prep-chip-text); transition: transform 0.12s; }
-    .cut-shape-trigger.is-open .cut-caret, .cut-clear-trigger.is-open .cut-caret, .cut-bit-trigger.is-open .cut-caret { transform: rotate(180deg); }
+    .cut-clear-trigger.is-open .cut-caret, .cut-bit-trigger.is-open .cut-caret { transform: rotate(180deg); }
     .cut-ic { width: 18px; height: 18px; flex: 0 0 auto; color: var(--sk-prep-chip-text); }
     .cut-box { display: flex; align-items: center; box-sizing: border-box; background: var(--sk-prep-field-bg); border-radius: 6px; height: 34px; overflow: hidden; }
     .cut-box:focus-within { box-shadow: inset 0 0 0 2px var(--sk-prep-focus); }
@@ -656,8 +662,6 @@
     .cut-field-label:focus-visible, [data-hint]:focus-visible { outline: 2px solid var(--sk-prep-focus, #2C65FF); outline-offset: 1px; border-radius: 4px; }
     .cut-check { align-self: flex-start; } /* a checkbox row's label is as wide as its box + text (a press beside it was a toggle on an empty strip) */
     .review-label-line { display: inline-flex; align-items: center; gap: 6px; }
-    .cut-dia-prefix { color: var(--sk-prep-unit); font-size: 11px; padding-left: 10px; }
-    .cut-inline .cut-dia-prefix + .cut-num { padding-left: 8px; }
     /* TASK 730: a phone (narrow screen or a coarse pointer): 44 px touch targets for the steppers and the flip; the card widens to hold three of them in the offset row */
     @media (max-width: 640px), (pointer: coarse) {
       .cut-box { height: 44px; }
@@ -703,8 +707,8 @@
     @media (pointer: coarse) { .sk-wait-action { min-height: 44px; padding: 0 14px; font-size: 14px; } }
     .ops-text { display: flex; flex-direction: column; min-width: 0; gap: 1px; }
     .ops-stale { flex: 0 0 auto; display: flex; align-items: center; margin-left: auto; padding: 0 2px; } /* TASK S3: the out-of-date mark (op-list.js OUT_OF_DATE_SVG; its tooltip: hover / long press) */
-    .ops-bit-changed { flex: 0 0 auto; display: flex; align-items: center; margin-left: auto; padding: 0 2px; color: var(--sk-prep-chip-text); } /* TASK 1085: the changed-bit mark (op-list.js BIT_CHANGED_SVG; its tooltip: hover / long press) */
-    .ops-bit-changed + .ops-stale { margin-left: 0; }
+    .ops-bit-changed, .ops-bit-missing { flex: 0 0 auto; display: flex; align-items: center; margin-left: auto; padding: 0 2px; color: var(--sk-prep-chip-text); } /* TASK 1085: the changed-bit mark (op-list.js BIT_CHANGED_SVG; its tooltip: hover / long press) */
+    .ops-bit-changed + .ops-stale, .ops-bit-missing + .ops-stale, .ops-bit-missing + .ops-bit-changed { margin-left: 0; } /* TASK 1111: the missing-bit mark (op-list.js BIT_MISSING_SVG) as the changed one */
     /* TASK S2: one line each (the full words are the row's tooltip): the selected row's actions appearing beside the text never change its height */
     .ops-name { font-size: 13px; font-weight: 600; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .ops-sub { font-size: 11px; line-height: 1.3; color: var(--sk-prep-unit); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -762,8 +766,6 @@
     /* popovers: LEFT of the card, blue 2px border, 14px radius (offset presets / cutter shape / clearing / bit) */
     .cut-pop { position: absolute; right: calc(100% + 10px); box-sizing: border-box; background: var(--sk-prep-card-bg); border: 2px solid var(--sk-prep-focus); border-radius: 14px; z-index: 12; box-shadow: 0 10px 28px rgba(0,0,0,0.6); }
     .cut-pop[hidden] { display: none; }
-    .cut-shape-pop { width: 134px; padding: 12px; display: flex; flex-direction: column; gap: 6px; }
-    .cut-shape-pop { width: 164px; }
     /* TASK 745: the Clearing popover: each pattern with its icon, a choice the region cannot take greyed, its reason in its tooltip (TASK 813) */
     .cut-clear-pop { width: 176px; padding: 12px; display: flex; flex-direction: column; gap: 6px; }
     .cut-clear-pop .cut-type-opt { height: auto; min-height: 30px; flex-wrap: wrap; row-gap: 2px; padding: 5px 10px; }
@@ -775,9 +777,9 @@
       .cut-clear-pop .cut-type-opt { min-height: 40px; font-size: 13px; gap: 6px; padding: 4px 8px; }
     }
     @media (max-width: 640px), (pointer: coarse) {
-      .cut-shape-pop, .cut-clear-pop { width: min(176px, calc(100vw - 262px)); min-width: 0; padding: 8px; gap: 4px; } /* TASK 770: the phone card is 236 px: 128 px are left of it at 390 */
+      .cut-clear-pop { width: min(176px, calc(100vw - 262px)); min-width: 0; padding: 8px; gap: 4px; } /* TASK 770: the phone card is 236 px: 128 px are left of it at 390 */
     }
-    .cut-shape-pop, .cut-clear-pop { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; } /* TASK 770: a menu taller than the panel scrolls (cut-panel.js keepOnScreen) */
+    .cut-clear-pop { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; } /* TASK 770: a menu taller than the panel scrolls (cut-panel.js keepOnScreen) */
     /* TASK 813: the card's notes (turns, leftover, warnings) are an AREA OF THEIR OWN at the foot of the card, three lines high always, scrolling inside when longer: a note
        appearing or going never moves a row. A row that does not apply to the settings stays in its place, greyed and inert (cut-panel.js place); its label's tooltip says why. */
     .cut-note { box-sizing: content-box; flex: 0 0 auto; height: 4.2em; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scrollbar-width: thin; font-size: 11px; line-height: 1.4; color: var(--sk-prep-unit); padding: 0 12px; }
@@ -792,7 +794,6 @@
     .cut-type-opt { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 10px; height: 30px; padding: 0 10px; border-radius: 6px; background: var(--sk-prep-field-bg); color: var(--sk-prep-chip-text); font-size: 14px; cursor: pointer; }
     .cut-type-opt .cut-ic { width: 16px; height: 16px; }
     .cut-type-opt span { text-transform: lowercase; }
-    .cut-shape-pop .cut-type-opt span { text-transform: none; }
     .cut-type-opt:hover:not(.is-disabled) { background: var(--sk-prep-list-hover); }
     .cut-type-opt.is-current, .cut-type-opt.is-current:hover { background: var(--sk-prep-selected-fill); }
     .cut-type-opt.is-disabled { color: var(--sk-prep-disabled); cursor: not-allowed; }
@@ -803,10 +804,7 @@
     .cut-pop-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
     .cut-pop-grid .cut-preset { all: unset; box-sizing: border-box; height: 34px; display: flex; align-items: center; justify-content: center; border-radius: 6px; background: var(--sk-prep-field-bg); font-size: 13px; color: var(--sk-prep-chip-text); cursor: pointer; }
     .cut-pop-grid .cut-preset.is-active { background: var(--sk-prep-selected-fill); }
-    .cut-shape-angles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; padding-top: 4px; }
-    .cut-shape-angles .cut-preset { all: unset; box-sizing: border-box; height: 26px; display: flex; align-items: center; justify-content: center; border-radius: 5px; background: var(--sk-prep-chip2); font-size: 11px; color: var(--sk-prep-chip-text); cursor: pointer; }
-    .cut-shape-angles .cut-preset.is-active { background: var(--sk-prep-selected-fill); }
-    /* TASK 842: the Bit menu (the tool table's bits: glyph, name, size; Custom; Edit my bits...), as the Clearing popover */
+    /* TASK 842: the Tool menu (the tool table's bits: glyph, name, size; Edit my bits...; TASK 1111: no Custom), as the Clearing popover */
     .cut-bit-pop { width: 210px; padding: 12px; display: flex; flex-direction: column; gap: 6px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
     .cut-bit-pop .cut-type-opt { height: auto; min-height: 30px; flex-wrap: wrap; row-gap: 1px; padding: 5px 10px; }
     .cut-bit-pop .cut-type-opt span { text-transform: none; }

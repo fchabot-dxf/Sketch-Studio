@@ -3,7 +3,7 @@
 // callbacks. Cut params parse/format through #core/units.js per the document unit, and RE-LABEL when DOC_UNIT changes.
 // Cut data + gating live in shaper.js; the live records live in prepare-view.js (CUT_PLAN).
 
-import { cutTypeById, cutTypeHasParam, cutTypeHasField, CUTTER_SHAPES, OFFSET_PRESETS, VBIT_PRESETS, BIT_PRESETS, CLEARING_CHOICES, SCULPTED_ON, sculptedOnOf } from './shaper.js'; // TASK 743: BIT_PRESETS is declared there now (an operation names its bit by it); TASK 745: the Clearing choices
+import { cutTypeById, cutTypeHasParam, cutTypeHasField, CUTTER_SHAPES, OFFSET_PRESETS, CLEARING_CHOICES, SCULPTED_ON, sculptedOnOf } from './shaper.js'; // TASK 745: the Clearing choices
 import { POCKET_CLEARING, allowanceDefault, finishInLoop } from '#core/pocket-clearing.js'; // TASK 745: the programmed pocket's defaults
 import { CLEARING_REFUSED, CONTOUR_DEFAULTS, pocketToolDia } from './cut-plan.js'; // TASK 810: what a Contour starts with (its tab dots); TASK 852d: V-bit pocket tip width
 import { STEP_DEPTH, STEP_RESOLUTION, ROUGH_LAYOUT, ROUGH_ORDER, roughOrder, ROUGH_BOUNDARY, CONTOUR_WALLS, CONTOUR_WALL_SIDES, boundaryOf, boundaryCalcOffset, hasLevels } from '#core/stepped-cut.js'; // TASK 810: Roughing's machining boundary; a Contour's walls
@@ -15,8 +15,8 @@ import { attachStepper } from './number-stepper.js';
 import { parse as parseUnit, unitNumber } from '#core/units.js';
 import { bindHint, setOffReason } from './hint.js'; // TASK 805: a row's label and its tooltip (the cursor tooltip is installed once by main.js)
 import { hintLabel, hintText, choiceId } from './param-hints.js'; // TASK 770: THE table of every row's label and hint
-import { bitOfRecord, bitCopyState, bitSummary, recordFieldsOf, bitPickFields, customFields, vbitTipWidth, nameSaysType } from './tool-table.js'; // TASK 842: the Bit row picks from the user's tool table; TASK 1081: a row names the type its bit's name does not say; TASK 1085: the copy's state; TASK 1104: a pick (bitPickFields)
-import { isTaperedCutter, pocketScallop } from '#core/cutter-profile.js'; // TASK 842: a tapered bit's shape; TASK 852d: pocketScallop
+import { bitOfRecord, bitOfCopy, bitCopyState, bitSummary, recordFieldsOf, bitPickFields, missingBit, NO_TOOL_WORDS, vbitTipWidth, nameSaysType } from './tool-table.js'; // TASK 842: the Tool row picks from the user's tool table; TASK 1081: a row names the type its bit's name does not say; TASK 1085: the copy's state; TASK 1104: a pick (bitPickFields); TASK 1111: the line under it (bitSummary unsaid), an operation without a bit (missingBit)
+import { pocketScallop } from '#core/cutter-profile.js'; // TASK 852d: pocketScallop
 import { mountDisclosure, CARET_SVG } from './disclosure.js'; // TASK 1080: the card folds to its title on a phone (one Prepare panel open at a time)
 
 // TASK 455: each choice of a card menu (a cutter shape, a clearing, a bit) carries its own icon (18x18 inner markup in currentColor); colours are CSS tokens. TASK 1105:
@@ -42,7 +42,6 @@ const RESOLUTION_PRESETS = STEP_RESOLUTION.levels.map((l) => ({ label: l.label, 
 const STEPPERS = {
   cutDepth:      { step: { mm: 0.5, in: 1 / 32 }, min: 0 },
   cutOffset:     { step: { mm: 0.25, in: 1 / 64 } },
-  toolDia:       { step: { mm: 0.5, in: 1 / 32 }, positive: true },
   stepDepth:     { step: { mm: 0.5, in: 1 / 32 }, positive: true },
   stepDeviation: { step: { mm: 0.05, in: 0.002 }, positive: true },
   // TASK 742: Hold part: a tab's width / a tab's or skin's thickness are sizes (positive); the count is a plain number (its unit family ignored: 1 in both)
@@ -66,7 +65,6 @@ const CLEARING_CHOICE = (id) => CLEARING_CHOICES.find((c) => c.id === id) || CLE
 // TASK 742: the Hold part choice (#core HOLD_PART.modes: Off | Tabs | Onion skin) and the count's Auto, as preset buttons (the ONE preset widget)
 const HOLD_PRESETS = HOLD_PART.modes.map((m) => ({ hint: choiceId('holdPart', m.id), label: hintLabel(choiceId('holdPart', m.id)), value: m.id }));
 const COUNT_PRESETS = [{ label: 'Auto', value: 'auto' }];
-const TOOLDIA_DEFAULT_MM = 3.175; // 1/8 in
 // TASK 792 (owner turn 2604): Roughing's Layout row (#core ROUGH_LAYOUT), as preset buttons (the ONE preset widget)
 const LAYOUT_PRESETS = ROUGH_LAYOUT.layouts.map((l) => ({ hint: choiceId('roughLayout', l.id), label: hintLabel(choiceId('roughLayout', l.id)), value: l.id }));
 // TASK 1077: Roughing's Order row beside it (#core ROUGH_ORDER: Shallow first | Deepest first), the same preset buttons
@@ -88,7 +86,7 @@ const SCULPTED_PRESETS = SCULPTED_ON.choices.map((c) => ({ hint: choiceId('sculp
 // (a row is its data-row or data-param). Each tab is a FIXED panel: the rows area keeps the height of the tallest tab (applyTabs), so switching tabs moves nothing outside
 // the card; a tab none of whose rows shows on this card is not offered. Every other cut type keeps its single card (no tab bar, every row in its place).
 const CARD_TABS = [
-  { id: 'tool', hint: 'tabTool', rows: ['bit', 'toolDia', 'cutterShape'] }, // TASK 842: the Bit pick (the tool table) first
+  { id: 'tool', hint: 'tabTool', rows: ['bit'] }, // TASK 842: the bit, picked from the tool table; TASK 1111: its only row (no Custom diameter / shape rows)
   { id: 'geometry', hint: 'tabGeometry', rows: ['boundary', 'boundaryShape', 'boundaryTool', 'boundaryOffset', 'cutOffset', 'minTerraceWidth', 'walls', 'wallSide'] }, // TASK S2: a Contour's Wall side
   { id: 'heights', hint: 'tabHeights', rows: ['cutDepth', 'topDepth', 'floorAllowance'] }, // TASK S2 (owner turn 2740): 810's Bottom row is gone: the Depth is the one depth
   { id: 'passes', hint: 'tabPasses', rows: ['roughLayout', 'roughOrder', 'stepDepth', 'adaptiveSteps', 'stepDeviation', 'finishAllowance', 'smoothing', 'splitFiles', 'splitEvery'] }, // TASK 888: Split into files // TASK S2: the Contour row is gone (Contour is an operation type)
@@ -99,8 +97,6 @@ const tabbedType = (cutType) => Boolean(cutType && cutTypeById(cutType) && cutTy
 // `op` = 'roughing' | 'contour', `c` = the card's state. A row not listed never marks its tab (the depth is the part's own, not a choice).
 const near6 = (a, b) => Math.abs(Number(a) - Number(b)) < 1e-6;
 const CHANGED = {
-  toolDia: (rec, op) => !near6(Number(rec.toolDia) || 0, op === 'contour' ? CONTOUR_DEFAULTS.toolDia : TOOLDIA_DEFAULT_MM),
-  cutterShape: (rec, op) => (rec.cutterShape || 'endmill') !== (op === 'contour' ? CONTOUR_DEFAULTS.cutterShape : 'endmill'),
   cutOffset: (rec) => (Number(rec.cutOffset) || 0) !== 0,
   minTerraceWidth: (rec) => Number(rec.minTerraceWidth) > 0,
   boundary: (rec) => boundaryOf(rec).kind !== ROUGH_BOUNDARY.defaultKind,
@@ -143,8 +139,8 @@ export function createCutPanel(hostEl, opts = {}) {
   const onPreview = opts.onPreview || (() => {}); // TASK 817: the open operation's Preview (its paths with the card's settings now, in the background)
   const onHoverShape = opts.onHoverShape || (() => {}); // (geometry key | null): a shape row under the pointer
   const onPickBoundary = opts.onPickBoundary || (() => {}); // TASK 810: Roughing's boundary "Pick" (then a click on a closed shape in Prepare); pressed again while picking: cancel
-  const getBits = opts.getBits || (() => []); // TASK 842: the user's tool table (tool-table.js loadBits), read each time the Bit menu opens or the card renders
-  const onOpenToolTable = opts.onOpenToolTable || (() => {}); // TASK 842: the Bit menu's "Edit tool table..."
+  const getBits = opts.getBits || (() => []); // TASK 842: the user's tool table (tool-table.js loadBits), read each time the Tool menu opens or the card renders
+  const onOpenToolTable = opts.onOpenToolTable || (() => {}); // TASK 842: the Tool menu's "Edit my bits..."
   const keepClear = opts.keepClear || []; // TASK 1100 (BUG-901): the panels beside the card's column that its menus never cover (prepare-stage.js: the Operations sheet)
   hostEl.innerHTML = '';
 
@@ -331,48 +327,33 @@ export function createCutPanel(hostEl, opts = {}) {
           <span class="cut-unit">mm</span>
         </div>
       </div>
-      <div class="cut-row" data-row="bit"><!-- TASK 842: the bit, picked from the user's tool table (or Custom: the two rows below) -->
+      <div class="cut-row" data-row="bit"><!-- TASK 842: the bit, picked from the user's tool table; TASK 1111: the Tool row, My bits only (no Custom), then one muted line: what the bit's name does not say, or "Choose a tool" -->
         <button type="button" class="cut-field-label" data-hint="toolBit"></button>
         <button type="button" class="cut-bit-trigger" aria-haspopup="listbox" aria-expanded="false">
           <span class="cut-bit-ic"></span><span class="cut-bit-cur"></span><svg class="cut-caret" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 5l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </button>
+        <div class="cut-bit-line" hidden></div>
         <div class="cut-bit-changed" hidden><span class="cut-bit-changed-text" data-hint="bitChanged"></span><button type="button" class="cut-bit-update" data-hint="bitUpdate"></button></div><!-- TASK 1085: its copy differs from the bit in My bits -->
         <div class="cut-hint cut-bit-note" role="note" hidden></div>
-      </div>
-      <div class="cut-row" data-param="toolDia">
-        <button type="button" class="cut-field-label" data-hint="toolDia"></button>
-        <div class="cut-inline cut-box">
-          <span class="cut-dia-prefix">D</span>
-          <input type="text" class="cut-num cut-bit" inputmode="decimal">
-          <span class="cut-unit">mm</span>
-        </div>
-        <div class="cut-presets"></div>
-      </div>
-      <div class="cut-row" data-row="cutterShape">
-        <button type="button" class="cut-field-label" data-hint="cutterShape"></button>
-        <button type="button" class="cut-shape-trigger" aria-haspopup="listbox" aria-expanded="false">
-          <span class="cut-shape-ic"></span><span class="cut-shape-cur"></span><svg class="cut-caret" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 5l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </button>
       </div>
     </div>
     <div class="cut-note-wrap"><div class="cut-note"></div><span class="cut-note-fade" aria-hidden="true"></span><button type="button" class="cut-note-more" aria-label="More below: scroll the notes" title="More below" hidden><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 5l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
     <div class="cut-actions" hidden><button type="button" class="cut-preview" data-hint="opPreview"></button><button type="button" class="cut-cancel" data-hint="opCancel"></button><button type="button" class="cut-ok" data-hint="opOk"></button></div>
     </div>
     <div class="cut-pop cut-offset-pop" hidden></div>
-    <div class="cut-pop cut-shape-pop" role="listbox" hidden></div>
     <div class="cut-pop cut-clear-pop" role="listbox" hidden></div>
     <div class="cut-pop cut-bit-pop" role="listbox" hidden></div>`;
   hostEl.appendChild(card);
 
   const $ = (sel) => card.querySelector(sel);
   const rowsEl = $('.cut-rows'); // TASK 742: a tall card scrolls its rows: a popover sits at its row as shown (TASK 1098: its place in the card as drawn, whichever box scrolled: the rows, or the body of a card too short for them); TASK 810: the tabs' panel
-  const offsetPop = $('.cut-offset-pop'), shapePop = $('.cut-shape-pop'), shapeTrigger = $('.cut-shape-trigger'), shapeIc = $('.cut-shape-ic'), shapeCur = $('.cut-shape-cur');
-  const depthInput = $('.cut-depth'), stepInput = $('.cut-step-depth'), noteEl = $('.cut-note'), noteMore = $('.cut-note-more'), noteFade = $('.cut-note-fade'), offsetInput = $('.cut-offset'), flipBtn = $('.cut-flip'), bitInput = $('.cut-bit'), presetsWrap = $('.cut-row[data-param="toolDia"] .cut-presets'), stepPresetsWrap = $('.cut-row[data-row="stepDepth"] .cut-presets');
+  const offsetPop = $('.cut-offset-pop');
+  const depthInput = $('.cut-depth'), stepInput = $('.cut-step-depth'), noteEl = $('.cut-note'), noteMore = $('.cut-note-more'), noteFade = $('.cut-note-fade'), offsetInput = $('.cut-offset'), flipBtn = $('.cut-flip'), stepPresetsWrap = $('.cut-row[data-row="stepDepth"] .cut-presets');
   const adaptiveInput = $('.cut-adaptive'), deviationInput = $('.cut-step-deviation'), deviationPresetsWrap = $('.cut-row[data-row="stepDeviation"] .cut-presets'); // TASK 717
   const holdModesWrap = $('.cut-hold-modes'), countInput = $('.cut-tab-count'), countPresetsWrap = $('.cut-row[data-row="tabCount"] .cut-presets') /* the Auto button, inside the count box (a row of its own would push the card past a phone's screen) */, tabWidthInput = $('.cut-tab-width'), holdThicknessInput = $('.cut-hold-thickness'); // TASK 742
   const unitEls = card.querySelectorAll('.cut-unit'); // the unit suffix labels — re-labeled to the doc unit (TASK 745: % and \u00b0 are .cut-unit-fixed)
   const clearTrigger = $('.cut-clear-trigger'), clearPop = $('.cut-clear-pop'), clearIc = $('.cut-clear-ic'), clearCur = $('.cut-clear-cur'); // TASK 745
-  const bitTrigger = $('.cut-bit-trigger'), bitPop = $('.cut-bit-pop'), bitIc = $('.cut-bit-ic'), bitCur = $('.cut-bit-cur'), bitNoteEl = $('.cut-bit-note'), bitChangedEl = $('.cut-bit-changed'); // TASK 842 / 852d; TASK 1085
+  const bitTrigger = $('.cut-bit-trigger'), bitPop = $('.cut-bit-pop'), bitIc = $('.cut-bit-ic'), bitCur = $('.cut-bit-cur'), bitNoteEl = $('.cut-bit-note'), bitChangedEl = $('.cut-bit-changed'), bitLineEl = $('.cut-bit-line'); // TASK 842 / 852d; TASK 1085; TASK 1111: the line under the Tool menu
   const stepoverInput = $('.cut-stepover'), stepoverLen = $('.cut-stepover-len'), allowanceInput = $('.cut-finish-allowance'), loopInput = $('.cut-loop'), angleInput = $('.cut-raster-angle'), angleUnit = $('.cut-row[data-row="rasterAngle"] .cut-unit-fixed'), anglePresetsWrap = $('.cut-angle-presets');
   const layoutModesWrap = $('.cut-layout-modes'), orderModesWrap = $('.cut-order-modes'), minTerraceInput = $('.cut-min-terrace'); // TASK 792
   minTerraceInput.addEventListener('change', () => { const n = parseUnit(minTerraceInput.value, docUnit()); if (n != null && Number.isFinite(n) && n >= 0) onSetField('minTerraceWidth', n); else renderFields(); });
@@ -461,12 +442,11 @@ export function createCutPanel(hostEl, opts = {}) {
     opt.dataset.hint = choiceId(param, id);
   };
 
-  let current = { kind: null, cutType: null, cutDepth: 'unset', cutOffset: 0, toolDia: TOOLDIA_DEFAULT_MM, cutterShape: 'endmill', cutterAngle: 90, stepDepth: null, adaptiveSteps: false, stepDeviation: null, holdPart: 'off', tabCount: 'auto', tabWidth: null, holdThickness: null, hold: null, clearing: 'freehand', stepover: null, finishAllowance: null, loop: false, rasterAngle: null, rasterResolved: null, clearingInfo: null, boundaryCtx: { hasStock: false, picking: false }, record: null, note: [], mode: null };
+  let current = { kind: null, cutType: null, cutDepth: 'unset', cutOffset: 0, toolDia: null, cutterShape: 'endmill', cutterAngle: 90, stepDepth: null, adaptiveSteps: false, stepDeviation: null, holdPart: 'off', tabCount: 'auto', tabWidth: null, holdThickness: null, hold: null, clearing: 'freehand', stepover: null, finishAllowance: null, loop: false, rasterAngle: null, rasterResolved: null, clearingInfo: null, boundaryCtx: { hasStock: false, picking: false }, record: null, note: [], mode: null };
 
   // TASK 455: popovers open to the LEFT of the card, aligned with the row that opened them (the card is their positioned parent)
-  const pops = [offsetPop, shapePop, clearPop, bitPop];
+  const pops = [offsetPop, clearPop, bitPop];
   const syncOpenState = () => {
-    shapeTrigger.setAttribute('aria-expanded', String(!shapePop.hidden)); shapeTrigger.classList.toggle('is-open', !shapePop.hidden);
     clearTrigger.setAttribute('aria-expanded', String(!clearPop.hidden)); clearTrigger.classList.toggle('is-open', !clearPop.hidden);
     bitTrigger.setAttribute('aria-expanded', String(!bitPop.hidden)); bitTrigger.classList.toggle('is-open', !bitPop.hidden);
   };
@@ -526,7 +506,6 @@ export function createCutPanel(hostEl, opts = {}) {
     commit: (docNum) => onSetField(field, parseUnit(String(docNum), docUnit())), // -> base mm
   }, { label, ...opts });
   const fieldBase = (field) => field === 'cutOffset' ? Number(current.cutOffset) || 0
-    : field === 'toolDia' ? Number(current.toolDia) || 0
     : field === 'stepDepth' ? (Number(current.stepDepth) > 0 ? Number(current.stepDepth) : STEP_DEPTH.defaultMm)
     : field === 'tabWidth' ? (Number(current.tabWidth) > 0 ? Number(current.tabWidth) : holdDefaults(docUnit()).tabWidth)
     : field === 'holdThickness' ? (Number(current.holdThickness) > 0 ? Number(current.holdThickness) : holdDefaults(docUnit()).thickness)
@@ -561,7 +540,6 @@ export function createCutPanel(hostEl, opts = {}) {
   offsetInput.addEventListener('blur', () => { offsetPop.hidden = true; syncOpenState(); });
   offsetInput.addEventListener('change', () => onSetField('cutOffset', parseUnit(offsetInput.value, docUnit()) ?? 0));
   flipBtn.addEventListener('click', () => onSetField('cutOffset', -(Number(current.cutOffset) || 0))); // sign flip (base mm)
-  bitInput.addEventListener('change', () => { const n = parseUnit(bitInput.value, docUnit()); if (n != null && Number.isFinite(n) && n > 0) onSetField('toolDia', n); else renderFields(); });
   // TASK 742: Hold part sizes (doc unit in, base mm stored; > 0 only, as the other sizes) and the tab count (Auto when empty / "auto", else a whole number >= 1)
   tabWidthInput.addEventListener('change', () => { const n = parseUnit(tabWidthInput.value, docUnit()); if (n != null && Number.isFinite(n) && n > 0) onSetField('tabWidth', n); else renderFields(); });
   holdThicknessInput.addEventListener('change', () => { const n = parseUnit(holdThicknessInput.value, docUnit()); if (n != null && Number.isFinite(n) && n > 0) onSetField('holdThickness', n); else renderFields(); });
@@ -576,7 +554,6 @@ export function createCutPanel(hostEl, opts = {}) {
   stepperFor('stepDepth', stepInput, 'step depth', { box: stepInput.closest('.cut-box') });
   stepperFor('stepDeviation', deviationInput, 'resolution', { box: deviationInput.closest('.cut-box') });
   stepperFor('cutOffset', offsetInput, 'offset', { box: offsetInput.closest('.cut-box') });
-  stepperFor('toolDia', bitInput, 'bit diameter', { box: bitInput.closest('.cut-box'), before: bitInput.closest('.cut-box').querySelector('.cut-dia-prefix') });
   stepperFor('tabWidth', tabWidthInput, 'tab width', { box: tabWidthInput.closest('.cut-box') });
   stepperFor('holdThickness', holdThicknessInput, 'thickness', { box: holdThicknessInput.closest('.cut-box') });
   // TASK 822: the count the row shows: the shape's dragged tabs fix it (their number, not Auto), else the record's number, else null (Auto)
@@ -588,32 +565,8 @@ export function createCutPanel(hostEl, opts = {}) {
     commit: (n) => onSetField('tabCount', Math.max(1, Math.round(n))),
   }, { label: 'tab count', box: countInput.closest('.cut-box') });
 
-  // cutter shape popover: flat / ball nose / V-bit rows; the V-bit row carries its angle presets (the EXISTING VBIT_PRESETS)
-  const buildShapePop = () => {
-    shapePop.innerHTML = '';
-    for (const sh of CUTTER_SHAPES.filter((x) => x.custom)) { // TASK 842: the shapes a Custom bit can be (a tapered bit comes from the tool table)
-      const opt = document.createElement('button');
-      opt.type = 'button'; opt.className = 'cut-type-opt' + (sh.id === current.cutterShape ? ' is-current' : ''); opt.dataset.shape = sh.id;
-      optionBody(opt, iconSvg(sh), 'cutterShape', sh.id);
-      const pick = () => (isTaperedCutter(current.cutterShape) ? onSetFields({ cutterShape: sh.id, taperAngle: undefined, shankDia: undefined }) : current.cutterShape === 'bowl' ? onSetFields({ cutterShape: sh.id, cornerRadius: undefined }) : current.cutterShape === 'vbit' && sh.id !== 'vbit' ? onSetFields({ cutterShape: sh.id, tipWidth: undefined }) : onSetField('cutterShape', sh.id)); // TASK 842: leaving a tapered shape drops its cone; TASK 852: leaving a bowl drops its corner radius; TASK 852d: leaving V-bit drops tipWidth
-      opt.addEventListener('click', () => { pick(); if (sh.id === 'vbit') { current.cutterShape = 'vbit'; buildShapePop(); } else closePops(null); }); // a V-bit pick stays open to show its angles
-      shapePop.appendChild(opt);
-      if (sh.id === 'vbit' && current.cutterShape === 'vbit') {
-        const row = document.createElement('div'); row.className = 'cut-shape-angles';
-        for (const v of VBIT_PRESETS) {
-          const b = document.createElement('button');
-          b.type = 'button'; b.className = 'cut-preset' + (current.cutterShape === 'vbit' && Number(current.cutterAngle) === v.angle ? ' is-active' : ''); b.dataset.angle = String(v.angle); b.textContent = v.angle + '\u00b0';
-          b.addEventListener('click', () => { onSetFields({ cutterShape: 'vbit', cutterAngle: v.angle }); closePops(null); });
-          row.appendChild(b);
-        }
-        shapePop.appendChild(row);
-      }
-    }
-  };
-  shapeTrigger.addEventListener('click', (e) => { e.stopPropagation(); if (shapePop.hidden) { buildShapePop(); openPop(shapePop, shapeTrigger); } else closePops(null); });
-
-  // TASK 842: the BIT menu: every bit of the user's tool table (its type's glyph, its name, its size), then Custom (the Bit diameter / Cutter shape rows below), then
-  // "Edit tool table...". Picking a bit copies its settings into the operation (tool-table.js recordFieldsOf: ONE undo step with the rest of the session).
+  // TASK 842: the BIT menu: every bit of the user's tool table (its type's glyph, its name, its size), then "Edit my bits...". TASK 1111: nothing else (no Custom:
+  // an operation's bit is a bit of My bits). Picking a bit copies its settings into the operation (tool-table.js recordFieldsOf: ONE undo step with the rest of the session).
   // TASK 1081: each row's glyph is its type's shape picture; its size line starts with the type when the bit's name does not say it ("end mill · 1/8 in ...").
   const buildBitPop = () => {
     bitPop.innerHTML = '';
@@ -626,19 +579,13 @@ export function createCutPanel(hostEl, opts = {}) {
       opt.addEventListener('click', () => { closePops(null); onSetFields(bitPickFields(bit, current.cutType)); }); // TASK 1104: a Roughing also takes the bit's step depth
       bitPop.appendChild(opt);
     }
-    const custom = document.createElement('button');
-    custom.type = 'button'; custom.className = 'cut-type-opt cut-bit-custom' + (rec.bitName ? '' : ' is-current'); custom.setAttribute('role', 'option'); custom.dataset.bit = '';
-    custom.innerHTML = `${iconSvg(CUTTER_SHAPES.find((x) => x.id === current.cutterShape) || CUTTER_SHAPES[0])}<span class="cut-opt-name"></span>`;
-    custom.querySelector('.cut-opt-name').textContent = hintLabel('bitCustom'); custom.dataset.hint = 'bitCustom';
-    custom.addEventListener('click', () => { closePops(null); if (rec.bitName || rec.bitId || rec.cutLength != null) onSetFields(customFields()); });
-    bitPop.appendChild(custom);
     const edit = document.createElement('button');
     edit.type = 'button'; edit.className = 'cut-bit-edit'; edit.dataset.hint = 'toolTableEdit'; edit.textContent = hintLabel('toolTableEdit');
     edit.addEventListener('click', () => { closePops(null); onOpenToolTable(); });
     bitPop.appendChild(edit);
   };
   bitTrigger.addEventListener('click', (e) => { e.stopPropagation(); if (bitPop.hidden) { buildBitPop(); openPop(bitPop, bitTrigger); } else closePops(null); });
-  // TASK 1085 (BUG-730): Update = the bit's copy now (as picking it again in the Bit menu: an edit of the open operation, ONE undo step with its session)
+  // TASK 1085 (BUG-730): Update = the bit's copy now (as picking it again in the Tool menu: an edit of the open operation, ONE undo step with its session)
   $('.cut-bit-update').addEventListener('click', () => { const bit = bitOfRecord(current.record, getBits()); if (bit) onSetFields(recordFieldsOf(bit)); });
 
   // TASK 745: the Clearing dropdown (the card's own popover widget, as the cut type / cutter shape): Freehand | Spiral (TASK 749) | Raster | Morphed spiral, each
@@ -737,8 +684,6 @@ export function createCutPanel(hostEl, opts = {}) {
     depthInput.value = isUnset(current.cutDepth) ? '' : fieldText(current.cutDepth);
     // TASK 450b: show only the rows of the params this cut type declares (Guide: none; On line: no Offset)
     card.querySelectorAll('.cut-row[data-param]').forEach((row) => { row.style.display = cutTypeHasParam(current.cutType, row.dataset.param) ? '' : 'none'; });
-    // TASK 472: the cutter shape belongs with the bit: a type without a bit diameter (Stock) has no shape row; its depth row reads Thickness
-    card.querySelector('.cut-row[data-row="cutterShape"]').style.display = cutTypeHasParam(current.cutType, 'toolDia') ? '' : 'none';
     // TASK 714: the step row only for a type that DECLARES it (a stepped type), and the stepped cut's note (its steps, an undercut)
     const curDecl = current.cutType ? cutTypeById(current.cutType) : null;
     const declares = (p) => Boolean(curDecl && (curDecl.params || []).includes(p));
@@ -862,28 +807,27 @@ export function createCutPanel(hostEl, opts = {}) {
     offsetInput.value = fieldText(off);
     flipBtn.classList.toggle('is-on', off < 0);
     flipBtn.setAttribute('aria-pressed', String(off < 0));
-    const dia = Number(current.toolDia) || 0;
-    bitInput.value = fieldText(dia);
-    renderPresets(presetsWrap, BIT_PRESETS, 'toolDia', dia);
     // hidden rows keep no preset buttons
     renderPresets(stepPresetsWrap, declares('stepDepth') ? presetsFor(isContour ? CONTOUR_STEP_PRESETS : STEP_PRESETS) : [], 'stepDepth', Number(current.stepDepth) > 0 ? Number(current.stepDepth) : STEP_DEPTH.defaultMm);
     renderPresets(deviationPresetsWrap, declares('stepDeviation') ? RESOLUTION_PRESETS : [], 'stepDeviation', deviation);
-    const shape = CUTTER_SHAPES.find((x) => x.id === current.cutterShape) || CUTTER_SHAPES[0];
-    const shapeName = hintLabel(choiceId('cutterShape', shape.id));
-    shapeIc.innerHTML = iconSvg(shape); shapeCur.textContent = shape.id === 'vbit' ? `${shapeName} ${angleText(Number(current.cutterAngle) || 90, { show: 'deg' })}` : isTaperedCutter(shape.id) ? `${shapeName} ${angleText(Number(current.record && current.record.taperAngle) || 0, { show: 'deg' })}` : shapeName; // TASK 842: a tapered bit's taper per side
-    // TASK 842: the Bit row (a type with a bit): the picked table bit's name (its copy in the operation: still named when it has left the table), or Custom; while a
-    // bit is picked, the Bit diameter and Cutter shape rows stay in their place, greyed (TASK 813), showing what the bit set
-    const hasBit = cutTypeHasParam(current.cutType, 'toolDia'), bitRec = current.record || {}, picked = hasBit && Boolean(bitRec.bitName);
+    // TASK 842: the Tool row (a type with a bit): the picked table bit's name (its copy in the operation: still named when it has left the table). TASK 1111: the
+    // card's ONLY bit setting (no Custom, typed diameter or shape: an operation's bit is a bit of My bits); under it ONE muted line, what the name does not say
+    // (tool-table.js bitSummary unsaid: the copy's type, sizes and cutting length; none when the name says it all), ellipsised on a phone with its whole text in its
+    // title (as TASK 1115's shape names). An operation without a bit (missingBit: it makes no toolpath) shows "No tool", and the line asks: "Choose a tool" (as its Operations list row)
+    const hasBit = cutTypeHasParam(current.cutType, 'toolDia'), bitRec = current.record || {}, picked = hasBit && Boolean(bitRec.bitId), noBit = hasBit && missingBit({ ...bitRec, cutType: current.cutType });
     place('bit', hasBit);
-    if (hasBit) { const why = picked ? 'Set by the picked bit: pick Custom in Bit to type your own' : true; place('toolDia', why); place('cutterShape', why); }
-    bitIc.innerHTML = iconSvg(shape);
+    bitIc.innerHTML = picked ? iconSvg(CUTTER_SHAPES.find((x) => x.id === current.cutterShape)) : '';
     // TASK 1085 (BUG-730): the copy against My bits now (tool-table.js bitCopyState): deleted there = "(not in My bits)"; changed there = "Changed in My bits" + Update
-    const copy = picked ? bitCopyState(bitRec, getBits()) : 'custom';
-    bitCur.textContent = picked ? `${bitRec.bitName}${copy === 'gone' ? ' (not in My bits)' : ''}` : hintLabel('bitCustom');
+    const bits = getBits(), copy = picked ? bitCopyState(bitRec, bits) : 'none';
+    bitCur.textContent = picked ? `${bitRec.bitName}${copy === 'gone' ? ' (not in My bits)' : ''}` : NO_TOOL_WORDS;
+    bitTrigger.setAttribute('aria-label', `${hintLabel('toolBit')}: ${bitCur.textContent}`);
+    bitTrigger.classList.toggle('is-missing', noBit);
+    const line = picked ? bitSummary(bitOfCopy(bitRec, (bitOfRecord(bitRec, bits) || { unit: docUnit() }).unit), { unsaid: true }) : noBit ? hintLabel('bitMissing') : '';
+    bitLineEl.textContent = line; bitLineEl.title = noBit ? hintText('bitMissing') : line; bitLineEl.hidden = !line; bitLineEl.classList.toggle('is-missing', noBit); // (TASK 1115: an ellipsised text's whole words in its title)
     bitChangedEl.hidden = copy !== 'changed';
     const u = docUnit();
     let bitNote = '';
-    if (hasBit && clearing && clearing !== 'freehand') {
+    if (picked && clearing && clearing !== 'freehand') { // TASK 1111: a note about the bit only when there is one
       if (current.cutterShape === 'vbit') {
         const s = current.clearingSum;
         if (s && !s.refused) {
@@ -930,7 +874,7 @@ export function createCutPanel(hostEl, opts = {}) {
 
   // update(model | null): null → hide the card; else show + reflect the selected target's record (values in BASE mm).
   const update = (model) => {
-    if (!model) { card.hidden = true; shownOp = null; current = { mode: null, kind: null, cutType: null, cutDepth: 'unset', cutOffset: 0, toolDia: TOOLDIA_DEFAULT_MM, cutterShape: 'endmill', cutterAngle: 90, stepDepth: null, adaptiveSteps: false, stepDeviation: null, holdPart: 'off', tabCount: 'auto', tabWidth: null, holdThickness: null, hold: null, clearing: 'freehand', stepover: null, finishAllowance: null, loop: false, rasterAngle: null, rasterResolved: null, clearingInfo: null, boundaryCtx: { hasStock: false, picking: false }, record: null, note: [] }; return; }
+    if (!model) { card.hidden = true; shownOp = null; current = { mode: null, kind: null, cutType: null, cutDepth: 'unset', cutOffset: 0, toolDia: null, cutterShape: 'endmill', cutterAngle: 90, stepDepth: null, adaptiveSteps: false, stepDeviation: null, holdPart: 'off', tabCount: 'auto', tabWidth: null, holdThickness: null, hold: null, clearing: 'freehand', stepover: null, finishAllowance: null, loop: false, rasterAngle: null, rasterResolved: null, clearingInfo: null, boundaryCtx: { hasStock: false, picking: false }, record: null, note: [] }; return; }
     const rec = model.record || {};
     current = { kind: model.kind, cutType: rec.cutType || null, cutDepth: rec.cutDepth, cutOffset: rec.cutOffset, toolDia: rec.toolDia, cutterShape: rec.cutterShape || 'endmill', cutterAngle: rec.cutterAngle || 90, stepDepth: rec.stepDepth, adaptiveSteps: rec.adaptiveSteps === true, stepDeviation: rec.stepDeviation, holdPart: rec.holdPart || 'off', tabCount: rec.tabCount ?? 'auto', tabWidth: rec.tabWidth, holdThickness: rec.holdThickness, hold: model.hold || null,
       clearing: rec.clearing || 'freehand', stepover: rec.stepover ?? null, finishAllowance: rec.finishAllowance ?? null, loop: rec.loop === true, rasterAngle: rec.rasterAngle ?? null, rasterResolved: model.rasterResolved ?? null, clearingInfo: model.clearing || null, clearingSum: model.clearingSum || null, // TASK 745 / 852d / 853
@@ -943,9 +887,11 @@ export function createCutPanel(hostEl, opts = {}) {
       walls: model.walls || null, // TASK 810: a Contour's walls { shown, value (in effect), defaultId }
       record: rec, note: Array.isArray(model.note) ? model.note : [] };
     card.hidden = false;
-    if (model.opId !== shownOp) { shownOp = model.opId; fold.setOpen(true); } // TASK 1080: an operation opening shows its whole card (on a phone the other panels fold)
+    if (model.opId !== shownOp) { // TASK 1080: an operation opening shows its whole card (on a phone the other panels fold)
+      shownOp = model.opId; fold.setOpen(true);
+      if (missingBit(rec)) activeTab = 'tool'; // TASK 1111: an operation without a bit opens on its Tool tab, which asks for one
+    }
     renderOpParts(model);
-    if (!shapePop.hidden) buildShapePop();
     if (!clearPop.hidden) buildClearPop();
     if (!bitPop.hidden) buildBitPop();
     renderFields();

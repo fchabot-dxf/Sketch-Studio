@@ -156,8 +156,9 @@ export function startShaperApp({
   const NO_CUTS = 'No cuts assigned — assign cut types in Prepare first.'; // the Export step's message with an empty plan (Generate, Download, the 2D view)
   // TASK 798: the message when the plan has operations but none is ticked (Generate, Download, Send to ShaperHub)
   const NOTHING_TICKED = "Every operation is unticked: tick one in Prepare's Operations list to export it.";
-  const NO_TOOL = "No tool chosen — choose a tool in Prepare's Operations list to export.";
-  const emptyExportText = () => (planEntries().length ? NOTHING_TICKED : storeOps().some((op) => isTicked(op) && missingBit({ cutType: op.type, ...op.settings })) ? NO_TOOL : NO_CUTS);
+  // TASK 1111: the message when the ticked operations have no bit (tool-table.js missingBit: they make no toolpath)
+  const NO_TOOL = 'The ticked operations have no tool: open one in Prepare and choose its tool to export it.';
+  const emptyExportText = () => (storeOps().some((op) => isTicked(op) && missingBit({ cutType: op.type, ...op.settings })) ? NO_TOOL : planEntries().length ? NOTHING_TICKED : NO_CUTS);
   const TICKED = Object.freeze({ ticked: true }); // TASK 798: the ticked operations (cut-plan.js planEntries' one filter)
 
   // SP1j-4: the Sim/Export tab → serialize the Prepare cut plan + the design into a machine-ready Shaper Origin SVG and

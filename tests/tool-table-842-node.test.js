@@ -163,23 +163,24 @@ try {
   const toolDiaAttrs = (svg) => [...svg.matchAll(/shaper:toolDia="([^"]+)"/g)].map((m) => m[1]);
   pressEl('#op-type-pocket'); // TASK S3: the toolbar's Pocket: a new Pocket of the selected shape, open
   typed('.cut-depth', '20');
-  eq([q('.cut-bit-cur').textContent, rowState('bit'), rowState('toolDia'), rowState('cutterShape')], ['Custom', 'live', 'live', 'live'], 'a new operation: Custom (today\'s typed bit), its rows live');
+  eq([q('.cut-bit-cur').textContent, rowState('bit'), Boolean(q('.cut-row[data-param="toolDia"], .cut-row[data-row="cutterShape"], .cut-shape-trigger'))], ['No tool', 'live', false], 'a new operation (TASK 1111): no bit, no Custom diameter / shape rows');
+  pressEl('.cut-bit-trigger'); pressEl('.cut-bit-opt[data-bit="em-1-8in"]'); // TASK 1111: the 1/8 in end mill of My bits (no Custom 1/8 in end mill any more)
   const before = exportOf();
   pressEl('.cut-bit-trigger');
   eq(qa('.cut-bit-opt').map((o) => o.querySelector('.cut-opt-name').textContent), [...DEFAULT_BITS.map((b) => b.name), '1/8 upcut', 'TBN 1mm'], 'the Bit menu: every bit of the table');
   eq(q('.cut-bit-opt[data-bit="bit-up"] .cut-bit-size').textContent, 'end mill · 1/8 in (3.175 mm)', 'each with its size in its own unit (TASK 1081: its type first, as "1/8 upcut" does not say it)');
-  ok(q('.cut-bit-custom.is-current') && q('.cut-bit-edit'), 'then Custom (current) and Edit my bits...');
+  ok(!q('.cut-bit-custom') && q('.cut-bit-edit'), 'then Edit my bits... (TASK 1111: no Custom)');
   pressEl('.cut-bit-opt[data-bit="bit-up"]');
   const opRec = () => storeOps().find((o) => o.type === 'pocket').settings;
   eq([opRec().bitId, opRec().bitName, opRec().toolDia, opRec().cutterShape, opRec().cutLength], ['bit-up', '1/8 upcut', 3.175, 'endmill', 12.7], 'picked: the operation holds the bit\'s copy');
-  eq([q('.cut-bit-cur').textContent, rowState('toolDia'), rowState('cutterShape')], ['1/8 upcut', 'greyed', 'greyed'], 'the Bit row names it; Bit diameter and Cutter shape greyed in place');
+  eq([q('.cut-bit-cur').textContent, q('.cut-bit-line').textContent], ['1/8 upcut', 'End mill · cuts 1/2 in deep'], 'the Tool row names it; the line under it: what its name does not say (TASK 1111)');
   ok(qa('.cut-note div').map((d) => d.textContent).includes('This cut goes 20 mm deep, deeper than the 12.7 mm cutting length of 1/8 upcut.'), 'deeper than its cutting length: the one note line');
   app.prepare.ok();
   const ops = describeOperations(st, planEntries());
   eq([ops[0].heading, ops[0].tool.label], ['Change to 1/8 upcut', '1/8 upcut'], 'the tool change and the operation say the bit\'s NAME');
   ok(app.prepare.opList.inspect().items.some((i) => i.heading === 'Change to 1/8 upcut'), 'the Operations list shows it');
   const withBit = exportOf();
-  eq(withBit, before, 'the same 1/8 in bit: the file is the same as the Custom 1/8 in end mill');
+  eq(withBit, before, 'the same 1/8 in bit: the file is the same as the 1/8 in end mill\'s');
   // the bit DELETED from the table: the design cuts the same
   saveBits([...DEFAULT_BITS, TBN]);
   eq(exportOf(), withBit, 'the bit deleted from the table: the design exports the same');
@@ -193,19 +194,15 @@ try {
   app.prepare.edit(storeOps()[0].id);
   pressEl('.cut-bit-trigger'); pressEl('.cut-bit-opt[data-bit="bit-tbn"]');
   eq([opRec().toolDia, opRec().cutterShape, opRec().taperAngle, opRec().shankDia, 'cutLength' in opRec()], [1, 'taperball', 3.5, 6.35, false], 'a tapered bit: its tip, its cone (the upcut\'s cutting length gone)');
-  eq(q('.cut-shape-cur').textContent, 'tapered ball nose 3.5°', 'the Cutter shape row shows it');
+  eq(q('.cut-bit-line').textContent, 'Tapered ball nose · 3.5° per side · shank 6.35 mm', 'the line under the Tool row shows it (TASK 1111; "TBN 1mm" says its tip)');
   ok(!qa('.cut-note div').some((d) => /cutting length/.test(d.textContent)), 'no cutting length: no note');
   app.prepare.ok();
   eq([...new Set(toolDiaAttrs(exportOf()))], ['1.000 mm'], 'shaper:toolDia = the TIP diameter');
   eq(describeOperations(st, planEntries())[0].heading, 'Change to TBN 1mm', 'its tool change');
-  // Custom again: the name unlinked, the cutter kept; a custom shape drops the cone
+  // TASK 1111: no Custom to go back to: the Tool menu lists My bits only
   app.prepare.edit(storeOps()[0].id);
-  pressEl('.cut-bit-trigger'); pressEl('.cut-bit-custom');
-  eq(['bitId' in opRec(), 'bitName' in opRec(), opRec().cutterShape, opRec().toolDia, rowState('toolDia')], [false, false, 'taperball', 1, 'live'], 'Custom: the link gone, the cutter as it was, the rows live');
-  pressEl('.cut-shape-trigger');
-  eq(qa('.cut-shape-pop .cut-type-opt').map((o) => o.dataset.shape), ['endmill', 'ballnose', 'vbit'], 'the Custom shapes (a tapered bit comes from the table)');
-  pressEl('.cut-shape-pop .cut-type-opt[data-shape="ballnose"]');
-  eq([opRec().cutterShape, 'taperAngle' in opRec(), 'shankDia' in opRec()], ['ballnose', false, false], 'a Custom shape drops the cone');
+  pressEl('.cut-bit-trigger');
+  ok(!q('.cut-bit-custom') && !q('.cut-shape-trigger'), 'no Custom, no shape popover');
   app.prepare.cancel();
   console.log('5 the card: ok');
 

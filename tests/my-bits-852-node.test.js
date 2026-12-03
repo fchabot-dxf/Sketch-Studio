@@ -63,7 +63,7 @@ const IN = (t) => parseUnit(t, 'in');
 // ── 3. the bowl type ──
 {
   const bowl = CUTTER_SHAPES.find((t) => t.id === 'bowl');
-  ok(bowl && bowl.custom === false, 'the bowl type exists (a table bit only: its corner radius has no row on the card)');
+  ok(bowl && !('custom' in bowl), 'the bowl type exists (a type of My bits; TASK 1111: no Custom bit, no custom flags)');
   eq(bowl.fields, ['diameter', 'cornerRadius'], 'its fields');
   eq(hintLabel('cutterShape:bowl'), 'Bowl bit (corner radius)', 'its label');
   ok(hintText('cutterShape:bowl').length > 10, 'and its one-line hint');
@@ -132,7 +132,8 @@ try {
   pressEl('#op-type-pocket');
   typed('.cut-depth', '2');
   const rec = () => storeOps().find((o) => o.type === 'pocket').settings;
-  const customEnd = exportOf(); // Custom: the default 1/8 in end mill
+  pressEl('.cut-bit-trigger'); pressEl('.cut-bit-opt[data-bit="em-1-8in"]'); // TASK 1111: a new operation has no bit (no Custom): the 1/8 in end mill of My bits picked, as a user does
+  const customEnd = exportOf(); // the 1/8 in end mill
   pressEl('.cut-bit-trigger');
   eq(q('.cut-bit-edit').textContent, 'Edit my bits…', 'the Bit menu says My bits');
   eq([...doc.querySelectorAll('.cut-bit-opt .cut-opt-name')].map((o) => o.textContent), [...DEFAULT_BITS.map((b) => b.name), '1/8 bowl'], 'the Bit menu lists the table');
@@ -140,7 +141,7 @@ try {
   eq([rec().bitName, rec().cutterShape, rec().toolDia, rec().cornerRadius], ['1/8 bowl', 'bowl', IN('1/8'), IN('1/32')], 'the operation holds the bowl bit\'s copy, corner radius included');
   const items = planReliefItems(st);
   ok(items.length > 0 && items.every((it) => it.shape.cutterShape === 'bowl' && it.shape.cornerRadius === IN('1/32') && it.shape.toolDia === IN('1/8')), 'the 3D Review items carry the bowl and its corner radius');
-  eq(exportOf(), customEnd, 'the file is byte-identical to a Custom end mill of the same diameter (the bit name, shape and corner radius are not written)');
+  eq(exportOf(), customEnd, 'the file is byte-identical to an end mill of the same diameter (the bit name, shape and corner radius are not written)');
   ok(!/cornerRadius|bowl/i.test(exportOf()), 'nothing of the bowl in the SVG');
   const tool = toolOf({ cutType: 'pocket', ...rec() }), tool2 = toolOf({ cutType: 'pocket', ...rec(), cornerRadius: IN('1/64') });
   ok(tool.key !== tool2.key, 'two bowls of one size and name with another corner: two tools');

@@ -47,7 +47,7 @@ const PARAMS = {
   splitLevels: { label: 'Levels per file', hint: 'How many levels each file holds, top down; the last file holds what is left.' },
   smoothing: { label: 'Smoothing', hint: 'Fits smooth curves to this operation’s paths, never farther than this from the sliced levels (on either side), so the file is lighter and the bit runs smoothly. Details smaller than it may be smoothed away. 0 = off: the straight segments of the levels. The levels themselves are not changed.' },
   // TASK 810 (owner turns 2657-2658): the tabs of the Roughing and Contour cards (cut-panel.js CARD_TABS); a dot on a tab = one of its settings is not the default
-  tabTool: { label: 'Tool', hint: 'The tool from My bits.' },
+  tabTool: { label: 'Tool', hint: 'The tool this operation cuts with, picked from My bits.' }, // TASK 1111: its one row (no setting here has a default: no dot)
   tabGeometry: { label: 'Geometry', hint: 'Where the operation cuts: the area it works in and how close to the walls. A dot means a setting here is not the default.' },
   tabHeights: { label: 'Heights', hint: 'How deep it goes: where the cutting starts and stops. A dot means a setting here is not the default.' },
   tabPasses: { label: 'Passes', hint: 'How the material comes off: the levels, the step down, what is left on the walls and the smoothing. A dot means a setting here is not the default.' },
@@ -78,9 +78,10 @@ const PARAMS = {
   holdThickness: { label: 'Tab thickness', hint: 'How much wood each tab keeps, up from the bottom of the cut.' },
   skinThickness: { label: 'Skin thickness', hint: 'How thick the layer left at the bottom is.' }, // the holdThickness row with Onion skin
   cutOffset: { label: 'Offset', hint: ({ contour } = {}) => (contour ? 'Moves every wall pass this far from the wall: a positive offset leaves that much wood on every wall for a later pass, a negative one cuts further in. The arrows button switches the side. On line ignores it.' : 'Moves the cut this far from the line, toward its waste side: a part comes out bigger, a hole or pocket smaller. The arrows button switches the side. On line cuts ignore it.') }, // TASK 1075: on a Contour
-  toolBit: { label: 'Tool', hint: 'A bit from My bits. The operation keeps its own copy of it: a bit changed in My bits later shows Changed in My bits here, and Update takes its new settings; a deleted bit changes nothing.' }, // TASK 842; TASK 1085; TASK 1111: labelled Tool, My bits only
-  // TASK 1111: an operation without a My-bits bit makes no toolpath and asks for a tool (its card and Operations list row)
-  bitMissing: { label: 'Choose a tool', hint: 'This operation has no tool from My bits: it makes no toolpath and is left out of the export until you choose one.' },
+  toolBit: { label: 'Tool', hint: 'A bit from My bits. The operation keeps its own copy of the bit: a bit changed in My bits later shows Changed in My bits here, and Update takes its new settings; a deleted bit changes nothing.' }, // TASK 842; TASK 1085: the copy's Changed / Update; TASK 1111: the row is "Tool", My bits only (no Custom)
+  // TASK 1111 (owner 2026-12-03: "remove custom bit and let toolpath break, ask to change bit"): an operation without a bit makes no toolpath and asks for one (its card's
+  // Tool row and its Operations list row: the same words)
+  bitMissing: { label: 'Choose a tool', hint: 'This operation has no tool: it makes no toolpath and is left out of the export until you choose one from My bits.' },
   // TASK 1085 (BUG-730): an operation whose copy of its bit differs from the bit in My bits now (tool-table.js bitCopyState 'changed'): the card's Tool row and the
   // Operations list row's mark say it (the same words), the card's Update takes the bit's new settings
   bitChanged: { label: 'Changed in My bits', hint: 'This bit was changed in My bits after the operation took its copy. The operation still cuts with its copy until you press Update.' },

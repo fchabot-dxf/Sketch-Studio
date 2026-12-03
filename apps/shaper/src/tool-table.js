@@ -24,7 +24,6 @@
 import { CUTTER_SHAPES, cutTypeById } from './shaper.js';
 import { parse as parseUnit, formatFraction, basePer } from '#core/units.js';
 import SettingsManager, { lengthText, angleText } from '#core/settings-manager.js';
-import { dbg } from '#core/debug.js';
 
 export const TOOL_TABLE_KEY = 'SHAPER_TOOL_TABLE';
 export const TOOL_TABLE_VERSION = 1;
@@ -33,8 +32,6 @@ export const BIT_UNITS = Object.freeze(['mm', 'in']);
 export const DEFAULT_VBIT_TIP_WIDTH_MM = 0.508;
 /** The cut-record fields a bit sets (recordFieldsOf): the bit's copy in an operation. */
 export const BIT_RECORD_FIELDS = Object.freeze(['bitId', 'bitName', 'toolDia', 'cutterShape', 'cutterAngle', 'tipWidth', 'cornerRadius', 'taperAngle', 'shankDia', 'cutLength']);
-/** TASK 1111: the per-kind last-picked My-bits bit memory (one id per kind: roughing / contour / 2d). */
-export const LAST_BIT_KEY = 'shaper-last-bit';
 const NAME_MAX = 60;
 
 /** A bit type's declaration (CUTTER_SHAPES entry), or null. */
@@ -169,31 +166,35 @@ export const bitStepDepth = (bit) => { const b = normalizeBit(bit); return posit
  * (a Contour keeps its own fine step) takes the copy only. The step depth is a starting value: the Updates (recordFieldsOf) never set it.
  */
 export const bitPickFields = (bit, cutType) => ({ ...recordFieldsOf(bit), ...((cutTypeById(cutType) || {}).levelsOp === 'roughing' ? { stepDepth: bitStepDepth(bit) } : {}) });
-/** TASK 1111: THE one rule of whether an operation type needs a My-bits tool (every cutting type: opRank > 0; not Stock or Guide). */
-export const needsBit = (cutType) => { const t = cutTypeById(cutType); return Boolean(t && t.opRank > 0); };
-/** TASK 1111: whether a record has a My-bits tool (its copy, even if the bit was later deleted from My bits). */
-export const hasBit = (rec) => Boolean(rec && typeof rec.bitId === 'string' && rec.bitId);
-/** TASK 1111: whether a record is a cutting operation with NO My-bits tool (makes no toolpath, asks the user to choose a tool). */
-export const missingBit = (rec) => Boolean(rec && needsBit(rec.cutType) && !hasBit(rec));
-/** TASK 1111: a bit-shaped view of an operation's copy of its bit (used by bitSummary on the card, so deleted/changed copies describe what the op actually cuts with). */
-export function bitFromRecord(rec, unit = 'mm') {
-  if (!hasBit(rec)) return null;
-  const type = rec.cutterShape || 'endmill', tapered = isTapered(type);
+/** TASK 1111 (owner 2026-12-03: "remove custom bit and let toolpath break, ask to change bit"): does an operation of `cutType` need a bit (a type that is CUT:
+ *  opRank > 0; the Stock and a Guide are not cut)? */
+export const needsBit = (cutType) => (cutTypeById(cutType) || {}).opRank > 0;
+/** TASK 1111: THE rule of an operation WITHOUT A BIT: a type that is cut whose record has no My-bits bit (no bitId: it used Custom, or predates My bits, or was made
+ *  with no bit to start from). It makes no toolpath (cut-plan.js resolveEntry, the one gate) and asks for a tool; its stored values stay until a bit is picked. An
+ *  operation whose bit was later deleted from My bits keeps its copy (bitId set): it is NOT without a bit. */
+export const missingBit = (rec) => Boolean(rec) && needsBit(rec.cutType) && !rec.bitId;
+/** TASK 1111: what an operation without a bit shows where its bit's name goes (the card's Tool menu, its Operations list heading). */
+export const NO_TOOL_WORDS = 'No tool';
+/** TASK 1111: an operation's COPY of its bit (its record's recordFieldsOf fields) as a bit, in `unit`: what the card describes (the copy is what it cuts with, also
+ *  when the bit was changed or deleted in My bits), or null without a bit. */
+export function bitOfCopy(rec, unit) {
+  if (!rec || !rec.bitId) return null;
+  const type = rec.cutterShape || 'endmill';
   return normalizeBit({
-    id: rec.bitId, name: rec.bitName || '', type, unit: BIT_UNITS.includes(unit) ? unit : 'mm',
-    ...(tapered ? { tipDiameter: rec.toolDia, taperAngle: rec.taperAngle, shankDiameter: rec.shankDia } : { diameter: rec.toolDia }),
+    id: rec.bitId, name: rec.bitName || '', type, unit,
+    ...(isTapered(type) ? { tipDiameter: rec.toolDia, taperAngle: rec.taperAngle, shankDiameter: rec.shankDia } : { diameter: rec.toolDia }),
     ...(type === 'vbit' ? { angle: rec.cutterAngle, tipWidth: vbitTipWidth(rec) } : {}),
     ...(type === 'bowl' ? { cornerRadius: rec.cornerRadius } : {}),
-    ...(rec.cutLength != null ? { cutLength: rec.cutLength } : {}),
+    cutLength: rec.cutLength,
   });
 }
-/** The table bit an operation's record picked (its bitId), or null (no bitId, or the bit is no longer in the table). */
-export const bitOfRecord = (rec, bits) => (hasBit(rec) ? bits.find((b) => b.id === rec.bitId) || null : null);
+/** The table bit an operation's record picked (its bitId), or null (no bit, or the bit is no longer in the table). */
+export const bitOfRecord = (rec, bits) => (rec && rec.bitId ? bits.find((b) => b.id === rec.bitId) || null : null);
 // one field of a bit's copy against the record's: both unset, the same text, or the same number within 1e-9 (lengths in base mm, angles in degrees)
 const sameField = (a, b) => (a == null || b == null ? a == null && b == null : typeof a === 'number' && typeof b === 'number' ? Math.abs(a - b) <= 1e-9 : a === b);
 /**
  * TASK 1085 (BUG-730) / TASK 1111: THE state of an operation's COPY of its bit against My bits now (`bits`: the table, loadBits), read by every place that shows or offers it:
- *   'none'     no bitId: the operation has no My-bits bit (old Custom / pre-My-bits / fresh with no memory)
+ *   'none'     no bitId: the operation has no bit (TASK 1111: missingBit; it asks for a tool)
  *   'gone'     its bitId names no bit of the table (deleted there): the card's "(not in My bits)" (NOT broken: it keeps its copy)
  *   'same'     the bit's copy now (recordFieldsOf) equals the record's, field by field (type, sizes, angle, tip, taper, corner, cutting length, name)
  *   'changed'  the bit was changed in My bits after the operation took its copy: the card's "Changed in My bits" with Update, the Operations list row's mark, and
@@ -201,56 +202,12 @@ const sameField = (a, b) => (a == null || b == null ? a == null && b == null : t
  * A V-bit record's tip width is read as the cut reads it (vbitTipWidth: a record made before TASK 852d has none and cuts with the default).
  */
 export function bitCopyState(rec, bits) {
-  if (!hasBit(rec)) return 'none';
+  if (!rec || !rec.bitId) return 'none';
   const bit = bitOfRecord(rec, bits);
   if (!bit) return 'gone';
   const recValue = (f) => (f === 'tipWidth' && rec.cutterShape === 'vbit' ? vbitTipWidth(rec) : rec[f]);
   return Object.entries(recordFieldsOf(bit)).every(([f, v]) => sameField(v, recValue(f))) ? 'same' : 'changed';
 }
-
-// ── TASK 1111: ONE per-kind memory of the last picked My-bits tool (Roughing / Contour / the 2D types) ──
-export const bitKindOf = (cutType) => { const t = cutTypeById(cutType); return t && t.opRank > 0 ? (t.levelsOp || '2d') : null; };
-let lastBitMem = {};
-const hasLocalStorage = () => typeof localStorage !== 'undefined' && typeof localStorage.getItem === 'function';
-function readLastBits() {
-  if (!hasLocalStorage()) return { ...lastBitMem };
-  try {
-    const raw = localStorage.getItem(LAST_BIT_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === 'object' ? { ...parsed } : {};
-  } catch (err) {
-    dbg.warn('shaper', 'LAST_BIT_KEY read failed', err && err.message);
-    return { ...lastBitMem };
-  }
-}
-function writeLastBits(map) {
-  lastBitMem = { ...map };
-  if (!hasLocalStorage()) return;
-  try {
-    if (Object.keys(map).length) localStorage.setItem(LAST_BIT_KEY, JSON.stringify(map));
-    else localStorage.removeItem(LAST_BIT_KEY);
-  } catch (err) {
-    dbg.warn('shaper', 'LAST_BIT_KEY write failed', err && err.message);
-  }
-}
-/** Remember `bitId` as the last picked My-bits tool for `cutType`'s kind (roughing / contour / 2d). */
-export function rememberBit(cutType, bitId) {
-  const kind = bitKindOf(cutType);
-  if (!kind || !bitId) return;
-  const map = readLastBits();
-  map[kind] = String(bitId);
-  writeLastBits(map);
-}
-/** The last picked My-bits tool for `cutType`'s kind, ONLY when that bit still exists in `bits` (loadBits); else null. */
-export function lastBitFor(cutType, bits = loadBits()) {
-  const kind = bitKindOf(cutType);
-  if (!kind) return null;
-  const id = readLastBits()[kind];
-  return id ? bits.find((b) => b && b.id === id) || null : null;
-}
-/** Clear the per-kind last-bit memory (tests / fresh profile reset). */
-export function clearLastBits() { writeLastBits({}); }
 
 // ── display, in the BIT'S unit ──
 const EXACT_DEN = 64; // an inch size that is a whole number of 64ths is shown as its fraction (1/8, 1/4, 3/8, 1 1/2 ...)
@@ -271,74 +228,31 @@ export const parseBitLength = (text, unit) => {
   const n = parseUnit(String(text ?? '').trim(), unit);
   return n != null && Number.isFinite(n) ? n : null;
 };
-const UNICODE_FRACS = { '⅛': 1 / 8, '¼': 1 / 4, '⅜': 3 / 8, '½': 1 / 2, '⅝': 5 / 8, '¾': 3 / 4, '⅞': 7 / 8 };
 const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : '');
-// Extract numeric lengths (mm) and angles (deg) explicitly mentioned in a bit's name so bitSummary({ forCard: true }) omits what the name already says.
-function nameTokens(name, defaultUnit) {
-  const s = String(name || '');
-  const angles = [];
-  const noAngles = s.replace(/(\d+(?:\.\d+)?)\s*(?:°|deg\b)/gi, (_, n) => { angles.push(Number(n)); return ' '; });
-  const lengths = [];
-  const re = /(?:(\d+)\s+(\d+)\s*\/\s*(\d+)|(\d+)\s*\/\s*(\d+)|([⅛¼⅜½⅝¾⅞])|(?<![a-zA-Z0-9.])(\d*\.?\d+)(?![a-zA-Z0-9./]))(?:\s*(mm|cm|in|″|")(?![a-zA-Z]))?/gi;
-  for (const m of noAngles.matchAll(re)) {
-    let val;
-    if (m[1] != null) val = Number(m[1]) + Number(m[2]) / Number(m[3]);
-    else if (m[4] != null) val = Number(m[4]) / Number(m[5]);
-    else if (m[6] != null) val = UNICODE_FRACS[m[6]];
-    else val = Number(m[7]);
-    if (!Number.isFinite(val) || !(val > 0)) continue;
-    const uRaw = (m[8] || '').toLowerCase();
-    const scale = uRaw === 'mm' ? 1 : uRaw === 'cm' ? 10 : (uRaw === 'in' || uRaw === '″' || uRaw === '"') ? 25.4 : basePer(defaultUnit);
-    lengths.push(val * scale);
-  }
-  return { lengths, angles };
-}
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** TASK 1111: does the bit's NAME say `text` (a size or an angle written as the window writes them: bitLengthText, angleText), as a whole number: "1/8 upcut" says 1/8,
+ *  "1 mm 5° tapered end mill" says 1 and 5°; a number never matches inside a longer one ("1/16" does not say 1/1 or 16, "3.5°" does not say the length 3.5). */
+const nameSays = (name, text) => Boolean(text) && new RegExp(`(^|[^\\d./])${escapeRe(text)}(?![\\d./°])`, 'i').test(String(name || ''));
 /**
- * THE one bit summary formatter:
- * - default (forCard false): the dual-unit size listed in My bits, the catalogue and the Tool dropdown ("1/4 in (6.35 mm)", "tip 1 mm (0.039 in), 3.5° per side").
- * - forCard true (TASK 1111): ONE muted describing line under the card's Tool dropdown, ONLY with what the bit's name does not already say:
- *   the type (nameSaysType), the sizes that shape the cut (diameter; V angle + tip width; taper angle per side + tip + shank; bowl radius), and its cutting length when set;
- *   '' when there is nothing to add.
+ * THE bit summary (one formatter):
+ * - the size a bit is LISTED with (My bits, the catalogue, the Tool menu's rows): "1/4 in (6.35 mm)", "1/4 in (6.35 mm) 60°", "tip 1 mm (0.039 in), 3.5° per side".
+ * - TASK 1111 `{ unsaid: true }`: the card's ONE describing line under its Tool dropdown, with only what the bit's NAME does not already say (nameSaysType, nameSays):
+ *   its type, the sizes that shape the cut (a diameter; a V-bit's angle and tip width; a tapered bit's tip, taper per side and shank; a bowl bit's corner radius), in
+ *   the bit's unit, and its cutting length when set: "Ball nose · Ø 3.175 mm · cuts 12.7 mm deep". '' when the name says it all.
  */
-export function bitSummary(bit, { forCard = false } = {}) {
+export function bitSummary(bit, { unsaid = false } = {}) {
   const b = normalizeBit(bit);
-  if (!forCard) {
+  if (!unsaid) {
     if (isTapered(b.type)) return `tip ${bitSizeText(b.tipDiameter, b.unit)}, ${angleText(b.taperAngle, { show: 'deg' })} per side`;
     if (b.type === 'bowl') return `${bitSizeText(b.diameter, b.unit)}, ${bitSizeText(b.cornerRadius, b.unit)} corner`;
     return `${bitSizeText(b.diameter, b.unit)}${b.type === 'vbit' ? ` ${angleText(b.angle, { show: 'deg' })}` : ''}`;
   }
-  const { lengths, angles } = nameTokens(b.name, b.unit);
-  const takeLength = (mm) => {
-    const i = lengths.findIndex((v) => Math.abs(v - mm) <= Math.max(0.005, mm * 1e-3));
-    if (i < 0) return false;
-    lengths.splice(i, 1);
-    return true;
-  };
-  const takeAngle = (deg) => {
-    const i = angles.findIndex((v) => Math.abs(v - deg) <= 0.05);
-    if (i < 0) return false;
-    angles.splice(i, 1);
-    return true;
-  };
-  const L = (mm) => `${bitLengthText(mm, b.unit)} ${b.unit}`, A = (deg) => angleText(deg, { show: 'deg' });
-  const parts = [];
-  if (!nameSaysType(b) && typeWord(b.type)) parts.push(cap(typeWord(b.type)));
-  if (isTapered(b.type)) {
-    if (positive(b.tipDiameter) && !takeLength(b.tipDiameter)) parts.push(`tip ${L(b.tipDiameter)}`);
-    if (positive(b.taperAngle) && !takeAngle(b.taperAngle)) parts.push(`${A(b.taperAngle)} per side`);
-    if (positive(b.shankDiameter) && !takeLength(b.shankDiameter)) parts.push(`shank ${L(b.shankDiameter)}`);
-  } else if (b.type === 'bowl') {
-    if (positive(b.diameter) && !takeLength(b.diameter)) parts.push(`Ø ${L(b.diameter)}`);
-    if (positive(b.cornerRadius) && !takeLength(b.cornerRadius)) parts.push(`R ${L(b.cornerRadius)}`);
-  } else if (b.type === 'vbit') {
-    if (positive(b.diameter) && !takeLength(b.diameter)) parts.push(`Ø ${L(b.diameter)}`);
-    if (positive(b.angle) && !takeAngle(b.angle)) parts.push(A(b.angle));
-    if (positive(b.tipWidth) && !takeLength(b.tipWidth)) parts.push(`tip ${L(b.tipWidth)}`);
-  } else {
-    if (positive(b.diameter) && !takeLength(b.diameter)) parts.push(`Ø ${L(b.diameter)}`);
-  }
-  if (positive(b.cutLength) && !takeLength(b.cutLength)) parts.push(`cuts ${L(b.cutLength)} deep`);
-  return parts.join(' · ');
+  const num = (mm) => bitLengthText(mm, b.unit), deg = (d) => angleText(d, { show: 'deg' });
+  const size = (mm, words) => (positive(mm) && !nameSays(b.name, num(mm)) ? words(`${num(mm)} ${b.unit}`) : null);
+  const ang = (d, words) => (positive(d) && !nameSays(b.name, deg(d)) ? words(deg(d)) : null);
+  const sizes = isTapered(b.type) ? [size(b.tipDiameter, (t) => `tip ${t}`), ang(b.taperAngle, (t) => `${t} per side`), size(b.shankDiameter, (t) => `shank ${t}`)]
+    : [size(b.diameter, (t) => `Ø ${t}`), ...(b.type === 'vbit' ? [ang(b.angle, (t) => t), size(b.tipWidth, (t) => `tip ${t}`)] : []), ...(b.type === 'bowl' ? [size(b.cornerRadius, (t) => `${t} corner`)] : [])];
+  return [nameSaysType(b) ? null : cap(typeWord(b.type)), ...sizes, positive(b.cutLength) ? `cuts ${num(b.cutLength)} ${b.unit} deep` : null].filter(Boolean).join(' · ');
 }
 
 /**
@@ -359,7 +273,7 @@ export function suggestBitName(bit) {
 const typeWord = (type) => (type === 'bowl' ? 'bowl bit' : (bitType(type) || { label: '' }).label);
 /**
  * TASK 1081: does the bit's NAME say its type? The type its name says is the LONGEST type word in it ("1 mm tapered ball nose" says tapered ball nose, not ball
- * nose), and it must be the bit's own. The cut card's Bit menu adds the type to a row whose name does not say it ("1/8 upcut": end mill).
+ * nose), and it must be the bit's own. The cut card's Tool menu adds the type to a row whose name does not say it ("1/8 upcut": end mill).
  */
 export function nameSaysType(bit) {
   const n = String((bit && bit.name) || '').toLowerCase();

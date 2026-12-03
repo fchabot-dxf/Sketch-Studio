@@ -1,12 +1,12 @@
 // tests/bit-step-1104-node.test.js — TASK 1104 (owner 2026-12-03: "For roughing it should be using a bit's default"): every bit of My bits has an optional STEP
 // DEPTH (`stepDepth`, base mm, shown in the bit's unit as its cutting length); EMPTY = the bit's diameter (a tapered bit: its tip), the Origin's own AutoPass rule
 // (docs/ORIGIN-MANUAL.md: Pass Depth defaults to the bit diameter). Picking a bit in a ROUGHING's Bit menu also sets its Step depth to that (tool-table.js
-// bitPickFields: the one rule), in the same undo step; the user can type another after. A Contour, a Custom pick, the card's Update and My bits' Update never
+// bitPickFields: the one rule), in the same undo step; the user can type another after. A Contour, the card's Update and My bits' Update never
 // touch an operation's Step depth (it is a STARTING value, not part of the operation's copy of its bit: bitCopyState ignores it).
 //  1. the model: normalizeBit keeps it (and drops an empty one), validateBit refuses 0 / negative / not a number, a stored table without it reads as empty,
 //     bitStepDepth (with / without, end mill, ball nose, tapered bits, V-bit, bowl), bitPickFields (Roughing only), bitCopyState ignores it.
 //  2. the node page (tests/helpers/node-app.js) with the real cut card and My bits window: a dome's Roughing and Contour; the picks; Undo / Redo; a typed step
-//     after a pick; Custom; the card's Update and the window's Update leave the step alone; a save that changes only the step depth asks nothing.
+//     after a pick; (TASK 1111: no Custom); the card's Update and the window's Update leave the step alone; a save that changes only the step depth asks nothing.
 import assert from 'node:assert/strict';
 import { open } from './helpers/node-app.js';
 import * as M from './helpers/stl-mesh.js';
@@ -120,9 +120,8 @@ try {
   const stepIn = q('.cut-step-depth'); stepIn.value = '2.5'; stepIn.dispatchEvent(new app.window.Event('change'));
   eq([rec(R).bitId, rec(R).stepDepth], ['tbn', 2.5], 'a step depth typed after the pick: kept, the bit stays');
   app.prepare.ok();
-  // Custom keeps the step depth (today's rule)
-  app.prepare.edit(R); pressEl('.cut-bit-trigger'); pressEl('.cut-bit-custom');
-  eq([rec(R).bitId, rec(R).stepDepth], [undefined, 2.5], 'Custom: the step depth unchanged');
+  // TASK 1111: no Custom any more (the Tool menu lists My bits only)
+  app.prepare.edit(R); pressEl('.cut-bit-trigger'); ok(!q('.cut-bit-custom'), 'TASK 1111: no Custom in the Tool menu'); pressEl('.cut-bit-trigger');
   app.prepare.ok();
 
   // the Contour: a pick never touches its fine step

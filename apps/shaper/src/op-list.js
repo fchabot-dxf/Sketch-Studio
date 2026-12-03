@@ -33,8 +33,9 @@ export const OUT_OF_DATE_SVG = '<svg width="14" height="14" viewBox="0 0 14 14" 
 // TASK 1085 (BUG-730): the CHANGED-BIT mark of a row (its copy of its bit differs from the bit in My bits now: tool-table.js bitCopyState): a bit (shank, flutes) with a
 // blue dot, declared once; its tooltip is the table's (param-hints.js bitChanged: the card's words)
 export const BIT_CHANGED_SVG = '<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M4 1.5h3v4M4 1.5v4M3.2 5.5h4.6v7l-2.3 1-2.3-1zM3.4 8l4.2-1.4M3.4 10.6l4.2-1.4" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/><circle cx="11" cy="3.5" r="2.4" fill="#4c9aff"/></svg>';
-// TASK 1111: the MISSING-BIT mark of a row (op.missingBit: no My-bits tool picked): the same bit glyph with a warning amber dot; its tooltip is param-hints.js bitMissing
-export const BIT_MISSING_SVG = '<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M4 1.5h3v4M4 1.5v4M3.2 5.5h4.6v7l-2.3 1-2.3-1zM3.4 8l4.2-1.4M3.4 10.6l4.2-1.4" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/><circle cx="11" cy="3.5" r="2.4" fill="#f59e0b"/></svg>';
+// TASK 1111: the MISSING-BIT mark of a row (op.missingBit: an operation without a bit, it makes no toolpath): the same bit with an amber dot; its tooltip param-hints.js
+// bitMissing, its row's words "Choose a tool"
+export const BIT_MISSING_SVG = BIT_CHANGED_SVG.replace('fill="#4c9aff"', 'fill="#f59e0b"');
 const FUSION_SEL_SVG = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2.5 5V2.5H5M11 2.5h2.5V5M13.5 11v2.5H11M5 13.5H2.5V11" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M6.2 5.2l5 4.2-2.4.5.9 2.3-1.2.5-.9-2.3-1.4 1.6z" fill="currentColor"/></svg>';
 const ACTIONS = [ // TASK S2: the selected row's actions, in this order (their label = aria-label and tooltip)
   { cls: 'ops-fusion-sel', svg: FUSION_SEL_SVG, words: (w) => `Select in Fusion for ${w}`, call: 'onSelectInFusion', show: true },
@@ -216,7 +217,7 @@ export function createOpList(hostEl, { getOps, onMove, onPick, isPicked = () => 
       const sub = doc.createElement('span'); sub.className = 'ops-sub'; sub.textContent = [op.regions, op.detail].filter(Boolean).join(' · ');
       text.append(name, sub);
       pick.append(num, text);
-      if (op.missingBit) { // TASK 1111: no My-bits tool: the missing-bit mark, after the text (as TASK 1085's changed-bit mark)
+      if (op.missingBit) { // TASK 1111: no bit: the missing-bit mark, after the text (as TASK 1085's changed-bit mark)
         row.classList.add('is-bit-missing');
         const mark = doc.createElement('span'); mark.className = 'ops-bit-missing'; mark.dataset.hint = 'bitMissing'; mark.setAttribute('role', 'img'); mark.setAttribute('aria-label', `${what[0].toUpperCase()}${what.slice(1)}: choose a tool`); mark.innerHTML = BIT_MISSING_SVG;
         bindHint({ el: mark, iconOnly: true });

@@ -101,7 +101,7 @@ for (const { boundaryCtx, wallsCtx, ...record } of STATES) {
   }
   ok(!host.querySelector('.sk-hint, .sk-hint-trigger, .sk-hint-i, .sk-opt-hint'), `${name}: TASK 805: no hint text or (i) is laid out in the card`);
   // the menus: each row shows its name only (its hint is the tooltip)
-  for (const [trigSel, popSel, optSel, param] of [['.cut-shape-trigger', '.cut-shape-pop', '.cut-type-opt', 'cutterShape'], ['.cut-clear-trigger', '.cut-clear-pop', '.cut-clear-opt', 'clearing']]) {
+  for (const [trigSel, popSel, optSel, param] of [['.cut-clear-trigger', '.cut-clear-pop', '.cut-clear-opt', 'clearing']]) { // TASK 1111: no cutter shape menu on the card any more (no Custom bit)
     const t = host.querySelector(trigSel);
     if (!visible(t)) continue;
     press(t);
@@ -118,10 +118,11 @@ for (const { boundaryCtx, wallsCtx, ...record } of STATES) {
     press(t);
   }
 }
-{ // TASK 842: the Bit menu: its Custom row and its "Edit tool table..." show their names, their tooltips are their hints (the table's bits are the user's own names)
+{ // TASK 842: the Bit menu: its "Edit tool table..." shows its name, its tooltip is its hint (the table's bits are the user's own names); TASK 1111: no Custom row
   panel.update({ kind: 'loop', boundary: { hasStock: false, picking: false }, record: { cutType: 'pocket', cutDepth: 6, cutOffset: 0, toolDia: 6 } });
   press(host.querySelector('.cut-bit-trigger'));
-  for (const id of ['bitCustom', 'toolTableEdit']) {
+  ok(!host.querySelector('.cut-bit-pop .cut-bit-custom'), 'TASK 1111: no Custom row');
+  for (const id of ['toolTableEdit']) {
     const el = host.querySelector(`.cut-bit-pop [data-hint="${id}"]`);
     ok(el, `the Bit menu shows ${id}`);
     eq([(el.querySelector('.cut-opt-name') || el).textContent, hintFor(el)], [hintLabel(id), hintText(id)], `${id}: its name and its hint`);

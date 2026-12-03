@@ -1,13 +1,17 @@
 // apps/shaper/src/tool-table.js — TASK 842 (TASK 852: shown to the user as "My bits"; the bit TYPES (CUTTER_SHAPES) are its templates; code names and the storage key stay) (owner turns 3079-3081: "What about a tool table"; "Ballnoses, tapered too"; "Mm or inches right?"): Shaper's TOOL
 // TABLE, the user's bit library. PURE model + its storage; the window is tool-table-window.js, the cut card's bit pick is cut-panel.js.
 //
-// A BIT = { id, name, type, unit, <the size fields of its type>, cutLength?, notes? }:
+// A BIT = { id, name, type, unit, <the size fields of its type>, cutLength?, stepDepth?, notes? }:
 //   type    a CUTTER_SHAPES id (shaper.js: end mill | ball nose | bowl | V-bit | tapered ball nose | tapered end mill); the type's `fields` declare its size fields:
 //           diameter (mm) | cornerRadius (mm, a bowl bit: 0 < cornerRadius <= diameter / 2) | angle (a V-bit's INCLUDED angle, degrees) | tipDiameter, taperAngle (degrees PER SIDE), shankDiameter (a tapered bit)
 //   unit    'mm' | 'in': the unit the bit was ENTERED in, declared once per bit (the owner: a 1/4 in bit stays "1/4 in", a 6 mm bit "6 mm", whatever the
 //           document's unit). Every length is STORED in base mm, exactly as the units parser gives it (1/4 in = 0.25 x 25.4 mm), and shown in the bit's unit
 //           (bitLengthText: an inch size that is an exact 64th as a fraction, else decimals), the other unit in brackets in the list (bitSizeText).
 //   cutLength  the cutting length (the deepest the flutes reach, mm), optional: an operation deeper than it gets one plain note line (cutLengthNote; never blocks)
+//   stepDepth  TASK 1104 (owner 2026-12-03: "For roughing it should be using a bit's default"): the bit's STEP DEPTH (mm), optional; empty = its diameter (a
+//              tapered bit: its tip), the Origin's own rule (AutoPass's Pass Depth defaults to the bit diameter: docs/ORIGIN-MANUAL.md). A STARTING value only: a
+//              Roughing that picks the bit starts its Step depth from it (bitPickFields); it is NOT part of the operation's copy of the bit (recordFieldsOf,
+//              bitCopyState, the Updates never touch an operation's Step depth)
 //   notes   free text, optional
 // THE TABLE is saved ONCE for all the user's designs: the per-user settings store (#core/settings-manager.js, key SHAPER_TOOL_TABLE = { v: 1, bits: [...] }),
 // which is this browser's local storage and, while the user is signed in, follows him to his other devices through his Google Drive (TASK 773: the key is a
@@ -17,7 +21,7 @@
 // is SAID (bitCopyState 'changed': the card's "Changed in My bits" + Update, the Operations list row's mark) and saving a changed bit in My bits asks whether the
 // operations of the open design that use it take the new settings (Update, one undo step) or keep their copy.
 
-import { CUTTER_SHAPES } from './shaper.js';
+import { CUTTER_SHAPES, cutTypeById } from './shaper.js';
 import { parse as parseUnit, formatFraction, basePer } from '#core/units.js';
 import SettingsManager, { lengthText, angleText } from '#core/settings-manager.js';
 
@@ -89,12 +93,13 @@ export function catalogueMatch(entry, bits) {
 /** The copy of a catalogue entry the user's Add puts in his table: its own new id, the entry's name (or, when a bit of his already has that name, the first free "name 2"). */
 export const catalogueCopy = (entry, bits) => ({ ...normalizeBit(entry), id: newBitId(bits), name: unusedName(normalizeBit(entry).name, bits) });
 
-/** A bit with ONLY the fields its type has (+ id, name, type, unit, cutLength, notes); anything else is dropped. Numbers stay as given (never rounded). */
+/** A bit with ONLY the fields its type has (+ id, name, type, unit, cutLength, stepDepth, notes); anything else is dropped. Numbers stay as given (never rounded). */
 export function normalizeBit(raw) {
   const b = raw && typeof raw === 'object' ? raw : {};
   const out = { id: String(b.id ?? ''), name: String(b.name ?? '').trim(), type: String(b.type ?? ''), unit: BIT_UNITS.includes(b.unit) ? b.unit : 'mm' };
   for (const f of typeFields(out.type)) out[f] = b[f] == null || b[f] === '' ? null : Number(b[f]);
   if (b.cutLength != null && b.cutLength !== '') out.cutLength = Number(b.cutLength);
+  if (b.stepDepth != null && b.stepDepth !== '') out.stepDepth = Number(b.stepDepth); // TASK 1104: empty = none (its diameter: bitStepDepth)
   if (typeof b.notes === 'string' && b.notes.trim()) out.notes = b.notes;
   return out;
 }
@@ -129,6 +134,7 @@ export function validateBit(raw, others = []) {
     else if (positive(b.tipDiameter) && !(b.shankDiameter > b.tipDiameter)) out.push('The shank must be wider than the tip.');
   }
   if (b.cutLength != null && !positive(b.cutLength)) out.push('The cutting length must be more than 0 (or empty).');
+  if (b.stepDepth != null && !positive(b.stepDepth)) out.push('The step depth must be more than 0 (or empty).'); // TASK 1104
   return out;
 }
 
@@ -154,6 +160,14 @@ export function recordFieldsOf(bit) {
     cutLength: positive(b.cutLength) ? b.cutLength : undefined,
   };
 }
+/** TASK 1104: the STEP DEPTH a bit starts a Roughing with (mm): its own, else its diameter (a tapered bit: its TIP, bitToolDia), as the Origin's Pass Depth. */
+export const bitStepDepth = (bit) => { const b = normalizeBit(bit); return positive(b.stepDepth) ? b.stepDepth : bitToolDia(b); };
+/**
+ * TASK 1104 (owner 2026-12-03: "For roughing it should be using a bit's default"): THE fields a PICK of `bit` in the Bit menu sets on an operation of type `cutType`:
+ * its copy (recordFieldsOf), and on a ROUGHING (a levelsOp 'roughing' type) also its Step depth (bitStepDepth): one change, one undo step. Every other type
+ * (a Contour keeps its own fine step) takes the copy only. The step depth is a starting value: the Updates (recordFieldsOf) never set it.
+ */
+export const bitPickFields = (bit, cutType) => ({ ...recordFieldsOf(bit), ...((cutTypeById(cutType) || {}).levelsOp === 'roughing' ? { stepDepth: bitStepDepth(bit) } : {}) });
 /** The record fields the card's Custom pick sets: the table link and the cutting length cleared, the cutter kept (CUSTOM_CLEARS). */
 export const customFields = () => Object.fromEntries(CUSTOM_CLEARS.map((f) => [f, undefined]));
 /** The table bit an operation's record picked (its bitId), or null (Custom, or the bit is no longer in the table). */

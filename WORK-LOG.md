@@ -19607,3 +19607,9 @@ Owner 2026-12-03 (an operation card's shapes list, "Shape 10 x 10 mm"): say plai
 - **Not told apart** (said, not guessed): a slot, a rounded rectangle, a hand-closed outline of lines / arcs = "Drawn shape"; the SVG vs DXF word relies on the importer's id prefix; a body's face is not told from its body (the selection says only kind + name).
 - **Tests**: `tests/shape-words-1115-node.test.js` (28 checks, every source built as the app builds it), `tests/shape-words-1115-live.test.js` (desktop + phone). Adapted: tests/opfirst-ui-s2-node.test.js (2 lines), tests/opfirst-ui-s2-live.test.js (2 lines): "Shape 40 x 40 mm" -> "Rectangle 40 x 40 mm". tests/param-hints-770-node.test.js passes labels in itself (unchanged).
 - **Evidence** (.evidence/1115/): before/phone-shapes-{pocket,roughing}.png vs phone-shapes-{pocket,roughing}.png.
+- **Merge-gate red (task 1108 on main, advisor):** `mesh-touch-1101-live:270` expected the Mesh card at 1280x800 to be `303 px` (= 659 - 12 - 344), got 387. The
+  cause is the test: task 1108 wrote it with task 1100's old floor (344) as a number; the layout follows the rule as it is now (`100% - 12px - 260px` = 387 px; every
+  Mesh row reachable: meshCheck `rows ... onTop/inBody/inCard true`). The test reads 260 now (387 px); the room rule's comment says what 1108's taller Mesh card gets
+  (it was "300 + 12 + ..., laid out as before"). No app change, no floor. Merged origin/main (1104, 1108, 1115; one conflict in opfirst-ui-s2-node §8: my Pocket
+  + 1115's "Rectangle 40 x 40 mm"). Then gate:quick `GATE tier=quick jobs=quick=22 files=684 pass=684 fail=0 deferred=16 elapsed=192s`; one at a time:
+  `mesh-touch-1101-live: ok`, `landscape-card-1098-live: ok`, `prepare-phone-fold-1080-live: ok`, `hold-part-822-live: ok`, `no-type-change-1105-live.test.js: ok`.

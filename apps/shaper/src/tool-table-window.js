@@ -1,7 +1,7 @@
 // apps/shaper/src/tool-table-window.js — TASK 842 (TASK 852: "My bits"): the MY BITS window (Shaper's modal style: the Sync dialog's card, header and buttons, desktop and phone).
 // A view over tool-table.js: the list of the user's bits (its type's glyph, its name, its size in its own unit with the other unit in brackets), Add / Edit /
 // Duplicate / Delete (TASK 852: Add bit first asks the bit TYPE, a template list with each type's glyph and one-line description, then shows that type's form), and the edit form with ONLY the fields of the bit's type (CUTTER_SHAPES[].fields), its unit switch (mm | in, per bit), its cutting length
-// and notes. Every change is validated by the ONE validation (validateBit: its plain refusal lines under the form) and saved at once for all the user's designs
+// TASK 1104: and its optional Step depth (empty = its diameter, a tapered bit's tip: the field's placeholder says which and how much), and notes. Every change is validated by the ONE validation (validateBit: its plain refusal lines under the form) and saved at once for all the user's designs
 // (saveBits: the settings store). A length is parsed only when its field is changed (an untouched field keeps its exact stored value: no drift on a re-save).
 // Opened from the cut card's Bit menu ("Edit my bits...") and from Prepare's ribbon (TASK S3).
 // TASK 1085 (BUG-730): saving a CHANGED bit (its copy's fields: tool-table.js bitCopyState) that operations of the open design use asks, in the window: "N operations
@@ -11,7 +11,7 @@
 // an Add button; Add puts a COPY in the table (catalogueCopy: its own id, editable and deletable as any bit); an entry already in the table (catalogueMatch: the same
 // type and sizes) says "In My bits" instead of its Add. Nothing is added unless the user presses Add.
 import { CUTTER_SHAPES } from './shaper.js';
-import { loadBits, saveBits, validateBit, normalizeBit, newBitId, duplicateBit, bitSummary, suggestBitName, bitNote, bitLengthText, parseBitLength, typeFields, BIT_UNITS, DEFAULT_VBIT_TIP_WIDTH_MM, BIT_CATALOGUE, catalogueMatch, catalogueCopy, bitCopyState, recordFieldsOf } from './tool-table.js';
+import { loadBits, saveBits, validateBit, normalizeBit, newBitId, duplicateBit, bitSummary, suggestBitName, bitNote, bitLengthText, parseBitLength, typeFields, bitToolDia, BIT_UNITS, DEFAULT_VBIT_TIP_WIDTH_MM, BIT_CATALOGUE, catalogueMatch, catalogueCopy, bitCopyState, recordFieldsOf } from './tool-table.js';
 import { hintLabel, hintText } from './param-hints.js';
 import { bindHint } from './hint.js';
 import { docUnit } from '#core/settings-manager.js';
@@ -65,6 +65,7 @@ export function createToolTableWindow({ doc = document, settings, onChange = () 
         <div class="tt-bit-note" role="note"></div>
         <div class="sync-field"><label for="tt-name" data-hint="ttName"></label><input id="tt-name" class="tt-name" type="text" maxlength="60" autocomplete="off"></div>
         <div class="sync-field"><label for="tt-cutlength" data-hint="ttCutLength"></label><div class="tt-num"><input id="tt-cutlength" class="tt-cutlength" type="text" inputmode="decimal" autocomplete="off"><span class="tt-unit"></span></div></div>
+        <div class="sync-field"><label for="tt-stepdepth" data-hint="ttStepDepth"></label><div class="tt-num"><input id="tt-stepdepth" class="tt-stepdepth" type="text" inputmode="decimal" autocomplete="off"><span class="tt-unit"></span></div></div>
         <div class="sync-field"><label for="tt-notes" data-hint="ttNotes"></label><textarea id="tt-notes" class="tt-notes" rows="2"></textarea></div>
         <div class="sync-status is-error tt-refusals" role="alert"></div>
         <div class="sync-actions"><button type="button" class="sync-btn-secondary tt-cancel" data-hint="ttCancel"></button><button type="submit" class="sync-btn-primary tt-save" data-hint="ttSave"></button></div>
@@ -78,7 +79,7 @@ export function createToolTableWindow({ doc = document, settings, onChange = () 
   const $ = (sel) => dlg.querySelector(sel);
   for (const el of dlg.querySelectorAll('[data-hint]')) bindHint({ el });
   $('.tt-desc').textContent = 'Your bits, for all your designs. Add bit starts from a type (a template for a kind of bit); Add from catalogue offers common bits to pick from. An operation keeps its own copy of the bit it uses: when you change a bit here, the operations of the open design that use it can take the new settings (you are asked); any other operation shows Changed in My bits, with Update. Deleting a bit here does not change a design.';
-  const listEl = $('.tt-list'), formEl = $('.tt-form'), nameIn = $('.tt-name'), typesEl = $('.tt-types'), unitsEl = $('.tt-units'), sizesEl = $('.tt-sizes'), cutIn = $('.tt-cutlength'), notesIn = $('.tt-notes'), refusalsEl = $('.tt-refusals'), templatesEl = $('.tt-templates'), templateList = $('.tt-template-list'), catalogueEl = $('.tt-catalogue'), catalogueList = $('.tt-catalogue-list'), noteEl = $('.tt-bit-note'), typeField = $('.tt-type-field'), copiesEl = $('.tt-copies'), copiesText = $('.tt-copies-text');
+  const listEl = $('.tt-list'), formEl = $('.tt-form'), nameIn = $('.tt-name'), typesEl = $('.tt-types'), unitsEl = $('.tt-units'), sizesEl = $('.tt-sizes'), cutIn = $('.tt-cutlength'), stepIn = $('.tt-stepdepth'), notesIn = $('.tt-notes'), refusalsEl = $('.tt-refusals'), templatesEl = $('.tt-templates'), templateList = $('.tt-template-list'), catalogueEl = $('.tt-catalogue'), catalogueList = $('.tt-catalogue-list'), noteEl = $('.tt-bit-note'), typeField = $('.tt-type-field'), copiesEl = $('.tt-copies'), copiesText = $('.tt-copies-text');
   let bits = load();
   let draft = null; // the bit being edited (lengths in base mm), or null (the list)
   let isNew = false;
@@ -127,6 +128,12 @@ export function createToolTableWindow({ doc = document, settings, onChange = () 
     if (nameAuto) { draft = { ...draft, name: suggestBitName(draft) }; nameIn.value = draft.name; }
     noteEl.textContent = bitNote(draft) || '';
     refusalsEl.textContent = ''; // a refusal was about the sizes as they were
+    stepIn.placeholder = stepPlaceholder();
+  }
+  // TASK 1104: an empty Step depth = the bit's diameter (a tapered bit: its tip, bitToolDia): the field's placeholder says it, with its size when it is known
+  function stepPlaceholder() {
+    const what = hintLabel(typeFields(draft.type).includes('tipDiameter') ? 'ttTipDiameter' : 'ttDiameter').toLowerCase(), dia = Number(bitToolDia(draft));
+    return dia > 0 ? `= ${what} (${bitLengthText(dia, draft.unit)})` : `= ${what}`;
   }
   function renderForm() {
     renderTypes();
@@ -149,6 +156,9 @@ export function createToolTableWindow({ doc = document, settings, onChange = () 
     }));
     cutIn.value = draft.cutLength == null ? '' : bitLengthText(draft.cutLength, draft.unit);
     cutIn.parentElement.querySelector('.tt-unit').textContent = draft.unit;
+    stepIn.value = draft.stepDepth == null ? '' : bitLengthText(draft.stepDepth, draft.unit); // TASK 1104
+    stepIn.parentElement.querySelector('.tt-unit').textContent = draft.unit;
+    stepIn.placeholder = stepPlaceholder();
     refusalsEl.textContent = '';
     noteEl.textContent = bitNote(draft) || '';
   }
@@ -213,6 +223,7 @@ export function createToolTableWindow({ doc = document, settings, onChange = () 
   notesIn.addEventListener('input', () => { if (draft) draft = { ...draft, notes: notesIn.value }; });
   $('.tt-template-cancel').addEventListener('click', () => closeForm());
   cutIn.addEventListener('change', () => { const t = cutIn.value.trim(); draft = { ...draft, cutLength: t === '' ? null : parseBitLength(t, draft.unit) ?? NaN }; });
+  stepIn.addEventListener('change', () => { const t = stepIn.value.trim(); draft = { ...draft, stepDepth: t === '' ? null : parseBitLength(t, draft.unit) ?? NaN }; }); // TASK 1104
   formEl.addEventListener('submit', (e) => {
     e.preventDefault();
     const bit = normalizeBit({ ...draft, name: nameIn.value, notes: notesIn.value });

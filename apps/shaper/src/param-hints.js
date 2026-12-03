@@ -107,6 +107,7 @@ const PARAMS = {
   ttPickType: { label: 'Pick the bit’s type', hint: 'Each type is a template for a kind of bit: pick the one that matches yours, then fill in its sizes.' },
   ttShankDiameter: { label: 'Shank diameter', hint: 'Where the cone stops widening: the bit is never wider than its shank.' },
   ttCutLength: { label: 'Cutting length', hint: 'How deep the flutes reach. An operation deeper than this shows a note. Leave it empty if you do not know it.' },
+  ttStepDepth: { label: 'Step depth', hint: 'How much deeper each Roughing step goes with this bit: a Roughing that picks it starts from this, and you can still type another there. Empty: the bit’s diameter (a tapered bit: its tip), as the Origin’s pass depth.' }, // TASK 1104
   ttNotes: { label: 'Notes', hint: 'Anything you want to remember about this bit.' },
   ttCancel: { label: 'Cancel', hint: 'Back to the list without saving.' },
   ttSave: { label: 'Save', hint: 'Saves the bit to My bits.' },

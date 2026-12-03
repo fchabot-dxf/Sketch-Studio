@@ -39,7 +39,7 @@ const mouse = async (x, y) => {
 const clickElRaw = async (sel) => {
   const find = `[...document.querySelectorAll(${JSON.stringify(sel)})].find((e) => e.getBoundingClientRect().width > 0)`;
   await waitFor(`!!(${find})`, sel + ' visible');
-  const p = await evalJs(`(() => { const e = ${find}; const r = e.getBoundingClientRect();
+  const p = await evalJs(`(() => { const e = ${find}; e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(); // TASK 1113: a drawer taller than the phone scrolls (the user scrolls it to the entry)
     const x = Math.round(r.left + r.width / 2), y = Math.round(r.top + r.height / 2); const hit = document.elementFromPoint(x, y);
     return { x, y, onTop: !!hit && (hit === e || e.contains(hit)) }; })()`);
   assert.ok(p.onTop, `${sel} is on screen and not covered: ${JSON.stringify(p)}`);

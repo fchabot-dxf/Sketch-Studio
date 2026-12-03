@@ -19528,3 +19528,12 @@ Mesh card touch targets in Shaper Prepare (`apps/shaper/index.html`, TASK 1101):
 
 ## TURN BUG-771 ruling (advisor)
 Owner ruling 2026-12-03 ("Tapered, by its tip"): BUG-771 closed, kept by owner: a tapered end mill on a drawn shape / slope-ring region stays offset by its tip radius (today's rule). docs/BUG-ARCHIVE.md entry + family index updated. No code change.
+
+## TURN 1109
+Owner 2026-12-03: "instead of acrylic use a aluminum material". Shaper 3D Review, `apps/shaper/src/review-view.js`.
+- The `acrylic` LOOKS row is now `aluminum` (label Aluminum): metalness 0.5, roughness 0.45, painted face and edge, edge glow 0.2 (bright cut edge), colour presets Natural `#e6e9ed` / Black anodized `#34363a` / Blue anodized `#2f5f9e`, opaque.
+- Why metalness 0.5, not ~1: the Review scene has only a HemisphereLight + one DirectionalLight and no environment map (`orbit-stage.js`), so metalness near 1 has no diffuse and renders almost black. Kept at the look's row; the scene and every other look are untouched (their `lookSpec` output is asserted equal to a before-snapshot in `tests/review-look-729.test.js`).
+- New painter `brushed` (fine straight scratch lines along the board; none of the existing painters fits: `grain` is wavy), declared beside `speckle` / `grain`.
+- `applyLook`: a look that takes colours now tints its texture with the pick (a texture was always white-tinted; no other look has both a texture and colours, so no other look changes).
+- `RENAMED_LOOK_IDS = { acrylic: 'aluminum' }` read by `normaliseLook`: a stored 'acrylic' opens as Aluminum (Natural), not Plywood.
+- Behaviour change for existing users: only Acrylic -> Aluminum (and the old-id mapping). Evidence: `.evidence/1109/` (Plywood before/after byte-identical, md5 e739235e95384507aeb2b994efadef11).

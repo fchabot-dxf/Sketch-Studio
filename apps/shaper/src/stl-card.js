@@ -83,7 +83,9 @@ export function mountStlCard(hostEl, { onChange = () => {}, onOrient = () => {} 
       unit: docUnit, toDoc: (mm) => unitNumber(mm, docUnit()),
       read: () => { const mm = sizeMmOf(axis); return mm == null ? null : unitNumber(mm, docUnit()); },
       commit: (docNum) => setSize(axis, parseUnit(String(docNum), docUnit())), // -> base mm
-    }, { label: hintLabel(hint).toLowerCase(), box, before: axisEl });
+    }, { label: hintLabel(hint).toLowerCase(), box, before: axisEl,
+      // a press-and-hold shows each step and re-slices ONCE on release (a re-slice takes seconds on a big part: 3.2-4.7 s at 205k triangles); a cancelled touch shows the size again
+      preview: (docNum) => { input.value = lengthText(parseUnit(String(docNum), docUnit()), { show: 'field' }); } });
     dims[axis] = input;
   }
   // ONE preset row per choice list: a button per choice, the current one active; a press on another one calls onChange

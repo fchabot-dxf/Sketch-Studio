@@ -9,13 +9,18 @@
 //     proportion, the part's levels follow, its Roughing is kept (BUG-720's path), ONE undo step; Undo restores the size; unlinked, the Height alone; Units
 //     and Up keep the factors; save + reopen keeps the size (the document entry says `scale` only when it is not 1, 1, 1: a part never resized is stored as
 //     before, its keys unchanged; a document entry without one reads as 1, 1, 1).
+//  3. the size fields' stepper (number-stepper.js `preview`, opt-in): a press-and-hold shows each step and re-slices ONCE on release (a re-slice takes seconds on
+//     a big part); a pointercancel re-slices nothing and shows the size again; a stepper WITHOUT preview (every other caller) still commits each step of a hold.
+//     On a fake clock (node:test mock.timers), as number-stepper-730-node.
 import assert from 'node:assert';
 import { createHash } from 'node:crypto';
+import { mock } from 'node:test';
 import { sliceStl, orientMesh, orientedBounds, scaleForSize, scaleOf, STL_SCALE_ONE } from '#core/stl-slice.js';
 import SettingsManager from '#core/settings-manager.js';
 import * as M from './helpers/stl-mesh.js';
 import { open, createProfile, createNamedDesign } from './helpers/node-app.js';
-import { getStlSource } from '../apps/shaper/src/stl-source.js';
+import { getStlSource, onStlSourceChange } from '../apps/shaper/src/stl-source.js';
+import { attachStepper, HOLD_DELAY_MS, HOLD_REPEAT_MS } from '../apps/shaper/src/number-stepper.js';
 import { getStock } from '../apps/shaper/src/stock.js';
 import { storeOps, regionOf } from '../apps/shaper/src/operations-store.js';
 import { addOnRelief, reliefParts } from './relief-op-1078.js';
@@ -215,6 +220,61 @@ const outerBox = () => {
       eq((await app.storedDoc()).hosts.shaper.stl, saved, 'written back: the same entry');
     } finally { await app.close(); }
   }
+}
+
+// ── 3. the stepper's preview ──
+{
+  V2_PLAN.clear();
+  SettingsManager.set('DOC_UNIT', 'mm');
+  const app = await open({ host: 'shaper' });
+  const win = app.document.defaultView;
+  const ptr = (el, type) => el.dispatchEvent(new win.PointerEvent(type, { bubbles: true, button: 0, isPrimary: true, pointerType: 'touch' }));
+  mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  try {
+    // a stepper WITHOUT preview (the cut card's, the stock card's, the Review's): each step of a hold is committed, as before
+    const wrap = app.document.createElement('div'), input = app.document.createElement('input'); wrap.appendChild(input); app.document.body.appendChild(wrap);
+    let value = 5;
+    const commits = [];
+    attachStepper(input, { step: { mm: 1, in: 1 / 16 }, positive: true }, { unit: () => 'mm', toDoc: (n) => n, read: () => value, commit: (n) => { commits.push(n); value = n; } }, { label: 'plain' });
+    const plus = input.parentNode.querySelector('.cut-step[data-d="1"]');
+    ptr(plus, 'pointerdown'); mock.timers.tick(HOLD_DELAY_MS); for (let k = 0; k < 4; k++) mock.timers.tick(HOLD_REPEAT_MS);
+    eq(commits, [6, 7, 8, 9, 10], 'no preview: a hold commits each step (the press + 4 repeats), unchanged');
+    ptr(app.document, 'pointerup');
+    eq(commits.length, 5, 'no preview: the release commits nothing more');
+    wrap.remove();
+
+    const st = app.state;
+    app.stl.openFile(M.binaryStl(block), 'block.stl');
+    const op = addOnRelief(app);
+    let changes = 0;
+    const off = onStlSourceChange(() => { changes++; });
+    const zPlus = app.document.querySelector('#prepare-panel .stl-dim[data-axis="z"] .cut-step[data-d="1"]');
+    const zField = app.document.querySelector('#prepare-panel .stl-dim[data-axis="z"] .cut-num');
+    // a hold on Height +: each step shown, nothing re-sliced until the release, then ONE re-slice at the shown value (linked: all three follow)
+    const h0 = st.history.length;
+    ptr(zPlus, 'pointerdown');
+    eq([zField.value, getStlSource().sizeMm.z, changes, st.history.length], ['20', 19, 0, h0], 'the press: 20 shown, nothing re-sliced');
+    mock.timers.tick(HOLD_DELAY_MS); for (let k = 0; k < 4; k++) mock.timers.tick(HOLD_REPEAT_MS);
+    eq([zField.value, getStlSource().sizeMm.z, changes, st.history.length], ['24', 19, 0, h0], 'held: 24 shown (the press + 4 repeats), still nothing re-sliced');
+    ptr(app.document, 'pointerup');
+    eq([changes, st.history.length, getStlSource().sizeMm.z, zField.value], [1, h0 + 1, 24, '24'], 'the release: ONE re-slice (one source change, one undo step) at 24');
+    eq(card(app).x, String(Math.round(120 * 24 / 19 * 1000) / 1000), 'linked: the width followed (120 x 24 / 19)');
+    eq(storeOps().map((x) => x.id), [op.id], 'the Roughing kept');
+    mock.timers.tick(10 * HOLD_REPEAT_MS);
+    eq([changes, zField.value], [1, '24'], 'after the release: no more steps');
+    // a pointercancel (a touch that became a scroll): nothing re-sliced, the field shows the size again
+    ptr(zPlus, 'pointerdown'); mock.timers.tick(HOLD_DELAY_MS); mock.timers.tick(HOLD_REPEAT_MS);
+    eq([zField.value, changes], ['26', 1], 'a second hold: 26 shown');
+    ptr(app.document, 'pointercancel');
+    eq([zField.value, changes, st.history.length, getStlSource().sizeMm.z], ['24', 1, h0 + 1, 24], 'pointercancel: 0 re-slices, the field shows 24 again');
+    mock.timers.tick(10 * HOLD_REPEAT_MS);
+    ptr(app.document, 'pointerup'); // the cancelled press's release listener (already spent or a no-op): nothing
+    eq([zField.value, changes], ['24', 1], 'after the cancel: no step, no re-slice');
+    // a single tap still re-slices once (pointerdown + pointerup)
+    app.press(zPlus);
+    eq([changes, getStlSource().sizeMm.z], [2, 25], 'a tap: one re-slice, 25');
+    off();
+  } finally { mock.timers.reset(); await app.close(); }
 }
 
 console.log(`stl-scale-1108-node: ok (${checks} checks)`);

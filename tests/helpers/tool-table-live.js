@@ -3,7 +3,8 @@
 // table..."), a bit is ADDED there (name, type, its own unit, a fraction, a cutting length), it is listed with its glyph and its size; picked in the operation's Bit row,
 // the card names it, the Bit diameter / Cutter shape rows are greyed, the cutting-length note shows; OK: the Operations list's tool change names it. The table persists
 // across a reload. TASK 852: Add bit asks the TYPE first (the templates), a name is suggested from the sizes; a BOWL bit is added from its template, picked in the Pocket,
-// and the 3D preview shows the rounded floor edge. Screenshots to .evidence/842/ (the bowl's 3D to .evidence/852/).
+// and the 3D preview shows the rounded floor edge. Screenshots to .evidence/842/ (the bowl's 3D to .evidence/852/). TASK 1112 adapted: a bowl bit's type label is
+// "bowl bit", its sizes Diameter and Radius (the suggested name "... radius", the refusal "The radius ...").
 import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -50,7 +51,7 @@ export async function toolTablePhase({ phone }) {
     await waitFor(`!document.querySelector('#tool-table-modal .tt-templates').hidden`, 'Add bit: the template list');
     assert.ok(await evalJs(`document.querySelector('#tool-table-modal .tt-form').hidden && document.querySelector('#tool-table-modal .tt-list').hidden`), 'the template list replaces the list and the form');
     const tpl = await evalJs(`[...document.querySelectorAll('#tool-table-modal .tt-template')].map((b) => ({ id: b.dataset.type, name: b.querySelector('.tt-template-name').textContent, desc: b.querySelector('.tt-template-desc').textContent.length > 10, glyph: !!b.querySelector('svg.tt-glyph path') }))`);
-    assert.deepStrictEqual(tpl.map((x) => [x.id, x.name]), [['endmill', 'end mill'], ['ballnose', 'ball nose'], ['bowl', 'Bowl bit (corner radius)'], ['vbit', 'V-bit'], ['taperball', 'tapered ball nose'], ['taperflat', 'tapered end mill']], 'the templates are the bit types');
+    assert.deepStrictEqual(tpl.map((x) => [x.id, x.name]), [['endmill', 'end mill'], ['ballnose', 'ball nose'], ['bowl', 'bowl bit'], ['vbit', 'V-bit'], ['taperball', 'tapered ball nose'], ['taperflat', 'tapered end mill']], 'the templates are the bit types');
     assert.ok(tpl.every((x) => x.desc && x.glyph), 'each with its glyph and its one-line description');
     await shot(`842-templates${sfx}.png`, '#tool-table-modal .tt-card', phone ? 2 : 1.5);
     await clickElRaw('#tool-table-modal .tt-template[data-type="taperball"]');
@@ -127,9 +128,9 @@ export async function toolTablePhase({ phone }) {
     assert.ok(/ball nose/i.test(await evalJs(`document.querySelector('#tool-table-modal .tt-bit-note').textContent`)), 'a corner of half the diameter: the note says it is a ball nose');
     await setVal('#tt-cornerRadius', '3/8');
     await clickElRaw('#tool-table-modal .tt-save');
-    assert.ok((await evalJs(`document.querySelector('#tool-table-modal .tt-refusals').textContent`)).includes('The corner radius can be at most half the diameter.'), 'more than half: the plain refusal line (never clamped)');
+    assert.ok((await evalJs(`document.querySelector('#tool-table-modal .tt-refusals').textContent`)).includes('The radius can be at most half the diameter.'), 'more than half: the plain refusal line (never clamped)');
     await setVal('#tt-cornerRadius', '3/16');
-    assert.strictEqual(await evalJs(`document.getElementById('tt-name').value`), '1/2 in bowl bit, 3/16 in corner', 'the suggested name');
+    assert.strictEqual(await evalJs(`document.getElementById('tt-name').value`), '1/2 in bowl bit, 3/16 in radius', 'the suggested name');
     await shot(`842-bowl-form${sfx}.png`, '#tool-table-modal .tt-card', phone ? 2 : 1.5);
     await clickElRaw('#tool-table-modal .tt-save');
     await waitFor(`document.querySelector('#tool-table-modal .tt-form').hidden`, 'the bowl bit saved');
@@ -137,10 +138,10 @@ export async function toolTablePhase({ phone }) {
     await waitFor(`!document.getElementById('tool-table-modal').open`, 'the window closes');
     await clickElRaw('#prepare-panel .cut-bit-trigger');
     await waitFor(`!document.querySelector('.cut-bit-pop').hidden`, 'the Bit menu');
-    const bowlId = await evalJs(`[...document.querySelectorAll('.cut-bit-opt')].find((o) => o.querySelector('.cut-opt-name').textContent === '1/2 in bowl bit, 3/16 in corner').dataset.bit`);
+    const bowlId = await evalJs(`[...document.querySelectorAll('.cut-bit-opt')].find((o) => o.querySelector('.cut-opt-name').textContent === '1/2 in bowl bit, 3/16 in radius').dataset.bit`);
     await clickEl(`.cut-bit-opt[data-bit="${bowlId}"]`);
     await sleep(300);
-    assert.strictEqual(await evalJs(`document.querySelector('.cut-bit-cur').textContent`), '1/2 in bowl bit, 3/16 in corner', 'the Pocket picked the bowl bit');
+    assert.strictEqual(await evalJs(`document.querySelector('.cut-bit-cur').textContent`), '1/2 in bowl bit, 3/16 in radius', 'the Pocket picked the bowl bit');
     await evalJs(`(() => { const i = document.querySelector('.cut-depth'); i.value = ${JSON.stringify(phone ? '0.3' : '8')}; i.dispatchEvent(new Event('change')); })()`); // blind: the floor and its rounded edge stay in the board
     await sleep(300);
     await clickElRaw('#prepare-panel .cut-ok');

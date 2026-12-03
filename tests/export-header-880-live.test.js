@@ -127,7 +127,7 @@ try {
     if (!c.mobile) {
       const hd = await evalJs(`(() => { const h = document.querySelector('.sk-header'), hr = h.getBoundingClientRect(); const g = h.querySelector('.sk-header-stage-actions[data-stage="prepare"]');
         const tabs = [...h.querySelectorAll('.sk-header-tab')].map((t) => t.getBoundingClientRect().right);
-        const acts = [...g.children].map((a) => { const r = a.getBoundingClientRect(); const l = a.querySelector('.sk-action-label'); return { id: a.id, aria: a.getAttribute('aria-label'), left: Math.round(r.left), right: Math.round(r.right), top: Math.round(r.top), bottom: Math.round(r.bottom), label: getComputedStyle(l).display !== 'none' }; });
+        const acts = [...g.children].map((a) => { const r = a.getBoundingClientRect(); const l = a.querySelector('.sk-action-label'); return { id: a.dataset.action, aria: a.getAttribute('aria-label'), left: Math.round(r.left), right: Math.round(r.right), top: Math.round(r.top), bottom: Math.round(r.bottom), label: getComputedStyle(l).display !== 'none' }; });
         return { hidden: g.hidden, sw: h.scrollWidth, cw: h.clientWidth, right: Math.round(hr.right), top: Math.round(hr.top), bottom: Math.round(hr.bottom), tabsRight: Math.round(Math.max(...tabs)), acts }; })()`);
       console.log(D + ' header ' + JSON.stringify(hd));
       assert.strictEqual(hd.hidden, false, D + ': the export actions show in the Prepare header');
@@ -207,7 +207,7 @@ try {
     if (folded) { await press('#btn-footer-controls'); await waitFor(`document.querySelector('.sk-footer-controls').dataset.open === 'false'`, D + ': the fold card closes'); }
 
     // 5. Simulation shows ONE export action (the same Generate) and the settings; Prepare the three and no settings (TASK 1113)
-    const groups = () => evalJs(`(() => { const g = (st) => { const e = document.querySelector('.sk-header-stage-actions[data-stage="' + st + '"]'); return e && !e.hidden ? [...e.children].map((a) => a.id) : null; }; return { prepare: g('prepare'), review: g('review'), settings: !document.getElementById('review-settings').hidden }; })()`);
+    const groups = () => evalJs(`(() => { const g = (st) => { const e = document.querySelector('.sk-header-stage-actions[data-stage="' + st + '"]'); return e && !e.hidden ? [...e.children].map((a) => a.dataset.action) : null; }; return { prepare: g('prepare'), review: g('review'), settings: !document.getElementById('review-settings').hidden }; })()`);
     if (!c.mobile) {
       assert.deepStrictEqual(await groups(), { prepare: null, review: ['btn-generate-svg'], settings: true }, D + ': Simulation: Generate only, and the settings');
       await openStage('prepare');

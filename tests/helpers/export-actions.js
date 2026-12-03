@@ -9,10 +9,9 @@
 // showExportSettings(cdp, click): makes the footer's Export settings reachable (opens the fold card where they are folded); returns true if it opened it.
 const shown = (sel) => `(() => { const e = document.querySelector(${JSON.stringify(sel)}); return !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden'; })()`;
 
-// TASK 1113: the export actions are Prepare's header actions and Simulation keeps Download SVG (the same declaration): both stages' groups hold a button with
-// that id, so the press is scoped to the SHOWN group (.sk-header-stage-actions:not([hidden])).
+// TASK 1113: the export actions are Prepare's header actions and Simulation keeps Download SVG (the same declaration): both stages' groups hold a button for it (only the first carries the DOM id, app-header.js), so the press is scoped to the SHOWN group and found by data-action (.sk-header-stage-actions:not([hidden])).
 export async function pressExportAction({ evalJs, waitFor }, click, id) {
-  const head = `.sk-header-stage-actions:not([hidden]) [id="${id}"]`;
+  const head = `.sk-header-stage-actions:not([hidden]) [data-action="${id}"]`;
   const drawer = `.sk-sidebar-stage-actions:not([hidden]) [data-action="${id}"]`;
   if (id !== 'btn-generate-svg') await showPrepare({ evalJs, waitFor }, click); // Sync / Open ShaperHub are Prepare's only (Simulation keeps Generate)
   if (await evalJs(shown(head))) { await click(head); return 'header'; }

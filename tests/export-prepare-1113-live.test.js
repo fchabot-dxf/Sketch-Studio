@@ -100,6 +100,8 @@ try {
     assert.deepStrictEqual(await shownActions(c), ACTIONS, D + ': Prepare shows the three export actions');
     if (c.mobile) { await finger.tap({ x: c.w - 12, y: Math.round(c.h / 2) }, 40); await sleep(350); await waitFor(`!document.querySelector('.sk-sidebar.open')`, D + ': the drawer closed'); }
 
+    assert.strictEqual(await evalJs(`document.querySelectorAll('#btn-generate-svg').length`), 1, D + ': one element with the id btn-generate-svg');
+
     // 2. the third stage reads Simulation (never Export)
     assert.deepStrictEqual((await stageLabels(c)).filter((l) => /Simulation|Export/.test(l)), ['Simulation'], D + ': the third stage reads Simulation: ' + JSON.stringify(await stageLabels(c)));
     assert.ok(!(await stageLabels(c)).includes('Export'), D + ': no stage called Export');

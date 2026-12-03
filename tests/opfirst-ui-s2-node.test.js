@@ -78,7 +78,7 @@ try {
   // 2. the quick flow, and its Cancel
   const s0 = JSON.stringify(captureStore()), h0 = hist();
   pick('pocket');
-  eq([ops(), openId(), card(), head(), shapes()], [['pocket:A1'], storeOps()[0].id, 'open', 'Pocket 1 · 1 shape', ['A: Shape 40 × 40 mm']], '2: a NEW Pocket holding A, created OPEN: its header, its Shapes, OK / Cancel');
+  eq([ops(), openId(), card(), head(), shapes()], [['pocket:A1'], storeOps()[0].id, 'open', 'Pocket 1 · 1 shape', ['A: Rectangle 40 × 40 mm']], '2: a NEW Pocket holding A, created OPEN: its header, its Shapes, OK / Cancel');
   ok(q('#prepare-canvas').classList.contains('is-adding'), '2: the canvas shows the open operation (a click adds / takes out)');
   pressEl('.cut-cancel');
   eq([JSON.stringify(captureStore()), hist(), card()], [s0, h0, 'hidden'], '2: Cancel: nothing created, nothing in the undo stack, the card closes');
@@ -159,7 +159,7 @@ try {
   pick('exterior');
   eq([storeOps().find((o) => o.id === pocketId).type, head()], ['exterior', `Outside ${nOf(pocketId)} · 2 shapes`], '8: Outside: changed (previewed)');
   app.press(xOf('B'));
-  eq([shapes(), ops().find((o) => o.startsWith('exterior:A'))], [['A: Shape 40 × 40 mm'], 'exterior:A1'], '8: the X of B takes it out');
+  eq([shapes(), ops().find((o) => o.startsWith('exterior:A'))], [['A: Rectangle 40 × 40 mm'], 'exterior:A1'], '8: the X of B takes it out');
   pressEl('.cut-cancel');
   eq(JSON.stringify(captureStore()), s7b, '8: (Cancel: as it was)');
 

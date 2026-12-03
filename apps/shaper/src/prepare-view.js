@@ -20,6 +20,9 @@ import { hasLevels, wallsOf, wallsDefault } from '#core/stepped-cut.js'; // TASK
 import { levelsHeightMap } from '#core/height-map.js'; // TASK 792: its height map, drawn under the cut lines
 import SettingsManager, { docUnit, lengthText, isPrecisionKey } from '#core/settings-manager.js'; // SP1h4: read DOC_UNIT for the depth label
 import { loopPolygon, polyArea, pointInPolygon, loopToPathD, chainToPathD } from '#core/loop-geometry.js'; // SKETCH-4a: lifted to #core
+import { describeShape } from './shape-words.js'; // TASK 1115: a shape's words in the operation card
+import { getSelections } from './selection-list.js';
+import { stlSourceOf } from './stl-source.js';
 import { curveKind } from '#core/curve-kinds.js'; // TASK 761: each curve kind's points / path
 import { resolveProfileViews, resolveProfileForLoop, resolveProfileAtPoint, derivedProfileForLoop, resolveTargetKey, deriveCutTravel, nearestPointOnPaths, thinTravel } from '#core/profile-model.js';
 import { handlePanZoomPointerDown, handlePanZoomPointerMove, handlePanZoomPointerUp, handlePanZoomWheel, fitViewToExtents } from '#ui/input-handlers/pan-zoom.js';
@@ -882,16 +885,22 @@ export function mountPrepareView(state, svgEl, opts = {}) {
   };
   const closeOp = () => { active = null; openSigs.clear(); preview = null; showOpen(false); };
 
-  // TASK S2: a shape's words in the operation card's list: what it is and its size in the document unit ("Shape 40 × 40 mm", "Open line 160 × 0 mm")
-  const KIND_WORDS = { loop: 'Shape', profile: 'Combined shape', chain: 'Open line' };
+  // TASK S2 / 1115: a shape's words in the operation card's list: what it is (its source, else its form), its name, its size in the document unit (shape-words.js: ONE table)
   function shapeLabel(key) {
-    const t = parseKey(key), word = KIND_WORDS[t.kind] || 'Shape';
-    let pts = null;
-    if (t.kind === 'chain') { const c = chainById.get(t.id); if (c) { const ids = new Set((c.shapes || []).map((sh) => sh.id)); pts = edgeHits.filter((h) => ids.has(h.id)).flatMap((h) => (h.kind === 'seg' ? [h.a, h.b] : h.kind === 'circle' ? [{ x: h.c.x - h.r, y: h.c.y - h.r }, { x: h.c.x + h.r, y: h.c.y + h.r }] : h.samples)); } }
-    else { const pl = profileLoopsForTarget(t); pts = pl ? pl.outer.polygon : null; }
-    if (!pts || !pts.length) return `${word} (no longer in the design)`;
-    const xs = pts.map((q) => q.x), ys = pts.map((q) => q.y), f = (mm) => lengthText(mm, { show: 'field' });
-    return `${word} ${f(Math.max(...xs) - Math.min(...xs))} \u00d7 ${f(Math.max(...ys) - Math.min(...ys))} ${docUnit()}`;
+    const t = parseKey(key);
+    let shapes = [], polygon = null, length = null;
+    if (t.kind === 'chain') {
+      const c = chainById.get(t.id);
+      if (c) {
+        shapes = (c.shapes || []).map((sh) => shapeById.get(sh.id)).filter(Boolean);
+        const ids = new Set(shapes.map((sh) => sh.id));
+        length = edgeHits.filter((h) => ids.has(h.id)).reduce((sum, h) => sum + (h.kind === 'seg' ? Math.hypot(h.b.x - h.a.x, h.b.y - h.a.y) : h.samples.reduce((n, q, i) => (i ? n + Math.hypot(q.x - h.samples[i - 1].x, q.y - h.samples[i - 1].y) : n), 0)), 0);
+      }
+    } else {
+      const pl = profileLoopsForTarget(t);
+      if (pl) { polygon = pl.outer.polygon; shapes = pl.outer.edges.map((id) => shapeById.get(id)).filter(Boolean); }
+    }
+    return describeShape({ kind: t.kind, shapes, polygon, length, state, selections: getSelections(), stlSourceOf }, { fmt: (mm) => lengthText(mm, { show: 'field' }), unit: docUnit() });
   }
   // the facts the card shows of one membership (`key` in `op`; no key: the operation's own settings, an empty operation)
   const factsOf = (op, key) => {

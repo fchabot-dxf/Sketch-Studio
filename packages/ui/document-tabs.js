@@ -214,8 +214,12 @@ export function createDocumentTabs({ getBuffer, store, actions, onChange = () =>
     if (act) { // phone width: the one line scrolls; keep the active tab in view (the strip's own scroll only, never the page's)
       // TASK 768: clear of what is pinned at the strip's end (the Save button where the header is hidden), which declares itself as the strip's scroll-padding
       const endPad = parseFloat(doc.defaultView.getComputedStyle(el).scrollPaddingRight) || 0;
+      // TASK 1110: and clear of what is pinned at its START, the `leading` elements (the drawer's chevron and the workspace switch, sticky while the tabs scroll):
+      // the right edge of the shown ones, from the strip's left (0 where none is shown, e.g. on desktop)
+      const left0 = el.getBoundingClientRect().left;
+      const startPad = leading.reduce((m, e) => (e.getClientRects().length ? Math.max(m, e.getBoundingClientRect().right - left0) : m), 0);
       const l = act.offsetLeft, r = l + act.offsetWidth;
-      if (l < el.scrollLeft) el.scrollLeft = l - 8; else if (r > el.scrollLeft + el.clientWidth - endPad) el.scrollLeft = r - el.clientWidth + 8 + endPad;
+      if (l - startPad < el.scrollLeft) el.scrollLeft = l - startPad - 8; else if (r > el.scrollLeft + el.clientWidth - endPad) el.scrollLeft = r - el.clientWidth + 8 + endPad;
     }
   }
 

@@ -133,6 +133,12 @@ await (async () => {
       assert(chevS.l === chev.l && swS.l === sw.l, tag + 'the chevron and the switch stay put while the tabs scroll: ' + JSON.stringify({ chev, chevS, sw, swS }));
       assert.strictEqual(await evalJs(`document.querySelector('.sk-stage-switch').contains(document.elementFromPoint(${swS.l + swS.w / 2}, ${swS.t + swS.h / 2}))`), true, tag + 'no tab covers the switch');
       await shot(`strip-shaper-${w}x${hgt}-scrolled.png`, { l: 0, t: strip.t, w: Math.min(w, 420), h: strip.h });
+      // a tab made active while it sits under the pinned chevron + switch is scrolled clear of them (document-tabs.js keeps the active tab in view)
+      await evalJs(`(() => { const s = document.querySelector('.sk-doctabs'); s.scrollLeft = s.scrollWidth; document.querySelectorAll('.sk-doctab-main')[0].click(); })()`);
+      await waitFor(`document.querySelectorAll('.sk-doctab')[0].classList.contains('active')`, tag + 'the first tab active');
+      await sleep(300);
+      const first = await rect('.sk-doctab'), swF = await rect('.sk-stage-switch');
+      assert(first.l >= swF.r - 0.5, tag + 'the active first tab is clear of the switch: ' + JSON.stringify({ first, swF }));
     }
 
     // the other hosts on the phone: each switch lists exactly that host's drawer stages

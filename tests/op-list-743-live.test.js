@@ -177,7 +177,7 @@ try {
     console.log(label + ' picked: ' + JSON.stringify(picked));
     assert.deepStrictEqual(picked.sel, [keys[2], keys[5]].sort(), label + ': the tap selected the two 1/4 in deep pockets');
     assert.strictEqual(picked.drawn, 2, label + ': both are drawn selected on the canvas');
-    assert.strictEqual(picked.card, 'Select type', label + ': TASK S2: a tap only selects: the card is the quick flow’s type menu');
+    assert.strictEqual(picked.card, null, label + ': TASK S2: a tap only selects: no operation card names a type (TASK S3: no card; TASK 1105: its "Select type" row is gone)');
     assert.deepStrictEqual(picked.acts.map((a) => a.map((x) => x[0])), [[], [], [], ['edit', 'dup', 'del'], []], label + ': TASK S2: Edit, Duplicate, X on the selected row only');
     if (phone) for (const [c, w, h] of picked.acts[3]) assert.ok(w >= 44 && h >= 44, `${label}: ${c} is ${w} x ${h} (44 px on a phone)`);
     assert.deepStrictEqual(picked.marked, [false, false, false, true, false], label + ': the row is marked');

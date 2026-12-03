@@ -19574,3 +19574,7 @@ Owner 2026-12-03: "instead of acrylic use a aluminum material". Shaper 3D Review
 - `applyLook`: a look that takes colours now tints its texture with the pick (a texture was always white-tinted; no other look has both a texture and colours, so no other look changes).
 - `RENAMED_LOOK_IDS = { acrylic: 'aluminum' }` read by `normaliseLook`: a stored 'acrylic' opens as Aluminum (Natural), not Plywood.
 - Behaviour change for existing users: only Acrylic -> Aluminum (and the old-id mapping). Evidence: `.evidence/1109/` (Plywood before/after byte-identical, md5 e739235e95384507aeb2b994efadef11).
+- **Runs (after the change):** gate:quick (pre-merge) `GATE tier=quick files=683 pass=683 fail=0 deferred=16`; after merging origin/main `pass=682 fail=1`: the
+  1 = `origin-rules-803-node` `TIMEOUT after 90s` beside an advisor gate:merge, alone `433 checks passed` in 24 s. 82 live files one at a time under the CPU lock
+  (every changed live test, every user of a changed helper, the card-layout ones): 81 ok, `op-list-743-live` failed on its hidden "Select type" check (fixed in
+  35c34d3a, then `op-list-743-live: ok`). `no-type-change-1105-live.test.js: ok` after the merge.

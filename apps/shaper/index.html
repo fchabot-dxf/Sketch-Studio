@@ -518,11 +518,12 @@
     .orient-btn:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
     .orient-host { position: relative; flex: 1 1 auto; min-height: 0; touch-action: none; }
     .orient-host canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-    /* TASK 1108: the Size row: its label and the link toggle (Keep proportions) on one line, then the three size fields, a row each (Width / Length / Height: the
+    /* TASK 1108: the Size row: its label, the unit (once for the three) and the link toggle (Keep proportions) on one line, then the three size fields, a row each (Width / Length / Height: the
        cut card's .cut-inline box and − / + stepper, its name inside the box as the bit's diameter mark is; 4 px apart: the body's 10 px gap less 6), all at the card's
        button height (--stl-btn-h: 44 px on touch) */
     .stl-size-head { display: flex; align-items: center; gap: 6px; }
-    .stl-size-head .cut-field-label { flex: 1 1 auto; width: auto; margin: 0; }
+    .stl-size-head .cut-field-label { flex: 0 0 auto; width: auto; margin: 0; }
+    .stl-size-head .stl-size-unit { flex: 1 1 auto; }
     .stl-card .stl-link { all: unset; box-sizing: border-box; flex: 0 0 auto; width: var(--stl-btn-h); height: var(--stl-btn-h); display: flex; align-items: center; justify-content: center; border-radius: 6px; color: var(--sk-prep-unit); cursor: pointer; -webkit-tap-highlight-color: transparent; }
     .stl-card .stl-link[aria-pressed="true"] { color: var(--sk-prep-chip-text); background: var(--sk-prep-selected-fill); }
     .stl-link[aria-pressed="true"] .stl-link-off, .stl-link[aria-pressed="false"] .stl-link-on { display: none; }
@@ -532,7 +533,6 @@
     .stl-card .stl-axis { all: unset; box-sizing: border-box; flex: 0 0 auto; width: 46px; padding-left: 8px; font-size: 11px; color: var(--sk-prep-unit); text-transform: lowercase; cursor: default; -webkit-tap-highlight-color: transparent; }
     .stl-card .stl-axis:focus-visible { outline: 2px solid var(--sk-prep-focus); outline-offset: -2px; border-radius: 4px; }
     .stl-card .stl-dim .cut-num { padding-left: 2px; }
-    .stl-card .stl-dim .cut-unit { padding-right: 6px; }
     /* TASK 455: the cut card, built to the owner-approved mock-up (values only): 200px card, #0A0A0B, 14px radius; 34px fields on
        #2A2B2D with 6px radius; labels 11px; values 15px/600 with a 11px lighter unit; popovers open to the LEFT with the blue
        focus border. The mock-up's font is IBM Plex Sans; the app loads no web font, so the closest system stack is used. */

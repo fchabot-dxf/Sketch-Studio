@@ -89,7 +89,7 @@ const card = (app) => {
   const c = app.document.querySelector('#prepare-panel .stl-card');
   if (!c || c.hidden) return null;
   const v = (a) => c.querySelector(`.stl-dim[data-axis="${a}"] .cut-num`).value;
-  return { x: v('x'), y: v('y'), z: v('z'), unit: c.querySelector('.stl-dim .cut-unit').textContent, linked: c.querySelector('.stl-link').getAttribute('aria-pressed') };
+  return { x: v('x'), y: v('y'), z: v('z'), unit: c.querySelector('.stl-size-unit').textContent, linked: c.querySelector('.stl-link').getAttribute('aria-pressed') };
 };
 const typeSize = (app, axis, text) => {
   const input = app.document.querySelector(`#prepare-panel .stl-dim[data-axis="${axis}"] .cut-num`);

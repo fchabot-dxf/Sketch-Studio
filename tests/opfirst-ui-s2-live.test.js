@@ -104,7 +104,7 @@ try {
   const note = () => evalJs(`[...document.querySelectorAll('#prepare-panel .cut-note div')].map((d) => d.textContent)`);
   const rows = () => evalJs(`[...document.querySelectorAll('#prepare-ops .ops-row')].map((r) => ({ id: r.dataset.id, picked: r.classList.contains('is-picked'), acts: [...r.querySelectorAll('.ops-act')].map((b) => b.classList[1]), h: Math.round(r.getBoundingClientRect().height * 100) / 100,
     actBox: [...r.querySelectorAll('.ops-act')].map((b) => { const q = b.getBoundingClientRect(); return [Math.round(q.width), Math.round(q.height)]; }) }))`);
-  const pickType = async (id) => { await typeLive(t, id); await sleep(200); }; // TASK S3: a new operation = the operations toolbar's button; an open operation's type = its card's menu
+  const pickType = async (id) => { await typeLive(t, id); await sleep(200); }; // TASK S3: a new operation = the operations toolbar's button (TASK 1105: an open operation is deleted first: the card has no type menu)
   const typeField = async (cls, v) => { await evalJs(`(() => { const i = document.querySelector('${cls}'); i.value = '${v}'; i.dispatchEvent(new Event('change')); })()`); await sleep(200); };
   const tab = async (id) => { if (!await evalJs(`document.querySelector('.cut-tab[data-tab="${id}"]').classList.contains('is-active')`)) await clickEl(`.cut-tab[data-tab="${id}"]`); };
   // THE 805 LAYOUT PROBE: the boxes OUTSIDE the card (the canvas, the Operations list's bar, the footer's Undo / Redo, the header / drawer handle)
@@ -132,7 +132,7 @@ try {
     // the quick flow and its Cancel
     const s0 = await store(), h0 = await hist();
     await pickType('pocket');
-    assert.deepStrictEqual([await cardState(), await head(), await shapes()], ['open', 'Pocket 1 · 1 shape', ['Shape 40 × 40 mm']], label + ': a NEW Pocket, OPEN: its header, its Shapes');
+    assert.deepStrictEqual([await cardState(), await head(), await shapes()], ['open', 'Pocket 1 · 1 shape', ['Rectangle 40 × 40 mm']], label + ': a NEW Pocket, OPEN: its header, its Shapes');
     await sameOutside(ref, label + ': the operation card opens');
     await clickEl('#prepare-panel .cut-cancel');
     assert.deepStrictEqual([await store(), await hist(), await cardState()], [s0, h0, 'hidden'], label + ': Cancel: nothing created, nothing in the undo stack, the card closes');
@@ -141,7 +141,7 @@ try {
     // an open operation: clicks put shapes in / take them out; an open line refused with its line; OK = ONE undo step
     await clickWorld(0, 20); await pickType('pocket');
     await clickWorld(60, 20);
-    assert.deepStrictEqual([await head(), await shapes()], ['Pocket 1 · 2 shapes', ['Shape 40 × 40 mm', 'Shape 40 × 40 mm']], label + ': a click on B puts it in');
+    assert.deepStrictEqual([await head(), await shapes()], ['Pocket 1 · 2 shapes', ['Rectangle 40 × 40 mm', 'Rectangle 40 × 40 mm']], label + ': a click on B puts it in');
     await clickWorld(80, 70);
     assert.strictEqual((await note())[0], 'This open line can’t be a Pocket: a pocket needs a closed shape', label + ': the open line is not added: the card\'s note area says why');
     assert.strictEqual(await head(), 'Pocket 1 · 2 shapes', label + ': (still 2 shapes)');

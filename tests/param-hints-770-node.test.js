@@ -101,7 +101,7 @@ for (const { boundaryCtx, wallsCtx, ...record } of STATES) {
   }
   ok(!host.querySelector('.sk-hint, .sk-hint-trigger, .sk-hint-i, .sk-opt-hint'), `${name}: TASK 805: no hint text or (i) is laid out in the card`);
   // the menus: each row shows its name only (its hint is the tooltip)
-  for (const [trigSel, popSel, optSel, param] of [['.cut-type-trigger', '.cut-type-menu', '.cut-type-opt', 'cutType'], ['.cut-shape-trigger', '.cut-shape-pop', '.cut-type-opt', 'cutterShape'], ['.cut-clear-trigger', '.cut-clear-pop', '.cut-clear-opt', 'clearing']]) {
+  for (const [trigSel, popSel, optSel, param] of [['.cut-shape-trigger', '.cut-shape-pop', '.cut-type-opt', 'cutterShape'], ['.cut-clear-trigger', '.cut-clear-pop', '.cut-clear-opt', 'clearing']]) {
     const t = host.querySelector(trigSel);
     if (!visible(t)) continue;
     press(t);
@@ -118,7 +118,6 @@ for (const { boundaryCtx, wallsCtx, ...record } of STATES) {
     press(t);
   }
 }
-for (const t of CUT_TYPES) ok(seen.has(choiceId('cutType', t.id)), `the cut type menu shows ${t.id}`);
 { // TASK 842: the Bit menu: its Custom row and its "Edit tool table..." show their names, their tooltips are their hints (the table's bits are the user's own names)
   panel.update({ kind: 'loop', boundary: { hasStock: false, picking: false }, record: { cutType: 'pocket', cutDepth: 6, cutOffset: 0, toolDia: 6 } });
   press(host.querySelector('.cut-bit-trigger'));
@@ -130,11 +129,11 @@ for (const t of CUT_TYPES) ok(seen.has(choiceId('cutType', t.id)), `the cut type
   }
   press(host.querySelector('.cut-bit-trigger'));
 }
-{ // TASK S2: the OPEN operation's card: its Shapes (a row's X), Duplicate, OK / Cancel; a Contour's own Wall side (a drawn shape: its Geometry tab)
+{ // TASK S2: the OPEN operation's card: its Shapes (a row's X), OK / Cancel (TASK 1105: no Duplicate, no cut type row); a Contour's own Wall side (a drawn shape: its Geometry tab)
   panel.update({ mode: 'op', kind: 'loop', title: 'Contour 1 · 1 shape', shapes: [{ key: 'loop:a', label: 'Shape 40 × 40 mm' }], wallSideFree: true, boundary: { hasStock: false, picking: false }, record: { cutType: 'contour', stepDepth: 0.25, cutterShape: 'ballnose' } });
   press(host.querySelector('.cut-tab[data-tab="geometry"]'));
   const els = [...host.querySelectorAll('[data-hint]')].filter(visible);
-  for (const id of ['opShapes', 'opRemoveShape', 'opDuplicate', 'opPreview', 'opOk', 'opCancel', 'wallSide', 'wallSide:inside', 'wallSide:online', 'wallSide:outside']) { // TASK 817: + Preview; TASK 1075: On line
+  for (const id of ['opShapes', 'opRemoveShape', 'opPreview', 'opOk', 'opCancel', 'wallSide', 'wallSide:inside', 'wallSide:online', 'wallSide:outside']) { // TASK 817: + Preview; TASK 1075: On line
     const el = els.find((e) => e.dataset.hint === id);
     ok(el, `the open operation's card shows ${id}`);
     eq(hintFor(el), hintText(id), `${id}: its tooltip is its hint`);
@@ -175,6 +174,8 @@ for (const m of opListJs.matchAll(/id:\s*'([A-Za-z]+)'/g)) seen.add(m[1]);
 for (const m of opListJs.matchAll(/dataset\.hint = '([A-Za-z]+)'/g)) seen.add(m[1]); // TASK S3: a row's out-of-date mark (opOutOfDate)
 const stageJs = fs.readFileSync(new URL('../apps/shaper/src/prepare-stage.js', import.meta.url), 'utf8'); // TASK S3: the operations toolbar's Recalculate (its name and tooltip)
 for (const m of stageJs.matchAll(/hint(?:Label|Text)\('([A-Za-z]+)'\)/g)) seen.add(m[1]);
+// TASK 1105: a cut type's name and hint are shown by the operations toolbar's buttons only (the card's type menu is gone): one button per CUT_TYPES entry
+if (stageJs.includes("label: hintLabel(choiceId('cutType', t.id)), hint: hintText(choiceId('cutType', t.id))") && /CUT_TYPES\.map\(\(t\) => \(\{ id: `op-type-\$\{t\.id\}`/.test(stageJs)) for (const t of CUT_TYPES) seen.add(choiceId('cutType', t.id));
 const cutPanelJs = fs.readFileSync(new URL('../apps/shaper/src/cut-panel.js', import.meta.url), 'utf8'); // TASK 852d: V-bit / scallop bit notes
 for (const m of cutPanelJs.matchAll(/hint(?:Label|Text)\('([A-Za-z]+)'/g)) seen.add(m[1]);
 const fusionBridgeJs = fs.readFileSync(new URL('../apps/shaper/src/fusion-bridge.js', import.meta.url), 'utf8'); // TASK 855d: cross-design switch notice
@@ -183,7 +184,7 @@ const stlCardJs = fs.readFileSync(new URL('../apps/shaper/src/stl-card.js', impo
 const toolTableJs = fs.readFileSync(new URL('../apps/shaper/src/tool-table-window.js', import.meta.url), 'utf8'); // TASK 842: the Tool table window's labels
 for (const m of toolTableJs.matchAll(/data-hint="([A-Za-z]+)"|hint: '([A-Za-z]+)'/g)) seen.add(m[1] || m[2]);
 if (toolTableJs.includes('b.dataset.hint = `cutterShape:${t.id}`')) for (const sh of CUTTER_SHAPES) seen.add(choiceId('cutterShape', sh.id)); // its Type buttons: every cutter shape (the tapered ones are offered only there)
-for (const m of stlCardJs.matchAll(/data-hint="([A-Za-z]+)"|hintLabel\('([A-Za-z]+)'\)/g)) seen.add(m[1] || m[2]);
+for (const m of stlCardJs.matchAll(/data-hint="([A-Za-z]+)"|hintLabel\('([A-Za-z]+)'\)|hint: '([A-Za-z]+)'/g)) seen.add(m[1] || m[2] || m[3]); // TASK 1108: its size fields (SIZE_FIELDS: hint ids as data)
 const fusionPartJs = fs.readFileSync(new URL('../apps/shaper/src/fusion-part.js', import.meta.url), 'utf8'); // TASK 1092: the Fusion panel's Show in Fusion / Fusion part detail
 for (const m of fusionPartJs.matchAll(/data-hint="([A-Za-z]+)"/g)) seen.add(m[1]);
 // TASK 880: the Export title (its 'export' entry) went with the side panel; the actions are the stage's header actions (main.js EXPORT_ACTIONS), the settings the footer's

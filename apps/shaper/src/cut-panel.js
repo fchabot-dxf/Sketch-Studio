@@ -15,14 +15,12 @@ import { attachStepper } from './number-stepper.js';
 import { parse as parseUnit, unitNumber } from '#core/units.js';
 import { bindHint, setOffReason } from './hint.js'; // TASK 805: a row's label and its tooltip (the cursor tooltip is installed once by main.js)
 import { hintLabel, hintText, choiceId } from './param-hints.js'; // TASK 770: THE table of every row's label and hint
-import { bitOfRecord, bitCopyState, bitSummary, recordFieldsOf, customFields, vbitTipWidth, nameSaysType } from './tool-table.js'; // TASK 842: the Bit row picks from the user's tool table; TASK 1081: a row names the type its bit's name does not say; TASK 1085: the copy's state
+import { bitOfRecord, bitCopyState, bitSummary, recordFieldsOf, bitPickFields, customFields, vbitTipWidth, nameSaysType } from './tool-table.js'; // TASK 842: the Bit row picks from the user's tool table; TASK 1081: a row names the type its bit's name does not say; TASK 1085: the copy's state; TASK 1104: a pick (bitPickFields)
 import { isTaperedCutter, pocketScallop } from '#core/cutter-profile.js'; // TASK 842: a tapered bit's shape; TASK 852d: pocketScallop
 import { mountDisclosure, CARET_SVG } from './disclosure.js'; // TASK 1080: the card folds to its title on a phone (one Prepare panel open at a time)
 
-// Menu order per the Shaper mockup: path types first (on line / guide), then region (inside / pocket / outside).
-// TASK 714: each STEPPED type right after its plain type; a stepped type is listed only when the target can take it (its record carries that slope).
-const MENU_ORDER = ['online', 'guide', 'interior', 'pocket', 'roughing', 'contour', 'exterior', 'stock']; // TASK 472: Stock last (it is the board, not a cut); TASK 792: Roughing after Pocket (the stepped types are gone); TASK S2: Contour is a type of its own, after Roughing (greyed with its reason where a shape has no part)
-// TASK 455: each cut type carries its own icon (CUT_TYPES.icon, 18x18 inner markup in currentColor); colours are CSS tokens.
+// TASK 455: each choice of a card menu (a cutter shape, a clearing, a bit) carries its own icon (18x18 inner markup in currentColor); colours are CSS tokens. TASK 1105:
+// the card has no cut type menu any more (owner: a type is chosen once, by the operations toolbar's button; the card's title names it)
 const iconSvg = (t) => `<svg class="cut-ic" viewBox="0 0 18 18" aria-hidden="true">${(t && t.icon) || ''}</svg>`;
 
 // TASK 715: the Step presets FOLLOW the document unit. VALUES are BASE mm; inches = imperial fractions, any metric unit = round mm.
@@ -136,12 +134,10 @@ const PREVIEW_ICONS = Object.freeze({
 });
 export function createCutPanel(hostEl, opts = {}) {
   if (!hostEl) return { update() {}, destroy() {} };
-  const onPickType = opts.onPickType || (() => {});
   const onSetField = opts.onSetField || (() => {});
   const onSetFields = opts.onSetFields || ((o) => { for (const [k, v] of Object.entries(o)) onSetField(k, v); }); // TASK 463: several fields = ONE undo step
-  // TASK S2: the open operation's card (prepare-stage.js): its shapes, Duplicate, OK, Cancel
+  // TASK S2: the open operation's card (prepare-stage.js): its shapes, OK, Cancel (TASK 1105: no Duplicate: the Operations list row's)
   const onRemoveShape = opts.onRemoveShape || (() => {}); // (geometry key): the X of a shape row
-  const onDuplicate = opts.onDuplicate || (() => {});
   const onOk = opts.onOk || (() => {});
   const onCancel = opts.onCancel || (() => {});
   const onPreview = opts.onPreview || (() => {}); // TASK 817: the open operation's Preview (its paths with the card's settings now, in the background)
@@ -157,16 +153,8 @@ export function createCutPanel(hostEl, opts = {}) {
   card.hidden = true;
   card.innerHTML = `
     <div class="cut-card-title">Cut</div>
-    <div class="cut-op-headrow" hidden><button type="button" class="cut-op-head"><span class="cut-op-title"></span>${CARET_SVG}</button><button type="button" class="cut-op-dup" data-hint="opDuplicate"></button></div>
+    <div class="cut-op-headrow" hidden><button type="button" class="cut-op-head"><span class="cut-op-title"></span>${CARET_SVG}</button></div><!-- TASK 1105: the title names the type; no Duplicate (the Operations list row's) -->
     <div class="cut-body"><!-- TASK 1080: all under the title (display: contents: laid out as the card's own rows); hidden while the card is folded (a phone) -->
-    <div class="cut-field">
-      <button type="button" class="cut-field-label" data-hint="cutType"></button>
-      <div class="cut-type-dd">
-        <button type="button" class="cut-type-trigger" aria-haspopup="listbox" aria-expanded="false">
-          <span class="cut-ic-slot"></span><span class="cut-type-cur">Select type</span><svg class="cut-caret" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 5l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </button>
-      </div>
-    </div>
     <div class="cut-tabs" role="tablist" hidden></div>
     <div class="cut-rows">
       <div class="cut-geo" hidden><!-- TASK S2: the open operation's shapes, first in the rows' scroll (a short card, e.g. under the STL card, keeps its rows reachable) -->
@@ -370,7 +358,6 @@ export function createCutPanel(hostEl, opts = {}) {
     <div class="cut-note-wrap"><div class="cut-note"></div><span class="cut-note-fade" aria-hidden="true"></span><button type="button" class="cut-note-more" aria-label="More below: scroll the notes" title="More below" hidden><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 5l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
     <div class="cut-actions" hidden><button type="button" class="cut-preview" data-hint="opPreview"></button><button type="button" class="cut-cancel" data-hint="opCancel"></button><button type="button" class="cut-ok" data-hint="opOk"></button></div>
     </div>
-    <div class="cut-pop cut-type-menu" role="listbox" hidden></div>
     <div class="cut-pop cut-offset-pop" hidden></div>
     <div class="cut-pop cut-shape-pop" role="listbox" hidden></div>
     <div class="cut-pop cut-clear-pop" role="listbox" hidden></div>
@@ -379,7 +366,7 @@ export function createCutPanel(hostEl, opts = {}) {
 
   const $ = (sel) => card.querySelector(sel);
   const rowsEl = $('.cut-rows'); // TASK 742: a tall card scrolls its rows: a popover sits at its row as shown (TASK 1098: its place in the card as drawn, whichever box scrolled: the rows, or the body of a card too short for them); TASK 810: the tabs' panel
-  const trigger = $('.cut-type-trigger'), menu = $('.cut-type-menu'), offsetPop = $('.cut-offset-pop'), shapePop = $('.cut-shape-pop'), shapeTrigger = $('.cut-shape-trigger'), shapeIc = $('.cut-shape-ic'), shapeCur = $('.cut-shape-cur'), curLabel = $('.cut-type-cur'), curSw = $('.cut-ic-slot');
+  const offsetPop = $('.cut-offset-pop'), shapePop = $('.cut-shape-pop'), shapeTrigger = $('.cut-shape-trigger'), shapeIc = $('.cut-shape-ic'), shapeCur = $('.cut-shape-cur');
   const depthInput = $('.cut-depth'), stepInput = $('.cut-step-depth'), noteEl = $('.cut-note'), noteMore = $('.cut-note-more'), noteFade = $('.cut-note-fade'), offsetInput = $('.cut-offset'), flipBtn = $('.cut-flip'), bitInput = $('.cut-bit'), presetsWrap = $('.cut-row[data-param="toolDia"] .cut-presets'), stepPresetsWrap = $('.cut-row[data-row="stepDepth"] .cut-presets');
   const adaptiveInput = $('.cut-adaptive'), deviationInput = $('.cut-step-deviation'), deviationPresetsWrap = $('.cut-row[data-row="stepDeviation"] .cut-presets'); // TASK 717
   const holdModesWrap = $('.cut-hold-modes'), countInput = $('.cut-tab-count'), countPresetsWrap = $('.cut-row[data-row="tabCount"] .cut-presets') /* the Auto button, inside the count box (a row of its own would push the card past a phone's screen) */, tabWidthInput = $('.cut-tab-width'), holdThicknessInput = $('.cut-hold-thickness'); // TASK 742
@@ -400,11 +387,10 @@ export function createCutPanel(hostEl, opts = {}) {
     if (mode === 'depth') { const n = parseUnit(splitInput.value, docUnit()); if (n != null && Number.isFinite(n) && n > 0) onSetField('splitDepth', n); else renderFields(); }
     else if (mode === 'levels') { const n = Number(splitInput.value.trim()); if (Number.isInteger(n) && n >= 1) onSetField('splitLevels', n); else renderFields(); }
   });
-  // TASK S2 (owner rulings turns 2710-2717): the OPEN operation's card: its header ("Pocket 2 · 3 shapes") with Duplicate, its Shapes (one row each with an X that takes
+  // TASK S2 (owner rulings turns 2710-2717): the OPEN operation's card: its header ("Pocket 2 · 3 shapes"; TASK 1105: no Duplicate, no type menu: the title names the type), its Shapes (one row each with an X that takes
   // it out), its rows (810's tabs, 813's layout), the note area, OK / Cancel. (TASK S3: with shapes selected and no operation open there is no card: the quick flow's
   // type menu that card held is the operations toolbar now, prepare-stage.js.)
-  const headRow = $('.cut-op-headrow'), opHead = $('.cut-op-head'), opTitle = $('.cut-op-title'), dupBtn = $('.cut-op-dup'), geoEl = $('.cut-geo'), geoList = $('.cut-geo-list'), actionsEl = $('.cut-actions');
-  dupBtn.addEventListener('click', () => onDuplicate());
+  const headRow = $('.cut-op-headrow'), opHead = $('.cut-op-head'), opTitle = $('.cut-op-title'), geoEl = $('.cut-geo'), geoList = $('.cut-geo-list'), actionsEl = $('.cut-actions');
   // TASK 1080: on a phone the card is one of Prepare's panels open one at a time (disclosure.js: the Operations sheet, the Mesh card): its title folds and unfolds it,
   // and an operation opening in it opens it (folding the others); on a wider screen it never folds
   const fold = mountDisclosure({ host: card, head: opHead, body: $('.cut-body'), open: true, phoneOnly: true });
@@ -478,15 +464,14 @@ export function createCutPanel(hostEl, opts = {}) {
   let current = { kind: null, cutType: null, cutDepth: 'unset', cutOffset: 0, toolDia: TOOLDIA_DEFAULT_MM, cutterShape: 'endmill', cutterAngle: 90, stepDepth: null, adaptiveSteps: false, stepDeviation: null, holdPart: 'off', tabCount: 'auto', tabWidth: null, holdThickness: null, hold: null, clearing: 'freehand', stepover: null, finishAllowance: null, loop: false, rasterAngle: null, rasterResolved: null, clearingInfo: null, boundaryCtx: { hasStock: false, picking: false }, record: null, note: [], mode: null };
 
   // TASK 455: popovers open to the LEFT of the card, aligned with the row that opened them (the card is their positioned parent)
-  const pops = [menu, offsetPop, shapePop, clearPop, bitPop];
+  const pops = [offsetPop, shapePop, clearPop, bitPop];
   const syncOpenState = () => {
-    trigger.setAttribute('aria-expanded', String(!menu.hidden)); trigger.classList.toggle('is-open', !menu.hidden);
     shapeTrigger.setAttribute('aria-expanded', String(!shapePop.hidden)); shapeTrigger.classList.toggle('is-open', !shapePop.hidden);
     clearTrigger.setAttribute('aria-expanded', String(!clearPop.hidden)); clearTrigger.classList.toggle('is-open', !clearPop.hidden);
     bitTrigger.setAttribute('aria-expanded', String(!bitPop.hidden)); bitTrigger.classList.toggle('is-open', !bitPop.hidden);
   };
   const closePops = (except) => { for (const p of pops) if (p !== except) p.hidden = true; syncOpenState(); };
-  const openPop = (pop, anchor) => { closePops(pop); const row = anchor.closest('.cut-row, .cut-field') || anchor; pop.style.top = (row.getBoundingClientRect().top - card.getBoundingClientRect().top) + 'px'; pop.hidden = false; keepOnScreen(pop); syncOpenState(); };
+  const openPop = (pop, anchor) => { closePops(pop); const row = anchor.closest('.cut-row') || anchor; pop.style.top = (row.getBoundingClientRect().top - card.getBoundingClientRect().top) + 'px'; pop.hidden = false; keepOnScreen(pop); syncOpenState(); };
   // TASK 770 / 805: a menu taller than the room below its row (the cutter shape row is the last of the card) moves up to end where its room ends, and scrolls when it is
   // taller than its room; one that fits stays at its row. TASK 1100 (BUG-901): its room is the card's column as laid out (it ends above the phone's Operations bar),
   // less whatever of keepClear lies across the strip the menu opens in (the phone turned: the folded Operations bar beside the column's top): one above the menu's row
@@ -507,24 +492,6 @@ export function createCutPanel(hostEl, opts = {}) {
     if (over > 0) pop.style.top = `${parseFloat(pop.style.top) - Math.min(over, r.top - top)}px`;
   };
 
-  // ── cut-type dropdown (SP1f) ──
-  const closeMenu = () => { menu.hidden = true; syncOpenState(); };
-  // TASK S2 (owner ruling turn 2716): every type is listed and offered, never greyed; a pick the shapes cannot take is TOLD in the card's note area (prepare-stage.js:
-  // cut-plan.js typeRefusal, the one rule)
-  function buildMenu() {
-    menu.innerHTML = '';
-    for (const id of MENU_ORDER) {
-      const t = cutTypeById(id); if (!t) continue;
-      const opt = document.createElement('button');
-      opt.type = 'button';
-      opt.className = 'cut-type-opt' + (id === current.cutType ? ' is-current' : '');
-      opt.setAttribute('role', 'option'); opt.dataset.id = id;
-      optionBody(opt, iconSvg(t), 'cutType', id);
-      opt.addEventListener('click', () => { closeMenu(); onPickType(id); });
-      menu.appendChild(opt);
-    }
-  }
-  trigger.addEventListener('click', (e) => { e.stopPropagation(); if (menu.hidden) { buildMenu(); openPop(menu, trigger); } else closeMenu(); });
   const onDocClick = (e) => { if (!e.composedPath().includes(card)) closePops(null); }; // composedPath: a clicked row may already be re-rendered away
   document.addEventListener('click', onDocClick);
 
@@ -656,7 +623,7 @@ export function createCutPanel(hostEl, opts = {}) {
       opt.type = 'button'; opt.className = 'cut-type-opt cut-bit-opt' + (rec.bitId === bit.id ? ' is-current' : ''); opt.setAttribute('role', 'option'); opt.dataset.bit = bit.id; opt.dataset.type = bit.type;
       opt.innerHTML = `${iconSvg(CUTTER_SHAPES.find((x) => x.id === bit.type))}<span class="cut-opt-name"></span><span class="cut-bit-size"></span>`;
       opt.querySelector('.cut-opt-name').textContent = bit.name; opt.querySelector('.cut-bit-size').textContent = `${nameSaysType(bit) ? '' : `${hintLabel(`cutterShape:${bit.type}`)} · `}${bitSummary(bit)}`;
-      opt.addEventListener('click', () => { closePops(null); onSetFields(recordFieldsOf(bit)); });
+      opt.addEventListener('click', () => { closePops(null); onSetFields(bitPickFields(bit, current.cutType)); }); // TASK 1104: a Roughing also takes the bit's step depth
       bitPop.appendChild(opt);
     }
     const custom = document.createElement('button');
@@ -951,7 +918,7 @@ export function createCutPanel(hostEl, opts = {}) {
     }
     geoList.replaceChildren(...((op && model.shapes) || []).map(({ key, label }) => { // one row per shape: its words and an X that takes it out of the operation
       const row = document.createElement('div'); row.className = 'cut-geo-shape'; row.dataset.key = key;
-      const name = document.createElement('span'); name.className = 'cut-geo-name'; name.textContent = label;
+      const name = document.createElement('span'); name.className = 'cut-geo-name'; name.textContent = label; name.title = label; // TASK 1115: a long name is ellipsised: its full words in the title
       const x = document.createElement('button'); x.type = 'button'; x.className = 'cut-geo-x'; x.dataset.hint = 'opRemoveShape'; x.textContent = '\u2715'; x.setAttribute('aria-label', `Take ${label} out of this operation`);
       bindHint({ el: x, iconOnly: true });
       x.addEventListener('click', () => onRemoveShape(key));
@@ -963,7 +930,7 @@ export function createCutPanel(hostEl, opts = {}) {
 
   // update(model | null): null → hide the card; else show + reflect the selected target's record (values in BASE mm).
   const update = (model) => {
-    if (!model) { card.hidden = true; shownOp = null; closeMenu(); current = { mode: null, kind: null, cutType: null, cutDepth: 'unset', cutOffset: 0, toolDia: TOOLDIA_DEFAULT_MM, cutterShape: 'endmill', cutterAngle: 90, stepDepth: null, adaptiveSteps: false, stepDeviation: null, holdPart: 'off', tabCount: 'auto', tabWidth: null, holdThickness: null, hold: null, clearing: 'freehand', stepover: null, finishAllowance: null, loop: false, rasterAngle: null, rasterResolved: null, clearingInfo: null, boundaryCtx: { hasStock: false, picking: false }, record: null, note: [] }; return; }
+    if (!model) { card.hidden = true; shownOp = null; current = { mode: null, kind: null, cutType: null, cutDepth: 'unset', cutOffset: 0, toolDia: TOOLDIA_DEFAULT_MM, cutterShape: 'endmill', cutterAngle: 90, stepDepth: null, adaptiveSteps: false, stepDeviation: null, holdPart: 'off', tabCount: 'auto', tabWidth: null, holdThickness: null, hold: null, clearing: 'freehand', stepover: null, finishAllowance: null, loop: false, rasterAngle: null, rasterResolved: null, clearingInfo: null, boundaryCtx: { hasStock: false, picking: false }, record: null, note: [] }; return; }
     const rec = model.record || {};
     current = { kind: model.kind, cutType: rec.cutType || null, cutDepth: rec.cutDepth, cutOffset: rec.cutOffset, toolDia: rec.toolDia, cutterShape: rec.cutterShape || 'endmill', cutterAngle: rec.cutterAngle || 90, stepDepth: rec.stepDepth, adaptiveSteps: rec.adaptiveSteps === true, stepDeviation: rec.stepDeviation, holdPart: rec.holdPart || 'off', tabCount: rec.tabCount ?? 'auto', tabWidth: rec.tabWidth, holdThickness: rec.holdThickness, hold: model.hold || null,
       clearing: rec.clearing || 'freehand', stepover: rec.stepover ?? null, finishAllowance: rec.finishAllowance ?? null, loop: rec.loop === true, rasterAngle: rec.rasterAngle ?? null, rasterResolved: model.rasterResolved ?? null, clearingInfo: model.clearing || null, clearingSum: model.clearingSum || null, // TASK 745 / 852d / 853
@@ -978,10 +945,6 @@ export function createCutPanel(hostEl, opts = {}) {
     card.hidden = false;
     if (model.opId !== shownOp) { shownOp = model.opId; fold.setOpen(true); } // TASK 1080: an operation opening shows its whole card (on a phone the other panels fold)
     renderOpParts(model);
-    const t = current.cutType ? cutTypeById(current.cutType) : null;
-    curLabel.textContent = t ? hintLabel(choiceId('cutType', t.id)) : 'Select type';
-    curSw.innerHTML = t ? iconSvg(t) : '';
-    if (!menu.hidden) buildMenu();
     if (!shapePop.hidden) buildShapePop();
     if (!clearPop.hidden) buildClearPop();
     if (!bitPop.hidden) buildBitPop();

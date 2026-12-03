@@ -17,6 +17,7 @@ import { resetBufferLive } from './helpers/reset-buffer.js';
 import { clickOpenLive, stepLive } from './helpers/prepare-open-live.js'; // TASK S2: an operation is opened, changed, confirmed
 import { addOnReliefLive } from './relief-op-1078.js'; // TASK 1078: a relief part's Roughing added as the user does
 import { REVIEW_BUILT, REVIEW_BUILD } from './helpers/review-built.js'; // TASK 880: the 3D build is waited for through lastBuild (no build line on screen)
+import { CARD_TYPE_JS } from './helpers/card-type.js'; // TASK 1105: the card's title names the type (no cut type row)
 
 const EVIDENCE_DIR = path.resolve('.evidence/810');
 fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
@@ -119,7 +120,7 @@ async function phase() {
   await openStage('design'); await openStage('prepare'); // Prepare mounts the design with the record set
   await waitFor(`document.getElementById('prepare-notice').hidden`, 'the notice gone', 10000);
   await openWorld(PART_PTS, 'the part');
-  await waitFor(`document.querySelector('.cut-type-cur').textContent === 'Roughing'`, `${device}: the Roughing card`);
+  await waitFor(`${CARD_TYPE_JS} === 'Roughing'`, `${device}: the Roughing card`);
   const tabsShown = await evalJs(`[...document.querySelectorAll('.cut-tab')].filter((b) => !b.hidden).map((b) => b.textContent)`);
   assert.deepStrictEqual(tabsShown, ['Tool', 'Geometry', 'Heights', 'Passes'], `${device}: the four tabs`);
   // THE LAYOUT PROBE: each tab in turn; nothing outside the card moves, the card keeps its height
@@ -167,7 +168,7 @@ async function phase() {
   await waitFor(`import('/tests/helpers/plan-v2.js').then((m) => [...m.V2_PLAN.values()].some((r) => r.levels && r.boundaryShape))`, `${device}: the window picked`);
   const r = await rec();
   assert.ok(r.boundary === 'shape' && /^loop:/.test(r.boundaryShape) && r.boundaryShape !== await partKey(), `${device}: the window is the boundary shape: ${r.boundaryShape}`);
-  assert.deepStrictEqual(await evalJs(`[document.querySelector('.cut-type-cur').textContent, document.getElementById('prepare-canvas').classList.contains('is-picking'), document.querySelector('.cut-boundary-state').textContent]`), ['Roughing', false, 'picked'], `${device}: still the part's card, picking over, picked`);
+  assert.deepStrictEqual(await evalJs(`[${CARD_TYPE_JS}, document.getElementById('prepare-canvas').classList.contains('is-picking'), document.querySelector('.cut-boundary-state').textContent]`), ['Roughing', false, 'picked'], `${device}: still the part's card, picking over, picked`);
   await shot('shape-picked.png', '#prepare-panel .cut-card');
   await shot('prepare-shape.png', '#prepare-canvas');
   const winX = await exportMinX();

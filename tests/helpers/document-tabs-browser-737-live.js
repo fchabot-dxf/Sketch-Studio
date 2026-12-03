@@ -21,6 +21,7 @@ import { launchBrowser, sendRealKey, sleep } from './cdp-browser.js';
 import { CREATE_NAMED_DESIGN } from './named-design.js';
 import { resetBufferLive } from './reset-buffer.js';
 import { installFakeDriveSession } from './fake-drive-session.js';
+import { STRIP_TAB_INTO_VIEW } from './strip-tab-view.js';
 
 /** Every stage of the apps `hosts` (in this order) in ONE mode ('desktop': a mouse at 1400 x 800, 'phone': a finger at 390 x 844), in its own browser. */
 export async function tabsBrowserPhase(only, hosts) {
@@ -36,7 +37,7 @@ export async function tabsBrowserPhase(only, hosts) {
       await send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1 }); await sleep(30);
       await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', buttons: 0, clickCount: 1 }); await sleep(250);
     };
-    const center = (sel, i = 0) => evalJs(`(() => { const e = document.querySelectorAll('${sel}')[${i}]; if (!e) return null; const r = e.getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; })()`);
+    const center = async (sel, i = 0) => { await evalJs(STRIP_TAB_INTO_VIEW(sel, i)); return evalJs(`(() => { const e = document.querySelectorAll('${sel}')[${i}]; if (!e) return null; const r = e.getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; })()`); }; // TASK 1110: a strip tab is brought clear of the phone's pinned chevron + workspace switch first (helpers/strip-tab-view.js)
     const clickEl = async (sel, i = 0) => { const c = await center(sel, i); assert(c, sel + ' #' + i + ' not found'); await click(c.x, c.y); };
     const tabCount = () => evalJs(`document.querySelectorAll('.sk-doctab').length`);
     const newTab = async (tag) => {

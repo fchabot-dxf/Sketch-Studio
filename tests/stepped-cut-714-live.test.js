@@ -14,9 +14,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { launchBrowser, sleep } from './helpers/cdp-browser.js';
 import { fileImportedOpsLive } from './fusion-op-1086.js'; // TASK 1086
-import { clickOpenLive, stepLive } from './helpers/prepare-open-live.js'; // TASK S2: an operation is opened, changed, confirmed
+import { clickOpenLive, stepLive, typeLive } from './helpers/prepare-open-live.js'; // TASK S2: an operation is opened, changed, confirmed
 import { reviewBuilt } from './helpers/review-built.js'; // TASK 880: the 3D build is waited for through lastBuild (no build line on screen)
 import { pressExportAction } from './helpers/export-actions.js'; // TASK 880: the Export actions are the header's (the drawer's on a phone)
+import { CARD_TYPE_JS } from './helpers/card-type.js'; // TASK 1105: the card's title names the type (no cut type row)
 
 const EVIDENCE_DIR = path.resolve('.evidence/714');
 fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
@@ -65,11 +66,8 @@ const openStage = async (id) => {
   await clickEl(`.sk-header-tab[data-tab="${id}"]`);
   await waitFor(`!document.getElementById('view-${id}').hidden`, `the ${id} stage`);
 };
-const menuIds = async () => {
-  await clickEl('#prepare-panel .cut-type-trigger');
-  await waitFor(`!document.querySelector('.cut-type-menu').hidden`, 'the cut type menu');
-  return evalJs(`[...document.querySelectorAll('.cut-type-opt')].map((o) => o.dataset.id)`);
-};
+// TASK 1105: the types offered = the operations toolbar's buttons (the card's type menu is gone), sorted
+const menuIds = () => evalJs(`[...document.querySelectorAll('#prepare-ribbon .sk-ribbon-group[data-section="operations"] .sk-ribbon-btn')].map((b) => b.id.replace(/^op-type-/, '')).sort()`);
 // the Review, built: its levels (the relief's distinct depths) and its info lines
 const review = async (expectLevels) => {
   await openStage('review');
@@ -111,19 +109,14 @@ try {
   await waitFor(`!document.querySelector('#prepare-panel .cut-card').hidden`, 'the cut card for the outline');
   const outlineMenu = await menuIds();
   assert.ok(!outlineMenu.some((id) => id.startsWith('stepped')), 'no stepped type on the outline (no slope): ' + outlineMenu);
-  assert.strictEqual(await evalJs(`document.querySelector('.cut-type-menu').getBoundingClientRect().width`), 134, 'a menu without a stepped type keeps its 134 px width (TASK 805: the rows are one line again, the 220 px of the laid-out hints (TASK 770) is gone; .cut-type-menu min-width 134)');
-  await clickEl('#prepare-panel .cut-type-trigger'); // close
+  // (TASK 1105: the type menu's width checks and its screenshot went with the card's type menu)
   await clickWorld(60, -40); // the pocket
   const pocketMenu = await menuIds();
-  assert.deepStrictEqual(pocketMenu, ['online', 'guide', 'interior', 'pocket', 'roughing', 'contour', 'exterior', 'stock'] /* TASK S2: the Contour in the menus */, 'the sloped pocket: Stepped pocket after Pocket');
-  await shot('prepare-stepped-menu.png', ['#prepare-panel .cut-card', '.cut-type-menu']);
-  const wide = await evalJs(`(() => { const m = document.querySelector('.cut-type-menu').getBoundingClientRect(), o = document.querySelector('.cut-type-opt[data-id="roughing"] .cut-opt-name'); return { menu: m.width, oneLine: o.getBoundingClientRect().height <= 22 }; })()`);
-  console.log('menu with Stepped pocket: ' + JSON.stringify(wide));
-  assert.ok(wide.menu >= 134 && wide.oneLine, 'the menu grows to keep "stepped pocket" on one line');
-  await clickEl('.cut-type-opt[data-id="roughing"]');
+  assert.deepStrictEqual(pocketMenu, ['contour', 'exterior', 'guide', 'interior', 'online', 'pocket', 'roughing', 'stock'], 'the sloped pocket: Roughing offered (TASK 1105: on the operations toolbar)');
+  await stepLive(s2Steps, () => typeLive(s2Steps, 'roughing')); // TASK 1105: the Pocket deleted and a Roughing made of its shape (no type change)
   await waitFor(`import('/tests/helpers/plan-v2.js').then((m) => [...m.V2_PLAN.values()].some((r) => r.cutType === 'roughing'))`, 'Stepped pocket set');
   await clickEl('.cut-tab[data-tab="passes"]'); await sleep(150); // TASK 810: the Roughing card is tabbed: the Step depth row is in Passes
-  const card = await evalJs(`({ type: document.querySelector('.cut-type-cur').textContent, step: document.querySelector('.cut-step-depth').value,
+  const card = await evalJs(`({ type: ${CARD_TYPE_JS}, step: document.querySelector('.cut-step-depth').value,
     stepShown: !('off' in document.querySelector('.cut-row[data-row="stepDepth"]').dataset), note: [...document.querySelectorAll('.cut-note div')].map((d) => d.textContent) })`);
   console.log('card: ' + JSON.stringify(card));
   assert.deepStrictEqual(card, { type: 'Roughing', step: '1', stepShown: true, note: ['Pocket 1 (8mm): 8 steps, 1 to 8 mm \u00b7 outlines 0.176 mm apart'] }, 'the card: Stepped pocket, Step depth 1, the note');
@@ -155,7 +148,7 @@ try {
   await clickWorld(60, -40);
   const x2Menu = await menuIds();
   assert.ok(x2Menu.includes('roughing') && !x2Menu.some((id) => id.startsWith('stepped')), 'x2 outline: Roughing (TASK 792: in place of Stepped outside): ' + x2Menu);
-  await clickEl('.cut-type-opt[data-id="roughing"]');
+  await stepLive(s2Steps, () => typeLive(s2Steps, 'roughing')); // TASK 1105: the outline's operation deleted and a Roughing made of its shape
   await waitFor(`import('/tests/helpers/plan-v2.js').then((m) => [...m.V2_PLAN.values()].some((r) => r.cutType === 'roughing'))`, 'Stepped outside set');
   const x2Info = await review(2);
   console.log('Review (x2 stepped outside): ' + JSON.stringify(x2Info));

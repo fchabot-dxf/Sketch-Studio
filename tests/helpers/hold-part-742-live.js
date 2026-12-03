@@ -19,6 +19,7 @@ import { resetBufferLive } from './reset-buffer.js';
 import { clickOpenLive, stepLive, previewLive } from './prepare-open-live.js'; // TASK S2: an operation is opened, changed, confirmed; TASK 817: its paths drawn on its Preview
 import { REVIEW_BUILT } from './review-built.js'; // TASK 880: the 3D build is waited for through lastBuild (no build line on screen)
 import { pressExportAction, showExportSettings } from './export-actions.js'; // TASK 880: the Export actions are the header's (the drawer's on a phone)
+import { CARD_TYPE_JS } from './card-type.js'; // TASK 1105: the card's title names the type (no cut type row)
 
 const EVIDENCE_DIR = process.env.EVIDENCE_DIR || path.resolve('.evidence/742');
 fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
@@ -169,7 +170,7 @@ export async function holdPartPhase(part) {
       await clickWorld(20, 20); // inside the plate, off the hole
       await waitFor(`window.__prepareView.selectedTargets().length === 1 && document.querySelector('.cut-card').hidden`, 'the plate selected (TASK S3: no card)');
       await clickEl('#op-type-exterior'); // TASK S3: the operations toolbar's Outside: a new Outside of the plate, open
-      await waitFor(`document.querySelector('.cut-type-cur').textContent.toLowerCase().includes('outside')`, 'Outside picked');
+      await waitFor(`${CARD_TYPE_JS}.toLowerCase().includes('outside')`, 'Outside picked');
       const unit = await evalJs(`import('/packages/core/settings-manager.js').then((m) => m.docUnit())`);
       await typeInto('.cut-depth', unit === 'in' ? '0.75' : '18');
       // Hold part row: Off active, no other hold row

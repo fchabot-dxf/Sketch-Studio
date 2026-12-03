@@ -15,6 +15,7 @@ import { touchGestures } from './helpers/touch-gestures.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 import { clickOpenLive, stepLive, previewLive, okLive, selectedLive, typeLive } from './helpers/prepare-open-live.js'; // TASK S3: a click selects (no card); the toolbar's Outside opens the new operation
 import { REVIEW_BUILT } from './helpers/review-built.js'; // TASK 880: the 3D build is waited for through lastBuild (no build line on screen)
+import { CARD_TYPE_JS } from './helpers/card-type.js'; // TASK 1105: the card's title names the type (no cut type row)
 
 const EVIDENCE_DIR = process.env.EVIDENCE_DIR || path.resolve('.evidence/840');
 fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
@@ -148,7 +149,7 @@ try {
   });
   await selectedLive(s2, 'B: a click inside the gear picks its region (TASK S3: selected, no card)');
   await typeLive(s2, 'exterior'); // TASK S3: Prepare's toolbar: a new Outside of the gear's region, open
-  await waitFor(`!document.querySelector('.cut-card').hidden && document.querySelector('.cut-type-cur').textContent.toLowerCase().includes('outside')`, 'B: Outside picked (its card open)');
+  await waitFor(`!document.querySelector('.cut-card').hidden && ${CARD_TYPE_JS}.toLowerCase().includes('outside')`, 'B: Outside picked (its card open)');
   // the depth typed (a real focus by click, select all, the text, the field's change): 1/2 in, Shaper's document being in inches
   const typeDepth = async (text) => {
     await clickEl('.cut-depth');

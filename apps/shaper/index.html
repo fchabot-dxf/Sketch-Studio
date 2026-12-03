@@ -466,13 +466,13 @@
     #prepare-dir-legend { position: absolute; left: calc(12px + var(--sk-prep-ribbon-w, 0px)); bottom: 10px; z-index: 5; /* TASK 805: under the cut card and its menus (z 6): its label takes the pointer for its tooltip */ max-width: calc(100% - 240px); color: #9aa0a6; font: 12px system-ui, sans-serif; pointer-events: none; }
     #prepare-dir-legend [data-hint] { pointer-events: auto; }
     #prepare-panel { position: absolute; top: calc(12px + var(--sk-prep-ribbon-hr, 0px)); right: 12px; width: 232px; z-index: 6; pointer-events: none; }
-    /* TASK 742: the panel ends 12 px above the view's bottom and a card taller than that scrolls its rows (the type field and the popovers stay put),
+    /* TASK 742: the panel ends 12 px above the view's bottom and a card taller than that scrolls its rows (its title, tabs and the popovers stay put),
        so every row of a long card (a stepped cut, an Outside with Tabs) stays reachable on a short screen; a card that fits is unchanged */
     #prepare-panel { bottom: 12px; display: flex; flex-direction: column; align-items: stretch; }
     #prepare-panel .cut-card { max-height: 100%; min-height: 0; }
     #prepare-panel .cut-rows { min-height: 55px; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scrollbar-width: none; } /* no scrollbar: it would narrow every row; the wheel / a finger / the focus scroll it */
-    /* TASK 1098 (BUG-751): the rows shrink and scroll only down to ONE row's room (55 px: a label and a 34 px field, the type field's height); a card too short for its
-       fixed parts (the type field, the tabs, the note, the action bar) plus that row (a phone turned, 844 x 390: 275 px under the folded Mesh card; a short window)
+    /* TASK 1098 (BUG-751): the rows shrink and scroll only down to ONE row's room (55 px: a label and a 34 px field); a card too short for its
+       fixed parts (the title, the tabs, the note, the action bar; TASK 1105: no type field any more) plus that row (a phone turned, 844 x 390: 275 px under the folded Mesh card; a short window)
        scrolls ALL under its title instead (the body: its own column, no scrollbar), the action bar pinned at the body's foot (a row scrolled to, by the focus or
        scrollIntoView, stops above it: scroll-padding 56 px = the bar's 44 px touch height and the gap). A card with room is laid out as before
        (the rows are never shorter than one row in it: every card's rows hold more). The popovers sit at their row as shown, whichever box scrolled (cut-panel.js openPop).
@@ -489,11 +489,12 @@
     #prepare-panel .stl-card[data-open="false"] { padding-bottom: 4px; }
     /* TASK 1100 (BUG-900) / TASK 1101: the open Mesh card and the open operation card in a column too short for both (a short window: 1280 x 500, or a short touch screen):
        the Mesh card gives way first, down to its header and one row (85 px: padding 4 + header 40 + gap 6 + label 21 + padding 14, plus --stl-btn-h: 115 px at 30 px mouse
-       buttons, 129 px at 44 px touch buttons), its body scrolling, so it never leaves the operation card less than that card's fixed parts and one row at mouse sizes (344 px:
-       padding 32, title 34, type field 55, tabs 28, one row 55, the note area 46, the action bar 34, five 12 px gaps) plus its own 12 px margin. A column with room for both
-       (1280 x 800: 659 px, 300 + 12 + 344 = 656) is laid out as before; below the floor for the Mesh card the operation card scrolls under its title (TASK 1098). On a phone
+       buttons, 129 px at 44 px touch buttons), its body scrolling, so it never leaves the operation card less than that card's fixed parts and one row at mouse sizes (260 px:
+       padding 32, title 17 (one line: TASK 1105, no Duplicate beside it, no type field under it), tabs 28, one row 55, the note area 46, the action bar 34, four 12 px gaps)
+       plus its own 12 px margin. A Mesh card that fits the room left is laid out as it is; at 1280 x 800 (659 px) it is taller since TASK 1108's size rows and
+       gets 659 - 12 - 260 = 387 px, its body scrolling; below the floor for the Mesh card the operation card scrolls under its title (TASK 1098). On a phone
        the two are never open together (TASK 1080: the folded card's rule below) */
-    #prepare-panel .stl-card[data-open="true"]:has(~ .cut-card:not([hidden]):not([data-open="false"])) { max-height: max(calc(85px + var(--stl-btn-h)), 100% - 12px - 344px); }
+    #prepare-panel .stl-card[data-open="true"]:has(~ .cut-card:not([hidden]):not([data-open="false"])) { max-height: max(calc(85px + var(--stl-btn-h)), 100% - 12px - 260px); }
     .stl-head-row { display: flex; align-items: center; gap: 4px; }
     .stl-head { all: unset; box-sizing: border-box; flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 8px; height: 40px; cursor: pointer; font-size: 14px; font-weight: 600; }
     .stl-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 400; color: var(--sk-prep-unit); }
@@ -518,7 +519,21 @@
     .orient-btn:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
     .orient-host { position: relative; flex: 1 1 auto; min-height: 0; touch-action: none; }
     .orient-host canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-    .stl-size { font-size: 14px; font-weight: 600; padding-left: 12px; }
+    /* TASK 1108: the Size row: its label, the unit (once for the three) and the link toggle (Keep proportions) on one line, then the three size fields, a row each (Width / Length / Height: the
+       cut card's .cut-inline box and − / + stepper, its name inside the box as the bit's diameter mark is; 4 px apart: the body's 10 px gap less 6), all at the card's
+       button height (--stl-btn-h: 44 px on touch) */
+    .stl-size-head { display: flex; align-items: center; gap: 6px; }
+    .stl-size-head .cut-field-label { flex: 0 0 auto; width: auto; margin: 0; }
+    .stl-size-head .stl-size-unit { flex: 1 1 auto; color: var(--sk-prep-unit); font-size: 11px; } /* the look of a field's unit (.cut-unit), its own class: the cut card's units stay the cut card's */
+    .stl-card .stl-link { all: unset; box-sizing: border-box; flex: 0 0 auto; width: var(--stl-btn-h); height: var(--stl-btn-h); display: flex; align-items: center; justify-content: center; border-radius: 6px; color: var(--sk-prep-unit); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+    .stl-card .stl-link[aria-pressed="true"] { color: var(--sk-prep-chip-text); background: var(--sk-prep-selected-fill); }
+    .stl-link[aria-pressed="true"] .stl-link-off, .stl-link[aria-pressed="false"] .stl-link-on { display: none; }
+    .stl-card .stl-link:focus-visible { outline: 2px solid var(--sk-prep-focus); outline-offset: -2px; }
+    .stl-card .stl-dim-row + .stl-dim-row { margin-top: -6px; }
+    .stl-card .stl-dim { height: var(--stl-btn-h); }
+    .stl-card .stl-axis { all: unset; box-sizing: border-box; flex: 0 0 auto; width: 46px; padding-left: 8px; font-size: 11px; color: var(--sk-prep-unit); text-transform: lowercase; cursor: default; -webkit-tap-highlight-color: transparent; }
+    .stl-card .stl-axis:focus-visible { outline: 2px solid var(--sk-prep-focus); outline-offset: -2px; border-radius: 4px; }
+    .stl-card .stl-dim .cut-num { padding-left: 2px; }
     /* TASK 455: the cut card, built to the owner-approved mock-up (values only): 200px card, #0A0A0B, 14px radius; 34px fields on
        #2A2B2D with 6px radius; labels 11px; values 15px/600 with a 11px lighter unit; popovers open to the LEFT with the blue
        focus border. The mock-up's font is IBM Plex Sans; the app loads no web font, so the closest system stack is used. */
@@ -527,9 +542,9 @@
     #prepare-panel .cut-card { position: relative; pointer-events: auto; box-sizing: border-box; width: 200px; background: var(--sk-prep-card-bg); border-radius: 14px; padding: 16px 14px; color: var(--sk-prep-chip-text); font: 15px 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', sans-serif; box-shadow: 0 8px 28px rgba(0,0,0,0.5); display: flex; flex-direction: column; gap: 12px; }
     .cut-card-title { display: none; }
     .cut-field-label { display: block; font-size: 11px; color: var(--sk-prep-unit); margin: 0 0 6px; padding-left: 12px; text-transform: lowercase; }
-    .cut-field, .cut-row { display: flex; flex-direction: column; }
+    .cut-row { display: flex; flex-direction: column; }
     /* the display rules above and on .cut-card beat the [hidden] attribute: an empty / unselected card and any row cut-panel.js hides must really hide */
-    .cut-field[hidden], .cut-row[hidden], #prepare-panel .cut-card[hidden] { display: none; }
+    .cut-row[hidden], #prepare-panel .cut-card[hidden] { display: none; }
     .cut-rows { display: flex; flex-direction: column; gap: 12px; margin: 0; }
     /* TASK 810: the TABS of a Roughing / Contour card (cut-panel.js CARD_TABS): names in the labels' look, the active one underlined, a dot = a changed setting in that tab;
        a row of another tab is out of the layout (data-off-tab beats the card logic's inline display) */
@@ -550,7 +565,7 @@
     .cut-row[data-row="boundary"] .cut-preset, .cut-row[data-row="boundaryTool"] .cut-preset, .cut-row[data-row="walls"] .cut-preset, .cut-row[data-row="wallSide"] .cut-preset, .cut-row[data-row="roughLayout"] .cut-preset, .cut-row[data-row="roughOrder"] .cut-preset, .cut-row[data-row="splitFiles"] .cut-preset { font-size: 12px; padding: 0 8px; white-space: nowrap; background: var(--sk-prep-field-bg); }
     .cut-row[data-row="boundary"] .cut-preset.is-active, .cut-row[data-row="boundaryTool"] .cut-preset.is-active, .cut-row[data-row="walls"] .cut-preset.is-active, .cut-row[data-row="wallSide"] .cut-preset.is-active, .cut-row[data-row="roughLayout"] .cut-preset.is-active, .cut-row[data-row="roughOrder"] .cut-preset.is-active, .cut-row[data-row="splitFiles"] .cut-preset.is-active { background: var(--sk-prep-selected-fill); }
     .cut-preset.is-disabled { color: var(--sk-prep-disabled); cursor: not-allowed; }
-    /* TASK S2: the OPEN operation's card: its header (its name and shapes; Duplicate), its Shapes (one row per shape with an X that takes it out; the list scrolls
+    /* TASK S2: the OPEN operation's card: its header (its name and shapes; TASK 1105: no Duplicate: the Operations list row's), its Shapes (one row per shape with an X that takes it out; the list scrolls
        past 5 rows) and OK / Cancel; 44 px targets on a phone */
     .cut-op-headrow { display: flex; align-items: flex-start; gap: 6px; }
     .cut-op-head { all: unset; box-sizing: border-box; flex: 1 1 auto; min-width: 0; display: flex; align-items: flex-start; gap: 6px; font-size: 13px; font-weight: 600; line-height: 1.3; }
@@ -571,14 +586,12 @@
     #view-prepare[data-fold-one="on"] #prepare-panel .stl-card[data-open="true"] { flex-shrink: 1; min-height: 0; } /* its body scrolls: TASK 1100, .stl-body */
     .cut-op-headrow[hidden], .cut-geo[hidden] { display: none; }
     .cut-geo { display: flex; flex-direction: column; }
-    .cut-op-dup { all: unset; box-sizing: border-box; height: 30px; display: flex; align-items: center; justify-content: center; padding: 0 8px; border-radius: 6px; font-size: 12px; white-space: nowrap; color: var(--sk-prep-chip-text); cursor: pointer; background: var(--sk-prep-field-bg); }
-    .cut-op-dup { flex: 0 0 auto; height: 26px; }
     .cut-geo-list { display: flex; flex-direction: column; gap: 2px; max-height: 160px; overflow-y: auto; margin-bottom: 6px; }
     .cut-geo-shape { display: flex; align-items: center; gap: 4px; min-height: 30px; padding-left: 12px; border-radius: 6px; background: var(--sk-prep-field-bg); font-size: 12px; }
     .cut-geo-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .cut-geo-x { all: unset; box-sizing: border-box; flex: 0 0 auto; width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; border-radius: 6px; color: var(--sk-prep-unit); cursor: pointer; }
-    .cut-geo-x:hover, .cut-op-dup:hover { color: var(--sk-prep-chip-text); }
-    .cut-geo-x:focus-visible, .cut-op-dup:focus-visible { outline: 2px solid var(--sk-prep-focus); outline-offset: -2px; }
+    .cut-geo-x:hover { color: var(--sk-prep-chip-text); }
+    .cut-geo-x:focus-visible { outline: 2px solid var(--sk-prep-focus); outline-offset: -2px; }
     .cut-actions { display: flex; gap: 6px; }
     .cut-actions[hidden] { display: none; }
     .cut-actions button { all: unset; box-sizing: border-box; flex: 1 1 0; height: 34px; display: flex; align-items: center; justify-content: center; border-radius: 6px; font-size: 14px; font-weight: 600; cursor: pointer; background: var(--sk-prep-field-bg); color: var(--sk-prep-chip-text); }
@@ -590,16 +603,15 @@
     .cut-preview .cut-spin { animation: sk-spin 0.8s linear infinite; transform-origin: 8px 8px; }
     .cut-actions button:focus-visible { outline: 2px solid var(--sk-prep-chip-text); outline-offset: -2px; }
     .cut-rows[hidden] { display: none; } /* TASK S2: shapes selected, no operation open: the type menu only */
-    @media (max-width: 640px), (pointer: coarse) { .cut-op-dup, .cut-geo-x, .cut-actions button { height: 44px; } .cut-geo-x { width: 44px; } .cut-geo-shape { min-height: 44px; } }
+    @media (max-width: 640px), (pointer: coarse) { .cut-geo-x, .cut-actions button { height: 44px; } .cut-geo-x { width: 44px; } .cut-geo-shape { min-height: 44px; } }
     .cut-boundary-pick[aria-pressed="true"] { color: var(--sk-prep-focus); }
     #prepare-canvas.is-picking { cursor: crosshair; }
     #prepare-canvas.is-adding { cursor: copy; } /* TASK S2: Add shapes mode (a click puts a shape in / takes it out) */
     @media (max-width: 640px), (pointer: coarse) { .cut-row[data-row="boundary"] .cut-preset, .cut-row[data-row="boundaryTool"] .cut-preset, .cut-row[data-row="walls"] .cut-preset, .cut-row[data-row="wallSide"] .cut-preset, .cut-row[data-row="roughLayout"] .cut-preset, .cut-row[data-row="roughOrder"] .cut-preset, .cut-row[data-row="splitFiles"] .cut-preset { height: 44px; } }
     @media (max-width: 640px), (pointer: coarse) { #prepare-panel .stl-card { --stl-btn-h: 44px; } }
-    .cut-type-trigger, .cut-shape-trigger, .cut-clear-trigger, .cut-bit-trigger { all: unset; box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: 10px; background: var(--sk-prep-field-bg); border-radius: 6px; height: 34px; padding: 0 10px; color: var(--sk-prep-chip-text); font-size: 15px; font-weight: 600; cursor: pointer; }
-    .cut-type-trigger.is-open, .cut-shape-trigger.is-open, .cut-clear-trigger.is-open, .cut-bit-trigger.is-open { height: 34px; box-shadow: inset 0 0 0 2px var(--sk-prep-focus); }
-    .cut-type-cur { text-transform: lowercase; }
-    .cut-type-cur, .cut-shape-cur, .cut-clear-cur, .cut-bit-cur { flex: 1; text-align: left; }
+    .cut-shape-trigger, .cut-clear-trigger, .cut-bit-trigger { all: unset; box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: 10px; background: var(--sk-prep-field-bg); border-radius: 6px; height: 34px; padding: 0 10px; color: var(--sk-prep-chip-text); font-size: 15px; font-weight: 600; cursor: pointer; }
+    .cut-shape-trigger.is-open, .cut-clear-trigger.is-open, .cut-bit-trigger.is-open { height: 34px; box-shadow: inset 0 0 0 2px var(--sk-prep-focus); }
+    .cut-shape-cur, .cut-clear-cur, .cut-bit-cur { flex: 1; text-align: left; }
     .cut-bit-cur { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* TASK 842: a long bit name stays on one line */
     /* TASK 1085 (BUG-730): under the Bit row's menu, its copy differs from the bit in My bits: the words (its tooltip: hover / long press) and Update (the line's own
        action, as the out-of-date line's Recalculate; 44 px tall on a touch screen) */
@@ -609,7 +621,7 @@
     .cut-bit-update { font: 600 12px system-ui, sans-serif; color: #fff; background: #2c65ff; border: 1px solid #4c9aff; border-radius: 6px; padding: 4px 10px; cursor: pointer; flex: 0 0 auto; }
     @media (pointer: coarse) { .cut-bit-update { min-height: 44px; padding: 0 14px; font-size: 14px; } }
     .cut-caret { flex: 0 0 auto; color: var(--sk-prep-chip-text); transition: transform 0.12s; }
-    .cut-type-trigger.is-open .cut-caret, .cut-shape-trigger.is-open .cut-caret, .cut-clear-trigger.is-open .cut-caret, .cut-bit-trigger.is-open .cut-caret { transform: rotate(180deg); }
+    .cut-shape-trigger.is-open .cut-caret, .cut-clear-trigger.is-open .cut-caret, .cut-bit-trigger.is-open .cut-caret { transform: rotate(180deg); }
     .cut-ic { width: 18px; height: 18px; flex: 0 0 auto; color: var(--sk-prep-chip-text); }
     .cut-box { display: flex; align-items: center; box-sizing: border-box; background: var(--sk-prep-field-bg); border-radius: 6px; height: 34px; overflow: hidden; }
     .cut-box:focus-within { box-shadow: inset 0 0 0 2px var(--sk-prep-focus); }
@@ -747,10 +759,10 @@
     /* TASK 757: the tab count box (− count Auto +): the count is centred between the steppers with no side padding (a count has no unit), so its longest
        text, the Auto placeholder "Auto (99)", fits the 200 px card's box beside the Auto button (it was cut to "Auto (11"); a phone's card is wider */
     .cut-count-box .cut-num { padding: 0; text-align: center; }
-    /* popovers: LEFT of the card, blue 2px border, 14px radius (cut type / offset presets / cutter shape) */
+    /* popovers: LEFT of the card, blue 2px border, 14px radius (offset presets / cutter shape / clearing / bit) */
     .cut-pop { position: absolute; right: calc(100% + 10px); box-sizing: border-box; background: var(--sk-prep-card-bg); border: 2px solid var(--sk-prep-focus); border-radius: 14px; z-index: 12; box-shadow: 0 10px 28px rgba(0,0,0,0.6); }
     .cut-pop[hidden] { display: none; }
-    .cut-type-menu, .cut-shape-pop { width: 134px; padding: 12px; display: flex; flex-direction: column; gap: 6px; }
+    .cut-shape-pop { width: 134px; padding: 12px; display: flex; flex-direction: column; gap: 6px; }
     .cut-shape-pop { width: 164px; }
     /* TASK 745: the Clearing popover: each pattern with its icon, a choice the region cannot take greyed, its reason in its tooltip (TASK 813) */
     .cut-clear-pop { width: 176px; padding: 12px; display: flex; flex-direction: column; gap: 6px; }
@@ -762,13 +774,10 @@
       .cut-clear-pop { width: 128px; padding: 8px; gap: 4px; }
       .cut-clear-pop .cut-type-opt { min-height: 40px; font-size: 13px; gap: 6px; padding: 4px 8px; }
     }
-    /* TASK 714: a stepped type's longer label ("stepped outside") stays on one line: the menu grows past its 134px only then */
-    .cut-type-menu { width: auto; min-width: 134px; }
-    .cut-type-menu .cut-type-opt { white-space: nowrap; }
     @media (max-width: 640px), (pointer: coarse) {
-      .cut-type-menu, .cut-shape-pop, .cut-clear-pop { width: min(176px, calc(100vw - 262px)); min-width: 0; padding: 8px; gap: 4px; } /* TASK 770: the phone card is 236 px: 128 px are left of it at 390 */
+      .cut-shape-pop, .cut-clear-pop { width: min(176px, calc(100vw - 262px)); min-width: 0; padding: 8px; gap: 4px; } /* TASK 770: the phone card is 236 px: 128 px are left of it at 390 */
     }
-    .cut-type-menu, .cut-shape-pop, .cut-clear-pop { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; } /* TASK 770: a menu taller than the panel scrolls (cut-panel.js keepOnScreen) */
+    .cut-shape-pop, .cut-clear-pop { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; } /* TASK 770: a menu taller than the panel scrolls (cut-panel.js keepOnScreen) */
     /* TASK 813: the card's notes (turns, leftover, warnings) are an AREA OF THEIR OWN at the foot of the card, three lines high always, scrolling inside when longer: a note
        appearing or going never moves a row. A row that does not apply to the settings stays in its place, greyed and inert (cut-panel.js place); its label's tooltip says why. */
     .cut-note { box-sizing: content-box; flex: 0 0 auto; height: 4.2em; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scrollbar-width: thin; font-size: 11px; line-height: 1.4; color: var(--sk-prep-unit); padding: 0 12px; }

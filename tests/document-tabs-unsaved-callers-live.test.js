@@ -12,6 +12,7 @@ import { touchGestures } from './helpers/touch-gestures.js';
 import { installFakeDriveSession } from './helpers/fake-drive-session.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 import { CREATE_NAMED_DESIGN } from './helpers/named-design.js';
+import { STRIP_TAB_INTO_VIEW } from './helpers/strip-tab-view.js';
 
 await (async () => {
   const cdp = await launchBrowser({ tag: '681u', width: 1400, height: 800 });
@@ -28,7 +29,8 @@ await (async () => {
     for (const mode of ['desktop', 'phone']) {
       const phone = mode === 'phone';
       const center = async (sel, i = 0) => {
-        await evalJs(`(() => { const e = document.querySelectorAll('${sel}')[${i}]; if (e) e.scrollIntoView({ block: 'nearest', inline: 'nearest' }); })()`); await sleep(80);
+        await evalJs(`(() => { const e = document.querySelectorAll('${sel}')[${i}]; if (e) e.scrollIntoView({ block: 'nearest', inline: 'nearest' }); })()`);
+        await evalJs(STRIP_TAB_INTO_VIEW(sel, i)); await sleep(80); // TASK 1110: a strip tab clear of the phone's pinned chevron + workspace switch (scrollIntoView puts it under them)
         const c = await evalJs(`(() => { const e = document.querySelectorAll('${sel}')[${i}]; if (!e) return null; const r = e.getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; })()`);
         assert(c, mode + ': ' + sel + ' exists'); return c;
       };

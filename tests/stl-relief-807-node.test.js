@@ -33,6 +33,7 @@ import { shaperSvgOf } from '../apps/shaper/src/export-payload.js';
 import { describeOperations } from '../apps/shaper/src/operations.js';
 import { V2_PLAN, storedRecords } from './helpers/plan-v2.js'; // TASK S1: the test's v2 document of the plan, loaded through applyShaperDoc
 import { clickOpen } from './helpers/prepare-open.js'; // TASK S2: an operation is opened to edit it
+import { cardTypeOf } from './helpers/card-type.js'; // TASK 1105: the card's title names the type (no cut type row)
 
 let checks = 0;
 const eq = (a, b, m) => { assert.deepStrictEqual(a, b, m); checks++; };
@@ -203,7 +204,7 @@ const plan = () => [...V2_PLAN.values()].map((r) => `${r.cutType}@${r.cutDepth}`
       eq(getStock().thickness, 19, 'the stock = the height');
       eq([...app.document.querySelectorAll('.stl-card .cut-field-label')].map((b) => b.textContent), ['Up', 'Units', 'Size'], 'the STL card: Up, Units, Size (no Import as)');
       h.clickAt(1, -1);
-      eq(h.q('.cut-type-cur').textContent, 'Roughing', 'its card: Roughing');
+      eq(cardTypeOf(app.document), 'Roughing', 'its card: Roughing');
       eq(h.q('.cut-layout-modes .is-active').textContent, 'Terraces', 'Layout: Terraces');
       const ops = describeOperations(app.state, planEntries());
       eq(ops.length, 1, 'the Operations list: one operation');

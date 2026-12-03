@@ -7,7 +7,7 @@ import path from 'node:path';
 import { launchBrowser, sleep } from './helpers/cdp-browser.js';
 import { fileImportedOpsLive } from './fusion-op-1086.js'; // TASK 1086
 import { touchGestures } from './helpers/touch-gestures.js';
-import { clickOpenLive, stepLive } from './helpers/prepare-open-live.js'; // TASK S2: an operation is opened, changed, confirmed
+import { clickOpenLive, stepLive, typeLive } from './helpers/prepare-open-live.js'; // TASK S2: an operation is opened, changed, confirmed
 import { pressExportAction } from './helpers/export-actions.js'; // TASK 880: the Export actions are the header's (the drawer's on a phone)
 
 const BEFORE = process.env.TASK720_BEFORE === '1';
@@ -89,7 +89,7 @@ const lightness = (f) => parseFloat(/hsl\(0, 0%, ([\d.]+)%\)/.exec(f)[1]);
 const looks = () => evalJs(`import('/apps/shaper/src/export-preview.js').then((m) => m.previewItems(document.querySelector('#review-2d-canvas .rv2d-doc')).map((i) => ({ type: i.cutType, depth: parseFloat(i.depth), fill: i.el.getAttribute('fill'), stroke: i.el.getAttribute('stroke') })))`);
 const dl = async () => { await evalJs(`document.getElementById('btn-generate-svg').scrollIntoView({ block: 'nearest' })`); await sleep(100); return download(); };
 const setPlan = async (cutType) => {
-  await clickEl('#prepare-panel .cut-type-trigger'); await clickEl(`.cut-type-opt[data-id="${cutType}"]`);
+  await stepLive(s2Steps, () => typeLive(s2Steps, cutType)); // TASK 1105: no type change: the operation deleted and one of the type made of its shape
   await waitFor(`import('/tests/helpers/plan-v2.js').then((m) => [...m.V2_PLAN.values()].some((r) => r.cutType === '${cutType}'))`, cutType + ' set');
   if (cutType === 'roughing') { await clickEl('.cut-tab[data-tab="passes"]'); await sleep(150); } // TASK 810: the Roughing card is tabbed: its stepping rows are in Passes
 };

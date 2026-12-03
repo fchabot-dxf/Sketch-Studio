@@ -28,6 +28,7 @@ import { importFusionSelection } from '../apps/shaper/src/fusion-import.js';
 import { fileImportedOps } from './fusion-op-1086.js'; // TASK 1086: a Fusion selection comes in with no operation
 import { V2_PLAN } from './helpers/plan-v2.js'; // TASK S1: the test's v2 document of the plan, loaded through applyShaperDoc
 import { reorderOps, storeOps } from '../apps/shaper/src/operations-store.js';
+import { cardTypeOf } from './helpers/card-type.js'; // TASK 1105: the card's title names the type (no cut type row)
 const storedIds = () => storeOps().map((o) => o.id); // TASK S1: the list order IS the stored operations' order
 
 let checks = 0;
@@ -223,7 +224,7 @@ V2_PLAN.clear(); V2_PLAN.setOrder([]);
       ok(rowOf(/^Inside/).classList.contains('is-picked'), 'its row is marked');
       eq(app.document.querySelector('#prepare-panel .cut-card').hidden, true, 'TASK S2 / S3: a tap only selects: no card (the Edit button of the row opens the operation)');
       app.press(rowOf(/^Inside/).querySelector('.ops-edit'));
-      eq(app.document.querySelector('.cut-type-cur').textContent, 'Inside', 'its Edit opens the operation: its card');
+      eq(cardTypeOf(app.document), 'Inside', 'its Edit opens the operation: its card');
       app.prepare.cancel();
       // ArrowDown on the first row's grip (TASK 745: no arrow buttons; the focused grip moves its row): ONE undo step; Ctrl+Z / Ctrl+Y
       const gripKey = (grip, key) => { grip.focus(); grip.dispatchEvent(new app.window.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })); };

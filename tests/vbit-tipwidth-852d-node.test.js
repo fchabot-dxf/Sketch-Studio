@@ -21,6 +21,7 @@ import { describeOperations, toolOf } from '../apps/shaper/src/operations.js';
 import { shaperSvgOf } from '../apps/shaper/src/export-payload.js';
 import { captureShaperDoc, applyShaperDoc } from '../apps/shaper/src/shaper-doc.js';
 import { V2_PLAN } from './helpers/plan-v2.js';
+import { remakeAs } from './helpers/prepare-open.js'; // TASK 1105
 
 let checks = 0;
 const eq = (a, b, m) => { assert.deepEqual(a, b, m); checks++; };
@@ -264,10 +265,10 @@ try {
   eq(shaperSvgOf(st, [emEntry]), emRaw, 'End mill pocket export is byte-identical');
 
   // Raster 40x30 V-bit pocket pass count (~140)
-  const opB = storeOps().find((o) => o.type === 'exterior');
-  app.prepare.edit(opB.id);
-  pressEl('.cut-type-trigger');
-  pressEl('.cut-type-opt[data-id="pocket"]');
+  // TASK 1105: the Outside's shape as a Pocket = the Outside deleted and a Pocket made of its shape (the card has no type menu: tests/helpers/prepare-open.js remakeAs)
+  app.prepare.edit(storeOps().find((o) => o.type === 'exterior').id);
+  remakeAs(app, 'pocket');
+  const opB = { id: app.prepare.openId() };
   pressEl('.cut-bit-trigger');
   pressEl('.cut-bit-opt[data-bit="em-quarter"]');
   pressEl('.cut-clear-trigger');

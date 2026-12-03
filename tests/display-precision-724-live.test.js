@@ -12,7 +12,7 @@ import path from 'node:path';
 import { launchBrowser, sleep } from './helpers/cdp-browser.js';
 import { fileImportedOpsLive } from './fusion-op-1086.js'; // TASK 1086
 import { resetBufferLive } from './helpers/reset-buffer.js';
-import { clickOpenLive, stepLive } from './helpers/prepare-open-live.js'; // TASK S2: an operation is opened, changed, confirmed
+import { clickOpenLive, stepLive, typeLive } from './helpers/prepare-open-live.js'; // TASK S2: an operation is opened, changed, confirmed
 
 const EVIDENCE_DIR = path.resolve('.evidence/724');
 fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
@@ -85,8 +85,7 @@ try {
   await waitFor(`!document.getElementById('view-prepare').hidden`, 'the prepare stage');
   await clickWorld(60, -40); // the pocket
   await waitFor(`!document.querySelector('#prepare-panel .cut-card').hidden`, 'the cut card');
-  await clickEl('#prepare-panel .cut-type-trigger');
-  await clickEl('.cut-type-opt[data-id="roughing"]');
+  await stepLive(s2Steps, () => typeLive(s2Steps, 'roughing')); // TASK 1105: no type change: the operation deleted and a Roughing made of its shape
   const card = () => evalJs(`({ step: document.querySelector('.cut-step-depth').value, depth: document.querySelector('.cut-depth').value || document.querySelector('.cut-depth').placeholder.slice('From model ('.length, -1), /* TASK S2: a Roughing's Depth From model: its placeholder 'From model (8)' */ note: [...document.querySelectorAll('.cut-note div')].map((d) => d.textContent) })`);
 
   // 1. Defaults: Length 3, Angle 1, Show trailing zeros OFF

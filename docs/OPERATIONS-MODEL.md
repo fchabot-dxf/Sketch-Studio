@@ -348,7 +348,8 @@ checkbox and reorder feature" of Design's sections. The palette strip in the Ope
 - **The Stock** keeps the one-Stock move (the last closed shape picked); with nothing selected an EMPTY Stock replaces the Stock (as a type change to the Stock).
 - **No card for a selection** (owner: "dont understand why there a window with cut type when i select a path"): a shape click, a row tap (desktop and phone), a
   Ctrl-click on a row show NO card; the selected shapes are highlighted and their operations' rows lit (S2). The selection-only "type menu" card of S2 is gone;
-  the card's type menu only changes the type of the OPEN operation.
+  the card's type menu only changes the type of the OPEN operation. *(TASK 1105, owner 2026-12-03: "I dont need to change a cut type after its created ...
+  id rather delete it and make a new one": the card has NO type menu and NO Duplicate; an operation's type is set once, by the toolbar's button; its title names it.)*
 - (The drag of a button onto a shape and the greyed buttons of earlier drafts are not built: the owner's rulings above replace them.)
 
 ### 4.3 The cards
@@ -536,7 +537,7 @@ sections carry a pointer here). Code: `apps/shaper/src/prepare-stage.js` (the ed
   selected row alone shows its actions beside its text, in this order: **Edit, Duplicate, X** (turns 2719-2720; 44 px on a
   phone; the row's text is one line each, its full words in its tooltip, so the actions appearing never change its height).
   A double-click on a row opens it too. The quick flow and Duplicate also open the operation they make.
-- **The OPEN operation** = its card: a header "Pocket 2 · 3 shapes" with **Duplicate**, its **Shapes** (one row per shape,
+- **The OPEN operation** = its card: a header "Pocket 2 · 3 shapes" (TASK 1105: no Duplicate beside it, no type row under it: the tabs follow), its **Shapes** (one row per shape,
   its words "Shape 40 × 40 mm", with an X that takes it out; a row under the pointer shows its shape on the canvas), its
   rows (810's tabs, 813's layout), the note area, **OK** and **Cancel**. While it is open, a click on a shape puts it in, or
   takes it out when it is in it; a press on empty canvas pans. Every change PREVIEWS live (Prepare, the 3D Review, the file).
@@ -564,7 +565,7 @@ of the card's note area (813's fixed area), e.g. "This open line can't be a Pock
 rule is ONE function, `cut-plan.js typeRefusal(type, keys)` (the type's declared `targetKind`: a 'path' type on any shape,
 every other type on a closed one; the Stock one shape). What happens: a shape clicked into an open operation is NOT added;
 a quick-flow pick none of whose shapes fits creates NOTHING; one where some fit creates the operation with those and the
-line names the ones left out; a type change of the open operation that one of its shapes cannot take changes nothing; a
+line names the ones left out; (TASK 1105: no type change of an operation any more); a
 boundary Pick on an open line is refused with its line.
 
 ### 9.3 The Contour is a plain operation (turns 2709-2713)

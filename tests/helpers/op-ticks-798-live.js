@@ -19,6 +19,7 @@ import { launchBrowser, sleep } from './cdp-browser.js';
 import { touchGestures } from './touch-gestures.js';
 import { resetBufferLive } from './reset-buffer.js';
 import { pressExportAction } from './export-actions.js'; // TASK 880: the Export actions are the header's (the drawer's on a phone)
+import { CARD_TYPE_JS } from './card-type.js'; // TASK 1105: the card's title names the type (no cut type row)
 
 const EVIDENCE_DIR = process.env.EVIDENCE_DIR || path.resolve('.evidence/798');
 fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
@@ -152,7 +153,7 @@ export async function opTicksPhase(part) {
       // its row tap still opens its card; Prepare draws no tool path for it
       await clickEl(`#prepare-ops .ops-row[data-id="${ext}"] .ops-pick`);
       await clickEl(`#prepare-ops .ops-row[data-id="${ext}"] .ops-edit`); // TASK S2 (docs/OPERATIONS-MODEL.md 9.1): a tap selects; the row's Edit opens its card
-      const picked = await evalJs(`({ sel: [...window.__prepareView.selection.keys()], card: document.querySelector('.cut-type-cur') && document.querySelector('.cut-type-cur').textContent, paths: document.querySelectorAll('#prepare-toolpath-group path, #prepare-toolpath-group polyline').length, band: document.getElementById('prepare-cut-group').innerHTML.length })`);
+      const picked = await evalJs(`({ sel: [...window.__prepareView.selection.keys()], card: ${CARD_TYPE_JS}, paths: document.querySelectorAll('#prepare-toolpath-group path, #prepare-toolpath-group polyline').length, band: document.getElementById('prepare-cut-group').innerHTML.length })`);
       console.log(label + ' unticked picked: ' + JSON.stringify(picked));
       assert.deepStrictEqual(picked, { sel: [K.part], card: 'Outside', paths: 0, band: 0 }, label + ': the unticked Outside: its card opens (Outside), no band and no tool path drawn');
       await shot(`${D}-prepare-unticked-picked.png`);

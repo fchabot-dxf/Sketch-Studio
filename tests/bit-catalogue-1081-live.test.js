@@ -12,6 +12,7 @@ import { launchBrowser, sleep } from './helpers/cdp-browser.js';
 import { touchGestures } from './helpers/touch-gestures.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 import { okLive } from './helpers/prepare-open-live.js';
+import { CARD_TYPE_JS } from './helpers/card-type.js'; // TASK 1105: the card's title names the type (no cut type row)
 
 const EVIDENCE_DIR = path.resolve('.evidence/1081');
 fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
@@ -98,7 +99,7 @@ try {
     await openMode('prepare');
     await clickWorld(0, 20);
     await pressType('contour');
-    await waitFor(`document.querySelector('.cut-type-cur').textContent === 'Contour' && !document.querySelector('#prepare-panel .cut-actions').hidden`, D + ': the new Contour operation, open', 60000);
+    await waitFor(`${CARD_TYPE_JS} === 'Contour' && !document.querySelector('#prepare-panel .cut-actions').hidden`, D + ': the new Contour operation, open', 60000);
     if (await evalJs(`!!document.querySelector('.cut-tab[data-tab="tool"]') && !document.querySelector('.cut-tabs').hidden`)) await clickEl('.cut-tab[data-tab="tool"]');
     assert.strictEqual(await evalJs(`document.querySelector('.cut-bit-cur').textContent`), 'Custom', D + ': a new Contour: Custom');
     // the Bit menu -> Edit my bits… -> Add from catalogue

@@ -5,7 +5,7 @@
 //   - at rest no tooltip, and no hint text or (i) is laid out in the card, the Operations list, the STL card or the Export cards;
 //   - desktop: a mouse resting on a label / a menu choice shows its hint NEAR THE POINTER (not under it, on screen, a fixed pointer-events-none overlay) after the delay, gone on
 //     leave, on a press, on Esc; a keyboard Tab onto a label shows it beside the control (aria-describedby); phone: a long press shows it above the finger, a tap elsewhere
-//     hides it, the long press on a menu row does not pick it;
+//     hides it;
 //   - THE OWNER'S GRIPE: the bounding box of every card row, menu option, Operations row and Export card is IDENTICAL (0 px) before and while a tooltip shows;
 //   - the menus are compact: every choice is ONE line (its name), the menu's height is the same with and without a tooltip;
 //   - a hint that depends on the card (Finish allowance follows Loop) is evaluated when the tooltip opens;
@@ -17,6 +17,7 @@ import { setupPockets } from './pocket-live.js';
 import { probe, tipProblems } from './tooltip-live.js';
 import { showExportSettings } from './export-actions.js'; // TASK 880: the Export settings are the footer's
 import { fileImportedOpsLive } from '../fusion-op-1086.js'; // TASK 1086
+import { CARD_TYPE_JS } from './card-type.js'; // TASK 1105: the card's title names the type (no cut type row)
 
 const fixture = (name) => fs.readFileSync(new URL(`../fixtures/sa7-slope/${name}.json`, import.meta.url), 'utf8');
 const HINT = {
@@ -25,7 +26,7 @@ const HINT = {
   finishOn: 'Left on the walls by the clearing passes; the loop’s turn along the wall takes it off for a clean edge. 0 = none.',
 };
 
-// TASK 831: part = 'all' (default: desktop and Fusion run it whole) or one of 'depth' | 'rows' | 'menus' | 'menus2' | 'export' (the phone runs the five in five files, each under the gate's time limit); every part sets the page up itself
+// TASK 831: part = 'all' (default: desktop and Fusion run it whole) or one of 'depth' | 'rows' | 'menus2' | 'export' (TASK 1105: 'menus', the card's type menu, is gone) (the phone runs them in four files, each under the gate's time limit); every part sets the page up itself
 export async function hintsPhase(t, { fusion = false, part = 'all' } = {}) {
   const on = (p) => part === 'all' || part === p;
   const { phone, evalJs, waitFor, send, shot, clickEl, openMode, setUnit, clickWorld } = t;
@@ -37,7 +38,7 @@ export async function hintsPhase(t, { fusion = false, part = 'all' } = {}) {
     await fileImportedOpsLive(evalJs); // TASK 1086: a Fusion selection comes in with no operation: the ones the import filed before (tests/fusion-op-1086.js)
     await waitFor(`/Body1: 2 regions/.test(document.getElementById('prepare-notice').textContent)`, 'Fusion: the drafted pocket imported');
     await clickWorld(60, -40);
-    await waitFor(`!document.querySelector('#prepare-panel .cut-card').hidden && document.querySelector('.cut-type-cur').textContent === 'Pocket'`, 'Fusion: the imported pocket\'s card');
+    await waitFor(`!document.querySelector('#prepare-panel .cut-card').hidden && ${CARD_TYPE_JS} === 'Pocket'`, 'Fusion: the imported pocket\'s card');
   } else await setupPockets(t, D);
   const tp = probe(t);
   const label = (row) => `#prepare-panel .cut-row[data-${row === 'cutDepth' || row === 'toolDia' || row === 'cutOffset' ? 'param' : 'row'}="${row}"] [data-hint]`;
@@ -91,7 +92,7 @@ export async function hintsPhase(t, { fusion = false, part = 'all' } = {}) {
     assert.strictEqual(await tp.tip(), null, D + ': Esc hides it');
     await tp.leave();
     // TASK S2: the open operation's shape list (its X buttons) comes before the Depth row: the Tab starts from the last of them
-    await evalJs(`(document.querySelectorAll('#prepare-panel .cut-geo-x').length ? [...document.querySelectorAll('#prepare-panel .cut-geo-x')].pop() : document.querySelector('#prepare-panel .cut-type-trigger')).focus()`);
+    await evalJs(`[...document.querySelectorAll('#prepare-panel .cut-geo-x')].pop().focus()`); // (TASK 1105: no type row above them any more)
     await key('Tab', 'Tab', 9);
     assert.ok(await evalJs(`document.activeElement === document.querySelector('${label('cutDepth')}')`), D + ': Tab lands on the Depth label');
     const kb = await tp.tip();
@@ -124,8 +125,8 @@ export async function hintsPhase(t, { fusion = false, part = 'all' } = {}) {
   await t.setLoop(false);
   }
 
-  if (on('menus') || on('menus2')) {
-  if (part === 'menus' || part === 'menus2') await t.pickClearing('linked'); // the state the rows part leaves
+  if (on('menus2')) {
+  if (part === 'menus2') await t.pickClearing('linked'); // the state the rows part leaves
   // the menus: compact (one line per choice), the choice's name only, a tooltip per choice, the layout unmoved
   const menu = async (trigSel, popSel, optSel, name, param) => {
     await clickEl(trigSel);
@@ -145,27 +146,14 @@ export async function hintsPhase(t, { fusion = false, part = 'all' } = {}) {
     await shot(`${D}-menu-${param}.png`, [popSel, '#prepare-panel .cut-card'], 2);
     return m;
   };
-  let types;
-  if (on('menus')) {
-  types = await menu('#prepare-panel .cut-type-trigger', '.cut-type-menu', '.cut-type-opt', 'cut type menu', 'cutType');
-  if (fusion) assert.ok(types.rows.some((r) => r.id === 'cutType:roughing'), D + ': the drafted pocket offers Roughing');
-  // a long press on a menu row shows its tooltip and does not pick it (the menu stays open, the cut type is unchanged)
-  if (phone) {
-    const cur = await evalJs(`document.querySelector('.cut-type-cur').textContent`);
-    const last = types.rows[types.rows.length - 1].id;
-    await tp.show(`.cut-type-menu .cut-type-opt[data-hint="${last}"]`);
-    assert.ok(await tp.tip(), D + ': long press on a menu row shows its tooltip');
-    await tp.leave();
-    assert.strictEqual(await evalJs(`document.querySelector('.cut-type-cur').textContent`), cur, D + ': the long press did not pick the row (the cut type is unchanged)');
-  }
-  await clickEl('#prepare-panel .cut-type-trigger');
-  }
+  // (TASK 1105: part 'menus' checked the card's CUT TYPE menu: compact rows, a tooltip per type, a long press on a row on the phone not picking it; it went with
+  // the menu (owner: a type is chosen once, by the operations toolbar's button), and its three files with it)
   if (on('menus2')) {
   await menu('#prepare-panel .cut-clear-trigger', '.cut-clear-pop', '.cut-clear-opt', 'clearing menu', 'clearing');
   await clickEl('#prepare-panel .cut-clear-trigger');
   await menu('#prepare-panel .cut-shape-trigger', '.cut-shape-pop', '.cut-type-opt', 'cutter shape menu', 'cutterShape');
   await clickEl('#prepare-panel .cut-shape-trigger');
-  if (part !== 'menus') await noLaidOut('after the menus');
+  await noLaidOut('after the menus');
   }
   }
 

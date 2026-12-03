@@ -20,6 +20,7 @@ import { storeOps, listOrder, reorderOps, membersOf } from '../apps/shaper/src/o
 import { captureShaperDoc, applyShaperDoc } from '../apps/shaper/src/shaper-doc.js';
 import { shaperSvgOf } from '../apps/shaper/src/export-payload.js';
 import { V2_PLAN } from './helpers/plan-v2.js';
+import { remakeAs } from './helpers/prepare-open.js'; // TASK 1105
 
 let checks = 0;
 const eq = (a, b, m) => { assert.deepEqual(a, b, m); checks++; };
@@ -42,7 +43,9 @@ const rows = (st) => describeOperations(st).map((o) => `${o.rowText} | ${o.regio
 // TASK S2: the page's own steps: shapes picked + a type = a NEW operation, open; the fields set in it; OK. editOp: the operation of a shape opened, changed, OK.
 const flows = (app, K) => {
   const pv = () => app.prepare.view();
-  const fields = (o) => { for (const [f, v] of Object.entries(o)) if (f === 'cutType') { if (app.prepare.openId()) app.prepare.pickType(v); else app.prepare.addOperation(v); } else pv().setOpField(f, v); }; // TASK S3: no operation open: the operations toolbar's button
+  // TASK S3: a type = the operations toolbar's button; TASK 1105: an operation open (no type change any more): it is deleted and a new one of the type made of its shapes
+  // (tests/helpers/prepare-open.js remakeAs: Cancel, its list row's X, its shapes selected again, the button)
+  const fields = (o) => { for (const [f, v] of Object.entries(o)) if (f === 'cutType') { if (app.prepare.openId()) remakeAs(app, v); else app.prepare.addOperation(v); } else pv().setOpField(f, v); };
   return {
     make: (keys, o) => { app.prepare.ok(); pv().setSelection(keys.map((k) => target(K[k]))); fields(o); app.prepare.ok(); },
     editOp: (k, o) => { app.prepare.ok(); app.prepare.edit(membersOf(K[k])[0].op.id); fields(o); app.prepare.ok(); },
@@ -117,26 +120,28 @@ try {
     const K = drawSquares(st);
     app3.modes.showMode('prepare');
     const { make, editOp } = flows(app3, K);
-    const edit = (k, o) => (membersOf(K[k]).length ? editOp(k, o) : make([k], o)); // TASK S2: a shape's operation edited (a type change: its type), or a new one made
+    const edit = (k, o) => (membersOf(K[k]).length ? editOp(k, o) : make([k], o)); // TASK S2: a shape's operation edited (TASK 1105: a new type = it is deleted and one of the type made, its bit and depth entered again), or a new one made
     const labels = () => describeOperations(st).map((o) => o.label.split(' (')[0]);
     edit('A', { cutType: 'pocket', toolDia: 6.35, cutDepth: 3 }); edit('B', { cutType: 'pocket', toolDia: 6.35, cutDepth: 6 }); edit('C', { cutType: 'interior', toolDia: 3.175, cutDepth: 6 });
     eq([listOrder(), labels()], ['default', ['¼″ end mill · Pocket · 3 mm', '¼″ end mill · Pocket · 6 mm', '⅛″ end mill · Inside · 6 mm']], '5: the default order (no reorder yet)');
     const v3before = JSON.parse(JSON.stringify(captureShaperDoc()));
     eq(v3before.listOrder, 'default', '5: saved with listOrder default');
-    edit('B', { cutType: 'exterior' });
+    edit('B', { cutType: 'exterior', toolDia: 6.35, cutDepth: 6 });
     eq(labels(), ['⅛″ end mill · Inside · 6 mm', '¼″ end mill · Pocket · 3 mm', '¼″ end mill · Outside · 6 mm'], '5 (default): the 6 mm pocket made an Outside: the list is re-sorted as before S1 (the ⅛ in Inside first, the part-freeing Outside last)');
     // the same in 'stored' mode: the user reordered first (the list's own reorder: the same three rows, the ⅛ in Inside moved up)
-    edit('B', { cutType: 'pocket' });
+    edit('B', { cutType: 'pocket', toolDia: 6.35, cutDepth: 6 });
     eq(labels(), ['¼″ end mill · Pocket · 3 mm', '¼″ end mill · Pocket · 6 mm', '⅛″ end mill · Inside · 6 mm'], '5: back to the pocket: the default order again');
     const ids = storeOps().map((o) => o.id);
     reorderOps([ids[2], ids[0], ids[1]]);
     eq([listOrder(), labels()], ['stored', ['⅛″ end mill · Inside · 6 mm', '¼″ end mill · Pocket · 3 mm', '¼″ end mill · Pocket · 6 mm']], '5: the user reordered: the order is stored');
-    edit('B', { cutType: 'exterior' });
-    eq(labels(), ['⅛″ end mill · Inside · 6 mm', '¼″ end mill · Pocket · 3 mm', '¼″ end mill · Outside · 6 mm'], '5 (stored): the new Outside joins its tool\'s run, after its pocket (the 743 slot rule); nothing else moves');
+    edit('B', { cutType: 'exterior', toolDia: 6.35, cutDepth: 6 });
+    // (TASK 1105: the check that a TYPE CHANGE in a stored list joins its tool's run went with the type change: the Outside is a new operation now, placed by the
+    // rule once, when it is made, with its default bit: tests/op-list-743-node.test.js covers that placement)
+    const storedLabels = labels();
     const v3 = JSON.parse(JSON.stringify(captureShaperDoc()));
     eq(v3.listOrder, 'stored', '5: saved with listOrder stored');
     applyShaperDoc(v3, st);
-    eq([listOrder(), labels()], ['stored', ['⅛″ end mill · Inside · 6 mm', '¼″ end mill · Pocket · 3 mm', '¼″ end mill · Outside · 6 mm']], '5: reloaded: the stored order and the flag');
+    eq([listOrder(), labels()], ['stored', storedLabels], '5: reloaded: the stored order and the flag');
     applyShaperDoc(v3before, st);
     eq(listOrder(), 'default', '5: the earlier document: default again');
     // a version 2 document: stored only when its opOrder was not empty

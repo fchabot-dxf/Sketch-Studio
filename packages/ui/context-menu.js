@@ -44,8 +44,11 @@ const isCoarsePointer = () => typeof window !== 'undefined' && typeof window.mat
  * Closes on Escape, an outside click, a selection, or a scroll / zoom. Arrows move, Enter selects.
  * touch (a finger opened it: the long-press, or any coarse-pointer device): rows are >= 44 px tall and the menu opens BESIDE the point
  * (right of it, else left, else below / above it) instead of with its corner on it, so the finger does not cover the menu or the pressed item.
+ * anchor (TASK 1110: an element the menu belongs to, e.g. the phone strip's workspace switch, app-sidebar.js): the menu DROPS DOWN from it (its left edge
+ * under the element's, above the element when there is no room below) instead of opening at x / y; a press on the anchor is not an outside press (the
+ * anchor's own click closes or reopens it).
  */
-export function showContextMenu({ x, y, items, returnFocusTo = null, touch = false }) {
+export function showContextMenu({ x, y, items, returnFocusTo = null, touch = false, anchor = null }) {
   closeContextMenu();
   injectStyles();
   const el = document.createElement('div');
@@ -129,7 +132,7 @@ export function showContextMenu({ x, y, items, returnFocusTo = null, touch = fal
     else return;
     e.preventDefault(); e.stopPropagation();
   };
-  const onOutside = (e) => { if (!el.contains(e.target) && !(sub && sub.el.contains(e.target))) close(); };
+  const onOutside = (e) => { if (!el.contains(e.target) && !(sub && sub.el.contains(e.target)) && !(anchor && anchor.contains(e.target))) close(); };
   const onPanZoom = () => close();
   function close() {
     if (current && current.el === el) current = null;
@@ -147,7 +150,10 @@ export function showContextMenu({ x, y, items, returnFocusTo = null, touch = fal
   document.body.appendChild(el);
   const w = el.offsetWidth, h = el.offsetHeight;
   let left = x, top = y;
-  if (fingers) {
+  if (anchor) { // TASK 1110: a dropdown under its anchor
+    const a = anchor.getBoundingClientRect();
+    left = a.left; top = a.bottom + h + 4 <= window.innerHeight ? a.bottom : a.top - h;
+  } else if (fingers) {
     // beside the finger, never under it: right of it, else left of it, else (a phone: the finger is mid-screen) above or below it
     if (x + TOUCH_GAP + w + 4 <= window.innerWidth) { left = x + TOUCH_GAP; top = y - h / 2; }
     else if (x - TOUCH_GAP - w >= 0) { left = x - TOUCH_GAP - w; top = y - h / 2; }

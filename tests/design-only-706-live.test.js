@@ -15,6 +15,7 @@ import path from 'node:path';
 import { launchBrowser, sleep } from './helpers/cdp-browser.js';
 import { touchGestures } from './helpers/touch-gestures.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
+import { CARD_TYPE_JS } from './helpers/card-type.js'; // TASK 1105: the card's title names the type (no cut type row)
 
 const RECT = '<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="60mm" viewBox="0 0 100 60"><rect x="10" y="10" width="40" height="30" fill="none" stroke="#000"/></svg>';
 const GROUPED = '<svg xmlns="http://www.w3.org/2000/svg" xmlns:shaper="http://www.shapertools.com/namespaces/shaper" width="200mm" height="80mm" viewBox="0 0 200 80">' +
@@ -146,7 +147,7 @@ await (async () => {
       const cards = await evalJs(`import('/apps/shaper/src/operations-store.js').then((S) => { const v = window.__prepareView; const out = []; for (const l of v.loops) {
         const m = S.membersOf('loop:' + l.id)[0]; if (!m) { out.push(null); continue; }
         document.querySelector('#prepare-ops .ops-row[data-id="' + m.op.id + '"] .ops-pick').click(); document.querySelector('#prepare-ops .ops-row[data-id="' + m.op.id + '"] .ops-edit').click();
-        out.push({ type: document.querySelector('.cut-type-cur').textContent, depth: document.querySelector('.cut-depth').value, bit: document.querySelector('.cut-bit').value });
+        out.push({ type: ${CARD_TYPE_JS}, depth: document.querySelector('.cut-depth').value, bit: document.querySelector('.cut-bit').value });
         document.querySelector('#prepare-panel .cut-ok').click(); } return out; })`);
       console.log('B Prepare cut cards ' + JSON.stringify(cards));
       await shot('B-shaper-prepare-cut-card.png', { x: 0, y: 0, width: 1280, height: 600 });

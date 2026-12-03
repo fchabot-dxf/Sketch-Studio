@@ -24,7 +24,9 @@ import { fileImportedOps } from './fusion-op-1086.js'; // TASK 1086: a Fusion se
 import { exportEncoding, CUT_TYPES } from '../apps/shaper/src/shaper.js';
 import { typeRefusal } from '../apps/shaper/src/cut-plan.js'; // TASK S2: the one compatibility rule
 import { V2_PLAN, storedRecords } from './helpers/plan-v2.js'; // TASK S1: the test's v2 document of the plan, loaded through applyShaperDoc
-import { clickOpen, editStep } from './helpers/prepare-open.js'; // TASK S2: an operation is opened to edit it
+import { clickOpen, editStep, remakeAs } from './helpers/prepare-open.js'; // TASK S2: an operation is opened to edit it
+import { cardTypeOf } from './helpers/card-type.js'; // TASK 1105: the card's title names the type (no cut type row)
+import { storeOps } from '../apps/shaper/src/operations-store.js'; // TASK 1105
 
 let checks = 0;
 const eq = (a, b, m) => { assert.deepStrictEqual(a, b, m); checks++; };
@@ -127,8 +129,8 @@ const harness = (app) => {
   const pc = doc.getElementById('prepare-canvas');
   const clickRaw = (x, y) => { const p = worldToScreen(pc, { x, y }); app.click(Math.round(p.x), Math.round(p.y), { target: pc }); };
   const clickAt = (x, y) => clickOpen(app, () => clickRaw(x, y)); // TASK S2: OK the open operation, click, open the clicked shape's operation (tests/helpers/prepare-open.js)
-  const menu = () => { pressEl('.cut-type-trigger'); const ids = [...doc.querySelectorAll('.cut-type-opt')].map((o) => o.dataset.id + (o.disabled ? ':off' : '')); pressEl('.cut-type-trigger'); return ids; };
-  const pick = (id) => { pressEl('.cut-type-trigger'); pressEl(`.cut-type-opt[data-id="${id}"]`); };
+  const menu = () => [...doc.querySelectorAll('#prepare-ribbon .sk-ribbon-group[data-section="operations"] .sk-ribbon-btn')].map((b) => b.id.replace(/^op-type-/, '')).sort(); // TASK 1105: the types offered = the operations toolbar's buttons (the card's type menu is gone), sorted
+  const pick = (id) => editStep(app, () => remakeAs(app, id)); // TASK 1105: the operations toolbar's button (a NEW operation, open); an operation open: Cancel / its list row's X, its shapes selected again, then the button (no type menu in the card: tests/helpers/prepare-open.js remakeAs)
   const note = () => [...doc.querySelectorAll('.cut-note div')].map((d) => d.textContent);
   const stepRowShown = () => q('.cut-row[data-row="stepDepth"]').style.display !== 'none';
   const setStep = (text) => editStep(app, () => { const inp = q('.cut-step-depth'); inp.value = text; inp.dispatchEvent(new app.window.Event('change')); }); // TASK S2: its own step
@@ -146,7 +148,7 @@ const recAt = (cutType) => [...V2_PLAN.entries()].find(([, r]) => r.cutType === 
     importFusionSelection(payload('08-spline'), { controller: app.controller, prepare: app.prepare }); fileImportedOps(app.state); // TASK 1086: the operations the import filed before (tests/fusion-op-1086.js)
     ok(!recAt('pocket')[1].slope, '08-spline: the pocket carries no slope');
     h.clickAt(60, -40);
-    eq(h.menu(), ['online', 'guide', 'interior', 'pocket', 'roughing', 'contour', 'exterior', 'stock'] /* TASK S2: the Contour in the menus */, 'a vertical pocket: the plain types + Roughing (TASK 792: Roughing, which replaced the stepped types, is offered on every closed region)');
+    eq(h.menu(), ['contour', 'exterior', 'guide', 'interior', 'online', 'pocket', 'roughing', 'stock'] /* TASK S2: the Contour in the menus */, 'a vertical pocket: the plain types + Roughing (TASK 792: Roughing, which replaced the stepped types, is offered on every closed region)');
     eq(CUT_TYPES.filter((t) => !typeRefusal(t.id, ['loop:any'])).map((t) => t.id), CUT_TYPES.map((t) => t.id), 'a closed shape takes every type (TASK S2: the Contour too: an operation type of its own)');
 
     // the drafted pocket (02): Stepped pocket offered on the pocket only
@@ -163,14 +165,13 @@ const recAt = (cutType) => [...V2_PLAN.entries()].find(([, r]) => r.cutType === 
     h.clickAt(10, -10); // the outline (no slope)
     eq(h.menu().filter((id) => id.startsWith('stepped')), [], 'TASK 792: no stepped type is offered anywhere any more');
     h.clickAt(60, -40); // the pocket
-    eq(h.menu(), ['online', 'guide', 'interior', 'pocket', 'roughing', 'contour', 'exterior', 'stock'] /* TASK S2: the Contour in the menus */, 'the sloped pocket: Roughing, right after Pocket (TASK 792: it replaced the Stepped pocket)');
+    eq(h.menu(), ['contour', 'exterior', 'guide', 'interior', 'online', 'pocket', 'roughing', 'stock'] /* TASK S2: the Contour in the menus */, 'the sloped pocket: Roughing offered (TASK 792: it replaced the Stepped pocket; TASK 1105: on the operations toolbar)');
     ok(!h.stepRowShown(), 'a Pocket has no step row');
 
     h.pick('roughing');
     eq([V2_PLAN.get(pk).cutType, V2_PLAN.get(pk).stepDepth, V2_PLAN.get(pk).cutDepth], ['roughing', 1, 8], 'picked: Stepped pocket, step depth 1 mm (the default), depth 8 kept');
     ok(h.stepRowShown() && h.q('.cut-step-depth').value === '1', 'the card shows the Step depth row: 1');
-    eq(h.q('.cut-type-cur').textContent, 'Roughing', 'the card names the type');
-    ok(h.q('.cut-ic-slot svg') && h.q('.cut-ic-slot svg').innerHTML.includes('M4.5 13.5V10.5h3v-3h3v-3h3'), 'with its own icon (a stair)');
+    eq(cardTypeOf(app.document), 'Roughing', 'the card names the type (TASK 1105: its title; the type row and its icon are gone)');
     eq(h.note(), ['Pocket 1 (8mm): 8 steps, 1 to 8 mm \u00b7 outlines 0.176 mm apart'], 'the card note: the steps');
     const stepped = elems(exportOf(app));
     eq(stepped.map((e) => e.tag + ':' + e.type + '@' + e.depth), ['path:outside@19.000 mm', ...[1, 2, 3, 4, 5, 6, 7, 8].map((k) => `path:pocket@${k}.000 mm`)], 'export: the outline + 8 PLAIN pockets (shaper:cutType="pocket") at 1..8 mm');
@@ -194,9 +195,11 @@ const recAt = (cutType) => [...V2_PLAN.entries()].find(([, r]) => r.cutType === 
     app.key('z', { ctrl: true });
     eq([V2_PLAN.get(pk).cutType, V2_PLAN.get(pk).stepDepth], ['roughing', 1], 'Ctrl+Z: step 1');
     app.key('z', { ctrl: true });
-    eq([V2_PLAN.get(pk).cutType, Boolean(V2_PLAN.get(pk).slope)], ['pocket', true], 'Ctrl+Z: Pocket again, the slope kept');
+    eq(storeOps().some((o) => o.type === 'roughing'), false, 'Ctrl+Z: the Roughing made of the pocket gone (TASK 1105: it was a NEW operation, its own undo step)');
+    app.key('z', { ctrl: true });
+    eq([V2_PLAN.get(pk).cutType, Boolean(V2_PLAN.get(pk).slope)], ['pocket', true], 'Ctrl+Z: Pocket again, the slope kept (TASK 1105: its delete undone)');
     eq(exportOf(app), plainSvg, 'and the export is the plain one again');
-    app.key('y', { ctrl: true });
+    app.key('y', { ctrl: true }); app.key('y', { ctrl: true }); // TASK 1105: the delete, then the new Roughing
     eq([V2_PLAN.get(pk).cutType, V2_PLAN.get(pk).stepDepth], ['roughing', 1], 'Ctrl+Y: Stepped pocket, step 1');
     app.key('y', { ctrl: true });
     eq(V2_PLAN.get(pk).stepDepth, 2, 'Ctrl+Y: step 2');

@@ -59,8 +59,8 @@ try {
   app.click(Math.round(pt.x), Math.round(pt.y), { target: pc });
   assert.strictEqual(app.prepare.view().selectedTargets().length, 1, 'clicking inside the imported loop selects it');
   app.press(q('#op-type-pocket'));
-  const trig = q('.cut-type-trigger');
-  assert.strictEqual(!!(trig && !trig.closest('[hidden]')), true, 'a Pocket of the selected imported loop: its cut card');
+  const title = q('.cut-op-title'); // TASK 1105: the card's title names the type (no cut type row)
+  assert.strictEqual(!!(title && !title.closest('[hidden]')) && title.textContent.startsWith('Pocket '), true, 'a Pocket of the selected imported loop: its cut card');
   app.prepare.cancel();
 
   // the Shaper Fusion add-in SVG (arcs): cut types from the grey fills, depths in cm, the compound path = a profile with a hole, real arcs

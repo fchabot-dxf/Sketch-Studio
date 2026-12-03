@@ -13,6 +13,7 @@ import path from 'node:path';
 import { sleep, sendRealKey } from './helpers/cdp-browser.js';
 import { pressRibbonTool } from './helpers/ribbon-tool.js';
 import { REVIEW_BUILT } from './helpers/review-built.js'; // TASK 880: the 3D build is waited for through lastBuild (no build line on screen)
+import { CARD_TYPE_JS } from './helpers/card-type.js'; // TASK 1105: the card's title names the type (no cut type row)
 
 process.env.EVIDENCE_DIR = path.resolve('.evidence/761');
 const { openPocketPage } = await import('./helpers/pocket-live.js');
@@ -72,7 +73,7 @@ try {
   assert.deepStrictEqual([out.menu.interior, out.menu.exterior, out.menu.pocket], [true, true, true], '2: Inside, Outside and Pocket are offered (the toolbar): ' + JSON.stringify(out.menu));
   await shot('shaper-prepare-type-menu.png', ['#prepare-ribbon'], 2);
   await clickEl('#op-type-pocket');
-  await waitFor(`document.querySelector('.cut-type-cur').textContent === 'Pocket'`, 'Pocket picked');
+  await waitFor(`${CARD_TYPE_JS} === 'Pocket'`, 'Pocket picked');
   await typeField('.cut-depth', '6');
   await pickClearing('linked');
   await setLoop(true);

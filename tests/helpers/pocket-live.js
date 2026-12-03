@@ -23,6 +23,7 @@ import { clickOpenLive, stepLive, typeLive, selectedLive } from './prepare-open-
 import { REVIEW_BUILT } from './review-built.js'; // TASK 880: the 3D build is waited for through lastBuild (no build line on screen)
 import { pressExportAction, openCutsCard } from './export-actions.js'; // TASK 880: the Export actions are the header's; the Cuts list a card over the view
 import { fileImportedOpsLive } from '../fusion-op-1086.js'; // TASK 1086
+import { CARD_TYPE_JS } from './card-type.js'; // TASK 1105: the card's title names the type (no cut type row)
 
 const fixture = (name) => fs.readFileSync(new URL(`../fixtures/sa7-slope/${name}.json`, import.meta.url), 'utf8');
 
@@ -124,14 +125,14 @@ export async function openPocketPage({ tag, phone = false, fusion = false, evide
       poly('Ii', [[50, 110], [70, 110], [70, 130], [50, 130]]);
       st.saveState('draw');
       return st.shapes.length; })()`);
-    const card = () => evalJs(`({ type: document.querySelector('.cut-type-cur').textContent, clearing: document.querySelector('.cut-clear-cur').textContent,
+    const card = () => evalJs(`({ type: ${CARD_TYPE_JS}, clearing: document.querySelector('.cut-clear-cur').textContent,
       rows: [...document.querySelectorAll('.cut-row[data-row="stepover"], .cut-row[data-row="finishAllowance"], .cut-row[data-row="loop"], .cut-row[data-row="rasterAngle"]')].filter((r) => getComputedStyle(r).display !== 'none' && !('off' in r.dataset)).map((r) => r.dataset.row),
       loop: document.querySelector('.cut-loop').checked,
       stepover: document.querySelector('.cut-stepover').value, len: document.querySelector('.cut-stepover-len').textContent, note: [...document.querySelectorAll('.cut-note div')].sort((a, b) => !!a.querySelector('.cut-note-warn') - !!b.querySelector('.cut-note-warn')).map((d) => d.textContent) })`); // TASK 825: the card lists its warning lines FIRST; this reads the facts first and the warnings after (a stable sort), as these tests were written
     const look = () => evalJs(`({ paths: document.querySelectorAll('#prepare-toolpath-group .sk-clear-path').length, cleanup: document.querySelectorAll('#prepare-toolpath-group .sk-clear-cleanup').length,
       leftover: document.querySelectorAll('#prepare-cut-group .sk-leftover').length, band: document.querySelectorAll('#prepare-cut-group .sk-band').length,
       d: [...document.querySelectorAll('#prepare-toolpath-group .sk-clear-path')].map((p) => p.getAttribute('d').length).reduce((a, b) => a + b, 0) })`);
-    const pickType = (id) => stepLive(raw, () => typeLive(raw, id)); // TASK S3: an open operation's type change (the card's menu), else the toolbar's new operation
+    const pickType = (id) => stepLive(raw, () => typeLive(raw, id)); // TASK S3: the toolbar's new operation (TASK 1105: an open one is deleted first: no type change)
     const typeFieldRaw = async (cls, v) => { await evalJs(`(() => { const i = document.querySelector('${cls}'); i.value = '${v}'; i.dispatchEvent(new Event('change')); })()`); await sleep(200); };
     const typeField = (cls, v) => stepLive(raw, () => typeFieldRaw(cls, v)); // TASK S2: its own step
     const openClearing = async () => { await clickEl('#prepare-panel .cut-clear-trigger'); await waitFor(`!document.querySelector('.cut-clear-pop').hidden`, 'the Clearing popover'); };
@@ -414,7 +415,7 @@ export async function fusionPhase(t) {
   await fileImportedOpsLive(evalJs); // TASK 1086: a Fusion selection comes in with no operation: the ones the import filed before (tests/fusion-op-1086.js)
   await waitFor(`/Body1: 2 regions/.test(document.getElementById('prepare-notice').textContent)`, 'Fusion: the drafted pocket imported');
   await clickWorld(60, -40);
-  await waitFor(`!document.querySelector('#prepare-panel .cut-card').hidden && document.querySelector('.cut-type-cur').textContent === 'Pocket'`, 'Fusion: the imported pocket\'s card');
+  await waitFor(`!document.querySelector('#prepare-panel .cut-card').hidden && ${CARD_TYPE_JS} === 'Pocket'`, 'Fusion: the imported pocket\'s card');
   const fusion = {};
   for (const id of ['linked', 'raster', 'morphed']) {
     await pickClearing(id);

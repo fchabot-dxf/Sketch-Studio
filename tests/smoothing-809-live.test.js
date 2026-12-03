@@ -17,6 +17,7 @@ import { resetBufferLive } from './helpers/reset-buffer.js';
 import * as M from './helpers/stl-mesh.js';
 import { addOnReliefLive } from './relief-op-1078.js'; // TASK 1078: a relief part's Roughing added as the user does
 import { openOpLive, okLive } from './helpers/prepare-open-live.js'; // TASK S2: an operation is opened, changed, confirmed
+import { CARD_TYPE_JS } from './helpers/card-type.js'; // TASK 1105: the card's title names the type (no cut type row)
 
 const EVIDENCE_DIR = path.resolve('.evidence/809');
 fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
@@ -139,7 +140,7 @@ try {
   // DESKTOP
   await openStl('desktop');
   await openRoughing();
-  assert.strictEqual(await evalJs(`document.querySelector('.cut-type-cur').textContent`), 'Roughing', 'desktop: the relief is a Roughing');
+  assert.strictEqual(await evalJs(`${CARD_TYPE_JS}`), 'Roughing', 'desktop: the relief is a Roughing');
   assert.ok(await rowShown('smoothing'), 'desktop: the Smoothing row');
   assert.deepStrictEqual([await evalJs(`document.querySelector('#prepare-panel .cut-row[data-row="smoothing"] .cut-field-label').textContent`), await smoothingValue(), await record()],
     ['Smoothing', '0.1', { smoothing: 'unset' }], 'desktop: Smoothing 0.1, the Roughing default (not stored)');
@@ -182,7 +183,7 @@ try {
   // the part's Contour: its own Smoothing (0.05: TASK 810, owner turn 2688); TASK S2: the outline selected, Contour in the type menu = a NEW operation, open
   await pressOutline();
   await clickEl('#op-type-contour'); // TASK S3: the operations toolbar's Contour (desktop: every type in the column)
-  await waitFor(`document.querySelector('.cut-type-cur').textContent === 'Contour' && !document.querySelector('#prepare-panel .cut-actions').hidden`, 'desktop: the Contour card', 60000);
+  await waitFor(`${CARD_TYPE_JS} === 'Contour' && !document.querySelector('#prepare-panel .cut-actions').hidden`, 'desktop: the Contour card', 60000);
   await passesTab();
   assert.deepStrictEqual([await rowShown('smoothing'), await smoothingValue()], [true, '0.05'], 'desktop: the Contour card: Smoothing 0.05 (its default)');
   await shot('desktop-contour-card.png', ['#prepare-panel .cut-row[data-row="smoothing"]', '#prepare-panel .cut-row[data-row="stepDepth"]']);

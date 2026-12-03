@@ -18,6 +18,7 @@ import { resetBufferLive } from './helpers/reset-buffer.js';
 import { drawTray, selectWidths } from './polish-757-tray.js';
 import { clickOpenLive, stepLive } from './helpers/prepare-open-live.js'; // TASK S2: an operation is opened, changed, confirmed
 import { REVIEW_BUILT } from './helpers/review-built.js'; // TASK 880: the 3D build is waited for through lastBuild (no build line on screen)
+import { CARD_TYPE_JS } from './helpers/card-type.js'; // TASK 1105: the card's title names the type (no cut type row)
 
 const EVIDENCE_DIR = process.env.EVIDENCE_DIR || path.resolve('.evidence/757/live');
 fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
@@ -93,7 +94,7 @@ try {
   // ── 7. the dish's travel marks thinned ──
   await evalJs(`window.__prepareView.setView({ x: 200, y: 100, w: 560 })`); await sleep(200);
   await clickWorld(300, 100);
-  await waitFor(`!document.querySelector('#prepare-panel .cut-card').hidden && /roughing/i.test(document.querySelector('.cut-type-cur').textContent)`, 'the dish card'); // TASK 792: Roughing replaced the stepped types
+  await waitFor(`!document.querySelector('#prepare-panel .cut-card').hidden && /roughing/i.test(${CARD_TYPE_JS})`, 'the dish card'); // TASK 792: Roughing replaced the stepped types
   const travel = () => evalJs(`(() => { const s = document.getElementById('prepare-canvas'), k = Math.hypot(s.getScreenCTM().a, s.getScreenCTM().b);
     const rs = [...document.querySelectorAll('#prepare-canvas .sk-travel-steps .sk-travel')].map((p) => p.getBBox().width / 2 * k).sort((a, b) => b - a);
     return { marked: rs.length, minGapPx: rs.length > 1 ? Math.min(...rs.slice(1).map((r, i) => rs[i] - r)) : null }; })()`);
@@ -117,7 +118,7 @@ try {
   assert.ok(opWords.every((t) => !/\d\.\d{4}/.test(t)), '3: no operation word shows 4 decimals (the card precision): ' + JSON.stringify(opWords));
   await setting('INCH_DISPLAY', 'fractional');
   await clickWorld(100, 50);
-  await waitFor(`/pocket/i.test(document.querySelector('.cut-type-cur').textContent) && !document.querySelector('.cut-row[data-row="finishAllowance"]').hidden`, 'the pocket card');
+  await waitFor(`/pocket/i.test(${CARD_TYPE_JS}) && !document.querySelector('.cut-row[data-row="finishAllowance"]').hidden`, 'the pocket card');
   const wall = await evalJs(`document.querySelector('.cut-row[data-row="finishAllowance"] input').value`);
   console.log('3 fractional finish allowance: ' + wall);
   assert.strictEqual(wall, '0.02', '3: Fractional: the 0.02 in finish allowance reads 0.02, not 0');

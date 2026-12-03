@@ -15,6 +15,7 @@ import { openPocketPage } from './pocket-live.js';
 import { sleep } from './cdp-browser.js';
 import { REVIEW_BUILT } from './review-built.js'; // TASK 880: the 3D build is waited for through lastBuild (no build line on screen)
 import { fileImportedOpsLive } from '../fusion-op-1086.js'; // TASK 1086
+import { CARD_TYPE_JS } from './card-type.js'; // TASK 1105: the card's title names the type (no cut type row)
 
 const IN = 25.4;
 
@@ -191,14 +192,14 @@ export async function fusionPhase(t) {
   await fileImportedOpsLive(evalJs); // TASK 1086: a Fusion selection comes in with no operation: the ones the import filed before (tests/fusion-op-1086.js)
   await waitFor(`/Body1: 2 regions/.test(document.getElementById('prepare-notice').textContent)`, 'Fusion: the drafted pocket imported');
   await clickWorld(60, -40);
-  await waitFor(`!document.querySelector('#prepare-panel .cut-card').hidden && document.querySelector('.cut-type-cur').textContent === 'Pocket'`, 'Fusion: the pocket\'s card');
+  await waitFor(`!document.querySelector('#prepare-panel .cut-card').hidden && ${CARD_TYPE_JS} === 'Pocket'`, 'Fusion: the pocket\'s card');
   await pickClearing('linked');
   await setLoop(true);
   assert.strictEqual(await count('circle'), 0, 'Fusion: a closed loop: no dot');
   assert.strictEqual(await count('.sk-pocket-start'), 1, 'Fusion: 1 pocket start mark');
   await shotWorld('fusion-prepare-pocket-startmark.png', [24, -66, 96, -14], 2);
   await clickWorld(10, -10); // the outline region
-  await waitFor(`!document.querySelector('#prepare-panel .cut-card').hidden && document.querySelector('.cut-type-cur').textContent === 'Outside'`, 'Fusion: the outline\'s card');
+  await waitFor(`!document.querySelector('#prepare-panel .cut-card').hidden && ${CARD_TYPE_JS} === 'Outside'`, 'Fusion: the outline\'s card');
   await pickType('online');
   await shot('fusion-card-online.png', '#prepare-panel .cut-card', 2);
   await shotWorld('fusion-prepare-outline-online.png', [-12, -92, 132, 12], 2);

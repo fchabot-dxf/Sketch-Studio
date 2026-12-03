@@ -31,6 +31,7 @@ import { opKeyOf } from '../apps/shaper/src/operations.js';
 import { addOnRelief } from './relief-op-1078.js'; // TASK 1078: a relief part's Roughing added as the user does
 import { V2_PLAN, storedRecords, addContourV2 } from './helpers/plan-v2.js'; // TASK S1: the test's v2 document of the plan, loaded through applyShaperDoc
 import { clickOpen, editStep } from './helpers/prepare-open.js'; // TASK S2: an operation is opened to edit it
+import { cardTypeOf } from './helpers/card-type.js'; // TASK 1105: the card's title names the type (no cut type row)
 
 let checks = 0;
 const eq = (a, b, m) => { assert.deepStrictEqual(a, b, m); checks++; };
@@ -168,7 +169,7 @@ const payload = () => ({
     prec.cutType = 'roughing'; prec.stepDepth = 1; prec.toolDia = 6.35; prec.roughLayout = 'nested'; prec.smoothing = 0; // Smoothing off: the pockets are the exact polygons (their coordinates read below)
     const keyBefore = opKeyOf(prec);
     clickAt(5, -5); // the part, outside the window and the boss
-    eq(q('.cut-type-cur').textContent, 'Roughing', 'the part\'s Roughing card');
+    eq(cardTypeOf(doc), 'Roughing', 'the part\'s Roughing card');
     eq(tabs(), ['tool*.', 'geometry', 'heights', 'passes.'], 'its tabs: Tool (shown; a dot: the 1/4 in bit is not the default 1/8), Geometry, Heights, Passes (a dot: Nested, Smoothing 0)');
     eq(rows(), ['bit', 'toolDia', 'cutterShape'] /* TASK 842: the Bit row */, 'the Tool tab: the bit and its shape');
     pressEl('.cut-tab[data-tab="geometry"]');
@@ -221,7 +222,7 @@ const payload = () => ({
     clickRaw(22, -25); // inside the window, outside the boss (a press during the Pick: a plain click)
     eq(V2_PLAN.get(pk).boundaryShape, windowKey, 'the window is the boundary shape');
     eq(st.history.length, n1 + 1, 'the pick: ONE undo step');
-    eq([q('.cut-type-cur').textContent, pc.classList.contains('is-picking'), q('.cut-boundary-state').textContent], ['Roughing', false, 'picked'], 'the selection is still the part; picking ended');
+    eq([cardTypeOf(doc), pc.classList.contains('is-picking'), q('.cut-boundary-state').textContent], ['Roughing', false, 'picked'], 'the selection is still the part; picking ended');
     const winPockets = pockets();
     ok(winPockets.length > 0, 'the window roughs');
     // the window 40 x 40 grown by 0.75 + 1.25 bits: its pocket's x reaches 20 - 12.7 = 7.3
@@ -360,7 +361,7 @@ eq([wallsDefault({ slope: {}, baseType: 'exterior' }), wallsDefault({ slope: {},
     ok(byDefault.length > 0, `the Contour of the chamfer: ${byDefault.length} passes (Sloped only by default)`);
     const openContour = () => { app.prepare.ok(); app.prepare.edit(storeOps().find((o) => o.type === 'contour').id); }; // TASK S2: the Contour OPERATION opened
     openContour();
-    eq(q('.cut-type-cur').textContent, 'Contour', 'the Contour card');
+    eq(cardTypeOf(doc), 'Contour', 'the Contour card');
     pressEl('.cut-tab[data-tab="geometry"]');
     eq(rows(), ['walls', 'cutOffset'], 'its Geometry tab: Walls, the Offset (TASK 1075)');
     eq([...doc.querySelectorAll('.cut-walls .cut-preset')].map((b) => b.textContent + (b.classList.contains('is-active') ? '*' : '')), ['All', 'Sloped only*'], 'Walls: Sloped only (the choice of before, next to an Outside cut)');

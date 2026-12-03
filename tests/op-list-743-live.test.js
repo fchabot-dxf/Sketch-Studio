@@ -19,6 +19,7 @@ import { launchBrowser, sleep } from './helpers/cdp-browser.js';
 import { touchGestures } from './helpers/touch-gestures.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 import { pressExportAction, openCutsCard } from './helpers/export-actions.js'; // TASK 880: the Export actions are the header's; the Cuts list a card over the view
+import { CARD_TYPE_JS } from './helpers/card-type.js'; // TASK 1105: the card's title names the type (no cut type row)
 
 const EVIDENCE_DIR = process.env.EVIDENCE_DIR || path.resolve('.evidence/743');
 fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
@@ -172,7 +173,7 @@ try {
     // a tap on "Pocket · 1/4 in (2 regions)" selects both pockets on the canvas
     await clickEl(await rowSel(4, '.ops-pick'));
     const picked = await evalJs(`(() => { const v = window.__prepareView; return { sel: [...v.selection.keys()].sort(), drawn: document.querySelectorAll('#prepare-select-group path').length,
-      card: document.querySelector('.cut-type-cur').textContent, acts: [...document.querySelectorAll('#prepare-ops .ops-row')].map((r) => [...r.querySelectorAll('.ops-act')].map((b) => { const q = b.getBoundingClientRect(); return [b.classList.contains('ops-edit') ? 'edit' : b.classList.contains('ops-dup') ? 'dup' : 'del', Math.round(q.width), Math.round(q.height)]; })), marked: [...document.querySelectorAll('#prepare-ops .ops-row')].map((r) => r.classList.contains('is-picked')) }; })()`);
+      card: ${CARD_TYPE_JS}, acts: [...document.querySelectorAll('#prepare-ops .ops-row')].map((r) => [...r.querySelectorAll('.ops-act')].map((b) => { const q = b.getBoundingClientRect(); return [b.classList.contains('ops-edit') ? 'edit' : b.classList.contains('ops-dup') ? 'dup' : 'del', Math.round(q.width), Math.round(q.height)]; })), marked: [...document.querySelectorAll('#prepare-ops .ops-row')].map((r) => r.classList.contains('is-picked')) }; })()`);
     console.log(label + ' picked: ' + JSON.stringify(picked));
     assert.deepStrictEqual(picked.sel, [keys[2], keys[5]].sort(), label + ': the tap selected the two 1/4 in deep pockets');
     assert.strictEqual(picked.drawn, 2, label + ': both are drawn selected on the canvas');

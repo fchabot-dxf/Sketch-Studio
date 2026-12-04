@@ -14,6 +14,7 @@ import { resetBufferLive } from './helpers/reset-buffer.js';
 import { drawTray, selectWidths, PHONE } from './polish-757-tray.js';
 import { clickOpenLive, stepLive } from './helpers/prepare-open-live.js'; // TASK S2: an operation is opened, changed, confirmed
 import { REVIEW_BUILT } from './helpers/review-built.js'; // TASK 880: the 3D build is waited for through lastBuild (no build line on screen)
+import { showRowLive } from './card-tab-1107.js'; // TASK 1107: every operation card is tabbed (a row's tab pressed first, as a user does)
 
 const EVIDENCE_DIR = process.env.EVIDENCE_DIR || path.resolve('.evidence/757/live');
 fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
@@ -82,6 +83,7 @@ try {
   await evalJs(`window.__prepareView.setView({ x: 60, y: 20, w: 140 })`); await sleep(200); // zoomed so a finger's tap is clearly on the part (between the slot and the pocket)
   await clickOpenLive(s2Steps, async () => { const p = await toScreen(60, 20); await press(p.x, p.y); }); // TASK S2: the tap selects the part; its operation opened (list row, Edit)
   await waitFor(`!document.querySelector('.cut-row[data-row="tabCount"]').hidden && document.querySelector('.cut-row[data-row="tabCount"]').style.display !== 'none' && !('off' in document.querySelector('.cut-row[data-row="tabCount"]').dataset)`, 'the tab count row (phone)');
+  await showRowLive({ evalJs, clickEl: clickElRaw }, '.cut-row[data-row="tabCount"]'); // TASK 1107: the card's Geometry tab (every operation card is tabbed)
   const fit = await evalJs(`(() => { const i = document.querySelector('.cut-tab-count'), cs = getComputedStyle(i), c = document.createElement('canvas').getContext('2d');
     c.font = cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily; const box = i.closest('.cut-box'), card = document.querySelector('#prepare-panel .cut-card').getBoundingClientRect();
     return { placeholder: i.placeholder, room: i.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), longest: c.measureText('Auto (99)').width, boxOverflow: box.scrollWidth - box.clientWidth, cardRight: card.right, vw: innerWidth }; })()`);

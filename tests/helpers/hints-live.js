@@ -18,6 +18,7 @@ import { probe, tipProblems } from './tooltip-live.js';
 import { showExportSettings } from './export-actions.js'; // TASK 880: the Export settings are the footer's
 import { fileImportedOpsLive } from '../fusion-op-1086.js'; // TASK 1086
 import { CARD_TYPE_JS } from './card-type.js'; // TASK 1105: the card's title names the type (no cut type row)
+import { showRowLive } from '../card-tab-1107.js'; // TASK 1107: every operation card is tabbed (a row's tab pressed first, as a user does)
 
 const fixture = (name) => fs.readFileSync(new URL(`../fixtures/sa7-slope/${name}.json`, import.meta.url), 'utf8');
 const HINT = {
@@ -49,6 +50,7 @@ export async function hintsPhase(t, { fusion = false, part = 'all' } = {}) {
   const noLaidOut = async (where) => assert.strictEqual(await evalJs(`document.querySelectorAll('.sk-hint, .sk-hint-trigger, .sk-hint-i, .sk-opt-hint').length - document.querySelectorAll('.sk-style-panel .sk-hint, .sk-style-panel .sk-hint-trigger, .sk-style-panel .sk-hint-i').length`), 0, `${D}: ${where}: no hint text or (i) is laid out in Prepare or Export (the shared Settings panel's own rows, #ui style-panel.js, are not these)`);
   // ONE check for every element: show its tooltip, the layout is unchanged (0 px), the text and place are right, then leave
   const checkTip = async (sel, text, how, { shotName = null, shotSels = null } = {}) => {
+    await showRowLive({ evalJs, clickEl: t.clickElRaw || clickEl }, sel); // TASK 1107: a row of the card on another tab: its tab pressed first
     await tp.reveal(sel);
     const before = await tp.snap();
     const p = await tp.show(sel);
@@ -72,6 +74,7 @@ export async function hintsPhase(t, { fusion = false, part = 'all' } = {}) {
   await tp.leave();
   const depthText = await hintOf('cutDepth');
   assert.strictEqual(depthText, HINT.cutDepth, D + ': the Depth hint is the table\'s');
+  await showRowLive({ evalJs, clickEl: t.clickElRaw || clickEl }, label('cutDepth')); // TASK 1107: the card's Heights tab, before the layout is snapped
   const pre = await tp.snap();
   const depthTip = await checkTip(label('cutDepth'), depthText, phone ? 'long press' : 'hover', { shotName: `${D}-tooltip-depth.png`, shotSels: ['#prepare-panel .cut-card'] });
   assert.ok(depthTip.parent === 'BODY', D + ': the tooltip lives in <body>, outside every card');
@@ -115,7 +118,12 @@ export async function hintsPhase(t, { fusion = false, part = 'all' } = {}) {
   // the rows of the cut card: every label of a Spiral pocket (the Finish allowance hint follows Loop: evaluated when the tooltip opens)
   await t.pickClearing('linked');
   await noLaidOut('Spiral card');
-  const rowIds = await evalJs(`[...document.querySelectorAll('#prepare-panel .cut-card [data-hint]')].filter((e) => e.getBoundingClientRect().height > 0).map((e) => e.dataset.hint)`);
+  // TASK 1107: every operation card is tabbed: the labels of each tab, the tab pressed as a user does (the tab names and the shapes list once)
+  const rowIds = [];
+  for (const tab of await evalJs(`[...document.querySelectorAll('#prepare-panel .cut-tab')].filter((b) => !b.hidden && !b.closest('.cut-tabs').hidden).map((b) => b.dataset.tab)`)) {
+    await (t.clickElRaw || clickEl)(`#prepare-panel .cut-tab[data-tab="${tab}"]`);
+    for (const id of await evalJs(`[...document.querySelectorAll('#prepare-panel .cut-card [data-hint]')].filter((e) => e.getBoundingClientRect().height > 0).map((e) => e.dataset.hint)`)) if (!rowIds.includes(id)) rowIds.push(id);
+  }
   console.log(`${D} labels shown: ${rowIds.join(', ')}`);
   assert.ok(rowIds.length >= 6, D + ': the card shows its labels');
   for (const id of rowIds) if (id !== 'finishAllowance') await checkTip(`#prepare-panel .cut-card [data-hint="${id}"]`, (id === 'rasterAngle' ? 'Only Raster has an angle: choose Raster in Clearing to set this. ' : '') + await hintOf(id), 'label'); // TASK 813: Spiral: the Raster angle row stays, greyed: its tooltip starts with the reason

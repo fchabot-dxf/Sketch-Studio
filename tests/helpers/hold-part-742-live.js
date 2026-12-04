@@ -204,7 +204,8 @@ export async function holdPartPhase(part) {
         return { left: c.left, right: c.right, vw: innerWidth, docScroll: document.documentElement.scrollWidth, boxOverflow: Math.max(...bx), hold: [...document.querySelectorAll('.cut-row[data-row="holdPart"] .cut-preset')].map((b) => b.scrollWidth - b.clientWidth) }; })()`);
       console.log(label + ' card fit: ' + JSON.stringify(fit));
       assert.ok(fit.left >= 0 && fit.right <= fit.vw && fit.docScroll <= fit.vw && fit.boxOverflow <= 0 && Math.max(...fit.hold) <= 0, label + ': the card and its Hold part buttons fit');
-      // the card with the Tabs rows still fits the Prepare view: its rows scroll, so the last row (TASK 1111: the Tool row) is reachable
+      // the card with the Tabs rows still fits the Prepare view: its rows scroll, so the last row (TASK 1111: the Tool row) is reachable (TASK 1107: on its Tool tab, pressed)
+      await showRowLive({ evalJs, clickEl: clickElRaw }, '.cut-row[data-row="bit"] .cut-bit-trigger');
       const reach = await evalJs(`(() => { const v = document.getElementById('view-prepare').getBoundingClientRect(), c = document.querySelector('.cut-card').getBoundingClientRect();
         const sh = document.querySelector('.cut-row[data-row="bit"] .cut-bit-trigger'); sh.scrollIntoView({ block: 'nearest' }); const r = sh.getBoundingClientRect();
         const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); const rows = document.querySelector('.cut-card .cut-rows');

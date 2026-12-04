@@ -16,6 +16,7 @@ import { sleep } from './cdp-browser.js';
 import { REVIEW_BUILT } from './review-built.js'; // TASK 880: the 3D build is waited for through lastBuild (no build line on screen)
 import { fileImportedOpsLive } from '../fusion-op-1086.js'; // TASK 1086
 import { CARD_TYPE_JS } from './card-type.js'; // TASK 1105: the card's title names the type (no cut type row)
+import { showRowLive } from '../card-tab-1107.js'; // TASK 1107: every operation card is tabbed (a row's tab pressed first, as a user does)
 
 const IN = 25.4;
 
@@ -87,6 +88,7 @@ export async function linePhase(t, label) {
   await pick(IN / 2, IN / 2);
   await pickType('online');
   await typeField('.cut-depth', inch ? '0.125' : '3');
+  await showRowLive({ evalJs, clickEl: t.clickElRaw }, '#prepare-panel .cut-row[data-row="holdPart"]'); // TASK 1107: the card's Geometry tab (every operation card is tabbed)
   let r = await rows();
   assert.ok(r.includes('holdPart') && !r.some((x) => /^leadIn/.test(x)) && !r.includes('tabCount'), label + ': On line outline: the Hold part row (Off), no Lead-in row: ' + JSON.stringify(r));
   assert.strictEqual(await evalJs(`document.querySelectorAll('#prepare-panel .cut-row[data-row^="leadIn"]').length`), 0, label + ': no Lead-in row in the card (TASK 836)');
@@ -178,6 +180,7 @@ export async function pocketPhase(t, label, { patterns = ['linked', 'raster', 'm
   // an open line: the Hold part row
   await pick(145, 0, 120);
   await pickType('online');
+  await showRowLive({ evalJs, clickEl: t.clickElRaw }, '#prepare-panel .cut-row[data-row="holdPart"]'); // TASK 1107: the card's Geometry tab
   const r = await rows();
   assert.ok(r.includes('holdPart'), label + ': an open line: the Hold part row: ' + JSON.stringify(r));
 }

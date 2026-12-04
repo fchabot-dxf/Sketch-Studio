@@ -26,6 +26,7 @@ import { describeOperations } from '../apps/shaper/src/operations.js';
 import { exportFileOf, exportTickLine } from '../apps/shaper/src/export-payload.js';
 import { captureShaperDoc, applyShaperDoc } from '../apps/shaper/src/shaper-doc.js';
 import { addOnRelief } from './relief-op-1078.js';
+import { rowMenuAction } from './helpers/prepare-open.js'; // TASK 1106: a row's actions are its menu
 
 const { DEFAULT_BITS, saveBits, recordFieldsOf, bitCopyState, bitSummary, missingBit, needsBit } = toolTableMod;
 
@@ -152,8 +153,7 @@ try {
   eq(E1.settings.bitId, 'em-1-4in', 'a new Outside starts with the last bit picked for a 2D type');
   // a Duplicate copies the bit
   const before = storeOps().length;
-  pressEl(`#prepare-ops .ops-row[data-id="${R1}"] .ops-pick`);
-  pressEl(`#prepare-ops .ops-row[data-id="${R1}"] .ops-dup`);
+  rowMenuAction(app, R1, 'ops-dup'); // TASK 1106: its row's menu, Duplicate
   app.prepare.ok();
   const dup = storeOps().find((o) => o.type === 'roughing' && o.id !== R1 && o.id !== R2.id);
   eq([storeOps().length, dup.settings.bitId, dup.settings.toolDia], [before + 1, 'em-slow', IN('1/4')], 'a Duplicate copies the bit');

@@ -675,10 +675,12 @@
     }
     /* TASK 743: the OPERATIONS list (op-list.js): a card like the cut card, top-left of the Prepare view on a wide screen (it ends above the direction
        legend; its rows scroll), a folding bar along the bottom on a phone (open: up to 55 % of the view; the cut card then ends above the bar).
-       Rows: a drag grip, the number, the operation (type · depths, regions · steps / tabs), and (TASK 745) a delete bin (44 px on a phone); no arrow buttons:
-       a mouse drags the grip, a finger holds then drags the row (the list keeps native scrolling: no touch-action none), the keyboard moves a focused grip. */
+       Rows: a drag grip, the number, the operation (type · depths, regions · steps / tabs); TASK 1106: no inline Edit / Duplicate / X, they are the row's menu
+       (a right click, a finger held still); no arrow buttons: a mouse drags the grip, a finger holds then drags the row (the list keeps native scrolling: no
+       touch-action none), the keyboard moves a focused grip. */
     #prepare-ops { position: absolute; top: calc(12px + var(--sk-prep-ribbon-h, 0px)); left: calc(12px + var(--sk-prep-ribbon-w, 0px)); width: 288px; max-height: calc(100% - 52px - var(--sk-prep-ribbon-h, 0px)); z-index: 7; box-sizing: border-box; display: flex; flex-direction: column;
       background: var(--sk-prep-card-bg); border-radius: 14px; box-shadow: 0 8px 28px rgba(0,0,0,0.5); color: var(--sk-prep-chip-text); font: 13px 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', sans-serif; overflow: hidden; }
+    #prepare-ops[hidden] { display: none; } /* TASK 1106: hidden while an operation is open (prepare-stage.js setSession; the display: flex above would beat [hidden]) */
     #view-prepare.is-fusion #prepare-ops { top: calc(var(--sk-fusion-bar-h, 44px) + 12px + var(--sk-prep-ribbon-h, 0px)); max-height: calc(100% - var(--sk-fusion-bar-h, 44px) - 52px - var(--sk-prep-ribbon-h, 0px)); }
     .ops-header { display: flex; align-items: center; flex: 0 0 auto; }
     .ops-head { all: unset; box-sizing: border-box; flex: 1 1 auto; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 10px 0 14px; cursor: pointer; font-size: 14px; font-weight: 600; }
@@ -731,7 +733,7 @@
       .ops-head { height: 44px; }
       .ops-row { min-height: 48px; }
       .ops-grip { flex-basis: 44px; }
-      .ops-act { flex-basis: 44px; font-size: 17px; } /* TASK S2: the selected row's actions, 44 px targets */
+      .ops-act { flex-basis: 44px; font-size: 17px; } /* TASK S2: the selected row's inline action (TASK 1106: Fusion's Select in Fusion), a 44 px target */
       .ops-tick { flex-basis: 44px; min-height: 44px; }   /* TASK 798: 44 px touch targets (row and heading) */
       .ops-tick input { width: 20px; height: 20px; }
       #prepare-panel { bottom: 68px; }        /* the cut card ends above the folded bar (12 + 44 + 12) */

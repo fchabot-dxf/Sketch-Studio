@@ -155,7 +155,17 @@ export function createPrepareStage({ getController, getMode, history, panelEl, c
   let session = null; // { opId, pre (capturePrepare), before (comparable), n (the history length after its undo point; null before its first change), preview (TASK 817) }
   // TASK 817 (owner turns 2745-2746): while an operation is OPEN its edits are not generated (no new paths until OK; the Preview asks for them): its requests are
   // held (op-paths.js hold: set when it opens, openSession); every other operation's paths are generated as ever
-  const setSession = (s) => { session = s; if (!s) holdPaths(null); };
+  // TASK 1106 (owner 2026-12-03: "i should NOT be able to see the list if an op is open"): while a session is open the Operations list (opsEl: the sheet, its bar
+  // included) is hidden, on every screen size; it shows again as it was (open or folded: its fold is kept here, as the card opening folds it on a phone, TASK 1080)
+  // when the session ends (OK, Cancel, a delete, Undo, leaving Prepare, another document)
+  let listWasOpen = null; // the list's fold when the session hid it (null: not hidden)
+  const setSession = (s) => {
+    session = s;
+    if (!s) holdPaths(null);
+    if (!opsEl || Boolean(s) === (listWasOpen !== null)) return;
+    if (s) { listWasOpen = opList.open; opsEl.hidden = true; }
+    else { opsEl.hidden = false; opList.setOpen(listWasOpen); listWasOpen = null; }
+  };
   function beginSession() {
     const pre = capturePrepare();
     setSession({ opId: null, pre, before: comparablePrepare(pre), n: null, preview: null });

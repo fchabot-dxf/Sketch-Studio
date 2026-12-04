@@ -1,6 +1,6 @@
 // packages/core/cutter-profile.js — TASK 464: the cross-section of a ROUND-bit cut for each declared cutter shape (its depth across the groove).
 // PURE. The shape is the cut record's declared `cutterShape` ('endmill' | 'ballnose' | 'vbit' | TASK 842: 'taperball' | 'taperflat') + `cutterAngle` (V-bit
-// included angle, the VBIT_PRESETS value; vbitHalfAngleTan stays the ONE V-bit helper). toolDia = the bit's widest diameter (TASK 842: a TAPERED bit's toolDia
+// included angle, taken from the operation's bit (My bits); vbitHalfAngleTan stays the ONE V-bit helper). toolDia = the bit's widest diameter (TASK 842: a TAPERED bit's toolDia
 // is its TIP diameter, its cone is `taper` = { taperAngle (degrees per side), shankDia (mm) }).
 //
 // A groove cut to `depth` (tip at `depth`) has depth D(x) at distance x from its centre line:

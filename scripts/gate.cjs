@@ -161,6 +161,12 @@ const DECLARED_DEPS = {
   'tests/import-polish-fit-a.test.js': ['tests/fixtures/'], // the same FIX(...) helper (in tests/helpers/import-polish-fit.js)
   'tests/import-polish-fit-b.test.js': ['tests/fixtures/'], // the same
 };
+// The opposite, declared per file: a repo path quoted inside the file that is NOT a dependency of it. refsOf takes every quoted existing repo path as
+// one (that is how a test reaches the page it loads), so a file that only NAMES other files as data would pull them, and everything they import, into every
+// test that reaches it. A changed file whose path starts with an entry is not followed from that file. One comment per entry.
+const DECLARED_NON_DEPS = {
+  'packages/core/origin-rules.js': ['tests/', 'apps/shaper/src/shaper.js', 'apps/shaper/samples/'], // each rule's `evidence: { file }` names the test / source / sample that proves it: documentation, never loaded (task 1116)
+};
 const HTML_REF_RE = /(?:src|href)\s*=\s*["']([^"'#?]+)["']/g;
 
 function existingFile(rel) {
@@ -205,7 +211,7 @@ function refsOf(file) {
   for (const m of src.matchAll(/(?:\bfrom\s*|\bimport\s*\(\s*)['"]([^'"]+)['"]/g)) specs.push(m[1]);
   for (const spec of specs) {
     const r = resolveRef(file, spec) || (!/\.\w+$/.test(spec) ? resolveRef(file, spec + '.js') : null);
-    if (r && r !== file) out.add(r);
+    if (r && r !== file && !(DECLARED_NON_DEPS[file] || []).some(prefix => r.startsWith(prefix))) out.add(r);
   }
   return out;
 }

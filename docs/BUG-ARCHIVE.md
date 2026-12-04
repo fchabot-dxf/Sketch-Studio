@@ -4543,6 +4543,21 @@ An archive of bugs reported by the owner and bugs found by the advisor or worker
 - **Family:** `flaky-test`
 - **History:** found and fixed in task `1117`.
 
+### BUG-907
+- **Date / turn:** 2026-12-03 (task `1116`, red merge gates)
+- **Reported by:** the advisor (merge gate run 3 of task 1116: `settings-project-config tests failed Error: SNAP_MAGNETISM should be overridden by project config`, 1.9 s)
+- **App(s) & host:** test suite (`tests/settings-project-config.test.js`, `tests/settings-manager.test.js`)
+- **Report:** `settings-project-config` failed in a parallel gate; alone it passes.
+- **What was wrong:** the project config the test wrote was gone, or another's, when its child process read it.
+- **Cause:** both tests wrote and deleted the SAME file, `sketch-studio.config.json` in the repo root (the settings code reads and writes the project config in the process's cwd, `packages/core/settings-manager.js` / `solver-config.js`); the gate runs both in one parallel pool, and settings-manager's start (`unlinkSync`) or end deleted the file between settings-project-config's write and its child's read. Measured: the old files, 10 pairs started at once: settings-project-config 5 of 10 passed.
+- **Task id(s):** `1116` (found and fixed)
+- **Fix:** each test works in its OWN `fs.mkdtempSync` directory (settings-manager: `process.chdir` into it; settings-project-config: the child runs with `cwd` there); removed at the end. No app code changed; the same checks (a project config overrides SNAP_MAGNETISM / GRID_MAGNETISM / SNAP_RADIUS; a persisted project value reads back).
+- **Fix merge sha:** pending (branch `agents/gate-graph-1116`)
+- **Guarding test file(s):** `tests/settings-project-config.test.js`, `tests/settings-manager.test.js` (10 pairs at once: 10/10 and 10/10)
+- **Status:** fixed
+- **Family:** `flaky-test`
+- **History:** found and fixed in task `1116`.
+
 
 ### BUG-908
 - **Date / turn:** 2026-12-03 (task `1111`, found while adapting the live tests)
@@ -4817,7 +4832,7 @@ Entries in each family are listed in chronological date order (`MM-DD`, oldest f
 | `build-deploy` | BUG-062 (11-21) |
 | `bit-sim` | BUG-730 (11-30, fixed), BUG-731 (11-30, fixed), BUG-732 (11-30), BUG-733 (11-30, fixed), BUG-734 (11-30, fixed), BUG-735 (11-30, fixed), BUG-736 (11-30, fixed), BUG-737 (11-30, fixed), BUG-860 (12-01, fixed in part) |
 | `export-svg` | BUG-300 (11-27), BUG-301 (11-27), BUG-022 (11-16), BUG-025 (11-16), BUG-034 (11-16), BUG-035 (11-17), BUG-043 (11-18), BUG-049 (11-19), BUG-371 (11-27), BUG-376 (11-27), BUG-401 (11-27), BUG-402 (11-27), BUG-420 (11-27, open), BUG-421 (11-27), BUG-710 (11-30, fixed 1097) |
-| `flaky-test` | BUG-004 (11-15), BUG-011 (11-15), BUG-016 (11-15), BUG-047 (11-19), BUG-052 (11-19), BUG-068 (11-22), BUG-069 (11-23), BUG-087 (11-25), BUG-800 (12-01, fixed), BUG-904 (12-03, fixed), BUG-905 (12-03, fixed), BUG-906 (12-03, fixed) |
+| `flaky-test` | BUG-004 (11-15), BUG-011 (11-15), BUG-016 (11-15), BUG-047 (11-19), BUG-052 (11-19), BUG-068 (11-22), BUG-069 (11-23), BUG-087 (11-25), BUG-800 (12-01, fixed), BUG-904 (12-03, fixed), BUG-905 (12-03, fixed), BUG-906 (12-03, fixed), BUG-907 (12-03, fixed) |
 | `fusion-frame` | BUG-024 (11-16), BUG-048 (11-19), BUG-064 (11-21), BUG-071 (11-23), BUG-077 (11-23), BUG-084 (11-25), BUG-085 (11-25), BUG-086 (11-25), BUG-089 (11-25), BUG-173 (11-26) |
 | `layout-overlap` | BUG-006 (11-15), BUG-007 (11-15), BUG-017 (11-15), BUG-019 (11-16), BUG-020 (11-16), BUG-028 (11-16), BUG-030 (11-16), BUG-031 (11-16), BUG-040 (11-18), BUG-041 (11-18), BUG-055 (11-20), BUG-057 (11-20), BUG-070 (11-20), BUG-078 (11-23), BUG-083 (11-24), BUG-224 (11-26), BUG-226 (11-26), BUG-750 (11-30), BUG-751 (11-30), BUG-900 (12-02), BUG-901 (12-02) |
 | `notice-wording` | BUG-079 (11-24), BUG-090 (11-25), BUG-114 (11-26), BUG-227 (11-26), BUG-317 (11-27), BUG-693 (11-30) |

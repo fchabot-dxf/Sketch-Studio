@@ -18,7 +18,7 @@ import { touchGestures } from './touch-gestures.js';
 import { resetBufferLive } from './reset-buffer.js';
 import { okLive, previewLive, openOpLive } from './prepare-open-live.js';
 import * as M from './stl-mesh.js';
-import { addOnReliefLive } from '../relief-op-1078.js'; // TASK 1078: a relief part's Roughing added as the user does
+import { addOnReliefLive } from './relief-op-1078-live.js'; // TASK 1078: a relief part's Roughing added as the user does
 
 const EVIDENCE_DIR = path.resolve('.evidence/1077');
 fs.mkdirSync(EVIDENCE_DIR, { recursive: true });

@@ -17,7 +17,7 @@ import { resetBufferLive } from './reset-buffer.js';
 import * as M from './stl-mesh.js';
 import { openOpLive, okLive } from './prepare-open-live.js';
 import { REVIEW_BUILT, REVIEW_BUILD } from './review-built.js';
-import { addOnReliefLive } from '../relief-op-1078.js'; // TASK 1078: an opened relief has no operation
+import { addOnReliefLive } from './relief-op-1078-live.js'; // TASK 1078: an opened relief has no operation
 import { showRowLive } from '../card-tab-1107.js'; // TASK 1107: every operation card is tabbed (a row's tab pressed first, as a user does)
 
 const EVIDENCE_DIR = path.resolve('.evidence/1085');

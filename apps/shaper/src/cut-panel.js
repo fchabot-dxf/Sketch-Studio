@@ -5,11 +5,11 @@
 
 import { cutTypeById, cutTypeHasParam, cutTypeHasField, CUTTER_SHAPES, OFFSET_PRESETS, CLEARING_CHOICES, SCULPTED_ON, sculptedOnOf } from './shaper.js'; // TASK 745: the Clearing choices
 import { POCKET_CLEARING, allowanceDefault, finishInLoop } from '#core/pocket-clearing.js'; // TASK 745: the programmed pocket's defaults
-import { CLEARING_REFUSED, CONTOUR_DEFAULTS, pocketToolDia } from './cut-plan.js'; // TASK 810: what a Contour starts with (its tab dots); TASK 852d: V-bit pocket tip width
+import { CLEARING_REFUSED, pocketToolDia } from './cut-plan.js'; // TASK 852d: V-bit pocket tip width
 import { STEP_DEPTH, STEP_RESOLUTION, ROUGH_LAYOUT, ROUGH_ORDER, roughOrder, ROUGH_BOUNDARY, CONTOUR_WALLS, CONTOUR_WALL_SIDES, boundaryOf, boundaryCalcOffset, hasLevels } from '#core/stepped-cut.js'; // TASK 810: Roughing's machining boundary; a Contour's walls
 import { SPLIT_FILES, splitModeOf, splitOf } from './split-files.js'; // TASK 888: Split into files
 import { smoothingOf } from '#core/level-smooth.js'; // TASK 809: a Roughing / Contour's Smoothing (its default by operation)
-import { HOLD_PART, holdDefaults, holdMode, tabsHaveThickness } from '#core/hold-part.js'; // TASK 742: the Hold part choice and its defaults; TASK 775: an On line cut's tabs have no thickness
+import { HOLD_PART, holdDefaults, tabsHaveThickness } from '#core/hold-part.js'; // TASK 742: the Hold part choice and its defaults; TASK 775: an On line cut's tabs have no thickness
 import SettingsManager, { docUnit, lengthText, angleText, isPrecisionKey } from '#core/settings-manager.js';
 import { attachStepper } from './number-stepper.js';
 import { parse as parseUnit, unitNumber } from '#core/units.js';
@@ -96,41 +96,6 @@ export const CARD_TABS = [
 ];
 const TAB_OF_ROW = new Map(CARD_TABS.flatMap((t) => t.rows.map((r) => [r, t.id])));
 const levelsType = (cutType) => Boolean(cutType && cutTypeById(cutType) && cutTypeById(cutType).levelsOp); // Roughing, Contour (their Depth From model, their Heights rows)
-// TASK 810: a row holds a CHANGED value when it differs from what the operation starts with (the declared defaults): its tab shows a dot. `rec` = the stored record,
-// `op` = 'roughing' | 'contour' (undefined: a 2D type), `c` = the card's state. A row not listed never marks its tab (the depth is the part's own, not a choice; the
-// bit is the operation's tool). TASK 1107: every type's rows, each from its type's declared defaults: the offset 0 (shaper.js defaultCutRecord), Hold part Off with an Auto
-// count and the unit's tab width / thickness (#core HOLD_PART), the Pocket's Clearing Freehand, stepover, allowance by unit, Loop off and raster angle Auto (#core
-// POCKET_CLEARING; a Roughing's allowance 0: cut-plan.js startRecord), the Stock's Floor (shaper.js SCULPTED_ON).
-const near6 = (a, b) => Math.abs(Number(a) - Number(b)) < 1e-6;
-const CHANGED = {
-  cutOffset: (rec) => (Number(rec.cutOffset) || 0) !== 0,
-  minTerraceWidth: (rec) => Number(rec.minTerraceWidth) > 0,
-  boundary: (rec) => boundaryOf(rec).kind !== ROUGH_BOUNDARY.defaultKind,
-  boundaryTool: (rec) => boundaryOf(rec).tool !== ROUGH_BOUNDARY.defaultTool,
-  boundaryOffset: (rec) => boundaryOf(rec).offset != null,
-  walls: (rec, op, c) => Boolean(c.walls) && c.walls.value !== c.walls.defaultId,
-  wallSide: (rec, op, c) => c.wallSideFree && wallSideOf(rec) !== 'inside', // TASK S2: Inside is what a Contour starts with; it applies only where the model does not say the side
-  topDepth: (rec) => Number(rec.topDepth) > 0,
-  floorAllowance: (rec) => Number(rec.floorAllowance) > 0,
-  roughLayout: (rec) => rec.roughLayout === 'nested',
-  roughOrder: (rec) => roughOrder(rec) !== ROUGH_ORDER.defaultId, // TASK 1077: Shallow first is what a Roughing starts with
-  stepDepth: (rec, op) => Number(rec.stepDepth) > 0 && !near6(rec.stepDepth, op === 'contour' ? CONTOUR_DEFAULTS.stepDepth : STEP_DEPTH.defaultMm),
-  adaptiveSteps: (rec) => rec.adaptiveSteps === true,
-  stepDeviation: (rec) => Number(rec.stepDeviation) > 0 && !near6(rec.stepDeviation, STEP_RESOLUTION.defaultMm),
-  finishAllowance: (rec, op, c) => rec.finishAllowance != null && Number(rec.finishAllowance) >= 0 && !near6(rec.finishAllowance, cutTypeHasField(c.cutType, 'clearing') ? allowanceDefault(docUnit()) : 0), // TASK 1107: a Pocket's starts at the unit's allowance
-  splitFiles: (rec) => splitModeOf(rec) !== 'off', // TASK 888: Off is what an operation starts with
-  smoothing: (rec, op) => rec.smoothing != null && smoothingOf(op, rec.smoothing) !== smoothingOf(op, undefined),
-  // TASK 1107: the 2D types' rows
-  holdPart: (rec) => holdMode(rec) !== 'off',
-  tabCount: (rec) => (Array.isArray(rec.tabsAt) && rec.tabsAt.length > 0) || Number(rec.tabCount) >= 1, // Auto (dragged tabs show their count: TASK 822)
-  tabWidth: (rec) => Number(rec.tabWidth) > 0 && !near6(rec.tabWidth, holdDefaults(docUnit()).tabWidth),
-  holdThickness: (rec) => Number(rec.holdThickness) > 0 && !near6(rec.holdThickness, holdDefaults(docUnit()).thickness),
-  clearing: (rec) => CLEARING_CHOICES.some((x) => x.id === rec.clearing) && rec.clearing !== 'freehand', // Freehand: what a Pocket starts with
-  stepover: (rec) => Number(rec.stepover) > 0 && !near6(rec.stepover, POCKET_CLEARING.stepoverPct.default),
-  loop: (rec) => rec.loop === true,
-  rasterAngle: (rec) => rec.rasterAngle != null && rec.rasterAngle !== POCKET_CLEARING.rasterAngle.default,
-  sculptedOn: (rec) => sculptedOnOf(rec) !== SCULPTED_ON.defaultId,
-};
 
 // a field's text: lengthText (the one length-format decider: Length precision, default 3, trailing zeros dropped unless TRAILING_ZEROS, or an inch fraction); the unit is beside it
 const fieldText = (baseMM) => lengthText(baseMM, { show: 'field' });
@@ -392,7 +357,8 @@ export function createCutPanel(hostEl, opts = {}) {
   // and an operation opening in it opens it (folding the others); on a wider screen it never folds
   const fold = mountDisclosure({ host: card, head: opHead, body: $('.cut-body'), open: true, phoneOnly: true });
   let shownOp = null; // the operation the card shows (null: none)
-  $('.cut-ok').addEventListener('click', () => onOk());
+  const okBtn = $('.cut-ok');
+  okBtn.addEventListener('click', () => onOk());
   $('.cut-cancel').addEventListener('click', () => onCancel());
   const previewBtn = $('.cut-preview');
   previewBtn.addEventListener('click', () => onPreview());
@@ -421,17 +387,17 @@ export function createCutPanel(hostEl, opts = {}) {
     reset: card.querySelector(`.cut-row[data-row="${f}"] .cut-calc-reset`),
   }]));
   for (const [f, b] of Object.entries(calcBars)) b.reset.addEventListener('click', () => onSetField(f, null));
-  // TASK 810: the tab bar of an operation's card (CARD_TABS; TASK 1107: every type's): a tab = its name (the table's label; its hint the tooltip) and a dot when one of its rows holds a changed value
+  // TASK 810: the tab bar of an operation's card (CARD_TABS; TASK 1107: every type's): a tab = its name (the table's label; its hint the tooltip). TASK 1119 (owner 2026-12-04: "forget the dot. Remove it"): no dot; the OK button lights while the operation holds a change (renderOpParts)
   const tabsEl = $('.cut-tabs');
   let activeTab = CARD_TABS[0].id; // the tab shown; kept while the page lives (another card that offers it opens on the same tab)
   const tabButtons = {};
   for (const t of CARD_TABS) {
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'cut-tab'; b.dataset.tab = t.id; b.setAttribute('role', 'tab'); b.id = `cut-tab-${t.id}`;
-    b.innerHTML = `<span class="cut-tab-name" data-hint="${t.hint}"></span><span class="cut-tab-dot" hidden></span>`;
+    b.innerHTML = `<span class="cut-tab-name" data-hint="${t.hint}"></span>`;
     b.addEventListener('click', () => { if (activeTab === t.id) return; activeTab = t.id; rowsEl.scrollTop = 0; applyTabs(); });
     tabsEl.appendChild(b);
-    tabButtons[t.id] = { button: b, dot: b.querySelector('.cut-tab-dot') };
+    tabButtons[t.id] = { button: b };
   }
   tabsEl.addEventListener('keydown', (e) => { // the arrow keys move along the offered tabs (the tablist pattern)
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
@@ -664,7 +630,7 @@ export function createCutPanel(hostEl, opts = {}) {
   };
   const syncCalcBar = (f, isCalculated) => { calcBars[f].tag.hidden = !isCalculated; calcBars[f].reset.hidden = isCalculated; }; // a calculated value: its tag, else Reset to calculated
   const boundaryOffsetBase = () => { const b = boundaryOf(current.record); return b.offset != null ? b.offset : boundaryCalcOffset({ ...(current.record || {}), levelsOp: 'roughing' }); }; // TASK 810
-  // TASK 810: show the active tab's rows of an operation's card (the rows the card logic shows, CARD_TABS), the dots, and the panel's fixed height (the tallest tab's
+  // TASK 810: show the active tab's rows of an operation's card (the rows the card logic shows, CARD_TABS) and the panel's fixed height (the tallest tab's
   // rows, measured: every tab is laid out once, the rows area then keeps that height as its flex basis, shrinking and scrolling only where the panel is shorter). The card
   // note is under the rows on every card (TASK 813: an area of its own, fixed height). TASK 1107: a card whose rows are on ONE tab (the Stock), or no type: no tab bar,
   // every row as the card logic left it (one panel).
@@ -676,14 +642,12 @@ export function createCutPanel(hostEl, opts = {}) {
     rowsEl.style.flex = '';
     tabsEl.hidden = offered.length < 2;
     if (offered.length < 2) { for (const r of rows) delete r.dataset.offTab; rowsEl.removeAttribute('role'); rowsEl.removeAttribute('aria-labelledby'); return; }
-    const op = cutTypeById(current.cutType).levelsOp, rec = current.record || {};
     const tab = offered.some((t) => t.id === activeTab) ? activeTab : (offered[0] || CARD_TABS[0]).id; // the stored tab when this card offers it
     for (const t of CARD_TABS) {
       const tb = tabButtons[t.id], on = t.id === tab;
       tb.button.hidden = !offered.includes(t);
-      tb.dot.hidden = !shown.some((r) => TAB_OF_ROW.get(rowKey(r)) === t.id && CHANGED[rowKey(r)] && CHANGED[rowKey(r)](rec, op, current));
       tb.button.classList.toggle('is-active', on); tb.button.setAttribute('aria-selected', String(on)); tb.button.tabIndex = on ? 0 : -1;
-      tb.button.setAttribute('aria-label', `${hintLabel(t.hint)}${tb.dot.hidden ? '' : ' (changed)'}`);
+      tb.button.setAttribute('aria-label', hintLabel(t.hint));
     }
     const showTab = (id) => { for (const r of rows) { if (TAB_OF_ROW.get(rowKey(r)) === id) delete r.dataset.offTab; else r.dataset.offTab = ''; } };
     let tallest = 0;
@@ -868,6 +832,7 @@ export function createCutPanel(hostEl, opts = {}) {
     const op = model.mode === 'op';
     headRow.hidden = !op; opTitle.textContent = op ? model.title : '';
     geoEl.hidden = !op; actionsEl.hidden = !op;
+    okBtn.classList.toggle('is-lit', op && model.changed === true); // TASK 1119: the operation holds a change OK would save (prepare-stage.js sessionChanged); never greyed: OK always works
     // TASK 817: the Preview's state (prepare-stage.js): 'idle' (none), 'busy' (generating), 'fresh' (drawn: the card's settings now), 'stale' (drawn faded: changed since)
     const pv = op ? model.preview || 'idle' : 'idle';
     if (previewBtn.dataset.state !== pv) {

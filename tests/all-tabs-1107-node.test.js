@@ -6,8 +6,8 @@
 //     (810's table as it was before 1107) are in the same tab as before;
 //  2. every cut type (shaper.js CUT_TYPES), its operation open on a relief part: the tab bar offers exactly the tabs its shown rows are on; one tab = no bar (the rows as
 //     one panel: the Stock); each offered tab pressed shows its rows only; the Roughing / Contour cards offer what they offered before;
-//  3. the tab dots for every type, from each type's declared defaults: a new operation shows none; each row changed (the card's own setter) marks its tab only; set
-//     back to its type's default, the dot goes.
+//  (3. the tab dots: gone, TASK 1119 (owner 2026-12-04: "forget the dot. Remove it"): no card has a tab dot (checked per type in 2); OK lights instead,
+//      tests/ok-lit-1119-node.test.js.)
 import assert from 'node:assert/strict';
 import { open } from './helpers/node-app.js';
 import * as M from './helpers/stl-mesh.js';
@@ -54,7 +54,7 @@ try {
   const loop = findLoops(app.state)[0];
   const rowsShown = () => qa('#prepare-panel .cut-rows > .cut-row').filter((r) => r.style.display !== 'none' && !('offTab' in r.dataset)).map(keyOfRow);
   const rowsOfCard = () => qa('#prepare-panel .cut-rows > .cut-row').filter((r) => r.style.display !== 'none').map(keyOfRow); // every tab's (the card logic's rows)
-  const bar = () => ({ shown: !q('#prepare-panel .cut-tabs').hidden, tabs: qa('#prepare-panel .cut-tab').filter((b) => !b.hidden).map((b) => b.dataset.tab), dots: qa('#prepare-panel .cut-tab').filter((b) => !b.hidden && !b.querySelector('.cut-tab-dot').hidden).map((b) => b.dataset.tab) });
+  const bar = () => ({ shown: !q('#prepare-panel .cut-tabs').hidden, tabs: qa('#prepare-panel .cut-tab').filter((b) => !b.hidden).map((b) => b.dataset.tab), dots: qa('#prepare-panel .cut-tab-dot').length });
   const openNew = (type) => {
     app.prepare.ok();
     app.prepare.view().setSelection([{ kind: 'loop', id: loop.id }]);
@@ -72,7 +72,7 @@ try {
       eq([b.shown, rowsShown()], [false, rows], `${t.id}: its rows are on ONE tab (${want}): no tab bar, every row in one panel`);
       continue;
     }
-    eq([b.shown, b.tabs], [true, want], `${t.id}: the tab bar offers the tabs its rows are on: ${want}`);
+    eq([b.shown, b.tabs, b.dots], [true, want, 0], `${t.id}: the tab bar offers the tabs its rows are on: ${want}; no tab dot (TASK 1119)`);
     if (BEFORE_TABS[t.id]) eq(b.tabs, BEFORE_TABS[t.id], `${t.id}: the tabs it offered before 1107`);
     for (const tab of want) {
       app.press(q(`#prepare-panel .cut-tab[data-tab="${tab}"]`));
@@ -82,50 +82,6 @@ try {
   }
   eq(noBar, ['stock'], 'the one card with no tab bar: the Stock (its Thickness and Sculpted parts sit on are both Heights)');
 
-  // ── 3. the tab dots, each type from its declared defaults ──
-  // a row changed through the card's own control (its change / press handler: the card's setter, the open operation's session edit)
-  const INPUT = { cutOffset: '.cut-offset', stepover: '.cut-stepover', finishAllowance: '.cut-finish-allowance', rasterAngle: '.cut-raster-angle', tabCount: '.cut-tab-count', tabWidth: '.cut-tab-width',
-    holdThickness: '.cut-hold-thickness', topDepth: '.cut-top-depth', floorAllowance: '.cut-floor-allowance' };
-  const set = (f, v) => {
-    if (f === 'clearing') { app.press(q('#prepare-panel .cut-clear-trigger')); app.press(q(`.cut-clear-opt[data-clearing="${v}"]`)); return; }
-    if (f === 'holdPart') { app.press(q(`#prepare-panel .cut-row[data-row="holdPart"] .cut-preset[data-value="${v}"]`)); return; }
-    if (f === 'loop') { const i = q('#prepare-panel .cut-loop'); i.checked = v; i.dispatchEvent(new app.window.Event('change')); return; }
-    const i = q('#prepare-panel ' + INPUT[f]);
-    i.value = v === 'auto' || v == null ? '' : String(v); i.dispatchEvent(new app.window.Event('change'));
-  };
-  const dotCase = (type, changes) => {
-    openNew(type);
-    eq(bar().dots, [], `a new ${type}: no tab has a dot`);
-    for (const [field, changed, back, tab] of changes) {
-      set(field, changed);
-      eq(bar().dots, [tab], `${type}: ${field} = ${JSON.stringify(changed)} marks its tab (${tab}) only`);
-      set(field, back);
-      eq(bar().dots, [], `${type}: ${field} back to ${JSON.stringify(back)} (its default): no dot`);
-    }
-  };
-  dotCase('pocket', [['cutOffset', 1, 0, 'geometry'], ['clearing', 'raster', 'freehand', 'passes']]);
-  openNew('pocket'); set('clearing', 'linked'); // a computed pattern takes the declared defaults (stepover 40 %, allowance 0.5 mm, Loop off, raster angle Auto): only the Clearing is changed
-  eq(bar().dots, ['passes'], 'pocket: Spiral marks Passes (its rows start at the declared defaults)');
-  for (const [field, changed, back] of [['stepover', 55, 40], ['finishAllowance', 1, 0.5], ['finishAllowance', 0, 0.5], ['loop', true, false], ['rasterAngle', 30, 'auto']]) {
-    set('clearing', 'freehand'); eq(bar().dots, [], `pocket: Freehand again, ${field} at its default: no dot`);
-    set('clearing', 'raster'); set(field, changed); set('clearing', 'freehand');
-    eq(bar().dots, ['passes'], `pocket: ${field} = ${JSON.stringify(changed)} marks Passes (Freehand: the Clearing is the default)`);
-    set(field, back);
-  }
-  set('clearing', 'freehand'); eq(bar().dots, [], 'pocket: every Passes row back to its default: no dot');
-  for (const type of ['exterior', 'interior', 'online']) {
-    dotCase(type, [['cutOffset', -1, 0, 'geometry'], ['holdPart', 'tabs', 'off', 'geometry'], ['holdPart', 'skin', 'off', 'geometry']]);
-    openNew(type); set('holdPart', 'tabs'); set('holdPart', 'off'); // the tab rows hold the unit's defaults now (the last ones set)
-    eq(bar().dots, [], `${type}: Hold part Off again, its rows at the unit's defaults (10 mm wide, 2 mm thick, Auto): no dot`);
-    for (const [field, changed, back] of [['tabCount', 5, 'auto'], ['tabWidth', 12, 10], ['holdThickness', 3, 2]]) {
-      set(field, changed); eq(bar().dots, ['geometry'], `${type}: ${field} = ${changed} marks Geometry`);
-      set(field, back); eq(bar().dots, [], `${type}: ${field} back to ${back}: no dot`);
-    }
-  }
-  dotCase('guide', [['cutOffset', 1, 0, 'geometry']]);
-  // Roughing / Contour keep their dots (810): a Roughing's allowance 0 is its default
-  dotCase('roughing', [['cutOffset', 1, 0, 'geometry'], ['finishAllowance', 0.5, 0, 'passes'], ['topDepth', 1, null, 'heights']]);
-  dotCase('contour', [['cutOffset', 1, 0, 'geometry'], ['floorAllowance', 0.2, 0, 'heights']]);
   app.prepare.ok();
 } finally {
   await app.close();

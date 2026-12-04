@@ -12,7 +12,7 @@
 //  5. THE APP (tests/helpers/node-app.js, the real card): a Fusion-style payload (a part with levels, a big rectangle, a smaller one): the Roughing card's tabs (Tool,
 //     Geometry, Heights, Passes; Geometry holds the boundary rows), the Stock greyed until a Stock exists, Bounding box / Stock / Shape each change the export,
 //     Pick + a click on the smaller rectangle = ONE undo step (the selection unchanged), the shape FOLLOWS an edit of it, a picked key follows a key rename
-//     (renamePlanKeys), the tab dot, a typed Offset (Reset = calculated), the refusal note, operation keys (defaults = the key before 810), save + reload.
+//     (renamePlanKeys), a typed Offset (Reset = calculated), the refusal note, operation keys (defaults = the key before 810), save + reload.
 import assert from 'node:assert';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
@@ -157,7 +157,7 @@ const payload = () => ({
     const clickRaw = (x, y) => { const p = worldToScreen(pc, { x, y }); app.click(Math.round(p.x), Math.round(p.y), { target: pc }); };
     const clickAt = (x, y) => clickOpen(app, () => clickRaw(x, y)); // TASK S2: OK the open operation, click, open the clicked shape's operation (tests/helpers/prepare-open.js)
     const rows = () => [...doc.querySelectorAll('.cut-rows .cut-row')].filter((x) => x.style.display !== 'none' && !('off' in x.dataset) && !('offTab' in x.dataset)).map((x) => x.dataset.row || x.dataset.param);
-    const tabs = () => [...doc.querySelectorAll('.cut-tab')].filter((b) => !b.hidden).map((b) => b.dataset.tab + (b.classList.contains('is-active') ? '*' : '') + (b.querySelector('.cut-tab-dot').hidden ? '' : '.'));
+    const tabs = () => [...doc.querySelectorAll('.cut-tab')].filter((b) => !b.hidden).map((b) => b.dataset.tab + (b.classList.contains('is-active') ? '*' : ''));
     const note = () => [...doc.querySelectorAll('.cut-note div')].map((d) => d.textContent);
     const setFieldRaw = (sel, text) => { const inp = q(sel); inp.value = text; inp.dispatchEvent(new app.window.Event('change')); };
     const setField = (sel, text) => editStep(app, () => setFieldRaw(sel, text)); // TASK S2: a change of the open operation = its own step (tests/helpers/prepare-open.js)
@@ -173,7 +173,8 @@ const payload = () => ({
     const keyBefore = opKeyOf(prec);
     clickAt(5, -5); // the part, outside the window and the boss
     eq(cardTypeOf(doc), 'Roughing', 'the part\'s Roughing card');
-    eq(tabs(), ['tool*', 'geometry', 'heights', 'passes.'], 'its tabs: Tool (shown; TASK 1111: no dot, a bit of My bits has no default), Geometry, Heights, Passes (a dot: Nested, Smoothing 0)');
+    eq(tabs(), ['tool*', 'geometry', 'heights', 'passes'], 'its tabs: Tool (shown), Geometry, Heights, Passes');
+    eq(doc.querySelectorAll('.cut-tab-dot').length, 0, 'no tab dot (TASK 1119: the dots are gone; OK lights instead)');
     eq(rows(), ['bit'] /* TASK 1111: no Custom diameter / shape rows */ /* TASK 842: the Bit row */, 'the Tool tab: the bit and its shape');
     pressEl('.cut-tab[data-tab="geometry"]');
     eq(rows(), ['boundary', 'boundaryTool', 'boundaryOffset', 'cutOffset'], 'the Geometry tab: Boundary, Tool, Boundary offset, Offset (Nested: no Min terrace width)');
@@ -188,7 +189,7 @@ const payload = () => ({
     pressEl('.cut-boundary-tools .cut-preset[data-value="inside"]');
     eq([V2_PLAN.get(pk).boundaryTool, st.history.length], ['inside', n0 + 1], 'Inside: stored, ONE undo step');
     ok(pockets().join('\n') !== area0, 'Inside: a different export (the band round the part is gone)');
-    eq(tabs(), ['tool' /* TASK 1111: no dot */, 'geometry*.', 'heights', 'passes.'], 'the Geometry tab shows its dot');
+    eq(tabs(), ['tool', 'geometry*', 'heights', 'passes'], 'the Geometry tab, shown (TASK 1119: no dot)');
     ok(opKeyOf(V2_PLAN.get(pk)) !== keyBefore, 'a boundary off its default is part of the operation key');
     st.undo();
     eq([V2_PLAN.get(pk).boundaryTool, opKeyOf(V2_PLAN.get(pk)), pockets().join('\n')], [undefined, keyBefore, area0], 'undo: the default again, the key of before, the same export');
@@ -312,7 +313,6 @@ eq(levelsBand({ topDepth: 5, bottomDepth: 5 }, 7).empty, true, 'Top = Bottom: an
     eq(top3, all.filter((e) => depthOf(e) > 3), 'Top 3: exactly the paths deeper than 3 mm (the others not cut)');
     ok(top3.length < all.length && top3.length > 0, `fewer paths (${top3.length} of ${all.length})`);
     ok(opKeyOf(V2_PLAN.get(key)) !== keyBefore, 'a Top is part of the operation key');
-    ok([...doc.querySelectorAll('.cut-tab')].find((b) => b.dataset.tab === 'heights').querySelector('.cut-tab-dot').hidden === false, 'the Heights tab shows its dot');
     pressEl('.cut-row[data-row="topDepth"] .cut-calc-reset');
     eq([V2_PLAN.get(key).topDepth, els('pocket'), opKeyOf(V2_PLAN.get(key))], [null, all, keyBefore], 'Reset to surface: every path again, the key of before');
     setField('.cut-depth', '5'); // TASK S2 (owner turn 2740): a typed Depth = the cut stops there (810's Bottom)
@@ -375,10 +375,8 @@ eq([wallsDefault({ slope: {}, baseType: 'exterior' }), wallsDefault({ slope: {},
     ok(all.length > byDefault.length, `All: the own wall too (${all.length} passes, ${all.length - byDefault.length} more)`);
     for (const e of byDefault) ok(all.includes(e), 'All keeps every Sloped only pass');
     ok(opKeyOf(planEntries().find((e) => e.planKey === ck).rec) !== keyDefault, 'All (off the default here) is part of the operation key');
-    ok(doc.querySelector('.cut-tab[data-tab="geometry"] .cut-tab-dot').hidden, 'no dot: All is what a Contour starts with (TASK S2: its own default, linked to no part)');
     pressEl('.cut-walls .cut-preset[data-value="sloped"]');
     eq([V2_PLAN.get(ck).walls, contourEls(), opKeyOf(planEntries().find((e) => e.planKey === ck).rec)], ['sloped', byDefault, keyDefault], 'Sloped only picked: exactly the default passes, the default key');
-    ok(!doc.querySelector('.cut-tab[data-tab="geometry"] .cut-tab-dot').hidden, 'Sloped only: the Geometry tab shows its dot (TASK S2: off the Contour default)');
     // the same Contour on a Pocket part: All by default (TASK 792 never skipped there); Sloped only skips the pocket's own outline if a level has it
     rec.cutType = 'pocket';
     delete V2_PLAN.get(ck).walls;

@@ -122,6 +122,7 @@ const EXEMPT = {
   'apps/shaper/src/shaper-app.js': [3, 'TASK 772: Sync New-folder input: Enter / Esc (+ SettingsManager key === \'DOC_UNIT\'); TASK 881: moved from main.js with the page wiring'],
   'apps/shaper/src/cut-panel.js': [4, "TASK 810: the Roughing / Contour card's tab bar: Arrow Left / Right move along its tabs (the tablist pattern) (+ SettingsManager key === 'DOC_UNIT')"],
   'apps/shaper/src/prepare-view.js': [3, "TASK 810: a Roughing boundary Pick: Esc cancels it (widget-local, while picking); TASK S2: Esc ends Add shapes mode (= Done; widget-local, listened to only while the mode is on) (+ SettingsManager key === 'DOC_UNIT')"],
+  'apps/shaper/src/tool-table-window.js': [3, "TASK 1112: My bits' catalogue tab bar: Arrow Left / Right move along its tabs (the tablist pattern, as the operation card's)"],
   'apps/shaper/src/op-list.js': [4, 'TASK 745: Arrow Up / Down on a focused drag grip move its row; TASK 1106: ContextMenu / Shift+F10 on a focused row open its context menu'],
   'apps/shaper/src/hint.js': [1, 'TASK S2: an Esc that hides the showing hint tooltip does only that (widget-local: it is marked handled, so an open operation is not cancelled by it)'],
   'apps/shaper/src/orient-view.js': [1, 'TASK 808: the Orient view is a modal dialog: Escape cancels it (the card button Cancel), whatever the canvas shortcut table says'],

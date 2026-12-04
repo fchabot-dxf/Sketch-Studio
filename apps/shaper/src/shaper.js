@@ -202,7 +202,7 @@ export function defaultCutRecord() {
 export const CUTTER_SHAPES = [
   { id: 'endmill', label: 'end mill', fields: ['diameter'], icon: "<path d='M6 1v12h6V1' fill='none' stroke='currentColor' stroke-width='1.5'/><path d='M5 13h8' fill='none' stroke='currentColor' stroke-width='1.8'/>" },
   { id: 'ballnose', label: 'ball nose', fields: ['diameter'], icon: "<path d='M6 1v10a3 3 0 0 0 6 0V1' fill='none' stroke='currentColor' stroke-width='1.5'/>" },
-  { id: 'bowl', label: 'Bowl bit (corner radius)', fields: ['diameter', 'cornerRadius'], icon: "<path d='M5 1v9a3 3 0 0 0 3 3h2a3 3 0 0 0 3-3V1' fill='none' stroke='currentColor' stroke-width='1.5'/>" },
+  { id: 'bowl', label: 'bowl bit', fields: ['diameter', 'cornerRadius'], icon: "<path d='M5 1v9a3 3 0 0 0 3 3h2a3 3 0 0 0 3-3V1' fill='none' stroke='currentColor' stroke-width='1.5'/>" },
   { id: 'vbit', label: 'V-bit', fields: ['diameter', 'angle', 'tipWidth'], icon: "<path d='M5 1v8l4 7 4-7V1' fill='none' stroke='currentColor' stroke-width='1.5' stroke-linejoin='round'/>" },
   { id: 'taperball', label: 'tapered ball nose', fields: ['tipDiameter', 'taperAngle', 'shankDiameter'], icon: "<path d='M5 1v5l2.6 7.6a1.5 1.5 0 0 0 2.8 0L13 6V1' fill='none' stroke='currentColor' stroke-width='1.5' stroke-linejoin='round'/>" },
   { id: 'taperflat', label: 'tapered end mill', fields: ['tipDiameter', 'taperAngle', 'shankDiameter'], icon: "<path d='M5 1v5l2.4 9h3.2L13 6V1' fill='none' stroke='currentColor' stroke-width='1.5' stroke-linejoin='round'/><path d='M6.6 15h4.8' fill='none' stroke='currentColor' stroke-width='1.8'/>" },

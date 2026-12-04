@@ -89,18 +89,19 @@ const PARAMS = {
   toolTableEdit: { label: 'Edit my bits…', hint: 'Add, change, duplicate or delete your bits. They are saved for all your designs.' },
   // ── TASK 842 / 852: the My bits window ──
   toolTable: { label: 'My bits', hint: 'Your bits, for all your designs. Pick one in an operation’s Tool row; the operation keeps its own copy of it.' },
-  ttAdd: { label: 'Add bit', hint: 'A new bit: pick its type, then its sizes and its name.' },
+  ttAdd: { label: 'New bit', hint: 'A bit of your own, when the catalogue does not have it: pick its type (it stays that type), then its sizes and its name.' }, // TASK 1112: the catalogue leads
   ttName: { label: 'Name', hint: 'What the operations and the tool changes call it, e.g. “1/8 upcut”.' },
-  ttType: { label: 'Type', hint: 'The shape of its tip. Each type has only the sizes it needs.' },
+  ttType: { label: 'Type', hint: 'The shape of its tip, picked when the bit was made: it never changes. Each type has only the sizes it needs.' }, // TASK 1112
   ttUnit: { label: 'Unit', hint: 'The unit its sizes are typed and shown in, whatever the document uses. Fractions such as 1/8 or 1 1/2 work too.' },
   ttDiameter: { label: 'Diameter', hint: 'The cutting diameter. It is written to the file as the bit diameter.' },
   ttAngle: { label: 'Angle', hint: 'The V-bit’s included angle: the whole V, tip to both sides.' },
   ttTipWidth: { label: 'Tip width', hint: 'The flat at the V\u2019s point (engraving bits have a tiny flat tip). Used to plan pocket clearing if you cut a pocket with it.' },
   ttTipDiameter: { label: 'Tip diameter', hint: 'The diameter of the tip (twice the ball’s radius on a ball tip). It is written to the file as the bit diameter: the tip is what cuts on the line at the bottom of a cut.' },
   ttTaperAngle: { label: 'Taper angle (per side)', hint: 'How much each side of the cone leans from the bit’s axis.' },
-  ttCornerRadius: { label: 'Corner radius', hint: 'How round the bit’s lower corners are, up to half the diameter (half the diameter is a ball nose). The flat floor is the diameter minus two corner radii.' },
-  ttCatalogue: { label: 'Add from catalogue', hint: 'Common bits, ready to add: pick the ones you own. Each one you add is your own copy, to edit or delete like any bit.' }, // TASK 1081
-  ttCatalogueTitle: { label: 'Common bits', hint: 'Grouped by type. Nothing is added until you press its Add.' },
+  ttCornerRadius: { label: 'Radius', hint: 'The radius of the bit’s rounded lower corners, up to half the diameter (half the diameter is a ball nose). The flat floor is the diameter minus two radii.' }, // TASK 1112: a bowl bit's Diameter and Radius
+  ttCatalogue: { label: 'Add from catalogue', hint: 'Common bits, ready to add: pick the ones you own. A bit you add keeps its sizes; you can still name it, give it a cutting length, a step depth and notes, or delete it.' }, // TASK 1081, TASK 1112
+  ttCatalogueTitle: { label: 'Common bits', hint: 'One tab per type of bit. Nothing is added until you press its Add.' },
+  ttPreset: { label: 'Pre-programmed bit: its size can’t be changed. Duplicate it to make your own.', hint: 'This bit came from the catalogue (or is one of the bits you started with): its type and sizes are the real bit’s. Its name, cutting length, step depth and notes are yours to change. Duplicate makes a copy whose sizes you can change.' }, // TASK 1112
   ttCatalogueAdd: { label: 'Add', hint: 'Adds a copy of this bit to My bits.' },
   ttCatalogueIn: { label: 'In My bits', hint: 'My bits already has a bit of this type and these sizes (whatever its name).' },
   ttCatalogueDone: { label: 'Done', hint: 'Back to the list of My bits.' },
@@ -238,7 +239,7 @@ const CHOICE_HINTS = {
     vbit: 'Pointed tip, for V-grooves and chamfers.',
     taperball: 'A small rounded tip on a cone: fine 3D detail with a strong shank. Comes from My bits.', // TASK 842
     taperflat: 'A small flat tip on a cone: fine detail with a strong shank. Comes from My bits.',
-    bowl: 'Flat bottom with rounded corners (a corner radius): a flat floor and a softly rounded edge. Comes from My bits.', // TASK 852
+    bowl: 'Flat bottom with rounded corners (its radius): a flat floor and a softly rounded edge. Comes from My bits.', // TASK 852
   },
   holdPart: {
     off: 'Nothing holds it: the part comes free when the cut goes through.',

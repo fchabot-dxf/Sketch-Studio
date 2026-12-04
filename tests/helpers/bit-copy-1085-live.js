@@ -6,6 +6,9 @@
 //   Keep their copy: both list rows carry the changed-bit mark, both cards say "Changed in My bits" with Update, the copies are still end mills, the 3D Review as
 //   before -> the Contour card's Update: its Cutter shape row says ball nose, the line is gone, OK -> its row unmarked, the Roughing's still marked; the 3D Review's
 //   groove is rounded (the carved height grid along the dome's slope falls between the end mill's 0.25 mm terraces; the Contour's 3D items carry the ball nose).
+// TASK 1112 adapted (owner 2026-12-03: "a bit profile can never be edited"; a default bit's sizes are fixed): a bit's TYPE no longer changes, so the bit both pick is
+// the user's OWN "1/8 in end mill" (no source: its sizes are his) and its DIAMETER changes to 1/4 in (where its type changed to ball nose); the Contour card's Update
+// says "Ø 1/4 in"; the 3D Review's items: the Contour cuts with the 1/4 in copy, the Roughing with its kept 1/8 in (where the rounded-groove profile was checked).
 // No console error / page exception. Screenshots .evidence/1085/ (the question, the marks, the cards, the 3D kept vs updated).
 import assert from 'node:assert';
 import fs from 'node:fs';
@@ -112,16 +115,9 @@ export async function bitCopyPhase(phone) {
     await waitFor(REVIEW_BUILT, what + ': the 3D built', 240000);
     await sleep(800);
     const b = await evalJs(REVIEW_BUILD);
-    const items = await evalJs(`Promise.all([import('/apps/shaper/src/cut-plan.js')]).then(([c]) => [...new Set(c.planReliefItems(window.__designController.state, { ticked: true }).map((it) => it.opId + ':' + it.shape.cutterShape))])`);
-    // the carved wood the 3D draws (TASK 1084: #core relief-model buildRelief's height grid, from the page's own plan items and stock), sampled along a radius of the dome
-    // from its apex: on the slope, an end mill leaves only the Contour's 0.25 mm terraces (every depth a multiple of 0.25); a ball nose's rounded grooves fall between them
-    const prof = await evalJs(`Promise.all([import('/apps/shaper/src/cut-plan.js'), import('/packages/core/relief-model.js'), import('/apps/shaper/src/stock.js')]).then(([c, r, s]) => {
-      const st = window.__designController.state, rel = r.buildRelief({ stock: s.resolveStock(st).stock, items: c.planReliefItems(st, { ticked: true }) }), g = rel.grid;
-      const cx = (rel.stockBox.minX + rel.stockBox.maxX) / 2, cy = (rel.stockBox.minY + rel.stockBox.maxY) / 2, d = [];
-      for (let x = 0; x <= 16; x += g.dx) d.push(-g.h[g.idx(Math.round((cx + x - g.x0) / g.dx), Math.round((cy - g.y0) / g.dy))]);
-      const slope = d.filter((v) => v > 0.01 && v < 13.9);
-      return { slope: slope.length, offTerrace: slope.filter((v) => Math.abs(v / 0.25 - Math.round(v / 0.25)) > 0.04).length }; })`);
-    console.log(`${what}${sfx}: 3D levels ${b.levels}, triangles ${b.triangles}, items ${JSON.stringify(items)}, the dome's slope: ${prof.offTerrace} of ${prof.slope} samples between the 0.25 mm terraces`);
+    // TASK 1112: each operation's 3D items with the copy it cuts with (its type and diameter)
+    const items = await evalJs(`Promise.all([import('/apps/shaper/src/cut-plan.js')]).then(([c]) => [...new Set(c.planReliefItems(window.__designController.state, { ticked: true }).map((it) => it.opId + ':' + it.shape.cutterShape + ':' + it.shape.toolDia))])`);
+    console.log(`${what}${sfx}: 3D levels ${b.levels}, triangles ${b.triangles}, items ${JSON.stringify(items)}`);
     // the view Reset, then zoomed onto the dome (the board's centre; the wheel zooms toward the pointer), the same for both shots
     await clickEl('#review-reset'); await sleep(400);
     const c = await evalJs(`import('/apps/shaper/src/main.js').then((m) => { const v = m.currentReviewView(), b = v.inspect().box, r = document.getElementById('review-canvas-host').getBoundingClientRect();
@@ -129,7 +125,7 @@ export async function bitCopyPhase(phone) {
     await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: c.x, y: c.y, button: 'none', clickCount: 0 });
     for (let i = 0; i < 16; i++) { await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: c.x, y: c.y, deltaX: 0, deltaY: -240 }); await sleep(120); }
     await sleep(1000);
-    return { levels: b.levels, items, prof };
+    return { levels: b.levels, items };
   };
 
   async function phase(phone) {
@@ -142,22 +138,27 @@ export async function bitCopyPhase(phone) {
     await navigate(`http://127.0.0.1:${port}/apps/shaper/index.html`, 15000);
     await waitForApp('design-canvas'); await sleep(700);
     await evalJs(`import('/packages/core/settings-manager.js').then((m) => { m.default.set('DOC_UNIT', 'mm'); m.default.set('SHAPER_TOOL_TABLE', null, { persist: 'local' }); })`); // first use: the five inch end mills
+    // TASK 1112: the 1/8 in end mill is the user's OWN (its sizes are his to change; a default bit's are fixed)
+    await evalJs(`import('/apps/shaper/src/tool-table.js').then((T) => T.saveBits(T.loadBits().map((b) => (b.id === 'em-1-8in' ? { id: 'my-1-8in', name: b.name, type: b.type, unit: b.unit, diameter: b.diameter } : b))))`);
     await openStl();
     // TASK 1078: the part comes in with no operation: its Roughing and a Contour are added the user's way (the part picked, the toolbar's button, OK: tests/relief-op-1078.js)
     await addOnReliefLive(t, 'roughing');
     await addOnReliefLive(t, 'contour');
     const R = await opOf('roughing'), C = await opOf('contour');
-    for (const id of [C, R]) { await openOpLive(t, id); await pickBit('em-1-8in'); await okLive(t); } // both pick 1/8 in end mill
-    assert.deepStrictEqual([await recOf(R), await recOf(C)], [{ bitId: 'em-1-8in', bitName: '1/8 in end mill', cutterShape: 'endmill', toolDia: 3.175 }, { bitId: 'em-1-8in', bitName: '1/8 in end mill', cutterShape: 'endmill', toolDia: 3.175 }], 'both picked the bit');
+    for (const id of [C, R]) { await openOpLive(t, id); await pickBit('my-1-8in'); await okLive(t); } // both pick 1/8 in end mill
+    assert.deepStrictEqual([await recOf(R), await recOf(C)], [{ bitId: 'my-1-8in', bitName: '1/8 in end mill', cutterShape: 'endmill', toolDia: 3.175 }, { bitId: 'my-1-8in', bitName: '1/8 in end mill', cutterShape: 'endmill', toolDia: 3.175 }], 'both picked the bit');
     await listOpen();
     assert.deepStrictEqual(await marks(), [[R, false], [C, false]], 'just picked: no row mark');
     await listFold();
-    // My bits: the bit's TYPE -> ball nose, Save: the question
+    // My bits: the bit's DIAMETER -> 1/4 in (TASK 1112: was its type), Save: the question
     await toolbarPick('op-tool-table');
     await waitFor(`document.getElementById('tool-table-modal').open`, 'My bits opens');
-    await clickEl('#tool-table-modal .tt-row[data-bit="em-1-8in"] .tt-edit');
+    await clickEl('#tool-table-modal .tt-row[data-bit="my-1-8in"] .tt-edit');
     await waitFor(`!document.querySelector('#tool-table-modal .tt-form').hidden`, 'the bit\'s form');
-    await clickEl('#tool-table-modal .tt-type[data-type="ballnose"]');
+    await clickEl('#tt-diameter'); // a real typing: the field clicked / tapped, its text selected, the text inserted, the field left (its change)
+    await evalJs(`document.getElementById('tt-diameter').select()`);
+    await send('Input.insertText', { text: '1/4' });
+    await evalJs(`document.getElementById('tt-diameter').blur()`); await sleep(250);
     await clickEl('#tool-table-modal .tt-save');
     await waitFor(`!document.querySelector('#tool-table-modal .tt-copies').hidden`, 'the question after the save');
     const ask = await evalJs(`[...document.querySelectorAll('#tool-table-modal .tt-copies-text, #tool-table-modal .tt-copies button')].map((e) => e.textContent)`);
@@ -167,10 +168,10 @@ export async function bitCopyPhase(phone) {
     // KEEP their copy
     await clickEl('#tool-table-modal .tt-copies-keep');
     await waitFor(`!document.querySelector('#tool-table-modal .tt-list').hidden`, 'Keep: back to the list');
-    assert.ok(await evalJs(`document.querySelector('#tool-table-modal .tt-row[data-bit="em-1-8in"] .tt-row-size').textContent.startsWith('ball nose')`), 'My bits: the bit is a ball nose now');
+    assert.strictEqual(await evalJs(`document.querySelector('#tool-table-modal .tt-row[data-bit="my-1-8in"] .tt-row-size').textContent`), 'end mill · 1/4 in (6.35 mm)', 'My bits: the bit is 1/4 in now');
     await clickEl('#tool-table-modal .tt-close');
     await waitFor(`!document.getElementById('tool-table-modal').open`, 'My bits closes');
-    assert.deepStrictEqual([(await recOf(R)).cutterShape, (await recOf(C)).cutterShape], ['endmill', 'endmill'], 'Keep: both copies unchanged');
+    assert.deepStrictEqual([(await recOf(R)).toolDia, (await recOf(C)).toolDia], [3.175, 3.175], 'Keep: both copies unchanged');
     await listOpen();
     await waitFor(`document.querySelectorAll('#prepare-ops .ops-row .ops-bit-changed').length === 2`, 'both rows marked');
     assert.deepStrictEqual(await marks(), [[R, true], [C, true]], 'both list rows carry the changed-bit mark');
@@ -186,30 +187,29 @@ export async function bitCopyPhase(phone) {
       if (id === R) { await clickEl('#prepare-panel .cut-cancel'); await sleep(300); }
     }
     const kept = await review('kept');
-    assert.ok(kept.items.every((x) => x.endsWith(':endmill')), 'kept: the 3D cuts with the end mill copies');
+    assert.ok(kept.items.length > 0 && kept.items.every((x) => x.endsWith(':endmill:3.175')), 'kept: the 3D cuts with the 1/8 in copies');
     await shot('3d-kept', '#review-canvas-host', 1);
     // the Contour card's UPDATE
     await openStage('prepare');
     await openOpLive(t, C);
     await toolTab();
     await clickEl('#prepare-panel .cut-bit-update');
-    await waitFor(`document.querySelector('.cut-bit-line').textContent === 'Ball nose'`, 'Update: the line under the Tool menu says Ball nose (TASK 1111: no Cutter shape row)');
-    assert.deepStrictEqual(await bitRow(), { bit: '1/8 in end mill', shape: 'Ball nose', changed: false, line: 'Changed in My bitsUpdate' } /* TASK 1111: the line says the type its name does not */, 'Update: ball nose, the Changed line gone');
+    await waitFor(`document.querySelector('.cut-bit-line').textContent === 'Ø 1/4 in'`, 'Update: the line under the Tool menu says Ø 1/4 in (TASK 1111: the size its name does not say)');
+    assert.deepStrictEqual(await bitRow(), { bit: '1/8 in end mill', shape: 'Ø 1/4 in', changed: false, line: 'Changed in My bitsUpdate' }, 'Update: 1/4 in, the Changed line gone');
     await rowInView('.cut-row[data-row="bit"]'); // no Changed line any more
     await shot('card-updated-contour', phone ? '#prepare-panel' : '#prepare-panel .cut-rows', 2);
-    // (TASK 1111: no Cutter shape row any more: the line under the Tool menu, in the shot above, says Ball nose)
+    // (TASK 1111: no Cutter shape row any more: the line under the Tool menu, in the shot above, says Ø 1/4 in)
     await okLive(t);
-    assert.deepStrictEqual([(await recOf(R)).cutterShape, (await recOf(C)).cutterShape], ['endmill', 'ballnose'], 'only the Contour took the new copy');
+    assert.deepStrictEqual([(await recOf(R)).toolDia, (await recOf(C)).toolDia], [3.175, 6.35], 'only the Contour took the new copy');
     await listOpen();
     await waitFor(`document.querySelectorAll('#prepare-ops .ops-row .ops-bit-changed').length === 1`, 'one row marked');
     assert.deepStrictEqual(await marks(), [[R, true], [C, false]], 'the Contour\'s row unmarked, the Roughing\'s still marked');
     await shot('list-after-update', '#prepare-ops', 2);
     await listFold();
     const upd = await review('updated');
-    assert.ok(upd.items.includes(`${C}:ballnose`) && upd.items.includes(`${R}:endmill`), 'the 3D: the Contour cuts with the ball nose');
-    assert.ok(kept.prof.offTerrace <= 0.2 * kept.prof.slope && upd.prof.offTerrace >= 0.6 * upd.prof.slope, `the 3D groove is rounded: samples of the dome's slope between the end mill's 0.25 mm terraces ${kept.prof.offTerrace}/${kept.prof.slope} -> ${upd.prof.offTerrace}/${upd.prof.slope}`);
+    assert.ok(upd.items.includes(`${C}:endmill:6.35`) && upd.items.includes(`${R}:endmill:3.175`), 'the 3D: the Contour cuts with the 1/4 in copy, the Roughing with its kept 1/8 in: ' + JSON.stringify(upd.items));
     await shot('3d-updated', '#review-canvas-host', 1);
-    console.log(`phase${sfx}: ok (the dome's slope between the terraces: kept ${kept.prof.offTerrace}/${kept.prof.slope}, updated ${upd.prof.offTerrace}/${upd.prof.slope})`);
+    console.log(`phase${sfx}: ok (3D items kept ${JSON.stringify(kept.items)}, updated ${JSON.stringify(upd.items)})`);
   }
 
   try {

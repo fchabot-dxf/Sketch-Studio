@@ -7,6 +7,7 @@
 //     bitStepDepth (with / without, end mill, ball nose, tapered bits, V-bit, bowl), bitPickFields (Roughing only), bitCopyState ignores it.
 //  2. the node page (tests/helpers/node-app.js) with the real cut card and My bits window: a dome's Roughing and Contour; the picks; Undo / Redo; a typed step
 //     after a pick; (TASK 1111: no Custom); the card's Update and the window's Update leave the step alone; a save that changes only the step depth asks nothing.
+// TASK 1112 adapted: the diameter edits are on the user's OWN bit "1/4 in slow" (a default bit's diameter is fixed now); a default bit's step depth is still saved.
 import assert from 'node:assert/strict';
 import { open } from './helpers/node-app.js';
 import * as M from './helpers/stl-mesh.js';
@@ -129,11 +130,11 @@ try {
   eq([rec(C).bitId, rec(C).stepDepth], ['slow', c0], 'Contour + a bit with a step depth: its own fine step unchanged');
   app.prepare.ok();
 
-  // the card's Update and My bits' Update: the copy only, never the step depth
-  app.prepare.edit(R); pressEl('.cut-bit-trigger'); pressEl('.cut-bit-opt[data-bit="em-1-8in"]');
+  // the card's Update and My bits' Update: the copy only, never the step depth (TASK 1112: on the user's OWN bit "1/4 in slow": a default bit's diameter is fixed)
+  app.prepare.edit(R); pressEl('.cut-bit-trigger'); pressEl('.cut-bit-opt[data-bit="slow"]');
   stepIn.value = '2'; stepIn.dispatchEvent(new app.window.Event('change')); app.prepare.ok();
-  eq([rec(R).bitId, rec(R).stepDepth], ['em-1-8in', 2], 'the Roughing: 1/8 in end mill, step 2 typed');
-  editBit('em-1-8in', setField('diameter', '3/16'));
+  eq([rec(R).bitId, rec(R).stepDepth], ['slow', 2], 'the Roughing: 1/4 in slow, step 2 typed');
+  editBit('slow', setField('diameter', '3/16'));
   ok(!W('.tt-copies').hidden, 'the diameter changed: My bits asks');
   app.press(W('.tt-copies-keep')); win.close();
   app.prepare.edit(R);
@@ -141,15 +142,17 @@ try {
   pressEl('.cut-bit-update');
   eq([rec(R).toolDia, rec(R).stepDepth], [IN('3/16'), 2], 'the card\'s Update: the new diameter, the step depth left alone');
   app.prepare.ok();
-  editBit('em-1-8in', setField('diameter', '1/8'));
+  editBit('slow', setField('diameter', '1/4'));
   ok(!W('.tt-copies').hidden, 'changed again: My bits asks');
   app.press(W('.tt-copies-update')); win.close();
-  eq([rec(R).toolDia, rec(R).stepDepth], [IN('1/8'), 2], 'My bits\' Update: the new diameter, the step depth left alone');
+  eq([rec(R).toolDia, rec(R).stepDepth], [IN('1/4'), 2], 'My bits\' Update: the new diameter, the step depth left alone');
 
   // a save that changes only the bit's step depth: no question, the operation's copy still the same, its step depth untouched
-  editBit('em-1-8in', setField('stepdepth', '1/32'));
+  editBit('slow', setField('stepdepth', '1/8'));
   ok(W('.tt-copies').hidden, 'only the step depth changed: saved, no question');
-  eq([loadBits().find((b) => b.id === 'em-1-8in').stepDepth, bitCopyState(rec(R), loadBits()), rec(R).stepDepth], [IN('1/32'), 'same', 2], 'saved in My bits; the operation\'s copy the same, its step depth its own');
+  eq([loadBits().find((b) => b.id === 'slow').stepDepth, bitCopyState(rec(R), loadBits()), rec(R).stepDepth], [IN('1/8'), 'same', 2], 'saved in My bits; the operation\'s copy the same, its step depth its own');
+  editBit('em-1-8in', setField('stepdepth', '1/32')); // TASK 1112: a default (pre-programmed) bit's step depth stays editable
+  ok(W('.tt-copies').hidden && loadBits().find((b) => b.id === 'em-1-8in').stepDepth === IN('1/32'), 'a default bit\'s step depth: saved');
   win.close();
   // the window's field: placeholder = the diameter rule, the tapered bit's = its tip; emptied = none
   win.open(); app.press(W('.tt-row[data-bit="em-1-4in"] .tt-edit'));

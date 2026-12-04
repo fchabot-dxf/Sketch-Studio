@@ -10,6 +10,8 @@
 //     the singular; no question for a save that changes no copy field, a bit no operation uses, a new bit, or an operation on another bit.
 //  3. a design opened after the table changed (its saved document applied as a restore does) shows 'changed'; the bit deleted: "(not in My bits)" (today's).
 //  4. with TASK 1081's catalogue: a bit added from it, picked, then edited asks the same question; after Update the catalogue still says "In My bits".
+// TASK 1112 adapted section 2-3: a bit's type never changes and a default bit's sizes are fixed: the operations use the user's OWN 1/8 in end mill and its DIAMETER
+// changes (where its type changed to ball nose before); the catalogue shows one tab per type.
 import assert from 'node:assert/strict';
 import { open } from './helpers/node-app.js';
 import * as M from './helpers/stl-mesh.js';
@@ -63,7 +65,9 @@ const app = await open({ host: 'shaper' });
 try {
   const doc = app.document, q = (s) => doc.querySelector(s);
   const pressEl = (s) => { const e = q(s); assert.ok(e, s + ' not found'); app.press(e); };
-  saveBits(DEFAULT_BITS.map((b) => ({ ...b })));
+  // TASK 1112: the bit the operations use is the user's OWN 1/8 in end mill (a default bit's sizes are fixed now, and no bit's type changes): its diameter is what changes
+  const MINE = { id: 'my-1-8in', name: '1/8 in end mill', type: 'endmill', unit: 'in', diameter: IN('1/8') };
+  saveBits([...DEFAULT_BITS.filter((b) => b.id !== 'em-1-8in').map((b) => ({ ...b })), MINE]);
   // the page's window, wired as shaper-app.js wires it
   const win = createToolTableWindow({ doc, changedCopies: (id) => app.prepare.changedCopies(id), updateCopies: (id) => app.prepare.updateCopies(id) });
   const W = (s) => win.dialog.querySelector(s);
@@ -74,7 +78,6 @@ try {
     change();
     W('.tt-save').form.dispatchEvent(new app.window.Event('submit', { cancelable: true, bubbles: true }));
   };
-  const setType = (t) => () => app.press(W(`.tt-type[data-type="${t}"]`));
   const setField = (field, v) => () => { const i = W(`#tt-${field}`); i.value = v; i.dispatchEvent(new app.window.Event('change')); };
 
   const res = app.stl.openFile(M.binaryStl(M.dome(14, 16, 48)), 'dome.stl');
@@ -85,7 +88,7 @@ try {
   const R = opOf('roughing').id, C = opOf('contour').id;
   const rec = (id) => storeOps().find((o) => o.id === id).settings;
   const pick = (id, bitId) => { app.prepare.edit(id); pressEl('.cut-bit-trigger'); pressEl(`.cut-bit-opt[data-bit="${bitId}"]`); app.prepare.ok(); };
-  pick(R, 'em-1-8in'); pick(C, 'em-1-8in');
+  pick(R, 'my-1-8in'); pick(C, 'my-1-8in');
   const histLen = () => app.state.history.length;
   const card = (id) => { // the card of operation `id`, opened then cancelled: its Bit row
     app.prepare.edit(id);
@@ -99,15 +102,15 @@ try {
   eq(card(C), { bit: '1/8 in end mill', line: '', changed: false, words: 'Changed in My bits', button: 'Update' }, 'just picked: no Changed line');
   eq(marks(), [[R, false], [C, false]], 'just picked: no row mark');
 
-  // the TYPE changed to ball nose in My bits: the question (2 operations); KEEP = nothing changes
+  // the DIAMETER changed to 3/16 in in My bits (TASK 1112: was the type, which never changes now): the question (2 operations); KEEP = nothing changes
   let h = histLen();
-  editBit('em-1-8in', setType('ballnose'));
+  editBit('my-1-8in', setField('diameter', '3/16'));
   ok(asking(), 'a changed bit two operations use: the window asks');
   eq([W('.tt-copies-text').textContent, W('.tt-copies-update').textContent, W('.tt-copies-keep').textContent], ['2 operations in this design use this bit. Update them to the new settings?', 'Update', 'Keep their copy'], 'the question and its two answers');
   ok(W('.tt-list').hidden && W('.tt-form').hidden, 'the question shows in place of the list');
   app.press(W('.tt-copies-keep'));
   ok(!asking() && !W('.tt-list').hidden, 'Keep their copy: back to the list');
-  eq([rec(R).cutterShape, rec(C).cutterShape, histLen()], ['endmill', 'endmill', h], 'Keep: the copies unchanged, no undo step');
+  eq([rec(R).toolDia, rec(C).toolDia, histLen()], [IN('1/8'), IN('1/8'), h], 'Keep: the copies unchanged, no undo step');
   win.close();
   eq([bitCopyState(rec(R), loadBits()), bitCopyState(rec(C), loadBits())], ['changed', 'changed'], 'Keep: both copies changed against My bits');
   for (const id of [R, C]) eq(card(id), { bit: '1/8 in end mill', line: '', changed: true, words: 'Changed in My bits', button: 'Update' }, `${id}'s card: Changed in My bits + Update`);
@@ -118,32 +121,32 @@ try {
   h = histLen();
   app.prepare.edit(C);
   pressEl('.cut-bit-update');
-  eq([rec(C).cutterShape, q('.cut-bit-line').textContent, q('.cut-bit-changed').hidden, q('.cut-bit-cur').textContent], ['ballnose', 'Ball nose', true, '1/8 in end mill'], 'Update: the Contour cuts with a ball nose, the Changed line gone, the line under the menu says the type its name does not (TASK 1111)');
+  eq([rec(C).toolDia, q('.cut-bit-line').textContent, q('.cut-bit-changed').hidden, q('.cut-bit-cur').textContent], [IN('3/16'), 'Ø 3/16 in', true, '1/8 in end mill'], 'Update: the Contour cuts with the 3/16 in, the Changed line gone, the line under the menu says the size its name does not (TASK 1111)');
   app.prepare.ok();
   eq([histLen(), marks()], [h + 1, [[R, true], [C, false]]], 'OK: one undo step; only the Roughing still marked');
   app.undo();
-  eq([rec(C).cutterShape, marks()], ['endmill', [[R, true], [C, true]]], 'Undo: the old copy and its mark back');
+  eq([rec(C).toolDia, marks()], [IN('1/8'), [[R, true], [C, true]]], 'Undo: the old copy and its mark back');
   app.redo();
-  eq([rec(C).cutterShape, marks()], ['ballnose', [[R, true], [C, false]]], 'Redo: the new copy');
+  eq([rec(C).toolDia, marks()], [IN('3/16'), [[R, true], [C, false]]], 'Redo: the new copy');
 
-  // the WINDOW's Update: every changed copy at once (the Roughing's type, both diameters), ONE undo step
-  editBit('em-1-8in', setField('diameter', '1/4'));
+  // the WINDOW's Update: every changed copy at once (both diameters), ONE undo step
+  editBit('my-1-8in', setField('diameter', '1/4'));
   eq(W('.tt-copies-text').textContent, '2 operations in this design use this bit. Update them to the new settings?', 'the diameter changed: both copies differ again');
   h = histLen();
   app.press(W('.tt-copies-update'));
   ok(!asking() && !W('.tt-list').hidden, 'Update: back to the list');
   win.close();
-  const want = [['ballnose', 6.35], ['ballnose', 6.35]];
-  eq([[rec(R).cutterShape, rec(R).toolDia], [rec(C).cutterShape, rec(C).toolDia]], want, 'Update: both took the new copy (ball nose, 1/4 in)');
+  const want = [['endmill', 6.35], ['endmill', 6.35]];
+  eq([[rec(R).cutterShape, rec(R).toolDia], [rec(C).cutterShape, rec(C).toolDia]], want, 'Update: both took the new copy (1/4 in)');
   eq([histLen(), marks(), card(R).changed], [h + 1, [[R, false], [C, false]], false], 'ONE undo step; no mark, no Changed line');
   app.undo();
-  eq([[rec(R).cutterShape, rec(R).toolDia], [rec(C).cutterShape, rec(C).toolDia], marks()], [['endmill', 3.175], ['ballnose', 3.175], [[R, true], [C, true]]], 'one Undo: both copies as they were');
+  eq([[rec(R).cutterShape, rec(R).toolDia], [rec(C).cutterShape, rec(C).toolDia], marks()], [['endmill', 3.175], ['endmill', IN('3/16')], [[R, true], [C, true]]], 'one Undo: both copies as they were');
   app.redo();
   eq([[rec(R).cutterShape, rec(R).toolDia], [rec(C).cutterShape, rec(C).toolDia]], want, 'Redo: both new again');
 
   // the window opened from an OPEN card (its Bit menu's Edit my bits...): Update confirms the card first, then it is open again with the new copy
   app.prepare.edit(R); // (the page's Edit my bits... opens the page's window over the card: here the test's own)
-  editBit('em-1-8in', setField('cutlength', '1/2'));
+  editBit('my-1-8in', setField('cutlength', '1/2'));
   eq(W('.tt-copies-text').textContent, '2 operations in this design use this bit. Update them to the new settings?', 'the cutting length set: the question');
   h = histLen();
   app.press(W('.tt-copies-update'));
@@ -154,32 +157,33 @@ try {
   // ONE operation: the singular; the Contour on another bit = not counted (TASK 1111: no Custom to go back to)
   app.prepare.edit(C); pressEl('.cut-bit-trigger'); pressEl('.cut-bit-opt[data-bit="em-1-2in"]'); app.prepare.ok();
   eq([rec(C).bitId, bitCopyState(rec(C), loadBits())], ['em-1-2in', 'same'], 'the Contour on another bit');
-  editBit('em-1-8in', setType('endmill'));
+  editBit('my-1-8in', setField('diameter', '3/8'));
   eq(W('.tt-copies-text').textContent, '1 operation in this design uses this bit. Update it to the new settings?', 'one operation uses it: the singular');
   app.press(W('.tt-copies-keep'));
   eq([card(C).changed, marks()], [false, [[R, true], [C, false]]], 'an operation on another bit: no line, no mark');
   // no question: a save that changes nothing the copy holds (its notes), a bit no operation uses, a new bit
-  editBit('em-1-8in', () => {});
+  editBit('my-1-8in', () => {});
   ok(!asking(), 'saved unchanged (the Roughing\'s copy still differs): no question');
-  editBit('em-1-8in', () => { W('.tt-notes').value = 'sharp'; W('.tt-notes').dispatchEvent(new app.window.Event('input')); });
-  ok(!asking() && loadBits().find((b) => b.id === 'em-1-8in').notes === 'sharp', 'only its notes changed: saved, no question');
-  editBit('em-1-4in', setType('ballnose'));
-  ok(!asking(), 'a bit no operation uses: no question');
+  editBit('my-1-8in', () => { W('.tt-notes').value = 'sharp'; W('.tt-notes').dispatchEvent(new app.window.Event('input')); });
+  ok(!asking() && loadBits().find((b) => b.id === 'my-1-8in').notes === 'sharp', 'only its notes changed: saved, no question');
+  editBit('em-1-4in', setField('cutlength', '1'));
+  ok(!asking(), 'a bit no operation uses (a default: its cutting length, TASK 1112): no question');
   win.close();
 
   // ── 3. a design opened after the table changed: 'changed' (its card and row); the bit deleted: "(not in My bits)" ──
-  pick(R, 'em-1-8in');
+  pick(R, 'my-1-8in');
   eq(bitCopyState(rec(R), loadBits()), 'same', 'the Roughing picks the bit again: the same copy');
   const saved = JSON.parse(JSON.stringify(captureShaperDoc()));
-  saveBits(loadBits().map((b) => (b.id === 'em-1-8in' ? { ...b, type: 'ballnose' } : b))); // the table changed while the design was closed (another device, a sync)
+  saveBits(loadBits().map((b) => (b.id === 'my-1-8in' ? { ...b, diameter: IN('5/16') } : b))); // the table changed while the design was closed (another device, a sync)
   applyShaperDoc(saved, app.state); app.prepare.afterRestore({});
   eq([rec(R).cutterShape, card(R).changed, marks()[0]], ['endmill', true, [R, true]], 'the design opened again: its copy kept, Changed in My bits, the row marked');
-  saveBits(loadBits().filter((b) => b.id !== 'em-1-8in'));
+  saveBits(loadBits().filter((b) => b.id !== 'my-1-8in'));
   eq([card(R).bit, card(R).changed, marks()[0]], ['1/8 in end mill (not in My bits)', false, [R, false]], 'the bit deleted: "(not in My bits)" as today, no Changed line, no mark');
 
   // ── 4. with TASK 1081's catalogue: a bit ADDED from the catalogue, picked, then edited asks the same question; after Update the catalogue still says "In My bits" ──
   win.open();
   app.press(W('.tt-catalogue-open'));
+  app.press(W('.tt-cat-tab[data-type="ballnose"]')); // TASK 1112: its type's tab
   app.press(W('.tt-cat-row[data-cat="cat-bn-1-2in"] .tt-cat-add'));
   ok(Boolean(W('.tt-cat-row[data-cat="cat-bn-1-2in"] .tt-cat-in')), 'the 1/2 in ball nose added from the catalogue: "In My bits"');
   app.press(W('.tt-catalogue-done'));

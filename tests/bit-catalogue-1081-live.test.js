@@ -4,7 +4,8 @@
 // 1/8 in ball nose: it is in My bits (a copy with its own id), the entry says In My bits; Done: listed. The Bit menu: every row with its type's shape picture, the new
 // ball nose among them; picked: the card's Bit and Cutter shape rows say ball nose, the operation stores cutterShape 'ballnose'; OK: the Operations list's tool change
 // says ball nose. On the phone the catalogue and the Bit menu stay on the 390 x 844 screen (they scroll inside). No console error / page exception.
-// Screenshots (.evidence/1081/).
+// Screenshots (.evidence/1081/). TASK 1112 adapted: the catalogue shows one TAB per type (each entry listed under its type's tab, the ball nose added from the
+// Ball nose tab).
 import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -111,12 +112,17 @@ try {
     await shot(`${D}-mybits-list.png`, '#tool-table-modal .tt-card', touch ? 2 : 1.5);
     await clickEl('#tool-table-modal .tt-catalogue-open');
     await waitFor(`!document.querySelector('#tool-table-modal .tt-catalogue').hidden`, D + ': the catalogue');
-    const groups = await evalJs(`[...document.querySelectorAll('#tool-table-modal .tt-cat-group')].map((g) => [g.dataset.type, g.querySelectorAll('.tt-cat-row').length])`);
-    console.log(`${D}: the catalogue's groups ${JSON.stringify(groups)}`);
-    assert.deepStrictEqual(groups.map((g) => g[0]), ['endmill', 'ballnose', 'bowl', 'vbit', 'taperball', 'taperflat'], D + ': grouped by type');
+    const tabs = await evalJs(`[...document.querySelectorAll('#tool-table-modal .tt-cat-tab')].map((g) => g.dataset.type)`);
+    console.log(`${D}: the catalogue's tabs ${JSON.stringify(tabs)}`);
+    assert.deepStrictEqual(tabs, ['endmill', 'ballnose', 'bowl', 'vbit', 'taperball', 'taperflat'], D + ': a tab per type');
     const icons = await evalJs(ICONS);
-    const types = await evalJs(`[...document.querySelectorAll('#tool-table-modal .tt-cat-row')].map((r) => r.dataset.cat)`);
-    const rowPics = await evalJs(pathsOf('#tool-table-modal .tt-cat-row svg.tt-glyph'));
+    const types = [], rowPics = [];
+    for (const tab of tabs) { // TASK 1112: each tab's entries
+      await clickEl(`#tool-table-modal .tt-cat-tab[data-type="${tab}"]`);
+      types.push(...await evalJs(`[...document.querySelectorAll('#tool-table-modal .tt-cat-row')].map((r) => r.dataset.cat)`));
+      rowPics.push(...await evalJs(pathsOf('#tool-table-modal .tt-cat-row svg.tt-glyph')));
+    }
+    await clickEl('#tool-table-modal .tt-cat-tab[data-type="endmill"]');
     const catTypes = await evalJs(`import('/apps/shaper/src/tool-table.js').then((m) => m.BIT_CATALOGUE.map((e) => [e.id, e.type]))`);
     assert.deepStrictEqual(types, catTypes.map((c) => c[0]), D + ': every catalogue entry listed');
     assert.deepStrictEqual(rowPics, catTypes.map((c) => icons[c[1]]), D + ': each entry with its type\'s shape picture');
@@ -128,7 +134,8 @@ try {
     assert.ok(scrolls, D + ': the long catalogue scrolls inside its card');
     assert.ok((await onScreen('#tool-table-modal .tt-catalogue-done')).in, D + ': Done stays on the screen (at the card\'s bottom)');
     await shot(`${D}-catalogue-top.png`, '#tool-table-modal .tt-card', touch ? 2 : 1.5);
-    // Add the 1/8 in ball nose
+    // Add the 1/8 in ball nose (from the Ball nose tab)
+    await clickEl('#tool-table-modal .tt-cat-tab[data-type="ballnose"]');
     await clickEl('#tool-table-modal .tt-cat-row[data-cat="cat-bn-1-8in"] .tt-cat-add');
     await waitFor(`!!document.querySelector('#tool-table-modal .tt-cat-row[data-cat="cat-bn-1-8in"].is-in .tt-cat-in')`, D + ': the 1/8 in ball nose: In My bits');
     const stored = await evalJs(`import('/apps/shaper/src/tool-table.js').then((m) => m.loadBits().map((b) => [b.id, b.name, b.type, b.diameter]))`);

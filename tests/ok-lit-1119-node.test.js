@@ -3,7 +3,7 @@
 // holds a change OK would save: the plan differs from the state its edit session opened on (apps/shaper/src/prepare-stage.js sessionChanged, the compare that also keeps
 // or drops the session's undo point).
 //  1. no tab of any card has a dot (no .cut-tab-dot in the page; the hints say nothing about a dot); the unlit OK's CSS is today's (its accent fill, no opacity /
-//     filter); the lit OK = today's fill + a white ring and a soft white glow (box-shadow from the page's white token), the glow alone pulsing (its keyframes change
+//     filter); the lit OK = today's fill + a white ring and a soft white glow inside it (box-shadow from the page's white token), the glow alone pulsing (its keyframes change
 //     the glow only, the ring steady), opt-in under prefers-reduced-motion: no-preference;
 //  2. a NEW operation: OK lit from the start (Cancel discards it); OK closes it;
 //  3. reopened: OK not lit, and pressable as today (no disabled, no aria-disabled; the CSS of the unlit OK is today's: its fill the accent, no opacity / filter);
@@ -34,8 +34,8 @@ eq(okRules.find((r) => r[0] === '.cut-actions .cut-ok'), ['.cut-actions .cut-ok'
 ok(okRules.every(([, body]) => !/opacity|filter|pointer-events|cursor:\s*not-allowed/.test(body)), `no rule of OK dims it or makes it unpressable: ${JSON.stringify(okRules)}`);
 const lit = okRules.find((r) => r[0] === '.cut-actions .cut-ok.is-lit');
 const RING = 'inset 0 0 0 2px var(--sk-prep-chip-text)';
-const GLOW = /^box-shadow: inset 0 0 0 2px var\(--sk-prep-chip-text\), 0 0 \d+px( \d+px)? color-mix\(in srgb, var\(--sk-prep-chip-text\) \d+%, transparent\);$/;
-ok(lit && GLOW.test(lit[1]), `the lit OK: today's fill kept, a white ring + a soft white glow from the page's white token, nothing else: ${JSON.stringify(lit)}`);
+const GLOW = /^box-shadow: inset 0 0 0 2px var\(--sk-prep-chip-text\), inset 0 0 \d+px( \d+px)? color-mix\(in srgb, var\(--sk-prep-chip-text\) \d+%, transparent\);$/;
+ok(lit && GLOW.test(lit[1]), `the lit OK: today's fill kept, a white ring + a soft white glow INSIDE it (OK sits at the clipping body's edges) from the page's white token, nothing else: ${JSON.stringify(lit)}`);
 const pulse = okRules.find((r) => r[0].includes('is-lit') && r[1].startsWith('animation'));
 eq(okRules.filter((r) => r[0].includes('is-lit')).length, 2, 'ONE .is-lit look + its pulse');
 ok(html.includes('@media (prefers-reduced-motion: no-preference) { .cut-actions .cut-ok.is-lit { animation:'), 'the pulse is opt-in under prefers-reduced-motion: no-preference (a reduced-motion user keeps the steady glow)');

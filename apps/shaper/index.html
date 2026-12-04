@@ -595,13 +595,14 @@
     .cut-actions button { all: unset; box-sizing: border-box; flex: 1 1 0; height: 34px; display: flex; align-items: center; justify-content: center; border-radius: 6px; font-size: 14px; font-weight: 600; cursor: pointer; background: var(--sk-prep-field-bg); color: var(--sk-prep-chip-text); }
     .cut-actions .cut-ok { background: var(--sk-prep-focus); }
     /* TASK 1119 (owner 2026-12-04: "White ring that glows"): OK LIGHTS while the open operation holds a change OK would save (cut-panel.js .is-lit): today's fill kept, a
-       white ring and a soft white glow added, never a dimming (OK always works). "Yes pulse": the glow alone pulses (box-shadow only: nothing moves); the ring is steady.
-       Motion is opt-in under prefers-reduced-motion: no-preference (as .sk-travel): a reduced-motion user keeps the steady glow */
-    .cut-actions .cut-ok.is-lit { box-shadow: inset 0 0 0 2px var(--sk-prep-chip-text), 0 0 10px color-mix(in srgb, var(--sk-prep-chip-text) 55%, transparent); }
+       white ring and a soft white glow added, never a dimming (OK always works). The glow is INSIDE the ring: OK sits at the scrolling body's right and bottom edges
+       (.cut-body clips), where an outer glow is cut off. "Yes pulse": the glow alone pulses (box-shadow only: nothing moves); the ring is steady. Motion is opt-in
+       under prefers-reduced-motion: no-preference (as .sk-travel): a reduced-motion user keeps the steady glow */
+    .cut-actions .cut-ok.is-lit { box-shadow: inset 0 0 0 2px var(--sk-prep-chip-text), inset 0 0 10px color-mix(in srgb, var(--sk-prep-chip-text) 55%, transparent); }
     @media (prefers-reduced-motion: no-preference) { .cut-actions .cut-ok.is-lit { animation: cut-ok-glow 1.8s ease-in-out infinite; } }
     @keyframes cut-ok-glow {
-      0%, 100% { box-shadow: inset 0 0 0 2px var(--sk-prep-chip-text), 0 0 6px color-mix(in srgb, var(--sk-prep-chip-text) 35%, transparent); }
-      50% { box-shadow: inset 0 0 0 2px var(--sk-prep-chip-text), 0 0 14px 1px color-mix(in srgb, var(--sk-prep-chip-text) 70%, transparent); }
+      0%, 100% { box-shadow: inset 0 0 0 2px var(--sk-prep-chip-text), inset 0 0 6px color-mix(in srgb, var(--sk-prep-chip-text) 35%, transparent); }
+      50% { box-shadow: inset 0 0 0 2px var(--sk-prep-chip-text), inset 0 0 14px 1px color-mix(in srgb, var(--sk-prep-chip-text) 75%, transparent); }
     }
     /* TASK 817: Preview (left of Cancel / OK): its icon in a 16 px box of its own (refresh, a turning arc while generating, a check when it shows the card's settings) */
     .cut-actions .cut-preview { gap: 6px; white-space: nowrap; }

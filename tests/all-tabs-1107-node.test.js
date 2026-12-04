@@ -126,6 +126,22 @@ try {
   // Roughing / Contour keep their dots (810): a Roughing's allowance 0 is its default
   dotCase('roughing', [['cutOffset', 1, 0, 'geometry'], ['finishAllowance', 0.5, 0, 'passes'], ['topDepth', 1, null, 'heights']]);
   dotCase('contour', [['cutOffset', 1, 0, 'geometry'], ['floorAllowance', 0.2, 0, 'heights']]);
+  // TASK 1118: the arrow keys along the OFFERED tabs (the ONE tab-keys helper): Right from the last wraps to the first, Left from the first wraps to the last, a hidden tab is skipped
+  const key = (k) => q('#prepare-panel .cut-tabs').dispatchEvent(new app.window.KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+  const activeTabId = () => qa('#prepare-panel .cut-tab').filter((b) => !b.hidden && b.getAttribute('aria-selected') === 'true').map((b) => b.dataset.tab);
+  let skipped = 0;
+  for (const t of CUT_TYPES) {
+    openNew(t.id);
+    if (!bar().shown) continue; // one tab: no bar (the Stock)
+    const offered = bar().tabs;
+    const first = offered[0], last = offered.at(-1);
+    if (offered.length < CARD_TABS.length) skipped++;
+    app.press(q(`#prepare-panel .cut-tab[data-tab="${last}"]`)); key('ArrowRight');
+    eq([activeTabId(), doc.activeElement.dataset.tab], [[first], first], `${t.id}: Right from the last offered tab wraps to the first (${offered}), and takes the focus`);
+    key('ArrowLeft'); eq([activeTabId(), doc.activeElement.dataset.tab], [[last], last], `${t.id}: Left from the first wraps to the last`);
+    for (let i = offered.length - 2; i >= 0; i--) { key('ArrowLeft'); eq(activeTabId(), [offered[i]], `${t.id}: Left walks the offered tabs only (${offered[i]})`); }
+  }
+  ok(skipped > 0, 'at least one card has a hidden tab that the arrows skip');
   app.prepare.ok();
 } finally {
   await app.close();

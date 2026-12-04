@@ -19751,3 +19751,6 @@ Every operation card is tabbed (owner 2026-12-03: "And dont other ops could use 
   1111's missing-bit mark sits in the row text, 1106's actions are the menu. Re-run alone, all ok: no-custom-1111-desktop/-phone, design-only-706,
   no-type-change-1105, list-menu-1106, pocket-clearing-745-phone-lists, op-list-743, text-845-shaper-phone; gate:quick
   `GATE tier=quick jobs=quick=22 files=688 pass=688 fail=0 deferred=16 elapsed=178s`.
+
+## TURN 1118
+Three follow-ups from 1107/1111/1112. (1) ONE tab-bar arrow-key handler: new apps/shaper/src/tab-keys.js `bindTabKeys({bar, ids, current, select, button})`; the operation card (cycles only OFFERED tabs) and the My bits catalogue type tabs both call it, their two inline copies removed. No packages/ui helper fit (document-tabs/style-panel/file-dialog keys are their own widgets, some with Home/End); packages/ui untouched. No Home/End added. (2) param-hints.js tabGeometry now also says how the part is held in place (tabs or a thin skin). (3) packages/core/cutter-profile.js:3 comment only: the V-bit angle comes from the operation's bit (My bits), no VBIT_PRESETS. Tests: keyboard checks added to all-tabs-1107-node (every card with a bar: wrap both ways, hidden tab skipped, focus) and locked-bits-1112-node (catalogue tabs); both pass with the old inline code and with the helper.

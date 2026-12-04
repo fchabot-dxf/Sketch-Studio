@@ -71,7 +71,7 @@ export function createPrepareStage({ getController, getMode, history, panelEl, c
       // TASK S2 (owner turn 2713): a Contour's own Wall side matters on a shape whose model does not say it (no slope, no levels: a drawn shape)
       const wallSideFree = op.type === CONTOUR_TYPE && (!n || keys.some((k) => { const r = regionOf(k) || {}; return !r.slope && !(Array.isArray(r.levels) && r.levels.length); }));
       const depthFromModel = !(Number(op.settings.cutDepth) > 0); // TASK S2: the Depth from the model ('model' / unset) or a typed value (a Roughing's / Contour's Bottom)
-      return { mode: 'op', ...f, note: [...lineItems, ...f.note], boundary: { hasStock: Boolean(stockKeyOf()), picking: boundaryPicking }, opId: op.id, wallSideFree, depthFromModel, preview: previewState(),
+      return { mode: 'op', ...f, note: [...lineItems, ...f.note], boundary: { hasStock: Boolean(stockKeyOf()), picking: boundaryPicking }, opId: op.id, wallSideFree, depthFromModel, preview: previewState(), changed: sessionChanged(session), // TASK 1119: OK lights
         title: `${typeName(op.type)}${numberOf(ops, op.id)} \u00b7 ${n === 0 ? 'no shapes yet' : n === 1 ? '1 shape' : `${n} shapes`}`,
         shapes: keys.map((key) => ({ key, label: pv.shapeLabel(key) })) };
     }
@@ -170,6 +170,10 @@ export function createPrepareStage({ getController, getMode, history, panelEl, c
     const pre = capturePrepare();
     setSession({ opId: null, pre, before: comparablePrepare(pre), n: null, preview: null });
   }
+  // TASK 1119 (owner 2026-12-04: "make the OK button light up if any change is made in the reopened op"): the session holds a change OK would save = the plan now
+  // differs from the state it opened on (`before`), the ONE compare that also keeps or drops its undo point (endSession). A NEW operation (the toolbar's, Duplicate) is
+  // made inside its session, so the state it opened on does not hold it: changed from the start (everything unsaved; Cancel discards it).
+  const sessionChanged = (s) => Boolean(s && s.n !== null && comparablePrepare(capturePrepare()) !== s.before);
   function changed() { // before a change of the session: its undo point, once
     const st = sketchState();
     if (!session || session.n !== null || !st) return;
@@ -197,7 +201,7 @@ export function createPrepareStage({ getController, getMode, history, panelEl, c
     if (!keep) applyPrepare(s0.pre);
     else if (s0.opId) recalcOps([s0.opId]); // TASK S3: OK generates the operation (its inputs now): never out of date
     else if (st && orderWaiting()) settleWaiting(st); // (the in-process port of the node tests answers at once: settled here, inside the session's undo step)
-    if (st && s0.n !== null && (!keep || comparablePrepare(capturePrepare()) === s0.before)) st.discardSnapshotAt(s0.n);
+    if (st && s0.n !== null && (!keep || !sessionChanged(s0))) st.discardSnapshotAt(s0.n);
     line = null;
     if (prepareView) { prepareView.closeOp(); prepareView.setSelection([]); prepareView.refreshLook(); } // the card closes
     refreshCutPanel();

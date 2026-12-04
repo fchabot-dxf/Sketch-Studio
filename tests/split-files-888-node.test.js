@@ -103,7 +103,7 @@ try {
   const input = every.querySelector('.cut-split-every');
   eq([every.querySelector('.cut-field-label').textContent, input.value, every.querySelector('.cut-split-unit').textContent, every.hasAttribute('data-off')], ['Depth per file', '10', 'mm', false], '3: By depth: Depth per file, 10 mm by default');
   input.value = '10'; input.dispatchEvent(new app2.window.Event('change'));
-  ok(!card.querySelector('.cut-tab[data-tab="passes"] .cut-tab-dot').hidden, '3: the Passes tab shows its dot (a setting off its default)');
+  ok(card.querySelector('.cut-ok').classList.contains('is-lit') && !card.querySelector('.cut-tab-dot'), '3: OK lights: a change to save (TASK 1119: no tab dot any more)');
   app2.prepare.ok();
   eq(storeOps()[1].settings.splitFiles, 'depth', '3: stored on the operation');
   eq(describeOperations(st).map((o) => o.outOfDate), sigBefore, '3: the paths do not go out of date (the split is the export\'s only)');

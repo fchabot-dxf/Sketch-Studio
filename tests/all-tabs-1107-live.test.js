@@ -5,8 +5,8 @@
 // selected shape, its bit picked):
 //  1. the card shows the tab bar, with the tabs that type has rows on (Pocket: tool, geometry, heights, passes; Inside / Outside / On line: tool, geometry, heights);
 //  2. each tab, pressed (a real press), shows exactly its rows (this file's own map of the rows, in the card's order) and no row of another tab;
-//  3. a changed row's tab gets its dot: none at first; the Offset's + pressed (Geometry): the Geometry tab's dot, no other; on the Pocket, Spiral picked in Clearing
-//     (Passes): the Passes tab's dot too;
+//  3. rows changed (the Offset's + pressed (Geometry); on the Pocket, Spiral picked in Clearing (Passes)): TASK 1119 (owner 2026-12-04: "forget the dot. Remove it"):
+//     no tab has a dot, before or after (OK lights instead: tests/ok-lit-1119-node.test.js, tests/ok-lit-1119-live.test.js);
 //  4. OK / Cancel / Preview reachable: each one's centre on screen with nothing over it;
 //  5. the card no taller than before: its height now <= the height the same card had with every row in one panel (its rows' heights measured tab by tab, their gaps,
 //     less the tab bar and its gap), and (a PHASE=after run after a PHASE=before run) <= the before run's measured card.
@@ -117,12 +117,12 @@ try {
     await pickOpenLive({ evalJs }); // TASK 1111: its bit
     await sleep(300);
   };
-  // the card now: its tab bar, the offered tabs (the active one), each tab's dot, the rows shown (in the card's order), its parts' heights
+  // the card now: its tab bar, the offered tabs (the active one), the tab dots in the card (TASK 1119: none), the rows shown (in the card's order), its parts' heights
   const cardNow = () => evalJs(`(() => { const c = document.querySelector('#prepare-panel .cut-card'), bar = c.querySelector('.cut-tabs'), rows = c.querySelector('.cut-rows');
     const vis = (e) => !!e && e.getClientRects().length > 0;
     const shown = [...rows.querySelectorAll(':scope > .cut-row')].filter(vis);
     return { bar: vis(bar), tabs: [...bar.querySelectorAll('.cut-tab')].filter(vis).map((b) => b.dataset.tab), active: (bar.querySelector('.cut-tab.is-active') || {}).dataset?.tab ?? null,
-      dots: [...bar.querySelectorAll('.cut-tab')].filter((b) => vis(b) && vis(b.querySelector('.cut-tab-dot'))).map((b) => b.dataset.tab),
+      dots: c.querySelectorAll('.cut-tab-dot').length,
       rows: shown.map((r) => r.dataset.row || r.dataset.param), rowsH: shown.reduce((n, r) => n + r.getBoundingClientRect().height, 0),
       geoH: vis(c.querySelector('.cut-geo')) ? c.querySelector('.cut-geo').getBoundingClientRect().height : 0,
       rowGap: parseFloat(getComputedStyle(rows).rowGap), cardGap: parseFloat(getComputedStyle(c).rowGap),
@@ -148,7 +148,7 @@ try {
       const want = Object.keys(x.tabs);
       // 1. the tab bar and its tabs
       check(f0.bar && JSON.stringify(f0.tabs) === JSON.stringify(want), `${D}: the ${x.name} card shows the tab bar with ${want.join(', ')}: ${JSON.stringify({ bar: f0.bar, tabs: f0.tabs })}`);
-      check(f0.dots.length === 0, `${D}: a new ${x.name}: no tab has a dot (${JSON.stringify(f0.dots)})`);
+      check(f0.dots === 0, `${D}: a new ${x.name}: no tab dot (${f0.dots})`);
       if (id === 'pocket') await shot(`${PHASE}-${D}-pocket-card.png`, '#prepare-panel .cut-card');
       // 2. each tab pressed: exactly its rows; the rows measured (the one-panel height, below)
       let rowsH = 0, nRows = 0, geoH = f0.geoH, tallest = 0;
@@ -164,12 +164,12 @@ try {
       } else { rowsH = f0.rowsH; nRows = f0.rows.length; }
       // 5. the card's height in one panel: its rows area held every row (and the shapes list) with their gaps, and no tab bar
       const onePanel = Math.round((f0.card - f0.panel - (f0.bar ? f0.barH + f0.cardGap : 0) + geoH + rowsH + f0.rowGap * Math.max(0, nRows + (geoH ? 1 : 0) - 1)) * 10) / 10;
-      // 3. a changed row's tab gets its dot: the Offset's + (Geometry); the Pocket's Clearing: Spiral (Passes)
+      // 3. rows changed: the Offset's + (Geometry); the Pocket's Clearing: Spiral (Passes): still no tab dot (TASK 1119)
       if (f0.bar) await clickEl(`#prepare-panel .cut-tab[data-tab="geometry"]`);
       await clickEl('#prepare-panel .cut-row[data-param="cutOffset"] .cut-step[data-d="1"]');
       await sleep(300);
       const f1 = await cardNow();
-      check(JSON.stringify(f1.dots) === '["geometry"]', `${D}: the ${x.name}'s Offset + : the Geometry tab's dot, no other (${JSON.stringify(f1.dots)})`);
+      check(f1.dots === 0, `${D}: the ${x.name}'s Offset + : no tab dot (${f1.dots})`);
       if (id === 'pocket') {
         if (f0.bar) await clickEl(`#prepare-panel .cut-tab[data-tab="passes"]`);
         await clickEl('#prepare-panel .cut-clear-trigger');
@@ -178,7 +178,7 @@ try {
         await waitFor(`document.querySelector('.cut-clear-pop').hidden`, D + ': the Clearing menu closes');
         await sleep(300);
         const f2 = await cardNow();
-        check(JSON.stringify(f2.dots) === '["geometry","passes"]', `${D}: the Pocket's Clearing: Spiral: the Passes tab's dot too (${JSON.stringify(f2.dots)})`);
+        check(f2.dots === 0, `${D}: the Pocket's Clearing: Spiral: no tab dot (${f2.dots})`);
       }
       // 4. OK / Cancel / Preview reachable
       for (const sel of ['.cut-preview', '.cut-cancel', '.cut-ok']) {

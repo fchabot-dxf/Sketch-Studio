@@ -19752,5 +19752,27 @@ Every operation card is tabbed (owner 2026-12-03: "And dont other ops could use 
   no-type-change-1105, list-menu-1106, pocket-clearing-745-phone-lists, op-list-743, text-845-shaper-phone; gate:quick
   `GATE tier=quick jobs=quick=22 files=688 pass=688 fail=0 deferred=16 elapsed=178s`.
 
+## TURN 1119 (task 1119, Claude Opus subagent, branch agents/unsaved-dot-1119): no tab dots; OK lights while the open operation holds a change
+- **Owner (2026-12-04)**: "forget the dot. Remove it. And just make the OK button light up if any change is made in the reopened op"; "not a dimming, but a change of
+  color"; "White ring that glows"; "Yes pulse". (Replaces the brief's first rule, the dot = changed since the card opened.)
+- **Dots removed**: apps/shaper/src/cut-panel.js: the `.cut-tab-dot` span, the CHANGED table (task 810 / 1107: a row vs its type's declared defaults), `near6`, the
+  imports only it read (`CONTOUR_DEFAULTS` from cut-plan.js, `holdMode` from #core/hold-part.js), the tab's "(changed)" aria-label suffix; apps/shaper/index.html:
+  the `.cut-tab-dot` CSS; param-hints.js: "A dot means a setting here is not the default." dropped from tabGeometry / tabHeights / tabPasses (tabTool's "no dot" note too).
+- **OK lights** (ONE decision): prepare-stage.js `sessionChanged(s)` = the session took its undo point and `comparablePrepare(capturePrepare()) !== s.before` (the plan
+  now vs the state the edit session opened on: the SAME compare endSession already used to keep or drop the session's undo point; endSession now calls it).
+  cardModel passes `changed`; cut-panel.js renderOpParts toggles `.is-lit` on OK. A NEW operation (toolbar, Duplicate) is created inside its session, so the state the
+  session opened on does not hold it: lit from the start. Card rows, a bit pick, canvas tab drags (onCommitTabs) and a boundary pick are all session edits: they light it;
+  a value set back to what it opened with: not lit.
+- **The lit look** (index.html, one `.is-lit` rule): today's blue fill kept (the unlit OK is exactly today's), plus `inset 0 0 0 2px var(--sk-prep-chip-text)` (a white
+  ring) and an INSET white glow (color-mix of the same token). The glow is inside the ring because OK sits at the scrolling `.cut-body`'s right / bottom edge
+  (overflow-x hidden, overflow-y auto; measured room 3 px right, 0 px below): an outer glow was cut off (first live run, seen in the crop). The glow pulses
+  (`@keyframes cut-ok-glow`, 1.8 s ease-in-out, box-shadow only: the ring steady, nothing moves), opt-in under `prefers-reduced-motion: no-preference` (as .sk-travel).
+- **Tests**: NEW tests/ok-lit-1119-node.test.js (38 checks; fail-first: on the old code it fails at the tab hints' dot sentence and, with that section skipped, at "the
+  card has no tab dot"); NEW tests/ok-lit-1119-live.test.js (desktop 1280x800 + phone 390x844 real touch, resetBufferLive per phase: new Pocket lit; Spiral; OK;
+  reopened not lit + today's look; Stepover + lit; - back not lit; + OK; reopened not lit; OK's box the same lit / unlit; nothing clips it). CHANGED: all-tabs-1107-node
+  (section 3 dotCase removed: it tested the dot vs defaults; each type now checks no dot), boundary-810-node (tabs() without the dot mark; 3 dot asserts dropped),
+  all-tabs-1107-live (dot checks -> "no tab dot"), split-files-888-node (the Passes dot assert -> OK lit).
+- **Evidence** (.evidence/1119/, local): phone-reopened-unlit.png (md5 dbf5f4a2ae191e1b81be4b9c30d7e83b) vs phone-changed-lit.png (b40facf1d0579554b03d455651cc912a),
+  phone-ok-lit-crop.png (af7efea70c7be9b673f264fbfc094568), desktop-*.png; lit captures frozen at the pulse's peak (50 %).
 ## TURN 1118
 Three follow-ups from 1107/1111/1112. (1) ONE tab-bar arrow-key handler: new apps/shaper/src/tab-keys.js `bindTabKeys({bar, ids, current, select, button})`; the operation card (cycles only OFFERED tabs) and the My bits catalogue type tabs both call it, their two inline copies removed. No packages/ui helper fit (document-tabs/style-panel/file-dialog keys are their own widgets, some with Home/End); packages/ui untouched. No Home/End added. (2) param-hints.js tabGeometry now also says how the part is held in place (tabs or a thin skin). (3) packages/core/cutter-profile.js:3 comment only: the V-bit angle comes from the operation's bit (My bits), no VBIT_PRESETS. Tests: keyboard checks added to all-tabs-1107-node (every card with a bar: wrap both ways, hidden tab skipped, focus) and locked-bits-1112-node (catalogue tabs); both pass with the old inline code and with the helper.

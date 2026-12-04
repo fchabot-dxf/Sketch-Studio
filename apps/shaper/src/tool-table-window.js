@@ -19,6 +19,7 @@ import { CUTTER_SHAPES } from './shaper.js';
 import { loadBits, saveBits, validateBit, changeRefusals, normalizeBit, newBitId, duplicateBit, bitSummary, suggestBitName, bitNote, bitLengthText, parseBitLength, typeFields, bitToolDia, BIT_UNITS, DEFAULT_VBIT_TIP_WIDTH_MM, BIT_CATALOGUE, catalogueMatch, catalogueCopy, bitCopyState, recordFieldsOf, isPreset } from './tool-table.js';
 import { hintLabel, hintText } from './param-hints.js';
 import { bindHint } from './hint.js';
+import { bindTabKeys } from './tab-keys.js'; // TASK 1118: the one tab-bar arrow-key handler
 import { docUnit } from '#core/settings-manager.js';
 
 const glyph = (type) => `<svg class="cut-ic tt-glyph" viewBox="0 0 18 18" aria-hidden="true">${(CUTTER_SHAPES.find((s) => s.id === type) || {}).icon || ''}</svg>`;
@@ -206,10 +207,8 @@ export function createToolTableWindow({ doc = document, settings, onChange = () 
     b.addEventListener('click', () => { if (catTab === id) return; showCatTab(id); });
     return b;
   }));
-  catTabsEl.addEventListener('keydown', (e) => { // the arrow keys move along the tabs (the tablist pattern, as the operation card's)
-    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-    const i = catTypes.indexOf(catTab);
-    e.preventDefault(); showCatTab(catTypes[(i + (e.key === 'ArrowRight' ? 1 : catTypes.length - 1)) % catTypes.length]); catTabsEl.querySelector(`[data-type="${catTab}"]`).focus();
+  bindTabKeys({ // the arrow keys move along the tabs (the tablist pattern, as the operation card's)
+    bar: catTabsEl, ids: () => catTypes, current: () => catTab, select: showCatTab, button: (id) => catTabsEl.querySelector(`[data-type="${id}"]`),
   });
   // a tab chosen: its entries from the top (the card scrolls back to the tab bar), the tab in view in the bar (it scrolls sideways on a narrow screen)
   function showCatTab(id) {

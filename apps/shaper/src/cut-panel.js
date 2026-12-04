@@ -11,6 +11,7 @@ import { SPLIT_FILES, splitModeOf, splitOf } from './split-files.js'; // TASK 88
 import { smoothingOf } from '#core/level-smooth.js'; // TASK 809: a Roughing / Contour's Smoothing (its default by operation)
 import { HOLD_PART, holdDefaults, holdMode, tabsHaveThickness } from '#core/hold-part.js'; // TASK 742: the Hold part choice and its defaults; TASK 775: an On line cut's tabs have no thickness
 import SettingsManager, { docUnit, lengthText, angleText, isPrecisionKey } from '#core/settings-manager.js';
+import { bindTabKeys } from './tab-keys.js'; // TASK 1118: the one tab-bar arrow-key handler
 import { attachStepper } from './number-stepper.js';
 import { parse as parseUnit, unitNumber } from '#core/units.js';
 import { bindHint, setOffReason } from './hint.js'; // TASK 805: a row's label and its tooltip (the cursor tooltip is installed once by main.js)
@@ -433,12 +434,9 @@ export function createCutPanel(hostEl, opts = {}) {
     tabsEl.appendChild(b);
     tabButtons[t.id] = { button: b, dot: b.querySelector('.cut-tab-dot') };
   }
-  tabsEl.addEventListener('keydown', (e) => { // the arrow keys move along the offered tabs (the tablist pattern)
-    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-    const offered = CARD_TABS.filter((t) => !tabButtons[t.id].button.hidden).map((t) => t.id);
-    const i = offered.indexOf(activeTab); if (i < 0) return;
-    activeTab = offered[(i + (e.key === 'ArrowRight' ? 1 : offered.length - 1)) % offered.length];
-    e.preventDefault(); applyTabs(); tabButtons[activeTab].button.focus();
+  bindTabKeys({ // the arrow keys move along the offered tabs (the tablist pattern)
+    bar: tabsEl, ids: () => CARD_TABS.filter((t) => !tabButtons[t.id].button.hidden).map((t) => t.id), current: () => activeTab,
+    select: (id) => { activeTab = id; applyTabs(); }, button: (id) => tabButtons[id].button,
   });
   // TASK 805: every row's label comes from the table (param-hints.js) and its hint shows as a tooltip at the cursor (hint.js; installed once by main.js): the card holds
   // the label only, no hint text. A row's label is its data-hint element; a choice (a menu row, a Hold part button ...) carries its own data-hint.

@@ -185,6 +185,16 @@ try {
   q('.tt-catalogue-done').click();
   tt.close(); tt.open(); q('.tt-catalogue-open').click();
   eq(qa('.tt-cat-tab.is-active').map((b) => b.dataset.type), ['bowl'], 'the tab chosen last is kept (the window closed and opened again)');
+  // TASK 1118: the arrow keys along the type tabs (the ONE tab-keys helper): Right from the last wraps to the first, Left from the first wraps to the last
+  const key = (k) => q('.tt-cat-tabs').dispatchEvent(new app.window.KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+  const types = CUTTER_SHAPES.map((t) => t.id), activeType = () => qa('.tt-cat-tab.is-active').map((b) => b.dataset.type);
+  q(`.tt-cat-tab[data-type="${types.at(-1)}"]`).click(); key('ArrowRight');
+  eq([activeType(), doc.activeElement.dataset.type], [[types[0]], types[0]], 'Right from the last tab wraps to the first, and takes the focus');
+  key('ArrowLeft');
+  eq([activeType(), doc.activeElement.dataset.type], [[types.at(-1)], types.at(-1)], 'Left from the first tab wraps to the last, and takes the focus');
+  key('ArrowLeft'); eq(activeType(), [types.at(-2)], 'Left moves to the previous tab');
+  key('Home'); eq(activeType(), [types.at(-2)], 'other keys do nothing');
+  q('.tt-cat-tab[data-type="bowl"]').click();
   q('.tt-catalogue-done').click();
   // edit it: the sizes locked, the plain line; Diameter and Radius; the type shown, not offered
   q(`.tt-row[data-bit="${added.id}"] .tt-edit`).click();

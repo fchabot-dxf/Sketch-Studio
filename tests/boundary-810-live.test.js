@@ -121,7 +121,7 @@ async function phase() {
   await waitFor(`document.getElementById('prepare-notice').hidden`, 'the notice gone', 10000);
   await openWorld(PART_PTS, 'the part');
   await waitFor(`${CARD_TYPE_JS} === 'Roughing'`, `${device}: the Roughing card`);
-  const tabsShown = await evalJs(`[...document.querySelectorAll('.cut-tab')].filter((b) => !b.hidden).map((b) => b.textContent)`);
+  const tabsShown = await evalJs(`[...document.querySelectorAll('#prepare-panel .cut-tab')].filter((b) => !b.hidden).map((b) => b.textContent)`);
   assert.deepStrictEqual(tabsShown, ['Tool', 'Geometry', 'Heights', 'Passes'], `${device}: the four tabs`);
   // THE LAYOUT PROBE: each tab in turn; nothing outside the card moves, the card keeps its height
   await tab('tool');

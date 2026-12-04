@@ -4,6 +4,7 @@
 // roughing, contour), ticks only, debounce + spinner, older-addin tolerance, and 500k synthetic relief measure.
 import assert from 'node:assert/strict';
 import { open } from './helpers/node-app.js';
+import { rowMenuAction } from './helpers/prepare-open.js';
 import { worldToScreen } from '#ui/coords.js';
 import SettingsManager from '#core/settings-manager.js';
 import { sliceStl } from '#core/stl-slice.js';
@@ -154,7 +155,7 @@ try {
   ok(p1.some((p) => p.op === onlineOp.id && p.cutType === 'online' && p.z === 2 && !p.closed && p.toolDia === 3.175 && p.clearing === undefined && p.role === 'outline'), 'online carries toolDia, no clearing, role=outline');
 
   const pressEl = (sel) => { const el = q(sel); assert.ok(el, sel + ' not found'); app.press(el); };
-  const openOp = (id) => { pressEl(`#prepare-ops .ops-row[data-id="${id}"] .ops-pick`); pressEl(`#prepare-ops .ops-row[data-id="${id}"] .ops-edit`); };
+  const openOp = (id) => rowMenuAction(app, id, 'ops-edit');
 
   // Edit Pocket -> Spiral clearing + OK -> clearing lines + start mark cross sent!
   sent.length = 0;

@@ -28,7 +28,7 @@ import { exportFileOf, exportWhenGenerated } from '../apps/shaper/src/export-pay
 import { createPathsServer } from '../apps/shaper/src/op-derive.js';
 import { sampleArc, arcSamplesOf, withArcSamples } from '#core/curve-kinds.js';
 import { setPathsPort, localPort, resultOf, generatingCount } from '../apps/shaper/src/op-paths.js';
-import { remakeAs } from './helpers/prepare-open.js'; // TASK 1105
+import { remakeAs, rowMenuAction } from './helpers/prepare-open.js'; // TASK 1105 / 1106
 
 let checks = 0;
 const eq = (a, b, m) => { assert.deepEqual(a, b, m); checks++; };
@@ -73,7 +73,7 @@ try {
   const spinning = (id) => Boolean(row(id) && row(id).classList.contains('is-generating') && row(id).querySelector('.ops-spin'));
   const sub = (id) => row(id).querySelector('.ops-sub').textContent;
   const name = (id) => row(id).querySelector('.ops-name').textContent;
-  const openOp = (id) => { pressEl(`#prepare-ops .ops-row[data-id="${id}"] .ops-pick`); pressEl(`#prepare-ops .ops-row[data-id="${id}"] .ops-edit`); eq(app.prepare.openId(), id, `${id} open`); };
+  const openOp = (id) => { rowMenuAction(app, id, 'ops-edit'); eq(app.prepare.openId(), id, `${id} open`); };
   const selectRow = (id) => pressEl(`#prepare-ops .ops-row[data-id="${id}"] .ops-pick`);
   const sigsOf = (id) => { const ctx = pv().pathsContext(); return planMemberItems().filter((it) => it.opId === id).map((it) => pathsSigOf(it.planKey, it.rec, ctx)); };
   const toolpaths = () => q('#prepare-toolpath-group');

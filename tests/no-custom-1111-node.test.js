@@ -26,6 +26,7 @@ import { describeOperations } from '../apps/shaper/src/operations.js';
 import { exportFileOf, exportTickLine } from '../apps/shaper/src/export-payload.js';
 import { captureShaperDoc, applyShaperDoc } from '../apps/shaper/src/shaper-doc.js';
 import { addOnRelief } from './relief-op-1078.js';
+import { rowMenuAction } from './helpers/prepare-open.js'; // TASK 1106: a row's actions are its menu
 
 const { DEFAULT_BITS, saveBits, recordFieldsOf, bitCopyState, bitSummary, missingBit, needsBit } = toolTableMod;
 
@@ -57,8 +58,8 @@ const line = (bit) => bitSummary(bit, { unsaid: true });
   eq(line({ name: 'Engraver', type: 'vbit', unit: 'in', diameter: IN('1/4'), angle: 60, tipWidth: IN('0.005') }), 'V-bit · Ø 1/4 in · 60° · tip 0.005 in', 'V-bit: type, diameter, angle, tip width');
   eq(line({ name: '1/16 in 3.6° tapered ball nose', type: 'taperball', unit: 'in', tipDiameter: IN('1/16'), taperAngle: 3.6, shankDiameter: IN('1/4') }), 'shank 1/4 in', 'tapered: only its shank');
   eq(line({ name: 'Carver', type: 'taperflat', unit: 'mm', tipDiameter: 1, taperAngle: 5, shankDiameter: 6 }), 'Tapered end mill · tip 1 mm · 5° per side · shank 6 mm', 'tapered: tip, taper per side, shank');
-  eq(line({ name: '1/4 in bowl bit, 1/16 in corner', type: 'bowl', unit: 'in', diameter: IN('1/4'), cornerRadius: IN('1/16') }), '', 'bowl bit whose name says it all');
-  eq(line({ name: 'Tray', type: 'bowl', unit: 'in', diameter: IN('1/4'), cornerRadius: IN('1/16') }), 'Bowl bit · Ø 1/4 in · 1/16 in corner', 'bowl bit: type, diameter, corner radius');
+  eq(line({ name: '1/4 in bowl bit, 1/16 in radius', type: 'bowl', unit: 'in', diameter: IN('1/4'), cornerRadius: IN('1/16') }), '', 'bowl bit whose name says it all');
+  eq(line({ name: 'Tray', type: 'bowl', unit: 'in', diameter: IN('1/4'), cornerRadius: IN('1/16') }), 'Bowl bit · Ø 1/4 in · 1/16 in radius', 'bowl bit: type, diameter, radius (TASK 1112)');
   eq(line({ name: '1/16 in end mill', type: 'endmill', unit: 'in', diameter: IN('1/8') }), 'Ø 1/8 in', 'a number inside another is not said (1/16 does not say 1/8 nor 1/1)');
   eq(bitSummary({ name: 'x', type: 'vbit', unit: 'in', diameter: IN('1/4'), angle: 60 }), '1/4 in (6.35 mm) 60°', 'the listed size is unchanged');
 }
@@ -152,8 +153,7 @@ try {
   eq(E1.settings.bitId, 'em-1-4in', 'a new Outside starts with the last bit picked for a 2D type');
   // a Duplicate copies the bit
   const before = storeOps().length;
-  pressEl(`#prepare-ops .ops-row[data-id="${R1}"] .ops-pick`);
-  pressEl(`#prepare-ops .ops-row[data-id="${R1}"] .ops-dup`);
+  rowMenuAction(app, R1, 'ops-dup'); // TASK 1106: its row's menu, Duplicate
   app.prepare.ok();
   const dup = storeOps().find((o) => o.type === 'roughing' && o.id !== R1 && o.id !== R2.id);
   eq([storeOps().length, dup.settings.bitId, dup.settings.toolDia], [before + 1, 'em-slow', IN('1/4')], 'a Duplicate copies the bit');

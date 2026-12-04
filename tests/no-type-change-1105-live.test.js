@@ -20,7 +20,7 @@ import { fileURLToPath } from 'node:url';
 import { launchBrowser, sleep } from './helpers/cdp-browser.js';
 import { touchGestures } from './helpers/touch-gestures.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
-import { okLive, openOpLive } from './helpers/prepare-open-live.js';
+import { okLive, openOpLive, rowMenuActionLive } from './helpers/prepare-open-live.js';
 import { pickOpenLive } from './bits-1111.js'; // TASK 1111: a new operation picks a bit
 
 const PHASE = process.env.PHASE || 'after';
@@ -105,11 +105,9 @@ try {
   const openOp = () => evalJs(`(() => { const op = window.__prepareView && window.__prepareView.activeOp(); return op ? { id: op.id, type: op.type } : null; })()`);
   const storeTypes = () => evalJs(`import('/apps/shaper/src/operations-store.js').then((m) => m.storeOps().map((o) => o.id + ':' + o.type))`);
   const title = () => evalJs(`document.querySelector('#prepare-panel .cut-op-title').textContent`);
-  // the selected row's action (its row tapped first; the folded list, the phone's closed sheet, opened for it)
-  const rowAction = async (opId, cls) => {
-    if (await evalJs(`document.querySelector('#prepare-ops .ops-body').hidden`)) { await clickEl('#prepare-ops .ops-head'); await sleep(250); }
-    await clickEl(`#prepare-ops .ops-row[data-id="${opId}"] .ops-pick`);
-    await clickEl(`#prepare-ops .ops-row[data-id="${opId}"] .${cls}`);
+  // the row's context menu action (TASK 1106: Edit / Duplicate / Delete moved from inline buttons to the context menu)
+  const rowAction = async (opId, actionId) => {
+    await rowMenuActionLive(t, opId, actionId);
     await sleep(200);
   };
   // the open card: what it has (a cut type row, Duplicate) and its parts' heights
@@ -167,10 +165,11 @@ try {
       await waitFor(`document.querySelector('#prepare-panel .cut-card').hidden`, `${D}: the ${name}'s card closed`);
     }
     fs.writeFileSync(path.join(EVID, `${PHASE}-${D}-cards.json`), JSON.stringify(cards, null, 1));
-    // 3. Delete + a new operation: the Pocket deleted (its list row's X), the outline selected again, the toolbar's Pocket
+    // 3. Delete + a new operation: the Pocket deleted (its list row's context menu Delete), the outline selected again, the toolbar's Pocket
     await rowAction(made.pocket, 'ops-del');
     const afterDel = await storeTypes();
-    check(!afterDel.some((s) => s.startsWith(made.pocket + ':')) && afterDel.length === 3, `${D}: the Pocket's list row X deletes it: ${JSON.stringify(afterDel)}`);
+    check(!afterDel.some((s) => s.startsWith(made.pocket + ':')) && afterDel.length === 3, `${D}: the Pocket's list row Delete removes it: ${JSON.stringify(afterDel)}`);
+    if (touch && !await evalJs(`document.getElementById('prepare-ops').hidden || document.querySelector('#prepare-ops .ops-body').hidden`)) { await clickEl('#prepare-ops .ops-head'); await sleep(250); }
     await selectOutline(D);
     await pressType('pocket');
     await waitFor(`!document.querySelector('#prepare-panel .cut-actions').hidden && !!window.__prepareView.activeOp() && window.__prepareView.activeOp().type === 'pocket'`, `${D}: a new Pocket, open`, 60000);

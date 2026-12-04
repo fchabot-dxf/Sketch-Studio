@@ -143,10 +143,12 @@ await (async () => {
       assert(/3 cuts kept/.test(b.status), 'B: the status line says the 3 cuts were kept: ' + b.status);
       await press('.sk-header-tab[data-tab="prepare"]', 'B: the Prepare tab'); await sleep(800);
       await waitFor(`window.__prepareView && window.__prepareView.loops.length === 3`, 'B: Prepare found the 3 loops');
-      // TASK S2 (docs/OPERATIONS-MODEL.md 9.1): a click on a shape only selects it; its operation's card shows when the operation is opened (its list row, then Edit), and OK closes it
+      // TASK S2 / 1106: a click on a shape only selects it; its operation's card shows when the operation is opened (its list row's menu: Edit), and OK closes it
       const cards = await evalJs(`import('/apps/shaper/src/operations-store.js').then((S) => { const v = window.__prepareView; const out = []; for (const l of v.loops) {
         const m = S.membersOf('loop:' + l.id)[0]; if (!m) { out.push(null); continue; }
-        document.querySelector('#prepare-ops .ops-row[data-id="' + m.op.id + '"] .ops-pick').click(); document.querySelector('#prepare-ops .ops-row[data-id="' + m.op.id + '"] .ops-edit').click();
+        const p = document.querySelector('#prepare-ops .ops-row[data-id="' + m.op.id + '"] .ops-pick'); p.focus(); // its Menu key (TASK 1106: the row's menu), Edit
+        p.dispatchEvent(new KeyboardEvent('keydown', { key: 'ContextMenu', bubbles: true, cancelable: true }));
+        document.querySelector('.sk-context-menu [data-id="ops-edit"]').click();
         out.push({ type: ${CARD_TYPE_JS}, depth: document.querySelector('.cut-depth').value, bit: document.querySelector('.cut-bit-cur').textContent }); /* TASK 1111: the Tool row (an imported cut has no bit: No tool) */
         document.querySelector('#prepare-panel .cut-ok').click(); } return out; })`);
       console.log('B Prepare cut cards ' + JSON.stringify(cards));

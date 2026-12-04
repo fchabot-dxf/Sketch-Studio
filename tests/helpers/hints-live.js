@@ -166,7 +166,11 @@ export async function hintsPhase(t, { fusion = false, part = 'all' } = {}) {
   }
 
   if (on('export')) {
-  // the Operations list (its title), a Hold part choice button
+  // the Operations list (its title), a Hold part choice button. TASK 1106: the list is hidden while an operation is open: the open one's OK first, as a user now
+  if (await evalJs(`!!window.__prepareView && !!window.__prepareView.activeOp()`)) {
+    await clickEl('#prepare-panel .cut-ok');
+    await waitFor(`!document.getElementById('prepare-ops').hidden`, D + ': OK: the Operations list shows again');
+  }
   await checkTip('#prepare-ops .ops-head', await hintOf('operations'), 'Operations list');
   if (!fusion) {
     await t.pickType('exterior');

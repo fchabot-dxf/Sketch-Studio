@@ -20,6 +20,7 @@ import { touchGestures } from './touch-gestures.js';
 import { resetBufferLive } from './reset-buffer.js';
 import { pressExportAction } from './export-actions.js'; // TASK 880: the Export actions are the header's (the drawer's on a phone)
 import { CARD_TYPE_JS } from './card-type.js'; // TASK 1105: the card's title names the type (no cut type row)
+import { rowMenuActionLive } from './prepare-open-live.js'; // TASK 1106: row context menu
 
 const EVIDENCE_DIR = process.env.EVIDENCE_DIR || path.resolve('.evidence/798');
 fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
@@ -150,15 +151,13 @@ export async function opTicksPhase(part) {
       await clickEl('#btn-redo');
       await waitFor(`import('/apps/shaper/src/operations-store.js').then((m) => m.storeOps().find((o) => o.type === 'exterior').on === false)`, label + ': Redo unticks it');
       await openList();
-      // its row tap still opens its card; Prepare draws no tool path for it
-      await clickEl(`#prepare-ops .ops-row[data-id="${ext}"] .ops-pick`);
-      await clickEl(`#prepare-ops .ops-row[data-id="${ext}"] .ops-edit`); // TASK S2 (docs/OPERATIONS-MODEL.md 9.1): a tap selects; the row's Edit opens its card
+      // its Edit still opens its card; Prepare draws no tool path for it
+      await rowMenuActionLive({ evalJs, waitFor, clickEl }, ext, 'ops-edit'); // TASK 1106: row context menu Edit
       const picked = await evalJs(`({ sel: [...window.__prepareView.selection.keys()], card: ${CARD_TYPE_JS}, paths: document.querySelectorAll('#prepare-toolpath-group path, #prepare-toolpath-group polyline').length, band: document.getElementById('prepare-cut-group').innerHTML.length })`);
       console.log(label + ' unticked picked: ' + JSON.stringify(picked));
       assert.deepStrictEqual(picked, { sel: [K.part], card: 'Outside', paths: 0, band: 0 }, label + ': the unticked Outside: its card opens (Outside), no band and no tool path drawn');
       await shot(`${D}-prepare-unticked-picked.png`);
-      // TASK S2: confirmed (nothing changed: no undo step); on a phone the open list's sheet is folded first (it lies over the card's foot)
-      if (phone && !await evalJs(`document.querySelector('#prepare-ops .ops-body').hidden`)) { await clickEl('#prepare-ops .ops-head'); await waitFor(`document.querySelector('#prepare-ops .ops-body').hidden`, 'the list folds'); }
+      // TASK S2: confirmed (nothing changed: no undo step); TASK 1106: the Operations list is hidden while the op is open
       await clickEl('#prepare-panel .cut-ok');
       // the ticked pocket, picked: drawn
       await openList();
@@ -240,8 +239,7 @@ export async function opTicksPhase(part) {
         // the same design with NO Stock (advisor turn 2705, option b): the Stock binned; the pocket alone, then the outline alone: each starts with the FRAME GUIDE =
         // the full file's drawn extent (the outline 20..140 x 20..80), in the Stock guide's encoding; everything ticked: the plain file (no guide)
         await openMode('prepare'); await openList();
-        await clickEl(`#prepare-ops .ops-row[data-id="${await idOf('stock')}"] .ops-pick`); // TASK S2: the bin is on the selected row
-        await clickEl(`#prepare-ops .ops-row[data-id="${await idOf('stock')}"] .ops-del`);
+        await rowMenuActionLive({ evalJs, waitFor, clickEl }, await idOf('stock'), 'ops-del'); // TASK 1106: row context menu Delete
         await waitFor(`import('/apps/shaper/src/operations-store.js').then((m) => !m.storeOps().some((o) => o.type === 'stock'))`, 'no-Stock: the Stock binned');
         const fullNs = await pageFull();
         const ns0 = await download();

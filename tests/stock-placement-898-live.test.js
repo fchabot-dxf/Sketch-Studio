@@ -15,8 +15,9 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 import { launchBrowser, sleep } from './helpers/cdp-browser.js';
+import { rowMenuActionLive } from './helpers/prepare-open-live.js';
 import { touchGestures } from './helpers/touch-gestures.js';
-import { addOnReliefLive } from './relief-op-1078.js'; // TASK 1078: a relief part's Roughing added as the user does
+import { addOnReliefLive } from './helpers/relief-op-1078-live.js'; // TASK 1078: a relief part's Roughing added as the user does
 import { typeLive } from './helpers/prepare-open-live.js'; // TASK 1086: the operations toolbar's Stock
 
 const require = createRequire(import.meta.url);
@@ -89,9 +90,7 @@ async function opsOpen() {
   if (await evalJs(`document.querySelector('#prepare-ops .ops-body').hidden`)) { await press('#prepare-ops .ops-head'); await sleep(300); }
 }
 async function openStock(id) {
-  await opsOpen();
-  await press(`#prepare-ops .ops-row[data-id="${id}"] .ops-pick`);
-  await press(`#prepare-ops .ops-row[data-id="${id}"] .ops-edit`);
+  await rowMenuActionLive({ evalJs, waitFor, clickEl: press }, id, 'ops-edit'); // TASK 1106: row context menu Edit
   await waitFor(`(() => { const a = document.querySelector('#prepare-panel .cut-actions'); return a && !a.hidden && window.__prepareView.activeOp() && window.__prepareView.activeOp().id === ${JSON.stringify(id)}; })()`, `the Stock ${id} open`);
 }
 const shown = (sel) => evalJs(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); return !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden'; })()`);

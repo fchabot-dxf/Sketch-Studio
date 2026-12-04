@@ -15,7 +15,7 @@ import { touchGestures } from './helpers/touch-gestures.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 import { binaryStl } from './helpers/stl-mesh.js';
 import { openOpLive, okLive, previewLive } from './helpers/prepare-open-live.js';
-import { addOnReliefLive } from './relief-op-1078.js'; // TASK 1078: a relief part's Roughing added as the user does
+import { addOnReliefLive } from './helpers/relief-op-1078-live.js'; // TASK 1078: a relief part's Roughing added as the user does
 import { reliefTerrain } from './fixtures/relief-terrain-889.js';
 import { CARD_TYPE_JS } from './helpers/card-type.js'; // TASK 1105: the card's title names the type (no cut type row)
 import { pickOpenLive } from './bits-1111.js'; // TASK 1111: a new operation picks a bit

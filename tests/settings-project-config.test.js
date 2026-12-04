@@ -1,14 +1,15 @@
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import { execSync } from 'child_process';
 
 (async function main() {
   const assert = (cond, msg) => { if (!cond) throw new Error(msg || 'Assertion failed'); };
 
-  const TEST_P = path.resolve(process.cwd(), 'sketch-studio.config.json');
-
-  // Ensure no leftover file
-  try { if (fs.existsSync(TEST_P)) fs.unlinkSync(TEST_P); } catch(_){}
+  // The project config is read from the cwd of the process that imports solver-config: the child runs in OWN temp dir, never the repo root's file, which a
+  // test running in parallel (tests/settings-manager.test.js) also wrote and deleted (BUG-907).
+  const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'sk-settings-project-'));
+  const TEST_P = path.join(TMP, 'sketch-studio.config.json');
 
   // Write a project config that overrides snap magnetism and grid magnetism
   const cfg = { SNAP_MAGNETISM: 42, GRID_MAGNETISM: 15, SNAP_RADIUS: 99 };
@@ -19,7 +20,7 @@ import { execSync } from 'child_process';
   const script = `import('file://${solverPath}').then(m => console.log(JSON.stringify(m.SolverConfig))).catch(e => { console.error('IMPORT_ERR', e); process.exit(2); });`;
 
   const cmd = `"${process.execPath}" -e "${script.replace(/"/g, '\\"')}"`;
-  const out = execSync(cmd, { encoding: 'utf8' });
+  const out = execSync(cmd, { encoding: 'utf8', cwd: TMP });
   const json = JSON.parse(out.trim());
 
   try {
@@ -29,7 +30,7 @@ import { execSync } from 'child_process';
     console.log('settings-project-config tests passed ✅');
   } finally {
     // Cleanup
-    try { fs.unlinkSync(TEST_P); } catch(_){}
+    fs.rmSync(TMP, { recursive: true, force: true });
   }
 
 })().catch(e => { console.error('settings-project-config tests failed ❌', e); process.exit(1); });

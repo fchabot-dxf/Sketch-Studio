@@ -6,7 +6,7 @@ import path from 'node:path';
 import { launchBrowser, sleep } from './cdp-browser.js';
 import * as M from './stl-mesh.js';
 import { waveRelief } from '../fixtures/wave-relief.js';
-import { addOnReliefLive } from '../relief-op-1078.js'; // TASK 1078: a relief part's operations added as the user does
+import { addOnReliefLive } from './relief-op-1078-live.js'; // TASK 1078: a relief part's operations added as the user does
 
 export const SIM_PERF_CONFIG = Object.freeze({
   width: 1280,

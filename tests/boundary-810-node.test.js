@@ -1,3 +1,4 @@
+// gate: exclusive
 // tests/boundary-810-node.test.js — TASK 810 (owner turn 2656): Roughing's MACHINING BOUNDARY is the user's choice (#core/stepped-cut.js ROUGH_BOUNDARY, its TASK 810
 // header), and the Roughing / Contour cards are TABBED (apps/shaper/src/cut-panel.js CARD_TABS). Every outline and mesh is BUILT IN THE TEST.
 //  1. THE DECLARATION: the tool rule's growth (Inside 0.25, On 0.75, Outside 1.25 bits), the calculated offset (0.75 bit + the allowance), and the defaults' growth

@@ -1,6 +1,7 @@
 // tests/cut-band-857-node.test.js — TASK 857: 2D cut band (open op in Prepare, selected op in Export Paths) + 2D Simulate dimmer trail.
 import assert from 'node:assert/strict';
 import { open } from './helpers/node-app.js';
+import { rowMenuAction } from './helpers/prepare-open.js';
 import SettingsManager from '#core/settings-manager.js';
 import { findLoops } from '#core/loop-finder.js';
 import { CUT_TYPES, CUT_BAND_STYLE, cutBandColor } from '../apps/shaper/src/shaper.js';
@@ -102,7 +103,7 @@ try {
   const pv = app.prepare.view();
   const pressEl = (s) => { const e = typeof s === 'string' ? q(s) : s; assert.ok(e, `${s} not found`); app.press(e); };
   const selectRow = (id) => pressEl(`#prepare-ops .ops-row[data-id="${id}"] .ops-pick`);
-  const openOp = (id) => { selectRow(id); pressEl(`#prepare-ops .ops-row[data-id="${id}"] .ops-edit`); eq(app.prepare.openId(), id, `${id} open`); };
+  const openOp = (id) => { app.prepare.ok(); rowMenuAction(app, id, 'ops-edit'); eq(app.prepare.openId(), id, `${id} open`); };
 
   // Trigger paths generation for all ops then settle
   for (const op of storeOps()) { selectRow(op.id); await generate(); }

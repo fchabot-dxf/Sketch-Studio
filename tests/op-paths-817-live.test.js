@@ -21,7 +21,7 @@ import { touchGestures } from './helpers/touch-gestures.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 import { probe } from './helpers/tooltip-live.js';
 import { openOpLive, typeLive } from './helpers/prepare-open-live.js';
-import { addOnReliefLive } from './relief-op-1078.js'; // TASK 1078: a relief part's Roughing added as the user does
+import { addOnReliefLive } from './helpers/relief-op-1078-live.js'; // TASK 1078: a relief part's Roughing added as the user does
 import * as M from './helpers/stl-mesh.js';
 
 const EVIDENCE_DIR = process.env.EVIDENCE_DIR || path.resolve('.evidence/817');
@@ -75,7 +75,7 @@ try {
   const opIdOf = (type) => evalJs(`import('/apps/shaper/src/operations-store.js').then((m) => (m.storeOps().find((o) => o.type === '${type}') || {}).id)`);
   const rowSel = (id) => `#prepare-ops .ops-row[data-id="${id}"]`;
   const spinningRows = () => evalJs(`[...document.querySelectorAll('#prepare-ops .ops-row.is-generating')].filter((r) => r.querySelector('.ops-spin')).map((r) => r.dataset.id)`);
-  const listOpen = async (open) => { if (await evalJs(`document.querySelector('#prepare-ops .ops-body').hidden`) === open) { await clickEl('#prepare-ops .ops-head'); await sleep(300); } };
+  const listOpen = async (open) => { if (await evalJs(`!document.getElementById('prepare-ops').hidden && document.querySelector('#prepare-ops .ops-body').hidden === ${open}`)) { await clickEl('#prepare-ops .ops-head'); await sleep(300); } };
   const outside = () => evalJs(`(() => { const out = {}; for (const sel of ['#prepare-canvas', '#prepare-ops .ops-head', '#btn-undo', '#btn-redo', '.sk-header', '.sk-sidebar-chevron']) { const e = document.querySelector(sel); if (!e) continue; const b = e.getBoundingClientRect(); out[sel] = [b.left, b.top, b.width, b.height].map((n) => Math.round(n * 100) / 100).join(','); } return out; })()`);
   const barBoxes = () => evalJs(`[...document.querySelectorAll('#prepare-panel .cut-actions button')].map((b) => { const r = b.getBoundingClientRect(); return [b.className, [r.left, r.top, r.width, r.height].map((n) => Math.round(n * 100) / 100).join(',')]; })`);
 

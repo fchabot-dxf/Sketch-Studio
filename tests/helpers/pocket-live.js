@@ -25,6 +25,7 @@ import { pressExportAction, openCutsCard } from './export-actions.js'; // TASK 8
 import { fileImportedOpsLive } from '../fusion-op-1086.js'; // TASK 1086
 import { CARD_TYPE_JS } from './card-type.js'; // TASK 1105: the card's title names the type (no cut type row)
 import { pickBitLive } from '../bits-1111.js'; // TASK 1111: a bit of My bits picked in the card
+import { showRowLive } from '../card-tab-1107.js'; // TASK 1107: every operation card is tabbed (a row's tab pressed first, as a user does)
 
 const fixture = (name) => fs.readFileSync(new URL(`../fixtures/sa7-slope/${name}.json`, import.meta.url), 'utf8');
 
@@ -86,6 +87,7 @@ export async function openPocketPage({ tag, phone = false, fusion = false, evide
       const x = Math.round(r.left + r.width / 2), y = Math.round(r.top + r.height / 2); const hit = document.elementFromPoint(x, y);
       return { x, y, w: Math.round(r.width), h: Math.round(r.height), onTop: !!hit && (hit === e || e.contains(hit)), hit: hit ? hit.outerHTML.slice(0, 160) + " in " + (hit.parentElement ? hit.parentElement.outerHTML.slice(0, 120) : "") : null }; })()`);
     const clickElRaw = async (sel) => {
+      await showRowLive({ evalJs, clickEl: clickElRaw }, sel); // TASK 1107: a row of the card on another tab: its tab pressed first
       const p = await boxOf(sel);
       assert.ok(p && p.onTop, `${sel} is on screen and not covered: ${JSON.stringify(p)}`);
       await press(p.x, p.y);

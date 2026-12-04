@@ -546,7 +546,7 @@
     /* the display rules above and on .cut-card beat the [hidden] attribute: an empty / unselected card and any row cut-panel.js hides must really hide */
     .cut-row[hidden], #prepare-panel .cut-card[hidden] { display: none; }
     .cut-rows { display: flex; flex-direction: column; gap: 12px; margin: 0; }
-    /* TASK 810: the TABS of a Roughing / Contour card (cut-panel.js CARD_TABS): names in the labels' look, the active one underlined, a dot = a changed setting in that tab;
+    /* TASK 810: the TABS of an operation's card (cut-panel.js CARD_TABS; TASK 1107: every type's): names in the labels' look, the active one underlined, a dot = a changed setting in that tab;
        a row of another tab is out of the layout (data-off-tab beats the card logic's inline display) */
     .cut-tabs { display: flex; gap: 2px; margin-top: -4px; border-bottom: 1px solid var(--sk-prep-field-bg); }
     .cut-tabs[hidden], .cut-tab[hidden] { display: none; }

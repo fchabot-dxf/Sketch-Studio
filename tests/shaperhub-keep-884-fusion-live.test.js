@@ -20,6 +20,7 @@ import { pressExportAction } from './helpers/export-actions.js';
 import { typeLive, openOpLive } from './helpers/prepare-open-live.js';
 import { createFakeShaperApi, FAKE_LOGIN } from './shaperhub-fake-api.js';
 import { handleShaperUpload } from '../packages/core/shaper-cloud.js';
+import { showRowLive } from './card-tab-1107.js'; // TASK 1107: every operation card is tabbed (a row's tab pressed first, as a user does)
 
 const require = createRequire(import.meta.url);
 const { buildFusionPanel, PANEL_MIME } = require('../scripts/build-site.cjs');
@@ -91,7 +92,7 @@ const clickAt = async (x, y) => {
   await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', buttons: 0, clickCount: 1 });
   await sleep(250);
 };
-const press = async (sel) => { const c = await centre(sel); assert.ok(c && c.hit, sel + ' is there to press ' + JSON.stringify(c)); await clickAt(c.x, c.y); };
+const press = async (sel) => { await showRowLive({ evalJs, clickEl: press }, sel, '/src'); const c = await centre(sel); assert.ok(c && c.hit, sel + ' is there to press ' + JSON.stringify(c)); await clickAt(c.x, c.y); };
 const t = { clickEl: press, evalJs, waitFor };
 const handle = (action, payload) => evalJs(`window.fusionJavaScriptHandler.handle(${JSON.stringify(action)}, ${JSON.stringify(JSON.stringify(payload))})`);
 const typeVal = (sel, val) => evalJs(`(() => { const el = document.querySelector(${JSON.stringify(sel)}); el.focus(); el.value = ${JSON.stringify(val)}; el.dispatchEvent(new Event('input', { bubbles: true })); })()`);

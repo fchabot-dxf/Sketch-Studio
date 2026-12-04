@@ -9,6 +9,7 @@ import { CUT_TYPES } from '../apps/shaper/src/shaper.js';
 import { launchBrowser, sendRealKey, sleep } from './helpers/cdp-browser.js';
 import { clickOpenLive, openOpLive, okLive } from './helpers/prepare-open-live.js'; // TASK S2: an operation is opened, changed, confirmed
 import { CARD_TYPE_JS } from './helpers/card-type.js'; // TASK 1105: the card's title names the type (no cut type row)
+import { showRowLive } from './card-tab-1107.js'; // TASK 1107: every operation card is tabbed (a row's tab pressed first, as a user does)
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..');
@@ -25,7 +26,7 @@ await (async () => {
       await send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1 }); await sleep(30);
       await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', buttons: 0, clickCount: 1 }); await sleep(150);
     };
-    const clickEl = async (sel) => {
+    const clickEl = async (sel) => { await showRowLive({ evalJs, clickEl }, sel);
       // TASK S2: the card's rows scroll under its OK / Cancel: the row is scrolled into view first (as the user scrolls the card)
       const c = await evalJs(`(() => { const e = document.querySelector('${sel}'); if (!e) return null; e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(); return { x: Math.round(r.left + r.width/2), y: Math.round(r.top + r.height/2) }; })()`);
       assert(c, sel + ' not found');
@@ -201,8 +202,13 @@ await (async () => {
     assert.ok(Math.abs(outsideRec.cutOffset - 3.175) < 1e-9, 'picking 1/8 stores 3.175 mm as the offset');
 
     // TASK 1111: the card's one bit row (the Tool menu); no bit diameter presets, no cutter shape row or menu
-    const order = await evalJs(`[...document.querySelectorAll('.cut-rows .cut-row')].filter((r) => getComputedStyle(r).display !== 'none' && !('off' in r.dataset)).map((r) => r.dataset.param || r.dataset.row)`); // the rows shown
-    assert.deepStrictEqual(order, ['cutDepth', 'holdPart', 'cutOffset', 'bit'], 'an Outside card: its Hold part row under the depth (TASK 742), the Tool row last (TASK 1111)');
+    // TASK 1107: every operation card is tabbed (cut-panel.js CARD_TABS): the rows shown on each tab, the tab pressed as a user does
+    const order = {};
+    for (const tab of await evalJs(`[...document.querySelectorAll('#prepare-panel .cut-tab')].filter((b) => !b.hidden).map((b) => b.dataset.tab)`)) {
+      await clickEl(`#prepare-panel .cut-tab[data-tab="${tab}"]`);
+      order[tab] = await evalJs(`[...document.querySelectorAll('.cut-rows .cut-row')].filter((r) => getComputedStyle(r).display !== 'none' && !('off' in r.dataset)).map((r) => r.dataset.param || r.dataset.row)`); // the rows shown
+    }
+    assert.deepStrictEqual(order, { tool: ['bit'], geometry: ['holdPart', 'cutOffset'], heights: ['cutDepth'] }, 'an Outside card: the Tool row on its Tool tab (TASK 1111), its Hold part row above the Offset on Geometry (TASK 742), the Depth on Heights');
     plan = await planRec();
     assert.deepStrictEqual((({ bitId, toolDia, cutterShape }) => [bitId, toolDia, cutterShape])(plan.map(([, r]) => r).find((r) => r.cutType === 'exterior')), ['em-1-4in', 6.35, 'endmill'], 'the record holds the picked bit\'s copy');
 

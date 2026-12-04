@@ -16,6 +16,7 @@ import { resetBufferLive } from './helpers/reset-buffer.js';
 import { clickOpenLive, stepLive, previewLive, okLive, selectedLive, typeLive } from './helpers/prepare-open-live.js'; // TASK S3: a click selects (no card); the toolbar's Outside opens the new operation
 import { REVIEW_BUILT } from './helpers/review-built.js'; // TASK 880: the 3D build is waited for through lastBuild (no build line on screen)
 import { CARD_TYPE_JS } from './helpers/card-type.js'; // TASK 1105: the card's title names the type (no cut type row)
+import { showRowLive } from './card-tab-1107.js'; // TASK 1107: every operation card is tabbed (a row's tab pressed first, as a user does)
 
 const EVIDENCE_DIR = process.env.EVIDENCE_DIR || path.resolve('.evidence/840');
 fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
@@ -37,7 +38,7 @@ const press = async (x, y) => {
   }
   await sleep(300);
 };
-const clickElRaw = async (sel) => {
+const clickElRaw = async (sel) => { await showRowLive({ evalJs, clickEl: clickElRaw }, sel);
   await evalJs(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (e) e.scrollIntoView({ block: 'nearest', inline: 'nearest' }); })()`);
   await sleep(80);
   const p = await evalJs(`(() => { const e = [...document.querySelectorAll(${JSON.stringify(sel)})].find((x) => x.getClientRects().length > 0); if (!e) return null; const r = e.getBoundingClientRect();

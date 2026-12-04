@@ -9,7 +9,7 @@ import { CLEARING_REFUSED, CONTOUR_DEFAULTS, pocketToolDia } from './cut-plan.js
 import { STEP_DEPTH, STEP_RESOLUTION, ROUGH_LAYOUT, ROUGH_ORDER, roughOrder, ROUGH_BOUNDARY, CONTOUR_WALLS, CONTOUR_WALL_SIDES, boundaryOf, boundaryCalcOffset, hasLevels } from '#core/stepped-cut.js'; // TASK 810: Roughing's machining boundary; a Contour's walls
 import { SPLIT_FILES, splitModeOf, splitOf } from './split-files.js'; // TASK 888: Split into files
 import { smoothingOf } from '#core/level-smooth.js'; // TASK 809: a Roughing / Contour's Smoothing (its default by operation)
-import { HOLD_PART, holdDefaults, tabsHaveThickness } from '#core/hold-part.js'; // TASK 742: the Hold part choice and its defaults; TASK 775: an On line cut's tabs have no thickness
+import { HOLD_PART, holdDefaults, holdMode, tabsHaveThickness } from '#core/hold-part.js'; // TASK 742: the Hold part choice and its defaults; TASK 775: an On line cut's tabs have no thickness
 import SettingsManager, { docUnit, lengthText, angleText, isPrecisionKey } from '#core/settings-manager.js';
 import { attachStepper } from './number-stepper.js';
 import { parse as parseUnit, unitNumber } from '#core/units.js';
@@ -84,17 +84,23 @@ const wallSideOf = (rec) => (rec && CONTOUR_WALL_SIDES.some((w) => w.id === rec.
 const SCULPTED_PRESETS = SCULPTED_ON.choices.map((c) => ({ hint: choiceId('sculptedOn', c.id), label: hintLabel(choiceId('sculptedOn', c.id)), value: c.id }));
 // TASK 810 (owner turns 2657-2658): the ROUGHING and CONTOUR cards are organised in TABS, as Fusion CAM's operation dialogs: the ONE table of which row lives in which tab
 // (a row is its data-row or data-param). Each tab is a FIXED panel: the rows area keeps the height of the tallest tab (applyTabs), so switching tabs moves nothing outside
-// the card; a tab none of whose rows shows on this card is not offered. Every other cut type keeps its single card (no tab bar, every row in its place).
-const CARD_TABS = [
+// the card; a tab none of whose rows shows on this card is not offered. TASK 1107 (owner 2026-12-03: "dont other ops could use tabs too?" -> "Ok"): EVERY operation
+// card is tabbed by this table (Fusion's placement: the bit = Tool; the offset, boundary, walls and the hold-part rows = Geometry (Fusion puts Tabs there); the depth rows =
+// Heights (the Stock's Sculpted parts sit on: where the part's depths start); the clearing pattern, stepover, allowances, Loop, raster angle, steps and Split into files =
+// Passes); a card that would offer ONE tab shows no tab bar (its rows as one panel: the Stock).
+export const CARD_TABS = [
   { id: 'tool', hint: 'tabTool', rows: ['bit'] }, // TASK 842: the bit, picked from the tool table; TASK 1111: its only row (no Custom diameter / shape rows)
-  { id: 'geometry', hint: 'tabGeometry', rows: ['boundary', 'boundaryShape', 'boundaryTool', 'boundaryOffset', 'cutOffset', 'minTerraceWidth', 'walls', 'wallSide'] }, // TASK S2: a Contour's Wall side
-  { id: 'heights', hint: 'tabHeights', rows: ['cutDepth', 'topDepth', 'floorAllowance'] }, // TASK S2 (owner turn 2740): 810's Bottom row is gone: the Depth is the one depth
-  { id: 'passes', hint: 'tabPasses', rows: ['roughLayout', 'roughOrder', 'stepDepth', 'adaptiveSteps', 'stepDeviation', 'finishAllowance', 'smoothing', 'splitFiles', 'splitEvery'] }, // TASK 888: Split into files // TASK S2: the Contour row is gone (Contour is an operation type)
+  { id: 'geometry', hint: 'tabGeometry', rows: ['boundary', 'boundaryShape', 'boundaryTool', 'boundaryOffset', 'cutOffset', 'minTerraceWidth', 'walls', 'wallSide', 'holdPart', 'tabCount', 'tabWidth', 'holdThickness'] }, // TASK S2: a Contour's Wall side; TASK 1107: Hold part (Off / Tabs / Onion skin) and its rows
+  { id: 'heights', hint: 'tabHeights', rows: ['cutDepth', 'sculptedOn', 'topDepth', 'floorAllowance'] }, // TASK S2 (owner turn 2740): 810's Bottom row is gone: the Depth is the one depth; TASK 1107: the Stock's Sculpted parts sit on
+  { id: 'passes', hint: 'tabPasses', rows: ['clearing', 'stepover', 'roughLayout', 'roughOrder', 'stepDepth', 'adaptiveSteps', 'stepDeviation', 'finishAllowance', 'loop', 'rasterAngle', 'smoothing', 'splitFiles', 'splitEvery'] }, // TASK 888: Split into files // TASK S2: the Contour row is gone (Contour is an operation type); TASK 1107: the Pocket's Clearing, Stepover, Loop, Raster angle
 ];
 const TAB_OF_ROW = new Map(CARD_TABS.flatMap((t) => t.rows.map((r) => [r, t.id])));
-const tabbedType = (cutType) => Boolean(cutType && cutTypeById(cutType) && cutTypeById(cutType).levelsOp); // Roughing, Contour
+const levelsType = (cutType) => Boolean(cutType && cutTypeById(cutType) && cutTypeById(cutType).levelsOp); // Roughing, Contour (their Depth From model, their Heights rows)
 // TASK 810: a row holds a CHANGED value when it differs from what the operation starts with (the declared defaults): its tab shows a dot. `rec` = the stored record,
-// `op` = 'roughing' | 'contour', `c` = the card's state. A row not listed never marks its tab (the depth is the part's own, not a choice).
+// `op` = 'roughing' | 'contour' (undefined: a 2D type), `c` = the card's state. A row not listed never marks its tab (the depth is the part's own, not a choice; the
+// bit is the operation's tool). TASK 1107: every type's rows, each from its type's declared defaults: the offset 0 (shaper.js defaultCutRecord), Hold part Off with an Auto
+// count and the unit's tab width / thickness (#core HOLD_PART), the Pocket's Clearing Freehand, stepover, allowance by unit, Loop off and raster angle Auto (#core
+// POCKET_CLEARING; a Roughing's allowance 0: cut-plan.js startRecord), the Stock's Floor (shaper.js SCULPTED_ON).
 const near6 = (a, b) => Math.abs(Number(a) - Number(b)) < 1e-6;
 const CHANGED = {
   cutOffset: (rec) => (Number(rec.cutOffset) || 0) !== 0,
@@ -111,9 +117,19 @@ const CHANGED = {
   stepDepth: (rec, op) => Number(rec.stepDepth) > 0 && !near6(rec.stepDepth, op === 'contour' ? CONTOUR_DEFAULTS.stepDepth : STEP_DEPTH.defaultMm),
   adaptiveSteps: (rec) => rec.adaptiveSteps === true,
   stepDeviation: (rec) => Number(rec.stepDeviation) > 0 && !near6(rec.stepDeviation, STEP_RESOLUTION.defaultMm),
-  finishAllowance: (rec) => Number(rec.finishAllowance) > 0,
+  finishAllowance: (rec, op, c) => rec.finishAllowance != null && Number(rec.finishAllowance) >= 0 && !near6(rec.finishAllowance, cutTypeHasField(c.cutType, 'clearing') ? allowanceDefault(docUnit()) : 0), // TASK 1107: a Pocket's starts at the unit's allowance
   splitFiles: (rec) => splitModeOf(rec) !== 'off', // TASK 888: Off is what an operation starts with
   smoothing: (rec, op) => rec.smoothing != null && smoothingOf(op, rec.smoothing) !== smoothingOf(op, undefined),
+  // TASK 1107: the 2D types' rows
+  holdPart: (rec) => holdMode(rec) !== 'off',
+  tabCount: (rec) => (Array.isArray(rec.tabsAt) && rec.tabsAt.length > 0) || Number(rec.tabCount) >= 1, // Auto (dragged tabs show their count: TASK 822)
+  tabWidth: (rec) => Number(rec.tabWidth) > 0 && !near6(rec.tabWidth, holdDefaults(docUnit()).tabWidth),
+  holdThickness: (rec) => Number(rec.holdThickness) > 0 && !near6(rec.holdThickness, holdDefaults(docUnit()).thickness),
+  clearing: (rec) => CLEARING_CHOICES.some((x) => x.id === rec.clearing) && rec.clearing !== 'freehand', // Freehand: what a Pocket starts with
+  stepover: (rec) => Number(rec.stepover) > 0 && !near6(rec.stepover, POCKET_CLEARING.stepoverPct.default),
+  loop: (rec) => rec.loop === true,
+  rasterAngle: (rec) => rec.rasterAngle != null && rec.rasterAngle !== POCKET_CLEARING.rasterAngle.default,
+  sculptedOn: (rec) => sculptedOnOf(rec) !== SCULPTED_ON.defaultId,
 };
 
 // a field's text: lengthText (the one length-format decider: Length precision, default 3, trailing zeros dropped unless TRAILING_ZEROS, or an inch fraction); the unit is beside it
@@ -405,9 +421,9 @@ export function createCutPanel(hostEl, opts = {}) {
     reset: card.querySelector(`.cut-row[data-row="${f}"] .cut-calc-reset`),
   }]));
   for (const [f, b] of Object.entries(calcBars)) b.reset.addEventListener('click', () => onSetField(f, null));
-  // TASK 810: the tab bar of a Roughing / Contour card (CARD_TABS): a tab = its name (the table's label; its hint the tooltip) and a dot when one of its rows holds a changed value
+  // TASK 810: the tab bar of an operation's card (CARD_TABS; TASK 1107: every type's): a tab = its name (the table's label; its hint the tooltip) and a dot when one of its rows holds a changed value
   const tabsEl = $('.cut-tabs');
-  let activeTab = CARD_TABS[0].id; // the tab shown; kept while the page lives (another Roughing / Contour card opens on the same tab)
+  let activeTab = CARD_TABS[0].id; // the tab shown; kept while the page lives (another card that offers it opens on the same tab)
   const tabButtons = {};
   for (const t of CARD_TABS) {
     const b = document.createElement('button');
@@ -516,7 +532,7 @@ export function createCutPanel(hostEl, opts = {}) {
     : field === 'floorAllowance' ? (Number(current.record && current.record.floorAllowance) > 0 ? Number(current.record.floorAllowance) : 0)
     : field === 'smoothing' ? smoothingOf((cutTypeById(current.cutType) || {}).levelsOp, current.record ? current.record.smoothing : undefined) // TASK 809: unset = the operation's default
     : (Number(current.stepDeviation) > 0 ? Number(current.stepDeviation) : STEP_RESOLUTION.defaultMm);
-  depthInput.addEventListener('change', () => { const v = depthInput.value.trim(), model = tabbedType(current.cutType) ? null : 'unset'; onSetField('cutDepth', v === '' ? model : (parseUnit(v, docUnit()) ?? model)); }); // TASK S2: a Roughing / Contour emptied = From model (null: cut-plan.js setOpFields)
+  depthInput.addEventListener('change', () => { const v = depthInput.value.trim(), model = levelsType(current.cutType) ? null : 'unset'; onSetField('cutDepth', v === '' ? model : (parseUnit(v, docUnit()) ?? model)); }); // TASK S2: a Roughing / Contour emptied = From model (null: cut-plan.js setOpFields)
   // TASK 714: the STEP DEPTH of a stepped cut (doc unit in, base mm stored)
   stepInput.addEventListener('change', () => { const n = parseUnit(stepInput.value, docUnit()); if (n != null && Number.isFinite(n) && n > 0) onSetField('stepDepth', n); else renderFields(); });
   // TASK 717: ADAPTIVE stepping (per record) and its RESOLUTION (the maximum deviation: doc unit in, base mm stored)
@@ -648,19 +664,19 @@ export function createCutPanel(hostEl, opts = {}) {
   };
   const syncCalcBar = (f, isCalculated) => { calcBars[f].tag.hidden = !isCalculated; calcBars[f].reset.hidden = isCalculated; }; // a calculated value: its tag, else Reset to calculated
   const boundaryOffsetBase = () => { const b = boundaryOf(current.record); return b.offset != null ? b.offset : boundaryCalcOffset({ ...(current.record || {}), levelsOp: 'roughing' }); }; // TASK 810
-  // TASK 810: show the active tab's rows of a Roughing / Contour card (the rows the card logic shows, CARD_TABS), the dots, and the panel's fixed height (the tallest tab's
+  // TASK 810: show the active tab's rows of an operation's card (the rows the card logic shows, CARD_TABS), the dots, and the panel's fixed height (the tallest tab's
   // rows, measured: every tab is laid out once, the rows area then keeps that height as its flex basis, shrinking and scrolling only where the panel is shorter). The card
-  // note is under the rows on every card (TASK 813: an area of its own, fixed height). An untabbed card: every row as the card logic left it.
+  // note is under the rows on every card (TASK 813: an area of its own, fixed height). TASK 1107: a card whose rows are on ONE tab (the Stock), or no type: no tab bar,
+  // every row as the card logic left it (one panel).
   const rowKey = (row) => row.dataset.row || row.dataset.param;
   function applyTabs() {
-    const tabbed = tabbedType(current.cutType);
     const rows = [...rowsEl.children].filter((el) => el.classList.contains('cut-row'));
-    rowsEl.style.flex = '';
-    tabsEl.hidden = !tabbed;
-    if (!tabbed) { for (const r of rows) delete r.dataset.offTab; return; }
-    const op = cutTypeById(current.cutType).levelsOp, rec = current.record || {};
     const shown = rows.filter((r) => r.style.display !== 'none');
-    const offered = CARD_TABS.filter((t) => shown.some((r) => TAB_OF_ROW.get(rowKey(r)) === t.id));
+    const offered = current.cutType && cutTypeById(current.cutType) ? CARD_TABS.filter((t) => shown.some((r) => TAB_OF_ROW.get(rowKey(r)) === t.id)) : [];
+    rowsEl.style.flex = '';
+    tabsEl.hidden = offered.length < 2;
+    if (offered.length < 2) { for (const r of rows) delete r.dataset.offTab; rowsEl.removeAttribute('role'); rowsEl.removeAttribute('aria-labelledby'); return; }
+    const op = cutTypeById(current.cutType).levelsOp, rec = current.record || {};
     const tab = offered.some((t) => t.id === activeTab) ? activeTab : (offered[0] || CARD_TABS[0]).id; // the stored tab when this card offers it
     for (const t of CARD_TABS) {
       const tb = tabButtons[t.id], on = t.id === tab;
@@ -747,7 +763,7 @@ export function createCutPanel(hostEl, opts = {}) {
     boundaryOffsetInput.value = fieldText(fieldBase('boundaryOffset'));
     syncCalcBar('boundaryOffset', b.offset == null);
     // TASK 810: the Heights of a Roughing / Contour (any part): Top, Bottom (empty = the surface / the part's depth, shown greyed), Floor allowance
-    const heights = tabbedType(current.cutType), hr = current.record || {};
+    const heights = levelsType(current.cutType), hr = current.record || {};
     for (const row of ['topDepth', 'floorAllowance']) place(row, heights);
     topInput.value = Number(hr.topDepth) > 0 ? fieldText(Number(hr.topDepth)) : ''; topInput.placeholder = fieldText(0);
     floorInput.value = fieldText(fieldBase('floorAllowance'));

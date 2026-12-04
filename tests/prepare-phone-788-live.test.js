@@ -8,6 +8,7 @@ import { touchGestures } from './helpers/touch-gestures.js';
 import { blockRemote } from './helpers/block-remote.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 import { openOpLive, previewLive, typeLive } from './helpers/prepare-open-live.js'; // TASK S2: an operation is opened to show its card; TASK 817: its Preview
+import { showRowLive } from './card-tab-1107.js'; // TASK 1107: every operation card is tabbed (a row's tab pressed first, as a user does)
 
 const EVID = process.env.EVIDENCE_DIR ? path.resolve(process.env.EVIDENCE_DIR) : path.resolve('.evidence/788');
 const PREFIX = process.env.SHOT_PREFIX || 'after';
@@ -23,7 +24,7 @@ const touchTap = async (x, y) => {
   await touchGestures(send, { id: 0 }).tap({ x, y }, 40); // TASK 1064: the lift with the press (tests/helpers/touch-gestures.js)
   await sleep(200);
 };
-const clickEl = async (sel) => {
+const clickEl = async (sel) => { await showRowLive({ evalJs, clickEl }, sel);
   const p = await evalJs(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(); return r.width && r.height ? { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) } : null; })()`);
   assert(p, `${sel} not clickable`);
   await touchTap(p.x, p.y);
@@ -64,6 +65,7 @@ try {
   await sleep(300);
 
   // (a) the offset popover is fully on screen, and left of the card
+  await showRowLive({ evalJs, clickEl }, '.cut-offset'); // TASK 1107: the card's Geometry tab (every operation card is tabbed)
   const card0 = await box('#prepare-panel .cut-card');
   await evalJs(`(() => { const el = document.querySelector('.cut-offset'); el.scrollIntoView({ block: 'center' }); el.focus(); })()`);
   await sleep(200);

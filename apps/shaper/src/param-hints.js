@@ -46,7 +46,7 @@ const PARAMS = {
   splitDepth: { label: 'Depth per file', hint: 'How deep each file goes. A level exactly on a boundary is in the file above it.' },
   splitLevels: { label: 'Levels per file', hint: 'How many levels each file holds, top down; the last file holds what is left.' },
   smoothing: { label: 'Smoothing', hint: 'Fits smooth curves to this operation’s paths, never farther than this from the sliced levels (on either side), so the file is lighter and the bit runs smoothly. Details smaller than it may be smoothed away. 0 = off: the straight segments of the levels. The levels themselves are not changed.' },
-  // TASK 810 (owner turns 2657-2658): the tabs of the Roughing and Contour cards (cut-panel.js CARD_TABS); a dot on a tab = one of its settings is not the default
+  // TASK 810 (owner turns 2657-2658): the tabs of the Roughing and Contour cards (cut-panel.js CARD_TABS; TASK 1107: every operation's card); a dot on a tab = one of its settings is not the default
   tabTool: { label: 'Tool', hint: 'The tool this operation cuts with, picked from My bits.' }, // TASK 1111: its one row (no setting here has a default: no dot)
   tabGeometry: { label: 'Geometry', hint: 'Where the operation cuts: the area it works in and how close to the walls. A dot means a setting here is not the default.' },
   tabHeights: { label: 'Heights', hint: 'How deep it goes: where the cutting starts and stops. A dot means a setting here is not the default.' },

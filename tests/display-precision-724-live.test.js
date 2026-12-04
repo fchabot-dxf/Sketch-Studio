@@ -13,6 +13,7 @@ import { launchBrowser, sleep } from './helpers/cdp-browser.js';
 import { fileImportedOpsLive } from './fusion-op-1086.js'; // TASK 1086
 import { resetBufferLive } from './helpers/reset-buffer.js';
 import { clickOpenLive, stepLive, typeLive } from './helpers/prepare-open-live.js'; // TASK S2: an operation is opened, changed, confirmed
+import { showRowLive } from './card-tab-1107.js'; // TASK 1107: every operation card is tabbed (a row's tab pressed first, as a user does)
 
 const EVIDENCE_DIR = path.resolve('.evidence/724');
 fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
@@ -36,7 +37,7 @@ const mouse = async (x, y) => {
   await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', buttons: 0, clickCount: 1 });
   await sleep(150);
 };
-const clickElRaw = async (sel) => {
+const clickElRaw = async (sel) => { await showRowLive({ evalJs, clickEl: clickElRaw }, sel);
   const find = `[...document.querySelectorAll(${JSON.stringify(sel)})].find((e) => e.getBoundingClientRect().width > 0)`;
   await waitFor(`!!(${find})`, sel + ' visible');
   const p = await evalJs(`(() => { const e = ${find}; e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(); // TASK 1113: a drawer taller than the phone scrolls (the user scrolls it to the entry)

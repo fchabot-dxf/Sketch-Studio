@@ -19,6 +19,7 @@ import { drawTray, selectWidths } from './polish-757-tray.js';
 import { clickOpenLive, stepLive } from './helpers/prepare-open-live.js'; // TASK S2: an operation is opened, changed, confirmed
 import { REVIEW_BUILT } from './helpers/review-built.js'; // TASK 880: the 3D build is waited for through lastBuild (no build line on screen)
 import { CARD_TYPE_JS } from './helpers/card-type.js'; // TASK 1105: the card's title names the type (no cut type row)
+import { showRowLive } from './card-tab-1107.js'; // TASK 1107: every operation card is tabbed (a row's tab pressed first, as a user does)
 
 const EVIDENCE_DIR = process.env.EVIDENCE_DIR || path.resolve('.evidence/757/live');
 fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
@@ -121,6 +122,7 @@ try {
   await waitFor(`/pocket/i.test(${CARD_TYPE_JS}) && !document.querySelector('.cut-row[data-row="finishAllowance"]').hidden`, 'the pocket card');
   const wall = await evalJs(`document.querySelector('.cut-row[data-row="finishAllowance"] input').value`);
   console.log('3 fractional finish allowance: ' + wall);
+  await showRowLive({ evalJs, clickEl: clickElRaw }, '.cut-row[data-row="finishAllowance"]'); // TASK 1107: the card's Passes tab (every operation card is tabbed)
   assert.strictEqual(wall, '0.02', '3: Fractional: the 0.02 in finish allowance reads 0.02, not 0');
   await shot('desktop-3-fractional-card.png', '#prepare-panel .cut-card');
   await setting('INCH_DISPLAY', 'decimal');
@@ -128,6 +130,7 @@ try {
   // ── 4. the tab count field ──
   await clickWorld(60, 100); // the part, between the slot and the pocket
   await waitFor(`!document.querySelector('.cut-row[data-row="tabCount"]').hidden && document.querySelector('.cut-row[data-row="tabCount"]').style.display !== 'none' && !('off' in document.querySelector('.cut-row[data-row="tabCount"]').dataset)`, 'the tab count row');
+  await showRowLive({ evalJs, clickEl: clickElRaw }, '.cut-row[data-row="tabCount"]'); // TASK 1107: the card's Geometry tab
   const fit = await evalJs(`(() => { const i = document.querySelector('.cut-tab-count'), cs = getComputedStyle(i), c = document.createElement('canvas').getContext('2d');
     c.font = cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily; const box = i.closest('.cut-box');
     return { placeholder: i.placeholder, room: i.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), longest: c.measureText('Auto (99)').width, shown: c.measureText(i.placeholder).width, boxOverflow: box.scrollWidth - box.clientWidth }; })()`);

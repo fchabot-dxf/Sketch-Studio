@@ -21,6 +21,7 @@ import { REVIEW_BUILT } from './review-built.js'; // TASK 880: the 3D build is w
 import { pressExportAction, showExportSettings } from './export-actions.js'; // TASK 880: the Export actions are the header's (the drawer's on a phone)
 import { CARD_TYPE_JS } from './card-type.js'; // TASK 1105: the card's title names the type (no cut type row)
 import { pickOpenLive } from '../bits-1111.js'; // TASK 1111: a new operation picks a bit
+import { showRowLive } from '../card-tab-1107.js'; // TASK 1107: every operation card is tabbed (a row's tab pressed first, as a user does)
 
 const EVIDENCE_DIR = process.env.EVIDENCE_DIR || path.resolve('.evidence/742');
 fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
@@ -71,6 +72,7 @@ export async function holdPartPhase(part) {
       await sleep(250);
     };
     const clickElRaw = async (sel) => {
+      await showRowLive({ evalJs, clickEl: clickElRaw }, sel); // TASK 1107: a row of the card on another tab: its tab pressed first
       await evalJs(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (e) e.scrollIntoView({ block: 'nearest' }); })()`);
       const p = await evalJs(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; const r = e.getBoundingClientRect();
         const x = Math.round(r.left + r.width / 2), y = Math.round(r.top + r.height / 2); const hit = document.elementFromPoint(x, y);
@@ -202,7 +204,8 @@ export async function holdPartPhase(part) {
         return { left: c.left, right: c.right, vw: innerWidth, docScroll: document.documentElement.scrollWidth, boxOverflow: Math.max(...bx), hold: [...document.querySelectorAll('.cut-row[data-row="holdPart"] .cut-preset')].map((b) => b.scrollWidth - b.clientWidth) }; })()`);
       console.log(label + ' card fit: ' + JSON.stringify(fit));
       assert.ok(fit.left >= 0 && fit.right <= fit.vw && fit.docScroll <= fit.vw && fit.boxOverflow <= 0 && Math.max(...fit.hold) <= 0, label + ': the card and its Hold part buttons fit');
-      // the card with the Tabs rows still fits the Prepare view: its rows scroll, so the last row (TASK 1111: the Tool row) is reachable
+      // the card with the Tabs rows still fits the Prepare view: its rows scroll, so the last row (TASK 1111: the Tool row) is reachable (TASK 1107: on its Tool tab, pressed)
+      await showRowLive({ evalJs, clickEl: clickElRaw }, '.cut-row[data-row="bit"] .cut-bit-trigger');
       const reach = await evalJs(`(() => { const v = document.getElementById('view-prepare').getBoundingClientRect(), c = document.querySelector('.cut-card').getBoundingClientRect();
         const sh = document.querySelector('.cut-row[data-row="bit"] .cut-bit-trigger'); sh.scrollIntoView({ block: 'nearest' }); const r = sh.getBoundingClientRect();
         const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); const rows = document.querySelector('.cut-card .cut-rows');

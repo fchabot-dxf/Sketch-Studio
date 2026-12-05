@@ -88,7 +88,9 @@ await (async () => {
         assert.deepStrictEqual([m.nSave, m.nAv, m.inHeader], [1, 1, 0], tag + 'ONE Save button, ONE account avatar, none in the header or the tab strip');
         assert.deepStrictEqual([m.endClass, m.last2, m.afterSettings, m.labelShown], ['sk-footer-end', [true, true], 'btn-settings', false], tag + 'the footer end ends ... Settings, Save, avatar, icon only ' + JSON.stringify(m));
         // TASK 880: Shaper's Export stage declares its actions (Generate, Sync, Open ShaperHub): one group at the header's right end, never the Save button or the avatar
-        assert.deepStrictEqual(m.headerKids, app.id === 'shaper' ? ['sk-sidebar-btn', 'sk-header-tabs', 'sk-header-actions'] : ['sk-sidebar-btn', m.headerKids[1]], tag + 'header = menu button + stage buttons (+ the declared stage actions) ' + JSON.stringify(m.headerKids));
+        // TASK 1120: SketchStudio and Shaper declare the unit toggle (#ui/unit-toggle.js) at the header's right end; Pen Plotter and Trace do not
+        const toggle = app.id === 'shaper' || app.id === 'sketchstudio' ? ['sk-unit-toggle'] : [];
+        assert.deepStrictEqual(m.headerKids, [...(app.id === 'shaper' ? ['sk-sidebar-btn', 'sk-header-tabs', 'sk-header-actions'] : ['sk-sidebar-btn', m.headerKids[1]]), ...toggle], tag + 'header = menu button + stage buttons (+ the declared stage actions, + the unit toggle) ' + JSON.stringify(m.headerKids));
         for (const k of ['save', 'av']) assert.ok(m[k].l >= -0.5 && m[k].r <= m.vw + 0.5 && m[k].t >= -0.5 && m[k].b <= m.vh + 0.5, tag + k + ' inside the screen ' + JSON.stringify(m[k]));
         assert.deepStrictEqual(m.onTop, [true, true], tag + 'nothing covers Save or the avatar');
         assert.ok(m.save.r <= m.av.l + 0.5, tag + 'Save is left of the avatar');

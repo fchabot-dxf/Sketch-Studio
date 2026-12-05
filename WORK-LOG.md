@@ -19801,3 +19801,11 @@ Three follow-ups from 1107/1111/1112. (1) ONE tab-bar arrow-key handler: new app
 - **Evidence** (.evidence/1120/, local): phone-sketchstudio-reopened-before.png (60a1cae4a01c7a23855539758615c2a0: 927.1 / 428.625 mm) vs -after.png
   (357a30d3b8817328ebc7c59f35cb3891: 36.5 / 16.875 in); phone-shaper-reopened-before/after (6aaa46910344d968bc549d5d37338891 / 2cbdd859a2ca304f05d0cc81efb00a8b);
   toggle-desktop-{sketchstudio,shaper}-{mm,in}.png; toggle-phone-*-mock-overflow.png.
+- **TURN 1120, after the advisor's answers**: (1) point 13 built: UNIT_TABLE m (1000) and ft (304.8) (O18 updated); #core/expression.js parsePrimary reads a
+  unit WORD where a value is expected as a NAME (a unit is only ever written right after a value: parsePostfix), so a document with a parameter or dimension
+  named m / M / ft / FT keeps reading it; a new name m / ft is refused (validateName, as mm / in); a unit word that names nothing reads as before (SYNTAX
+  "'mm' is a unit: write it after a number (2 mm)"). NEW tests/units-m-ft-1120-node.test.js (6 checks; before: 3 FAIL, `.evidence/1120/units-m-ft-before-fix.txt`;
+  with the table entries alone: 2 FAIL, the existing m / FT document breaks, `units-m-ft-table-only.txt`). tests/expression.test.js: UNITS is mm,in (point 12).
+  (2) the unit of an empty Untitled is not content: ONE place, document-buffer-core.js `fullSigNow` (the content signature; #core/document.js `hasGeometry`):
+  no drawing -> the unit is left out of it; with a drawing a unit change is a change. tests/doc-unit-1120-node 3e (before: FAIL, `node-3e-before-fix.txt`).
+  Quick tests run directly (the lock was held for hours): 350 affected files exit 0, then the 278 buffer / node-app ones again after the last change, exit 0.

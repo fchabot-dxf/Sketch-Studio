@@ -32,7 +32,7 @@ export function designCanvasColors(style) {
 
 /**
  * The 3D grid for the current settings and zoom. PURE.
- *   settings  SettingsManager-like { get(key), getDefault(key) }; unit = the document unit ('mm' | 'cm' | 'in')
+ *   settings  SettingsManager-like { get(key), getDefault(key) }; unit = the document unit ('mm' | 'in')
  *   colors    designCanvasColors(...) -> { background, minor, major }
  *   pxPerMm   screen (CSS) px per world mm where the camera looks at the grid (the level is chosen there, like Design at its zoom)
  * -> { mode, visible, minor, major (world mm, the displayed level), fade (light-line opacity 0..1), base { minor, major } (the setting's

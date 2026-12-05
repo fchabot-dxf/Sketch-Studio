@@ -1,7 +1,7 @@
 // apps/shaper/src/number-stepper.js — the ONE − / + stepper of Shaper's numeric fields (TASK 730; generalised from the cut card's depth stepper).
 // A host DECLARES per field a spec { step: { mm, in }, min, max } and the field's own read / commit; this file holds the only press / hold / snap code.
 //   positive  (instead of min) no app minimum, only > 0: the − stops at the smallest positive multiple of the step (TASK 734); with a min (TASK 787) the min applies
-//   step  the increment in the DOCUMENT unit, per unit family (cm steps as mm / 10); min / max in BASE mm (omit = unbounded)
+//   step  the increment in the DOCUMENT unit (mm | in); min / max in BASE mm (omit = unbounded)
 //   a step lands on the next clean MULTIPLE of the step in the direction pressed (6.3 + 0.5 -> 6.5, 6.3 - 0.5 -> 6.0); a value already on a multiple moves by one step
 //   from an unset field (read() === null) the first press lands on one step; a value at its min / max stays (nothing is committed, so no undo step)
 //   press-and-hold: after HOLD_DELAY_MS the step repeats every HOLD_REPEAT_MS; each applied step is one commit (the host's own undo step)
@@ -13,8 +13,8 @@ export const HOLD_DELAY_MS = 400;
 export const HOLD_REPEAT_MS = 80;
 const EPS = 1e-6;
 
-/** The step of a spec in the document unit ('mm' | 'in' | 'cm' ...): the declared family value, a metric unit other than mm scales the mm step. */
-export const stepIn = (spec, unit) => (unit === 'in' ? spec.step.in : unit === 'cm' ? spec.step.mm / 10 : spec.step.mm);
+/** The step of a spec in the document unit ('mm' | 'in'): the declared value. */
+export const stepIn = (spec, unit) => (unit === 'in' ? spec.step.in : spec.step.mm);
 
 /** The value one press in direction `dir` (+1 / -1) gives: cur and the result in the document unit; null cur = unset. */
 export function nextValue(cur, dir, step, min = -Infinity, max = Infinity) {

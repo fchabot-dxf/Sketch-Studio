@@ -13,7 +13,7 @@ import { dbg } from '#core/debug.js';
 import { deserializeDocument } from '#core/document.js';
 import { DEFAULT_STOCK } from '#core/relief-model.js';
 import SettingsManager from '#core/settings-manager.js';
-import { UNITS } from '#core/units.js';
+import { UNITS, designUnitOf } from '#core/units.js';
 import { emptyDocument } from '#ui/project-store-core.js'; // TASK 881: the store's engine (not the page's Drive-routed store)
 import { getSelections, setSelections, onSelectionsChange, selectionRowsOf } from './selection-list.js'; // TASK 795 / 795c: the selection list the Prepare bar shows
 import { storeOps, regionOf, captureStore, applyStore, renameGeometry } from './operations-store.js';
@@ -37,11 +37,11 @@ export const LEGACY_FUSION_OFFERED_KEY = 'shaper-fusion-legacy-offered'; // TASK
 export const FUSION_PROJECT_PARAM = 'project';
 export const FUSION_PROJECT_PER_DESIGN = 'design';
 
-// Map Fusion 360 `unitsManager.defaultLengthUnits` values to supported app units (`UNITS = ['mm', 'cm', 'in']`).
+// Map Fusion 360 `unitsManager.defaultLengthUnits` values to supported app units (`UNITS = ['mm', 'in']`; TASK 1120: a metric Fusion document is mm).
 export const FUSION_UNIT_MAP = Object.freeze({
   mm: 'mm',
-  cm: 'cm',
-  m: 'cm',
+  cm: 'mm',
+  m: 'mm',
   in: 'in',
   ft: 'in',
 });
@@ -164,8 +164,8 @@ export function applyFusionProject(project, { controller = null, prepare = null,
   } else {
     setStock(project.stock && typeof project.stock === 'object' ? { ...DEFAULT_STOCK, ...project.stock } : { ...DEFAULT_STOCK });
     const ps = project.prepareSettings && typeof project.prepareSettings === 'object' ? project.prepareSettings : {};
-    if (typeof ps.docUnit === 'string' && UNITS.includes(ps.docUnit)) {
-      SettingsManager.set('DOC_UNIT', ps.docUnit, { persist: false });
+    if (designUnitOf(ps.docUnit)) { // TASK 1120: a project saved in cm reads as mm
+      SettingsManager.set('DOC_UNIT', designUnitOf(ps.docUnit), { persist: false });
     }
     if (Array.isArray(ps.toolTable)) saveBits(ps.toolTable);
     if (typeof onRestoreLook === 'function' && (ps.reviewLook || ps.reviewViewMode)) onRestoreLook(ps);

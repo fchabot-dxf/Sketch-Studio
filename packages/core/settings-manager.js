@@ -2,7 +2,7 @@
 // Single source for UI-configurable settings with project/local persistence
 
 import { SolverConfig } from './solver-config.js';
-import { format as formatUnit, formatFraction, basePer } from './units.js';
+import { format as formatUnit, formatFraction, basePer, designUnitOf } from './units.js';
 
 let fs = null;
 let path = null;
@@ -124,7 +124,7 @@ const DEFAULT_SETTINGS = {
     ANGLE_PRECISION: 1,
     TRAILING_ZEROS: false,
     // Task 728: how an INCH document shows its lengths: 'decimal' (1.5 in, the precision above) | 'fractional' (1 1/2", the nearest LENGTH_FRACTION-th
-    // of an inch, like a tape measure). Read only while DOC_UNIT is 'in' (mm / cm documents are always decimal). Display only, local, shared by all four apps.
+    // of an inch, like a tape measure). Read only while DOC_UNIT is 'in' (mm documents are always decimal). Display only, local, shared by all four apps.
     INCH_DISPLAY: 'decimal',
     LENGTH_FRACTION: 16
 };
@@ -177,7 +177,7 @@ const LOCAL_KEY = 'sketch-studio-settings';
 const STAMPS_KEY = 'sketch-studio-settings-stamps';
 const sameValue = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b);
 
-/** The active document unit ('mm' | 'cm' | 'in'), defaulting to 'mm': THE OPEN DESIGN'S UNIT (TASK 1120, see DESIGN UNIT in the class). */
+/** The active document unit ('mm' | 'in'), defaulting to 'mm': THE OPEN DESIGN'S UNIT (TASK 1120, see DESIGN UNIT in the class). */
 export const docUnit = () => mgr.get('DOC_UNIT') || 'mm';
 /** TASK 1120: the unit a NEW design starts in: the user's DOC_UNIT setting (what Settings > Units set, synced to his other devices; a host's in-memory
  *  default, such as Shaper's inch, for a user who never chose), whatever unit the open design has. */
@@ -271,7 +271,7 @@ class SettingsManager {
         this.load();
     }
     /** TASK 1120: the unit a new design starts in (the DOC_UNIT setting, not the open design's). */
-    newDesignUnit() { return readSetting(this._settings, 'DOC_UNIT') || 'mm'; }
+    newDesignUnit() { return designUnitOf(readSetting(this._settings, 'DOC_UNIT')) || 'mm'; }
     /** TASK 1120: show `unit` as the open design's unit; subscribers hear DOC_UNIT (source 'design') when the shown unit changes. */
     showDesignUnit(unit) {
         const before = this.get('DOC_UNIT');
@@ -328,7 +328,7 @@ class SettingsManager {
 
     get(key) {
         if (!key) return this.getAll();
-        if (key === 'DOC_UNIT' && this._designUnit) return this._designUnit; // TASK 1120: the open design's unit
+        if (key === 'DOC_UNIT') return designUnitOf(this._designUnit || readSetting(this._settings, key)); // TASK 1120: the open design's unit; a stored cm reads as mm
         return readSetting(this._settings, key);
     }
 

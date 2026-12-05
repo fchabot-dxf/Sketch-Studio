@@ -56,7 +56,7 @@ export function gridRectMarkup(mode) {
   return `<rect ${attrs}${normalizeGridMode(mode) === 'off' ? ' display="none"' : ''}/>`;
 }
 
-// The grid spacing of a document unit, as DATA, in that unit. A unit with NO row (mm, cm) uses the GRID_SIZE /
+// The grid spacing of a document unit, as DATA, in that unit. A unit with NO row (mm) uses the GRID_SIZE /
 // GRID_MAJOR_STEP settings (world units = mm: today's 2 / 10, still tunable in the Style panel), so the mm grid is exactly
 // what it always was. A unit added later needs only a row here.
 //   major     — { setting, default }: the major spacing in the unit, read from that declared setting (any positive number).
@@ -213,7 +213,7 @@ export function gridDefsMarkup({ GRID_SIZE, GRID_MAJOR_STEP, scale, gridMode, lo
  * Y seam, so the numbers above the origin are positive and below are negative; the picture does not move.
  * Rotated 90 degrees (read top-to-bottom); X numbers sit just below the axis line, Y numbers just right of it, centred on
  * their place. At most MAX_LABELS_PER_AXIS per axis.
- *   vb: the viewBox { x, y, width, height }; scale(px) → world units; docUnit: 'mm' | 'cm' | 'in'.
+ *   vb: the viewBox { x, y, width, height }; scale(px) → world units; docUnit: 'mm' | 'in'.
  */
 export function gridLabelsMarkup({ GRID_SIZE, GRID_MAJOR_STEP, lodRatio, unitScale, scale, vb, docUnit }) {
   if (!vb || !(vb.width > 0) || !(vb.height > 0)) return '';

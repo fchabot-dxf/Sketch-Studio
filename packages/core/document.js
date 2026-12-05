@@ -23,7 +23,7 @@ import { legacyAngleSector } from '#core/angle-sector.js';
 import { projectDimLabel } from '#core/dim-label.js';
 import { sceneJoints } from '#core/reference-lines.js';
 import { dbg } from '#core/debug.js';
-import { UNITS } from '#core/units.js';
+import { UNITS, designUnitOf } from '#core/units.js';
 
 // TASK 589: the reason a stored constraint cannot be loaded because of its joints (its `joints` list, or the single `joint` of a
 // point-on-line), or null. A joint id must name a joint of the drawing or a reserved axis end (#core/reference-lines.js).
@@ -52,12 +52,12 @@ export function withoutDragTarget(record) {
 }
 
 /**
- * TASK 1120: the design's UNIT (one of #core/units.js UNITS: 'mm' | 'cm' | 'in'), the optional `unit` field of the envelope. Lengths are stored in mm
+ * TASK 1120: the design's UNIT (one of #core/units.js UNITS: 'mm' | 'in'), the optional `unit` field of the envelope (read by designUnitOf: a 'cm' design reads as mm). Lengths are stored in mm
  * whatever it says (a stored size means the same length on every computer); the unit is the one the design is SHOWN and typed in (Fusion keeps it in the
  * document too). A document saved before task 1120 has none: documentUnit -> null, and the app shows it in the unit it shows now (#ui/document-buffer-core.js).
  * DOCUMENT_VERSION is unchanged: an older build reads geometry and hosts only, so it opens such a file and ignores the field.
  */
-export const documentUnit = (doc) => (doc && UNITS.includes(doc.unit) ? doc.unit : null);
+export const documentUnit = (doc) => (doc ? designUnitOf(doc.unit) : null);
 
 /**
  * serializeDocument(state, { hosts, unit }) → a plain, JSON-safe object.

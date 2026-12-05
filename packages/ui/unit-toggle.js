@@ -1,7 +1,7 @@
 // packages/ui/unit-toggle.js — TASK 1120 (owner: "make units more visible, maybe a toggle in header"): the OPEN DESIGN'S UNIT, shown and changed in the app
 // header (a host DECLARES it: mountAppChrome / mountAppShell `unitToggle: true`, #ui/app-header.js places it at the header's right end).
-// A segmented control of TOGGLE_UNITS (owner 2026-12-05: "mm or in only": two of #core/units.js UNITS, the list Settings > Units offers; a design in another
-// unit, cm, shows neither pressed, and a press sets it), named by UNIT_LABELS (declared HERE, once: the Settings panel's Units control reads the same names). chooseDocUnit is THE setter both controls call: it sets the open design's unit and the unit new
+// A segmented control of #core/units.js UNITS (owner 2026-12-05: "mm or in only": the list Settings > Units offers too), named by UNIT_LABELS (declared HERE,
+// once: the Settings panel's Units control reads the same names). chooseDocUnit is THE setter both controls call: it sets the open design's unit and the unit new
 // designs start in (#core/settings-manager.js set('DOC_UNIT')). The toggle follows every change of the shown unit (a design read, a tab switch, Settings).
 
 import SettingsManager from '#core/settings-manager.js';
@@ -10,10 +10,7 @@ import { mountTooltip } from '#ui/hint.js';
 import { CHROME_HINTS } from '#ui/design-hints.js';
 
 /** The name of each unit (Settings > Units' options, the toggle's buttons' accessible names). */
-export const UNIT_LABELS = Object.freeze({ mm: 'Millimetres', cm: 'Centimetres', in: 'Inches' });
-
-/** The units the header toggle offers (owner: "mm or in only"), taken from UNITS. */
-export const TOGGLE_UNITS = Object.freeze(UNITS.filter((u) => u === 'mm' || u === 'in'));
+export const UNIT_LABELS = Object.freeze({ mm: 'Millimetres', in: 'Inches' });
 
 /** THE user's choice of unit (Settings > Units, the header toggle): the open design takes it (saved with it) and new designs start in it. */
 export function chooseDocUnit(unit, settings = SettingsManager) {
@@ -46,7 +43,7 @@ export function createUnitToggle({ settings = SettingsManager } = {}) {
   el.className = 'sk-unit-toggle';
   el.setAttribute('role', 'group');
   el.setAttribute('aria-label', 'Unit of this design');
-  const buttons = TOGGLE_UNITS.map((u) => {
+  const buttons = UNITS.map((u) => {
     const b = document.createElement('button');
     b.type = 'button'; b.dataset.unit = u; b.textContent = u; b.setAttribute('aria-label', UNIT_LABELS[u] || u);
     b.addEventListener('click', () => chooseDocUnit(u, settings));

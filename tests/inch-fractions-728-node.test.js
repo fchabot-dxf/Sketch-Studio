@@ -74,11 +74,11 @@ eq(depthText('0.100 in'), '1/8"', 'the preview list depth');
 const st = { parameters: [{ name: 'width', unit: 'in', expression: '23.625 in' }], constraints: [{ id: 'c1', type: 'distance', name: 'd1', value: 1.53 * IN, joints: ['a', 'b'] }], shapes: [], joints: new Map() };
 let rows = buildParameterRows(st, { unit: 'in' });
 eq([rows.user[0].value, rows.dimensions[0].value, rows.dimensions[0].expression], ['23 5/8', '1 1/2', '1 1/2'], 'Parameters table Value cells (the Unit column says in)');
-// mm / cm documents: never fractions
+// mm documents (TASK 1120: a stored cm reads as mm): never fractions
 for (const u of ['mm', 'cm']) {
   mode(u, 'fractional', 16);
   eq(lengthFraction('in'), null, `${u} document: Fractional is not effective`);
-  eq(lengthText(1.5 * IN), Number((1.5 * IN / (u === 'cm' ? 10 : 1)).toFixed(3)).toString(), `${u} document: the label stays decimal`);
+  eq(lengthText(1.5 * IN), Number((1.5 * IN).toFixed(3)).toString(), `${u} document: the label stays decimal (in mm)`);
   eq(quantityText(1.5 * IN, 'in'), '1.5', `${u} document: an inch parameter stays decimal`);
 }
 // Decimal inch: unified 3 decimals, trailing zeros dropped by default

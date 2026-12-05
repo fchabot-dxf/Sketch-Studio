@@ -51,10 +51,25 @@ await run('2 settings: Units control = both; a design read = shown only; a synce
   assert.deepEqual([m.get('DOC_UNIT'), m.newDesignUnit(), m.getAll().DOC_UNIT], ['mm', 'in', 'mm'], 'a design read in mm: shown mm, new designs still in');
   m.set('DOC_UNIT', 'in', { persist: 'local' });
   assert.deepEqual([m.get('DOC_UNIT'), m.newDesignUnit()], ['in', 'in'], 'choosing the unit the setting already has still changes the open design');
-  m.showDesignUnit('cm');
   const changed = m.applySynced({ DOC_UNIT: { value: 'mm', at: Date.now() + 1e6, by: 'dev-B' } });
-  assert.deepEqual([m.get('DOC_UNIT'), m.newDesignUnit(), changed], ['cm', 'mm', []], 'a synced unit: the open design keeps cm, new designs start in mm');
-  assert.deepEqual(heard, ['in:local', 'mm:design', 'in:local', 'cm:design'], 'subscribers heard each change of the SHOWN unit: ' + heard.join(' '));
+  assert.deepEqual([m.get('DOC_UNIT'), m.newDesignUnit(), changed], ['in', 'mm', []], 'a synced unit: the open design keeps in, new designs start in mm');
+  m.showDesignUnit('mm');
+  assert.deepEqual(heard, ['in:local', 'mm:design', 'in:local', 'mm:design'], 'subscribers heard each change of the SHOWN unit: ' + heard.join(' '));
+});
+
+// ── 2b. TASK 1120 point 12 (owner: "yes no cm"): the design unit is mm | in; a stored cm (setting or design) reads as mm ──
+await run('2b cm is no design unit: a cm setting and a cm design read as mm; typing 5 cm still works', async () => {
+  const m = createSettingsManager({ storage: memStorage() });
+  m.set('DOC_UNIT', 'cm', { persist: 'local' });
+  assert.deepEqual([m.get('DOC_UNIT'), m.newDesignUnit(), m.getAll().DOC_UNIT], ['mm', 'mm', 'mm'], 'a stored DOC_UNIT cm reads as mm');
+  m.set('DOC_UNIT', 'in', { persist: 'local' });
+  m.applySynced({ DOC_UNIT: { value: 'cm', at: Date.now() + 1e6, by: 'dev-B' } });
+  assert.deepEqual([m.get('DOC_UNIT'), m.newDesignUnit()], ['in', 'mm'], 'a synced cm reads as mm (new designs); the open design keeps in');
+  const s = ops.newSketchState();
+  assert.equal(deserializeDocument({ version: 3, unit: 'cm', geometry: {}, hosts: {} }, s).unit, 'mm', 'a design saved in cm reads as mm');
+  assert.ok(!('unit' in serializeDocument(s, { unit: 'cm' })), 'cm is never written as a design unit');
+  const { parse } = await import('#core/units.js');
+  assert.deepEqual([parse('5 cm', 'mm'), parse('5 cm', 'in')], [50, 50], 'typing 5 cm still means 50 mm');
 });
 
 // ── 3. SketchStudio ──
@@ -160,13 +175,14 @@ await run('3d the Units control changes the open design (autosaved) and the unit
     app.document.body.appendChild(panel.el);
     const sel = panel.el.querySelector('select[data-key="DOC_UNIT"]');
     assert.equal(sel.value, 'in', 'the Units control shows the design\'s unit');
-    sel.value = 'cm'; sel.dispatchEvent(new app.window.Event('change', { bubbles: true }));
-    assert.deepEqual([docUnit(), newDesignUnit()], ['cm', 'cm'], 'the open design and new designs: cm');
-    assert.equal((await app.storedDoc()).unit, 'cm', 'the autosave wrote the design\'s new unit');
+    assert.deepEqual([...sel.options].map((o) => o.value), ['mm', 'in'], 'Settings offers mm and in (TASK 1120: no cm)');
+    sel.value = 'mm'; sel.dispatchEvent(new app.window.Event('change', { bubbles: true }));
+    assert.deepEqual([docUnit(), newDesignUnit()], ['mm', 'mm'], 'the open design and new designs: mm');
+    assert.equal((await app.storedDoc()).unit, 'mm', 'the autosave wrote the design\'s new unit');
     await quiet(() => app.buffer.newTab()); app.frames(2);
-    assert.equal(docUnit(), 'cm', 'a new tab starts in cm');
+    assert.equal(docUnit(), 'mm', 'a new tab starts in mm');
     SettingsManager.applySynced({ DOC_UNIT: { value: 'in', at: Date.now() + 1e7, by: 'dev-other' } });
-    assert.deepEqual([docUnit(), newDesignUnit()], ['cm', 'in'], 'a synced unit: the open design keeps cm, new designs start in in');
+    assert.deepEqual([docUnit(), newDesignUnit()], ['mm', 'in'], 'a synced unit: the open design keeps mm, new designs start in in');
     await quiet(() => app.buffer.newTab()); app.frames(2);
     assert.equal(docUnit(), 'in', 'the next new tab starts in in');
     panel.destroy && panel.destroy();

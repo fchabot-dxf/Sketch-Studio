@@ -32,7 +32,7 @@ eq(nextValue(null, 1, 0.5, 0), 0.5, 'unset + lands on one step');
 eq(nextValue(null, -1, 0.5, 0), 0.5, 'unset - lands on one step too');
 eq(nextValue(-0.1, -1, 0.25), -0.25, 'a field without a min goes negative (the offset)');
 eq(nextValue(9, 1, 0.5, 0, 9.2), 9.2, 'a max clamps');
-eq([stepIn({ step: { mm: 0.5, in: 1 / 32 } }, 'mm'), stepIn({ step: { mm: 0.5, in: 1 / 32 } }, 'in'), stepIn({ step: { mm: 0.5, in: 1 / 32 } }, 'cm')], [0.5, 1 / 32, 0.05], 'step per unit family; cm = mm / 10');
+eq([stepIn({ step: { mm: 0.5, in: 1 / 32 } }, 'mm'), stepIn({ step: { mm: 0.5, in: 1 / 32 } }, 'in')], [0.5, 1 / 32], 'step per document unit (TASK 1120: mm | in)');
 
 // ── 2. the card ──
 SettingsManager.set('DOC_UNIT', 'mm');

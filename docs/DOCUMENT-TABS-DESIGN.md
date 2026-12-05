@@ -92,7 +92,7 @@ Design calls I make (advisor may overrule): the swap model (A), the per-tab sess
 - `deserializeDocument(doc, state)` (`:84-132`) REPLACES the whole geometry IN PLACE (it clears the same Map/arrays:
   `:89`, `:95`, `:98`) and re-adds constraints through `addConstraintObject` (`:101`); clears selection and `active`
   (`:126-129`). It does NOT touch `history` / `redoStack` / `view`.
-- TASK 1120 (BUG-909): the document CARRIES its unit: the optional envelope field `unit` ('mm' | 'cm' | 'in'), written by
+- TASK 1120 (BUG-909): the document CARRIES its unit: the optional envelope field `unit` ('mm' | 'in'; task 1120 point 12: a stored 'cm' reads as mm), written by
   `serializeDocument(state, { hosts, unit })` and returned by `deserializeDocument` (`documentUnit`; null for a document saved before). The
   buffer's one read (`packages/ui/document-buffer-core.js` `readDocument`) shows it (`showDesignUnit`): every load (a stored design, a file, a tab
   switch, a template, the restore) shows that design's unit; an Untitled starts in the user's unit for new designs (the `DOC_UNIT` setting,

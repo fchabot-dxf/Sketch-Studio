@@ -75,17 +75,18 @@ try {
   assert.deepStrictEqual(st, { state: 'saved', text: 'Settings saved to Google Drive', syncNow: true }, 'the phone\'s status line, signed in');
   await scrollToSync(); await shotB('phone-saved.png');
 
-  // ---- the phone changes the units in its Settings panel; the desktop shows them after its next sync, nothing else moves ----
+  // ---- the phone changes the units in its Settings panel; the desktop starts new designs in them after its next sync (TASK 1120), nothing else moves ----
   await tapEl('.sk-style-tab[data-tab="units"]');
-  await B.evalJs(`(() => { const s = document.querySelector('.sk-style-panel select[data-key="DOC_UNIT"]'); s.value = 'cm'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await B.evalJs(`(() => { const s = document.querySelector('.sk-style-panel select[data-key="DOC_UNIT"]'); s.value = 'in'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
   await waitState(B, 'saving', 'the phone: syncing after the change (the 2 s debounce)', 3000);
   assert.strictEqual((await statusOf(B)).text, 'Syncing settings with Google Drive…');
   await scrollToSync(); await shotB('phone-saving.png');
   await waitState(B, 'saved', 'the phone: the change is on Drive', 15000);
-  assert.strictEqual(settingsFile().DOC_UNIT.value, 'cm', 'Drive holds the phone\'s units');
+  assert.strictEqual(settingsFile().DOC_UNIT.value, 'in', 'Drive holds the phone\'s units');
   await A.evalJs(`${SYNC}.then((m) => m.syncSettingsNow())`); // the desktop's next sync (what its next start, sign-in or Sync now does)
   // TASK 1120: the synced unit is the one NEW designs start in; the design open on the desktop keeps its own unit (inches) and its card keeps showing it
-  await A.waitFor(`${NEW_UNIT}.then((u) => u === 'cm')`, 'the desktop starts new designs in the phone\'s units (cm)');
+  await A.waitFor(`JSON.parse(localStorage.getItem('sketch-studio-settings') || '{}').DOC_UNIT === 'in'`, 'the desktop received the phone\'s units (in)');
+  assert.strictEqual(await A.evalJs(NEW_UNIT), 'in', 'the desktop starts new designs in the phone\'s units (in)');
   await sleep(300);
   const after = await A.look();
   assert.strictEqual(await A.evalJs(`window.__notReloaded`), 'A', 'the desktop was not reloaded');
@@ -99,16 +100,21 @@ try {
 
   // ---- at the same time: a shortcut on the phone, the units on the desktop: both end up on both ----
   await B.evalJs(`import('/packages/ui/shortcuts.js').then((m) => m.unassignShortcut('tool.slot'))`);
-  await A.evalJs(`${S}.then((s) => s.set('DOC_UNIT', 'in', { persist: 'local' }))`);
+  await A.evalJs(`${S}.then((s) => s.set('DOC_UNIT', 'mm', { persist: 'local' }))`);
   await Promise.all([A.evalJs(`${SYNC}.then((m) => m.syncSettingsNow())`), B.evalJs(`${SYNC}.then((m) => m.syncSettingsNow())`)]);
   await Promise.all([A.evalJs(`${SYNC}.then((m) => m.syncSettingsNow())`), B.evalJs(`${SYNC}.then((m) => m.syncSettingsNow())`)]);
+  assert.strictEqual(await B.evalJs(`${S}.then((s) => s.get('DOC_UNIT'))`), 'in', 'TASK 1120: the phone\'s open design keeps the in it chose');
   for (const [name, page] of [['desktop', A], ['phone', B]]) {
-    assert.strictEqual(await page.evalJs(NEW_UNIT), 'in', name + ': the desktop\'s units (the unit new designs start in, TASK 1120)');
+    assert.strictEqual(await page.evalJs(NEW_UNIT), 'mm', name + ': the desktop\'s units (the unit new designs start in, TASK 1120)');
     assert.deepStrictEqual(await page.evalJs(`import('/packages/ui/shortcuts.js').then((m) => m.shortcutById('tool.slot').keys)`), [], name + ': the phone\'s shortcut (Slot: no key)');
   }
   const both = await A.look();
   assert.ok(sameView(both.view, start.view) && both.card && both.mounts === start.mounts && both.plan === start.plan, 'the desktop\'s Prepare still untouched: ' + JSON.stringify([both.view, both.sel, both.card, both.mounts]));
 
+  // TASK 1120: the desktop's unit change changed its OPEN design (bromont, on Drive): its autosave writes it to Drive. Flushed and settled here, so the
+  // request counts below are the phone's settings only.
+  await A.evalJs(`window.dispatchEvent(new Event('pagehide'))`);
+  for (let n = -1; n !== drive.requests.length;) { n = drive.requests.length; await sleep(1500); }
   // ---- Drive unreachable: "Could not reach Google Drive: will retry"; back: "Sync now" ----
   drive.offline = true;
   await B.evalJs(`(() => { const s = document.querySelector('.sk-style-panel select[data-key="ANGLE_PRECISION"]'); s.value = '3'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);

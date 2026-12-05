@@ -49,8 +49,8 @@ const CONTROLS = [
   { tab: 'grid', key: 'GRID_MAGNETISM',          label: 'Grid Magnetism',       min: 2,   max: 40,  step: 1 },
   // The grid pair, per unit system (showWhen: shown only while DOC_UNIT is one of `in`): metric files = the mm-stored
   // GRID_MAJOR_STEP / GRID_SIZE; inch files = INCH_GRID_MAJOR (inches) + INCH_GRID_DIVISIONS (squares per heavy line).
-  { tab: 'grid', key: 'GRID_MAJOR_STEP',         label: 'Heavy line every (mm)', min: 1,   max: 500, step: 1,   showWhen: { key: 'DOC_UNIT', in: ['mm', 'cm'] } },
-  { tab: 'grid', key: 'GRID_SIZE',               label: 'Light line every (mm)', min: 0.5, max: 100, step: 0.5, showWhen: { key: 'DOC_UNIT', in: ['mm', 'cm'] } },
+  { tab: 'grid', key: 'GRID_MAJOR_STEP',         label: 'Heavy line every (mm)', min: 1,   max: 500, step: 1,   showWhen: { key: 'DOC_UNIT', in: ['mm'] } },
+  { tab: 'grid', key: 'GRID_SIZE',               label: 'Light line every (mm)', min: 0.5, max: 100, step: 0.5, showWhen: { key: 'DOC_UNIT', in: ['mm'] } },
   { tab: 'grid', key: 'INCH_GRID_MAJOR',         label: 'Heavy line every (in)', min: 0.25, max: 24, step: 0.25, showWhen: { key: 'DOC_UNIT', in: ['in'] } },
   { tab: 'grid', key: 'INCH_GRID_DIVISIONS',     label: 'Squares per heavy line', type: 'select', numeric: true, showWhen: { key: 'DOC_UNIT', in: ['in'] },
     options: [10, 2, 4, 8, 16].map((n) => ({ value: n, label: String(n) })) },

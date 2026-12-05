@@ -1,7 +1,7 @@
 // packages/core/units.js — document-unit model. PURE, no DOM.
 //
 // The solver works in WORLD coordinates; the declared BASE is **1 world unit = 1 mm**. A document unit
-// ('mm' | 'cm' | 'in') is a DISPLAY / INPUT lens over that base — switching it RE-LABELS the same base value in the
+// ('mm' | 'in', TASK 1120: cm is no design unit any more) is a DISPLAY / INPUT lens over that base — switching it RE-LABELS the same base value in the
 // new unit, it never resizes geometry. Stored values (a dimension's constraint.value, the cut record's
 // depth/offset/toolDia) all live in BASE (mm); fields parse/format through here.
 //
@@ -53,8 +53,12 @@ export const basePer = (docUnit) => TO_MM[docUnit] || 1;
 export const worldToUserY = (y) => 0 - y;
 export const userToWorldY = (y) => 0 - y;
 
-// the valid document units (also the accepted input suffixes)
-export const UNITS = ['mm', 'cm', 'in'];
+// the valid document (design) units. TASK 1120 (owner: "mm or in only", "yes no cm"): cm is no design unit; it stays a unit a value or a formula is
+// typed in (UNIT_TABLE) and an import's unit. The suffixes a field accepts are UNIT_TABLE's.
+export const UNITS = ['mm', 'in'];
+/** TASK 1120: THE read of a stored design unit (a DOC_UNIT setting, a document's `unit`): a unit of UNITS as it is; 'cm' (a design or a setting saved when cm
+ *  was a design unit) reads as 'mm' (the same sizes: lengths are stored in mm); anything else null. */
+export const designUnitOf = (u) => (UNITS.includes(u) ? u : u === 'cm' ? 'mm' : null);
 
 // parse(str, docUnit) → base value in mm, or null on empty/invalid.
 // A trailing unit suffix (mm | cm | in | ", case-insensitive, optional leading space) OVERRIDES docUnit; a BARE number is interpreted in

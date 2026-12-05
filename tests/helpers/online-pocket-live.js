@@ -244,12 +244,12 @@ export async function unitsPhase(t, label) {
   const ops = await evalJs(`[...document.querySelectorAll('#prepare-ops [data-id]')].map((e) => e.textContent).join(' | ')`);
   assert.ok(/6\.35 mm/.test(ops) && !/\d in\b/.test(ops), label + ': the operations row reads mm: ' + ops);
   await shot('units-after-note.png', '#prepare-panel .cut-card', 2);
-  // a key-less settings change (a load / a reset / settings from another device): back to the defaults (mm) from cm
-  await t.setUnit('cm');
-  await waitFor(`[...document.querySelectorAll('.cut-note div')].some((d) => / cm/.test(d.textContent))`, label + ': the note in cm');
+  // a key-less settings change (a load / a reset / settings from another device): back to the defaults (mm) from in (TASK 1120: cm is no design unit any more)
+  await t.setUnit('in');
+  await waitFor(`[...document.querySelectorAll('.cut-note div')].some((d) => /in\\/min/.test(d.textContent))`, label + ': the note in inches');
   await evalJs(`import('/packages/core/settings-manager.js').then((m) => m.default.resetToDefaults())`);
   await sleep(400);
   const reset = await note();
   console.log(label + ' note after a key-less change: ' + JSON.stringify(reset));
-  assert.ok(!reset.some((x) => / cm\b/.test(x)), label + ': a key-less settings change rebuilds the note too');
+  assert.ok(!reset.some((x) => /\d in\b|in\/min|in²/.test(x)), label + ': a key-less settings change rebuilds the note too');
 }

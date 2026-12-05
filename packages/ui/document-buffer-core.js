@@ -313,11 +313,11 @@ export function createDocumentBuffer({ state, app, hostName, getHostData, sessio
     return serializeDocument(state, { hosts: ownHostEntry(), unit: docUnit() });
   }
   /** TASK 1120: THE read of a document into the state (every load of this buffer: a stored design, a file, a tab, a template, an Untitled), and the ONE
-   *  place that decides the unit shown: the document's own (#core/document.js documentUnit); a NEW design (`fresh`: an Untitled) the user's unit for new
-   *  designs (the DOC_UNIT setting); a document saved before task 1120 (no unit) the unit shown now, written with it at its next save. */
-  function readDocument(doc, { fresh = false } = {}) {
+   *  place that decides the unit shown: the document's own (#core/document.js documentUnit), else (a new Untitled, a document saved before task 1120) the
+   *  user's unit for new designs (this device's DOC_UNIT setting), written with it at its next save. */
+  function readDocument(doc) {
     const result = deserializeDocument(doc, state);
-    if (result.ok) showDesignUnit(result.unit || (fresh ? newDesignUnit() : docUnit()));
+    if (result.ok) showDesignUnit(result.unit || newDesignUnit());
     return result;
   }
   const sigNow = () => docChangeSig(currentDoc());
@@ -416,7 +416,7 @@ export function createDocumentBuffer({ state, app, hostName, getHostData, sessio
   }
   /** Replace the app state with an empty, UNSAVED Untitled (the same empty document a stored New design had) and tell the host. */
   function loadUntitled(reason, template = null) {
-    const result = readDocument(emptyDocument(), { fresh: true });
+    const result = readDocument(emptyDocument());
     bindUntitled();
     let out = restored({ restored: true, hosts: result.hosts, name: UNTITLED, reason });
     resetHostBaseline(false);

@@ -96,7 +96,7 @@ Design calls I make (advisor may overrule): the swap model (A), the per-tab sess
   `serializeDocument(state, { hosts, unit })` and returned by `deserializeDocument` (`documentUnit`; null for a document saved before). The
   buffer's one read (`packages/ui/document-buffer-core.js` `readDocument`) shows it (`showDesignUnit`): every load (a stored design, a file, a tab
   switch, a template, the restore) shows that design's unit; an Untitled starts in the user's unit for new designs (the `DOC_UNIT` setting,
-  synced); a document without the field shows the unit shown now and its next save writes it. Each tab keeps its own unit. (Before: the unit
+  synced); a document without the field (saved before 1120) shows the user's unit for new designs too, and its next save writes it. Each tab keeps its own unit. (Before: the unit
   was an app-wide setting, not in the document, and all tabs shared it.)
 
 ### 3.4 The autosave buffer (one per app page)

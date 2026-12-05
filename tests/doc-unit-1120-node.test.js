@@ -156,9 +156,12 @@ await run('3c an old file (no unit) opens in this device\'s unit; its next save 
     typedRect(app, { x: 1500, y: -100 }, '10', '10');
     assert.equal((await app.storedDoc()).unit, 'mm', 'its next save writes mm');
     const saved = [];
+    // advisor review: an INCH tab shown first; the old file still opens in this device's unit (mm), not in the unit the previous tab showed
+    await quiet(() => app.buffer.openFileTab(fileSeam('Inch part.sketch.json', serializeProjectFile({ app: 'sketchstudio', name: 'Inch part', document: inchDoc }), [])));
+    assert.equal(docUnit(), 'in', 'the inch tab shows in');
     const text = serializeProjectFile({ app: 'sketchstudio', name: 'Old part', document: old });
     await quiet(() => app.buffer.openFileTab(fileSeam('Old part.sketch.json', text, saved)));
-    assert.equal(docUnit(), 'mm', 'the old FILE opens in mm too');
+    assert.equal(docUnit(), 'mm', 'the old FILE opens in this device\'s mm after an inch tab');
     await quiet(() => app.buffer.saveHome(fileSeam('Old part.sketch.json', text, saved)));
     assert.equal(parseProjectFile(saved.at(-1).text).document.unit, 'mm', 'saving the file writes mm into it');
   } finally { await quiet(() => app.close()); }

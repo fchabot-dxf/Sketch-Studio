@@ -19809,3 +19809,6 @@ Three follow-ups from 1107/1111/1112. (1) ONE tab-bar arrow-key handler: new app
   (2) the unit of an empty Untitled is not content: ONE place, document-buffer-core.js `fullSigNow` (the content signature; #core/document.js `hasGeometry`):
   no drawing -> the unit is left out of it; with a drawing a unit change is a change. tests/doc-unit-1120-node 3e (before: FAIL, `node-3e-before-fix.txt`).
   Quick tests run directly (the lock was held for hours): 350 affected files exit 0, then the 278 buffer / node-app ones again after the last change, exit 0.
+- **TURN 1120, advisor review**: readDocument: a document without a unit (saved before 1120) shows the user's unit for new designs (newDesignUnit), not the unit
+  the previous tab showed; `fresh` dropped (nothing else used it). tests/doc-unit-1120-node 3c: an inch tab shown, then the old file on an mm device opens in mm
+  (on the code before: FAIL, `.evidence/1120/node-3c-before-review-fix.txt`).

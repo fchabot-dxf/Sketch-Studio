@@ -50,7 +50,7 @@ export const CHROME_HINTS = Object.freeze({
 
 /** Settings panel hints keyed by SettingsManager key (rendered inside style-panel.js). */
 export const SETTING_HINTS = Object.freeze({
-  DOC_UNIT: 'Measurement unit shown in dimensions, live drawing boxes, and exports for this design.',
+  DOC_UNIT: 'Measurement unit of this design, saved with it: shown in dimensions, live drawing boxes, and exports. New designs start in it.', // TASK 1120
   INCH_DISPLAY: 'Show inch measurements as decimals (1.5 in) or carpenter fractions (1 1/2").',
   LENGTH_PRECISION: 'Maximum decimal places shown for length labels and live drawing values.',
   LENGTH_FRACTION: 'Smallest fraction denominator rounded to when Inch display is set to Fractional.',

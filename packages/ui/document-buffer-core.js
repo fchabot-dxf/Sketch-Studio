@@ -50,6 +50,7 @@ import { homeOf } from '#ui/document-home.js'; // TASK 759: where a tab's design
 import { track } from '#ui/analytics.js'; // TASK 738: a design saved under a name
 import { syncTextOutlines } from '#ui/text-fonts.js'; // TASK 845: a read document's texts get their letters back (they are never stored)
 import { showNotification } from '#ui/notification-manager.js';
+import { docUnit, newDesignUnit, showDesignUnit } from '#core/settings-manager.js'; // TASK 1120: the open design's unit
 
 /** T7 (owner ruling 2026-11-12): at most this many designs open at once (each tab keeps up to HISTORY_DEPTH undo steps in memory). */
 export const MAX_TABS = 10;
@@ -306,9 +307,18 @@ export function createDocumentBuffer({ state, app, hostName, getHostData, sessio
     return { [hostName]: data };
   }
 
-  /** The document as THIS app writes it to the store: its own sidecar only (458: every other host's passes through in the store), omitted when unchanged from defaults (TASK 687). */
+  /** The document as THIS app writes it to the store: its own sidecar only (458: every other host's passes through in the store), omitted when unchanged from defaults (TASK 687).
+   *  TASK 1120: with the design's unit (the one shown), so a change of it is a change of the design the autosave writes. */
   function currentDoc() {
-    return serializeDocument(state, { hosts: ownHostEntry() });
+    return serializeDocument(state, { hosts: ownHostEntry(), unit: docUnit() });
+  }
+  /** TASK 1120: THE read of a document into the state (every load of this buffer: a stored design, a file, a tab, a template, an Untitled), and the ONE
+   *  place that decides the unit shown: the document's own (#core/document.js documentUnit); a NEW design (`fresh`: an Untitled) the user's unit for new
+   *  designs (the DOC_UNIT setting); a document saved before task 1120 (no unit) the unit shown now, written with it at its next save. */
+  function readDocument(doc, { fresh = false } = {}) {
+    const result = deserializeDocument(doc, state);
+    if (result.ok) showDesignUnit(result.unit || (fresh ? newDesignUnit() : docUnit()));
+    return result;
   }
   const sigNow = () => docChangeSig(currentDoc());
   /** TASK 684: the WHOLE document, the other apps' sidecars included: what the shared buffer keeps (an Untitled lives only there) and what an
@@ -390,7 +400,7 @@ export function createDocumentBuffer({ state, app, hostName, getHostData, sessio
 
   /** Replace the app state with a stored design and tell the host. */
   function load(design, reason, sameTab = null) {
-    const result = deserializeDocument(design.document, state);
+    const result = readDocument(design.document);
     if (!result.ok) return { restored: false, hosts: {}, name: design.name, reason: result.reason }; // e.g. a newer-version document
     foreign = splitHosts(result.hosts);
     if (reason !== 'conflict') otherSessions = {}; // a Drive conflict reloads the SAME tab: the other apps' sessions stay with it
@@ -404,7 +414,7 @@ export function createDocumentBuffer({ state, app, hostName, getHostData, sessio
   }
   /** Replace the app state with an empty, UNSAVED Untitled (the same empty document a stored New design had) and tell the host. */
   function loadUntitled(reason, template = null) {
-    const result = deserializeDocument(emptyDocument(), state);
+    const result = readDocument(emptyDocument(), { fresh: true });
     bindUntitled();
     let out = restored({ restored: true, hosts: result.hosts, name: UNTITLED, reason });
     resetHostBaseline(false);
@@ -413,7 +423,7 @@ export function createDocumentBuffer({ state, app, hostName, getHostData, sessio
       // TASK 651: a design started from a TEMPLATE ({ name, document }) is the same unsaved Untitled, shown under the template's name and holding its
       // drawing as its STARTING document (not an edit: the undo history stays empty). emptySig stays the EMPTY baseline, so it has content: closing it asks
       // Save... / Don't save, and a named save stores it.
-      const r = deserializeDocument(template.document, state);
+      const r = readDocument(template.document);
       if (!r.ok) throw new Error(`This template could not be opened: ${r.reason}`);
       name = template.name;
       foreign = splitHosts(r.hosts);
@@ -611,7 +621,7 @@ export function createDocumentBuffer({ state, app, hostName, getHostData, sessio
   }
   /** Replace the app state with a design read from a file: unbound, its file is its home, and its baseline is the file's content (no dot). */
   function loadFile(p) {
-    const result = deserializeDocument(p.document, state);
+    const result = readDocument(p.document);
     if (!result.ok) throw new Error(`This file could not be opened: ${result.reason}`);
     boundId = null; name = p.name; saveOk = true; fileHome = p.file;
     foreign = splitHosts(result.hosts); otherSessions = {};
@@ -713,7 +723,7 @@ export function createDocumentBuffer({ state, app, hostName, getHostData, sessio
    *  'restore' for the initial restore: a tab without a session of this app then leaves the fresh page's session as it is). */
   function bringIn(rec, reason = 'switch') {
     active = rec; driveChanged = false;
-    const result = deserializeDocument(rec.doc, state);
+    const result = readDocument(rec.doc);
     foreign = splitHosts(result.hosts);
     const sessions = rec.hostSessions || {};
     otherSessions = withOwn(sessions, undefined);

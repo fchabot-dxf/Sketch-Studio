@@ -15,7 +15,7 @@ Verdict counts (each row id counted once; F-83 is a note under F-81, not counted
 | Verdict | Rows |
 |---|---|
 | **BUG (10)** | F-03 (clean opened file tab lost on reload), F-32 (same, across apps), F-47a (NaN coordinate becomes 0), F-47b (radius <= 0 circle imported as radius 0), F-58 (non-uniform scaled circle imported as the wrong circle), F-81 (SVG export drops every circle), F-81b (SVG/DXF export writes the construction line as real geometry), F-84 (DXF out then in is mirrored top to bottom), F-94 (Tab leaves the modal dialog), F-105 (shape naming a missing joint vanishes, no word) |
-| **DIVERGENCE (5)** | F-08 (inch unit not in the file), F-40b (SVG curves flattened, DXF curves kept), F-82 (SVG bezier out then in = 16 lines), F-85 (exports carry no unit: SVG has no width/height, DXF has no $INSUNITS; the document unit is ignored), F-83b (DXF construction/linetype lost) |
+| **DIVERGENCE (5)** | F-08 (inch unit not in the file; fixed task 1120), F-40b (SVG curves flattened, DXF curves kept), F-82 (SVG bezier out then in = 16 lines), F-85 (exports carry no unit: SVG has no width/height, DXF has no $INSUNITS; the document unit is ignored), F-83b (DXF construction/linetype lost) |
 | **FRICTION (15)** | F-02c, F-02f, F-04e, F-05, F-30d, F-47c, F-48, F-50, F-96.3, F-96.5, F-96.6, F-96.9, F-97, F-98, F-106 |
 | **OK (90)** | everything else in the tables |
 
@@ -36,7 +36,7 @@ The design (`tests/fixtures/files-1024/rich.sketch.json`) is built in node with 
 | F-05 | open our own saved file, Save as again, compare bytes | open then save gives the same bytes (`project-file.js` header) | same values, but `name` and `glyphPos` change order in 4 constraints (first difference at character 10481 of 15028) | FRICTION (byte stability claim does not hold) |
 | F-06 | draw one more line, Ctrl+S on a file-home tab | writes back, dot clears, no dialog | download `RT two.sketch.json` holds 29 shapes (= canvas), no dialog, dot cleared | OK |
 | F-07 | reload with 2 file tabs (saved earlier) | both tabs back | both back with home `file`, no dots, buffer doc matches | OK |
-| F-08 | device unit set to inches, Save as, set back to mm | the unit travels with the document (Fusion keeps units in the document) (unverified) | the file has no unit field (`hosts` is `{}`: SketchStudio has no sidecar); dimension labels read `3.15` in, then `80` mm on the same file: the unit is a per-device setting | DIVERGENCE (misleading UI) |
+| F-08 | device unit set to inches, Save as, set back to mm | the unit travels with the document (Fusion keeps units in the document) (unverified) | the file has no unit field (`hosts` is `{}`: SketchStudio has no sidecar); dimension labels read `3.15` in, then `80` mm on the same file: the unit is a per-device setting | DIVERGENCE (misleading UI); **FIXED task 1120** (BUG-909): the document carries its unit (`unit` in the envelope, #core/document.js `documentUnit`); opening it shows that unit; Settings > Units changes the open design's unit and stays the unit new designs start in |
 | F-03 | open a file, edit nothing, reload the page (`out-roundtrip.txt` last rows) | the tab is still there | tab list after reload is one empty `Untitled`, 0 shapes (file had 28); the shared buffer was null after the pagehide flush. A saved-to-file tab (F-07) does survive | **BUG** (misleading UI: the design silently vanishes from the app; the file on disk is intact) |
 
 ## 2. Document tabs (`files-audit-1024-tabs.mjs`)

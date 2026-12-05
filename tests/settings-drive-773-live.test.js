@@ -4,7 +4,7 @@
 //            tests/helpers/prepare-drive-live.js: its view / selection / card / mount / plan reader is reused)
 //   PHONE (390 x 844, touch): SketchStudio
 // The user's settings follow him: the desktop's inch units reach the phone at its start; the phone changes the units in its Settings panel and the desktop
-// shows them after its next sync WITHOUT any reload or remount (the Prepare view, the selection, the open card and the cut plan unchanged); a shortcut
+// starts its NEW designs in them after its next sync (TASK 1120: the design open there keeps its own unit) WITHOUT any reload or remount (the Prepare view, the selection, the open card and the cut plan unchanged); a shortcut
 // changed on the phone and the units changed on the desktop at the same time both end up on both; the status line in each state ("Settings saved to Google
 // Drive" / "Could not reach Google Drive: will retry" / "Saved on this device only (sign in to sync)") and "Sync now"; signed out = no Drive request,
 // signing in again merges. Screenshots: .evidence/773.
@@ -27,6 +27,7 @@ const drive = createFakeDrive();
 const settingsFile = () => { const f = [...drive.files.values()].filter((x) => x.name === 'settings.json' && !x.trashed); assert.strictEqual(f.length, 1, 'ONE settings file on Drive'); return parseSettingsFile(f[0].content).settings; };
 const S = `import('/packages/core/settings-manager.js').then((m) => m.default)`;
 const SYNC = `import('/packages/ui/cloud/settings-sync.js')`;
+const NEW_UNIT = `import('/packages/core/settings-manager.js').then((m) => m.newDesignUnit())`; // TASK 1120: the unit new designs start in (the synced setting)
 
 const A = await openBromont({ tag: '773a', drive });
 if (!A) { console.log('skipped: no headless Edge/Chrome binary installed'); process.exit(0); }
@@ -83,15 +84,17 @@ try {
   await waitState(B, 'saved', 'the phone: the change is on Drive', 15000);
   assert.strictEqual(settingsFile().DOC_UNIT.value, 'cm', 'Drive holds the phone\'s units');
   await A.evalJs(`${SYNC}.then((m) => m.syncSettingsNow())`); // the desktop's next sync (what its next start, sign-in or Sync now does)
-  await A.waitFor(`${S}.then((s) => s.get('DOC_UNIT') === 'cm')`, 'the desktop shows the phone\'s units (cm)');
+  // TASK 1120: the synced unit is the one NEW designs start in; the design open on the desktop keeps its own unit (inches) and its card keeps showing it
+  await A.waitFor(`${NEW_UNIT}.then((u) => u === 'cm')`, 'the desktop starts new designs in the phone\'s units (cm)');
   await sleep(300);
   const after = await A.look();
   assert.strictEqual(await A.evalJs(`window.__notReloaded`), 'A', 'the desktop was not reloaded');
   assert.ok(sameView(after.view, start.view), 'the Prepare view is unchanged: ' + JSON.stringify([after.view, start.view]));
   assert.deepStrictEqual([after.sel, after.card, after.mounts], [start.sel, true, start.mounts], 'the pocket stays selected with its card open, Prepare not re-mounted');
   assert.strictEqual(after.plan, start.plan, 'the cut plan is untouched (the units only relabel)');
-  const unitText = await A.evalJs(`document.querySelector('#prepare-panel .cut-card').textContent`);
-  assert.ok(/\bcm\b/.test(unitText), 'the open card now shows centimetres: ' + unitText.slice(0, 200));
+  assert.strictEqual(await A.evalJs(`${S}.then((s) => s.get('DOC_UNIT'))`), 'in', 'TASK 1120: the open design keeps its unit (inches)');
+  const units = await A.evalJs(`[...document.querySelectorAll('#prepare-panel .cut-card .cut-unit')].map((e) => e.textContent)`);
+  assert.ok(units.length && units.every((u) => u === 'in'), 'TASK 1120: the open card still shows the design\'s inches: ' + JSON.stringify(units));
   await A.shot('desktop-prepare-after-units.png');
 
   // ---- at the same time: a shortcut on the phone, the units on the desktop: both end up on both ----
@@ -100,7 +103,7 @@ try {
   await Promise.all([A.evalJs(`${SYNC}.then((m) => m.syncSettingsNow())`), B.evalJs(`${SYNC}.then((m) => m.syncSettingsNow())`)]);
   await Promise.all([A.evalJs(`${SYNC}.then((m) => m.syncSettingsNow())`), B.evalJs(`${SYNC}.then((m) => m.syncSettingsNow())`)]);
   for (const [name, page] of [['desktop', A], ['phone', B]]) {
-    assert.strictEqual(await page.evalJs(`${S}.then((s) => s.get('DOC_UNIT'))`), 'in', name + ': the desktop\'s units');
+    assert.strictEqual(await page.evalJs(NEW_UNIT), 'in', name + ': the desktop\'s units (the unit new designs start in, TASK 1120)');
     assert.deepStrictEqual(await page.evalJs(`import('/packages/ui/shortcuts.js').then((m) => m.shortcutById('tool.slot').keys)`), [], name + ': the phone\'s shortcut (Slot: no key)');
   }
   const both = await A.look();

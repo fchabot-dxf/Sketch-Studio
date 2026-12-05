@@ -23,19 +23,18 @@ for (const [id, want] of [['right-angle-brace', { width: 11.8125, height: 23.625
   for (const [k, v] of Object.entries(want)) eq(d[k], v, `${id}.${k} in an inch document`);
 }
 for (const t of TEMPLATES) {
-  const mm = defaultParams(t), inch = defaultParams(t, 'in'), cm = defaultParams(t, 'cm');
+  const mm = defaultParams(t), inch = defaultParams(t, 'in'); // TASK 1120: cm is no document unit any more
   eq(defaultParams(t, 'mm'), mm, `${t.id}: mm defaults as authored`);
   for (const [k, spec] of Object.entries(t.params)) {
-    if (paramKind(spec) !== 'length') { eq([inch[k], cm[k]], [mm[k], mm[k]], `${t.id}.${k}: a ${paramKind(spec)} does not change`); continue; }
-    const si = spec.docStep ? spec.docStep.in : 1 / 16, sc = spec.docStep ? spec.docStep.cm : 0.1; // TASK 840: a spec's own steps (docStep), else 1/16 in and 0.1 cm
+    if (paramKind(spec) !== 'length') { eq(inch[k], mm[k], `${t.id}.${k}: a ${paramKind(spec)} does not change`); continue; }
+    const si = spec.docStep ? spec.docStep.in : 1 / 16; // TASK 840: a spec's own step (docStep), else 1/16 in
     ok(Math.abs(inch[k] / si - Math.round(inch[k] / si)) < 1e-6 && inch[k] > 0, `${t.id}.${k}: ${inch[k]} in is a multiple of ${si}`);
     ok(Math.abs(inch[k] - mm[k] / 25.4) <= si / 2 + 1e-9 || inch[k] === si, `${t.id}.${k}: ${inch[k]} in is the nearest ${si} in of ${mm[k]} mm`);
-    ok(Math.abs(cm[k] / sc - Math.round(cm[k] / sc)) < 1e-6 && (Math.abs(cm[k] - mm[k] / 10) <= sc / 2 + 1e-9 || cm[k] === sc), `${t.id}.${k}: ${cm[k]} cm is the nearest ${sc} cm of ${mm[k]} mm`);
   }
 }
-{ // TASK 840: the spur gear's backlash allowance declares finer steps (0.1 mm -> 0.004 in, 0.01 cm), its module rounds as every length (3 mm -> 1/8 in)
-  const g = defaultParams(templateById('spur-gear'), 'in'), c = defaultParams(templateById('spur-gear'), 'cm');
-  eq([g.backlash, g.module, g.bore, c.backlash, c.module], [0.004, 0.125, 0.375, 0.01, 0.3], 'spur-gear defaults in an inch and a cm document');
+{ // TASK 840: the spur gear's backlash allowance declares a finer step (0.1 mm -> 0.004 in), its module rounds as every length (3 mm -> 1/8 in)
+  const g = defaultParams(templateById('spur-gear'), 'in');
+  eq([g.backlash, g.module, g.bore], [0.004, 0.125, 0.375], 'spur-gear defaults in an inch document');
 }
 eq([paramUnit({ label: 'a' }, 'in'), paramUnit({ label: 'a', kind: 'angle' }, 'in'), paramUnit({ label: 'a', kind: 'count' }, 'in'), paramUnit({ label: 'a' })], ['in', 'deg', '', 'mm'], 'paramUnit');
 

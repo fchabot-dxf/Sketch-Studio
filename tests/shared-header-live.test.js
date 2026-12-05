@@ -98,7 +98,9 @@ try {
     assert.strictEqual(info.h, 44, `${app.name}: uniform 44 px header height`);
     assert.strictEqual(info.overflowX, 'auto', `${app.name}: header supports sideways scroll`);
     // TASK 880: a stage may declare its own actions (Shaper's Export: Generate, Sync, Open ShaperHub), in one group at the header's right end
-    assert.deepStrictEqual(info.children, app.id === 'shaper' ? ['sk-sidebar-btn', 'sk-header-tabs', 'sk-header-actions'] : ['sk-sidebar-btn', 'sk-header-tabs'], `${app.name}: header contains ONLY ☰ + stages wrapper (+ the declared stage actions) (TASK 776: the Save button and the account avatar are in the footer)`);
+    // TASK 1120: SketchStudio and Shaper declare the unit toggle (#ui/unit-toggle.js) at the right end; Pen Plotter and Trace (their own paper / trace unit) do not
+    const toggle = app.id === 'shaper' || app.id === 'sketchstudio' ? ['sk-unit-toggle'] : [];
+    assert.deepStrictEqual(info.children, [...(app.id === 'shaper' ? ['sk-sidebar-btn', 'sk-header-tabs', 'sk-header-actions'] : ['sk-sidebar-btn', 'sk-header-tabs']), ...toggle], `${app.name}: header contains ONLY ☰ + stages wrapper (+ the declared stage actions, + the unit toggle) (TASK 776: the Save button and the account avatar are in the footer)`);
     assert.strictEqual(info.extraHeaderItems, 0, `${app.name}: no legacy actions/undo/export in header`);
     assert.strictEqual(info.btnH, 30, `${app.name}: ☰ button height 30 px`);
     assert.deepStrictEqual(info.tabs.map((t) => t.label), app.stages, `${app.name}: exact stage labels`);

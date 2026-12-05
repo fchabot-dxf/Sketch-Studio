@@ -119,7 +119,7 @@ function segmentHitsBox(p, q, b) {
 
 // ── the preview: a version-3 document -> an <svg> (world coordinates, Y down as stored; non-scaling strokes keep it crisp at any size) ──
 export function renderTemplatePreview(document_, { labels = true, unit = 'mm' } = {}) {
-  // TASK 722: a length label says the value in the document's unit (mm: as before, 2 decimals; cm / in: up to 4, trailing zeros dropped)
+  // TASK 722: a length label says the value in the document's unit (mm: as before, 2 decimals; in: up to 4, trailing zeros dropped)
   // TASK 724: the Length / Angle precision settings (Auto = the above) set the exact decimals of every label
   // TASK 728: a length label's text is the one length-format decider's (lengthText: decimals, or an inch fraction 1 1/2")
   const labelText = (mm) => lengthText(mm, { unit });

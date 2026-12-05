@@ -10,7 +10,8 @@ import { createAppSidebar } from './app-sidebar.js';
 import { startAnalytics, track } from './analytics.js'; // TASK 738: the app's visit, and the stage it picks
 
 /**
- * mountAppShell({ appId, container, stages, activeStage, onStageChange, host, mountSidebar }) -> { header, sidebar, setActiveStage, refreshStatus, destroy }
+ * mountAppShell({ appId, container, stages, activeStage, onStageChange, host, mountSidebar, unitToggle }) -> { header, sidebar, setActiveStage, refreshStatus, destroy }
+ *   unitToggle (TASK 1120): the header shows the open design's unit toggle (#ui/unit-toggle.js): a host whose designs show lengths declares it.
  *   mountSidebar({ stages, activeStage, onStageChange }) -> the drawer (a #ui/app-sidebar.js sidebar): called once, before the header, which holds its button.
  */
 export function mountAppShell({
@@ -21,6 +22,7 @@ export function mountAppShell({
   onStageChange = null,
   host = 'web', // TASK 738: where the app runs, for the analytics: 'web', or 'fusion' (Shaper's Fusion 360 palette)
   mountSidebar,
+  unitToggle = false,
 } = {}) {
   startAnalytics({ app: appId, host }); // TASK 738: the visit (once per page load; analytics.js sends only from a public page)
 
@@ -53,6 +55,7 @@ export function mountAppShell({
     tabs: stages,
     activeTab: initial,
     onTabChange: selectStage,
+    unitToggle,
   });
 
   if (container) header.render(container);

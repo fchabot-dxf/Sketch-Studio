@@ -23,6 +23,7 @@ import { legacyAngleSector } from '#core/angle-sector.js';
 import { projectDimLabel } from '#core/dim-label.js';
 import { sceneJoints } from '#core/reference-lines.js';
 import { dbg } from '#core/debug.js';
+import { UNITS, designUnitOf } from '#core/units.js';
 
 // TASK 589: the reason a stored constraint cannot be loaded because of its joints (its `joints` list, or the single `joint` of a
 // point-on-line), or null. A joint id must name a joint of the drawing or a reserved axis end (#core/reference-lines.js).
@@ -51,15 +52,31 @@ export function withoutDragTarget(record) {
 }
 
 /**
- * serializeDocument(state, { hosts }) → a plain, JSON-safe object.
+ * TASK 1120: the design's UNIT (one of #core/units.js UNITS: 'mm' | 'in'), the optional `unit` field of the envelope (read by designUnitOf: a 'cm' design reads as mm). Lengths are stored in mm
+ * whatever it says (a stored size means the same length on every computer); the unit is the one the design is SHOWN and typed in (Fusion keeps it in the
+ * document too). A document saved before task 1120 has none: documentUnit -> null, and the app shows it in the unit it shows now (#ui/document-buffer-core.js).
+ * DOCUMENT_VERSION is unchanged: an older build reads geometry and hosts only, so it opens such a file and ignores the field.
+ */
+export const documentUnit = (doc) => (doc ? designUnitOf(doc.unit) : null);
+/** TASK 1120: whether a stored document holds any drawing (a shape, a point other than the origin, a constraint, a user parameter). */
+export function hasGeometry(doc) {
+  const g = (doc && doc.geometry) || {};
+  return !!((g.shapes || []).length || (g.constraints || []).length || (g.parameters || []).length
+    || (g.joints || []).some((e) => (Array.isArray(e) ? e[0] : e && e.id) !== ORIGIN_JOINT_ID));
+}
+
+/**
+ * serializeDocument(state, { hosts, unit }) → a plain, JSON-safe object.
  *   state: the shared sketch state (joints: Map, shapes/constraints: arrays, plus the optional
  *     sketches/groups/profiles/parameters arrays — whichever a given host's state actually carries; a host without
  *     one of those simply omits it, matching _captureSnapshot's own `undefined` guards).
  *   hosts: optional { <hostName>: <opaque host data> } — embedded verbatim, never interpreted here.
+ *   unit: optional, TASK 1120: the design's unit (documentUnit above); written only when it is one of UNITS.
  */
-export function serializeDocument(state, { hosts } = {}) {
+export function serializeDocument(state, { hosts, unit } = {}) {
   return {
     version: DOCUMENT_VERSION,
+    ...(UNITS.includes(unit) ? { unit } : {}),
     geometry: {
       // Array of [id, {x,y,fixed,...}] pairs — the SAME shape tests/harness/sketch.js's load() already
       // accepts as one of its input forms, and trivially JSON-safe (a Map is not).
@@ -108,7 +125,8 @@ function removedVcarveCount(doc) {
 }
 
 /**
- * deserializeDocument(doc, state) → { ok: true, hosts, removedVcarves, damagedShapes } | { ok: false, reason }
+ * deserializeDocument(doc, state) → { ok: true, hosts, unit, removedVcarves, damagedShapes } | { ok: false, reason }
+ *   unit (TASK 1120) = the document's unit (documentUnit), null for a document saved without one: the caller shows it (#ui/document-buffer-core.js).
  *   damagedShapes (BUG-305, F-105) = how many shapes of the file name a joint the file does not have (they load as they were, and cannot be drawn):
  *   the host that loads a FILE says so once.
  *   Replaces state's ENTIRE geometry with doc's (lesson: opening a document replaces the whole state,
@@ -183,5 +201,5 @@ export function deserializeDocument(doc, state) {
   state.active = null;
 
   // TASK 741: g.vcarves (a document saved while Shaper had V-carve) is not loaded (above: no state part reads it); removedVcarves = how many had a region
-  return { ok: true, hosts: doc.hosts || {}, removedVcarves: removedVcarveCount(doc), damagedShapes };
+  return { ok: true, hosts: doc.hosts || {}, unit: documentUnit(doc), removedVcarves: removedVcarveCount(doc), damagedShapes };
 }

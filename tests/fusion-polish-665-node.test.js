@@ -14,9 +14,9 @@ const near = (a, b, tol, m) => { assert.ok(Math.abs(a - b) <= tol, `${m}: ${a} v
 
 // 1. Unit mapping coverage
 eq(mapFusionLengthUnit('mm'), 'mm', 'mm -> mm');
-eq(mapFusionLengthUnit('cm'), 'cm', 'cm -> cm');
+eq(mapFusionLengthUnit('cm'), 'mm', 'cm -> mm (TASK 1120: cm is no design unit)');
 eq(mapFusionLengthUnit('in'), 'in', 'in -> in');
-eq(mapFusionLengthUnit('m'), 'cm', 'm -> cm (nearest metric app unit)');
+eq(mapFusionLengthUnit('m'), 'mm', 'm -> mm (TASK 1120: the metric design unit)');
 eq(mapFusionLengthUnit('ft'), 'in', 'ft -> in (nearest imperial app unit)');
 eq(mapFusionLengthUnit(' MM '), 'mm', 'case/whitespace insensitive');
 eq(mapFusionLengthUnit(undefined), null, 'missing unit -> null');
@@ -85,7 +85,7 @@ try {
 
   // pong with m / ft maps cleanly, still leaving localStorage untouched
   bridge.handle('pong', JSON.stringify({ documentName: 'MeterDoc', lengthUnits: 'm' }));
-  eq(docUnit(), 'cm', 'pong(m) maps to cm');
+  eq(docUnit(), 'mm', 'pong(m) maps to mm');
   bridge.handle('pong', JSON.stringify({ documentName: 'FootDoc', lengthUnits: 'ft' }));
   eq(docUnit(), 'in', 'pong(ft) maps to in');
   eq(globalThis.localStorage.getItem(STORAGE_KEY), savedBefore, 'localStorage user preference untouched after m/ft pongs');

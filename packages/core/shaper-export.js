@@ -156,7 +156,7 @@ function datumPolygon(datum) {
 //              TASK 774 (owner turn 2356): a type that declares `exportFirst: true` (Shaper's Stock: the whole board, a filled guide) is written
 //              FIRST, before every other cut (after the datum when there is one), so anything that paints the file in order (the Origin's screen,
 //              ShaperHub thumbnails) draws it BEHIND the cuts. Only the order moves: every element keeps its bytes, the others their relative order.
-//   docUnit  — 'mm' | 'cm' | 'in' — suffixes the cut PARAMS; the geometry stays mm-canonical.
+//   docUnit  — 'mm' | 'in' — suffixes the cut PARAMS; the geometry stays mm-canonical.
 //   options  — { datum? } — DECLARED unsurfaced features, DEFAULT OFF (so callers/oracles are unchanged):
 //                datum: true | {legX,legY}  → emit the red registration triangle FIRST.
 //                frame: { entries }         → TASK 798: the WHOLE plan's entries when `entries` is a part of it (the app's ticked operations):

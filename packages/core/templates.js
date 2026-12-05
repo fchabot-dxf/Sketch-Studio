@@ -8,10 +8,10 @@
 // buildTemplate() then serializes the sketch through serializeDocument (the one save path). Every template is FULLY DIMENSIONED (driving
 // dimensions, fixed by the origin anchor) and editable after it opens.
 //
-// UNITS: templates are authored in mm = world units (units.js BASE). A document's unit (mm | cm | in) is a display lens over the same world
+// UNITS: templates are authored in mm = world units (units.js BASE). A document's unit (mm | in) is a display lens over the same world
 // values. TASK 722: a template is still AUTHORED in mm (its defaults, its recipe, its limits), but the start view and the user parameters speak the
 // DOCUMENT's unit: the ONE conversion is at this boundary (defaultParams / toMm / buildTemplate / paramUnit / parseParam take the unit; a recipe
-// and its limits only ever see mm). In an inch document the defaults are the mm ones rounded to 1/16 in (a cm one to 0.1 cm).
+// and its limits only ever see mm). In an inch document the defaults are the mm ones rounded to 1/16 in.
 // ORIENTATION: authored with Y UP (as the user sees it) and stored through userToWorldY (the one Y seam).
 // ANCHOR: each template has one point on the origin (a tool's click on the origin: its snap's coincident, or a line drawn from the origin);
 // d.origin(x, y) says which authored point that is, so the drawing is placed with that point at (0, 0) before it is drawn.
@@ -935,7 +935,7 @@ const triangleCorners = (p) => {
  *                       TASK 674: `perCorner: true` = a joint per corner: one option (every corner) or a list, one per corner of corners();
  *                       TASK 693: `optionLabel(option, values)` optionally derives the picker's displayed/accessible label from `values`
  *                       while keeping stored `option.value` unchanged (used by box-frame Horizontal layout).
- * TASK 840: a length may declare `docStep: { in, cm }`, the steps its default rounds to in an inch / cm document (else 1/16 in, 0.1 cm).
+ * TASK 840: a length may declare `docStep: { in }`, the step its default rounds to in an inch document (else 1/16 in).
  * TASK 674: `when: { key: value }` = the param applies only while those choices hold (the scalene trapezoid's setback): otherwise it makes no
  * user parameter, is not asked in the start modal and the recipe does not read it.
  * `dimensions` is what the editor shows: the number of driving dimensions the drawing carries at its defaults (a test asserts it).
@@ -1013,7 +1013,7 @@ export const TEMPLATES = [
   { id: 'l-bracket', name: 'L-bracket', description: 'A 60 by 50 mm L-bracket, 10 mm thick, with two 5 mm holes.', params: { width: { label: 'Width', default: 60 }, height: { label: 'Height', default: 50 }, thickness: { label: 'Thickness', default: 10 }, holeDiameter: { label: 'Hole diameter', default: 5 } }, dimensions: 9, limits: lBracketLimits, build: buildLBracket },
   { id: 'bolt-circle', name: 'Bolt circle', description: 'A 60 mm disc with six 6 mm holes on a 40 mm bolt circle.', params: { outerRadius: { label: 'Disc radius', default: 30 }, boltRadius: { label: 'Bolt circle radius', default: 20 }, holeRadius: { label: 'Hole radius', default: 3 } }, dimensions: 3, build: buildBoltCircle },
   // TASK 840
-  { id: 'spur-gear', name: 'Spur gear', description: 'A 24-tooth involute spur gear: module 3 (72 mm pitch diameter), 20 degree pressure angle, a 10 mm bore, 0.1 mm backlash allowance for wood. One tooth and a circular pattern.', params: { teeth: { label: 'Teeth', default: 24, kind: 'count', min: 6, max: 200 }, module: { label: 'Module', default: 3 }, pressureAngle: { label: 'Pressure angle', default: '20', kind: 'choice', options: GEAR_PRESSURE_ANGLES, glyph: 'pressure-angle' }, bore: { label: 'Bore diameter', default: 10 }, backlash: { label: 'Backlash allowance', default: 0.1, allowZero: true, docStep: { in: 0.001, cm: 0.01 } } }, dimensions: 11, limits: spurGearLimits, build: buildSpurGear },
+  { id: 'spur-gear', name: 'Spur gear', description: 'A 24-tooth involute spur gear: module 3 (72 mm pitch diameter), 20 degree pressure angle, a 10 mm bore, 0.1 mm backlash allowance for wood. One tooth and a circular pattern.', params: { teeth: { label: 'Teeth', default: 24, kind: 'count', min: 6, max: 200 }, module: { label: 'Module', default: 3 }, pressureAngle: { label: 'Pressure angle', default: '20', kind: 'choice', options: GEAR_PRESSURE_ANGLES, glyph: 'pressure-angle' }, bore: { label: 'Bore diameter', default: 10 }, backlash: { label: 'Backlash allowance', default: 0.1, allowZero: true, docStep: { in: 0.001 } } }, dimensions: 11, limits: spurGearLimits, build: buildSpurGear },
   { id: 'finger-edge', name: 'Finger-joint edge', description: 'The tabbed edge of a box panel: five 10 mm tabs, 5 mm deep.', params: { tabWidth: { label: 'Tab width', default: 10 }, gapWidth: { label: 'Gap width', default: 10 }, depth: { label: 'Depth', default: 5 } }, dimensions: 3, build: buildFingerEdge },
   { id: 'dog-bone-pocket', name: 'Dog-bone pocket', description: 'A 60 by 40 mm pocket with a diagonal dog-bone relief in each corner for a 1/4 inch (6.35 mm) bit.', params: { width: { label: 'Width', default: 60 }, height: { label: 'Height', default: 40 }, bitDiameter: { label: 'Bit diameter', default: 6.35 } }, dimensions: 6, build: buildDogBone },
   { id: 't-slot', name: 'T-slot', description: 'A T-track slot profile: 19 mm wide and 9.5 mm deep over a 25 mm wide slot, 16 mm deep in all.', params: { topWidth: { label: 'Top width', default: 19 }, topDepth: { label: 'Top depth', default: 9.5 }, bottomWidth: { label: 'Bottom width', default: 25 }, totalDepth: { label: 'Total depth', default: 16 } }, dimensions: 4, build: buildTSlot },
@@ -1034,10 +1034,10 @@ export const TEMPLATES = [
 ];
 
 // TASK 722: a length default (authored in mm) as the document's unit says it: an inch document rounds to the nearest 1/16 in (38 mm -> 1.5 in,
-// 600 mm -> 23.625 in), a cm one to 0.1 cm; mm is as authored. A length that would round to nothing keeps one step (1/16 in, 0.1 cm).
-// TASK 840: a length spec may declare its own steps, `docStep: { in, cm }` (the spur gear's 0.1 mm backlash allowance: 1/16 in would be 1.6 mm, so
-// it rounds to 0.001 in, 0.01 cm); a spec without one takes STEP.
-const STEP = { in: 1 / 16, cm: 0.1 };
+// 600 mm -> 23.625 in); mm is as authored. A length that would round to nothing keeps one step (1/16 in).
+// TASK 840: a length spec may declare its own step, `docStep: { in }` (the spur gear's 0.1 mm backlash allowance: 1/16 in would be 1.6 mm, so
+// it rounds to 0.001 in); a spec without one takes STEP. (TASK 1120: cm is no document unit any more: its steps went.)
+const STEP = { in: 1 / 16 };
 const toDocUnit = (mm, unit, steps = STEP) => (steps[unit] ? Math.max(steps[unit], R(Math.round(mm / basePer(unit) / steps[unit]) * steps[unit])) : mm);
 /** The default parameters of a template: { key: default } (a length in the document's `unit`, rounded as above; counts, angles and choices as authored). */
 export const defaultParams = (t, unit = BASE) => Object.fromEntries(Object.entries(t.params).map(([k, v]) => [k, paramKind(v) === 'length' ? toDocUnit(v.default, unit, v.docStep || STEP) : v.default]));

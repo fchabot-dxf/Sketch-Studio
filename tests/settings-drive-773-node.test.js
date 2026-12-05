@@ -239,7 +239,8 @@ function device(drive, name, { signedIn = true } = {}) {
   clock += 1000;
   B.settings.resetToDefaults();
   await B.sync.syncNow(); await A.sync.syncNow();
-  assert.deepStrictEqual([A.settings.get('DOC_UNIT'), A.settings.get('LENGTH_PRECISION')], ['mm', 3], 'the reset on B reached A: back to the defaults');
+  assert.deepStrictEqual([A.settings.newDesignUnit(), A.settings.get('LENGTH_PRECISION')], ['mm', 3], 'the reset on B reached A: back to the defaults');
+  assert.strictEqual(A.settings.get('DOC_UNIT'), 'in', 'TASK 1120: the synced unit is the one NEW designs start in; the design A has open keeps its own unit');
   const e = fileEntries(drive);
   assert.deepStrictEqual(e.DOC_UNIT, { reset: true, at: clock, by: 'dev-B' }, 'the file: the key reset, with its new time and device');
   assert.ok(!A.storage.map.get('sketch-studio-settings').includes('DOC_UNIT'), 'A: the reset key is gone from the local overrides (the default applies)');

@@ -92,8 +92,12 @@ Design calls I make (advisor may overrule): the swap model (A), the per-tab sess
 - `deserializeDocument(doc, state)` (`:84-132`) REPLACES the whole geometry IN PLACE (it clears the same Map/arrays:
   `:89`, `:95`, `:98`) and re-adds constraints through `addConstraintObject` (`:101`); clears selection and `active`
   (`:126-129`). It does NOT touch `history` / `redoStack` / `view`.
-- The document unit is NOT in the document: `DOC_UNIT` is an app-wide setting (`packages/core/settings-manager.js:103`,
-  read e.g. at `apps/shaper/src/main.js:83`). All tabs share one unit (as all designs do today).
+- TASK 1120 (BUG-909): the document CARRIES its unit: the optional envelope field `unit` ('mm' | 'in'; task 1120 point 12: a stored 'cm' reads as mm), written by
+  `serializeDocument(state, { hosts, unit })` and returned by `deserializeDocument` (`documentUnit`; null for a document saved before). The
+  buffer's one read (`packages/ui/document-buffer-core.js` `readDocument`) shows it (`showDesignUnit`): every load (a stored design, a file, a tab
+  switch, a template, the restore) shows that design's unit; an Untitled starts in the user's unit for new designs (the `DOC_UNIT` setting,
+  synced); a document without the field (saved before 1120) shows the user's unit for new designs too, and its next save writes it. Each tab keeps its own unit. (Before: the unit
+  was an app-wide setting, not in the document, and all tabs shared it.)
 
 ### 3.4 The autosave buffer (one per app page)
 - `createDocumentBuffer` (`packages/ui/document-buffer.js:46`) polls every 1.5 s (`:120`): serializes (`:74-77`),
@@ -433,7 +437,7 @@ an error for the inactive tabs too.
   state (`sketch-state.js:143-169`); a module-level or system-clipboard store survives a swap untouched.
 - Paste must mint new ids (`state.genJ()`); 559 needs this within one design anyway. The engine's id counter is page-wide
   and timestamped (`constraint-solver.js:15`), so ids made in different tabs of one page never collide.
-- Units: one app-wide `DOC_UNIT` (3.3), so no unit conversion between tabs.
+- Units: each design carries its unit (3.3, task 1120); lengths are stored in mm whatever it is, so a paste between tabs needs no conversion.
 - Formulas referencing user parameters (535) that the target design lacks: 559's call; flagged here.
 - Tabs guarantee: the switch never touches the clipboard; focus returns to the canvas after a tab click so Ctrl+V reaches
   the input layer (`input-manager.js:946`, `:962`, `:1065` gate on `isActiveFn`).

@@ -37,7 +37,7 @@ try {
     set({ ...DEFAULTS, DOC_UNIT: unit, INCH_DISPLAY: disp });
     const tag = `${unit} ${disp}`;
     const want = (v) => formatLenLabel(v); // the committed dimension label's text
-    const L = (v) => v * { mm: 1, cm: 10, in: IN }[unit]; // a bare typed number, in mm
+    const L = (v) => v * { mm: 1, cm: 1, in: IN }[unit]; // a bare typed number, in mm (TASK 1120: a stored cm reads as mm)
 
     // Rectangle, 2-point: labels W (top) and H (left), the box W x H; typed 2 Tab 1 Enter
     app.tool('rect'); st.rectMode = RECT_MODES.TWO_POINT;
@@ -171,7 +171,7 @@ eq([parseBoxValue('2'), parseBoxValue('12.5'), parseBoxValue('2in'), parseBoxVal
 eq([parseBoxValue('30', 'angle'), parseBoxValue('45°', 'angle'), parseBoxValue('-30', 'angle'), parseBoxValue('x', 'angle')], [30, 45, -30, NaN], 'an angle: degrees, the degree sign accepted');
 eq([parseBoxValue('6', 'count'), parseBoxValue('', 'count')], [6, NaN], 'a count');
 set({ DOC_UNIT: 'cm' });
-eq([boxValueText(317.5), parseBoxValue('2'), parseBoxValue('5mm')], ['31.75', 20, 5], 'cm: shown in cm, a bare 2 is 2 cm');
+eq([boxValueText(317.5), parseBoxValue('2'), parseBoxValue('5mm'), parseBoxValue('2 cm')], ['317.5', 2, 5, 20], 'TASK 1120: a stored cm reads as mm (a bare 2 is 2 mm); 2 cm typed is still 20 mm');
 set({ DOC_UNIT: 'in' });
 eq([boxValueText(317.5), boxValueText(168.275)], ['12.5', '6.625'], 'inch Decimal (default 3, trailing zeros hidden): 12.5 x 6.625');
 eq([parseBoxValue('2'), parseBoxValue('50mm'), parseBoxValue('1 1/2'), parseBoxValue('1 1/2"'), parseBoxValue('3/8 in'), parseBoxValue('2"')], [2 * IN, 50, 1.5 * IN, 1.5 * IN, 0.375 * IN, 2 * IN], 'inch: a bare 2 is 2 in; 50mm is 50 mm; fractions');

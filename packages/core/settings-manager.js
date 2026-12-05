@@ -2,7 +2,7 @@
 // Single source for UI-configurable settings with project/local persistence
 
 import { SolverConfig } from './solver-config.js';
-import { format as formatUnit, formatFraction, basePer } from './units.js';
+import { format as formatUnit, formatFraction, basePer, designUnitOf } from './units.js';
 
 let fs = null;
 let path = null;
@@ -112,9 +112,9 @@ const DEFAULT_SETTINGS = {
     // (never in a drawing document, never on Drive). The shape is validated on read there; an entry that fails is dropped with a warning.
     STYLE_PRESETS: { v: 1, presets: [] },
 
-    // Document unit (U1, INERT): the display/input unit for dimension + cut-param fields. Base = 1 world unit = 1 mm
+    // Document unit (U1): the display/input unit for dimension + cut-param fields. Base = 1 world unit = 1 mm
     // (see #core/units.js); switching RE-LABELS (no resize). Default 'mm' = the base, so a bare number is unchanged.
-    // Nothing reads it yet (the toggle UI is U3) → additive, both apps byte-identical.
+    // TASK 1120: this SETTING is the user's unit for NEW designs (synced); the open design's own unit is the shown one (DESIGN UNIT below).
     DOC_UNIT: 'mm',
 
     // Task 724 / 770: DISPLAY precision (decimals shown), ONE rule across every view of all four apps (Auto removed):
@@ -124,7 +124,7 @@ const DEFAULT_SETTINGS = {
     ANGLE_PRECISION: 1,
     TRAILING_ZEROS: false,
     // Task 728: how an INCH document shows its lengths: 'decimal' (1.5 in, the precision above) | 'fractional' (1 1/2", the nearest LENGTH_FRACTION-th
-    // of an inch, like a tape measure). Read only while DOC_UNIT is 'in' (mm / cm documents are always decimal). Display only, local, shared by all four apps.
+    // of an inch, like a tape measure). Read only while DOC_UNIT is 'in' (mm documents are always decimal). Display only, local, shared by all four apps.
     INCH_DISPLAY: 'decimal',
     LENGTH_FRACTION: 16
 };
@@ -177,8 +177,13 @@ const LOCAL_KEY = 'sketch-studio-settings';
 const STAMPS_KEY = 'sketch-studio-settings-stamps';
 const sameValue = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b);
 
-/** The active document unit ('mm' | 'cm' | 'in'), defaulting to 'mm'. */
+/** The active document unit ('mm' | 'in'), defaulting to 'mm': THE OPEN DESIGN'S UNIT (TASK 1120, see DESIGN UNIT in the class). */
 export const docUnit = () => mgr.get('DOC_UNIT') || 'mm';
+/** TASK 1120: the unit a NEW design starts in: the user's DOC_UNIT setting (what Settings > Units set, synced to his other devices; a host's in-memory
+ *  default, such as Shaper's inch, for a user who never chose), whatever unit the open design has. */
+export const newDesignUnit = () => mgr.newDesignUnit();
+/** TASK 1120: show the open design's unit `unit` (a design was read: #ui/document-buffer-core.js). The user's setting (newDesignUnit) is not changed. */
+export const showDesignUnit = (unit) => mgr.showDesignUnit(unit);
 
 // Task 724 / 770: THE one place that decides how many decimals a displayed number gets (no Auto override per view).
 export const LENGTH_PRECISION_MAX = 6;
@@ -258,7 +263,20 @@ class SettingsManager {
         this._stamps = {};
         this._storage = storage;
         this._now = now;
+        // TASK 1120: THE OPEN DESIGN'S UNIT (Fusion keeps the unit in the document; so does a design here, #core/document.js documentUnit). get('DOC_UNIT')
+        // (so docUnit() and every view) reads it; the DOC_UNIT setting underneath is the user's unit for NEW designs. set('DOC_UNIT') (Settings > Units, a
+        // host's in-memory default, the Fusion document's unit) changes both; showDesignUnit (a design read) only this; a synced or loaded setting only the
+        // setting. null until something sets it: the setting is shown.
+        this._designUnit = null;
         this.load();
+    }
+    /** TASK 1120: the unit a new design starts in (the DOC_UNIT setting, not the open design's). */
+    newDesignUnit() { return designUnitOf(readSetting(this._settings, 'DOC_UNIT')) || 'mm'; }
+    /** TASK 1120: show `unit` as the open design's unit; subscribers hear DOC_UNIT (source 'design') when the shown unit changes. */
+    showDesignUnit(unit) {
+        const before = this.get('DOC_UNIT');
+        this._designUnit = unit;
+        if (this.get('DOC_UNIT') !== before) this._emitChange('DOC_UNIT', this.get('DOC_UNIT'), { source: 'design' });
     }
 
     _store() {
@@ -304,18 +322,21 @@ class SettingsManager {
 
         // 3. Merge: defaults <- project <- local
         this._settings = { ...DEFAULT_SETTINGS, ...this._project, ...this._local };
+        this._designUnit = null; // TASK 1120: as on a page start: the setting is shown until a design is read
         this._emitChange(null, null, { source: 'load' });
     }
 
     get(key) {
         if (!key) return this.getAll();
+        if (key === 'DOC_UNIT') return designUnitOf(this._designUnit || readSetting(this._settings, key)); // TASK 1120: the open design's unit; a stored cm reads as mm
         return readSetting(this._settings, key);
     }
 
     set(key, value, opts = { persist: 'local' }) {
         const old = this._settings[key];
-        if (old === value) return;
+        if (old === value && this.get(key) === value) return;
         this._settings[key] = value;
+        if (key === 'DOC_UNIT') this._designUnit = value; // TASK 1120: the open design takes the unit set (and new designs start in it)
 
         // Persist
         if (opts.persist === 'local' || opts.persist === 'both') {
@@ -346,7 +367,7 @@ class SettingsManager {
     // to each; only the settings sync reads it (it never sends a change back that it just received).
     subscribe(fn) { this._subscribers.add(fn); return () => this._subscribers.delete(fn); }
     _emitChange(key = null, value = null, meta = { source: 'local' }) {
-        const snap = this.getAll(), normalized = key ? readSetting(this._settings, key) : value;
+        const snap = this.getAll(), normalized = key ? this.get(key) : value;
         for (const fn of this._subscribers) {
             try { fn(key, normalized, snap, meta); } catch (e) { console.error('[SettingsManager] subscriber error', e); }
         }
@@ -390,7 +411,7 @@ class SettingsManager {
                 this._stamps[key] = e.by ? { at: e.at, by: e.by } : { at: e.at };
                 continue;
             }
-            const before = this._settings[key];
+            const before = this.get(key); // TASK 1120: DOC_UNIT reads the open design's unit, which a synced setting does not change
             if (e.reset) {
                 delete this._local[key];
                 this._settings[key] = Object.prototype.hasOwnProperty.call(this._project, key) ? this._project[key] : DEFAULT_SETTINGS[key];
@@ -399,7 +420,7 @@ class SettingsManager {
                 this._settings[key] = e.value;
             }
             this._stamps[key] = e.by ? { at: e.at, by: e.by } : { at: e.at };
-            if (!sameValue(before, this._settings[key])) changed.push(key);
+            if (!sameValue(before, this.get(key))) changed.push(key);
         }
         for (const [key, parts] of Object.entries(byPart)) { // the other fields of the stored value (RIBBON_LAYOUT's v) are kept
             const before = this._settings[key], spec = SYNCED_BY_PART[key];
@@ -417,6 +438,7 @@ class SettingsManager {
     getAll() {
         return {
             ...this._settings,
+            DOC_UNIT: this.get('DOC_UNIT'), // TASK 1120: the open design's unit
             LENGTH_PRECISION: readSetting(this._settings, 'LENGTH_PRECISION'),
             ANGLE_PRECISION: readSetting(this._settings, 'ANGLE_PRECISION'),
             TRAILING_ZEROS: readSetting(this._settings, 'TRAILING_ZEROS'),
@@ -443,6 +465,7 @@ class SettingsManager {
         this._local = {};
         this._stamps = stamps;
         this._settings = { ...DEFAULT_SETTINGS };
+        this._designUnit = DEFAULT_SETTINGS.DOC_UNIT; // TASK 1120: a reset in Settings sets the unit like the Units control does (the open design's too)
         this._emitChange(null, null, { source: 'reset' });
         console.log('[SettingsManager] Reset to factory defaults');
     }

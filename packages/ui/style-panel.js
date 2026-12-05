@@ -6,6 +6,7 @@
 
 import SettingsManager, { LENGTH_FRACTIONS } from '#core/settings-manager.js';
 import { UNITS } from '#core/units.js';
+import { UNIT_LABELS, chooseDocUnit } from '#ui/unit-toggle.js'; // TASK 1120: the units' names and THE unit setter, shared with the header toggle
 import { listenOutsidePress } from '#ui/outside-press.js';
 import { track } from '#ui/analytics.js'; // TASK 738: the panel opened
 import { createShortcutsList } from '#ui/shortcuts-list.js'; // TASK 727: the Shortcuts tab (TASK 747: the user changes the keys there)
@@ -48,8 +49,8 @@ const CONTROLS = [
   { tab: 'grid', key: 'GRID_MAGNETISM',          label: 'Grid Magnetism',       min: 2,   max: 40,  step: 1 },
   // The grid pair, per unit system (showWhen: shown only while DOC_UNIT is one of `in`): metric files = the mm-stored
   // GRID_MAJOR_STEP / GRID_SIZE; inch files = INCH_GRID_MAJOR (inches) + INCH_GRID_DIVISIONS (squares per heavy line).
-  { tab: 'grid', key: 'GRID_MAJOR_STEP',         label: 'Heavy line every (mm)', min: 1,   max: 500, step: 1,   showWhen: { key: 'DOC_UNIT', in: ['mm', 'cm'] } },
-  { tab: 'grid', key: 'GRID_SIZE',               label: 'Light line every (mm)', min: 0.5, max: 100, step: 0.5, showWhen: { key: 'DOC_UNIT', in: ['mm', 'cm'] } },
+  { tab: 'grid', key: 'GRID_MAJOR_STEP',         label: 'Heavy line every (mm)', min: 1,   max: 500, step: 1,   showWhen: { key: 'DOC_UNIT', in: ['mm'] } },
+  { tab: 'grid', key: 'GRID_SIZE',               label: 'Light line every (mm)', min: 0.5, max: 100, step: 0.5, showWhen: { key: 'DOC_UNIT', in: ['mm'] } },
   { tab: 'grid', key: 'INCH_GRID_MAJOR',         label: 'Heavy line every (in)', min: 0.25, max: 24, step: 0.25, showWhen: { key: 'DOC_UNIT', in: ['in'] } },
   { tab: 'grid', key: 'INCH_GRID_DIVISIONS',     label: 'Squares per heavy line', type: 'select', numeric: true, showWhen: { key: 'DOC_UNIT', in: ['in'] },
     options: [10, 2, 4, 8, 16].map((n) => ({ value: n, label: String(n) })) },
@@ -84,7 +85,6 @@ const TABS = [
   { id: 'units', label: 'Units' },
   { id: 'shortcuts', label: 'Shortcuts' }, // TASK 727: this app's keyboard shortcuts (shortcuts-list.js)
 ];
-const UNIT_LABELS = { mm: 'Millimetres', cm: 'Centimetres', in: 'Inches' };
 
 let stylesInjected = false;
 function injectStyles() {
@@ -286,13 +286,13 @@ export function createStylePanel({ settings = SettingsManager, title = 'Settings
   tabPanels.shortcuts.appendChild(shortcutsList.el);
   for (const t of TABS) body.appendChild(tabPanels[t.id]);
 
-  // ONE document-unit control for every host (writes DOC_UNIT; cut params, dimension edit etc. re-read it on change).
+  // ONE document-unit control for every host (writes DOC_UNIT; cut params, dimension edit etc. re-read it on change). TASK 1120: it shows the OPEN design's unit.
   const unitRow = document.createElement('div'); unitRow.className = 'sk-style-tpl';
   const unitTop = document.createElement('div'); unitTop.className = 'sk-style-rowtop';
   const unitLab = document.createElement('span'); unitLab.className = 'sk-style-label'; unitLab.textContent = 'Document Unit';
   const docUnitSelect = document.createElement('select'); docUnitSelect.className = 'sk-style-input'; docUnitSelect.dataset.key = 'DOC_UNIT';
   for (const u of UNITS) { const o = document.createElement('option'); o.value = u; o.textContent = UNIT_LABELS[u] || u; docUnitSelect.appendChild(o); }
-  docUnitSelect.addEventListener('change', () => settings.set('DOC_UNIT', docUnitSelect.value, { persist: 'local' }));
+  docUnitSelect.addEventListener('change', () => chooseDocUnit(docUnitSelect.value, settings)); // TASK 1120: the open design's unit and new designs' (the header toggle's setter)
   unitTop.append(unitLab, docUnitSelect); unitRow.appendChild(unitTop); attachSettingHint('DOC_UNIT', unitLab, unitTop, docUnitSelect, unitLab.textContent); tabPanels.units.prepend(unitRow); // before the precision rows
   const unitsHint = document.createElement('div'); unitsHint.className = 'sk-style-hint'; unitsHint.textContent = "Trailing zeros are hidden unless 'Show trailing zeros' is on.";
   tabPanels.units.appendChild(unitsHint);

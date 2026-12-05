@@ -1,7 +1,7 @@
 // packages/core/units.js — document-unit model. PURE, no DOM.
 //
 // The solver works in WORLD coordinates; the declared BASE is **1 world unit = 1 mm**. A document unit
-// ('mm' | 'cm' | 'in') is a DISPLAY / INPUT lens over that base — switching it RE-LABELS the same base value in the
+// ('mm' | 'in', TASK 1120: cm is no design unit any more) is a DISPLAY / INPUT lens over that base — switching it RE-LABELS the same base value in the
 // new unit, it never resizes geometry. Stored values (a dimension's constraint.value, the cut record's
 // depth/offset/toolDia) all live in BASE (mm); fields parse/format through here.
 //
@@ -18,11 +18,14 @@ export const BASE = 'mm'; // 1 world unit = 1 mm
 // TASK 535 (slice 1a) — THE one unit table. Every conversion factor in the app lives here (the expression parser reads it too).
 // kind 'length' → f = mm per 1 of the unit (base mm); kind 'angle' → f = degrees per 1 of the unit (base deg).
 // { alias: 'in' } is an alternative spelling of another entry. Names are matched case-insensitively (see unitInfo).
-// Decision O18 (units accepted: mm cm in " deg ° rad) is THIS table: add or remove an entry to flip it.
+// Decision O18 (units accepted: mm cm m in ft " deg ° rad) is THIS table: add or remove an entry to flip it. TASK 1120 (owner: "add meter and feets"): m and
+// ft are units a value or a formula is typed in, never a design unit (UNITS below); no ' for feet.
 export const UNIT_TABLE = {
   mm: { kind: 'length', f: 1 },
   cm: { kind: 'length', f: 10 },
+  m: { kind: 'length', f: 1000 },
   in: { kind: 'length', f: 25.4 },
+  ft: { kind: 'length', f: 304.8 },
   '"': { alias: 'in' },
   deg: { kind: 'angle', f: 1 },
   '°': { alias: 'deg' }, // TASK 694: the degree sign, like " for inches ("90°", "-90 °", "45° * 2")
@@ -53,11 +56,15 @@ export const basePer = (docUnit) => TO_MM[docUnit] || 1;
 export const worldToUserY = (y) => 0 - y;
 export const userToWorldY = (y) => 0 - y;
 
-// the valid document units (also the accepted input suffixes)
-export const UNITS = ['mm', 'cm', 'in'];
+// the valid document (design) units. TASK 1120 (owner: "mm or in only", "yes no cm"): cm is no design unit; it stays a unit a value or a formula is
+// typed in (UNIT_TABLE) and an import's unit. The suffixes a field accepts are UNIT_TABLE's.
+export const UNITS = ['mm', 'in'];
+/** TASK 1120: THE read of a stored design unit (a DOC_UNIT setting, a document's `unit`): a unit of UNITS as it is; 'cm' (a design or a setting saved when cm
+ *  was a design unit) reads as 'mm' (the same sizes: lengths are stored in mm); anything else null. */
+export const designUnitOf = (u) => (UNITS.includes(u) ? u : u === 'cm' ? 'mm' : null);
 
 // parse(str, docUnit) → base value in mm, or null on empty/invalid.
-// A trailing unit suffix (mm | cm | in | ", case-insensitive, optional leading space) OVERRIDES docUnit; a BARE number is interpreted in
+// A trailing unit suffix (any length unit of UNIT_TABLE: mm | cm | m | in | ft | ", case-insensitive, optional leading space) OVERRIDES docUnit; a BARE number is interpreted in
 // docUnit. Accepts '5', '5mm', '0.25in', '5 mm', '.25in', '5MM', negatives, and (TASK 728) fractions and mixed numbers: '1/8', '3/8 in',
 // '1 1/2', '1 1/2"', '-1 1/4 in'. ONE grammar: the text is read by the shared expression parser (#core/expression.js, the parameter / dimension
 // language), and only a single NUMBER LITERAL is taken here (a sign, a number / fraction / mixed number, an optional length unit): arithmetic

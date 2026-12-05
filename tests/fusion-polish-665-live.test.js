@@ -187,7 +187,10 @@ try {
   await pickOpenLive({ evalJs }); // TASK 1111: its bit
   await waitFor(`!document.querySelector('#prepare-panel .cut-card').hidden`, 'normal Shaper cut card opens');
   const normalUnits = await evalJs(`[...document.querySelectorAll('#prepare-panel .cut-unit')].map((el) => el.textContent)`);
-  assert.ok(normalUnits.every((u) => u === 'in'), `normal Shaper cut card shows saved DOC_UNIT=in: ${JSON.stringify(normalUnits)}`);
+  // TASK 1120: the design carries its unit: the one the Fusion session gave it (mm, the Fusion document's) comes back with it; the saved preference (in) is the unit
+  // NEW designs start in
+  assert.ok(normalUnits.length && normalUnits.every((u) => u === 'mm'), `normal Shaper cut card shows the design's own unit (mm, from the Fusion session): ${JSON.stringify(normalUnits)}`);
+  assert.strictEqual(await evalJs(`import('/packages/core/settings-manager.js').then((m) => m.newDesignUnit())`), 'in', 'normal Shaper starts NEW designs in the saved preference (in)');
 
   console.log('PASS fusion-polish-665-live:', JSON.stringify({
     cardLeft: Math.round(check.card.left),

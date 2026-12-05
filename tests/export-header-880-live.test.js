@@ -128,14 +128,17 @@ try {
       const hd = await evalJs(`(() => { const h = document.querySelector('.sk-header'), hr = h.getBoundingClientRect(); const g = h.querySelector('.sk-header-stage-actions[data-stage="prepare"]');
         const tabs = [...h.querySelectorAll('.sk-header-tab')].map((t) => t.getBoundingClientRect().right);
         const acts = [...g.children].map((a) => { const r = a.getBoundingClientRect(); const l = a.querySelector('.sk-action-label'); return { id: a.dataset.action, aria: a.getAttribute('aria-label'), left: Math.round(r.left), right: Math.round(r.right), top: Math.round(r.top), bottom: Math.round(r.bottom), label: getComputedStyle(l).display !== 'none' }; });
-        return { hidden: g.hidden, sw: h.scrollWidth, cw: h.clientWidth, right: Math.round(hr.right), top: Math.round(hr.top), bottom: Math.round(hr.bottom), tabsRight: Math.round(Math.max(...tabs)), acts }; })()`);
+        const tg = h.querySelector('.sk-unit-toggle'), tr = tg && tg.getBoundingClientRect(); // TASK 1120: the unit toggle ends the header (not in the Fusion palette)
+        return { hidden: g.hidden, sw: h.scrollWidth, cw: h.clientWidth, right: Math.round(hr.right), top: Math.round(hr.top), bottom: Math.round(hr.bottom), tabsRight: Math.round(Math.max(...tabs)), acts, toggle: tr ? { left: Math.round(tr.left), right: Math.round(tr.right) } : null }; })()`);
       console.log(D + ' header ' + JSON.stringify(hd));
       assert.strictEqual(hd.hidden, false, D + ': the export actions show in the Prepare header');
       assert.deepStrictEqual(hd.acts.map((a) => a.id), ACTIONS, D + ': the three actions (TASK 1113: Prepare header actions), in order');
       assert.deepStrictEqual(hd.acts.map((a) => a.aria), LABELS, D + ': their names');
       assert.ok(hd.sw <= hd.cw, D + ': the header does not overflow');
       assert.ok(hd.acts[0].left > hd.tabsRight + 8, D + ': the actions start after the stage tabs');
-      assert.ok(hd.right - hd.acts[2].right <= 16 && hd.acts[2].right <= hd.right, D + ': right-aligned');
+      const end = hd.toggle || hd.acts[2]; // TASK 1120: the actions, then the unit toggle, at the right end
+      assert.strictEqual(!!hd.toggle, !c.q, D + ': the unit toggle shows on the website, not in the Fusion palette');
+      assert.ok(hd.right - end.right <= 16 && end.right <= hd.right && (!hd.toggle || hd.acts[2].right <= hd.toggle.left), D + ': right-aligned');
       assert.ok(hd.acts.every((a, i) => i === 0 || a.left >= hd.acts[i - 1].right) && hd.acts.every((a) => a.top >= hd.top && a.bottom <= hd.bottom), D + ': no overlap, inside the bar');
       assert.ok(hd.acts.every((a) => a.label === c.labels), D + (c.labels ? ': icon + label' : ': icons only (the label its name)'));
       await shot(`${D}-prepare-page.png`);

@@ -19776,3 +19776,28 @@ Every operation card is tabbed (owner 2026-12-03: "And dont other ops could use 
   phone-ok-lit-crop.png (af7efea70c7be9b673f264fbfc094568), desktop-*.png; lit captures frozen at the pulse's peak (50 %).
 ## TURN 1118
 Three follow-ups from 1107/1111/1112. (1) ONE tab-bar arrow-key handler: new apps/shaper/src/tab-keys.js `bindTabKeys({bar, ids, current, select, button})`; the operation card (cycles only OFFERED tabs) and the My bits catalogue type tabs both call it, their two inline copies removed. No packages/ui helper fit (document-tabs/style-panel/file-dialog keys are their own widgets, some with Home/End); packages/ui untouched. No Home/End added. (2) param-hints.js tabGeometry now also says how the part is held in place (tabs or a thin skin). (3) packages/core/cutter-profile.js:3 comment only: the V-bit angle comes from the operation's bit (My bits), no VBIT_PRESETS. Tests: keyboard checks added to all-tabs-1107-node (every card with a bar: wrap both ways, hidden tab skipped, focus) and locked-bits-1112-node (catalogue tabs); both pass with the old inline code and with the helper.
+
+## TURN 1120 (task 1120, Claude Opus subagent, branch agents/doc-unit-1120): a design carries its unit; the header's unit toggle; no cm design unit
+- **Owner (2026-12-05)**: "the saved project opened on another computer dont use the project units"; "this project had a dimension of something like 16 x 36 inches".
+- **Point 10 (the "shrink") closed as drawn while the unit was mm**: the owner's log (advisor) holds the geometry already at 36.5 x 16.875 world mm (d3 = `d1`). Checked
+  on the real SketchStudio in Node (`.evidence/1120/typed-paths-check.mjs`, those input paths unchanged since 2026-12-01: `git diff --stat b209a1c1 HEAD` on them = only
+  settings-manager's SHAPER_FUSION_PART_DETAIL_MM): with DOC_UNIT in, the Rect W x H box (36.5 / 16.875), a typed formula (d1), the dimension edit box (20) and the
+  Dimension tool (10) store 927.1 / 428.625 / 508 / 254 mm; with mm exactly the owner's numbers. Every stored formula carries its units (O19). An inch design
+  opened in an mm profile keeps every joint. Labels show no unit, so "36.5" read the same in mm; a synced DOC_UNIT "in" later showed it as 1.437 in. No rescale built.
+- **The fix (BUG-909)**: #core/document.js `unit` in the envelope (`documentUnit`; DOCUMENT_VERSION stays 3: an older build ignores it); #core/settings-manager.js
+  holds THE OPEN DESIGN'S UNIT (get('DOC_UNIT') / docUnit()), the DOC_UNIT setting = the unit NEW designs start in (`newDesignUnit()`, synced); set() changes both,
+  `showDesignUnit` only the shown one, applySynced only the setting; #ui/document-buffer-core.js `readDocument` = the ONE read of every load and the one place
+  that shows its unit (the document's; an Untitled: newDesignUnit; a pre-1120 document: the unit shown now, written at its next save); the autosave writes it.
+- **Point 11**: #ui/unit-toggle.js (UNIT_LABELS declared there, `chooseDocUnit` = THE setter, Settings > Units calls it too), declared by SketchStudio and
+  Shaper (`unitToggle` on mountAppChrome / mountAppShell; not the Fusion palette, not Pen Plotter / Trace: each has its own paper / trace unit control). mm | in.
+  Phone: the header bar is hidden there; the top row is the tab strip, and two 44 px segments do not fit (mock: strip 411 px in 374 / 390): asked the advisor.
+- **Point 12** (owner "yes no cm"): UNITS = ['mm', 'in']; units.js `designUnitOf` (cm reads as mm) used by the settings read and documentUnit; removed: style-panel
+  grid rows' 'cm' showWhen, templates STEP.cm + spur gear docStep.cm, number-stepper stepIn's cm branch, Fusion map cm/m -> cm (now mm), UNIT_LABELS.cm.
+  Typing "5 cm" unchanged (UNIT_TABLE). **Point 13 (m / ft) NOT built**: an existing parameter or dimension named m / ft (any case) would stop working (`.evidence/1120/m-ft-probe.out.txt`).
+- **Tests**: NEW tests/doc-unit-1120-node.test.js (7 checks; fail-first `.evidence/1120/node-test-before-fix.txt`: 6 FAIL), tests/doc-unit-1120-{desktop,phone}-{studio,shaper}-live.test.js,
+  tests/unit-toggle-1120-desktop-live.test.js. CHANGED (behaviour moved): settings-drive-773 node + live (a synced unit = new designs only), fusion-polish-665 node
+  (cm/m -> mm) + live (the design keeps its Fusion-session unit), shared-header / phone-header / export-header-880 live (the toggle), template-units-722-node,
+  inch-fractions-728-node, number-stepper-730-node, live-units-769-node, online-pocket-live helper (no cm).
+- **Evidence** (.evidence/1120/, local): phone-sketchstudio-reopened-before.png (60a1cae4a01c7a23855539758615c2a0: 927.1 / 428.625 mm) vs -after.png
+  (357a30d3b8817328ebc7c59f35cb3891: 36.5 / 16.875 in); phone-shaper-reopened-before/after (6aaa46910344d968bc549d5d37338891 / 2cbdd859a2ca304f05d0cc81efb00a8b);
+  toggle-desktop-{sketchstudio,shaper}-{mm,in}.png; toggle-phone-*-mock-overflow.png.

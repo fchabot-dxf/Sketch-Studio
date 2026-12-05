@@ -24,6 +24,7 @@ export function mountAppChrome({
   store,
   account,
   host = 'web', // TASK 738: where the app runs, for the analytics: 'web', or 'fusion' (Shaper's Fusion 360 palette)
+  unitToggle = false, // TASK 1120: the header's unit toggle (#ui/app-shell.js)
 } = {}) {
   startFeedback({ appId }); // TASK 830: counts the exports (the declared export features) for the one automatic ask
   // TASK 773: the settings sync (once per page; it reads Drive in the background only while signed in). Only where the app has the projects layer and so the
@@ -31,7 +32,7 @@ export function mountAppChrome({
   if (projects) startSettingsSync({ store: store || getProjectStore(), account: account || getGoogleAccount() });
 
   return mountAppShell({
-    appId, container, stages, activeStage, onStageChange, host,
+    appId, container, stages, activeStage, onStageChange, host, unitToggle,
     mountSidebar: ({ activeStage: initial, onStageChange: selectStage }) => mountProjectSidebar({
       appId,
       getBuffer,

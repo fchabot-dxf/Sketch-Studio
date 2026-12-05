@@ -46,6 +46,7 @@ export const CHROME_HINTS = Object.freeze({
   parameters: 'Open the Parameters table to name variables and write dimension formulas.',
   recenter: 'Fit and centre all visible sketch geometry inside the canvas.',
   settings: 'Customize line weights, snap sensitivity, grid spacing, units, precision, and shortcuts.',
+  units: 'The unit of this design: lengths are shown and typed in it.', // TASK 1120: the header's unit toggle (#ui/unit-toggle.js)
 });
 
 /** Settings panel hints keyed by SettingsManager key (rendered inside style-panel.js). */

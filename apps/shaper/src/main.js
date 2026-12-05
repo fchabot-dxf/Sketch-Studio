@@ -116,6 +116,7 @@ startShaperApp({
     ...decl,
     importFile: (text, name) => shaperImporter.importFile(text, name),
     projects: !fusionMode, // TASK 663: single Fusion-mode switch for Projects/file/Drive sidebar + doc tabs; remove or set true to restore
+    unitToggle: !fusionMode, // TASK 1120: the open design's unit in the header (in Fusion the Fusion document's unit leads)
   })),
   menu: (app) => [
     // TASK 790: Shaper only, not in the Fusion palette (its design comes from Fusion); the design takes an opened file's name, as a Fusion selection's (TASK 767).

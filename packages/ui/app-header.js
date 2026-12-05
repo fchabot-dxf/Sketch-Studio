@@ -6,6 +6,7 @@
 // its label; below STAGE_ACTION_ICON_QUERY the icon alone, the label its accessible name). Where the header hides, the drawer lists them under the stage buttons.
 
 import { SHORT_VIEWPORT_QUERY } from './short-viewport.js';
+import { createUnitToggle } from './unit-toggle.js'; // TASK 1120: the open design's unit, when the host declares it
 
 /** Where the header bar is hidden (a phone, a phone in landscape), declared once. TASK 880: the drawer (app-sidebar.js) shows a stage's actions there. */
 export const HEADER_HIDDEN_QUERY = `(max-width: 640px), ${SHORT_VIEWPORT_QUERY}`;
@@ -72,6 +73,9 @@ function injectStyles() {
 /* TASK 880: the shown stage's declared actions, at the right end */
 .sk-header-actions { display: flex; align-items: center; gap: 6px; margin-left: auto; }
 .sk-header-stage-actions { display: flex; align-items: center; gap: 6px; }
+/* TASK 1120: the unit toggle (#ui/unit-toggle.js), at the right end, after the stage's actions */
+.sk-header > .sk-unit-toggle { margin-left: auto; }
+.sk-header > .sk-header-actions + .sk-unit-toggle { margin-left: 0; }
 .sk-header-stage-actions[hidden] { display: none; }
 .sk-header-stage-action {
   display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; box-sizing: border-box;
@@ -98,9 +102,10 @@ function injectStyles() {
 }
 
 /**
- * Build the shared header element: leading ☰ button + stage buttons.
+ * Build the shared header element: leading ☰ button + stage buttons. TASK 1120: `unitToggle` (a host that shows lengths declares it) adds the open design's unit
+ * toggle (#ui/unit-toggle.js) at the right end.
  */
-export function createAppHeader({ tabs = [], onTabChange = null, activeTab = null, leading = null } = {}) {
+export function createAppHeader({ tabs = [], onTabChange = null, activeTab = null, leading = null, unitToggle = false } = {}) {
   injectStyles();
   const el = document.createElement('header');
   el.className = 'sk-header';
@@ -137,6 +142,8 @@ export function createAppHeader({ tabs = [], onTabChange = null, activeTab = nul
     }
   }
   if (actionGroups.size) el.appendChild(actionsEl);
+  const units = unitToggle ? createUnitToggle() : null;
+  if (units) el.appendChild(units.el);
 
   function setActiveTab(id) {
     current = id;
@@ -155,6 +162,6 @@ export function createAppHeader({ tabs = [], onTabChange = null, activeTab = nul
       }
       return el;
     },
-    destroy: () => { try { el.remove(); } catch (_) {} },
+    destroy: () => { if (units) units.destroy(); try { el.remove(); } catch (_) {} },
   };
 }

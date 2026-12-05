@@ -179,6 +179,7 @@ function initApp(){
     onStageChange: showView,
     getBuffer: () => docBuffer,
     importFile: importer.importFile,
+    unitToggle: true, // TASK 1120: the open design's unit in the header
     hostActions: [
       { id: 'export', label: 'Export…', icon: SIDEBAR_ICONS.download, onClick: () => route('export') },
       { id: 'download-svg', label: 'Download SVG', icon: SIDEBAR_ICONS.download, onClick: () => sidebarExport('svg') },

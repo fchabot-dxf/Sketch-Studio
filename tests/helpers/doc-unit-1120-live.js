@@ -15,15 +15,15 @@ import { touchGestures } from './touch-gestures.js';
 import { pressRibbonTool } from './ribbon-tool.js';
 
 const EVID = path.join(REPO_ROOT, '.evidence', '1120');
-const labelsOf = (k, canvas) => k.evalJs(`[...document.querySelectorAll('#${canvas} .dim-label text')].map((t) => t.textContent)`);
-const unitShown = (k) => k.evalJs(`import('/packages/core/settings-manager.js').then((m) => m.docUnit())`);
+export const labelsOf = (k, canvas) => k.evalJs(`[...document.querySelectorAll('#${canvas} .dim-label text')].map((t) => t.textContent)`);
+export const unitShown = (k) => k.evalJs(`import('/packages/core/settings-manager.js').then((m) => m.docUnit())`);
 
 /** a tap (phone, a finger: touch-gestures.js) or a click (desktop) at a page point */
 async function press(k, finger, p) { if (finger) { await finger.tap(p, 40); await sleep(250); } else await k.click(p.x, p.y); }
-async function pressSel(k, finger, sel) { const c = await k.center(sel); assert.ok(c, sel + ' is shown'); await press(k, finger, c); }
+export async function pressSel(k, finger, sel) { const c = await k.center(sel); assert.ok(c, sel + ' is shown'); await press(k, finger, c); }
 
 /** a rectangle with the Rectangle tool, its W x H typed into the creation box (a formula may be typed); at = fractions of the canvas */
-async function typedRect(k, finger, canvas, at, w, h) {
+export async function typedRect(k, finger, canvas, at, w, h) {
   await pressRibbonTool(k.evalJs, (p) => press(k, finger, p), 'tool-rect'); await sleep(150);
   // a finger on the Rect button opens its kinds: the user picks 2-Point (Corner)
   if (await k.evalJs(`!!document.querySelector('.sk-ribbon-menu.show .sk-ribbon-menu-item')`)) await pressSel(k, finger, '.sk-ribbon-menu.show .sk-ribbon-menu-item');
@@ -42,7 +42,7 @@ async function typedRect(k, finger, canvas, at, w, h) {
 }
 
 /** Save as > Local under `name`: the downloaded file's text */
-async function saveAsFile(k, finger, name, n) {
+export async function saveAsFile(k, finger, name, n) {
   await k.menu('save-as');
   await k.waitFor(`!!document.querySelector('.sk-fd[data-file-dialog="save"]')`, 'the Save as dialog');
   await sleep(200);

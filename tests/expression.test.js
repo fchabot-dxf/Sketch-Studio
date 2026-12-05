@@ -253,7 +253,7 @@ for (const [name, kind, want] of NAMES) {
   assert(UNIT_TABLE.deg.kind === 'angle' && UNIT_TABLE.deg.f === 1 && UNIT_TABLE.rad.f === 180 / Math.PI, 'angle factors (base degrees)');
   assert(unitInfo('"').name === 'in' && unitInfo('IN').f === 25.4 && unitInfo('RAD').kind === 'angle' && unitInfo('furlong') === null && unitInfo(5) === null, 'unitInfo');
   assert(basePer('in') === 25.4 && basePer('cm') === 10 && basePer('mm') === 1 && basePer('zz') === 1, 'basePer reads the table');
-  assert(UNITS.join() === 'mm,cm,in', 'the document-unit list is unchanged (angle units are not document units)');
+  assert(UNITS.join() === 'mm,in', 'the document-unit list: mm | in (TASK 1120: cm, m, ft are typed units only; angle units are not document units)');
   rows += 5;
 }
 

@@ -31,7 +31,7 @@ export const ACCEPTED_ARG_SEPARATORS = [';', ','];   // O8  both accepted in a c
 export const STORED_ARG_SEPARATOR = ';';             // O8  ...and ';' is what the printer writes
 export const ALWAYS_STORE_UNITS = true;              // O19 canonicalize() writes the promoted units into the text ("width + 1 mm")
 export const FRACTION_UNIT_IS_ONE_NUMBER = true;     // O20 "1/2 in" = 0.5 in (false: 1 / (2 in), a unit error)
-// O18 (the units accepted: mm cm in " deg ° rad) is the UNIT_TABLE in units.js.
+// O18 (the units accepted: mm cm m in ft " deg ° rad) is the UNIT_TABLE in units.js.
 export const MAX_NAME_LENGTH = 64;
 export const MAX_INPUT_LENGTH = 2000;                // keeps AST depth (and so recursion) bounded for any typed input
 const MAX_NEST = 200;                                // nesting of "(" and prefix signs
@@ -219,7 +219,9 @@ function makeParser(toks, firstTok, allowAssign = true) {
       p++;
       return { t: 'num', value: t.value, start: t.start, end: t.end };
     }
-    if (t.type === 'ident') {
+    // TASK 1120 (point 13): a unit WORD where a value is expected is a NAME (a unit is only ever written right after a value: parsePostfix), so a document
+    // whose parameter or dimension is named like a unit added later (m, ft) keeps reading it. A new name like a unit is refused (validateName).
+    if (t.type === 'ident' || (t.type === 'unit' && isLetter(t.text[0]))) {
       const f = fold(t.text);
       if (isOp(peek(1), '(')) {
         const key = funcKey(f);
@@ -424,6 +426,8 @@ function walk(n, env) {
       const k = foldedConstant(n.name);
       if (k !== undefined) return { v: k, L: 0, A: 0, bare: true, node: n };
       const r = env.lookup ? env.lookup(n.name) : undefined;
+      // TASK 1120: a unit word read as a name (parsePrimary) that names nothing is a unit written without its number, as before
+      if (r == null && unitInfo(n.name)) throw new Bail(fail('SYNTAX', `'${n.name}' is a unit: write it after a number (2 ${n.name})`, at));
       if (r == null) throw new Bail(fail('UNKNOWN_NAME', `unknown parameter '${n.name}' (type ${n.name} = 30 to create it)`, at, { names: [n.name] }));
       if (typeof r === 'number') return finite({ v: r, L: 0, A: 0, bare: false, node: n }, at);
       if (r.ok === false) throw new Bail(fail(r.code || 'UNKNOWN_NAME', r.message || `'${n.name}' cannot be used here`, at, { names: [n.name] }));

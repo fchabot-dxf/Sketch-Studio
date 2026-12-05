@@ -58,6 +58,12 @@ export function withoutDragTarget(record) {
  * DOCUMENT_VERSION is unchanged: an older build reads geometry and hosts only, so it opens such a file and ignores the field.
  */
 export const documentUnit = (doc) => (doc ? designUnitOf(doc.unit) : null);
+/** TASK 1120: whether a stored document holds any drawing (a shape, a point other than the origin, a constraint, a user parameter). */
+export function hasGeometry(doc) {
+  const g = (doc && doc.geometry) || {};
+  return !!((g.shapes || []).length || (g.constraints || []).length || (g.parameters || []).length
+    || (g.joints || []).some((e) => (Array.isArray(e) ? e[0] : e && e.id) !== ORIGIN_JOINT_ID));
+}
 
 /**
  * serializeDocument(state, { hosts, unit }) → a plain, JSON-safe object.

@@ -43,7 +43,7 @@
 //
 // This module is UI-layer (DOM/IndexedDB), not #core — #core stays pure/testable.
 
-import { serializeDocument, deserializeDocument, validateDocument } from '#core/document.js';
+import { serializeDocument, deserializeDocument, validateDocument, hasGeometry } from '#core/document.js';
 import { emptyDocument } from '#ui/project-store-core.js';
 import { browserFileSeam, serializeProjectFile, parseProjectFile, projectFileName, designNameOfFile } from '#ui/project-file.js';
 import { homeOf } from '#ui/document-home.js'; // TASK 759: where a tab's design lives (Drive, a file on this device, or nowhere yet)
@@ -324,7 +324,9 @@ export function createDocumentBuffer({ state, app, hostName, getHostData, sessio
   /** TASK 684: the WHOLE document, the other apps' sidecars included: what the shared buffer keeps (an Untitled lives only there) and what an
    *  Untitled's first named save stores, so no app's sidecar is lost on the way Studio -> Shaper -> Pen Plotter -> Trace. */
   function fullDoc() { const d = currentDoc(); d.hosts = { ...foreign, ...d.hosts }; return d; }
-  const fullSigNow = () => docChangeSig(fullDoc());
+  // TASK 1120: THE content signature (an Untitled's or a file's baseline, the content test). The unit of a document with no drawing is not content: changing
+  // the unit of an empty Untitled asks nothing when it closes (the unit still becomes the one new designs start in); with a drawing it is a change.
+  const fullSigNow = () => { const d = fullDoc(); if (!hasGeometry(d)) delete d.unit; return docChangeSig(d); };
   const splitHosts = (hosts) => { const o = { ...(hosts || {}) }; if (hostName) delete o[hostName]; return o; };
   /** A tab's sessions with THIS app's slot set to `mine` (undefined = none). */
   const withOwn = (sessions, mine) => { const o = { ...(sessions || {}) }; if (mine === undefined) delete o[app]; else o[app] = mine; return o; };

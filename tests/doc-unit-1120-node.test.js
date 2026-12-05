@@ -189,6 +189,28 @@ await run('3d the Units control changes the open design (autosaved) and the unit
   } finally { await quiet(() => app.close()); }
 });
 
+await run('3e advisor ruling: the unit of an EMPTY Untitled is not a change (no Save prompt); with a drawing it is', async () => {
+  SettingsManager.set('DOC_UNIT', 'mm', { persist: 'none' });
+  const profile = await createProfile(); // no named design: the page shows an empty Untitled
+  const app = await quiet(() => open({ host: 'sketchstudio', profile }));
+  try {
+    assert.equal(app.buffer.needsSavePrompt(), null, 'a fresh empty Untitled asks nothing');
+    SettingsManager.set('DOC_UNIT', 'in', { persist: 'local' }); // the Units control / the header toggle
+    assert.deepEqual([docUnit(), newDesignUnit()], ['in', 'in'], 'the empty Untitled shows in, and new designs start in it');
+    assert.equal(app.buffer.needsSavePrompt(), null, 'its unit change is not content: closing it asks nothing');
+    frameView(app, 500, -300, 2000);
+    typedRect(app, { x: 100, y: -100 }, '2', '1');
+    assert.equal(app.buffer.needsSavePrompt(), 'unsaved', 'a drawing is content');
+    // a design with a drawing: its unit change IS a change (a file home: clean after opening, dirty after the unit change)
+    const text = serializeProjectFile({ app: 'sketchstudio', name: 'Inch part', document: inchDoc });
+    const seam = fileSeam('Inch part.sketch.json', text, []);
+    await quiet(() => app.buffer.openFileTab(seam));
+    assert.equal(app.buffer.needsSavePrompt(), null, 'the opened file is clean');
+    SettingsManager.set('DOC_UNIT', 'mm', { persist: 'local' });
+    assert.equal(app.buffer.needsSavePrompt(), 'unsaved', 'its unit change is a change (its tab asks Save / Don\'t save)');
+  } finally { await quiet(() => app.close()); }
+});
+
 SettingsManager.set('DOC_UNIT', 'mm', { persist: 'none' });
 if (failures.length) { console.error(`doc-unit-1120: ${failures.length} failed\n` + failures.join('\n')); process.exitCode = 1; }
 else console.log('doc-unit-1120: all passed');

@@ -125,7 +125,7 @@ await (async () => {
           assert(m.ribbon[1] >= m.strip[4], tag + 'the ribbon is under the tab strip');
           if (mouse) { assert.strictEqual(m.canvas[2], b.canvasW, tag + 'canvas width unchanged'); assert.strictEqual(m.canvas[4], b.canvasBottom, tag + 'canvas bottom meets footer'); }
         } else {
-          const row = mouse ? 33 : 31;
+          const row = mouse ? 33 : 45; // TASK 1142: the finger row is 45 px (was 31)
           if (mouse) assert.deepStrictEqual([m.header[1], m.header[3]], b.header, tag + 'header is 44 px');
           else assert.strictEqual(m.header, null, tag + 'no header bar on phone');
           assert.deepStrictEqual([m.strip[1], m.strip[3]], [mouse ? m.header[4] : 0, row], tag + 'the tab strip is at top on phone / under header on desktop, ' + row + ' px tall');

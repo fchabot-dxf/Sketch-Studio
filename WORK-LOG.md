@@ -19957,3 +19957,11 @@ the stl not the actual thing and an OK button confirms?" -> yes). Branch `agents
 - **Not changed, for the advisor**: number-stepper.js `preview` (TASK 1108) has no caller left (the Mesh card was its only one); its test in stl-scale-1108-node section 3
   ("a stepper WITHOUT preview") still runs. The autosave snapshot after a re-slice (~0.6-3 s at 6x in later tasks: docChangeSig over the whole document) is the next
   main-thread cost.
+
+## TURN 1127
+Task 1127 (owner 2026-12-06: "I'd also want back the app switcher above stages, sketch studio etc"): the shared drawer (packages/ui/app-sidebar.js) has an APP ROW as its first section in every host, phone and desktop: the registry's four apps (icon over name, 44 px+ cells, four fit 390 px), the current one aria-current and a span (the stage tabs' active look), the others plain links (same tab). It REVERSES task 696's no-links ruling, by the owner's word.
+- Addresses declared once: `host` per app in packages/ui/app-registry.js (the Pages hosts, formerly build-site.cjs SITE_HOST, which now reads them from the registry); `appHref(id, pathname)` gives the link from the page's own address: a page under /apps/<x>/ (the repo served as is: local dev, the test server) links /apps/<id>/, a site's root page links https://<host>/ (one rule, the document's own location; no environment switch).
+- Fusion: the website's ?host=fusion drawer (mountProjectSidebar host 'fusion', as About) and the Fusion panel's plain drawer (mountPlainSidebar) pass `appSwitch: false`: no row.
+- The drawer's Tab trap now includes links (`a[href]`), so the app links are reachable by keyboard (the status line's "Open in Drive" and a message link join the trap too).
+- Tests: tests/app-switch-1127-node.test.js (registry, appHref, SITE_HOST, the row per host in happy-dom, none in Fusion), tests/app-switch-1127-live.test.js (4 hosts x desktop 1280x800 + phone 390x844, resetBufferLive, 44 px, scrollWidth == clientWidth, a real click / tap navigates on the test server); the 696 "no other-app links" asserts of tests/app-sidebar.test.js now assert the row. Evidence: .evidence/1127/*.png.
+- Open design on a switch: nothing carries over between websites (each site keeps its own designs); on the local server the four share one tab list (task 684). No carry-over built.

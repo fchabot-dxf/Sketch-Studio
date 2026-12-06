@@ -35,7 +35,7 @@ function injectStyles() {
 .sk-unit-toggle button[aria-pressed="true"] { background: var(--sk-selection, #3B82F6); color: #fff; opacity: 1; }
 .sk-unit-toggle button:focus-visible { outline: 2px solid var(--sk-selection, #3B82F6); outline-offset: 1px; }
 /* TASK 1120b: the phone rendering, one button in the tab strip row (its "+" button's size: 44 px wide, the row's height) */
-.sk-unit-cycle { display: none; flex: 0 0 44px; width: 44px; height: calc(var(--sk-doctabs-h, 30px) - 6px); margin-top: 3px; padding: 0; border: 0; border-radius: 999px;
+.sk-unit-cycle { display: none; flex: 0 0 44px; width: 44px; height: calc(var(--sk-doctabs-h, 30px) - 2 * var(--sk-doctab-btn-inset, 3px)); margin-top: var(--sk-doctab-btn-inset, 3px); padding: 0; border: 0; border-radius: 999px;
   background: var(--sk-selection, #3B82F6); color: #fff; cursor: pointer; font: 700 13px/1 system-ui, -apple-system, 'Segoe UI', sans-serif; }
 .sk-unit-cycle:focus-visible { outline: 2px solid var(--sk-selection, #3B82F6); outline-offset: 2px; }
 @media ${HEADER_HIDDEN_QUERY} { .sk-unit-cycle { display: inline-flex; align-items: center; justify-content: center; } }

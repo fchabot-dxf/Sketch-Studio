@@ -7,9 +7,9 @@
 // Declared, not hand-placed: mountProjectSidebar (sidebar-projects.js) opts in with `documentTabs: true` and inserts the strip immediately AFTER the host's
 // <header> (the element that holds the sidebar's button) once that button is in the page.
 // Size (TASK 602 / 608 / 681), declared once as the --sk-doctab* tokens below (TASK 681: clearly visible tabs, see the CSS comment; the sizes below are the 602 / 608 ones, now
-// 32 px tabs / 33 px row / 13 px text with a mouse and 30 px tabs / 31 px row / 13 px text under a finger):
+// 32 px tabs / 33 px row / 13 px text with a mouse and 44 px tabs / 45 px row / 13 px text under a finger, TASK 1142; TASK 608 had 30 / 31):
 //   a mouse (fine pointer): was a 26 px row (25 px tabs + the 1 px line under them), 11 px text, an 18 px close x;
-//   a finger (coarse pointer, portrait or landscape): a 31 px row (30 px tabs + its line; owner ruling TASK 608, relaxing the 44 px rule of TASK 562 for this strip): every tab,
+//   a finger (coarse pointer, portrait or landscape): a 45 px row (44 px tabs + its line; TASK 1142 restores the 44 px touch size that TASK 608 had relaxed to 30): every tab,
 //   close x and "+" fills the whole row height and is 44 px wide (close x and "+" >= 24 x 24 px: WCAG 2.2 target size); no enlarged hit areas reaching over the
 //   header or the ribbon; kept visually light (11 px text, a 6 px dot, a thin x on a transparent button).
 // Tabs share the row like browser tabs: each is up to --sk-doctab-max wide (1 or 2 tabs show their whole name), they shrink evenly as more open, and
@@ -50,18 +50,18 @@ function injectStyles() {
    line runs under the inactive tabs only (the active tab paints over it). An INACTIVE tab is flat (no box), its title dimmer (the text colour at 78 %: >= 4.5:1 in
    every host), a subtle hover; a thin separator between two inactive tabs, hidden next to the active or a hovered tab. The not-saved / saving / failed dot sits
    where the close x is; hovering the tab shows the x instead; with no hover (touch) the active tab shows its x, the others their dot. The "+" is a flat round
-   icon button after the last tab. Sizes: a mouse 32 px tabs (a 33 px row = tabs + the 1 px line under the strip), a finger keeps TASK 608's thin 30 px tabs
-   (31 px row; owner ruling: the phone canvas share), 13 px titles. */
+   icon button after the last tab. Sizes: a mouse 32 px tabs (a 33 px row = tabs + the 1 px line under the strip), a finger gets TASK 1142's 44 px tabs
+   (45 px row; the touch size, owner 2026-12-06 "a bit taller on phone"; TASK 608 had 30 px), 13 px titles. */
 :root { --sk-doctabs-row: 33px; } /* TASK 605: the strip's whole row height (the 32 px tabs + the 1 px line), for a host whose views are placed absolutely under the header (Shaper) */
-@media (pointer: coarse) { :root { --sk-doctabs-row: 31px; } }
-.sk-doctabs { --sk-doctabs-h: 32px; --sk-doctab-inset: 0px; --sk-doctabs-gap: 3px; --sk-doctab-max: 240px; --sk-doctab-min: 72px; --sk-doctab-x: 24px; --sk-doctab-new-w: 30px;
+@media (pointer: coarse) { :root { --sk-doctabs-row: 45px; } } /* TASK 1142: the finger's row = --sk-doctabs-h (44 px, the touch size) + the 1 px line */
+.sk-doctabs { --sk-doctabs-h: 32px; --sk-doctab-inset: 0px; --sk-doctabs-gap: 3px; --sk-doctab-max: 240px; --sk-doctab-min: 72px; --sk-doctab-x: 24px; --sk-doctab-new-w: 30px; --sk-doctab-btn-inset: 3px;
   --sk-doctabs-font: 13px; --sk-doctab-dot: 7px;
   --sk-doctab-strip: var(--sk-doctabs-bg, color-mix(in srgb, var(--sk-header-fg, #334155) 13%, var(--sk-header-bg, #ffffff)));
   --sk-doctab-dim: color-mix(in srgb, var(--sk-header-fg, #334155) 78%, var(--sk-doctab-strip));
   --sk-doctab-sep: color-mix(in srgb, var(--sk-header-fg, #334155) 35%, var(--sk-doctab-strip));
   --sk-doctab-fill: var(--sk-doctab-surface, var(--sk-ribbon-bg, #ffffff));
   --sk-doctab-acc: var(--sk-doctab-accent, var(--sk-selection, #3B82F6)); }
-@media (pointer: coarse) { .sk-doctabs { --sk-doctabs-h: 30px; --sk-doctabs-gap: 4px; --sk-doctab-min: 104px; --sk-doctab-x: 44px; --sk-doctab-new-w: 44px; } }
+@media (pointer: coarse) { .sk-doctabs { --sk-doctabs-h: 44px; --sk-doctab-btn-inset: 0px; --sk-doctabs-gap: 4px; --sk-doctab-min: 104px; --sk-doctab-x: 44px; --sk-doctab-new-w: 44px; } }
 .sk-doctabs { display: flex; align-items: flex-start; gap: var(--sk-doctabs-gap); padding: 0 8px; box-sizing: border-box; flex: 0 0 auto;
   height: calc(var(--sk-doctabs-h) + 1px);
   background: linear-gradient(to top, var(--sk-header-sep, #cbd5e1) 0 1px, transparent 1px), var(--sk-doctab-strip);
@@ -91,7 +91,7 @@ function injectStyles() {
 .sk-doctab.has-dot .sk-doctab-xg { display: none; }
 @media (hover: hover) { .sk-doctab.has-dot:hover .sk-doctab-xg { display: inline; } .sk-doctab.has-dot:hover .sk-doctab-dot { display: none; } }
 @media (hover: none) { .sk-doctab.active.has-dot .sk-doctab-xg { display: inline; } .sk-doctab.active.has-dot .sk-doctab-dot { display: none; } }
-.sk-doctab-new { flex: 0 0 var(--sk-doctab-new-w); width: var(--sk-doctab-new-w); height: calc(var(--sk-doctabs-h) - 6px); margin-top: 3px; font-size: 18px;
+.sk-doctab-new { flex: 0 0 var(--sk-doctab-new-w); width: var(--sk-doctab-new-w); height: calc(var(--sk-doctabs-h) - 2 * var(--sk-doctab-btn-inset)); margin-top: var(--sk-doctab-btn-inset); font-size: 18px;
   border-radius: 999px; color: var(--sk-doctab-dim); }
 .sk-doctab-x:hover { background: color-mix(in srgb, currentColor 18%, transparent); opacity: 1; }
 .sk-doctab-new:hover { background: color-mix(in srgb, var(--sk-header-fg, #334155) 14%, var(--sk-doctab-strip)); color: var(--sk-header-fg, #334155); }

@@ -82,6 +82,9 @@ export async function runHunt({ title, parts, extras = false }) {
   const st = app.state;
   const TICKED = { ticked: true };
   const cutsOf = (k) => { const e = resolveEntry(k, V2_PLAN.get(k)); return deriveCuts(e.target, effectiveCutRecord(e.rec), st); };
+  // TASK 1138: a relief Contour with its part's mesh is cut from the height map (#core/relief-contour.js); the same record WITHOUT the mesh (a part from no mesh: a Fusion
+  // part's levels) keeps the polygon engine, whose properties (d: the paths of before 1082) these parts still check
+  const cutsOfPolygon = (k) => { const e = resolveEntry(k, V2_PLAN.get(k)); const { reliefMesh, reliefPlace, depthStepMm, ...rec } = e.rec; return deriveCuts(e.target, effectiveCutRecord(rec), st); }; // eslint-disable-line no-unused-vars
   const levelOf = (c) => Number(c.terrace ? c.terrace.depth : c.rec.cutDepth);
   const near = (a, b, tol = 1e-6) => Math.abs(a - b) <= tol;
   const isStepMultiple = (d, step, D) => near(d, D) || near(d / step, Math.round(d / step), 1e-6);
@@ -171,7 +174,10 @@ export async function runHunt({ title, parts, extras = false }) {
       check(`${S}: a no cut past the surface (file)`, g.worst <= 0.02, `worst ${g.worst.toFixed(3)} mm over ${g.area.toFixed(2)} mm² ${g.at ? JSON.stringify(g.at) : ''}`);
       const cd = cc.map(levelOf);
       const cstep = adaptiveHeights(V2_PLAN.get(ck)) ? contourLeftover(V2_PLAN.get(ck)) : LEVELS.contourStepMm; // TASK 1124: a new Contour's Adaptive heights: a level every Leftover
-      check(`${S}: c depths`, cd.every((d) => isStepMultiple(d, cstep, D)) && near(Math.max(...cd), D), `${new Set(cd).size} levels every ${cstep} mm, deepest ${Math.max(...cd)} (part ${D})`);
+      // TASK 1138: every height on the FILE's depth grid (0.001 mm in a mm document: the depth written is the depth its line was made for), the deepest the part's depth to
+      // that grid (never deeper); its levels every Leftover, and the extra heights between them where the ground between two levels is wider than the stepover
+      const fstep = resolveEntry(ck, V2_PLAN.get(ck)).rec.depthStepMm, onLevel = cd.filter((d) => isStepMultiple(d, cstep, D)).length;
+      check(`${S}: c depths`, cd.every((d) => near(d / fstep, Math.round(d / fstep), 1e-6) && d <= D + 1e-9) && near(Math.max(...cd), D, fstep), `${new Set(cd).size} heights on the file's ${fstep} mm grid (${new Set(cd.filter((d) => isStepMultiple(d, cstep, D))).size} of them levels every ${cstep} mm: ${onLevel} of ${cd.length} passes), deepest ${Math.max(...cd)} (part ${D})`);
       const rl = roomless(cc);
       check(`${S}: bit room (every element)`, rl.length === 0, `${rl.length} of ${cc.length} elements leave the bit no room${rl.length ? ': ' + rl.slice(0, 3).map((x) => `@${levelOf(x)}`).join(' ') : ''}`);
       const ov = orderViolations(cc);
@@ -204,7 +210,7 @@ export async function runHunt({ title, parts, extras = false }) {
       // BRIDGE that joins the two loops keeps the bit off (beyond r of the material near the neck: wood left, never a cut; at most another r)
       {
         V2_PLAN.set(ck, { ...V2_PLAN.get(ck), cutterShape: 'endmill', smoothing: 0, adaptiveHeights: false }); // TASK 1124: the passes of before (its Step depth, no fill ring)
-        const r = 3.175 / 2, cuts = cutsOf(ck), byDepth = new Map();
+        const r = 3.175 / 2, cuts = cutsOfPolygon(ck), byDepth = new Map(); // TASK 1138: the polygon engine (the part's levels without its mesh)
         for (const c of cuts) { const d = levelOf(c); byDepth.set(d, [...(byDepth.get(d) || []), ...offsetPolygonRound(c.polygon.map((p) => [p.x, p.y]), (c.isHole ? -1 : 1) * r, 0.005)]); }
         let onOld = 0, left = 0, kept = 0, wrong = 0, byBridge = 0, extra = 0;
         for (const [d, { centres, material }] of todaysCentres(rrec.levels, D, r)) {
@@ -237,14 +243,17 @@ export async function runHunt({ title, parts, extras = false }) {
       const rd = cutsOf(rk).map(levelOf), cd = cutsOf(ck).map(levelOf);
       check('dome heights 3..10: e every level in the band', [...rd, ...cd].every((d) => d > 3 && d <= 9.5 + 1e-9) && near(Math.max(...rd), 9.5) && near(Math.max(...cd), 9.5), `Roughing ${[...new Set(rd)].join(', ')}; Contour ${Math.min(...cd)}..${Math.max(...cd)}`);
       check('dome heights 3..10: g labels number the file\'s levels', ...Object.values(labelsMatch(timelineOf().items)));
-      // (d) offset on a levels Contour / Roughing: written on every element; the Contour's centre path exactly r + offset off its loop
+      // (d) offset on a levels Contour / Roughing. TASK 1138: the Roughing writes it on every element; the relief Contour (its bit-centre lines, On line) writes 0 and
+      // takes it into its lines (more or less wood left): its line at a level lies the offset farther from (nearer to) the part than its line at offset 0
+      const lineAt = (d) => cutsOf(ck).filter((x) => near(levelOf(x), d) && x.polygon.length > 8).sort((a, b) => b.polygon.length - a.polygon.length)[0].polygon;
+      set({}, {});
+      const base = lineAt(10), rad = (poly) => poly.map((p) => Math.hypot(p.x - 20, p.y + 20));
       for (const off of [0.5, -0.3]) {
         set({ cutOffset: off }, { cutOffset: off });
-        const offs = [...new Set(shaperSvgOf(st, planEntries(TICKED)).split('\n').map((l) => (/shaper:cutOffset="([^"]+)"/.exec(l) || [])[1]).filter(Boolean))];
-        const c = cutsOf(ck).find((x) => near(levelOf(x), 10)), poly = c.polygon;
-        const dist = (p) => { let m = Infinity; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const a = poly[j], b = poly[i], vx = b.x - a.x, vy = b.y - a.y, L = vx * vx + vy * vy; let t = L ? ((p.x - a.x) * vx + (p.y - a.y) * vy) / L : 0; t = Math.max(0, Math.min(1, t)); m = Math.min(m, Math.hypot(p.x - a.x - t * vx, p.y - a.y - t * vy)); } return m; };
-        const ds = c.centers[0].points.map(dist), want = 3.175 / 2 + off;
-        check(`dome offset ${off}: d every element carries it, the Contour's centre r + offset off its loop`, offs.length === 1 && Math.abs(parseFloat(offs[0]) - off) < 1e-9 && Math.abs(Math.min(...ds) - want) < LEVELS.drawTolMm && Math.abs(Math.max(...ds) - want) < LEVELS.drawTolMm, `written ${offs.join(' ')}; centre ${Math.min(...ds).toFixed(3)}..${Math.max(...ds).toFixed(3)} mm off the loop (want ${want.toFixed(3)})`);
+        const lines = shaperSvgOf(st, planEntries(TICKED)).split('\n'), offOf = (l) => (/shaper:cutOffset="([^"]+)"/.exec(l) || [])[1];
+        const rough = [...new Set(lines.filter((l) => /cutType="pocket"/.test(l)).map(offOf))], cont = [...new Set(lines.filter((l) => /cutType="online"/.test(l)).map(offOf))];
+        const shift = Math.min(...rad(lineAt(10))) - Math.min(...rad(base)), shift2 = Math.max(...rad(lineAt(10))) - Math.max(...rad(base));
+        check(`dome offset ${off}: d the Roughing writes it, the Contour's lines move by it`, rough.length === 1 && Math.abs(parseFloat(rough[0]) - off) < 1e-9 && cont.length === 1 && cont[0] === '0mm' && Math.abs(shift - off) < LEVELS.drawTolMm && Math.abs(shift2 - off) < LEVELS.drawTolMm, `Roughing ${rough.join('/')}, Contour ${cont.join('/')}; its line at 10 mm ${shift.toFixed(3)} / ${shift2.toFixed(3)} mm farther out than at offset 0`);
       }
       // (e) Smoothing (the defaults, then off): no cut past the surface
       for (const sm of [undefined, 0]) {

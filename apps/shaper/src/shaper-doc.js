@@ -9,13 +9,13 @@
 
 import { reconcileCutPlan, reconcileStore, keepHolesFromOtherSketches, v2PlanEntries, isContourKey, partKeyOf, settingsPart, recordOf } from './cut-plan.js'; // TASK 761: the stored plan reconciled with the document's regions, here, once; TASK 774; TASK S1
 import { opKeyOf, settingsOf, migrationOrder } from './operations.js'; // TASK S1: the v2 records grouped into operations as the list showed them
-import { captureStore, applyStore, storeOps, membersOf, regionOf, removeRef, insertOp, setOpSettings, setOpsOn, CONTOUR_TYPE } from './operations-store.js'; // TASK S1: the operations + regions store; TASK S2: the Contours' own values (migrateContours)
+import { captureStore, applyStore, storeOps, membersOf, regionOf, removeRef, insertOp, setOpSettings, setOpsOn, CONTOUR_TYPE, storeVersion } from './operations-store.js'; // TASK S1: the operations + regions store; TASK S2: the Contours' own values (migrateContours)
 import { wallsOf, levelsBand } from '#core/stepped-cut.js'; // TASK S2: a Contour's walls in effect; the band a Roughing / Contour is cut down to
-import { getStock, setStock } from './stock.js'; // THE stock declaration (TASK 459): {thickness, width, height, margin}, base mm
-import { captureStl, applyStl, captureStlDoc, applyStlDoc } from './stl-source.js'; // TASK 790: the STL the design came from (or none)
-import { captureSelections, applySelections, getSelections, getClearToken } from './selection-list.js'; // TASK 795: the selection list
+import { getStock, setStock, stockRevision } from './stock.js'; // THE stock declaration (TASK 459): {thickness, width, height, margin}, base mm
+import { captureStl, applyStl, captureStlDoc, applyStlDoc, stlRevision } from './stl-source.js'; // TASK 790: the STL the design came from (or none)
+import { captureSelections, applySelections, getSelections, getClearToken, selectionsRevision } from './selection-list.js'; // TASK 795: the selection list
 import { forget as forgetPaths } from './op-paths.js'; // TASK S3: a document read is not out of date (op-paths.js OUT OF DATE)
-import { getHubTargets, setHubTargets } from './shaperhub-target.js'; // TASK 884: the files this design was last sent as on ShaperHub, per ticked-operation set (Keep ShaperHub up to date)
+import { getHubTargets, setHubTargets, hubTargetsRevision } from './shaperhub-target.js'; // TASK 884: the files this design was last sent as on ShaperHub, per ticked-operation set (Keep ShaperHub up to date)
 
 // TASK 774: 2 = written under the SAME-SKETCH hole rule of derived faces (commit 27c00a4); a document below 2 (or a sidecar without a version) was
 // saved under the old rule: applyShaperDoc keeps its cuts' holes from other sketches (cut-plan.js keepHolesFromOtherSketches).
@@ -43,6 +43,9 @@ export function applyPrepare(p) {
 
 /** The persisted Shaper document (what createDocumentBuffer's getHostData returns). TASK 790: `stl` only when the design came from an STL (TASK 841: the list of
  *  its STL sources, one per relief part: stl-source.js captureStlDoc). */
+/** TASK 1136: the Shaper document's REVISION: changes whenever captureShaperDoc() could return something else (each store it reads has its own change mark). The
+ *  document buffer reads the sidecar again only when it changed (#ui/document-buffer-core.js hostRevision). */
+export const shaperDocRevision = () => `${storeVersion()}.${stockRevision()}.${stlRevision()}.${selectionsRevision()}.${hubTargetsRevision()}`;
 export function captureShaperDoc() {
   const stl = captureStlDoc();
   const selections = getSelections(); // TASK 795: only when there are some (a design without selections writes the same bytes as before)

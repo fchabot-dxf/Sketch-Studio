@@ -5,7 +5,7 @@
 
 import { fitToDrawing } from '#ui/input-handlers/pan-zoom.js'; // TASK 494: frame a restored drawing
 import { SAME_TAB_REASONS } from '#ui/document-buffer-core.js'; // TASK 766: the same tab shown again keeps its view (TASK 881: the loop's own module, not the page-store wrapper)
-import { captureShaperDoc, applyShaperDoc, DOC_VERSION } from './shaper-doc.js';
+import { captureShaperDoc, shaperDocRevision, applyShaperDoc, DOC_VERSION } from './shaper-doc.js';
 import SettingsManager from '#core/settings-manager.js';
 
 /** The page's Design canvas (index.html <svg id="design-canvas">). */
@@ -45,7 +45,7 @@ export function shaperBufferOptions({ controller, canvas, session = null, refres
       const cutPlan = applyShaperDoc(hosts && hosts.shaper, controller.state);
       afterSidecar({ ...restore, cutPlan });
     },
-    hostName: 'shaper', getHostData: captureShaperDoc, hostVersion: DOC_VERSION, // TASK 812 (a sidecar of a higher version is opened, never written over: document-buffer.js); TASK 460: cut plan + stock persist across reloads (and cross-app saves keep them: TASK 458)
+    hostName: 'shaper', getHostData: captureShaperDoc, hostRevision: shaperDocRevision, hostVersion: DOC_VERSION, // TASK 1136: the sidecar's revision (it is read again only when that changed); TASK 812 (a sidecar of a higher version is opened, never written over: document-buffer.js); TASK 460: cut plan + stock persist across reloads (and cross-app saves keep them: TASK 458)
     session, // TASK 605: the tab's in-memory stage state (shaper-session.js); the save state is the tab dot (document-tabs.js) + the canvas's data-save-state
   };
 }

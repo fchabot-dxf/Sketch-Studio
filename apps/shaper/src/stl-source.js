@@ -60,7 +60,10 @@ export const getStlSource = () => { const s = (CURRENT && SOURCES.find((x) => x.
 const LISTENERS = new Set();
 /** Call fn() after every change of the sources or of the current one (the STL card: an import, a re-slice, undo / redo, a document opened, a relief selected). */
 export function onStlSourceChange(fn) { LISTENERS.add(fn); return () => LISTENERS.delete(fn); }
-const changed = () => { for (const fn of LISTENERS) fn(); };
+let revision = 0; // TASK 1136: bumped on every change of the sources (shaper-doc.js shaperDocRevision)
+/** TASK 1136: the sources' change mark. */
+export const stlRevision = () => revision;
+const changed = () => { revision++; for (const fn of LISTENERS) fn(); };
 /** Replace the whole list (sources whose mesh is not known are left out). */
 export function setStlSources(list) {
   SOURCES = (Array.isArray(list) ? list : []).map(sane).filter(Boolean);

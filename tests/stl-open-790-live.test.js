@@ -145,6 +145,7 @@ try {
   await clickEl('#prepare-panel .cut-cancel'); // (TASK S3: closed again, nothing changed: the re-slice below is its own step)
   await waitFor(`document.querySelector('#prepare-panel .cut-card').hidden`, '1: the card closed');
   await clickEl('.stl-ups .cut-preset[data-value="-Z"]');
+  await clickEl('#prepare-panel .stl-card .stl-ok'); // TASK 1126: a change of the Mesh card is applied by its OK
   await waitFor(`/^Replaced with block\\.stl: a relief/.test(document.getElementById('prepare-notice').textContent)`, '1: -Z re-sliced');
   assert.deepStrictEqual([await plan(), (await card()).up], [['roughing@19'], '−Z'], '1: upside down: the relief, -Z (BUG-720: its Roughing kept)');
   await clickEl('#btn-undo');
@@ -212,6 +213,7 @@ try {
   assert.ok(fits, 'phone: the card is on the screen');
   await shot('5-phone-card.png', '#prepare-panel .stl-card');
   await clickEl('.stl-ups .cut-preset[data-value="+Y"]');
+  await clickEl('#prepare-panel .stl-card .stl-ok'); // TASK 1126: a change of the Mesh card is applied by its OK
   await waitFor(`/^Replaced with block\\.stl/.test(document.getElementById('prepare-notice').textContent)`, 'phone: +Y re-sliced');
   assert.strictEqual((await card()).size, '120 × 19 × 80 mm', 'phone: +Y up: the part stands on its side');
 

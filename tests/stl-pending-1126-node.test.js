@@ -13,6 +13,7 @@
 //     back to the part's own size is no change (nothing pending).
 //  4. the card's other changes are pending too: Units (the outline x 25.4), Up (the footprint BOX of the turned part: 120 x 19), the Z position (the outline as it is),
 //     several of them, then ONE OK = one slice with all of them (the slice reslice() makes from the same settings).
+//  5. the slicer (#core/stl-slice.js): a slice that changes only the Z position reads the mesh's last relief again: the payload a fresh slice gives, byte for byte.
 import assert from 'node:assert';
 import { createHash } from 'node:crypto';
 import { sliceStl, scaleForSize } from '#core/stl-slice.js';
@@ -179,6 +180,22 @@ let afterOk = null;
     const s = sliceStl(block, { name: 'block.stl', scale: afterOk.scale });
     eq(levels().length, s.payload.regions[0].levels.length, '2: the slicer\'s own output at that scale: its levels');
   } finally { await app.close(); }
+}
+
+// ── 5. the slicer reads its last relief of a mesh again when only the Z position changed (#core/stl-slice.js reliefOf): the same payload, byte for byte, as a
+//    slice of a fresh copy of the mesh (nothing kept for it) ──
+{
+  const base = M.lofted({ outer: [{ z: 19, pts: M.rect(0, 0, 120, 80) }, { z: 0, pts: M.rect(0, 0, 120, 80) }], cavities: [{ rings: [{ z: 19, pts: M.rect(20, 20, 60, 50) }, { z: 11, pts: M.rect(20, 20, 60, 50) }] }] });
+  for (const mesh of [block, base]) {
+    const k = { x: 0.75, y: 0.75, z: 1.5 };
+    sliceStl(mesh, { name: 'p.stl', up: '-Z', scale: k }); // the relief at -Z, that scale: kept
+    for (const zMm of [-2, 0, 3.5]) {
+      const again = sliceStl(mesh, { name: 'p.stl', up: '-Z', scale: k, zMm }), made = sliceStl(new Float32Array(mesh), { name: 'p.stl', up: '-Z', scale: k, zMm });
+      eq(JSON.stringify(again.payload), JSON.stringify(made.payload), `5: Z ${zMm}: the kept relief gives the payload a fresh slice gives, byte for byte`);
+    }
+    eq(sliceStl(mesh, { name: 'p.stl', up: '-Z', scale: k, zMm: 100 }).ok, false, '5: raised by its whole height: refused, as before');
+    eq(JSON.stringify(sliceStl(mesh, { name: 'p.stl', up: '+X', scale: k }).payload), JSON.stringify(sliceStl(new Float32Array(mesh), { name: 'p.stl', up: '+X', scale: k }).payload), '5: another Up side: a new relief (the payload a fresh slice gives)');
+  }
 }
 
 console.log(`stl-pending-1126-node: ok (${checks} checks)`);

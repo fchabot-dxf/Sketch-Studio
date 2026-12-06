@@ -10,8 +10,8 @@
 //     proportion, the part's levels follow, its Roughing is kept (BUG-720's path), ONE undo step; Undo restores the size; unlinked, the Height alone; Units
 //     and Up keep the factors; save + reopen keeps the size (the document entry says `scale` only when it is not 1, 1, 1: a part never resized is stored as
 //     before, its keys unchanged; a document entry without one reads as 1, 1, 1).
-//  3. the size fields' stepper (number-stepper.js `preview`, opt-in): a press-and-hold shows each step and re-slices ONCE on release (a re-slice takes seconds on
-//     a big part); a pointercancel re-slices nothing and shows the size again; a stepper WITHOUT preview (every other caller) still commits each step of a hold.
+//  3. the size fields' stepper: TASK 1126, each step (a hold's too) is a PENDING change of the card, nothing re-sliced, the release adds nothing; the card's OK re-slices
+//     ONCE at the value shown; a stepper WITHOUT preview (every caller now) commits each step of a hold. (Each card change above is followed by the card's OK.)
 //     On a fake clock (node:test mock.timers), as number-stepper-730-node.
 import assert from 'node:assert';
 import { createHash } from 'node:crypto';

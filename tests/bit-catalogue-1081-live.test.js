@@ -91,7 +91,8 @@ try {
   const onScreen = (sel) => evalJs(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return { left: Math.round(r.left), top: Math.round(r.top), right: Math.round(r.right), bottom: Math.round(r.bottom), w: innerWidth, h: innerHeight,
     in: r.left >= -0.5 && r.top >= -0.5 && r.right <= innerWidth + 0.5 && r.bottom <= innerHeight + 0.5 && r.width > 0 }; })()`);
   const pathsOf = (sel) => `[...document.querySelectorAll(${JSON.stringify(sel)})].map((e) => [...e.querySelectorAll('path')].map((p) => p.getAttribute('d')))`;
-  const ICONS = `import('/apps/shaper/src/shaper.js').then((m) => Object.fromEntries(m.CUTTER_SHAPES.map((s) => [s.id, [...s.icon.matchAll(/ d='([^']+)'/g)].map((x) => x[1])])))`;
+  // TASK 1129: a bit's picture is DRAWN from its profile (bit-profile.js): the path of each default / catalogue bit, by id ('bit-6' = the catalogue's 1/8 in ball nose added in the test)
+  const ICONS = `Promise.all([import('/apps/shaper/src/bit-profile.js'), import('/apps/shaper/src/tool-table.js')]).then(([p, t]) => { const o = {}; for (const b of [...t.DEFAULT_BITS, ...t.BIT_CATALOGUE]) o[b.id] = [p.bitProfilePath(t.normalizeBit(b))]; o['bit-6'] = o['cat-bn-1-8in']; return o; })`;
 
   const phase = async (D) => {
     await resetBufferLive(cdp); await load();
@@ -109,6 +110,7 @@ try {
     await clickEl('.cut-bit-edit');
     await waitFor(`document.getElementById('tool-table-modal').open`, D + ': My bits opens');
     assert.strictEqual(await evalJs(`document.querySelector('#tool-table-modal .tt-catalogue-open').textContent`), 'Add from catalogue', D + ': the list\'s Add from catalogue');
+    assert.ok(await evalJs(`[...document.querySelectorAll('#tool-table-modal .tt-row')].every((r) => r.querySelector('svg.bit-prof').getBoundingClientRect().height >= 36 && r.scrollWidth <= r.clientWidth + 1)`), D + ': My bits list: each profile >= 36 px, no row wider than its list'); // TASK 1129
     await shot(`${D}-mybits-list.png`, '#tool-table-modal .tt-card', touch ? 2 : 1.5);
     await clickEl('#tool-table-modal .tt-catalogue-open');
     await waitFor(`!document.querySelector('#tool-table-modal .tt-catalogue').hidden`, D + ': the catalogue');
@@ -120,12 +122,12 @@ try {
     for (const tab of tabs) { // TASK 1112: each tab's entries
       await clickEl(`#tool-table-modal .tt-cat-tab[data-type="${tab}"]`);
       types.push(...await evalJs(`[...document.querySelectorAll('#tool-table-modal .tt-cat-row')].map((r) => r.dataset.cat)`));
-      rowPics.push(...await evalJs(pathsOf('#tool-table-modal .tt-cat-row svg.tt-glyph')));
+      rowPics.push(...await evalJs(pathsOf('#tool-table-modal .tt-cat-row svg.bit-prof')));
     }
     await clickEl('#tool-table-modal .tt-cat-tab[data-type="endmill"]');
     const catTypes = await evalJs(`import('/apps/shaper/src/tool-table.js').then((m) => m.BIT_CATALOGUE.map((e) => [e.id, e.type]))`);
     assert.deepStrictEqual(types, catTypes.map((c) => c[0]), D + ': every catalogue entry listed');
-    assert.deepStrictEqual(rowPics, catTypes.map((c) => icons[c[1]]), D + ': each entry with its type\'s shape picture');
+    assert.deepStrictEqual(rowPics, catTypes.map((c) => icons[c[0]]), D + ': each entry with its type\'s shape picture');
     assert.deepStrictEqual(await evalJs(`[...document.querySelectorAll('#tool-table-modal .tt-cat-row.is-in')].map((r) => r.dataset.cat)`), ['cat-em-1-16in', 'cat-em-1-8in', 'cat-em-1-4in', 'cat-em-3-8in', 'cat-em-1-2in'], D + ': the five default end mills: In My bits');
     const card = await onScreen('#tool-table-modal .tt-card');
     const scrolls = await evalJs(`(() => { const c = document.querySelector('#tool-table-modal .tt-card'); return c.scrollHeight > c.clientHeight + 1; })()`);
@@ -154,18 +156,24 @@ try {
     const menu = await evalJs(`[...document.querySelectorAll('.cut-bit-opt')].map((o) => [o.dataset.bit, o.dataset.type, o.querySelector('.cut-opt-name').textContent, o.querySelector('.cut-bit-size').textContent])`);
     console.log(`${D}: the Bit menu ${JSON.stringify(menu)}`);
     assert.deepStrictEqual(menu.map((m) => m[2]), ['1/16 in end mill', '1/8 in end mill', '1/4 in end mill', '3/8 in end mill', '1/2 in end mill', '1/8 in ball nose'], D + ': the Bit menu: the five end mills and the ball nose');
-    assert.deepStrictEqual(await evalJs(pathsOf('.cut-bit-opt svg.cut-ic')), menu.map((m) => icons[m[1]]), D + ': each row with its type\'s shape picture');
+    assert.deepStrictEqual(await evalJs(pathsOf('.cut-bit-opt svg.bit-prof')), menu.map((m) => icons[m[0]]), D + ': each row with its type\'s shape picture');
     const pop = await onScreen('.cut-bit-pop');
     console.log(`${D}: the Bit menu box ${JSON.stringify(pop)}`);
     assert.ok(pop.in, D + ': the Bit menu is on the screen: ' + JSON.stringify(pop));
-    const icSize = await evalJs(`(() => { const r = document.querySelector('.cut-bit-opt svg.cut-ic').getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; })()`);
-    assert.deepStrictEqual(icSize, [20, 20], D + ': the shape picture is 20 px');
+    const icSize = await evalJs(`(() => { const r = document.querySelector('.cut-bit-opt svg.bit-prof').getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; })()`);
+    assert.deepStrictEqual(icSize, [24, 40], D + ': the shape picture is 24 x 40 px');
+    // TASK 1129: the profile reads at a glance (>= 36 px tall, its own column at the row's left), every row is >= 44 px, nothing wider than its list, no text clipped
+    const rowsBox = await evalJs(`[...document.querySelectorAll('.cut-bit-opt')].map((o) => { const i = o.querySelector('svg.bit-prof').getBoundingClientRect(), t = o.querySelector('.cut-bit-text').getBoundingClientRect(), r = o.getBoundingClientRect();
+      return { icH: Math.round(i.height), rowH: Math.round(r.height), iconLeftOfText: i.right <= t.left + 0.5, rowFits: o.scrollWidth <= o.clientWidth, nameFits: [...o.querySelectorAll('.cut-opt-name, .cut-bit-size')].every((e) => e.scrollWidth <= e.clientWidth + 1) }; })`);
+    assert.ok(rowsBox.every((r) => r.icH >= 36 && r.rowH >= 44 && r.iconLeftOfText && r.rowFits && r.nameFits), D + ': each row: profile >= 36 px, row >= 44 px, icon column left of the text, nothing clipped: ' + JSON.stringify(rowsBox));
+    assert.strictEqual(await evalJs(`(() => { const p = document.querySelector('.cut-bit-pop'); return p.scrollWidth <= p.clientWidth; })()`), true, D + ': the Bit menu has no sideways overflow');
     await shot(`${D}-bit-menu.png`, ['.cut-bit-pop', '#prepare-panel .cut-row[data-row="bit"]'], touch ? 3 : 2.5);
     await clickEl('.cut-bit-opt[data-bit="bit-6"]');
     await sleep(400);
     const cardNow = await evalJs(`({ bit: document.querySelector('.cut-bit-cur').textContent, shape: document.querySelector('.cut-bit-line').hidden ? '' : document.querySelector('.cut-bit-line').textContent, /* TASK 1111: the line under the Tool menu */ pic: [...document.querySelectorAll('.cut-bit-ic path')].map((p) => p.getAttribute('d')) })`);
     assert.deepStrictEqual([cardNow.bit, cardNow.shape], ['1/8 in ball nose', ''], D + ': the card: the Tool row says ball nose (TASK 1111: its name says it all: no line under it)');
-    assert.deepStrictEqual(cardNow.pic, icons.ballnose, D + ': the Bit row\'s picture is the ball nose\'s');
+    assert.deepStrictEqual(cardNow.pic, icons['bit-6'], D + ': the Bit row\'s picture is the ball nose\'s');
+    assert.ok(await evalJs(`document.querySelector('.cut-bit-ic svg.bit-prof').getBoundingClientRect().height >= 36`), D + ': the closed Tool dropdown shows the profile >= 36 px tall');
     await evalJs(`document.querySelector('#prepare-panel .cut-rows').scrollTop = 1e6`); await sleep(200);
     await shot(`${D}-card-ballnose.png`, touch ? '#prepare-panel' : ['#prepare-panel .cut-row[data-row="bit"]'], 2);
     await okLive(t);

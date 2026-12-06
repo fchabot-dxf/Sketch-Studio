@@ -172,7 +172,7 @@ await (async () => {
     await clickEl('.cut-bit-pop .cut-bit-opt[data-bit="em-1-4in"]');
     await waitFor(`document.querySelector('.cut-bit-cur').textContent === '1/4 in end mill'`, 'the Tool menu names the picked bit');
     await clickEl('.cut-bit-trigger'); await popOpen('.cut-bit-pop');
-    const bitRows = await evalJs(`[...document.querySelectorAll('.cut-bit-pop .cut-type-opt')].map((o) => ({ id: o.dataset.bit, icon: !!o.querySelector('svg.cut-ic'), current: o.classList.contains('is-current') }))`);
+    const bitRows = await evalJs(`[...document.querySelectorAll('.cut-bit-pop .cut-type-opt')].map((o) => ({ id: o.dataset.bit, icon: !!o.querySelector('svg.bit-prof path'), current: o.classList.contains('is-current') }))`);
     assert.ok(bitRows.every((o) => o.icon), 'every menu row has an icon');
     assert.deepStrictEqual(bitRows.filter((o) => o.current).map((o) => o.id), ['em-1-4in'], 'the current choice is highlighted');
     assert.deepStrictEqual(bitRows.map((o) => o.id), ['em-1-16in', 'em-1-8in', 'em-1-4in', 'em-3-8in', 'em-1-2in'], 'TASK 1111: the Tool menu lists My bits only (no Custom)');

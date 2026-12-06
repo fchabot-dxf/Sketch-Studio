@@ -19892,3 +19892,68 @@ Three follow-ups from 1107/1111/1112. (1) ONE tab-bar arrow-key handler: new app
   the coin + the centre one on its top; c:1,0 gone, carved), coin-desktop-review-angled.png 830863bc11b98687b0ad9a2653bb541b, coin-phone-prepare.png
   120e66c4caadd4c4b584331294b44454, coin-phone-review-top(-crop).png 0927d8afe90b2094c9d94f5d23126f1f / db1168762034ec6b92806da527802934, coin-phone-review-angled(-crop).png
   d262ff1c7be29e5bfca179005b7ef9ef / f97a3c11a2c4ee130eb7293a598ce275.
+
+## TURN 1124 (task 1124, Claude Opus subagent, branch agents/exact-relief-1124): an EXACT relief Contour (Adaptive heights + Leftover, fill rings, 0.05 mm levels)
+Owner 2026-12-06: "I don't mind more loops, I want an exact model"; ruling "an adaptive height checkbox". Measured on the owner's coin (Silver Denarius.stl, the 1123 setup:
+3 in wide, flush, Roughing 1/4 in end mill + Contour 1/8 in ball + Contour 1/16 in 5.4 deg tapered ball; one-off scripts untracked in .evidence/1124/).
+- **Adaptive heights (the Contour card, Passes tab; the 717 Adaptive stepping row pattern)**: a CHECKBOX "Adaptive heights" above the Step depth it greys, its value
+  "Leftover" (presets Fine 0.05 / Medium 0.1 / Coarse 0.25 mm, typed >= 0.05) under it. Shown on a relief Contour only. ON: the level step = the Leftover, and every
+  level's band (the ground between its lines and the next deeper level's) gets FILL RINGS at its depth, one stepover apart, stepover = 2 x the bit's radius at the
+  Leftover's height (#core/cutter-profile cutterReach radiusAt: ball 2 sqrt(2Rh - h^2), tapered ball its tip's, end mill its width). A new Contour starts ON at 0.05
+  (cut-plan.js CONTOUR_DEFAULTS, remembered like its step); a Contour saved before 1124 has no field: OFF, cut as before. One place: packages/core/stepped-cut.js
+  (CONTOUR_LEFTOVER, contourStepover, levelsContour + fillRings; deriveLevelsCutsTo passes the leftover only when adaptiveHeights(rec)).
+- **Fill rings** (stepped-cut.js fillRings): ring i = the level's line region grown by i stepovers (each from the last), made while some of the band lies beyond the
+  last ring's reach, only its loops near that band; bridged like a level's own loops (two lines nearer than 2r joined); a hole too narrow for the bit gets one CLOSING
+  loop (grown to the least that gives the bit room, 0.01 mm). A ring's region holds the level's line region: never nearer the material than the edge loop. Order:
+  depth-first per area as before; a level's edge loops, then its rings INSIDE OUT (every ring after the edge loop cuts a stepover strip beside the groove just cut,
+  never a full slot; the next ring to follow is that groove's shape one stepover out). The card note counts them apart ("231 passes along the walls and 120 rings
+  over the flatter ground"); the Operations row says "adaptive heights Fine".
+- **Slicing**: #core/stl-slice.js STL_SLICE.stepMm 0.25 -> 0.05 (= CONTOUR_LEFTOVER.minMm: a finer Leftover would read the same levels); the wall rule keeps its own
+  0.25 (cliffMm); a part taller than 100 mm is sliced every height / 2000 (maxLevels: a 482 mm block at 0.05 ran out of memory: every wall traced at 9,650 levels).
+  Re-slice chosen over reading the height map in the derivation: the derivation reads only the record's levels (Fusion parts too); one slicer, one level list.
+- **Speed** (where the time went, node, the coin, a shared busy machine): the tapered Contour at 0.05 levels 155 s -> 24 s, the ball 62 s -> 37 s: contourSeeds'
+  unions of dozens of nearly coincident terms (termShare: a run of terms whose radii lie within half the Leftover of each other read as its deepest material at its
+  largest radius: conservative by at most that), fillRings 49 s -> 6.5 s (each ring grown from the last, not from the level). The 3D Review build 5.8 s -> 2.9 s
+  (cutter-profile.js: a tapered bit's depth profile rebuilt its cone for every grid point).
+- **Roughing on a relief**: a bit picked for a Roughing of a part with levels starts its step at min(the bit's step, 0.5 mm) (stepped-cut.js RELIEF_ROUGH,
+  tool-table.js bitPickFields { relief }); a typed step wins; a stored step is kept.
+- **The 3D Review**: CARVE_GRID maxCells 256 -> 512 (the coin 506 x 488 points at 0.2 mm, was 256 x 256 at 0.40 x 0.38). A relief contour's DRAWN centre path is
+  one-sided (never nearer the material than the Origin's own path, at most 0.11 mm farther) and cleaned first: BUG-910 (Clipper's needle at a concave vertex in line
+  with its neighbours: the Review dug a needle a bit radius deep; 1123 E's hairlines). Overcut points of the 0.05 mm carve: 88 -> 0.
+- **Item 6**: the Review is NOT mirrored: 1123's one-off hillshade drew the design's y up (flipped); in the app's frame (y down) the mesh is a correct Roma head with
+  the legend reading normally (.evidence/1124/hs-whole-mesh-appframe.png d181c9d1ef4753c8330d0346c67b3a90), the same way round as the Review (its rim bump at the
+  bottom in both). Not a bug; BUG-ARCHIVE unchanged for it.
+- **Found and fixed**: BUG-911: a smoothed island touching its trough's wall was never bridged (bridgesOf read its space from its first point): its pass swung 0.28 mm
+  into the wood (the 1076 hunt's wave at 0.05 mm levels).
+- **Coin, before / after** (0.05 mm carve of the Review's plans vs the mesh; node; generate ms on a shared machine):
+  before (main): 119 paths (7 / 46 / 66), 37 levels, uncut 10.2 %, mean 0.315, p90 0.665, flat 0-5 deg p90 1.091, lettering mean 0.380 p90 0.582, overcut points 88,
+  Contour generate 1.5 / 1.8 s, Review build 0.3 s (browser) | after (defaults: Fine 0.05): 1039 paths (55 / 351 / 633; rings 120 / 287), 181 levels, uncut 0.3 %,
+  mean 0.081, p90 0.150, flat p90 0.072, lettering mean 0.088 p90 0.162, overcut 0, generate 37-43 / 24-29 s, Review build 3.1 s (browser desktop) | Medium 0.1:
+  659 paths, mean 0.101, p90 0.177, flat p90 0.118, generate 15 / 8 s. Target (flat p90 and mean <= 2 x 0.05): met (0.072, 0.081).
+- **Item 7, the declared horizontal tolerances** (the coin at Fine, each changed alone): MESH_GRID.cellMm 0.1 -> 0.05: mean 0.081 -> 0.081, lettering p90 0.162 ->
+  0.164; simplifyMm 0.05 -> 0.01: 0.081 / 0.162 (unchanged); sliverMm2 0.01 -> 0.0001: unchanged; Roughing Smoothing 0.1 -> 0: unchanged; Contour Smoothing 0.05 ->
+  0.02: mean 0.076, lettering p90 0.155; -> 0: 0.073 / 0.150. None keeps the result above 2 x the Leftover: left as declared. No cap on paths; caps found: MESH_GRID
+  maxCells 4,000,000 (the height map's cell coarsens past it), STL_SLICE.maxTriangles 1,000,000, STL_SLICE.maxLevels 2,000 (new), CARVE_GRID 512 points across,
+  POCKET_CLEARING.maxRings 2000 (pockets only).
+- **Surface-following extra heights (advisor)**: NOT built: every ring is a same-depth ring (407 on the coin). Measured what following the surface at the inch file's
+  depth resolution would buy (levels AND Leftover 0.025 everywhere): mean 0.060 -> 0.046, flat p90 0.068 -> 0.048, paths 1039 -> 1647, generate 45 + 25 s -> 254 + 131 s.
+  Pocket clearing's ring generator (pocket-clearing.js planClearing) does not fit as is: it plans one {outer, holes} pocket whose OUTER is a wall the bit stays inside
+  (a band's outer edge is not: the bit must cross it), its stepover is a % of the bit, and it computes the leftover / swept summary per plan.
+- **One Size change on the STL card (the owner's freeze)**, coin with Roughing + Contour (defaults), browser, long tasks from Enter to the paths generated: desktop main
+  238 ms (1 task), branch 770 ms (3 tasks, longest 604); phone viewport CPU x4: main 1,459 ms (longest 1,030), branch 5,033 ms (22 tasks, longest 2,570). Where: the
+  re-slice task (sliceStl 218 -> 958 ms at x4: 181 levels' contours and reductions) + the selection entry's identity of the 5x larger payload (selection-edit.js
+  identityOf / canonicalJson: 1,029 ms at x4) + the page's document-buffer poll stringifying the 15 MB document (its STL mesh text) once a second while the longer
+  Contour generates (each poll a long task on a phone). Needed (not done here): identity of an STL payload from its source (mesh key + orientation + unit + scale +
+  zMm) instead of hashing its levels; the re-slice in a worker (proposal).
+- **Behaviour changes**: (1) a NEW relief Contour starts with Adaptive heights on (fill rings, levels every 0.05 mm); a saved one is unchanged (off); (2) a relief
+  Roughing's picked step <= 0.5 mm; (3) new STL imports / re-slices are sliced every 0.05 mm: a Roughing reads the same sections at its depths, its pockets move by at
+  most 0.05 mm (the union of more simplified sections: more wood kept, never less; the dome tests re-pinned); a Contour with Adaptive heights off on such a part is
+  placed against the finer sections (its lines change, closer to the slope); (4) the Review grid 512 and the drawn relief contour paths one-sided (corpus: 14 cases'
+  Paths / 3D items, rebased by name DRAWN_CENTRES_1124, their files unchanged); (5) BUG-911's bridge (no corpus file changed).
+- **Tests**: tests/exact-relief-1124-node.test.js (7,010 checks), tests/exact-relief-1124-live.test.js (desktop 1280 x 800 + phone 390 x 844); re-pinned / adapted
+  with the reason in each: 792, 809/1076 hunt helper (the bit room rule, the cleaned centre), 889, 1077, 1097, 1104, 1108, 1111, 1121, 1122, 730, 770, 810, 1092,
+  cut-offset-types, opfirst / paths-817 corpus helpers.
+- **Evidence** (.evidence/1124/): cmp-whole-mesh-today-after.png 7e9da2105b9cacc2f7405ff6d45bca71, cmp-letters-mesh-today-after.png ead93b8c9b354c63cf4b2f6da9f12ec9,
+  cmp-portrait-mesh-today-after.png ff0d6022b8f44872cab3491d945725d0 (mesh | today's Review | after's Review, hillshade, the app's frame), sbs-live-whole.png
+  18922a53e8a0046cd7567c1609ad64da, sbs-live-angled.png 6090e74f577491e8c61a40f573a22054 (the real page: 1123's live-today-* 2b3b8c63 / 9681bcde vs live-after-top
+  9b402143c72ee52c05bffbd795b6ab80 / live-after-angled 9f9fe03ac9f31d2b9a9ad045b71bbda7), m-*.json + coin-table.cjs (the table), resize-*.json / .cpuprofile.

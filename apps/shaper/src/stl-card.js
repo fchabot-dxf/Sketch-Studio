@@ -58,8 +58,7 @@ export function mountStlCard(hostEl, { read = getStlSource, onChange = () => {},
       <div class="stl-row" data-row="stlSize"><div class="stl-size-head"><button type="button" class="cut-field-label" data-hint="stlSize"></button><span class="stl-size-unit">mm</span><button type="button" class="stl-link" data-hint="stlLink" aria-pressed="true">${LINK_SVG}</button></div></div>
       ${SIZE_FIELDS.map((f) => `<div class="stl-row stl-dim-row" data-row="${f.hint}"><div class="cut-inline cut-box stl-dim" data-axis="${f.axis}"><button type="button" class="stl-axis" data-hint="${f.hint}"></button><input type="text" class="cut-num" inputmode="decimal"></div></div>`).join('')}
       <div class="stl-row" data-row="stlZ"><div class="stl-size-head"><button type="button" class="cut-field-label" data-hint="stlZ"></button><span class="stl-size-unit">mm</span></div><div class="cut-inline cut-box stl-dim stl-z"><input type="text" class="cut-num" inputmode="decimal"></div></div>
-      <div class="stl-pending" data-hint="stlPending" hidden></div>
-      <div class="stl-actions" hidden><button type="button" class="stl-cancel" data-hint="stlCancel"></button><button type="button" class="stl-ok is-lit" data-hint="stlOk"></button></div>
+      <div class="stl-apply" hidden><div class="stl-pending" data-hint="stlPending"></div><div class="stl-actions"><button type="button" class="stl-cancel" data-hint="stlCancel"></button><button type="button" class="stl-ok is-lit" data-hint="stlOk"></button></div></div>
     </div>`;
   hostEl.prepend(card);
   const head = card.querySelector('.stl-head'), body = card.querySelector('.stl-body');
@@ -70,7 +69,7 @@ export function mountStlCard(hostEl, { read = getStlSource, onChange = () => {},
   orientBtn.addEventListener('click', () => onOrient());
   const ups = card.querySelector('.stl-ups'), units = card.querySelector('.stl-units'), linkBtn = card.querySelector('.stl-link');
   // TASK 1126: the pending change's line and the action buttons (Cancel / OK: their labels from the table, as the operation card's)
-  const pendingEl = card.querySelector('.stl-pending'), actions = card.querySelector('.stl-actions');
+  const applyEl = card.querySelector('.stl-apply'), pendingEl = card.querySelector('.stl-pending'), actions = card.querySelector('.stl-actions');
   pendingEl.textContent = PARAM_HINTS[pendingEl.dataset.hint].hint; // the line IS the entry's hint (laid out: it says what OK / Cancel will do), no tooltip of its own
   for (const b of actions.querySelectorAll('button')) b.textContent = hintLabel(b.dataset.hint);
   actions.querySelector('.stl-ok').addEventListener('click', () => onOk());
@@ -140,7 +139,7 @@ export function mountStlCard(hostEl, { read = getStlSource, onChange = () => {},
     const s = read();
     card.hidden = !s;
     if (!s) return;
-    pendingEl.hidden = actions.hidden = !s.pending; // TASK 1126
+    applyEl.hidden = !s.pending; // TASK 1126: the line and Cancel / OK, while a change is pending
     card.querySelector('.stl-name').textContent = s.name;
     card.querySelector('.stl-name').title = s.name;
     const fmt = meshFormatById(s.format); // TASK 897: none stored = an STL; an id this version does not know (a newer one's) is shown as stored

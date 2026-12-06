@@ -37,7 +37,7 @@ const q = (app, s) => app.document.querySelector(s);
 const card = (app) => {
   const c = q(app, '#prepare-panel .stl-card');
   const v = (a) => c.querySelector(`.stl-dim[data-axis="${a}"] .cut-num`).value;
-  return { x: v('x'), y: v('y'), z: v('z'), zPos: c.querySelector('.stl-z .cut-num').value, pending: !c.querySelector('.stl-pending').hidden, actions: !c.querySelector('.stl-actions').hidden };
+  return { x: v('x'), y: v('y'), z: v('z'), zPos: c.querySelector('.stl-z .cut-num').value, pending: !c.querySelector('.stl-apply').hidden, actions: !c.querySelector('.stl-apply').hidden };
 };
 const typeIn = (app, sel, text) => { const input = q(app, sel); app.press(input); input.select(); app.type(text); app.enter(); input.blur(); };
 const okCard = (app) => app.press(q(app, '#prepare-panel .stl-card .stl-ok'));
@@ -105,6 +105,7 @@ let afterOk = null;
     eq(storeOps().map((o) => [o.id, o.type]), [[rough.id, 'roughing'], [contour.id, 'contour']], '1: the operations kept');
     const b1 = outlineBox(app);
     near(b1.maxX - b1.minX, (box0.maxX - box0.minX) * 130 / 120, 0.11, '1: the part on the canvas: as the preview said');
+    near(b1.minX, pv.minX, 0.11, '1: ... where the preview was: its left edge'); near(b1.maxY, pv.maxY, 0.11, '... its edge at y max'); near(b1.maxY - b1.minY, pv.maxY - pv.minY, 0.11, '... as long');
     afterOk = { levels: JSON.stringify(levels()), scale: getStlSource().scale, svg: md5(shaperSvgOf(st, planEntries())) };
     eq(getStlSource().scale, scaleForSize(block, { scale: null }, 'x', 130, { linked: true }), '1: the scale: the one Width 130 typed straight gives (10 linked steps, no drift)');
     st.undo();

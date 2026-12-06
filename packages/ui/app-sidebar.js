@@ -226,7 +226,7 @@ export function createAppSidebar({ current, docName = 'Untitled', actions = [], 
       for (const app of APPS) {
         const here = app.id === current;
         const c = document.createElement(here ? 'span' : 'a'); c.className = 'sk-sidebar-app' + (here ? ' active' : ''); c.dataset.app = app.id;
-        if (here) c.setAttribute('aria-current', 'page'); else c.href = appHref(app.id, location.pathname);
+        if (here) c.setAttribute('aria-current', 'page'); else c.href = appHref(app.id, document.location.pathname);
         const ic = document.createElement('img'); ic.src = appIconDataUri(app.id); ic.alt = ''; ic.setAttribute('aria-hidden', 'true');
         const nm = document.createElement('span'); nm.textContent = app.name;
         c.append(ic, nm);

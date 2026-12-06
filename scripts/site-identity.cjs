@@ -5,7 +5,8 @@
 //   favicon.ico                16, 32 and 48 px (PNG entries) rendered from that SVG
 //   apple-touch-icon.png       180 px, on the tile colour (iOS rounds / masks it itself)
 //   icon-192.png icon-512.png  rendered from that SVG (the manifest's icons)
-//   manifest.webmanifest       name, short_name, icons, theme_color and background_color = the tile colour
+//   icon-maskable-192 / -512   TASK 1128: the same icon, padded into the safe zone on its tile colour (purpose 'maskable')
+//   manifest.webmanifest       name, short_name, icons, theme_color and background_color = the colour of the app's top strip (TASK 1128: chrome-colour.cjs)
 //   og-image.png               the 1200 x 630 share card: the icon, the app name, the tagline, stacked in the centred 630 square; NOT written for an app
 //                              that declares its own share image (TASK 851: registry ogImage { src, alt }, a 1200 x 630 PNG of the app folder, e.g. Sketch's
 //                              real screenshot apps/sketchstudio/assets/og-image.png): the tags then name that file (declaredOgImage checks it)
@@ -21,9 +22,13 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
+const { stripColour, readableOn } = require('./chrome-colour.cjs');
 const { APPS: REGISTRY, SUITE_NAME, SEO_INTRO_ID, appTitle } = require('../packages/ui/app-registry.js');
 
 const ICON_SIZES = [192, 512];
+// TASK 1128: the maskable icons (Android crops them to a circle, a squircle ...): the registry's icon on a full-bleed square of its own tile colour, scaled so its
+// whole rounded tile (corner reach 39.5 of 64 from the centre) stays inside the 40 % safe-zone circle: 0.64 x 39.5 / 64 = 0.395.
+const MASKABLE_SCALE = 0.64;
 const ICO_SIZES = [16, 32, 48];
 const APPLE_SIZE = 180;
 const OG = { width: 1200, height: 630, bg: '#1F2023', alt: (name) => `${name}, part of ${SUITE_NAME}` };
@@ -126,11 +131,17 @@ function ogCardSvg(app, host, withBackground = true) {
     + (withBackground ? `<rect width='${OG.width}' height='${OG.height}' fill='${OG.bg}'/>` : '') + ogContentSvg(app, host) + `</svg>`;
 }
 
+// TASK 1128: theme_color (the installed app's status bar) and background_color (its launch splash) are the colour of the app's top strip (chrome-colour.cjs:
+// read from the same CSS tokens the strip is painted with); the registry's `tile` stays the ICON's colour (favicon, apple-touch-icon, the maskable icons' ground).
 const manifestOf = (app) => ({
   name: appTitle(app.id), short_name: app.name, description: app.description, start_url: '/', scope: '/', display: 'standalone',
-  theme_color: app.tile, background_color: app.tile,
-  icons: [...ICON_SIZES.map((s) => ({ src: `icon-${s}.png`, sizes: `${s}x${s}`, type: 'image/png', purpose: 'any' })), { src: 'favicon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' }],
+  theme_color: stripColour(app.id), background_color: stripColour(app.id),
+  icons: [...ICON_SIZES.map((s) => ({ src: `icon-${s}.png`, sizes: `${s}x${s}`, type: 'image/png', purpose: 'any' })),
+    ...ICON_SIZES.map((s) => ({ src: `icon-maskable-${s}.png`, sizes: `${s}x${s}`, type: 'image/png', purpose: 'maskable' })),
+    { src: 'favicon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' }],
 });
+const maskableSvg = (app) => `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64' width='64' height='64'><rect width='64' height='64' fill='${app.tile}'/>`
+  + `<svg x='${(32 * (1 - MASKABLE_SCALE)).toFixed(2)}' y='${(32 * (1 - MASKABLE_SCALE)).toFixed(2)}' width='${(64 * MASKABLE_SCALE).toFixed(2)}' height='${(64 * MASKABLE_SCALE).toFixed(2)}' viewBox='0 0 64 64'>${app.icon.replace(/^<svg[^>]*>/, '').replace(/<\/svg>$/, '')}</svg></svg>`;
 
 // TASK 851: the Pages Function routes are not pages: functions/<dir>/... answers /<dir>/... on every site (the Google sign-in /auth/google/{start|callback|
 // token|logout}, /api/shaper-upload). robots.txt disallows each top folder of functions/. A FILE at the top of functions/ (a route or middleware at the
@@ -178,7 +189,9 @@ function identityHead(app, host) {
   return [
     `<meta name="description" content="${desc}">`,
     `<link rel="canonical" href="${url}">`,
-    `<meta name="theme-color" content="${app.tile}">`,
+    `<meta name="theme-color" content="${stripColour(app.id)}">`, // TASK 1128: #ui/theme-color.js keeps it at the top strip's computed colour once the app runs
+    `<meta name="apple-mobile-web-app-capable" content="yes">`,
+    `<meta name="apple-mobile-web-app-title" content="${esc(app.name)}">`,
     `<link rel="icon" href="favicon.svg" type="image/svg+xml">`,
     `<link rel="icon" href="favicon.ico" sizes="16x16 32x32 48x48">`,
     `<link rel="apple-touch-icon" href="apple-touch-icon.png">`,
@@ -199,12 +212,21 @@ function identityHead(app, host) {
     `<script type="application/ld+json">${JSON.stringify(jsonLd(app, host)).replace(/</g, '\\u003c')}</script>`,
   ].map((l) => '  ' + l).join('\n');
 }
-// A small <h1> + the description, the first thing in <body>. It is OUT OF FLOW (position: fixed), so it moves nothing; the app removes it as it starts
-// (applyAppIdentity in app-registry.js, called at each app's boot). A crawler or a reader without JavaScript sees it.
-// TASK 851: + a <noscript> line (a browser with JavaScript off shows it under the description; with JavaScript on it is never shown).
+// TASK 1128 (owner): the page a built site shows before the app runs is a SPLASH: the app's icon (the registry's, inline), its name, then the <h1> (the seoTitle) and
+// the description for search engines, all VISIBLE (smaller, under the name), centred on the manifest's background_color (the installed app's launch splash, this
+// page and the top strip the app paints are one look). It is OUT OF FLOW (position:fixed), so it moves nothing; the app removes it as it starts (applyAppIdentity
+// in app-registry.js, called at each app's boot: unchanged). A crawler or a reader without JavaScript sees it, with the <noscript> line (TASK 851).
 const noscriptLine = (app) => `${app.name} is a free web app: it runs in your browser, with nothing to install. Turn on JavaScript to use it.`;
+const SPLASH_ICON = 112;
 function identityIntro(app) {
-  return `<div id="${SEO_INTRO_ID}" style="position:fixed;left:0;top:0;right:0;padding:16px 20px;font:14px/1.45 system-ui,Segoe UI,Arial,sans-serif;color:#8B9099;pointer-events:none"><h1 style="margin:0 0 6px;font-size:20px;font-weight:700">${esc(app.seoTitle)}</h1><p style="margin:0">${esc(app.description)}</p><noscript><p style="margin:6px 0 0">${esc(noscriptLine(app))}</p></noscript></div>`;
+  const bg = stripColour(app.id), fg = readableOn(bg);
+  const icon = app.icon.replace(/^<svg([^>]*)>/, (m, a) => `<svg${a.replace(/\swidth='[^']*'/, ` width='${SPLASH_ICON}'`).replace(/\sheight='[^']*'/, ` height='${SPLASH_ICON}'`)}>`);
+  return `<div id="${SEO_INTRO_ID}" style="position:fixed;left:0;top:0;right:0;bottom:0;z-index:2147483000;box-sizing:border-box;padding:24px 20px;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow-y:auto;text-align:center;pointer-events:none;background:${bg};color:${fg};font:14px/1.45 system-ui,Segoe UI,Arial,sans-serif">`
+    + `<div data-splash="icon" style="flex:none;width:${SPLASH_ICON}px;height:${SPLASH_ICON}px">${icon}</div>`
+    + `<div data-splash="name" style="margin:16px 0 0;font-size:28px;font-weight:700;line-height:1.2">${esc(app.name)}</div>`
+    + `<h1 style="margin:12px 0 6px;max-width:30em;font-size:14px;font-weight:600">${esc(app.seoTitle)}</h1>`
+    + `<p style="margin:0;max-width:30em;font-size:13px;opacity:.8">${esc(app.description)}</p>`
+    + `<noscript><p style="margin:10px 0 0;max-width:30em;font-size:13px">${esc(noscriptLine(app))}</p></noscript></div>`;
 }
 function injectIdentity(html, app, host) {
   if (/<meta\s+name=["']description["']/i.test(html)) throw new Error(`site-identity: the ${app.id} page already has a meta description (it comes from the registry only)`);
@@ -225,6 +247,7 @@ function writeIdentity(appId, out, host) {
   files.push(put('favicon.ico', ico(ICO_SIZES.map((size) => ({ size, data: png(app.icon, size) })))));
   files.push(put('apple-touch-icon.png', png(app.icon, APPLE_SIZE, { background: app.tile })));
   for (const s of ICON_SIZES) files.push(put(`icon-${s}.png`, png(app.icon, s)));
+  for (const s of ICON_SIZES) files.push(put(`icon-maskable-${s}.png`, png(maskableSvg(app), s)));
   files.push(put('manifest.webmanifest', JSON.stringify(manifestOf(app), null, 2) + '\n'));
   if (!declaredOgImage(app, out)) files.push(put(OG_CARD, png(ogCardSvg(app, host), OG.width))); // TASK 851: a declared share image replaces the card
   files.push(put('robots.txt', robotsOf(host)));
@@ -234,4 +257,4 @@ function writeIdentity(appId, out, host) {
   return files;
 }
 
-module.exports = { resolvePathLength, pathLengthOf, writeIdentity, injectIdentity, identityHead, identityIntro, jsonLd, manifestOf, robotsOf, functionRoutes, sitemapOf, ogCardSvg, declaredOgImage, OG_SQUARE, ico, registryApp, LINKED, OG, ICON_SIZES, ICO_SIZES, APPLE_SIZE, SITE_PAGES };
+module.exports = { maskableSvg, MASKABLE_SCALE, resolvePathLength, pathLengthOf, writeIdentity, injectIdentity, identityHead, identityIntro, jsonLd, manifestOf, robotsOf, functionRoutes, sitemapOf, ogCardSvg, declaredOgImage, OG_SQUARE, ico, registryApp, LINKED, OG, ICON_SIZES, ICO_SIZES, APPLE_SIZE, SITE_PAGES };

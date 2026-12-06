@@ -19960,3 +19960,22 @@ the stl not the actual thing and an OK button confirms?" -> yes). Branch `agents
 
 ## TURN 1129
 Task 1129 (owner 2026-12-06, "Make bit profile bigger or easier to see"). The bit's picture is now DRAWN by ONE function, `apps/shaper/src/bit-profile.js` (`bitProfilePath` / `bitProfileSvg` / `typeProfileSvg`), from the bit's real profile (`recordFieldsOf` -> `#core/cutter-profile.js cutterProfile`, read only): end mill flat, ball nose round, bowl its corner radius, V-bit its angle and tip, tapered bits their cone. The hand-drawn 18 px `CUTTER_SHAPES[].icon` set is gone. Scale chosen: SHAPE FIRST, each bit fills its 24 x 40 box (uniform scale per bit; a long cone is cropped at 2.5 diameters, its slope kept); the diameter is written beside it. Drawn in the same places: the card's Tool dropdown value and rows, My bits list, catalogue rows, Add bit templates, the edit form's type chip (the Operations list's "Change to" rows show text only, no icon). Row = profile column | name over size, rows >= 48 px, the closed dropdown 48 px tall. Behaviour change for existing users: the bit icons' size and look (and the Tool dropdown trigger 34 -> 48 px). Tests: bit-profile-1129-node (new); bit-catalogue-1081 node + live and prepare-look / tool-table-live helper updated to the new icon. Evidence `.evidence/1129/` (before-/after- phone + desktop Tool menu, My bits).
+## TURN 1128 (all four apps as INSTALLED apps: the top bar takes the top strip's colour, maskable icons, a splash page; Claude Sonnet subagent)
+- **Top colour**: each host has ONE theme (Sketch light, Pen Plotter cream, Shaper and Trace dark: no in-app light / dark switch, no stage changes the colour). The topmost
+  strip is the desktop header (`header.sk-header`, --sk-header-bg) where it shows, else on a phone the document tab strip (`.sk-doctabs`, --sk-doctab-strip =
+  13 % of --sk-header-fg into --sk-header-bg; Shaper declares --sk-doctabs-bg). Sketch's Drawing view shows the header on a phone (body.sk-drawing-shown).
+  NEW packages/ui/theme-color.js (wired once in app-shell.js): reads the computed background of the strip at the top and keeps `<meta name="theme-color">` at it
+  (MutationObserver on <html data-sk-stage / class> and <body class>, the phone-breakpoint media query). Static value (before any script, and the manifest):
+  NEW scripts/chrome-colour.cjs reads the SAME CSS tokens (sketcher.css, the app's css, its page) and applies the strip's 13 % rule: no hex copied.
+  Measured (390 phone strip / 1280 header): Sketch #e4e6e9 / #ffffff, Shaper #2b2d31 both, Pen Plotter #d8d0be / #f0e7d4, Trace #29313f / #111827
+  (.evidence/1128/theme-color-measured.txt). Registry `tile` UNCHANGED = the icon's colour; theme_color and background_color are now the strip colour (were the tile).
+- **iOS**: `apple-mobile-web-app-capable=yes` + `apple-mobile-web-app-title` in the built head; NO status-bar-style / viewport-fit (iOS 15+ standalone follows theme-color; 'black-translucent' would put the page under the status bar and need safe-area padding in the shared chrome). Untested (no iOS here).
+- **Maskable icons**: icon-maskable-192 / 512.png (purpose 'maskable'), from the same registry icon scaled 0.64 on a full-bleed square of the tile colour (farthest drawn pixel
+  within the 40 % safe circle: tested by pixels).
+- **Splash**: the built page's static intro (id sk-seo-intro, removed by applyAppIdentity as before) is now a centred splash: the icon (112 px, inline), the name, the h1
+  (seoTitle) and the description (visible, smaller), on the manifest background_color; one template (identityIntro).
+- **Tests**: NEW pwa-installable-1128.test.js (node: manifest fields, icon files and PNG sizes, maskable safe zone, tile unchanged, colour reader), theme-color-1128-live.test.js
+  (4 hosts x phone + desktop x every stage: tag = computed top strip; resize across the breakpoint; Chrome's Page.getAppManifest / getInstallabilityErrors empty; the splash
+  centred, no overflow, contrast >= 7, screenshots with the app's scripts blocked by Network.setBlockedURLs). CHANGED site-identity-829 (node + live).
+- **Found, not changed**: server.js (the repo root "local server") is CommonJS in an ES-module package: it does not start; nothing runs it. tests/helpers/cdp-browser.js serves
+  .webmanifest as octet-stream (Chrome accepted it).

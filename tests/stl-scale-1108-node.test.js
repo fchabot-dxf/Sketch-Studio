@@ -101,6 +101,8 @@ const typeSize = (app, axis, text) => {
   const input = app.document.querySelector(`#prepare-panel .stl-dim[data-axis="${axis}"] .cut-num`);
   app.press(input); input.select(); app.type(text); app.enter(); input.blur(); // a change: the typed size
 };
+// TASK 1126: a change of the card is pending until its OK (one slice, one undo step)
+const okCard = (app) => app.press(app.document.querySelector('#prepare-panel .stl-card .cut-ok'));
 // the relief part's levels (operations-store.js region: [{ z: depth from its top, loops: [[x, y, ...]] }]): the deepest, and the box round every level's loops
 const levels = () => regionOf(reliefParts().at(-1)).levels;
 const deepest = () => Math.max(...levels().map((l) => l.z));
@@ -129,6 +131,9 @@ const outerBox = () => {
       const steps = st.history.length;
       typeSize(app, 'x', '60');
       eq(card(app), { x: '60', y: '40', z: '9.5', unit: 'mm', linked: 'true' }, 'Width 60 linked: 60 x 40 x 9.5');
+      eq([st.history.length, deepest()], [steps, 19], 'TASK 1126: pending: nothing sliced yet');
+      okCard(app);
+      eq(card(app), { x: '60', y: '40', z: '9.5', unit: 'mm', linked: 'true' }, 'OK: 60 x 40 x 9.5');
       eq(st.history.length, steps + 1, 'ONE undo step');
       eq(getStlSource().scale, { x: 0.5, y: 0.5, z: 0.5 }, 'the source: scale 0.5, 0.5, 0.5');
       eq(deepest(), 9.5, 'the relief\'s levels follow: 9.5 deep');
@@ -145,13 +150,14 @@ const outerBox = () => {
 
       // the stepper: + on the Width (linked) = the next whole mm (61), all three follow
       app.press(app.document.querySelector('#prepare-panel .stl-dim[data-axis="x"] .cut-step[data-d="1"]'));
+      okCard(app);
       eq([card(app).x, card(app).y], ['61', String(Math.round(40 * 61 / 60 * 1000) / 1000)], 'Width + (linked): 61, the length in proportion');
       st.undo();
 
       // unlinked: the Height alone
       app.press(app.document.querySelector('#prepare-panel .stl-link'));
       eq(card(app).linked, 'false', 'the link toggle: off');
-      typeSize(app, 'z', '38');
+      typeSize(app, 'z', '38'); okCard(app);
       eq(card(app), { x: '60', y: '40', z: '38', unit: 'mm', linked: 'false' }, 'unlinked, Height 38: only the height');
       eq(getStlSource().scale, { x: 0.5, y: 0.5, z: 2 }, 'scale 0.5, 0.5, 2');
       eq(deepest(), 38, 'the levels follow: 38 deep');
@@ -165,10 +171,10 @@ const outerBox = () => {
       eq([card(app).y, st.history.length], ['40', before], '0: put back');
 
       // Units / Up keep the factors (relative)
-      app.press(app.document.querySelector('.stl-units .cut-preset[data-value="in"]'));
+      app.press(app.document.querySelector('.stl-units .cut-preset[data-value="in"]')); okCard(app);
       eq(card(app), { x: '1524', y: '1016', z: '965.2', unit: 'mm', linked: 'false' }, 'Units in: the factors kept (120 in x 0.5 = 1524 mm; 19 in x 2 = 965.2 mm)');
       st.undo();
-      app.press(app.document.querySelector('.stl-ups .cut-preset[data-value="+X"]'));
+      app.press(app.document.querySelector('.stl-ups .cut-preset[data-value="+X"]')); okCard(app);
       eq(card(app), { x: '40', y: '9.5', z: '240', unit: 'mm', linked: 'false' }, 'Up +X: the factors stay on the turned axes (80 x 0.5, 19 x 0.5, 120 x 2)');
       st.undo();
       eq([card(app).x, card(app).z], ['60', '38'], 'undo: 60 x 40 x 38');
@@ -176,7 +182,7 @@ const outerBox = () => {
       // the document unit: the fields show inches, a typed inch size is read in inches
       SettingsManager.set('DOC_UNIT', 'in');
       eq(card(app).unit, 'in', 'the unit beside the fields follows the document');
-      typeSize(app, 'z', '1');
+      typeSize(app, 'z', '1'); okCard(app);
       near(getStlSource().sizeMm.z, 25.4, 1e-6, 'Height 1 (in): 25.4 mm');
       SettingsManager.set('DOC_UNIT', 'mm');
       st.undo();
@@ -193,7 +199,7 @@ const outerBox = () => {
       app.modes.showMode('prepare');
       eq(card(app), { x: '60', y: '40', z: '38', unit: 'mm', linked: 'true' }, 'reopened: 60 x 40 x 38 (the link toggle starts on)');
       eq(getStlSource().scale, { x: 0.5, y: 0.5, z: 2 }, 'reopened: the scale');
-      app.press(app.document.querySelector('.stl-ups .cut-preset[data-value="-Z"]'));
+      app.press(app.document.querySelector('.stl-ups .cut-preset[data-value="-Z"]')); okCard(app);
       eq([card(app).x, card(app).y, card(app).z], ['60', '40', '38'], 'reopened, Up -Z slices the stored mesh at the stored scale');
     } finally { await app.close(); }
   }
@@ -223,7 +229,7 @@ const outerBox = () => {
   }
 }
 
-// ── 3. the stepper's preview ──
+// ── 3. the stepper (TASK 1126: a step is a pending change of the card) ──
 {
   V2_PLAN.clear();
   SettingsManager.set('DOC_UNIT', 'mm');
@@ -251,29 +257,24 @@ const outerBox = () => {
     const off = onStlSourceChange(() => { changes++; });
     const zPlus = app.document.querySelector('#prepare-panel .stl-dim[data-axis="z"] .cut-step[data-d="1"]');
     const zField = app.document.querySelector('#prepare-panel .stl-dim[data-axis="z"] .cut-num');
-    // a hold on Height +: each step shown, nothing re-sliced until the release, then ONE re-slice at the shown value (linked: all three follow)
+    // TASK 1126: a hold on Height + steps the card's PENDING size at each step (no slice: nothing to wait for), the release adds nothing; OK = ONE re-slice at it
     const h0 = st.history.length;
     ptr(zPlus, 'pointerdown');
     eq([zField.value, getStlSource().sizeMm.z, changes, st.history.length], ['20', 19, 0, h0], 'the press: 20 shown, nothing re-sliced');
     mock.timers.tick(HOLD_DELAY_MS); for (let k = 0; k < 4; k++) mock.timers.tick(HOLD_REPEAT_MS);
     eq([zField.value, getStlSource().sizeMm.z, changes, st.history.length], ['24', 19, 0, h0], 'held: 24 shown (the press + 4 repeats), still nothing re-sliced');
     ptr(app.document, 'pointerup');
-    eq([changes, st.history.length, getStlSource().sizeMm.z, zField.value], [1, h0 + 1, 24, '24'], 'the release: ONE re-slice (one source change, one undo step) at 24');
+    mock.timers.tick(10 * HOLD_REPEAT_MS);
+    eq([zField.value, changes, st.history.length], ['24', 0, h0], 'the release: 24 pending, no more steps, nothing re-sliced');
+    okCard(app);
+    eq([changes, st.history.length, getStlSource().sizeMm.z, zField.value], [1, h0 + 1, 24, '24'], 'OK: ONE re-slice (one source change, one undo step) at 24');
     eq(card(app).x, String(Math.round(120 * 24 / 19 * 1000) / 1000), 'linked: the width followed (120 x 24 / 19)');
     eq(storeOps().map((x) => x.id), [op.id], 'the Roughing kept');
-    mock.timers.tick(10 * HOLD_REPEAT_MS);
-    eq([changes, zField.value], [1, '24'], 'after the release: no more steps');
-    // a pointercancel (a touch that became a scroll): nothing re-sliced, the field shows the size again
-    ptr(zPlus, 'pointerdown'); mock.timers.tick(HOLD_DELAY_MS); mock.timers.tick(HOLD_REPEAT_MS);
-    eq([zField.value, changes], ['26', 1], 'a second hold: 26 shown');
-    ptr(app.document, 'pointercancel');
-    eq([zField.value, changes, st.history.length, getStlSource().sizeMm.z], ['24', 1, h0 + 1, 24], 'pointercancel: 0 re-slices, the field shows 24 again');
-    mock.timers.tick(10 * HOLD_REPEAT_MS);
-    ptr(app.document, 'pointerup'); // the cancelled press's release listener (already spent or a no-op): nothing
-    eq([zField.value, changes], ['24', 1], 'after the cancel: no step, no re-slice');
-    // a single tap still re-slices once (pointerdown + pointerup)
+    // a single tap: pending; OK: one re-slice
     app.press(zPlus);
-    eq([changes, getStlSource().sizeMm.z], [2, 25], 'a tap: one re-slice, 25');
+    eq([changes, zField.value], [1, '25'], 'a tap: 25 pending, no re-slice');
+    okCard(app);
+    eq([changes, getStlSource().sizeMm.z], [2, 25], 'OK: one re-slice, 25');
     off();
   } finally { mock.timers.reset(); await app.close(); }
 }

@@ -487,6 +487,7 @@ export function createPrepareStage({ getController, getMode, history, panelEl, c
 
   // SP1a/SP1c: (re)mount the Prepare view on the shared Design sketch (no 2nd engine/RAF). TASK 460: also called after a document
   // restore so Prepare shows the restored geometry and cut plan.
+  let meshPreview = null; // TASK 1126: the Mesh card's pending change on the canvas (stl-import.js previewOf), kept across a re-mount
   function mountPrepare() {
     ensureSketch();
     placeRibbon(); // TASK S3: the toolbar's layout now (the first fit keeps the drawing out from under it: opsInset)
@@ -514,6 +515,7 @@ export function createPrepareStage({ getController, getMode, history, panelEl, c
     if (pendingRemovedNotice) { prepareNotice(pendingRemovedNotice); pendingRemovedNotice = null; } // TASK 741: once, on the first mount after the restore
     prepareSig = geomSig(st);
     applyPendingSession();
+    prepareView.setMeshPreview(meshPreview); // TASK 1126: the Mesh card's pending change, on the view mounted again
     onViewChange(prepareView);
     refreshCutPanel(); // no selection yet → the card stays hidden
   }
@@ -558,6 +560,7 @@ export function createPrepareStage({ getController, getMode, history, panelEl, c
     recalculate, // TASK S3: THE Recalculate (the toolbar's button; the Export step's out-of-date line calls it)
     changedCopies: (bitId) => changedCopies(bitId).length, updateCopies, // TASK 1085: My bits' question after a changed bit was saved (the page's window, shaper-app.js)
     notice: prepareNotice, // TASK 790: Open STL's notice (stl-import.js)
+    setMeshPreview: (p) => { meshPreview = p || null; if (prepareView) prepareView.setMeshPreview(meshPreview); }, // TASK 1126: the Mesh card's pending change (stl-import.js), or null
     onFocusChange: (fn) => { focusListeners.add(fn); return () => focusListeners.delete(fn); }, // TASK 841: the STL card follows the relief in focus (stl-import.js)
   };
 }

@@ -29,11 +29,11 @@ import { computeGeometryBounds } from '#core/geometry-bounds.js';
 import { findLoops } from '#core/loop-finder.js';
 import { importFusionSelection } from './fusion-import.js';
 import { selectionNotice } from './fusion-bridge.js';
-import { getStlSource, getStlSources, stlSourceOf, setStlSource, putStlSource, setCurrentStl, rememberMesh, meshOf } from './stl-source.js';
+import { getStlSource, getStlSources, stlSourceOf, setStlSource, putStlSource, setCurrentStl, rememberMesh, meshOf, onStlSourceChange } from './stl-source.js';
 import { getSelections, localSelectionId } from './selection-list.js';
 import { regionKeys, regionOf } from './operations-store.js';
 import { getStock, tallerNote } from './stock.js'; // TASK 898: the taller note, shared with a Fusion selection's add
-import { placement, placementNow, IDENTITY } from './relief-frame.js';
+import { placement, placementNow, placePoint, IDENTITY } from './relief-frame.js';
 import { mountStlCard } from './stl-card.js';
 import { openOrientView } from './orient-view.js'; // TASK 808: the Orient view (click the floor face)
 import { readMesh, MESH_FILE_PICK } from './mesh-formats.js'; // TASK 897: STL, OBJ, 3MF
@@ -71,14 +71,72 @@ function occupiedBoxes(st) {
   const solid = st.shapes.filter((s) => !s.isConstruction), byId = new Map(solid.map((s) => [s.id, s]));
   return [...solid.map((s) => box([s])), ...findLoops(st).map((l) => box(l.edges.map((id) => byId.get(id)).filter(Boolean)))].filter(Boolean);
 }
-// where a part is now: the placement of the levels' frame of its outline (relief-frame.js), found by its joints (a key its outline was given since does not lose it)
-function partPlacement(st, entry) {
+// the levels' frame of a part's outline (relief-frame.js), found by its joints (a key its outline was given since does not lose it), or null
+function partFrame(st, entry) {
   const ids = new Set(entry.shapeIds), joints = new Set(st.shapes.filter((s) => ids.has(s.id)).flatMap((s) => s.joints || []));
   for (const key of regionKeys()) {
     const f = (regionOf(key) || {}).frame;
-    if (f && f.joints.some(([id]) => joints.has(id))) return placementNow(st, f) || f.at;
+    if (f && f.joints.some(([id]) => joints.has(id))) return f;
   }
-  return IDENTITY;
+  return null;
+}
+// where a part is now: the placement of its frame
+function partPlacement(st, entry) {
+  const f = partFrame(st, entry);
+  return f ? placementNow(st, f) || f.at : IDENTITY;
+}
+// TASK 1126: the slicing settings of a source (what a re-slice reads besides the mesh)
+const settingsOf = (s) => ({ up: s.up, rotation: s.rotation, floor: s.floor, unit: s.unit, scale: s.scale, zMm: s.zMm });
+const sameSettings = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+/**
+ * TASK 1126: settings `set` with ONE change of the card (`next`: { up } | { orient } | { unit } | { size } | { zMm }) -> { set, linkedFrom } or { error }. A typed size
+ * sets the scale (TASK 1108: #core/stl-slice.js scaleForSize); every other change keeps the factors. `linkedFrom` = the scale a LINKED size is taken from: the source's
+ * own while every size of the change so far was linked (so stepping a linked size A -> B gives the very scale a size typed straight to B gives), null after a size
+ * set on one axis alone (the new proportions are then the pending scale's).
+ */
+function withChange(set, mesh, next, linkedFrom) {
+  // TASK 808: ONE orientation (a stored rotation), set two ways: an Up preset (`up`) or a clicked floor face (`orient`: { up, rotation, floor })
+  const o = next.orient ? orientationOf(next.orient) : next.up ? orientationForUp(next.up) : { up: set.up, rotation: set.rotation };
+  const floor = next.orient ? next.orient.floor || null : next.up ? null : set.floor;
+  const unit = next.unit || set.unit;
+  let scale = set.scale, from = linkedFrom;
+  if (next.size) {
+    const linked = next.size.linked !== false;
+    scale = scaleForSize(mesh, { rotation: o.rotation, unit, scale: linked && from ? from : set.scale }, next.size.axis, next.size.mm, { linked });
+    if (!scale) return { error: 'A size must be a number above 0.' };
+    if (!linked) from = null;
+  }
+  const zMm = next.zMm !== undefined ? next.zMm : set.zMm; // TASK 1121: a typed Z position, else the part's own
+  return { set: { up: o.up, rotation: o.rotation, floor, unit, scale, zMm }, linkedFrom: from };
+}
+// TASK 1126: the part's size (mm) at settings `set`, WITHOUT slicing: its turned bounds at scale 1 (one pass over the mesh, kept per mesh, turn and unit) times the
+// scale. What the card shows while a change is pending (the slice's own size once it is applied).
+const BOUNDS = new Map();
+function sizeAt(s, set) {
+  const k = `${s.key}|${set.rotation.join(',')}|${set.unit}`;
+  let b = BOUNDS.get(k);
+  if (!b) { const o = orientedBounds(meshOf(s.key), { rotation: set.rotation, unit: set.unit }); b = { x: o.maxX - o.minX, y: o.maxY - o.minY, z: o.maxZ - o.minZ }; BOUNDS.set(k, b); }
+  const f = scaleOf(set.scale);
+  return { x: b.x * f.x, y: b.y * f.y, z: b.z * f.z };
+}
+/**
+ * TASK 1126: the PREVIEW of a pending change on Prepare's canvas, WITHOUT slicing: { paths: [[[x, y]...]...] (world), box }. The part keeps the place it is at (a re-slice
+ * lands where the part is now: partPlacement), so: the same Up side = the part's OUTLINE as it is now (its frame's points: relief-frame.js), scaled about its frame's
+ * origin by the new size over the size now (a new scale, a new unit); another Up side / floor face = the turned part's footprint BOX at its new size (its outline
+ * seen from the new side is only known once it is sliced). The Z position changes nothing seen from above: the outline as it is. null: the part has no frame.
+ */
+function previewOf(st, s, set) {
+  const entry = getSelections().find((e) => e.id === s.part);
+  const f = entry ? partFrame(st, entry) : null;
+  if (!f) return null;
+  const at = placementNow(st, f) || f.at, next = sizeAt(s, set);
+  if (set.rotation.join(',') !== s.rotation.join(',')) {
+    return { box: true, paths: [[[0, 0], [next.x, 0], [next.x, -next.y], [0, -next.y], [0, 0]].map(([x, y]) => placePoint(at, x, y))] }; // the slicer's part: x 0..w, y -h..0
+  }
+  const now = sizeAt(s, settingsOf(s)), rx = next.x / now.x, ry = next.y / now.y;
+  const local = new Map(f.joints.map(([id, x, y]) => [id, [x * rx, y * ry]])), ids = new Set(entry.shapeIds);
+  const paths = st.shapes.filter((sh) => ids.has(sh.id)).map((sh) => (sh.joints || []).map((j) => local.get(j)).filter(Boolean).map(([x, y]) => placePoint(at, x, y))).filter((p) => p.length >= 2);
+  return { box: false, paths };
 }
 
 /**
@@ -93,7 +151,22 @@ function partPlacement(st, entry) {
  *   (a file that is not a readable STL, nothing to cut): the design is then unchanged.
  */
 export function createStlImporter({ ensureSketch, getController, prepare, panelEl, showPrepare = () => {}, afterImport = () => {}, notice = () => {}, getView = null }) {
-  mountStlCard(panelEl, { onChange: (next) => { const res = reslice(next); if (res && !res.ok) notice(res.message, true); }, onOrient: () => orient() });
+  // TASK 1126 (owner 2026-12-06: "the stepper changes a preview of the stl not the actual thing and an OK button confirms"): a change on the Mesh card (Up, Orient's Done,
+  // Units, a size, the Z position) is PENDING: the card shows it and Prepare's canvas its preview (previewOf), at once and with no slice, as often as it changes; OK
+  // slices the part ONCE with all of it (resliceSource's path: one undo step, its operations kept, derived again in the background); Cancel, closing the card or any
+  // change of the sources (an import, a re-slice, Undo / Redo, another document, another relief in focus) drops it: nothing was sliced. A change back to the part's
+  // own settings is no change. `pending` = { part, set (the settings OK slices at), linkedFrom (withChange) } or null.
+  let pending = null;
+  const preview = () => prepare.setMeshPreview(pending ? previewOf(getController().state, stlSourceOf(pending.part), pending.set) : null);
+  const drop = () => { if (!pending) return; pending = null; preview(); };
+  onStlSourceChange(drop); // registered before the card's own listener: the card then shows the part as it is
+  // TASK 1126: what the card shows: the card's source, with the pending change when it is that part's (its size measured, not sliced: sizeAt; `pending: true`)
+  const shown = () => {
+    const s = getStlSource();
+    if (!s || !pending || pending.part !== s.part) return s;
+    return { ...s, ...pending.set, sizeMm: sizeAt(s, pending.set), pending: true };
+  };
+  const card = mountStlCard(panelEl, { read: () => shown(), onChange: (next) => edit(next), onOk: () => apply(), onCancel: () => cancel(), onOrient: () => orient() });
   // TASK 841: the card shows the relief Prepare is about (the open operation's shapes, else the selected ones); nothing of a relief in focus: it stays on its part
   prepare.onFocusChange((keys) => {
     const e = getSelections().find((x) => x.kind === 'stl' && x.cutKeys.some((k) => keys.includes(k)) && stlSourceOf(x.id));
@@ -155,31 +228,50 @@ export function createStlImporter({ ensureSketch, getController, prepare, panelE
     const c = freePlace({ w, h }, view, occupiedBoxes(st));
     return land(tris, key, { name: nm, ...settings, at: placement(0, c.x - w / 2, c.y + h / 2) });
   });
-  // a source sliced again with another Up side / rotation, Units or size (its part only, where it is now)
+  // a source sliced at settings `set` (its part only, where it is now)
+  const landAt = (s, set) => land(meshOf(s.key), s.key, { name: s.name, ...set, part: s.part, opened: Boolean(s.opened), format: s.format || 'stl' });
+  // a source sliced again with another Up side / rotation, Units, size or Z position (TASK 1126: withChange, the card's pending change's own rule)
   const resliceSource = (s, next = {}) => {
-    // TASK 808: ONE orientation (a stored rotation), set two ways: an Up preset (`up`) or a clicked floor face (`orient`: { up, rotation, floor })
-    const o = next.orient ? orientationOf(next.orient) : next.up ? orientationForUp(next.up) : { up: s.up, rotation: s.rotation };
-    const floor = next.orient ? next.orient.floor || null : next.up ? null : s.floor;
-    // TASK 1108: a typed size sets the scale (every other change keeps the factors: relative to the file's size on each turned axis)
-    let scale = s.scale;
-    if (next.size) {
-      scale = scaleForSize(meshOf(s.key), { rotation: s.rotation, unit: s.unit, scale: s.scale }, next.size.axis, next.size.mm, { linked: next.size.linked !== false });
-      if (!scale) return { ok: false, message: 'A size must be a number above 0.' };
-    }
-    const zMm = next.zMm !== undefined ? next.zMm : s.zMm; // TASK 1121: a typed Z position, else the part's own
-    return land(meshOf(s.key), s.key, { name: s.name, up: o.up, rotation: o.rotation, floor, unit: next.unit || s.unit, scale, zMm, part: s.part, opened: Boolean(s.opened), format: s.format || 'stl' });
+    const c = withChange(settingsOf(s), meshOf(s.key), next, s.scale);
+    return c.error ? { ok: false, message: c.error } : landAt(s, c.set);
   };
-  /** The card's STL sliced again with another Up side, Units or size (null when the design has no STL source). */
+  /** The card's STL sliced again at once with another Up side, Units, size or Z position (null when the design has no STL source). The card's own changes are pending
+   *  until its OK (TASK 1126: edit / apply below); this is the one-call form (a test, a script). */
   const reslice = (next = {}) => {
     const s = getStlSource();
     return s ? resliceSource(s, next) : null;
   };
-  /** TASK 808: open the Orient view on the card's mesh; Done with a new floor face slices it again (one undo step). Resolves with the view (null: no STL source). */
-  const orient = async () => {
+  /** TASK 1126: ONE change of the card (`next`, as reslice's) made PENDING on the card's part: { ok, pending } or { ok: false, message } (a size that is not one: said). */
+  const edit = (next) => {
     const s = getStlSource();
     if (!s) return null;
-    return openOrientView({ tris: meshOf(s.key), unit: s.unit, rotation: s.rotation, up: s.up,
-      onDone: (o) => { const res = resliceSource(s, { orient: o }); if (res && !res.ok) notice(res.message, true); } });
+    const mine = pending && pending.part === s.part ? pending : null;
+    const c = withChange(mine ? mine.set : settingsOf(s), meshOf(s.key), next, mine ? mine.linkedFrom : s.scale);
+    if (c.error) { notice(c.error, true); card.refresh(); return { ok: false, message: c.error }; }
+    pending = sameSettings(c.set, settingsOf(s)) ? null : { part: s.part, ...c };
+    preview();
+    card.refresh();
+    return { ok: true, pending: Boolean(pending) };
+  };
+  /** TASK 1126: the card's OK: the pending change sliced ONCE (one undo step); a slice that fails (e.g. raised out of the board) is said and stays pending. */
+  const apply = () => {
+    const s = pending ? stlSourceOf(pending.part) : null;
+    if (!s) return null;
+    const p = pending;
+    pending = null; preview();
+    const res = landAt(s, p.set);
+    if (!res.ok) { pending = p; preview(); notice(res.message, true); }
+    card.refresh();
+    return res;
+  };
+  /** TASK 1126: the card's Cancel (and closing it): the pending change dropped; nothing was sliced. */
+  const cancel = () => { drop(); card.refresh(); };
+  /** TASK 808: open the Orient view on the card's mesh (as the card shows it); Done with a new floor face is a change of the card (TASK 1126: pending until its OK).
+   *  Resolves with the view (null: no STL source). */
+  const orient = async () => {
+    const s = shown();
+    if (!s) return null;
+    return openOrientView({ tris: meshOf(s.key), unit: s.unit, rotation: s.rotation, up: s.up, onDone: (o) => edit({ orient: o }) });
   };
   /** TASK 807: each STL of a design opened with STLs sliced before 807 (stl-source.js `old`) is sliced again as a relief (its Up and Units kept); null when none. */
   const reimportOld = () => {
@@ -197,5 +289,5 @@ export function createStlImporter({ ensureSketch, getController, prepare, panelE
     const picked = await browserFileSeam.open(MESH_FILE_PICK);
     return picked ? insertFile(picked.bytes, picked.name) : null;
   };
-  return { openFile, insertFile, reslice, orient, reimportOld, pickAndOpen, pickAndInsert };
+  return { openFile, insertFile, reslice, orient, reimportOld, pickAndOpen, pickAndInsert, pending: () => (pending ? { part: pending.part, set: { ...pending.set } } : null) }; // TASK 1126: pending = the card's change not applied yet (a test reads it)
 }

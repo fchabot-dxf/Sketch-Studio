@@ -185,9 +185,9 @@ const PARAMS = {
   insertStlTool: { label: 'Mesh', hint: 'Insert 3D mesh: adds a 3D part (an STL, OBJ or 3MF file) as one more relief, its own Roughing, placed clear of the other shapes. Nothing else changes.' }, // TASK 841: the Prepare toolbar's INSERT section
   openStl: { label: 'Open 3D mesh…', hint: 'Opens a 3D part (an STL, OBJ or 3MF file) as a relief to carve from the top: one part, roughed level by level, and the board thickness. It replaces the design.' }, // TASK 807
   insertStl: { label: 'Insert 3D mesh…', hint: 'Adds a 3D part (an STL, OBJ or 3MF file) to the design as one more relief: its own Roughing, level by level, placed in the view clear of the other shapes. Nothing else changes, the board thickness included.' }, // TASK 841
-  stlCard: { label: 'Mesh', hint: 'The 3D part this relief was sliced from (the selected relief), its file and format. Changing Up, Units or its size slices it again and replaces that part where it is; Undo brings the previous one back.' }, // TASK 841: one per relief
+  stlCard: { label: 'Mesh', hint: 'The 3D part this relief was sliced from (the selected relief), its file and format. A change of Up, Units, its size or its Z position is shown first; OK slices it again and replaces that part where it is; Undo brings the previous one back.' }, // TASK 841: one per relief; TASK 1126: OK applies
   stlUp: { label: 'Up', hint: 'Which side of the part faces up, toward the bit. Only what can be reached from that side is cut.' },
-  stlOrient: { label: 'Orient…', hint: 'Shows the part in 3D: click the face that sits on the bed (any face, any angle) and the part turns to rest on it. Done slices it again; Cancel leaves it as it was.' }, // TASK 808
+  stlOrient: { label: 'Orient…', hint: 'Shows the part in 3D: click the face that sits on the bed (any face, any angle) and the part turns to rest on it. Done shows the new side on the card; its OK slices it again; Cancel leaves it as it was.' }, // TASK 808; TASK 1126: Done is a change of the card
   stlUnits: { label: 'Units', hint: 'What one unit in the file is: STL and OBJ files do not say; a 3MF says its unit, and is read in it.' }, // TASK 897
   stlSize: { label: 'Size', hint: 'The part as sliced: width × length × height. Type a size to scale the part. An opened part’s height is the board thickness too; an inserted one leaves the board as it is.' }, // TASK 841; TASK 1108: editable
   // TASK 1108: the three size fields and the link between them
@@ -195,6 +195,9 @@ const PARAMS = {
   stlLength: { label: 'Length', hint: 'The part’s length, front to back as it lies on the board. Type one to scale it.' },
   stlHeight: { label: 'Height', hint: 'The part’s height, from the board up. Type one to make the relief shallower or deeper.' },
   stlZ: { label: 'Z position', hint: 'Moves the part up or down in the board. 0: its top is at the board’s top. Below 0: it sinks in, only its upper part is carved, and what falls below the board’s bottom is cut through. Above 0: its top is cut flat at the board’s surface and its bottom rises with it (the wood under it stays).' }, // TASK 1121
+  stlPending: { label: 'Not applied yet', hint: 'Not applied yet: the canvas shows the part’s new outline. OK slices the part again (one step of Undo); Cancel puts it back.' }, // TASK 1126
+  stlOk: { label: 'OK', hint: 'Slices the part again with these settings and replaces it where it is: one step of Undo. Its operations follow.' }, // TASK 1126
+  stlCancel: { label: 'Cancel', hint: 'Puts the card back as the part is. Nothing is sliced.' }, // TASK 1126
   stlLink: { label: 'Keep proportions', hint: 'On: a new width, length or height scales the whole part the same, keeping its shape. Off: only that size changes (e.g. the height alone, for a shallower or deeper relief).' },
   fusionSwitchDesign: { label: 'Switch design', hint: ({ doc } = {}) => `Switch back to ${doc || 'that design'} in Fusion to edit this operation.` },
 };

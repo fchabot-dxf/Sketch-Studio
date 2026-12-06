@@ -15,13 +15,18 @@
 // step): where the part's top sits relative to the board's top (0 = flush, minus = sunk, plus = raised). A typed value calls onChange({ zMm }) (stl-import.js: sliced
 // again in place, one undo step; cut-plan.js places and clips it in the board); a value that is not a number is put back. The stepper shows each step of a hold and
 // re-slices once on release, as the sizes'.
+// TASK 1126 (owner 2026-12-06: "the stepper changes a preview of the stl not the actual thing and an OK button confirms?"): every change of the card (Up, Orient's
+// Done, Units, a size or its stepper, the Z position) is PENDING (stl-import.js edit): the card shows it at once (read(): the part with the change, `pending: true`),
+// with a line saying it is not applied yet (param-hints.js stlPending) and the operation card's OWN action buttons (cut-panel.js .cut-actions: Cancel, OK lit:
+// a change OK would save, TASK 1119), 44 px on a phone (index.html); OK = onOk (ONE slice, one undo step), Cancel or closing the card = onCancel (nothing sliced).
+// A stepper steps the pending value (each step, a hold's too: no slice, so no wait for the release).
 import { STL_UP_SIDES, STL_UNITS } from '#core/stl-slice.js';
 import SettingsManager, { lengthText, isPrecisionKey, docUnit } from '#core/settings-manager.js';
 import { parse as parseUnit, unitNumber } from '#core/units.js';
 import { attachStepper } from './number-stepper.js';
 import { getStlSource, onStlSourceChange } from './stl-source.js';
 import { bindHint } from './hint.js';
-import { hintLabel } from './param-hints.js';
+import { hintLabel, PARAM_HINTS } from './param-hints.js';
 import { mountDisclosure, CARET_SVG } from './disclosure.js';
 import { meshFormatById } from './mesh-formats.js';
 
@@ -36,8 +41,9 @@ const SIZE_FIELDS = Object.freeze([{ axis: 'x', hint: 'stlWidth' }, { axis: 'y',
 const LINK_SVG = '<svg class="stl-link-on" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M6.5 9.5l3-3M7 4.5l1.2-1.2a2.6 2.6 0 0 1 3.7 3.7L10.7 8.2M9 11.5l-1.2 1.2a2.6 2.6 0 0 1-3.7-3.7L5.3 7.8"/></svg>'
   + '<svg class="stl-link-off" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M7 4.5l1.2-1.2a2.6 2.6 0 0 1 3.7 3.7L10.7 8.2M9 11.5l-1.2 1.2a2.6 2.6 0 0 1-3.7-3.7L5.3 7.8M2.5 2.5l2 2M13.5 13.5l-2-2"/></svg>';
 
-/** mountStlCard(hostEl, { onChange, onOrient }) -> { refresh(), el }. The card is put FIRST in hostEl. */
-export function mountStlCard(hostEl, { onChange = () => {}, onOrient = () => {} } = {}) {
+/** mountStlCard(hostEl, { read, onChange, onOk, onCancel, onOrient }) -> { refresh(), el }. The card is put FIRST in hostEl. read(): the part as the card shows it (TASK 1126:
+ *  stl-import.js shown, with its pending change; default: the source). */
+export function mountStlCard(hostEl, { read = getStlSource, onChange = () => {}, onOk = () => {}, onCancel = () => {}, onOrient = () => {} } = {}) {
   if (!hostEl) return { refresh() {}, el: null };
   const doc = hostEl.ownerDocument;
   const card = doc.createElement('div');
@@ -52,17 +58,26 @@ export function mountStlCard(hostEl, { onChange = () => {}, onOrient = () => {} 
       <div class="stl-row" data-row="stlSize"><div class="stl-size-head"><button type="button" class="cut-field-label" data-hint="stlSize"></button><span class="stl-size-unit">mm</span><button type="button" class="stl-link" data-hint="stlLink" aria-pressed="true">${LINK_SVG}</button></div></div>
       ${SIZE_FIELDS.map((f) => `<div class="stl-row stl-dim-row" data-row="${f.hint}"><div class="cut-inline cut-box stl-dim" data-axis="${f.axis}"><button type="button" class="stl-axis" data-hint="${f.hint}"></button><input type="text" class="cut-num" inputmode="decimal"></div></div>`).join('')}
       <div class="stl-row" data-row="stlZ"><div class="stl-size-head"><button type="button" class="cut-field-label" data-hint="stlZ"></button><span class="stl-size-unit">mm</span></div><div class="cut-inline cut-box stl-dim stl-z"><input type="text" class="cut-num" inputmode="decimal"></div></div>
+      <div class="stl-pending" hidden></div>
+      <div class="cut-actions" hidden><button type="button" class="cut-cancel" data-hint="stlCancel"></button><button type="button" class="cut-ok is-lit" data-hint="stlOk"></button></div>
     </div>`;
   hostEl.prepend(card);
   const head = card.querySelector('.stl-head'), body = card.querySelector('.stl-body');
   card.querySelector('.stl-title').textContent = hintLabel('stlCard');
   bindHint({ el: head, id: 'stlCard', iconOnly: true }); // TASK 805: its hint is a tooltip at the cursor (hint.js)
-  mountDisclosure({ host: card, head, body });
+  mountDisclosure({ host: card, head, body, onToggle: (open) => { if (!open) onCancel(); } }); // TASK 1126: closing the card = Cancel
   const orientBtn = card.querySelector('.stl-orient');
   orientBtn.addEventListener('click', () => onOrient());
   const ups = card.querySelector('.stl-ups'), units = card.querySelector('.stl-units'), linkBtn = card.querySelector('.stl-link');
+  // TASK 1126: the pending change's line and the action buttons (Cancel / OK: their labels from the table, as the operation card's)
+  const pendingEl = card.querySelector('.stl-pending'), actions = card.querySelector('.cut-actions');
+  pendingEl.textContent = PARAM_HINTS.stlPending.hint;
+  for (const b of actions.querySelectorAll('button')) b.textContent = hintLabel(b.dataset.hint);
+  actions.querySelector('.cut-ok').addEventListener('click', () => onOk());
+  actions.querySelector('.cut-cancel').addEventListener('click', () => onCancel());
   for (const t of card.querySelectorAll('.stl-body [data-hint]')) {
     const row = t.closest('.stl-row');
+    if (!row) { bindHint({ el: t }); continue; } // TASK 1126: Cancel / OK
     bindHint({ el: t, iconOnly: t === linkBtn });
     if (!t.classList.contains('cut-field-label')) continue; // a button of its own (Orient, the link toggle, a size field's axis), not a row label
     t.id = `stl-${t.dataset.hint}-label`;
@@ -76,7 +91,7 @@ export function mountStlCard(hostEl, { onChange = () => {}, onOrient = () => {} 
   showLink();
   // TASK 1108: the three size fields (the document unit; base mm to onChange), each with the ONE stepper
   const dims = {}, sizeUnit = card.querySelector('.stl-size-unit');
-  const sizeMmOf = (axis) => { const s = getStlSource(); return s ? s.sizeMm[axis] : null; };
+  const sizeMmOf = (axis) => { const s = read(); return s ? s.sizeMm[axis] : null; };
   const setSize = (axis, mm) => {
     const cur = sizeMmOf(axis);
     if (mm != null && Number.isFinite(mm) && mm > 0 && cur != null && Math.abs(mm - cur) > 1e-9) onChange({ size: { axis, mm, linked } });
@@ -90,14 +105,12 @@ export function mountStlCard(hostEl, { onChange = () => {}, onOrient = () => {} 
       unit: docUnit, toDoc: (mm) => unitNumber(mm, docUnit()),
       read: () => { const mm = sizeMmOf(axis); return mm == null ? null : unitNumber(mm, docUnit()); },
       commit: (docNum) => setSize(axis, parseUnit(String(docNum), docUnit())), // -> base mm
-    }, { label: hintLabel(hint).toLowerCase(), box, before: axisEl,
-      // a press-and-hold shows each step and re-slices ONCE on release (a re-slice takes seconds on a big part: 3.2-4.7 s at 205k triangles); a cancelled touch shows the size again
-      preview: (docNum) => { input.value = lengthText(parseUnit(String(docNum), docUnit()), { show: 'field' }); } });
+    }, { label: hintLabel(hint).toLowerCase(), box, before: axisEl }); // TASK 1126: each step is a pending change (no slice): a hold steps it live
     dims[axis] = input;
   }
   // TASK 1121: the Z position field (the document unit; base mm to onChange), with the ONE stepper
   const zRow = card.querySelector('[data-row="stlZ"]'), zInput = zRow.querySelector('.cut-num'), zUnit = zRow.querySelector('.stl-size-unit');
-  const zMmNow = () => { const s = getStlSource(); return s ? s.zMm : null; };
+  const zMmNow = () => { const s = read(); return s ? s.zMm : null; };
   const setZ = (mm) => {
     const cur = zMmNow();
     if (mm != null && Number.isFinite(mm) && cur != null && Math.abs(mm - cur) > 1e-9) onChange({ zMm: mm });
@@ -109,8 +122,7 @@ export function mountStlCard(hostEl, { onChange = () => {}, onOrient = () => {} 
     unit: docUnit, toDoc: (mm) => unitNumber(mm, docUnit()),
     read: () => { const mm = zMmNow(); return mm == null ? null : unitNumber(mm, docUnit()); },
     commit: (docNum) => setZ(parseUnit(String(docNum), docUnit())),
-  }, { label: hintLabel('stlZ').toLowerCase(), box: zRow.querySelector('.stl-z'),
-    preview: (docNum) => { zInput.value = lengthText(parseUnit(String(docNum), docUnit()), { show: 'field' }); } });
+  }, { label: hintLabel('stlZ').toLowerCase(), box: zRow.querySelector('.stl-z') }); // TASK 1126: as the sizes'
   // ONE preset row per choice list: a button per choice, the current one active; a press on another one calls onChange
   const presets = (wrap, list, field, current) => {
     wrap.replaceChildren(...list.map((c) => {
@@ -124,9 +136,10 @@ export function mountStlCard(hostEl, { onChange = () => {}, onOrient = () => {} 
   let off = () => {};
   const refresh = () => {
     if (!card.isConnected) { off(); return; } // a card whose page is gone (a closed window) stops following the source
-    const s = getStlSource();
+    const s = read();
     card.hidden = !s;
     if (!s) return;
+    pendingEl.hidden = actions.hidden = !s.pending; // TASK 1126
     card.querySelector('.stl-name').textContent = s.name;
     card.querySelector('.stl-name').title = s.name;
     const fmt = meshFormatById(s.format); // TASK 897: none stored = an STL; an id this version does not know (a newer one's) is shown as stored

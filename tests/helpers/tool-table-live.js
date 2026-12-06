@@ -50,7 +50,7 @@ export async function toolTablePhase({ phone }) {
     await clickElRaw('#tool-table-modal .tt-add');
     await waitFor(`!document.querySelector('#tool-table-modal .tt-templates').hidden`, 'Add bit: the template list');
     assert.ok(await evalJs(`document.querySelector('#tool-table-modal .tt-form').hidden && document.querySelector('#tool-table-modal .tt-list').hidden`), 'the template list replaces the list and the form');
-    const tpl = await evalJs(`[...document.querySelectorAll('#tool-table-modal .tt-template')].map((b) => ({ id: b.dataset.type, name: b.querySelector('.tt-template-name').textContent, desc: b.querySelector('.tt-template-desc').textContent.length > 10, glyph: !!b.querySelector('svg.tt-glyph path') }))`);
+    const tpl = await evalJs(`[...document.querySelectorAll('#tool-table-modal .tt-template')].map((b) => ({ id: b.dataset.type, name: b.querySelector('.tt-template-name').textContent, desc: b.querySelector('.tt-template-desc').textContent.length > 10, glyph: !!b.querySelector('svg.bit-prof path') }))`);
     assert.deepStrictEqual(tpl.map((x) => [x.id, x.name]), [['endmill', 'end mill'], ['ballnose', 'ball nose'], ['bowl', 'bowl bit'], ['vbit', 'V-bit'], ['taperball', 'tapered ball nose'], ['taperflat', 'tapered end mill']], 'the templates are the bit types');
     assert.ok(tpl.every((x) => x.desc && x.glyph), 'each with its glyph and its one-line description');
     await shot(`842-templates${sfx}.png`, '#tool-table-modal .tt-card', phone ? 2 : 1.5);
@@ -77,7 +77,7 @@ export async function toolTablePhase({ phone }) {
     await shot(`842-window-form${sfx}.png`, '#tool-table-modal .tt-card', phone ? 2 : 1.5);
     await clickElRaw('#tool-table-modal .tt-save');
     await waitFor(`document.querySelector('#tool-table-modal .tt-form').hidden`, 'saved: back to the list');
-    const added = await evalJs(`(() => { const r = [...document.querySelectorAll('#tool-table-modal .tt-row')].find((x) => x.querySelector('.tt-row-name').textContent === '1/8 upcut'); return r ? { id: r.dataset.bit, size: r.querySelector('.tt-row-size').textContent, glyph: !!r.querySelector('svg.tt-glyph path') } : null; })()`);
+    const added = await evalJs(`(() => { const r = [...document.querySelectorAll('#tool-table-modal .tt-row')].find((x) => x.querySelector('.tt-row-name').textContent === '1/8 upcut'); return r ? { id: r.dataset.bit, size: r.querySelector('.tt-row-size').textContent, glyph: !!r.querySelector('svg.bit-prof path') } : null; })()`);
     assert.ok(added, 'the new bit is listed');
     assert.strictEqual(added.size, 'end mill · 1/8 in (3.175 mm)', 'with its type and size in its own unit (the other in brackets)');
     assert.ok(added.glyph, 'with its type glyph');

@@ -841,7 +841,7 @@ export function createCutPanel(hostEl, opts = {}) {
     renderPresets($('.cut-wall-side'), isContour ? WALL_SIDE_PRESETS : [], 'wallSide', wallSideOf(current.record));
     hints.cutOffset.refresh({ contour: isContour }); // TASK 1075: what the Offset does on a Contour's walls
     // TASK S2 (owner turn 2740): a Roughing's / Contour's Depth is its ONE depth, a live row: empty = From model (each shape to its own model depth), a value = the cut stops there
-    if (heights) { depthInput.value = current.depthFromModel ? '' : fieldText(Number(current.cutDepth)); depthInput.placeholder = Number(current.partDepth) > 0 && current.depthFromModel ? `From model (${fieldText(Number(current.partDepth))})` : 'From model'; } else depthInput.placeholder = 'unset'; // From model: the model's depth beside it when it is known
+    if (heights) { depthInput.value = current.depthFromModel ? '' : fieldText(Number(current.cutDepth)); depthInput.placeholder = Number(current.partDepth) > 0 && current.depthFromModel ? `${hintLabel('depthFromModel')} (${fieldText(Number(current.partDepth))})` : hintLabel('depthFromModel'); } // TASK 1131: the words are the table's (the canvas's depth chip reads the same) else depthInput.placeholder = 'unset'; // From model: the model's depth beside it when it is known
     place('smoothing', declares('smoothing') && Boolean(current.levels)); // TASK 809: an operation on a part with levels (an STL)
     // TASK 888: Split into files, on every Roughing / Contour; its number row stays in place, greyed, while it is Off (its label: the mode's number)
     const splitRow = declares('splitFiles'), splitMode = splitModeOf(current.record), split = splitOf(current.record, docUnit());

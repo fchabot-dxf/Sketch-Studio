@@ -22,6 +22,8 @@ const PARAMS = {
   cutDepth: { label: 'Depth', hint: 'One flat depth for every shape. From model: each shape’s own model depth (the deepest point of a sloped shape).' }, // TASK S2 (owner turn 2733): a flat type's Depth
   // TASK S2 (owner turn 2740): a Roughing's / Contour's Depth row (CUT_TYPES depthParam): its ONE depth (810's Bottom row is gone)
   levelsDepth: { label: 'Depth', hint: 'From model: each shape to its own model depth. A typed depth: the cut follows the model’s slope and stops flat at that depth.' },
+  // TASK 1131: the words of a Roughing's / Contour's Depth when it is From model (the card's empty Depth field, and Prepare's depth chip on the canvas: ONE label)
+  depthFromModel: { label: 'From model', hint: 'Each shape to its own model depth.' },
   stockDepth: { label: 'Thickness', hint: 'The thickness of your board, shown in the 3D preview. Not cut.' }, // the depth row of a Stock loop (CUT_TYPES stock.depthParam)
   sculptedOn: { label: 'Sculpted parts sit on', hint: 'Where a 3D relief (an STL, a Fusion body) sits when this Stock is thicker than it. Without a Stock, a relief sits at the top. Flat cuts always start at the top.', items: SCULPTED_ON.choices.map((c) => `sculptedOn:${c.id}`) }, // TASK 898
   clearing: { label: 'Clearing', hint: 'How the inside of the pocket is removed.' },

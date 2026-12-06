@@ -13,6 +13,8 @@
 //     the point (coverage >= 1/2).
 //  7. ORDER: two passes in either order, or a pass in two pieces, give the same wood (the end state of the simulation = the finished part).
 //  8. a FILL (the area an Origin pocket clears inside its bit-centre path): even-odd, with a hole; the grid's SIZE (CARVE_GRID: the declared cell, capped).
+// TASK 1146: CARVE_GRID's grid is CELLS now (each the lowest a bit reaches over its cell: tests/review-truth-1146-node.test.js); these sections read the POINT form
+// (each point the bit's surface at the point itself: the form the Fusion part's square grid carves), its declaration CARVE_GRID less `cells`.
 import assert from 'node:assert';
 import { CARVE_GRID, createCarveGrid, carveSegment, carvePath, fillRings, clearDirty, resetCarveGrid, bitSurface as cutterSurface } from '#core/heightmap-carve.js';
 import { cutterProfile } from '#core/cutter-profile.js';
@@ -32,7 +34,8 @@ const BITS = [
   { name: 'bowl 1/2 corner 3', bit: { cutterShape: 'bowl', toolDia: 12.7, cornerRadius: 3 }, depths: [2, 5] },
 ];
 const T = 19.05;
-const grid = (w = 40, h = 40) => createCarveGrid({ minX: -w / 2, minY: -h / 2, maxX: w / 2, maxY: h / 2, thickness: T });
+const POINTS = { ...CARVE_GRID, cells: false };
+const grid = (w = 40, h = 40) => createCarveGrid({ minX: -w / 2, minY: -h / 2, maxX: w / 2, maxY: h / 2, thickness: T, resolution: POINTS });
 const at = (g, i, j) => g.idx(i, j);
 const X = (g, i) => g.x0 + i * g.dx, Y = (g, j) => g.y0 + j * g.dy;
 const segDist = (px, py, ax, ay, bx, by) => {
@@ -192,13 +195,16 @@ for (const { name, bit, depths } of BITS) {
   eq([val(-8, 0), val(0, 0), val(15, 0), val(7, 7)], [-6, 0, 0, -6], 'filled inside the outer ring, not in the hole, not outside');
   fillRings(g, [sq(-4, -4, 4, 4)], 30);
   eq(val(0, 0), -T, 'a fill deeper than the board stops at its bottom (through)');
-  const big = createCarveGrid({ minX: 0, minY: 0, maxX: 1000, maxY: 300, thickness: 10 });
+  const big = createCarveGrid({ minX: 0, minY: 0, maxX: 1000, maxY: 300, thickness: 10, resolution: POINTS });
   eq([big.nx, big.ny], [CARVE_GRID.maxCellsLarge, Math.min(CARVE_GRID.maxCellsLarge, Math.floor(300 / CARVE_GRID.cellMm) + 1)], `a 1000 mm board: capped at ${CARVE_GRID.maxCellsLarge} points across (larger than ${CARVE_GRID.largeMm} mm)`);
-  const small = createCarveGrid({ minX: 0, minY: 0, maxX: 30, maxY: 20, thickness: 10 });
+  const small = createCarveGrid({ minX: 0, minY: 0, maxX: 30, maxY: 20, thickness: 10, resolution: POINTS });
   eq([small.nx, small.ny], [Math.floor(30 / CARVE_GRID.cellMm) + 1, Math.floor(20 / CARVE_GRID.cellMm) + 1], `a small board: the declared ${CARVE_GRID.cellMm} mm cell`);
-  const mid = createCarveGrid({ minX: 0, minY: 0, maxX: 120, maxY: 80, thickness: 10 });
+  const mid = createCarveGrid({ minX: 0, minY: 0, maxX: 120, maxY: 80, thickness: 10, resolution: POINTS });
   eq(mid.nx, CARVE_GRID.maxCells, `a 120 mm board: capped at ${CARVE_GRID.maxCells} points`);
-  const prof = createCarveGrid({ minX: 0, minY: 0, maxX: 20, maxY: 20, thickness: 10, inBoard: (x, y) => x + y <= 20 });
+  const prof = createCarveGrid({ minX: 0, minY: 0, maxX: 20, maxY: 20, thickness: 10, inBoard: (x, y) => x + y <= 20, resolution: POINTS });
   eq([prof.hc[prof.idx(0, 0)], prof.hc[prof.idx(prof.nx - 1, prof.ny - 1)]], [0, -10], 'a board profile: a point off the board has no wood (its bottom)');
+  // TASK 1146: CARVE_GRID's own form: CELLS tiling the rectangle, capped the same
+  const cbig = createCarveGrid({ minX: 0, minY: 0, maxX: 1000, maxY: 300, thickness: 10 }), csmall = createCarveGrid({ minX: 0, minY: 0, maxX: 30, maxY: 20, thickness: 10 });
+  eq([cbig.nx, cbig.ny, csmall.nx, csmall.ny], [CARVE_GRID.maxCellsLarge, CARVE_GRID.maxCellsLarge, 150, 100], `CARVE_GRID's cells: a 1000 x 300 mm board capped at ${CARVE_GRID.maxCellsLarge}; a 30 x 20 mm one in 0.2 mm cells`);
 }
 console.log(`heightmap-carve-1084-node.test.js: ok (${checks} checks)`);

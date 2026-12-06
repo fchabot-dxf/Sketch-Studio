@@ -2,6 +2,8 @@
 // tests/relief-model.test.js — TASK 459: the 3D Review's model of the finished workpiece (pure #core, no WebGL). TASK 1084: the wood is a HEIGHT-MAP GRID carved
 // along each cut's travel by its bit's exact profile (#core/heightmap-carve.js; the terraces are gone): the cuts here come from the REAL derivation (a drawn
 // design + its plan, cut-plan.js planReliefItems), as in the app. Read off the carved grid (each point's crisp floor) and the meshes (flat areas, walls, winding).
+// TASK 1146: the grid's area is drawn as COLUMNS (apps/shaper/src/review-heightfield.js): the areas read here are the meshes' (the board beyond the grid) plus the
+// columns' (tests/helpers/relief-columns.js: the drawing's own geometry, from the grid); each grid cell is the lowest a bit reaches over it.
 import assert from 'node:assert';
 import { buildRelief, reliefDepth, DEFAULT_STOCK, meshArea, createReliefCache } from '#core/relief-model.js';
 import { regionsFromRings, unionRegions, diffRegions } from '#core/plot/clip.js';
@@ -9,6 +11,7 @@ import { cutterProfile } from '#core/cutter-profile.js';
 import { withPlan } from './helpers/plan-v2.js'; // TASK S1: a plan loaded as a v2 document (applyShaperDoc)
 import { planReliefItems } from '../apps/shaper/src/cut-plan.js';
 import { findLoops } from '#core/loop-finder.js';
+import { columns, columnsFlatAt } from './helpers/relief-columns.js'; // TASK 1146: the columns the 3D draws over the grid
 
 const rect = (x, y, w, h) => [{ x, y }, { x: x + w, y }, { x: x + w, y: y + h }, { x, y: y + h }];
 const near = (a, b, tol, msg) => assert.ok(Math.abs(a - b) <= tol, `${msg}: ${a} vs ${b} (tol ${tol})`);
@@ -40,8 +43,9 @@ function flatArea(m, y, s) {
   }
   return a;
 }
-const upAt = (rel, y) => Object.values(rel.meshes).reduce((s, m) => s + flatArea(m, y, 1), 0);
-const downAt = (rel, y) => Object.values(rel.meshes).reduce((s, m) => s + flatArea(m, y, -1), 0);
+const upAt = (rel, y) => Object.values(rel.meshes).reduce((s, m) => s + flatArea(m, y, 1), 0) + columnsFlatAt(rel, y, 1);
+const downAt = (rel, y) => Object.values(rel.meshes).reduce((s, m) => s + flatArea(m, y, -1), 0) + columnsFlatAt(rel, y, -1);
+const wallArea = (rel) => columns(rel).wall, sideArea = (rel) => rel.stats.areas.side + columns(rel).skirt;
 
 // (0) depth rules, declared once
 assert.deepStrictEqual(reliefDepth('inside', 'unset', T), { kind: 'cut', depth: T, through: true, depthUnset: true });
@@ -62,8 +66,8 @@ assert.strictEqual(DEFAULT_STOCK.thickness, 19.05);
   near(upAt(r, 0), 10000 - 400, perim * c, 'top = board - hole');
   near(downAt(r, -T), 10000 - 400, perim * c, 'bottom = board - hole (open)');
   assert.strictEqual(upAt(r, -T), 0, 'a through cut has NO floor');
-  near(r.stats.areas.wall, perim * T, 0.1 * perim * T, 'its walls: the perimeter x the thickness');
-  near(r.stats.areas.side, 4 * 100 * T, 1e-3, 'four stock sides');
+  near(wallArea(r), perim * T, 0.1 * perim * T, 'its walls: the perimeter x the thickness');
+  near(sideArea(r), 4 * 100 * T, 1e-3, 'four stock sides');
   assert.deepStrictEqual(r.levels, [{ depth: T, through: true }]);
 }
 
@@ -71,7 +75,7 @@ assert.strictEqual(DEFAULT_STOCK.thickness, 19.05);
 {
   const r = relief([rect(10, 10, 30, 20)], [[0, { cutType: 'pocket', cutDepth: 6 }]]), c = cellOf(r);
   near(upAt(r, -6), 600 - (4 - Math.PI) * R * R, 100 * c, 'floor area (its corners round the bit\'s radius)');
-  near(r.stats.areas.wall, (100 - (8 - 2 * Math.PI) * R) * 6, 100 * 6 * 0.05, 'wall = perimeter x depth');
+  near(wallArea(r), 100 * 6, 100 * 6 * 0.05, 'wall = perimeter x depth (TASK 1146: the columns step round the corners: a round corner as long as the square one)');
   near(upAt(r, 0), 10000 - 600, 100 * c, 'top has the pocket cut out');
   near(downAt(r, -T), 10000, 1e-3, 'bottom is whole');
   for (const [x, y] of [[25, 20], [11, 20], [39, 29]]) near(floorAt(r, x, y), 6, 1e-9, `the floor at (${x}, ${y})`);
@@ -126,7 +130,7 @@ assert.strictEqual(DEFAULT_STOCK.thickness, 19.05);
   const t0 = performance.now();
   const r = buildRelief({ stock: { thickness: T, margin: 12.7 }, items });
   const ms = performance.now() - t0;
-  console.log(`relief budget: ${r.stats.triangles} triangles, ${r.stats.levels} levels, grid ${r.grid.nx} x ${r.grid.ny}, ${ms.toFixed(0)} ms`);
+  console.log(`relief budget: ${r.stats.triangles} triangles, ${r.stats.cells} cells, ${r.stats.levels} levels, grid ${r.grid.nx} x ${r.grid.ny}, ${ms.toFixed(0)} ms`);
   assert.ok(r.stats.triangles <= 600000, `triangles ${r.stats.triangles}`);
   assert.ok(ms <= 1500, `build ${ms} ms (node, generous)`);
   assert.strictEqual(r.stats.levels, 7, 'seven depths (the holes through, six pockets)');
@@ -152,9 +156,10 @@ assert.strictEqual(DEFAULT_STOCK.thickness, 19.05);
 // (S4) CUTTER SHAPES (the bit's exact profile, #core cutterProfile): the cross-section across an On Line groove, point by point
 {
   const groove = (shape, Dia, depth, angle) => relief([], [['l0s', { cutType: 'online', cutDepth: depth, toolDia: Dia, cutterShape: shape, cutterAngle: angle }]], { lines: [[{ x: 20, y: 50 }, { x: 80, y: 50 }]] });
-  const section = (rel, half) => { const g = rel.grid, i = Math.round((50 - g.x0) / g.dx), out = []; for (let j = 0; j < g.ny; j++) { const y = g.y0 + j * g.dy - 50; if (Math.abs(y) <= half) out.push([Math.abs(y), -g.hc[g.idx(i, j)]]); } return out; };
+  // the cells across the groove (TASK 1146: each the profile at the cell's NEAREST distance to the line: half a cell nearer than its centre)
+  const section = (rel, half) => { const g = rel.grid, i = Math.round((50 - g.x0) / g.dx), out = []; for (let j = 0; j < g.ny; j++) { const y = g.y0 + j * g.dy - 50; if (Math.abs(y) <= half) out.push([Math.max(0, Math.abs(y) - g.dy / 2), -g.hc[g.idx(i, j)]]); } return out; };
   near(cutterProfile('ballnose', 6, 90, 1).xMax, Math.sqrt(9 - 4), 1e-9, 'a 1 mm deep cut of a 6 mm ball is only sqrt(r^2-(r-d)^2) wide at the surface');
-  // BALL NOSE 6 mm, 4 deep: ROUND: every grid point = (depth - r) + sqrt(r^2 - x^2) exactly (no terraces)
+  // BALL NOSE 6 mm, 4 deep: ROUND: every grid cell = (depth - r) + sqrt(r^2 - x^2) exactly at its nearest distance x (no terraces)
   const ball = groove('ballnose', 6, 4);
   for (const [x, d] of section(ball, 4)) near(d, x < 3 ? 1 + Math.sqrt(9 - x * x) : 0, 1e-9, `ball at ${x.toFixed(3)} mm`);
   assert.deepStrictEqual(ball.levels, [{ depth: 4, through: false }], 'one depth (the profile is the grid\'s, not stacked levels)');
@@ -204,7 +209,7 @@ assert.strictEqual(DEFAULT_STOCK.thickness, 19.05);
       assert.ok(dot > -1e-6, `${name}: triangle ${t / 3} is wound against its normal (${dot})`); checked++;
     }
   }
-  assert.ok(checked > 1000, `${checked} triangles checked`);
+  assert.ok(checked > 10, `${checked} triangles checked (TASK 1146: the meshes are the board beyond the grid)`);
 }
 
 // BUILD CACHE (TASK 471): a cached rebuild is the SAME mesh, byte for byte, as a cold build; an unchanged rebuild redoes no item
@@ -212,7 +217,7 @@ assert.strictEqual(DEFAULT_STOCK.thickness, 19.05);
   const st = design([rect(10, 10, 60, 40), rect(75, 5, 20, 20), rect(75, 35, 10, 10)]);
   const recs = [[0, { cutType: 'online', cutDepth: 4, toolDia: 6, cutterShape: 'vbit', cutterAngle: 90 }], [1, { cutType: 'pocket', cutDepth: 5 }], [2, { cutType: 'interior', cutDepth: 'unset' }]];
   const mk = () => itemsOf(st, recs);
-  const same = (a, b, msg) => { for (const k of ['top', 'floor', 'wall', 'bottom', 'side']) for (const f of ['positions', 'normals', 'indices']) assert.deepStrictEqual(Array.from(a.meshes[k][f]), Array.from(b.meshes[k][f]), `${msg}: ${k}.${f}`); };
+  const same = (a, b, msg) => { for (const k of ['top', 'bottom', 'side']) for (const f of ['positions', 'normals', 'indices']) assert.deepStrictEqual(Array.from(a.meshes[k][f]), Array.from(b.meshes[k][f]), `${msg}: ${k}.${f}`); assert.deepStrictEqual(Array.from(a.grid.hc), Array.from(b.grid.hc), `${msg}: the grid`); };
   const items0 = mk();
   assert.ok(items0.every((i) => typeof i.sig === 'string' && i.sig.length > 3), 'every planned item carries a content signature');
   assert.deepStrictEqual(mk().map((i) => i.sig), items0.map((i) => i.sig), 'signatures are stable across calls');
@@ -239,8 +244,8 @@ assert.strictEqual(DEFAULT_STOCK.thickness, 19.05);
 // (8) determinism
 {
   const a = relief([rect(10, 10, 30, 30)], [[0, { cutType: 'pocket', cutDepth: 5 }]]), b = relief([rect(10, 10, 30, 30)], [[0, { cutType: 'pocket', cutDepth: 5 }]]);
-  assert.deepStrictEqual(Array.from(a.meshes.wall.positions), Array.from(b.meshes.wall.positions));
-  assert.ok(meshArea(a.meshes.floor) > 0);
+  assert.deepStrictEqual(Array.from(a.grid.hc), Array.from(b.grid.hc));
+  assert.ok(meshArea(a.meshes.top) > 0);
 }
 
 // region helpers: difference of a donut from a square keeps the hole nesting

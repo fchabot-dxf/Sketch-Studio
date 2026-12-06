@@ -1,6 +1,7 @@
 // tests/rim-carve-1095-node.test.js — TASK 1095 (BUG-860, the ball-nose SLOPE SAWTOOTH): a sloped bit's RIM (where its surface ends: its crease on the board's top
-// or a floor, its shank wall at its reach) is drawn EXACTLY by both meshes (#core adaptive-mesh partMesh: the Fusion part; #core relief-model settledMeshes: the
-// web 3D), from the rule declared once in #core heightmap-carve (createRimRule). Pure node. The passes are carved as the Review carves them (relief-model
+// or a floor, its shank wall at its reach) is drawn EXACTLY by the Fusion part's mesh (#core adaptive-mesh partMesh), from the rule declared in #core heightmap-carve
+// (createRimRule). TASK 1146: the web 3D no longer draws a mesh of the grid (it draws its cells: apps/shaper/src/review-heightfield.js, tests/review-truth-1146-node);
+// its checks here are gone, the Fusion part's stay (its grid: the Fusion part's square cell, #core heightmap-carve gridPoints). Pure node. The passes are carved as the Review carves them (relief-model
 // carvePieces, 2 mm pieces) at an angle to the 0.2 mm grid.
 //  1. TEETH (BUG-860's metric): along a straight pass, the drawn height at a fixed distance from it varies by at most the mesh's tolerance (RIM.tolMm, + its
 //     RTIN's own: 1.25x) wherever the exact flank is at most 45 deg (a 1/4 in ball at 0.5 r, r, 2 r; a 90 deg V-bit, its flanks: its valley is one surface's
@@ -10,27 +11,25 @@
 //  4. THE RIM CREASE: the Fusion mesh's vertices on a ball's rim (on the top, at the rim's radius) carry two normals: the top's (straight up) and the flank's.
 //  5. WATERTIGHT: the Fusion part of a job with crossing ball passes (shallow and deep), a V-bit, an end-mill pocket and its fill: every directed edge once and
 //     its reverse once, wound outward.
-//  6. FLATS AND CRISP WALLS UNCHANGED where no sloped bit cut: an end-mill-only job's two meshes are byte for byte main's (bc0a4d0c: md5 pinned below).
-//  7. ONE DECLARATION: both meshes read createRimRule from heightmap-carve; the solver (capsuleSpan) lives there only.
+//  6. FLATS AND CRISP WALLS UNCHANGED where no sloped bit cut: an end-mill-only job's Fusion mesh is byte for byte main's (bc0a4d0c: md5 pinned below).
+//  7. ONE DECLARATION: adaptive-mesh reads createRimRule from heightmap-carve (relief-model no longer does); the solver (capsuleSpan) lives there only.
 import assert from 'node:assert';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { createCarveGrid, bitSurface, carvePath, fillRings } from '#core/heightmap-carve.js';
 import { partMesh } from '#core/adaptive-mesh.js';
-import { settledMeshes, carvePieces, CARVE_STEP_MM } from '#core/relief-model.js';
+import { carvePieces, CARVE_STEP_MM } from '#core/relief-model.js';
 
 let checks = 0;
 const ok = (c, m) => { assert.ok(c, m); checks++; };
 const TOL = 0.02, IN = 25.4;
-const EMPTY = { positions: new Float32Array(0), normals: new Float32Array(0), indices: new Uint32Array(0) };
-const BOARD = { skirt: {}, outside: { top: EMPTY, bottom: EMPTY, side: EMPTY } };
 const ball = { cutterShape: 'ballnose', toolDia: IN / 4 }, vbit = { cutterShape: 'vbit', toolDia: IN / 4, cutterAngle: 90 };
-// section 6's end-mill-only job on main (bc0a4d0c): the md5 of the Fusion mesh (positions, normals, indices) and of the web's floor / wall / bottom / side
-const FUSION_MD5 = '16c3a1526df04d95dc591e1cd81ccd57', WEB_MD5 = '245038b6361792cc147ca542982e4a22';
+// section 6's end-mill-only job on main (bc0a4d0c): the md5 of the Fusion mesh (positions, normals, indices)
+const FUSION_MD5 = '16c3a1526df04d95dc591e1cd81ccd57';
 
 // a straight pass through the origin at `deg` to the grid, carved in 2 mm pieces (relief-model carvePieces: the Review's carve), past the grid's edges
 function passGrid(deg, depth, bit) {
-  const g = createCarveGrid({ minX: -10, minY: -10, maxX: 10, maxY: 10, thickness: 19.05 });
+  const g = createCarveGrid({ minX: -10, minY: -10, maxX: 10, maxY: 10, thickness: 19.05, resolution: { cellMm: 0.2, maxCells: 4096, square: true } }); // (the Fusion part's grid: the same 101 points the web's had)
   const a = (deg * Math.PI) / 180, U = [Math.cos(a), Math.sin(a)], L = 32, m = Math.ceil(L / CARVE_STEP_MM), mv = [], cum = [];
   for (let k = 0; k < m; k++) mv.push(-16 * U[0] + (L * k / m) * U[0], -16 * U[1] + (L * k / m) * U[1], -16 * U[0] + (L * (k + 1) / m) * U[0], -16 * U[1] + (L * (k + 1) / m) * U[1]), cum.push((L * (k + 1)) / m);
   carvePieces(g, { surf: bitSurface(bit), depth, moves: Float64Array.from(mv), cum: Float64Array.from(cum), length: L, fills: [], box: [-16, -16, 16, 16] });
@@ -61,7 +60,7 @@ function sampler(positions, indices, yUp) {
     return best;
   };
 }
-const meshesOf = (g) => { const f = partMesh(g), w = settledMeshes(g, BOARD); return { f, w, fusion: sampler(f.closed.positions, f.closed.indices, false), web: sampler(w.floor.positions, w.floor.indices, true) }; };
+const meshesOf = (g) => { const f = partMesh(g); return { f, fusion: sampler(f.closed.positions, f.closed.indices, false) }; };
 
 // ── 1-3: teeth, never deeper, the shank wall ──
 for (const [name, depth, bit] of [['1/4 in ball at 0.5 r', IN / 16, ball], ['1/4 in ball at r', IN / 8, ball], ['1/4 in ball at 2 r', IN / 4, ball], ['90 deg V-bit 2 mm deep', 2, vbit]]) {
@@ -69,7 +68,7 @@ for (const [name, depth, bit] of [['1/4 in ball at 0.5 r', IN / 16, ball], ['1/4
   const slope = (d) => (exact(d + 1e-4) - exact(d - 1e-4)) / 2e-4;
   for (const deg of [23, 37]) {
     const { g, U, N } = passGrid(deg, depth, bit), M = meshesOf(g);
-    for (const mesh of ['fusion', 'web']) {
+    for (const mesh of ['fusion']) {
       const H = M[mesh];
       let tooth = 0, toothAt = 0, deeper = 0, deeperAt = null, wallTop = 0;
       for (let d0 = -(R + 0.4); d0 <= R + 0.4; d0 += 0.01) {
@@ -89,12 +88,6 @@ for (const [name, depth, bit] of [['1/4 in ball at 0.5 r', IN / 16, ball], ['1/4
         for (let s = -6; s <= 6; s += 0.02) for (const side of [-1, 1]) { const z = H(s * U[0] + side * (R + 0.01) * N[0], s * U[1] + side * (R + 0.01) * N[1]); if (!Number.isNaN(z)) wallTop = Math.max(wallTop, Math.abs(z)); }
         ok(wallTop <= 1e-6, `${name} at ${deg} deg, ${mesh}: 0.01 mm past the reach the wood is the board's top all along the pass (${wallTop.toFixed(4)} mm off)`);
       }
-    }
-    if (name.endsWith('2 r')) { // the web's walls stand at the reach
-      const W = M.w.wall.positions;
-      let worst = 0;
-      for (let v = 0; v < W.length / 3; v++) worst = Math.max(worst, Math.abs(Math.abs(W[3 * v] * N[0] + W[3 * v + 2] * N[1]) - R));
-      ok(W.length > 0 && worst <= 1e-4, `${name} at ${deg} deg, web: ${W.length / 3} wall vertices, all at the reach (worst ${worst.toExponential(2)} mm off)`);
     }
     if (name.endsWith('0.5 r')) { // 4. the rim crease: vertices on the rim (on the top, at the rim's radius) with the top's normal and the flank's
       const rim = Math.sqrt(R * R - (R - depth) * (R - depth)), P = M.f.positions, Nn = M.f.normals;
@@ -136,17 +129,16 @@ for (const [name, depth, bit] of [['1/4 in ball at 0.5 r', IN / 16, ball], ['1/4
   carvePath(g, [{ x: 12, y: -1 }, { x: 18, y: 15 }], false, 3.5, em6);
   carvePath(g, [{ x: -1, y: 12.9 }, { x: 21, y: 12.2 }], false, 6, em);
   const md5 = (...arrs) => { const h = crypto.createHash('md5'); for (const a of arrs) h.update(Buffer.from(a.buffer, a.byteOffset, a.byteLength)); return h.digest('hex'); };
-  const f = partMesh(g), w = settledMeshes(g, BOARD);
-  const fusion = md5(f.positions, f.normals, f.indices), web = md5(...['floor', 'wall', 'bottom', 'side'].flatMap((k) => [w[k].positions, w[k].normals, w[k].indices]));
+  const f = partMesh(g);
+  const fusion = md5(f.positions, f.normals, f.indices);
   ok(f.stats.rim === 0, 'an end-mill-only job: no rim cell');
   ok(fusion === FUSION_MD5, `an end-mill-only job: the Fusion mesh is main's byte for byte (md5 ${fusion})`);
-  ok(web === WEB_MD5, `an end-mill-only job: the web meshes are main's byte for byte (md5 ${web})`);
 }
 
 // ── 7. one declaration ──
 {
   const read = (p) => fs.readFileSync(new URL(p, import.meta.url), 'utf8');
-  ok(/import \{[^}]*createRimRule[^}]*\} from '\.\/heightmap-carve\.js'/.test(read('../packages/core/relief-model.js')), 'relief-model reads createRimRule from heightmap-carve');
+  ok(!/createRimRule/.test(read('../packages/core/relief-model.js')), 'relief-model reads no rim rule (TASK 1146: the web draws the grid cells)');
   ok(/import \{[^}]*createRimRule[^}]*\} from '\.\/heightmap-carve\.js'/.test(read('../packages/core/adaptive-mesh.js')), 'adaptive-mesh reads createRimRule from heightmap-carve');
   const hits = [];
   const walk = (dir) => { for (const e of fs.readdirSync(new URL(dir, import.meta.url), { withFileTypes: true })) { const p = `${dir}${e.name}`; if (e.isDirectory()) { if (e.name !== 'node_modules' && e.name !== 'vendor') walk(p + '/'); } else if (p.endsWith('.js') && /function capsuleSpan\(/.test(read(p))) hits.push(p); } };

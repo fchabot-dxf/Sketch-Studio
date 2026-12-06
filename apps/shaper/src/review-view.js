@@ -1,9 +1,10 @@
 // apps/shaper/src/review-view.js — TASK 459: the Review tab's 3D view of the FINISHED workpiece.
 // All geometry comes from #core/relief-model (pure; TASK 1084: the height-map grid carved along the cuts' travel by each bit's exact profile); this module only
-// wraps the typed arrays in three.js BufferGeometry, lights it, and runs the orbit camera. three is imported DYNAMICALLY here, so it
+// wraps the typed arrays in three.js BufferGeometry (TASK 1146: the grid itself is drawn as its cells' columns, review-heightfield.js), lights it, and runs the orbit camera. three is imported DYNAMICALLY here, so it
 // downloads only when the Review tab first opens (it is vendored under packages/ui/vendor/three, pinned 0.170.0).
 // Render ON DEMAND (controls 'change' / rebuild / resize): no idle animation loop.
-import { buildRelief, createReliefCache, createSettledBuilder, liveSurface, updateLiveSurface, liveBottom, carvePieces, carveFills, piecesAt, planOfItem, simGrid } from '#core/relief-model.js'; // TASK 1084: the grid, its meshes, the simulation's carve; TASK 1138: the animation's own grid (simGrid)
+import { buildRelief, createReliefCache, liveSurface, updateLiveSurface, carvePieces, carveFills, piecesAt, planOfItem, simGrid } from '#core/relief-model.js'; // TASK 1084: the grid, its meshes, the simulation's carve; TASK 1138: the animation's own grid (simGrid)
+import { createHeightField } from './review-heightfield.js'; // TASK 1146: the grid drawn as its cells' columns (the part, the simulation's wood)
 import { resetCarveGrid, clearDirty } from '#core/heightmap-carve.js';
 import { POCKET_CLEARING } from '#core/pocket-clearing.js'; // TASK 778: pocket start mark circle ratio (declared once)
 import SettingsManager, { docUnit } from '#core/settings-manager.js';
@@ -199,6 +200,14 @@ export async function mountReviewView({ host, info, getInputs, look: initialLook
     }
     return textures.get(part.key);
   }
+  // Shade by DEPTH (height is the position's Y): a cut floor reads clearly darker than the top (even a shallow groove, seen from
+  // above), deeper = darker still; walls a little darker than the floor they meet. `base` = the group's own tone.
+  const SHADE = { top: [1, 0], side: [1, 0.45], bottom: [0.7, 0], floor: [0.78, 0.4], wall: [0.7, 0.4] }; // [tone, extra darkening over the full thickness]
+  // TASK 1084: the grid's surface ('floor') is the uncut top too: a point at the top takes the top's tone, a cut one the floor's
+  const shadeOf = (name, y, T) => { const [tone, gain] = name === 'floor' && y > -1e-4 ? SHADE.top : SHADE[name]; return tone * (1 - gain * Math.min(1, Math.max(0, -y / T))); };
+  // TASK 1146: the grid's columns: one height-field drawing, lit as the look's two materials (applyLook hands them over)
+  const heightField = createHeightField(THREE);
+  let grainAlongX = false; // the board's long side (showRelief): the face texture's grain follows it
   // the ONE material builder: the look's spec (lookSpec) onto the face and edge materials
   function applyLook() {
     const spec = lookSpec(look);
@@ -212,6 +221,7 @@ export async function mountReviewView({ host, info, getInputs, look: initialLook
       mat.emissive.set(spec.color).lerp(WHITE, 0.5).multiplyScalar(part.glow); // an edge highlight (a lit cut edge, light even on a dark colour); 0 = none
       mat.needsUpdate = true;
     }
+    heightField.setLook({ face: faceMaterial, edge: edgeMaterial, grainAlongX, tile: TILE_MM, edgeTile: EDGE_TILE_MM, shade: SHADE });
   }
   function setLook(next) { look = normaliseLook(next); applyLook(); render(); return look; }
   applyLook();
@@ -257,11 +267,6 @@ export async function mountReviewView({ host, info, getInputs, look: initialLook
   applyGridLook();
   const unsubscribeSettings = SettingsManager.subscribe((key) => { if (key === null || GRID_SETTING_KEYS.has(key)) { applyGridLook(); render(); } });
 
-  // Shade by DEPTH (height is the position's Y): a cut floor reads clearly darker than the top (even a shallow groove, seen from
-  // above), deeper = darker still; walls a little darker than the floor they meet. `base` = the group's own tone.
-  const SHADE = { top: [1, 0], side: [1, 0.45], bottom: [0.7, 0], floor: [0.78, 0.4], wall: [0.7, 0.4] }; // [tone, extra darkening over the full thickness]
-  // TASK 1084: the grid's surface ('floor') is the uncut top too: a point at the top takes the top's tone, a cut one the floor's
-  const shadeOf = (name, y, T) => { const [tone, gain] = name === 'floor' && y > -1e-4 ? SHADE.top : SHADE[name]; return tone * (1 - gain * Math.min(1, Math.max(0, -y / T))); };
   function geometryOf(mesh, T, name, grainAlongX) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(mesh.positions, 3));
@@ -316,6 +321,7 @@ export async function mountReviewView({ host, info, getInputs, look: initialLook
 
   function disposeGroup() {
     if (!group) return;
+    group.remove(heightField.mesh); // (kept: one drawing for every board this view shows)
     group.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.isSprite || o.isLine || o.isLineSegments) o.material.dispose(); });
     scene.remove(group); group = null;
   }
@@ -339,20 +345,22 @@ export async function mountReviewView({ host, info, getInputs, look: initialLook
   const top = () => place([0, 1, 0.0005]);             // straight down; screen-up = -Z, the same orientation as Prepare
   const fit = () => place(camera.position.clone().sub(controls.target).toArray());
 
-  // the board group of one buildRelief result (the finished part, or TASK 801 the simulation's wood): its meshes and marks, the grid under it. Returns whether it is the
-  // first board this view shows (the camera is placed then).
-  function showRelief(rel, meshes = rel.meshes, marks = rel.marks) { // TASK 1084: the simulation shows its own meshes and marks on the finished part's board
+  // the board group of one buildRelief result (the finished part, or TASK 801 the simulation's wood): its meshes and marks, the carved grid (TASK 1146: drawn as its
+  // cells' columns: the finished part's, or the simulation's own `grid`), the drafting grid under it. Returns whether it is the first board this view shows (the camera
+  // is placed then).
+  function showRelief(rel, grid = rel.grid, marks = rel.marks) { // TASK 1084: the simulation shows its own wood and marks on the finished part's board
     disposeGroup();
-    const T = rel.stockBox.thickness;
+    const T = rel.stockBox.thickness, meshes = rel.meshes;
     group = new THREE.Group();
-    const grainAlongX = rel.stockBox.maxX - rel.stockBox.minX >= rel.stockBox.maxY - rel.stockBox.minY;
+    const along = rel.stockBox.maxX - rel.stockBox.minX >= rel.stockBox.maxY - rel.stockBox.minY;
+    if (along !== grainAlongX) { grainAlongX = along; applyLook(); }
     for (const [name, m] of Object.entries(meshes)) {
       if (!m.indices.length) continue;
       const mesh = new THREE.Mesh(geometryOf(m, T, name, grainAlongX), FACE_MESHES.has(name) ? faceMaterial : edgeMaterial);
       mesh.name = name;
-      if (m.live) mesh.frustumCulled = false; // the live surface: its heights change in place
       group.add(mesh);
     }
+    if (grid) { heightField.setGrid(grid); group.add(heightField.mesh); }
     for (const mk of marks) group.add(mk.kind === 'pocket-start' ? startMarkObject(mk) : markSprite(mk));
     scene.add(group);
     const firstBuild = !box;
@@ -425,13 +433,14 @@ export async function mountReviewView({ host, info, getInputs, look: initialLook
   // OVER shows the still Review's finished part itself (its fine grid).
   //   setSim({ key, base, run, t, end, playing, passes, onBuilt }): `key` names the board before the run (`base()`: the items of the operations carved by earlier
   //   previews); `run` = the run's schedule (cut-timeline.js reliefSchedule: { item, opId, t0, time }), carved up to the time `t` (all of it at the `end`); a
-  //   time before the grid's own: the grid starts again from the board. PLAYING: the LIVE surface (the smooth field, relief-model.js liveSurface) is redrawn in place
-  //   over the dirty rectangle at most every SIM_REMESH_MS; a redraw over SIM_HEAVY_MS for SIM_HEAVY_FOR_MS: the run's end state is shown instead (the fallback).
-  //   RESTING (paused, stepped, at the end): the SETTLED mesh (crisp walls) is built in bands of SIM_BAND_MS per frame and swapped in when done.
+  //   time before the grid's own: the grid starts again from the board. TASK 1146: the wood is the grid drawn as its cells' columns (review-heightfield.js, as the
+  //   finished part): PLAYING ('live'), the grid's changed rows are uploaded again at most every SIM_REMESH_MS; a redraw over SIM_HEAVY_MS for SIM_HEAVY_FOR_MS:
+  //   the run's end state is shown instead (the fallback). RESTING ('settled': paused, stepped, at the end): the grid drawn whole, at once.
   //   `passes` = { show, colors: { <op id>: colour } } (owner turn 2608, "Show passes"): each shown operation's SWEPT VOLUME, carved in its own grid by its items
   //   alone, drawn as its bottom (the bit's true profile) and its top (a cap at the board's top) in the operation's colour, translucent (no faces inside it).
-  //   `onBuilt(ms, kind)`: each redraw of the wood ('live' | 'settled'). setSim(null) = the finished part again. ──
-  const SIM_REMESH_MS = 45, SIM_HEAVY_MS = 8, SIM_HEAVY_FOR_MS = 1000, SIM_BAND_MS = 8; // DDCS createPreviewPanel.js: the remesh throttle and the degrade net; gcodeViz3d.js: the band budget
+  //   `onBuilt(ms, kind)`: each redraw of the wood ('live' | 'settled'). setSim(null) = the finished part again. lastSim.pending stays false (TASK 1146: nothing is
+  //   built across frames any more). ──
+  const SIM_REMESH_MS = 45, SIM_HEAVY_MS = 8, SIM_HEAVY_FOR_MS = 1000; // DDCS createPreviewPanel.js: the remesh throttle and the degrade net
   const SIM_FINISHED = -1; // TASK 1138: sim.shown when the finished part (the still Review's meshes) is shown: the run over
   let simOn = false, sim = null, lastSim = null;
   const passMaterials = new Map(); // colour -> material
@@ -441,7 +450,6 @@ export async function mountReviewView({ host, info, getInputs, look: initialLook
   }
   function dropPass(pg) { if (pg.obj) { scene.remove(pg.obj); pg.obj.geometry.dispose(); } }
   function disposePasses() { if (!sim) return; for (const pg of sim.passes.values()) dropPass(pg); sim.passes.clear(); }
-  function cancelBuild() { if (sim && sim.building) { cancelAnimationFrame(sim.building.raf); sim.building = null; } }
   const planOf = (item) => planOfItem(lastRel.rel, item);
   // carve an item's pieces [p0, p1) (and its areas once it is done) into the wood and into its operation's pass, if shown
   function carveInto(item, opId, p0, p1, done) {
@@ -506,33 +514,10 @@ export async function mountReviewView({ host, info, getInputs, look: initialLook
     for (const o of group.children.filter((c) => c.userData && c.userData.mark)) { group.remove(o); if (o.isSprite || o.isLineSegments) o.material.dispose(); if (o.geometry) o.geometry.dispose(); }
     for (const mk of simMarks()) group.add(mk.kind === 'pocket-start' ? startMarkObject(mk) : markSprite(mk));
   }
-  function showLive() { // the live surface in place of the grid's settled meshes (the board beyond the grid stays)
-    sim.live = liveSurface(sim.grid, lastRel.rel.board);
-    sim.live.live = true;
-    const out = lastRel.rel.board.outside;
-    showRelief(lastRel.rel, { top: out.top, floor: sim.live, bottom: liveBottom(lastRel.rel.board), side: out.side }, simMarks());
-    sim.liveObj = group.children.find((o) => o.name === 'floor') || null;
+  function showWood() { // TASK 1146: the simulation's grid drawn as its cells' columns (review-heightfield.js), the board beyond it and the marks of the cuts done
+    showRelief(lastRel.rel, sim.grid, simMarks());
     clearDirty(sim.grid);
     sim.shown = sim.version;
-  }
-  function buildSettled(onBuilt) { // the settled mesh in bands across frames, swapped in when done
-    cancelBuild();
-    const t0 = performance.now(), version = sim.version, b = createSettledBuilder(sim.grid, lastRel.rel.board);
-    const job = { raf: 0, version };
-    sim.building = job;
-    const stepIt = () => {
-      if (!sim || sim.building !== job) return;
-      if (!b.step(SIM_BAND_MS)) { job.raf = requestAnimationFrame(stepIt); return; }
-      const meshes = b.result();
-      sim.building = null; sim.live = null; sim.liveObj = null; sim.shown = version;
-      showRelief(lastRel.rel, meshes, simMarks());
-      clearDirty(sim.grid);
-      render();
-      const ms = performance.now() - t0;
-      lastSim = { ...lastSim, built: true, pending: false, woodMs: ms, mode: 'settled' };
-      if (onBuilt) onBuilt(ms, 'settled');
-    };
-    job.raf = requestAnimationFrame(stepIt);
   }
   function setSim(spec) {
     if (!spec) { endSim(); return lastSim; }
@@ -540,8 +525,8 @@ export async function mountReviewView({ host, info, getInputs, look: initialLook
     simOn = true;
     const t0 = performance.now();
     if (!sim || sim.key !== spec.key) {
-      cancelBuild(); disposePasses();
-      sim = { key: spec.key, grid: simGrid(lastRel.rel.board), baseItems: spec.base(), cursor: { n: 0, p: 0 }, done: new Set(), passes: new Map(), version: 1, shown: 0, live: null, liveObj: null, building: null, degraded: false, heavySince: 0, lastRemesh: 0 };
+      disposePasses();
+      sim = { key: spec.key, grid: simGrid(lastRel.rel.board), baseItems: spec.base(), cursor: { n: 0, p: 0 }, done: new Set(), passes: new Map(), version: 1, shown: 0, live: false, degraded: false, heavySince: 0, lastRemesh: 0 };
       carveBase();
     }
     advance(spec, cursorAt(spec));
@@ -549,12 +534,11 @@ export async function mountReviewView({ host, info, getInputs, look: initialLook
     syncPasses(spec);
     let built = false;
     const now = performance.now();
-    if (spec.playing && !sim.degraded) { // LIVE: the smooth surface redrawn in place over what changed, at most every SIM_REMESH_MS
-      cancelBuild();
-      if (!sim.live) { showLive(); built = true; render(); if (spec.onBuilt) spec.onBuilt(performance.now() - now, 'live'); }
+    if (spec.playing && !sim.degraded) { // LIVE: the rows of the grid that changed uploaded again, at most every SIM_REMESH_MS
+      if (!sim.live) { showWood(); sim.live = true; built = true; render(); if (spec.onBuilt) spec.onBuilt(performance.now() - now, 'live'); }
       else if ((sim.grid.dirty || [...sim.passes.values()].some((pg) => pg.grid.dirty)) && now - sim.lastRemesh >= SIM_REMESH_MS) {
         sim.lastRemesh = now;
-        if (sim.grid.dirty) uploadLive(sim.liveObj, sim.live, sim.grid);
+        if (sim.grid.dirty) { heightField.update(sim.grid, sim.grid.dirty); clearDirty(sim.grid); }
         for (const pg of sim.passes.values()) if (pg.grid.dirty) uploadLive(pg.obj, pg.mesh, pg.grid);
         showMarks();
         sim.shown = sim.version; built = true; render();
@@ -564,19 +548,21 @@ export async function mountReviewView({ host, info, getInputs, look: initialLook
         else sim.heavySince = 0;
       }
     }
-    if (!spec.playing || sim.degraded) { // RESTING: the settled mesh, built in bands (a running build of the same wood goes on)
+    if (!spec.playing || sim.degraded) { // RESTING: the wood as it stands (TASK 1146: the grid drawn at once, no mesh to build)
       for (const pg of sim.passes.values()) if (pg.grid.dirty) uploadLive(pg.obj, pg.mesh, pg.grid);
       if (spec.end) { // TASK 1138: the run OVER: the still Review's finished part (its fine grid; the animation's grid is coarser: simGrid), the end of a run IS the finished part
-        if (sim.shown !== SIM_FINISHED) { cancelBuild(); showRelief(lastRel.rel); sim.live = null; sim.liveObj = null; sim.shown = SIM_FINISHED; built = true; }
+        if (sim.shown !== SIM_FINISHED) { showRelief(lastRel.rel); sim.live = false; sim.shown = SIM_FINISHED; built = true; }
         render();
-      } else if (sim.shown !== sim.version || sim.live) { if (!sim.building || sim.building.version !== sim.version) buildSettled(spec.onBuilt); }
-      else render();
+      } else if (sim.shown !== sim.version || sim.live) {
+        showWood(); sim.live = false; built = true; render();
+        if (spec.onBuilt) spec.onBuilt(performance.now() - now, 'settled');
+      } else render();
     }
-    lastSim = { key: sim.key, built, pending: !!sim.building, degraded: sim.degraded, carveMs: tCarve - t0, woodMs: performance.now() - t0, mode: sim.live ? 'live' : 'settled', cursor: { ...sim.cursor } };
+    lastSim = { key: sim.key, built, pending: false, degraded: sim.degraded, carveMs: tCarve - t0, woodMs: performance.now() - t0, mode: sim.live ? 'live' : 'settled', cursor: { ...sim.cursor } };
     return lastSim;
   }
   function endSim(reshow = true) { // reshow false: the caller builds the board itself (refresh)
-    if (sim) { cancelBuild(); disposePasses(); }
+    if (sim) disposePasses();
     sim = null;
     if (!simOn) return;
     simOn = false;
@@ -588,7 +574,7 @@ export async function mountReviewView({ host, info, getInputs, look: initialLook
   renderer.domElement.addEventListener('dblclick', fit);
 
   function destroy() {
-    ro.disconnect(); unsubscribeSettings(); controls.dispose(); endSim(false); disposeGroup(); for (const m of passMaterials.values()) m.dispose(); faceMaterial.dispose(); edgeMaterial.dispose();
+    ro.disconnect(); unsubscribeSettings(); controls.dispose(); endSim(false); disposeGroup(); for (const m of passMaterials.values()) m.dispose(); faceMaterial.dispose(); edgeMaterial.dispose(); heightField.dispose();
     gridMesh.geometry.dispose(); gridMaterial.dispose();
     if (labelTexture) labelTexture.dispose();
     for (const tex of textures.values()) if (tex) tex.dispose();
@@ -608,6 +594,7 @@ export async function mountReviewView({ host, info, getInputs, look: initialLook
       top: p && u ? { x: p.getX(0), z: p.getZ(0), u: u.getX(0), v: u.getY(0) } : null,
       target: controls.target.toArray(), camera: camera.position.toArray(), pivot: pivot() && pivot().toArray(), // pivot = the point an orbit in progress turns round (TASK 823)
       background: '#' + scene.background.getHexString(),
+      heightField: group && group.children.includes(heightField.mesh) ? heightField.info() : null, // TASK 1146: the grid drawn as columns (its cells, the texture's)
       box: box && { minX: box.minX, maxX: box.maxX, minZ: box.minY, maxZ: box.maxY, y: -box.thickness }, // the board in scene axes (y = its underside)
       grid: gridSpec && { ...gridSpec, shown: gridMesh.visible, y: gridMesh.position.y, minorColor: '#' + gridUniforms.uMinorColor.value.getHexString(), majorColor: '#' + gridUniforms.uMajorColor.value.getHexString() },
       sim: simOn && sim ? { key: `${sim.key}#${sim.cursor.n}:${sim.cursor.p}`, last: lastSim, triangles: group ? group.children.filter((o) => o.isMesh).reduce((n, o) => n + o.geometry.index.count / 3, 0) : 0, // TASK 801

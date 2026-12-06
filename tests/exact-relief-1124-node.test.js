@@ -196,7 +196,8 @@ const PLATEAU = [{ z: 1, loops: [sq(0, 0, 5)] }, { z: 2, loops: [sq(0, 0, 15)] }
 
 // ── 8. the Review ──
 {
-  eq([CARVE_GRID.maxCells, gridPoints(76.2, 72.4).nx, gridPoints(76.2, 72.4).dx], [512, 382, 76.2 / 381], 'the Review grid: 512 points at most; the 3 in coin at its declared 0.2 mm cell (382 points, was 256)');
+  // TASK 1146: the grid is CELLS (CARVE_GRID cells: true): 381 cells of 0.2 mm tile the coin's 76.2 mm (were 382 points 0.2 mm apart)
+  eq([CARVE_GRID.maxCells, gridPoints(76.2, 72.4).nx, gridPoints(76.2, 72.4).dx], [512, 381, 76.2 / 381], 'the Review grid: 512 cells at most; the 3 in coin at its declared 0.2 mm cell (381 cells, was 256)');
 }
 // ── 9. an STL relief is identified by its SOURCE (selection-edit.js regionSig / payloadSig read the region's sourceSig): equal sources <=> equal identities ──
 {

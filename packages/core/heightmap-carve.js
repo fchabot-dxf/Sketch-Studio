@@ -53,13 +53,17 @@ export function bitSurface(bit) {
 // cap the animation had before task 1124 (256): the still 3D Review keeps maxCells (512), but the animation redraws its dirty rectangle every frame, and at 512 (with a
 // relief Contour's tight extents) a redraw costs 10-12 ms under software GL, over the simulation's degrade net (review-view.js SIM_HEAVY_MS 8 ms): it fell back to the
 // run's end state. Its end (the run over) shows the still Review's finished part, the fine grid.
-export const CARVE_GRID = Object.freeze({ cellMm: 0.2, maxCells: 512, maxCellsLarge: 512, largeMm: 500, simMaxCells: 256 });
+// TASK 1146: `cells: true` = the still Review's and the animation's grid are CELLS (gridPoints): each point stands for a square cell of the rectangle, the column
+// the 3D draws (apps/shaper/src/review-heightfield.js), its crisp floor the lowest a bit reaches over that cell (carveSegment).
+export const CARVE_GRID = Object.freeze({ cellMm: 0.2, maxCells: 512, maxCellsLarge: 512, largeMm: 500, simMaxCells: 256, cells: true });
 const EPS = 1e-9;
 
 /**
  * TASK 1092: the points of a grid over a W x H rectangle at a resolution: { nx, ny, dx, dy, ox, oy } (ox, oy: the first point's offset from the rectangle's corner).
- *   CARVE_GRID's form (the web's): at most `cellMm` apart, stretched so the first and last points sit on the rectangle's edges, at most `maxCells` (`maxCellsLarge`
- *   past `largeMm`) points across.
+ *   { cellMm, maxCells, maxCellsLarge, largeMm }: at most `cellMm` apart, stretched so the first and last points sit on the rectangle's edges, at most `maxCells`
+ *   (`maxCellsLarge` past `largeMm`) points across.
+ *   TASK 1146, + `cells: true` (CARVE_GRID's form, the web's): CELLS that tile the rectangle, at most `cellMm` wide, at most `maxCells` (`maxCellsLarge`) across,
+ *   one point at the centre of each (the first half a cell in from the edge).
  *   { cellMm, maxCells, square: true } (the Fusion part, apps/shaper/src/fusion-part.js: the add-in draws ONE square cell): every cell `cellMm` square (coarser when
  *   `maxCells` points would not reach across: the side / (maxCells - 1)), a whole number of cells covering the rectangle, centred on it (at most half a cell past
  *   each edge; none when the side is a multiple of the cell).
@@ -71,6 +75,10 @@ export function gridPoints(W, H, res = CARVE_GRID) {
     return { nx: kx + 1, ny: ky + 1, dx: cell, dy: cell, ox: (W - kx * cell) / 2, oy: (H - ky * cell) / 2 };
   }
   const cap = Math.max(W, H) > res.largeMm ? res.maxCellsLarge : res.maxCells;
+  if (res.cells) {
+    const nx = Math.max(1, Math.min(cap, Math.ceil(W / res.cellMm - 1e-9))), ny = Math.max(1, Math.min(cap, Math.ceil(H / res.cellMm - 1e-9)));
+    return { nx, ny, dx: W / nx, dy: H / ny, ox: W / nx / 2, oy: H / ny / 2 };
+  }
   const nx = Math.max(2, Math.min(cap, Math.floor(W / res.cellMm) + 1)), ny = Math.max(2, Math.min(cap, Math.floor(H / res.cellMm) + 1));
   return { nx, ny, dx: W / (nx - 1), dy: H / (ny - 1), ox: 0, oy: 0 };
 }
@@ -78,14 +86,14 @@ export function gridPoints(W, H, res = CARVE_GRID) {
 /**
  * createCarveGrid({ minX, minY, maxX, maxY, thickness, inBoard, resolution }) -> the uncut grid over that rectangle (base mm). `inBoard(x, y)` (optional): false where
  * there is no board (a Stock loop's outside / its holes): those points start at -T. `resolution` (gridPoints): CARVE_GRID (the web's) unless given (TASK 1092: the
- * Fusion part's). { nx, ny, dx, dy, x0, y0, T, h, hc, cov, flat, own, ownPiece, sources, sourceOf, idx(i, j), dirty: null } (TASK 1095: own / ownPiece / sources:
+ * Fusion part's). { nx, ny, dx, dy, x0, y0, T, cells (TASK 1146: each point a cell, gridPoints), h, hc, cov, flat, own, ownPiece, sources, sourceOf, idx(i, j), dirty: null } (TASK 1095: own / ownPiece / sources:
  * carveSource).
  */
 export function createCarveGrid({ minX, minY, maxX, maxY, thickness, inBoard = null, resolution = CARVE_GRID }) {
   const W = Math.max(1e-3, maxX - minX), H = Math.max(1e-3, maxY - minY), T = Number(thickness);
   const { nx, ny, dx, dy, ox, oy } = gridPoints(W, H, resolution);
   const n = nx * ny;
-  const g = { nx, ny, dx, dy, x0: minX + ox, y0: minY + oy, T, h: new Float64Array(n), hc: new Float64Array(n), cov: new Float64Array(n), flat: new Uint8Array(n).fill(1),
+  const g = { nx, ny, dx, dy, x0: minX + ox, y0: minY + oy, T, cells: Boolean(resolution.cells), h: new Float64Array(n), hc: new Float64Array(n), cov: new Float64Array(n), flat: new Uint8Array(n).fill(1),
     own: new Int32Array(n).fill(-1), ownPiece: new Int32Array(n), sources: [], sourceOf: new Map(), dirty: null, idx: (i, j) => j * nx + i };
   if (inBoard) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) if (!inBoard(g.x0 + i * g.dx, g.y0 + j * g.dy)) { const k = j * nx + i; g.h[k] = g.hc[k] = -T; g.cov[k] = 1; }
   g.seed = { h: g.h.slice(), hc: g.hc.slice(), cov: g.cov.slice() };
@@ -130,23 +138,46 @@ function grow(g, i, j) {
   else { if (i < r.i0) r.i0 = i; if (i > r.i1) r.i1 = i; if (j < r.j0) r.j0 = j; if (j > r.j1) r.j1 = j; }
 }
 
-// THE ONE WRITE (DDCS lowerCell): point k toward the cut cutZ (<= 0, never below the bottom) with coverage c; `isFlat`: the bit's flat part made it; `sid` /
-// `piece`: the source (carveSource) and piece that cut it (TASK 1095: recorded with the crisp floor it makes). True if it changed.
-function lower(g, k, cutZ, c, isFlat, sid, piece) {
-  if (!(c > 0) || !(cutZ < 0)) return false;
-  if (cutZ < -g.T) cutZ = -g.T;
+// THE ONE WRITE (DDCS lowerCell): point k toward the cut: the smooth field toward cutZ (<= 0, never below the bottom) with coverage c; the crisp floor to `crisp`
+// (the bit's surface where it reaches the point: TASK 1146 on a CELLS grid, the lowest it reaches over the point's cell; NaN where it does not reach; never below
+// the bottom); `isFlat`: the bit's flat part made it; `sid` / `piece`: the source (carveSource) and piece that cut it (TASK 1095: recorded with the crisp floor it
+// makes). True if it changed.
+function lower(g, k, cutZ, c, crisp, isFlat, sid, piece) {
   let changed = false;
-  const s = c * cutZ;
-  if (s < g.h[k]) { g.h[k] = s; changed = true; }
-  if (c >= 0.5) {
+  if (c > 0 && cutZ < 0) {
+    const s = c * (cutZ < -g.T ? -g.T : cutZ);
+    if (s < g.h[k]) { g.h[k] = s; changed = true; }
+  }
+  if (crisp < 0) {
+    if (crisp < -g.T) crisp = -g.T;
     const hc = g.hc[k];
-    if (cutZ < hc - EPS) { g.hc[k] = cutZ; g.cov[k] = c; g.flat[k] = isFlat ? 1 : 0; g.own[k] = sid; g.ownPiece[k] = piece; changed = true; }
-    else if (cutZ <= hc + EPS) { // the same floor again: the largest coverage, flat if any cut made it flat (both independent of the order)
+    if (crisp < hc - EPS) { g.hc[k] = crisp; g.cov[k] = c; g.flat[k] = isFlat ? 1 : 0; g.own[k] = sid; g.ownPiece[k] = piece; changed = true; }
+    else if (crisp <= hc + EPS) { // the same floor again: the largest coverage, flat if any cut made it flat (both independent of the order)
       if (c > g.cov[k]) { g.cov[k] = c; changed = true; }
       if (isFlat && !g.flat[k]) { g.flat[k] = 1; changed = true; }
     }
   }
   return changed;
+}
+/** TASK 1146: the distance from the segment (x1, y1)-(x2, y2) to the box [-hx, hx] x [-hy, hy] (0 where it crosses it): the nearest of its two ends to the box
+ *  and the box's four corners to it (two disjoint convex shapes are nearest at a vertex of one). */
+export function segmentBoxDistance(x1, y1, x2, y2, hx, hy) {
+  const vx = x2 - x1, vy = y2 - y1;
+  let t0 = 0, t1 = 1, meets = true; // the segment clipped to the box (Liang-Barsky): a part left = it crosses the box
+  if (vx === 0) { if (x1 < -hx || x1 > hx) meets = false; } else { let a = (-hx - x1) / vx, b = (hx - x1) / vx; if (a > b) { const s = a; a = b; b = s; } if (a > t0) t0 = a; if (b < t1) t1 = b; }
+  if (meets) { if (vy === 0) { if (y1 < -hy || y1 > hy) meets = false; } else { let a = (-hy - y1) / vy, b = (hy - y1) / vy; if (a > b) { const s = a; a = b; b = s; } if (a > t0) t0 = a; if (b < t1) t1 = b; } }
+  if (meets && t0 <= t1) return 0;
+  const ex1 = Math.max(0, Math.abs(x1) - hx), ey1 = Math.max(0, Math.abs(y1) - hy), ex2 = Math.max(0, Math.abs(x2) - hx), ey2 = Math.max(0, Math.abs(y2) - hy);
+  let best = Math.min(ex1 * ex1 + ey1 * ey1, ex2 * ex2 + ey2 * ey2);
+  const L2 = vx * vx + vy * vy;
+  for (let q = 0; q < 4; q++) {
+    const cx = q & 1 ? hx : -hx, cy = q & 2 ? hy : -hy;
+    let t = L2 > 1e-18 ? ((cx - x1) * vx + (cy - y1) * vy) / L2 : 0;
+    if (t < 0) t = 0; else if (t > 1) t = 1;
+    const dx = cx - x1 - t * vx, dy = cy - y1 - t * vy, d2 = dx * dx + dy * dy;
+    if (d2 < best) best = d2;
+  }
+  return Math.sqrt(best);
 }
 
 /**
@@ -176,7 +207,10 @@ export function carveSegment(g, ax, ay, bx, by, depth, surf, sid = -1, piece = 0
   const e = g.sources[sid];
   if (piece < e.lo) e.lo = piece;
   if (piece > e.hi) e.hi = piece;
-  const cell = Math.max(g.dx, g.dy), R = surf.reach, band = R + cell / 2, flatTo = surf.flatTo;
+  // TASK 1146: on a CELLS grid (g.cells: each point stands for its cell) the crisp floor takes the lowest the bit reaches over the cell (its surface at the cell's
+  // nearest distance to the segment: segmentBoxDistance), so a cell is reached up to half its diagonal past the bit's reach
+  const cell = Math.max(g.dx, g.dy), R = surf.reach, flatTo = surf.flatTo, hx = g.dx / 2, hy = g.dy / 2;
+  const band = R + (g.cells ? Math.hypot(hx, hy) : cell / 2);
   const vx = bx - ax, vy = by - ay, L2 = vx * vx + vy * vy;
   const j0 = Math.max(0, Math.floor((Math.min(ay, by) - band - g.y0) / g.dy)), j1 = Math.min(g.ny - 1, Math.ceil((Math.max(ay, by) + band - g.y0) / g.dy));
   let changed = false;
@@ -196,8 +230,11 @@ export function carveSegment(g, ax, ay, bx, by, depth, surf, sid = -1, piece = 0
       if (d > band) continue;
       const c = Math.min(1, Math.max(0, 0.5 + (R - d) / cell));
       const cutZ = -depth + surf.heightAt(d < R ? d : R);
+      let crisp = NaN, isFlat = false; // the crisp floor: where the bit reaches the point (its cell on a CELLS grid)
+      if (g.cells) { const dc = segmentBoxDistance(ax - px, ay - py, bx - px, by - py, hx, hy); if (dc <= R) { crisp = -depth + surf.heightAt(dc); isFlat = dc <= flatTo; } }
+      else if (c >= 0.5) { crisp = cutZ; isFlat = d <= flatTo; }
       const k = j * g.nx + i;
-      if (lower(g, k, cutZ, c, d <= flatTo, sid, piece)) { changed = true; grow(g, i, j); }
+      if (lower(g, k, cutZ, c, crisp, isFlat, sid, piece)) { changed = true; grow(g, i, j); }
     }
   }
   return changed;
@@ -242,7 +279,7 @@ export function fillRings(g, rings, depth) {
     xs.sort((a, b) => a - b);
     for (let q = 0; q + 1 < xs.length; q += 2) {
       const i0 = Math.max(0, Math.ceil((xs[q] - g.x0) / g.dx)), i1 = Math.min(g.nx - 1, Math.floor((xs[q + 1] - g.x0) / g.dx));
-      for (let i = i0; i <= i1; i++) if (lower(g, j * g.nx + i, -depth, 1, true, sid, 0)) { changed = true; grow(g, i, j); }
+      for (let i = i0; i <= i1; i++) if (lower(g, j * g.nx + i, -depth, 1, -depth, true, sid, 0)) { changed = true; grow(g, i, j); }
     }
   }
   return changed;

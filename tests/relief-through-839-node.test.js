@@ -3,6 +3,7 @@
 // through the board (a counterbore) was drawn as a RAISED BOSS with a hole (the pocket keeps the hole as an island; the island's disc stood at full height).
 // The pocket plan (its island) and the exported file are unchanged: only the 3D model. Held (tabs / onion skin) and partial-depth Inside cuts keep their
 // disc; a part cut Outside inside the freed area stays standing (a nested part); a programmed pocket's wall is the pocket's, not a cut-out.
+import { columnsFlatAt } from './helpers/relief-columns.js';
 import assert from 'node:assert';
 import { buildRelief } from '#core/relief-model.js';
 import { polyArea } from '#core/loop-geometry.js';
@@ -33,7 +34,8 @@ const loopIds = (st) => { // the loops largest first
 const depthAt = (rel, x, y) => { const g = rel.grid; if (!g) return 0; const i = Math.round((x - g.x0) / g.dx), j = Math.round((y - g.y0) / g.dy); return i < 0 || j < 0 || i >= g.nx || j >= g.ny ? 0 : -g.hc[g.idx(i, j)] || 0; };
 // the area cut through (the grid's points at the bottom, each a cell) and a mesh's flat faces at a height
 const throughArea = (rel) => { const g = rel.grid; let n = 0; for (const v of g.hc) if (v <= -BOARD + 1e-9) n++; return n * g.dx * g.dy; };
-const flatAt = (rel, y, s) => { let a = 0; for (const m of Object.values(rel.meshes)) for (let t = 0; t < m.indices.length; t += 3) { const P = [0, 1, 2].map((v) => m.indices[t + v] * 3); if (P[0] === P[1] || P.some((i) => Math.abs(m.positions[i + 1] - y) > 1e-5) || Math.sign(m.normals[P[0] + 1]) !== s) continue; a += Math.abs((m.positions[P[1]] - m.positions[P[0]]) * (m.positions[P[2] + 2] - m.positions[P[0] + 2]) - (m.positions[P[2]] - m.positions[P[0]]) * (m.positions[P[1] + 2] - m.positions[P[0] + 2])) / 2; } return a; };
+const flatAt = (rel, y, s) => { let a = columnsFlatAt(rel, y, s); // TASK 1146: + the columns the 3D draws over the grid
+  for (const m of Object.values(rel.meshes)) for (let t = 0; t < m.indices.length; t += 3) { const P = [0, 1, 2].map((v) => m.indices[t + v] * 3); if (P[0] === P[1] || P.some((i) => Math.abs(m.positions[i + 1] - y) > 1e-5) || Math.sign(m.normals[P[0] + 1]) !== s) continue; a += Math.abs((m.positions[P[1]] - m.positions[P[0]]) * (m.positions[P[2] + 2] - m.positions[P[0] + 2]) - (m.positions[P[2]] - m.positions[P[0]]) * (m.positions[P[1] + 2] - m.positions[P[0] + 2])) / 2; } return a; };
 const bounds = { minX: 0, maxX: 100, minY: 0, maxY: 100 };
 const relief = (st, plan) => buildRelief({ stock: { thickness: BOARD, margin: 0 }, bounds, items: withPlan(st, plan, () => planReliefItems(st)) });
 const rec = (over) => ({ ...defaultCutRecord(), toolDia: BIT, ...over });
@@ -48,7 +50,8 @@ const rec = (over) => ({ ...defaultCutRecord(), toolDia: BIT, ...over });
     eq(depthAt(rel, 50 + 0.24 * IN, 50), BOARD, `${clearing}: just inside the hole's line: through`);
     eq(depthAt(rel, 50 + 0.5 * IN, 50), 0.25 * IN, `${clearing}: the pocket's floor at 0.25 in (the counterbore)`);
     eq(depthAt(rel, 50 + 0.8 * IN, 50), 0, `${clearing}: outside the pocket: the top face`);
-    near(throughArea(rel), Math.PI * (0.25 * IN) ** 2, 0.04 * Math.PI * (0.25 * IN) ** 2, `${clearing}: the through region is the whole hole (the grid's points)`);
+    // TASK 1146: the grid's CELLS: a cell the hole reaches anywhere is through (the lowest a bit reaches over it): the hole, within a cell along its edge
+    near(throughArea(rel), Math.PI * (0.25 * IN) ** 2, 2 * Math.PI * 0.25 * IN * Math.max(rel.grid.dx, rel.grid.dy), `${clearing}: the through region is the whole hole (the grid's cells)`);
   }
 }
 

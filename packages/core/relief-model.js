@@ -9,18 +9,18 @@
 // a freehand pocket, a Roughing level) is filled; a THROUGH Inside cut's freed piece drops out (TASK 839). The grid covers the cuts' reach (clipped to the board):
 // the board beyond it is its plain top, bottom and sides.
 //
-// MESHES: the SETTLED mesh (the finished part, a paused simulation): the grid's points at their crisp floor where a flat bit (or the top) made them, else at the
-// smooth field; a quad whose four points are flat floors on TWO levels is cut by the iso line between them (marching squares, placed by the coverage) into its two
-// floors and a VERTICAL WALL (the crisp walls of a flat bit); every other quad is the displaced grid (a ball's, a V's sloped surface). TASK 1095: the settled
-// heights are the exact carve (heightmap-carve meshZ), and a quad a sloped bit's RIM crosses (heightmap-carve createRimRule) is split along it. The LIVE mesh (a playing
-// simulation, DDCS's): the displaced grid of the smooth field, updated in place over the dirty rectangle.
+// TASK 1146: THE GRID IS THE PART. Its cells (heightmap-carve CARVE_GRID, cells: true) each hold the lowest any bit reached over the cell (`hc`), and the 3D draws
+// each cell as a flat-topped column at that height, a vertical wall between two cells of different heights (apps/shaper/src/review-heightfield.js: the grid's
+// texture walked by a shader): no mesh is built for the carved area, no height is drawn that a cut did not make (the settled mesh and its rim rule, TASK 1095,
+// drew the spikes of BUG-918 and the joined ramps). The MESHES are the board BEYOND the grid (its top, bottom and sides). A pass of the simulation ("Show
+// passes") keeps its own surface (liveSurface, cap).
 //
 // WORLD AXES of the output (already three.js's layout, so the view does no swizzling): X = sketch x, Y = HEIGHT (top face y=0, bottom y=-T), Z = sketch y (down
 // the screen in a top view with camera up = -Z, so a top view matches Prepare). Every face is wound counter-clockwise seen from outside.
 import { regionsFromRings, diffRegions, intersectRegions } from './plot/clip.js';
 import earcut from './plot/vendor/earcut.js';
 import { deriveCutTravel } from './profile-model.js';
-import { createCarveGrid, carveSegment, carveSource, fillRings, bitSurface, meshZ, quadClass, isoFromHigh, LEVEL_EPS, createRimRule, CARVE_GRID } from './heightmap-carve.js';
+import { createCarveGrid, carveSegment, carveSource, fillRings, bitSurface, CARVE_GRID } from './heightmap-carve.js';
 
 // Declared stock (all BASE mm, like cutDepth). width/height null = derived from the design bounds + margin on every side.
 // TASK 879 (owner turn 3480): the margin is 6 in (152.4 mm) round the design; no field sets it, so it is always this declaration's (apps/shaper/src/stock.js setStock).
@@ -91,13 +91,6 @@ function wallQuad(m, x1, z1, x2, z2, t1, t2, b1, b2, nx, nz) {
   const ux = x2 - x1, uy = t2 - t1, uz = z2 - z1, vx = x2 - x1, vy = b2 - t1, vz = z2 - z1;
   const cx = uy * vz - uz * vy, cz = ux * vy - uy * vx;
   if (cx * nx + cz * nz >= 0) { tri3(m, a, b, c); tri3(m, a, c, d); } else { tri3(m, a, c, b); tri3(m, a, d, c); }
-}
-// a triangle in a vertical plane facing the horizontal normal (nx, nz) (a gap filler between a crisp quad's step and its smooth neighbour's straight edge)
-function vtri(m, A, B, C, nx, nz) {
-  room(m, 3, 3);
-  const a = vert(m, ...A, nx, 0, nz), b = vert(m, ...B, nx, 0, nz), c = vert(m, ...C, nx, 0, nz);
-  const ux = B[0] - A[0], uy = B[1] - A[1], uz = B[2] - A[2], vx = C[0] - A[0], vy = C[1] - A[1], vz = C[2] - A[2];
-  if ((uy * vz - uz * vy) * nx + (ux * vy - uy * vx) * nz >= 0) tri3(m, a, b, c); else tri3(m, a, c, b);
 }
 // Flat faces of regions with holes (the board beyond the grid), triangulated once: emitted at height y facing up (s = 1) or down (s = -1)
 function flatRegions(m, regions, y, s) {
@@ -251,7 +244,7 @@ function itemRings(it, rule) {
 }
 
 /**
- * buildRelief({ stock, items, bounds, cache }) -> { stockBox, levels, meshes:{top,floor,wall,bottom,side}, marks, stats, grid, plans, board }
+ * buildRelief({ stock, items, bounds, cache }) -> { stockBox, levels, meshes:{top,bottom,side}, marks, stats, grid, plans, board }
  *   marks   [{ key, keys, kind:'depth-unset', point:[x,y] }] (one per SPOT; `keys` = every cut sharing it) — an Outside/Inside cut shown THROUGH only because its depth
  *           is unset (the view draws a label there); TASK 778 [{ key, kind: 'pocket-start', point, dia }]
  *   stock   {thickness,width,height,margin,profile?} (defaults DEFAULT_STOCK); all base mm. profile = { outer, holes, sig? } closed rings: the board IS that profile
@@ -259,9 +252,10 @@ function itemRings(it, rule) {
  *   items   [{ key, cutType, cutDepth: mm | 'unset', footprints:[deriveCutFootprint's], shape?: { cutterShape, toolDia, cutterAngle, tipWidth, taperAngle, shankDia,
  *              cornerRadius } (the bit: heightmap-carve.js bitSurface; none: nothing carved), sig? }]
  *   bounds  optional {minX,maxX,minY,maxY} of the design (joints); merged with the footprint rings for the derived size
- * levels = the distinct depths cut on the board [{ depth, through }]; grid = the carved #core heightmap-carve grid (null: nothing cut on the board); plans = each
- * item's carve plan (Map item -> plan); board = what the simulation rebuilds its grids and meshes from ({ T, extent, inBoard, skirt, outside }). Each mesh =
- * { positions, normals, indices } (typed arrays). stats: triangles, per-group areas, skipped, unsetThrough, outsideStock, partlyOutside, levels, ms, board
+ * levels = the distinct depths cut on the board [{ depth, through }]; grid = the carved #core heightmap-carve grid (null: nothing cut on the board): TASK 1146 the
+ * PART over the cuts' extent, its cells drawn as columns by the view; plans = each item's carve plan (Map item -> plan); board = what the simulation rebuilds its
+ * grids from ({ T, extent, inBoard, skirt, outside }). meshes = the board BEYOND the grid (its top, bottom and sides), each { positions, normals, indices } (typed
+ * arrays). stats: triangles (the meshes'), cells (the grid's), per-mesh areas, skipped, unsetThrough, outsideStock, partlyOutside, levels, ms, board
  * ('rectangle' | 'profile' | TASK 757 'none': nothing gives a board, stockBox null and every mesh empty).
  */
 export function buildRelief({ stock, items = [], bounds = null, cache = null } = {}) {
@@ -308,8 +302,8 @@ export function buildRelief({ stock, items = [], bounds = null, cache = null } =
   // TASK 757: NO BOARD: nothing to derive one from (no design bounds, no cut footprint, no Stock profile, no explicit width AND height)
   if (!Number.isFinite(b.minX) && !prof && !(Number(S.width) > 0 && Number(S.height) > 0)) {
     const none = finish(newMesh());
-    return { stockBox: null, levels: [], meshes: { top: none, floor: none, wall: none, bottom: none, side: none }, marks: [], grid: null, plans: new Map(), board: null,
-      stats: { triangles: 0, areas: { top: 0, floor: 0, wall: 0, bottom: 0, side: 0 }, skipped, unsetThrough, levels: 0, ms: (lap('mesh'), ms), cache: C ? { hits, misses } : null, outsideStock: [], partlyOutside: [], board: 'none' } };
+    return { stockBox: null, levels: [], meshes: { top: none, bottom: none, side: none }, marks: [], grid: null, plans: new Map(), board: null,
+      stats: { triangles: 0, cells: 0, areas: { top: 0, bottom: 0, side: 0 }, skipped, unsetThrough, levels: 0, ms: (lap('mesh'), ms), cache: C ? { hits, misses } : null, outsideStock: [], partlyOutside: [], board: 'none' } };
   }
   // The stock box: derived = design/cut bounds + margin; explicit width/height are centred on the bounds.
   if (!Number.isFinite(b.minX)) { b.minX = 0; b.maxX = 0; b.minY = 0; b.maxY = 0; }
@@ -360,7 +354,7 @@ export function buildRelief({ stock, items = [], bounds = null, cache = null } =
   }
   lap('carve');
   board.outside = outsideMeshes(board);
-  const meshes = grid ? settledMeshes(grid, board) : { ...board.outside, floor: finish(newMesh()), wall: finish(newMesh()) };
+  const meshes = board.outside;
   if (C) for (const map of Object.keys(C)) { const used = touched.get(map); for (const k of [...C[map].keys()]) if (!used || !used.has(k)) C[map].delete(k); } // keep only what this build used
   lap('mesh');
   const triangles = Object.values(meshes).reduce((s, g) => s + g.indices.length / 3, 0);
@@ -368,7 +362,7 @@ export function buildRelief({ stock, items = [], bounds = null, cache = null } =
   for (const [k, g] of Object.entries(meshes)) areas[k] = meshArea(g);
   const plans = new Map(onBoard.map((e) => [e.it, e.r.plan])), plansBySig = new Map(onBoard.filter((e) => e.it.sig !== undefined).map((e) => [e.it.sig, e.r.plan]));
   return { stockBox: box, levels, meshes, marks, grid, plans, plansBySig, board,
-    stats: { triangles, areas, skipped, unsetThrough, levels: levels.length, ms, cache: C ? { hits, misses } : null, outsideStock, partlyOutside, board: prof ? 'profile' : 'rectangle' } };
+    stats: { triangles, cells: grid ? grid.nx * grid.ny : 0, areas, skipped, unsetThrough, levels: levels.length, ms, cache: C ? { hits, misses } : null, outsideStock, partlyOutside, board: prof ? 'profile' : 'rectangle' } };
 }
 
 /**
@@ -411,13 +405,6 @@ export function carveItems(rel, g, items) {
   return changed;
 }
 
-/** TASK 1084: the board's whole bottom while the simulation plays: beyond the grid (board.outside) and, under the grid's rectangle, one flat quad facing down. */
-export function liveBottom(board) {
-  const m = newMesh(), e = board.extent;
-  flatPoly(m, [[e.minX, e.minY], [e.maxX, e.minY], [e.maxX, e.maxY], [e.minX, e.maxY]], -board.T, -1);
-  return concatMeshes(board.outside.bottom, finish(m));
-}
-
 /** TASK 1084: a new uncut grid of the board's (the simulation's, a pass's own): the same points as the finished part's. `inBoard` false: no board mask (a pass shows
  *  where the bit goes, past the board's edge too). */
 export const boardGrid = (board, inBoard = true) => createCarveGrid({ ...board.extent, thickness: board.T, inBoard: inBoard ? board.inBoard : null });
@@ -441,211 +428,6 @@ function outsideMeshes(board) {
   return { top: finish(top), bottom: finish(bottom), side: finish(side) };
 }
 const grownRect = (e) => ({ minX: e.minX - 1e-7, minY: e.minY - 1e-7, maxX: e.maxX + 1e-7, maxY: e.maxY + 1e-7 }); // a side ON the grid's edge is the grid's (its skirt)
-
-function concatMeshes(a, b) {
-  const nv = a.positions.length / 3;
-  const positions = new Float32Array(a.positions.length + b.positions.length); positions.set(a.positions); positions.set(b.positions, a.positions.length);
-  const normals = new Float32Array(a.normals.length + b.normals.length); normals.set(a.normals); normals.set(b.normals, a.normals.length);
-  const indices = new Uint32Array(a.indices.length + b.indices.length); indices.set(a.indices); for (let k = 0; k < b.indices.length; k++) indices[a.indices.length + k] = b.indices[k] + nv;
-  return { positions, normals, indices };
-}
-
-/**
- * THE SETTLED MESH of a grid (the finished part; the simulation when it rests), built ROW BY ROW: createSettledBuilder(grid, board) -> { step(budgetMs) (rows
- * until the budget is spent; true when done), result() }. The view builds it in bands across frames and swaps it in when done (DDCS's end state); settledMeshes =
- * the same, at once. Each point's height: its crisp floor (TASK 1095: the exact carve, heightmap-carve meshZ). A quad whose four points are flat
- * floors on two levels: marching squares (the iso point on an edge from its coverage), its two floors and the vertical wall between; a quad on ONE floor: that
- * floor (consecutive ones merged); TASK 1095: a quad a sloped bit's rim crosses: its pieces and the wall between (heightmap-carve createRimRule); any other:
- * the displaced grid (a bit's flank: its normal from the neighbours on its own surface). A quad all through: open. The board's bottom under the grid, the skirt where the grid meets the
- * board's edge; the board beyond the grid (board.outside) merged in.
- */
-export function createSettledBuilder(g, board) {
-  const { nx, ny, dx, dy, x0, y0, T } = g, N = nx * ny;
-  const floor = newMesh(), wall = newMesh(), bottom = newMesh(), side = newMesh();
-  const z = new Float64Array(N);
-  for (let k = 0; k < N; k++) z[k] = meshZ(g, k);
-  const open = (k) => z[k] <= -T + 1e-9;
-  const X = (i) => x0 + i * dx, Y = (j) => y0 + j * dy;
-  // a quad's class: 0 open, 1 one floor, 2 two floors (crisp), 3 smooth (#core heightmap-carve quadClass: the settled rule, declared once)
-  const qclass = (i, j) => quadClass(g, z, i, j);
-  // the iso point's place on the edge from the HIGH point to the LOW point (heightmap-carve isoFromHigh)
-  const iso = (b2, len) => isoFromHigh(g, b2, len);
-  // TASK 1095: the rim rule (heightmap-carve createRimRule): a smooth quad a sloped bit's rim crosses is split along it
-  const rule = createRimRule(g);
-  const rimQuad = (i, j) => { const a = j * nx + i; return rule.edge(a, a + 1) || rule.edge(a + 1, a + nx + 1) || rule.edge(a + nx, a + nx + 1) || rule.edge(a, a + nx); };
-  const vtx = new Int32Array(N).fill(-1); // the smooth quads' shared vertices
-  // a point's normal (world [x, height, y]) from its neighbours' heights, once per point (nn); TASK 1095: a bit's flank reads only the neighbours on its own
-  // surface (one-sided at its rim: across it is another surface)
-  const nn = new Float32Array(3 * N), nnDone = new Uint8Array(N);
-  const nrm = (k) => {
-    if (nnDone[k]) return k;
-    const i = k % nx, j = (k - i) / nx;
-    let il = Math.max(0, i - 1), ir = Math.min(nx - 1, i + 1), jd = Math.max(0, j - 1), ju = Math.min(ny - 1, j + 1);
-    if (!g.flat[k]) {
-      if (!rule.same(k, j * nx + il)) il = i; if (!rule.same(k, j * nx + ir)) ir = i;
-      if (!rule.same(k, jd * nx + i)) jd = j; if (!rule.same(k, ju * nx + i)) ju = j;
-    }
-    const gx = ir > il ? (z[j * nx + ir] - z[j * nx + il]) / ((ir - il) * dx) : 0, gy = ju > jd ? (z[ju * nx + i] - z[jd * nx + i]) / ((ju - jd) * dy) : 0;
-    const L = Math.hypot(gx, 1, gy);
-    nn[3 * k] = -gx / L; nn[3 * k + 1] = 1 / L; nn[3 * k + 2] = -gy / L; nnDone[k] = 1;
-    return k;
-  };
-  const sv = (k) => {
-    if (vtx[k] >= 0) return vtx[k];
-    const i = k % nx, j = (k - i) / nx;
-    room(floor, 1, 0);
-    nrm(k);
-    return (vtx[k] = vert(floor, X(i), z[k], Y(j), nn[3 * k], nn[3 * k + 1], nn[3 * k + 2]));
-  };
-  // TASK 1095: a quad the rim crosses: its pieces (each one surface: its points at their exact heights and normals) and the wall between
-  function rimSplit(i, j) {
-    const nb = [[i, j - 1], [i + 1, j], [i, j + 1], [i - 1, j]];
-    const isCrisp = (ni, nj) => ni >= 0 && nj >= 0 && ni < nx - 1 && nj < ny - 1 && qclass(ni, nj) === 2;
-    const cut = rule.cell(i, j, (ka, kb, e) => isCrisp(...nb[e]) && Math.abs(z[ka] - z[kb]) > LEVEL_EPS);
-    const pt = (p) => { // [x, height, y, nx, ny, nz] (world)
-      if (p.iso) { // the crisp neighbour's iso point, at its straight edge's height (as crispQuad places it)
-        const [ka, kb] = p.iso, hiK = z[ka] > z[kb] ? ka : kb, loK = hiK === ka ? kb : ka, len = Math.abs(kb - ka) === 1 ? dx : dy, t = iso(loK, len);
-        const xh = X(hiK % nx), yh = Y((hiK - (hiK % nx)) / nx), xl = X(loK % nx), yl = Y((loK - (loK % nx)) / nx), x = xh + (xl - xh) * t, y = yh + (yl - yh) * t;
-        const s = Math.hypot(x - X(ka % nx), y - Y((ka - (ka % nx)) / nx)) / len;
-        return [x, z[ka] + (z[kb] - z[ka]) * s, y, 0, 1, 0];
-      }
-      if (p.key === null) return [p.x, Math.max(-T, p.z), p.y, 0, 1, 0];
-      const k = nrm(p.k);
-      return [p.x, Math.max(-T, p.z), p.y, nn[3 * k], nn[3 * k + 1], nn[3 * k + 2]];
-    };
-    for (const poly of cut.polys) {
-      const V = poly.map(pt);
-      room(floor, V.length, 3 * (V.length - 2));
-      const ids = V.map((v) => vert(floor, ...v));
-      for (let s = 1; s + 1 < V.length; s++) { // each triangle wound to face up (+height)
-        const A = V[0], B = V[s], C = V[s + 1];
-        const ny2 = (B[2] - A[2]) * (C[0] - A[0]) - (B[0] - A[0]) * (C[2] - A[2]);
-        if (ny2 >= 0) tri3(floor, ids[0], ids[s], ids[s + 1]); else tri3(floor, ids[0], ids[s + 1], ids[s]);
-      }
-    }
-    for (const { quad: [p1, q1, q2, p2], f } of cut.walls) {
-      const L = Math.hypot(f[0], f[1]) || 1, A = pt(p1), B = pt(q1), A2 = pt(p2), B2 = pt(q2);
-      wallQuad(wall, A[0], A[2], B[0], B[2], Math.max(A[1], A2[1]), Math.max(B[1], B2[1]), Math.min(A[1], A2[1]), Math.min(B[1], B2[1]), f[0] / L, f[1] / L);
-    }
-  }
-  // the crisp quad's step along its edge (pa -> pb, world [x, z]) with heights za, zb: [t, zHigh, zLow] or null (one level)
-  function crispQuad(i, j) {
-    const ks = [j * nx + i, j * nx + i + 1, (j + 1) * nx + i + 1, (j + 1) * nx + i]; // corners in order round the quad
-    const P = [[X(i), Y(j)], [X(i + 1), Y(j)], [X(i + 1), Y(j + 1)], [X(i), Y(j + 1)]];
-    const hi = Math.max(...ks.map((k) => z[k])), lo = Math.min(...ks.map((k) => z[k]));
-    const isHi = ks.map((k) => z[k] > (hi + lo) / 2);
-    const isos = []; // per edge e (corner e -> e+1): the iso point [x, z] or null
-    for (let e = 0; e < 4; e++) {
-      const a = e, b3 = (e + 1) % 4;
-      if (isHi[a] === isHi[b3]) { isos.push(null); continue; }
-      const [h0, l0] = isHi[a] ? [a, b3] : [b3, a], len = e % 2 ? dy : dx, t = iso(ks[l0], len);
-      isos.push([P[h0][0] + (P[l0][0] - P[h0][0]) * t, P[h0][1] + (P[l0][1] - P[h0][1]) * t]);
-    }
-    const saddle = isHi[0] === isHi[2] && isHi[1] === isHi[3] && isHi[0] !== isHi[1];
-    const pieces = []; // [{ hi: bool, pts }]
-    if (saddle) { // the LOW side joins through the middle (the cut is one): each high corner is its own triangle
-      const lowPts = [];
-      for (let e = 0; e < 4; e++) {
-        if (isHi[e]) pieces.push({ hi: true, pts: [P[e], isos[e], isos[(e + 3) % 4]] });
-        else lowPts.push(P[e]);
-        if (isos[e]) lowPts.push(isos[e]);
-      }
-      // the low polygon round the perimeter: corners and iso points in order, high corners skipped
-      const ring = [];
-      for (let e = 0; e < 4; e++) { if (!isHi[e]) ring.push(P[e]); if (isos[e]) ring.push(isos[e]); }
-      pieces.push({ hi: false, pts: ring });
-    } else {
-      const hiPts = [], loPts = [];
-      for (let e = 0; e < 4; e++) { (isHi[e] ? hiPts : loPts).push(P[e]); if (isos[e]) { hiPts.push(isos[e]); loPts.push(isos[e]); } }
-      pieces.push({ hi: true, pts: hiPts }, { hi: false, pts: loPts });
-    }
-    const through = lo <= -T + 1e-9;
-    for (const pc of pieces) {
-      const y = pc.hi ? hi : lo;
-      if (!(!pc.hi && through)) flatPoly(floor, pc.pts, y, 1);
-      if (through && pc.hi) flatPoly(bottom, pc.pts, -T, -1); // (a quad with no through part: its bottom is the row's run)
-    }
-    // the walls: each iso segment (the two iso points of a high piece), facing the low side
-    const segs = saddle ? [0, 1, 2, 3].filter((e) => isHi[e]).map((e) => [isos[(e + 3) % 4], isos[e], P[e]]) : [[...isos.filter(Boolean), null]];
-    for (const [p, q, hc] of segs) {
-      if (!p || !q) continue;
-      let nx2 = -(q[1] - p[1]), nz2 = q[0] - p[0]; const L = Math.hypot(nx2, nz2) || 1; nx2 /= L; nz2 /= L;
-      const hiC = hc || P[isHi.indexOf(true)], mx = (p[0] + q[0]) / 2, mz = (p[1] + q[1]) / 2;
-      if ((hiC[0] - mx) * nx2 + (hiC[1] - mz) * nz2 > 0) { nx2 = -nx2; nz2 = -nz2; } // away from the high side: into the cut
-      wallQuad(wall, p[0], p[1], q[0], q[1], hi, hi, lo, lo, nx2, nz2);
-    }
-    // gap fillers: an edge with an iso point whose neighbour quad is drawn smooth (a straight edge there): the two triangles between the step and that line
-    const nb = [[i, j - 1], [i + 1, j], [i, j + 1], [i - 1, j]];
-    for (let e = 0; e < 4; e++) {
-      if (!isos[e]) continue;
-      const [ni, nj] = nb[e];
-      if (ni < 0 || nj < 0 || ni >= nx - 1 || nj >= ny - 1 || qclass(ni, nj) !== 3) continue;
-      const a = e, b3 = (e + 1) % 4, za = z[ks[a]], zb = z[ks[b3]];
-      const I = isos[e], Pa = P[a], Pb = P[b3], len = e % 2 ? dy : dx;
-      const t = Math.hypot(I[0] - Pa[0], I[1] - Pa[1]) / len, zx = za + (zb - za) * t;
-      const [onx, onz] = [[0, -1], [1, 0], [0, 1], [-1, 0]][e]; // out of this quad, toward the smooth neighbour
-      // above the neighbour's straight edge and under this quad's high floor: seen from the neighbour; below it and over the low floor: seen from this quad
-      if (za > zb) { vtri(wall, [Pa[0], za, Pa[1]], [I[0], za, I[1]], [I[0], zx, I[1]], onx, onz); vtri(wall, [I[0], zx, I[1]], [I[0], zb, I[1]], [Pb[0], zb, Pb[1]], -onx, -onz); }
-      else { vtri(wall, [Pa[0], za, Pa[1]], [I[0], za, I[1]], [I[0], zx, I[1]], -onx, -onz); vtri(wall, [I[0], zx, I[1]], [I[0], zb, I[1]], [Pb[0], zb, Pb[1]], onx, onz); }
-    }
-    return { isos, isHi, hi, lo, P, ks };
-  }
-  const crispAt = new Map(); // border quads' crisp steps (the skirt follows them)
-  let j = 0;
-  function row(jj) {
-    let runStart = -1, runZ = 0, botStart = -1;
-    const flushRun = (iEnd) => { if (runStart < 0) return; flatPoly(floor, [[X(runStart), Y(jj)], [X(iEnd), Y(jj)], [X(iEnd), Y(jj + 1)], [X(runStart), Y(jj + 1)]], runZ, 1); runStart = -1; };
-    const flushBot = (iEnd) => { if (botStart < 0) return; flatPoly(bottom, [[X(botStart), Y(jj)], [X(iEnd), Y(jj)], [X(iEnd), Y(jj + 1)], [X(botStart), Y(jj + 1)]], -T, -1); botStart = -1; };
-    for (let i = 0; i < nx - 1; i++) {
-      const cl = qclass(i, jj), k = jj * nx + i;
-      if (cl === 1 && !open(k)) { if (runStart >= 0 && Math.abs(runZ - z[k]) > LEVEL_EPS) flushRun(i); if (runStart < 0) { runStart = i; runZ = z[k]; } }
-      else flushRun(i);
-      const holed = cl === 0 || (cl === 2 && Math.min(z[k], z[k + 1], z[k + nx], z[k + nx + 1]) <= -T + 1e-9);
-      if (holed) flushBot(i); else if (botStart < 0) botStart = i;
-      if (cl === 2) { const q = crispQuad(i, jj); if (i === 0 || jj === 0 || i === nx - 2 || jj === ny - 2) crispAt.set(k, q); }
-      else if (cl === 3 && rimQuad(i, jj)) rimSplit(i, jj);
-      else if (cl === 3) { const a = sv(k), b2 = sv(k + 1), c = sv(k + nx), d = sv(k + nx + 1); room(floor, 0, 6); tri3(floor, a, c, b2); tri3(floor, b2, c, d); }
-    }
-    flushRun(nx - 1); flushBot(nx - 1);
-  }
-  function skirt() { // where the grid's edge is the board's: from each point's height down to the bottom, following a crisp step
-    const S = board.skirt || {};
-    const edge = (on, pts, nxo, nzo, quadOf) => {
-      if (!on) return;
-      for (let s = 0; s + 1 < pts.length; s++) {
-        const [ia, ja] = pts[s], [ib, jb] = pts[s + 1], ka = ja * nx + ia, kb = jb * nx + ib;
-        if (open(ka) && open(kb)) continue;
-        const q = crispAt.get(quadOf(ia, ja, ib, jb));
-        const A = [X(ia), Y(ja)], B = [X(ib), Y(jb)];
-        let I = null;
-        if (q) { const e = q.ks.indexOf(ka) >= 0 && q.ks.indexOf(kb) >= 0 ? [0, 1, 2, 3].find((e2) => { const u = q.ks[e2], v = q.ks[(e2 + 1) % 4]; return (u === ka && v === kb) || (u === kb && v === ka); }) : -1; if (e >= 0 && q.isos[e]) I = q.isos[e]; }
-        const r = I ? null : rule.edge(Math.min(ka, kb), Math.max(ka, kb)); // TASK 1095: a rim crossing on the edge: the skirt's top follows each side to it
-        if (I) { wallQuad(side, A[0], A[1], I[0], I[1], z[ka], z[ka], -T, -T, nxo, nzo); wallQuad(side, I[0], I[1], B[0], B[1], z[kb], z[kb], -T, -T, nxo, nzo); }
-        else if (r) { const za = ka < kb ? r.za : r.zb, zb = ka < kb ? r.zb : r.za; wallQuad(side, A[0], A[1], r.x, r.y, z[ka], za, -T, -T, nxo, nzo); wallQuad(side, r.x, r.y, B[0], B[1], zb, z[kb], -T, -T, nxo, nzo); }
-        else wallQuad(side, A[0], A[1], B[0], B[1], z[ka], z[kb], -T, -T, nxo, nzo);
-      }
-    };
-    const rowPts = (jj) => Array.from({ length: nx }, (_, i) => [i, jj]), colPts = (ii) => Array.from({ length: ny }, (_, jj) => [ii, jj]);
-    edge(S.minY, rowPts(0), 0, -1, (ia) => Math.min(ia, nx - 2));
-    edge(S.maxY, rowPts(ny - 1), 0, 1, (ia) => (ny - 2) * nx + Math.min(ia, nx - 2));
-    edge(S.minX, colPts(0), -1, 0, (ia, ja) => Math.min(ja, ny - 2) * nx);
-    edge(S.maxX, colPts(nx - 1), 1, 0, (ia, ja) => Math.min(ja, ny - 2) * nx + nx - 2);
-  }
-  return {
-    step(budgetMs = Infinity) {
-      const t0 = performance.now();
-      while (j < ny - 1) { row(j++); if (performance.now() - t0 > budgetMs) break; }
-      return j >= ny - 1;
-    },
-    result() {
-      skirt();
-      const out = board.outside;
-      return { top: out.top, floor: finish(floor), wall: finish(wall), bottom: concatMeshes(out.bottom, finish(bottom)), side: concatMeshes(out.side, finish(side)) };
-    },
-  };
-}
-/** The settled mesh at once (the finished part). */
-export function settledMeshes(g, board) { const b = createSettledBuilder(g, board); b.step(); return b.result(); }
 
 /**
  * THE LIVE SURFACE (DDCS's smooth mesh: a playing simulation): one vertex per grid point at its smooth height, normals from its neighbours, two triangles per quad

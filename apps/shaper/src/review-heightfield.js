@@ -1,0 +1,174 @@
+// apps/shaper/src/review-heightfield.js — TASK 1146: the carved board DRAWN AS ITS HEIGHT FIELD: each grid cell a flat-topped COLUMN (#core heightmap-carve: one
+// point per cell, its height `hc`, the exact carve there), read straight from a texture by a fragment shader that walks the ray through the cells (a 2D DDA, cell
+// by cell: Amanatides & Woo) and stops at the first column it meets: on its flat TOP, on the VERTICAL WALL between two cells of different heights (a step, never a
+// slanted joining face), on the board's bottom under a cell, or on the grid's own side. Nothing is drawn between the cells' heights: a cell no cut reached shows
+// the height it had. The pixels show (owner 2026-12-06: "It's fine").
+// The wood's LOOK is the Review's two materials (review-view.js faceMaterial / edgeMaterial: the look's colours, textures, roughness): this one material is a
+// MeshStandardMaterial (three's own lights and shading) whose fragment shader finds the surface first and then lights it as a face (a top or the bottom: the
+// face material's colour and texture, the Review's planar UVs) or an edge (a wall or the grid's side: the edge material's), shaded by depth as the meshes are
+// (review-view.js shadeOf: the same table, handed in). It writes the surface's own depth (gl_FragDepth), so the rest of the scene meets it where it truly is.
+// The geometry it rasterises is only the grid's box, drawn from its BACK faces (so a camera inside the box still sees the cells in front of it).
+// three is passed in (review-view.js imports it dynamically).
+
+const MAX_STEPS = 8192; // cells a ray may cross (a grid is at most this wide across its diagonal: CARVE_GRID's cap)
+
+const PARS = /* glsl */`
+varying vec3 vHfWorld;
+uniform sampler2D hfHeights;   // R32F, one texel per cell: its height (0 the board's top, -T its bottom: no wood)
+uniform vec4 hfGrid;           // the cells' corner (x, y = sketch y) and size (dx, dy)
+uniform ivec2 hfCells;         // nx, ny
+uniform float hfT;             // the board's thickness
+uniform mat4 hfProj;           // the camera's projection (the depth the surface writes)
+uniform sampler2D hfFaceMap; uniform float hfFaceHasMap; uniform mat3 hfFaceUvT; uniform float hfGrainAlongX; uniform float hfTile;
+uniform sampler2D hfEdgeMap; uniform float hfEdgeHasMap; uniform mat3 hfEdgeUvT; uniform float hfEdgeTile; uniform vec3 hfEdgeColor; uniform vec3 hfEdgeEmissive;
+uniform vec2 hfShTop; uniform vec2 hfShFloor; uniform vec2 hfShWall; uniform vec2 hfShSide; uniform vec2 hfShBottom; // [tone, darkening over the full thickness]
+float hfH(int i, int j) { return texelFetch(hfHeights, ivec2(i, j), 0).r; }
+bool hfSolid(float h) { return h > -hfT + 1e-4; }
+// the first surface along the ray o + t d (t >= 0) in the grid's box: true and the point, its world normal and its kind (0 a top, 1 a wall, 2 the grid's side, 3 the bottom)
+bool hfMarch(vec3 o, vec3 d, out vec3 P, out vec3 N, out int kind) {
+  float X0 = hfGrid.x, Z0 = hfGrid.y, DX = hfGrid.z, DZ = hfGrid.w;
+  vec3 lo = vec3(X0, -hfT, Z0), hi = vec3(X0 + float(hfCells.x) * DX, 0.0, Z0 + float(hfCells.y) * DZ);
+  vec3 inv = 1.0 / d, ta = (lo - o) * inv, tb = (hi - o) * inv, tmin = min(ta, tb), tmax = max(ta, tb);
+  float t0 = max(max(tmin.x, tmin.y), tmin.z), t1 = min(min(tmax.x, tmax.y), tmax.z);
+  if (t1 < max(t0, 0.0)) return false;
+  int face = t0 == tmin.x ? 0 : t0 == tmin.y ? 1 : 2; // the box face the ray enters by
+  float t = max(t0, 0.0);
+  vec3 p = o + d * t;
+  int i = clamp(int(floor((p.x - X0) / DX)), 0, hfCells.x - 1), j = clamp(int(floor((p.z - Z0) / DZ)), 0, hfCells.y - 1);
+  float h = hfH(i, j);
+  if (t0 >= 0.0 && hfSolid(h)) { // entering the box: its top (an uncut cell), its bottom (under any wood), its side (below the cell's top)
+    if (face == 1 && d.y < 0.0 && h >= -1e-6) { P = p; N = vec3(0.0, 1.0, 0.0); kind = 0; return true; }
+    if (face == 1 && d.y > 0.0) { P = p; N = vec3(0.0, -1.0, 0.0); kind = 3; return true; }
+    if (face != 1 && p.y <= h) { P = p; N = face == 0 ? vec3(-sign(d.x), 0.0, 0.0) : vec3(0.0, 0.0, -sign(d.z)); kind = 2; return true; }
+  }
+  int si = d.x > 0.0 ? 1 : -1, sj = d.z > 0.0 ? 1 : -1;
+  float tdi = abs(DX * inv.x), tdj = abs(DZ * inv.z);
+  float tmi = d.x != 0.0 ? (X0 + float(i + (si > 0 ? 1 : 0)) * DX - o.x) * inv.x : 1e30;
+  float tmj = d.z != 0.0 ? (Z0 + float(j + (sj > 0 ? 1 : 0)) * DZ - o.z) * inv.z : 1e30;
+  for (int n = 0; n < ${MAX_STEPS}; n++) {
+    float tn = min(min(tmi, tmj), t1);
+    if (hfSolid(h) && d.y < 0.0 && o.y + d.y * tn <= h) { // down onto this cell's top
+      float th = max(t, (h - o.y) / d.y);
+      P = o + d * th; N = vec3(0.0, 1.0, 0.0); kind = 0; return true;
+    }
+    if (tn >= t1) return false;
+    bool alongI = tmi < tmj;
+    if (alongI) { i += si; t = tmi; tmi += tdi; } else { j += sj; t = tmj; tmj += tdj; }
+    if (i < 0 || j < 0 || i >= hfCells.x || j >= hfCells.y) return false;
+    h = hfH(i, j);
+    if (hfSolid(h) && o.y + d.y * t <= h) { // into the side of the next cell's column: the wall between the two
+      P = o + d * t; N = alongI ? vec3(-float(si), 0.0, 0.0) : vec3(0.0, 0.0, -float(sj)); kind = 1; return true;
+    }
+  }
+  return false;
+}
+`;
+
+const MAIN = /* glsl */`
+void main() {
+  vec3 hfP, hfN; int hfKind;
+  if (!hfMarch(cameraPosition, normalize(vHfWorld - cameraPosition), hfP, hfN, hfKind)) discard;
+  vec4 hfView = viewMatrix * vec4(hfP, 1.0);
+  vec4 hfClip = hfProj * hfView;
+  gl_FragDepth = 0.5 * (hfClip.z / hfClip.w) + 0.5;
+  vec3 vViewPosition = -hfView.xyz; // (the lights read the surface's own place: this hides the box's varying)
+  bool hfEdge = hfKind == 1 || hfKind == 2;
+  vec2 hfSh = hfKind == 0 ? (hfP.y > -1e-4 ? hfShTop : hfShFloor) : hfKind == 1 ? hfShWall : hfKind == 2 ? hfShSide : hfShBottom;
+  float hfTone = hfSh.x * (1.0 - hfSh.y * clamp(-hfP.y / hfT, 0.0, 1.0));
+`;
+
+const MAP = /* glsl */`
+  if (hfEdge) diffuseColor.rgb = hfEdgeColor;
+  { // the Review's UVs (review-view.js planarUVs on a face, edgeUVs on an edge), their gradients from the box (smooth: a step does not blur the texture)
+    vec2 uv, gx, gy;
+    if (hfEdge) {
+      bool alongZ = abs(hfN.x) > abs(hfN.z);
+      uv = vec2(alongZ ? hfP.z : hfP.x, hfP.y) / hfEdgeTile;
+      vec2 ub = vec2(alongZ ? vHfWorld.z : vHfWorld.x, vHfWorld.y) / hfEdgeTile;
+      gx = (hfEdgeUvT * vec3(dFdx(ub), 0.0)).xy; gy = (hfEdgeUvT * vec3(dFdy(ub), 0.0)).xy;
+      if (hfEdgeHasMap > 0.5) diffuseColor *= textureGrad(hfEdgeMap, (hfEdgeUvT * vec3(uv, 1.0)).xy, gx, gy);
+    } else {
+      uv = (hfGrainAlongX > 0.5 ? hfP.zx : hfP.xz) / hfTile;
+      vec2 ub = (hfGrainAlongX > 0.5 ? vHfWorld.zx : vHfWorld.xz) / hfTile;
+      gx = (hfFaceUvT * vec3(dFdx(ub), 0.0)).xy; gy = (hfFaceUvT * vec3(dFdy(ub), 0.0)).xy;
+      if (hfFaceHasMap > 0.5) diffuseColor *= textureGrad(hfFaceMap, (hfFaceUvT * vec3(uv, 1.0)).xy, gx, gy);
+    }
+  }
+`;
+
+/**
+ * createHeightField(THREE) -> { mesh, setGrid(grid), update(grid, rect), setLook({ face, edge, grainAlongX, tile, edgeTile, shade }), dispose() }
+ *   setGrid(grid): the grid's cells (#core heightmap-carve: points at x0 + i dx, each the centre of its cell) into the texture, the box round them.
+ *   update(grid, rect): the rows of `rect` ({ j0, j1 }, points) uploaded again (a simulation's carve).
+ *   setLook: the two materials of the Review (face / edge: their colour, map, emissive, roughness, metalness, opacity), the UV tiles and the depth shade table.
+ */
+export function createHeightField(THREE) {
+  const uniforms = {
+    hfHeights: { value: null }, hfGrid: { value: new THREE.Vector4() }, hfCells: { value: [1, 1] }, hfT: { value: 1 }, hfProj: { value: new THREE.Matrix4() },
+    hfFaceMap: { value: null }, hfFaceHasMap: { value: 0 }, hfFaceUvT: { value: new THREE.Matrix3() }, hfGrainAlongX: { value: 0 }, hfTile: { value: 1 },
+    hfEdgeMap: { value: null }, hfEdgeHasMap: { value: 0 }, hfEdgeUvT: { value: new THREE.Matrix3() }, hfEdgeTile: { value: 1 }, hfEdgeColor: { value: new THREE.Color() }, hfEdgeEmissive: { value: new THREE.Color() },
+    hfShTop: { value: new THREE.Vector2(1, 0) }, hfShFloor: { value: new THREE.Vector2(1, 0) }, hfShWall: { value: new THREE.Vector2(1, 0) }, hfShSide: { value: new THREE.Vector2(1, 0) }, hfShBottom: { value: new THREE.Vector2(1, 0) },
+  };
+  const material = new THREE.MeshStandardMaterial({ side: THREE.BackSide });
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, uniforms);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vHfWorld;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvHfWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('void main() {', PARS + MAIN)
+      .replace('#include <map_fragment>', MAP)
+      .replace('#include <color_fragment>', 'diffuseColor.rgb *= hfTone;')
+      .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0;\nvec3 normal = normalize((viewMatrix * vec4(hfN, 0.0)).xyz);\nvec3 nonPerturbedNormal = normal;')
+      .replace('#include <emissivemap_fragment>', 'if (hfEdge) totalEmissiveRadiance = hfEdgeEmissive;');
+  };
+  material.customProgramCacheKey = () => 'review-heightfield-1146';
+  const geometry = new THREE.BoxGeometry(1, 1, 1);
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.name = 'heightfield';
+  mesh.frustumCulled = false;
+  mesh.onBeforeRender = (renderer, scene, camera) => { uniforms.hfProj.value.copy(camera.projectionMatrix); };
+  let texture = null, data = null;
+  function setGrid(g) {
+    const { nx, ny } = g;
+    if (!texture || texture.image.width !== nx || texture.image.height !== ny) {
+      if (texture) texture.dispose();
+      data = new Float32Array(nx * ny);
+      texture = new THREE.DataTexture(data, nx, ny, THREE.RedFormat, THREE.FloatType);
+      texture.minFilter = texture.magFilter = THREE.NearestFilter;
+      texture.generateMipmaps = false;
+      uniforms.hfHeights.value = texture;
+    }
+    data.set(g.hc);
+    texture.needsUpdate = true;
+    const X0 = g.x0 - g.dx / 2, Z0 = g.y0 - g.dy / 2, W = nx * g.dx, H = ny * g.dy;
+    uniforms.hfGrid.value.set(X0, Z0, g.dx, g.dy);
+    uniforms.hfCells.value = [nx, ny]; // (an ivec2 uniform takes an array)
+    uniforms.hfT.value = g.T;
+    mesh.position.set(X0 + W / 2, -g.T / 2, Z0 + H / 2);
+    mesh.scale.set(W, g.T + 1e-3, H); // (a hair taller than the board: the box's faces never sit on the surface it draws)
+    mesh.updateMatrixWorld();
+  }
+  function update(g, rect) {
+    for (let j = rect.j0; j <= rect.j1; j++) data.set(g.hc.subarray(j * g.nx, (j + 1) * g.nx), j * g.nx);
+    texture.needsUpdate = true;
+  }
+  function setLook({ face, edge, grainAlongX, tile, edgeTile, shade }) {
+    for (const k of ['color', 'roughness', 'metalness', 'opacity', 'transparent']) if (k === 'color') material.color.copy(face.color); else material[k] = face[k];
+    material.emissive.copy(face.emissive);
+    const mapOf = (m, hasKey, mapKey, uvKey) => {
+      uniforms[hasKey].value = m.map ? 1 : 0; uniforms[mapKey].value = m.map || null;
+      if (m.map) { m.map.updateMatrix(); uniforms[uvKey].value.copy(m.map.matrix); }
+    };
+    mapOf(face, 'hfFaceHasMap', 'hfFaceMap', 'hfFaceUvT');
+    mapOf(edge, 'hfEdgeHasMap', 'hfEdgeMap', 'hfEdgeUvT');
+    uniforms.hfEdgeColor.value.copy(edge.color); uniforms.hfEdgeEmissive.value.copy(edge.emissive);
+    uniforms.hfGrainAlongX.value = grainAlongX ? 1 : 0; uniforms.hfTile.value = tile; uniforms.hfEdgeTile.value = edgeTile;
+    for (const [k, v] of Object.entries({ hfShTop: shade.top, hfShFloor: shade.floor, hfShWall: shade.wall, hfShSide: shade.side, hfShBottom: shade.bottom })) uniforms[k].value.set(v[0], v[1]);
+    material.needsUpdate = true;
+  }
+  function dispose() { geometry.dispose(); material.dispose(); if (texture) texture.dispose(); }
+  // what is drawn (read by the tests): the cells, their size, the box, the texture's bytes
+  const info = () => ({ cells: [uniforms.hfCells.value[0], uniforms.hfCells.value[1]], cell: [uniforms.hfGrid.value.z, uniforms.hfGrid.value.w], corner: [uniforms.hfGrid.value.x, uniforms.hfGrid.value.y], T: uniforms.hfT.value, bytes: data ? data.byteLength : 0 });
+  return { mesh, setGrid, update, setLook, dispose, info, get bytes() { return data ? data.byteLength : 0; } };
+}

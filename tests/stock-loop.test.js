@@ -4,6 +4,7 @@
 // (EXPORT: the owner's final call is a GUIDE: Shaper's docs call a guide uncuttable; the thickness rides in cutDepth.)
 import assert from 'node:assert';
 import { buildRelief, DEFAULT_STOCK } from '#core/relief-model.js';
+import { columnsFlatAt } from './helpers/relief-columns.js'; // TASK 1146: the columns the 3D draws over the grid
 import { exportShaperSVG } from '#core/shaper-export.js';
 import { findLoops } from '#core/loop-finder.js';
 import { makeProfile } from '#core/profile-model.js';
@@ -79,21 +80,22 @@ const areaL = 60 * 30 + 30 * 30, areaHole = 14 * 14;
   const sq = (id, x, y, w, h) => ({ id, pts: [[x, y], [x + w, y], [x + w, y + h], [x, y + h]] });
   const [pk, off, hole] = cutItems([sq('P', 40, 10, 40, 10), sq('O', 40, 40, 10, 10), sq('H', 10, 10, 10, 10)], [['P', { cutType: 'pocket', cutDepth: 5 }], ['O', { cutType: 'pocket', cutDepth: 5 }], ['H', { cutType: 'pocket', cutDepth: 5 }]]);
   const r2 = buildRelief({ stock: board, items: [pk, off, hole] }), cell = Math.max(r2.grid.dx, r2.grid.dy);
-  const floorUp = (r, y) => { let a = 0; const m = r.meshes.floor; for (let t = 0; t < m.indices.length; t += 3) { const P = [0, 1, 2].map((v) => m.indices[t + v] * 3); if (P.some((i) => Math.abs(m.positions[i + 1] - y) > 1e-5)) continue; a += Math.abs((m.positions[P[1]] - m.positions[P[0]]) * (m.positions[P[2] + 2] - m.positions[P[0] + 2]) - (m.positions[P[2]] - m.positions[P[0]]) * (m.positions[P[1] + 2] - m.positions[P[0] + 2])) / 2; } return a; };
+  const floorUp = (r, y) => columnsFlatAt(r, y, 1); // TASK 1146: the floors the 3D draws: the grid's columns' tops
   near(floorUp(r2, -5), 20 * 10 - 2 * (4 - Math.PI) * 3.175 ** 2 / 4, 60 * cell, 'only the on-board 20x10 of the pocket is cut (its two corners on the board round the bit)');
   assert.deepStrictEqual(r2.stats.partlyOutside, [pk.key]); assert.deepStrictEqual(r2.stats.outsideStock, [off.key, hole.key]);
-  for (let t = 0; t < r2.meshes.floor.indices.length; t += 3) { let cx = 0, cz = 0, cy = 0; for (let v = 0; v < 3; v++) { const i = r2.meshes.floor.indices[t + v] * 3; cx += r2.meshes.floor.positions[i] / 3; cy += r2.meshes.floor.positions[i + 1] / 3; cz += r2.meshes.floor.positions[i + 2] / 3; } if (cy < -1e-6) assert.ok(cx <= 60 + cell && cz <= 30 + cell, `a cut floor triangle lies off the board (${cx.toFixed(2)}, ${cz.toFixed(2)})`); }
+  { const g = r2.grid; for (let j = 0; j < g.ny; j++) for (let i = 0; i < g.nx; i++) { const v = g.hc[j * g.nx + i], cx = g.x0 + i * g.dx, cz = g.y0 + j * g.dy; if (v < -1e-6 && v > -T + 1e-9) assert.ok(cx <= 60 + cell && cz <= 30 + cell, `a cut floor cell lies off the board (${cx.toFixed(2)}, ${cz.toFixed(2)})`); } } // TASK 1146: the grid's cells
   // a through cut across the board's edge leaves the edge intact outside it
   const [tc] = cutItems([sq('T', 50, 5, 20, 10)], [['T', { cutType: 'interior', cutDepth: T }]]);
   const thr = buildRelief({ stock: board, items: [tc] });
-  const bottomArea = (r) => { let a = 0; for (const m of [r.meshes.bottom]) for (let t = 0; t < m.indices.length; t += 3) { const P = [0, 1, 2].map((v) => m.indices[t + v] * 3); a += Math.abs((m.positions[P[1]] - m.positions[P[0]]) * (m.positions[P[2] + 2] - m.positions[P[0] + 2]) - (m.positions[P[2]] - m.positions[P[0]]) * (m.positions[P[1] + 2] - m.positions[P[0] + 2])) / 2; } return a; };
+  // TASK 1146: the bottom = the mesh beyond the grid + the columns' bottom under it (tests/helpers/relief-columns.js)
+  const bottomArea = (r) => { let a = columnsFlatAt(r, -T, -1); for (const m of [r.meshes.bottom]) for (let t = 0; t < m.indices.length; t += 3) { const P = [0, 1, 2].map((v) => m.indices[t + v] * 3); a += Math.abs((m.positions[P[1]] - m.positions[P[0]]) * (m.positions[P[2] + 2] - m.positions[P[0] + 2]) - (m.positions[P[2]] - m.positions[P[0]]) * (m.positions[P[1] + 2] - m.positions[P[0] + 2])) / 2; } return a; };
   near(bottomArea(thr), areaL - areaHole - 10 * 10, 40 * Math.max(thr.grid.dx, thr.grid.dy), 'a through cut on the board edge opens only the part on the board (within a cell along its edges)');
   // cached builds agree with cold builds for a profile board too
   const items = [pk];
   const { createReliefCache } = await import('#core/relief-model.js');
   const cache = createReliefCache();
   const cold = buildRelief({ stock: board, items }), c1 = buildRelief({ stock: board, items, cache }), c2 = buildRelief({ stock: board, items, cache });
-  assert.deepStrictEqual(Array.from(c2.meshes.floor.positions), Array.from(cold.meshes.floor.positions)); assert.strictEqual(c2.stats.cache.misses, 0); assert.ok(c1.stats.cache.misses > 0);
+  assert.deepStrictEqual(Array.from(c2.grid.hc), Array.from(cold.grid.hc)); assert.strictEqual(c2.stats.cache.misses, 0); assert.ok(c1.stats.cache.misses > 0);
   // another board shape must not reuse the cached clip of the first
   const board2 = { thickness: T, profile: { outer: [[0, 0], [60, 0], [60, 60], [0, 60], [0, 0]], holes: [] } };
   const other = buildRelief({ stock: board2, items, cache });
@@ -109,7 +111,8 @@ const areaL = 60 * 30 + 30 * 30, areaHole = 14 * 14;
   const items = planReliefItems(st); plan.clear();
   const r = buildRelief({ stock: { thickness: 19.05, margin: 12.7 }, items }), again = buildRelief({ stock: { thickness: 19.05, margin: 12.7 }, items });
   assert.strictEqual(r.stats.board, 'rectangle');
-  for (const m of ['top', 'floor', 'wall', 'bottom', 'side']) assert.deepStrictEqual(Array.from(again.meshes[m].positions), Array.from(r.meshes[m].positions), `the same build twice: ${m}`);
+  for (const m of ['top', 'bottom', 'side']) assert.deepStrictEqual(Array.from(again.meshes[m].positions), Array.from(r.meshes[m].positions), `the same build twice: ${m}`);
+  assert.deepStrictEqual(Array.from(again.grid.hc), Array.from(r.grid.hc), 'the same build twice: the grid'); // TASK 1146
   assert.deepStrictEqual(r.stats.outsideStock, []); assert.deepStrictEqual(r.stats.partlyOutside, []);
 }
 

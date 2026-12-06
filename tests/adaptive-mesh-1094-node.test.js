@@ -6,16 +6,15 @@
 //  2. the PART MESH (partMesh) of a job (an end-mill pocket with a fill, a ball-nose groove, a through slot along the board's edge): WATERTIGHT (every directed edge
 //     once, its reverse once: closed and consistently wound), wound OUTWARD (positive volume = the grid's own volume within the tolerance's), no degenerate
 //     triangle; every grid point within the tolerance of the top face over it; fewer triangles than the plain grid.
-//  3. CRISP WALLS KEPT: the mesh's vertical faces inside the grid have exactly the area of the settled mesh's walls (its walls and gap triangles), and the same
-//     crisp cells (quadClass 2) as the settled rule.
+//  3. CRISP WALLS KEPT: the mesh has vertical faces inside the grid, and the same crisp cells (quadClass 2) as the settled rule. (TASK 1146: the web's settled
+//     mesh, whose walls this compared area for area, is gone: the web 3D draws the grid's cells, apps/shaper/src/review-heightfield.js.)
 //  4. NORMALS: unit; a flat floor's straight up; each corner's normal within the crease angle of its face's; a wall's top edge split (two normals there).
-//  5. the settled rule is ONE declaration: relief-model imports quadClass / isoFromHigh from heightmap-carve (no copy).
+//  5. the settled rule is ONE declaration: adaptive-mesh imports quadClass / isoFromHigh from heightmap-carve (no copy; TASK 1146: relief-model no longer reads it).
 // TASK 1095: the grid's heights the mesh is checked against are the exact carve it draws (heightmap-carve meshZ), no longer the smooth field.
 import assert from 'node:assert';
 import fs from 'node:fs';
 import { createCarveGrid, carvePath, fillRings, bitSurface, meshZ, quadClass } from '#core/heightmap-carve.js';
 import { ADAPTIVE_MESH, rtinTriangles, partMesh } from '#core/adaptive-mesh.js';
-import { settledMeshes, meshArea } from '#core/relief-model.js';
 
 let checks = 0;
 const eq = (a, b, m) => { assert.deepStrictEqual(a, b, m); checks++; };
@@ -113,8 +112,6 @@ const g = job(), M = partMesh(g), { positions: P, indices: I } = M.closed;
 
 // ── 3. crisp walls kept ──
 {
-  const empty = { positions: new Float32Array(0), normals: new Float32Array(0), indices: new Uint32Array(0) };
-  const S = settledMeshes(g, { skirt: {}, outside: { top: empty, bottom: empty, side: empty } });
   let wallArea = 0;
   const inside = (x, y) => x > g.x0 + 1e-6 && x < g.x0 + (g.nx - 1) * g.dx - 1e-6 && y > g.y0 + 1e-6 && y < g.y0 + (g.ny - 1) * g.dy - 1e-6;
   for (let t = 0; t < I.length; t += 3) {
@@ -125,9 +122,7 @@ const g = job(), M = partMesh(g), { positions: P, indices: I } = M.closed;
     if (!inside((P[a] + P[b] + P[c]) / 3, (P[a + 1] + P[b + 1] + P[c + 1]) / 3)) continue; // the board's sides
     wallArea += L / 2;
   }
-  const settledWall = meshArea(S.wall);
-  ok(settledWall > 1, `the job has crisp walls (${settledWall.toFixed(3)} mm2)`);
-  near(wallArea, settledWall, 1e-3 * settledWall, 'the mesh\'s vertical faces inside the board = the settled mesh\'s walls (walls and gap triangles), area for area');
+  ok(wallArea > 1, `the job's crisp walls: vertical faces inside the board (${wallArea.toFixed(3)} mm2)`);
   const z = zOf(g);
   let crisp = 0;
   for (let j = 0; j + 1 < g.ny; j++) for (let i = 0; i + 1 < g.nx; i++) if (quadClass(g, z, i, j) === 2) crisp++;
@@ -155,9 +150,9 @@ const g = job(), M = partMesh(g), { positions: P, indices: I } = M.closed;
 
 // ── 5. one declaration of the settled rule ──
 {
-  const src = fs.readFileSync(new URL('../packages/core/relief-model.js', import.meta.url), 'utf8');
-  ok(/import \{[^}]*quadClass[^}]*isoFromHigh[^}]*\} from '\.\/heightmap-carve\.js'/.test(src), 'relief-model imports quadClass / isoFromHigh from heightmap-carve');
-  ok(!/lv\.length === 1 \? 1 : lv\.length === 2 \? 2 : 3/.test(src), 'relief-model keeps no copy of the class rule');
+  const src = fs.readFileSync(new URL('../packages/core/adaptive-mesh.js', import.meta.url), 'utf8');
+  ok(/import \{[^}]*quadClass[^}]*isoFromHigh[^}]*\} from '\.\/heightmap-carve\.js'/.test(src), 'adaptive-mesh imports quadClass / isoFromHigh from heightmap-carve');
+  ok(!/lv\.length === 1 \? 1 : lv\.length === 2 \? 2 : 3/.test(src), 'adaptive-mesh keeps no copy of the class rule');
 }
 
 console.log(`adaptive-mesh-1094-node: ok (${checks} checks; the job: ${M.stats.triangles} triangles, ${M.stats.crisp} crisp cells, ${M.stats.ms} ms)`);

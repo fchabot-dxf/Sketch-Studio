@@ -160,7 +160,7 @@ try {
   app.prepare.cancel();
   // TASK 852b: the BUILT wood of a 1/2 in bowl (3/16 in corner = 4.7625 mm) pocket 8 mm deep: the rounded zone is the bottom 4.76 mm of the wall and 4.76 mm in from the wall,
   // INTO the floor (the owner saw sharp steps). TASK 1084: the height-map grid carves the bowl's exact profile: across the wall at y = 15 every grid point is the
-  // bowl's surface at its distance from the bit-centre path (no steps at all)
+  // bowl's surface at its distance from the bit-centre path (no steps at all). TASK 1146: each grid cell, the bowl's lowest over the cell
   {
     const K = [...V2_PLAN.keys()][0];
     V2_PLAN.set(K, { ...V2_PLAN.get(K), cutDepth: 8, ...recordFieldsOf({ id: 'z', name: 'z', type: 'bowl', unit: 'in', diameter: IN('1/2'), cornerRadius: IN('3/16') }) });
@@ -172,8 +172,8 @@ try {
     for (let i = 0; i < g.nx; i++) {
       const x = g.x0 + i * g.dx, d = -g.hc[g.idx(i, j)] || 0;
       if (x > xc) break;
-      const want = xc - x <= R ? prof.depthAt(xc - x) : 0;
-      near(d, want, 1e-9, `the wall at x ${x.toFixed(3)}: the bowl's surface at ${(xc - x).toFixed(3)} mm from the bit centre`); n++;
+      const dc = Math.max(0, xc - x - g.dx / 2), want = dc <= R ? prof.depthAt(dc) : 0; // TASK 1146: a grid CELL: the bowl's lowest over it (its nearest side to the bit centre)
+      near(d, want, 1e-9, `the wall at x ${x.toFixed(3)}: the bowl's surface at ${dc.toFixed(3)} mm from the bit centre (the cell's nearest side)`); n++;
       if (d > 0 && xWall === null) xWall = x;
       if (d >= 8 - 1e-9 && xFloor === null) xFloor = x;
     }

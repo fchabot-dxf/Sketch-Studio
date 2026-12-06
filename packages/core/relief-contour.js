@@ -83,8 +83,9 @@ export function kernelRows(heightAt, R, c) {
   }
   return rows;
 }
-// the bit (cutterSurface) widened by `extra` mm (>= 0): g(max(0, r - extra)), reach widest + extra
-function bitKernel(cutter, extra, c) {
+/** bitKernel(cutter, extra, cell) -> { rows (kernelRows), reach (mm) }: the bit (cutterSurface: { shape, toolDia, angle, extra }) widened by `extra` mm (>= 0):
+ *  g(max(0, r - extra)), its reach widest + extra. */
+export function bitKernel(cutter, extra, c) {
   const s = cutterSurface(cutter.shape, cutter.toolDia, cutter.angle, cutter.extra || null), o = Math.max(0, extra);
   return { rows: kernelRows((r) => s.heightAt(Math.max(0, r - o)), s.widest + o, c), reach: s.widest + o };
 }
@@ -156,19 +157,22 @@ export function dilateRows(src, W, H, rows) {
   }
   return out;
 }
-// the min over a flat disc of radius R (mm) of `src` (-Infinity = no part: counted as `floor`)
-function minDisc(src, W, H, R, c, floor) {
+/** maxDisc(src, W, H, R, cell) / minDisc(src, W, H, R, cell, floor): the max / min of a grid over a FLAT DISC of radius R (mm) round every node (dilateRows with a flat
+ *  kernel: O(N R / cell)); minDisc counts a -Infinity node (no part) as `floor`. */
+export const maxDisc = (src, W, H, R, c) => dilateRows(src, W, H, flatKernel(R, c));
+export function minDisc(src, W, H, R, c, floor) {
   const neg = new Float64Array(src.length);
   for (let i = 0; i < src.length; i++) neg[i] = src[i] === NEG ? -floor : -src[i];
   const d = dilateRows(neg, W, H, flatKernel(R, c));
   for (let i = 0; i < d.length; i++) d[i] = -d[i];
   return d;
 }
-const maxDisc = (src, W, H, R, c) => dilateRows(src, W, H, flatKernel(R, c));
 
 // ── placement: the grid's frame (the slicer's payload frame, Y up) <-> the world (readLevels' frame (x, -y), then the part's placement `at`: relief-frame.js) ──
 const IDENT = [1, 0, 0, 1, 0, 0];
-function frameOf(at) {
+/** gridFrame(at) -> { toWorld(x, y) -> {x, y}, toPayload(X, Y) -> [x, y] }: the grid's frame (the slicer's payload frame, Y up) to the world and back, `at` = the part's
+ *  placement (relief-frame.js: a rotation and a move of its levels' frame, readLevels' (x, -y)); null = where it was sliced. */
+export function gridFrame(at) {
   const m = Array.isArray(at) && at.length === 6 && at.every(Number.isFinite) ? at : IDENT;
   const det = m[0] * m[3] - m[1] * m[2];
   const inv = [m[3] / det, -m[1] / det, -m[2] / det, m[0] / det];
@@ -176,6 +180,34 @@ function frameOf(at) {
     toWorld: (x, y) => ({ x: m[0] * x - m[2] * y + m[4], y: m[1] * x - m[3] * y + m[5] }), // payload (x, y): local (x, -y), then m
     toPayload: (X, Y) => { const dx = X - m[4], dy = Y - m[5]; const lx = inv[0] * dx + inv[2] * dy, ly = inv[1] * dx + inv[3] * dy; return [lx, -ly]; },
   };
+}
+
+// ── the PART IN THE BOARD (header 2) ──
+/**
+ * placedHeights(mesh, place, { pad, supports }) -> { W, H, cell, T (Float64Array: each node's height from the BOARD's top, mm, <= 0; -Infinity = no part), ox, oy (the
+ * part's grid node (i, j) is node (i + ox, j + oy) here), frame (gridFrame(place.at)) }: the part's height map (reliefHeightGrid) placed `place.drop` below the board's
+ * top (below 0: raised, its top cut flat at the surface), the hand-cut SUPPORTS (world Clipper regions) standing to the board's top inside them (even-odd per row of
+ * nodes over every ring), the grid grown to hold every support and `pad` mm more all round (a bit's reach: nothing it would touch falls off the grid).
+ */
+export function placedHeights(mesh, place, { pad = 0, supports = null } = {}) {
+  const g = reliefHeightGrid(mesh), c = g.cell, frame = gridFrame(place && place.at);
+  const P = Math.ceil(Math.max(0, pad) / c) + 2;
+  let i0 = 0, j0 = 0, i1 = g.W - 1, j1 = g.H - 1;
+  const supRings = supports && supports.regions ? supports.regions.flatMap((r) => [r.outer, ...r.holes]).map((ring) => ring.map(([X, Y]) => { const [x, y] = frame.toPayload(X, Y); return [x / c + 0.5, y / c + 0.5]; })) : [];
+  for (const ring of supRings) for (const [fi, fj] of ring) { i0 = Math.min(i0, Math.floor(fi)); i1 = Math.max(i1, Math.ceil(fi)); j0 = Math.min(j0, Math.floor(fj)); j1 = Math.max(j1, Math.ceil(fj)); }
+  const ox = P - i0, oy = P - j0, W = i1 - i0 + 1 + 2 * P, H = j1 - j0 + 1 + 2 * P;
+  const T = new Float64Array(W * H).fill(NEG), drop = Number(place && place.drop) || 0;
+  for (let j = 0; j < g.H; j++) for (let i = 0; i < g.W; i++) { const h = g.h[j * g.W + i]; if (h !== NEG) T[(j + oy) * W + i + ox] = Math.min(0, h - g.zTop - drop); }
+  for (let J = 0; J < H && supRings.length; J++) {
+    const fj = J - oy, xs = [];
+    for (const ring of supRings) for (let k = 0; k + 1 < ring.length; k++) {
+      const [xa, ya] = ring[k], [xb, yb] = ring[k + 1];
+      if ((ya > fj) !== (yb > fj)) xs.push(xa + ((fj - ya) * (xb - xa)) / (yb - ya));
+    }
+    xs.sort((p, q) => p - q);
+    for (let s = 0; s + 1 < xs.length; s += 2) for (let I = Math.max(0, Math.ceil(xs[s] + ox)); I <= Math.min(W - 1, Math.floor(xs[s + 1] + ox)); I++) T[J * W + I] = 0;
+  }
+  return { W, H, cell: c, T, ox, oy, frame };
 }
 
 // ── the TOOL-CENTRE SURFACE (header 2 / 3), memoised per mesh ──
@@ -193,27 +225,8 @@ export function toolCentreSurface(mesh, place, { cutter, extra = 0, supports = n
   if (!byKey) { byKey = new Map(); SURFACES.set(mesh, byKey); }
   if (byKey.has(key)) { const s = byKey.get(key); byKey.delete(key); byKey.set(key, s); return s; }
   const t0 = now();
-  const g = reliefHeightGrid(mesh), c = g.cell, frame = frameOf(place.at);
-  const kern = bitKernel(cutter, extra, c);
-  const P = Math.ceil((kern.reach + Math.max(0, -extra)) / c) + 2;
-  // the grid's extent: the part's nodes, and every support (in node coordinates of the part's grid), padded by the bit's reach
-  let i0 = 0, j0 = 0, i1 = g.W - 1, j1 = g.H - 1;
-  const supRings = sup ? sup.regions.flatMap((r) => [r.outer, ...r.holes]).map((ring) => ring.map(([X, Y]) => { const [x, y] = frame.toPayload(X, Y); return [x / c + 0.5, y / c + 0.5]; })) : [];
-  for (const ring of supRings) for (const [fi, fj] of ring) { i0 = Math.min(i0, Math.floor(fi)); i1 = Math.max(i1, Math.ceil(fi)); j0 = Math.min(j0, Math.floor(fj)); j1 = Math.max(j1, Math.ceil(fj)); }
-  const ox = P - i0, oy = P - j0, W = i1 - i0 + 1 + 2 * P, H = j1 - j0 + 1 + 2 * P;
-  const T = new Float64Array(W * H).fill(NEG), drop = Number(place.drop) || 0;
-  for (let j = 0; j < g.H; j++) for (let i = 0; i < g.W; i++) { const h = g.h[j * g.W + i]; if (h !== NEG) T[(j + oy) * W + i + ox] = Math.min(0, h - g.zTop - drop); }
-  if (supRings.length) { // the hand-cut supports stand to the board's top (even-odd per row over every ring: the regions are disjoint)
-    for (let J = 0; J < H; J++) {
-      const fj = J - oy, xs = [];
-      for (const ring of supRings) for (let k = 0; k + 1 < ring.length; k++) {
-        const [xa, ya] = ring[k], [xb, yb] = ring[k + 1];
-        if ((ya > fj) !== (yb > fj)) xs.push(xa + ((fj - ya) * (xb - xa)) / (yb - ya));
-      }
-      xs.sort((p, q) => p - q);
-      for (let s = 0; s + 1 < xs.length; s += 2) for (let I = Math.max(0, Math.ceil(xs[s] + ox)); I <= Math.min(W - 1, Math.floor(xs[s + 1] + ox)); I++) T[J * W + I] = 0;
-    }
-  }
+  const kern = bitKernel(cutter, extra, reliefHeightGrid(mesh).cell);
+  const { W, H, cell: c, T, ox, oy, frame } = placedHeights(mesh, place, { pad: kern.reach + Math.max(0, -extra), supports: sup });
   let C = dilateRows(T, W, H, kern.rows);
   if (extra < 0) { // a negative Offset: the free region grown by it (C eroded by a flat disc)
     let lowest = 0;
@@ -230,9 +243,9 @@ export function toolCentreSurface(mesh, place, { cutter, extra = 0, supports = n
 
 // ── lines ──
 const signedArea = (pts) => { let a = 0; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) a += pts[j][0] * pts[i][1] - pts[i][0] * pts[j][1]; return a / 2; };
-// ONE-SIDED Douglas-Peucker on a closed loop [[x, y], ...]: a dropped point lies within `tol` of its chord on the FREE side and within `safe` on the other (the part's:
-// `partLeft` = the part is on the loop's left)
-function reduceOneSided(pts, tol, safe, partLeft) {
+/** reduceOneSided(loop, tol, safe, partLeft): ONE-SIDED Douglas-Peucker on a closed loop [[x, y], ...]: a dropped point lies within `tol` of its chord on the FREE side
+ *  and within `safe` on the other (the part's: `partLeft` = the part is on the loop's left), so the reduced line never comes nearer the part than `safe`. */
+export function reduceOneSided(pts, tol, safe, partLeft) {
   const n = pts.length;
   if (n <= 4) return pts;
   const keep = new Uint8Array(n);
@@ -263,9 +276,11 @@ function reduceOneSided(pts, tol, safe, partLeft) {
   const out = pts.filter((_, k) => keep[k]);
   return out.length >= 3 ? out : pts;
 }
+/** toFreeHalf(loop, field, W, cell, iso): a contour's points (gridContoursAt's, of `field` at `iso`) each moved onto the FREE half of its grid edge (in place; returns
+ *  it) */
 // a contour's points each on the FREE half of its grid edge (within half a cell of the edge's node where C <= iso: gridContoursAt interpolates linearly, and puts a
 // point half way on a wall (its cliff rule) or next to an empty node; between two nodes C is only known to the half cell the surface was widened by)
-function toFreeHalf(L, C, W, c, iso) {
+export function toFreeHalf(L, C, W, c, iso) {
   for (const p of L) {
     const fx = p[0] / c + 0.5, fy = p[1] / c + 0.5, rx = Math.round(fx), ry = Math.round(fy);
     let a, b, t, horiz;
@@ -280,8 +295,24 @@ function toFreeHalf(L, C, W, c, iso) {
   }
   return L;
 }
+/**
+ * worldLine(loop, { toWorld, partLeft, fitTol }) -> { polygon (world [{x,y}]), ring ({ segs } | null) }: a grid loop as the line WRITTEN: with a fit tolerance (Smoothing's
+ * share), the loop reduced within RELIEF_CONTOUR.fitMm on its free side, in the world, fitted ONCE (level-smooth.js smoothRing: it stays within its share of the
+ * tolerance of that line, never nearer the part than the loop by more than that: the one-sided grow the caller gave it keeps the margin); its curves are the file's path,
+ * its POLYGON (what Prepare, the 3D Review, the footprints read) the curves' samples reduced within RELIEF_CONTOUR.drawMm on the free side (the world frame turns the grid's
+ * way round: the part on the other side). Without one: the loop reduced within STL_SLICE.simplifyMm on its free side. `partLeft` = the part on the loop's left (the grid's).
+ */
+export function worldLine(L, { toWorld, partLeft, fitTol = 0 }) {
+  if (fitTol > 0) {
+    const w = toWorld(reduceOneSided(L, RELIEF_CONTOUR.fitMm, RELIEF_CONTOUR.safeMm, partLeft)).map((p) => [p.x, p.y]);
+    const ring = smoothRing([...w, w[0]], fitTol);
+    if (ring) return { polygon: reduceOneSided(ring.poly.slice(0, -1), RELIEF_CONTOUR.drawMm, RELIEF_CONTOUR.safeMm, !partLeft).map(([x, y]) => ({ x, y })), ring: { segs: ring.segs } };
+  }
+  return { polygon: toWorld(reduceOneSided(L, STL_SLICE.simplifyMm, RELIEF_CONTOUR.safeMm, partLeft)), ring: null };
+}
+/** sameLoop(A, B, tol): THE rule of the same outline on the grid's loops (below) */
 // the same loop (THE rule of the same outline, on the grid's loops: one crossed edge each, so a loop of a wall is the same points at every height it spans)
-function sameLoop(A, B, tol) {
+export function sameLoop(A, B, tol) {
   if (A.length !== B.length) return false;
   for (let i = 0; i < A.length; i++) if (Math.abs(A[i][0] - B[i][0]) > tol || Math.abs(A[i][1] - B[i][1]) > tol) return false;
   return true;
@@ -305,8 +336,9 @@ function loopNear(loop, nb) {
   return false;
 }
 
-// the squared Euclidean distance transform (Felzenszwalb-Huttenlocher) of a mask (1 = inside) to the nearest 0 node, in nodes^2
-function edt(mask, W, H) {
+/** distanceTransform(mask, W, H) -> Float64Array: each node's SQUARED distance (in nodes^2) to the nearest node of the mask that is 0 (Felzenszwalb-Huttenlocher, exact,
+ *  O(N)); a mask with no 0 node gives 1e10 + ... (more than any distance on the grid). */
+export function distanceTransform(mask, W, H) {
   const BIG = 1e10, d = new Float64Array(W * H); // (more than any squared distance on a grid, and BIG + q^2 exact)
   for (let i = 0; i < d.length; i++) d[i] = mask[i] ? BIG : 0;
   const n = Math.max(W, H), f = new Float64Array(n), g = new Float64Array(n), v = new Int32Array(n), z = new Float64Array(n + 1);
@@ -421,7 +453,7 @@ export function reliefContour(mesh, place, { depths, leftover = 0, stepover = 0,
         for (const p of nodes) { const i = p % W, j = (p - i) / W; bi0 = Math.min(bi0, i); bi1 = Math.max(bi1, i); bj0 = Math.min(bj0, j); bj1 = Math.max(bj1, j); }
         const sw = bi1 - bi0 + 3, sh = bj1 - bj0 + 3, mask = new Uint8Array(sw * sh);
         for (const p of nodes) { const i = p % W, j = (p - i) / W; mask[(j - bj0 + 1) * sw + i - bi0 + 1] = 1; }
-        const d2 = edt(mask, sw, sh);
+        const d2 = distanceTransform(mask, sw, sh);
         let maxD = 0;
         const Dg = new Float64Array(sw * sh);
         for (let q = 0; q < Dg.length; q++) { Dg[q] = Math.sqrt(d2[q]) * c; if (Dg[q] > maxD) maxD = Dg[q]; }
@@ -459,18 +491,7 @@ export function reliefContour(mesh, place, { depths, leftover = 0, stepover = 0,
   // the lines in the world: smoothed once per loop (Smoothing), else reduced one-sided
   const fitTol = tol - grow;
   const toWorld = (L) => L.map(([x, y]) => frame.toWorld(x - ox * c, y - oy * c));
-  const line = (L, partLeft, smooth = true) => {
-    if (smooth && fitTol > 0) {
-      // fitted to the loop first reduced within fitMm on its free side (the fit then reads a few points where the grid gave hundreds; it stays within its share of
-      // the tolerance of THAT line, which is never nearer the part than the loop: the curve keeps the margin Smoothing's one-sided grow gives it)
-      const w = toWorld(reduceOneSided(L, RELIEF_CONTOUR.fitMm, RELIEF_CONTOUR.safeMm, partLeft)).map((p) => [p.x, p.y]);
-      const ring = smoothRing([...w, w[0]], fitTol);
-      // its curves are the file's path (the fit's work arrays are not kept); its POLYGON (what Prepare, the 3D Review, the footprints read) = the curves' samples reduced
-      // within RELIEF_CONTOUR.drawMm on the free side (one-sided: never nearer the part than the curve; the world frame turns the grid's way round, the part on the right)
-      if (ring) return { polygon: reduceOneSided(ring.poly.slice(0, -1), RELIEF_CONTOUR.drawMm, RELIEF_CONTOUR.safeMm, !partLeft).map(([x, y]) => ({ x, y })), ring: { segs: ring.segs } };
-    }
-    return { polygon: toWorld(reduceOneSided(L, STL_SLICE.simplifyMm, RELIEF_CONTOUR.safeMm, partLeft)), ring: null };
-  };
+  const line = (L, partLeft, smooth = true) => worldLine(L, { toWorld, partLeft, fitTol: smooth ? fitTol : 0 });
   const steps = [], stepOf = new Map();
   const emit = (i, all, written) => {
     const k = ks[i], e = heights.get(k), loops = [];

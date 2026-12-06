@@ -2,6 +2,7 @@
 // HEIGHT MAP (#core/relief-contour.js): the tool-centre surface C (the map dilated by the bit), its lines (C = -depth) written as the bit-CENTRE path (On line, offset 0),
 // the same outline once, extra heights / flat rings (Adaptive heights), the supports, the part's place in the board; the switch (stepped-cut.js: a part WITH its mesh).
 //  1. the O(N K) dilation equals the brute stamp, every bit kind, offsets; C never lets the bit below the surface (erode(C) >= T, a property over random maps);
+//     1b. the small pieces a Roughing on the grid can reuse: flat-disc max / min, the distance transform, the one-sided reduction, the free half, the same loop;
 //  2. a dome (every bit kind, Smoothing on / off, an Offset + / -): every written line point keeps the bit out of the part (checked against the height map's nodes);
 //  3. a staircase (vertical walls): a wall's loop is written once, at the deepest depth of its run;
 //  4. a plateau: rings only on the flat ground, at its own height;
@@ -10,7 +11,8 @@
 //  7. the app: a relief Contour (an STL) takes the height map and writes On line passes at offset 0; the same record without its mesh (a Fusion part's levels) = the
 //     polygon path exactly; a drawn shape's Contour = its bytes of before (contour-offset-1075-node C pins them too).
 import assert from 'node:assert';
-import { dilateBrute, dilateRows, kernelRows, reliefContour, reliefHeightGrid, toolCentreSurface, fileDepthStepMm, RELIEF_CONTOUR } from '#core/relief-contour.js';
+import { dilateBrute, dilateRows, kernelRows, reliefContour, reliefHeightGrid, toolCentreSurface, fileDepthStepMm, RELIEF_CONTOUR, maxDisc, minDisc, distanceTransform, reduceOneSided, toFreeHalf, sameLoop, placedHeights, gridFrame } from '#core/relief-contour.js';
+import { gridContoursAt } from '#core/height-map.js';
 import { cutterSurface, cutterReach } from '#core/cutter-profile.js';
 import { contourStepover, deriveCuts, levelsContour, adaptiveHeights, contourLeftover } from '#core/stepped-cut.js';
 import { smoothingOf } from '#core/level-smooth.js';
@@ -60,6 +62,52 @@ const BITS = [
     }
     ok(worst <= 1e-12, `${b.shape} cell ${c}: the bit's surface, tip on C anywhere, never below the part (worst ${worst})`);
   }
+}
+
+// ── 1b. the module's small pieces (TASK 1138: reusable by a Roughing on the grid): the flat-disc filters, the distance transform, the one-sided reduction, the free half,
+// the same loop ──
+{
+  const W = 37, H = 29, c = 0.1, src = new Float64Array(W * H);
+  for (let i = 0; i < src.length; i++) src[i] = rnd() < 0.1 ? -Infinity : 3 * rnd();
+  for (const R of [0.1, 0.25, 0.4]) {
+    const mx = maxDisc(src, W, H, R, c), mn = minDisc(src, W, H, R, c, -99);
+    let bad = 0;
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+      let a = -Infinity, b = Infinity;
+      for (let jj = 0; jj < H; jj++) for (let ii = 0; ii < W; ii++) if (Math.hypot(ii - i, jj - j) * c <= R + 1e-9) { const v = src[jj * W + ii]; a = Math.max(a, v); b = Math.min(b, v === -Infinity ? -99 : v); }
+      if (a !== mx[j * W + i] || b !== mn[j * W + i]) bad++;
+    }
+    eq(bad, 0, `maxDisc / minDisc radius ${R}: the max / min over the disc at every node (a node with no part counted as the floor)`);
+  }
+  const mask = new Uint8Array(W * H);
+  for (let i = 0; i < mask.length; i++) mask[i] = rnd() < 0.85 ? 1 : 0;
+  const d2 = distanceTransform(mask, W, H);
+  let bad = 0;
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { let b = Infinity; for (let jj = 0; jj < H; jj++) for (let ii = 0; ii < W; ii++) if (!mask[jj * W + ii]) b = Math.min(b, (ii - i) ** 2 + (jj - j) ** 2); if (b !== d2[j * W + i]) bad++; }
+  eq(bad, 0, 'distanceTransform: the squared distance of every node to the nearest 0 node, exactly');
+  // a wavy loop reduced one-sidedly: every dropped point on the free side within tol, on the part's side within safe
+  const loop = []; for (let k = 0; k < 400; k++) { const t = (2 * Math.PI * k) / 400, r = 10 + 0.3 * Math.sin(7 * t) + 0.02 * Math.sin(91 * t); loop.push([r * Math.cos(t), r * Math.sin(t)]); }
+  for (const partLeft of [true, false]) {
+    const red = reduceOneSided(loop, 0.05, 0.001, partLeft);
+    // the loop runs counter-clockwise: its inside is on its left. Each original point's signed distance to the reduced loop's chords: + toward its inside
+    let worstFree = 0, worstPart = 0;
+    for (const p of loop) {
+      let best = Infinity, sgn = 0;
+      for (let i = 0; i < red.length; i++) { const a = red[i], b = red[(i + 1) % red.length], vx = b[0] - a[0], vy = b[1] - a[1], L2 = vx * vx + vy * vy, t = Math.max(0, Math.min(1, ((p[0] - a[0]) * vx + (p[1] - a[1]) * vy) / L2)); const dd = Math.hypot(p[0] - a[0] - t * vx, p[1] - a[1] - t * vy); if (dd < best) { best = dd; sgn = vx * (p[1] - a[1]) - vy * (p[0] - a[0]) > 0 ? 1 : -1; } }
+      // a point left of the reduced line (inside) when the part is inside: the line passed outside it (the free side)
+      if ((sgn > 0) === partLeft) worstFree = Math.max(worstFree, best); else worstPart = Math.max(worstPart, best);
+    }
+    ok(red.length < loop.length / 3 && worstFree <= 0.05 + 1e-9 && worstPart <= 0.001 + 1e-9, `reduceOneSided (the part ${partLeft ? 'inside' : 'outside'}): ${loop.length} -> ${red.length} points, the line at most ${worstFree.toFixed(4)} mm off on the free side, ${worstPart.toFixed(5)} on the part's`);
+  }
+  // toFreeHalf: every point within half a cell of a node of its edge that is at or under the iso (a box 5 high on 0: its walls' crossings linear, 0.4 / 0.8 of the way)
+  const field = new Float64Array(W * H);
+  for (let j = 2; j < H - 2; j++) for (let i = 15; i < W - 2; i++) field[j * W + i] = 5;
+  const freeHalf = (L, iso) => L.every(([x, y]) => { const fi = x / c + 0.5, fj = y / c + 0.5; const near = [[Math.floor(fi), Math.round(fj)], [Math.ceil(fi), Math.round(fj)], [Math.round(fi), Math.floor(fj)], [Math.round(fi), Math.ceil(fj)]];
+    return near.some(([i, j]) => field[j * W + i] <= iso && Math.hypot(fi - i, fj - j) <= 0.5 + 1e-9); });
+  const at2 = gridContoursAt({ W, H, h: field, cell: c }, [2])[0], at4 = gridContoursAt({ W, H, h: field, cell: c }, [4])[0];
+  ok(at2.length === 1 && freeHalf(at2[0], 2) && !freeHalf(at4[0], 4), 'gridContoursAt: at 2 the crossings 0.4 of the way (the free half), at 4 0.8 of the way (the part’s half)');
+  ok(freeHalf(toFreeHalf(at4[0].map((p) => p.slice()), field, W, c, 4), 4) && JSON.stringify(toFreeHalf(at2[0].map((p) => p.slice()), field, W, c, 2)) === JSON.stringify(at2[0]), 'toFreeHalf: every point moved onto the free half of its edge; a point already there stays');
+  ok(sameLoop([[0, 0], [1, 0], [1, 1]], [[0.005, 0], [1, 0.009], [1, 1]], 0.01) && !sameLoop([[0, 0], [1, 0], [1, 1]], [[0.02, 0], [1, 0], [1, 1]], 0.01) && !sameLoop([[0, 0], [1, 0], [1, 1]], [[0, 0], [1, 0]], 0.01), 'sameLoop: the same points within the tolerance');
 }
 
 // ── a height-field mesh (n x n cells over size x size mm, top z = f(x, y), a base at 0) ──
@@ -206,6 +254,16 @@ const RAMP = field((x) => 1 + 4 + Math.tan((5 * Math.PI) / 180) * x, 30, 300);
   ok(sunk.steps.every((st) => st.depth > 2) && overcut(DOME, { at: ID, drop: 2 }, sunk.steps, b).worst <= TOL, `sunk 2 mm: every height below the part's top (first ${sunk.steps[0].depth}), the bit out of the part`);
   const raised = run(DOME, b, { D: 5, place: { at: ID, drop: -1 } });
   ok(overcut(DOME, { at: ID, drop: -1 }, raised.steps, b).worst <= TOL && raised.steps[0].depth < 0.2, `raised 1 mm: its top cut flat at the surface (first height ${raised.steps[0].depth}), the bit out of the part`);
+  // placedHeights: the heights from the board's top (raised: never above it), the column at the board's top, the grid grown to hold it and the pad
+  const g = reliefHeightGrid(DOME), up = placedHeights(DOME, { at, drop: -1 }, { pad: 2, supports });
+  let top = -Infinity, inside = 0, col = 0;
+  for (let J = 0; J < up.H; J++) for (let I = 0; I < up.W; I++) {
+    const t = up.T[J * up.W + I]; if (t === -Infinity) continue;
+    top = Math.max(top, t);
+    const w = up.frame.toWorld((I - up.ox - 0.5) * g.cell, (J - up.oy - 0.5) * g.cell);
+    if (inCol(w)) { inside++; if (t === 0) col++; }
+  }
+  ok(top === 0 && inside > 2000 && col === inside, `placedHeights: raised 1 mm, nothing above the board's top; every node of the column (${inside}) at the board's top`);
   const s0 = toolCentreSurface(DOME, { at: ID, drop: 0 }, { cutter: b, extra: 0 }), s1 = toolCentreSurface(DOME, { at: ID, drop: 0 }, { cutter: b, extra: 0 });
   ok(s0 === s1, 'the tool-centre surface is made once per mesh, place, bit and offset');
 }

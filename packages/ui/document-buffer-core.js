@@ -68,12 +68,14 @@ const TAB_BUFFER_FIELDS = ['doc', 'history', 'redoStack', 'view', 'hostSessions'
 /** Render caches stamped by svg-renderer on live constraints; stripped from change signatures so viewing / zooming / panning never triggers a save (task 687). */
 const RENDER_CONSTRAINT_KEYS = ['glyphPos', '__visible', '__showGlyph'];
 /** TASK 1136: a string this long or longer is looked up for its declared hash (#core/document.js BLOB_HASH_SUFFIX); a shorter one is compared as it is (the
- *  lookup's cost, not its rule: a short value with a hash beside it is still compared exactly). */
+ *  lookup's cost, not its rule: a short text with a hash beside it is still compared exactly). An object or an array is always looked up. */
 const BLOB_MIN_CHARS = 4096;
 const BLOB_MARK = '\u0000blob:';
-/** JSON.stringify's replacer of a change signature (TASK 1136): a large immutable value enters by the hash its document keeps beside it, never by its text. */
+/** JSON.stringify's replacer of a change signature (TASK 1136): a large immutable value (a text, an object, an array) enters by the hash its document keeps beside
+ *  it, never by its content. */
 function blobByHash(key, value) {
-  if (typeof value !== 'string' || value.length < BLOB_MIN_CHARS || !this || typeof this[key + BLOB_HASH_SUFFIX] !== 'string') return value;
+  const big = typeof value === 'string' ? value.length >= BLOB_MIN_CHARS : value !== null && typeof value === 'object';
+  if (!big || !this || typeof this[key + BLOB_HASH_SUFFIX] !== 'string') return value;
   return BLOB_MARK + this[key + BLOB_HASH_SUFFIX];
 }
 /** THE change signature of a document (the autosave's, an Untitled's content test, the open tabs' merge): its JSON, without the render caches (task 687), each
@@ -392,7 +394,7 @@ export function createDocumentBuffer({ state, app, hostName, getHostData, hostRe
     if (!before || before.sig !== now.sig || before.fullSig !== now.fullSig) follow = true;
   }
   const INPUT_EVENTS = ['pointerdown', 'pointerup', 'pointercancel', 'keydown', 'keyup', 'input', 'change', 'drop', 'paste', 'cut'];
-  const onUnit = (key) => { if (key === 'DOC_UNIT') touch(); };
+  const onUnit = (setting) => { if (setting === 'DOC_UNIT') touch(); };
   const onDrag = (e) => { if (e.buttons) touch(); }; // a pointer moved with a button / finger down (a hover changes nothing)
   let offSignals = () => {};
   /** Listen to the signals (start); returns the function that stops it (stop). */

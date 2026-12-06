@@ -41,11 +41,11 @@ export function applyPrepare(p) {
   if (p && Number.isFinite(p.stockThickness)) setStock({ ...getStock(), thickness: p.stockThickness });
 }
 
-/** The persisted Shaper document (what createDocumentBuffer's getHostData returns). TASK 790: `stl` only when the design came from an STL (TASK 841: the list of
- *  its STL sources, one per relief part: stl-source.js captureStlDoc). */
 /** TASK 1136: the Shaper document's REVISION: changes whenever captureShaperDoc() could return something else (each store it reads has its own change mark). The
  *  document buffer reads the sidecar again only when it changed (#ui/document-buffer-core.js hostRevision). */
 export const shaperDocRevision = () => `${storeVersion()}.${stockRevision()}.${stlRevision()}.${selectionsRevision()}.${hubTargetsRevision()}`;
+/** The persisted Shaper document (what createDocumentBuffer's getHostData returns). TASK 790: `stl` only when the design came from an STL (TASK 841: the list of
+ *  its STL sources, one per relief part: stl-source.js captureStlDoc). */
 export function captureShaperDoc() {
   const stl = captureStlDoc();
   const selections = getSelections(); // TASK 795: only when there are some (a design without selections writes the same bytes as before)

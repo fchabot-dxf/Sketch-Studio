@@ -202,6 +202,11 @@ SettingsManager.set('DOC_UNIT', 'mm', { persist: false });
   eq(sig(docOf(big)) === sig(docOf(other)), false, '12: a value without its hash (a document saved before task 1136) is compared by its text');
   eq(sig(docOf('short', 'h1')) === sig(docOf('shorT', 'h1')), false, '12: a short value is compared as it is');
   eq(JSON.parse(JSON.stringify(docOf(big, 'h1'))).hosts.shaper.stl[0].mesh.length, 20000, '12: what is saved has the text');
+  const lv = (n) => Array.from({ length: 50 }, (_, i) => ({ z: i, loops: [[[n, i], [i, n]]] }));
+  const regionDoc = (levels, levelsHash) => ({ ...emptyDocument(), hosts: { shaper: { regions: { 'loop:a': { levels, ...(levelsHash ? { levelsHash } : {}) } } } } });
+  eq(sig(regionDoc(lv(1), 'L1')) === sig(regionDoc(lv(2), 'L1')), true, '12: an array (a relief levels) with its hash: by the hash');
+  eq(sig(regionDoc(lv(1), 'L1')).includes('loops'), false, '12: its content is not in the signature');
+  eq(sig(regionDoc(lv(1))) === sig(regionDoc(lv(2))), false, '12: without its hash: by its content');
 }
 console.log(`buffer-version-1136-node: ${checks} checks passed`);
 process.exit(0);

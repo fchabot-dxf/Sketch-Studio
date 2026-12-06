@@ -21,13 +21,15 @@ try {
         const hd = document.querySelector('header.sk-header'); const r = document.querySelector('.sk-ribbon'); const cv = document.querySelector('canvas');
         const topOf = (e) => (e ? e.getBoundingClientRect().top : null); const sb = document.querySelector('.sk-doctabs').getBoundingClientRect().bottom;
         return { header: hd ? Math.round(hd.getBoundingClientRect().height * 10) / 10 : 0, strip: hh('.sk-doctabs'), chevron: hh('.sk-sidebar-chevron'), stage: hh('.sk-stage-switch'), tab: hh('.sk-doctab'), x: hh('.sk-doctab-x'),
-          plus: hh('.sk-doctab-new'), unit: hh('.sk-unit-cycle'), below: Math.min(...[r, cv].filter((e) => e && e.getBoundingClientRect().height > 0).map(topOf).filter((t) => t >= 0)) >= sb - 0.5 || sb,
+          plus: hh('.sk-doctab-new'), unit: hh('.sk-unit-cycle'), below: Math.min(...[r, cv].filter((e) => e && e.getBoundingClientRect().height > 0).map(topOf).filter((t) => t >= 0)) >= sb - 0.5,
+          unitPill: (() => { const u = document.querySelector('.sk-unit-cycle'); if (!u) return null; const cs = getComputedStyle(u); return Math.round((u.getBoundingClientRect().height - parseFloat(cs.borderTopWidth) - parseFloat(cs.borderBottomWidth)) * 10) / 10; })(),
+          stagePill: (() => { const e = document.querySelector('.sk-stage-switch-name'); return e ? Math.round(e.getBoundingClientRect().height * 10) / 10 : null; })(),
           scrollW: document.documentElement.scrollWidth, vw: innerWidth }; })()`);
       const tag = `${name} @${w}x${h}: ${JSON.stringify(m)}: `;
       assert(m.scrollW <= m.vw, tag + 'no horizontal page scroll');
       if (phone) {
         for (const k of ['strip', 'chevron', 'stage', 'tab', 'x', 'plus']) assert(m[k] >= 44, tag + k + ' is >= 44 px tall');
-        if (unit) assert(m.unit >= 44, tag + 'the unit button is >= 44 px tall');
+        if (unit) { assert(m.unit >= 44, tag + 'the unit button hit box is >= 44 px tall'); assert.strictEqual(m.unitPill, m.stagePill, tag + "the unit button's drawn pill is the stage pill's height"); }
         assert.strictEqual(m.header, 0, tag + 'no header bar on a phone');
         assert.strictEqual(m.below, true, tag + 'the ribbon / canvas starts at or below the strip');
       } else {

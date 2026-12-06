@@ -54,7 +54,7 @@ function injectStyles() {
    (45 px row; the touch size, owner 2026-12-06 "a bit taller on phone"; TASK 608 had 30 px), 13 px titles. */
 :root { --sk-doctabs-row: 33px; } /* TASK 605: the strip's whole row height (the 32 px tabs + the 1 px line), for a host whose views are placed absolutely under the header (Shaper) */
 @media (pointer: coarse) { :root { --sk-doctabs-row: 45px; } } /* TASK 1142: the finger's row = --sk-doctabs-h (44 px, the touch size) + the 1 px line */
-.sk-doctabs { --sk-doctabs-h: 32px; --sk-doctab-inset: 0px; --sk-doctabs-gap: 3px; --sk-doctab-max: 240px; --sk-doctab-min: 72px; --sk-doctab-x: 24px; --sk-doctab-new-w: 30px; --sk-doctab-btn-inset: 3px;
+.sk-doctabs { --sk-doctabs-h: 32px; --sk-doctab-inset: 0px; --sk-doctabs-gap: 3px; --sk-doctab-max: 240px; --sk-doctab-min: 72px; --sk-doctab-x: 24px; --sk-doctab-new-w: 30px; --sk-doctab-btn-inset: 3px; --sk-doctab-pill-inset: 4px; /* TASK 1142: a pill button (the stage switch, the unit button) is DRAWN this much smaller than its hit box on each side */
   --sk-doctabs-font: 13px; --sk-doctab-dot: 7px;
   --sk-doctab-strip: var(--sk-doctabs-bg, color-mix(in srgb, var(--sk-header-fg, #334155) 13%, var(--sk-header-bg, #ffffff)));
   --sk-doctab-dim: color-mix(in srgb, var(--sk-header-fg, #334155) 78%, var(--sk-doctab-strip));

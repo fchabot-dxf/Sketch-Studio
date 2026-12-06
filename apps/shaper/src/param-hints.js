@@ -174,6 +174,7 @@ const PARAMS = {
   stlWidth: { label: 'Width', hint: 'The part’s width, left to right as it lies on the board. Type one to scale it.' },
   stlLength: { label: 'Length', hint: 'The part’s length, front to back as it lies on the board. Type one to scale it.' },
   stlHeight: { label: 'Height', hint: 'The part’s height, from the board up. Type one to make the relief shallower or deeper.' },
+  stlZ: { label: 'Z position', hint: 'Moves the part up or down in the board. 0: its top is at the board’s top. Below 0: it sinks in, only its upper part is carved, and what falls below the board’s bottom is cut through. Above 0: its top is cut flat at the board’s surface and its bottom rises with it (the wood under it stays).' }, // TASK 1121
   stlLink: { label: 'Keep proportions', hint: 'On: a new width, length or height scales the whole part the same, keeping its shape. Off: only that size changes (e.g. the height alone, for a shallower or deeper relief).' },
   fusionSwitchDesign: { label: 'Switch design', hint: ({ doc } = {}) => `Switch back to ${doc || 'that design'} in Fusion to edit this operation.` },
 };

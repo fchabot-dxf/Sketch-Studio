@@ -476,12 +476,14 @@ export function importFusionSelection(payload, { controller, prepare = null, onI
       ...(rec.slope ? { slope: rec.slope } : {}),
       ...(rec.levels ? { levels: rec.levels } : {}),
       ...(rec.levels ? { frame: frameOf(st, m.outerLoop.edges, localOf, at) } : {}),
+      ...(rec.levels && Number.isFinite(Number(m.reg.zMm)) && Number(m.reg.zMm) !== 0 ? { zMm: Number(m.reg.zMm) } : {}), // TASK 1121: an STL part's Z position (cut-plan.js placedPart places its levels there)
     };
     if (!isSameIdUpdate) {
       setRegionSource(key, regData.source); // TASK S1: what the import said (a Depth of 'model' follows it; TASK 1089: a through region says so)
       fileShape(key, filedRecord(rec), st); // TASK 1078 / 1086: its model on its region, no operation
       if (rec.levels) setRegionFrame(key, regData.frame); // TASK 841: the part's own frame: its levels follow its outline
       if (sources.length) setRegion(key, { ...(regionOf(key) || {}), sources });
+      if (regData.zMm !== undefined) setRegion(key, { ...(regionOf(key) || {}), zMm: regData.zMm }); // TASK 1121
     } else {
       builtRegions.set(key, regData);
     }

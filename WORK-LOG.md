@@ -19813,6 +19813,30 @@ Three follow-ups from 1107/1111/1112. (1) ONE tab-bar arrow-key handler: new app
   the previous tab showed; `fresh` dropped (nothing else used it). tests/doc-unit-1120-node 3c: an inch tab shown, then the old file on an mm device opens in mm
   (on the code before: FAIL, `.evidence/1120/node-3c-before-review-fix.txt`).
 
+## TURN 1121 (task 1121, Claude Opus subagent, branch agents/stl-z-1121): an STL part's Z position (sunk = cut through below the board, raised = top flat, bottom risen)
+- **Owner (2026-12-05)**: "I want especially z editing, so moving the model below zero cuts it" ... "Below zero cuts it yes, above board cuts it too yes, but it also raises its bottom".
+- **Where the clip lives, and why not in the slicer**: the board thickness can change after the slice (the Review's typed Stock thickness, stock-card.js setStockField; a
+  Stock operation's typed or From-model thickness; the Floor placement of TASK 898), so a clip baked into the levels at slice time would go stale. The relief already
+  learns its board AT READ TIME in ONE place: apps/shaper/src/cut-plan.js partTopDepth / placedPart / placedDepth (TASK 898 / 1089: every derivation, i.e. Roughing,
+  Contour, the 3D Review, the export, the Fusion panel, is handed a part's levels and its From-model depth through frameEntry there; boardThickness() read then).
+  The Z position extends that one place: partTopDepth is SIGNED (the resting rules of 898 / 1089, renamed restingTop, minus zMm); placedLevels: raised = sections
+  above the board's top gone (the first at or below it kept: the levels' own reading rule, stepped-cut sectionAt), the deepest at height - z; sunk (zMm < 0) =
+  sections below the board's bottom gone, the first at or below it put AT the bottom; placedDepth: the From-model depth = height - z (raised), never past the
+  board (sunk). zMm 0: nothing moves, nothing clipped (a part taller than its board stays as before: said, never cut, TASK 841). No consumer edited.
+- **The data**: the STL source keeps `zMm` (stl-source.js; the document entry says it only when not 0); the slicer writes `zMm` on its payload region only when
+  not 0 (packages/core/stl-slice.js: otherwise byte for byte the payload before; a part raised by its whole height is refused); the import (fusion-import.js)
+  stores it on the region (regions[key].zMm), atomic with the levels, saved and undone with the plan. Open STL / Insert STL start at 0; Up / Units / Size / Orient
+  keep it; an opened part's stock stays the mesh's height (the payload's stock is unchanged by z).
+- **The card**: one more row under the sizes, "Z position" + the unit, the one number field + stepper (number-stepper.js, any sign, 1 mm / 1/16 in, the hold
+  previews and re-slices once on release as the sizes); hint in param-hints.js stlZ. A typed value re-slices in place (BUG-720's path), ONE undo step.
+- **Shared files**: packages/core/stl-slice.js only (importers: apps/shaper only, plus comments in core); height-map.js untouched.
+- **Tests**: NEW tests/stl-z-1121-node.test.js (69 checks; fail-first: on origin/main's sources it fails at "z -2: the region says its Z position", the z 0 hashes
+  pass on both), tests/stl-z-1121-live.test.js (desktop + phone: the dome flush / -5 / +10, levels, depths, export, Review, Undo). CHANGED (the card has one row
+  more): stl-scale-1108-node, stl-orient-808-node + live, mesh-formats-897-node, stl-relief-807-node, stl-slice-790-node, stl-open-790-live.
+- **Owner's coin** (never committed; one-off scripts .evidence/1121/coin-*.mjs): 300,000 triangles, Units mm, Width 3 in linked -> 3 x 2.852 x 0.354 in
+  (76.2 x 72.445639 x 8.995689 mm); slice 239-325 ms (info.ms), 37 levels; Roughing 1/4 in + Contour 1/8 in ball nose + Contour 1/16 in 5.4° tapered ball nose:
+  paths 0.5-2.5 s each, a Z change re-slice + every operation's paths 2.2-3.8 s. Export depths: flush 0.01-0.354 in; sunk -0.1 in: 0.1-0.354 in (the board's bottom);
+  raised +0.1 in: 0.01-0.254 in (the risen bottom). No warning, no console error.
 ## TURN 1120b (task 1120b, Claude Opus subagent, branch agents/doc-unit-1120): the unit toggle on a phone
 - **Owner**: option (a), ONE 44 px button showing the open design's unit; each tap switches to the other.
 - **Built** (one declared control, two renderings): #ui/unit-toggle.js `createUnitToggle()` returns `el` (the desktop header's segmented mm | in) and

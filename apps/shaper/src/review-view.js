@@ -3,7 +3,7 @@
 // wraps the typed arrays in three.js BufferGeometry, lights it, and runs the orbit camera. three is imported DYNAMICALLY here, so it
 // downloads only when the Review tab first opens (it is vendored under packages/ui/vendor/three, pinned 0.170.0).
 // Render ON DEMAND (controls 'change' / rebuild / resize): no idle animation loop.
-import { buildRelief, createReliefCache, createSettledBuilder, liveSurface, updateLiveSurface, liveBottom, carvePieces, carveFills, piecesAt, planOfItem, boardGrid } from '#core/relief-model.js'; // TASK 1084: the grid, its meshes, the simulation's carve
+import { buildRelief, createReliefCache, createSettledBuilder, liveSurface, updateLiveSurface, liveBottom, carvePieces, carveFills, piecesAt, planOfItem, simGrid } from '#core/relief-model.js'; // TASK 1084: the grid, its meshes, the simulation's carve; TASK 1138: the animation's own grid (simGrid)
 import { resetCarveGrid, clearDirty } from '#core/heightmap-carve.js';
 import { POCKET_CLEARING } from '#core/pocket-clearing.js'; // TASK 778: pocket start mark circle ratio (declared once)
 import SettingsManager, { docUnit } from '#core/settings-manager.js';
@@ -420,8 +420,9 @@ export async function mountReviewView({ host, info, getInputs, look: initialLook
   }
 
   // ── TASK 801: the Export SIMULATION's 3D (export-sim.js drives it; cut-timeline.js is the timeline). TASK 1084: the DDCS Studio simulator's method: the wood is a
-  // HEIGHT-MAP GRID of the finished part's board (#core relief-model boardGrid: its points), carved piece by piece along each relief item's travel as the time passes
-  // (relief-model.js carvePieces: the finished part's own plans, so the end of a run IS the finished part, point for point).
+  // HEIGHT-MAP GRID of the finished part's board (TASK 1138: #core relief-model simGrid: the board's extent at the animation's own cap, CARVE_GRID.simMaxCells, coarser than
+  // the still Review's), carved piece by piece along each relief item's travel as the time passes (relief-model.js carvePieces: the finished part's own plans); the run
+  // OVER shows the still Review's finished part itself (its fine grid).
   //   setSim({ key, base, run, t, end, playing, passes, onBuilt }): `key` names the board before the run (`base()`: the items of the operations carved by earlier
   //   previews); `run` = the run's schedule (cut-timeline.js reliefSchedule: { item, opId, t0, time }), carved up to the time `t` (all of it at the `end`); a
   //   time before the grid's own: the grid starts again from the board. PLAYING: the LIVE surface (the smooth field, relief-model.js liveSurface) is redrawn in place
@@ -431,6 +432,7 @@ export async function mountReviewView({ host, info, getInputs, look: initialLook
   //   alone, drawn as its bottom (the bit's true profile) and its top (a cap at the board's top) in the operation's colour, translucent (no faces inside it).
   //   `onBuilt(ms, kind)`: each redraw of the wood ('live' | 'settled'). setSim(null) = the finished part again. ──
   const SIM_REMESH_MS = 45, SIM_HEAVY_MS = 8, SIM_HEAVY_FOR_MS = 1000, SIM_BAND_MS = 8; // DDCS createPreviewPanel.js: the remesh throttle and the degrade net; gcodeViz3d.js: the band budget
+  const SIM_FINISHED = -1; // TASK 1138: sim.shown when the finished part (the still Review's meshes) is shown: the run over
   let simOn = false, sim = null, lastSim = null;
   const passMaterials = new Map(); // colour -> material
   function passMaterial(color) {
@@ -473,7 +475,7 @@ export async function mountReviewView({ host, info, getInputs, look: initialLook
     for (const [id, pg] of [...sim.passes]) if (!(id in want)) { dropPass(pg); sim.passes.delete(id); }
     for (const [id, color] of Object.entries(want)) {
       if (sim.passes.has(id)) continue;
-      const pg = { grid: boardGrid(lastRel.rel.board, false), obj: null, mesh: null };
+      const pg = { grid: simGrid(lastRel.rel.board, false), obj: null, mesh: null };
       const todo = [...sim.baseItems.filter((it) => it.opId === id).map((it) => [it, Infinity, true]), ...spec.run.slice(0, sim.cursor.n).filter((x) => x.opId === id).map((x) => [x.item, Infinity, true])];
       const a = spec.run[sim.cursor.n];
       if (a && a.opId === id && sim.cursor.p > 0) todo.push([a.item, sim.cursor.p, false]);
@@ -539,7 +541,7 @@ export async function mountReviewView({ host, info, getInputs, look: initialLook
     const t0 = performance.now();
     if (!sim || sim.key !== spec.key) {
       cancelBuild(); disposePasses();
-      sim = { key: spec.key, grid: boardGrid(lastRel.rel.board), baseItems: spec.base(), cursor: { n: 0, p: 0 }, done: new Set(), passes: new Map(), version: 1, shown: 0, live: null, liveObj: null, building: null, degraded: false, heavySince: 0, lastRemesh: 0 };
+      sim = { key: spec.key, grid: simGrid(lastRel.rel.board), baseItems: spec.base(), cursor: { n: 0, p: 0 }, done: new Set(), passes: new Map(), version: 1, shown: 0, live: null, liveObj: null, building: null, degraded: false, heavySince: 0, lastRemesh: 0 };
       carveBase();
     }
     advance(spec, cursorAt(spec));
@@ -564,7 +566,10 @@ export async function mountReviewView({ host, info, getInputs, look: initialLook
     }
     if (!spec.playing || sim.degraded) { // RESTING: the settled mesh, built in bands (a running build of the same wood goes on)
       for (const pg of sim.passes.values()) if (pg.grid.dirty) uploadLive(pg.obj, pg.mesh, pg.grid);
-      if (sim.shown !== sim.version || sim.live) { if (!sim.building || sim.building.version !== sim.version) buildSettled(spec.onBuilt); }
+      if (spec.end) { // TASK 1138: the run OVER: the still Review's finished part (its fine grid; the animation's grid is coarser: simGrid), the end of a run IS the finished part
+        if (sim.shown !== SIM_FINISHED) { cancelBuild(); showRelief(lastRel.rel); sim.live = null; sim.liveObj = null; sim.shown = SIM_FINISHED; built = true; }
+        render();
+      } else if (sim.shown !== sim.version || sim.live) { if (!sim.building || sim.building.version !== sim.version) buildSettled(spec.onBuilt); }
       else render();
     }
     lastSim = { key: sim.key, built, pending: !!sim.building, degraded: sim.degraded, carveMs: tCarve - t0, woodMs: performance.now() - t0, mode: sim.live ? 'live' : 'settled', cursor: { ...sim.cursor } };

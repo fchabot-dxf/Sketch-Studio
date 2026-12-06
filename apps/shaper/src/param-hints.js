@@ -11,6 +11,7 @@
 // this table adds their hint. Their id here is `<parameter>:<choice id>` (choiceId below).
 import { CUT_TYPES, CLEARING_CHOICES, CUTTER_SHAPES, SCULPTED_ON } from './shaper.js'; // TASK 898: SCULPTED_ON (the Stock's Sculpted parts sit on)
 import { HOLD_PART } from '#core/hold-part.js';
+import { SUPPORTS } from '#core/supports.js'; // TASK 1122: a Roughing's supports
 import { SPLIT_FILES } from './split-files.js'; // TASK 888
 import { ROUGH_LAYOUT, ROUGH_ORDER, ROUGH_BOUNDARY, CONTOUR_WALLS, CONTOUR_WALL_SIDES } from '#core/stepped-cut.js'; // TASK 792: Roughing's layouts; TASK 810: its boundary and tool rule, a Contour's walls; TASK 1077: its orders
 
@@ -76,6 +77,25 @@ const PARAMS = {
   tabCount: { label: 'Tab count', hint: 'How many tabs. Auto spaces them along the outline by its length. Drag a tab on the outline to move it (the operation open): its shape then keeps its tabs where they are, and the count stays fixed until you pick Auto or type a count.' },
   tabWidth: { label: 'Tab width', hint: ({ online } = {}) => (online ? 'How long each gap left uncut in the line is; the wood it keeps is this minus the bit diameter.' : 'How long each tab is, along the outline.') }, // TASK 775: an On line cut's tabs are gaps in the line
   holdThickness: { label: 'Tab thickness', hint: 'How much wood each tab keeps, up from the bottom of the cut.' },
+  // TASK 1122 (owner 2026-12-05): a Roughing's SUPPORTS (#core/supports.js), on its Geometry tab beside Hold part
+  supports: { label: 'Supports', hint: 'Columns or ribs of wood left standing at the full height of the board, so the Origin has something to rest on while it carves. Cut them off by hand afterwards, or let this Roughing cut them last.', items: SUPPORTS.shapes.map((m) => `supports:${m.id}`) },
+  columnDia: { label: 'Column diameter', hint: 'How wide each column is. Drag a column’s edge on the drawing to give it its own size.' },
+  ribWidth: { label: 'Rib width', hint: 'How wide each rib is. Drag a rib’s edge on the drawing to give it its own width.' },
+  supportSpacingX: { label: 'Spacing X', hint: 'How far apart the columns are left to right, and the ribs that run up and down.' },
+  supportSpacingY: { label: 'Spacing Y', hint: 'How far apart the columns are top to bottom, and the ribs that run left to right.' },
+  supportDir: { label: 'Direction', hint: 'Which way the ribs run. Both makes a crossed grid; where two ribs cross they are one piece of wood.', items: SUPPORTS.dirs.map((d) => `supportDir:${d.id}`) },
+  supportX: { label: 'Grid X', hint: 'Moves the whole grid left or right, from the middle of the part. Or drag the grid’s handle on the drawing.' },
+  supportY: { label: 'Grid Y', hint: 'Moves the whole grid up or down, from the middle of the part. Or drag the grid’s handle on the drawing.' },
+  supportBy: { label: 'Cut off', hint: 'How the supports go once the carving is done. Tap a support on the drawing to change just that one.', items: ['supportAllHand', 'supportAllShaper'] },
+  supportAllHand: { label: 'All by hand', hint: 'Every support stays standing; cut them off by hand afterwards.' },
+  supportAllShaper: { label: 'All with the Shaper', hint: 'This Roughing cuts every support itself, in its last passes, after everything else. The part’s Contour then finishes those spots like the rest.' },
+  supportByHand: { label: 'By hand', hint: 'This support stays standing; cut it off by hand afterwards.' },
+  supportByShaper: { label: 'With the Shaper', hint: 'This Roughing cuts this support in its last passes.' },
+  supportRemove: { label: 'Remove', hint: 'No support here (Delete key does the same).' },
+  supportEdited: { label: 'Edited supports', hint: 'How many supports you moved, resized or removed on the drawing.', items: ['supportsReset'] },
+  supportsReset: { label: 'Reset supports', hint: 'Puts every support back on the grid at the grid’s size: moved, resized and removed ones too. How each is cut off is kept.' },
+  supportFile: { label: 'Supports in their own file', hint: 'Writes this Roughing’s passes that cut the supports (With the Shaper) as a file of their own, to cut when you are ready. Off: they are the last passes of its file.', items: ['supportFile:off', 'supportFile:on'] },
+  supportHandle: { label: 'Grid', hint: 'Drag to move the whole grid.' },
   skinThickness: { label: 'Skin thickness', hint: 'How thick the layer left at the bottom is.' }, // the holdThickness row with Onion skin
   cutOffset: { label: 'Offset', hint: ({ contour } = {}) => (contour ? 'Moves every wall pass this far from the wall: a positive offset leaves that much wood on every wall for a later pass, a negative one cuts further in. The arrows button switches the side. On line ignores it.' : 'Moves the cut this far from the line, toward its waste side: a part comes out bigger, a hole or pocket smaller. The arrows button switches the side. On line cuts ignore it.') }, // TASK 1075: on a Contour
   toolBit: { label: 'Tool', hint: 'A bit from My bits. The operation keeps its own copy of the bit: a bit changed in My bits later shows Changed in My bits here, and Update takes its new settings; a deleted bit changes nothing.' }, // TASK 842; TASK 1085: the copy's Changed / Update; TASK 1111: the row is "Tool", My bits only (no Custom)
@@ -242,6 +262,20 @@ const CHOICE_HINTS = {
     taperflat: 'A small flat tip on a cone: fine detail with a strong shank. Comes from My bits.',
     bowl: 'Flat bottom with rounded corners (its radius): a flat floor and a softly rounded edge. Comes from My bits.', // TASK 852
   },
+  supports: { // TASK 1122
+    off: 'No supports: the whole area is carved.',
+    columns: 'Round columns on a grid.',
+    lines: 'Straight ribs across the area: a rail for the Origin to slide on.',
+  },
+  supportDir: { // TASK 1122
+    x: 'Ribs running left to right.',
+    y: 'Ribs running up and down.',
+    both: 'Both ways: a crossed grid.',
+  },
+  supportFile: { // TASK 1122
+    off: 'One file: the support passes come last in it.',
+    on: 'The support passes in a file of their own.',
+  },
   holdPart: {
     off: 'Nothing holds it: the part comes free when the cut goes through.',
     tabs: 'Leaves small bridges of wood; cut them by hand afterwards.',
@@ -262,6 +296,9 @@ const CHOICE_SOURCES = {
   walls: CONTOUR_WALLS.choices.map((w) => ({ id: w.id, label: w.label })), // TASK 810: a Contour's which walls
   wallSide: CONTOUR_WALL_SIDES.map((w) => ({ id: w.id, label: w.label })), // TASK S2: a Contour's own wall side
   sculptedOn: SCULPTED_ON.choices.map((c) => ({ id: c.id, label: c.label })), // TASK 898: the Stock's Sculpted parts sit on
+  supports: SUPPORTS.shapes.map((m) => ({ id: m.id, label: m.label })), // TASK 1122: a Roughing's supports
+  supportDir: SUPPORTS.dirs.map((d) => ({ id: d.id, label: d.label })), // TASK 1122: the ribs' direction
+  supportFile: [{ id: 'off', label: 'Off' }, { id: 'on', label: 'On' }], // TASK 1122: the supports' own file
 };
 
 /** The id of a choice's entry: `<parameter>:<choice id>`. */

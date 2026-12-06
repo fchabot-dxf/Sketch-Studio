@@ -359,6 +359,8 @@
       --sk-prep-disabled: #5A5C61;        /* ~ greyed types */
       --sk-prep-tab: #FFB547;             /* TASK 742: tab / onion-skin marks on a held cut (an amber that reads on the band and the canvas; not sampled) */
       --sk-prep-leftover: #FF5A36;        /* TASK 745: a programmed pocket's leftover (material the bit does not reach): an orange-red that reads on the band (not sampled) */
+      --sk-prep-support-hand: #FFB547;    /* TASK 1122: a support left standing (cut off by hand): the hold-part amber, a solid outline over a light fill */
+      --sk-prep-support-shaper: #7DD3FC;  /* TASK 1122: a support the Roughing cuts last (with the Shaper): a sky blue, dashed (not sampled) */
     }
     #prepare-canvas { flex: 1; width: 100%; min-height: 0; background: var(--sk-prep-bg); }
     /* TASK S3: the OPERATIONS TOOLBAR (prepare-stage.js: Design's shared tool ribbon with Prepare's own buttons) in Design's place: a bar across the top of the view
@@ -437,6 +439,19 @@
     /* TASK 778 / 822: a closed loop has no start point on the Origin: no dot on it. The draggable handle on the outline (a tab's: 44 px hit circle; refused
        style while dragged over a spot where it does not fit). Pocket START MARK: crisp blue target. */
     #prepare-toolpath-group.is-tab-dragging .sk-tab-mark, #prepare-toolpath-group.is-tab-dragging .sk-strip { opacity: 0.25; } /* TASK 822: a tab handle's drag: the tabs as they were, faded under the dragged layout */
+    /* TASK 1122: a Roughing's supports (prepare-view.js renderSupports): the two kinds' declared looks; the open Roughing's are pressable (a 44 px hit area at least) */
+    #prepare-support-group { pointer-events: none; }
+    .sk-support-body { stroke-width: 2; vector-effect: non-scaling-stroke; }
+    .sk-support-hand .sk-support-body { fill: var(--sk-prep-support-hand); fill-opacity: 0.28; stroke: var(--sk-prep-support-hand); }
+    .sk-support-shaper .sk-support-body { fill: var(--sk-prep-support-shaper); fill-opacity: 0.12; stroke: var(--sk-prep-support-shaper); stroke-dasharray: 5 3; }
+    .sk-support.is-selected .sk-support-body { stroke-width: 3.5; fill-opacity: 0.45; }
+    .sk-support-hit { fill: transparent; stroke: none; }
+    .sk-support-hit-line { fill: none; stroke: transparent; stroke-width: 44; vector-effect: non-scaling-stroke; }
+    .sk-support.is-editable { cursor: move; touch-action: none; }
+    .sk-support.is-editable .sk-support-hit { pointer-events: all; }
+    .sk-support.is-editable .sk-support-hit-line { pointer-events: stroke; }
+    .sk-support.is-editable .sk-support-body { pointer-events: all; }
+    .sk-support-grid .sk-lead-knob { stroke: var(--sk-prep-support-hand); fill: var(--sk-prep-bg); }
     .sk-lead-handle { cursor: grab; pointer-events: all; touch-action: none; }
     .sk-lead-handle.is-dragging { cursor: grabbing; }
     .sk-lead-hit { fill: transparent; stroke: none; pointer-events: all; touch-action: none; }
@@ -563,6 +578,14 @@
     .cut-row[data-row="wallSide"] .cut-presets, .cut-row[data-row="roughLayout"] .cut-presets, .cut-row[data-row="roughOrder"] .cut-presets { grid-template-columns: repeat(2, minmax(0, 1fr)); } /* TASK S2: a Contour's Wall side (Inside, Outside); TASK 889: Roughing's Layout (Terraces, Nested), a choice row like them (undeclared, it fell on the 4-column bit grid: "Terraces" cut at the left) */
     .cut-row[data-row="boundary"] .cut-preset, .cut-row[data-row="boundaryTool"] .cut-preset, .cut-row[data-row="walls"] .cut-preset, .cut-row[data-row="wallSide"] .cut-preset, .cut-row[data-row="roughLayout"] .cut-preset, .cut-row[data-row="roughOrder"] .cut-preset, .cut-row[data-row="splitFiles"] .cut-preset { font-size: 12px; padding: 0 8px; white-space: nowrap; background: var(--sk-prep-field-bg); }
     .cut-row[data-row="boundary"] .cut-preset.is-active, .cut-row[data-row="boundaryTool"] .cut-preset.is-active, .cut-row[data-row="walls"] .cut-preset.is-active, .cut-row[data-row="wallSide"] .cut-preset.is-active, .cut-row[data-row="roughLayout"] .cut-preset.is-active, .cut-row[data-row="roughOrder"] .cut-preset.is-active, .cut-row[data-row="splitFiles"] .cut-preset.is-active { background: var(--sk-prep-selected-fill); }
+    /* TASK 1122: a Roughing's Supports choice rows, laid out like the Tool rule: Supports (Off, Columns, Lines) and Direction (Along X, Along Y, Both) three across, the own
+       file (Off, On) two, the Cut off shortcuts (All by hand, All with the Shaper) one per line (the longer words never clipped) */
+    .cut-row[data-row="supports"] .cut-presets, .cut-row[data-row="supportDir"] .cut-presets { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .cut-row[data-row="supportFile"] .cut-presets { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .cut-row[data-row="supportBy"] .cut-presets { grid-template-columns: minmax(0, 1fr); }
+    .cut-row[data-row="supports"] .cut-preset, .cut-row[data-row="supportDir"] .cut-preset, .cut-row[data-row="supportFile"] .cut-preset, .cut-row[data-row="supportBy"] .cut-preset { font-size: 12px; padding: 0 8px; white-space: nowrap; background: var(--sk-prep-field-bg); }
+    .cut-row[data-row="supports"] .cut-preset.is-active, .cut-row[data-row="supportDir"] .cut-preset.is-active, .cut-row[data-row="supportFile"] .cut-preset.is-active, .cut-row[data-row="supportBy"] .cut-preset.is-active { background: var(--sk-prep-selected-fill); }
+    @media (max-width: 640px), (pointer: coarse) { .cut-row[data-row="supports"] .cut-preset, .cut-row[data-row="supportDir"] .cut-preset, .cut-row[data-row="supportFile"] .cut-preset, .cut-row[data-row="supportBy"] .cut-preset { height: 44px; } }
     .cut-preset.is-disabled { color: var(--sk-prep-disabled); cursor: not-allowed; }
     /* TASK S2: the OPEN operation's card: its header (its name and shapes; TASK 1105: no Duplicate: the Operations list row's), its Shapes (one row per shape with an X that takes it out; the list scrolls
        past 5 rows) and OK / Cancel; 44 px targets on a phone */

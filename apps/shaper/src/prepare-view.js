@@ -11,8 +11,8 @@ import { cutTypeById, STOCK_TYPE_ID, effectiveCutRecord } from './shaper.js'; //
 import { keyOf, parseKey, recordOf, getCutRecord, getPlanRecord, planRecords, planMemberItems, pathsCtx, pathsOf, pathsSigOf, itemOutOfDate, planOwnedLoops, stockKeyOf, rememberStepDepth, rememberAdaptiveSteps, rememberStepDeviation, steppedNoteItems,
   holdSummary, holdNoteItems, lastTabCount, rememberTabCount, lastTabWidth, rememberTabWidth, lastHoldThickness, rememberHoldThickness,
   clearingSummary, clearingNoteItems, clearingAvailability, pocketAutoAngle, lastStepover, rememberStepover, lastFinishAllowance, rememberFinishAllowance, lastLoop, rememberLoop, lastRasterAngle, rememberRasterAngle,
-  CONTOUR_KIND, rememberContour, rememberBit, levelsSummary, levelsNoteItems, resolveEntry, frameEntry, setOpFields } from './cut-plan.js'; // SP1j-4: shared cut-plan store; TASK 742: Hold part; TASK 745: the programmed pocket; TASK 792: Roughing / Contour; TASK S2: the operation writers; TASK 1111: the bit a new operation starts with
-import { CONTOUR_TYPE, opById, membersOf, planKeyOf, regionKeys, regionOf } from './operations-store.js'; // TASK S2: the active operation, a shape's memberships; TASK 1078: the parts' levels (the height map)
+  CONTOUR_KIND, rememberContour, rememberBit, levelsSummary, levelsNoteItems, resolveEntry, frameEntry, setOpFields, supportsOfMember, supportsNoteItems, setShapeSupportEdits, isTicked } from './cut-plan.js'; // SP1j-4: shared cut-plan store; TASK 742: Hold part; TASK 745: the programmed pocket; TASK 792: Roughing / Contour; TASK S2: the operation writers; TASK 1111: the bit a new operation starts with
+import { CONTOUR_TYPE, opById, membersOf, planKeyOf, regionKeys, regionOf, setRefSupportEdits } from './operations-store.js'; // TASK S2: the active operation, a shape's memberships; TASK 1078: the parts' levels (the height map)
 import { cutLengthNote } from './tool-table.js'; // TASK 842: an operation deeper than its bit's cutting length (one note line)
 import { resultOf, staleOf } from './op-paths.js'; // TASK 817: the generated paths by their signature (the open operation's: as opened, its Preview)
 import { holdMode, tabHandles, holdTabDragAt } from '#core/hold-part.js'; // TASK 822: draggable tabs (the hold's own layout, ONE pure derivation)
@@ -20,13 +20,18 @@ import { hasLevels, wallsOf, wallsDefault } from '#core/stepped-cut.js'; // TASK
 import { levelsHeightMap } from '#core/height-map.js'; // TASK 792: its height map, drawn under the cut lines
 import SettingsManager, { docUnit, lengthText, isPrecisionKey } from '#core/settings-manager.js'; // SP1h4: read DOC_UNIT for the depth label
 import { loopPolygon, polyArea, pointInPolygon, loopToPathD, chainToPathD } from '#core/loop-geometry.js'; // SKETCH-4a: lifted to #core
-import { describeShape } from './shape-words.js'; // TASK 1115: a shape's words in the operation card
+import { describeShape } from './shape-words.js';
+import { hintLabel } from './param-hints.js'; // TASK 1122: a support's menu (its entries' words) // TASK 1115: a shape's words in the operation card
 import { getSelections } from './selection-list.js';
 import { stlSourceOf } from './stl-source.js';
 import { curveKind } from '#core/curve-kinds.js'; // TASK 761: each curve kind's points / path
 import { resolveProfileViews, resolveProfileForLoop, resolveProfileAtPoint, derivedProfileForLoop, resolveTargetKey, deriveCutTravel, nearestPointOnPaths, thinTravel } from '#core/profile-model.js';
 import { handlePanZoomPointerDown, handlePanZoomPointerMove, handlePanZoomPointerUp, handlePanZoomWheel, fitViewToExtents } from '#ui/input-handlers/pan-zoom.js';
 import { screenToWorld } from '#ui/coords.js';
+import { supportShapeOf, supportSizeDefault, supportSpacingDefault, columnRing } from '#core/supports.js'; // TASK 1122: a Roughing's supports (their defaults, a dragged column's circle)
+import { showContextMenu } from '#ui/context-menu.js'; // TASK 1122: a support's menu (THE shared one: a right click, a finger held still)
+import { createLongPress } from '#ui/long-press.js'; // TASK 1122: THE touch-and-hold detector
+import { matchesShortcut } from '#ui/shortcuts.js'; // TASK 1122: the Delete shortcut removes the selected support
 import { updateViewBox } from '#ui/input-manager.js'; // TASK 605: put a document tab's own Prepare view back
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -262,6 +267,7 @@ export function mountPrepareView(state, svgEl, opts = {}) {
   // TASK 455: the tool path + depth chip sit ABOVE the highlighted boundary (an On Line's black dashes ride on its bold mint line)
   const toolpathG = mkGroup('prepare-toolpath-group'); svgEl.appendChild(toolpathG);
   const chipG = mkGroup('prepare-chip-group');         svgEl.appendChild(chipG); // the depth chip rides on the tool path
+  const supportG = mkGroup('prepare-support-group');   svgEl.appendChild(supportG); // TASK 1122: a Roughing's supports (the open one's: selectable, draggable; its grid handle)
   const dragG = mkGroup('prepare-lead-drag-group');    svgEl.appendChild(dragG); // TASK 778 / 822: live preview while dragging a tab handle
   const handleG = mkGroup('prepare-handle-group');     svgEl.appendChild(handleG); // TASK 778: draggable junction handle (44 px hit area)
 
@@ -589,6 +595,193 @@ export function mountPrepareView(state, svgEl, opts = {}) {
     tabCache.set(it.id, { key, handles });
     return handles;
   };
+  // ── TASK 1122: a Roughing's SUPPORTS on the canvas (#core/supports.js; cut-plan.js supportsOfMember: the derivation's own layout, so what is drawn is what is cut).
+  // Drawn for the OPEN Roughing (each of its parts: editable) and, with no operation open, for every ticked Roughing whose part is selected (the Operations list row's tap
+  // selects its parts): each support in its kind's declared look (sk-support-hand / sk-support-shaper: index.html's --sk-prep-support-* tokens). The open one's: a press on
+  // a support SELECTS it and a drag MOVES that one (its edit's dx / dy; a rib only across itself); the selected one has a SIZE handle on its edge (its own diameter / width);
+  // the grid has ONE handle at its position (a drag moves the whole grid: the Roughing's Grid X / Y); a right click, or a finger held still on a support, opens its menu
+  // (By hand | With the Shaper | Remove); Delete / Backspace removes the selected one. Every commit is an edit of the open operation's session (OK keeps it: one undo step).
+  // Touch targets: a hit circle of 22 px radius at least (44 px), as the tab handles.
+  const onCommitSupports = opts.onCommitSupports || (() => {}); // (opId, geometry key, edits): a membership's per-support edits
+  const onCommitSupportGrid = opts.onCommitSupportGrid || (() => {}); // (opId, { supportX, supportY }): the whole grid moved
+  const supCache = new Map(); // membership id -> { key, sup } (made once per record: its JSON without the levels)
+  const supportsOfIt = (it) => {
+    const key = JSON.stringify(it.rec, (k, v) => (k === 'levels' || k === 'slope' ? undefined : v));
+    const hit = supCache.get(it.id);
+    if (hit && hit.key === key) return hit.sup;
+    const sup = supportShapeOf(it.rec) ? supportsOfMember(it.planKey, it.rec, state, loops, loopPolys, ownedNow().set) : null;
+    supCache.set(it.id, { key, sup });
+    return sup;
+  };
+  const supportItems = () => {
+    const open = activeOp(), out = [];
+    if (open) { if (open.type === 'roughing') for (const it of planMemberItems()) if (it.opId === open.id) out.push({ it, editable: true }); return out; }
+    for (const it of planMemberItems(TICKED)) if (it.rec.cutType === 'roughing' && selection.has(it.key)) out.push({ it, editable: false });
+    return out;
+  };
+  let supSel = null;  // { member: '<op id>|<geometry key>', id } the selected support (the open Roughing's)
+  let supDrag = null; // { pointerId, mode: 'move' | 'size' | 'grid', member, opId, key, id, from (world), now (world), item, origin, moved, touch, menu }
+  const supHold = createLongPress({ onFire: (x, y) => { const d = supDrag; if (!d || !d.touch || d.moved || d.mode !== 'move') return; d.menu = true; openSupportMenu(d, x, y, true); } });
+  const ringD = (ring) => ring.map((q, i) => `${i ? 'L' : 'M'}${q[0]} ${q[1]}`).join(' ') + ' Z';
+  const regionsD = (regions) => regions.flatMap((g) => [g.outer, ...g.holes]).map(ringD).join(' ');
+  const boxOfItem = (s) => { const b = [Infinity, Infinity, -Infinity, -Infinity]; for (const g of s.regions) for (const q of g.outer) { b[0] = Math.min(b[0], q[0]); b[1] = Math.min(b[1], q[1]); b[2] = Math.max(b[2], q[0]); b[3] = Math.max(b[3], q[1]); } return b; };
+  // where a support's SIZE handle sits: just outside a column's right edge / a rib's edge (half way along it), its 44 px hit area touching the edge from outside, so it
+  // never covers the support itself (a column a few px wide on screen stays pressable: its menu, its drag); k = world mm per screen px
+  const sizeHandleAt = (s, k) => {
+    const out = s.size / 2 + 22 * k;
+    if (s.kind === 'column') return { x: s.cx + out, y: s.cy };
+    const b = boxOfItem(s);
+    return s.axis === 'x' ? { x: (b[0] + b[2]) / 2, y: s.cy + out } : { x: s.cx + out, y: (b[1] + b[3]) / 2 };
+  };
+  // the drag's change in world mm (a rib moves only across itself)
+  const dragDelta = (d) => {
+    const dx = d.now.x - d.from.x, dy = d.now.y - d.from.y;
+    if (d.mode === 'move' && d.item.kind === 'rib') return d.item.axis === 'x' ? { dx: 0, dy } : { dx, dy: 0 };
+    return { dx, dy };
+  };
+  // a size drag: the support grows by twice what the pointer moved away from its centre (line) since the press (the handle sits outside the edge)
+  const dragSize = (d) => { const s = d.item, off = (p) => (s.kind === 'column' ? Math.hypot(p.x - s.cx, p.y - s.cy) : s.axis === 'x' ? Math.abs(p.y - s.cy) : Math.abs(p.x - s.cx)); return Math.max(0.1, s.size + 2 * (off(d.now) - off(d.from))); };
+  const supportMarkup = (s, member, editable, k) => {
+    const sel = editable && supSel && supSel.member === member && supSel.id === s.id;
+    const d = supDrag && supDrag.member === member && supDrag.id === s.id ? supDrag : null;
+    const cls = `sk-support sk-support-${s.by}${sel ? ' is-selected' : ''}${editable ? ' is-editable' : ''}${d ? ' is-dragging' : ''}`;
+    const data = `data-member="${member}" data-sup="${s.id}" data-sup-by="${s.by}"`;
+    let body;
+    if (s.kind === 'column') {
+      const move = d && d.mode === 'move' ? dragDelta(d) : { dx: 0, dy: 0 }, size = d && d.mode === 'size' ? dragSize(d) : s.size;
+      const cx = s.cx + move.dx, cy = s.cy + move.dy;
+      body = `<circle class="sk-support-hit" cx="${cx}" cy="${cy}" r="${Math.max(size / 2, 22 * k)}"/><circle class="sk-support-body" cx="${cx}" cy="${cy}" r="${size / 2}"/>`;
+    } else {
+      const b = boxOfItem(s), move = d && d.mode === 'move' ? dragDelta(d) : null, size = d && d.mode === 'size' ? dragSize(d) : null;
+      const c = s.axis === 'x' ? s.cy : s.cx;
+      const line = s.axis === 'x' ? `M${b[0]} ${c} L${b[2]} ${c}` : `M${c} ${b[1]} L${c} ${b[3]}`;
+      const band = size == null ? regionsD(s.regions) : s.axis === 'x' ? ringD([[b[0], c - size / 2], [b[2], c - size / 2], [b[2], c + size / 2], [b[0], c + size / 2], [b[0], c - size / 2]]) : ringD([[c - size / 2, b[1]], [c + size / 2, b[1]], [c + size / 2, b[3]], [c - size / 2, b[3]], [c - size / 2, b[1]]]);
+      body = `<g${move ? ` transform="translate(${move.dx} ${move.dy})"` : ''}><path class="sk-support-hit-line" d="${line}"/><path class="sk-support-body" d="${band}" fill-rule="evenodd"/></g>`;
+    }
+    return `<g class="${cls}" ${data}>${body}</g>`;
+  };
+  const supHandle = (cls, member, p, k, extra = '') => `<g class="sk-lead-handle ${cls}" data-member="${member}"${extra} transform="translate(${p.x} ${p.y}) scale(${k})"><circle class="sk-lead-hit" r="22"/><circle class="sk-lead-knob" r="6"/></g>`;
+  const renderSupports = () => {
+    const k = worldTolerance(svgEl, 1);
+    let out = '';
+    for (const { it, editable } of supportItems()) {
+      const sup = supportsOfIt(it);
+      if (!sup) continue;
+      const member = it.id, grid = supDrag && supDrag.member === member && supDrag.mode === 'grid' ? dragDelta(supDrag) : null;
+      let g = '';
+      for (const s of sup.layout.items) g += supportMarkup(s, member, editable, k);
+      if (editable) {
+        const sel = supSel && supSel.member === member ? sup.layout.items.find((s) => s.id === supSel.id) : null;
+        if (sel && !(supDrag && supDrag.mode === 'size')) g += supHandle('sk-support-size', member, sizeHandleAt(sel, k), k, ` data-sup="${sel.id}"`);
+        if (sup.layout.origin) g += supHandle('sk-support-grid', member, sup.layout.origin, k, ` data-hint="supportHandle"`);
+      }
+      out += `<g class="sk-support-set${editable ? ' is-open' : ''}"${grid ? ` transform="translate(${grid.dx} ${grid.dy})"` : ''}>${g}</g>`;
+    }
+    supportG.innerHTML = out;
+  };
+  // a membership's support (member: '<op id>|<geometry key>', id): { op, ref, sup, item }, or null
+  const supportAt = (member, id) => {
+    const bar = member ? member.indexOf('|') : -1, opId = bar > 0 ? member.slice(0, bar) : null, key = bar > 0 ? member.slice(bar + 1) : null;
+    const op = opId ? opById(opId) : null, ref = op ? op.geometry.find((r) => r.key === key) : null;
+    if (!ref) return null;
+    const it = planMemberItems().find((x) => x.id === member), sup = it ? supportsOfIt(it) : null;
+    const item = sup && id ? sup.layout.items.find((s) => s.id === id) || null : null;
+    return { op, ref, key, sup, item };
+  };
+  // the membership's edits with `change` applied to support `id` (a key set to undefined is dropped; an edit left empty goes)
+  const editsWith = (ref, id, change) => {
+    const all = { ...(ref.supportEdits || {}) }, e = { ...(all[id] || {}), ...change };
+    for (const f of Object.keys(e)) if (e[f] === undefined || e[f] === 0 && (f === 'dx' || f === 'dy')) delete e[f];
+    if (Object.keys(e).length) all[id] = e; else delete all[id];
+    return all;
+  };
+  const setSupportBy = (member, id, by) => {
+    const a = supportAt(member, id);
+    if (!a || !a.item) return;
+    const deflt = a.op.settings.supportBy === 'shaper' ? 'shaper' : 'hand';
+    onCommitSupports(a.op.id, a.key, editsWith(a.ref, id, { by: by === deflt ? undefined : by }));
+  };
+  const removeSupport = (member, id) => {
+    const a = supportAt(member, id);
+    if (!a || !a.item) return;
+    supSel = null;
+    onCommitSupports(a.op.id, a.key, editsWith(a.ref, id, { removed: true }));
+  };
+  function openSupportMenu(d, x, y, touch) {
+    const a = supportAt(d.member, d.id);
+    if (!a || !a.item) return;
+    supSel = { member: d.member, id: d.id }; renderSupports();
+    showContextMenu({ x, y, touch, items: [
+      { id: 'support-hand', label: hintLabel('supportByHand'), checked: a.item.by === 'hand', onSelect: () => setSupportBy(d.member, d.id, 'hand') },
+      { id: 'support-shaper', label: hintLabel('supportByShaper'), checked: a.item.by === 'shaper', onSelect: () => setSupportBy(d.member, d.id, 'shaper') },
+      { id: 'support-remove', label: hintLabel('supportRemove'), onSelect: () => removeSupport(d.member, d.id) },
+    ] });
+  }
+  // a press on a support / its size handle / the grid handle of the open Roughing: true when it took the press
+  const supportDown = (e) => {
+    const el = e.target && e.target.closest ? e.target.closest('.sk-support.is-editable, .sk-support-size, .sk-support-grid') : null;
+    if (!el || (e.button != null && e.button !== 0 && e.button !== 2)) return false;
+    const member = el.getAttribute('data-member'), id = el.getAttribute('data-sup');
+    const mode = el.classList.contains('sk-support-grid') ? 'grid' : el.classList.contains('sk-support-size') ? 'size' : 'move';
+    const a = supportAt(member, id);
+    if (!a || (mode !== 'grid' && !a.item)) return false;
+    e.stopPropagation(); e.preventDefault();
+    const typing = document.activeElement; // the press keeps the browser's focus where it was (preventDefault): a card field typed in is left first, as a press elsewhere does, so the Delete key reaches the support
+    if (typing && typing !== document.body && /^(INPUT|TEXTAREA|SELECT)$/.test(typing.tagName || '') && typeof typing.blur === 'function') typing.blur();
+    const wp = screenToWorld(svgEl, e.clientX, e.clientY);
+    if (mode !== 'grid') supSel = { member, id };
+    if (e.button === 2) { renderSupports(); return true; } // a right click: its menu (contextmenu below)
+    try { svgEl.setPointerCapture(e.pointerId); } catch (_) {}
+    supDrag = { pointerId: e.pointerId, mode, member, opId: a.op.id, key: a.key, id, from: wp, now: wp, item: a.item, origin: a.sup && a.sup.layout.origin, moved: false, touch: e.pointerType === 'touch', menu: false };
+    if (supDrag.touch && mode === 'move') supHold.start(e);
+    renderSupports();
+    return true;
+  };
+  const supportMove = (e) => {
+    const d = supDrag;
+    if (!d || e.pointerId !== d.pointerId) return false;
+    e.stopPropagation(); e.preventDefault();
+    if (d.menu) return true;
+    if (d.touch && d.mode === 'move' && supHold.move(e)) return true; // still a hold candidate: nothing moves yet
+    const wp = screenToWorld(svgEl, e.clientX, e.clientY);
+    if (!wp) return true;
+    d.now = wp;
+    if (Math.hypot(wp.x - d.from.x, wp.y - d.from.y) > worldTolerance(svgEl, 3)) d.moved = true;
+    renderSupports();
+    return true;
+  };
+  const supportUp = (e, commit) => {
+    const d = supDrag;
+    if (!d || (e && e.pointerId !== d.pointerId)) return false;
+    supDrag = null; supHold.cancel();
+    try { if (e && svgEl.hasPointerCapture && svgEl.hasPointerCapture(e.pointerId)) svgEl.releasePointerCapture(e.pointerId); } catch (_) {}
+    if (commit && d.moved && !d.menu) {
+      const op = opById(d.opId), ref = op ? op.geometry.find((r) => r.key === d.key) : null;
+      if (op && ref) {
+        const { dx, dy } = dragDelta(d);
+        if (d.mode === 'grid') onCommitSupportGrid(op.id, { supportX: (Number(op.settings.supportX) || 0) + dx, supportY: (Number(op.settings.supportY) || 0) + dy });
+        else if (d.mode === 'size') onCommitSupports(op.id, d.key, editsWith(ref, d.id, { size: dragSize(d) }));
+        else { const e0 = (ref.supportEdits || {})[d.id] || {}; onCommitSupports(op.id, d.key, editsWith(ref, d.id, { dx: (Number(e0.dx) || 0) + dx, dy: (Number(e0.dy) || 0) + dy })); }
+        return true;
+      }
+    }
+    renderSupports();
+    return true;
+  };
+  const onSupportMenu = (e) => { // a right click on a support of the open Roughing: its menu (a finger's hold opens it itself: supHold)
+    const el = e.target && e.target.closest ? e.target.closest('.sk-support.is-editable') : null;
+    if (!el || e.pointerType === 'touch') return;
+    e.preventDefault();
+    openSupportMenu({ member: el.getAttribute('data-member'), id: el.getAttribute('data-sup') }, e.clientX, e.clientY, false);
+  };
+  const onSupportKey = (e) => { // the Delete shortcut (Delete / Backspace: #ui/shortcuts.js edit.delete): the selected support of the open Roughing goes (not while typing in a field)
+    if (!supSel || !activeOp() || !matchesShortcut(e, 'edit.delete')) return;
+    const t = e.target, typing = t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || ''));
+    if (typing) return;
+    e.preventDefault(); e.stopPropagation();
+    removeSupport(supSel.member, supSel.id);
+  };
+  svgEl.addEventListener('contextmenu', onSupportMenu);
   const renderHandles = () => {
     const k = worldTolerance(svgEl, 1);
     if (tabDrag) {
@@ -625,7 +818,7 @@ export function mountPrepareView(state, svgEl, opts = {}) {
   };
   const renderZoomed = () => { // what a zoom/resize changes (skipped on pure pan when k is unchanged): thinned stepped marks, chips, tab handle size
     const k = worldTolerance(svgEl, 1);
-    if (lastZoomK === null || Math.abs(k - lastZoomK) > 1e-9) { renderStepTravel(); renderChips(); renderHandles(); }
+    if (lastZoomK === null || Math.abs(k - lastZoomK) > 1e-9) { renderStepTravel(); renderChips(); renderHandles(); renderSupports(); } // TASK 1122: the supports' hit sizes
   };
   // TASK 455: the depth chip sits ON the tool path (centred on the dashed line) at the point NEAREST THE CURSOR and follows the cursor
   // along it while hovering; selected-but-not-hovered it STAYS at its last spot (a target's first appearance uses the stable
@@ -697,7 +890,7 @@ export function mountPrepareView(state, svgEl, opts = {}) {
   };
   const refreshLook = () => {
     renderHeightMap();
-    renderCuts(); renderToolpaths(); renderChips(); renderHandles(); refreshEdgeClasses();
+    renderCuts(); renderToolpaths(); renderChips(); renderHandles(); renderSupports(); refreshEdgeClasses(); // TASK 1122: + the supports
     // TASK 449: the one-line direction legend shows only while a visible (hovered / selected) cut has a travel direction
     const legend = document.getElementById('prepare-dir-legend');
     if (legend) legend.hidden = !drawnItems().some(({ look }) => look.hasTravel); // TASK 817: a faint look's dashes march too (faintly): the legend explains them
@@ -734,6 +927,7 @@ export function mountPrepareView(state, svgEl, opts = {}) {
     return true;
   };
   const onMove = (e) => {
+    if (supportMove(e)) return; // TASK 1122: a support / the grid of the open Roughing being dragged
     if (tabDrag && e.pointerId === tabDrag.pointerId) {
       e.stopPropagation(); e.preventDefault();
       const wp = screenToWorld(svgEl, e.clientX, e.clientY);
@@ -776,6 +970,8 @@ export function mountPrepareView(state, svgEl, opts = {}) {
       endBoundaryPick();
       return;
     }
+    if (supportDown(e)) return; // TASK 1122: a support of the open Roughing (select / move / its menu), its size handle, the grid's handle: never a pan
+    if (supSel && (e.button == null || e.button === 0)) { supSel = null; renderSupports(); } // a press elsewhere: no support selected
     // TASK 822: dragging a tab handle of the open operation slides the tab along the outline and NEVER pans the view (mouse or touch)
     const handleEl = e.target && e.target.closest ? e.target.closest('.sk-lead-handle') : null;
     if (handleEl && (e.button == null || e.button === 0)) {
@@ -829,10 +1025,12 @@ export function mountPrepareView(state, svgEl, opts = {}) {
     onSelectionChange(t || selectedTarget()); // notify the cut panel (last clicked target, or selected target | null)
   };
   const onUp = (e) => {
+    if (supportUp(e, true)) return; // TASK 1122
     if (finishTabDrag(e, true)) return;
     handlePanZoomPointerUp(e, svgEl, viewState);
   };
   const onCancel = (e) => {
+    if (supportUp(e, false)) return; // TASK 1122
     if (finishTabDrag(e, false)) return;
     handlePanZoomPointerUp(e, svgEl, viewState);
   };
@@ -866,6 +1064,7 @@ export function mountPrepareView(state, svgEl, opts = {}) {
     escOn = on;
     svgEl.classList.toggle('is-adding', on);
     if (on) document.addEventListener('keydown', onOpenKey, true); else document.removeEventListener('keydown', onOpenKey, true);
+    if (on) document.addEventListener('keydown', onSupportKey, true); else document.removeEventListener('keydown', onSupportKey, true); // TASK 1122: a selected support's Delete, while an operation is open
   }
   // TASK S2: the ACTIVE operation (see `active` above): its shapes are the selection; syncActive() after any store change (an edit, an undo) re-reads it (gone: none)
   const syncActive = () => {
@@ -913,8 +1112,9 @@ export function mountPrepareView(state, svgEl, opts = {}) {
     // so they show as opened and after a Preview of the current settings; the tabs' are read here (a light outline derivation)
     const peek = { ctx: viewCtx(), request: false };
     const clearSum = clearingSummary(pk, rec, state, loops, loopPolys, own, peek);
+    const sup = op.type === 'roughing' && supportShapeOf(rec) ? supportsOfMember(pk, rec, state, loops, loopPolys, own) : null; // TASK 1122: its supports (the canvas's layout)
     const note = [...steppedNoteItems(rec), ...levelsNoteItems(rec, levelsSummary(pk, rec, state, loops, loopPolys, own, peek)), // TASK 792: Roughing / Contour
-      ...holdNoteItems(rec, hold), ...clearingNoteItems(rec, clearSum)];
+      ...holdNoteItems(rec, hold), ...clearingNoteItems(rec, clearSum), ...supportsNoteItems(sup)];
     const d = e ? (contour ? e.rec.baseDepth : e.rec.cutDepth) : null;
     const deep = cutLengthNote(rec, Number(rec.cutDepth) > 0 ? Number(rec.cutDepth) : d, docUnit()); // TASK 842: deeper than the bit's cutting length: one plain line (never blocks)
     if (deep) note.push({ text: deep });
@@ -926,7 +1126,9 @@ export function mountPrepareView(state, svgEl, opts = {}) {
     return { kind: parseKey(ref.key).kind, record: rec, note, hold, clearing: getClearingAvail, clearingSum: clearSum,
       rasterResolved: Number.isFinite(rasterAngle) ? rasterAngle : null,
       levels: Boolean(e && hasLevels(e.rec)), partDepth: Number(d) > 0 ? Number(d) : null, // TASK 809: it (a Contour: its part) cuts a part's levels; TASK 810: the part's depth
-      walls: contour && e ? { shown: Boolean(e.rec.slope || hasLevels(e.rec)), value: wallsOf(e.rec), defaultId: wallsDefault(e.rec) } : null }; // TASK 810: a Contour's walls
+      walls: contour && e ? { shown: Boolean(e.rec.slope || hasLevels(e.rec)), value: wallsOf(e.rec), defaultId: wallsDefault(e.rec) } : null, // TASK 810: a Contour's walls
+      supportBy: sup ? { hand: sup.layout.items.filter((x) => x.by === 'hand').length, shaper: sup.layout.items.filter((x) => x.by === 'shaper').length } : null, // TASK 1122: its supports by kind (the Cut off shortcut in effect)
+      supportEdited: sup ? sup.layout.items.filter((x) => x.edited.moved || x.edited.sized).length + sup.layout.removed.length : 0 }; // TASK 1122: how many supports are moved, resized or removed (what Reset puts back)
   };
   const chipResizeObs = typeof ResizeObserver === 'function' ? new ResizeObserver(() => renderZoomed()) : null; // TASK 731: a resize changes world-per-px
   if (chipResizeObs) chipResizeObs.observe(svgEl);
@@ -987,7 +1189,33 @@ export function mountPrepareView(state, svgEl, opts = {}) {
         if (!(Number(r.tabWidth) > 0)) patch.tabWidth = lastTabWidth();
         if (!(Number(r.holdThickness) > 0)) patch.holdThickness = lastHoldThickness();
       }
+      if (field === 'supports' && supportShapeOf({ supports: value })) { // TASK 1122: Supports turned on without its own numbers: the document unit's defaults
+        const u = docUnit();
+        if (!(Number(r.columnDia) > 0)) patch.columnDia = supportSizeDefault(u);
+        if (!(Number(r.ribWidth) > 0)) patch.ribWidth = supportSizeDefault(u);
+        if (!(Number(r.supportSpacingX) > 0)) patch.supportSpacingX = supportSpacingDefault(u);
+        if (!(Number(r.supportSpacingY) > 0)) patch.supportSpacingY = supportSpacingDefault(u);
+      }
       setOpFields(op, { ...patch, [field]: value }, state);
+      if (field === 'supportBy') for (const ref of op.geometry) { // TASK 1122: All by hand / All with the Shaper: every support of every part (each one's own choice cleared)
+        if (!ref.supportEdits) continue;
+        const edits = Object.fromEntries(Object.entries(ref.supportEdits).map(([id, e]) => { const { by, ...rest } = e; return [id, rest]; }).filter(([, e]) => Object.keys(e).length)); // eslint-disable-line no-unused-vars
+        setRefSupportEdits(ref, Object.keys(edits).length ? edits : undefined);
+      }
+      refreshLook();
+      return op;
+    },
+    /** TASK 1122: Reset supports: every support of the ACTIVE Roughing back on its grid at the grid's size (moved, resized and removed ones too); how each is cut off is
+     *  kept. Returns the operation, or null (none active). */
+    resetSupports() {
+      const op = activeOp();
+      if (!op) return null;
+      supSel = null;
+      for (const ref of op.geometry) {
+        if (!ref.supportEdits) continue;
+        const edits = Object.fromEntries(Object.entries(ref.supportEdits).filter(([, e]) => e.by).map(([id, e]) => [id, { by: e.by }]));
+        setShapeSupportEdits(op, ref.key, edits, state);
+      }
       refreshLook();
       return op;
     },
@@ -1002,6 +1230,8 @@ export function mountPrepareView(state, svgEl, opts = {}) {
       svgEl.removeEventListener('pointerdown', onDown);
       svgEl.removeEventListener('pointerup', onUp);
       svgEl.removeEventListener('pointercancel', onCancel);
+      svgEl.removeEventListener('contextmenu', onSupportMenu); // TASK 1122 (its Delete listener goes with showOpen(false) above)
+      supHold.cancel();
     },
   };
 }

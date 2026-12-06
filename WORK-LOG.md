@@ -19851,3 +19851,44 @@ Three follow-ups from 1107/1111/1112. (1) ONE tab-bar arrow-key handler: new app
   shared-header, save-button-layout-768, export-header-880, unit-toggle-1120-desktop, files-1027-phone-f03, account-avatar-776, doc-unit-1120 phone x2).
 - **Evidence** (.evidence/1120/): toggle-phone-sketchstudio-mm.png (a795f49e4b88ef6ea5feb40fed71c124) / -in.png (fa8cdedf1c1bfbaebd85d4c3e23390fb),
   toggle-phone-shaper-mm.png (746e0089017086f6cf98037fb4575c96) / -in.png (f4f55b16b59faf525e7d63566ac664b2).
+## TURN 1122 (task 1122, Claude Opus subagent, branch agents/supports-1122): a Roughing's SUPPORTS (columns / ribs left standing at the board's full height)
+- **Owner**: "a column support system for 3d carving ... we cut out by hand after" -> "custom grid in form, override per column, move the whole grid" -> "column is a tab in
+  roughing" (OVERRIDE A-F: a setting of the Roughing, no extra operation, the Contour follows them, two shapes Columns | Lines, base 8 x 8 in until measured).
+- **The model** (packages/core/supports.js, NEW; ONE table `SUPPORTS`, as HOLD_PART): Supports Off | Columns | Lines; record fields of the Roughing (its settings: saved,
+  in its operation key, Off adds nothing): columnDia / ribWidth, supportSpacingX / Y, supportDir (Lines: x | y | both), supportX / Y (the grid position from the centre of
+  the part's outline: the grid follows the part), supportBy (hand | shaper), supportFile; the PER-SUPPORT edits on the membership (`supportEdits` on the geometry ref,
+  as a hold's dragged tabs: { 'c:i,j' | 'x:j' | 'y:i': { dx, dy, size, removed, by } }). Changed spacing / moved grid: an edit stays with its grid id (its offset kept);
+  one whose support falls wholly outside the work area is `unused` (kept, the note counts it). `ORIGIN_BASE` = 8 x 8 in (source note: Shaper publishes none; the
+  owner's measurement pending); default spacing = half its side rounded down (the base's inscribed circle then always holds 2 support centres / crosses 2 ribs):
+  4 in / 100 mm; size 1/2 in / 12 mm.
+- **The cut, ONE place** (packages/core/stepped-cut.js supportedLevelsFor, used by levelsRoughingFor and the Contour branch of deriveLevelsCutsTo: every Roughing /
+  Contour level of a part with levels is read there, so the export, Prepare, the 3D Review, the Fusion panel all follow): the supports JOIN the part's material
+  (added to its first level: the material at depth d is the union of the levels down to d, so they stand from the board's top down). The pocket then keeps its bit
+  r + m off them, the Contour by its bit's profile (cutterReach): no per-consumer code. With the Shaper: material for every pass (levelsRoughing `keep`), then the
+  Roughing's LAST passes = nested pockets over each grown by allowance + 2 (r + m), down to what it leaves elsewhere (cuts marked `terrace.support`). The Contour gets
+  `supportsFrom` (cut-plan.js frameEntry: every Roughing of the part with supports and a bit, ticked or not) and follows their HAND-cut ones only (several Roughings:
+  all their hand-cut supports); the Shaper-cut spots are carved like the rest. A support narrower than the bit stays standing (an island the pocket goes round).
+- **Order**: the Operations list (the user's). A Contour put before its Roughing still leaves the supports (it follows the Roughing's settings wherever it is); no nag.
+- **Export**: "Supports in their own file" (Passes tab, under Split into files; default Off): split-files.js fileSpecs: the Roughing's support passes as their own file
+  ("... (supports).svg") after its other file(s); Off: always in the operation's LAST file (with Split into files too), never in the band of their depth.
+- **Card** (Geometry tab, beside Hold part): Supports, Column diameter, Rib width, Direction, Spacing X / Y, Grid X / Y, Cut off (All by hand / All with the Shaper:
+  sets supportBy, clears each support's own), Edited supports + Reset supports; rows greyed in place while they do not apply (TASK 813). Note: "Supports: N columns,
+  cut off by hand afterwards" / ", K cut last by this Roughing"; "N support edits are off the work area (kept)".
+- **Canvas** (prepare-view.js renderSupports): the open Roughing's supports (selected Roughing's read-only), two declared looks (index.html --sk-prep-support-hand /
+  -shaper: amber solid, sky-blue dashed); a press selects + drags one (its dx / dy), a size handle just outside its edge (never over a small column), ONE grid handle;
+  right click / finger held still (#ui/long-press.js) = THE shared context menu (By hand | With the Shaper | Remove); the Delete shortcut (#ui/shortcuts.js edit.delete)
+  removes the selected one. 44 px hit areas. Every commit is an edit of the open operation's session (OK: one undo step).
+- **Behaviour change for existing users**: none while Supports is Off (the default): TASK 1077's dome md5 f776f37f... unchanged with Off + numbers + edits stored; the
+  quick gate's byte-for-byte tests pass. The Roughing card has the new rows (greyed while Off).
+- **Tests**: NEW tests/supports-1122-node.test.js (fail-first: imports #core/supports.js), tests/supports-1122-live.test.js (desktop + phone: grid, grid drag, column
+  drag, resize, remove, with the Shaper, OK, 3D Review). CHANGED (row / param / stepper lists): number-stepper-730-node, cut-offset-types-node, settings-table-812-node,
+  boundary-810-node, param-hints-770-node.
+- **Gate / runs**: gate:quick 738/738 (before the last fixes); every relief / roughing / contour / review / STL / split live test the merge plan lists (40), one at a time:
+  36 green at once; boundary-810-live and roughing-contour-792 desktop + phone (their row lists: + Supports) and relief-view-889-live (a REAL find: the Supports
+  presets clipped on the desktop card -> declared grid like the Tool rule) fixed, re-run green. supports-1122-live green (desktop + phone).
+- **Owner's coin** (never committed; one-off .evidence/1122/coin-evidence.mjs): Silver Denarius, Units mm, Width 3 in linked (76.2 x 72.445639 x 8.995689 mm), DOC_UNIT
+  in, Roughing + Contour, Columns every 1 in, 1/4 in across (9 made), c:1,0 With the Shaper; the file: 82 elements (34 pockets, 48 wall passes), no console error.
+  .evidence/1122/coin/: coin-desktop-prepare.png a8f42fb63fd3f82f02ad7647047d2895, coin-desktop-review-top.png 2e4db1e416b5261f5ac3919583e35518 (7 columns standing round
+  the coin + the centre one on its top; c:1,0 gone, carved), coin-desktop-review-angled.png 830863bc11b98687b0ad9a2653bb541b, coin-phone-prepare.png
+  120e66c4caadd4c4b584331294b44454, coin-phone-review-top(-crop).png 0927d8afe90b2094c9d94f5d23126f1f / db1168762034ec6b92806da527802934, coin-phone-review-angled(-crop).png
+  d262ff1c7be29e5bfca179005b7ef9ef / f97a3c11a2c4ee130eb7293a598ce275.

@@ -74,6 +74,9 @@ const STATES = [
   { cutType: 'roughing', levels: [{ z: 1, loops: [[0, 0, 10, 0, 10, 10]] }], boundary: 'shape', boundaryTool: 'inside', boundaryOffset: -2 },
   { cutType: 'roughing', levels: [{ z: 1, loops: [[0, 0, 10, 0, 10, 10]] }], boundary: 'shape', boundaryShape: 'loop:a', boundaryCtx: { hasStock: true, picking: true } },
   { cutType: 'contour', stepDepth: 0.25, cutterShape: 'ballnose', wallsCtx: { shown: true, value: 'sloped', defaultId: 'sloped' } }, // TASK 810: a Contour's Walls (its part has slope rings)
+  // TASK 1122: a Roughing's Supports: Columns (its own file on), Lines along X (the Direction row; Spacing X greyed)
+  { cutType: 'roughing', levels: [{ z: 1, loops: [[0, 0, 10, 0, 10, 10]] }], supports: 'columns', columnDia: 12, supportFile: true },
+  { cutType: 'roughing', levels: [{ z: 1, loops: [[0, 0, 10, 0, 10, 10]] }], supports: 'lines', ribWidth: 12, supportDir: 'x' },
 ];
 for (const { boundaryCtx, wallsCtx, ...record } of STATES) {
   const name = JSON.stringify(record);
@@ -188,6 +191,8 @@ if (toolTableJs.includes('b.dataset.hint = `cutterShape:${id}`')) for (const sh 
 for (const m of stlCardJs.matchAll(/data-hint="([A-Za-z]+)"|hintLabel\('([A-Za-z]+)'\)|hint: '([A-Za-z]+)'/g)) seen.add(m[1] || m[2] || m[3]); // TASK 1108: its size fields (SIZE_FIELDS: hint ids as data)
 const fusionPartJs = fs.readFileSync(new URL('../apps/shaper/src/fusion-part.js', import.meta.url), 'utf8'); // TASK 1092: the Fusion panel's Show in Fusion / Fusion part detail
 for (const m of fusionPartJs.matchAll(/data-hint="([A-Za-z]+)"/g)) seen.add(m[1]);
+const prepareViewJs = fs.readFileSync(new URL('../apps/shaper/src/prepare-view.js', import.meta.url), 'utf8'); // TASK 1122: a support's menu (its entries' names) and the grid handle's tooltip
+for (const m of prepareViewJs.matchAll(/data-hint="([A-Za-z]+)"|hintLabel\('([A-Za-z]+)'\)/g)) seen.add(m[1] || m[2]);
 // TASK 880: the Export title (its 'export' entry) went with the side panel; the actions are the stage's header actions (main.js EXPORT_ACTIONS), the settings the footer's
 for (const id of ['stockThickness', 'material', 'generateSvg', 'syncShaperHub', 'openShaperHub', 'download']) ok(seen.has(id), `the Export step / drawer renders ${id}`);
 const settings = html.slice(html.indexOf('<div id="review-settings"'), html.indexOf('</div>', html.indexOf('<div id="review-settings"'))); // the Export step's footer settings

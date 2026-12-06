@@ -9,7 +9,8 @@
 //               own imported depth (regions[key].source.cutDepth)
 //     geometry  the shapes it cuts (TASK S2: possibly none: an EMPTY operation; a shape may be in several operations): `seq` = the FILE order (one counter per document, nextSeq: a new membership takes the next number, a moved one keeps its
 //               own), `tabsAt` (TASK 822) = its dragged TABS: every tab's centre
-//               as a perimeter fraction of that shape's outline (the record's tabsAt; #core/hold-part tabLayout `at`), set once one tab of it is dragged
+//               as a perimeter fraction of that shape's outline (the record's tabsAt; #core/hold-part tabLayout `at`), set once one tab of it is dragged;
+//               `supportEdits` (TASK 1122) = its Roughing's PER-SUPPORT edits ({ <grid id>: { dx, dy, size, removed, by } }, #core/supports.js), set once one is edited
 //   regions: { [geometry key]: { slope?, levels?, source? } }  the data that belongs to a GEOMETRY whatever operations use it (entries replaced, never mutated:
 //            undo snapshots share them by reference); source = { cutType, cutDepth } as the import gave them
 //   nextSeq: the next file-order number
@@ -106,6 +107,11 @@ export function setOpGeometry(op, refs) { op.geometry = refs.map((r) => ({ ...r 
 /** TASK 822: set / clear (undefined) a membership's dragged tab centres (a NEW array: undo snapshots share the refs' values by reference). */
 export function setRefTabsAt(ref, tabsAt) {
   if (tabsAt === undefined) delete ref.tabsAt; else ref.tabsAt = [...tabsAt];
+  bump();
+}
+/** TASK 1122: set / clear (undefined) a membership's per-support edits (a Roughing's supports: #core/supports.js `supportEdits`; a NEW object, as setRefTabsAt). */
+export function setRefSupportEdits(ref, edits) {
+  if (edits === undefined) delete ref.supportEdits; else ref.supportEdits = JSON.parse(JSON.stringify(edits));
   bump();
 }
 /** 'default' | 'stored': whether the list is the default order of its operations or the user's (see the header). */

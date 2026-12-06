@@ -51,6 +51,11 @@ const HOLD_PARAMS = ['holdPart', 'tabCount', 'tabWidth', 'holdThickness'];
 // derivation (deriveCuts), which writes a programmed pocket as on-line paths + the finish pass (an inside cut, islands as outside cuts).
 // TASK 888: a Roughing's / Contour's "Split into files" (split-files.js SPLIT_FILES: the mode, and each mode's number); export only (the paths never change)
 const SPLIT_PARAMS = ['splitFiles', 'splitDepth', 'splitLevels'];
+// TASK 1122: a Roughing's SUPPORTS (#core/supports.js: columns / ribs left standing so the Origin keeps resting on wood; a part with levels only): `supports` (Off | Columns |
+// Lines), `columnDia` / `ribWidth`, `supportSpacingX` / `supportSpacingY`, `supportDir` (Lines), the grid position `supportX` / `supportY`, `supportBy` (how every support
+// goes: by hand / with the Shaper) and `supportFile` (the Shaper-cut supports' passes in their own file: export only, as Split into files). The per-support edits are the
+// membership's (`supportEdits`, cut-plan.js), as a hold's dragged tabs.
+const SUPPORT_PARAMS = ['supports', 'columnDia', 'ribWidth', 'supportSpacingX', 'supportSpacingY', 'supportDir', 'supportX', 'supportY', 'supportBy', 'supportFile'];
 const CLEARING_PARAMS = ['clearing', 'stepover', 'finishAllowance', 'loop', 'rasterAngle']; // TASK 750: `loop` = true | false (default off), any programmed pattern; TASK 778: pockets get a start mark
 // TASK 812 (docs/OPERATIONS-MODEL.md 1.5): `fields` = the SETTINGS an operation of this type is made of, in the operation key's order: the ONE declaration of which settings
 // belong to which type (operations.js settingsOf reads it: each field's value is computed there, once; the cut card asks cutTypeHasField). [] = none (the Stock: one per
@@ -94,7 +99,7 @@ export const CUT_TYPES = [
   //    shape. (Before S2 the Contour row of the part's card added it and set the Roughing's allowance: both gone.)
   // fill / stroke = the pocket's / the outside cut's and declared AFTER them, so classify() (import) never reads them. `opRank`: Roughing ranks as a
   // pocket, Contour after (operations.js ranks a levels operation by the cuts it makes, its finish after).
-  { id: 'roughing', label: 'Roughing', cutType: 'pocket', fill: '#7F7F7F', stroke: 'none', desc: 'Clear the part level by level, leaving an allowance on the walls', targetKind: 'region', menuLabel: 'Roughing', passColor: '#d97706', levelsOp: 'roughing', depthParam: 'levelsDepth', icon: "<rect x='2' y='2' width='14' height='14' fill='none' stroke='currentColor' stroke-width='1.5'/><path d='M4.5 13.5V10.5h3v-3h3v-3h3' fill='none' stroke='currentColor' stroke-width='1.4' stroke-linejoin='round'/>", opRank: 2, fields: ['depth', 'offset', 'steps', 'allowance', 'layout', 'order', 'minWidth', 'smoothing', 'boundary', 'heights', 'split'], params: ['cutDepth', 'cutOffset', 'toolDia', 'stepDepth', 'adaptiveSteps', 'stepDeviation', 'finishAllowance', 'roughLayout', 'roughOrder', 'minTerraceWidth', 'smoothing', 'boundary', 'boundaryTool', 'boundaryOffset', 'topDepth', 'bottomDepth', 'floorAllowance', ...SPLIT_PARAMS] },
+  { id: 'roughing', label: 'Roughing', cutType: 'pocket', fill: '#7F7F7F', stroke: 'none', desc: 'Clear the part level by level, leaving an allowance on the walls', targetKind: 'region', menuLabel: 'Roughing', passColor: '#d97706', levelsOp: 'roughing', depthParam: 'levelsDepth', icon: "<rect x='2' y='2' width='14' height='14' fill='none' stroke='currentColor' stroke-width='1.5'/><path d='M4.5 13.5V10.5h3v-3h3v-3h3' fill='none' stroke='currentColor' stroke-width='1.4' stroke-linejoin='round'/>", opRank: 2, fields: ['depth', 'offset', 'steps', 'allowance', 'layout', 'order', 'minWidth', 'smoothing', 'boundary', 'heights', 'split', 'supports'], params: ['cutDepth', 'cutOffset', 'toolDia', 'stepDepth', 'adaptiveSteps', 'stepDeviation', 'finishAllowance', 'roughLayout', 'roughOrder', 'minTerraceWidth', 'smoothing', 'boundary', 'boundaryTool', 'boundaryOffset', 'topDepth', 'bottomDepth', 'floorAllowance', ...SPLIT_PARAMS, ...SUPPORT_PARAMS] }, // TASK 1122: + its supports
   { id: 'contour', label: 'Contour', cutType: 'outside', fill: '#000000', stroke: 'none', desc: 'Finish the sloped walls at a fine step, along the walls', targetKind: 'finish', menuLabel: 'Contour', passColor: '#0284c7', levelsOp: 'contour', depthParam: 'levelsDepth', icon: "<path d='M2.5 15.5h3.2c1.2-3.6 2.4-6.2 3.3-8.2c0.9-2 2.1-4 3.4-4.8h3.1' fill='none' stroke='currentColor' stroke-width='1.5' stroke-linecap='round'/><path d='M5.2 12.5h1.6M6.4 9.5h1.6M7.9 6.5h1.6' fill='none' stroke='currentColor' stroke-width='1.2'/>", opRank: 3, fields: ['offset', 'steps', 'smoothing', 'heights', 'walls', 'split'], params: ['cutDepth', 'cutOffset', 'toolDia', 'stepDepth', 'smoothing', 'topDepth', 'bottomDepth', 'floorAllowance', 'walls', 'wallSide', ...SPLIT_PARAMS] }, // TASK S2: its OWN Depth (typed or From model) and Wall side (a drawn shape)
 ];
 
@@ -168,6 +173,7 @@ export function effectiveCutRecord(rec) {
   if (!rec || !rec.cutType) return rec;
   const out = { ...rec };
   for (const p of SPLIT_PARAMS) delete out[p]; // TASK 888: Split into files is the export's only, never an input of the paths (changing it leaves them up to date)
+  delete out.supportFile; // TASK 1122: the Shaper-cut supports' own file: the export's only, as Split into files
   if (!cutTypeHasParam(rec.cutType, 'cutDepth')) out.cutDepth = 'unset';
   if (!cutTypeHasParam(rec.cutType, 'cutOffset')) out.cutOffset = 0;
   if (!cutTypeHasParam(rec.cutType, 'toolDia')) out.toolDia = 0;

@@ -8,13 +8,14 @@
 
 import { defaultCutRecord, effectiveCutRecord, STOCK_TYPE_ID, cutTypeById, cutTypeHasParam, CUT_TYPES, sculptedOnOf } from './shaper.js'; // TASK 898: sculptedOnOf (where a sculpted part sits)
 import { deriveProfileCuts, makeProfile, ownedLoopIds, resolveProfileForLoop, derivedProfileForLoop, shapeIndexOf } from '#core/profile-model.js';
-import { steppedTerraces, stepGaps, terraceOptions, deriveCuts, STEP_DEPTH, STEP_RESOLUTION, resolutionLevel, LEVELS, hasLevels, roughingAllowance, roughLayout, boundaryOf, levelsCutAs } from '#core/stepped-cut.js'; // TASK 810: a Roughing's boundary (TASK 817: the levels facts and the footprints are op-derive.js's)
+import { steppedTerraces, stepGaps, terraceOptions, deriveCuts, STEP_DEPTH, STEP_RESOLUTION, resolutionLevel, LEVELS, hasLevels, roughingAllowance, roughLayout, boundaryOf, levelsCutAs, supportLayoutFor } from '#core/stepped-cut.js'; // TASK 1122: a Roughing's supports // TASK 810: a Roughing's boundary (TASK 817: the levels facts and the footprints are op-derive.js's)
 import { docUnit, lengthText, angleText, areaText as coreAreaText } from '#core/settings-manager.js';
 import { findLoops, findOpenChains } from '#core/loop-finder.js';
 import { loopPolygon, pointInPolygon, loopSuccessors } from '#core/loop-geometry.js'; // TASK 832: loopSuccessors (followDesign)
 import { holdMode, holdDefaults } from '#core/hold-part.js'; // TASK 742: tabs / onion skin on an Outside / Inside cut
+import { supportShapeOf } from '#core/supports.js'; // TASK 1122: a Roughing's supports (its Contour follows them)
 import { POCKET_CLEARING, clearingPattern, allowanceDefault, morphedBlocker, finishInLoop, autoRasterAngle, pocketRings } from '#core/pocket-clearing.js'; // TASK 745: the programmed pocket; TASK 853: autoRasterAngle
-import { CONTOUR_TYPE, memberOf, membersInFileOrder, planKeyOf, regionOf, setRegion, storeOps, insertOp, addRef, removeRef, deleteOp, setOpSettings, setOpsOn, setRefTabsAt, takeSeq, renameGeometry, regionKeys, listOrder, setOpsOrder, opById } from './operations-store.js'; // TASK S1: the operations + regions store
+import { CONTOUR_TYPE, memberOf, membersOf, membersInFileOrder, planKeyOf, regionOf, setRegion, storeOps, insertOp, addRef, removeRef, deleteOp, setOpSettings, setOpsOn, setRefTabsAt, setRefSupportEdits, takeSeq, renameGeometry, regionKeys, listOrder, setOpsOrder, opById } from './operations-store.js'; // TASK S1: the operations + regions store
 import { getSelections } from './selection-list.js'; // TASK 894: the parts' thickness (a Stock's 'model')
 import { boardThickness } from './stock.js'; // TASK 898: the board a part sits in (partTopDepth); stock.js imports this module too (functions only, read at call time)
 import { opKeyOf, newOpPlace, defaultOrderIds } from './operations.js'; // TASK S1: which operation a shape goes into (the operation key), where a new one goes
@@ -32,7 +33,7 @@ export const parseKey = (key) => { const i = key.indexOf(':'); return { kind: ke
 // takes) is rebuilt from its operation and its region: recordOf(op, ref) = { cutType: the operation's type, ...its settings, ...the region's slope / levels,
 // tabsAt (TASK 822): the ref's dragged tabs }, cutDepth 'model' -> the shape's imported depth. The per-shape names of today's Prepare (S1 behaves as before) stay:
 // a geometry key ('loop:<id>' ...) for its operation, `contour:<key>` for its part's Contour.
-const SHAPE_FIELDS = new Set(['cutType', 'slope', 'levels', 'tabsAt']);
+const SHAPE_FIELDS = new Set(['cutType', 'slope', 'levels', 'tabsAt', 'supportEdits']); // TASK 1122: + its Roughing's per-support edits (the membership's, as its tabs)
 /** The settings part of a record (everything but the cut type, the region data and the dragged tabs). */
 export const settingsPart = (rec) => Object.fromEntries(Object.entries(rec || {}).filter(([k]) => !SHAPE_FIELDS.has(k)));
 const sourceDepth = (key) => { const s = (regionOf(key) || {}).source; return s && s.cutDepth != null ? s.cutDepth : undefined; };
@@ -162,6 +163,7 @@ export function recordOf(op, ref = null) {
   if (r.cutterShape === 'vbit' && (r.tipWidth == null || r.tipWidth === '')) r.tipWidth = DEFAULT_VBIT_TIP_WIDTH_MM; // TASK 852d: read-time default for old documents without tipWidth
   if (ref && op.type !== CONTOUR_TYPE) { const reg = regionOf(ref.key); if (reg) { if (reg.slope) r.slope = reg.slope; if (reg.levels) r.levels = reg.levels; } }
   if (ref && Array.isArray(ref.tabsAt)) r.tabsAt = [...ref.tabsAt]; // TASK 822: the shape's dragged tabs (#core/hold-part tabsAtOf)
+  if (ref && ref.supportEdits && typeof ref.supportEdits === 'object') r.supportEdits = ref.supportEdits; // TASK 1122: its Roughing's per-support edits (never mutated: setRefSupportEdits replaces them)
   return r;
 }
 /** The record of a plan key (a geometry key: its operation's; `contour:<key>`: its Contour's), or null when it is in no operation. */
@@ -248,7 +250,28 @@ export function frameEntry(key, rec) {
   if (!isContourKey(key)) return { key, target: parseKey(key), rec: withPocketTool(withBoundaryTarget(rec && (rec.levels || rec.slope) ? placedRec(rec, key) : rec)) }; // TASK 898: a sculpted part's levels where it sits in the stock (TASK 1089: a sloped wall's rings too, and the level grid's origin)
   if (!rec) return null;
   const pk = partKeyOf(key), reg = regionOf(pk) || {};
-  return { key, target: parseKey(pk), rec: { ...rec, baseDepth: rec.cutDepth, ...placedPart(pk, reg.levels, reg.slope) } }; // TASK 898: placed (partTopDepth); TASK 1089: its slope too, and the level grid's origin
+  const from = reg.levels ? supportSourcesOf(pk) : [];
+  return { key, target: parseKey(pk), rec: { ...rec, baseDepth: rec.cutDepth, ...placedPart(pk, reg.levels, reg.slope), ...(from.length ? { supportsFrom: from } : {}) } }; // TASK 898: placed (partTopDepth); TASK 1089: its slope too, and the level grid's origin; TASK 1122: its part's Roughings' supports
+}
+// ── TASK 1122 (owner 2026-12-05: "column is a tab in roughing"): a part's CONTOUR follows the SUPPORTS of the part's ROUGHING automatically (no setting on the Contour): it is
+// handed `supportsFrom` = every Roughing of the part that has supports and a bit (an operation without one derives nothing: TASK 1111), ticked or not (the tick shows / writes an
+// operation; the job is still cut with its supports), in the list's order: what its supports are made of (the Roughing's own record, as its derivation takes it: its bit,
+// boundary, allowance, support spec and the part's own edits; no levels). #core stepped-cut supportedLevelsFor joins their "By hand" supports to the Contour's material
+// (several Roughings: every hand-cut support of them all); the Shaper-cut spots are carved like the rest. The Operations list order is the user's: a Contour put before its
+// Roughing still leaves the supports (it follows the Roughing's settings, wherever it is in the list). ──
+// what a support source keeps of the Roughing's record: what its supports' layout reads (#core stepped-cut roughingWorkArea: its boundary, bit and allowance; #core supports.js
+// supportsOf: its support spec and the part's edits), so a Roughing setting that moves no support (its step, its layout ...) leaves the Contour's paths up to date
+const SUPPORT_SOURCE_KEEP = ['boundary', 'boundaryShape', 'boundaryTarget', 'boundaryTool', 'boundaryOffset', 'toolDia', 'finishAllowance', 'supports', 'columnDia', 'ribWidth', 'supportSpacingX', 'supportSpacingY', 'supportDir', 'supportX', 'supportY', 'supportBy', 'supportEdits'];
+function supportSourcesOf(partKey) {
+  const out = [];
+  for (const { op, ref } of membersOf(partKey)) {
+    if (op.type !== 'roughing' || !supportShapeOf(op.settings)) continue;
+    const rec = recordOf(op, ref);
+    if (missingBit(rec)) continue;
+    const eff = withPocketTool(withBoundaryTarget(rec));
+    out.push({ ...Object.fromEntries(SUPPORT_SOURCE_KEEP.filter((k) => eff[k] !== undefined).map((k) => [k, eff[k]])), levelsOp: 'roughing' });
+  }
+  return out;
 }
 /** TASK 810: a Roughing record whose boundary (#core boundaryOf) is the Stock or a picked Shape, with that shape's target `boundaryTarget` ({ kind, id }: the Stock
  *  of the plan, stockKeyOf; the picked `boundaryShape` key); without one (no Stock, nothing picked) the record as stored: the derivation then refuses with its reason.
@@ -362,6 +385,7 @@ function fileShapeOnly(planKey, rec, state, join) {
   if (!rec || !rec.cutType) { if (cur) leaveOp(cur.op, cur.ref); return null; }
   const settings = settingsPart(rec);
   const tabsAt = !contour && Array.isArray(rec.tabsAt) ? rec.tabsAt : undefined; // TASK 822: the shape's dragged tabs stay with it
+  const supportEdits = !contour && rec.supportEdits && typeof rec.supportEdits === 'object' ? rec.supportEdits : undefined; // TASK 1122: and its per-support edits
   const newKey = memberKey(planKey, rec);
   let seq;
   if (cur) {
@@ -370,13 +394,14 @@ function fileShapeOnly(planKey, rec, state, join) {
     if (cur.op.type === rec.cutType && opKeyNow === newKey) {
       setOpSettings(cur.op, cur.op.settings.cutDepth === 'model' && settings.cutDepth === recordOf(cur.op, cur.ref).cutDepth ? { ...settings, cutDepth: 'model' } : settings);
       setRefTabsAt(cur.ref, tabsAt);
+      if (supportEdits !== cur.ref.supportEdits) setRefSupportEdits(cur.ref, supportEdits);
       normalizeDepth(cur.op);
       return getPlanRecord(planKey);
     }
     seq = cur.ref.seq;
     leaveOp(cur.op, cur.ref);
   } else seq = takeSeq();
-  const ref = { key, seq, ...(tabsAt !== undefined ? { tabsAt: [...tabsAt] } : {}) };
+  const ref = { key, seq, ...(tabsAt !== undefined ? { tabsAt: [...tabsAt] } : {}), ...(supportEdits !== undefined ? { supportEdits } : {}) };
   const target = join && storeOps().find((op) => op.type === rec.cutType && op.geometry.length && !op.geometry.some((r) => r.key === key) && memberKey(planKeyOf(op, op.geometry[0]), recordOf(op, op.geometry[0])) === newKey);
   if (target) { addRef(target, ref); normalizeDepth(target); }
   else { const draft = { type: rec.cutType, settings, geometry: [ref] }; normalizeDepth(placeNew(state, draft)); }
@@ -487,6 +512,13 @@ export function setShapeTabsAt(op, key, tabsAt, state = null) {
   if (ref) setRefTabsAt(ref, tabsAt);
   settleOrder(state);
 }
+/** TASK 1122: the per-support edits of ONE membership of a Roughing (its supports on the canvas: moved, resized, removed, by hand / with the Shaper; #core/supports.js),
+ *  undefined = none (Reset). */
+export function setShapeSupportEdits(op, key, edits, state = null) {
+  const ref = op.geometry.find((r) => r.key === key);
+  if (ref) setRefSupportEdits(ref, edits && Object.keys(edits).length ? edits : undefined);
+  settleOrder(state);
+}
 /** TASK S2: put the shape `key` into the operation (a new membership: the next file place); false when it is already in it. */
 export function addShapeToOp(op, key, state = null) {
   if (op.geometry.some((r) => r.key === key)) return false;
@@ -506,7 +538,7 @@ export function removeShapeFromOp(op, key, state = null) {
  *  tick and shapes (each a new membership: the next file place, its dragged tabs kept), placed right after the original while the list order is the
  *  user's ('stored'), else by the default rule. Returns the copy. */
 export function duplicateOperation(op, state = null) {
-  const draft = { type: op.type, settings: { ...op.settings }, geometry: op.geometry.map((r) => ({ key: r.key, seq: takeSeq(), ...(Array.isArray(r.tabsAt) ? { tabsAt: [...r.tabsAt] } : {}) })) };
+  const draft = { type: op.type, settings: { ...op.settings }, geometry: op.geometry.map((r) => ({ key: r.key, seq: takeSeq(), ...(Array.isArray(r.tabsAt) ? { tabsAt: [...r.tabsAt] } : {}), ...(r.supportEdits ? { supportEdits: r.supportEdits } : {}) })) }; // TASK 1122: + its per-support edits
   const at = listOrder() === 'stored' ? storeOps().indexOf(op) + 1 : newOpPlace(state, draft).index; // (the default order: settleOrder below, or when the ranks are generated)
   const copy = insertOp(at, draft);
   if (op.on === false) setOpsOn([copy.id], false);
@@ -576,6 +608,26 @@ const HOLD_REFUSED = {
   outline: 'the outline could not be read',
   strip: 'the outline is too tight for the gap strips here (or the offset is wider than the strip allows)',
 };
+/** TASK 1122: the SUPPORTS of a Roughing membership (#core stepped-cut supportLayoutFor on its part's outline, the derivation's own reading): { layout, W }, or null (no
+ *  entry: an operation without a bit; not a Roughing of a part with levels; Supports Off; no work area). What Prepare draws and the card's note counts. */
+export function supportsOfMember(planKey, storedRec, state, loops, loopPolys, owned) {
+  const e = resolveEntry(planKey, storedRec);
+  if (!e) return null;
+  const rec = effectiveCutRecord(e.rec);
+  if (rec.levelsOp !== 'roughing' || !hasLevels(rec) || !supportShapeOf(rec)) return null;
+  const plain = deriveProfileCuts(e.target, { ...rec, cutType: 'pocket' }, state, loops, loopPolys, owned).find((c) => c.isCompound);
+  return plain ? supportLayoutFor(rec, plain.outerPoly, state, loops, loopPolys) : null;
+}
+/** TASK 1122: what the card's note says of a Roughing's supports (supportsOfMember's result): how many stand, how many the Roughing cuts last, and the edits that make no
+ *  support now (off the work area: kept, a grid set back brings them back). */
+export function supportsNoteItems(sup) {
+  if (!sup) return [];
+  const { items, unused } = sup.layout, n = items.length, shaper = items.filter((s) => s.by === 'shaper').length;
+  const kind = items.length && items[0].kind === 'rib' ? 'rib' : 'column';
+  const out = [{ text: n ? `Supports: ${n} ${kind}${n === 1 ? '' : 's'}${shaper ? `, ${shaper === n ? 'all' : shaper} cut last by this Roughing` : ', cut off by hand afterwards'}` : 'Supports: none in the work area' }];
+  if (unused.length) out.push({ text: `${unused.length} support edit${unused.length === 1 ? ' is' : 's are'} off the work area (kept)` });
+  return out;
+}
 /**
  * holdNoteItems(storedRec, hold) — TASK 742: the card note of a held record (doc unit), from its holdSummary: "Outside: 4 tabs, 10 mm wide, 2 mm thick:
  * 1 pass at 16 mm + 4 gaps at 18 mm", then "Gaps: cut the side against the part; the return leg is optional"; an onion skin "Outside: onion skin 2 mm:

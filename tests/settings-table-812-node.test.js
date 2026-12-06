@@ -21,6 +21,7 @@ const axes = {
   boundary: [undefined, 'box', 'shape'], boundaryShape: [undefined, 'loop:x'], boundaryTool: [undefined, 'inside'], boundaryOffset: [undefined, 2],
   topDepth: [undefined, 1], bottomDepth: [undefined, 5], floorAllowance: [undefined, 0.3], walls: [undefined, 'all', 'sloped'], baseType: [undefined, 'exterior'],
   splitFiles: [undefined, 'off', 'depth', 'levels'], splitDepth: [undefined, 5], splitLevels: [undefined, 12], // TASK 888: a Roughing's / Contour's Split into files
+  supports: [undefined, 'off', 'columns', 'lines'], columnDia: [undefined, 8], supportDir: [undefined, 'x'], supportBy: [undefined, 'shaper'], supportFile: [undefined, true], // TASK 1122: a Roughing's Supports
 };
 let seed = 812;
 const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;

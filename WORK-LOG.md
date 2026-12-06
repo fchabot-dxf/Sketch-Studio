@@ -19827,3 +19827,53 @@ Three follow-ups from 1107/1111/1112. (1) ONE tab-bar arrow-key handler: new app
   shared-header, save-button-layout-768, export-header-880, unit-toggle-1120-desktop, files-1027-phone-f03, account-avatar-776, doc-unit-1120 phone x2).
 - **Evidence** (.evidence/1120/): toggle-phone-sketchstudio-mm.png (a795f49e4b88ef6ea5feb40fed71c124) / -in.png (fa8cdedf1c1bfbaebd85d4c3e23390fb),
   toggle-phone-shaper-mm.png (746e0089017086f6cf98037fb4575c96) / -in.png (f4f55b16b59faf525e7d63566ac664b2).
+
+## TURN 1123 — the coin's 3D carving quality: INVESTIGATION (no app code changed)
+Owner's coin (Silver Denarius.stl, 300,000 triangles), set up as task 1121: Units mm, Width 3 in linked (76.2 x 72.446 x 8.996 mm), design in inches, opened
+part (board = its height), flush; Roughing 1/4 in end mill, Contour 1/8 in ball nose, Contour 1/16 in 5.4 deg tapered ball nose. Measured in the node page kit
+(the app's own modules: same 7 / 46 / 66 paths and the same 256 x 256 Review grid, 0.397 x 0.382 mm, as the live page) and in the real page for screenshots.
+One-off scripts and evidence untracked in .evidence/1123/.
+- **A. The "holes" are not holes.** Nothing is cut through over the coin (Review grid points over the coin: 28,229; reaching the board's bottom: 0) and the
+  settled mesh has no gap (0 of 1,711,344 pixels at 0.05 mm without an up-facing face). The light patches are the opposite: the board's TOP LEFT UNCUT, as
+  towers up to 3.9 mm above the mesh surface (e.g. x 4.96, y -30.29: mesh depth 3.903 mm, carved 0). 10.3 % of the coin's Review points are uncut. The
+  grid seen through is only outside the coin (the Roughing's band cut to 8.996 mm = the board). The mesh is sound: 29 empty nodes inside its silhouette.
+  Cause (not a code fault, a setting): the Roughing's step is 6.35 mm (the 1/4 in bit's diameter, tool-table.js:240 bitStepDepth via :246 bitPickFields),
+  deeper than the whole relief (the face spans 0-4.6 mm), so its levels are 6.35 and 8.996 mm and it removes NOTHING from the face; the Contour runs one
+  line along each level loop and clears nothing between them, and drops holes too small for the bit (stepped-cut.js:1085 roomlessOf): every depression
+  wider than its passes reach, or narrower than the bit, keeps the board's top.
+- **B. Preview vs paths: the paths.** The same plans carved at 0.05 mm leave the same material as the Review's 0.4 mm grid (mean left 0.315 vs 0.315 mm,
+  uncut 10.2 vs 10.3 %). The Review's own error (its grid joined by straight edges vs the exact carve): p50 0.014, p90 0.058, p99 0.536, max 4.45 mm (walls
+  and edges); it makes the lettering look blocky (heightmap-carve.js:50 CARVE_GRID maxCells 256: its declared 0.2 mm cell is never reached past 51 mm).
+- **C. Steps.** Contour defaults: stepDepth 0.25 mm (cut-plan.js CONTOUR_DEFAULTS = stepped-cut.js:532 LEVELS.contourStepMm). The coin's slopes: 31 % of
+  its area under 5 deg, 24 % 5-10 deg. Ridge at step 0.25 mm (plane, normal to it): 1/8 ball 0.907 / 0.173 / 0.043 / 0.020 mm at 5 / 10 / 20 / 30 deg;
+  1/16 tapered tip: tread (passes do not meet) / 0.459 / 0.089 / 0.040; the passes stop meeting below 4.5 deg (1/8) and 9.1 deg (1/16) (c-ridge.txt, with
+  the step for a 0.05 / 0.1 / 0.2 mm ridge). A Contour step finer than 0.25 mm makes NOTHING new: the levels are sliced every 0.25 mm (stl-slice.js:37
+  STL_SLICE.stepMm) and a pass between two levels reads the deeper one (stepped-cut.js:1028 sectionAt): Contour 0.1 mm -> 47 / 65 paths, 32 levels each,
+  material left no better (mean 0.345 mm). Measured (0.05 mm carve vs mesh; paths; Contour generate ms in node):
+  today 119 paths, uncut 10.2 %, mean 0.315, p90 0.665, p99 2.216, >0.5 mm 13.4 % | Roughing 1 mm: 140, 6.5 %, 0.239, 0.439, 0.952, 7.8 % |
+  Roughing 0.5 mm: 165, 2.8 %, 0.206, 0.378, 0.624, 1.7 % | Roughing 0.25 mm: 224, 1.3 %, 0.181, 0.296, 0.456, 0.4 % |
+  levels 0.1 + Contour 0.1 + Roughing 0.5 (one-off slicer copy): 337, 1.4 %, 0.110, 0.193, 0.423, 0.1 % (11.2 / 24.6 s) |
+  levels 0.05 + Contour 0.05 + Roughing 0.5: 626, 0.7 %, 0.072, 0.145, 0.364, 0.1 % (62.8 / 132.2 s) | Contour 0.5: 63 paths, uncut 25.1 %, mean 0.598.
+- **D. Detail: the bits are not the limit.** The best surface each bit could leave (the mesh opened by the bit's own profile): coin area more than 0.1 mm
+  short of the mesh: 1/8 ball 3.1 %, 1/16 tapered 0.6 %, 0.5 mm 5.8 deg tapered 0.1 % (d-letters-best-per-bit.png: the lettering is legible with each).
+  The coin's detail is about +-0.3 mm (surface minus its 2 mm mean: p5 -0.297, p95 +0.229 mm) on a face whose mean depth runs 0.2-4.6 mm: a 0.25 mm level
+  spacing is the size of a letter's height, so the levels hardly see the lettering. The Contour order does not change the wood (every carve is a minimum);
+  the Roughing's allowance is 0 here and the Roughing does not reach the face at all.
+- **E. Other.** The Review's contour centre paths are within LEVELS.drawTolMm 0.1 mm of the Origin's offset (stepped-cut.js:1265 contourCentres): 88 hairline
+  overcut points of 1.7 M (0.05 mm carve), all at steep walls (worst x 76.05, y -31.25 at the coin's edge, 0.1 mm inside its outline, the 1/8 ball's deep
+  passes); the export is not affected (it writes the lines, the Origin offsets them). Level snapping (zSnapMm 0.01), simplifyMm 0.05 and the 0.1 mm grid are
+  below everything above.
+- **Proposed fixes (ranked)**: 1 a Roughing on a relief starts with a step from the relief, not the bit's diameter (or says plainly when its step is deeper
+  than the relief: "removes nothing from the part's face"): the towers go (uncut 10.2 -> 2.8 %, >0.5 mm left 13.4 -> 1.7 % at 0.5 mm; +46 paths);
+  tool-table.js bitPickFields / cut-plan.js startRecord, param-hints. 2 the slicer's level spacing follows the finest Contour step (or a finer declared
+  spacing): today a finer Contour step does nothing; at 0.1 mm mean left 0.206 -> 0.110 mm, paths 165 -> 337, Contour generation ~5x; stl-slice.js
+  STL_SLICE.stepMm / sliceStl, stl-import.js (re-slice), cut-plan.js. 3 the Review's grid finer (CARVE_GRID maxCells 256 -> 512: 0.2 mm on this part; 4x
+  points): the look only (display error p99 0.54 mm); heightmap-carve.js, relief-model.js. 4 the ridge-height Contour step (ideas list): helps 10 deg and
+  steeper only; under ~5-9 deg no Contour step closes the treads (only finer Roughing levels do). 5 the Review's 0.1 mm centre-path tolerance at steep walls:
+  hairline nicks in the Review only, low priority.
+- **Evidence** (.evidence/1123/): live-sbs-coin.png (8d6afe3f4534d195594d48a768e0293e), live-sbs-letters.png (54857d54bec3def9f0864d23d2053758),
+  live-sbs-angled-crop.png (8c916ef5a9c197a845a69842aab6d88b): today vs Roughing step 0.5 mm, from live-today-top.png (2b3b8c63684bbb8adb0832511498a0fa) /
+  live-rough0.5-top.png (31401efe5a3d3a1e67f690651cdff99f), live-today-angled.png (9681bcdeeb3db30957cd71f439832b3d) / live-rough0.5-angled.png
+  (198c5f1cbb5f2161da864aff33dda06c); compare-letters.png (b828e0577c224ca1682f57790d7bbcd1: mesh | Review grid | 0.05 mm carve today | Roughing 0.5 |
+  levels 0.1 + Contour 0.1 + Roughing 0.5); d-letters-best-per-bit.png (9e929b6163e3681ce53a1449d397f63b); a-left.png (00fcdb76aec4727f574de4c6591c4a0e);
+  variants-table.txt, m-*.json, a-*.json, d-reach.json, c-ridge.txt, e-edge.txt.

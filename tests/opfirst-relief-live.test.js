@@ -59,7 +59,7 @@ const measureNow = async () => {
   // onPathsChange), not after 300 ms: on a loaded PC the worker was still deriving and the rows were not the baseline's
   await evalJs(`import('/apps/shaper/src/op-paths.js').then(async (m) => { do { await m.idle(); await new Promise((r) => setTimeout(r, 0)); } while (m.generatingCount() > 0); return true; })`);
   const items = await evalJs(`[...document.querySelector('#prepare-ops .ops-body').children].map((el) => el.classList.contains('ops-tool') ? { heading: el.textContent }
-    : el.classList.contains('ops-row') ? { text: el.querySelector('.ops-name').textContent, sub: el.querySelector('.ops-sub').textContent, picked: el.classList.contains('is-picked') } : { empty: el.textContent })`);
+    : el.classList.contains('ops-row') ? { text: el.querySelector('.ops-name').textContent, sub: el.querySelector('.ops-sub').textContent, picked: el.classList.contains('is-selected') } : { empty: el.textContent })`);
   const svg = await evalJs(`Promise.all([import('/apps/shaper/src/export-payload.js'), import('/apps/shaper/src/cut-plan.js')]).then(([E, C]) => E.shaperSvgOf(window.__designController.state, C.planEntries()))`);
   const relief = await evalJs(`import('/apps/shaper/src/cut-plan.js').then((C) => JSON.parse(JSON.stringify(C.planReliefItems(window.__designController.state).map((i) => ({ cutType: i.cutType, cutDepth: i.cutDepth, footprints: i.footprints, shape: i.shape })))))`);
   return { items, eNoId: md5(items), a: md5(svg), dContent: md5(canonical(relief)) };

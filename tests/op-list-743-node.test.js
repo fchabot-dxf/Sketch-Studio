@@ -222,7 +222,7 @@ V2_PLAN.clear(); V2_PLAN.setOrder([]);
       const rowOf = (re) => [...app.document.querySelectorAll('#prepare-ops .ops-row')].find((r) => re.test(r.querySelector('.ops-name').textContent));
       app.press(rowOf(/^Inside/).querySelector('.ops-pick'));
       eq([...app.prepare.view().selection.keys()].sort(), [K.ha, K.hb].sort(), 'a tap selects the operation\'s regions');
-      ok(rowOf(/^Inside/).classList.contains('is-picked'), 'its row is marked');
+      ok(rowOf(/^Inside/).classList.contains('is-selected'), 'its row is the selected one');
       eq(app.document.querySelector('#prepare-panel .cut-card').hidden, true, 'TASK S2 / S3: a tap only selects: no card (the Edit button of the row opens the operation)');
       rowMenuAction(app, rowOf(/^Inside/).dataset.id, 'ops-edit');
       eq(cardTypeOf(app.document), 'Inside', 'its Edit opens the operation: its card');

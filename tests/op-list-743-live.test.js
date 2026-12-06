@@ -182,7 +182,7 @@ try {
     // a tap on "Pocket · 1/4 in (2 regions)" selects both pockets on the canvas
     await clickEl(await rowSel(4, '.ops-pick'));
     const picked = await evalJs(`(() => { const v = window.__prepareView; return { sel: [...v.selection.keys()].sort(), drawn: document.querySelectorAll('#prepare-select-group path').length,
-      card: ${CARD_TYPE_JS}, acts: [...document.querySelectorAll('#prepare-ops .ops-row')].map((r) => [...r.querySelectorAll('.ops-act')].map((b) => { const q = b.getBoundingClientRect(); return [b.classList.contains('ops-edit') ? 'edit' : b.classList.contains('ops-dup') ? 'dup' : 'del', Math.round(q.width), Math.round(q.height)]; })), marked: [...document.querySelectorAll('#prepare-ops .ops-row')].map((r) => r.classList.contains('is-picked')) }; })()`);
+      card: ${CARD_TYPE_JS}, acts: [...document.querySelectorAll('#prepare-ops .ops-row')].map((r) => [...r.querySelectorAll('.ops-act')].map((b) => { const q = b.getBoundingClientRect(); return [b.classList.contains('ops-edit') ? 'edit' : b.classList.contains('ops-dup') ? 'dup' : 'del', Math.round(q.width), Math.round(q.height)]; })), marked: [...document.querySelectorAll('#prepare-ops .ops-row')].map((r) => r.classList.contains('is-selected')) }; })()`);
     console.log(label + ' picked: ' + JSON.stringify(picked));
     assert.deepStrictEqual(picked.sel, [keys[2], keys[5]].sort(), label + ': the tap selected the two 1/4 in deep pockets');
     assert.strictEqual(picked.drawn, 2, label + ': both are drawn selected on the canvas');

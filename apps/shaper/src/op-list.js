@@ -13,8 +13,8 @@
 //    release never also fires the row's tap (the click that follows is swallowed).
 //  * Keyboard: the grip is focusable; ArrowUp / ArrowDown on it move the row (the grip keeps the focus).
 // TASK S2 (owner turns 2716-2719): a tap on a row SELECTS it (onPick: the stage selects its shapes; nothing opens); a double-click on a row opens it (onEdit). The
-// rows of the operations the selected shapes are in are highlighted (isPicked: the selected row style); reveal() scrolls the first of them into view while the list
-// is open (never opening anything). A row's text is one line each (its full words are its tooltip).
+// TASK 1132 (owner 2026-12-06): ONE lit state: the row the user tapped (isSelected: the selected look, its green border + fill); a shape tapped on the canvas lights NO row
+// (S2's isPicked highlight and its reveal() scroll are retired). A row's text is one line each (its full words are its tooltip).
 // TASK 1106 (owner 2026-12-03: "Make a right click menu for delete duplicate and edit"): a row's actions are its MENU, the ONE shared context menu
 // (#ui/context-menu.js showContextMenu): a right click on the row, a touch held still (above), or the Menu key / Shift+F10 on a focused row (its grip or its
 // text). ROW_MENU: Edit (onEdit: opens the operation), Duplicate (onDuplicate: its copy, opened), Delete (onDelete: the stage deletes it, ONE undo step; its shapes
@@ -53,11 +53,10 @@ const ACTIONS = [
 ];
 
 /**
- * createOpList(hostEl, { getOps, onMove, onPick, isPicked, isSelected, isOpen, isGenerating, isBitChanged, onEdit, onDuplicate, onDelete, onTick, onSelectInFusion, showSelectInFusion }) -> { refresh(), reveal(), inspect(), inspectActions(), inspectTicks(), setOpen(open), open }
+ * createOpList(hostEl, { getOps, onMove, onPick, isSelected, isOpen, isGenerating, isBitChanged, onEdit, onDuplicate, onDelete, onTick, onSelectInFusion, showSelectInFusion }) -> { refresh(), reveal(), inspect(), inspectActions(), inspectTicks(), setOpen(open), open }
  *   getOps()       the operations, in order (operations.js describeOperations)
  *   onMove(keys)   a reorder: the operation keys in their new order
  *   onPick(op)     a tap on an operation (TASK S2: it selects it)
- *   isPicked(op)   TASK S2: whether one of its shapes is selected (the row is highlighted)
  *   isSelected(op) TASK S2: whether it is the selected row (TASK 806: in Fusion its Select in Fusion button shows)
  *   isOpen(op)     TASK S2: whether it is the operation open in the card
  *   isGenerating(op) TASK 817: whether its paths are being generated (its row spins: a ring over its number, in the number's own box, so nothing moves)
@@ -66,8 +65,8 @@ const ACTIONS = [
  *   onEdit(op) / onDuplicate(op) / onDelete(op)   TASK 1106: a row's menu (TASK S2's Edit, Duplicate; TASK 745's delete)
  *   onTick(ids, on) TASK 798: a row's or a heading's checkbox (the operation ids, ticked or not)
  */
-export function createOpList(hostEl, { getOps, onMove, onPick, isPicked = () => false, isSelected = () => false, isOpen = () => false, isGenerating = () => false, isBitChanged = () => false, onEdit = () => {}, onDuplicate = () => {}, onDelete = () => {}, onTick = () => {}, onSelectInFusion = null, showSelectInFusion = (op) => op.tickable !== false }) {
-  if (!hostEl) return { refresh() {}, reveal() {}, inspect: () => null, inspectActions: () => null, inspectTicks: () => null };
+export function createOpList(hostEl, { getOps, onMove, onPick, isSelected = () => false, isOpen = () => false, isGenerating = () => false, isBitChanged = () => false, onEdit = () => {}, onDuplicate = () => {}, onDelete = () => {}, onTick = () => {}, onSelectInFusion = null, showSelectInFusion = (op) => op.tickable !== false }) {
+  if (!hostEl) return { refresh() {}, inspect: () => null, inspectActions: () => null, inspectTicks: () => null };
   const calls = { onEdit, onDuplicate, onDelete, onSelectInFusion };
   const doc = hostEl.ownerDocument;
   const win = doc.defaultView;
@@ -213,7 +212,7 @@ export function createOpList(hostEl, { getOps, onMove, onPick, isPicked = () => 
       // TASK 898 (owner turns 3710-3712): its NUMBER is the operation's own (operations.js listNumbers: the one numbering, the file names' too); an unnumbered row
       // (the Stock: null) shows no number and is named by its text
       const n = op.number, what = n != null ? `operation ${n}` : op.rowText;
-      if (isPicked(op)) row.classList.add('is-picked');
+      if (isSelected(op)) row.classList.add('is-selected'); // TASK 1132: the tapped row: the ONE lit row (a canvas selection lights none)
       if (isOpen(op)) row.classList.add('is-open'); // TASK S2: the operation open in the card
       if (op.on === false) row.classList.add('is-off'); // TASK 798: unticked (dimmed: left out of the views and the file)
       const grip = doc.createElement('span'); grip.className = 'ops-grip'; grip.tabIndex = 0; grip.setAttribute('role', 'button');
@@ -279,19 +278,11 @@ export function createOpList(hostEl, { getOps, onMove, onPick, isPicked = () => 
     body.replaceChildren(...out);
   }
 
-  /** TASK S2 (owner turn 2718): the first highlighted row in view, while the list is open (a folded list, e.g. the phone's closed sheet: nothing). */
-  function reveal() {
-    if (!fold.open) return;
-    const row = body.querySelector('.ops-row.is-picked');
-    if (!row) return;
-    const r = row.getBoundingClientRect(), b = body.getBoundingClientRect();
-    if (r.top < b.top || r.bottom > b.bottom) row.scrollIntoView({ block: 'nearest' });
-  }
-  /** What the list shows: { open, items: [{ heading } | { id, text, sub, picked } | { empty }] } (tests). */
+  /** What the list shows: { open, items: [{ heading } | { id, text, sub, selected } | { empty }] } (tests). */
   const inspect = () => ({
     open: fold.open,
     items: [...body.children].map((el) => (el.classList.contains('ops-tool') ? { heading: el.textContent }
-      : el.classList.contains('ops-row') ? { id: el.dataset.id, text: el.querySelector('.ops-name').textContent, sub: el.querySelector('.ops-sub').textContent, picked: el.classList.contains('is-picked'), ...(el.classList.contains('is-out-of-date') ? { outOfDate: true } : {}), ...(el.classList.contains('is-bit-changed') ? { bitChanged: true } : {}), ...(el.classList.contains('is-bit-missing') ? { missingBit: true } : {}) } : { empty: el.textContent })),
+      : el.classList.contains('ops-row') ? { id: el.dataset.id, text: el.querySelector('.ops-name').textContent, sub: el.querySelector('.ops-sub').textContent, selected: el.classList.contains('is-selected'), ...(el.classList.contains('is-out-of-date') ? { outOfDate: true } : {}), ...(el.classList.contains('is-bit-changed') ? { bitChanged: true } : {}), ...(el.classList.contains('is-bit-missing') ? { missingBit: true } : {}) } : { empty: el.textContent })),
   });
   /** TASK S2: each row's inline actions (TASK 1106: only Fusion's Select in Fusion is left, on the selected row): [{ id, actions: ['ops-fusion-sel'] }] (tests). */
   const inspectActions = () => [...body.querySelectorAll('.ops-row')].map((el) => ({ id: el.dataset.id, actions: [...el.querySelectorAll('.ops-act')].map((b) => b.classList[1]) }));
@@ -300,5 +291,5 @@ export function createOpList(hostEl, { getOps, onMove, onPick, isPicked = () => 
     rows: [...body.querySelectorAll('.ops-row')].map((el) => { const b = el.querySelector('.ops-tick input'); return { id: el.dataset.id, on: b.checked, disabled: b.disabled, off: el.classList.contains('is-off') }; }),
     groups: [...body.querySelectorAll('.ops-tool')].map((el) => { const b = el.querySelector('.ops-tick input'); return { heading: el.textContent, state: b.indeterminate ? 'some' : b.checked ? 'all' : 'none', disabled: b.disabled }; }),
   });
-  return { refresh, reveal, inspect, inspectActions, inspectTicks, setOpen, get open() { return fold.open; } }; // open: TASK 1106, the fold (prepare-stage.js keeps it while an operation hides the list)
+  return { refresh, inspect, inspectActions, inspectTicks, setOpen, get open() { return fold.open; } }; // open: TASK 1106, the fold (prepare-stage.js keeps it while an operation hides the list)
 }

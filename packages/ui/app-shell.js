@@ -40,7 +40,6 @@ export function mountAppShell({
     if (header) header.setActiveTab(id);
     if (sidebar) sidebar.setActiveStage(id);
     markStage(id);
-    syncThemeColor();
   };
 
   const selectStage = (id) => {

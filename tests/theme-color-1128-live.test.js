@@ -31,7 +31,9 @@ const STAGES = { sketchstudio: ['design', 'drawing'], shaper: ['design', 'prepar
 await (async () => {
   const cdp = await launchBrowser({ tag: '1128', width: 1280, height: 800, server: false });
   if (!cdp) { console.log('skipped: no headless Edge/Chrome binary installed'); return; }
-  const { send, evalJs, waitFor, navigate } = cdp;
+  const { send, evalJs, waitFor, navigate, ws } = cdp;
+  const problems = []; // a page exception (a stage switch that throws still changes the tag): none allowed
+  ws.addEventListener('message', (e) => { const m = JSON.parse(e.data); if (m.method === 'Runtime.exceptionThrown') problems.push(JSON.stringify(m.params.exceptionDetails).slice(0, 300)); });
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'theme-1128-'));
   const servers = [];
   fs.mkdirSync(EVID, { recursive: true });
@@ -100,7 +102,8 @@ await (async () => {
           await evalJs(`document.querySelector('.sk-header-tab[data-tab="${st}"]').click()`); await sleep(400);
           const [t, bg] = [await tag(), await topBg()];
           assert.strictEqual(t, bg, `${app.id} @${w} ${st}: theme-color ${t} = the top strip's computed background ${bg}`);
-          if (w < 640) assert.strictEqual(t, strip, `${app.id} @${w} ${st}: on a phone the top strip is the one chrome-colour.cjs resolves`);
+          const headerShown = await evalJs(`getComputedStyle(document.querySelector('header.sk-header')).display !== 'none'`); // Sketch's Drawing view shows the header on a phone
+          if (w < 640 && !headerShown) assert.strictEqual(t, strip, `${app.id} @${w} ${st}: on a phone the top strip is the one chrome-colour.cjs resolves`);
           lines.push(`top ${app.id} @${w} ${st}: tag ${t} strip ${bg}`);
         }
       }
@@ -108,13 +111,14 @@ await (async () => {
       await metrics(1280); await touch(1280);
       await navigate(base, 20000);
       await waitFor(`!document.getElementById('${SEO_INTRO_ID}') && !!document.querySelector('.sk-doctabs')`, `${app.id}: the app has run`);
-      await sleep(400);
+      await evalJs(`document.querySelector('.sk-header-tab[data-tab="${STAGES[app.id][0]}"]').click()`); await sleep(500); // the first stage (the page reopens in the stage it was left in)
       const desk = await tag();
       await metrics(390); await touch(390);
       await waitFor(`document.querySelector('meta[name="theme-color"]').content === '${strip}'`, `${app.id}: the tag follows the header hiding`, 5000);
       assert.strictEqual(await tag(), await topBg(), `${app.id}: after the resize the tag = the strip now on top`);
       lines.push(`resize ${app.id}: desktop ${desk} -> phone ${await tag()}`);
     }
+    assert.deepStrictEqual(problems, [], 'no page exception');
     fs.writeFileSync(path.join(EVID, 'theme-color-measured.txt'), lines.join('\n') + '\n');
     console.log(lines.join('\n'));
     console.log('LIVE-OK theme-color-1128: the tag = the top strip in every host / stage, phone + desktop; Chrome finds each built site installable; the splash is centred, nothing overflows');

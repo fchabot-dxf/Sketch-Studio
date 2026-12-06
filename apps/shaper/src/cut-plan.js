@@ -608,13 +608,6 @@ const HOLD_REFUSED = {
   outline: 'the outline could not be read',
   strip: 'the outline is too tight for the gap strips here (or the offset is wider than the strip allows)',
 };
-/**
- * holdNoteItems(storedRec, hold) — TASK 742: the card note of a held record (doc unit), from its holdSummary: "Outside: 4 tabs, 10 mm wide, 2 mm thick:
- * 1 pass at 16 mm + 4 gaps at 18 mm", then "Gaps: cut the side against the part; the return leg is optional"; an onion skin "Outside: onion skin 2 mm:
- * 1 pass at 16 mm"; fewer tabs than asked: "only 2 of 4 tabs fit" (warning colour); a refused hold says why (warning colour; the cut is made without it). TASK 822:
- * tabs kept off the stretches where a gap strip does not fit (hold.narrow) say so (warning colour): "only 4 of 5 tabs fit: part of the outline is too narrow for
- * a gap strip", or with every tab placed "placed where a gap strip fits: part of the outline is too narrow for one".
- */
 /** TASK 1122: the SUPPORTS of a Roughing membership (#core stepped-cut supportLayoutFor on its part's outline, the derivation's own reading): { layout, W }, or null (no
  *  entry: an operation without a bit; not a Roughing of a part with levels; Supports Off; no work area). What Prepare draws and the card's note counts. */
 export function supportsOfMember(planKey, storedRec, state, loops, loopPolys, owned) {
@@ -635,6 +628,13 @@ export function supportsNoteItems(sup) {
   if (unused.length) out.push({ text: `${unused.length} support edit${unused.length === 1 ? ' is' : 's are'} off the work area (kept)` });
   return out;
 }
+/**
+ * holdNoteItems(storedRec, hold) — TASK 742: the card note of a held record (doc unit), from its holdSummary: "Outside: 4 tabs, 10 mm wide, 2 mm thick:
+ * 1 pass at 16 mm + 4 gaps at 18 mm", then "Gaps: cut the side against the part; the return leg is optional"; an onion skin "Outside: onion skin 2 mm:
+ * 1 pass at 16 mm"; fewer tabs than asked: "only 2 of 4 tabs fit" (warning colour); a refused hold says why (warning colour; the cut is made without it). TASK 822:
+ * tabs kept off the stretches where a gap strip does not fit (hold.narrow) say so (warning colour): "only 4 of 5 tabs fit: part of the outline is too narrow for
+ * a gap strip", or with every tab placed "placed where a gap strip fits: part of the outline is too narrow for one".
+ */
 export function holdNoteItems(storedRec, hold) {
   if (!hold || !storedRec) return [];
   // each length's text is lengthText's (the one decider, TASK 728: an inch fraction in Fractional); the unit is written after it. TASK 757: at the card's precision

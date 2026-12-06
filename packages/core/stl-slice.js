@@ -231,14 +231,27 @@ export function orientMesh(tris, { up = STL_DEFAULTS.up, unit = STL_DEFAULTS.uni
   return { P, zTop: maxZ - minZ, zBot: 0, sizeMm: { x: maxX - minX, y: maxY - minY, z: maxZ - minZ } };
 }
 /**
+ * TASK 1126: the part's size (mm) on its turned axes at scale 1 ({ x, y, z }: its turned bounds' extent; read in `unit`, turned by `rotation` / `up`). One pass over
+ * the mesh, made once per mesh, turn and unit (kept with the mesh): a size at any scale is this times the scale (scaleForSize; the Mesh card's pending sizes,
+ * stl-import.js), so a stepper's step reads no triangle.
+ */
+const SIZES = new WeakMap(); // the mesh -> Map(turn and unit -> size)
+export function sizeAtScaleOne(tris, { rotation = null, up = STL_DEFAULTS.up, unit = STL_DEFAULTS.unit } = {}) {
+  const R = orientationOf({ rotation, up }).rotation, key = `${R.join(',')}|${unit}`;
+  let m = SIZES.get(tris);
+  if (!m) { m = new Map(); SIZES.set(tris, m); }
+  let s = m.get(key);
+  if (!s) { const b = orientedBounds(tris, { rotation: R, unit }); s = Object.freeze({ x: b.maxX - b.minX, y: b.maxY - b.minY, z: b.maxZ - b.minZ }); m.set(key, s); }
+  return s;
+}
+/**
  * TASK 1108: the scale that makes the part `mm` long on `axis` ('x' width, 'y' length, 'z' height; turned by `rotation`, read in `unit`, now scaled by `scale`):
  * that axis's factor = mm / the part's size there at scale 1. `linked` (keep the proportions): the other two factors change by the same ratio; else they stay.
  * -> { x, y, z }, or null (no such axis, a size that is not above 0, or a part with no extent on that axis).
  */
 export function scaleForSize(tris, { rotation = null, up = STL_DEFAULTS.up, unit = STL_DEFAULTS.unit, scale = null } = {}, axis, mm, { linked = true } = {}) {
   if (!STL_AXES.includes(axis) || !(Number.isFinite(mm) && mm > 0)) return null;
-  const b = orientedBounds(tris, { rotation: orientationOf({ rotation, up }).rotation, unit });
-  const base = { x: b.maxX - b.minX, y: b.maxY - b.minY, z: b.maxZ - b.minZ }[axis];
+  const base = sizeAtScaleOne(tris, { rotation, up, unit })[axis];
   if (!(base > 1e-9)) return null;
   const k = scaleOf(scale), f = mm / base;
   if (!linked) return { ...k, [axis]: f };
@@ -370,23 +383,25 @@ const sourceSigOf = (tris, { rotation, unit, scale, zMm }) => JSON.stringify(['s
 const lineSegments = (pts) => pts.map((p, i) => { const q = pts[(i + 1) % pts.length]; return { type: 'line', x1: r6(p[0]), y1: r6(p[1]), x2: r6(q[0]), y2: r6(q[1]) }; });
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
-/**
- * sliceStl(triangles, { up, unit, name, rotation, scale, zMm }) -> { ok, payload, info } | { ok: false, message }   (scale: TASK 1108, orientMesh; zMm: TASK 1121, header)
- *   payload  a `selection_data` payload (the add-in's contract: units mm, Y up, stock.thicknessMm = the part's height, warnings) with ONE region, the
- *            RELIEF (header), whose source is { kind: 'stl', name, documentName: the name without .stl }
- *   info     { sizeMm: { x, y, z }, triangles, sections (levels), loops (in all levels), grid: { cols, rows, cellMm, ms }, ms }
- */
-export function sliceStl(tris, { up = STL_DEFAULTS.up, unit = STL_DEFAULTS.unit, name = 'part.stl', rotation = null, scale = null, zMm = 0 } = {}) {
+// TASK 1126: the RELIEF of a mesh at an orientation, unit and scale (the turned mesh, its height grid, every level's loops, the work area): all of a slice but its
+// name and Z position (which only label the payload and place it: header). The last one made per mesh is kept, so a slice that changes only the Z position (the
+// Mesh card's) reads it again instead of making it again: the same result, byte for byte (nothing of it reads them).
+const RELIEFS = new WeakMap(); // the mesh -> { key, value } (its last relief)
+function reliefOf(tris, { up, unit, rotation, scale }) {
+  const key = JSON.stringify([orientationOf({ rotation, up }).rotation, unit, scaleOf(scale)]);
+  const last = RELIEFS.get(tris);
+  if (last && last.key === key) return last.value;
+  const value = makeRelief(tris, { up, unit, rotation, scale });
+  RELIEFS.set(tris, { key, value });
+  return value;
+}
+function makeRelief(tris, { up, unit, rotation, scale }) {
   const t0 = now();
-  const n = Math.floor((tris && tris.length) / 9);
-  if (!n) return fail('This STL has no triangles.');
   const { P, zTop, zBot, sizeMm } = orientMesh(tris, { up, unit, rotation, scale });
   const H = zTop - zBot;
   if (!(H > 1e-6) || !(sizeMm.x > 1e-6) || !(sizeMm.y > 1e-6)) return fail('This STL is flat: it has no height or no area seen from the chosen Up side.');
-  const z = Number.isFinite(Number(zMm)) ? Number(zMm) : 0; // TASK 1121: the Z position (header)
-  if (z >= H - 1e-9) return fail('Raised by its whole height or more, nothing of the part is left in the board: lower its Z position.');
   const grid = meshHeightGrid(P, { width: sizeMm.x, depth: sizeMm.y });
-  const tGrid = now();
+  const gridMs = now() - t0;
 
   // the level heights: the top (just below it), every step, every flat face (just above it), the bottom (just above it); closer than zSnapMm: one, at the
   // DEEPEST of them (TASK 1083, BUG-692: a cut at a step's depth reads the first section at or below it, #core/stepped-cut.js sectionAt; a step merged into a
@@ -411,6 +426,24 @@ export function sliceStl(tris, { up = STL_DEFAULTS.up, unit = STL_DEFAULTS.unit,
   // the work area: the silhouette (one piece), else the footprint bounds
   const outers = reduced(contours[planes.length], STL_SLICE.workAreaMm).filter((L) => signedArea(L) > 0);
   const work = outers.length === 1 ? outers[0] : [[0, 0], [sizeMm.x, 0], [sizeMm.x, sizeMm.y], [0, sizeMm.y]];
+  return { ok: true, H, sizeMm, levels, work, grid: { cols: grid.cols, rows: grid.rows, cell: grid.cell }, gridMs };
+}
+
+/**
+ * sliceStl(triangles, { up, unit, name, rotation, scale, zMm }) -> { ok, payload, info } | { ok: false, message }   (scale: TASK 1108, orientMesh; zMm: TASK 1121, header)
+ *   payload  a `selection_data` payload (the add-in's contract: units mm, Y up, stock.thicknessMm = the part's height, warnings) with ONE region, the
+ *            RELIEF (header), whose source is { kind: 'stl', name, documentName: the name without .stl }
+ *   info     { sizeMm: { x, y, z }, triangles, sections (levels), loops (in all levels), grid: { cols, rows, cellMm, ms }, ms }
+ */
+export function sliceStl(tris, { up = STL_DEFAULTS.up, unit = STL_DEFAULTS.unit, name = 'part.stl', rotation = null, scale = null, zMm = 0 } = {}) {
+  const t0 = now();
+  const n = Math.floor((tris && tris.length) / 9);
+  if (!n) return fail('This STL has no triangles.');
+  const r = reliefOf(tris, { up, unit, rotation, scale });
+  if (!r.ok) return r;
+  const { H, sizeMm, levels, work, grid, gridMs } = r;
+  const z = Number.isFinite(Number(zMm)) ? Number(zMm) : 0; // TASK 1121: the Z position (header)
+  if (z >= H - 1e-9) return fail('Raised by its whole height or more, nothing of the part is left in the board: lower its Z position.');
 
   const region = {
     id: 'reg_0', label: 'Relief', cutType: 'roughing', depthMm: r6(H), through: true, ...(z !== 0 ? { zMm: r6(z) } : {}),
@@ -432,7 +465,7 @@ export function sliceStl(tris, { up = STL_DEFAULTS.up, unit = STL_DEFAULTS.unit,
     },
     info: {
       sizeMm: { x: r6(sizeMm.x), y: r6(sizeMm.y), z: r6(sizeMm.z) }, triangles: n, sections: levels.length, loops: levels.reduce((s, lv) => s + lv.loops.length, 0),
-      grid: { cols: grid.cols, rows: grid.rows, cellMm: r6(grid.cell), ms: Math.round(tGrid - t0) }, ms: Math.round(t1 - t0),
+      grid: { cols: grid.cols, rows: grid.rows, cellMm: r6(grid.cell), ms: Math.round(gridMs) }, ms: Math.round(t1 - t0), // (a relief read again: its grid's time when it was made)
     },
   };
 }

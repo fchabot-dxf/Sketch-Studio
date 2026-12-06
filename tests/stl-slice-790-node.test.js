@@ -159,6 +159,8 @@ ok(!IMPORT_FILE_PICK.exts.includes('.stl'), 'the SHARED import pick (SketchStudi
     eq(h.card(), { name: 'block.stl', up: '+Z', unit: 'mm', size: '120 × 80 × 19 mm', ups: ['+Z', '−Z', '+Y', '−Y', '+X', '−X'], labels: ['Up', 'Units', 'Size', 'Z position'] /* TASK 1121: + Z position */ }, 'the STL card');
     const steps = st.history.length;
     h.pressEl('.stl-ups .cut-preset[data-value="-Z"]');
+    eq([st.history.length, h.card().up], [steps, '−Z'], 'TASK 1126: -Z pending on the card, nothing sliced yet');
+    h.pressEl('.stl-card .stl-ok');
     eq(st.history.length, steps + 1, 'a new Up side: ONE undo step');
     eq(plan(), ['roughing@19'], 'upside down: the relief again (BUG-720: its Roughing kept)');
     ok(V2_PLAN.values().next().value.levels.every((l) => l.loops.length === 2), 'upside down: the pocket is under the part (every level: the block + the hole)');
@@ -169,7 +171,7 @@ ok(!IMPORT_FILE_PICK.exts.includes('.stl'), 'the SHARED import pick (SketchStudi
     st.redo();
     eq([V2_PLAN.values().next().value.levels.some((l) => l.loops.length === 3), h.card().up], [false, '−Z'], 'redo: -Z again');
     st.undo();
-    h.pressEl('.stl-units .cut-preset[data-value="in"]');
+    h.pressEl('.stl-units .cut-preset[data-value="in"]'); h.pressEl('.stl-card .stl-ok');
     eq([h.card().unit, h.card().size, getStock().thickness], ['in', '3048 × 2032 × 482.6 mm', 482.6], 'Units in: the size and the stock follow');
     st.undo();
     eq([h.card().unit, h.card().size], ['mm', '120 × 80 × 19 mm'], 'undo: mm again');
@@ -225,7 +227,7 @@ ok(!IMPORT_FILE_PICK.exts.includes('.stl'), 'the SHARED import pick (SketchStudi
       const h = harness(app);
       eq(h.card() && [h.card().name, h.card().up, h.card().unit, h.card().size], ['drafted.stl', '+Z', 'mm', '120 × 80 × 19 mm'], 'reopened: the STL card');
       eq(plan(), ['roughing@19'], 'and its cut (the relief)');
-      h.pressEl('.stl-ups .cut-preset[data-value="+X"]');
+      h.pressEl('.stl-ups .cut-preset[data-value="+X"]'); h.pressEl('.stl-card .stl-ok');
       eq([h.card().up, h.card().size], ['+X', '80 × 19 × 120 mm'], 'reopened, Up +X slices the stored mesh again');
     } finally { await app.close(); }
   }

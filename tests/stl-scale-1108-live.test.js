@@ -6,8 +6,9 @@
 //    step; the link off, Height 38 -> 120 x 80 x 38 (only the height; the levels 38 deep); save (a named design: autosaved) + reopen -> 120 x 80 x 38.
 //  PHONE 390 x 844 (touch: tests/helpers/touch-gestures.js; resetBufferLive first): the card opened by a tap, a Roughing added, Width 60 typed (link on) ->
 //    60 x 40 x 9.5, the Roughing kept; the link tapped off, the Height's + tapped -> 60 x 40 x 10 (only the height); a 1 s finger hold on the Height's +, then the
-//    lift: while held each step is shown and nothing is re-sliced, the lift re-slices EXACTLY ONCE (the source's change count, one undo step) at the shown value
-//    (number-stepper.js `preview`: a re-slice takes seconds on a big part); a screenshot of the card.
+//    lift: while held each step is shown and nothing is re-sliced, nor at the lift; the card's OK re-slices EXACTLY ONCE (the source's change count, one undo step)
+//    at the shown value (TASK 1126: every change of the Mesh card is pending until its OK); a screenshot of the card.
+// TASK 1126: every typed size / stepper press is followed by the card's OK (a change of the card is applied by it).
 // Evidence: .evidence/1108/live-desktop-card.png, live-desktop-prepare.png, live-phone-card.png.
 import assert from 'node:assert';
 import fs from 'node:fs';
@@ -85,6 +86,8 @@ const typeSize = async (axis, text) => {
   await evalJs(`document.activeElement.select()`);
   await send('Input.insertText', { text });
   await sendRealKey(send, 'Enter', 'Enter', 13, 0, '\r');
+  await sleep(300);
+  await clickEl('#prepare-panel .stl-card .stl-ok'); // TASK 1126: a change of the Mesh card is applied by its OK
   await sleep(300);
 };
 const openStl = async (what) => {
@@ -185,11 +188,13 @@ try {
   await clickEl('#prepare-panel .stl-link');
   await waitFor(`document.querySelector('#prepare-panel .stl-link').getAttribute('aria-pressed') === 'false'`, 'phone: the link off');
   await clickEl(`${DIM('z')} .cut-step[data-d="1"]`);
+  await clickEl('#prepare-panel .stl-card .stl-ok'); // TASK 1126: a change of the Mesh card is applied by its OK
   await cardIs({ x: '60', y: '40', z: '10' }, 'phone: unlinked, Height + -> 60 x 40 x 10');
   const q2 = await part();
   assert.deepStrictEqual([q2.deepest, q2.ops], [10, q0.ops], 'phone: 10 deep, the Roughing kept');
   near(q2.w, 60, 0.11, 'phone: the plan unchanged');
-  // a 1 s hold on Height +, then the lift: ONE re-slice (the test counts the source's changes: stl-source.js onStlSourceChange, one per re-slice)
+  // a 1 s hold on Height +, then the lift: nothing re-sliced (TASK 1126: each step is a pending change of the card); OK: ONE re-slice (the test counts the source's
+  // changes: stl-source.js onStlSourceChange, one per re-slice)
   await evalJs(`import('/apps/shaper/src/stl-source.js').then((m) => { window.__t1108Reslices = 0; m.onStlSourceChange(() => { window.__t1108Reslices++; }); })`);
   const hist = () => evalJs(`window.__designController.state.history.length`);
   const h0 = await hist();
@@ -201,11 +206,14 @@ try {
   console.log('phone: while held ' + JSON.stringify(whileHeld));
   assert.ok(Number(whileHeld.shown) > 11, `phone: held 1 s, the field shows the steps (${whileHeld.shown}, from 10)`);
   assert.deepStrictEqual([whileHeld.reslices, whileHeld.hist], [0, h0], 'phone: while held, nothing re-sliced, no undo step');
-  await waitFor(`window.__t1108Reslices >= 1`, 'phone: the lift re-slices', 30000); await sleep(1500);
+  await sleep(800);
+  assert.deepStrictEqual(await evalJs(`[window.__t1108Reslices, window.__designController.state.history.length]`), [0, h0], 'phone: the lift: still nothing re-sliced (pending)');
+  await clickEl('#prepare-panel .stl-card .stl-ok'); // TASK 1126: a change of the Mesh card is applied by its OK
+  await waitFor(`window.__t1108Reslices >= 1`, 'phone: OK re-slices', 30000); await sleep(1500);
   const after = await evalJs(`import('/apps/shaper/src/stl-source.js').then((m) => ({ reslices: window.__t1108Reslices, hist: window.__designController.state.history.length, z: m.getStlSource().sizeMm.z,
     shown: document.querySelector(${JSON.stringify(DIM('z') + ' .cut-num')}).value }))`);
   console.log('phone: after the lift ' + JSON.stringify(after));
-  assert.deepStrictEqual([after.reslices, after.hist], [1, h0 + 1], 'phone: the lift: EXACTLY ONE re-slice, one undo step');
+  assert.deepStrictEqual([after.reslices, after.hist], [1, h0 + 1], 'phone: OK: EXACTLY ONE re-slice, one undo step');
   assert.deepStrictEqual([after.z, after.shown], [Number(whileHeld.shown), whileHeld.shown], 'phone: re-sliced at the value shown, the field shows it');
   assert.deepStrictEqual((await part()).ops, q0.ops, 'phone: the Roughing kept');
   await clickEl('#btn-undo');

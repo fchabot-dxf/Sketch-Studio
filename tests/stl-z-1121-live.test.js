@@ -93,6 +93,8 @@ const typeZ = async (text) => {
   await send('Input.insertText', { text });
   await sendRealKey(send, 'Enter', 'Enter', 13, 0, '\r');
   await sleep(300);
+  await clickEl('#prepare-panel .stl-card .stl-ok'); // TASK 1126: a change of the Mesh card is applied by its OK
+  await sleep(300);
 };
 // the part now: the card's field, the source's and the region's zMm, the board, the operations, what the Roughing is handed (its levels' depths, its depth), the export's depths
 const state = () => evalJs(`Promise.all([import('/apps/shaper/src/operations-store.js'), import('/apps/shaper/src/stl-source.js'), import('/apps/shaper/src/stock.js'),

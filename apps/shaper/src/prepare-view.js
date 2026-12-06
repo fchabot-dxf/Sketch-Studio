@@ -270,6 +270,7 @@ export function mountPrepareView(state, svgEl, opts = {}) {
   const supportG = mkGroup('prepare-support-group');   svgEl.appendChild(supportG); // TASK 1122: a Roughing's supports (the open one's: selectable, draggable; its grid handle)
   const dragG = mkGroup('prepare-lead-drag-group');    svgEl.appendChild(dragG); // TASK 778 / 822: live preview while dragging a tab handle
   const handleG = mkGroup('prepare-handle-group');     svgEl.appendChild(handleG); // TASK 778: draggable junction handle (44 px hit area)
+  const meshPreviewG = mkGroup('prepare-mesh-preview-group'); svgEl.appendChild(meshPreviewG); // TASK 1126: the Mesh card's pending change (setMeshPreview)
 
   const shapeById = new Map((state.shapes || []).map((s) => [s.id, s]));
   const loops = findLoops(state).map((l) => { const polygon = loopPolygon(l, state, shapeById); return { ...l, polygon, area: polyArea(polygon) }; });
@@ -1132,6 +1133,15 @@ export function mountPrepareView(state, svgEl, opts = {}) {
     // TASK S2: the active operation and its Add shapes mode; the facts and the shapes' words the card shows
     activeOp, openOp, closeOp, syncActive,
     setPreview: (p) => { preview = p; refreshLook(); }, // TASK 817: the open operation's Preview ({ sigs: Map(membership id -> signature) }, or null)
+    /** TASK 1126: the Mesh card's pending change drawn over everything (stl-import.js previewOf: { paths: [[[x, y]...]...] in world units, box }), or null (none). */
+    setMeshPreview(p) {
+      meshPreviewG.replaceChildren(...(p ? p.paths : []).map((pts) => {
+        const el = document.createElementNS(SVG_NS, 'path');
+        el.setAttribute('class', 'sk-mesh-preview' + (p.box ? ' sk-mesh-preview-box' : ''));
+        el.setAttribute('d', pts.map(([x, y], i) => `${i ? 'L' : 'M'}${x} ${y}`).join(''));
+        return el;
+      }));
+    },
     pathsContext: () => viewCtx(), // TASK 817: this view's reading pass (the stage's Preview asks for the open operation's paths in it)
     openSignatures: () => [...openSigs.values()].filter(Boolean), // TASK 817: the open operation's paths as it was opened (kept while it is open)
     factsOf, shapeLabel,

@@ -62,7 +62,9 @@ const small = M.lofted({ outer: [{ z: 1, pts: M.rect(0, 0, 4, 3) }, { z: 0, pts:
 const cardEl = (app) => app.document.querySelector('#prepare-panel .stl-card');
 const zField = (app) => cardEl(app).querySelector('[data-row="stlZ"] .cut-num');
 const zText = (app) => ({ value: zField(app).value, unit: cardEl(app).querySelector('[data-row="stlZ"] .stl-size-unit').textContent });
-const typeZ = (app, text) => { const input = zField(app); app.press(input); input.select(); app.type(text); app.enter(); input.blur(); };
+// TASK 1126: a change of the card is pending until its OK (one slice); typeZ types the value and presses OK when it made one
+const okCard = (app) => app.press(cardEl(app).querySelector('.stl-ok'));
+const typeZ = (app, text) => { const input = zField(app); app.press(input); input.select(); app.type(text); app.enter(); input.blur(); if (!cardEl(app).querySelector('.stl-apply').hidden) okCard(app); };
 const part = () => reliefParts().at(-1);
 const raw = () => regionOf(part()).levels;
 // what the derivation is handed for the relief's Roughing (THE one reader, planEntries: placed in the board, clipped)
@@ -147,19 +149,21 @@ const exportDepths = (st) => [...shaperSvgOf(st, planEntries()).matchAll(/shaper
       eq(st.history.length, n, 'the same value: nothing');
       // raised by the whole height: refused, nothing changes
       typeZ(app, '19');
-      eq([zText(app).value, getStlSource().zMm, st.history.length], ['-2', -2, n], 'raised by its whole height: refused, the part as it was');
+      eq([zText(app).value, getStlSource().zMm, st.history.length], ['19', -2, n], 'raised by its whole height: OK refused (TASK 1126: it stays pending, to fix), the part as it was');
+      app.press(cardEl(app).querySelector('.stl-cancel'));
+      eq([zText(app).value, getStlSource().zMm, st.history.length], ['-2', -2, n], '... Cancel: -2 shown again');
 
       // the document unit: inches, the stepper 1/16 in
       SettingsManager.set('DOC_UNIT', 'in');
       eq(zText(app).unit, 'in', 'the unit follows the document');
-      app.press(cardEl(app).querySelector('[data-row="stlZ"] .cut-step[data-d="1"]'));
+      app.press(cardEl(app).querySelector('[data-row="stlZ"] .cut-step[data-d="1"]')); okCard(app);
       near(getStlSource().zMm, Math.floor(-2 / 25.4 * 16 + 1e-9) / 16 * 25.4 + 25.4 / 16, 1e-6, '+ in inches: the next 1/16 in');
       st.undo();
       SettingsManager.set('DOC_UNIT', 'mm');
       eq(getStlSource().zMm, -2, 'undo: -2');
 
       // Up keeps the Z position
-      app.press(cardEl(app).querySelector('.stl-ups .cut-preset[data-value="-Z"]'));
+      app.press(cardEl(app).querySelector('.stl-ups .cut-preset[data-value="-Z"]')); okCard(app);
       eq([getStlSource().zMm, regionOf(part()).zMm], [-2, -2], 'Up -Z: the Z position kept');
       st.undo();
 

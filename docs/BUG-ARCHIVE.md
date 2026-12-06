@@ -4838,6 +4838,21 @@ An archive of bugs reported by the owner and bugs found by the advisor or worker
 - **Family:** `units`
 - **History:** recorded as divergence F-08 (task 1024) and O19 ("a separate question for later"); reported by the owner 2026-12-05; fixed in task `1120`.
 
+### BUG-910
+- **Date / turn:** 2026-12-06 (task `1126`)
+- **Reported by:** the owner, on his phone, live app (main `4fb9ca1f`): "App froze when I tried changing the stl size" ... "But changing stl size freezes" (screenshot: an STL bas-relief in inches, a Roughing with Supports Lines both ways, a Contour whose row showed the busy spinner)
+- **App(s) & host:** Shaper (Prepare, the Mesh card), phone
+- **Report:** changing the Size on the Mesh card froze the app.
+- **What was wrong:** every committed value of the card (a typed size, EACH tap of a size stepper's − / +, a Z position, Up, Units, Orient's Done) re-sliced the whole mesh on the main thread at once: a long block, not a hang. Measured (`.evidence/1126/`, the 205k-triangle wave relief of tests/fixtures/wave-relief.js, Roughing with Supports Lines + Contour, phone 390 x 844, CDP CPU throttle 6x): one typed Width = longest main-thread task 2464 ms (desktop, no throttle: 394 ms); 5 taps on Width + = 5 re-slices queued: the taps took 22.5 s to go through. The owner's 300k-triangle coin: 1.9 to 2.0 s per change at 6x, with or without Supports / Contour (the operations derive in the paths worker, off the main thread: not the cause). Per change at 6x: sliceStl 1775 ms (the height grid meshHeightGrid 1221, the level contours 300, simplify 159, orient 79), importFusionSelection 590 (selection-edit payloadSig 176, the undo snapshot 146), Prepare's draw 184; the autosave's snapshot (document-buffer-core, ~575 ms) runs in its own later tasks.
+- **Cause:** `apps/shaper/src/stl-card.js` (main `4fb9ca1f`: setSize / setZ / the presets / the stepper's commit) called `onChange` -> `apps/shaper/src/stl-import.js` reslice -> land -> `#core/stl-slice.js` sliceStl for each committed value; a tap of the stepper commits (TASK 1108's `preview` only spared a press-and-HOLD).
+- **Fix:** (owner ruling 2026-12-06: "the stepper changes a preview of the stl not the actual thing and an OK button confirms") a change of the Mesh card is PENDING (`stl-import.js` edit): the card shows it at once with a "Not applied yet" line (param-hints `stlPending`) and Cancel / OK (the operation card's action-bar rules, `.stl-actions`), Prepare's canvas draws its preview (`previewOf`: the part's outline scaled, or the turned part's footprint box for another Up side; no slice); OK slices ONCE (`apply`, one undo step), Cancel / closing the card / any change of the STL sources drops it. And `#core/stl-slice.js` keeps a mesh's last relief (`reliefOf`): a Z-only change reads it again (the same payload, byte for byte).
+- **Task id(s):** `1126`
+- **Fix merge sha:** pending (branch `agents/stl-size-freeze-1126`)
+- **Guarding test file(s):** `tests/stl-pending-1126-node.test.js` (10 stepper presses = 0 slices and 0 undo steps; OK = exactly 1 slice, 1 undo step; Cancel / closing the card / Undo = 0 slices; the result after OK = a fresh import resized straight to that size, byte for byte; the Z-only relief read again = a fresh slice, byte for byte; fails on main: 10 presses = 10 slices), `tests/stl-pending-1126-live.test.js` (desktop 1280 x 800 and phone 390 x 844: the same counts in the real page, the preview drawn, a held stepper previews live, Cancel / OK 44 px on a phone)
+- **Status:** fixed
+- **Family:** `stl-relief`
+- **History:** reported by the owner 2026-12-06; fixed in task `1126` (the owner's ruling made the card's changes pending until OK).
+
 ---
 
 ### BUG-912
@@ -4886,7 +4901,7 @@ Entries in each family are listed in chronological date order (`MM-DD`, oldest f
 | `snap-not-applied` | BUG-073 (11-23), BUG-075 (11-23), BUG-136 (11-26, open), BUG-137 (11-26), BUG-138 (11-26), BUG-183 (11-26), BUG-193 (11-26), BUG-210 (11-27), BUG-212 (11-27), BUG-213 (11-27), BUG-311 (11-27), BUG-350 (11-27), BUG-352 (11-27), BUG-360 (11-27) |
 | `solver` | BUG-005 (11-15), BUG-008 (11-15), BUG-018 (11-15), BUG-046 (11-18), BUG-059 (11-20), BUG-060 (11-20), BUG-076 (11-23), BUG-091 (11-26), BUG-092 (11-26), BUG-094 (11-26), BUG-095 (11-26), BUG-096 (11-26), BUG-098 (11-26), BUG-099 (11-26), BUG-120 (11-26), BUG-121 (11-26), BUG-122 (11-26), BUG-123 (11-26), BUG-126 (11-26), BUG-134 (11-26), BUG-146 (11-26), BUG-152 (11-26), BUG-154 (11-26), BUG-160 (11-26), BUG-170 (11-26), BUG-171 (11-26), BUG-191 (11-26), BUG-192 (11-26), BUG-195 (11-26), BUG-196 (11-26), BUG-197 (11-26), BUG-198 (11-26), BUG-201 (11-26), BUG-373 (11-27), BUG-375 (11-27), BUG-380 (11-27), BUG-381 (11-27), BUG-383 (11-27), BUG-411 (11-27), BUG-431 (11-27), BUG-433 (11-27), BUG-450 (11-27), BUG-451 (11-27), BUG-440 (11-27, open), BUG-460 (11-27), BUG-461 (11-27), BUG-462 (11-27), BUG-470 (11-28), BUG-471 (11-28), BUG-490 (11-28), BUG-491 (11-28, open), BUG-492 (11-28, open), BUG-611 (11-29), BUG-650 (11-29), BUG-651 (11-29, open) |
 | `dimension-display` | BUG-130 (11-26), BUG-131 (11-26), BUG-132 (11-26), BUG-133 (11-26), BUG-225 (11-26) |
-| `stl-relief` | BUG-050 (11-19), BUG-058 (11-20), BUG-063 (11-21), BUG-692 (11-30), BUG-720 (11-30) |
+| `stl-relief` | BUG-050 (11-19), BUG-058 (11-20), BUG-063 (11-21), BUG-692 (11-30), BUG-720 (11-30), BUG-910 (12-06, fixed) |
 | `stock` | BUG-072 (11-23), BUG-080 (11-24), BUG-088 (11-25), BUG-840 (12-01), BUG-841 (12-01) |
 | `storage-lifecycle` | BUG-305 (11-27), BUG-306 (11-27), BUG-014 (11-15), BUG-015 (11-15), BUG-023 (11-16), BUG-372 (11-27), BUG-523 (11-28), BUG-640 (11-29) |
 | `sync` | BUG-001 (11-14), BUG-002 (11-14), BUG-012 (11-15), BUG-013 (11-15), BUG-036 (11-17), BUG-038 (11-17), BUG-065 (11-21), BUG-081 (11-24), BUG-082 (11-24) |

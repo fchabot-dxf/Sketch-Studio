@@ -19897,7 +19897,8 @@ Three follow-ups from 1107/1111/1112. (1) ONE tab-bar arrow-key handler: new app
 Owner 2026-12-06: "I don't mind more loops, I want an exact model"; ruling "an adaptive height checkbox". Measured on the owner's coin (Silver Denarius.stl, the 1123 setup:
 3 in wide, flush, Roughing 1/4 in end mill + Contour 1/8 in ball + Contour 1/16 in 5.4 deg tapered ball; one-off scripts untracked in .evidence/1124/).
 - **Adaptive heights (the Contour card, Passes tab; the 717 Adaptive stepping row pattern)**: a CHECKBOX "Adaptive heights" above the Step depth it greys, its value
-  "Leftover" (presets Fine 0.05 / Medium 0.1 / Coarse 0.25 mm, typed >= 0.05) under it. Shown on a relief Contour only. ON: the level step = the Leftover, and every
+  "Leftover" (presets 0.05 / 0.1 / 0.25 mm, labelled by their length: the names Fine / Medium / Coarse were clipped in the row, 889's rule; the
+  Operations row names them; typed >= 0.05) under it. Shown on a relief Contour only. ON: the level step = the Leftover, and every
   level's band (the ground between its lines and the next deeper level's) gets FILL RINGS at its depth, one stepover apart, stepover = 2 x the bit's radius at the
   Leftover's height (#core/cutter-profile cutterReach radiusAt: ball 2 sqrt(2Rh - h^2), tapered ball its tip's, end mill its width). A new Contour starts ON at 0.05
   (cut-plan.js CONTOUR_DEFAULTS, remembered like its step); a Contour saved before 1124 has no field: OFF, cut as before. One place: packages/core/stepped-cut.js
@@ -19953,6 +19954,9 @@ Owner 2026-12-06: "I don't mind more loops, I want an exact model"; ruling "an a
 - **Tests**: tests/exact-relief-1124-node.test.js (7,010 checks), tests/exact-relief-1124-live.test.js (desktop 1280 x 800 + phone 390 x 844); re-pinned / adapted
   with the reason in each: 792, 809/1076 hunt helper (the bit room rule, the cleaned centre), 889, 1077, 1097, 1104, 1108, 1111, 1121, 1122, 730, 770, 810, 1092,
   cut-offset-types, opfirst / paths-817 corpus helpers.
+- **Gate (run directly; the shared CPU lock was held by another project's 80 min full suite)**: 100 affected quick files pass (.evidence/1124/q4/_results.txt);
+  33 live files (relief / roughing / contour / 3D Review / STL / supports / sims) one at a time, the 9 that needed the changes above re-run green (.evidence/1124/l5);
+  the live runs were NOT inside the shared CPU lock (said in the report).
 - **Evidence** (.evidence/1124/): cmp-whole-mesh-today-after.png 7e9da2105b9cacc2f7405ff6d45bca71, cmp-letters-mesh-today-after.png ead93b8c9b354c63cf4b2f6da9f12ec9,
   cmp-portrait-mesh-today-after.png ff0d6022b8f44872cab3491d945725d0 (mesh | today's Review | after's Review, hillshade, the app's frame), sbs-live-whole.png
   18922a53e8a0046cd7567c1609ad64da, sbs-live-angled.png 6090e74f577491e8c61a40f573a22054 (the real page: 1123's live-today-* 2b3b8c63 / 9681bcde vs live-after-top

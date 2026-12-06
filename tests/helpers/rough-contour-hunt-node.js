@@ -1,6 +1,6 @@
 // tests/helpers/rough-contour-hunt-node.js — TASK 1076: the Roughing / Contour BUG HUNT's node run (the header of tests/rough-contour-hunt-1076-node.test.js),
 // shared by tests/rough-contour-hunt-1076-node.test.js (part A + the dome's settings, the Fusion slope, the drawn circle) and tests/rough-contour-hunt-1076-b-node.test.js
-// (part B): two files, each well under the gate's per-file limit. runHunt({ title, parts, extras }) -> the number of failures (a KNOWN check that fails is not one;
+// (part B; TASK 1138: five files, parts A, its extras (-e), B, C, D), each well under the gate's per-file limit. runHunt({ title, parts, extras }) -> the number of failures (a KNOWN check that fails is not one;
 // a KNOWN check that passes, or a KNOWN entry of this run that matches no check, is).
 import assert from 'node:assert';
 import fs from 'node:fs';

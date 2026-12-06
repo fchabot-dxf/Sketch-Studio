@@ -19,6 +19,6 @@
 // passes (delete the entry with the fix). Tests and evidence only: no app code is changed by task 1076.
 import { runHunt } from './helpers/rough-contour-hunt-node.js';
 
-// part A + the dome's settings (heights, offset, smoothing, split, inches), the Fusion slope, the drawn circle (part B: tests/rough-contour-hunt-1076-b-node.test.js)
-const failures = await runHunt({ title: 'rough-contour-hunt-1076-node', parts: ['dome', 'bowl', 'steepWall', 'thinRib', 'twoIslands'], extras: true });
+// part A (TASK 1138: the dome's settings, the Fusion slope and the drawn circle in -e-node; parts B, C, D in -b-, -c-, -d-node)
+const failures = await runHunt({ title: 'rough-contour-hunt-1076-node', parts: ['dome', 'bowl', 'steepWall', 'thinRib', 'twoIslands'] }); // TASK 1138: its extras in tests/rough-contour-hunt-1076-e-node.test.js (B, C, D: the other parts)
 if (failures) process.exit(1);

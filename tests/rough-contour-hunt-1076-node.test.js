@@ -20,5 +20,5 @@
 import { runHunt } from './helpers/rough-contour-hunt-node.js';
 
 // part A (TASK 1138: the dome's settings, the Fusion slope and the drawn circle in -e-node; parts B, C, D in -b-, -c-, -d-node)
-const failures = await runHunt({ title: 'rough-contour-hunt-1076-node', parts: ['dome', 'bowl', 'steepWall', 'thinRib', 'twoIslands'] }); // TASK 1138: its extras in tests/rough-contour-hunt-1076-e-node.test.js (B, C, D: the other parts)
+const failures = await runHunt({ title: 'rough-contour-hunt-1076-node', parts: ['dome', 'bowl', 'steepWall'] }); // TASK 1138: the thin rib, the two islands and the extras in tests/rough-contour-hunt-1076-e-node.test.js (B, C, D: the other parts)
 if (failures) process.exit(1);

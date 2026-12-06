@@ -23,6 +23,7 @@ const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..
 const { APPS, SUITE_NAME, SEO_INTRO_ID, appTitle } = require('../packages/ui/app-registry.js');
 const { buildSite, SITE_HOST } = require('../scripts/build-site.cjs');
 const id = require('../scripts/site-identity.cjs');
+const { stripColour } = require('../scripts/chrome-colour.cjs'); // TASK 1128: theme-color / background_color = the top strip's colour, from the CSS tokens
 
 const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
 const OWNER_TEXT = { // owner turn 2918, verbatim
@@ -74,7 +75,7 @@ try {
     // ---- the built site ----
     const out = path.join(tmp, app.id);
     const r = buildSite(app.id, out);
-    assert.deepStrictEqual(r.identity.slice().sort(), ['apple-touch-icon.png', 'favicon.ico', 'favicon.svg', 'icon-192.png', 'icon-512.png', 'manifest.webmanifest', ...(app.ogImage ? [] : ['og-image.png']), 'robots.txt', 'sitemap.xml'], `${app.id}: the identity files written (no card for an app that declares its share image)`);
+    assert.deepStrictEqual(r.identity.slice().sort(), ['apple-touch-icon.png', 'favicon.ico', 'favicon.svg', 'icon-192.png', 'icon-512.png', 'icon-maskable-192.png', 'icon-maskable-512.png', 'manifest.webmanifest', ...(app.ogImage ? [] : ['og-image.png']), 'robots.txt', 'sitemap.xml'], `${app.id}: the identity files written (no card for an app that declares its share image)`);
     const read = (f) => fs.readFileSync(path.join(out, f));
     assert.strictEqual(read('favicon.svg').toString('utf8'), app.icon, `${app.id}: favicon.svg is the registry's icon`);
     assert.strictEqual(sha(read('favicon.svg')), APPROVED[app.id], `${app.id}: favicon.svg is the approved file, byte for byte`);
@@ -94,8 +95,8 @@ try {
       assert.ok(!fs.existsSync(path.join(out, 'og-image.png')), `${app.id}: no generated card in the site`);
     }
     const man = JSON.parse(read('manifest.webmanifest').toString('utf8'));
-    assert.deepStrictEqual([man.name, man.short_name, man.theme_color, man.background_color, man.start_url], [appTitle(app.id), app.name, app.tile, app.tile, '/'], `${app.id}: manifest values = the declaration`);
-    assert.deepStrictEqual(man.icons.map((i) => i.src), ['icon-192.png', 'icon-512.png', 'favicon.svg'], `${app.id}: manifest icons`);
+    assert.deepStrictEqual([man.name, man.short_name, man.theme_color, man.background_color, man.start_url], [appTitle(app.id), app.name, stripColour(app.id), stripColour(app.id), '/'], `${app.id}: manifest values = the declaration (TASK 1128: theme and background = the top strip's colour; the tile stays the icon's)`);
+    assert.deepStrictEqual(man.icons.map((i) => i.src), ['icon-192.png', 'icon-512.png', 'icon-maskable-192.png', 'icon-maskable-512.png', 'favicon.svg'], `${app.id}: manifest icons`);
     for (const i of man.icons) assert.ok(fs.existsSync(path.join(out, i.src)), `${app.id}: manifest icon ${i.src} exists`);
     assert.deepStrictEqual(FUNCTION_ROUTES, ['/api/', '/auth/'], 'the Pages Function routes (functions/) are /api/ and /auth/');
     assert.strictEqual(read('robots.txt').toString('utf8'), `User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /auth/\n\nSitemap: ${url}sitemap.xml\n`, `${app.id}: robots.txt allows the site, disallows the Pages Function routes, names the sitemap`);
@@ -111,7 +112,7 @@ try {
     assert.strictEqual((html.match(/<meta name="description"/g) || []).length, 1, `${app.id}: exactly one meta description`);
     assert.strictEqual(meta(html, 'name', 'description'), app.description, `${app.id}: meta description = the declaration`);
     assert.strictEqual(attr(html, /<link rel="canonical" href="([^"]*)">/), url, `${app.id}: canonical = the production address`);
-    assert.strictEqual(meta(html, 'name', 'theme-color'), app.tile, `${app.id}: theme-color = the tile`);
+    assert.strictEqual(meta(html, 'name', 'theme-color'), stripColour(app.id), `${app.id}: theme-color = the top strip's colour (TASK 1128)`);
     assert.strictEqual(meta(html, 'property', 'og:type'), 'website');
     assert.strictEqual(meta(html, 'property', 'og:title'), app.seoTitle, `${app.id}: og:title = the seoTitle`);
     assert.strictEqual(meta(html, 'name', 'twitter:title'), app.seoTitle, `${app.id}: twitter:title = the seoTitle`);
@@ -131,12 +132,19 @@ try {
     for (const l of ['<link rel="icon" href="favicon.svg" type="image/svg+xml">', '<link rel="icon" href="favicon.ico" sizes="16x16 32x32 48x48">', '<link rel="apple-touch-icon" href="apple-touch-icon.png">', '<link rel="manifest" href="manifest.webmanifest">']) assert.ok(html.includes(l), `${app.id}: ${l}`);
     // before any script runs: the head tags are above the first <script>/<link rel=stylesheet>? (they follow </title>, the page's first element after the metas)
     assert.ok(html.indexOf('<meta name="description"') < html.indexOf('<script'), `${app.id}: the tags are in the static head, before the page's first script`);
-    const intro = html.match(new RegExp(`<body[^>]*>\\s*<div id="${SEO_INTRO_ID}" style="([^"]*)"><h1[^>]*>([^<]*)</h1><p[^>]*>([^<]*)</p><noscript><p[^>]*>([^<]*)</p></noscript></div>`));
-    assert.ok(intro, `${app.id}: the intro is the first thing in <body>`);
-    assert.ok(/position:fixed/.test(intro[1]), `${app.id}: the intro is out of flow (position:fixed): it moves nothing`);
-    assert.strictEqual(intro[3].replace(/&amp;/g, '&'), app.description, `${app.id}: the intro paragraph = the description`);
-    assert.strictEqual(intro[2], app.seoTitle, `${app.id}: the intro <h1> = the seoTitle`);
-    assert.strictEqual(intro[4], NOSCRIPT(app), `${app.id}: the intro's <noscript> line`);
+    // TASK 1128: the intro is the SPLASH: the icon, the name, the <h1> (seoTitle), the description, the noscript line; first in <body>, out of flow, on the manifest's background_color
+    const intro = html.match(new RegExp(`<body[^>]*>[\n ]*<div id="${SEO_INTRO_ID}" style="([^"]*)"><div data-splash="icon"[^>]*>(<svg[^]*?</svg>)</div><div data-splash="name"[^>]*>([^<]*)</div><h1[^>]*>([^<]*)</h1><p[^>]*>([^<]*)</p><noscript><p[^>]*>([^<]*)</p></noscript></div>`));
+    assert.ok(intro, `${app.id}: the splash is the first thing in <body>`);
+    assert.ok(/position:fixed/.test(intro[1]), `${app.id}: the splash is out of flow (position:fixed): it moves nothing`);
+    assert.ok(intro[1].includes(`background:${stripColour(app.id)}`), `${app.id}: the splash is on the manifest's background colour`);
+    assert.strictEqual(JSON.parse(read('manifest.webmanifest').toString('utf8')).background_color, stripColour(app.id), `${app.id}: ... which is the manifest's background_color`);
+    assert.strictEqual(intro[2].replace(/ width='112' height='112'/, " width='64' height='64'"), app.icon, `${app.id}: the splash icon is the registry's icon (shown at 112 px)`);
+    assert.strictEqual(intro[3], app.name, `${app.id}: the splash name`);
+    assert.strictEqual(intro[5].replace(/&amp;/g, '&'), app.description, `${app.id}: the splash paragraph = the description (visible, not hidden)`);
+    assert.strictEqual(intro[4], app.seoTitle, `${app.id}: the splash <h1> = the seoTitle`);
+    assert.strictEqual(intro[6], NOSCRIPT(app), `${app.id}: the splash's <noscript> line`);
+    assert.ok(!/display:\s*none|visibility:\s*hidden|left:\s*-\d|text-indent:\s*-|clip:/.test(intro[1]), `${app.id}: the splash hides no text from users`);
+    assert.ok(/apple-mobile-web-app-capable" content="yes"/.test(html) && html.includes(`apple-mobile-web-app-title" content="${app.name}"`), `${app.id}: the iOS home-screen tags`);
     assert.strictEqual((html.match(/<noscript>/g) || []).length, 1, `${app.id}: one <noscript>`);
     // the tab, once the app runs, keeps today's title (applyAppIdentity is unchanged): appTitle, not the seoTitle
     assert.strictEqual(appTitle(app.id), `${app.name} · ${SUITE_NAME}`, `${app.id}: the running app's tab title stays appTitle`);

@@ -5,6 +5,8 @@
 //   the dome opened, its Roughing and Contour added as the user does; the Roughing opened (its list row's Edit), Geometry tab: Supports = Columns, Spacing X / Y 25,
 //   Column diameter 6 typed: the canvas draws the columns (hand-cut look) and ONE grid handle; a phone: every support's and the handle's hit area 44 px at least;
 //   the GRID HANDLE dragged: Grid X / Y take the drag (in mm) and every column moves by it; ONE COLUMN dragged: only its edit (dx / dy) and its place change;
+//   TASK 1125 (owner 2026-12-06: "make width a global param not per line"): a size stored in a support's edit (TASK 1122's size handle; put in the store as a saved
+//   design holds it) is not drawn (the column has the Column diameter), the selected column has NO size handle, and dragging it writes its edit without the size;
 //   one column REMOVED (desktop: clicked, then the Delete key; a phone: a finger held on it, its menu's Remove); one set WITH THE SHAPER through its menu (desktop: a
 //   right click; a phone: held): its dashed look; OK (its paths made); the card's note counts them; the 3D Review shows them (built; screenshot).
 // No console error / page exception. Evidence: .evidence/1122/live-<device>-prepare-<step>.png, live-<device>-review.png.
@@ -94,7 +96,7 @@ const typeRow = async (row, text) => {
 const supports = () => evalJs(`import('/apps/shaper/src/operations-store.js').then((o) => {
   const op = o.storeOps().find((x) => x.type === 'roughing');
   const els = [...document.querySelectorAll('#prepare-support-group .sk-support')].map((g) => { const b = g.querySelector('.sk-support-body'), h = g.querySelector('.sk-support-hit'), r = b.getBoundingClientRect(), hr = h ? h.getBoundingClientRect() : r;
-    return { id: g.dataset.sup, by: g.dataset.supBy, cls: g.getAttribute('class'), cx: Number(b.getAttribute('cx')), cy: Number(b.getAttribute('cy')), sx: Math.round(r.left + r.width / 2), sy: Math.round(r.top + r.height / 2), hit: Math.round(Math.min(hr.width, hr.height)) }; });
+    return { id: g.dataset.sup, by: g.dataset.supBy, cls: g.getAttribute('class'), r: Number(b.getAttribute('r')), cx: Number(b.getAttribute('cx')), cy: Number(b.getAttribute('cy')), sx: Math.round(r.left + r.width / 2), sy: Math.round(r.top + r.height / 2), hit: Math.round(Math.min(hr.width, hr.height)) }; });
   const gh = document.querySelector('#prepare-support-group .sk-support-grid .sk-lead-hit'), gr = gh ? gh.getBoundingClientRect() : null;
   return { els, grid: gr ? { x: Math.round(gr.left + gr.width / 2), y: Math.round(gr.top + gr.height / 2), hit: Math.round(Math.min(gr.width, gr.height)) } : null,
     settings: Object.fromEntries(Object.entries(op.settings).filter(([k]) => /^support|^column/.test(k))), edits: op.geometry[0].supportEdits || null,
@@ -131,12 +133,17 @@ async function phase(dev) {
   await openOpLive(t, roughId);
   await clickEl('#prepare-panel .cut-tab[data-tab="geometry"]');
   await clickEl('#prepare-panel .cut-row[data-row="supports"] .cut-preset[data-value="columns"]');
-  await typeRow('supportSpacingX', '25'); await typeRow('supportSpacingY', '25'); await typeRow('columnDia', '6');
+  await typeRow('supportSpacingX', '25'); await typeRow('supportSpacingY', '25');
+  // TASK 1125: c:0,1 holds a size of its own, as a design saved with TASK 1122's size handle does (put in the store; the next card change draws it)
+  await evalJs(`import('/apps/shaper/src/operations-store.js').then((o) => { const op = o.storeOps().find((x) => x.type === 'roughing'); o.setRefSupportEdits(op.geometry[0], { 'c:0,1': { size: 14 } }); })`);
+  await typeRow('columnDia', '6');
   const s0 = await supports();
   console.log(`${dev} grid: ${JSON.stringify({ settings: s0.settings, n: s0.els.length, ids: s0.els.map((e) => e.id), grid: s0.grid, note: s0.note })}`);
   assert.deepStrictEqual([s0.settings.supports, s0.settings.supportSpacingX, s0.settings.supportSpacingY, s0.settings.columnDia], ['columns', 25, 25, 6], dev + ': Columns, every 25 mm, 6 mm across (typed on the card)');
   assert.ok(s0.els.length >= 5 && s0.els.every((e) => e.by === 'hand' && /sk-support-hand/.test(e.cls)), dev + ': the columns drawn, all by hand: ' + s0.els.length);
   assert.ok(s0.grid, dev + ': ONE grid handle');
+  assert.deepStrictEqual(s0.edits, { 'c:0,1': { size: 14 } }, dev + ' 1125: the stored size is in the store');
+  assert.ok(s0.els.every((e) => e.r === 3), dev + ' 1125: every column drawn at the Column diameter (r 3), c:0,1 too (its stored 14 not read): ' + s0.els.map((e) => e.id + ' r' + e.r).join(', '));
   const c00 = byId(s0, 'c:0,0'), c10 = byId(s0, 'c:1,0'), cm0 = byId(s0, 'c:-1,0'), c0m = byId(s0, 'c:0,-1');
   assert.ok(c00 && c10 && cm0 && c0m, dev + ': the columns round the centre');
   near(c10.cx - c00.cx, 25, 1e-6, dev + ': 25 mm apart');
@@ -164,24 +171,24 @@ async function phase(dev) {
   await drag({ x: a.sx, y: a.sy }, { x: a.sx, y: a.sy + cdy });
   const s2 = await supports();
   console.log(`${dev} column moved: ${JSON.stringify(s2.edits)}`);
-  assert.deepStrictEqual(Object.keys(s2.edits || {}), ['c:1,0'], dev + ': one edit, c:1,0\'s');
+  assert.deepStrictEqual(Object.keys(s2.edits || {}).sort(), ['c:0,1', 'c:1,0'], dev + ': one new edit, c:1,0\'s (c:0,1 keeps its stored size)');
   near(s2.edits['c:1,0'].dy, cdy / pxPerMm, tolMm, dev + ': c:1,0 moved down by the drag (mm)'); assert.ok(!s2.edits['c:1,0'].dx || Math.abs(s2.edits['c:1,0'].dx) < tolMm, dev + ': ... not across');
   for (const e of s1.els) { const f = byId(s2, e.id); assert.ok(f, `${dev} ${e.id} still there`); if (e.id !== 'c:1,0') assert.deepStrictEqual([f.cx, f.cy], [e.cx, e.cy], `${dev} ${e.id}: not moved`); }
   near(byId(s2, 'c:1,0').cy, a.cy + s2.edits['c:1,0'].dy, 1e-6, dev + ': c:1,0 drawn where its edit says');
-  // c:0,1 pressed (selected) and resized by its SIZE handle (just outside its edge, never over it): its own diameter grows by twice the drag
+  // TASK 1125: c:0,1 (its stored size 14) pressed: selected, NO size handle; dragged: its edit = the move only (the size dropped), still the Column diameter
   const r0 = byId(s2, 'c:0,1');
   await press(r0.sx, r0.sy);
-  const sh = await evalJs(`(() => { const h = document.querySelector('#prepare-support-group .sk-support-size .sk-lead-hit'); if (!h) return null; const r = h.getBoundingClientRect(); const x = Math.round(r.left + r.width / 2), y = Math.round(r.top + r.height / 2), at = document.elementFromPoint(x, y);
-    return { x, y, sup: h.closest('.sk-support-size').dataset.sup, onTop: !!at && h.closest('.sk-support-size').contains(at) }; })()`);
-  assert.ok(sh && sh.sup === 'c:0,1' && sh.onTop, dev + ': the size handle of the selected column, on screen: ' + JSON.stringify(sh));
-  const hitAtCentre = await evalJs(`(() => { const h = document.elementFromPoint(${r0.sx}, ${r0.sy}); const g = h && h.closest('.sk-support'); return g ? g.dataset.sup : (h ? h.getAttribute('class') : null); })()`);
-  assert.strictEqual(hitAtCentre, 'c:0,1', dev + ': the size handle never covers its column (a press on the column goes to the column)');
-  const grow = Math.max(Math.round(1.5 * pxPerMm), 14);
-  await drag(sh, { x: sh.x + grow, y: sh.y });
+  const sel = await supports();
+  assert.ok(/is-selected/.test(byId(sel, 'c:0,1').cls), dev + ' 1125: c:0,1 selected');
+  assert.strictEqual(await evalJs(`document.querySelectorAll('#prepare-support-group .sk-support-size').length`), 0, dev + ' 1125: no size handle on the selected column');
+  await shot(`live-${dev}-prepare-selected-no-size-handle.png`, '#prepare-canvas');
+  await drag({ x: r0.sx, y: r0.sy }, { x: r0.sx, y: r0.sy + cdy });
   const s2b = await supports();
-  near(s2b.edits['c:0,1'].size, 6 + 2 * grow / pxPerMm, 2 * tolMm, dev + ': c:0,1 resized by its handle: its own diameter');
-  near(byId(s2b, 'c:0,1').cx, r0.cx, 1e-6, dev + ': ... not moved');
-  assert.deepStrictEqual(Object.keys(s2b.edits).sort(), ['c:0,1', 'c:1,0'], dev + ': two edits now (one moved, one resized)');
+  console.log(`${dev} 1125 c:0,1 moved: ${JSON.stringify(s2b.edits['c:0,1'])}`);
+  assert.deepStrictEqual(Object.keys(s2b.edits['c:0,1']), ['dy'], dev + ' 1125: c:0,1 moved: its edit holds the move only (the stored size dropped)');
+  near(s2b.edits['c:0,1'].dy, cdy / pxPerMm, tolMm, dev + ' 1125: ... by the drag (mm)');
+  assert.strictEqual(byId(s2b, 'c:0,1').r, 3, dev + ' 1125: ... at the Column diameter');
+  assert.deepStrictEqual(Object.keys(s2b.edits).sort(), ['c:0,1', 'c:1,0'], dev + ': two edits now (both moved)');
 
   // one REMOVED (desktop: clicked, then Delete; a phone: its menu's Remove), one WITH THE SHAPER through its menu
   const b = byId(s2, 'c:-1,0');

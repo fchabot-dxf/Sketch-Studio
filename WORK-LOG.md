@@ -19892,3 +19892,21 @@ Three follow-ups from 1107/1111/1112. (1) ONE tab-bar arrow-key handler: new app
   the coin + the centre one on its top; c:1,0 gone, carved), coin-desktop-review-angled.png 830863bc11b98687b0ad9a2653bb541b, coin-phone-prepare.png
   120e66c4caadd4c4b584331294b44454, coin-phone-review-top(-crop).png 0927d8afe90b2094c9d94f5d23126f1f / db1168762034ec6b92806da527802934, coin-phone-review-angled(-crop).png
   d262ff1c7be29e5bfca179005b7ef9ef / f97a3c11a2c4ee130eb7293a598ce275.
+
+## TURN 1125 (task 1125, Claude Opus subagent, branch agents/support-rotate-1125): a support's SIZE is GLOBAL only (owner rescope 2026-12-06)
+- **Owner**: first "any support individually repositionable, xy but also rotation, and an overall bounding box move all" (+ "Yes rotate all too"), then RESCOPED: "Actually
+  supports can be more simple" -> "No rotation, as you built them before, make width a global param not per line". The rotation / box / rib free-XY WIP (378219f0) was
+  reverted on the branch (48a3c53f, `git revert`); none of it ships (`git diff origin/main` holds only the change below).
+- **The change** (one rule, both shapes): every column has the Roughing's Column diameter, every rib its Rib width. packages/core/supports.js: `editOf(e)` = what a
+  stored per-support edit says (dx, dy, removed, by; a stored `size` is NOT one); supportLayout reads edits only through it, so a size stored by TASK 1122's size handle is
+  ignored (the support has the global size), an edit holding only a size is no edit (not made into an extra support, not counted, not `unused`), and `edited` lost its
+  `sized` fact. apps/shaper prepare-view.js: the SIZE HANDLE, its drag (dragSize: twice the pointer's move), its outside-the-edge placement (sizeHandleAt) and its live
+  preview are gone; editsWith drops a stored `size` from the edit it writes, so that support's NEXT canvas edit (move, remove, By hand / With the Shaper) writes it
+  without the size (Reset supports already keeps only `by`); the card's Edited supports counts moved + removed. The blur-before-Delete (a typed card field left first)
+  stays. Hints: Column diameter / Rib width no longer say "drag an edge"; Edited supports / Reset supports no longer say "resized".
+- **Readers of an edit's size** (grep before the change): packages/core/supports.js supportLayout (`Number(e.size) > 0 ? ... : spec.size` and `edited.sized`);
+  apps/shaper/src/prepare-view.js (the size handle's writer `editsWith(.., { size: dragSize(d) })`, its preview, the Edited count `x.edited.moved || x.edited.sized`).
+  No other reader (stepped-cut / cut-plan / operations / the export read the layout's items, whose `size` is now the global one).
+- **Behaviour change for existing users**: a support resized on its own since TASK 1122 (merged 2026-12-05) is cut and drawn at the Roughing's Column diameter / Rib width
+  again (its file / paths change accordingly); its stored size stays in the saved document until that support is next edited on the canvas or Reset supports is pressed.
+  No resize handle on a selected support. The Edited supports count no longer counts a resize.

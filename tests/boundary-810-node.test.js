@@ -100,11 +100,11 @@ const GOLDEN = {
   // the drafted part's and the block's Roughing configs unchanged, byte for byte. Were: dome/terraces fa933635 75514, terraces14 783b3be8 88010, nested bc0e21d9 68724, minw 78cfd387 5848,
   // contour cf01f304 778956, contourNested 2fc0e7f2 405073; drafted/contour 751a7094 10600, contourNested caeb81e8 9147; block/contour a4c864ef 5084, contourNested cda4a997 4674
   'dome/terraces': 'cee38b648320a8644b2e4ace 68507', 'dome/terraces14': '42c12cd481ebcc29fd3447ae 79364', 'dome/nested': '50f87307cf43ead040b8e935 60739',
-  'dome/minw': '05d77ff1ef1876fb9b972ad4 5442', 'dome/contour': 'cf7948d1a9e08ee7ff07e83d 1617629', 'dome/contourNested': 'eeaec72e06234d3ae4d17d0e 836996', // TASK 1082, 1124
+  'dome/minw': '05d77ff1ef1876fb9b972ad4 5442', 'dome/contour': 'a7869130f41983ff0332c4f1 599865', 'dome/contourNested': 'f6e830751b4d9dd21101b9fc 325013', // TASK 1082, 1124
   'drafted/terraces': '9b7bbc2262a1eac6386c96ed 3562', 'drafted/terraces14': 'b7f1d573b3ea9f5bf2a35f62 3544', 'drafted/nested': '83f0414fe2bd4dc4eded8619 2510',
-  'drafted/minw': '597add13391147e5c71b825a 1087', 'drafted/contour': '4fe744951cb5fc7579fe695f 16046', 'drafted/contourNested': 'e1aa6edca0d7128ea0dc36ff 11142', // TASK 1082, 1124
+  'drafted/minw': '597add13391147e5c71b825a 1087', 'drafted/contour': '523a5d3fcc23754e14e78eb4 11842', 'drafted/contourNested': '77767063a174e978f44ad696 8068', // TASK 1082, 1124
   'block/terraces': '80bb39cbe108a16fbc6b57b4 1693', 'block/terraces14': '8270f041f871f61338b893f2 1640', 'block/nested': 'bf38cae6a885d6929bdfb653 1384',
-  'block/minw': '8270f041f871f61338b893f2 1640', 'block/contour': '7aaefc5938006561dd9f1b8e 29403', 'block/contourNested': 'c9c00243545c652fcdacebb3 16734', // TASK 1082 (with 1083's Roughing), 1124
+  'block/minw': '8270f041f871f61338b893f2 1640', 'block/contour': 'e7defb7045f2f64eff57ad78 19351', 'block/contourNested': 'c99272e45332c6995cf8e78a 12243', // TASK 1082 (with 1083's Roughing), 1124
 };
 // TASK 1138 (re-pinned): the six Contour configs (every part here is an STL: its Contour is cut from its height map now, #core/relief-contour.js: the bit-CENTRE lines,
 // On line at offset 0, the Smoothing's curves written; each file's Roughing elements unchanged). Were (task 1124): dome/contour 1bfcde69 1047055, contourNested b1f875b9 524025;

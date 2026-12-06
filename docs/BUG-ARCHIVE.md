@@ -4853,6 +4853,21 @@ An archive of bugs reported by the owner and bugs found by the advisor or worker
 - **Family:** `stl-relief`
 - **History:** reported by the owner 2026-12-06; fixed in task `1126` (the owner's ruling made the card's changes pending until OK).
 
+### BUG-916
+- **Date / turn:** 2026-12-06 (task `1140`)
+- **Reported by:** the owner, on his phone, live app: a detailed relief with a Roughing (generated, shown in the 3D Review) and a Contour that took minutes; he deleted the Contour and the Simulation's 2D view stayed empty with "Waiting for 1 operation to finish", the 3D Review's animation bar greyed: "I deleted the contour.. why do you think there is one" (screenshots in the main checkout's `.evidence/1140/owner-2d-waiting.png`, `owner-anim-greyed.png`)
+- **App(s) & host:** Shaper (Prepare, the Simulation stage), phone (every host of the Shaper page: its paths worker)
+- **Report:** after deleting an operation whose paths were generating, the Simulation's views waited for an operation that no longer existed.
+- **What was wrong:** two things. (1) The deleted operation's job was never dropped: the stage's list of wanted signatures (prepare-stage.js keepWanted) added `generatedSigs()`, the last signature of EVERY item ever generated, the deleted operation's included, so its job stayed in flight and `idle()` waited for it. (2) Even a dropped job keeps the worker busy: the worker runs jobs one at a time and a running job cannot be taken off its queue, so every job asked after it (the 2D view's export, a Roughing asked again) waited behind it. Measured (`.evidence/1140/`, a 120 mm test dome, real worker thread in node): the 2D view's file came 20774 ms after the Contour was deleted (its whole run); with a Roughing queued behind it, "Waiting for 1 operation to finish" (the Roughing, behind the dead Contour) for 22097 ms. Phone page: the 2D view empty for 15038 ms after the deletion.
+- **Cause:** `apps/shaper/src/prepare-stage.js` keepWanted (`generatedSigs()` of every item); `apps/shaper/src/op-paths.js` (a dropped running job finishes; nothing replaces the worker).
+- **Fix:** `generatedSigs(items)` returns the plan's items' signatures only (a deleted operation's job is dropped). The worker posts `{ type: 'started', id }` as each job begins (op-derive.js createPathsServer; the page cannot otherwise tell a dropped job that was taken off the queue from one running). op-paths.js REPLACED: when the job the worker runs is no longer wanted and another job waits, the page restarts the port (`port.restart()`: workerPort takes a factory, shaper-app.js passes `() => new Worker(...)`; localPort models it) and posts the waiting jobs to the new worker under new ids with their inputs; the results cache, the out-of-date memory and the waiters' promises stay; an answer of the old worker that still arrives names an old id: ignored. Log line (cam): "worker replaced: job pN (type operation) was running and no longer wanted; M jobs re-posted".
+- **Task id(s):** `1140`
+- **Fix merge sha:** pending (branch `agents/dead-job-1140`)
+- **Guarding test file(s):** `tests/dead-job-1140-node.test.js` (a deleted running Contour: dropped, the worker replaced when an export waits, the export resolved once, the Roughing's result kept, the late answer ignored, the log line; a Roughing queued behind it: re-posted, "Waiting for 1 operation to finish" counts the Roughing only, every waiter resolved once; a job taken off the queue never replaces the worker; the in-process ports' restart; the real worker thread: the 2D view's file in 1998 ms, budget 10000; fails on the base: `.evidence/1140/node-test-on-base-fails.txt`), `tests/dead-job-1140-live.test.js` (phone 390 x 844, CPU throttle x4: a running Contour deleted by its row's hold menu, the 2D view drawn in 2.1 to 3.0 s, budget 8000 ms, never a waiting line, the animation bar's Preview all enabled, the log line), `tests/op-paths-817-node.test.js` (an edit while a job runs: the old job's late answer ignored)
+- **Status:** fixed
+- **Family:** `export-svg`
+- **History:** reported by the owner 2026-12-06; fixed in task `1140`.
+
 ---
 
 ### BUG-917
@@ -4912,7 +4927,7 @@ Entries in each family are listed in chronological date order (`MM-DD`, oldest f
 |---|---|
 | `build-deploy` | BUG-062 (11-21) |
 | `bit-sim` | BUG-730 (11-30, fixed), BUG-731 (11-30, fixed), BUG-732 (11-30), BUG-733 (11-30, fixed), BUG-734 (11-30, fixed), BUG-735 (11-30, fixed), BUG-736 (11-30, fixed), BUG-737 (11-30, fixed), BUG-860 (12-01, fixed in part) |
-| `export-svg` | BUG-300 (11-27), BUG-301 (11-27), BUG-022 (11-16), BUG-025 (11-16), BUG-034 (11-16), BUG-035 (11-17), BUG-043 (11-18), BUG-049 (11-19), BUG-371 (11-27), BUG-376 (11-27), BUG-401 (11-27), BUG-402 (11-27), BUG-420 (11-27, open), BUG-421 (11-27), BUG-710 (11-30, fixed 1097) |
+| `export-svg` | BUG-300 (11-27), BUG-301 (11-27), BUG-022 (11-16), BUG-025 (11-16), BUG-034 (11-16), BUG-035 (11-17), BUG-043 (11-18), BUG-049 (11-19), BUG-371 (11-27), BUG-376 (11-27), BUG-401 (11-27), BUG-402 (11-27), BUG-420 (11-27, open), BUG-421 (11-27), BUG-710 (11-30, fixed 1097), BUG-916 (12-06, fixed) |
 | `flaky-test` | BUG-004 (11-15), BUG-011 (11-15), BUG-016 (11-15), BUG-047 (11-19), BUG-052 (11-19), BUG-068 (11-22), BUG-069 (11-23), BUG-087 (11-25), BUG-800 (12-01, fixed), BUG-904 (12-03, fixed), BUG-905 (12-03, fixed), BUG-906 (12-03, fixed), BUG-907 (12-03, fixed) |
 | `fusion-frame` | BUG-024 (11-16), BUG-048 (11-19), BUG-064 (11-21), BUG-071 (11-23), BUG-077 (11-23), BUG-084 (11-25), BUG-085 (11-25), BUG-086 (11-25), BUG-089 (11-25), BUG-173 (11-26) |
 | `layout-overlap` | BUG-006 (11-15), BUG-007 (11-15), BUG-017 (11-15), BUG-019 (11-16), BUG-020 (11-16), BUG-028 (11-16), BUG-030 (11-16), BUG-031 (11-16), BUG-040 (11-18), BUG-041 (11-18), BUG-055 (11-20), BUG-057 (11-20), BUG-070 (11-20), BUG-078 (11-23), BUG-083 (11-24), BUG-224 (11-26), BUG-226 (11-26), BUG-750 (11-30), BUG-751 (11-30), BUG-900 (12-02), BUG-901 (12-02) |

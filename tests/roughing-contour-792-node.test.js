@@ -368,8 +368,12 @@ const TAN10 = Math.tan((10 * Math.PI) / 180);
     ok(relief.stats.triangles > 0 && items.every((i) => i.footprints[0].rings.length > 0), 'every level has a footprint (drawn with Clipper offsets)');
     addContourV2(ok1);
     eq(V2_PLAN.get(ok1).finishAllowance ?? 0, 0, 'TASK S2: adding the Contour leaves the allowance alone');
+    // TASK 1124: a new Contour starts with Adaptive heights on: the boss wall, then the plate's flat top round it filled with rings at the boss's 4 mm, then the plate wall
+    const on = elems(exportOf(app)).filter((e) => e.type === 'outside' && e.dia === '3.175 mm');
+    eq([on[0].depth, on[on.length - 1].depth, on.length > 2, on.slice(0, -1).every((e) => e.depth === '4.000 mm')], ['4.000 mm', '10.000 mm', true, true], `TASK 1124: Adaptive heights on: the boss wall, ${on.length - 2} fill rings at 4 mm round it, the plate wall`);
+    V2_PLAN.get(contourKeyOf(ok1)).adaptiveHeights = false; // off: its Step depth, as before 1124
     const cont = elems(exportOf(app)).filter((e) => e.type === 'outside' && e.dia === '3.175 mm');
-    eq(cont.map((e) => e.depth), ['4.000 mm', '10.000 mm'], 'its Contour: the boss wall (4 mm) and the plate wall (10 mm): Outside cuts');
+    eq(cont.map((e) => e.depth), ['4.000 mm', '10.000 mm'], 'its Contour (Adaptive heights off): the boss wall (4 mm) and the plate wall (10 mm): Outside cuts');
 
     importFusionSelection(twoSquaresPayload(), { controller: app.controller, prepare: app.prepare }); fileImportedOps(app.state); // TASK 1086: the operations the import filed before (tests/fusion-op-1086.js)
     addOnRelief(app); // TASK 1078: the part with levels comes in in no operation: its Roughing added as the user does

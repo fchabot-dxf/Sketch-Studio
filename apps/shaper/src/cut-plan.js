@@ -8,7 +8,7 @@
 
 import { defaultCutRecord, effectiveCutRecord, STOCK_TYPE_ID, cutTypeById, cutTypeHasParam, CUT_TYPES, sculptedOnOf } from './shaper.js'; // TASK 898: sculptedOnOf (where a sculpted part sits)
 import { deriveProfileCuts, makeProfile, ownedLoopIds, resolveProfileForLoop, derivedProfileForLoop, shapeIndexOf } from '#core/profile-model.js';
-import { steppedTerraces, stepGaps, terraceOptions, deriveCuts, STEP_DEPTH, STEP_RESOLUTION, resolutionLevel, LEVELS, hasLevels, roughingAllowance, roughLayout, boundaryOf, levelsCutAs, supportLayoutFor } from '#core/stepped-cut.js'; // TASK 1122: a Roughing's supports // TASK 810: a Roughing's boundary (TASK 817: the levels facts and the footprints are op-derive.js's)
+import { steppedTerraces, stepGaps, terraceOptions, deriveCuts, STEP_DEPTH, STEP_RESOLUTION, resolutionLevel, LEVELS, CONTOUR_LEFTOVER, hasLevels, roughingAllowance, roughLayout, boundaryOf, levelsCutAs, supportLayoutFor } from '#core/stepped-cut.js'; // TASK 1122: a Roughing's supports // TASK 810: a Roughing's boundary (TASK 817: the levels facts and the footprints are op-derive.js's)
 import { docUnit, lengthText, angleText, areaText as coreAreaText } from '#core/settings-manager.js';
 import { findLoops, findOpenChains } from '#core/loop-finder.js';
 import { loopPolygon, pointInPolygon, loopSuccessors } from '#core/loop-geometry.js'; // TASK 832: loopSuccessors (followDesign)
@@ -414,7 +414,7 @@ export function setFieldFor(key, field, value, state = null) { return fileShape(
 
 // The Contour defaults: the last step set on any Contour (owner's example: 0.25 mm). App state, like the step depth. TASK 1111: no bit here any more (it was a 1/8 in
 // ball nose that is no bit of My bits): a new Contour starts with the last bit picked for a Contour (lastBitFor), else with none.
-export const CONTOUR_DEFAULTS = Object.freeze({ stepDepth: LEVELS.contourStepMm }); // TASK 810: declared (what a Contour starts with)
+export const CONTOUR_DEFAULTS = Object.freeze({ stepDepth: LEVELS.contourStepMm, adaptiveHeights: true, leftover: CONTOUR_LEFTOVER.defaultMm }); // TASK 810: declared (what a Contour starts with); TASK 1124: Adaptive heights on, at the default Leftover (a saved Contour without them: off)
 let lastContourV = { ...CONTOUR_DEFAULTS };
 export const lastContour = () => ({ ...lastContourV });
 export function rememberContour(field, value) {
@@ -452,7 +452,7 @@ export function lastBitFor(type, bits = loadBits()) {
 // (lastContour) and the depth `rec` has (the shape's imported depth). TASK 1111: every type that is cut takes its kind's last bit (lastBitFor), as its pick sets it
 // (bitPickFields: a Roughing also its Step depth, TASK 1104), else no bit.
 function startRecord(type, rec) {
-  const bit = lastBitFor(type), bitFields = bit ? Object.fromEntries(Object.entries(bitPickFields(bit, type)).filter(([, v]) => v !== undefined)) : {}; // (a field the bit has not: not set)
+  const bit = lastBitFor(type), bitFields = bit ? Object.fromEntries(Object.entries(bitPickFields(bit, type, { relief: hasLevels(rec) })).filter(([, v]) => v !== undefined)) : {}; // (a field the bit has not: not set)
   if (type === CONTOUR_TYPE) return { ...defaultCutRecord(), cutDepth: rec.cutDepth ?? 'unset', ...lastContour(), ...bitFields, cutType: type };
   const r = { ...rec, ...bitFields, cutType: type };
   if ((cutTypeById(type) || {}).levelsOp === 'roughing') {

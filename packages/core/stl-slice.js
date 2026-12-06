@@ -40,6 +40,8 @@ import { meshHeightGrid, gridContoursAt } from './height-map.js';
 export const STL_SLICE = Object.freeze({
   stepMm: 0.05,          // a level every step from the top (+ one at every flat face). TASK 1124: the finest leftover a relief Contour offers (#core/stepped-cut.js
                          // CONTOUR_LEFTOVER.minMm reads it: its level step IS its leftover, read from these levels); was 0.25 (then a finer Contour step read the same levels)
+  maxLevels: 2000,       // TASK 1124: a part taller than stepMm x maxLevels (100 mm) is sliced every height / maxLevels instead (a wall is traced at every level: a
+                         // 480 mm block at 0.05 mm, 9,650 levels, ran out of memory; 0.25 mm on it, as before 1124, is 1,930); a Leftover finer than that step reads the same levels
   cliffMm: 0.25,         // TASK 1124: a rise of more than this from a height-map node to the next is a WALL, put half way between them (the same loop at every level it
                          // crosses: cut once); the level step's own number before 1124, kept as the wall rule when the levels became finer
   maxTriangles: 1000000, // a bigger mesh is refused
@@ -378,7 +380,8 @@ export function sliceStl(tris, { up = STL_DEFAULTS.up, unit = STL_DEFAULTS.unit,
   for (let o = 0; o < P.length; o += 9) if (P[o + 2] === P[o + 5] && P[o + 5] === P[o + 8]) flat.add(P[o + 2]);
   const planes = [{ z: zTop, top: true }];
   const cand = [zBot, ...[...flat].filter((z) => z < zTop)];
-  for (let k = 1; zTop - k * STL_SLICE.stepMm > zBot + 1e-9; k++) cand.push(zTop - k * STL_SLICE.stepMm);
+  const step = Math.max(STL_SLICE.stepMm, H / STL_SLICE.maxLevels); // TASK 1124: a tall part's levels no more than maxLevels
+  for (let k = 1; zTop - k * step > zBot + 1e-9; k++) cand.push(zTop - k * step);
   cand.sort((a, b) => b - a);
   for (const z of cand) {
     const prev = planes[planes.length - 1];

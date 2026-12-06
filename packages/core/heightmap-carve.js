@@ -46,8 +46,10 @@ export function bitSurface(bit) {
   return { reach, flatTo: lo, heightAt };
 }
 
-/** The grid's resolution, declared once (DDCS's: a 0.2 mm cell, at most 256 points across, 512 on a board larger than 500 mm: a big board coarsens, never slows). */
-export const CARVE_GRID = Object.freeze({ cellMm: 0.2, maxCells: 256, maxCellsLarge: 512, largeMm: 500 });
+/** The grid's resolution, declared once (DDCS's: a 0.2 mm cell, at most maxCells points across, maxCellsLarge on a board larger than 500 mm: a big board coarsens,
+ *  never slows). TASK 1124: maxCells 256 -> 512 (an exact relief Contour must LOOK exact: the 3 in coin's cells 0.40 -> 0.20 mm, its declared cell; that cell now holds
+ *  to 102 mm, was 51 mm); maxCellsLarge stays 512 (it is never below maxCells). */
+export const CARVE_GRID = Object.freeze({ cellMm: 0.2, maxCells: 512, maxCellsLarge: 512, largeMm: 500 });
 const EPS = 1e-9;
 
 /**

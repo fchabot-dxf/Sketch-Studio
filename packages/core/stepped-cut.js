@@ -533,8 +533,10 @@ export function deriveCuts(target, rec, state, loops, loopPolys, ownedLoops) {
 // number), which a terrace's spill must cross; sliverMm2: a terrace / path piece smaller than this is boolean noise (the 1e-3 mm grid), not a path.
 export const LEVELS = Object.freeze({ contourStepMm: 0.25, workMarginBits: 2, drawTolMm: 0.1, pocketKeepBackBits: 0.25, sliverMm2: 0.01 });
 
-// ── TASK 1124 (owner 2026-12-06: "I don't mind more loops, I want an exact model"): a relief Contour's ACCURACY, ONE setting: the LEFTOVER (record field
-// `leftover`, base mm) = the most wood a ridge between two passes may leave. It drives the relief Contour (path 1) whole:
+// ── TASK 1124 (owner 2026-12-06: "I don't mind more loops, I want an exact model"; "It could be an adaptive height checkbox?"): a relief Contour's ADAPTIVE
+// HEIGHTS (record field `adaptiveHeights`: true = on; a new Contour starts on, apps/shaper cut-plan.js CONTOUR_DEFAULTS; a Contour saved before 1124 has none: off,
+// cut exactly as before at its Step depth) with its ACCURACY, the LEFTOVER (record field `leftover`, base mm) = the most wood a ridge between two passes may
+// leave. On, it drives the relief Contour (path 1) whole:
 //  * its LEVEL STEP = the leftover. Between two levels the ground is cut at the SHALLOWER level's depth (the deeper one would cut into it), so wherever it is
 //    flatter than the bit's own passes follow, one level step is what such a band can keep: whatever the bit, the level step IS the leftover;
 //  * its FILL STEPOVER (contourStepover) = twice the bit's radius at the leftover's height above its tip (#core/cutter-profile.js cutterReach radiusAt: two
@@ -542,16 +544,24 @@ export const LEVELS = Object.freeze({ contourStepMm: 0.25, workMarginBits: 2, dr
 //    leftover is within the tip, a flat end mill its full width (its floor is flat);
 //  * at every level the BAND it owns (the ground between its edge and the next deeper level's edge) gets FILL RINGS at its depth, one stepover apart
 //    (levelsContour, the header there).
-// The Contour's Step depth is not read on a relief (the leftover is its step); a drawn shape's or a sloped region's Contour keeps its Step depth (no levels: no
-// band). `levels` = the card's presets (Fine = the default); minMm = the finest a relief's levels are sliced (#core/stl-slice.js STL_SLICE.stepMm reads it): a
+// With Adaptive heights on the Contour's Step depth is not read (the leftover is its step); off, or a drawn shape's or a sloped region's Contour (no levels: no
+// band): its Step depth, no fill. `levels` = the card's presets (Fine = the default); minMm = the finest a relief's levels are sliced (#core/stl-slice.js STL_SLICE.stepMm reads it): a
 // finer leftover would read the same levels.
 export const CONTOUR_LEFTOVER = Object.freeze({
   levels: Object.freeze([Object.freeze({ id: 'fine', label: 'Fine', mm: 0.05 }), Object.freeze({ id: 'medium', label: 'Medium', mm: 0.1 }), Object.freeze({ id: 'coarse', label: 'Coarse', mm: 0.25 })]),
   defaultMm: 0.05,
   minMm: STL_SLICE.stepMm,
 });
-/** TASK 1124: a Contour record's leftover (base mm): its own when set, else CONTOUR_LEFTOVER.defaultMm (a relief Contour saved before 1124 takes the default). */
+/** TASK 1124 (task 1123's finding: a Roughing that starts at its bit's diameter, 6.35 mm for a 1/4 in end mill, is deeper than a coin's whole 4.6 mm face: it
+ *  removes nothing from it and the Contour meets towers of the board up to 3.9 mm tall): the ROUGHING STEP a part with levels (a relief) STARTS with = the smaller
+ *  of its bit's own step (tool-table.js bitStepDepth) and stepMm, a depth every finishing bit takes in one pass (a ball nose from 1 mm across: its radius or more),
+ *  so the Contour never meets wood taller than that above a level. A starting value only: a step the user types wins, a stored step is kept. */
+export const RELIEF_ROUGH = Object.freeze({ stepMm: 0.5 });
+export const reliefRoughStep = (bitStep) => Math.min(Number(bitStep) > 0 ? Number(bitStep) : RELIEF_ROUGH.stepMm, RELIEF_ROUGH.stepMm);
+/** TASK 1124: a Contour record's leftover (base mm): its own when set, else CONTOUR_LEFTOVER.defaultMm. */
 export const contourLeftover = (rec) => (rec && Number(rec.leftover) > 0 ? Number(rec.leftover) : CONTOUR_LEFTOVER.defaultMm);
+/** TASK 1124: are a Contour record's heights adaptive (its Leftover sets its levels and fill)? Only when it says so (a record without the field: off). */
+export const adaptiveHeights = (rec) => Boolean(rec && rec.adaptiveHeights === true);
 /** TASK 1124: the FILL STEPOVER (base mm) of a bit (cutterReach's `reach`, or the cutter fields { toolDia, shape, angle, extra }) for a leftover `h`: twice its
  *  radius `h` above its tip (the ridge two passes that far apart leave is `h` high). */
 export function contourStepover(cutter, h) {
@@ -1501,14 +1511,14 @@ function deriveLevelsCutsTo(target, rec, depth, state, loops, loopPolys, ownedLo
     const wall = own && (own.isCompound ? own.outerPoly : own.polygon);
     return wall ? cuts.filter((c) => !c.terrace || !sameOutline(c.isCompound ? c.outerPoly : c.polygon, wall)) : cuts;
   };
-  for (const k of ['levelsOp', 'levels', 'terraceAs', 'baseType', 'baseDepth', 'finishAllowance', 'roughLayout', 'roughOrder', 'minTerraceWidth', 'smoothing', 'leftover', 'boundary', 'boundaryShape', 'boundaryTarget', 'boundaryTool', 'boundaryOffset', 'topDepth', 'bottomDepth', 'floorAllowance', 'walls', ...SUPPORT_FIELDS]) delete work[k]; // TASK 810: + the boundary's, the heights' and the walls' fields // `slope` stays: the stepped engine reads it
+  for (const k of ['levelsOp', 'levels', 'terraceAs', 'baseType', 'baseDepth', 'finishAllowance', 'roughLayout', 'roughOrder', 'minTerraceWidth', 'smoothing', 'leftover', 'adaptiveHeights', 'boundary', 'boundaryShape', 'boundaryTarget', 'boundaryTool', 'boundaryOffset', 'topDepth', 'bottomDepth', 'floorAllowance', 'walls', ...SUPPORT_FIELDS]) delete work[k]; // TASK 810: + the boundary's, the heights' and the walls' fields // `slope` stays: the stepped engine reads it
   if (hasLevels(rec)) { // path 1
     const plain = deriveProfileCuts(target, { ...work, cutType: 'pocket' }, state, loops, loopPolys, ownedLoops).find((c) => c.isCompound);
     if (!plain) return [];
     delete work.slope;
     const tol = smoothingOf(op, rec.smoothing); // TASK 809: the operation's Smoothing (0 = its polylines)
     if (op === 'contour') { // its paths in cutting order (depth-first per area)
-      const T = levelsContour(supportedLevelsFor(rec, plain.outerPoly, state, loops, loopPolys).levels, { leftover: contourLeftover(rec), depth, smoothing: tol, cutter: { toolDia: work.toolDia, shape: work.cutterShape, angle: work.cutterAngle, extra: work, offset: work.cutOffset }, top: rec.partTop }); // TASK 1124: its Leftover (its step and fill; its Step depth is not read on a relief) // TASK 1082: placed for its bit; TASK 1089: the grid's origin; TASK 1122: on its levels with its part's Roughings' hand-cut supports
+      const T = levelsContour(supportedLevelsFor(rec, plain.outerPoly, state, loops, loopPolys).levels, { step: rec.stepDepth, leftover: adaptiveHeights(rec) ? contourLeftover(rec) : 0, depth, smoothing: tol, cutter: { toolDia: work.toolDia, shape: work.cutterShape, angle: work.cutterAngle, extra: work, offset: work.cutOffset }, top: rec.partTop }); // TASK 1124: Adaptive heights on: its Leftover (its step and fill; its Step depth not read) // TASK 1082: placed for its bit; TASK 1089: the grid's origin; TASK 1122: on its levels with its part's Roughings' hand-cut supports
       return ownWallSkipped(T.paths.map((p) => levelContourCut(p.polygon, p.outer, work, { index: p.level, count: T.steps.length, depth: p.depth, undercutBelow: null, label }, p.ring)), levelsCutAs(rec)); // TASK 810: Sloped only
     }
     const R = levelsRoughingFor({ ...rec, cutDepth: depth }, plain.outerPoly, state, loops, loopPolys); // TASK 810: on its boundary (an error: no path)

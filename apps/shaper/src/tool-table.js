@@ -28,6 +28,7 @@
 // operations of the open design that use it take the new settings (Update, one undo step) or keep their copy.
 
 import { CUTTER_SHAPES, cutTypeById } from './shaper.js';
+import { reliefRoughStep } from '#core/stepped-cut.js'; // TASK 1124: a relief's Roughing step
 import { parse as parseUnit, formatFraction, basePer } from '#core/units.js';
 import SettingsManager, { lengthText, angleText } from '#core/settings-manager.js';
 
@@ -241,9 +242,10 @@ export const bitStepDepth = (bit) => { const b = normalizeBit(bit); return posit
 /**
  * TASK 1104 (owner 2026-12-03: "For roughing it should be using a bit's default"): THE fields a PICK of `bit` in the Tool menu sets on an operation of type `cutType`:
  * its copy (recordFieldsOf), and on a ROUGHING (a levelsOp 'roughing' type) also its Step depth (bitStepDepth): one change, one undo step. Every other type
- * (a Contour keeps its own fine step) takes the copy only. The step depth is a starting value: the Updates (recordFieldsOf) never set it.
+ * (a Contour keeps its own fine step) takes the copy only. The step depth is a starting value: the Updates (recordFieldsOf) never set it. TASK 1124: `relief` (the operation's part has levels): the
+ * step no deeper than #core RELIEF_ROUGH (reliefRoughStep).
  */
-export const bitPickFields = (bit, cutType) => ({ ...recordFieldsOf(bit), ...((cutTypeById(cutType) || {}).levelsOp === 'roughing' ? { stepDepth: bitStepDepth(bit) } : {}) });
+export const bitPickFields = (bit, cutType, { relief = false } = {}) => ({ ...recordFieldsOf(bit), ...((cutTypeById(cutType) || {}).levelsOp === 'roughing' ? { stepDepth: relief ? reliefRoughStep(bitStepDepth(bit)) : bitStepDepth(bit) } : {}) }); // TASK 1124: on a relief (a part with levels) no deeper than #core RELIEF_ROUGH
 /** TASK 1111 (owner 2026-12-03: "remove custom bit and let toolpath break, ask to change bit"): does an operation of `cutType` need a bit (a type that is CUT:
  *  opRank > 0; the Stock and a Guide are not cut)? */
 export const needsBit = (cutType) => (cutTypeById(cutType) || {}).opRank > 0;

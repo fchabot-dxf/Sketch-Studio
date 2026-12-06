@@ -100,12 +100,15 @@ const GOLDEN = {
   // the drafted part's and the block's Roughing configs unchanged, byte for byte. Were: dome/terraces fa933635 75514, terraces14 783b3be8 88010, nested bc0e21d9 68724, minw 78cfd387 5848,
   // contour cf01f304 778956, contourNested 2fc0e7f2 405073; drafted/contour 751a7094 10600, contourNested caeb81e8 9147; block/contour a4c864ef 5084, contourNested cda4a997 4674
   'dome/terraces': 'cee38b648320a8644b2e4ace 68507', 'dome/terraces14': '42c12cd481ebcc29fd3447ae 79364', 'dome/nested': '50f87307cf43ead040b8e935 60739',
-  'dome/minw': '05d77ff1ef1876fb9b972ad4 5442', 'dome/contour': '1bfcde6927f492db0aae986d 1047055', 'dome/contourNested': 'b1f875b95c39b08162d2b843 524025', // TASK 1082, 1124
+  'dome/minw': '05d77ff1ef1876fb9b972ad4 5442', 'dome/contour': 'cf7948d1a9e08ee7ff07e83d 1617629', 'dome/contourNested': 'eeaec72e06234d3ae4d17d0e 836996', // TASK 1082, 1124
   'drafted/terraces': '9b7bbc2262a1eac6386c96ed 3562', 'drafted/terraces14': 'b7f1d573b3ea9f5bf2a35f62 3544', 'drafted/nested': '83f0414fe2bd4dc4eded8619 2510',
-  'drafted/minw': '597add13391147e5c71b825a 1087', 'drafted/contour': '1be6a5db88344e54583765e2 12583', 'drafted/contourNested': '7cce8b0cb309bdb1da9b83b6 10046', // TASK 1082, 1124
+  'drafted/minw': '597add13391147e5c71b825a 1087', 'drafted/contour': '4fe744951cb5fc7579fe695f 16046', 'drafted/contourNested': 'e1aa6edca0d7128ea0dc36ff 11142', // TASK 1082, 1124
   'block/terraces': '80bb39cbe108a16fbc6b57b4 1693', 'block/terraces14': '8270f041f871f61338b893f2 1640', 'block/nested': 'bf38cae6a885d6929bdfb653 1384',
-  'block/minw': '8270f041f871f61338b893f2 1640', 'block/contour': '41096f57f9a524c1c6e317c7 5657', 'block/contourNested': '6ede95bb868cf37df9932647 5280', // TASK 1082 (with 1083's Roughing), 1124
+  'block/minw': '8270f041f871f61338b893f2 1640', 'block/contour': '7aaefc5938006561dd9f1b8e 29403', 'block/contourNested': 'c9c00243545c652fcdacebb3 16734', // TASK 1082 (with 1083's Roughing), 1124
 };
+// TASK 1138 (re-pinned): the six Contour configs (every part here is an STL: its Contour is cut from its height map now, #core/relief-contour.js: the bit-CENTRE lines,
+// On line at offset 0, the Smoothing's curves written; each file's Roughing elements unchanged). Were (task 1124): dome/contour 1bfcde69 1047055, contourNested b1f875b9 524025;
+// drafted/contour 1be6a5db 12583, contourNested 7cce8b0c 10046; block/contour 41096f57 5657, contourNested 6ede95bb 5280.
 // TASK 1083 (BUG-691): block/terraces14, block/minw and block/contour (the 1/4 in bit) were '8778016f5c306191e108c504 1978' / the same / '0887354c513e832597faa83c 3737':
 // those files minus their 8 mm crescent in the through hole (a terrace spill into another area of the level, no room for the bit); every other element the same
 // (terraces14: byte for byte; contour: the 8 mm pocket the spill came from, its right edge written L where it was a straight C).
@@ -333,10 +336,10 @@ eq(levelsBand({ topDepth: 5, bottomDepth: 5 }, 7).empty, true, 'Top = Bottom: an
     eq(els('pocket'), all, 'all cleared: the default export');
     // the Contour: its own Heights (TASK S2: its own Depth)
     addContourV2(key);
-    const call = els('outside|inside'), rough = els('pocket'); // (TASK S2: adding the Contour no longer sets the Roughing's allowance)
+    const call = els('outside|inside|online'), rough = els('pocket'); // (TASK S2: adding the Contour no longer sets the Roughing's allowance)
     const crec = V2_PLAN.get(contourKeyOf(key));
     crec.topDepth = 2; crec.floorAllowance = 1;
-    const c2 = els('outside|inside').map(depthOf);
+    const c2 = els('outside|inside|online').map(depthOf);
     ok(c2.length > 0 && c2.every((d) => d > 2 && d <= D - 1 + 1e-9) && Math.abs(Math.max(...c2) - (D - 1)) < 1e-6, `the Contour's band: deeper than 2, the last level at the part's depth less 1 (${D - 1})`);
     ok(c2.length < call.length, 'fewer contour passes');
     eq(els('pocket'), rough, 'the Roughing is not affected by the heights of the Contour');

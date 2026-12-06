@@ -45,7 +45,8 @@ export const RELIEF_CONTOUR = Object.freeze({
   safeMm: 0.001,     // a reduced line's dropped point may lie this far on the part's side of its chord (float noise; Clipper's grid)
   sameLoopMm: 0.01,  // two loops are the same outline when every point is within this of its counterpart (stepped-cut.js SAME_OUTLINE_TOL_MM)
   keepSurfaces: 4,   // tool-centre surfaces kept per mesh (a bit, an offset, a place each)
-  fitMm: 0.01,       // a loop is reduced within this on its free side before Smoothing fits it (the fit reads a few points where the grid gave hundreds)
+  fitMm: STL_SLICE.simplifyMm, // a loop is SIMPLIFIED within this on its free side before Smoothing fits it (the slicer's rule for its levels: the fit reads a few points where
+                     // the grid gave hundreds, and follows the line, not the grid's stair-step: fewer curves in the file)
   drawMm: 0.05,      // a smoothed line's POLYGON (its curves sampled at level-smooth's 0.004 mm chord; what Prepare, the 3D Review, the footprints read) reduced within
                      // this on its free side: half the drawing tolerance, as a contour's drawn centre path (stepped-cut.js DRAWN_REDUCE_MM); the file writes the curves
   batch: 32,         // heights contoured at a time (their loops are dropped once written)

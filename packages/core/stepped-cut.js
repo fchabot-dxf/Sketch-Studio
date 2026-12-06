@@ -1494,9 +1494,12 @@ function reliefContourCuts(rec, work, depth, tol, S, label) {
 }
 // TASK 1138: a relief Contour's line, the BIT CENTRE's path: an On line cut (offset 0: the Origin centres the bit on it, its bit-diameter setting moves nothing; the file
 // still names the bit). Its centre path is the line itself (Prepare, the 3D Review, the Paths view), the band its bit sweeps along it; the bit has room by construction.
+const LINE_D = new WeakMap(); // a line's polygon (the engine's result: memoised, never mutated) -> its path "d" (made once: every derivation, every export, reads it)
 function levelCentreCut(polygon, rec, terrace, ring = null) {
+  let d = LINE_D.get(polygon);
+  if (d === undefined) { d = ring && ring.segs ? ringPathD(ring.segs) : polyToPathD(polygon); LINE_D.set(polygon, d); }
   const cut = { kind: 'loop', polygon, cutType: 'online', offsetSide: 0, isHole: false, isCompound: false, rec: { ...rec, cutType: 'online', cutDepth: terrace.depth, cutOffset: 0 },
-    geom: { tag: 'path', a: `d="${ring && ring.segs ? ringPathD(ring.segs) : polyToPathD(polygon)}"` }, terrace, room: true, centers: [{ points: polygon, closed: true }] };
+    geom: { tag: 'path', a: `d="${d}"` }, terrace, room: true, centers: [{ points: polygon, closed: true }] };
   const memo = new Map();
   cut.sweep = (w) => { if (!memo.has(w)) memo.set(w, w > 0 ? sweepPaths([{ points: polygon.map((p) => [p.x, p.y]), closed: true }], w, LEVELS.drawTolMm).flatMap((g) => [g.outer, ...g.holes]).map(ptsOf) : []); return memo.get(w); };
   return cut;

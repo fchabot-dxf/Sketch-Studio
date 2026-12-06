@@ -37,7 +37,7 @@ function zoneOf(host) {
  *   head   the header button: a click folds / unfolds the body
  *   body   the element shown while open
  *   open   the first state (default: open unless a phone window)
- *   onToggle(open)  called after a click changed the state
+ *   onToggle(open)  called after a click changed the state, or the one-open rule folded it (another panel opened: TASK 1126, the Mesh card's Cancel)
  *   phoneOnly  TASK 1080: it folds only while its zone's one-open rule is in force (a phone); otherwise it is always open and its head does nothing
  */
 export function mountDisclosure({ host, head, body, open = !isPhone(host.ownerDocument.defaultView), onToggle = () => {}, phoneOnly = false }) {
@@ -55,7 +55,7 @@ export function mountDisclosure({ host, head, body, open = !isPhone(host.ownerDo
     show();
     if (state && ruled()) for (const m of zone.members) { if (!m.host.isConnected) zone.members.delete(m); else if (m !== member && m.open) m.setOpen(false); }
   };
-  member.setOpen = setOpen;
+  member.setOpen = (v) => { const was = state; setOpen(v); if (state !== was) onToggle(state); }; // the one-open rule's fold (TASK 1126: told, as a click)
   if (zone) zone.members.add(member);
   show();
   head.addEventListener('click', () => { if (!folds()) return; setOpen(!state); onToggle(state); });

@@ -440,6 +440,9 @@
        style while dragged over a spot where it does not fit). Pocket START MARK: crisp blue target. */
     #prepare-toolpath-group.is-tab-dragging .sk-tab-mark, #prepare-toolpath-group.is-tab-dragging .sk-strip { opacity: 0.25; } /* TASK 822: a tab handle's drag: the tabs as they were, faded under the dragged layout */
     /* TASK 1122: a Roughing's supports (prepare-view.js renderSupports): the two kinds' declared looks; the open Roughing's are pressable (a 44 px hit area at least) */
+    /* TASK 1126: the Mesh card's pending change: the part's new outline (or, turned to another Up side, its footprint box), dashed, over everything; never pressed */
+    #prepare-mesh-preview-group { pointer-events: none; }
+    .sk-mesh-preview { fill: none; stroke: var(--sk-prep-focus); stroke-width: 2; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke-linecap: round; }
     #prepare-support-group { pointer-events: none; }
     .sk-support-body { stroke-width: 2; vector-effect: non-scaling-stroke; }
     .sk-support-hand .sk-support-body { fill: var(--sk-prep-support-hand); fill-opacity: 0.28; stroke: var(--sk-prep-support-hand); }
@@ -550,6 +553,11 @@
     .stl-card .stl-axis:focus-visible { outline: 2px solid var(--sk-prep-focus); outline-offset: -2px; border-radius: 4px; }
     .stl-card .stl-dim .cut-num { padding-left: 2px; }
     .stl-card .stl-z .cut-num { padding-left: 12px; } /* TASK 1121: the Z position field has no axis name inside its box: its number starts as a size's does after its name */
+    /* TASK 1126: a pending change: its line (the look of the cut card's note) and the operation card's Cancel / OK (their rules below name .stl-actions / .stl-ok too: the
+       Mesh card sits FIRST in #prepare-panel, so its buttons have their own names, never answering a `#prepare-panel .cut-ok` meant for the operation's), the line and the buttons kept in view together at the body's bottom (.stl-apply) */
+    .stl-card .stl-pending { font-size: 11px; line-height: 1.4; color: var(--sk-prep-unit); }
+    .stl-body > .stl-apply { position: sticky; bottom: 0; background: var(--sk-prep-card-bg); padding-top: 4px; display: flex; flex-direction: column; gap: 6px; }
+    .stl-body > .stl-apply[hidden] { display: none; }
     /* TASK 455: the cut card, built to the owner-approved mock-up (values only): 200px card, #0A0A0B, 14px radius; 34px fields on
        #2A2B2D with 6px radius; labels 11px; values 15px/600 with a 11px lighter unit; popovers open to the LEFT with the blue
        focus border. The mock-up's font is IBM Plex Sans; the app loads no web font, so the closest system stack is used. */
@@ -614,16 +622,16 @@
     .cut-geo-x { all: unset; box-sizing: border-box; flex: 0 0 auto; width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; border-radius: 6px; color: var(--sk-prep-unit); cursor: pointer; }
     .cut-geo-x:hover { color: var(--sk-prep-chip-text); }
     .cut-geo-x:focus-visible { outline: 2px solid var(--sk-prep-focus); outline-offset: -2px; }
-    .cut-actions { display: flex; gap: 6px; }
-    .cut-actions[hidden] { display: none; }
-    .cut-actions button { all: unset; box-sizing: border-box; flex: 1 1 0; height: 34px; display: flex; align-items: center; justify-content: center; border-radius: 6px; font-size: 14px; font-weight: 600; cursor: pointer; background: var(--sk-prep-field-bg); color: var(--sk-prep-chip-text); }
-    .cut-actions .cut-ok { background: var(--sk-prep-focus); }
+    .cut-actions, .stl-actions { display: flex; gap: 6px; }
+    .cut-actions[hidden], .stl-actions[hidden] { display: none; }
+    .cut-actions button, .stl-actions button { all: unset; box-sizing: border-box; flex: 1 1 0; height: 34px; display: flex; align-items: center; justify-content: center; border-radius: 6px; font-size: 14px; font-weight: 600; cursor: pointer; background: var(--sk-prep-field-bg); color: var(--sk-prep-chip-text); }
+    .cut-actions .cut-ok, .stl-actions .stl-ok { background: var(--sk-prep-focus); }
     /* TASK 1119 (owner 2026-12-04: "White ring that glows"): OK LIGHTS while the open operation holds a change OK would save (cut-panel.js .is-lit): today's fill kept, a
        white ring and a soft white glow added, never a dimming (OK always works). The glow is INSIDE the ring: OK sits at the scrolling body's right and bottom edges
        (.cut-body clips), where an outer glow is cut off. "Yes pulse": the glow alone pulses (box-shadow only: nothing moves); the ring is steady. Motion is opt-in
        under prefers-reduced-motion: no-preference (as .sk-travel): a reduced-motion user keeps the steady glow */
-    .cut-actions .cut-ok.is-lit { box-shadow: inset 0 0 0 2px var(--sk-prep-chip-text), inset 0 0 10px color-mix(in srgb, var(--sk-prep-chip-text) 55%, transparent); }
-    @media (prefers-reduced-motion: no-preference) { .cut-actions .cut-ok.is-lit { animation: cut-ok-glow 1.8s ease-in-out infinite; } }
+    .cut-actions .cut-ok.is-lit, .stl-actions .stl-ok.is-lit { box-shadow: inset 0 0 0 2px var(--sk-prep-chip-text), inset 0 0 10px color-mix(in srgb, var(--sk-prep-chip-text) 55%, transparent); }
+    @media (prefers-reduced-motion: no-preference) { .cut-actions .cut-ok.is-lit, .stl-actions .stl-ok.is-lit { animation: cut-ok-glow 1.8s ease-in-out infinite; } }
     @keyframes cut-ok-glow {
       0%, 100% { box-shadow: inset 0 0 0 2px var(--sk-prep-chip-text), inset 0 0 6px color-mix(in srgb, var(--sk-prep-chip-text) 35%, transparent); }
       50% { box-shadow: inset 0 0 0 2px var(--sk-prep-chip-text), inset 0 0 14px 1px color-mix(in srgb, var(--sk-prep-chip-text) 75%, transparent); }
@@ -633,9 +641,9 @@
     .cut-preview-ic { flex: 0 0 16px; width: 16px; height: 16px; display: inline-flex; }
     .cut-preview-ic svg { display: block; }
     .cut-preview .cut-spin { animation: sk-spin 0.8s linear infinite; transform-origin: 8px 8px; }
-    .cut-actions button:focus-visible { outline: 2px solid var(--sk-prep-chip-text); outline-offset: -2px; }
+    .cut-actions button:focus-visible, .stl-actions button:focus-visible { outline: 2px solid var(--sk-prep-chip-text); outline-offset: -2px; }
     .cut-rows[hidden] { display: none; } /* TASK S2: shapes selected, no operation open: the type menu only */
-    @media (max-width: 640px), (pointer: coarse) { .cut-geo-x, .cut-actions button { height: 44px; } .cut-geo-x { width: 44px; } .cut-geo-shape { min-height: 44px; } }
+    @media (max-width: 640px), (pointer: coarse) { .cut-geo-x, .cut-actions button, .stl-actions button { height: 44px; } .cut-geo-x { width: 44px; } .cut-geo-shape { min-height: 44px; } }
     .cut-boundary-pick[aria-pressed="true"] { color: var(--sk-prep-focus); }
     #prepare-canvas.is-picking { cursor: crosshair; }
     #prepare-canvas.is-adding { cursor: copy; } /* TASK S2: Add shapes mode (a click puts a shape in / takes it out) */

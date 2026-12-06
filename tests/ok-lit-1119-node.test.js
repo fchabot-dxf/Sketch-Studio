@@ -29,7 +29,8 @@ SettingsManager.set('DOC_UNIT', 'mm', { persist: false });
 for (const id of ['tabTool', 'tabGeometry', 'tabHeights', 'tabPasses']) ok(!/dot/i.test(hintText(id)), `the ${id} hint says nothing about a dot: "${hintText(id)}"`);
 const html = readFileSync(new URL('../apps/shaper/index.html', import.meta.url), 'utf8');
 ok(!html.includes('cut-tab-dot'), 'the page has no tab-dot CSS');
-const okRules = [...html.matchAll(/([^{}\n]*\.cut-ok[^{}\n]*)\{([^}]*)\}/g)].map((m) => [m[1].trim(), m[2].trim()]);
+// a rule's selector list may name the Mesh card's OK too (TASK 1126: .stl-actions .stl-ok, the same look): its first selector is the operation card's
+const okRules = [...html.matchAll(/([^{}\n]*\.cut-ok[^{}\n]*)\{([^}]*)\}/g)].map((m) => [m[1].split(',')[0].trim(), m[2].trim()]);
 eq(okRules.find((r) => r[0] === '.cut-actions .cut-ok'), ['.cut-actions .cut-ok', 'background: var(--sk-prep-focus);'], 'the unlit OK keeps today\'s look: the accent fill');
 ok(okRules.every(([, body]) => !/opacity|filter|pointer-events|cursor:\s*not-allowed/.test(body)), `no rule of OK dims it or makes it unpressable: ${JSON.stringify(okRules)}`);
 const lit = okRules.find((r) => r[0] === '.cut-actions .cut-ok.is-lit');
@@ -38,7 +39,7 @@ const GLOW = /^box-shadow: inset 0 0 0 2px var\(--sk-prep-chip-text\), inset 0 0
 ok(lit && GLOW.test(lit[1]), `the lit OK: today's fill kept, a white ring + a soft white glow INSIDE it (OK sits at the clipping body's edges) from the page's white token, nothing else: ${JSON.stringify(lit)}`);
 const pulse = okRules.find((r) => r[0].includes('is-lit') && r[1].startsWith('animation'));
 eq(okRules.filter((r) => r[0].includes('is-lit')).length, 2, 'ONE .is-lit look + its pulse');
-ok(html.includes('@media (prefers-reduced-motion: no-preference) { .cut-actions .cut-ok.is-lit { animation:'), 'the pulse is opt-in under prefers-reduced-motion: no-preference (a reduced-motion user keeps the steady glow)');
+ok(/@media \(prefers-reduced-motion: no-preference\) \{ \.cut-actions \.cut-ok\.is-lit(, \.stl-actions \.stl-ok\.is-lit)? \{ animation:/.test(html), 'the pulse is opt-in under prefers-reduced-motion: no-preference (a reduced-motion user keeps the steady glow)');
 ok(pulse && /^animation: cut-ok-glow (1\.[6-9]|2)s ease-in-out infinite;$/.test(pulse[1]), `the glow pulses gently (~1.6-2 s, ease-in-out): ${JSON.stringify(pulse)}`);
 const frames = /@keyframes cut-ok-glow \{([\s\S]*?)\n {4}\}/.exec(html);
 const frameBodies = frames ? [...frames[1].matchAll(/\{([^}]*)\}/g)].map((m) => m[1].trim()) : [];

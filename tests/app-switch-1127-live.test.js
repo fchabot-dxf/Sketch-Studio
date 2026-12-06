@@ -69,6 +69,7 @@ await (async () => {
           if (c.id === h.id) assert.deepStrictEqual([c.tag, c.current, c.href], ['SPAN', 'page', null], tag + 'the current app is marked and is not a link');
           else assert.deepStrictEqual([c.tag, c.current, c.href], ['A', null, `/apps/${c.id}/`], tag + `${c.id} is a link to its app`);
         }
+        assert(row.h <= 58, tag + 'the row is compact: ' + row.h + ' px');
         assert(content.sw <= content.cw && content.dsw <= content.dcw, tag + 'no horizontal overflow in the drawer: ' + JSON.stringify(content));
         // above the stages: where the drawer shows its stage buttons (the phone), the row ends before the first one starts
         const stageShown = await evalJs(`(() => { const b = document.querySelector('.sk-sidebar .sk-sidebar-stage'); return !!b && b.getClientRects().length > 0; })()`);

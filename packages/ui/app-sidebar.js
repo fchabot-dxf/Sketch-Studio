@@ -84,14 +84,14 @@ function injectStyles() {
 .sk-sidebar-content { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; height: 100%; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
 .sk-sidebar-stages { display: none; }
 /* TASK 1127: the app row, the drawer's first section in every host: equal cells, the app's registry icon over its name; the current one takes the active stage's look */
-.sk-sidebar-apps { display: flex; gap: 6px; padding: 12px 12px 10px; border-bottom: 1px solid var(--sk-sidebar-sep, rgba(127,127,127,0.3)); }
-.sk-sidebar-app { flex: 1 1 0; min-width: 0; min-height: 44px; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 6px 2px;
+.sk-sidebar-apps { display: flex; gap: 4px; padding: 6px 8px; border-bottom: 1px solid var(--sk-sidebar-sep, rgba(127,127,127,0.3)); }
+.sk-sidebar-app { flex: 1 1 0; min-width: 0; min-height: 44px; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 0;
   border: 1px solid var(--sk-sidebar-sep, rgba(127,127,127,0.35)); border-radius: 8px; background: transparent; color: inherit; text-decoration: none; text-align: center;
-  font: 600 11px/1.15 system-ui, -apple-system, 'Segoe UI', sans-serif; overflow-wrap: anywhere; }
+  font: 600 10px/1.1 system-ui, -apple-system, 'Segoe UI', sans-serif; white-space: nowrap; }
 a.sk-sidebar-app:hover { background: var(--sk-sidebar-hover, rgba(127,127,127,0.14)); }
 .sk-sidebar-app.active { background: var(--sk-selection, var(--sk-sidebar-accent, #2c65ff)); border-color: transparent; color: #fff; }
 .sk-sidebar-app:focus-visible { outline: 2px solid var(--sk-selection, #3B82F6); outline-offset: -2px; }
-.sk-sidebar-app img { width: 28px; height: 28px; flex: 0 0 auto; display: block; }
+.sk-sidebar-app img { width: 24px; height: 24px; flex: 0 0 auto; display: block; }
 .sk-sidebar-chevron { display: none; }
 .sk-stage-switch { display: none; }
 @media (max-width: 640px), ${SHORT_VIEWPORT_QUERY} {

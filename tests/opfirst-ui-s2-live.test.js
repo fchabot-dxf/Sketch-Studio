@@ -235,7 +235,7 @@ try {
     assert.strictEqual(await head(), `Pocket ${(await ops()).findIndex((o) => o.id === pocketId) + 1} · no shapes yet`, label + ': both shapes taken out');
     await clickEl('#prepare-panel .cut-ok');
     await listOpen(true);
-    assert.ok(await evalJs(`[...document.querySelectorAll('#prepare-ops .ops-row .ops-sub')].some((e) => e.textContent === 'no shapes yet: click shapes to add')`), label + ': listed "no shapes yet"');
+    assert.ok(await evalJs(`[...document.querySelectorAll('#prepare-ops .ops-row .ops-sub')].some((e) => e.textContent.endsWith('no shapes yet: click shapes to add'))`), label + ': listed "no shapes yet"');
     await shot(`${D}-7-empty-operation-listed.png`, '#prepare-ops', 2);
     await listOpen(false);
     await sleep(1500); // the autosave

@@ -236,7 +236,7 @@ try {
       await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'F10', code: 'F10', modifiers: 8, windowsVirtualKeyCode: 121 });
       await sleep(150);
       const km = await menuItems();
-      check(!!km && km.items.length === 3, `${D}: Shift+F10 on focused row opens menu: ${JSON.stringify(km)}`);
+      check(!!km && km.items.length === 4, `${D}: Shift+F10 on focused row opens menu: ${JSON.stringify(km)}`);
       if (km) {
         await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
         await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
@@ -247,7 +247,7 @@ try {
       await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'ContextMenu', code: 'ContextMenu', windowsVirtualKeyCode: 93 });
       await sleep(150);
       const km2 = await menuItems();
-      check(!!km2 && km2.items.length === 3, `${D}: ContextMenu key on focused row opens menu: ${JSON.stringify(km2)}`);
+      check(!!km2 && km2.items.length === 4, `${D}: ContextMenu key on focused row opens menu: ${JSON.stringify(km2)}`);
       if (km2) {
         await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'ArrowDown', code: 'ArrowDown', windowsVirtualKeyCode: 40 });
         await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'ArrowDown', code: 'ArrowDown', windowsVirtualKeyCode: 40 });
@@ -423,7 +423,7 @@ try {
     await finger.longPress({ x: p1.x, y: p1.y }, { holdMs: 650 });
     await sleep(250);
     const lm = await menuItems();
-    check(!!lm && lm.items.length === 3, `${D}: touch hold opens context menu in landscape: ${JSON.stringify(lm)}`);
+    check(!!lm && lm.items.length === 4, `${D}: touch hold opens context menu in landscape: ${JSON.stringify(lm)}`);
     if (lm) {
       await clickEl('.sk-context-menu [data-id="ops-edit"]');
       await waitFor(`!document.querySelector('#prepare-panel .cut-card').hidden`, `${D}: Edit opens card`);

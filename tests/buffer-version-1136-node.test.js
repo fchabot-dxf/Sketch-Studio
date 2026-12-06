@@ -26,6 +26,7 @@ import SettingsManager from '../packages/core/settings-manager.js';
 import { captureShaperDoc, shaperDocRevision, applyShaperDoc } from '../apps/shaper/src/shaper-doc.js';
 import { insertOp, setOpSettings, setRefSupportEdits, storeOps } from '../apps/shaper/src/operations-store.js';
 import { rememberMesh, putStlSource } from '../apps/shaper/src/stl-source.js';
+import { meshToBase64 } from '../packages/core/stl-slice.js';
 import { setHubTarget } from '../apps/shaper/src/shaperhub-target.js';
 
 let checks = 0;
@@ -207,6 +208,50 @@ SettingsManager.set('DOC_UNIT', 'mm', { persist: false });
   eq(sig(regionDoc(lv(1), 'L1')) === sig(regionDoc(lv(2), 'L1')), true, '12: an array (a relief levels) with its hash: by the hash');
   eq(sig(regionDoc(lv(1), 'L1')).includes('loops'), false, '12: its content is not in the signature');
   eq(sig(regionDoc(lv(1))) === sig(regionDoc(lv(2))), false, '12: without its hash: by its content');
+}
+
+// ---- 13. an open-tabs buffer and a design written by the build BEFORE task 1136 (no meshHash, no levelsHash) -----------------------------------
+// (the signatures were never stored: lastSig / emptySig live in the page; what an old buffer holds is its documents, read here as they were)
+{
+  const tris = new Float32Array([0, 0, 0, 10, 0, 0, 0, 10, 0, 0, 0, 0, 0, 10, 0, 0, 0, 5]);
+  const oldSidecar = (part) => ({
+    version: 4, operations: [{ id: 'op-1', type: 'roughing', on: true, settings: {}, geometry: [{ key: 'loop:r', seq: 1 }] }], nextSeq: 2, listOrder: 'default',
+    regions: { 'loop:r': { levels: [{ z: 1, loops: [[[0, 0], [10, 0], [0, 10]]] }, { z: 2, loops: [[[1, 1], [9, 1], [1, 9]]] }] } },
+    stock: { thickness: 5 }, stl: [{ part, name: 'old.stl', up: '+Z', unit: 'mm', triangles: 2, sizeMm: { x: 10, y: 10, z: 5 }, mesh: meshToBase64(tris), relief: true, opened: true }],
+  });
+  const oldDoc = (part, joint) => ({ ...emptyDocument(), geometry: { joints: [['j_origin', { x: 0, y: 0, fixed: true }], [joint, { x: 3, y: 4 }]], shapes: [], constraints: [] }, hosts: { shaper: oldSidecar(part) } });
+  const store = mkStore();
+  const d = await store.newDesign('Old design');
+  await store.save(oldDoc('stl-1', 'jOld'), { app: 'shaper', id: d.id });
+  await store.open(d.id);
+  const untitled = oldDoc('stl-2', 'jUnsaved');
+  await store.updateBuffer(() => ({ v: 2, activeKey: 'k1-old', currentId: d.id, tabs: [
+    { key: 'k1-old', designId: d.id, name: 'Old design', content: false, saveOk: true, doc: oldDoc('stl-1', 'jOld'), view: null, hostSessions: {}, file: null },
+    { key: 'k2-old', designId: null, name: 'Untitled', content: true, saveOk: true, doc: untitled, view: null, hostSessions: {}, file: null },
+  ] }));
+  const r = rig({ store });
+  await r.buf.restore();
+  r.buf.start();
+  await ticks(4);
+  eq(r.buf.tabs().map((x) => [x.name, x.stored, x.needsSavePrompt]), [['Old design', true, null], ['Untitled', false, 'unsaved']],
+    '13: both tabs back: the stored one asks nothing (no false prompt), the unsaved Untitled asks as it did');
+  eq([jointIds({ geometry: { joints: [...r.st.joints.entries()] } }), captureShaperDoc().stl.map((e) => e.name)], [['jOld'], ['old.stl']], '13: the old design shown, its STL source with it');
+  eq(r.saves.length, 0, '13: showing it writes nothing');
+  await idle(r, '13: the old design');
+  step(r.st, 'jNew');
+  await saved(r, '13: an edit (a real save is not skipped)', (doc) => {
+    eq(jointIds(doc), ['jNew', 'jOld'], '13: saved');
+    const e = doc.hosts.shaper.stl[0], reg = doc.hosts.shaper.regions['loop:r'];
+    eq([typeof e.mesh, e.mesh === meshToBase64(tris), typeof e.meshHash, typeof reg.levelsHash, reg.levels.length], ['string', true, 'string', 'string', 2], '13: saved with its text AND the hashes now');
+  });
+  await r.buf.activate('k2-old');
+  await ticks(3);
+  eq([jointIds({ geometry: { joints: [...r.st.joints.entries()] } }), r.buf.tabs()[1].needsSavePrompt], [['jUnsaved'], 'unsaved'], '13: the old Untitled: its drawing, it still asks');
+  const s0 = r.saves.length;
+  await r.buf.activate('k1-old');
+  await ticks(3);
+  eq([jointIds({ geometry: { joints: [...r.st.joints.entries()] } }), r.saves.length - s0], [['jNew', 'jOld'], 0], '13: back on the stored design: nothing saved again');
+  r.buf.stop();
 }
 console.log(`buffer-version-1136-node: ${checks} checks passed`);
 process.exit(0);

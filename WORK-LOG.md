@@ -20068,3 +20068,6 @@ Task 1135 (owner 2026-12-06: his toolpaths never finished generating on his phon
 - SIZE: the compact report of a block-relief design with a Roughing and a Contour: 4313 -> 5587 bytes (+1274); the cam section alone 862 bytes (1 operation) to 1254 bytes (2).
 - Tests: tests/cam-logs-1135-node.test.js (lines with ms, error, drop, port replaced, worker failed, section content, no mesh bytes, size bound 6000), tests/diagnostic-log-sections-1135.test.js (the hook; no `sections` key without one), tests/cam-logs-1135-live.test.js (phone 390 x 844: the log's posted / answered lines, Copy Report's JSON has the cam section). Evidence: .evidence/1135/live-phone-log.png.
 - Behaviour change for existing users: more lines in the Diagnostic Log, a cam section in Shaper's report; nothing else.
+
+## TURN 1144
+iOS file picking: `browserFileSeam.open` (packages/ui/project-file.js) no longer sets `accept` on its `<input type=file>` fallback; iOS greyed out every file when `accept` held a type it does not know (.stl, model/stl). Same code on every platform; callers refuse a wrong pick (mesh, project, SVG / DXF). Trace's `accept="image/*"` (a MIME wildcard iOS knows) is untouched. Test: tests/file-pick-no-accept-1144-node.test.js. BUG-917. iOS itself not testable here.

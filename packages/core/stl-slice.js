@@ -21,7 +21,7 @@
 // floor); levels closer than STL_SLICE.zSnapMm are one, at the deepest of them (TASK 1083: every step depth has a level at or just below it)), one just below the top and one just above the bottom. A level at height z =
 // the area where the surface is more than STL_SLICE.zSnapMm ABOVE z (just above a floor: the floor is not in it; the top level: the area within
 // zSnapMm of the top), its loops by marching squares (#core/height-map.js gridContours: closed by construction, nested: material = inside an odd
-// number of them; a wall steeper than one STL_SLICE.stepMm per cell put half way between its nodes, the same at every level), each reduced to within STL_SLICE.simplifyMm (Douglas-Peucker), a loop under STL_SLICE.sliverMm2 dropped as noise. What the top
+// number of them; a wall steeper than STL_SLICE.cliffMm per cell put half way between its nodes, the same at every level), each reduced to within STL_SLICE.simplifyMm (Douglas-Peucker), a loop under STL_SLICE.sliverMm2 dropped as noise. What the top
 // cannot see (an undercut, a hollow, a recess in the bottom) is not in the height map: it is never cut, by construction.
 // THE PAYLOAD: ONE region, the RELIEF:
 //   * its outer = the WORK AREA: the part's SILHOUETTE from above (the outline of every grid node a triangle covers), reduced to within
@@ -38,7 +38,10 @@ import { meshHeightGrid, gridContoursAt } from './height-map.js';
 
 /** The slicer's declared numbers (mm). */
 export const STL_SLICE = Object.freeze({
-  stepMm: 0.25,          // a level every step from the top (+ one at every flat face)
+  stepMm: 0.05,          // a level every step from the top (+ one at every flat face). TASK 1124: the finest leftover a relief Contour offers (#core/stepped-cut.js
+                         // CONTOUR_LEFTOVER.minMm reads it: its level step IS its leftover, read from these levels); was 0.25 (then a finer Contour step read the same levels)
+  cliffMm: 0.25,         // TASK 1124: a rise of more than this from a height-map node to the next is a WALL, put half way between them (the same loop at every level it
+                         // crosses: cut once); the level step's own number before 1124, kept as the wall rule when the levels became finer
   maxTriangles: 1000000, // a bigger mesh is refused
   zSnapMm: 0.01,         // TASK 807: a level is the area MORE than this above its height (a floor flat only to its float noise is not in it); flat faces this close are one
   simplifyMm: 0.05,      // TASK 807: a level's loop is reduced to the fewest points within this of its marching-squares contour (Douglas-Peucker; half a MESH_GRID cell: the contour is only that close to the part)
@@ -341,7 +344,7 @@ function reduceLoop(pts, tol) {
   return out.length >= 3 ? out : pts;
 }
 
-// A level's loops (#core/height-map.js gridContoursAt; a wall rising more than one level step from a node to the next is put half way: so a vertical
+// A level's loops (#core/height-map.js gridContoursAt; a wall rising more than STL_SLICE.cliffMm from a node to the next is put half way: so a vertical
 // wall is the same loop at every level it crosses, one cut) reduced to `tol`, slivers dropped.
 const reduced = (loops, tol) => loops.map((L) => reduceLoop(L, tol)).filter((L) => L.length >= 3 && Math.abs(signedArea(L)) >= STL_SLICE.sliverMm2);
 
@@ -383,7 +386,7 @@ export function sliceStl(tris, { up = STL_DEFAULTS.up, unit = STL_DEFAULTS.unit,
     planes.push({ z, top: false });
   }
   // every level's loops and the silhouette (the nodes a triangle covers) in ONE pass over the grid
-  const contours = gridContoursAt(grid, [...planes.map((pl) => (pl.top ? pl.z - STL_SLICE.zSnapMm : pl.z + STL_SLICE.zSnapMm)), -Infinity], { cliff: STL_SLICE.stepMm });
+  const contours = gridContoursAt(grid, [...planes.map((pl) => (pl.top ? pl.z - STL_SLICE.zSnapMm : pl.z + STL_SLICE.zSnapMm)), -Infinity], { cliff: STL_SLICE.cliffMm });
   const levels = planes.map((pl, k) => ({ zFromTopMm: r6(zTop - pl.z), loops: reduced(contours[k], STL_SLICE.simplifyMm) }));
 
   // the work area: the silhouette (one piece), else the footprint bounds

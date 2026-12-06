@@ -58,6 +58,8 @@ const ACTIONS = [
  *   getOps()       the operations, in order (operations.js describeOperations)
  *   onMove(keys)   a reorder: the operation keys in their new order
  *   onPick(op)     a tap on an operation (TASK S2: it selects it)
+ *   bitHeadings    TASK 1132: true (default) = the bit-change heading rows ("Change to ¼″ end mill": one per run of one bit, each with a tick); false (Prepare: owner
+ *                  2026-12-06, "the change bit label is useless") = no heading rows, each row's second line names its bit instead. THE one declaration of it.
  *   isSelected(op) TASK S2: whether it is the selected row (TASK 806: in Fusion its Select in Fusion button shows)
  *   isOpen(op)     TASK S2: whether it is the operation open in the card
  *   isGenerating(op) TASK 817: whether its paths are being generated (its row spins: a ring over its number, in the number's own box, so nothing moves)
@@ -66,7 +68,7 @@ const ACTIONS = [
  *   onEdit(op) / onDuplicate(op) / onDelete(op)   TASK 1106: a row's menu (TASK S2's Edit, Duplicate; TASK 745's delete)
  *   onTick(ids, on) TASK 798: a row's or a heading's checkbox (the operation ids, ticked or not)
  */
-export function createOpList(hostEl, { getOps, onMove, onPick, isSelected = () => false, isOpen = () => false, isGenerating = () => false, isBitChanged = () => false, onEdit = () => {}, onDuplicate = () => {}, onSuppress = () => {}, onDelete = () => {}, onTick = () => {}, onSelectInFusion = null, showSelectInFusion = (op) => op.tickable !== false }) {
+export function createOpList(hostEl, { getOps, onMove, onPick, isSelected = () => false, bitHeadings = true, isOpen = () => false, isGenerating = () => false, isBitChanged = () => false, onEdit = () => {}, onDuplicate = () => {}, onSuppress = () => {}, onDelete = () => {}, onTick = () => {}, onSelectInFusion = null, showSelectInFusion = (op) => op.tickable !== false }) {
   if (!hostEl) return { refresh() {}, inspect: () => null, inspectActions: () => null, inspectTicks: () => null };
   const calls = { onEdit, onDuplicate, onSuppress, onDelete, onSelectInFusion };
   const doc = hostEl.ownerDocument;
@@ -193,7 +195,7 @@ export function createOpList(hostEl, { getOps, onMove, onPick, isSelected = () =
     const toolKeyOf = (op) => (op.missingBit ? '__missing__' : op.tool ? op.tool.key : '');
     ops.forEach((op, i) => {
       const toolKey = toolKeyOf(op);
-      if (!op.suppressed && toolKey !== lastTool) { // TASK 1132: a suppressed row has no bit-change heading of its own and never breaks a run
+      if (bitHeadings && !op.suppressed && toolKey !== lastTool) { // TASK 1132: a suppressed row has no bit-change heading of its own and never breaks a run
         lastTool = toolKey;
         // TASK 798: the heading's checkbox ticks / unticks this run of operations (the ones with this bit, up to the next heading)
         let end = i; while (end + 1 < ops.length && (ops[end + 1].suppressed || toolKeyOf(ops[end + 1]) === toolKey)) end++;
@@ -231,7 +233,7 @@ export function createOpList(hostEl, { getOps, onMove, onPick, isSelected = () =
       if (isGenerating(op)) { row.classList.add('is-generating'); const spin = doc.createElement('span'); spin.className = 'ops-spin'; spin.setAttribute('role', 'img'); spin.setAttribute('aria-label', `${what[0].toUpperCase()}${what.slice(1)}: generating its paths`); num.append(spin); } // TASK 817
       const text = doc.createElement('span'); text.className = 'ops-text';
       const name = doc.createElement('span'); name.className = 'ops-name'; name.textContent = op.rowText;
-      const sub = doc.createElement('span'); sub.className = 'ops-sub'; sub.textContent = [op.regions, op.detail].filter(Boolean).join(' · ');
+      const sub = doc.createElement('span'); sub.className = 'ops-sub'; sub.textContent = [bitHeadings ? null : (op.tool ? op.tool.label : null), op.regions, op.detail].filter(Boolean).join(' · '); // TASK 1132: with no heading rows the row names its bit
       text.append(name, sub);
       pick.append(num, text);
       if (op.missingBit) { // TASK 1111: no bit: the missing-bit mark, after the text (as TASK 1085's changed-bit mark)
@@ -280,11 +282,11 @@ export function createOpList(hostEl, { getOps, onMove, onPick, isSelected = () =
     body.replaceChildren(...out);
   }
 
-  /** What the list shows: { open, items: [{ heading } | { id, text, sub, selected } | { empty }] } (tests). */
+  /** What the list shows: { open, items: [{ heading } | { id, text, sub, picked } | { empty }] } (tests). */
   const inspect = () => ({
     open: fold.open,
     items: [...body.children].map((el) => (el.classList.contains('ops-tool') ? { heading: el.textContent }
-      : el.classList.contains('ops-row') ? { id: el.dataset.id, text: el.querySelector('.ops-name').textContent, sub: el.querySelector('.ops-sub').textContent, selected: el.classList.contains('is-selected'), ...(el.classList.contains('is-out-of-date') ? { outOfDate: true } : {}), ...(el.classList.contains('is-bit-changed') ? { bitChanged: true } : {}), ...(el.classList.contains('is-bit-missing') ? { missingBit: true } : {}) } : { empty: el.textContent })),
+      : el.classList.contains('ops-row') ? { id: el.dataset.id, text: el.querySelector('.ops-name').textContent, sub: el.querySelector('.ops-sub').textContent, picked: el.classList.contains('is-selected'), ...(el.classList.contains('is-out-of-date') ? { outOfDate: true } : {}), ...(el.classList.contains('is-bit-changed') ? { bitChanged: true } : {}), ...(el.classList.contains('is-bit-missing') ? { missingBit: true } : {}) } : { empty: el.textContent })),
   });
   /** TASK S2: each row's inline actions (TASK 1106: only Fusion's Select in Fusion is left, on the selected row): [{ id, actions: ['ops-fusion-sel'] }] (tests). */
   const inspectActions = () => [...body.querySelectorAll('.ops-row')].map((el) => ({ id: el.dataset.id, actions: [...el.querySelectorAll('.ops-act')].map((b) => b.classList[1]) }));

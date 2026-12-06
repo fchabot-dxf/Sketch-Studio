@@ -168,8 +168,9 @@ try {
     }
     const l0 = await list();
     console.log(label + ' list: ' + JSON.stringify(l0));
-    assert.deepStrictEqual(l0, ['# Change to ⅛″ end mill', `1. On line · ${L.online} | 1 path`, `2. Inside · ${L.full} | 2 regions`,
-      '# Change to ¼″ end mill', `3. Pocket · ${L.shallow} | 1 region`, `4. Pocket · ${L.deep} | 2 regions`, `5. Outside · ${L.full} | 1 region`], label + ': the default order under tool headings');
+    // TASK 1132: no bit-change heading rows in Prepare's list (owner 2026-12-06): each row's second line names its bit
+    assert.deepStrictEqual(l0, [`1. On line · ${L.online} | ⅛″ end mill · 1 path`, `2. Inside · ${L.full} | ⅛″ end mill · 2 regions`,
+      `3. Pocket · ${L.shallow} | ¼″ end mill · 1 region`, `4. Pocket · ${L.deep} | ¼″ end mill · 2 regions`, `5. Outside · ${L.full} | ¼″ end mill · 1 region`], label + ': the default order, each row naming its bit, no heading rows');
     def0 = await stored(); // TASK S1: the default order, as stored
     assert.strictEqual(await evalJs(`document.querySelectorAll('#prepare-ops .ops-up, #prepare-ops .ops-down, #prepare-ops .ops-move').length`), 0, label + ': TASK 745: no arrow buttons');
     // TASK S2 (owner turns 2719-2720): a grip on each row; TASK 1106: no Edit, Duplicate or bin on any row (checked again below, once a row is tapped): they are its menu
@@ -248,7 +249,7 @@ try {
     const l3 = await list();
     console.log(label + ' after drag: ' + JSON.stringify(l3));
     assert.deepStrictEqual(rowsText(l3), [`Inside · ${L.full}`, `On line · ${L.online}`, `Pocket · ${L.deep}`, `Pocket · ${L.shallow}`, `Outside · ${L.full}`], label + ': the drag put the deep pocket above the shallow one');
-    assert.deepStrictEqual(l3.filter((t) => t.startsWith('# ')), ['# Change to ⅛″ end mill', '# Change to ¼″ end mill'], label + ': still two tool headings');
+    assert.deepStrictEqual(l3.filter((t) => t.startsWith('# ')), [], label + ': still no heading rows (TASK 1132)');
     await shot(`${D}-prepare-ops-reordered.png`);
     await shot(`${D}-ops-list-reordered.png`, '#prepare-ops', phone ? 1 : 2);
     // the drag is one undo step too
@@ -260,7 +261,7 @@ try {
     // Export 2D: the same operations, the same order, the same headings
     const l2d = await export2d(label);
     assert.deepStrictEqual(l2d.filter((t) => t.startsWith('# ')), ['# Change to ⅛″ end mill', '# Change to ¼″ end mill'], label + ': 2D: the tool headings');
-    assert.deepStrictEqual(l2d.filter((t) => !t.startsWith('# ')), l3.filter((t) => !t.startsWith('# ')).map((t) => t.replace(/^\d+\. /, '').replace(' | ', ' · ')), label + ': 2D: the operations in the Prepare order, in its words');
+    assert.deepStrictEqual(l2d.filter((t) => !t.startsWith('# ')), l3.filter((t) => !t.startsWith('# ')).map((t) => t.replace(/^\d+\. /, '').replace(/ \| (?:⅛″|¼″) end mill(?: · )?/, ' | ').replace(' | ', ' · ')), label + ': 2D: the operations in the Prepare order, in its words');
     await shot(`${D}-export-2d-ops.png`, phone ? null : ['#review-stage']);
     if (!phone) await shot(`${D}-export-2d-list.png`, '#review-cuts', 2);
     // a tap on an operation's header picks every element of it (the two 1/8 in holes)

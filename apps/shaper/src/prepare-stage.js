@@ -286,6 +286,7 @@ export function createPrepareStage({ getController, getMode, history, panelEl, c
   // the store). TASK S2: a row tap SELECTS the operation's shapes (nothing opens); its Edit button OPENS it; the tapped row is the one lit row (TASK 1132: a shape tapped on the canvas lights none)
   const opList = createOpList(opsEl, {
     getOps: opsOf,
+    bitHeadings: false, // TASK 1132 (owner 2026-12-06: "The change bit label is useless, we can consider it on an actual export screen"): Prepare's list has no bit-change rows (each row names its bit); the Export 2D list keeps them
     onMove: (keys) => { commitSession(); cutEdit(() => reorderOps(keys)); },
     onPick: (op) => { commitSession(); line = null; if (prepareView) prepareView.setSelection(op.shapes.map((k) => { const i = k.indexOf(':'); return { kind: k.slice(0, i), id: k.slice(i + 1) }; })); rowId = op.id; if (prepareView) prepareView.refreshLook(); opList.refresh(); }, // TASK 1132: the row is the origin: set after setSelection (its notice clears it), then the canvas is drawn for it
     onEdit: (op) => { rowId = op.id; openForEdit(op.id); },

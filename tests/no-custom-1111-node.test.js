@@ -113,7 +113,7 @@ try {
   ok(!planReliefItems(app.state).some((it) => it.opId === R1), 'nothing in the 3D Review');
   eq(exportFileOf(app.state), null, 'no file (it is the only operation)');
   ok(row(R1).missingBit && row(R1).sub.startsWith('Choose a tool'), 'its row asks, with the mark: ' + JSON.stringify(row(R1)));
-  ok(app.prepare.opList.inspect().items.some((i) => i.heading === 'No tool'), 'its heading: No tool');
+  ok(!app.prepare.opList.inspect().items.some((i) => i.heading), 'TASK 1132: Prepare list has no bit-change heading rows');
   eq(exportTickLine(describeOperations(app.state)), 'Exporting 0 of 1 operation (no tool: 1. Roughing · 14 mm). Choose a tool for it in Prepare to export it.', 'the Export step\'s line names it and asks');
   // a pick makes it whole; TASK 1104: a Roughing takes the bit's step depth
   app.prepare.edit(R1);

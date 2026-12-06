@@ -26,8 +26,8 @@ try {
   clickAt(0, 20); remakeAs(app, 'contour'); app.press(doc.querySelector('.cut-ok'));
   const [o1, o2] = storeOps().map((o) => o.id);
   const items = () => app.prepare.opList.inspect().items.filter((i) => i.id);
-  const lit = () => items().filter((i) => i.selected).map((i) => i.id);
-  const selected = () => items().filter((i) => i.selected).map((i) => i.id);
+  const lit = () => items().filter((i) => i.picked).map((i) => i.id);
+  const selected = () => items().filter((i) => i.picked).map((i) => i.id);
   const drawn = () => doc.querySelectorAll('#prepare-cut-group > g').length;
   const tapRow = (id) => app.press(doc.querySelector(`#prepare-ops .ops-row[data-id="${id}"] .ops-pick`));
 

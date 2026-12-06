@@ -178,7 +178,7 @@ try {
   app.prepare.ok();
   const ops = describeOperations(st, planEntries());
   eq([ops[0].heading, ops[0].tool.label], ['Change to 1/8 upcut', '1/8 upcut'], 'the tool change and the operation say the bit\'s NAME');
-  ok(app.prepare.opList.inspect().items.some((i) => i.heading === 'Change to 1/8 upcut'), 'the Operations list shows it');
+  ok(app.prepare.opList.inspect().items.some((i) => i.id && i.sub.includes('1/8 upcut')), 'the Operations list row names the bit (TASK 1132: no heading rows)');
   const withBit = exportOf();
   eq(withBit, before, 'the same 1/8 in bit: the file is the same as the 1/8 in end mill\'s');
   // the bit DELETED from the table: the design cuts the same

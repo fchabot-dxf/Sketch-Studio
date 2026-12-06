@@ -112,6 +112,8 @@ try {
       await okLive(t);
       if (phone) await listOpen(false);
     }
+    // the bit is on each row's second line (no heading rows): nothing clipped at this width
+    assert.deepStrictEqual(await evalJs(`[...document.querySelectorAll('#prepare-ops .ops-sub')].filter((e) => e.scrollWidth > e.clientWidth).map((e) => e.textContent)`), [], label + ': no second line is clipped');
     const all = await opsNow();
     assert.deepStrictEqual(all.map((o) => o.n), [1, 1, 1], label + ': three operations of one shape each');
     const r1 = all.find((o) => o.type === 'roughing').id, r2 = all.find((o) => o.type === 'contour').id; // Roughing + Contour, both on C

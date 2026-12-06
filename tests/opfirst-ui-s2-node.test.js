@@ -63,7 +63,7 @@ try {
   const tab = (id) => { const b = q(`.cut-tab[data-tab="${id}"]`); if (!b.classList.contains('is-active')) app.press(b); };
   const note = () => qa('.cut-note div').map((d) => d.textContent);
   const items = () => app.prepare.opList.inspect().items.filter((i) => i.id);
-  const rows = () => items().map((i) => `${i.text} | ${i.sub}${i.selected ? ' *' : ''}`);
+  const rows = () => items().map((i) => `${i.text} | ${i.sub}${i.picked ? ' *' : ''}`);
   const rowAct = (id, act) => rowMenuAction(app, id, act);
   const ops = () => storeOps().map((o) => `${o.type}:${o.geometry.map((r) => nameOf(r.key) + r.seq).join(',')}`);
   const hist = () => st.history.length;
@@ -112,7 +112,7 @@ try {
 
   // 5. a click on a shape in an operation: the type menu only, no row lit
   clickAt('A');
-  eq([card(), rows()], ['hidden', ['Pocket · 6 mm | 2 regions']], '5: a click on A (in the Pocket): no card (TASK S3); the Pocket\'s row highlighted');
+  eq([card(), rows()], ['hidden', ['Pocket · 6 mm | ⅛″ end mill · 2 regions']], '5: a click on A (in the Pocket): no card (TASK S3); the Pocket\'s row highlighted');
   eq(app.prepare.opList.inspectActions()[0].actions, [], '5: (a shape click selects no row: no row actions)');
 
   // 6. the list: a row tap selects; TASK 1106: no inline Edit / Duplicate / Delete buttons (they are in the row context menu); a double-click opens
@@ -184,7 +184,7 @@ try {
   tab('heights'); typed('.cut-depth', '12'); pressEl('.cut-ok');
   eq(cOf(), [['roughing', 12], ['contour', 5]], '9: editing the Roughing\'s depth does not move the Contour');
   clickAt('C');
-  eq(items().filter((i) => i.selected).map((i) => i.id), [], '9: a click on C (in Roughing + Contour): TASK 1132: it selects the shape only, no row is lit');
+  eq(items().filter((i) => i.picked).map((i) => i.id), [], '9: a click on C (in Roughing + Contour): TASK 1132: it selects the shape only, no row is lit');
   eq(card(), 'hidden', '9: and no card (TASK S3)');
   pick('roughing');
   eq(storeOps().filter((o) => o.type === 'roughing').length, 2, '9: the quick flow on C again makes ANOTHER Roughing (never joins)');
@@ -216,7 +216,7 @@ try {
   rowAct(pocketId, 'ops-edit');
   app.press(xOf('A')); app.press(xOf('B')); pressEl('.cut-ok');
   eq(storeOps().find((o) => o.id === pocketId).geometry.length, 0, '11: A and B taken out: the Pocket is EMPTY');
-  ok(rows().some((r) => /^Pocket · 6 mm \| no shapes yet: click shapes to add$/.test(r)), '11: listed "no shapes yet: click shapes to add"');
+  ok(rows().some((r) => /^Pocket · 6 mm \| (.* · )?no shapes yet: click shapes to add$/.test(r)), '11: listed "no shapes yet: click shapes to add"');
   const saved = JSON.parse(JSON.stringify(captureShaperDoc()));
   ok(saved.version === 4 && saved.operations.some((o) => o.id === pocketId && o.geometry.length === 0), '11: saved (version 4) with no shapes');
   eq(saved.operations.find((o) => o.type === 'contour').settings.cutDepth, 5, '11: the Contour\'s own depth is saved');

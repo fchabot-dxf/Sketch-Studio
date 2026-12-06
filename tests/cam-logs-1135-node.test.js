@@ -43,7 +43,7 @@ try {
   n0 = lines.length;
   const rough = addOnRelief(app);
   const l1 = since(n0);
-  has(l1, new RegExp(`^job p\\d+ posted: roughing ${rough.id} bit \\S+ part \\w+ sig \\S+; \\d+ in flight$`), '1: the posted line');
+  has(l1, new RegExp(`^job p\\d+ posted: roughing ${rough.id} bit \\S+ part \\S+ sig \\S+; \\d+ in flight$`), '1: the posted line');
   has(l1, new RegExp(`^job p\\d+ answered in \\d+ ms: roughing ${rough.id}: \\d+ cuts?`), '1: the answered line');
   // a Mesh-card change: applied / cancelled
   const plusX = () => app.press(q(app, '#prepare-panel .stl-dim[data-axis="x"] .cut-step[data-d="1"]'));

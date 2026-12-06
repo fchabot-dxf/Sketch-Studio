@@ -33,7 +33,8 @@ const noteOutcome = (o) => { outcomes.push(o); if (outcomes.length > JOB_OUTCOME
 const shortSig = (sig) => String(sig).slice(0, 8);
 const typeOf = (rec) => (rec && (rec.levelsOp || rec.cutType)) || '?';
 const bitOf = (rec) => (rec && rec.toolDia != null ? rec.toolDia : null);
-const opOf = (item) => (item ? String(item).split('|')[0] : null);
+const opOf = (item) => (item && String(item).includes('|') ? String(item).split('|')[0] : null); // a plan item is '<op id>|<geometry key>'
+const partOf = (t) => (t ? `${t.kind || '?'}${t.id != null ? ':' + String(t.id).slice(0, 24) : ''}` : '?'); // the target, short
 const ms = (t0) => Math.round(performance.now() - t0);
 const bytesOf = (r) => (r ? (typeof r.svg === 'string' ? r.svg.length : 0) + (Array.isArray(r.files) ? r.files.reduce((n, f) => n + (f && typeof f.svg === 'string' ? f.svg.length : 0), 0) : 0) : 0);
 
@@ -135,14 +136,14 @@ function post(msg, ids) {
   const forget = staleRefs();
   p.post({ ...msg, ...(refs.length ? { refs } : {}), ...(forget.length ? { forget } : {}) });
 }
-function want(sig, ctx, target, rec, item = null) {
+function want(sig, ctx, target, rec, item = null, opId = null) {
   if (cache.has(sig) || inflight.has(sig)) return;
   usePort(); // (made before the job is filed: a new port starts from nothing)
   const id = 'p' + (nextId++);
   const sid = sketchRef(ctx), ids = [sid, ...recIds(rec)];
   inflight.set(sig, id);
-  jobs.set(id, { kind: 'paths', sig, ids, t0: performance.now(), op: opOf(item), type: typeOf(rec) });
-  cam(`job ${id} posted: ${typeOf(rec)} ${opOf(item) || '-'} bit ${bitOf(rec) ?? '-'} part ${target && target.kind || '?'} sig ${shortSig(sig)}; ${inflight.size} in flight`);
+  jobs.set(id, { kind: 'paths', sig, ids, t0: performance.now(), op: opId || opOf(item), type: typeOf(rec), part: partOf(target) });
+  cam(`job ${id} posted: ${typeOf(rec)} ${opId || opOf(item) || '-'} bit ${bitOf(rec) ?? '-'} part ${partOf(target)} sig ${shortSig(sig)}; ${inflight.size} in flight`);
   post({ type: 'paths', id, target, rec: packRec(rec, refId), state: { $ref: sid }, owned: [...ctx.owned] }, ids);
 }
 function file(sig, entry) {
@@ -155,7 +156,7 @@ function receive(msg) {
   const j = jobs.get(msg.id);
   jobs.delete(msg.id);
   if (!j) { cam(`answer for unknown job ${msg.id} (${msg.type}): ignored`); return; }
-  const took = ms(j.t0), what = j.kind === 'paths' ? `${j.type} ${j.op || '-'}` : 'export';
+  const took = ms(j.t0), what = j.kind === 'paths' ? `${j.type} ${j.op || j.part}` : 'export';
   if (j.kind === 'paths') {
     if (msg.type === 'error') {
       console.error(`generating paths failed: ${msg.message}`, msg.stack || '');
@@ -193,7 +194,7 @@ export function lookup(ctx, target, rec, { request = true, opId = null, item = n
   const sig = pathsSig(ctx, target, rec);
   let hit = cache.get(sig);
   if (hit && item && !(held && opId === held)) fileAsked(item, sig); // TASK S3: up to date (an Undo back to generated inputs too)
-  if (!hit && request && !(held && opId === held) && mayAsk(item, sig)) { delivering++; try { want(sig, ctx, target, rec, item); } finally { delivering--; } hit = cache.get(sig); }
+  if (!hit && request && !(held && opId === held) && mayAsk(item, sig)) { delivering++; try { want(sig, ctx, target, rec, item, opId); } finally { delivering--; } hit = cache.get(sig); }
   if (!hit) return undefined;
   cache.delete(sig); cache.set(sig, hit); // most recently used
   return hit.result;
@@ -299,7 +300,7 @@ export function exportJob({ state, entries, frame = null, encoding, docUnit, pre
 /** TASK 1135: the generator's state NOW, for the Diagnostic report (cam-report.js): the jobs in flight (their place in the queue, how long ago each was posted), the
  *  results kept, the last JOB_OUTCOMES outcomes with their ms. Jobs are asked for in order and the worker runs them one at a time in that order. */
 export function pathsState() {
-  const flight = [...inflight.values()].map((id, i) => { const j = jobs.get(id); return { id, queue: i + 1, op: j ? j.op : null, type: j ? j.type : null, postedAgoMs: j ? ms(j.t0) : null }; });
+  const flight = [...inflight.values()].map((id, i) => { const j = jobs.get(id); return { id, queue: i + 1, op: j ? j.op : null, type: j ? j.type : null, part: j ? j.part : null, postedAgoMs: j ? ms(j.t0) : null }; });
   const exporting = [...jobs].filter(([, j]) => j.kind === 'export').map(([id, j]) => ({ id, kind: 'export', postedAgoMs: ms(j.t0) }));
   return { port: port ? port.kind : null, inFlight: [...flight, ...exporting], cacheSize: cache.size, held, outcomes: outcomes.map((o) => ({ ...o })) };
 }

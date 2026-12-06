@@ -78,7 +78,7 @@ export function mountAppShell({
  * document tab strip, so its phone door (the chevron) sits on the page's corner (TASK 819, as sidebar-projects.js places it when it has no tab strip).
  */
 export function mountPlainSidebar({ appId, actions = [], stages = [], activeStage = null, onStageChange = null }) {
-  const sidebar = createAppSidebar({ current: appId, docName: null, actions, status: null, stages, activeStage, onStageChange, onRenameDoc: null });
+  const sidebar = createAppSidebar({ current: appId, docName: null, actions, status: null, stages, activeStage, onStageChange, onRenameDoc: null, appSwitch: false }); // TASK 1127: this drawer is Shaper's Fusion panel's: no app row
   sidebar.chevron.classList.add('free');
   document.body.appendChild(sidebar.chevron);
   return sidebar;

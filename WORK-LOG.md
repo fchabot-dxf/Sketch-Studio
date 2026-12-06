@@ -20025,3 +20025,20 @@ the stl not the actual thing and an OK button confirms?" -> yes). Branch `agents
 - **Not changed, for the advisor**: number-stepper.js `preview` (TASK 1108) has no caller left (the Mesh card was its only one); its test in stl-scale-1108-node section 3
   ("a stepper WITHOUT preview") still runs. The autosave snapshot after a re-slice (~0.6-3 s at 6x in later tasks: docChangeSig over the whole document) is the next
   main-thread cost.
+- **Review round 1 (advisor)**: (1) an STL relief is identified by its SOURCE: #core/stl-slice.js writes `sourceSig` on the relief region (the mesh's bytes hashed
+  once per mesh, the rotation, unit, scale, Z position and STL_SLICE's numbers); apps/shaper/src/selection-edit.js regionSig / payloadSig identify a region by it
+  when it says one (the ONE place; callers: fusion-import.js importFusionSelection's no-op check (pSig) and assign check (cSig), its rename-by-signature
+  (regionSig), selection-edit.js buildEntry (sigs, payloadSig, contentSig); a Fusion region has none: its body, as before). Node test 9: two slices of one source
+  = the same identities (and the same payload, byte for byte); the mesh, Up side, unit, scale or Z changed = other identities (and another relief). The coin's
+  re-slice in node 830 -> 400-490 ms (main 293). (2) merged origin/main with tasks 1125 and 1126 (no conflict: the step change sits in 1126's makeRelief, the
+  sourceSig in sliceStl); my bugs renumbered BUG-912 / BUG-913 (1126 took BUG-910). (3) ONE OK on the Mesh card (Width 3 -> 3.1 in), the coin with Roughing +
+  Contour (defaults), in the real page, inside the shared CPU lock (.evidence/1124/resize3/): desktop main 227 ms blocked (1 task) / branch 526 ms (3 tasks,
+  longest 358; before the identity fix 770, longest 604); phone viewport CPU x4: main 1,263 ms (4 tasks, longest 936, over the 2.2 s its paths take) / branch
+  4,058 ms (22 tasks, longest 1,488, over the 28 s its finer Contours take; before the fix 5,033, longest 2,570). With nothing done, the page itself blocks
+  47 ms / s (main) and 63 ms / s (branch) on this coin (the document buffer's poll): 1.8 s of the branch's 28 s. Where the branch's x4 time goes: the OK's
+  slice 1,458 ms (sliceStl 999: reductions 408, contours 320; the import 457, its identity no longer measurable), the paths' results 352, Prepare's redraw 306;
+  the document buffer's signatures 3,050 over the 28 s (fullSigNow / docChangeSig: JSON of the whole 15 MB document, the STL mesh's text in it, at every poll,
+  every working-buffer write and every tabs refresh). NOT fixed (a design change, packages/ui document-buffer-core.js, all apps): the buffer has no change
+  counter, so its content signature is recomputed from the whole document 2-3 times a tick; a fix = recompute it only when the host's state changed (a version
+  bumped by history / store / sources), or keep immutable blobs (the mesh text) out of the signature by key; both change the persisted lastSig format.
+  (4) paths-spec.txt for the owner (.evidence/1124/ops/, md5 20e9480673e2a4fb0c34e25802933757).

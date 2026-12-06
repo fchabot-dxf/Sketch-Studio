@@ -20072,3 +20072,90 @@ Task 1135 (owner 2026-12-06: his toolpaths never finished generating on his phon
 - SIZE: the compact report of a block-relief design with a Roughing and a Contour: 4313 -> 5587 bytes (+1274); the cam section alone 862 bytes (1 operation) to 1254 bytes (2).
 - Tests: tests/cam-logs-1135-node.test.js (lines with ms, error, drop, port replaced, worker failed, section content, no mesh bytes, size bound 6000), tests/diagnostic-log-sections-1135.test.js (the hook; no `sections` key without one), tests/cam-logs-1135-live.test.js (phone 390 x 844: the log's posted / answered lines, Copy Report's JSON has the cam section). Evidence: .evidence/1135/live-phone-log.png.
 - Behaviour change for existing users: more lines in the Diagnostic Log, a cam section in Shaper's report; nothing else.
+
+## TURN 1138 (task 1138, Claude Opus subagent, branch agents/hm-contour-1138): a relief CONTOUR from the part's HEIGHT MAP (the engine switch); merge vehicle of 1124 + 1138
+Owner 2026-12-06: the relief toolpaths "take forever" on the phone. Task 1131's prototype proved the height-map Contour; this builds it in #core. Same settings and meanings as
+task 1124 (Adaptive heights / Leftover / fill; Step depth when off), nothing new on the card.
+- **Engine** (NEW packages/core/relief-contour.js, pure, typed arrays): (1) the part's height map = the slicer's own grid (stl-slice orientMesh + height-map meshHeightGrid, cell
+  0.1 mm), made once per mesh; (2) the part in the board (placedPart's drop: T = S - top - drop, never above the board's top; the hand-cut supports (1122/1125) stand to the
+  board's top inside their regions; the part's frame `at` maps the grid to the world, so a moved / turned part's map follows it); (3) the TOOL-CENTRE surface C = T dilated by
+  the bit (cutter-profile.js NEW `cutterSurface`: heightAt(r), the inverse of cutterReach's radiusAt, read off cutterProfile), the Offset (and Smoothing's one-sided share, and
+  HALF A CELL, the lines' safety) as extra radius, a negative Offset a flat erosion. O(N K): per input row and row offset the 1-D max-plus dilation by the kernel's convex row
+  section (upper envelope of translated copies, Felzenszwalb-Huttenlocher's stack, crossings by bisection on the row's table): equal to the brute stamp value for value (test 1);
+  (4) the LINES = gridContoursAt(C, -depth) (the slicer's cliff rule half way, so a wall of C is the same loop at every depth it spans), every point on the free half of its grid
+  edge (toFreeHalf: with the half-cell widening, every line point is a place the bit may stand: no overcut whatever the part does between nodes); the SAME OUTLINE ONCE (a
+  written loop the next deeper height has too, the same points within 0.01 mm compared with its run's first: written there instead); one-sided Douglas-Peucker at
+  STL_SLICE.simplifyMm (a dropped point never on the part's side of its chord), or with Smoothing ONE smoothRing per loop (fitted to the loop reduced 0.01 mm one-sided; its
+  drawn polygon reduced 0.05 mm one-sided, the file writes the curves); heights contoured 32 at a time (memory); (5) the FILL (Adaptive heights on): a node is served by a line
+  at height z within half a stepover when z lies between the lowest C within half a stepover (flat-disc min filter) and min(the highest there, C + the file's depth step);
+  the levels (every Leftover) serve most; the others get EXTRA HEIGHTS: the fewest depths on the FILE's depth grid (origin-rules.js paramFormat: 0.001 of the doc unit:
+  NEW fileDepthStepMm) serving them all (greedy interval stabbing, optimal), only their loops within half a stepover of a node they serve written; a node whose interval holds
+  no file depth (C flat within the file's step over half a stepover) is FLAT: connected patches (split in Leftover-high bands) cut at the file depth at or above their highest
+  C: their loops there, and RINGS one stepover apart from the patch's edge inward (its distance transform contoured), RIDGE rings where two edges' rings leave a node farther
+  than half a stepover (greedy again). Every height (levels too) is a depth the file writes exactly.
+- **The switch** (stepped-cut.js deriveLevelsCutsTo, ONE decision): a Contour record with levels AND `reliefMesh` (the app hands it for a part whose STL / OBJ / 3MF source is
+  known: stl-source.js NEW reliefMeshOf, cut-plan.js placedPart (+ `reliefPlace` { at, drop }, `depthStepMm`) / frameEntry / reliefOf) -> reliefContourCuts (levels =
+  depthList(Leftover or Step depth, depth, partTop), as 1124); every other Contour (a Fusion part's levels payload, a sloped region's rings, a drawn shape) keeps the polygon
+  path byte for byte. The levels the Roughing reads are unchanged. op-derive.js REF_FIELDS + 'reliefMesh' (sent to the worker once); op-paths.js signs a value that names
+  itself (`sig`) by it (not its megabytes).
+- **The written line**: the bit-CENTRE line as an ON LINE cut, offset 0, at the level's depth (stepped-cut.js NEW levelCentreCut: its centre path = the line, its band the
+  sweep of it). No reason found against.
+- **The coin** (the owner's Silver Denarius, the 1124 setup: Roughing 1/4 in end mill, Contour 1/8 in ball, Contour 1/16 in 5.4 deg tapered ball, defaults Fine 0.05, Smoothing
+  0.05; node, the app's own OK -> paths; leftover = 1124's measure, the Review's carve of the WRITTEN paths at 0.05 mm against the mesh; .evidence/1138/shots/m-*.json):
+  76 mm before: Contour generate 38.2 s / 23.8 s, paths 351 / 633 (rings 120 / 287), 159 depths, 75.8 / 100.0 m, uncut 0.3 %, mean 0.081, p90 0.150, flat p90 0.072,
+  lettering 0.088 / 0.162, overcut 0, peak RSS 2.9 GB | after: 3.3 s / 2.9 s (the engine alone 1.24 / 1.47 s; the rest the Prepare / Review bands of the passes), paths 1076 /
+  1554 (edge loops 571 / 643, extra-height loops 351 / 411 on 77 / 79 extra heights, rings 154 / 500 in 346 / 1583 flat patches), 256 / 259 depths, 66.8 / 70.2 m, uncut
+  0.1 %, mean 0.029, p90 0.059, flat p90 0.018, lettering 0.029 / 0.053, overcut 0, peak RSS 1.8 GB.
+  130 mm before: 115.1 s / 95.0 s, 837 / 1371 paths, 243 / 297 m, mean 0.070, p90 0.116, flat p90 0.061, lettering 0.075 / 0.121, overcut 0, peak 5.8 GB | after: 9.3 s / 8.9 s,
+  2062 / 2905 paths, 196 / 207 m, mean 0.028, p90 0.056, flat p90 0.018, lettering 0.029 / 0.053, overcut 0, peak 3.3 GB (each process measured whole: slice, Roughing,
+  both Contours, the Review, the 0.05 mm carve).
+- **The 14 gate-red files (advisor: this branch is the merge vehicle for 1124 + 1138), each ALONE, inside the shared CPU lock (.evidence/1138/time14-*.txt)**, before (this
+  branch's base, its own worktree) -> after: boundary-810-node 180.1 -> 24.0 s; exact-relief-1124-node 43.8 -> 16.0; level-smooth-809-node 43.0 -> 8.6; rough-contour-hunt-1076-node
+  74.2 -> 24.1 (A: dome, bowl, steep wall) + 14.7 (-e: thin rib, two islands, the extras); -b-node 102.1 -> 16.0 (B: cone, close blocks, hole, drafted) + 22.3 (-c: the wave) +
+  28.9 (-d: the terrain) (the hunt split in five files: the same parts and checks); split-files-888-node 45.2 -> 30.3; supports-1122-node 83.3 -> 14.5; split-files-888-live
+  112.5 -> 62.2; supports-1122-live 301.5 FAIL (timed out waiting for its paths) -> 52.2 ok; export-sim-801-perf-wave-3d-live 57.3 -> 27.5 FAIL (below); mesh-formats-897-live
+  18.7 -> 18.7; relief-view-889-live 65.6 -> 37.3; export-sim-801-live 15.2 FAIL -> 15.3 FAIL (the same "Pause stops it" assertion on the base: not this task's);
+  top-margin-1089-live 15.9 -> 16.2. What is still over 30 s: the three live files run three phases each (desktop, phone, Fusion / desktop + phone with their Review
+  builds): split-files-888-live 62, supports-1122-live 52, relief-view-889-live 37; split-files-888-node 30 (its exports of a 4 MB file several times: shaper-export
+  elementBox re-reads every path's text).
+- **The tests' speed fixes**: the relief Contour (the cause: the polygon Contour); 1124's node test slices a 10 mm dome (was 20 mm: its polygon Contour 14 s) and a
+  150 mm thin tall dome for the maxLevels rule (was the 482 mm block: 7 s of slicing its walls 2000 times), the same rules; the hunt in five files.
+- **The written line (advisor's ruling)**: kept; no reason found against. Consequences: the Origin's bit-diameter setting no longer moves a relief Contour's path (the file still
+  names the bit, toolDia); its Offset = more / less wood left (in the dilation; a negative one a flat erosion); Prepare / the 3D Review / the Paths view / the Export
+  simulation read On line cuts already (their centre path = the line; On line has no travel direction: no marching marks on these passes, 889 re-pinned); the walls / wall
+  side settings of a drawn shape's Contour untouched (contour-offset-1075-node C pins a drawn square's bytes; relief-contour-1138-node pins them too).
+- **The fill rule, its counts on the coin**: see above (ball: 77 extra heights, 351 extra-height loops, 346 flat patches, 154 rings; taper: 79, 411, 1583, 500). Every height is
+  on the file's grid (an inch document: 0.001 in, every level snapped too: the depth written is the depth the line was made for; the deepest never deeper than asked).
+- **Pieces exported for a Roughing on the grid (advisor, task 1143)**: placedHeights (the part in the board + the hand-cut supports raised), bitKernel / kernelRows /
+  dilateRows (+ dilateBrute), maxDisc / minDisc (flat-disc max / min), distanceTransform, toFreeHalf, reduceOneSided, worldLine (simplify + Smoothing once), sameLoop,
+  gridFrame, fileDepthStepMm; each tested (relief-contour-1138-node 1b).
+- **Behaviour changes for existing users**: (1) a relief Contour (an STL / OBJ / 3MF part whose mesh the document holds) writes its bit-centre lines as On line cuts at
+  offset 0: their count, shape and depths change (extra heights, flat rings, heights on the file's depth grid; a vertical wall's lines once at its foot); (2) it generates
+  10 to 12 x faster (the coin: 38 s -> 3.3 s; 130 mm: 115 s -> 9.3 s); (3) its Operations row / card note counts change with it; (4) the 3D Review of such a part is carved
+  on a finer grid where 1124's Contour drew rings 32 mm beyond the part (the wave relief: 0.26 mm cells, were 0.37). A Fusion part's levels, a sloped region, a drawn
+  shape: unchanged.
+- **Tests**: NEW tests/relief-contour-1138-node.test.js (78 checks: the O(N K) dilation = the brute stamp for 6 bit kinds; erode(C) >= T; the small pieces; a dome for every
+  bit, Smoothing, Offset +/-, inch grid: the bit never in the part; a staircase: each wall once at its foot; a plateau: rings only on the flat ground, it covered within half
+  a stepover; a 5 degree ramp: extra heights at most a stepover apart sideways, none without Adaptive heights; a hand-cut column (the part moved and turned), sunk 2 mm,
+  raised 1 mm; the app: On line at offset 0, a part without its mesh = the polygon engine, a drawn shape's bytes) and tests/relief-contour-1138-live.test.js (desktop 1280 x 800,
+  phone 390 x 844 at CPU x4). Re-pinned with the reason in each: exact-relief-1124-node / -live, boundary-810-node (6 goldens), contour-offset-1075-node D, roughing-contour-792-node,
+  relief-view-889-node, tool-table-842-node, supports-1122-node, split-files-888-node, opfirst-relief-live, roughing-contour-792 live helper, the hunt helper (c: the file's
+  depth grid; d: the polygon engine on the part without its mesh; the offset and inches checks), the corpus (RELIEF_CONTOUR_1138: the 20 of 909 cases with such a Contour,
+  scanned; opfirst-corpus / paths-817-corpus).
+- **OPEN (advisor's decision): tests/export-sim-801-perf-wave-3d-live.test.js fails** ("a point stepped back to shows the same wood as before"; passed on the base in 57 s):
+  the wave relief's Contour no longer reaches 32.5 mm beyond the part (1124's fill rings did: its items' extent -32.5..152.4 mm, now -3.2..123.2, the bit's reach;
+  .evidence/1138 extent.mjs), so the Review's carve grid (512 points across the cuts' reach) is finer: 0.263 mm cells, were 0.369; each live redraw of the simulation then
+  costs 10-12 ms in headless Edge's swiftshader (was 6-8 ms), over review-view.js's degrade net (SIM_HEAVY_MS 8 ms for 1 s): the simulation shows the run's end state (its
+  designed fallback), so a scrub back shows the same wood as forward (.evidence/1138 simprobe.mjs: base rebuilds 10,6,6,7,7,12,8 ms, never degraded; branch 23,12,11,11,11,
+  12,11,10,10,8 ms, degraded at the 11th). Not changed here: the net, the test's speed and the grid are not the relief code's; raising them is not allowed.
+- **tests/export-sim-801-live.test.js** fails on the base too ("desktop: Pause stops it (323 = 834)", .evidence/1138/t-before-export-sim-801-live.test.js.log): not this task's.
+- **A Roughing on the grid (task 1143, estimate)**: with the pieces above, per level: the material at that depth = T above the level (a threshold), grown by the allowance
+  (maxDisc) and by the bit radius + the Origin's automatic offset (maxDisc, or distanceTransform < r + m), its complement in the work area = the pocket; Terraces = mask
+  differences of consecutive levels; the spill rule (2 (r + m) round what a pocket over the piece cannot clear) and Min terrace width as distance-transform thresholds; the
+  Shaper-cut supports as a second raised mask; each pocket's outline = gridContoursAt of its mask (0 / 1 field, the free half) + worldLine; what is NOT in the module yet:
+  (1) loops -> pocket regions (outer + its holes by containment: the grid's loops never cross, the orientation says which is a hole), (2) the connected pieces of a level
+  (a label pass) and their area boxes for the cutting order, (3) the same-region-once rule on masks (two levels' masks equal: cut once at the deeper). Time estimate (from
+  the measured pieces: placedHeights 50 ms, maxDisc at 0.1 mm cells ~ 15 ms per mm of radius on the 76 mm coin, a distance transform ~ 20 ms, gridContoursAt ~ 1 ms per
+  level, a smoothed pocket loop ~ 2 ms): the coin at 76 mm, 1/4 in end mill, 0.5 mm step (16 levels): ~ 0.6-1 s (today 0.86 s in node: no gain there, the 0.5 mm step
+  reads few sections); at 130 mm (31 levels, 2.9 x the nodes): ~ 2-3 s (today 2.1 s on this coin, the same settings: .evidence/1138/shots/m-a130.json ok_rough; the
+  owner's 125 x 133 mm part, 49 s in node, is another part and settings: its levels' polygon booleans are what the grid replaces).

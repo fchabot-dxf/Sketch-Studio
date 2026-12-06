@@ -20031,7 +20031,16 @@ Owner 2026-12-06 on his phone, a detailed STL relief in Shaper: toolpaths "takin
 
   Contour at x4: before 1261 ms busy in 8.3 s (15.2 %), 5 long tasks, OK tap -> click 109 ms; after 1126 ms (13.5 %), 2 long tasks, 94 ms. The buffer's own
   idle cost is gone (script 0.5-0.6 % of the time, 0.1 MB allocated: nothing proportional to the document); the busy time left (~350-490 ms per 10 s) is not
-  script (see the report: attribution). Logs `.evidence/1136/before-run.log` / `after-run.log`, `measure-before.json` / `measure-after.json`.
+  script. Attributed by a 10 s devtools timeline trace of the idle page at x6 (`.evidence/1136/attrib-before.log` / `attrib-after.log`, main-thread events summed
+  by name): TimerFire 492 -> 17 ms (the buffer's poll and the tab strip's refresh), v8.callFunction 616 -> 148 ms, GC (MajorGC + MinorGC) 33 -> 0 ms; left as it
+  was: FireAnimationFrame 186 -> 178 ms (the page's own requestAnimationFrame loop: not the buffer, not changed here). Logs `.evidence/1136/before-run.log` /
+  `after-run.log`, `measure-before.json` / `measure-after.json`, `measure-*-attrib.json`.
+- **Live tests run** (inside one hold of the shared CPU lock, one at a time, `.evidence/1136/lives.log`): 46 / 46 pass: buffer-version-1136-live, doc-unit-1120 x4,
+  document-restore-gate, document-tabs-* x9, drive-folder-browser, drive-only-saves, drive-rename, prepare-drive-conflict-766, prepare-drive-own-write-766,
+  save-as-drive-759, save-as-local-759, save-button-768, save-button-layout-768, save-key-leave-sketchstudio, save-to-file-in-projects, saveas-overwrite,
+  settings-drive-773, shared-tabs-684 x3, sidebar-drive, sync-fixes-774 / 788, sidecar-on-show-687, design-only-706, first-click-771, stl-open-790, insert-stl-841,
+  stl-z-1121, stl-scale-1108, stl-pending-1126, list-menu-1106, noshift-813, param-hints-770-phone-depth, mobile-touch. gate:quick 723 / 723 (20 deferred: the
+  exclusive timing tests, the lock held by another seat).
 ## TURN 1128 (all four apps as INSTALLED apps: the top bar takes the top strip's colour, maskable icons, a splash page; Claude Sonnet subagent)
 - **Top colour**: each host has ONE theme (Sketch light, Pen Plotter cream, Shaper and Trace dark: no in-app light / dark switch, no stage changes the colour). The topmost
   strip is the desktop header (`header.sk-header`, --sk-header-bg) where it shows, else on a phone the document tab strip (`.sk-doctabs`, --sk-doctab-strip =

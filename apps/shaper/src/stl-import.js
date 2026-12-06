@@ -20,6 +20,9 @@
 // TASK 1108 (owner 2026-12-03): the card's SIZE is editable: reslice({ size: { axis, mm, linked } }) sets the part's scale (#core/stl-slice.js scaleForSize: that
 // axis's factor = the typed size / the part's size at scale 1; linked: the other two by the same ratio) and slices it again as a Units change does (its part only,
 // where it is now, its operations kept: BUG-720's path, one undo step). Up, Orient and Units keep the scale.
+// TASK 1121 (owner 2026-12-05): the card's Z POSITION: reslice({ zMm }) slices the part again with it (#core/stl-slice.js: on its payload region; the app places the
+// levels in the board there and clips them, cut-plan.js placedPart), its part only, where it is now, its operations kept (BUG-720's path), one undo step, as a size.
+// Every other change keeps it; Open STL and Insert STL start at 0. An opened part's stock stays its height (the payload's stock: the mesh's height, whatever zMm).
 import { browserFileSeam } from '#ui/project-file.js';
 import { sliceStl, STL_DEFAULTS, orientationForUp, orientationOf, orientedBounds, scaleForSize, scaleOf } from '#core/stl-slice.js';
 import { computeGeometryBounds } from '#core/geometry-bounds.js';
@@ -80,7 +83,7 @@ function partPlacement(st, entry) {
 
 /**
  * createStlImporter({ ensureSketch, getController, prepare, panelEl, showPrepare, afterImport, notice, getView })
- *   -> { openFile(bytes, name), insertFile(bytes, name), reslice({ up } | { unit } | { orient } | { size }), orient(), reimportOld(), pickAndOpen(), pickAndInsert() }
+ *   -> { openFile(bytes, name), insertFile(bytes, name), reslice({ up } | { unit } | { orient } | { size } | { zMm }), orient(), reimportOld(), pickAndOpen(), pickAndInsert() }
  *   ensureSketch(): mounts the sketcher. getController(): the sketcher. prepare: the Prepare stage (prepare-stage.js; the import re-mounts it; TASK 841: its focus
  *   picks the card's relief). panelEl: Prepare's right column (#prepare-panel): the STL card goes first in it. showPrepare(): the mode router's (the result is shown
  *   in Prepare, where its cuts and its card are). afterImport(): the page's refresh after any selection import (the Review card's thickness, the history buttons).
@@ -104,9 +107,9 @@ export function createStlImporter({ ensureSketch, getController, prepare, panelE
    * place (a re-slice: its operations kept, BUG-720; the stock as its source says: an opened part sets it, an inserted one leaves it); `at` = TASK 841, a NEW part inserted at
    * that placement. On success the part's STL source is this mesh with these settings.
    */
-  const land = (tris, key, { name, up, rotation, floor, unit, scale = null, part = null, opened = false, at = null, format = 'stl', objects = 1 }) => {
+  const land = (tris, key, { name, up, rotation, floor, unit, scale = null, zMm = 0, part = null, opened = false, at = null, format = 'stl', objects = 1 }) => {
     ensureSketch();
-    const sliced = sliceStl(tris, { name, up, unit, rotation, scale });
+    const sliced = sliceStl(tris, { name, up, unit, rotation, scale, zMm });
     if (!sliced.ok) return sliced;
     const st = getController().state;
     const entry = part ? getSelections().find((e) => e.id === part) : null;
@@ -120,7 +123,7 @@ export function createStlImporter({ ensureSketch, getController, prepare, panelE
     if (!res.ok) return res;
     const n = sliced.info.sections;
     if (!res.imported) { notice(res.message, false); return { ...res, info: sliced.info }; }
-    const src = { name, up, rotation, floor, unit, scale: scaleOf(scale), triangles: sliced.info.triangles, sizeMm: sliced.info.sizeMm, key, part: res.selectionId, opened: !id || opened,
+    const src = { name, up, rotation, floor, unit, scale: scaleOf(scale), zMm, triangles: sliced.info.triangles, sizeMm: sliced.info.sizeMm, key, part: res.selectionId, opened: !id || opened,
       ...(format !== 'stl' ? { format } : {}) }; // TASK 897: an STL's source is as before (no format: an STL)
     if (id) putStlSource(src); else setStlSource(src); // the card follows (stl-card.js); Open STL: the list is this one source
     setCurrentStl(res.selectionId);
@@ -163,7 +166,8 @@ export function createStlImporter({ ensureSketch, getController, prepare, panelE
       scale = scaleForSize(meshOf(s.key), { rotation: s.rotation, unit: s.unit, scale: s.scale }, next.size.axis, next.size.mm, { linked: next.size.linked !== false });
       if (!scale) return { ok: false, message: 'A size must be a number above 0.' };
     }
-    return land(meshOf(s.key), s.key, { name: s.name, up: o.up, rotation: o.rotation, floor, unit: next.unit || s.unit, scale, part: s.part, opened: Boolean(s.opened), format: s.format || 'stl' });
+    const zMm = next.zMm !== undefined ? next.zMm : s.zMm; // TASK 1121: a typed Z position, else the part's own
+    return land(meshOf(s.key), s.key, { name: s.name, up: o.up, rotation: o.rotation, floor, unit: next.unit || s.unit, scale, zMm, part: s.part, opened: Boolean(s.opened), format: s.format || 'stl' });
   };
   /** The card's STL sliced again with another Up side, Units or size (null when the design has no STL source). */
   const reslice = (next = {}) => {

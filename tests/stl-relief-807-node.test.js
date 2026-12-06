@@ -202,7 +202,7 @@ const plan = () => [...V2_PLAN.values()].map((r) => `${r.cutType}@${r.cutDepth}`
       const rec = [...V2_PLAN.values()][0];
       ok(Array.isArray(rec.levels) && rec.levels.length === n, 'it carries the levels');
       eq(getStock().thickness, 19, 'the stock = the height');
-      eq([...app.document.querySelectorAll('.stl-card .cut-field-label')].map((b) => b.textContent), ['Up', 'Units', 'Size'], 'the STL card: Up, Units, Size (no Import as)');
+      eq([...app.document.querySelectorAll('.stl-card .cut-field-label')].map((b) => b.textContent), ['Up', 'Units', 'Size', 'Z position'], 'the STL card: Up, Units, Size (no Import as; TASK 1121: + Z position)');
       h.clickAt(1, -1);
       eq(cardTypeOf(app.document), 'Roughing', 'its card: Roughing');
       eq(h.q('.cut-layout-modes .is-active').textContent, 'Terraces', 'Layout: Terraces');

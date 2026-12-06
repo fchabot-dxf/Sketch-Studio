@@ -129,7 +129,7 @@ const harness = (app) => {
   const card = () => {
     const c = q('.stl-card');
     if (!c || c.hidden) return null;
-    return { name: q('.stl-name').textContent, up: q('.stl-ups .is-active').textContent, unit: q('.stl-units .is-active').textContent, size: [...q('.stl-card').querySelectorAll('.stl-dim .cut-num')].map((i) => i.value).join(' × ') + ' ' + q('.stl-card').querySelector('.stl-size-unit').textContent, // TASK 1108: the three size fields, read as the old text was
+    return { name: q('.stl-name').textContent, up: q('.stl-ups .is-active').textContent, unit: q('.stl-units .is-active').textContent, size: [...q('.stl-card').querySelectorAll('.stl-dim[data-axis] .cut-num')].map((i) => i.value).join(' × ') + ' ' + q('.stl-card').querySelector('.stl-size-unit').textContent, // TASK 1108: the three size fields, read as the old text was
       ups: [...doc.querySelectorAll('.stl-ups .cut-preset')].map((b) => b.textContent), labels: [...doc.querySelectorAll('.stl-card .cut-field-label')].map((b) => b.textContent) };
   };
   return { q, pressEl, clickAt, pick, card };
@@ -155,7 +155,7 @@ ok(!IMPORT_FILE_PICK.exts.includes('.stl'), 'the SHARED import pick (SketchStudi
     addOnRelief(app); // TASK 1078: its Roughing added as the user does
     eq(plan(), ['roughing@19'], 'the cut plan: ONE Roughing (TASK 807: the relief; TASK 1078: the user’s)');
     eq(getStock().thickness, 19, 'the stock thickness = the part height');
-    eq(h.card(), { name: 'block.stl', up: '+Z', unit: 'mm', size: '120 × 80 × 19 mm', ups: ['+Z', '−Z', '+Y', '−Y', '+X', '−X'], labels: ['Up', 'Units', 'Size'] }, 'the STL card');
+    eq(h.card(), { name: 'block.stl', up: '+Z', unit: 'mm', size: '120 × 80 × 19 mm', ups: ['+Z', '−Z', '+Y', '−Y', '+X', '−X'], labels: ['Up', 'Units', 'Size', 'Z position'] /* TASK 1121: + Z position */ }, 'the STL card');
     const steps = st.history.length;
     h.pressEl('.stl-ups .cut-preset[data-value="-Z"]');
     eq(st.history.length, steps + 1, 'a new Up side: ONE undo step');

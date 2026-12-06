@@ -121,8 +121,8 @@ const outerBox = () => {
       ok(res.ok, 'Open STL');
       const op = addOnRelief(app); // TASK 1078: the user's Roughing on the relief
       eq(card(app), { x: '120', y: '80', z: '19', unit: 'mm', linked: 'true' }, 'the card: Width / Length / Height 120 / 80 / 19 mm, linked');
-      eq(app.document.querySelectorAll('#prepare-panel .stl-dim .cut-step').length, 6, 'each size field has the one − / + stepper');
-      eq([...app.document.querySelectorAll('.stl-card .cut-field-label')].map((b) => b.textContent), ['Up', 'Units', 'Size'], 'the row labels as before');
+      eq(app.document.querySelectorAll('#prepare-panel .stl-dim[data-axis] .cut-step').length, 6, 'each size field has the one − / + stepper');
+      eq([...app.document.querySelectorAll('.stl-card .cut-field-label')].map((b) => b.textContent), ['Up', 'Units', 'Size', 'Z position'], 'the row labels as before (TASK 1121: + Z position, under the sizes)');
       eq([deepest(), getStock().thickness], [19, 19], 'the relief: 19 deep, the stock 19');
 
       // Width 60, linked: all three in proportion, the levels follow, the Roughing kept, one undo step

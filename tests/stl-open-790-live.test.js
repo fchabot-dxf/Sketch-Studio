@@ -87,7 +87,7 @@ const clickWorld = async (x, y) => {
 const notice = () => evalJs(`document.getElementById('prepare-notice').textContent`);
 const card = () => evalJs(`(() => { const c = document.querySelector('#prepare-panel .stl-card'); if (!c || c.hidden) return null; const q = (s) => c.querySelector(s);
   const b = (s) => (q(s) && !q('.stl-body').hidden ? q(s).textContent : null); // a folded card shows no rows
-  return { name: q('.stl-name').textContent, up: b('.stl-body .stl-ups .is-active'), unit: b('.stl-body .stl-units .is-active'), size: q('.stl-body').hidden ? null : [...c.querySelectorAll('.stl-dim .cut-num')].map((i) => i.value).join(' × ') + ' ' + c.querySelector('.stl-size-unit').textContent, open: c.dataset.open }; })()`); // TASK 1108: the three size fields, read as the old text was
+  return { name: q('.stl-name').textContent, up: b('.stl-body .stl-ups .is-active'), unit: b('.stl-body .stl-units .is-active'), size: q('.stl-body').hidden ? null : [...c.querySelectorAll('.stl-dim[data-axis] .cut-num')].map((i) => i.value).join(' × ') + ' ' + c.querySelector('.stl-size-unit').textContent, open: c.dataset.open }; })()`); // TASK 1108: the three size fields, read as the old text was
 const plan = () => evalJs(`import('/tests/helpers/plan-v2.js').then((m) => [...m.V2_PLAN.values()].map((r) => r.cutType + '@' + r.cutDepth))`);
 const openStage = async (id) => { await clickEl(`.sk-header-tab[data-tab="${id}"]`); await waitFor(`!document.getElementById('view-${id}').hidden`, `the ${id} stage`); };
 // the drawer's Open STL…, the chooser answered with `stl`

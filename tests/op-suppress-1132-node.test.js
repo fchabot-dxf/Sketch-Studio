@@ -39,6 +39,7 @@ try {
   eq(items().map((i) => i.id), [o1, o2], 'its row stays in the list, in place');
   ok_(doc.querySelector(`#prepare-ops .ops-row[data-id="${o2}"]`).classList.contains('is-suppressed'), 'greyed');
   eq(/suppressed/.test(items().find((i) => i.id === o2).sub), true, 'its row says "suppressed"');
+  eq(app.prepare.opList.inspectTicks().rows.filter((r) => r.id === o2).map((r) => [r.on, r.disabled]), [[true, true]], 'its tick keeps its value, shown disabled');
   // the export = the design without it
   const withSuppressed = shaperSvgOf(st, planEntries());
   assert.notEqual(withSuppressed, svgAll); checks++;

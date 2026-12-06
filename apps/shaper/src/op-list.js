@@ -271,7 +271,7 @@ export function createOpList(hostEl, { getOps, onMove, onPick, isSelected = () =
         const r = row.getBoundingClientRect();
         openMenu(op, Math.round(r.left + 24), Math.round(r.bottom), false, e.target);
       });
-      const tick = tickBox(op.on !== false, false, op.tickable === false,
+      const tick = tickBox(op.on !== false, false, op.tickable === false || Boolean(op.suppressed), // TASK 1132: a suppressed operation keeps its tick's value, shown disabled
         op.tickable === false ? 'The Stock is always exported: every file is placed by it' : op.on === false ? `Tick ${what}: show and export it` : `Untick ${what}: leave it out of the views and the file`);
       tick.querySelector('input').addEventListener('change', (e) => onTick([op.id], e.target.checked));
       row.append(grip, tick, pick, ...acts);

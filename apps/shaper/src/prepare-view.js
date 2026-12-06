@@ -598,8 +598,8 @@ export function mountPrepareView(state, svgEl, opts = {}) {
   // ── TASK 1122: a Roughing's SUPPORTS on the canvas (#core/supports.js; cut-plan.js supportsOfMember: the derivation's own layout, so what is drawn is what is cut).
   // Drawn for the OPEN Roughing (each of its parts: editable) and, with no operation open, for every ticked Roughing whose part is selected (the Operations list row's tap
   // selects its parts): each support in its kind's declared look (sk-support-hand / sk-support-shaper: index.html's --sk-prep-support-* tokens). The open one's: a press on
-  // a support SELECTS it and a drag MOVES that one (its edit's dx / dy; a rib only across itself); the selected one has a SIZE handle on its edge (its own diameter / width);
-  // the grid has ONE handle at its position (a drag moves the whole grid: the Roughing's Grid X / Y); a right click, or a finger held still on a support, opens its menu
+  // a support SELECTS it and a drag MOVES that one (its edit's dx / dy; a rib only across itself); TASK 1125: no size of its own (every support has the Roughing's Column
+  // diameter / Rib width: the card's rows); the grid has ONE handle at its position (a drag moves the whole grid: the Roughing's Grid X / Y); a right click, or a finger held still on a support, opens its menu
   // (By hand | With the Shaper | Remove); Delete / Backspace removes the selected one. Every commit is an edit of the open operation's session (OK keeps it: one undo step).
   // Touch targets: a hit circle of 22 px radius at least (44 px), as the tab handles.
   const onCommitSupports = opts.onCommitSupports || (() => {}); // (opId, geometry key, edits): a membership's per-support edits
@@ -620,27 +620,17 @@ export function mountPrepareView(state, svgEl, opts = {}) {
     return out;
   };
   let supSel = null;  // { member: '<op id>|<geometry key>', id } the selected support (the open Roughing's)
-  let supDrag = null; // { pointerId, mode: 'move' | 'size' | 'grid', member, opId, key, id, from (world), now (world), item, origin, moved, touch, menu }
+  let supDrag = null; // { pointerId, mode: 'move' | 'grid', member, opId, key, id, from (world), now (world), item, origin, moved, touch, menu }
   const supHold = createLongPress({ onFire: (x, y) => { const d = supDrag; if (!d || !d.touch || d.moved || d.mode !== 'move') return; d.menu = true; openSupportMenu(d, x, y, true); } });
   const ringD = (ring) => ring.map((q, i) => `${i ? 'L' : 'M'}${q[0]} ${q[1]}`).join(' ') + ' Z';
   const regionsD = (regions) => regions.flatMap((g) => [g.outer, ...g.holes]).map(ringD).join(' ');
   const boxOfItem = (s) => { const b = [Infinity, Infinity, -Infinity, -Infinity]; for (const g of s.regions) for (const q of g.outer) { b[0] = Math.min(b[0], q[0]); b[1] = Math.min(b[1], q[1]); b[2] = Math.max(b[2], q[0]); b[3] = Math.max(b[3], q[1]); } return b; };
-  // where a support's SIZE handle sits: just outside a column's right edge / a rib's edge (half way along it), its 44 px hit area touching the edge from outside, so it
-  // never covers the support itself (a column a few px wide on screen stays pressable: its menu, its drag); k = world mm per screen px
-  const sizeHandleAt = (s, k) => {
-    const out = s.size / 2 + 22 * k;
-    if (s.kind === 'column') return { x: s.cx + out, y: s.cy };
-    const b = boxOfItem(s);
-    return s.axis === 'x' ? { x: (b[0] + b[2]) / 2, y: s.cy + out } : { x: s.cx + out, y: (b[1] + b[3]) / 2 };
-  };
   // the drag's change in world mm (a rib moves only across itself)
   const dragDelta = (d) => {
     const dx = d.now.x - d.from.x, dy = d.now.y - d.from.y;
     if (d.mode === 'move' && d.item.kind === 'rib') return d.item.axis === 'x' ? { dx: 0, dy } : { dx, dy: 0 };
     return { dx, dy };
   };
-  // a size drag: the support grows by twice what the pointer moved away from its centre (line) since the press (the handle sits outside the edge)
-  const dragSize = (d) => { const s = d.item, off = (p) => (s.kind === 'column' ? Math.hypot(p.x - s.cx, p.y - s.cy) : s.axis === 'x' ? Math.abs(p.y - s.cy) : Math.abs(p.x - s.cx)); return Math.max(0.1, s.size + 2 * (off(d.now) - off(d.from))); };
   const supportMarkup = (s, member, editable, k) => {
     const sel = editable && supSel && supSel.member === member && supSel.id === s.id;
     const d = supDrag && supDrag.member === member && supDrag.id === s.id ? supDrag : null;
@@ -648,15 +638,14 @@ export function mountPrepareView(state, svgEl, opts = {}) {
     const data = `data-member="${member}" data-sup="${s.id}" data-sup-by="${s.by}"`;
     let body;
     if (s.kind === 'column') {
-      const move = d && d.mode === 'move' ? dragDelta(d) : { dx: 0, dy: 0 }, size = d && d.mode === 'size' ? dragSize(d) : s.size;
+      const move = d && d.mode === 'move' ? dragDelta(d) : { dx: 0, dy: 0 };
       const cx = s.cx + move.dx, cy = s.cy + move.dy;
-      body = `<circle class="sk-support-hit" cx="${cx}" cy="${cy}" r="${Math.max(size / 2, 22 * k)}"/><circle class="sk-support-body" cx="${cx}" cy="${cy}" r="${size / 2}"/>`;
+      body = `<circle class="sk-support-hit" cx="${cx}" cy="${cy}" r="${Math.max(s.size / 2, 22 * k)}"/><circle class="sk-support-body" cx="${cx}" cy="${cy}" r="${s.size / 2}"/>`;
     } else {
-      const b = boxOfItem(s), move = d && d.mode === 'move' ? dragDelta(d) : null, size = d && d.mode === 'size' ? dragSize(d) : null;
+      const b = boxOfItem(s), move = d && d.mode === 'move' ? dragDelta(d) : null;
       const c = s.axis === 'x' ? s.cy : s.cx;
       const line = s.axis === 'x' ? `M${b[0]} ${c} L${b[2]} ${c}` : `M${c} ${b[1]} L${c} ${b[3]}`;
-      const band = size == null ? regionsD(s.regions) : s.axis === 'x' ? ringD([[b[0], c - size / 2], [b[2], c - size / 2], [b[2], c + size / 2], [b[0], c + size / 2], [b[0], c - size / 2]]) : ringD([[c - size / 2, b[1]], [c + size / 2, b[1]], [c + size / 2, b[3]], [c - size / 2, b[3]], [c - size / 2, b[1]]]);
-      body = `<g${move ? ` transform="translate(${move.dx} ${move.dy})"` : ''}><path class="sk-support-hit-line" d="${line}"/><path class="sk-support-body" d="${band}" fill-rule="evenodd"/></g>`;
+      body = `<g${move ? ` transform="translate(${move.dx} ${move.dy})"` : ''}><path class="sk-support-hit-line" d="${line}"/><path class="sk-support-body" d="${regionsD(s.regions)}" fill-rule="evenodd"/></g>`;
     }
     return `<g class="${cls}" ${data}>${body}</g>`;
   };
@@ -671,8 +660,6 @@ export function mountPrepareView(state, svgEl, opts = {}) {
       let g = '';
       for (const s of sup.layout.items) g += supportMarkup(s, member, editable, k);
       if (editable) {
-        const sel = supSel && supSel.member === member ? sup.layout.items.find((s) => s.id === supSel.id) : null;
-        if (sel && !(supDrag && supDrag.mode === 'size')) g += supHandle('sk-support-size', member, sizeHandleAt(sel, k), k, ` data-sup="${sel.id}"`);
         if (sup.layout.origin) g += supHandle('sk-support-grid', member, sup.layout.origin, k, ` data-hint="supportHandle"`);
       }
       out += `<g class="sk-support-set${editable ? ' is-open' : ''}"${grid ? ` transform="translate(${grid.dx} ${grid.dy})"` : ''}>${g}</g>`;
@@ -688,9 +675,10 @@ export function mountPrepareView(state, svgEl, opts = {}) {
     const item = sup && id ? sup.layout.items.find((s) => s.id === id) || null : null;
     return { op, ref, key, sup, item };
   };
-  // the membership's edits with `change` applied to support `id` (a key set to undefined is dropped; an edit left empty goes)
+  // the membership's edits with `change` applied to support `id` (a key set to undefined is dropped; an edit left empty goes). TASK 1125: a `size` stored by TASK 1122's
+  // size handle is dropped here (the layout never reads it: #core/supports.js editOf), so the support's next edit writes it without one
   const editsWith = (ref, id, change) => {
-    const all = { ...(ref.supportEdits || {}) }, e = { ...(all[id] || {}), ...change };
+    const all = { ...(ref.supportEdits || {}) }, { size, ...kept } = all[id] || {}, e = { ...kept, ...change }; // eslint-disable-line no-unused-vars
     for (const f of Object.keys(e)) if (e[f] === undefined || e[f] === 0 && (f === 'dx' || f === 'dy')) delete e[f];
     if (Object.keys(e).length) all[id] = e; else delete all[id];
     return all;
@@ -717,12 +705,12 @@ export function mountPrepareView(state, svgEl, opts = {}) {
       { id: 'support-remove', label: hintLabel('supportRemove'), onSelect: () => removeSupport(d.member, d.id) },
     ] });
   }
-  // a press on a support / its size handle / the grid handle of the open Roughing: true when it took the press
+  // a press on a support / the grid handle of the open Roughing: true when it took the press
   const supportDown = (e) => {
-    const el = e.target && e.target.closest ? e.target.closest('.sk-support.is-editable, .sk-support-size, .sk-support-grid') : null;
+    const el = e.target && e.target.closest ? e.target.closest('.sk-support.is-editable, .sk-support-grid') : null;
     if (!el || (e.button != null && e.button !== 0 && e.button !== 2)) return false;
     const member = el.getAttribute('data-member'), id = el.getAttribute('data-sup');
-    const mode = el.classList.contains('sk-support-grid') ? 'grid' : el.classList.contains('sk-support-size') ? 'size' : 'move';
+    const mode = el.classList.contains('sk-support-grid') ? 'grid' : 'move';
     const a = supportAt(member, id);
     if (!a || (mode !== 'grid' && !a.item)) return false;
     e.stopPropagation(); e.preventDefault();
@@ -760,7 +748,6 @@ export function mountPrepareView(state, svgEl, opts = {}) {
       if (op && ref) {
         const { dx, dy } = dragDelta(d);
         if (d.mode === 'grid') onCommitSupportGrid(op.id, { supportX: (Number(op.settings.supportX) || 0) + dx, supportY: (Number(op.settings.supportY) || 0) + dy });
-        else if (d.mode === 'size') onCommitSupports(op.id, d.key, editsWith(ref, d.id, { size: dragSize(d) }));
         else { const e0 = (ref.supportEdits || {})[d.id] || {}; onCommitSupports(op.id, d.key, editsWith(ref, d.id, { dx: (Number(e0.dx) || 0) + dx, dy: (Number(e0.dy) || 0) + dy })); }
         return true;
       }
@@ -970,7 +957,7 @@ export function mountPrepareView(state, svgEl, opts = {}) {
       endBoundaryPick();
       return;
     }
-    if (supportDown(e)) return; // TASK 1122: a support of the open Roughing (select / move / its menu), its size handle, the grid's handle: never a pan
+    if (supportDown(e)) return; // TASK 1122: a support of the open Roughing (select / move / its menu), the grid's handle: never a pan
     if (supSel && (e.button == null || e.button === 0)) { supSel = null; renderSupports(); } // a press elsewhere: no support selected
     // TASK 822: dragging a tab handle of the open operation slides the tab along the outline and NEVER pans the view (mouse or touch)
     const handleEl = e.target && e.target.closest ? e.target.closest('.sk-lead-handle') : null;
@@ -1128,7 +1115,7 @@ export function mountPrepareView(state, svgEl, opts = {}) {
       levels: Boolean(e && hasLevels(e.rec)), partDepth: Number(d) > 0 ? Number(d) : null, // TASK 809: it (a Contour: its part) cuts a part's levels; TASK 810: the part's depth
       walls: contour && e ? { shown: Boolean(e.rec.slope || hasLevels(e.rec)), value: wallsOf(e.rec), defaultId: wallsDefault(e.rec) } : null, // TASK 810: a Contour's walls
       supportBy: sup ? { hand: sup.layout.items.filter((x) => x.by === 'hand').length, shaper: sup.layout.items.filter((x) => x.by === 'shaper').length } : null, // TASK 1122: its supports by kind (the Cut off shortcut in effect)
-      supportEdited: sup ? sup.layout.items.filter((x) => x.edited.moved || x.edited.sized).length + sup.layout.removed.length : 0 }; // TASK 1122: how many supports are moved, resized or removed (what Reset puts back)
+      supportEdited: sup ? sup.layout.items.filter((x) => x.edited.moved).length + sup.layout.removed.length : 0 }; // TASK 1122: how many supports are moved or removed (what Reset puts back; TASK 1125: none has a size of its own)
   };
   const chipResizeObs = typeof ResizeObserver === 'function' ? new ResizeObserver(() => renderZoomed()) : null; // TASK 731: a resize changes world-per-px
   if (chipResizeObs) chipResizeObs.observe(svgEl);
@@ -1205,7 +1192,7 @@ export function mountPrepareView(state, svgEl, opts = {}) {
       refreshLook();
       return op;
     },
-    /** TASK 1122: Reset supports: every support of the ACTIVE Roughing back on its grid at the grid's size (moved, resized and removed ones too); how each is cut off is
+    /** TASK 1122: Reset supports: every support of the ACTIVE Roughing back on its grid (moved and removed ones too; TASK 1125: every one has the grid's size); how each is cut off is
      *  kept. Returns the operation, or null (none active). */
     resetSupports() {
       const op = activeOp();

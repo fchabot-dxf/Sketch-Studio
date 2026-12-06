@@ -512,7 +512,7 @@ export function setShapeTabsAt(op, key, tabsAt, state = null) {
   if (ref) setRefTabsAt(ref, tabsAt);
   settleOrder(state);
 }
-/** TASK 1122: the per-support edits of ONE membership of a Roughing (its supports on the canvas: moved, resized, removed, by hand / with the Shaper; #core/supports.js),
+/** TASK 1122: the per-support edits of ONE membership of a Roughing (its supports on the canvas: moved, removed, by hand / with the Shaper; TASK 1125: no size of its own; #core/supports.js),
  *  undefined = none (Reset). */
 export function setShapeSupportEdits(op, key, edits, state = null) {
   const ref = op.geometry.find((r) => r.key === key);

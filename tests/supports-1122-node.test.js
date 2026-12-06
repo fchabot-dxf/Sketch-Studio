@@ -4,7 +4,8 @@
 //  1. THE DECLARATION: the shapes, how each goes, the ribs' directions, ORIGIN_BASE (8 x 8 in) and the default spacing derived from it (4 in / 100 mm); Off = no spec.
 //  2. THE LAYOUT AND THE CUT on a stepped part's levels (#core directly): Off = the paths of today, identical; Columns at the spacing within the work area (none wholly
 //     outside it); no Roughing pass enters a column + the bit's reach at any level; the Contour stays off a column too (its bit's band never crosses it); a moved /
-//     resized / removed column changes only that one; moving the grid moves all; a changed spacing keeps an edit with its grid id, an edit off the work area is `unused`;
+//     removed column changes only that one; moving the grid moves all; TASK 1125 (owner 2026-12-06: "make width a global param not per line"): the size is GLOBAL only:
+//     an edit's stored `size` (TASK 1122's size handle) is not read (the layout and the paths as without it; a size-only edit is no edit: not counted, not `unused`); a changed spacing keeps an edit with its grid id, an edit off the work area is `unused`;
 //     WITH THE SHAPER: the column is material for every other pass, then cut by the Roughing's LAST passes (marked `support`), and the Contour carves it like the rest
 //     (its levels: the hand-cut supports only); a hand-cut one is cut by neither; LINES: ribs along X / Y / both, clipped to the work area, a hand rib whole where it
 //     crosses a Shaper-cut one.
@@ -92,18 +93,24 @@ const r = 1.5, m = 0.25 * 3; // the bit radius, the Origin's automatic pocket of
   const C0 = levelsContour(LV, { step: 0.5, depth: 6, cutter: { toolDia: 3, shape: 'ballnose' } });
   ok(regionsArea(intersectRegions(unionRegions(...C0.paths.map((p) => sweepPaths(offsetPolygonRound(p.polygon.map((q) => [q.x, q.y]), (p.outer ? 1 : -1) * r, 0.01).map((ring) => ({ points: ring, closed: true })), r, 0.01))), L.layout.items.find((s) => s.id === 'c:-1,0').regions)) > 1, '2 Contour: (without supports its band does cross the column at 20, 30: the check bites)');
 
-  // ONE column edited: moved, resized, removed: only that one changes; the grid moved: all move
+  // ONE column edited: moved, removed: only that one changes; the grid moved: all move
   const at = (rec) => supportLayoutFor(rec, outer, null, [], {}).layout;
   const pos = (lay) => Object.fromEntries(lay.items.map((s) => [s.id, [s.cx, s.cy, s.size]]));
   const p0 = pos(L.layout);
-  const moved = pos(at({ ...cols, supportEdits: { 'c:1,0': { dx: -4, dy: 2 } } })), sized = pos(at({ ...cols, supportEdits: { 'c:1,0': { size: 14 } } })), gone = at({ ...cols, supportEdits: { 'c:1,0': { removed: true } } });
+  const moved = pos(at({ ...cols, supportEdits: { 'c:1,0': { dx: -4, dy: 2 } } })), gone = at({ ...cols, supportEdits: { 'c:1,0': { removed: true } } });
   eq(moved['c:1,0'], [76, 32, 8], '2: c:1,0 moved by (-4, 2)'); eq({ ...moved, 'c:1,0': p0['c:1,0'] }, p0, '2: ... every other column where it was');
-  eq(sized['c:1,0'], [80, 30, 14], '2: c:1,0 resized to 14'); eq({ ...sized, 'c:1,0': p0['c:1,0'] }, p0, '2: ... every other the same');
+  // TASK 1125: THE SIZE IS GLOBAL: an edit's stored size (a design saved with TASK 1122's size handle) is not read
+  eq(at({ ...cols, supportEdits: { 'c:1,0': { size: 14 } } }), L.layout, '2 1125: a size-only edit: the layout of no edit at all (every column 8 across, none counted edited)');
+  eq(pos(at({ ...cols, supportEdits: { 'c:1,0': { size: 14, dx: -4, dy: 2 } } })), moved, '2 1125: a size stored beside a move: the move kept, the size not (8 across)');
+  eq(at({ ...cols, supportEdits: { 'c:1,0': { size: 14, dx: -4 } } }).items.find((s) => s.id === 'c:1,0').edited, { moved: true, by: false }, '2 1125: its edited facts: moved, no `sized`');
+  eq(at({ ...cols, supportEdits: { 'c:5,0': { size: 14 } } }).unused, [], '2 1125: a size-only edit off the work area: not an unused edit (it says nothing)');
+  eq(at({ ...cols, supportEdits: { 'c:5,0': { dx: 1 } } }).unused, ['c:5,0'], '2 1125: (a real edit there still is: the check bites)');
+  eq(canon(levelsRoughingFor({ ...cols, supportEdits: { 'c:1,0': { size: 14 }, 'c:0,0': { size: 2 } } }, outer, null, [], {})), canon(levelsRoughingFor(cols, outer, null, [], {})), '2 1125: stored sizes: the Roughing paths of the global size');
   eq([gone.items.length, gone.removed], [8, ['c:1,0']], '2: c:1,0 removed: 8 left'); eq({ ...pos(gone), 'c:1,0': p0['c:1,0'] }, p0, '2: ... every other the same');
   const shifted = pos(at({ ...cols, supportX: 7, supportY: -3 }));
   ok(Object.entries(p0).every(([id, [x, y]]) => !shifted[id] || (shifted[id][0] === x + 7 && shifted[id][1] === y - 3)), '2: the grid moved (7, -3): every column moved with it');
   // a changed spacing keeps an edit with its grid id (its offset kept); one whose column ends up wholly outside the work area is unused (kept in the record)
-  const resp = at({ ...cols, supportSpacingX: 34, supportEdits: { 'c:1,0': { dx: -4 }, 'c:2,0': { size: 10 } } });
+  const resp = at({ ...cols, supportSpacingX: 34, supportEdits: { 'c:1,0': { dx: -4 }, 'c:2,0': { dy: 1 } } });
   eq(pos(resp)['c:1,0'], [80, 30, 8], '2: spacing 34: c:1,0 at 50 + 34 - 4 (its edit kept with it)');
   eq(resp.unused, ['c:2,0'], '2: spacing 34: c:2,0 (x 118) is off the work area: its edit unused, said');
   const R2 = levelsRoughingFor({ ...cols, supportEdits: { 'c:1,0': { removed: true } } }, outer, null, [], {});
@@ -135,6 +142,8 @@ const r = 1.5, m = 0.25 * 3; // the bit radius, the Origin's automatic pocket of
   eq(supportLayoutFor({ ...lines, supportDir: 'y' }, outer, null, [], {}).layout.items.map((s) => s.id), ['y:-1', 'y:0', 'y:1'], '2 Lines along Y only');
   const x0 = LL.items.find((s) => s.id === 'x:0'), b0 = x0.regions[0].outer;
   eq([Math.min(...b0.map((q) => q[0])), Math.max(...b0.map((q) => q[0]))].map((v) => Math.round(v)), [14, 86], '2 Lines: a rib runs across the whole work area');
+  eq(supportLayoutFor({ ...lines, supportEdits: { 'x:0': { size: 10 }, 'y:1': { size: 1, dx: 2 } } }, outer, null, [], {}).layout.items.map((s) => [s.id, s.size, regionsArea(s.regions)]),
+    supportLayoutFor({ ...lines, supportEdits: { 'y:1': { dx: 2 } } }, outer, null, [], {}).layout.items.map((s) => [s.id, s.size, regionsArea(s.regions)]), '2 Lines 1125: a stored rib width is not read: every rib the Rib width (4)');
   const mixed = supportRegions(supportLayoutFor({ ...lines, supportEdits: { 'y:0': { by: 'shaper' } } }, outer, null, [], {}).layout);
   ok(regionsArea(intersectRegions(mixed.shaper, LL.items.find((s) => s.id === 'x:0').regions)) < 1e-6, '2 Lines: where a hand rib crosses a Shaper-cut one, the crossing stays (the hand rib whole)');
   const RL = levelsRoughingFor(lines, outer, null, [], {});
@@ -269,7 +278,14 @@ let saved = null;
     ref.supportEdits = { 'c:0,0': { removed: true }, 'c:1,0': { dx: 1.5, size: 8 } };
     app.prepare.ok();
     eq(supportsLay(app, rough.id).layout.items.length, n1 - 1, '3: the centre column removed: one fewer');
-    // Reset supports (the card's button, the stage's action): every support back on the grid (moved, resized, removed ones too); how each is cut off is kept
+    const c10 = supportsLay(app, rough.id).layout.items.find((x) => x.id === 'c:1,0');
+    eq([c10.size, c10.edited], [opById(rough.id).settings.columnDia, { moved: true, by: false }], '3 1125: c:1,0 (stored size 8) has the Column diameter: ' + opById(rough.id).settings.columnDia);
+    app.prepare.edit(rough.id);
+    eq(app.prepare.view().factsOf(opById(rough.id), ref.key).supportEdited, 2, '3 1125: the card Edited supports: 2 (c:1,0 moved, c:0,0 removed: a size is not an edit)');
+    opById(rough.id).geometry[0].supportEdits = { ...opById(rough.id).geometry[0].supportEdits, 'c:0,-1': { size: 9 } };
+    eq(app.prepare.view().factsOf(opById(rough.id), ref.key).supportEdited, 2, '3 1125: a size-only edit added: still 2');
+    app.prepare.cancel();
+    // Reset supports (the card's button, the stage's action): every support back on the grid (moved, removed ones too); how each is cut off is kept
     app.prepare.edit(rough.id);
     opById(rough.id).geometry[0].supportEdits = { ...opById(rough.id).geometry[0].supportEdits, 'c:-1,0': { by: 'shaper', dx: 2 } };
     app.prepare.view().syncActive();

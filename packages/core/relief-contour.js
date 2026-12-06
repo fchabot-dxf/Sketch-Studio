@@ -42,6 +42,7 @@ export const RELIEF_CONTOUR = Object.freeze({
   safeMm: 0.001,     // a reduced line's dropped point may lie this far on the part's side of its chord (float noise; Clipper's grid)
   sameLoopMm: 0.01,  // two loops are the same outline when every point is within this of its counterpart (stepped-cut.js SAME_OUTLINE_TOL_MM)
   keepSurfaces: 4,   // tool-centre surfaces kept per mesh (a bit, an offset, a place each)
+  batch: 32,         // heights contoured at a time (their loops are dropped once written)
 });
 const NEG = -Infinity;
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
@@ -450,29 +451,7 @@ export function reliefContour(mesh, place, { depths, leftover = 0, stepover = 0,
   }
   // every height's loops (one pass over the grid for all of them)
   const ks = [...heights.keys()].sort((a, b) => a - b); // shallow to deep
-  const t2 = now();
   const isos = ks.map((k) => -k * delta + RELIEF_CONTOUR.sameMm);
-  const all = gridContoursAt({ W, H, h: C, cell: c }, isos, { cliff: STL_SLICE.cliffMm }).map((loops, i) => loops.map((L) => toFreeHalf(L, C, W, c, isos[i])));
-  counts.contourMs = Math.round(now() - t2);
-  // which loops each height writes: a level all; an extra / flat height those within half a stepover (+ a cell) of a node it serves
-  const written = ks.map((k, i) => {
-    const e = heights.get(k);
-    if (e.level) return all[i].map(() => true);
-    const nb = nodeBuckets(e.nodes, W, c, s / 2 + c);
-    return all[i].map((L) => loopNear(L, nb));
-  });
-  // THE SAME OUTLINE ONCE: a written loop the next deeper height has too (compared with its run's first) is written there instead
-  const refs = ks.map((_, i) => all[i].map(() => null));
-  for (let i = 0; i + 1 < ks.length; i++) {
-    const next = all[i + 1], byLen = new Map();
-    next.forEach((L, j) => { let l = byLen.get(L.length); if (!l) byLen.set(L.length, (l = [])); l.push(j); });
-    all[i].forEach((L, j) => {
-      if (!written[i][j]) return;
-      const ref = refs[i][j] || L, cand = byLen.get(L.length);
-      if (!cand) return;
-      for (const q of cand) if (sameLoop(ref, next[q], RELIEF_CONTOUR.sameLoopMm)) { written[i][j] = false; written[i + 1][q] = true; refs[i + 1][q] = ref; counts.merged++; return; }
-    });
-  }
   // the lines in the world: smoothed once per loop (Smoothing), else reduced one-sided
   const fitTol = tol - grow;
   const toWorld = (L) => L.map(([x, y]) => frame.toWorld(x - ox * c, y - oy * c));
@@ -480,16 +459,15 @@ export function reliefContour(mesh, place, { depths, leftover = 0, stepover = 0,
     if (smooth && fitTol > 0) {
       const w = toWorld(L).map((p) => [p.x, p.y]);
       const ring = smoothRing([...w, w[0]], fitTol);
-      if (ring) return { polygon: ring.poly.slice(0, -1).map(([x, y]) => ({ x, y })), ring };
+      if (ring) return { polygon: ring.poly.slice(0, -1).map(([x, y]) => ({ x, y })), ring: { segs: ring.segs } }; // its curves (the file's path); the fit's work arrays are not kept
     }
     return { polygon: toWorld(reduceOneSided(L, STL_SLICE.simplifyMm, RELIEF_CONTOUR.safeMm, partLeft)), ring: null };
   };
-  const steps = [];
-  const stepOf = new Map();
-  ks.forEach((k, i) => {
-    const e = heights.get(k), loops = [];
-    all[i].forEach((L, j) => {
-      if (!written[i][j]) return;
+  const steps = [], stepOf = new Map();
+  const emit = (i, all, written) => {
+    const k = ks[i], e = heights.get(k), loops = [];
+    all.forEach((L, j) => {
+      if (!written[j]) return;
       const outer = signedArea(L) > 0, kind = e.level ? 'level' : e.extra ? 'extra' : 'flat';
       counts[kind === 'level' ? 'levelLoops' : kind === 'extra' ? 'extraLoops' : 'flatLoops']++;
       loops.push({ ...line(L, true), outer, fill: 0, kind });
@@ -497,7 +475,38 @@ export function reliefContour(mesh, place, { depths, leftover = 0, stepover = 0,
     const st = { depth: Math.round(k * delta * 1e9) / 1e9, loops };
     stepOf.set(k, st);
     steps.push(st);
-  });
+  };
+  // the heights in BATCHES (RELIEF_CONTOUR.batch at a time: the loops of every height at once are hundreds of megabytes on a big part), each height's loops: a level writes
+  // all; an extra / flat height those within half a stepover (+ a cell) of a node it serves; THE SAME OUTLINE ONCE: a written loop the next deeper height has too
+  // (compared with its run's first) is written there instead (so a height is written once the next one is known)
+  let prev = null; // { i, all, written, refs }
+  let contourMs = 0;
+  for (let b0 = 0; b0 < ks.length; b0 += RELIEF_CONTOUR.batch) {
+    const b1 = Math.min(ks.length, b0 + RELIEF_CONTOUR.batch), t2 = now();
+    const batch = gridContoursAt({ W, H, h: C, cell: c }, isos.slice(b0, b1), { cliff: STL_SLICE.cliffMm }).map((loops, q) => loops.map((L) => toFreeHalf(L, C, W, c, isos[b0 + q])));
+    contourMs += now() - t2;
+    for (let i = b0; i < b1; i++) {
+      const all = batch[i - b0], e = heights.get(ks[i]);
+      let written;
+      if (e.level) written = all.map(() => true);
+      else { const nb = nodeBuckets(e.nodes, W, c, s / 2 + c); written = all.map((L) => loopNear(L, nb)); }
+      const refs = all.map(() => null);
+      if (prev) {
+        const byLen = new Map();
+        all.forEach((L, j) => { let l = byLen.get(L.length); if (!l) byLen.set(L.length, (l = [])); l.push(j); });
+        prev.all.forEach((L, j) => {
+          if (!prev.written[j]) return;
+          const ref = prev.refs[j] || L, cand = byLen.get(L.length);
+          if (!cand) return;
+          for (const q of cand) if (sameLoop(ref, all[q], RELIEF_CONTOUR.sameLoopMm)) { prev.written[j] = false; written[q] = true; refs[q] = ref; counts.merged++; return; }
+        });
+        emit(prev.i, prev.all, prev.written);
+      }
+      prev = { i, all, written, refs };
+    }
+  }
+  if (prev) emit(prev.i, prev.all, prev.written);
+  counts.contourMs = Math.round(contourMs);
   for (const r of rings) { // a ring: the part (outside the patch) on its right
     const st = stepOf.get(r.k);
     st.loops.push({ ...line(r.loop, false, false), ring: null, outer: false, fill: r.fill, kind: 'ring' });

@@ -298,7 +298,7 @@ function loopNear(loop, nb) {
 
 // the squared Euclidean distance transform (Felzenszwalb-Huttenlocher) of a mask (1 = inside) to the nearest 0 node, in nodes^2
 function edt(mask, W, H) {
-  const BIG = 1e20, d = new Float64Array(W * H);
+  const BIG = 1e10, d = new Float64Array(W * H); // (more than any squared distance on a grid, and BIG + q^2 exact)
   for (let i = 0; i < d.length; i++) d[i] = mask[i] ? BIG : 0;
   const n = Math.max(W, H), f = new Float64Array(n), g = new Float64Array(n), v = new Int32Array(n), z = new Float64Array(n + 1);
   const pass = (len, get, set) => {
@@ -360,7 +360,8 @@ export function reliefContour(mesh, place, { depths, leftover = 0, stepover = 0,
     for (let p = 0; p < N; p++) {
       const cp = C[p];
       if (cp === NEG || cp <= zBottom + RELIEF_CONTOUR.sameMm || cp > zTopCut) continue;
-      const lo = Cmin[p], hi = Math.min(Cmax[p], cp + delta);
+      // a line at height z (its loop: C = z + sameMm) passes within half a stepover when a node there is free (C <= z + sameMm) and one is not (C > z + sameMm)
+      const lo = Cmin[p] - RELIEF_CONTOUR.sameMm, hi = Math.min(Cmax[p] - 2 * RELIEF_CONTOUR.sameMm, cp + delta);
       const kLo = Math.max(kTop + 1, Math.ceil(-hi / delta - 1e-9)), kHi = Math.min(kD, Math.floor(-lo / delta + 1e-9)); // in depth units (deeper = larger k), never above the part's top nor below the deepest level
       // a level in [kLo, kHi] (levelK sorted ascending): the first level >= kLo
       let a = 0, b = levelK.length;
@@ -419,11 +420,27 @@ export function reliefContour(mesh, place, { depths, leftover = 0, stepover = 0,
         for (let q = 0; q < Dg.length; q++) { Dg[q] = Math.sqrt(d2[q]) * c; if (Dg[q] > maxD) maxD = Dg[q]; }
         if (maxD < c) continue;
         const isos = [];
-        for (let r = 0; c + r * s <= maxD + s / 2 + 1e-9; r++) isos.push(c + r * s - 1e-9);
-        const lv = gridContoursAt({ W: sw, H: sh, h: Dg, cell: c }, isos);
-        lv.forEach((loops, r) => { // the sub-grid's node (I, J) is the padded node (I + bi0 - 1, J + bj0 - 1)
-          const dx = (bi0 - 1) * c, dy = (bj0 - 1) * c;
-          for (const L of loops) if (Math.abs(signedArea(L)) >= STL_SLICE.sliverMm2) rings.push({ k, fill: r + 1, loop: L.map(([x, y]) => [x + dx, y + dy]) });
+        for (let r = 0; c + r * s <= maxD + s / 2 + 1e-9; r++) isos.push(c + r * s);
+        // a ring at distance v reaches every node of distance v to v + s / 2 within half a stepover (down the distance, it falls one for one); a node beyond that is
+        // reached by the next ring only when one comes within half a stepover of it (the distance there reaches it: Dmax). Where two edges' rings meet (a ridge of the
+        // distance) neither may: such nodes get RIDGE rings, the fewest distances (greedy stabbing again) each in [D - s / 2, D] of the nodes it serves
+        const Dmax = maxDisc(Dg, sw, sh, s / 2, c), ridge = [];
+        for (let q = 0; q < Dg.length; q++) {
+          if (!mask[q]) continue;
+          const D0 = Dg[q], r = Math.max(0, Math.floor((D0 - c) / s + 1e-9)), v = c + r * s;
+          if (D0 - v <= s / 2 + 1e-9 || Dmax[q] >= v + s - 1e-9) continue;
+          ridge.push(q);
+        }
+        ridge.sort((a, b2) => Dg[a] - Dg[b2]);
+        const extraIso = [], served = [];
+        let w = -Infinity;
+        for (const q of ridge) { if (Dg[q] - s / 2 > w) { w = Dg[q] - 1e-6; extraIso.push(w); served.push([]); } served[served.length - 1].push(q); }
+        const all = [...isos.map((v) => ({ v, nodes: null })), ...extraIso.map((v, i) => ({ v, nodes: served[i] }))].sort((a, b2) => a.v - b2.v);
+        const lv = gridContoursAt({ W: sw, H: sh, h: Dg, cell: c }, all.map((x) => x.v - 1e-9));
+        const dx = (bi0 - 1) * c, dy = (bj0 - 1) * c; // the sub-grid's node (I, J) is the padded node (I + bi0 - 1, J + bj0 - 1)
+        lv.forEach((loops, r) => {
+          const nb = all[r].nodes ? nodeBuckets(all[r].nodes, sw, c, s / 2 + c) : null;
+          for (const L of loops) if (Math.abs(signedArea(L)) >= STL_SLICE.sliverMm2 && (!nb || loopNear(L, nb))) rings.push({ k, fill: r + 1, loop: L.map(([x, y]) => [x + dx, y + dy]) });
         });
       }
     }

@@ -200,7 +200,7 @@ const slice = (tris, o = {}) => { const r = sliceStl(tris, { name: 'part.stl', .
     eq(asOpened.up, '+Z', 'as opened: +Z up');
     eq([...app.document.querySelectorAll('.stl-card [data-row]')].map((r) => r.dataset.row), ['stlUp', 'stlOrient', 'stlUnits', 'stlSize', 'stlWidth', 'stlLength', 'stlHeight', 'stlZ'], 'the STL card: Up, Orient, Units, Size (TASK 1108: its Width / Length / Height fields; TASK 1121: + Z position)');
     eq(app.document.querySelector('.stl-card .stl-orient').textContent, 'Orient…', 'the Orient button');
-    // the floor face clicked in the Orient view: Done -> reslice({ orient })
+    // the floor face clicked in the Orient view: Done -> reslice({ orient }) (TASK 1126: the view's Done makes it a pending change of the card, its OK this slice)
     const o = rotationForFloor(faceOf(tilted, tilt.fn(0, 0, -1)).normal);
     const r1 = app.stl.reslice({ orient: o });
     ok(r1.ok, 'Done: the design is sliced again');

@@ -5,7 +5,7 @@
 // Every mesh is BUILT IN THE TEST (tests/helpers/stl-mesh.js), never a stored binary. A "slice" is counted as a change of the STL sources (land puts the re-sliced
 // part's source: one per slice) and the relief's levels object (a slice replaces it).
 //  1. the block (120 x 80 x 19) with the user's Roughing (Supports: Lines, both) and Contour: the Width's + stepped 10 times -> 0 slices, 0 undo steps, the card shows
-//     130 x 86.667 x 20.583 and says it is not applied yet, Cancel / OK shown (the operation card's buttons, .cut-actions), the canvas preview = the outline scaled
+//     130 x 86.667 x 20.583 and says it is not applied yet, Cancel / OK shown (the operation card's buttons: .stl-actions), the canvas preview = the outline scaled
 //     130 / 120 about the part's corner; OK -> exactly 1 slice, 1 undo step, the operations kept, the preview gone; Undo -> 120 again in one step.
 //  2. the result after OK equals a fresh import resized straight to 130 (another document: Open STL, Width 130 typed, OK): the part's levels, its scale and the file's
 //     Shaper SVG, byte for byte; and the slicer's own output at that scale.
@@ -37,11 +37,11 @@ const q = (app, s) => app.document.querySelector(s);
 const card = (app) => {
   const c = q(app, '#prepare-panel .stl-card');
   const v = (a) => c.querySelector(`.stl-dim[data-axis="${a}"] .cut-num`).value;
-  return { x: v('x'), y: v('y'), z: v('z'), zPos: c.querySelector('.stl-z .cut-num').value, pending: !c.querySelector('.stl-pending').hidden, actions: !c.querySelector('.cut-actions').hidden };
+  return { x: v('x'), y: v('y'), z: v('z'), zPos: c.querySelector('.stl-z .cut-num').value, pending: !c.querySelector('.stl-pending').hidden, actions: !c.querySelector('.stl-actions').hidden };
 };
 const typeIn = (app, sel, text) => { const input = q(app, sel); app.press(input); input.select(); app.type(text); app.enter(); input.blur(); };
-const okCard = (app) => app.press(q(app, '#prepare-panel .stl-card .cut-ok'));
-const cancelCard = (app) => app.press(q(app, '#prepare-panel .stl-card .cut-cancel'));
+const okCard = (app) => app.press(q(app, '#prepare-panel .stl-card .stl-ok'));
+const cancelCard = (app) => app.press(q(app, '#prepare-panel .stl-card .stl-cancel'));
 const plusX = (app) => app.press(q(app, '#prepare-panel .stl-dim[data-axis="x"] .cut-step[data-d="1"]'));
 const levels = () => regionOf(reliefParts().at(-1)).levels;
 // the canvas preview: its paths' points (world) and their box; `box`: drawn as the footprint box
@@ -89,7 +89,7 @@ let afterOk = null;
     eq([slices, st.history.length, levels() === lv0], [0, h0, true], '1: 10 steps: 0 slices, 0 undo steps, the levels untouched');
     eq(card(app), { x: '130', y: String(Math.round(80 * 130 / 120 * 1000) / 1000), z: String(Math.round(19 * 130 / 120 * 1000) / 1000), zPos: '0', pending: true, actions: true }, '1: the card shows 130 (linked), says it is not applied, Cancel / OK');
     ok(/^Not applied yet/.test(q(app, '.stl-card .stl-pending').textContent), '1: its line: ' + q(app, '.stl-card .stl-pending').textContent);
-    eq([...app.document.querySelectorAll('.stl-card .cut-actions button')].map((b) => [b.className, b.textContent]), [['cut-cancel', 'Cancel'], ['cut-ok is-lit', 'OK']], '1: the operation card\'s own Cancel / OK (OK lit: a change to apply)');
+    eq([...app.document.querySelectorAll('.stl-card .stl-actions button')].map((b) => [b.className, b.textContent]), [['stl-cancel', 'Cancel'], ['stl-ok is-lit', 'OK']], '1: the operation card\'s own Cancel / OK (OK lit: a change to apply)');
     eq(getStlSource().sizeMm, { x: 120, y: 80, z: 19 }, '1: the part itself is still 120 x 80 x 19');
     const pv = previewOf(app);
     ok(pv && !pv.box && pv.n > 3, '1: the canvas preview: the part\'s outline (' + (pv && pv.n) + ' edges)');

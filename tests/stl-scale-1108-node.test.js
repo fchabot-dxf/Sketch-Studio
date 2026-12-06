@@ -102,7 +102,7 @@ const typeSize = (app, axis, text) => {
   app.press(input); input.select(); app.type(text); app.enter(); input.blur(); // a change: the typed size
 };
 // TASK 1126: a change of the card is pending until its OK (one slice, one undo step)
-const okCard = (app) => app.press(app.document.querySelector('#prepare-panel .stl-card .cut-ok'));
+const okCard = (app) => app.press(app.document.querySelector('#prepare-panel .stl-card .stl-ok'));
 // the relief part's levels (operations-store.js region: [{ z: depth from its top, loops: [[x, y, ...]] }]): the deepest, and the box round every level's loops
 const levels = () => regionOf(reliefParts().at(-1)).levels;
 const deepest = () => Math.max(...levels().map((l) => l.z));

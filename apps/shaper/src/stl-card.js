@@ -17,8 +17,8 @@
 // re-slices once on release, as the sizes'.
 // TASK 1126 (owner 2026-12-06: "the stepper changes a preview of the stl not the actual thing and an OK button confirms?"): every change of the card (Up, Orient's
 // Done, Units, a size or its stepper, the Z position) is PENDING (stl-import.js edit): the card shows it at once (read(): the part with the change, `pending: true`),
-// with a line saying it is not applied yet (param-hints.js stlPending) and the operation card's OWN action buttons (cut-panel.js .cut-actions: Cancel, OK lit:
-// a change OK would save, TASK 1119), 44 px on a phone (index.html); OK = onOk (ONE slice, one undo step), Cancel or closing the card = onCancel (nothing sliced).
+// with a line saying it is not applied yet (param-hints.js stlPending) and the operation card's action buttons (cut-panel.js .cut-actions: Cancel, OK lit: a change
+// OK would save, TASK 1119; the same rules, index.html, under their own names .stl-actions / .stl-cancel / .stl-ok: this card is first in #prepare-panel), 44 px on a phone; OK = onOk (ONE slice, one undo step), Cancel or closing the card = onCancel (nothing sliced).
 // A stepper steps the pending value (each step, a hold's too: no slice, so no wait for the release).
 import { STL_UP_SIDES, STL_UNITS } from '#core/stl-slice.js';
 import SettingsManager, { lengthText, isPrecisionKey, docUnit } from '#core/settings-manager.js';
@@ -58,8 +58,8 @@ export function mountStlCard(hostEl, { read = getStlSource, onChange = () => {},
       <div class="stl-row" data-row="stlSize"><div class="stl-size-head"><button type="button" class="cut-field-label" data-hint="stlSize"></button><span class="stl-size-unit">mm</span><button type="button" class="stl-link" data-hint="stlLink" aria-pressed="true">${LINK_SVG}</button></div></div>
       ${SIZE_FIELDS.map((f) => `<div class="stl-row stl-dim-row" data-row="${f.hint}"><div class="cut-inline cut-box stl-dim" data-axis="${f.axis}"><button type="button" class="stl-axis" data-hint="${f.hint}"></button><input type="text" class="cut-num" inputmode="decimal"></div></div>`).join('')}
       <div class="stl-row" data-row="stlZ"><div class="stl-size-head"><button type="button" class="cut-field-label" data-hint="stlZ"></button><span class="stl-size-unit">mm</span></div><div class="cut-inline cut-box stl-dim stl-z"><input type="text" class="cut-num" inputmode="decimal"></div></div>
-      <div class="stl-pending" hidden></div>
-      <div class="cut-actions" hidden><button type="button" class="cut-cancel" data-hint="stlCancel"></button><button type="button" class="cut-ok is-lit" data-hint="stlOk"></button></div>
+      <div class="stl-pending" data-hint="stlPending" hidden></div>
+      <div class="stl-actions" hidden><button type="button" class="stl-cancel" data-hint="stlCancel"></button><button type="button" class="stl-ok is-lit" data-hint="stlOk"></button></div>
     </div>`;
   hostEl.prepend(card);
   const head = card.querySelector('.stl-head'), body = card.querySelector('.stl-body');
@@ -70,13 +70,14 @@ export function mountStlCard(hostEl, { read = getStlSource, onChange = () => {},
   orientBtn.addEventListener('click', () => onOrient());
   const ups = card.querySelector('.stl-ups'), units = card.querySelector('.stl-units'), linkBtn = card.querySelector('.stl-link');
   // TASK 1126: the pending change's line and the action buttons (Cancel / OK: their labels from the table, as the operation card's)
-  const pendingEl = card.querySelector('.stl-pending'), actions = card.querySelector('.cut-actions');
-  pendingEl.textContent = PARAM_HINTS.stlPending.hint;
+  const pendingEl = card.querySelector('.stl-pending'), actions = card.querySelector('.stl-actions');
+  pendingEl.textContent = PARAM_HINTS[pendingEl.dataset.hint].hint; // the line IS the entry's hint (laid out: it says what OK / Cancel will do), no tooltip of its own
   for (const b of actions.querySelectorAll('button')) b.textContent = hintLabel(b.dataset.hint);
-  actions.querySelector('.cut-ok').addEventListener('click', () => onOk());
-  actions.querySelector('.cut-cancel').addEventListener('click', () => onCancel());
+  actions.querySelector('.stl-ok').addEventListener('click', () => onOk());
+  actions.querySelector('.stl-cancel').addEventListener('click', () => onCancel());
   for (const t of card.querySelectorAll('.stl-body [data-hint]')) {
     const row = t.closest('.stl-row');
+    if (t === pendingEl) continue;
     if (!row) { bindHint({ el: t }); continue; } // TASK 1126: Cancel / OK
     bindHint({ el: t, iconOnly: t === linkBtn });
     if (!t.classList.contains('cut-field-label')) continue; // a button of its own (Orient, the link toggle, a size field's axis), not a row label

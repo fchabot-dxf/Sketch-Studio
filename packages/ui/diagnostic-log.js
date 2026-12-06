@@ -227,6 +227,24 @@ export function changedSettings() {
   return out;
 }
 
+// TASK 1135: the report's ONE extension point. A host registers a named SECTION (`registerReportSection('cam', () => facts)`); every report ("Copy Report" and
+// "Save full report") then carries `sections: { <name>: the function's JSON-safe result }`. A host that registers nothing gets a report with no `sections` key at all
+// (byte for byte what it was). A section that throws is told in the report ({ error }), never dropped silently. Returns the unregister function.
+const reportSections = new Map();
+export function registerReportSection(name, fn) {
+  if (typeof fn !== 'function') throw new Error(`report section ${name}: not a function`);
+  reportSections.set(name, fn);
+  return () => { if (reportSections.get(name) === fn) reportSections.delete(name); };
+}
+function reportSectionsNow() {
+  if (!reportSections.size) return null;
+  const out = {};
+  for (const [name, fn] of reportSections) {
+    try { out[name] = fn(); } catch (err) { out[name] = { error: String(err && err.message || err) }; }
+  }
+  return out;
+}
+
 export function buildReport({ appId, getState, journalMaxBytes = DEFAULT_JOURNAL_MAX_BYTES, full = false }) {
   const vv = window.visualViewport;
   let doc = null;
@@ -241,6 +259,7 @@ export function buildReport({ appId, getState, journalMaxBytes = DEFAULT_JOURNAL
       catch (err) { journalError = String(err && err.stack || err); } // a report whose journal failed is still useful: say why
     }
   } catch (_) { /* best-effort — a report with no document is still useful */ }
+  const sections = reportSectionsNow();
   const tl = full ? null : trimLog(reportLogEntries()), tt = full ? null : trimTouchTrace(touchBuffer);
   return {
     app: appId, url: location.href, ua: navigator.userAgent, t: new Date().toISOString(),
@@ -260,6 +279,7 @@ export function buildReport({ appId, getState, journalMaxBytes = DEFAULT_JOURNAL
     session,
     settings: changedSettings(),
     ...(journalError ? { journalError } : {}),
+    ...(sections ? { sections } : {}), // TASK 1135: only when a host registered one (registerReportSection)
     trimmed: full ? null : { log: tl.trimmed, touchTrace: tt.trimmed },
   };
 }

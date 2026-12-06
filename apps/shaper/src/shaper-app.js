@@ -19,7 +19,7 @@ import { checkOriginRules, formatOriginRuleWarning } from '#core/origin-rules.js
 import { exportEncoding } from './shaper.js'; // TASK 803: the cut types' encoding, injected into the check like the exporter's
 import { createToolRibbon } from '#ui/tool-ribbon.js';
 import { DESIGN_CANVAS_ID, DESIGN_CANVAS_OPTIONS, RIBBON_OPTIONS, shaperBufferOptions, applyShaperUnitDefault } from './design-canvas.js'; // TASK 569: the Design canvas setup, declared once (the node test kit reads it too)
-import { createDiagnosticLog } from '#ui/diagnostic-log.js'; // DIAG-OVERLAY: mobile-usable log + Copy Report
+import { createDiagnosticLog, registerReportSection } from '#ui/diagnostic-log.js'; // DIAG-OVERLAY: mobile-usable log + Copy Report
 import { createShaperSession } from './shaper-session.js'; // TASK 605: a document tab's stage state, declared once (the node test kit builds it too)
 import { createToolTableWindow } from './tool-table-window.js'; // TASK 842: the Tool table window (one per page)
 import { createPrepareStage } from './prepare-stage.js'; // TASK 583: Prepare's wiring (view, cut card, cut-plan undo, keys, restore), declared once (the node test kit calls it too)
@@ -39,6 +39,7 @@ import { mountDisclosure, CARET_SVG } from './disclosure.js'; // TASK 880: the E
 import { bindTemplateTokens } from '#ui/style-templates.js';
 import { followDesign, planEntries, planReliefItems, planNotes, isTicked } from './cut-plan.js'; // SP1j-4: the shared cut-plan store; TASK 839: planNotes = the Review's info lines (stepped, hold, clearing, levels)
 import { exportFileName, exportTickLine, exportWhenGenerated, whenGenerated, tickedSetKey, namedFiles, zipFileName, chunkSetKey, splitPlan } from './export-payload.js';  // SP1j / TASK 718: the ONE exporter call (the download and the 2D preview copy); TASK 743: the preview copy + its operations; TASK 767: the file's name; TASK 817: made in the background
+import { camReport } from './cam-report.js'; // TASK 1135: the report's cam section
 import { setPathsPort, workerPort } from './op-paths.js'; // TASK 817: the operations' paths are generated in the background (paths-worker.js)
 import { storeSignature, storeOps } from './operations-store.js'; // TASK 743 / S1: the operations store (the 2D view and the 3D Review rebuild when it changes)
 import { missingBit } from './tool-table.js'; // TASK 1111: broken operations without a My-bits tool
@@ -104,6 +105,7 @@ export function startShaperApp({
   // DIAG-OVERLAY: created at boot (not gated to Design mode) so it's reachable even if a bug hits
   // Prepare/Review — designController may not exist yet, so its state is read lazily.
   const _diagLog = createDiagnosticLog({ appId: 'shaper', state: () => designController && designController.state });
+  registerReportSection('cam', camReport); // TASK 1135: the operations, the reliefs' facts and the paths worker's state, in every report
 
   const fusionMode = fusion; // TASK 663: Prepare + Export, the Fusion bar (TASK 881: declared by the page: main.js ?host=fusion, fusion-main.js always)
   // TASK 880 (owner turn 3484): the Export stage's three ways out are its HEADER actions (app-header.js buildStageAction; where the header hides, a phone, the drawer

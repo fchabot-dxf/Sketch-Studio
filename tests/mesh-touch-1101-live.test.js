@@ -205,67 +205,54 @@ try {
     await waitFor(`document.querySelector('#prepare-panel .stl-units .is-active')?.dataset.value === 'in'`, '390x844: in tapped');
   });
 
-  // 2. 844 x 390 phone landscape touch (data-fold-one="on": op card open / Mesh card open)
+  // TASK 1130 (owner: "While op is open no need to see the mesh card either"): the Mesh card is not shown while an operation is open, on every screen. Each case checks the
+  // Mesh card ALONE in the column (its buttons' heights, its rows reachable, nothing clipped: TASK 1100 / 1101), then makes the operation: the Mesh card has no box, the
+  // operation card's rows are reachable (TASK 1098); Cancel brings the Mesh card back.
+  const opAfterMesh = async (name) => {
+    await typeLive(t, 'roughing');
+    await waitFor(`!document.querySelector('#prepare-panel .cut-card').hidden && !document.querySelector('#prepare-panel .cut-actions').hidden`, `${name}: op card`);
+    await sleep(300);
+    assert.ok(!await evalJs(`document.querySelector('#prepare-panel .stl-card').getClientRects().length > 0`), `${name}: the Mesh card is not shown while the operation is open`);
+    await opCardCheck(name);
+    await clickEl('#prepare-panel .cut-cancel'); await sleep(300);
+    assert.ok(await evalJs(`document.querySelector('#prepare-panel .stl-card').getClientRects().length > 0`), `${name}: Cancel: the Mesh card is back`);
+  };
+
+  // 2. 844 x 390 phone landscape touch (data-fold-one="on")
   await runCase('844x390-touch', async () => {
     await setupVp({ w: 844, h: 390, mobile: true, land: true });
-    await typeLive(t, 'roughing');
-    await waitFor(`!document.querySelector('#prepare-panel .cut-card').hidden && !document.querySelector('#prepare-panel .cut-actions').hidden`, '844x390: op card');
-    await sleep(300);
-    await opCardCheck('844x390-touch');
-    // Open Mesh card (folds op card per TASK 1080)
     await clickEl('#prepare-panel .stl-head'); await sleep(300);
     await checkMeshButtons('844x390-touch', 44);
     await meshCheck('844x390-touch', true);
-    // Reopen op card (folds Mesh card) and verify rows stay reachable
-    await clickEl('#prepare-panel .cut-op-head'); await sleep(300);
-    await opCardCheck('844x390-touch-reopen');
-    await clickEl('#prepare-panel .cut-cancel');
+    await opAfterMesh('844x390-touch');
   });
 
-  // 3. 1280 x 520 short touch screen (pointer: coarse, ONE_OPEN_QUERY off: BOTH Mesh card AND op card open simultaneously)
-  await runCase('1280x520-touch-both-open', async () => {
+  // 3. 1280 x 520 short touch screen (pointer: coarse, ONE_OPEN_QUERY off)
+  await runCase('1280x520-touch', async () => {
     await setupVp({ w: 1280, h: 520, mobile: true });
-    await typeLive(t, 'roughing');
-    await waitFor(`!document.querySelector('#prepare-panel .cut-card').hidden && !document.querySelector('#prepare-panel .cut-actions').hidden`, '1280x520: op card');
-    await sleep(300);
-    const state = await evalJs(`({ coarse: matchMedia('(pointer: coarse)').matches, foldOne: document.getElementById('view-prepare').dataset.foldOne,
-      stlOpen: document.querySelector('#prepare-panel .stl-card').dataset.open, cutOpen: document.querySelector('#prepare-panel .cut-card').dataset.open })`);
+    const state = await evalJs(`({ coarse: matchMedia('(pointer: coarse)').matches, foldOne: document.getElementById('view-prepare').dataset.foldOne, stlOpen: document.querySelector('#prepare-panel .stl-card').dataset.open })`);
     assert.strictEqual(state.coarse, true, '1280x520: coarse pointer');
     assert.strictEqual(state.foldOne, 'off', '1280x520: one-open rule off');
     assert.strictEqual(state.stlOpen, 'true', '1280x520: Mesh card open');
-    assert.notStrictEqual(state.cutOpen, 'false', '1280x520: op card open');
     await checkMeshButtons('1280x520-touch', 44);
-    const m = await meshCheck('1280x520-touch', true);
-    assert.ok(m.stl.h >= 129 - 0.5, `1280x520-touch: Mesh floor leaves header + one 44 px row (>= 129 px, got ${m.stl.h})`);
-    await opCardCheck('1280x520-touch');
-    await clickEl('#prepare-panel .cut-cancel');
+    await meshCheck('1280x520-touch', true);
+    await opAfterMesh('1280x520-touch');
   });
 
-  // 4. 1280 x 800 desktop mouse (unchanged: 30 px buttons; TASK 1108: the card is the room TASK 1100's rule leaves it, 387 px (TASK 1105; 303 before), no longer its natural 300 px)
+  // 4. 1280 x 800 desktop mouse (30 px buttons)
   await runCase('1280x800-mouse', async () => {
     await setupVp({ w: 1280, h: 800, mobile: false });
-    await typeLive(t, 'roughing');
-    await waitFor(`!document.querySelector('#prepare-panel .cut-card').hidden && !document.querySelector('#prepare-panel .cut-actions').hidden`, '1280x800: op card');
-    await sleep(300);
     await checkMeshButtons('1280x800-mouse', 30, true);
-    const m = await meshCheck('1280x800-mouse', false);
-    const room = await evalJs(`document.querySelector('#prepare-panel').getBoundingClientRect().height - 12 - 260`); // TASK 1105: the operation card's floor (apps/shaper/index.html, task 1100's rule) is 260 px
-    assert.ok(Math.abs(m.stl.h - room) < 0.5 && Math.abs(room - 387) < 0.5, `1280x800-mouse: Mesh card is the room TASK 1100 leaves it beside the operation card (387 px; got ${m.stl.h}, room ${room})`);
-    await opCardCheck('1280x800-mouse');
-    await clickEl('#prepare-panel .cut-cancel');
+    await meshCheck('1280x800-mouse', false);
+    await opAfterMesh('1280x800-mouse');
   });
 
-  // 5. 1280 x 500 short desktop mouse (unchanged: 30 px buttons, 115 px floor)
+  // 5. 1280 x 500 short desktop mouse (30 px buttons)
   await runCase('1280x500-mouse', async () => {
     await setupVp({ w: 1280, h: 500, mobile: false });
-    await typeLive(t, 'roughing');
-    await waitFor(`!document.querySelector('#prepare-panel .cut-card').hidden && !document.querySelector('#prepare-panel .cut-actions').hidden`, '1280x500: op card');
-    await sleep(300);
     await checkMeshButtons('1280x500-mouse', 30, true);
-    const m = await meshCheck('1280x500-mouse', false);
-    assert.ok(Math.abs(m.stl.h - 115) < 0.5, `1280x500-mouse: Mesh card keeps its 115 px floor (got ${m.stl.h})`);
-    await opCardCheck('1280x500-mouse');
-    await clickEl('#prepare-panel .cut-cancel');
+    await meshCheck('1280x500-mouse', false);
+    await opAfterMesh('1280x500-mouse');
   });
 
   assert.deepStrictEqual(failed, [], 'every viewport');

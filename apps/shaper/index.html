@@ -510,6 +510,9 @@
        now). It comes back when the operation closes (OK / Cancel hides the cut card). A pending change of the Mesh card is dropped when the operation opens (stl-import.js:
        the same as folding it on a phone, TASK 1126). The display rule on .stl-card beats [hidden], so this one is as specific */
     #prepare-panel .stl-card:has(~ .cut-card:not([hidden])) { display: none; }
+    /* alone in the column (TASK 1100: its content stays reachable on a short screen): the open Mesh card is no taller than the column (its 12 px margin kept) down to its header
+       and one row (85 px: padding 4 + header 40 + gap 6 + label 21 + padding 14, plus --stl-btn-h), its body scrolling */
+    #prepare-panel .stl-card[data-open="true"] { max-height: max(calc(85px + var(--stl-btn-h)), 100% - 12px); }
     .stl-head-row { display: flex; align-items: center; gap: 4px; }
     .stl-head { all: unset; box-sizing: border-box; flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 8px; height: 40px; cursor: pointer; font-size: 14px; font-weight: 600; }
     .stl-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 400; color: var(--sk-prep-unit); }

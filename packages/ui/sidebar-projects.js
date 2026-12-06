@@ -46,7 +46,7 @@ export { relativeTime };
 // immediately AFTER the host's <header> (the element holding this sidebar's button; TASK 602, owner: between the header and the tool ribbon), Open / Open recent / Open from file / New open a new tab, and the name,
 // status line and page title below follow the ACTIVE tab's design (the buffer's), not the device-wide "current" pointer. A host without it is unchanged.
 // TASK 663: `projects: false` opts the host out of the project/file layer (document name/status header, New/Templates/Save/Duplicate/Open recent/Projects/Open file/Import file actions, Drive/Google account controls, Projects modal, document tab strip, Ctrl+S save prompt, and unsaved-leave prompt) while keeping `hostActions` and the stage switcher.
-export function mountProjectSidebar({ appId, getBuffer, importFile = null, hostActions = [], documentTabs = false, projects = true, host = 'web', store = getProjectStore(), account = getGoogleAccount(), stages = [], activeStage = null, onStageChange = null } = {}) {
+export function mountProjectSidebar({ appId, getBuffer, importFile = null, hostActions = [], documentTabs = false, projects = true, host = 'web', store = getProjectStore(), account = getGoogleAccount(), stages = [], activeStage = null, onStageChange = null, unitButton = null } = {}) {
   let sidebar = null;
   let currentName = 'Untitled';
   let currentDesignId = null;
@@ -183,6 +183,7 @@ export function mountProjectSidebar({ appId, getBuffer, importFile = null, hostA
       onPress: () => { saveNow().catch(fail); },
     });
     tabStrip = createDocumentTabs({ getBuffer, store, actions: { activateTab: projectActions.activateTab, closeTab: projectActions.closeTab, newDesign: projectActions.newDesign }, onChange: refreshName, leading: [sidebar.chevron, sidebar.stageSwitch].filter(Boolean), // TASK 1110: the workspace switch right of the chevron (2+ stages)
+      trailing: [unitButton].filter(Boolean), // TASK 1120b: the unit toggle's phone button (shown where the header is hidden)
       activity, signedIn, onRefresh: (list) => { shownTabs = list; saveButton.refresh(); } });
     overlay = mountLoadingOverlay({ activity, below: () => tabStrip.el });
   }

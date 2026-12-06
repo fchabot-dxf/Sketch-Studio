@@ -6,12 +6,14 @@
 // Moved out of app-chrome.js unchanged (TASK 619 / 737 / 738); app-chrome.js is this shell plus the project layer's services (feedback, settings sync).
 
 import { createAppHeader } from './app-header.js';
+import { createUnitToggle } from './unit-toggle.js'; // TASK 1120: the open design's unit, when the host declares it
 import { createAppSidebar } from './app-sidebar.js';
 import { startAnalytics, track } from './analytics.js'; // TASK 738: the app's visit, and the stage it picks
 
 /**
  * mountAppShell({ appId, container, stages, activeStage, onStageChange, host, mountSidebar, unitToggle }) -> { header, sidebar, setActiveStage, refreshStatus, destroy }
- *   unitToggle (TASK 1120): the header shows the open design's unit toggle (#ui/unit-toggle.js): a host whose designs show lengths declares it.
+ *   unitToggle (TASK 1120): the open design's unit toggle (#ui/unit-toggle.js), a host whose designs show lengths declares it: ONE control, its segmented
+ *   rendering at the header's right end, its phone button (TASK 1120b) handed to the drawer's mount (mountSidebar's `unitButton`: the tab strip row).
  *   mountSidebar({ stages, activeStage, onStageChange }) -> the drawer (a #ui/app-sidebar.js sidebar): called once, before the header, which holds its button.
  */
 export function mountAppShell({
@@ -48,14 +50,15 @@ export function mountAppShell({
   const initial = activeStage ?? (stages[0] && stages[0].id) ?? null;
   markStage(initial);
 
-  sidebar = mountSidebar({ stages, activeStage: initial, onStageChange: selectStage });
+  const units = unitToggle ? createUnitToggle() : null;
+  sidebar = mountSidebar({ stages, activeStage: initial, onStageChange: selectStage, unitButton: units ? units.button : null });
 
   header = createAppHeader({
     leading: sidebar.el,
     tabs: stages,
     activeTab: initial,
     onTabChange: selectStage,
-    unitToggle,
+    trailing: units ? units.el : null,
   });
 
   if (container) header.render(container);
@@ -66,7 +69,7 @@ export function mountAppShell({
     sidebar,
     setActiveStage,
     refreshStatus: () => sidebar.refreshStatus(),
-    destroy: () => { header.destroy(); sidebar.destroy(); },
+    destroy: () => { if (units) units.destroy(); header.destroy(); sidebar.destroy(); },
   };
 }
 

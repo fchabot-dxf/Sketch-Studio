@@ -6,7 +6,6 @@
 // its label; below STAGE_ACTION_ICON_QUERY the icon alone, the label its accessible name). Where the header hides, the drawer lists them under the stage buttons.
 
 import { SHORT_VIEWPORT_QUERY } from './short-viewport.js';
-import { createUnitToggle } from './unit-toggle.js'; // TASK 1120: the open design's unit, when the host declares it
 
 /** Where the header bar is hidden (a phone, a phone in landscape), declared once. TASK 880: the drawer (app-sidebar.js) shows a stage's actions there. */
 export const HEADER_HIDDEN_QUERY = `(max-width: 640px), ${SHORT_VIEWPORT_QUERY}`;
@@ -102,10 +101,10 @@ function injectStyles() {
 }
 
 /**
- * Build the shared header element: leading ☰ button + stage buttons. TASK 1120: `unitToggle` (a host that shows lengths declares it) adds the open design's unit
- * toggle (#ui/unit-toggle.js) at the right end.
+ * Build the shared header element: leading ☰ button + stage buttons. TASK 1120: `trailing` = an element at the right end (the open design's unit toggle,
+ * #ui/unit-toggle.js, when the host declares it: #ui/app-shell.js).
  */
-export function createAppHeader({ tabs = [], onTabChange = null, activeTab = null, leading = null, unitToggle = false } = {}) {
+export function createAppHeader({ tabs = [], onTabChange = null, activeTab = null, leading = null, trailing = null } = {}) {
   injectStyles();
   const el = document.createElement('header');
   el.className = 'sk-header';
@@ -142,8 +141,7 @@ export function createAppHeader({ tabs = [], onTabChange = null, activeTab = nul
     }
   }
   if (actionGroups.size) el.appendChild(actionsEl);
-  const units = unitToggle ? createUnitToggle() : null;
-  if (units) el.appendChild(units.el);
+  if (trailing) el.appendChild(trailing);
 
   function setActiveTab(id) {
     current = id;
@@ -162,6 +160,6 @@ export function createAppHeader({ tabs = [], onTabChange = null, activeTab = nul
       }
       return el;
     },
-    destroy: () => { if (units) units.destroy(); try { el.remove(); } catch (_) {} },
+    destroy: () => { try { el.remove(); } catch (_) {} },
   };
 }

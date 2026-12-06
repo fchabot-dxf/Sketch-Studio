@@ -19812,3 +19812,18 @@ Three follow-ups from 1107/1111/1112. (1) ONE tab-bar arrow-key handler: new app
 - **TURN 1120, advisor review**: readDocument: a document without a unit (saved before 1120) shows the user's unit for new designs (newDesignUnit), not the unit
   the previous tab showed; `fresh` dropped (nothing else used it). tests/doc-unit-1120-node 3c: an inch tab shown, then the old file on an mm device opens in mm
   (on the code before: FAIL, `.evidence/1120/node-3c-before-review-fix.txt`).
+
+## TURN 1120b (task 1120b, Claude Opus subagent, branch agents/doc-unit-1120): the unit toggle on a phone
+- **Owner**: option (a), ONE 44 px button showing the open design's unit; each tap switches to the other.
+- **Built** (one declared control, two renderings): #ui/unit-toggle.js `createUnitToggle()` returns `el` (the desktop header's segmented mm | in) and
+  `button` (the phone rendering: shown only under HEADER_HIDDEN_QUERY, where the header is hidden), one subscription, both calling THE setter `chooseDocUnit`.
+  aria-label "Unit: mm. Tap for inches" / "Unit: in. Tap for millimetres"; the same hint (CHROME_HINTS.units). #ui/app-shell.js makes the control when the host
+  declares `unitToggle` (SketchStudio, Shaper): `el` -> createAppHeader's new `trailing` (app-header no longer builds it: no import cycle with HEADER_HIDDEN_QUERY),
+  `button` -> mountSidebar's `unitButton` -> mountProjectSidebar -> createDocumentTabs's new `trailing` (the row's end). The button is the strip's "+" size (44 px wide).
+- **Fit, measured at 390 x 844** (tests/unit-toggle-1120b-phone-live.test.js): SketchStudio `{"w":374,"sw":374,"tab":113}`, Shaper `{"w":390,"sw":390,"tab":129}`:
+  no scroll, the one tab above its 104 px minimum. Pen Plotter / Trace strips unchanged (no button).
+- **Tests**: NEW tests/unit-toggle-1120b-phone-live.test.js (both hosts: the button shows mm, a tap -> in, labels 1.969 / 0.787, Settings Inches, saved unit in, a reload
+  shows in). Strip / header live tests re-run alone, PASS (phone-header, document-tabs-strip, -737 phone x2, shared-tabs-684-phone, -visible, -stages, -close-modal,
+  shared-header, save-button-layout-768, export-header-880, unit-toggle-1120-desktop, files-1027-phone-f03, account-avatar-776, doc-unit-1120 phone x2).
+- **Evidence** (.evidence/1120/): toggle-phone-sketchstudio-mm.png (a795f49e4b88ef6ea5feb40fed71c124) / -in.png (fa8cdedf1c1bfbaebd85d4c3e23390fb),
+  toggle-phone-shaper-mm.png (746e0089017086f6cf98037fb4575c96) / -in.png (f4f55b16b59faf525e7d63566ac664b2).

@@ -11,8 +11,8 @@
 // TASK 1100 (BUG-900): where the Mesh (STL) card is open beside the card (a desktop window: 1280 x 800, 1280 x 500), the operation card's checks above hold AND the Mesh
 // card's own content stays reachable: the card inside the view, its header whole, each of its rows (scrolled to, as a finger or the wheel does) with its centre on
 // the Mesh card, in its body's box, nothing over it; what sticks out of its body (the "up" label's touch target above it, its focus ring) is not clipped.
-// TASK 1130: the note area is as tall as its notes (at most three lines, 4.2em) and takes no room while empty (BUG-911). The Mesh card is checked alone, before the operation: it is not
-// shown while an operation is open.
+// A card that fits is unchanged: its note area keeps its three lines (4.2em) wherever the card's natural height fits its column (390 x 844, 1280 x 800); TASK 1130: an EMPTY note
+// area gives way first in a card as tall as its column (BUG-911). The Mesh card is checked alone, before the operation: it is not shown while an operation is open.
 // Screenshots (.evidence/1098/): <phase>-<w>x<h>.png as opened, <phase>-<w>x<h>-bitrow.png scrolled to the Bit row (PHASE env: before / after; default after).
 import assert from 'node:assert';
 import fs from 'node:fs';
@@ -203,7 +203,7 @@ const checkCard = async ({ w, h, mobile, foldMesh = false }) => {
   if (mobile) for (const k of ['tab', 'ok', 'cancel', 'preview']) assert.ok(L[k] && L[k].h >= 44 - 0.5, `${tag}: the ${k} target is >= 44 px tall: ${JSON.stringify(L[k])}`);
   // a card that fits its column is unchanged: the note area keeps its three lines
   const natural = await evalJs(`(() => { const c = document.querySelector('#prepare-panel .cut-card'), rows = c.querySelector('.cut-rows'); return rows.scrollHeight <= rows.clientHeight + 0.5; })()`);
-  assert.ok(!L.note || L.note.h <= 4.2 * L.noteEm + 1, `${tag}: the note area is no taller than its three lines (4.2em = ${4.2 * L.noteEm} px), and takes no room while empty: ${JSON.stringify(L.note)}`);
+  if (natural) assert.ok(Math.abs(L.note.h - 4.2 * L.noteEm) < 1, `${tag}: the card fits: its note area keeps its three lines (4.2em = ${4.2 * L.noteEm} px): ${JSON.stringify(L.note)}`);
   await clickEl('#prepare-panel .cut-cancel');
   return L;
 };

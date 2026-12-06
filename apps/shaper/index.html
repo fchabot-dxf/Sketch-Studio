@@ -821,13 +821,15 @@
     .cut-clear-pop { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; } /* TASK 770: a menu taller than the panel scrolls (cut-panel.js keepOnScreen) */
     /* TASK 813: the card's notes (turns, leftover, warnings) are an AREA OF THEIR OWN at the foot of the card, three lines high always, scrolling inside when longer: a note
        appearing or going never moves a row. A row that does not apply to the settings stays in its place, greyed and inert (cut-panel.js place); its label's tooltip says why. */
-    .cut-note { box-sizing: content-box; flex: 0 0 auto; max-height: 4.2em; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scrollbar-width: thin; font-size: 11px; line-height: 1.4; color: var(--sk-prep-unit); padding: 0 12px; }
+    .cut-note { box-sizing: content-box; flex: 0 0 auto; height: 4.2em; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scrollbar-width: thin; font-size: 11px; line-height: 1.4; color: var(--sk-prep-unit); padding: 0 12px; }
     /* TASK 825 (V1): the warnings are the note's first lines; when more lines lie below the three, a fade and a small chevron (a button: real phones hide scrollbars) say so */
     .cut-note-wrap { position: relative; flex: 0 0 auto; }
-    /* TASK 1130 (BUG-911: the owner's phone: "the menu still hides part of the form"): the area is as tall as the notes it holds (up to three lines, then it scrolls) and
-       takes no room when there is none: it was three lines high ALWAYS (TASK 813), an empty band of 46 px + its gap above the action bar, taken from the rows' scroll box
-       (a card taller than its column). A note appearing moves no row: it grows the card, or takes from the foot of the rows' box */
-    .cut-note-wrap:has(> .cut-note:empty) { display: none; }
+    /* TASK 1130 (BUG-911: the owner's phone: "the menu still hides part of the form"): the area stays three lines high ALWAYS (TASK 813: a note appearing moves nothing), but
+       while it is EMPTY it is the first thing to give way when the card is as tall as its column: it was an empty band of 46 px + a gap above the action bar, taken from the rows'
+       box. Its wrap (font-size 11px = the note's, so 4.2em is the note's three lines) shrinks first (flex-shrink 1000 against the rows' 1) from its three lines + 12 px down to nothing; the
+       12 px (its margin) gives back the second flex gap, so a squeezed card has ONE gap between the rows and the bar. A card with room, or a note shown: laid out as before */
+    .cut-note-wrap { font-size: 11px; }
+    .cut-note-wrap:has(> .cut-note:empty) { flex: 0 1000 calc(4.2em + 12px); min-height: 0; margin-bottom: -12px; overflow: hidden; }
     /* TASK 1130: rows continue below the rows' foot: the note area's fade + a chevron sign, no button (a row's stepper under it stays pressable) (cut-panel.js moreBelow), sticky at the foot of the rows' scroll box, over its last 22 px (the
        negative margin takes the 22 px and the flex gap back: it adds no height) */
     .cut-rows-more { position: sticky; bottom: 0; flex: 0 0 auto; height: 22px; margin-top: -34px; display: flex; justify-content: flex-end; pointer-events: none; background: linear-gradient(to bottom, transparent, var(--sk-prep-card-bg)); }

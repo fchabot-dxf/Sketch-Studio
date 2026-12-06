@@ -1,6 +1,7 @@
 // tests/card-clip-1130-live.test.js — TASK 1130 (owner 2026-12-06, phone: "the menu still hides part of the form"). A Roughing and a Contour on a relief (an STL open), each tab, in the
 // real page at 390 x 844 and 360 x 640 (real touch) and desktop 1280 x 800 (mouse), each phase from a cleared buffer (resetBufferLive). For each tab:
-//  1. the form's scroll area runs down to the action bar: the gap between the scroll box's bottom and the bar's top is <= the card's declared spacing (its 12 px gap);
+//  1. where the form scrolls (rows hidden below its box), its scroll area runs down to the action bar: the gap between the scroll box's bottom and the bar's top is <= the card's
+//     declared spacing (its 12 px gap): the empty note area no longer takes the room;
 //  2. scrolled to the end, the last visible row's bottom is above the action bar's top (the bar covers no row that cannot be scrolled clear of it);
 //  3. a row cut by the scroll box's foot with more below it shows a fade (the app's scroll-fade: packages/ui/scroll-fade.js), none while the rows fit or at the end;
 //  4. the Heights tab's Depth placeholder ("From model") is legible in full: its text is not wider than its input's box, and the input's box does not meet the unit's box;
@@ -140,7 +141,9 @@ const checkCard = async ({ w, h, mobile }, type, bad) => {
     await shot(`${PHASE}-${tag}-${type}-${tab}.png`);
     console.log(`${tag} ${type} ${tab}: ${JSON.stringify(top)}`);
     const gap = top.bar.top - top.box.bottom;
-    check(gap <= top.gap + 0.5, `${tab}: the form's scroll box ends ${gap.toFixed(1)} px above the action bar (declared spacing ${top.gap}): box ${JSON.stringify(top.box)} bar ${JSON.stringify(top.bar)}`);
+    // where the scroll box holds rows it cannot show (it scrolls: the card is as tall as its column), nothing but the declared spacing lies between it and the bar; a card with room
+    // keeps TASK 813's reserved note area (nothing is hidden: the whole form shows)
+    check(top.maxScroll <= 1 || gap <= top.gap + 0.5, `${tab}: the form's scroll box (which scrolls) ends ${gap.toFixed(1)} px above the action bar (declared spacing ${top.gap}): box ${JSON.stringify(top.box)} bar ${JSON.stringify(top.bar)}`);
     check(top.geoRows === 0 && !top.chips, `${tab}: the form starts with its settings: no shape chip rows`);
     await endOf(); await sleep(150);
     const end = await measure(tab);

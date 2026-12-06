@@ -45,7 +45,9 @@ export const RELIEF_CONTOUR = Object.freeze({
   safeMm: 0.001,     // a reduced line's dropped point may lie this far on the part's side of its chord (float noise; Clipper's grid)
   sameLoopMm: 0.01,  // two loops are the same outline when every point is within this of its counterpart (stepped-cut.js SAME_OUTLINE_TOL_MM)
   keepSurfaces: 4,   // tool-centre surfaces kept per mesh (a bit, an offset, a place each)
-  drawMm: 0.01,      // a smoothed line's polygon (its curves sampled at level-smooth's 0.004 mm chord) reduced within this, on its free side
+  fitMm: 0.01,       // a loop is reduced within this on its free side before Smoothing fits it (the fit reads a few points where the grid gave hundreds)
+  drawMm: 0.05,      // a smoothed line's POLYGON (its curves sampled at level-smooth's 0.004 mm chord; what Prepare, the 3D Review, the footprints read) reduced within
+                     // this on its free side: half the drawing tolerance, as a contour's drawn centre path (stepped-cut.js DRAWN_REDUCE_MM); the file writes the curves
   batch: 32,         // heights contoured at a time (their loops are dropped once written)
 });
 const NEG = -Infinity;
@@ -459,9 +461,9 @@ export function reliefContour(mesh, place, { depths, leftover = 0, stepover = 0,
   const toWorld = (L) => L.map(([x, y]) => frame.toWorld(x - ox * c, y - oy * c));
   const line = (L, partLeft, smooth = true) => {
     if (smooth && fitTol > 0) {
-      // fitted to the loop first reduced within drawMm on its free side (the fit then reads a few points where the grid gave hundreds; it stays within its share of
+      // fitted to the loop first reduced within fitMm on its free side (the fit then reads a few points where the grid gave hundreds; it stays within its share of
       // the tolerance of THAT line, which is never nearer the part than the loop: the curve keeps the margin Smoothing's one-sided grow gives it)
-      const w = toWorld(reduceOneSided(L, RELIEF_CONTOUR.drawMm, RELIEF_CONTOUR.safeMm, partLeft)).map((p) => [p.x, p.y]);
+      const w = toWorld(reduceOneSided(L, RELIEF_CONTOUR.fitMm, RELIEF_CONTOUR.safeMm, partLeft)).map((p) => [p.x, p.y]);
       const ring = smoothRing([...w, w[0]], fitTol);
       // its curves are the file's path (the fit's work arrays are not kept); its POLYGON (what Prepare, the 3D Review, the footprints read) = the curves' samples reduced
       // within RELIEF_CONTOUR.drawMm on the free side (one-sided: never nearer the part than the curve; the world frame turns the grid's way round, the part on the right)

@@ -100,7 +100,7 @@ async function insert(name, file) {
   const ch = await Promise.race([chooser, sleep(5000).then(() => null)]);
   assert.ok(ch, name + ': the file chooser opened');
   const accept = await evalJs(`(() => { const i = [...document.querySelectorAll('input[type=file]')].pop(); return i ? i.accept : null; })()`);
-  assert.strictEqual(accept, '.stl,.obj,.3mf,model/stl', name + ': the chooser offers STL, OBJ, 3MF');
+  assert.strictEqual(accept, '', name + ': the chooser has no accept filter (TASK 1144: iOS greys out every file when accept holds a type it does not know; the mesh open refuses a wrong file)');
   await send('DOM.setFileInputFiles', { files: [file], backendNodeId: ch.backendNodeId });
   const base = path.basename(file);
   await waitFor(`document.getElementById('prepare-notice').textContent.startsWith(${JSON.stringify(`Inserted ${base}: a relief, `)})`, `${name}: the notice for ${base}`, 30000);

@@ -3,7 +3,7 @@
 // callbacks. Cut params parse/format through #core/units.js per the document unit, and RE-LABEL when DOC_UNIT changes.
 // Cut data + gating live in shaper.js; the live records live in prepare-view.js (CUT_PLAN).
 
-import { cutTypeById, cutTypeHasParam, cutTypeHasField, CUTTER_SHAPES, OFFSET_PRESETS, CLEARING_CHOICES, SCULPTED_ON, sculptedOnOf } from './shaper.js'; // TASK 745: the Clearing choices
+import { cutTypeById, cutTypeHasParam, cutTypeHasField, OFFSET_PRESETS, CLEARING_CHOICES, SCULPTED_ON, sculptedOnOf } from './shaper.js'; // TASK 745: the Clearing choices
 import { POCKET_CLEARING, allowanceDefault, finishInLoop } from '#core/pocket-clearing.js'; // TASK 745: the programmed pocket's defaults
 import { CLEARING_REFUSED, pocketToolDia } from './cut-plan.js'; // TASK 852d: V-bit pocket tip width
 import { STEP_DEPTH, STEP_RESOLUTION, ROUGH_LAYOUT, ROUGH_ORDER, roughOrder, ROUGH_BOUNDARY, CONTOUR_WALLS, CONTOUR_WALL_SIDES, boundaryOf, boundaryCalcOffset, hasLevels } from '#core/stepped-cut.js'; // TASK 810: Roughing's machining boundary; a Contour's walls
@@ -18,10 +18,11 @@ import { parse as parseUnit, unitNumber } from '#core/units.js';
 import { bindHint, setOffReason } from './hint.js'; // TASK 805: a row's label and its tooltip (the cursor tooltip is installed once by main.js)
 import { hintLabel, hintText, choiceId } from './param-hints.js'; // TASK 770: THE table of every row's label and hint
 import { bitOfRecord, bitOfCopy, bitCopyState, bitSummary, recordFieldsOf, bitPickFields, missingBit, NO_TOOL_WORDS, vbitTipWidth, nameSaysType } from './tool-table.js'; // TASK 842: the Tool row picks from the user's tool table; TASK 1081: a row names the type its bit's name does not say; TASK 1085: the copy's state; TASK 1104: a pick (bitPickFields); TASK 1111: the line under it (bitSummary unsaid), an operation without a bit (missingBit)
+import { bitProfileSvg } from './bit-profile.js'; // TASK 1129: THE drawing of a bit's profile
 import { pocketScallop } from '#core/cutter-profile.js'; // TASK 852d: pocketScallop
 import { mountDisclosure, CARET_SVG } from './disclosure.js'; // TASK 1080: the card folds to its title on a phone (one Prepare panel open at a time)
 
-// TASK 455: each choice of a card menu (a cutter shape, a clearing, a bit) carries its own icon (18x18 inner markup in currentColor); colours are CSS tokens. TASK 1105:
+// TASK 455: each choice of a card menu (a clearing) carries its own icon (TASK 1129: a bit its drawn profile, bit-profile.js) (18x18 inner markup in currentColor); colours are CSS tokens. TASK 1105:
 // the card has no cut type menu any more (owner: a type is chosen once, by the operations toolbar's button; the card's title names it)
 const iconSvg = (t) => `<svg class="cut-ic" viewBox="0 0 18 18" aria-hidden="true">${(t && t.icon) || ''}</svg>`;
 
@@ -635,7 +636,7 @@ export function createCutPanel(hostEl, opts = {}) {
     for (const bit of getBits()) {
       const opt = document.createElement('button');
       opt.type = 'button'; opt.className = 'cut-type-opt cut-bit-opt' + (rec.bitId === bit.id ? ' is-current' : ''); opt.setAttribute('role', 'option'); opt.dataset.bit = bit.id; opt.dataset.type = bit.type;
-      opt.innerHTML = `${iconSvg(CUTTER_SHAPES.find((x) => x.id === bit.type))}<span class="cut-opt-name"></span><span class="cut-bit-size"></span>`;
+      opt.innerHTML = `${bitProfileSvg(bit)}<span class="cut-bit-text"><span class="cut-opt-name"></span><span class="cut-bit-size"></span></span>`; // TASK 1129: its profile in a column of its own
       opt.querySelector('.cut-opt-name').textContent = bit.name; opt.querySelector('.cut-bit-size').textContent = `${nameSaysType(bit) ? '' : `${hintLabel(`cutterShape:${bit.type}`)} · `}${bitSummary(bit)}`;
       opt.addEventListener('click', () => { closePops(null); onSetFields(bitPickFields(bit, current.cutType)); }); // TASK 1104: a Roughing also takes the bit's step depth
       bitPop.appendChild(opt);
@@ -896,7 +897,7 @@ export function createCutPanel(hostEl, opts = {}) {
     // title (as TASK 1115's shape names). An operation without a bit (missingBit: it makes no toolpath) shows "No tool", and the line asks: "Choose a tool" (as its Operations list row)
     const hasBit = cutTypeHasParam(current.cutType, 'toolDia'), bitRec = current.record || {}, picked = hasBit && Boolean(bitRec.bitId), noBit = hasBit && missingBit({ ...bitRec, cutType: current.cutType });
     place('bit', hasBit);
-    bitIc.innerHTML = picked ? iconSvg(CUTTER_SHAPES.find((x) => x.id === current.cutterShape)) : '';
+    bitIc.innerHTML = picked ? bitProfileSvg(bitOfCopy(bitRec, (bitOfRecord(bitRec, getBits()) || { unit: docUnit() }).unit)) : ''; // TASK 1129: the copy's own profile
     // TASK 1085 (BUG-730): the copy against My bits now (tool-table.js bitCopyState): deleted there = "(not in My bits)"; changed there = "Changed in My bits" + Update
     const bits = getBits(), copy = picked ? bitCopyState(bitRec, bits) : 'none';
     bitCur.textContent = picked ? `${bitRec.bitName}${copy === 'gone' ? ' (not in My bits)' : ''}` : NO_TOOL_WORDS;

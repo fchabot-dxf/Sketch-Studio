@@ -516,6 +516,7 @@ export function deriveCuts(target, rec, state, loops, loopPolys, ownedLoops) {
 //     its deepest level (at 1.5 the band only just holds the bit: the Origin could not move it, and the drawn footprint is empty).
 //     Not the Stock outline: an STL has none, and wood farther out than one bit from the part is not in the part's way. Contour at d = an Outside cut
 //     along each outer loop of that material and an Inside cut along each of its holes.
+//     TASK 1138: a Contour whose part carries its MESH (an STL / OBJ / 3MF relief) is cut from the part's height map instead (reliefContourCuts, #core/relief-contour.js).
 //     TASK 810 (owner turn 2656): that work area is the USER'S choice (ROUGH_BOUNDARY, roughingBoundary / roughingWorkGrow below): the BOUNDARY (the part's
 //     silhouette, its bounding box, the Stock outline, or a closed shape the user picked), the TOOL rule (the bit inside / centred on / outside the boundary) and
 //     an OFFSET; the defaults (Silhouette, Outside, the offset calculated: allowance + 3/4 bit) ARE the work area above, to the bit.

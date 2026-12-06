@@ -15,7 +15,9 @@
 //     (the upper envelope of translated copies, Felzenszwalb-Huttenlocher's stack; the crossing of two copies found by bisection on the row's table): K + 1 row passes
 //     per input row (dilateRows), equal to the brute stamp (dilateBrute) value for value. Made once per (mesh, place, supports, bit, offset): memoised.
 //  4. THE LINES: a pass at depth d puts the bit's tip at d and its CENTRE on the line C = -d (#core/height-map.js gridContoursAt; a rise of more than STL_SLICE.cliffMm
-//     between two nodes put half way: the slicer's own wall rule, so a wall of C is the SAME loop at every depth it spans). The line IS the bit-centre path: it is
+//     between two nodes put half way: the slicer's own wall rule, so a wall of C is the SAME loop at every depth it spans). THE SAFETY: C is made for the bit widened
+//     by HALF A CELL, and every point of a line is put on the free half of its grid edge (toFreeHalf): a point within half a cell of a node the widened bit may stand
+//     at is a point the bit itself may stand at, whatever the part does between the nodes (g never decreases). The line IS the bit-centre path: it is
 //     written as an ON LINE cut (stepped-cut.js levelCentreCut). A loop the next deeper height also has (the same points within SAME_OUTLINE_TOL_MM, compared with the
 //     run's first) is cut there, not here: a vertical wall once, at its deepest (sameLoops). Written lines are reduced (Douglas-Peucker within STL_SLICE.simplifyMm, ONE-
 //     SIDED: a dropped point never lies on the part's side of its chord by more than RELIEF_CONTOUR.safeMm) or, with Smoothing, fitted once per loop (level-smooth.js
@@ -27,7 +29,8 @@
 //     each new height the grid depth at or under the first one not served: the greedy stabbing, optimal); at an extra height only the loops passing within half a
 //     stepover of a node it serves are written. A node whose interval holds no file depth (C varies less than the file's depth step over half a stepover: truly FLAT
 //     ground) gets RINGS: each connected flat patch (split in bands of h when it is not that flat overall) is cut at the grid depth at or above its highest C (its
-//     loops of that height near it, and RINGS one stepover apart inside it: the contours of its own distance to its edge, from its edge inward).
+//     loops of that height near it, and RINGS one stepover apart inside it: the contours of its own distance to its edge, from its edge inward; where two edges' rings
+//     meet (a ridge of that distance) and leave a node farther than half a stepover from both, RIDGE rings between them).
 //
 // reliefContour(mesh, place, opts) -> { steps: [{ depth, loops: [{ polygon (world [{x,y}]), ring (smoothed ring | null), outer, fill }] }], zMax, counts, ms }.
 import { orientMesh, STL_SLICE } from './stl-slice.js';
@@ -373,13 +376,11 @@ export function reliefContour(mesh, place, { depths, leftover = 0, stepover = 0,
       if (a < levelK.length && levelK[a] <= kHi) continue;
       if (kLo > kHi) flat[p] = 1; else iv.push(p, kLo, kHi);
     }
-    // the greedy stabbing: intervals by their SHALLOW end (kLo: the highest height), each new height = the first unserved one's shallowest end... as depths: sort by kHi
-    // (the deepest each may go), take kHi: every later interval with kLo <= it is served (the classic proof: sorted by right end)
+    // the GREEDY STABBING (the fewest points hitting every interval: intervals by their right end, each new point the right end of the first one not hit): in depth
+    // units an interval is [kLo, kHi], sorted by kHi; a chosen depth k serves every later interval with kLo <= k (they all reach at least k: sorted)
     const M = iv.length / 3, order = new Int32Array(M);
     for (let i = 0; i < M; i++) order[i] = i;
     order.sort((x, y) => iv[3 * x + 2] - iv[3 * y + 2]);
-    // walk by right end ascending in k = deepest-first? Stabbing needs right ends in ascending order of the coordinate: here k (depth) ascending, take kHi... an interval
-    // [kLo, kHi] is served by a chosen k when kLo <= k <= kHi; sorted by kHi ascending, the chosen k (the last) is <= kHi; served when kLo <= k
     let chosen = -Infinity, cur = null;
     for (let q = 0; q < M; q++) {
       const i = order[q], p = iv[3 * i], kLo = iv[3 * i + 1], kHi = iv[3 * i + 2];

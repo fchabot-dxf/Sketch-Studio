@@ -92,6 +92,23 @@ export function setCurrentStl(part) {
   changed();
 }
 
+// TASK 1138: a part's MESH as the relief Contour reads it (#core/relief-contour.js: its height map is made from it, as the slicer made the part's levels): { tris, rotation,
+// unit, scale, sig } of the part's source (`part` = its selection entry id; a source of no part, from before the selection list: the whole design's), or null (the part came
+// from no mesh: a Fusion part). ONE object per mesh and slicing settings (so the paths worker gets it once and keeps its height map); `sig` = what it is (the mesh's key
+// for this session and the settings): the paths' signature reads it instead of the triangles.
+const RELIEF_MESHES = new WeakMap(); // the mesh -> Map(sig -> descriptor)
+export function reliefMeshOf(part) {
+  const s = SOURCES.find((x) => x.part === (part || null)) || (part ? SOURCES.find((x) => x.part === null) : null);
+  const tris = s ? MESHES.get(s.key) : null;
+  if (!tris) return null;
+  const sig = JSON.stringify([s.key, s.rotation, s.unit, scaleOf(s.scale)]);
+  let bySig = RELIEF_MESHES.get(tris);
+  if (!bySig) { bySig = new Map(); RELIEF_MESHES.set(tris, bySig); }
+  let d = bySig.get(sig);
+  if (!d) { d = Object.freeze({ tris, rotation: [...s.rotation], unit: s.unit, scale: scaleOf(s.scale), sig }); bySig.set(sig, d); }
+  return d;
+}
+
 /** What one undo step keeps: the sources without their meshes. */
 export const captureStl = () => getStlSources();
 export const applyStl = (list) => setStlSources(list || []);

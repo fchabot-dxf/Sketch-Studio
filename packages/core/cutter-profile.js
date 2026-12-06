@@ -119,6 +119,19 @@ export function cutterReach(shape, toolDia, angle, extra = null) {
 }
 
 /**
+ * TASK 1138: the cutter's SURFACE seen from its side, for the TOOL-CENTRE surface of a relief Contour (#core/relief-contour.js): `heightAt(x)` = how high above its
+ * tip its surface is at radius x (0 <= x <= widest: the inverse of cutterReach's radiusAt), `widest` = the radius it reaches its widest at (cutterReach's). Read off
+ * the ONE profile (cutterProfile's depthAt of a cut deeper than the bit reaches its widest, as cutterReach reads it). A flat end mill (or a shape whose declaration
+ * is not valid: the flat end mill it then is) is 0 up to its radius. Every catalogue bit's heightAt is CONVEX and never decreasing in x.
+ */
+export function cutterSurface(shape, toolDia, angle, extra = null) {
+  const r = (Number(toolDia) || 0) / 2, deep = 1e4 * Math.max(1, r);
+  const big = r > 0 ? cutterProfile(shape, toolDia, angle, deep, extra) : null;
+  if (!big) return { widest: Math.max(0, r), heightAt: () => 0 };
+  return { widest: big.xMax, heightAt: (x) => Math.max(0, deep - big.depthAt(Math.min(Math.abs(Number(x)) || 0, big.xMax))) };
+}
+
+/**
  * TASK 852d: the flat bottom width each pass leaves and the scallop height between adjacent passes spaced by `stepover` (mm)
  * for a ball-nose or bowl bit in a pocket: { flatWidth, scallopHeight } (mm), or null for shapes without a rounded-corner floor.
  * A ball nose has cornerRadius = diameter / 2 (flatWidth = 0). A bowl bit has flatWidth = diameter - 2 * cornerRadius; when

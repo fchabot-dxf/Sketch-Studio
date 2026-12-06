@@ -16,7 +16,9 @@ import { holdMode, holdDefaults } from '#core/hold-part.js'; // TASK 742: tabs /
 import { supportShapeOf } from '#core/supports.js'; // TASK 1122: a Roughing's supports (its Contour follows them)
 import { POCKET_CLEARING, clearingPattern, allowanceDefault, morphedBlocker, finishInLoop, autoRasterAngle, pocketRings } from '#core/pocket-clearing.js'; // TASK 745: the programmed pocket; TASK 853: autoRasterAngle
 import { CONTOUR_TYPE, memberOf, membersOf, membersInFileOrder, planKeyOf, regionOf, setRegion, storeOps, insertOp, addRef, removeRef, deleteOp, setOpSettings, setOpsOn, setRefTabsAt, setRefSupportEdits, takeSeq, renameGeometry, regionKeys, listOrder, setOpsOrder, opById } from './operations-store.js'; // TASK S1: the operations + regions store
-import { getSelections } from './selection-list.js'; // TASK 894: the parts' thickness (a Stock's 'model')
+import { getSelections } from './selection-list.js';
+import { reliefMeshOf } from './stl-source.js'; // TASK 1138: a relief part's mesh (its Contour is cut from its height map)
+import { fileDepthStepMm } from '#core/relief-contour.js'; // TASK 1138: the file's depth step (the finest height of a relief Contour's pass) // TASK 894: the parts' thickness (a Stock's 'model')
 import { boardThickness } from './stock.js'; // TASK 898: the board a part sits in (partTopDepth); stock.js imports this module too (functions only, read at call time)
 import { opKeyOf, newOpPlace, defaultOrderIds } from './operations.js'; // TASK S1: which operation a shape goes into (the operation key), where a new one goes
 import { isTaperedCutter } from '#core/cutter-profile.js'; // TASK 842: a tapered bit's cone goes to the 3D Review with its shape
@@ -144,9 +146,18 @@ function placedSlope(slope, drop) {
 }
 // TASK 1089: what the derivation is handed for a shape `key`: its levels / slope placed (partTopDepth) and `partTop` = that depth: the ORIGIN of a Roughing's /
 // Contour's level grid (#core stepped-cut depthList: the facing at it, then every level of the part's own grid that much deeper; BUG-841: no skin over the part's top).
-function placedPart(key, levels, slope) {
+// TASK 1138: `mesh` (a relief Contour's part's mesh, reliefOf) = the part placed for its HEIGHT MAP too: `reliefPlace` = { at (where its levels are: its frame's placement,
+// relief-frame.js), drop (the same drop: its top below the board's top, below 0 raised) } and `depthStepMm` (the file's depth step, #core relief-contour fileDepthStepMm: the
+// finest height a pass can have); the clip at the board's bottom is the Contour's depth (placedDepth), as for its levels.
+function placedPart(key, levels, slope, mesh = null) {
   const drop = partTopDepth(key);
-  return { ...(slope ? { slope: placedSlope(slope, drop) } : {}), ...(levels ? { levels: placedLevels(levels, drop, partFloor(key)) } : {}), ...(drop > 0 ? { partTop: drop } : {}) }; // TASK 1121: + the clip
+  const relief = mesh ? { reliefMesh: mesh, reliefPlace: { at: ((regionOf(key) || {}).frame || {}).at || null, drop }, depthStepMm: fileDepthStepMm(docUnit()) } : {};
+  return { ...(slope ? { slope: placedSlope(slope, drop) } : {}), ...(levels ? { levels: placedLevels(levels, drop, partFloor(key)) } : {}), ...(drop > 0 ? { partTop: drop } : {}), ...relief }; // TASK 1121: + the clip
+}
+// TASK 1138: the mesh of a relief part (its selection entry's STL / OBJ / 3MF source: stl-source.js reliefMeshOf), or null (a part from no mesh: a Fusion part's levels)
+function reliefOf(key) {
+  const e = getSelections().find((x) => Array.isArray(x.cutKeys) && x.cutKeys.includes(key));
+  return e ? reliefMeshOf(e.id) : reliefMeshOf(null);
 }
 // a record carrying levels / a slope, placed (placedPart); the record itself when nothing moves (no drop: the same object, as before 1089)
 function placedRec(rec, key) {
@@ -251,7 +262,7 @@ export function frameEntry(key, rec) {
   if (!rec) return null;
   const pk = partKeyOf(key), reg = regionOf(pk) || {};
   const from = reg.levels ? supportSourcesOf(pk) : [];
-  return { key, target: parseKey(pk), rec: { ...rec, baseDepth: rec.cutDepth, ...placedPart(pk, reg.levels, reg.slope), ...(from.length ? { supportsFrom: from } : {}) } }; // TASK 898: placed (partTopDepth); TASK 1089: its slope too, and the level grid's origin; TASK 1122: its part's Roughings' supports
+  return { key, target: parseKey(pk), rec: { ...rec, baseDepth: rec.cutDepth, ...placedPart(pk, reg.levels, reg.slope, reg.levels ? reliefOf(pk) : null), ...(from.length ? { supportsFrom: from } : {}) } }; // TASK 898: placed (partTopDepth); TASK 1089: its slope too, and the level grid's origin; TASK 1122: its part's Roughings' supports
 }
 // ── TASK 1122 (owner 2026-12-05: "column is a tab in roughing"): a part's CONTOUR follows the SUPPORTS of the part's ROUGHING automatically (no setting on the Contour): it is
 // handed `supportsFrom` = every Roughing of the part that has supports and a bit (an operation without one derives nothing: TASK 1111), ticked or not (the tick shows / writes an

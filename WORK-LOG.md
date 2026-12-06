@@ -19979,3 +19979,10 @@ Task 1129 (owner 2026-12-06, "Make bit profile bigger or easier to see"). The bi
   centred, no overflow, contrast >= 7, screenshots with the app's scripts blocked by Network.setBlockedURLs). CHANGED site-identity-829 (node + live).
 - **Found, not changed**: server.js (the repo root "local server") is CommonJS in an ES-module package: it does not start; nothing runs it. tests/helpers/cdp-browser.js serves
   .webmanifest as octet-stream (Chrome accepted it).
+
+## TURN 1142
+Owner 2026-12-06: "Make the header a bit taller on phone". The phone top is the document tab strip (packages/ui/document-tabs.js), declared once as tokens.
+MEASURED before (390x844 and 360x800, all four hosts): strip 31 px, chevron / stage button / tab 30, close x 30x44, "+" and unit button 24. Declared at document-tabs.js `.sk-doctabs { --sk-doctabs-h }` (coarse media rule) and `:root { --sk-doctabs-row }`.
+CHANGE: coarse pointer `--sk-doctabs-h` 30 -> 44, `--sk-doctabs-row` 31 -> 45 (strip = tabs + 1 px line), and a new `--sk-doctab-btn-inset` (3 px mouse, 0 finger) read by the "+" (document-tabs.js) and the unit button (unit-toggle.js), which had a hard-coded 6 px / 3 px. Chevron and stage button already read `--sk-doctabs-h`. Nothing else hard-coded the old height (grep); Shaper's views use `--sk-doctabs-row`; theme-color.js reads the strip's computed colour (unchanged).
+AFTER: strip 45, chevron / stage / tab / x / "+" / unit all 44, no horizontal overflow at 390 or 360. Ribbon / canvas start 14 px lower in every host (Sketch 35 -> 49, Shaper / Pen Plotter 31 -> 45, Trace canvas 31 -> 45). Desktop 1280x800 unchanged: header 44, strip 33, tab 32, close x 32x24, "+" 26, ribbon tops 81 / 77 / 77 / 77 (identical before / after).
+TESTS: pins updated (document-tabs-strip-live 31 -> 45, document-tabs-visible-live 30 -> 44, phone-rotation-live 31 -> 45); new tests/phone-strip-height-1142-live.test.js. Evidence .evidence/1142/ (before / after json + screenshots of Sketch and Shaper).

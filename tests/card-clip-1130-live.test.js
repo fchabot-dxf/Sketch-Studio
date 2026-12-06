@@ -4,7 +4,10 @@
 //  2. scrolled to the end, the last visible row's bottom is above the action bar's top (the bar covers no row that cannot be scrolled clear of it);
 //  3. a row cut by the scroll box's foot with more below it shows a fade (the app's scroll-fade: packages/ui/scroll-fade.js), none while the rows fit or at the end;
 //  4. the Heights tab's Depth placeholder ("From model") is legible in full: its text is not wider than its input's box, and the input's box does not meet the unit's box;
-//  5. the form starts with its settings: no shape chip rows (the "shapes" label + list), the canvas toggles shapes.
+//  5. the form starts with its settings: no shape chip rows (the "shapes" label + list); a tap on the shape on the canvas takes it out of the open operation and a second tap
+//     puts it back (the title says "no shapes yet" / "1 shape");
+//  6. while the operation is open the Mesh (STL) card is NOT in the panel (no box at all), and its place is the operation card's (the card starts where the panel starts); OK / Cancel
+//     closes the operation and the Mesh card is back (a Mesh card's pending change is dropped when the operation opens: stl-import.js).
 // Screenshots (.evidence/1130/): <phase>-<w>x<h>-<type>-<tab>.png (PHASE env: before / after).
 import assert from 'node:assert';
 import fs from 'node:fs';
@@ -84,8 +87,9 @@ const measure = (tab) => evalJs(`(() => {
     last: last ? { key: last.dataset.row || last.dataset.param || last.className, ...R(last) } : null, gap: parseFloat(cs.rowGap) || 12, chips: !!q('.cut-geo') && !!q('.cut-geo').getClientRects().length, geoRows: document.querySelectorAll(P + '.cut-geo-shape').length }; })()`);
 const endOf = () => evalJs(`(() => { const P = '#prepare-panel ', q = (s) => document.querySelector(P + s), rows = q('.cut-rows'), body = q('.cut-body');
   for (const e of [rows, body]) if (e.scrollHeight > e.clientHeight + 1 && ['auto', 'scroll'].includes(getComputedStyle(e).overflowY)) e.scrollTop = e.scrollHeight; })()`);
-const fadeOf = () => evalJs(`(() => { const body = document.querySelector('#prepare-panel .cut-body'), rows = document.querySelector('#prepare-panel .cut-rows');
-  return [body, rows].map((e) => ({ cls: e.className, fade: e.dataset.fade || null, more: e.scrollHeight > e.clientHeight + 1 })); })()`);
+// the rows' fade + chevron (.cut-rows-more: the note area's pair, cut-panel.js moreBelow): shown or not, and whether rows lie below the rows' box's foot
+const fadeOf = () => evalJs(`(() => { const rows = document.querySelector('#prepare-panel .cut-rows'), m = rows.querySelector('.cut-rows-more');
+  return { shown: !!m && m.getClientRects().length > 0, below: rows.scrollTop + rows.clientHeight < rows.scrollHeight - 1 && rows.scrollHeight > rows.clientHeight + 1 }; })()`);
 // the Depth placeholder: its text's width at the field's font against the input's box, and the input's box against the unit's
 const placeholder = () => evalJs(`(() => { const i = document.querySelector('#prepare-panel .cut-row[data-param="cutDepth"] .cut-depth'); if (!i || !i.getClientRects().length) return null;
   const u = i.parentElement.querySelector('.cut-unit'), cs = getComputedStyle(i), ph = getComputedStyle(i, '::placeholder'), c = document.createElement('canvas').getContext('2d');
@@ -98,19 +102,41 @@ const checkCard = async ({ w, h, mobile }, type, bad) => {
   await resetBufferLive(cdp);
   touch = mobile;
   await send('Emulation.setTouchEmulationEnabled', { enabled: mobile, maxTouchPoints: mobile ? 5 : 1 });
-  await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: mobile ? 2 : 1, mobile });
+  // the STL opened upright at 390 x 844 (the drawer's rows reach the foot of a shorter screen), then the window made the size under test
+  await send('Emulation.setDeviceMetricsOverride', { width: mobile ? 390 : w, height: mobile ? 844 : h, deviceScaleFactor: mobile ? 2 : 1, mobile });
   await navigate(`http://127.0.0.1:${port}/apps/shaper/index.html`, 15000); await waitForApp('design-canvas'); await sleep(600);
   await evalJs(`import('/packages/core/settings-manager.js').then((m) => m.default.set('DOC_UNIT', 'in'))`);
   await openStl();
+  if (mobile && (w !== 390 || h !== 844)) { await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile }); await sleep(800); }
   await typeLive(t, type);
   await waitFor(`!document.querySelector('#prepare-panel .cut-card').hidden && !document.querySelector('#prepare-panel .cut-actions').hidden`, `${tag} ${type}: the card`);
   await sleep(300);
   if (mobile && await evalJs(`document.querySelector('#prepare-panel .cut-card').dataset.open === 'false'`)) { await clickEl('#prepare-panel .cut-op-head'); await sleep(250); }
   const check = (ok, msg) => { if (!ok) bad.push(`${tag} ${type}: ${msg}`); };
+  const shown = (sel) => evalJs(`!!document.querySelector(${JSON.stringify(sel)}) && document.querySelector(${JSON.stringify(sel)}).getClientRects().length > 0`);
+  const titleNow = () => evalJs(`document.querySelector('#prepare-panel .cut-op-title').textContent`);
+  check(!await shown('#prepare-panel .stl-card'), 'the Mesh card is not shown while the operation is open');
+  const geo = await evalJs(`(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(); return { panelTop: r('#prepare-panel').top, cardTop: r('#prepare-panel .cut-card').top }; })()`);
+  check(Math.abs(geo.cardTop - geo.panelTop) <= 1, `the operation card starts where the panel starts (the Mesh card's room is the card's): ${JSON.stringify(geo)}`);
+  // the shape leaves the operation by a tap on the canvas, and comes back by another (the card has no shape rows): found by tapping the canvas left of the card, nearest the middle first
+  const before = await titleNow();
+  check(/ · no shapes yet$/.test(before), `a new operation starts empty: "${before}"`);
+  const pts = await evalJs(`(() => { const c = document.getElementById('prepare-canvas').getBoundingClientRect(), k = document.querySelector('#prepare-panel .cut-card').getBoundingClientRect(), out = [];
+    for (let x = c.left + 12; x < k.left - 6; x += 20) for (let y = c.top + 12; y < c.bottom - 12; y += 20) out.push({ x: Math.round(x), y: Math.round(y) });
+    const mx = (c.left + k.left) / 2, my = (c.top + c.bottom) / 2; return out.sort((a, b) => Math.hypot(a.x - mx, a.y - my) - Math.hypot(b.x - mx, b.y - my)); })()`);
+  let hit = null;
+  for (const pt of pts) { await press(pt.x, pt.y); if (await titleNow() !== before) { hit = pt; break; } }
+  check(hit && / · 1 shape$/.test(await titleNow()), `a tap on the shape (${JSON.stringify(hit)}) puts it in: "${await titleNow()}"`);
+  if (hit) {
+    await press(hit.x, hit.y); check(await titleNow() === before, `a second tap takes it out: "${await titleNow()}"`);
+    await press(hit.x, hit.y); check(/ · 1 shape$/.test(await titleNow()), `a third tap puts it back: "${await titleNow()}"`);
+  }
   for (const tab of await tabsOf()) {
     await clickEl(`#prepare-panel .cut-tab[data-tab="${tab}"]`); await sleep(250);
     await evalJs(`document.querySelectorAll('#prepare-panel .cut-body, #prepare-panel .cut-rows').forEach((e) => { e.scrollTop = 0; })`); await sleep(100);
     const top = await measure(tab);
+    const asOpened = await fadeOf(); // before any scroll: the tab just shown
+    check(asOpened.shown === asOpened.below, `${tab}: as the tab opens, the fade shows exactly while rows continue below the rows' box: ${JSON.stringify(asOpened)}`);
     await shot(`${PHASE}-${tag}-${type}-${tab}.png`);
     console.log(`${tag} ${type} ${tab}: ${JSON.stringify(top)}`);
     const gap = top.bar.top - top.box.bottom;
@@ -119,18 +145,19 @@ const checkCard = async ({ w, h, mobile }, type, bad) => {
     await endOf(); await sleep(150);
     const end = await measure(tab);
     check(!end.last || end.last.bottom <= end.bar.top + 0.5, `${tab}: scrolled to the end, the last row (${end.last && end.last.key}) ends at ${end.last && end.last.bottom} above the action bar's top ${end.bar.top}`);
-    const fade = await fadeOf();
-    const more = end.maxScroll > 1;
-    if (more) { await evalJs(`document.querySelectorAll('#prepare-panel .cut-body, #prepare-panel .cut-rows').forEach((e) => { e.scrollTop = 0; })`); await sleep(150); }
+    const atEnd = await fadeOf();
+    check(!atEnd.shown, `${tab}: scrolled to the end, no fade: ${JSON.stringify(atEnd)}`);
+    await evalJs(`document.querySelectorAll('#prepare-panel .cut-body, #prepare-panel .cut-rows').forEach((e) => { e.scrollTop = 0; })`); await sleep(150);
     const fadeTop = await fadeOf();
-    check(!more || fadeTop.some((f) => f.more && f.fade && f.fade.includes('down')), `${tab}: rows continue below the fold: the scroll fade shows: ${JSON.stringify(fadeTop)}`);
-    check(more || fade.every((f) => !f.fade), `${tab}: the rows fit: no fade: ${JSON.stringify(fade)}`);
+    check(fadeTop.shown === fadeTop.below, `${tab}: the fade shows exactly while rows continue below the rows' box (and the box is the rows': a card too short for it scrolls its body): ${JSON.stringify(fadeTop)}`);
     if (tab === 'heights') {
       const p = await placeholder();
       check(p && p.textW <= p.inputW + 0.5 && p.input.right <= p.unit.left + 0.5, `${tab}: the Depth placeholder reads in full beside its unit: ${JSON.stringify(p)}`);
     }
   }
   await clickEl('#prepare-panel .cut-cancel');
+  await sleep(300);
+  check(await shown('#prepare-panel .stl-card'), 'Cancel closes the operation: the Mesh card is back');
 };
 
 try {

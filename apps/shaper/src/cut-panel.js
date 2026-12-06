@@ -717,7 +717,8 @@ export function createCutPanel(hostEl, opts = {}) {
   // note is under the rows on every card (TASK 813: an area of its own, fixed height). TASK 1107: a card whose rows are on ONE tab (the Stock), or no type: no tab bar,
   // every row as the card logic left it (one panel).
   const rowKey = (row) => row.dataset.row || row.dataset.param;
-  function applyTabs() {
+  function applyTabs() { layoutTabs(); syncRowsMore(); } // TASK 1130: the rows' fade follows the tab shown (its rows change the box's content, not its size)
+  function layoutTabs() {
     const rows = [...rowsEl.children].filter((el) => el.classList.contains('cut-row'));
     const shown = rows.filter((r) => r.style.display !== 'none');
     const offered = current.cutType && cutTypeById(current.cutType) ? CARD_TABS.filter((t) => shown.some((r) => TAB_OF_ROW.get(rowKey(r)) === t.id)) : [];
@@ -882,7 +883,7 @@ export function createCutPanel(hostEl, opts = {}) {
       } else d.textContent = item.text;
       noteEl.appendChild(d);
     }
-    syncNoteMore(); syncRowsMore();
+    syncNoteMore();
     const curType = current.cutType ? cutTypeById(current.cutType) : null;
     hints.cutDepth.setId((curType && curType.depthParam) || 'cutDepth'); // TASK 472 / 770: a Stock's depth row is its Thickness (its own table entry)
     const off = Number(current.cutOffset) || 0;

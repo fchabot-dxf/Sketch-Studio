@@ -100,7 +100,8 @@ try {
   const cardState = () => evalJs(`(() => { const c = document.querySelector('#prepare-panel .cut-card'); if (!c || c.hidden) return 'hidden';
     return !document.querySelector('#prepare-panel .cut-actions').hidden ? 'open' : document.querySelector('#prepare-panel .cut-rows').hidden && document.querySelector('#prepare-panel .cut-op-headrow').hidden ? 'type menu' : 'other'; })()`);
   const head = () => evalJs(`document.querySelector('#prepare-panel .cut-op-head').textContent`);
-  const shapes = () => evalJs(`[...document.querySelectorAll('#prepare-panel .cut-geo-shape .cut-geo-name')].map((e) => e.textContent)`);
+  // TASK 1130: the card has no shape rows (a click on the canvas takes a shape out): the open operation's shapes, by their words
+  const shapes = () => evalJs(`(() => { const pv = window.__prepareView, op = pv.activeOp(); return op.geometry.map((r) => pv.shapeLabel(r.key)); })()`);
   const note = () => evalJs(`[...document.querySelectorAll('#prepare-panel .cut-note div')].map((d) => d.textContent)`);
   const rows = () => evalJs(`[...document.querySelectorAll('#prepare-ops .ops-row')].map((r) => ({ id: r.dataset.id, picked: r.classList.contains('is-picked'), acts: [...r.querySelectorAll('.ops-act')].map((b) => b.classList[1]), h: Math.round(r.getBoundingClientRect().height * 100) / 100,
     actBox: [...r.querySelectorAll('.ops-act')].map((b) => { const q = b.getBoundingClientRect(); return [Math.round(q.width), Math.round(q.height)]; }) }))`);
@@ -231,7 +232,7 @@ try {
 
     // an EMPTY operation (its shapes taken out), saved, still there after a reload
     await openOpLive(t, pocketId);
-    for (let i = 0; i < 2; i++) await clickEl('#prepare-panel .cut-geo-shape .cut-geo-x');
+    await clickWorld(0, 20); await clickWorld(60, 20); // A and B taken out by a click on the canvas (TASK 1130)
     assert.strictEqual(await head(), `Pocket ${(await ops()).findIndex((o) => o.id === pocketId) + 1} · no shapes yet`, label + ': both shapes taken out');
     await clickEl('#prepare-panel .cut-ok');
     await listOpen(true);

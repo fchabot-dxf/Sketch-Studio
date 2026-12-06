@@ -72,8 +72,7 @@ export function createPrepareStage({ getController, getMode, history, panelEl, c
       const wallSideFree = op.type === CONTOUR_TYPE && (!n || keys.some((k) => { const r = regionOf(k) || {}; return !r.slope && !(Array.isArray(r.levels) && r.levels.length); }));
       const depthFromModel = !(Number(op.settings.cutDepth) > 0); // TASK S2: the Depth from the model ('model' / unset) or a typed value (a Roughing's / Contour's Bottom)
       return { mode: 'op', ...f, note: [...lineItems, ...f.note], boundary: { hasStock: Boolean(stockKeyOf()), picking: boundaryPicking }, opId: op.id, wallSideFree, depthFromModel, preview: previewState(), changed: sessionChanged(session), // TASK 1119: OK lights
-        title: `${typeName(op.type)}${numberOf(ops, op.id)} \u00b7 ${n === 0 ? 'no shapes yet' : n === 1 ? '1 shape' : `${n} shapes`}`,
-        shapes: keys.map((key) => ({ key, label: pv.shapeLabel(key) })) };
+        title: `${typeName(op.type)}${numberOf(ops, op.id)} \u00b7 ${n === 0 ? 'no shapes yet' : n === 1 ? '1 shape' : `${n} shapes`}` };
     }
     return null; // TASK S3 (owner: "dont understand why there a window with cut type when i select a path"): a selection shows no card (its operations' rows are lit)
   }
@@ -258,16 +257,14 @@ export function createPrepareStage({ getController, getMode, history, panelEl, c
   const cutPanel = createCutPanel(panelEl, {
     onSetField: (field, value) => sessionEdit(() => prepareView.setOpField(field, value)), // TASK S2: the open operation, every one of its shapes (previewed; OK confirms)
     onSetFields: (o) => sessionEdit(() => { for (const [k, v] of Object.entries(o)) prepareView.setOpField(k, v); }),
-    // TASK S2: the open operation's card: an X per shape (that shape leaves it), OK, Cancel; a shape row under the pointer shows its shape on the canvas (TASK 1105:
+    // TASK S2: the open operation's card: OK, Cancel (TASK 1130: no shape rows: a click on the canvas puts a shape in or takes it out, onToggleShape) (TASK 1105:
     // no type menu (a type is the toolbar's, chosen once: a wrong one is deleted and made again) and no Duplicate (the Operations list row's))
-    onRemoveShape: (key) => sessionEdit(() => removeShapeFromOp(prepareView.activeOp(), key, sketchState())),
     onOk: () => commitSession(),
     onCancel: () => cancelSession(),
     onPreview: () => { if (previewState() !== 'busy') previewSession(); }, // TASK 817
     getBits: () => loadBits(), // TASK 842: the Bit menu lists the user's tool table
     onOpenToolTable: () => openToolTable(), // TASK 842: the Bit menu's "Edit tool table..."
     keepClear: opsEl ? [opsEl] : [], // TASK 1100 (BUG-901): the card's menus never cover the Operations sheet (its folded bar beside the column's top on a phone turned)
-    onHoverShape: (key) => { if (prepareView) prepareView.hoverKey(key); },
     onResetSupports: () => sessionEdit(() => prepareView.resetSupports()), // TASK 1122: every support of the open Roughing back on its grid (an edit of its session)
     // TASK 810: Roughing's boundary Pick: the next click on a closed shape in Prepare sets the open Roughing's `boundaryShape` (TASK S2: an edit of its session); pressed
     // again, a click on nothing, or Esc: cancelled, nothing changes; a click on an open line: the line says why

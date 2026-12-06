@@ -128,12 +128,10 @@ export function createCutPanel(hostEl, opts = {}) {
   if (!hostEl) return { update() {}, destroy() {} };
   const onSetField = opts.onSetField || (() => {});
   const onSetFields = opts.onSetFields || ((o) => { for (const [k, v] of Object.entries(o)) onSetField(k, v); }); // TASK 463: several fields = ONE undo step
-  // TASK S2: the open operation's card (prepare-stage.js): its shapes, OK, Cancel (TASK 1105: no Duplicate: the Operations list row's)
-  const onRemoveShape = opts.onRemoveShape || (() => {}); // (geometry key): the X of a shape row
+  // TASK S2: the open operation's card (prepare-stage.js): OK, Cancel (TASK 1105: no Duplicate: the Operations list row's)
   const onOk = opts.onOk || (() => {});
   const onCancel = opts.onCancel || (() => {});
   const onPreview = opts.onPreview || (() => {}); // TASK 817: the open operation's Preview (its paths with the card's settings now, in the background)
-  const onHoverShape = opts.onHoverShape || (() => {}); // (geometry key | null): a shape row under the pointer
   const onResetSupports = opts.onResetSupports || (() => {}); // TASK 1122: Reset supports (every support of the open Roughing back on its grid)
   const onPickBoundary = opts.onPickBoundary || (() => {}); // TASK 810: Roughing's boundary "Pick" (then a click on a closed shape in Prepare); pressed again while picking: cancel
   const getBits = opts.getBits || (() => []); // TASK 842: the user's tool table (tool-table.js loadBits), read each time the Tool menu opens or the card renders
@@ -150,10 +148,6 @@ export function createCutPanel(hostEl, opts = {}) {
     <div class="cut-body"><!-- TASK 1080: all under the title (display: contents: laid out as the card's own rows); hidden while the card is folded (a phone) -->
     <div class="cut-tabs" role="tablist" hidden></div>
     <div class="cut-rows">
-      <div class="cut-geo" hidden><!-- TASK S2: the open operation's shapes, first in the rows' scroll (a short card, e.g. under the STL card, keeps its rows reachable) -->
-        <button type="button" class="cut-field-label" data-hint="opShapes"></button>
-        <div class="cut-geo-list"></div>
-      </div>
       <div class="cut-row" data-param="cutDepth">
         <button type="button" class="cut-field-label" data-hint="cutDepth"></button>
         <div class="cut-stepper cut-box">
@@ -377,6 +371,7 @@ export function createCutPanel(hostEl, opts = {}) {
         <div class="cut-bit-changed" hidden><span class="cut-bit-changed-text" data-hint="bitChanged"></span><button type="button" class="cut-bit-update" data-hint="bitUpdate"></button></div><!-- TASK 1085: its copy differs from the bit in My bits -->
         <div class="cut-hint cut-bit-note" role="note" hidden></div>
       </div>
+      <div class="cut-rows-more" hidden><button type="button" class="cut-more-btn" aria-label="More below: scroll the form" title="More below"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 5l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div><!-- TASK 1130: rows continue below the fold: the note area's fade + chevron, at the rows' foot -->
     </div>
     <div class="cut-note-wrap"><div class="cut-note"></div><span class="cut-note-fade" aria-hidden="true"></span><button type="button" class="cut-note-more" aria-label="More below: scroll the notes" title="More below" hidden><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 5l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
     <div class="cut-actions" hidden><button type="button" class="cut-preview" data-hint="opPreview"></button><button type="button" class="cut-cancel" data-hint="opCancel"></button><button type="button" class="cut-ok" data-hint="opOk"></button></div>
@@ -423,7 +418,7 @@ export function createCutPanel(hostEl, opts = {}) {
   // TASK S2 (owner rulings turns 2710-2717): the OPEN operation's card: its header ("Pocket 2 · 3 shapes"; TASK 1105: no Duplicate, no type menu: the title names the type), its Shapes (one row each with an X that takes
   // it out), its rows (810's tabs, 813's layout), the note area, OK / Cancel. (TASK S3: with shapes selected and no operation open there is no card: the quick flow's
   // type menu that card held is the operations toolbar now, prepare-stage.js.)
-  const headRow = $('.cut-op-headrow'), opHead = $('.cut-op-head'), opTitle = $('.cut-op-title'), geoEl = $('.cut-geo'), geoList = $('.cut-geo-list'), actionsEl = $('.cut-actions');
+  const headRow = $('.cut-op-headrow'), opHead = $('.cut-op-head'), opTitle = $('.cut-op-title'), actionsEl = $('.cut-actions');
   // TASK 1080: on a phone the card is one of Prepare's panels open one at a time (disclosure.js: the Operations sheet, the Mesh card): its title folds and unfolds it,
   // and an operation opening in it opens it (folding the others); on a wider screen it never folds
   const fold = mountDisclosure({ host: card, head: opHead, body: $('.cut-body'), open: true, phoneOnly: true });
@@ -433,7 +428,6 @@ export function createCutPanel(hostEl, opts = {}) {
   $('.cut-cancel').addEventListener('click', () => onCancel());
   const previewBtn = $('.cut-preview');
   previewBtn.addEventListener('click', () => onPreview());
-  geoList.addEventListener('pointerleave', () => onHoverShape(null));
   // TASK 810: Roughing's machining boundary rows: the Boundary and Tool choices, the picked shape (Pick), the Offset (empty / Reset = calculated)
   const boundaryKindsWrap = $('.cut-boundary-kinds'), boundaryToolsWrap = $('.cut-boundary-tools'), boundaryOffsetInput = $('.cut-boundary-offset'), boundaryState = $('.cut-boundary-state'), boundaryPickBtn = $('.cut-boundary-pick');
   boundaryKindsWrap.setAttribute('role', 'group'); boundaryToolsWrap.setAttribute('role', 'group');
@@ -688,13 +682,21 @@ export function createCutPanel(hostEl, opts = {}) {
   for (const [field, input] of Object.entries(supportInputs)) stepperFor(field, input, hintLabel(field).toLowerCase(), { box: input.closest('.cut-box') }); // TASK 1122
 
   // TASK 825 (V1): when the note area holds more than its three lines, a fade + a small chevron at its foot say so (a phone's overlay scrollbar shows only while scrolling); the chevron scrolls it
-  const syncNoteMore = () => {
-    const more = noteEl.scrollHeight - noteEl.clientHeight > 1 && noteEl.scrollTop + noteEl.clientHeight < noteEl.scrollHeight - 1;
-    noteMore.hidden = !more; noteFade.hidden = !more;
+  // TASK 1130: the SAME rule for the rows' scroll box (a card taller than its column): moreBelow(box, shown, button) -> sync(): the fade + chevron (`shown`) show while lines
+  // lie below the box's foot; the chevron scrolls a page (80 %); re-checked on a scroll and when the box's size changes
+  const moreBelow = (box, shown, button) => {
+    const sync = () => {
+      const more = box.scrollHeight - box.clientHeight > 1 && box.scrollTop + box.clientHeight < box.scrollHeight - 1;
+      for (const e of shown) e.hidden = !more;
+    };
+    box.addEventListener('scroll', sync);
+    button.addEventListener('click', () => { box.scrollTo({ top: box.scrollTop + box.clientHeight * 0.8, behavior: 'smooth' }); });
+    if (typeof ResizeObserver === 'function') new ResizeObserver(sync).observe(box); // the card shown / a width change re-wraps the lines
+    return sync;
   };
-  noteEl.addEventListener('scroll', syncNoteMore);
-  noteMore.addEventListener('click', () => { noteEl.scrollTo({ top: noteEl.scrollTop + noteEl.clientHeight * 0.8, behavior: 'smooth' }); });
-  if (typeof ResizeObserver === 'function') new ResizeObserver(syncNoteMore).observe(noteEl); // the card shown / a width change re-wraps the lines
+  const syncNoteMore = moreBelow(noteEl, [noteMore, noteFade], noteMore);
+  const moreEl = $('.cut-rows-more');
+  const syncRowsMore = moreBelow(rowsEl, [moreEl], moreEl.querySelector('.cut-more-btn'));
   // TASK 813: a row's state on this card: false = the card has no such row (another operation / target); true = shown; a string = shown IN ITS PLACE but greyed and inert (it
   // does not apply to the current settings), the string its reason: the start of its label's tooltip. So changing a setting never moves the rows below it.
   const place = (name, state) => {
@@ -880,7 +882,7 @@ export function createCutPanel(hostEl, opts = {}) {
       } else d.textContent = item.text;
       noteEl.appendChild(d);
     }
-    syncNoteMore();
+    syncNoteMore(); syncRowsMore();
     const curType = current.cutType ? cutTypeById(current.cutType) : null;
     hints.cutDepth.setId((curType && curType.depthParam) || 'cutDepth'); // TASK 472 / 770: a Stock's depth row is its Thickness (its own table entry)
     const off = Number(current.cutOffset) || 0;
@@ -927,11 +929,11 @@ export function createCutPanel(hostEl, opts = {}) {
     unitEls.forEach((el) => { el.textContent = u; });
     applyTabs(); // TASK 810: last, on the rows the card logic shows (TASK S3: the card is the open operation's only: a selection shows no card)
   };
-  // TASK S2: the header, the chips, the Geometry row and a Contour's part line of the card in hand (see above)
+  // TASK S2: the header, the Geometry row and a Contour's part line of the card in hand (see above)
   function renderOpParts(model) {
     const op = model.mode === 'op';
     headRow.hidden = !op; opTitle.textContent = op ? model.title : '';
-    geoEl.hidden = !op; actionsEl.hidden = !op;
+    actionsEl.hidden = !op;
     okBtn.classList.toggle('is-lit', op && model.changed === true); // TASK 1119: the operation holds a change OK would save (prepare-stage.js sessionChanged); never greyed: OK always works
     // TASK 817: the Preview's state (prepare-stage.js): 'idle' (none), 'busy' (generating), 'fresh' (drawn: the card's settings now), 'stale' (drawn faded: changed since)
     const pv = op ? model.preview || 'idle' : 'idle';
@@ -941,16 +943,6 @@ export function createCutPanel(hostEl, opts = {}) {
       previewBtn.setAttribute('aria-busy', pv === 'busy' ? 'true' : 'false');
       previewBtn.setAttribute('aria-pressed', pv === 'fresh' ? 'true' : 'false');
     }
-    geoList.replaceChildren(...((op && model.shapes) || []).map(({ key, label }) => { // one row per shape: its words and an X that takes it out of the operation
-      const row = document.createElement('div'); row.className = 'cut-geo-shape'; row.dataset.key = key;
-      const name = document.createElement('span'); name.className = 'cut-geo-name'; name.textContent = label; name.title = label; // TASK 1115: a long name is ellipsised: its full words in the title
-      const x = document.createElement('button'); x.type = 'button'; x.className = 'cut-geo-x'; x.dataset.hint = 'opRemoveShape'; x.textContent = '\u2715'; x.setAttribute('aria-label', `Take ${label} out of this operation`);
-      bindHint({ el: x, iconOnly: true });
-      x.addEventListener('click', () => onRemoveShape(key));
-      row.addEventListener('pointerenter', () => onHoverShape(key));
-      row.append(name, x);
-      return row;
-    }));
   }
 
   // update(model | null): null → hide the card; else show + reflect the selected target's record (values in BASE mm).

@@ -136,7 +136,7 @@ async function phase(dev) {
   await sleep(800);
   const grid = await evalJs(`import('/apps/shaper/src/main.js').then((m) => { const v = m.currentReviewView(); const b = v && v.lastBuild; return b ? { ms: b.ms, triangles: b.triangles } : null; }).catch(() => null)`);
   const cc = await evalJs(`(() => { const r = document.getElementById('review-canvas-host').getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; })()`);
-  if (!touch) { await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: cc.x, y: cc.y, button: 'none', clickCount: 0 }); for (let i = 0; i < 5; i++) { await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: cc.x, y: cc.y, deltaX: 0, deltaY: -300 }); await sleep(150); } }
+  if (!touch) { await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: cc.x, y: cc.y, button: 'none', clickCount: 0 }); for (let i = 0; i < 12; i++) { await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: cc.x, y: cc.y, deltaX: 0, deltaY: -300 }); await sleep(150); } }
   const turn = (async () => { // the view turned (a drag) while the frames are timed
     await sleep(100);
     if (touch) { await touchGestures(send, { id: 0 }).drag({ x: cc.x - 60, y: cc.y }, { x: cc.x + 60, y: cc.y - 40 }, { steps: 20 }); return; }

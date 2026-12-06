@@ -64,6 +64,11 @@ export function cutterHeightAt(shape, toolDia, x, taper) {
   if (!isTaperedCutter(shape)) return null;
   const g = taperGeom(shape, toolDia, taper), r = Math.abs(Number(x));
   if (!g || !(r <= g.rs)) return null;
+  return taperHeight(g, r);
+}
+// a tapered cutter's height above its tip at radius r (0 <= r <= its shank radius), from its cone (taperGeom): THE formula (cutterHeightAt, cutterProfile's depthAt).
+// TASK 1124: cutterProfile's depthAt reads it with its own cone, made once (the 3D Review asks it for every grid point a pass sweeps: the cone was rebuilt each time)
+function taperHeight(g, r) {
   if (r <= g.xt) return g.ball ? g.rt - Math.sqrt(Math.max(0, g.rt * g.rt - r * r)) : 0;
   return g.ht + (r - g.xt) / g.t;
 }
@@ -92,7 +97,7 @@ export function cutterProfile(shape, toolDia, angle, depth, taper = null) {
     if (!g) return null;
     // where the cutter's surface reaches the top of the cut (height = d): on the ball / the flat tip, or on the cone; never wider than the shank
     const reach = d <= g.ht ? Math.sqrt(Math.max(0, g.rt * g.rt - (g.rt - d) * (g.rt - d))) : g.xt + (d - g.ht) * g.t;
-    return { shape, r, xMax: Math.min(g.rs, reach), depthAt: (x) => d - cutterHeightAt(shape, toolDia, Math.min(x, g.rs), taper) };
+    return { shape, r, xMax: Math.min(g.rs, reach), depthAt: (x) => d - taperHeight(g, Math.min(Math.abs(Number(x)), g.rs)) };
   }
   return null;
 }

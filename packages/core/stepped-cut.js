@@ -1448,14 +1448,14 @@ function reduceRing(ring, tol) {
 const contourCentres = (polygon, keep) => centresOnce(polygon, keep, () => offsetPolygonRound(polygon.map((p) => [p.x, p.y]), keep, LEVELS.drawTolMm).map((ring) => reduceRing(ring, LEVELS.drawTolMm)));
 // TASK 1124 (task 1123 E: hairline overcuts in the 3D Review at steep walls, never in the file): the DRAWN centre path of a contour (its `centers`: Prepare, the 3D Review)
 // is ONE-SIDED: the offset pushed off the material by what its round joins (arcTolMm, short of the arc) and its reduction (half the drawing tolerance) may take back,
-// so it stays between `keep` and keep + arcTolMm + drawTolMm (never nearer the material than the Origin's own path: the Review shows a hair more wood there, never a
-// cut the file does not make). The bit room rule keeps reading contourCentres (what the export writes is unchanged).
+// so it stays between `keep` and keep + arcTolMm + 2 DRAWN_REDUCE_MM = 0.11 mm (never nearer the material than the Origin's own path: the Review shows at most that
+// much more wood there, never a cut the file does not make). The bit room rule keeps reading contourCentres (what the export writes is unchanged).
 // The line is first CLEANED (Clipper's CleanPolygon, as cleanPts below: a vertex within Clipper's grid of the line through its neighbours goes): Clipper's offset of a
 // concave vertex that lies in line with its neighbours keeps a NEEDLE back to the vertex itself (the drawn centre path then dips a whole bit radius into the material:
 // the 3D Review carved a needle-thin cut the file never makes; 0.05 mm levels have many such vertices). The written line is unchanged.
-const DRAWN_SLACK_MM = CONTOUR_PLACE.arcTolMm + LEVELS.drawTolMm / 2;
+const DRAWN_REDUCE_MM = LEVELS.drawTolMm / 2, DRAWN_SLACK_MM = CONTOUR_PLACE.arcTolMm + DRAWN_REDUCE_MM; // (reduced within 0.02 mm instead: the coin's Review took 6.1 s to build, 2.9 s so)
 const cleanLine = (polygon) => ClipperLib.Clipper.CleanPolygon(polygon.map((p) => ({ X: Math.round(p.x * CLIP_SCALE), Y: Math.round(p.y * CLIP_SCALE) }))).map((v) => [v.X / CLIP_SCALE, v.Y / CLIP_SCALE]);
-const drawnCentres = (polygon, keep) => centresOnce(polygon, `drawn${keep}`, () => offsetPolygonRound(cleanLine(polygon), keep + Math.sign(keep) * DRAWN_SLACK_MM, CONTOUR_PLACE.arcTolMm).map((ring) => reduceRing(ring, LEVELS.drawTolMm / 2)));
+const drawnCentres = (polygon, keep) => centresOnce(polygon, `drawn${keep}`, () => offsetPolygonRound(cleanLine(polygon), keep + Math.sign(keep) * DRAWN_SLACK_MM, CONTOUR_PLACE.arcTolMm).map((ring) => reduceRing(ring, DRAWN_REDUCE_MM)));
 function levelContourCut(polygon, outer, rec, terrace, ring = null) { // TASK 809: ring = the smoothed ring (its cubics are the path), polygon its sampled curve
   const cutType = outer ? 'exterior' : 'interior', side = outer ? 1 : -1;
   const r = (Number(rec.toolDia) || 0) / 2, off = Number(rec.cutOffset) || 0;

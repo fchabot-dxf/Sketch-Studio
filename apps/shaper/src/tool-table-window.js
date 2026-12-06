@@ -17,12 +17,15 @@
 // (the operation card's tab bar look, .cut-tabs / .cut-tab; the tab chosen last is kept while the page lives).
 import { CUTTER_SHAPES } from './shaper.js';
 import { loadBits, saveBits, validateBit, changeRefusals, normalizeBit, newBitId, duplicateBit, bitSummary, suggestBitName, bitNote, bitLengthText, parseBitLength, typeFields, bitToolDia, BIT_UNITS, DEFAULT_VBIT_TIP_WIDTH_MM, BIT_CATALOGUE, catalogueMatch, catalogueCopy, bitCopyState, recordFieldsOf, isPreset } from './tool-table.js';
+import { bitProfileSvg, typeProfileSvg } from './bit-profile.js'; // TASK 1129
 import { hintLabel, hintText } from './param-hints.js';
 import { bindHint } from './hint.js';
 import { bindTabKeys } from './tab-keys.js'; // TASK 1118: the one tab-bar arrow-key handler
 import { docUnit } from '#core/settings-manager.js';
 
-const glyph = (type) => `<svg class="cut-ic tt-glyph" viewBox="0 0 18 18" aria-hidden="true">${(CUTTER_SHAPES.find((s) => s.id === type) || {}).icon || ''}</svg>`;
+// TASK 1129: a bit's picture = its drawn profile (bit-profile.js, the ONE drawing); a TYPE (templates, the edit form's chip) = the type's example bit
+const glyph = (bit) => bitProfileSvg(normalizeBit(bit));
+const typeGlyph = (type) => typeProfileSvg(type);
 // the form's rows: each a bit field, its table entry (param-hints.js) and its kind (a length in the bit's unit, an angle in degrees, text)
 const FIELD_ROWS = [
   { field: 'diameter', hint: 'ttDiameter', kind: 'length' },
@@ -100,7 +103,7 @@ export function createToolTableWindow({ doc = document, settings, onChange = () 
   function renderList() {
     listEl.replaceChildren(...bits.map((b) => {
       const row = doc.createElement('div'); row.className = 'tt-row'; row.setAttribute('role', 'listitem'); row.dataset.bit = b.id;
-      row.innerHTML = `${glyph(b.type)}<span class="tt-text"><span class="tt-row-name"></span><span class="tt-row-size"></span></span>
+      row.innerHTML = `${glyph(b)}<span class="tt-text"><span class="tt-row-name"></span><span class="tt-row-size"></span></span>
         <button type="button" class="sync-link-btn tt-edit">Edit</button><button type="button" class="sync-link-btn tt-dup">Duplicate</button><button type="button" class="sync-link-btn tt-del" aria-label="Delete">Delete</button>`;
       row.querySelector('.tt-row-name').textContent = b.name;
       row.querySelector('.tt-row-size').textContent = `${hintLabel(`cutterShape:${b.type}`)} · ${bitSummary(b)}`;
@@ -122,7 +125,7 @@ export function createToolTableWindow({ doc = document, settings, onChange = () 
     // TASK 1112: the bit's type, SHOWN (its glyph and name), never changed: it was picked when the bit was made (tool-table.js changeRefusals)
     const t = CUTTER_SHAPES.find((x) => x.id === draft.type) || { id: draft.type };
     const chip = doc.createElement('span'); chip.className = 'tt-type is-active is-fixed'; chip.dataset.type = t.id; chip.dataset.hint = `cutterShape:${t.id}`; // its hint: the type's (the table's cutter shape entry)
-    chip.innerHTML = `${glyph(t.id)}<span></span>`; chip.querySelector('span').textContent = hintLabel(`cutterShape:${t.id}`);
+    chip.innerHTML = `${typeGlyph(t.id)}<span></span>`; chip.querySelector('span').textContent = hintLabel(`cutterShape:${t.id}`);
     typesEl.replaceChildren(chip);
     unitsEl.replaceChildren(...BIT_UNITS.map((u) => {
       const b = doc.createElement('button'); b.type = 'button'; b.className = 'tt-unit-btn' + (draft.unit === u ? ' is-active' : ''); b.dataset.unit = u; b.textContent = u;
@@ -187,7 +190,7 @@ export function createToolTableWindow({ doc = document, settings, onChange = () 
     listEl.hidden = true; $('.tt-list-actions').hidden = true; formEl.hidden = true; templatesEl.hidden = false;
     templateList.replaceChildren(...CUTTER_SHAPES.map((t) => {
       const b = doc.createElement('button'); b.type = 'button'; b.className = 'tt-template'; b.dataset.type = t.id; b.setAttribute('role', 'listitem');
-      b.innerHTML = `${glyph(t.id)}<span class="tt-text"><span class="tt-template-name"></span><span class="tt-template-desc"></span></span>`;
+      b.innerHTML = `${typeGlyph(t.id)}<span class="tt-text"><span class="tt-template-name"></span><span class="tt-template-desc"></span></span>`;
       b.querySelector('.tt-template-name').textContent = hintLabel(`cutterShape:${t.id}`);
       b.querySelector('.tt-template-desc').textContent = hintText(`cutterShape:${t.id}`);
       b.addEventListener('click', () => edit({ id: newBitId(bits), name: '', type: t.id, unit: docUnit() === 'in' ? 'in' : 'mm', ...(t.id === 'vbit' ? { tipWidth: DEFAULT_VBIT_TIP_WIDTH_MM } : {}) }, true));
@@ -227,7 +230,7 @@ export function createToolTableWindow({ doc = document, settings, onChange = () 
       for (const entry of BIT_CATALOGUE.filter((e) => e.type === t.id)) {
         const row = doc.createElement('div'); row.className = 'tt-row tt-cat-row'; row.setAttribute('role', 'listitem'); row.dataset.cat = entry.id;
         const isIn = Boolean(catalogueMatch(entry, bits));
-        row.innerHTML = `${glyph(entry.type)}<span class="tt-text"><span class="tt-row-name"></span><span class="tt-row-size"></span></span>${isIn
+        row.innerHTML = `${glyph(entry)}<span class="tt-text"><span class="tt-row-name"></span><span class="tt-row-size"></span></span>${isIn
           ? '<span class="tt-cat-in" data-hint="ttCatalogueIn"></span>' : '<button type="button" class="sync-link-btn tt-cat-add" data-hint="ttCatalogueAdd"></button>'}`;
         row.querySelector('.tt-row-name').textContent = entry.name;
         row.querySelector('.tt-row-size').textContent = bitSummary(entry);

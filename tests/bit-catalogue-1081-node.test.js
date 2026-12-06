@@ -18,6 +18,7 @@ import SettingsManager, { createSettingsManager } from '#core/settings-manager.j
 import { parse as parseUnit } from '#core/units.js';
 import * as TT from '../apps/shaper/src/tool-table.js';
 import { CUTTER_SHAPES } from '../apps/shaper/src/shaper.js';
+import { bitProfilePath } from '../apps/shaper/src/bit-profile.js'; // TASK 1129: a bit's picture is DRAWN from its profile
 import { planEntries } from '../apps/shaper/src/cut-plan.js';
 import { storeOps } from '../apps/shaper/src/operations-store.js';
 import { describeOperations, toolOf } from '../apps/shaper/src/operations.js';
@@ -38,8 +39,8 @@ const CAT = TT.BIT_CATALOGUE;
 ok(Array.isArray(CAT) && CAT.length > 0, 'tool-table.js declares BIT_CATALOGUE');
 ok(typeof TT.catalogueMatch === 'function' && typeof TT.catalogueCopy === 'function' && typeof TT.nameSaysType === 'function', 'and catalogueMatch, catalogueCopy, nameSaysType');
 const byId = (id) => CAT.find((e) => e.id === id);
-// a shape picture compared by its paths (the d of each, in order): the type's declared icon (CUTTER_SHAPES) vs an <svg> on the page
-const iconOf = (type) => [...CUTTER_SHAPES.find((t) => t.id === type).icon.matchAll(/ d='([^']+)'/g)].map((m) => m[1]);
+// a shape picture compared by its path (the d): the bit's drawn profile (TASK 1129: bit-profile.js, the one drawing) vs an <svg> on the page
+const iconOf = (bit) => [bitProfilePath(normalizeBit(bit))];
 const pathsOf = (svg) => (svg ? [...svg.querySelectorAll('path')].map((pa) => pa.getAttribute('d')) : null);
 
 // ── 1. the catalogue ──
@@ -124,9 +125,9 @@ try {
     ok(!q('.tt-catalogue').hidden && q('.tt-list').hidden && q('.tt-list-actions').hidden, 'Add from catalogue: the catalogue replaces the list');
     eq(qa('.tt-cat-tab').map((g) => g.dataset.type), CUTTER_SHAPES.map((t) => t.id), 'TASK 1112: a tab per type (the CUTTER_SHAPES order)');
     eq(qa('.tt-cat-tab').map((e) => e.textContent), ['End mill', 'Ball nose', 'Bowl bit', 'V-bit', 'Tapered ball nose', 'Tapered end mill'], 'each tab named by its type');
-    const tabRows = CUTTER_SHAPES.flatMap((t) => { q(`.tt-cat-tab[data-type="${t.id}"]`).click(); return qa('.tt-cat-row').map((r) => [r.dataset.cat, pathsOf(r.querySelector('svg.tt-glyph'))]); });
+    const tabRows = CUTTER_SHAPES.flatMap((t) => { q(`.tt-cat-tab[data-type="${t.id}"]`).click(); return qa('.tt-cat-row').map((r) => [r.dataset.cat, pathsOf(r.querySelector('svg.bit-prof'))]); });
     eq(tabRows.map((r) => r[0]), CAT.map((e) => e.id), 'every catalogue entry, once, under its type\'s tab');
-    eq(tabRows.map((r) => r[1]), CAT.map((e) => iconOf(e.type)), 'each entry with its type\'s shape picture');
+    eq(tabRows.map((r) => r[1]), CAT.map((e) => iconOf(e)), 'each entry with its own drawn profile');
     const rowOf = (id) => { q(`.tt-cat-tab[data-type="${byId(id).type}"]`).click(); return q(`.tt-cat-row[data-cat="${id}"]`); }; // its type's tab, then its row
     eq([rowOf('cat-bn-1-8in').querySelector('.tt-row-name').textContent, rowOf('cat-bn-1-8in').querySelector('.tt-row-size').textContent], ['1/8 in ball nose', '1/8 in (3.175 mm)'], 'its name and its size');
     const inMyBits = () => CUTTER_SHAPES.flatMap((t) => { q(`.tt-cat-tab[data-type="${t.id}"]`).click(); return qa('.tt-cat-row').filter((r) => r.querySelector('.tt-cat-in')).map((r) => r.dataset.cat); });
@@ -183,9 +184,9 @@ try {
     pressEl('#op-type-contour');
     eq(cardTypeOf(doc), 'Contour', 'a new Contour, open');
     pressEl('.cut-bit-trigger');
-    const rows = qa('.cut-bit-opt').map((o) => ({ id: o.dataset.bit, type: o.dataset.type, icon: pathsOf(o.querySelector('svg.cut-ic')), size: o.querySelector('.cut-bit-size').textContent }));
-    eq(rows.map((r) => [r.id, r.type, r.icon]), table.map((b) => [b.id, b.type, iconOf(b.type)]), 'every row shows its type\'s shape picture');
-    ok(JSON.stringify(iconOf('endmill')) !== JSON.stringify(iconOf('ballnose')), 'an end mill\'s picture is not a ball nose\'s');
+    const rows = qa('.cut-bit-opt').map((o) => ({ id: o.dataset.bit, type: o.dataset.type, icon: pathsOf(o.querySelector('svg.bit-prof')), size: o.querySelector('.cut-bit-size').textContent }));
+    eq(rows.map((r) => [r.id, r.type, r.icon]), table.map((b) => [b.id, b.type, iconOf(b)]), 'every row shows its bit drawn profile');
+    ok(JSON.stringify(iconOf(byId('cat-em-1-8in'))) !== JSON.stringify(iconOf(byId('cat-bn-1-8in'))), 'an end mill\'s picture is not a ball nose\'s');
     const sizeOf = (id) => rows.find((r) => r.id === id).size;
     eq([sizeOf('em-1-8in'), sizeOf(bn.id)], ['1/8 in (3.175 mm)', '1/8 in (3.175 mm)'], 'a name that says its type: the size only');
     eq(sizeOf('bit-up'), 'end mill · 1/8 in (3.175 mm)', 'a name that does not say its type: the type first');
@@ -194,7 +195,7 @@ try {
     const rec = () => storeOps().find((o) => o.type === 'contour').settings;
     eq([rec().bitId, rec().bitName, rec().cutterShape, rec().toolDia], [bn.id, '1/8 in ball nose', 'ballnose', IN('1/8')], 'picked: the operation stores cutterShape ballnose (the catalogue copy\'s)');
     eq([q('.cut-bit-cur').textContent, q('.cut-bit-line').hidden], ['1/8 in ball nose', true], 'the card: its Tool row says ball nose (TASK 1111: its name says it all: no line under it; no Cutter shape row)');
-    eq(pathsOf(q('.cut-bit-ic svg')), iconOf('ballnose'), 'the Bit row shows the ball nose picture');
+    eq(pathsOf(q('.cut-bit-ic svg')), iconOf(bn), 'the Bit row shows the ball nose picture');
     app.prepare.ok();
     const ops = describeOperations(st, planEntries());
     eq([ops[0].heading, toolOf({ cutType: 'contour', ...rec() }).label], ['Change to 1/8 in ball nose', '1/8 in ball nose'], 'the tool change and the operation say ball nose');

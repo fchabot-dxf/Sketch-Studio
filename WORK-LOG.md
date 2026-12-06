@@ -19910,3 +19910,16 @@ Three follow-ups from 1107/1111/1112. (1) ONE tab-bar arrow-key handler: new app
 - **Behaviour change for existing users**: a support resized on its own since TASK 1122 (merged 2026-12-05) is cut and drawn at the Roughing's Column diameter / Rib width
   again (its file / paths change accordingly); its stored size stays in the saved document until that support is next edited on the canvas or Reset supports is pressed.
   No resize handle on a selected support. The Edited supports count no longer counts a resize.
+- **Tests**: tests/supports-1122-node.test.js (fail-first: on origin/main's supports.js / prepare-view.js it stops at "2 1125: a size-only edit: the layout of no
+  edit at all"): a stored size is not read (columns and ribs), a size beside a move keeps the move only, `edited` has no `sized`, a size-only edit off the work area is not
+  `unused`, the Roughing's paths with stored sizes = with none, the card's Edited count ignores sizes; Off = today's file (TASK 1077's md5, unchanged checks); 132 checks.
+  tests/supports-1122-live.test.js (desktop 1280 x 800 + phone 390 x 844): c:0,1 holds { size: 14 } in the store before the Roughing opens (a saved design): drawn
+  at the Column diameter, selected = no size handle, dragged = its edit is { dy } only; grid drag, column drag, remove, With the Shaper, OK, 3D Review as before. (A first
+  version wrote the size inside the open session: that bypassed prepare-stage.js withCarry, left the Contour out of date and the Review waiting; origin/main's own test
+  passed on the same machine: a test artefact, the seeding moved before the session.)
+- **Runs**: gate:quick 738/738 (`GATE tier=quick jobs=quick=22 files=738 pass=738 fail=0 elapsed=293s`); supports-1122-live ok; from the merge plan, one at a time:
+  boundary-810, relief-view-889, roughing-contour-792 desktop + phone, rough-order-1077 desktop + phone, review-live, contour-offset-1075: all ok.
+- **Evidence** (.evidence/1125/, local): byte-identity.txt (one-off check vs 4fb9ca1f's supports.js: 108/108 specs with no stored size identical to TASK 1122's layout and
+  key; 108/108 with stored sizes = TASK 1122's layout with the sizes taken out); live-desktop-prepare-selected-no-size-handle.png af4d950c1cd6dfd9e79cb22069704c03,
+  live-phone-prepare-selected-no-size-handle-crop.png b5267318ce89c87fc93536b13af22c6d (every column one size, the selected one thicker, no size handle),
+  live-desktop-review.png d746bc1d696bb7f9570eefec27db3ae8.

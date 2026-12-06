@@ -25,6 +25,9 @@ export function setKeepHub(storage, on) {
 export const folderPlace = (path) => (!path || path === '/' ? 'My Files' : `My Files${path.slice(0, -1)}`);
 
 let targets = {}; // set key -> { filename, remotePath }
+let revision = 0; // TASK 1136: bumped on every change (shaper-doc.js shaperDocRevision: a send's answer changes the design without the user's input)
+/** TASK 1136: the targets' change mark. */
+export const hubTargetsRevision = () => revision;
 
 /** The design's targets ({ <set key>: { filename, remotePath } }, a copy; {} = never sent). */
 export const getHubTargets = () => Object.fromEntries(Object.entries(targets).map(([k, t]) => [k, { ...t }]));
@@ -32,6 +35,7 @@ export const getHubTargets = () => Object.fromEntries(Object.entries(targets).ma
 export function setHubTargets(rec) {
   targets = {};
   if (rec && typeof rec === 'object' && !Array.isArray(rec)) for (const [k, t] of Object.entries(rec)) { const v = asHubTarget(t); if (v) targets[k] = v; }
+  revision++;
   return getHubTargets();
 }
 /** The target of the set `key` ({ filename, remotePath }) or null. */
@@ -40,6 +44,7 @@ export const getHubTarget = (key) => (Object.hasOwn(targets, key) ? { ...targets
 export function setHubTarget(key, t) {
   const v = asHubTarget(t);
   if (v) targets[key] = v; else delete targets[key];
+  revision++;
   return v ? { ...v } : null;
 }
 // a valid target, in the server's folder form, or null (a stored value is read through here: a document holds plain JSON)

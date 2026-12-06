@@ -170,7 +170,7 @@ const exportDepths = (st) => [...shaperSvgOf(st, planEntries()).matchAll(/shaper
       const d = await app.storedDoc();
       const [e] = d.hosts.shaper.stl;
       eq(e.zMm, -2, 'the document stores the Z position');
-      eq(Object.keys(e), ['part', 'name', 'up', 'rotation', 'unit', 'zMm', 'triangles', 'sizeMm', 'mesh', 'relief', 'opened'], '... beside the other fields');
+      eq(Object.keys(e), ['part', 'name', 'up', 'rotation', 'unit', 'zMm', 'triangles', 'sizeMm', 'mesh', 'meshHash', 'relief', 'opened'], '... beside the other fields');
     } finally { await app.close(); }
   }
   {
@@ -181,7 +181,7 @@ const exportDepths = (st) => [...shaperSvgOf(st, planEntries()).matchAll(/shaper
       eq(handed().levels.at(-1).z, 19, 'reopened: clipped at the board\'s bottom');
       typeZ(app, '0');
       const d = await app.storedDoc();
-      eq(Object.keys(d.hosts.shaper.stl[0]), ['part', 'name', 'up', 'rotation', 'unit', 'triangles', 'sizeMm', 'mesh', 'relief', 'opened'], 'back at 0: the entry as before TASK 1121 (no zMm)');
+      eq(Object.keys(d.hosts.shaper.stl[0]), ['part', 'name', 'up', 'rotation', 'unit', 'triangles', 'sizeMm', 'mesh', 'meshHash', 'relief', 'opened'], 'back at 0: the entry as before TASK 1121 (no zMm)');
       eq(regionOf(part()).zMm, undefined, '... and the region says none');
     } finally { await app.close(); }
   }

@@ -20045,6 +20045,87 @@ the stl not the actual thing and an OK button confirms?" -> yes). Branch `agents
 
 ## TURN 1129
 Task 1129 (owner 2026-12-06, "Make bit profile bigger or easier to see"). The bit's picture is now DRAWN by ONE function, `apps/shaper/src/bit-profile.js` (`bitProfilePath` / `bitProfileSvg` / `typeProfileSvg`), from the bit's real profile (`recordFieldsOf` -> `#core/cutter-profile.js cutterProfile`, read only): end mill flat, ball nose round, bowl its corner radius, V-bit its angle and tip, tapered bits their cone. The hand-drawn 18 px `CUTTER_SHAPES[].icon` set is gone. Scale chosen: SHAPE FIRST, each bit fills its 24 x 40 box (uniform scale per bit; a long cone is cropped at 2.5 diameters, its slope kept); the diameter is written beside it. Drawn in the same places: the card's Tool dropdown value and rows, My bits list, catalogue rows, Add bit templates, the edit form's type chip (the Operations list's "Change to" rows show text only, no icon). Row = profile column | name over size, rows >= 48 px, the closed dropdown 48 px tall. Behaviour change for existing users: the bit icons' size and look (and the Tool dropdown trigger 34 -> 48 px). Tests: bit-profile-1129-node (new); bit-catalogue-1081 node + live and prepare-look / tool-table-live helper updated to the new icon. Evidence `.evidence/1129/` (before-/after- phone + desktop Tool menu, My bits).
+
+## TURN 1136 (task 1136, Claude Opus subagent, branch agents/buffer-poll-1136): THE DOCUMENT VERSION: an unchanged document costs nothing per tick (BUG-914); the tooltip's swallow (BUG-915)
+
+Owner 2026-12-06 on his phone, a detailed STL relief in Shaper: toolpaths "taking forever", the page reloaded by itself, a card's OK that ignored taps.
+
+- **1. Who read the document on a timer / a UI refresh** (main 6a9b831e, `packages/ui/document-buffer-core.js`):
+  - `poll` (setInterval pollMs 1500, :545) -> `saveWorkingBuffer` (:354) -> `captureBufferSnapshot` (:342): `activeContent()` (:338 -> `fullSigNow` :329, an
+    Untitled only, twice: the early return and `content`) + `fullDoc()` (:349: serializeDocument + the host's getHostData, Shaper's captureShaperDoc: the mesh
+    text, the regions' levels, the selection list JSON-cloned) + `JSON.stringify(payload)` (:358: the WHOLE snapshot, every aside tab's document too); then, a stored
+    design, `currentDoc()` + `docChangeSig` (:380). Every 1.5 s, whatever happened.
+  - every sketch history step (start, :547) -> `saveWorkingBuffer` (the same snapshot).
+  - `packages/ui/document-tabs.js` refresh (setInterval pollMs 500, :268) -> `tabs()` (:775) -> `needsSavePrompt` (:448) -> `activeContent` -> `fullSigNow` (an
+    Untitled only): every 500 ms. Also `shouldWarnLeave` (beforeunload) and every `tabs()` caller (project-actions.js, sidebar-projects.js, shaper-app.js designKey).
+  - `mergeTabBuffers` -> `tabSig` (:103: `JSON.stringify([name, doc])` of every Untitled tab, stored and this page's) at every buffer write.
+  - `resetHostBaseline` -> `hostDataSig` (the sidecar's JSON) at each load / bind.
+- **2. THE DOCUMENT VERSION** (`packages/ui/document-buffer-core.js`, the one place): the document is read (`readDoc`: currentDoc + its autosave signature + its
+  content signature) only when a signal says it may have changed, and the read is kept for that version (`sigs()`): poll, the content test (needsSavePrompt / the
+  tab dot), the open-tabs snapshot all read the kept one. The signals (listened to between start and stop): the sketch history (`state.addHistoryListener`), the
+  user's input on the page (pointerdown / up / cancel, a pointermove with a button down, keydown / up, input, change, drop, paste, cut: capture listeners on the
+  window), the DOC_UNIT setting (`SettingsManager.subscribe`), the host's revision (NEW option `hostRevision()`), and the buffer's own loads / binds / saves as
+  (`resetHostBaseline` touches). A signal is FOLLOWED: the next tick reads again, and every tick after it while the read differs from the one before (an undo step
+  is taken before its edit; the solver moves the drawing for frames). A read in the signal's own task is never kept (`changing`, ended by a setTimeout 0): the
+  undo step's notify comes before its edit in the same handler. flush / a tab put aside / the page hidden or closed read anew. A buffer not started reads anew every
+  time (the old behaviour). The open-tabs snapshot is compared by KEY (`SNAPSHOT_KEY_DOCS`: the active document by its content signature + unit as last read, an
+  aside tab's by its document object) and built in full only when the key changed.
+  - Shaper declares its revision: `apps/shaper/src/shaper-doc.js shaperDocRevision` = each store's change mark: operations-store.js `storeVersion` (its existing
+    `version`), stock.js `stockRevision`, stl-source.js `stlRevision`, selection-list.js `selectionsRevision`, shaperhub-target.js `hubTargetsRevision` (a
+    ShaperHub send's answer changes the design with no input and no history step: shaper-app.js setHubTarget). `apps/shaper/src/design-canvas.js` passes it.
+  - SketchStudio has no sidecar: the version alone. **Pen Plotter and Trace keep the old behaviour** (a sidecar and no revision: every read is new): their
+    sidecars are small and carry no large value; their stores (plotter state.js, trace's params / imageName) have no change mark to declare without touching
+    every writer.
+- **(b) large immutable values by a hash kept beside them** (`#core/document.js BLOB_HASH_SUFFIX`: `<name>` + `<name>Hash` on the same object; the buffer's
+  `docChangeSig` replacer `blobByHash` reads the hash, never the content; a save writes the content). Blobs found: (1) an STL source's mesh text
+  (`stl[i].mesh`, 9.8 MB for the 204k-triangle test mesh): `meshHash` = `#core/stl-slice.js meshSig(tris)` (task 1124's function, byte for byte, same name and
+  signature, exported; made once per mesh, WeakMap); (2) a region's relief levels (`regions[k].levels`, 1.8 MB for that mesh at today's slicer, 4.8 MB for the coin
+  at 1124's 0.05 mm): `levelsHash` = `selection-edit.js digestText(JSON.stringify(levels))` (identityOf's hash loop split out; once per levels array, WeakMap;
+  made again at every capture, never trusted from a stored document: shaper-doc.js applyShaperDoc reads regions without it). Not blobs: the selection list (after
+  task 1124 its entries are small), operations, stock. `tabSig` (the open tabs' merge) uses docChangeSig too.
+- **3. The old buffer format**: nothing signature-like was ever persisted (`lastSig` / `emptySig` live in the page; the open-tabs buffer stores documents, `content`
+  and `saveOk`); an old buffer's documents simply lack meshHash / levelsHash. Opened by this build (node test 13: a stored design + an unsaved Untitled with
+  content, both written as the old build wrote them): both tabs back, the stored one asks nothing (no false prompt), the Untitled asks as before, showing writes
+  nothing, idle reads nothing, an edit is saved (with the text AND the hashes now), switching back saves nothing. A document read without the hash is compared by
+  its text until the host captures it again (then it carries the hash).
+- **4. Every way a document changes** (tests/buffer-version-1136-node.test.js, real sketch state + real Shaper stores): idle 0 reads; an edit (undo step before its
+  change, same task); Undo; Redo; a new operation; an operation setting; a support edit; a Mesh card's OK (putStlSource); a ShaperHub send's answer; the unit and
+  back; a change after an input with no history step; an Untitled's prompt at once / after ticks / gone after Undo; its rename in the open-tabs buffer; a tab switch
+  (each tab's prompt its own, nothing saved again); a Drive conflict (Drive's version loaded writes nothing back, an edit after it saved); a restore (not saved
+  again); the hash rule (text vs hash, array blobs). Live: tests/buffer-version-1136-live.test.js.
+- **Tooltip** (`packages/ui/cursor-tooltip.js`, task 1131's correction): the click swallow belongs to the press that showed the hint (onDown clears it; a long press
+  ended in a drag ate the next tap: Shaper's supports grid handle then OK); a long press told by the events' own timeStamps (tiny; Chrome delivers the queued lift
+  first, so defensive there). Test tests/tooltip-busy-tap-1136-node.test.js (task 1131's, taken here; fails on main: case 1 and case 3).
+- **Behaviour change for existing users**: none visible. Saved Shaper documents now carry `meshHash` beside each STL source's mesh and `levelsHash` beside each
+  region's levels (older builds ignore them). The tab dot of an Untitled may follow an edit made inside an async handler (an await between its undo step and its
+  change) one tick later (≤ 1.5 s) instead of ≤ 0.5 s; the autosave itself follows every signal at the next tick as before.
+- **Measured**: (`.evidence/1136/measure.mjs`, untracked; one hold of the shared CPU lock, before = origin/main 7bf428a3, after = 3903da28, each from an archive copy;
+  Shaper, a NAMED design on the fake Drive, a dense synthetic relief built by `.evidence/1136/mesh.mjs` (204,300 triangles, 10.2 MB STL; the document 10.2 MB: mesh
+  text 9.8 MB, regions 0.44 MB); phone 390 x 844 touch; per 10 s IDLE: CDP Performance TaskDuration / ScriptDuration, sampled heap allocations (collected
+  included), long tasks; 8 touch taps on a probe square: click handler time - the pointerdown's timeStamp; a Contour (1/8 in ball nose) at x4: busy share while it
+  generates, its OK's tap -> click):
+
+  | per 10 s idle            | before x4 | after x4 | before x6 | after x6 |
+  |--------------------------|-----------|----------|-----------|----------|
+  | main-thread busy (ms)    | 585       | 396      | 1030      | 538      |
+  | of it script (ms)        | 317       | 64       | 549       | 50       |
+  | allocated (MB)           | 117.4     | 0.1      | 136.9     | 0.1      |
+  | long tasks               | 1 (54 ms) | 0        | 7 (67-78 ms, one per tick) | 0 |
+  | JS heap used (MB)        | 38.7      | 19.2     | 38.7      | 19.2     |
+  | tap -> click (ms, 8 taps)| 65-78     | 54-79    | 55-139    | 54-81    |
+
+  Contour at x4: before 1261 ms busy in 8.3 s (15.2 %), 5 long tasks, OK tap -> click 109 ms; after 1126 ms (13.5 %), 2 long tasks, 94 ms. The buffer's own
+  idle cost is gone (script 0.5-0.6 % of the time, 0.1 MB allocated: nothing proportional to the document); the busy time left (~350-490 ms per 10 s) is not
+  script. Attributed by a 10 s devtools timeline trace of the idle page at x6 (`.evidence/1136/attrib-before.log` / `attrib-after.log`, main-thread events summed
+  by name): TimerFire 492 -> 17 ms (the buffer's poll and the tab strip's refresh), v8.callFunction 616 -> 148 ms, GC (MajorGC + MinorGC) 33 -> 0 ms; left as it
+  was: FireAnimationFrame 186 -> 178 ms (the page's own requestAnimationFrame loop: not the buffer, not changed here). Logs `.evidence/1136/before-run.log` /
+  `after-run.log`, `measure-before.json` / `measure-after.json`, `measure-*-attrib.json`.
+- **Live tests run** (inside one hold of the shared CPU lock, one at a time, `.evidence/1136/lives.log`): 46 / 46 pass: buffer-version-1136-live, doc-unit-1120 x4,
+  document-restore-gate, document-tabs-* x9, drive-folder-browser, drive-only-saves, drive-rename, prepare-drive-conflict-766, prepare-drive-own-write-766,
+  save-as-drive-759, save-as-local-759, save-button-768, save-button-layout-768, save-key-leave-sketchstudio, save-to-file-in-projects, saveas-overwrite,
+  settings-drive-773, shared-tabs-684 x3, sidebar-drive, sync-fixes-774 / 788, sidecar-on-show-687, design-only-706, first-click-771, stl-open-790, insert-stl-841,
+  stl-z-1121, stl-scale-1108, stl-pending-1126, list-menu-1106, noshift-813, param-hints-770-phone-depth, mobile-touch. gate:quick 723 / 723 (20 deferred: the
+  exclusive timing tests, the lock held by another seat).
 ## TURN 1128 (all four apps as INSTALLED apps: the top bar takes the top strip's colour, maskable icons, a splash page; Claude Sonnet subagent)
 - **Top colour**: each host has ONE theme (Sketch light, Pen Plotter cream, Shaper and Trace dark: no in-app light / dark switch, no stage changes the colour). The topmost
   strip is the desktop header (`header.sk-header`, --sk-header-bg) where it shows, else on a phone the document tab strip (`.sk-doctabs`, --sk-doctab-strip =

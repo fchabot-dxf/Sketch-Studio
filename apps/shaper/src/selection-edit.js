@@ -23,7 +23,10 @@ export function canonicalJson(val) {
  *  the canonical JSON itself: an STL relief's entry was 11.8 MB (sigs 5.9 MB + payloadSig 4.9 MB), JSON-cloned by every getSelections() (the document
  *  buffer's poll, every undo snapshot): main-thread long tasks while operation paths generate. */
 function identityOf(val) {
-  const text = canonicalJson(val);
+  return digestText(canonicalJson(val));
+}
+/** TASK 1136: that digest of a TEXT (identityOf's, split out): a relief's levels' hash in a document (shaper-doc.js `levelsHash`). */
+export function digestText(text) {
   let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
   for (let i = 0; i < text.length; i++) {
     const c = text.charCodeAt(i);

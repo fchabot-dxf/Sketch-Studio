@@ -27,6 +27,8 @@ export const CONTOUR_PREFIX = 'contour:';
 
 const cloneOp = (op) => ({ id: op.id, type: op.type, on: op.on !== false, settings: { ...op.settings }, geometry: op.geometry.map((r) => ({ ...r })) });
 const bump = () => { version++; index = null; };
+/** TASK 1136: the store's change mark (bumped on every change): part of the Shaper document's revision (shaper-doc.js shaperDocRevision). */
+export const storeVersion = () => version;
 
 /** The stored operations, in list order (live objects: read them, change them only through this module). */
 export const storeOps = () => S.ops;

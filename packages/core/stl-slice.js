@@ -368,8 +368,10 @@ const reduced = (loops, tol) => loops.map((L) => reduceLoop(L, tol)).filter((L) 
 // IDENTITY, `sourceSig` on its region: what the relief is a function of, and nothing else: the mesh (its triangles' bytes, hashed once per mesh), the orientation
 // (the rotation), the unit, the scale, the Z position and the slicer's own numbers (STL_SLICE: another slicer makes another relief). Two slices of the same source
 // carry the same sourceSig and the same relief; any of them changed, another. apps/shaper selection-edit.js identifies such a region (and its payload) by it.
+// TASK 1136: a mesh's HASH (its triangles' bytes, hashed once per mesh): the hash its text is compared by in a document (apps/shaper stl-source.js `meshHash`,
+// #core/document.js BLOB_HASH_SUFFIX). The same function as task 1124's (its relief's source identity), the same name and signature: one mesh hash.
 const MESH_SIG = new WeakMap(); // the mesh (never mutated) -> its bytes' hash
-function meshSig(tris) {
+export function meshSig(tris) {
   let h = MESH_SIG.get(tris);
   if (h) return h;
   const f = tris instanceof Float32Array ? tris : Float32Array.from(tris), u = new Uint32Array(f.buffer, f.byteOffset, f.length);

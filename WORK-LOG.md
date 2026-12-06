@@ -20223,13 +20223,19 @@ task 1124 (Adaptive heights / Leftover / fill; Step depth when off), nothing new
   relief-view-889-node, tool-table-842-node, supports-1122-node, split-files-888-node, opfirst-relief-live, roughing-contour-792 live helper, the hunt helper (c: the file's
   depth grid; d: the polygon engine on the part without its mesh; the offset and inches checks), the corpus (RELIEF_CONTOUR_1138: the 20 of 909 cases with such a Contour,
   scanned; opfirst-corpus / paths-817-corpus).
-- **OPEN (advisor's decision): tests/export-sim-801-perf-wave-3d-live.test.js fails** ("a point stepped back to shows the same wood as before"; passed on the base in 57 s):
-  the wave relief's Contour no longer reaches 32.5 mm beyond the part (1124's fill rings did: its items' extent -32.5..152.4 mm, now -3.2..123.2, the bit's reach;
-  .evidence/1138 extent.mjs), so the Review's carve grid (512 points across the cuts' reach) is finer: 0.263 mm cells, were 0.369; each live redraw of the simulation then
-  costs 10-12 ms in headless Edge's swiftshader (was 6-8 ms), over review-view.js's degrade net (SIM_HEAVY_MS 8 ms for 1 s): the simulation shows the run's end state (its
-  designed fallback), so a scrub back shows the same wood as forward (.evidence/1138 simprobe.mjs: base rebuilds 10,6,6,7,7,12,8 ms, never degraded; branch 23,12,11,11,11,
-  12,11,10,10,8 ms, degraded at the 11th). Not changed here: the net, the test's speed and the grid are not the relief code's; raising them is not allowed.
-- **tests/export-sim-801-live.test.js** fails on the base too ("desktop: Pause stops it (323 = 834)", .evidence/1138/t-before-export-sim-801-live.test.js.log): not this task's.
+- **tests/export-sim-801-perf-wave-3d-live.test.js and tests/export-sim-801-live.test.js: fixed (advisor's ruling: the animation's own grid).** Cause: the wave relief's
+  Contour no longer reaches 32.5 mm beyond the part (1124's fill rings did: its items' extent -32.5..152.4 mm, now -3.2..123.2, the bit's reach; .evidence/1138
+  extent.mjs), so the carve grid (512 points across the cuts' reach) got finer: 0.263 mm cells, were 0.369; each live redraw of the simulation then cost 10-12 ms in
+  headless Edge's swiftshader (was 6-8 ms), over review-view.js's degrade net (SIM_HEAVY_MS 8 ms for 1 s): the simulation fell back to the run's end state, so a scrub
+  back showed the same wood as forward, and Pause did not stop the wood (export-sim-801-live "desktop: Pause stops it (323 = 834)", which failed on the 1124 base too:
+  the same cause). Fix: the ANIMATION carves on its own declared, coarser grid: `CARVE_GRID.simMaxCells: 256` (packages/core/heightmap-carve.js, beside maxCells 512,
+  with the reason; 256 = the animation's cap before task 1124); packages/core/relief-model.js `simGrid(board, inBoard)` reads it; the simulation's stock is built in
+  apps/shaper/src/review-view.js setSim (`sim.grid = simGrid(lastRel.rel.board)`) and each pass's grid (`simGrid(lastRel.rel.board, false)`): the live simulation
+  only. The still 3D Review keeps the fine grid (buildRelief's createCarveGrid, the default resolution = CARVE_GRID, maxCells 512): both grids come from the ONE
+  declaration. When the run is over (the export-sim view's `end`) the Review shows the still finished part (showRelief of the fine grid), as before the run.
+  Redraws (.evidence/1138 simprobe.mjs, headless Edge swiftshader): base (1124) 10,6,6,7,7,12,8 ms, never degraded; before (this branch, 512) 23,12,11,11,11,12,11,
+  10,10,8 ms, degraded at the 11th; after (256 x 256, cell 0.527 mm) 10,13,2,2,3,3,3,3,3,3,2,3 ms over 201 rebuilds, never degraded (simprobe-simgrid256.txt).
+  The test's own PERF line after: "3D rebuilds n=194 median 3 p95 5 max 6 ms"; export-sim-801-perf-wave-3d-live ok in 27 s, export-sim-801-live ok in 44 s.
 - **A Roughing on the grid (task 1143, estimate)**: with the pieces above, per level: the material at that depth = T above the level (a threshold), grown by the allowance
   (maxDisc) and by the bit radius + the Origin's automatic offset (maxDisc, or distanceTransform < r + m), its complement in the work area = the pocket; Terraces = mask
   differences of consecutive levels; the spill rule (2 (r + m) round what a pocket over the piece cannot clear) and Min terrace width as distance-transform thresholds; the

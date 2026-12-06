@@ -19916,8 +19916,8 @@ the stl not the actual thing and an OK button confirms?" -> yes). Branch `agents
   again (payload byte for byte = a fresh slice; test 5); `sizeAtScaleOne` (the turned size at scale 1, kept per mesh / turn / unit) feeds scaleForSize and the card's
   pending sizes: a step reads no triangle (was one pass over the mesh per tap, ~67 ms at 6x). NOT reusable: the height grid on a size change (its cell is 0.1 mm
   absolute: a scaled part is a different grid, not the same one rescaled).
-- **After** (6x phone, same relief): 5 taps go through in 2.0-2.7 s (was 22.5 s), longest task while pending 250-396 ms (each tap: the card, the preview); OK = ONE slice:
-  2653 ms at 3.5 in (was 2464 per change), 4932 ms at 5 in; desktop OK at 5 in 873 ms. (Another seat's merge gate held the machine during some runs: one OK took 8.3 s,
+- **After** (6x phone, same relief): 5 taps go through in 1.06 s (was 22.5 s), longest task while pending 58 ms (250-396 ms before sizeAtScaleOne); OK = ONE slice:
+  2653 ms at 3.5 in (was 2464 per change), 4570-4932 ms at 5 in; desktop OK at 5 in 873 ms (.evidence/1126/repro-after-*.log). (Another seat's merge gate held the machine during some runs: one OK took 8.3 s,
   one 13 s: noisy, same code path.)
 - **Behaviour change for existing users**: a change on the Mesh card (size, stepper, Z, Up, Units, Orient's Done) needs the card's OK; until then the canvas shows a
   dashed preview and the card says it is not applied. A held stepper now steps (and previews) at every repeat. Orient's Done no longer slices by itself.

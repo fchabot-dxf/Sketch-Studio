@@ -19919,12 +19919,12 @@ Owner 2026-12-06: "I don't mind more loops, I want an exact model"; ruling "an a
 - **Roughing on a relief**: a bit picked for a Roughing of a part with levels starts its step at min(the bit's step, 0.5 mm) (stepped-cut.js RELIEF_ROUGH,
   tool-table.js bitPickFields { relief }); a typed step wins; a stored step is kept.
 - **The 3D Review**: CARVE_GRID maxCells 256 -> 512 (the coin 506 x 488 points at 0.2 mm, was 256 x 256 at 0.40 x 0.38). A relief contour's DRAWN centre path is
-  one-sided (never nearer the material than the Origin's own path, at most 0.11 mm farther) and cleaned first: BUG-910 (Clipper's needle at a concave vertex in line
+  one-sided (never nearer the material than the Origin's own path, at most 0.11 mm farther) and cleaned first: BUG-912 (Clipper's needle at a concave vertex in line
   with its neighbours: the Review dug a needle a bit radius deep; 1123 E's hairlines). Overcut points of the 0.05 mm carve: 88 -> 0.
 - **Item 6**: the Review is NOT mirrored: 1123's one-off hillshade drew the design's y up (flipped); in the app's frame (y down) the mesh is a correct Roma head with
   the legend reading normally (.evidence/1124/hs-whole-mesh-appframe.png d181c9d1ef4753c8330d0346c67b3a90), the same way round as the Review (its rim bump at the
   bottom in both). Not a bug; BUG-ARCHIVE unchanged for it.
-- **Found and fixed**: BUG-911: a smoothed island touching its trough's wall was never bridged (bridgesOf read its space from its first point): its pass swung 0.28 mm
+- **Found and fixed**: BUG-913: a smoothed island touching its trough's wall was never bridged (bridgesOf read its space from its first point): its pass swung 0.28 mm
   into the wood (the 1076 hunt's wave at 0.05 mm levels).
 - **Coin, before / after** (0.05 mm carve of the Review's plans vs the mesh; node; generate ms on a shared machine):
   before (main): 119 paths (7 / 46 / 66), 37 levels, uncut 10.2 %, mean 0.315, p90 0.665, flat 0-5 deg p90 1.091, lettering mean 0.380 p90 0.582, overcut points 88,
@@ -19950,7 +19950,7 @@ Owner 2026-12-06: "I don't mind more loops, I want an exact model"; ruling "an a
   Roughing's picked step <= 0.5 mm; (3) new STL imports / re-slices are sliced every 0.05 mm: a Roughing reads the same sections at its depths, its pockets move by at
   most 0.05 mm (the union of more simplified sections: more wood kept, never less; the dome tests re-pinned); a Contour with Adaptive heights off on such a part is
   placed against the finer sections (its lines change, closer to the slope); (4) the Review grid 512 and the drawn relief contour paths one-sided (corpus: 14 cases'
-  Paths / 3D items, rebased by name DRAWN_CENTRES_1124, their files unchanged); (5) BUG-911's bridge (no corpus file changed).
+  Paths / 3D items, rebased by name DRAWN_CENTRES_1124, their files unchanged); (5) BUG-913's bridge (no corpus file changed).
 - **Tests**: tests/exact-relief-1124-node.test.js (7,010 checks), tests/exact-relief-1124-live.test.js (desktop 1280 x 800 + phone 390 x 844); re-pinned / adapted
   with the reason in each: 792, 809/1076 hunt helper (the bit room rule, the cleaned centre), 889, 1077, 1097, 1104, 1108, 1111, 1121, 1122, 730, 770, 810, 1092,
   cut-offset-types, opfirst / paths-817 corpus helpers.

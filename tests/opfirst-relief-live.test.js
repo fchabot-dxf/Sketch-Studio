@@ -22,7 +22,7 @@ const base = JSON.parse(fs.readFileSync(new URL('baseline.json', DIR), 'utf8')).
 // TASK 1083 (BUG-693): this case's Contour writes 7 levels; its 3D items' level numbering (terrace k of N) counted 8: they differ from the baseline's only by it
 // (tests/helpers/opfirst-corpus.js ROUGHING_FIXES_1083; the node measure of the case; its download and rows are the baseline's)
 // TASK 1082: and its Contour placed for its ball nose (the node measure of the case again: .evidence/1082/measure-one.mjs; its download is the baseline's, rebased['1082'])
-// TASK 1124: and its relief Contour's DRAWN centre path one-sided and cleaned (BUG-910; tests/helpers/opfirst-corpus.js DRAWN_CENTRES_1124): the node measure again
+// TASK 1124: and its relief Contour's DRAWN centre path one-sided and cleaned (BUG-912; tests/helpers/opfirst-corpus.js DRAWN_CENTRES_1124): the node measure again
 // (.evidence/1124 scan-one.mjs); was b2a2a6f9a61b4d8943425f776fd923f0; its download and rows still the baseline's
 const DCONTENT_1083 = '690129a1c793ab517348bc9dd80324e6';
 const sidecar = JSON.parse(JSON.stringify(c.sidecar));

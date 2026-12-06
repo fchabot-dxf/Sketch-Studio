@@ -996,7 +996,7 @@ export function createCutPanel(hostEl, opts = {}) {
       partDepth: Number(model.partDepth) > 0 ? Number(model.partDepth) : null, // TASK 810: the part's depth (the Bottom's default; a Contour's is its part's)
       walls: model.walls || null, // TASK 810: a Contour's walls { shown, value (in effect), defaultId }
       supportBy: model.supportBy || null, // TASK 1122: the open Roughing's supports by kind ({ hand, shaper } counts: the Cut off shortcut in effect)
-      supportEdited: Number(model.supportEdited) || 0, // TASK 1122: how many of its supports are moved, resized or removed
+      supportEdited: Number(model.supportEdited) || 0, // TASK 1122: how many of its supports are moved or removed (TASK 1125: none has a size of its own)
       record: rec, note: Array.isArray(model.note) ? model.note : [] };
     card.hidden = false;
     if (model.opId !== shownOp) { // TASK 1080: an operation opening shows its whole card (on a phone the other panels fold)

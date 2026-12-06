@@ -16,7 +16,10 @@
 //   supportFile     true = the Roughing's Shaper-cut support passes written as their OWN file (the export's Split into files machinery, apps/shaper split-files.js)
 // and on the membership (the part in that Roughing: the operations store's geometry ref, as a hold's dragged tabs), `supportEdits` = the PER-SUPPORT EDITS keyed by the
 // support's GRID ID: a column 'c:<i>,<j>' (i across, j down, counted from the grid position), a rib along X 'x:<j>', along Y 'y:<i>':
-//   { dx, dy (base mm: moved from its grid place; a rib takes only its own cross direction), size (its own diameter / width), removed: true, by: 'hand' | 'shaper' }.
+//   { dx, dy (base mm: moved from its grid place; a rib takes only its own cross direction), removed: true, by: 'hand' | 'shaper' }.
+// TASK 1125 (owner 2026-12-06: "make width a global param not per line"): the SIZE IS GLOBAL ONLY: every column has the Roughing's Column diameter, every rib its Rib width.
+// An edit has no size: a `size` stored by TASK 1122's size handle (a design saved since) is NOT READ (editOf): that support has the global size; an edit holding nothing
+// else is no edit (not made, not counted, not `unused`); the app's next edit of that support writes it without the size (apps/shaper prepare-view.js editsWith).
 // THE RULE OF A CHANGED GRID: an edit stays with its grid id, so a changed spacing or a moved grid carries every edited support with its grid place (its offset kept);
 // an edit whose support ends up wholly outside the work area is not made (supportLayout's `unused`: the card says how many), and stays stored: a grid set back brings it back.
 //
@@ -60,6 +63,16 @@ export const supportShapeOf = (rec) => (rec && (rec.supports === 'columns' || re
 const pos = (v, d) => (Number(v) > 0 ? Number(v) : d);
 const num = (v) => (Number.isFinite(Number(v)) && v !== null && v !== '' ? Number(v) : 0);
 const byOf = (v) => (v === 'shaper' || v === 'hand' ? v : null);
+/** TASK 1125: what a stored per-support edit says (the fields the layout reads: dx, dy, removed, by; a stored `size` is not one), or null when it says nothing. */
+export function editOf(e) {
+  if (!e || typeof e !== 'object') return null;
+  const out = {};
+  if (num(e.dx)) out.dx = num(e.dx);
+  if (num(e.dy)) out.dy = num(e.dy);
+  if (e.removed === true) out.removed = true;
+  if (byOf(e.by)) out.by = e.by;
+  return Object.keys(out).length ? out : null;
+}
 /** A record's support SPEC, or null (Off): { shape, size, sx, sy, dir, x, y, by, file, edits }. A number not set reads its declared default (mm family: the app writes the
  *  document unit's defaults when Supports is turned on). */
 export function supportsOf(rec) {
@@ -111,8 +124,8 @@ export const supportId = (s) => (s.kind === 'column' ? `c:${s.i},${s.j}` : `${s.
 /**
  * supportLayout(spec, anchor, W) -> { items, removed, unused, origin } — the supports of a spec (supportsOf) on a part whose grid anchor is `anchor` (supportAnchor) over the
  * work area W (regions). items = the supports MADE, in grid order: [{ id, kind: 'column' | 'rib', axis (a rib: 'x' along X | 'y' along Y), by, size, cx, cy (a column's
- * centre; a rib: its centre line, cy for 'x', cx for 'y'), regions (its material: a column's whole circle; a rib clipped to W), edited ({ moved, sized, by } of its own
- * edit) }]. removed = the ids of the supports removed by an edit (still in the grid's reach); unused = the ids of edits whose support is not made (wholly outside W).
+ * centre; a rib: its centre line, cy for 'x', cx for 'y'), regions (its material: a column's whole circle; a rib clipped to W), edited ({ moved, by } of its own
+ * edit: TASK 1125, no size of its own) }]. removed = the ids of the supports removed by an edit (still in the grid's reach); unused = the ids of edits whose support is not made (wholly outside W).
  */
 export function supportLayout(spec, anchor, W) {
   const empty = { items: [], removed: [], unused: [], origin: null };
@@ -132,26 +145,26 @@ export function supportLayout(spec, anchor, W) {
   const inGrid = new Set(ids);
   for (const id of Object.keys(spec.edits)) { // an edited support moved here from a grid place out of reach
     const p = parseId(id);
-    if (!p || inGrid.has(id)) continue;
+    if (!p || inGrid.has(id) || !editOf(spec.edits[id])) continue; // TASK 1125: an edit that says nothing (a stored size only) is none
     if (spec.shape === 'columns' ? p.kind === 'column' : p.kind === 'rib' && (spec.dir === 'both' || spec.dir === p.axis)) { ids.push(id); inGrid.add(id); }
   }
   const items = [], removed = [], unused = [];
   for (const id of ids) {
-    const p = parseId(id), e = spec.edits[id] || {};
-    const size = Number(e.size) > 0 ? Number(e.size) : spec.size;
+    const p = parseId(id), e = editOf(spec.edits[id]) || {};
+    const size = spec.size; // TASK 1125: the global size (a column's diameter / a rib's width), never a support's own
     const by = byOf(e.by) || spec.by;
-    const edited = { moved: Boolean(num(e.dx) || num(e.dy)), sized: Number(e.size) > 0, by: byOf(e.by) != null };
+    const edited = { moved: Boolean(num(e.dx) || num(e.dy)), by: byOf(e.by) != null };
     let item;
     if (p.kind === 'column') {
       const cx = O.x + p.i * spec.sx + num(e.dx), cy = O.y + p.j * spec.sy + num(e.dy);
       const circle = regionsFromRings([columnRing(cx, cy, size)], 'nonzero');
-      if (regionsArea(intersectRegions(circle, W)) <= SUPPORTS.sliverMm2) { if (spec.edits[id]) unused.push(id); continue; }
+      if (regionsArea(intersectRegions(circle, W)) <= SUPPORTS.sliverMm2) { if (editOf(spec.edits[id])) unused.push(id); continue; }
       item = { id, kind: 'column', by, size, cx: r6(cx), cy: r6(cy), regions: circle, edited };
     } else {
       const c = p.axis === 'x' ? O.y + p.n * spec.sy + num(e.dy) : O.x + p.n * spec.sx + num(e.dx);
       const rect = p.axis === 'x' ? rectRing(x0 - 1, c - size / 2, x1 + 1, c + size / 2) : rectRing(c - size / 2, y0 - 1, c + size / 2, y1 + 1);
       const regions = intersectRegions(regionsFromRings([rect], 'nonzero'), W);
-      if (regionsArea(regions) <= SUPPORTS.sliverMm2) { if (spec.edits[id]) unused.push(id); continue; }
+      if (regionsArea(regions) <= SUPPORTS.sliverMm2) { if (editOf(spec.edits[id])) unused.push(id); continue; }
       item = { id, kind: 'rib', axis: p.axis, by, size, cx: p.axis === 'y' ? r6(c) : null, cy: p.axis === 'x' ? r6(c) : null, regions, edited };
     }
     if (e.removed === true) { removed.push(id); continue; }

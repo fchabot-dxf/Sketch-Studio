@@ -81,8 +81,8 @@ const PARAMS = {
   holdThickness: { label: 'Tab thickness', hint: 'How much wood each tab keeps, up from the bottom of the cut.' },
   // TASK 1122 (owner 2026-12-05): a Roughing's SUPPORTS (#core/supports.js), on its Geometry tab beside Hold part
   supports: { label: 'Supports', hint: 'Columns or ribs of wood left standing at the full height of the board, so the Origin has something to rest on while it carves. Cut them off by hand afterwards, or let this Roughing cut them last.', items: SUPPORTS.shapes.map((m) => `supports:${m.id}`) },
-  columnDia: { label: 'Column diameter', hint: 'How wide each column is. Drag a column’s edge on the drawing to give it its own size.' },
-  ribWidth: { label: 'Rib width', hint: 'How wide each rib is. Drag a rib’s edge on the drawing to give it its own width.' },
+  columnDia: { label: 'Column diameter', hint: 'How wide every column is.' }, // TASK 1125: the size is global only (no support has its own)
+  ribWidth: { label: 'Rib width', hint: 'How wide every rib is.' },
   supportSpacingX: { label: 'Spacing X', hint: 'How far apart the columns are left to right, and the ribs that run up and down.' },
   supportSpacingY: { label: 'Spacing Y', hint: 'How far apart the columns are top to bottom, and the ribs that run left to right.' },
   supportDir: { label: 'Direction', hint: 'Which way the ribs run. Both makes a crossed grid; where two ribs cross they are one piece of wood.', items: SUPPORTS.dirs.map((d) => `supportDir:${d.id}`) },
@@ -94,8 +94,8 @@ const PARAMS = {
   supportByHand: { label: 'By hand', hint: 'This support stays standing; cut it off by hand afterwards.' },
   supportByShaper: { label: 'With the Shaper', hint: 'This Roughing cuts this support in its last passes.' },
   supportRemove: { label: 'Remove', hint: 'No support here (Delete key does the same).' },
-  supportEdited: { label: 'Edited supports', hint: 'How many supports you moved, resized or removed on the drawing.', items: ['supportsReset'] },
-  supportsReset: { label: 'Reset supports', hint: 'Puts every support back on the grid at the grid’s size: moved, resized and removed ones too. How each is cut off is kept.' },
+  supportEdited: { label: 'Edited supports', hint: 'How many supports you moved or removed on the drawing.', items: ['supportsReset'] },
+  supportsReset: { label: 'Reset supports', hint: 'Puts every support back on the grid: moved and removed ones too. How each is cut off is kept.' },
   supportFile: { label: 'Supports in their own file', hint: 'Writes this Roughing’s passes that cut the supports (With the Shaper) as a file of their own, to cut when you are ready. Off: they are the last passes of its file.', items: ['supportFile:off', 'supportFile:on'] },
   supportHandle: { label: 'Grid', hint: 'Drag to move the whole grid.' },
   skinThickness: { label: 'Skin thickness', hint: 'How thick the layer left at the bottom is.' }, // the holdThickness row with Onion skin

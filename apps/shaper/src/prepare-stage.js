@@ -498,7 +498,7 @@ export function createPrepareStage({ getController, getMode, history, panelEl, c
     prepareView = mountPrepareView(st, canvasEl, {
       onSelectionChange: () => { line = null; rowId = null; refreshCutPanel(); }, onNotice: prepareNotice, avoidEl: panelEl, inset: opsInset(), // TASK S2: a canvas selection: no row is the selected one
       onCommitTabs: (opId, key, tabsAt) => sessionEdit(() => { const op = opById(opId); if (op) setShapeTabsAt(op, key, tabsAt, st); }), // TASK 822: dragging one of its tabs (that membership's tabsAt)
-      onCommitSupports: (opId, key, edits) => sessionEdit(() => { const op = opById(opId); if (op) setShapeSupportEdits(op, key, edits, st); }), // TASK 1122: a support moved / resized / removed / by hand or with the Shaper (that membership's edits)
+      onCommitSupports: (opId, key, edits) => sessionEdit(() => { const op = opById(opId); if (op) setShapeSupportEdits(op, key, edits, st); }), // TASK 1122: a support moved / removed / by hand or with the Shaper (TASK 1125: no size of its own) (that membership's edits)
       onCommitSupportGrid: (opId, patch) => sessionEdit(() => { const op = opById(opId); if (op) setOpFields(op, patch, st); }), // TASK 1122: the whole grid moved (the Roughing's Grid X / Y)
       // TASK S2: while an operation is open, a click on a shape puts it in, or takes it out when it is in it (an edit of its session); a shape the type cannot take is
       // not added: the card's line says why (cut-plan.js typeRefusal); Esc = Cancel

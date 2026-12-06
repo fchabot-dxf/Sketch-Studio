@@ -19892,3 +19892,34 @@ Three follow-ups from 1107/1111/1112. (1) ONE tab-bar arrow-key handler: new app
   the coin + the centre one on its top; c:1,0 gone, carved), coin-desktop-review-angled.png 830863bc11b98687b0ad9a2653bb541b, coin-phone-prepare.png
   120e66c4caadd4c4b584331294b44454, coin-phone-review-top(-crop).png 0927d8afe90b2094c9d94f5d23126f1f / db1168762034ec6b92806da527802934, coin-phone-review-angled(-crop).png
   d262ff1c7be29e5bfca179005b7ef9ef / f97a3c11a2c4ee130eb7293a598ce275.
+
+## TURN 1125 (task 1125, Claude Opus subagent, branch agents/support-rotate-1125): a support's SIZE is GLOBAL only (owner rescope 2026-12-06)
+- **Owner**: first "any support individually repositionable, xy but also rotation, and an overall bounding box move all" (+ "Yes rotate all too"), then RESCOPED: "Actually
+  supports can be more simple" -> "No rotation, as you built them before, make width a global param not per line". The rotation / box / rib free-XY WIP (378219f0) was
+  reverted on the branch (48a3c53f, `git revert`); none of it ships (`git diff origin/main` holds only the change below).
+- **The change** (one rule, both shapes): every column has the Roughing's Column diameter, every rib its Rib width. packages/core/supports.js: `editOf(e)` = what a
+  stored per-support edit says (dx, dy, removed, by; a stored `size` is NOT one); supportLayout reads edits only through it, so a size stored by TASK 1122's size handle is
+  ignored (the support has the global size), an edit holding only a size is no edit (not made into an extra support, not counted, not `unused`), and `edited` lost its
+  `sized` fact. apps/shaper prepare-view.js: the SIZE HANDLE, its drag (dragSize: twice the pointer's move), its outside-the-edge placement (sizeHandleAt) and its live
+  preview are gone; editsWith drops a stored `size` from the edit it writes, so that support's NEXT canvas edit (move, remove, By hand / With the Shaper) writes it
+  without the size (Reset supports already keeps only `by`); the card's Edited supports counts moved + removed. The blur-before-Delete (a typed card field left first)
+  stays. Hints: Column diameter / Rib width no longer say "drag an edge"; Edited supports / Reset supports no longer say "resized".
+- **Readers of an edit's size** (grep before the change): packages/core/supports.js supportLayout (`Number(e.size) > 0 ? ... : spec.size` and `edited.sized`);
+  apps/shaper/src/prepare-view.js (the size handle's writer `editsWith(.., { size: dragSize(d) })`, its preview, the Edited count `x.edited.moved || x.edited.sized`).
+  No other reader (stepped-cut / cut-plan / operations / the export read the layout's items, whose `size` is now the global one).
+- **Behaviour change for existing users**: a support resized on its own since TASK 1122 (merged 2026-12-05) is cut and drawn at the Roughing's Column diameter / Rib width
+  again (its file / paths change accordingly); its stored size stays in the saved document until that support is next edited on the canvas or Reset supports is pressed.
+  No resize handle on a selected support. The Edited supports count no longer counts a resize.
+- **Tests**: tests/supports-1122-node.test.js (fail-first: on origin/main's supports.js / prepare-view.js it stops at "2 1125: a size-only edit: the layout of no
+  edit at all"): a stored size is not read (columns and ribs), a size beside a move keeps the move only, `edited` has no `sized`, a size-only edit off the work area is not
+  `unused`, the Roughing's paths with stored sizes = with none, the card's Edited count ignores sizes; Off = today's file (TASK 1077's md5, unchanged checks); 132 checks.
+  tests/supports-1122-live.test.js (desktop 1280 x 800 + phone 390 x 844): c:0,1 holds { size: 14 } in the store before the Roughing opens (a saved design): drawn
+  at the Column diameter, selected = no size handle, dragged = its edit is { dy } only; grid drag, column drag, remove, With the Shaper, OK, 3D Review as before. (A first
+  version wrote the size inside the open session: that bypassed prepare-stage.js withCarry, left the Contour out of date and the Review waiting; origin/main's own test
+  passed on the same machine: a test artefact, the seeding moved before the session.)
+- **Runs**: gate:quick 738/738 (`GATE tier=quick jobs=quick=22 files=738 pass=738 fail=0 elapsed=293s`); supports-1122-live ok; from the merge plan, one at a time:
+  boundary-810, relief-view-889, roughing-contour-792 desktop + phone, rough-order-1077 desktop + phone, review-live, contour-offset-1075: all ok.
+- **Evidence** (.evidence/1125/, local): byte-identity.txt (one-off check vs 4fb9ca1f's supports.js: 108/108 specs with no stored size identical to TASK 1122's layout and
+  key; 108/108 with stored sizes = TASK 1122's layout with the sizes taken out); live-desktop-prepare-selected-no-size-handle.png af4d950c1cd6dfd9e79cb22069704c03,
+  live-phone-prepare-selected-no-size-handle-crop.png b5267318ce89c87fc93536b13af22c6d (every column one size, the selected one thicker, no size handle),
+  live-desktop-review.png d746bc1d696bb7f9570eefec27db3ae8.

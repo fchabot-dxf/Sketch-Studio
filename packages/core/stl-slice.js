@@ -226,14 +226,27 @@ export function orientMesh(tris, { up = STL_DEFAULTS.up, unit = STL_DEFAULTS.uni
   return { P, zTop: maxZ - minZ, zBot: 0, sizeMm: { x: maxX - minX, y: maxY - minY, z: maxZ - minZ } };
 }
 /**
+ * TASK 1126: the part's size (mm) on its turned axes at scale 1 ({ x, y, z }: its turned bounds' extent; read in `unit`, turned by `rotation` / `up`). One pass over
+ * the mesh, made once per mesh, turn and unit (kept with the mesh): a size at any scale is this times the scale (scaleForSize; the Mesh card's pending sizes,
+ * stl-import.js), so a stepper's step reads no triangle.
+ */
+const SIZES = new WeakMap(); // the mesh -> Map(turn and unit -> size)
+export function sizeAtScaleOne(tris, { rotation = null, up = STL_DEFAULTS.up, unit = STL_DEFAULTS.unit } = {}) {
+  const R = orientationOf({ rotation, up }).rotation, key = `${R.join(',')}|${unit}`;
+  let m = SIZES.get(tris);
+  if (!m) { m = new Map(); SIZES.set(tris, m); }
+  let s = m.get(key);
+  if (!s) { const b = orientedBounds(tris, { rotation: R, unit }); s = Object.freeze({ x: b.maxX - b.minX, y: b.maxY - b.minY, z: b.maxZ - b.minZ }); m.set(key, s); }
+  return s;
+}
+/**
  * TASK 1108: the scale that makes the part `mm` long on `axis` ('x' width, 'y' length, 'z' height; turned by `rotation`, read in `unit`, now scaled by `scale`):
  * that axis's factor = mm / the part's size there at scale 1. `linked` (keep the proportions): the other two factors change by the same ratio; else they stay.
  * -> { x, y, z }, or null (no such axis, a size that is not above 0, or a part with no extent on that axis).
  */
 export function scaleForSize(tris, { rotation = null, up = STL_DEFAULTS.up, unit = STL_DEFAULTS.unit, scale = null } = {}, axis, mm, { linked = true } = {}) {
   if (!STL_AXES.includes(axis) || !(Number.isFinite(mm) && mm > 0)) return null;
-  const b = orientedBounds(tris, { rotation: orientationOf({ rotation, up }).rotation, unit });
-  const base = { x: b.maxX - b.minX, y: b.maxY - b.minY, z: b.maxZ - b.minZ }[axis];
+  const base = sizeAtScaleOne(tris, { rotation, up, unit })[axis];
   if (!(base > 1e-9)) return null;
   const k = scaleOf(scale), f = mm / base;
   if (!linked) return { ...k, [axis]: f };

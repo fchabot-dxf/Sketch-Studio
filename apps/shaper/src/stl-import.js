@@ -24,7 +24,7 @@
 // levels in the board there and clips them, cut-plan.js placedPart), its part only, where it is now, its operations kept (BUG-720's path), one undo step, as a size.
 // Every other change keeps it; Open STL and Insert STL start at 0. An opened part's stock stays its height (the payload's stock: the mesh's height, whatever zMm).
 import { browserFileSeam } from '#ui/project-file.js';
-import { sliceStl, STL_DEFAULTS, orientationForUp, orientationOf, orientedBounds, scaleForSize, scaleOf } from '#core/stl-slice.js';
+import { sliceStl, STL_DEFAULTS, orientationForUp, orientationOf, orientedBounds, scaleForSize, scaleOf, sizeAtScaleOne } from '#core/stl-slice.js';
 import { computeGeometryBounds } from '#core/geometry-bounds.js';
 import { findLoops } from '#core/loop-finder.js';
 import { importFusionSelection } from './fusion-import.js';
@@ -109,14 +109,10 @@ function withChange(set, mesh, next, linkedFrom) {
   const zMm = next.zMm !== undefined ? next.zMm : set.zMm; // TASK 1121: a typed Z position, else the part's own
   return { set: { up: o.up, rotation: o.rotation, floor, unit, scale, zMm }, linkedFrom: from };
 }
-// TASK 1126: the part's size (mm) at settings `set`, WITHOUT slicing: its turned bounds at scale 1 (one pass over the mesh, kept per mesh, turn and unit) times the
-// scale. What the card shows while a change is pending (the slice's own size once it is applied).
-const BOUNDS = new Map();
+// TASK 1126: the part's size (mm) at settings `set`, WITHOUT slicing: its size at scale 1 (#core/stl-slice.js sizeAtScaleOne, kept with the mesh) times the scale.
+// What the card shows while a change is pending (the slice's own size once it is applied).
 function sizeAt(s, set) {
-  const k = `${s.key}|${set.rotation.join(',')}|${set.unit}`;
-  let b = BOUNDS.get(k);
-  if (!b) { const o = orientedBounds(meshOf(s.key), { rotation: set.rotation, unit: set.unit }); b = { x: o.maxX - o.minX, y: o.maxY - o.minY, z: o.maxZ - o.minZ }; BOUNDS.set(k, b); }
-  const f = scaleOf(set.scale);
+  const b = sizeAtScaleOne(meshOf(s.key), { rotation: set.rotation, unit: set.unit }), f = scaleOf(set.scale);
   return { x: b.x * f.x, y: b.y * f.y, z: b.z * f.z };
 }
 /**

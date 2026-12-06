@@ -19892,3 +19892,38 @@ Three follow-ups from 1107/1111/1112. (1) ONE tab-bar arrow-key handler: new app
   the coin + the centre one on its top; c:1,0 gone, carved), coin-desktop-review-angled.png 830863bc11b98687b0ad9a2653bb541b, coin-phone-prepare.png
   120e66c4caadd4c4b584331294b44454, coin-phone-review-top(-crop).png 0927d8afe90b2094c9d94f5d23126f1f / db1168762034ec6b92806da527802934, coin-phone-review-angled(-crop).png
   d262ff1c7be29e5bfca179005b7ef9ef / f97a3c11a2c4ee130eb7293a598ce275.
+
+## TURN 1126
+**Task 1126 (Shaper, BUG-910, owner 2026-12-06 on his phone: "App froze when I tried changing the stl size"; ruling the same day: "the stepper changes a preview of
+the stl not the actual thing and an OK button confirms?" -> yes). Branch `agents/stl-size-freeze-1126`. Claude Opus subagent.**
+- **Reproduced first** (.evidence/1126/repro-live.mjs / repro-node.mjs, untracked; the 205k-triangle wave relief of tests/fixtures/wave-relief.js, inches, Roughing with
+  Supports Lines both + Contour; the owner's 300k coin for evidence only, never copied into the repo): a LONG BLOCK, never a hang. A typed Width: longest main-thread
+  task 394 ms desktop, 1467 ms phone 390x844 at CPU 4x, 2464 ms at 6x; heap 151 -> 351 MB. Coin at 6x: 1.9-2.0 s, the same with / without Supports / Contour (the
+  operations derive in the paths worker). FIVE taps on Width + at 6x: 5 full re-slices queued, the taps took 22.5 s to go through: the freeze.
+- **Stages of one change** (CPU profile, 6x phone / desktop): sliceStl 1775 / 272 ms (meshHeightGrid 1221 / 176, level contours 300 / 45, simplify 159 / 32, orient
+  79 / 12), importFusionSelection 590 / 89 (selection-edit payloadSig 176 / 23, undo snapshot 146 / 26), Prepare's draw 184 / 31; the operations' derivation in the
+  worker (not the main thread); the autosave's snapshot (document-buffer-core docChangeSig, ~575 ms at 6x) in later tasks of its own.
+- **Cause**: stl-card.js setSize / setZ / the presets / each stepper tap called onChange -> stl-import.js reslice -> sliceStl: one whole slice per committed value.
+- **Fix (one model, stl-import.js)**: a change of the Mesh card (Up, Orient's Done, Units, a size or its stepper, the Z position) is PENDING (`edit`, `withChange`: the ONE
+  rule a change is made with, the old resliceSource now reads it too); the card shows it (`read`: `shown`) with a "Not applied yet" line (param-hints stlPending) and
+  Cancel / OK in the operation card's action-bar rules (index.html: the same rules name `.stl-actions` / `.stl-ok`: the card is first in #prepare-panel, so a
+  `#prepare-panel .cut-ok` meant for the operation never hits it); Prepare's canvas draws the preview (`previewOf` -> prepare-stage setMeshPreview -> prepare-view's
+  #prepare-mesh-preview-group): the part's outline scaled about its frame's origin (where a re-slice lands), or, for another Up side / floor face, the turned part's
+  footprint BOX (its outline seen from that side needs a slice). OK = `apply`: ONE slice, one undo step. Cancel, closing the card (disclosure.js onToggle, now also
+  told when the phone's one-open rule folds it) or any change of the STL sources (undo, an import, another relief) drops it. A linked size steps from the source's scale
+  (`linkedFrom`): 10 steps to 130 = the scale a typed 130 gives, exactly.
+- **Cheap wins (one place each, no result changed)**: #core/stl-slice.js keeps a mesh's last RELIEF (`reliefOf`: grid, levels, work area): a Z-only change reads it
+  again (payload byte for byte = a fresh slice; test 5); `sizeAtScaleOne` (the turned size at scale 1, kept per mesh / turn / unit) feeds scaleForSize and the card's
+  pending sizes: a step reads no triangle (was one pass over the mesh per tap, ~67 ms at 6x). NOT reusable: the height grid on a size change (its cell is 0.1 mm
+  absolute: a scaled part is a different grid, not the same one rescaled).
+- **After** (6x phone, same relief): 5 taps go through in 2.0-2.7 s (was 22.5 s), longest task while pending 250-396 ms (each tap: the card, the preview); OK = ONE slice:
+  2653 ms at 3.5 in (was 2464 per change), 4932 ms at 5 in; desktop OK at 5 in 873 ms. (Another seat's merge gate held the machine during some runs: one OK took 8.3 s,
+  one 13 s: noisy, same code path.)
+- **Behaviour change for existing users**: a change on the Mesh card (size, stepper, Z, Up, Units, Orient's Done) needs the card's OK; until then the canvas shows a
+  dashed preview and the card says it is not applied. A held stepper now steps (and previews) at every repeat. Orient's Done no longer slices by itself.
+- **Tests**: NEW tests/stl-pending-1126-node.test.js (fails on main: 10 presses = 10 slices), tests/stl-pending-1126-live.test.js (desktop + phone). CHANGED (press the
+  card's OK): stl-scale-1108-node/-live (section 3: a hold is pending steps), stl-z-1121-node/-live, stl-slice-790-node, stl-open-790-live, stl-orient-808-live (+ a
+  comment in -node), ok-lit-1119-node (the OK rules' selector lists also name .stl-ok).
+- **Not changed, for the advisor**: number-stepper.js `preview` (TASK 1108) has no caller left (the Mesh card was its only one); its test in stl-scale-1108-node section 3
+  ("a stepper WITHOUT preview") still runs. The autosave snapshot after a re-slice (~0.6-3 s at 6x in later tasks: docChangeSig over the whole document) is the next
+  main-thread cost.

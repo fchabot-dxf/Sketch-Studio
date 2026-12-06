@@ -276,12 +276,13 @@ export async function roughingContourPhase(part) {
       const els = svg.split('\n').flatMap((line) => { if (/^\s*<g[ >]/.test(line)) { g = line; return []; } if (/^\s*<\/g>/.test(line)) { g = ''; return []; } const m = /<(path|circle) ([^>]*?)\/>/.exec(line); return m ? [m[2] + ' ' + g] : []; })
         .map((a) => `${(/shaper:cutType="([^"]+)"/.exec(a) || [])[1]}@${(/shaper:toolDia="([^"]+)"/.exec(a) || [])[1]}`);
       const count = (k) => els.filter((e) => e === k).length;
-      console.log(`desktop: export ${svg.length} bytes, ${els.length} elements: pockets 1/4 ${count('pocket@6.350 mm')}, contour outside ${count('outside@3.175 mm')} inside ${count('inside@3.175 mm')}`);
+      console.log(`desktop: export ${svg.length} bytes, ${els.length} elements: pockets 1/4 ${count('pocket@6.350 mm')}, contour on line ${count('online@3.175 mm')} outside ${count('outside@3.175 mm')} inside ${count('inside@3.175 mm')}`);
       timings.desktop.bytes = svg.length; timings.desktop.elements = els.length;
-      assert.ok(count('pocket@6.350 mm') >= 2 && count('outside@3.175 mm') >= 2, 'the export: the roughing pockets with the 1/4 in bit, the contour passes with the 1/8 in bit');
+      // TASK 1138: a relief Contour writes its bit-centre lines, On line cuts (#core/relief-contour.js); before: Outside cuts round the material
+      assert.ok(count('pocket@6.350 mm') >= 2 && count('online@3.175 mm') >= 2, 'the export: the roughing pockets with the 1/4 in bit, the contour passes with the 1/8 in bit');
       if (!OWN) {
         assert.strictEqual(count('pocket@6.350 mm'), 24, 'the relief at 1 mm: 24 roughing levels, one pocket each (1..20 round the dome, 21..24 round the skirt)');
-        assert.strictEqual(count('inside@3.175 mm'), 0, 'the relief has no hole in its material: no Inside contour');
+        assert.strictEqual(count('inside@3.175 mm') + count('outside@3.175 mm'), 0, 'the relief Contour writes no Outside / Inside cut (TASK 1138: its passes are On line)');
       }
     }
 

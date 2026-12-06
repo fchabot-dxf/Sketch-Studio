@@ -39,8 +39,9 @@ const CONTOUR_STEP_PRESETS = {
 };
 // TASK 717: the Resolution presets of adaptive stepping (the named maximum deviations, #core STEP_RESOLUTION; values base mm). A typed value = Custom.
 const RESOLUTION_PRESETS = STEP_RESOLUTION.levels.map((l) => ({ label: l.label, value: l.mm }));
-// TASK 1124: a relief Contour's Leftover presets (the named accuracies, #core CONTOUR_LEFTOVER; values base mm). A typed value = Custom.
-const LEFTOVER_PRESETS = CONTOUR_LEFTOVER.levels.map((l) => ({ label: l.label, value: l.mm }));
+// TASK 1124: a relief Contour's Leftover presets (#core CONTOUR_LEFTOVER's levels; values base mm), labelled by their length in the document's unit (as the Step depth's:
+// the names Fine / Medium / Coarse did not fit the row's buttons, task 889's no-clipped-choice rule); the Operations row names them. A typed value = Custom.
+const leftoverPresets = () => CONTOUR_LEFTOVER.levels.map((l) => ({ label: lengthText(l.mm, { show: 'field', fractions: false }), value: l.mm }));
 // TASK 730: each stepped field DECLARES its − / + step (in the DOCUMENT unit, per family; number-stepper.js holds the one press / hold / snap code) and min (BASE mm).
 // min: the depth may reach 0 (as typing allows); a bit / step / resolution is a size (positive: any value above 0, never 0); the offset has no min (negative = the other side, as today).
 const STEPPERS = {
@@ -917,7 +918,7 @@ export function createCutPanel(hostEl, opts = {}) {
     // hidden rows keep no preset buttons
     renderPresets(stepPresetsWrap, declares('stepDepth') ? presetsFor(isContour ? CONTOUR_STEP_PRESETS : STEP_PRESETS) : [], 'stepDepth', Number(current.stepDepth) > 0 ? Number(current.stepDepth) : STEP_DEPTH.defaultMm);
     renderPresets(deviationPresetsWrap, declares('stepDeviation') ? RESOLUTION_PRESETS : [], 'stepDeviation', deviation);
-    renderPresets(leftoverPresetsWrap, reliefContour ? LEFTOVER_PRESETS : [], 'leftover', contourLeftover(current.record)); // TASK 1124
+    renderPresets(leftoverPresetsWrap, reliefContour ? leftoverPresets() : [], 'leftover', contourLeftover(current.record)); // TASK 1124
     // TASK 842: the Tool row (a type with a bit): the picked table bit's name (its copy in the operation: still named when it has left the table). TASK 1111: the
     // card's ONLY bit setting (no Custom, typed diameter or shape: an operation's bit is a bit of My bits); under it ONE muted line, what the name does not say
     // (tool-table.js bitSummary unsaid: the copy's type, sizes and cutting length; none when the name says it all), ellipsised on a phone with its whole text in its

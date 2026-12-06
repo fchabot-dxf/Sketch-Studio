@@ -1529,7 +1529,7 @@ function deriveLevelsCutsTo(target, rec, depth, state, loops, loopPolys, ownedLo
     const tol = smoothingOf(op, rec.smoothing); // TASK 809: the operation's Smoothing (0 = its polylines)
     if (op === 'contour') { // its paths in cutting order (depth-first per area)
       const T = levelsContour(supportedLevelsFor(rec, plain.outerPoly, state, loops, loopPolys).levels, { step: rec.stepDepth, leftover: adaptiveHeights(rec) ? contourLeftover(rec) : 0, depth, smoothing: tol, cutter: { toolDia: work.toolDia, shape: work.cutterShape, angle: work.cutterAngle, extra: work, offset: work.cutOffset }, top: rec.partTop }); // TASK 1124: Adaptive heights on: its Leftover (its step and fill; its Step depth not read) // TASK 1082: placed for its bit; TASK 1089: the grid's origin; TASK 1122: on its levels with its part's Roughings' hand-cut supports
-      return ownWallSkipped(T.paths.map((p) => levelContourCut(p.polygon, p.outer, work, { index: p.level, count: T.steps.length, depth: p.depth, undercutBelow: null, label }, p.ring)), levelsCutAs(rec)); // TASK 810: Sloped only
+      return ownWallSkipped(T.paths.map((p) => levelContourCut(p.polygon, p.outer, work, { index: p.level, count: T.steps.length, depth: p.depth, undercutBelow: null, label, ...(p.fill ? { fill: p.fill } : {}) }, p.ring)), levelsCutAs(rec)); // TASK 810: Sloped only; TASK 1124: a fill ring's level says its ring (`fill`: the card note counts them)
     }
     const R = levelsRoughingFor({ ...rec, cutDepth: depth }, plain.outerPoly, state, loops, loopPolys); // TASK 810: on its boundary (an error: no path)
     const S = tol > 0 ? smoothedRoughing(R, tol) : null;

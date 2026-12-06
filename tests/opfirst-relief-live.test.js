@@ -24,7 +24,10 @@ const base = JSON.parse(fs.readFileSync(new URL('baseline.json', DIR), 'utf8')).
 // TASK 1082: and its Contour placed for its ball nose (the node measure of the case again: .evidence/1082/measure-one.mjs; its download is the baseline's, rebased['1082'])
 // TASK 1124: and its relief Contour's DRAWN centre path one-sided and cleaned (BUG-912; tests/helpers/opfirst-corpus.js DRAWN_CENTRES_1124): the node measure again
 // (.evidence/1124 scan-one.mjs); was b2a2a6f9a61b4d8943425f776fd923f0; its download and rows still the baseline's
-const DCONTENT_1083 = '690129a1c793ab517348bc9dd80324e6';
+// TASK 1138: the case's Contour is on an STL relief whose mesh the case carries: it is cut from the part's height map now (the bit-centre lines, On line; tests/helpers/
+// opfirst-corpus.js RELIEF_CONTOUR_1138): its download and 3D items are the node measure's of the case (.evidence/1138 scan-one.mjs); were (1124) the baseline's download and
+// dContent 690129a1c793ab517348bc9dd80324e6; its Operations rows still the baseline's
+const DCONTENT_1083 = '0dbacb6a32afcc561750af25f1950245', A_1138 = 'c40e415c49ad1a9a15de827a3957643d';
 const sidecar = JSON.parse(JSON.stringify(c.sidecar));
 for (const e of sidecar.cutPlan) if (e[1] && e[1].levels && e[1].levels.$levels) e[1].levels = pool.levels[e[1].levels.$levels];
 if (sidecar.stl && sidecar.stl.$stl) sidecar.stl = pool.stl[sidecar.stl.$stl];
@@ -81,7 +84,7 @@ try {
     console.log(`${label}: list ${JSON.stringify(m.items)}`);
     assert.strictEqual(m.eNoId, base.eNoId, `${label}: the Operations list rows are the baseline's`);
     assert.strictEqual(m.dContent, DCONTENT_1083, `${label}: the 3D Review's items are the node measure's (TASK 1083: the baseline's with the levels numbered as written)`);
-    assert.strictEqual(m.a, base.a, `${label}: the download is the baseline's (md5 ${m.a})`);
+    assert.strictEqual(m.a, A_1138, `${label}: the download is the node measure's (TASK 1138) (md5 ${m.a})`);
     if (label === 'phone' && await evalJs(`document.querySelector('#prepare-ops .ops-body').hidden`)) await evalJs(`document.querySelector('#prepare-ops .ops-head').click()`);
     await sleep(300);
     await shot(`live-${label}-ops.png`, '#prepare-ops');
@@ -100,7 +103,7 @@ try {
   assert.ok(Array.isArray(stored.operations) && !('cutPlan' in stored), 'with its operations (no cutPlan)');
   await open();
   const again = await measureNow();
-  assert.deepStrictEqual([again.eNoId, again.dContent, again.a], [base.eNoId, DCONTENT_1083, base.a], 'the version 4 design opened again: the same list, Review and download');
+  assert.deepStrictEqual([again.eNoId, again.dContent, again.a], [base.eNoId, DCONTENT_1083, A_1138], 'the version 4 design opened again: the same list, Review and download');
   assert.deepStrictEqual(problems, [], 'no console error / page exception');
   console.log('opfirst-relief-live: ok');
 } finally { await close(); }

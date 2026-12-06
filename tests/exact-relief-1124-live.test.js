@@ -117,7 +117,9 @@ async function phase(dev) {
   const k1 = await card();
   const nt = k1.note.join(' '), walls = Number((/(\d+) passes along the walls/.exec(nt) || [])[1]), rings = Number((/and (\d+) rings? over the flatter ground/.exec(nt) || [])[1]), lv = Number((/Contour: (\d+) levels/.exec(nt) || [])[1]);
   console.log(`${dev} contour note: ${JSON.stringify(k1.note)}`);
-  assert.ok(lv >= 5 && walls > 0 && rings > 0, `${dev}: Leftover 0.1: the note counts ${lv} levels, ${walls} passes along the walls and ${rings} rings over the flatter ground`);
+  // TASK 1138 (re-pinned): the relief Contour from the height map follows this part's 1.9 degree slope with EXTRA HEIGHTS (lines at depths between the levels, on the file's
+  // depth grid): more heights than the levels every 0.1 mm, and no ring (no flat ground below the board's top: the plateau's top IS the board's top)
+  assert.ok(lv > 10 && walls >= lv && !(rings > 0), `${dev}: Leftover 0.1: the note counts ${lv} heights (the levels every 0.1 mm and extra heights on the slope), ${walls} passes along the walls, no ring`);
   // OFF: the Step depth live again, the Leftover greyed; ON again
   await clickEl('#prepare-panel .cut-row[data-row="adaptiveHeights"] .cut-check');
   await sleep(300);

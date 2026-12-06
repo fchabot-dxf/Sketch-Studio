@@ -657,11 +657,18 @@
     @media (max-width: 640px), (pointer: coarse) { .cut-row[data-row="boundary"] .cut-preset, .cut-row[data-row="boundaryTool"] .cut-preset, .cut-row[data-row="walls"] .cut-preset, .cut-row[data-row="wallSide"] .cut-preset, .cut-row[data-row="roughLayout"] .cut-preset, .cut-row[data-row="roughOrder"] .cut-preset, .cut-row[data-row="splitFiles"] .cut-preset { height: 44px; } }
     @media (max-width: 640px), (pointer: coarse) { #prepare-panel .stl-card { --stl-btn-h: 44px; } }
     .cut-clear-trigger, .cut-bit-trigger { all: unset; box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: 10px; background: var(--sk-prep-field-bg); border-radius: 6px; height: 34px; padding: 0 10px; color: var(--sk-prep-chip-text); font-size: 15px; font-weight: 600; cursor: pointer; }
-    .cut-clear-trigger.is-open, .cut-bit-trigger.is-open { height: 34px; box-shadow: inset 0 0 0 2px var(--sk-prep-focus); }
+    .cut-clear-trigger.is-open { height: 34px; }
+    .cut-bit-trigger { height: 48px; } /* TASK 1129: tall enough for the bit's profile (40 px) */
+    .cut-clear-trigger.is-open, .cut-bit-trigger.is-open { box-shadow: inset 0 0 0 2px var(--sk-prep-focus); }
     .cut-clear-cur, .cut-bit-cur { flex: 1; text-align: left; }
     .cut-bit-cur { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* TASK 842: a long bit name stays on one line */
     /* TASK 1085 (BUG-730): under the Tool row's menu, its copy differs from the bit in My bits: the words (its tooltip: hover / long press) and Update (the line's own
        action, as the out-of-date line's Recalculate; 44 px tall on a touch screen) */
+    /* TASK 1129 (owner 2026-12-06: "make bit profile bigger or easier to see"): a bit's drawn profile (bit-profile.js: the ONE drawing, its real shape filling the box), 24 x 40 px:
+       the outline in the card's text colour, a light fill of the same (tokens: light and dark) */
+    .bit-prof { width: 24px; height: 40px; flex: 0 0 auto; color: var(--sk-prep-chip-text); }
+    .bit-prof path { fill: currentColor; fill-opacity: 0.18; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; } /* one open path: the fill closes it, the stroke leaves its top open */
+    .cut-bit-ic { display: flex; flex: 0 0 auto; }
     .cut-bit-ic:empty { display: none; } /* TASK 1111: no bit: no glyph (its gap neither) */
     .cut-bit-trigger.is-missing .cut-bit-cur { color: var(--sk-prep-unit); font-weight: 500; } /* TASK 1111: an operation without a bit: "No tool" */
     .cut-bit-line { padding: 4px 12px 0; font-size: 12px; color: var(--sk-prep-unit); overflow-wrap: anywhere; } /* TASK 1111: what the bit's name does not say (cut-panel.js; its hint: the whole text) */
@@ -855,17 +862,17 @@
     .cut-pop-grid .cut-preset.is-active { background: var(--sk-prep-selected-fill); }
     /* TASK 842: the Tool menu (the tool table's bits: glyph, name, size; Edit my bits...; TASK 1111: no Custom), as the Clearing popover */
     .cut-bit-pop { width: 210px; padding: 12px; display: flex; flex-direction: column; gap: 6px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
-    .cut-bit-pop .cut-type-opt { height: auto; min-height: 30px; flex-wrap: wrap; row-gap: 1px; padding: 5px 10px; }
+    .cut-bit-pop .cut-type-opt { height: auto; min-height: 48px; flex-wrap: nowrap; padding: 4px 10px; } /* TASK 1129: the profile (24 x 40) in a column of its own, then the name over its size */
     .cut-bit-pop .cut-type-opt span { text-transform: none; }
     .cut-bit-pop .cut-opt-name { flex: 1; min-width: 0; line-height: 1.2; overflow-wrap: anywhere; }
-    .cut-bit-pop .cut-bit-opt .cut-ic { width: 20px; height: 20px; flex: 0 0 auto; } /* TASK 1081: each row's shape picture (its type's glyph), legible: an end mill is never taken for a ball nose */
-    .cut-bit-size { flex: 0 0 100%; padding-left: 30px; box-sizing: border-box; font-size: 11px; color: var(--sk-prep-unit); line-height: 1.2; }
+    .cut-bit-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+    .cut-bit-size { box-sizing: border-box; font-size: 11px; overflow-wrap: anywhere; color: var(--sk-prep-unit); line-height: 1.2; }
     .cut-bit-edit { all: unset; box-sizing: border-box; min-height: 30px; padding: 5px 10px; border-radius: 6px; border: 1px solid var(--sk-prep-field-bg); color: var(--sk-prep-chip-text); font-size: 13px; cursor: pointer; text-align: center; }
     .cut-bit-edit:hover { background: var(--sk-prep-list-hover); }
     @media (max-width: 640px), (pointer: coarse) {
       .cut-bit-pop { width: min(210px, calc(100vw - 262px)); padding: 8px; gap: 4px; }
-      .cut-bit-pop .cut-type-opt, .cut-bit-edit { min-height: 44px; font-size: 13px; gap: 6px; padding: 4px 8px; }
-      .cut-bit-size { padding-left: 26px; }
+      .cut-bit-pop .cut-type-opt, .cut-bit-edit { min-height: 48px; font-size: 13px; gap: 6px; padding: 4px 8px; }
+      .cut-bit-edit { min-height: 44px; }
     }
     /* TASK 842: the My bits window (the Sync dialog's card, header and buttons: .sync-modal ...) */
     .tt-modal { max-width: 520px; }
@@ -873,7 +880,8 @@
     .tt-list { display: flex; flex-direction: column; gap: 4px; }
     .tt-list[hidden], .tt-form[hidden], .tt-list-actions[hidden] { display: none; }
     .tt-row { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; background: #0b1020; border: 1px solid #232834; flex-wrap: wrap; }
-    .tt-glyph { width: 20px; height: 20px; color: #cbd5e1; flex: 0 0 auto; }
+    .tt-row .bit-prof, .tt-template .bit-prof, .tt-type .bit-prof { color: #cbd5e1; } /* TASK 1129: the My bits window's own (dark) colours */
+    .tt-type .bit-prof { height: 32px; width: 19.2px; }
     .tt-text { flex: 1 1 140px; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
     .tt-row-name { color: #f3f4f6; font-size: 13px; overflow-wrap: anywhere; }
     .tt-row-size { color: #9ca3af; font-size: 11px; overflow-wrap: anywhere; }

@@ -6,7 +6,7 @@
 // to end point: the spikes, the loops that did not close, the floral's back as noise): the levels are read from the part's HEIGHT MAP.
 //
 //   parseStl(bytes | text)                       -> { ok, triangles: Float32Array (9 per triangle), count, format } | { ok: false, message }
-//   sliceStl(triangles, { up, unit, name, rotation, scale }) -> { ok, payload, info: { sizeMm, triangles, sections, loops, grid, ms } } | { ok: false, message }
+//   sliceStl(triangles, { up, unit, name, rotation, scale, zMm }) -> { ok, payload, info: { sizeMm, triangles, sections, loops, grid, ms } } | { ok: false, message }
 //   scaleForSize(triangles, { rotation, unit, scale }, axis, mm, { linked })    TASK 1108: the scale that makes the part `mm` long on that axis
 //   meshToBase64(triangles) / meshFromBase64(s)  the mesh as text (the Shaper document keeps it, so Up / Units can slice it again)
 //
@@ -30,6 +30,10 @@
 //   * cutType 'roughing' (the app's Roughing: Terraces by default), depth = the mesh height (= the stock thickness);
 //   * `levels` (TASK 792, the contract's ONE optional field for a part's depth information) = [{ zFromTopMm, loops: [{ closed: true, segments }] }],
 //     the MATERIAL SECTIONS above, from the top down (z = depth from the part's top, mm; loops in the payload's frame like `outer`, lines);
+//   * `zMm` (TASK 1121, written only when not 0: a part never moved is the payload before 1121, byte for byte) = the part's Z POSITION, where its TOP sits
+//     relative to the BOARD'S top (minus = sunk into the board, plus = raised above it). The levels stay as sliced (from the part's own top): the app places them
+//     in the board where every derivation reads a part's levels (apps/shaper cut-plan.js placedPart), because the clip at the board's bottom reads the board's
+//     thickness THEN (it can change after the slice). A part raised by its whole height (nothing left in the board) is refused.
 import { meshHeightGrid, gridContoursAt } from './height-map.js';
 
 /** The slicer's declared numbers (mm). */
@@ -346,18 +350,20 @@ const lineSegments = (pts) => pts.map((p, i) => { const q = pts[(i + 1) % pts.le
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
 /**
- * sliceStl(triangles, { up, unit, name, rotation, scale }) -> { ok, payload, info } | { ok: false, message }   (scale: TASK 1108, orientMesh)
+ * sliceStl(triangles, { up, unit, name, rotation, scale, zMm }) -> { ok, payload, info } | { ok: false, message }   (scale: TASK 1108, orientMesh; zMm: TASK 1121, header)
  *   payload  a `selection_data` payload (the add-in's contract: units mm, Y up, stock.thicknessMm = the part's height, warnings) with ONE region, the
  *            RELIEF (header), whose source is { kind: 'stl', name, documentName: the name without .stl }
  *   info     { sizeMm: { x, y, z }, triangles, sections (levels), loops (in all levels), grid: { cols, rows, cellMm, ms }, ms }
  */
-export function sliceStl(tris, { up = STL_DEFAULTS.up, unit = STL_DEFAULTS.unit, name = 'part.stl', rotation = null, scale = null } = {}) {
+export function sliceStl(tris, { up = STL_DEFAULTS.up, unit = STL_DEFAULTS.unit, name = 'part.stl', rotation = null, scale = null, zMm = 0 } = {}) {
   const t0 = now();
   const n = Math.floor((tris && tris.length) / 9);
   if (!n) return fail('This STL has no triangles.');
   const { P, zTop, zBot, sizeMm } = orientMesh(tris, { up, unit, rotation, scale });
   const H = zTop - zBot;
   if (!(H > 1e-6) || !(sizeMm.x > 1e-6) || !(sizeMm.y > 1e-6)) return fail('This STL is flat: it has no height or no area seen from the chosen Up side.');
+  const z = Number.isFinite(Number(zMm)) ? Number(zMm) : 0; // TASK 1121: the Z position (header)
+  if (z >= H - 1e-9) return fail('Raised by its whole height or more, nothing of the part is left in the board: lower its Z position.');
   const grid = meshHeightGrid(P, { width: sizeMm.x, depth: sizeMm.y });
   const tGrid = now();
 
@@ -385,7 +391,7 @@ export function sliceStl(tris, { up = STL_DEFAULTS.up, unit = STL_DEFAULTS.unit,
   const work = outers.length === 1 ? outers[0] : [[0, 0], [sizeMm.x, 0], [sizeMm.x, sizeMm.y], [0, sizeMm.y]];
 
   const region = {
-    id: 'reg_0', label: 'Relief', cutType: 'roughing', depthMm: r6(H), through: true,
+    id: 'reg_0', label: 'Relief', cutType: 'roughing', depthMm: r6(H), through: true, ...(z !== 0 ? { zMm: r6(z) } : {}),
     outer: { closed: true, segments: lineSegments(work) }, holes: [],
     levels: levels.map((lv) => ({ zFromTopMm: lv.zFromTopMm, loops: lv.loops.map((L) => ({ closed: true, segments: lineSegments(L) })) })),
   };

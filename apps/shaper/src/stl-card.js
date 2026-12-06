@@ -11,6 +11,10 @@
 // card beside an open operation: one row), under the Size label, the unit (once) and the LINK toggle (on by default: a new size on one axis scales all three
 // by the same ratio, keeping the proportions; off: that axis alone). A typed size calls onChange({ size: { axis, mm, linked } }) (stl-import.js: the part's scale, sliced
 // again in place, one undo step); a value that is not a size above 0 is put back. The toggle is the card's own state (not saved: it starts linked).
+// TASK 1121 (owner 2026-12-05): the Z POSITION, ONE more row under the sizes: its label and the unit, then the one number field + stepper (any sign; 1 mm / 1/16 in a
+// step): where the part's top sits relative to the board's top (0 = flush, minus = sunk, plus = raised). A typed value calls onChange({ zMm }) (stl-import.js: sliced
+// again in place, one undo step; cut-plan.js places and clips it in the board); a value that is not a number is put back. The stepper shows each step of a hold and
+// re-slices once on release, as the sizes'.
 import { STL_UP_SIDES, STL_UNITS } from '#core/stl-slice.js';
 import SettingsManager, { lengthText, isPrecisionKey, docUnit } from '#core/settings-manager.js';
 import { parse as parseUnit, unitNumber } from '#core/units.js';
@@ -24,6 +28,8 @@ import { meshFormatById } from './mesh-formats.js';
 const UP_LABEL = (id) => id.replace('-', '−'); // the sign as a real minus
 // TASK 1108: a size field's − / + step (document unit; a size: any value above 0, as the stock thickness's)
 const SIZE_STEPPER = { step: { mm: 1, in: 1 / 16 }, positive: true };
+// TASK 1121: the Z position's − / + step (document unit; any sign)
+const Z_STEPPER = { step: { mm: 1, in: 1 / 16 } };
 // the size fields: the turned part's axis (#core/stl-slice.js STL_AXES) and the table entry of its name and hint (param-hints.js)
 const SIZE_FIELDS = Object.freeze([{ axis: 'x', hint: 'stlWidth' }, { axis: 'y', hint: 'stlLength' }, { axis: 'z', hint: 'stlHeight' }]);
 // the link toggle's icon: two chain links (linked); the links apart (not linked)
@@ -45,6 +51,7 @@ export function mountStlCard(hostEl, { onChange = () => {}, onOrient = () => {} 
       <div class="stl-row" data-row="stlUnits"><button type="button" class="cut-field-label" data-hint="stlUnits"></button><div class="cut-presets stl-units" role="group"></div></div>
       <div class="stl-row" data-row="stlSize"><div class="stl-size-head"><button type="button" class="cut-field-label" data-hint="stlSize"></button><span class="stl-size-unit">mm</span><button type="button" class="stl-link" data-hint="stlLink" aria-pressed="true">${LINK_SVG}</button></div></div>
       ${SIZE_FIELDS.map((f) => `<div class="stl-row stl-dim-row" data-row="${f.hint}"><div class="cut-inline cut-box stl-dim" data-axis="${f.axis}"><button type="button" class="stl-axis" data-hint="${f.hint}"></button><input type="text" class="cut-num" inputmode="decimal"></div></div>`).join('')}
+      <div class="stl-row" data-row="stlZ"><div class="stl-size-head"><button type="button" class="cut-field-label" data-hint="stlZ"></button><span class="stl-size-unit">mm</span></div><div class="cut-inline cut-box stl-dim stl-z"><input type="text" class="cut-num" inputmode="decimal"></div></div>
     </div>`;
   hostEl.prepend(card);
   const head = card.querySelector('.stl-head'), body = card.querySelector('.stl-body');
@@ -88,6 +95,22 @@ export function mountStlCard(hostEl, { onChange = () => {}, onOrient = () => {} 
       preview: (docNum) => { input.value = lengthText(parseUnit(String(docNum), docUnit()), { show: 'field' }); } });
     dims[axis] = input;
   }
+  // TASK 1121: the Z position field (the document unit; base mm to onChange), with the ONE stepper
+  const zRow = card.querySelector('[data-row="stlZ"]'), zInput = zRow.querySelector('.cut-num'), zUnit = zRow.querySelector('.stl-size-unit');
+  const zMmNow = () => { const s = getStlSource(); return s ? s.zMm : null; };
+  const setZ = (mm) => {
+    const cur = zMmNow();
+    if (mm != null && Number.isFinite(mm) && cur != null && Math.abs(mm - cur) > 1e-9) onChange({ zMm: mm });
+    refresh(); // the field shows the part's Z position (not a number, the same one, or one the slicer refused: put back)
+  };
+  zInput.setAttribute('aria-labelledby', 'stl-stlZ-label');
+  zInput.addEventListener('change', () => setZ(parseUnit(zInput.value, docUnit())));
+  attachStepper(zInput, Z_STEPPER, {
+    unit: docUnit, toDoc: (mm) => unitNumber(mm, docUnit()),
+    read: () => { const mm = zMmNow(); return mm == null ? null : unitNumber(mm, docUnit()); },
+    commit: (docNum) => setZ(parseUnit(String(docNum), docUnit())),
+  }, { label: hintLabel('stlZ').toLowerCase(), box: zRow.querySelector('.stl-z'),
+    preview: (docNum) => { zInput.value = lengthText(parseUnit(String(docNum), docUnit()), { show: 'field' }); } });
   // ONE preset row per choice list: a button per choice, the current one active; a press on another one calls onChange
   const presets = (wrap, list, field, current) => {
     wrap.replaceChildren(...list.map((c) => {
@@ -114,6 +137,8 @@ export function mountStlCard(hostEl, { onChange = () => {}, onOrient = () => {} 
     // numbers too little room)
     for (const { axis } of SIZE_FIELDS) dims[axis].value = lengthText(s.sizeMm[axis], { show: 'field' });
     sizeUnit.textContent = docUnit();
+    zInput.value = lengthText(s.zMm, { show: 'field' }); // TASK 1121
+    zUnit.textContent = docUnit();
   };
   // the size follows the document unit and the display precision (the one length formatter), like the cut card's notes
   SettingsManager.subscribe((key) => { if (key === null || key === 'DOC_UNIT' || isPrecisionKey(key)) refresh(); });

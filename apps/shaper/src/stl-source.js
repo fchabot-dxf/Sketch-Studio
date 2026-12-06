@@ -18,6 +18,8 @@
 //   • TASK 1108: a source keeps its SCALE ({ x, y, z }: #core/stl-slice.js scaleOf, the size the user typed in the card); 1, 1, 1 when none was set. The undo
 //     snapshot carries it; a document entry says it only when it is not 1, 1, 1 (a part never resized is stored as before, byte for byte; an entry without one
 //     is 1, 1, 1).
+//   • TASK 1121: a source keeps its Z POSITION (`zMm`, base mm: where the part's top sits relative to the board's top; minus = sunk, plus = raised; 0 when none was
+//     set). The undo snapshot carries it; a document entry says it only when it is not 0 (a part never moved is stored as before, byte for byte).
 import { meshToBase64, meshFromBase64, STL_UP_SIDES, STL_UNITS, orientationOf, rotationOk, scaleOf, scaleIsOne } from '#core/stl-slice.js';
 import { dbg } from '#core/debug.js';
 
@@ -37,13 +39,15 @@ export function rememberMesh(tris, text = null) {
 export const meshOf = (key) => MESHES.get(key) || null;
 
 const copy = (s) => ({ ...s, rotation: [...s.rotation], floor: s.floor ? [...s.floor] : null, sizeMm: { ...s.sizeMm }, scale: { ...s.scale } });
+/** TASK 1121: a stored Z position (or none) as a finite number of mm (else 0). */
+export const zMmOf = (z) => (Number.isFinite(z) ? z : 0);
 // a source as stored (its mesh known), or null
 function sane(s) {
   if (!s || !MESHES.has(s.key)) return null;
   // TASK 808: the orientation is ONE stored rotation (3x3, 9 numbers); `up` is its Up side when it is a preset (null for a clicked floor face), `floor` the picked normal
   const o = orientationOf(s);
   return { part: typeof s.part === 'string' && s.part ? s.part : null, name: String(s.name), up: o.up, rotation: o.rotation, floor: Array.isArray(s.floor) ? [...s.floor] : null,
-    unit: s.unit, scale: scaleOf(s.scale), triangles: s.triangles, sizeMm: { ...s.sizeMm }, key: s.key, ...(s.opened ? { opened: true } : {}), ...(s.old ? { old: true } : {}),
+    unit: s.unit, scale: scaleOf(s.scale), zMm: zMmOf(s.zMm), triangles: s.triangles, sizeMm: { ...s.sizeMm }, key: s.key, ...(s.opened ? { opened: true } : {}), ...(s.old ? { old: true } : {}),
     ...(typeof s.format === 'string' && s.format && s.format !== 'stl' ? { format: s.format } : {}) }; // TASK 897: an OBJ / 3MF says so
 }
 
@@ -92,7 +96,7 @@ export function setCurrentStl(part) {
 export const captureStl = () => getStlSources();
 export const applyStl = (list) => setStlSources(list || []);
 
-/** The document's part: [{ part, name, up, unit, scale?, triangles, sizeMm, format?, mesh, relief, opened? }] or undefined (no STL: nothing is written). */
+/** The document's part: [{ part, name, up, unit, scale?, zMm?, triangles, sizeMm, format?, mesh, relief, opened? }] or undefined (no STL: nothing is written). */
 export function captureStlDoc() {
   if (!SOURCES.length) return undefined;
   return SOURCES.map((s) => {
@@ -101,6 +105,7 @@ export function captureStlDoc() {
     const { key, old, part, opened, ...meta } = copy(s);
     if (!meta.floor) delete meta.floor; // a preset Up side: the entry says its Up side (+ the rotation, which is the same preset)
     if (scaleIsOne(meta.scale)) delete meta.scale; // TASK 1108: a part never resized is stored as before
+    if (meta.zMm === 0) delete meta.zMm; // TASK 1121: a part never moved is stored as before
     return { ...(part ? { part } : {}), ...meta, mesh: text, ...(old ? {} : { relief: true }), ...(opened ? { opened: true } : {}) };
   });
 }
@@ -115,7 +120,7 @@ function readEntry(d) {
     dbg.warn('shaper', 'the stored STL could not be read: the design opens without its STL card', { up: d.up, unit: d.unit });
     return null;
   }
-  return { part: d.part, name: d.name, up: d.up, rotation: d.rotation, floor: d.floor, unit: d.unit, scale: scaleOf(d.scale), triangles: tris.length / 9, sizeMm: d.sizeMm || { x: 0, y: 0, z: 0 },
+  return { part: d.part, name: d.name, up: d.up, rotation: d.rotation, floor: d.floor, unit: d.unit, scale: scaleOf(d.scale), zMm: zMmOf(d.zMm), triangles: tris.length / 9, sizeMm: d.sizeMm || { x: 0, y: 0, z: 0 },
     key: rememberMesh(tris, d.mesh), opened: d.opened === true, old: d.relief !== true, format: d.format };
 }
 /**

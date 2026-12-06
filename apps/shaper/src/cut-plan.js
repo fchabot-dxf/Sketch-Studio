@@ -70,7 +70,7 @@ const partHeightOf = (key) => {
   if (e && Number.isFinite(e.thicknessMm) && e.thicknessMm > 0) return e.thicknessMm;
   return ownHeight(key);
 };
-export function partTopDepth(key) {
+function restingTop(key) {
   if (!key) return 0;
   const sop = boardOpNow();
   if (!sop) return 0; // no board operation (the website's default): nowhere to see the choice, so the part's top at the board's top, as before 898 (advisor ruling)
@@ -81,26 +81,55 @@ export function partTopDepth(key) {
   const drop = h != null ? boardThickness() - h : 0;
   return drop > 1e-9 ? drop : 0;
 }
+// ── TASK 1121 (owner 2026-12-05: "Below zero cuts it yes, above board cuts it too yes, but it also raises its bottom"): an STL part's Z POSITION (its STL source's
+// zMm, carried by its region: regions[key].zMm, written by the import from the slice's payload; none = 0) MOVES the part from where the rules above rest it: its
+// top `zMm` higher (plus: raised) or lower (minus: sunk). So partTopDepth is SIGNED: below 0 = the part's top above the board's top. THE CLIP, here where every
+// derivation is handed a part's levels and its From-model depth (placedPart / placedDepth), reading the board's thickness NOW (a typed Stock thickness, a Stock
+// operation's, the declared record's: it can change after the slice, so the slicer cannot clip at it):
+//  * raised (the top above the board's top): every section above the board's top is gone; the first section at or below it is the material at the board's top
+//    (the levels' own reading rule, #core stepped-cut sectionAt: a depth reads the first section at or below it), so the part's top is cut flat at the surface;
+//    its bottom rises with it: the deepest section, and a From-model depth (the floor Roughing cuts round the part), at its height - zMm;
+//  * sunk (zMm < 0): every section below the board's BOTTOM is gone, the first section at or below it is put AT the bottom (the material left there: where the
+//    part's surface is lower, it is cut through), and a From-model depth is never deeper than the board.
+// zMm 0 (every part before 1121): nothing moves, nothing is clipped (a part taller than its board stays as before: said, never cut silently, TASK 841). ──
+const zOf = (key) => { const z = Number((regionOf(key) || {}).zMm); return Number.isFinite(z) ? z : 0; };
+/** How far a shape's part's TOP sits below the board's top (base mm; TASK 1121: signed, below 0 = above the board's top): the rules above, moved by its Z position. */
+export function partTopDepth(key) {
+  const top = restingTop(key) - zOf(key);
+  return Math.abs(top) > 1e-9 ? top : 0;
+}
+/** TASK 1121: the deepest a sunk part reaches (the board's bottom, base mm), or null (not sunk: nothing clipped there). */
+const partFloor = (key) => (zOf(key) < 0 ? boardThickness() : null);
 // TASK 1089 (ruling 1): a THROUGH cut's region (the payload's `through`, an Outside / Inside the add-in says reaches the part's bottom: regions[key].source.through)
 // cut as an Outside / Inside goes through the BOARD: its From-model depth = the board's thickness, whatever the part's top.
 const THROUGH_TYPES = new Set(['exterior', 'interior']);
 const placedDepth = (type, key) => {
   const d = sourceDepth(key);
   if (THROUGH_TYPES.has(type) && ((regionOf(key) || {}).source || {}).through === true) return boardThickness();
-  const drop = partTopDepth(key);
-  return drop > 0 && d !== 'unset' && Number.isFinite(Number(d)) ? Number(d) + drop : d;
+  const drop = partTopDepth(key), floor = partFloor(key); // TASK 1121: a raised part's drop is below 0 (its bottom rises); a sunk one's depth stops at the board's bottom
+  if ((drop === 0 && floor == null) || d === 'unset' || !Number.isFinite(Number(d))) return d;
+  return floor != null ? Math.min(floor, Number(d) + drop) : Number(d) + drop;
 };
 // a levels list (never mutated) placed `drop` deeper: every section `drop` deeper, and first an EMPTY section at the part's top (z = drop): there is no part above
 // it, so a level from the stock's top down to the part's top reads no material (#core stepped-cut sectionAt: the first section at or below the level): the
 // Roughing clears its whole work area there (its first levels: the stock above the part), a Contour has no pass there. Memoised per list and drop, so the
 // derivation's caches (by the list's identity) keep working.
-const PLACED = new WeakMap(); // levels -> Map(drop -> placed levels)
-function placedLevels(levels, drop) {
-  if (!(drop > 0) || !Array.isArray(levels)) return levels;
+// TASK 1121: `drop` below 0 (a raised part) = every section that much shallower, those above the board's top gone (the first at or below it kept: the material at
+// the board's top); `floor` (a sunk part: the board's bottom) = the sections below it gone, the first at or below it put at it (THE CLIP, see partTopDepth).
+const PLACED = new WeakMap(); // levels -> Map(drop|floor -> placed levels)
+const Z_TOL = 1e-9;
+function placedLevels(levels, drop, floor = null) {
+  if ((drop === 0 && floor == null) || !Array.isArray(levels)) return levels;
   let byDrop = PLACED.get(levels);
   if (!byDrop) { byDrop = new Map(); PLACED.set(levels, byDrop); }
-  if (!byDrop.has(drop)) byDrop.set(drop, [{ z: drop, loops: [] }, ...levels.map((lv) => ({ z: lv.z + drop, loops: lv.loops }))]);
-  return byDrop.get(drop);
+  const key = `${drop}|${floor}`;
+  if (!byDrop.has(key)) {
+    let out = [...(drop > 0 ? [{ z: drop, loops: [] }] : []), ...levels.map((lv) => ({ z: lv.z + drop, loops: lv.loops }))];
+    if (drop < 0) { const i = out.findIndex((lv) => lv.z >= -Z_TOL); out = i < 0 ? [] : out.slice(i); }
+    if (floor != null) { const i = out.findIndex((lv) => lv.z >= floor - Z_TOL); if (i >= 0) out = [...out.slice(0, i), { z: floor, loops: out[i].loops }]; }
+    byDrop.set(key, out);
+  }
+  return byDrop.get(key);
 }
 // TASK 1089: a sloped wall's rings (#core stepped-cut slope: z = depth from the part's top) placed `drop` deeper, the same way (above its first ring the wall is that
 // ring: #core outlinesAt). Memoised per slope and drop, as the levels.
@@ -116,7 +145,7 @@ function placedSlope(slope, drop) {
 // Contour's level grid (#core stepped-cut depthList: the facing at it, then every level of the part's own grid that much deeper; BUG-841: no skin over the part's top).
 function placedPart(key, levels, slope) {
   const drop = partTopDepth(key);
-  return { ...(slope ? { slope: placedSlope(slope, drop) } : {}), ...(levels ? { levels: placedLevels(levels, drop) } : {}), ...(drop > 0 ? { partTop: drop } : {}) };
+  return { ...(slope ? { slope: placedSlope(slope, drop) } : {}), ...(levels ? { levels: placedLevels(levels, drop, partFloor(key)) } : {}), ...(drop > 0 ? { partTop: drop } : {}) }; // TASK 1121: + the clip
 }
 // a record carrying levels / a slope, placed (placedPart); the record itself when nothing moves (no drop: the same object, as before 1089)
 function placedRec(rec, key) {

@@ -18,6 +18,7 @@ import { APPS, SEO_INTRO_ID, appTitle } from '../packages/ui/app-registry.js';
 
 const require = createRequire(import.meta.url);
 const { buildSite } = require('../scripts/build-site.cjs');
+const { stripColour } = require('../scripts/chrome-colour.cjs');
 const CANVAS = { sketchstudio: 'svgCanvas', shaper: 'design-canvas', penplotter: 'design-canvas', trace: 'design-canvas' };
 const EVIDENCE = path.resolve('.evidence/829');
 fs.mkdirSync(EVIDENCE, { recursive: true });
@@ -81,7 +82,7 @@ await (async () => {
       const sizes = JSON.parse(await evalJs(`(async () => { const out = {}; for (const [k, sel] of [['apple', 'link[rel="apple-touch-icon"]'], ['og', 'meta[property="og:image"]']]) { const el = document.querySelector(sel); const url = (el.href || el.content).replace(/^https:\\/\\/[^/]+/, location.origin); const img = new Image(); img.src = url; await img.decode(); out[k] = [img.naturalWidth, img.naturalHeight]; } const man = await (await fetch(document.querySelector('link[rel="manifest"]').href)).json(); out.manifest = man.theme_color; return JSON.stringify(out); })()`));
       assert.deepStrictEqual(sizes.apple, [180, 180], `${app.id}: apple-touch-icon loads, 180`);
       assert.deepStrictEqual(sizes.og, [1200, 630], `${app.id}: og:image loads, 1200 x 630`);
-      assert.strictEqual(sizes.manifest, app.tile, `${app.id}: the manifest loads, theme colour = the tile`);
+      assert.strictEqual(sizes.manifest, stripColour(app.id), `${app.id}: the manifest loads, theme colour = the top strip's colour (TASK 1128)`);
       await shot(`${app.id}-desktop.png`);
       await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
       await navigate(`${origin}/`, 15000);

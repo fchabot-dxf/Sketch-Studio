@@ -9,6 +9,7 @@ import { createAppHeader } from './app-header.js';
 import { createUnitToggle } from './unit-toggle.js'; // TASK 1120: the open design's unit, when the host declares it
 import { createAppSidebar } from './app-sidebar.js';
 import { startAnalytics, track } from './analytics.js'; // TASK 738: the app's visit, and the stage it picks
+import { startThemeColor, syncThemeColor } from './theme-color.js'; // TASK 1128: the browser's top bar / status bar = the top strip's colour
 
 /**
  * mountAppShell({ appId, container, stages, activeStage, onStageChange, host, mountSidebar, unitToggle }) -> { header, sidebar, setActiveStage, refreshStatus, destroy }
@@ -39,6 +40,7 @@ export function mountAppShell({
     if (header) header.setActiveTab(id);
     if (sidebar) sidebar.setActiveStage(id);
     markStage(id);
+    syncThemeColor();
   };
 
   const selectStage = (id) => {
@@ -63,13 +65,14 @@ export function mountAppShell({
 
   if (container) header.render(container);
   else if (typeof document !== 'undefined' && document.body) document.body.insertBefore(header.el, document.body.firstChild);
+  const stopThemeColor = startThemeColor(); // TASK 1128: after the header (and the drawer's tab strip) are in the page
 
   return {
     header,
     sidebar,
     setActiveStage,
     refreshStatus: () => sidebar.refreshStatus(),
-    destroy: () => { if (units) units.destroy(); header.destroy(); sidebar.destroy(); },
+    destroy: () => { stopThemeColor(); if (units) units.destroy(); header.destroy(); sidebar.destroy(); },
   };
 }
 

@@ -1,6 +1,6 @@
 // tests/stl-orient-808-live.test.js — TASK 808: ORIENT an STL by clicking its floor face, in the real Shaper page.
 // A 60 x 40 x 10 block turned 30 degrees about X (built in the test, tests/helpers/stl-mesh.js) is opened (its card shows the tilted size). Orient opens the
-// 3D view of the raw mesh; a real click (desktop) / tap (phone 390) on the block's big face makes it the floor; Done re-imports: the size is the un-turned
+// 3D view of the raw mesh; a real click (desktop) / tap (phone 390) on the block's big face makes it the floor; Done (TASK 1126: a pending change of the Mesh card) and the card's OK re-import: the size is the un-turned
 // block's (60 x 40 x 10 mm) within the grid tolerance, no Up preset is active (a clicked face is no preset); Undo restores the tilted size;
 // Cancel leaves it as it was; an Up preset after it sets the same one orientation. Screenshots (.evidence/808/): 1-desktop-orient.png (the view after
 // the pick), 2-desktop-done-card.png, 3-phone-orient.png.
@@ -96,7 +96,11 @@ const orientAndPick = async (what, shotName) => {
 };
 const doneReimports = async (what) => {
   await clickEl('.orient-done');
-  await waitFor(`!document.querySelector('.orient-view') && /^Replaced with tilted\\.stl/.test(document.getElementById('prepare-notice').textContent)`, what + ': Done re-imports');
+  await waitFor(`!document.querySelector('.orient-view')`, what + ': Done closes the view');
+  // TASK 1126: Done is a change of the Mesh card (pending, the card shows it); the card's OK re-slices
+  await openCard();
+  await clickEl('#prepare-panel .stl-card .stl-ok');
+  await waitFor(`/^Replaced with tilted\\.stl/.test(document.getElementById('prepare-notice').textContent)`, what + ': OK re-imports');
   await sleep(400);
 };
 

@@ -40,9 +40,9 @@ const small = M.lofted({ outer: [{ z: 1, pts: M.rect(0, 0, 4, 3) }, { z: 0, pts:
 
 // ── 1. the slicer ──
 {
-  // TASK 1124: re-pinned (were 9a39dbf2f760459a, 1c7111b79069a438, b2c75a944ef8cf5a): the levels are sliced every 0.05 mm (#core/stl-slice.js STL_SLICE.stepMm); what
+  // TASK 1124: re-pinned (were 9a39dbf2f760459a, 1c7111b79069a438, b2c75a944ef8cf5a): the levels are sliced every 0.05 mm (#core/stl-slice.js STL_SLICE.stepMm) and the relief says its source (sourceSig); what
   // this checks stays: a Z position of 0 (or none) writes the payload of a part never moved, byte for byte
-  const OLD = [['block', block, 'mm', '+Z', '0f5f2ac5f9935f92'], ['block', block, 'mm', '+X', 'fd5086391d9b83c6'], ['small', small, 'in', '+Z', '0d9aa1415988ef27']];
+  const OLD = [['block', block, 'mm', '+Z', 'de3d84ff4e654834'], ['block', block, 'mm', '+X', '54dd883ea4876f8c'], ['small', small, 'in', '+Z', 'ea24104ca780b986']];
   for (const [name, m, unit, up, payloadHash] of OLD) {
     for (const zMm of [undefined, 0, -0, null]) {
       eq(hash(JSON.stringify(sliceStl(m, { name: 'p.stl', unit, up, zMm }).payload)), payloadHash, `${name} ${unit} ${up}, zMm ${zMm}: the payload before TASK 1121, byte for byte`);
@@ -50,8 +50,9 @@ const small = M.lofted({ outer: [{ z: 1, pts: M.rect(0, 0, 4, 3) }, { z: 0, pts:
   }
   const plain = sliceStl(block, { name: 'p.stl' }).payload, sunk = sliceStl(block, { name: 'p.stl', zMm: -2 }).payload;
   eq(sunk.regions[0].zMm, -2, 'z -2: the region says its Z position');
-  const { zMm, ...rest } = sunk.regions[0];
-  eq([rest, sunk.stock], [plain.regions[0], plain.stock], '... everything else as at 0 (the levels from the part\'s own top, the stock = the mesh\'s height)');
+  const { zMm, sourceSig, ...rest } = sunk.regions[0], { sourceSig: plainSig, ...plainRest } = plain.regions[0]; // TASK 1124: the source's identity names its Z position too
+  ok(sourceSig !== plainSig, 'z -2: another source identity (TASK 1124)');
+  eq([rest, sunk.stock], [plainRest, plain.stock], '... everything else as at 0 (the levels from the part\'s own top, the stock = the mesh\'s height)');
   const tooHigh = sliceStl(block, { name: 'p.stl', zMm: 19 });
   ok(!tooHigh.ok && /nothing of the part is left in the board/.test(tooHigh.message), 'raised by its whole height: refused, said');
   ok(sliceStl(block, { name: 'p.stl', zMm: 18.9 }).ok, 'raised by less: sliced');

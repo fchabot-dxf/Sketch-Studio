@@ -351,6 +351,22 @@ function reduceLoop(pts, tol) {
 const reduced = (loops, tol) => loops.map((L) => reduceLoop(L, tol)).filter((L) => L.length >= 3 && Math.abs(signedArea(L)) >= STL_SLICE.sliverMm2);
 
 // ── THE PAYLOAD ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+// TASK 1124 (the owner's freeze on a Size change: the selection entry hashed the relief's 0.05 mm levels, 4 MB of JSON, several times per slice): the relief's SOURCE
+// IDENTITY, `sourceSig` on its region: what the relief is a function of, and nothing else: the mesh (its triangles' bytes, hashed once per mesh), the orientation
+// (the rotation), the unit, the scale, the Z position and the slicer's own numbers (STL_SLICE: another slicer makes another relief). Two slices of the same source
+// carry the same sourceSig and the same relief; any of them changed, another. apps/shaper selection-edit.js identifies such a region (and its payload) by it.
+const MESH_SIG = new WeakMap(); // the mesh (never mutated) -> its bytes' hash
+function meshSig(tris) {
+  let h = MESH_SIG.get(tris);
+  if (h) return h;
+  const f = tris instanceof Float32Array ? tris : Float32Array.from(tris), u = new Uint32Array(f.buffer, f.byteOffset, f.length);
+  let h1 = 0x811c9dc5, h2 = 0x01000193 ^ u.length;
+  for (let i = 0; i < u.length; i++) { h1 = Math.imul(h1 ^ u[i], 16777619); h2 = Math.imul(h2 ^ u[i], 2654435761); }
+  h = `${(h1 >>> 0).toString(16)}${(h2 >>> 0).toString(16)}:${u.length}`;
+  MESH_SIG.set(tris, h);
+  return h;
+}
+const sourceSigOf = (tris, { rotation, unit, scale, zMm }) => JSON.stringify(['stl', meshSig(tris), rotation.map(r6), unit, scaleOf(scale), r6(zMm), STL_SLICE]);
 const lineSegments = (pts) => pts.map((p, i) => { const q = pts[(i + 1) % pts.length]; return { type: 'line', x1: r6(p[0]), y1: r6(p[1]), x2: r6(q[0]), y2: r6(q[1]) }; });
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
@@ -398,6 +414,7 @@ export function sliceStl(tris, { up = STL_DEFAULTS.up, unit = STL_DEFAULTS.unit,
 
   const region = {
     id: 'reg_0', label: 'Relief', cutType: 'roughing', depthMm: r6(H), through: true, ...(z !== 0 ? { zMm: r6(z) } : {}),
+    sourceSig: sourceSigOf(tris, { rotation: orientationOf({ rotation, up }).rotation, unit, scale, zMm: z }), // TASK 1124: what it is made from (the header above)
     outer: { closed: true, segments: lineSegments(work) }, holes: [],
     levels: levels.map((lv) => ({ zFromTopMm: lv.zFromTopMm, loops: lv.loops.map((L) => ({ closed: true, segments: lineSegments(L) })) })),
   };

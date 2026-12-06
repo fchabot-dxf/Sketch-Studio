@@ -11,7 +11,8 @@
 //  6. supports (1122) still stand with the fill on;
 //  7. the app: a new Contour on a relief starts with Adaptive heights on (its rows on the card, Step depth greyed); off greys the Leftover; a Contour saved without the
 //     field is off (its paths as before); the Roughing on a relief starts at 0.5 mm, a typed step wins;
-//  8. the Review: the grid's cap, and a relief contour's drawn centre path never nearer the material than the Origin's.
+//  8. the Review: the grid's cap, and a relief contour's drawn centre path never nearer the material than the Origin's;
+//  9. an STL relief is identified by its source (the selection entry never hashes its levels): equal sources <=> equal identities.
 import assert from 'node:assert';
 import { levelsContour, contourStepover, contourLeftover, adaptiveHeights, CONTOUR_LEFTOVER, RELIEF_ROUGH, reliefRoughStep, outlineGap, readLevels, deriveCuts, supportedLevelsFor } from '#core/stepped-cut.js';
 import { cutterReach } from '#core/cutter-profile.js';
@@ -24,6 +25,7 @@ import { bitPickFields, DEFAULT_BITS } from '../apps/shaper/src/tool-table.js';
 import { storeOps } from '../apps/shaper/src/operations-store.js';
 import { CONTOUR_DEFAULTS, contourKeyOf, resolveEntry } from '../apps/shaper/src/cut-plan.js';
 import { addOnRelief, reliefParts } from './relief-op-1078.js';
+import { regionSig, payloadSig, canonicalJson } from '../apps/shaper/src/selection-edit.js';
 import { effectiveCutRecord } from '../apps/shaper/src/shaper.js';
 import { V2_PLAN } from './helpers/plan-v2.js';
 
@@ -196,5 +198,23 @@ const PLATEAU = [{ z: 1, loops: [sq(0, 0, 5)] }, { z: 2, loops: [sq(0, 0, 15)] }
 // ── 8. the Review ──
 {
   eq([CARVE_GRID.maxCells, gridPoints(76.2, 72.4).nx, gridPoints(76.2, 72.4).dx], [512, 382, 76.2 / 381], 'the Review grid: 512 points at most; the 3 in coin at its declared 0.2 mm cell (382 points, was 256)');
+}
+// ── 9. an STL relief is identified by its SOURCE (selection-edit.js regionSig / payloadSig read the region's sourceSig): equal sources <=> equal identities ──
+{
+  const block = M.blockPocketHole(), dome = M.dome(10, 12, 32);
+  const base = { name: 'b.stl', unit: 'mm', up: '+Z', scale: null, zMm: 0 };
+  const sl = (m, o = {}) => sliceStl(m, { ...base, ...o }).payload;
+  const a = sl(block), b = sl(block);
+  ok(typeof a.regions[0].sourceSig === 'string' && a.regions[0].sourceSig.length > 0, 'the relief region says its source');
+  eq([regionSig(a.regions[0]), payloadSig(a)], [regionSig(b.regions[0]), payloadSig(b)], 'two slices of the same source: the same identities');
+  eq(canonicalJson(a), canonicalJson(b), '... and the same payload, byte for byte (the identity of before: equal)');
+  for (const [what, o, m] of [['the mesh', {}, dome], ['the Up side', { up: '+X' }], ['the unit', { unit: 'in' }], ['the scale', { scale: { x: 2, y: 2, z: 2 } }], ['the Z position', { zMm: -1 }]]) {
+    const c = sl(m || block, o);
+    ok(regionSig(c.regions[0]) !== regionSig(a.regions[0]) && payloadSig(c) !== payloadSig(a), `${what} changed: another identity (region and payload)`);
+    ok(canonicalJson(c.regions[0]) !== canonicalJson(a.regions[0]), `${what} changed: another relief too (the identity of before differed as well)`);
+  }
+  const fusionLike = { action: 'selection_data', regions: [{ id: 'r', label: 'L', outer: { closed: true, segments: [] }, holes: [], cutType: 'pocket' }] };
+  eq(payloadSig(fusionLike), payloadSig({ ...fusionLike, action: 'other' }), 'a region without a source (a Fusion selection): identified by its body, as before');
+  ok(regionSig({ ...fusionLike.regions[0], cutType: 'inside' }) !== regionSig(fusionLike.regions[0]), '... its body changed: another identity');
 }
 console.log(`exact-relief-1124-node: ${n} checks passed`);

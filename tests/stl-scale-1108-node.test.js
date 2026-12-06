@@ -32,7 +32,8 @@ const eq = (a, b, m) => { assert.deepStrictEqual(a, b, m); checks++; };
 const ok = (c, m) => { assert.ok(c, m); checks++; };
 const near = (a, b, tol, m) => { assert.ok(Math.abs(a - b) <= tol, `${m}: ${a} vs ${b} (tol ${tol})`); checks++; };
 const hash = (s) => createHash('sha256').update(s).digest('hex').slice(0, 16);
-const untimed = (r) => JSON.stringify({ payload: r.payload, info: { ...r.info, ms: 0, grid: { ...r.info.grid, ms: 0 } } });
+// TASK 1124: the relief itself (its region's sourceSig names its own source: a scaled mesh and a scale are two sources of one relief)
+const untimed = (r) => JSON.stringify({ payload: { ...r.payload, regions: r.payload.regions.map(({ sourceSig, ...g }) => g) }, info: { ...r.info, ms: 0, grid: { ...r.info.grid, ms: 0 } } });
 
 const block = M.blockPocketHole(); // 120 x 80 x 19, a pocket and a through hole
 const small = M.lofted({ outer: [{ z: 1, pts: M.rect(0, 0, 4, 3) }, { z: 0, pts: M.rect(0, 0, 4, 3) }], cavities: [{ rings: [{ z: 1, pts: M.rect(1, 1, 2, 2) }, { z: 0.5, pts: M.rect(1, 1, 2, 2) }] }] }); // 4 x 3 x 1 (inches)
@@ -40,12 +41,12 @@ const small = M.lofted({ outer: [{ z: 1, pts: M.rect(0, 0, 4, 3) }, { z: 0, pts:
 // ── 1. the slicer ──
 {
   // no scale = the slicer before TASK 1108, byte for byte (the hashes: JSON of the payload, the turned mesh's Float64 bytes, from the code before the change). TASK 1124:
-  // the payloads re-taken (were 9a39dbf2f760459a, 1c7111b79069a438, b2c75a944ef8cf5a): the levels are sliced every 0.05 mm (#core/stl-slice.js STL_SLICE.stepMm); the
+  // the payloads re-taken (were 9a39dbf2f760459a, 1c7111b79069a438, b2c75a944ef8cf5a): the levels are sliced every 0.05 mm (#core/stl-slice.js STL_SLICE.stepMm) and the relief says its source (sourceSig); the
   // turned meshes unchanged
   const OLD = [
-    ['block', block, 'mm', '+Z', '0f5f2ac5f9935f92', 'da3c555742e42459'],
-    ['block', block, 'mm', '+X', 'fd5086391d9b83c6', '79fcd48f41a0940e'],
-    ['small', small, 'in', '+Z', '0d9aa1415988ef27', 'e510a9e546d2406e'],
+    ['block', block, 'mm', '+Z', 'de3d84ff4e654834', 'da3c555742e42459'],
+    ['block', block, 'mm', '+X', '54dd883ea4876f8c', '79fcd48f41a0940e'],
+    ['small', small, 'in', '+Z', 'ea24104ca780b986', 'e510a9e546d2406e'],
   ];
   for (const [name, m, unit, up, payloadHash, meshHash] of OLD) {
     for (const scale of [undefined, null, { x: 1, y: 1, z: 1 }, STL_SCALE_ONE]) {

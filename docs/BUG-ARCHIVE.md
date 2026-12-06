@@ -4840,6 +4840,36 @@ An archive of bugs reported by the owner and bugs found by the advisor or worker
 
 ---
 
+### BUG-910
+- **Date / turn:** 2026-12-06 (task `1124`; found and fixed)
+- **Reported by:** task `1124`'s run of the 1076 hunt (`tests/rough-contour-hunt-1076-node.test.js`) on 0.05 mm levels; task `1123` E (hairline overcuts in the 3D Review at steep walls, never in the file)
+- **App(s) & host:** Shaper (Prepare's drawn footprint, the 3D Review, the Paths view: a relief Contour's drawn centre path), all hosts of the page
+- **Report:** the hunt's dome, Contour (1/8 in ball nose) with Smoothing off: `dome smoothing off: e no cut past the surface  Roughing 0.000 mm, Contour 1.204 mm` (2.101 mm with Adaptive heights off and a 0.05 mm step; 5.909 mm with the fill rings): the measured carve dug a needle a whole bit radius into the dome; the file's lines lay where they should (the line 1.019 mm INSIDE the material, its centre path 2.6 mm off the point).
+- **What was wrong:** a contour's centre path, as the app draws it (and as the hunt's own measure offset it), dipped back to one vertex of the line: a needle into the material.
+- **Cause:** `packages/core/stepped-cut.js` contourCentres (the drawn `centers`) offset the written line with Clipper's offsetPolygonRound as it is: at a concave vertex in line with its neighbours (here 65 -> 66 -> 67, a cross product of -0.0001) Clipper keeps the vertex itself in the offset, a zero-area needle its union does not remove (the smoothed rings were cleaned for this since task 1082, `cleanPts`; the plain loops were not). The 0.05 mm levels have many such vertices; the export is not affected (the Origin offsets the line itself).
+- **Fix:** the DRAWN centre path is made by `drawnCentres` (stepped-cut.js): the line cleaned first (Clipper's CleanPolygon, as `cleanPts`), then offset ONE-SIDED (pushed off the material by what its round joins and its reduction may take back: never nearer the material than the Origin's path, at most 0.11 mm farther: task 1123 E's hairline). The bit room rule keeps reading contourCentres (what the file writes is unchanged). The hunt's file measure (`tests/helpers/rough-contour-hunt.js` lineCentres) cleans the line the same way.
+- **Task id(s):** `1124`
+- **Fix merge sha:** pending (branch `agents/exact-relief-1124`)
+- **Guarding test file(s):** `tests/rough-contour-hunt-1076-node.test.js` (dome smoothing off: Contour 0.000 mm after, 1.204 before), `tests/exact-relief-1124-node.test.js` (every drawn centre point at least r + its Offset off its line), `tests/helpers/opfirst-corpus.js` (DRAWN_CENTRES_1124: the 14 corpus cases with a relief Contour, their file unchanged, the same check)
+- **Status:** fixed
+- **Family:** `bit-sim`
+- **History:** found and fixed in task `1124`.
+
+### BUG-911
+- **Date / turn:** 2026-12-06 (task `1124`; found and fixed)
+- **Reported by:** task `1124`'s run of the 1076 hunt (`tests/rough-contour-hunt-1076-b-node.test.js`) on 0.05 mm levels
+- **App(s) & host:** Shaper (a relief Contour's file), all hosts of the page
+- **Report:** the hunt's wave part, Contour (1/8 in ball nose, Smoothing 0.05, a level every 0.05 mm: Adaptive heights, or off with a 0.05 mm step): `wave contour: a no cut past the surface (file)  worst 0.281 mm over 11.36 mm² {"x":41.05,"worldY":-45.85,"carved":6.039,"surface":5.745}`: the 6.05 mm level's 14-point island loop, cut alone, swung its bit 0.28 mm into the wood round the trough it stands in.
+- **What was wrong:** a smoothed island standing in a trough (a hole of its level) and touching the trough's wall was never joined to it: the Origin offsets the two lines one at a time, and the island's pass entered the wood beyond the wall.
+- **Cause:** `packages/core/stepped-cut.js` bridgesOf (task 1082: two loops bordering the same free space nearer than 2 (r + Offset) are bridged) read the space an island borders from its FIRST point only (inside the hole or not): the smoothed island's curve met the hole's (gap 0.00 mm) with its first point just outside it, so it was read as bordering the outside and never bridged.
+- **Fix:** bridgesOf: an island lies in a hole when ANY of its points does (its box meeting the hole's); the touching island and the trough's wall are bridged into one loop (a 0.01 mm square over the touch, BUG-772's rule). Every corpus case's file is unchanged (opfirst corpus, 1076 hunts).
+- **Task id(s):** `1124`
+- **Fix merge sha:** pending (branch `agents/exact-relief-1124`)
+- **Guarding test file(s):** `tests/rough-contour-hunt-1076-b-node.test.js` (wave contour: a no cut past the surface: 0.000 mm after, 0.281 before)
+- **Status:** fixed
+- **Family:** `toolpath-geometry`
+- **History:** found and fixed in task `1124`.
+
 ## Family index
 
 Entries in each family are listed in chronological date order (`MM-DD`, oldest first) so recurring patterns read as a timeline.
@@ -4847,7 +4877,7 @@ Entries in each family are listed in chronological date order (`MM-DD`, oldest f
 | Family | Timeline (oldest first) |
 |---|---|
 | `build-deploy` | BUG-062 (11-21) |
-| `bit-sim` | BUG-730 (11-30, fixed), BUG-731 (11-30, fixed), BUG-732 (11-30), BUG-733 (11-30, fixed), BUG-734 (11-30, fixed), BUG-735 (11-30, fixed), BUG-736 (11-30, fixed), BUG-737 (11-30, fixed), BUG-860 (12-01, fixed in part) |
+| `bit-sim` | BUG-730 (11-30, fixed), BUG-731 (11-30, fixed), BUG-732 (11-30), BUG-733 (11-30, fixed), BUG-734 (11-30, fixed), BUG-735 (11-30, fixed), BUG-736 (11-30, fixed), BUG-737 (11-30, fixed), BUG-860 (12-01, fixed in part), BUG-910 (12-06, fixed) |
 | `export-svg` | BUG-300 (11-27), BUG-301 (11-27), BUG-022 (11-16), BUG-025 (11-16), BUG-034 (11-16), BUG-035 (11-17), BUG-043 (11-18), BUG-049 (11-19), BUG-371 (11-27), BUG-376 (11-27), BUG-401 (11-27), BUG-402 (11-27), BUG-420 (11-27, open), BUG-421 (11-27), BUG-710 (11-30, fixed 1097) |
 | `flaky-test` | BUG-004 (11-15), BUG-011 (11-15), BUG-016 (11-15), BUG-047 (11-19), BUG-052 (11-19), BUG-068 (11-22), BUG-069 (11-23), BUG-087 (11-25), BUG-800 (12-01, fixed), BUG-904 (12-03, fixed), BUG-905 (12-03, fixed), BUG-906 (12-03, fixed), BUG-907 (12-03, fixed) |
 | `fusion-frame` | BUG-024 (11-16), BUG-048 (11-19), BUG-064 (11-21), BUG-071 (11-23), BUG-077 (11-23), BUG-084 (11-25), BUG-085 (11-25), BUG-086 (11-25), BUG-089 (11-25), BUG-173 (11-26) |
@@ -4861,7 +4891,7 @@ Entries in each family are listed in chronological date order (`MM-DD`, oldest f
 | `storage-lifecycle` | BUG-305 (11-27), BUG-306 (11-27), BUG-014 (11-15), BUG-015 (11-15), BUG-023 (11-16), BUG-372 (11-27), BUG-523 (11-28), BUG-640 (11-29) |
 | `sync` | BUG-001 (11-14), BUG-002 (11-14), BUG-012 (11-15), BUG-013 (11-15), BUG-036 (11-17), BUG-038 (11-17), BUG-065 (11-21), BUG-081 (11-24), BUG-082 (11-24) |
 | `tool-bypasses-constraint-manager` | BUG-074 (11-23) |
-| `toolpath-geometry` | BUG-032 (11-16), BUG-033 (11-16), BUG-044 (11-18), BUG-051 (11-19), BUG-054 (11-20), BUG-056 (11-20), BUG-061 (11-20), BUG-066 (11-21), BUG-067 (11-22), BUG-374 (11-27, open), BUG-400 (11-27), BUG-690 (11-30), BUG-691 (11-30), BUG-694 (11-30), BUG-695 (11-30), BUG-696 (11-30), BUG-770 (11-30), BUG-771 (11-30, kept by owner), BUG-772 (12-01) |
+| `toolpath-geometry` | BUG-032 (11-16), BUG-033 (11-16), BUG-044 (11-18), BUG-051 (11-19), BUG-054 (11-20), BUG-056 (11-20), BUG-061 (11-20), BUG-066 (11-21), BUG-067 (11-22), BUG-374 (11-27, open), BUG-400 (11-27), BUG-690 (11-30), BUG-691 (11-30), BUG-694 (11-30), BUG-695 (11-30), BUG-696 (11-30), BUG-770 (11-30), BUG-771 (11-30, kept by owner), BUG-772 (12-01), BUG-911 (12-06, fixed) |
 | `ui-input` | BUG-003 (11-14), BUG-009 (11-15), BUG-010 (11-15), BUG-021 (11-16), BUG-027 (11-16), BUG-042 (11-18), BUG-045 (11-18), BUG-053 (11-20), BUG-093 (11-26), BUG-097 (11-26), BUG-100 (11-26), BUG-101 (11-26), BUG-102 (11-26), BUG-103 (11-26), BUG-104 (11-26), BUG-105 (11-26), BUG-110 (11-26), BUG-111 (11-26), BUG-112 (11-26), BUG-113 (11-26), BUG-115 (11-26), BUG-124 (11-26), BUG-125 (11-26), BUG-135 (11-26), BUG-140 (11-26), BUG-141 (11-26), BUG-142 (11-26), BUG-143 (11-26), BUG-144 (11-26), BUG-145 (11-26), BUG-147 (11-26), BUG-150 (11-26), BUG-151 (11-26), BUG-153 (11-26), BUG-161 (11-26), BUG-172 (11-26), BUG-174 (11-26), BUG-180 (11-26), BUG-182 (11-26), BUG-190 (11-26), BUG-194 (11-26), BUG-199 (11-26), BUG-200 (11-26), BUG-211 (11-27), BUG-214 (11-27), BUG-215 (11-27, open), BUG-216 (11-27, open), BUG-220 (11-26), BUG-221 (11-26), BUG-222 (11-26), BUG-223 (11-26), BUG-228 (11-26), BUG-307 (11-27), BUG-310 (11-27), BUG-312 (11-27), BUG-313 (11-27), BUG-314 (11-27), BUG-315 (11-27), BUG-316 (11-27), BUG-318 (11-27), BUG-319 (11-27), BUG-320 (11-27), BUG-321 (11-27), BUG-322 (11-27), BUG-323 (11-27), BUG-324 (11-27), BUG-325 (11-27), BUG-326 (11-27), BUG-327 (11-27), BUG-328 (11-27), BUG-329 (11-27), BUG-330 (11-27), BUG-331 (11-27), BUG-332 (11-27), BUG-333 (11-27), BUG-340 (11-27), BUG-351 (11-27), BUG-361 (11-27), BUG-370 (11-27), BUG-382 (11-27), BUG-390 (11-27), BUG-391 (11-27), BUG-392 (11-27), BUG-410 (11-27), BUG-430 (11-27), BUG-432 (11-27), BUG-434 (11-27), BUG-452 (11-27), BUG-441 (11-27), BUG-480 (11-28), BUG-520 (11-28), BUG-521 (11-28), BUG-522 (11-28), BUG-524 (11-28), BUG-525 (11-28), BUG-526 (11-28), BUG-560 (11-29), BUG-610 (11-29), BUG-711 (11-30), BUG-820 (12-01), BUG-902 (12-02, open) |
 | `import-svg` | BUG-302 (11-27), BUG-303 (11-27), BUG-304 (11-27) |
 | `units` | BUG-026 (11-16), BUG-029 (11-16), BUG-037 (11-17), BUG-039 (11-17), BUG-181 (11-26), BUG-909 (12-05) |

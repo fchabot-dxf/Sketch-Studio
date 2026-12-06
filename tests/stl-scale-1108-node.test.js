@@ -190,7 +190,7 @@ const outerBox = () => {
       const d = await app.storedDoc();
       const [s] = d.hosts.shaper.stl;
       eq(s.scale, { x: 0.5, y: 0.5, z: 2 }, 'the document stores the scale');
-      eq(Object.keys(s), ['part', 'name', 'up', 'rotation', 'unit', 'scale', 'triangles', 'sizeMm', 'mesh', 'relief', 'opened'], '... beside the other fields');
+      eq(Object.keys(s), ['part', 'name', 'up', 'rotation', 'unit', 'scale', 'triangles', 'sizeMm', 'mesh', 'meshHash', 'relief', 'opened'], '... beside the other fields');
     } finally { await app.close(); }
   }
   {
@@ -215,7 +215,7 @@ const outerBox = () => {
     try {
       app.stl.openFile(M.binaryStl(block), 'block.stl');
       saved = (await app.storedDoc()).hosts.shaper.stl;
-      eq(Object.keys(saved[0]), ['part', 'name', 'up', 'rotation', 'unit', 'triangles', 'sizeMm', 'mesh', 'relief', 'opened'], 'never resized: the entry as before TASK 1108 (no scale)');
+      eq(Object.keys(saved[0]), ['part', 'name', 'up', 'rotation', 'unit', 'triangles', 'sizeMm', 'mesh', 'meshHash', 'relief', 'opened'], 'never resized: the entry as before TASK 1108 (no scale)');
     } finally { await app.close(); }
   }
   {

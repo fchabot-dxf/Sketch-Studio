@@ -159,11 +159,11 @@ try {
     try {
       app.stl.openFile(FIX('cube.stl'), 'cube.stl');
       const [s] = (await app.storedDoc()).hosts.shaper.stl;
-      eq(Object.keys(s), ['part', 'name', 'up', 'rotation', 'unit', 'triangles', 'sizeMm', 'mesh', 'relief', 'opened'], 'an STL source is stored as before 897 (no format)');
+      eq(Object.keys(s), ['part', 'name', 'up', 'rotation', 'unit', 'triangles', 'sizeMm', 'mesh', 'meshHash', 'relief', 'opened'], 'an STL source is stored as before 897 (no format; TASK 1136: the mesh hash beside it)');
       await app.stl.openFile(FIX('cube.obj'), 'cube.obj');
       const [o] = (await app.storedDoc()).hosts.shaper.stl;
       eq([o.name, o.format, o.unit, o.triangles], ['cube.obj', 'obj', 'mm', 12], 'an OBJ source says its format');
-      eq(Object.keys(o), ['part', 'name', 'up', 'rotation', 'unit', 'triangles', 'sizeMm', 'format', 'mesh', 'relief', 'opened'], '... next to the same fields');
+      eq(Object.keys(o), ['part', 'name', 'up', 'rotation', 'unit', 'triangles', 'sizeMm', 'format', 'mesh', 'meshHash', 'relief', 'opened'], '... next to the same fields');
     } finally { await app.close(); }
   }
   {

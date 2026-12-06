@@ -7,7 +7,9 @@
 //   desktop  a mouse resting on a target for HOVER_DELAY_MS shows it near the pointer (offset so it never sits under it, kept on screen); it stays where it was
 //            shown (it follows nothing) and goes on leave / press / Esc / scroll / when the target is removed.
 //   touch    a press held for LONG_PRESS_MS shows it above the finger (a finger that moves, scrolls or lifts early cancels); it stays until the next press,
-//            Esc or a scroll; the click that ends the long press is swallowed (a long press on a menu row must not pick it).
+//            Esc or a scroll; the click that ends the long press is swallowed (a long press on a menu row must not pick it). TASK 1136: the swallow belongs
+//            to THE press that showed the hint (the next press clears it: a long press that ended in a drag, no click, never eats the next tap), and a long
+//            press is told by the events' own timeStamps (down -> up), not by when a busy page ran the timer: a short tap handled late still clicks.
 //   keyboard focus (after a key was pressed) shows it beside the focused control (below it, or above when there is no room); the control gets
 //            aria-describedby the box while it shows.
 export const HOVER_DELAY_MS = 400;
@@ -54,6 +56,7 @@ export function installCursorTooltip({ doc = globalThis.document, selector, reso
   let box = null, current = null, timer = null, shownFor = null, describedEl = null;
   let pointer = { x: 0, y: 0 };
   let touch = null; // { id, x, y, el } while a touch press is waiting for its long-press
+  let pressAt = 0;   // TASK 1136: the timeStamp of the last touch press (the finger's own time, whatever the page was doing)
   let keyboard = false;
   let swallowClick = false;
 
@@ -124,16 +127,22 @@ export function installCursorTooltip({ doc = globalThis.document, selector, reso
   const onLeaveDoc = (e) => { if (e.pointerType && e.pointerType !== 'mouse') return; current = null; hide(); }; // a touch pointer "leaves" every ancestor on release: the tooltip stays
   const onDown = (e) => {
     keyboard = false;
+    swallowClick = false; // TASK 1136: a swallow belongs to the press that showed the hint, never to a later one
     hide(); // a press dismisses it; `current` stays, so it does not come back until the pointer enters another target
     if (e.pointerType === 'touch' || e.pointerType === 'pen') {
       pointer = { x: e.clientX, y: e.clientY };
       const el = targetOf(e.target);
       if (!el) return;
       touch = { id: e.pointerId, x: e.clientX, y: e.clientY, el };
+      pressAt = e.timeStamp;
       timer = win.setTimeout(() => { timer = null; if (touch && show(el, 'finger')) { swallowClick = true; touch = null; } }, longPressMs);
     }
   };
-  const onUp = (e) => { if (e.pointerType === 'touch' || e.pointerType === 'pen') { clearTimer(); touch = null; } };
+  const onUp = (e) => {
+    if (e.pointerType !== 'touch' && e.pointerType !== 'pen') return;
+    clearTimer(); touch = null;
+    if (swallowClick && e.timeStamp - pressAt < longPressMs) { swallowClick = false; hide(); } // TASK 1136: a short tap the busy page handled after the timer: a tap
+  };
   const onCancel = () => { clearTimer(); touch = null; };
   const onClick = (e) => { if (swallowClick) { swallowClick = false; e.preventDefault(); e.stopPropagation(); } };
   const onContextMenu = (e) => { if (touch || shownFor) { if (targetOf(e.target)) e.preventDefault(); } };

@@ -723,6 +723,8 @@ export function mountPrepareView(state, svgEl, opts = {}) {
     const a = supportAt(member, id);
     if (!a || (mode !== 'grid' && !a.item)) return false;
     e.stopPropagation(); e.preventDefault();
+    const typing = document.activeElement; // the press keeps the browser's focus where it was (preventDefault): a card field typed in is left first, as a press elsewhere does, so the Delete key reaches the support
+    if (typing && typing !== document.body && /^(INPUT|TEXTAREA|SELECT)$/.test(typing.tagName || '') && typeof typing.blur === 'function') typing.blur();
     const wp = screenToWorld(svgEl, e.clientX, e.clientY);
     if (mode !== 'grid') supSel = { member, id };
     if (e.button === 2) { renderSupports(); return true; } // a right click: its menu (contextmenu below)

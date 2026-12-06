@@ -99,7 +99,7 @@ async function phase(dev) {
   await addOnReliefLive(t);
   const roughId = await evalJs(`import('/apps/shaper/src/operations-store.js').then((o) => o.storeOps().find((x) => x.type === 'roughing').id)`);
   await openOpLive(t, roughId);
-  await clickEl('#prepare-panel .cut-tab[data-tab="geometry"]');
+  await clickEl('#prepare-panel .cut-tab[data-tab="supports"]');
   await clickEl('#prepare-panel .cut-row[data-row="supports"] .cut-preset[data-value="lines"]');
   await sleep(200);
   await clickEl('#prepare-panel .cut-card .cut-ok');

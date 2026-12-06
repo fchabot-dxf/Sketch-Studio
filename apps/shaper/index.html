@@ -579,6 +579,13 @@
     .cut-tab:focus-visible { outline: 2px solid var(--sk-prep-focus); outline-offset: -2px; border-radius: 4px; }
     .cut-row[data-off-tab] { display: none !important; }
     @media (max-width: 640px), (pointer: coarse) { .cut-tab { height: 44px; } }
+    /* TASK 1131 (owner: "Tabs should have icons instead of labels, look in ddcs"): the operation card's bar is ICONS ONLY (cut-panel.js CARD_TABS icon; the owner's DDCS
+       drawings, shaper.js TAB_ICON_BODIES), every tab the SAME width (a share of the bar, never its name's); the tab not shown is the drawing dimmed, the shown one whole
+       with the underline. (The tool table's catalogue tabs keep their names: .tt-cat-tabs is not .cut-tabs-icons.) */
+    .cut-tabs-icons .cut-tab { flex: 1 1 0; min-width: 0; padding: 0; }
+    .cut-tab-ico { display: flex; }
+    .cut-tab-svg { display: block; width: 20px; height: 20px; opacity: 0.55; }
+    .cut-tab.is-active .cut-tab-svg, .cut-tab:hover .cut-tab-svg { opacity: 1; }
     /* TASK 810: Roughing's Boundary (2 x 2: Silhouette, Bounding box, Stock, Shape; the Stock greyed while the design has none) and Tool (Inside, On, Outside); Pick: a crosshair */
     .cut-row[data-row="boundary"] .cut-presets { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .cut-row[data-row="boundaryTool"] .cut-presets, .cut-row[data-row="splitFiles"] .cut-presets { grid-template-columns: repeat(3, minmax(0, 1fr)); } /* TASK 888: Split into files (Off, By depth, By levels), a choice row like the Tool rule */

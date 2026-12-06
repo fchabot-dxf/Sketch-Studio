@@ -10,7 +10,7 @@
 //     (its levels: the hand-cut supports only); a hand-cut one is cut by neither; LINES: ribs along X / Y / both, clipped to the work area, a hand rib whole where it
 //     crosses a Shaper-cut one.
 //  3. THE APP (Shaper in Node): the dome opened, its Roughing + Contour: Supports Off with edits stored = today's file byte for byte (TASK 1077's md5); the card's rows
-//     (Geometry tab, beside Hold part; the own-file row on Passes), Columns pressed = the unit's defaults; the operation key; the canvas draws the open Roughing's
+//     (TASK 1131: their own Supports tab; the own-file row on Passes), Columns pressed = the unit's defaults; the operation key; the canvas draws the open Roughing's
 //     supports (one element each, the two declared looks, the grid handle); the file: no pocket of the Roughing over a hand-cut column; With the Shaper: its passes
 //     last in the Roughing, the Contour's passes over the spot; the own-file option: on = the main file without them, their file with only them, off = in the main file
 //     after the Roughing's other passes; the Contour put BEFORE the Roughing in the list still leaves the supports; Undo; save + reopen keeps the settings and the edits.
@@ -178,7 +178,7 @@ let saved = null;
     for (const f of ['supports', 'columnDia', 'supportSpacingX']) delete rec[f];
     delete opById(rough.id).geometry[0].supportEdits;
 
-    // the card: the rows on the Geometry tab beside Hold part's place; the own-file row on Passes
+    // the card: TASK 1131: the rows on their own Supports tab; the own-file row on Passes
     const n0 = st.history.length;
     app.prepare.edit(rough.id);
     const shown = () => [...doc.querySelectorAll('.cut-rows .cut-row')].filter((x) => x.style.display !== 'none').map((x) => x.dataset.row || x.dataset.param);
@@ -186,8 +186,8 @@ let saved = null;
     const ROWS = ['supports', 'columnDia', 'ribWidth', 'supportDir', 'supportSpacingX', 'supportSpacingY', 'supportX', 'supportY', 'supportBy', 'supportsReset', 'supportFile'];
     ok(ROWS.every((x) => shown().includes(x)), '3: the card shows the Supports rows: ' + shown().filter((x) => ROWS.includes(x)));
     eq(ROWS.slice(1).map(greyed), ROWS.slice(1).map(() => true), '3: Off: every row under it in place, greyed');
-    app.press(q('.cut-tab[data-tab="geometry"]'));
-    eq(ROWS.filter((x) => !('offTab' in q(`.cut-row[data-row="${x}"]`).dataset)), ROWS.filter((x) => x !== 'supportFile'), '3: the Geometry tab holds them (the own file row is on Passes)');
+    app.press(q('.cut-tab[data-tab="supports"]'));
+    eq(ROWS.filter((x) => !('offTab' in q(`.cut-row[data-row="${x}"]`).dataset)), ROWS.filter((x) => x !== 'supportFile'), '3: TASK 1131: the Supports tab holds them (the own file row is on Passes)');
     eq([...doc.querySelectorAll('.cut-row[data-row="supports"] .cut-preset')].map((b) => [b.dataset.value, b.textContent, b.classList.contains('is-active')]), [['off', 'Off', true], ['columns', 'Columns', false], ['lines', 'Lines', false]], '3: Supports: Off in effect');
     eq(q('.cut-row[data-row="supports"] .cut-field-label').textContent, 'Supports', '3: its label');
     ok(/full height of the board/.test(PARAM_HINTS.supports.hint) && /Cut them off by hand afterwards/.test(PARAM_HINTS.supports.hint), '3: its hint, plain words: ' + PARAM_HINTS.supports.hint);
@@ -237,7 +237,7 @@ let saved = null;
     ok(elems(shaperFile).filter((e) => /cutType="(outside|inside)"/.test(e)).join() !== elems(handFile).filter((e) => /cutType="(outside|inside)"/.test(e)).join(), `3 Shaper: the Contour no longer goes round them (${contourCount(handFile)} -> ${contourCount(shaperFile)} passes)`);
     // the Contour with every support by the Shaper = the Contour of the part with no supports
     const ctrOf = (svg) => elems(svg).filter((e) => /cutType="(outside|inside)"/.test(e)).join('\n');
-    app.prepare.edit(rough.id); app.press(q('.cut-tab[data-tab="geometry"]')); app.press(q('.cut-row[data-row="supports"] .cut-preset[data-value="off"]')); app.prepare.ok();
+    app.prepare.edit(rough.id); app.press(q('.cut-tab[data-tab="supports"]')); app.press(q('.cut-row[data-row="supports"] .cut-preset[data-value="off"]')); app.prepare.ok();
     const noSupFile = exportOf();
     eq(ctrOf(shaperFile), ctrOf(noSupFile), '3 Shaper: the Contour carves every Shaper-cut spot like the rest (its passes = the part\'s with no supports)');
     st.undo();

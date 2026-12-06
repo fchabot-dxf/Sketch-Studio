@@ -97,10 +97,10 @@ for (const { boundaryCtx, wallsCtx, ...record } of STATES) {
     const trig = row.querySelector('[data-hint]'), base = hintText(trig.dataset.hint, { loop: finishInLoop(record.clearing, record.loop === true), pocket: record.cutType === 'pocket', online: record.cutType === 'online', roughing: record.cutType === 'roughing', contour: record.cutType === 'contour' });
     ok(hintFor(trig).endsWith(base) && hintFor(trig).length > base.length + 10, `${name} ${row.dataset.row}: the greyed row's tooltip starts with its reason`);
   }
-  for (const tab of [...host.querySelectorAll('.cut-tab')].filter(visible)) { // TASK 810: a Roughing / Contour card's tabs: each shows its name, its tooltip is its hint
+  for (const tab of [...host.querySelectorAll('.cut-tab')].filter(visible)) { // TASK 810: a Roughing / Contour card's tabs: each shows its name, its tooltip is its hint. TASK 1131: its icon; its name = its aria-label, and its hint starts with it
     const n = tab.querySelector('[data-hint]');
     seen.add(n.dataset.hint);
-    eq([n.textContent, hintFor(n)], [hintLabel(n.dataset.hint), hintText(n.dataset.hint)], `${name}: the tab ${n.dataset.hint}: its name and its hint`);
+    eq([n.textContent, tab.getAttribute('aria-label'), hintFor(n), hintFor(n).startsWith(hintLabel(n.dataset.hint) + ':')], ['', hintLabel(n.dataset.hint), hintText(n.dataset.hint), true], `${name}: the tab ${n.dataset.hint}: its icon (no text), its name and its hint`);
   }
   ok(!host.querySelector('.sk-hint, .sk-hint-trigger, .sk-hint-i, .sk-opt-hint'), `${name}: TASK 805: no hint text or (i) is laid out in the card`);
   // the menus: each row shows its name only (its hint is the tooltip)

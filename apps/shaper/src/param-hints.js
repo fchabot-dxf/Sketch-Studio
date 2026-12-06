@@ -50,10 +50,11 @@ const PARAMS = {
   splitLevels: { label: 'Levels per file', hint: 'How many levels each file holds, top down; the last file holds what is left.' },
   smoothing: { label: 'Smoothing', hint: 'Fits smooth curves to this operation’s paths, never farther than this from the sliced levels (on either side), so the file is lighter and the bit runs smoothly. Details smaller than it may be smoothed away. 0 = off: the straight segments of the levels. The levels themselves are not changed.' },
   // TASK 810 (owner turns 2657-2658): the tabs of the Roughing and Contour cards (cut-panel.js CARD_TABS; TASK 1107: every operation's card); TASK 1119: no dot on a tab (OK lights while there is a change to save)
-  tabTool: { label: 'Tool', hint: 'The tool this operation cuts with, picked from My bits.' }, // TASK 1111: its one row
-  tabGeometry: { label: 'Geometry', hint: 'Where the operation cuts: the area it works in, how close to the walls, and how the part is held in place (tabs or a thin skin).' },
-  tabHeights: { label: 'Heights', hint: 'How deep it goes: where the cutting starts and stops.' },
-  tabPasses: { label: 'Passes', hint: 'How the material comes off: the levels, the step down, what is left on the walls and the smoothing.' },
+  tabTool: { label: 'Tool', hint: 'Tool: the bit this operation cuts with, picked from My bits.' }, // TASK 1111: its one row. TASK 1131: the tabs are icons: each tab's hint starts with its name
+  tabGeometry: { label: 'Geometry', hint: 'Geometry: where the operation cuts: the area it works in, how close to the walls, and how the part is held in place (tabs or a thin skin).' },
+  tabSupports: { label: 'Supports', hint: 'Supports: material left standing across the carved area so the Origin’s base keeps resting on wood: columns or ribs, their grid, and who cuts them off.' }, // TASK 1131: a Roughing's Supports rows (TASK 1122) on their own tab
+  tabHeights: { label: 'Heights', hint: 'Heights: how deep it goes: where the cutting starts and stops.' },
+  tabPasses: { label: 'Passes', hint: 'Passes: how the material comes off: the levels, the step down, what is left on the walls and the smoothing.' },
   // TASK 810 (owner turn 2656): Roughing's MACHINING BOUNDARY (a part with levels): where the roughing may cut is the user's choice, no longer fixed
   boundary: { label: 'Boundary', hint: 'The outline Roughing works inside. The tool rule and the offset below say how close the bit may come to it.', items: [...ROUGH_BOUNDARY.kinds.map((k) => `boundary:${k.id}`), 'boundaryShape'] },
   boundaryNoStock: { label: 'Stock', hint: 'Not available: this design has no Stock. Mark a closed shape as Stock (its cut type) to work inside the board.' },
@@ -79,7 +80,7 @@ const PARAMS = {
   tabCount: { label: 'Tab count', hint: 'How many tabs. Auto spaces them along the outline by its length. Drag a tab on the outline to move it (the operation open): its shape then keeps its tabs where they are, and the count stays fixed until you pick Auto or type a count.' },
   tabWidth: { label: 'Tab width', hint: ({ online } = {}) => (online ? 'How long each gap left uncut in the line is; the wood it keeps is this minus the bit diameter.' : 'How long each tab is, along the outline.') }, // TASK 775: an On line cut's tabs are gaps in the line
   holdThickness: { label: 'Tab thickness', hint: 'How much wood each tab keeps, up from the bottom of the cut.' },
-  // TASK 1122 (owner 2026-12-05): a Roughing's SUPPORTS (#core/supports.js), on its Geometry tab beside Hold part
+  // TASK 1122 (owner 2026-12-05): a Roughing's SUPPORTS (#core/supports.js), on its own Supports tab (TASK 1131; before: the Geometry tab beside Hold part)
   supports: { label: 'Supports', hint: 'Columns or ribs of wood left standing at the full height of the board, so the Origin has something to rest on while it carves. Cut them off by hand afterwards, or let this Roughing cut them last.', items: SUPPORTS.shapes.map((m) => `supports:${m.id}`) },
   columnDia: { label: 'Column diameter', hint: 'How wide every column is.' }, // TASK 1125: the size is global only (no support has its own)
   ribWidth: { label: 'Rib width', hint: 'How wide every rib is.' },

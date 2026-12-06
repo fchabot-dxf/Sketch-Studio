@@ -20247,3 +20247,5 @@ task 1124 (Adaptive heights / Leftover / fill; Step depth when off), nothing new
   cmp-portrait-mesh-before-after.png 056349c2b396dbfbc58cee50ad4203ce (the mesh | before | after: the Review's carve of the written paths at 0.05 mm, hillshade, the app's
   frame); sbs-live-top-crop.png 39a43547a39080fd1fa5a6e9bb11b3ac, sbs-live-angled.png d4f5222589e00366a6c15ff88a1e1184 (the real page's 3D Review, before | after: its
   zoom did not take, the coin small: the hillshades are the legible comparison); m-b76 / m-a76f / m-b130 / m-a130.json; time14-before / -after(2).txt; live-run1 / -run2.txt.
+## TURN 1144
+iOS file picking: `browserFileSeam.open` (packages/ui/project-file.js) no longer sets `accept` on its `<input type=file>` fallback; iOS greyed out every file when `accept` held a type it does not know (.stl, model/stl). Same code on every platform; callers refuse a wrong pick (mesh, project, SVG / DXF). Trace's `accept="image/*"` (a MIME wildcard iOS knows) is untouched. Test: tests/file-pick-no-accept-1144-node.test.js. BUG-917. iOS itself not testable here.

@@ -4887,6 +4887,21 @@ An archive of bugs reported by the owner and bugs found by the advisor or worker
 
 ---
 
+### BUG-917
+- **Date / turn:** 2026-12-06 (task `1144`)
+- **Reported by:** the owner, on his iPad in Chrome (iOS), Shaper > Mesh > the iOS document picker on a Google Drive folder: every file greyed out, the .stl files too ("iOS won't add stl")
+- **App(s) & host:** every app's file pick through the `<input type=file>` fallback (Shaper Open / Insert mesh, project Open, Import SVG / DXF); iOS (Chrome there is WebKit)
+- **Report:** no file can be picked.
+- **What was wrong:** iOS has no `showOpenFilePicker`, so `browserFileSeam.open` used `<input type=file accept=".stl,.obj,.3mf,model/stl">`. iOS turns `accept` into type identifiers; WebKit bug 229456 ("the user is dropped into the file browser but without the ability to actually select any files (they are grayed out)", with `accept="*/*"`) and 279606 ("on iOS, it seems we can only filter by MIME type") show the filter is not extension based; a type iOS does not know matches nothing.
+- **Cause:** `packages/ui/project-file.js` browserFileSeam.open set `input.accept = spec.exts.join(',') + ',' + spec.mime`.
+- **Fix:** the fallback input sets no `accept` (every file is pickable); the callers already refuse a wrong file (mesh: "is not a file Shaper can open ..."; project: ProjectFileError; SVG / DXF: "Import failed: ..."). showOpenFilePicker's `types` unchanged. Desktop Firefox / Safari now list all files in this picker, not a filtered list. Not verifiable here: iOS (the owner will try it on the iPad).
+- **Task id(s):** `1144`
+- **Fix merge sha:** pending (branch `agents/ios-file-pick-1144`)
+- **Guarding test file(s):** `tests/file-pick-no-accept-1144-node.test.js` (fails on main: the input has an accept attribute)
+- **Status:** fixed (iOS not yet confirmed by the owner)
+- **Family:** `file-open`
+- **History:** reported 2026-12-06; fixed in task `1144`.
+
 ### BUG-914
 - **Date / turn:** 2026-12-06 (task `1136`)
 - **Reported by:** the owner, on his phone, live app, a detailed STL relief in Shaper: toolpaths "taking forever" (two rows spinning 7 minutes), the page RELOADED by itself in between (his log: two different page loads: Android dropped the tab), a card's OK that ignored taps while the form still scrolled.

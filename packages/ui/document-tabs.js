@@ -105,7 +105,7 @@ function injectStyles() {
   stylesInjected = true;
 }
 
-export function createDocumentTabs({ getBuffer, store, actions, onChange = () => {}, doc = globalThis.document, pollMs = 500, activity = createDocumentActivity(), signedIn = () => true, onRefresh = () => {}, leading = [] } = {}) {
+export function createDocumentTabs({ getBuffer, store, actions, onChange = () => {}, doc = globalThis.document, pollMs = 500, activity = createDocumentActivity(), signedIn = () => true, onRefresh = () => {}, leading = [], trailing = [] } = {}) {
   injectStyles();
   const el = doc.createElement('div');
   el.className = 'sk-doctabs'; // the row has its fixed height from the first paint (nothing below it moves when the tabs appear); the tabs are drawn once the stored design has restored
@@ -113,7 +113,7 @@ export function createDocumentTabs({ getBuffer, store, actions, onChange = () =>
   const msg = doc.createElement('span'); msg.className = 'sk-doctabs-msg'; msg.setAttribute('role', 'status');
   const plus = doc.createElement('button'); plus.type = 'button'; plus.className = 'sk-doctab-new'; plus.title = 'New design in a new tab'; plus.setAttribute('aria-label', 'New design in a new tab'); plus.textContent = '+';
   plus.addEventListener('click', () => run('new', null, () => actions.newDesign()));
-  el.append(...leading, plus, msg); // TASK 819 / 1110: `leading` = the host's drawer chevron (the strip's first child) and its workspace switch, left of the first tab
+  el.append(...leading, plus, msg, ...trailing); // TASK 819 / 1110: `leading` = the host's drawer chevron (the strip's first child) and its workspace switch, left of the first tab; TASK 1120b: `trailing` = the unit toggle's phone button, at the row's end
   let names = new Map();     // stored design id -> its current name (a rename happens in the store; the buffer's copy is not updated)
   let shown = '';            // the signature of what is drawn: the strip is rebuilt only when it changes
   let lastActive = null;     // `${key}|${designId}|${name}` of the active tab, to tell the sidebar when it changed

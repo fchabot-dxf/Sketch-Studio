@@ -625,11 +625,13 @@ export function mountPrepareView(state, svgEl, opts = {}) {
   const ringD = (ring) => ring.map((q, i) => `${i ? 'L' : 'M'}${q[0]} ${q[1]}`).join(' ') + ' Z';
   const regionsD = (regions) => regions.flatMap((g) => [g.outer, ...g.holes]).map(ringD).join(' ');
   const boxOfItem = (s) => { const b = [Infinity, Infinity, -Infinity, -Infinity]; for (const g of s.regions) for (const q of g.outer) { b[0] = Math.min(b[0], q[0]); b[1] = Math.min(b[1], q[1]); b[2] = Math.max(b[2], q[0]); b[3] = Math.max(b[3], q[1]); } return b; };
-  // where a support's SIZE handle sits: a column's right edge; a rib's edge, half way along it
-  const sizeHandleAt = (s) => {
-    if (s.kind === 'column') return { x: s.cx + s.size / 2, y: s.cy };
+  // where a support's SIZE handle sits: just outside a column's right edge / a rib's edge (half way along it), its 44 px hit area touching the edge from outside, so it
+  // never covers the support itself (a column a few px wide on screen stays pressable: its menu, its drag); k = world mm per screen px
+  const sizeHandleAt = (s, k) => {
+    const out = s.size / 2 + 22 * k;
+    if (s.kind === 'column') return { x: s.cx + out, y: s.cy };
     const b = boxOfItem(s);
-    return s.axis === 'x' ? { x: (b[0] + b[2]) / 2, y: s.cy + s.size / 2 } : { x: s.cx + s.size / 2, y: (b[1] + b[3]) / 2 };
+    return s.axis === 'x' ? { x: (b[0] + b[2]) / 2, y: s.cy + out } : { x: s.cx + out, y: (b[1] + b[3]) / 2 };
   };
   // the drag's change in world mm (a rib moves only across itself)
   const dragDelta = (d) => {
@@ -637,7 +639,8 @@ export function mountPrepareView(state, svgEl, opts = {}) {
     if (d.mode === 'move' && d.item.kind === 'rib') return d.item.axis === 'x' ? { dx: 0, dy } : { dx, dy: 0 };
     return { dx, dy };
   };
-  const dragSize = (d) => { const s = d.item, p = d.now; const r = s.kind === 'column' ? Math.hypot(p.x - s.cx, p.y - s.cy) : s.axis === 'x' ? Math.abs(p.y - s.cy) : Math.abs(p.x - s.cx); return Math.max(0.1, 2 * r); };
+  // a size drag: the support grows by twice what the pointer moved away from its centre (line) since the press (the handle sits outside the edge)
+  const dragSize = (d) => { const s = d.item, off = (p) => (s.kind === 'column' ? Math.hypot(p.x - s.cx, p.y - s.cy) : s.axis === 'x' ? Math.abs(p.y - s.cy) : Math.abs(p.x - s.cx)); return Math.max(0.1, s.size + 2 * (off(d.now) - off(d.from))); };
   const supportMarkup = (s, member, editable, k) => {
     const sel = editable && supSel && supSel.member === member && supSel.id === s.id;
     const d = supDrag && supDrag.member === member && supDrag.id === s.id ? supDrag : null;
@@ -669,7 +672,7 @@ export function mountPrepareView(state, svgEl, opts = {}) {
       for (const s of sup.layout.items) g += supportMarkup(s, member, editable, k);
       if (editable) {
         const sel = supSel && supSel.member === member ? sup.layout.items.find((s) => s.id === supSel.id) : null;
-        if (sel && !(supDrag && supDrag.mode === 'size')) g += supHandle('sk-support-size', member, sizeHandleAt(sel), k, ` data-sup="${sel.id}"`);
+        if (sel && !(supDrag && supDrag.mode === 'size')) g += supHandle('sk-support-size', member, sizeHandleAt(sel, k), k, ` data-sup="${sel.id}"`);
         if (sup.layout.origin) g += supHandle('sk-support-grid', member, sup.layout.origin, k, ` data-hint="supportHandle"`);
       }
       out += `<g class="sk-support-set${editable ? ' is-open' : ''}"${grid ? ` transform="translate(${grid.dx} ${grid.dy})"` : ''}>${g}</g>`;

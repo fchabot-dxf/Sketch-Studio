@@ -168,6 +168,20 @@ async function phase(dev) {
   near(s2.edits['c:1,0'].dy, cdy / pxPerMm, tolMm, dev + ': c:1,0 moved down by the drag (mm)'); assert.ok(!s2.edits['c:1,0'].dx || Math.abs(s2.edits['c:1,0'].dx) < tolMm, dev + ': ... not across');
   for (const e of s1.els) { const f = byId(s2, e.id); assert.ok(f, `${dev} ${e.id} still there`); if (e.id !== 'c:1,0') assert.deepStrictEqual([f.cx, f.cy], [e.cx, e.cy], `${dev} ${e.id}: not moved`); }
   near(byId(s2, 'c:1,0').cy, a.cy + s2.edits['c:1,0'].dy, 1e-6, dev + ': c:1,0 drawn where its edit says');
+  // c:0,1 pressed (selected) and resized by its SIZE handle (just outside its edge, never over it): its own diameter grows by twice the drag
+  const r0 = byId(s2, 'c:0,1');
+  await press(r0.sx, r0.sy);
+  const sh = await evalJs(`(() => { const h = document.querySelector('#prepare-support-group .sk-support-size .sk-lead-hit'); if (!h) return null; const r = h.getBoundingClientRect(); const x = Math.round(r.left + r.width / 2), y = Math.round(r.top + r.height / 2), at = document.elementFromPoint(x, y);
+    return { x, y, sup: h.closest('.sk-support-size').dataset.sup, onTop: !!at && h.closest('.sk-support-size').contains(at) }; })()`);
+  assert.ok(sh && sh.sup === 'c:0,1' && sh.onTop, dev + ': the size handle of the selected column, on screen: ' + JSON.stringify(sh));
+  const hitAtCentre = await evalJs(`(() => { const h = document.elementFromPoint(${r0.sx}, ${r0.sy}); const g = h && h.closest('.sk-support'); return g ? g.dataset.sup : (h ? h.getAttribute('class') : null); })()`);
+  assert.strictEqual(hitAtCentre, 'c:0,1', dev + ': the size handle never covers its column (a press on the column goes to the column)');
+  const grow = Math.max(Math.round(1.5 * pxPerMm), 14);
+  await drag(sh, { x: sh.x + grow, y: sh.y });
+  const s2b = await supports();
+  near(s2b.edits['c:0,1'].size, 6 + 2 * grow / pxPerMm, 2 * tolMm, dev + ': c:0,1 resized by its handle: its own diameter');
+  near(byId(s2b, 'c:0,1').cx, r0.cx, 1e-6, dev + ': ... not moved');
+  assert.deepStrictEqual(Object.keys(s2b.edits).sort(), ['c:0,1', 'c:1,0'], dev + ': two edits now (one moved, one resized)');
 
   // one REMOVED (desktop: clicked, then Delete; a phone: its menu's Remove), one WITH THE SHAPER through its menu
   const b = byId(s2, 'c:-1,0');

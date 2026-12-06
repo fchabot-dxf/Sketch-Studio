@@ -143,7 +143,10 @@ const r = 1.5, m = 0.25 * 3; // the bit radius, the Origin's automatic pocket of
 
 // ── 3. the app ──
 const md5 = (s) => crypto.createHash('md5').update(s).digest('hex');
-const TODAY_MD5 = 'f776f37f97fbe9ea1b33764bafac2dcb'; // the dome's file (Terraces, Step 2, 1/4 in): tests/rough-order-1077-node.test.js, the code before TASK 1077
+const TODAY_MD5 = 'a8bd37fbe3d10cc2082ace5a519923fd'; // the dome's file (Terraces, Step 2, 1/4 in): tests/rough-order-1077-node.test.js, the code before TASK 1077
+// TASK 1124: re-pinned (was f776f37f97fbe9ea1b33764bafac2dcb): the STL is now sliced every 0.05 mm (#core/stl-slice.js STL_SLICE.stepMm): the sections at the Roughing's
+// depths are the same, byte for byte, but the material at a depth is the union of every section above it (stepped-cut.js levelStack), so the pockets moved by at most
+// the slicer's simplifyMm (0.05 mm, measured .evidence/1124 t-dome.mjs), always to the side that keeps more wood
 const elems = (svg) => [...svg.matchAll(/<(?:path|circle) [^>]*?\/>/g)].map((x) => x[0]);
 const depthOf = (e) => Number((/shaper:cutDepth="([\d.]+)/.exec(e) || [])[1]);
 V2_PLAN.clear();

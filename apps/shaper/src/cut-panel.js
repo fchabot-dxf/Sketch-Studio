@@ -657,7 +657,7 @@ export function createCutPanel(hostEl, opts = {}) {
       opt.type = 'button'; opt.className = 'cut-type-opt cut-bit-opt' + (rec.bitId === bit.id ? ' is-current' : ''); opt.setAttribute('role', 'option'); opt.dataset.bit = bit.id; opt.dataset.type = bit.type;
       opt.innerHTML = `${iconSvg(CUTTER_SHAPES.find((x) => x.id === bit.type))}<span class="cut-opt-name"></span><span class="cut-bit-size"></span>`;
       opt.querySelector('.cut-opt-name').textContent = bit.name; opt.querySelector('.cut-bit-size').textContent = `${nameSaysType(bit) ? '' : `${hintLabel(`cutterShape:${bit.type}`)} · `}${bitSummary(bit)}`;
-      opt.addEventListener('click', () => { closePops(null); onSetFields(bitPickFields(bit, current.cutType, { relief: hasLevels(current.record) })); }); // TASK 1124: on a relief no deeper than RELIEF_ROUGH; TASK 1104: a Roughing also takes the bit's step depth
+      opt.addEventListener('click', () => { closePops(null); onSetFields(bitPickFields(bit, current.cutType, { relief: Boolean(current.levels) })); }); // TASK 1124: on a relief no deeper than RELIEF_ROUGH; TASK 1104: a Roughing also takes the bit's step depth
       bitPop.appendChild(opt);
     }
     const edit = document.createElement('button');
@@ -773,7 +773,7 @@ export function createCutPanel(hostEl, opts = {}) {
     // TASK 813: Step depth and Resolution both stay in place: the one Adaptive stepping does not use is greyed
     // TASK 1124: a relief Contour: Adaptive heights (717's row pattern, TASK 813: the row it does not use stays in place, greyed): on, its Leftover sets its heights
     // and fill rings and the Step depth is greyed; off, the Step depth as before and the Leftover greyed. Any other Contour: neither row
-    const reliefContour = declares('adaptiveHeights') && partLevels, heightsOn = reliefContour && adaptiveHeights(current.record);
+    const reliefContour = declares('adaptiveHeights') && Boolean(current.levels), heightsOn = reliefContour && adaptiveHeights(current.record);
     place('adaptiveHeights', reliefContour);
     heightsInput.checked = heightsOn;
     place('stepDepth', declares('stepDepth') ? (heightsOn ? 'Adaptive heights sets the heights: set its Leftover instead.' : !adaptive || 'Adaptive stepping sets the steps: set its Resolution instead.') : false);

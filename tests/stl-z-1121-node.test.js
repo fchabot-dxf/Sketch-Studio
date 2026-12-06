@@ -11,7 +11,7 @@
 //       From-model depth 19, never deeper; the export's deepest cut 19;
 //     * RAISED (+3): no level above the board's top, the top one = the part's own 3 mm section (the material at the board's surface: its top cut flat there),
 //       the deepest at 19 - 3 = 16; the Roughing's depth 16 (the floor round the part risen: material below it stays); the export's deepest cut 16;
-//     * an off-grid raise (1.6): the top level is the first section at or below the surface (the levels' own reading rule), none above it;
+//     * an off-grid raise (1.62; TASK 1124: was 1.6, on the 0.05 mm levels' grid now): the top level is the first section at or below the surface (the levels' own reading rule), none above it;
 //     * Undo / Redo; a value that is not a number is put back (no undo step); the document unit (in): the field in inches, the stepper 1/16 in;
 //     * save + reopen keeps the Z position (the document entry says `zMm` only when not 0); a part at 0 stores the entry as before (its keys).
 //  3. the dome (a hemisphere, R 30, opened: board 30) raised 10: the top level is the disc where the dome is above the surface (radius sqrt(30² - 20²)).
@@ -40,7 +40,9 @@ const small = M.lofted({ outer: [{ z: 1, pts: M.rect(0, 0, 4, 3) }, { z: 0, pts:
 
 // ── 1. the slicer ──
 {
-  const OLD = [['block', block, 'mm', '+Z', '9a39dbf2f760459a'], ['block', block, 'mm', '+X', '1c7111b79069a438'], ['small', small, 'in', '+Z', 'b2c75a944ef8cf5a']];
+  // TASK 1124: re-pinned (were 9a39dbf2f760459a, 1c7111b79069a438, b2c75a944ef8cf5a): the levels are sliced every 0.05 mm (#core/stl-slice.js STL_SLICE.stepMm); what
+  // this checks stays: a Z position of 0 (or none) writes the payload of a part never moved, byte for byte
+  const OLD = [['block', block, 'mm', '+Z', '0f5f2ac5f9935f92'], ['block', block, 'mm', '+X', 'fd5086391d9b83c6'], ['small', small, 'in', '+Z', '0d9aa1415988ef27']];
   for (const [name, m, unit, up, payloadHash] of OLD) {
     for (const zMm of [undefined, 0, -0, null]) {
       eq(hash(JSON.stringify(sliceStl(m, { name: 'p.stl', unit, up, zMm }).payload)), payloadHash, `${name} ${unit} ${up}, zMm ${zMm}: the payload before TASK 1121, byte for byte`);
@@ -120,11 +122,11 @@ const exportDepths = (st) => [...shaperSvgOf(st, planEntries()).matchAll(/shaper
       eq(getStock().thickness, 19, 'the stock still 19');
 
       // off the levels' grid: the first section at or below the surface
-      typeZ(app, '1.6');
+      typeZ(app, '1.62'); // TASK 1124: the levels are 0.05 mm apart now (1.6 was off the 0.25 mm grid; it is on this one)
       const o = handed();
-      eq(o.levels[0].loops, raw().find((l) => l.z >= 1.6 - 1e-9).loops, 'raised 1.6: the top level is the part\'s first section at or below the surface (its 1.75 mm one)');
-      near(o.levels[0].z, 0.15, 1e-9, '... at 0.15 below the surface');
-      near(o.levels.at(-1).z, 17.4, 1e-9, 'the deepest at 19 - 1.6');
+      eq(o.levels[0].loops, raw().find((l) => l.z >= 1.62 - 1e-9).loops, "raised 1.62: the top level is the part's first section at or below the surface (its 1.65 mm one)");
+      near(o.levels[0].z, 0.03, 1e-9, '... at 0.03 below the surface');
+      near(o.levels.at(-1).z, 17.38, 1e-9, 'the deepest at 19 - 1.62');
 
       // Undo / Redo
       st.undo(); st.undo();

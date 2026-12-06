@@ -1443,14 +1443,20 @@ function reduceRing(ring, tol) {
 // a contour loop's CENTRE path: its polygon offset by `keep` (signed: the bit radius + the Offset, + outside, - inside) at the drawing tolerance, each ring reduced
 // (reduceRing); made once per polygon and keep (centresOnce: TASK 1083 the cut's centres and bit room, TASK 1103 the placement's roomless holes read the same one)
 const contourCentres = (polygon, keep) => centresOnce(polygon, keep, () => offsetPolygonRound(polygon.map((p) => [p.x, p.y]), keep, LEVELS.drawTolMm).map((ring) => reduceRing(ring, LEVELS.drawTolMm)));
+// TASK 1124 (task 1123 E: hairline overcuts in the 3D Review at steep walls, never in the file): the DRAWN centre path of a contour (its `centers`: Prepare, the 3D Review)
+// is ONE-SIDED: the offset pushed off the material by what its round joins (arcTolMm, short of the arc) and its reduction (half the drawing tolerance) may take back,
+// so it stays between `keep` and keep + arcTolMm + drawTolMm (never nearer the material than the Origin's own path: the Review shows a hair more wood there, never a
+// cut the file does not make). The bit room rule keeps reading contourCentres (what the export writes is unchanged).
+const DRAWN_SLACK_MM = CONTOUR_PLACE.arcTolMm + LEVELS.drawTolMm / 2;
+const drawnCentres = (polygon, keep) => centresOnce(polygon, `drawn${keep}`, () => offsetPolygonRound(polygon.map((p) => [p.x, p.y]), keep + Math.sign(keep) * DRAWN_SLACK_MM, CONTOUR_PLACE.arcTolMm).map((ring) => reduceRing(ring, LEVELS.drawTolMm / 2)));
 function levelContourCut(polygon, outer, rec, terrace, ring = null) { // TASK 809: ring = the smoothed ring (its cubics are the path), polygon its sampled curve
   const cutType = outer ? 'exterior' : 'interior', side = outer ? 1 : -1;
   const r = (Number(rec.toolDia) || 0) / 2, off = Number(rec.cutOffset) || 0;
   const cut = { kind: 'loop', polygon, cutType, offsetSide: side, isHole: !outer, isCompound: false, rec: { ...rec, cutType, cutDepth: terrace.depth },
     geom: { tag: 'path', a: `d="${ring && ring.segs ? ringPathD(ring.segs) : polyToPathD(polygon)}"` }, terrace };
   const memo = new Map();
-  lazy(cut, 'centers', () => (r > 0 ? contourCentres(polygon, side * (r + off)).map((ring) => ({ points: ptsOf(ring), closed: true })) : [])); // TASK 1083: made once (centresOnce)
-  lazy(cut, 'room', () => !(r > 0) || cut.centers.length > 0); // TASK 1083 (bitHasRoom): the Origin's room = its centre path (an Outside / Inside cut has no automatic offset)
+  lazy(cut, 'centers', () => (r > 0 ? drawnCentres(polygon, side * (r + off)).map((ring) => ({ points: ptsOf(ring), closed: true })) : [])); // TASK 1083: made once (centresOnce); TASK 1124: one-sided (drawnCentres)
+  lazy(cut, 'room', () => !(r > 0) || contourCentres(polygon, side * (r + off)).length > 0); // TASK 1083 (bitHasRoom): the Origin's room = its centre path (an Outside / Inside cut has no automatic offset)
   cut.sweep = (w) => { // the band the bit sweeps along its centre path (hold-part sweeper's rule, at the drawing tolerance)
     if (!memo.has(w)) memo.set(w, w > 0 ? sweepPaths(cut.centers.map((c) => ({ points: c.points.map((p) => [p.x, p.y]), closed: true })), w, LEVELS.drawTolMm).flatMap((g) => [g.outer, ...g.holes]).map(ptsOf) : []);
     return memo.get(w);

@@ -20,7 +20,7 @@
 //     is 1, 1, 1).
 //   • TASK 1121: a source keeps its Z POSITION (`zMm`, base mm: where the part's top sits relative to the board's top; minus = sunk, plus = raised; 0 when none was
 //     set). The undo snapshot carries it; a document entry says it only when it is not 0 (a part never moved is stored as before, byte for byte).
-import { meshToBase64, meshFromBase64, STL_UP_SIDES, STL_UNITS, orientationOf, rotationOk, scaleOf, scaleIsOne } from '#core/stl-slice.js';
+import { meshToBase64, meshFromBase64, meshSig, STL_UP_SIDES, STL_UNITS, orientationOf, rotationOk, scaleOf, scaleIsOne } from '#core/stl-slice.js';
 import { dbg } from '#core/debug.js';
 
 const MESHES = new Map(); // key -> Float32Array (9 per triangle)
@@ -109,7 +109,8 @@ export function captureStlDoc() {
     if (!meta.floor) delete meta.floor; // a preset Up side: the entry says its Up side (+ the rotation, which is the same preset)
     if (scaleIsOne(meta.scale)) delete meta.scale; // TASK 1108: a part never resized is stored as before
     if (meta.zMm === 0) delete meta.zMm; // TASK 1121: a part never moved is stored as before
-    return { ...(part ? { part } : {}), ...meta, mesh: text, ...(old ? {} : { relief: true }), ...(opened ? { opened: true } : {}) };
+    // TASK 1136: the mesh's text with its HASH beside it (#core/document.js BLOB_HASH_SUFFIX: a document is compared by the hash, saved with the text)
+    return { ...(part ? { part } : {}), ...meta, mesh: text, meshHash: meshSig(MESHES.get(s.key)), ...(old ? {} : { relief: true }), ...(opened ? { opened: true } : {}) };
   });
 }
 // one stored entry -> a source (its mesh remembered), or null when it cannot be read

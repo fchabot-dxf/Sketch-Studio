@@ -19979,3 +19979,6 @@ Task 1129 (owner 2026-12-06, "Make bit profile bigger or easier to see"). The bi
   centred, no overflow, contrast >= 7, screenshots with the app's scripts blocked by Network.setBlockedURLs). CHANGED site-identity-829 (node + live).
 - **Found, not changed**: server.js (the repo root "local server") is CommonJS in an ES-module package: it does not start; nothing runs it. tests/helpers/cdp-browser.js serves
   .webmanifest as octet-stream (Chrome accepted it).
+
+## TURN 1144
+iOS file picking: `browserFileSeam.open` (packages/ui/project-file.js) no longer sets `accept` on its `<input type=file>` fallback; iOS greyed out every file when `accept` held a type it does not know (.stl, model/stl). Same code on every platform; callers refuse a wrong pick (mesh, project, SVG / DXF). Trace's `accept="image/*"` (a MIME wildcard iOS knows) is untouched. Test: tests/file-pick-no-accept-1144-node.test.js. BUG-917. iOS itself not testable here.

@@ -45,6 +45,7 @@ const FUSION_SEL_SVG = '<svg width="14" height="14" viewBox="0 0 16 16" fill="no
 const ROW_MENU = [
   { id: 'ops-edit', label: 'Edit', call: 'onEdit' },
   { id: 'ops-dup', label: 'Duplicate', call: 'onDuplicate' },
+  { id: 'ops-suppress', label: 'Suppress', call: 'onSuppress' }, // TASK 1132: reads Unsuppress on a suppressed row
   { id: 'ops-del', label: 'Delete', call: 'onDelete' },
 ];
 // TASK 806: the selected row's inline action in Fusion (its label = aria-label and tooltip)
@@ -65,9 +66,9 @@ const ACTIONS = [
  *   onEdit(op) / onDuplicate(op) / onDelete(op)   TASK 1106: a row's menu (TASK S2's Edit, Duplicate; TASK 745's delete)
  *   onTick(ids, on) TASK 798: a row's or a heading's checkbox (the operation ids, ticked or not)
  */
-export function createOpList(hostEl, { getOps, onMove, onPick, isSelected = () => false, isOpen = () => false, isGenerating = () => false, isBitChanged = () => false, onEdit = () => {}, onDuplicate = () => {}, onDelete = () => {}, onTick = () => {}, onSelectInFusion = null, showSelectInFusion = (op) => op.tickable !== false }) {
+export function createOpList(hostEl, { getOps, onMove, onPick, isSelected = () => false, isOpen = () => false, isGenerating = () => false, isBitChanged = () => false, onEdit = () => {}, onDuplicate = () => {}, onSuppress = () => {}, onDelete = () => {}, onTick = () => {}, onSelectInFusion = null, showSelectInFusion = (op) => op.tickable !== false }) {
   if (!hostEl) return { refresh() {}, inspect: () => null, inspectActions: () => null, inspectTicks: () => null };
-  const calls = { onEdit, onDuplicate, onDelete, onSelectInFusion };
+  const calls = { onEdit, onDuplicate, onSuppress, onDelete, onSelectInFusion };
   const doc = hostEl.ownerDocument;
   const win = doc.defaultView;
   hostEl.classList.add('ops-panel');
@@ -102,7 +103,7 @@ export function createOpList(hostEl, { getOps, onMove, onPick, isSelected = () =
   let lastType = 'mouse';    // the last press's pointer type: a touch hold opens the menu itself, so the browser's own touch `contextmenu` is not a second one
   // TASK 1106: the row's menu (THE shared one): its items run the stage's actions; Escape / a choice gives the focus back to `focusTo`
   const openMenu = (op, x, y, touch, focusTo) => showContextMenu({ x, y, touch, returnFocusTo: focusTo,
-    items: ROW_MENU.map((m) => ({ id: m.id, label: m.label, onSelect: () => calls[m.call](op) })) });
+    items: ROW_MENU.map((m) => ({ id: m.id, label: m.id === 'ops-suppress' && op.suppressed ? 'Unsuppress' : m.label, onSelect: () => calls[m.call](op) })) });
   // TASK 1106: a finger held still on a row to LONG_PRESS_MS: its menu, beside the finger (the press lifts nothing; its touchmoves stay cancelled until it is up)
   const hold = createLongPress({ onFire: (x, y) => { const d = drag; if (!d || !d.touch || d.lifted) return; d.menu = true; openMenu(d.op, x, y, true, d.pick); } });
   const rowEls = () => [...body.querySelectorAll('.ops-row')];
@@ -192,11 +193,11 @@ export function createOpList(hostEl, { getOps, onMove, onPick, isSelected = () =
     const toolKeyOf = (op) => (op.missingBit ? '__missing__' : op.tool ? op.tool.key : '');
     ops.forEach((op, i) => {
       const toolKey = toolKeyOf(op);
-      if (toolKey !== lastTool) {
+      if (!op.suppressed && toolKey !== lastTool) { // TASK 1132: a suppressed row has no bit-change heading of its own and never breaks a run
         lastTool = toolKey;
         // TASK 798: the heading's checkbox ticks / unticks this run of operations (the ones with this bit, up to the next heading)
-        let end = i; while (end + 1 < ops.length && toolKeyOf(ops[end + 1]) === toolKey) end++;
-        const all = ops.slice(i, end + 1), run = all.filter((o) => o.tickable !== false);
+        let end = i; while (end + 1 < ops.length && (ops[end + 1].suppressed || toolKeyOf(ops[end + 1]) === toolKey)) end++;
+        const all = ops.slice(i, end + 1).filter((o) => !o.suppressed), run = all.filter((o) => o.tickable !== false);
         const nOn = run.filter((o) => o.on !== false).length;
         const allOn = all.filter((o) => o.on !== false).length; // TASK 825 (V8): the heading's box shows EVERY row under it (the Stock is always on: untick the Guides beside it and the heading is mixed, not empty); a tap still acts on the tickable ones
         const h = doc.createElement('div'); h.className = 'ops-tool';
@@ -214,6 +215,7 @@ export function createOpList(hostEl, { getOps, onMove, onPick, isSelected = () =
       const n = op.number, what = n != null ? `operation ${n}` : op.rowText;
       if (isSelected(op)) row.classList.add('is-selected'); // TASK 1132: the tapped row: the ONE lit row (a canvas selection lights none)
       if (isOpen(op)) row.classList.add('is-open'); // TASK S2: the operation open in the card
+      if (op.suppressed) row.classList.add('is-suppressed', 'is-off'); // TASK 1132: dimmed as an unticked one, its sub-line says "suppressed"
       if (op.on === false) row.classList.add('is-off'); // TASK 798: unticked (dimmed: left out of the views and the file)
       const grip = doc.createElement('span'); grip.className = 'ops-grip'; grip.tabIndex = 0; grip.setAttribute('role', 'button');
       grip.title = 'Drag to reorder (or Arrow Up / Down)'; grip.setAttribute('aria-label', `Reorder ${what}: Arrow Up / Arrow Down`);

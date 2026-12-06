@@ -218,7 +218,7 @@ try {
         await shot(`${D}-ops-row-menu.png`);
       } });
       await sleep(300);
-      assert.deepStrictEqual(held, { menu: ['Edit', 'Duplicate', 'Delete'], lifted: 0 }, label + ': TASK 1106: the hold opens the row\u2019s menu (touch rows), nothing lifted');
+      assert.deepStrictEqual(held, { menu: ['Edit', 'Duplicate', 'Suppress', 'Delete'], lifted: 0 }, label + ': TASK 1106: the hold opens the row\u2019s menu (touch rows), nothing lifted');
       assert.deepStrictEqual(rowsText(await list()), order0, label + ': hold + release reorders nothing');
       assert.strictEqual(await evalJs(`window.__prepareView.selection.size`), sel0, label + ': hold + release selects nothing (the row\u2019s tap is swallowed)');
       await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });

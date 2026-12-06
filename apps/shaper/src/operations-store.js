@@ -4,6 +4,8 @@
 //   operations: [{ id, type, on, settings, geometry: [{ key, seq, tabsAt? }] }]   array order = the Operations list order (no separate opOrder)
 //     id        'op-<n>', stable for life (the preview's data-op, the list rows)
 //     on        TASK 798: the Operations list's tick (true for every new / migrated operation; false = left out of the views and the file: setOpsOn)
+//     suppressed TASK 1132: true = SUPPRESSED (Fusion's Suppress): as if the operation were not there (never generated, drawn, exported, or read by another operation:
+//               cut-plan.js planMembers) but kept with its settings and its place in the list; absent = false: setOpsSuppressed
 //     type      a CUT_TYPES id ('contour': TASK S2, a plain operation with its own settings; its memberships are named `contour:<key>` in Prepare)
 //     settings  the operation's settings, base mm, today's record field names (no cutType, no region data); cutDepth 'model' = each shape's
 //               own imported depth (regions[key].source.cutDepth)
@@ -25,7 +27,7 @@ let index = null;         // { version, byPlanKey: Map(planKey -> { op, ref }) }
 export const CONTOUR_TYPE = 'contour';
 export const CONTOUR_PREFIX = 'contour:';
 
-const cloneOp = (op) => ({ id: op.id, type: op.type, on: op.on !== false, settings: { ...op.settings }, geometry: op.geometry.map((r) => ({ ...r })) });
+const cloneOp = (op) => ({ id: op.id, type: op.type, on: op.on !== false, ...(op.suppressed ? { suppressed: true } : {}), settings: { ...op.settings }, geometry: op.geometry.map((r) => ({ ...r })) });
 const bump = () => { version++; index = null; };
 
 /** The stored operations, in list order (live objects: read them, change them only through this module). */
@@ -98,6 +100,12 @@ export function deleteOp(op) {
 export function setOpsOn(ids, on) {
   const want = new Set(ids);
   for (const op of S.ops) if (want.has(op.id)) op.on = Boolean(on);
+  bump();
+}
+/** TASK 1132: suppress / unsuppress operations (the row menu's Suppress / Unsuppress). */
+export function setOpsSuppressed(ids, suppressed) {
+  const want = new Set(ids);
+  for (const op of S.ops) if (want.has(op.id)) { if (suppressed) op.suppressed = true; else delete op.suppressed; }
   bump();
 }
 /** Replace an operation's settings. */

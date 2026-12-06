@@ -177,8 +177,8 @@ try {
     const r1 = await boxOf(`#prepare-ops .ops-row[data-id="${op1}"] .ops-pick`);
     await rightClick(r1.x, r1.y);
     const m1 = await menuItems();
-    check(!!m1 && JSON.stringify(m1.items.map((x) => [x.id, x.label])) === JSON.stringify([['ops-edit', 'Edit'], ['ops-dup', 'Duplicate'], ['ops-del', 'Delete']]),
-      `${D}: right-click opens menu [Edit, Duplicate, Delete]: ${JSON.stringify(m1)}`);
+    check(!!m1 && JSON.stringify(m1.items.map((x) => [x.id, x.label])) === JSON.stringify([['ops-edit', 'Edit'], ['ops-dup', 'Duplicate'], ['ops-suppress', 'Suppress'], ['ops-del', 'Delete']]),
+      `${D}: right-click opens menu [Edit, Duplicate, Suppress, Delete]: ${JSON.stringify(m1)}`);
 
     if (m1) {
       // Edit -> (A) Operations list + bar hidden; Cancel -> back OPEN
@@ -301,7 +301,7 @@ try {
     await finger.longPress({ x: p1.x, y: p1.y }, { holdMs: 650 });
     await sleep(250);
     const pm = await menuItems();
-    check(!!pm && pm.touch === true && JSON.stringify(pm.items.map((x) => [x.id, x.label])) === JSON.stringify([['ops-edit', 'Edit'], ['ops-dup', 'Duplicate'], ['ops-del', 'Delete']]) && pm.items.every((x) => x.h >= 44),
+    check(!!pm && pm.touch === true && JSON.stringify(pm.items.map((x) => [x.id, x.label])) === JSON.stringify([['ops-edit', 'Edit'], ['ops-dup', 'Duplicate'], ['ops-suppress', 'Suppress'], ['ops-del', 'Delete']]) && pm.items.every((x) => x.h >= 44),
       `${D}: touch hold opens touch menu (>= 44 px): ${JSON.stringify(pm)}`);
 
     if (pm) {

@@ -9,7 +9,7 @@ import SettingsManager, { isPrecisionKey } from '#core/settings-manager.js';
 import { createCutPanel } from './cut-panel.js';       // SP1f: the cut-settings card (TASK 1105: no cut-type control: the operations toolbar sets a type)
 import { cutPlanNotice, stockKeyOf, keyOf, typeRefusal, newOperation, setStock, addShapeToOp, removeShapeFromOp, duplicateOperation, deleteOperation, setShapeTabsAt, setShapeSupportEdits, followDesign, planMemberItems, pathsSigOf, pathsInputOf, settleWaiting, orderWaiting, pathsCtx, setOpFields } from './cut-plan.js'; // TASK 810: stockKeyOf (the Boundary's Stock choice); TASK 761: the reconciliation's notice; TASK S2: the operation writers
 import { describeOperations } from './operations.js'; // TASK 743 / S1: the stored operations, described
-import { reorderOps, setOpsOn, opById, regionOf, storeOps, CONTOUR_TYPE } from './operations-store.js'; // TASK S1: the list order is the stored operations' order; TASK 798: the ticks
+import { reorderOps, setOpsOn, setOpsSuppressed, opById, regionOf, storeOps, CONTOUR_TYPE } from './operations-store.js'; // TASK S1: the list order is the stored operations' order; TASK 798: the ticks
 import { cutTypeById, STOCK_TYPE_ID, CUT_TYPES } from './shaper.js'; // TASK S2: a type's name; the Stock; TASK S3: the toolbar's buttons, one per type
 import { createOpList } from './op-list.js';                   // TASK 743: Prepare's operations list
 import { hold as holdPaths, retain as retainPaths, request as requestPaths, onChange as onPathsChange, isGenerating, hasResult, recalculate as recalculatePaths, forget as forgetPaths, generatedSigs, isUpToDate } from './op-paths.js'; // TASK 817: the paths generated in the background
@@ -290,6 +290,8 @@ export function createPrepareStage({ getController, getMode, history, panelEl, c
     onPick: (op) => { commitSession(); line = null; if (prepareView) prepareView.setSelection(op.shapes.map((k) => { const i = k.indexOf(':'); return { kind: k.slice(0, i), id: k.slice(i + 1) }; })); rowId = op.id; if (prepareView) prepareView.refreshLook(); opList.refresh(); }, // TASK 1132: the row is the origin: set after setSelection (its notice clears it), then the canvas is drawn for it
     onEdit: (op) => { rowId = op.id; openForEdit(op.id); },
     onDuplicate: (op) => duplicateAndOpen(op.id),
+    // TASK 1132: Suppress / Unsuppress: ONE undo step (cutEdit); a suppressed operation is generated, drawn and exported by nobody (cut-plan.js planMembers)
+    onSuppress: (op) => { commitSession(); const s = opById(op.id); if (s) cutEdit(() => { setOpsSuppressed([op.id], !s.suppressed); if (prepareView) prepareView.refreshLook(); }); },
     ...(onSelectInFusion ? { onSelectInFusion: (op) => { commitSession(); onSelectInFusion(op); }, showSelectInFusion } : {}),
     isSelected: (op) => op.id === rowId,
     isOpen: (op) => Boolean(session && session.opId === op.id),

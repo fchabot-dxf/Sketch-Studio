@@ -309,7 +309,7 @@ export function describeOperations(state, entries = planEntries(), frame = frame
     const noBit = missingBit(storedRec); // TASK 1111: an operation without a bit: no tool heading, no paths (cut-plan.js resolveEntry), its row asks for one
     const framed = noBit && (frame || []).find((e) => e && e.opId === stored.id); // TASK 1111: an operation without a bit has no records: its words read its frame entry (a relief's depth)
     const rec = records.length ? records[0].rec : framed ? framed.rec : storedRec; // TASK S2: EVERY operation is listed (an empty one, one that cuts nothing), with its own settings
-    const op = { key: stored.id, id: stored.id, tool: noBit ? null : toolOf(storedRec), missingBit: noBit, cutType: stored.type, settings: settingsOf(rec), records, shapes: stored.geometry.map((r) => r.key), first: records.length ? byOp.get(stored.id)[0].i : Infinity, on: isTicked(stored), tickable: stored.type !== STOCK_TYPE_ID, number: numbers.get(stored.id) }; // TASK 898: `number` = its list number (listNumbers; the Stock null); TASK 798: its tick (the Stock: always, not tickable); TASK S2: `shapes` = its geometry keys
+    const op = { key: stored.id, id: stored.id, tool: noBit ? null : toolOf(storedRec), missingBit: noBit, cutType: stored.type, settings: settingsOf(rec), records, shapes: stored.geometry.map((r) => r.key), first: records.length ? byOp.get(stored.id)[0].i : Infinity, on: isTicked(stored), suppressed: Boolean(stored.suppressed), tickable: stored.type !== STOCK_TYPE_ID, number: numbers.get(stored.id) }; // TASK 898: `number` = its list number (listNumbers; the Stock null); TASK 798: its tick (the Stock: always, not tickable); TASK S2: `shapes` = its geometry keys
     op.rank = levelsRank(op);
     op.pending = pending.has(stored.id); // TASK 817: its paths are not generated yet (its row spins while they are generating)
     op.outOfDate = outOfDate.has(stored.id); // TASK S3: its inputs changed since it was generated (its row's mark; Recalculate)
@@ -318,6 +318,7 @@ export function describeOperations(state, entries = planEntries(), frame = frame
     else if (!stored.geometry.length) op.regions = EMPTY_WORDS; // TASK S2
     else if (op.pending || op.outOfDate) { const n = stored.geometry.length; op.regions = `${n} shape${n === 1 ? '' : 's'}`; } // TASK 817: what it cuts is told when its paths are there
     else if (!records.length) { const n = stored.geometry.length; op.regions = `${n} shape${n === 1 ? '' : 's'}: nothing to cut`; } // TASK S2: listed all the same (it is opened from its row)
+    if (stored.suppressed) op.regions = 'suppressed'; // TASK 1132: the row's plain mark (it makes no records: its paths are not generated)
     ops.push(op);
   }
   return ops;

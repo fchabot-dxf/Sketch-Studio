@@ -19957,3 +19957,12 @@ the stl not the actual thing and an OK button confirms?" -> yes). Branch `agents
 - **Not changed, for the advisor**: number-stepper.js `preview` (TASK 1108) has no caller left (the Mesh card was its only one); its test in stl-scale-1108-node section 3
   ("a stepper WITHOUT preview") still runs. The autosave snapshot after a re-slice (~0.6-3 s at 6x in later tasks: docChangeSig over the whole document) is the next
   main-thread cost.
+
+## TURN 1132
+
+Owner 2026-12-06: "When I tap a toolpath both light up"; ruling: "tapping the model should just select the model".
+- **One origin** (apps/shaper/src/prepare-stage.js , null after a canvas selection: onSelectionChange): a tapped Operations row is THE selected row and the ONLY lit row (op-list.js : green border + the selected fill, index.html). The canvas draws only that operation's membership of the selected shapes (prepare-view.js : drawnItems and supportItems). A canvas tap on a shape selects the shape and lights NO row (S2's isPicked highlight and op-list reveal() removed: owner turn 2718 reversed by his word).
+- prepare-view.js: the click path now tells the stage (onSelectionChange) BEFORE its redraw, so the redraw already sees rowId cleared.
+- Why the selected look was missing in the owner's screenshot: isSelected only showed the row's menu actions; nothing styled it (is-open alone had the fill). Not a state bug, a missing declaration.
+- Unchanged: a second tap on the selected row re-selects the same (no toggle); a tap on empty canvas clears the selection and the row; Fusion's Select in Fusion stays on the selected row; a new operation already starts with the canvas selection (addOperation: pickedKeys, types' refusals left out): guarded in op-row-pick-1132-node/-live.
+- Tests: op-row-pick-1132-node (new), op-row-pick-1132-live (new, desktop + phone); op-list-743-node/-live, opfirst-ui-s2-node/-live, smoothing-809-live, opfirst-relief-live updated (picked -> is-selected; a canvas click lights no row).

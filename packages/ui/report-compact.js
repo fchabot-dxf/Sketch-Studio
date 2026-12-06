@@ -271,6 +271,7 @@ export function buildCompactReport(full, { now = Date.parse(full.t) || Date.now(
   const report = { summary, document: doc, journal, log: lg.log, dropped: lg.dropped };
   if (touch) report.touchTrace = touch;
   if (full.journalError) report.journalError = full.journalError;
+  if (full.sections) report.sections = full.sections; // TASK 1135: a host's own sections (diagnostic-log.js registerReportSection), as they are
   report.viewport = full.viewport && { innerWidth: full.viewport.innerWidth, innerHeight: full.viewport.innerHeight, devicePixelRatio: full.viewport.devicePixelRatio };
   return report;
 }

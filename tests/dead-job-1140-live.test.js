@@ -15,7 +15,7 @@ import { blockRemote } from './helpers/block-remote.js';
 import * as M from './helpers/stl-mesh.js';
 import { addOnReliefLive } from './helpers/relief-op-1078-live.js';
 
-const BUDGET_MS = 30000; // the 2D view after the Contour is deleted, on the throttled phone (the Contour alone runs well past it: printed below as `before`)
+const BUDGET_MS = 8000; // the 2D view after the Contour is deleted, on the throttled phone (measured: 2.1-3.0 s; before 1140: 15.0 s, the rest of the Contour's ~19 s run)
 const RUNNING_MS = 2500;  // the Contour's job runs this long before it is deleted
 const EVIDENCE_DIR = path.resolve('.evidence/1140');
 fs.mkdirSync(EVIDENCE_DIR, { recursive: true });

@@ -130,13 +130,13 @@ async function phase(dev) {
   await addOnReliefLive(t); // the user's Roughing, then the part's Contour
   await addOnReliefLive(t, 'contour');
   const roughId = await evalJs(`import('/apps/shaper/src/operations-store.js').then((o) => o.storeOps().find((x) => x.type === 'roughing').id)`);
+  // TASK 1125: c:0,1 holds a size of its own, as a design saved with TASK 1122's size handle does: put in the store BEFORE the Roughing is opened (as a document is
+  // loaded; written inside an open session it would bypass the session's carry of the other operations' paths, prepare-stage.js withCarry)
+  await evalJs(`import('/apps/shaper/src/operations-store.js').then((o) => { const op = o.storeOps().find((x) => x.type === 'roughing'); o.setRefSupportEdits(op.geometry[0], { 'c:0,1': { size: 14 } }); })`);
   await openOpLive(t, roughId);
   await clickEl('#prepare-panel .cut-tab[data-tab="geometry"]');
   await clickEl('#prepare-panel .cut-row[data-row="supports"] .cut-preset[data-value="columns"]');
-  await typeRow('supportSpacingX', '25'); await typeRow('supportSpacingY', '25');
-  // TASK 1125: c:0,1 holds a size of its own, as a design saved with TASK 1122's size handle does (put in the store; the next card change draws it)
-  await evalJs(`import('/apps/shaper/src/operations-store.js').then((o) => { const op = o.storeOps().find((x) => x.type === 'roughing'); o.setRefSupportEdits(op.geometry[0], { 'c:0,1': { size: 14 } }); })`);
-  await typeRow('columnDia', '6');
+  await typeRow('supportSpacingX', '25'); await typeRow('supportSpacingY', '25'); await typeRow('columnDia', '6');
   const s0 = await supports();
   console.log(`${dev} grid: ${JSON.stringify({ settings: s0.settings, n: s0.els.length, ids: s0.els.map((e) => e.id), grid: s0.grid, note: s0.note })}`);
   assert.deepStrictEqual([s0.settings.supports, s0.settings.supportSpacingX, s0.settings.supportSpacingY, s0.settings.columnDia], ['columns', 25, 25, 6], dev + ': Columns, every 25 mm, 6 mm across (typed on the card)');

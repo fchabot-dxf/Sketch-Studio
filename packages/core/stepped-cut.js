@@ -1181,14 +1181,17 @@ function bridgesOf(rings, rho) {
   const W = 2 * rho, n = rings.length;
   const box = rings.map((l) => boxOf(l.polygon));
   const area = rings.map((l) => Math.abs(signedArea(l.polygon)));
-  // the free space each ring borders: a hole's own (its index), an outer's = the smallest hole of another region it lies in (else -1: the outside)
+  // the free space each ring borders: a hole's own (its index), an outer's = the smallest hole of another region it lies in (else -1: the outside). TASK 1124: an island
+  // lies in a hole when ANY of its points does (its box meeting the hole's): two Smoothing curves may cross where an island touches its hole's wall (0.05 mm levels: a
+  // smoothed island 0.36 mm across met the wall of the trough it stands in, its first point just outside it), and read as outside, the two were never joined: the
+  // island's pass, cut alone, swung its bit into the wood round the trough (0.28 mm into the wave part, task 1124's 1076 hunt)
   const space = rings.map((l, a) => {
     if (!l.outer) return a;
     let best = -1;
     for (let b = 0; b < n; b++) {
       if (rings[b].outer || rings[b].region === l.region) continue;
       const B = box[b], A = box[a];
-      if (A[0] < B[0] || A[1] < B[1] || A[2] > B[2] || A[3] > B[3] || !inPoly(l.polygon[0], rings[b].polygon)) continue;
+      if (A[0] > B[2] || B[0] > A[2] || A[1] > B[3] || B[1] > A[3] || !l.polygon.some((q) => inPoly(q, rings[b].polygon))) continue;
       if (best < 0 || area[b] < area[best]) best = b;
     }
     return best;

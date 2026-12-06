@@ -27,6 +27,7 @@ import { deriveCuts, terraceOptions, resolutionLevel, STEP_DEPTH, LEVELS, roughi
 import { smoothingOf } from '#core/level-smooth.js'; // TASK 809
 import { splitOf } from './split-files.js'; // TASK 888: Split into files
 import { holdMode, tabsHaveThickness } from '#core/hold-part.js';
+import { supportsOf } from '#core/supports.js'; // TASK 1122: a Roughing's supports are one of its settings
 import { POCKET_CLEARING, clearingPattern, clearingSettings } from '#core/pocket-clearing.js'; // TASK 745: a programmed pocket's clearing is one of its settings
 import { docUnit, lengthText, angleText } from '#core/settings-manager.js';
 import { isTaperedCutter } from '#core/cutter-profile.js'; // TASK 842: a tapered bit (its tool key carries its cone)
@@ -111,6 +112,10 @@ const SETTING_FIELDS = {
     if (b.tool !== ROUGH_BOUNDARY.defaultTool) o.tool = b.tool;
     if (b.offset != null) o.offset = round6(b.offset);
     return Object.keys(o).length ? o : undefined;
+  },
+  supports: (rec, eff) => { // TASK 1122: a Roughing's supports (a part with levels; Off adds nothing): the spec (#core/supports.js supportsOf), its own file included
+    const sp = eff.levelsOp === 'roughing' && hasLevels(eff) ? supportsOf(rec) : null;
+    return sp ? { shape: sp.shape, size: round6(sp.size), x: round6(sp.sx), y: round6(sp.sy), ...(sp.shape === 'lines' ? { dir: sp.dir } : {}), at: [round6(sp.x), round6(sp.y)], by: sp.by, ...(sp.file ? { file: true } : {}) } : undefined;
   },
   hold: (rec, eff) => { // TASK 742: a held cut's mode and its values (Off adds nothing)
     const m = holdMode(eff);

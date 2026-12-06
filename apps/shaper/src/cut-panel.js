@@ -9,6 +9,7 @@ import { CLEARING_REFUSED, pocketToolDia } from './cut-plan.js'; // TASK 852d: V
 import { STEP_DEPTH, STEP_RESOLUTION, ROUGH_LAYOUT, ROUGH_ORDER, roughOrder, ROUGH_BOUNDARY, CONTOUR_WALLS, CONTOUR_WALL_SIDES, boundaryOf, boundaryCalcOffset, hasLevels } from '#core/stepped-cut.js'; // TASK 810: Roughing's machining boundary; a Contour's walls
 import { SPLIT_FILES, splitModeOf, splitOf } from './split-files.js'; // TASK 888: Split into files
 import { smoothingOf } from '#core/level-smooth.js'; // TASK 809: a Roughing / Contour's Smoothing (its default by operation)
+import { SUPPORTS, supportShapeOf, supportsOf, supportSizeDefault, supportSpacingDefault } from '#core/supports.js'; // TASK 1122: a Roughing's supports
 import { HOLD_PART, holdDefaults, tabsHaveThickness } from '#core/hold-part.js'; // TASK 742: the Hold part choice and its defaults; TASK 775: an On line cut's tabs have no thickness
 import SettingsManager, { docUnit, lengthText, angleText, isPrecisionKey } from '#core/settings-manager.js';
 import { bindTabKeys } from './tab-keys.js'; // TASK 1118: the one tab-bar arrow-key handler
@@ -59,6 +60,13 @@ const STEPPERS = {
   topDepth:      { step: { mm: 0.5, in: 1 / 32 }, min: 0 }, // TASK 810: the Heights (depths below the surface; 0 = the surface)
   floorAllowance: { step: { mm: 0.1, in: 0.005 }, min: 0 },
   rasterAngle:   { step: { mm: 15, in: 15 }, min: POCKET_CLEARING.rasterAngle.min, max: POCKET_CLEARING.rasterAngle.max },
+  // TASK 1122: a Roughing's supports: the sizes and the spacing are sizes (positive); the grid position is signed (no min, as the offset)
+  columnDia:       { step: { mm: 1, in: 1 / 16 }, positive: true },
+  ribWidth:        { step: { mm: 1, in: 1 / 16 }, positive: true },
+  supportSpacingX: { step: { mm: 5, in: 1 / 4 }, positive: true },
+  supportSpacingY: { step: { mm: 5, in: 1 / 4 }, positive: true },
+  supportX:        { step: { mm: 1, in: 1 / 16 } },
+  supportY:        { step: { mm: 1, in: 1 / 16 } },
 };
 // TASK 745: the Raster angle presets (degrees); TASK 853: Auto first
 const ANGLE_PRESETS = [{ label: 'Auto', value: 'auto' }, { label: '0\u00b0', value: 0 }, { label: '45\u00b0', value: 45 }, { label: '90\u00b0', value: 90 }];
@@ -66,6 +74,12 @@ const CLEARING_CHOICE = (id) => CLEARING_CHOICES.find((c) => c.id === id) || CLE
 // TASK 742: the Hold part choice (#core HOLD_PART.modes: Off | Tabs | Onion skin) and the count's Auto, as preset buttons (the ONE preset widget)
 const HOLD_PRESETS = HOLD_PART.modes.map((m) => ({ hint: choiceId('holdPart', m.id), label: hintLabel(choiceId('holdPart', m.id)), value: m.id }));
 const COUNT_PRESETS = [{ label: 'Auto', value: 'auto' }];
+// TASK 1122: a Roughing's Supports (#core SUPPORTS.shapes: Off | Columns | Lines), the ribs' Direction, the supports' own file (Off | On), as preset buttons (the ONE preset widget)
+const SUPPORT_PRESETS = SUPPORTS.shapes.map((m) => ({ hint: choiceId('supports', m.id), label: hintLabel(choiceId('supports', m.id)), value: m.id }));
+const SUPPORT_DIR_PRESETS = SUPPORTS.dirs.map((d) => ({ hint: choiceId('supportDir', d.id), label: hintLabel(choiceId('supportDir', d.id)), value: d.id }));
+const SUPPORT_FILE_PRESETS = [{ hint: choiceId('supportFile', 'off'), label: hintLabel(choiceId('supportFile', 'off')), value: false }, { hint: choiceId('supportFile', 'on'), label: hintLabel(choiceId('supportFile', 'on')), value: true }];
+// the "Cut off" row's two shortcuts: every support by hand / with the Shaper (the record's supportBy; each support's own choice is cleared)
+const SUPPORT_BY_PRESETS = [{ hint: 'supportAllHand', label: hintLabel('supportAllHand'), value: 'hand' }, { hint: 'supportAllShaper', label: hintLabel('supportAllShaper'), value: 'shaper' }];
 // TASK 792 (owner turn 2604): Roughing's Layout row (#core ROUGH_LAYOUT), as preset buttons (the ONE preset widget)
 const LAYOUT_PRESETS = ROUGH_LAYOUT.layouts.map((l) => ({ hint: choiceId('roughLayout', l.id), label: hintLabel(choiceId('roughLayout', l.id)), value: l.id }));
 // TASK 1077: Roughing's Order row beside it (#core ROUGH_ORDER: Shallow first | Deepest first), the same preset buttons
@@ -91,9 +105,9 @@ const SCULPTED_PRESETS = SCULPTED_ON.choices.map((c) => ({ hint: choiceId('sculp
 // Passes); a card that would offer ONE tab shows no tab bar (its rows as one panel: the Stock).
 export const CARD_TABS = [
   { id: 'tool', hint: 'tabTool', rows: ['bit'] }, // TASK 842: the bit, picked from the tool table; TASK 1111: its only row (no Custom diameter / shape rows)
-  { id: 'geometry', hint: 'tabGeometry', rows: ['boundary', 'boundaryShape', 'boundaryTool', 'boundaryOffset', 'cutOffset', 'minTerraceWidth', 'walls', 'wallSide', 'holdPart', 'tabCount', 'tabWidth', 'holdThickness'] }, // TASK S2: a Contour's Wall side; TASK 1107: Hold part (Off / Tabs / Onion skin) and its rows
+  { id: 'geometry', hint: 'tabGeometry', rows: ['boundary', 'boundaryShape', 'boundaryTool', 'boundaryOffset', 'cutOffset', 'minTerraceWidth', 'walls', 'wallSide', 'holdPart', 'tabCount', 'tabWidth', 'holdThickness', 'supports', 'columnDia', 'ribWidth', 'supportDir', 'supportSpacingX', 'supportSpacingY', 'supportX', 'supportY', 'supportBy', 'supportsReset'] }, // TASK S2: a Contour's Wall side; TASK 1107: Hold part (Off / Tabs / Onion skin) and its rows; TASK 1122: a Roughing's Supports and their rows, beside Hold part
   { id: 'heights', hint: 'tabHeights', rows: ['cutDepth', 'sculptedOn', 'topDepth', 'floorAllowance'] }, // TASK S2 (owner turn 2740): 810's Bottom row is gone: the Depth is the one depth; TASK 1107: the Stock's Sculpted parts sit on
-  { id: 'passes', hint: 'tabPasses', rows: ['clearing', 'stepover', 'roughLayout', 'roughOrder', 'stepDepth', 'adaptiveSteps', 'stepDeviation', 'finishAllowance', 'loop', 'rasterAngle', 'smoothing', 'splitFiles', 'splitEvery'] }, // TASK 888: Split into files // TASK S2: the Contour row is gone (Contour is an operation type); TASK 1107: the Pocket's Clearing, Stepover, Loop, Raster angle
+  { id: 'passes', hint: 'tabPasses', rows: ['clearing', 'stepover', 'roughLayout', 'roughOrder', 'stepDepth', 'adaptiveSteps', 'stepDeviation', 'finishAllowance', 'loop', 'rasterAngle', 'smoothing', 'splitFiles', 'splitEvery', 'supportFile'] }, // TASK 888: Split into files; TASK 1122: the Shaper-cut supports' own file, under it // TASK S2: the Contour row is gone (Contour is an operation type); TASK 1107: the Pocket's Clearing, Stepover, Loop, Raster angle
 ];
 const TAB_OF_ROW = new Map(CARD_TABS.flatMap((t) => t.rows.map((r) => [r, t.id])));
 const levelsType = (cutType) => Boolean(cutType && cutTypeById(cutType) && cutTypeById(cutType).levelsOp); // Roughing, Contour (their Depth From model, their Heights rows)
@@ -120,6 +134,7 @@ export function createCutPanel(hostEl, opts = {}) {
   const onCancel = opts.onCancel || (() => {});
   const onPreview = opts.onPreview || (() => {}); // TASK 817: the open operation's Preview (its paths with the card's settings now, in the background)
   const onHoverShape = opts.onHoverShape || (() => {}); // (geometry key | null): a shape row under the pointer
+  const onResetSupports = opts.onResetSupports || (() => {}); // TASK 1122: Reset supports (every support of the open Roughing back on its grid)
   const onPickBoundary = opts.onPickBoundary || (() => {}); // TASK 810: Roughing's boundary "Pick" (then a click on a closed shape in Prepare); pressed again while picking: cancel
   const getBits = opts.getBits || (() => []); // TASK 842: the user's tool table (tool-table.js loadBits), read each time the Tool menu opens or the card renders
   const onOpenToolTable = opts.onOpenToolTable || (() => {}); // TASK 842: the Tool menu's "Edit my bits..."
@@ -301,6 +316,50 @@ export function createCutPanel(hostEl, opts = {}) {
           <span class="cut-unit">mm</span>
         </div>
       </div>
+      <div class="cut-row" data-row="supports"><!-- TASK 1122: a Roughing's supports (a part with levels) -->
+        <button type="button" class="cut-field-label" data-hint="supports"></button>
+        <div class="cut-presets cut-support-shapes"></div>
+      </div>
+      <div class="cut-row" data-row="columnDia">
+        <button type="button" class="cut-field-label" data-hint="columnDia"></button>
+        <div class="cut-inline cut-box"><input type="text" class="cut-num cut-support-num" data-field="columnDia" inputmode="decimal"><span class="cut-unit">mm</span></div>
+      </div>
+      <div class="cut-row" data-row="ribWidth">
+        <button type="button" class="cut-field-label" data-hint="ribWidth"></button>
+        <div class="cut-inline cut-box"><input type="text" class="cut-num cut-support-num" data-field="ribWidth" inputmode="decimal"><span class="cut-unit">mm</span></div>
+      </div>
+      <div class="cut-row" data-row="supportDir">
+        <button type="button" class="cut-field-label" data-hint="supportDir"></button>
+        <div class="cut-presets cut-support-dirs"></div>
+      </div>
+      <div class="cut-row" data-row="supportSpacingX">
+        <button type="button" class="cut-field-label" data-hint="supportSpacingX"></button>
+        <div class="cut-inline cut-box"><input type="text" class="cut-num cut-support-num" data-field="supportSpacingX" inputmode="decimal"><span class="cut-unit">mm</span></div>
+      </div>
+      <div class="cut-row" data-row="supportSpacingY">
+        <button type="button" class="cut-field-label" data-hint="supportSpacingY"></button>
+        <div class="cut-inline cut-box"><input type="text" class="cut-num cut-support-num" data-field="supportSpacingY" inputmode="decimal"><span class="cut-unit">mm</span></div>
+      </div>
+      <div class="cut-row" data-row="supportX">
+        <button type="button" class="cut-field-label" data-hint="supportX"></button>
+        <div class="cut-inline cut-box"><input type="text" class="cut-num cut-support-num" data-field="supportX" inputmode="decimal"><span class="cut-unit">mm</span></div>
+      </div>
+      <div class="cut-row" data-row="supportY">
+        <button type="button" class="cut-field-label" data-hint="supportY"></button>
+        <div class="cut-inline cut-box"><input type="text" class="cut-num cut-support-num" data-field="supportY" inputmode="decimal"><span class="cut-unit">mm</span></div>
+      </div>
+      <div class="cut-row" data-row="supportBy">
+        <button type="button" class="cut-field-label" data-hint="supportBy"></button>
+        <div class="cut-presets cut-support-by"></div>
+      </div>
+      <div class="cut-row" data-row="supportsReset">
+        <button type="button" class="cut-field-label" data-hint="supportEdited"></button>
+        <div class="cut-calc-bar"><span class="cut-calc-tag cut-supports-edited"></span><button type="button" class="cut-calc-reset cut-supports-reset" data-hint="supportsReset"></button></div>
+      </div>
+      <div class="cut-row" data-row="supportFile">
+        <button type="button" class="cut-field-label" data-hint="supportFile"></button>
+        <div class="cut-presets cut-support-file"></div>
+      </div>
       <div class="cut-row" data-param="cutOffset">
         <button type="button" class="cut-field-label" data-hint="cutOffset"></button>
         <div class="cut-inline cut-box cut-offset-box">
@@ -350,6 +409,17 @@ export function createCutPanel(hostEl, opts = {}) {
     if (mode === 'depth') { const n = parseUnit(splitInput.value, docUnit()); if (n != null && Number.isFinite(n) && n > 0) onSetField('splitDepth', n); else renderFields(); }
     else if (mode === 'levels') { const n = Number(splitInput.value.trim()); if (Number.isInteger(n) && n >= 1) onSetField('splitLevels', n); else renderFields(); }
   });
+  // TASK 1122: a Roughing's Supports rows: the shape / direction / own-file choices and the "Cut off" shortcuts (preset buttons), the sizes and spacing (> 0) and the grid
+  // position (signed) in the document unit (base mm stored), Reset supports (every support back on the grid: the stage's own action)
+  const supportShapesWrap = $('.cut-support-shapes'), supportDirsWrap = $('.cut-support-dirs'), supportByWrap = $('.cut-support-by'), supportFileWrap = $('.cut-support-file');
+  for (const w of [supportShapesWrap, supportDirsWrap, supportByWrap, supportFileWrap]) w.setAttribute('role', 'group');
+  const supportInputs = Object.fromEntries([...card.querySelectorAll('.cut-support-num')].map((el) => [el.dataset.field, el]));
+  const SIGNED_SUPPORT = new Set(['supportX', 'supportY']);
+  for (const [field, input] of Object.entries(supportInputs)) {
+    input.addEventListener('change', () => { const n = parseUnit(input.value, docUnit()); if (n != null && Number.isFinite(n) && (SIGNED_SUPPORT.has(field) || n > 0)) onSetField(field, n); else renderFields(); });
+  }
+  $('.cut-supports-reset').textContent = hintLabel('supportsReset');
+  $('.cut-supports-reset').addEventListener('click', () => onResetSupports());
   // TASK S2 (owner rulings turns 2710-2717): the OPEN operation's card: its header ("Pocket 2 · 3 shapes"; TASK 1105: no Duplicate, no type menu: the title names the type), its Shapes (one row each with an X that takes
   // it out), its rows (810's tabs, 813's layout), the note area, OK / Cancel. (TASK S3: with shapes selected and no operation open there is no card: the quick flow's
   // type menu that card held is the operations toolbar now, prepare-stage.js.)
@@ -494,8 +564,19 @@ export function createCutPanel(hostEl, opts = {}) {
     : field === 'boundaryOffset' ? boundaryOffsetBase() // TASK 810: unset = the calculated offset
     : field === 'topDepth' ? (Number(current.record && current.record.topDepth) > 0 ? Number(current.record.topDepth) : 0) // TASK 810: unset = the surface
     : field === 'floorAllowance' ? (Number(current.record && current.record.floorAllowance) > 0 ? Number(current.record.floorAllowance) : 0)
+    : SUPPORT_FIELD_BASE[field] ? SUPPORT_FIELD_BASE[field]() // TASK 1122: a support number (its spec's value: unset = the declared default)
     : field === 'smoothing' ? smoothingOf((cutTypeById(current.cutType) || {}).levelsOp, current.record ? current.record.smoothing : undefined) // TASK 809: unset = the operation's default
     : (Number(current.stepDeviation) > 0 ? Number(current.stepDeviation) : STEP_RESOLUTION.defaultMm);
+  // TASK 1122: what each support row shows: the spec's value (#core/supports.js supportsOf: unset = the declared default), Off: the document unit's defaults
+  const supportSpec = () => supportsOf({ ...(current.record || {}), supports: supportShapeOf(current.record) || 'columns' });
+  const SUPPORT_FIELD_BASE = {
+    columnDia: () => (Number(current.record && current.record.columnDia) > 0 ? Number(current.record.columnDia) : supportSizeDefault(docUnit())),
+    ribWidth: () => (Number(current.record && current.record.ribWidth) > 0 ? Number(current.record.ribWidth) : supportSizeDefault(docUnit())),
+    supportSpacingX: () => (Number(current.record && current.record.supportSpacingX) > 0 ? Number(current.record.supportSpacingX) : supportSpacingDefault(docUnit())),
+    supportSpacingY: () => (Number(current.record && current.record.supportSpacingY) > 0 ? Number(current.record.supportSpacingY) : supportSpacingDefault(docUnit())),
+    supportX: () => supportSpec().x,
+    supportY: () => supportSpec().y,
+  };
   depthInput.addEventListener('change', () => { const v = depthInput.value.trim(), model = levelsType(current.cutType) ? null : 'unset'; onSetField('cutDepth', v === '' ? model : (parseUnit(v, docUnit()) ?? model)); }); // TASK S2: a Roughing / Contour emptied = From model (null: cut-plan.js setOpFields)
   // TASK 714: the STEP DEPTH of a stepped cut (doc unit in, base mm stored)
   stepInput.addEventListener('change', () => { const n = parseUnit(stepInput.value, docUnit()); if (n != null && Number.isFinite(n) && n > 0) onSetField('stepDepth', n); else renderFields(); });
@@ -604,6 +685,7 @@ export function createCutPanel(hostEl, opts = {}) {
   stepperFor('boundaryOffset', boundaryOffsetInput, 'boundary offset', { box: boundaryOffsetInput.closest('.cut-box') }); // TASK 810: from the calculated value while it is unset
   stepperFor('topDepth', topInput, 'top', { box: topInput.closest('.cut-box') }); // TASK 810: from the surface (0) while unset
   stepperFor('floorAllowance', floorInput, 'floor allowance', { box: floorInput.closest('.cut-box') });
+  for (const [field, input] of Object.entries(supportInputs)) stepperFor(field, input, hintLabel(field).toLowerCase(), { box: input.closest('.cut-box') }); // TASK 1122
 
   // TASK 825 (V1): when the note area holds more than its three lines, a fade + a small chevron at its foot say so (a phone's overlay scrollbar shows only while scrolling); the chevron scrolls it
   const syncNoteMore = () => {
@@ -694,6 +776,26 @@ export function createCutPanel(hostEl, opts = {}) {
     countInput.placeholder = current.hold && current.hold.requested >= 1 && tabCountShown() == null ? `Auto (${current.hold.requested})` : 'Auto';
     tabWidthInput.value = fieldText(fieldBase('tabWidth'));
     holdThicknessInput.value = fieldText(fieldBase('holdThickness'));
+    // TASK 1122: a Roughing's Supports (a part with levels, as its Layout): the choice, then its rows in place, greyed while they do not apply (TASK 813)
+    const supportRows = declares('supports') && Boolean(current.record && Array.isArray(current.record.levels) && current.record.levels.length);
+    const sShape = supportShapeOf(current.record), sp = supportSpec();
+    const onlyOn = sShape ? true : 'Choose Columns or Lines in Supports to set this.';
+    place('supports', supportRows);
+    const forShape = (shape, why) => (!sShape ? onlyOn : sShape === shape ? true : why);
+    place('columnDia', supportRows ? forShape('columns', 'Lines have a rib width: choose Columns in Supports to set this.') : false);
+    place('ribWidth', supportRows ? forShape('lines', 'Columns have a diameter: choose Lines in Supports to set this.') : false);
+    place('supportDir', supportRows ? forShape('lines', 'Only ribs have a direction: choose Lines in Supports to set this.') : false);
+    place('supportSpacingX', supportRows ? (sShape === 'lines' && sp.dir === 'x' ? 'Ribs along X are spaced by Spacing Y.' : onlyOn) : false);
+    place('supportSpacingY', supportRows ? (sShape === 'lines' && sp.dir === 'y' ? 'Ribs along Y are spaced by Spacing X.' : onlyOn) : false);
+    for (const row of ['supportX', 'supportY', 'supportBy', 'supportsReset']) place(row, supportRows ? onlyOn : false);
+    place('supportFile', supportRows ? onlyOn : false);
+    renderPresets(supportShapesWrap, supportRows ? SUPPORT_PRESETS : [], 'supports', sShape || 'off');
+    renderPresets(supportDirsWrap, supportRows ? SUPPORT_DIR_PRESETS : [], 'supportDir', sp.dir);
+    const edits = current.supportBy || null; // the open Roughing's supports by kind (the canvas's: { hand, shaper } counts), null: not known
+    renderPresets(supportByWrap, supportRows ? SUPPORT_BY_PRESETS : [], 'supportBy', !edits ? sp.by : edits.shaper && !edits.hand ? 'shaper' : edits.hand && !edits.shaper ? 'hand' : null); // mixed: neither lit
+    renderPresets(supportFileWrap, supportRows ? SUPPORT_FILE_PRESETS : [], 'supportFile', sp.file);
+    for (const [field, input] of Object.entries(supportInputs)) input.value = fieldText(fieldBase(field));
+    $('.cut-supports-edited').textContent = current.supportEdited > 0 ? String(current.supportEdited) : 'none';
     // TASK 745: the Clearing choice of a type that declares it (the plain Pocket), then the rows of a computed pattern (Raster: + its angle)
     const clearing = declares('clearing') ? (CLEARING_CHOICES.some((c) => c.id === current.clearing) ? current.clearing : 'freehand') : null;
     const computed = Boolean(clearing) && clearing !== 'freehand';
@@ -864,6 +966,8 @@ export function createCutPanel(hostEl, opts = {}) {
       boundaryCtx: { hasStock: Boolean(model.boundary && model.boundary.hasStock), picking: Boolean(model.boundary && model.boundary.picking) }, // TASK 810: does the design have a Stock; is a boundary Pick on
       partDepth: Number(model.partDepth) > 0 ? Number(model.partDepth) : null, // TASK 810: the part's depth (the Bottom's default; a Contour's is its part's)
       walls: model.walls || null, // TASK 810: a Contour's walls { shown, value (in effect), defaultId }
+      supportBy: model.supportBy || null, // TASK 1122: the open Roughing's supports by kind ({ hand, shaper } counts: the Cut off shortcut in effect)
+      supportEdited: Number(model.supportEdited) || 0, // TASK 1122: how many of its supports are moved, resized or removed
       record: rec, note: Array.isArray(model.note) ? model.note : [] };
     card.hidden = false;
     if (model.opId !== shownOp) { // TASK 1080: an operation opening shows its whole card (on a phone the other panels fold)

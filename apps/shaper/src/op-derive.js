@@ -14,7 +14,7 @@ import { deriveCuts, levelsWorkRecord, hasLevels, levelsBand, levelsRoughingFor,
 import { deriveProfileCuts, deriveCutFootprint, deriveCutTravel } from '../../../packages/core/profile-model.js';
 import { exportShaperSVG } from '../../../packages/core/shaper-export.js';
 import { withArcSamples } from '../../../packages/core/curve-kinds.js'; // the sketch's arc samples made by the page (a worker has no SVG DOM to sample them)
-import { fileSpecs, keepOf, elementDepth } from './split-files.js'; // TASK 888: Split into files (worker-safe)
+import { fileSpecs, keepOf, elementDepth, isSupportPass } from './split-files.js'; // TASK 888: Split into files (worker-safe); TASK 1122: a Roughing's support passes
 
 /** The loops of `state` with their host-side polygons (what Prepare and the exporter use) + the { id: polygon } map. (Moved here from cut-plan.js, which re-exports it.) */
 export function loopsWithPolygons(state) {
@@ -72,7 +72,8 @@ export function exportFilesOf({ split = null, ...args }) {
   if (!split || args.preview) return { svg: svgOf(args), files: null };
   const written = [];
   const svg = svgOf({ ...args, written });
-  const specs = fileSpecs(split, (opId) => written.filter((w) => w.entry && String(w.entry.opId) === String(opId)).map((w) => elementDepth(w.cut)));
+  const ofOp = (opId, support) => written.filter((w) => w.entry && String(w.entry.opId) === String(opId) && isSupportPass(w.cut) === support).map((w) => elementDepth(w.cut));
+  const specs = fileSpecs(split, (opId) => ofOp(opId, false), (opId) => ofOp(opId, true)); // TASK 1122: a Roughing's support passes apart (its last file, or their own)
   if (!specs) return { svg, files: null };
   return { svg, files: specs.map((spec) => ({ svg: svgOf({ ...args, written: null, keep: keepOf(spec) }), chunk: spec.chunk })) };
 }

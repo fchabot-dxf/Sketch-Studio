@@ -359,6 +359,8 @@
       --sk-prep-disabled: #5A5C61;        /* ~ greyed types */
       --sk-prep-tab: #FFB547;             /* TASK 742: tab / onion-skin marks on a held cut (an amber that reads on the band and the canvas; not sampled) */
       --sk-prep-leftover: #FF5A36;        /* TASK 745: a programmed pocket's leftover (material the bit does not reach): an orange-red that reads on the band (not sampled) */
+      --sk-prep-support-hand: #FFB547;    /* TASK 1122: a support left standing (cut off by hand): the hold-part amber, a solid outline over a light fill */
+      --sk-prep-support-shaper: #7DD3FC;  /* TASK 1122: a support the Roughing cuts last (with the Shaper): a sky blue, dashed (not sampled) */
     }
     #prepare-canvas { flex: 1; width: 100%; min-height: 0; background: var(--sk-prep-bg); }
     /* TASK S3: the OPERATIONS TOOLBAR (prepare-stage.js: Design's shared tool ribbon with Prepare's own buttons) in Design's place: a bar across the top of the view
@@ -437,6 +439,19 @@
     /* TASK 778 / 822: a closed loop has no start point on the Origin: no dot on it. The draggable handle on the outline (a tab's: 44 px hit circle; refused
        style while dragged over a spot where it does not fit). Pocket START MARK: crisp blue target. */
     #prepare-toolpath-group.is-tab-dragging .sk-tab-mark, #prepare-toolpath-group.is-tab-dragging .sk-strip { opacity: 0.25; } /* TASK 822: a tab handle's drag: the tabs as they were, faded under the dragged layout */
+    /* TASK 1122: a Roughing's supports (prepare-view.js renderSupports): the two kinds' declared looks; the open Roughing's are pressable (a 44 px hit area at least) */
+    #prepare-support-group { pointer-events: none; }
+    .sk-support-body { stroke-width: 2; vector-effect: non-scaling-stroke; }
+    .sk-support-hand .sk-support-body { fill: var(--sk-prep-support-hand); fill-opacity: 0.28; stroke: var(--sk-prep-support-hand); }
+    .sk-support-shaper .sk-support-body { fill: var(--sk-prep-support-shaper); fill-opacity: 0.12; stroke: var(--sk-prep-support-shaper); stroke-dasharray: 5 3; }
+    .sk-support.is-selected .sk-support-body { stroke-width: 3.5; fill-opacity: 0.45; }
+    .sk-support-hit { fill: transparent; stroke: none; }
+    .sk-support-hit-line { fill: none; stroke: transparent; stroke-width: 44; vector-effect: non-scaling-stroke; }
+    .sk-support.is-editable { cursor: move; touch-action: none; }
+    .sk-support.is-editable .sk-support-hit { pointer-events: all; }
+    .sk-support.is-editable .sk-support-hit-line { pointer-events: stroke; }
+    .sk-support.is-editable .sk-support-body { pointer-events: all; }
+    .sk-support-grid .sk-lead-knob { stroke: var(--sk-prep-support-hand); fill: var(--sk-prep-bg); }
     .sk-lead-handle { cursor: grab; pointer-events: all; touch-action: none; }
     .sk-lead-handle.is-dragging { cursor: grabbing; }
     .sk-lead-hit { fill: transparent; stroke: none; pointer-events: all; touch-action: none; }

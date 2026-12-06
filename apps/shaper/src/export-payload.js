@@ -12,6 +12,7 @@ import { hintLabel } from './param-hints.js'; // TASK S3: the Recalculate action
 import { planEntries, frameEntries, isTicked } from './cut-plan.js'; // TASK 798: the ticked operations (the file) and the whole plan (its frame: TASK 1111 frameEntries); TASK 884: THE tick filter
 import { storeOps } from './operations-store.js'; // TASK 884: the operations in the Operations list's order
 import { shaperFileName, SHAPER_DEFAULT_NAME } from '#core/shaper-cloud.js';
+import { supportShapeOf } from '#core/supports.js'; // TASK 1122: a Roughing's supports (their own file)
 import { roughOrder } from '#core/stepped-cut.js'; // TASK 1077: a split Roughing's Deepest first writes its files deepest band first   // TASK 767: the one name rule (the upload applies it too)
 import { UNTITLED } from '#ui/document-buffer-core.js'; // TASK 881: the autosave loop's own module (not the page-store wrapper)
 
@@ -56,6 +57,7 @@ export function chunkFileName(name, chunk, ops = storeOps()) {
 }
 /** TASK 888: a chunk's range as its file name says it: "0-10 mm" (By depth, the document unit, decimals) or "levels 1-20" / "level 21" (By levels). */
 export function chunkRangeText(chunk) {
+  if (chunk.mode === 'supports') return 'supports'; // TASK 1122: a Roughing's Shaper-cut supports' own file
   if (chunk.mode === 'depth') return `${lengthText(chunk.from, { fractions: false })}-${lengthText(chunk.to, { show: 'unit', fractions: false })}`;
   return chunk.first === chunk.last ? `level ${chunk.first}` : `levels ${chunk.first}-${chunk.last}`;
 }
@@ -72,10 +74,11 @@ export const zipFileName = (name) => shaperFileName(name).replace(/\.svg$/i, '.z
 export function splitPlan(ops = storeOps()) {
   const ticked = ops.filter((op) => isTicked(op));
   const plan = {
-    ops: ticked.filter((op) => op.type !== STOCK_TYPE_ID).map((op) => ({ id: op.id, split: (cutTypeById(op.type) || {}).levelsOp ? splitOf(op.settings, docUnit()) : null, deepestFirst: cutTypeHasField(op.type, 'order') && roughOrder(op.settings) === 'deepest' })),
+    ops: ticked.filter((op) => op.type !== STOCK_TYPE_ID).map((op) => ({ id: op.id, split: (cutTypeById(op.type) || {}).levelsOp ? splitOf(op.settings, docUnit()) : null, deepestFirst: cutTypeHasField(op.type, 'order') && roughOrder(op.settings) === 'deepest',
+      ...(cutTypeHasField(op.type, 'supports') && supportShapeOf(op.settings) && op.settings.supportFile === true ? { supports: true } : {}) })), // TASK 1122: its Shaper-cut supports' passes in their own file
     stock: ticked.filter((op) => op.type === STOCK_TYPE_ID).map((op) => op.id),
   };
-  return plan.ops.some((o) => o.split) ? plan : null;
+  return plan.ops.some((o) => o.split || o.supports) ? plan : null;
 }
 
 /** The Shaper SVG of `entries` (the Prepare cut plan, cut-plan.js planEntries()) on the solved sketch `state`: the downloaded file, or with

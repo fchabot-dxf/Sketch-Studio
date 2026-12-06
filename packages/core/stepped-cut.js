@@ -32,6 +32,7 @@ import { applyHoldPart } from './hold-part.js'; // TASK 742: tabs / onion skin o
 import { applyPocketClearing } from './pocket-clearing.js'; // TASK 745: a plain Pocket's programmed clearing (Spiral / Raster / Morphed spiral)
 import { smoothRegions, smoothRing, intersectSmoothed, unionSmoothed, ringPathD, smoothingOf, LEVEL_SMOOTH } from './level-smooth.js'; // TASK 809: Smoothing, a toolpath setting of Roughing / Contour
 import { cutterReach } from './cutter-profile.js'; // TASK 1082: the Contour places each bit by its own side profile
+import { supportsOf, supportAnchor, supportLayout, supportRegions, supportedLevels, layoutKey } from './supports.js'; // TASK 1122: a Roughing's supports (columns / ribs left standing)
 
 /** The step depth a stepped cut takes (base mm): `defaultMm` when a record has none yet. */
 export const STEP_DEPTH = Object.freeze({ defaultMm: 1 });
@@ -743,11 +744,60 @@ export function roughingBoundary(rec, partOuter, state, loops, loopPolys) {
   const polygon = own && (own.isCompound ? own.outerPoly : own.polygon);
   return polygon && polygon.length >= 3 ? { polygon } : { error: 'shape-gone' };
 }
-/** The Roughing of a record with levels (levelsRoughing on its boundary, work area growth, step, depth, bit, allowance, layout, min width, order), or the boundary's error. */
+/** The Roughing of a record with levels (levelsRoughing on its boundary, work area growth, step, depth, bit, allowance, layout, min width, order), or the boundary's error.
+ *  TASK 1122: on its levels with its SUPPORTS (supportedLevelsFor: the hand-cut ones joined to the material, the Shaper-cut ones kept by its passes and cut in its last ones). */
 export function levelsRoughingFor(rec, partOuter, state, loops, loopPolys) {
   const b = roughingBoundary(rec, partOuter, state, loops, loopPolys);
   if (b.error) return { steps: [], paths: [], layout: roughLayout(rec), zMax: null, error: b.error };
-  return levelsRoughing(rec.levels, { outer: b.polygon, grow: roughingWorkGrow(rec), step: rec.stepDepth, depth: rec.cutDepth, toolDia: rec.toolDia, allowance: roughingAllowance(rec), layout: roughLayout(rec), minWidth: rec.minTerraceWidth, order: roughOrder(rec), top: rec.partTop }); // TASK 1089: + the level grid's origin
+  const S = supportedLevelsFor(rec, partOuter, state, loops, loopPolys);
+  return levelsRoughing(S.levels, { outer: b.polygon, grow: roughingWorkGrow(rec), step: rec.stepDepth, depth: rec.cutDepth, toolDia: rec.toolDia, allowance: roughingAllowance(rec), layout: roughLayout(rec), minWidth: rec.minTerraceWidth, order: roughOrder(rec), top: rec.partTop, ...(S.keep.length ? { keep: S.keep, keepKey: S.key } : {}) }); // TASK 1089: + the level grid's origin
+}
+
+// ── TASK 1122: SUPPORTS (#core/supports.js: the layout). THE ONE PLACE the supports enter the cut: the levels a Roughing / Contour reads (path 1: a part with levels) are
+// the part's levels with the supports JOINED to its material (supportedLevels: added to its first level, so they stand at every depth from the board's top down):
+//  * a Roughing: its "By hand" supports joined; its "With the Shaper" ones (`keep`) are material for all its passes too (levelsRoughing: the removal less them), then cut
+//    by its LAST passes (levelsRoughing's support passes: nested pockets over each, from its first level down to what it leaves elsewhere);
+//  * a Contour: the "By hand" supports of its part's Roughings (`supportsFrom`: the app hands it each Roughing of the part that has supports, cut-plan.js frameEntry); the
+//    Shaper-cut spots are carved like the rest. No Roughing with supports: none (the levels as they are).
+// So every pass (Roughing, Contour, the 3D Review's carving, the export: all derive here) stays off a hand-cut support by the bit's own reach, at every level: the support
+// IS material, and each operation already keeps its bit off material (the Roughing's pocket by the bit radius + the Origin's offset, the Contour by its bit's profile,
+// cutterReach). A support narrower than the bit is left standing all the same (an island the pocket goes round; the card's note counts it among the islands narrower
+// than the bit). The work area the grid covers = the Roughing's (roughingWorkArea). ──
+/** TASK 1122: a Roughing record's WORK AREA (levelsRoughing's W: its boundary grown by roughingWorkGrow): { regions, error }. */
+export function roughingWorkArea(rec, partOuter, state, loops, loopPolys) {
+  const b = roughingBoundary(rec, partOuter, state, loops, loopPolys);
+  if (b.error) return { regions: [], error: b.error };
+  return { regions: offsetRegions(regionsFromRings([ringOf(b.polygon)], 'nonzero'), roughingWorkGrow(rec)), error: null };
+}
+/** TASK 1122: the supports of a Roughing record on a part whose outline is `partOuter`: { layout (#core/supports.js supportLayout), W (its work area) }, or null (Off, or
+ *  no work area). What Prepare draws and the cut below are made of. */
+export function supportLayoutFor(rec, partOuter, state, loops, loopPolys) {
+  const spec = supportsOf(rec);
+  if (!spec || !Array.isArray(partOuter) || partOuter.length < 3) return null;
+  const W = roughingWorkArea(rec, partOuter, state, loops, loopPolys);
+  if (W.error || !W.regions.length) return null;
+  return { layout: supportLayout(spec, supportAnchor(partOuter), W.regions), W: W.regions };
+}
+/** TASK 1122: the levels a Roughing / Contour record cuts with its supports (see above): { levels, keep (a Roughing's Shaper-cut supports: regions), key }. */
+export function supportedLevelsFor(rec, partOuter, state, loops, loopPolys) {
+  const none = { levels: rec.levels, keep: [], key: '' };
+  if (!hasLevels(rec)) return none;
+  if (rec.levelsOp === 'contour') {
+    const hand = [], keys = [];
+    for (const src of Array.isArray(rec.supportsFrom) ? rec.supportsFrom : []) {
+      const L = supportLayoutFor(src, partOuter, state, loops, loopPolys);
+      if (!L) continue;
+      const R = supportRegions(L.layout);
+      if (R.hand.length) { hand.push(R.hand); keys.push(layoutKey({ items: L.layout.items.filter((s) => s.by === 'hand') })); }
+    }
+    if (!hand.length) return none;
+    const key = 'C' + keys.join('+');
+    return { levels: supportedLevels(rec.levels, hand.length > 1 ? unionRegions(...hand) : hand[0], key), keep: [], key };
+  }
+  const L = supportLayoutFor(rec, partOuter, state, loops, loopPolys);
+  if (!L || !L.layout.items.length) return none;
+  const R = supportRegions(L.layout), key = layoutKey(L.layout);
+  return { levels: supportedLevels(rec.levels, R.hand, 'H' + key), keep: R.shaper, key };
 }
 
 // ── TASK 810 (owner turns 2657-2658): the HEIGHTS of a Roughing / Contour (any source: levels, slope rings, a drawn region): it cuts only a BAND of depths.
@@ -834,7 +884,7 @@ const inAreaOf = (piece, Rk, regions) => {
  * the bit); paths in cutting order (depthFirstPerArea over the pieces of R_1; TASK 1077: `order` 'deepest' = each area's levels deep to shallow, ROUGH_ORDER): [{ depth, level, region (the terrace / nested piece), regions (the pocket
  * elements written), box }].
  */
-export function levelsRoughing(levels, { outer, grow, step, depth, toolDia, allowance = 0, layout = 'terraces', minWidth = 0, order = ROUGH_ORDER.defaultId, top = 0 } = {}) {
+export function levelsRoughing(levels, { outer, grow, step, depth, toolDia, allowance = 0, layout = 'terraces', minWidth = 0, order = ROUGH_ORDER.defaultId, top = 0, keep = null, keepKey = '' } = {}) {
   if (!Array.isArray(levels) || !levels.length) return { steps: [], paths: [], layout, zMax: null, error: 'no levels' };
   if (!Array.isArray(outer) || outer.length < 3) return { steps: [], paths: [], layout, zMax: null, error: 'no outline' };
   const st = levelStack(levels), zMax = st.zs[st.zs.length - 1];
@@ -844,7 +894,8 @@ export function levelsRoughing(levels, { outer, grow, step, depth, toolDia, allo
   const minW = !nested && Number(minWidth) > 0 ? Number(minWidth) : 0;
   const g = grow != null && Number.isFinite(Number(grow)) ? Number(grow) : a + LEVELS.workMarginBits * dia; // TASK 810: the boundary's growth (roughingWorkGrow)
   const t = Number(top) > 0 ? Number(top) : 0; // TASK 1089: the level grid's origin (depthList), the facing first
-  const key = ['R', nested ? 'N' : 'T', deepestFirst ? 'D' : 'S', step, D, dia, a, minW, g, outer.length, ...boxOf(outer), ...(t ? ['top', t] : [])].join('|');
+  const K = Array.isArray(keep) && keep.length ? keep : null; // TASK 1122: the Shaper-cut supports (material for every pass, cut by the last ones)
+  const key = ['R', nested ? 'N' : 'T', deepestFirst ? 'D' : 'S', step, D, dia, a, minW, g, outer.length, ...boxOf(outer), ...(t ? ['top', t] : []), ...(K ? ['keep', keepKey] : [])].join('|');
   if (st.memo.has(key)) return st.memo.get(key);
   const W = offsetRegions(regionsFromRings([ringOf(outer)], 'nonzero'), g);
   if (!W.length || (dia > 0 && !offsetRegions(W, -(dia / 2 + LEVELS.pocketKeepBackBits * dia), LEVELS.drawTolMm).length)) { // TASK 810: no room for the bit's centre
@@ -859,7 +910,9 @@ export function levelsRoughing(levels, { outer, grow, step, depth, toolDia, allo
     if (runs.length && sameRegionSets(st.cumulative[ref], st.cumulative[i])) runs[runs.length - 1] = { depth: d, section: i }; // compared with the run's FIRST level
     else { runs.push({ depth: d, section: i }); ref = i; }
   }
-  const R = runs.map(({ section }) => { const C = st.cumulative[section]; const M = a > 0 && C.length ? offsetRegions(C, a) : C; return M.length ? diffRegions(W, M) : W; });
+  const R0 = runs.map(({ section }) => { const C = st.cumulative[section]; const M = a > 0 && C.length ? offsetRegions(C, a) : C; return M.length ? diffRegions(W, M) : W; });
+  const KM = K ? (a > 0 ? offsetRegions(K, a) : K) : null; // TASK 1122: the Shaper-cut supports with the allowance (as the rest of the material)
+  const R = KM ? R0.map((g) => diffRegions(g, KM)) : R0;
   const r = dia / 2, m = LEVELS.pocketKeepBackBits * dia;
   // terraces: the spot's floor counts the Origin's automatic offset m (every pocket keeps its bit m back from its boundary, so nothing within m of the
   // wall at d_k is ever cut to d_k): E_k = R_k shrunk by m, T_k = E_k minus E_k+1 (exactly the spots a nested pocket k clears and pocket k+1 does not)
@@ -883,7 +936,21 @@ export function levelsRoughing(levels, { outer, grow, step, depth, toolDia, allo
     const holes = R[k].flatMap((g) => g.holes);
     steps.push({ depth: d, pieces: pieces.length, thin, islands: holes.length, small: holes.filter((h) => narrowerThan(h, dia)).length, area: regionsArea(R[k]), cut });
   });
-  const out = { steps, paths: depthFirstPerArea(items, R.length ? R[0].map((g) => boxOfRing(g.outer)) : [], { deepestFirst }), layout: nested ? 'nested' : 'terraces', zMax, error: null };
+  const paths = depthFirstPerArea(items, R.length ? R[0].map((g) => boxOfRing(g.outer)) : [], { deepestFirst });
+  if (K) { // TASK 1122: the SUPPORT PASSES, after every other pass: over each Shaper-cut support grown by the allowance + the room the bit needs to enter (2 (r + m)), a
+    // NESTED pocket at every level down to what the Roughing leaves elsewhere (R0: the removal without them); a piece the next level has too is cut there, not here
+    const G = intersectRegions(offsetRegions(K, a + 2 * (r + m), LEVELS.drawTolMm), W);
+    const at = R0.map((Rk) => intersectRegions(Rk, G).filter((g) => regionsArea([g]) > LEVELS.sliverMm2));
+    const sitems = [];
+    runs.forEach(({ depth: d }, k) => {
+      for (const piece of at[k]) {
+        if (k + 1 < runs.length && at[k + 1].some((h) => sameRegionSets([piece], [h]))) continue;
+        sitems.push({ depth: d, level: k, region: piece, regions: [piece], box: boxOfRing(piece.outer), support: true });
+      }
+    });
+    paths.push(...depthFirstPerArea(sitems, G.map((g) => boxOfRing(g.outer))));
+  }
+  const out = { steps, paths, layout: nested ? 'nested' : 'terraces', zMax, error: null };
   st.memo.set(key, out);
   return out;
 }
@@ -1318,6 +1385,8 @@ function deriveLevelsCuts(target, rec, state, loops, loopPolys, ownedLoops) {
   const inBand = band.top > 0 ? cuts.filter((c) => cutLevelDepth(c) > band.top + Z_EPS) : cuts;
   return numberWrittenLevels(hasLevels(rec) ? inBand.filter(bitHasRoom) : inBand);
 }
+// TASK 1122: the support fields of a Roughing (#core/supports.js) and a Contour's `supportsFrom`: inputs of the levels, never of a cut's own record
+const SUPPORT_FIELDS = ['supports', 'columnDia', 'ribWidth', 'supportSpacingX', 'supportSpacingY', 'supportDir', 'supportX', 'supportY', 'supportBy', 'supportFile', 'supportEdits', 'supportsFrom'];
 function deriveLevelsCutsTo(target, rec, depth, state, loops, loopPolys, ownedLoops) {
   const op = rec.levelsOp;
   const label = (rec.slope && rec.slope.label) || null;
@@ -1329,19 +1398,19 @@ function deriveLevelsCutsTo(target, rec, depth, state, loops, loopPolys, ownedLo
     const wall = own && (own.isCompound ? own.outerPoly : own.polygon);
     return wall ? cuts.filter((c) => !c.terrace || !sameOutline(c.isCompound ? c.outerPoly : c.polygon, wall)) : cuts;
   };
-  for (const k of ['levelsOp', 'levels', 'terraceAs', 'baseType', 'baseDepth', 'finishAllowance', 'roughLayout', 'roughOrder', 'minTerraceWidth', 'smoothing', 'boundary', 'boundaryShape', 'boundaryTarget', 'boundaryTool', 'boundaryOffset', 'topDepth', 'bottomDepth', 'floorAllowance', 'walls']) delete work[k]; // TASK 810: + the boundary's, the heights' and the walls' fields // `slope` stays: the stepped engine reads it
+  for (const k of ['levelsOp', 'levels', 'terraceAs', 'baseType', 'baseDepth', 'finishAllowance', 'roughLayout', 'roughOrder', 'minTerraceWidth', 'smoothing', 'boundary', 'boundaryShape', 'boundaryTarget', 'boundaryTool', 'boundaryOffset', 'topDepth', 'bottomDepth', 'floorAllowance', 'walls', ...SUPPORT_FIELDS]) delete work[k]; // TASK 810: + the boundary's, the heights' and the walls' fields // `slope` stays: the stepped engine reads it
   if (hasLevels(rec)) { // path 1
     const plain = deriveProfileCuts(target, { ...work, cutType: 'pocket' }, state, loops, loopPolys, ownedLoops).find((c) => c.isCompound);
     if (!plain) return [];
     delete work.slope;
     const tol = smoothingOf(op, rec.smoothing); // TASK 809: the operation's Smoothing (0 = its polylines)
     if (op === 'contour') { // its paths in cutting order (depth-first per area)
-      const T = levelsContour(rec.levels, { step: rec.stepDepth, depth, smoothing: tol, cutter: { toolDia: work.toolDia, shape: work.cutterShape, angle: work.cutterAngle, extra: work, offset: work.cutOffset }, top: rec.partTop }); // TASK 1082: placed for its bit; TASK 1089: the grid's origin
+      const T = levelsContour(supportedLevelsFor(rec, plain.outerPoly, state, loops, loopPolys).levels, { step: rec.stepDepth, depth, smoothing: tol, cutter: { toolDia: work.toolDia, shape: work.cutterShape, angle: work.cutterAngle, extra: work, offset: work.cutOffset }, top: rec.partTop }); // TASK 1082: placed for its bit; TASK 1089: the grid's origin; TASK 1122: on its levels with its part's Roughings' hand-cut supports
       return ownWallSkipped(T.paths.map((p) => levelContourCut(p.polygon, p.outer, work, { index: p.level, count: T.steps.length, depth: p.depth, undercutBelow: null, label }, p.ring)), levelsCutAs(rec)); // TASK 810: Sloped only
     }
     const R = levelsRoughingFor({ ...rec, cutDepth: depth }, plain.outerPoly, state, loops, loopPolys); // TASK 810: on its boundary (an error: no path)
     const S = tol > 0 ? smoothedRoughing(R, tol) : null;
-    return R.paths.flatMap((p, i) => (S ? S[i] : p.regions.map((reg) => ({ reg, d: null }))).map(({ reg, d }) => levelPocketCut(reg, work, { index: p.level, count: R.steps.length, depth: p.depth, undercutBelow: null, label, islands: R.steps[p.level].islands, small: R.steps[p.level].small }, d)));
+    return R.paths.flatMap((p, i) => (S ? S[i] : p.regions.map((reg) => ({ reg, d: null }))).map(({ reg, d }) => levelPocketCut(reg, work, { index: p.level, count: R.steps.length, depth: p.depth, undercutBelow: null, label, islands: R.steps[p.level].islands, small: R.steps[p.level].small, ...(p.support ? { support: true } : {}) }, d))); // TASK 1122: a support pass is marked (its own file: apps/shaper split-files.js)
   }
   const as = levelsCutAs(rec);
   if (rec.slope) { // path 2: THE stepped engine (allowance 0: the stepped cut of 714 byte for byte)

@@ -14,6 +14,11 @@
 //    holds the Stock (the board: a guide, never cut; it is what every file is placed by). The ticked operations that are NOT split are in the FIRST file only (so
 //    nothing is cut twice). A split operation's elements are in its own files only. Every file is written on the whole plan's page (#core exportShaperSVG options.keep).
 //  * No split operation ticked: no chunks (the one file of today, byte for byte).
+//  * TASK 1122: a Roughing's SUPPORT PASSES (its Shaper-cut supports, cut by its last passes: #core stepped-cut, each such cut's `terrace.support`) always stay after every
+//    other pass of it: with Split into files they are in the operation's LAST file (deepest first: the last file written, as its passes come last), not in the band of
+//    their depth (they are not counted in the bands / levels: the bands are made of its other passes). With "Shaper-cut supports in their own file" (record field
+//    `supportFile`, the plan's `supports`) they are written as ONE file of their own, right after the operation's other file(s) (an operation not split otherwise: its
+//    other passes one file, "levels 1-N", then the supports' file); no support pass (all by hand): no such file.
 
 /** The setting: record field `splitFiles` ('depth' | 'levels'; none / anything else = Off), `splitDepth` (base mm > 0) and `splitLevels` (an integer >= 1); each mode
  *  keeps its own number, so switching back and forth keeps both. The defaults are what an unset number means (the card shows them). */
@@ -73,6 +78,8 @@ export function chunksOf(depths, split) {
   }
   return out.map((c) => ({ ...c, count: out.length }));
 }
+/** TASK 1122: whether an element is a Roughing's SUPPORT PASS (#core stepped-cut: its cut's terrace says so). */
+export const isSupportPass = (cut) => Boolean(cut && cut.terrace && cut.terrace.support);
 /** Whether an element cut at `depth` belongs to `chunk` (no depth: the first chunk). */
 export function inChunk(depth, chunk) {
   if (!Number.isFinite(depth)) return chunk.index === 1;
@@ -84,15 +91,24 @@ export function inChunk(depth, chunk) {
  * Operations list's order; `split` = splitOf; TASK 1077: `deepestFirst` = its chunks' files deepest first), stock: [the Stock operations' ids] }; `depthsOf(opId)` = the depths of that operation's elements in the file. Returns null when no
  * operation is split, else [{ whole: [op ids written whole], chunk: { opId, mode, every, ...chunksOf's chunk } }] in file order.
  */
-export function fileSpecs(plan, depthsOf) {
-  const split = plan.ops.filter((o) => o.split);
+export function fileSpecs(plan, depthsOf, supportDepthsOf = () => []) {
+  const own = (o) => Boolean(o.supports) && supportDepthsOf(o.id).length > 0; // TASK 1122: its support passes in their own file
+  const split = plan.ops.filter((o) => o.split || own(o));
   if (!split.length) return null;
-  const rest = plan.ops.filter((o) => !o.split).map((o) => o.id);
+  const rest = plan.ops.filter((o) => !split.includes(o)).map((o) => o.id);
   const files = [];
   for (const o of split) {
-    const chunks = chunksOf(depthsOf(o.id), o.split);
-    for (const c of o.deepestFirst ? chunks.reverse() : chunks) {
-      files.push({ whole: [...plan.stock, ...(files.length ? [] : rest)], chunk: { opId: o.id, mode: o.split.mode, every: o.split.every, ...c } });
+    const by = o.split || { mode: 'levels', every: Math.max(1, levelsOf(depthsOf(o.id)).length) }; // TASK 1122: an operation split only for its supports: its other passes one file
+    const chunks = chunksOf(depthsOf(o.id), by);
+    const ordered = o.deepestFirst ? chunks.reverse() : chunks;
+    const sup = supportDepthsOf(o.id);
+    ordered.forEach((c, i) => {
+      const withSupports = !own(o) && sup.length > 0 && i === ordered.length - 1; // TASK 1122: the support passes in the operation's last file
+      files.push({ whole: [...plan.stock, ...(files.length ? [] : rest)], chunk: { opId: o.id, mode: by.mode, every: by.every, ...c, ...(withSupports ? { withSupports: true } : {}) } });
+    });
+    if (own(o)) {
+      const lv = levelsOf(sup);
+      files.push({ whole: [...plan.stock], chunk: { opId: o.id, mode: 'supports', every: null, index: chunks.length + 1, count: chunks.length + 1, lo: null, hi: null, first: 1, last: Math.max(1, lv.length), from: null, to: null, supports: true } });
     }
   }
   return files;
@@ -104,6 +120,8 @@ export function keepOf(spec) {
     const id = meta && meta.entry ? String(meta.entry.opId) : null;
     if (id == null) return true;
     if (whole.has(id)) return true;
-    return id === chunkOp && inChunk(elementDepth(meta.cut), spec.chunk);
+    if (id !== chunkOp) return false;
+    if (isSupportPass(meta.cut)) return Boolean(spec.chunk.supports || spec.chunk.withSupports); // TASK 1122: its own file, else the operation's last file
+    return !spec.chunk.supports && inChunk(elementDepth(meta.cut), spec.chunk);
   };
 }

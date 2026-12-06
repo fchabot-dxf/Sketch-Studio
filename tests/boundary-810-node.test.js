@@ -177,7 +177,7 @@ const payload = () => ({
     eq(doc.querySelectorAll('.cut-tab-dot').length, 0, 'no tab dot (TASK 1119: the dots are gone; OK lights instead)');
     eq(rows(), ['bit'] /* TASK 1111: no Custom diameter / shape rows */ /* TASK 842: the Bit row */, 'the Tool tab: the bit and its shape');
     pressEl('.cut-tab[data-tab="geometry"]');
-    eq(rows(), ['boundary', 'boundaryTool', 'boundaryOffset', 'cutOffset'], 'the Geometry tab: Boundary, Tool, Boundary offset, Offset (Nested: no Min terrace width)');
+    eq(rows(), ['boundary', 'boundaryTool', 'boundaryOffset', 'supports', 'cutOffset'], 'the Geometry tab: Boundary, Tool, Boundary offset, Supports (TASK 1122; its rows greyed while Off), Offset (Nested: no Min terrace width)');
     eq([...doc.querySelectorAll('.cut-boundary-kinds .cut-preset')].map((b) => b.textContent + (b.classList.contains('is-active') ? '*' : '') + (b.getAttribute('aria-disabled') ? ':off' : '')),
       ['Silhouette*', 'Bounding box', 'Stock:off', 'Shape'], 'Boundary: Silhouette (the default); the Stock greyed (the design has none)');
     eq(q('.cut-boundary-kinds .cut-preset[data-value="stock"]').dataset.hint, 'boundaryNoStock', 'the greyed Stock: its tooltip says why');
@@ -216,7 +216,7 @@ const payload = () => ({
     ok(stockPockets.some((p) => /[ML] -42\.7 /.test(p)), 'the pocket reaches the board grown by 0.75 + 1.25 bits (x -30 - 12.7 = -42.7)');
     // Shape: Pick, then a click on the window (the selection stays the part)
     pressEl('.cut-boundary-kinds .cut-preset[data-value="shape"]');
-    eq(rows(), ['boundary', 'boundaryShape', 'boundaryTool', 'boundaryOffset', 'cutOffset'], 'Shape: its Boundary shape row (Pick)');
+    eq(rows(), ['boundary', 'boundaryShape', 'boundaryTool', 'boundaryOffset', 'supports', 'cutOffset'], 'Shape: its Boundary shape row (Pick)');
     eq(q('.cut-boundary-state').textContent, 'none picked', 'nothing picked yet');
     ok(note().some((t) => t === 'Roughing: nothing to cut: no boundary shape yet: press Pick, then click a closed shape'), 'the note says why nothing is cut: ' + JSON.stringify(note()));
     eq(pockets().length, 0, 'nothing exported for it');

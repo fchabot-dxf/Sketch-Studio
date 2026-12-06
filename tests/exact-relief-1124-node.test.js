@@ -101,20 +101,22 @@ const PLATEAU = [{ z: 1, loops: [sq(0, 0, 5)] }, { z: 2, loops: [sq(0, 0, 15)] }
   }
 }
 
-// ── 5. slicing finer changes the Contour's paths ──
+// ── 5. slicing finer changes the Contour's paths (the polygon Contour: a part's levels without its mesh, a Fusion part's; TASK 1138: a 10 mm dome, was 20 mm: the same
+// property on half the levels, 3 s instead of 14 s of the polygon engine, so the file is well inside the gate's limit) ──
 {
-  const dome = M.dome(20, 16, 48);
+  const dome = M.dome(10, 16, 48);
   const s = sliceStl(dome, { name: 'dome.stl' });
   const L = readLevels(s.payload.regions[0].levels);
   const zs = L.map((l) => l.z), gaps = zs.slice(1).map((z, i) => z - zs[i]).filter((g) => g > 0.02);
-  ok(gaps.every((g) => g <= STL_SLICE.stepMm + 1e-6) && L.length > 300, `the dome (20 mm tall) is sliced every 0.05 mm: ${L.length} levels`);
+  ok(gaps.every((g) => g <= STL_SLICE.stepMm + 1e-6) && L.length > 150, `the dome (10 mm tall) is sliced every 0.05 mm: ${L.length} levels`);
   const coarse = L.filter((l) => Math.abs(l.z / 0.25 - Math.round(l.z / 0.25)) < 1e-6 || l === L[L.length - 1]); // the levels a 0.25 mm slice made (the same sections)
   const fine = levelsContour(L, { leftover: 0.05, depth: zs.at(-1), cutter: BALL }), old = levelsContour(coarse, { leftover: 0.05, depth: zs.at(-1), cutter: BALL });
   const offGrid = (C) => new Set(C.paths.map((p) => p.depth).filter((d) => Math.abs(d / 0.25 - Math.round(d / 0.25)) > 1e-6)).size;
   ok(offGrid(fine) > 20 && fine.paths.length !== old.paths.length, `the finer levels are read (sectionAt): ${offGrid(fine)} edge depths between the 0.25 mm levels (${fine.paths.length} paths; read every 0.25 mm: ${old.paths.length}, ${offGrid(old)} such depths with their own loops)`);
-  // a tall part: its levels at most STL_SLICE.maxLevels (a wall is traced at every level)
-  const tall = sliceStl(M.blockPocketHole(), { name: 'b.stl', unit: 'in' });
-  ok(tall.ok && tall.info.sections <= STL_SLICE.maxLevels + 3, `a 482 mm tall part: ${tall.info.sections} levels (at most ${STL_SLICE.maxLevels} + its top / bottom / flat faces)`);
+  // a tall part: its levels at most STL_SLICE.maxLevels (a wall is traced at every level). TASK 1138: a 150 mm tall, 10 mm wide dome (was the 482 mm block, 3 x 2 m:
+  // 7 s of slicing its walls 2000 times): the same rule (taller than stepMm x maxLevels), the same count
+  const tall = sliceStl(M.transformMesh(M.dome(5, 16, 48), (x, y, z) => [x, y, z * 30]), { name: 't.stl' });
+  ok(tall.ok && tall.info.sizeMm.z > STL_SLICE.stepMm * STL_SLICE.maxLevels && tall.info.sections <= STL_SLICE.maxLevels + 3 && tall.info.sections >= STL_SLICE.maxLevels - 3, `a ${tall.info.sizeMm.z} mm tall part: ${tall.info.sections} levels (at most ${STL_SLICE.maxLevels} + its top / bottom / flat faces)`);
 }
 
 // ── 6. supports (1122) with the fill on: no pass's band crosses a column ──
@@ -185,13 +187,10 @@ const PLATEAU = [{ z: 1, loops: [sq(0, 0, 5)] }, { z: 2, loops: [sq(0, 0, 15)] }
     V2_PLAN.get(ck).adaptiveHeights = true; V2_PLAN.get(ck).leftover = 0.1;
     const onCuts = cutsOf();
     ok(onCuts.length > offCuts.length, `on (Leftover 0.1): ${onCuts.length} paths, off: ${offCuts.length}`);
-    // TASK 1124 (1123 E): a relief contour's DRAWN centre path (Prepare, the 3D Review) is never nearer the material than the Origin's own (r + its Offset)
-    let worst = Infinity;
-    for (const c of onCuts) {
-      const keep = (Number(c.rec.toolDia) || 0) / 2 + (Number(c.rec.cutOffset) || 0), out = c.offsetSide > 0;
-      for (const ctr of c.centers) for (const q of ctr.points) { worst = Math.min(worst, polyDist(q, c.polygon) - keep); ok(inPoly(q, c.polygon) !== out, 'a drawn centre point on the wood-free side of its line'); }
-    }
-    ok(worst >= -1e-6, `every drawn centre point at least r + offset off its line (closest: ${worst.toFixed(4)} mm beyond)`);
+    // TASK 1124 (1123 E): a relief contour's DRAWN centre path (Prepare, the 3D Review) is never nearer the material than the Origin's own. TASK 1138 (re-pinned: a relief
+    // Contour with its mesh writes the bit-CENTRE line, On line at offset 0, #core/relief-contour.js): its drawn centre path IS its written line, so it is the Origin's
+    // own path exactly (tests/relief-contour-1138-node.test.js checks every such line keeps the bit out of the part)
+    ok(onCuts.every((c) => c.cutType === 'online' && c.rec.cutOffset === 0 && c.centers.length === 1 && c.centers[0].points === c.polygon), 'every drawn centre path is its written line (On line, offset 0: the Origin centres the bit on it)');
   } finally { await app.close(); }
 }
 

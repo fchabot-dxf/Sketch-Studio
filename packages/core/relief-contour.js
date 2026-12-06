@@ -209,7 +209,9 @@ export function toolCentreSurface(mesh, place, { cutter, extra = 0, supports = n
   }
   let C = dilateRows(T, W, H, kern.rows);
   if (extra < 0) { // a negative Offset: the free region grown by it (C eroded by a flat disc)
-    const lowest = Math.min(...[...T].filter((x) => x !== NEG), 0) - 1e3;
+    let lowest = 0;
+    for (let i = 0; i < T.length; i++) if (T[i] !== NEG && T[i] < lowest) lowest = T[i];
+    lowest -= 1e3;
     C = minDisc(C, W, H, -extra, c, lowest);
     for (let i = 0; i < C.length; i++) if (C[i] <= lowest) C[i] = NEG;
   }

@@ -274,14 +274,15 @@ export async function runHunt({ title, parts, extras = false }) {
       set({ splitFiles: 'levels', splitLevels: 6 }, { splitFiles: 'depth', splitDepth: 7 });
       const f = exportFileOf(st), parts = (f.files || []).flatMap((x) => elems(x.svg)).sort();
       check('dome split (Roughing by 6 levels, Contour by 7 mm): e every element once', (f.files || []).length > 1 && JSON.stringify(parts) === JSON.stringify(whole), `${(f.files || []).length} files, ${parts.length} elements (whole file ${whole.length})`);
-      // (e) inches: the same file, every depth / 25.4
+      // (e) inches: the same file, every depth / 25.4. TASK 1138: the Roughing's elements; the relief Contour makes its lines at the depths the FILE writes (0.001 in in an
+      // inch document, #core/relief-contour.js fileDepthStepMm): every one of its depths a whole number of thousandths of an inch, its levels every Leftover to that grid
       set({}, {});
-      const depthsOf = () => shaperSvgOf(st, planEntries(TICKED)).split('\n').map((l) => (/shaper:cutDepth="([^"]+)"/.exec(l) || [])[1]).filter(Boolean);
-      const mm = depthsOf();
+      const depthsOf = (type) => shaperSvgOf(st, planEntries(TICKED)).split('\n').filter((l) => type(/shaper:cutType="online"/.test(l))).map((l) => (/shaper:cutDepth="([^"]+)"/.exec(l) || [])[1]).filter(Boolean);
+      const mm = depthsOf((c) => !c);
       SettingsManager.set('DOC_UNIT', 'in', { persist: false });
-      const inch = depthsOf();
+      const inch = depthsOf((c) => !c), cin = cutsOf(ck).map(levelOf);
       SettingsManager.set('DOC_UNIT', 'mm', { persist: false });
-      check('dome inches: e the same elements, every depth / 25.4', mm.length === inch.length && inch.every((v) => / in$/.test(v)) && mm.every((v, i) => Math.abs(parseFloat(v) / 25.4 - parseFloat(inch[i])) <= 0.0006), `${inch.length} elements, e.g. ${mm[0]} = ${inch[0]}`);
+      check('dome inches: e the same elements, every depth / 25.4', mm.length === inch.length && inch.every((v) => / in$/.test(v)) && mm.every((v, i) => Math.abs(parseFloat(v) / 25.4 - parseFloat(inch[i])) <= 0.0006) && cin.length > 0 && cin.every((d) => Math.abs(d / 0.0254 - Math.round(d / 0.0254)) < 1e-6), `${inch.length} Roughing elements, e.g. ${mm[0]} = ${inch[0]}; the Contour's ${cin.length} lines each at a whole thousandth of an inch (e.g. ${cin[0]} mm = ${(cin[0] / 25.4).toFixed(3)} in)`);
     }
 
     // ── Fusion slope rings (tests/fixtures/sa7-slope): the Contour of an Outside chamfer (Walls: Sloped only, its default there) ──

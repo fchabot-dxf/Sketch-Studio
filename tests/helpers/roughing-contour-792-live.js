@@ -210,8 +210,12 @@ export async function roughingContourPhase(part) {
     const crows = await rows();
     console.log(`${what}: the Contour card ${JSON.stringify(crows)}`);
     assert.deepStrictEqual([crows, await evalJs(`[document.querySelector('.cut-step-depth').value, document.querySelector('.cut-bit-cur').textContent]`)],
-      [['cutDepth', 'topDepth', 'floorAllowance', 'walls', 'smoothing', 'stepDepth', 'splitFiles', 'cutOffset', 'bit'] /* TASK 1111: no Custom diameter / shape rows */ /* TASK 842: the Bit row; TASK 888: Split into files; TASK 1075: the Offset */, ['0.25', '1/8 in ball nose']], what + ': the Contour card: its Depth, Heights and Walls (TASK 810), its Smoothing (TASK 809), step 0.25, the 1/8 in ball nose (TASK 1111: picked in My bits)');
+      [['cutDepth', 'topDepth', 'floorAllowance', 'walls', 'smoothing', 'adaptiveHeights', 'leftover', 'splitFiles', 'cutOffset', 'bit'] /* TASK 1111: no Custom diameter / shape rows */ /* TASK 842: the Bit row; TASK 888: Split into files; TASK 1075: the Offset */ /* TASK 1124: a relief Contour's Adaptive heights (on: its Step depth greyed) and Leftover */, ['0.25', '1/8 in ball nose']], what + ': the Contour card: its Depth, Heights and Walls (TASK 810), its Smoothing (TASK 809), step 0.25, the 1/8 in ball nose (TASK 1111: picked in My bits)');
     await shot(`${what}-contour-card.png`, '#prepare-panel .cut-card');
+    // TASK 1124: the new Contour starts with Adaptive heights on (checked above); this test reads the Contour of before (its Step depth 0.25): the box pressed off
+    await clickEl('#prepare-panel .cut-tab[data-tab="passes"]');
+    await clickEl('#prepare-panel .cut-row[data-row="adaptiveHeights"] .cut-check');
+    await waitFor(`import('/apps/shaper/src/operations-store.js').then((m) => m.storeOps().some((o) => o.type === 'contour' && o.settings.adaptiveHeights === false))`, what + ': Adaptive heights off');
     t0 = Date.now();
     await okLive(t); // OK: the new Contour confirmed, its passes derived
     timings[what].contourOk = Date.now() - t0;

@@ -52,10 +52,10 @@ const HOLD_PARAMS = ['holdPart', 'tabCount', 'tabWidth', 'holdThickness'];
 // TASK 888: a Roughing's / Contour's "Split into files" (split-files.js SPLIT_FILES: the mode, and each mode's number); export only (the paths never change)
 const SPLIT_PARAMS = ['splitFiles', 'splitDepth', 'splitLevels'];
 // TASK 1122: a Roughing's SUPPORTS (#core/supports.js: columns / ribs left standing so the Origin keeps resting on wood; a part with levels only): `supports` (Off | Columns |
-// Lines), `columnDia` / `ribWidth`, `supportSpacingX` / `supportSpacingY`, `supportDir` (Lines), the grid position `supportX` / `supportY` and angle `supportRot` (TASK 1125), `supportBy` (how every support
+// Lines), `columnDia` / `ribWidth`, `supportSpacingX` / `supportSpacingY`, `supportDir` (Lines), the grid position `supportX` / `supportY`, `supportBy` (how every support
 // goes: by hand / with the Shaper) and `supportFile` (the Shaper-cut supports' passes in their own file: export only, as Split into files). The per-support edits are the
 // membership's (`supportEdits`, cut-plan.js), as a hold's dragged tabs.
-const SUPPORT_PARAMS = ['supports', 'columnDia', 'ribWidth', 'supportSpacingX', 'supportSpacingY', 'supportDir', 'supportX', 'supportY', 'supportRot', 'supportBy', 'supportFile']; // TASK 1125: + the grid's angle
+const SUPPORT_PARAMS = ['supports', 'columnDia', 'ribWidth', 'supportSpacingX', 'supportSpacingY', 'supportDir', 'supportX', 'supportY', 'supportBy', 'supportFile'];
 const CLEARING_PARAMS = ['clearing', 'stepover', 'finishAllowance', 'loop', 'rasterAngle']; // TASK 750: `loop` = true | false (default off), any programmed pattern; TASK 778: pockets get a start mark
 // TASK 812 (docs/OPERATIONS-MODEL.md 1.5): `fields` = the SETTINGS an operation of this type is made of, in the operation key's order: the ONE declaration of which settings
 // belong to which type (operations.js settingsOf reads it: each field's value is computed there, once; the cut card asks cutTypeHasField). [] = none (the Stock: one per

@@ -2,7 +2,7 @@
 // (#ui/unit-toggle.js, declared by SketchStudio and Shaper), desktop 1280 x 800, a real browser (the files audit kit: the FAKE session only, no real Drive):
 // it offers mm | in (owner: "mm or in only") and shows the open design's unit; a press relabels the dimensions; Settings > Units
 // and the toggle show each other's change; the unit is saved with the
-// design (the downloaded file says it, a reload shows it). The phone has no header bar (HEADER_HIDDEN_QUERY): see the task's REPORT. Screenshots: .evidence/1120.
+// design (the downloaded file says it, a reload shows it). The phone has no header bar (HEADER_HIDDEN_QUERY): its rendering is the strip's button (tests/unit-toggle-1120b-phone-live.test.js). Screenshots: .evidence/1120.
 // Run: node tests/unit-toggle-1120-desktop-live.test.js
 import assert from 'node:assert';
 import fs from 'node:fs';

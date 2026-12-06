@@ -33,7 +33,8 @@ export function mountAppChrome({
 
   return mountAppShell({
     appId, container, stages, activeStage, onStageChange, host, unitToggle,
-    mountSidebar: ({ activeStage: initial, onStageChange: selectStage }) => mountProjectSidebar({
+    mountSidebar: ({ activeStage: initial, onStageChange: selectStage, unitButton }) => mountProjectSidebar({
+      unitButton, // TASK 1120b: the unit toggle's phone button, in the tab strip row
       appId,
       getBuffer,
       importFile,

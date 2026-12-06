@@ -2,7 +2,7 @@
 // (tests/bit-step-1104-desktop-live.test.js: 1280 x 800, a real mouse; tests/bit-step-1104-phone-live.test.js: 390 x 844, real touch, tests/helpers/touch-gestures.js), mm:
 //   a dome STL (a relief, TASK 1078: no operation) + its Roughing and a Contour added the user's way; My bits (the toolbar's Tools button): the 1/4 in end mill's
 //   Step depth typed 1/16 (the field, its placeholder "= diameter (1/4)" while empty), Save (no question: no operation uses it) -> the Contour card picks it: its fine
-//   step unchanged -> the Roughing card picks it: its Step depth row shows 1.587 mm (1/16 in); then the 1/8 in end mill (none set): 3.175 mm (its diameter); OK ->
+//   step unchanged -> the Roughing card picks it: its Step depth row shows 0.5 mm (TASK 1124: a relief: the smaller of 1/16 in and 0.5 mm); then the 1/8 in end mill (none set): 0.5 mm too; OK ->
 //   the footer's Undo: the bit and the step depth back together (one step), Redo: both again -> a step depth typed on the card (2 mm), OK -> My bits: that bit's
 //   diameter changed, Save, the question's Update: the Roughing's bit takes the new diameter, its Step depth stays 2 mm.
 // TASK 1112 adapted: the 1/8 in end mill is the user's OWN bit (id my-1-8in: a default bit's diameter is fixed now), so its diameter can still change at the end.
@@ -171,12 +171,13 @@ export async function bitStepPhase(phone) {
     assert.strictEqual(await stepShown(), '1', 'before the pick: the Roughing\'s Step depth 1 mm');
     await stepRowShot('roughing-before');
     await pickBit('em-1-4in', '1/4 in end mill');
-    assert.deepStrictEqual(await recOf(R), { bitId: 'em-1-4in', toolDia: IN(1 / 4), stepDepth: IN(1 / 16) }, 'the Roughing picks the 1/4 in end mill: its Step depth = the bit\'s (1/16 in)');
-    assert.strictEqual(await stepShown(), '1.587', 'the card\'s Step depth row shows it');
+    // TASK 1124: the dome is a RELIEF: a Roughing's picked step is no deeper than 0.5 mm there (#core RELIEF_ROUGH; the bit's own step: tests/bit-step-1104-node.test.js)
+    assert.deepStrictEqual(await recOf(R), { bitId: 'em-1-4in', toolDia: IN(1 / 4), stepDepth: Math.min(IN(1 / 16), 0.5) }, 'the Roughing (a relief) picks the 1/4 in end mill: its Step depth = the smaller of the bit\'s (1/16 in) and 0.5 mm');
+    assert.strictEqual(await stepShown(), '0.5', 'the card\'s Step depth row shows it');
     await stepRowShot('roughing-after-bit-step');
     await pickBit('my-1-8in', '1/8 in end mill');
-    assert.deepStrictEqual(await recOf(R), { bitId: 'my-1-8in', toolDia: IN(1 / 8), stepDepth: IN(1 / 8) }, 'the 1/8 in end mill (no step depth set): its diameter');
-    assert.strictEqual(await stepShown(), '3.175', 'the card shows its diameter');
+    assert.deepStrictEqual(await recOf(R), { bitId: 'my-1-8in', toolDia: IN(1 / 8), stepDepth: Math.min(IN(1 / 8), 0.5) }, 'the 1/8 in end mill (no step depth set): its diameter, on the relief no deeper than 0.5 mm (TASK 1124)');
+    assert.strictEqual(await stepShown(), '0.5', 'the card shows it');
     await stepRowShot('roughing-after-diameter');
     await okLive(t);
 
@@ -186,7 +187,7 @@ export async function bitStepPhase(phone) {
     assert.deepStrictEqual(await recOf(R), r0, 'one Undo: the bit and the step depth as before');
     await clickEl('#btn-redo');
     await waitFor(`import('/apps/shaper/src/operations-store.js').then((m) => m.storeOps().find((o) => o.id === ${JSON.stringify(R)}).settings.bitId === 'my-1-8in')`, 'Redo: the bit back');
-    assert.deepStrictEqual(await recOf(R), { bitId: 'my-1-8in', toolDia: IN(1 / 8), stepDepth: IN(1 / 8) }, 'Redo: both again');
+    assert.deepStrictEqual(await recOf(R), { bitId: 'my-1-8in', toolDia: IN(1 / 8), stepDepth: Math.min(IN(1 / 8), 0.5) }, 'Redo: both again');
     assert.strictEqual((await recOf(C)).stepDepth, c0.stepDepth, 'the Contour\'s step: untouched throughout');
 
     // a step depth typed after the pick: kept; then My bits' Update (the bit's diameter changed) leaves it alone

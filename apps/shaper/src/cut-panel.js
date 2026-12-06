@@ -371,7 +371,7 @@ export function createCutPanel(hostEl, opts = {}) {
         <div class="cut-bit-changed" hidden><span class="cut-bit-changed-text" data-hint="bitChanged"></span><button type="button" class="cut-bit-update" data-hint="bitUpdate"></button></div><!-- TASK 1085: its copy differs from the bit in My bits -->
         <div class="cut-hint cut-bit-note" role="note" hidden></div>
       </div>
-      <div class="cut-rows-more" hidden><button type="button" class="cut-more-btn" aria-label="More below: scroll the form" title="More below"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 5l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div><!-- TASK 1130: rows continue below the fold: the note area's fade + chevron, at the rows' foot -->
+      <div class="cut-rows-more" hidden><span class="cut-more-btn" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 5l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div><!-- TASK 1130: rows continue below the fold: the note area's fade + chevron, at the rows' foot (not a button: it would cover the stepper of a row at the fold) -->
     </div>
     <div class="cut-note-wrap"><div class="cut-note"></div><span class="cut-note-fade" aria-hidden="true"></span><button type="button" class="cut-note-more" aria-label="More below: scroll the notes" title="More below" hidden><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 5l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
     <div class="cut-actions" hidden><button type="button" class="cut-preview" data-hint="opPreview"></button><button type="button" class="cut-cancel" data-hint="opCancel"></button><button type="button" class="cut-ok" data-hint="opOk"></button></div>
@@ -683,20 +683,20 @@ export function createCutPanel(hostEl, opts = {}) {
 
   // TASK 825 (V1): when the note area holds more than its three lines, a fade + a small chevron at its foot say so (a phone's overlay scrollbar shows only while scrolling); the chevron scrolls it
   // TASK 1130: the SAME rule for the rows' scroll box (a card taller than its column): moreBelow(box, shown, button) -> sync(): the fade + chevron (`shown`) show while lines
-  // lie below the box's foot; the chevron scrolls a page (80 %); re-checked on a scroll and when the box's size changes
+  // lie below the box's foot; a chevron BUTTON (the note area's) scrolls a page (80 %), the rows' is only a sign; re-checked on a scroll and when the box's size changes
   const moreBelow = (box, shown, button) => {
     const sync = () => {
       const more = box.scrollHeight - box.clientHeight > 1 && box.scrollTop + box.clientHeight < box.scrollHeight - 1;
       for (const e of shown) e.hidden = !more;
     };
     box.addEventListener('scroll', sync);
-    button.addEventListener('click', () => { box.scrollTo({ top: box.scrollTop + box.clientHeight * 0.8, behavior: 'smooth' }); });
+    if (button) button.addEventListener('click', () => { box.scrollTo({ top: box.scrollTop + box.clientHeight * 0.8, behavior: 'smooth' }); });
     if (typeof ResizeObserver === 'function') new ResizeObserver(sync).observe(box); // the card shown / a width change re-wraps the lines
     return sync;
   };
   const syncNoteMore = moreBelow(noteEl, [noteMore, noteFade], noteMore);
   const moreEl = $('.cut-rows-more');
-  const syncRowsMore = moreBelow(rowsEl, [moreEl], moreEl.querySelector('.cut-more-btn'));
+  const syncRowsMore = moreBelow(rowsEl, [moreEl], null);
   // TASK 813: a row's state on this card: false = the card has no such row (another operation / target); true = shown; a string = shown IN ITS PLACE but greyed and inert (it
   // does not apply to the current settings), the string its reason: the start of its label's tooltip. So changing a setting never moves the rows below it.
   const place = (name, state) => {

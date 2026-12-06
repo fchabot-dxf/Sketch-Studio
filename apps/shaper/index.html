@@ -828,11 +828,11 @@
        takes no room when there is none: it was three lines high ALWAYS (TASK 813), an empty band of 46 px + its gap above the action bar, taken from the rows' scroll box
        (a card taller than its column). A note appearing moves no row: it grows the card, or takes from the foot of the rows' box */
     .cut-note-wrap:has(> .cut-note:empty) { display: none; }
-    /* TASK 1130: rows continue below the rows' foot: the note area's fade + chevron (cut-panel.js moreBelow), sticky at the foot of the rows' scroll box, over its last 22 px (the
+    /* TASK 1130: rows continue below the rows' foot: the note area's fade + a chevron sign, no button (a row's stepper under it stays pressable) (cut-panel.js moreBelow), sticky at the foot of the rows' scroll box, over its last 22 px (the
        negative margin takes the 22 px and the flex gap back: it adds no height) */
     .cut-rows-more { position: sticky; bottom: 0; flex: 0 0 auto; height: 22px; margin-top: -34px; display: flex; justify-content: flex-end; pointer-events: none; background: linear-gradient(to bottom, transparent, var(--sk-prep-card-bg)); }
     .cut-rows-more[hidden] { display: none; }
-    .cut-more-btn { all: unset; box-sizing: border-box; width: 28px; height: 22px; display: flex; align-items: center; justify-content: center; color: var(--sk-prep-chip-text); cursor: pointer; pointer-events: auto; }
+    .cut-more-btn { box-sizing: border-box; width: 28px; height: 22px; display: flex; align-items: center; justify-content: center; color: var(--sk-prep-chip-text); }
     .cut-note-fade { position: absolute; left: 0; right: 0; bottom: 0; height: 22px; pointer-events: none; background: linear-gradient(to bottom, transparent, var(--sk-prep-card-bg)); }
     .cut-note-more { all: unset; box-sizing: border-box; position: absolute; right: 12px; bottom: 0; width: 28px; height: 22px; display: flex; align-items: center; justify-content: center; color: var(--sk-prep-chip-text); cursor: pointer; }
     .cut-note-fade[hidden], .cut-note-more[hidden] { display: none; }

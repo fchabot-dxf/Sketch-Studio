@@ -20159,3 +20159,10 @@ task 1124 (Adaptive heights / Leftover / fill; Step depth when off), nothing new
   level, a smoothed pocket loop ~ 2 ms): the coin at 76 mm, 1/4 in end mill, 0.5 mm step (16 levels): ~ 0.6-1 s (today 0.86 s in node: no gain there, the 0.5 mm step
   reads few sections); at 130 mm (31 levels, 2.9 x the nodes): ~ 2-3 s (today 2.1 s on this coin, the same settings: .evidence/1138/shots/m-a130.json ok_rough; the
   owner's 125 x 133 mm part, 49 s in node, is another part and settings: its levels' polygon booleans are what the grid replaces).
+- **The real page** (the coin, desktop 1400 x 900, .evidence/1138/coin-live.mjs: Open, Units mm, Width 3 in, OK, the three operations; the time from each OK to its paths):
+  before 27.9 s / 17.8 s (ball / taper) | after 2.8 s / 2.6 s; with the CPU slowed 4 x (CDP: the main thread; the paths worker is barely slowed by it) after 3.2 s / 3.8 s.
+  A phone's 4 x on the node times: before ~ 153 s / 95 s, after ~ 13 s / 12 s. relief-contour-1138-live: the plateau's Contour 826 ms desktop / 1591 ms phone (x4).
+- **Evidence** (.evidence/1138/shots/): cmp-whole-mesh-before-after.png 91701b06b120ebb191bdffe1331497cd, cmp-letters-mesh-before-after.png 8503f99cfaae3eae6e6850cde3d6f2c3,
+  cmp-portrait-mesh-before-after.png 056349c2b396dbfbc58cee50ad4203ce (the mesh | before | after: the Review's carve of the written paths at 0.05 mm, hillshade, the app's
+  frame); sbs-live-top-crop.png 39a43547a39080fd1fa5a6e9bb11b3ac, sbs-live-angled.png d4f5222589e00366a6c15ff88a1e1184 (the real page's 3D Review, before | after: its
+  zoom did not take, the coin small: the hillshades are the legible comparison); m-b76 / m-a76f / m-b130 / m-a130.json; time14-before / -after(2).txt; live-run1 / -run2.txt.

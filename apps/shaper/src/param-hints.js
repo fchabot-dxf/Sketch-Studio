@@ -84,18 +84,20 @@ const PARAMS = {
   supportSpacingX: { label: 'Spacing X', hint: 'How far apart the columns are left to right, and the ribs that run up and down.' },
   supportSpacingY: { label: 'Spacing Y', hint: 'How far apart the columns are top to bottom, and the ribs that run left to right.' },
   supportDir: { label: 'Direction', hint: 'Which way the ribs run. Both makes a crossed grid; where two ribs cross they are one piece of wood.', items: SUPPORTS.dirs.map((d) => `supportDir:${d.id}`) },
-  supportX: { label: 'Grid X', hint: 'Moves the whole grid left or right, from the middle of the part. Or drag the grid’s handle on the drawing.' },
-  supportY: { label: 'Grid Y', hint: 'Moves the whole grid up or down, from the middle of the part. Or drag the grid’s handle on the drawing.' },
+  supportX: { label: 'Grid X', hint: 'Moves the whole grid left or right, from the middle of the part. Or drag the frame round the supports on the drawing.' }, // TASK 1125: the box replaced the grid's handle
+  supportY: { label: 'Grid Y', hint: 'Moves the whole grid up or down, from the middle of the part. Or drag the frame round the supports on the drawing.' },
+  supportRot: { label: 'Grid angle', hint: 'Turns the whole grid about its position, in degrees counter-clockwise. Or drag the round handle above the frame on the drawing.' }, // TASK 1125
   supportBy: { label: 'Cut off', hint: 'How the supports go once the carving is done. Tap a support on the drawing to change just that one.', items: ['supportAllHand', 'supportAllShaper'] },
   supportAllHand: { label: 'All by hand', hint: 'Every support stays standing; cut them off by hand afterwards.' },
   supportAllShaper: { label: 'All with the Shaper', hint: 'This Roughing cuts every support itself, in its last passes, after everything else. The part’s Contour then finishes those spots like the rest.' },
   supportByHand: { label: 'By hand', hint: 'This support stays standing; cut it off by hand afterwards.' },
   supportByShaper: { label: 'With the Shaper', hint: 'This Roughing cuts this support in its last passes.' },
   supportRemove: { label: 'Remove', hint: 'No support here (Delete key does the same).' },
-  supportEdited: { label: 'Edited supports', hint: 'How many supports you moved, resized or removed on the drawing.', items: ['supportsReset'] },
-  supportsReset: { label: 'Reset supports', hint: 'Puts every support back on the grid at the grid’s size: moved, resized and removed ones too. How each is cut off is kept.' },
+  supportEdited: { label: 'Edited supports', hint: 'How many supports you moved, turned, resized or removed on the drawing.', items: ['supportsReset'] }, // TASK 1125: + turned
+  supportsReset: { label: 'Reset supports', hint: 'Puts every support back on the grid at the grid’s size and angle: moved, turned, resized and removed ones too. How each is cut off is kept.' },
   supportFile: { label: 'Supports in their own file', hint: 'Writes this Roughing’s passes that cut the supports (With the Shaper) as a file of their own, to cut when you are ready. Off: they are the last passes of its file.', items: ['supportFile:off', 'supportFile:on'] },
-  supportHandle: { label: 'Grid', hint: 'Drag to move the whole grid.' },
+  supportBox: { label: 'Supports', hint: 'Drag the frame to move every support; drag the round handle above it to turn them all.' }, // TASK 1125: the box round the open Roughing's supports (it replaced the grid's handle)
+  supportRotate: { label: 'Turn', hint: 'Drag to turn this rib about its centre.' }, // TASK 1125: a selected rib's rotate handle
   skinThickness: { label: 'Skin thickness', hint: 'How thick the layer left at the bottom is.' }, // the holdThickness row with Onion skin
   cutOffset: { label: 'Offset', hint: ({ contour } = {}) => (contour ? 'Moves every wall pass this far from the wall: a positive offset leaves that much wood on every wall for a later pass, a negative one cuts further in. The arrows button switches the side. On line ignores it.' : 'Moves the cut this far from the line, toward its waste side: a part comes out bigger, a hole or pocket smaller. The arrows button switches the side. On line cuts ignore it.') }, // TASK 1075: on a Contour
   toolBit: { label: 'Tool', hint: 'A bit from My bits. The operation keeps its own copy of the bit: a bit changed in My bits later shows Changed in My bits here, and Update takes its new settings; a deleted bit changes nothing.' }, // TASK 842; TASK 1085: the copy's Changed / Update; TASK 1111: the row is "Tool", My bits only (no Custom)

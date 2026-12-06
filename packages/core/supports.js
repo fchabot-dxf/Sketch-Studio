@@ -12,16 +12,25 @@
 //   supportDir      Lines only: 'x' (ribs along X) | 'y' (ribs along Y) | 'both' (a crossed grid; where two ribs cross they are one piece of material)
 //   supportX / supportY   the GRID POSITION (base mm): the grid's origin from the CENTRE of the part's outline (its silhouette's bounding box), so the grid follows the
 //                   part; a column (a crossing of ribs) stands at it by default
+//   supportRot      TASK 1125: the GRID ANGLE (degrees, counter-clockwise on the screen, as the Design tab's typed angle; 0 = not turned): the whole grid turned about the
+//                   GRID POSITION (the point above: the part's centre + supportX / supportY). That point is the pivot because it is the one point of the grid that never
+//                   depends on which supports exist (the bounding box of the supports made changes as the grid turns: they are clipped to the work area), so turning the
+//                   grid twice by 15 deg = once by 30, and moving the grid moves its pivot with it (a rigid move). The canvas draws the supports' box centred on it.
 //   supportBy       'hand' | 'shaper': how every support goes unless its own edit says (the card's "All by hand" / "All with the Shaper" set it and clear the edits' own)
 //   supportFile     true = the Roughing's Shaper-cut support passes written as their OWN file (the export's Split into files machinery, apps/shaper split-files.js)
 // and on the membership (the part in that Roughing: the operations store's geometry ref, as a hold's dragged tabs), `supportEdits` = the PER-SUPPORT EDITS keyed by the
 // support's GRID ID: a column 'c:<i>,<j>' (i across, j down, counted from the grid position), a rib along X 'x:<j>', along Y 'y:<i>':
-//   { dx, dy (base mm: moved from its grid place; a rib takes only its own cross direction), size (its own diameter / width), removed: true, by: 'hand' | 'shaper' }.
+//   { dx, dy (base mm: moved from its grid place), size (its own diameter / width), removed: true, by: 'hand' | 'shaper', rot (TASK 1125: a rib's own angle, degrees
+//   counter-clockwise about its own centre; 0 = along its grid direction) }. TASK 1125: an edit is RELATIVE TO ITS GRID PLACE in the grid's own frame (dx along the grid's X,
+//   dy along its Y, rot added to the grid's angle), so a turned grid turns every edited support with it. A rib takes dx AND dy: its CENTRE (the pivot of its own turn) is
+//   where it crosses the grid's centre line (an X rib: at the grid position's x; a Y rib: its y), moved by its edit. A rib still SPANS THE WHOLE WORK AREA at its angle
+//   (an endless strip through its centre, clipped to W): moved along itself it slides on its own line (its material the same; its centre, so its handles and the pivot of
+//   its turn, go with it). A column is round: an edit's rot means nothing for it (not read).
 // THE RULE OF A CHANGED GRID: an edit stays with its grid id, so a changed spacing or a moved grid carries every edited support with its grid place (its offset kept);
 // an edit whose support ends up wholly outside the work area is not made (supportLayout's `unused`: the card says how many), and stays stored: a grid set back brings it back.
 //
 // WHICH SUPPORTS EXIST: the grid covers the Roughing's WORK AREA W (its boundary grown, #core stepped-cut roughingWorkArea: by default the silhouette grown by the bit
-// margin). A column whose circle lies wholly outside W is not made; a rib runs across the whole of W, clipped to it (a rib that does not reach W is not made). Supports may
+// margin). A column whose circle lies wholly outside W is not made; a rib runs across the whole of W (at its angle), clipped to it (a rib that does not reach W is not made). Supports may
 // stand on the part's own detail (owner: allowed; the user moves or removes them).
 import { regionsFromRings, intersectRegions, unionRegions, diffRegions, regionsArea } from './plot/clip.js';
 
@@ -60,7 +69,30 @@ export const supportShapeOf = (rec) => (rec && (rec.supports === 'columns' || re
 const pos = (v, d) => (Number(v) > 0 ? Number(v) : d);
 const num = (v) => (Number.isFinite(Number(v)) && v !== null && v !== '' ? Number(v) : 0);
 const byOf = (v) => (v === 'shaper' || v === 'hand' ? v : null);
-/** A record's support SPEC, or null (Off): { shape, size, sx, sy, dir, x, y, by, file, edits }. A number not set reads its declared default (mm family: the app writes the
+const r6 = (v) => Math.round(v * 1e6) / 1e6;
+/** TASK 1125: an angle (degrees) as the GRID keeps it: (-180, 180]. */
+export const gridAngle = (deg) => { const a = r6(num(deg) - 360 * Math.round(num(deg) / 360)); return a === -180 ? 180 : a || 0; };
+/** TASK 1125: an angle (degrees) as a RIB keeps it: (-90, 90] (a strip turned by 180 deg is the same strip). */
+export const ribAngle = (deg) => { const a = r6(num(deg) - 180 * Math.round(num(deg) / 180)); return a === -90 ? 90 : a || 0; };
+// cos / sin of an angle in degrees, EXACT at the quarter turns (a grid turned by 90 deg puts its supports exactly where another grid's are)
+const cosSin = (deg) => {
+  const q = deg / 90;
+  if (Number.isInteger(q)) return [[1, 0], [0, 1], [-1, 0], [0, -1]][((q % 4) + 4) % 4];
+  const t = (deg * Math.PI) / 180;
+  return [Math.cos(t), Math.sin(t)];
+};
+/** TASK 1125: point p turned by `deg` (counter-clockwise on the screen: the world is y down) about point o. deg 0: p itself. */
+export function turnAbout(o, deg, p) {
+  if (!deg) return p;
+  const [c, s] = cosSin(deg), dx = p.x - o.x, dy = p.y - o.y;
+  return { x: o.x + c * dx + s * dy, y: o.y - s * dx + c * dy };
+}
+/** TASK 1125: the unit direction of a rib of grid axis 'x' (along X) | 'y' (along Y) turned by `deg` (its angle on the work). */
+export function ribDirection(axis, deg) {
+  const [c, s] = cosSin(deg);
+  return axis === 'x' ? { x: c, y: s ? -s : 0 } : { x: s, y: c };
+}
+/** A record's support SPEC, or null (Off): { shape, size, sx, sy, dir, x, y, rot, by, file, edits }. A number not set reads its declared default (mm family: the app writes the
  *  document unit's defaults when Supports is turned on). */
 export function supportsOf(rec) {
   const shape = supportShapeOf(rec);
@@ -72,13 +104,13 @@ export function supportsOf(rec) {
     sx: pos(rec.supportSpacingX, sp), sy: pos(rec.supportSpacingY, sp),
     dir: SUPPORTS.dirs.some((d) => d.id === rec.supportDir) ? rec.supportDir : SUPPORTS.defaultDir,
     x: num(rec.supportX), y: num(rec.supportY),
+    rot: gridAngle(rec.supportRot), // TASK 1125: the grid's angle
     by: byOf(rec.supportBy) || SUPPORTS.defaultBy,
     file: rec.supportFile === true,
     edits: rec.supportEdits && typeof rec.supportEdits === 'object' ? rec.supportEdits : {},
   };
 }
 
-const r6 = (v) => Math.round(v * 1e6) / 1e6;
 const boxOfRegions = (regions) => {
   const b = [Infinity, Infinity, -Infinity, -Infinity];
   for (const g of regions) for (const q of g.outer) { if (q[0] < b[0]) b[0] = q[0]; if (q[1] < b[1]) b[1] = q[1]; if (q[0] > b[2]) b[2] = q[0]; if (q[1] > b[3]) b[3] = q[1]; }
@@ -108,17 +140,38 @@ const parseId = (id) => {
 /** A support's grid id: a column 'c:<i>,<j>'; a rib along X 'x:<j>', along Y 'y:<i>'. */
 export const supportId = (s) => (s.kind === 'column' ? `c:${s.i},${s.j}` : `${s.axis}:${s.n}`);
 
+/** TASK 1125: THE material of a rib (the one place a rib's strip is made: the layout and the canvas's live preview of a dragged rib): the strip of width `size` through
+ *  its centre `P` along its grid axis turned by `deg` (its angle on the work), endless, clipped to the work area W (regions). A rib square to the axes (along X or Y on
+ *  the work) is the band across W's box (TASK 1122's, exactly). */
+export function ribRegions(axis, P, deg, size, W) {
+  const [x0, y0, x1, y1] = boxOfRegions(W), h = size / 2, u = ribDirection(axis, deg);
+  let ring;
+  if (u.y === 0) ring = rectRing(x0 - 1, P.y - h, x1 + 1, P.y + h);
+  else if (u.x === 0) ring = rectRing(P.x - h, y0 - 1, P.x + h, y1 + 1);
+  else {
+    const L = 2 + 2 * Math.max(...[[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(([x, y]) => Math.hypot(x - P.x, y - P.y))); // reaches past W wherever its centre is
+    const n = { x: -u.y, y: u.x }, at = (a, b) => [P.x + u.x * a + n.x * b, P.y + u.y * a + n.y * b];
+    ring = [at(-L / 2, -h), at(L / 2, -h), at(L / 2, h), at(-L / 2, h), at(-L / 2, -h)];
+  }
+  return intersectRegions(regionsFromRings([ring], 'nonzero'), W);
+}
+/** TASK 1125: a layout item's CENTRE (world mm): a column's centre; a rib's (the pivot of its own turn: its cx / cy, a null one = the grid position's). */
+export const supportCentre = (layout, s) => ({ x: s.cx ?? layout.origin.x, y: s.cy ?? layout.origin.y });
+
 /**
  * supportLayout(spec, anchor, W) -> { items, removed, unused, origin } — the supports of a spec (supportsOf) on a part whose grid anchor is `anchor` (supportAnchor) over the
- * work area W (regions). items = the supports MADE, in grid order: [{ id, kind: 'column' | 'rib', axis (a rib: 'x' along X | 'y' along Y), by, size, cx, cy (a column's
- * centre; a rib: its centre line, cy for 'x', cx for 'y'), regions (its material: a column's whole circle; a rib clipped to W), edited ({ moved, sized, by } of its own
- * edit) }]. removed = the ids of the supports removed by an edit (still in the grid's reach); unused = the ids of edits whose support is not made (wholly outside W).
+ * work area W (regions). items = the supports MADE, in grid order: [{ id, kind: 'column' | 'rib', axis (a rib: its grid family, 'x' along the grid's X | 'y' along its
+ * Y), by, size, cx, cy (a column's centre; a rib's centre: TASK 1122's centre line, cy for 'x', cx for 'y', and the coordinate along it null while it is the grid position's:
+ * supportCentre), rot (TASK 1125: a turned rib's angle on the work, degrees (-90, 90]: the grid's + its own; absent = 0), regions (its material: a column's whole circle; a
+ * rib clipped to W), edited ({ moved (moved or turned), sized, by } of its own edit) }]. removed = the ids of the supports removed by an edit (still in the grid's reach); unused = the ids of edits whose support is not made (wholly outside W).
  */
 export function supportLayout(spec, anchor, W) {
   const empty = { items: [], removed: [], unused: [], origin: null };
   if (!spec || !Array.isArray(W) || !W.length) return empty;
-  const [x0, y0, x1, y1] = boxOfRegions(W);
   const O = { x: anchor.x + spec.x, y: anchor.y + spec.y };
+  const g = spec.rot || 0; // TASK 1125: the grid's angle: the grid's places are made square (TASK 1122's), then turned about O
+  // the work area's box in the grid's own (square) frame: W's box turned back about O (the grid ids that can reach W)
+  const [x0, y0, x1, y1] = g ? boxOfRegions([{ outer: (() => { const b = boxOfRegions(W); return [[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]]].map(([x, y]) => { const q = turnAbout(O, -g, { x, y }); return [q.x, q.y]; }); })() }]) : boxOfRegions(W);
   const half = spec.size / 2;
   const range = (lo, hi, o, s) => { const out = []; for (let n = Math.ceil((lo - o) / s - 1e-9); n <= Math.floor((hi - o) / s + 1e-9); n++) out.push(n); return out; };
   const ids = [];
@@ -140,19 +193,23 @@ export function supportLayout(spec, anchor, W) {
     const p = parseId(id), e = spec.edits[id] || {};
     const size = Number(e.size) > 0 ? Number(e.size) : spec.size;
     const by = byOf(e.by) || spec.by;
-    const edited = { moved: Boolean(num(e.dx) || num(e.dy)), sized: Number(e.size) > 0, by: byOf(e.by) != null };
+    const own = p.kind === 'rib' ? ribAngle(e.rot) : 0; // TASK 1125: a rib's own angle (a column is round: none)
+    const edited = { moved: Boolean(num(e.dx) || num(e.dy) || own), sized: Number(e.size) > 0, by: byOf(e.by) != null }; // TASK 1125: moved = moved or turned (its place on the work)
     let item;
     if (p.kind === 'column') {
-      const cx = O.x + p.i * spec.sx + num(e.dx), cy = O.y + p.j * spec.sy + num(e.dy);
+      const { x: cx, y: cy } = turnAbout(O, g, { x: O.x + p.i * spec.sx + num(e.dx), y: O.y + p.j * spec.sy + num(e.dy) });
       const circle = regionsFromRings([columnRing(cx, cy, size)], 'nonzero');
       if (regionsArea(intersectRegions(circle, W)) <= SUPPORTS.sliverMm2) { if (spec.edits[id]) unused.push(id); continue; }
       item = { id, kind: 'column', by, size, cx: r6(cx), cy: r6(cy), regions: circle, edited };
     } else {
-      const c = p.axis === 'x' ? O.y + p.n * spec.sy + num(e.dy) : O.x + p.n * spec.sx + num(e.dx);
-      const rect = p.axis === 'x' ? rectRing(x0 - 1, c - size / 2, x1 + 1, c + size / 2) : rectRing(c - size / 2, y0 - 1, c + size / 2, y1 + 1);
-      const regions = intersectRegions(regionsFromRings([rect], 'nonzero'), W);
+      // TASK 1125: its centre (where it crosses the grid's centre line, moved by its edit: dx AND dy), turned with the grid; its angle on the work = the grid's + its own
+      const P = turnAbout(O, g, p.axis === 'x' ? { x: O.x + num(e.dx), y: O.y + p.n * spec.sy + num(e.dy) } : { x: O.x + p.n * spec.sx + num(e.dx), y: O.y + num(e.dy) });
+      const deg = ribAngle(g + own);
+      const regions = ribRegions(p.axis, P, deg, size, W);
       if (regionsArea(regions) <= SUPPORTS.sliverMm2) { if (spec.edits[id]) unused.push(id); continue; }
-      item = { id, kind: 'rib', axis: p.axis, by, size, cx: p.axis === 'y' ? r6(c) : null, cy: p.axis === 'x' ? r6(c) : null, regions, edited };
+      // its cx / cy: the centre's; the coordinate ALONG a rib square to the axes is null while it is the grid position's (TASK 1122's items, unchanged)
+      const u = ribDirection(p.axis, deg);
+      item = { id, kind: 'rib', axis: p.axis, by, size, cx: u.y === 0 && P.x === O.x ? null : r6(P.x), cy: u.x === 0 && P.y === O.y ? null : r6(P.y), regions, edited, ...(deg ? { rot: deg } : {}) };
     }
     if (e.removed === true) { removed.push(id); continue; }
     items.push(item);
@@ -170,7 +227,7 @@ export function supportRegions(layout) {
   return { hand, shaper: shaper.filter((g) => regionsArea([g]) > SUPPORTS.sliverMm2) };
 }
 /** A layout's signature (the memo key of the levels its supports join): each support's id, kind, place and size. */
-export const layoutKey = (layout) => JSON.stringify(layout.items.map((s) => [s.id, s.by, s.cx, s.cy, r6(s.size), s.kind === 'rib' ? r6(regionsArea(s.regions)) : 0]));
+export const layoutKey = (layout) => JSON.stringify(layout.items.map((s) => [s.id, s.by, s.cx, s.cy, r6(s.size), s.kind === 'rib' ? r6(regionsArea(s.regions)) : 0, ...(s.rot ? [s.rot] : [])])); // TASK 1125: + a turned rib's angle
 
 // ── the supports JOIN the part's material: added to its FIRST level (a levels list's material at depth d is the union of every level from the top down to d: #core
 // stepped-cut levelStack), so they stand at every depth, from the board's top down. Memoised per levels list and support set (the derivation's caches key on the list) ──

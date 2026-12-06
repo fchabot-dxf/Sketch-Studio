@@ -9,7 +9,7 @@ import { CLEARING_REFUSED, pocketToolDia } from './cut-plan.js'; // TASK 852d: V
 import { STEP_DEPTH, STEP_RESOLUTION, ROUGH_LAYOUT, ROUGH_ORDER, roughOrder, ROUGH_BOUNDARY, CONTOUR_WALLS, CONTOUR_WALL_SIDES, boundaryOf, boundaryCalcOffset, hasLevels } from '#core/stepped-cut.js'; // TASK 810: Roughing's machining boundary; a Contour's walls
 import { SPLIT_FILES, splitModeOf, splitOf } from './split-files.js'; // TASK 888: Split into files
 import { smoothingOf } from '#core/level-smooth.js'; // TASK 809: a Roughing / Contour's Smoothing (its default by operation)
-import { SUPPORTS, supportShapeOf, supportsOf, supportSizeDefault, supportSpacingDefault } from '#core/supports.js'; // TASK 1122: a Roughing's supports
+import { SUPPORTS, supportShapeOf, supportsOf, supportSizeDefault, supportSpacingDefault, gridAngle } from '#core/supports.js'; // TASK 1122: a Roughing's supports; TASK 1125: the grid's angle
 import { HOLD_PART, holdDefaults, tabsHaveThickness } from '#core/hold-part.js'; // TASK 742: the Hold part choice and its defaults; TASK 775: an On line cut's tabs have no thickness
 import SettingsManager, { docUnit, lengthText, angleText, isPrecisionKey } from '#core/settings-manager.js';
 import { bindTabKeys } from './tab-keys.js'; // TASK 1118: the one tab-bar arrow-key handler
@@ -67,6 +67,7 @@ const STEPPERS = {
   supportSpacingY: { step: { mm: 5, in: 1 / 4 }, positive: true },
   supportX:        { step: { mm: 1, in: 1 / 16 } },
   supportY:        { step: { mm: 1, in: 1 / 16 } },
+  supportRot:      { step: { mm: 15, in: 15 } }, // TASK 1125: the grid's angle (degrees, signed; the rotate handle's snap step, #core/transform.js ROTATE_SNAP_DEG)
 };
 // TASK 745: the Raster angle presets (degrees); TASK 853: Auto first
 const ANGLE_PRESETS = [{ label: 'Auto', value: 'auto' }, { label: '0\u00b0', value: 0 }, { label: '45\u00b0', value: 45 }, { label: '90\u00b0', value: 90 }];
@@ -105,7 +106,7 @@ const SCULPTED_PRESETS = SCULPTED_ON.choices.map((c) => ({ hint: choiceId('sculp
 // Passes); a card that would offer ONE tab shows no tab bar (its rows as one panel: the Stock).
 export const CARD_TABS = [
   { id: 'tool', hint: 'tabTool', rows: ['bit'] }, // TASK 842: the bit, picked from the tool table; TASK 1111: its only row (no Custom diameter / shape rows)
-  { id: 'geometry', hint: 'tabGeometry', rows: ['boundary', 'boundaryShape', 'boundaryTool', 'boundaryOffset', 'cutOffset', 'minTerraceWidth', 'walls', 'wallSide', 'holdPart', 'tabCount', 'tabWidth', 'holdThickness', 'supports', 'columnDia', 'ribWidth', 'supportDir', 'supportSpacingX', 'supportSpacingY', 'supportX', 'supportY', 'supportBy', 'supportsReset'] }, // TASK S2: a Contour's Wall side; TASK 1107: Hold part (Off / Tabs / Onion skin) and its rows; TASK 1122: a Roughing's Supports and their rows, beside Hold part
+  { id: 'geometry', hint: 'tabGeometry', rows: ['boundary', 'boundaryShape', 'boundaryTool', 'boundaryOffset', 'cutOffset', 'minTerraceWidth', 'walls', 'wallSide', 'holdPart', 'tabCount', 'tabWidth', 'holdThickness', 'supports', 'columnDia', 'ribWidth', 'supportDir', 'supportSpacingX', 'supportSpacingY', 'supportX', 'supportY', 'supportRot', 'supportBy', 'supportsReset'] }, // TASK S2: a Contour's Wall side; TASK 1107: Hold part (Off / Tabs / Onion skin) and its rows; TASK 1122: a Roughing's Supports and their rows, beside Hold part
   { id: 'heights', hint: 'tabHeights', rows: ['cutDepth', 'sculptedOn', 'topDepth', 'floorAllowance'] }, // TASK S2 (owner turn 2740): 810's Bottom row is gone: the Depth is the one depth; TASK 1107: the Stock's Sculpted parts sit on
   { id: 'passes', hint: 'tabPasses', rows: ['clearing', 'stepover', 'roughLayout', 'roughOrder', 'stepDepth', 'adaptiveSteps', 'stepDeviation', 'finishAllowance', 'loop', 'rasterAngle', 'smoothing', 'splitFiles', 'splitEvery', 'supportFile'] }, // TASK 888: Split into files; TASK 1122: the Shaper-cut supports' own file, under it // TASK S2: the Contour row is gone (Contour is an operation type); TASK 1107: the Pocket's Clearing, Stepover, Loop, Raster angle
 ];
@@ -348,6 +349,10 @@ export function createCutPanel(hostEl, opts = {}) {
         <button type="button" class="cut-field-label" data-hint="supportY"></button>
         <div class="cut-inline cut-box"><input type="text" class="cut-num cut-support-num" data-field="supportY" inputmode="decimal"><span class="cut-unit">mm</span></div>
       </div>
+      <div class="cut-row" data-row="supportRot">
+        <button type="button" class="cut-field-label" data-hint="supportRot"></button>
+        <div class="cut-inline cut-box"><input type="text" class="cut-num cut-support-rot" inputmode="decimal" aria-label="Grid angle"><span class="cut-unit-fixed">\u00b0</span></div>
+      </div>
       <div class="cut-row" data-row="supportBy">
         <button type="button" class="cut-field-label" data-hint="supportBy"></button>
         <div class="cut-presets cut-support-by"></div>
@@ -418,6 +423,9 @@ export function createCutPanel(hostEl, opts = {}) {
   for (const [field, input] of Object.entries(supportInputs)) {
     input.addEventListener('change', () => { const n = parseUnit(input.value, docUnit()); if (n != null && Number.isFinite(n) && (SIGNED_SUPPORT.has(field) || n > 0)) onSetField(field, n); else renderFields(); });
   }
+  // TASK 1125: the grid's angle (degrees, counter-clockwise; kept in (-180, 180]: #core/supports.js gridAngle), typed or stepped by the rotate handle's snap step
+  const supportRotInput = $('.cut-support-rot');
+  supportRotInput.addEventListener('change', () => { const n = Number(supportRotInput.value.trim().replace('\u00b0', '')); if (supportRotInput.value.trim() !== '' && Number.isFinite(n)) onSetField('supportRot', gridAngle(n)); else renderFields(); });
   $('.cut-supports-reset').textContent = hintLabel('supportsReset');
   $('.cut-supports-reset').addEventListener('click', () => onResetSupports());
   // TASK S2 (owner rulings turns 2710-2717): the OPEN operation's card: its header ("Pocket 2 · 3 shapes"; TASK 1105: no Duplicate, no type menu: the title names the type), its Shapes (one row each with an X that takes
@@ -686,6 +694,7 @@ export function createCutPanel(hostEl, opts = {}) {
   stepperFor('topDepth', topInput, 'top', { box: topInput.closest('.cut-box') }); // TASK 810: from the surface (0) while unset
   stepperFor('floorAllowance', floorInput, 'floor allowance', { box: floorInput.closest('.cut-box') });
   for (const [field, input] of Object.entries(supportInputs)) stepperFor(field, input, hintLabel(field).toLowerCase(), { box: input.closest('.cut-box') }); // TASK 1122
+  attachStepper(supportRotInput, STEPPERS.supportRot, { unit: () => 'mm', toDoc: (n) => n, read: () => supportSpec().rot, commit: (n) => onSetField('supportRot', gridAngle(n)) }, { label: hintLabel('supportRot').toLowerCase(), box: supportRotInput.closest('.cut-box') }); // TASK 1125: degrees (no unit)
 
   // TASK 825 (V1): when the note area holds more than its three lines, a fade + a small chevron at its foot say so (a phone's overlay scrollbar shows only while scrolling); the chevron scrolls it
   const syncNoteMore = () => {
@@ -787,7 +796,7 @@ export function createCutPanel(hostEl, opts = {}) {
     place('supportDir', supportRows ? forShape('lines', 'Only ribs have a direction: choose Lines in Supports to set this.') : false);
     place('supportSpacingX', supportRows ? (sShape === 'lines' && sp.dir === 'x' ? 'Ribs along X are spaced by Spacing Y.' : onlyOn) : false);
     place('supportSpacingY', supportRows ? (sShape === 'lines' && sp.dir === 'y' ? 'Ribs along Y are spaced by Spacing X.' : onlyOn) : false);
-    for (const row of ['supportX', 'supportY', 'supportBy', 'supportsReset']) place(row, supportRows ? onlyOn : false);
+    for (const row of ['supportX', 'supportY', 'supportRot', 'supportBy', 'supportsReset']) place(row, supportRows ? onlyOn : false); // TASK 1125: + the grid's angle
     place('supportFile', supportRows ? onlyOn : false);
     renderPresets(supportShapesWrap, supportRows ? SUPPORT_PRESETS : [], 'supports', sShape || 'off');
     renderPresets(supportDirsWrap, supportRows ? SUPPORT_DIR_PRESETS : [], 'supportDir', sp.dir);
@@ -795,6 +804,7 @@ export function createCutPanel(hostEl, opts = {}) {
     renderPresets(supportByWrap, supportRows ? SUPPORT_BY_PRESETS : [], 'supportBy', !edits ? sp.by : edits.shaper && !edits.hand ? 'shaper' : edits.hand && !edits.shaper ? 'hand' : null); // mixed: neither lit
     renderPresets(supportFileWrap, supportRows ? SUPPORT_FILE_PRESETS : [], 'supportFile', sp.file);
     for (const [field, input] of Object.entries(supportInputs)) input.value = fieldText(fieldBase(field));
+    supportRotInput.value = String(Math.round(sp.rot * 100) / 100); // TASK 1125
     $('.cut-supports-edited').textContent = current.supportEdited > 0 ? String(current.supportEdited) : 'none';
     // TASK 745: the Clearing choice of a type that declares it (the plain Pocket), then the rows of a computed pattern (Raster: + its angle)
     const clearing = declares('clearing') ? (CLEARING_CHOICES.some((c) => c.id === current.clearing) ? current.clearing : 'freehand') : null;

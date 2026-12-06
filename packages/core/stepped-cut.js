@@ -1386,7 +1386,7 @@ function deriveLevelsCuts(target, rec, state, loops, loopPolys, ownedLoops) {
   return numberWrittenLevels(hasLevels(rec) ? inBand.filter(bitHasRoom) : inBand);
 }
 // TASK 1122: the support fields of a Roughing (#core/supports.js) and a Contour's `supportsFrom`: inputs of the levels, never of a cut's own record
-const SUPPORT_FIELDS = ['supports', 'columnDia', 'ribWidth', 'supportSpacingX', 'supportSpacingY', 'supportDir', 'supportX', 'supportY', 'supportBy', 'supportFile', 'supportEdits', 'supportsFrom'];
+const SUPPORT_FIELDS = ['supports', 'columnDia', 'ribWidth', 'supportSpacingX', 'supportSpacingY', 'supportDir', 'supportX', 'supportY', 'supportRot', 'supportBy', 'supportFile', 'supportEdits', 'supportsFrom']; // TASK 1125: + the grid's angle
 function deriveLevelsCutsTo(target, rec, depth, state, loops, loopPolys, ownedLoops) {
   const op = rec.levelsOp;
   const label = (rec.slope && rec.slope.label) || null;

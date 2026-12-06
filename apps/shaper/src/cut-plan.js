@@ -261,7 +261,7 @@ export function frameEntry(key, rec) {
 // Roughing still leaves the supports (it follows the Roughing's settings, wherever it is in the list). ──
 // what a support source keeps of the Roughing's record: what its supports' layout reads (#core stepped-cut roughingWorkArea: its boundary, bit and allowance; #core supports.js
 // supportsOf: its support spec and the part's edits), so a Roughing setting that moves no support (its step, its layout ...) leaves the Contour's paths up to date
-const SUPPORT_SOURCE_KEEP = ['boundary', 'boundaryShape', 'boundaryTarget', 'boundaryTool', 'boundaryOffset', 'toolDia', 'finishAllowance', 'supports', 'columnDia', 'ribWidth', 'supportSpacingX', 'supportSpacingY', 'supportDir', 'supportX', 'supportY', 'supportBy', 'supportEdits'];
+const SUPPORT_SOURCE_KEEP = ['boundary', 'boundaryShape', 'boundaryTarget', 'boundaryTool', 'boundaryOffset', 'toolDia', 'finishAllowance', 'supports', 'columnDia', 'ribWidth', 'supportSpacingX', 'supportSpacingY', 'supportDir', 'supportX', 'supportY', 'supportRot', 'supportBy', 'supportEdits']; // TASK 1125: + the grid's angle
 function supportSourcesOf(partKey) {
   const out = [];
   for (const { op, ref } of membersOf(partKey)) {

@@ -115,7 +115,7 @@ const SETTING_FIELDS = {
   },
   supports: (rec, eff) => { // TASK 1122: a Roughing's supports (a part with levels; Off adds nothing): the spec (#core/supports.js supportsOf), its own file included
     const sp = eff.levelsOp === 'roughing' && hasLevels(eff) ? supportsOf(rec) : null;
-    return sp ? { shape: sp.shape, size: round6(sp.size), x: round6(sp.sx), y: round6(sp.sy), ...(sp.shape === 'lines' ? { dir: sp.dir } : {}), at: [round6(sp.x), round6(sp.y)], by: sp.by, ...(sp.file ? { file: true } : {}) } : undefined;
+    return sp ? { shape: sp.shape, size: round6(sp.size), x: round6(sp.sx), y: round6(sp.sy), ...(sp.shape === 'lines' ? { dir: sp.dir } : {}), at: [round6(sp.x), round6(sp.y)], ...(sp.rot ? { rot: round6(sp.rot) } : {}), by: sp.by, ...(sp.file ? { file: true } : {}) } : undefined;
   },
   hold: (rec, eff) => { // TASK 742: a held cut's mode and its values (Off adds nothing)
     const m = holdMode(eff);

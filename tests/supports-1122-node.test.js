@@ -225,7 +225,7 @@ let saved = null;
     // contour on the part
     const contour = addOnRelief(app, 'contour');
     const roughEls = (svg) => elems(svg).filter((e) => /cutType="pocket"/.test(e));
-    const contourCount = (svg) => elems(svg).filter((e) => /cutType="(outside|inside)"/.test(e)).length;
+    const contourCount = (svg) => elems(svg).filter((e) => /cutType="(outside|inside|online)"/.test(e)).length; // TASK 1138: a relief Contour writes On line (bit-centre) passes
     const handFile = exportOf();
     // the centre column with the Shaper: set its edit through the store writer the canvas uses
     app.prepare.edit(rough.id);
@@ -237,9 +237,9 @@ let saved = null;
     // (the same regions, made by another boolean: a hand column is joined to the material, a Shaper-cut one taken out of the removal; equal within the 1e-3 mm grid, so
     // the same passes at the same depths in the same order, their smoothed curves a few microns apart)
     eq(roughD(shaperFile).slice(0, roughEls(handFile).length), roughD(handFile), '3 Shaper: its other passes as with them by hand (the same depths, the same order), FIRST; the support passes after them');
-    ok(elems(shaperFile).filter((e) => /cutType="(outside|inside)"/.test(e)).join() !== elems(handFile).filter((e) => /cutType="(outside|inside)"/.test(e)).join(), `3 Shaper: the Contour no longer goes round them (${contourCount(handFile)} -> ${contourCount(shaperFile)} passes)`);
+    ok(elems(shaperFile).filter((e) => /cutType="(outside|inside|online)"/.test(e)).join() !== elems(handFile).filter((e) => /cutType="(outside|inside|online)"/.test(e)).join(), `3 Shaper: the Contour no longer goes round them (${contourCount(handFile)} -> ${contourCount(shaperFile)} passes)`);
     // the Contour with every support by the Shaper = the Contour of the part with no supports
-    const ctrOf = (svg) => elems(svg).filter((e) => /cutType="(outside|inside)"/.test(e)).join('\n');
+    const ctrOf = (svg) => elems(svg).filter((e) => /cutType="(outside|inside|online)"/.test(e)).join('\n');
     app.prepare.edit(rough.id); app.press(q('.cut-tab[data-tab="geometry"]')); app.press(q('.cut-row[data-row="supports"] .cut-preset[data-value="off"]')); app.prepare.ok();
     const noSupFile = exportOf();
     eq(ctrOf(shaperFile), ctrOf(noSupFile), '3 Shaper: the Contour carves every Shaper-cut spot like the rest (its passes = the part\'s with no supports)');

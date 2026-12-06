@@ -16,7 +16,7 @@ import fs from 'node:fs';
 import zlib from 'node:zlib';
 import './node-app.js';
 import { loadCase, md5, canonical } from './opfirst-measure.js';
-import { TABS_PLACED_822, LEAD_IN_REMOVED_836, ROUGHING_FIXES_1083 } from './opfirst-corpus.js'; // the cases whose files changed on purpose since the baseline (tasks 822, 836, 1083)
+import { TABS_PLACED_822, LEAD_IN_REMOVED_836, ROUGHING_FIXES_1083, DRAWN_CENTRES_1124 } from './opfirst-corpus.js'; // the cases whose files changed on purpose since the baseline (tasks 822, 836, 1083; 1124: the Paths only)
 import { nodeWorkerPort } from './node-paths-worker.js';
 import { pageBefore879 } from './page-879.js'; // TASK 879: the baseline's page held every joint (the file is compared with its page as then)
 import { applyShaperDoc } from '../../apps/shaper/src/shaper-doc.js';
@@ -87,7 +87,8 @@ export async function runPathsCorpus(part, parts, slice = 0, slices = 1) {
       eq(md5(pageBefore879(bg.svg, state)), base.a, `${c.name}: the file made in the worker = the baseline frozen before S1 (a)`);
       const pb = await exportFileInBackground(state, { preview: true });
       eq(md5(pageBefore879(noOpIds(pb.svg), state)), base.b, `${c.name}: the preview copy made in the worker = the baseline (b)`);
-      eq(md5(pb.bitPaths), base.c, `${c.name}: the Paths view's travel made in the worker = the baseline (c)`);
+      if (DRAWN_CENTRES_1124.has(c.name)) eq(canonical(pb.bitPaths), canonical(bitCentrePaths(state, exportFileOf(state, { preview: true }).written)), `${c.name}: (TASK 1124: its relief contour's drawn centre path changed on purpose) the Paths view's travel made in the worker = the main thread's`);
+      else eq(md5(pb.bitPaths), base.c, `${c.name}: the Paths view's travel made in the worker = the baseline (c)`);
       if (direct && files < DIRECT_FILES) { // and, for the first cases of the part, against the main thread's own files directly
         eq(bg.svg, exportFileOf(state).svg, `${c.name}: the file made in the worker = the main thread's`);
         const pm = exportFileOf(state, { preview: true });

@@ -18,7 +18,11 @@
 // The node grid is the mesh's own frame (x right, y UP); the app's world is x right, y DOWN (y negated: stl-import.js lands the part at x 0..w, y -h..0).
 import { orientMesh } from '#core/stl-slice.js';
 import { meshHeightGrid } from '#core/height-map.js';
-import { regionsFromRings, offsetRegions, offsetPolygonRound, sweepPaths, unionRegions } from '#core/plot/clip.js';
+import { regionsFromRings, offsetRegions, offsetPolygonRound, sweepPaths, unionRegions, ClipperLib, CLIP_SCALE } from '#core/plot/clip.js';
+// TASK 1124: a contour line's CENTRE path, as the Origin offsets it: the line cleaned first (Clipper's CleanPolygon: a vertex within Clipper's grid of the line through its
+// neighbours goes), else Clipper's offset of a concave vertex in line with its neighbours keeps a needle back to the vertex (a whole bit radius into the material: on the
+// 0.05 mm levels of TASK 1124 such vertices are common; the Origin's own offset has no needle). (#core/stepped-cut.js drawnCentres: the same for the drawn path)
+const lineCentres = (poly, amount, tolMm) => offsetPolygonRound(ClipperLib.Clipper.CleanPolygon(poly.map((p) => ({ X: Math.round(p.x * CLIP_SCALE), Y: Math.round(p.y * CLIP_SCALE) }))).map((v) => [v.X / CLIP_SCALE, v.Y / CLIP_SCALE]), amount, tolMm);
 import { cutterProfile, isShapedCutter } from '#core/cutter-profile.js';
 import * as M from './stl-mesh.js';
 
@@ -164,7 +168,7 @@ export function fileCarveLevels(cuts, tolMm = 0.01) {
       regs = offsetRegions(offsetRegions(reg, -(r + m + off), tolMm), r, tolMm);
     } else if (c.polygon) {
       const t = c.rec.cutType;
-      const centres = t === 'online' ? [c.polygon.map((p) => [p.x, p.y])] : offsetPolygonRound(c.polygon.map((p) => [p.x, p.y]), (t === 'exterior' ? 1 : -1) * (r + off), tolMm);
+      const centres = t === 'online' ? [c.polygon.map((p) => [p.x, p.y])] : lineCentres(c.polygon, (t === 'exterior' ? 1 : -1) * (r + off), tolMm);
       regs = sweepPaths(centres.map((pts) => ({ points: pts, closed: true })), r, tolMm);
     } else continue;
     byDepth.set(d, [...(byDepth.get(d) || []), ...regs]);
@@ -185,7 +189,7 @@ export function fileCarveRaster(grid, cuts, tolMm = 0.01) {
     const rec = c.rec, d = Number(c.terrace ? c.terrace.depth : rec.cutDepth), r = (Number(rec.toolDia) || 0) / 2, o = Number(rec.cutOffset) || 0, t = rec.cutType;
     const prof = cutterProfile(rec.cutterShape, rec.toolDia, rec.cutterAngle, d, rec);
     if (!(d > 0) || !(r > 0) || !prof) continue;
-    const centres = t === 'online' ? [c.polygon.map((p) => [p.x, p.y])] : offsetPolygonRound(c.polygon.map((p) => [p.x, p.y]), (t === 'exterior' ? 1 : -1) * (r + o), tolMm);
+    const centres = t === 'online' ? [c.polygon.map((p) => [p.x, p.y])] : lineCentres(c.polygon, (t === 'exterior' ? 1 : -1) * (r + o), tolMm);
     const X = prof.xMax;
     for (const ring of centres) for (let s = 0; s + 1 < ring.length; s++) {
       const ax = ring[s][0], ay = -ring[s][1], bx = ring[s + 1][0], by = -ring[s + 1][1]; // world -> mesh frame

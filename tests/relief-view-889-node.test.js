@@ -52,6 +52,7 @@ try {
   app.prepare.ok();
   app.prepare.view().setSelection([{ kind: key.slice(0, key.indexOf(':')), id: key.slice(key.indexOf(':') + 1) }]);
   app.prepare.addOperation('contour'); pickOpen(app); // TASK 1111: its bit
+  app.prepare.view().setOpField('adaptiveHeights', false); // TASK 1124: a new Contour starts with Adaptive heights on; this test reads the passes along the walls at its Step depth (889's streak)
   app.prepare.preview();
   eq(app.prepare.previewState(), 'fresh', '1: the Contour\'s Preview is drawn');
   const note = [...doc.querySelectorAll('#prepare-panel .cut-note div')].map((d) => d.textContent).join(' ');

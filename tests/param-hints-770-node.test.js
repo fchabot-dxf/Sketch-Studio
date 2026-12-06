@@ -69,6 +69,7 @@ const STATES = [
   { cutType: 'roughing' }, { cutType: 'contour', stepDepth: 0.25, cutterShape: 'ballnose' }, // TASK 792: a drawn region's Roughing, a part's Contour card
   { cutType: 'roughing', levels: [{ z: 1, loops: [[0, 0, 10, 0, 10, 10]] }] }, { cutType: 'roughing', levels: [{ z: 1, loops: [[0, 0, 10, 0, 10, 10]] }], roughLayout: 'nested' }, // TASK 792: a part with levels: its Layout row
   { cutType: 'contour', stepDepth: 0.25, cutterShape: 'ballnose', levels: [{ z: 1, loops: [[0, 0, 10, 0, 10, 10]] }] }, // TASK 809: a Contour of a part with levels: its Smoothing row
+  { cutType: 'contour', stepDepth: 0.25, cutterShape: 'ballnose', levels: [{ z: 1, loops: [[0, 0, 10, 0, 10, 10]] }], adaptiveHeights: true, leftover: 0.1 }, // TASK 1124: Adaptive heights on: its Leftover row (the Step depth greyed)
   // TASK 810: Roughing's boundary rows: the Stock greyed (no Stock) / offered, Shape with its Pick (and Cancel pick while picking), a typed offset
   { cutType: 'roughing', levels: [{ z: 1, loops: [[0, 0, 10, 0, 10, 10]] }], boundaryCtx: { hasStock: true } },
   { cutType: 'roughing', levels: [{ z: 1, loops: [[0, 0, 10, 0, 10, 10]] }], boundary: 'shape', boundaryTool: 'inside', boundaryOffset: -2 },

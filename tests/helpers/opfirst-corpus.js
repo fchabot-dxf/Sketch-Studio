@@ -98,6 +98,29 @@ export const ROUGHING_FIXES_1083 = new Set([
   'matrix__relief-drafted-contourSettings', 'matrix__relief-drafted-heights', 'matrix__relief-drafted-minw', 'roughing-contour-792-node__0022__fac21c90',
   'stl-orient-808-node__0001__b81e3abc', 'stl-orient-808-node__0003__7e69461c', 'stl-orient-808-node__0004__de0d9334',
 ]);
+// TASK 1124 (1123 E: the 3D Review's hairline overcuts at steep walls): a relief Contour's DRAWN centre path (its cuts' `centers`: the Paths view, the 3D items) is
+// ONE-SIDED now (#core/stepped-cut.js drawnCentres: never nearer the material than the Origin's own path, at most 0.11 mm farther). REBASED BY NAME: the cases with a
+// Contour on a part with levels (exactly those whose Paths (c) and 3D items (dContent) change; scanned over every case with levels, .evidence/1124 scan-corpus.mjs);
+// their download (a), preview (b), Operations row (eNoId) and selection list (f) are unchanged (a saved Contour is cut as before: Adaptive heights off), and the case is
+// checked for what the fix guarantees: every drawn centre point of its relief contour passes at least the bit radius + its Offset off its line.
+export const DRAWN_CENTRES_1124 = new Set([
+  'boundary-810-node__0012__5bd364e1', 'boundary-810-node__0022__53f59756', 'boundary-810-node__0024__bda54166', 'boundary-810-node__0036__2d785079',
+  'boundary-810-node__0051__18b249f0', 'level-smooth-809-node__0004__5a35fb90', 'level-smooth-809-node__0005__c530c2ba', 'matrix__relief-block-contourSettings',
+  'matrix__relief-block-contourWallsAll', 'matrix__relief-dome-contourWallsAll', 'matrix__relief-drafted-contour', 'matrix__relief-drafted-contourWallsAll',
+  'roughing-contour-792-node__0018__407d7c3c', 'roughing-contour-792-node__0024__2f33b011',
+]);
+const segD = (p, a, b) => { const vx = b.x - a.x, vy = b.y - a.y, L = vx * vx + vy * vy, t = L ? Math.max(0, Math.min(1, ((p.x - a.x) * vx + (p.y - a.y) * vy) / L)) : 0; return Math.hypot(p.x - a.x - t * vx, p.y - a.y - t * vy); };
+/** TASK 1124: the closest a relief contour's drawn centre point comes to its line, less the bit radius + its Offset (>= 0: never nearer than the Origin's path). */
+export function drawnCentreMargin(state) {
+  let worst = Infinity;
+  for (const w of exportFileOf(state, { preview: true }).written) {
+    const cut = w.cut;
+    if (!cut || !cut.terrace || cut.kind !== 'loop' || !Array.isArray(cut.centers) || !cut.polygon) continue;
+    const keep = (Number(cut.rec.toolDia) || 0) / 2 + (Number(cut.rec.cutOffset) || 0), P = cut.polygon;
+    for (const ctr of cut.centers) for (const q of ctr.points) { let d = Infinity; for (let i = 0, j = P.length - 1; i < P.length; j = i++) d = Math.min(d, segD(q, P[j], P[i])); worst = Math.min(worst, d - keep); }
+  }
+  return worst;
+}
 const onlineLeadIn = (sidecar) => (sidecar.cutPlan || []).filter((e) => Array.isArray(e) && e[1] && e[1].cutType === 'online' && e[1].leadIn === true);
 const ASSERTED = ['a', 'b', 'c', 'dContent', 'eNoId', 'f'];
 
@@ -144,10 +167,12 @@ export async function runCorpus(part, parts) {
       if (TABS_PLACED_822.has(c.name) && k !== 'f') { ok(now[k] !== base[k] && planReliefItems(state).some((i) => i.footprints.some((fp) => fp.hold && fp.hold.role === 'pass' && fp.hold.narrow === true && fp.hold.count === 21)), `${c.name}.${k}: its refused tabs are placed now: 21 tabs kept off the stretches too narrow for a gap strip (TASK 822)`); continue; }
       if (k === 'eNoId' && CUT_NOTHING_ROWS.has(c.name)) { ok(now[k] !== base[k] && describeOperations(state, planEntries()).some((o) => /: nothing to cut$/.test(o.regions)), `${c.name}: its Roughing that cuts nothing is listed (TASK S2)`); continue; }
       if (ROUGHING_FIXES_1083.has(c.name) && k !== 'f') continue; // TASK 1083: checked below
+      if (DRAWN_CENTRES_1124.has(c.name) && (k === 'c' || k === 'dContent')) { ok(now[k] !== base[k], `${c.name}.${k}: its relief Contour's drawn centre path changed on purpose (TASK 1124)`); continue; }
       if (k === 'dContent' && now[k] !== base[k] && vbitShapesBefore1084(state) === base[k]) { report.vbitShape1084 = (report.vbitShape1084 || 0) + 1; checks++; continue; } // task 1084 (header)
       if (now[k] !== base[k]) differ.push(`${c.name}.${k}`);
       checks++;
     }
+    if (DRAWN_CENTRES_1124.has(c.name)) { const m1124 = drawnCentreMargin(state); ok(Number.isFinite(m1124) && m1124 >= -1e-6, `${c.name}: every drawn centre point of its relief contour at least r + its Offset off its line (TASK 1124: ${m1124.toFixed(4)} mm beyond)`); }
     if (ROUGHING_FIXES_1083.has(c.name)) { // TASK 1083: why it changes, and what it is now
       ok(['a', 'b', 'c', 'dContent', 'eNoId'].some((k) => now[k] !== base[k]), `${c.name}: changed on purpose (TASK 1083)`);
       const p = exportFileOf(state, { preview: true }), levelCuts = p.written.filter((w) => w.cut && w.cut.terrace && w.cut.room !== undefined).map((w) => w.cut);

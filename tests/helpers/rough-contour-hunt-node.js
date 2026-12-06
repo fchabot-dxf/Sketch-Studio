@@ -11,7 +11,7 @@ import { V2_PLAN, addContourV2 } from './plan-v2.js';
 import { PARTS, designRaster, carveRaster, gouge, idealRoughing, missedArea, leftover, fileCarveLevels, fileCarveRaster, reliefRaster } from './rough-contour-hunt.js';
 import { waveRelief } from '../fixtures/wave-relief.js';
 import { reliefTerrain } from '../fixtures/relief-terrain-889.js';
-import { deriveCuts, LEVELS, sameOutline } from '#core/stepped-cut.js';
+import { deriveCuts, LEVELS, sameOutline, bitHasRoom, adaptiveHeights, contourLeftover } from '#core/stepped-cut.js';
 import { findLoops } from '#core/loop-finder.js';
 import { buildRelief, createReliefCache } from '#core/relief-model.js';
 import { intersectRegions, regionsArea, regionsFromRings, unionRegions, offsetPolygonRound } from '#core/plot/clip.js';
@@ -85,7 +85,7 @@ export async function runHunt({ title, parts, extras = false }) {
   const levelOf = (c) => Number(c.terrace ? c.terrace.depth : c.rec.cutDepth);
   const near = (a, b, tol = 1e-6) => Math.abs(a - b) <= tol;
   const isStepMultiple = (d, step, D) => near(d, D) || near(d / step, Math.round(d / step), 1e-6);
-  const roomless = (cuts) => cuts.filter((c) => !c.centers.length);
+  const roomless = (cuts) => cuts.filter((c) => !bitHasRoom(c)); // TASK 1124: THE bit room rule (a contour's drawn centre path is one-sided now: a hole just roomy may draw none)
   const bbox = (regs) => { const b = [Infinity, Infinity, -Infinity, -Infinity]; for (const g of regs) for (const q of g.outer) { b[0] = Math.min(b[0], q[0]); b[1] = Math.min(b[1], q[1]); b[2] = Math.max(b[2], q[0]); b[3] = Math.max(b[3], q[1]); } return b; };
   // (f) a cut deeper than a LATER cut of the same operation, over the same spot (more than 0.5 mm² shared): [first, later, mm²]
   function orderViolations(cuts) {
@@ -170,7 +170,8 @@ export async function runHunt({ title, parts, extras = false }) {
       const g = gouge(fine, fileCarveRaster(fine, cc), { xyTolMm: FILE_XY_TOL_MM, edgeMm: EDGE_MM });
       check(`${S}: a no cut past the surface (file)`, g.worst <= 0.02, `worst ${g.worst.toFixed(3)} mm over ${g.area.toFixed(2)} mm² ${g.at ? JSON.stringify(g.at) : ''}`);
       const cd = cc.map(levelOf);
-      check(`${S}: c depths`, cd.every((d) => isStepMultiple(d, LEVELS.contourStepMm, D)) && near(Math.max(...cd), D), `${new Set(cd).size} levels, deepest ${Math.max(...cd)} (part ${D})`);
+      const cstep = adaptiveHeights(V2_PLAN.get(ck)) ? contourLeftover(V2_PLAN.get(ck)) : LEVELS.contourStepMm; // TASK 1124: a new Contour's Adaptive heights: a level every Leftover
+      check(`${S}: c depths`, cd.every((d) => isStepMultiple(d, cstep, D)) && near(Math.max(...cd), D), `${new Set(cd).size} levels every ${cstep} mm, deepest ${Math.max(...cd)} (part ${D})`);
       const rl = roomless(cc);
       check(`${S}: bit room (every element)`, rl.length === 0, `${rl.length} of ${cc.length} elements leave the bit no room${rl.length ? ': ' + rl.slice(0, 3).map((x) => `@${levelOf(x)}`).join(' ') : ''}`);
       const ov = orderViolations(cc);
@@ -202,7 +203,7 @@ export async function runHunt({ title, parts, extras = false }) {
       // aside: CONTOUR_PLACE.bridgeMm), and an old centre point the new paths left is one within r of the material (a cut past the surface), or one the
       // BRIDGE that joins the two loops keeps the bit off (beyond r of the material near the neck: wood left, never a cut; at most another r)
       {
-        V2_PLAN.set(ck, { ...V2_PLAN.get(ck), cutterShape: 'endmill', smoothing: 0 });
+        V2_PLAN.set(ck, { ...V2_PLAN.get(ck), cutterShape: 'endmill', smoothing: 0, adaptiveHeights: false }); // TASK 1124: the passes of before (its Step depth, no fill ring)
         const r = 3.175 / 2, cuts = cutsOf(ck), byDepth = new Map();
         for (const c of cuts) { const d = levelOf(c); byDepth.set(d, [...(byDepth.get(d) || []), ...offsetPolygonRound(c.polygon.map((p) => [p.x, p.y]), (c.isHole ? -1 : 1) * r, 0.005)]); }
         let onOld = 0, left = 0, kept = 0, wrong = 0, byBridge = 0, extra = 0;

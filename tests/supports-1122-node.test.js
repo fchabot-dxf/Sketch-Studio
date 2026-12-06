@@ -269,6 +269,21 @@ let saved = null;
     ref.supportEdits = { 'c:0,0': { removed: true }, 'c:1,0': { dx: 1.5, size: 8 } };
     app.prepare.ok();
     eq(supportsLay(app, rough.id).layout.items.length, n1 - 1, '3: the centre column removed: one fewer');
+    // Reset supports (the card's button, the stage's action): every support back on the grid (moved, resized, removed ones too); how each is cut off is kept
+    app.prepare.edit(rough.id);
+    opById(rough.id).geometry[0].supportEdits = { ...opById(rough.id).geometry[0].supportEdits, 'c:-1,0': { by: 'shaper', dx: 2 } };
+    app.prepare.view().syncActive();
+    eq(doc.querySelector('.cut-row[data-row="supportsReset"] .cut-supports-edited') && true, true, '3: the Edited supports row');
+    app.prepare.view().resetSupports();
+    eq(opById(rough.id).geometry[0].supportEdits, { 'c:-1,0': { by: 'shaper' } }, '3: Reset supports: only the by-hand / with-the-Shaper choices left');
+    eq(supportsLay(app, rough.id).layout.items.length, n1, '3: Reset supports: the removed column back');
+    // All by hand (the Cut off shortcut): every support's own choice cleared
+    app.prepare.view().setOpField('supportBy', 'hand');
+    eq([opById(rough.id).settings.supportBy, opById(rough.id).geometry[0].supportEdits], ['hand', undefined], '3: All by hand: the default by hand, no support keeps its own choice');
+    app.prepare.view().setOpField('supportBy', 'shaper');
+    ok(supportsLay(app, rough.id).layout.items.every((s) => s.by === 'shaper'), '3: All with the Shaper: every support');
+    app.prepare.cancel();
+    eq(opById(rough.id).geometry[0].supportEdits, { 'c:0,0': { removed: true }, 'c:1,0': { dx: 1.5, size: 8 } }, '3: Cancel: the edits as they were');
     saved = { settings: { ...opById(rough.id).settings }, edits: JSON.parse(JSON.stringify(opById(rough.id).geometry[0].supportEdits)), file: exportOf() };
     await app.storedDoc();
   } finally { await app.close(); }

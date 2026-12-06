@@ -42,7 +42,7 @@ function resolve(texts, name, depth = 0) { // a token's colour, following var(--
   if (m) { const r = resolve(texts, m[1], depth + 1); if (r == null) throw new Error(`chrome-colour: ${m[1]} (named by ${name}) is not declared`); return r; }
   return parse(v);
 }
-const hex = (rgb) => '#' + rgb.map((n) => Math.round(n).toString(16).padStart(2, '0')).join('').toUpperCase();
+const hex = (rgb) => '#' + rgb.map((n) => Math.round(n).toString(16).padStart(2, '0')).join('');
 
 /** The app's phone top strip colour, '#RRGGBB'. */
 function stripColour(appId) {

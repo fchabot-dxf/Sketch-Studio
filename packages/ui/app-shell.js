@@ -9,7 +9,7 @@ import { createAppHeader } from './app-header.js';
 import { createUnitToggle } from './unit-toggle.js'; // TASK 1120: the open design's unit, when the host declares it
 import { createAppSidebar } from './app-sidebar.js';
 import { startAnalytics, track } from './analytics.js'; // TASK 738: the app's visit, and the stage it picks
-import { startThemeColor, syncThemeColor } from './theme-color.js'; // TASK 1128: the browser's top bar / status bar = the top strip's colour
+import { startThemeColor } from './theme-color.js'; // TASK 1128: the browser's top bar / status bar = the top strip's colour
 
 /**
  * mountAppShell({ appId, container, stages, activeStage, onStageChange, host, mountSidebar, unitToggle }) -> { header, sidebar, setActiveStage, refreshStatus, destroy }

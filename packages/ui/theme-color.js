@@ -3,7 +3,7 @@
 // document tab strip (document-tabs.js). Its colour is read from the strip's own computed background, so it is the token the strip is painted with
 // (--sk-header-bg, or the strip's derivation from it): no second copy of any colour. <meta name="theme-color"> is kept at that colour: the built page has the
 // static tag (scripts/site-identity.cjs, from the same tokens), this keeps it right once the app runs, where the stage shows a different strip, or the
-// window crosses the phone breakpoint (the header hides). Called once by the shared shell (app-shell.js) and again where it changes the stage.
+// window crosses the phone breakpoint (the header hides), or a view shows the header. Started once by the shared shell (app-shell.js).
 
 import { HEADER_HIDDEN_QUERY } from './app-header.js';
 
@@ -40,11 +40,15 @@ export function syncThemeColor(doc = document, win = window) {
   if (tag.content !== colour) tag.content = colour;
 }
 
-/** Keep the tag in step for the page's life: now, and where the header shows / hides. Returns the stop function. */
+/** Keep the tag in step for the page's life: now; where the header shows / hides at the phone breakpoint; where the page switches stage (<html data-sk-stage>,
+ *  app-shell.js) or a view puts a class on <body> that shows the header on a phone (Sketch's Drawing view, body.sk-drawing-shown). Returns the stop function. */
 export function startThemeColor(doc = document, win = window) {
   syncThemeColor(doc, win);
   const mq = win.matchMedia(HEADER_HIDDEN_QUERY);
   const onChange = () => syncThemeColor(doc, win);
   mq.addEventListener('change', onChange);
-  return () => mq.removeEventListener('change', onChange);
+  const watch = new win.MutationObserver(onChange);
+  watch.observe(doc.documentElement, { attributes: true, attributeFilter: ['data-sk-stage', 'class'] });
+  watch.observe(doc.body, { attributes: true, attributeFilter: ['class'] });
+  return () => { mq.removeEventListener('change', onChange); watch.disconnect(); };
 }

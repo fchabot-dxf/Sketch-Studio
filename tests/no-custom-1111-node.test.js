@@ -99,7 +99,7 @@ try {
   eq(q('.cut-row[data-row="bit"] .cut-field-label').textContent, 'Tool', 'the row label is Tool');
   eq(q('.cut-bit-trigger').getAttribute('aria-label'), 'Tool: No tool', 'the menu button\'s aria name');
   eq(q('.cut-bit-cur').textContent, 'No tool', 'the closed menu shows No tool');
-  ok(tabOn('tool') && q('.cut-tab[data-tab="tool"]').textContent.trim().length > 0, 'the card shows its Tool tab');
+  ok(tabOn('tool') && q('.cut-tab[data-tab="tool"]').getAttribute('aria-label') === 'Tool', 'the card shows its Tool tab (TASK 1131: an icon, its name the aria-label)');
   eq([lineEl().hidden, lineEl().textContent, lineEl().classList.contains('is-missing')], [false, 'Choose a tool', true], 'the line asks: Choose a tool');
   eq(qa('.cut-tab:not([hidden])').filter((t) => t.dataset.tab === 'tool').length, 1, 'the tab is still "tool"');
   ok(qa('.cut-rows > .cut-row').filter((r) => r.dataset.offTab === undefined && r.style.display !== 'none').map((r) => r.dataset.row || r.dataset.param).join() === 'bit', 'the Tool tab holds one row: the Tool menu');
@@ -113,7 +113,7 @@ try {
   ok(!planReliefItems(app.state).some((it) => it.opId === R1), 'nothing in the 3D Review');
   eq(exportFileOf(app.state), null, 'no file (it is the only operation)');
   ok(row(R1).missingBit && row(R1).sub.startsWith('Choose a tool'), 'its row asks, with the mark: ' + JSON.stringify(row(R1)));
-  ok(app.prepare.opList.inspect().items.some((i) => i.heading === 'No tool'), 'its heading: No tool');
+  ok(!app.prepare.opList.inspect().items.some((i) => i.heading), 'TASK 1132: Prepare list has no bit-change heading rows');
   eq(exportTickLine(describeOperations(app.state)), 'Exporting 0 of 1 operation (no tool: 1. Roughing · 14 mm). Choose a tool for it in Prepare to export it.', 'the Export step\'s line names it and asks');
   // a pick makes it whole; TASK 1104: a Roughing takes the bit's step depth
   app.prepare.edit(R1);

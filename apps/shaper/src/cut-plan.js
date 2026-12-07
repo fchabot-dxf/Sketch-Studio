@@ -15,7 +15,7 @@ import { loopPolygon, pointInPolygon, loopSuccessors } from '#core/loop-geometry
 import { holdMode, holdDefaults } from '#core/hold-part.js'; // TASK 742: tabs / onion skin on an Outside / Inside cut
 import { supportShapeOf } from '#core/supports.js'; // TASK 1122: a Roughing's supports (its Contour follows them)
 import { POCKET_CLEARING, clearingPattern, allowanceDefault, morphedBlocker, finishInLoop, autoRasterAngle, pocketRings } from '#core/pocket-clearing.js'; // TASK 745: the programmed pocket; TASK 853: autoRasterAngle
-import { CONTOUR_TYPE, memberOf, membersOf, membersInFileOrder, planKeyOf, regionOf, setRegion, storeOps, insertOp, addRef, removeRef, deleteOp, setOpSettings, setOpsOn, setRefTabsAt, setRefSupportEdits, takeSeq, renameGeometry, regionKeys, listOrder, setOpsOrder, opById } from './operations-store.js'; // TASK S1: the operations + regions store
+import { CONTOUR_TYPE, memberOf, membersOf, membersInFileOrder, planKeyOf, regionOf, setRegion, storeOps, insertOp, addRef, removeRef, deleteOp, setOpSettings, setOpsOn, setOpsSuppressed, setRefTabsAt, setRefSupportEdits, takeSeq, renameGeometry, regionKeys, listOrder, setOpsOrder, opById } from './operations-store.js'; // TASK S1: the operations + regions store
 import { getSelections } from './selection-list.js'; // TASK 894: the parts' thickness (a Stock's 'model')
 import { reliefMeshOf } from './stl-source.js'; // TASK 1138: a relief part's mesh (its Contour is cut from its height map)
 import { fileDepthStepMm } from '#core/relief-contour.js'; // TASK 1138: the file's depth step (the finest height of a relief Contour's pass)
@@ -199,8 +199,9 @@ export function freshRecord(key) {
 // always ticked: it is the board, the guide every export is placed by (the Origin's anchors fall on the same points in every file; a design with no Stock: a partial
 // file gets the frame guide instead, #core exportShaperSVG options.frame, advisor turn 2705). THE one filter: isTicked. ──
 /** TASK 798: whether an operation is ticked (its `on`; the Stock always is). */
-export const isTicked = (op) => op.type === STOCK_TYPE_ID || op.on !== false;
-const planMembers = ({ ticked = false } = {}) => (ticked ? membersInFileOrder().filter(({ op }) => isTicked(op)) : membersInFileOrder());
+export const isTicked = (op) => !op.suppressed && (op.type === STOCK_TYPE_ID || op.on !== false);
+// TASK 1132: THE suppress filter: a suppressed operation is in NO plan read (entries, paths jobs, hole ownership, the frame, the views, the file): as if it were not there
+const planMembers = ({ ticked = false } = {}) => membersInFileOrder().filter(({ op }) => !op.suppressed && (!ticked || isTicked(op)));
 /** The plan as [planKey, record] in FILE order (every membership, or with `ticked: true` the ticked operations' only; a Contour's record as stored, not resolved). */
 export const planRecords = (opts) => planMembers(opts).map(({ op, ref }) => [planKeyOf(op, ref), recordOf(op, ref)]);
 /** TASK S2: the memberships as Prepare's look draws them (a shape in two operations is drawn once per operation), in FILE order: [{ id: '<op id>|<geometry key>',
@@ -278,7 +279,7 @@ const SUPPORT_SOURCE_KEEP = ['boundary', 'boundaryShape', 'boundaryTarget', 'bou
 function supportSourcesOf(partKey) {
   const out = [];
   for (const { op, ref } of membersOf(partKey)) {
-    if (op.type !== 'roughing' || !supportShapeOf(op.settings)) continue;
+    if (op.suppressed || op.type !== 'roughing' || !supportShapeOf(op.settings)) continue; // TASK 1132: a suppressed Roughing leaves no supports
     const rec = recordOf(op, ref);
     if (missingBit(rec)) continue;
     const eff = withPocketTool(withBoundaryTarget(rec));
@@ -555,6 +556,7 @@ export function duplicateOperation(op, state = null) {
   const at = listOrder() === 'stored' ? storeOps().indexOf(op) + 1 : newOpPlace(state, draft).index; // (the default order: settleOrder below, or when the ranks are generated)
   const copy = insertOp(at, draft);
   if (op.on === false) setOpsOn([copy.id], false);
+  if (op.suppressed) setOpsSuppressed([copy.id], true);
   settleOrder(state);
   return copy;
 }

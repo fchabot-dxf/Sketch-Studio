@@ -180,7 +180,7 @@ export { bitCentrePaths, simElements }; // TASK 801: + what the simulation reads
  *  `tickable`; the Stock is not counted: it is in every file). Everything ticked (or nothing to tick): ''. TASK 1111: an operation WITHOUT A BIT (its `missingBit`:
  *  it makes no toolpath) is left out of the file too, and the line says so and asks: "(no tool: 2. Pocket · 6 mm). Choose a tool for it in Prepare to export it." */
 export function exportTickLine(ops) {
-  const tickable = ops.filter((op) => op.tickable !== false);
+  const tickable = ops.filter((op) => op.tickable !== false && !op.suppressed); // TASK 1132: a suppressed operation is not there: not counted
   const out = tickable.filter((op) => op.on !== false && !op.missingBit);
   if (out.length === tickable.length) return '';
   const n = tickable.length, ops1 = n === 1 ? 'operation' : 'operations';

@@ -2,7 +2,7 @@
 // the whole grid as a whole" -> "column is a tab in roughing"): a Roughing's SUPPORTS in the real page. The STL is BUILT IN THE TEST (tests/helpers/stl-mesh.js: a hemisphere
 // dome, R 30 mm), written to a temp file and opened through the drawer's Open 3D mesh (never the owner's files).
 //  DESKTOP 1280 x 800 (mouse), then PHONE 390 x 844 (touch: tests/helpers/touch-gestures.js; resetBufferLive before each phase):
-//   the dome opened, its Roughing and Contour added as the user does; the Roughing opened (its list row's Edit), Geometry tab: Supports = Columns, Spacing X / Y 25,
+//   the dome opened, its Roughing and Contour added as the user does; the Roughing opened (its list row's Edit), Supports tab (TASK 1131): Supports = Columns, Spacing X / Y 25,
 //   Column diameter 6 typed: the canvas draws the columns (hand-cut look) and ONE grid handle; a phone: every support's and the handle's hit area 44 px at least;
 //   the GRID HANDLE dragged: Grid X / Y take the drag (in mm) and every column moves by it; ONE COLUMN dragged: only its edit (dx / dy) and its place change;
 //   TASK 1125 (owner 2026-12-06: "make width a global param not per line"): a size stored in a support's edit (TASK 1122's size handle; put in the store as a saved
@@ -134,7 +134,7 @@ async function phase(dev) {
   // loaded; written inside an open session it would bypass the session's carry of the other operations' paths, prepare-stage.js withCarry)
   await evalJs(`import('/apps/shaper/src/operations-store.js').then((o) => { const op = o.storeOps().find((x) => x.type === 'roughing'); o.setRefSupportEdits(op.geometry[0], { 'c:0,1': { size: 14 } }); })`);
   await openOpLive(t, roughId);
-  await clickEl('#prepare-panel .cut-tab[data-tab="geometry"]');
+  await clickEl('#prepare-panel .cut-tab[data-tab="supports"]');
   await clickEl('#prepare-panel .cut-row[data-row="supports"] .cut-preset[data-value="columns"]');
   await typeRow('supportSpacingX', '25'); await typeRow('supportSpacingY', '25'); await typeRow('columnDia', '6');
   const s0 = await supports();

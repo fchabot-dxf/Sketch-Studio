@@ -73,7 +73,7 @@ try {
   const typed = (cls, v) => { const i = q(cls); i.value = v; i.dispatchEvent(new app.window.Event('change')); };
   const row = (id) => q(`#prepare-ops .ops-row[data-id="${id}"]`);
   const spinning = (id) => Boolean(row(id) && row(id).classList.contains('is-generating') && row(id).querySelector('.ops-spin'));
-  const sub = (id) => row(id).querySelector('.ops-sub').textContent;
+  const sub = (id) => row(id).querySelector('.ops-sub').textContent.split(' · ').slice(1).join(' · '); // TASK 1132: the row's second line starts with its bit
   const name = (id) => row(id).querySelector('.ops-name').textContent;
   const openOp = (id) => { rowMenuAction(app, id, 'ops-edit'); eq(app.prepare.openId(), id, `${id} open`); };
   const selectRow = (id) => pressEl(`#prepare-ops .ops-row[data-id="${id}"] .ops-pick`);

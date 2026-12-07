@@ -98,8 +98,8 @@ const pressOutline = async () => {
     return null; })`);
   assert.ok(p, 'a point of the outline on the canvas');
   await press(p.x, p.y);
-  // TASK S3: the press SELECTS the relief (its operation's row lit) and shows no card
-  await waitFor(`!!document.querySelector('#prepare-ops .ops-row.is-picked') && document.querySelector('#prepare-panel .cut-card').hidden`, 'the relief selected (no card)');
+  // TASK S3: the press SELECTS the relief (TASK 1132: no row lit) and shows no card
+  await waitFor(`window.__prepareView.selection.size > 0 && document.querySelector('#prepare-panel .cut-card').hidden`, 'the relief selected (no card)');
 };
 // TASK S2 (docs/OPERATIONS-MODEL.md 9.1): a press on the outline only selects it; the relief's Roughing operation is OPENED (its list row, then Edit) to show its card
 const t = { evalJs, waitFor, clickEl };

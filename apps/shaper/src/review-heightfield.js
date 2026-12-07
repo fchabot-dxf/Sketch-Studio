@@ -10,7 +10,7 @@
 // (review-view.js shadeOf: the same table, handed in). It writes the surface's own depth (gl_FragDepth), so the rest of the scene meets it where it truly is.
 // The geometry it rasterises is only the grid's box, drawn from its BACK faces (so a camera inside the box still sees the cells in front of it).
 // three is passed in (review-view.js imports it dynamically).
-import { cellSteps, wallTolOf, NO_STEP } from '#core/heightmap-carve.js';
+import { wallTolOf, NO_STEP } from '#core/heightmap-carve.js';
 
 const MAX_STEPS = 8192; // cells a ray may cross (a grid is at most this wide across its diagonal: CARVE_GRID's cap)
 
@@ -248,7 +248,8 @@ export function createHeightField(THREE) {
       uniforms.hfL.value = texL; uniforms.hfS.value = texS;
     }
     copyRows(g, 0, 2 * ny);
-    if (g.steps) dataS.set(g.steps); else cellSteps(g, dataS); // (the part's grid carries its steps, made where it was carved: its cuts' sources are there; a simulation's grid is carved here)
+    if (g.steps) dataS.set(g.steps); else noSteps(g, { i0: 0, i1: nx - 1, j0: 0, j1: ny - 1 }); // (advisor round 4: the part's grid carries its PROVEN steps, made where it is carved (the worker); a
+    // simulation's grid, carved here as it plays, is drawn as the triangles through its samples: proving a step asks the cuts between the samples, too slow per frame)
     texL.needsUpdate = true; texS.needsUpdate = true;
     uniforms.hfTol.value = wallTolOf(g);
     const X0 = g.x0 - g.dx / 2, Z0 = g.y0 - g.dy / 2, W = nx * g.dx, H = ny * g.dy;
@@ -259,9 +260,10 @@ export function createHeightField(THREE) {
     mesh.scale.set(W, g.T + 1e-3, H); // (a hair taller than the board: the box's faces never sit on the surface it draws)
     mesh.updateMatrixWorld();
   }
-  function update(g, rect) { // the dirty rectangle's cells: their samples' rows, their steps (one cell more each side: a corner is read by the cells round it)
+  const noSteps = (g, r) => { for (let j = Math.max(0, r.j0); j <= Math.min(g.ny - 1, r.j1); j++) for (let i = Math.max(0, r.i0); i <= Math.min(g.nx - 1, r.i1); i++) dataS[4 * (j * g.nx + i)] = NO_STEP; };
+  function update(g, rect) { // the dirty rectangle's cells (a simulation's: no steps): their samples' rows
     copyRows(g, 2 * rect.j0, 2 * rect.j1 + 2);
-    cellSteps(g, dataS, { i0: rect.i0 - 1, i1: rect.i1 + 1, j0: rect.j0 - 1, j1: rect.j1 + 1 });
+    noSteps(g, rect);
     texL.needsUpdate = true; texS.needsUpdate = true;
   }
   function setLook({ face, edge, grainAlongX, tile, edgeTile, shade }) {

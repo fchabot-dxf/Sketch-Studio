@@ -20443,3 +20443,9 @@ operations.js describe: a Roughing's / Contour's Depth with no value (stored 'un
 card's field and the canvas chip's words since 1131: ONE label), not "depth unset"; a flat type keeps "depth unset". Seen while the operation's paths are generating / out of date /
 without a bit (once generated the row says its levels' depths, as before). Test: cards-row-model-1153-node (the paths port answers a tick later, as the worker: the row while
 generating; fail-first on main "Roughing · depth unset": `.evidence/1153/fail-first-part5.txt`).
+
+### PART 6: the Mesh card's OK folds it (owner: "Ok should close the card")
+stl-card.js: OK calls onOk (stl-import.js apply: one slice, one undo step) and, when it sliced (res.ok), folds the card (its own disclosure: setOpen(false), which is not a Cancel:
+nothing is pending any more). A refused OK (the slice fails, e.g. the part raised clear of the board: the notice says why) keeps the card open with its change pending. Its title
+unfolds it again. Test: cards-mesh-ok-1153-node (fail-first on main: the card stayed open: `.evidence/1153/fail-first-part6.txt`). Updated: stl-pending-1126 (the card is unfolded before
+"closing it = Cancel"), stl-z-1121 / stl-scale-1108 (after an OK the card is unfolded again for the next change, as the user does).

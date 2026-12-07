@@ -20279,3 +20279,21 @@ Task 1127 (owner 2026-12-06: "I'd also want back the app switcher above stages, 
 - The drawer's Tab trap now includes links (`a[href]`), so the app links are reachable by keyboard (the status line's "Open in Drive" and a message link join the trap too).
 - Tests: tests/app-switch-1127-node.test.js (registry, appHref, SITE_HOST, the row per host in happy-dom, none in Fusion), tests/app-switch-1127-live.test.js (4 hosts x desktop 1280x800 + phone 390x844, resetBufferLive, 44 px, scrollWidth == clientWidth, a real click / tap navigates on the test server); the 696 "no other-app links" asserts of tests/app-sidebar.test.js now assert the row. Evidence: .evidence/1127/*.png.
 - Open design on a switch: nothing carries over between websites (each site keeps its own designs); on the local server the four share one tab list (task 684). No carry-over built.
+
+## TURN 1138 (sent back: the merge gate's reds)
+- Reproduced ALONE inside the shared CPU lock (.evidence/1138/red/repro.sh, branch merged with origin/main bc3d1433, the export fix below in): all ten pass alone:
+  dead-job-1140-live 23.4 s, rough-contour-sim-1076-steepwall-live 19.7 s (with the re-pin below), smoothing-809-live 29.2 s, split-files-888-live 60.7 s,
+  stockkeep-864-live 4.1 s, dim-box-place-723-live 41.4 s, fillet-arc-arc-648 18.7 s, groups-shaper-desktop-756-live 18.7 s, op-list-743-live 43.6 s,
+  text-845-shaper-phone-live 12.6 s.
+- steepwall: a real count change of the engine, re-pinned 26 -> 25 levels: the 12 mm level's line (the slope meets the part's left side at 12 mm) is the 15 mm level's
+  line (the sides vertical from 12 down), written once at the deepest (same-outline-once). Node, mm design: height map 0.5 ... 11.75, 15 (25); polygons + 12 (26).
+- split-files: the exporter re-parsed every path "d" of the WHOLE plan for its box, twice per file (the page's extent and bounds), once per chunk file: elementBox was 28.9 s
+  of the node test's 66 s profile. Fix: #core/shaper-export.js boxes an element written from a cut's own geom once (ELEMENT_BOX, a WeakMap on the geom); a relief
+  Contour's line keeps ONE geom object per line polygon (stepped-cut.js LINE_GEOM, was its d only). Files byte-identical (split-files-888-node, keep-1, origin-rules,
+  shaper-export, opfirst-corpus-9 pass). split-files-888-node alone 37 s -> 25 s (profile: export 39.8 s -> 6.9 s). The live file is still 60.7 s alone: its two STL
+  phases' exports take 8.5 / 9.8 s and generation the rest (.evidence/1138/red/split-timeline.txt).
+- dead-job-1140-live: NOT the Contour being too fast (it still runs: "generating 2500 ms after the Contour's OK: [contour new]"; "worker replaced: job p2 (contour new) was
+  running"). The 2D view came 6750 ms after the deletion (budget 8000; 2.1-3.0 s on main): the replaced worker's export re-derives the ROUGHING cold ("export x4
+  generated in 6083 ms"), and the Roughing is slower on this branch: task 1124 slices an STL every 0.05 mm (1201 levels on the 60 mm dome, 241 on main). Node, the dome's
+  Roughing OK cold: branch 7.8 s, main 4.6-5.2 s; with STL_SLICE.stepMm 0.25 (experiment, not committed) 3.0 s, and split-files-888-node 25 -> 18 s. Since task 1138
+  an STL part's Contour reads its height map, never these levels (the 0.05 mm slicing was made for the polygon Contour's Leftover): asked the advisor.

@@ -118,7 +118,7 @@ try {
   // a pick makes it whole; TASK 1104: a Roughing takes the bit's step depth
   app.prepare.edit(R1);
   pick('em-slow');
-  eq(opOf(R1).settings.stepDepth, IN('1/16'), 'TASK 1104: the bit\'s step depth');
+  eq(opOf(R1).settings.stepDepth, Math.min(IN('1/16'), 0.5), 'TASK 1104: the bit\'s step depth (TASK 1124: on a relief no deeper than 0.5 mm)');
   eq([q('.cut-bit-cur').textContent, lineEl().textContent, lineEl().classList.contains('is-missing')], ['1/4 in slow', 'End mill', false], 'the menu names the bit; the line says what the name does not');
   eq(lineEl().title, 'End mill', 'the line title is its whole text (ellipsised on a phone)');
   app.prepare.ok();
@@ -126,7 +126,7 @@ try {
   ok(!row(R1).missingBit, 'its row no longer asks');
   // the next new Roughing starts with that bit (and its step depth)
   const R2 = addOnRelief(app, 'roughing', undefined, { bit: false });
-  eq([R2.settings.bitId, R2.settings.stepDepth, broken(R2.id)], ['em-slow', IN('1/16'), false], 'a new Roughing starts with the last bit picked for a Roughing');
+  eq([R2.settings.bitId, R2.settings.stepDepth, broken(R2.id)], ['em-slow', Math.min(IN('1/16'), 0.5), false], 'a new Roughing starts with the last bit picked for a Roughing (TASK 1124: on the relief its step no deeper than 0.5 mm)');
   // kinds are separate: a new Contour has no Contour memory yet
   const C1 = addOnRelief(app, 'contour', undefined, { bit: false });
   ok(broken(C1.id) && !('toolDia' in C1.settings && C1.settings.cutterShape === 'ballnose' && C1.settings.bitId), 'a new Contour starts with no bit (no 1/8 in ball nose)');

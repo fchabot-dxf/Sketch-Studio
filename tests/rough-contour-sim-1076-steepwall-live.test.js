@@ -14,6 +14,8 @@ try {
     ['contour-end-wood', 1, { zoom: BOX, passes: false }],
   ] });
   assert.deepStrictEqual(r.sim.run.map((o) => o.label), ['Roughing', 'Contour'], 'the run: the Roughing, then its Contour');
-  assert.match(r.labels['contour-mid'], /^Operation 2 of 2 · Contour · level \d+ of 26$/, 'mid: a Contour level');
+  // TASK 1138: 25 levels (were 26): the height-map Contour writes an outline once (its deepest level): the 12 mm level's line (the slope meets the part's left side at
+  // 12 mm) is the 15 mm level's line (the sides vertical from 12 down), so it is cut once, at 15 (node, mm design: depths 0.5 ... 11.75, 15; the polygon engine: + 12)
+  assert.match(r.labels['contour-mid'], /^Operation 2 of 2 · Contour · level \d+ of 25$/, 'mid: a Contour level');
   console.log('rough-contour-sim-1076-steepwall-live: ok');
 } finally { await page.close(); }

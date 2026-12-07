@@ -120,7 +120,7 @@ export function simElements(state, written, bitPaths) {
 // ── the big inputs, sent ONCE per worker (TASK 817). A job carries `{ $ref: id }` in their place: a record's `levels` (an STL part's sections, megabytes) and `slope`
 // (a Fusion region's rings), the sketch (`state`) and the export encoding. Both sides keep the value under its id, so the worker's #core memo caches (keyed by the
 // levels list itself) stay warm from one job to the next, and a result's records come back naming the main thread's own lists. ──
-export const REF_FIELDS = Object.freeze(['levels', 'slope']);
+export const REF_FIELDS = Object.freeze(['levels', 'slope', 'reliefMesh']); // TASK 1138: + a relief Contour's part's mesh (its triangles, megabytes)
 const isRef = (v) => Boolean(v) && typeof v === 'object' && typeof v.$ref === 'string' && Object.keys(v).length === 1;
 /** A record with its big fields replaced by refs: `idOf(value)` names a value (null: kept as it is). The same object when nothing is replaced. */
 export function packRec(rec, idOf) {

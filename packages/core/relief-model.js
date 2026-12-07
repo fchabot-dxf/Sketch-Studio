@@ -20,7 +20,7 @@
 import { regionsFromRings, diffRegions, intersectRegions } from './plot/clip.js';
 import earcut from './plot/vendor/earcut.js';
 import { deriveCutTravel } from './profile-model.js';
-import { createCarveGrid, carveSegment, carveSource, fillRings, bitSurface, meshZ, quadClass, isoFromHigh, LEVEL_EPS, createRimRule } from './heightmap-carve.js';
+import { createCarveGrid, carveSegment, carveSource, fillRings, bitSurface, meshZ, quadClass, isoFromHigh, LEVEL_EPS, createRimRule, CARVE_GRID } from './heightmap-carve.js';
 
 // Declared stock (all BASE mm, like cutDepth). width/height null = derived from the design bounds + margin on every side.
 // TASK 879 (owner turn 3480): the margin is 6 in (152.4 mm) round the design; no field sets it, so it is always this declaration's (apps/shaper/src/stock.js setStock).
@@ -421,6 +421,10 @@ export function liveBottom(board) {
 /** TASK 1084: a new uncut grid of the board's (the simulation's, a pass's own): the same points as the finished part's. `inBoard` false: no board mask (a pass shows
  *  where the bit goes, past the board's edge too). */
 export const boardGrid = (board, inBoard = true) => createCarveGrid({ ...board.extent, thickness: board.T, inBoard: inBoard ? board.inBoard : null });
+/** TASK 1138: the live SIMULATION's grid of the board (the animation's: its wood and its passes, apps/shaper review-view.js setSim): the board's extent at the
+ *  animation's own cap, CARVE_GRID.simMaxCells (heightmap-carve.js: one declaration beside the still Review's maxCells, with the reason). */
+export const simGrid = (board, inBoard = true) => createCarveGrid({ ...board.extent, thickness: board.T, inBoard: inBoard ? board.inBoard : null,
+  resolution: { ...CARVE_GRID, maxCells: CARVE_GRID.simMaxCells, maxCellsLarge: CARVE_GRID.simMaxCells } });
 
 // the board BEYOND the grid: its top and bottom (the board region less the grid's rectangle) and its sides (less the grid's own skirt there)
 function outsideMeshes(board) {

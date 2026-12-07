@@ -4,7 +4,7 @@
 //
 // THE GRID (fusionPartGrid): the Review's own carve (#core relief-model carveBoardGrid: buildRelief's plans, #core heightmap-carve) on ONE fine grid over the WHOLE
 // board, its cell the setting "Fusion part detail" (SHAPER_FUSION_PART_DETAIL_MM, default 0.2 mm), one SQUARE cell (the add-in's contract), at most
-// FUSION_PART.maxCells points per axis (the add-in's MACHINED_MAX_CELLS_PER_AXIS). The web's 3D keeps its own CARVE_GRID (256 cap), unchanged.
+// FUSION_PART.maxCells points per axis (the add-in's MACHINED_MAX_CELLS_PER_AXIS). The web's 3D keeps its own CARVE_GRID (its own cap, #core/heightmap-carve.js).
 // THE MESSAGE (machinedPartFields, machinedPartMessages): the settled heights (#core heightmap-carve settledZ: hc where flat, else h), the floors { flat, coverage },
 // the board (resolveStock: its outline = the grid's board mask, its thickness, its top margin: the frame moved up to the board's top), the selection's frame. Fusion
 // is Y up (y_fusion = -y_palette): the rows are sent from the palette's largest y to its smallest. One message when it fits MACHINED_PIECE_MAX_CHARS, else the

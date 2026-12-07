@@ -47,7 +47,11 @@ const winding = (polys, x, y) => {
   return w;
 };
 
-// [the file, the preview file, the list's text] md5 per case, taken on main f4a6568c (before 1097)
+// [the file, the preview file, the list's text] md5 per case, taken on main f4a6568c (before 1097). TASK 1124: the files re-pinned (the list unchanged): the dome is sliced
+// every 0.05 mm now (#core/stl-slice.js), so the material at a step depth (the union of every section above it) moves by at most the slicer's 0.05 mm simplify tolerance
+// (tests/rough-order-1077-node.test.js TODAY_MD5's note); was a477b36d / c32b818c, 6565292f / 4e5124c1, 7a282994 / e8955590, c1570d99 / 03309c91
+// TASK 1138 (advisor's ruling): an STL is sliced every 0.25 mm again (its Contour reads its height map): the files are main f4a6568c's again (the "was" above); 1124's were
+// 2e1c256c / 5ea9fec0, 29c43bd0 / 61b7e130, 156aa2ed / 4a97474a, 771b9194 / 902fab92
 const EXPECT = {
   nestedshallow: ['a477b36defae4554bae512c098e221ca', 'c32b818c7b8094ff0f9f65507398a1f6', 'b50d9374872f241470a6700f82edab9b'],
   nesteddeepest: ['6565292fca81cceb900ad124e5cf334c', '4e5124c1fb3b6d38b4eedd9eb44ecd8b', 'beaf8757f42a30405170e869542d1e02'],

@@ -120,7 +120,7 @@ const PARAMS = {
   ttPickType: { label: 'Pick the bit’s type', hint: 'Each type is a template for a kind of bit: pick the one that matches yours, then fill in its sizes.' },
   ttShankDiameter: { label: 'Shank diameter', hint: 'Where the cone stops widening: the bit is never wider than its shank.' },
   ttCutLength: { label: 'Cutting length', hint: 'How deep the flutes reach. An operation deeper than this shows a note. Leave it empty if you do not know it.' },
-  ttStepDepth: { label: 'Step depth', hint: 'How much deeper each Roughing step goes with this bit: a Roughing that picks it starts from this, and you can still type another there. Empty: the bit’s diameter (a tapered bit: its tip), as the Origin’s pass depth.' }, // TASK 1104
+  ttStepDepth: { label: 'Step depth', hint: 'How much deeper each Roughing step goes with this bit: a Roughing that picks it starts from this (on a 3D relief, never deeper than a small step its Contour can finish), and you can still type another there. Empty: the bit’s diameter (a tapered bit: its tip).' }, // TASK 1104; TASK 1153: the relief's cap (TASK 1124 RELIEF_ROUGH) said, "the Origin's pass depth" dropped
   ttNotes: { label: 'Notes', hint: 'Anything you want to remember about this bit.' },
   ttCancel: { label: 'Cancel', hint: 'Back to the list without saving.' },
   ttSave: { label: 'Save', hint: 'Saves the bit to My bits.' },
@@ -201,10 +201,10 @@ const CHOICE_HINTS = {
     guide: 'Not cut. Shown on the Origin as a reference.',
     interior: 'Cuts just inside a closed shape, for holes and openings. The Origin keeps the bit inside the line.',
     pocket: 'Clears the whole inside of a closed shape down to the depth.',
-    roughing: 'Clears the part level by level, leaving an allowance on the walls for a Contour.', // TASK 792: replaced the stepped types
+    roughing: 'Clears the part level by level, down to its shape. Nothing is left on the walls unless you set a Finish allowance (for a Contour to take off).', // TASK 792: replaced the stepped types; TASK 1153: it leaves nothing on the walls until a Finish allowance is set (it starts at 0)
     exterior: 'Cuts just outside a closed shape, for parts you keep. The Origin keeps the bit outside the line.',
     stock: 'The outline of your board. Not cut: it sets the board in the 3D preview and goes in the file as a guide. There is one Stock per document: a new one replaces it.', // TASK 878: was the Stock moved notice
-    contour: 'Finishes the sloped walls: a pass along them at every fine step, no clearing.', // TASK 792
+    contour: 'Finishes a 3D part after its Roughing: passes that follow its slopes, and rings over the flatter ground between them, leaving only a small ridge of wood.', // TASK 792; TASK 1153: a relief Contour also rings the flatter ground (TASK 1124), and only a 3D part takes one
   },
   boundary: { // TASK 810
     silhouette: 'The outline of the part seen from above.',

@@ -20426,3 +20426,14 @@ A Roughing's Step depth and a relief Contour's own step row ("Ridge between pass
 card has no Passes tab any more (its Passes rows were Smoothing, Split, Adaptive heights, Leftover: gone or moved). The owner may refuse: it is the one table entry to revert.
 Test: cards-steptop-1153-node (fail-first on main: `.evidence/1153/fail-first-part3.txt`). Updated: all-tabs-1107 (stepDepth on tool; the relief Contour's tabs), boundary-810,
 no-custom-1111 (the Tool tab's rows), number-stepper-730 (the steppers' DOM order), roughing-contour-792 / stepped-adaptive-717 (row order).
+
+### PART 4: wrong hints (param-hints.js, one line each)
+- cutType:roughing BEFORE "Clears the part level by level, leaving an allowance on the walls for a Contour." AFTER "Clears the part level by level, down to its shape. Nothing is left on the
+  walls unless you set a Finish allowance (for a Contour to take off)." (a new Roughing's allowance is 0: cut-plan.js startRecord)
+- cutType:contour BEFORE "Finishes the sloped walls: a pass along them at every fine step, no clearing." AFTER "Finishes a 3D part after its Roughing: passes that follow its slopes, and
+  rings over the flatter ground between them, leaving only a small ridge of wood." (TASK 1124's rings; TASK 1153 h: a 3D part only)
+- ttStepDepth BEFORE "... and you can still type another there. Empty: the bit’s diameter (a tapered bit: its tip), as the Origin’s pass depth." AFTER "... a Roughing that picks it starts
+  from this (on a 3D relief, never deeper than a small step its Contour can finish), and you can still type another there. Empty: the bit’s diameter (a tapered bit: its tip)."
+  (TASK 1124 RELIEF_ROUGH; "the Origin's pass depth" is a CNC word)
+BUG-ARCHIVE: no entry: these were findings of the settings audit the owner accepted, not owner-reported bugs (the archive's rule 5: audit findings stay in their audit). Test:
+cards-hints-1153-node (the three texts, no old phrase, no unit). (shaper.js CUT_TYPES roughing `desc` still says "leaving an allowance": no reader of `desc` in the app; left, reported.)

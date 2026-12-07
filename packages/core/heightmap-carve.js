@@ -679,36 +679,39 @@ export function cellSteps(g, S, r = { i0: 0, i1: g.nx - 1, j0: 0, j1: g.ny - 1 }
   }
   return S;
 }
-// the cuts near a block of LEAN_BLOCK x LEAN_BLOCK cells (gathered once for all of them: cache): [ax, ay, bx, by, source, ...], a fill: its source alone
-const LEAN_BLOCK = 4;
+// the cuts near a block of LEAN_BLOCK x LEAN_BLOCK cells (gathered once for all of them: cache), each with the LOWEST it reaches anywhere in the block (its
+// profile at its nearest distance to the block; a fill: its floor), lowest first: [{ lb, ax, ay, bx, by, e }] (a fill: ax NaN)
+const LEAN_BLOCK = 8;
 function cutsNear(g, i, j, cache) {
-  const bi = (i / LEAN_BLOCK) | 0, bj = (j / LEAN_BLOCK) | 0, key = bj * 65536 + bi, hx = g.dx / 2, hy = g.dy / 2;
+  const bi = (i / LEAN_BLOCK) | 0, bj = (j / LEAN_BLOCK) | 0, key = bj * 65536 + bi, hx = g.dx / 2, hy = g.dy / 2, T = g.T;
   let near = cache.get(key);
   if (!near) { // the cuts that reach the block (its box round its centre)
     near = [];
     const B = LEAN_BLOCK, bx0 = g.x0 - hx + bi * B * 2 * hx, by0 = g.y0 - hy + bj * B * 2 * hy, bcx = bx0 + B * hx, bcy = by0 + B * hy, bdiag = Math.hypot(B * hx, B * hy);
     piecesNearAll(g, bx0, by0, bx0 + 2 * B * hx, by0 + 2 * B * hy, (ax, ay, bx, by, e) => {
-      if (Number.isNaN(ax)) { near.push(e); return; }
+      if (Number.isNaN(ax)) { near.push({ lb: Math.max(-T, -e.depth), ax, ay, bx, by, e }); return; }
       const wx = bx - ax, wy = by - ay, W2 = wx * wx + wy * wy;
       let t = W2 > 1e-18 ? ((bcx - ax) * wx + (bcy - ay) * wy) / W2 : 0; t = t < 0 ? 0 : t > 1 ? 1 : t;
-      if (Math.hypot(bcx - ax - t * wx, bcy - ay - t * wy) - bdiag <= e.surf.reach) near.push(ax, ay, bx, by, e);
+      const dn = Math.hypot(bcx - ax - t * wx, bcy - ay - t * wy) - bdiag;
+      if (dn <= e.surf.reach) near.push({ lb: Math.max(-T, -e.depth + e.surf.heightAt(Math.max(0, dn))), ax, ay, bx, by, e });
     });
+    near.sort((p, q) => p.lb - q.lb);
     cache.set(key, near);
   }
   return near;
 }
 // the EXACT carve at (x, y) in cell (i, j) (carveCells' own: the lowest any cut's surface is there, its profile at its exact distance; a fill's floor inside its
-// rings; the board's top, or its bottom outside the board's outline)
+// rings; the board's top, or its bottom outside the board's outline). The cuts lowest-first: none past one that cannot go below what is found
 function woodAt(g, x, y, i, j, cache) {
   const T = g.T, near = cutsNear(g, i, j, cache);
   let w = g.inBoard && !g.inBoard(x, y) ? -T : 0;
-  for (let n = 0; n < near.length;) {
-    if (typeof near[n] !== 'number') { const e = near[n++], f = Math.max(-T, -e.depth); if (f < w && fillInside(fillIndex(e), x, y)) w = f; continue; }
-    const ax = near[n], ay = near[n + 1], bx = near[n + 2], by = near[n + 3], e = near[n + 4]; n += 5;
-    if (Math.max(-T, -e.depth) >= w) continue; // (never deeper than its tip: it cannot lower this point)
-    const wx = bx - ax, wy = by - ay, W2 = wx * wx + wy * wy;
-    let t = W2 > 1e-18 ? ((x - ax) * wx + (y - ay) * wy) / W2 : 0; t = t < 0 ? 0 : t > 1 ? 1 : t;
-    const d = Math.hypot(x - ax - t * wx, y - ay - t * wy);
+  for (const c of near) {
+    if (c.lb >= w) break;
+    const e = c.e;
+    if (Number.isNaN(c.ax)) { if (fillInside(fillIndex(e), x, y)) w = c.lb; continue; }
+    const wx = c.bx - c.ax, wy = c.by - c.ay, W2 = wx * wx + wy * wy;
+    let t = W2 > 1e-18 ? ((x - c.ax) * wx + (y - c.ay) * wy) / W2 : 0; t = t < 0 ? 0 : t > 1 ? 1 : t;
+    const d = Math.hypot(x - c.ax - t * wx, y - c.ay - t * wy);
     if (d > e.surf.reach) continue;
     const v = Math.max(-T, -e.depth + e.surf.heightAt(d));
     if (v < w) w = v;

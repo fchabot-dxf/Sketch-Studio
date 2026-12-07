@@ -33,12 +33,14 @@ try {
 
   tapRow(o2);
   eq([lit(), selected(), drawn()], [[o2], [o2], 1], 'a tapped row: only it lit, it is THE selected row, the canvas draws its paths only');
+  await app.pause(600); // TASK 1147: two taps within the pairing window are a double tap (it opens the operation): this is a SEPARATE second tap
   tapRow(o2);
   eq([lit(), selected(), drawn()], [[o2], [o2], 1], 'a second tap on the selected row changes nothing');
   tapRow(o1);
   eq([lit(), selected(), drawn()], [[o1], [o1], 1], 'another row: only it');
   clickAt(0, 20);
   eq([lit(), selected(), drawn()], [[], [], 2], 'a shape tapped on the canvas: it is selected and NO row is lit (owner 2026-12-06), the canvas draws its operations');
+  await app.pause(600); // TASK 1147: past the pairing window of the first tap on this row
   tapRow(o1);
   eq([lit(), selected(), drawn()], [[o1], [o1], 1], 'the row again: only it');
   clickAt(50, 120);

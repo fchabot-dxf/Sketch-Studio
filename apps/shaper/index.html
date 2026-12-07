@@ -756,7 +756,7 @@
     .ops-row.is-selected, .ops-row.is-open { background: var(--sk-prep-selected-fill); } /* TASK S2: the operation open in the card */
     .ops-grip { flex: 0 0 24px; display: flex; align-items: center; justify-content: center; color: var(--sk-prep-unit); cursor: grab; border-radius: 4px; }
     .ops-grip:focus-visible { outline: 2px solid var(--sk-prep-focus); outline-offset: -2px; }
-    .ops-pick { all: unset; box-sizing: border-box; flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 5px 4px; cursor: pointer; }
+    .ops-pick { all: unset; touch-action: manipulation; box-sizing: border-box; flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 5px 4px; cursor: pointer; }
     .ops-num { flex: 0 0 20px; height: 20px; border-radius: 50%; background: var(--sk-prep-card-bg); display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600; }
     /* TASK 817: a row whose paths are generating: a turning ring round its number, drawn in the number's own box (absolute: the row never moves) */
     .ops-row.is-generating .ops-num { position: relative; }

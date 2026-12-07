@@ -27,6 +27,7 @@
 import { mountDisclosure, CARET_SVG } from './disclosure.js'; // TASK 757: the fold (open on a wide screen, folded on a phone)
 import { bindHint } from './hint.js';
 import { showContextMenu } from '#ui/context-menu.js'; // TASK 1106: THE context menu (a row's actions)
+import { bindDoubleActivation } from '#ui/double-activation.js'; // TASK 1147: THE double click / double tap detector
 import { createLongPress, LONG_PRESS_SLOP } from '#ui/long-press.js'; // TASK 1106: THE touch-and-hold detector (a row held still: its menu)
 const DRAG_START_PX = 4;    // a lifted row that moves less than this (vertically) is not moved yet
 export const HOLD_MS = 350; // a touch held this long (still) arms the row: a move then lifts it (held still on to LONG_PRESS_MS: its menu)
@@ -255,7 +256,7 @@ export function createOpList(hostEl, { getOps, onMove, onPick, isSelected = () =
         pick.append(mark);
       }
       pick.addEventListener('click', () => onPick(op));
-      pick.addEventListener('dblclick', () => onEdit(op)); // TASK S2: a double-click opens it too
+      bindDoubleActivation(pick, () => onEdit(op), { key: op.id }); // TASK S2: a double click opens it too; TASK 1147: a double TAP too (iOS sends no dblclick); the id names the row across the re-render of the first click
       // TASK 806: in Fusion the selected row shows its Select in Fusion button, beside its text
       const acts = isSelected(op) ? ACTIONS.filter((a) => !a.show || Boolean(onSelectInFusion && showSelectInFusion(op))).map((a) => {
         const b = doc.createElement('button'); b.type = 'button'; b.className = `ops-act ${a.cls}`;

@@ -387,6 +387,7 @@ export async function mountReviewView({ host, info, getInputs, look: initialLook
     const inputs = getInputs();
     const rel = buildRelief({ ...inputs, cache: reliefCache, carve: false }); // the cache reuses the work of unchanged cuts / levels; the grid: carved in the background
     const call = ++carveCall;
+    simWaiting = null;
     disposeGroup();
     if (rel.stats.board === 'none') { // TASK 757: an empty design: no board, no grid, the Export step's empty-state message (the 2D view's) in the info
       box = null; lastSig = sig; lastRel = null;
@@ -419,7 +420,8 @@ export async function mountReviewView({ host, info, getInputs, look: initialLook
     carveJob(rel.carve).then((parts) => {
       if (!parts || call !== carveCall) return; // (superseded: a later build carves its own)
       rel.grid = carvedGrid(parts); rel.stats.cells = parts.nx * parts.ny; rel.stats.ms.carve = parts.carveMs; rel.stats.ms.carveWait = performance.now() - t1 - parts.carveMs; // (the carve's own time; its wait: the queue, the copies)
-      if (!simOn) { showRelief(rel); render(); } // (a simulation shows its own wood; its end shows this part)
+      if (simWaiting) { const spec = simWaiting; simWaiting = null; setSim(spec); } // (a run asked for while carving: on the part's own board now)
+      else if (!simOn) { showRelief(rel); render(); } // (a simulation shows its own wood; its end shows this part)
       lastBuild = built(); logged();
       showInfo(lines);
     }, (e) => {
@@ -461,7 +463,7 @@ export async function mountReviewView({ host, info, getInputs, look: initialLook
   //   built across frames any more). ──
   const SIM_REMESH_MS = 45, SIM_HEAVY_MS = 8, SIM_HEAVY_FOR_MS = 1000; // DDCS createPreviewPanel.js: the remesh throttle and the degrade net
   const SIM_FINISHED = -1; // TASK 1138: sim.shown when the finished part (the still Review's meshes) is shown: the run over
-  let simOn = false, sim = null, lastSim = null;
+  let simOn = false, sim = null, lastSim = null, simWaiting = null;
   const passMaterials = new Map(); // colour -> material
   function passMaterial(color) {
     if (!passMaterials.has(color)) passMaterials.set(color, new THREE.MeshBasicMaterial({ color: new THREE.Color(color), transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }));
@@ -540,6 +542,7 @@ export async function mountReviewView({ host, info, getInputs, look: initialLook
   }
   function setSim(spec) {
     if (!spec) { endSim(); return lastSim; }
+    if (lastRel && !lastRel.rel.grid && lastRel.rel.carve) { simWaiting = spec; return null; } // (TASK 1146: the part still carving: this run starts when it arrives)
     if (!lastRel || !lastRel.rel.grid) return null; // no board (an empty design), or nothing cut on it: the finished part stays
     simOn = true;
     const t0 = performance.now();
@@ -581,6 +584,7 @@ export async function mountReviewView({ host, info, getInputs, look: initialLook
     return lastSim;
   }
   function endSim(reshow = true) { // reshow false: the caller builds the board itself (refresh)
+    simWaiting = null;
     if (sim) disposePasses();
     sim = null;
     if (!simOn) return;

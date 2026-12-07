@@ -125,7 +125,7 @@ export async function openWaveReliefSession({ tag }) {
     await waitFor(`!document.getElementById('sim-preview-all').disabled`, 'the Simulate card ready', SIM_PERF_CONFIG.readyWaitMs);
     await clickEl('#review-sim-toggle'); // the panel over the view (closed at first)
     console.log(`PERF the timeline ready (paths generated + the preview copy) in ${Date.now() - t0} ms: ${JSON.stringify((await sim()).ops)}`);
-    await waitFor(`import('/apps/shaper/src/main.js').then((m) => !!(m.currentReviewView() && m.currentReviewView().lastBuild))`, 'the 3D built', SIM_PERF_CONFIG.buildWaitMs);
+    await waitFor(`import('/apps/shaper/src/main.js').then((m) => !!(m.currentReviewView() && m.currentReviewView().lastBuild && !m.currentReviewView().lastBuild.carving))`, 'the 3D built (TASK 1146: its part carved in the background)', SIM_PERF_CONFIG.buildWaitMs);
     const finished = await evalJs(`import('/apps/shaper/src/main.js').then((m) => m.currentReviewView().lastBuild)`);
     console.log(`PERF the finished part (the Review's build): ${finished.triangles} triangles, ${finished.levels} levels, ${Math.round(finished.ms)} ms`);
     await clickEl('#sim-preview-all');

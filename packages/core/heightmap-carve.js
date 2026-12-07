@@ -446,9 +446,10 @@ export function fillRings(g, rings, depth) {
 // until it is at or below the exact carve at every corner of the cell on its side (the corners are carved exactly: hn), so the drawn surface is never above the
 // wood at the cell's sample points (its centre: exact; its corners). A wall is drawn only where two pieces disagree by more than `wallTolCells` of a cell
 // (apps/shaper/src/review-heightfield.js: at a cell's edge line, or between two cells): a real step (an end mill's wall, a terrace's edge); planes that nearly
-// meet (a ball's scallops) join. A cell steeper than `maxSlope` (a flank near the vertical: its tangent changes faster than a cell can show) is drawn level
-// at the lowest the cuts reach over it (hc): a steep flank reads as steps, never as a tilted plane sticking out of its cell. So is a cell whose lowest (hc) lies
-// below its pieces by more than the tolerance (a cut narrower than the samples, between them): it is never drawn above that cut.
+// meet (a ball's scallops) join. A cell steeper than `maxSlope` (a flank near the vertical: its tangent turns faster than a cell can show, the neighbours'
+// tangents would not meet) is drawn as the plane through its four corners (exact, shared with its neighbours: a V's wall is one slope), no higher than its
+// centre. A cell whose lowest (hc) lies below its pieces by more than the tolerance (a cut narrower than the samples, between them) is drawn level at that lowest:
+// it is never drawn above that cut.
 export const CELL_SURFACE = Object.freeze({ wallTolCells: 0.25, maxSlope: 0.7 });
 /** The wall tolerance of a grid (mm): CELL_SURFACE.wallTolCells of its cell. */
 export const wallTolOf = (g) => CELL_SURFACE.wallTolCells * Math.max(g.dx, g.dy);
@@ -462,9 +463,26 @@ export function cellSurfaces(g, A, B, j0 = 0, j1 = g.ny - 1) {
   const { nx, dx, dy } = g, hx = dx / 2, hy = dy / 2, NX = nx + 1, tol = wallTolOf(g), hn = g.hn;
   const OX = [-hx, hx, -hx, hx], OY = [-hy, -hy, hy, hy];
   for (let j = Math.max(0, j0); j <= Math.min(g.ny - 1, j1); j++) for (let i = 0; i < nx; i++) {
-    const k = j * nx + i, zH = g.zc[k], steep = Math.hypot(g.gx[k], g.gy[k]) > CELL_SURFACE.maxSlope, gx = steep ? 0 : g.gx[k], gy = steep ? 0 : g.gy[k], corner = [j * NX + i, j * NX + i + 1, (j + 1) * NX + i, (j + 1) * NX + i + 1];
+    const k = j * nx + i, steep = Math.hypot(g.gx[k], g.gy[k]) > CELL_SURFACE.maxSlope, corner = [j * NX + i, j * NX + i + 1, (j + 1) * NX + i, (j + 1) * NX + i + 1];
+    let zH = g.zc[k], gx = g.gx[k], gy = g.gy[k];
+    if (steep) { // a steep flank: its tangent turns faster than a cell shows (neighbours' tangents would not meet): the plane through its four corners (exact; shared
+      // with the neighbours: they meet), no higher than its centre (exact)
+      const z = corner.map((c) => hn[c]);
+      gx = (z[1] + z[3] - z[0] - z[2]) / (2 * dx); gy = (z[2] + z[3] - z[0] - z[1]) / (2 * dy);
+      const mean = (z[0] + z[1] + z[2] + z[3]) / 4;
+      zH = Math.min(mean, g.zc[k]);
+      // one slope only: the corners on one plane and the centre on it (within the tolerance); else (a step, a crease in the cell) level at the cell's lowest
+      if (Math.abs(z[0] + z[3] - z[1] - z[2]) / 4 > tol || Math.abs(mean - g.zc[k]) > tol) {
+        A[4 * k] = g.hc[k]; A[4 * k + 1] = 0; A[4 * k + 2] = 0; A[4 * k + 3] = 0; B[4 * k] = 0; B[4 * k + 1] = 0; B[4 * k + 2] = 0; B[4 * k + 3] = 0;
+        continue;
+      }
+      // and no higher than the centre cut's tangent at any corner: the bit's surface is convex (it lies over its tangent), so the plane lies under it everywhere
+      let over = 0;
+      for (let q = 0; q < 4; q++) over = Math.max(over, zH + gx * OX[q] + gy * OY[q] - (g.zc[k] + g.gx[k] * OX[q] + g.gy[k] * OY[q]));
+      zH -= over;
+    }
     let edge = false, n0 = 0, n1 = 0, e = 0, zL = 0;
-    { // a STEP between flat floors through the cell: its corners on two levels, the crossing on each side where the lower floor's cuts end (exact: ncv); the
+    if (!steep) { // a STEP between flat floors through the cell: its corners on two levels, the crossing on each side where the lower floor's cuts end (exact: ncv); the
       // line through the two crossings (the neighbour cell shares each crossing: the wall runs on unbroken)
       const zs = corner.map((c) => hn[c]), lo = Math.min(...zs), hi = Math.max(...zs);
       if (hi - lo > tol && zs.every((z) => z - lo <= tol || hi - z <= tol)) {
@@ -495,7 +513,7 @@ export function cellSurfaces(g, A, B, j0 = 0, j1 = g.ny - 1) {
         }
       }
     }
-    if (!edge && Number.isFinite(g.edz[k])) {
+    if (!steep && !edge && Number.isFinite(g.edz[k])) {
       n0 = g.enx[k]; n1 = g.eny[k]; e = g.ee[k];
       edge = g.edz[k] < zH + e * (gx * n0 + gy * n1) - tol; // (a real step where the edge crosses: the cut's floor below the main plane there)
       zL = g.edz[k];
@@ -505,7 +523,7 @@ export function cellSurfaces(g, A, B, j0 = 0, j1 = g.ny - 1) {
       // line crosses the cell's sides); a third direction: no edge
       if (edge && (g.eam[k] || (Number.isFinite(g.e2z[k]) && g.e2z[k] < zH + tol && !sideClear(OX, OY, n0, n1, e, g.e2x[k], g.e2y[k], g.e2e[k])))) edge = false;
     }
-    for (let c = 0; c < 2 && !edge && !g.wam[k]; c++) { // the centre's own cut ENDS inside the cell (two directions kept): beyond its edge the wood is higher (another floor, the top),
+    for (let c = 0; c < 2 && !steep && !edge && !g.wam[k]; c++) { // the centre's own cut ENDS inside the cell (two directions kept): beyond its edge the wood is higher (another floor, the top),
       // flat at its corners' lowest; the line the corners agree with (beyond it all higher than the main plane, before it none)
       const b = c ? g.w2b[k] : g.wb[k], ux = c ? g.w2x[k] : g.wnx[k], uy = c ? g.w2y[k] : g.wny[k];
       if (!Number.isFinite(b)) continue;
@@ -541,7 +559,7 @@ export function cellSurfaces(g, A, B, j0 = 0, j1 = g.ny - 1) {
     for (let q = 0; q < 4; q++) hMin = Math.min(hMin, zH - lowH + gx * OX[q] + gy * OY[q]);
     const drawnMin = edge ? Math.min(hMin, zL - lowL) : hMin;
     // (or a cut over the centre that is not the lowest there yet dips below the main plane in the cell: the plane does not hold)
-    if (steep || g.hc[k] < drawnMin - tol || g.oz[k] < hMin - tol) { // a steep flank, or such a cut: level, at the lowest the cuts reach over the cell (hc: never above the wood anywhere in it)
+    if (g.hc[k] < drawnMin - tol || g.oz[k] < hMin - tol) { // such a cut: level, at the lowest the cuts reach over the cell (hc: never above the wood anywhere in it)
       A[4 * k] = g.hc[k]; A[4 * k + 1] = 0; A[4 * k + 2] = 0; A[4 * k + 3] = 0; B[4 * k] = 0; B[4 * k + 1] = 0; B[4 * k + 2] = 0; B[4 * k + 3] = 0;
       continue;
     }

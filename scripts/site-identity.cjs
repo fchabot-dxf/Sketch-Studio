@@ -160,19 +160,16 @@ function maskableParts(app) {
   const drawing = layers.join('');
   const wrap = (body) => `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64' width='64' height='64'>${body}</svg>`;
   const background = wrap(`<rect width='64' height='64' fill='${app.tile}'/>${grid}`);
-  // the drawing's pixel bounds (rendered alone on transparent, 4 px per unit): its bounding-box centre, and its farthest drawn pixel from that centre
+  // the drawing's farthest drawn pixel from the icon's centre (32, 32: where the designer centred it; rendered alone on transparent, 4 px per unit)
   const r = new (resvg())(resolvePathLength(wrap(drawing)), { fitTo: { mode: 'width', value: 256 } }).render();
   const px = r.pixels; // (a getter that copies the buffer: read once)
-  let x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1;
-  for (let y = 0; y < r.height; y++) for (let x = 0; x < r.width; x++) if (px[(y * r.width + x) * 4 + 3] > 8) { x0 = Math.min(x0, x); x1 = Math.max(x1, x + 1); y0 = Math.min(y0, y); y1 = Math.max(y1, y + 1); }
-  const cx = (x0 + x1) / 8, cy = (y0 + y1) / 8; // viewBox units
   let reach = 0;
   for (let y = 0; y < r.height; y++) for (let x = 0; x < r.width; x++) {
     if (px[(y * r.width + x) * 4 + 3] <= 8) continue;
-    reach = Math.max(reach, Math.hypot(Math.max(Math.abs(x / 4 - cx), Math.abs((x + 1) / 4 - cx)), Math.max(Math.abs(y / 4 - cy), Math.abs((y + 1) / 4 - cy)))); // the pixel's far corner
+    reach = Math.max(reach, Math.hypot(Math.max(Math.abs(x / 4 - 32), Math.abs((x + 1) / 4 - 32)), Math.max(Math.abs(y / 4 - 32), Math.abs((y + 1) / 4 - 32)))); // the pixel's far corner
   }
   const scale = (MASKABLE_SAFE_RADIUS - MASKABLE_MARGIN) * 64 / reach;
-  const parts = { background, drawing, scale, cx, cy, svg: wrap(`${background.replace(/^<svg[^>]*>|<\/svg>$/g, '')}<g transform='translate(32 32) scale(${scale.toFixed(4)}) translate(${(-cx).toFixed(3)} ${(-cy).toFixed(3)})'>${drawing}</g>`) };
+  const parts = { background, drawing, scale, svg: wrap(`${background.replace(/^<svg[^>]*>|<\/svg>$/g, '')}<g transform='translate(32 32) scale(${scale.toFixed(4)}) translate(-32 -32)'>${drawing}</g>`) };
   maskableCache.set(app.icon, parts);
   return parts;
 }

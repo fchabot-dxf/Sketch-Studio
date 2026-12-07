@@ -74,6 +74,7 @@ try {
     ok(drawn > 0, `${app.id}: the maskable icon draws something`);
     ok(worst <= si.MASKABLE_SAFE_RADIUS * W + 1, `${app.id}: every drawn pixel lies inside the safe zone (the centred circle of 80 % of the size): farthest ${worst.toFixed(1)} of ${(si.MASKABLE_SAFE_RADIUS * W).toFixed(1)} px`);
     ok(worst >= 0.35 * W, `${app.id}: the drawing is enlarged: its bounding circle is ${(200 * worst / W).toFixed(1)} % of the icon (at least 70 %)`);
+    ok(si.maskableSvg(app).includes(`<g transform='translate(32 32) scale(${si.maskableParts(app).scale.toFixed(4)}) translate(-32 -32)'>`), `${app.id}: the drawing is a pure scale about the icon's centre (no translation)`);
     // no flat ring, no tile corner: the opaque background reaches the four corners and the four edges' middles; the corners are the background's own pixels
     for (const [x, y] of [[0, 0], [W - 1, 0], [0, W - 1], [W - 1, W - 1], [W / 2, 0], [W / 2, W - 1], [0, W / 2], [W - 1, W / 2]]) {
       const o = (y * W + x) * 4;

@@ -20093,8 +20093,8 @@ Task 1127 (owner 2026-12-06: "I'd also want back the app switcher above stages, 
 Maskable (Android home-screen) icons now FILL the launcher's shape. scripts/site-identity.cjs: `maskableParts(app)` splits the registry icon by its fixed shape
 (`<g clip-path='url(#cx)'>` layers: an optional leading M/H/V-only grid path with stroke-width 1.3, then the drawing). Background = tile colour + that grid, unclipped,
 full bleed (the grid already spans the 64 x 64, so no extension is needed; Trace has no grid, plain tile colour; no registry field was needed). Drawing = the rest,
-moved so its pixel bounding-box centre is the icon centre and scaled so its farthest drawn pixel (rendered alone at 4 px/unit) sits MASKABLE_MARGIN (0.02) inside the
-W3C safe zone (centred circle, diameter 80 % of the size). Scales: Sketch 0.833, Shaper 1.044, Pen Plotter 0.858, Trace 0.774 (was 0.64 for all). The 'any' icons,
+scaled about the icon's own centre (32, 32; no re-centring, the designer's centring stays: owner: Shaper looked off-centre when re-centred on its pixel bbox) so its farthest drawn pixel (rendered alone at 4 px/unit) sits MASKABLE_MARGIN (0.02) inside the
+W3C safe zone (centred circle, diameter 80 % of the size). Scales: Sketch 0.817, Shaper 0.981, Pen Plotter 0.866, Trace 0.788 (was 0.64 for all). The 'any' icons,
 favicon, apple-touch-icon and the in-app icons are untouched (tests assert them equal to the registry icon's render). Test tests/pwa-installable-1128.test.js: 192 checks.
 Evidence: .evidence/1149/maskable-preview.png (before/after under circle, squircle, rounded square, 192 px; rendered by resvg through the same functions, no browser).
 Owner: an installed app takes the new icon when Chrome refreshes its WebAPK (a day or so after the manifest changes) or after uninstall + reinstall.

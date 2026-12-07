@@ -882,6 +882,9 @@
       .cut-bit-pop .cut-type-opt, .cut-bit-edit { min-height: 48px; font-size: 13px; gap: 6px; padding: 4px 8px; }
       .cut-bit-edit { min-height: 44px; }
     }
+    @media (max-width: 640px) { /* TASK 1148 (owner 2026-12-06: a bowl bit's row overlapped its neighbours in a 128 px menu): on a phone the beside-the-card room is ~130 px, so the Tool menu opens OVER the card, from its Tool row down, as wide as the card (its own width: 236 px) */
+      .cut-bit-pop { right: 0; width: 100%; }
+    }
     /* TASK 842: the My bits window (the Sync dialog's card, header and buttons: .sync-modal ...) */
     .tt-modal { max-width: 520px; }
     .tt-card { max-height: min(86vh, 760px); overflow-y: auto; }

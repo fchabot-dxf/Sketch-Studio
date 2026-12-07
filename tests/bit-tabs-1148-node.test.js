@@ -5,6 +5,7 @@
 //  2. the card's Tool menu: the same bar; it opens on the tab of the operation's CURRENT bit, else the tab chosen last; choosing a bit from another tab sets it (the cut record
 //     holds that bit's copy); one type only = no strip.
 //  3. the catalogue keeps its six tabs (the same bar, built once for both).
+//  4. TASK 1148: the My bits window's intro is ONE short line.
 import assert from 'node:assert/strict';
 import { open } from './helpers/node-app.js';
 import SettingsManager, { createSettingsManager } from '#core/settings-manager.js';
@@ -38,6 +39,7 @@ try {
     const tabs = () => wa('.tt-list-tab').map((b) => b.dataset.type), lit = () => wa('.tt-list-tab.is-active').map((b) => b.dataset.type);
     const rows = () => wa('.tt-list .tt-row').map((r) => r.dataset.bit);
     win.open();
+    eq(w('.tt-desc').textContent, 'Your bits, for all your designs.', 'the window's intro is one short line (it was a 70-word paragraph)');
     ok(w('.tt-list-tabs').hidden, 'only end mills (the first-use list): the strip is hidden');
     eq(rows(), DEFAULT_BITS.map((b) => b.id), 'only end mills: all of them listed');
     saveBits([...DEFAULT_BITS, BN, BOWL, TBN], s); win.open();

@@ -20368,6 +20368,12 @@ Task 1140 (owner 2026-12-06 on his phone: a relief, a Roughing generated, a Cont
   worker carve is needed before this ships (proposed, not done).
 - **Round 2 tests**: review-truth-1146-node 20 checks (added: the drawn surface never above the exact carve at the samples and within 0.05 mm between them (0.02 mm
   horizontal tolerance at curved walls), ball scallops join (no wall), the end mill's wall on its edge line).
+- **Round 2 runs** (after merging origin/main, 3be9aa17): export-sim-801-perf-wave-3d failed on 3ab5d10c (the scrub kept one cursor: the live redraw recomputed
+  the surfaces of whole rows, 3D rebuilds median 12-13 ms over the degrade net's 8 ms for 1 s: "3D: the end state (this device is too slow...)"); fixed in 905f50cf
+  (the dirty rectangle's cells only, columns too; no allocation per cell): rebuilds median 7, p95 12 ms, passes. gate:quick waited on the main lane (its 8 min
+  estimate is past the side lane's 5; a gate:merge and a 100 min ddcs gate held it): the 90 affected quick tests run directly, 90 / 90 pass
+  (.evidence/1146/quick-results-r3.txt, the export corpora op-paths-817 / opfirst / origin-rules-803 among them: their md5 unchanged); the 16 Review / simulation /
+  relief live tests one at a time, 16 / 16 pass (.evidence/1146/live-results-r3.txt).
 ## TURN 1127
 Task 1127 (owner 2026-12-06: "I'd also want back the app switcher above stages, sketch studio etc"): the shared drawer (packages/ui/app-sidebar.js) has an APP ROW as its first section in every host, phone and desktop: the registry's four apps (icon over name, 44 px+ cells, four fit 390 px), the current one aria-current and a span (the stage tabs' active look), the others plain links (same tab). It REVERSES task 696's no-links ruling, by the owner's word.
 - Addresses declared once: `host` per app in packages/ui/app-registry.js (the Pages hosts, formerly build-site.cjs SITE_HOST, which now reads them from the registry); `appHref(id, pathname)` gives the link from the page's own address: a page under /apps/<x>/ (the repo served as is: local dev, the test server) links /apps/<id>/, a site's root page links https://<host>/ (one rule, the document's own location; no environment switch).

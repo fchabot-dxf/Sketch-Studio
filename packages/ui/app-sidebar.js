@@ -1,6 +1,8 @@
 // packages/ui/app-sidebar.js — the shared APP SIDEBAR (TASK 473), modelled on Shaper Studio's: a hamburger button in the header
 // opens a dark left drawer with the DOCUMENT name and the host's ACTIONS. (TASK 776: the Google account is the round avatar of the header, account-avatar.js; the drawer has no account row.)
-// TASK 696: each app is its own website, so the drawer links to no other app (the GO TO section is gone).
+// TASK 696 removed the GO TO section (each app is its own website); TASK 1127 (owner: "I'd also want back the app switcher above stages") brings back ONE row of the
+// registry's apps at the top of the drawer: the current app marked (not a link), the others links to that app's own website (appHref, app-registry.js).
+// `appSwitch: false` leaves it out (Shaper in Fusion's palette: the panel is Shaper only).
 //
 // DECLARED per host — the sidebar never knows host specifics:
 //   createAppSidebar({ current, docName, actions }) → { el, chevron, open, close, toggle, isOpen, setDocName, setActions, destroy }
@@ -31,7 +33,7 @@
 // tokens in its index.html). Below 768px the drawer is 85vw wide — the same slide-over pattern as #ui/mobile-drawer.js.
 
 // The app's name comes from THE registry (#ui/app-registry.js): one source for the header button, the tab title and the favicon.
-import { appById } from './app-registry.js';
+import { APPS, appById, appHref, appIconDataUri } from './app-registry.js';
 import { SHORT_VIEWPORT_QUERY } from './short-viewport.js';
 import { buildStageAction } from './app-header.js'; // TASK 880: a stage's declared actions, built as the header builds them
 import { showContextMenu, closeContextMenu } from './context-menu.js'; // TASK 1110: THE menu, dropped from the workspace switch
@@ -81,6 +83,15 @@ function injectStyles() {
 /* TASK 602: a menu taller than the screen (a phone in landscape: 360 px) scrolls under a finger instead of cutting its last entries off */
 .sk-sidebar-content { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; height: 100%; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
 .sk-sidebar-stages { display: none; }
+/* TASK 1127: the app row, the drawer's first section in every host: equal cells, the app's registry icon over its name; the current one takes the active stage's look */
+.sk-sidebar-apps { display: flex; gap: 4px; padding: 6px 8px; border-bottom: 1px solid var(--sk-sidebar-sep, rgba(127,127,127,0.3)); }
+.sk-sidebar-app { flex: 1 1 0; min-width: 0; min-height: 44px; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 0;
+  border: 1px solid var(--sk-sidebar-sep, rgba(127,127,127,0.35)); border-radius: 8px; background: transparent; color: inherit; text-decoration: none; text-align: center;
+  font: 600 10px/1.1 system-ui, -apple-system, 'Segoe UI', sans-serif; white-space: nowrap; }
+a.sk-sidebar-app:hover { background: var(--sk-sidebar-hover, rgba(127,127,127,0.14)); }
+.sk-sidebar-app.active { background: var(--sk-selection, var(--sk-sidebar-accent, #2c65ff)); border-color: transparent; color: #fff; }
+.sk-sidebar-app:focus-visible { outline: 2px solid var(--sk-selection, #3B82F6); outline-offset: -2px; }
+.sk-sidebar-app img { width: 24px; height: 24px; flex: 0 0 auto; display: block; }
 .sk-sidebar-chevron { display: none; }
 .sk-stage-switch { display: none; }
 @media (max-width: 640px), ${SHORT_VIEWPORT_QUERY} {
@@ -152,7 +163,7 @@ function injectStyles() {
   document.head.appendChild(s); stylesInjected = true;
 }
 
-export function createAppSidebar({ current, docName = 'Untitled', actions = [], views = {}, onRenameDoc = null, status = null, stages = [], activeStage = null, onStageChange = null } = {}) {
+export function createAppSidebar({ current, docName = 'Untitled', actions = [], views = {}, onRenameDoc = null, status = null, stages = [], activeStage = null, onStageChange = null, appSwitch = true } = {}) {
   injectStyles();
   const cur = appById(current);
   let acts = Array.isArray(actions) ? actions : [];
@@ -210,6 +221,19 @@ export function createAppSidebar({ current, docName = 'Untitled', actions = [], 
     content.innerHTML = '';
     if (viewId !== 'main' && viewDefs[viewId]) { renderView(viewDefs[viewId]); return; }
     viewId = 'main';
+    if (appSwitch) { // TASK 1127: the app row, above the stages
+      const row = document.createElement('div'); row.className = 'sk-sidebar-apps'; row.dataset.section = 'apps';
+      for (const app of APPS) {
+        const here = app.id === current;
+        const c = document.createElement(here ? 'span' : 'a'); c.className = 'sk-sidebar-app' + (here ? ' active' : ''); c.dataset.app = app.id;
+        if (here) c.setAttribute('aria-current', 'page'); else c.href = appHref(app.id, document.location.pathname);
+        const ic = document.createElement('img'); ic.src = appIconDataUri(app.id); ic.alt = ''; ic.setAttribute('aria-hidden', 'true');
+        const nm = document.createElement('span'); nm.textContent = app.name;
+        c.append(ic, nm);
+        row.appendChild(c);
+      }
+      content.appendChild(row);
+    }
     if (stageList.length) {
       const sb = document.createElement('div'); sb.className = 'sk-sidebar-stages'; sb.dataset.section = 'stages';
       for (const s of stageList) {
@@ -353,7 +377,7 @@ export function createAppSidebar({ current, docName = 'Untitled', actions = [], 
     }
     return false;
   };
-  const focusables = () => [...drawer.querySelectorAll('button:not(:disabled)')].filter((b) => !isHiddenByLayout(b));
+  const focusables = () => [...drawer.querySelectorAll('button:not(:disabled), a[href]')].filter((b) => !isHiddenByLayout(b));
   function firstFocus() { const f = focusables(); if (f[0]) f[0].focus(); }
 
   const onKey = (e) => {

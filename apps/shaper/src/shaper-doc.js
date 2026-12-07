@@ -9,13 +9,14 @@
 
 import { reconcileCutPlan, reconcileStore, keepHolesFromOtherSketches, v2PlanEntries, isContourKey, partKeyOf, settingsPart, recordOf } from './cut-plan.js'; // TASK 761: the stored plan reconciled with the document's regions, here, once; TASK 774; TASK S1
 import { opKeyOf, settingsOf, migrationOrder } from './operations.js'; // TASK S1: the v2 records grouped into operations as the list showed them
-import { captureStore, applyStore, storeOps, membersOf, regionOf, removeRef, insertOp, setOpSettings, setOpsOn, CONTOUR_TYPE } from './operations-store.js'; // TASK S1: the operations + regions store; TASK S2: the Contours' own values (migrateContours)
+import { captureStore, applyStore, storeOps, membersOf, regionOf, removeRef, insertOp, setOpSettings, setOpsOn, CONTOUR_TYPE, storeVersion } from './operations-store.js'; // TASK S1: the operations + regions store; TASK S2: the Contours' own values (migrateContours)
 import { wallsOf, levelsBand } from '#core/stepped-cut.js'; // TASK S2: a Contour's walls in effect; the band a Roughing / Contour is cut down to
-import { getStock, setStock } from './stock.js'; // THE stock declaration (TASK 459): {thickness, width, height, margin}, base mm
-import { captureStl, applyStl, captureStlDoc, applyStlDoc } from './stl-source.js'; // TASK 790: the STL the design came from (or none)
-import { captureSelections, applySelections, getSelections, getClearToken } from './selection-list.js'; // TASK 795: the selection list
+import { getStock, setStock, stockRevision } from './stock.js'; // THE stock declaration (TASK 459): {thickness, width, height, margin}, base mm
+import { captureStl, applyStl, captureStlDoc, applyStlDoc, stlRevision } from './stl-source.js'; // TASK 790: the STL the design came from (or none)
+import { captureSelections, applySelections, getSelections, getClearToken, selectionsRevision } from './selection-list.js'; // TASK 795: the selection list
+import { digestText } from './selection-edit.js'; // TASK 1136: a relief's levels' hash (levelsHash)
 import { forget as forgetPaths } from './op-paths.js'; // TASK S3: a document read is not out of date (op-paths.js OUT OF DATE)
-import { getHubTargets, setHubTargets } from './shaperhub-target.js'; // TASK 884: the files this design was last sent as on ShaperHub, per ticked-operation set (Keep ShaperHub up to date)
+import { getHubTargets, setHubTargets, hubTargetsRevision } from './shaperhub-target.js'; // TASK 884: the files this design was last sent as on ShaperHub, per ticked-operation set (Keep ShaperHub up to date)
 
 // TASK 774: 2 = written under the SAME-SKETCH hole rule of derived faces (commit 27c00a4); a document below 2 (or a sidecar without a version) was
 // saved under the old rule: applyShaperDoc keeps its cuts' holes from other sketches (cut-plan.js keepHolesFromOtherSketches).
@@ -41,6 +42,23 @@ export function applyPrepare(p) {
   if (p && Number.isFinite(p.stockThickness)) setStock({ ...getStock(), thickness: p.stockThickness });
 }
 
+/** TASK 1136: the Shaper document's REVISION: changes whenever captureShaperDoc() could return something else (each store it reads has its own change mark). The
+ *  document buffer reads the sidecar again only when it changed (#ui/document-buffer-core.js hostRevision). */
+export const shaperDocRevision = () => `${storeVersion()}.${stockRevision()}.${stlRevision()}.${selectionsRevision()}.${hubTargetsRevision()}`;
+// TASK 1136: a region's LEVELS (a relief's: MBs of JSON at 0.05 mm) are a large immutable value (a region is replaced, never changed): the document carries their
+// hash beside them (`levelsHash`, #core/document.js BLOB_HASH_SUFFIX), made once per levels array, so a document is compared by it and saved with the levels. A
+// stored region's own levelsHash is never trusted: the hash is made again from the levels (a region copied with other levels must not keep the old one).
+const LEVELS_HASH = new WeakMap(); // levels array -> its hash
+function levelsHashOf(levels) {
+  let h = LEVELS_HASH.get(levels);
+  if (h === undefined) { h = digestText(JSON.stringify(levels)); LEVELS_HASH.set(levels, h); }
+  return h;
+}
+const withLevelsHash = (regions) => Object.fromEntries(Object.entries(regions).map(([k, r]) => [k, r && Array.isArray(r.levels) ? { ...r, levelsHash: levelsHashOf(r.levels) } : r]));
+/** A stored document's regions without their levelsHash (a document's field only: the store keeps the levels, the hash is made again when it is written). */
+const withoutLevelsHash = (d) => (d && d.regions && typeof d.regions === 'object'
+  ? { ...d, regions: Object.fromEntries(Object.entries(d.regions).map(([k, r]) => { if (!r || typeof r !== 'object' || !('levelsHash' in r)) return [k, r]; const { levelsHash, ...rest } = r; return [k, rest]; })) }
+  : d);
 /** The persisted Shaper document (what createDocumentBuffer's getHostData returns). TASK 790: `stl` only when the design came from an STL (TASK 841: the list of
  *  its STL sources, one per relief part: stl-source.js captureStlDoc). */
 export function captureShaperDoc() {
@@ -48,7 +66,7 @@ export function captureShaperDoc() {
   const selections = getSelections(); // TASK 795: only when there are some (a design without selections writes the same bytes as before)
   const { operations, regions, nextSeq, listOrder } = captureStore();
   const hubTargets = getHubTargets(); // TASK 884: only once the design was sent (a design never sent writes the same bytes as before)
-  return { version: DOC_VERSION, operations, regions, nextSeq, listOrder, stock: getStock(), ...(stl ? { stl } : {}), ...(selections.length ? { selections } : {}), ...(Object.keys(hubTargets).length ? { hubTargets } : {}) };
+  return { version: DOC_VERSION, operations, regions: withLevelsHash(regions), nextSeq, listOrder, stock: getStock(), ...(stl ? { stl } : {}), ...(selections.length ? { selections } : {}), ...(Object.keys(hubTargets).length ? { hubTargets } : {}) };
 }
 
 // TASK 749: a programmed pocket's `clearing` before 749 -> today's value: 'concentric' (the separate rings, replaced by the rings joined) -> 'linked' (Spiral),
@@ -262,7 +280,7 @@ export function applyShaperDoc(stored, state = null) {
   setHubTargets(d && d.hubTargets); // TASK 884: the design's ShaperHub targets (none for a design never sent, a new design included)
   applyStlDoc(d && d.stl, d && d.selections); // TASK 790: the STL card's source (none for a design that did not come from an STL); TASK 841: a list, one per relief part
   if (d && Number(d.version) >= OPERATIONS_VERSION) {
-    applyStore(d);
+    applyStore(withoutLevelsHash(d)); // TASK 1136: the regions as the store keeps them (no levelsHash)
     applySelections(d && d.selections); // TASK 795: the selection list (none for a design that was not built from selections)
     const counts = state ? { ...reconcileStore(state), keptHoles: 0, lostHoles: 0 } : null;
     const contours = Number(d.version) < OWN_CONTOUR_VERSION ? migrateContours() : null; // TASK S2: version 3: the Contours' own values

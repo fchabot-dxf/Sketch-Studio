@@ -156,7 +156,7 @@ export function startShaperApp({
 
   // TASK 817 (owner turns 2745-2748): the operations' paths (and the Shaper file) are generated in the BACKGROUND, in a module worker running the same derivation module
   // (op-derive.js) the node tests run in-process (op-paths.js): set before anything reads the plan
-  setPathsPort(workerPort(new Worker(new URL('./paths-worker.js', import.meta.url), { type: 'module' })));
+  setPathsPort(workerPort(() => new Worker(new URL('./paths-worker.js', import.meta.url), { type: 'module' }))); // TASK 1140: a factory (the port replaces a worker busy with a job nobody wants)
   const NO_CUTS = 'No cuts assigned — assign cut types in Prepare first.'; // the Export step's message with an empty plan (Generate, Download, the 2D view)
   // TASK 798: the message when the plan has operations but none is ticked (Generate, Download, Send to ShaperHub)
   const NOTHING_TICKED = "Every operation is unticked: tick one in Prepare's Operations list to export it.";

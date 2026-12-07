@@ -6,11 +6,15 @@ import { lengthText } from '#core/settings-manager.js'; // TASK 898: tallerNote'
 import { planStock, planStockThickness } from './cut-plan.js'; // cut-plan.js imports boardThickness from here (functions only, read at call time)
 
 const STOCK = { ...DEFAULT_STOCK };
+let revision = 0; // TASK 1136: bumped on every change (shaper-doc.js shaperDocRevision)
+/** TASK 1136: the stock's change mark. */
+export const stockRevision = () => revision;
 
 export const getStock = () => ({ ...STOCK });
 export function setStockField(field, value) {
   if (!(field in DEFAULT_STOCK)) throw new Error('unknown stock field: ' + field);
   STOCK[field] = value;
+  revision++;
   return getStock();
 }
 
@@ -22,6 +26,7 @@ const DECLARED_ONLY = Object.freeze(['margin']);
 export function setStock(next) {
   for (const k of Object.keys(DEFAULT_STOCK)) STOCK[k] = DEFAULT_STOCK[k];
   for (const k of Object.keys(DEFAULT_STOCK)) if (next && next[k] !== undefined && !DECLARED_ONLY.includes(k)) STOCK[k] = next[k];
+  revision++;
   return getStock();
 }
 

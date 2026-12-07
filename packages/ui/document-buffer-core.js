@@ -43,14 +43,14 @@
 //
 // This module is UI-layer (DOM/IndexedDB), not #core — #core stays pure/testable.
 
-import { serializeDocument, deserializeDocument, validateDocument, hasGeometry } from '#core/document.js';
+import { serializeDocument, deserializeDocument, validateDocument, hasGeometry, BLOB_HASH_SUFFIX } from '#core/document.js';
 import { emptyDocument } from '#ui/project-store-core.js';
 import { browserFileSeam, serializeProjectFile, parseProjectFile, projectFileName, designNameOfFile } from '#ui/project-file.js';
 import { homeOf } from '#ui/document-home.js'; // TASK 759: where a tab's design lives (Drive, a file on this device, or nowhere yet)
 import { track } from '#ui/analytics.js'; // TASK 738: a design saved under a name
 import { syncTextOutlines } from '#ui/text-fonts.js'; // TASK 845: a read document's texts get their letters back (they are never stored)
 import { showNotification } from '#ui/notification-manager.js';
-import { docUnit, newDesignUnit, showDesignUnit } from '#core/settings-manager.js'; // TASK 1120: the open design's unit
+import SettingsManager, { docUnit, newDesignUnit, showDesignUnit } from '#core/settings-manager.js'; // TASK 1120: the open design's unit; TASK 1136: its change is a document change
 
 /** T7 (owner ruling 2026-11-12): at most this many designs open at once (each tab keeps up to HISTORY_DEPTH undo steps in memory). */
 export const MAX_TABS = 10;
@@ -67,8 +67,21 @@ export const SAME_TAB_REASONS = Object.freeze(new Set(['switch', 'conflict']));
 const TAB_BUFFER_FIELDS = ['doc', 'history', 'redoStack', 'view', 'hostSessions', 'lastSig', 'emptySig', 'hasOwnSidecar', 'content', 'saveOk', 'designId', 'name', 'file'];
 /** Render caches stamped by svg-renderer on live constraints; stripped from change signatures so viewing / zooming / panning never triggers a save (task 687). */
 const RENDER_CONSTRAINT_KEYS = ['glyphPos', '__visible', '__showGlyph'];
-function docChangeSig(doc) {
-  if (!doc || !doc.geometry || !Array.isArray(doc.geometry.constraints) || !doc.geometry.constraints.length) return JSON.stringify(doc);
+/** TASK 1136: a string this long or longer is looked up for its declared hash (#core/document.js BLOB_HASH_SUFFIX); a shorter one is compared as it is (the
+ *  lookup's cost, not its rule: a short text with a hash beside it is still compared exactly). An object or an array is always looked up. */
+const BLOB_MIN_CHARS = 4096;
+const BLOB_MARK = '\u0000blob:';
+/** JSON.stringify's replacer of a change signature (TASK 1136): a large immutable value (a text, an object, an array) enters by the hash its document keeps beside
+ *  it, never by its content. */
+function blobByHash(key, value) {
+  const big = typeof value === 'string' ? value.length >= BLOB_MIN_CHARS : value !== null && typeof value === 'object';
+  if (!big || !this || typeof this[key + BLOB_HASH_SUFFIX] !== 'string') return value;
+  return BLOB_MARK + this[key + BLOB_HASH_SUFFIX];
+}
+/** THE change signature of a document (the autosave's, an Untitled's content test, the open tabs' merge): its JSON, without the render caches (task 687), each
+ *  large immutable value by its hash (TASK 1136). Compared, never stored. */
+export function docChangeSig(doc) {
+  if (!doc || !doc.geometry || !Array.isArray(doc.geometry.constraints) || !doc.geometry.constraints.length) return JSON.stringify(doc, blobByHash);
   return JSON.stringify({
     ...doc,
     geometry: {
@@ -82,7 +95,7 @@ function docChangeSig(doc) {
         return copy || c;
       }),
     },
-  });
+  }, blobByHash);
 }
 /** The empty baseline of an unsaved Untitled the shared buffer says HAS content (TASK 684): no signature equals it, so the tab asks THE question when closed
  *  (its own empty baseline was taken by another app or an earlier page, whose signature is not this app's). */
@@ -100,7 +113,7 @@ const HAS_CONTENT = '';
  * opened it) is kept after mine; one this page held and closed is dropped, unless another page changed it since. A stored design is listed once.
  * Order and the active tab: this page's (the last writer's). Returns { buffer, wrote: Map key -> tabSig written as this page's }.
  */
-export function tabSig(t) { return t.designId ? 'd:' + t.designId : 'u:' + JSON.stringify([t.name, t.doc]); }
+export function tabSig(t) { return t.designId ? 'd:' + t.designId : 'u:' + JSON.stringify(t.name) + docChangeSig(t.doc); } // TASK 1136: the doc by docChangeSig (its large values by their hashes)
 export function mergeTabBuffers(stored, mine, base, app) {
   const theirs = (stored && Array.isArray(stored.tabs) ? stored.tabs : []).filter(Boolean);
   const byKey = new Map(theirs.map((t) => [t.key, t]));
@@ -141,6 +154,9 @@ export function mergeTabBuffers(stored, mine, base, app) {
  *   app: the app id ('sketchstudio' | 'shaper' | 'penplotter'), stored on the design (who saved it last).
  *   hostName / getHostData: OPTIONAL — if given, getHostData() is called at save time and embedded
  *     under doc.hosts[hostName] (e.g. penplotter's pens/toolpaths). Omit for a host with no side-car data of its own.
+ *   hostRevision: OPTIONAL (TASK 1136) — () -> a value (number / string) that CHANGES whenever getHostData() could return something else (the host's stores' own
+ *     change marks). With it the sidecar is read only when the document version says it may have changed (THE DOCUMENT VERSION, below); a host with a sidecar
+ *     and no hostRevision has its document read at every tick, as before task 1136. Omit for a host with no sidecar.
  *   hostVersion: OPTIONAL (TASK 812) — the highest `version` of its own sidecar this host can read. A document whose hosts[hostName].version is ABOVE it (made by a
  *     newer version of the app) is opened but NEVER written over: no autosave, no Save / Save as over a file, nothing to Drive (a write would drop what this
  *     version does not know); its sidecar rides on VERBATIM in the working buffer and in copies; onRestored gets `newer: true` (the host shows its one notice).
@@ -176,7 +192,7 @@ export function mergeTabBuffers(stored, mine, base, app) {
  * exactly while it has changes not written to the file. saveHome() writes it there (the handle, else the picker again, else a download). The buffer keeps the
  * file NAME across a reload, never the handle (a page-memory object).
  */
-export function createDocumentBuffer({ state, app, hostName, getHostData, session = null, onRestored, showDesign = null, store, pollMs = 1500, hostVersion = null, onStatusChange, canvas = null, doc = globalThis.document, win = globalThis.window } = {}) {
+export function createDocumentBuffer({ state, app, hostName, getHostData, hostRevision = null, session = null, onRestored, showDesign = null, store, pollMs = 1500, hostVersion = null, onStatusChange, canvas = null, doc = globalThis.document, win = globalThis.window } = {}) {
   // ---- the ACTIVE tab's live binding (an inactive tab keeps the same fields in its record) ----
   let lastSig = null;     // the document signature last written (or loaded): a different one = something to save
   let boundId = null;     // the stored design this buffer reads from / writes to; null = an unsaved Untitled (never written)
@@ -190,7 +206,7 @@ export function createDocumentBuffer({ state, app, hostName, getHostData, sessio
   let saveOk = true;      // the last autosave of the bound design succeeded
   let held = null;        // TASK 812: the shown document's own sidecar, verbatim, when a NEWER version of this host made it (hostVersion): never written over
   let bufferOk = true;    // the last local working-buffer write succeeded (beforeunload arms on failure)
-  let lastBufSig = null;  // JSON string of last successfully persisted open-tabs buffer
+  let lastBufSig = null;  // the open-tabs buffer last persisted, as its KEY (TASK 1136: captureBufferSnapshot with the documents by key)
   let driveChanged = false; // TASK 766: another device changed the bound design on Drive (store conflict): its version waits for the user's choice (loadDriveVersion)
   let intervalId = null;
   let offConflict = () => {};
@@ -292,9 +308,10 @@ export function createDocumentBuffer({ state, app, hostName, getHostData, sessio
     return out;
   };
 
-  const hostDataSig = (data) => (data === undefined ? '' : JSON.stringify(data));
+  const hostDataSig = (data) => (data === undefined ? '' : JSON.stringify(data, blobByHash)); // TASK 1136: a large immutable value by its hash
   const docHasOwnHost = (hosts) => !!(hostName && hosts && Object.prototype.hasOwnProperty.call(hosts, hostName) && hosts[hostName] !== undefined);
   function resetHostBaseline(hadSidecar) {
+    touch(); // TASK 1136: every load / bind / save as passes here: the document read next is a new one
     hasOwnSidecar = !!hadSidecar;
     defaultHostSig = (!hasOwnSidecar && hostName && typeof getHostData === 'function') ? hostDataSig(getHostData()) : null;
   }
@@ -320,13 +337,83 @@ export function createDocumentBuffer({ state, app, hostName, getHostData, sessio
     if (result.ok) showDesignUnit(result.unit || newDesignUnit());
     return result;
   }
-  const sigNow = () => docChangeSig(currentDoc());
   /** TASK 684: the WHOLE document, the other apps' sidecars included: what the shared buffer keeps (an Untitled lives only there) and what an
    *  Untitled's first named save stores, so no app's sidecar is lost on the way Studio -> Shaper -> Pen Plotter -> Trace. */
   function fullDoc() { const d = currentDoc(); d.hosts = { ...foreign, ...d.hosts }; return d; }
-  // TASK 1120: THE content signature (an Untitled's or a file's baseline, the content test). The unit of a document with no drawing is not content: changing
-  // the unit of an empty Untitled asks nothing when it closes (the unit still becomes the one new designs start in); with a drawing it is a change.
-  const fullSigNow = () => { const d = fullDoc(); if (!hasGeometry(d)) delete d.unit; return docChangeSig(d); };
+
+  // ---- TASK 1136: THE DOCUMENT VERSION ---------------------------------------------------------------------------------------------------------------------------
+  // Reading the document (currentDoc and its JSON) costs as much as the document is big (a detailed STL relief: MBs). It was read at every tick (the poll), for
+  // every snapshot of the open tabs and at every refresh of the tab strip (tabs -> needsSavePrompt): a third of a phone's time, on a document nobody touched.
+  // Now the document is read only when something says it may have changed, and what was read (`read`, its signatures) is kept for that VERSION. What says so
+  // (every way a document changes):
+  //   - the sketch history (state.addHistoryListener): an undo step taken, Undo, Redo, a drag / dimension edit / draw ended or cancelled, Clear all, a document
+  //     the host applied itself (Shaper's Fusion project);
+  //   - the user's own input on the page (a press, a lift, a drag, a key, a typed value, a drop, a paste, a cut): what he changes starts with one;
+  //   - the design's unit (the DOC_UNIT setting: the document carries it, TASK 1120);
+  //   - the host's own change marks (hostRevision: its sidecar's stores, changed with or without input: a ShaperHub send's answer, a slice);
+  //   - this buffer's own loads, binds and saves as (resetHostBaseline: they take their baselines from a new read).
+  // A signal is FOLLOWED: the next tick reads the document again, and so does every tick after it while its read differs from the read before (an undo step is
+  // taken BEFORE its edit; the solver moves the drawing for frames after an edit): the following stops when the document stopped moving. A save the user or
+  // the page asks for (flush: before an export, a tab put aside, the page hidden or closed) reads the document anew whatever the version says. A read made in the
+  // same task as a signal is never kept (the change it signals may still be under way: an undo step is taken before its edit, in the same handler): the version
+  // moves on again when that task is over. The signals are listened to while the buffer runs (start .. stop); a buffer that does not run reads anew every time.
+  let docVersion = 0;    // bumped by every signal above
+  let follow = true;     // the next tick reads the document again: a signal came, or the last tick's read differed from the one before
+  let changing = false;  // a signal came in the task running now: what is read is not kept until it ends
+  let read = null;       // { at, sig, fullSig }: the document's signatures as last read, at the version key `at`
+  let listening = false; // the signals are listened to (start .. stop)
+  const endOfChange = () => { changing = false; docVersion++; };
+  function touch() {
+    docVersion++; follow = true;
+    if (!changing) { changing = true; setTimeout(endOfChange, 0); }
+  }
+  /** The version key of the document now; null = not known: the buffer does not run, a signal's task is running, or the host cannot say (a sidecar and no
+   *  hostRevision): every read is then a new one (as before task 1136). */
+  const versionKey = () => {
+    if (!listening || changing) return null;
+    if (typeof hostRevision === 'function') return `${docVersion}|${hostRevision()}`;
+    return hostName && typeof getHostData === 'function' ? null : String(docVersion);
+  };
+  /** Read the document NOW: its autosave signature (`sig`: this app's own sidecar, what poll writes) and its CONTENT signature (`fullSig`: the whole document,
+   *  every app's sidecar; TASK 1120: without the unit when it has no drawing: changing the unit of an empty Untitled asks nothing when it closes, the unit still
+   *  becomes the one new designs start in; with a drawing it is a change): an Untitled's or a file's baseline, the content test. Returns them with the doc read. */
+  function readDoc() {
+    const d = currentDoc();
+    const full = { ...d, hosts: { ...foreign, ...d.hosts } };
+    if (!hasGeometry(full)) delete full.unit;
+    read = { at: versionKey(), sig: docChangeSig(d), fullSig: docChangeSig(full) };
+    return { ...read, doc: d };
+  }
+  /** The document's signatures now: the last read when the version is the same, else a new read. */
+  const sigs = () => { const v = versionKey(); return v !== null && read && read.at === v ? read : readDoc(); };
+  /** The tick's FOLLOW-UP (first thing of every poll): a signal since the last tick, or a document still moving -> read it again. */
+  function followUp() {
+    if (!follow) return;
+    follow = false;
+    const before = read, now = readDoc();
+    if (!before || before.sig !== now.sig || before.fullSig !== now.fullSig) follow = true;
+  }
+  const INPUT_EVENTS = ['pointerdown', 'pointerup', 'pointercancel', 'keydown', 'keyup', 'input', 'change', 'drop', 'paste', 'cut'];
+  const onUnit = (setting) => { if (setting === 'DOC_UNIT') touch(); };
+  const onDrag = (e) => { if (e.buttons) touch(); }; // a pointer moved with a button / finger down (a hover changes nothing)
+  let offSignals = () => {};
+  /** Listen to the signals (start); returns the function that stops it (stop). */
+  function listenSignals() {
+    const offs = [];
+    if (state && typeof state.addHistoryListener === 'function') offs.push(state.addHistoryListener(touch));
+    offs.push(SettingsManager.subscribe(onUnit));
+    if (win) {
+      for (const t of INPUT_EVENTS) win.addEventListener(t, touch, true);
+      win.addEventListener('pointermove', onDrag, true);
+      offs.push(() => { for (const t of INPUT_EVENTS) win.removeEventListener(t, touch, true); win.removeEventListener('pointermove', onDrag, true); });
+    }
+    listening = true; touch();
+    return () => { listening = false; for (const off of offs) off(); };
+  }
+  /** A baseline (a load, a bind, a save): always a new read. */
+  const sigNow = () => readDoc().sig;
+  /** TASK 1120: THE content signature, a new read (a baseline). */
+  const fullSigNow = () => readDoc().fullSig;
   const splitHosts = (hosts) => { const o = { ...(hosts || {}) }; if (hostName) delete o[hostName]; return o; };
   /** A tab's sessions with THIS app's slot set to `mine` (undefined = none). */
   const withOwn = (sessions, mine) => { const o = { ...(sessions || {}) }; if (mine === undefined) delete o[app]; else o[app] = mine; return o; };
@@ -334,29 +421,48 @@ export function createDocumentBuffer({ state, app, hostName, getHostData, sessio
   const storedSession = (data) => (data === undefined || !session || typeof session.stored !== 'function' ? data : session.stored(data));
   /** TASK 759: what the open-tabs buffer keeps of a file home: its NAME only (the handle is a page-memory object; after a reload the home is "name only"). */
   const storedFile = (f) => (f && f.name ? { name: f.name } : null);
-  /** The active design is an unsaved Untitled with content. */
-  const activeContent = () => !boundId && hasContent(fullSigNow(), emptySig);
+  /** The active design is an unsaved Untitled with content (TASK 1136: by the document as last read at its version). */
+  const activeContent = () => !boundId && hasContent(sigs().fullSig, emptySig);
 
   /** Snapshot of the open tabs + active working state so page refresh / crash reopens what was open (the shared working buffer, NOT a saved
    *  file). null = only an empty Untitled is open (nothing to keep). */
-  function captureBufferSnapshot() {
+  //   docs (TASK 1136): how a tab's document goes in: the documents themselves (the buffer's write), or their KEYS (SNAPSHOT_KEY_DOCS: is it the same as written?)
+  function captureBufferSnapshot(docs = SNAPSHOT_DOCS) {
     if (tabList.length === 1 && !boundId && !fileHome && !activeContent()) return null; // BUG-306 (F-03 / F-32): a design opened from a FILE is kept like an edited one (it is not an empty Untitled)
     return {
       v: 2,
       activeKey: active.key,
       currentId: boundId || null,
       tabs: tabList.map((t) => (t === active
-        ? { key: t.key, designId: boundId || null, name, content: activeContent(), saveOk, doc: fullDoc(), view: state.view ? { ...state.view } : null, hostSessions: withOwn(otherSessions, session ? storedSession(session.capture()) : undefined), file: storedFile(fileHome) }
-        : { key: t.key, designId: t.designId || null, name: t.name, content: !!t.content, saveOk: t.saveOk !== false, doc: t.doc, view: t.view ? { ...t.view } : null, hostSessions: withOwn(t.hostSessions, storedSession((t.hostSessions || {})[app])), file: storedFile(t.file) })),
+        ? { key: t.key, designId: boundId || null, name, content: activeContent(), saveOk, doc: docs.active(), view: state.view ? { ...state.view } : null, hostSessions: withOwn(otherSessions, session ? storedSession(session.capture()) : undefined), file: storedFile(fileHome) }
+        : { key: t.key, designId: t.designId || null, name: t.name, content: !!t.content, saveOk: t.saveOk !== false, doc: docs.other(t), view: t.view ? { ...t.view } : null, hostSessions: withOwn(t.hostSessions, storedSession((t.hostSessions || {})[app])), file: storedFile(t.file) })),
     };
   }
+  const SNAPSHOT_DOCS = { active: () => fullDoc(), other: (t) => t.doc };
+  // TASK 1136: the snapshot's documents by KEY, so an unchanged buffer is told without reading or writing a document: the active one by its content signature
+  // and unit as last read (a number per distinct pair), an aside tab's by its document OBJECT (a record's document is replaced, never changed, while it is aside)
+  let activeKeyOf = { fullSig: null, unit: null, n: 0 };
+  let docKeySeq = 0;
+  const docKeys = new WeakMap();
+  const SNAPSHOT_KEY_DOCS = {
+    active: () => {
+      const fullSig = sigs().fullSig, unit = docUnit();
+      if (fullSig !== activeKeyOf.fullSig || unit !== activeKeyOf.unit) activeKeyOf = { fullSig, unit, n: ++docKeySeq };
+      return activeKeyOf.n;
+    },
+    other: (t) => {
+      if (!t.doc || typeof t.doc !== 'object') return t.doc;
+      if (!docKeys.has(t.doc)) docKeys.set(t.doc, ++docKeySeq);
+      return docKeys.get(t.doc);
+    },
+  };
   /** Write the snapshot into the SHARED buffer, merged with what other pages wrote there (mergeTabBuffers). Resolves false when it could not be written. */
   async function saveWorkingBuffer() {
     if (!store.updateBuffer) return true;
-    let payload;
-    try { payload = captureBufferSnapshot(); } catch (e) { console.error('open-tabs snapshot failed', e); return true; } // a transient bad state: the next tick tries again
-    const s = JSON.stringify(payload);
+    let s, payload;
+    try { s = JSON.stringify(captureBufferSnapshot(SNAPSHOT_KEY_DOCS)); } catch (e) { console.error('open-tabs snapshot failed', e); return true; } // a transient bad state: the next tick tries again
     if (s === lastBufSig && bufferOk) return true;
+    try { payload = captureBufferSnapshot(); } catch (e) { console.error('open-tabs snapshot failed', e); return true; }
     let wrote = null;
     try {
       await store.updateBuffer((stored) => { const m = mergeTabBuffers(stored, payload, base, app); wrote = m.wrote; return m.buffer; });
@@ -372,12 +478,17 @@ export function createDocumentBuffer({ state, app, hostName, getHostData, sessio
   }
 
   async function poll() {
+    try { followUp(); } catch (e) { follow = true; console.error('the document could not be read', e); } // a transient bad state: the next tick reads it again
     const bufPromise = saveWorkingBuffer();
     if (held) { await bufPromise; return; } // TASK 812: a document of a newer version is never written over (the working buffer above keeps its sidecar verbatim)
     if (!boundId) { await bufPromise; return; } // THE SAVE RULE: an unsaved Untitled lives only in the working buffer above
     const target = boundId; // the design this signature belongs to (the buffer may be rebound while the write is in flight)
     let doc, sig;
-    try { doc = currentDoc(); sig = docChangeSig(doc); } catch (_) { await bufPromise; return; } // a transient bad state -- skip this tick
+    try {
+      const r = sigs(); // TASK 1136: the document as last read at its version
+      if (r.sig === lastSig) { await bufPromise; return; }
+      ({ doc, sig } = r.doc ? r : readDoc()); // what is written: the document read now
+    } catch (_) { await bufPromise; return; } // a transient bad state -- skip this tick
     if (sig === lastSig) { await bufPromise; return; }
     notify('saving');
     let ok = false, r = null;
@@ -533,7 +644,7 @@ export function createDocumentBuffer({ state, app, hostName, getHostData, sessio
     return out;
   }
   // TASK 587 / 624: a hidden / closing page saves the working buffer + active design AND writes pending Drive writes through.
-  const flushAll = async () => { await poll(); await store.flushDrive(); await saveWorkingBuffer(); };
+  const flushAll = async () => { touch(); await poll(); await store.flushDrive(); await saveWorkingBuffer(); }; // TASK 1136: a new read
   const onVisibility = () => { if (doc.visibilityState === 'hidden') flushAll(); };
   const onPageHide = () => { flushAll(); };
   // THE leave-page warning (TASK 624): since the local working buffer survives refresh, arm beforeunload ONLY when leaving would lose unpersisted work
@@ -543,6 +654,7 @@ export function createDocumentBuffer({ state, app, hostName, getHostData, sessio
   function start() {
     if (intervalId != null) return;
     intervalId = setInterval(poll, pollMs);
+    offSignals = listenSignals(); // TASK 1136: THE DOCUMENT VERSION's signals
     offConflict = store.subscribeConflict(onConflict);
     offHistory = typeof state.addHistoryListener === 'function' ? state.addHistoryListener(() => { saveWorkingBuffer(); }) : () => {};
     if (doc) doc.addEventListener('visibilitychange', onVisibility);
@@ -551,13 +663,14 @@ export function createDocumentBuffer({ state, app, hostName, getHostData, sessio
   function stop() {
     if (intervalId == null) return;
     clearInterval(intervalId); intervalId = null;
+    offSignals(); offSignals = () => {};
     offConflict();
     offHistory();
     if (doc) doc.removeEventListener('visibilitychange', onVisibility);
     if (win) { win.removeEventListener('pagehide', onPageHide); win.removeEventListener('beforeunload', onBeforeUnload); }
   }
   /** Save pending changes NOW (before an action that copies / exports the stored design, and when the tab hides), written through to Drive. */
-  async function flush() { await poll(); await store.flushDrive(boundId || undefined); }
+  async function flush() { touch(); await poll(); await store.flushDrive(boundId || undefined); } // TASK 1136: a new read
 
   // ---- explicit design actions (they throw readable errors: the user asked for them) -------------------------------
   // They act on the ACTIVE tab. One that would replace an unsaved Untitled WITH content refuses: nothing is ever thrown away silently.
@@ -710,6 +823,7 @@ export function createDocumentBuffer({ state, app, hostName, getHostData, sessio
   /** Put the active design aside into its record (after saving it). */
   async function putAside() {
     endInteraction();
+    touch(); // TASK 1136: a new read
     await poll();
     Object.assign(active, {
       designId: boundId, name, emptySig, saveOk, lastSig, hasOwnSidecar, file: fileHome,

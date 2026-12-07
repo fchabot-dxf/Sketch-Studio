@@ -8,7 +8,13 @@
 //     the 3D Review, the notes) gets its paths generated without a list to keep; hold(opId) holds the requests of the OPEN operation (a reader names the operation it
 //     reads for: its edits are not generated until OK, owner turn 2745; its Preview asks explicitly: request()).
 //   * SUPERSEDED: retain(sigs) (the stage, after every change: the signatures the plan has now) drops the queued jobs of any other signature; a job already running
-//     finishes and its result is filed by its signature (shown only if those inputs come back).
+//     finishes and its result is filed by its signature (shown only if those inputs come back), UNLESS another job waits behind it (TASK 1140: see REPLACED).
+//   * REPLACED (TASK 1140, owner 2026-12-06: a deleted Contour kept his worker busy for minutes, the 2D view and the animation waited behind it): the worker runs
+//     jobs one at a time, in post order, and tells the page as each one STARTS (op-derive.js 'started'). When the job it is RUNNING is no longer wanted (dropped:
+//     its signature left the plan: its operation deleted, its inputs changed) and another job waits (a wanted paths job, an export), the port is RESTARTED (a new
+//     worker, port.restart()) and the waiting jobs are posted to it again under new ids with their inputs (the new server knows nothing). What was generated stays
+//     (the cache, `generated`), the waiting callers keep their promises (an export resolves once, from the new worker); an answer of the old worker that still
+//     arrives names an old id: ignored. setPathsPort is the other thing (another port: everything generated is forgotten).
 //   * WAITED FOR: idle() resolves when nothing is generating (the export and the 3D Review wait for it: never a stale or partial file).
 //   * OUT OF DATE (TASK S3 addition, owner turns 3046-3047, "Fusion style"): a plan ITEM (a membership, '<op id>|<geometry key>') remembers the signature it was last
 //     generated for (`generated`). A reader names the item it reads: its inputs' result is there = up to date; never generated (a document opened, an import, a new
@@ -41,26 +47,41 @@ const bytesOf = (r) => (r ? (typeof r.svg === 'string' ? r.svg.length : 0) + (Ar
 // FNV-1a of a string: the signatures (equal text = equal inputs)
 function hashText(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } return h.toString(36) + '.' + str.length.toString(36); }
 
-/** The in-process port: the worker's server (op-derive.js) run here on structured copies of each message (`async`: answers come in a later turn, as from a worker). */
+/** The in-process port: the worker's server (op-derive.js) run here on structured copies of each message (`async`: answers come in a later turn, as from a worker).
+ *  restart() (TASK 1140) models a worker replaced: a new server; the old one's turns and answers still pending are never run / delivered (a derivation already
+ *  running cannot be stopped in-process: the sync port runs each job inside its post, so the page never sees one running). */
 export function localPort({ async = false } = {}) {
-  let deliver = () => {};
+  let deliver = () => {}, server = null, gen = 0;
   const later = (fn) => setTimeout(fn, 0);
-  const server = createPathsServer({ post: (m) => { const c = structuredClone(m); if (async) later(() => deliver(c)); else deliver(c); }, schedule: async ? later : (fn) => fn() });
-  return { kind: async ? 'local-async' : 'local', post: (m) => server.receive(structuredClone(m)), listen: (fn) => { deliver = fn; }, close() {} };
+  const make = () => {
+    const mine = ++gen, live = (fn) => () => { if (mine === gen) fn(); };
+    server = createPathsServer({ post: (m) => { const c = structuredClone(m), send = live(() => deliver(c)); if (async) later(send); else send(); }, schedule: async ? (fn) => later(live(fn)) : (fn) => fn() });
+  };
+  make();
+  return { kind: async ? 'local-async' : 'local', post: (m) => server.receive(structuredClone(m)), listen: (fn) => { deliver = fn; }, restart: make, close() {} };
 }
-/** The page's port: a module Worker running paths-worker.js. A worker that fails (it could not load) fails every job it holds, loudly. */
-export function workerPort(worker) {
-  return { kind: 'worker', post: (m) => worker.postMessage(m), listen: (fn, fail) => { worker.onmessage = (e) => fn(e.data); worker.onerror = (e) => { console.error('paths worker failed', e && e.message); fail(e && e.message ? e.message : 'the paths worker failed'); }; }, close: () => worker.terminate() };
+/** The page's port: a module Worker running paths-worker.js, made by `makeWorker()` (TASK 1140: called again by restart(): the running worker terminated, a new one
+ *  started, the page's listeners on it). A worker that fails (it could not load) fails every job it holds, loudly. */
+export function workerPort(makeWorker) {
+  let worker = makeWorker(), onAnswer = null, onFail = null;
+  const wire = (w) => { w.onmessage = (e) => onAnswer(e.data); w.onerror = (e) => { console.error('paths worker failed', e && e.message); onFail(e && e.message ? e.message : 'the paths worker failed'); }; };
+  return {
+    kind: 'worker', post: (m) => worker.postMessage(m),
+    listen: (fn, fail) => { onAnswer = fn; onFail = fail; wire(worker); },
+    restart: () => { worker.onmessage = null; worker.onerror = null; worker.terminate(); worker = makeWorker(); wire(worker); },
+    close: () => worker.terminate(),
+  };
 }
 
 let port = null;
 const cache = new Map();     // sig -> { result } (result = op-derive.js deriveItem's { paths, levels }; + error: the derivation threw)
 const inflight = new Map();  // sig -> job id (a paths job not answered yet)
-const jobs = new Map();      // job id -> { kind, sig, resolve, reject }
+const jobs = new Map();      // job id -> { kind, sig, msg, ids, resolve, reject, dropped }, in POST order (TASK 1140: the order the worker runs them in)
 const listeners = new Set();
 let current = new Set();     // the signatures the plan has now (retain): never evicted
 const EXTRA = 48;            // results kept beyond the current ones (an Undo finds them)
 let held = null, delivering = 0, nextId = 1, idleWaiters = [];
+let running = null;          // TASK 1140: the id of the job the worker said it STARTED and has not answered yet
 
 function usePort() {
   if (!port) setPathsPort(localPort());
@@ -71,7 +92,7 @@ export function setPathsPort(p) {
   if (port) port.close();
   cam(`port replaced: ${port ? port.kind : 'none'} -> ${p.kind}; ${jobs.size} job${jobs.size === 1 ? '' : 's'} dropped, ${cache.size} result${cache.size === 1 ? '' : 's'} forgotten`);
   port = p;
-  cache.clear(); inflight.clear(); sent.clear(); lastUse.clear(); generated.clear(); // (TASK S3: nothing generated by this port yet)
+  cache.clear(); inflight.clear(); sent.clear(); lastUse.clear(); generated.clear(); running = null; // (TASK S3: nothing generated by this port yet)
   for (const j of jobs.values()) if (j.reject) j.reject(new Error('the paths port was replaced'));
   jobs.clear();
   port.listen(receive, (message) => { dbg.error('cam', `paths worker failed: ${message}; ${jobs.size} job${jobs.size === 1 ? '' : 's'} failed`); for (const id of [...jobs.keys()]) receive({ type: 'error', id, message }); });
@@ -126,15 +147,43 @@ function staleRefs() {
     let n = mine.length;
     for (const id of mine) { if (n <= cap) break; if (busy.has(id)) continue; out.push(id); n--; }
   }
-  for (const id of out) { sent.delete(id); lastUse.delete(id); const v = refValues.get(id); if (id.startsWith('v') && v) valueIds.delete(v); refValues.delete(id); }
+  for (const id of out) forgetRef(id);
   return out;
 }
+function forgetRef(id) { sent.delete(id); lastUse.delete(id); const v = refValues.get(id); if (id.startsWith('v') && v) valueIds.delete(v); refValues.delete(id); }
 function post(msg, ids) {
   const p = usePort();
   const refs = refsFor(ids);
   for (const id of ids) lastUse.set(id, ++useN);
   const forget = staleRefs();
   p.post({ ...msg, ...(refs.length ? { refs } : {}), ...(forget.length ? { forget } : {}) });
+  replaceDeadWorker(); // TASK 1140: a job now waits: behind a running job nobody wants?
+}
+
+// ── TASK 1140: the worker REPLACED when the job it runs is no longer wanted and another waits (see the header) ──
+// THE INVARIANT it reads: the worker runs the jobs one at a time in post order (`jobs` keeps that order) and posts 'started' as each begins, then its answer; a
+// 'drop' takes queued jobs off its queue (never answered, never started). So 'started' for job J means every job posted before J has been answered or taken off
+// the queue, and `running` (J until its answer) is exactly the job the worker is busy with.
+function started(id) {
+  if (!jobs.has(id)) { cam(`started for unknown job ${id}: ignored`); return; } // (a replaced worker's)
+  for (const [k, j] of [...jobs]) { if (k === id) break; if (j.dropped) jobs.delete(k); } // dropped before they started: taken off the queue, never answered
+  running = id;
+  replaceDeadWorker();
+}
+function replaceDeadWorker() {
+  const dead = running && jobs.get(running);
+  if (!dead || !dead.dropped) return;
+  const waiting = [...jobs].filter(([, j]) => !j.dropped);
+  if (!waiting.length) return;
+  const was = running;
+  running = null;
+  port.restart();
+  jobs.clear();
+  const busy = new Set(waiting.flatMap(([, j]) => j.ids));
+  for (const id of [...sent]) { sent.delete(id); if (!busy.has(id)) forgetRef(id); } // the new server has none of them; the ones no waiting job names are forgotten here too
+  const again = waiting.map(([, j]) => { const id = (j.kind === 'paths' ? 'p' : 'x') + (nextId++); jobs.set(id, j); if (j.kind === 'paths') inflight.set(j.sig, id); return [id, j]; });
+  cam(`worker replaced: job ${was} (${dead.type} ${dead.op || dead.part}) was running and no longer wanted; ${again.length} job${again.length === 1 ? '' : 's'} re-posted`);
+  for (const [id, j] of again) post({ ...j.msg, id }, j.ids);
 }
 function want(sig, ctx, target, rec, item = null, opId = null) {
   if (cache.has(sig) || inflight.has(sig)) return;
@@ -142,9 +191,10 @@ function want(sig, ctx, target, rec, item = null, opId = null) {
   const id = 'p' + (nextId++);
   const sid = sketchRef(ctx), ids = [sid, ...recIds(rec)];
   inflight.set(sig, id);
-  jobs.set(id, { kind: 'paths', sig, ids, t0: performance.now(), op: opId || opOf(item), type: typeOf(rec), part: partOf(target) });
+  const msg = { type: 'paths', target, rec: packRec(rec, refId), state: { $ref: sid }, owned: [...ctx.owned] }; // (TASK 1140: kept: posted again to a new worker)
+  jobs.set(id, { kind: 'paths', sig, msg, ids, t0: performance.now(), op: opId || opOf(item), type: typeOf(rec), part: partOf(target) });
   cam(`job ${id} posted: ${typeOf(rec)} ${opId || opOf(item) || '-'} bit ${bitOf(rec) ?? '-'} part ${partOf(target)} sig ${shortSig(sig)}; ${inflight.size} in flight`);
-  post({ type: 'paths', id, target, rec: packRec(rec, refId), state: { $ref: sid }, owned: [...ctx.owned] }, ids);
+  post({ ...msg, id }, ids);
 }
 function file(sig, entry) {
   cache.delete(sig); cache.set(sig, entry);
@@ -153,6 +203,8 @@ function file(sig, entry) {
   for (const k of [...cache.keys()]) { if (extra <= EXTRA) break; if (!current.has(k) && k !== sig) { cache.delete(k); extra--; } }
 }
 function receive(msg) {
+  if (msg.type === 'started') { started(msg.id); return; }
+  if (running === msg.id) running = null;
   const j = jobs.get(msg.id);
   jobs.delete(msg.id);
   if (!j) { cam(`answer for unknown job ${msg.id} (${msg.type}): ignored`); return; }
@@ -245,8 +297,9 @@ const recalcListeners = new Set();
 export function onRecalculate(fn) { recalcListeners.add(fn); return () => recalcListeners.delete(fn); }
 /** TASK S3: another document: nothing of it has been generated here (opening it generates it, as before). */
 export function forget() { generated.clear(); }
-/** TASK S3: the signatures the items were last generated for (kept: an out-of-date item's last paths are drawn faint). */
-export const generatedSigs = () => [...new Set(generated.values())];
+/** TASK S3: the signatures these plan items were last generated for (kept: an out-of-date item's last paths are drawn faint). TASK 1140: the plan's items only (`items` =
+ *  their ids): a deleted operation's last signature is no longer wanted, its job is dropped (it kept the worker busy for minutes). */
+export const generatedSigs = (items) => [...new Set(items.map((it) => generated.get(it)).filter((s) => s !== undefined))];
 /** Ask for these items even for the operation held (an open operation's Preview, TASK 817 addendum): [{ target, rec }]; returns their signatures. */
 export function request(ctx, items) {
   const sigs = [];
@@ -263,8 +316,9 @@ export function retain(sigs) {
   for (const [sig, id] of [...inflight]) if (!current.has(sig)) { inflight.delete(sig); drop.push(id); }
   if (drop.length) {
     cam(`dropped ${drop.length} superseded job${drop.length === 1 ? '' : 's'}: ${drop.join(' ')}; ${inflight.size} in flight`);
-    for (const id of drop) { const j = jobs.get(id); noteOutcome({ id, kind: 'paths', op: j ? j.op : null, type: j ? j.type : null, ms: j ? ms(j.t0) : null, outcome: 'dropped' }); }
+    for (const id of drop) { const j = jobs.get(id); if (j) j.dropped = true; noteOutcome({ id, kind: 'paths', op: j ? j.op : null, type: j ? j.type : null, ms: j ? ms(j.t0) : null, outcome: 'dropped' }); }
     usePort().post({ type: 'drop', ids: drop });
+    replaceDeadWorker(); // TASK 1140: the running job may be one of them
   }
   if (!inflight.size && idleWaiters.length) { const w = idleWaiters; idleWaiters = []; for (const f of w) f(); }
 }
@@ -291,9 +345,10 @@ export function exportJob({ state, entries, frame = null, encoding, docUnit, pre
   const id = 'x' + (nextId++);
   usePort();
   return new Promise((resolve, reject) => {
-    jobs.set(id, { kind: 'export', resolve, reject, ids, t0: performance.now() });
+    const msg = { type: 'export', args: { state: { $ref: sid }, encoding: { $ref: eid }, entries: packEntries(entries), frame: frame ? packEntries(frame) : null, docUnit, preview, split } };
+    jobs.set(id, { kind: 'export', msg, resolve, reject, ids, t0: performance.now() });
     cam(`export ${id} posted: ${entries.length} entr${entries.length === 1 ? 'y' : 'ies'}${preview ? ', preview' : ''}${split ? ', split' : ''}; ${inflight.size} paths in flight`);
-    post({ type: 'export', id, args: { state: { $ref: sid }, encoding: { $ref: eid }, entries: packEntries(entries), frame: frame ? packEntries(frame) : null, docUnit, preview, split } }, ids);
+    post({ ...msg, id }, ids);
   });
 }
 

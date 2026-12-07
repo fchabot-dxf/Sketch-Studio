@@ -359,6 +359,19 @@ function reduceLoop(pts, tol) {
 const reduced = (loops, tol) => loops.map((L) => reduceLoop(L, tol)).filter((L) => L.length >= 3 && Math.abs(signedArea(L)) >= STL_SLICE.sliverMm2);
 
 // ── THE PAYLOAD ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+// TASK 1136: a mesh's HASH (its triangles' bytes, hashed once per mesh): the hash its text is compared by in a document (apps/shaper stl-source.js `meshHash`,
+// #core/document.js BLOB_HASH_SUFFIX). The same function as task 1124's (its relief's source identity), the same name and signature: one mesh hash.
+const MESH_SIG = new WeakMap(); // the mesh (never mutated) -> its bytes' hash
+export function meshSig(tris) {
+  let h = MESH_SIG.get(tris);
+  if (h) return h;
+  const f = tris instanceof Float32Array ? tris : Float32Array.from(tris), u = new Uint32Array(f.buffer, f.byteOffset, f.length);
+  let h1 = 0x811c9dc5, h2 = 0x01000193 ^ u.length;
+  for (let i = 0; i < u.length; i++) { h1 = Math.imul(h1 ^ u[i], 16777619); h2 = Math.imul(h2 ^ u[i], 2654435761); }
+  h = `${(h1 >>> 0).toString(16)}${(h2 >>> 0).toString(16)}:${u.length}`;
+  MESH_SIG.set(tris, h);
+  return h;
+}
 const lineSegments = (pts) => pts.map((p, i) => { const q = pts[(i + 1) % pts.length]; return { type: 'line', x1: r6(p[0]), y1: r6(p[1]), x2: r6(q[0]), y2: r6(q[1]) }; });
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 

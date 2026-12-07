@@ -95,8 +95,8 @@ export async function hintsPhase(t, { fusion = false, part = 'all' } = {}) {
     await key('Escape', 'Escape', 27);
     assert.strictEqual(await tp.tip(), null, D + ': Esc hides it');
     await tp.leave();
-    // TASK S2: the open operation's shape list (its X buttons) comes before the Depth row: the Tab starts from the last of them
-    await evalJs(`[...document.querySelectorAll('#prepare-panel .cut-geo-x')].pop().focus()`); // (TASK 1105: no type row above them any more)
+    // TASK 1130: the tab bar comes before the Depth row (no shape rows): the Tab starts from the last tab
+    await evalJs(`[...document.querySelectorAll('#prepare-panel .cut-tab')].filter((b) => b.getClientRects().length).pop().focus()`);
     await key('Tab', 'Tab', 9);
     assert.ok(await evalJs(`document.activeElement === document.querySelector('${label('cutDepth')}')`), D + ': Tab lands on the Depth label');
     const kb = await tp.tip();

@@ -648,7 +648,7 @@ export function createCutPanel(hostEl, opts = {}) {
 
   // TASK 842: the BIT menu: every bit of the user's tool table (its type's glyph, its name, its size), then "Edit my bits...". TASK 1111: nothing else (no Custom:
   // an operation's bit is a bit of My bits). Picking a bit copies its settings into the operation (tool-table.js recordFieldsOf: ONE undo step with the rest of the session).
-  // TASK 1081: each row's glyph is its type's shape picture; its size line starts with the type when the bit's name does not say it ("end mill · 1/8 in ...").
+  // TASK 1081: each row's glyph is its bit's profile picture; its size line is the ONE short line (tool-table.js bitSummary; TASK 1148: no type word, the tab says it).
   // TASK 1148: the menu has one TAB per bit type the user has (bit-type-tabs.js; one type = no strip), its rows the bits of the open tab; it opens on the tab of the
   // operation's current bit (else the tab chosen last: kept while the page lives)
   const bitTabsEl = document.createElement('div'); bitTabsEl.className = 'cut-tabs bit-type-tabs cut-bit-tabs'; bitTabsEl.setAttribute('role', 'tablist'); bitTabsEl.setAttribute('aria-label', 'Bit types');

@@ -112,7 +112,7 @@ try {
   assert.deepStrictEqual(await reviewDepths(), await exportDepths(), 'export == Review');
   const rev = await review(9);
   console.log('Review info: ' + JSON.stringify(rev));
-  assert.ok(rev.includes('Pocket 1 (8mm): 8 steps, 1 to 8 mm · outlines 0.176 mm apart'), 'the Review info has the same text');
+  assert.ok(!rev.includes('Pocket 1 (8mm): 8 steps, 1 to 8 mm · outlines 0.176 mm apart'), 'the Review info no longer has that text'); // TASK 1153 (PART 8): the Simulation's notes text goes (its bottom card is the Operations list): the 3D info line no longer repeats the operations' notes
   await zoomReview();
   await shot('review-step1.png', '#review-canvas-host');
   await openStage('prepare');

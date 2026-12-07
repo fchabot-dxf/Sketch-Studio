@@ -20411,7 +20411,7 @@ Test: cards-settings-1153-node: the saved design (tests/cards-saved-1153.js: eve
 tests/fixtures/cards-1153-saved.json: 101556-byte file + 16 split files) == this branch after save + open, byte for byte. Fail-first on main: `.evidence/1153/fail-first-part2.txt`.
 Engine branches unreachable for NEW designs (left for a later removal, packages/core untouched: task 1143 is rewriting relief roughing): stepped-cut.js:934-935 / :969 (levelsRoughing
 nested layout, Min terrace width), :716 depthFirstPerArea deepestFirst, :758 boundaryToolBits for Inside / On (also for saved designs: converted on open), :1556 ownWallSkipped 'sloped'
-on a relief, :1570 levelsContour with leftover 0 (a relief Contour without Adaptive heights), :1581 + :620 path 3 / levelsCutAs wallSide (a drawn Contour: converted on open);
+on a relief, :1581 + :620 path 3 / levelsCutAs wallSide (a drawn Contour: converted on open);
 level-smooth.js:61-66 smoothingOf with a stored value; pocket-clearing.js:211-212 a numeric raster angle; apps/shaper/src/split-files.js splitOf / export-payload.js:74 splitPlan (saved splits only).
 Supports in their own file STAYS: alone on the Passes tab under the Finish allowance and the Step depth (it never depended on the Split rows).
 Tests updated (each a removed row it pinned): all-tabs-1107, bit-catalogue-1081 (its Bit-menu check in a Pocket's card: no Contour on a drawn square), cut-offset-types / studio-encoding
@@ -20464,3 +20464,18 @@ as on main: the Adaptive heights box (cut-panel.js markup + handler, CUT_TYPES c
 live; off: the Step depth live, the Leftover greyed; the reasons now name "Ridge between passes"). The rename of "Leftover" stays. How Adaptive computes its heights is unchanged.
 With PART 3 the box sits on the Tool tab above the two rows it switches. Tests put back: exact-relief-1124-node (main's), exact-relief-1124-live / relief-contour-1138-live (main's,
 + PART 1's note reader, the box on the Tool tab), roughing-contour-792-live helper (the box pressed off again), cards-settings-1153 / cards-steptop-1153 / cut-offset-types.
+
+### PART 8: the Simulation stage's bottom card is the Operations list (owner: "Make this card the op card and also keep the tick check box on prepare and simulate" / "But dont keep the line about tool change")
+ONE list, mounted twice: prepare-stage.js declares the list's options once (listOptions) and exports mountList(host, { goTo }): another createOpList on Prepare's options (rows, ticks,
+the right-click / held-finger menu with Suppress, the lit row), refreshed with Prepare's (refreshLists); Edit / Duplicate there first show Prepare (goTo). shaper-app.js mounts it in
+#review-ops (index.html: #review-bottom = the 3D info line, then the card; #prepare-ops's look shared; phone: the width of the view, the shared fold folded at first, the .ops-* 44 px
+rules). A tick there is Prepare's tick (setOpsOn, one undo step): onPlanChange now re-enters the Simulation stage when it is showing, so its 3D / 2D / Paths views follow at once.
+Notes text gone: reviewInputs passes no planNotes lines (the 3D info keeps only the build's own lines: the board, the depth-unset cuts, the generating / out-of-date status).
+No "Change to <bit>" lines anywhere: Prepare's list had none (1132); the 2D / Paths Cuts list's tool headings go too (export-preview.js), its operation headers name their bit
+(Prepare's row words), .rv2d-tool CSS removed. Last non-test callers removed: cut-plan.js planNotes (its only caller was reviewInputs); review-view.js:402 inputs.notes now never
+set (review-* is task 1146's: not touched). op-list.js bitHeadings=true (its default) has no host left: op-list.js:198-212 unreachable from the app (1132's code: left).
+Test: cards-sim-list-1153-node (17 checks: the card, Prepare's rows / words / ticks, no heading rows, no "Change to" text, a tick there unticks the operation and the ticked plan /
+3D items lose it, its menu has Edit / Duplicate / Suppress (one undo step), a tap lights the row in both lists, Edit shows Prepare with it open; fail-first on main:
+`.evidence/1153/fail-first-part8.txt`); cards-sim-list-1153-live (desktop 1280x800 + phone 390x844). Updated: tests/helpers/node-app.js (mounts the card as shaper-app.js does),
+op-list-743-live (the 2D list: no tool headings, the bit in each header), stepped-cut-714 / stepped-spacing-716 / stepped-adaptive-717 / insert-stl-841 live (the 3D info line no
+longer carries the operations' notes; 841 reads the Roughing in the Operations card).

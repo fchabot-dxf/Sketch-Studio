@@ -124,7 +124,7 @@ try {
   await shot('prepare-stepped-card.png');
   const steppedInfo = await review(9);
   console.log('Review (stepped): ' + JSON.stringify(steppedInfo));
-  assert.ok(steppedInfo.includes('Pocket 1 (8mm): 8 steps, 1 to 8 mm \u00b7 outlines 0.176 mm apart'), 'the Review info says the steps');
+  assert.ok(!steppedInfo.includes('Pocket 1 (8mm): 8 steps, 1 to 8 mm \u00b7 outlines 0.176 mm apart'), 'the Review info no longer says the steps'); // TASK 1153 (PART 8): the Simulation's notes text goes (its bottom card is the Operations list): the 3D info line no longer repeats the operations' notes
   const levels = await evalJs(`import('/tests/helpers/plan-v2.js').then((m) => m.planReliefItems(window.__designController.state).map((i) => i.cutType + '@' + i.cutDepth))`);
   assert.deepStrictEqual(levels, ['exterior@19', 'pocket@1', 'pocket@2', 'pocket@3', 'pocket@4', 'pocket@5', 'pocket@6', 'pocket@7', 'pocket@8'], 'the Review input: 8 terrace pockets');
   await zoomReview();
@@ -153,7 +153,7 @@ try {
   await waitFor(`import('/tests/helpers/plan-v2.js').then((m) => [...m.V2_PLAN.values()].some((r) => r.cutType === 'roughing'))`, 'Stepped outside set');
   const x2Info = await review(2);
   console.log('Review (x2 stepped outside): ' + JSON.stringify(x2Info));
-  assert.ok(x2Info.includes('Outline: 2 steps, 1 to 19 mm \u00b7 outlines 1 mm apart') && x2Info.includes('Outline: undercut below 17 mm cut straight'), 'the Review says the steps and the undercut');
+  assert.ok(!x2Info.includes('Outline: 2 steps, 1 to 19 mm \u00b7 outlines 1 mm apart') && !x2Info.includes('Outline: undercut below 17 mm cut straight'), 'the Review no longer says the steps and the undercut'); // TASK 1153 (PART 8): the Simulation's notes text goes (its bottom card is the Operations list): the 3D info line no longer repeats the operations' notes
   await zoomReview();
   await shot('review-x2-stepped-outside.png', '#review-canvas-host');
   console.log('stepped-cut-714-live.test.js: ok');

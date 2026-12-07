@@ -127,7 +127,7 @@ try {
   assert.deepStrictEqual(await reviewDepths(), exCoarse, 'Coarse: export == Review');
   let rev = await review(5);
   console.log('Coarse Review info: ' + JSON.stringify(rev));
-  assert.ok(rev.includes(c.note[0]), 'the Review info has the card\'s text');
+  assert.ok(!rev.includes(c.note[0]), 'the Review info no longer has the card\'s text'); // TASK 1153 (PART 8): the Simulation's notes text goes (its bottom card is the Operations list): the 3D info line no longer repeats the operations' notes
   await zoomReview();
   await shot('review-r3-coarse.png', '#review-canvas-host');
   await openStage('prepare');
@@ -145,7 +145,7 @@ try {
   assert.deepStrictEqual(await reviewDepths(), exFine, 'Fine: export == Review');
   rev = await review(17);
   console.log('Fine Review info: ' + JSON.stringify(rev));
-  assert.ok(rev.includes(c.note[0]), 'the Review info has the card\'s text');
+  assert.ok(!rev.includes(c.note[0]), 'the Review info no longer has the card\'s text'); // TASK 1153 (PART 8): the Simulation's notes text goes (its bottom card is the Operations list): the 3D info line no longer repeats the operations' notes
   await zoomReview();
   await shot('review-r3-fine.png', '#review-canvas-host');
   console.log('stepped-adaptive-717-live.test.js: ok');

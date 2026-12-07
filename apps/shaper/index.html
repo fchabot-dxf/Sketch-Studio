@@ -118,6 +118,11 @@
     #review-toolbar button:hover { border-color: var(--sk-selection, #4c9aff); color: #fff; }
     #review-info { position: absolute; left: 10px; bottom: calc(10px + var(--sk-footer-clear, 0px)); z-index: 2; font: 12px system-ui, sans-serif; max-width: 70%; line-height: 1.5; max-height: calc(100% - 80px); overflow-y: auto; } /* TASK 750: many notes (a phone) scroll inside it, never over the view toggle at the top */
     #review-info:empty { display: none; }
+    /* TASK 1153 (PART 8): the bottom-left column: the info line (its own look, above) then the Operations card (#prepare-ops's look, below: its position overridden) */
+    #review-bottom { position: absolute; left: 10px; bottom: calc(10px + var(--sk-footer-clear, 0px)); width: 300px; max-height: calc(100% - 120px - var(--sk-footer-clear, 0px)); z-index: 2; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; pointer-events: none; }
+    #review-bottom > * { pointer-events: auto; }
+    #review-bottom #review-info { position: static; max-width: 100%; max-height: 40%; }
+    #review-bottom #review-ops { position: static; width: 100%; max-height: none; min-height: 0; flex: 0 1 auto; }
     /* TASK 754: the 3D view's info line reads on the light paper: it takes the 2D view's info card (one rule for both) */
     #review-info, #review-2d-info { color: #e6e6e6; background: rgba(15,19,32,0.85); border-radius: 6px; padding: 5px 9px; }
     /* TASK 757: on a phone the info's lines fold (review-view.js showInfo, the Operations sheet's fold): the first line is a 44 px header button (one line, the caret) */
@@ -183,7 +188,6 @@
     .review-cuts-list { display: flex; flex-direction: column; gap: 2px; }
     .rv2d-type { display: flex; justify-content: space-between; margin-top: 6px; color: #e6e6e6; font-weight: 600; text-transform: capitalize; }
     /* TASK 743: the 2D list is the operations list: a tool heading per run of one bit, an operation header (a tap picks all its elements), then its rows */
-    .rv2d-tool { margin-top: 10px; color: #9aa0a6; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
     .rv2d-op { display: flex; justify-content: space-between; gap: 8px; width: 100%; margin-top: 4px; background: transparent; color: #e6e6e6; border: 1px solid transparent; border-radius: 4px; padding: 4px 8px 2px 2px; font: 600 13px system-ui, sans-serif; text-align: left; cursor: pointer; }
     .rv2d-op[aria-pressed="true"] { border-color: #ff2d95; }
     .rv2d-op > span:first-child { flex: 1; }
@@ -254,6 +258,7 @@
       .sim-panel .sim-transport { gap: 4px; }
       .sim-toggle-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } /* the icon only; the name stays for a screen reader */
       #review-cards { top: 58px; left: 6px; right: 6px; width: auto; max-height: calc(100% - 58px - 56px); } /* TASK 880: under the toolbar's 44 px row, the width of the view */
+      #review-bottom { left: 6px; right: 6px; width: auto; bottom: calc(6px + var(--sk-footer-clear, 0px)); max-height: 55%; } /* TASK 1153: the Operations card, the width of the view (its 44 px rows / ticks: the .ops-* rules below) */
       .rv2d-row, .rv2d-op { min-height: 40px; align-items: center; } /* TASK 718: a list row is a touch target (TASK 743: an operation header too) */
     }
     .simexport-title { color: #e6e6e6; font-size: 20px; margin: 0; font-weight: 600; }
@@ -330,7 +335,8 @@
     /* SP1a: Prepare renders the shared sketch geometry (edges only, joints hidden) into its own canvas. */
     /* TASK 455: the Prepare look (Shaper Studio): ONE token block for the Prepare canvas AND the cut card (the card sits inside
        #view-prepare, so it inherits them). Colours are advisor-SAMPLED from the owner's Studio screenshots unless marked (~). */
-    #view-prepare { flex-direction: column;
+    #view-prepare { flex-direction: column; }
+    #view-prepare, #review-ops { /* TASK 1153: the same tokens for the Simulation stage's Operations card (the same list as Prepare's) */
       /* --sk-prep-bg (the canvas background) is declared on :root (TASK 737: the document tab strip's active tab takes it in Prepare) */
       --sk-prep-geo: #DFE1E7;             /* idle geometry: thin white (1px) */
       --sk-prep-geo-selected: #1BE09E;    /* selected geometry: bold mint (2px) */
@@ -733,7 +739,7 @@
        Rows: a drag grip, the number, the operation (type · depths, regions · steps / tabs); TASK 1106: no inline Edit / Duplicate / X, they are the row's menu
        (a right click, a finger held still); no arrow buttons: a mouse drags the grip, a finger holds then drags the row (the list keeps native scrolling: no
        touch-action none), the keyboard moves a focused grip. */
-    #prepare-ops { position: absolute; top: calc(12px + var(--sk-prep-ribbon-h, 0px)); left: calc(12px + var(--sk-prep-ribbon-w, 0px)); width: 288px; max-height: calc(100% - 52px - var(--sk-prep-ribbon-h, 0px)); z-index: 7; box-sizing: border-box; display: flex; flex-direction: column;
+    #prepare-ops, #review-ops { position: absolute; top: calc(12px + var(--sk-prep-ribbon-h, 0px)); left: calc(12px + var(--sk-prep-ribbon-w, 0px)); width: 288px; max-height: calc(100% - 52px - var(--sk-prep-ribbon-h, 0px)); z-index: 7; box-sizing: border-box; display: flex; flex-direction: column;
       background: var(--sk-prep-card-bg); border-radius: 14px; box-shadow: 0 8px 28px rgba(0,0,0,0.5); color: var(--sk-prep-chip-text); font: 13px 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', sans-serif; overflow: hidden; }
     #prepare-ops[hidden] { display: none; } /* TASK 1106: hidden while an operation is open (prepare-stage.js setSession; the display: flex above would beat [hidden]) */
     #view-prepare.is-fusion #prepare-ops { top: calc(var(--sk-fusion-bar-h, 44px) + 12px + var(--sk-prep-ribbon-h, 0px)); max-height: calc(100% - var(--sk-fusion-bar-h, 44px) - 52px - var(--sk-prep-ribbon-h, 0px)); }
@@ -959,7 +965,7 @@
       <div id="review-canvas-host"></div>
       <div id="review-2d" hidden><svg id="review-2d-canvas" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet" aria-label="The exported Shaper SVG"></svg><div id="review-2d-info"></div></div>
       <div id="review-toolbar"><div id="review-view-switch" role="group" aria-label="View"><button id="review-view-3d" type="button" data-view="3d" data-hint="reviewThreeD" aria-pressed="true">3D</button><button id="review-view-2d" type="button" data-view="2d" data-hint="reviewTwoD" aria-pressed="false">2D</button><button id="review-view-paths" type="button" data-view="paths" data-hint="reviewPaths" aria-pressed="false">Paths</button></div><button id="review-reset" type="button" data-hint="reviewReset">Reset</button><button id="review-top" type="button" data-hint="reviewTop">Top</button><button id="review-fit" type="button" data-hint="reviewFit">Fit</button></div>
-      <div id="review-info"></div>
+      <div id="review-bottom"><div id="review-info"></div><div id="review-ops"></div></div><!-- TASK 1153 (PART 8): the bottom card is the Operations list (shaper-app.js), the 3D view's info line above it -->
       <!-- TASK 880: over the view, under its toolbar: the 2D / Paths view's Cuts list (a fold, main.js), then the export's lines -->
       <div id="review-cards">
         <div id="review-cuts" hidden><button type="button" class="review-card-head" id="review-cuts-head"><span data-hint="reviewCuts"></span></button>

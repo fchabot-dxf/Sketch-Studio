@@ -4,7 +4,7 @@
 //  DESKTOP 1280 x 800 and PHONE 390 x 844 (touch), each from an empty design (resetBufferLive):
 //   a 100 x 60 plate drawn, made an Outside in Prepare (a click inside it, the type menu, OK); the drawer's Insert STL…: the notice "Inserted small.stl: a relief,
 //   N levels"; the plate and its Outside untouched; no new operation (TASK 1078), then the part's Roughing added (the toolbar): ONE new Roughing holding the part, which lies clear of the plate; the stock unchanged; the STL card shows
-//   small.stl; the 3D Review shows BOTH (its info line names the relief's Roughing and the plate's Outside; screenshots).
+//   small.stl; the 3D Review shows BOTH (its info line names the plate's Outside; TASK 1153: its Operations card lists the Roughing and the Outside; screenshots).
 // No console error / page exception. Screenshots (.evidence/841/): desktop-1-prepare.png, desktop-2-review-top.png, desktop-3-review-angled.png,
 // phone-1-prepare.png, phone-2-review.png.
 import assert from 'node:assert';
@@ -160,7 +160,9 @@ async function phase(name) {
   await sleep(800);
   const info = await evalJs(`document.getElementById('review-info').textContent`);
   console.log(`${name}: review ${JSON.stringify(info)}`);
-  assert.ok(/Roughing: \d+ levels?/.test(info) && /Outside\/Inside cut/.test(info), `${name}: the Review shows both: the relief's Roughing and the plate's Outside (${JSON.stringify(info)})`);
+  // TASK 1153 (PART 8): the 3D info line no longer repeats the operations' notes ("Roughing: N levels"): the Simulation's bottom card is the Operations list, which names both
+  const simRows = await evalJs(`[...document.querySelectorAll('#review-ops .ops-row .ops-name')].map((e) => e.textContent).join(' | ')`);
+  assert.ok(/Outside\/Inside cut/.test(info) && !/Roughing: \d+ levels?/.test(info) && /Roughing/.test(simRows) && /Outside/.test(simRows), `${name}: the Review shows both: its info line the plate's Outside, its Operations card the relief's Roughing and the Outside (${JSON.stringify(info)} / ${simRows})`);
   if (!touch) {
     await clickEl('#review-top'); await sleep(600);
     await shot(`${name}-2-review-top.png`, '#review-canvas-host');

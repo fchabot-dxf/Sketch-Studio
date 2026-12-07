@@ -81,7 +81,7 @@ export function createPrepareStage({ getController, getMode, history, panelEl, c
     opsNow = getController() ? describeOperations(getController().state) : [];
     if (focusListeners.size) { const keys = focusKeys(); for (const fn of focusListeners) fn(keys); }
     cutPanel.update(cardModel(opsNow));
-    opList.refresh();
+    refreshLists();
     keepWanted();
     spinLater(opsNow);
     opsNow = null;
@@ -109,7 +109,7 @@ export function createPrepareStage({ getController, getMode, history, panelEl, c
     for (const id of [...pendingSince.keys()]) if (!seen.has(id)) pendingSince.delete(id);
     const waits = [...pendingSince.values()].map((t) => t + SPIN_AFTER_MS - now).filter((ms) => ms > 0);
     clearTimeout(spinTimer); spinTimer = null;
-    if (waits.length) spinTimer = setTimeout(() => { spinTimer = null; opList.refresh(); }, Math.min(...waits) + 5);
+    if (waits.length) spinTimer = setTimeout(() => { spinTimer = null; refreshLists(); }, Math.min(...waits) + 5);
   }
   const isSpinning = (op) => Boolean(op.pending) && pendingSince.has(op.id) && Date.now() - pendingSince.get(op.id) >= SPIN_AFTER_MS;
   // TASK 817: a result that arrived from the worker: what waited for it (the list order), then the views (one repaint for a burst of answers)
@@ -277,11 +277,12 @@ export function createPrepareStage({ getController, getMode, history, panelEl, c
   });
   // TASK 743: the operations (TASK S1: stored, operations.js describeOperations) in the document's order; a reorder is ONE undo step (cutEdit: the snapshot carries
   // the store). TASK S2: a row tap SELECTS the operation's shapes (nothing opens); its Edit button OPENS it; the tapped row is the one lit row (TASK 1132: a shape tapped on the canvas lights none)
-  const opList = createOpList(opsEl, {
+  // TASK 1153 (PART 8): the list's options, declared ONCE: Prepare's sheet and the Simulation stage's Operations card (mountList below) are the same list
+  const listOptions = {
     getOps: opsOf,
     bitHeadings: false, // TASK 1132 (owner 2026-12-06: "The change bit label is useless, we can consider it on an actual export screen"): Prepare's list has no bit-change rows (each row names its bit); the Export 2D list keeps them
     onMove: (keys) => { commitSession(); cutEdit(() => reorderOps(keys)); },
-    onPick: (op) => { commitSession(); if (prepareView) prepareView.setSelection(op.shapes.map((k) => { const i = k.indexOf(':'); return { kind: k.slice(0, i), id: k.slice(i + 1) }; })); rowId = op.id; if (prepareView) prepareView.refreshLook(); opList.refresh(); }, // TASK 1132: the row is the origin: set after setSelection (its notice clears it), then the canvas is drawn for it
+    onPick: (op) => { commitSession(); if (prepareView) prepareView.setSelection(op.shapes.map((k) => { const i = k.indexOf(':'); return { kind: k.slice(0, i), id: k.slice(i + 1) }; })); rowId = op.id; if (prepareView) prepareView.refreshLook(); refreshLists(); }, // TASK 1132: the row is the origin: set after setSelection (its notice clears it), then the canvas is drawn for it
     onEdit: (op) => { rowId = op.id; openForEdit(op.id); },
     onDuplicate: (op) => duplicateAndOpen(op.id),
     // TASK 1132: Suppress / Unsuppress: ONE undo step (cutEdit); a suppressed operation is generated, drawn and exported by nobody (cut-plan.js planMembers)
@@ -301,7 +302,17 @@ export function createPrepareStage({ getController, getMode, history, panelEl, c
     // TASK 798: a row's / a heading's checkbox ticks or unticks its operations: ONE undo step (the snapshot carries the store and its `on`); Prepare's look shows the
     // ticked operations only (prepare-view.js), the selection and the card stay as they are
     onTick: (ids, on) => { commitSession(); cutEdit(() => { setOpsOn(ids, on); if (prepareView) prepareView.refreshLook(); }); },
-  });
+  };
+  const opList = createOpList(opsEl, listOptions);
+  // TASK 1153 (PART 8, owner: "Make this card the op card and also keep the tick check box on prepare and simulate"): ANOTHER mount of the same list (another host: the
+  // Simulation stage's bottom card), with Prepare's options; every mount is refreshed together (refreshLists: the rows, ticks, lit row and spinners stay one)
+  const moreLists = new Set();
+  function refreshLists() { opList.refresh(); for (const l of moreLists) l.refresh(); }
+  // `goTo`: what opening an operation from that host first does (the Simulation stage: show Prepare, where its card is), before its Edit / Duplicate
+  function mountList(hostEl, { goTo = () => {} } = {}) {
+    const l = createOpList(hostEl, { ...listOptions, onEdit: (op) => { goTo(); listOptions.onEdit(op); }, onDuplicate: (op) => { goTo(); listOptions.onDuplicate(op); } });
+    moreLists.add(l); l.refresh(); return l;
+  }
 
   // TASK 1085 (BUG-730): the operations of this design whose copy of the bit `bitId` differs from the bit in My bits now (tool-table.js bitCopyState 'changed'), and
   // My bits' Update (the question after a changed bit was saved): each of them takes the bit's copy now (recordFieldsOf, as a pick), ONE undo step (cutEdit). An
@@ -543,6 +554,7 @@ export function createPrepareStage({ getController, getMode, history, panelEl, c
     },
     cutPanel,
     opList,
+    mountList, // TASK 1153 (PART 8): the same Operations list in another host (the Simulation stage's bottom card)
     addOperation, // TASK S3: the operations toolbar's button (a new operation, OPEN: the selection's, or empty)
     ribbon: () => ribbon, // TASK S3: the operations toolbar (null without ribbonEl)
     // TASK S2: the edit session (the list's Edit, OK, Cancel; the test kit drives the same calls the buttons make)

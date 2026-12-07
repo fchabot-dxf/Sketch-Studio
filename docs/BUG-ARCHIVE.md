@@ -4885,6 +4885,20 @@ An archive of bugs reported by the owner and bugs found by the advisor or worker
 
 ---
 
+### BUG-918
+- **Date / turn:** 2026-12-06 (task `1147`)
+- **Reported by:** the owner, on his iPad in Chrome (iOS = WebKit): "In iOS double tapping ops don't open edit window"
+- **App(s) & host:** Shaper Prepare's Operations list; the same listener in Shaper's Review fit, the sketch-name rename (shared Design panel) and Pen Plotter's canvas (end polyline) and toolpath rows (target editing); iOS
+- **Report:** a double tap on an operation's row does nothing (it opens its card with a mouse and on Android).
+- **What was wrong:** the row listened for `dblclick`; iOS WebKit does not send a reliable `dblclick` for a touch double tap (WebKit bug 301558: "dblclick is not dispatched on a double tap even when the Window has a listener"). Sources disagree on whether `touch-action: manipulation` changes this; not verifiable here (no iOS).
+- **Cause:** `apps/shaper/src/op-list.js` (and four more places) listened for `dblclick`.
+- **Fix:** ONE detector, `packages/ui/double-activation.js` (`bindDoubleActivation`): two `click` activations of the same target (named by a key: a list re-renders its rows on the first click) within 500 ms and 22 px; a press that dragged, or a keyboard click, does not count; mouse, pen and touch alike; no `dblclick` is listened to, so it cannot fire twice. Used by the Operations row, the Review's fit, the sketch rename, Pen Plotter's canvas and toolpath rows. `.ops-pick` gets `touch-action: manipulation`. The canvas's own double click (selection-tools.js) was already press-based and is unchanged.
+- **Task id(s):** `1147`
+- **Fix merge sha:** pending (branch `agents/ios-dbltap-1147`)
+- **Guarding test file(s):** `tests/double-activation-1147-node.test.js`, `tests/double-tap-1147-live.test.js` (phone, real touch, dblclick suppressed in the page)
+- **Status:** fixed (iOS not yet confirmed by the owner)
+- **Family:** `touch-input`
+- **History:** reported 2026-12-06; fixed in task `1147`.
 ### BUG-912
 - **Date / turn:** 2026-12-06 (task `1124`; found and fixed)
 - **Reported by:** task `1124`'s run of the 1076 hunt (`tests/rough-contour-hunt-1076-node.test.js`) on 0.05 mm levels; task `1123` E (hairline overcuts in the 3D Review at steep walls, never in the file)

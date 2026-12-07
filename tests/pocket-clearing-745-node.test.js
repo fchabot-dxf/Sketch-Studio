@@ -353,7 +353,7 @@ await createNamedDesign(profile, 'shaper', 'Pocket 745');
     // the operations list: ONE row per programmed pocket
     const list = h.ops();
     console.log('ops: ' + JSON.stringify(list));
-    ok(list.some((t) => /^Pocket \(spiral\) · 6 mm \| 1 region · spiral, 14 turns in 3 lines \(the pocket has islands\) \+ wall$/.test(t)) && list.some((t) => /^Pocket \(morphed spiral\) · 6 mm \| 1 region · morphed spiral: \d+ turns \+ wall$/.test(t)), 'the operations list: ONE row per programmed pocket with its clearing');
+    ok(list.some((t) => /^Pocket \(spiral\) · 6 mm \| [^·|]+ · 1 region · spiral, 14 turns in 3 lines \(the pocket has islands\) \+ wall$/.test(t)) && list.some((t) => /^Pocket \(morphed spiral\) · 6 mm \| [^·|]+ · 1 region · morphed spiral: \d+ turns \+ wall$/.test(t)), 'the operations list: ONE row per programmed pocket with its clearing');
     // the 3D Review: every cut at its own depth
     const items = planReliefItems(st);
     ok(items.length > 2 && items.every((i) => i.cutDepth === 6), `Review: ${items.length} items (the spiral, the rings, walls, the island), all at 6 mm`);
@@ -383,7 +383,7 @@ V2_PLAN.clear(); V2_PLAN.setOrder([]);
     V2_PLAN.set(kI, { cutType: 'exterior', cutDepth: 12, cutOffset: 0, toolDia: 6, cutterShape: 'endmill', cutterAngle: 90, ...bitFields('em-6mm') });
     app.prepare.view().refreshLook(); app.prepare.opList.refresh();
     const rows = [...app.document.querySelectorAll('#prepare-ops .ops-row')];
-    eq(h.ops(), ['Pocket · 6 mm | 2 regions', 'Outside · 12 mm | 1 region'], 'two operations: the 2 pockets, the outside');
+    eq(h.ops(), ['Pocket · 6 mm | 6 mm end mill · 2 regions', 'Outside · 12 mm | 6 mm end mill · 1 region'], 'two operations: the 2 pockets, the outside (TASK 1132: each row names its bit)');
     h.pressEl(rows[0].querySelector('.ops-pick'));
     eq(app.prepare.view().selection.size, 2, 'the pockets\' operation is picked');
     const before = shaperSvgOf(st, planEntries()), elsBefore = elementsOf(before), plan0 = JSON.stringify([...V2_PLAN]), order0 = V2_PLAN.order();
@@ -391,14 +391,14 @@ V2_PLAN.clear(); V2_PLAN.setOrder([]);
     rowMenuAction(app, rows[0].dataset.id, 'ops-del'); // TASK 1106: row context menu Delete
     eq(st.history.length, n0 + 1, 'the delete is ONE undo step');
     eq([V2_PLAN.get(kA), V2_PLAN.get(kB), V2_PLAN.get(kI).cutType], [null, null, 'exterior'], 'both regions unassigned (TASK S1: they leave the operation, which goes), the other kept');
-    eq(h.ops(), ['Outside · 12 mm | 1 region'], 'the list loses the operation');
+    eq(h.ops(), ['Outside · 12 mm | 6 mm end mill · 1 region'], 'the list loses the operation');
     eq(app.prepare.view().selection.size, 0, 'the selection (that operation) clears');
     const elsAfter = elementsOf(shaperSvgOf(st, planEntries()));
     eq(elsAfter, elsBefore.filter((e) => e.cutType !== 'pocket'), 'the export loses exactly those two pocket elements');
     eq(st.shapes.length, 16, 'the sketch geometry is untouched');
     app.undo();
     eq(JSON.stringify([...V2_PLAN]), plan0, 'Ctrl+Z: the records back');
-    eq([V2_PLAN.order(), h.ops()], [order0, ['Pocket · 6 mm | 2 regions', 'Outside · 12 mm | 1 region']], 'and the operation in its place');
+    eq([V2_PLAN.order(), h.ops()], [order0, ['Pocket · 6 mm | 6 mm end mill · 2 regions', 'Outside · 12 mm | 6 mm end mill · 1 region']], 'and the operation in its place');
     eq(shaperSvgOf(st, planEntries()), before, 'the export as before');
   } finally { await app.close(); }
 }

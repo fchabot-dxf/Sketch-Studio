@@ -73,7 +73,7 @@ try {
   const typed = (cls, v) => { const i = q(cls); i.value = v; i.dispatchEvent(new app.window.Event('change')); };
   const row = (id) => q(`#prepare-ops .ops-row[data-id="${id}"]`);
   const spinning = (id) => Boolean(row(id) && row(id).classList.contains('is-generating') && row(id).querySelector('.ops-spin'));
-  const sub = (id) => row(id).querySelector('.ops-sub').textContent;
+  const sub = (id) => row(id).querySelector('.ops-sub').textContent.split(' · ').slice(1).join(' · '); // TASK 1132: the row's second line starts with its bit
   const name = (id) => row(id).querySelector('.ops-name').textContent;
   const openOp = (id) => { rowMenuAction(app, id, 'ops-edit'); eq(app.prepare.openId(), id, `${id} open`); };
   const selectRow = (id) => pressEl(`#prepare-ops .ops-row[data-id="${id}"] .ops-pick`);
@@ -130,6 +130,7 @@ try {
   eq([name(pocket), Boolean(resultOf(sig12)), Boolean(resultOf(sig14)), port.queued(), generatingCount()], ['Pocket · 14 mm', false, false, 1, 1], '2: TASK 1140: the replaced worker\'s late answers are ignored; depth 14 waits in the new worker');
   await generate();
   eq([name(pocket), Boolean(resultOf(sig12)), Boolean(resultOf(sig14))], ['Pocket · 14 mm', false, true], '2: the new worker\'s depth 14: the row shows 14');
+  await wait(600); // TASK 1147: two taps on one row within the pairing window (500 ms) are a double tap and open the operation; this is a separate, later tap (a user's taps are seconds apart)
   selectRow(pocket);
   const look14 = toolpaths().innerHTML;
   ok(look14.length > 0 && solidPaths() > 0, '2: the look drawn is depth 14\'s');
@@ -205,6 +206,7 @@ try {
   const r5 = port.ran.length;
   pressEl('.cut-ok');
   eq([port.ran.length - r5, port.queued(), resultOf(sigsOf(pocket)[0]) === previewResult], [0, 0, true], '5: OK: no new job: what OK generates IS the preview (the same derivation, the same result object)');
+  await wait(600); // TASK 1147: a later tap, past the pairing window of the last tap on this row
   selectRow(pocket);
   eq(toolpaths().innerHTML, previewLook, '5: the committed look = the preview\'s');
   openOp(pocket); typed('.cut-depth', '24'); pressEl('.cut-preview'); await generate();

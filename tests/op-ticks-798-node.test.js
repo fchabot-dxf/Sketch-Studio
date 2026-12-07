@@ -65,7 +65,7 @@ try {
   eq(opsNow().map((o) => `${o.heading} | ${o.rowText}`), ['Not cut | Stock', 'Change to ¼″ end mill | Pocket · 6 mm', 'Change to ¼″ end mill | Inside · 19 mm', 'Change to ⅛″ end mill | Outside · 19 mm'], '1: the design: Stock, ¼ in Pocket + Inside, ⅛ in Outside');
   eq(ticks(), {
     rows: [{ id: idOf('stock'), on: true, disabled: true, off: false }, { id: idOf('pocket'), on: true, disabled: false, off: false }, { id: idOf('interior'), on: true, disabled: false, off: false }, { id: idOf('exterior'), on: true, disabled: false, off: false }],
-    groups: [{ heading: 'Not cut', state: 'all', disabled: true }, { heading: 'Change to ¼″ end mill', state: 'all', disabled: false }, { heading: 'Change to ⅛″ end mill', state: 'all', disabled: false }],
+       groups: [],
   }, '1: every row and heading has a box, ticked by default; the Stock\'s (and its heading\'s, Stock alone) is disabled');
   eq(storeOps().map((o) => o.on), [true, true, true, true], '1: every operation is stored ticked');
   eq(exportFileOf(st).svg, full, '1: everything ticked: the Export step\'s file is the plain whole-plan export, byte for byte');
@@ -77,7 +77,6 @@ try {
   eq(storeOps().find((o) => o.type === 'exterior').on, false, '2: the Outside\'s box unticks its operation');
   eq(st.history.length, hist + 1, '2: ONE undo step');
   eq(ticks().rows.find((r) => r.id === idOf('exterior')), { id: idOf('exterior'), on: false, disabled: false, off: true }, '2: its row: box empty, dimmed (is-off)');
-  eq(ticks().groups.find((g) => g.heading === 'Change to ⅛″ end mill').state, 'none', '2: its heading (one operation): none');
   const saved = JSON.parse(JSON.stringify(captureShaperDoc()));
   eq(saved.operations.map((o) => [o.type, o.on]), [['stock', true], ['pocket', true], ['interior', true], ['exterior', false]], '2: the tick is saved in the version 3 document');
   app.undo();
@@ -95,18 +94,9 @@ try {
   list.refresh();
   app.press(rowBox(idOf('exterior'))); // ticked again (the state of 3)
 
-  // 3. a heading's box: all / some / none
-  app.press(rowBox(idOf('pocket')));
-  eq(ticks().groups.find((g) => g.heading === 'Change to ¼″ end mill').state, 'some', '3: one of the ¼ in run unticked: the heading is mixed');
-  ok(headBox('Change to ¼″ end mill').indeterminate, '3: (the box is indeterminate)');
-  app.press(headBox('Change to ¼″ end mill'));
-  eq([storeOps().find((o) => o.type === 'pocket').on, storeOps().find((o) => o.type === 'interior').on], [true, true], '3: a tap on a mixed heading ticks all its operations');
-  eq(ticks().groups.find((g) => g.heading === 'Change to ¼″ end mill').state, 'all', '3: heading all');
-  const h3 = st.history.length;
-  app.press(headBox('Change to ¼″ end mill'));
-  eq([storeOps().find((o) => o.type === 'pocket').on, storeOps().find((o) => o.type === 'interior').on], [false, false], '3: a tap on an all-ticked heading unticks them all');
-  eq([st.history.length, ticks().groups.find((g) => g.heading === 'Change to ¼″ end mill').state], [h3 + 1, 'none'], '3: one undo step; heading none');
-  eq(storeOps().find((o) => o.type === 'exterior').on, true, '3: the other run is untouched');
+  // 3. (TASK 1132: Prepare's list has no bit-change heading rows, so no heading box: the owner accepted losing 'tick a whole bit at once'; a row's box is the only one)
+  app.press(rowBox(idOf('pocket'))); app.press(rowBox(idOf('interior')));
+  eq([storeOps().find((o) => o.type === 'pocket').on, storeOps().find((o) => o.type === 'interior').on, storeOps().find((o) => o.type === 'exterior').on], [false, false, true], '3: the two ¼ in rows unticked one by one, the other run untouched');
 
   // 4. the export (the owner's two files: the ¼ in pocket alone, then the ⅛ in outline alone)
   const fullEls = elements(full);

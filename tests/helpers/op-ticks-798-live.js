@@ -133,10 +133,10 @@ export async function opTicksPhase(part) {
       const t0 = await ticks();
       console.log(label + ' ticks: ' + JSON.stringify(t0));
       assert.deepStrictEqual(t0.rows.map((r) => r.slice(1)), [[true, true, false], [true, false, false], [true, false, false], [true, false, false]], label + ': every row ticked; the Stock\'s box disabled');
-      assert.deepStrictEqual(t0.groups.map((g) => [g[1], g[2]]), [['all', true], ['all', false], ['all', false]], label + ': every heading ticked; the Stock\'s heading (Stock alone) disabled');
+      assert.deepStrictEqual(t0.groups, [], label + ': TASK 1132 (owner 2026-12-06): Prepare list has no bit-change heading rows, so no heading boxes (the row boxes stay)');
       const boxes = await evalJs(`[...document.querySelectorAll('#prepare-ops .ops-tick')].map((b) => { const r = b.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; })`);
       console.log(label + ' box targets: ' + JSON.stringify(boxes));
-      assert.strictEqual(boxes.length, 7, label + ': 4 row boxes + 3 heading boxes');
+      assert.strictEqual(boxes.length, 4, label + ': 4 row boxes (TASK 1132: no heading boxes)');
       if (phone) for (const [w, h] of boxes) assert.ok(w >= 44 && h >= 44, `${label}: a box target is ${w} x ${h} (44 px on a phone)`);
       const fullFile = await pageFull();
       await shot(`${D}-ops-ticked.png`, '#prepare-ops', phone ? 2 : 2);
@@ -163,19 +163,19 @@ export async function opTicksPhase(part) {
       await openList();
       await clickEl(`#prepare-ops .ops-row[data-id="${await idOf('pocket')}"] .ops-pick`);
       assert.ok(await evalJs(`document.querySelectorAll('#prepare-toolpath-group path, #prepare-toolpath-group polyline').length > 0`), label + ': a ticked operation picked draws its tool path');
-      // a heading's box: the 1/4 in run
+      // TASK 1132: the 1/4 in run's boxes are the rows' own now (no heading box): untick the pocket and the hole, then tick them again
       await openList();
-      const quarter = (await ticks()).groups.find((g) => /¼/.test(g[0]))[0];
-      await clickEl(await headBoxSel(quarter));
-      await waitFor(`import('/apps/shaper/src/operations-store.js').then((m) => m.storeOps().filter((o) => o.type === 'pocket' || o.type === 'interior').every((o) => o.on === false))`, label + ': the 1/4 in heading unticks its run');
-      assert.strictEqual((await ticks()).groups.find((g) => g[0] === quarter)[1], 'none', label + ': heading none');
-      await clickEl(await headBoxSel(quarter));
-      await waitFor(`import('/apps/shaper/src/operations-store.js').then((m) => m.storeOps().filter((o) => o.type === 'pocket' || o.type === 'interior').every((o) => o.on === true))`, label + ': tapped again: ticks its run');
+      await clickEl(rowBoxSel(await idOf('pocket')));
+      await clickEl(rowBoxSel(await idOf('interior')));
+      await waitFor(`import('/apps/shaper/src/operations-store.js').then((m) => m.storeOps().filter((o) => o.type === 'pocket' || o.type === 'interior').every((o) => o.on === false))`, label + ': the two row boxes untick both');
+      await clickEl(rowBoxSel(await idOf('pocket')));
+      await clickEl(rowBoxSel(await idOf('interior')));
+      await waitFor(`import('/apps/shaper/src/operations-store.js').then((m) => m.storeOps().filter((o) => o.type === 'pocket' || o.type === 'interior').every((o) => o.on === true))`, label + ': tapped again: ticked');
       await clickEl(rowBoxSel(await idOf('interior')));
       await waitFor(`import('/apps/shaper/src/operations-store.js').then((m) => m.storeOps().find((o) => o.type === 'interior').on === false)`, label + ': the Inside unticked');
       const t1 = await ticks();
       console.log(label + ' ticks (Outside + Inside unticked): ' + JSON.stringify(t1));
-      assert.deepStrictEqual(t1.groups.map((g) => g[1]), ['all', 'some', 'none'], label + ': the headings: Not cut all, 1/4 in mixed, 1/8 in none');
+      assert.deepStrictEqual(t1.groups, [], label + ': no heading boxes (TASK 1132)');
       await shot(`${D}-ops-unticked.png`, '#prepare-ops', 2);
       await clickEl(rowBoxSel(await idOf('interior'))); // the Inside ticked again: only the Outside is unticked
 

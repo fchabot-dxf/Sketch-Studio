@@ -11,6 +11,7 @@
 import { state, makeToolpath, toolpathColor, findOrCreatePlotColor, shapeStyle, makeShapeStyle, isPristinePlaceholder } from "./state.js";
 import { $, toast } from "./dom.js";
 import { renderArt as render } from "./render-art.js"; // PP-4b: Draw's trimmed renderer (art + toolpath overlay)
+import { bindDoubleActivation } from "#ui/double-activation.js";
 import { snapshot } from "./history.js";
 import { recalcPreview, isPreviewStale } from "./preview.js";
 
@@ -265,7 +266,7 @@ function toolpathRow(toolpath, penColor) {
     nameSpan.style.whiteSpace = "nowrap";
     // Double-clicking the name (or anywhere on the row) edits the target
     // shapes — the natural gesture. Rename moved to the ✎ icon.
-    nameSpan.ondblclick = (e) => { e.stopPropagation(); enterTargetEditing(toolpath); };
+    // (the row's one double-activation below handles the name too)
 
     const beginRename = () => {
         const input = document.createElement("input");
@@ -356,10 +357,8 @@ function toolpathRow(toolpath, penColor) {
     // the row's existing target becomes the canvas selection, and any
     // subsequent shape pick / marquee writes back to tp.targetShapeIds
     // live. Esc or clicking another toolpath exits.
-    row.ondblclick = (e) => {
-        e.stopPropagation();
-        enterTargetEditing(toolpath);
-    };
+    // TASK 1147: a double click OR double tap (iOS sends no dblclick); the id names the row across the re-render of the first click.
+    bindDoubleActivation(row, () => enterTargetEditing(toolpath), { key: `toolpath:${toolpath.id}` });
 
     // Visible drag handle on the left so the user has an obvious grip.
     // The whole row is draggable (set above) — the handle is decorative

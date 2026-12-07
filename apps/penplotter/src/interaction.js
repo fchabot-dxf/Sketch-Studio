@@ -19,6 +19,7 @@ import { coreShapeToPolyline } from "#core/core-shape-to-polyline.js"; // WORKFL
 const SNAP_THRESHOLD_PX = 10;
 import { renderArt as render } from "./render-art.js"; // PP-3b: Draw uses the trimmed renderArt, not render.js
 import { showPreview, removePreview, cancelInteraction } from "./tools.js";
+import { bindDoubleActivation } from "#ui/double-activation.js";
 import { snapshot } from "./history.js";
 
 function isSvgMode() {
@@ -29,7 +30,7 @@ export function installCanvasHandlers() {
     canvas.addEventListener("mousedown", onDown);
     canvas.addEventListener("mousemove", onMove);
     canvas.addEventListener("mouseup", onUp);
-    canvas.addEventListener("dblclick", onDblClick);
+    bindDoubleActivation(canvas, onDblClick); // TASK 1147: a double click or double tap ends the polyline (iOS sends no dblclick)
 }
 
 function onDown(e) {

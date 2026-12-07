@@ -52,12 +52,8 @@ try {
   eq(ops().map((o) => o.rowText), ['Stock', 'Guide · 0 mm', 'Guide · 1.5 mm', 'Guide · 1.5 mm', 'Pocket · 6 mm', 'Pocket (spiral) · 6 mm'], 'setup: the list rows (V4: the two Guides tell their depths)');
 
   // V8: the Not cut heading
-  eq(list.inspectTicks().groups[0], { heading: 'Not cut', state: 'all', disabled: false }, 'V8: Stock + 2 Guides ticked: the heading is all');
-  app.press(headBox('Not cut'));
-  eq(storeOps().filter((o) => o.type === 'guide').map((o) => o.on), [false, false, false], 'V8: the heading unticks its Guides');
-  eq(list.inspectTicks().groups[0].state, 'some', 'V8: the Stock under it is still ticked: the heading is mixed, not none');
-  app.press(headBox('Not cut'));
-  eq(list.inspectTicks().groups[0].state, 'all', 'V8: a tap on the mixed heading ticks them again: all');
+  // TASK 1132: Prepare's list has no bit-change heading rows (so no 'Not cut' heading box: the owner accepted losing it); the Stock's row box stays ticked and disabled
+  eq([list.inspectTicks().groups.length, list.inspectTicks().rows[0].on, list.inspectTicks().rows[0].disabled], [0, true, true], 'V8 (TASK 1132): no heading boxes; the Stock row is ticked, disabled');
 
   // V4: the Guides' rows
   const guides = ops().filter((o) => o.typeLabel === 'Guide');

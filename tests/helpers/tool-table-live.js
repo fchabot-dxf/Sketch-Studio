@@ -107,7 +107,7 @@ export async function toolTablePhase({ phone }) {
     await clickElRaw('#prepare-panel .cut-ok');
     await sleep(600);
     if (phone && await evalJs(`document.querySelector('#prepare-ops .ops-body').hidden`)) await clickElRaw('#prepare-ops .ops-head');
-    await waitFor(`[...document.querySelectorAll('#prepare-ops .ops-tool-text')].some((e) => e.textContent === 'Change to 1/8 upcut')`, 'the Operations list names the bit in its tool change');
+    await waitFor(`[...document.querySelectorAll('#prepare-ops .ops-sub')].some((e) => e.textContent.startsWith('1/8 upcut'))`, 'the Operations list row names the bit (TASK 1132: no tool-change heading rows)');
     await shot(`842-ops-list${sfx}.png`, '#prepare-ops', 2);
     // TASK 852: the BOWL bit, from its template; picked in the Pocket; the 3D preview shows the rounded floor edge
     if (phone && !await evalJs(`document.querySelector('#prepare-ops .ops-body').hidden`)) await clickElRaw('#prepare-ops .ops-head'); // the phone's list closes (it covers the card)

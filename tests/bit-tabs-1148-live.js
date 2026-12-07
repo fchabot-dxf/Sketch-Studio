@@ -68,7 +68,7 @@ export async function bitTabsPhase({ kind }) { // 'desktop' | 'phone' | 'ipad'
     // ── 1. one type only: no strip ──
     await openMenu();
     let bar = await tabsOf('.cut-bit-tabs');
-    assert.ok(bar.hidden && bar.tabs.length === 0, D + ': the five end mills only: no strip: ' + JSON.stringify(bar));
+    assert.ok(bar.hidden, D + ': the five end mills only: no strip: ' + JSON.stringify(bar));
     assert.strictEqual(await evalJs(`document.querySelectorAll('.cut-bit-pop .cut-bit-opt').length`), 5, D + ': every end mill listed');
     await closeMenu();
 

@@ -15,7 +15,8 @@ const MEASURE = `(() => {
     const name = (root.parentElement && root.parentElement.id) || root.id || 'ribbon';
     const btns = [...root.querySelectorAll('.sk-ribbon-btn:not([hidden])')].map((b) => { const l = b.querySelector('.sk-ribbon-lbl'), r = document.createRange(); r.selectNodeContents(l);
       const t = r.getBoundingClientRect(), bb = b.getBoundingClientRect(); return { text: l.textContent, tl: t.left, tr: t.right, tw: t.width, bl: bb.left, br: bb.right, top: Math.round(bb.top), section: b.closest('.sk-ribbon-group').dataset.section, bw: Math.round(bb.width) }; }).filter((x) => x.tw > 4);
-    const leaves = btns.filter((x) => x.tl < x.bl - 0.5 || x.tr > x.br + 0.5).map((x) => x.text);
+    const perSection = btns.reduce((o, x) => { o[x.section] = (o[x.section] || 0) + 1; return o; }, {});
+    const leaves = btns.filter((x) => perSection[x.section] > 1 && (x.tl < x.bl - 0.5 || x.tr > x.br + 0.5)).map((x) => x.text); // (a section of one tool has no neighbour)
     let min = 1e9, pair = null;
     for (const row of Object.values(btns.reduce((o, x) => { (o[x.top] = o[x.top] || []).push(x); return o; }, {}))) {
       row.sort((a, b) => a.tl - b.tl);
@@ -32,12 +33,14 @@ export async function ribbonLabelsPhase({ host }) {
   const bad = [], seen = [];
   try {
     await navigate(`http://127.0.0.1:${port}/apps/${host}/index.html`, 8000);
+    if (host === 'trace') await waitFor(`!!document.querySelector('.sk-header-tab[data-tab="edit"]')`, 'trace: its tabs').then(() => evalJs(`document.querySelector('.sk-header-tab[data-tab="edit"]').click()`)); // Trace's ribbon is on its Edit tab
     await waitFor(`!!document.querySelector('.sk-ribbon[data-fitted="1"]')`, host + ': the ribbon is laid out');
     await sleep(500);
     for (const stage of host === 'shaper' ? ['design', 'prepare'] : ['design']) {
       if (stage === 'prepare') { await evalJs(`document.querySelector('.sk-header-tab[data-tab="prepare"]').click()`); await waitFor(`!!document.querySelector('#prepare-ribbon .sk-ribbon[data-fitted="1"]')`, 'the operations toolbar is laid out'); }
       for (const finger of [false, true]) {
         await send('Emulation.setTouchEmulationEnabled', { enabled: finger, maxTouchPoints: finger ? 5 : 0 });
+        await send('Emulation.setEmulatedMedia', { features: [{ name: 'pointer', value: finger ? 'coarse' : 'fine' }, { name: 'hover', value: finger ? 'none' : 'hover' }] }); // (headless Chrome reports a coarse pointer whatever is set up)
         for (const w of WIDTHS) {
           await send('Emulation.setDeviceMetricsOverride', { width: w, height: 900, deviceScaleFactor: 1, mobile: finger });
           await sleep(250);

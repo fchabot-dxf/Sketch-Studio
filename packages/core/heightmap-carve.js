@@ -435,6 +435,7 @@ export function cellSteps(g, S, r = { i0: 0, i1: g.nx - 1, j0: 0, j1: g.ny - 1 }
           if (!(src.surf.heightAt(R) > want)) break split; // (it never rises that high: a wall, above)
           let lo2 = 0, hi2 = R;
           for (let it = 0; it < 40; it++) { const m = (lo2 + hi2) / 2; if (src.surf.heightAt(m) < want) lo2 = m; else hi2 = m; }
+          if ((lo2 + hi2) / 2 < Math.max(g.dx, g.dy)) break split; // (a groove narrower than a cell at the floor: both its creases in one cell: the triangles)
           const sx = (RING[to][0] - RING[from][0]) / 2, sy = (RING[to][1] - RING[from][1]) / 2, rate = g.lux[q] * sx + g.luy[q] * sy; // (the distance's growth along the side)
           if (!(rate > 1e-3)) break split;
           f = ((lo2 + hi2) / 2 - g.ld[q]) / rate / len;

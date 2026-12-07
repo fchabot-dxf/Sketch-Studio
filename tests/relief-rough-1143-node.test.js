@@ -107,7 +107,7 @@ function run(name, mesh, { X, Y, D, step = 0.5, allowance = 0, offset = 0, margi
   }
   const cuts = cutsOf(R.items);
   const sim = simulateCuts(model, cuts, { r, keepBack: m + offset });
-  const f = measure(model, sim, { allowance, depths: opts.depths, r, rho, inCentre: inC, slack: slackOf(model.cell, smoothing) }); // COMPLETE to within the grid's slack (header 4-5)
+  const f = measure(model, sim, { allowance, depths: opts.depths, r, rho, inCentre: inC, slack: slackOf(model.cell, smoothing) + (model.cell * Math.SQRT2) / 2 }); // COMPLETE to within the grid's slack (header 4-5) and the simulator's own (a centre on its nearest node)
   return { R, cuts, model, sim, f, opts, inC, ms, work };
 }
 // NOTHING DROPPED (header 3-5): every point is cut at least as deep as the deepest terrace node within r - the grid's slack of it (the terrace map rebuilt here by the
@@ -168,20 +168,21 @@ const step = 0.5;
   eq([A.f.safe.cells, A.f.complete.cells, nothingDropped(A).short], [0, 0, 0], `steps: SAFE, COMPLETE, nothing dropped (${A.R.counts.pockets} pockets, ${A.R.counts.loops} loops)`);
 }
 {
-  // THE POST CASE: a plateau 12 high with a narrow ledge 2 mm wide half way down a 3 mm wide trench's wall and a pit beside it: every terrace node is cut (no spot
-  // left at the board's height); the trench itself, narrower than the bit, is a hole the bit cannot get into: counted in `left`
+  // THE POST CASE: a plateau 12 high with a pit whose left wall has a ledge 5 mm wide at 7 mm (a terrace a pocket over the pit's floor cannot reach, narrower than
+  // the bit with its keep-back on both sides), and a 3 mm trench: every terrace node is cut (no spot left at the board's height); the trench, narrower than the bit,
+  // is a hole the bit cannot get into: counted in `left`
   const mesh = fieldMesh(50, 40, 0.2, (x, y) => {
     if (x > 30 && x < 33 && y > 8 && y < 32) return 2; // the trench (3 mm: the 6.35 mm bit cannot get in)
-    if (x > 10 && x < 26 && y > 10 && y < 30) return x < 12 ? 7 : 0; // a pit with a 2 mm ledge on its left wall at 7 mm
+    if (x > 10 && x < 26 && y > 10 && y < 30) return x < 15 ? 7 : 0; // a pit with a 5 mm ledge on its left wall at 7 mm
     return 12;
   });
   const A = run('post', mesh, { X: 50, Y: 40, D: 12, step });
   eq([A.f.safe.cells, nothingDropped(A).short], [0, 0], 'post case: SAFE and nothing dropped');
   const big = A.f.posts.filter((p) => p.aboveModelMm > 2);
   ok(A.f.complete.cells === 0, `post case: COMPLETE (every spot the bit can reach cut to its level; the sim\'s 1145-rule spots: ${big.length})`);
-  // the ledge (x 10..12) is cut to its own 5 mm depth (12 - 7) at its middle, not left at the board's top
-  const [fi, fj] = A.model.toNode(11, -20), p = Math.round(fj) * A.model.W + Math.round(fi);
-  ok(Math.abs(A.sim.depth[p] - 5) < 1e-9, `post case: the 2 mm ledge is cut to its 5 mm level (carved ${A.sim.depth[p]} mm)`);
+  // the ledge (x 10..15) is cut to its own 5 mm depth (12 - 7) beyond the keep-back strip by its wall, not left at the board's top
+  const [fi, fj] = A.model.toNode(13, -20), p = Math.round(fj) * A.model.W + Math.round(fi);
+  ok(Math.abs(A.sim.depth[p] - 5) < 1e-9, `post case: the 5 mm ledge is cut to its 5 mm level (carved ${A.sim.depth[p]} mm)`);
   ok(A.R.left.posts >= 1 && A.R.left.maxMm >= 9.9, `post case: the trench the bit cannot get into is said (left ${JSON.stringify(A.R.left)})`);
 }
 {

@@ -420,13 +420,13 @@ export function reliefRoughing(mesh, place, { depths, r, keepBack = 0, allowance
     const wide = wideNodes(km, W, H), covered = new Uint8Array(N), onLine = new Uint8Array(N), pm = new km.constructor(N), excused = new Uint8Array(N);
     const byK = Array.from({ length: n + 1 }, () => []);
     for (let p = 0; p < N; p++) if (km[p]) byK[km[p]].push(p);
-    const nb8 = [-1, 1, -W, W, -W - 1, -W + 1, W - 1, W + 1];
+    const nb4 = [-1, 1, -W, W]; // (a node a cell away: the four beside it)
     for (let b1 = n; b1 > 0; b1 -= RELIEF_ROUGH.batch) {
       const b0 = Math.max(0, b1 - RELIEF_ROUGH.batch);
       const lv = gridContoursAt({ W, H, h: C, cell: c }, isos.slice(b0, b1), { cliff: STL_SLICE.cliffMm });
       for (let k = b1 - 1; k >= b0; k--) {
         const k1 = k + 1, nodes = byK[k1];
-        for (const p of nodes) for (const d of nb8) { const t = p + d; if (km[t] > k1 && pm[t]) { excused[p] = 1; break; } }
+        for (const p of nodes) for (const d of nb4) { const t = p + d; if (km[t] > k1 && pm[t]) { excused[p] = 1; break; } }
         const thin = (p) => km[p] === k1 && !wide[p] && !excused[p], cover = (p) => { if (km[p] === k1) covered[p] = 1; }, on = (p) => { if (km[p] === k1) onLine[p] = 1; };
         for (const L0 of lv[k - b0]) {
           for (const piece of levelLines(toFreeHalf(L0, C, W, c, isos[k]), { thin, gap: rr, W, H, c })) {

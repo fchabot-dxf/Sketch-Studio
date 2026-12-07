@@ -101,7 +101,7 @@ export function createCarveGrid({ minX, minY, maxX, maxY, thickness, inBoard = n
   if (g.cells) { // TASK 1146 (advisor round 3): the cells' SAMPLES (carveCells): a lattice at half the cell, and how far each side sample's flat cut reaches along the sides
     const LX = 2 * nx + 1, LY = 2 * ny + 1;
     g.hl = new Float64Array(LX * LY); g.lflat = new Uint8Array(LX * LY).fill(1); g.lrim = new Float32Array(LX * LY).fill(Infinity); // (lflat: the sample is a FLOOR: a bit's flat part (an end mill's, a bowl's bottom), the board's top, a fill; lrim: the RIM its cut's vertical side rises from (an end mill's floor, a bowl's or a deep ball's widest; Infinity: a sloped side, no wall): wallAcross)
-    g.qb = Math.max(4, 8 * Math.max(dx, dy)); g.qx0 = minX; g.qy0 = minY; g.qnx = Math.floor(W / g.qb) + 1; g.qny = Math.floor(H / g.qb) + 1; g.qcell = new Array(g.qnx * g.qny); g.qsub = new Map(); g.qfills = []; // (the pieces by place: indexPiece)
+    g.qb = 2 * Math.max(dx, dy); g.qx0 = minX; g.qy0 = minY; g.qnx = Math.floor(W / g.qb) + 1; g.qny = Math.floor(H / g.qb) + 1; g.qcell = new Array(g.qnx * g.qny); g.qfills = []; g.qR = 0; g.qH = 0; // (the pieces by place: indexPiece)
     g.bnx = Math.ceil(LX / CARVE_BLOCK); const nb = g.bnx * Math.ceil(LY / CARVE_BLOCK);
     g.bmax = new Float64Array(nb); g.bdirty = new Uint8Array(nb).fill(1); g.bfresh = new Int32Array(nb).fill(-1e9); g.bskip = new Uint8Array(nb); g.bcall = 0; // (carveCells' blocks)
     if (inBoard) for (let b = 0; b < LY; b++) for (let a = 0; a < LX; a++) if (!inBoard(g.x0 - dx / 2 + (a * dx) / 2, g.y0 - dy / 2 + (b * dy) / 2)) g.hl[b * LX + a] = -T;
@@ -144,7 +144,7 @@ export const carvedGrid = (p) => ({ ...p, cells: true, dirty: null, idx: (i, j) 
 /** Back to the uncut board (its seed); all of it dirty. */
 export function resetCarveGrid(g) {
   g.h.set(g.seed.h); g.hc.set(g.seed.hc); g.cov.set(g.seed.cov); g.flat.fill(1); g.own.fill(-1); g.sources.length = 0; g.sourceOf.clear();
-  if (g.cells) { g.hl.set(g.seed.hl); g.lflat.fill(1); g.lrim.fill(Infinity); g.bdirty.fill(1); g.qcell = new Array(g.qnx * g.qny); g.qsub = new Map(); g.qfills = []; }
+  if (g.cells) { g.hl.set(g.seed.hl); g.lflat.fill(1); g.lrim.fill(Infinity); g.bdirty.fill(1); g.qcell = new Array(g.qnx * g.qny); g.qfills = []; g.qR = 0; g.qH = 0; }
   g.dirty = { i0: 0, i1: g.nx - 1, j0: 0, j1: g.ny - 1 };
 }
 /** The dirty rectangle (points, inclusive) the meshes have taken: cleared. */
@@ -298,12 +298,13 @@ function carveCells(g, ax, ay, bx, by, depth, surf) {
   return changed;
 }
 // ── TASK 1146 (advisor round 4): THE PIECES BY PLACE, for cellSteps' questions between the samples. Each piece carved on a cells grid (its source and index:
-// carveSource) is filed in the buckets (`g.qb` mm square) its reach can touch; a fill's source once. The wood a query sees is the board's top less every cut filed.
+// carveSource) is filed ONCE, in the bucket (`g.qb` mm square) of its middle; the grid keeps the widest reach and the longest half-piece filed (a question
+// looks that much round itself); a fill's source once. The wood a question sees is the board's top less every cut filed.
 function indexPiece(g, sid, piece, ax, ay, bx, by, R) {
-  const qb = g.qb, code = sid * PIECE_CODE + piece;
-  const i0 = Math.max(0, Math.floor((Math.min(ax, bx) - R - g.qx0) / qb)), i1 = Math.min(g.qnx - 1, Math.floor((Math.max(ax, bx) + R - g.qx0) / qb));
-  const j0 = Math.max(0, Math.floor((Math.min(ay, by) - R - g.qy0) / qb)), j1 = Math.min(g.qny - 1, Math.floor((Math.max(ay, by) + R - g.qy0) / qb));
-  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const k = j * g.qnx + i; (g.qcell[k] || (g.qcell[k] = [])).push(code); }
+  const i = Math.min(g.qnx - 1, Math.max(0, Math.floor(((ax + bx) / 2 - g.qx0) / g.qb))), j = Math.min(g.qny - 1, Math.max(0, Math.floor(((ay + by) / 2 - g.qy0) / g.qb))), k = j * g.qnx + i;
+  (g.qcell[k] || (g.qcell[k] = [])).push(sid * PIECE_CODE + piece);
+  if (R > g.qR) g.qR = R;
+  const h = Math.hypot(bx - ax, by - ay) / 2; if (h > g.qH) g.qH = h;
 }
 const PIECE_CODE = 4194304; // (a filed piece: its source x this + its index)
 
@@ -378,37 +379,13 @@ function rhoBelow(e, Z, T) {
   return lo;
 }
 // the pieces filed where the rectangle [x0, x1] x [y0, y1] lies (once each), with each source's radius below Z: calls fn(ax, ay, bx, by, rho, wall)
-const QSEEN = new Map();
 let QSTAMP = 0, QRHO = new Float64Array(64), QRHOAT = new Int32Array(64); // (each source's radius below Z, once per question)
-// every piece filed whose box (its reach round it) may meet the rectangle, once each: fn(code). A bucket's list is split into QSUB x QSUB smaller lists the first
-// time it is asked (again when it has grown): a question reads only the small lists it meets
-const QSUB = 6;
+// every piece filed whose reach may meet the rectangle (once each: a piece is filed in one bucket): fn(code)
 function forEachFiled(g, x0, y0, x1, y1, fn) {
-  const qb = g.qb, i0 = Math.max(0, Math.floor((x0 - g.qx0) / qb)), i1 = Math.min(g.qnx - 1, Math.floor((x1 - g.qx0) / qb)), j0 = Math.max(0, Math.floor((y0 - g.qy0) / qb)), j1 = Math.min(g.qny - 1, Math.floor((y1 - g.qy0) / qb));
-  const sb = qb / QSUB, lists = QLISTS;
-  lists.length = 0;
-  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-    const k = j * g.qnx + i, list = g.qcell[k];
-    if (!list) continue;
-    let sub = g.qsub.get(k);
-    if (!sub || sub.n !== list.length) { // (split: each piece into the small lists its box meets)
-      const bx = g.qx0 + i * qb, by = g.qy0 + j * qb, L = Array.from({ length: QSUB * QSUB }, () => []);
-      for (const code of list) {
-        const sid = Math.floor(code / PIECE_CODE), e = g.sources[sid], M = e.src.moves, q = 4 * (code - sid * PIECE_CODE), R = e.surf.reach;
-        const a0 = Math.max(0, Math.floor((Math.min(M[q], M[q + 2]) - R - bx) / sb)), a1 = Math.min(QSUB - 1, Math.floor((Math.max(M[q], M[q + 2]) + R - bx) / sb));
-        const c0 = Math.max(0, Math.floor((Math.min(M[q + 1], M[q + 3]) - R - by) / sb)), c1 = Math.min(QSUB - 1, Math.floor((Math.max(M[q + 1], M[q + 3]) + R - by) / sb));
-        for (let c = c0; c <= c1; c++) for (let a = a0; a <= a1; a++) L[c * QSUB + a].push(code);
-      }
-      g.qsub.set(k, sub = { n: list.length, L, bx, by });
-    }
-    const a0 = Math.max(0, Math.floor((x0 - sub.bx) / sb)), a1 = Math.min(QSUB - 1, Math.floor((x1 - sub.bx) / sb)), c0 = Math.max(0, Math.floor((y0 - sub.by) / sb)), c1 = Math.min(QSUB - 1, Math.floor((y1 - sub.by) / sb));
-    for (let c = c0; c <= c1; c++) for (let a = a0; a <= a1; a++) if (sub.L[c * QSUB + a].length) lists.push(sub.L[c * QSUB + a]);
-  }
-  if (lists.length === 1) { const l = lists[0]; for (let n = 0; n < l.length; n++) fn(l[n]); return; }
-  QSEEN.clear();
-  for (const l of lists) for (let n = 0; n < l.length; n++) { const code = l[n]; if (QSEEN.has(code)) continue; QSEEN.set(code, 1); fn(code); }
+  const qb = g.qb, m = g.qR + g.qH;
+  const i0 = Math.max(0, Math.floor((x0 - m - g.qx0) / qb)), i1 = Math.min(g.qnx - 1, Math.floor((x1 + m - g.qx0) / qb)), j0 = Math.max(0, Math.floor((y0 - m - g.qy0) / qb)), j1 = Math.min(g.qny - 1, Math.floor((y1 + m - g.qy0) / qb));
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const l = g.qcell[j * g.qnx + i]; if (l) for (let n = 0; n < l.length; n++) fn(l[n]); }
 }
-const QLISTS = [];
 function piecesNear(g, x0, y0, x1, y1, Z, fn) {
   const stamp = ++QSTAMP;
   if (QRHO.length < g.sources.length) { QRHO = new Float64Array(2 * g.sources.length); QRHOAT = new Int32Array(2 * g.sources.length); }

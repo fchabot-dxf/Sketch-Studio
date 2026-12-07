@@ -302,7 +302,7 @@ let saved = null;
     eq([V2_PLAN.get(keyAt(st, 130, 10)).loop, h.q('.cut-loop').checked], [true, true], 'the last Loop set (on) is the next pocket\'s');
     const ops = [...app.document.querySelectorAll('#prepare-ops .ops-row')].map((r) => `${r.querySelector('.ops-name').textContent} | ${r.querySelector('.ops-sub').textContent}`);
     console.log('ops: ' + JSON.stringify(ops));
-    ok(ops.some((t) => /^Pocket \(morphed spiral\) · 6 mm \| 1 region · morphed spiral: \d+ turns \+ wall: one closed loop$/.test(t)) && ops.some((t) => /^Pocket \(spiral\) · 6 mm \| 1 region · spiral, \d+ turns \+ wall: one closed loop$/.test(t)), 'the operations list says the loop');
+    ok(ops.some((t) => /^Pocket \(morphed spiral\) · 6 mm \| [^·|]+ · 1 region · morphed spiral: \d+ turns \+ wall: one closed loop$/.test(t)) && ops.some((t) => /^Pocket \(spiral\) · 6 mm \| [^·|]+ · 1 region · spiral, \d+ turns \+ wall: one closed loop$/.test(t)), 'the operations list says the loop');
     saved = { plan: JSON.stringify([...V2_PLAN]), svg: shaperSvgOf(st, planEntries()) };
     const d = await app.storedDoc();
     ok(JSON.stringify(storedRecords(d.hosts.shaper)).includes('"loop":true') && !JSON.stringify(d.hosts.shaper).includes('passDepth'), 'the autosave stores loop, and no passDepth');

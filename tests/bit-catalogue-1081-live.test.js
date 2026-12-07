@@ -180,7 +180,7 @@ try {
     const rec = await evalJs(`import('/apps/shaper/src/operations-store.js').then((m) => { const r = m.storeOps().find((o) => o.type === 'contour').settings; return [r.bitId, r.bitName, r.cutterShape, r.toolDia]; })`);
     assert.deepStrictEqual(rec, ['bit-6', '1/8 in ball nose', 'ballnose', 3.175], D + ': the operation stores the ball nose (cutterShape ballnose)');
     if (await evalJs(`document.querySelector('#prepare-ops .ops-body').hidden`)) await clickEl('#prepare-ops .ops-head');
-    await waitFor(`[...document.querySelectorAll('#prepare-ops .ops-tool-text')].some((e) => e.textContent === 'Change to 1/8 in ball nose')`, D + ': the Operations list: Change to 1/8 in ball nose');
+    await waitFor(`[...document.querySelectorAll('#prepare-ops .ops-sub')].some((e) => e.textContent.startsWith('1/8 in ball nose'))`, D + ': the Operations list: a row names the 1/8 in ball nose (TASK 1132: no heading rows)');
     await shot(`${D}-ops-list.png`, '#prepare-ops', 2);
     await evalJs(TABLE_NULL);
   };

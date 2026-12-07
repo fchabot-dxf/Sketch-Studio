@@ -460,20 +460,21 @@ export const CELL_SURFACE = Object.freeze({ wallTolCells: 0.25, maxSlope: 0.7 })
 /** The wall tolerance of a grid (mm): CELL_SURFACE.wallTolCells of its cell. */
 export const wallTolOf = (g) => CELL_SURFACE.wallTolCells * Math.max(g.dx, g.dy);
 /**
- * cellSurfaces(g, A, B, j0, j1): the drawn surface of the rows j0..j1 of a CELLS grid into A, B (Float32Array, 4 per cell, row-major: the 3D's two textures):
+ * cellSurfaces(g, A, B, r): the drawn surface of the cells of rectangle r ({ i0, i1, j0, j1 }, inclusive, clamped to the grid; the whole grid when left out) of a CELLS grid into A, B (Float32Array, 4 per cell, row-major: the 3D's two textures):
  * A = [the main plane's height at the cell's centre, its slope x, its slope y, 1 when the cell has an edge], B = [the edge's normal x, y (toward the centre), its
  * offset e (the line (p - c) . n = e; the other side: below e), the flat height on the other side]. The edge is either a cut that does not reach the centre (its
  * floor beyond, lower) or the centre's own cut ending inside the cell (beyond, the wood it did not cut: flat at the lowest of the cell's corners there).
  */
-export function cellSurfaces(g, A, B, j0 = 0, j1 = g.ny - 1) {
+export function cellSurfaces(g, A, B, r = { i0: 0, i1: g.nx - 1, j0: 0, j1: g.ny - 1 }) {
   const { nx, dx, dy } = g, hx = dx / 2, hy = dy / 2, NX = nx + 1, tol = wallTolOf(g), hn = g.hn;
-  const OX = [-hx, hx, -hx, hx], OY = [-hy, -hy, hy, hy];
-  for (let j = Math.max(0, j0); j <= Math.min(g.ny - 1, j1); j++) for (let i = 0; i < nx; i++) {
-    const k = j * nx + i, steep = Math.hypot(g.gx[k], g.gy[k]) > CELL_SURFACE.maxSlope, corner = [j * NX + i, j * NX + i + 1, (j + 1) * NX + i, (j + 1) * NX + i + 1];
+  const OX = [-hx, hx, -hx, hx], OY = [-hy, -hy, hy, hy], corner = [0, 0, 0, 0], z = [0, 0, 0, 0], low = [false, false, false, false]; // (one cell's, reused)
+  for (let j = Math.max(0, r.j0); j <= Math.min(g.ny - 1, r.j1); j++) for (let i = Math.max(0, r.i0); i <= Math.min(nx - 1, r.i1); i++) {
+    const k = j * nx + i, steep = Math.hypot(g.gx[k], g.gy[k]) > CELL_SURFACE.maxSlope;
+    corner[0] = j * NX + i; corner[1] = j * NX + i + 1; corner[2] = (j + 1) * NX + i; corner[3] = (j + 1) * NX + i + 1;
+    for (let q = 0; q < 4; q++) z[q] = hn[corner[q]];
     let zH = g.zc[k], gx = g.gx[k], gy = g.gy[k];
     if (steep) { // a steep flank: its tangent turns faster than a cell shows (neighbours' tangents would not meet): the plane through its four corners (exact; shared
       // with the neighbours: they meet), no higher than its centre (exact)
-      const z = corner.map((c) => hn[c]);
       gx = (z[1] + z[3] - z[0] - z[2]) / (2 * dx); gy = (z[2] + z[3] - z[0] - z[1]) / (2 * dy);
       const mean = (z[0] + z[1] + z[2] + z[3]) / 4;
       zH = Math.min(mean, g.zc[k]);
@@ -490,9 +491,10 @@ export function cellSurfaces(g, A, B, j0 = 0, j1 = g.ny - 1) {
     let edge = false, n0 = 0, n1 = 0, e = 0, zL = 0;
     if (!steep) { // a STEP between flat floors through the cell: its corners on two levels, the crossing on each side where the lower floor's cuts end (exact: ncv); the
       // line through the two crossings (the neighbour cell shares each crossing: the wall runs on unbroken)
-      const zs = corner.map((c) => hn[c]), lo = Math.min(...zs), hi = Math.max(...zs);
-      if (hi - lo > tol && zs.every((z) => z - lo <= tol || hi - z <= tol)) {
-        const low = zs.map((z) => z - lo <= tol), nLow = low.filter(Boolean).length;
+      const lo = Math.min(z[0], z[1], z[2], z[3]), hi = Math.max(z[0], z[1], z[2], z[3]);
+      let twoLevels = true, nLow = 0;
+      for (let q = 0; q < 4; q++) { if (!(z[q] - lo <= tol || hi - z[q] <= tol)) twoLevels = false; low[q] = z[q] - lo <= tol; if (low[q]) nLow++; }
+      if (hi - lo > tol && twoLevels) {
         if (!(nLow === 2 && low[0] === low[3])) { // (not a saddle)
           const SIDES = [[0, 1, 0, 1], [1, 3, 2, 3], [3, 2, 1, 0], [2, 0, 3, 2]]; // [from corner, to corner, the from-corner's side slot toward it, the to-corner's toward the from]
           const pts = [];
@@ -510,7 +512,7 @@ export function cellSurfaces(g, A, B, j0 = 0, j1 = g.ny - 1) {
             let f = pts[0][0] * m0 + pts[0][1] * m1;
             if (0 < f) { m0 = -m0; m1 = -m1; f = -f; } // (the centre on the main side: (c - c) . n = 0 >= e)
             let zOther = Infinity, otherHas = false, mainLow = null;
-            for (let q = 0; q < 4; q++) if (OX[q] * m0 + OY[q] * m1 < f) { zOther = Math.min(zOther, zs[q]); otherHas = true; } else mainLow = low[q];
+            for (let q = 0; q < 4; q++) if (OX[q] * m0 + OY[q] * m1 < f) { zOther = Math.min(zOther, z[q]); otherHas = true; } else mainLow = low[q];
             // the other side's corners all on one level, the main side's on the other
             let consistent = otherHas && mainLow !== null;
             for (let q = 0; q < 4 && consistent; q++) if ((OX[q] * m0 + OY[q] * m1 < f) === (low[q] === mainLow)) consistent = false;

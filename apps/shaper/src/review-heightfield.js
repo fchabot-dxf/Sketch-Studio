@@ -197,8 +197,8 @@ export function createHeightField(THREE) {
     mesh.scale.set(W, g.T + 1e-3, H); // (a hair taller than the board: the box's faces never sit on the surface it draws)
     mesh.updateMatrixWorld();
   }
-  function update(g, rect) { // (a changed corner touches the cells round it: the rows either side too)
-    cellSurfaces(g, dataA, dataB, rect.j0 - 1, rect.j1 + 1);
+  function update(g, rect) { // the dirty rectangle's cells (a changed corner touches the cells round it: one cell more each side)
+    cellSurfaces(g, dataA, dataB, { i0: rect.i0 - 1, i1: rect.i1 + 1, j0: rect.j0 - 1, j1: rect.j1 + 1 });
     texA.needsUpdate = true; texB.needsUpdate = true;
   }
   function setLook({ face, edge, grainAlongX, tile, edgeTile, shade }) {

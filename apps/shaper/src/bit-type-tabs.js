@@ -16,19 +16,19 @@ export const tabToShow = (types, ...wanted) => wanted.find((id) => id && types.i
 const capital = (s) => (s ? s[0].toUpperCase() + s.slice(1) : '');
 
 /**
- * createTypeTabs({ doc, bar, idPrefix, cls, select }) -> { render(types, active) }
- *   bar: the tablist element (its keydown handles the arrow keys); idPrefix: each tab's id is `${idPrefix}-${type}`; cls: the class each tab carries besides cut-tab;
+ * createTypeTabs({ doc, bar, idPrefix, cls, select, base = 'cut-tab' }) -> { render(types, active) }
+ *   bar: the tablist element (its keydown handles the arrow keys); idPrefix: each tab's id is `${idPrefix}-${type}`; cls: the class each tab carries besides `base` (the card's own tab class; the card's Tool menu passes its own, so a page query of .cut-tab stays the card's tabs);
  *   select(id): the owner shows that tab (the owner calls render again). render shows `types` as the tabs with `active` lit; fewer than two types: the bar is hidden.
  *   The buttons stay while the types do not change (a press is never on a button the render removed; the keyboard focus stays).
  */
-export function createTypeTabs({ doc, bar, idPrefix, cls, select }) {
+export function createTypeTabs({ doc, bar, idPrefix, cls, select, base = 'cut-tab' }) {
   let shown = [], lit = null;
   bindTabKeys({ bar, ids: () => shown, current: () => lit, select, button: (id) => bar.querySelector(`[data-type="${id}"]`) });
   return {
     render(types, active) {
       if (types.join() !== shown.join()) {
         bar.replaceChildren(...types.map((id) => {
-          const b = doc.createElement('button'); b.type = 'button'; b.className = `cut-tab ${cls}`; b.dataset.type = id; b.setAttribute('role', 'tab'); b.id = `${idPrefix}-${id}`;
+          const b = doc.createElement('button'); b.type = 'button'; b.className = `${base} ${cls}`; b.dataset.type = id; b.setAttribute('role', 'tab'); b.id = `${idPrefix}-${id}`;
           b.innerHTML = '<span class="cut-tab-name"></span>'; b.querySelector('span').textContent = capital(hintLabel(`cutterShape:${id}`)); b.dataset.hint = `cutterShape:${id}`;
           b.addEventListener('click', () => { if (lit !== id) select(id); });
           return b;

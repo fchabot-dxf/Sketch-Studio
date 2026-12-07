@@ -651,9 +651,9 @@ export function createCutPanel(hostEl, opts = {}) {
   // TASK 1081: each row's glyph is its bit's profile picture; its size line is the ONE short line (tool-table.js bitSummary; TASK 1148: no type word, the tab says it).
   // TASK 1148: the menu has one TAB per bit type the user has (bit-type-tabs.js; one type = no strip), its rows the bits of the open tab; it opens on the tab of the
   // operation's current bit (else the tab chosen last: kept while the page lives)
-  const bitTabsEl = document.createElement('div'); bitTabsEl.className = 'cut-tabs bit-type-tabs cut-bit-tabs'; bitTabsEl.setAttribute('role', 'tablist'); bitTabsEl.setAttribute('aria-label', 'Bit types');
+  const bitTabsEl = document.createElement('div'); bitTabsEl.className = 'bit-tabs bit-type-tabs cut-bit-tabs'; bitTabsEl.setAttribute('role', 'tablist'); bitTabsEl.setAttribute('aria-label', 'Bit types');
   let bitTab = null;
-  const bitTabs = createTypeTabs({ doc: document, bar: bitTabsEl, idPrefix: 'cut-bit-tab', cls: 'cut-bit-tab', select: (id) => { bitTab = id; buildBitPop(); } });
+  const bitTabs = createTypeTabs({ doc: document, bar: bitTabsEl, idPrefix: 'cut-bit-tab', cls: 'cut-bit-tab', base: 'bit-tab', select: (id) => { bitTab = id; buildBitPop(); } });
   const buildBitPop = () => {
     bitPop.innerHTML = '';
     const rec = current.record || {}, bits = getBits(), types = ownedTypes(bits);

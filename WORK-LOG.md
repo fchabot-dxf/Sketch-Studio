@@ -20445,6 +20445,9 @@ board's height). The plan (scratchpad plan_1143.txt) built in #core, with the ow
   2.08 mm2 one level up at the dome's steep foot): its ideal kept 0.25 mm off the part (the polygon engine's); the grid Roughing's declared slack at 0.2 mm cells is
   1.5 cells + 0.05 + the 0.1 mm Smoothing = 0.45 mm (tests/helpers/rough-contour-hunt-node.js IDEAL_XY_TOL_MM reads it off RELIEF_ROUGH.cellMm).
 - **gate:quick in full** (waited for the lane): `GATE tier=quick jobs=quick=22 files=758 pass=758 fail=0 elapsed=1758s` (.evidence/1143/gate-quick2.out).
+- **The ten slowest quick files, each alone, branch | main** (.evidence/1143/takeB.out): split-files-888-keep-1 27 | 22 s; rough-contour-hunt-1076 22 | 23; split-files-888-keep-2 21 | 17; op-paths-817-corpus-6 17 | 17; pocket-raster-loop-835 16 | 16; origin-rules-803-corpus-1 18 | 15; opfirst-corpus-9 18 | 16; template-start-670 34 | 35; op-paths-817-corpus-11 17 | 16; split-files-888 16 | 16. No other doubled file.
+- **Live, alone after the part's-frame change**: top-margin-1089 rc=0 17 s, stl-z-1121 rc=0 46 s, stl-open-790 rc=0 28 s, supports-1122 rc=0 47 s. smoothing-809-live rc=0 28 s and op-list-743-live rc=0 43 s alone (the gate's reds there were load).
+- Merged origin/main 1189b7e6 (task 1148); after it: exact-relief-1124-node 87 checks, relief-rough-1143-node 37 checks, no-min-736, shaper-cut-undo, param-hints-770, bit-step-1104 all rc=0.
 
 ## TURN 1148
 My bits and the Tool dropdown organised by type tabs; one short size line per bit; the phone's Tool menu as wide as the card; My bits intro one line; the ribbon labels no longer run together.

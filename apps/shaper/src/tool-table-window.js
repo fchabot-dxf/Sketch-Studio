@@ -20,7 +20,7 @@ import { loadBits, saveBits, validateBit, changeRefusals, normalizeBit, newBitId
 import { bitProfileSvg, typeProfileSvg } from './bit-profile.js'; // TASK 1129
 import { hintLabel, hintText } from './param-hints.js';
 import { bindHint } from './hint.js';
-import { bindTabKeys } from './tab-keys.js'; // TASK 1118: the one tab-bar arrow-key handler
+import { createTypeTabs, ownedTypes, tabToShow } from './bit-type-tabs.js'; // TASK 1148: the ONE type-tab bar (the list's, the catalogue's, the card's Tool dropdown)
 import { docUnit } from '#core/settings-manager.js';
 
 // TASK 1129: a bit's picture = its drawn profile (bit-profile.js, the ONE drawing); a TYPE (templates, the edit form's chip) = the type's example bit
@@ -55,11 +55,11 @@ export function createToolTableWindow({ doc = document, settings, onChange = () 
         <button type="button" class="sync-modal-close tt-close" title="Close" aria-label="Close">✕</button>
       </div>
       <p class="sync-modal-desc tt-desc"></p>
-      <div class="tt-list" role="list"></div>
+      <div class="tt-list"><div class="cut-tabs bit-type-tabs tt-list-tabs" role="tablist" aria-label="Bit types" hidden></div><div class="tt-rows" role="tabpanel"></div></div>
       <div class="tt-list-actions"><button type="button" class="sync-btn-primary tt-catalogue-open" data-hint="ttCatalogue"></button><button type="button" class="sync-btn-secondary tt-add" data-hint="ttAdd"></button></div>
       <div class="tt-catalogue" hidden>
         <span class="tt-label" data-hint="ttCatalogueTitle"></span>
-        <div class="cut-tabs tt-cat-tabs" role="tablist" aria-label="Bit types"></div>
+        <div class="cut-tabs bit-type-tabs tt-cat-tabs" role="tablist" aria-label="Bit types"></div>
         <div class="tt-catalogue-list" role="tabpanel"></div>
         <div class="sync-actions"><button type="button" class="sync-btn-primary tt-catalogue-done" data-hint="ttCatalogueDone"></button></div>
       </div>
@@ -89,30 +89,37 @@ export function createToolTableWindow({ doc = document, settings, onChange = () 
   doc.body.appendChild(dlg);
   const $ = (sel) => dlg.querySelector(sel);
   for (const el of dlg.querySelectorAll('[data-hint]')) bindHint({ el });
-  $('.tt-desc').textContent = 'Your bits, for all your designs. Add from catalogue offers common bits to pick from, each with the real bit’s sizes; New bit starts from a type, for a bit the catalogue does not have. An operation keeps its own copy of the bit it uses: when you change a bit here, the operations of the open design that use it can take the new settings (you are asked); any other operation shows Changed in My bits, with Update. Deleting a bit here does not change a design.';
-  const listEl = $('.tt-list'), formEl = $('.tt-form'), nameIn = $('.tt-name'), typesEl = $('.tt-types'), unitsEl = $('.tt-units'), sizesEl = $('.tt-sizes'), cutIn = $('.tt-cutlength'), stepIn = $('.tt-stepdepth'), notesIn = $('.tt-notes'), refusalsEl = $('.tt-refusals'), templatesEl = $('.tt-templates'), templateList = $('.tt-template-list'), catalogueEl = $('.tt-catalogue'), catalogueList = $('.tt-catalogue-list'), catTabsEl = $('.tt-cat-tabs'), presetNoteEl = $('.tt-preset-note'), noteEl = $('.tt-bit-note'), typeField = $('.tt-type-field'), copiesEl = $('.tt-copies'), copiesText = $('.tt-copies-text');
+  $('.tt-desc').textContent = 'Your bits, for all your designs.'; // TASK 1148: one short line (it was a 70-word paragraph; the window asks about the operations' copies when it matters)
+  const listEl = $('.tt-list'), rowsEl = $('.tt-rows'), listTabsEl = $('.tt-list-tabs'), formEl = $('.tt-form'), nameIn = $('.tt-name'), typesEl = $('.tt-types'), unitsEl = $('.tt-units'), sizesEl = $('.tt-sizes'), cutIn = $('.tt-cutlength'), stepIn = $('.tt-stepdepth'), notesIn = $('.tt-notes'), refusalsEl = $('.tt-refusals'), templatesEl = $('.tt-templates'), templateList = $('.tt-template-list'), catalogueEl = $('.tt-catalogue'), catalogueList = $('.tt-catalogue-list'), catTabsEl = $('.tt-cat-tabs'), presetNoteEl = $('.tt-preset-note'), noteEl = $('.tt-bit-note'), typeField = $('.tt-type-field'), copiesEl = $('.tt-copies'), copiesText = $('.tt-copies-text');
   let bits = load();
   let draft = null; // the bit being edited (lengths in base mm), or null (the list)
   let isNew = false;
   let nameAuto = false; // a new bit's name follows its sizes (suggestBitName) until the user types his own
   let asking = null; // TASK 1085: the id of the saved bit whose operations' copies the window asks about (the question shows), or null
   const catTypes = CUTTER_SHAPES.filter((t) => BIT_CATALOGUE.some((e) => e.type === t.id)).map((t) => t.id); // TASK 1112: the catalogue's tabs (CUTTER_SHAPES order)
+  let listTab = null; // TASK 1148: the My bits list's open type tab; kept while the page lives (the window opens on the tab chosen last, or the tab of the bit saved / added last)
   let catTab = catTypes[0]; // TASK 1112: the catalogue tab shown; kept while the page lives (the window opens the catalogue on the tab chosen last)
 
   // ── the list ──
+  // TASK 1148: one TAB per bit type the user HAS (bit-type-tabs.js: CUTTER_SHAPES order; one type only = no strip); the rows of the open tab
+  const listTabs = createTypeTabs({ doc, bar: listTabsEl, idPrefix: 'tt-list-tab', cls: 'tt-list-tab', select: (id) => { listTab = id; renderList(); } });
   function renderList() {
-    listEl.replaceChildren(...bits.map((b) => {
+    const types = ownedTypes(bits);
+    listTab = tabToShow(types, listTab);
+    listTabs.render(types, listTab);
+    if (listTab) rowsEl.setAttribute('aria-labelledby', `tt-list-tab-${listTab}`); else rowsEl.removeAttribute('aria-labelledby');
+    rowsEl.replaceChildren(...bits.filter((b) => b.type === listTab).map((b) => {
       const row = doc.createElement('div'); row.className = 'tt-row'; row.setAttribute('role', 'listitem'); row.dataset.bit = b.id;
       row.innerHTML = `${glyph(b)}<span class="tt-text"><span class="tt-row-name"></span><span class="tt-row-size"></span></span>
         <button type="button" class="sync-link-btn tt-edit">Edit</button><button type="button" class="sync-link-btn tt-dup">Duplicate</button><button type="button" class="sync-link-btn tt-del" aria-label="Delete">Delete</button>`;
       row.querySelector('.tt-row-name').textContent = b.name;
-      row.querySelector('.tt-row-size').textContent = `${hintLabel(`cutterShape:${b.type}`)} · ${bitSummary(b)}`;
+      row.querySelector('.tt-row-size').textContent = bitSummary(b, { other: true }); // TASK 1148: the tab says the type
       row.querySelector('.tt-edit').addEventListener('click', () => edit(b, false));
       row.querySelector('.tt-dup').addEventListener('click', () => { const copy = duplicateBit(b, bits); commit([...bits.slice(0, bits.indexOf(b) + 1), copy, ...bits.slice(bits.indexOf(b) + 1)]); });
       row.querySelector('.tt-del').addEventListener('click', () => commit(bits.filter((x) => x !== b)));
       return row;
     }));
-    if (!bits.length) { const p = doc.createElement('div'); p.className = 'sync-browser-empty'; p.textContent = 'No bits yet: Add bit.'; listEl.appendChild(p); }
+    if (!bits.length) { const p = doc.createElement('div'); p.className = 'sync-browser-empty'; p.textContent = 'No bits yet: Add bit.'; rowsEl.appendChild(p); }
   }
   function commit(next) {
     bits = save(next);
@@ -203,16 +210,7 @@ export function createToolTableWindow({ doc = document, settings, onChange = () 
     listEl.hidden = true; $('.tt-list-actions').hidden = true; formEl.hidden = true; templatesEl.hidden = true; catalogueEl.hidden = false;
     renderCatalogue();
   }
-  const capital = (s) => (s ? s[0].toUpperCase() + s.slice(1) : '');
-  catTabsEl.replaceChildren(...catTypes.map((id) => {
-    const b = doc.createElement('button'); b.type = 'button'; b.className = 'cut-tab tt-cat-tab'; b.dataset.type = id; b.setAttribute('role', 'tab'); b.id = `tt-cat-tab-${id}`;
-    b.innerHTML = `<span class="cut-tab-name"></span>`; b.querySelector('span').textContent = capital(hintLabel(`cutterShape:${id}`)); b.dataset.hint = `cutterShape:${id}`;
-    b.addEventListener('click', () => { if (catTab === id) return; showCatTab(id); });
-    return b;
-  }));
-  bindTabKeys({ // the arrow keys move along the tabs (the tablist pattern, as the operation card's)
-    bar: catTabsEl, ids: () => catTypes, current: () => catTab, select: showCatTab, button: (id) => catTabsEl.querySelector(`[data-type="${id}"]`),
-  });
+  const catTabs = createTypeTabs({ doc, bar: catTabsEl, idPrefix: 'tt-cat-tab', cls: 'tt-cat-tab', select: (id) => showCatTab(id) }); // TASK 1148: the same bar as the list's
   // a tab chosen: its entries from the top (the card scrolls back to the tab bar), the tab in view in the bar (it scrolls sideways on a narrow screen)
   function showCatTab(id) {
     catTab = id; renderCatalogue();
@@ -220,10 +218,7 @@ export function createToolTableWindow({ doc = document, settings, onChange = () 
     catTabsEl.querySelector(`[data-type="${id}"]`).scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
   function renderCatalogue() {
-    for (const b of catTabsEl.children) {
-      const on = b.dataset.type === catTab;
-      b.classList.toggle('is-active', on); b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1;
-    }
+    catTabs.render(catTypes, catTab);
     catalogueList.setAttribute('aria-labelledby', `tt-cat-tab-${catTab}`);
     catalogueList.replaceChildren(...CUTTER_SHAPES.filter((t) => t.id === catTab).map((t) => {
       const group = doc.createElement('div'); group.className = 'tt-cat-group'; group.dataset.type = t.id; group.setAttribute('role', 'list');
@@ -233,10 +228,10 @@ export function createToolTableWindow({ doc = document, settings, onChange = () 
         row.innerHTML = `${glyph(entry)}<span class="tt-text"><span class="tt-row-name"></span><span class="tt-row-size"></span></span>${isIn
           ? '<span class="tt-cat-in" data-hint="ttCatalogueIn"></span>' : '<button type="button" class="sync-link-btn tt-cat-add" data-hint="ttCatalogueAdd"></button>'}`;
         row.querySelector('.tt-row-name').textContent = entry.name;
-        row.querySelector('.tt-row-size').textContent = bitSummary(entry);
+        row.querySelector('.tt-row-size').textContent = bitSummary(entry, { other: true }); // TASK 1148
         bindHint({ el: row.querySelector('[data-hint]') });
         row.classList.toggle('is-in', isIn);
-        if (!isIn) row.querySelector('.tt-cat-add').addEventListener('click', () => { commit([...bits, catalogueCopy(entry, bits)]); renderCatalogue(); });
+        if (!isIn) row.querySelector('.tt-cat-add').addEventListener('click', () => { listTab = entry.type; commit([...bits, catalogueCopy(entry, bits)]); renderCatalogue(); });
         group.appendChild(row);
       }
       return group;
@@ -265,6 +260,7 @@ export function createToolTableWindow({ doc = document, settings, onChange = () 
     const why = [...validateBit(bit, others), ...changeRefusals(bit, isNew ? null : bits.find((b) => b.id === bit.id) || null)]; // TASK 1112: what never changes
     if (why.length) { refusalsEl.replaceChildren(...why.map((line) => { const d = doc.createElement('div'); d.textContent = line; return d; })); return; }
     const before = isNew ? null : bits.find((b) => b.id === bit.id);
+    listTab = bit.type; // TASK 1148: the list opens on the tab of the bit just saved
     commit(isNew ? [...bits, bit] : bits.map((b) => (b.id === bit.id ? bit : b)));
     // TASK 1085: a changed bit (its copy's fields: the one rule, bitCopyState) that operations of the open design use: ask whether they take the new settings
     const n = before && bitCopyState(recordFieldsOf(before), bits) === 'changed' ? changedCopies(bit.id) : 0;

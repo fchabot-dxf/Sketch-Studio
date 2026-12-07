@@ -1,4 +1,4 @@
-// tests/helpers/vbit-tipwidth-live.js — TASK 852d live browser verification (desktop & phone):
+// tests/vbit-tipwidth-live.js — TASK 852d live browser verification (desktop & phone):
 // 1. Add V-bit in My bits: Tip width field defaults to 0.02 in / 0.508 mm.
 // 2. Pick V-bit in a Pocket: V-bit pocket note shows under Bit row with tip pass count & tip width.
 // 3. Pick Ball nose & Bowl bits in a Pocket: flat width + scallop height note shows under Bit row.
@@ -7,17 +7,17 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { launchBrowser, sleep } from './cdp-browser.js';
-import { touchGestures } from './touch-gestures.js';
-import { resetBufferLive } from './reset-buffer.js';
-import { installFakeDriveSession } from './fake-drive-session.js';
-import { TOOL_TABLE_KEY } from '../../apps/shaper/src/tool-table.js';
-import { openOpLive } from './prepare-open-live.js'; // TASK 1080: an operation opened the user's way
-import { REVIEW_BUILT } from './review-built.js'; // TASK 880: the 3D build is waited for through lastBuild (no build line on screen)
-import { pickOpenLive } from '../bits-1111.js'; // TASK 1111: a new operation picks a bit
-import { showRowLive } from '../card-tab-1107.js'; // TASK 1107: every operation card is tabbed (a row's tab pressed first, as a user does)
+import { launchBrowser, sleep } from './helpers/cdp-browser.js';
+import { touchGestures } from './helpers/touch-gestures.js';
+import { resetBufferLive } from './helpers/reset-buffer.js';
+import { installFakeDriveSession } from './helpers/fake-drive-session.js';
+import { TOOL_TABLE_KEY } from '../apps/shaper/src/tool-table.js';
+import { openOpLive } from './helpers/prepare-open-live.js'; // TASK 1080: an operation opened the user's way
+import { REVIEW_BUILT } from './helpers/review-built.js'; // TASK 880: the 3D build is waited for through lastBuild (no build line on screen)
+import { pickOpenLive } from './bits-1111.js'; // TASK 1111: a new operation picks a bit
+import { showRowLive } from './card-tab-1107.js'; // TASK 1107: every operation card is tabbed (a row's tab pressed first, as a user does)
 
-const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SHOT_DIR = process.env.EVIDENCE_DIR || path.join(REPO_ROOT, '.evidence', '852d');
 
 export async function runVbitTipwidthLive({ phone = false } = {}) {
@@ -214,6 +214,7 @@ export async function runVbitTipwidthLive({ phone = false } = {}) {
 
     // Pick 1/4 90 V-bit in Pocket -> click Preview (worker generates clearing summary) -> verify note under Bit row
     await press('.cut-bit-trigger', 'open bit pop for V-bit');
+    await press('.cut-bit-pop .cut-bit-tab[data-type="vbit"]', 'the V-bit tab'); // TASK 1148: the Tool menu's type tabs
     const vbSel = `.cut-bit-opt[data-bit="${await evalJs(`[...document.querySelectorAll('.cut-bit-opt')].find(e => e.textContent.includes('1/4 90 V-bit'))?.dataset.bit`)}"]`;
     await press(vbSel, 'pick V-bit');
     await press('.cut-preview', 'preview V-bit pocket clearing');
@@ -227,6 +228,7 @@ export async function runVbitTipwidthLive({ phone = false } = {}) {
 
     // Pick 1/2 ball nose in Pocket -> verify scallop note + inspect 3D Review
     await press('.cut-bit-trigger', 'open bit pop for ball nose');
+    await press('.cut-bit-pop .cut-bit-tab[data-type="ballnose"]', 'the ball nose tab'); // TASK 1148
     const bnSel = `.cut-bit-opt[data-bit="${await evalJs(`[...document.querySelectorAll('.cut-bit-opt')].find(e => e.textContent.includes('1/2 ball nose'))?.dataset.bit`)}"]`;
     await press(bnSel, 'pick ball nose');
     await waitFor(`/Flat width/.test(document.querySelector('.cut-row[data-row="bit"] .cut-bit-note').textContent)`, 'ball nose scallop note visible');
@@ -260,6 +262,7 @@ export async function runVbitTipwidthLive({ phone = false } = {}) {
     // phone; the hand-made sequence here tapped the sheet's header then the row 265 ms apart, which the browser took as a double tap (the row's dblclick opens it)
     await openOpLive({ evalJs, waitFor, clickEl: (sel) => press(sel, sel) }, await evalJs(`import('/apps/shaper/src/operations-store.js').then((m) => m.storeOps().find((o) => o.type === 'pocket').id)`));
     await press('.cut-bit-trigger', 'open bit pop for bowl bit');
+    await press('.cut-bit-pop .cut-bit-tab[data-type="bowl"]', 'the bowl bit tab'); // TASK 1148
     const bwSel = `.cut-bit-opt[data-bit="${await evalJs(`[...document.querySelectorAll('.cut-bit-opt')].find(e => e.textContent.includes('1/2 bowl bit'))?.dataset.bit`)}"]`;
     await press(bwSel, 'pick bowl bit');
     await waitFor(`/Flat width 3\\.175 mm/.test(document.querySelector('.cut-row[data-row="bit"] .cut-bit-note').textContent)`, 'bowl scallop note visible');

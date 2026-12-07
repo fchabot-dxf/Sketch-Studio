@@ -1,4 +1,4 @@
-// tests/helpers/bit-copy-1085-live.js — TASK 1085 (TASK 1088: was tests/bit-copy-1085-live.test.js, ~82 s alone; now tests/bit-copy-1085-desktop-live.test.js and
+// tests/bit-copy-1085-live.js — TASK 1085 (TASK 1088: was tests/bit-copy-1085-live.test.js, ~82 s alone; now tests/bit-copy-1085-desktop-live.test.js and
 // -phone-live.test.js, every check unchanged) (BUG-730, the owner's case: "I changed the cutters to ballnose, I just didn't change the name") in the real Shaper page,
 // real mouse (DESKTOP 1280 x 800) then real touch (PHONE 390 x 844, tests/helpers/touch-gestures.js), mm:
 //   a dome STL (a relief, TASK 1078: no operation) + its Roughing and a Contour added the user's way (the part picked, the operations toolbar, OK); both pick "1/8 in end mill" in their card's Bit row; My bits (the toolbar's
@@ -14,14 +14,15 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launchBrowser, sleep } from './cdp-browser.js';
-import { touchGestures } from './touch-gestures.js';
-import { resetBufferLive } from './reset-buffer.js';
-import * as M from './stl-mesh.js';
-import { openOpLive, okLive } from './prepare-open-live.js';
-import { REVIEW_BUILT, REVIEW_BUILD } from './review-built.js';
-import { addOnReliefLive } from './relief-op-1078-live.js'; // TASK 1078: an opened relief has no operation
-import { showRowLive } from '../card-tab-1107.js'; // TASK 1107: every operation card is tabbed (a row's tab pressed first, as a user does)
+import { launchBrowser, sleep } from './helpers/cdp-browser.js';
+import { touchGestures } from './helpers/touch-gestures.js';
+import { resetBufferLive } from './helpers/reset-buffer.js';
+import * as M from './helpers/stl-mesh.js';
+import { openOpLive, okLive } from './helpers/prepare-open-live.js';
+import { REVIEW_BUILT, REVIEW_BUILD } from './helpers/review-built.js';
+import { addOnReliefLive } from './helpers/relief-op-1078-live.js'; // TASK 1078: an opened relief has no operation
+import { showRowLive } from './card-tab-1107.js'; // TASK 1107: every operation card is tabbed (a row's tab pressed first, as a user does)
+import { bitTabLive } from './bit-menu-1148.js'; // TASK 1148
 
 const EVIDENCE_DIR = path.resolve('.evidence/1085');
 fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
@@ -102,6 +103,7 @@ export async function bitCopyPhase(phone) {
     await toolTab();
     await clickEl('#prepare-panel .cut-bit-trigger');
     await waitFor(`!document.querySelector('.cut-bit-pop').hidden`, 'the Bit menu');
+    await bitTabLive({ evalJs, clickEl }, id); // TASK 1148: the bit's type tab
     await clickEl(`.cut-bit-opt[data-bit="${id}"]`);
     await waitFor(`document.querySelector('.cut-bit-cur').textContent === '1/8 in end mill'`, 'the card names the picked bit');
   };
@@ -170,7 +172,7 @@ export async function bitCopyPhase(phone) {
     // KEEP their copy
     await clickEl('#tool-table-modal .tt-copies-keep');
     await waitFor(`!document.querySelector('#tool-table-modal .tt-list').hidden`, 'Keep: back to the list');
-    assert.strictEqual(await evalJs(`document.querySelector('#tool-table-modal .tt-row[data-bit="my-1-8in"] .tt-row-size').textContent`), 'end mill · 1/4 in (6.35 mm)', 'My bits: the bit is 1/4 in now');
+    assert.strictEqual(await evalJs(`document.querySelector('#tool-table-modal .tt-row[data-bit="my-1-8in"] .tt-row-size').textContent`), '1/4 in (6.35 mm)', 'My bits: the bit is 1/4 in now (TASK 1148: the one short line)');
     await clickEl('#tool-table-modal .tt-close');
     await waitFor(`!document.getElementById('tool-table-modal').open`, 'My bits closes');
     assert.deepStrictEqual([(await recOf(R)).toolDia, (await recOf(C)).toolDia], [3.175, 3.175], 'Keep: both copies unchanged');

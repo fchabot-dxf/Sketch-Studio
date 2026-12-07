@@ -20498,3 +20498,12 @@ The live tests that failed on the first run were tests this task had not yet bro
   Passes tab);
 - hold-part-742 helper waited for tab marks that come with the Preview: it waits for the record's Tabs now; top-margin-1089 reads the note functions from its own page's modules.
 Quick: gate:quick waited behind the main lane, so the 344 quick tests that touch the Shaper app / node-app / cut-plan / param-hints were run directly: 344 pass.
+## TURN 1148
+My bits and the Tool dropdown organised by type tabs; one short size line per bit; the phone's Tool menu as wide as the card; My bits intro one line; the ribbon labels no longer run together.
+- 1. apps/shaper/src/bit-type-tabs.js (new): the ONE tab bar over CUTTER_SHAPES (ownedTypes, tabToShow, createTypeTabs). My bits' list (tool-table-window.js), its catalogue and the card's Tool menu (cut-panel.js buildBitPop) use it; only the types the user has; one type = no strip; the open tab is kept by the window / the card for the page's life; the menu opens on the tab of the operation's bit.
+- 2. tool-table.js bitSummary (the one builder): end mill / ball nose "1/4 in", bowl "1/2 in · R 1/8 in", V-bit "1/4 in · 60°", tapered "tip 1/16 in · 5.4°/side"; `{ other: true }` (My bits list, catalogue) adds the other unit in brackets after the first size.
+- 3. index.html: on a phone (<= 640 px) the Tool menu opens over the card, as wide as the card (it was 128 px beside it).
+- 4. My bits intro: "Your bits, for all your designs." (was a 70-word paragraph).
+- 5. packages/ui/tool-ribbon.js fit(): a section of two tools or more is as wide per tool as its widest label needs (--sk-ribbon-unit, canvas measureText): a label never leaves its button. Shaper Prepare: ROUGHING|CONTOUR text gap 0.8 px from 820 px up (before) -> 8.8 px (after).
+- Tests: new bit-tabs-1148-node, bit-label-1148-node, bit-tabs-1148-{desktop,phone,ipad}-live, ribbon-labels-1148-{shaper,sketchstudio,penplotter,trace}-live; old tests updated for tabs and the short line; three live phases moved out of tests/helpers (a change there makes every live test a merge-gate pick).
+- Evidence: .evidence/1148/ (before-* from a base copy of f84315b4, after-* from this branch).

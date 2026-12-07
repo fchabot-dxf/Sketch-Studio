@@ -91,7 +91,8 @@ const poolOf = (c, nf, maxNodes) => Math.max(1, Math.ceil(RELIEF_ROUGH.cellMm / 
 /**
  * roughHeights(mesh, place, { box, hand, keep, lift, maxNodes }) -> { W, H, cell, pool, T (hand + keep raised), T0 (hand only; T when no keep), X0, Y0 (the payload
  * frame's position of node (0, 0)), frame (gridFrame(place.at)), half (the pooling's half diagonal, mm) }: the part's height map placed `place.drop` below the board's
- * top (T = min(0, h - zTop - drop) + lift), max-pooled pool x pool, on a grid covering `box` ([x0, y0, x1, y1] in the payload frame, mm), the supports (world regions)
+ * top, every height read from the PART's top (T = min(drop, h - zTop) + lift: the board's top at `drop`, a raised part cut flat there; the caller compares it with
+ * each level's depth less the drop, so a part sunk deeper makes the very same numbers, and the same paths, deeper), max-pooled pool x pool, on a grid covering `box` ([x0, y0, x1, y1] in the payload frame, mm), the supports (world regions)
  * at T = 0 inside them (even-odd per row of nodes, every ring).
  */
 export function roughHeights(mesh, place, { box, hand = null, keep = null, lift = 0, maxNodes = RELIEF_ROUGH.maxNodes }) {
@@ -109,11 +110,11 @@ export function roughHeights(mesh, place, { box, hand = null, keep = null, lift 
     for (let i = 0; i < g.W; i++) {
       const h = g.h[j * g.W + i];
       if (h === NEG) continue;
-      const v = Math.min(0, h - g.zTop - drop) + lf, k = o + Math.floor((i - fi0) / pool);
+      const v = Math.min(drop, h - g.zTop) + lf, k = o + Math.floor((i - fi0) / pool);
       if (v > T[k]) T[k] = v;
     }
   }
-  const raise = (A, regions) => { const M = maskOfRegions(regions, { W, H, cell, X0, Y0, frame }); for (let k = 0; k < A.length; k++) if (M[k]) A[k] = 0; };
+  const raise = (A, regions) => { const M = maskOfRegions(regions, { W, H, cell, X0, Y0, frame }); for (let k = 0; k < A.length; k++) if (M[k]) A[k] = drop; }; // (to the board's top)
   if (hand && hand.length) raise(T, hand);
   const T0 = keep && keep.length ? T.slice() : T;
   if (keep && keep.length) raise(T, keep);
@@ -383,6 +384,8 @@ export function reliefRoughing(mesh, place, { depths, r, keepBack = 0, allowance
   if (!(box[0] <= box[2]) || !depths.length) return remember(byKey, key, empty(depths, now() - t0));
   const G = roughHeights(mesh, place, { box: [box[0] - reach, box[1] - reach, box[2] + reach, box[3] + reach], hand, keep, lift });
   const { W, H, cell: c, T, T0, X0, Y0, half } = G, N = W * H;
+  // the levels in the PART's frame (roughHeights: its heights are read from the part's top): each depth less the drop
+  const drop = Number(place && place.drop) || 0, dz = depths.map((d) => d - drop);
   lap('grid');
   // the margins (header 2): eps = a pocket outline's own slack (a cell's half diagonal: its corners inside, the outline inside them; + its one-sided reduction),
   // mu = the grid's margin (half a cell between nodes + the pooling's half diagonal; at least eps, so a pocket outline holds the disc rho round each of its nodes)
@@ -402,9 +405,9 @@ export function reliefRoughing(mesh, place, { depths, r, keepBack = 0, allowance
   };
   const main = surfaces(T), zero = T0 !== T ? surfaces(T0) : null;
   lap('surfaces');
-  const kc = levelMap(main.C, depths);
+  const kc = levelMap(main.C, dz);
   let ks = null, kc0 = null;
-  if (zero) { kc0 = levelMap(zero.C, depths); ks = new kc0.constructor(N); for (let p = 0; p < N; p++) if (kc0[p] > kc[p]) ks[p] = kc0[p]; }
+  if (zero) { kc0 = levelMap(zero.C, dz); ks = new kc0.constructor(N); for (let p = 0; p < N; p++) if (kc0[p] > kc[p]) ks[p] = kc0[p]; }
   lap('levels');
   const toWorld = (pts) => pts.map(([x, y]) => frame.toWorld(x + X0 + c / 2, y + Y0 + c / 2));
   const toWorldPts = (L) => toWorld(L);
@@ -421,8 +424,8 @@ export function reliefRoughing(mesh, place, { depths, r, keepBack = 0, allowance
   const n = depths.length, items = [], steps = depths.map((d) => ({ depth: d, pockets: 0, loops: 0 }));
   const counts = { cell: c, pool: G.pool, nodes: N, levels: n, pockets: 0, loops: 0, supportPockets: 0, supportLoops: 0, loopNodes: 0, pocketNodes: 0 };
   // the levels' lines: each level's contour of C half way down to the next level (the deepest: half its own step below it): its terrace's CENTRELINE
-  const lastStep = n > 1 ? depths[n - 1] - depths[n - 2] : depths[0];
-  const isos = depths.map((d, k) => -(d + (k + 1 < n ? depths[k + 1] - d : lastStep) / 2));
+  const lastStep = n > 1 ? dz[n - 1] - dz[n - 2] : dz[0];
+  const isos = dz.map((d, k) => -(d + (k + 1 < n ? dz[k + 1] - d : lastStep) / 2));
   // the pocket outline's reach round its nodes, measured on the coarse grid
   const gc = RELIEF_ROUGH.nearCoarse, cc = c * gc, iso = s + cc * Math.SQRT2 / 2 + cc, reachN = Math.ceil(iso / c) + 2;
   // the passes of one level map `km` (the main passes: kc; the Shaper-cut supports': ks) on its surfaces
@@ -460,7 +463,7 @@ export function reliefRoughing(mesh, place, { depths, r, keepBack = 0, allowance
     let stamp = 0;
     for (const cp of Lc.comps) { let l = byLevel.get(cp.k); if (!l) byLevel.set(cp.k, (l = [])); l.push(cp); }
     for (const [k1, comps] of byLevel) {
-      const k = k1 - 1, d = depths[k];
+      const k = k1 - 1, d = depths[k], dk = dz[k];
       let i0 = W, j0 = H, i1 = 0, j1 = 0;
       for (const cp of comps) { i0 = Math.min(i0, cp.box[0]); j0 = Math.min(j0, cp.box[1]); i1 = Math.max(i1, cp.box[2]); j1 = Math.max(j1, cp.box[3]); }
       i0 = Math.max(0, i0 - reachN); j0 = Math.max(0, j0 - reachN); i1 = Math.min(W - 1, i1 + reachN); j1 = Math.min(H - 1, j1 + reachN);
@@ -490,7 +493,7 @@ export function reliefRoughing(mesh, place, { depths, r, keepBack = 0, allowance
             u = u < 0 ? 0 : u > cw - 1 ? cw - 1 : u;
             const ua = Math.min(Math.max(0, cw - 2), Math.floor(u)), ub = Math.min(cw - 1, ua + 1), tu = u - ua;
             const near = (dc[va * cw + ua] * (1 - tu) + dc[va * cw + ub] * tu) * (1 - tv) + (dc[vb * cw + ua] * (1 - tu) + dc[vb * cw + ub] * tu) * tv;
-            const p = j * W + i, pv = Cp[p] + d, nv = near - iso;
+            const p = j * W + i, pv = Cp[p] + dk, nv = near - iso;
             field[p] = pv > nv ? pv : nv; done[nc++] = p;
             if (cellStamp[p] !== stamp) { cellStamp[p] = stamp; cellList[ncell++] = p; }
             if (cellStamp[p - 1] !== stamp) { cellStamp[p - 1] = stamp; cellList[ncell++] = p - 1; }
@@ -529,14 +532,14 @@ export function reliefRoughing(mesh, place, { depths, r, keepBack = 0, allowance
   if (ks) passes(ks, zero.C, zero.Cp, true);
   lap('supportPasses');
   // 6. the areas: the outer loops of the first level's reach
-  const areaLoops = (Cp) => regionsOfLoops(gridContoursAt({ W, H, h: Cp, cell: c }, [-depths[0]])[0]).map((rg) => worldBox(toWorld(rg.outer)));
+  const areaLoops = (Cp) => regionsOfLoops(gridContoursAt({ W, H, h: Cp, cell: c }, [-dz[0]])[0]).map((rg) => worldBox(toWorld(rg.outer)));
   const areas = areaLoops(main.Cp), supportAreas = zero ? areaLoops(zero.Cp) : [];
   // 7. what is left: the posts
   const unreached = new Uint8Array(N);
   for (let p = 0; p < N; p++) unreached[p] = kc[p] > 0 || (ks && ks[p] > 0) ? 0 : 1; // 0 = a centre stands there at some level
   const dist2 = distanceTransform(unreached, W, H), rN2 = ((rho + mu + kap + c) / c) ** 2; // past the bit, its Origin keep-back (the strip every pocket leaves beside the part) and the grid's slack
   const inReach = maskOfRegions(offsetRegions(workArea, -(rho + mu - rr + c)), G); // the bit's reach of the work area (its centre's limit, a cell of the grid's own slack)
-  const post = new Uint8Array(N), d1 = depths[0];
+  const post = new Uint8Array(N), d1 = dz[0];
   for (let p = 0; p < N; p++) if (inReach[p] && dist2[p] > rN2 + 1e-9 && T0[p] < -d1 - SAME) post[p] = 1;
   let posts = 0, postN = 0, maxMm = 0;
   const stack = [];
@@ -545,7 +548,7 @@ export function reliefRoughing(mesh, place, { depths, r, keepBack = 0, allowance
     posts++; post[p0] = 2; stack.push(p0);
     while (stack.length) {
       const p = stack.pop(), i = p % W;
-      postN++; maxMm = Math.max(maxMm, T0[p] === NEG ? depths[n - 1] : -T0[p]);
+      postN++; maxMm = Math.max(maxMm, T0[p] === NEG ? depths[n - 1] : drop - T0[p]); // (the wood stands to the board's top, at `drop` in the part's frame)
       for (const t of [p - 1, p + 1, p - W, p + W, p - W - 1, p - W + 1, p + W - 1, p + W + 1]) { if (t < 0 || t >= N || Math.abs((t % W) - i) > 1) continue; if (post[t] === 1) { post[t] = 2; stack.push(t); } }
     }
   }

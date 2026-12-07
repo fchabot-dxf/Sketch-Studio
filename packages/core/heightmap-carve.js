@@ -624,8 +624,14 @@ export function cellSteps(g, S, r = { i0: 0, i1: g.nx - 1, j0: 0, j1: g.ny - 1 }
       // the low side: at a WALL its triangles (at most its highest low sample) no higher than the wood anywhere on it by more than aboveMm (exact: minWithin); at
       // a CREASE (its side rising to the high one) no wall inside it (its samples less than wallCells cells apart in height)
       // (a wall to any top: the low side's triangles, its high samples taken at their lowest low neighbours, must not lean over the wood on it)
-      if (mode) { const lowZ = lowSide(z[0], z[1], z[2], z[3], z[4], zH - tol, zL); if (leansOver(g, cx, cy, hx, hy, lowZ, (u, v) => u * hx * m0 + v * hy * m1 >= e - margin, i, j, near)) break split; }
-      else if (crease ? zLmax - zL > CELL_SURFACE.wallCells * cell : zLmax - minWithin(g, frontPolygon(cx, cy, hx, hy, -m0, -m1, -e - margin), slack, zLmax - CELL_SURFACE.aboveMm) > CELL_SURFACE.aboveMm + 1e-12) break split;
+      // a crease whose low side's triangles (its samples as they are: the high corners' among them) lean over the wood (a stack of cuts rising to the high side
+      // through a wall inside the cell) is drawn as a WALL (exact: leansOver; only a cell whose own triangles lean over can)
+      const back = (u, v) => u * hx * m0 + v * hy * m1 >= e - margin;
+      let asWall = mode === 1;
+      if (crease && leans && leansOver(g, cx, cy, hx, hy, z, back, i, j, near)) { crease = false; asWall = true; }
+      if (crease) { if (!mode && zLmax - zL > CELL_SURFACE.wallCells * cell) break split; }
+      else if (asWall) { if (leansOver(g, cx, cy, hx, hy, lowSide(z[0], z[1], z[2], z[3], z[4], zH - tol, zL), back, i, j, near)) break split; }
+      else if (zLmax - minWithin(g, frontPolygon(cx, cy, hx, hy, -m0, -m1, -e - margin), slack, zLmax - CELL_SURFACE.aboveMm) > CELL_SURFACE.aboveMm + 1e-12) break split;
       S[4 * k] = th; S[4 * k + 1] = e; S[4 * k + 2] = zH; S[4 * k + 3] = crease ? CREASE : zL; // (a crease: the low side's samples as they are: the surface rises to the floor at the line)
       continue cells;
     }

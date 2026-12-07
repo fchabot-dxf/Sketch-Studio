@@ -91,7 +91,9 @@ export async function roughOrderPhase(part) {
     };
     const roughOp = () => evalJs(`import('/apps/shaper/src/operations-store.js').then((m) => { const o = m.storeOps().find((x) => x.type === 'roughing'); return o ? { id: o.id, roughOrder: o.settings.roughOrder ?? null, stepDepth: o.settings.stepDepth ?? null } : null; })`);
     const exported = () => evalJs(`Promise.all([import('/apps/shaper/src/export-payload.js'), import('/apps/shaper/src/cut-plan.js')]).then(([E, C]) => E.shaperSvgOf(window.__designController.state, C.planEntries({ ticked: true })))`);
-    const pocketDepths = (svg) => [...svg.matchAll(/<(?:path|circle) [^>]*?\/>/g)].map((m) => m[0]).filter((e) => /cutType="pocket"/.test(e)).map((e) => Number(/shaper:cutDepth="([\d.]+)/.exec(e)[1]));
+    // TASK 1143: the dome is an STL: its Roughing is cut on its height grid (#core/relief-rough.js): each level's paths are its pockets AND its loops (On line passes
+    // along the thin terraces of the dome's steep foot), several per level: the order is read off the file's levels (each run of one depth once)
+    const pocketDepths = (svg) => [...svg.matchAll(/<(?:path|circle) [^>]*?\/>/g)].map((m) => m[0]).filter((e) => /cutType="(?:pocket|online)"/.test(e)).map((e) => Number(/shaper:cutDepth="([\d.]+)/.exec(e)[1])).filter((d, i, a) => i === 0 || d !== a[i - 1]);
     const load = async () => {
       await navigate(`http://127.0.0.1:${port}/apps/shaper/index.html`, 15000);
       await waitFor(`!!document.querySelector('.sk-header-tab[data-tab="design"], .sk-sidebar-chevron')`, 'shaper app ready');
@@ -180,7 +182,9 @@ export async function roughOrderPhase(part) {
       await previewLive(t, D + ': the preview, Shallow first');
       const wS = await bandWidths();
       console.log(`${D}: Prepare's bands in order, Shallow first: ${wS.join(' ')}`);
-      assert.ok(wS.length >= 4 && wS.every((w, i) => i === 0 || w >= wS[i - 1] - 0.05), D + ': Shallow first: the terraces from the apex out (narrow to wide): ' + wS);
+      // TASK 1143: the relief Roughing's order is read from its levels in the file (the bands' widths are no longer monotonic on the height grid)
+      const dS = pocketDepths(await exported());
+      assert.ok(wS.length >= 4 && dS.length >= 4 && dS.every((d, i) => i === 0 || d > dS[i - 1]), D + ': Shallow first: the bands drawn (' + wS.length + '), the levels from the apex out: ' + dS);
       // (TASK 1153: the Order row's screenshot retired with the row)
       await okLive(t);
       assert.strictEqual((await roughOp()).stepDepth, 4, D + ': OK: Step depth 4 mm stored');
@@ -193,7 +197,7 @@ export async function roughOrderPhase(part) {
       const wD = await bandWidths();
       console.log(`${D}: Prepare's bands in order, Deepest first: ${wD.join(' ')}`);
       assert.deepStrictEqual([...wD].sort((a, b) => a - b), [...wS].sort((a, b) => a - b), D + ': Deepest first: the same bands');
-      assert.deepStrictEqual(wD, [...wS].reverse(), D + ': Deepest first: the bands in the reverse order (the outer, deepest ring first)');
+      assert.deepStrictEqual(pocketDepths(await exported()), [...dS].reverse(), D + ': Deepest first: the levels in the reverse order (the outer, deepest ring first)'); // TASK 1143
       // (TASK 1153: the Order row's screenshot retired with the row)
       await shot(`${D}-card-deepest.png`, '#prepare-panel .cut-card', 1);
       await okLive(t);

@@ -94,6 +94,10 @@ for (const c of CASES) {
 
 // ── 4. byte-identical defaults (golden: commit 81226b7, .evidence/810/baseline.mjs). TASK 1082 re-froze the six CONTOUR configs BY NAME (the Contour placed for its
 // ball nose, all the level's material together; its Smoothing one-sided: its file changes on purpose); every Roughing config is still 81226b7's, byte for byte ──
+// TASK 1143: RE-PINNED, every config: the three parts are STLs, so their Roughing is cut on the part's height grid now (#core/relief-rough.js: pockets and On
+// line loops along the thin terraces, no spot dropped; Smoothing fitted one-sided); Layout Nested and Min terrace width are not read for such a part (the owner is
+// removing them: nested / minw = terraces14, byte for byte); the Contour files carry those Roughing elements. A part without its mesh (a Fusion part's levels) keeps
+// the polygon engine: section 5's payload below. Were: dome/terraces fa933635 75514, dome/terraces14 783b3be8 88010, dome/nested bc0e21d9 68724, dome/minw 78cfd387 5848, dome/contour 740280ee 610562, dome/contourNested d8222196 334535, drafted/terraces 9b7bbc22 3562, drafted/terraces14 b7f1d573 3544, drafted/nested 83f0414f 2510, drafted/minw 597add13 1087, drafted/contour 523a5d3f 11842, drafted/contourNested 77767063 8068, block/terraces 80bb39cb 1693, block/terraces14 8270f041 1640, block/nested bf38cae6 1384, block/minw 8270f041 1640, block/contour e7defb70 19351, block/contourNested c99272e4 12243
 const GOLDEN = {
   // TASK 1124: the DOME's re-taken (it is an STL: sliced every 0.05 mm now, #core/stl-slice.js; its Roughing's pockets move by at most the slicer's 0.05 mm simplify
   // tolerance, tests/rough-order-1077-node.test.js TODAY_MD5's note) and the six Contour configs, run with Adaptive heights off (the Contour of before; CONFIGS): every part
@@ -102,12 +106,12 @@ const GOLDEN = {
   // contour cf01f304 778956, contourNested 2fc0e7f2 405073; drafted/contour 751a7094 10600, contourNested caeb81e8 9147; block/contour a4c864ef 5084, contourNested cda4a997 4674
   // TASK 1138 (advisor's ruling: an STL is sliced every 0.25 mm again; its Contour reads its height map): the dome's four Roughing configs are 81226b7's again, byte for
   // byte (the "were" above); its two Contour files carry those Roughing elements (were, 1124's slices: contour a7869130 599865, contourNested f6e83075 325013)
-  'dome/terraces': 'fa933635e6708404ddf561ac 75514', 'dome/terraces14': '783b3be86c1ef1089cf94750 88010', 'dome/nested': 'bc0e21d9ee8bc0524a48a02f 68724',
-  'dome/minw': '78cfd387a1c232c1752fda1b 5848', 'dome/contour': '740280ee56a8834695d348d4 610562', 'dome/contourNested': 'd822219689838d31f50cb002 334535', // TASK 1082, 1124, 1138
-  'drafted/terraces': '9b7bbc2262a1eac6386c96ed 3562', 'drafted/terraces14': 'b7f1d573b3ea9f5bf2a35f62 3544', 'drafted/nested': '83f0414fe2bd4dc4eded8619 2510',
-  'drafted/minw': '597add13391147e5c71b825a 1087', 'drafted/contour': '523a5d3fcc23754e14e78eb4 11842', 'drafted/contourNested': '77767063a174e978f44ad696 8068', // TASK 1082, 1124
-  'block/terraces': '80bb39cbe108a16fbc6b57b4 1693', 'block/terraces14': '8270f041f871f61338b893f2 1640', 'block/nested': 'bf38cae6a885d6929bdfb653 1384',
-  'block/minw': '8270f041f871f61338b893f2 1640', 'block/contour': 'e7defb7045f2f64eff57ad78 19351', 'block/contourNested': 'c99272e45332c6995cf8e78a 12243', // TASK 1082 (with 1083's Roughing), 1124
+  'dome/terraces': '12a05f836405aa00d954cd12 196573', 'dome/terraces14': '68dac111701b95124f15ee02 200124', 'dome/nested': '68dac111701b95124f15ee02 200124',
+  'dome/minw': '68dac111701b95124f15ee02 200124', 'dome/contour': '90bd4d06047bbb0f90e5bc40 748003', 'dome/contourNested': 'f31a4aff26325f98dda07bbf 478628', // TASK 1082, 1124, 1138
+  'drafted/terraces': 'd51c016b8001d29b92948846 5028', 'drafted/terraces14': 'e63507c8ed65c434aaa0630d 7665', 'drafted/nested': 'e63507c8ed65c434aaa0630d 7665',
+  'drafted/minw': 'e63507c8ed65c434aaa0630d 7665', 'drafted/contour': '1378528fcc2154c4c2542d03 16131', 'drafted/contourNested': '161290183abcd682ecc0c8da 13370', // TASK 1082, 1124
+  'block/terraces': 'a7350a156bae0e6e5f0e447f 3235', 'block/terraces14': '274bffc26ee2275f8824ebbf 5355', 'block/nested': '274bffc26ee2275f8824ebbf 5355',
+  'block/minw': '274bffc26ee2275f8824ebbf 5355', 'block/contour': 'be64a78a9d8871fa26dd8907 22907', 'block/contourNested': '53e805df71d4daf57e25851c 16016', // TASK 1082 (with 1083's Roughing), 1124
 };
 // TASK 1138 (re-pinned): the six Contour configs (every part here is an STL: its Contour is cut from its height map now, #core/relief-contour.js: the bit-CENTRE lines,
 // On line at offset 0, the Smoothing's curves written; each file's Roughing elements unchanged). Were (task 1124): dome/contour 1bfcde69 1047055, contourNested b1f875b9 524025;

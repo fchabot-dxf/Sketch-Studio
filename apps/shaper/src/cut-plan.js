@@ -159,10 +159,12 @@ function reliefOf(key) {
   const e = getSelections().find((x) => Array.isArray(x.cutKeys) && x.cutKeys.includes(key));
   return e ? reliefMeshOf(e.id) : reliefMeshOf(null);
 }
-// a record carrying levels / a slope, placed (placedPart); the record itself when nothing moves (no drop: the same object, as before 1089)
+// a record carrying levels / a slope, placed (placedPart); the record itself when nothing moves (no drop: the same object, as before 1089). TASK 1143: a ROUGHING of a
+// relief part whose mesh is known gets the mesh as its Contour does (#core stepped-cut levelsRoughingFor roughs it on the part's height grid)
 function placedRec(rec, key) {
-  const p = placedPart(key, rec.levels, rec.slope);
-  return p.levels === rec.levels && p.slope === rec.slope && p.partTop === undefined ? (rec.levels ? { ...rec, levels: p.levels } : rec) : { ...rec, ...p };
+  const mesh = rec.levels && (cutTypeById(rec.cutType) || {}).levelsOp === 'roughing' ? reliefOf(key) : null;
+  const p = placedPart(key, rec.levels, rec.slope, mesh);
+  return p.levels === rec.levels && p.slope === rec.slope && p.partTop === undefined && !mesh ? (rec.levels ? { ...rec, levels: p.levels } : rec) : { ...rec, ...p };
 }
 /** TASK 894: whether 'model' reads a value for the WHOLE operation: a Stock's, when the parts have a thickness (an EMPTY Stock too); any other's, when every shape has an
  *  imported depth. */
@@ -934,7 +936,10 @@ export function levelsSummary(key, storedRec, state, loops, loopPolys, owned, { 
   const f = item.levels || { bandEmpty: false, thin: 0, roughingError: null };
   const thin = f.thin;
   const refused = f.bandEmpty ? 'band' : f.roughingError && ROUGHING_REFUSED[f.roughingError] ? f.roughingError : null;
-  return { op: rec.levelsOp, layout: roughLayout(rec), source: hasLevels(rec) ? 'levels' : rec.slope ? 'slope' : 'drawn', depths, passes: cuts.length, rings: cuts.filter((c) => c.terrace && c.terrace.fill).length, allowance: roughingAllowance(rec), islands: worst.islands, small: worst.small, thin, minWidth: Number(rec.minTerraceWidth) || 0, toolDia: Number(rec.toolDia) || 0, refused };
+  // TASK 1143: a relief Roughing on its part's height grid (#core relief-rough.js): its loops (On line passes along thin terraces) and what no level reaches (`left`)
+  const grid = rec.levelsOp === 'roughing' ? (cuts.find((c) => c.terrace && c.terrace.left) || {}).terrace : null;
+  const relief = grid ? { loops: cuts.filter((c) => c.cutType === 'online').length, left: grid.left } : {};
+  return { op: rec.levelsOp, layout: roughLayout(rec), source: hasLevels(rec) ? 'levels' : rec.slope ? 'slope' : 'drawn', depths, passes: cuts.length, rings: cuts.filter((c) => c.terrace && c.terrace.fill).length, allowance: roughingAllowance(rec), islands: worst.islands, small: worst.small, thin, minWidth: Number(rec.minTerraceWidth) || 0, toolDia: Number(rec.toolDia) || 0, refused, ...relief };
 }
 /**
  * levelsNoteItems(storedRec, sum) — TASK 792: the card note of a Roughing / Contour record (doc unit), from its levelsSummary: "Roughing: 4 levels, 1 to
@@ -953,7 +958,11 @@ export function levelsNoteItems(storedRec, sum) {
   const walls = sum.passes - (sum.rings || 0); // TASK 1124: Adaptive heights: the fill rings over the flatter ground counted apart
   if (sum.op === 'contour') items.push({ text: `Contour: ${n} level${n === 1 ? '' : 's'}, ${span}: ${walls} pass${walls === 1 ? '' : 'es'} along the walls${sum.rings ? ` and ${sum.rings} ring${sum.rings === 1 ? '' : 's'} over the flatter ground` : ''}` });
   else {
-    if (sum.source !== 'slope') items.push({ text: `Roughing: ${n} level${n === 1 ? '' : 's'}, ${span}${sum.source === 'levels' ? `, ${sum.layout === 'nested' ? 'nested' : 'terraces'}: ${sum.passes} path${sum.passes === 1 ? '' : 's'}` : ''}` }); // TASK 792: the layout and its paths
+    const pl = (k, w) => `${k} ${w}${k === 1 ? '' : 's'}`;
+    if (sum.left) { // TASK 1143: a relief Roughing on its height grid: its pockets and loops, and the spots no level reaches (none is ever left out: only where the bit cannot get in)
+      items.push({ text: `Roughing: ${n} level${n === 1 ? '' : 's'}, ${span}: ${pl(sum.passes - sum.loops, 'pocket')} and ${pl(sum.loops, 'loop')}` });
+      if (sum.left.posts > 0) items.push({ text: `Roughing: ${pl(sum.left.posts, 'spot')} the bit cannot get into: up to ${f(sum.left.maxMm)} ${u} of wood left over the model there` });
+    } else if (sum.source !== 'slope') items.push({ text: `Roughing: ${n} level${n === 1 ? '' : 's'}, ${span}${sum.source === 'levels' ? `, ${sum.layout === 'nested' ? 'nested' : 'terraces'}: ${sum.passes} path${sum.passes === 1 ? '' : 's'}` : ''}` }); // TASK 792: the layout and its paths
     if (sum.allowance > 0) items.push({ text: `Roughing: ${f(sum.allowance)} ${u} left on every wall for the Contour` });
     if (sum.thin > 0) items.push({ text: `Roughing: ${sum.thin} band${sum.thin === 1 ? '' : 's'} narrower than ${f(sum.minWidth)} ${u} left uncut` }); // TASK 792: the Min terrace width
     if (sum.source === 'levels' && sum.islands > 1) items.push({ text: `Roughing: up to ${sum.islands} raised areas left standing on a level${sum.small ? ` (${sum.small} narrower than the ${f(sum.toolDia)} ${u} bit)` : ''}` }); // one = the part itself

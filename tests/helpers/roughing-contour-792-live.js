@@ -164,6 +164,7 @@ export async function roughingContourPhase(part) {
   };
 
   const timings = {};
+  const roughNotes = {}; // TASK 1143: each phase's Roughing note (the desktop's export is checked against it)
   async function phase(what) {
     timings[what] = {};
     timings[what].open = await openStl(what);
@@ -198,6 +199,7 @@ export async function roughingContourPhase(part) {
     await tab('passes');
     const note = await cardNoteLive({ evalJs }); // TASK 1153: the card's notes section is gone: the levels' words are cut-plan.js levelsNoteItems'
     console.log(`${what}: Roughing note ${JSON.stringify(note)}`);
+    roughNotes[what] = note;
     assert.ok(note.some((n) => /^Roughing: \d+ levels?, /.test(n)), what + ': the note: its levels');
     await shot(`${what}-roughing-card.png`, '#prepare-panel .cut-card');
     await shot(`${what}-heightmap-selected.png`, '#prepare-canvas'); // the outline's operation open over the height map: its band, edges and chip on top
@@ -279,15 +281,24 @@ export async function roughingContourPhase(part) {
       const svg = fs.readFileSync(svgFile, 'utf8');
       fs.writeFileSync(path.join(EVIDENCE_DIR, `${NAME}-export.svg`), svg);
       let g = '';
-      const els = svg.split('\n').flatMap((line) => { if (/^\s*<g[ >]/.test(line)) { g = line; return []; } if (/^\s*<\/g>/.test(line)) { g = ''; return []; } const m = /<(path|circle) ([^>]*?)\/>/.exec(line); return m ? [m[2] + ' ' + g] : []; })
-        .map((a) => `${(/shaper:cutType="([^"]+)"/.exec(a) || [])[1]}@${(/shaper:toolDia="([^"]+)"/.exec(a) || [])[1]}`);
+      const raw = svg.split('\n').flatMap((line) => { if (/^\s*<g[ >]/.test(line)) { g = line; return []; } if (/^\s*<\/g>/.test(line)) { g = ''; return []; } const m = /<(path|circle) ([^>]*?)\/>/.exec(line); return m ? [m[2] + ' ' + g] : []; });
+      const els = raw.map((a) => `${(/shaper:cutType="([^"]+)"/.exec(a) || [])[1]}@${(/shaper:toolDia="([^"]+)"/.exec(a) || [])[1]}`);
+      const roughDepths = [...new Set(raw.filter((a) => /shaper:toolDia="6\.350 mm"/.test(a)).map((a) => parseFloat((/shaper:cutDepth="([^"]+)"/.exec(a) || [])[1])))].sort((a, b) => a - b);
       const count = (k) => els.filter((e) => e === k).length;
       console.log(`desktop: export ${svg.length} bytes, ${els.length} elements: pockets 1/4 ${count('pocket@6.350 mm')}, contour on line ${count('online@3.175 mm')} outside ${count('outside@3.175 mm')} inside ${count('inside@3.175 mm')}`);
       timings.desktop.bytes = svg.length; timings.desktop.elements = els.length;
       // TASK 1138: a relief Contour writes its bit-centre lines, On line cuts (#core/relief-contour.js); before: Outside cuts round the material
       assert.ok(count('pocket@6.350 mm') >= 2 && count('online@3.175 mm') >= 2, 'the export: the roughing pockets with the 1/4 in bit, the contour passes with the 1/8 in bit');
       if (!OWN) {
-        assert.strictEqual(count('pocket@6.350 mm'), 24, 'the relief at 1 mm: 24 roughing levels, one pocket each (1..20 round the dome, 21..24 round the skirt)');
+        // TASK 1143: the relief's Roughing is cut on its height grid (#core/relief-rough.js): each level is pockets and / or On line loops (a terrace its loop clears
+        // is a loop), so the file writes what the card's note says: its levels, its pockets, its loops (one source: the same cuts). Before 1143: 24 levels, one pocket
+        // each. Now 22 levels, 1..17 and 20..24: 18 and 19 are the dome's near-vertical foot (its radius 19.90 / 19.97 mm there, 20 at 20 mm): the band level 20 leaves
+        // them is 0.1 mm wide, under one of the grid's 0.2 mm cells (RELIEF_ROUGH.cellMm), inside the engine's coverage (1.5 cells), so they write nothing; 21 pockets and 24 loops (.evidence/1143/r3-792-export-levels.txt).
+        const nm = /^Roughing: (\d+) levels?, .*: (\d+) pockets? and (\d+) loops?$/.exec(roughNotes.desktop.find((n) => /^Roughing: /.test(n)) || '');
+        assert.ok(nm, 'the desktop Roughing note names its pockets and loops: ' + JSON.stringify(roughNotes.desktop));
+        assert.deepStrictEqual([roughDepths.length, count('pocket@6.350 mm'), count('online@6.350 mm')], [Number(nm[1]), Number(nm[2]), Number(nm[3])], 'the export writes the levels, pockets and loops the Roughing note says');
+        assert.deepStrictEqual(roughDepths, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 20, 21, 22, 23, 24], 'the relief at 1 mm: 22 Roughing levels (18, 19: the dome\'s near-vertical foot, cut by level 20)');
+        assert.deepStrictEqual([count('pocket@6.350 mm'), count('online@6.350 mm')], [21, 24], 'the relief at 1 mm: 21 Roughing pockets and 24 loops');
         assert.strictEqual(count('inside@3.175 mm') + count('outside@3.175 mm'), 0, 'the relief Contour writes no Outside / Inside cut (TASK 1138: its passes are On line)');
       }
     }

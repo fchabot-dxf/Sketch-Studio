@@ -11,7 +11,8 @@ import { V2_PLAN, addContourV2 } from './plan-v2.js';
 import { PARTS, designRaster, carveRaster, gouge, idealRoughing, missedArea, leftover, fileCarveLevels, fileCarveRaster, reliefRaster } from './rough-contour-hunt.js';
 import { waveRelief } from '../fixtures/wave-relief.js';
 import { reliefTerrain } from '../fixtures/relief-terrain-889.js';
-import { deriveCuts, LEVELS, sameOutline, bitHasRoom, adaptiveHeights, contourLeftover } from '#core/stepped-cut.js';
+import { deriveCuts, LEVELS, sameOutline, bitHasRoom, adaptiveHeights, contourLeftover, RELIEF_ROUGH } from '#core/stepped-cut.js';
+import { STL_SLICE } from '#core/stl-slice.js';
 import { findLoops } from '#core/loop-finder.js';
 import { buildRelief, createReliefCache } from '#core/relief-model.js';
 import { intersectRegions, regionsArea, regionsFromRings, unionRegions, offsetPolygonRound } from '#core/plot/clip.js';
@@ -26,7 +27,9 @@ import { fileImportedOps } from '../fusion-op-1086.js'; // TASK 1086
 import { addOnRelief } from '../relief-op-1078.js'; // TASK 1078: a relief part's operation added the user's way
 
 const BIT = 6.35, STEP = 1, ALLOWANCE = 0.5;          // the Roughing of every part: 1/4 in end mill, 1 mm step, 0.5 mm allowance
-const FILE_XY_TOL_MM = 0.16, IDEAL_XY_TOL_MM = 0.25;  // see the header (a); the ideal pocket keeps this much more off the part (+ Roughing's 0.1 mm Smoothing)
+// TASK 1143: every part here is an STL: its Roughing is cut on its height grid (#core/relief-rough.js), whose declared slack is 1.5 of its cells (RELIEF_ROUGH.cellMm)
+// + the outline's one-sided reduction (STL_SLICE.simplifyMm) + the Roughing's 0.1 mm Smoothing: the ideal keeps that much off the part (was 0.25, the polygon engine's)
+const FILE_XY_TOL_MM = 0.16, IDEAL_XY_TOL_MM = 1.5 * RELIEF_ROUGH.cellMm + STL_SLICE.simplifyMm + 0.1;  // see the header (a)
 const EDGE_MM = 0.3;                                   // (a) the part's own side walls (where the mesh stops) within this are not judged (task 1076 uncertain: the wave)
 const SAME_WOOD_SHARE = 0.01;                          // (e) Terraces may leave wood Nested cuts on at most this share of the part's footprint (boundary noise)
 

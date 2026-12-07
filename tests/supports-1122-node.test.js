@@ -153,7 +153,8 @@ const r = 1.5, m = 0.25 * 3; // the bit radius, the Origin's automatic pocket of
 // ── 3. the app ──
 const md5 = (s) => crypto.createHash('md5').update(s).digest('hex');
 // TASK 1138 (advisor's ruling): re-pinned: an STL is sliced every 0.25 mm again (#core/stl-slice.js STL_SLICE.stepMm; its Contour reads its height map): the file before 1124 again (was, 1124: a8bd37fbe3d10cc2082ace5a519923fd)
-const TODAY_MD5 = 'f776f37f97fbe9ea1b33764bafac2dcb'; // the dome's file (Terraces, Step 2, 1/4 in): tests/rough-order-1077-node.test.js, the code before TASK 1077
+// TASK 1143: re-pinned (was f776f37f97fbe9ea1b33764bafac2dcb): the dome is an STL, its Roughing is cut on its height grid now (#core/relief-rough.js; tests/rough-order-1077-node.test.js's note)
+const TODAY_MD5 = 'de5f9d50777ff771efc03fb2194d4919'; // the dome's file (Terraces, Step 2, 1/4 in) with no support: tests/rough-order-1077-node.test.js
 // TASK 1124: re-pinned (was f776f37f97fbe9ea1b33764bafac2dcb): the STL is now sliced every 0.05 mm (#core/stl-slice.js STL_SLICE.stepMm): the sections at the Roughing's
 // depths are the same, byte for byte, but the material at a depth is the union of every section above it (stepped-cut.js levelStack), so the pockets moved by at most
 // the slicer's simplifyMm (0.05 mm, measured .evidence/1124 t-dome.mjs), always to the side that keeps more wood
@@ -224,8 +225,13 @@ let saved = null;
 
     // contour on the part
     const contour = addOnRelief(app, 'contour');
-    const roughEls = (svg) => elems(svg).filter((e) => /cutType="pocket"/.test(e));
-    const contourCount = (svg) => elems(svg).filter((e) => /cutType="(outside|inside|online)"/.test(e)).length; // TASK 1138: a relief Contour writes On line (bit-centre) passes
+    // TASK 1143: the dome is an STL: its Roughing is cut on its height grid (#core/relief-rough.js), its paths POCKETS and LOOPS (On line passes, as the Contour's): the
+    // Contour gets a bit of its own (1/8 in) so the file tells the two apart: the Roughing's elements name its 6.35 mm bit
+    [...V2_PLAN.entries()].find(([k]) => k.startsWith('contour:'))[1].toolDia = 3.175;
+    const isRough = (e) => /shaper:toolDia="6\.350 mm"/.test(e) && /cutType="(pocket|online)"/.test(e);
+    const roughEls = (svg) => elems(svg).filter(isRough);
+    const isContour = (e) => /cutType="(outside|inside|online)"/.test(e) && !isRough(e);
+    const contourCount = (svg) => elems(svg).filter(isContour).length; // TASK 1138: a relief Contour writes On line (bit-centre) passes
     const handFile = exportOf();
     // the centre column with the Shaper: set its edit through the store writer the canvas uses
     app.prepare.edit(rough.id);
@@ -237,9 +243,9 @@ let saved = null;
     // (the same regions, made by another boolean: a hand column is joined to the material, a Shaper-cut one taken out of the removal; equal within the 1e-3 mm grid, so
     // the same passes at the same depths in the same order, their smoothed curves a few microns apart)
     eq(roughD(shaperFile).slice(0, roughEls(handFile).length), roughD(handFile), '3 Shaper: its other passes as with them by hand (the same depths, the same order), FIRST; the support passes after them');
-    ok(elems(shaperFile).filter((e) => /cutType="(outside|inside|online)"/.test(e)).join() !== elems(handFile).filter((e) => /cutType="(outside|inside|online)"/.test(e)).join(), `3 Shaper: the Contour no longer goes round them (${contourCount(handFile)} -> ${contourCount(shaperFile)} passes)`);
+    ok(elems(shaperFile).filter(isContour).join() !== elems(handFile).filter(isContour).join(), `3 Shaper: the Contour no longer goes round them (${contourCount(handFile)} -> ${contourCount(shaperFile)} passes)`);
     // the Contour with every support by the Shaper = the Contour of the part with no supports
-    const ctrOf = (svg) => elems(svg).filter((e) => /cutType="(outside|inside|online)"/.test(e)).join('\n');
+    const ctrOf = (svg) => elems(svg).filter(isContour).join('\n');
     app.prepare.edit(rough.id); app.press(q('.cut-tab[data-tab="supports"]')); app.press(q('.cut-row[data-row="supports"] .cut-preset[data-value="off"]')); app.prepare.ok();
     const noSupFile = exportOf();
     eq(ctrOf(shaperFile), ctrOf(noSupFile), '3 Shaper: the Contour carves every Shaper-cut spot like the rest (its passes = the part\'s with no supports)');

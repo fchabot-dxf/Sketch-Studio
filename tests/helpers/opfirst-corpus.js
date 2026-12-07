@@ -122,6 +122,60 @@ export const RELIEF_CONTOUR_1138 = new Set([
   'matrix__relief-block-contourWallsAll', 'matrix__relief-dome-contour', 'matrix__relief-dome-contourSettings', 'matrix__relief-dome-contourWallsAll',
   'matrix__relief-drafted-contour', 'matrix__relief-drafted-contourSettings', 'matrix__relief-drafted-contourWallsAll', 'roughing-contour-792-node__0018__407d7c3c',
 ]);
+// TASK 1143 (the owner: his relief Roughing takes 30+ s on the phone; task 1145: a dropped terrace piece left a post at the board's height): a ROUGHING on a part whose
+
+// MESH is known (an STL relief: the case's sidecar holds its source) is cut on the part's HEIGHT GRID now (#core/relief-rough.js): its paths are pockets and On line
+
+// loops along its thin terraces, no spot ever dropped. REBASED BY NAME: exactly the cases with such a Roughing (scanned over the whole corpus, .evidence/1143
+
+// scan-corpus.mjs: 76 of 909). Their download (a), preview (b), Paths (c), 3D items (dContent) and Operations row (eNoId: its counts, its note) change on purpose; the
+
+// selection list (f) is unchanged, and the case is checked for what the engine writes: every Roughing level element of its file a pocket or an On line loop at
+
+// offset 0, each with the bit's room.
+
+export const RELIEF_ROUGH_1143 = new Set([
+
+  'boundary-810-node__0002__9c0cb5e6', 'boundary-810-node__0004__793caac8', 'boundary-810-node__0006__b9cb7a22', 'boundary-810-node__0008__dd73173c',
+
+  'boundary-810-node__0010__bb08a6dd', 'boundary-810-node__0012__5bd364e1', 'boundary-810-node__0014__52e0f35b', 'boundary-810-node__0016__221c0094',
+
+  'boundary-810-node__0018__83d58d8b', 'boundary-810-node__0020__de3fe924', 'boundary-810-node__0022__53f59756', 'boundary-810-node__0024__bda54166',
+
+  'boundary-810-node__0026__a7f18182', 'boundary-810-node__0028__2fa2ada1', 'boundary-810-node__0030__159b44df', 'boundary-810-node__0032__e32d2d13',
+
+  'boundary-810-node__0034__660f277d', 'boundary-810-node__0036__2d785079', 'boundary-810-node__0053__b9ae76d5', 'boundary-810-node__0054__14c6aa3e',
+
+  'boundary-810-node__0055__89dea496', 'boundary-810-node__0056__2c62e80e', 'boundary-810-node__0057__fc0a9b69', 'boundary-810-node__0058__f88413f7',
+
+  'boundary-810-node__0059__a4ebc9f4', 'boundary-810-node__0060__eb6a15bf', 'boundary-810-node__0061__c61094cf', 'boundary-810-node__0062__c6b15c4a',
+
+  'level-smooth-809-node__0002__e3033bae', 'level-smooth-809-node__0003__6e41c794', 'level-smooth-809-node__0004__5a35fb90', 'level-smooth-809-node__0005__c530c2ba',
+
+  'matrix__relief-block-boundaryBox', 'matrix__relief-block-boundaryOn', 'matrix__relief-block-contour', 'matrix__relief-block-contourSettings',
+
+  'matrix__relief-block-contourWallsAll', 'matrix__relief-block-heights', 'matrix__relief-block-minw', 'matrix__relief-block-nested', 'matrix__relief-block-smooth0',
+
+  'matrix__relief-block-terraces', 'matrix__relief-block-terraces14', 'matrix__relief-dome-boundary-shape', 'matrix__relief-dome-boundary-stock',
+
+  'matrix__relief-dome-boundaryBox', 'matrix__relief-dome-boundaryOn', 'matrix__relief-dome-contour', 'matrix__relief-dome-contourSettings',
+
+  'matrix__relief-dome-contourWallsAll', 'matrix__relief-dome-heights', 'matrix__relief-dome-minw', 'matrix__relief-dome-nested', 'matrix__relief-dome-smooth0',
+
+  'matrix__relief-dome-terraces', 'matrix__relief-dome-terraces14', 'matrix__relief-drafted-boundaryBox', 'matrix__relief-drafted-boundaryOn',
+
+  'matrix__relief-drafted-contour', 'matrix__relief-drafted-contourSettings', 'matrix__relief-drafted-contourWallsAll', 'matrix__relief-drafted-heights',
+
+  'matrix__relief-drafted-minw', 'matrix__relief-drafted-nested', 'matrix__relief-drafted-smooth0', 'matrix__relief-drafted-terraces',
+
+  'matrix__relief-drafted-terraces14', 'roughing-contour-792-node__0017__13a16098', 'roughing-contour-792-node__0018__407d7c3c', 'stl-orient-808-node__0003__7e69461c',
+
+  'stl-relief-807-node__0002__0305084c', 'stl-slice-790-node__0003__490a86ba', 'stl-slice-790-node__0004__ace65748', 'stl-slice-790-node__0006__c99cb48c',
+
+  'stl-slice-790-node__0009__e503c979', 'stl-slice-790-node__0012__0dab08b3',
+
+]);
+
 const segD = (p, a, b) => { const vx = b.x - a.x, vy = b.y - a.y, L = vx * vx + vy * vy, t = L ? Math.max(0, Math.min(1, ((p.x - a.x) * vx + (p.y - a.y) * vy) / L)) : 0; return Math.hypot(p.x - a.x - t * vx, p.y - a.y - t * vy); };
 /** TASK 1124: the closest a relief contour's drawn centre point comes to its line, less the bit radius + its Offset (>= 0: never nearer than the Origin's path). */
 export function drawnCentreMargin(state) {
@@ -180,6 +234,7 @@ export async function runCorpus(part, parts) {
       if (TABS_PLACED_822.has(c.name) && k !== 'f') { ok(now[k] !== base[k] && planReliefItems(state).some((i) => i.footprints.some((fp) => fp.hold && fp.hold.role === 'pass' && fp.hold.narrow === true && fp.hold.count === 21)), `${c.name}.${k}: its refused tabs are placed now: 21 tabs kept off the stretches too narrow for a gap strip (TASK 822)`); continue; }
       if (k === 'eNoId' && CUT_NOTHING_ROWS.has(c.name)) { ok(now[k] !== base[k] && describeOperations(state, planEntries()).some((o) => /: nothing to cut(: .+)?$/.test(o.regions) /* TASK 1153: + why */), `${c.name}: its Roughing that cuts nothing is listed (TASK S2)`); continue; }
       if (RELIEF_CONTOUR_1138.has(c.name) && k !== 'f') continue; // TASK 1138: checked below
+      if (RELIEF_ROUGH_1143.has(c.name) && k !== 'f') continue; // TASK 1143: checked below
       if (ROUGHING_FIXES_1083.has(c.name) && k !== 'f') continue; // TASK 1083: checked below
       if (DRAWN_CENTRES_1124.has(c.name) && (k === 'c' || k === 'dContent')) { ok(now[k] !== base[k], `${c.name}.${k}: its relief Contour's drawn centre path changed on purpose (TASK 1124)`); continue; }
       if (k === 'dContent' && now[k] !== base[k] && vbitShapesBefore1084(state) === base[k]) { report.vbitShape1084 = (report.vbitShape1084 || 0) + 1; checks++; continue; } // task 1084 (header)
@@ -196,6 +251,11 @@ export async function runCorpus(part, parts) {
       const lines = shaperSvgOf(state, planEntries()).split('\n').filter((l) => /shaper:cutType="online"/.test(l));
       ok(cuts.length > 0 && cuts.every((cut) => cut.rec.cutOffset === 0 && cut.centers.length === 1 && cut.centers[0].points === cut.polygon) && lines.length >= cuts.length && lines.every((l) => /shaper:cutOffset="0(mm|in)"/.test(l)), `${c.name}: its relief Contour writes ${cuts.length} bit-centre lines, On line at offset 0 (TASK 1138)`);
       report.reliefContour1138 = (report.reliefContour1138 || 0) + 1;
+    }
+    if (RELIEF_ROUGH_1143.has(c.name)) { // TASK 1143: what its relief Roughing writes now
+      const cuts = exportFileOf(state, { preview: true }).written.map((w) => w.cut).filter((cut) => cut && cut.terrace && cut.rec && (cut.rec.levelsOp === undefined) && (cut.cutType === 'pocket' || cut.cutType === 'online'));
+      ok(cuts.every((cut) => bitHasRoom(cut) && (cut.cutType === 'pocket' || (cut.rec.cutOffset === 0 && cut.centers.length === 1 && cut.centers[0].points === cut.polygon))), `${c.name}: its relief Roughing writes pockets with room and On line loops at offset 0 (TASK 1143: ${cuts.length} level elements)`);
+      report.reliefRough1143 = (report.reliefRough1143 || 0) + 1;
     }
     if (DRAWN_CENTRES_1124.has(c.name) && !RELIEF_CONTOUR_1138.has(c.name)) { const m1124 = drawnCentreMargin(state); ok(Number.isFinite(m1124) && m1124 >= -1e-6, `${c.name}: every drawn centre point of its relief contour at least r + its Offset off its line (TASK 1124: ${m1124.toFixed(4)} mm beyond)`); }
     if (ROUGHING_FIXES_1083.has(c.name)) { // TASK 1083: why it changes, and what it is now

@@ -169,7 +169,8 @@ export function fileCarveLevels(cuts, tolMm = 0.01) {
     } else if (c.polygon) {
       const t = c.rec.cutType;
       const centres = t === 'online' ? [c.polygon.map((p) => [p.x, p.y])] : lineCentres(c.polygon, (t === 'exterior' ? 1 : -1) * (r + off), tolMm);
-      regs = sweepPaths(centres.map((pts) => ({ points: pts, closed: true })), r, tolMm);
+      const closed = !(t === 'online' && c.centers && c.centers[0] && c.centers[0].closed === false); // TASK 1143: a relief Roughing's loop may be an OPEN line (its path has no closing Z)
+      regs = sweepPaths(centres.map((pts) => ({ points: pts, closed })), r, tolMm);
     } else continue;
     byDepth.set(d, [...(byDepth.get(d) || []), ...regs]);
   }

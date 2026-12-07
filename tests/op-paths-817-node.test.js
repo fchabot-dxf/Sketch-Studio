@@ -130,6 +130,7 @@ try {
   eq([name(pocket), Boolean(resultOf(sig12)), Boolean(resultOf(sig14)), port.queued(), generatingCount()], ['Pocket · 14 mm', false, false, 1, 1], '2: TASK 1140: the replaced worker\'s late answers are ignored; depth 14 waits in the new worker');
   await generate();
   eq([name(pocket), Boolean(resultOf(sig12)), Boolean(resultOf(sig14))], ['Pocket · 14 mm', false, true], '2: the new worker\'s depth 14: the row shows 14');
+  await wait(600); // TASK 1147: two taps on one row within the pairing window (500 ms) are a double tap and open the operation; this is a separate, later tap (a user's taps are seconds apart)
   selectRow(pocket);
   const look14 = toolpaths().innerHTML;
   ok(look14.length > 0 && solidPaths() > 0, '2: the look drawn is depth 14\'s');

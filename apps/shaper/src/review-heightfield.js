@@ -1,12 +1,14 @@
 // apps/shaper/src/review-heightfield.js — TASK 1146: the carved board DRAWN FROM ITS GRID (advisor round 3): the surface through the cells' exact SAMPLES (#core
 // heightmap-carve: each cell's four corners, shared with its neighbours, and its centre; four triangles from the centre to each side's corners: CONTINUOUS from
-// cell to cell) and, where a true step (two floors) crosses a cell, its two flats and the vertical wall on the step's line (#core cellSteps). A fragment shader
+// cell to cell) and, where a true step (two floors) crosses a cell, its two flats and the vertical wall on the step's line (#core cellSteps); a SUBDIVIDED cell
+// (round 6: a steep cell no floor-to-floor wall holds) is four quarter cells, each four triangles through exact samples (its sides' middles, its quarter
+// centres: texture hfQ), and a cell beside one draws that side through its exact middle (the same line). A fragment shader
 // walks the ray through the cells (a 2D DDA, cell by cell: Amanatides & Woo) and stops at the first surface it meets: a cell's triangle, a step's flat or wall,
 // a wall where two cells' surfaces differ by more than the tolerance (only beside a step: elsewhere they are one surface), the board's bottom under a cell, or the
 // grid's own side. The same model in JS: #core cellSurfaceAt (the tests).
 // The wood's LOOK is the Review's two materials (review-view.js faceMaterial / edgeMaterial: the look's colours, textures, roughness): this one material is a
 // MeshStandardMaterial (three's own lights and shading) whose fragment shader finds the surface first and then lights it as a face (a top or the bottom: the
-// face material's colour and texture, the Review's planar UVs) or an edge (a wall or the grid's side: the edge material's), shaded by depth as the meshes are
+// face material's colour and texture, the Review's planar UVs; round 6: a carved wall too) or an edge (the grid's side, a through-cut's wall: the edge material's), shaded by depth as the meshes are
 // (review-view.js shadeOf: the same table, handed in). It writes the surface's own depth (gl_FragDepth), so the rest of the scene meets it where it truly is.
 // The geometry it rasterises is only the grid's box, drawn from its BACK faces (so a camera inside the box still sees the cells in front of it).
 // three is passed in (review-view.js imports it dynamically).

@@ -542,9 +542,12 @@ function piecesNearAll(g, x0, y0, x1, y1, fn) {
 // it (minWithin: exact; a capsule's arc between the crossings may pass the line by its sagitta, at most `slackCells` of a cell), and still clearly above the low
 // side; at a wall the low side's triangles (its high samples taken at their lowest low neighbours) no higher than the wood on it by more than `aboveMm`; at a
 // crease no wall inside the low side (its samples less than `wallCells` cells apart in height). A vertical wall on the line. A low centre the line leaves on the
-// high side moves the line through it. LEVEL, at the lowest the wood is in the cell (minWithin: the round-1 rule): FLOORS on more levels in one cell (terraces
-// narrower than a cell, every sample a floor), and a WALL no line holds, where the triangles LEAN OVER the wood (leansOver: the exact carve at points between
-// the samples lower than them). Anything else: the triangles (they only interpolate between exact samples).
+// high side moves the line through it. In a STEEP cell (its samples more than `wallCells` cells apart in height) only a wall between two FLOORS (a pocket's side:
+// its neighbours along the wall split alike). TASK 1146 round 6: any other steep cell is SUBDIVIDED: four quarter cells through exact samples (its sides'
+// middles, shared with the neighbour, and its quarter cells' centres): a wall leans by at most a quarter cell and never stands above the highest wood within
+// half a cell, by construction; no cell of a wall is drawn level or split differently from its neighbours (round 5's specks). LEVEL, at the lowest the wood is
+// in the cell (minWithin: the round-1 rule): FLOORS on more levels in a cell that is not steep. Anything else: the triangles (they only interpolate between exact
+// samples).
 export const CELL_SURFACE = Object.freeze({ wallTolCells: 0.25, aboveMm: 0.05, slackCells: 0.25, wallCells: 2 });
 /** The wall tolerance of a grid (mm): CELL_SURFACE.wallTolCells of its cell. */
 export const wallTolOf = (g) => CELL_SURFACE.wallTolCells * Math.max(g.dx, g.dy);

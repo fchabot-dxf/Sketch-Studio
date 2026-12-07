@@ -99,7 +99,7 @@ export function createCarveGrid({ minX, minY, maxX, maxY, thickness, inBoard = n
   g.seed = { h: g.h.slice(), hc: g.hc.slice(), cov: g.cov.slice() };
   if (g.cells) { // TASK 1146 (advisor round 3): the cells' SAMPLES (carveCells): a lattice at half the cell, and how far each side sample's flat cut reaches along the sides
     const LX = 2 * nx + 1, LY = 2 * ny + 1;
-    g.hl = new Float64Array(LX * LY); g.lcv = new Float32Array(4 * LX * LY); g.lflat = new Uint8Array(LX * LY).fill(1); // (lflat: the sample is a FLOOR: the flat part of a bit (an end mill's, a bowl's bottom), the board's top, a fill)
+    g.hl = new Float64Array(LX * LY); g.lcv = new Float32Array(4 * LX * LY); g.lflat = new Uint8Array(LX * LY).fill(1); g.lrim = new Float32Array(LX * LY); // (lflat: the sample is a FLOOR: the flat part of a bit (an end mill's, a bowl's bottom), the board's top, a fill; lrim: its cut's rim, where its wall starts)
     g.bnx = Math.ceil(LX / CARVE_BLOCK); const nb = g.bnx * Math.ceil(LY / CARVE_BLOCK);
     g.bmax = new Float64Array(nb); g.bdirty = new Uint8Array(nb).fill(1); g.bfresh = new Int32Array(nb).fill(-1e9); g.bskip = new Uint8Array(nb); g.bcall = 0; // (carveCells' blocks)
     if (inBoard) for (let b = 0; b < LY; b++) for (let a = 0; a < LX; a++) if (!inBoard(g.x0 - dx / 2 + (a * dx) / 2, g.y0 - dy / 2 + (b * dy) / 2)) g.hl[b * LX + a] = -T;
@@ -136,13 +136,13 @@ export function isoFromHigh(g, low, len) {
 }
 /** TASK 1146 (advisor round 3): a CELLS grid's carve as it crosses to the page (the 3D Review's background carve, apps/shaper/src/op-derive.js): its size, place and
  *  samples (typed arrays: transferred, not copied, from the worker). */
-export const gridParts = (g) => ({ nx: g.nx, ny: g.ny, dx: g.dx, dy: g.dy, x0: g.x0, y0: g.y0, T: g.T, hl: g.hl, lcv: g.lcv, lflat: g.lflat, hc: g.hc });
+export const gridParts = (g) => ({ nx: g.nx, ny: g.ny, dx: g.dx, dy: g.dy, x0: g.x0, y0: g.y0, T: g.T, hl: g.hl, lcv: g.lcv, lflat: g.lflat, lrim: g.lrim, hc: g.hc });
 /** ...and back: the grid the page draws and reads (cellSteps, cellSurfaceAt, its cells' `hc`); it is not carved further. */
 export const carvedGrid = (p) => ({ ...p, cells: true, dirty: null, idx: (i, j) => j * p.nx + i });
 /** Back to the uncut board (its seed); all of it dirty. */
 export function resetCarveGrid(g) {
   g.h.set(g.seed.h); g.hc.set(g.seed.hc); g.cov.set(g.seed.cov); g.flat.fill(1); g.own.fill(-1); g.sources.length = 0; g.sourceOf.clear();
-  if (g.cells) { g.hl.set(g.seed.hl); g.lcv.fill(0); g.lflat.fill(1); g.bdirty.fill(1); }
+  if (g.cells) { g.hl.set(g.seed.hl); g.lcv.fill(0); g.lflat.fill(1); g.lrim.fill(0); g.bdirty.fill(1); }
   g.dirty = { i0: 0, i1: g.nx - 1, j0: 0, j1: g.ny - 1 };
 }
 /** The dirty rectangle (points, inclusive) the meshes have taken: cleared. */
@@ -248,6 +248,8 @@ function blockMax(g, ba, bb) {
 }
 function carveCells(g, ax, ay, bx, by, depth, surf) {
   const R = surf.reach, R2 = R * R, hx = g.dx / 2, hy = g.dy / 2, zFloor = Math.max(-g.T, -depth), flat = surf.flatTo >= R, T = g.T;
+  // where the bit's reach ends its side is a vertical WALL from its RIM (its surface at the reach: an end mill's floor, a bowl's or a ball's widest) up: below the top
+  const rim = Math.max(-T, -depth + surf.heightAt(R)), walled = rim < -EPS;
   const LX = 2 * g.nx + 1, LY = 2 * g.ny + 1, lx0 = g.x0 - hx, ly0 = g.y0 - hy, hl = g.hl, cv = g.lcv;
   const vx = bx - ax, vy = by - ay, L2 = vx * vx + vy * vy;
   const b0 = Math.max(0, Math.floor((Math.min(ay, by) - R - ly0) / hy)), b1 = Math.min(LY - 1, Math.ceil((Math.max(ay, by) + R - ly0) / hy));
@@ -291,13 +293,13 @@ function carveCells(g, ax, ay, bx, by, depth, surf) {
       const lowerHere = z < cur - EPS;
       if (!lowerHere && !(flat && z <= cur + EPS)) continue;
       let moved = lowerHere;
-      if (lowerHere) { hl[q] = z; g.lflat[q] = flat || d2 <= surf.flatTo * surf.flatTo ? 1 : 0; bdirty[bb * nbx + ((a / BS) | 0)] = 1; if (!corner) g.hc[((b - 1) >> 1) * g.nx + ((a - 1) >> 1)] = z; }
+      if (lowerHere) { hl[q] = z; g.lrim[q] = rim; g.lflat[q] = flat || d2 <= surf.flatTo * surf.flatTo ? 1 : 0; bdirty[bb * nbx + ((a / BS) | 0)] = 1; if (!corner) g.hc[((b - 1) >> 1) * g.nx + ((a - 1) >> 1)] = z; }
       else if (!g.lflat[q]) { g.lflat[q] = 1; moved = true; } // (a flat cut as deep: a floor there)
-      for (let s4 = 0; s4 < 4 && corner; s4++) { // a corner: the flat cut's reach along its sides (the farthest of those this deep; a sloped cut that lowers it: none)
+      for (let s4 = 0; s4 < 4 && corner; s4++) { // a corner: its cut's reach along its sides where the cut ends in a wall (a flat cut's: the farthest of those this deep)
         const len = s4 < 2 ? g.dx : g.dy;
         if (!lowerHere && cv[4 * q + s4] >= len) continue;
         let reach = 0;
-        if (flat) {
+        if (walled) {
           if (Math.sqrt(d2) + len <= R) reach = len; // (the whole side within reach: no need to solve)
           else { const sx = s4 === 0 ? len : s4 === 1 ? -len : 0, sy = s4 === 2 ? len : s4 === 3 ? -len : 0, sp = capsuleSpan(px, py, sx, sy, ax, ay, bx, by, R); reach = sp && sp[0] <= 1e-9 ? sp[1] * len : 0; }
         }
@@ -359,7 +361,7 @@ export function fillRings(g, rings, depth) {
         if (!lowerHere && z > g.hl[k] + EPS) continue;
         let moved = lowerHere;
         if (!g.lflat[k]) { g.lflat[k] = 1; moved = true; }
-        if (lowerHere) { g.hl[k] = z; g.bdirty[((j / CARVE_BLOCK) | 0) * g.bnx + ((i / CARVE_BLOCK) | 0)] = 1; if (j & 1) g.hc[((j - 1) >> 1) * g.nx + ((i - 1) >> 1)] = z; else { g.lcv[4 * k + 2] = 0; g.lcv[4 * k + 3] = 0; } }
+        if (lowerHere) { g.hl[k] = z; g.lrim[k] = z; g.bdirty[((j / CARVE_BLOCK) | 0) * g.bnx + ((i / CARVE_BLOCK) | 0)] = 1; if (j & 1) g.hc[((j - 1) >> 1) * g.nx + ((i - 1) >> 1)] = z; else { g.lcv[4 * k + 2] = 0; g.lcv[4 * k + 3] = 0; } }
         if (!(j & 1)) {
           const px = X0 + i * sx, rR = Math.min(g.dx, xs[q + 1] - px), rL = Math.min(g.dx, px - xs[q]);
           if (lowerHere || rR > g.lcv[4 * k]) { g.lcv[4 * k] = rR; moved = true; }
@@ -376,9 +378,9 @@ export function fillRings(g, rings, depth) {
 // exact samples (carveCells: its four corners and its centre): FOUR TRIANGLES, each from the centre to one side's two corners. A corner is shared by the four
 // cells round it, so along every cell's side the surface is the same line from both sides: no wall, no lowering, nothing chosen per cell. It equals the wood at
 // every sample; between them it is the triangles' plane (a ball's scallop: facets; a V's or a steep flank: steep triangles).
-// A TRUE STEP (where a FLAT cut's reach ends in a vertical wall: an end mill's, a terrace's edge) is drawn on its line instead: a cell whose HIGH
+// A TRUE STEP (where a cut's reach ends in a vertical WALL rising from its rim to a floor above it: an end mill's, a terrace's edge, a deep ball's or bowl's side) is drawn on its line instead: a cell whose HIGH
 // samples (within the wall tolerance, `wallTolCells` of a cell, of its highest: all on a FLOOR or the top the wall rises to: lflat) and the others part round the cell's corners
-// exactly twice, each change crossing its side where the lower corner's flat cut ends (exact: lcv), is split by the line through
+// exactly twice, each change crossing its side where the lower corner's cut ends in its wall (exact: lcv; the floor above its rim, lrim), is split by the line through
 // the two crossings (the neighbour cell shares each crossing: the wall runs on unbroken): the high side flat at its lowest high sample, the other side the
 // triangles through the cell's LOW samples (each high one taken at its lowest low neighbour: never above the wood there), a vertical wall on the line. A low centre the
 // line leaves on the high side moves the line through it. FLOORS on more levels in one cell (terraces narrower than a cell, every sample a flat cut's: lflat) are
@@ -411,7 +413,7 @@ export function cellSteps(g, S, r = { i0: 0, i1: g.nx - 1, j0: 0, j1: g.ny - 1 }
     if (hi - lo <= tol) continue;
     for (let s = 0; s < 5; s++) high[s] = hi - z[s] <= tol ? 1 : 0;
     split: {
-      for (let s = 0; s < 5; s++) if (high[s] && !g.lflat[qs[s]]) break split; // (the wall rises to a FLOOR or the top: a slope's upper part is no step)
+      for (let s = 0; s < 5; s++) if (high[s] && !g.lflat[qs[s]] && z[s] < -tol) break split; // (the wall rises to a FLOOR or the top (a cut grazing it within the tolerance): a slope's upper part is no step)
       // the corners change between high and low exactly twice round the cell, each crossing where the low corner's cut ends along that side (in a wall)
       let n = 0;
       for (let s = 0; s < 4; s++) {
@@ -419,7 +421,7 @@ export function cellSteps(g, S, r = { i0: 0, i1: g.nx - 1, j0: 0, j1: g.ny - 1 }
         if (high[s] === high[t]) continue;
         if (n === 2) break split;
         const from = high[s] ? t : s, to = high[s] ? s : t, len = s & 1 ? g.dy : g.dx, reach = cv[4 * qs[from] + (high[s] ? BACK[s] : FWD[s])];
-        if (!(reach > 0)) break split;
+        if (!(reach > 0) || !(hi > g.lrim[qs[from]] + tol)) break split; // (a wall: the floor above stands higher than the cut's rim; else a crease, the triangles)
         const f = Math.min(0.98, Math.max(0.02, reach / len));
         const fx = (RING[from][0] - 1) * hx, fy = (RING[from][1] - 1) * hy, tx = (RING[to][0] - 1) * hx, ty = (RING[to][1] - 1) * hy;
         P[2 * n] = fx + (tx - fx) * f; P[2 * n + 1] = fy + (ty - fy) * f; n++;

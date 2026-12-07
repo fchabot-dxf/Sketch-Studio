@@ -360,7 +360,7 @@ export async function mountReviewView({ host, info, getInputs, look: initialLook
       mesh.name = name;
       group.add(mesh);
     }
-    if (grid) { heightField.setGrid(grid); group.add(heightField.mesh); }
+    if (grid) { heightField.setGrid(grid, rel.board.skirt); group.add(heightField.mesh); }
     for (const mk of marks) group.add(mk.kind === 'pocket-start' ? startMarkObject(mk) : markSprite(mk));
     scene.add(group);
     const firstBuild = !box;

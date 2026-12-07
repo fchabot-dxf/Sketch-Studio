@@ -6,6 +6,8 @@
 //     through hole is (the drafting grid's paper shows through).
 //  3. the look: Plywood vs Solid colour changes the drawn picture (the height field reads the look's materials).
 import assert from 'node:assert';
+import fs from 'node:fs';
+import path from 'node:path';
 import { launchBrowser, sleep } from './helpers/cdp-browser.js';
 import { REVIEW_BUILT, REVIEW_BUILD } from './helpers/review-built.js';
 
@@ -89,6 +91,7 @@ await (async () => {
     const shot = async () => (await send('Page.captureScreenshot', { format: 'png' })).data;
     await clickEl('#review-reset'); await sleep(300);
     const a = await shot();
+    if (process.env.EVIDENCE_DIR) fs.writeFileSync(path.join(process.env.EVIDENCE_DIR, 'review-truth-1146-live-reset.png'), Buffer.from(a, 'base64')); // (evidence, when asked)
     await evalJs(`import('/apps/shaper/src/main.js').then((m) => m.currentReviewView().setLook({ id: 'plywood' }))`); await sleep(500);
     const b = await shot();
     ok(a !== b, 'the look changes the drawn wood (the height field reads the look\'s materials)');

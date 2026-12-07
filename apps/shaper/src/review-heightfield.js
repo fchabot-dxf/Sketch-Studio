@@ -14,10 +14,12 @@ const MAX_STEPS = 8192; // cells a ray may cross (a grid is at most this wide ac
 
 const PARS = /* glsl */`
 centroid varying vec3 vHfWorld; // (centroid: at the box's edge a pixel's centre may lie off the box; a covered sample's point is on it, so its ray meets the box)
+varying vec3 vHfGrad; // the same point, plainly interpolated: its derivatives are the texture's footprint (a centroid value's are not reliable at the edge)
 uniform sampler2D hfHeights;   // R32F, one texel per cell: its height (0 the board's top, -T its bottom: no wood)
 uniform vec4 hfGrid;           // the cells' corner (x, y = sketch y) and size (dx, dy)
 uniform ivec2 hfCells;         // nx, ny
 uniform float hfT;             // the board's thickness
+uniform vec4 hfSkirt;          // 1 where the grid's side IS the board's edge (min x, max x, min y, max y: relief-model board.skirt), 0 where the board goes on
 uniform mat4 hfProj;           // the camera's projection (the depth the surface writes)
 uniform sampler2D hfFaceMap; uniform float hfFaceHasMap; uniform mat3 hfFaceUvT; uniform float hfGrainAlongX; uniform float hfTile;
 uniform sampler2D hfEdgeMap; uniform float hfEdgeHasMap; uniform mat3 hfEdgeUvT; uniform float hfEdgeTile; uniform vec3 hfEdgeColor; uniform vec3 hfEdgeEmissive;
@@ -39,8 +41,14 @@ bool hfMarch(vec3 o, vec3 d, out vec3 P, out vec3 N, out int kind) {
   if (t0 >= 0.0 && hfSolid(h)) { // entering the box: its top (an uncut cell), its bottom (under any wood), its side (below the cell's top)
     if (face == 1 && d.y < 0.0 && h >= -1e-6) { P = p; N = vec3(0.0, 1.0, 0.0); kind = 0; return true; }
     if (face == 1 && d.y > 0.0) { P = p; N = vec3(0.0, -1.0, 0.0); kind = 3; return true; }
-    if (face != 1 && p.y < h - 1e-3) { // (a ray grazing in by the side at the top edge is the top, below: the board beyond hides it)
-      P = p; N = face == 0 ? vec3(-sign(d.x), 0.0, 0.0) : vec3(0.0, 0.0, -sign(d.z)); kind = 2; return true; }
+    if (face != 1) { // in by a side: the board's own edge there (the grid's side is its side), or the board goes on past it (the meshes beyond the grid)
+      bool boardEdge = (face == 0 ? (d.x > 0.0 ? hfSkirt.x : hfSkirt.y) : (d.z > 0.0 ? hfSkirt.z : hfSkirt.w)) > 0.5;
+      if (!boardEdge && h >= -1e-6) { // through the uncut board beyond: it met that board's top (bottom) first, where the meshes beyond draw it: the same face here
+        float tb = d.y < 0.0 ? -o.y / d.y : (-hfT - o.y) / d.y;
+        P = o + d * tb; N = vec3(0.0, d.y < 0.0 ? 1.0 : -1.0, 0.0); kind = d.y < 0.0 ? 0 : 3; return true;
+      }
+      if (boardEdge && p.y < h) { P = p; N = face == 0 ? vec3(-sign(d.x), 0.0, 0.0) : vec3(0.0, 0.0, -sign(d.z)); kind = 2; return true; }
+    }
   }
   int si = d.x > 0.0 ? 1 : -1, sj = d.z > 0.0 ? 1 : -1;
   float tdi = abs(DX * inv.x), tdj = abs(DZ * inv.z);
@@ -85,12 +93,12 @@ const MAP = /* glsl */`
     if (hfEdge) {
       bool alongZ = abs(hfN.x) > abs(hfN.z);
       uv = vec2(alongZ ? hfP.z : hfP.x, hfP.y) / hfEdgeTile;
-      vec2 ub = vec2(alongZ ? vHfWorld.z : vHfWorld.x, vHfWorld.y) / hfEdgeTile;
+      vec2 ub = vec2(alongZ ? vHfGrad.z : vHfGrad.x, vHfGrad.y) / hfEdgeTile;
       gx = (hfEdgeUvT * vec3(dFdx(ub), 0.0)).xy; gy = (hfEdgeUvT * vec3(dFdy(ub), 0.0)).xy;
       if (hfEdgeHasMap > 0.5) diffuseColor *= textureGrad(hfEdgeMap, (hfEdgeUvT * vec3(uv, 1.0)).xy, gx, gy);
     } else {
       uv = (hfGrainAlongX > 0.5 ? hfP.zx : hfP.xz) / hfTile;
-      vec2 ub = (hfGrainAlongX > 0.5 ? vHfWorld.zx : vHfWorld.xz) / hfTile;
+      vec2 ub = (hfGrainAlongX > 0.5 ? vHfGrad.zx : vHfGrad.xz) / hfTile;
       gx = (hfFaceUvT * vec3(dFdx(ub), 0.0)).xy; gy = (hfFaceUvT * vec3(dFdy(ub), 0.0)).xy;
       if (hfFaceHasMap > 0.5) diffuseColor *= textureGrad(hfFaceMap, (hfFaceUvT * vec3(uv, 1.0)).xy, gx, gy);
     }
@@ -98,14 +106,15 @@ const MAP = /* glsl */`
 `;
 
 /**
- * createHeightField(THREE) -> { mesh, setGrid(grid), update(grid, rect), setLook({ face, edge, grainAlongX, tile, edgeTile, shade }), dispose() }
- *   setGrid(grid): the grid's cells (#core heightmap-carve: points at x0 + i dx, each the centre of its cell) into the texture, the box round them.
+ * createHeightField(THREE) -> { mesh, setGrid(grid, skirt), update(grid, rect), setLook({ face, edge, grainAlongX, tile, edgeTile, shade }), dispose() }
+ *   setGrid(grid, skirt): the grid's cells (#core heightmap-carve: points at x0 + i dx, each the centre of its cell) into the texture, the box round them; `skirt`
+ *     (#core relief-model board.skirt): the grid's sides that are the board's edge (elsewhere the board goes on beyond the grid).
  *   update(grid, rect): the rows of `rect` ({ j0, j1 }, points) uploaded again (a simulation's carve).
  *   setLook: the two materials of the Review (face / edge: their colour, map, emissive, roughness, metalness, opacity), the UV tiles and the depth shade table.
  */
 export function createHeightField(THREE) {
   const uniforms = {
-    hfHeights: { value: null }, hfGrid: { value: new THREE.Vector4() }, hfCells: { value: [1, 1] }, hfT: { value: 1 }, hfProj: { value: new THREE.Matrix4() },
+    hfHeights: { value: null }, hfSkirt: { value: new THREE.Vector4() }, hfGrid: { value: new THREE.Vector4() }, hfCells: { value: [1, 1] }, hfT: { value: 1 }, hfProj: { value: new THREE.Matrix4() },
     hfFaceMap: { value: null }, hfFaceHasMap: { value: 0 }, hfFaceUvT: { value: new THREE.Matrix3() }, hfGrainAlongX: { value: 0 }, hfTile: { value: 1 },
     hfEdgeMap: { value: null }, hfEdgeHasMap: { value: 0 }, hfEdgeUvT: { value: new THREE.Matrix3() }, hfEdgeTile: { value: 1 }, hfEdgeColor: { value: new THREE.Color() }, hfEdgeEmissive: { value: new THREE.Color() },
     hfShTop: { value: new THREE.Vector2(1, 0) }, hfShFloor: { value: new THREE.Vector2(1, 0) }, hfShWall: { value: new THREE.Vector2(1, 0) }, hfShSide: { value: new THREE.Vector2(1, 0) }, hfShBottom: { value: new THREE.Vector2(1, 0) },
@@ -114,8 +123,8 @@ export function createHeightField(THREE) {
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\ncentroid varying vec3 vHfWorld;')
-      .replace('#include <project_vertex>', '#include <project_vertex>\nvHfWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      .replace('#include <common>', '#include <common>\ncentroid varying vec3 vHfWorld;\nvarying vec3 vHfGrad;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvHfWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvHfGrad = vHfWorld;');
     shader.fragmentShader = shader.fragmentShader
       .replace('void main() {', PARS + MAIN)
       .replace('#include <map_fragment>', MAP)
@@ -130,7 +139,8 @@ export function createHeightField(THREE) {
   mesh.frustumCulled = false;
   mesh.onBeforeRender = (renderer, scene, camera) => { uniforms.hfProj.value.copy(camera.projectionMatrix); };
   let texture = null, data = null;
-  function setGrid(g) {
+  function setGrid(g, skirt) {
+    uniforms.hfSkirt.value.set(skirt.minX ? 1 : 0, skirt.maxX ? 1 : 0, skirt.minY ? 1 : 0, skirt.maxY ? 1 : 0);
     const { nx, ny } = g;
     if (!texture || texture.image.width !== nx || texture.image.height !== ny) {
       if (texture) texture.dispose();

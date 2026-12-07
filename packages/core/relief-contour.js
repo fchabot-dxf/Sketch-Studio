@@ -58,13 +58,34 @@ const now = () => (typeof performance !== 'undefined' ? performance.now() : Date
 export const fileDepthStepMm = (docUnit) => basePer(docUnit) * 10 ** -exportForm('paramFormat').decimals;
 
 // ── 1. the height map (the slicer's own grid) ──
+/** TASK 1143: a mesh's CONTENT key: its triangles' count and FNV-1a hash (made once per mesh object) + its slicing settings: the same triangles opened again (a design
+ *  reopened, a part read back: a new mesh object) are the same part, so their height map and their Roughing are found again (relief-rough.js THE MEMO). */
+const CONTENT = new WeakMap(); // mesh -> its content key
+export function meshContentKey(mesh) {
+  let k = CONTENT.get(mesh);
+  if (k === undefined) {
+    const t = mesh.tris, u = new Uint32Array(t.buffer, t.byteOffset, t.length);
+    let h = 2166136261;
+    for (let i = 0; i < u.length; i++) h = Math.imul(h ^ u[i], 16777619);
+    k = JSON.stringify([u.length, h >>> 0, mesh.rotation, mesh.unit, mesh.scale]);
+    CONTENT.set(mesh, k);
+  }
+  return k;
+}
 const GRIDS = new WeakMap(); // mesh descriptor -> { cell, W, H, h, zTop }
+const GRIDS_BY_CONTENT = new Map(), GRIDS_BY_CONTENT_MAX = 4; // TASK 1143: the last height maps by their mesh's content (meshContentKey)
 /** The mesh's height map: mesh = { tris (Float32Array, 9 per triangle), rotation, unit, scale } (the STL source's slicing settings) -> meshHeightGrid's grid + zTop. */
 export function reliefHeightGrid(mesh) {
   let g = GRIDS.get(mesh);
   if (g) return g;
-  const { P, zTop, sizeMm } = orientMesh(mesh.tris, { rotation: mesh.rotation, unit: mesh.unit, scale: mesh.scale });
-  g = { ...meshHeightGrid(P, { width: sizeMm.x, depth: sizeMm.y }), zTop };
+  const ck = meshContentKey(mesh);
+  g = GRIDS_BY_CONTENT.get(ck);
+  if (!g) {
+    const { P, zTop, sizeMm } = orientMesh(mesh.tris, { rotation: mesh.rotation, unit: mesh.unit, scale: mesh.scale });
+    g = { ...meshHeightGrid(P, { width: sizeMm.x, depth: sizeMm.y }), zTop };
+    GRIDS_BY_CONTENT.set(ck, g);
+    while (GRIDS_BY_CONTENT.size > GRIDS_BY_CONTENT_MAX) GRIDS_BY_CONTENT.delete(GRIDS_BY_CONTENT.keys().next().value);
+  }
   GRIDS.set(mesh, g);
   return g;
 }

@@ -154,7 +154,7 @@ const r = 1.5, m = 0.25 * 3; // the bit radius, the Origin's automatic pocket of
 const md5 = (s) => crypto.createHash('md5').update(s).digest('hex');
 // TASK 1138 (advisor's ruling): re-pinned: an STL is sliced every 0.25 mm again (#core/stl-slice.js STL_SLICE.stepMm; its Contour reads its height map): the file before 1124 again (was, 1124: a8bd37fbe3d10cc2082ace5a519923fd)
 // TASK 1143: re-pinned (was f776f37f97fbe9ea1b33764bafac2dcb): the dome is an STL, its Roughing is cut on its height grid now (#core/relief-rough.js; tests/rough-order-1077-node.test.js's note)
-const TODAY_MD5 = 'd287b36f75218aae72ac1114cdc5a039'; // the dome's file (Terraces, Step 2, 1/4 in) with no support: tests/rough-order-1077-node.test.js
+const TODAY_MD5 = 'de5f9d50777ff771efc03fb2194d4919'; // the dome's file (Terraces, Step 2, 1/4 in) with no support: tests/rough-order-1077-node.test.js
 // TASK 1124: re-pinned (was f776f37f97fbe9ea1b33764bafac2dcb): the STL is now sliced every 0.05 mm (#core/stl-slice.js STL_SLICE.stepMm): the sections at the Roughing's
 // depths are the same, byte for byte, but the material at a depth is the union of every section above it (stepped-cut.js levelStack), so the pockets moved by at most
 // the slicer's simplifyMm (0.05 mm, measured .evidence/1124 t-dome.mjs), always to the side that keeps more wood

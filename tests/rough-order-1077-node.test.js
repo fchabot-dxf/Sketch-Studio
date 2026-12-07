@@ -79,7 +79,7 @@ const md5 = (s) => crypto.createHash('md5').update(s).digest('hex');
 // TASK 1138 (advisor's ruling): re-pinned: an STL is sliced every 0.25 mm again (#core/stl-slice.js STL_SLICE.stepMm; its Contour reads its height map): the file before 1124 again (was, 1124: a8bd37fbe3d10cc2082ace5a519923fd)
 // TASK 1143: re-pinned (was f776f37f97fbe9ea1b33764bafac2dcb): the dome is an STL, its Roughing is cut on its height grid now (#core/relief-rough.js: pockets and loops, no
 // spot dropped); its ORDER (this file's subject) is the same rule (depthFirstPerArea, Shallow / Deepest first), checked below on its pockets and loops alike
-const TODAY_MD5 = 'd287b36f75218aae72ac1114cdc5a039'; // the dome's file (Terraces, Step 2, 1/4 in) with no order stored
+const TODAY_MD5 = 'de5f9d50777ff771efc03fb2194d4919'; // the dome's file (Terraces, Step 2, 1/4 in) with no order stored
 // TASK 1124: re-pinned (was f776f37f97fbe9ea1b33764bafac2dcb): the STL is now sliced every 0.05 mm (#core/stl-slice.js STL_SLICE.stepMm): the sections at the Roughing's
 // depths are the same, byte for byte, but the material at a depth is the union of every section above it (stepped-cut.js levelStack), so the pockets moved by at most
 // the slicer's simplifyMm (0.05 mm, measured .evidence/1124 t-dome.mjs), always to the side that keeps more wood
@@ -152,8 +152,8 @@ try {
   // Split into files (advisor ruling 2026-11-30): with Deepest first the FILES go deepest band first too (the whole job deepest first), every element in exactly one
   // file; Shallow first: top down, the files byte for byte the code before 1077's (md5 of [svg, chunk] per file, taken on 6ea10b88's split-files.js / export-payload.js)
   const SPLIT = [
-    ['levels', 'splitLevels', 2, '20 18 | 16 14 | 12 10 | 8 6 | 4 2', '2 4 | 6 8 | 10 12 | 14 16 | 18 20', '02c69f08ee13fae27bca4b1a19f31619'], // TASK 1143: re-pinned (was e3d9377a6aa3d3db69868b978c438b18): the grid Roughing, TODAY_MD5's note; TASK 1124: re-pinned (was e3d9377a6aa3d3db69868b978c438b18): the 0.05 mm levels; TASK 1138: back (0.25 mm levels, 1124's: 8c2aac11), TODAY_MD5's note
-    ['depth', 'splitDepth', 6, '20 | 18 16 14 | 12 10 8 | 6 4 2', '2 4 6 | 8 10 12 | 14 16 18 | 20', '4e615bf83c4bbe41fc76a34dd48e4c11'], // TASK 1143: re-pinned (was bc9164c36d4fce3bbe22921cd7b7d168): the grid Roughing, TODAY_MD5's note; TASK 1124: re-pinned (was bc9164c36d4fce3bbe22921cd7b7d168): the 0.05 mm levels; TASK 1138: back (0.25 mm levels, 1124's: 2fe1e346), TODAY_MD5's note
+    ['levels', 'splitLevels', 2, '20 | 16 14 | 12 10 | 8 6 | 4 2', '2 4 | 6 8 | 10 12 | 14 16 | 20', 'a63f7e1edafc432fd8edc4c6848ca552'], // TASK 1143: re-pinned (was e3d9377a6aa3d3db69868b978c438b18): the grid Roughing, TODAY_MD5's note; TASK 1124: re-pinned (was e3d9377a6aa3d3db69868b978c438b18): the 0.05 mm levels; TASK 1138: back (0.25 mm levels, 1124's: 8c2aac11), TODAY_MD5's note
+    ['depth', 'splitDepth', 6, '20 | 16 14 | 12 10 8 | 6 4 2', '2 4 6 | 8 10 12 | 14 16 | 20', 'bf6dacfb0d4e895b83c834518b362bdf'], // TASK 1143: re-pinned (was bc9164c36d4fce3bbe22921cd7b7d168): the grid Roughing, TODAY_MD5's note; TASK 1124: re-pinned (was bc9164c36d4fce3bbe22921cd7b7d168): the 0.05 mm levels; TASK 1138: back (0.25 mm levels, 1124's: 2fe1e346), TODAY_MD5's note
   ];
   const filesDepths = (f) => f.files.map((x) => runs(elems(x.svg).filter((e) => ROUGH.test(e)).map(depthOf)).join(' ')).join(' | ');
   for (const [mode, field, n, deepTxt, shallowTxt, shallowMd5] of SPLIT) {

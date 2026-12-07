@@ -56,10 +56,10 @@ const winding = (polys, x, y) => {
 // Operations list counts them); Layout Nested is not read for such a part (the owner is removing it): nested = terraces, byte for byte. Were: nestedshallow a477b36d /
 // c32b818c / b50d9374, nesteddeepest 6565292f / 4e5124c1 / beaf8757, terracesshallow 7a282994 / e8955590 / b50d9374, terracesdeepest c1570d99 / 03309c91 / beaf8757
 const EXPECT = {
-  nestedshallow: ['71a8f373bda0df78de887bf23b0d02da', '10b3553cb63dee3c3cb9a03e5b2dec26', '6fe7b3f9bcf7c7a2af7789c1a0a5bbc3'],
-  nesteddeepest: ['17424e984d721ac37e7367aa6169d0b4', 'ab62b1bfda454f669eec5c7e8cca4347', '26870bbcd210b367c4e0dd52e5091fc2'],
-  terracesshallow: ['71a8f373bda0df78de887bf23b0d02da', '10b3553cb63dee3c3cb9a03e5b2dec26', '6fe7b3f9bcf7c7a2af7789c1a0a5bbc3'],
-  terracesdeepest: ['17424e984d721ac37e7367aa6169d0b4', 'ab62b1bfda454f669eec5c7e8cca4347', '26870bbcd210b367c4e0dd52e5091fc2'],
+  nestedshallow: ['8e26ffebd74455ceda246694c9d325f5', 'dd8ef0d945873724816c40317741e7b8', '6e765af7f6208a196a5c96947e46f553'],
+  nesteddeepest: ['db5bc5a472666aef0953f7b6a6df5d4b', '05e08cf55c187c9cb4e3f87aa74c481e', '345da29d776aa327d7466b2b35ae2878'],
+  terracesshallow: ['8e26ffebd74455ceda246694c9d325f5', 'dd8ef0d945873724816c40317741e7b8', '6e765af7f6208a196a5c96947e46f553'],
+  terracesdeepest: ['db5bc5a472666aef0953f7b6a6df5d4b', '05e08cf55c187c9cb4e3f87aa74c481e', '345da29d776aa327d7466b2b35ae2878'],
 };
 V2_PLAN.clear();
 const app = await open({ host: 'shaper' });

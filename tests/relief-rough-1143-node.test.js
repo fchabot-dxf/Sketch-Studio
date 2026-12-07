@@ -90,7 +90,8 @@ const worldRect = (x0, y0, x1, y1) => regionsFromRings([ringOf([[x0, -y0], [x1, 
 const BIT = 6.35, r = BIT / 2, m = BIT / 4;
 // THE GRID'S SLACK (relief-rough.js header 4-5): a node is cut to within a cell by its loop or by the deeper pocket beside it, and a pocket's outline lies up to half
 // a cell (the free half of its grid edge) + its one-sided reduction (STL_SLICE.simplifyMm) + its Smoothing inside its nodes' reach
-const slackOf = (cell, smoothing = 0) => 1.5 * cell + STL_SLICE.simplifyMm + smoothing;
+const slackOf = (cell, smoothing = 0) => // `cell` = the engine's grid cell (RELIEF_ROUGH.cellMm or coarser: its counts.cell)
+  1.5 * cell + STL_SLICE.simplifyMm + smoothing;
 function run(name, mesh, { X, Y, D, step = 0.5, allowance = 0, offset = 0, margin = 2 * BIT, hand = null, keep = null, smoothing = 0 }) {
   const work = offsetRegions(worldRect(0, 0, X, Y), margin);
   const opts = { depths: depthsTo(step, D), r, keepBack: m + offset, allowance, smoothing, workArea: work, hand, keep, supportKey: hand || keep ? name : '' };
@@ -107,7 +108,7 @@ function run(name, mesh, { X, Y, D, step = 0.5, allowance = 0, offset = 0, margi
   }
   const cuts = cutsOf(R.items);
   const sim = simulateCuts(model, cuts, { r, keepBack: m + offset });
-  const f = measure(model, sim, { allowance, depths: opts.depths, r, rho, inCentre: inC, slack: slackOf(model.cell, smoothing) + (model.cell * Math.SQRT2) / 2 }); // COMPLETE to within the grid's slack (header 4-5) and the simulator's own (a centre on its nearest node)
+  const f = measure(model, sim, { allowance, depths: opts.depths, r, rho, inCentre: inC, slack: slackOf(R.counts.cell, smoothing) + (model.cell * Math.SQRT2) / 2 }); // COMPLETE to within the grid's slack (header 4-5) and the simulator's own (a centre on its nearest node)
   return { R, cuts, model, sim, f, opts, inC, ms, work };
 }
 // NOTHING DROPPED (header 3-5): every point is cut at least as deep as the deepest terrace node within r - the grid's slack of it (the terrace map rebuilt here by the
@@ -116,7 +117,7 @@ function nothingDropped({ R, model, sim, opts, inC }, { allowance = 0, offset = 
   const { W, H, cell: c, z } = model, N = W * H, rho = r + m + offset;
   const C = simDiscMax(z, W, H, rho + allowance, c), kd = new Float64Array(N);
   for (let p = 0; p < N; p++) { if (!inC[p]) continue; let k = 0; while (k < opts.depths.length && C[p] <= -opts.depths[k] + 1e-6) k++; kd[p] = k ? opts.depths[k - 1] : 0; }
-  const want = simDiscMax(kd, W, H, r - slackOf(c, smoothing) - (c * Math.SQRT2) / 2, c); // (and the simulator's own: it puts a centre on its nearest node)
+  const want = simDiscMax(kd, W, H, r - slackOf(R.counts.cell, smoothing) - (c * Math.SQRT2) / 2, c); // (and the simulator's own: it puts a centre on its nearest node)
   let short = 0, worst = 0;
   for (let p = 0; p < N; p++) if (sim.depth[p] < want[p] - 1e-9) { short++; worst = Math.max(worst, want[p] - sim.depth[p]); }
   return { short, worst, R };
@@ -149,9 +150,10 @@ const step = 0.5;
   eq([A.f.safe.cells, A.f.complete.cells, A.f.posts.length], [0, 0, 0], `cone 75 deg: SAFE, COMPLETE, no post (${A.R.counts.pockets} pockets, ${A.R.counts.loops} loops)`);
   const D0 = nothingDropped(A);
   eq(D0.short, 0, 'cone: nothing dropped (the loops sweep their terraces to within a cell)');
-  // its flank: the levels 1 to 13 mm (0.5: the bit's reach flattens the tip into a disc, a pocket; 13.5: where the flank meets the floor, a wider band)
-  const flank = A.R.items.filter((it) => it.depth >= 1 && it.depth <= 13);
-  ok(flank.length === 25 && flank.every((it) => it.kind === 'line' && it.line.closed), `cone: every flank level is ONE closed loop (${flank.length} levels, no pocket: the owner's rule fires)`);
+  // its flank: the levels 1 to 12.5 mm (0.5: the bit's reach flattens the tip into a disc; 13, 13.5: where the flank meets the floor, beside the floor's pocket:
+  // pieces of loops)
+  const flank = A.R.items.filter((it) => it.depth >= 1 && it.depth <= 12.5);
+  ok(flank.length === 24 && flank.every((it) => it.kind === 'line' && it.line.closed), `cone: every flank level is ONE closed loop (${flank.length} levels, no pocket: the owner's rule fires)`);
   ok(A.R.items.some((it) => it.depth === 14 && it.kind === 'pocket'), 'cone: the floor is a pocket');
 }
 {

@@ -13,8 +13,8 @@
 // THE ENGINE (reliefRoughing):
 //  1. THE GRID: the part's height map (reliefHeightGrid: the slicer's own grid) placed in the board (place.drop below its top; above 0 raised, cut flat at the
 //     surface), every node T = its height from the board's top (<= 0; -Infinity = no part), on a grid that covers the WORK AREA (roughingWorkArea: the boundary
-//     grown by its rule) and the bit's reach round it; MAX-POOLED f x f (the highest of each block: never lower than the part) so it holds at most
-//     RELIEF_ROUGH.maxNodes nodes (roughHeights). The hand-cut SUPPORTS stand to the board's top inside their regions (T = 0); the Shaper-cut ones too for every
+//     grown by its rule) and the bit's reach round it; MAX-POOLED f x f (the highest of each block: never lower than the part) so its cell is never finer than
+//     RELIEF_ROUGH.cellMm and it holds at most RELIEF_ROUGH.maxNodes nodes (roughHeights, poolOf). The hand-cut SUPPORTS stand to the board's top inside their regions (T = 0); the Shaper-cut ones too for every
 //     pass but their own (step 8).
 //  2. TWO SURFACES of the part grown by FLAT DISCS (discMax: the exact flat-disc max, row by row; equal to relief-contour.js dilateBrute's stamp):
 //     Cp = T dilated by a + g (the POCKET's surface: a level's pocket may reach a point where Cp <= -d; g = Smoothing's one-sided share, LEVEL_SMOOTH.contourGrowShare
@@ -64,17 +64,20 @@
 //     back), written as above (loops on its own C0, pockets on Cp0) after every other pass, marked `support`.
 //
 // reliefRoughing(mesh, place, opts) -> { steps, items, areas, supportAreas, left, counts, ms }: see its own comment.
-import { reliefHeightGrid, gridFrame, kernelRows, distanceTransform, toFreeHalf, reduceOneSided, worldLine } from './relief-contour.js';
+import { reliefHeightGrid, meshContentKey, gridFrame, kernelRows, distanceTransform, toFreeHalf, reduceOneSided, worldLine } from './relief-contour.js';
 import { LEVEL_SMOOTH } from './level-smooth.js';
 import { gridContoursAt, contoursInCells } from './height-map.js';
 import { STL_SLICE } from './stl-slice.js';
 import { offsetRegions } from './plot/clip.js';
 
 /** TASK 1124 / 1143: the relief Roughing's numbers. `stepMm`: the step a relief's Roughing STARTS with (task 1124: no deeper than this, a depth every finishing bit
- *  takes in one pass; stepped-cut.js reliefRoughStep). The grid engine (header): `maxNodes` = the most nodes its grid holds (the mesh's grid max-pooled to fit),
+ *  takes in one pass; stepped-cut.js reliefRoughStep). The grid engine (header): `cellMm` = its finest cell (the mesh's 0.1 mm grid max-pooled to at least this: a
+ *  Roughing leaves wood for the Contour, its walls a keep-back strip; a finer grid only costs time, 4 x the nodes per halving: TASK 1143's merge gate, a 76 mm coin's
+ *  grid at 0.1 mm was 1.2 M nodes. Its own number, not the 3D Review's CARVE_GRID.cellMm (equal today): that one is how finely the Review DRAWS, this how finely the
+ *  Roughing is MADE), `maxNodes` = the most nodes its grid holds (the mesh's grid max-pooled to fit),
  *  (a 183 x 195 mm part on the slicer's 0.1 mm grid: 0.2 mm), `nearCoarse` = how much coarser the grid that measures a pocket's distance to its nodes is (that distance only bounds the pocket on its deeper
  *  side, which the deeper levels cut again), `batch` = levels contoured at a time (their loops are dropped once read). */
-export const RELIEF_ROUGH = Object.freeze({ stepMm: 0.5, maxNodes: 1500000, nearCoarse: 2, batch: 16 });
+export const RELIEF_ROUGH = Object.freeze({ stepMm: 0.5, cellMm: 0.2, maxNodes: 1500000, nearCoarse: 2, batch: 16 });
 
 const NEG = -Infinity;
 const OUT = 1e9; // outside the work area: higher than any level (finite: the contours interpolate it)
@@ -82,6 +85,9 @@ const SAME = 1e-6; // a surface within this of a level's depth reaches it (relie
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
 // ── 1. the grid ──
+// THE ONE PLACE the grid's cell is decided: the mesh's cell `c` pooled by a whole number, never finer than RELIEF_ROUGH.cellMm and coarse enough for `nf` fine nodes
+// to fit in `maxNodes`
+const poolOf = (c, nf, maxNodes) => Math.max(1, Math.ceil(RELIEF_ROUGH.cellMm / c - 1e-9), Math.ceil(Math.sqrt(nf / maxNodes) - 1e-9));
 /**
  * roughHeights(mesh, place, { box, hand, keep, lift, maxNodes }) -> { W, H, cell, pool, T (hand + keep raised), T0 (hand only; T when no keep), X0, Y0 (the payload
  * frame's position of node (0, 0)), frame (gridFrame(place.at)), half (the pooling's half diagonal, mm) }: the part's height map placed `place.drop` below the board's
@@ -94,7 +100,7 @@ export function roughHeights(mesh, place, { box, hand = null, keep = null, lift 
   const fi0 = Math.min(0, Math.floor(box[0] / c + 0.5)), fj0 = Math.min(0, Math.floor(box[1] / c + 0.5));
   const fi1 = Math.max(g.W - 1, Math.ceil(box[2] / c + 0.5)), fj1 = Math.max(g.H - 1, Math.ceil(box[3] / c + 0.5));
   const nf = (fi1 - fi0 + 1) * (fj1 - fj0 + 1);
-  const pool = Math.max(1, Math.ceil(Math.sqrt(nf / maxNodes) - 1e-9));
+  const pool = poolOf(c, nf, maxNodes);
   const W = Math.ceil((fi1 - fi0 + 1) / pool), H = Math.ceil((fj1 - fj0 + 1) / pool), cell = c * pool;
   const X0 = (fi0 + (pool - 1) / 2 - 0.5) * c, Y0 = (fj0 + (pool - 1) / 2 - 0.5) * c;
   const T = new Float64Array(W * H).fill(NEG), drop = Number(place && place.drop) || 0, lf = Number(lift) || 0;
@@ -342,8 +348,10 @@ export function regionsOfLoops(loops) {
 }
 
 // ── the engine ──
-const RESULTS = new WeakMap(); // mesh -> Map(key -> result) (the last RELIEF_ROUGH_KEEP)
-const RELIEF_ROUGH_KEEP = 4;
+// THE MEMO by the mesh's CONTENT (as stepped-cut.js keeps a levels stack by its content): the same triangles opened again (a design reopened, a part read back) find
+// their Roughing; its key = relief-contour.js meshContentKey + every input. The last RELIEF_ROUGH_KEEP results.
+const RESULTS = new Map(); // content key + inputs -> result
+const RELIEF_ROUGH_KEEP = 16;
 /**
  * reliefRoughing(mesh, place, { depths, r, keepBack, allowance, lift, workArea, hand, keep, supportKey }) — THE relief Roughing on the height grid (header):
  *   mesh      { tris, rotation, unit, scale } (the STL source's slicing settings: relief-contour.js reliefHeightGrid)
@@ -355,13 +363,12 @@ const RELIEF_ROUGH_KEEP = 4;
  *   supportKey names the supports (the memo's key)
  * -> { steps: [{ depth, pockets, loops }], items: [{ kind: 'pocket', level, depth, region ({ outer, holes }: world Clipper rings, closed), box, support? } |
  *      { kind: 'line', level, depth, line ({ polygon: world [{x,y}], closed }), box, support? }] (unordered), areas (world boxes of the first level's reach: the
- *      cutting order's areas), supportAreas, left: { posts, postMm2, maxMm }, counts, ms }. Memoised per mesh and inputs.
+ *      cutting order's areas), supportAreas, left: { posts, postMm2, maxMm }, counts, ms }. Memoised by the mesh's content and the inputs (THE MEMO above).
  */
 export function reliefRoughing(mesh, place, { depths, r, keepBack = 0, allowance = 0, lift = 0, smoothing = 0, workArea, hand = null, keep = null, supportKey = '' }) {
   const t0 = now();
-  const key = JSON.stringify([depths, r, keepBack, allowance, lift, smoothing, (place && place.drop) || 0, (place && place.at) || null, workKey(workArea), supportKey]);
-  let byKey = RESULTS.get(mesh);
-  if (!byKey) { byKey = new Map(); RESULTS.set(mesh, byKey); }
+  const key = JSON.stringify([meshContentKey(mesh), depths, r, keepBack, allowance, lift, smoothing, (place && place.drop) || 0, (place && place.at) || null, workKey(workArea), supportKey]);
+  const byKey = RESULTS;
   if (byKey.has(key)) { const v = byKey.get(key); byKey.delete(key); byKey.set(key, v); return v; }
   const ms = {};
   let tl = t0;
@@ -369,7 +376,7 @@ export function reliefRoughing(mesh, place, { depths, r, keepBack = 0, allowance
   const a = Math.max(0, Number(allowance) || 0), rr = Math.max(0, Number(r) || 0), rho = rr + (Number(keepBack) || 0);
   const g = reliefHeightGrid(mesh), frame = gridFrame(place && place.at);
   // the grid: the work area's box in the payload frame and the bit's whole reach round it (a guess of the pooled cell for that reach: one more mm)
-  const cellGuess = g.cell * Math.max(1, Math.ceil(Math.sqrt((g.W * g.H) / RELIEF_ROUGH.maxNodes)));
+  const cellGuess = g.cell * poolOf(g.cell, g.W * g.H, RELIEF_ROUGH.maxNodes);
   const reach = rho + 3 * cellGuess + a + 1;
   const box = [Infinity, Infinity, -Infinity, -Infinity];
   for (const reg of workArea || []) for (const [X, Y] of reg.outer) { const [x, y] = frame.toPayload(X, Y); box[0] = Math.min(box[0], x); box[1] = Math.min(box[1], y); box[2] = Math.max(box[2], x); box[3] = Math.max(box[3], y); }

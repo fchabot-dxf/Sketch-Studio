@@ -10,6 +10,7 @@
 // TASK 1112 adapted: the diameter edits are on the user's OWN bit "1/4 in slow" (a default bit's diameter is fixed now); a default bit's step depth is still saved.
 import assert from 'node:assert/strict';
 import { open } from './helpers/node-app.js';
+import { elOf, listRow } from './bit-menu-1148.js'; // TASK 1148
 import * as M from './helpers/stl-mesh.js';
 import SettingsManager, { createSettingsManager } from '#core/settings-manager.js';
 import { parse as parseUnit } from '#core/units.js';
@@ -72,17 +73,17 @@ const memStorage = () => { const m = new Map(); return { getItem: (k) => (m.has(
 // ── 2. the page ──
 const app = await open({ host: 'shaper' });
 try {
-  const doc = app.document, q = (s) => doc.querySelector(s);
-  const pressEl = (s) => { const e = q(s); assert.ok(e, s + ' not found'); app.press(e); };
+  const doc = app.document, q = (s) => doc.querySelector(s), qa = (s) => [...doc.querySelectorAll(s)];
+  const pressEl = (s) => { const e = elOf({ q, qa, press: app.press }, s); assert.ok(e, s + ' not found'); app.press(e); }; // TASK 1148: a bit's row: its type's tab first
   const BITS = [...DEFAULT_BITS.map((b) => ({ ...b })),
     { id: 'slow', name: '1/4 in slow', type: 'endmill', unit: 'in', diameter: IN('1/4'), stepDepth: IN('1/16') },
     { id: 'tbn', name: '1 mm tapered ball nose', type: 'taperball', unit: 'mm', tipDiameter: 1, taperAngle: 3.6, shankDiameter: 6.35 }];
   saveBits(BITS);
   const win = createToolTableWindow({ doc, changedCopies: (id) => app.prepare.changedCopies(id), updateCopies: (id) => app.prepare.updateCopies(id) });
-  const W = (s) => win.dialog.querySelector(s);
+  const W = (s) => win.dialog.querySelector(s), WP = { q: W, qa: (s) => [...win.dialog.querySelectorAll(s)], press: app.press };
   const editBit = (id, change) => {
     if (!win.isOpen()) win.open();
-    app.press(W(`.tt-row[data-bit="${id}"] .tt-edit`));
+    app.press(listRow(WP, id).querySelector('.tt-edit')); // TASK 1148: through its type's tab
     change();
     W('.tt-save').form.dispatchEvent(new app.window.Event('submit', { cancelable: true, bubbles: true }));
   };
@@ -157,10 +158,10 @@ try {
   ok(W('.tt-copies').hidden && loadBits().find((b) => b.id === 'em-1-8in').stepDepth === IN('1/32'), 'a default bit\'s step depth: saved');
   win.close();
   // the window's field: placeholder = the diameter rule, the tapered bit's = its tip; emptied = none
-  win.open(); app.press(W('.tt-row[data-bit="em-1-4in"] .tt-edit'));
+  win.open(); app.press(listRow(WP, 'em-1-4in').querySelector('.tt-edit'));
   eq([W('label[for="tt-stepdepth"]').textContent, W('#tt-stepdepth').value, W('#tt-stepdepth').placeholder], ['Step depth', '', '= diameter (1/4)'], 'an end mill without one: empty, its placeholder says the diameter');
   app.press(W('.tt-cancel'));
-  app.press(W('.tt-row[data-bit="tbn"] .tt-edit'));
+  app.press(listRow(WP, 'tbn').querySelector('.tt-edit'));
   eq([W('#tt-stepdepth').value, W('#tt-stepdepth').placeholder], ['', '= tip diameter (1)'], 'a tapered bit: its placeholder says the tip diameter');
   app.press(W('.tt-cancel'));
   editBit('slow', setField('stepdepth', ''));

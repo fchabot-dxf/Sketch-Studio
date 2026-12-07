@@ -11,6 +11,7 @@
 //     the tapered profile (the one profile function), the paths and the file use the tip.
 import assert from 'node:assert/strict';
 import { open } from './helpers/node-app.js';
+import { elOf, menuRows } from './bit-menu-1148.js'; // TASK 1148
 import * as M from './helpers/stl-mesh.js';
 import { worldToScreen } from '#ui/coords.js';
 import SettingsManager, { createSettingsManager } from '#core/settings-manager.js';
@@ -156,7 +157,7 @@ try {
   app.modes.showMode('prepare');
   const pc = doc.getElementById('prepare-canvas');
   const p = worldToScreen(pc, { x: 0, y: 15 }); app.click(Math.round(p.x), Math.round(p.y), { target: pc });
-  const pressEl = (s) => { const e = q(s); assert.ok(e, s + ' not found'); app.press(e); };
+  const pressEl = (s) => { const e = elOf({ q, qa, press: app.press }, s); assert.ok(e, s + ' not found'); app.press(e); }; // TASK 1148: a bit's row: its type's tab first
   const typed = (cls, v) => { const i = q(cls); i.value = v; i.dispatchEvent(new app.window.Event('change')); };
   const rowState = (name) => { const r = q(`.cut-row[data-row="${name}"], .cut-row[data-param="${name}"]`); return r.style.display === 'none' ? 'none' : 'off' in r.dataset ? 'greyed' : 'live'; };
   const exportOf = () => shaperSvgOf(st, planEntries());
@@ -167,8 +168,8 @@ try {
   pressEl('.cut-bit-trigger'); pressEl('.cut-bit-opt[data-bit="em-1-8in"]'); // TASK 1111: the 1/8 in end mill of My bits (no Custom 1/8 in end mill any more)
   const before = exportOf();
   pressEl('.cut-bit-trigger');
-  eq(qa('.cut-bit-opt').map((o) => o.querySelector('.cut-opt-name').textContent), [...DEFAULT_BITS.map((b) => b.name), '1/8 upcut', 'TBN 1mm'], 'the Bit menu: every bit of the table');
-  eq(q('.cut-bit-opt[data-bit="bit-up"] .cut-bit-size').textContent, 'end mill · 1/8 in (3.175 mm)', 'each with its size in its own unit (TASK 1081: its type first, as "1/8 upcut" does not say it)');
+  eq(menuRows({ qa, press: app.press }, (o) => o.querySelector('.cut-opt-name').textContent), [...DEFAULT_BITS.map((b) => b.name), '1/8 upcut', 'TBN 1mm'], 'the Bit menu: every bit of the table (TASK 1148: tab by tab: end mill, then tapered ball nose)');
+  eq(elOf({ q, qa, press: app.press }, '.cut-bit-opt[data-bit="bit-up"]').querySelector('.cut-bit-size').textContent, '1/8 in', 'each with its size in its own unit (TASK 1148: the one short line; the tab says the type, so no type word)');
   ok(!q('.cut-bit-custom') && q('.cut-bit-edit'), 'then Edit my bits... (TASK 1111: no Custom)');
   pressEl('.cut-bit-opt[data-bit="bit-up"]');
   const opRec = () => storeOps().find((o) => o.type === 'pocket').settings;

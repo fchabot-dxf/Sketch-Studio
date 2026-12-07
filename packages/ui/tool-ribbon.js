@@ -145,7 +145,7 @@ button.sk-ribbon-group-label:focus-visible { outline: 2px solid var(--sk-selecti
 /* the active tool lives only in this section's dropdown: the section's name is lit */
 button.sk-ribbon-group-label.active { background: var(--sk-selection, #3B82F6); color: #fff; }
 .sk-ribbon-btn { position: relative; display: flex; flex-direction: column; align-items: center;
-  justify-content: center; width: 48px; height: 56px; border-radius: 6px; border: 1px solid transparent;
+  justify-content: center; width: var(--sk-ribbon-unit, 48px); height: 56px; border-radius: 6px; border: 1px solid transparent;
   background: transparent; color: var(--sk-ribbon-fg, inherit); cursor: pointer; transition: all 0.15s;
   user-select: none; -webkit-tap-highlight-color: transparent; }
 .sk-ribbon-btn[hidden] { display: none; } /* TASK 647: a tool that is not in the bar, or does not fit (it is in its section's dropdown) */
@@ -195,7 +195,7 @@ button.sk-ribbon-group-label.active { background: var(--sk-selection, #3B82F6); 
   text-decoration: underline; cursor: pointer; }
 /* TASK 562: a finger. Buttons >= 44 px (here 62 x 60), labels >= 12 px, menu rows 44 px. Desktop (a mouse) is untouched. */
 @media (pointer: coarse) {
-  .sk-ribbon-btn { width: 62px; height: 60px; }
+  .sk-ribbon-btn { width: var(--sk-ribbon-unit, 62px); height: 60px; }
   .sk-ribbon-lbl, .sk-ribbon-group-label { font-size: 12px; font-weight: 700; }
   .sk-ribbon-menu-item { min-height: 44px; font-size: 14px; }
   .sk-ribbon-sect-check, .sk-ribbon-grip { width: 44px; min-height: 44px; }
@@ -301,6 +301,18 @@ function createPopover(menu, edge, onClose = null) {
 }
 
 const px = (v) => parseFloat(v) || 0;
+// TASK 1148 (owner 2026-12-06, an iPad: a section's two neighbouring labels, ROUGHING and CONTOUR, ran together): the declared button width (48 px; 62 px for a finger) is
+// the width of one tool slot, and a label wider than it spills over its button's edges into its neighbour's. In a section of two tools or more a tool whose OWN label is wider
+// than the slot is as wide as that label needs (its width in the font it is drawn in, and LABEL_PAD each side): a label never leaves its button, so two neighbours' labels
+// cannot touch, whatever the device's font. Every other tool keeps the declared slot; a section of one tool has no neighbour. fit() sets it (--sk-ribbon-unit on the button)
+// and sums the tools' own widths.
+const LABEL_PAD = 1;
+let labelCtx = null;
+const labelWidth = (text, cs) => { // the label's text in its own font (canvas measureText: no layout needed, so a tool that is not in the bar counts too)
+  labelCtx = labelCtx || document.createElement('canvas').getContext('2d');
+  labelCtx.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+  return labelCtx.measureText(cs.textTransform === 'uppercase' ? text.toUpperCase() : text).width;
+};
 
 /**
  * createToolRibbon({ state, appId, extraGroups, on, onToolClick }) → { el, render(container), refresh, destroy }
@@ -500,12 +512,25 @@ export function createToolRibbon({ state, appId = 'default', extraGroups = [], o
   function fit() {
     const cs = getComputedStyle(el);
     const rail = cs.flexDirection === 'column';
+    for (const sec of sections) for (const it of sec.items) it.btn.style.removeProperty('--sk-ribbon-unit'); // the declared width first (TASK 1148)
     const avail = rail ? el.clientHeight - px(cs.paddingTop) - px(cs.paddingBottom) : el.clientWidth - px(cs.paddingLeft) - px(cs.paddingRight);
     const unitRect = sections[0].items[0].btn.getBoundingClientRect();
     const unit = rail ? unitRect.height : unitRect.width;
     if (!(avail > 0) || !(unit > 0)) return; // not laid out (a hidden view): the ResizeObserver calls again once it is
     const sectionGap = px(rail ? cs.rowGap : cs.columnGap);
+    const lblCs = getComputedStyle(sections[0].items[0].btn.querySelector('.sk-ribbon-lbl'));
+    const labelled = !rail && lblCs.position !== 'absolute'; // a phone held upright / the rail: icons only, the label is visually hidden
     const geo = sections.map((sec) => {
+      const own = new Map(); // TASK 1148: a tool's own width (the declared slot unless its label is wider)
+      for (const it of sec.items) {
+        let w = unit;
+        if (labelled && sec.items.length > 1) {
+          const need = Math.ceil(labelWidth(it.btn.querySelector('.sk-ribbon-lbl').textContent, lblCs) + 2 * LABEL_PAD);
+          if (need > unit) { w = need; it.btn.style.setProperty('--sk-ribbon-unit', `${need}px`); }
+        }
+        own.set(it.id, w);
+      }
+      const widths = sec.layout.order.filter((id) => !sec.layout.off.has(id)).map((id) => own.get(id)); // the tools in the bar, in the user's order
       const gs = getComputedStyle(sec.el), rs = getComputedStyle(sec.row);
       const chrome = rail ? px(gs.paddingTop) + px(gs.paddingBottom) + px(gs.borderTopWidth) + px(gs.borderBottomWidth)
         : px(gs.paddingLeft) + px(gs.paddingRight) + px(gs.borderLeftWidth) + px(gs.borderRightWidth);
@@ -513,9 +538,9 @@ export function createToolRibbon({ state, appId = 'default', extraGroups = [], o
       const name = rail ? px(ns.minHeight) + px(ns.marginTop) + px(ns.marginBottom) : nr.width + px(ns.marginLeft) + px(ns.marginRight);
       const n = sec.layout.order.filter((id) => !sec.layout.off.has(id)).length;
       const cols = rail ? getComputedStyle(sec.row).gridTemplateColumns.split(' ').length : 1; // TASK 676: the rail's tools are in columns ('none' = 1)
-      return { chrome, gap: px(rail ? rs.rowGap : rs.columnGap), name, n, fixed: sec.fixed, cols };
+      return { chrome, gap: px(rail ? rs.rowGap : rs.columnGap), name, n, fixed: sec.fixed, cols, unit, widths };
     });
-    const size = (g, k) => { const rows = Math.ceil(k / g.cols); return g.chrome + Math.max(k > 0 ? rows * unit + (rows - 1) * g.gap : 0, g.name); };
+    const size = (g, k) => { const rows = Math.ceil(k / g.cols); return g.chrome + Math.max(k > 0 ? (g.cols > 1 ? rows * g.unit + (rows - 1) * g.gap : g.widths.slice(0, k).reduce((t, w) => t + w, 0) + (k - 1) * g.gap) : 0, g.name); };
     const room = avail - 1; // 1 px for sub-pixel rounding
     const grow = (ks, cap) => {
       let used = ks.reduce((t, k, i) => t + size(geo[i], k), 0) + sectionGap * (geo.length - 1);

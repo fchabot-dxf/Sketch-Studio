@@ -18,6 +18,7 @@ import { resetBufferLive } from './helpers/reset-buffer.js';
 import * as M from './helpers/stl-mesh.js';
 import { openOpLive, okLive } from './helpers/prepare-open-live.js';
 import { addOnReliefLive } from './helpers/relief-op-1078-live.js';
+import { bitTabLive, listTabLive } from './bit-menu-1148.js'; // TASK 1148
 
 const EVIDENCE_DIR = path.resolve('.evidence/1104');
 fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
@@ -99,6 +100,7 @@ export async function bitStepPhase(phone) {
     await cardTab('tool');
     await clickEl('#prepare-panel .cut-bit-trigger');
     await waitFor(`!document.querySelector('.cut-bit-pop').hidden`, 'the Bit menu');
+    await bitTabLive({ evalJs, clickEl }, id); // TASK 1148: the bit's type tab
     await clickEl(`.cut-bit-opt[data-bit="${id}"]`);
     await waitFor(`document.querySelector('.cut-bit-cur').textContent === ${JSON.stringify(name)}`, `the card names ${name}`);
   };
@@ -123,6 +125,7 @@ export async function bitStepPhase(phone) {
     await waitFor(`!document.getElementById('tool-table-modal').open`, 'My bits closes');
   };
   const editBit = async (id) => {
+    await listTabLive({ evalJs, clickEl }, id); // TASK 1148: the list's tab of the bit's type
     await clickEl(`#tool-table-modal .tt-row[data-bit="${id}"] .tt-edit`);
     await waitFor(`!document.querySelector('#tool-table-modal .tt-form').hidden`, 'the bit\'s form');
   };

@@ -11,7 +11,7 @@
 //     the tapered profile (the one profile function), the paths and the file use the tip.
 import assert from 'node:assert/strict';
 import { open } from './helpers/node-app.js';
-import { elOf, menuRows } from './helpers/bit-menu.js'; // TASK 1148
+import { elOf, menuRows } from './bit-menu-1148.js'; // TASK 1148
 import * as M from './helpers/stl-mesh.js';
 import { worldToScreen } from '#ui/coords.js';
 import SettingsManager, { createSettingsManager } from '#core/settings-manager.js';

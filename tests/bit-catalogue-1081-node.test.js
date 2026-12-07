@@ -24,7 +24,7 @@ import { storeOps } from '../apps/shaper/src/operations-store.js';
 import { describeOperations, toolOf } from '../apps/shaper/src/operations.js';
 import { createToolTableWindow } from '../apps/shaper/src/tool-table-window.js';
 import { cardTypeOf } from './helpers/card-type.js'; // TASK 1105: the card's title names the type (no cut type row)
-import { elOf, menuRows } from './helpers/bit-menu.js'; // TASK 1148
+import { elOf, menuRows } from './bit-menu-1148.js'; // TASK 1148
 
 const { DEFAULT_BITS, validateBit, normalizeBit, loadBits, saveBits, suggestBitName, bitLengthText, typeFields, TOOL_TABLE_KEY } = TT;
 let checks = 0;

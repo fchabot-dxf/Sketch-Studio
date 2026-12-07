@@ -6,7 +6,7 @@
 //  5. an operation with a bowl bit: the record's copy (cornerRadius), the 3D item's shape, save / load, the export = the same end mill's export; a copy whose bit left My bits.
 import assert from 'node:assert/strict';
 import { open } from './helpers/node-app.js';
-import { elOf, menuRows } from './helpers/bit-menu.js'; // TASK 1148
+import { elOf, menuRows } from './bit-menu-1148.js'; // TASK 1148
 import { worldToScreen } from '#ui/coords.js';
 import SettingsManager, { createSettingsManager } from '#core/settings-manager.js';
 import { parse as parseUnit } from '#core/units.js';

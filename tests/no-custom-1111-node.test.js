@@ -12,7 +12,7 @@
 //  5. an operation whose bit was later DELETED from My bits keeps its copy and still cuts.
 import assert from 'node:assert/strict';
 import { open } from './helpers/node-app.js';
-import { elOf, menuRows } from './helpers/bit-menu.js'; // TASK 1148
+import { elOf, menuRows } from './bit-menu-1148.js'; // TASK 1148
 import * as M from './helpers/stl-mesh.js';
 import SettingsManager from '#core/settings-manager.js';
 import { parse as parseUnit } from '#core/units.js';

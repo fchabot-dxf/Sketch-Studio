@@ -14,7 +14,7 @@ import { BIT_CATALOGUE, DEFAULT_BITS, bitSummary, normalizeBit, saveBits, TOOL_T
 import { CUTTER_SHAPES } from '../apps/shaper/src/shaper.js';
 import { createToolTableWindow } from '../apps/shaper/src/tool-table-window.js';
 import { worldToScreen } from '#ui/coords.js';
-import { elOf, menuRows } from './helpers/bit-menu.js';
+import { elOf, menuRows } from './bit-menu-1148.js';
 
 let checks = 0;
 const eq = (a, b, m) => { assert.deepEqual(a, b, m); checks++; };

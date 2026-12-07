@@ -15,7 +15,7 @@
 //     last kept for the session); a bowl bit's two sizes are "Diameter" and "Radius".
 import assert from 'node:assert/strict';
 import { open } from './helpers/node-app.js';
-import { listRow } from './helpers/bit-menu.js';
+import { listRow } from './bit-menu-1148.js';
 import SettingsManager, { createSettingsManager } from '#core/settings-manager.js';
 import { parse as parseUnit } from '#core/units.js';
 import * as TT from '../apps/shaper/src/tool-table.js';

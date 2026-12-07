@@ -10,7 +10,7 @@
 // TASK 1112 adapted: the diameter edits are on the user's OWN bit "1/4 in slow" (a default bit's diameter is fixed now); a default bit's step depth is still saved.
 import assert from 'node:assert/strict';
 import { open } from './helpers/node-app.js';
-import { elOf, listRow } from './helpers/bit-menu.js'; // TASK 1148
+import { elOf, listRow } from './bit-menu-1148.js'; // TASK 1148
 import * as M from './helpers/stl-mesh.js';
 import SettingsManager, { createSettingsManager } from '#core/settings-manager.js';
 import { parse as parseUnit } from '#core/units.js';

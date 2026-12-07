@@ -1,4 +1,4 @@
-// tests/helpers/bit-menu.js — TASK 1148: the card's Tool menu has one TAB per bit type the user has (apps/shaper/src/bit-type-tabs.js): a test that reads or presses a
+// tests/bit-menu-1148.js (outside tests/helpers: a helper there makes every live test a merge-gate pick) — TASK 1148: the card's Tool menu has one TAB per bit type the user has (apps/shaper/src/bit-type-tabs.js): a test that reads or presses a
 // row of a bit that is not on the open tab presses that bit's tab first. `page`: { q, qa, press } of the test's page.
 /** The Tool menu's row of bit `id` (its type's tab pressed when the open tab does not hold it), or null. */
 export function bitOpt({ q, qa, press }, id) {

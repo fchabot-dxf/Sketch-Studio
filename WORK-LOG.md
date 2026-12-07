@@ -20422,3 +20422,26 @@ board's height). The plan (scratchpad plan_1143.txt) built in #core, with the ow
   time (3.5 to 11 x faster on 5 of the 6 runs, the 76 mm coin 1.5 x slower), its note ("P pockets and L loops"; the spots the bit cannot get into; no "raised areas
   left standing" line); Layout Nested and Min terrace width are not read for such a part (owner: being removed); its Smoothing smooths its pockets (one-sided), its
   loops are polylines. A Roughing without the part's mesh (Fusion levels), a sloped region, a drawn shape: unchanged (the corpus' other 833 cases byte for byte).
+## TURN 1143 (sent back: the merge gate's reds)
+- **split-files-888-keep-1 TIMEOUT (90 s in the gate; alone 43.0 s vs main 21.7 s)**: the cause, measured: a small part's grid was the mesh's own 0.1 mm grid (a 76 mm coin
+  1.2 M nodes; every Roughing of the test's small domes ~1 M nodes), and the engine's memo was keyed by the mesh OBJECT, so every design the test reopens recomputed it
+  (46 engine runs for 17 distinct inputs). Fixed in the ONE place the cell is decided (relief-rough.js poolOf): the grid's cell is never finer than RELIEF_ROUGH.cellMm
+  0.2 mm (its own number: equal to the Review's CARVE_GRID.cellMm today, but that one is how finely the Review DRAWS, this how finely the Roughing is MADE); and the
+  Roughing and the mesh's height map are memoised by the mesh's CONTENT (relief-contour.js NEW meshContentKey: the triangles' FNV-1a hash + slicing settings), as
+  stepped-cut.js keeps a levels stack by its content. Alone, in one main-lane take (.evidence/1143/takeA.out): keep-1 branch 26 s / main 22 s; keep-2 branch 20 s /
+  main 17 s (were 43 / 21.7). What is still slower, measured (profile): a v2 design being READ ranks its operations by deriving them at once without the part's mesh
+  (cut-plan.js's v2 entries: the polygon Roughing, 3.4 s in keep-1, as on main), then its paths are generated with the mesh (the grid Roughing, 3.9 s): on main both
+  were the polygon engine and shared its memo. Not changed here (the v2 reading path; a follow-up if wanted: hand the mesh there too).
+- **The six runs again** (new engine, same take): Green Man 1913 ms, 3/8 in 1258, 1/16 in 1311, coin 389 ms (old 670: no longer slower), plate 1364, claude_40 3612;
+  SAFE 0 on all six; COMPLETE within the slack 0 on five (claude_40 2684 cells by 1 mm, as before).
+- **Re-pins at the 0.2 mm cell**: boundary-810 (18), rough-order-1077 (TODAY_MD5, 2 split md5s, 4 split level strings: the dome's 18 mm level is now cut with the 20 mm
+  floor, its band beside the floor's pocket), supports-1122 (TODAY_MD5), nested-2d-1097 (4 cases), opfirst-relief-live (dContent, download), stl-open-790-live (the drafted
+  pocket: loops at 1-5 mm, its 7 mm corners pockets, 8 Review levels; the dome: 27-29 mm may be cut once at 30), relief-rough-1143-node (the test's slack read off the
+  engine's own cell; the cone's flank 1-12.5 mm). The corpus: no re-pin (its 76 relief Roughing cases are checked by name).
+- **smoothing-809-live, op-list-743-live**: each alone in the main lane: rc=0 (28 s, 43 s): the gate's load, not this branch.
+- **gate:quick (full, after the cell floor)**: 3 reds, each mine, each fixed: stock-placement-898-node and top-margin-1089-node ("the same paths" for a part sunk 10 /
+  10.5 mm deeper: float noise in the outline, 8.499999999999998 for 8.5): the grid now reads heights from the PART's top (T = min(drop, h - zTop)) and compares each
+  level less the drop, so a sunk part makes the very same numbers (roughHeights; the one place the drop enters); rough-contour-hunt-1076-node (b "no missed band",
+  2.08 mm2 one level up at the dome's steep foot): its ideal kept 0.25 mm off the part (the polygon engine's); the grid Roughing's declared slack at 0.2 mm cells is
+  1.5 cells + 0.05 + the 0.1 mm Smoothing = 0.45 mm (tests/helpers/rough-contour-hunt-node.js IDEAL_XY_TOL_MM reads it off RELIEF_ROUGH.cellMm).
+- **gate:quick in full** (waited for the lane): `GATE tier=quick jobs=quick=22 files=758 pass=758 fail=0 elapsed=1758s` (.evidence/1143/gate-quick2.out).

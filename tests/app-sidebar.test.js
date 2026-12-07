@@ -1,6 +1,6 @@
 // tests/app-sidebar.test.js — TASK 473: the shared app sidebar in every host. Each host mounts it with ITS OWN actions; Esc / outside click close it;
-// focus stays trapped while open; the old app-switcher dropdown is gone. TASK 696 (each app is its own website): the drawer has NO GO TO section and
-// no entry or link to another app.
+// focus stays trapped while open; the old app-switcher dropdown is gone. TASK 696 removed the GO TO section; TASK 1127 (owner) brought back ONE app row at the top of the drawer
+// (links to the other apps' own sites; tests/app-switch-1127-live.test.js and -node.test.js).
 import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -71,10 +71,12 @@ await (async () => {
       assert.strictEqual(await evalJs(`document.querySelector('.sk-sidebar').classList.contains('open')`), true, `${host.id}: the button opens the drawer`);
       const acts = await evalJs(`[...document.querySelectorAll('.sk-sidebar [data-section="actions"] [data-action]')].map((b) => b.dataset.action)`);
       assert.deepStrictEqual(acts, host.actions, `${host.id}: its own actions, no other host's`);
-      // TASK 696: no GO TO section, no app entry, no link to another app's page anywhere in the drawer or the header
-      assert.deepStrictEqual(await evalJs(`[document.querySelectorAll('.sk-sidebar [data-section="goto"], .sk-sidebar-goto').length, document.querySelectorAll('.sk-sidebar [data-app]').length]`), [0, 0], `${host.id}: no GO TO section, no app entry`);
-      const otherAppLinks = await evalJs(`[...document.querySelectorAll('a[href]')].map((a) => a.getAttribute('href')).filter((h) => !/^https?:/.test(h) && ['sketchstudio', 'shaper', 'penplotter', 'trace'].some((a) => h.split('/').includes(a)))`);
-      assert.deepStrictEqual(otherAppLinks, [], `${host.id}: no link to another app`);
+      // TASK 1127 reverses TASK 696 ("the drawer links to no other app"): the owner took the app switcher back. There is still no GO TO section; the drawer's FIRST section is the app row:
+      // the four registry apps, the current one marked (aria-current, not a link), the others links to their own site (here, the test server: /apps/<id>/).
+      assert.strictEqual(await evalJs(`document.querySelectorAll('.sk-sidebar [data-section="goto"], .sk-sidebar-goto').length`), 0, `${host.id}: no GO TO section`);
+      const appRow = await evalJs(`[...document.querySelectorAll('.sk-sidebar [data-section="apps"] > [data-app]')].map((c) => [c.dataset.app, c.tagName, c.getAttribute('aria-current'), c.getAttribute('href')])`);
+      assert.deepStrictEqual(appRow, APPS.map((a) => (a.id === host.id ? [a.id, 'SPAN', 'page', null] : [a.id, 'A', null, `/apps/${a.id}/`])), `${host.id}: the app row: the current app marked and not a link, the others link to their own app`);
+      assert.strictEqual(await evalJs(`document.querySelector('.sk-sidebar-content').firstElementChild.dataset.section`), 'apps', `${host.id}: the app row comes first`);
       assert.ok(['Untitled', 'Image Trace'].includes(await evalJs(`document.querySelector('.sk-sidebar-doc').textContent`)), `${host.id}: the document name is shown`);
       if (host.id === 'trace') assert.strictEqual(await evalJs(`document.querySelector('[data-action="download-svg"]').disabled`), true, 'trace: Download is disabled until there is a trace');
       if (process.env.EVIDENCE_DIR) { const s = await send('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: 0, width: 700, height: 800, scale: 1.4 } }); fs.writeFileSync(path.join(process.env.EVIDENCE_DIR, `${host.id}-sidebar-open.png`), Buffer.from(s.data, 'base64')); }

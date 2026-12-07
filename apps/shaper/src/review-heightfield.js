@@ -96,7 +96,9 @@ vec3 hfSmoothNormal(HfCell C, int i, int j, int s, vec2 p, vec2 g) {
   float wa = clamp((v2.x * v1.y - v1.x * v2.y) / den, 0.0, 1.0), wb = clamp((v0.x * v2.y - v2.x * v0.y) / den, 0.0, 1.0), wc = max(0.0, 1.0 - wa - wb);
   return normalize(nc * wc + na * wa + nb * wb);
 }
-// the first surface along the ray o + t d (t >= 0) in the grid's box: true and the point, its world normal and its kind (0 a top, 1 a wall, 2 the grid's side, 3 the bottom)
+// the first surface along the ray o + t d (t >= 0) in the grid's box: true and the point, its world normal and its kind (0 a top, 1 a carved wall, 2 the grid's side,
+// 3 the bottom, 4 a wall down to the board's bottom: a through-cut's side). TASK 1146 round 6: a wall INSIDE the carving is carved wood (the carved surface's own
+// look); only the board's own edges (its side, a through-cut's side) take the edge's look
 bool hfMarch(vec3 o, vec3 d, out vec3 P, out vec3 N, out int kind) {
   float X0 = hfGrid.x, Z0 = hfGrid.y, DX = hfGrid.z, DZ = hfGrid.w;
   vec3 lo = vec3(X0, -hfT, Z0), hi = vec3(X0 + float(hfCells.x) * DX, 0.0, Z0 + float(hfCells.y) * DZ);
@@ -148,7 +150,7 @@ bool hfMarch(vec3 o, vec3 d, out vec3 P, out vec3 N, out int kind) {
         float te = (C.e - dot(o.xz - C.c, C.n)) / dn;
         vec2 q2 = o.xz + d.xz * te;
         float y = o.y + d.y * te, zLow = hfTriZ(C, q2), zIn = dn > 0.0 ? C.zF : zLow, zOut = dn > 0.0 ? zLow : C.zF;
-        if (te >= t && te <= tn && te < best && y < zIn && y > zOut) { best = te; bN = dn > 0.0 ? vec3(-C.n.x, 0.0, -C.n.y) : vec3(C.n.x, 0.0, C.n.y); bK = 1; }
+        if (te >= t && te <= tn && te < best && y < zIn && y > zOut) { best = te; bN = dn > 0.0 ? vec3(-C.n.x, 0.0, -C.n.y) : vec3(C.n.x, 0.0, C.n.y); bK = zLow <= -hfT + 1e-4 ? 4 : 1; }
       }
     }
     if (best < 1e29) { P = o + d * best; N = bN; kind = bK; return true; }
@@ -156,11 +158,12 @@ bool hfMarch(vec3 o, vec3 d, out vec3 P, out vec3 N, out int kind) {
     bool alongI = tmi < tmj;
     if (alongI) { i += si; t = tmi; tmi += tdi; } else { j += sj; t = tmj; tmj += tdj; }
     if (i < 0 || j < 0 || i >= hfCells.x || j >= hfCells.y) return false;
+    HfCell Cp = C; // (the cell the ray leaves: the wall's low side)
     C = hfCell(i, j);
     p = o + d * t;
     if (hfSolidAt(C, p.xz)) { // into the next cell below its surface: a wall between the two (a real step), or within the tolerance the surface itself (they join)
       float h = hfZ(C, p.xz);
-      if (p.y < h - hfTol) { P = p; N = alongI ? vec3(-float(si), 0.0, 0.0) : vec3(0.0, 0.0, -float(sj)); kind = 1; return true; }
+      if (p.y < h - hfTol) { P = p; N = alongI ? vec3(-float(si), 0.0, 0.0) : vec3(0.0, 0.0, -float(sj)); kind = hfZ(Cp, p.xz) <= -hfT + 1e-4 ? 4 : 1; return true; }
       if (p.y <= h) { P = p; N = hfNormal(C, p.xz); kind = 0; return true; }
     }
   }
@@ -176,8 +179,8 @@ void main() {
   vec4 hfClip = hfProj * hfView;
   gl_FragDepth = 0.5 * (hfClip.z / hfClip.w) + 0.5;
   vec3 vViewPosition = -hfView.xyz; // (the lights read the surface's own place: this hides the box's varying)
-  bool hfEdge = hfKind == 1 || hfKind == 2;
-  vec2 hfSh = hfKind == 0 ? (hfP.y > -1e-4 ? hfShTop : hfShFloor) : hfKind == 1 ? hfShWall : hfKind == 2 ? hfShSide : hfShBottom;
+  bool hfEdge = hfKind == 2 || hfKind == 4; // (the board's own edges; a carved wall (1) is carved wood: the carved floor's look)
+  vec2 hfSh = hfKind == 0 ? (hfP.y > -1e-4 ? hfShTop : hfShFloor) : hfKind == 1 ? hfShFloor : hfKind == 4 ? hfShWall : hfKind == 2 ? hfShSide : hfShBottom;
   float hfTone = hfSh.x * (1.0 - hfSh.y * clamp(-hfP.y / hfT, 0.0, 1.0));
 `;
 

@@ -20521,6 +20521,8 @@ Task 1140 (owner 2026-12-06 on his phone: a relief, a Roughing generated, a Cont
   - The lock taken in the main lane, in batches of at most 25 minutes. Measures under 3 minutes ran outside it.
   - 90 affected quick tests: 90 / 90 pass (quick-results-r4.txt).
   - 21 Review / sim / relief live tests: 20 / 21 pass (live-results-r4.txt). perf-wave-3d failed as described under "The animation".
+  - After 98b011b9, the eight simulation live tests pass, one at a time (live-results-r4b.txt).
+  - perf-wave-3d: 3D rebuilds median 1 ms, p95 1 ms, max 1 ms (the 8 ms net).
 ## TURN 1147
 - Task 1147 (BUG-918): a double tap on an Operations row did nothing on iOS (no dblclick for touch). ONE shared detector packages/ui/double-activation.js (bindDoubleActivation: two click activations, same keyed target, 500 ms / 22 px, a dragged press or keyboard click not counting, no dblclick listened to). Replaced every dblclick listener of the apps: apps/shaper/src/op-list.js (row opens card), apps/shaper/src/review-view.js (fit), packages/ui/design-info-panel.js (sketch rename), apps/penplotter/src/interaction.js (canvas: end polyline), apps/penplotter/src/toolpath-layers-panel.js (row + name: target editing; the name span now shares the row's one binding). Kept: packages/ui/document-buffer-core.js:211 (an input signal), apps/sketchstudio/index.html:439 (preventDefault of iOS zoom, not an action), canvas pairing in selection-tools.js (already press-based).
 - touch-action: manipulation on .ops-pick (apps/shaper/index.html). Tests: NEW tests/double-activation-1147-node.test.js; NEW tests/double-tap-1147-live.test.js (phone, real touch, dblclick suppressed); tests/opfirst-ui-s2-node.test.js now sends two clicks (mechanism changed).

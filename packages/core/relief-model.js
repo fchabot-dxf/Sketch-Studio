@@ -10,7 +10,7 @@
 // the board beyond it is its plain top, bottom and sides.
 //
 // TASK 1146: THE GRID IS THE PART. Its cells (heightmap-carve CARVE_GRID, cells: true) hold their corners' and centres' exact carve (no height a cut did not make:
-// the settled mesh and its rim rule, TASK 1095, drew the spikes of BUG-918), and the 3D draws the surface through them (apps/shaper/src/review-heightfield.js: the
+// the settled mesh and its rim rule, TASK 1095, drew the spikes of BUG-919), and the 3D draws the surface through them (apps/shaper/src/review-heightfield.js: the
 // grid's textures walked by a shader): no mesh is built for the carved area. The carve is one function, carveRelief (the Review runs it in the background: the
 // paths worker). The MESHES are the board BEYOND the grid (its top, bottom and sides). A pass of the simulation ("Show passes") keeps its own surface
 // (liveSurface, cap).

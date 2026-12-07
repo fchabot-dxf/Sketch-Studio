@@ -1,4 +1,4 @@
-// tests/review-truth-1146-live.test.js — TASK 1146 (BUG-918): the 3D Review in the REAL app draws the carved grid as its CELLS (apps/shaper/src/review-heightfield.js):
+// tests/review-truth-1146-live.test.js — TASK 1146 (BUG-919): the 3D Review in the REAL app draws the carved grid as its CELLS (apps/shaper/src/review-heightfield.js):
 // headless Chrome, software WebGL.
 //  1. the build: the view shows the board beyond the grid (meshes top / bottom / side) and the grid itself (the 'heightfield', its cells = the build's cells).
 //  2. HEIGHTS, read off the picture (Top view, the pixels the canvas draws): a pocket's floor reads darker than the uncut top (the depth shade, the floor's tone);

@@ -20300,7 +20300,7 @@ Task 1140 (owner 2026-12-06 on his phone: a relief, a Roughing generated, a Cont
 - Behaviour change for existing users: a deleted / changed operation's running generation stops at once when another job waits (the worker is replaced). Consequences: (a) Undo back to inputs whose job was stopped finds no result (out of date, as a dropped queued job's inputs already were); (b) the first export after a replacement re-derives the finished operations in the fresh worker (its memo caches are cold): the dome Roughing ~1.5-2.3 s instead of ~0.2 s; (c) a deleted operation's last result is no longer protected from cache eviction (the 48 extra kept still apply).
 - Found, not changed: a job asked by a NEW operation's placement (operations.js newOpPlace) is logged with the operation `\u0000new` (task 1135's naming: the job is named by the operation it was first asked for), so the posted / replaced lines read "contour \0new" for a just-added operation.
 
-## TURN 1146 (task 1146, Claude Opus subagent, branch agents/review-truth-1146): the 3D Review tells the truth: its stock IS its height grid, drawn as square columns (BUG-918)
+## TURN 1146 (task 1146, Claude Opus subagent, branch agents/review-truth-1146): the 3D Review tells the truth: its stock IS its height grid, drawn as square columns (BUG-919)
 - **Part A, reference simulations** (research; sources read with gh / the web, copies in the advisor scratchpad research1146/): Kiri:Moto (GridSpace/grid-apps, MIT per
   GitHub's license API): its default CAM animation (`src/kiri/mode/cam/work/anim-2d.js` + `app/anim-2d.js`) keeps the stock as a Float32 vertex grid in a
   SharedArrayBuffer (`controller.animesh` default 800 = ~800k cells per stock area), stamps the tool's raster profile in a WORKER (per-cell min), and draws ONE
@@ -20355,7 +20355,7 @@ Task 1140 (owner 2026-12-06 on his phone: a relief, a Roughing generated, a Cont
   wider each side) and pass; stock-placement-898 died of a node OOM at 16 MB (machine memory) and passes on rerun; export-sim-801-live timed out once (669 s, a
   screenshot hung on the loaded machine) and passes alone in 40 s; rough-contour-sim-1076-steepwall fails the same way on the base 9fd4c501 ("level 14 of 25",
   the test wants "of 26": not this task).
-- **Not done / for the advisor**: the Fusion part's mesh (adaptive-mesh partMesh) still reads createRimRule with the same `top` clamp (BUG-918 "Not fixed");
+- **Not done / for the advisor**: the Fusion part's mesh (adaptive-mesh partMesh) still reads createRimRule with the same `top` clamp (BUG-919 "Not fixed");
   colour by operation (hook: carveCells can write the op's index beside hc into a second R8 texture, the shader picks a palette colour); a model overlay toggle (hook:
   the relief's source mesh as a translucent three mesh in the Review group, a button beside the look picker).
 - **Evidence** (.evidence/1146/): gm-angled-before-after.png de69a4fd5dd6a9f23d734e91db6c2b94, gm-closeup-before-after.png 169655ec0e8e8427cf614b6b407e3c71,

@@ -1,4 +1,4 @@
-// tests/review-truth-1146-node.test.js — TASK 1146 (BUG-918): the 3D Review's stock is a HEIGHT FIELD and nothing else. Pure node.
+// tests/review-truth-1146-node.test.js — TASK 1146 (BUG-919): the 3D Review's stock is a HEIGHT FIELD and nothing else. Pure node.
 //  1. THE PROPERTY, on random paths x every bit kind (end mill, ball, V (sharp and with a flat tip), bowl, tapered flat, tapered ball), random depths (some
 //     through): after each carve no SAMPLE of the cells (advisor round 3: their corners and centres) is HIGHER than before;
 //     every sample equals the EXACT carve at its point (a brute-force reference written here, the profile read from #core cutter-profile); a cell's height (hc)
@@ -119,7 +119,7 @@ const refPieceDist = (ax, ay, bx, by, x, y) => { const vx = bx - ax, vy = by - a
 // ── 4. THE REVIEW DRAWS THE GRID ONLY ──
 {
   const rm = read('../packages/core/relief-model.js'), view = read('../apps/shaper/src/review-view.js'), hf = read('../apps/shaper/src/review-heightfield.js');
-  ok(!/createRimRule|meshZ|quadClass|isoFromHigh|createSettledBuilder|settledMeshes/.test(rm), 'relief-model builds no settled mesh and reads no rim rule (the heights it invented: BUG-918)');
+  ok(!/createRimRule|meshZ|quadClass|isoFromHigh|createSettledBuilder|settledMeshes/.test(rm), 'relief-model builds no settled mesh and reads no rim rule (the heights it invented: BUG-919)');
   ok(!/createSettledBuilder|liveBottom/.test(view) && /createHeightField/.test(view) && /heightField\.setGrid\(grid, rel\.board\.skirt\)/.test(view), 'the Review draws the grid (review-heightfield.js), nothing else, for the part and the simulation');
   ok(/import \{ cellSteps, wallTolOf, NO_STEP \} from '#core\/heightmap-carve\.js'/.test(hf) && /texelFetch\(hfL/.test(hf) && /texelFetch\(hfS/.test(hf), 'the drawing reads the cells\' samples and #core cellSteps (one model: the shader and cellSurfaceAt)');
   const fp = { kind: 'cut', cutType: 'pocket', rings: [[[0, 0], [20, 0], [20, 20], [0, 20]]], center: [[3, 3], [17, 3], [17, 17], [3, 17]], toolPaths: [{ points: [{ x: 3, y: 3 }, { x: 17, y: 3 }, { x: 17, y: 17 }, { x: 3, y: 17 }], closed: true }] };

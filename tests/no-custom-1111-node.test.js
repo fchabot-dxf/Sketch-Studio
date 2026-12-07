@@ -99,7 +99,7 @@ try {
   eq(q('.cut-row[data-row="bit"] .cut-field-label').textContent, 'Tool', 'the row label is Tool');
   eq(q('.cut-bit-trigger').getAttribute('aria-label'), 'Tool: No tool', 'the menu button\'s aria name');
   eq(q('.cut-bit-cur').textContent, 'No tool', 'the closed menu shows No tool');
-  ok(tabOn('tool') && q('.cut-tab[data-tab="tool"]').textContent.trim().length > 0, 'the card shows its Tool tab');
+  ok(tabOn('tool') && q('.cut-tab[data-tab="tool"]').getAttribute('aria-label') === 'Tool', 'the card shows its Tool tab (TASK 1131: an icon, its name the aria-label)');
   eq([lineEl().hidden, lineEl().textContent, lineEl().classList.contains('is-missing')], [false, 'Choose a tool', true], 'the line asks: Choose a tool');
   eq(qa('.cut-tab:not([hidden])').filter((t) => t.dataset.tab === 'tool').length, 1, 'the tab is still "tool"');
   ok(qa('.cut-rows > .cut-row').filter((r) => r.dataset.offTab === undefined && r.style.display !== 'none').map((r) => r.dataset.row || r.dataset.param).join() === 'bit', 'the Tool tab holds one row: the Tool menu');

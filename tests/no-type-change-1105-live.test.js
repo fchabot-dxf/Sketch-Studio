@@ -114,7 +114,7 @@ try {
   const cardFacts = () => evalJs(`(() => { const c = document.querySelector('#prepare-panel .cut-card'), H = (q) => { const e = c.querySelector(q); return e && e.getClientRects().length ? Math.round(e.getBoundingClientRect().height * 10) / 10 : null; };
     const body = c.querySelector('.cut-body');
     return { typeTrigger: !!c.querySelector('.cut-type-trigger'), typeLabel: !!c.querySelector('[data-hint="cutType"]'), typeMenu: !!c.querySelector('.cut-type-menu'), dup: !!c.querySelector('.cut-op-dup'),
-      firstInBody: [...body.children].find((e) => e.getClientRects().length)?.className ?? null,
+      firstInBody: (() => { const e = [...body.children].find((x) => x.getClientRects().length); return e ? (e.classList.contains('cut-tabs') && e.getAttribute('role') === 'tablist' ? 'the tab bar' : e.className) : null; })(), // TASK 1131: the tab bar also carries its icon modifier (cut-tabs-icons): it is told by its class cut-tabs and its role, not by the whole class string
       headBottom: c.querySelector('.cut-op-headrow').getBoundingClientRect().bottom, tabsTop: c.querySelector('.cut-tabs') && c.querySelector('.cut-tabs').getClientRects().length ? c.querySelector('.cut-tabs').getBoundingClientRect().top : null,
       rowGap: parseFloat(getComputedStyle(c).rowGap), tabsMargin: parseFloat(getComputedStyle(c.querySelector('.cut-tabs')).marginTop),
       titleH: H('.cut-op-title'), titleLine: parseFloat(getComputedStyle(c.querySelector('.cut-op-title')).lineHeight),
@@ -127,7 +127,7 @@ try {
 
   // 5. the card's top: the title line (one line of text) and the tabs directly under it
   const topCheck = (D, name, f, check) => {
-    check(f.firstInBody === 'cut-tabs', `${D}: the ${name}'s card: the first part under its title is the tabs (${f.firstInBody})`);
+    check(f.firstInBody === 'the tab bar', `${D}: the ${name}'s card: the first part under its title is the tabs (${f.firstInBody})`);
     check(Math.abs(f.head - f.titleLine) < 1 && Math.abs(f.titleH - f.titleLine) < 1, `${D}: the ${name}'s title line is one line of text tall (head ${f.head}, title ${f.titleH}, line ${f.titleLine})`);
     const gap = f.tabsTop - f.headBottom, want = f.rowGap + f.tabsMargin;
     check(f.tabsTop != null && Math.abs(gap - want) < 0.6, `${D}: the ${name}'s tabs sit directly under its title line: ${Math.round(gap * 10) / 10} px = row gap ${f.rowGap} + the tabs' margin ${f.tabsMargin}`);

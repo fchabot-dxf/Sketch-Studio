@@ -121,21 +121,21 @@ async function phase() {
   await waitFor(`document.getElementById('prepare-notice').hidden`, 'the notice gone', 10000);
   await openWorld(PART_PTS, 'the part');
   await waitFor(`${CARD_TYPE_JS} === 'Roughing'`, `${device}: the Roughing card`);
-  const tabsShown = await evalJs(`[...document.querySelectorAll('#prepare-panel .cut-tab')].filter((b) => !b.hidden).map((b) => b.textContent)`);
-  assert.deepStrictEqual(tabsShown, ['Tool', 'Geometry', 'Heights', 'Passes'], `${device}: the four tabs`);
+  const tabsShown = await evalJs(`[...document.querySelectorAll('#prepare-panel .cut-tab')].filter((b) => !b.hidden).map((b) => b.getAttribute('aria-label'))`);
+  assert.deepStrictEqual(tabsShown, ['Tool', 'Geometry', 'Supports', 'Heights', 'Passes'], `${device}: the five tabs (TASK 1131: Supports; icons: each one's name its aria-label)`);
   // THE LAYOUT PROBE: each tab in turn; nothing outside the card moves, the card keeps its height
   await tab('tool');
   const base = await snap();
-  for (const id of ['geometry', 'heights', 'passes', 'tool', 'passes', 'geometry']) {
+  for (const id of ['geometry', 'supports', 'heights', 'passes', 'tool', 'passes', 'geometry']) { // TASK 1131: + Supports
     await tab(id);
     await evalJs(`document.activeElement && document.activeElement.blur && document.activeElement.blur()`);
     const now = await snap();
     assert.deepStrictEqual(moved(base, now), [], `${device}: the ${id} tab: nothing outside the card moved (0 px)`);
     await shot(`tab-${id}.png`, '#prepare-panel .cut-card');
   }
-  console.log(`${device}: layout probe: ${Object.keys(base).length} boxes unchanged over 6 tab switches; card ${base['#prepare-panel .cut-card#0']}`);
+  console.log(`${device}: layout probe: ${Object.keys(base).length} boxes unchanged over 7 tab switches; card ${base['#prepare-panel .cut-card#0']}`);
   await tab('geometry');
-  assert.deepStrictEqual(await rows(), ['boundary', 'boundaryShape:off', 'boundaryTool', 'boundaryOffset', 'minTerraceWidth:off', 'supports', 'columnDia:off', 'ribWidth:off', 'supportDir:off', 'supportSpacingX:off', 'supportSpacingY:off', 'supportX:off', 'supportY:off', 'supportBy:off', 'supportsReset:off', 'cutOffset'], `${device}: the Geometry tab (the Boundary shape and the Min terrace width greyed in place; TASK 1122: Supports Off, its rows greyed)`);
+  assert.deepStrictEqual(await rows(), ['boundary', 'boundaryShape:off', 'boundaryTool', 'boundaryOffset', 'minTerraceWidth:off', 'cutOffset'], `${device}: the Geometry tab (the Boundary shape and the Min terrace width greyed in place; TASK 1122: Supports Off, its rows greyed)`);
   assert.deepStrictEqual(await evalJs(`[...document.querySelectorAll('.cut-boundary-kinds .cut-preset')].map((b) => b.textContent + (b.classList.contains('is-active') ? '*' : '') + (b.getAttribute('aria-disabled') ? ':greyed' : ''))`),
     ['Silhouette*', 'Bounding box', 'Stock:greyed', 'Shape'], `${device}: Boundary: Silhouette, the Stock greyed (no Stock)`);
   // the 3D Review and the Paths view with the Silhouette

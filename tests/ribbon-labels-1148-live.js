@@ -1,8 +1,8 @@
 // tests/ribbon-labels-1148-live.js (outside tests/helpers: a helper there makes every live test a merge-gate pick) — TASK 1148 (owner 2026-12-06, an iPad: the header
-// toolbar's "ROUGHING" and "CONTOUR" ran together): in the real page of one host (tests/ribbon-labels-1148-<host>-live.test.js), at the widths of a laptop, an iPad and a
+// toolbar's "ROUGHING" and "CONTOUR" ran together; round 2: and both still show at 820 px with a finger): in the real page of one host (tests/ribbon-labels-1148-<host>-live.test.js), at the widths of a laptop, an iPad and a
 // phone turned, with a mouse (the declared 48 px tool slot, 8 px labels) and with a finger (62 px, 12 px labels), every ribbon of the page (Design's; Shaper's Prepare operations
-// toolbar): a label never leaves its own button, so two neighbouring labels never touch (>= 4 px between their texts), and a section whose labels fit keeps the declared tool
-// slot (packages/ui/tool-ribbon.js: a section of two tools or more is as wide per tool as its widest label needs). Phones upright (<= 640 px, finger) show icons only: not measured.
+// toolbar): in a section of two tools or more a label never leaves its own button, so two neighbouring labels never touch (>= 4 px between their texts), and a tool whose label fits keeps the declared tool
+// slot (packages/ui/tool-ribbon.js: only a tool whose own label is wider gets its own measured width). Shaper's Prepare toolbar shows Contour at 820 px with a finger. Phones upright (<= 640 px, finger) show icons only: not measured.
 // The page is the same code in all four apps: the same checks run on each host.
 import assert from 'node:assert';
 import { launchBrowser, sleep } from './helpers/cdp-browser.js';
@@ -22,7 +22,7 @@ const MEASURE = `(() => {
       row.sort((a, b) => a.tl - b.tl);
       for (let i = 1; i < row.length; i++) { const g = row[i].tl - row[i - 1].tr; if (g < min) { min = g; pair = row[i - 1].text + ' | ' + row[i].text; } }
     }
-    out.push({ name, labels: btns.length, leaves, minGap: Math.round(min * 10) / 10, pair, widths: [...new Set(btns.map((x) => x.section + ':' + x.bw))].join(' ') });
+    out.push({ name, labels: btns.length, texts: btns.map((x) => x.text), leaves, minGap: Math.round(min * 10) / 10, pair, widths: [...new Set(btns.map((x) => x.section + ':' + x.bw))].join(' ') });
   }
   return out; })()`;
 
@@ -47,6 +47,7 @@ export async function ribbonLabelsPhase({ host }) {
           const rows = await evalJs(MEASURE);
           assert.ok(rows.length >= 1 && rows.every((r) => r.labels > 2), `${host} ${stage} ${w}: a ribbon with labels is measured: ` + JSON.stringify(rows));
           for (const r of rows) {
+            if (host === 'shaper' && stage === 'prepare' && finger && w === 820) assert.ok(r.texts.includes('Contour') && r.texts.includes('Roughing'), 'Shaper Prepare at 820 px with a finger shows Roughing and Contour: ' + r.texts.join());
             seen.push(`${host} ${stage} ${finger ? 'finger' : 'mouse'} ${w} ${r.name}: minGap ${r.minGap} (${r.pair}) widths ${r.widths}`);
             if (r.leaves.length || r.minGap < 4) bad.push(`${host} ${stage} ${finger ? 'finger' : 'mouse'} ${w} ${r.name}: leaves ${JSON.stringify(r.leaves)}, minGap ${r.minGap} (${r.pair})`);
           }

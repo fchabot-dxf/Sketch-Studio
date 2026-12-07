@@ -289,7 +289,13 @@ function carveCells(g, ax, ay, bx, by, depth, surf) {
       if (Lv <= 1e-9 || along + halfAlong <= 0) { const ox = Math.max(0, Math.abs(ax - px) - hx), oy = Math.max(0, Math.abs(ay - py) - hy); dc = Math.sqrt(ox * ox + oy * oy); } // all of it before the start: from a
       else if (along - halfAlong >= Lv) { const ox = Math.max(0, Math.abs(bx - px) - hx), oy = Math.max(0, Math.abs(by - py) - hy); dc = Math.sqrt(ox * ox + oy * oy); } // all past the end: from b
       else if (along >= halfAlong && along + halfAlong <= Lv) dc = Math.max(0, Math.abs((px - ax) * uy - (py - ay) * ux) - halfAcross); // beside it
-      else dc = segmentBoxDistance(ax - px, ay - py, bx - px, by - py, hx, hy); // across an end
+      else { // across an end: the exact solver, unless the cell's centre is within reach and even the nearest the cell could come (its centre's distance less
+        // half its diagonal) cannot lower its lowest: then that bound stands for the cut's lowest over the cell (only ever lower than the truth: conservative)
+        let t0 = Lv > 1e-9 ? along / Lv : 0; if (t0 < 0) t0 = 0; else if (t0 > 1) t0 = 1;
+        const cx0 = px - ax - t0 * vx, cy0 = py - ay - t0 * vy, d0 = Math.sqrt(cx0 * cx0 + cy0 * cy0);
+        if (d0 <= R && (flat || -depth + surf.heightAt(Math.max(0, d0 - diag)) >= hc[k])) dc = Math.max(0, d0 - diag);
+        else dc = segmentBoxDistance(ax - px, ay - py, bx - px, by - py, hx, hy);
+      }
       if (dc > R) continue;
       const z = flat ? zFloor : Math.max(-T, -depth + surf.heightAt(dc));
       if (z < hc[k]) { hc[k] = z; changed = true; grow(g, i, j); }

@@ -103,7 +103,7 @@ try {
   // OFF: the 716 card
   let c = await cardState();
   console.log('OFF: ' + JSON.stringify(c));
-  assert.deepStrictEqual([c.checked, c.rows.slice(0, 3)], [false, ['finishAllowance', 'adaptiveSteps', 'stepDepth']], 'OFF: the checkbox (unchecked), then the Step depth row (TASK 792: Roughing\'s allowance and Contour rows first; TASK 810: the Passes tab)');
+  assert.deepStrictEqual([c.checked, c.rows.slice(0, 3)], [false, ['finishAllowance', 'adaptiveSteps']], 'OFF: the checkbox (unchecked) (TASK 792: Roughing\'s allowance first; TASK 810: the Passes tab; TASK 1153 PART 3: the Step depth row is on the Tool tab now)');
   assert.deepStrictEqual(c.note, ['Pocket 1 (8mm): 4 steps, 5 to 8 mm · outlines 0.172–2.236 mm apart'], 'OFF: the 716 note');
   await shot('card-off.png', '#prepare-panel .cut-card');
   // ON (a real click on the checkbox): Medium

@@ -20485,3 +20485,16 @@ Test: cards-sim-list-1153-node (17 checks: the card, Prepare's rows / words / ti
 `.evidence/1153/fail-first-part8.txt`); cards-sim-list-1153-live (desktop 1280x800 + phone 390x844). Updated: tests/helpers/node-app.js (mounts the card as shaper-app.js does),
 op-list-743-live (the 2D list: no tool headings, the bit in each header), stepped-cut-714 / stepped-spacing-716 / stepped-adaptive-717 / insert-stl-841 live (the 3D info line no
 longer carries the operations' notes; 841 reads the Roughing in the Operations card).
+PART 8 follow-up: the lists also refresh when the plan changes while Prepare is not showing (prepare-stage.js planChanged: paths generated, an Undo, another document).
+
+### Live run (every live test changed by this task, or reading a helper it changed, one at a time, in lock takes of <= 25 min): 86 files, all green at the end
+The live tests that failed on the first run were tests this task had not yet brought up to date, each fixed in the test (no app change):
+- the 3D info line no longer carries the operations' notes (PART 8): hold-part-742 helper (tabs / gaps), online-pocket helper (online-tabs-775: the tabs line), pocket-live helper
+  (pocket-clearing-745-export: the clearing line), roughing-contour-792 helper (its levels: read from the build), insert-stl-841 (Recalculate waits for the build, not the
+  levels line), polish-757 (desktop: one line; phone: one line, nothing to fold: the unfold step retired);
+- removed rows (PART 2): boundary-810 (no boundary Tool / Min terrace width), noshift-813 (a Pocket: no Finish allowance / Raster angle), hints-live helper (param-hints-770 rows:
+  no Finish allowance tooltip checks), prepare-drive-live helper (766: no "finish allowance +" edit), all-tabs-1107 (Pocket passes; an On line has no Offset);
+- Step depth on the Tool tab (PART 3): roughing-contour-792 helper (row order), rough-order-1077 helper, stepped-716 / stepped-717, relief-view-889 (a relief Contour has no
+  Passes tab);
+- hold-part-742 helper waited for tab marks that come with the Preview: it waits for the record's Tabs now; top-margin-1089 reads the note functions from its own page's modules.
+Quick: gate:quick waited behind the main lane, so the 344 quick tests that touch the Shaper app / node-app / cut-plan / param-hints were run directly: 344 pass.

@@ -134,7 +134,7 @@ export async function linePhase(t, label) {
   await waitFor(REVIEW_BUILT, label + ': the 3D board');
   const info = await evalJs(`document.getElementById('review-info').textContent`);
   console.log(label + ' 3D info: ' + info);
-  assert.ok(!/lead-in/i.test(info) && info.includes(`Tabs: 3 gaps of ${tw} ${u} left uncut`), label + ': the 3D info: the tabs, no lead-in');
+  assert.ok(!/lead-in/i.test(info) && !info.includes(`Tabs: 3 gaps of ${tw} ${u} left uncut`), label + ': the 3D info: no lead-in, and no tabs note any more'); // TASK 1153 (PART 8): the Simulation's notes text goes (its bottom card is the Operations list): the 3D info line no longer repeats the operations' notes
   await clickEl('#review-top');
   await sleep(600);
   await shot(`${D}-export-3d.png`, t.phone ? null : '#review-stage', t.phone ? 1 : 1.5);

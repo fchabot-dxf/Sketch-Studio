@@ -169,9 +169,10 @@ export async function roughOrderPhase(part) {
       const op = await roughOp();
       assert.ok(op, D + ': the dome is ONE Roughing operation');
       await openOpLive(t, op.id);
-      await tab('passes');
+      await tab('tool'); // TASK 1153 PART 3: the Step depth is on the Tool tab, under the Tool row
       await typeInto('.cut-step-depth', '4');
       assert.strictEqual(await evalJs(`document.querySelector('.cut-step-depth').value`), '4', D + ': Step depth 4 mm');
+      await tab('passes');
       const rows = await passesRows();
       console.log(`${D}: the Passes tab ${JSON.stringify(rows)}`);
       // (TASK 1153: the Layout and Order rows retired (owner's settings audit): their place and buttons are not checked; Shallow first is in effect)

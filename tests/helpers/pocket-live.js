@@ -370,7 +370,7 @@ export async function exportPhase(t, label) {
     // the info's lines (TASK 757: on a phone the first line is the fold's header button and the others its body)
     const info = await evalJs(`[...document.querySelectorAll('#review-info > div:not(.review-info-body), #review-info .review-info-head > span, #review-info .review-info-body > div')].map((d) => d.textContent)`);
     console.log(label + ' 3D info: ' + JSON.stringify(info));
-    assert.ok(info.some((t) => /^Pocket: spiral, \d+ turns in 1 line \+ wall,/.test(t)) && info.filter((t) => /^Pocket: spiral, \d+ turns \+ wall: one closed loop/.test(t)).length === 2, label + ': the 3D info says the clearing');
+    assert.ok(!info.some((t) => /^Pocket: /.test(t)), label + ': the 3D info no longer says the clearing'); // TASK 1153 (PART 8): the Simulation's notes text goes (its bottom card is the Operations list): the 3D info line no longer repeats the operations' notes
     await shot(`${D}-export-3d.png`, '#review-canvas-host');
     await openMode('prepare');
 }

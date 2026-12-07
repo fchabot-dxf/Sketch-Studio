@@ -155,7 +155,7 @@ async function phase(what) {
   await shot(`${what}-contour-open.png`);
   await shot(`${what}-contour-canvas.png`, '#prepare-canvas', 0);
   R.contour = await checkCard(what + ' Contour');
-  await tab('passes');
+  // (TASK 1153 PART 3: a relief Contour has no Passes tab any more: its step rows are on the Tool tab; its note is read from the note functions)
   const note = (await cardNoteLive({ evalJs })).join(' '); // TASK 1153: the card's notes section is gone: the passes' words are cut-plan.js levelsNoteItems'
   R.passes = Number((/(\d+) passes along the walls/.exec(note) || [])[1]);
   R.lines = await evalJs(`document.querySelectorAll('#prepare-toolpath-group .sk-clear-path').length`);

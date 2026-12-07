@@ -136,7 +136,7 @@ async function phase() {
   // POCKET: Clearing, Loop, the note
   await pickType('pocket');
   await showRowLive({ evalJs, clickEl }, '.cut-row[data-row="clearing"]'); // TASK 1107: the card's Passes tab
-  assert.deepStrictEqual((await rowsOf()).filter((r) => /^(clearing|stepover|loop|finishAllowance|rasterAngle)/.test(r)), ['clearing', 'stepover:off', 'finishAllowance:off', 'loop:off', 'rasterAngle:off'], `${device}: Pocket, Freehand: the pattern rows stay, greyed`);
+  assert.deepStrictEqual((await rowsOf()).filter((r) => /^(clearing|stepover|loop|finishAllowance|rasterAngle)/.test(r)), ['clearing', 'stepover:off', 'loop:off'], `${device}: Pocket, Freehand: the pattern rows stay, greyed (TASK 1153 e: a Pocket has no Finish allowance or Raster angle row)`);
   const stepTip = await tooltipOf('.cut-row[data-row="stepover"] .cut-field-label');
   assert.ok(stepTip && stepTip.startsWith('Freehand has no passes'), `${device}: the greyed Stepover row says why: ${JSON.stringify(stepTip)}`);
   await shot('pocket-freehand.png', '#prepare-panel .cut-card');
@@ -145,12 +145,12 @@ async function phase() {
   // TASK 817: the clearing note reads the open operation's generated paths: it appears with the Preview of the card's settings (made in the background)
   const preview = () => previewLive({ clickEl, waitFor }, `${device}: the Preview`);
   await noShift('Pocket: Clearing Spiral', async () => { await pickClearing('linked'); await preview(); });
-  assert.deepStrictEqual((await rowsOf()).filter((r) => /^(stepover|loop|finishAllowance|rasterAngle)/.test(r)), ['stepover', 'finishAllowance', 'loop', 'rasterAngle:off'], `${device}: Spiral: the pattern rows are live, the Raster angle greyed`);
+  assert.deepStrictEqual((await rowsOf()).filter((r) => /^(stepover|loop|finishAllowance|rasterAngle)/.test(r)), ['stepover', 'loop'], `${device}: Spiral: the pattern rows are live (TASK 1153 e: no Finish allowance or Raster angle row)`);
   await shot('pocket-spiral.png', '#prepare-panel .cut-card');
   await noShift('Pocket: Loop on', async () => { await clickEl('.cut-loop'); await preview(); });
   await noShift('Pocket: Loop off', () => clickEl('.cut-loop'));
   await noShift('Pocket: Clearing Raster', () => pickClearing('raster'));
-  assert.ok((await rowsOf()).includes('rasterAngle'), `${device}: Raster: the angle row is live`);
+  assert.ok(!(await rowsOf()).includes('rasterAngle'), `${device}: Raster: no angle row (TASK 1153 e: Auto)`);
   await shot('pocket-raster.png', '#prepare-panel .cut-card');
   await noShift('Pocket: Clearing Freehand', () => pickClearing('freehand'));
   // the Clearing menu: no line under a choice (its reason is its tooltip), and opening it moves no row

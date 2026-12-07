@@ -181,7 +181,9 @@ async function phase(name) {
     console.log(`${name}: after the move: ${JSON.stringify(line)}`);
     await shot(`${name}-4-review-out-of-date.png`, '#review-info');
     await clickEl('#review-info .sk-wait-action');
-    await waitFor(`/Roughing: \\d+ levels?/.test(document.getElementById('review-info').textContent)`, name + ': Recalculate: the Review built again', 60000);
+    // TASK 1153 (PART 8): the info line no longer carries the Roughing's levels note: built again = no out-of-date line and no Recalculate left, then the build
+    await waitFor(`!/out of date/.test(document.getElementById('review-info').textContent) && !document.querySelector('#review-info .sk-wait-action')`, name + ': Recalculate: no longer out of date', 60000);
+    await waitFor(REVIEW_BUILT, name + ': Recalculate: the Review built again', 60000);
     const lv1 = await levelsAt();
     const worst = lv0.reduce((w, v, i) => Math.max(w, Math.abs(lv1[i] - v - (i % 2 ? 10 : 20))), 0);
     assert.ok(lv1.length === lv0.length && worst <= 2e-6, `${name}: Recalculate: every level point moved by exactly (+20, +10) (worst ${worst} mm)`);

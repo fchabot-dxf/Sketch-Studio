@@ -136,7 +136,7 @@ async function phase() {
   }
   console.log(`${device}: layout probe: ${Object.keys(base).length} boxes unchanged over 7 tab switches; card ${base['#prepare-panel .cut-card#0']}`);
   await tab('geometry');
-  assert.deepStrictEqual(await rows(), ['boundary', 'boundaryShape:off', 'boundaryTool', 'boundaryOffset', 'minTerraceWidth:off', 'cutOffset'], `${device}: the Geometry tab (the Boundary shape and the Min terrace width greyed in place; TASK 1122: Supports Off, its rows greyed)`);
+  assert.deepStrictEqual(await rows(), ['boundary', 'boundaryShape:off', 'boundaryOffset', 'cutOffset'], `${device}: the Geometry tab (the Boundary shape greyed in place; TASK 1122: Supports Off, its rows greyed; TASK 1153: no boundary Tool or Min terrace width rows)`);
   assert.deepStrictEqual(await evalJs(`[...document.querySelectorAll('.cut-boundary-kinds .cut-preset')].map((b) => b.textContent + (b.classList.contains('is-active') ? '*' : '') + (b.getAttribute('aria-disabled') ? ':greyed' : ''))`),
     ['Silhouette*', 'Bounding box', 'Stock:greyed', 'Shape'], `${device}: Boundary: Silhouette, the Stock greyed (no Stock)`);
   // the 3D Review and the Paths view with the Silhouette

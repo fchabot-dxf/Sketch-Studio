@@ -187,7 +187,7 @@ export async function roughingContourPhase(part) {
     await openOpLive(t, await opOf('roughing'));
     await waitFor(`${CARD_TYPE_JS} === 'Roughing'`, what + ': the Roughing card', 60000);
     timings[what].roughing = Date.now() - t0;
-    assert.deepStrictEqual(await rows(), ['cutDepth', 'topDepth', 'floorAllowance', 'finishAllowance', 'boundary', 'boundaryOffset', 'stepDepth', 'supports', 'cutOffset', 'bit'] /* TASK 1111: no Custom diameter / shape rows */ /* TASK 842: the Bit row; TASK 1122: Supports (its rows greyed while Off) */ /* TASK 1153: no Layout, Order, boundary Tool, Min terrace width, Smoothing or Split into files rows */, what + ': the Roughing card of a part with levels (its Boundary and Clear around part; TASK 810: its Heights; TASK S2: one Depth, no Contour row)');
+    assert.deepStrictEqual(await rows(), ['cutDepth', 'topDepth', 'floorAllowance', 'finishAllowance', 'boundary', 'boundaryOffset', 'supports', 'cutOffset', 'bit', 'stepDepth'] /* TASK 1153 PART 3: the Step depth right under the Tool row */ /* TASK 1111: no Custom diameter / shape rows */ /* TASK 842: the Bit row; TASK 1122: Supports (its rows greyed while Off) */ /* TASK 1153: no Layout, Order, boundary Tool, Min terrace width, Smoothing or Split into files rows */, what + ': the Roughing card of a part with levels (its Boundary and Clear around part; TASK 810: its Heights; TASK S2: one Depth, no Contour row)');
     await tab('tool');
     assert.strictEqual(await evalJs(`document.querySelector('.cut-finish-allowance').value`), '0', what + ': allowance 0');
     await pickBitLive({ evalJs, waitFor, clickEl }, 'em-1-4in'); // TASK 1111: the 1/4 in end mill of My bits (no diameter presets)
@@ -235,7 +235,7 @@ export async function roughingContourPhase(part) {
     await shot(`${what}-prepare.png`);
     const r = await review(what);
     timings[what].review = r.ms;
-    assert.ok(/\d+ levels?/.test(r.info), what + ': the Review has levels');
+    assert.ok(await evalJs(`import('/apps/shaper/src/main.js').then((m) => m.currentReviewView().lastBuild.levels > 0)`) && !/\d+ levels?/.test(r.info), what + ': the Review has levels (its build; TASK 1153 PART 8: the info line no longer repeats the levels note)');
     await zoomReview(true);
     await shot(`${what}-review-top.png`, '#review-canvas-host');
     await zoomReview(false);

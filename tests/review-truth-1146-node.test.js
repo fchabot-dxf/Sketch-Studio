@@ -1,16 +1,17 @@
 // tests/review-truth-1146-node.test.js — TASK 1146 (BUG-918): the 3D Review's stock is a HEIGHT FIELD and nothing else. Pure node.
 //  1. THE PROPERTY, on random paths x every bit kind (end mill, ball, V (sharp and with a flat tip), bowl, tapered flat, tapered ball), random depths (some
-//     through): after each carve no cell is HIGHER than before; every cell equals the EXACT lowest the bits reach over its cell (a brute-force reference written
-//     here: the nearest distance from each piece to the cell found by a golden-section search along the piece, the profile read from #core cutter-profile), so
-//     no cell is lower than the exact carve allows; a cell is never above the exact surface at any point inside it (25 points per cell: no spike can be drawn);
-//     a cell no cut reaches keeps the height it had (the board's top, or what an earlier cut left).
+//     through): after each carve no SAMPLE of the cells (advisor round 3: their corners and centres) is HIGHER than before;
+//     every sample equals the EXACT carve at its point (a brute-force reference written here, the profile read from #core cutter-profile); a cell's height (hc)
+//     is its centre sample; a sample no cut reaches keeps the board's top.
 //  2. A FILL (an Origin pocket's area) and a through cut on the cells grid: the floor at its depth, the bottom for a through one.
 //  3. THE GRID IS CELLS (CARVE_GRID cells: true): they tile the rectangle (the first point half a cell in), at most the declared cell wide, capped.
 //  4. THE REVIEW DRAWS THE GRID ONLY: buildRelief's meshes are the board beyond the grid (no floor / wall meshes, no settled mesh, no rim rule read by
 //     relief-model); the view draws rel.grid (review-heightfield.js) and holds no other carve.
+//  5. THE SURFACE DRAWN (cellSteps / cellSurfaceAt, the shader's model): equal to the wood at every sample, CONTINUOUS across every cell's side but a true
+//     step's, a ball's scallops join, an end mill's wall on the line where its cut ends.
 import assert from 'node:assert';
 import fs from 'node:fs';
-import { createCarveGrid, carvePath, fillRings, bitSurface, CARVE_GRID, gridPoints, segmentBoxDistance, cellSurfaces, cellSurfaceAt, wallTolOf } from '#core/heightmap-carve.js';
+import { createCarveGrid, carvePath, fillRings, bitSurface, CARVE_GRID, gridPoints, cellSteps, cellSurfaceAt, wallTolOf, NO_STEP } from '#core/heightmap-carve.js';
 import { cutterProfile } from '#core/cutter-profile.js';
 import { buildRelief } from '#core/relief-model.js';
 
@@ -39,23 +40,13 @@ function refBit(b) {
   if (!p) return { reach: r, h: () => 0 };
   return { reach: p.xMax, h: (x) => DEEP - p.depthAt(Math.min(x, p.xMax)) };
 }
-// the nearest distance from the piece (ax, ay)-(bx, by) to the box [cx +- hx] x [cy +- hy]: the point-to-box distance is convex along the piece: golden section
-function refPieceBox(ax, ay, bx, by, cx, cy, hx, hy) {
-  const f = (t) => { const x = ax + (bx - ax) * t - cx, y = ay + (by - ay) * t - cy; return Math.hypot(Math.max(0, Math.abs(x) - hx), Math.max(0, Math.abs(y) - hy)); };
-  let lo = 0, hi = 1; const G = (Math.sqrt(5) - 1) / 2;
-  let m1 = hi - G * (hi - lo), m2 = lo + G * (hi - lo), f1 = f(m1), f2 = f(m2);
-  for (let it = 0; it < 80; it++) {
-    if (f1 <= f2) { hi = m2; m2 = m1; f2 = f1; m1 = hi - G * (hi - lo); f1 = f(m1); } else { lo = m1; m1 = m2; f1 = f2; m2 = lo + G * (hi - lo); f2 = f(m2); }
-  }
-  return Math.min(f(0), f(1), f1, f2);
-}
 const refPieceDist = (ax, ay, bx, by, x, y) => { const vx = bx - ax, vy = by - ay, L2 = vx * vx + vy * vy; let t = L2 > 1e-18 ? ((x - ax) * vx + (y - ay) * vy) / L2 : 0; t = Math.max(0, Math.min(1, t)); return Math.hypot(x - ax - t * vx, y - ay - t * vy); };
 
 // ── 1. THE PROPERTY ──
 {
   const rnd = seeded(1146);
   const T = 12, ext = { minX: 0, minY: 0, maxX: 12.1, maxY: 9.05 };
-  let cellsChecked = 0, cut = 0, untouched = 0, pointChecks = 0, maxDiff = 0;
+  let checked = 0, cut = 0, untouched = 0, maxDiff = 0;
   for (const bit of BITS) {
     for (let trial = 0; trial < 2; trial++) {
       const g = createCarveGrid({ ...ext, thickness: T });
@@ -65,38 +56,27 @@ const refPieceDist = (ax, ay, bx, by, x, y) => { const vx = bx - ax, vy = by - a
         const n = 2 + Math.floor(rnd() * 4), pts = [];
         for (let k = 0; k < n; k++) pts.push({ x: -1 + rnd() * 14, y: -1 + rnd() * 11 });
         const closed = rnd() < 0.3 && n > 2, depth = rnd() < 0.15 ? T + 1 : 0.3 + rnd() * 6; // some through (deeper than the board)
-        const before = g.hc.slice();
+        const before = g.hl.slice();
         carvePath(g, pts, closed, depth, surf);
-        for (let k = 0; k < g.hc.length; k++) assert.ok(g.hc[k] <= before[k], `${bit.cutterShape} trial ${trial}: no cell is higher after a carve (cell ${k})`);
+        for (let k = 0; k < g.hl.length; k++) assert.ok(g.hl[k] <= before[k], `${bit.cutterShape} trial ${trial}: no sample is higher after a carve (${k})`);
         for (let k = 1; k < n; k++) pieces.push([pts[k - 1].x, pts[k - 1].y, pts[k].x, pts[k].y, depth]);
         if (closed) pieces.push([pts[n - 1].x, pts[n - 1].y, pts[0].x, pts[0].y, depth]);
       }
-      const hx = g.dx / 2, hy = g.dy / 2;
-      for (let j = 0; j < g.ny; j++) for (let i = 0; i < g.nx; i++) {
-        const k = j * g.nx + i, cx = g.x0 + i * g.dx, cy = g.y0 + j * g.dy;
-        let ref = 0; // the board's top: no cut reaches the cell
-        for (const [ax, ay, bx, by, D] of pieces) {
-          if (refPieceDist(ax, ay, bx, by, cx, cy) > rb.reach + Math.hypot(hx, hy) + 1e-9) continue;
-          const dc = refPieceBox(ax, ay, bx, by, cx, cy, hx, hy);
-          if (dc <= rb.reach + 1e-12) ref = Math.min(ref, Math.max(-T, -D + rb.h(dc)));
-        }
-        const diff = Math.abs(g.hc[k] - ref);
+      const LX = 2 * g.nx + 1, LY = 2 * g.ny + 1;
+      for (let b = 0; b < LY; b++) for (let a = b & 1; a < LX; a += 2) { // (the samples: the cells' corners and centres)
+        const x = g.x0 - g.dx / 2 + (a * g.dx) / 2, y = g.y0 - g.dy / 2 + (b * g.dy) / 2;
+        let ref = 0; // the board's top: no cut reaches the point
+        for (const [ax, ay, bx, by, D] of pieces) { const d = refPieceDist(ax, ay, bx, by, x, y); if (d <= rb.reach) ref = Math.min(ref, Math.max(-T, -D + rb.h(d))); }
+        const v = g.hl[b * LX + a], diff = Math.abs(v - ref);
         maxDiff = Math.max(maxDiff, diff);
-        assert.ok(diff <= 1e-6, `${bit.cutterShape} trial ${trial}: cell (${i}, ${j}) = the exact lowest over its cell (${g.hc[k]} vs ${ref})`);
-        cellsChecked++; if (ref < 0) cut++; else { untouched++; assert.strictEqual(g.hc[k], 0, 'a cell no cut reaches keeps the board top'); }
-        // never above the exact surface anywhere inside the cell (25 points): the drawn column never stands above real wood
-        for (let a = 0; a < 5; a++) for (let b = 0; b < 5; b++) {
-          const x = cx - hx + (a / 4) * 2 * hx, y = cy - hy + (b / 4) * 2 * hy;
-          let z = 0;
-          for (const [ax, ay, bx, by, D] of pieces) { const d = refPieceDist(ax, ay, bx, by, x, y); if (d <= rb.reach) z = Math.min(z, Math.max(-T, -D + rb.h(d))); }
-          assert.ok(g.hc[k] <= z + 1e-9, `${bit.cutterShape}: cell (${i}, ${j}) is not above the exact surface at (${x.toFixed(3)}, ${y.toFixed(3)})`);
-          pointChecks++;
-        }
+        assert.ok(diff <= 1e-9, `${bit.cutterShape} trial ${trial}: sample (${a}, ${b}) = the exact carve at its point (${v} vs ${ref})`);
+        if (a & 1 && b & 1) assert.strictEqual(g.hc[((b - 1) >> 1) * g.nx + ((a - 1) >> 1)], v, "a cell's height is its centre sample");
+        checked++; if (ref < 0) cut++; else { untouched++; assert.strictEqual(v, 0, 'a sample no cut reaches keeps the board top'); }
       }
     }
   }
-  ok(cut > 1000 && untouched > 100, `random paths x ${BITS.length} bits: ${cellsChecked} cells checked, ${cut} cut, ${untouched} untouched (the board's top kept)`);
-  ok(maxDiff <= 1e-6, `every cell = the exact lowest any bit reaches over it (max difference ${maxDiff.toExponential(2)} mm); never higher after a carve; ${pointChecks} points: never above the exact surface inside its cell`);
+  ok(cut > 2000 && untouched > 200, `random paths x ${BITS.length} bits: ${checked} samples checked, ${cut} cut, ${untouched} untouched (the board's top kept)`);
+  ok(maxDiff <= 1e-9, `every sample = the exact carve at its point (max difference ${maxDiff.toExponential(2)} mm); never higher after a carve; each cell's height is its centre sample`);
 }
 
 // a cell an earlier, deeper cut left keeps that height under a shallower cut (min, never raised); a later deeper cut lowers it
@@ -108,18 +88,8 @@ const refPieceDist = (ax, ay, bx, by, x, y) => { const vx = bx - ax, vy = by - a
   carvePath(g, [{ x: 2, y: 5 }, { x: 8, y: 5 }], false, 2, ball);
   ok(deep === -6 && g.hc[k] === -6, `a shallower ball after a 6 mm end mill leaves the cell at -6 (${g.hc[k]})`);
   carvePath(g, [{ x: 2, y: 5 }, { x: 8, y: 5 }], false, 8, ball);
-  ok(g.hc[k] === -8, `a deeper ball takes it to -8 (${g.hc[k]})`);
-}
-
-// segmentBoxDistance against the golden-section reference
-{
-  const rnd = seeded(7);
-  let worst = 0;
-  for (let n = 0; n < 4000; n++) {
-    const s = [rnd() * 4 - 2, rnd() * 4 - 2, rnd() * 4 - 2, rnd() * 4 - 2], hx = 0.05 + rnd() * 0.3, hy = 0.05 + rnd() * 0.3;
-    worst = Math.max(worst, Math.abs(segmentBoxDistance(s[0], s[1], s[2], s[3], hx, hy) - refPieceBox(s[0], s[1], s[2], s[3], 0, 0, hx, hy)));
-  }
-  ok(worst < 1e-9, `segmentBoxDistance = the golden-section nearest distance (4000 random pieces and boxes, worst ${worst.toExponential(2)})`);
+  const d = Math.abs(g.y0 + Math.round((5 - g.y0) / g.dy) * g.dy - 5), r = 3.175 / 2;
+  ok(Math.abs(g.hc[k] - (-8 + r - Math.sqrt(r * r - d * d))) < 1e-12, `a deeper ball takes it to the ball's surface at the cell's centre, ${d.toFixed(3)} mm off its travel (${g.hc[k]})`);
 }
 
 // ── 2. a FILL and a through cut ──
@@ -148,7 +118,7 @@ const refPieceDist = (ax, ay, bx, by, x, y) => { const vx = bx - ax, vy = by - a
   const rm = read('../packages/core/relief-model.js'), view = read('../apps/shaper/src/review-view.js'), hf = read('../apps/shaper/src/review-heightfield.js');
   ok(!/createRimRule|meshZ|quadClass|isoFromHigh|createSettledBuilder|settledMeshes/.test(rm), 'relief-model builds no settled mesh and reads no rim rule (the heights it invented: BUG-918)');
   ok(!/createSettledBuilder|liveBottom/.test(view) && /createHeightField/.test(view) && /heightField\.setGrid\(grid, rel\.board\.skirt\)/.test(view), 'the Review draws the grid (review-heightfield.js), nothing else, for the part and the simulation');
-  ok(/import \{ cellSurfaces, wallTolOf \} from '#core\/heightmap-carve\.js'/.test(hf) && /texelFetch\(hfA/.test(hf) && /texelFetch\(hfB/.test(hf), 'the drawing reads each cell\'s surface from #core cellSurfaces (one model: the shader and cellSurfaceAt)');
+  ok(/import \{ cellSteps, wallTolOf, NO_STEP \} from '#core\/heightmap-carve\.js'/.test(hf) && /texelFetch\(hfL/.test(hf) && /texelFetch\(hfS/.test(hf), 'the drawing reads the cells\' samples and #core cellSteps (one model: the shader and cellSurfaceAt)');
   const fp = { kind: 'cut', cutType: 'pocket', rings: [[[0, 0], [20, 0], [20, 20], [0, 20]]], center: [[3, 3], [17, 3], [17, 17], [3, 17]], toolPaths: [{ points: [{ x: 3, y: 3 }, { x: 17, y: 3 }, { x: 17, y: 17 }, { x: 3, y: 17 }], closed: true }] };
   const rel = buildRelief({ stock: { thickness: 19.05 }, items: [{ key: 'p', cutType: 'pocket', cutDepth: 4, footprints: [fp], shape: { cutterShape: 'ballnose', toolDia: 6.35 } }] });
   ok(rel.grid && rel.grid.cells && Object.keys(rel.meshes).sort().join() === 'bottom,side,top', `buildRelief: the grid (cells) and the board beyond it (meshes ${Object.keys(rel.meshes).join(', ')})`);
@@ -157,10 +127,10 @@ const refPieceDist = (ax, ay, bx, by, x, y) => { const vx = bx - ax, vy = by - a
   ok(Math.abs(lowest + 4) < 1e-9, `the ball's tip at the pocket's depth (-4): the grid's lowest cell (${lowest})`);
 }
 
-// ── 5. THE SURFACE DRAWN (advisor round 2: #core heightmap-carve cellSurfaces / cellSurfaceAt, the shader's own model) ──
+// ── 5. THE SURFACE DRAWN (advisor round 3: #core heightmap-carve cellSteps / cellSurfaceAt, the shader's own model) ──
 {
   const rnd = seeded(2146), T = 12, ext = { minX: 0, minY: 0, maxX: 12.1, maxY: 9.05 };
-  let samples = 0, worstSample = -Infinity, worstDense = -Infinity;
+  let samples = 0, worstSample = -Infinity, worstEqual = 0, sides = 0, worstSide = 0, endSides = 0, endWalls = 0, stepSides = 0, worstStepSide = 0, steps = 0, cells = 0, worstNear = -Infinity, dense = 0;
   for (const bit of BITS) for (let trial = 0; trial < 2; trial++) {
     const g = createCarveGrid({ ...ext, thickness: T }), surf = bitSurface(bit), rb = refBit(bit), pieces = [];
     for (let p = 0; p < 4; p++) {
@@ -171,41 +141,50 @@ const refPieceDist = (ax, ay, bx, by, x, y) => { const vx = bx - ax, vy = by - a
       for (let k = 1; k < n; k++) pieces.push([pts[k - 1].x, pts[k - 1].y, pts[k].x, pts[k].y, depth]);
     }
     const exact = (x, y) => { let z = 0; for (const [ax, ay, bx, by, D] of pieces) { const d = refPieceDist(ax, ay, bx, by, x, y); if (d <= rb.reach) z = Math.min(z, Math.max(-T, -D + rb.h(d))); } return z; };
-    const A = new Float32Array(4 * g.nx * g.ny), B = new Float32Array(4 * g.nx * g.ny);
-    cellSurfaces(g, A, B);
-    const hx = g.dx / 2 * (1 - 1e-6), hy = g.dy / 2 * (1 - 1e-6);
+    const S = new Float32Array(4 * g.nx * g.ny);
+    cellSteps(g, S);
+    const hx = g.dx / 2, hy = g.dy / 2, tol = wallTolOf(g), e = 1e-10, step = (i, j) => S[4 * (j * g.nx + i)] !== NO_STEP;
     for (let j = 0; j < g.ny; j++) for (let i = 0; i < g.nx; i++) {
-      const cx = g.x0 + i * g.dx, cy = g.y0 + j * g.dy;
-      for (const [ox, oy] of [[0, 0], [-hx, -hy], [hx, -hy], [-hx, hy], [hx, hy]]) {
-        const v = cellSurfaceAt(g, A, B, cx + ox, cy + oy) - exact(cx + ox, cy + oy);
+      const cx = g.x0 + i * g.dx, cy = g.y0 + j * g.dy, st = step(i, j);
+      cells++; if (st) steps++;
+      // its five samples (read from inside the cell): never above the wood; equal to it where the cell has no step
+      for (const [a, b] of [[0, 0], [-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+        const x = cx + a * (hx - e), y = cy + b * (hy - e), v = cellSurfaceAt(g, S, x, y) - exact(cx + a * hx, cy + b * hy);
         worstSample = Math.max(worstSample, v); samples++;
-        assert.ok(v <= 1e-5, `${bit.cutterShape}: the drawn surface is above the wood at a sample point of cell (${i}, ${j}) by ${v}`);
+        assert.ok(v <= 1e-6, `${bit.cutterShape}: the drawn surface is above the wood at a sample of cell (${i}, ${j}) by ${v}`);
+        if (!st) worstEqual = Math.max(worstEqual, Math.abs(v));
       }
-      // between the samples (4 more points a cell): a wall's place is a chord of the cut's curved edge: the wood within 0.02 mm of the point counts
-      for (let a = 1; a < 4; a += 2) for (let b = 1; b < 4; b += 2) {
-        const x = cx + (a / 2 - 1) * hx, y = cy + (b / 2 - 1) * hy;
-        let near = -Infinity; for (const ox of [-0.02, 0, 0.02]) for (const oy of [-0.02, 0, 0.02]) near = Math.max(near, exact(x + ox, y + oy));
-        worstDense = Math.max(worstDense, cellSurfaceAt(g, A, B, x, y) - near);
+      // its +x and +y sides (3 points each): the same surface on both sides, but where a step cell meets its neighbour (within the tolerance)
+      for (const [di, dj] of [[1, 0], [0, 1]]) {
+        if (i + di >= g.nx || j + dj >= g.ny) continue;
+        for (const f of [-0.6, 0, 0.6]) {
+          const x = cx + (di ? hx : f * hx), y = cy + (dj ? hy : f * hy), d = Math.abs(cellSurfaceAt(g, S, x - di * e, y - dj * e) - cellSurfaceAt(g, S, x + di * e, y + dj * e));
+          if (st && step(i + di, j + dj)) { stepSides++; worstStepSide = Math.max(worstStepSide, d); } else if (st || step(i + di, j + dj)) { endSides++; if (d > tol) endWalls++; } else { sides++; worstSide = Math.max(worstSide, d); }
+        }
+      }
+      // between the samples (4 points a cell): above the wood by no more than the wood within half a cell of the point explains (the triangles' chords)
+      for (const [a, b] of [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [0.5, 0.5]]) {
+        const x = cx + a * hx, y = cy + b * hy;
+        let near = -Infinity; for (let u = -2; u <= 2; u++) for (let w = -2; w <= 2; w++) if (u * u + w * w <= 4) near = Math.max(near, exact(x + (u / 2) * hx, y + (w / 2) * hy));
+        worstNear = Math.max(worstNear, cellSurfaceAt(g, S, x, y) - near); dense++;
       }
     }
   }
-  ok(worstSample <= 1e-5 && worstDense <= 0.25 * 0.2, `random paths x ${BITS.length} bits: the drawn surface (planes, edges) never above the exact carve at ${samples} sample points (cell centres and corners; worst ${worstSample.toExponential(2)} mm); between them (4 more points a cell; a wall within 0.02 mm of its place) at most ${worstDense.toFixed(3)} mm (within the wall tolerance, a quarter of the 0.2 mm cell)`);
+  ok(worstSample <= 1e-6 && worstEqual <= 1e-6, `random paths x ${BITS.length} bits: the drawn surface at ${samples} samples: never above the wood (worst ${worstSample.toExponential(2)} mm), equal to it in every cell without a step (worst ${worstEqual.toExponential(2)} mm)`);
+  ok(worstSide <= 1e-6 && worstStepSide <= wallTolOf({ dx: 0.2, dy: 0.2 }) + 1e-6, `CONTINUOUS: ${sides} points on cells' sides: the same surface on both sides (worst ${worstSide.toExponential(2)} mm); ${stepSides} between two cells a true step splits (${steps} of ${cells} cells): within the wall tolerance (worst ${worstStepSide.toFixed(3)} mm); where a step ends in a cell it does not split: ${endWalls} of ${endSides} points a wall (the step's own height)`);
+  ok(worstNear <= 0.1, `between the samples (${dense} points): never more than 0.1 mm above the wood within half a cell (worst ${worstNear.toFixed(4)} mm)`);
 }
-// a ball's scallops JOIN (no wall between most cells); an end mill's wall runs WHERE ITS CUT ENDS (not on the grid's lines)
+// a ball's scallops JOIN (no step, no wall: one continuous surface); an end mill's wall runs WHERE ITS CUT ENDS (not on the grid's lines)
 {
   const g = createCarveGrid({ minX: 0, minY: 0, maxX: 20, maxY: 20, thickness: 19.05 });
   const ball = bitSurface({ cutterShape: 'ballnose', toolDia: 3.175 }), em = bitSurface({ cutterShape: 'endmill', toolDia: 9.525 });
   for (let y = 2; y < 6; y += 0.6) carvePath(g, [{ x: 1, y }, { x: 19, y: y + 1.3 }], false, 1, ball);
   carvePath(g, [{ x: 4, y: 15 }, { x: 16, y: 19 }], false, 3, em); // (apart from the scallops)
-  const A = new Float32Array(4 * g.nx * g.ny), B = new Float32Array(4 * g.nx * g.ny);
-  cellSurfaces(g, A, B);
-  const tol = wallTolOf(g);
-  let borders = 0, walls = 0;
-  for (let j = Math.ceil((3.5 - g.y0) / g.dy); j < Math.floor((6 - g.y0) / g.dy); j++) for (let i = Math.ceil((3 - g.x0) / g.dx); i < Math.floor((17 - g.x0) / g.dx); i++) { // the scallops' middle
-    const x = g.x0 + (i + 0.5) * g.dx, y = g.y0 + j * g.dy, a = cellSurfaceAt(g, A, B, x - 1e-6, y), b = cellSurfaceAt(g, A, B, x + 1e-6, y);
-    borders++; if (Math.abs(a - b) > tol) walls++;
-  }
-  ok(walls <= borders * 0.02, `a ball's scallops join: ${walls} of ${borders} cell borders across the passes are walls (tolerance ${tol.toFixed(3)} mm)`);
+  const S = new Float32Array(4 * g.nx * g.ny);
+  cellSteps(g, S);
+  let cells = 0, steps = 0;
+  for (let j = Math.ceil((3.5 - g.y0) / g.dy); j < Math.floor((6 - g.y0) / g.dy); j++) for (let i = Math.ceil((3 - g.x0) / g.dx); i < Math.floor((17 - g.x0) / g.dx); i++) { cells++; if (S[4 * (j * g.nx + i)] !== NO_STEP) steps++; }
+  ok(steps === 0 && cells > 500, `a ball's scallops join: ${steps} of ${cells} cells across the passes split by a step (the surface is continuous there)`);
   // along the end mill's wall: 0.06 mm inside its reach the floor, 0.06 mm outside the top (the wall within that of the cut's edge, wherever the grid's lines run)
   const ux = 12 / Math.hypot(12, 4), uy = 4 / Math.hypot(12, 4), R = 9.525 / 2;
   let inOk = 0, outOk = 0, n = 0;
@@ -214,8 +193,8 @@ const refPieceDist = (ax, ay, bx, by, x, y) => { const vx = bx - ax, vy = by - a
     const yIn = by + ny * (R - 0.06), yOut = by + ny * (R + 0.06);
     if (yIn < 0.5 || yIn > 19.5 || yOut < 0.5 || yOut > 19.5) continue;
     n++;
-    if (Math.abs(cellSurfaceAt(g, A, B, bx + nx * (R - 0.06), yIn) + 3) < 1e-6) inOk++;
-    if (Math.abs(cellSurfaceAt(g, A, B, bx + nx * (R + 0.06), yOut)) < 1e-6) outOk++;
+    if (Math.abs(cellSurfaceAt(g, S, bx + nx * (R - 0.06), yIn) + 3) < 1e-6) inOk++;
+    if (Math.abs(cellSurfaceAt(g, S, bx + nx * (R + 0.06), yOut)) < 1e-6) outOk++;
   }
   ok(n > 150 && inOk >= 0.97 * n && outOk >= 0.97 * n, `an end mill's wall runs where its cut ends: 0.06 mm inside it the floor (${inOk} / ${n}), outside it the top (${outOk} / ${n}) (the cell is ${g.dx.toFixed(3)} mm)`);
 }

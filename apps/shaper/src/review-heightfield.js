@@ -1,44 +1,69 @@
-// apps/shaper/src/review-heightfield.js — TASK 1146: the carved board DRAWN FROM ITS GRID: each cell's surface (#core heightmap-carve cellSurfaces: a plane through
-// the cell's centre with the slope of the cut lowest there, and where a cut's edge makes a real step inside the cell, a floor beyond that edge's line), read
-// straight from two textures by a fragment shader that walks the ray through the cells (a 2D DDA, cell by cell: Amanatides & Woo) and stops at the first surface it
-// meets: a cell's plane, its floor, the VERTICAL WALL on its edge line, the vertical wall between two cells whose surfaces differ by more than the tolerance (a real
-// step: never a slanted joining face), the board's bottom under a cell, or the grid's own side. A ball's scallops join from cell to cell; an end mill's wall stands
-// where its edge runs. Every surface is at or below the exact carve at the cell's centre and corners (cellSurfaces).
+// apps/shaper/src/review-heightfield.js — TASK 1146: the carved board DRAWN FROM ITS GRID (advisor round 3): the surface through the cells' exact SAMPLES (#core
+// heightmap-carve: each cell's four corners, shared with its neighbours, and its centre; four triangles from the centre to each side's corners: CONTINUOUS from
+// cell to cell) and, where a true step (two floors) crosses a cell, its two flats and the vertical wall on the step's line (#core cellSteps). A fragment shader
+// walks the ray through the cells (a 2D DDA, cell by cell: Amanatides & Woo) and stops at the first surface it meets: a cell's triangle, a step's flat or wall,
+// a wall where two cells' surfaces differ by more than the tolerance (only beside a step: elsewhere they are one surface), the board's bottom under a cell, or the
+// grid's own side. The same model in JS: #core cellSurfaceAt (the tests).
 // The wood's LOOK is the Review's two materials (review-view.js faceMaterial / edgeMaterial: the look's colours, textures, roughness): this one material is a
 // MeshStandardMaterial (three's own lights and shading) whose fragment shader finds the surface first and then lights it as a face (a top or the bottom: the
 // face material's colour and texture, the Review's planar UVs) or an edge (a wall or the grid's side: the edge material's), shaded by depth as the meshes are
 // (review-view.js shadeOf: the same table, handed in). It writes the surface's own depth (gl_FragDepth), so the rest of the scene meets it where it truly is.
 // The geometry it rasterises is only the grid's box, drawn from its BACK faces (so a camera inside the box still sees the cells in front of it).
 // three is passed in (review-view.js imports it dynamically).
-import { cellSurfaces, wallTolOf } from '#core/heightmap-carve.js';
+import { cellSteps, wallTolOf, NO_STEP } from '#core/heightmap-carve.js';
 
 const MAX_STEPS = 8192; // cells a ray may cross (a grid is at most this wide across its diagonal: CARVE_GRID's cap)
 
 const PARS = /* glsl */`
 centroid varying vec3 vHfWorld; // (centroid: at the box's edge a pixel's centre may lie off the box; a covered sample's point is on it, so its ray meets the box)
 varying vec3 vHfGrad; // the same point, plainly interpolated: its derivatives are the texture's footprint (a centroid value's are not reliable at the edge)
-uniform sampler2D hfA;         // RGBA32F per cell (#core heightmap-carve cellSurfaces): the main plane's height at the centre, its slope x, y, 1 if an edge splits the cell
-uniform sampler2D hfB;         // RGBA32F per cell: the edge's normal x, y (from the cut toward the centre), its offset e, the floor's height beyond it (the cut's side)
+uniform sampler2D hfL;         // R32F: the cells' samples (#core heightmap-carve g.hl: a lattice at half the cell; (2i, 2j) a corner, (2i + 1, 2j + 1) a centre)
+uniform sampler2D hfS;         // RGBA32F per cell (#core cellSteps): a true step's line (its normal's angle, NO_STEP: none; its offset), the flats either side of it
 uniform vec4 hfGrid;           // the cells' corner (x, y = sketch y) and size (dx, dy)
 uniform ivec2 hfCells;         // nx, ny
 uniform float hfT;             // the board's thickness
-uniform float hfTol;           // the wall tolerance (#core heightmap-carve wallTolOf): pieces closer than this join, farther a vertical wall stands between them
+uniform float hfTol;           // the wall tolerance (#core heightmap-carve wallTolOf): beside a step, two cells closer than this join, farther a wall stands
 uniform vec4 hfSkirt;          // 1 where the grid's side IS the board's edge (min x, max x, min y, max y: relief-model board.skirt), 0 where the board goes on
 uniform mat4 hfProj;           // the camera's projection (the depth the surface writes)
 uniform sampler2D hfFaceMap; uniform float hfFaceHasMap; uniform mat3 hfFaceUvT; uniform float hfGrainAlongX; uniform float hfTile;
 uniform sampler2D hfEdgeMap; uniform float hfEdgeHasMap; uniform mat3 hfEdgeUvT; uniform float hfEdgeTile; uniform vec3 hfEdgeColor; uniform vec3 hfEdgeEmissive;
 uniform vec2 hfShTop; uniform vec2 hfShFloor; uniform vec2 hfShWall; uniform vec2 hfShSide; uniform vec2 hfShBottom; // [tone, darkening over the full thickness]
-// one cell's surface: the main plane, and beyond its edge line (if any) a flat (lower: a cut's floor; higher: the wood the centre's cut did not take)
-struct HfCell { vec2 c; float zH; vec2 g; bool edge; vec2 n; float e; float zL; };
+// one cell: its corners' and centre's samples, or its step (the flat where (p - c) . n >= e: zF, the other side: zB)
+struct HfCell { vec2 c; float z00; float z10; float z01; float z11; float zc; bool step; vec2 n; float e; float zF; float zB; };
 HfCell hfCell(int i, int j) {
-  vec4 a = texelFetch(hfA, ivec2(i, j), 0), b = texelFetch(hfB, ivec2(i, j), 0);
   HfCell C; C.c = vec2(hfGrid.x + (float(i) + 0.5) * hfGrid.z, hfGrid.y + (float(j) + 0.5) * hfGrid.w);
-  C.zH = a.x; C.g = a.yz; C.edge = a.w > 0.5; C.n = b.xy; C.e = b.z; C.zL = b.w; return C;
+  ivec2 q = ivec2(2 * i, 2 * j);
+  C.z00 = texelFetch(hfL, q, 0).r; C.z10 = texelFetch(hfL, q + ivec2(2, 0), 0).r; C.z01 = texelFetch(hfL, q + ivec2(0, 2), 0).r; C.z11 = texelFetch(hfL, q + ivec2(2, 2), 0).r;
+  C.zc = texelFetch(hfL, q + ivec2(1, 1), 0).r;
+  vec4 s = texelFetch(hfS, ivec2(i, j), 0);
+  C.step = s.x < ${NO_STEP - 1}.0; C.n = vec2(cos(s.x), sin(s.x)); C.e = s.y; C.zF = s.z; C.zB = s.w;
+  return C;
 }
-bool hfOnFloor(HfCell C, vec2 p) { return C.edge && dot(p - C.c, C.n) < C.e; }
+// triangle s of a cell (0: the +x side's, 1: -x, 2: +y, 3: -y): its plane z = zc + g . (p - c)
+vec2 hfTriG(HfCell C, int s) {
+  float hx = 0.5 * hfGrid.z, hy = 0.5 * hfGrid.w;
+  if (s == 0) return vec2(((C.z10 + C.z11) * 0.5 - C.zc) / hx, (C.z11 - C.z10) * 0.5 / hy);
+  if (s == 1) return vec2(-((C.z00 + C.z01) * 0.5 - C.zc) / hx, (C.z01 - C.z00) * 0.5 / hy);
+  if (s == 2) return vec2((C.z11 - C.z01) * 0.5 / hx, ((C.z01 + C.z11) * 0.5 - C.zc) / hy);
+  return vec2((C.z10 - C.z00) * 0.5 / hx, -((C.z00 + C.z10) * 0.5 - C.zc) / hy);
+}
+// which triangle of the cell p lies in
+int hfTriOf(HfCell C, vec2 p) {
+  vec2 r = (p - C.c) / (0.5 * hfGrid.zw);
+  return r.x >= abs(r.y) ? 0 : -r.x >= abs(r.y) ? 1 : r.y >= 0.0 ? 2 : 3;
+}
+bool hfInTri(HfCell C, int s, vec2 p) {
+  vec2 r = (p - C.c) / (0.5 * hfGrid.zw);
+  float e = 1e-4;
+  return s == 0 ? r.x >= abs(r.y) - e : s == 1 ? -r.x >= abs(r.y) - e : s == 2 ? r.y >= abs(r.x) - e : -r.y >= abs(r.x) - e;
+}
+bool hfFront(HfCell C, vec2 p) { return dot(p - C.c, C.n) >= C.e; }
 // the surface at p (never above the board's top; -T and below: no wood there) and its normal
-float hfZ(HfCell C, vec2 p) { return min(0.0, hfOnFloor(C, p) ? C.zL : C.zH + dot(C.g, p - C.c)); }
-vec3 hfNormal(HfCell C, vec2 p) { return hfOnFloor(C, p) || C.zH + dot(C.g, p - C.c) >= 0.0 ? vec3(0.0, 1.0, 0.0) : normalize(vec3(-C.g.x, 1.0, -C.g.y)); }
+float hfZ(HfCell C, vec2 p) {
+  if (C.step) return hfFront(C, p) ? C.zF : C.zB;
+  return min(0.0, C.zc + dot(hfTriG(C, hfTriOf(C, p)), p - C.c));
+}
+vec3 hfNormal(HfCell C, vec2 p) { if (C.step) return vec3(0.0, 1.0, 0.0); vec2 g = hfTriG(C, hfTriOf(C, p)); return normalize(vec3(-g.x, 1.0, -g.y)); }
 bool hfSolidAt(HfCell C, vec2 p) { return hfZ(C, p) > -hfT + 1e-4; }
 // the first surface along the ray o + t d (t >= 0) in the grid's box: true and the point, its world normal and its kind (0 a top, 1 a wall, 2 the grid's side, 3 the bottom)
 bool hfMarch(vec3 o, vec3 d, out vec3 P, out vec3 N, out int kind) {
@@ -71,25 +96,27 @@ bool hfMarch(vec3 o, vec3 d, out vec3 P, out vec3 N, out int kind) {
   float tmj = d.z != 0.0 ? (Z0 + float(j + (sj > 0 ? 1 : 0)) * DZ - o.z) * inv.z : 1e30;
   for (int n = 0; n < ${MAX_STEPS}; n++) {
     float tn = min(min(tmi, tmj), t1);
-    // within this cell, [t, tn]: the main plane, the floor beyond the edge, the wall on the edge line (seen from the floor's side); the first of them
+    // within this cell, [t, tn]: its triangles, or its step's two flats and the wall on the step's line (seen from the lower side); the first of them
     float best = 1e30; vec3 bN = vec3(0.0, 1.0, 0.0); int bK = 0;
-    float den = d.y - dot(C.g, d.xz);
-    if (den < 0.0) {
-      float th = (C.zH + dot(C.g, o.xz - C.c) - o.y) / den;
-      vec2 q = o.xz + d.xz * th;
-      if (th >= t && th <= tn && !hfOnFloor(C, q) && hfSolidAt(C, q)) { best = th; bN = hfNormal(C, q); bK = 0; }
-    }
-    if (C.edge && d.y < 0.0) { // the flat beyond the edge
-      float tl = (C.zL - o.y) / d.y;
-      vec2 q = o.xz + d.xz * tl;
-      if (tl >= t && tl <= tn && tl < best && hfOnFloor(C, q) && C.zL > -hfT + 1e-4) { best = tl; bN = vec3(0.0, 1.0, 0.0); bK = 0; }
-    }
-    if (C.edge) { // the wall on the edge line: crossing into the higher side below its surface (from the lower side, above it)
+    if (!C.step) {
+      for (int s = 0; s < 4; s++) {
+        vec2 g = hfTriG(C, s);
+        float den = d.y - dot(g, d.xz);
+        if (den >= 0.0) continue;
+        float th = (C.zc + dot(g, o.xz - C.c) - o.y) / den;
+        vec2 q = o.xz + d.xz * th;
+        if (th >= t && th <= tn && th < best && hfInTri(C, s, q) && o.y + d.y * th > -hfT + 1e-4) { best = th; bN = normalize(vec3(-g.x, 1.0, -g.y)); bK = 0; }
+      }
+    } else {
+      if (d.y < 0.0) for (int f = 0; f < 2; f++) { // the flats
+        float zf = f == 0 ? C.zF : C.zB, tl = (zf - o.y) / d.y;
+        vec2 q = o.xz + d.xz * tl;
+        if (tl >= t && tl <= tn && tl < best && hfFront(C, q) == (f == 0) && zf > -hfT + 1e-4) { best = tl; bN = vec3(0.0, 1.0, 0.0); bK = 0; }
+      }
       float dn = dot(d.xz, C.n);
-      if (abs(dn) > 1e-12) {
+      if (abs(dn) > 1e-12) { // the wall on the line: crossing into the higher side below its flat
         float te = (C.e - dot(o.xz - C.c, C.n)) / dn;
-        vec2 q2 = o.xz + d.xz * te;
-        float y = o.y + d.y * te, zMain = min(0.0, C.zH + dot(C.g, q2 - C.c)), zOther = C.zL, zIn = dn > 0.0 ? zMain : zOther, zOut = dn > 0.0 ? zOther : zMain;
+        float y = o.y + d.y * te, zIn = dn > 0.0 ? C.zF : C.zB, zOut = dn > 0.0 ? C.zB : C.zF;
         if (te >= t && te <= tn && te < best && y < zIn && y > zOut) { best = te; bN = dn > 0.0 ? vec3(-C.n.x, 0.0, -C.n.y) : vec3(C.n.x, 0.0, C.n.y); bK = 1; }
       }
     }
@@ -144,14 +171,14 @@ const MAP = /* glsl */`
 
 /**
  * createHeightField(THREE) -> { mesh, setGrid(grid, skirt), update(grid, rect), setLook({ face, edge, grainAlongX, tile, edgeTile, shade }), dispose() }
- *   setGrid(grid, skirt): the grid's cells' surfaces (#core heightmap-carve cellSurfaces; the cells: points at x0 + i dx, each its cell's centre) into the textures, the box round them; `skirt`
+ *   setGrid(grid, skirt): the grid's samples and its cells' steps (#core heightmap-carve g.hl, cellSteps; the cells: points at x0 + i dx, each its cell's centre) into the textures, the box round them; `skirt`
  *     (#core relief-model board.skirt): the grid's sides that are the board's edge (elsewhere the board goes on beyond the grid).
  *   update(grid, rect): the rows of `rect` ({ j0, j1 }, cells) made again and uploaded (a simulation's carve).
  *   setLook: the two materials of the Review (face / edge: their colour, map, emissive, roughness, metalness, opacity), the UV tiles and the depth shade table.
  */
 export function createHeightField(THREE) {
   const uniforms = {
-    hfA: { value: null }, hfB: { value: null }, hfTol: { value: 0 }, hfSkirt: { value: new THREE.Vector4() }, hfGrid: { value: new THREE.Vector4() }, hfCells: { value: [1, 1] }, hfT: { value: 1 }, hfProj: { value: new THREE.Matrix4() },
+    hfL: { value: null }, hfS: { value: null }, hfTol: { value: 0 }, hfSkirt: { value: new THREE.Vector4() }, hfGrid: { value: new THREE.Vector4() }, hfCells: { value: [1, 1] }, hfT: { value: 1 }, hfProj: { value: new THREE.Matrix4() },
     hfFaceMap: { value: null }, hfFaceHasMap: { value: 0 }, hfFaceUvT: { value: new THREE.Matrix3() }, hfGrainAlongX: { value: 0 }, hfTile: { value: 1 },
     hfEdgeMap: { value: null }, hfEdgeHasMap: { value: 0 }, hfEdgeUvT: { value: new THREE.Matrix3() }, hfEdgeTile: { value: 1 }, hfEdgeColor: { value: new THREE.Color() }, hfEdgeEmissive: { value: new THREE.Color() },
     hfShTop: { value: new THREE.Vector2(1, 0) }, hfShFloor: { value: new THREE.Vector2(1, 0) }, hfShWall: { value: new THREE.Vector2(1, 0) }, hfShSide: { value: new THREE.Vector2(1, 0) }, hfShBottom: { value: new THREE.Vector2(1, 0) },
@@ -175,19 +202,23 @@ export function createHeightField(THREE) {
   mesh.name = 'heightfield';
   mesh.frustumCulled = false;
   mesh.onBeforeRender = (renderer, scene, camera) => { uniforms.hfProj.value.copy(camera.projectionMatrix); };
-  let texA = null, texB = null, dataA = null, dataB = null;
-  const tex = (data, nx, ny) => { const t = new THREE.DataTexture(data, nx, ny, THREE.RGBAFormat, THREE.FloatType); t.minFilter = t.magFilter = THREE.NearestFilter; t.generateMipmaps = false; return t; };
+  let texL = null, texS = null, dataL = null, dataS = null;
+  const tex = (data, w, h, format) => { const t = new THREE.DataTexture(data, w, h, format, THREE.FloatType); t.minFilter = t.magFilter = THREE.NearestFilter; t.generateMipmaps = false; return t; };
+  const LX = (g) => 2 * g.nx + 1;
+  // the samples of lattice rows b0..b1 into the texture's data (single precision)
+  const copyRows = (g, b0, b1) => { const w = LX(g); for (let b = Math.max(0, b0); b <= Math.min(2 * g.ny, b1); b++) for (let a = 0; a < w; a++) dataL[b * w + a] = g.hl[b * w + a]; };
   function setGrid(g, skirt) {
     uniforms.hfSkirt.value.set(skirt.minX ? 1 : 0, skirt.maxX ? 1 : 0, skirt.minY ? 1 : 0, skirt.maxY ? 1 : 0);
     const { nx, ny } = g;
-    if (!texA || texA.image.width !== nx || texA.image.height !== ny) {
-      if (texA) { texA.dispose(); texB.dispose(); }
-      dataA = new Float32Array(4 * nx * ny); dataB = new Float32Array(4 * nx * ny);
-      texA = tex(dataA, nx, ny); texB = tex(dataB, nx, ny);
-      uniforms.hfA.value = texA; uniforms.hfB.value = texB;
+    if (!texS || texS.image.width !== nx || texS.image.height !== ny) {
+      if (texS) { texL.dispose(); texS.dispose(); }
+      dataL = new Float32Array(LX(g) * (2 * ny + 1)); dataS = new Float32Array(4 * nx * ny);
+      texL = tex(dataL, LX(g), 2 * ny + 1, THREE.RedFormat); texS = tex(dataS, nx, ny, THREE.RGBAFormat);
+      uniforms.hfL.value = texL; uniforms.hfS.value = texS;
     }
-    cellSurfaces(g, dataA, dataB);
-    texA.needsUpdate = true; texB.needsUpdate = true;
+    copyRows(g, 0, 2 * ny);
+    cellSteps(g, dataS);
+    texL.needsUpdate = true; texS.needsUpdate = true;
     uniforms.hfTol.value = wallTolOf(g);
     const X0 = g.x0 - g.dx / 2, Z0 = g.y0 - g.dy / 2, W = nx * g.dx, H = ny * g.dy;
     uniforms.hfGrid.value.set(X0, Z0, g.dx, g.dy);
@@ -197,9 +228,10 @@ export function createHeightField(THREE) {
     mesh.scale.set(W, g.T + 1e-3, H); // (a hair taller than the board: the box's faces never sit on the surface it draws)
     mesh.updateMatrixWorld();
   }
-  function update(g, rect) { // the dirty rectangle's cells (a changed corner touches the cells round it: one cell more each side)
-    cellSurfaces(g, dataA, dataB, { i0: rect.i0 - 1, i1: rect.i1 + 1, j0: rect.j0 - 1, j1: rect.j1 + 1 });
-    texA.needsUpdate = true; texB.needsUpdate = true;
+  function update(g, rect) { // the dirty rectangle's cells: their samples' rows, their steps (one cell more each side: a corner is read by the cells round it)
+    copyRows(g, 2 * rect.j0, 2 * rect.j1 + 2);
+    cellSteps(g, dataS, { i0: rect.i0 - 1, i1: rect.i1 + 1, j0: rect.j0 - 1, j1: rect.j1 + 1 });
+    texL.needsUpdate = true; texS.needsUpdate = true;
   }
   function setLook({ face, edge, grainAlongX, tile, edgeTile, shade }) {
     for (const k of ['color', 'roughness', 'metalness', 'opacity', 'transparent']) if (k === 'color') material.color.copy(face.color); else material[k] = face[k];
@@ -215,8 +247,8 @@ export function createHeightField(THREE) {
     for (const [k, v] of Object.entries({ hfShTop: shade.top, hfShFloor: shade.floor, hfShWall: shade.wall, hfShSide: shade.side, hfShBottom: shade.bottom })) uniforms[k].value.set(v[0], v[1]);
     material.needsUpdate = true;
   }
-  function dispose() { geometry.dispose(); material.dispose(); if (texA) { texA.dispose(); texB.dispose(); } }
+  function dispose() { geometry.dispose(); material.dispose(); if (texS) { texL.dispose(); texS.dispose(); } }
   // what is drawn (read by the tests): the cells, their size, the box, the texture's bytes
-  const info = () => ({ cells: [uniforms.hfCells.value[0], uniforms.hfCells.value[1]], cell: [uniforms.hfGrid.value.z, uniforms.hfGrid.value.w], corner: [uniforms.hfGrid.value.x, uniforms.hfGrid.value.y], T: uniforms.hfT.value, bytes: dataA ? dataA.byteLength + dataB.byteLength : 0 });
-  return { mesh, setGrid, update, setLook, dispose, info, get bytes() { return dataA ? dataA.byteLength + dataB.byteLength : 0; } };
+  const info = () => ({ cells: [uniforms.hfCells.value[0], uniforms.hfCells.value[1]], cell: [uniforms.hfGrid.value.z, uniforms.hfGrid.value.w], corner: [uniforms.hfGrid.value.x, uniforms.hfGrid.value.y], T: uniforms.hfT.value, bytes: dataS ? dataL.byteLength + dataS.byteLength : 0 });
+  return { mesh, setGrid, update, setLook, dispose, info, get bytes() { return dataS ? dataL.byteLength + dataS.byteLength : 0; } };
 }

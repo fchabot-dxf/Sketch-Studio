@@ -97,20 +97,13 @@ export function createCarveGrid({ minX, minY, maxX, maxY, thickness, inBoard = n
     own: new Int32Array(n).fill(-1), ownPiece: new Int32Array(n), sources: [], sourceOf: new Map(), dirty: null, idx: (i, j) => j * nx + i };
   if (inBoard) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) if (!inBoard(g.x0 + i * g.dx, g.y0 + j * g.dy)) { const k = j * nx + i; g.h[k] = g.hc[k] = -T; g.cov[k] = 1; }
   g.seed = { h: g.h.slice(), hc: g.hc.slice(), cov: g.cov.slice() };
-  if (g.cells) { // TASK 1146 (advisor round 2): what the cutters' SURFACE does in each cell (cellSurfaces below): its centre and its corners carved exactly, the slope
-    // of the cut that is lowest at the centre, the edge of the lowest cut that does not reach the centre
-    g.zc = g.hc.slice(); g.gx = new Float32Array(n); g.gy = new Float32Array(n);
-    g.wnx = new Float32Array(n); g.wny = new Float32Array(n); g.wb = new Float32Array(n).fill(-Infinity); // (the centre's cut: its direction from the travel, how far past the centre it ends)
-    g.w2x = new Float32Array(n); g.w2y = new Float32Array(n); g.w2b = new Float32Array(n).fill(-Infinity); // (as low from another direction: a second candidate edge)
-    g.wam = new Uint8Array(n); // (1: as low from a third direction: no edge line of the centre's cut holds)
-    g.wz = new Float64Array(n).fill(Infinity); g.oz = new Float64Array(n).fill(Infinity); // (the lowest over the cell of the centre's cut; of every other cut over the centre)
-    g.e2z = new Float64Array(n).fill(Infinity); g.e2x = new Float32Array(n); g.e2y = new Float32Array(n); g.e2e = new Float32Array(n); g.eam = new Uint8Array(n); // (cuts missing the centre from a second direction; a third)
-    g.edz = new Float64Array(n).fill(Infinity); g.enx = new Float32Array(n); g.eny = new Float32Array(n); g.ee = new Float32Array(n);
-    const NX = nx + 1, NY = ny + 1;
-    g.hn = new Float64Array(NX * NY);
-    g.ncv = new Float32Array(4 * NX * NY); // (each corner: how far along its 4 sides (+x, -x, +y, -y) the flat cuts lowest at it reach: where a step crosses)
-    if (inBoard) for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) if (!inBoard(g.x0 - dx / 2 + i * dx, g.y0 - dy / 2 + j * dy)) g.hn[j * NX + i] = -T;
-    g.seed.zc = g.zc.slice(); g.seed.hn = g.hn.slice();
+  if (g.cells) { // TASK 1146 (advisor round 3): the cells' SAMPLES (carveCells): a lattice at half the cell, and how far each side sample's flat cut reaches along the sides
+    const LX = 2 * nx + 1, LY = 2 * ny + 1;
+    g.hl = new Float64Array(LX * LY); g.lcv = new Float32Array(4 * LX * LY);
+    g.bnx = Math.ceil(LX / CARVE_BLOCK); const nb = g.bnx * Math.ceil(LY / CARVE_BLOCK);
+    g.bmax = new Float64Array(nb); g.bdirty = new Uint8Array(nb).fill(1); g.bfresh = new Int32Array(nb).fill(-1e9); g.bskip = new Uint8Array(nb); g.bcall = 0; // (carveCells' blocks)
+    if (inBoard) for (let b = 0; b < LY; b++) for (let a = 0; a < LX; a++) if (!inBoard(g.x0 - dx / 2 + (a * dx) / 2, g.y0 - dy / 2 + (b * dy) / 2)) g.hl[b * LX + a] = -T;
+    g.seed.hl = g.hl.slice();
   }
   return g;
 }
@@ -144,13 +137,13 @@ export function isoFromHigh(g, low, len) {
 /** Back to the uncut board (its seed); all of it dirty. */
 export function resetCarveGrid(g) {
   g.h.set(g.seed.h); g.hc.set(g.seed.hc); g.cov.set(g.seed.cov); g.flat.fill(1); g.own.fill(-1); g.sources.length = 0; g.sourceOf.clear();
-  if (g.cells) { g.zc.set(g.seed.zc); g.gx.fill(0); g.gy.fill(0); g.wb.fill(-Infinity); g.w2b.fill(-Infinity); g.wam.fill(0); g.wz.fill(Infinity); g.oz.fill(Infinity); g.edz.fill(Infinity); g.e2z.fill(Infinity); g.eam.fill(0); g.ncv.fill(0); g.hn.set(g.seed.hn); }
+  if (g.cells) { g.hl.set(g.seed.hl); g.lcv.fill(0); g.bdirty.fill(1); }
   g.dirty = { i0: 0, i1: g.nx - 1, j0: 0, j1: g.ny - 1 };
 }
 /** The dirty rectangle (points, inclusive) the meshes have taken: cleared. */
 export function clearDirty(g) { g.dirty = null; }
-// the cells round corner (i, j) (TASK 1146: a corner's value is read by its four cells)
-function growCorner(g, i, j) { grow(g, Math.max(0, i - 1), Math.max(0, j - 1)); grow(g, Math.min(g.nx - 1, i), Math.min(g.ny - 1, j)); }
+// the cells round lattice sample (a, b) (TASK 1146: a sample on a cell's side or corner is read by the cells round it)
+function growLattice(g, a, b) { grow(g, Math.max(0, (a - 1) >> 1), Math.max(0, (b - 1) >> 1)); grow(g, Math.min(g.nx - 1, a >> 1), Math.min(g.ny - 1, b >> 1)); }
 function grow(g, i, j) {
   const r = g.dirty;
   if (!r) g.dirty = { i0: i, i1: i, j0: j, j1: j };
@@ -178,7 +171,7 @@ function lower(g, k, cutZ, c, crisp, isFlat, sid, piece) {
   }
   return changed;
 }
-/** TASK 1146: the distance from the segment (x1, y1)-(x2, y2) to the box [-hx, hx] x [-hy, hy] (0 where it crosses it): the nearest of its two ends to the box
+/** TASK 1146: the distance from the segment (x1, y1)-(x2, y2) to the box [-hx, hx] x [-hy, hy] (carveCells: how near a piece comes to a block of samples) (0 where it crosses it): the nearest of its two ends to the box
  *  and the box's four corners to it (two disjoint convex shapes are nearest at a vertex of one). */
 export function segmentBoxDistance(x1, y1, x2, y2, hx, hy) {
   const vx = x2 - x1, vy = y2 - y1;
@@ -253,120 +246,79 @@ export function carveSegment(g, ax, ay, bx, by, depth, surf, sid = -1, piece = 0
   }
   return changed;
 }
-// TASK 1146: the carve of a CELLS grid (g.cells: each point stands for its cell, drawn by the 3D Review: apps/shaper/src/review-heightfield.js). Per cell, plain
-// minima (order-independent):
-//   hc   the LOWEST the bit reaches over the cell (its surface at the cell's nearest distance to the segment);
-//   zc, gx, gy   the cut that is lowest at the cell's CENTRE: its surface there (exact) and its slope there (the bit's own profile's slope, toward the travel);
-//   edz, enx, eny, ee   the lowest cut that reaches the cell but NOT its centre (its lowest over the cell), and where its edge crosses the cell: the line
-//        (p - c) . n = e (n: from the travel toward the centre; e = reach - the centre's distance, < 0), the tangent of its capsule there (all of the cut lies beyond it);
-//   hn   at the cells' CORNERS (a grid of (nx + 1) x (ny + 1) nodes): the bit's surface at the corner (exact).
-// The smooth field, the coverage, the floors' flags and owners are the POINT grid's (the Fusion part's surface and its rim rule read them; nothing reads them on a
-// cells grid). cellSurfaces turns these into the surface the 3D draws.
-const SAME_DIR = Math.cos((10 * Math.PI) / 180); // two cuts' directions closer than this: one edge line (a pass's next piece)
-const slopeAt = (surf, d) => { const h = 1e-4, a = Math.max(0, d - h), b = Math.min(surf.reach, d + h); return b > a ? (surf.heightAt(b) - surf.heightAt(a)) / (b - a) : 0; };
+// TASK 1146 (advisor round 3): the carve of a CELLS grid (g.cells: each point stands for its cell, drawn by the 3D Review: apps/shaper/src/review-heightfield.js).
+// The cells' SAMPLES are their CORNERS and their CENTRES: the points (a, b), a + b even, of a lattice at half the cell (g.hl: (2 nx + 1) x (2 ny + 1) points at
+// x0 - dx / 2 + a dx / 2, y0 - dy / 2 + b dy / 2: a, b even a corner, SHARED by the four cells round it; both odd a centre; the others are not carved), each the
+// EXACT carve there: the lowest any bit's surface is at that point (its profile at the point's exact distance to the travel), a plain minimum (order-independent).
+// `hc` = each cell's centre sample (the cell's own height: the passes' surface and the tests read it). At each corner `lcv` keeps how far its FLAT cut (an end
+// mill's floor, a fill) reaches along the cells' sides toward the next corners (+x, -x, +y, -y): where a step between two floors crosses that side, exactly
+// (cellSteps).
+/** The blocks of samples carveCells bounds (lattice points a side): a block is skipped when the cut cannot lower any sample in it. */
+const CARVE_BLOCK = 8, CARVE_BLOCK_REFRESH = 32;
+// the highest sample of block (ba, bb) (its corners' and centres' points of the lattice)
+function blockMax(g, ba, bb) {
+  const LX = 2 * g.nx + 1, LY = 2 * g.ny + 1, BS = CARVE_BLOCK, hl = g.hl;
+  let m = -Infinity;
+  for (let b = bb * BS; b < Math.min(LY, (bb + 1) * BS); b++) for (let a = ba * BS + ((ba * BS + b) & 1); a < Math.min(LX, (ba + 1) * BS); a += 2) if (hl[b * LX + a] > m) m = hl[b * LX + a];
+  return m;
+}
 function carveCells(g, ax, ay, bx, by, depth, surf) {
-  const R = surf.reach, hx = g.dx / 2, hy = g.dy / 2, diag = Math.hypot(hx, hy), band = R + diag, hc = g.hc, zFloor = Math.max(-g.T, -depth), flat = surf.flatTo >= R, T = g.T;
+  const R = surf.reach, R2 = R * R, hx = g.dx / 2, hy = g.dy / 2, zFloor = Math.max(-g.T, -depth), flat = surf.flatTo >= R, T = g.T;
+  const LX = 2 * g.nx + 1, LY = 2 * g.ny + 1, lx0 = g.x0 - hx, ly0 = g.y0 - hy, hl = g.hl, cv = g.lcv;
   const vx = bx - ax, vy = by - ay, L2 = vx * vx + vy * vy;
-  // each cell's nearest distance, exactly: a cell whose whole box projects within the segment's span: its centre's distance across the segment less the box's
-  // half-width across it; one wholly before the start (past the end): the start's (the end's) distance to the box; one across an end: segmentBoxDistance
-  const Lv = Math.sqrt(L2), ux = Lv > 1e-9 ? vx / Lv : 0, uy = Lv > 1e-9 ? vy / Lv : 0, halfAlong = Math.abs(ux) * hx + Math.abs(uy) * hy, halfAcross = Math.abs(uy) * hx + Math.abs(ux) * hy;
-  const zc = g.zc, edz = g.edz;
-  let changed = false;
-  let j0 = Math.max(0, Math.floor((Math.min(ay, by) - band - g.y0) / g.dy)), j1 = Math.min(g.ny - 1, Math.ceil((Math.max(ay, by) + band - g.y0) / g.dy));
-  for (let j = j0; j <= j1; j++) {
-    const py = g.y0 + j * g.dy;
-    let ta = 0, tb = 1;
-    if (Math.abs(vy) > 1e-12) { const t1 = (py - band - ay) / vy, t2 = (py + band - ay) / vy; ta = Math.max(0, Math.min(t1, t2)); tb = Math.min(1, Math.max(t1, t2)); if (ta > tb) continue; }
-    else if (Math.abs(py - ay) > band) continue;
-    const xa = ax + ta * vx, xb = ax + tb * vx;
-    const i0 = Math.max(0, Math.floor((Math.min(xa, xb) - band - g.x0) / g.dx)), i1 = Math.min(g.nx - 1, Math.ceil((Math.max(xa, xb) + band - g.x0) / g.dx));
-    for (let i = i0; i <= i1; i++) {
-      const k = j * g.nx + i;
-      // (already as deep as this cut's tip, or deeper, over the cell and at its centre, and the centre's cut ends beyond the cell: nothing this cut can change)
-      if (hc[k] <= zFloor && zc[k] <= zFloor && g.wb[k] >= diag) continue;
-      const px = g.x0 + i * g.dx, along = (px - ax) * ux + (py - ay) * uy;
-      let dc;
-      if (Lv <= 1e-9 || along + halfAlong <= 0) { const ox = Math.max(0, Math.abs(ax - px) - hx), oy = Math.max(0, Math.abs(ay - py) - hy); dc = Math.sqrt(ox * ox + oy * oy); } // all of it before the start: from a
-      else if (along - halfAlong >= Lv) { const ox = Math.max(0, Math.abs(bx - px) - hx), oy = Math.max(0, Math.abs(by - py) - hy); dc = Math.sqrt(ox * ox + oy * oy); } // all past the end: from b
-      else if (along >= halfAlong && along + halfAlong <= Lv) dc = Math.max(0, Math.abs((px - ax) * uy - (py - ay) * ux) - halfAcross); // beside it
-      else { // across an end: the exact solver, unless the cell's centre is within reach and even the nearest the cell could come (its centre's distance less
-        // half its diagonal) cannot lower its lowest: then that bound stands for the cut's lowest over the cell (only ever lower than the truth: conservative)
-        let t0 = Lv > 1e-9 ? along / Lv : 0; if (t0 < 0) t0 = 0; else if (t0 > 1) t0 = 1;
-        const cx0 = px - ax - t0 * vx, cy0 = py - ay - t0 * vy, d0 = Math.sqrt(cx0 * cx0 + cy0 * cy0);
-        if (d0 <= R && (flat || -depth + surf.heightAt(Math.max(0, d0 - diag)) >= hc[k])) dc = Math.max(0, d0 - diag);
-        else dc = segmentBoxDistance(ax - px, ay - py, bx - px, by - py, hx, hy);
-      }
-      if (dc > R) continue;
-      const z = flat ? zFloor : Math.max(-T, -depth + surf.heightAt(dc));
-      if (z < hc[k]) { hc[k] = z; changed = true; grow(g, i, j); }
-      // the centre: the cut's surface and slope there, or (out of its reach) its edge across the cell
-      let t = Lv > 1e-9 ? along / Lv : 0; if (t < 0) t = 0; else if (t > 1) t = 1;
-      const fx = ax + t * vx, fy = ay + t * vy, ex = px - fx, ey = py - fy, d = Math.sqrt(ex * ex + ey * ey);
-      if (d <= R) {
-        const zcut = flat ? zFloor : Math.max(-T, -depth + surf.heightAt(d)), b = d > 1e-9 ? R - d : Infinity;
-        // the lowest at the centre; on a tie (pieces of one pass, one depth) the one whose edge lies farthest past the centre: the union of their reaches ends there
-        const tie = zcut >= zc[k] - EPS && zcut <= zc[k] + EPS, ux1 = d > 1e-9 ? ex / d : 0, uy1 = d > 1e-9 ? ey / d : 0;
-        if (zcut < zc[k] - EPS) { // lower: this cut alone, its slope, where it ends past the centre
-          if (g.wz[k] < g.oz[k]) g.oz[k] = g.wz[k]; // (the cut it replaces still lies over the cell)
-          g.wz[k] = z; zc[k] = zcut;
-          const s = flat || d < 1e-9 || zcut <= -T ? 0 : slopeAt(surf, d) / d; // (the profile's slope, along the direction away from the travel)
-          g.gx[k] = s * ex; g.gy[k] = s * ey; g.wb[k] = b; g.wnx[k] = ux1; g.wny[k] = uy1; g.w2b[k] = -Infinity; g.wam[k] = 0; changed = true; grow(g, i, j);
-        } else if (!tie) { if (z < g.oz[k]) { g.oz[k] = z; changed = true; grow(g, i, j); } // (a cut over the centre, not the lowest there: how low it goes in the cell)
-        } else if (tie && b > -Infinity) {
-          if (z < g.wz[k]) g.wz[k] = z; // as low (a pass's next piece, another pass at that depth): where it ends, in its own direction: the two directions whose ends
-          // lie farthest past the centre are kept (cellSurfaces keeps the one whose line the corners agree with)
-          if (!Number.isFinite(g.wb[k]) || ux1 * g.wnx[k] + uy1 * g.wny[k] >= SAME_DIR) { if (b > g.wb[k]) { g.wb[k] = b; g.wnx[k] = ux1; g.wny[k] = uy1; changed = true; grow(g, i, j); } }
-          else if (!Number.isFinite(g.w2b[k]) || ux1 * g.w2x[k] + uy1 * g.w2y[k] >= SAME_DIR) { if (b > g.w2b[k]) { g.w2b[k] = b; g.w2x[k] = ux1; g.w2y[k] = uy1; changed = true; grow(g, i, j); } }
-          else if (!g.wam[k]) { g.wam[k] = 1; changed = true; grow(g, i, j); } // (a third direction: no one line holds)
-        }
-      } else {
-        // the cuts that miss the centre, by direction: the first direction's lowest (on a tie the one whose edge comes nearest the centre), a second direction's
-        // lowest likewise, a third: flagged (no one edge line holds)
-        const nx1 = ex / d, ny1 = ey / d, ee1 = R - d;
-        if (!Number.isFinite(edz[k]) || nx1 * g.enx[k] + ny1 * g.eny[k] >= SAME_DIR) {
-          if (z < edz[k] - EPS || (z <= edz[k] + EPS && ee1 > g.ee[k])) { edz[k] = Math.min(edz[k], z); g.enx[k] = nx1; g.eny[k] = ny1; g.ee[k] = ee1; changed = true; grow(g, i, j); }
-        } else if (!Number.isFinite(g.e2z[k]) || nx1 * g.e2x[k] + ny1 * g.e2y[k] >= SAME_DIR) {
-          if (z < g.e2z[k] - EPS || (z <= g.e2z[k] + EPS && ee1 > g.e2e[k])) { g.e2z[k] = Math.min(g.e2z[k], z); g.e2x[k] = nx1; g.e2y[k] = ny1; g.e2e[k] = ee1; changed = true; grow(g, i, j); }
-        } else if (!g.eam[k]) { g.eam[k] = 1; changed = true; grow(g, i, j); }
-      }
+  const b0 = Math.max(0, Math.floor((Math.min(ay, by) - R - ly0) / hy)), b1 = Math.min(LY - 1, Math.ceil((Math.max(ay, by) + R - ly0) / hy));
+  // THE BLOCKS' BOUND: a block of samples is skipped when no sample in it is above the lowest this cut can reach over the block (its tip's depth for a flat cut;
+  // else its surface at the block's nearest distance to the piece): g.bmax[block] is never below its highest sample (lowered only when measured again)
+  const BS = CARVE_BLOCK, nbx = g.bnx, bmax = g.bmax, bdirty = g.bdirty, bskip = g.bskip, bd = Math.hypot(((BS - 1) / 2) * hx, ((BS - 1) / 2) * hy), call = ++g.bcall;
+  const xL = Math.max(0, Math.floor((Math.min(ax, bx) - R - lx0) / hx)), xH = Math.min(LX - 1, Math.ceil((Math.max(ax, bx) + R - lx0) / hx));
+  for (let bb = (b0 / BS) | 0; bb <= ((b1 / BS) | 0); bb++) for (let ba = (xL / BS) | 0; ba <= ((xH / BS) | 0); ba++) {
+    const k = bb * nbx + ba, cx = lx0 + (ba * BS + (BS - 1) / 2) * hx, cy = ly0 + (bb * BS + (BS - 1) / 2) * hy; // (no sample of the block nearer the piece than its centre's distance less its half-diagonal)
+    let t = L2 > 1e-18 ? ((cx - ax) * vx + (cy - ay) * vy) / L2 : 0; if (t < 0) t = 0; else if (t > 1) t = 1;
+    const dlb = Math.max(0, Math.hypot(cx - ax - t * vx, cy - ay - t * vy) - bd);
+    let skip = dlb > R;
+    if (!skip) {
+      const zlb = flat ? zFloor - EPS : Math.max(-T, -depth + surf.heightAt(dlb)); // (a flat cut: a sample as deep as its tip may still take its reach along a side)
+      if (bdirty[k] && call - g.bfresh[k] >= CARVE_BLOCK_REFRESH) { bmax[k] = blockMax(g, ba, bb); bdirty[k] = 0; g.bfresh[k] = call; } // (measured again at most every so many pieces)
+      skip = flat ? bmax[k] < zlb : bmax[k] <= zlb;
     }
+    bskip[k] = skip ? 1 : 0;
   }
-  // the corners (nodes at x0 - dx / 2 + i dx, y0 - dy / 2 + j dy): the bit's surface at each, exact
-  const hn = g.hn, NX = g.nx + 1, nx0 = g.x0 - hx, ny0 = g.y0 - hy;
-  j0 = Math.max(0, Math.floor((Math.min(ay, by) - R - ny0) / g.dy)); j1 = Math.min(g.ny, Math.ceil((Math.max(ay, by) + R - ny0) / g.dy));
-  for (let j = j0; j <= j1; j++) {
-    const py = ny0 + j * g.dy;
+  let changed = false;
+  for (let b = b0; b <= b1; b++) {
+    const py = ly0 + b * hy, bb = (b / BS) | 0;
     let ta = 0, tb = 1;
     if (Math.abs(vy) > 1e-12) { const t1 = (py - R - ay) / vy, t2 = (py + R - ay) / vy; ta = Math.max(0, Math.min(t1, t2)); tb = Math.min(1, Math.max(t1, t2)); if (ta > tb) continue; }
     else if (Math.abs(py - ay) > R) continue;
     const xa = ax + ta * vx, xb = ax + tb * vx;
-    const i0 = Math.max(0, Math.floor((Math.min(xa, xb) - R - nx0) / g.dx)), i1 = Math.min(g.nx, Math.ceil((Math.max(xa, xb) + R - nx0) / g.dx));
-    for (let i = i0; i <= i1; i++) {
-      const q = j * NX + i;
-      if (hn[q] < zFloor - EPS) continue;
-      if (hn[q] <= zFloor + EPS && g.ncv[4 * q] >= g.dx && g.ncv[4 * q + 1] >= g.dx && g.ncv[4 * q + 2] >= g.dy && g.ncv[4 * q + 3] >= g.dy) continue; // (this low, its sides all reached)
-      const px = nx0 + i * g.dx;
+    let a0 = Math.max(0, Math.floor((Math.min(xa, xb) - R - lx0) / hx)); const a1 = Math.min(LX - 1, Math.ceil((Math.max(xa, xb) + R - lx0) / hx));
+    const corner = (b & 1) === 0; // (an even row: the cells' corners (a even); an odd row: their centres (a odd))
+    if ((a0 & 1) !== (b & 1)) a0++;
+    for (let a = a0; a <= a1; a += 2) {
+      if ((a % BS < 2 || a === a0) && bskip[bb * nbx + ((a / BS) | 0)]) { a = (((a / BS) | 0) + 1) * BS + (b & 1) - 2; continue; } // (a block it cannot lower: on to the next block's first sample)
+      const q = b * LX + a, cur = hl[q];
+      if (cur < zFloor - EPS) continue; // (deeper than this cut's tip already: nothing it can change)
+      // (as deep as its tip: only a flat cut's reach along a corner's sides can still grow)
+      if (cur <= zFloor + EPS && (!flat || !corner || (cv[4 * q] >= g.dx && cv[4 * q + 1] >= g.dx && cv[4 * q + 2] >= g.dy && cv[4 * q + 3] >= g.dy))) continue;
+      const px = lx0 + a * hx;
       let t = L2 > 1e-18 ? ((px - ax) * vx + (py - ay) * vy) / L2 : 0; if (t < 0) t = 0; else if (t > 1) t = 1;
       const ex = px - ax - t * vx, ey = py - ay - t * vy, d2 = ex * ex + ey * ey;
-      if (d2 > R * R) continue;
+      if (d2 > R2) continue;
       const z = flat ? zFloor : Math.max(-T, -depth + surf.heightAt(Math.sqrt(d2)));
-      const lowerHere = z < hn[q] - EPS;
-      if (!lowerHere && !(flat && z <= hn[q] + EPS)) continue;
-      if (lowerHere) hn[q] = z;
-      // a flat cut: how far along each side from this corner it reaches (the step's crossing); kept as the farthest of the flat cuts this low
-      const cv = g.ncv, dq = Math.sqrt(d2);
+      const lowerHere = z < cur - EPS;
+      if (!lowerHere && !(flat && z <= cur + EPS)) continue;
       let moved = lowerHere;
-      for (let s4 = 0; s4 < 4; s4++) {
+      if (lowerHere) { hl[q] = z; bdirty[bb * nbx + ((a / BS) | 0)] = 1; if (!corner) g.hc[((b - 1) >> 1) * g.nx + ((a - 1) >> 1)] = z; }
+      for (let s4 = 0; s4 < 4 && corner; s4++) { // a corner: the flat cut's reach along its sides (a sloped cut that lowers it: none)
         const len = s4 < 2 ? g.dx : g.dy;
-        if (!lowerHere && cv[4 * q + s4] >= len) continue; // (already the whole side)
+        if (!lowerHere && cv[4 * q + s4] >= len) continue;
         let reach = 0;
         if (flat) {
-          if (dq + len <= R) reach = len; // (the whole side within reach: no need to solve)
+          if (Math.sqrt(d2) + len <= R) reach = len; // (the whole side within reach: no need to solve)
           else { const sx = s4 === 0 ? len : s4 === 1 ? -len : 0, sy = s4 === 2 ? len : s4 === 3 ? -len : 0, sp = capsuleSpan(px, py, sx, sy, ax, ay, bx, by, R); reach = sp && sp[0] <= 1e-9 ? sp[1] * len : 0; }
         }
         if (lowerHere || reach > cv[4 * q + s4]) { cv[4 * q + s4] = reach; moved = true; }
       }
-      if (moved) { changed = true; growCorner(g, i, j); }
+      if (moved) { changed = true; growLattice(g, a, b); }
     }
   }
   return changed;
@@ -398,11 +350,14 @@ export function fillRings(g, rings, depth) {
   const sid = carveSource(g, rings, depth, null); // (a fill: no bit)
   let minY = Infinity, maxY = -Infinity;
   for (let e = 1; e < edges.length; e += 2) { if (edges[e] < minY) minY = edges[e]; if (edges[e] > maxY) maxY = edges[e]; }
-  const j0 = Math.max(0, Math.ceil((minY - g.y0) / g.dy)), j1 = Math.min(g.ny - 1, Math.floor((maxY - g.y0) / g.dy));
+  // the rows of the grid's points (TASK 1146: of a CELLS grid, its lattice of samples, carveCells), each one's crossings with the rings (even-odd)
+  const lat = g.cells, sx = lat ? g.dx / 2 : g.dx, sy = lat ? g.dy / 2 : g.dy, X0 = lat ? g.x0 - sx : g.x0, Y0 = lat ? g.y0 - sy : g.y0;
+  const NXp = lat ? 2 * g.nx + 1 : g.nx, NYp = lat ? 2 * g.ny + 1 : g.ny, z = Math.max(-g.T, -depth);
+  const j0 = Math.max(0, Math.ceil((minY - Y0) / sy)), j1 = Math.min(NYp - 1, Math.floor((maxY - Y0) / sy));
   let changed = false;
   const xs = [];
   for (let j = j0; j <= j1; j++) {
-    const py = g.y0 + j * g.dy;
+    const py = Y0 + j * sy;
     xs.length = 0;
     for (let e = 0; e < edges.length; e += 4) {
       const x1 = edges[e], y1 = edges[e + 1], x2 = edges[e + 2], y2 = edges[e + 3];
@@ -410,186 +365,108 @@ export function fillRings(g, rings, depth) {
     }
     xs.sort((a, b) => a - b);
     for (let q = 0; q + 1 < xs.length; q += 2) {
-      const i0 = Math.max(0, Math.ceil((xs[q] - g.x0) / g.dx)), i1 = Math.min(g.nx - 1, Math.floor((xs[q + 1] - g.x0) / g.dx));
-      for (let i = i0; i <= i1; i++) {
-        const k = j * g.nx + i;
-        if (lower(g, k, -depth, 1, -depth, true, sid, 0)) { changed = true; grow(g, i, j); }
-        if (g.cells && Math.max(-g.T, -depth) < g.zc[k]) { g.zc[k] = Math.max(-g.T, -depth); g.gx[k] = 0; g.gy[k] = 0; g.wb[k] = Infinity; g.w2b[k] = -Infinity; g.wam[k] = 0; if (g.wz[k] < g.oz[k]) g.oz[k] = g.wz[k]; g.wz[k] = g.zc[k]; changed = true; grow(g, i, j); } // (TASK 1146: its centre: a flat floor)
-      }
-    }
-  }
-  if (g.cells) { // TASK 1146: the cells' corners inside the rings: the floor
-    const NX = g.nx + 1, nx0 = g.x0 - g.dx / 2, ny0 = g.y0 - g.dy / 2, z = Math.max(-g.T, -depth);
-    const n0 = Math.max(0, Math.ceil((minY - ny0) / g.dy)), n1 = Math.min(g.ny, Math.floor((maxY - ny0) / g.dy));
-    for (let j = n0; j <= n1; j++) {
-      const py = ny0 + j * g.dy;
-      xs.length = 0;
-      for (let e = 0; e < edges.length; e += 4) {
-        const x1 = edges[e], y1 = edges[e + 1], x2 = edges[e + 2], y2 = edges[e + 3];
-        if ((y1 > py) !== (y2 > py)) xs.push(x1 + ((py - y1) * (x2 - x1)) / (y2 - y1));
-      }
-      xs.sort((p, q) => p - q);
-      for (let q = 0; q + 1 < xs.length; q += 2) {
-        const i0 = Math.max(0, Math.ceil((xs[q] - nx0) / g.dx)), i1 = Math.min(g.nx, Math.floor((xs[q + 1] - nx0) / g.dx));
-        for (let i = i0; i <= i1; i++) {
-          const k = j * NX + i, lowerHere = z < g.hn[k] - EPS;
-          if (!lowerHere && z > g.hn[k] + EPS) continue;
-          if (lowerHere) { g.hn[k] = z; g.ncv[4 * k + 2] = 0; g.ncv[4 * k + 3] = 0; }
-          const px = nx0 + i * g.dx, rR = Math.min(g.dx, xs[q + 1] - px), rL = Math.min(g.dx, px - xs[q]); // (along x: to the ring's crossings on this row)
-          if (lowerHere || rR > g.ncv[4 * k]) g.ncv[4 * k] = rR;
-          if (lowerHere || rL > g.ncv[4 * k + 1]) g.ncv[4 * k + 1] = rL;
-          changed = true; growCorner(g, i, j);
+      let i0 = Math.max(0, Math.ceil((xs[q] - X0) / sx)); const i1 = Math.min(NXp - 1, Math.floor((xs[q + 1] - X0) / sx));
+      if (lat && (i0 & 1) !== (j & 1)) i0++; // (the lattice's samples: a + b even, its corners and centres)
+      for (let i = i0; i <= i1; i += lat ? 2 : 1) {
+        if (!lat) { if (lower(g, j * g.nx + i, -depth, 1, -depth, true, sid, 0)) { changed = true; grow(g, i, j); } continue; }
+        // a sample: the floor; a corner: its flat reach along x to the ring's crossings on its row (exact); along y none known where it lowers
+        const k = j * NXp + i, lowerHere = z < g.hl[k] - EPS;
+        if (!lowerHere && z > g.hl[k] + EPS) continue;
+        let moved = lowerHere;
+        if (lowerHere) { g.hl[k] = z; g.bdirty[((j / CARVE_BLOCK) | 0) * g.bnx + ((i / CARVE_BLOCK) | 0)] = 1; if (j & 1) g.hc[((j - 1) >> 1) * g.nx + ((i - 1) >> 1)] = z; else { g.lcv[4 * k + 2] = 0; g.lcv[4 * k + 3] = 0; } }
+        if (!(j & 1)) {
+          const px = X0 + i * sx, rR = Math.min(g.dx, xs[q + 1] - px), rL = Math.min(g.dx, px - xs[q]);
+          if (lowerHere || rR > g.lcv[4 * k]) { g.lcv[4 * k] = rR; moved = true; }
+          if (lowerHere || rL > g.lcv[4 * k + 1]) { g.lcv[4 * k + 1] = rL; moved = true; }
         }
+        if (moved) { changed = true; growLattice(g, i, j); }
       }
     }
   }
   return changed;
 }
 
-// ── TASK 1146 (advisor round 2): THE SURFACE THE 3D DRAWS over a CELLS grid. Each cell is drawn as a PLANE through its centre with the slope of the cut that is
-// lowest there (a ball's or a V's own slope; 0 for a flat floor, the board's top, a fill), and where the lowest cut that does not reach the centre makes a real
-// step inside the cell, its EDGE splits the cell: beyond that line (the cut's side) a flat floor at that cut's lowest over the cell. Each piece is then lowered
-// until it is at or below the exact carve at every corner of the cell on its side (the corners are carved exactly: hn), so the drawn surface is never above the
-// wood at the cell's sample points (its centre: exact; its corners). A wall is drawn only where two pieces disagree by more than `wallTolCells` of a cell
-// (apps/shaper/src/review-heightfield.js: at a cell's edge line, or between two cells): a real step (an end mill's wall, a terrace's edge); planes that nearly
-// meet (a ball's scallops) join. A cell steeper than `maxSlope` (a flank near the vertical: its tangent turns faster than a cell can show, the neighbours'
-// tangents would not meet) is drawn as the plane through its four corners (exact, shared with its neighbours: a V's wall is one slope), no higher than its
-// centre. A cell whose lowest (hc) lies below its pieces by more than the tolerance (a cut narrower than the samples, between them) is drawn level at that lowest:
-// it is never drawn above that cut.
-export const CELL_SURFACE = Object.freeze({ wallTolCells: 0.25, maxSlope: 0.7 });
+// ── TASK 1146 (advisor round 3): THE SURFACE THE 3D DRAWS over a CELLS grid, CONTINUOUS BY CONSTRUCTION. Inside a cell it is interpolated through the cell's
+// exact samples (carveCells: its four corners and its centre): FOUR TRIANGLES, each from the centre to one side's two corners. A corner is shared by the four
+// cells round it, so along every cell's side the surface is the same line from both sides: no wall, no lowering, nothing chosen per cell. It equals the wood at
+// every sample; between them it is the triangles' plane (a ball's scallop: facets; a V's or a steep flank: steep triangles).
+// A TRUE STEP (an end mill's wall, a terrace's edge: two floors) is drawn on its line instead: a cell whose five samples stand on two levels (within the wall
+// tolerance, `wallTolCells` of a cell) whose corners change level exactly twice round the cell, each change crossing its side where the lower corner's flat cut
+// ends (exact: lcv), the centre on its level's side, is split by the line through the two crossings (the neighbour cell shares each crossing: the wall runs on
+// unbroken); each side is flat at the lowest of its samples (never above the wood at any of them), a vertical wall on the line. Where such a cell meets a cell
+// the step also splits, the two agree within the tolerance (the view joins them); where the step ends in a cell it does not split, a wall stands on the side.
+export const CELL_SURFACE = Object.freeze({ wallTolCells: 0.25 });
 /** The wall tolerance of a grid (mm): CELL_SURFACE.wallTolCells of its cell. */
 export const wallTolOf = (g) => CELL_SURFACE.wallTolCells * Math.max(g.dx, g.dy);
+/** cellSteps' angle where a cell has no step (its surface: the four triangles through its samples). */
+export const NO_STEP = 99;
+const RING = [[0, 0], [2, 0], [2, 2], [0, 2]]; // a cell's corners (lattice offsets from its corner (2i, 2j)), counter-clockwise; [4]: its centre (1, 1)
+const FWD = [0, 2, 1, 3], BACK = [1, 3, 0, 2]; // the lcv slot from corner s toward corner s + 1 (+x, +y, -x, -y), and from s + 1 back toward s
 /**
- * cellSurfaces(g, A, B, r): the drawn surface of the cells of rectangle r ({ i0, i1, j0, j1 }, inclusive, clamped to the grid; the whole grid when left out) of a CELLS grid into A, B (Float32Array, 4 per cell, row-major: the 3D's two textures):
- * A = [the main plane's height at the cell's centre, its slope x, its slope y, 1 when the cell has an edge], B = [the edge's normal x, y (toward the centre), its
- * offset e (the line (p - c) . n = e; the other side: below e), the flat height on the other side]. The edge is either a cut that does not reach the centre (its
- * floor beyond, lower) or the centre's own cut ending inside the cell (beyond, the wood it did not cut: flat at the lowest of the cell's corners there).
+ * cellSteps(g, S, r): the STEPS of the cells of rectangle r ({ i0, i1, j0, j1 }, inclusive, clamped; the whole grid when left out) of a CELLS grid into S
+ * (Float32Array, 4 per cell, row-major: the 3D's step texture): [the line's normal angle (NO_STEP: no step), its offset e (the line (p - c) . n = e, c the
+ * cell's centre), the flat height where (p - c) . n >= e, the flat height on the other side].
  */
-export function cellSurfaces(g, A, B, r = { i0: 0, i1: g.nx - 1, j0: 0, j1: g.ny - 1 }) {
-  const { nx, dx, dy } = g, hx = dx / 2, hy = dy / 2, NX = nx + 1, tol = wallTolOf(g), hn = g.hn;
-  const OX = [-hx, hx, -hx, hx], OY = [-hy, -hy, hy, hy], corner = [0, 0, 0, 0], z = [0, 0, 0, 0], low = [false, false, false, false]; // (one cell's, reused)
+export function cellSteps(g, S, r = { i0: 0, i1: g.nx - 1, j0: 0, j1: g.ny - 1 }) {
+  const { nx } = g, LX = 2 * nx + 1, hl = g.hl, cv = g.lcv, tol = wallTolOf(g), hx = g.dx / 2, hy = g.dy / 2;
+  const z = new Float64Array(5), low = new Uint8Array(5), qs = new Int32Array(5), P = new Float64Array(4);
   for (let j = Math.max(0, r.j0); j <= Math.min(g.ny - 1, r.j1); j++) for (let i = Math.max(0, r.i0); i <= Math.min(nx - 1, r.i1); i++) {
-    const k = j * nx + i, steep = Math.hypot(g.gx[k], g.gy[k]) > CELL_SURFACE.maxSlope;
-    corner[0] = j * NX + i; corner[1] = j * NX + i + 1; corner[2] = (j + 1) * NX + i; corner[3] = (j + 1) * NX + i + 1;
-    for (let q = 0; q < 4; q++) z[q] = hn[corner[q]];
-    let zH = g.zc[k], gx = g.gx[k], gy = g.gy[k];
-    if (steep) { // a steep flank: its tangent turns faster than a cell shows (neighbours' tangents would not meet): the plane through its four corners (exact; shared
-      // with the neighbours: they meet), no higher than its centre (exact)
-      gx = (z[1] + z[3] - z[0] - z[2]) / (2 * dx); gy = (z[2] + z[3] - z[0] - z[1]) / (2 * dy);
-      const mean = (z[0] + z[1] + z[2] + z[3]) / 4;
-      zH = Math.min(mean, g.zc[k]);
-      // one slope only: the corners on one plane and the centre on it (within the tolerance); else (a step, a crease in the cell) level at the cell's lowest
-      if (Math.abs(z[0] + z[3] - z[1] - z[2]) / 4 > tol || Math.abs(mean - g.zc[k]) > tol) {
-        A[4 * k] = g.hc[k]; A[4 * k + 1] = 0; A[4 * k + 2] = 0; A[4 * k + 3] = 0; B[4 * k] = 0; B[4 * k + 1] = 0; B[4 * k + 2] = 0; B[4 * k + 3] = 0;
-        continue;
-      }
-      // and no higher than the centre cut's tangent at any corner: the bit's surface is convex (it lies over its tangent), so the plane lies under it everywhere
-      let over = 0;
-      for (let q = 0; q < 4; q++) over = Math.max(over, zH + gx * OX[q] + gy * OY[q] - (g.zc[k] + g.gx[k] * OX[q] + g.gy[k] * OY[q]));
-      zH -= over;
+    const k = j * nx + i, base = 2 * j * LX + 2 * i;
+    S[4 * k] = NO_STEP; S[4 * k + 1] = 0; S[4 * k + 2] = 0; S[4 * k + 3] = 0;
+    let lo = Infinity, hi = -Infinity;
+    for (let s = 0; s < 5; s++) {
+      qs[s] = s < 4 ? base + RING[s][1] * LX + RING[s][0] : base + LX + 1;
+      z[s] = hl[qs[s]]; if (z[s] < lo) lo = z[s]; if (z[s] > hi) hi = z[s];
     }
-    let edge = false, n0 = 0, n1 = 0, e = 0, zL = 0;
-    if (!steep) { // a STEP between flat floors through the cell: its corners on two levels, the crossing on each side where the lower floor's cuts end (exact: ncv); the
-      // line through the two crossings (the neighbour cell shares each crossing: the wall runs on unbroken)
-      const lo = Math.min(z[0], z[1], z[2], z[3]), hi = Math.max(z[0], z[1], z[2], z[3]);
-      let twoLevels = true, nLow = 0;
-      for (let q = 0; q < 4; q++) { if (!(z[q] - lo <= tol || hi - z[q] <= tol)) twoLevels = false; low[q] = z[q] - lo <= tol; if (low[q]) nLow++; }
-      if (hi - lo > tol && twoLevels) {
-        if (!(nLow === 2 && low[0] === low[3])) { // (not a saddle)
-          const SIDES = [[0, 1, 0, 1], [1, 3, 2, 3], [3, 2, 1, 0], [2, 0, 3, 2]]; // [from corner, to corner, the from-corner's side slot toward it, the to-corner's toward the from]
-          const pts = [];
-          for (const [a, b, sa, sb] of SIDES) {
-            if (low[a] === low[b]) continue;
-            const from = low[a] ? a : b, to = low[a] ? b : a, slot = low[a] ? sa : sb, len = Math.hypot(OX[to] - OX[from], OY[to] - OY[from]);
-            const r = g.ncv[4 * corner[from] + slot];
-            if (!(r > 0)) { pts.length = 0; break; }
-            const t = Math.min(0.98, Math.max(0.02, r / len));
-            pts.push([OX[from] + (OX[to] - OX[from]) * t, OY[from] + (OY[to] - OY[from]) * t]);
-          }
-          if (pts.length === 2) {
-            let m0 = -(pts[1][1] - pts[0][1]), m1 = pts[1][0] - pts[0][0];
-            const L = Math.hypot(m0, m1); m0 /= L; m1 /= L;
-            let f = pts[0][0] * m0 + pts[0][1] * m1;
-            if (0 < f) { m0 = -m0; m1 = -m1; f = -f; } // (the centre on the main side: (c - c) . n = 0 >= e)
-            let zOther = Infinity, otherHas = false, mainLow = null;
-            for (let q = 0; q < 4; q++) if (OX[q] * m0 + OY[q] * m1 < f) { zOther = Math.min(zOther, z[q]); otherHas = true; } else mainLow = low[q];
-            // the other side's corners all on one level, the main side's on the other
-            let consistent = otherHas && mainLow !== null;
-            for (let q = 0; q < 4 && consistent; q++) if ((OX[q] * m0 + OY[q] * m1 < f) === (low[q] === mainLow)) consistent = false;
-            if (consistent) { edge = true; n0 = m0; n1 = m1; e = f; zL = zOther; }
-          }
-        }
-      }
+    if (hi - lo <= tol) continue;
+    let two = true;
+    for (let s = 0; s < 5; s++) { low[s] = z[s] - lo <= tol ? 1 : 0; if (!low[s] && hi - z[s] > tol) two = false; }
+    if (!two) continue;
+    // the corners change level exactly twice round the cell, each crossing where the lower corner's flat cut ends along that side
+    let n = 0, found = true;
+    for (let s = 0; s < 4 && found; s++) {
+      const t = (s + 1) & 3;
+      if (low[s] === low[t]) continue;
+      if (n === 2) { found = false; break; }
+      const from = low[s] ? s : t, to = low[s] ? t : s, len = s & 1 ? g.dy : g.dx, reach = cv[4 * qs[from] + (low[s] ? FWD[s] : BACK[s])];
+      if (!(reach > 0)) { found = false; break; }
+      const f = Math.min(0.98, Math.max(0.02, reach / len));
+      const fx = (RING[from][0] - 1) * hx, fy = (RING[from][1] - 1) * hy, tx = (RING[to][0] - 1) * hx, ty = (RING[to][1] - 1) * hy;
+      P[2 * n] = fx + (tx - fx) * f; P[2 * n + 1] = fy + (ty - fy) * f; n++;
     }
-    if (!steep && !edge && Number.isFinite(g.edz[k])) {
-      n0 = g.enx[k]; n1 = g.eny[k]; e = g.ee[k];
-      edge = g.edz[k] < zH + e * (gx * n0 + gy * n1) - tol; // (a real step where the edge crosses: the cut's floor below the main plane there)
-      zL = g.edz[k];
-      // the corners must agree: on the main side none below the main plane (no other cut there), on the cut's side none above the main plane
-      for (let q = 0; q < 4 && edge; q++) { const side = OX[q] * n0 + OY[q] * n1 < e, zp = zH + gx * OX[q] + gy * OY[q], w = hn[corner[q]]; if (side ? w > zp - tol : w < zp - tol) edge = false; }
-      // a cut from another direction (each lies beyond its own tangent line, seen from the centre): it must not reach the main side (its corners, where the
-      // line crosses the cell's sides); a third direction: no edge
-      if (edge && (g.eam[k] || (Number.isFinite(g.e2z[k]) && g.e2z[k] < zH + tol && !sideClear(OX, OY, n0, n1, e, g.e2x[k], g.e2y[k], g.e2e[k])))) edge = false;
+    if (!found || n !== 2) continue;
+    let m0 = -(P[3] - P[1]), m1 = P[2] - P[0];
+    const L = Math.hypot(m0, m1);
+    if (L < 1e-12) continue;
+    m0 /= L; m1 /= L;
+    const e = P[0] * m0 + P[1] * m1;
+    // the line parts the two levels (every sample, the centre too, on its level's side); each side flat at its lowest sample
+    let front = -1, back = -1, zF = Infinity, zB = Infinity, parts = true;
+    for (let s = 0; s < 5 && parts; s++) {
+      const ox = s < 4 ? (RING[s][0] - 1) * hx : 0, oy = s < 4 ? (RING[s][1] - 1) * hy : 0;
+      if (ox * m0 + oy * m1 >= e) { if (front < 0) front = low[s]; else if (front !== low[s]) parts = false; zF = Math.min(zF, z[s]); }
+      else { if (back < 0) back = low[s]; else if (back !== low[s]) parts = false; zB = Math.min(zB, z[s]); }
     }
-    for (let c = 0; c < 2 && !steep && !edge && !g.wam[k]; c++) { // the centre's own cut ENDS inside the cell (two directions kept): beyond its edge the wood is higher (another floor, the top),
-      // flat at its corners' lowest; the line the corners agree with (beyond it all higher than the main plane, before it none)
-      const b = c ? g.w2b[k] : g.wb[k], ux = c ? g.w2x[k] : g.wnx[k], uy = c ? g.w2y[k] : g.wny[k];
-      if (!Number.isFinite(b)) continue;
-      let zB = Infinity, agree = true;
-      for (let q = 0; q < 4; q++) {
-        const beyond = OX[q] * ux + OY[q] * uy > b, zp = zH + gx * OX[q] + gy * OY[q], w = hn[corner[q]];
-        if (beyond) { zB = Math.min(zB, w); if (w < zp + tol) agree = false; } else if (w > zp + tol) agree = false;
-      }
-      // with two directions kept, the region beyond this line must lie beyond the other's line too (else that cut takes some of it): the region's corners and
-      // where the line crosses the cell's sides
-      const ob = c ? g.wb[k] : g.w2b[k], ox2 = c ? g.wnx[k] : g.w2x[k], oy2 = c ? g.wny[k] : g.w2y[k];
-      if (agree && Number.isFinite(ob)) {
-        const pts = [];
-        for (let q = 0; q < 4; q++) {
-          const ax = OX[q], ay = OY[q], bx = OX[(q === 0 ? 1 : q === 1 ? 3 : q === 3 ? 2 : 0)], by = OY[(q === 0 ? 1 : q === 1 ? 3 : q === 3 ? 2 : 0)];
-          const fa = ax * ux + ay * uy - b, fb = bx * ux + by * uy - b;
-          if (fa > 0) pts.push([ax, ay]);
-          if ((fa > 0) !== (fb > 0)) { const t = fa / (fa - fb); pts.push([ax + (bx - ax) * t, ay + (by - ay) * t]); }
-        }
-        for (const [px, py] of pts) if (px * ox2 + py * oy2 < ob - 1e-9) agree = false;
-      }
-      // (not when a cut that misses the centre goes lower than that: it may cut there, between the corners)
-      if (agree && Number.isFinite(zB) && zB > zH + b * (gx * ux + gy * uy) + tol && !(g.edz[k] < zB - tol) && !(g.oz[k] < zB - tol)) { edge = true; n0 = -ux; n1 = -uy; e = -b; zL = zB; }
-    }
-    let lowH = 0, lowL = 0;
-    for (let q = 0; q < 4; q++) {
-      const ox = OX[q], oy = OY[q], wood = hn[corner[q]];
-      if (edge && ox * n0 + oy * n1 < e) lowL = Math.max(lowL, zL - wood);
-      else lowH = Math.max(lowH, zH + gx * ox + gy * oy - wood);
-    }
-    // a cut the pieces do not show (narrower than the samples: it passes between the centre and the corners) still takes the cell's lowest (hc) below them
-    let hMin = Infinity;
-    for (let q = 0; q < 4; q++) hMin = Math.min(hMin, zH - lowH + gx * OX[q] + gy * OY[q]);
-    const drawnMin = edge ? Math.min(hMin, zL - lowL) : hMin;
-    // (or a cut over the centre that is not the lowest there yet dips below the main plane in the cell: the plane does not hold)
-    if (g.hc[k] < drawnMin - tol || g.oz[k] < hMin - tol) { // such a cut: level, at the lowest the cuts reach over the cell (hc: never above the wood anywhere in it)
-      A[4 * k] = g.hc[k]; A[4 * k + 1] = 0; A[4 * k + 2] = 0; A[4 * k + 3] = 0; B[4 * k] = 0; B[4 * k + 1] = 0; B[4 * k + 2] = 0; B[4 * k + 3] = 0;
-      continue;
-    }
-    A[4 * k] = zH - lowH; A[4 * k + 1] = gx; A[4 * k + 2] = gy; A[4 * k + 3] = edge ? 1 : 0;
-    B[4 * k] = edge ? n0 : 0; B[4 * k + 1] = edge ? n1 : 0; B[4 * k + 2] = e; B[4 * k + 3] = edge ? zL - lowL : 0;
+    if (!parts || front < 0 || back < 0 || front === back) continue;
+    S[4 * k] = Math.atan2(m1, m0); S[4 * k + 1] = e; S[4 * k + 2] = zF; S[4 * k + 3] = zB;
   }
 }
-// does the part of the cell (corners OX, OY) where (p . n) >= e lie wholly where (p . m) >= f? (its corners there, and where the line crosses the cell's sides)
-function sideClear(OX, OY, n0, n1, e, m0, m1, f) {
-  const ring = [0, 1, 3, 2];
-  for (let r = 0; r < 4; r++) {
-    const a = ring[r], b = ring[(r + 1) % 4], fa = OX[a] * n0 + OY[a] * n1 - e, fb = OX[b] * n0 + OY[b] * n1 - e;
-    if (fa >= 0 && OX[a] * m0 + OY[a] * m1 < f - 1e-9) return false;
-    if ((fa >= 0) !== (fb >= 0)) { const t = fa / (fa - fb), px = OX[a] + (OX[b] - OX[a]) * t, py = OY[a] + (OY[b] - OY[a]) * t; if (px * m0 + py * m1 < f - 1e-9) return false; }
-  }
-  return true;
-}
-/** The drawn surface at (x, y) (cellSurfaces' A, B): the piece of its cell there (no lower than the board's bottom: -T = no wood). The 3D's shader draws the same. */
-export function cellSurfaceAt(g, A, B, x, y) {
+/** The drawn surface at (x, y) (the samples, cellSteps' S): its cell's step side, or the triangle of its cell it lies in (no lower than the board's bottom: -T =
+ *  no wood). The 3D's shader draws the same (apps/shaper/src/review-heightfield.js). */
+export function cellSurfaceAt(g, S, x, y) {
+  const LX = 2 * g.nx + 1, hl = g.hl;
   const i = Math.min(g.nx - 1, Math.max(0, Math.floor((x - g.x0) / g.dx + 0.5))), j = Math.min(g.ny - 1, Math.max(0, Math.floor((y - g.y0) / g.dy + 0.5))), k = j * g.nx + i;
   const rx = x - (g.x0 + i * g.dx), ry = y - (g.y0 + j * g.dy);
-  const z = A[4 * k + 3] > 0.5 && rx * B[4 * k] + ry * B[4 * k + 1] < B[4 * k + 2] ? B[4 * k + 3] : A[4 * k] + A[4 * k + 1] * rx + A[4 * k + 2] * ry;
+  let z;
+  if (S[4 * k] !== NO_STEP) z = rx * Math.cos(S[4 * k]) + ry * Math.sin(S[4 * k]) >= S[4 * k + 1] ? S[4 * k + 2] : S[4 * k + 3];
+  else {
+    const q = 2 * j * LX + 2 * i, z00 = hl[q], z10 = hl[q + 2], z01 = hl[q + 2 * LX], z11 = hl[q + 2 * LX + 2], zc = hl[q + LX + 1];
+    const u = Math.min(1, Math.max(-1, rx / (g.dx / 2))), v = Math.min(1, Math.max(-1, ry / (g.dy / 2))); // (the cell's own frame: its corners at +-1)
+    if (u >= Math.abs(v)) z = zc + u * ((z10 + z11) / 2 - zc) + v * (z11 - z10) / 2; // the +x side's triangle
+    else if (-u >= Math.abs(v)) z = zc - u * ((z00 + z01) / 2 - zc) + v * (z01 - z00) / 2; // -x
+    else if (v >= 0) z = zc + v * ((z01 + z11) / 2 - zc) + u * (z11 - z01) / 2; // +y
+    else z = zc - v * ((z00 + z10) / 2 - zc) + u * (z10 - z00) / 2; // -y
+  }
   return Math.max(-g.T, Math.min(0, z));
 }
 

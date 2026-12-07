@@ -39,7 +39,7 @@ try {
     const tabs = () => wa('.tt-list-tab').map((b) => b.dataset.type), lit = () => wa('.tt-list-tab.is-active').map((b) => b.dataset.type);
     const rows = () => wa('.tt-list .tt-row').map((r) => r.dataset.bit);
     win.open();
-    eq(w('.tt-desc').textContent, 'Your bits, for all your designs.', 'the window's intro is one short line (it was a 70-word paragraph)');
+    eq(w('.tt-desc').textContent, 'Your bits, for all your designs.', 'the intro of the window is one short line (it was a 70-word paragraph)');
     ok(w('.tt-list-tabs').hidden, 'only end mills (the first-use list): the strip is hidden');
     eq(rows(), DEFAULT_BITS.map((b) => b.id), 'only end mills: all of them listed');
     saveBits([...DEFAULT_BITS, BN, BOWL, TBN], s); win.open();

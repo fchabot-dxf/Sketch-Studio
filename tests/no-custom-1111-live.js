@@ -20,7 +20,7 @@ import { installFakeDriveSession } from './helpers/fake-drive-session.js';
 import * as M from './helpers/stl-mesh.js';
 import { openOpLive, okLive } from './helpers/prepare-open-live.js';
 import { addOnReliefLive } from './helpers/relief-op-1078-live.js';
-import { bitTabLive } from './bit-menu-1148.js'; // TASK 1148
+import { bitTabLive, menuRowsLive } from './bit-menu-1148.js'; // TASK 1148
 
 const EVIDENCE_DIR = path.resolve('.evidence/1111');
 fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
@@ -138,7 +138,7 @@ export async function noCustomPhase(phone) {
     await shotToolTab('broken-card');
     await clickEl('#prepare-panel .cut-bit-trigger');
     await waitFor(`!document.querySelector('.cut-bit-pop').hidden`, 'the Tool menu');
-    const menu = await evalJs(`[...document.querySelectorAll('.cut-bit-pop > *')].map((e) => e.dataset.bit ?? e.textContent)`);
+    const menu = [...await menuRowsLive({ evalJs, clickEl }, `(e) => e.dataset.bit`), ...await evalJs(`[...document.querySelectorAll('.cut-bit-pop > .cut-bit-edit')].map((e) => e.textContent)`)]; // TASK 1148: the bits tab by tab, then the entry
     assert.deepStrictEqual(menu, ['em-1-16in', 'em-1-8in', 'em-1-4in', 'em-3-8in', 'em-1-2in', 'bn-finisher', 'vb-60', 'tem-1', 'Edit my bits…'], 'the Tool menu: My bits and Edit my bits..., no Custom');
     await shot('tool-menu', ['#prepare-panel .cut-row[data-row="bit"]', '.cut-bit-pop'], phone ? 2 : 1.5);
     await clickEl('#prepare-panel .cut-bit-trigger');

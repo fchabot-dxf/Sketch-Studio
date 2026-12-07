@@ -12,7 +12,8 @@
 //  5. THE APP (tests/helpers/node-app.js, the real card): a Fusion-style payload (a part with levels, a big rectangle, a smaller one): the Roughing card's tabs (Tool,
 //     Geometry, Heights, Passes; Geometry holds the boundary rows), the Stock greyed until a Stock exists, Bounding box / Stock / Shape each change the export,
 //     Pick + a click on the smaller rectangle = ONE undo step (the selection unchanged), the shape FOLLOWS an edit of it, a picked key follows a key rename
-//     (renamePlanKeys), a typed Offset (Reset = calculated), the refusal note, operation keys (defaults = the key before 810), save + reload.
+//     (renamePlanKeys), a typed Offset (Reset = calculated), the refusal (TASK 1153: on the operation's row), operation keys (defaults = the key before 810), save + reload.
+import { openRowSub } from './op-row-1153.js'; // TASK 1153: a refusal is on the operation's row
 import assert from 'node:assert';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
@@ -168,7 +169,7 @@ const payload = () => ({
     const clickAt = (x, y) => clickOpen(app, () => clickRaw(x, y)); // TASK S2: OK the open operation, click, open the clicked shape's operation (tests/helpers/prepare-open.js)
     const rows = () => [...doc.querySelectorAll('.cut-rows .cut-row')].filter((x) => x.style.display !== 'none' && !('off' in x.dataset) && !('offTab' in x.dataset)).map((x) => x.dataset.row || x.dataset.param);
     const tabs = () => [...doc.querySelectorAll('.cut-tab')].filter((b) => !b.hidden).map((b) => b.dataset.tab + (b.classList.contains('is-active') ? '*' : ''));
-    const note = () => [...doc.querySelectorAll('.cut-note div')].map((d) => d.textContent);
+    const note = () => openRowSub(app); // TASK 1153: a refusal is said on the operation's row (the card's notes section is gone)
     const setFieldRaw = (sel, text) => { const inp = q(sel); inp.value = text; inp.dispatchEvent(new app.window.Event('change')); };
     const setField = (sel, text) => editStep(app, () => setFieldRaw(sel, text)); // TASK S2: a change of the open operation = its own step (tests/helpers/prepare-open.js)
     const exportOf = () => shaperSvgOf(st, planEntries());
@@ -228,7 +229,7 @@ const payload = () => ({
     pressEl('.cut-boundary-kinds .cut-preset[data-value="shape"]');
     eq(rows(), ['boundary', 'boundaryShape', 'boundaryTool', 'boundaryOffset', 'cutOffset'], 'Shape: its Boundary shape row (Pick)');
     eq(q('.cut-boundary-state').textContent, 'none picked', 'nothing picked yet');
-    ok(note().some((t) => t === 'Roughing: nothing to cut: no boundary shape yet: press Pick, then click a closed shape'), 'the note says why nothing is cut: ' + JSON.stringify(note()));
+    ok(note().endsWith('nothing to cut: no boundary shape yet: press Pick, then click a closed shape'), 'the row says why nothing is cut: ' + JSON.stringify(note()));
     eq(pockets().length, 0, 'nothing exported for it');
     const n1 = st.history.length;
     pressEl('.cut-boundary-pick');
@@ -261,7 +262,7 @@ const payload = () => ({
     // Inside a shape smaller than the bit: the refusal note
     V2_PLAN.get(pk).boundaryTool = 'inside'; V2_PLAN.get(pk).boundaryOffset = -18;
     clickAt(5, -5);
-    ok(note().includes('Roughing: nothing to cut: the boundary leaves no room for the bit'), 'Inside the window shrunk by 18 mm: no room for the bit: ' + JSON.stringify(note()));
+    ok(note().endsWith('nothing to cut: the boundary leaves no room for the bit'), 'Inside the window shrunk by 18 mm: no room for the bit: ' + JSON.stringify(note()));
     delete V2_PLAN.get(pk).boundaryTool; delete V2_PLAN.get(pk).boundaryOffset;
     // save + reload
     const saved = captureShaperDoc();
@@ -298,7 +299,7 @@ eq(levelsBand({ topDepth: 5, bottomDepth: 5 }, 7).empty, true, 'Top = Bottom: an
     const clickRaw = (x, y) => { const p = worldToScreen(pc, { x, y }); app.click(Math.round(p.x), Math.round(p.y), { target: pc }); };
     const clickAt = (x, y) => clickOpen(app, () => clickRaw(x, y)); // TASK S2: OK the open operation, click, open the clicked shape's operation (tests/helpers/prepare-open.js)
     const rows = () => [...doc.querySelectorAll('.cut-rows .cut-row')].filter((x) => x.style.display !== 'none' && !('off' in x.dataset) && !('offTab' in x.dataset)).map((x) => x.dataset.row || x.dataset.param);
-    const note = () => [...doc.querySelectorAll('.cut-note div')].map((d) => d.textContent);
+    const note = () => openRowSub(app); // TASK 1153: a refusal is said on the operation's row (the card's notes section is gone)
     const setFieldRaw = (sel, text) => { const inp = q(sel); inp.value = text; inp.dispatchEvent(new app.window.Event('change')); };
     const setField = (sel, text) => editStep(app, () => setFieldRaw(sel, text)); // TASK S2: a change of the open operation = its own step (tests/helpers/prepare-open.js)
     const els = (type) => [...shaperSvgOf(st, planEntries()).matchAll(/<path [^>]*\/>/g)].map((x) => x[0]).filter((x) => new RegExp(`shaper:cutType="(${type})"`).test(x));
@@ -333,7 +334,7 @@ eq(levelsBand({ topDepth: 5, bottomDepth: 5 }, 7).empty, true, 'Top = Bottom: an
     ok(Math.max(...f) === 4.5, 'Depth 5 + floor allowance 0.5: the deepest level at 4.5');
     setField('.cut-top-depth', '6');
     eq(els('pocket').length, 0, 'Top 6 under a 4.5 depth: nothing cut');
-    ok(note().includes('Roughing: nothing to cut: no level between the Top and the Depth (less the floor allowance)'), 'the note says why: ' + JSON.stringify(note()));
+    ok(note().endsWith('nothing to cut: no level between the Top and the Depth (less the floor allowance)'), 'the row says why: ' + JSON.stringify(note()));
     setField('.cut-top-depth', ''); setField('.cut-depth', ''); setField('.cut-floor-allowance', '0');
     eq(els('pocket'), all, 'all cleared: the default export');
     // the Contour: its own Heights (TASK S2: its own Depth)

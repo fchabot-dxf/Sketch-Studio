@@ -390,9 +390,8 @@ export function createCutPanel(hostEl, opts = {}) {
         <div class="cut-bit-changed" hidden><span class="cut-bit-changed-text" data-hint="bitChanged"></span><button type="button" class="cut-bit-update" data-hint="bitUpdate"></button></div><!-- TASK 1085: its copy differs from the bit in My bits -->
         <div class="cut-hint cut-bit-note" role="note" hidden></div>
       </div>
-      <div class="cut-rows-more" hidden><span class="cut-more-btn" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 5l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div><!-- TASK 1130: rows continue below the fold: the note area's fade + chevron, at the rows' foot (not a button: it would cover the stepper of a row at the fold) -->
+      <div class="cut-rows-more" hidden><span class="cut-more-btn" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 5l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div><!-- TASK 1130: rows continue below the fold: a fade + chevron, at the rows' foot (not a button: it would cover the stepper of a row at the fold) -->
     </div>
-    <div class="cut-note-wrap"><div class="cut-note"></div><span class="cut-note-fade" aria-hidden="true"></span><button type="button" class="cut-note-more" aria-label="More below: scroll the notes" title="More below" hidden><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 5l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
     <div class="cut-actions" hidden><button type="button" class="cut-preview" data-hint="opPreview"></button><button type="button" class="cut-cancel" data-hint="opCancel"></button><button type="button" class="cut-ok" data-hint="opOk"></button></div>
     </div>
     <div class="cut-pop cut-offset-pop" hidden></div>
@@ -403,7 +402,7 @@ export function createCutPanel(hostEl, opts = {}) {
   const $ = (sel) => card.querySelector(sel);
   const rowsEl = $('.cut-rows'); // TASK 742: a tall card scrolls its rows: a popover sits at its row as shown (TASK 1098: its place in the card as drawn, whichever box scrolled: the rows, or the body of a card too short for them); TASK 810: the tabs' panel
   const offsetPop = $('.cut-offset-pop');
-  const depthInput = $('.cut-depth'), stepInput = $('.cut-step-depth'), noteEl = $('.cut-note'), noteMore = $('.cut-note-more'), noteFade = $('.cut-note-fade'), offsetInput = $('.cut-offset'), flipBtn = $('.cut-flip'), stepPresetsWrap = $('.cut-row[data-row="stepDepth"] .cut-presets');
+  const depthInput = $('.cut-depth'), stepInput = $('.cut-step-depth'), offsetInput = $('.cut-offset'), flipBtn = $('.cut-flip'), stepPresetsWrap = $('.cut-row[data-row="stepDepth"] .cut-presets');
   const adaptiveInput = $('.cut-adaptive'), deviationInput = $('.cut-step-deviation'), deviationPresetsWrap = $('.cut-row[data-row="stepDeviation"] .cut-presets'); // TASK 717
   const heightsInput = $('.cut-adaptive-heights'), leftoverInput = $('.cut-leftover'), leftoverPresetsWrap = $('.cut-row[data-row="leftover"] .cut-presets'); // TASK 1124
   const holdModesWrap = $('.cut-hold-modes'), countInput = $('.cut-tab-count'), countPresetsWrap = $('.cut-row[data-row="tabCount"] .cut-presets') /* the Auto button, inside the count box (a row of its own would push the card past a phone's screen) */, tabWidthInput = $('.cut-tab-width'), holdThicknessInput = $('.cut-hold-thickness'); // TASK 742
@@ -436,7 +435,7 @@ export function createCutPanel(hostEl, opts = {}) {
   $('.cut-supports-reset').textContent = hintLabel('supportsReset');
   $('.cut-supports-reset').addEventListener('click', () => onResetSupports());
   // TASK S2 (owner rulings turns 2710-2717): the OPEN operation's card: its header ("Pocket 2 · 3 shapes"; TASK 1105: no Duplicate, no type menu: the title names the type), its Shapes (one row each with an X that takes
-  // it out), its rows (810's tabs, 813's layout), the note area, OK / Cancel. (TASK S3: with shapes selected and no operation open there is no card: the quick flow's
+  // it out), its rows (810's tabs, 813's layout), OK / Cancel (TASK 1153: no notes area). (TASK S3: with shapes selected and no operation open there is no card: the quick flow's
   // type menu that card held is the operations toolbar now, prepare-stage.js.)
   const headRow = $('.cut-op-headrow'), opHead = $('.cut-op-head'), opTitle = $('.cut-op-title'), actionsEl = $('.cut-actions');
   // TASK 1080: on a phone the card is one of Prepare's panels open one at a time (disclosure.js: the Operations sheet, the Mesh card): its title folds and unfolds it,
@@ -506,7 +505,7 @@ export function createCutPanel(hostEl, opts = {}) {
     opt.dataset.hint = choiceId(param, id);
   };
 
-  let current = { kind: null, cutType: null, cutDepth: 'unset', cutOffset: 0, toolDia: null, cutterShape: 'endmill', cutterAngle: 90, stepDepth: null, adaptiveSteps: false, stepDeviation: null, holdPart: 'off', tabCount: 'auto', tabWidth: null, holdThickness: null, hold: null, clearing: 'freehand', stepover: null, finishAllowance: null, loop: false, rasterAngle: null, rasterResolved: null, clearingInfo: null, boundaryCtx: { hasStock: false, picking: false }, record: null, note: [], mode: null };
+  let current = { kind: null, cutType: null, cutDepth: 'unset', cutOffset: 0, toolDia: null, cutterShape: 'endmill', cutterAngle: 90, stepDepth: null, adaptiveSteps: false, stepDeviation: null, holdPart: 'off', tabCount: 'auto', tabWidth: null, holdThickness: null, hold: null, clearing: 'freehand', stepover: null, finishAllowance: null, loop: false, rasterAngle: null, rasterResolved: null, clearingInfo: null, boundaryCtx: { hasStock: false, picking: false }, record: null, mode: null };
 
   // TASK 455: popovers open to the LEFT of the card, aligned with the row that opened them (the card is their positioned parent)
   const pops = [offsetPop, clearPop, bitPop];
@@ -706,22 +705,19 @@ export function createCutPanel(hostEl, opts = {}) {
   stepperFor('floorAllowance', floorInput, 'floor allowance', { box: floorInput.closest('.cut-box') });
   for (const [field, input] of Object.entries(supportInputs)) stepperFor(field, input, hintLabel(field).toLowerCase(), { box: input.closest('.cut-box') }); // TASK 1122
 
-  // TASK 825 (V1): when the note area holds more than its three lines, a fade + a small chevron at its foot say so (a phone's overlay scrollbar shows only while scrolling); the chevron scrolls it
-  // TASK 1130: the SAME rule for the rows' scroll box (a card taller than its column): moreBelow(box, shown, button) -> sync(): the fade + chevron (`shown`) show while lines
-  // lie below the box's foot; a chevron BUTTON (the note area's) scrolls a page (80 %), the rows' is only a sign; re-checked on a scroll and when the box's size changes
-  const moreBelow = (box, shown, button) => {
+  // TASK 1130: the rows' scroll box (a card taller than its column): moreBelow(box, shown) -> sync(): the fade + chevron sign (`shown`) show while lines lie below the box's
+  // foot; re-checked on a scroll and when the box's size changes. (TASK 1153: the notes area that had the same sign is gone.)
+  const moreBelow = (box, shown) => {
     const sync = () => {
       const more = box.scrollHeight - box.clientHeight > 1 && box.scrollTop + box.clientHeight < box.scrollHeight - 1;
       for (const e of shown) e.hidden = !more;
     };
     box.addEventListener('scroll', sync);
-    if (button) button.addEventListener('click', () => { box.scrollTo({ top: box.scrollTop + box.clientHeight * 0.8, behavior: 'smooth' }); });
     if (typeof ResizeObserver === 'function') new ResizeObserver(sync).observe(box); // the card shown / a width change re-wraps the lines
     return sync;
   };
-  const syncNoteMore = moreBelow(noteEl, [noteMore, noteFade], noteMore);
   const moreEl = $('.cut-rows-more');
-  const syncRowsMore = moreBelow(rowsEl, [moreEl], null);
+  const syncRowsMore = moreBelow(rowsEl, [moreEl]);
   // TASK 813: a row's state on this card: false = the card has no such row (another operation / target); true = shown; a string = shown IN ITS PLACE but greyed and inert (it
   // does not apply to the current settings), the string its reason: the start of its label's tooltip. So changing a setting never moves the rows below it.
   const place = (name, state) => {
@@ -738,8 +734,8 @@ export function createCutPanel(hostEl, opts = {}) {
   const syncCalcBar = (f, isCalculated) => { calcBars[f].tag.hidden = !isCalculated; calcBars[f].reset.hidden = isCalculated; }; // a calculated value: its tag, else Reset to calculated
   const boundaryOffsetBase = () => { const b = boundaryOf(current.record); return b.offset != null ? b.offset : boundaryCalcOffset({ ...(current.record || {}), levelsOp: 'roughing' }); }; // TASK 810
   // TASK 810: show the active tab's rows of an operation's card (the rows the card logic shows, CARD_TABS) and the panel's fixed height (the tallest tab's
-  // rows, measured: every tab is laid out once, the rows area then keeps that height as its flex basis, shrinking and scrolling only where the panel is shorter). The card
-  // note is under the rows on every card (TASK 813: an area of its own, fixed height). TASK 1107: a card whose rows are on ONE tab (the Stock), or no type: no tab bar,
+  // rows, measured: every tab is laid out once, the rows area then keeps that height as its flex basis, shrinking and scrolling only where the panel is shorter). (TASK 1153: no
+  // notes area under them any more.) TASK 1107: a card whose rows are on ONE tab (the Stock), or no type: no tab bar,
   // every row as the card logic left it (one panel).
   const rowKey = (row) => row.dataset.row || row.dataset.param;
   function applyTabs() { layoutTabs(); syncRowsMore(); } // TASK 1130: the rows' fade follows the tab shown (its rows change the box's content, not its size)
@@ -772,7 +768,7 @@ export function createCutPanel(hostEl, opts = {}) {
     depthInput.value = isUnset(current.cutDepth) ? '' : fieldText(current.cutDepth);
     // TASK 450b: show only the rows of the params this cut type declares (Guide: none; On line: no Offset)
     card.querySelectorAll('.cut-row[data-param]').forEach((row) => { row.style.display = cutTypeHasParam(current.cutType, row.dataset.param) ? '' : 'none'; });
-    // TASK 714: the step row only for a type that DECLARES it (a stepped type), and the stepped cut's note (its steps, an undercut)
+    // TASK 714: the step row only for a type that DECLARES it (a stepped type)
     const curDecl = current.cutType ? cutTypeById(current.cutType) : null;
     const declares = (p) => Boolean(curDecl && (curDecl.params || []).includes(p));
     const partLevels = Boolean(current.record && Array.isArray(current.record.levels) && current.record.levels.length); // TASK 792: a part with levels: Roughing steps every Step depth (adaptive stepping reads a slope's rings)
@@ -904,18 +900,6 @@ export function createCutPanel(hostEl, opts = {}) {
     angleInput.placeholder = angleAuto && Number.isFinite(current.rasterResolved) ? `Auto (${angleText(current.rasterResolved, { show: 'deg' })})` : angleAuto ? 'Auto' : '';
     angleUnit.hidden = angleAuto;
     renderPresets(anglePresetsWrap, clearing ? ANGLE_PRESETS : [], 'rasterAngle', angleAuto ? 'auto' : angle);
-    noteEl.innerHTML = '';
-    // TASK 825 (V1): the WARNING lines come first (the area is three lines high, always: a warning at the foot was hidden below the fold), then the facts
-    const noteItems = current.note.map((line) => (typeof line === 'string' ? { text: line } : line));
-    for (const item of [...noteItems.filter((i) => i.warn), ...noteItems.filter((i) => !i.warn)]) { // an item is { text, warn, title }: `warn` (the part of text to flag) is shown in the warning colour
-      const d = document.createElement('div');
-      if (item.warn && item.text.endsWith(item.warn)) {
-        d.append(item.text.slice(0, item.text.length - item.warn.length));
-        const w = document.createElement('span'); w.className = 'cut-note-warn'; w.textContent = item.warn; w.title = item.title || ''; d.appendChild(w);
-      } else d.textContent = item.text;
-      noteEl.appendChild(d);
-    }
-    syncNoteMore();
     const curType = current.cutType ? cutTypeById(current.cutType) : null;
     hints.cutDepth.setId((curType && curType.depthParam) || 'cutDepth'); // TASK 472 / 770: a Stock's depth row is its Thickness (its own table entry)
     const off = Number(current.cutOffset) || 0;
@@ -981,7 +965,7 @@ export function createCutPanel(hostEl, opts = {}) {
 
   // update(model | null): null → hide the card; else show + reflect the selected target's record (values in BASE mm).
   const update = (model) => {
-    if (!model) { card.hidden = true; shownOp = null; current = { mode: null, kind: null, cutType: null, cutDepth: 'unset', cutOffset: 0, toolDia: null, cutterShape: 'endmill', cutterAngle: 90, stepDepth: null, adaptiveSteps: false, stepDeviation: null, holdPart: 'off', tabCount: 'auto', tabWidth: null, holdThickness: null, hold: null, clearing: 'freehand', stepover: null, finishAllowance: null, loop: false, rasterAngle: null, rasterResolved: null, clearingInfo: null, boundaryCtx: { hasStock: false, picking: false }, record: null, note: [] }; return; }
+    if (!model) { card.hidden = true; shownOp = null; current = { mode: null, kind: null, cutType: null, cutDepth: 'unset', cutOffset: 0, toolDia: null, cutterShape: 'endmill', cutterAngle: 90, stepDepth: null, adaptiveSteps: false, stepDeviation: null, holdPart: 'off', tabCount: 'auto', tabWidth: null, holdThickness: null, hold: null, clearing: 'freehand', stepover: null, finishAllowance: null, loop: false, rasterAngle: null, rasterResolved: null, clearingInfo: null, boundaryCtx: { hasStock: false, picking: false }, record: null }; return; }
     const rec = model.record || {};
     current = { kind: model.kind, cutType: rec.cutType || null, cutDepth: rec.cutDepth, cutOffset: rec.cutOffset, toolDia: rec.toolDia, cutterShape: rec.cutterShape || 'endmill', cutterAngle: rec.cutterAngle || 90, stepDepth: rec.stepDepth, adaptiveSteps: rec.adaptiveSteps === true, stepDeviation: rec.stepDeviation, holdPart: rec.holdPart || 'off', tabCount: rec.tabCount ?? 'auto', tabWidth: rec.tabWidth, holdThickness: rec.holdThickness, hold: model.hold || null,
       clearing: rec.clearing || 'freehand', stepover: rec.stepover ?? null, finishAllowance: rec.finishAllowance ?? null, loop: rec.loop === true, rasterAngle: rec.rasterAngle ?? null, rasterResolved: model.rasterResolved ?? null, clearingInfo: model.clearing || null, clearingSum: model.clearingSum || null, // TASK 745 / 852d / 853
@@ -994,7 +978,7 @@ export function createCutPanel(hostEl, opts = {}) {
       walls: model.walls || null, // TASK 810: a Contour's walls { shown, value (in effect), defaultId }
       supportBy: model.supportBy || null, // TASK 1122: the open Roughing's supports by kind ({ hand, shaper } counts: the Cut off shortcut in effect)
       supportEdited: Number(model.supportEdited) || 0, // TASK 1122: how many of its supports are moved or removed (TASK 1125: none has a size of its own)
-      record: rec, note: Array.isArray(model.note) ? model.note : [] };
+      record: rec };
     card.hidden = false;
     if (model.opId !== shownOp) { // TASK 1080: an operation opening shows its whole card (on a phone the other panels fold)
       shownOp = model.opId; fold.setOpen(true);

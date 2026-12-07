@@ -3,7 +3,7 @@
 // of three squares A, B, C and an open line L:
 //  1. a click on a shape only SELECTS it: (TASK S3) NO card; the operations toolbar offers every type (never greyed);
 //  2. the QUICK FLOW (TASK S3: the toolbar's button): a type = a NEW operation holding the shape, created OPEN (header, Shapes, OK / Cancel); Cancel = nothing created, nothing in the undo stack;
-//  3. an OPEN operation: a click on a shape puts it in / takes it out; an open line is refused with ONE plain line in the card's note area; empty canvas pans; Esc = Cancel;
+//  3. an OPEN operation: a click on a shape puts it in / takes it out; an open line is refused with ONE plain line in Prepare's notice (TASK 1153: was the card's note area); empty canvas pans; Esc = Cancel;
 //  4. edits PREVIEW live (the plan's entries) and OK makes the whole session ONE undo step (Undo: as before it; Redo: back);
 //  5. a click on a shape in operations: no card (TASK S3); the rows of its operations highlighted (Roughing + Contour: exactly those 2 rows);
 //  6. the list: a row tap selects (its shapes); the SELECTED row alone shows Edit, Duplicate, X (in that order); a tap on another row moves them; a double-click opens;
@@ -61,7 +61,7 @@ try {
   const card = () => (q('.cut-card').hidden ? 'hidden' : !q('.cut-actions').hidden ? 'open' : q('.cut-rows').hidden && head() === null ? 'type menu' : 'other');
   const rowState = (name) => { const r = q(`.cut-row[data-row="${name}"], .cut-row[data-param="${name}"]`); return !r ? 'absent' : r.style.display === 'none' || 'offTab' in r.dataset ? 'none' : 'off' in r.dataset ? 'greyed' : 'live'; };
   const tab = (id) => { const b = q(`.cut-tab[data-tab="${id}"]`); if (!b.classList.contains('is-active')) app.press(b); };
-  const note = () => qa('.cut-note div').map((d) => d.textContent);
+  const note = () => (q('#prepare-notice').hidden ? [] : [q('#prepare-notice').textContent]); // TASK 1153: an action's refusal is Prepare's notice (the card has no notes section)
   const items = () => app.prepare.opList.inspect().items.filter((i) => i.id);
   const rows = () => items().map((i) => `${i.text} | ${i.sub}${i.picked ? ' *' : ''}`);
   const rowAct = (id, act) => rowMenuAction(app, id, act);

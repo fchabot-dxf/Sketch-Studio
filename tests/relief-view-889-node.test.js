@@ -5,6 +5,7 @@
 //     had no line of its own: only its travel marks, thinned away where the levels crowd (4 of 218 drawn).
 //  3. THE PATHS VIEW'S DARK STREAK is the Contour's real passes on the part's cliff (x 16.7 - 18.3 mm, the ridge's abrupt start): one pass per level, every
 //     0.25 mm of depth, each a distinct level and position (about 0.1 mm apart), none written twice; the SVG has no identical element.
+import { openLevelsSummary } from './op-row-1153.js'; // TASK 1153
 import assert from 'node:assert/strict';
 import { open } from './helpers/node-app.js';
 import SettingsManager from '#core/settings-manager.js';
@@ -55,12 +56,11 @@ try {
   app.prepare.view().setOpField('adaptiveHeights', false); // TASK 1124: a new Contour starts with Adaptive heights on; this test reads the passes along the walls at its Step depth (889's streak)
   app.prepare.preview();
   eq(app.prepare.previewState(), 'fresh', '1: the Contour\'s Preview is drawn');
-  const note = [...doc.querySelectorAll('#prepare-panel .cut-note div')].map((d) => d.textContent).join(' ');
-  const passes = Number((/(\d+) passes along the walls/.exec(note) || [])[1]);
-  ok(passes > 100, `1: the note counts the Contour's passes: ${JSON.stringify(note)}`);
+  const sum = openLevelsSummary(app), passes = sum ? sum.passes - (sum.rings || 0) : 0; // TASK 1153: what the card's note counted (its notes section is gone), off the same generated paths
+  ok(passes > 100, `1: the Contour's passes along the walls (TASK 1153: was the card note): ${passes}`);
   const lines = doc.querySelectorAll('#prepare-toolpath-group .sk-clear-path').length;
   const marks = doc.querySelectorAll('#prepare-toolpath-group .sk-travel-steps .sk-travel').length;
-  console.log(`ROW 1 contour open | note ${passes} passes | pass lines drawn ${lines} | travel marks kept ${marks}`);
+  console.log(`ROW 1 contour open | ${passes} passes | pass lines drawn ${lines} | travel marks kept ${marks}`);
   ok(lines >= passes, `1: Prepare draws a line for every pass (${lines} lines for ${passes} passes)`);
   // TASK 1138 (re-pinned): a relief Contour's passes are its bit-centre lines, On line cuts: an On line cut has no travel direction (profile-model.js TASK 449: material on
   // both sides), so no marching mark is drawn on them at all (before 1138: Outside / Inside passes, their marks thinned)

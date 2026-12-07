@@ -10,6 +10,7 @@
 //     their depths (the Origin sees plain pockets), the Review items have the terrace depths, the step row changes them live, undo / redo
 //     restore type and step, the last step used is the next stepped cut's default, a slope on a plain Pocket changes nothing in its export.
 //  3. save + reload keep the stepped record (type, step, slope) and the export byte-identical.
+import { openRowWords } from './op-row-1153.js'; // TASK 1153
 import assert from 'node:assert';
 import fs from 'node:fs';
 import { open, createProfile, createNamedDesign } from './helpers/node-app.js';
@@ -131,7 +132,7 @@ const harness = (app) => {
   const clickAt = (x, y) => clickOpen(app, () => clickRaw(x, y)); // TASK S2: OK the open operation, click, open the clicked shape's operation (tests/helpers/prepare-open.js)
   const menu = () => [...doc.querySelectorAll('#prepare-ribbon .sk-ribbon-group[data-section="operations"] .sk-ribbon-btn')].map((b) => b.id.replace(/^op-type-/, '')).sort(); // TASK 1105: the types offered = the operations toolbar's buttons (the card's type menu is gone), sorted
   const pick = (id) => editStep(app, () => remakeAs(app, id)); // TASK 1105: the operations toolbar's button (a NEW operation, open); an operation open: Cancel / its list row's X, its shapes selected again, then the button (no type menu in the card: tests/helpers/prepare-open.js remakeAs)
-  const note = () => [...doc.querySelectorAll('.cut-note div')].map((d) => d.textContent);
+  const note = () => openRowWords(app); // TASK 1153: the card's notes section is gone: what it said of the levels is its operation's row
   const stepRowShown = () => q('.cut-row[data-row="stepDepth"]').style.display !== 'none';
   const setStep = (text) => editStep(app, () => { const inp = q('.cut-step-depth'); inp.value = text; inp.dispatchEvent(new app.window.Event('change')); }); // TASK S2: its own step
   return { q, pressEl, clickAt, menu, pick, note, stepRowShown, setStep };
@@ -172,7 +173,7 @@ const recAt = (cutType) => [...V2_PLAN.entries()].find(([, r]) => r.cutType === 
     eq([V2_PLAN.get(pk).cutType, V2_PLAN.get(pk).stepDepth, V2_PLAN.get(pk).cutDepth], ['roughing', 1, 8], 'picked: Stepped pocket, step depth 1 mm (the default), depth 8 kept');
     ok(h.stepRowShown() && h.q('.cut-step-depth').value === '1', 'the card shows the Step depth row: 1');
     eq(cardTypeOf(app.document), 'Roughing', 'the card names the type (TASK 1105: its title; the type row and its icon are gone)');
-    eq(h.note(), ['Pocket 1 (8mm): 8 steps, 1 to 8 mm \u00b7 outlines 0.176 mm apart'], 'the card note: the steps');
+    eq(h.note(), "Roughing · 1–8 mm | 1 region · 8 levels", 'the card note: the steps (TASK 1153: on the operation\u2019s row, the card\u2019s notes section is gone)');
     const stepped = elems(exportOf(app));
     eq(stepped.map((e) => e.tag + ':' + e.type + '@' + e.depth), ['path:outside@19.000 mm', ...[1, 2, 3, 4, 5, 6, 7, 8].map((k) => `path:pocket@${k}.000 mm`)], 'export: the outline + 8 PLAIN pockets (shaper:cutType="pocket") at 1..8 mm');
     ok(stepped[1].geom.includes('M 89.8237 -20.1763 L 30.1763 -20.1763 L 30.1763 -59.8237 L 89.8237 -59.8237 Z'), 'the 1 mm pocket is the ring at 1 mm (30.176..89.824): ' + stepped[1].geom);
@@ -187,7 +188,7 @@ const recAt = (cutType) => [...V2_PLAN.entries()].find(([, r]) => r.cutType === 
     eq(app.state.history.length, hist + 1, 'the step change is ONE undo step');
     eq(elems(exportOf(app)).filter((e) => e.type === 'pocket').map((e) => e.depth), ['2.000 mm', '4.000 mm', '6.000 mm', '8.000 mm'], 'export follows: 4 pockets');
     eq(planReliefItems(app.state).filter((i) => i.cutType === 'pocket').map((i) => i.cutDepth), [2, 4, 6, 8], 'Review follows');
-    eq(h.note(), ['Pocket 1 (8mm): 4 steps, 2 to 8 mm \u00b7 outlines 0.353 mm apart'], 'the note follows');
+    eq(h.note(), "Roughing · 2–8 mm | 1 region · 4 levels", 'the note follows (TASK 1153: on the operation\u2019s row, the card\u2019s notes section is gone)');
     h.setStep('0.01');
     eq(V2_PLAN.get(pk).stepDepth, 0.01, 'a step of 0.01 mm is stored as typed (no minimum)');
     app.key('z', { ctrl: true });
@@ -219,7 +220,7 @@ const recAt = (cutType) => [...V2_PLAN.entries()].find(([, r]) => r.cutType === 
     h.clickAt(60, -40);
     eq(h.menu().filter((id) => id === 'roughing'), ['roughing'], 'the chamfered outline: Roughing (TASK 792: in place of Stepped outside)');
     h.pick('roughing');
-    eq(h.note(), ['Outline: 2 steps, 1 to 19 mm \u00b7 outlines 1 mm apart', 'Outline: undercut below 17 mm cut straight'], 'the card note: the steps and the undercut warning');
+    eq(h.note(), "Roughing · 1–19 mm | 1 region · 2 levels", 'the card note: the steps and the undercut warning (TASK 1153: on the operation\u2019s row, the card\u2019s notes section is gone)');
     const out = elems(exportOf(app));
     eq(out.map((e) => e.type + '@' + e.depth), ['outside@1.000 mm', 'outside@19.000 mm'], 'export: 2 PLAIN outside cuts');
     ok(/^d="M (1|119) (-1|-79) /.test(out[0].geom), 'the 1 mm cut is the ring 1..119: ' + out[0].geom);

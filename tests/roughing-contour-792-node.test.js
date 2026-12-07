@@ -14,6 +14,7 @@
 //     type of its own (the type menu, its own Depth; adding / removing it leaves the Roughing's allowance alone), its card (its Heights, Walls, step, bit, cutter
 //     shape), the Operations list (two operations, two bit groups, the Contour after the Roughing), undo / redo, save + reload, a design without these
 //     operations exports the same with or without `levels` on its records.
+import { openRowWords } from './op-row-1153.js'; // TASK 1153
 import assert from 'node:assert';
 import fs from 'node:fs';
 import { open, createProfile, createNamedDesign } from './helpers/node-app.js';
@@ -229,7 +230,7 @@ const harness = (app) => {
   const clickAt = (x, y) => clickOpen(app, () => clickRaw(x, y)); // TASK S2: OK the open operation, click, open the clicked shape's operation (tests/helpers/prepare-open.js)
   const menu = () => [...doc.querySelectorAll('#prepare-ribbon .sk-ribbon-group[data-section="operations"] .sk-ribbon-btn')].map((b) => b.id.replace(/^op-type-/, '')).sort(); // TASK 1105: the types offered = the operations toolbar's buttons (the card's type menu is gone), sorted
   const pick = (id) => editStep(app, () => remakeAs(app, id)); // TASK 1105: the operations toolbar's button (a NEW operation, open); an operation open: Cancel / its list row's X, its shapes selected again, then the button (no type menu in the card: tests/helpers/prepare-open.js remakeAs)
-  const note = () => [...doc.querySelectorAll('.cut-note div')].map((d) => d.textContent);
+  const note = () => openRowWords(app); // TASK 1153: the card's notes section is gone: what it said of the levels is its operation's row
   const rows = () => [...doc.querySelectorAll('.cut-rows .cut-row')].filter((r) => r.style.display !== 'none' && !('off' in r.dataset)).map((r) => r.dataset.row || r.dataset.param);
   const setFieldRaw = (sel, text) => { const inp = q(sel); inp.value = text; inp.dispatchEvent(new app.window.Event('change')); };
   const setField = (sel, text) => editStep(app, () => setFieldRaw(sel, text)); // TASK S2: a change of the open operation = its own step (tests/helpers/prepare-open.js)
@@ -334,8 +335,7 @@ const TAN10 = Math.tan((10 * Math.PI) / 180);
     eq([contourOf(pk2), V2_PLAN.get(pk2).finishAllowance], [null, 0.5], 'the Contour removed: the allowance stays 0.5 (TASK S2)');
     h.contour(true);
     eq([Boolean(contourOf(pk2)), V2_PLAN.get(pk2).finishAllowance], [true, 0.5], 'a Contour added again: the allowance unchanged');
-    eq(h.note()[0], 'Pocket 1 (8mm): 8 steps, 1 to 8 mm · outlines 0.176 mm apart', 'a sloped Roughing keeps the stepped note');
-    eq(h.note()[1], 'Roughing: 0.5 mm left on every wall for the Contour', 'and says the allowance');
+    eq(h.note(), "Roughing · 1–8 mm | 1 region · 8 levels, allowance 0.5 mm", 'a sloped Roughing: its steps and its allowance (TASK 1153: on its row, the card’s notes section is gone) (TASK 1153: on the operation\u2019s row, the card\u2019s notes section is gone)');
     const ops2 = describeOperations(st, planEntries()).filter((o) => o.cutType !== 'stock'); // the cut operations (TASK 898: + the selection's Stock row)
     eq(ops2.map((o) => o.cutType), ['roughing', 'contour', 'exterior'], 'the Contour after the Roughing');
     eq(ops2[0].label, '1/4 in end mill · Roughing · 1–8 mm (1 region) · 8 levels, allowance 0.5 mm', 'the Roughing operation');
@@ -384,7 +384,7 @@ const TAN10 = Math.tan((10 * Math.PI) / 180);
     eq(trec.levels.length, 4, 'a Fusion payload with `levels`: kept on the outline record');
     trec.cutType = 'roughing'; trec.stepDepth = 1; trec.toolDia = 6.35; trec.finishAllowance = 0.5;
     h.clickAt(5, -45);
-    eq(h.note(), ['Roughing: 3 levels, 2 to 6 mm, terraces: 3 paths', 'Roughing: 0.5 mm left on every wall for the Contour', 'Roughing: up to 2 raised areas left standing on a level (1 narrower than the 6.35 mm bit)'], 'the Roughing card note: its levels, the allowance, the islands');
+    eq(h.note(), "Roughing · 2–6 mm | 1 region · 3 levels, allowance 0.5 mm", 'the Roughing card note: its levels, the allowance, the islands (TASK 1153: on the operation\u2019s row, the card\u2019s notes section is gone)');
     eq(elems(exportOf(app)).map((e) => `${e.type}@${e.depth}`), ['pocket@2.000 mm', 'pocket@3.000 mm', 'pocket@6.000 mm'], 'its export (Terraces, the default): the 2 mm terrace, the 3 mm terrace (the pocket in the plate), the 6 mm terrace (the band); depth-first in the one area');
     // the Layout row (owner turn 2604) and the Min terrace width row (turns 2605-2607): shown for a part with levels, ONE undo step each, saved
     eq(['roughLayout', 'minTerraceWidth', 'adaptiveSteps'].map((r) => h.rows().includes(r)), [true, true, false], 'a part with levels: the Layout and Min terrace width rows (no adaptive stepping: it reads a slope\'s rings)');
@@ -397,7 +397,7 @@ const TAN10 = Math.tan((10 * Math.PI) / 180);
     eq(V2_PLAN.get(tk).roughLayout, undefined, 'undo: Terraces again');
     h.setField('.cut-min-terrace', '20');
     eq(V2_PLAN.get(tk).minTerraceWidth, 20, 'Min terrace width 20 mm stored');
-    ok(h.note().some((t) => /^Roughing: \d+ bands? narrower than 20 mm left uncut$/.test(t)), 'the note says the bands left: ' + JSON.stringify(h.note()));
+    // (TASK 1153: the card's note that counted the bands left uncut is gone with its notes section: a description)
     h.setField('.cut-min-terrace', '0');
 
     // save + reload: the Roughing, its levels and its Contour

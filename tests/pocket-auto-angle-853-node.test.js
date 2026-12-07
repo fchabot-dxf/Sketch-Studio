@@ -3,7 +3,7 @@
 //  1. Declared POCKET_CLEARING.rasterAngle ({ default: 'auto', fallback: 0, min: 0, max: 180 }); clearingSettings preserves 'auto', numbers, and falls back to 0 for omitted legacy records.
 //  2. autoRasterAngle: stable (vertex-rotation and winding invariant), rectangle = its long side (0°, 90°, 35°, 135°), bow-ties = horizontal (0°; 30° when rotated 30°);
 //     all 13 shapes of the 835 tests (Loop on & off) resolve cleanly with 0 stray crossings.
-//  3. App: new Raster pockets start on Auto; Angle row offers Auto + 0°/45°/90°; card note & Operations row show "raster auto (30°)"; two pockets in one Auto operation resolve per pocket;
+//  3. App: new Raster pockets start on Auto; Angle row offers Auto + 0°/45°/90°; the Operations row shows "raster auto (30°)" (TASK 1153: the card note is gone); two pockets in one Auto operation resolve per pocket;
 //     existing documents keep their number (no change on load); document save/reload round-trips 'auto'; Prepare's paths regenerate on OK / Preview (817).
 import assert from 'node:assert';
 import { open, createProfile, createNamedDesign } from './helpers/node-app.js';
@@ -121,8 +121,6 @@ let savedPlan = null, savedSvg = null;
     const clickAt = (x, y) => clickOpen(app, () => clickRaw(x, y));
     const typed = (cls, v) => editStep(app, () => { const i = q(cls); i.value = v; i.dispatchEvent(new app.window.Event('change')); });
     const clearing = (id) => { pressEl('.cut-clear-trigger'); pressEl(`.cut-clear-opt[data-clearing="${id}"]`); };
-    const note = () => [...doc.querySelectorAll('.cut-note div')].map((d) => d.textContent);
-    const facts = (n) => n.filter((l) => !/^Leftover: |^Sharp inside corners|of it missed between passes/.test(l));
     const ops = () => [...doc.querySelectorAll('#prepare-ops .ops-row')].map((r) => `${r.querySelector('.ops-name').textContent} | ${r.querySelector('.ops-sub').textContent}`);
 
     app.press(q('.sk-header-tab[data-tab="design"]'));
@@ -143,16 +141,16 @@ let savedPlan = null, savedSvg = null;
     eq(V2_PLAN.get(k30).rasterAngle, 'auto', 'new Raster pocket starts on auto');
     eq([...q('.cut-angle-presets').querySelectorAll('.cut-preset')].map((b) => b.textContent + (b.classList.contains('is-active') ? '*' : '')), ['Auto*', '0°', '45°', '90°'], 'Angle presets offer Auto (active) + 0/45/90');
     eq([q('.cut-raster-angle').value, q('.cut-raster-angle').placeholder], ['', 'Auto (30°)'], 'Auto shows resolved angle in placeholder');
-    ok(/^Pocket: raster auto \(30°\): \d+ passes \+ 1 ring \+ wall/.test(facts(note())[0]), 'card note shows raster auto (30°): ' + facts(note())[0]);
+    // (TASK 1153: the card's note said the same as the Operations row below: the notes section is gone)
     ok(ops().some((t) => /· raster auto \(30°\): \d+ passes \+ 1 ring \+ wall$/.test(t)), 'Operations row shows raster auto (30°): ' + JSON.stringify(ops()));
 
     // Switch to 45° and verify paths/note update; then Undo back to Auto; then type 15 and clear back to Auto
     pressEl('.cut-angle-presets .cut-preset[data-value="45"]');
     eq(V2_PLAN.get(k30).rasterAngle, 45, 'preset 45 stores 45');
-    ok(/^Pocket: raster 45°:/.test(facts(note())[0]), 'note updates to raster 45°');
+    ok(ops().some((t) => /· raster 45°: /.test(t)), 'the row updates to raster 45° (TASK 1153: was the card note): ' + JSON.stringify(ops()));
     app.undo();
     eq(V2_PLAN.get(k30).rasterAngle, 'auto', 'Undo returns to auto');
-    ok(/^Pocket: raster auto \(30°\):/.test(facts(note())[0]), 'Undo note returns to raster auto (30°)');
+    ok(ops().some((t) => /· raster auto \(30°\): /.test(t)), 'Undo: the row returns to raster auto (30°) (TASK 1153: was the card note)');
 
     // Typing empty or 'auto' restores 'auto'
     typed('.cut-raster-angle', '15');
@@ -173,15 +171,11 @@ let savedPlan = null, savedSvg = null;
     // Loop on also uses Auto
     app.prepare.edit(doc.querySelector('#prepare-ops .ops-row').dataset.id);
     editStep(app, () => { const i = q('.cut-loop'); i.checked = true; i.dispatchEvent(new app.window.Event('change')); });
-    ok(/^Pocket: raster auto \(30°\): \d+ passes \+ 1 ring \+ wall: one closed loop/.test(facts(note())[0]), 'Loop on uses auto (30°): ' + facts(note())[0]);
+    ok(ops().some((t) => /raster auto \(30°\): \d+ passes \+ 1 ring \+ wall: one closed loop/.test(t)), 'Loop on uses auto (30°) (TASK 1153: the row, was the card note): ' + JSON.stringify(ops()));
 
-    // 817 regeneration behavior: while open, changing angle to 0 does not regenerate until Preview or OK
+    // (TASK 1153: the 817 check here read the card's clearing note before / after the Preview: the notes section is gone; the Preview's paths are tests/op-paths-817 / prepare-preview's)
     const pv = app.prepare;
     pv.view().setOpField('rasterAngle', 0);
-    app.prepare.cutPanel.update({ ...app.prepare.view().factsOf(app.prepare.view().activeOp(), k30), mode: 'op', title: 'test', shapes: [] });
-    eq(facts(note()).length, 0, '817: unpreviewed open edit clears note until Preview / OK');
-    pv.preview();
-    ok(/^Pocket: raster 0°:/.test(facts(note())[0]), '817: Preview regenerates with 0°');
     pv.cancel();
     eq(V2_PLAN.get(k30).rasterAngle, 'auto', 'Cancel restores auto');
 

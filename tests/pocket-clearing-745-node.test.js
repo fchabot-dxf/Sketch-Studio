@@ -11,6 +11,7 @@
 //     passes repeat the ring set at each pass depth; the preview copy's data-clear, never in the download.
 //  3. the app: the Clearing dropdown (one undo step, the defaults, the rows, the note, the stepper), the spiral greyed with its reason on an island pocket,
 //     the operations list's one row, save + reload byte-identical, inch defaults; the bin of an operation with 2 regions unassigns both in ONE undo step.
+import { openRowWords } from './op-row-1153.js'; // TASK 1153
 import assert from 'node:assert';
 import { hintFor } from '../apps/shaper/src/hint.js'; // TASK 805: the tooltip's text (hints are no longer laid out in the card)
 import { open, createProfile, createNamedDesign } from './helpers/node-app.js';
@@ -32,8 +33,6 @@ import { clickOpen, editStep, remakeAs, rowMenuAction } from './helpers/prepare-
 
 let checks = 0;
 const eq = (a, b, m) => { assert.deepStrictEqual(a, b, m); checks++; };
-// TASK 825: the card lists its warning lines (the leftover and its reason) FIRST; facts() = the note without them
-const facts = (n) => n.filter((l) => !/^Leftover: |^Sharp inside corners|of it missed between passes/.test(l));
 const ok = (c, m) => { assert.ok(c, m); checks++; };
 const near = (a, b, tol, m) => { assert.ok(Math.abs(a - b) <= tol, `${m}: ${a} vs ${b} (tol ${tol})`); checks++; };
 const BIT = 6, R = BIT / 2, ALLOW = 0.5, S = 0.4 * BIT, D0 = R + ALLOW;
@@ -263,7 +262,7 @@ const harness = (app) => {
   const clickAt = (x, y, o) => clickOpen(app, () => clickRaw(x, y, o)); // TASK S2: OK the open operation, click, open the clicked shape's operation (tests/helpers/prepare-open.js)
   const pick = (id) => editStep(app, () => remakeAs(app, id)); // TASK 1105: the operations toolbar's button (a NEW operation, open); an operation open: Cancel / its list row's X, its shapes selected again, then the button (no type menu in the card: tests/helpers/prepare-open.js remakeAs)
   const clearing = (id) => { pressEl('.cut-clear-trigger'); pressEl(`.cut-clear-opt[data-clearing="${id}"]`); };
-  const note = () => [...doc.querySelectorAll('.cut-note div')].map((d) => d.textContent);
+  const note = () => openRowWords(app); // TASK 1153: the card's notes section is gone: the clearing's words are its operation's row
   const typedRaw = (cls, v) => { const i = q(cls); i.value = v; i.dispatchEvent(new app.window.Event('change')); };
   const typed = (cls, v) => editStep(app, () => typedRaw(cls, v)); // TASK S2: a change of the open operation = its own step (tests/helpers/prepare-open.js)
   const shown = (row) => { const r = q(`.cut-row[data-row="${row}"]`); return r.style.display !== 'none' && !('off' in r.dataset); }; // TASK 813: a row that does not apply stays in place, greyed (data-off): not shown as an applicable row
@@ -292,7 +291,7 @@ await createNamedDesign(profile, 'shaper', 'Pocket 745');
     h.typed('.cut-depth', '6');
     h.bit('em-6mm');
     ok(h.shown('clearing') && !h.shown('stepover') && !h.shown('finishAllowance') && !h.shown('loop') && !h.shown('rasterAngle'), 'Pocket: the Clearing row, Freehand: no other clearing row');
-    eq([h.q('.cut-clear-cur').textContent, h.note()], ['Freehand', []], 'Freehand by default, no note');
+    eq([h.q('.cut-clear-cur').textContent, h.note()], ['Freehand', 'Pocket · 6 mm | 1 region'], 'Freehand by default, the row says no clearing (TASK 1153: was "no note")');
     const kR = keyAt(st, 170, 10), svgFree = shaperSvgOf(st, planEntries());
     h.pressEl('.cut-clear-trigger');
     eq([...app.document.querySelectorAll('.cut-clear-opt')].map((b) => [b.dataset.clearing, b.querySelector('.cut-clear-name').textContent, b.disabled, b.querySelector('svg.cut-ic') !== null]),
@@ -307,39 +306,33 @@ await createNamedDesign(profile, 'shaper', 'Pocket 745');
     eq([h.q('.cut-stepover').value, h.q('.cut-stepover-len').textContent, h.q('.cut-finish-allowance').value, h.q('.cut-loop').checked], ['40', '= 2.4 mm', '0.5', false], 'the fields: 40 % = 2.4 mm, 0.5, depth per pass empty (full depth)');
     eq(hintFor(h.q('.cut-row[data-row="finishAllowance"] [data-hint]')), 'Left on the walls by the clearing passes; the Origin’s inside cut takes it off for a clean edge. 0 = none.', 'TASK 766: the Finish allowance hint, Loop off');
     eq(h.q('.cut-row[data-row="finishAllowance"] .cut-field-label').textContent, 'Finish allowance', 'TASK 766: the row is Finish allowance');
-    const nt = h.note();
-    console.log('card note: ' + JSON.stringify(nt));
-    ok(/^Pocket: spiral, 12 turns in 1 line \+ wall, stepover 2\.4 mm, \d+\.\d m of path, about \d+ min at 1000 mm\/min$/.test(nt[2]), 'the note: turns in 1 line + wall, stepover, path length, time at the declared feed: ' + nt[0]);
-    eq(nt[3], 'Drawn for a 6 mm bit: a smaller bit leaves ridges', 'the note names the bit the rings are drawn for');
-    eq(nt[4], 'Depth passes: set Pass Depth or AutoPass on the Origin', 'the note: the step-downs are the Origin\'s (TASK 750)');
-    eq(nt[5], 'AutoPass runs back along it on the next pass', 'the note: open clearing path reverses on AutoPass (TASK 777)');
-    ok(/^Leftover: 7\.\d+ mm² not reached by a 6 mm bit$/.test(nt[0]), 'TASK 825: the leftover (the 4 corners) is the note FIRST line: ' + nt[0]);
-    eq(nt[1], 'Sharp inside corners, necks narrower than the bit', 'and its reason the line after it');
-    ok(h.q('.cut-note .cut-note-warn') && h.q('.cut-note .cut-note-warn').textContent.startsWith('7.'), 'the leftover is in the warning colour');
+    // TASK 1153: the card's notes section is gone: its turns are the row's words; its path length / time, "Drawn for a 6 mm bit", the Origin's depth passes, AutoPass and
+    // the leftover (drawn orange on the canvas) were descriptions: said nowhere now
+    eq(h.note(), 'Pocket (spiral) · 6 mm | 1 region · spiral, 12 turns in 1 line + wall', 'the row: the turns in 1 line + wall');
     const els = elementsOf(shaperSvgOf(st, planEntries()));
     eq(els.map((e) => e.cutType), ['online', 'inside', 'guide'], 'the download: ONE on-line path (the 12 turns) + the wall + the pocket start mark (guide)');
     // the stepper: + 5 % -> 45 %, ONE undo step, the rings redraw
     n0 = st.history.length;
     h.step('stepover', 1);
     eq([V2_PLAN.get(kR).stepover, st.history.length], [45, n0 + 1], 'stepover + -> 45 %, ONE undo step');
-    ok(/^Pocket: spiral, 10 turns in 1 line \+ wall, stepover 2\.7 mm/.test(facts(h.note())[0]), 'the note follows: ' + facts(h.note())[0]);
+    ok(/· spiral, 10 turns in 1 line \+ wall$/.test(h.note()), 'the row follows (TASK 1153: was the card note): ' + h.note());
     h.bit('em-1-8in');
-    ok(/^Pocket: spiral, \d+ turns in 1 line \+ wall, stepover 1\.429 mm/.test(facts(h.note())[0]) && facts(h.note())[1] === 'Drawn for a 3.175 mm bit: a smaller bit leaves ridges', 'a smaller bit: more rings, the stepover follows the bit: ' + h.note().slice(0, 2).join(' / '));
+    ok(/· spiral, (\d+) turns in 1 line \+ wall$/.test(h.note()) && Number(/(\d+) turns/.exec(h.note())[1]) > 10, 'a smaller bit: more rings (TASK 1153: the row, was the card note): ' + h.note());
     app.undo();
     eq(V2_PLAN.get(kR).toolDia, 6, 'undo: the bit back to 6 mm');
     // Raster: + its angle row; presets
     h.clearing('raster');
     ok(h.shown('rasterAngle'), 'Raster: the Raster angle row');
     eq([...h.q('.cut-angle-presets').querySelectorAll('.cut-preset')].map((b) => b.textContent + (b.classList.contains('is-active') ? '*' : '')), ['Auto*', '0°', '45°', '90°'], 'angle presets Auto / 0 / 45 / 90, Auto active');
-    ok(/^Pocket: raster auto \(0°\): \d+ passes \+ 1 ring \+ wall/.test(facts(h.note())[0]), 'Raster note: ' + facts(h.note())[0]);
+    ok(/· raster auto \(0°\): \d+ passes \+ 1 ring \+ wall$/.test(h.note()), 'Raster: the row (TASK 1153: was the card note): ' + h.note());
     h.pressEl('.cut-angle-presets .cut-preset[data-value="45"]');
     eq(V2_PLAN.get(kR).rasterAngle, 45, 'preset 45');
-    ok(/^Pocket: raster 45°/.test(facts(h.note())[0]), 'the note follows the angle');
+    ok(/· raster 45°: /.test(h.note()), 'the row follows the angle (TASK 1153: was the card note): ' + h.note());
     // depth per pass
     // the spiral
     ok(h.shown('loop'), 'Raster: the Loop row too');
     h.clearing('morphed');
-    ok(/^Pocket: morphed spiral: \d+ turns \+ wall/.test(facts(h.note())[0]) && !h.shown('rasterAngle') && h.shown('loop'), 'Morphed spiral: its note, no angle row, the Loop row');
+    ok(/· morphed spiral: \d+ turns \+ wall$/.test(h.note()) && !h.shown('rasterAngle') && h.shown('loop'), 'Morphed spiral: its row words (TASK 1153: was the card note), no angle row, the Loop row: ' + h.note());
     // the island pocket: the spiral greyed with its reason
     h.clickAt(5, 5);
     h.pick('pocket'); h.typed('.cut-depth', '6'); h.bit('em-6mm');
@@ -417,8 +410,7 @@ V2_PLAN.clear(); V2_PLAN.setOrder([]);
     eq(r.finishAllowance, 0.508, 'inches: the allowance default 0.02 in (0.508 mm)');
     eq(r.stepover, 45, 'the last stepover set (45 %, above) is used by the next pocket');
     eq(h.q('.cut-finish-allowance').value, '0.02', 'shown as 0.02 in');
-    ok(/^Pocket: spiral, \d+ turns in 1 line \+ wall, stepover 0\.113 in, \d+\.\d ft of path, about \d+ min at 39 in\/min$/.test(h.note()[2]), 'the inch note: ' + h.note()[2]);
-    ok(/^Leftover: 0\.\d+ in² not reached by a 0\.25 in bit$/.test(h.note()[0]), 'the inch leftover (TASK 825: the warnings come first): ' + h.note()[0]);
+    ok(/^Pocket \(spiral\) · 0\.25 in \| 1 region · spiral, \d+ turns in 1 line \+ wall$/.test(h.note()), 'the inch row (TASK 1153: the card note with its feet of path and its leftover is gone): ' + h.note());
   } finally { await app.close(); SettingsManager.set('DOC_UNIT', 'mm'); }
 }
 V2_PLAN.clear(); V2_PLAN.setOrder([]);

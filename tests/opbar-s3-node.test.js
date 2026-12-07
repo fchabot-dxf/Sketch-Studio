@@ -4,7 +4,7 @@
 //     order: its icon, its param-hints name and tooltip), then Recalculate in a fixed section of its own (the divider); no sketcher section, no Lock; Design's ribbon keeps its buttons;
 //  2. a SHAPE CLICK shows NO card (its operations' rows are lit); a button with shapes selected = a NEW operation of that type holding them, OPEN (OK / Cancel); with
 //     nothing selected = a NEW EMPTY operation, open (a shape click then puts the shape in); an impossible pick (a Pocket of an open line) creates NOTHING and the one plain
-//     line says why (Prepare's notice: no card shows); some fit = the rest are left out (the card's line); an open operation is confirmed (OK) first and its shapes are
+//     line says why (Prepare's notice: no card shows); some fit = the rest are left out (TASK 1153: Prepare's notice says so, the card has no notes section); an open operation is confirmed (OK) first and its shapes are
 //     the new one's; the Stock keeps the one-Stock move (nothing selected: an empty Stock replaces it);
 //  3. OUT OF DATE: a Design edit generates NOTHING (no paths job): the operations are out of date (the row's mark, its tooltip the table's), their last paths kept
 //     (drawn faint); Recalculate with nothing selected = every one (jobs, marks gone); with a row selected = only it; an Undo back to generated inputs = up to date at once;
@@ -161,7 +161,7 @@ try {
   eq([ops(), card(), notice(), hist() - h0], [before, 'hidden', 'This open line can’t be a Pocket: a pocket needs a closed shape', 0], '2: a Pocket of the open line: nothing created, the one plain line says why');
   clickAt('A'); clickAt('L', { shift: true });
   pressEl('#op-type-exterior'); pickOpen(app); // TASK 1111: its bit
-  eq([head(), q('.cut-note div') && q('.cut-note div').textContent], ['Outside 2 · 1 shape', 'This open line can’t be an Outside: an outside needs a closed shape (left out)'], '2: A + L: an Outside of A; the line says L was left out');
+  eq([head(), notice()], ['Outside 2 · 1 shape', 'This open line can’t be an Outside: an outside needs a closed shape (left out)'], '2: A + L: an Outside of A; the line says L was left out (TASK 1153: in Prepare’s notice, the card has no notes section)');
   // an open operation, a button: OK on it first; its shapes are the new one's
   pressEl('#op-type-online'); pickOpen(app); // TASK 1111: its bit
   eq([head(), ops().sort()], ['On line 3 · 1 shape', /* TASK 1111: its list number while open: made without a bit it was placed last (No tool), placed by its bit on OK */ ['exterior:A', 'online:A', 'pocket:A']], '2: a button while Outside is open: Outside confirmed, a NEW On line of its shape A, open');

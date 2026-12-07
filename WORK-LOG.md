@@ -20357,3 +20357,62 @@ favicon, apple-touch-icon and the in-app icons are untouched (tests assert them 
 Evidence: .evidence/1149/maskable-preview.png (before/after under circle, squircle, rounded square, 192 px; rendered by resvg through the same functions, no browser).
 Owner: an installed app takes the new icon when Chrome refreshes its WebAPK (a day or so after the manifest changes) or after uninstall + reinstall.
 Find: resvg `render().pixels` is a copying getter (read once, not per pixel).
+## TURN 1143 (task 1143, Claude Opus subagent, branch agents/relief-rough-1143): a relief ROUGHING on the part's HEIGHT GRID (pockets + loops, no spot dropped); BUG-919
+Owner 2026-12-06: his Roughing on a relief takes 30+ s on the phone (the Green Man at 183 mm: 13.7 s in node); task 1145 found a post (a dropped terrace piece left at the
+board's height). The plan (scratchpad plan_1143.txt) built in #core, with the owner's rules added after it (thin ring pockets are fine; a terrace whose loop clears it is a loop).
+- **Engine** (NEW packages/core/relief-rough.js, header = the rules): the part's height map placed in the board on a grid over the work area, MAX-POOLED to <= 1.5 M nodes
+  (the Green Man: 0.2 mm); two flat-disc dilations (NEW discMax, = dilateBrute value for value): Cp (the part + allowance: where a level's pocket may reach) and C (the
+  part grown by rho + allowance: the Origin's own pocket rule; + mu only when its keep-back past the bit is under the grid's slack); the level map kc = the levels C reaches;
+  the TERRACE Z_k = { kc = k } in the bit's CENTRE space; levels deepest first; LOOPS = each level's contour of C half way to the next level (its band's centreline), the
+  pieces passing within a cell of a terrace node that is neither wide (five nodes across) nor beside a deeper POCKET node, gaps up to the bit's radius bridged, reduced
+  one-sided, written On line at the level's depth (stepped-cut.js levelCentreCut, now closed or OPEN); the coverage test per node: within one cell of the written line counted from its
+  own cell (1.5 c: a band's corners stay on its loop, a drafted pocket's terraces are ONE loop each), or beside a deeper pocket node; every other node a POCKET node; a level's pockets = { Cp <= -d } within s of its pocket nodes (the near side measured on a 2x coarser grid),
+  contoured only round them (NEW height-map.js contoursInCells), each ring written as relief-contour.js worldLine writes the Contour's lines (Smoothing fitted once,
+  one-sided), regions by containment, a region with no pocket node not written. Nothing is dropped: the bit-room rule never fires on a grid pocket (each holds a node in its
+  Origin centre region; checked by Clipper in the test). `left` = spots no level's centre comes near although the model is below the first level (the card note).
+- **The switch** (stepped-cut.js levelsRoughingFor, ONE decision): a Roughing record with `reliefMesh` (cut-plan.js placedRec now hands the mesh to a Roughing of a relief
+  part, as to its Contour) -> reliefRoughingFor (work area, 'no-room', supports, depthList with the facing level, Order honoured via depthFirstPerArea); every other
+  Roughing (Fusion levels, sloped region, drawn shape) = the polygon engine byte for byte. RELIEF_ROUGH moved into relief-rough.js (re-exported). distanceTransform
+  (relief-contour.js) without closures: the same numbers, ~2x faster.
+- **The note**: "Roughing: N levels, a to b mm: P pockets and L loops" + "K spots the bit cannot get into: up to X of wood left over the model there" (cut-plan.js levelsSummary
+  / levelsNoteItems; a grid Roughing only).
+- **Acceptance** (node, the app's own derivation deriveItem = what the paths worker runs at OK; OLD = the same record without its mesh: the polygon engine main runs;
+  inside the shared CPU lock's main lane, each run its own process; .evidence/1143/m-<tag>-<old|new>.json, accept.out (old), final.out (new, after the last engine
+  change); the INDEPENDENT simulator tests/helpers/rough-sim.js on the slicer's 0.1 mm model grid: SAFE = nodes cut below the model + allowance (the Origin's
+  keep-back applied, as it always is); COMPLETE = nodes the bit could reach by the Origin's own rule left more than one level step above that level, exact and within
+  the grid's slack (1.5 c + 0.05 + Smoothing + the simulator's snap: 0.52 mm on a 0.2 mm grid); posts = small spots (< 4 mm2) > 2 mm over the model, its 2 mm
+  surroundings AND its reach (task 1145's defect)):
+  | model, bit / step | generate old -> new | pockets / loops | written path | SAFE cells (worst) | leftover max / mean (mm) | COMPLETE cells, exact (within slack) | posts | peak RSS |
+  | Green Man 183 mm, 1/4 in 0.5 mm | 15877 -> 2191 ms | 391 / 0 -> 137 / 641 | 81.7 -> 41.2 m | 36 (0.019 mm) -> 0 | 11.44 / 1.162 -> 11.88 / 1.207 | 1813 -> 4763 (slack 1813 -> 0) | 0 -> 0 | 1107 -> 882 MB |
+  | Green Man, 3/8 in 1/16 in | 5859 -> 1582 ms | 44 / 0 -> 37 / 53 | 22.8 -> 15.5 m | 0 -> 0 | 12.96 / 2.094 -> 12.96 / 1.996 | 409 -> 1987 (slack 409 -> 0) | 0 -> 0 | 1018 -> 910 MB |
+  | Green Man, 1/16 in 1/32 in | 9373 -> 1591 ms | 436 / 0 -> 348 / 894 | 47.8 -> 38.3 m | 186 (0.834 mm) -> 0 | 12.87 / 0.686 -> 7.18 / 0.645 | 5809 -> 1239 (slack 5770 -> 0) | 62 -> 0 | 1111 -> 808 MB |
+  | Denarius 76.2 mm, 1/4 in 0.5 mm | 677 -> 1017 ms | 53 / 0 -> 20 / 59 | 7.9 -> 5.0 m | 218 (0.010 mm) -> 0 | 4.86 / 0.574 -> 4.86 / 0.592 | 45 -> 486 (slack 0 -> 0) | 0 -> 0 | 484 -> 463 MB |
+  | Plate_0.25_2, 1/4 in 0.5 mm | 2361 -> 1405 ms | 95 / 0 -> 60 / 192 | 28.3 -> 22.3 m | 40 (0.016 mm) -> 0 | 5.38 / 0.742 -> 5.40 / 0.773 | 1400 -> 13530 (slack 1398 -> 0) | 1 -> 0 | 790 -> 753 MB |
+  | claude_40, 1/4 in 0.5 mm | 41750 -> 3739 ms | 2006 / 0 -> 623 / 1948 | 264.5 -> 108.7 m | 1817 (0.410 mm) -> 0 | 13.00 / 1.733 -> 13.41 / 1.809 | 132 -> 38134 (slack 16 -> 2684, worst 1 mm) | 0 -> 0 | 1822 -> 1435 MB |
+  The engine alone (new): Green Man 1473 ms (323 of it the mesh's height map, made once per mesh and shared with its Contour), 3/8 in 1238, 1/16 in 1155, coin 910,
+  plate 994, claude_40 2346. The coin is SLOWER (677 -> 1017 ms): a small part's polygon booleans are cheap, the grid's fixed costs are not.
+  COMPLETE: exact, the new engine misses more nodes by a fraction of its cell (its lines and outlines lie on the free half of their grid edge); within the declared
+  slack it misses none, but claude_40: 2684 cells by 1 mm (its mesh grid is 0.118 mm, pooled 0.236: the measure's slack took 0.2); the old engine misses up to 14.5 mm.
+  Leftover mean: new slightly higher on 4 of 6 (same slack: e.g. Green Man 1.162 -> 1.207), lower on the 3/8 and 1/16 in Green Man runs.
+- **Loops per model** (pockets / loops; terrace nodes on loops / in pockets): GM 1/4 in 137 / 641 (68 k / 968 k), GM 3/8 in 37 / 53 (24 k / 1041 k), GM 1/16 in 348 /
+  894 (83 k / 839 k), coin 20 / 59 (11 k / 539 k), plate 60 / 192 (19 k / 890 k), claude_40 623 / 1948 (140 k / 876 k): most PATHS are loops (the steep walls' thin
+  terraces, one per level, open where the wall is not a full ring), most AREA is pockets (floors, wide terraces).
+- **The post of task 1145** (the Green Man, the 1/16 in Roughing, (9.73, -100.17)): old: the wood there at the board's top, 11.36 mm over the model (reproduced);
+  new: 0.90 mm. `left` (the card note's spots the bit cannot get into): GM 1/4 in 2 (up to 1.72 mm), 3/8 in 10 (252 mm2, up to 10.22 mm: the face's narrow recesses),
+  1/16 in 2 (1.16 mm), coin 10 (1.15 mm), plate 3 (0.92 mm), claude_40 0.
+- **The phone page**: NOT measured: .evidence/1143/live-phone.mjs set the operation through the store; the page did not start generating (its paths are generated
+  when the view asks: the wait for "generating" timed out at 60 s); a first take read 313 ms, before any job started (bogus). Node times above; task 1138 measured a
+  phone at about 4 x node.
+- **Tests**: NEW tests/relief-rough-1143-node.test.js (37 checks: discMax = dilateBrute and = the simulator's own; levelMap, labelComponents, contoursInCells =
+  gridContoursAt, wideNodes, the open one-sided reduction, regionsOfLoops; SAFE, COMPLETE (within the slack), nothing dropped (each point cut as deep as the deepest
+  terrace node within r - the slack), no post, on a dome (with Smoothing, with allowance + Offset), a 75 degree cone (every flank level ONE closed loop), an exactly
+  vertical block (every path at its foot), steps, the post case (a 5 mm ledge cut to its level; a 3 mm trench counted in `left`), supports (the hand column never cut,
+  the Shaper rib kept by the main passes, cut by its marked passes)); NEW tests/helpers/rough-sim.js. Re-pinned, each with its reason in the file: boundary-810-node (18
+  goldens), rough-order-1077-node (+ reads pockets AND loops), supports-1122-node (the Contour on its own bit to tell its On line lines from the loops),
+  nested-2d-1097-node, level-smooth-809-node, stl-slice-790-node, split-files-888-node, relief-contour-1138-node (the Contour's own file), the corpus
+  (opfirst-corpus.js RELIEF_ROUGH_1143: the 76 of 909 cases with such a Roughing, scanned: .evidence/1143 scan-corpus.mjs; paths-817-corpus.js), the hunt's file carve
+  (an open On line swept open), opfirst-relief-live (the node measure: .evidence/1143 scan-one.mjs), rough-order-1077 live helper (the file's levels), stl-open-790-live.
+- **Behaviour changes for existing users**: a Roughing of an STL / OBJ / 3MF relief part: its paths (pockets and On line loops; no spot dropped: the posts gone), its
+  time (3.5 to 11 x faster on 5 of the 6 runs, the 76 mm coin 1.5 x slower), its note ("P pockets and L loops"; the spots the bit cannot get into; no "raised areas
+  left standing" line); Layout Nested and Min terrace width are not read for such a part (owner: being removed); its Smoothing smooths its pockets (one-sided), its
+  loops are polylines. A Roughing without the part's mesh (Fusion levels), a sloped region, a drawn shape: unchanged (the corpus' other 833 cases byte for byte).

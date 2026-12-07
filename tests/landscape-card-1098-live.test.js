@@ -51,7 +51,7 @@ const press = async (x, y) => {
 };
 // a real press on the element's centre, after checking nothing covers it there
 const clickEl = async (sel) => {
-  const p = await evalJs(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; const r = e.getBoundingClientRect();
+  const p = await evalJs(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; if (e.closest('.sk-sidebar-content')) e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(); // TASK 1127: a drawer item below the fold is reached by scrolling the drawer, as a user does
     const x = Math.round(r.left + r.width / 2), y = Math.round(r.top + r.height / 2); const hit = document.elementFromPoint(x, y);
     return { x, y, onTop: !!hit && (hit === e || e.contains(hit)), hit: hit ? hit.tagName + '.' + hit.className : null }; })()`);
   assert.ok(p && p.onTop, `${sel} is on screen and not covered: ${JSON.stringify(p)}`);

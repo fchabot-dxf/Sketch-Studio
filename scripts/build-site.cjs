@@ -35,16 +35,13 @@ const path = require('path');
 const { APPS, STANDALONE_PAGES, siteClosure, htmlParts } = require('./site-closure.cjs');
 const { writeIdentity, LINKED: IDENTITY_LINKED } = require('./site-identity.cjs');
 const { writeAbout } = require('./site-about.cjs');
+const { APPS: REGISTRY } = require('../packages/ui/app-registry.js');
 
 const REPO_ROOT = path.resolve(__dirname, '..');
 
 // Each app's own Pages project (owner turn 1862: shaper-svg, sketch-trace, sketch-studio; sketch-plotter replaces penplotter.pages.dev whose edge IPs failed Chrome ECH TLS with ERR_SSL_PROTOCOL_ERROR).
-const SITE_HOST = {
-  sketchstudio: 'sketch-studio.pages.dev',
-  shaper: 'shaper-svg.pages.dev',
-  penplotter: 'sketch-plotter.pages.dev',
-  trace: 'sketch-trace.pages.dev',
-};
+const SITE_HOST = Object.fromEntries(REGISTRY.map((a) => [a.id, a.host])); // TASK 1127: each site's address is declared once, in packages/ui/app-registry.js (`host`)
+
 
 // TASK 763: where a repo file is in <app>'s site (the ROOT LAYOUT, see the top of the file).
 const sitePath = (app, rel) => (rel.startsWith(`apps/${app}/`) ? rel.slice(`apps/${app}/`.length) : rel);

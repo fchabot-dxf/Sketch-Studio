@@ -5,6 +5,7 @@
 //     the grid's uncut top and the board's top beyond the grid read the same (one face, the column top at the board's top); no column stands where the
 //     through hole is (the drafting grid's paper shows through).
 //  3. the look: Plywood vs Solid colour changes the drawn picture (the height field reads the look's materials).
+//  (advisor round 3) the part's grid is carved in the background: the paths worker answered its 'carve' job.
 import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -65,6 +66,10 @@ await (async () => {
     console.log('build', JSON.stringify({ triangles: build.triangles, cells: build.cells, ms: Math.round(build.ms) }), 'meshes', ins.meshes.map((x) => x.name).join(','), 'heightField', JSON.stringify(ins.heightField));
     ok(ins.meshes.some((x) => x.name === 'heightfield') && !ins.meshes.some((x) => x.name === 'floor' || x.name === 'wall'), 'the grid is drawn as its cells (the height field), no floor / wall mesh');
     ok(ins.heightField && ins.heightField.cells[0] * ins.heightField.cells[1] === build.cells && build.cells > 1000, `the height field holds the build's cells (${ins.heightField.cells.join(' x ')} = ${build.cells})`);
+    // advisor round 3: the part was carved in the BACKGROUND (the paths worker's 'carve' job), the page never waited on it
+    const ps = await evalJs(`import('/apps/shaper/src/op-paths.js').then((m) => m.pathsState())`);
+    const carved = ps.outcomes.filter((o) => o.kind === 'carve' && o.outcome === 'ok');
+    ok(ps.port === 'worker' && carved.length >= 1 && carved[carved.length - 1].cells === build.cells && build.carving === false, `the part was carved by the paths worker (${carved.length} carve${carved.length === 1 ? '' : 's'}, the last ${carved.length ? carved[carved.length - 1].ms : '-'} ms, ${build.cells} cells)`);
 
     // the pixels the canvas draws at world points (Top view): drawn and read in one task (the drawing buffer is not kept)
     const pixels = (view, pts) => evalJs(`(async () => {

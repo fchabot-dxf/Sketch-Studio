@@ -15,6 +15,8 @@ import { deriveProfileCuts, deriveCutFootprint, deriveCutTravel } from '../../..
 import { exportShaperSVG } from '../../../packages/core/shaper-export.js';
 import { withArcSamples } from '../../../packages/core/curve-kinds.js'; // the sketch's arc samples made by the page (a worker has no SVG DOM to sample them)
 import { fileSpecs, keepOf, elementDepth, isSupportPass } from './split-files.js'; // TASK 888: Split into files (worker-safe); TASK 1122: a Roughing's support passes
+import { carveRelief } from '../../../packages/core/relief-model.js'; // TASK 1146 (advisor round 3): the 3D Review's carve, in the background
+import { gridParts } from '../../../packages/core/heightmap-carve.js';
 
 /** The loops of `state` with their host-side polygons (what Prepare and the exporter use) + the { id: polygon } map. (Moved here from cut-plan.js, which re-exports it.) */
 export function loopsWithPolygons(state) {
@@ -160,6 +162,8 @@ export function unpackResult(item, valueOf) {
  *   { refs: [[id, value]...] }   values a later job names (may ride on any message); { forget: [id...] } drops some
  *   { type: 'paths', id, target, rec, state, owned }   deriveItem of one plan item (`state` / `rec` fields by ref; `owned` = the owned loop ids)
  *   { type: 'export', id, args }   svgOf(args) (+ bitCentrePaths and TASK 801 simElements when args.preview) = { svg, bitPaths, simElements, files } (TASK 888: exportFilesOf's `files`, args.split)
+ *   { type: 'carve', id, args }   TASK 1146: #core relief-model carveRelief(args) (a buildRelief's `carve` job) = the carved grid's parts (#core heightmap-carve gridParts: its samples' arrays
+ *                                 TRANSFERRED: `post(message, transfer)`)
  *   { type: 'drop', ids }   queued jobs no longer wanted (a job already running finishes; its answer is ignored by the caller)
  * Messages out: { type: 'started', id } as a job starts (TASK 1140: the page knows which job the worker is RUNNING: a dropped job may have been taken off the
  * queue, never to be answered, or be running, its answer to come; only this tells them apart), then { type, id, result } or { type: 'error', id, message, stack }.
@@ -175,6 +179,7 @@ export function createPathsServer({ post, schedule }) {
   const geometry = (state) => { let g = geo.get(state); if (!g) { g = loopsWithPolygons(state); geo.set(state, g); } return g; };
   // every job runs with its sketch's arc samples (the page's: op-paths.js sketchRef, #core curve-kinds arcSamplesOf), so the polygons are the page's
   function run(job) {
+    if (job.type === 'carve') return gridParts(carveRelief(job.args));
     if (job.type === 'paths') {
       const state = valueOf(job.state.$ref);
       return withArcSamples(state.arcSamples, () => {
@@ -199,7 +204,7 @@ export function createPathsServer({ post, schedule }) {
     post({ type: 'started', id: job.id });
     let reply;
     try { reply = { type: job.type, id: job.id, result: run(job) }; } catch (e) { reply = { type: 'error', id: job.id, message: e && e.message ? e.message : String(e), stack: e && e.stack ? String(e.stack) : null }; }
-    post(reply);
+    post(reply, reply.type === 'carve' ? [reply.result.hl.buffer, reply.result.lcv.buffer, reply.result.hc.buffer] : []); // (a carve's arrays move, not copied)
     if (queue.length) schedule(next); else busy = false;
   }
   return {
@@ -207,7 +212,7 @@ export function createPathsServer({ post, schedule }) {
       if (msg.refs) for (const [id, v] of msg.refs) { refs.set(id, v); ids.set(v, id); }
       if (msg.forget) for (const id of msg.forget) { const v = refs.get(id); refs.delete(id); if (v !== undefined) ids.delete(v); }
       if (msg.type === 'drop') { const gone = new Set(msg.ids); for (let i = queue.length - 1; i >= 0; i--) if (gone.has(queue[i].id)) queue.splice(i, 1); return; }
-      if (msg.type !== 'paths' && msg.type !== 'export') return;
+      if (msg.type !== 'paths' && msg.type !== 'export' && msg.type !== 'carve') return;
       queue.push(msg);
       if (!busy) { busy = true; schedule(next); }
     },

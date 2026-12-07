@@ -9,9 +9,10 @@
 //     relief-model); the view draws rel.grid (review-heightfield.js) and holds no other carve.
 //  5. THE SURFACE DRAWN (cellSteps / cellSurfaceAt, the shader's model): equal to the wood at every sample, CONTINUOUS across every cell's side but a true
 //     step's, a ball's scallops join, an end mill's wall on the line where its cut ends.
+//  6. THE CARVE IN THE BACKGROUND (op-paths carveJob, the paths worker's 'carve'): the same grid as buildRelief's; a later carve supersedes an earlier one.
 import assert from 'node:assert';
 import fs from 'node:fs';
-import { createCarveGrid, carvePath, fillRings, bitSurface, CARVE_GRID, gridPoints, cellSteps, cellSurfaceAt, wallTolOf, NO_STEP } from '#core/heightmap-carve.js';
+import { createCarveGrid, carvePath, fillRings, bitSurface, CARVE_GRID, gridPoints, cellSteps, cellSurfaceAt, wallTolOf, NO_STEP, carvedGrid } from '#core/heightmap-carve.js';
 import { cutterProfile } from '#core/cutter-profile.js';
 import { buildRelief } from '#core/relief-model.js';
 
@@ -197,6 +198,22 @@ const refPieceDist = (ax, ay, bx, by, x, y) => { const vx = bx - ax, vy = by - a
     if (Math.abs(cellSurfaceAt(g, S, bx + nx * (R + 0.06), yOut)) < 1e-6) outOk++;
   }
   ok(n > 150 && inOk >= 0.97 * n && outOk >= 0.97 * n, `an end mill's wall runs where its cut ends: 0.06 mm inside it the floor (${inOk} / ${n}), outside it the top (${outOk} / ${n}) (the cell is ${g.dx.toFixed(3)} mm)`);
+}
+
+// ── 6. THE CARVE IN THE BACKGROUND (advisor round 3): op-paths carveJob = op-derive's 'carve' job on the paths port (here the in-process localPort: the worker's
+// own code on copies of the messages) = #core relief-model carveRelief, the very grid buildRelief carves itself; a later carve supersedes an earlier one ──
+{
+  const { carveJob, setPathsPort, localPort } = await import('../apps/shaper/src/op-paths.js');
+  setPathsPort(localPort({ async: true }));
+  const fp = (x0, w) => ({ kind: 'cut', cutType: 'pocket', rings: [[[x0, 0], [x0 + w, 0], [x0 + w, 20], [x0, 20]]], center: [[x0 + 3, 3], [x0 + w - 3, 3], [x0 + w - 3, 17], [x0 + 3, 17]], toolPaths: [{ points: [{ x: x0 + 3, y: 3 }, { x: x0 + w - 3, y: 3 }, { x: x0 + w - 3, y: 17 }, { x: x0 + 3, y: 17 }], closed: true }] });
+  const items = [{ key: 'p', cutType: 'pocket', cutDepth: 4, footprints: [fp(0, 20)], shape: { cutterShape: 'ballnose', toolDia: 6.35 } }, { key: 'q', cutType: 'pocket', cutDepth: 2.5, footprints: [fp(25, 15)], shape: { cutterShape: 'endmill', toolDia: 3.175 } }];
+  const full = buildRelief({ stock: { thickness: 19.05 }, items }), lazy = buildRelief({ stock: { thickness: 19.05 }, items, carve: false });
+  ok(lazy.grid === null && lazy.carve && lazy.carve.plans.length === 2 && full.grid, 'buildRelief with carve: false leaves the grid to the caller and hands it the job (plain data)');
+  const g = carvedGrid(await carveJob(lazy.carve));
+  ok(g.nx === full.grid.nx && g.ny === full.grid.ny && g.hl.every((v, k) => v === full.grid.hl[k]) && g.hc.every((v, k) => v === full.grid.hc[k]) && g.lcv.every((v, k) => v === full.grid.lcv[k]),
+    `the background carve = buildRelief's own grid, sample for sample (${g.nx} x ${g.ny} cells)`);
+  const first = carveJob(lazy.carve), second = carveJob(lazy.carve);
+  ok((await first) === null && (await second) !== null, 'a later carve supersedes an earlier one (it resolves null; the last one carves)');
 }
 
 console.log(`review-truth-1146: ${passed} passed`);

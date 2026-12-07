@@ -5,7 +5,8 @@
 // Render ON DEMAND (controls 'change' / rebuild / resize): no idle animation loop.
 import { buildRelief, createReliefCache, liveSurface, updateLiveSurface, carvePieces, carveFills, piecesAt, planOfItem, simGrid } from '#core/relief-model.js'; // TASK 1084: the grid, its meshes, the simulation's carve; TASK 1138: the animation's own grid (simGrid)
 import { createHeightField } from './review-heightfield.js'; // TASK 1146: the grid drawn as its cells' columns (the part, the simulation's wood)
-import { resetCarveGrid, clearDirty } from '#core/heightmap-carve.js';
+import { resetCarveGrid, clearDirty, carvedGrid } from '#core/heightmap-carve.js';
+import { carveJob } from './op-paths.js'; // TASK 1146 (advisor round 3): the part's grid is carved in the background (the paths worker)
 import { POCKET_CLEARING } from '#core/pocket-clearing.js'; // TASK 778: pocket start mark circle ratio (declared once)
 import SettingsManager, { docUnit } from '#core/settings-manager.js';
 import { reviewGridSpec, designCanvasColors, gridMaterialSource, GRID_FADE } from './review-grid.js';
@@ -375,13 +376,17 @@ export async function mountReviewView({ host, info, getInputs, look: initialLook
     return firstBuild;
   }
 
+  // TASK 1146 (advisor round 3): THE PART'S CARVE runs in the BACKGROUND (op-paths.js carveJob: #core relief-model carveRelief on the paths worker): a build shows the
+  // board at once with its info's waiting line (the turning ring: "Carving the part"), and the grid when its carve arrives; a later build supersedes it.
+  let carveCall = 0;
   function refresh(sig) {
     applyGridLook(); // the Design canvas's tokens may have changed since the last visit (a style template)
     if (sig !== undefined && sig === lastSig) { size(); render(); return lastBuild; }
     const t0 = performance.now();
     endSim(false); // TASK 801: a new plan: the simulation's wood and passes go (export-sim.js starts it again from the new timeline)
     const inputs = getInputs();
-    const rel = buildRelief({ ...inputs, cache: reliefCache }); // the cache reuses the work of unchanged cuts / levels
+    const rel = buildRelief({ ...inputs, cache: reliefCache, carve: false }); // the cache reuses the work of unchanged cuts / levels; the grid: carved in the background
+    const call = ++carveCall;
     disposeGroup();
     if (rel.stats.board === 'none') { // TASK 757: an empty design: no board, no grid, the Export step's empty-state message (the 2D view's) in the info
       box = null; lastSig = sig; lastRel = null;
@@ -394,12 +399,10 @@ export async function mountReviewView({ host, info, getInputs, look: initialLook
     lastRel = { rel, inputs };
     size();
     if (firstBuild) reset(); else render();
-    const ms = performance.now() - t0;
     lastSig = sig;
-    lastBuild = { ms, stages: rel.stats.ms, triangles: rel.stats.triangles, cells: rel.stats.cells, levels: rel.stats.levels, skipped: rel.stats.skipped, unsetThrough: rel.stats.unsetThrough, marks: rel.marks.length, outsideStock: rel.stats.outsideStock, partlyOutside: rel.stats.partlyOutside, board: rel.stats.board };
+    const built = () => ({ ms: performance.now() - t0, stages: rel.stats.ms, triangles: rel.stats.triangles, cells: rel.stats.cells, levels: rel.stats.levels, skipped: rel.stats.skipped, unsetThrough: rel.stats.unsetThrough, marks: rel.marks.length, outsideStock: rel.stats.outsideStock, partlyOutside: rel.stats.partlyOutside, board: rel.stats.board, carving: !rel.grid && !!rel.carve });
+    lastBuild = built();
     const notShown = rel.stats.skipped.filter((s) => s.reason === 'no-depth').length;
-    // TASK 880 (owner turn 3485): the build's numbers are not shown; they go to the debug log, and the tests and the perf runs read them from lastBuild (inspect seam)
-    dbg.log('shaper', `3D build: ${rel.stats.triangles} triangles, ${rel.stats.cells} cells, ${rel.stats.levels} level${rel.stats.levels === 1 ? '' : 's'}, ${ms.toFixed(0)} ms`);
     const lines = [];
     if (rel.stats.board === 'profile') lines.push('Board: your Stock loop (any shape), extruded to its thickness');
     const nOut = rel.stats.outsideStock.length, nPart = rel.stats.partlyOutside.length;
@@ -408,18 +411,34 @@ export async function mountReviewView({ host, info, getInputs, look: initialLook
     if (rel.stats.unsetThrough.length) lines.push(`${rel.stats.unsetThrough.length} Outside/Inside cut${rel.stats.unsetThrough.length === 1 ? '' : 's'} with depth unset shown cut through (amber label)`);
     if (notShown) lines.push(`${notShown} cut${notShown === 1 ? '' : 's'} not shown (Pocket or On Line with no depth)`);
     if (Array.isArray(inputs.notes)) lines.push(...inputs.notes);
-    showInfo(lines);
+    // TASK 880 (owner turn 3485): the build's numbers are not shown; they go to the debug log, and the tests and the perf runs read them from lastBuild (inspect seam)
+    const logged = () => dbg.log('shaper', `3D build: ${rel.stats.triangles} triangles, ${rel.stats.cells} cells, ${rel.stats.levels} level${rel.stats.levels === 1 ? '' : 's'}, ${lastBuild.ms.toFixed(0)} ms (carve ${(rel.stats.ms.carve || 0).toFixed(0)} ms)`);
+    if (!rel.carve) { logged(); showInfo(lines); return lastBuild; }
+    showInfo(lines, 'Carving the part…');
+    const t1 = performance.now();
+    carveJob(rel.carve).then((parts) => {
+      if (!parts || call !== carveCall) return; // (superseded: a later build carves its own)
+      rel.grid = carvedGrid(parts); rel.stats.cells = parts.nx * parts.ny; rel.stats.ms.carve = performance.now() - t1;
+      if (!simOn) { showRelief(rel); render(); } // (a simulation shows its own wood; its end shows this part)
+      lastBuild = built(); logged();
+      showInfo(lines);
+    }, (e) => {
+      if (call !== carveCall) return;
+      dbg.error('shaper', `3D carve failed: ${e.message}`);
+      showInfo([`The 3D part could not be carved: ${e.message}`, ...lines]);
+    });
     return lastBuild;
   }
   // The info's lines, as text (never markup: a note carries a Fusion label). TASK 757: on a PHONE, more than one line FOLDS (disclosure.js, the Operations sheet's
   // fold): the first line is the header button (one line, with the caret), the others its body, folded by default so the notes never hide the part; a tap
   // unfolds them (the full text, unchanged) and the choice is kept across rebuilds. A wide screen shows every line as before.
   let infoOpen = false;
-  function showInfo(lines) {
-    const line = (t) => { const d = document.createElement('div'); d.textContent = t; return d; };
+  function showInfo(lines, waiting = null) { // `waiting`: a line after the turning ring (index.html .sk-wait-spin) before the others (TASK 1146: the part being carved)
+    if (waiting) { const d = document.createElement('div'), spin = document.createElement('span'); spin.className = 'sk-wait-spin'; spin.setAttribute('aria-hidden', 'true'); d.append(spin, waiting); lines = [d, ...lines]; }
+    const line = (t) => { if (typeof t !== 'string') return t; const d = document.createElement('div'); d.textContent = t; return d; };
     if (!isPhone(window) || lines.length < 2) { delete info.dataset.open; info.replaceChildren(...lines.map(line)); return; }
     const head = document.createElement('button'); head.type = 'button'; head.className = 'review-info-head';
-    const sum = document.createElement('span'); sum.textContent = lines[0];
+    const sum = document.createElement('span'); if (typeof lines[0] === 'string') sum.textContent = lines[0]; else sum.append(...lines[0].childNodes); // (the waiting line: its ring and text)
     head.append(sum); head.insertAdjacentHTML('beforeend', CARET_SVG);
     const body = document.createElement('div'); body.className = 'review-info-body';
     body.append(...lines.slice(1).map(line));

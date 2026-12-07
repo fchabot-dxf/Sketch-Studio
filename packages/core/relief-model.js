@@ -9,11 +9,11 @@
 // a freehand pocket, a Roughing level) is filled; a THROUGH Inside cut's freed piece drops out (TASK 839). The grid covers the cuts' reach (clipped to the board):
 // the board beyond it is its plain top, bottom and sides.
 //
-// TASK 1146: THE GRID IS THE PART. Its cells (heightmap-carve CARVE_GRID, cells: true) each hold the lowest any bit reached over the cell (`hc`), and the 3D draws
-// each cell as a flat-topped column at that height, a vertical wall between two cells of different heights (apps/shaper/src/review-heightfield.js: the grid's
-// texture walked by a shader): no mesh is built for the carved area, no height is drawn that a cut did not make (the settled mesh and its rim rule, TASK 1095,
-// drew the spikes of BUG-918 and the joined ramps). The MESHES are the board BEYOND the grid (its top, bottom and sides). A pass of the simulation ("Show
-// passes") keeps its own surface (liveSurface, cap).
+// TASK 1146: THE GRID IS THE PART. Its cells (heightmap-carve CARVE_GRID, cells: true) hold their corners' and centres' exact carve (no height a cut did not make:
+// the settled mesh and its rim rule, TASK 1095, drew the spikes of BUG-918), and the 3D draws the surface through them (apps/shaper/src/review-heightfield.js: the
+// grid's textures walked by a shader): no mesh is built for the carved area. The carve is one function, carveRelief (the Review runs it in the background: the
+// paths worker). The MESHES are the board BEYOND the grid (its top, bottom and sides). A pass of the simulation ("Show passes") keeps its own surface
+// (liveSurface, cap).
 //
 // WORLD AXES of the output (already three.js's layout, so the view does no swizzling): X = sketch x, Y = HEIGHT (top face y=0, bottom y=-T), Z = sketch y (down
 // the screen in a top view with camera up = -Z, so a top view matches Prepare). Every face is wound counter-clockwise seen from outside.
@@ -172,7 +172,7 @@ function carvePlan(it, rule) {
   for (const f of fills) for (const r of f.rings) for (const q of r) { box[0] = Math.min(box[0], q.x); box[1] = Math.min(box[1], q.y); box[2] = Math.max(box[2], q.x); box[3] = Math.max(box[3], q.y); }
   const reach = surf ? surf.reach : 0;
   if (Number.isFinite(box[0])) { box[0] -= reach; box[1] -= reach; box[2] += reach; box[3] += reach; }
-  return { surf, depth: rule.depth, moves: Float64Array.from(mv), cum: Float64Array.from(cum), length: L, fills, box, pathOf, paths: Int32Array.from(pathRange) };
+  return { surf, bit: it.shape ? { ...it.shape } : null, depth: rule.depth, moves: Float64Array.from(mv), cum: Float64Array.from(cum), length: L, fills, box, pathOf, paths: Int32Array.from(pathRange) }; // (`bit`: the surface's own data, TASK 1146: carveRelief rebuilds `surf` from it in the worker)
 }
 /** TASK 1084: carve pieces [p0, p1) of a plan into the grid (p1 past its last piece: all the rest) (the simulation plays them in order; the finished part carves them all). True if the wood changed. */
 export function carvePieces(g, plan, p0 = 0, p1 = plan.cum.length) {
@@ -188,6 +188,18 @@ export function carveFills(g, plan) {
   for (const f of plan.fills) if (fillRings(g, f.rings, f.depth)) changed = true;
   return changed;
 }
+/**
+ * TASK 1146 (advisor round 3): THE PART'S CARVE, one function for every caller: buildRelief here (node, the Fusion part's inputs) and the 3D Review's background
+ * carve (apps/shaper/src/op-derive.js 'carve' job, in the paths worker or the in-process port: buildRelief's `carve` = this job, plain data). `job` = { extent (the
+ * grid's rectangle), T, rings (the board's even-odd rings: no board outside them; null: a rectangle), plans (carvePlan's data, in order: its `bit` (the surface is
+ * made from it here: #core heightmap-carve bitSurface), depth, moves, cum, pathOf, paths, fills) } -> the carved grid (#core heightmap-carve createCarveGrid at CARVE_GRID).
+ */
+export function carveRelief({ extent, T, rings, plans }) {
+  const grid = createCarveGrid({ ...extent, thickness: T, inBoard: rings ? (x, y) => evenOdd(rings, x, y) : null });
+  for (const p of plans) { const plan = { ...p, surf: p.bit ? bitSurface(p.bit) : null }; carvePieces(grid, plan); carveFills(grid, plan); }
+  return grid;
+}
+
 /** The number of a plan's pieces carved once `length` mm of it has been travelled. */
 export function piecesAt(plan, length) {
   const c = plan.cum;
@@ -244,7 +256,7 @@ function itemRings(it, rule) {
 }
 
 /**
- * buildRelief({ stock, items, bounds, cache }) -> { stockBox, levels, meshes:{top,bottom,side}, marks, stats, grid, plans, board }
+ * buildRelief({ stock, items, bounds, cache, carve }) -> { stockBox, levels, meshes:{top,bottom,side}, marks, stats, grid, carve, plans, board }
  *   marks   [{ key, keys, kind:'depth-unset', point:[x,y] }] (one per SPOT; `keys` = every cut sharing it) — an Outside/Inside cut shown THROUGH only because its depth
  *           is unset (the view draws a label there); TASK 778 [{ key, kind: 'pocket-start', point, dia }]
  *   stock   {thickness,width,height,margin,profile?} (defaults DEFAULT_STOCK); all base mm. profile = { outer, holes, sig? } closed rings: the board IS that profile
@@ -253,12 +265,13 @@ function itemRings(it, rule) {
  *              cornerRadius } (the bit: heightmap-carve.js bitSurface; none: nothing carved), sig? }]
  *   bounds  optional {minX,maxX,minY,maxY} of the design (joints); merged with the footprint rings for the derived size
  * levels = the distinct depths cut on the board [{ depth, through }]; grid = the carved #core heightmap-carve grid (null: nothing cut on the board): TASK 1146 the
- * PART over the cuts' extent, its cells drawn as columns by the view; plans = each item's carve plan (Map item -> plan); board = what the simulation rebuilds its
+ * PART over the cuts' extent, its cells' surface drawn by the view; `carve` = the job that carves it (carveRelief's, plain data; null: nothing cut): with the
+ * option `carve: false` the grid is left to the caller (null here: TASK 1146 round 3, the 3D Review carves it in the background); plans = each item's carve plan (Map item -> plan); board = what the simulation rebuilds its
  * grids from ({ T, extent, inBoard, skirt, outside }). meshes = the board BEYOND the grid (its top, bottom and sides), each { positions, normals, indices } (typed
  * arrays). stats: triangles (the meshes'), cells (the grid's), per-mesh areas, skipped, unsetThrough, outsideStock, partlyOutside, levels, ms, board
  * ('rectangle' | 'profile' | TASK 757 'none': nothing gives a board, stockBox null and every mesh empty).
  */
-export function buildRelief({ stock, items = [], bounds = null, cache = null } = {}) {
+export function buildRelief({ stock, items = [], bounds = null, cache = null, carve = true } = {}) {
   const S = { ...DEFAULT_STOCK, ...(stock || {}) };
   const ms = { items: 0, clip: 0, carve: 0, mesh: 0 }; let t0 = performance.now(); // per-stage timing (stats.ms)
   const lap = (k) => { const n = performance.now(); ms[k] += n - t0; t0 = n; };
@@ -302,7 +315,7 @@ export function buildRelief({ stock, items = [], bounds = null, cache = null } =
   // TASK 757: NO BOARD: nothing to derive one from (no design bounds, no cut footprint, no Stock profile, no explicit width AND height)
   if (!Number.isFinite(b.minX) && !prof && !(Number(S.width) > 0 && Number(S.height) > 0)) {
     const none = finish(newMesh());
-    return { stockBox: null, levels: [], meshes: { top: none, bottom: none, side: none }, marks: [], grid: null, plans: new Map(), board: null,
+    return { stockBox: null, levels: [], meshes: { top: none, bottom: none, side: none }, marks: [], grid: null, carve: null, plans: new Map(), board: null,
       stats: { triangles: 0, cells: 0, areas: { top: 0, bottom: 0, side: 0 }, skipped, unsetThrough, levels: 0, ms: (lap('mesh'), ms), cache: C ? { hits, misses } : null, outsideStock: [], partlyOutside: [], board: 'none' } };
   }
   // The stock box: derived = design/cut bounds + margin; explicit width/height are centred on the bounds.
@@ -340,7 +353,7 @@ export function buildRelief({ stock, items = [], bounds = null, cache = null } =
   const ext = [Infinity, Infinity, -Infinity, -Infinity];
   for (const e of onBoard) { const pb = e.r.plan.box; ext[0] = Math.min(ext[0], pb[0]); ext[1] = Math.min(ext[1], pb[1]); ext[2] = Math.max(ext[2], pb[2]); ext[3] = Math.max(ext[3], pb[3]); }
   let board = { T, box, rect, prof, extent: null, inBoard: null, skirt: null, outside: null };
-  let grid = null;
+  let grid = null, job = null;
   if (Number.isFinite(ext[0])) {
     const pad = 1 + Math.max((ext[2] - ext[0]), (ext[3] - ext[1])) / 250; // more than a cell of uncut wood round the cuts (a cell is at most 1/255 of the side)
     const extent = { minX: Math.max(box.minX, ext[0] - pad), minY: Math.max(box.minY, ext[1] - pad), maxX: Math.min(box.maxX, ext[2] + pad), maxY: Math.min(box.maxY, ext[3] + pad) };
@@ -348,8 +361,8 @@ export function buildRelief({ stock, items = [], bounds = null, cache = null } =
       const rings = prof ? [prof.region.outer, ...prof.region.holes] : null;
       board = { ...board, extent, inBoard: rings ? (x, y) => evenOdd(rings, x, y) : null,
         skirt: { minX: extent.minX <= box.minX + 1e-9, maxX: extent.maxX >= box.maxX - 1e-9, minY: extent.minY <= box.minY + 1e-9, maxY: extent.maxY >= box.maxY - 1e-9 } };
-      grid = createCarveGrid({ ...extent, thickness: T, inBoard: board.inBoard });
-      for (const e of onBoard) { carvePieces(grid, e.r.plan); carveFills(grid, e.r.plan); }
+      job = { extent, T, rings, plans: onBoard.map(({ r: { plan: p } }) => ({ bit: p.bit, depth: p.depth, moves: p.moves, cum: p.cum, pathOf: p.pathOf, paths: p.paths, fills: p.fills })) }; // (plain data: it crosses to the worker)
+      if (carve) grid = carveRelief(job);
     }
   }
   lap('carve');
@@ -361,7 +374,7 @@ export function buildRelief({ stock, items = [], bounds = null, cache = null } =
   const areas = {};
   for (const [k, g] of Object.entries(meshes)) areas[k] = meshArea(g);
   const plans = new Map(onBoard.map((e) => [e.it, e.r.plan])), plansBySig = new Map(onBoard.filter((e) => e.it.sig !== undefined).map((e) => [e.it.sig, e.r.plan]));
-  return { stockBox: box, levels, meshes, marks, grid, plans, plansBySig, board,
+  return { stockBox: box, levels, meshes, marks, grid, carve: job, plans, plansBySig, board,
     stats: { triangles, cells: grid ? grid.nx * grid.ny : 0, areas, skipped, unsetThrough, levels: levels.length, ms, cache: C ? { hits, misses } : null, outsideStock, partlyOutside, board: prof ? 'profile' : 'rectangle' } };
 }
 

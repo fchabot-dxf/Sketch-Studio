@@ -181,7 +181,7 @@ function replaceDeadWorker() {
   jobs.clear();
   const busy = new Set(waiting.flatMap(([, j]) => j.ids));
   for (const id of [...sent]) { sent.delete(id); if (!busy.has(id)) forgetRef(id); } // the new server has none of them; the ones no waiting job names are forgotten here too
-  const again = waiting.map(([, j]) => { const id = (j.kind === 'paths' ? 'p' : 'x') + (nextId++); jobs.set(id, j); if (j.kind === 'paths') inflight.set(j.sig, id); return [id, j]; });
+  const again = waiting.map(([, j]) => { const id = (j.kind === 'paths' ? 'p' : j.kind === 'carve' ? 'c' : 'x') + (nextId++); jobs.set(id, j); if (j.kind === 'paths') inflight.set(j.sig, id); return [id, j]; });
   cam(`worker replaced: job ${was} (${dead.type} ${dead.op || dead.part}) was running and no longer wanted; ${again.length} job${again.length === 1 ? '' : 's'} re-posted`);
   for (const [id, j] of again) post({ ...j.msg, id }, j.ids);
 }
@@ -223,9 +223,13 @@ function receive(msg) {
     }
     if (inflight.get(j.sig) === msg.id) inflight.delete(j.sig);
   } else if (msg.type === 'error') {
-    cam(`export ${msg.id} ERROR after ${took} ms: ${msg.message}`);
-    noteOutcome({ id: msg.id, kind: 'export', ms: took, outcome: 'error', message: String(msg.message) });
+    cam(`${j.kind} ${msg.id} ERROR after ${took} ms: ${msg.message}`);
+    noteOutcome({ id: msg.id, kind: j.kind, ms: took, outcome: 'error', message: String(msg.message) });
     j.reject(new Error(msg.message));
+  } else if (j.kind === 'carve') { // TASK 1146: the 3D Review's grid
+    cam(`carve ${msg.id} answered in ${took} ms: ${msg.result.nx} x ${msg.result.ny} cells`);
+    noteOutcome({ id: msg.id, kind: 'carve', ms: took, outcome: 'ok', cells: msg.result.nx * msg.result.ny });
+    j.resolve(msg.result);
   } else {
     const files = Array.isArray(msg.result && msg.result.files) ? msg.result.files.length : 1;
     cam(`export ${msg.id} generated in ${took} ms: ${files} file${files === 1 ? '' : 's'}, ${bytesOf(msg.result)} bytes`);
@@ -352,10 +356,31 @@ export function exportJob({ state, entries, frame = null, encoding, docUnit, pre
   });
 }
 
+/**
+ * TASK 1146 (advisor round 3): THE 3D REVIEW'S CARVE in the background (op-derive.js 'carve': #core relief-model carveRelief on the worker, or on the in-process port:
+ * the same code), so the page never waits on it. `args` = a build's job (#core relief-model buildRelief's `carve`, plain data: copied across). Resolves the carved
+ * grid's parts (#core heightmap-carve gridParts; carvedGrid makes the grid of them), or NULL when a later carve SUPERSEDED it: posting a carve drops the carve jobs
+ * still waiting (taken off the worker's queue) and, when the one the worker is running is no longer wanted, the worker is replaced (TASK 1140: replaceDeadWorker,
+ * the new carve waits behind it).
+ */
+export function carveJob(args) {
+  usePort();
+  const drop = [];
+  for (const [id, j] of jobs) if (j.kind === 'carve' && !j.dropped) { j.dropped = true; drop.push(id); j.resolve(null); noteOutcome({ id, kind: 'carve', ms: ms(j.t0), outcome: 'dropped' }); }
+  if (drop.length) { cam(`carve superseded: ${drop.join(' ')}`); port.post({ type: 'drop', ids: drop }); }
+  const id = 'c' + (nextId++);
+  return new Promise((resolve, reject) => {
+    const msg = { type: 'carve', args };
+    jobs.set(id, { kind: 'carve', msg, resolve, reject, ids: [], t0: performance.now() });
+    cam(`carve ${id} posted: ${args.plans.length} plan${args.plans.length === 1 ? '' : 's'}`);
+    post({ ...msg, id }, []);
+  });
+}
+
 /** TASK 1135: the generator's state NOW, for the Diagnostic report (cam-report.js): the jobs in flight (their place in the queue, how long ago each was posted), the
  *  results kept, the last JOB_OUTCOMES outcomes with their ms. Jobs are asked for in order and the worker runs them one at a time in that order. */
 export function pathsState() {
   const flight = [...inflight.values()].map((id, i) => { const j = jobs.get(id); return { id, queue: i + 1, op: j ? j.op : null, type: j ? j.type : null, part: j ? j.part : null, postedAgoMs: j ? ms(j.t0) : null }; });
-  const exporting = [...jobs].filter(([, j]) => j.kind === 'export').map(([id, j]) => ({ id, kind: 'export', postedAgoMs: ms(j.t0) }));
+  const exporting = [...jobs].filter(([, j]) => j.kind === 'export' || j.kind === 'carve').map(([id, j]) => ({ id, kind: j.kind, postedAgoMs: ms(j.t0) }));
   return { port: port ? port.kind : null, inFlight: [...flight, ...exporting], cacheSize: cache.size, held, outcomes: outcomes.map((o) => ({ ...o })) };
 }

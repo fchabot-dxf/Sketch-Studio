@@ -134,6 +134,11 @@ export function isoFromHigh(g, low, len) {
   const c = g.cov[low], cell = Math.max(g.dx, g.dy);
   return c < 1 - 1e-9 ? Math.min(1, Math.max(0, 1 - ((c - 0.5) * cell) / len)) : 0.5;
 }
+/** TASK 1146 (advisor round 3): a CELLS grid's carve as it crosses to the page (the 3D Review's background carve, apps/shaper/src/op-derive.js): its size, place and
+ *  samples (typed arrays: transferred, not copied, from the worker). */
+export const gridParts = (g) => ({ nx: g.nx, ny: g.ny, dx: g.dx, dy: g.dy, x0: g.x0, y0: g.y0, T: g.T, hl: g.hl, lcv: g.lcv, hc: g.hc });
+/** ...and back: the grid the page draws and reads (cellSteps, cellSurfaceAt, its cells' `hc`); it is not carved further. */
+export const carvedGrid = (p) => ({ ...p, cells: true, dirty: null, idx: (i, j) => j * p.nx + i });
 /** Back to the uncut board (its seed); all of it dirty. */
 export function resetCarveGrid(g) {
   g.h.set(g.seed.h); g.hc.set(g.seed.hc); g.cov.set(g.seed.cov); g.flat.fill(1); g.own.fill(-1); g.sources.length = 0; g.sourceOf.clear();

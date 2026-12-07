@@ -3,8 +3,8 @@
 //  1. THE FINE GRID at 0.2 mm on a 175 x 225 board: 876 x 1126 points, one square 0.2 mm cell, its first / last samples on the board's edges; a board past the cap
 //     (2048 per axis) coarsens its cell; the web's grid (CARVE_GRID, 256) unchanged.
 //  2. SETTLED HEIGHTS: the message's heights = #core heightmap-carve settledZ (hc where flat, else h) of the fine grid, rows flipped (Fusion Y up); TASK 1146: the
-//     web's Review grid is CELLS (each the lowest a bit reaches over it): a cell is never above the fine grid's surface at a point of its edge, and equal to it on
-//     one floor (the same carve, only sampled otherwise).
+//     web's Review grid is CELLS whose corners are samples carved exactly (g.hl): where they are the fine grid's points, the same height (the same carve, only
+//     sampled elsewhere).
 //  3. FLOORS: flat (0 / 1: 0 on a ball's flank) and coverage (0..1), in the heights' row order.
 //  4. THE MESSAGES: one show_machined_part with exactly the contract's keys when it fits MACHINED_PIECE_MAX_CHARS; else begin / pieces / end with exactly the
 //     contract's keys, the pieces in order, tiling the rows, each message's JSON <= MACHINED_PIECE_MAX_CHARS, the pieces' arrays = the single message's arrays.
@@ -72,8 +72,7 @@ eq(part.header.cellMm, g.dx, 'cellMm');
 eq(part.header.stockThicknessMm, T, 'stockThicknessMm = the board\'s thickness');
 eq(part.header.frame, FRAME, 'the frame is the selection\'s');
 // the same carve, sampled otherwise. TASK 1146: on a 100 x 100 board the web's grid is 500 x 500 CELLS of 0.2 mm (the fine grid's 501 points are their corners): each
-// cell is the lowest any bit reaches over it, so it is never above the fine grid's settled surface at any of its four corners, and equals it where the cell and the
-// corner lie on one end-mill floor (or the uncut top)
+// corner of the web's cells (its samples g.hl, advisor round 3) is the fine grid's crisp floor at that point (the exact carve, both)
 const ITEMS2 = [
   item('edge', 'op-a', 'online', 3, END, line([[0, 0], [100, 0], [100, 100], [0, 100]], true)),
   item('diag', 'op-b', 'online', 4, BALL, line([[15, 20], [85, 80]])),
@@ -83,17 +82,14 @@ const rel2 = buildRelief({ stock: { thickness: T, width: 100, height: 100 }, ite
 const w = rel2.grid, g2 = fusionPartGrid(rel2, ITEMS2, 0.2);
 eq([w.nx, w.ny, g2.nx, g2.ny], [500, 500, 501, 501], 'a 100 mm board: the web grid 500 cells of the declared 0.2 mm, the fine grid their 501 corners');
 ok(Math.abs(w.x0 - 0.1) < 1e-9 && Math.abs(w.y0 - 0.1) < 1e-9 && Math.abs(w.x0 + (w.nx - 0.5) * w.dx - 100) < 1e-9, 'the web grid\'s cells tile the board (the first centre half a cell in)');
-let corners = 0, equal = 0, cutEq = 0, worstAbove = -Infinity;
-for (let j = 0; j < w.ny; j += 3) for (let i = 0; i < w.nx; i += 3) {
-  const kw = j * w.nx + i;
-  for (const [fi, fj] of [[i, j], [i + 1, j], [i, j + 1], [i + 1, j + 1]]) {
-    const kf = fj * g2.nx + fi, zf = settledZ(g2, kf);
-    worstAbove = Math.max(worstAbove, w.hc[kw] - zf); corners++;
-    if (g2.flat[kf] && w.flat[kw] && Math.abs(w.hc[kw] - zf) < 1e-9) { equal++; if (zf < 0) cutEq++; }
-  }
+let corners = 0, cut = 0, sloped = 0, worst = 0;
+const LXw = 2 * w.nx + 1;
+for (let fj = 0; fj < g2.ny; fj += 3) for (let fi = 0; fi < g2.nx; fi += 3) {
+  const kf = fj * g2.nx + fi, zw = w.hl[2 * fj * LXw + 2 * fi];
+  worst = Math.max(worst, Math.abs(zw - g2.hc[kf])); corners++;
+  if (zw < 0) cut++; if (zw < 0 && !g2.flat[kf]) sloped++;
 }
-ok(worstAbove <= 1e-9, `a web cell is never above the fine grid's surface at its corners (${corners} corners, worst ${worstAbove.toExponential(2)} mm)`);
-ok(equal > corners / 2 && cutEq >= 10, `... and equal to it on one floor (${equal} corners, ${cutEq} of them cut)`);
+ok(worst <= 1e-9 && cut >= 10 && sloped >= 1, `the web cells' corners = the fine grid's crisp floor at every shared point (${corners} points, ${cut} cut, ${sloped} on the ball's flank; worst ${worst.toExponential(2)} mm)`);
 
 // ── 3. floors ──
 let zeros = 0, ones = 0, covOk = true;

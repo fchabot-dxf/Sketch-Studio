@@ -3,7 +3,7 @@
 // along each cut's travel by its bit's exact profile (#core/heightmap-carve.js; the terraces are gone): the cuts here come from the REAL derivation (a drawn
 // design + its plan, cut-plan.js planReliefItems), as in the app. Read off the carved grid (each point's crisp floor) and the meshes (flat areas, walls, winding).
 // TASK 1146: the grid's area is drawn as COLUMNS (apps/shaper/src/review-heightfield.js): the areas read here are the meshes' (the board beyond the grid) plus the
-// columns' (tests/helpers/relief-columns.js: the drawing's own geometry, from the grid); each grid cell is the lowest a bit reaches over it.
+// columns' (tests/helpers/relief-columns.js: the cells' areas, from the grid); a cell's height is its centre's carve.
 import assert from 'node:assert';
 import { buildRelief, reliefDepth, DEFAULT_STOCK, meshArea, createReliefCache } from '#core/relief-model.js';
 import { regionsFromRings, unionRegions, diffRegions } from '#core/plot/clip.js';
@@ -156,10 +156,9 @@ assert.strictEqual(DEFAULT_STOCK.thickness, 19.05);
 // (S4) CUTTER SHAPES (the bit's exact profile, #core cutterProfile): the cross-section across an On Line groove, point by point
 {
   const groove = (shape, Dia, depth, angle) => relief([], [['l0s', { cutType: 'online', cutDepth: depth, toolDia: Dia, cutterShape: shape, cutterAngle: angle }]], { lines: [[{ x: 20, y: 50 }, { x: 80, y: 50 }]] });
-  // the cells across the groove (TASK 1146: each the profile at the cell's NEAREST distance to the line: half a cell nearer than its centre)
-  const section = (rel, half) => { const g = rel.grid, i = Math.round((50 - g.x0) / g.dx), out = []; for (let j = 0; j < g.ny; j++) { const y = g.y0 + j * g.dy - 50; if (Math.abs(y) <= half) out.push([Math.max(0, Math.abs(y) - g.dy / 2), -g.hc[g.idx(i, j)]]); } return out; };
+  const section = (rel, half) => { const g = rel.grid, i = Math.round((50 - g.x0) / g.dx), out = []; for (let j = 0; j < g.ny; j++) { const y = g.y0 + j * g.dy - 50; if (Math.abs(y) <= half) out.push([Math.abs(y), -g.hc[g.idx(i, j)]]); } return out; };
   near(cutterProfile('ballnose', 6, 90, 1).xMax, Math.sqrt(9 - 4), 1e-9, 'a 1 mm deep cut of a 6 mm ball is only sqrt(r^2-(r-d)^2) wide at the surface');
-  // BALL NOSE 6 mm, 4 deep: ROUND: every grid cell = (depth - r) + sqrt(r^2 - x^2) exactly at its nearest distance x (no terraces)
+  // BALL NOSE 6 mm, 4 deep: ROUND: every grid point = (depth - r) + sqrt(r^2 - x^2) exactly (no terraces)
   const ball = groove('ballnose', 6, 4);
   for (const [x, d] of section(ball, 4)) near(d, x < 3 ? 1 + Math.sqrt(9 - x * x) : 0, 1e-9, `ball at ${x.toFixed(3)} mm`);
   assert.deepStrictEqual(ball.levels, [{ depth: 4, through: false }], 'one depth (the profile is the grid\'s, not stacked levels)');

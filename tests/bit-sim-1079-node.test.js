@@ -102,11 +102,11 @@ try {
     const rel = wood(items);
     const p = profileOf(b, d), R = reachOf(b) + 0.4;
     const xMax = p ? p.xMax : b.toolDia / 2;
-    const allowed = 1e-6, cell = cellOf(rel); // each grid point IS the profile at its distance (TASK 1084); TASK 1146: each grid CELL, at its nearest distance
+    const allowed = 1e-6, cell = cellOf(rel); // each grid point IS the profile at its distance (TASK 1084; TASK 1146: a cell's height is its centre's)
     const sec = section(rel, -R, R);
     let maxErr = 0;
     for (const [y, got] of sec) {
-      const ax = Math.max(0, Math.abs(y) - rel.grid.dy / 2); // TASK 1146: the cell's nearest distance to the line (the lowest the bit reaches over it)
+      const ax = Math.abs(y);
       const want = ax > xMax ? 0 : p ? p.depthAt(ax) : d;
       maxErr = Math.max(maxErr, Math.abs(got - want));
     }
@@ -114,7 +114,7 @@ try {
     groove[`${name}|${d}`] = { rel, width, xMax };
     console.log(`A. ${name.padEnd(10)} ${String(d).padEnd(5)}  ${f3(cell)}   ${f3(xMax)}   ${f3(width)}       ${f3(2 * xMax)}         ${f3(maxErr)}   ${f3(allowed)}`);
     check(`A: ${name} ${d} mm groove depth = D(x)`, maxErr <= allowed, `max error ${maxErr.toExponential(1)} mm at the grid's points (allowed ${allowed})`);
-    check(`A: ${name} ${d} mm groove width at the surface = 2 xMax`, width <= 2 * xMax + cell + 1e-9 && width >= 2 * xMax - 2 * cell, `${f3(width)} vs ${f3(2 * xMax)} (the last cells cut, centre to centre: within a cell of each edge, ${f3(cell)})`);
+    check(`A: ${name} ${d} mm groove width at the surface = 2 xMax`, width <= 2 * xMax + 1e-9 && width >= 2 * xMax - 2 * cell, `${f3(width)} vs ${f3(2 * xMax)} (the last points cut: within a cell of each edge, ${f3(cell)})`);
     if (b.cutterShape === 'ballnose' && d < b.toolDia / 2) check(`A: a shallow ball nose groove is sqrt(r^2 - (r-d)^2) wide`, Math.abs(width / 2 - Math.sqrt((b.toolDia / 2) ** 2 - (b.toolDia / 2 - d) ** 2)) <= cell, `${f3(width / 2)} mm`);
     if (b.cutterShape === 'vbit') {
       const t = vbitHalfAngleTan(b.cutterAngle);

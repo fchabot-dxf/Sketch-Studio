@@ -105,12 +105,13 @@ bool hfSolidAt(HfCell C, vec2 p) { return hfZ(C, p) > -hfT + 1e-4; }
 // 30 degrees from the triangle's own (a wall's or a floor's edge beside it) keeps the triangle's: floors and walls stay crisp. The geometry is unchanged.
 float hfLat(ivec2 q) { return texelFetch(hfL, clamp(q, ivec2(0), ivec2(2 * hfCells.x, 2 * hfCells.y)), 0).r; }
 vec3 hfKeep(vec3 n, vec3 face) { return dot(n, face) < 0.866025 ? face : n; }
-vec3 hfCornerN(ivec2 q, vec3 face) {
+vec3 hfCornerRaw(ivec2 q) { // a corner's own normal: the central differences over its neighbouring corners
   ivec2 top = ivec2(2 * hfCells.x, 2 * hfCells.y);
   ivec2 xa = ivec2(max(q.x - 2, 0), q.y), xb = ivec2(min(q.x + 2, top.x), q.y), ya = ivec2(q.x, max(q.y - 2, 0)), yb = ivec2(q.x, min(q.y + 2, top.y));
   float gx = (hfLat(xb) - hfLat(xa)) / (0.5 * hfGrid.z * float(xb.x - xa.x)), gy = (hfLat(yb) - hfLat(ya)) / (0.5 * hfGrid.w * float(yb.y - ya.y));
-  return hfKeep(normalize(vec3(-gx, 1.0, -gy)), face);
+  return normalize(vec3(-gx, 1.0, -gy));
 }
+vec3 hfCornerN(ivec2 q, vec3 face) { return hfKeep(hfCornerRaw(q), face); }
 vec3 hfSmoothNormal(HfCell C, int i, int j, int s, vec2 p, vec2 g) {
   vec3 face = normalize(vec3(-g.x, 1.0, -g.y));
   ivec2 q = ivec2(2 * i, 2 * j);
@@ -125,13 +126,12 @@ vec3 hfSmoothNormal(HfCell C, int i, int j, int s, vec2 p, vec2 g) {
   float wa = clamp((v2.x * v1.y - v1.x * v2.y) / den, 0.0, 1.0), wb = clamp((v0.x * v2.y - v2.x * v0.y) / den, 0.0, 1.0), wc = max(0.0, 1.0 - wa - wb);
   return normalize(nc * wc + na * wa + nb * wb);
 }
-// a subdivided cell's SHADING normal: its four corners' own normals (hfCornerN) mixed by where p lies in the cell (a steep wall shades as one surface, not facet
-// by quarter-cell facet); a corner turning more than 30 degrees from the triangle's own keeps the triangle's
-vec3 hfCellNormal(HfCell C, int i, int j, vec2 p, vec2 g) {
-  vec3 face = normalize(vec3(-g.x, 1.0, -g.y));
+// a subdivided cell's SHADING normal: its four corners' own normals (hfCornerRaw) mixed by where p lies in the cell: a steep wall shades as one surface, not
+// quarter-cell facet by facet (their slopes alternate along a wall: dark stripes); no 30-degree guard (it would hand a facet's own normal back)
+vec3 hfCellNormal(HfCell C, int i, int j, vec2 p) {
   ivec2 q = ivec2(2 * i, 2 * j);
   vec2 w = clamp((p - C.c) / hfGrid.zw + 0.5, 0.0, 1.0);
-  vec3 n = mix(mix(hfCornerN(q, face), hfCornerN(q + ivec2(2, 0), face), w.x), mix(hfCornerN(q + ivec2(0, 2), face), hfCornerN(q + ivec2(2, 2), face), w.x), w.y);
+  vec3 n = mix(mix(hfCornerRaw(q), hfCornerRaw(q + ivec2(2, 0)), w.x), mix(hfCornerRaw(q + ivec2(0, 2)), hfCornerRaw(q + ivec2(2, 2)), w.x), w.y);
   return normalize(n);
 }
 // the first surface along the ray o + t d (t >= 0) in the grid's box: true and the point, its world normal and its kind (0 a top, 1 a carved wall, 2 the grid's side,
@@ -177,7 +177,7 @@ bool hfMarch(vec3 o, vec3 d, out vec3 P, out vec3 N, out int kind) {
         if (den >= 0.0) continue;
         float th = (F.zc + dot(g, o.xz - F.c) - o.y) / den;
         vec2 q = o.xz + d.xz * th;
-        if (th >= t && th <= tn && th < best && hfInHalf(F, h, q) && !(C.step && hfFront(C, q)) && o.y + d.y * th > -hfT + 1e-4) { best = th; bN = C.step ? normalize(vec3(-g.x, 1.0, -g.y)) : C.sub ? hfCellNormal(C, i, j, q, g) : hfSmoothNormal(C, i, j, h / 2, q, g); bK = 0; }
+        if (th >= t && th <= tn && th < best && hfInHalf(F, h, q) && !(C.step && hfFront(C, q)) && o.y + d.y * th > -hfT + 1e-4) { best = th; bN = C.step ? normalize(vec3(-g.x, 1.0, -g.y)) : C.sub ? hfCellNormal(C, i, j, q) : hfSmoothNormal(C, i, j, h / 2, q, g); bK = 0; }
       }
     }
     if (C.step) {

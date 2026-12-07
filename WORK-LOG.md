@@ -20523,6 +20523,63 @@ Task 1140 (owner 2026-12-06 on his phone: a relief, a Roughing generated, a Cont
   - 21 Review / sim / relief live tests: 20 / 21 pass (live-results-r4.txt). perf-wave-3d failed as described under "The animation".
   - After 98b011b9, the eight simulation live tests pass, one at a time (live-results-r4b.txt).
   - perf-wave-3d: 3D rebuilds median 1 ms, p95 1 ms, max 1 ms (the 8 ms net).
+- **Round 5 (advisor: the round 4 pictures show a COMB of square posts on steep walls, a checkerboard of raised cells with pointed gaps)**:
+  - **What the comb was.** Round 4's `wallAcross` rule drew about half of every steep flank's cells LEVEL at their lowest, next to cells drawn as triangles through their samples. On the Green Man at 1024 it drew 25639 of the 51098 steep cells level (rules.mjs on a git archive of ef9f3857).
+    - The posts are real height differences between neighbours: a level cell stood a mean 5.2 mm (at most 18.4 mm) below its highest sample, beside cells at their samples.
+    - They are not wood above the wood: the fine-grid property held (no point more than 0.15 mm over).
+  - **The fix, in one place (`cellSteps`):** the rim records and `wallAcross` are gone. A steep cell is drawn otherwise than by its triangles only where those triangles LEAN OVER the wood. `leansOver` checks the exact carve at 12 points between the samples, against the triangles there, by more than `aboveMm`.
+    - Such a cell is split as a WALL to any top: the high samples are those above the middle height; the high side is flat at the lowest the wood is on it; the low side's triangles are checked the same way.
+    - The cell is drawn level only when no line holds.
+    - A crease whose low side's triangles lean over the wood (a ball's side rising near its equator into a wall) is drawn as a wall. This was the first round 5 run's 9 points over on the 1/4 in ball, up to 3.23 mm.
+    - `leansOver` answers at the first cut that is deeper by more than `aboveMm`. On the 1/4 in ball this changes 0 of 1048576 step values, and its steps time falls from 14.7 s to 9.7 s (t-eq5.mjs).
+  - **Rules now (gm 1024):**
+
+    | Rule | Cells |
+    |---|---|
+    | Triangles | 1018830 |
+    | Split | 22899 |
+    | Level | 2755 (of the 51098 steep cells; 35 isolated between triangle cells) |
+
+  - **Accept table (accept3.mjs, cf7694db):**
+
+    | Setup | Beyond half a cell, points > 0.1 mm (max) | 0.1 mm metric | p99 \|d\| (mm) | Carve / steps (ms) |
+    |---|---|---|---|---|
+    | em38 | 0 (0) | 0 | 0 | 228 / 697 |
+    | gm 512 | 0 (0) | 0 | 0.546 | 4013 / 9958 |
+    | gm 1024 | 0 (0) | 0 | 0.064 | 10898 / 20579 |
+    | 1/4 in ball | 0 (0) | 0 | 0.645 | 6033 / 9669 |
+    | tapered ball | 0 (0) | 2 (0.123) | 2.382 | 5120 / 22000 |
+    | bowl | 0 (0) | 0 | 0.627 | 404 / 667 |
+    | V 60° | 257 (0.278) | 2189 (0.469) | 0.189 | 14093 / 45688 |
+
+    - None is worse than round 4: the V had 264 (0.29); gm 512 had 6 under the 0.1 mm metric; the ball 2; the taper 3774.
+    - The cost: the worker's steps take 2 to 5 times round 4's (V 12.2 s to 45.7 s, gm 1024 9.0 s to 20.6 s, taper 4.1 s to 22.0 s).
+    - The tapered ball's p99 rose (1.72 to 2.38 mm). That error is below the wood: its walls are split with the high side at the lowest the wood is on it.
+  - **The V's 257 points** (round5/worst-vbit60.txt): all are in cells drawn as triangles (no step), at most 0.28 mm over. The triangles' chords cross a V trough narrower than half a cell between two samples, for example samples -9.53 and -8.59 with the wood at -9.53 in between. These cells are not steep: their samples are less than 2 cells apart in height, so no wall rule applies.
+  - **What is left:** on the 1/4 in ball, 3064 steep cells still draw level, because their low side holds a second wall (stacked cuts: two walls in one cell). The honest options there are level (a post below the wood) or triangles (above the wood: round 3 drew those, up to 10 mm over).
+    - Tried and dropped: a low side drawn flat. Abrupt ends between cells rose from 2751 to 7146 points in the node test's continuity count.
+    - Also tried and dropped: splitting where the triangles SINK under a wall top by 1 to 8 cells. It moved few cells (+175 splits on the ball) and pushed step-side walls past the test's 20% bound at 1 to 2 cells.
+  - **Pictures** (.evidence/1146/round5/, round 4 | round 5, the same camera; cf7694db; round 4's own shots in round4/):
+
+    | View | Composite md5 |
+    |---|---|
+    | gm 0.2 closeup2 | 399315a918c7dca28f8d9301d4b48a41 |
+    | gm 0.2 angled | e7c81ad079c98cf5e2473740e31dfffd |
+    | gm 0.2 comb crop | 8ac232e3897c42600fcb5b965a7db2aa |
+    | 1/4 in ball closeup2 | 2534e4b612634f0f9b2ab58e22f15421 |
+    | 1/4 in ball angled | 95e6d2669e540a8edcb72d02398729f9 |
+    | 1/4 in ball comb crop | ff53b014b06bfbf01976c1de23de580f |
+    | V closeup2 | 972b716ac9ad86d35483cf669e2eb79f |
+    | V angled | 77b755428f9c923b04a96d34acb5e625 |
+    | V comb crop | 062d590689e686ce4104d209e289e660 |
+
+    - **gm:** the checkerboard of posts is gone; the steep wall reads as one surface, with a few small clusters of teeth where cells are still drawn level.
+    - **Ball:** the wall tops near the pocket rim still show pointed teeth (the 3064 cells above).
+    - **V:** the saw teeth on the wall top are smaller, and a few dark posts stand where cells are drawn level.
+  - **Round 5 runs** (cf7694db; origin/main had not moved):
+    - gate:quick: `GATE tier=quick jobs=quick=22 files=758 pass=758 fail=0` (round5/gate-quick-r5.txt).
+    - The 21 Review / sim / relief live tests, one at a time in one main-lane hold: 21 / 21 exit 0 (round5/live-results-r5.txt).
+    - review-truth-1146-node: 25 passed. bit-sim-1079-node: 109 checks, 0 failures.
 ## TURN 1147
 - Task 1147 (BUG-918): a double tap on an Operations row did nothing on iOS (no dblclick for touch). ONE shared detector packages/ui/double-activation.js (bindDoubleActivation: two click activations, same keyed target, 500 ms / 22 px, a dragged press or keyboard click not counting, no dblclick listened to). Replaced every dblclick listener of the apps: apps/shaper/src/op-list.js (row opens card), apps/shaper/src/review-view.js (fit), packages/ui/design-info-panel.js (sketch rename), apps/penplotter/src/interaction.js (canvas: end polyline), apps/penplotter/src/toolpath-layers-panel.js (row + name: target editing; the name span now shares the row's one binding). Kept: packages/ui/document-buffer-core.js:211 (an input signal), apps/sketchstudio/index.html:439 (preventDefault of iOS zoom, not an action), canvas pairing in selection-tools.js (already press-based).
 - touch-action: manipulation on .ops-pick (apps/shaper/index.html). Tests: NEW tests/double-activation-1147-node.test.js; NEW tests/double-tap-1147-live.test.js (phone, real touch, dblclick suppressed); tests/opfirst-ui-s2-node.test.js now sends two clicks (mechanism changed).

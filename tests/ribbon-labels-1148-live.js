@@ -40,9 +40,9 @@ export async function ribbonLabelsPhase({ host }) {
       if (stage === 'prepare') { await evalJs(`document.querySelector('.sk-header-tab[data-tab="prepare"]').click()`); await waitFor(`!!document.querySelector('#prepare-ribbon .sk-ribbon[data-fitted="1"]')`, 'the operations toolbar is laid out'); }
       for (const finger of [false, true]) {
         await send('Emulation.setTouchEmulationEnabled', { enabled: finger, maxTouchPoints: finger ? 5 : 0 });
-        await send('Emulation.setEmulatedMedia', { features: [{ name: 'pointer', value: finger ? 'coarse' : 'fine' }, { name: 'hover', value: finger ? 'none' : 'hover' }] }); // (headless Chrome reports a coarse pointer whatever is set up)
         for (const w of WIDTHS) {
           await send('Emulation.setDeviceMetricsOverride', { width: w, height: 900, deviceScaleFactor: 1, mobile: finger });
+          await send('Emulation.setEmulatedMedia', { features: [{ name: 'pointer', value: finger ? 'coarse' : 'fine' }, { name: 'hover', value: finger ? 'none' : 'hover' }] }); // (headless Chrome reports a coarse pointer whatever is set up; each override resets it)
           await sleep(250);
           assert.strictEqual(await evalJs(`matchMedia('(pointer: coarse)').matches`), finger, `${host}: the pointer is ${finger ? 'a finger' : 'a mouse'}`);
           const rows = await evalJs(MEASURE);

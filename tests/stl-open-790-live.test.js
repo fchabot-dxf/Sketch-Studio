@@ -140,10 +140,13 @@ try {
   await waitFor(`window.__prepareView.selectedTargets().length === 1 && document.querySelector('#prepare-panel .cut-card').hidden`, '1: the relief selected (no card)');
   await openOpLive({ evalJs, waitFor, clickEl }, await evalJs(`import('/apps/shaper/src/operations-store.js').then((m) => m.storeOps().find((o) => o.type === 'roughing').id)`));
   const stack = await evalJs(`(() => { const a = document.querySelector('#prepare-panel .stl-card').getBoundingClientRect(), b = document.querySelector('#prepare-panel .cut-card').getBoundingClientRect(); return { stlBottom: Math.round(a.bottom), cutTop: Math.round(b.top), sameColumn: Math.abs(a.left - b.left) < 1 }; })()`);
-  assert.ok(stack.sameColumn && stack.cutTop >= stack.stlBottom, '1: the cut card sits under the STL card: ' + JSON.stringify(stack));
-  await shot('1-desktop-card.png', ['#prepare-panel .stl-card', '#prepare-panel .cut-card']);
+  // TASK 1130 (owner: "While op is open no need to see the mesh card either"): while the operation's card is open the Mesh card is NOT displayed (it sat above the cut card before);
+  // Cancel brings it back (below)
+  assert.ok(stack.stlBottom === 0 && stack.cutTop > 0, '1: the Mesh card is not displayed while the operation card is open: ' + JSON.stringify(stack));
+  await shot('1-desktop-card.png', ['#prepare-panel .cut-card']);
   await clickEl('#prepare-panel .cut-cancel'); // (TASK S3: closed again, nothing changed: the re-slice below is its own step)
   await waitFor(`document.querySelector('#prepare-panel .cut-card').hidden`, '1: the card closed');
+  await waitFor(`document.querySelector('#prepare-panel .stl-card').getClientRects().length > 0`, '1: TASK 1130: the Mesh card is back after Cancel');
   await clickEl('.stl-ups .cut-preset[data-value="-Z"]');
   await clickEl('#prepare-panel .stl-card .stl-ok'); // TASK 1126: a change of the Mesh card is applied by its OK
   await waitFor(`/^Replaced with block\\.stl: a relief/.test(document.getElementById('prepare-notice').textContent)`, '1: -Z re-sliced');

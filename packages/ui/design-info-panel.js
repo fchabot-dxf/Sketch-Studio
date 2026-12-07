@@ -12,6 +12,7 @@ import { deleteSketch } from '#core/delete-manager.js';
 import { groupIndex, enterGroup, leaveGroups, groupLockState, GROUP_LOCKS } from '#core/group-model.js'; // TASK 751: the user groups as nested rows
 import { showContextMenu, contextMenuItems } from '#ui/context-menu.js';
 import { groupMenuActions } from '#ui/group-actions.js'; // TASK 756: a group row's menu runs the same group commands as the canvas
+import { bindDoubleActivation } from '#ui/double-activation.js';
 import { createLongPress } from '#ui/long-press.js';
 import { showNotification } from '#ui/notification-manager.js';
 import { formatConstraintValue } from '#ui/svg-renderer.js';
@@ -384,7 +385,7 @@ export function createDesignInfoPanel({ state, engine, showSketchTree = false } 
           input.addEventListener('blur', () => finish(true));
           name.replaceWith(input); input.focus(); input.select();
         };
-        name.addEventListener('dblclick', (e) => { e.stopPropagation(); startRename(); });
+        bindDoubleActivation(name, startRename, { key: `sketch:${sk.id}` }); // TASK 1147: a double click or double tap renames (iOS sends no dblclick)
         const eye = document.createElement('button'); eye.type = 'button'; eye.className = 'sk-sketch-eye';
         eye.innerHTML = sk.visible === false ? ICONS.eyeOff : ICONS.eye; eye.title = sk.visible === false ? 'Show sketch' : 'Hide sketch'; eye.setAttribute('aria-label', eye.title);
         eye.addEventListener('click', (e) => { e.stopPropagation(); recordUndo(state, 'toggle sketch visibility'); sk.visible = sk.visible === false; refresh(); });

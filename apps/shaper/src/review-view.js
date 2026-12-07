@@ -10,6 +10,7 @@ import SettingsManager, { docUnit } from '#core/settings-manager.js';
 import { reviewGridSpec, designCanvasColors, gridMaterialSource, GRID_FADE } from './review-grid.js';
 import { mountDisclosure, isPhone, CARET_SVG } from './disclosure.js'; // TASK 757: the info folds on a phone (the Operations sheet's fold)
 import { createOrbitStage } from './orbit-stage.js'; // TASK 808: the one three.js stage (renderer, lights, camera, orbit navigation) the Review and the STL Orient view share
+import { bindDoubleActivation } from '#ui/double-activation.js';
 import { dbg } from '#core/debug.js'; // TASK 880: the build's numbers (triangles, levels, time) go to the debug log, never on screen
 
 export const TILE_MM = 400;        // one repeat of the birch image covers 400 x 400 mm of board (a plausible plywood grain scale)
@@ -585,7 +586,7 @@ export async function mountReviewView({ host, info, getInputs, look: initialLook
 
   const ro = new ResizeObserver(() => { size(); render(); });
   ro.observe(host);
-  renderer.domElement.addEventListener('dblclick', fit);
+  bindDoubleActivation(renderer.domElement, fit); // TASK 1147: a double click or double tap fits the view (iOS sends no dblclick)
 
   function destroy() {
     ro.disconnect(); unsubscribeSettings(); controls.dispose(); endSim(false); disposeGroup(); for (const m of passMaterials.values()) m.dispose(); faceMaterial.dispose(); edgeMaterial.dispose();

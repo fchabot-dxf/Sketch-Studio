@@ -28,8 +28,11 @@ uniform mat4 hfProj;           // the camera's projection (the depth the surface
 uniform sampler2D hfFaceMap; uniform float hfFaceHasMap; uniform mat3 hfFaceUvT; uniform float hfGrainAlongX; uniform float hfTile;
 uniform sampler2D hfEdgeMap; uniform float hfEdgeHasMap; uniform mat3 hfEdgeUvT; uniform float hfEdgeTile; uniform vec3 hfEdgeColor; uniform vec3 hfEdgeEmissive;
 uniform vec2 hfShTop; uniform vec2 hfShFloor; uniform vec2 hfShWall; uniform vec2 hfShSide; uniform vec2 hfShBottom; // [tone, darkening over the full thickness]
-// one cell: its corners' and centre's samples, or its step (the flat where (p - c) . n >= e: zF, the other side: zB)
+// one cell: its corners' and centre's samples, and its step if it has one (the high side flat at zF where (p - c) . n >= e; the low side: the triangles through its
+// samples, each high one taken at its lowest low neighbour round the cell, else at zB: #core heightmap-carve lowSide)
 struct HfCell { vec2 c; float z00; float z10; float z01; float z11; float zc; bool step; vec2 n; float e; float zF; float zB; };
+float hfLowOf(float v, float high) { return v >= high ? 1e30 : v; }
+float hfSub(float v, float a, float b, float high, float zL) { if (v < high) return v; float m = min(hfLowOf(a, high), hfLowOf(b, high)); return m < 1e29 ? m : zL; }
 HfCell hfCell(int i, int j) {
   HfCell C; C.c = vec2(hfGrid.x + (float(i) + 0.5) * hfGrid.z, hfGrid.y + (float(j) + 0.5) * hfGrid.w);
   ivec2 q = ivec2(2 * i, 2 * j);
@@ -37,6 +40,11 @@ HfCell hfCell(int i, int j) {
   C.zc = texelFetch(hfL, q + ivec2(1, 1), 0).r;
   vec4 s = texelFetch(hfS, ivec2(i, j), 0);
   C.step = s.x < ${NO_STEP - 1}.0; C.n = vec2(cos(s.x), sin(s.x)); C.e = s.y; C.zF = s.z; C.zB = s.w;
+  if (C.step) { // the low side's samples (ring order 00, 10, 11, 01)
+    float h = C.zF - hfTol, a = C.z00, b = C.z10, c = C.z11, d = C.z01;
+    C.z00 = hfSub(a, d, b, h, C.zB); C.z10 = hfSub(b, a, c, h, C.zB); C.z11 = hfSub(c, b, d, h, C.zB); C.z01 = hfSub(d, c, a, h, C.zB);
+    C.zc = C.zc >= h ? C.zB : C.zc;
+  }
   return C;
 }
 // triangle s of a cell (0: the +x side's, 1: -x, 2: +y, 3: -y): its plane z = zc + g . (p - c)
@@ -59,11 +67,9 @@ bool hfInTri(HfCell C, int s, vec2 p) {
 }
 bool hfFront(HfCell C, vec2 p) { return dot(p - C.c, C.n) >= C.e; }
 // the surface at p (never above the board's top; -T and below: no wood there) and its normal
-float hfZ(HfCell C, vec2 p) {
-  if (C.step) return hfFront(C, p) ? C.zF : C.zB;
-  return min(0.0, C.zc + dot(hfTriG(C, hfTriOf(C, p)), p - C.c));
-}
-vec3 hfNormal(HfCell C, vec2 p) { if (C.step) return vec3(0.0, 1.0, 0.0); vec2 g = hfTriG(C, hfTriOf(C, p)); return normalize(vec3(-g.x, 1.0, -g.y)); }
+float hfTriZ(HfCell C, vec2 p) { return min(0.0, C.zc + dot(hfTriG(C, hfTriOf(C, p)), p - C.c)); }
+float hfZ(HfCell C, vec2 p) { return C.step && hfFront(C, p) ? C.zF : hfTriZ(C, p); }
+vec3 hfNormal(HfCell C, vec2 p) { if (C.step && hfFront(C, p)) return vec3(0.0, 1.0, 0.0); vec2 g = hfTriG(C, hfTriOf(C, p)); return normalize(vec3(-g.x, 1.0, -g.y)); }
 bool hfSolidAt(HfCell C, vec2 p) { return hfZ(C, p) > -hfT + 1e-4; }
 // the first surface along the ray o + t d (t >= 0) in the grid's box: true and the point, its world normal and its kind (0 a top, 1 a wall, 2 the grid's side, 3 the bottom)
 bool hfMarch(vec3 o, vec3 d, out vec3 P, out vec3 N, out int kind) {
@@ -96,27 +102,27 @@ bool hfMarch(vec3 o, vec3 d, out vec3 P, out vec3 N, out int kind) {
   float tmj = d.z != 0.0 ? (Z0 + float(j + (sj > 0 ? 1 : 0)) * DZ - o.z) * inv.z : 1e30;
   for (int n = 0; n < ${MAX_STEPS}; n++) {
     float tn = min(min(tmi, tmj), t1);
-    // within this cell, [t, tn]: its triangles, or its step's two flats and the wall on the step's line (seen from the lower side); the first of them
+    // within this cell, [t, tn]: its triangles (a step's cell: its low side's), its step's high flat and the wall on the step's line; the first of them
     float best = 1e30; vec3 bN = vec3(0.0, 1.0, 0.0); int bK = 0;
-    if (!C.step) {
-      for (int s = 0; s < 4; s++) {
-        vec2 g = hfTriG(C, s);
-        float den = d.y - dot(g, d.xz);
-        if (den >= 0.0) continue;
-        float th = (C.zc + dot(g, o.xz - C.c) - o.y) / den;
-        vec2 q = o.xz + d.xz * th;
-        if (th >= t && th <= tn && th < best && hfInTri(C, s, q) && o.y + d.y * th > -hfT + 1e-4) { best = th; bN = normalize(vec3(-g.x, 1.0, -g.y)); bK = 0; }
-      }
-    } else {
-      if (d.y < 0.0) for (int f = 0; f < 2; f++) { // the flats
-        float zf = f == 0 ? C.zF : C.zB, tl = (zf - o.y) / d.y;
+    for (int s = 0; s < 4; s++) { // the triangles (a step's cell: its low side's)
+      vec2 g = hfTriG(C, s);
+      float den = d.y - dot(g, d.xz);
+      if (den >= 0.0) continue;
+      float th = (C.zc + dot(g, o.xz - C.c) - o.y) / den;
+      vec2 q = o.xz + d.xz * th;
+      if (th >= t && th <= tn && th < best && hfInTri(C, s, q) && !(C.step && hfFront(C, q)) && o.y + d.y * th > -hfT + 1e-4) { best = th; bN = normalize(vec3(-g.x, 1.0, -g.y)); bK = 0; }
+    }
+    if (C.step) {
+      if (d.y < 0.0) { // the high side's flat
+        float tl = (C.zF - o.y) / d.y;
         vec2 q = o.xz + d.xz * tl;
-        if (tl >= t && tl <= tn && tl < best && hfFront(C, q) == (f == 0) && zf > -hfT + 1e-4) { best = tl; bN = vec3(0.0, 1.0, 0.0); bK = 0; }
+        if (tl >= t && tl <= tn && tl < best && hfFront(C, q) && C.zF > -hfT + 1e-4) { best = tl; bN = vec3(0.0, 1.0, 0.0); bK = 0; }
       }
       float dn = dot(d.xz, C.n);
-      if (abs(dn) > 1e-12) { // the wall on the line: crossing into the higher side below its flat
+      if (abs(dn) > 1e-12) { // the wall on the line: crossing into the high side below its flat (from the low side, above the low side's surface)
         float te = (C.e - dot(o.xz - C.c, C.n)) / dn;
-        float y = o.y + d.y * te, zIn = dn > 0.0 ? C.zF : C.zB, zOut = dn > 0.0 ? C.zB : C.zF;
+        vec2 q2 = o.xz + d.xz * te;
+        float y = o.y + d.y * te, zLow = hfTriZ(C, q2), zIn = dn > 0.0 ? C.zF : zLow, zOut = dn > 0.0 ? zLow : C.zF;
         if (te >= t && te <= tn && te < best && y < zIn && y > zOut) { best = te; bN = dn > 0.0 ? vec3(-C.n.x, 0.0, -C.n.y) : vec3(C.n.x, 0.0, C.n.y); bK = 1; }
       }
     }

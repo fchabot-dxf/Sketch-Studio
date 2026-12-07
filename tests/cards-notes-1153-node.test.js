@@ -19,6 +19,7 @@ import { keyOf } from '../apps/shaper/src/cut-plan.js';
 import { storeOps } from '../apps/shaper/src/operations-store.js';
 import { pickOpen } from './bits-1111.js';
 import { addOnRelief } from './relief-op-1078.js';
+import { openRowSub } from './op-row-1153.js';
 
 let checks = 0;
 const eq = (a, b, m) => { assert.deepEqual(a, b, m); checks++; };
@@ -46,7 +47,7 @@ try {
   const pv = () => app.prepare.view();
   const loops = findLoops(st), K = Object.fromEntries(['A', 'P'].map((n) => [n, keyOf('loop', loops.find((l) => l.edges.includes(`${n}s0`)).id)]));
   const sel = (key) => { const i = key.indexOf(':'); pv().setSelection([{ kind: key.slice(0, i), id: key.slice(i + 1) }]); };
-  const rowOf = (id) => app.prepare.opList.inspect().items.find((x) => x.id === id);
+  const rowOf = (id) => ({ sub: openRowSub(app, id) }); // the row's second line after the bit it names (tests/op-row-1153.js)
   const notice = () => (q('#prepare-notice').hidden ? null : q('#prepare-notice').textContent);
   const clickAt = (x, y, o = {}) => { const pc = doc.getElementById('prepare-canvas'); const p = worldToScreen(pc, { x, y }); app.click(Math.round(p.x), Math.round(p.y), { target: pc, ...o }); };
 

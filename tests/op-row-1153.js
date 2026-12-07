@@ -2,18 +2,26 @@
 // said (nothing is made, or not what was asked) is on the operation's Operations list ROW (operations.js describe: its second line). A node test that read the card's note
 // for a refusal reads the open operation's row instead: openRowSub(app) = the second line of the row of the operation open in the card (or, none open, of `opId`).
 import { recordOf, levelsSummary } from '../apps/shaper/src/cut-plan.js';
-import { planKeyOf } from '../apps/shaper/src/operations-store.js';
+import { planKeyOf, storeOps } from '../apps/shaper/src/operations-store.js';
+import { toolOf } from '../apps/shaper/src/operations.js';
 
-export function openRowSub(app, opId = null) {
+// TASK 1132 (merged): Prepare's row names its BIT first on its second line ("1/8 upcut · 1 region ..."); these readers give that line WITHOUT the bit's name (the
+// facts a note said follow it), so they read the same with or without a bit change heading.
+const rowOf = (app, opId) => {
   const pv = app.prepare.view(), op = pv && pv.activeOp(), id = opId || (op && op.id);
   app.prepare.opList.refresh(); // (the list as the store is now: a test may have written the store directly)
   const row = id ? app.prepare.opList.inspect().items.find((x) => x.id === id) : null;
+  if (!row) return null;
+  const stored = storeOps().find((o) => o.id === id), tool = stored ? toolOf({ cutType: stored.type, ...stored.settings }) : null;
+  return { ...row, sub: tool && row.sub.startsWith(`${tool.label} · `) ? row.sub.slice(tool.label.length + 3) : row.sub };
+};
+export function openRowSub(app, opId = null) {
+  const row = rowOf(app, opId);
   return row ? row.sub : null;
 }
 /** The whole row of the open operation (or `opId`): "<its first line> | <its second line>" (the words a descriptive note's facts moved to: its depths, its tabs ...). */
 export function openRowWords(app, opId = null) {
-  const pv = app.prepare.view(), op = pv && pv.activeOp(), id = opId || (op && op.id);
-  const row = id ? app.prepare.opList.inspect().items.find((x) => x.id === id) : null;
+  const row = rowOf(app, opId);
   return row ? `${row.text} | ${row.sub}` : null;
 }
 /** The stored record of the open operation's first shape (cut-plan.js recordOf: its settings + its region's slope / levels), or null: what a note function reads. A test of

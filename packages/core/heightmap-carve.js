@@ -1,5 +1,5 @@
 // packages/core/heightmap-carve.js — TASK 1084: the board as a HEIGHT-MAP GRID carved by each bit's EXACT profile, for Shaper's 3D Review and its simulation.
-// PURE: no DOM, no three (the Review wraps the typed arrays #core/relief-model.js meshes from it).
+// PURE: no DOM, no three (TASK 1146: the Review draws a CELLS grid's heights as columns, apps/shaper/src/review-heightfield.js; the Fusion part meshes a point grid).
 //
 // THE METHOD is the owner's DDCS Studio simulator's (DDCS-Studio web/engine/stockRemoval.js, class HeightmapCarve: reseed, carveSegment, lowerCell, _tipOffset,
 // the one-cell coverage ramp, the two fields h / hc, the cell size and its caps, the dirty rectangle), ported into this repo's own declarations: the bit's profile
@@ -101,14 +101,15 @@ export function createCarveGrid({ minX, minY, maxX, maxY, thickness, inBoard = n
 }
 /** TASK 1092: a point's SETTLED height (the finished part's surface): its crisp floor where a flat part of a bit (or the top, a fill) made it, else the smooth field.
  *  Declared once: the Fusion part's GRID form (apps/shaper/src/fusion-part.js machinedPartFields: the add-in draws the grid by its own rule) reads it. TASK 1095:
- *  the meshes (#core relief-model createSettledBuilder, #core adaptive-mesh partMesh) draw meshZ (the exact carve) and the rim rule instead. */
+ *  the Fusion part's mesh (#core adaptive-mesh partMesh) draws meshZ (the exact carve) and the rim rule instead (TASK 1146: the web 3D draws its CELLS grid's
+ *  `hc` as columns, apps/shaper/src/review-heightfield.js). */
 export const settledZ = (g, k) => (g.flat[k] ? g.hc[k] : g.h[k]);
 /** Two crisp floors this close (mm) are one level (the settled rule's). */
 export const LEVEL_EPS = 1e-6;
 /**
  * TASK 1094: THE SETTLED RULE's class of the quad (i, j) (points (i, j) .. (i + 1, j + 1)) of `z` (each point's height: TASK 1095 meshZ): 0 open (all four through), 1 one
  * floor (four flat points on one level), 2 two floors (four flat points on two levels: marching squares, a crisp wall between), 3 smooth (the displaced grid).
- * Declared once: #core relief-model createSettledBuilder (the web's settled mesh) and #core adaptive-mesh (the Fusion part's mesh) read it.
+ * Declared once: #core adaptive-mesh (the Fusion part's mesh) reads it (TASK 1146: the web's settled mesh, its other reader, is gone).
  */
 export function quadClass(g, z, i, j) {
   const nx = g.nx, T = g.T, a = j * nx + i, b = a + 1, c = a + nx, d = c + 1;
@@ -314,8 +315,8 @@ export function fillRings(g, rings, depth) {
   return changed;
 }
 
-// ── TASK 1095 (BUG-860, the slope sawtooth): THE RIM RULE, read by BOTH meshes (#core adaptive-mesh partMesh: the Fusion part; #core relief-model
-// createSettledBuilder: the web 3D). A sloped bit's RIM is where its surface ENDS: on a flat surface (the board's top, a floor: a crease, the ball's kink) or at
+// ── TASK 1095 (BUG-860, the slope sawtooth): THE RIM RULE, read by the Fusion part's mesh (#core adaptive-mesh partMesh; TASK 1146: no longer by the web 3D, which
+// draws its cells grid as columns: this rule's `top` clamp drew BUG-918's false spikes there; the Fusion part still reads it). A sloped bit's RIM is where its surface ENDS: on a flat surface (the board's top, a floor: a crease, the ball's kink) or at
 // its reach (a ball at or past its radius: its SHANK WALL, the wood beyond). A cell edge with a sloped point (flat 0) whose two points were cut by different
 // surfaces holds it: its place on the edge is SOLVED from the two points' own cuts (each a bit's exact profile at its exact distance to its travel, read from
 // the cut's source; the seed's: the board's top), not read off the samples: where the travel's capsules of the radius at that height end (exact), with each

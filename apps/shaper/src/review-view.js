@@ -597,7 +597,7 @@ export async function mountReviewView({ host, info, getInputs, look: initialLook
       heightField: group && group.children.includes(heightField.mesh) ? heightField.info() : null, // TASK 1146: the grid drawn as columns (its cells, the texture's)
       box: box && { minX: box.minX, maxX: box.maxX, minZ: box.minY, maxZ: box.maxY, y: -box.thickness }, // the board in scene axes (y = its underside)
       grid: gridSpec && { ...gridSpec, shown: gridMesh.visible, y: gridMesh.position.y, minorColor: '#' + gridUniforms.uMinorColor.value.getHexString(), majorColor: '#' + gridUniforms.uMajorColor.value.getHexString() },
-      sim: simOn && sim ? { key: `${sim.key}#${sim.cursor.n}:${sim.cursor.p}`, last: lastSim, triangles: group ? group.children.filter((o) => o.isMesh).reduce((n, o) => n + o.geometry.index.count / 3, 0) : 0, // TASK 801
+      sim: simOn && sim ? { key: `${sim.key}#${sim.cursor.n}:${sim.cursor.p}`, last: lastSim, triangles: group ? group.children.filter((o) => o.isMesh && o !== heightField.mesh).reduce((n, o) => n + o.geometry.index.count / 3, 0) : 0, cells: group && group.children.includes(heightField.mesh) ? heightField.info().cells[0] * heightField.info().cells[1] : 0, // TASK 1146: the meshes' triangles (the board beyond the grid) and the grid's cells drawn // TASK 801
         cursor: { ...sim.cursor }, degraded: sim.degraded, mode: sim.live ? 'live' : 'settled', grid: { nx: sim.grid.nx, ny: sim.grid.ny, cell: Math.max(sim.grid.dx, sim.grid.dy) }, // TASK 1084
         passes: [...sim.passes.entries()].map(([id, pg]) => ({ op: id, visible: pg.obj.visible, color: '#' + pg.obj.material.color.getHexString(), drawn: countDrawn(pg.mesh) })) } : null, // `drawn`: the pass's visible triangles
     };

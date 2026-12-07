@@ -105,9 +105,9 @@ try {
   await press('.sk-header-tab[data-tab="review"]');
   await waitFor(`!document.getElementById('view-review').hidden`, 'the Export stage');
   await waitFor(`import('./src/fusion-main.js').then((m) => { const v = m.currentReviewView(); return !!(v && v.lastBuild && v.lastBuild.triangles > 0) && !document.getElementById('review-info').querySelector('.sk-wait-spin, .sk-wait-action'); })`, 'the 3D board built', 90000);
-  const build = await evalJs(`import('./src/fusion-main.js').then((m) => { const b = m.currentReviewView().lastBuild; return { triangles: b.triangles, levels: b.levels, board: b.board }; })`);
+  const build = await evalJs(`import('./src/fusion-main.js').then((m) => { const b = m.currentReviewView().lastBuild; return { triangles: b.triangles, cells: b.cells, levels: b.levels, board: b.board }; })`);
   console.log('3D build: ' + JSON.stringify(build));
-  assert.ok(build.triangles > 1000 && build.levels > 1, `the 3D view carves the relief's levels (${build.triangles} triangles, ${build.levels} levels)`);
+  assert.ok(build.cells > 1000 && build.levels > 1, `the 3D view carves the relief's levels (${build.cells} cells drawn, ${build.levels} levels)`); // TASK 1146: the grid is drawn as its cells
   await sleep(1500);
   await shotClip('export-3d-body-relief.png', '#view-review');
   { // the carved relief at a legible size: the board is centred on the part, so the middle of the view, 5x

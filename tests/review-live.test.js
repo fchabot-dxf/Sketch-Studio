@@ -69,7 +69,8 @@ await (async () => {
     const build = await evalJs(REVIEW_BUILD);
     assert.ok(!/triangles|built in/.test(infoText), 'no build numbers on screen: ' + infoText);
     const tri = build.triangles, ms = Math.round(build.ms);
-    assert.ok(tri > 100 && tri < 100000, 'triangle count within budget: ' + tri);
+    assert.ok(tri > 0 && tri < 100000, 'triangle count within budget: ' + tri); // TASK 1146: the meshes are the board beyond the grid; the grid is drawn as its cells
+    assert.ok(build.cells > 1000 && build.cells <= 512 * 512, 'the grid cells drawn, within the cap: ' + build.cells);
     assert.ok(/depth unset shown cut through/.test(infoText), 'the unset Inside is flagged: ' + infoText);
 
     await clickEl('#review-reset'); await sleep(400); // lets the 3D view render before the screenshot (no DOM state to wait on)

@@ -121,13 +121,14 @@ await (async () => {
     // TASK 1084: the wood is the height-map grid carved by the V's profile. TASK 1082 (BUG-732): the V-bit's TRUE profile has a FLAT TIP (tipWidth: the record's
     // read-time default 0.508 mm, tool-table.js DEFAULT_VBIT_TIP_WIDTH_MM), then its 60-degree cone: along the 200 mm loop (60 x 40) the groove = a flat floor the
     // tip wide at the cut depth + two V walls d tan(30) wide each, measured as the grid's areas over the loop's length (within a grid cell): a V, not a flat-bottomed
-    // slot as wide as the bit (its 6.35 mm)
+    // slot as wide as the bit (its 6.35 mm). TASK 1146: each grid CELL is the lowest the bit reaches over it, so every cell the tip's floor touches is at the floor:
+    // the floor reads up to a cell wider on each side (tip + up to 2 cells)
     const v = await evalJs(`Promise.all([import('/packages/core/relief-model.js'), import('/tests/helpers/plan-v2.js')]).then(([R, P]) => { const r = R.buildRelief({ items: P.planReliefItems(window.__designController.state) }); const g = r.grid, a = g.dx * g.dy, hc = [...g.hc];
       return { cell: Math.max(g.dx, g.dy), floor: hc.filter((h) => h <= -3 + 1e-6).length * a, sloped: hc.filter((h) => h < -1e-6 && h > -3 + 1e-6).length * a }; })`);
     const LOOP = 2 * (60 + 40), TIP = DEFAULT_VBIT_TIP_WIDTH_MM, WALL = 3 * vbitHalfAngleTan(60);
     const floorW = v.floor / LOOP, wallW = v.sloped / LOOP / 2;
     console.log(label + ' V-bit groove grid: ' + JSON.stringify(v) + ` -> flat floor ${floorW.toFixed(3)} mm wide (the tip ${TIP}), each wall ${wallW.toFixed(3)} mm (d tan 30 = ${WALL.toFixed(3)})`);
-    assert.ok(build.levels === 1 && Math.abs(floorW - TIP) <= v.cell && Math.abs(wallW - WALL) <= v.cell && floorW < 6.35 / 2, label + `: the V-bit groove is its true profile: a flat floor the tip wide (${floorW.toFixed(3)} vs ${TIP} mm) and V walls (${wallW.toFixed(3)} vs ${WALL.toFixed(3)} mm each), within a grid cell (${v.cell} mm), not a slot as wide as the bit`);
+    assert.ok(build.levels === 1 && floorW >= TIP - v.cell && floorW <= TIP + 2 * v.cell && Math.abs(wallW - WALL) <= v.cell && floorW < 6.35 / 2, label + `: the V-bit groove is its true profile: a flat floor the tip wide (${floorW.toFixed(3)} vs ${TIP} mm) and V walls (${wallW.toFixed(3)} vs ${WALL.toFixed(3)} mm each), within a grid cell (${v.cell} mm), not a slot as wide as the bit`);
     await press('#review-top', label + ': Top'); await sleep(600); // render settle before the screenshot
     await shot(`vbit-3d-top-${label}.png`, '#review-canvas-host', 0);
     await press('#review-reset', label + ': Reset'); await sleep(600);

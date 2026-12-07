@@ -164,6 +164,8 @@ export async function exportSimPhase(part) {
       ok(w15.key !== w100.key, `the wood changes with the time: ${w15.key} -> ${w100.key}`);
       const finished = await evalJs(`import('/apps/shaper/src/main.js').then((m) => m.currentReviewView().lastBuild.triangles)`);
       ok(w100.triangles === finished, `at the end of Preview all the wood is the finished part (${w100.triangles} = ${finished} triangles)`);
+      const finishedCells = await evalJs(`import('/apps/shaper/src/main.js').then((m) => m.currentReviewView().lastBuild.cells)`); // TASK 1146: the grid drawn is the finished part's
+      ok(w100.cells === finishedCells && finishedCells > 0, `... and its grid: the finished part's cells (${w100.cells} = ${finishedCells})`);
       await setMore(true); await clickEl('#sim-passes'); await setMore(!phone);
       await sleep(500);
       const passes = await view3d();

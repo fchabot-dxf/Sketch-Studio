@@ -20313,6 +20313,14 @@ Task 1140 (owner 2026-12-06 on his phone: a relief, a Roughing generated, a Cont
   top vs beyond-grid vs hole pixels; the look). Updated (the settled mesh gone, cells): adaptive-mesh-1094 (the web walls comparison dropped: its reference is gone),
   rim-carve-1095 (the web half dropped, the Fusion half unchanged), exact-relief-1124, fusion-part-1092, heightmap-carve-1084 (reads the point form), my-bits-852,
   relief-model, relief-through-839, stock-loop, bit-sim-1079 (cells: the nearest distance); tests/helpers/relief-columns.js (the columns' areas).
+- **Runs** (after merging origin/main): gate:quick was not run (its 7 min queued behind a 90 min live sweep on the main lane): the 90 affected quick tests run directly
+  (everything importing relief-model / heightmap-carve / review-* / fusion-part / adaptive-mesh / export-sim / cut-timeline + the export corpora op-paths-817 1-27,
+  opfirst 1-12, origin-rules-803 1-4): 90 / 90 pass (.evidence/1146/quick-results.txt). The 45 3D-review / simulation / relief live tests one at a time
+  (live-results-run1.txt, live-results.txt): 39 pass first; review-live, fusion-body-relief-887, export-sim-801 (helper), export-sim-801-perf-wave-passes,
+  vcarve-removed-741 asserted the old mesh's triangles / the point carve: updated (cells; the grid drawn is the finished part's; the V floor reads up to a cell
+  wider each side) and pass; stock-placement-898 died of a node OOM at 16 MB (machine memory) and passes on rerun; export-sim-801-live timed out once (669 s, a
+  screenshot hung on the loaded machine) and passes alone in 40 s; rough-contour-sim-1076-steepwall fails the same way on the base 9fd4c501 ("level 14 of 25",
+  the test wants "of 26": not this task).
 - **Not done / for the advisor**: the Fusion part's mesh (adaptive-mesh partMesh) still reads createRimRule with the same `top` clamp (BUG-918 "Not fixed");
   colour by operation (hook: carveCells can write the op's index beside hc into a second R8 texture, the shader picks a palette colour); a model overlay toggle (hook:
   the relief's source mesh as a translucent three mesh in the Review group, a button beside the look picker).

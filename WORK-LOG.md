@@ -20596,6 +20596,23 @@ read and typed on the Tool tab (PART 3). Phone 390x844, the Tool menu open over 
 Tool row; open, the menu (its End mill / Ball nose tabs) lies over both rows inside the card. gate:quick in full: GATE tier=quick files=767 pass=767 fail=0. Live (bits / Tool tab /
 conflicted files, 30 files, main-lane takes): all green after the bit-step-1104 fix. The Stock card's stale "From model" placeholder: left (it is the operation card's shared Depth
 field, cut-panel.js:798, not the Stock card's own code).
+
+### Round 3: the merge gate's five reds, origin/main b0aa521c (task 1143) merged
+- opfirst-relief-live: a REAL break of this branch (main: "Contour · 1–3.8 mm / 1 region · 7 levels"; this branch: "Contour / 1 shape", out of date). Cause: 1ecf626c's
+  planChanged() refreshed the lists when a document was restored outside Prepare; the list reads its rows' paths, which files each membership (op-paths.js, TASK S3) for the
+  inputs of that moment, before the restore had finished: the Contour was then out of date for good. Fix (one place, prepare-stage.js): the restore calls the host only, as on
+  main; a plan change outside Prepare refreshes the Simulation card only while that stage shows; shaper-app.js enterReview refreshes the card when the stage is entered.
+- stl-open-790 / stl-pending-1126 / stl-scale-1108 live: stale: they used the Mesh card right after its OK, which folds it now (PART 6): they check the fold and unfold it by its
+  title, as the user does. review-grid-754-live: stale: the Simulation stage's Operations card (PART 8) covered the pixel row it measures: folded first.
+- Merge with 1143: tests/helpers/rough-order-1077-live.js keeps 1143's level order read from the file and 1153's flow (no Order row, Step depth on the Tool tab);
+  tests/level-smooth-809-node.test.js keeps 1143's height-grid cut check and 1153's saved Smoothing 0. The saved-design fixture (cards-1153-saved.json) remade on b0aa521c
+  (1143 changed the relief Roughing's paths): byte-identical after save + open (cards-settings-1153-node 24 checks). 1143's new Roughing note lines ("N levels, a to b: P pockets
+  and L loops", "K spots the bit cannot get into") are descriptions: no row words.
+- gate:quick in full after the merge: GATE tier=quick files=768 pass=768 fail=0. Live: every live test that touches the Mesh card, an STL / relief open, the Stock card, the
+  Simulation's info / list or the Operations rows' words (grep of the selectors and helpers this task changed: stl-card / stl-ok / stl-head / insert-stl / open-stl /
+  addOnReliefLive / binaryStl / .cut-note / review-info / review-ops / planNotes / cardNoteLive / rowWordsLive / depth unset / review-stock / op-type-contour / ops-sub /
+  ops-name / rv2d-op / simexport / review-cuts, and the live tests importing a helper holding one), plus the round-2 list and the five reds: 165 files, 5 main-lane takes
+  (<= 40 files, released between): 165 rc 0.
 ## TURN 1148
 My bits and the Tool dropdown organised by type tabs; one short size line per bit; the phone's Tool menu as wide as the card; My bits intro one line; the ribbon labels no longer run together.
 - 1. apps/shaper/src/bit-type-tabs.js (new): the ONE tab bar over CUTTER_SHAPES (ownedTypes, tabToShow, createTypeTabs). My bits' list (tool-table-window.js), its catalogue and the card's Tool menu (cut-panel.js buildBitPop) use it; only the types the user has; one type = no strip; the open tab is kept by the window / the card for the page's life; the menu opens on the tab of the operation's bit.

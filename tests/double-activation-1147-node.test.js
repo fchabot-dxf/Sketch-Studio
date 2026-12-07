@@ -3,9 +3,9 @@
 import assert from 'node:assert';
 import { bindDoubleActivation, createDoublePairer, DOUBLE_ACTIVATION_MS, DOUBLE_ACTIVATION_SLOP_PX } from '#ui/double-activation.js';
 
-const tap = (el, x, y, pointerType = 'mouse', upAt = [x, y]) => {
+const tap = (el, x, y, pointerType = 'mouse', upAt = [x, y], detail = 1) => {
   el.dispatchEvent(Object.assign(new Event('pointerdown'), { clientX: x, clientY: y, pointerType }));
-  el.dispatchEvent(Object.assign(new Event('click'), { clientX: upAt[0], clientY: upAt[1], pointerType }));
+  el.dispatchEvent(Object.assign(new Event('click'), { clientX: upAt[0], clientY: upAt[1], pointerType, detail }));
 };
 const make = (opts = {}) => { let t = 1000; const el = new EventTarget(); const fired = []; bindDoubleActivation(el, (e) => fired.push(e), { now: () => t, ...opts }); return { el, fired, at: (ms) => { t = ms; } }; };
 

@@ -26,13 +26,18 @@ export function createDoublePairer({ ms = DOUBLE_ACTIVATION_MS, slop = DOUBLE_AC
 const pairer = createDoublePairer();
 
 export function bindDoubleActivation(el, onDouble, { key = el, now = () => Date.now() } = {}) {
-  let down = null; // where the press that precedes the click began
-  el.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY }; });
+  // The presses that no click has answered yet, oldest first: a browser may hold the first tap's click back (waiting to see whether a second tap follows),
+  // so both presses can arrive before either click. A press older than twice the window never gets its click (a drag that ended elsewhere).
+  const downs = [];
+  el.addEventListener('pointerdown', (e) => {
+    const t = now();
+    while (downs.length && t - downs[0].time > 2 * DOUBLE_ACTIVATION_MS) downs.shift();
+    downs.push({ x: e.clientX, y: e.clientY, time: t });
+  });
   el.addEventListener('click', (e) => {
-    const p = down; down = null;
+    const p = downs.shift();
     if (!p) { pairer.reset(); return; } // no press before it: a keyboard-made click, not a tap
-    const dragged = Math.hypot(e.clientX - p.x, e.clientY - p.y) > DOUBLE_ACTIVATION_SLOP_PX;
-    if (dragged) { pairer.reset(); return; } // a press that dragged (a pan, an orbit) is not an activation
+    if (Math.hypot(e.clientX - p.x, e.clientY - p.y) > DOUBLE_ACTIVATION_SLOP_PX) { pairer.reset(); return; } // a press that dragged (a pan, an orbit) is not an activation
     if (pairer.activate({ key, x: e.clientX, y: e.clientY, time: now() })) onDouble(e);
   });
 }

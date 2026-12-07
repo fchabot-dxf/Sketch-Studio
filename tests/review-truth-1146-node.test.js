@@ -131,7 +131,7 @@ const refPieceDist = (ax, ay, bx, by, x, y) => { const vx = bx - ax, vy = by - a
 // ── 5. THE SURFACE DRAWN (advisor round 3: #core heightmap-carve cellSteps / cellSurfaceAt, the shader's own model) ──
 {
   const rnd = seeded(2146), T = 12, ext = { minX: 0, minY: 0, maxX: 12.1, maxY: 9.05 };
-  let samples = 0, worstSample = -Infinity, worstEqual = 0, sides = 0, worstSide = 0, endSides = 0, endWalls = 0, stepSides = 0, worstStepSide = 0, steps = 0, cells = 0, worstNear = -Infinity, dense = 0;
+  let levels = 0, levelSides = 0, levelWalls = 0, samples = 0, worstSample = -Infinity, worstEqual = 0, sides = 0, worstSide = 0, endSides = 0, endWalls = 0, stepSides = 0, worstStepSide = 0, steps = 0, cells = 0, worstNear = -Infinity, dense = 0;
   for (const bit of BITS) for (let trial = 0; trial < 2; trial++) {
     const g = createCarveGrid({ ...ext, thickness: T }), surf = bitSurface(bit), rb = refBit(bit), pieces = [];
     for (let p = 0; p < 4; p++) {
@@ -144,10 +144,10 @@ const refPieceDist = (ax, ay, bx, by, x, y) => { const vx = bx - ax, vy = by - a
     const exact = (x, y) => { let z = 0; for (const [ax, ay, bx, by, D] of pieces) { const d = refPieceDist(ax, ay, bx, by, x, y); if (d <= rb.reach) z = Math.min(z, Math.max(-T, -D + rb.h(d))); } return z; };
     const S = new Float32Array(4 * g.nx * g.ny);
     cellSteps(g, S);
-    const hx = g.dx / 2, hy = g.dy / 2, tol = wallTolOf(g), e = 1e-10, step = (i, j) => S[4 * (j * g.nx + i)] !== NO_STEP;
+    const hx = g.dx / 2, hy = g.dy / 2, tol = wallTolOf(g), e = 1e-10, step = (i, j) => S[4 * (j * g.nx + i)] !== NO_STEP && S[4 * (j * g.nx + i) + 1] < 1e8, level = (i, j) => S[4 * (j * g.nx + i) + 1] >= 1e8;
     for (let j = 0; j < g.ny; j++) for (let i = 0; i < g.nx; i++) {
-      const cx = g.x0 + i * g.dx, cy = g.y0 + j * g.dy, st = step(i, j);
-      cells++; if (st) steps++;
+      const cx = g.x0 + i * g.dx, cy = g.y0 + j * g.dy, st = step(i, j) || level(i, j);
+      cells++; if (step(i, j)) steps++; if (level(i, j)) levels++;
       // its five samples (read from inside the cell): never above the wood; equal to it where the cell has no step
       for (const [a, b] of [[0, 0], [-1, -1], [1, -1], [-1, 1], [1, 1]]) {
         const x = cx + a * (hx - e), y = cy + b * (hy - e), v = cellSurfaceAt(g, S, x, y) - exact(cx + a * hx, cy + b * hy);
@@ -160,7 +160,7 @@ const refPieceDist = (ax, ay, bx, by, x, y) => { const vx = bx - ax, vy = by - a
         if (i + di >= g.nx || j + dj >= g.ny) continue;
         for (const f of [-0.6, 0, 0.6]) {
           const x = cx + (di ? hx : f * hx), y = cy + (dj ? hy : f * hy), d = Math.abs(cellSurfaceAt(g, S, x - di * e, y - dj * e) - cellSurfaceAt(g, S, x + di * e, y + dj * e));
-          if (st && step(i + di, j + dj)) { stepSides++; worstStepSide = Math.max(worstStepSide, d); } else if (st || step(i + di, j + dj)) { endSides++; if (d > tol) endWalls++; } else { sides++; worstSide = Math.max(worstSide, d); }
+          if (level(i, j) || level(i + di, j + dj)) { levelSides++; if (d > tol) levelWalls++; } else if (st && step(i + di, j + dj)) { stepSides++; worstStepSide = Math.max(worstStepSide, d); } else if (st || step(i + di, j + dj)) { endSides++; if (d > tol) endWalls++; } else { sides++; worstSide = Math.max(worstSide, d); }
         }
       }
       // between the samples (4 points a cell): above the wood by no more than the wood within half a cell of the point explains (the triangles' chords)
@@ -172,7 +172,7 @@ const refPieceDist = (ax, ay, bx, by, x, y) => { const vx = bx - ax, vy = by - a
     }
   }
   ok(worstSample <= 1e-6 && worstEqual <= 1e-6, `random paths x ${BITS.length} bits: the drawn surface at ${samples} samples: never above the wood (worst ${worstSample.toExponential(2)} mm), equal to it in every cell without a step (worst ${worstEqual.toExponential(2)} mm)`);
-  ok(worstSide <= 1e-6 && worstStepSide <= wallTolOf({ dx: 0.2, dy: 0.2 }) + 1e-6, `CONTINUOUS: ${sides} points on cells' sides: the same surface on both sides (worst ${worstSide.toExponential(2)} mm); ${stepSides} between two cells a true step splits (${steps} of ${cells} cells): within the wall tolerance (worst ${worstStepSide.toFixed(3)} mm); where a step ends in a cell it does not split: ${endWalls} of ${endSides} points a wall (the step's own height)`);
+  ok(worstSide <= 1e-6 && worstStepSide <= wallTolOf({ dx: 0.2, dy: 0.2 }) + 1e-6, `CONTINUOUS: ${sides} points on cells' sides: the same surface on both sides (worst ${worstSide.toExponential(2)} mm); ${stepSides} between two cells a true step splits (${steps} of ${cells} cells): within the wall tolerance (worst ${worstStepSide.toFixed(3)} mm); where a step ends in a cell it does not split: ${endWalls} of ${endSides} points a wall (the step's own height); beside the ${levels} cells of floors on more levels (drawn level): ${levelWalls} of ${levelSides} points a wall`);
   ok(worstNear <= 0.1, `between the samples (${dense} points): never more than 0.1 mm above the wood within half a cell (worst ${worstNear.toFixed(4)} mm)`);
 }
 // a ball's scallops JOIN (no step, no wall: one continuous surface); an end mill's wall runs WHERE ITS CUT ENDS (not on the grid's lines)

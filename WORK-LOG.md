@@ -20297,3 +20297,15 @@ Task 1127 (owner 2026-12-06: "I'd also want back the app switcher above stages, 
   generated in 6083 ms"), and the Roughing is slower on this branch: task 1124 slices an STL every 0.05 mm (1201 levels on the 60 mm dome, 241 on main). Node, the dome's
   Roughing OK cold: branch 7.8 s, main 4.6-5.2 s; with STL_SLICE.stepMm 0.25 (experiment, not committed) 3.0 s, and split-files-888-node 25 -> 18 s. Since task 1138
   an STL part's Contour reads its height map, never these levels (the 0.05 mm slicing was made for the polygon Contour's Leftover): asked the advisor.
+- ADVISOR'S RULING (yes): an STL is sliced every 0.25 mm again (#core/stl-slice.js STL_SLICE.stepMm, as before 1124). WHO READS THE LEVELS NOW: a relief's ROUGHING
+  (stepped-cut.js levelsRoughing) and the POLYGON Contour, only for a part without its mesh (a Fusion part's levels payload); an STL part's Contour reads its height map
+  (task 1138). Task 1143 moves the relief Roughing onto the height grid. CONTOUR_LEFTOVER.minMm is its own 0.05 (it read the slicer's step): the Leftover choices
+  unchanged (Fine 0.05 / Medium 0.1 / Coarse 0.25). The relief Roughing's step default (0.5 mm at most, 1124) kept. The 2000-level cap (1124) KEPT: at 0.25 mm it bites
+  only above 500 mm (the memory guard of a very tall part; a 480 mm block is 1,930 levels). Other readers of the spacing checked (grep stepMm / STL_SLICE): none besides
+  CONTOUR_LEFTOVER.minMm (decoupled) and the slicer's own step; the Review and the placed levels read whatever levels there are.
+- Re-pinned (each with this reason in the test): boundary-810-node: the dome's four Roughing configs are 81226b7's bytes again (terraces fa933635 75514, terraces14 783b3be8
+  88010, nested bc0e21d9 68724, minw 78cfd387 5848), its Contour files carry them (contour 740280ee 610562, contourNested d8222196 334535); rough-order-1077-node and
+  supports-1122-node TODAY_MD5 back to f776f37f (pre-1124), 1077's split pins back to e3d9377a / bc9164c3; nested-2d-1097-node: main f4a6568c's md5s again; stl-z-1121 /
+  stl-scale-1108: the payload hashes (bf71d767, e5aa0d4a, 011d04f4); stl-z-1121's off-grid raise 1.62: first section 1.75 (0.13 below; was 0.03 on the 0.05 grid);
+  exact-relief-1124-node: STL_SLICE.stepMm 0.25 / minMm 0.05, its "finer levels are read" property kept on levels every 0.05 mm made from the dome 5 x as tall (sliced
+  every 0.25, heights / 5), its tall-part cap check on a 550 mm dome (> 500 mm).

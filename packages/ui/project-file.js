@@ -111,7 +111,10 @@ export const browserFileSeam = {
     }
     return new Promise((resolve, reject) => {
       const input = document.createElement('input');
-      input.type = 'file'; input.accept = spec.exts.join(',') + ',' + spec.mime;
+      // TASK 1144: NO `accept`. iOS (every browser there is WebKit) turns `accept` into uniform type identifiers: an extension or MIME type it does not
+      // know (.stl, model/stl, .sketch.json) matches nothing and the document picker GREYS OUT every file. Every file is pickable instead; the caller
+      // checks the pick (a mesh's extension, the project envelope, the SVG / DXF parse) and refuses a wrong one with its own plain message.
+      input.type = 'file';
       // Attached (hidden) while the picker is open: a detached input can be garbage-collected and its change event then never fires.
       input.hidden = true;
       document.body.appendChild(input);

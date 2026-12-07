@@ -5,7 +5,7 @@
 //   favicon.ico                16, 32 and 48 px (PNG entries) rendered from that SVG
 //   apple-touch-icon.png       180 px, on the tile colour (iOS rounds / masks it itself)
 //   icon-192.png icon-512.png  rendered from that SVG (the manifest's icons)
-//   icon-maskable-192 / -512   TASK 1128: the same icon, padded into the safe zone on its tile colour (purpose 'maskable')
+//   icon-maskable-192 / -512   TASK 1128: the drawing enlarged to fill the safe zone, on the tile's background full bleed (purpose 'maskable', task 1149)
 //   manifest.webmanifest       name, short_name, icons, theme_color and background_color = the colour of the app's top strip (TASK 1128: chrome-colour.cjs)
 //   og-image.png               the 1200 x 630 share card: the icon, the app name, the tagline, stacked in the centred 630 square; NOT written for an app
 //                              that declares its own share image (TASK 851: registry ogImage { src, alt }, a 1200 x 630 PNG of the app folder, e.g. Sketch's
@@ -26,9 +26,12 @@ const { stripColour, readableOn } = require('./chrome-colour.cjs');
 const { APPS: REGISTRY, SUITE_NAME, SEO_INTRO_ID, appTitle } = require('../packages/ui/app-registry.js');
 
 const ICON_SIZES = [192, 512];
-// TASK 1128: the maskable icons (Android crops them to a circle, a squircle ...): the registry's icon on a full-bleed square of its own tile colour, scaled so its
-// whole rounded tile (corner reach 39.5 of 64 from the centre) stays inside the 40 % safe-zone circle: 0.64 x 39.5 / 64 = 0.395.
-const MASKABLE_SCALE = 0.64;
+// TASK 1149: the maskable icons (Android crops them to a circle, a squircle ...) FILL the launcher's shape. W3C "Icon masks" (maskable icons, w3c.github.io/manifest):
+// "the safe zone is a circle at the center of the icon with a diameter of 80 % of the icon's size" (radius 0.4), and "the icon's background ... should extend to
+// the edges". So: the registry icon's BACKGROUND (the tile colour + the grid, if it has one) runs full bleed (no rounded clip, no border), and its DRAWING is scaled
+// up (about its own bounding-box centre, moved to the middle) until its farthest drawn pixel is MASKABLE_MARGIN inside the safe-zone circle. See maskableParts.
+const MASKABLE_SAFE_RADIUS = 0.4;
+const MASKABLE_MARGIN = 0.02; // of the icon's size, kept clear between the farthest drawn pixel and the safe-zone circle
 const ICO_SIZES = [16, 32, 48];
 const APPLE_SIZE = 180;
 const OG = { width: 1200, height: 630, bg: '#1F2023', alt: (name) => `${name}, part of ${SUITE_NAME}` };
@@ -140,8 +143,41 @@ const manifestOf = (app) => ({
     ...ICON_SIZES.map((s) => ({ src: `icon-maskable-${s}.png`, sizes: `${s}x${s}`, type: 'image/png', purpose: 'maskable' })),
     { src: 'favicon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' }],
 });
-const maskableSvg = (app) => `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64' width='64' height='64'><rect width='64' height='64' fill='${app.tile}'/>`
-  + `<svg x='${(32 * (1 - MASKABLE_SCALE)).toFixed(2)}' y='${(32 * (1 - MASKABLE_SCALE)).toFixed(2)}' width='${(64 * MASKABLE_SCALE).toFixed(2)}' height='${(64 * MASKABLE_SCALE).toFixed(2)}' viewBox='0 0 64 64'>${app.icon.replace(/^<svg[^>]*>/, '').replace(/<\/svg>$/, '')}</svg></svg>`;
+// The registry icon is one fixed shape: <clipPath id='cx'/> + the rounded tile <rect/> + <g clip-path='url(#cx)'> LAYERS </g> + the border <rect/>. The LAYERS are
+// the optional grid (a leading fill-less path of only M / H / V lines, stroke-width 1.3: the background pattern, drawn the full 64 x 64) then the drawing. The
+// background is the tile colour + that grid, unclipped (the grid already reaches every edge, so it needs no extension); the drawing is everything after it.
+// An icon of another shape throws, so a new icon is noticed here rather than drawn wrong.
+const GRID_LAYER = /^<path d='[MHV\d\s.]+' stroke='[^']*' stroke-width='1\.3'\/>$/;
+const maskableCache = new Map();
+function maskableParts(app) {
+  const hit = maskableCache.get(app.icon);
+  if (hit) return hit;
+  const m = app.icon.match(/<g clip-path='url\(#cx\)'>([\s\S]*)<\/g><rect x='0\.5' y='0\.5'[^>]*\/><\/svg>$/);
+  if (!m) throw new Error(`site-identity: the ${app.id} icon is not <g clip-path='url(#cx)'>layers</g> + border, so its maskable form cannot be derived`);
+  const layers = m[1].match(/<(?:path|circle|rect)\b[^>]*\/>/g) || [];
+  if (layers.join('') !== m[1]) throw new Error(`site-identity: the ${app.id} icon has a layer maskableParts does not read (only self-closed path / circle / rect)`);
+  const grid = layers.length && GRID_LAYER.test(layers[0]) ? layers.shift() : '';
+  const drawing = layers.join('');
+  const wrap = (body) => `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64' width='64' height='64'>${body}</svg>`;
+  const background = wrap(`<rect width='64' height='64' fill='${app.tile}'/>${grid}`);
+  // the drawing's pixel bounds (rendered alone on transparent, 4 px per unit): its bounding-box centre, and its farthest drawn pixel from that centre
+  const r = new (resvg())(resolvePathLength(wrap(drawing)), { fitTo: { mode: 'width', value: 256 } }).render();
+  const px = r.pixels; // (a getter that copies the buffer: read once)
+  let x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1;
+  for (let y = 0; y < r.height; y++) for (let x = 0; x < r.width; x++) if (px[(y * r.width + x) * 4 + 3] > 8) { x0 = Math.min(x0, x); x1 = Math.max(x1, x + 1); y0 = Math.min(y0, y); y1 = Math.max(y1, y + 1); }
+  const cx = (x0 + x1) / 8, cy = (y0 + y1) / 8; // viewBox units
+  let reach = 0;
+  for (let y = 0; y < r.height; y++) for (let x = 0; x < r.width; x++) {
+    if (px[(y * r.width + x) * 4 + 3] <= 8) continue;
+    reach = Math.max(reach, Math.hypot(Math.max(Math.abs(x / 4 - cx), Math.abs((x + 1) / 4 - cx)), Math.max(Math.abs(y / 4 - cy), Math.abs((y + 1) / 4 - cy)))); // the pixel's far corner
+  }
+  const scale = (MASKABLE_SAFE_RADIUS - MASKABLE_MARGIN) * 64 / reach;
+  const parts = { background, drawing, scale, cx, cy, svg: wrap(`${background.replace(/^<svg[^>]*>|<\/svg>$/g, '')}<g transform='translate(32 32) scale(${scale.toFixed(4)}) translate(${(-cx).toFixed(3)} ${(-cy).toFixed(3)})'>${drawing}</g>`) };
+  maskableCache.set(app.icon, parts);
+  return parts;
+}
+const maskableSvg = (app) => maskableParts(app).svg;
+const maskableBackgroundSvg = (app) => maskableParts(app).background;
 
 // TASK 851: the Pages Function routes are not pages: functions/<dir>/... answers /<dir>/... on every site (the Google sign-in /auth/google/{start|callback|
 // token|logout}, /api/shaper-upload). robots.txt disallows each top folder of functions/. A FILE at the top of functions/ (a route or middleware at the
@@ -257,4 +293,4 @@ function writeIdentity(appId, out, host) {
   return files;
 }
 
-module.exports = { maskableSvg, MASKABLE_SCALE, resolvePathLength, pathLengthOf, writeIdentity, injectIdentity, identityHead, identityIntro, jsonLd, manifestOf, robotsOf, functionRoutes, sitemapOf, ogCardSvg, declaredOgImage, OG_SQUARE, ico, registryApp, LINKED, OG, ICON_SIZES, ICO_SIZES, APPLE_SIZE, SITE_PAGES };
+module.exports = { png, maskableSvg, maskableBackgroundSvg, maskableParts, MASKABLE_SAFE_RADIUS, MASKABLE_MARGIN, resolvePathLength, pathLengthOf, writeIdentity, injectIdentity, identityHead, identityIntro, jsonLd, manifestOf, robotsOf, functionRoutes, sitemapOf, ogCardSvg, declaredOgImage, OG_SQUARE, ico, registryApp, LINKED, OG, ICON_SIZES, ICO_SIZES, APPLE_SIZE, SITE_PAGES };

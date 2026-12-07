@@ -1,8 +1,8 @@
 // tests/pwa-installable-1128.test.js — TASK 1128 (node, no browser): each app's BUILT site is installable, with the right icons and the top strip's colour.
 //   * the manifest has what an installable app needs (name, short_name, start_url and scope inside the site, display standalone, theme / background colours,
 //     icons) and its icons are the declared ones: 'any' 192 and 512, 'maskable' 192 and 512, each file present and its PNG exactly the declared size;
-//   * the maskable icons keep everything inside the safe zone (a circle of 40 % of the size): every pixel that differs from the tile colour lies within it, and
-//     the corners are the tile colour (the OS crops a circle / squircle out of it and loses nothing);
+//   * the maskable icons keep everything inside the safe zone (the centred circle of 80 % of the size), enlarged to fill it (bounding circle >= 70 %), on the
+//     background running full bleed to the corners (task 1149); the 'any' icons, favicon and apple-touch-icon are unchanged;
 //   * the registry's `tile` is still the icon's own colour (the favicon, apple-touch-icon and maskable ground), apart from theme_color / background_color,
 //     which are the top strip's colour read from the CSS tokens (scripts/chrome-colour.cjs); the built page's <meta theme-color> says the same;
 //   (The served type of the manifest and Chrome's own installability verdict on each built site are in tests/theme-color-1128-live.test.js, through the live
@@ -62,17 +62,32 @@ try {
       if (i.type === 'image/png') eq(pngSize(fs.readFileSync(path.join(out, i.src))), i.sizes, `${app.id}: ${i.src} is ${i.sizes}`);
     }
     ok(man.icons.some((i) => i.purpose === 'maskable' && i.sizes === '512x512'), `${app.id}: a maskable 512`);
-    // the safe zone: render the maskable drawing and measure what is not the tile colour
-    const r = new Resvg(si.resolvePathLength(si.maskableSvg(app)), { fitTo: { mode: 'width', value: 512 } }).render();
-    const px = r.pixels, W = r.width, tile = [parseInt(app.tile.slice(1, 3), 16), parseInt(app.tile.slice(3, 5), 16), parseInt(app.tile.slice(5, 7), 16)];
-    let worst = 0, corner = true;
+    // TASK 1149: the maskable icon FILLS the launcher's shape. Render it and its own background (tile colour + grid, full bleed) and compare pixel by pixel.
+    const W = 512, render = (svg) => new Resvg(si.resolvePathLength(svg), { fitTo: { mode: 'width', value: W } }).render().pixels;
+    const px = render(si.maskableSvg(app)), bg = render(si.maskableBackgroundSvg(app));
+    let worst = 0, drawn = 0;
+    const far = (x, y) => Math.hypot(x + 0.5 - W / 2, y + 0.5 - W / 2);
     for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) {
-      const o = (y * W + x) * 4, d = Math.max(Math.abs(px[o] - tile[0]), Math.abs(px[o + 1] - tile[1]), Math.abs(px[o + 2] - tile[2]));
-      if (d > 8) worst = Math.max(worst, Math.hypot(x + 0.5 - W / 2, y + 0.5 - W / 2));
-      if (x < 40 && y < 40 && d > 8) corner = false;
+      const o = (y * W + x) * 4;
+      if (Math.max(Math.abs(px[o] - bg[o]), Math.abs(px[o + 1] - bg[o + 1]), Math.abs(px[o + 2] - bg[o + 2])) > 8) { drawn++; worst = Math.max(worst, far(x, y)); }
     }
-    ok(corner, `${app.id}: the maskable icon's corner is the plain tile colour`);
-    ok(worst <= 0.4 * W + 1, `${app.id}: everything drawn lies inside the safe zone: farthest ${worst.toFixed(1)} px of ${(0.4 * W).toFixed(1)}`);
+    ok(drawn > 0, `${app.id}: the maskable icon draws something`);
+    ok(worst <= si.MASKABLE_SAFE_RADIUS * W + 1, `${app.id}: every drawn pixel lies inside the safe zone (the centred circle of 80 % of the size): farthest ${worst.toFixed(1)} of ${(si.MASKABLE_SAFE_RADIUS * W).toFixed(1)} px`);
+    ok(worst >= 0.35 * W, `${app.id}: the drawing is enlarged: its bounding circle is ${(200 * worst / W).toFixed(1)} % of the icon (at least 70 %)`);
+    // no flat ring, no tile corner: the opaque background reaches the four corners and the four edges' middles; the corners are the background's own pixels
+    for (const [x, y] of [[0, 0], [W - 1, 0], [0, W - 1], [W - 1, W - 1], [W / 2, 0], [W / 2, W - 1], [0, W / 2], [W - 1, W / 2]]) {
+      const o = (y * W + x) * 4;
+      eq(px[o + 3], 255, `${app.id}: maskable pixel (${x},${y}) is opaque (no rounded-tile corner)`);
+      eq([px[o], px[o + 1], px[o + 2]].join(), [bg[o], bg[o + 1], bg[o + 2]].join(), `${app.id}: maskable pixel (${x},${y}) is the background's`);
+    }
+    // the pattern, where the app has one, runs out to the edge: the outermost 40 px band holds more than one colour (not a flat ring of tile colour)
+    const band = new Set();
+    for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) if (Math.min(x, y, W - 1 - x, W - 1 - y) < 40) band.add(px[(y * W + x) * 4] + ',' + px[(y * W + x) * 4 + 1] + ',' + px[(y * W + x) * 4 + 2]);
+    if (/stroke-width='1\.3'/.test(app.icon)) ok(band.size > 1, `${app.id}: the grid reaches the edge band of the maskable icon`);
+    // the 'any' icons, favicon and apple-touch-icon are the registry's icon, unchanged
+    for (const s of si.ICON_SIZES) ok(fs.readFileSync(path.join(out, `icon-${s}.png`)).equals(si.png(app.icon, s)), `${app.id}: icon-${s}.png is the registry icon, as before`);
+    ok(fs.readFileSync(path.join(out, 'apple-touch-icon.png')).equals(si.png(app.icon, si.APPLE_SIZE, { background: app.tile })), `${app.id}: apple-touch-icon.png unchanged`);
+    eq(fs.readFileSync(path.join(out, 'favicon.svg'), 'utf8'), app.icon, `${app.id}: favicon.svg is the registry icon`);
   }
   console.log(`pwa-installable-1128: ${checks} checks pass`);
 } finally {

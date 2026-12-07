@@ -6,6 +6,9 @@
 //  * On line pressed + Preview: the band centred on the outline; OK: the operation stores wallSide 'online', and the file writes cutType online;
 //  * an STL relief (tests/fixtures/mesh-897/cube.stl, the drawer's Open STL): its Contour's Wall side row is GREYED (the STL's levels say the side): no On line to press.
 // No console error / page exception. Screenshots (.evidence/1075/).
+// TASK 1153 (owner's settings audit, (h)): a Contour is REFUSED on a drawn shape (it finishes a 3D part; a drawn shape's cut is Inside, On line or Outside), and a
+// saved one is read as that plain cut: the drawn square's Contour (its Offset, Wall side, On line band and file: the first three bullets above) is RETIRED; what is
+// kept is the STL relief's Contour: its Offset row live, its Wall side greyed.
 import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -13,7 +16,6 @@ import { fileURLToPath } from 'node:url';
 import { launchBrowser, sleep } from './helpers/cdp-browser.js';
 import { touchGestures } from './helpers/touch-gestures.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
-import { okLive, previewLive } from './helpers/prepare-open-live.js';
 import { CARD_TYPE_JS } from './helpers/card-type.js'; // TASK 1105: the card's title names the type (no cut type row)
 import { pickOpenLive } from './bits-1111.js'; // TASK 1111: a new operation picks a bit
 
@@ -52,23 +54,9 @@ try {
     const x = Math.round(r.left + r.width / 2), y = Math.round(r.top + r.height / 2); const hit = document.elementFromPoint(x, y);
     return { x, y, onTop: !!hit && (hit === e || e.contains(hit)) }; })()`);
   const clickEl = async (sel) => { const p = await boxOf(sel); assert.ok(p && p.onTop, `${sel} is on screen and not covered: ${JSON.stringify(p)}`); await press(p.x, p.y); return p; };
-  const t = { evalJs, waitFor, clickEl };
-  const screenOf = (x, y) => evalJs(`(() => { const svg = document.getElementById('prepare-canvas'); const pt = svg.createSVGPoint(); pt.x = ${x}; pt.y = ${y}; const s = pt.matrixTransform(svg.getScreenCTM());
-    const h = document.elementFromPoint(s.x, s.y); return { x: Math.round(s.x), y: Math.round(s.y), free: !!h && !!h.closest('#prepare-canvas') }; })()`);
-  const clickWorld = async (x, y) => { const p = await screenOf(x, y); assert.ok(p.free, `the world point ${x},${y} is on the canvas, uncovered: ${JSON.stringify(p)}`); await press(p.x, p.y); };
-  const activeStage = () => evalJs(`(() => { const e = document.querySelector('.sk-sidebar-stage.active') || document.querySelector('.sk-header-tab.active'); return e ? e.dataset.tab : null; })()`);
   const openDrawer = async () => {
     if (!await evalJs(`document.querySelector('.sk-sidebar').classList.contains('open')`)) await clickEl(touch ? '.sk-sidebar-chevron' : '.sk-sidebar-btn');
     await waitFor(`document.querySelector('.sk-sidebar').classList.contains('open')`, 'the drawer opens'); await sleep(300);
-  };
-  const openMode = async (mode) => {
-    for (let i = 0; i < 5; i++) {
-      if (await activeStage() === mode) return;
-      if (await evalJs(`!!document.querySelector('.sk-header-tab[data-tab="${mode}"]') && document.querySelector('.sk-header-tab[data-tab="${mode}"]').getBoundingClientRect().width > 0`)) await clickEl(`.sk-header-tab[data-tab="${mode}"]`);
-      else { await openDrawer(); await clickEl(`.sk-sidebar-stage[data-tab="${mode}"]`); }
-      await sleep(400);
-    }
-    assert.fail('could not open the ' + mode + ' stage');
   };
   const pressType = async (id) => { // the operations toolbar's button, or (not in the bar: a phone) its row in the Operations dropdown
     if (await evalJs(`!document.getElementById('op-type-${id}').hidden`)) { await clickEl(`#op-type-${id}`); await pickOpenLive({ evalJs }); return; } // TASK 1111: its bit
@@ -80,28 +68,6 @@ try {
   // the rows the Geometry tab shows: [row, 'live' | 'greyed'] in their order on the card
   const geometryRows = () => evalJs(`[...document.querySelectorAll('#prepare-panel .cut-rows .cut-row')].filter((r) => r.style.display !== 'none' && !('offTab' in r.dataset) && r.getBoundingClientRect().height > 0)
     .map((r) => [r.dataset.row || r.dataset.param, 'off' in r.dataset ? 'greyed' : 'live'])`);
-  const sides = () => evalJs(`[...document.querySelectorAll('.cut-row[data-row="wallSide"] .cut-preset')].map((b) => [b.dataset.value, b.textContent, b.classList.contains('is-active')])`);
-  // the preview's band (the bit's sweep: .sk-band) of the open operation, in world mm
-  const band = () => evalJs(`(() => { const bs = [...document.querySelectorAll('#prepare-canvas .sk-band')].map((p) => p.getBBox()); if (!bs.length) return null;
-    const r = (v) => Math.round(v * 1000) / 1000; return [r(Math.min(...bs.map((b) => b.x))), r(Math.min(...bs.map((b) => b.y))), r(Math.max(...bs.map((b) => b.x + b.width))), r(Math.max(...bs.map((b) => b.y + b.height)))]; })()`);
-  const nearBox = (b, e, m) => { assert.ok(b && b.every((v, i) => Math.abs(v - e[i]) <= 0.05), `${m}: ${JSON.stringify(b)} vs ${JSON.stringify(e)}`); };
-  const typeInto = async (sel, text) => { // a press on the field, its value selected, the text typed, Enter
-    await clickEl(sel);
-    await evalJs(`(() => { const i = document.querySelector(${JSON.stringify(sel)}); i.select(); return true; })()`);
-    await send('Input.insertText', { text });
-    await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
-    await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
-    await sleep(300);
-  };
-  const draw = () => evalJs(`import('/tests/helpers/plan-v2.js').then((C) => {
-    const st = window.__designController.state;
-    for (const k of [...st.joints.keys()]) st.joints.delete(k);
-    st.shapes.length = 0; st.constraints.length = 0;
-    [[0, 0], [40, 0], [40, 40], [0, 40]].forEach(([x, y], i) => st.joints.set('Aj' + i, { x, y }));
-    for (let i = 0; i < 4; i++) st.shapes.push({ id: 'As' + i, type: 'line', joints: ['Aj' + i, 'Aj' + ((i + 1) % 4)] });
-    st.saveState('draw'); C.V2_PLAN.use(st); C.V2_PLAN.setOrder([]); C.V2_PLAN.clear(); return st.shapes.length; })`);
-  const contourOp = () => evalJs(`import('/apps/shaper/src/operations-store.js').then((m) => { const o = m.storeOps().find((x) => x.type === 'contour'); return o ? { id: o.id, wallSide: o.settings.wallSide ?? null, cutOffset: o.settings.cutOffset ?? null } : null; })`);
-  const exported = () => evalJs(`Promise.all([import('/apps/shaper/src/export-payload.js'), import('/apps/shaper/src/cut-plan.js')]).then(([E, C]) => E.shaperSvgOf(window.__designController.state, C.planEntries({ ticked: true })))`);
   const load = async () => {
     await navigate(`http://127.0.0.1:${port}/apps/shaper/index.html`, 15000);
     await waitFor(`!!document.querySelector('.sk-header-tab[data-tab="design"], .sk-sidebar-chevron')`, 'shaper app ready');
@@ -126,48 +92,7 @@ try {
 
   const phase = async (D) => {
     await resetBufferLive(cdp); await load();
-    await openMode('design');
-    assert.strictEqual(await draw(), 4, D + ': the square drawn');
-    await openMode('prepare');
-    // the square selected, the toolbar's Contour: a NEW Contour operation, open
-    await clickWorld(0, 20);
-    await pressType('contour');
-    await waitFor(`${CARD_TYPE_JS} === 'Contour' && !document.querySelector('#prepare-panel .cut-actions').hidden`, D + ': the new Contour operation, open', 60000);
-    await tab('heights');
-    await typeInto('.cut-depth', '5');
-    assert.strictEqual(await evalJs(`document.querySelector('.cut-depth').value`), '5', D + ': its depth 5 mm');
-    await tab('geometry');
-    const rows = await geometryRows();
-    console.log(`${D}: the Contour's Geometry tab ${JSON.stringify(rows)}`);
-    assert.deepStrictEqual(rows, [['wallSide', 'live'], ['cutOffset', 'live']], D + ': the Geometry tab: Wall side, the Offset row beside it, both live (a drawn shape)');
-    assert.deepStrictEqual(await sides(), [['inside', 'Inside', true], ['online', 'On line', false], ['outside', 'Outside', false]], D + ': Wall side: Inside | On line | Outside (Inside in effect)');
-    assert.strictEqual(await evalJs(`document.querySelector('.cut-offset').value`), '0', D + ': the offset starts at 0');
-    await previewLive(t, D + ': the preview at offset 0');
-    const r = 3.175 / 2, b0 = await band();
-    nearBox(b0, [0, 0, 40, 40], D + ': offset 0: the band from the wall in (an Inside pass, the bit\'s sweep touching the outline)');
-    await shot(`${D}-contour-geometry-offset0.png`, '#prepare-panel .cut-card');
-    await shot(`${D}-contour-preview-offset0.png`, '#prepare-canvas', 1);
-    // typing an offset changes the preview path
-    await typeInto('.cut-offset', '0.5');
-    assert.strictEqual(await evalJs(`document.querySelector('.cut-offset').value`), '0.5', D + ': the offset typed');
-    await previewLive(t, D + ': the preview at offset 0.5');
-    const b1 = await band();
-    console.log(`${D}: band at offset 0 ${JSON.stringify(b0)}, at 0.5 ${JSON.stringify(b1)}`);
-    nearBox(b1, [0.5, 0.5, 39.5, 39.5], D + ': offset 0.5: the band 0.5 mm further in on every side (0.5 mm of wood left on the wall)');
-    await shot(`${D}-contour-geometry-offset05.png`, '#prepare-panel .cut-card');
-    await shot(`${D}-contour-preview-offset05.png`, '#prepare-canvas', 1);
-    // On line: selectable on a drawn shape; the band centred on the outline
-    await clickEl('.cut-row[data-row="wallSide"] .cut-preset[data-value="online"]');
-    await waitFor(`document.querySelector('.cut-row[data-row="wallSide"] .cut-preset[data-value="online"]').classList.contains('is-active')`, D + ': On line in effect');
-    await previewLive(t, D + ': the preview On line');
-    nearBox(await band(), [-r, -r, 40 + r, 40 + r], D + ': On line: the band centred on the outline (the offset does not move an on-line pass, as on the plain On line cut)');
-    await shot(`${D}-contour-online.png`, '#prepare-panel .cut-card');
-    await okLive(t);
-    assert.deepStrictEqual(await contourOp().then((o) => [o.wallSide, o.cutOffset]), ['online', 0.5], D + ': OK: the operation stores On line and its offset');
-    const svg = await exported();
-    const types = [...svg.matchAll(/shaper:cutType="([^"]+)"/g)].map((m) => m[1]);
-    assert.deepStrictEqual(types, ['online'], D + ': the file: the Contour\'s pass as an On line cut: ' + svg);
-
+    // (TASK 1153: the drawn square's Contour retired: a Contour is refused on a drawn shape; its Offset / Wall side / On line checks were that Contour's)
     // an STL relief: its Contour's Wall side greyed (its levels say the side): no On line
     await openStl(D);
     const outline = await evalJs(`Promise.all([import('/tests/helpers/plan-v2.js'), import('/apps/shaper/src/operations-store.js')]).then(([m, O]) => { const k = O.regionKeys().find((x) => Array.isArray((O.regionOf(x) || {}).levels)); // TASK 1078: the part's region (no operation)

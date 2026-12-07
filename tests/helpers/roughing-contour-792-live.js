@@ -14,6 +14,9 @@
 //  G (both): Prepare draws the part's HEIGHT MAP (#core/height-map.js: one PNG image) under every cut layer, no pointer events; a drawn design has none.
 //  PHONE 390 x 844 (touch): the same up to the Operations list and the Review.
 // No console error / page exception. Screenshots (.evidence/792/<name>-*.png).
+// TASK 1153 (owner's settings audit): the cards lost the Layout, Order, boundary Tool, Min terrace width, Smoothing, Split into files and Adaptive heights rows (and a
+// relief Contour's Walls row): the expected row lists drop them; the Contour's Adaptive heights off and the Roughing's Nested layout are set as a saved design holds them
+// (in the store, the operation open, then its OK), as the user can no longer press them.
 import { cardNoteLive, rowWordsLive } from '../op-row-1153-live.js'; // TASK 1153: the card's notes section is gone: its words are cut-plan.js's note functions' (or the operation's row)
 import assert from 'node:assert';
 import fs from 'node:fs';
@@ -184,7 +187,7 @@ export async function roughingContourPhase(part) {
     await openOpLive(t, await opOf('roughing'));
     await waitFor(`${CARD_TYPE_JS} === 'Roughing'`, what + ': the Roughing card', 60000);
     timings[what].roughing = Date.now() - t0;
-    assert.deepStrictEqual(await rows(), ['cutDepth', 'topDepth', 'floorAllowance', 'finishAllowance', 'roughLayout', 'roughOrder', 'boundary', 'boundaryTool', 'boundaryOffset', 'minTerraceWidth', 'smoothing', 'stepDepth', 'splitFiles', 'supports', 'cutOffset', 'bit'] /* TASK 1111: no Custom diameter / shape rows */ /* TASK 842: the Bit row; TASK 888: Split into files; TASK 1077: the Order row; TASK 1122: Supports (its rows greyed while Off) */, what + ': the Roughing card of a part with levels (Layout Terraces: its Boundary, the narrowest terrace, the smoothing; TASK 810: its Heights; TASK S2: one Depth, no Contour row)');
+    assert.deepStrictEqual(await rows(), ['cutDepth', 'topDepth', 'floorAllowance', 'finishAllowance', 'boundary', 'boundaryOffset', 'stepDepth', 'supports', 'cutOffset', 'bit'] /* TASK 1111: no Custom diameter / shape rows */ /* TASK 842: the Bit row; TASK 1122: Supports (its rows greyed while Off) */ /* TASK 1153: no Layout, Order, boundary Tool, Min terrace width, Smoothing or Split into files rows */, what + ': the Roughing card of a part with levels (its Boundary and Clear around part; TASK 810: its Heights; TASK S2: one Depth, no Contour row)');
     await tab('tool');
     assert.strictEqual(await evalJs(`document.querySelector('.cut-finish-allowance').value`), '0', what + ': allowance 0');
     await pickBitLive({ evalJs, waitFor, clickEl }, 'em-1-4in'); // TASK 1111: the 1/4 in end mill of My bits (no diameter presets)
@@ -210,16 +213,18 @@ export async function roughingContourPhase(part) {
     await pickBitLive({ evalJs, waitFor, clickEl }, 'bn-1-8in'); // TASK 1111: the 1/8 in ball nose (a Contour has no default bit any more: it asks)
     const crows = await rows();
     console.log(`${what}: the Contour card ${JSON.stringify(crows)}`);
-    assert.deepStrictEqual([crows, await evalJs(`[document.querySelector('.cut-step-depth').value, document.querySelector('.cut-bit-cur').textContent]`)],
-      [['cutDepth', 'topDepth', 'floorAllowance', 'walls', 'smoothing', 'adaptiveHeights', 'leftover', 'splitFiles', 'cutOffset', 'bit'] /* TASK 1111: no Custom diameter / shape rows */ /* TASK 842: the Bit row; TASK 888: Split into files; TASK 1075: the Offset */ /* TASK 1124: a relief Contour's Adaptive heights (on: its Step depth greyed) and Leftover */, ['0.25', '1/8 in ball nose']], what + ': the Contour card: its Depth, Heights and Walls (TASK 810), its Smoothing (TASK 809), step 0.25, the 1/8 in ball nose (TASK 1111: picked in My bits)');
+    // (TASK 1153: a relief Contour is always Adaptive heights: no Step depth row (its 0.25 not checked here), no Walls, Smoothing, Adaptive heights or Split into files rows)
+    assert.deepStrictEqual([crows, await evalJs(`document.querySelector('.cut-bit-cur').textContent`)],
+      [['cutDepth', 'topDepth', 'floorAllowance', 'leftover', 'cutOffset', 'bit'] /* TASK 1111: no Custom diameter / shape rows */ /* TASK 842: the Bit row; TASK 1075: the Offset */ /* TASK 1124 / 1153: a relief Contour's Ridge between passes (leftover) */, '1/8 in ball nose'], what + ': the Contour card: its Depth and Heights (TASK 810), its Ridge between passes, the 1/8 in ball nose (TASK 1111: picked in My bits)');
     await shot(`${what}-contour-card.png`, '#prepare-panel .cut-card');
-    // TASK 1124: the new Contour starts with Adaptive heights on (checked above); this test reads the Contour of before (its Step depth 0.25): the box pressed off
-    await clickEl('#prepare-panel .cut-tab[data-tab="passes"]');
-    await clickEl('#prepare-panel .cut-row[data-row="adaptiveHeights"] .cut-check');
+    // TASK 1124: the new Contour starts with Adaptive heights on (its Ridge between passes row, checked above); this test reads the Contour of before (its Step depth 0.25):
+    // TASK 1153: no Adaptive heights box any more: Adaptive heights off set as a saved design holds it (the store; the operation open, its OK below generates it)
+    await evalJs(`import('/apps/shaper/src/operations-store.js').then((m) => { const o = window.__prepareView.activeOp(); m.setOpSettings(o, { ...o.settings, adaptiveHeights: false }); return true; })`);
     await waitFor(`import('/apps/shaper/src/operations-store.js').then((m) => m.storeOps().some((o) => o.type === 'contour' && o.settings.adaptiveHeights === false))`, what + ': Adaptive heights off');
     t0 = Date.now();
     await okLive(t); // OK: the new Contour confirmed, its passes derived
     timings[what].contourOk = Date.now() - t0;
+    assert.ok(await evalJs(`import('/apps/shaper/src/operations-store.js').then((m) => m.storeOps().some((o) => o.type === 'contour' && o.settings.adaptiveHeights === false))`), what + ': OK kept the saved Adaptive heights off');
     const list = await ops();
     console.log(`${what}: Operations ${JSON.stringify(list)}`);
     const iR = list.findIndex((x) => x.startsWith('Roughing')), iC = list.findIndex((x) => x.startsWith('Contour'));
@@ -239,9 +244,9 @@ export async function roughingContourPhase(part) {
     // TASK 807: the Nested layout, reviewed too
     await openStage('prepare');
     await openOpLive(t, await opOf('roughing')); // TASK S2: the Roughing operation opened
-    await tab('passes');
-    await clickEl('.cut-layout-modes .cut-preset[data-value="nested"]');
-    await waitFor(`document.querySelector('.cut-layout-modes .is-active').textContent === 'Nested'`, what + ': Nested', 60000);
+    // TASK 1153: no Layout row any more: Nested set as a saved design holds it (the store), then the operation's OK generates it
+    await evalJs(`import('/apps/shaper/src/operations-store.js').then((m) => { const o = window.__prepareView.activeOp(); m.setOpSettings(o, { ...o.settings, roughLayout: 'nested' }); return true; })`);
+    await waitFor(`import('/apps/shaper/src/operations-store.js').then((m) => m.storeOps().some((o) => o.type === 'roughing' && o.settings.roughLayout === 'nested'))`, what + ': Nested', 60000);
     await okLive(t);
     const listN = await ops();
     console.log(`${what}: Operations (Nested) ${JSON.stringify(listN)}`);

@@ -4,7 +4,7 @@
 // What stays in the browser: how the browser FILLS the two exported compound paths under its default fill rule (tests/studio-encoding.test.js).
 import assert from 'node:assert';
 import { exportShaperSVG } from '#core/shaper-export.js';
-import { CUT_TYPES, effectiveCutRecord } from '../apps/shaper/src/shaper.js';
+import { CUT_TYPES, effectiveCutRecord, exportEncoding } from '../apps/shaper/src/shaper.js';
 import { findLoops } from '#core/loop-finder.js';
 import { deriveCutFootprint } from '#core/profile-model.js';
 
@@ -20,7 +20,7 @@ const mkState = (parts) => {
 {
   const state = mkState([sq(0, 0, 60, 40, 'o')]);
   const loop = findLoops(state)[0];
-  const exp = (rec) => exportShaperSVG({ state, entries: [{ target: { kind: 'loop', id: loop.id }, rec }], encoding: CUT_TYPES, docUnit: 'in' });
+  const exp = (rec) => exportShaperSVG({ state, entries: [{ target: { kind: 'loop', id: loop.id }, rec }], encoding: exportEncoding(), docUnit: 'in' }); // TASK 1153 (a): the app's export encoding (On line writes its offset though its card has no Offset row)
   const attrs = (svg) => (svg.match(/shaper:cutType="[^"]*"(?: shaper:\w+="[^"]*")*/) || [''])[0];
   // [rec, the attribute run Studio writes for it] — values taken from the four owner exports
   const cases = [

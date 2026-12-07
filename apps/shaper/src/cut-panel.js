@@ -4,14 +4,12 @@
 // Cut data + gating live in shaper.js; the live records live in prepare-view.js (CUT_PLAN).
 
 import { cutTypeById, cutTypeHasParam, cutTypeHasField, OFFSET_PRESETS, CLEARING_CHOICES, SCULPTED_ON, sculptedOnOf, tabIconSvg } from './shaper.js'; // TASK 745: the Clearing choices
-import { POCKET_CLEARING, allowanceDefault, finishInLoop } from '#core/pocket-clearing.js'; // TASK 745: the programmed pocket's defaults
+import { POCKET_CLEARING, allowanceDefault } from '#core/pocket-clearing.js'; // TASK 745: the programmed pocket's defaults
 import { CLEARING_REFUSED, pocketToolDia } from './cut-plan.js'; // TASK 852d: V-bit pocket tip width
-import { STEP_DEPTH, STEP_RESOLUTION, ROUGH_LAYOUT, ROUGH_ORDER, roughOrder, ROUGH_BOUNDARY, CONTOUR_WALLS, CONTOUR_WALL_SIDES, boundaryOf, boundaryCalcOffset, hasLevels, CONTOUR_LEFTOVER, contourLeftover, adaptiveHeights } from '#core/stepped-cut.js'; // TASK 810: Roughing's machining boundary; a Contour's walls
-import { SPLIT_FILES, splitModeOf, splitOf } from './split-files.js'; // TASK 888: Split into files
-import { smoothingOf } from '#core/level-smooth.js'; // TASK 809: a Roughing / Contour's Smoothing (its default by operation)
+import { STEP_DEPTH, STEP_RESOLUTION, ROUGH_BOUNDARY, CONTOUR_WALLS, CONTOUR_WALL_SIDES, boundaryOf, boundaryCalcOffset, hasLevels, CONTOUR_LEFTOVER, contourLeftover, adaptiveHeights } from '#core/stepped-cut.js'; // TASK 810: Roughing's machining boundary; a Contour's walls
 import { SUPPORTS, supportShapeOf, supportsOf, supportSizeDefault, supportSpacingDefault } from '#core/supports.js'; // TASK 1122: a Roughing's supports
 import { HOLD_PART, holdDefaults, tabsHaveThickness } from '#core/hold-part.js'; // TASK 742: the Hold part choice and its defaults; TASK 775: an On line cut's tabs have no thickness
-import SettingsManager, { docUnit, lengthText, angleText, isPrecisionKey } from '#core/settings-manager.js';
+import SettingsManager, { docUnit, lengthText, isPrecisionKey } from '#core/settings-manager.js';
 import { bindTabKeys } from './tab-keys.js'; // TASK 1118: the one tab-bar arrow-key handler
 import { attachStepper } from './number-stepper.js';
 import { parse as parseUnit, unitNumber } from '#core/units.js';
@@ -59,12 +57,9 @@ const STEPPERS = {
   // degrees (0 to 180: a pass has no direction). TASK 750: no step-downs here (the Origin's Pass Depth / AutoPass)
   stepover:      { step: { mm: 5, in: 5 }, min: POCKET_CLEARING.stepoverPct.min, max: POCKET_CLEARING.stepoverPct.max },
   finishAllowance: { step: { mm: 0.1, in: 0.005 }, min: 0 },
-  minTerraceWidth: { step: { mm: 0.5, in: 1 / 32 }, min: 0 }, // TASK 792: Roughing's Min terrace width (0 = rough every band)
-  smoothing:     { step: { mm: 0.01, in: 0.0005 }, min: 0 }, // TASK 809: Roughing / Contour's Smoothing tolerance (0 = off)
   boundaryOffset: { step: { mm: 0.25, in: 1 / 64 } }, // TASK 810: Roughing's boundary offset (signed: no min, as the cut offset)
   topDepth:      { step: { mm: 0.5, in: 1 / 32 }, min: 0 }, // TASK 810: the Heights (depths below the surface; 0 = the surface)
   floorAllowance: { step: { mm: 0.1, in: 0.005 }, min: 0 },
-  rasterAngle:   { step: { mm: 15, in: 15 }, min: POCKET_CLEARING.rasterAngle.min, max: POCKET_CLEARING.rasterAngle.max },
   // TASK 1122: a Roughing's supports: the sizes and the spacing are sizes (positive); the grid position is signed (no min, as the offset)
   columnDia:       { step: { mm: 1, in: 1 / 16 }, positive: true },
   ribWidth:        { step: { mm: 1, in: 1 / 16 }, positive: true },
@@ -73,8 +68,6 @@ const STEPPERS = {
   supportX:        { step: { mm: 1, in: 1 / 16 } },
   supportY:        { step: { mm: 1, in: 1 / 16 } },
 };
-// TASK 745: the Raster angle presets (degrees); TASK 853: Auto first
-const ANGLE_PRESETS = [{ label: 'Auto', value: 'auto' }, { label: '0\u00b0', value: 0 }, { label: '45\u00b0', value: 45 }, { label: '90\u00b0', value: 90 }];
 const CLEARING_CHOICE = (id) => CLEARING_CHOICES.find((c) => c.id === id) || CLEARING_CHOICES[0];
 // TASK 742: the Hold part choice (#core HOLD_PART.modes: Off | Tabs | Onion skin) and the count's Auto, as preset buttons (the ONE preset widget)
 const HOLD_PRESETS = HOLD_PART.modes.map((m) => ({ hint: choiceId('holdPart', m.id), label: hintLabel(choiceId('holdPart', m.id)), value: m.id }));
@@ -85,17 +78,10 @@ const SUPPORT_DIR_PRESETS = SUPPORTS.dirs.map((d) => ({ hint: choiceId('supportD
 const SUPPORT_FILE_PRESETS = [{ hint: choiceId('supportFile', 'off'), label: hintLabel(choiceId('supportFile', 'off')), value: false }, { hint: choiceId('supportFile', 'on'), label: hintLabel(choiceId('supportFile', 'on')), value: true }];
 // the "Cut off" row's two shortcuts: every support by hand / with the Shaper (the record's supportBy; each support's own choice is cleared)
 const SUPPORT_BY_PRESETS = [{ hint: 'supportAllHand', label: hintLabel('supportAllHand'), value: 'hand' }, { hint: 'supportAllShaper', label: hintLabel('supportAllShaper'), value: 'shaper' }];
-// TASK 792 (owner turn 2604): Roughing's Layout row (#core ROUGH_LAYOUT), as preset buttons (the ONE preset widget)
-const LAYOUT_PRESETS = ROUGH_LAYOUT.layouts.map((l) => ({ hint: choiceId('roughLayout', l.id), label: hintLabel(choiceId('roughLayout', l.id)), value: l.id }));
-// TASK 1077: Roughing's Order row beside it (#core ROUGH_ORDER: Shallow first | Deepest first), the same preset buttons
-const ORDER_PRESETS = ROUGH_ORDER.choices.map((c) => ({ hint: choiceId('roughOrder', c.id), label: hintLabel(choiceId('roughOrder', c.id)), value: c.id }));
-// TASK 810: Roughing's Boundary (#core ROUGH_BOUNDARY.kinds; the Stock greyed, with its reason as its tooltip, while the design has none) and Tool rule (ROUGH_BOUNDARY.tools)
+// TASK 810: Roughing's Boundary (#core ROUGH_BOUNDARY.kinds; the Stock greyed, with its reason as its tooltip, while the design has none). TASK 1153: no Layout, Order or Tool rule rows
 const boundaryPresets = (hasStock) => ROUGH_BOUNDARY.kinds.map((k) => (k.id === 'stock' && !hasStock
   ? { hint: 'boundaryNoStock', label: hintLabel('boundaryNoStock'), value: k.id, disabled: true }
   : { hint: choiceId('boundary', k.id), label: hintLabel(choiceId('boundary', k.id)), value: k.id }));
-const BOUNDARY_TOOL_PRESETS = ROUGH_BOUNDARY.tools.map((t) => ({ hint: choiceId('boundaryTool', t.id), label: hintLabel(choiceId('boundaryTool', t.id)), value: t.id }));
-// TASK 888: a Roughing's / Contour's Split into files (split-files.js SPLIT_FILES: Off | By depth | By levels), as preset buttons (the ONE preset widget)
-const SPLIT_PRESETS = SPLIT_FILES.modes.map((m) => ({ hint: choiceId('splitFiles', m.id), label: hintLabel(choiceId('splitFiles', m.id)), value: m.id }));
 const WALLS_PRESETS = CONTOUR_WALLS.choices.map((w) => ({ hint: choiceId('walls', w.id), label: hintLabel(choiceId('walls', w.id)), value: w.id })); // TASK 810: a Contour's which walls
 // TASK S2 (owner turn 2713): a Contour's own WALL SIDE (#core levelsCutAs `wallSide`), where its shape's model does not say it (a drawn shape)
 const WALL_SIDE_PRESETS = CONTOUR_WALL_SIDES.map((w) => ({ hint: choiceId('wallSide', w.id), label: hintLabel(choiceId('wallSide', w.id)), value: w.id }));
@@ -112,10 +98,10 @@ const SCULPTED_PRESETS = SCULPTED_ON.choices.map((c) => ({ hint: choiceId('sculp
 // drawings); the bar is ICONS ONLY, every tab the same width; a tab's name is its aria-label, and its tooltip (its hint, param-hints.js) starts with the name.
 export const CARD_TABS = [
   { id: 'tool', hint: 'tabTool', icon: 'tool', rows: ['bit'] }, // TASK 842: the bit, picked from the tool table; TASK 1111: its only row (no Custom diameter / shape rows)
-  { id: 'geometry', hint: 'tabGeometry', icon: 'geometry', rows: ['boundary', 'boundaryShape', 'boundaryTool', 'boundaryOffset', 'cutOffset', 'minTerraceWidth', 'walls', 'wallSide', 'holdPart', 'tabCount', 'tabWidth', 'holdThickness'] }, // TASK S2: a Contour's Wall side; TASK 1107: Hold part (Off / Tabs / Onion skin) and its rows; TASK 1122: a Roughing's Supports and their rows, beside Hold part
+  { id: 'geometry', hint: 'tabGeometry', icon: 'geometry', rows: ['boundary', 'boundaryShape', 'boundaryOffset', 'cutOffset', 'walls', 'wallSide', 'holdPart', 'tabCount', 'tabWidth', 'holdThickness'] }, // TASK S2: a Contour's Wall side; TASK 1107: Hold part (Off / Tabs / Onion skin) and its rows; TASK 1122: a Roughing's Supports and their rows, beside Hold part
   { id: 'supports', hint: 'tabSupports', icon: 'supports', rows: ['supports', 'columnDia', 'ribWidth', 'supportDir', 'supportSpacingX', 'supportSpacingY', 'supportX', 'supportY', 'supportBy', 'supportsReset'] }, // TASK 1131 (owner 2026-12-06: "I think support should be its own tab"): a Roughing's Supports rows (TASK 1122), out of Geometry; their own file stays on Passes
   { id: 'heights', hint: 'tabHeights', icon: 'heights', rows: ['cutDepth', 'sculptedOn', 'topDepth', 'floorAllowance'] }, // TASK S2 (owner turn 2740): 810's Bottom row is gone: the Depth is the one depth; TASK 1107: the Stock's Sculpted parts sit on
-  { id: 'passes', hint: 'tabPasses', icon: 'passes', rows: ['clearing', 'stepover', 'roughLayout', 'roughOrder', 'adaptiveHeights', 'stepDepth', 'leftover', 'adaptiveSteps', 'stepDeviation', 'finishAllowance', 'loop', 'rasterAngle', 'smoothing', 'splitFiles', 'splitEvery', 'supportFile'] }, // TASK 888: Split into files; TASK 1122: the Shaper-cut supports' own file, under it // TASK S2: the Contour row is gone (Contour is an operation type); TASK 1107: the Pocket's Clearing, Stepover, Loop, Raster angle
+  { id: 'passes', hint: 'tabPasses', icon: 'passes', rows: ['clearing', 'stepover', 'stepDepth', 'leftover', 'adaptiveSteps', 'stepDeviation', 'finishAllowance', 'loop', 'supportFile'] }, // TASK 888: Split into files; TASK 1122: the Shaper-cut supports' own file, under it // TASK S2: the Contour row is gone (Contour is an operation type); TASK 1107: the Pocket's Clearing, Stepover, Loop, Raster angle
 ];
 const TAB_OF_ROW = new Map(CARD_TABS.flatMap((t) => t.rows.map((r) => [r, t.id])));
 const levelsType = (cutType) => Boolean(cutType && cutTypeById(cutType) && cutTypeById(cutType).levelsOp); // Roughing, Contour (their Depth From model, their Heights rows)
@@ -202,14 +188,6 @@ export function createCutPanel(hostEl, opts = {}) {
           <span class="cut-unit">mm</span>
         </div>
       </div>
-      <div class="cut-row" data-row="roughLayout">
-        <button type="button" class="cut-field-label" data-hint="roughLayout"></button>
-        <div class="cut-presets cut-layout-modes"></div>
-      </div>
-      <div class="cut-row" data-row="roughOrder">
-        <button type="button" class="cut-field-label" data-hint="roughOrder"></button>
-        <div class="cut-presets cut-order-modes"></div>
-      </div>
       <div class="cut-row" data-row="boundary">
         <button type="button" class="cut-field-label" data-hint="boundary"></button>
         <div class="cut-presets cut-boundary-kinds"></div>
@@ -217,10 +195,6 @@ export function createCutPanel(hostEl, opts = {}) {
       <div class="cut-row" data-row="boundaryShape">
         <button type="button" class="cut-field-label" data-hint="boundaryShape"></button>
         <div class="cut-calc-bar"><span class="cut-calc-tag cut-boundary-state"></span><button type="button" class="cut-calc-reset cut-boundary-pick" data-hint="boundaryPick" aria-pressed="false"></button></div>
-      </div>
-      <div class="cut-row" data-row="boundaryTool">
-        <button type="button" class="cut-field-label" data-hint="boundaryTool"></button>
-        <div class="cut-presets cut-boundary-tools"></div>
       </div>
       <div class="cut-row" data-row="boundaryOffset">
         <button type="button" class="cut-field-label" data-hint="boundaryOffset"></button>
@@ -238,36 +212,11 @@ export function createCutPanel(hostEl, opts = {}) {
         <button type="button" class="cut-field-label" data-hint="wallSide"></button>
         <div class="cut-presets cut-wall-side"></div>
       </div>
-      <div class="cut-row" data-row="minTerraceWidth">
-        <button type="button" class="cut-field-label" data-hint="minTerraceWidth"></button>
-        <div class="cut-inline cut-box">
-          <input type="text" class="cut-num cut-min-terrace" inputmode="decimal">
-          <span class="cut-unit">mm</span>
-        </div>
-      </div>
-      <div class="cut-row" data-row="smoothing">
-        <button type="button" class="cut-field-label" data-hint="smoothing"></button>
-        <div class="cut-inline cut-box">
-          <input type="text" class="cut-num cut-smoothing" inputmode="decimal">
-          <span class="cut-unit">mm</span>
-        </div>
-      </div>
       <div class="cut-row" data-row="loop">
         <label class="cut-check"><input type="checkbox" class="cut-loop"><span data-hint="loop"></span></label>
       </div>
-      <div class="cut-row" data-row="rasterAngle">
-        <button type="button" class="cut-field-label" data-hint="rasterAngle"></button>
-        <div class="cut-inline cut-box">
-          <input type="text" class="cut-num cut-raster-angle" inputmode="decimal" aria-label="Raster angle">
-          <span class="cut-unit-fixed">\u00b0</span>
-        </div>
-        <div class="cut-presets cut-angle-presets"></div>
-      </div>
       <div class="cut-row" data-row="adaptiveSteps">
         <label class="cut-check"><input type="checkbox" class="cut-adaptive"><span data-hint="adaptiveSteps"></span></label>
-      </div>
-      <div class="cut-row" data-row="adaptiveHeights"><!-- TASK 1124: a relief Contour's Adaptive heights (the 717 Adaptive stepping row's pattern: above the Step depth it greys) -->
-        <label class="cut-check"><input type="checkbox" class="cut-adaptive-heights"><span data-hint="adaptiveHeights"></span></label>
       </div>
       <div class="cut-row" data-row="stepDepth">
         <button type="button" class="cut-field-label" data-hint="stepDepth"></button>
@@ -292,17 +241,6 @@ export function createCutPanel(hostEl, opts = {}) {
           <span class="cut-unit">mm</span>
         </div>
         <div class="cut-presets"></div>
-      </div>
-      <div class="cut-row" data-row="splitFiles"><!-- TASK 888: last on the Passes tab -->
-        <button type="button" class="cut-field-label" data-hint="splitFiles"></button>
-        <div class="cut-presets cut-split-modes"></div>
-      </div>
-      <div class="cut-row" data-row="splitEvery">
-        <button type="button" class="cut-field-label" data-hint="splitDepth"></button>
-        <div class="cut-inline cut-box">
-          <input type="text" class="cut-num cut-split-every" inputmode="decimal">
-          <span class="cut-unit-fixed cut-split-unit"></span>
-        </div>
       </div>
       <div class="cut-row" data-row="holdPart">
         <button type="button" class="cut-field-label" data-hint="holdPart"></button>
@@ -404,25 +342,15 @@ export function createCutPanel(hostEl, opts = {}) {
   const offsetPop = $('.cut-offset-pop');
   const depthInput = $('.cut-depth'), stepInput = $('.cut-step-depth'), offsetInput = $('.cut-offset'), flipBtn = $('.cut-flip'), stepPresetsWrap = $('.cut-row[data-row="stepDepth"] .cut-presets');
   const adaptiveInput = $('.cut-adaptive'), deviationInput = $('.cut-step-deviation'), deviationPresetsWrap = $('.cut-row[data-row="stepDeviation"] .cut-presets'); // TASK 717
-  const heightsInput = $('.cut-adaptive-heights'), leftoverInput = $('.cut-leftover'), leftoverPresetsWrap = $('.cut-row[data-row="leftover"] .cut-presets'); // TASK 1124
+  const leftoverInput = $('.cut-leftover'), leftoverPresetsWrap = $('.cut-row[data-row="leftover"] .cut-presets'); // TASK 1124
   const holdModesWrap = $('.cut-hold-modes'), countInput = $('.cut-tab-count'), countPresetsWrap = $('.cut-row[data-row="tabCount"] .cut-presets') /* the Auto button, inside the count box (a row of its own would push the card past a phone's screen) */, tabWidthInput = $('.cut-tab-width'), holdThicknessInput = $('.cut-hold-thickness'); // TASK 742
   const unitEls = card.querySelectorAll('.cut-unit'); // the unit suffix labels — re-labeled to the doc unit (TASK 745: % and \u00b0 are .cut-unit-fixed)
   const clearTrigger = $('.cut-clear-trigger'), clearPop = $('.cut-clear-pop'), clearIc = $('.cut-clear-ic'), clearCur = $('.cut-clear-cur'); // TASK 745
   const bitTrigger = $('.cut-bit-trigger'), bitPop = $('.cut-bit-pop'), bitIc = $('.cut-bit-ic'), bitCur = $('.cut-bit-cur'), bitNoteEl = $('.cut-bit-note'), bitChangedEl = $('.cut-bit-changed'), bitLineEl = $('.cut-bit-line'); // TASK 842 / 852d; TASK 1085; TASK 1111: the line under the Tool menu
-  const stepoverInput = $('.cut-stepover'), stepoverLen = $('.cut-stepover-len'), allowanceInput = $('.cut-finish-allowance'), loopInput = $('.cut-loop'), angleInput = $('.cut-raster-angle'), angleUnit = $('.cut-row[data-row="rasterAngle"] .cut-unit-fixed'), anglePresetsWrap = $('.cut-angle-presets');
-  const layoutModesWrap = $('.cut-layout-modes'), orderModesWrap = $('.cut-order-modes'), minTerraceInput = $('.cut-min-terrace'); // TASK 792
-  minTerraceInput.addEventListener('change', () => { const n = parseUnit(minTerraceInput.value, docUnit()); if (n != null && Number.isFinite(n) && n >= 0) onSetField('minTerraceWidth', n); else renderFields(); });
-  const smoothingInput = $('.cut-smoothing'); // TASK 809
-  smoothingInput.addEventListener('change', () => { const n = parseUnit(smoothingInput.value, docUnit()); if (n != null && Number.isFinite(n) && n >= 0) onSetField('smoothing', n); else renderFields(); });
-  // TASK 888: Split into files: the mode (preset buttons) and its number (By depth: a depth in the document unit, base mm stored; By levels: a count of levels)
-  const splitModesWrap = $('.cut-split-modes'), splitInput = $('.cut-split-every'), splitUnit = $('.cut-split-unit');
-  splitModesWrap.setAttribute('role', 'group');
+  const stepoverInput = $('.cut-stepover'), stepoverLen = $('.cut-stepover-len'), allowanceInput = $('.cut-finish-allowance'), loopInput = $('.cut-loop');
+  // TASK 1153 (owner's settings audit): no Layout, Order, Min terrace width, Smoothing, boundary Tool, Raster angle, Adaptive heights or Split into files rows any more (their
+  // values fixed where an operation starts: cut-plan.js / prepare-view.js; a stored value is kept and honoured)
   $('.cut-sculpted-on').setAttribute('role', 'group'); // TASK 898
-  splitInput.addEventListener('change', () => {
-    const mode = splitModeOf(current.record);
-    if (mode === 'depth') { const n = parseUnit(splitInput.value, docUnit()); if (n != null && Number.isFinite(n) && n > 0) onSetField('splitDepth', n); else renderFields(); }
-    else if (mode === 'levels') { const n = Number(splitInput.value.trim()); if (Number.isInteger(n) && n >= 1) onSetField('splitLevels', n); else renderFields(); }
-  });
   // TASK 1122: a Roughing's Supports rows: the shape / direction / own-file choices and the "Cut off" shortcuts (preset buttons), the sizes and spacing (> 0) and the grid
   // position (signed) in the document unit (base mm stored), Reset supports (every support back on the grid: the stage's own action)
   const supportShapesWrap = $('.cut-support-shapes'), supportDirsWrap = $('.cut-support-dirs'), supportByWrap = $('.cut-support-by'), supportFileWrap = $('.cut-support-file');
@@ -448,8 +376,8 @@ export function createCutPanel(hostEl, opts = {}) {
   const previewBtn = $('.cut-preview');
   previewBtn.addEventListener('click', () => onPreview());
   // TASK 810: Roughing's machining boundary rows: the Boundary and Tool choices, the picked shape (Pick), the Offset (empty / Reset = calculated)
-  const boundaryKindsWrap = $('.cut-boundary-kinds'), boundaryToolsWrap = $('.cut-boundary-tools'), boundaryOffsetInput = $('.cut-boundary-offset'), boundaryState = $('.cut-boundary-state'), boundaryPickBtn = $('.cut-boundary-pick');
-  boundaryKindsWrap.setAttribute('role', 'group'); boundaryToolsWrap.setAttribute('role', 'group');
+  const boundaryKindsWrap = $('.cut-boundary-kinds'), boundaryOffsetInput = $('.cut-boundary-offset'), boundaryState = $('.cut-boundary-state'), boundaryPickBtn = $('.cut-boundary-pick');
+  boundaryKindsWrap.setAttribute('role', 'group');
   boundaryPickBtn.addEventListener('click', () => onPickBoundary());
   boundaryOffsetInput.addEventListener('change', () => {
     const raw = boundaryOffsetInput.value.trim();
@@ -505,7 +433,7 @@ export function createCutPanel(hostEl, opts = {}) {
     opt.dataset.hint = choiceId(param, id);
   };
 
-  let current = { kind: null, cutType: null, cutDepth: 'unset', cutOffset: 0, toolDia: null, cutterShape: 'endmill', cutterAngle: 90, stepDepth: null, adaptiveSteps: false, stepDeviation: null, holdPart: 'off', tabCount: 'auto', tabWidth: null, holdThickness: null, hold: null, clearing: 'freehand', stepover: null, finishAllowance: null, loop: false, rasterAngle: null, rasterResolved: null, clearingInfo: null, boundaryCtx: { hasStock: false, picking: false }, record: null, mode: null };
+  let current = { kind: null, cutType: null, cutDepth: 'unset', cutOffset: 0, toolDia: null, cutterShape: 'endmill', cutterAngle: 90, stepDepth: null, adaptiveSteps: false, stepDeviation: null, holdPart: 'off', tabCount: 'auto', tabWidth: null, holdThickness: null, hold: null, clearing: 'freehand', stepover: null, finishAllowance: null, loop: false, clearingInfo: null, boundaryCtx: { hasStock: false, picking: false }, record: null, mode: null };
 
   // TASK 455: popovers open to the LEFT of the card, aligned with the row that opened them (the card is their positioned parent)
   const pops = [offsetPop, clearPop, bitPop];
@@ -573,12 +501,10 @@ export function createCutPanel(hostEl, opts = {}) {
     : field === 'tabWidth' ? (Number(current.tabWidth) > 0 ? Number(current.tabWidth) : holdDefaults(docUnit()).tabWidth)
     : field === 'holdThickness' ? (Number(current.holdThickness) > 0 ? Number(current.holdThickness) : holdDefaults(docUnit()).thickness)
     : field === 'finishAllowance' ? (current.finishAllowance != null && Number(current.finishAllowance) >= 0 ? Number(current.finishAllowance) : cutTypeHasField(current.cutType, 'clearing') ? allowanceDefault(docUnit()) : 0) // TASK 745; TASK 792: a Roughing without one has 0
-    : field === 'minTerraceWidth' ? (Number(current.record && current.record.minTerraceWidth) > 0 ? Number(current.record.minTerraceWidth) : 0) // TASK 792
     : field === 'boundaryOffset' ? boundaryOffsetBase() // TASK 810: unset = the calculated offset
     : field === 'topDepth' ? (Number(current.record && current.record.topDepth) > 0 ? Number(current.record.topDepth) : 0) // TASK 810: unset = the surface
     : field === 'floorAllowance' ? (Number(current.record && current.record.floorAllowance) > 0 ? Number(current.record.floorAllowance) : 0)
     : SUPPORT_FIELD_BASE[field] ? SUPPORT_FIELD_BASE[field]() // TASK 1122: a support number (its spec's value: unset = the declared default)
-    : field === 'smoothing' ? smoothingOf((cutTypeById(current.cutType) || {}).levelsOp, current.record ? current.record.smoothing : undefined) // TASK 809: unset = the operation's default
     : field === 'leftover' ? contourLeftover(current.record) // TASK 1124: unset = the default
     : (Number(current.stepDeviation) > 0 ? Number(current.stepDeviation) : STEP_RESOLUTION.defaultMm);
   // TASK 1122: what each support row shows: the spec's value (#core/supports.js supportsOf: unset = the declared default), Off: the document unit's defaults
@@ -597,7 +523,6 @@ export function createCutPanel(hostEl, opts = {}) {
   // TASK 717: ADAPTIVE stepping (per record) and its RESOLUTION (the maximum deviation: doc unit in, base mm stored)
   adaptiveInput.addEventListener('change', () => onSetField('adaptiveSteps', adaptiveInput.checked));
   deviationInput.addEventListener('change', () => { const n = parseUnit(deviationInput.value, docUnit()); if (n != null && Number.isFinite(n) && n > 0) onSetField('stepDeviation', n); else renderFields(); });
-  heightsInput.addEventListener('change', () => onSetField('adaptiveHeights', heightsInput.checked)); // TASK 1124
   // TASK 1124: a relief Contour's LEFTOVER (doc unit in, base mm stored; never finer than the relief's levels: CONTOUR_LEFTOVER.minMm)
   leftoverInput.addEventListener('change', () => { const n = parseUnit(leftoverInput.value, docUnit()); if (n != null && Number.isFinite(n) && n >= CONTOUR_LEFTOVER.minMm - 1e-9) onSetField('leftover', n); else renderFields(); });
   // offset presets popover (3x2): opens on focus (the value is selected so typing replaces it), closes on blur / pick
@@ -684,22 +609,13 @@ export function createCutPanel(hostEl, opts = {}) {
     }
   };
   clearTrigger.addEventListener('click', (e) => { e.stopPropagation(); if (clearPop.hidden) { buildClearPop(); openPop(clearPop, clearTrigger); } else closePops(null); });
-  // the rows of a computed pattern: the stepover (%; its length in the doc unit beside it), the finish allowance (>= 0), the Loop toggle (TASK 750), the raster angle
+  // the rows of a computed pattern: the stepover (%; its length in the doc unit beside it), the Loop toggle (TASK 750); a Roughing's finish allowance (>= 0)
   stepoverInput.addEventListener('change', () => { const n = Number(stepoverInput.value.trim().replace('%', '')); if (Number.isFinite(n) && n >= POCKET_CLEARING.stepoverPct.min && n <= POCKET_CLEARING.stepoverPct.max) onSetField('stepover', n); else renderFields(); });
   allowanceInput.addEventListener('change', () => { const n = parseUnit(allowanceInput.value, docUnit()); if (n != null && Number.isFinite(n) && n >= 0) onSetField('finishAllowance', n); else renderFields(); });
   loopInput.addEventListener('change', () => onSetField('loop', loopInput.checked)); // TASK 750: the card's toggle widget (as Adaptive stepping)
-  angleInput.addEventListener('change', () => {
-    const raw = angleInput.value.trim().toLowerCase().replace('\u00b0', '');
-    if (raw === '' || raw === 'auto') { onSetField('rasterAngle', 'auto'); return; }
-    const n = Number(raw);
-    if (Number.isFinite(n)) onSetField('rasterAngle', ((n % 180) + 180) % 180); else renderFields();
-  });
-  const unitless = (field, input, label) => attachStepper(input, STEPPERS[field], { unit: () => 'mm', toDoc: (n) => n, read: () => (field === 'rasterAngle' && current.rasterAngle === 'auto' ? (current.rasterResolved ?? null) : Number.isFinite(Number(current[field])) && current[field] !== null ? Number(current[field]) : field === 'stepover' ? POCKET_CLEARING.stepoverPct.default : POCKET_CLEARING.rasterAngle.fallback), commit: (n) => onSetField(field, n) }, { label, box: input.closest('.cut-box') });
-  unitless('stepover', stepoverInput, 'stepover');
-  unitless('rasterAngle', angleInput, 'raster angle');
+  // the stepover is a percentage (its unit family ignored); TASK 1153: the Raster angle row that shared this stepper is gone (a new Raster pocket is Auto)
+  attachStepper(stepoverInput, STEPPERS.stepover, { unit: () => 'mm', toDoc: (n) => n, read: () => (Number.isFinite(Number(current.stepover)) && current.stepover !== null ? Number(current.stepover) : POCKET_CLEARING.stepoverPct.default), commit: (n) => onSetField('stepover', n) }, { label: 'stepover', box: stepoverInput.closest('.cut-box') });
   stepperFor('finishAllowance', allowanceInput, 'finish allowance', { box: allowanceInput.closest('.cut-box') });
-  stepperFor('minTerraceWidth', minTerraceInput, 'min terrace width', { box: minTerraceInput.closest('.cut-box') }); // TASK 792
-  stepperFor('smoothing', smoothingInput, 'smoothing', { box: smoothingInput.closest('.cut-box') }); // TASK 809
   stepperFor('boundaryOffset', boundaryOffsetInput, 'boundary offset', { box: boundaryOffsetInput.closest('.cut-box') }); // TASK 810: from the calculated value while it is unset
   stepperFor('topDepth', topInput, 'top', { box: topInput.closest('.cut-box') }); // TASK 810: from the surface (0) while unset
   stepperFor('floorAllowance', floorInput, 'floor allowance', { box: floorInput.closest('.cut-box') });
@@ -772,18 +688,18 @@ export function createCutPanel(hostEl, opts = {}) {
     const curDecl = current.cutType ? cutTypeById(current.cutType) : null;
     const declares = (p) => Boolean(curDecl && (curDecl.params || []).includes(p));
     const partLevels = Boolean(current.record && Array.isArray(current.record.levels) && current.record.levels.length); // TASK 792: a part with levels: Roughing steps every Step depth (adaptive stepping reads a slope's rings)
-    const adaptive = declares('adaptiveSteps') && !partLevels && current.adaptiveSteps === true; // TASK 717: the Resolution row replaces the Step depth row
-    place('adaptiveSteps', declares('adaptiveSteps') && !partLevels);
+    // TASK 1153 (d): Adaptive stepping and its Resolution only where they act: a sloped region (a Fusion slope's rings; not a drawn shape, not a part with levels)
+    const sloped = Boolean(current.record && current.record.slope) && !partLevels;
+    const adaptive = declares('adaptiveSteps') && sloped && current.adaptiveSteps === true; // TASK 717: the Resolution row replaces the Step depth row
+    place('adaptiveSteps', declares('adaptiveSteps') && sloped);
     // TASK 813: Step depth and Resolution both stay in place: the one Adaptive stepping does not use is greyed
-    // TASK 1124: a relief Contour: Adaptive heights (717's row pattern, TASK 813: the row it does not use stays in place, greyed): on, its Leftover sets its heights
-    // and fill rings and the Step depth is greyed; off, the Step depth as before and the Leftover greyed. Any other Contour: neither row
-    const reliefContour = declares('adaptiveHeights') && Boolean(current.levels), heightsOn = reliefContour && adaptiveHeights(current.record);
-    place('adaptiveHeights', reliefContour);
-    heightsInput.checked = heightsOn;
-    place('stepDepth', declares('stepDepth') ? (heightsOn ? 'Adaptive heights sets the heights: set its Leftover instead.' : !adaptive || 'Adaptive stepping sets the steps: set its Resolution instead.') : false);
-    place('leftover', reliefContour ? heightsOn || 'Turn Adaptive heights on to set its Leftover.' : false);
+    // TASK 1124 / 1153 (g): a relief Contour is always Adaptive heights (no checkbox): its Leftover row ("Ridge between passes") sets its heights and fill rings, no Step depth
+    // row; a relief Contour saved with Adaptive heights off (before 1124) keeps cutting by its Step depth: that row, no Leftover row
+    const isContour = current.cutType === 'contour', heightsOn = isContour && Boolean(current.levels) && adaptiveHeights(current.record);
+    place('stepDepth', declares('stepDepth') && !heightsOn ? !adaptive || 'Adaptive stepping sets the steps: set its Resolution instead.' : false);
+    place('leftover', heightsOn);
     leftoverInput.value = lengthText(contourLeftover(current.record), { show: 'field', fractions: false }); // a tolerance: always decimals, as the Resolution
-    place('stepDeviation', declares('stepDeviation') ? adaptive || 'Turn Adaptive stepping on to set its Resolution.' : false);
+    place('stepDeviation', declares('stepDeviation') && sloped ? adaptive || 'Turn Adaptive stepping on to set its Resolution.' : false);
     adaptiveInput.checked = adaptive;
     stepInput.value = fieldText(Number(current.stepDepth) > 0 ? Number(current.stepDepth) : STEP_DEPTH.defaultMm);
     const deviation = Number(current.stepDeviation) > 0 ? Number(current.stepDeviation) : STEP_RESOLUTION.defaultMm;
@@ -827,31 +743,21 @@ export function createCutPanel(hostEl, opts = {}) {
     renderPresets(supportFileWrap, supportRows ? SUPPORT_FILE_PRESETS : [], 'supportFile', sp.file);
     for (const [field, input] of Object.entries(supportInputs)) input.value = fieldText(fieldBase(field));
     $('.cut-supports-edited').textContent = current.supportEdited > 0 ? String(current.supportEdited) : 'none';
-    // TASK 745: the Clearing choice of a type that declares it (the plain Pocket), then the rows of a computed pattern (Raster: + its angle)
+    // TASK 745: the Clearing choice of a type that declares it (the plain Pocket), then the rows of a computed pattern (TASK 1153 (e): no Raster angle row: Auto)
     const clearing = declares('clearing') ? (CLEARING_CHOICES.some((c) => c.id === current.clearing) ? current.clearing : 'freehand') : null;
     const computed = Boolean(clearing) && clearing !== 'freehand';
     // TASK 813: Freehand has no passes: the rows of a computed pattern stay in place, greyed, while Freehand is chosen
     const patternOnly = computed || 'Freehand has no passes: choose Spiral or Raster in Clearing to set this.';
     place('clearing', Boolean(clearing));
     for (const row of ['stepover', 'loop']) place(row, clearing ? patternOnly : false);
-    const roughing = declares('finishAllowance') && !declares('clearing'); // TASK 792: Roughing's allowance row (a Pocket shows it with a computed clearing)
-    place('finishAllowance', roughing ? true : clearing ? patternOnly : false);
-    const isContour = current.cutType === 'contour'; // TASK S2: a Contour operation (its card's fine step, its walls)
+    place('finishAllowance', declares('finishAllowance') && !declares('clearing')); // TASK 792: Roughing's allowance row; TASK 1153 (e): a Pocket's is fixed at its default (no row)
     hints.stepDepth.refresh({ contour: isContour });
-    // TASK 792 (owner turn 2604): Roughing's Layout (Terraces | Nested), for a part with levels (a sloped region's Roughing is the stepped cut)
-    const layoutRow = declares('roughLayout') && Boolean(current.record && Array.isArray(current.record.levels) && current.record.levels.length);
-    place('roughLayout', layoutRow);
-    renderPresets(layoutModesWrap, layoutRow ? LAYOUT_PRESETS : [], 'roughLayout', current.record && current.record.roughLayout === 'nested' ? 'nested' : 'terraces');
-    place('roughOrder', layoutRow); // TASK 1077: the Order row, where the Layout row is (a Roughing of a part with levels)
-    renderPresets(orderModesWrap, layoutRow ? ORDER_PRESETS : [], 'roughOrder', roughOrder(current.record));
-    place('minTerraceWidth', layoutRow ? !(current.record && current.record.roughLayout === 'nested') || 'Only the Terraces layout has bands to leave: choose Terraces in Layout to set this.' : false); // the Terraces layout's row
-    minTerraceInput.value = fieldText(fieldBase('minTerraceWidth'));
-    // TASK 810: Roughing's machining boundary (a part with levels, as the Layout): Boundary, the picked Shape (with Shape), Tool, Offset (calculated while unset)
-    const b = boundaryOf(current.record), boundaryRows = declares('boundary') && layoutRow;
-    for (const row of ['boundary', 'boundaryTool', 'boundaryOffset']) place(row, boundaryRows);
+    // TASK 810: Roughing's machining boundary (a part with levels): Boundary, the picked Shape (with Shape), Clear around part (TASK 1153 (b): the boundary offset, the bit always
+    // outside the boundary: its Tool row is gone; calculated while unset)
+    const b = boundaryOf(current.record), boundaryRows = declares('boundary') && partLevels;
+    for (const row of ['boundary', 'boundaryOffset']) place(row, boundaryRows);
     place('boundaryShape', boundaryRows ? b.kind === 'shape' || 'Choose Shape in Boundary to pick a shape.' : false);
     renderPresets(boundaryKindsWrap, boundaryRows ? boundaryPresets(current.boundaryCtx.hasStock) : [], 'boundary', b.kind);
-    renderPresets(boundaryToolsWrap, boundaryRows ? BOUNDARY_TOOL_PRESETS : [], 'boundaryTool', b.tool);
     boundaryState.textContent = current.boundaryCtx.picking ? 'click a closed shape' : b.shape ? 'picked' : 'none picked';
     hints.boundaryPick.setId(current.boundaryCtx.picking ? 'boundaryPickCancel' : 'boundaryPick');
     boundaryPickBtn.setAttribute('aria-pressed', String(Boolean(current.boundaryCtx.picking)));
@@ -873,18 +779,6 @@ export function createCutPanel(hostEl, opts = {}) {
     hints.cutOffset.refresh({ contour: isContour }); // TASK 1075: what the Offset does on a Contour's walls
     // TASK S2 (owner turn 2740): a Roughing's / Contour's Depth is its ONE depth, a live row: empty = From model (each shape to its own model depth), a value = the cut stops there
     if (heights) { depthInput.value = current.depthFromModel ? '' : fieldText(Number(current.cutDepth)); depthInput.placeholder = Number(current.partDepth) > 0 && current.depthFromModel ? `${hintLabel('depthFromModel')} (${fieldText(Number(current.partDepth))})` : hintLabel('depthFromModel'); } // TASK 1131: the words are the table's (the canvas's depth chip reads the same) else depthInput.placeholder = 'unset'; // From model: the model's depth beside it when it is known
-    place('smoothing', declares('smoothing') && Boolean(current.levels)); // TASK 809: an operation on a part with levels (an STL)
-    // TASK 888: Split into files, on every Roughing / Contour; its number row stays in place, greyed, while it is Off (its label: the mode's number)
-    const splitRow = declares('splitFiles'), splitMode = splitModeOf(current.record), split = splitOf(current.record, docUnit());
-    place('splitFiles', splitRow);
-    place('splitEvery', splitRow ? splitMode !== 'off' || 'Choose By depth or By levels in Split into files to set this.' : false);
-    renderPresets(splitModesWrap, splitRow ? SPLIT_PRESETS : [], 'splitFiles', splitMode);
-    hints.splitDepth.setId(splitMode === 'levels' ? 'splitLevels' : 'splitDepth');
-    splitInput.inputMode = splitMode === 'levels' ? 'numeric' : 'decimal';
-    splitInput.value = !split ? '' : split.mode === 'levels' ? String(split.every) : fieldText(split.every);
-    splitUnit.textContent = splitMode === 'levels' ? 'levels' : docUnit();
-    smoothingInput.value = lengthText(fieldBase('smoothing'), { show: 'field', fractions: false }); // 0.05 mm = 0.002 in: a tolerance, always decimals
-    place('rasterAngle', clearing ? clearing === 'raster' || 'Only Raster has an angle: choose Raster in Clearing to set this.' : false);
     const choice = CLEARING_CHOICE(clearing || 'freehand');
     clearIc.innerHTML = iconSvg(choice); clearCur.textContent = hintLabel(choiceId('clearing', choice.id));
     const pct = Number(current.stepover) > 0 ? Number(current.stepover) : POCKET_CLEARING.stepoverPct.default;
@@ -893,13 +787,6 @@ export function createCutPanel(hostEl, opts = {}) {
     stepoverLen.textContent = clearing ? `= ${lengthText((pct / 100) * planDia, { show: 'unit', fractions: false })}` : '';
     allowanceInput.value = fieldText(fieldBase('finishAllowance'));
     loopInput.checked = computed && current.loop === true;
-    hints.finishAllowance.refresh({ loop: finishInLoop(clearing, current.loop === true), roughing }); // TASK 766 / 770: who takes the finish allowance off depends on Loop (param-hints.js); TASK 792: on a Roughing, the Contour; TASK 835e: a Raster loop's wall is the Origin's inside cut
-    const angleAuto = current.rasterAngle === 'auto';
-    const angle = !angleAuto && Number.isFinite(Number(current.rasterAngle)) && current.rasterAngle !== null ? Number(current.rasterAngle) : POCKET_CLEARING.rasterAngle.fallback;
-    angleInput.value = angleAuto ? '' : String(Math.round(angle * 100) / 100);
-    angleInput.placeholder = angleAuto && Number.isFinite(current.rasterResolved) ? `Auto (${angleText(current.rasterResolved, { show: 'deg' })})` : angleAuto ? 'Auto' : '';
-    angleUnit.hidden = angleAuto;
-    renderPresets(anglePresetsWrap, clearing ? ANGLE_PRESETS : [], 'rasterAngle', angleAuto ? 'auto' : angle);
     const curType = current.cutType ? cutTypeById(current.cutType) : null;
     hints.cutDepth.setId((curType && curType.depthParam) || 'cutDepth'); // TASK 472 / 770: a Stock's depth row is its Thickness (its own table entry)
     const off = Number(current.cutOffset) || 0;
@@ -909,7 +796,7 @@ export function createCutPanel(hostEl, opts = {}) {
     // hidden rows keep no preset buttons
     renderPresets(stepPresetsWrap, declares('stepDepth') ? presetsFor(isContour ? CONTOUR_STEP_PRESETS : STEP_PRESETS) : [], 'stepDepth', Number(current.stepDepth) > 0 ? Number(current.stepDepth) : STEP_DEPTH.defaultMm);
     renderPresets(deviationPresetsWrap, declares('stepDeviation') ? RESOLUTION_PRESETS : [], 'stepDeviation', deviation);
-    renderPresets(leftoverPresetsWrap, reliefContour ? leftoverPresets() : [], 'leftover', contourLeftover(current.record)); // TASK 1124
+    renderPresets(leftoverPresetsWrap, heightsOn ? leftoverPresets() : [], 'leftover', contourLeftover(current.record)); // TASK 1124
     // TASK 842: the Tool row (a type with a bit): the picked table bit's name (its copy in the operation: still named when it has left the table). TASK 1111: the
     // card's ONLY bit setting (no Custom, typed diameter or shape: an operation's bit is a bit of My bits); under it ONE muted line, what the name does not say
     // (tool-table.js bitSummary unsaid: the copy's type, sizes and cutting length; none when the name says it all), ellipsised on a phone with its whole text in its
@@ -965,10 +852,10 @@ export function createCutPanel(hostEl, opts = {}) {
 
   // update(model | null): null → hide the card; else show + reflect the selected target's record (values in BASE mm).
   const update = (model) => {
-    if (!model) { card.hidden = true; shownOp = null; current = { mode: null, kind: null, cutType: null, cutDepth: 'unset', cutOffset: 0, toolDia: null, cutterShape: 'endmill', cutterAngle: 90, stepDepth: null, adaptiveSteps: false, stepDeviation: null, holdPart: 'off', tabCount: 'auto', tabWidth: null, holdThickness: null, hold: null, clearing: 'freehand', stepover: null, finishAllowance: null, loop: false, rasterAngle: null, rasterResolved: null, clearingInfo: null, boundaryCtx: { hasStock: false, picking: false }, record: null }; return; }
+    if (!model) { card.hidden = true; shownOp = null; current = { mode: null, kind: null, cutType: null, cutDepth: 'unset', cutOffset: 0, toolDia: null, cutterShape: 'endmill', cutterAngle: 90, stepDepth: null, adaptiveSteps: false, stepDeviation: null, holdPart: 'off', tabCount: 'auto', tabWidth: null, holdThickness: null, hold: null, clearing: 'freehand', stepover: null, finishAllowance: null, loop: false, clearingInfo: null, boundaryCtx: { hasStock: false, picking: false }, record: null }; return; }
     const rec = model.record || {};
     current = { kind: model.kind, cutType: rec.cutType || null, cutDepth: rec.cutDepth, cutOffset: rec.cutOffset, toolDia: rec.toolDia, cutterShape: rec.cutterShape || 'endmill', cutterAngle: rec.cutterAngle || 90, stepDepth: rec.stepDepth, adaptiveSteps: rec.adaptiveSteps === true, stepDeviation: rec.stepDeviation, holdPart: rec.holdPart || 'off', tabCount: rec.tabCount ?? 'auto', tabWidth: rec.tabWidth, holdThickness: rec.holdThickness, hold: model.hold || null,
-      clearing: rec.clearing || 'freehand', stepover: rec.stepover ?? null, finishAllowance: rec.finishAllowance ?? null, loop: rec.loop === true, rasterAngle: rec.rasterAngle ?? null, rasterResolved: model.rasterResolved ?? null, clearingInfo: model.clearing || null, clearingSum: model.clearingSum || null, // TASK 745 / 852d / 853
+      clearing: rec.clearing || 'freehand', stepover: rec.stepover ?? null, finishAllowance: rec.finishAllowance ?? null, loop: rec.loop === true, clearingInfo: model.clearing || null, clearingSum: model.clearingSum || null, // TASK 745 / 852d (TASK 1153: no Raster angle row)
       mode: model.mode || null, // TASK S2: 'op' (an open operation; TASK S3: the selection-only 'shape' card is gone)
       wallSideFree: model.wallSideFree === true, // TASK S2: a Contour's Wall side applies (a shape whose model does not say it)
       depthFromModel: model.depthFromModel !== false, // TASK S2: a Roughing's / Contour's Depth from the model, or typed (the cut stops there)

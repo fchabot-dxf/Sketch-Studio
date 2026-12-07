@@ -37,11 +37,12 @@ eq(CARD_TABS.map((t) => [t.id, TAB_ICON_NAMES.includes(t.icon) && tabIconSvg(t.i
 const tabOf = new Map();
 for (const t of CARD_TABS) for (const r of t.rows) { ok(!tabOf.has(r), `${r} is in one tab only (${tabOf.get(r)} and ${t.id})`); tabOf.set(r, t.id); }
 // 810's table as it was before task 1107 (Roughing / Contour): each of its rows keeps its tab
-const BEFORE_1107 = { tool: ['bit'], geometry: ['boundary', 'boundaryShape', 'boundaryTool', 'boundaryOffset', 'cutOffset', 'minTerraceWidth', 'walls', 'wallSide'], heights: ['cutDepth', 'topDepth', 'floorAllowance'],
-  passes: ['roughLayout', 'roughOrder', 'stepDepth', 'adaptiveSteps', 'stepDeviation', 'finishAllowance', 'smoothing', 'splitFiles', 'splitEvery'] };
+// (TASK 1153: the boundary Tool, Min terrace width, Layout, Order, Smoothing and Split into files rows left the cards: not in the table any more)
+const BEFORE_1107 = { tool: ['bit'], geometry: ['boundary', 'boundaryShape', 'boundaryOffset', 'cutOffset', 'walls', 'wallSide'], heights: ['cutDepth', 'topDepth', 'floorAllowance'],
+  passes: ['stepDepth', 'adaptiveSteps', 'stepDeviation', 'finishAllowance'] };
 for (const [tab, rows] of Object.entries(BEFORE_1107)) for (const r of rows) eq(tabOf.get(r), tab, `Roughing / Contour unchanged: ${r} stays on ${tab}`);
 // the advisor's placement of the rows 1107 adds
-const ADDED_1107 = { geometry: ['holdPart', 'tabCount', 'tabWidth', 'holdThickness'], heights: ['sculptedOn'], passes: ['clearing', 'stepover', 'loop', 'rasterAngle'] };
+const ADDED_1107 = { geometry: ['holdPart', 'tabCount', 'tabWidth', 'holdThickness'], heights: ['sculptedOn'], passes: ['clearing', 'stepover', 'loop'] }; // (TASK 1153: no Raster angle row)
 for (const [tab, rows] of Object.entries(ADDED_1107)) for (const r of rows) eq(tabOf.get(r), tab, `${r} is on ${tab}`);
 
 const app = await open({ host: 'shaper' });

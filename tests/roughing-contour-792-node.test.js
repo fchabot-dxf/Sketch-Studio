@@ -311,7 +311,7 @@ const TAN10 = Math.tan((10 * Math.PI) / 180);
     ok(E.filter((e) => e.type === 'inside').every((e) => e.dia === '3.175 mm'), 'with the Contour\'s bit');
     // the Contour operation's own card (TASK S2: its own Depth; its Wall side greyed: the slope says the side)
     h.openContour(pk2);
-    eq([cardTypeOf(app.document), h.rows()], ['Contour', ['cutDepth', 'topDepth', 'floorAllowance', 'walls', 'stepDepth', 'splitFiles', 'cutOffset', 'bit'] /* TASK 1111: no Custom diameter / shape rows */ /* TASK 842: the Bit row; TASK 888: Split into files; TASK 1075: the Offset */], 'Edit contour: the Contour card (TASK 810: its Heights, its Walls, then its step, bit, cutter shape)');
+    eq([cardTypeOf(app.document), h.rows()], ['Contour', ['cutDepth', 'topDepth', 'floorAllowance', 'walls', 'stepDepth', 'cutOffset', 'bit'] /* TASK 1153: no Split into files row */ /* TASK 1111: no Custom diameter / shape rows */ /* TASK 842: the Bit row; TASK 888: Split into files; TASK 1075: the Offset */], 'Edit contour: the Contour card (TASK 810: its Heights, its Walls, then its step, bit, cutter shape)');
     eq(h.menu(), ['contour', 'exterior', 'guide', 'interior', 'online', 'pocket', 'roughing', 'stock'], 'every type is still offered (TASK 1105: on the operations toolbar: a type is never changed, a new operation is made)');
     h.setField('.cut-step-depth', '1');
     eq([V2_PLAN.get(ck).stepDepth, planEntries().filter((e) => e.planKey === ck).length], [1, 1], 'its step is its own (1 mm)');
@@ -329,7 +329,7 @@ const TAN10 = Math.tan((10 * Math.PI) / 180);
     h.bit('em-1-4in'); // TASK 1105: a NEW Roughing (its Pocket deleted: no type change) starts with the default bit: the user sets the Pocket's 1/4 in one again (TASK 1111: picks it in My bits)
     h.setField('.cut-step-depth', '1'); // (TASK 1104: a Roughing picking a bit takes its step depth, the diameter: the 1 mm step of before typed again)
     eq([V2_PLAN.get(pk2).cutType, V2_PLAN.get(pk2).finishAllowance], ['roughing', 0], 'Roughing on a part that has a Contour: allowance 0, its own default (the Contour sets nothing)');
-    eq(h.rows(), ['cutDepth', 'topDepth', 'floorAllowance', 'finishAllowance', 'adaptiveSteps', 'stepDepth', 'splitFiles', 'cutOffset', 'bit'] /* TASK 1111: no Custom diameter / shape rows */ /* TASK 842: the Bit row; TASK 888: Split into files */, 'the Roughing card: depth, TASK 810 its Heights (Top, Bottom, Floor allowance), allowance, Contour, adaptive, step, offset, bit, shape');
+    eq(h.rows(), ['cutDepth', 'topDepth', 'floorAllowance', 'finishAllowance', 'adaptiveSteps', 'stepDepth', 'cutOffset', 'bit'] /* TASK 1153: no Split into files row; a sloped region keeps Adaptive stepping */ /* TASK 1111: no Custom diameter / shape rows */ /* TASK 842: the Bit row; TASK 888: Split into files */, 'the Roughing card: depth, TASK 810 its Heights (Top, Bottom, Floor allowance), allowance, Contour, adaptive, step, offset, bit, shape');
     h.setField('.cut-finish-allowance', '0.5');
     h.contour(false);
     eq([contourOf(pk2), V2_PLAN.get(pk2).finishAllowance], [null, 0.5], 'the Contour removed: the allowance stays 0.5 (TASK S2)');
@@ -386,19 +386,16 @@ const TAN10 = Math.tan((10 * Math.PI) / 180);
     h.clickAt(5, -45);
     eq(h.note(), "Roughing · 2–6 mm | 1 region · 3 levels, allowance 0.5 mm", 'the Roughing card note: its levels, the allowance, the islands (TASK 1153: on the operation\u2019s row, the card\u2019s notes section is gone)');
     eq(elems(exportOf(app)).map((e) => `${e.type}@${e.depth}`), ['pocket@2.000 mm', 'pocket@3.000 mm', 'pocket@6.000 mm'], 'its export (Terraces, the default): the 2 mm terrace, the 3 mm terrace (the pocket in the plate), the 6 mm terrace (the band); depth-first in the one area');
-    // the Layout row (owner turn 2604) and the Min terrace width row (turns 2605-2607): shown for a part with levels, ONE undo step each, saved
-    eq(['roughLayout', 'minTerraceWidth', 'adaptiveSteps'].map((r) => h.rows().includes(r)), [true, true, false], 'a part with levels: the Layout and Min terrace width rows (no adaptive stepping: it reads a slope\'s rings)');
-    eq([h.q('.cut-layout-modes .is-active').textContent, h.q('.cut-min-terrace').value], ['Terraces', '0'], 'the defaults: Terraces, 0');
-    const n0 = st.history.length;
-    h.pressEl('.cut-layout-modes .cut-preset[data-value="nested"]');
-    eq([V2_PLAN.get(tk).roughLayout, st.history.length, h.rows().includes('minTerraceWidth')], ['nested', n0 + 1, false], 'Nested: stored, one undo step, no Min terrace width row');
-    eq(elems(exportOf(app)).map((e) => `${e.type}@${e.depth}`), ['pocket@2.000 mm', 'pocket@3.000 mm', 'pocket@6.000 mm'], 'Nested: the 2 mm level, the pocket in the plate at 3 (the band the same at 3 and 6: one path, at 6), the band at 6');
-    st.undo();
-    eq(V2_PLAN.get(tk).roughLayout, undefined, 'undo: Terraces again');
-    h.setField('.cut-min-terrace', '20');
-    eq(V2_PLAN.get(tk).minTerraceWidth, 20, 'Min terrace width 20 mm stored');
-    // (TASK 1153: the card's note that counted the bands left uncut is gone with its notes section: a description)
-    h.setField('.cut-min-terrace', '0');
+    // TASK 1153 (f): no Layout and no Min terrace width row any more (Terraces, 0: fixed); a design SAVED with them keeps them and is cut so
+    eq(['roughLayout', 'minTerraceWidth', 'adaptiveSteps'].map((r) => h.rows().includes(r)), [false, false, false], 'a part with levels: no Layout, no Min terrace width row (no adaptive stepping: it reads a slope\'s rings)');
+    app.prepare.ok();
+    V2_PLAN.get(tk).roughLayout = 'nested'; // a saved Nested
+    eq(elems(exportOf(app)).map((e) => `${e.type}@${e.depth}`), ['pocket@2.000 mm', 'pocket@3.000 mm', 'pocket@6.000 mm'], 'a saved Nested: the 2 mm level, the pocket in the plate at 3 (the band the same at 3 and 6: one path, at 6), the band at 6');
+    delete V2_PLAN.get(tk).roughLayout;
+    V2_PLAN.get(tk).minTerraceWidth = 20; // a saved Min terrace width
+    eq(V2_PLAN.get(tk).minTerraceWidth, 20, 'a saved Min terrace width 20 mm is kept');
+    delete V2_PLAN.get(tk).minTerraceWidth;
+    h.clickAt(5, -45);
 
     // save + reload: the Roughing, its levels and its Contour
     addContourV2(tk);

@@ -150,7 +150,7 @@ const recAt = (cutType) => [...V2_PLAN.entries()].find(([, r]) => r.cutType === 
     ok(!recAt('pocket')[1].slope, '08-spline: the pocket carries no slope');
     h.clickAt(60, -40);
     eq(h.menu(), ['contour', 'exterior', 'guide', 'interior', 'online', 'pocket', 'roughing', 'stock'] /* TASK S2: the Contour in the menus */, 'a vertical pocket: the plain types + Roughing (TASK 792: Roughing, which replaced the stepped types, is offered on every closed region)');
-    eq(CUT_TYPES.filter((t) => !typeRefusal(t.id, ['loop:any'])).map((t) => t.id), CUT_TYPES.map((t) => t.id), 'a closed shape takes every type (TASK S2: the Contour too: an operation type of its own)');
+    eq(CUT_TYPES.filter((t) => !typeRefusal(t.id, ['loop:any'])).map((t) => t.id), CUT_TYPES.map((t) => t.id).filter((id) => id !== 'contour'), 'a drawn closed shape takes every type but the Contour (TASK S2: an operation type of its own; TASK 1153 (h): only on a 3D part)');
 
     // the drafted pocket (02): Stepped pocket offered on the pocket only
     importFusionSelection(payload('02-drafted-pocket'), { controller: app.controller, prepare: app.prepare }); fileImportedOps(app.state); // TASK 1086: the operations the import filed before (tests/fusion-op-1086.js)

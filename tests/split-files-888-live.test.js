@@ -7,6 +7,9 @@
 // "Exported N files → <zip>: <names>." (no toast). Screenshots (legible): .evidence/888/<phase>-split-row.png (the card's row) and <phase>-export-status.png.
 // Desktop also: Sync to ShaperHub's Send sends EVERY chunk file by its own name (FAKE ShaperHub only: tests/shaperhub-fake-api.js), each the target of its own chunk; then
 // Generate (Autosend on, its default) replaces each chunk's own file with its own bytes. No console error / page exception.
+// TASK 1153 (owner's settings audit, (f)): the cards have no Split into files row any more (one file for a new operation; a saved split is kept and honoured): the
+// Contour's split By depth, 10 mm (0.25 in) a file, is set as a SAVED design holds it (the store, the Contour open, then its OK); the row's checks (Off by default, its
+// presets, the typed values, nothing clipped, its screenshots) are retired; the stored values, the zip, the files and ShaperHub checks are kept.
 import assert from 'node:assert';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
@@ -126,12 +129,9 @@ const clickEl = async (sel) => {
   await press(p.x, p.y);
 };
 const t = { evalJs, waitFor, clickEl };
-const enter = () => send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' }).then(() => send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 })).then(() => sleep(400)); // Enter with its text: the field's change
-const typeIn = async (sel, text) => { await clickEl(sel); await evalJs(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); e.focus(); e.select(); })()`); await send('Input.insertText', { text }); await enter(); };
 const idle = (what) => waitFor(`import('${SRC}/op-paths.js').then((m) => m.generatingCount() === 0)`, what, 180000);
 const opOf = (type) => evalJs(`import('${SRC}/operations-store.js').then((m) => { const o = m.storeOps().find((o) => o.type === ${JSON.stringify(type)}); return o ? o.id : null; })`);
 const okCard = async () => { await clickEl('#prepare-panel .cut-ok'); await sleep(200); await idle('the paths of OK generated'); }; // the card's OK (prepare-open-live.js okLive, with the page's own module paths: the Fusion panel serves them at ./src)
-const tab = async (id) => { await clickEl(`#prepare-panel .cut-tab[data-tab="${id}"]`); await waitFor(`document.querySelector('#prepare-panel .cut-tab[data-tab="${id}"]').classList.contains('is-active')`, `the ${id} tab`); await sleep(150); };
 const openStage = async (id) => {
   if (touch) { await clickEl('.sk-sidebar-chevron'); await waitFor(`document.querySelector('.sk-sidebar').classList.contains('open')`, 'the drawer opens'); await sleep(300); await clickEl(`.sk-sidebar-stage[data-tab="${id}"]`); }
   else await clickEl(`.sk-header-tab[data-tab="${id}"]`);
@@ -149,8 +149,6 @@ const chooseStl = async (opener, what) => {
   await waitFor(`document.getElementById('prepare-notice').textContent.includes(': a relief, ')`, what + ': the notice', 180000);
   await idle(what + ': the insert\'s paths');
 };
-const row = (r) => evalJs(`(() => { const e = document.querySelector('#prepare-panel .cut-row[data-row="${r}"]'); return e ? { shown: e.style.display !== 'none' && !('offTab' in e.dataset), off: 'off' in e.dataset, label: e.querySelector('.cut-field-label').textContent,
-  presets: [...e.querySelectorAll('.cut-preset')].map((b) => b.textContent + (b.classList.contains('is-active') ? '*' : '')), value: (e.querySelector('input') || {}).value, unit: (e.querySelector('.cut-split-unit') || {}).textContent } : null; })()`);
 
 const results = {};
 // U = the document unit's values: the depths typed (a first value, then the band), the band in base mm, the top band's name
@@ -171,20 +169,10 @@ async function phase(what, U) {
   if (touch && !(await evalJs(`document.querySelector('#prepare-ops .ops-body').hidden`))) { await clickEl('#prepare-ops .ops-head'); await sleep(300); } // the list opened for the pick: folded (it covers the card on a phone)
   await okCard();
   const cId = await opOf('contour');
-  // the Contour opened: its Passes tab, the row
+  // the Contour opened; TASK 1153: no Split into files row: By depth, one band a file, set as a saved design holds it (the store, base mm), then its OK generates it
   await openOpLive(t, cId);
-  await tab('passes');
-  R.before = [await row('splitFiles'), await row('splitEvery')];
-  await clickEl('#prepare-panel .cut-row[data-row="splitFiles"] .cut-preset[data-value="depth"]');
-  await typeIn('#prepare-panel .cut-split-every', U.first);
-  R.five = await row('splitEvery');
-  await typeIn('#prepare-panel .cut-split-every', U.band);
-  R.after = [await row('splitFiles'), await row('splitEvery')];
-  R.clipped = await evalJs(`[...document.querySelectorAll('#prepare-panel .cut-row[data-row="splitFiles"] .cut-preset')].filter((b) => { const card = document.querySelector('#prepare-panel .cut-card').getBoundingClientRect(), r = b.getBoundingClientRect(), rg = document.createRange(); rg.selectNodeContents(b); const tx = rg.getBoundingClientRect();
-    return !(tx.left >= r.left - 0.5 && tx.right <= r.right + 0.5 && tx.top >= r.top - 0.5 && tx.bottom <= r.bottom + 0.5 && r.left >= card.left - 0.5 && r.right <= card.right + 0.5 && rg.getClientRects().length === 1); }).map((b) => b.textContent)`);
-  await shot(`${what}-split-row.png`, '#prepare-panel .cut-row[data-row="splitFiles"]', 10, 3);
-  await shot(`${what}-split-every-row.png`, '#prepare-panel .cut-row[data-row="splitEvery"]', 10, 3);
-  await shot(`${what}-split-card.png`, '#prepare-panel .cut-card', 6, 2);
+  await evalJs(`import('${SRC}/operations-store.js').then((m) => { const o = window.__prepareView.activeOp(); m.setOpSettings(o, { ...o.settings, splitFiles: 'depth', splitDepth: ${U.bandMm} }); return true; })`);
+  // (TASK 1153: the row's checks retired with it: Off by default, its presets, the typed values, nothing clipped, its screenshots)
   await okCard();
   R.stored = await evalJs(`import('${SRC}/operations-store.js').then((m) => { const s = m.storeOps().find((o) => o.type === 'contour').settings; return [s.splitFiles, s.splitDepth]; })`);
 
@@ -283,11 +271,8 @@ try {
 
   for (const [what, R] of Object.entries(results)) {
     const design = what === 'desktop' ? 'shaper-export' : what === 'phone' ? 'relief' : null, U = R.U;
-    assert.deepStrictEqual(R.before, [{ shown: true, off: false, label: 'Split into files', presets: ['Off*', 'By depth', 'By levels'] }, { shown: true, off: true, label: 'Depth per file', presets: [], value: '', unit: U.unit }], `${what}: the row on the Passes tab, Off by default, its number row greyed`);
-    assert.deepStrictEqual(R.five.value, U.first, `${what}: the typed ${U.first}`);
-    assert.deepStrictEqual(R.after, [{ shown: true, off: false, label: 'Split into files', presets: ['Off', 'By depth*', 'By levels'] }, { shown: true, off: false, label: 'Depth per file', presets: [], value: U.band, unit: U.unit }], `${what}: By depth, Depth per file ${U.band} ${U.unit}`);
-    assert.deepStrictEqual(R.clipped, [], `${what}: no choice of the row is clipped`);
-    assert.deepStrictEqual([R.stored[0], Math.abs(R.stored[1] - U.bandMm) < 1e-9], ['depth', true], `${what}: stored on the Contour, base mm (${R.stored})`);
+    // (TASK 1153: the Split into files row's checks retired with the row: Off by default, its presets, the typed values, nothing clipped)
+    assert.deepStrictEqual([R.stored[0], Math.abs(R.stored[1] - U.bandMm) < 1e-9], ['depth', true], `${what}: the saved split kept on the Contour after its OK, base mm (${R.stored})`);
     const names = R.entries.map((e) => e.name);
     assert.ok(names.length >= 2, `${what}: several files (${names.length})`);
     assert.deepStrictEqual(names, R.page.files.map((f) => f.name), `${what}: the zip holds the page's chunk files, in order`);

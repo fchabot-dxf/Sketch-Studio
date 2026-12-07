@@ -3,6 +3,7 @@
 //  * two operations (Roughing + Contour) on one shape: a tapped ROW is the one lit row (is-selected) and the canvas draws only its operation's paths; a tap on the
 //    shape on the canvas selects the shape and lights NO row; the other row then.
 // Screenshots to .evidence/1132/.
+// TASK 1153: a Contour is refused on a drawn shape (it finishes a 3D part): the second operation on the drawn square C is an INSIDE (Roughing + Inside on one shape).
 import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -104,7 +105,7 @@ try {
     await openMode('prepare');
     await listOpen(false);
     // the model tapped, then a new operation: its card holds that shape (each type), its paths derive
-    for (const [type, at] of [['roughing', [120, 20]], ['contour', [120, 20]], ['pocket', [0, 20]]]) {
+    for (const [type, at] of [['roughing', [120, 20]], ['interior', [120, 20]], ['pocket', [0, 20]]]) { // TASK 1153: an Inside, not a Contour (refused on a drawn shape)
       await clickWorld(at[0], at[1]);
       await pickType(type);
       assert.deepStrictEqual(await shapesInCard(), [1, true], `${label}: a new ${type} opens with the tapped shape (its record holds 1 shape; the card title says 1 shape)`);
@@ -116,7 +117,7 @@ try {
     assert.deepStrictEqual(await evalJs(`[...document.querySelectorAll('#prepare-ops .ops-sub')].filter((e) => e.scrollWidth > e.clientWidth).map((e) => e.textContent)`), [], label + ': no second line is clipped');
     const all = await opsNow();
     assert.deepStrictEqual(all.map((o) => o.n), [1, 1, 1], label + ': three operations of one shape each');
-    const r1 = all.find((o) => o.type === 'roughing').id, r2 = all.find((o) => o.type === 'contour').id; // Roughing + Contour, both on C
+    const r1 = all.find((o) => o.type === 'roughing').id, r2 = all.find((o) => o.type === 'interior').id; // Roughing + Inside (TASK 1153: was a Contour), both on C
     await listOpen(true);
     await clickEl(`#prepare-ops .ops-row[data-id="${r2}"] .ops-pick`);
     assert.deepStrictEqual([(await rows()).filter((r) => r.lit).map((r) => r.id), await drawn()], [[r2], 1], label + ': a tapped row: only it lit, the canvas draws its paths only');

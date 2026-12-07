@@ -35,8 +35,8 @@ for (const [id, e] of Object.entries(PARAM_HINTS)) {
   for (const item of e.items || []) ok(PARAM_HINTS[item], `${id}: its item ${item} has an entry`);
 }
 eq([hintText('finishAllowance', { loop: false }), hintText('finishAllowance', { loop: true })],
-  ['Left on the walls by the clearing passes; the Origin’s inside cut takes it off for a clean edge. 0 = none.', 'Left on the walls by the clearing passes; the loop’s turn along the wall takes it off for a clean edge. 0 = none.'],
-  'Finish allowance (TASK 766): its hint follows the Loop box');
+  ['Left on every wall by the roughing levels, for a finishing pass (a Contour) to take off. 0 = none.', 'Left on every wall by the roughing levels, for a finishing pass (a Contour) to take off. 0 = none.'],
+  'Finish allowance: TASK 1153 (e): only the Roughing has the row (a Pocket\u2019s is fixed): its hint is the Roughing\u2019s, whatever the Loop (TASK 766\u2019s Loop wording retired with the Pocket\u2019s row)');
 const CHOICES = { cutType: CUT_TYPES.map((t) => [t.id, t.menuLabel]), clearing: CLEARING_CHOICES.map((c) => [c.id, c.label]), cutterShape: CUTTER_SHAPES.map((s) => [s.id, s.label]), holdPart: HOLD_PART.modes.map((m) => [m.id, m.label]) };
 for (const [param, list] of Object.entries(CHOICES)) for (const [id, label] of list) {
   ok(PARAM_HINTS[choiceId(param, id)], `${param} ${id}: an entry`);
@@ -154,20 +154,7 @@ for (const { boundaryCtx, wallsCtx, ...record } of STATES) {
   eq(hintText('cutDepth'), 'One flat depth for every shape. From model: each shape’s own model depth (the deepest point of a sloped shape).', 'a flat type’s Depth');
   seen.add('levelsDepth');
 }
-{ // TASK 888: a Roughing's / Contour's Split into files (Passes tab): the choice and its number row, named by the mode (Depth per file / Levels per file)
-  for (const [mode, id] of [['depth', 'splitDepth'], ['levels', 'splitLevels']]) {
-    panel.update({ mode: 'op', kind: 'loop', title: 'Contour 1 · 1 shape', shapes: [{ key: 'loop:a', label: 'Shape 40 × 40 mm' }], boundary: { hasStock: false, picking: false }, record: { cutType: 'contour', stepDepth: 0.25, cutterShape: 'ballnose', splitFiles: mode } });
-    press(host.querySelector('.cut-tab[data-tab="passes"]'));
-    const els = [...host.querySelectorAll('[data-hint]')].filter(visible);
-    for (const h of ['splitFiles', 'splitFiles:off', 'splitFiles:depth', 'splitFiles:levels', id]) {
-      const el = els.find((e) => e.dataset.hint === h);
-      ok(el, `the Contour card (${mode}) shows ${h}`);
-      eq(hintFor(el), hintText(h), `${h}: its tooltip is its hint`);
-      eq(el.textContent, hintLabel(h), `${h}: its name is the table's`);
-      seen.add(h);
-    }
-  }
-}
+// (TASK 888's Split into files rows: TASK 1153 (f): gone from the cards (a saved split is kept and exported as before): their entries left the table)
 
 // ── 3. every entry is rendered somewhere ──
 const html = fs.readFileSync(new URL('../apps/shaper/index.html', import.meta.url), 'utf8');

@@ -20385,3 +20385,37 @@ functions (cardNoteLive / steppedNoteItems: those functions keep no app caller o
 note appearing / changing / going, the long note scrolling in its area), note-warnings-825-live's V1 (warnings first, fade + chevron: now "no notes area; the Outside's row says only 5 of 8
 tabs fit"), landscape-card-1098-live's "the note area keeps its three lines", the card's warning colour in stepped-spacing-716-live. online-tabs-775-node: 11 digest sets' Operations words
 changed on purpose (their rows now say why tabs / a clearing are refused; download, preview copy, 3D identical).
+
+### PART 2: settings removed or fixed (the audit, items a-h)
+Rows out of the cards (markup, handlers, steppers, presets, CARD_TABS and CUT_TYPES `params` all drop them; their param-hints entries go): On line Offset (a), boundary Tool (b),
+Smoothing (c), Layout / Order / Min terrace width / Split into files + its number (f), Raster angle (e), Adaptive heights (g). Shown only where they act: Adaptive stepping + Resolution
+(a sloped Fusion region only, d), a Pocket's Finish allowance (gone: Roughing only, e), Walls (a sloped region's Contour only, d). Renamed: "Boundary offset" -> "Clear around part" (b),
+"Leftover" -> "Ridge between passes" (g, plain, not "Stock to leave"). A new pocket's allowance / raster angle come from cut-plan.js pocketFixed (the unit's default, Auto; the memories
+lastFinishAllowance / lastRasterAngle that carried a Roughing's allowance into the next Pocket are removed). The Contour button refuses a drawn shape (cut-plan.js typeRefusal,
+CONTOUR_FLAT_WORDS). The On line offset keeps being WRITTEN (CUT_TYPES online `exportParams`, as the Stock's): the file never changes.
+Fixed values (checked): Smoothing LEVEL_SMOOTH.roughingMm 0.1 / contourMm 0.05 (packages/core/level-smooth.js:46-47); Pocket allowance POCKET_CLEARING.finishAllowance mm 0.5 / in 0.508;
+raster angle default 'auto'; Layout 'terraces', Order 'shallow', Min width 0, Split 'off', boundary tool 'outside', a new Contour adaptiveHeights true (CONTOUR_DEFAULTS), On line offset 0.
+
+A SAVED design (shaper-doc.js fixRemovedSettings, run where a document is read, idempotent):
+| item | a saved design with another value | its cut |
+| a On line offset | kept, still written to the file (exportParams); the preview never used it | unchanged |
+| b boundary Tool Inside / On | folded into the offset: offset' = growth - 1.25 x bit (growth = offset + rule x bit, or the calculated sum); the rule dropped | unchanged (byte-identical test) |
+| c Smoothing | kept, honoured | unchanged |
+| d Adaptive stepping on a drawn shape / Walls Sloped only on a relief | kept, honoured (adaptive does nothing without a slope) | unchanged |
+| e Pocket allowance / numeric raster angle | kept, honoured | unchanged |
+| f Layout Nested / Order Deepest / Min width / Split into files | kept, honoured (the split files still written) | unchanged |
+| g relief Contour with Adaptive heights off (saved before 1124) | kept: its card shows its Step depth (no Leftover row) | unchanged |
+| h Contour on a drawn shape | converted to Inside / On line / Outside by its Wall side (none = Inside), depth / offset / bit kept, id / tick / place kept | byte-identical (test) |
+Not converted (stays a Contour, cuts as before): a Contour holding a drawn shape AND a relief/slope, an empty one, one with a Top or Floor allowance.
+Test: cards-settings-1153-node: the saved design (tests/cards-saved-1153.js: every removed value, 3 drawn Contours) exported by origin/main c7d626f3 (tests/cards-saved-1153-make.mjs ->
+tests/fixtures/cards-1153-saved.json: 101556-byte file + 16 split files) == this branch after save + open, byte for byte. Fail-first on main: `.evidence/1153/fail-first-part2.txt`.
+Engine branches unreachable for NEW designs (left for a later removal, packages/core untouched: task 1143 is rewriting relief roughing): stepped-cut.js:934-935 / :969 (levelsRoughing
+nested layout, Min terrace width), :716 depthFirstPerArea deepestFirst, :758 boundaryToolBits for Inside / On (also for saved designs: converted on open), :1556 ownWallSkipped 'sloped'
+on a relief, :1570 levelsContour with leftover 0 (a relief Contour without Adaptive heights), :1581 + :620 path 3 / levelsCutAs wallSide (a drawn Contour: converted on open);
+level-smooth.js:61-66 smoothingOf with a stored value; pocket-clearing.js:211-212 a numeric raster angle; apps/shaper/src/split-files.js splitOf / export-payload.js:74 splitPlan (saved splits only).
+Supports in their own file STAYS: alone on the Passes tab under the Finish allowance and the Step depth (it never depended on the Split rows).
+Tests updated (each a removed row it pinned): all-tabs-1107, bit-catalogue-1081 (its Bit-menu check in a Pocket's card: no Contour on a drawn square), cut-offset-types / studio-encoding
+(the app's exportEncoding: On line still writes its offset), boundary-810 (no Tool row; Inside -18 = offset -24.35), exact-relief-1124 (no checkbox; a saved off Contour), level-smooth-809,
+number-stepper-730, param-hints-770, pocket-auto-angle-853, pocket-clearing-745 / 750, rough-order-1077, roughing-contour-792, stepped-adaptive-717, stepped-cut-714, stl-relief-807,
+split-files-888 (saved values set as a document holds them), opfirst-ui-s2 (its second operation of a drawn square is an Inside), opfirst-store §3 retired (a drawn square's Contour),
+op-row-pick-1132 (an Outside instead of a Contour).

@@ -3,7 +3,7 @@
 //  1. Declared POCKET_CLEARING.rasterAngle ({ default: 'auto', fallback: 0, min: 0, max: 180 }); clearingSettings preserves 'auto', numbers, and falls back to 0 for omitted legacy records.
 //  2. autoRasterAngle: stable (vertex-rotation and winding invariant), rectangle = its long side (0°, 90°, 35°, 135°), bow-ties = horizontal (0°; 30° when rotated 30°);
 //     all 13 shapes of the 835 tests (Loop on & off) resolve cleanly with 0 stray crossings.
-//  3. App: new Raster pockets start on Auto; Angle row offers Auto + 0°/45°/90°; the Operations row shows "raster auto (30°)" (TASK 1153: the card note is gone); two pockets in one Auto operation resolve per pocket;
+//  3. App: new Raster pockets start on Auto (TASK 1153 (e): no Angle row any more); the Operations row shows "raster auto (30°)" (TASK 1153: the card note is gone); two pockets in one Auto operation resolve per pocket;
 //     existing documents keep their number (no change on load); document save/reload round-trips 'auto'; Prepare's paths regenerate on OK / Preview (817).
 import assert from 'node:assert';
 import { open, createProfile, createNamedDesign } from './helpers/node-app.js';
@@ -139,24 +139,11 @@ let savedPlan = null, savedSvg = null;
 
     const k30 = keyAt(app.state, 60, 40);
     eq(V2_PLAN.get(k30).rasterAngle, 'auto', 'new Raster pocket starts on auto');
-    eq([...q('.cut-angle-presets').querySelectorAll('.cut-preset')].map((b) => b.textContent + (b.classList.contains('is-active') ? '*' : '')), ['Auto*', '0°', '45°', '90°'], 'Angle presets offer Auto (active) + 0/45/90');
-    eq([q('.cut-raster-angle').value, q('.cut-raster-angle').placeholder], ['', 'Auto (30°)'], 'Auto shows resolved angle in placeholder');
+    eq(q('.cut-raster-angle'), null, 'TASK 1153 (e): no Raster angle row (a new Raster pocket is Auto; a saved angle is kept, below)');
     // (TASK 1153: the card's note said the same as the Operations row below: the notes section is gone)
     ok(ops().some((t) => /· raster auto \(30°\): \d+ passes \+ 1 ring \+ wall$/.test(t)), 'Operations row shows raster auto (30°): ' + JSON.stringify(ops()));
 
-    // Switch to 45° and verify paths/note update; then Undo back to Auto; then type 15 and clear back to Auto
-    pressEl('.cut-angle-presets .cut-preset[data-value="45"]');
-    eq(V2_PLAN.get(k30).rasterAngle, 45, 'preset 45 stores 45');
-    ok(ops().some((t) => /· raster 45°: /.test(t)), 'the row updates to raster 45° (TASK 1153: was the card note): ' + JSON.stringify(ops()));
-    app.undo();
-    eq(V2_PLAN.get(k30).rasterAngle, 'auto', 'Undo returns to auto');
-    ok(ops().some((t) => /· raster auto \(30°\): /.test(t)), 'Undo: the row returns to raster auto (30°) (TASK 1153: was the card note)');
-
-    // Typing empty or 'auto' restores 'auto'
-    typed('.cut-raster-angle', '15');
-    eq(V2_PLAN.get(k30).rasterAngle, 15, 'typing 15 sets 15');
-    typed('.cut-raster-angle', 'auto');
-    eq(V2_PLAN.get(k30).rasterAngle, 'auto', 'typing auto sets auto');
+    // (TASK 1153 (e): the 45° preset, its Undo and the typed angles retired with the Raster angle row; a saved numeric angle is honoured: the section below and cards-settings-1153)
 
     // Add vertical rectangle to the SAME operation: each pocket resolves its own angle (30° and 90°)
     app.prepare.ok();
@@ -175,9 +162,8 @@ let savedPlan = null, savedSvg = null;
 
     // (TASK 1153: the 817 check here read the card's clearing note before / after the Preview: the notes section is gone; the Preview's paths are tests/op-paths-817 / prepare-preview's)
     const pv = app.prepare;
-    pv.view().setOpField('rasterAngle', 0);
     pv.cancel();
-    eq(V2_PLAN.get(k30).rasterAngle, 'auto', 'Cancel restores auto');
+    eq(V2_PLAN.get(k30).rasterAngle, 'auto', 'still auto');
 
     savedPlan = JSON.stringify([...V2_PLAN]);
     savedSvg = shaperSvgOf(app.state, planEntries());

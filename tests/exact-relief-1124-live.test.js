@@ -8,6 +8,9 @@
 //   them: more passes than its levels); Adaptive heights pressed OFF: the Step depth live again, the Leftover greyed; ON again; the 3D Review built (its grid at the
 //   declared 0.2 mm cell), screenshot, and the time between frames while the view turns (desktop / phone, logged).
 // No console error / page exception. Evidence: .evidence/1124/live-<device>-card.png, live-<device>-review.png.
+// TASK 1153 (owner's settings audit, (g)): a relief Contour is ALWAYS Adaptive heights: no checkbox, no Step depth row; its Leftover row is "Ridge between passes". The
+// checks of the box (its label, ticked) are retired; OFF / ON is a SAVED design's value now: Adaptive heights off set in the store (the operation closed), the
+// operation opened: the Step depth row back, no Leftover row; then on again (the store) and OK.
 import { cardNoteLive, rowWordsLive } from './op-row-1153-live.js'; // TASK 1153: the card's notes section is gone: its words are the note functions' (or the operation's row)
 import assert from 'node:assert';
 import fs from 'node:fs';
@@ -85,10 +88,10 @@ const openStl = async (what) => {
 const op = (type) => evalJs(`import('/apps/shaper/src/operations-store.js').then((o) => { const x = o.storeOps().find((y) => y.type === ${JSON.stringify(type)}); return x && { id: x.id, settings: x.settings }; })`);
 const card = async () => ({ ...(await evalJs(`(() => { const row = (n) => document.querySelector('#prepare-panel .cut-row[data-row="' + n + '"]');
   const st = (n) => { const r = row(n); return r ? { shown: r.style.display !== 'none' && !('offTab' in r.dataset), off: 'off' in r.dataset } : null; };
-  return { heights: st('adaptiveHeights'), checked: !!document.querySelector('#prepare-panel .cut-adaptive-heights') && document.querySelector('#prepare-panel .cut-adaptive-heights').checked,
+  return { heights: st('adaptiveHeights'), /* TASK 1153: no Adaptive heights row (null) */
     leftover: st('leftover'), leftoverValue: document.querySelector('#prepare-panel .cut-leftover').value, step: st('stepDepth'),
     presets: [...document.querySelectorAll('#prepare-panel .cut-row[data-row="leftover"] .cut-preset')].map((b) => [b.textContent, b.classList.contains('is-active')]),
-    label: document.querySelector('#prepare-panel .cut-row[data-row="adaptiveHeights"] [data-hint]').textContent }; })()`)), note: await cardNoteLive(t) }); /* TASK 1153: the card's notes section is gone: the note's words are read off cut-plan.js's note functions (tests/op-row-1153-live.js cardNoteLive) */
+    label: document.querySelector('#prepare-panel .cut-row[data-row="leftover"] [data-hint]').textContent /* TASK 1153: the Leftover row's label (was the Adaptive heights box's) */ }; })()`)), note: await cardNoteLive(t) }); /* TASK 1153: the card's notes section is gone: the note's words are read off cut-plan.js's note functions (tests/op-row-1153-live.js cardNoteLive) */
 
 async function phase(dev) {
   await openStl(dev);
@@ -103,7 +106,8 @@ async function phase(dev) {
   await clickEl('#prepare-panel .cut-tab[data-tab="passes"]');
   const k0 = await card();
   console.log(`${dev} card: ${JSON.stringify(k0)}`);
-  assert.deepStrictEqual([k0.label, k0.heights, k0.checked, k0.leftover, k0.leftoverValue, k0.step], ['Adaptive heights', { shown: true, off: false }, true, { shown: true, off: false }, '0.05', { shown: true, off: true }], dev + ': Adaptive heights on, the Leftover 0.05 live, the Step depth greyed in place');
+  // (TASK 1153: the Adaptive heights box retired: a relief Contour is always Adaptive heights; its Step depth row is not shown (was greyed in place))
+  assert.deepStrictEqual([k0.label, k0.heights, k0.leftover, k0.leftoverValue, k0.step], ['Ridge between passes', null, { shown: true, off: false }, '0.05', { shown: false, off: false }], dev + ': always Adaptive heights (no box), the Ridge between passes 0.05 live, no Step depth row');
   assert.deepStrictEqual(k0.presets, [['0.05', true], ['0.1', false], ['0.25', false]], dev + ': the presets (Fine, Medium, Coarse: their lengths), 0.05 in effect');
   await evalJs(`document.querySelector('#prepare-panel .cut-row[data-row="leftover"]').scrollIntoView({ block: 'nearest' })`); await sleep(200);
   await shot(`live-${dev}-card.png`, '#prepare-panel');
@@ -120,14 +124,16 @@ async function phase(dev) {
   // TASK 1138 (re-pinned): the relief Contour from the height map follows this part's 1.9 degree slope with EXTRA HEIGHTS (lines at depths between the levels, on the file's
   // depth grid): more heights than the levels every 0.1 mm, and no ring (no flat ground below the board's top: the plateau's top IS the board's top)
   assert.ok(lv > 10 && walls >= lv && !(rings > 0), `${dev}: Leftover 0.1: the note counts ${lv} heights (the levels every 0.1 mm and extra heights on the slope), ${walls} passes along the walls, no ring`);
-  // OFF: the Step depth live again, the Leftover greyed; ON again
-  await clickEl('#prepare-panel .cut-row[data-row="adaptiveHeights"] .cut-check');
-  await sleep(300);
+  // OFF (TASK 1153: no box: a SAVED design's Adaptive heights off, set in the store with the operation closed): opened, the Step depth row in use, no Leftover row; ON again
+  await okLive(t);
+  const setHeights = (on) => evalJs(`import('/apps/shaper/src/operations-store.js').then((o) => { const x = o.storeOps().find((y) => y.id === ${JSON.stringify(c0.id)}); o.setOpSettings(x, { ...x.settings, adaptiveHeights: ${on} }); return true; })`);
+  await setHeights(false);
+  await openOpLive(t, c0.id);
+  await clickEl('#prepare-panel .cut-tab[data-tab="passes"]');
   const k2 = await card();
-  assert.deepStrictEqual([k2.checked, k2.step.off, k2.leftover.off, (await op('contour')).settings.adaptiveHeights], [false, false, true, false], dev + ': off: the Step depth in use, the Leftover greyed in place');
-  await clickEl('#prepare-panel .cut-row[data-row="adaptiveHeights"] .cut-check');
-  await sleep(300);
-  assert.deepStrictEqual([(await card()).checked, (await op('contour')).settings.adaptiveHeights], [true, true], dev + ': on again');
+  assert.deepStrictEqual([k2.heights, k2.step, k2.leftover, (await op('contour')).settings.adaptiveHeights], [null, { shown: true, off: false }, { shown: false, off: false }, false], dev + ': saved off: the Step depth row in use, no Leftover row (no box)');
+  await setHeights(true); // on again (the store), the operation still open: its OK
+  assert.strictEqual((await op('contour')).settings.adaptiveHeights, true, dev + ': on again');
   await okLive(t);
 
   // the 3D Review: built at the declared cell, screenshot, the time between frames while it turns

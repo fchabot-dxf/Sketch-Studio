@@ -181,8 +181,8 @@ try {
     const pc = doc.getElementById('prepare-canvas');
     const p = worldToScreen(pc, { x: 0, y: 20 }); app.click(Math.round(p.x), Math.round(p.y), { target: pc });
     const pressEl = (sel) => { const e = q(sel); assert.ok(e, sel + ' not found'); app.press(e); };
-    pressEl('#op-type-contour');
-    eq(cardTypeOf(doc), 'Contour', 'a new Contour, open');
+    pressEl('#op-type-pocket'); // TASK 1153 (h): no Contour on a drawn square any more: the Bit menu read in a Pocket's card (the menu is the same for every type)
+    eq(cardTypeOf(doc), 'Pocket', 'a new Pocket, open');
     pressEl('.cut-bit-trigger');
     const rows = qa('.cut-bit-opt').map((o) => ({ id: o.dataset.bit, type: o.dataset.type, icon: pathsOf(o.querySelector('svg.bit-prof')), size: o.querySelector('.cut-bit-size').textContent }));
     eq(rows.map((r) => [r.id, r.type, r.icon]), table.map((b) => [b.id, b.type, iconOf(b)]), 'every row shows its bit drawn profile');
@@ -192,13 +192,13 @@ try {
     eq(sizeOf('bit-up'), 'end mill · 1/8 in (3.175 mm)', 'a name that does not say its type: the type first');
     eq(sizeOf('bit-mislabel'), 'ball nose · 1 mm (0.039 in)', 'a name that says ANOTHER type ("tapered ball nose" on a ball nose): its own type said');
     pressEl(`.cut-bit-opt[data-bit="${bn.id}"]`);
-    const rec = () => storeOps().find((o) => o.type === 'contour').settings;
+    const rec = () => storeOps().find((o) => o.type === 'pocket').settings;
     eq([rec().bitId, rec().bitName, rec().cutterShape, rec().toolDia], [bn.id, '1/8 in ball nose', 'ballnose', IN('1/8')], 'picked: the operation stores cutterShape ballnose (the catalogue copy\'s)');
     eq([q('.cut-bit-cur').textContent, q('.cut-bit-line').hidden], ['1/8 in ball nose', true], 'the card: its Tool row says ball nose (TASK 1111: its name says it all: no line under it; no Cutter shape row)');
     eq(pathsOf(q('.cut-bit-ic svg')), iconOf(bn), 'the Bit row shows the ball nose picture');
     app.prepare.ok();
     const ops = describeOperations(st, planEntries());
-    eq([ops[0].heading, toolOf({ cutType: 'contour', ...rec() }).label], ['Change to 1/8 in ball nose', '1/8 in ball nose'], 'the tool change and the operation say ball nose');
+    eq([ops[0].heading, toolOf({ cutType: 'pocket', ...rec() }).label], ['Change to 1/8 in ball nose', '1/8 in ball nose'], 'the tool change and the operation say ball nose');
     console.log('5 the Bit menu: ok');
   }
 } finally {

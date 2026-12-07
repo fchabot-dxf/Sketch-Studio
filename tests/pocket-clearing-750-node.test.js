@@ -251,7 +251,7 @@ const harness = (app) => {
   const note = () => openRowWords(app); // TASK 1153: the card's notes section is gone: the clearing's words are its operation's row
   const typedRaw = (cls, v) => { const i = q(cls); i.value = v; i.dispatchEvent(new app.window.Event('change')); };
   const typed = (cls, v) => editStep(app, () => typedRaw(cls, v)); // TASK S2: a change of the open operation = its own step (tests/helpers/prepare-open.js)
-  const shown = (row) => { const r = q(`.cut-row[data-row="${row}"]`); return r.style.display !== 'none' && !('off' in r.dataset); }; // TASK 813: a row that does not apply stays in place, greyed (data-off): not shown as an applicable row
+  const shown = (row) => { const r = q(`.cut-row[data-row="${row}"]`); return Boolean(r) && r.style.display !== 'none' && !('off' in r.dataset); }; // TASK 813: a row that does not apply stays in place, greyed (data-off): not shown as an applicable row
   const toggleLoop = () => editStep(app, () => { const i = q('.cut-loop'); i.checked = !i.checked; i.dispatchEvent(new app.window.Event('change')); }); // TASK S2: a change of the open operation = its own step (tests/helpers/prepare-open.js)
   const bit = (id) => editStep(app, () => pickBit(app, id)); // TASK 1111: a bit of My bits picked in the Tool menu (its own step)
   return { q, pressEl, clickAt, pick, clearing, note, typed, bit, shown, toggleLoop };
@@ -280,7 +280,7 @@ let saved = null;
       const n0 = st.history.length;
       h.toggleLoop();
       eq([V2_PLAN.get(kA).loop, st.history.length], [true, n0 + 1], `${pat}: Loop on, ONE undo step`);
-      eq(hintFor(h.q('.cut-row[data-row="finishAllowance"] [data-hint]')), 'Left on the walls by the clearing passes; the Origin’s inside cut takes it off for a clean edge. 0 = none.', `${pat}: TASK 766 / 770 / 850: Loop on: the finish is the Origin's native inside cut for every pattern (the row's hint, param-hints.js)`);
+      // (TASK 1153 (e): a Pocket has no Finish allowance row: TASK 766 / 850's hint check of that row retired)
       // TASK 1153: the card's notes section is gone: its "one closed loop" is the row's words; its "same line" / Origin depth-pass lines (descriptions) are said nowhere now
       ok(/\+ wall: one closed loop$/.test(h.note()), `${pat}: the row: ${h.note()}`); // TASK 835e / 850: one loop per area // TASK 775: a closed loop has no start point (no "ends where it starts")
       eq(elementsOf(shaperSvgOf(st, planEntries())).map((e) => [e.cutType, /Z$/.test(e.d)]).sort(), [['online', true], ['inside', true], ['guide', false]].sort(), `${pat}: the download: ONE closed on-line path + the Origin's inside cut + 1 guide start mark (TASK 835e / 850)`);

@@ -89,21 +89,13 @@ try {
   const NAME = 'bromont';
   eq(exportFileName(NAME), 'bromont.svg', '3: Off: the 884 name');
 
-  // the card: open the Contour, its Passes tab, the row
+  // the card: TASK 1153 (f): no Split into files rows any more; a design SAVED with a split is kept and exported as split (below)
   const contour = storeOps()[1];
   app2.prepare.edit(contour.id);
   const card = doc.querySelector('#prepare-panel .cut-card');
-  app2.press(card.querySelector('.cut-tab[data-tab="passes"]'));
-  const row = card.querySelector('.cut-row[data-row="splitFiles"]'), every = card.querySelector('.cut-row[data-row="splitEvery"]');
-  eq([row.style.display, row.hasAttribute('data-off-tab'), row.querySelector('.cut-field-label').textContent], ['', false, 'Split into files'], '3: the row is on the Contour card\'s Passes tab');
-  eq([...row.querySelectorAll('.cut-preset')].map((b) => [b.textContent, b.classList.contains('is-active')]), [['Off', true], ['By depth', false], ['By levels', false]], '3: Off | By depth | By levels, Off by default');
-  ok(every.hasAttribute('data-off'), '3: its number row is greyed while Off');
+  eq([card.querySelector('.cut-row[data-row="splitFiles"]'), card.querySelector('.cut-row[data-row="splitEvery"]')], [null, null], '3: no Split into files row, no number row (TASK 1153)');
   const sigBefore = describeOperations(st).map((o) => o.outOfDate);
-  app2.press([...row.querySelectorAll('.cut-preset')].find((b) => b.textContent === 'By depth'));
-  const input = every.querySelector('.cut-split-every');
-  eq([every.querySelector('.cut-field-label').textContent, input.value, every.querySelector('.cut-split-unit').textContent, every.hasAttribute('data-off')], ['Depth per file', '10', 'mm', false], '3: By depth: Depth per file, 10 mm by default');
-  input.value = '10'; input.dispatchEvent(new app2.window.Event('change'));
-  ok(card.querySelector('.cut-ok').classList.contains('is-lit') && !card.querySelector('.cut-tab-dot'), '3: OK lights: a change to save (TASK 1119: no tab dot any more)');
+  app2.prepare.view().setOpField('splitFiles', 'depth'); app2.prepare.view().setOpField('splitDepth', 10); // what a saved design holds
   app2.prepare.ok();
   eq(storeOps()[1].settings.splitFiles, 'depth', '3: stored on the operation');
   eq(describeOperations(st).map((o) => o.outOfDate), sigBefore, '3: the paths do not go out of date (the split is the export\'s only)');
@@ -146,9 +138,7 @@ try {
 
   // By levels 30
   app2.prepare.edit(contour.id);
-  app2.press([...card.querySelectorAll('.cut-row[data-row="splitFiles"] .cut-preset')].find((b) => b.textContent === 'By levels'));
-  eq([every.querySelector('.cut-field-label').textContent, input.value, every.querySelector('.cut-split-unit').textContent], ['Levels per file', '20', 'levels'], '3: By levels: Levels per file, 20 by default');
-  input.value = '30'; input.dispatchEvent(new app2.window.Event('change'));
+  app2.prepare.view().setOpField('splitFiles', 'levels'); app2.prepare.view().setOpField('splitLevels', 30); // (TASK 1153: a saved By levels 30: no row)
   app2.prepare.ok();
   const byL = exportFileOf(st), levelCount = new Set(contourEls.map(depthOf)).size;
   const nL = namedFiles(byL.files, exportFileName(NAME));
@@ -169,15 +159,14 @@ try {
 
   // Off again: one file, byte-identical, the 884 name
   app2.prepare.edit(contour.id);
-  app2.press([...card.querySelectorAll('.cut-row[data-row="splitFiles"] .cut-preset')].find((b) => b.textContent === 'Off'));
+  app2.prepare.view().setOpField('splitFiles', 'off');
   app2.prepare.ok();
   const off = exportFileOf(st);
   eq([off.svg, off.files, exportFileName(NAME)], [whole, null, 'bromont.svg'], '3: Off again: the one file of before, byte for byte, the 884 name');
-  ok(every.hasAttribute('data-off'), '3: Off: the number row greyed again');
 
   // ── 4. Autosend per chunk (fake upload) ──
   app2.prepare.edit(contour.id);
-  app2.press([...card.querySelectorAll('.cut-row[data-row="splitFiles"] .cut-preset')].find((b) => b.textContent === 'By depth'));
+  app2.prepare.view().setOpField('splitFiles', 'depth');
   app2.prepare.ok();
   const files = namedFiles(exportFileOf(st).files, exportFileName(NAME)), setKey = tickedSetKey();
   const api = createFakeShaperApi({ folders: ['Relief'] });

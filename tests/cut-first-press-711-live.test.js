@@ -6,6 +6,9 @@
 //  * TYPED + ENTER, THEN PRESSED: Step depth typed 3 + Enter (a real key, its character with it), then one press on Terraces: set. Enter's commit leaves the rows'
 //    scroll where it was (before, on the phone, it jumped).
 // No console error / page exception. Evidence: .evidence/1096/press-711-<part>.png (the Layout and Step depth rows after the first press, 2x).
+// TASK 1153 (owner's settings audit): the Layout row is gone. The same two checks run on the Roughing's Geometry tab instead: its Clear around part field
+// (boundaryOffset) typed, then ONE press on Boundary's Bounding box (typed 4, not committed: the press commits 4 and sets Bounding box); then 3 + Enter, the rows'
+// scroll kept, and one press on Silhouette sets it. Evidence: the Boundary and Clear around part rows.
 import assert from 'node:assert';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -56,17 +59,18 @@ async function phase(part) {
       if (!await evalJs(`document.querySelector('.sk-sidebar').classList.contains('open')`)) await clickEl(touch ? '.sk-sidebar-chevron' : '.sk-sidebar-btn');
       await waitFor(`document.querySelector('.sk-sidebar').classList.contains('open')`, 'the drawer opens'); await sleep(300);
     };
-    const layout = () => evalJs(`[...document.querySelectorAll('.cut-row[data-row="roughLayout"] .cut-preset')].map((b) => [b.dataset.value, b.classList.contains('is-active')])`);
-    const stored = () => evalJs(`(() => { const op = window.__prepareView.activeOp(); return { roughLayout: op.settings.roughLayout ?? null, stepDepth: op.settings.stepDepth ?? null }; })()`);
+    // TASK 1153: Boundary's Silhouette and Bounding box presets (the Layout row they stand in for is gone) and the Clear around part field
+    const layout = () => evalJs(`[...document.querySelectorAll('.cut-row[data-row="boundary"] .cut-preset')].filter((b) => b.dataset.value === 'silhouette' || b.dataset.value === 'box').map((b) => [b.dataset.value, b.classList.contains('is-active')])`);
+    const stored = () => evalJs(`(() => { const op = window.__prepareView.activeOp(); return { boundary: op.settings.boundary ?? null, boundaryOffset: op.settings.boundaryOffset ?? null }; })()`);
     const scrollTop = () => evalJs(`document.querySelector('#prepare-panel .cut-rows').scrollTop`);
     const typeStep = async (text) => {
-      await clickEl('.cut-step-depth');
-      await evalJs(`(() => { document.querySelector('.cut-step-depth').select(); return true; })()`);
+      await clickEl('.cut-boundary-offset');
+      await evalJs(`(() => { document.querySelector('.cut-boundary-offset').select(); return true; })()`);
       await send('Input.insertText', { text });
       await sleep(200);
     };
     const shot = async (name) => {
-      const clip = await evalJs(`(() => { const rs = ['.cut-row[data-row="roughLayout"]', '.cut-row[data-row="stepDepth"]'].map((q) => document.querySelector(q).getBoundingClientRect());
+      const clip = await evalJs(`(() => { const rs = ['.cut-row[data-row="boundary"]', '.cut-row[data-row="boundaryOffset"]'].map((q) => document.querySelector(q).getBoundingClientRect());
         const x = Math.max(0, Math.min(...rs.map((r) => r.left)) - 4), y = Math.max(0, Math.min(...rs.map((r) => r.top)) - 4);
         return { x, y, width: Math.min(innerWidth, Math.max(...rs.map((r) => r.right)) + 4) - x, height: Math.min(innerHeight, Math.max(...rs.map((r) => r.bottom)) + 4) - y, scale: 2 }; })()`);
       const { data } = await send('Page.captureScreenshot', { format: 'png', clip });
@@ -91,32 +95,32 @@ async function phase(part) {
     await addOnReliefLive(t, 'roughing'); await sleep(400);
     const opId = await evalJs(`import('/apps/shaper/src/operations-store.js').then((m) => m.storeOps().find((x) => x.type === 'roughing').id)`);
     await openOpLive(t, opId);
-    await clickEl('.cut-tab[data-tab="passes"]');
-    await waitFor(`document.querySelector('.cut-tab[data-tab="passes"]').classList.contains('is-active')`, part + ': the Passes tab');
+    await clickEl('.cut-tab[data-tab="geometry"]'); // TASK 1153: the Geometry tab (Boundary, Clear around part): the Passes tab has no Layout row any more
+    await waitFor(`document.querySelector('.cut-tab[data-tab="geometry"]').classList.contains('is-active')`, part + ': the Geometry tab');
 
-    // 1. typed, then pressed: the press commits the value and sets Nested
-    check(JSON.stringify(await layout()) === JSON.stringify([['terraces', true], ['nested', false]]), `[${part}] Layout: Terraces in effect (${JSON.stringify(await layout())})`);
+    // 1. typed, then pressed: the press commits the value and sets Bounding box
+    check(JSON.stringify(await layout()) === JSON.stringify([['silhouette', true], ['box', false]]), `[${part}] Boundary: Silhouette in effect (${JSON.stringify(await layout())})`);
     await typeStep('4');
-    await clickEl('.cut-row[data-row="roughLayout"] .cut-preset[data-value="nested"]');
+    await clickEl('.cut-row[data-row="boundary"] .cut-preset[data-value="box"]');
     await sleep(300);
     const l1 = await layout(), s1 = await stored();
     const f1 = await shot(`press-711-${part}.png`);
-    console.log(`[${part}] after ONE press on Nested (Step depth typed 4, not committed): layout ${JSON.stringify(l1)}, stored ${JSON.stringify(s1)}; evidence ${f1}`);
-    check(JSON.stringify(l1) === JSON.stringify([['terraces', false], ['nested', true]]), `[${part}] the first press set Nested (${JSON.stringify(l1)})`);
-    check(s1.roughLayout === 'nested' && s1.stepDepth === 4, `[${part}] the operation stores Nested and the typed Step depth 4 (${JSON.stringify(s1)})`);
+    console.log(`[${part}] after ONE press on Bounding box (Clear around part typed 4, not committed): boundary ${JSON.stringify(l1)}, stored ${JSON.stringify(s1)}; evidence ${f1}`);
+    check(JSON.stringify(l1) === JSON.stringify([['silhouette', false], ['box', true]]), `[${part}] the first press set Bounding box (${JSON.stringify(l1)})`);
+    check(s1.boundary === 'box' && s1.boundaryOffset === 4, `[${part}] the operation stores Bounding box and the typed Clear around part 4 (${JSON.stringify(s1)})`);
 
-    // 2. typed + Enter (a real key), then pressed: Enter's commit keeps the rows' scroll, the press sets Terraces
+    // 2. typed + Enter (a real key), then pressed: Enter's commit keeps the rows' scroll, the press sets Silhouette
     await typeStep('3');
     const top0 = await scrollTop();
     await sendRealKey(send, 'Enter', 'Enter', 13, 0, String.fromCharCode(13));
     await sleep(300);
     const top1 = await scrollTop(), s2 = await stored();
-    check(s2.stepDepth === 3, `[${part}] Enter committed Step depth 3 (${JSON.stringify(s2)})`);
+    check(s2.boundaryOffset === 3, `[${part}] Enter committed Clear around part 3 (${JSON.stringify(s2)})`);
     check(top1 === top0, `[${part}] Enter's commit kept the rows' scroll (${top0} -> ${top1})`);
-    await clickEl('.cut-row[data-row="roughLayout"] .cut-preset[data-value="terraces"]');
+    await clickEl('.cut-row[data-row="boundary"] .cut-preset[data-value="silhouette"]');
     await sleep(300);
     const l2 = await layout(), s3 = await stored();
-    check(JSON.stringify(l2) === JSON.stringify([['terraces', true], ['nested', false]]) && s3.roughLayout === 'terraces', `[${part}] after Enter, the first press set Terraces (${JSON.stringify(l2)}, ${JSON.stringify(s3)})`);
+    check(JSON.stringify(l2) === JSON.stringify([['silhouette', true], ['box', false]]) && s3.boundary === 'silhouette', `[${part}] after Enter, the first press set Silhouette (${JSON.stringify(l2)}, ${JSON.stringify(s3)})`);
     check(problems.length === 0, `[${part}] no console error / page exception${problems.length ? ': ' + problems.slice(0, 3).join(' | ') : ''}`);
   } finally {
     await close();

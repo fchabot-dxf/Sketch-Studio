@@ -447,8 +447,15 @@ export function typeRefusal(type, keys) {
   const open = keys.filter((k) => parseKey(k).kind === 'chain').length, an = /^[aeiou]/i.test(t.menuLabel) ? 'an' : 'a', needs = `${an} ${t.menuLabel.toLowerCase()} needs a closed shape`;
   if (closedOnly(t) && open) return keys.length === 1 ? `This open line can’t be ${an} ${t.menuLabel}: ${needs}` : `${open === keys.length ? `These ${open} open lines` : `${open} of the ${keys.length} shapes are open lines and`} can’t be ${an} ${t.menuLabel}: ${needs}`; // owner turn 2716's wording
   if (type === STOCK_TYPE_ID && keys.length > 1) return `The Stock is one shape, not ${keys.length}`;
+  // TASK 1153 (h): a Contour only on a 3D part (a relief's levels, a Fusion slope): on a drawn shape it is the plain Inside / On line / Outside cut (those buttons)
+  if (type === CONTOUR_TYPE) {
+    const flat = keys.filter((k) => { const r = regionOf(k) || {}; return !r.slope && !(Array.isArray(r.levels) && r.levels.length); }).length;
+    if (flat) return keys.length === 1 ? CONTOUR_FLAT_WORDS : `${flat} of the ${keys.length} shapes ${flat === 1 ? 'is a drawn shape' : 'are drawn shapes'}: ${CONTOUR_FLAT_WORDS.charAt(0).toLowerCase()}${CONTOUR_FLAT_WORDS.slice(1)}`;
+  }
   return null;
 }
+/** TASK 1153 (h): the plain line when a Contour is asked for a drawn shape. */
+export const CONTOUR_FLAT_WORDS = 'A Contour finishes a 3D part (a relief or a sloped shape): for a drawn shape use Inside, On line or Outside';
 // TASK 1111: THE BIT A NEW OPERATION STARTS WITH: the last bit picked from My bits (the card's Tool menu) for an operation of its KIND (a Roughing, a Contour, or one
 // of the 2D types: their levelsOp, else '2d'), while that bit is still in My bits; none (nothing picked yet on this page, or the bit was deleted) = no bit: the new
 // operation asks for one. App state, like the step depth above: ONE memory per kind.
@@ -711,18 +718,17 @@ function planHoldNoteItems(state, opts) {
 /** TASK 777: the short note line for an open toolpath (e.g. Loop-off programmed clearing). */
 export const OPEN_PATH_AUTOPASS_NOTE = 'AutoPass runs back along it on the next pass';
 
-// TASK 745: the PROGRAMMED POCKET. The last stepover / finish allowance / raster angle / Loop (TASK 750) set on any record are the next record's when its
-// Clearing is first set to a computed pattern (null = never set: the declared default, #core POCKET_CLEARING; the allowance by document unit; Loop off).
-// A new pocket's Clearing is Freehand (the default). App state, like the step depth above.
-let lastStepoverV = POCKET_CLEARING.stepoverPct.default, lastAllowanceV = null, lastRasterAngleV = POCKET_CLEARING.rasterAngle.default, lastLoopV = false;
+// TASK 745: the PROGRAMMED POCKET. The last stepover / Loop (TASK 750) set on any record are the next record's when its Clearing is first set to a computed pattern
+// (null = never set: the declared default, #core POCKET_CLEARING; Loop off). A new pocket's Clearing is Freehand (the default). App state, like the step depth above.
+// TASK 1153 (e): a new programmed pocket's Finish allowance and Raster angle are FIXED (no rows): the document unit's default allowance (allowanceDefault) and Auto
+// (POCKET_CLEARING.rasterAngle.default): pocketFixed below; a stored value is kept and honoured.
+let lastStepoverV = POCKET_CLEARING.stepoverPct.default, lastLoopV = false;
 export const lastStepover = () => lastStepoverV;
 export function rememberStepover(pct) { const n = Number(pct); if (n > 0) lastStepoverV = n; return lastStepoverV; }
-export const lastFinishAllowance = () => lastAllowanceV ?? allowanceDefault(docUnit());
-export function rememberFinishAllowance(mm) { const n = Number(mm); if (Number.isFinite(n) && n >= 0) lastAllowanceV = n; return lastFinishAllowance(); }
 export const lastLoop = () => lastLoopV;
 export function rememberLoop(on) { lastLoopV = on === true; return lastLoopV; }
-export const lastRasterAngle = () => lastRasterAngleV;
-export function rememberRasterAngle(v) { if (v === 'auto') { lastRasterAngleV = 'auto'; return lastRasterAngleV; } const n = Number(v); if (Number.isFinite(n)) lastRasterAngleV = n; return lastRasterAngleV; }
+/** TASK 1153 (e): the FIXED settings of a programmed pocket (its card has no rows for them): { finishAllowance, rasterAngle }. */
+export const pocketFixed = () => ({ finishAllowance: allowanceDefault(docUnit()), rasterAngle: POCKET_CLEARING.rasterAngle.default });
 
 /**
  * clearingSummary(key, storedRec, state, loops, loopPolys, owned) — TASK 745: what a programmed pocket's clearing is, read off THE derivation (deriveCuts through

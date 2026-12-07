@@ -14,6 +14,9 @@
 const LIST = [];
 const LISTENERS = new Set();
 let seq = 0;
+let revision = 0; // TASK 1136: bumped on every change of the list (shaper-doc.js shaperDocRevision)
+/** TASK 1136: the list's change mark. */
+export const selectionsRevision = () => revision;
 let clearToken = null; // TASK 795c: tracks SA-15 row-X / Clear-all clear steps in Prepare undo/redo snapshots without mutating saved docs
 let clearSeq = 0;
 
@@ -107,6 +110,7 @@ export function setSelections(next, { all = false, sync = true, clearToken: next
   const removed = LIST.filter((e) => !kept.has(e.id)).map(clone);
   LIST.length = 0;
   LIST.push(...fresh);
+  revision++;
   if (nextToken !== undefined) clearToken = nextToken ? clone(nextToken) : null;
   for (const fn of LISTENERS) {
     fn({ removed, all: Boolean(all) && removed.length > 0, sync, restoreIds, redoClear, redoPayloads });

@@ -94,11 +94,11 @@ export function createPrepareStage({ getController, getMode, history, panelEl, c
   function keepWanted() {
     const pv = prepareView, st = sketchState();
     if (!pv || !st) return;
-    const ctx = pv.pathsContext(), sigs = new Set();
-    for (const it of planMemberItems()) { const s = pathsSigOf(it.planKey, it.rec, ctx); if (s) sigs.add(s); }
+    const ctx = pv.pathsContext(), sigs = new Set(), items = planMemberItems();
+    for (const it of items) { const s = pathsSigOf(it.planKey, it.rec, ctx); if (s) sigs.add(s); }
     for (const s of pv.openSignatures()) sigs.add(s);
     if (session && session.preview) for (const s of session.preview.sigs.values()) sigs.add(s);
-    for (const s of generatedSigs()) sigs.add(s); // TASK S3: an out-of-date operation's last paths (drawn faint) are kept
+    for (const s of generatedSigs(items.map((it) => it.id))) sigs.add(s); // TASK S3: an out-of-date operation's last paths (drawn faint) are kept; TASK 1140: the plan's operations only
     retainPaths(sigs);
   }
   // TASK 817 (brief item 6): a row spins only once its operation has been generating for SPIN_AFTER_MS (a quick derivation finishes before: no flicker). `pendingSince`:

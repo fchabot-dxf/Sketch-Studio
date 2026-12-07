@@ -41,6 +41,15 @@ function unknownJointOf(c, scene) {
 export const DOCUMENT_VERSION = 3;
 
 /**
+ * TASK 1136 (owner 2026-12-06: a phone dropped the tab on a detailed STL relief): a LARGE IMMUTABLE value of a document (a Shaper STL source's mesh text, 9-15 MB)
+ * is written in full, and carries beside it the HASH of its content, computed ONCE when the value entered the document: field `<name>` (a string) and field
+ * `<name>Hash` (a string) on the same object. What compares documents (#ui/document-buffer-core.js docChangeSig: the autosave's and the open tabs' change
+ * signatures) reads the hash, never the text; what saves one writes the text. A document read without the hash (saved before task 1136) gets it when the host
+ * reads the value in again (its next capture carries it). The hash is opaque here (#core never inspects `hosts`): the host that writes the value makes it.
+ */
+export const BLOB_HASH_SUFFIX = 'Hash';
+
+/**
  * TASK 575: a copy of a joint or shape record without its `dragTarget`: the solver's mouse-spring target, which the select tool sets
  * only while the user drags it. It is not part of the drawing: a save (the autosave runs during a long drag), an undo snapshot and a
  * load (a design stored while a drag was in progress) all drop it, so no target outlives its drag.

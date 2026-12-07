@@ -781,6 +781,7 @@ export function startShaperApp({
   // ── S6a: the app shell — a view router over Design / Prepare / Review. (modes.js: declared once, the node test kit calls it too) ──
   const VIEWS = findViews(document);
   let modes = null; // the mode router (created below, once the views it enters exist)
+  let reviewOps = null; // TASK 1153 (PART 8): the Simulation stage's Operations card (prepare.mountList, below)
 
   let reviewView = null;       // TASK 459: the 3D Review (mounted on first entry, three imported dynamically)
   let showStockThickness = () => {}; // TASK 460: re-syncs the Review card's thickness field after a document restore (assigned below)
@@ -1008,6 +1009,7 @@ export function startShaperApp({
     el.hidden = !el.textContent;
   }
   async function enterReview(st) {
+    if (reviewOps) reviewOps.refresh(); // TASK 1153 (PART 8): its card shows the plan of now
     showTickLine(st);
     const call = ++reviewCall; // TASK 817: the last call wins (the views wait for the paths being generated and for the file made in the background)
     exportSim.refresh(reviewSig(st)); // TASK 801: the simulation's timeline of this plan (the same preview copy; until it is there, or while an operation is out of date, no run)
@@ -1043,7 +1045,7 @@ export function startShaperApp({
     // TASK 1153 (PART 8, owner: "Make this card the op card and also keep the tick check box on prepare and simulate" / "But dont keep the line about tool change"): the
     // Simulation stage's bottom card IS the Operations list, the same list as Prepare's (prepare-stage.js mountList: its rows, ticks, menu with Suppress, selected row; no
     // bit-change heading rows); a tick shows / hides that operation in the 3D / 2D / Paths views (onPlanChange above); Edit / Duplicate go to Prepare, where the card is
-    prepare.mountList(document.getElementById('review-ops'), { goTo: () => modes.showMode('prepare') });
+    reviewOps = prepare.mountList(document.getElementById('review-ops'), { goTo: () => modes.showMode('prepare') });
     SettingsManager.subscribe((key) => { if (fusionUi) fusionUi.notifyProjectChanged(); if ((key === null || key === 'DOC_UNIT' || isPrecisionKey(key)) && modes.current() === 'review' && designController) enterReview(designController.state); });
     document.getElementById('review-reset').addEventListener('click', () => reviewView && reviewView.reset());
     document.getElementById('review-top').addEventListener('click', () => reviewView && reviewView.top());

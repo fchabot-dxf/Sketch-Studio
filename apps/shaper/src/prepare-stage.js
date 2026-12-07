@@ -308,8 +308,9 @@ export function createPrepareStage({ getController, getMode, history, panelEl, c
   // Simulation stage's bottom card), with Prepare's options; every mount is refreshed together (refreshLists: the rows, ticks, lit row and spinners stay one)
   const moreLists = new Set();
   function refreshLists() { opList.refresh(); for (const l of moreLists) l.refresh(); }
-  // the plan changed while Prepare is not showing (paths generated, an Undo, another document): the lists (the Simulation stage's card shows) and the host
-  function planChanged() { refreshLists(); onPlanChange(); }
+  // the plan changed while Prepare is not showing (paths generated, an Undo): the host; the Simulation stage's card too while that stage shows (a list reads its rows'
+  // paths for the inputs of now: read in a stage that does not show it, an item could be filed for inputs a restore has not finished: S3 would then call it out of date)
+  function planChanged() { if (getMode() === 'review') for (const l of moreLists) l.refresh(); onPlanChange(); }
   // `goTo`: what opening an operation from that host first does (the Simulation stage: show Prepare, where its card is), before its Edit / Duplicate
   function mountList(hostEl, { goTo = () => {} } = {}) {
     const l = createOpList(hostEl, { ...listOptions, onEdit: (op) => { goTo(); listOptions.onEdit(op); }, onDuplicate: (op) => { goTo(); listOptions.onDuplicate(op); } });
@@ -552,7 +553,7 @@ export function createPrepareStage({ getController, getMode, history, panelEl, c
       setSession(null); // TASK S2: another document: no operation stays open (its undo point went with the history of the document left)
       forgetPaths(); // TASK S3: another document (or an import): nothing of it is out of date, it is generated as it is read (as before)
       if (getMode() === 'prepare') mountPrepare();
-      else { if (prepareView) { prepareView.destroy(); prepareView = null; } planChanged(); } // re-mounted from the restored state on next entry
+      else { if (prepareView) { prepareView.destroy(); prepareView = null; } onPlanChange(); } // re-mounted from the restored state on next entry (the Simulation card: enterReview refreshes it)
     },
     cutPanel,
     opList,

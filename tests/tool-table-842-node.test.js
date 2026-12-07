@@ -197,8 +197,8 @@ try {
   pressEl('.cut-bit-trigger'); pressEl('.cut-bit-opt[data-bit="bit-tbn"]');
   eq([opRec().toolDia, opRec().cutterShape, opRec().taperAngle, opRec().shankDia, 'cutLength' in opRec()], [1, 'taperball', 3.5, 6.35, false], 'a tapered bit: its tip, its cone (the upcut\'s cutting length gone)');
   eq(q('.cut-bit-line').textContent, 'Tapered ball nose · 3.5° per side · shank 6.35 mm', 'the line under the Tool row shows it (TASK 1111; "TBN 1mm" says its tip)');
-  ok(!qa('.cut-note div').some((d) => /cutting length/.test(d.textContent)), 'no cutting length: no note');
   app.prepare.ok();
+  ok(!/cutting length/.test(openRowSub(app, storeOps()[0].id) || ''), 'no cutting length: no such line on the row (TASK 1153: was the card note): ' + openRowSub(app, storeOps()[0].id));
   eq([...new Set(toolDiaAttrs(exportOf()))], ['1.000 mm'], 'shaper:toolDia = the TIP diameter');
   eq(describeOperations(st, planEntries())[0].heading, 'Change to TBN 1mm', 'its tool change');
   // TASK 1111: no Custom to go back to: the Tool menu lists My bits only

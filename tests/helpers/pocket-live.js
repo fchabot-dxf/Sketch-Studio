@@ -12,6 +12,7 @@
 //   tests/pocket-loop-750-fusion-live.test.js     Fusion mode (?host=fusion, window.adsk stubbed, the SA-7 drafted-pocket payload): fusionPhase
 // openPocketPage() = the browser, the page, the download folder and the page tools; setupPockets() = the drawing and the rectangle pocket every phase starts from.
 // Screenshots to .evidence/745/ (EVIDENCE_DIR overrides).
+import { cardNoteLive, rowWordsLive } from '../op-row-1153-live.js'; // TASK 1153: the card's notes section is gone: its words are cut-plan.js's note functions' (or the operation's row)
 import assert from 'node:assert';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -131,7 +132,7 @@ export async function openPocketPage({ tag, phone = false, fusion = false, evide
     const card = () => evalJs(`({ type: ${CARD_TYPE_JS}, clearing: document.querySelector('.cut-clear-cur').textContent,
       rows: [...document.querySelectorAll('.cut-row[data-row="stepover"], .cut-row[data-row="finishAllowance"], .cut-row[data-row="loop"], .cut-row[data-row="rasterAngle"]')].filter((r) => getComputedStyle(r).display !== 'none' && !('off' in r.dataset)).map((r) => r.dataset.row),
       loop: document.querySelector('.cut-loop').checked,
-      stepover: document.querySelector('.cut-stepover').value, len: document.querySelector('.cut-stepover-len').textContent, note: [...document.querySelectorAll('.cut-note div')].sort((a, b) => !!a.querySelector('.cut-note-warn') - !!b.querySelector('.cut-note-warn')).map((d) => d.textContent) })`); // TASK 825: the card lists its warning lines FIRST; this reads the facts first and the warnings after (a stable sort), as these tests were written
+      stepover: document.querySelector('.cut-stepover').value, len: document.querySelector('.cut-stepover-len').textContent })`).then(async (c) => ({ ...c, note: await cardNoteLive({ evalJs }) })); // TASK 1153: the card's notes section is gone: the note's words are cut-plan.js's note functions' (facts first, warnings after, as these tests were written)
     const look = () => evalJs(`({ paths: document.querySelectorAll('#prepare-toolpath-group .sk-clear-path').length, cleanup: document.querySelectorAll('#prepare-toolpath-group .sk-clear-cleanup').length,
       leftover: document.querySelectorAll('#prepare-cut-group .sk-leftover').length, band: document.querySelectorAll('#prepare-cut-group .sk-band').length,
       d: [...document.querySelectorAll('#prepare-toolpath-group .sk-clear-path')].map((p) => p.getAttribute('d').length).reduce((a, b) => a + b, 0) })`);

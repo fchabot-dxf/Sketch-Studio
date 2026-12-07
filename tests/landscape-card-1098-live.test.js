@@ -70,8 +70,8 @@ const layout = () => evalJs(`(() => { const R = (q) => { const e = document.quer
     return { left: Math.round(r.left * 10) / 10, top: Math.round(r.top * 10) / 10, right: Math.round(r.right * 10) / 10, bottom: Math.round(r.bottom * 10) / 10, h: Math.round(r.height * 10) / 10 }; };
   const P = '#prepare-panel ';
   return { view: R('#view-prepare'), panel: R('#prepare-panel'), stl: R(P + '.stl-card'), card: R(P + '.cut-card'), head: R(P + '.cut-op-headrow'),
-    tabs: R(P + '.cut-tabs'), tab: R(P + '.cut-tab.is-active'), rows: R(P + '.cut-rows'), bit: R(P + '.cut-bit-trigger'), note: R(P + '.cut-note'), noteWrap: R(P + '.cut-note-wrap'),
-    actions: R(P + '.cut-actions'), ok: R(P + '.cut-ok'), cancel: R(P + '.cut-cancel'), preview: R(P + '.cut-preview'), noteEm: parseFloat(getComputedStyle(document.querySelector(P + '.cut-note')).fontSize) }; })()`);
+    tabs: R(P + '.cut-tabs'), tab: R(P + '.cut-tab.is-active'), rows: R(P + '.cut-rows'), bit: R(P + '.cut-bit-trigger'),
+    actions: R(P + '.cut-actions'), ok: R(P + '.cut-ok'), cancel: R(P + '.cut-cancel'), preview: R(P + '.cut-preview') }; })()`);
 const openStl = async () => {
   await evalJs('delete window.showOpenFilePicker'); // the <input type=file> path (as on a phone): the chooser can be intercepted
   await send('DOM.getDocument', { depth: 0 });
@@ -201,9 +201,7 @@ const checkCard = async ({ w, h, mobile, foldMesh = false }) => {
   console.log(`${tag}: the Bit row changed: "${before}" -> "${other.name}"`);
   // touch targets
   if (mobile) for (const k of ['tab', 'ok', 'cancel', 'preview']) assert.ok(L[k] && L[k].h >= 44 - 0.5, `${tag}: the ${k} target is >= 44 px tall: ${JSON.stringify(L[k])}`);
-  // a card that fits its column is unchanged: the note area keeps its three lines
-  const natural = await evalJs(`(() => { const c = document.querySelector('#prepare-panel .cut-card'), rows = c.querySelector('.cut-rows'); return rows.scrollHeight <= rows.clientHeight + 0.5; })()`);
-  if (natural) assert.ok(Math.abs(L.note.h - 4.2 * L.noteEm) < 1, `${tag}: the card fits: its note area keeps its three lines (4.2em = ${4.2 * L.noteEm} px): ${JSON.stringify(L.note)}`);
+  // (TASK 1153: the card's notes area is gone: the check that it kept its three lines retires with it)
   await clickEl('#prepare-panel .cut-cancel');
   return L;
 };

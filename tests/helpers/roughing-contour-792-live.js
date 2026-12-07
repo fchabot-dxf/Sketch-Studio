@@ -14,6 +14,7 @@
 //  G (both): Prepare draws the part's HEIGHT MAP (#core/height-map.js: one PNG image) under every cut layer, no pointer events; a drawn design has none.
 //  PHONE 390 x 844 (touch): the same up to the Operations list and the Review.
 // No console error / page exception. Screenshots (.evidence/792/<name>-*.png).
+import { cardNoteLive, rowWordsLive } from '../op-row-1153-live.js'; // TASK 1153: the card's notes section is gone: its words are cut-plan.js's note functions' (or the operation's row)
 import assert from 'node:assert';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -192,7 +193,7 @@ export async function roughingContourPhase(part) {
     // TASK 817: the open operation's new paths (and the levels note they carry) are made on request: the card's Preview, in the background
     await previewLive({ clickEl, waitFor }, what + ': the preview of the 1/4 in bit');
     await tab('passes');
-    const note = await evalJs(`[...document.querySelectorAll('.cut-note div')].map((d) => d.textContent)`);
+    const note = await cardNoteLive({ evalJs }); // TASK 1153: the card's notes section is gone: the levels' words are cut-plan.js levelsNoteItems'
     console.log(`${what}: Roughing note ${JSON.stringify(note)}`);
     assert.ok(note.some((n) => /^Roughing: \d+ levels?, /.test(n)), what + ': the note: its levels');
     await shot(`${what}-roughing-card.png`, '#prepare-panel .cut-card');

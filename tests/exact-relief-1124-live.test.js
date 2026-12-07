@@ -8,6 +8,7 @@
 //   them: more passes than its levels); Adaptive heights pressed OFF: the Step depth live again, the Leftover greyed; ON again; the 3D Review built (its grid at the
 //   declared 0.2 mm cell), screenshot, and the time between frames while the view turns (desktop / phone, logged).
 // No console error / page exception. Evidence: .evidence/1124/live-<device>-card.png, live-<device>-review.png.
+import { cardNoteLive, rowWordsLive } from './op-row-1153-live.js'; // TASK 1153: the card's notes section is gone: its words are the note functions' (or the operation's row)
 import assert from 'node:assert';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -82,13 +83,12 @@ const openStl = async (what) => {
   await sleep(500);
 };
 const op = (type) => evalJs(`import('/apps/shaper/src/operations-store.js').then((o) => { const x = o.storeOps().find((y) => y.type === ${JSON.stringify(type)}); return x && { id: x.id, settings: x.settings }; })`);
-const card = () => evalJs(`(() => { const row = (n) => document.querySelector('#prepare-panel .cut-row[data-row="' + n + '"]');
+const card = async () => ({ ...(await evalJs(`(() => { const row = (n) => document.querySelector('#prepare-panel .cut-row[data-row="' + n + '"]');
   const st = (n) => { const r = row(n); return r ? { shown: r.style.display !== 'none' && !('offTab' in r.dataset), off: 'off' in r.dataset } : null; };
   return { heights: st('adaptiveHeights'), checked: !!document.querySelector('#prepare-panel .cut-adaptive-heights') && document.querySelector('#prepare-panel .cut-adaptive-heights').checked,
     leftover: st('leftover'), leftoverValue: document.querySelector('#prepare-panel .cut-leftover').value, step: st('stepDepth'),
     presets: [...document.querySelectorAll('#prepare-panel .cut-row[data-row="leftover"] .cut-preset')].map((b) => [b.textContent, b.classList.contains('is-active')]),
-    label: document.querySelector('#prepare-panel .cut-row[data-row="adaptiveHeights"] [data-hint]').textContent,
-    note: [...document.querySelectorAll('#prepare-panel .cut-note div')].map((d) => d.textContent) }; })()`);
+    label: document.querySelector('#prepare-panel .cut-row[data-row="adaptiveHeights"] [data-hint]').textContent }; })()`)), note: await cardNoteLive(t) }); /* TASK 1153: the card's notes section is gone: the note's words are read off cut-plan.js's note functions (tests/op-row-1153-live.js cardNoteLive) */
 
 async function phase(dev) {
   await openStl(dev);

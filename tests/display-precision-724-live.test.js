@@ -6,6 +6,7 @@
 //  4. reload keeps both settings (the selects, SettingsManager); SketchStudio (same origin) sees the same stored settings;
 //  5. 390 px: the same Length 5 card + the Style panel rows fit the screen.
 // Screenshots (.evidence/724/).
+import { cardNoteLive, rowWordsLive } from './op-row-1153-live.js'; // TASK 1153: the card's notes section is gone: its words are the note functions' (or the operation's row)
 import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -87,10 +88,9 @@ try {
   await clickWorld(60, -40); // the pocket
   await waitFor(`!document.querySelector('#prepare-panel .cut-card').hidden`, 'the cut card');
   await stepLive(s2Steps, () => typeLive(s2Steps, 'roughing')); // TASK 1105: no type change: the operation deleted and a Roughing made of its shape
-  const card = () => evalJs(`({ step: document.querySelector('.cut-step-depth').value, depth: document.querySelector('.cut-depth').value || document.querySelector('.cut-depth').placeholder.slice('From model ('.length, -1), /* TASK S2: a Roughing's Depth From model: its placeholder 'From model (8)' */ note: [...document.querySelectorAll('.cut-note div')].map((d) => d.textContent) })`);
+  const card = () => evalJs(`({ step: document.querySelector('.cut-step-depth').value, depth: document.querySelector('.cut-depth').value || document.querySelector('.cut-depth').placeholder.slice('From model ('.length, -1), /* TASK S2: a Roughing's Depth From model: its placeholder 'From model (8)' */ })`).then(async (c) => ({ ...c, note: await cardNoteLive({ evalJs }) })); // TASK 1153: the stepped note's words are cut-plan.js steppedNoteItems' (the card's notes section is gone)
 
   // 1. Defaults: Length 3, Angle 1, Show trailing zeros OFF
-  await waitFor(`document.querySelectorAll('.cut-note div').length > 0`, 'the stepped note');
   const def = await card();
   console.log('Default card: ' + JSON.stringify(def));
   assert.strictEqual(def.step, '1', 'Default (3, trailing zeros OFF): Step depth 1');

@@ -89,7 +89,6 @@ try {
     return !document.querySelector('#prepare-panel .cut-actions').hidden ? 'open' : document.querySelector('#prepare-panel .cut-rows').hidden && document.querySelector('#prepare-panel .cut-op-headrow').hidden ? 'type menu' : 'other'; })()`);
   const head = () => evalJs(`document.querySelector('#prepare-panel .cut-op-head').textContent`);
   const shapes = () => evalJs(`[...document.querySelectorAll('#prepare-panel .cut-geo-shape .cut-geo-name')].map((e) => e.textContent)`);
-  const note = () => evalJs(`[...document.querySelectorAll('#prepare-panel .cut-note div')].map((d) => d.textContent)`);
   const opsNow = () => evalJs(`import('/apps/shaper/src/operations-store.js').then((m) => m.storeOps().map((o) => ({ id: o.id, type: o.type, n: o.geometry.length })))`);
   const rows = () => evalJs(`[...document.querySelectorAll('#prepare-ops .ops-row')].map((r) => ({ id: r.dataset.id, lit: r.classList.contains('is-selected') }))`);
   const drawn = () => evalJs(`document.querySelectorAll('#prepare-cut-group > g').length`);

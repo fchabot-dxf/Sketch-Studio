@@ -20357,3 +20357,31 @@ favicon, apple-touch-icon and the in-app icons are untouched (tests assert them 
 Evidence: .evidence/1149/maskable-preview.png (before/after under circle, squircle, rounded square, 192 px; rendered by resvg through the same functions, no browser).
 Owner: an installed app takes the new icon when Chrome refreshes its WebAPK (a day or so after the manifest changes) or after uninstall + reinstall.
 Find: resvg `render().pixels` is a copying getter (read once, not per pixel).
+
+## TURN 1153
+
+Task 1153 (owner: simpler Shaper operation cards; tasks 1139 + 1153 as one), worktree `agents/cards-1153`, one commit per part.
+
+### PART 1: the card's notes section goes (owner: "these notes section is useless remove it")
+Every note kind the card could show (main c7d626f3: the card's `.cut-note` area, built by prepare-view.js factsOf lines 1108-1112 + prepare-stage.js cardModel's `line`), and where each went:
+- DESCRIPTIONS (gone; said nowhere now): cut-plan.js steppedNoteItems "Pocket 1 (8mm): 8 steps, 1 to 8 mm · outlines 0.176 mm apart" (+ its close-outline warning) and "undercut below X cut straight";
+  levelsNoteItems "Roughing: N levels, a to b, terraces: N paths", "Roughing: X left on every wall for the Contour", "Roughing: N bands narrower than X left uncut", "Roughing: up to N raised
+  areas left standing ...", "Contour: N levels ...: N passes along the walls and N rings ..."; holdNoteItems "Outside: 4 tabs, 10 mm wide, 2 mm thick: 1 pass at ... + 4 gaps at ...", "Gaps: cut the
+  side against the part ...", "Outside: onion skin ...", "Tabs: N gaps of X left uncut ...", "Each gap keeps X of wood ...", "Placed where a gap strip fits ..."; clearingNoteItems "Pocket: spiral, 12 turns in
+  1 line + wall, stepover, m of path, about N min", "Drawn for a X bit ...", "Wall cut in the same line ...", "Depth passes: set Pass Depth or AutoPass on the Origin", "AutoPass runs back along it ...",
+  the leftover "Leftover: X not reached by a X bit" + its reason (drawn orange on the canvas); supportsNoteItems "Supports: N columns, ..." / "none in the work area" / "N support edits off the
+  work area (kept)" (the canvas draws the supports). The row's existing words already carry the counts (levels, gaps, turns: operations.js describe).
+- REFUSALS (nothing is made, or not what was asked): ON THE OPERATION'S ROW (operations.js describe, its second line; THE words: cut-plan.js): a Roughing / Contour with nothing to cut and why
+  (nothingToCutWords: ROUGHING_REFUSED: no Stock / no shape / shape gone / no room / band; "no level, or the part has no depth"; a slope that could not be read), refused tabs / skin and why
+  (holdRefusalWords; was "tabs refused on N"), fewer tabs than asked (holdShortfallWords "only 2 of 4 tabs fit[: part of the outline is too narrow for a gap strip]"), a refused clearing and why
+  ("refused: <CLEARING_REFUSED>; cut as Freehand"; was "refused on N: cut as Freehand"), a refused Loop ("loop refused: <why>"), deeper than the bit's cutting length (tool-table.js cutLengthNote:
+  "never a refusal" in 842's words, but the wood is not what was asked: kept visible, the conservative reading).
+- ACTION REFUSALS (the card's one `line`: a shape an open operation cannot take, a type pick that left shapes out, a boundary Pick on an open line): Prepare's one-line notice
+  (#prepare-notice), the place the same refusal already had when no card is open (the row is hidden while an operation is open: TASK 1106).
+- Not the notes section, kept: the Tool row's own line (bit summary / "Choose a tool"), its V-bit pocket / ball nose scallop line (.cut-bit-note), "Changed in My bits", the stepover's "= 2.4 mm".
+Tests: cards-notes-1153-node (fail-first on main: `.evidence/1153/fail-first-part1.txt`: the card had its notes area; the row said "1 shape: nothing to cut"); every test that read `.cut-note`
+reads the operation's row (tests/op-row-1153.js, op-row-1153-live.js rowWordsLive) or, where it counted a description (levels, passes, steps), the same words from cut-plan.js's note
+functions (cardNoteLive / steppedNoteItems: those functions keep no app caller once PART 8 drops the 3D info's notes: listed for a later removal). Retired: noshift-813-live's note cases (a
+note appearing / changing / going, the long note scrolling in its area), note-warnings-825-live's V1 (warnings first, fade + chevron: now "no notes area; the Outside's row says only 5 of 8
+tabs fit"), landscape-card-1098-live's "the note area keeps its three lines", the card's warning colour in stepped-spacing-716-live. online-tabs-775-node: 11 digest sets' Operations words
+changed on purpose (their rows now say why tabs / a clearing are refused; download, preview copy, 3D identical).

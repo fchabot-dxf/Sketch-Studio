@@ -1,6 +1,7 @@
 // tests/stepped-adaptive-717-live.test.js — TASK 717: in the real page (Fusion mode, adsk stubbed, the SA-7 R3 floor fillet pocket) the stepped card's
 // "Adaptive stepping" checkbox replaces the Step depth row by the Resolution row (Coarse / Medium / Fine presets); switching Coarse -> Fine updates the
 // card note, the 3D Review (its levels and info) and the downloaded export (export == Review). Real clicks. Screenshots to .evidence/717/.
+import { cardNoteLive, cardNoteWarnLive, rowWordsLive } from './op-row-1153-live.js'; // TASK 1153: the card's notes section is gone: its words are the note functions' (or the operation's row)
 import assert from 'node:assert';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -70,8 +71,7 @@ const zoomReview = async () => {
 const cardState = () => evalJs(`({ checked: document.querySelector('.cut-adaptive').checked,
   rows: [...document.querySelectorAll('.cut-rows .cut-row')].filter((r) => getComputedStyle(r).display !== 'none' && !('off' in r.dataset)).map((r) => r.dataset.row || r.dataset.param),
   resolution: document.querySelector('.cut-step-deviation').value,
-  presets: [...document.querySelectorAll('.cut-row[data-row="stepDeviation"] .cut-preset')].map((b) => b.textContent + (b.classList.contains('is-active') ? '*' : '')),
-  note: [...document.querySelectorAll('.cut-note div')].map((d) => d.textContent) })`);
+  presets: [...document.querySelectorAll('.cut-row[data-row="stepDeviation"] .cut-preset')].map((b) => b.textContent + (b.classList.contains('is-active') ? '*' : '')) })`).then(async (c) => ({ ...c, note: await cardNoteLive({ evalJs }) })); // TASK 1153: the note's words are cut-plan.js's note functions' (the card's notes section is gone)
 const exportDepths = async () => {
   for (const f of fs.readdirSync(dlDir)) fs.rmSync(path.join(dlDir, f));
   await openStage('review');

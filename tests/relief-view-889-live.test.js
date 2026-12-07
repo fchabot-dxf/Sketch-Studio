@@ -6,6 +6,7 @@
 //     text inside its button and the card; the Roughing's Layout row (Terraces | Nested) two buttons side by side (before 889: "erraceNested", the row fell on
 //     the 4-column bit grid). The rows checked are printed.
 // No console error / page exception. Screenshots: .evidence/889/<device>-*.png.
+import { cardNoteLive } from './op-row-1153-live.js'; // TASK 1153: the card's notes section is gone: its words are cut-plan.js's note functions'
 import assert from 'node:assert';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -154,7 +155,7 @@ async function phase(what) {
   await shot(`${what}-contour-canvas.png`, '#prepare-canvas', 0);
   R.contour = await checkCard(what + ' Contour');
   await tab('passes');
-  const note = await evalJs(`[...document.querySelectorAll('#prepare-panel .cut-note div')].map((d) => d.textContent).join(' ')`);
+  const note = (await cardNoteLive({ evalJs })).join(' '); // TASK 1153: the card's notes section is gone: the passes' words are cut-plan.js levelsNoteItems'
   R.passes = Number((/(\d+) passes along the walls/.exec(note) || [])[1]);
   R.lines = await evalJs(`document.querySelectorAll('#prepare-toolpath-group .sk-clear-path').length`);
   R.marks = await evalJs(`document.querySelectorAll('#prepare-toolpath-group .sk-travel-steps .sk-travel').length`);

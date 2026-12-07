@@ -7,6 +7,7 @@
 //   at the margin: the board's top is the depth origin).
 // No page exception / console error. Screenshots (legible, .evidence/1089/): <phase>-1-roughing-card.png, <phase>-2-contour-card.png, <phase>-3-3d.png,
 // <phase>-4-3d-zoom.png.
+import { cardNoteLive } from './op-row-1153-live.js'; // TASK 1153: the card's notes section is gone: its words are cut-plan.js's note functions'
 import assert from 'node:assert';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
@@ -107,7 +108,7 @@ async function addOn(tag, type, partKey, n) {
   assert.ok(await evalJs(`(() => { const i = document.querySelector('#prepare-panel .cut-depth'); return !!i && i.offsetParent !== null; })()`), `${tag}: the card's Depth row shown (tabs ${JSON.stringify(tabs)}, ${depthTab})`);
   await evalJs(`(() => { const r = document.querySelector('#prepare-panel .cut-depth'); if (r) r.scrollIntoView({ block: 'center' }); })()`);
   await sleep(200);
-  const note = await evalJs(`document.querySelector('#prepare-panel .cut-note').textContent`);
+  const note = (await cardNoteLive({ evalJs })).join(''); // TASK 1153: the card's notes section is gone: the levels' words are cut-plan.js levelsNoteItems'
   console.log(`${tag}: the ${type}'s note ${JSON.stringify(note)}`);
   const inU = (mm) => (field.unit === 'in' ? String(Number((mm / 25.4).toFixed(3))) : String(mm));
   const span = note.startsWith(type === 'roughing' ? 'Roughing:' : 'Contour:') ? note.match(/levels,\s+([0-9.]+)\s+to\s+([0-9.]+)\s/) : null; // (the note's spaces may be no-break ones: \s)

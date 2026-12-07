@@ -8,6 +8,7 @@
 //   * the 3D Review and the Paths view with the Silhouette (the pocket reaches x = -12.7: the outline grown by 2 bits), then Shape: Pick + a click on the window
 //     (the selection stays the part), the Paths view and the 3D Review follow (the pocket reaches x = 7.3: the window grown by 2 bits), the Prepare look too.
 // No console error / page exception. Screenshots: .evidence/810/<device>-*.png.
+import { rowWordsLive } from './op-row-1153-live.js'; // TASK 1153
 import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -95,7 +96,7 @@ const openStage = async (id) => {
 };
 const tab = async (id) => { await clickEl(`.cut-tab[data-tab="${id}"]`); await waitFor(`document.querySelector('.cut-tab[data-tab="${id}"]').classList.contains('is-active')`, `the ${id} tab`); await sleep(120); };
 const rows = () => evalJs(`[...document.querySelectorAll('#prepare-panel .cut-rows .cut-row')].filter((r) => getComputedStyle(r).display !== 'none').map((r) => (r.dataset.row || r.dataset.param) + ('off' in r.dataset ? ':off' : ''))`); // TASK 813: a row that does not apply stays in place, greyed (:off)
-const OUTSIDE = ['#prepare-panel', '#prepare-panel .cut-card', '#prepare-panel .cut-field', '#prepare-panel .cut-tabs', '#prepare-panel .cut-rows', '#prepare-panel .cut-note', '#prepare-ops', '#prepare-dir-legend', '#prepare-canvas'];
+const OUTSIDE = ['#prepare-panel', '#prepare-panel .cut-card', '#prepare-panel .cut-field', '#prepare-panel .cut-tabs', '#prepare-panel .cut-rows', '#prepare-ops', '#prepare-dir-legend', '#prepare-canvas'];
 const snap = () => evalJs(`(() => { const out = {}; const r2 = (n) => Math.round(n * 100) / 100;
   for (const sel of ${JSON.stringify(OUTSIDE)}) [...document.querySelectorAll(sel)].forEach((e, i) => { const b = e.getBoundingClientRect(); out[sel + '#' + i] = [r2(b.left), r2(b.top), r2(b.width), r2(b.height)].join(','); });
   return out; })()`);
@@ -158,7 +159,8 @@ async function phase() {
   await tab('geometry');
   await clickEl('.cut-boundary-kinds .cut-preset[data-value="shape"]');
   await waitFor(`!!document.querySelector('.cut-row[data-row="boundaryShape"]') && !('off' in document.querySelector('.cut-row[data-row="boundaryShape"]').dataset)`, `${device}: the Boundary shape row`);
-  assert.strictEqual(await evalJs(`[...document.querySelectorAll('.cut-note div')].map((d) => d.textContent).join(' | ')`), 'Roughing: nothing to cut: no boundary shape yet: press Pick, then click a closed shape', `${device}: the note says why nothing is cut`);
+  const why = await rowWordsLive({ evalJs }); // TASK 1153: a refusal is said on the operation's row (the card's notes section is gone)
+  assert.ok(why && why.endsWith('nothing to cut: no boundary shape yet: press Pick, then click a closed shape'), `${device}: the row says why nothing is cut: ${why}`);
   await shot('shape-none.png', '#prepare-panel .cut-card');
   await clickEl('.cut-boundary-pick');
   await waitFor(`document.getElementById('prepare-canvas').classList.contains('is-picking')`, `${device}: picking`);

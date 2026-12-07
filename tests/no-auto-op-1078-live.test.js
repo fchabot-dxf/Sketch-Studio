@@ -8,6 +8,7 @@
 // No console error / page exception. Screenshots (.evidence/1078/): <phase>-1-ops-empty.png (the Operations list after the open), <phase>-2-roughing-card.png (the new
 // Roughing's card with its levels note), <phase>-3-ops-roughing.png (the list after OK), <phase>-1b-heightmap-at-open.png / <phase>-4-heightmap.png (the canvas: the height map at the open /
 // with the Roughing).
+import { cardNoteLive } from './op-row-1153-live.js'; // TASK 1153: the card's notes section is gone: its words are cut-plan.js's note functions'
 import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -117,9 +118,9 @@ try {
     await waitFor(`${CARD_TYPE_JS} === 'Roughing' && !document.querySelector('#prepare-panel .cut-actions').hidden`, D + ': the part\'s new Roughing, open', 60000);
     const layoutRow = await evalJs(`(() => { const r = document.querySelector('#prepare-panel .cut-row[data-row="roughLayout"]'); return !!r && !('off' in r.dataset); })()`);
     await previewLive(t, D + ': the Roughing preview');
-    const note = await evalJs(`[...document.querySelectorAll('#prepare-panel .cut-note div')].map((d) => d.textContent)`);
-    console.log(`${D}: the Roughing card note ${JSON.stringify(note)}; Layout row ${layoutRow}`);
-    assert.ok(note.some((n) => /^Roughing: \d+ levels?, /.test(n)), D + ': the card says the part\'s levels: ' + JSON.stringify(note));
+    const note = await cardNoteLive({ evalJs }); // TASK 1153: the card's notes section is gone: the levels' words are cut-plan.js levelsNoteItems'
+    console.log(`${D}: the Roughing's levels note ${JSON.stringify(note)}; Layout row ${layoutRow}`);
+    assert.ok(note.some((n) => /^Roughing: \d+ levels?, /.test(n)), D + ': the Roughing has the part\'s levels: ' + JSON.stringify(note));
     await shot(`${D}-2-roughing-card.png`, '#prepare-panel .cut-card');
     await okLive(t);
     assert.deepStrictEqual(await ops(), [{ type: 'roughing', keys: [key] }], D + ': OK: ONE Roughing, holding the part');

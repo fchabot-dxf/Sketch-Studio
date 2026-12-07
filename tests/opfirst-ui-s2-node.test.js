@@ -5,7 +5,7 @@
 //  2. the QUICK FLOW (TASK S3: the toolbar's button): a type = a NEW operation holding the shape, created OPEN (header, Shapes, OK / Cancel); Cancel = nothing created, nothing in the undo stack;
 //  3. an OPEN operation: a click on a shape puts it in / takes it out; an open line is refused with ONE plain line in Prepare's notice (TASK 1153: was the card's note area); empty canvas pans; Esc = Cancel;
 //  4. edits PREVIEW live (the plan's entries) and OK makes the whole session ONE undo step (Undo: as before it; Redo: back);
-//  5. a click on a shape in operations: no card (TASK S3); the rows of its operations highlighted (Roughing + Contour: exactly those 2 rows);
+//  5. a click on a shape in operations: no card (TASK S3); TASK 1132: it selects the shape only, no row is lit;
 //  6. the list: a row tap selects (its shapes); the SELECTED row alone shows Edit, Duplicate, X (in that order); a tap on another row moves them; a double-click opens;
 //  7. Edit + changes + Cancel = the operation as it was, no undo entry; Duplicate + Cancel = no copy; Duplicate + OK = the copy right after (the user's order), one step;
 //  8. in the open card: a shape row's X takes the shape out (TASK 1105: no type change: the card has no type menu);
@@ -110,9 +110,9 @@ try {
   app.redo();
   eq([ops(), recs()], [['pocket:A1,B2'], ['pocket:A:6', 'pocket:B:6']], '4: Redo: the session again');
 
-  // 5. a click on a shape in an operation: the type menu only, its row highlighted
+  // 5. a click on a shape in an operation: the type menu only, no row lit
   clickAt('A');
-  eq([card(), rows()], ['hidden', ['Pocket · 6 mm | 2 regions *']], '5: a click on A (in the Pocket): no card (TASK S3); the Pocket\'s row highlighted');
+  eq([card(), rows()], ['hidden', ['Pocket · 6 mm | ⅛″ end mill · 2 regions']], '5: a click on A (in the Pocket): no card (TASK S3); the Pocket\'s row highlighted');
   eq(app.prepare.opList.inspectActions()[0].actions, [], '5: (a shape click selects no row: no row actions)');
 
   // 6. the list: a row tap selects; TASK 1106: no inline Edit / Duplicate / Delete buttons (they are in the row context menu); a double-click opens
@@ -184,7 +184,7 @@ try {
   tab('heights'); typed('.cut-depth', '12'); pressEl('.cut-ok');
   eq(cOf(), [['roughing', 12], ['contour', 5]], '9: editing the Roughing\'s depth does not move the Contour');
   clickAt('C');
-  eq(items().filter((i) => i.picked).map((i) => i.id).sort(), [roughId, contourId].sort(), '9: a click on C (in Roughing + Contour): exactly those 2 rows highlighted');
+  eq(items().filter((i) => i.picked).map((i) => i.id), [], '9: a click on C (in Roughing + Contour): TASK 1132: it selects the shape only, no row is lit');
   eq(card(), 'hidden', '9: and no card (TASK S3)');
   pick('roughing');
   eq(storeOps().filter((o) => o.type === 'roughing').length, 2, '9: the quick flow on C again makes ANOTHER Roughing (never joins)');
@@ -216,7 +216,7 @@ try {
   rowAct(pocketId, 'ops-edit');
   clickAt('A'); clickAt('B'); pressEl('.cut-ok');
   eq(storeOps().find((o) => o.id === pocketId).geometry.length, 0, '11: A and B taken out: the Pocket is EMPTY');
-  ok(rows().some((r) => /^Pocket · 6 mm \| no shapes yet: click shapes to add$/.test(r)), '11: listed "no shapes yet: click shapes to add"');
+  ok(rows().some((r) => /^Pocket · 6 mm \| (.* · )?no shapes yet: click shapes to add$/.test(r)), '11: listed "no shapes yet: click shapes to add"');
   const saved = JSON.parse(JSON.stringify(captureShaperDoc()));
   ok(saved.version === 4 && saved.operations.some((o) => o.id === pocketId && o.geometry.length === 0), '11: saved (version 4) with no shapes');
   eq(saved.operations.find((o) => o.type === 'contour').settings.cutDepth, 5, '11: the Contour\'s own depth is saved');

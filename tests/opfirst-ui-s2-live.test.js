@@ -103,7 +103,7 @@ try {
   // TASK 1130: the card has no shape rows (a click on the canvas takes a shape out): the open operation's shapes, by their words
   const shapes = () => evalJs(`(() => { const pv = window.__prepareView, op = pv.activeOp(); return op.geometry.map((r) => pv.shapeLabel(r.key)); })()`);
   const note = () => evalJs(`[...document.querySelectorAll('#prepare-panel .cut-note div')].map((d) => d.textContent)`);
-  const rows = () => evalJs(`[...document.querySelectorAll('#prepare-ops .ops-row')].map((r) => ({ id: r.dataset.id, picked: r.classList.contains('is-picked'), acts: [...r.querySelectorAll('.ops-act')].map((b) => b.classList[1]), h: Math.round(r.getBoundingClientRect().height * 100) / 100,
+  const rows = () => evalJs(`[...document.querySelectorAll('#prepare-ops .ops-row')].map((r) => ({ id: r.dataset.id, picked: r.classList.contains('is-selected'), acts: [...r.querySelectorAll('.ops-act')].map((b) => b.classList[1]), h: Math.round(r.getBoundingClientRect().height * 100) / 100,
     actBox: [...r.querySelectorAll('.ops-act')].map((b) => { const q = b.getBoundingClientRect(); return [Math.round(q.width), Math.round(q.height)]; }) }))`);
   const pickType = async (id) => { await typeLive(t, id); await sleep(200); }; // TASK S3: a new operation = the operations toolbar's button (TASK 1105: an open operation is deleted first: the card has no type menu)
   const typeField = async (cls, v) => { await evalJs(`(() => { const i = document.querySelector('${cls}'); i.value = '${v}'; i.dispatchEvent(new Event('change')); })()`); await sleep(200); };
@@ -167,7 +167,7 @@ try {
     await waitFor(`import('/apps/shaper/src/operations-store.js').then((m) => m.storeOps().length === 1 && m.storeOps()[0].geometry.length === 2)`, label + ': Redo: the Pocket of A and B again');
     const pocketId = (await ops())[0].id;
 
-    // Roughing + Contour on C; a click on C: exactly those 2 rows highlighted, no card
+    // Roughing + Contour on C; a click on C: no row lit (TASK 1132), no card
     await clickWorld(120, 20); await pickType('roughing');
     await tab('heights'); await typeField('.cut-depth', '8'); await okLive(t);
     await clickWorld(120, 20);
@@ -193,9 +193,9 @@ try {
     await clickWorld(120, 20);
     await listOpen(true);
     const r2 = await rows();
-    assert.deepStrictEqual([r2.filter((r) => r.picked).map((r) => r.id).sort(), await cardState()], [[contourId, roughId].sort(), 'hidden'], label + ': a click on C (in Roughing + Contour): exactly those 2 rows highlighted; no card (TASK S3)');
+    assert.deepStrictEqual([r2.filter((r) => r.picked).map((r) => r.id).sort(), await cardState()], [[], 'hidden'], label + ': a click on C (in Roughing + Contour): TASK 1132: the shape only is selected, no row lit; no card (TASK S3)');
     assert.ok(r2.every((r) => r.acts.length === 0), label + ': (a shape click selects no row: no row actions)');
-    await shot(`${D}-5-two-rows-highlighted.png`, '#prepare-ops', 2);
+    await shot(`${D}-5-no-row-lit.png`, '#prepare-ops', 2);
 
     // the list: TASK 1106: no inline Edit / Duplicate / Delete buttons on any row; row heights never change; Edit & Duplicate live in the context menu
     const h1 = (await rows()).map((r) => r.h);
@@ -236,7 +236,7 @@ try {
     assert.strictEqual(await head(), `Pocket ${(await ops()).findIndex((o) => o.id === pocketId) + 1} · no shapes yet`, label + ': both shapes taken out');
     await clickEl('#prepare-panel .cut-ok');
     await listOpen(true);
-    assert.ok(await evalJs(`[...document.querySelectorAll('#prepare-ops .ops-row .ops-sub')].some((e) => e.textContent === 'no shapes yet: click shapes to add')`), label + ': listed "no shapes yet"');
+    assert.ok(await evalJs(`[...document.querySelectorAll('#prepare-ops .ops-row .ops-sub')].some((e) => e.textContent.endsWith('no shapes yet: click shapes to add'))`), label + ': listed "no shapes yet"');
     await shot(`${D}-7-empty-operation-listed.png`, '#prepare-ops', 2);
     await listOpen(false);
     await sleep(1500); // the autosave

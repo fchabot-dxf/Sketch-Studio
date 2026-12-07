@@ -242,7 +242,8 @@ export async function unitsPhase(t, label) {
   // (TASK 1111: no bit field any more: the note and the operations row read mm)
   assert.ok(/stepover 2\.54 mm/.test(after[0]) && /mm\/min/.test(after[0]) && after.includes('Drawn for a 6.35 mm bit: a smaller bit leaves ridges') && !after.some((x) => /\d in\b|in\/min|in²/.test(x)), label + ': the note reads mm at once: ' + JSON.stringify(after));
   const ops = await evalJs(`[...document.querySelectorAll('#prepare-ops [data-id]')].map((e) => e.textContent).join(' | ')`);
-  assert.ok(/6\.35 mm/.test(ops) && !/\d in\b/.test(ops), label + ': the operations row reads mm: ' + ops);
+  // TASK 1132: the row's second line starts with its bit, named by the catalogue (1/4 in end mill): not a unit to follow
+  assert.ok(/6\.35 mm/.test(ops) && !/\d in\b/.test(ops.split('1/4 in end mill').join('')), label + ': the operations row reads mm: ' + ops);
   await shot('units-after-note.png', '#prepare-panel .cut-card', 2);
   // a key-less settings change (a load / a reset / settings from another device): back to the defaults (mm) from in (TASK 1120: cm is no design unit any more)
   await t.setUnit('in');

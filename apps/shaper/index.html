@@ -742,8 +742,8 @@
     .ops-body[hidden] { display: none; }
     .ops-tool { margin: 8px 6px 5px; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--sk-prep-unit); }
     .ops-row { display: flex; align-items: stretch; gap: 0; min-height: 44px; margin-bottom: 4px; background: var(--sk-prep-field-bg); border: 2px solid transparent; border-radius: 6px; box-sizing: border-box; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-    .ops-row.is-picked { border-color: var(--sk-prep-geo-selected); }
-    .ops-row.is-open { background: var(--sk-prep-selected-fill); } /* TASK S2: the operation open in the card */
+    .ops-row.is-selected { border-color: var(--sk-prep-geo-selected); } /* TASK 1132: the tapped row, the one lit row */
+    .ops-row.is-selected, .ops-row.is-open { background: var(--sk-prep-selected-fill); } /* TASK S2: the operation open in the card */
     .ops-grip { flex: 0 0 24px; display: flex; align-items: center; justify-content: center; color: var(--sk-prep-unit); cursor: grab; border-radius: 4px; }
     .ops-grip:focus-visible { outline: 2px solid var(--sk-prep-focus); outline-offset: -2px; }
     .ops-pick { all: unset; box-sizing: border-box; flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 5px 4px; cursor: pointer; }

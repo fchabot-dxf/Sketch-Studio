@@ -229,6 +229,7 @@ const TICKED = Object.freeze({ ticked: true });
 export function mountPrepareView(state, svgEl, opts = {}) {
   if (!state || !svgEl) return { loops: [], selection: new Map(), destroy() {} };
   const onSelectionChange = opts.onSelectionChange || (() => {});
+  const rowOpId = opts.rowOpId || (() => null); // TASK 1132: the Operations list row the user TAPPED (the stage's state: null when the selection came from the canvas): with no operation open, the selected shapes show THAT operation's paths only
   const onNotice = opts.onNotice || (() => {}); // TASK 472: a transient one-line notice (the Stock role moved)
   const onCommitTabs = opts.onCommitTabs || (() => {}); // TASK 822: dragging a tab handle: an edit of the open operation's session (opId, geometry key, tabsAt)
   const onToggleShape = opts.onToggleShape || (() => {}); // TASK S2: Add shapes mode: a click on a shape (opId, target); the stage puts it in / takes it out (one undo step)
@@ -543,11 +544,11 @@ export function mountPrepareView(state, svgEl, opts = {}) {
   // only its own (a shape it shares with another operation shows that one when it is hovered and not one of the active operation's shapes)
   // TASK 817: each with its look and whether it is drawn faint (the open operation's, see openLookOf); `open` = a membership of the open operation
   const drawnItems = () => {
-    const op = activeOp(), out = [];
+    const op = activeOp(), row = op ? null : rowOpId(), out = [];
     for (const it of planMemberItems(TICKED)) {
       if (!(it.rec && it.rec.cutType)) continue;
       const st = stateOf(it.key);
-      if (!st || (op && selection.has(it.key) && it.opId !== op.id)) continue;
+      if (!st || (op && selection.has(it.key) && it.opId !== op.id) || (row && selection.has(it.key) && it.opId !== row)) continue; // TASK 1132: a tapped row's selection shows its own operation only
       if (op && it.opId === op.id) { const o = openLookOf(it); out.push({ it, st, look: o ? o.look : EMPTY_LOOK, faint: Boolean(o && o.faint), open: true }); continue; }
       const g = getLook(it); out.push({ it, st, look: g.look, faint: g.faint, open: false });
     }
@@ -620,7 +621,8 @@ export function mountPrepareView(state, svgEl, opts = {}) {
   const supportItems = () => {
     const open = activeOp(), out = [];
     if (open) { if (open.type === 'roughing') for (const it of planMemberItems()) if (it.opId === open.id) out.push({ it, editable: true }); return out; }
-    for (const it of planMemberItems(TICKED)) if (it.rec.cutType === 'roughing' && selection.has(it.key)) out.push({ it, editable: false });
+    const row = rowOpId(); // TASK 1132: a tapped row's selection shows its own operation's supports only
+    for (const it of planMemberItems(TICKED)) if (it.rec.cutType === 'roughing' && selection.has(it.key) && (!row || it.opId === row)) out.push({ it, editable: false });
     return out;
   };
   let supSel = null;  // { member: '<op id>|<geometry key>', id } the selected support (the open Roughing's)
@@ -1012,8 +1014,8 @@ export function mountPrepareView(state, svgEl, opts = {}) {
         handlePanZoomPointerDown(e, svgEl, viewState);
       }
     }
+    onSelectionChange(t || selectedTarget()); // notify the cut panel (last clicked target, or selected target | null); TASK 1132: BEFORE the redraw (the stage drops the tapped row there: the canvas then shows every operation of the shape)
     renderSelection(); renderHover();        // (renderHover also repaints the look layers) redraw on selection-CHANGE; refresh hover (a now-selected profile drops its hover)
-    onSelectionChange(t || selectedTarget()); // notify the cut panel (last clicked target, or selected target | null)
   };
   const onUp = (e) => {
     if (supportUp(e, true)) return; // TASK 1122

@@ -332,8 +332,8 @@ export async function listsPhase(t, label) {
     // TASK S2 (docs/OPERATIONS-MODEL.md 9.1): the quick flow makes a NEW operation each time: the rectangle, the L and the island are three operations (before S2 the
     // L and the island, the same settings, shared one)
     assert.strictEqual(ops.length, 3, label + ': 3 operations: the rectangle (Loop off), the L and the island (Loop on)');
-    assert.ok(ops.some((t) => /^Pocket \(spiral\) · .* \| 1 region · spiral, \d+ turns in 1 line \+ wall$/.test(t)), label + ': the rectangle row');
-    assert.strictEqual(ops.filter((t) => /^Pocket \(spiral\) · .* \| 1 region · spiral, \d+ turns \+ wall: one closed loop$/.test(t)).length, 2, label + ': the L and the island rows (each one closed loop, TASK 850)');
+    assert.ok(ops.some((t) => /^Pocket \(spiral\) · .* \| [^·|]+ · 1 region · spiral, \d+ turns in 1 line \+ wall$/.test(t)), label + ': the rectangle row');
+    assert.strictEqual(ops.filter((t) => /^Pocket \(spiral\) · .* \| [^·|]+ · 1 region · spiral, \d+ turns \+ wall: one closed loop$/.test(t)).length, 2, label + ': the L and the island rows (each one closed loop, TASK 850)');
     await shot(`${D}-ops-list.png`, '#prepare-ops', 2);
     if (phone) await clickEl('#prepare-ops .ops-head');
 }

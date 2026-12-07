@@ -126,7 +126,7 @@ export async function roughingContourPhase(part) {
     console.log('outline press at ' + JSON.stringify(p));
     await press(p.x, p.y);
     // TASK S3: a press SELECTS the outline and shows NO card: the rows of its operations are lit (the Roughing's)
-    await waitFor(`!!document.querySelector('#prepare-ops .ops-row.is-picked') && document.querySelector('#prepare-panel .cut-card').hidden`, 'the outline selected (its operation\'s row lit, no card)');
+    await waitFor(`window.__prepareView.selection.size > 0 && document.querySelector('#prepare-panel .cut-card').hidden`, 'the outline selected (its operation\'s row lit, no card)'); // TASK 1132: a canvas tap selects the shape only; no row is lit any more (S2's highlight retired)
   };
   // TASK S3: the operations toolbar's button (on a phone held upright a type that does not fit is in the Operations section's dropdown)
   const toolbarPick = async (id) => {
@@ -223,7 +223,8 @@ export async function roughingContourPhase(part) {
     console.log(`${what}: Operations ${JSON.stringify(list)}`);
     const iR = list.findIndex((x) => x.startsWith('Roughing')), iC = list.findIndex((x) => x.startsWith('Contour'));
     assert.ok(iR >= 0 && iC > iR, what + ': the Contour after the Roughing');
-    assert.ok(list[iR - 1] === '# Change to 1/4 in end mill' && list[iC - 1] === '# Change to 1/8 in ball nose', what + ': each under its own bit heading (TASK 1111: the picked bits\' names): ' + JSON.stringify(list));
+    // TASK 1132 (owner 2026-12-06): Prepare's list has no bit-change heading rows; each row's second line names its bit (TASK 1111: the picked bits' names)
+    assert.ok(list[iR].includes('| 1/4 in end mill · ') && list[iC].includes('| 1/8 in ball nose · '), what + ': each row names its own bit: ' + JSON.stringify(list));
     assert.ok(/levels?$/.test(list[iR]) && /levels?$/.test(list[iC]), what + ': the rows say their levels');
     await shot(`${what}-operations.png`, '#prepare-ops');
     await shot(`${what}-prepare.png`);

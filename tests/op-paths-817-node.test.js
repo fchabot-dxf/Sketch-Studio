@@ -206,6 +206,7 @@ try {
   const r5 = port.ran.length;
   pressEl('.cut-ok');
   eq([port.ran.length - r5, port.queued(), resultOf(sigsOf(pocket)[0]) === previewResult], [0, 0, true], '5: OK: no new job: what OK generates IS the preview (the same derivation, the same result object)');
+  await wait(600); // TASK 1147: a later tap, past the pairing window of the last tap on this row
   selectRow(pocket);
   eq(toolpaths().innerHTML, previewLook, '5: the committed look = the preview\'s');
   openOp(pocket); typed('.cut-depth', '24'); pressEl('.cut-preview'); await generate();

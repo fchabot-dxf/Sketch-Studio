@@ -227,7 +227,7 @@ function receive(msg) {
     noteOutcome({ id: msg.id, kind: j.kind, ms: took, outcome: 'error', message: String(msg.message) });
     j.reject(new Error(msg.message));
   } else if (j.kind === 'carve') { // TASK 1146: the 3D Review's grid
-    cam(`carve ${msg.id} answered in ${took} ms (carving ${Math.round(msg.result.carveMs)} ms): ${msg.result.nx} x ${msg.result.ny} cells`);
+    cam(`carve ${msg.id} answered in ${took} ms (carving ${Math.round(msg.result.carveMs)} ms, its steps ${Math.round(msg.result.stepsMs)} ms): ${msg.result.nx} x ${msg.result.ny} cells`);
     noteOutcome({ id: msg.id, kind: 'carve', ms: took, carveMs: Math.round(msg.result.carveMs), outcome: 'ok', cells: msg.result.nx * msg.result.ny });
     j.resolve(msg.result);
   } else {

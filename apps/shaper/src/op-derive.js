@@ -179,7 +179,7 @@ export function createPathsServer({ post, schedule }) {
   const geometry = (state) => { let g = geo.get(state); if (!g) { g = loopsWithPolygons(state); geo.set(state, g); } return g; };
   // every job runs with its sketch's arc samples (the page's: op-paths.js sketchRef, #core curve-kinds arcSamplesOf), so the polygons are the page's
   function run(job) {
-    if (job.type === 'carve') { const t0 = performance.now(), g = carveRelief(job.args); return { ...gridParts(g), carveMs: performance.now() - t0 }; } // (carveMs: the carve's own time, not its wait in the queue)
+    if (job.type === 'carve') { const t0 = performance.now(), g = carveRelief(job.args), t1 = performance.now(), parts = gridParts(g); return { ...parts, carveMs: t1 - t0, stepsMs: performance.now() - t1 }; } // (the carve's own time and its cells' steps', not their wait in the queue)
     if (job.type === 'paths') {
       const state = valueOf(job.state.$ref);
       return withArcSamples(state.arcSamples, () => {

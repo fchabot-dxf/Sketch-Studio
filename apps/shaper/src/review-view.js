@@ -419,7 +419,7 @@ export async function mountReviewView({ host, info, getInputs, look: initialLook
     const t1 = performance.now();
     carveJob(rel.carve).then((parts) => {
       if (!parts || call !== carveCall) return; // (superseded: a later build carves its own)
-      rel.grid = carvedGrid(parts); rel.stats.cells = parts.nx * parts.ny; rel.stats.ms.carve = parts.carveMs; rel.stats.ms.carveWait = performance.now() - t1 - parts.carveMs; // (the carve's own time; its wait: the queue, the copies)
+      rel.grid = carvedGrid(parts); rel.stats.cells = parts.nx * parts.ny; rel.stats.ms.carve = parts.carveMs; rel.stats.ms.steps = parts.stepsMs; rel.stats.ms.carveWait = performance.now() - t1 - parts.carveMs - parts.stepsMs; // (the carve's own time; its wait: the queue, the copies)
       if (simWaiting) { const spec = simWaiting; simWaiting = null; setSim(spec); } // (a run asked for while carving: on the part's own board now)
       else if (!simOn) { showRelief(rel); render(); } // (a simulation shows its own wood; its end shows this part)
       lastBuild = built(); logged();

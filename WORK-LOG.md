@@ -20320,3 +20320,13 @@ Task 1127 (owner 2026-12-06: "I'd also want back the app switcher above stages, 
   worker (the terrain, 23.5 mm deep, the Contour's default since 1124: Adaptive heights, Leftover 0.05 mm, about 470 heights, 1710 lines: 5.8-9.2 s), the test's own
   oracle (exportFileOf on the page's MAIN thread, which never derived that Contour: 3.8-3.9 s cold), the UI steps and the Autosend phase's sleeps; the exports themselves
   are short now (the Generate 0.65-1.7 s; worker export 2.6 s for the 4.2 MB preview, 56 ms for the split files). No re-derivation on the split changes. Not cut further here.
+## TURN 1149
+Maskable (Android home-screen) icons now FILL the launcher's shape. scripts/site-identity.cjs: `maskableParts(app)` splits the registry icon by its fixed shape
+(`<g clip-path='url(#cx)'>` layers: an optional leading M/H/V-only grid path with stroke-width 1.3, then the drawing). Background = tile colour + that grid, unclipped,
+full bleed (the grid already spans the 64 x 64, so no extension is needed; Trace has no grid, plain tile colour; no registry field was needed). Drawing = the rest,
+scaled about the icon's own centre (32, 32; no re-centring, the designer's centring stays: owner: Shaper looked off-centre when re-centred on its pixel bbox) so its farthest drawn pixel (rendered alone at 4 px/unit) sits MASKABLE_MARGIN (0.02) inside the
+W3C safe zone (centred circle, diameter 80 % of the size). Scales: Sketch 0.817, Shaper 0.981, Pen Plotter 0.866, Trace 0.788 (was 0.64 for all). The 'any' icons,
+favicon, apple-touch-icon and the in-app icons are untouched (tests assert them equal to the registry icon's render). Test tests/pwa-installable-1128.test.js: 192 checks.
+Evidence: .evidence/1149/maskable-preview.png (before/after under circle, squircle, rounded square, 192 px; rendered by resvg through the same functions, no browser).
+Owner: an installed app takes the new icon when Chrome refreshes its WebAPK (a day or so after the manifest changes) or after uninstall + reinstall.
+Find: resvg `render().pixels` is a copying getter (read once, not per pixel).

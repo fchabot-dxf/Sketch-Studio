@@ -270,9 +270,10 @@ try {
       // Tap handle -> sidebar opens; stage buttons are at the top of the sidebar (>= 44 px tall)
       await tapSel('.sk-sidebar-chevron');
       await waitFor(`document.querySelector('.sk-sidebar')?.classList.contains('open')`, `${app.name} ${vp.name}: tap handle opens sidebar`);
+      const appRowBottom = await evalJs(`Math.round(document.querySelector('.sk-sidebar-apps').getBoundingClientRect().bottom)`); // TASK 1127: the app row is the drawer's first section; the stage buttons follow it directly
       const stages = await evalJs(`[...document.querySelectorAll('.sk-sidebar-stage')].map((b) => { const r = b.getBoundingClientRect(); return { label: b.textContent.trim(), tab: b.dataset.tab, h: Math.round(r.height), top: Math.round(r.top) }; })`);
       assert.deepStrictEqual(stages.map((s) => s.label), app.stages, `${app.name} ${vp.name}: sidebar has all stage buttons`);
-      assert(stages[0].h >= 44 && stages[0].top >= 0 && stages[0].top < 30, `${app.name} ${vp.name}: sidebar stage buttons sit at top >= 44 px (${JSON.stringify(stages[0])})`);
+      assert(stages[0].h >= 44 && stages[0].top >= appRowBottom && stages[0].top < appRowBottom + 30, `${app.name} ${vp.name}: sidebar stage buttons sit at the top (right under the app row, which ends at ${appRowBottom}), >= 44 px tall (${JSON.stringify(stages[0])})`);
 
       // Tap outside on backdrop closes sidebar
       await tapPt(vp.w - 20, Math.round(vp.h / 2));

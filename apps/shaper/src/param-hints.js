@@ -30,8 +30,6 @@ const PARAMS = {
   finishAllowance: { label: 'Finish allowance', hint: ({ loop, roughing } = {}) => (roughing ? 'Left on every wall by the roughing levels, for a finishing pass (a Contour) to take off. 0 = none.' : `Left on the walls by the clearing passes; ${loop ? 'the loop’s turn along the wall' : 'the Origin’s inside cut'} takes it off for a clean edge. 0 = none.`) }, // TASK 792: Roughing's allowance
   // TASK S2 (docs/OPERATIONS-MODEL.md 4.3, owner rulings turns 2710-2716): the OPEN operation's card: its Shapes (an X each), OK, Cancel (TASK 1105: its Duplicate is the Operations list row's). TASK 792's
   // Contour row and Edit contour are gone: the Contour is an operation type of its own (the operations toolbar).
-  opShapes: { label: 'Shapes', hint: 'The shapes this operation cuts. Click a shape on the drawing to add it, or click it again to take it out.', items: ['opRemoveShape'] },
-  opRemoveShape: { label: 'Take out', hint: 'Takes this shape out of the operation. It stays in its other operations.' },
   opOk: { label: 'OK', hint: 'Keeps the changes: one step of Undo.' },
   opCancel: { label: 'Cancel', hint: 'Puts the operation back as it was when you opened it (Esc does the same).' },
   // TASK 817 (owner turns 2745-2748): toolpaths are made on OK, in the background; Preview makes them for the card's settings now, on request
@@ -73,6 +71,8 @@ const PARAMS = {
   adaptiveSteps: { label: 'Adaptive stepping', hint: 'Places the steps by how far they may stray from the slope: more steps where it is nearly flat, fewer where it is steep.' },
   stepDepth: { label: 'Step depth', hint: ({ contour } = {}) => (contour ? 'How much deeper each contour pass goes. Smaller passes follow the slope more closely but take more cuts.' : 'How much deeper each step goes. Smaller steps follow the slope more closely but take more cuts.') }, // TASK 792: a Contour's fine step
   stepDeviation: { label: 'Resolution', hint: 'The most the steps may stray from the true slope. Finer gives more steps.' },
+  adaptiveHeights: { label: 'Adaptive heights', hint: 'Lets the app choose every height of the Contour on a relief, and rings over the flatter ground between them, from the Leftover and the bit. Off: a pass every Step depth.' }, // TASK 1124
+  leftover: { label: 'Leftover', hint: 'The most wood the Contour may leave on a relief, between two passes. Each level is this much deeper than the last, and the flat ground round each level gets rings close enough for this bit to leave no more than this between them. Smaller follows the model more closely but takes more passes and longer to work out.' }, // TASK 1124
   holdPart: { label: 'Hold part', hint: 'Keeps a cut-out part (or the waste of a hole) from coming loose when the cut goes through.', items: HOLD_PART.modes.map((m) => `holdPart:${m.id}`) },
   tabCount: { label: 'Tab count', hint: 'How many tabs. Auto spaces them along the outline by its length. Drag a tab on the outline to move it (the operation open): its shape then keeps its tabs where they are, and the count stays fixed until you pick Auto or type a count.' },
   tabWidth: { label: 'Tab width', hint: ({ online } = {}) => (online ? 'How long each gap left uncut in the line is; the wood it keeps is this minus the bit diameter.' : 'How long each tab is, along the outline.') }, // TASK 775: an On line cut's tabs are gaps in the line

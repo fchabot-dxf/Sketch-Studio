@@ -16,7 +16,7 @@ import fs from 'node:fs';
 import zlib from 'node:zlib';
 import './node-app.js';
 import { loadCase, md5, canonical } from './opfirst-measure.js';
-import { TABS_PLACED_822, LEAD_IN_REMOVED_836, ROUGHING_FIXES_1083 } from './opfirst-corpus.js'; // the cases whose files changed on purpose since the baseline (tasks 822, 836, 1083)
+import { TABS_PLACED_822, LEAD_IN_REMOVED_836, ROUGHING_FIXES_1083, DRAWN_CENTRES_1124, RELIEF_CONTOUR_1138 } from './opfirst-corpus.js'; // the cases whose files changed on purpose since the baseline (tasks 822, 836, 1083, 1138; 1124: the Paths only)
 import { nodeWorkerPort } from './node-paths-worker.js';
 import { pageBefore879 } from './page-879.js'; // TASK 879: the baseline's page held every joint (the file is compared with its page as then)
 import { applyShaperDoc } from '../../apps/shaper/src/shaper-doc.js';
@@ -77,8 +77,8 @@ export async function runPathsCorpus(part, parts, slice = 0, slices = 1) {
       const bg = await exportFileInBackground(state);
       if (!bg) continue;
       const base = baseline[c.name];
-      const changed = TABS_PLACED_822.has(c.name) ? 'task 822' : LEAD_IN_REMOVED_836.has(c.name) ? 'task 836' : ROUGHING_FIXES_1083.has(c.name) ? 'task 1083' : null;
-      if (changed) { // changed on purpose (822: its refused tabs are placed now; 836: its lead-in dropped on load; 1083: Roughing / levels fixes): the worker's files = the main thread's own, directly
+      const changed = TABS_PLACED_822.has(c.name) ? 'task 822' : LEAD_IN_REMOVED_836.has(c.name) ? 'task 836' : ROUGHING_FIXES_1083.has(c.name) ? 'task 1083' : RELIEF_CONTOUR_1138.has(c.name) ? 'task 1138' : null;
+      if (changed) { // changed on purpose (822: its refused tabs are placed now; 836: its lead-in dropped on load; 1083: Roughing / levels fixes; 1138: its relief Contour from the height map): the worker's files = the main thread's own, directly
         const pm = exportFileOf(state, { preview: true }), pb = await exportFileInBackground(state, { preview: true });
         eq([bg.svg, pb.svg, canonical(pb.bitPaths)], [exportFileOf(state).svg, pm.svg, canonical(bitCentrePaths(state, pm.written))], `${c.name}: (${changed}'s changed case) the worker's file, preview and Paths = the main thread's`);
         files++;
@@ -87,7 +87,8 @@ export async function runPathsCorpus(part, parts, slice = 0, slices = 1) {
       eq(md5(pageBefore879(bg.svg, state)), base.a, `${c.name}: the file made in the worker = the baseline frozen before S1 (a)`);
       const pb = await exportFileInBackground(state, { preview: true });
       eq(md5(pageBefore879(noOpIds(pb.svg), state)), base.b, `${c.name}: the preview copy made in the worker = the baseline (b)`);
-      eq(md5(pb.bitPaths), base.c, `${c.name}: the Paths view's travel made in the worker = the baseline (c)`);
+      if (DRAWN_CENTRES_1124.has(c.name)) eq(canonical(pb.bitPaths), canonical(bitCentrePaths(state, exportFileOf(state, { preview: true }).written)), `${c.name}: (TASK 1124: its relief contour's drawn centre path changed on purpose) the Paths view's travel made in the worker = the main thread's`);
+      else eq(md5(pb.bitPaths), base.c, `${c.name}: the Paths view's travel made in the worker = the baseline (c)`);
       if (direct && files < DIRECT_FILES) { // and, for the first cases of the part, against the main thread's own files directly
         eq(bg.svg, exportFileOf(state).svg, `${c.name}: the file made in the worker = the main thread's`);
         const pm = exportFileOf(state, { preview: true });

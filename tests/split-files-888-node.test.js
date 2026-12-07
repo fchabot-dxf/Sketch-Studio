@@ -117,10 +117,10 @@ try {
   eq(zipFileName(exportFileName(NAME)), 'bromont.zip', '3: the zip');
   const els = (svg) => svg.split('\n').slice(1, -1);
   const depthOf = (line) => Number((/shaper:cutDepth="([\d.]+) ?mm"/.exec(line) || [])[1]);
-  console.log('ROW 3 an element: ' + els(whole).find((l) => /cutType="outside"/.test(l)).replace(/d="[^"]{60,}"/, 'd="..."'));
+  console.log('ROW 3 an element: ' + els(whole).find((l) => /cutType="online"/.test(l)).replace(/d="[^"]{60,}"/, 'd="..."')); // TASK 1138: a relief Contour writes On line (bit-centre) passes
   // the whole file's elements by operation: the export writes them in plan order (Roughing's, then the Contour's)
   const wholeEls = els(whole);
-  const isContourEl = (line) => /shaper:cutType="(outside|inside)"/.test(line);
+  const isContourEl = (line) => /shaper:cutType="(outside|inside|online)"/.test(line); // TASK 1138: + On line (a relief Contour's bit-centre lines)
   const contourEls = wholeEls.filter(isContourEl), roughEls = wholeEls.filter((l) => !isContourEl(l));
   ok(contourEls.length > 50 && roughEls.length > 0, `3: the whole file: ${roughEls.length} Roughing + ${contourEls.length} Contour elements`);
   const headers = named.map((f) => f.svg.split('\n')[0]);

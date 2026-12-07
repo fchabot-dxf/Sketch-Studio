@@ -113,7 +113,7 @@ const recIds = (rec) => REF_FIELDS.map((f) => rec && rec[f] && typeof rec[f] ===
 
 // ── signatures ──
 const CONTENT = new WeakMap(); // a levels list / slope (never mutated) -> its content hash, made once
-const contentSig = (v) => { let h = CONTENT.get(v); if (!h) { h = hashText(JSON.stringify(v)); CONTENT.set(v, h); } return h; };
+const contentSig = (v) => { let h = CONTENT.get(v); if (!h) { h = hashText(typeof v.sig === 'string' ? v.sig : JSON.stringify(v)); CONTENT.set(v, h); } return h; }; // TASK 1138: a value that names what it is (`sig`: a relief mesh, stl-source.js reliefMeshOf) is signed by that, not by its megabytes
 const recSigText = (rec) => JSON.stringify(rec, (k, v) => (REF_FIELDS.includes(k) && v && typeof v === 'object' ? { content: contentSig(v) } : v));
 /** The geometry signature of a solved sketch: what a derivation reads of it (its joints, shapes, constraints: #core findLoops merges coincident joints, and combined
  *  profiles). */

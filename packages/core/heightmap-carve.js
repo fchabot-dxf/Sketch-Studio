@@ -46,8 +46,14 @@ export function bitSurface(bit) {
   return { reach, flatTo: lo, heightAt };
 }
 
-/** The grid's resolution, declared once (DDCS's: a 0.2 mm cell, at most 256 points across, 512 on a board larger than 500 mm: a big board coarsens, never slows). */
-export const CARVE_GRID = Object.freeze({ cellMm: 0.2, maxCells: 256, maxCellsLarge: 512, largeMm: 500 });
+/** The grid's resolution, declared once (DDCS's: a 0.2 mm cell, at most maxCells points across, maxCellsLarge on a board larger than 500 mm: a big board coarsens,
+ *  never slows). TASK 1124: maxCells 256 -> 512 (an exact relief Contour must LOOK exact: the 3 in coin's cells 0.40 -> 0.20 mm, its declared cell; that cell now holds
+ *  to 102 mm, was 51 mm); maxCellsLarge stays 512 (it is never below maxCells). */
+// TASK 1138 (advisor's ruling): `simMaxCells` = the cap of the live SIMULATION's grid (the animation: #core relief-model simGrid, apps/shaper review-view.js setSim), the
+// cap the animation had before task 1124 (256): the still 3D Review keeps maxCells (512), but the animation redraws its dirty rectangle every frame, and at 512 (with a
+// relief Contour's tight extents) a redraw costs 10-12 ms under software GL, over the simulation's degrade net (review-view.js SIM_HEAVY_MS 8 ms): it fell back to the
+// run's end state. Its end (the run over) shows the still Review's finished part, the fine grid.
+export const CARVE_GRID = Object.freeze({ cellMm: 0.2, maxCells: 512, maxCellsLarge: 512, largeMm: 500, simMaxCells: 256 });
 const EPS = 1e-9;
 
 /**

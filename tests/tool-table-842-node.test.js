@@ -234,7 +234,8 @@ try {
   const crel = buildRelief({ stock, items: citems });
   const cfloors = new Set(crel.levels.map((l) => -l.depth)), chc = [...crel.grid.hc];
   ok(chc.filter((v) => v < -1e-9 && ![...cfloors].some((f) => Math.abs(v - f) < 1e-9)).length > 0, 'the Contour grooves have the tapered profile at each level (points on the cone between its depths)');
-  const contourDia = [...exportOf().matchAll(/<path [^>]*shaper:cutType="outside"[^>]*>/g)].map((m) => (/shaper:toolDia="([^"]+)"/.exec(m[0]) || [])[1]);
+  // TASK 1138: a relief Contour's passes are On line (its bit-centre lines)
+  const contourDia = [...exportOf().matchAll(/<path [^>]*shaper:cutType="online"[^>]*>/g)].map((m) => (/shaper:toolDia="([^"]+)"/.exec(m[0]) || [])[1]);
   ok(contourDia.length > 0 && contourDia.every((d) => d === '1.000 mm'), 'its passes are written with the tip diameter: ' + JSON.stringify([...new Set(contourDia)]));
   eq(describeOperations(st, planEntries()).filter((o) => o.tool).map((o) => o.heading), ['Change to TBN 1mm', 'Change to TBN 1mm'], 'both operations under the bit\'s tool change');
   console.log('6 tapered levels: ok');

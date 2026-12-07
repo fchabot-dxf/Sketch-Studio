@@ -70,21 +70,25 @@ eq(part.header.originMm, [0, -225], 'originMm = the first sample in Fusion\'s Y 
 eq(part.header.cellMm, g.dx, 'cellMm');
 eq(part.header.stockThicknessMm, T, 'stockThicknessMm = the board\'s thickness');
 eq(part.header.frame, FRAME, 'the frame is the selection\'s');
-// the same carve where both grids sample the same point (the web's grid: the board's box, 256 x 256)
-const w = rel.grid;
-ok(w.x0 === 0 && w.y0 === 0 && Math.abs(w.x0 + (w.nx - 1) * w.dx - 175) < 1e-9, 'the web grid spans the board too');
+// the same carve where both grids sample the same point. TASK 1124: the web's grid is 512 points across now: on the 175 x 225 board (0.342 x 0.440 mm) it shares almost no
+// point with the 0.2 mm grid, so this is read on a 100 x 100 board, where the web's grid IS the declared 0.2 mm cell (501 points: every point shared)
+const ITEMS2 = [
+  item('edge', 'op-a', 'online', 3, END, line([[0, 0], [100, 0], [100, 100], [0, 100]], true)),
+  item('diag', 'op-b', 'online', 4, BALL, line([[15, 20], [85, 80]])),
+  item('pocket', 'op-c', 'pocket', 6, END, line([[30, 55], [60, 55], [60, 85], [30, 85]], true)),
+];
+const rel2 = buildRelief({ stock: { thickness: T, width: 100, height: 100 }, items: ITEMS2, bounds: { minX: 0, maxX: 100, minY: 0, maxY: 100 } });
+const w = rel2.grid, g2 = fusionPartGrid(rel2, ITEMS2, 0.2);
+eq([w.nx, w.ny, g2.nx, g2.ny], [501, 501, 501, 501], 'a 100 mm board: the web grid at its declared 0.2 mm cell, as the fine grid');
+ok(w.x0 === 0 && w.y0 === 0 && Math.abs(w.x0 + (w.nx - 1) * w.dx - 100) < 1e-9, 'the web grid spans the board too');
 let same = 0, sloped = 0, cut = 0;
-for (let j = 0; j < w.ny; j++) {
-  const fy = (j * w.dy) / g.dy, fj = Math.round(fy);
-  if (Math.abs(fy - fj) > 1e-9) continue;
-  for (let i = 0; i < w.nx; i++) {
-    const fx = (i * w.dx) / g.dx, fi = Math.round(fx);
-    if (Math.abs(fx - fi) > 1e-9) continue;
-    const kw = j * w.nx + i, kf = fj * g.nx + fi;
-    if (!(w.flat[kw] && g.flat[kf]) && w.cov[kw] < 1) continue; // a sloped point partly covered: the coverage ramp is one cell of each grid (not the same)
-    assert.strictEqual(settledZ(g, kf), settledZ(w, kw), `the settled height at (${i * w.dx}, ${j * w.dy})`);
-    same++; if (!w.flat[kw]) sloped++; if (settledZ(w, kw) < 0) cut++;
-  }
+for (let j = 0; j < w.ny; j += 3) for (let i = 0; i < w.nx; i += 3) {
+  const fi = Math.round((i * w.dx) / g2.dx), fj = Math.round((j * w.dy) / g2.dy);
+  if (Math.abs((i * w.dx) / g2.dx - fi) > 1e-9 || Math.abs((j * w.dy) / g2.dy - fj) > 1e-9) continue;
+  const kw = j * w.nx + i, kf = fj * g2.nx + fi;
+  if (!(w.flat[kw] && g2.flat[kf]) && w.cov[kw] < 1) continue; // a sloped point partly covered: the coverage ramp is one cell of each grid
+  assert.strictEqual(settledZ(g2, kf), settledZ(w, kw), `the settled height at (${i * w.dx}, ${j * w.dy})`);
+  same++; if (!w.flat[kw]) sloped++; if (settledZ(w, kw) < 0) cut++;
 }
 ok(same >= 90 && sloped >= 1 && cut >= 10, `the fine grid's settled height = the web carve's at every shared point (${same} points, ${cut} cut, ${sloped} on the ball's flank)`);
 

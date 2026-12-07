@@ -27,7 +27,7 @@ import { CREATE_NAMED_DESIGN } from './helpers/named-design.js';
 import { installFakeDriveSession } from './helpers/fake-drive-session.js'; // a named design lives in the (fake, in-memory) Drive, as for a signed-in user
 import * as M from './helpers/stl-mesh.js';
 import { addOnReliefLive } from './helpers/relief-op-1078-live.js'; // TASK 1078: a relief part's Roughing added as the user does
-import { openOpLive } from './helpers/prepare-open-live.js'; // TASK S3: a click on the relief only selects it; its operation is opened to show its card
+import { openOpLive, okLive } from './helpers/prepare-open-live.js'; // TASK S3: a click on the relief only selects it; its operation is opened to show its card
 import { reviewBuilt } from './helpers/review-built.js'; // TASK 880: the 3D build is waited for through lastBuild (no build line on screen)
 import { pressExportAction } from './helpers/export-actions.js'; // TASK 880: the Export actions are the header's (the drawer's on a phone)
 
@@ -107,6 +107,15 @@ const openStl = async (stl, what) => {
   await waitFor(`!document.getElementById('view-prepare').hidden && document.getElementById('prepare-notice').textContent.includes(${JSON.stringify(said)}) && document.getElementById('prepare-notice').textContent.includes(': a relief, ')`, what + ': the import notice');
   await sleep(400);
 };
+// TASK 1124: a relief's Roughing now starts at 0.5 mm (the test bit's own step, 1 mm, is deeper): its 1 mm step typed in its card, as a user does, so the levels
+// below stay the ones this test reads (a typed step wins)
+const roughStep1 = async (what) => {
+  const id = await evalJs(`import('/apps/shaper/src/operations-store.js').then((o) => o.storeOps().find((x) => x.type === 'roughing').id)`);
+  await openOpLive({ evalJs, waitFor, clickEl }, id);
+  await evalJs(`window.__prepareView.setOpField('stepDepth', 1)`);
+  await okLive({ evalJs, waitFor, clickEl });
+  assert.strictEqual(await evalJs(`import('/apps/shaper/src/operations-store.js').then((o) => o.storeOps().find((x) => x.type === 'roughing').settings.stepDepth)`), 1, what + ': the Roughing at 1 mm');
+};
 const review = async (levels) => {
   await openStage('review');
   await waitFor(reviewBuilt({ levels: levels }), `the Review with ${levels ?? 'any number of'} levels`);
@@ -140,10 +149,13 @@ try {
   await waitFor(`window.__prepareView.selectedTargets().length === 1 && document.querySelector('#prepare-panel .cut-card').hidden`, '1: the relief selected (no card)');
   await openOpLive({ evalJs, waitFor, clickEl }, await evalJs(`import('/apps/shaper/src/operations-store.js').then((m) => m.storeOps().find((o) => o.type === 'roughing').id)`));
   const stack = await evalJs(`(() => { const a = document.querySelector('#prepare-panel .stl-card').getBoundingClientRect(), b = document.querySelector('#prepare-panel .cut-card').getBoundingClientRect(); return { stlBottom: Math.round(a.bottom), cutTop: Math.round(b.top), sameColumn: Math.abs(a.left - b.left) < 1 }; })()`);
-  assert.ok(stack.sameColumn && stack.cutTop >= stack.stlBottom, '1: the cut card sits under the STL card: ' + JSON.stringify(stack));
-  await shot('1-desktop-card.png', ['#prepare-panel .stl-card', '#prepare-panel .cut-card']);
+  // TASK 1130 (owner: "While op is open no need to see the mesh card either"): while the operation's card is open the Mesh card is NOT displayed (it sat above the cut card before);
+  // Cancel brings it back (below)
+  assert.ok(stack.stlBottom === 0 && stack.cutTop > 0, '1: the Mesh card is not displayed while the operation card is open: ' + JSON.stringify(stack));
+  await shot('1-desktop-card.png', ['#prepare-panel .cut-card']);
   await clickEl('#prepare-panel .cut-cancel'); // (TASK S3: closed again, nothing changed: the re-slice below is its own step)
   await waitFor(`document.querySelector('#prepare-panel .cut-card').hidden`, '1: the card closed');
+  await waitFor(`document.querySelector('#prepare-panel .stl-card').getClientRects().length > 0`, '1: TASK 1130: the Mesh card is back after Cancel');
   await clickEl('.stl-ups .cut-preset[data-value="-Z"]');
   await clickEl('#prepare-panel .stl-card .stl-ok'); // TASK 1126: a change of the Mesh card is applied by its OK
   await waitFor(`/^Replaced with block\\.stl: a relief/.test(document.getElementById('prepare-notice').textContent)`, '1: -Z re-sliced');
@@ -157,6 +169,7 @@ try {
   assert.ok(/^Replaced with drafted\.stl: a relief, \d+ levels$/.test(await notice()), '2: the notice: ' + await notice());
   assert.deepStrictEqual(await plan(), [], '2: TASK 1078: no operation');
   await addOnReliefLive({ evalJs, waitFor, clickEl }); // TASK 1078: its Roughing added as the user does
+  await roughStep1('2');
   assert.deepStrictEqual(await plan(), ['roughing@19'], '2: Roughing');
   await review(9);
   await zoomReview(false);
@@ -176,6 +189,7 @@ try {
   await openStage('prepare');
   await openStl(DOME, '3');
   await addOnReliefLive({ evalJs, waitFor, clickEl }); // TASK 1078: the part comes in in no operation: its Roughing added as the user does
+  await roughStep1('3');
   await review(null); // any level count (TASK 880: the wait reads lastBuild; the terraces are checked below from the plan)
   console.log('3: ' + await evalJs(`document.getElementById('review-info').textContent`));
   const levels = await evalJs(`import('/tests/helpers/plan-v2.js').then((m) => [...new Set(m.planReliefItems(window.__designController.state).map((i) => i.cutDepth))].sort((a, b) => a - b))`);

@@ -4870,6 +4870,21 @@ An archive of bugs reported by the owner and bugs found by the advisor or worker
 
 ---
 
+### BUG-918
+- **Date / turn:** 2026-12-06 (task )
+- **Reported by:** the owner, on his iPad in Chrome (iOS = WebKit): "In iOS double tapping ops don't open edit window"
+- **App(s) & host:** Shaper Prepare's Operations list; the same listener in Shaper's Review fit, the sketch-name rename (shared Design panel) and Pen Plotter's canvas (end polyline) and toolpath rows (target editing); iOS
+- **Report:** a double tap on an operation's row does nothing (it opens its card with a mouse and on Android).
+- **What was wrong:** the row listened for ; iOS WebKit does not send a reliable  for a touch double tap (WebKit bug 301558: "dblclick is not dispatched on a double tap even when the Window has a listener"). Sources disagree on whether touch-action: manipulation changes this; not verifiable here (no iOS).
+- **Cause:**  (and four more places) listened for .
+- **Fix:** ONE detector,  (bindDoubleActivation): two  activations of the same target (named by a key: a list re-renders its rows on the first click) within 500 ms and 22 px, a press that dragged or a keyboard click not counting; mouse, pen and touch alike; no  is listened to, so it cannot fire twice. Used by the Operations row, the Review's fit, the sketch rename, Pen Plotter's canvas and toolpath rows.  gets touch-action: manipulation. The canvas's own double click (selection-tools.js) was already press-based and is unchanged.
+- **Task id(s):** - **Fix merge sha:** pending (branch )
+- **Guarding test file(s):** ,  (phone, real touch, dblclick suppressed in the page)
+- **Status:** fixed (iOS not yet confirmed by the owner)
+- **Family:** - **History:** reported 2026-12-06; fixed in task .
+
+---
+
 ### BUG-917
 - **Date / turn:** 2026-12-06 (task `1144`)
 - **Reported by:** the owner, on his iPad in Chrome (iOS), Shaper > Mesh > the iOS document picker on a Google Drive folder: every file greyed out, the .stl files too ("iOS won't add stl")

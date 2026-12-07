@@ -100,7 +100,7 @@ export function createCarveGrid({ minX, minY, maxX, maxY, thickness, inBoard = n
   g.seed = { h: g.h.slice(), hc: g.hc.slice(), cov: g.cov.slice() };
   if (g.cells) { // TASK 1146 (advisor round 3): the cells' SAMPLES (carveCells): a lattice at half the cell, and how far each side sample's flat cut reaches along the sides
     const LX = 2 * nx + 1, LY = 2 * ny + 1;
-    g.hl = new Float64Array(LX * LY); g.lflat = new Uint8Array(LX * LY).fill(1); // (lflat: the sample is a FLOOR: a bit's flat part (an end mill's, a bowl's bottom), the board's top, a fill)
+    g.hl = new Float64Array(LX * LY); g.lflat = new Uint8Array(LX * LY).fill(1); g.lrim = new Float32Array(LX * LY).fill(Infinity); // (lflat: the sample is a FLOOR: a bit's flat part (an end mill's, a bowl's bottom), the board's top, a fill; lrim: the RIM its cut's vertical side rises from (an end mill's floor, a bowl's or a deep ball's widest; Infinity: a sloped side, no wall): wallAcross)
     g.qb = Math.max(4, 8 * Math.max(dx, dy)); g.qx0 = minX; g.qy0 = minY; g.qnx = Math.floor(W / g.qb) + 1; g.qny = Math.floor(H / g.qb) + 1; g.qcell = new Array(g.qnx * g.qny); g.qsub = new Map(); g.qfills = []; // (the pieces by place: indexPiece)
     g.bnx = Math.ceil(LX / CARVE_BLOCK); const nb = g.bnx * Math.ceil(LY / CARVE_BLOCK);
     g.bmax = new Float64Array(nb); g.bdirty = new Uint8Array(nb).fill(1); g.bfresh = new Int32Array(nb).fill(-1e9); g.bskip = new Uint8Array(nb); g.bcall = 0; // (carveCells' blocks)
@@ -144,7 +144,7 @@ export const carvedGrid = (p) => ({ ...p, cells: true, dirty: null, idx: (i, j) 
 /** Back to the uncut board (its seed); all of it dirty. */
 export function resetCarveGrid(g) {
   g.h.set(g.seed.h); g.hc.set(g.seed.hc); g.cov.set(g.seed.cov); g.flat.fill(1); g.own.fill(-1); g.sources.length = 0; g.sourceOf.clear();
-  if (g.cells) { g.hl.set(g.seed.hl); g.lflat.fill(1); g.bdirty.fill(1); g.qcell = new Array(g.qnx * g.qny); g.qsub = new Map(); g.qfills = []; }
+  if (g.cells) { g.hl.set(g.seed.hl); g.lflat.fill(1); g.lrim.fill(Infinity); g.bdirty.fill(1); g.qcell = new Array(g.qnx * g.qny); g.qsub = new Map(); g.qfills = []; }
   g.dirty = { i0: 0, i1: g.nx - 1, j0: 0, j1: g.ny - 1 };
 }
 /** The dirty rectangle (points, inclusive) the meshes have taken: cleared. */
@@ -249,6 +249,7 @@ function blockMax(g, ba, bb) {
 // mill's, a bowl's bottom; the board's top; a fill). Every piece carved is also filed by place (indexPiece: cellSteps asks where the wood is low between samples).
 function carveCells(g, ax, ay, bx, by, depth, surf) {
   const R = surf.reach, R2 = R * R, F2 = surf.flatTo * surf.flatTo, hx = g.dx / 2, hy = g.dy / 2, zFloor = Math.max(-g.T, -depth), flat = surf.flatTo >= R, T = g.T;
+  const rimZ = Math.max(-T, -depth + surf.heightAt(R)), rim = rimZ < -EPS ? rimZ : Infinity; // (its side a vertical wall from here up, below the top)
   const LX = 2 * g.nx + 1, LY = 2 * g.ny + 1, lx0 = g.x0 - hx, ly0 = g.y0 - hy, hl = g.hl, lflat = g.lflat;
   const vx = bx - ax, vy = by - ay, L2 = vx * vx + vy * vy;
   const b0 = Math.max(0, Math.floor((Math.min(ay, by) - R - ly0) / hy)), b1 = Math.min(LY - 1, Math.ceil((Math.max(ay, by) + R - ly0) / hy));
@@ -287,7 +288,7 @@ function carveCells(g, ax, ay, bx, by, depth, surf) {
       if (d2 > R2) continue;
       const z = flat ? zFloor : Math.max(-T, -depth + surf.heightAt(Math.sqrt(d2)));
       if (z < cur - EPS) {
-        hl[q] = z; lflat[q] = flat || d2 <= F2 ? 1 : 0; bdirty[bb * nbx + ((a / BS) | 0)] = 1;
+        hl[q] = z; lflat[q] = flat || d2 <= F2 ? 1 : 0; g.lrim[q] = rim; bdirty[bb * nbx + ((a / BS) | 0)] = 1;
         if (b & 1) g.hc[((b - 1) >> 1) * g.nx + ((a - 1) >> 1)] = z;
       } else if (flat && z <= cur + EPS) lflat[q] = 1; // (a flat cut as deep: a floor there)
       else continue;
@@ -357,7 +358,7 @@ export function fillRings(g, rings, depth) {
         if (!lowerHere && z > g.hl[k] + EPS) continue;
         let moved = lowerHere;
         if (!g.lflat[k]) { g.lflat[k] = 1; moved = true; }
-        if (lowerHere) { g.hl[k] = z; g.bdirty[((j / CARVE_BLOCK) | 0) * g.bnx + ((i / CARVE_BLOCK) | 0)] = 1; if (j & 1) g.hc[((j - 1) >> 1) * g.nx + ((i - 1) >> 1)] = z; }
+        if (lowerHere) { g.hl[k] = z; g.lrim[k] = z; g.bdirty[((j / CARVE_BLOCK) | 0) * g.bnx + ((i / CARVE_BLOCK) | 0)] = 1; if (j & 1) g.hc[((j - 1) >> 1) * g.nx + ((i - 1) >> 1)] = z; }
         if (moved) { changed = true; growLattice(g, i, j); }
       }
     }
@@ -511,13 +512,13 @@ function segPolyDistance(ax, ay, bx, by, P) {
 /**
  * minWithin(g, P, slack): the LOWEST the wood is inside the convex polygon P (counter-clockwise [x, y, ...]): every cut filed, each at its profile at its nearest
  * distance to P (exact) less `slack(reach)` mm nearer (a capsule's arc between two crossings may pass their chord by its sagitta: within that, it is the other
- * side's); a fill at its floor where it meets P; the board's top (0) where nothing cuts.
+ * side's); a fill at its floor where it meets P; `start` where nothing cuts lower (the board's top, or a height already known: the cell's lowest sample).
  */
-export function minWithin(g, P, slack) {
+export function minWithin(g, P, slack, start = 0) {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (let i = 0; i < P.length; i += 2) { x0 = Math.min(x0, P[i]); x1 = Math.max(x1, P[i]); y0 = Math.min(y0, P[i + 1]); y1 = Math.max(y1, P[i + 1]); }
-  let low = 0;
-  const T = g.T;
+  let low = start; // (what is known already: only a cut lower than this is measured)
+  const T = g.T, pcx = (x0 + x1) / 2, pcy = (y0 + y1) / 2, prad = Math.hypot(x1 - x0, y1 - y0) / 2;
   piecesNearAll(g, x0, y0, x1, y1, (px, py, qx, qy, e) => {
     if (Number.isNaN(px)) { // a fill: where it meets P (a corner of P inside its rings, or one of its edges crossing P)
       const z = Math.max(-T, -e.depth);
@@ -532,7 +533,12 @@ export function minWithin(g, P, slack) {
     }
     const R = e.surf.reach, tip = Math.max(-T, -e.depth);
     if (tip >= low) return; // (its lowest is no lower than what is known)
-    const d = segPolyDistance(px, py, qx, qy, P) + slack(R);
+    // (a bound first: no nearer P than its distance to P's centre less P's radius; its surface there no lower than what is known: nothing to measure)
+    const wx = qx - px, wy = qy - py, W2 = wx * wx + wy * wy;
+    let t = W2 > 1e-18 ? ((pcx - px) * wx + (pcy - py) * wy) / W2 : 0; t = t < 0 ? 0 : t > 1 ? 1 : t;
+    const sl = slack(R), dl = Math.max(0, Math.hypot(pcx - px - t * wx, pcy - py - t * wy) - prad) + sl;
+    if (dl > R || Math.max(-T, -e.depth + e.surf.heightAt(dl)) >= low) return;
+    const d = segPolyDistance(px, py, qx, qy, P) + sl;
     if (d > R) return;
     const z = Math.max(-T, -e.depth + e.surf.heightAt(d));
     if (z < low) low = z;
@@ -561,7 +567,7 @@ function piecesNearAll(g, x0, y0, x1, y1, fn) {
 // side; at a wall the low side's triangles (its high samples taken at their lowest low neighbours) no higher than the wood on it by more than `aboveMm`; at a
 // crease no wall inside the low side (its samples less than `wallCells` cells apart in height). A vertical wall on the line. A low centre the line leaves on the
 // high side moves the line through it. LEVEL, at the lowest the wood is in the cell (minWithin: the round-1 rule): FLOORS on more levels in one cell (terraces
-// narrower than a cell, every sample a floor), and a WALL no line holds (wallAcross: a cut's vertical side between two corners), where the triangles would lean
+// narrower than a cell, every sample a floor), and a WALL no line holds (wallAcross: a cut's vertical side between two corners, from the carve's record), where the triangles would lean
 // over the wood below it. Anything else: the triangles (they only interpolate between exact samples).
 export const CELL_SURFACE = Object.freeze({ wallTolCells: 0.25, aboveMm: 0.05, slackCells: 0.25, wallCells: 2 });
 /** The wall tolerance of a grid (mm): CELL_SURFACE.wallTolCells of its cell. */
@@ -630,11 +636,11 @@ export function cellSteps(g, S, r = { i0: 0, i1: g.nx - 1, j0: 0, j1: g.ny - 1 }
       }
       if (!Number.isFinite(zH)) break split;
       // the high side flat no higher than the wood anywhere on it (the cell beyond the line, the margin in: exact, minWithin), and still clearly above the low side
-      zH = Math.min(zH, minWithin(g, frontPolygon(cx, cy, hx, hy, m0, m1, e - margin), slack));
+      zH = minWithin(g, frontPolygon(cx, cy, hx, hy, m0, m1, e - margin), slack, zH);
       if (!(zH - zLmax > tol)) break split;
       // the low side: at a WALL its triangles (at most its highest low sample) no higher than the wood anywhere on it by more than aboveMm (exact: minWithin); at
       // a CREASE (its side rising to the high one) no wall inside it (its samples less than wallCells cells apart in height)
-      if (crease ? zLmax - zL > CELL_SURFACE.wallCells * cell : zLmax - minWithin(g, frontPolygon(cx, cy, hx, hy, -m0, -m1, -e - margin), slack) > CELL_SURFACE.aboveMm) break split;
+      if (crease ? zLmax - zL > CELL_SURFACE.wallCells * cell : zLmax - minWithin(g, frontPolygon(cx, cy, hx, hy, -m0, -m1, -e - margin), slack, zLmax - CELL_SURFACE.aboveMm) > CELL_SURFACE.aboveMm + 1e-12) break split;
       S[4 * k] = th; S[4 * k + 1] = e; S[4 * k + 2] = zH; S[4 * k + 3] = crease ? CREASE : zL; // (a crease: the low side's samples as they are: the surface rises to the floor at the line)
       continue;
     }
@@ -642,18 +648,19 @@ export function cellSteps(g, S, r = { i0: 0, i1: g.nx - 1, j0: 0, j1: g.ny - 1 }
     // would lean over the wood below it): LEVEL at the lowest the wood is in the cell (exact: minWithin; the round-1 rule); anything else: the triangles
     let floors = true;
     for (let s = 0; s < 5; s++) if (!g.lflat[qs[s]]) floors = false;
-    if (floors || (hi - lo > CELL_SURFACE.wallCells * cell && wallAcross(g, cx, cy, hx, hy, z))) { const zm = Math.min(lo, minWithin(g, [cx - hx, cy - hy, cx + hx, cy - hy, cx + hx, cy + hy, cx - hx, cy + hy], () => 0)); S[4 * k] = 0; S[4 * k + 1] = LEVEL_CELL; S[4 * k + 2] = zm; S[4 * k + 3] = zm; }
+    if (floors || (hi - lo > CELL_SURFACE.wallCells * cell && wallAcross(g, z, qs, hx, hy))) { const zm = minWithin(g, [cx - hx, cy - hy, cx + hx, cy - hy, cx + hx, cy + hy, cx - hx, cy + hy], () => 0, lo); S[4 * k] = 0; S[4 * k + 1] = LEVEL_CELL; S[4 * k + 2] = zm; S[4 * k + 3] = zm; }
   }
   return S;
 }
-// does a WALL cross the cell (a cut's side standing vertical between two of its corners: along a side whose corners differ by more than wallCells cells, the wood crosses
-// their middle height at a cut's wall, not on its sloped side)? z: the corners' samples in ring order
-function wallAcross(g, cx, cy, hx, hy, z) {
+// does a WALL cross the cell (a cut's side standing vertical between two of its corners)? Along a side whose corners differ by more than wallCells cells, the low
+// corner's cut has a vertical side rising from its rim (lrim, the carve's own record) to below the high corner. z: the corners' samples in ring order, qs their
+// lattice indices
+function wallAcross(g, z, qs, hx, hy) {
+  const tol = wallTolOf(g);
   for (let s = 0; s < 4; s++) {
-    const t = (s + 1) & 3;
-    if (Math.abs(z[s] - z[t]) <= CELL_SURFACE.wallCells * 2 * Math.max(hx, hy)) continue; // (a side steeper than wallCells: a wall may stand on it)
-    const ax = cx + (RING[s][0] - 1) * hx, ay = cy + (RING[s][1] - 1) * hy, bx = cx + (RING[t][0] - 1) * hx, by = cy + (RING[t][1] - 1) * hy;
-    for (const sp of lowAlong(g, ax, ay, bx, by, (z[s] + z[t]) / 2)) if (sp[2] && ((sp[0] > 1e-9 && sp[0] < 1 - 1e-9) || (sp[1] > 1e-9 && sp[1] < 1 - 1e-9))) return true;
+    const t = (s + 1) & 3, lo = z[s] < z[t] ? s : t, hi = lo === s ? t : s;
+    if (z[hi] - z[lo] <= CELL_SURFACE.wallCells * 2 * Math.max(hx, hy)) continue; // (a side steeper than wallCells: a wall may stand on it)
+    if (g.lrim[qs[lo]] < z[hi] - tol) return true;
   }
   return false;
 }

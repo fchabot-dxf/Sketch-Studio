@@ -9,6 +9,7 @@ import { createAppHeader } from './app-header.js';
 import { createUnitToggle } from './unit-toggle.js'; // TASK 1120: the open design's unit, when the host declares it
 import { createAppSidebar } from './app-sidebar.js';
 import { startAnalytics, track } from './analytics.js'; // TASK 738: the app's visit, and the stage it picks
+import { startThemeColor } from './theme-color.js'; // TASK 1128: the browser's top bar / status bar = the top strip's colour
 
 /**
  * mountAppShell({ appId, container, stages, activeStage, onStageChange, host, mountSidebar, unitToggle }) -> { header, sidebar, setActiveStage, refreshStatus, destroy }
@@ -63,13 +64,14 @@ export function mountAppShell({
 
   if (container) header.render(container);
   else if (typeof document !== 'undefined' && document.body) document.body.insertBefore(header.el, document.body.firstChild);
+  const stopThemeColor = startThemeColor(); // TASK 1128: after the header (and the drawer's tab strip) are in the page
 
   return {
     header,
     sidebar,
     setActiveStage,
     refreshStatus: () => sidebar.refreshStatus(),
-    destroy: () => { if (units) units.destroy(); header.destroy(); sidebar.destroy(); },
+    destroy: () => { stopThemeColor(); if (units) units.destroy(); header.destroy(); sidebar.destroy(); },
   };
 }
 
@@ -78,7 +80,7 @@ export function mountAppShell({
  * document tab strip, so its phone door (the chevron) sits on the page's corner (TASK 819, as sidebar-projects.js places it when it has no tab strip).
  */
 export function mountPlainSidebar({ appId, actions = [], stages = [], activeStage = null, onStageChange = null }) {
-  const sidebar = createAppSidebar({ current: appId, docName: null, actions, status: null, stages, activeStage, onStageChange, onRenameDoc: null });
+  const sidebar = createAppSidebar({ current: appId, docName: null, actions, status: null, stages, activeStage, onStageChange, onRenameDoc: null, appSwitch: false }); // TASK 1127: this drawer is Shaper's Fusion panel's: no app row
   sidebar.chevron.classList.add('free');
   document.body.appendChild(sidebar.chevron);
   return sidebar;

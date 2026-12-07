@@ -161,8 +161,9 @@ export function unpackResult(item, valueOf) {
  *   { type: 'paths', id, target, rec, state, owned }   deriveItem of one plan item (`state` / `rec` fields by ref; `owned` = the owned loop ids)
  *   { type: 'export', id, args }   svgOf(args) (+ bitCentrePaths and TASK 801 simElements when args.preview) = { svg, bitPaths, simElements, files } (TASK 888: exportFilesOf's `files`, args.split)
  *   { type: 'drop', ids }   queued jobs no longer wanted (a job already running finishes; its answer is ignored by the caller)
- * Messages out: { type, id, result } or { type: 'error', id, message, stack }. Jobs run one at a time, in order, each in its own `schedule`d turn, so a 'drop'
- * that arrives while one runs reaches the queue before the next starts.
+ * Messages out: { type: 'started', id } as a job starts (TASK 1140: the page knows which job the worker is RUNNING: a dropped job may have been taken off the
+ * queue, never to be answered, or be running, its answer to come; only this tells them apart), then { type, id, result } or { type: 'error', id, message, stack }.
+ * Jobs run one at a time, in order, each in its own `schedule`d turn, so a 'drop' that arrives while one runs reaches the queue before the next starts.
  */
 export function createPathsServer({ post, schedule }) {
   const refs = new Map(), ids = new Map(); // id -> value; value -> id (a result's records are packed with the ids they came with)
@@ -195,6 +196,7 @@ export function createPathsServer({ post, schedule }) {
   function next() {
     const job = queue.shift();
     if (!job) { busy = false; return; }
+    post({ type: 'started', id: job.id });
     let reply;
     try { reply = { type: job.type, id: job.id, result: run(job) }; } catch (e) { reply = { type: 'error', id: job.id, message: e && e.message ? e.message : String(e), stack: e && e.stack ? String(e.stack) : null }; }
     post(reply);

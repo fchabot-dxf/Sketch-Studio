@@ -24,6 +24,7 @@
 // levels in the board there and clips them, cut-plan.js placedPart), its part only, where it is now, its operations kept (BUG-720's path), one undo step, as a size.
 // Every other change keeps it; Open STL and Insert STL start at 0. An opened part's stock stays its height (the payload's stock: the mesh's height, whatever zMm).
 import { browserFileSeam } from '#ui/project-file.js';
+import { dbg } from '#core/debug.js'; // TASK 1135: a relief sliced, a pending Mesh-card change applied / cancelled: lines in the Diagnostic Log (category 'cam')
 import { sliceStl, STL_DEFAULTS, orientationForUp, orientationOf, orientedBounds, scaleForSize, scaleOf, sizeAtScaleOne } from '#core/stl-slice.js';
 import { computeGeometryBounds } from '#core/geometry-bounds.js';
 import { findLoops } from '#core/loop-finder.js';
@@ -154,8 +155,8 @@ export function createStlImporter({ ensureSketch, getController, prepare, panelE
   // own settings is no change. `pending` = { part, set (the settings OK slices at), linkedFrom (withChange) } or null.
   let pending = null;
   const preview = () => prepare.setMeshPreview(pending ? previewOf(getController().state, stlSourceOf(pending.part), pending.set) : null);
-  const drop = () => { if (!pending) return; pending = null; preview(); };
-  onStlSourceChange(drop); // registered before the card's own listener: the card then shows the part as it is
+  const drop = (why) => { if (!pending) return; dbg.log('cam', `mesh change ${why}: nothing sliced`); pending = null; preview(); };
+  onStlSourceChange(() => drop('superseded')); // an import, a re-slice, Undo / Redo, another document or relief // registered before the card's own listener: the card then shows the part as it is
   // TASK 1126: what the card shows: the card's source, with the pending change when it is that part's (its size measured, not sliced: sizeAt; `pending: true`)
   const shown = () => {
     const s = getStlSource();
@@ -165,6 +166,7 @@ export function createStlImporter({ ensureSketch, getController, prepare, panelE
   const card = mountStlCard(panelEl, { read: () => shown(), onChange: (next) => edit(next), onOk: () => apply(), onCancel: () => cancel(), onOrient: () => orient() });
   // TASK 841: the card shows the relief Prepare is about (the open operation's shapes, else the selected ones); nothing of a relief in focus: it stays on its part
   prepare.onFocusChange((keys) => {
+    if (prepare.openId() && pending) cancel(); // TASK 1130: the Mesh card is not shown while an operation is open (index.html): its pending change is dropped, as closing it does (a phone folds it)
     const e = getSelections().find((x) => x.kind === 'stl' && x.cutKeys.some((k) => keys.includes(k)) && stlSourceOf(x.id));
     if (e) setCurrentStl(e.id);
   });
@@ -179,7 +181,9 @@ export function createStlImporter({ ensureSketch, getController, prepare, panelE
   const land = (tris, key, { name, up, rotation, floor, unit, scale = null, zMm = 0, part = null, opened = false, at = null, format = 'stl', objects = 1 }) => {
     ensureSketch();
     const sliced = sliceStl(tris, { name, up, unit, rotation, scale, zMm });
-    if (!sliced.ok) return sliced;
+    if (!sliced.ok) { dbg.warn('cam', `relief slice of ${name} failed: ${sliced.message}`); return sliced; }
+    const si = sliced.info;
+    dbg.log('cam', `relief sliced: ${name}, ${si.triangles} triangles, ${si.sizeMm.x} x ${si.sizeMm.y} x ${si.sizeMm.z} mm, ${si.sections} levels, ${si.ms} ms`);
     const st = getController().state;
     const entry = part ? getSelections().find((e) => e.id === part) : null;
     const id = at ? localSelectionId() : entry ? part : null;
@@ -254,6 +258,7 @@ export function createStlImporter({ ensureSketch, getController, prepare, panelE
     const s = pending ? stlSourceOf(pending.part) : null;
     if (!s) return null;
     const p = pending;
+    dbg.log('cam', `mesh change applied: ${s.name} (${Object.keys(p.set).filter((k) => JSON.stringify(p.set[k]) !== JSON.stringify(settingsOf(s)[k])).join(', ') || 'no field'})`);
     pending = null; preview();
     const res = landAt(s, p.set);
     if (!res.ok) { pending = p; preview(); notice(res.message, true); }
@@ -261,7 +266,7 @@ export function createStlImporter({ ensureSketch, getController, prepare, panelE
     return res;
   };
   /** TASK 1126: the card's Cancel (and closing it): the pending change dropped; nothing was sliced. */
-  const cancel = () => { drop(); card.refresh(); };
+  const cancel = () => { drop('cancelled'); card.refresh(); };
   /** TASK 808: open the Orient view on the card's mesh (as the card shows it); Done with a new floor face is a change of the card (TASK 1126: pending until its OK).
    *  Resolves with the view (null: no STL source). */
   const orient = async () => {

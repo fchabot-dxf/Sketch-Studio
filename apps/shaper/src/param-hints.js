@@ -32,8 +32,6 @@ const PARAMS = {
   finishAllowance: { label: 'Finish allowance', hint: ({ loop, roughing } = {}) => (roughing ? 'Left on every wall by the roughing levels, for a finishing pass (a Contour) to take off. 0 = none.' : `Left on the walls by the clearing passes; ${loop ? 'the loop’s turn along the wall' : 'the Origin’s inside cut'} takes it off for a clean edge. 0 = none.`) }, // TASK 792: Roughing's allowance
   // TASK S2 (docs/OPERATIONS-MODEL.md 4.3, owner rulings turns 2710-2716): the OPEN operation's card: its Shapes (an X each), OK, Cancel (TASK 1105: its Duplicate is the Operations list row's). TASK 792's
   // Contour row and Edit contour are gone: the Contour is an operation type of its own (the operations toolbar).
-  opShapes: { label: 'Shapes', hint: 'The shapes this operation cuts. Click a shape on the drawing to add it, or click it again to take it out.', items: ['opRemoveShape'] },
-  opRemoveShape: { label: 'Take out', hint: 'Takes this shape out of the operation. It stays in its other operations.' },
   opOk: { label: 'OK', hint: 'Keeps the changes: one step of Undo.' },
   opCancel: { label: 'Cancel', hint: 'Puts the operation back as it was when you opened it (Esc does the same).' },
   // TASK 817 (owner turns 2745-2748): toolpaths are made on OK, in the background; Preview makes them for the card's settings now, on request

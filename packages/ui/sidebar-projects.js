@@ -149,6 +149,7 @@ export function mountProjectSidebar({ appId, getBuffer, importFile = null, hostA
     actions,
     status: projects ? statusLine : null,
     stages, activeStage, onStageChange,
+    appSwitch: host !== 'fusion', // TASK 1127: the app row, not in Fusion's palette (as About below)
     onRenameDoc: projects ? (name) => act(async () => {
       const b = getBuffer && getBuffer();
       if (b && !b.isStored()) { // TASK 759: never a sign-in question here

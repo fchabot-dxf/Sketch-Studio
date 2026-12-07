@@ -505,14 +505,14 @@
     #prepare-panel .stl-card { --stl-btn-h: 30px; position: relative; pointer-events: auto; box-sizing: border-box; flex: 0 0 auto; margin-bottom: 12px; background: var(--sk-prep-card-bg); border-radius: 14px; padding: 4px 14px 14px; color: var(--sk-prep-chip-text); font: 15px 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', sans-serif; box-shadow: 0 8px 28px rgba(0,0,0,0.5); display: flex; flex-direction: column; gap: 6px; }
     #prepare-panel .stl-card[hidden], .stl-body[hidden] { display: none; }
     #prepare-panel .stl-card[data-open="false"] { padding-bottom: 4px; }
-    /* TASK 1100 (BUG-900) / TASK 1101: the open Mesh card and the open operation card in a column too short for both (a short window: 1280 x 500, or a short touch screen):
-       the Mesh card gives way first, down to its header and one row (85 px: padding 4 + header 40 + gap 6 + label 21 + padding 14, plus --stl-btn-h: 115 px at 30 px mouse
-       buttons, 129 px at 44 px touch buttons), its body scrolling, so it never leaves the operation card less than that card's fixed parts and one row at mouse sizes (260 px:
-       padding 32, title 17 (one line: TASK 1105, no Duplicate beside it, no type field under it), tabs 28, one row 55, the note area 46, the action bar 34, four 12 px gaps)
-       plus its own 12 px margin. A Mesh card that fits the room left is laid out as it is; at 1280 x 800 (659 px) it is taller since TASK 1108's size rows and
-       gets 659 - 12 - 260 = 387 px, its body scrolling; below the floor for the Mesh card the operation card scrolls under its title (TASK 1098). On a phone
-       the two are never open together (TASK 1080: the folded card's rule below) */
-    #prepare-panel .stl-card[data-open="true"]:has(~ .cut-card:not([hidden]):not([data-open="false"])) { max-height: max(calc(85px + var(--stl-btn-h)), 100% - 12px - 260px); }
+    /* TASK 1130 (owner 2026-12-06: "While op is open no need to see the mesh card either"): while an operation's card is open (its edit session: the cut card is shown only
+       for it) the Mesh card is NOT SHOWN, on every screen: its room is the operation card's form (TASK 1100 / 1101 shared the column between them: they are never both in it
+       now). It comes back when the operation closes (OK / Cancel hides the cut card). A pending change of the Mesh card is dropped when the operation opens (stl-import.js:
+       the same as folding it on a phone, TASK 1126). The display rule on .stl-card beats [hidden], so this one is as specific */
+    #prepare-panel .stl-card:has(~ .cut-card:not([hidden])) { display: none; }
+    /* alone in the column (TASK 1100: its content stays reachable on a short screen): the open Mesh card is no taller than the column (its 12 px margin kept) down to its header
+       and one row (85 px: padding 4 + header 40 + gap 6 + label 21 + padding 14, plus --stl-btn-h), its body scrolling */
+    #prepare-panel .stl-card[data-open="true"] { max-height: max(calc(85px + var(--stl-btn-h)), 100% - 12px); }
     .stl-head-row { display: flex; align-items: center; gap: 4px; }
     .stl-head { all: unset; box-sizing: border-box; flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 8px; height: 40px; cursor: pointer; font-size: 14px; font-weight: 600; }
     .stl-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 400; color: var(--sk-prep-unit); }
@@ -621,14 +621,7 @@
        (the open operation card already scrolls its own: TASK 742) */
     #view-prepare[data-fold-one="on"] #prepare-panel .cut-card[data-open="false"] { flex-shrink: 0; }
     #view-prepare[data-fold-one="on"] #prepare-panel .stl-card[data-open="true"] { flex-shrink: 1; min-height: 0; } /* its body scrolls: TASK 1100, .stl-body */
-    .cut-op-headrow[hidden], .cut-geo[hidden] { display: none; }
-    .cut-geo { display: flex; flex-direction: column; }
-    .cut-geo-list { display: flex; flex-direction: column; gap: 2px; max-height: 160px; overflow-y: auto; margin-bottom: 6px; }
-    .cut-geo-shape { display: flex; align-items: center; gap: 4px; min-height: 30px; padding-left: 12px; border-radius: 6px; background: var(--sk-prep-field-bg); font-size: 12px; }
-    .cut-geo-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .cut-geo-x { all: unset; box-sizing: border-box; flex: 0 0 auto; width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; border-radius: 6px; color: var(--sk-prep-unit); cursor: pointer; }
-    .cut-geo-x:hover { color: var(--sk-prep-chip-text); }
-    .cut-geo-x:focus-visible { outline: 2px solid var(--sk-prep-focus); outline-offset: -2px; }
+    .cut-op-headrow[hidden] { display: none; }
     .cut-actions, .stl-actions { display: flex; gap: 6px; }
     .cut-actions[hidden], .stl-actions[hidden] { display: none; }
     .cut-actions button, .stl-actions button { all: unset; box-sizing: border-box; flex: 1 1 0; height: 34px; display: flex; align-items: center; justify-content: center; border-radius: 6px; font-size: 14px; font-weight: 600; cursor: pointer; background: var(--sk-prep-field-bg); color: var(--sk-prep-chip-text); }
@@ -650,7 +643,7 @@
     .cut-preview .cut-spin { animation: sk-spin 0.8s linear infinite; transform-origin: 8px 8px; }
     .cut-actions button:focus-visible, .stl-actions button:focus-visible { outline: 2px solid var(--sk-prep-chip-text); outline-offset: -2px; }
     .cut-rows[hidden] { display: none; } /* TASK S2: shapes selected, no operation open: the type menu only */
-    @media (max-width: 640px), (pointer: coarse) { .cut-geo-x, .cut-actions button, .stl-actions button { height: 44px; } .cut-geo-x { width: 44px; } .cut-geo-shape { min-height: 44px; } }
+    @media (max-width: 640px), (pointer: coarse) { .cut-actions button, .stl-actions button { height: 44px; } }
     .cut-boundary-pick[aria-pressed="true"] { color: var(--sk-prep-focus); }
     #prepare-canvas.is-picking { cursor: crosshair; }
     #prepare-canvas.is-adding { cursor: copy; } /* TASK S2: Add shapes mode (a click puts a shape in / takes it out) */
@@ -702,6 +695,10 @@
     .cut-mid { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; }
     .cut-num { all: unset; box-sizing: border-box; background: transparent; border: 0; color: var(--sk-prep-chip-text); font: inherit; font-size: 15px; font-weight: 600; width: 5.2ch; min-width: 0; }
     .cut-mid .cut-num { text-align: right; width: 5.2ch; }
+    /* TASK 1130: a field showing a WORD (its placeholder: "From model (0.5)", "Auto (45)", "unset") takes the room the stepper box leaves, not the 5.2 characters of a number
+       (the unit was drawn over the cut "From m"): the words in the placeholder's own lighter, smaller look */
+    .cut-mid .cut-num:placeholder-shown { flex: 1 1 auto; width: auto; }
+    .cut-num::placeholder { font-size: 12px; font-weight: 400; }
     .cut-inline .cut-num { flex: 1; width: auto; padding-left: 10px; }
     .cut-num::selection { background: var(--sk-prep-select-text); }
     .cut-unit, .cut-unit-fixed { color: var(--sk-prep-unit); font-size: 11px; flex: 0 0 auto; }
@@ -841,6 +838,17 @@
     .cut-note { box-sizing: content-box; flex: 0 0 auto; height: 4.2em; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scrollbar-width: thin; font-size: 11px; line-height: 1.4; color: var(--sk-prep-unit); padding: 0 12px; }
     /* TASK 825 (V1): the warnings are the note's first lines; when more lines lie below the three, a fade and a small chevron (a button: real phones hide scrollbars) say so */
     .cut-note-wrap { position: relative; flex: 0 0 auto; }
+    /* TASK 1130 (BUG-911: the owner's phone: "the menu still hides part of the form"): the area stays three lines high ALWAYS (TASK 813: a note appearing moves nothing), but
+       while it is EMPTY it is the first thing to give way when the card is as tall as its column: it was an empty band of 46 px + a gap above the action bar, taken from the rows'
+       box. Its wrap (font-size 11px = the note's, so 4.2em is the note's three lines) shrinks first (flex-shrink 1000 against the rows' 1) from its three lines + 12 px down to nothing; the
+       12 px (its margin) gives back the second flex gap, so a squeezed card has ONE gap between the rows and the bar. A card with room, or a note shown: laid out as before */
+    .cut-note-wrap { font-size: 11px; }
+    .cut-note-wrap:has(> .cut-note:empty) { flex: 0 1000 calc(4.2em + 12px); min-height: 0; margin-bottom: -12px; overflow: hidden; }
+    /* TASK 1130: rows continue below the rows' foot: the note area's fade + a chevron sign, no button (a row's stepper under it stays pressable) (cut-panel.js moreBelow), sticky at the foot of the rows' scroll box, over its last 22 px (the
+       negative margin takes the 22 px and the flex gap back: it adds no height) */
+    .cut-rows-more { position: sticky; bottom: 0; flex: 0 0 auto; height: 22px; margin-top: -34px; display: flex; justify-content: flex-end; pointer-events: none; background: linear-gradient(to bottom, transparent, var(--sk-prep-card-bg)); }
+    .cut-rows-more[hidden] { display: none; }
+    .cut-more-btn { box-sizing: border-box; width: 28px; height: 22px; display: flex; align-items: center; justify-content: center; color: var(--sk-prep-chip-text); }
     .cut-note-fade { position: absolute; left: 0; right: 0; bottom: 0; height: 22px; pointer-events: none; background: linear-gradient(to bottom, transparent, var(--sk-prep-card-bg)); }
     .cut-note-more { all: unset; box-sizing: border-box; position: absolute; right: 12px; bottom: 0; width: 28px; height: 22px; display: flex; align-items: center; justify-content: center; color: var(--sk-prep-chip-text); cursor: pointer; }
     .cut-note-fade[hidden], .cut-note-more[hidden] { display: none; }

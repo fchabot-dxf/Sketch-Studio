@@ -8,7 +8,7 @@
 
 import { defaultCutRecord, effectiveCutRecord, STOCK_TYPE_ID, cutTypeById, cutTypeHasParam, CUT_TYPES, sculptedOnOf } from './shaper.js'; // TASK 898: sculptedOnOf (where a sculpted part sits)
 import { deriveProfileCuts, makeProfile, ownedLoopIds, resolveProfileForLoop, derivedProfileForLoop, shapeIndexOf } from '#core/profile-model.js';
-import { steppedTerraces, stepGaps, terraceOptions, deriveCuts, STEP_DEPTH, STEP_RESOLUTION, resolutionLevel, LEVELS, hasLevels, roughingAllowance, roughLayout, boundaryOf, levelsCutAs, supportLayoutFor } from '#core/stepped-cut.js'; // TASK 1122: a Roughing's supports // TASK 810: a Roughing's boundary (TASK 817: the levels facts and the footprints are op-derive.js's)
+import { steppedTerraces, stepGaps, terraceOptions, deriveCuts, STEP_DEPTH, STEP_RESOLUTION, resolutionLevel, LEVELS, CONTOUR_LEFTOVER, hasLevels, roughingAllowance, roughLayout, boundaryOf, levelsCutAs, supportLayoutFor } from '#core/stepped-cut.js'; // TASK 1122: a Roughing's supports // TASK 810: a Roughing's boundary (TASK 817: the levels facts and the footprints are op-derive.js's)
 import { docUnit, lengthText, angleText, areaText as coreAreaText } from '#core/settings-manager.js';
 import { findLoops, findOpenChains } from '#core/loop-finder.js';
 import { loopPolygon, pointInPolygon, loopSuccessors } from '#core/loop-geometry.js'; // TASK 832: loopSuccessors (followDesign)
@@ -17,6 +17,8 @@ import { supportShapeOf } from '#core/supports.js'; // TASK 1122: a Roughing's s
 import { POCKET_CLEARING, clearingPattern, allowanceDefault, morphedBlocker, finishInLoop, autoRasterAngle, pocketRings } from '#core/pocket-clearing.js'; // TASK 745: the programmed pocket; TASK 853: autoRasterAngle
 import { CONTOUR_TYPE, memberOf, membersOf, membersInFileOrder, planKeyOf, regionOf, setRegion, storeOps, insertOp, addRef, removeRef, deleteOp, setOpSettings, setOpsOn, setRefTabsAt, setRefSupportEdits, takeSeq, renameGeometry, regionKeys, listOrder, setOpsOrder, opById } from './operations-store.js'; // TASK S1: the operations + regions store
 import { getSelections } from './selection-list.js'; // TASK 894: the parts' thickness (a Stock's 'model')
+import { reliefMeshOf } from './stl-source.js'; // TASK 1138: a relief part's mesh (its Contour is cut from its height map)
+import { fileDepthStepMm } from '#core/relief-contour.js'; // TASK 1138: the file's depth step (the finest height of a relief Contour's pass)
 import { boardThickness } from './stock.js'; // TASK 898: the board a part sits in (partTopDepth); stock.js imports this module too (functions only, read at call time)
 import { opKeyOf, newOpPlace, defaultOrderIds } from './operations.js'; // TASK S1: which operation a shape goes into (the operation key), where a new one goes
 import { isTaperedCutter } from '#core/cutter-profile.js'; // TASK 842: a tapered bit's cone goes to the 3D Review with its shape
@@ -144,9 +146,18 @@ function placedSlope(slope, drop) {
 }
 // TASK 1089: what the derivation is handed for a shape `key`: its levels / slope placed (partTopDepth) and `partTop` = that depth: the ORIGIN of a Roughing's /
 // Contour's level grid (#core stepped-cut depthList: the facing at it, then every level of the part's own grid that much deeper; BUG-841: no skin over the part's top).
-function placedPart(key, levels, slope) {
+// TASK 1138: `mesh` (a relief Contour's part's mesh, reliefOf) = the part placed for its HEIGHT MAP too: `reliefPlace` = { at (where its levels are: its frame's placement,
+// relief-frame.js), drop (the same drop: its top below the board's top, below 0 raised) } and `depthStepMm` (the file's depth step, #core relief-contour fileDepthStepMm: the
+// finest height a pass can have); the clip at the board's bottom is the Contour's depth (placedDepth), as for its levels.
+function placedPart(key, levels, slope, mesh = null) {
   const drop = partTopDepth(key);
-  return { ...(slope ? { slope: placedSlope(slope, drop) } : {}), ...(levels ? { levels: placedLevels(levels, drop, partFloor(key)) } : {}), ...(drop > 0 ? { partTop: drop } : {}) }; // TASK 1121: + the clip
+  const relief = mesh ? { reliefMesh: mesh, reliefPlace: { at: ((regionOf(key) || {}).frame || {}).at || null, drop }, depthStepMm: fileDepthStepMm(docUnit()) } : {};
+  return { ...(slope ? { slope: placedSlope(slope, drop) } : {}), ...(levels ? { levels: placedLevels(levels, drop, partFloor(key)) } : {}), ...(drop > 0 ? { partTop: drop } : {}), ...relief }; // TASK 1121: + the clip
+}
+// TASK 1138: the mesh of a relief part (its selection entry's STL / OBJ / 3MF source: stl-source.js reliefMeshOf), or null (a part from no mesh: a Fusion part's levels)
+function reliefOf(key) {
+  const e = getSelections().find((x) => Array.isArray(x.cutKeys) && x.cutKeys.includes(key));
+  return e ? reliefMeshOf(e.id) : reliefMeshOf(null);
 }
 // a record carrying levels / a slope, placed (placedPart); the record itself when nothing moves (no drop: the same object, as before 1089)
 function placedRec(rec, key) {
@@ -251,7 +262,7 @@ export function frameEntry(key, rec) {
   if (!rec) return null;
   const pk = partKeyOf(key), reg = regionOf(pk) || {};
   const from = reg.levels ? supportSourcesOf(pk) : [];
-  return { key, target: parseKey(pk), rec: { ...rec, baseDepth: rec.cutDepth, ...placedPart(pk, reg.levels, reg.slope), ...(from.length ? { supportsFrom: from } : {}) } }; // TASK 898: placed (partTopDepth); TASK 1089: its slope too, and the level grid's origin; TASK 1122: its part's Roughings' supports
+  return { key, target: parseKey(pk), rec: { ...rec, baseDepth: rec.cutDepth, ...placedPart(pk, reg.levels, reg.slope, reg.levels ? reliefOf(pk) : null), ...(from.length ? { supportsFrom: from } : {}) } }; // TASK 898: placed (partTopDepth); TASK 1089: its slope too, and the level grid's origin; TASK 1122: its part's Roughings' supports
 }
 // ── TASK 1122 (owner 2026-12-05: "column is a tab in roughing"): a part's CONTOUR follows the SUPPORTS of the part's ROUGHING automatically (no setting on the Contour): it is
 // handed `supportsFrom` = every Roughing of the part that has supports and a bit (an operation without one derives nothing: TASK 1111), ticked or not (the tick shows / writes an
@@ -414,7 +425,7 @@ export function setFieldFor(key, field, value, state = null) { return fileShape(
 
 // The Contour defaults: the last step set on any Contour (owner's example: 0.25 mm). App state, like the step depth. TASK 1111: no bit here any more (it was a 1/8 in
 // ball nose that is no bit of My bits): a new Contour starts with the last bit picked for a Contour (lastBitFor), else with none.
-export const CONTOUR_DEFAULTS = Object.freeze({ stepDepth: LEVELS.contourStepMm }); // TASK 810: declared (what a Contour starts with)
+export const CONTOUR_DEFAULTS = Object.freeze({ stepDepth: LEVELS.contourStepMm, adaptiveHeights: true, leftover: CONTOUR_LEFTOVER.defaultMm }); // TASK 810: declared (what a Contour starts with); TASK 1124: Adaptive heights on, at the default Leftover (a saved Contour without them: off)
 let lastContourV = { ...CONTOUR_DEFAULTS };
 export const lastContour = () => ({ ...lastContourV });
 export function rememberContour(field, value) {
@@ -452,7 +463,7 @@ export function lastBitFor(type, bits = loadBits()) {
 // (lastContour) and the depth `rec` has (the shape's imported depth). TASK 1111: every type that is cut takes its kind's last bit (lastBitFor), as its pick sets it
 // (bitPickFields: a Roughing also its Step depth, TASK 1104), else no bit.
 function startRecord(type, rec) {
-  const bit = lastBitFor(type), bitFields = bit ? Object.fromEntries(Object.entries(bitPickFields(bit, type)).filter(([, v]) => v !== undefined)) : {}; // (a field the bit has not: not set)
+  const bit = lastBitFor(type), bitFields = bit ? Object.fromEntries(Object.entries(bitPickFields(bit, type, { relief: hasLevels(rec) })).filter(([, v]) => v !== undefined)) : {}; // (a field the bit has not: not set)
   if (type === CONTOUR_TYPE) return { ...defaultCutRecord(), cutDepth: rec.cutDepth ?? 'unset', ...lastContour(), ...bitFields, cutType: type };
   const r = { ...rec, ...bitFields, cutType: type };
   if ((cutTypeById(type) || {}).levelsOp === 'roughing') {
@@ -903,7 +914,7 @@ export function levelsSummary(key, storedRec, state, loops, loopPolys, owned, { 
   const f = item.levels || { bandEmpty: false, thin: 0, roughingError: null };
   const thin = f.thin;
   const refused = f.bandEmpty ? 'band' : f.roughingError && ROUGHING_REFUSED[f.roughingError] ? f.roughingError : null;
-  return { op: rec.levelsOp, layout: roughLayout(rec), source: hasLevels(rec) ? 'levels' : rec.slope ? 'slope' : 'drawn', depths, passes: cuts.length, allowance: roughingAllowance(rec), islands: worst.islands, small: worst.small, thin, minWidth: Number(rec.minTerraceWidth) || 0, toolDia: Number(rec.toolDia) || 0, refused };
+  return { op: rec.levelsOp, layout: roughLayout(rec), source: hasLevels(rec) ? 'levels' : rec.slope ? 'slope' : 'drawn', depths, passes: cuts.length, rings: cuts.filter((c) => c.terrace && c.terrace.fill).length, allowance: roughingAllowance(rec), islands: worst.islands, small: worst.small, thin, minWidth: Number(rec.minTerraceWidth) || 0, toolDia: Number(rec.toolDia) || 0, refused };
 }
 /**
  * levelsNoteItems(storedRec, sum) — TASK 792: the card note of a Roughing / Contour record (doc unit), from its levelsSummary: "Roughing: 4 levels, 1 to
@@ -919,7 +930,8 @@ export function levelsNoteItems(storedRec, sum) {
   if (!sum.depths.length) { const t = `${name}: nothing to cut (no level, or the part has no depth)`; return [{ text: t, warn: t.slice(name.length + 2), title: 'set the part\u2019s depth' }]; }
   const items = [];
   const n = sum.depths.length, span = `${n > 1 ? `${f(sum.depths[0])} to ` : ''}${f(sum.depths[n - 1])} ${u}`;
-  if (sum.op === 'contour') items.push({ text: `Contour: ${n} level${n === 1 ? '' : 's'}, ${span}: ${sum.passes} pass${sum.passes === 1 ? '' : 'es'} along the walls` });
+  const walls = sum.passes - (sum.rings || 0); // TASK 1124: Adaptive heights: the fill rings over the flatter ground counted apart
+  if (sum.op === 'contour') items.push({ text: `Contour: ${n} level${n === 1 ? '' : 's'}, ${span}: ${walls} pass${walls === 1 ? '' : 'es'} along the walls${sum.rings ? ` and ${sum.rings} ring${sum.rings === 1 ? '' : 's'} over the flatter ground` : ''}` });
   else {
     if (sum.source !== 'slope') items.push({ text: `Roughing: ${n} level${n === 1 ? '' : 's'}, ${span}${sum.source === 'levels' ? `, ${sum.layout === 'nested' ? 'nested' : 'terraces'}: ${sum.passes} path${sum.passes === 1 ? '' : 's'}` : ''}` }); // TASK 792: the layout and its paths
     if (sum.allowance > 0) items.push({ text: `Roughing: ${f(sum.allowance)} ${u} left on every wall for the Contour` });

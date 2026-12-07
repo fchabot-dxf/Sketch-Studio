@@ -94,13 +94,23 @@ for (const c of CASES) {
 // ── 4. byte-identical defaults (golden: commit 81226b7, .evidence/810/baseline.mjs). TASK 1082 re-froze the six CONTOUR configs BY NAME (the Contour placed for its
 // ball nose, all the level's material together; its Smoothing one-sided: its file changes on purpose); every Roughing config is still 81226b7's, byte for byte ──
 const GOLDEN = {
+  // TASK 1124: the DOME's re-taken (it is an STL: sliced every 0.05 mm now, #core/stl-slice.js; its Roughing's pockets move by at most the slicer's 0.05 mm simplify
+  // tolerance, tests/rough-order-1077-node.test.js TODAY_MD5's note) and the six Contour configs, run with Adaptive heights off (the Contour of before; CONFIGS): every part
+  // here is an STL, and a Contour's placement reads every section within its bit's reach above each level (0.05 mm apart now: the ball is fitted to more of the slope);
+  // the drafted part's and the block's Roughing configs unchanged, byte for byte. Were: dome/terraces fa933635 75514, terraces14 783b3be8 88010, nested bc0e21d9 68724, minw 78cfd387 5848,
+  // contour cf01f304 778956, contourNested 2fc0e7f2 405073; drafted/contour 751a7094 10600, contourNested caeb81e8 9147; block/contour a4c864ef 5084, contourNested cda4a997 4674
+  // TASK 1138 (advisor's ruling: an STL is sliced every 0.25 mm again; its Contour reads its height map): the dome's four Roughing configs are 81226b7's again, byte for
+  // byte (the "were" above); its two Contour files carry those Roughing elements (were, 1124's slices: contour a7869130 599865, contourNested f6e83075 325013)
   'dome/terraces': 'fa933635e6708404ddf561ac 75514', 'dome/terraces14': '783b3be86c1ef1089cf94750 88010', 'dome/nested': 'bc0e21d9ee8bc0524a48a02f 68724',
-  'dome/minw': '78cfd387a1c232c1752fda1b 5848', 'dome/contour': 'cf01f304bb356b30023c0ed3 778956', 'dome/contourNested': '2fc0e7f2de46dcf36fcc601f 405073', // TASK 1082
+  'dome/minw': '78cfd387a1c232c1752fda1b 5848', 'dome/contour': '740280ee56a8834695d348d4 610562', 'dome/contourNested': 'd822219689838d31f50cb002 334535', // TASK 1082, 1124, 1138
   'drafted/terraces': '9b7bbc2262a1eac6386c96ed 3562', 'drafted/terraces14': 'b7f1d573b3ea9f5bf2a35f62 3544', 'drafted/nested': '83f0414fe2bd4dc4eded8619 2510',
-  'drafted/minw': '597add13391147e5c71b825a 1087', 'drafted/contour': '751a7094942dff8c2a3ca104 10600', 'drafted/contourNested': 'caeb81e8cee23d6522e6c2d3 9147', // TASK 1082
+  'drafted/minw': '597add13391147e5c71b825a 1087', 'drafted/contour': '523a5d3fcc23754e14e78eb4 11842', 'drafted/contourNested': '77767063a174e978f44ad696 8068', // TASK 1082, 1124
   'block/terraces': '80bb39cbe108a16fbc6b57b4 1693', 'block/terraces14': '8270f041f871f61338b893f2 1640', 'block/nested': 'bf38cae6a885d6929bdfb653 1384',
-  'block/minw': '8270f041f871f61338b893f2 1640', 'block/contour': 'a4c864efe339feae3682372f 5084', 'block/contourNested': 'cda4a9971abd48518efa1124 4674', // TASK 1082 (with 1083's Roughing)
+  'block/minw': '8270f041f871f61338b893f2 1640', 'block/contour': 'e7defb7045f2f64eff57ad78 19351', 'block/contourNested': 'c99272e45332c6995cf8e78a 12243', // TASK 1082 (with 1083's Roughing), 1124
 };
+// TASK 1138 (re-pinned): the six Contour configs (every part here is an STL: its Contour is cut from its height map now, #core/relief-contour.js: the bit-CENTRE lines,
+// On line at offset 0, the Smoothing's curves written; each file's Roughing elements unchanged). Were (task 1124): dome/contour 1bfcde69 1047055, contourNested b1f875b9 524025;
+// drafted/contour 1be6a5db 12583, contourNested 7cce8b0c 10046; block/contour 41096f57 5657, contourNested 6ede95bb 5280.
 // TASK 1083 (BUG-691): block/terraces14, block/minw and block/contour (the 1/4 in bit) were '8778016f5c306191e108c504 1978' / the same / '0887354c513e832597faa83c 3737':
 // those files minus their 8 mm crescent in the through hole (a terrace spill into another area of the level, no room for the bit); every other element the same
 // (terraces14: byte for byte; contour: the 8 mm pocket the spill came from, its right edge written L where it was a straight C).
@@ -109,8 +119,8 @@ const CONFIGS = {
   terraces14: (rec) => { rec.toolDia = 6.35; },
   nested: (rec) => { rec.toolDia = 6.35; rec.roughLayout = 'nested'; },
   minw: (rec) => { rec.toolDia = 6.35; rec.minTerraceWidth = 2; },
-  contour: (rec, key) => { rec.toolDia = 6.35; addContourV2(key); rec.finishAllowance = 0.5; V2_PLAN.get(contourKeyOf(key)).smoothing = 0.02; }, // 0.02 = the Contour's default at 81226b7 (owner turn 2688 made it 0.05)
-  contourNested: (rec, key) => { rec.toolDia = 6.35; rec.roughLayout = 'nested'; addContourV2(key); rec.finishAllowance = 0.5; V2_PLAN.get(contourKeyOf(key)).stepDepth = 0.5; V2_PLAN.get(contourKeyOf(key)).smoothing = 0.02; },
+  contour: (rec, key) => { rec.toolDia = 6.35; addContourV2(key); rec.finishAllowance = 0.5; V2_PLAN.get(contourKeyOf(key)).smoothing = 0.02; V2_PLAN.get(contourKeyOf(key)).adaptiveHeights = false; }, // 0.02 = the Contour's default at 81226b7 (owner turn 2688 made it 0.05); TASK 1124: Adaptive heights off (the Contour of before: a new one starts on)
+  contourNested: (rec, key) => { rec.toolDia = 6.35; rec.roughLayout = 'nested'; addContourV2(key); rec.finishAllowance = 0.5; V2_PLAN.get(contourKeyOf(key)).stepDepth = 0.5; V2_PLAN.get(contourKeyOf(key)).smoothing = 0.02; V2_PLAN.get(contourKeyOf(key)).adaptiveHeights = false; }, // TASK 1124: off, as above
 };
 {
   V2_PLAN.clear();
@@ -328,10 +338,10 @@ eq(levelsBand({ topDepth: 5, bottomDepth: 5 }, 7).empty, true, 'Top = Bottom: an
     eq(els('pocket'), all, 'all cleared: the default export');
     // the Contour: its own Heights (TASK S2: its own Depth)
     addContourV2(key);
-    const call = els('outside|inside'), rough = els('pocket'); // (TASK S2: adding the Contour no longer sets the Roughing's allowance)
+    const call = els('outside|inside|online'), rough = els('pocket'); // (TASK S2: adding the Contour no longer sets the Roughing's allowance)
     const crec = V2_PLAN.get(contourKeyOf(key));
     crec.topDepth = 2; crec.floorAllowance = 1;
-    const c2 = els('outside|inside').map(depthOf);
+    const c2 = els('outside|inside|online').map(depthOf);
     ok(c2.length > 0 && c2.every((d) => d > 2 && d <= D - 1 + 1e-9) && Math.abs(Math.max(...c2) - (D - 1)) < 1e-6, `the Contour's band: deeper than 2, the last level at the part's depth less 1 (${D - 1})`);
     ok(c2.length < call.length, 'fewer contour passes');
     eq(els('pocket'), rough, 'the Roughing is not affected by the heights of the Contour');

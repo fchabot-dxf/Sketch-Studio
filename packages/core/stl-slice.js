@@ -21,7 +21,7 @@
 // floor); levels closer than STL_SLICE.zSnapMm are one, at the deepest of them (TASK 1083: every step depth has a level at or just below it)), one just below the top and one just above the bottom. A level at height z =
 // the area where the surface is more than STL_SLICE.zSnapMm ABOVE z (just above a floor: the floor is not in it; the top level: the area within
 // zSnapMm of the top), its loops by marching squares (#core/height-map.js gridContours: closed by construction, nested: material = inside an odd
-// number of them; a wall steeper than one STL_SLICE.stepMm per cell put half way between its nodes, the same at every level), each reduced to within STL_SLICE.simplifyMm (Douglas-Peucker), a loop under STL_SLICE.sliverMm2 dropped as noise. What the top
+// number of them; a wall steeper than STL_SLICE.cliffMm per cell put half way between its nodes, the same at every level), each reduced to within STL_SLICE.simplifyMm (Douglas-Peucker), a loop under STL_SLICE.sliverMm2 dropped as noise. What the top
 // cannot see (an undercut, a hollow, a recess in the bottom) is not in the height map: it is never cut, by construction.
 // THE PAYLOAD: ONE region, the RELIEF:
 //   * its outer = the WORK AREA: the part's SILHOUETTE from above (the outline of every grid node a triangle covers), reduced to within
@@ -38,7 +38,15 @@ import { meshHeightGrid, gridContoursAt } from './height-map.js';
 
 /** The slicer's declared numbers (mm). */
 export const STL_SLICE = Object.freeze({
-  stepMm: 0.25,          // a level every step from the top (+ one at every flat face)
+  stepMm: 0.25,          // a level every step from the top (+ one at every flat face). WHO READS THE LEVELS: a relief's ROUGHING (#core/stepped-cut.js levelsRoughing)
+                         // and the POLYGON Contour, only for a part without its mesh (a Fusion part's levels payload; an STL part's Contour reads its height map since
+                         // task 1138, #core/relief-contour.js). TASK 1124 sliced every 0.05 mm (the polygon Contour's finest Leftover, read from these levels); task 1138
+                         // (advisor's ruling): back to 0.25, as before 1124: the finer levels served no reader and only slowed the Roughing (the dome of
+                         // dead-job-1140: 1201 levels, its Roughing 7.8 s cold in node; 241 levels, 3.0 s). Task 1143 moves the relief Roughing onto the height grid.
+  maxLevels: 2000,       // TASK 1124: a part taller than stepMm x maxLevels (500 mm) is sliced every height / maxLevels instead (a wall is traced at every level: a
+                         // 480 mm block at 0.05 mm, 9,650 levels, ran out of memory; at 0.25 mm it is 1,930); kept by task 1138: the memory guard of a part over 500 mm
+  cliffMm: 0.25,         // TASK 1124: a rise of more than this from a height-map node to the next is a WALL, put half way between them (the same loop at every level it
+                         // crosses: cut once); the level step's own number before 1124, kept as the wall rule when the levels became finer
   maxTriangles: 1000000, // a bigger mesh is refused
   zSnapMm: 0.01,         // TASK 807: a level is the area MORE than this above its height (a floor flat only to its float noise is not in it); flat faces this close are one
   simplifyMm: 0.05,      // TASK 807: a level's loop is reduced to the fewest points within this of its marching-squares contour (Douglas-Peucker; half a MESH_GRID cell: the contour is only that close to the part)
@@ -354,11 +362,15 @@ function reduceLoop(pts, tol) {
   return out.length >= 3 ? out : pts;
 }
 
-// A level's loops (#core/height-map.js gridContoursAt; a wall rising more than one level step from a node to the next is put half way: so a vertical
+// A level's loops (#core/height-map.js gridContoursAt; a wall rising more than STL_SLICE.cliffMm from a node to the next is put half way: so a vertical
 // wall is the same loop at every level it crosses, one cut) reduced to `tol`, slivers dropped.
 const reduced = (loops, tol) => loops.map((L) => reduceLoop(L, tol)).filter((L) => L.length >= 3 && Math.abs(signedArea(L)) >= STL_SLICE.sliverMm2);
 
 // ── THE PAYLOAD ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+// TASK 1124 (the owner's freeze on a Size change: the selection entry hashed the relief's 0.05 mm levels, 4 MB of JSON, several times per slice): the relief's SOURCE
+// IDENTITY, `sourceSig` on its region: what the relief is a function of, and nothing else: the mesh (its triangles' bytes, hashed once per mesh), the orientation
+// (the rotation), the unit, the scale, the Z position and the slicer's own numbers (STL_SLICE: another slicer makes another relief). Two slices of the same source
+// carry the same sourceSig and the same relief; any of them changed, another. apps/shaper selection-edit.js identifies such a region (and its payload) by it.
 // TASK 1136: a mesh's HASH (its triangles' bytes, hashed once per mesh): the hash its text is compared by in a document (apps/shaper stl-source.js `meshHash`,
 // #core/document.js BLOB_HASH_SUFFIX). The same function as task 1124's (its relief's source identity), the same name and signature: one mesh hash.
 const MESH_SIG = new WeakMap(); // the mesh (never mutated) -> its bytes' hash
@@ -372,6 +384,7 @@ export function meshSig(tris) {
   MESH_SIG.set(tris, h);
   return h;
 }
+const sourceSigOf = (tris, { rotation, unit, scale, zMm }) => JSON.stringify(['stl', meshSig(tris), rotation.map(r6), unit, scaleOf(scale), r6(zMm), STL_SLICE]);
 const lineSegments = (pts) => pts.map((p, i) => { const q = pts[(i + 1) % pts.length]; return { type: 'line', x1: r6(p[0]), y1: r6(p[1]), x2: r6(q[0]), y2: r6(q[1]) }; });
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
@@ -403,7 +416,8 @@ function makeRelief(tris, { up, unit, rotation, scale }) {
   for (let o = 0; o < P.length; o += 9) if (P[o + 2] === P[o + 5] && P[o + 5] === P[o + 8]) flat.add(P[o + 2]);
   const planes = [{ z: zTop, top: true }];
   const cand = [zBot, ...[...flat].filter((z) => z < zTop)];
-  for (let k = 1; zTop - k * STL_SLICE.stepMm > zBot + 1e-9; k++) cand.push(zTop - k * STL_SLICE.stepMm);
+  const step = Math.max(STL_SLICE.stepMm, H / STL_SLICE.maxLevels); // TASK 1124: a tall part's levels no more than maxLevels
+  for (let k = 1; zTop - k * step > zBot + 1e-9; k++) cand.push(zTop - k * step);
   cand.sort((a, b) => b - a);
   for (const z of cand) {
     const prev = planes[planes.length - 1];
@@ -411,7 +425,7 @@ function makeRelief(tris, { up, unit, rotation, scale }) {
     planes.push({ z, top: false });
   }
   // every level's loops and the silhouette (the nodes a triangle covers) in ONE pass over the grid
-  const contours = gridContoursAt(grid, [...planes.map((pl) => (pl.top ? pl.z - STL_SLICE.zSnapMm : pl.z + STL_SLICE.zSnapMm)), -Infinity], { cliff: STL_SLICE.stepMm });
+  const contours = gridContoursAt(grid, [...planes.map((pl) => (pl.top ? pl.z - STL_SLICE.zSnapMm : pl.z + STL_SLICE.zSnapMm)), -Infinity], { cliff: STL_SLICE.cliffMm });
   const levels = planes.map((pl, k) => ({ zFromTopMm: r6(zTop - pl.z), loops: reduced(contours[k], STL_SLICE.simplifyMm) }));
 
   // the work area: the silhouette (one piece), else the footprint bounds
@@ -438,6 +452,7 @@ export function sliceStl(tris, { up = STL_DEFAULTS.up, unit = STL_DEFAULTS.unit,
 
   const region = {
     id: 'reg_0', label: 'Relief', cutType: 'roughing', depthMm: r6(H), through: true, ...(z !== 0 ? { zMm: r6(z) } : {}),
+    sourceSig: sourceSigOf(tris, { rotation: orientationOf({ rotation, up }).rotation, unit, scale, zMm: z }), // TASK 1124: what it is made from (the header above)
     outer: { closed: true, segments: lineSegments(work) }, holes: [],
     levels: levels.map((lv) => ({ zFromTopMm: lv.zFromTopMm, loops: lv.loops.map((L) => ({ closed: true, segments: lineSegments(L) })) })),
   };

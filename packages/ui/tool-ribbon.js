@@ -306,7 +306,7 @@ const px = (v) => parseFloat(v) || 0;
 // than the slot is as wide as that label needs (its width in the font it is drawn in, and LABEL_PAD each side): a label never leaves its button, so two neighbours' labels
 // cannot touch, whatever the device's font. Every other tool keeps the declared slot; a section of one tool has no neighbour. fit() sets it (--sk-ribbon-unit on the button)
 // and sums the tools' own widths.
-const LABEL_PAD = 2;
+const LABEL_PAD = 1;
 let labelCtx = null;
 const labelWidth = (text, cs) => { // the label's text in its own font (canvas measureText: no layout needed, so a tool that is not in the bar counts too)
   labelCtx = labelCtx || document.createElement('canvas').getContext('2d');

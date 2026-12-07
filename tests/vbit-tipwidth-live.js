@@ -1,4 +1,4 @@
-// tests/helpers/vbit-tipwidth-live.js — TASK 852d live browser verification (desktop & phone):
+// tests/vbit-tipwidth-live.js — TASK 852d live browser verification (desktop & phone):
 // 1. Add V-bit in My bits: Tip width field defaults to 0.02 in / 0.508 mm.
 // 2. Pick V-bit in a Pocket: V-bit pocket note shows under Bit row with tip pass count & tip width.
 // 3. Pick Ball nose & Bowl bits in a Pocket: flat width + scallop height note shows under Bit row.
@@ -7,17 +7,17 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { launchBrowser, sleep } from './cdp-browser.js';
-import { touchGestures } from './touch-gestures.js';
-import { resetBufferLive } from './reset-buffer.js';
-import { installFakeDriveSession } from './fake-drive-session.js';
-import { TOOL_TABLE_KEY } from '../../apps/shaper/src/tool-table.js';
-import { openOpLive } from './prepare-open-live.js'; // TASK 1080: an operation opened the user's way
-import { REVIEW_BUILT } from './review-built.js'; // TASK 880: the 3D build is waited for through lastBuild (no build line on screen)
-import { pickOpenLive } from '../bits-1111.js'; // TASK 1111: a new operation picks a bit
-import { showRowLive } from '../card-tab-1107.js'; // TASK 1107: every operation card is tabbed (a row's tab pressed first, as a user does)
+import { launchBrowser, sleep } from './helpers/cdp-browser.js';
+import { touchGestures } from './helpers/touch-gestures.js';
+import { resetBufferLive } from './helpers/reset-buffer.js';
+import { installFakeDriveSession } from './helpers/fake-drive-session.js';
+import { TOOL_TABLE_KEY } from '../apps/shaper/src/tool-table.js';
+import { openOpLive } from './helpers/prepare-open-live.js'; // TASK 1080: an operation opened the user's way
+import { REVIEW_BUILT } from './helpers/review-built.js'; // TASK 880: the 3D build is waited for through lastBuild (no build line on screen)
+import { pickOpenLive } from './bits-1111.js'; // TASK 1111: a new operation picks a bit
+import { showRowLive } from './card-tab-1107.js'; // TASK 1107: every operation card is tabbed (a row's tab pressed first, as a user does)
 
-const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SHOT_DIR = process.env.EVIDENCE_DIR || path.join(REPO_ROOT, '.evidence', '852d');
 
 export async function runVbitTipwidthLive({ phone = false } = {}) {

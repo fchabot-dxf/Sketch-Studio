@@ -1,4 +1,4 @@
-// tests/helpers/tool-table-live.js — TASK 842 / 852: MY BITS (the tool table, renamed in 852) in the real Shaper page (desktop 1280 x 800 mouse mm: tests/tool-table-842-live.test.js; phone 390 x 844
+// tests/tool-table-live.js — TASK 842 / 852: MY BITS (the tool table, renamed in 852) in the real Shaper page (desktop 1280 x 800 mouse mm: tests/tool-table-842-live.test.js; phone 390 x 844
 // touch inches: tests/tool-table-842-phone-live.test.js). One phase: a Pocket is made (the quick flow), its card's Bit menu opens the Tool table window ("Edit tool
 // table..."), a bit is ADDED there (name, type, its own unit, a fraction, a cutting length), it is listed with its glyph and its size; picked in the operation's Bit row,
 // the card names it, the Bit diameter / Cutter shape rows are greyed, the cutting-length note shows; OK: the Operations list's tool change names it. The table persists
@@ -8,9 +8,9 @@
 import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
-import { sleep } from './cdp-browser.js';
-import { openPocketPage } from './pocket-live.js';
-import { REVIEW_BUILT } from './review-built.js'; // TASK 880: the 3D build is waited for through lastBuild (no build line on screen)
+import { sleep } from './helpers/cdp-browser.js';
+import { openPocketPage } from './helpers/pocket-live.js';
+import { REVIEW_BUILT } from './helpers/review-built.js'; // TASK 880: the 3D build is waited for through lastBuild (no build line on screen)
 
 const SWIFTSHADER = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']; // the 3D view in headless
 

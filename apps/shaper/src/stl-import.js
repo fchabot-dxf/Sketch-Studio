@@ -166,6 +166,7 @@ export function createStlImporter({ ensureSketch, getController, prepare, panelE
   const card = mountStlCard(panelEl, { read: () => shown(), onChange: (next) => edit(next), onOk: () => apply(), onCancel: () => cancel(), onOrient: () => orient() });
   // TASK 841: the card shows the relief Prepare is about (the open operation's shapes, else the selected ones); nothing of a relief in focus: it stays on its part
   prepare.onFocusChange((keys) => {
+    if (prepare.openId() && pending) cancel(); // TASK 1130: the Mesh card is not shown while an operation is open (index.html): its pending change is dropped, as closing it does (a phone folds it)
     const e = getSelections().find((x) => x.kind === 'stl' && x.cutKeys.some((k) => keys.includes(k)) && stlSourceOf(x.id));
     if (e) setCurrentStl(e.id);
   });

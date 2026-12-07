@@ -38,18 +38,23 @@ export function digestText(text) {
   return (h2 >>> 0).toString(16).padStart(8, '0') + (h1 >>> 0).toString(16).padStart(8, '0') + ':' + text.length.toString(36);
 }
 
-/** A region's (or chain's) canonical identity (TASK 795c / SA-16): everything except `id`, `label`, and `sources` (kept as identityOf, TASK 795d). */
+/** TASK 1124: what a region is identified by: its body, or, when it says its SOURCE's identity (`sourceSig`: an STL relief, #core/stl-slice.js: the mesh, orientation,
+ *  unit, scale, Z position and slicer it is a function of), that alone: equal sources give equal regions, so equal identities, as the body's did; the relief's levels (4 MB
+ *  of JSON at 0.05 mm) are never hashed (each slice hashed them several times: the page froze on a Size change). */
+const identified = (reg) => (reg && typeof reg.sourceSig === 'string' && reg.sourceSig ? { sourceSig: reg.sourceSig } : reg);
+/** A region's (or chain's) canonical identity (TASK 795c / SA-16): everything except `id`, `label`, and `sources` (kept as identityOf, TASK 795d); TASK 1124: identified. */
 export function regionSig(reg) {
   if (!reg || typeof reg !== 'object') return '';
   const { id, label, sources, ...rest } = reg;
-  return identityOf(rest);
+  return identityOf(identified(rest));
 }
 
-/** Canonical identity of a selection_data payload (excluding `action`, kept as identityOf): used to make byte-identical re-sends a no-op. */
+/** Canonical identity of a selection_data payload (excluding `action`, kept as identityOf): used to make byte-identical re-sends a no-op. TASK 1124: its regions
+ *  identified (a relief by its source). */
 export function payloadSig(data) {
   if (!data || typeof data !== 'object') return '';
   const { action, ...rest } = data;
-  return identityOf(rest);
+  return identityOf(Array.isArray(rest.regions) ? { ...rest, regions: rest.regions.map(identified) } : rest);
 }
 
 /** The row's words: summary.text, else "<source.name> · N regions" (an old add-in sends no summary); an STL is its file name. */

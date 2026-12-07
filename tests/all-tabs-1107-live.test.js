@@ -124,7 +124,7 @@ try {
     return { bar: vis(bar), tabs: [...bar.querySelectorAll('.cut-tab')].filter(vis).map((b) => b.dataset.tab), active: (bar.querySelector('.cut-tab.is-active') || {}).dataset?.tab ?? null,
       dots: c.querySelectorAll('.cut-tab-dot').length,
       rows: shown.map((r) => r.dataset.row || r.dataset.param), rowsH: shown.reduce((n, r) => n + r.getBoundingClientRect().height, 0),
-      geoH: vis(c.querySelector('.cut-geo')) ? c.querySelector('.cut-geo').getBoundingClientRect().height : 0,
+      geoH: 0, // TASK 1130: the card has no shape rows any more
       rowGap: parseFloat(getComputedStyle(rows).rowGap), cardGap: parseFloat(getComputedStyle(c).rowGap),
       card: Math.round(c.getBoundingClientRect().height * 10) / 10, panel: rows.getBoundingClientRect().height, barH: vis(bar) ? bar.getBoundingClientRect().height + parseFloat(getComputedStyle(bar).marginTop) : 0 }; })()`);
 

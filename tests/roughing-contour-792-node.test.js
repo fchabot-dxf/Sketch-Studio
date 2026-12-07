@@ -368,8 +368,15 @@ const TAN10 = Math.tan((10 * Math.PI) / 180);
     ok(relief.stats.triangles > 0 && items.every((i) => i.footprints[0].rings.length > 0), 'every level has a footprint (drawn with Clipper offsets)');
     addContourV2(ok1);
     eq(V2_PLAN.get(ok1).finishAllowance ?? 0, 0, 'TASK S2: adding the Contour leaves the allowance alone');
-    const cont = elems(exportOf(app)).filter((e) => e.type === 'outside' && e.dia === '3.175 mm');
-    eq(cont.map((e) => e.depth), ['4.000 mm', '10.000 mm'], 'its Contour: the boss wall (4 mm) and the plate wall (10 mm): Outside cuts');
+    // TASK 1124: a new Contour starts with Adaptive heights on: the boss wall, then the plate's flat top round it filled with rings at the boss's 4 mm, then the plate wall
+    // TASK 1138 (re-pinned): its passes are the bit-centre lines (On line, #core/relief-contour.js): the boss's vertical wall cut once, at its foot (4 mm: the same
+    // outline at every depth it spans), the flat plate round it at its own height (4 mm) with rings, the plate's wall at 10 mm
+    const on = elems(exportOf(app)).filter((e) => e.type === 'online' && e.dia === '3.175 mm');
+    const dOn = on.map((e) => parseFloat(e.depth)), R = 3.175 / 2;
+    ok(dOn[0] === 0.05 && on.filter((e) => e.depth === '4.000 mm').length >= 3 && dOn[dOn.length - 1] === 10 && !dOn.some((d) => (d > R + 1e-9 && d < 4) || (d > 4 + R + 1e-9 && d < 10)), `TASK 1124 / 1138: Adaptive heights on: the ball over the boss's top edge from the first level (0.05 mm) down to its radius, the boss's wall once at its foot (4 mm) with ${on.filter((e) => e.depth === '4.000 mm').length - 1} rings over the plate's flat top there, the same over the plate's edge, its wall once at 10 mm: ${[...new Set(on.map((e) => e.depth))].length} depths`);
+    V2_PLAN.get(contourKeyOf(ok1)).adaptiveHeights = false; // off: its Step depth, as before 1124
+    const cont = elems(exportOf(app)).filter((e) => e.type === 'online' && e.dia === '3.175 mm');
+    eq(cont.map((e) => e.depth), ['1.000 mm', '4.000 mm', '5.000 mm', '10.000 mm'], 'its Contour (Adaptive heights off, a level every Step depth: 1 mm): the ball over the boss’s edge (1 mm), the boss wall (4 mm), over the plate’s edge (5 mm), the plate wall (10 mm): On line cuts (TASK 1138: the bit-centre lines; before: 4 and 10 mm, Outside cuts)');
 
     importFusionSelection(twoSquaresPayload(), { controller: app.controller, prepare: app.prepare }); fileImportedOps(app.state); // TASK 1086: the operations the import filed before (tests/fusion-op-1086.js)
     addOnRelief(app); // TASK 1078: the part with levels comes in in no operation: its Roughing added as the user does

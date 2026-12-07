@@ -7,7 +7,7 @@
 //  C. a drawn square in the Shaper node page (tests/helpers/node-app.js): its Contour (no cutOffset stored) exports the same bytes as before 1075; offset 0 = those
 //     bytes; offset 0.5 mm = every Contour path carries shaper:cutOffset "0.500 mm" (inches: "0.020 in"), the outline unchanged; the preview's bit-centre path
 //     moves by the offset (Inside: further in; Outside: further out); On line = cutType online, one pass per level, its centre ON the outline.
-//  D. a levels (STL, tests/fixtures/mesh-897/cube.stl) Contour and a slope one never cut On line: their model says the side.
+//  D. a levels (STL, tests/fixtures/mesh-897/cube.stl) Contour and a slope one: their model says the side (TASK 1138: an STL relief's Contour writes its bit-centre lines On line).
 //  E. the hints: the Offset hint on a Contour says what it does there; Wall side names On line.
 import assert from 'node:assert';
 import fs from 'node:fs';
@@ -130,7 +130,9 @@ try {
   ok(lk, 'D: the STL part has levels');
   fileShape(contourKeyOf(lk), { ...base, cutDepth: 'unset', wallSide: 'online' }, st, { join: false });
   const types = [...new Set(elems(svg()).filter((e) => e.type !== 'pocket').map((e) => e.type))];
-  ok(types.length > 0 && !types.includes('online') && types.every((t) => t === 'inside' || t === 'outside'), 'D: the STL\'s Contour: Outside / Inside passes only, never On line: ' + JSON.stringify(types));
+  // TASK 1138 (re-pinned): an STL relief's Contour is cut from its height map: every pass is the bit-CENTRE line, written On line at offset 0, whatever its Wall side
+  // (the model says where the bit stands; tests/relief-contour-1138-node.test.js). Before 1138: Outside / Inside passes only (the polygon engine, still a Fusion part's).
+  ok(types.length > 0 && types.every((t) => t === 'online') && elems(svg()).filter((e) => e.type === 'online').every((e) => e.offset === '0mm'), 'D: the STL\'s Contour: its bit-centre lines, On line at offset 0: ' + JSON.stringify(types));
 } finally { await app.close(); }
 
 console.log(`contour-offset-1075-node: ok (${checks} checks)`);

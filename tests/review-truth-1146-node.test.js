@@ -181,10 +181,15 @@ const refPieceDist = (ax, ay, bx, by, x, y) => { const vx = bx - ax, vy = by - a
         worstSample = Math.max(worstSample, v); samples++;
         assert.ok(v <= 1e-5, `${bit.cutterShape}: the drawn surface is above the wood at a sample point of cell (${i}, ${j}) by ${v}`);
       }
-      for (let a = 1; a < 4; a += 2) for (let b = 1; b < 4; b += 2) { const x = cx + (a / 2 - 1) * hx, y = cy + (b / 2 - 1) * hy; worstDense = Math.max(worstDense, cellSurfaceAt(g, A, B, x, y) - exact(x, y)); }
+      // between the samples (4 more points a cell): a wall's place is a chord of the cut's curved edge: the wood within 0.02 mm of the point counts
+      for (let a = 1; a < 4; a += 2) for (let b = 1; b < 4; b += 2) {
+        const x = cx + (a / 2 - 1) * hx, y = cy + (b / 2 - 1) * hy;
+        let near = -Infinity; for (const ox of [-0.02, 0, 0.02]) for (const oy of [-0.02, 0, 0.02]) near = Math.max(near, exact(x + ox, y + oy));
+        worstDense = Math.max(worstDense, cellSurfaceAt(g, A, B, x, y) - near);
+      }
     }
   }
-  ok(worstSample <= 1e-5 && worstDense <= 0.25 * 0.2, `random paths x ${BITS.length} bits: the drawn surface (planes, edges) never above the exact carve at ${samples} sample points (cell centres and corners; worst ${worstSample.toExponential(2)} mm); between them (4 more points a cell) at most ${worstDense.toFixed(3)} mm (within the wall tolerance, a quarter of the 0.2 mm cell)`);
+  ok(worstSample <= 1e-5 && worstDense <= 0.25 * 0.2, `random paths x ${BITS.length} bits: the drawn surface (planes, edges) never above the exact carve at ${samples} sample points (cell centres and corners; worst ${worstSample.toExponential(2)} mm); between them (4 more points a cell; a wall within 0.02 mm of its place) at most ${worstDense.toFixed(3)} mm (within the wall tolerance, a quarter of the 0.2 mm cell)`);
 }
 // a ball's scallops JOIN (no wall between most cells); an end mill's wall runs WHERE ITS CUT ENDS (not on the grid's lines)
 {

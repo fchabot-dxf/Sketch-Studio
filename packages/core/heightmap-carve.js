@@ -108,6 +108,7 @@ export function createCarveGrid({ minX, minY, maxX, maxY, thickness, inBoard = n
     g.edz = new Float64Array(n).fill(Infinity); g.enx = new Float32Array(n); g.eny = new Float32Array(n); g.ee = new Float32Array(n);
     const NX = nx + 1, NY = ny + 1;
     g.hn = new Float64Array(NX * NY);
+    g.ncv = new Float32Array(4 * NX * NY); // (each corner: how far along its 4 sides (+x, -x, +y, -y) the flat cuts lowest at it reach: where a step crosses)
     if (inBoard) for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) if (!inBoard(g.x0 - dx / 2 + i * dx, g.y0 - dy / 2 + j * dy)) g.hn[j * NX + i] = -T;
     g.seed.zc = g.zc.slice(); g.seed.hn = g.hn.slice();
   }
@@ -143,7 +144,7 @@ export function isoFromHigh(g, low, len) {
 /** Back to the uncut board (its seed); all of it dirty. */
 export function resetCarveGrid(g) {
   g.h.set(g.seed.h); g.hc.set(g.seed.hc); g.cov.set(g.seed.cov); g.flat.fill(1); g.own.fill(-1); g.sources.length = 0; g.sourceOf.clear();
-  if (g.cells) { g.zc.set(g.seed.zc); g.gx.fill(0); g.gy.fill(0); g.wb.fill(-Infinity); g.w2b.fill(-Infinity); g.wam.fill(0); g.wz.fill(Infinity); g.oz.fill(Infinity); g.edz.fill(Infinity); g.e2z.fill(Infinity); g.eam.fill(0); g.hn.set(g.seed.hn); }
+  if (g.cells) { g.zc.set(g.seed.zc); g.gx.fill(0); g.gy.fill(0); g.wb.fill(-Infinity); g.w2b.fill(-Infinity); g.wam.fill(0); g.wz.fill(Infinity); g.oz.fill(Infinity); g.edz.fill(Infinity); g.e2z.fill(Infinity); g.eam.fill(0); g.ncv.fill(0); g.hn.set(g.seed.hn); }
   g.dirty = { i0: 0, i1: g.nx - 1, j0: 0, j1: g.ny - 1 };
 }
 /** The dirty rectangle (points, inclusive) the meshes have taken: cleared. */
@@ -333,13 +334,24 @@ function carveCells(g, ax, ay, bx, by, depth, surf) {
     const i0 = Math.max(0, Math.floor((Math.min(xa, xb) - R - nx0) / g.dx)), i1 = Math.min(g.nx, Math.ceil((Math.max(xa, xb) + R - nx0) / g.dx));
     for (let i = i0; i <= i1; i++) {
       const q = j * NX + i;
-      if (hn[q] <= zFloor) continue;
+      if (hn[q] < zFloor - EPS) continue;
       const px = nx0 + i * g.dx;
       let t = L2 > 1e-18 ? ((px - ax) * vx + (py - ay) * vy) / L2 : 0; if (t < 0) t = 0; else if (t > 1) t = 1;
       const ex = px - ax - t * vx, ey = py - ay - t * vy, d2 = ex * ex + ey * ey;
       if (d2 > R * R) continue;
       const z = flat ? zFloor : Math.max(-T, -depth + surf.heightAt(Math.sqrt(d2)));
-      if (z < hn[q]) { hn[q] = z; changed = true; for (const [ci, cj] of [[i - 1, j - 1], [i, j - 1], [i - 1, j], [i, j]]) if (ci >= 0 && cj >= 0 && ci < g.nx && cj < g.ny) grow(g, ci, cj); }
+      const lowerHere = z < hn[q] - EPS;
+      if (!lowerHere && !(flat && z <= hn[q] + EPS)) continue;
+      if (lowerHere) hn[q] = z;
+      // a flat cut: how far along each side from this corner it reaches (the step's crossing); kept as the farthest of the flat cuts this low
+      const cv = g.ncv;
+      for (let s4 = 0; s4 < 4; s4++) {
+        const len = s4 < 2 ? g.dx : g.dy, sx = s4 === 0 ? len : s4 === 1 ? -len : 0, sy = s4 === 2 ? len : s4 === 3 ? -len : 0;
+        let reach = 0;
+        if (flat) { const sp = capsuleSpan(px, py, sx, sy, ax, ay, bx, by, R); reach = sp && sp[0] <= 1e-9 ? sp[1] * len : 0; }
+        if (lowerHere || reach > cv[4 * q + s4]) cv[4 * q + s4] = reach;
+      }
+      changed = true; for (const [ci, cj] of [[i - 1, j - 1], [i, j - 1], [i - 1, j], [i, j]]) if (ci >= 0 && cj >= 0 && ci < g.nx && cj < g.ny) grow(g, ci, cj);
     }
   }
   return changed;
@@ -405,8 +417,13 @@ export function fillRings(g, rings, depth) {
       for (let q = 0; q + 1 < xs.length; q += 2) {
         const i0 = Math.max(0, Math.ceil((xs[q] - nx0) / g.dx)), i1 = Math.min(g.nx, Math.floor((xs[q + 1] - nx0) / g.dx));
         for (let i = i0; i <= i1; i++) {
-          const k = j * NX + i;
-          if (z < g.hn[k]) { g.hn[k] = z; changed = true; for (const [ci, cj] of [[i - 1, j - 1], [i, j - 1], [i - 1, j], [i, j]]) if (ci >= 0 && cj >= 0 && ci < g.nx && cj < g.ny) grow(g, ci, cj); }
+          const k = j * NX + i, lowerHere = z < g.hn[k] - EPS;
+          if (!lowerHere && z > g.hn[k] + EPS) continue;
+          if (lowerHere) { g.hn[k] = z; g.ncv[4 * k + 2] = 0; g.ncv[4 * k + 3] = 0; }
+          const px = nx0 + i * g.dx, rR = Math.min(g.dx, xs[q + 1] - px), rL = Math.min(g.dx, px - xs[q]); // (along x: to the ring's crossings on this row)
+          if (lowerHere || rR > g.ncv[4 * k]) g.ncv[4 * k] = rR;
+          if (lowerHere || rL > g.ncv[4 * k + 1]) g.ncv[4 * k + 1] = rL;
+          changed = true; for (const [ci, cj] of [[i - 1, j - 1], [i, j - 1], [i - 1, j], [i, j]]) if (ci >= 0 && cj >= 0 && ci < g.nx && cj < g.ny) grow(g, ci, cj);
         }
       }
     }
@@ -438,7 +455,38 @@ export function cellSurfaces(g, A, B, j0 = 0, j1 = g.ny - 1) {
   for (let j = Math.max(0, j0); j <= Math.min(g.ny - 1, j1); j++) for (let i = 0; i < nx; i++) {
     const k = j * nx + i, zH = g.zc[k], steep = Math.hypot(g.gx[k], g.gy[k]) > CELL_SURFACE.maxSlope, gx = steep ? 0 : g.gx[k], gy = steep ? 0 : g.gy[k], corner = [j * NX + i, j * NX + i + 1, (j + 1) * NX + i, (j + 1) * NX + i + 1];
     let edge = false, n0 = 0, n1 = 0, e = 0, zL = 0;
-    if (Number.isFinite(g.edz[k])) {
+    { // a STEP between flat floors through the cell: its corners on two levels, the crossing on each side where the lower floor's cuts end (exact: ncv); the
+      // line through the two crossings (the neighbour cell shares each crossing: the wall runs on unbroken)
+      const zs = corner.map((c) => hn[c]), lo = Math.min(...zs), hi = Math.max(...zs);
+      if (hi - lo > tol && zs.every((z) => z - lo <= tol || hi - z <= tol)) {
+        const low = zs.map((z) => z - lo <= tol), nLow = low.filter(Boolean).length;
+        if (!(nLow === 2 && low[0] === low[3])) { // (not a saddle)
+          const SIDES = [[0, 1, 0, 1], [1, 3, 2, 3], [3, 2, 1, 0], [2, 0, 3, 2]]; // [from corner, to corner, the from-corner's side slot toward it, the to-corner's toward the from]
+          const pts = [];
+          for (const [a, b, sa, sb] of SIDES) {
+            if (low[a] === low[b]) continue;
+            const from = low[a] ? a : b, to = low[a] ? b : a, slot = low[a] ? sa : sb, len = Math.hypot(OX[to] - OX[from], OY[to] - OY[from]);
+            const r = g.ncv[4 * corner[from] + slot];
+            if (!(r > 0)) { pts.length = 0; break; }
+            const t = Math.min(0.98, Math.max(0.02, r / len));
+            pts.push([OX[from] + (OX[to] - OX[from]) * t, OY[from] + (OY[to] - OY[from]) * t]);
+          }
+          if (pts.length === 2) {
+            let m0 = -(pts[1][1] - pts[0][1]), m1 = pts[1][0] - pts[0][0];
+            const L = Math.hypot(m0, m1); m0 /= L; m1 /= L;
+            let f = pts[0][0] * m0 + pts[0][1] * m1;
+            if (0 < f) { m0 = -m0; m1 = -m1; f = -f; } // (the centre on the main side: (c - c) . n = 0 >= e)
+            let zOther = Infinity, otherHas = false, mainLow = null;
+            for (let q = 0; q < 4; q++) if (OX[q] * m0 + OY[q] * m1 < f) { zOther = Math.min(zOther, zs[q]); otherHas = true; } else mainLow = low[q];
+            // the other side's corners all on one level, the main side's on the other
+            let consistent = otherHas && mainLow !== null;
+            for (let q = 0; q < 4 && consistent; q++) if ((OX[q] * m0 + OY[q] * m1 < f) === (low[q] === mainLow)) consistent = false;
+            if (consistent) { edge = true; n0 = m0; n1 = m1; e = f; zL = zOther; }
+          }
+        }
+      }
+    }
+    if (!edge && Number.isFinite(g.edz[k])) {
       n0 = g.enx[k]; n1 = g.eny[k]; e = g.ee[k];
       edge = g.edz[k] < zH + e * (gx * n0 + gy * n1) - tol; // (a real step where the edge crosses: the cut's floor below the main plane there)
       zL = g.edz[k];

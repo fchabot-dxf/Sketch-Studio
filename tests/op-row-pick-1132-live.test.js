@@ -93,7 +93,8 @@ try {
   const opsNow = () => evalJs(`import('/apps/shaper/src/operations-store.js').then((m) => m.storeOps().map((o) => ({ id: o.id, type: o.type, n: o.geometry.length })))`);
   const rows = () => evalJs(`[...document.querySelectorAll('#prepare-ops .ops-row')].map((r) => ({ id: r.dataset.id, lit: r.classList.contains('is-selected') }))`);
   const drawn = () => evalJs(`document.querySelectorAll('#prepare-cut-group > g').length`);
-  const shapesInCard = () => evalJs(`document.querySelectorAll('#prepare-panel .cut-geo-shape').length`);
+  // TASK 1130: the card has no shape chip rows (a shape is added / removed by tapping it): the open operation's own record (its geometry refs) and the card's title say it
+  const shapesInCard = () => evalJs(`(() => { const op = window.__prepareView.activeOp(); const h = document.querySelector('#prepare-panel .cut-op-head'); return [op ? op.geometry.length : -1, h ? /1 shape/.test(h.textContent) : false]; })()`);
   const pickType = async (id) => { await typeLive(t, id); await sleep(200); };
 
   const phase = async (label) => {
@@ -107,7 +108,7 @@ try {
     for (const [type, at] of [['roughing', [120, 20]], ['contour', [120, 20]], ['pocket', [0, 20]]]) {
       await clickWorld(at[0], at[1]);
       await pickType(type);
-      assert.strictEqual(await shapesInCard(), 1, `${label}: a new ${type} opens with the tapped shape (1 shape)`);
+      assert.deepStrictEqual(await shapesInCard(), [1, true], `${label}: a new ${type} opens with the tapped shape (its record holds 1 shape; the card title says 1 shape)`);
       assert.ok(await drawn() >= 1, `${label}: its paths derive`);
       await okLive(t);
       if (phone) await listOpen(false);

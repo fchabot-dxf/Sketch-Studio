@@ -121,6 +121,8 @@ try {
     C.V2_PLAN.set('chain:' + chains.find((c) => c.shapes.some((s) => s.id === 'SL')).id, rec('online', 1.5875, 3.175));
     return [...C.V2_PLAN.keys()];
   })`);
+  // TASK 1132: a drag is cancelled by a list repaint (op-list.js refresh ends it): a paths job finishing under load repaints the list mid-drag. The drags start once nothing is generating (op-paths.js, as opfirst-relief-live reads the rows)
+  const settled = () => evalJs(`import('/apps/shaper/src/op-paths.js').then(async (m) => { do { await m.idle(); await new Promise((r) => setTimeout(r, 0)); } while (m.generatingCount() > 0); return true; })`);
   const list = () => evalJs(`[...document.querySelectorAll('#prepare-ops .ops-body > *')].map((e) => e.classList.contains('ops-tool') ? '# ' + e.textContent : e.querySelector('.ops-num').textContent + '. ' + e.querySelector('.ops-name').textContent + ' | ' + e.querySelector('.ops-sub').textContent)`);
   const rowsText = (l) => l.filter((t) => !t.startsWith('# ')).map((t) => t.replace(/^\d+\. /, '').split(' | ')[0]);
   // the selector of the n-th operation row (1-based), or of `inner` in it
@@ -238,12 +240,14 @@ try {
     await clickEl('#btn-redo');
     await waitFor(`document.querySelector('#prepare-ops .ops-row .ops-name').textContent.startsWith('Inside')`, label + ': Redo moves it again');
     // the last (Outside) dragged above the deep pocket
+    await settled();
     const b4 = await boxOf(await rowSel(4));
     await drag(phone ? await rowSel(5, '.ops-name') : await rowSel(5, '.ops-grip'), { y: b4.y - Math.round(b4.h / 2) + 6 });
     const l2 = await list();
     console.log(label + ' after drag 2: ' + JSON.stringify(l2));
     assert.deepStrictEqual(rowsText(l2), [`Inside · ${L.full}`, `On line · ${L.online}`, `Pocket · ${L.shallow}`, `Outside · ${L.full}`, `Pocket · ${L.deep}`], label + ': the drag moved Outside above the deep pocket');
     // a drag on the grip of row 5 (Pocket 1/4 in) to the top of row 3 (Pocket 1/8 in): it goes before it
+    await settled();
     const r3 = await boxOf(await rowSel(3));
     await drag(await rowSel(5, phone ? '.ops-name' : '.ops-grip'), { y: r3.top + 6 }); // the phone holds the row anywhere
     const l3 = await list();

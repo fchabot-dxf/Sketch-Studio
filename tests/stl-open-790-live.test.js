@@ -6,7 +6,7 @@
 //   1. the block (60 x 40 x 8 pocket, d12 through hole): the notice "Added block.stl: a relief, N levels", ONE Roughing to 19 mm, Prepare shows the
 //      STL card (file, Up +Z, Units mm, size 120 x 80 x 19 mm) above the cut card; Up -Z + the card's OK (TASK 1126) re-slices (notice "Replaced with ...", the card -Z); the
 //      footer's Undo puts +Z back. (TASK S3: a click on the relief only selects it; its Roughing is opened from its row to show the cut card, then Cancel.)
-//   2. the 10-degree drafted pocket, as it opens: the 3D Review has 9 levels (8 terraces in the pocket + the band round the part at 19 mm);
+//   2. the 10-degree drafted pocket, as it opens: the 3D Review has 8 levels (TASK 1143: 7 levels in the pocket + the band round the part at 19 mm; was 9);
 //      Generate Shaper SVG writes 9 pockets: 19, then 1..8 mm.
 //   3. the hemisphere dome, as it opens: the 3D Review has a level every 1 mm (the 0.03 mm band at 29 mm on the dome's foot only where wider than
 //      the drawing tolerance): zoomed screenshots, top and angled.
@@ -171,7 +171,7 @@ try {
   await addOnReliefLive({ evalJs, waitFor, clickEl }); // TASK 1078: its Roughing added as the user does
   await roughStep1('2');
   assert.deepStrictEqual(await plan(), ['roughing@19'], '2: Roughing');
-  await review(9);
+  await review(8); // TASK 1143: 8 levels (the band at 19 mm, loops at 1-5 mm, the corners at 7, the floor at 8: the 6 mm band cut by the 7 mm corners); was 9
   await zoomReview(false);
   await shot('2-review-drafted-stepped.png', '#review-canvas-host');
   await pressExportAction({ evalJs, waitFor }, clickEl, 'btn-generate-svg');
@@ -196,8 +196,9 @@ try {
   console.log('3: ' + await evalJs(`document.getElementById('review-info').textContent`));
   const levels = await evalJs(`import('/tests/helpers/plan-v2.js').then((m) => [...new Set(m.planReliefItems(window.__designController.state).map((i) => i.cutDepth))].sort((a, b) => a - b))`);
   // TASK 1143: the dome is an STL: its Roughing is cut on its height grid (#core/relief-rough.js): a level whose terrace is empty (the near-vertical foot of the
-  // dome, 28 and 29 mm here) is cut once at the deeper level (as a vertical wall); was: every 1 mm but 29 (the 0.03 mm band kept only where wider than the drawing tolerance)
-  assert.deepStrictEqual(levels.filter((d) => d !== 28 && d !== 29), [...Array.from({ length: 27 }, (_, i) => i + 1), 30], '3: terraces at every 1 mm, 1..30 (28 and 29: the near-vertical foot, cut once at 30): ' + levels);
+  // dome, 27 to 29 mm here: the grid's 0.2 mm cell, the slope over 80 degrees) is cut once at the deeper level (as a vertical wall); was: every 1 mm but 29
+  const missing = Array.from({ length: 30 }, (_, k) => k + 1).filter((d) => !levels.includes(d));
+  assert.ok(levels.every((d) => Number.isInteger(d) && d >= 1 && d <= 30) && levels.includes(30) && missing.every((d) => d >= 27), '3: terraces at every 1 mm, 1..30 (only the near-vertical foot, 27 to 29, may be cut once at 30): ' + levels);
   await zoomReview(true);
   await shot('3-review-dome-top.png', '#review-canvas-host');
   await zoomReview(false);

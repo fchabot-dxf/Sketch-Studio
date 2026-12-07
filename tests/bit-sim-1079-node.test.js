@@ -36,6 +36,7 @@ import { buildTimeline, reliefSchedule, createPreviewSession } from '../apps/sha
 import { markerRadius } from '../apps/shaper/src/export-sim.js';
 import { DEFAULT_BITS, saveBits, loadBits, recordFieldsOf, normalizeBit, DEFAULT_VBIT_TIP_WIDTH_MM } from '../apps/shaper/src/tool-table.js';
 import { createToolTableWindow } from '../apps/shaper/src/tool-table-window.js';
+import { pickBit } from './bits-1111.js'; // TASK 1148
 
 // ── KNOWN: the bugs this audit found (docs/BUG-ARCHIVE.md); each name is a check below ──
 const KNOWN = {
@@ -290,7 +291,7 @@ try {
     app.modes.showMode('prepare');
     const opId = storeOps().find((o) => o.type === 'pocket').id;
     app.prepare.edit(opId);
-    pressEl('.cut-bit-trigger'); pressEl('.cut-bit-opt[data-bit="my-1-8in"]');
+    pickBit(app, 'my-1-8in'); // TASK 1148: the one picker, through the bit's tab
     app.prepare.ok();
     const win = createToolTableWindow({ doc, changedCopies: (id) => app.prepare.changedCopies(id), updateCopies: (id) => app.prepare.updateCopies(id) }); // wired as shaper-app.js
     if (!win.dialog.isConnected) doc.body.append(win.dialog);

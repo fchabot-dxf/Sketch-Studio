@@ -193,6 +193,15 @@ export function gridContoursAt(grid, isos, { cliff = Infinity } = {}) {
   for (let t = 0; t < L; t++) out[order[t]] = contoursOfCells(grid, sorted[t], lists[t], per[t], cliff);
   return out;
 }
+/** TASK 1143: contoursInCells(grid, iso, cells, { cliff }) -> the loops of one level found in the cells `cells` (their numbers k = j W + i, the cell from node (i, j)
+ *  to (i + 1, j + 1); any order, no repeats) when every cell the level crosses is among them (a field whose level lies in a known part of the grid: the cells
+ *  elsewhere are not scanned). The same loops as gridContoursAt then. */
+export function contoursInCells(grid, iso, cells, { cliff = Infinity } = {}) {
+  const { W, h } = grid, out = new Int32Array(cells.length);
+  let m = 0;
+  for (const k of cells) { const v0 = h[k], v1 = h[k + 1], v2 = h[k + W + 1], v3 = h[k + W]; const mx = Math.max(v0, v1, v2, v3); if (mx !== -Infinity && Math.min(v0, v1, v2, v3) <= iso && iso < mx) out[m++] = k; }
+  return contoursOfCells(grid, iso, out, m, cliff);
+}
 /** gridContours(grid, iso, { cliff }) -> the loops of one level (gridContoursAt for one iso). */
 export const gridContours = (grid, iso, opts = {}) => gridContoursAt(grid, [iso], opts)[0];
 

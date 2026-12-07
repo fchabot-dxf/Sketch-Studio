@@ -4324,6 +4324,7 @@ An archive of bugs reported by the owner and bugs found by the advisor or worker
 - **What was wrong:** The simulation's `level k of N` (the preview copy's `data-step`) numbers levels the file does not have: a level with no path, the levels a Top height drops and the own-wall level Sloped only drops all still count in N (and k skips them).
 - **Cause:** `packages/core/stepped-cut.js` deriveLevelsCutsTo (lines 1011 / 1015: `count: T.steps.length` / `R.steps.length`, `index: p.level`) numbers the levels before deriveLevelsCuts (line 990) drops the band's top levels and ownWallSkipped (997-1002) the own wall; levelsRoughing's steps (844) keep a level whose pieces were all filtered.
 - **Fix:** `packages/core/stepped-cut.js` deriveLevelsCuts: ONE numbering, `numberWrittenLevels`, after every rule that drops a level (the heights' top, Sloped only's own wall, the bit room of BUG-694, a level whose pieces were all filtered): N = the distinct levels the cuts write, k = the level's rank among them, shallow to deep; the exporter's `data-step` (`#core/shaper-export.js`, the only reader of `terrace.index` / `count`) reads it unchanged. After (`tests/rough-contour-hunt-1076-node.test.js`, verbatim): `dome roughing terraces: g labels number the file's levels  19 levels written, labelled of 19`; `dome heights 3..10: ...  7 levels written, labelled of 7; 26 levels written, labelled of 26`; `x2 slope contour (Sloped only): ...  7 levels written, labelled of 7`. The downloaded file is unchanged by it (only the preview copy's labels: `.evidence/1083/md5-exports.mjs`, the dome's file md5 the same).
+- **Task 1143:** the relief Roughing is cut on its height grid (#core/relief-rough.js): the dome writes 18 levels (1..17 and 20), still numbered by numberWrittenLevels (`18 levels written, labelled of 18`); the live label tests read `of 18`.
 - **Task id(s):** `1076` (found), `1083` (fixed)
 - **Fix merge sha:** pending (branch `agents/rough-fix-1083`)
 - **Guarding test file(s):** `tests/rough-contour-hunt-1076-node.test.js` (`dome roughing terraces`, `dome heights 3..10`, `x2 slope contour (Sloped only)`: `g labels number the file's levels`, passing rows since task 1083); `tests/rough-contour-sim-1076-dome-live.test.js` (the label read live)
@@ -4930,6 +4931,21 @@ An archive of bugs reported by the owner and bugs found by the advisor or worker
 - **History:** found and fixed in task `1124`.
 
 ---
+
+### BUG-919
+- **Date / turn:** 2026-12-07 (task `1143`; found by task `1145`)
+- **Reported by:** task `1145` (the owner's Green Man relief, a second Roughing with a small bit): a spot left at the FULL board height, a 2.3 x 1.9 mm post standing 11.3 mm over the model
+- **App(s) & host:** Shaper, a Roughing of a relief part (an STL / OBJ / 3MF), every platform
+- **Report:** a post of wood left standing where the model is deep.
+- **What was wrong:** the polygon Roughing (`packages/core/stepped-cut.js` levelsRoughing, Terraces) wrote each terrace piece as a pocket and DROPPED a piece no pocket could cut: narrower than the Origin's room (the bit-room rule), a sliver under the drawing tolerance, or narrower than Min terrace width. The spots whose floor was that level were then cut by no level at all: left at the board's height when no shallower piece covered them.
+- **Cause:** a terrace piece made in FLOOR space (the spots whose floor is that level) and dropped when the bit's centre had no room in it; nothing else cut its spots.
+- **Fix:** a relief part's Roughing is computed on the part's HEIGHT GRID (`packages/core/relief-rough.js`, task `1143`): the terraces are made in the bit's CENTRE space (the nodes where the bit's centre stands at a level and at no deeper one), every node of every terrace is cut by a pocket (whose Origin centre region holds it) or by a loop along the terrace's centreline (within a cell), nothing is ever dropped; a spot no level reaches (a hole of the part narrower than the bit) is counted and said in the card note. A Roughing without the part's mesh (a Fusion part's levels) keeps the polygon engine.
+- **Task id(s):** `1143`
+- **Fix merge sha:** pending (branch `agents/relief-rough-1143`)
+- **Guarding test file(s):** `tests/relief-rough-1143-node.test.js` (the post case: every terrace node cut, COMPLETE and "nothing dropped" by an independent simulator)
+- **Status:** fixed (pending merge)
+- **Family:** `relief-roughing`
+- **History:** found 2026-12-06 by task `1145`; fixed in task `1143`.
 
 ### BUG-917
 - **Date / turn:** 2026-12-06 (task `1144`)

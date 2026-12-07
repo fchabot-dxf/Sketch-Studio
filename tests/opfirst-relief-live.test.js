@@ -18,7 +18,6 @@ const CASE = 'matrix__relief-dome-contourSettings';
 const DIR = new URL('./fixtures/opfirst/', import.meta.url);
 const c = JSON.parse(fs.readFileSync(new URL('cases.json', DIR), 'utf8')).find((x) => x.name === CASE);
 const pool = JSON.parse(zlib.gunzipSync(fs.readFileSync(new URL('pool.json.gz', DIR))));
-const base = JSON.parse(fs.readFileSync(new URL('baseline.json', DIR), 'utf8')).cases[CASE];
 // TASK 1083 (BUG-693): this case's Contour writes 7 levels; its 3D items' level numbering (terrace k of N) counted 8: they differ from the baseline's only by it
 // (tests/helpers/opfirst-corpus.js ROUGHING_FIXES_1083; the node measure of the case; its download and rows are the baseline's)
 // TASK 1082: and its Contour placed for its ball nose (the node measure of the case again: .evidence/1082/measure-one.mjs; its download is the baseline's, rebased['1082'])
@@ -27,7 +26,10 @@ const base = JSON.parse(fs.readFileSync(new URL('baseline.json', DIR), 'utf8')).
 // TASK 1138: the case's Contour is on an STL relief whose mesh the case carries: it is cut from the part's height map now (the bit-centre lines, On line; tests/helpers/
 // opfirst-corpus.js RELIEF_CONTOUR_1138): its download and 3D items are the node measure's of the case (.evidence/1138 scan-one.mjs); were (1124) the baseline's download and
 // dContent 690129a1c793ab517348bc9dd80324e6; its Operations rows still the baseline's
-const DCONTENT_1083 = '0dbacb6a32afcc561750af25f1950245', A_1138 = 'c40e415c49ad1a9a15de827a3957643d';
+// TASK 1143: the case's ROUGHING is on that STL relief too: it is cut on the part's height grid now (#core/relief-rough.js: pockets and loops; tests/helpers/
+// opfirst-corpus.js RELIEF_ROUGH_1143): its download, 3D items and Operations rows are the node measure's of the case (.evidence/1143 scan-one.mjs); were the
+// baseline's rows, dContent 0dbacb6a32afcc561750af25f1950245 (1083), download c40e415c49ad1a9a15de827a3957643d (1138)
+const DCONTENT_1083 = '5ce412d0932cb051ac43546ff90b53c3', A_1138 = 'b85c6406effd140f8f7eb9761ab3bea0', ROWS_1143 = 'b00f19a8295696aa33d7b7122de6f05d';
 const sidecar = JSON.parse(JSON.stringify(c.sidecar));
 for (const e of sidecar.cutPlan) if (e[1] && e[1].levels && e[1].levels.$levels) e[1].levels = pool.levels[e[1].levels.$levels];
 if (sidecar.stl && sidecar.stl.$stl) sidecar.stl = pool.stl[sidecar.stl.$stl];
@@ -90,7 +92,7 @@ try {
     await open();
     const m = await measureNow();
     console.log(`${label}: list ${JSON.stringify(m.items)}`);
-    assert.strictEqual(m.eNoId, base.eNoId, `${label}: the Operations list rows are the baseline's`);
+    assert.strictEqual(m.eNoId, ROWS_1143, `${label}: the Operations list rows are the node measure's (TASK 1143)`);
     assert.strictEqual(m.dContent, DCONTENT_1083, `${label}: the 3D Review's items are the node measure's (TASK 1083: the baseline's with the levels numbered as written)`);
     assert.strictEqual(m.a, A_1138, `${label}: the download is the node measure's (TASK 1138) (md5 ${m.a})`);
     if (label === 'phone' && await evalJs(`document.querySelector('#prepare-ops .ops-body').hidden`)) await evalJs(`document.querySelector('#prepare-ops .ops-head').click()`);
@@ -111,7 +113,7 @@ try {
   assert.ok(Array.isArray(stored.operations) && !('cutPlan' in stored), 'with its operations (no cutPlan)');
   await open();
   const again = await measureNow();
-  assert.deepStrictEqual([again.eNoId, again.dContent, again.a], [base.eNoId, DCONTENT_1083, A_1138], 'the version 4 design opened again: the same list, Review and download');
+  assert.deepStrictEqual([again.eNoId, again.dContent, again.a], [ROWS_1143, DCONTENT_1083, A_1138], 'the version 4 design opened again: the same list, Review and download');
   assert.deepStrictEqual(problems, [], 'no console error / page exception');
   console.log('opfirst-relief-live: ok');
 } finally { await close(); }

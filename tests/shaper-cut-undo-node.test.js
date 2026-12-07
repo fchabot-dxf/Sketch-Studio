@@ -9,6 +9,7 @@ import { importShaperFile } from '../apps/shaper/src/cut-import.js';
 import { V2_PLAN } from './helpers/plan-v2.js'; // TASK S1: the test's v2 document of the plan, loaded through applyShaperDoc
 import { editStep } from './helpers/prepare-open.js'; // TASK S2: a change of the open operation = its own step
 import { storeOps } from '../apps/shaper/src/operations-store.js';
+import { bitOpt } from './bit-menu-1148.js'; // TASK 1148
 
 const app = await open({ host: 'shaper' });
 try {
@@ -65,7 +66,7 @@ try {
   assert.strictEqual(recs()[0].cutDepth, depthSet);
 
   // ── offset preset, a bit of the Tool menu (TASK 1111: no Custom diameter presets or shape menu): each ONE step; a no-op pick adds none ──
-  const pickBit = (id) => { pressElRaw('.cut-bit-trigger'); pressEl(`.cut-bit-opt[data-bit="${id}"]`); };
+  const pickBit = (id) => { pressElRaw('.cut-bit-trigger'); editStep(app, () => app.press(bitOpt({ q, qa: (s) => [...doc.querySelectorAll(s)], press: app.press }, id))); }; // TASK 1148: through the bit's tab
   h0 = hist();
   pressEl('.cut-offset');
   assert(q('.cut-offset-pop .cut-preset:nth-child(5)'), 'the offset presets');

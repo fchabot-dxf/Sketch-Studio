@@ -18,7 +18,9 @@ try {
   const rough = s.run[0], mid = (rough.t0 + rough.t1) / 2 / s.total;
   const m = await at(page, mid);
   console.log(`mid (${(mid * 100).toFixed(1)} %): "${m.label}"`);
-  assert.match(m.label, /^Operation 1 of 2 · Roughing · level \d+ of 19$/, 'mid-timeline: a Roughing level, of the 19 the file writes (TASK 1083, BUG-693)');
+  // TASK 1143: the grid Roughing writes 18 levels (1..17 and 20: tests/rough-contour-hunt-1076-node.test.js `dome roughing terraces: c depths` and `g labels number
+  // the file's levels  18 levels written, labelled of 18`); was 19 (1..18 and 20)
+  assert.match(m.label, /^Operation 1 of 2 · Roughing · level \d+ of 18$/, 'mid-timeline: a Roughing level, of the 18 the file writes (TASK 1083, BUG-693; TASK 1143)');
   await shoot(page, 'dome-roughing-mid.png', { zoom: BOX });
   const e = await at(page, 1);
   console.log(`end: "${e.label}"`);

@@ -58,13 +58,34 @@ const now = () => (typeof performance !== 'undefined' ? performance.now() : Date
 export const fileDepthStepMm = (docUnit) => basePer(docUnit) * 10 ** -exportForm('paramFormat').decimals;
 
 // ── 1. the height map (the slicer's own grid) ──
+/** TASK 1143: a mesh's CONTENT key: its triangles' count and FNV-1a hash (made once per mesh object) + its slicing settings: the same triangles opened again (a design
+ *  reopened, a part read back: a new mesh object) are the same part, so their height map and their Roughing are found again (relief-rough.js THE MEMO). */
+const CONTENT = new WeakMap(); // mesh -> its content key
+export function meshContentKey(mesh) {
+  let k = CONTENT.get(mesh);
+  if (k === undefined) {
+    const t = mesh.tris, u = new Uint32Array(t.buffer, t.byteOffset, t.length);
+    let h = 2166136261;
+    for (let i = 0; i < u.length; i++) h = Math.imul(h ^ u[i], 16777619);
+    k = JSON.stringify([u.length, h >>> 0, mesh.rotation, mesh.unit, mesh.scale]);
+    CONTENT.set(mesh, k);
+  }
+  return k;
+}
 const GRIDS = new WeakMap(); // mesh descriptor -> { cell, W, H, h, zTop }
+const GRIDS_BY_CONTENT = new Map(), GRIDS_BY_CONTENT_MAX = 4; // TASK 1143: the last height maps by their mesh's content (meshContentKey)
 /** The mesh's height map: mesh = { tris (Float32Array, 9 per triangle), rotation, unit, scale } (the STL source's slicing settings) -> meshHeightGrid's grid + zTop. */
 export function reliefHeightGrid(mesh) {
   let g = GRIDS.get(mesh);
   if (g) return g;
-  const { P, zTop, sizeMm } = orientMesh(mesh.tris, { rotation: mesh.rotation, unit: mesh.unit, scale: mesh.scale });
-  g = { ...meshHeightGrid(P, { width: sizeMm.x, depth: sizeMm.y }), zTop };
+  const ck = meshContentKey(mesh);
+  g = GRIDS_BY_CONTENT.get(ck);
+  if (!g) {
+    const { P, zTop, sizeMm } = orientMesh(mesh.tris, { rotation: mesh.rotation, unit: mesh.unit, scale: mesh.scale });
+    g = { ...meshHeightGrid(P, { width: sizeMm.x, depth: sizeMm.y }), zTop };
+    GRIDS_BY_CONTENT.set(ck, g);
+    while (GRIDS_BY_CONTENT.size > GRIDS_BY_CONTENT_MAX) GRIDS_BY_CONTENT.delete(GRIDS_BY_CONTENT.keys().next().value);
+  }
   GRIDS.set(mesh, g);
   return g;
 }
@@ -343,8 +364,8 @@ export function distanceTransform(mask, W, H) {
   const BIG = 1e10, d = new Float64Array(W * H); // (more than any squared distance on a grid, and BIG + q^2 exact)
   for (let i = 0; i < d.length; i++) d[i] = mask[i] ? BIG : 0;
   const n = Math.max(W, H), f = new Float64Array(n), g = new Float64Array(n), v = new Int32Array(n), z = new Float64Array(n + 1);
-  const pass = (len, get, set) => {
-    for (let q = 0; q < len; q++) f[q] = get(q);
+  // one 1-D pass over f[0 .. len) into g (TASK 1143: direct indexing, no closures: the same operations, the same numbers)
+  const pass = (len) => {
     let k = 0; v[0] = 0; z[0] = -Infinity; z[1] = Infinity;
     for (let q = 1; q < len; q++) {
       let s;
@@ -354,10 +375,9 @@ export function distanceTransform(mask, W, H) {
     }
     k = 0;
     for (let q = 0; q < len; q++) { while (z[k + 1] < q) k++; const p = v[k]; g[q] = (q - p) * (q - p) + f[p]; }
-    for (let q = 0; q < len; q++) set(q, g[q]);
   };
-  for (let j = 0; j < H; j++) pass(W, (i) => d[j * W + i], (i, val) => { d[j * W + i] = val; });
-  for (let i = 0; i < W; i++) pass(H, (j) => d[j * W + i], (j, val) => { d[j * W + i] = val; });
+  for (let j = 0; j < H; j++) { const o = j * W; for (let i = 0; i < W; i++) f[i] = d[o + i]; pass(W); for (let i = 0; i < W; i++) d[o + i] = g[i]; }
+  for (let i = 0; i < W; i++) { for (let j = 0; j < H; j++) f[j] = d[j * W + i]; pass(H); for (let j = 0; j < H; j++) d[j * W + i] = g[j]; }
   return d;
 }
 

@@ -28,6 +28,7 @@ import { addOnRelief, reliefParts } from './relief-op-1078.js';
 import { regionSig, payloadSig, canonicalJson } from '../apps/shaper/src/selection-edit.js';
 import { effectiveCutRecord } from '../apps/shaper/src/shaper.js';
 import { V2_PLAN } from './helpers/plan-v2.js';
+import { pickBit } from './bits-1111.js'; // TASK 1148
 
 let n = 0;
 const ok = (c, m) => { assert.ok(c, m); n++; };
@@ -163,7 +164,7 @@ const PLATEAU = [{ z: 1, loops: [sq(0, 0, 5)] }, { z: 2, loops: [sq(0, 0, 15)] }
     const doc = app.document, q = (s) => doc.querySelector(s);
     const row = (name) => q(`.cut-row[data-row="${name}"]`);
     // the Roughing's Tool pick on the relief (the card): the 1/4 in end mill's step (its diameter, 6.35) becomes 0.5 mm; the next new Roughing starts with it too
-    app.prepare.edit(rough.id); app.press(q('.cut-bit-trigger')); app.press(q(`.cut-bit-opt[data-bit="${em.id}"]`)); app.prepare.ok();
+    app.prepare.edit(rough.id); pickBit(app, em.id); app.prepare.ok(); // TASK 1148: the one picker, through the bit's tab
     eq(rec(rough.id).stepDepth, 0.5, `the relief's Roughing picks ${em.name}: its step 0.5 mm (its own: ${bitPickFields(em, 'roughing').stepDepth} mm)`);
     const rough2 = addOnRelief(app, 'roughing', undefined, { bit: false });
     eq([rec(rough2.id).bitId, rec(rough2.id).stepDepth], [em.id, 0.5], 'a new Roughing on the relief starts with that bit at 0.5 mm');

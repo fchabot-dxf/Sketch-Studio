@@ -13,6 +13,7 @@ import { launchBrowser, sleep } from './helpers/cdp-browser.js';
 import { touchGestures } from './helpers/touch-gestures.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 import { okLive } from './helpers/prepare-open-live.js';
+import { bitTabLive, menuRowsLive } from './bit-menu-1148.js'; // TASK 1148: the Tool menu's type tabs
 import { CARD_TYPE_JS } from './helpers/card-type.js'; // TASK 1105: the card's title names the type (no cut type row)
 
 const EVIDENCE_DIR = path.resolve('.evidence/1081');
@@ -153,21 +154,22 @@ try {
     // the Bit menu: each row's shape picture; pick the ball nose
     await clickEl('#prepare-panel .cut-bit-trigger');
     await waitFor(`!document.querySelector('.cut-bit-pop').hidden`, D + ': the Bit menu');
-    const menu = await evalJs(`[...document.querySelectorAll('.cut-bit-opt')].map((o) => [o.dataset.bit, o.dataset.type, o.querySelector('.cut-opt-name').textContent, o.querySelector('.cut-bit-size').textContent])`);
+    const menu = await menuRowsLive({ evalJs, clickEl }, `(o) => [o.dataset.bit, o.dataset.type, o.querySelector('.cut-opt-name').textContent, o.querySelector('.cut-bit-size').textContent]`); // TASK 1148: tab by tab
     console.log(`${D}: the Bit menu ${JSON.stringify(menu)}`);
     assert.deepStrictEqual(menu.map((m) => m[2]), ['1/16 in end mill', '1/8 in end mill', '1/4 in end mill', '3/8 in end mill', '1/2 in end mill', '1/8 in ball nose'], D + ': the Bit menu: the five end mills and the ball nose');
-    assert.deepStrictEqual(await evalJs(pathsOf('.cut-bit-opt svg.bit-prof')), menu.map((m) => icons[m[0]]), D + ': each row with its type\'s shape picture');
+    assert.deepStrictEqual(await menuRowsLive({ evalJs, clickEl }, `(o) => [...o.querySelectorAll('svg.bit-prof path')].map((p) => p.getAttribute('d'))`), menu.map((m) => icons[m[0]]), D + ': each row with its type\'s shape picture');
     const pop = await onScreen('.cut-bit-pop');
     console.log(`${D}: the Bit menu box ${JSON.stringify(pop)}`);
     assert.ok(pop.in, D + ': the Bit menu is on the screen: ' + JSON.stringify(pop));
     const icSize = await evalJs(`(() => { const r = document.querySelector('.cut-bit-opt svg.bit-prof').getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; })()`);
     assert.deepStrictEqual(icSize, [24, 40], D + ': the shape picture is 24 x 40 px');
     // TASK 1129: the profile reads at a glance (>= 36 px tall, its own column at the row's left), every row is >= 44 px, nothing wider than its list, no text clipped
-    const rowsBox = await evalJs(`[...document.querySelectorAll('.cut-bit-opt')].map((o) => { const i = o.querySelector('svg.bit-prof').getBoundingClientRect(), t = o.querySelector('.cut-bit-text').getBoundingClientRect(), r = o.getBoundingClientRect();
-      return { icH: Math.round(i.height), rowH: Math.round(r.height), iconLeftOfText: i.right <= t.left + 0.5, rowFits: o.scrollWidth <= o.clientWidth, nameFits: [...o.querySelectorAll('.cut-opt-name, .cut-bit-size')].every((e) => e.scrollWidth <= e.clientWidth + 1) }; })`);
+    const rowsBox = await menuRowsLive({ evalJs, clickEl }, `(o) => { const i = o.querySelector('svg.bit-prof').getBoundingClientRect(), t = o.querySelector('.cut-bit-text').getBoundingClientRect(), r = o.getBoundingClientRect();
+      return { icH: Math.round(i.height), rowH: Math.round(r.height), iconLeftOfText: i.right <= t.left + 0.5, rowFits: o.scrollWidth <= o.clientWidth, nameFits: [...o.querySelectorAll('.cut-opt-name, .cut-bit-size')].every((e) => e.scrollWidth <= e.clientWidth + 1) }; }`); // TASK 1148: tab by tab
     assert.ok(rowsBox.every((r) => r.icH >= 36 && r.rowH >= 44 && r.iconLeftOfText && r.rowFits && r.nameFits), D + ': each row: profile >= 36 px, row >= 44 px, icon column left of the text, nothing clipped: ' + JSON.stringify(rowsBox));
     assert.strictEqual(await evalJs(`(() => { const p = document.querySelector('.cut-bit-pop'); return p.scrollWidth <= p.clientWidth; })()`), true, D + ': the Bit menu has no sideways overflow');
     await shot(`${D}-bit-menu.png`, ['.cut-bit-pop', '#prepare-panel .cut-row[data-row="bit"]'], touch ? 3 : 2.5);
+    await bitTabLive({ evalJs, clickEl }, 'bit-6');
     await clickEl('.cut-bit-opt[data-bit="bit-6"]');
     await sleep(400);
     const cardNow = await evalJs(`({ bit: document.querySelector('.cut-bit-cur').textContent, shape: document.querySelector('.cut-bit-line').hidden ? '' : document.querySelector('.cut-bit-line').textContent, /* TASK 1111: the line under the Tool menu */ pic: [...document.querySelectorAll('.cut-bit-ic path')].map((p) => p.getAttribute('d')) })`);

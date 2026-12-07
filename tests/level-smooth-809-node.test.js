@@ -214,7 +214,10 @@ for (const [name, tris, tol] of [['the dome', M.dome(30), 0.02], ['the dome', M.
     ok(cubicsIn(on) > 0, `the export: the smoothed paths are cubics (${cubicsIn(on)} C commands)`);
     const { loops, loopPolys } = loopsWithPolygons(st), owned = planOwnedLoops(st, loops, loopPolys);
     const d0 = deriveKeyFootprints(key, V2_PLAN.get(key), st, loops, loopPolys, owned);
-    ok(d0.cuts.length > 0 && d0.cuts.every((c) => /C /.test(c.geom.a)), 'Prepare / the 3D Review / the Paths view derive the same smoothed cuts (each path written with cubics)');
+    // TASK 1143: the part is an STL: its Roughing is cut on its height grid (#core/relief-rough.js): its POCKETS are smoothed (each ring fitted once, one-sided), its loops
+    // (On line passes along thin terraces) are written as their reduced lines
+    const pk = d0.cuts.filter((c) => c.cutType === 'pocket');
+    ok(pk.length > 0 && pk.every((c) => /C /.test(c.geom.a)) && d0.cuts.every((c) => c.cutType === 'pocket' || c.cutType === 'online'), `Prepare / the 3D Review / the Paths view derive the same smoothed cuts (each pocket written with cubics; ${d0.cuts.length - pk.length} loops)`);
     const hist = st.history.length;
     setField('.cut-smoothing', '0');
     eq(V2_PLAN.get(key).smoothing, 0, 'typed 0: the record keeps 0 (off)');
@@ -222,7 +225,7 @@ for (const [name, tris, tol] of [['the dome', M.dome(30), 0.02], ['the dome', M.
     const offSvg = svgOf();
     eq(cubicsIn(offSvg), 0, 'off: the export has no cubic (the straight segments of the levels)');
     const d1 = deriveKeyFootprints(key, V2_PLAN.get(key), st, loops, loopPolys, owned);
-    ok(d1.cuts.every((c) => c.geom.a === `d="${[c.outerPoly, ...c.holePolys].map(polyToPathD).join(' ')}"`), 'off: every path is its polygon as before (polyToPathD)');
+    ok(d1.cuts.every((c) => (c.cutType === 'online' ? !/C /.test(c.geom.a) : c.geom.a === `d="${[c.outerPoly, ...c.holePolys].map(polyToPathD).join(' ')}"`)), 'off: every pocket is its polygon as before (polyToPathD); a loop its line (TASK 1143)');
     eq([JSON.stringify(V2_PLAN.get(key).levels), levelsHeightMap(V2_PLAN.get(key).levels).href], [levelsJson, mapBefore], 'the levels are never changed: the same levels, the same height map');
     eq(q('.cut-smoothing').value, '0', 'the row shows 0');
     doc.getElementById('btn-undo').click();

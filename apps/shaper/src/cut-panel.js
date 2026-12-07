@@ -17,7 +17,8 @@ import { attachStepper } from './number-stepper.js';
 import { parse as parseUnit, unitNumber } from '#core/units.js';
 import { bindHint, setOffReason } from './hint.js'; // TASK 805: a row's label and its tooltip (the cursor tooltip is installed once by main.js)
 import { hintLabel, hintText, choiceId } from './param-hints.js'; // TASK 770: THE table of every row's label and hint
-import { bitOfRecord, bitOfCopy, bitCopyState, bitSummary, recordFieldsOf, bitPickFields, missingBit, NO_TOOL_WORDS, vbitTipWidth, nameSaysType } from './tool-table.js'; // TASK 842: the Tool row picks from the user's tool table; TASK 1081: a row names the type its bit's name does not say; TASK 1085: the copy's state; TASK 1104: a pick (bitPickFields); TASK 1111: the line under it (bitSummary unsaid), an operation without a bit (missingBit)
+import { bitOfRecord, bitOfCopy, bitCopyState, bitSummary, recordFieldsOf, bitPickFields, missingBit, NO_TOOL_WORDS, vbitTipWidth } from './tool-table.js'; // TASK 842: the Tool row picks from the user's tool table; TASK 1085: the copy's state; TASK 1104: a pick (bitPickFields); TASK 1111: the line under it (bitSummary unsaid), an operation without a bit (missingBit)
+import { createTypeTabs, ownedTypes, tabToShow } from './bit-type-tabs.js'; // TASK 1148: the Tool dropdown's type tabs (the same bar as My bits)
 import { bitProfileSvg } from './bit-profile.js'; // TASK 1129: THE drawing of a bit's profile
 import { pocketScallop } from '#core/cutter-profile.js'; // TASK 852d: pocketScallop
 import { mountDisclosure, CARET_SVG } from './disclosure.js'; // TASK 1080: the card folds to its title on a phone (one Prepare panel open at a time)
@@ -647,15 +648,23 @@ export function createCutPanel(hostEl, opts = {}) {
 
   // TASK 842: the BIT menu: every bit of the user's tool table (its type's glyph, its name, its size), then "Edit my bits...". TASK 1111: nothing else (no Custom:
   // an operation's bit is a bit of My bits). Picking a bit copies its settings into the operation (tool-table.js recordFieldsOf: ONE undo step with the rest of the session).
-  // TASK 1081: each row's glyph is its type's shape picture; its size line starts with the type when the bit's name does not say it ("end mill · 1/8 in ...").
+  // TASK 1081: each row's glyph is its bit's profile picture; its size line is the ONE short line (tool-table.js bitSummary; TASK 1148: no type word, the tab says it).
+  // TASK 1148: the menu has one TAB per bit type the user has (bit-type-tabs.js; one type = no strip), its rows the bits of the open tab; it opens on the tab of the
+  // operation's current bit (else the tab chosen last: kept while the page lives)
+  const bitTabsEl = document.createElement('div'); bitTabsEl.className = 'bit-tabs bit-type-tabs cut-bit-tabs'; bitTabsEl.setAttribute('role', 'tablist'); bitTabsEl.setAttribute('aria-label', 'Bit types');
+  let bitTab = null;
+  const bitTabs = createTypeTabs({ doc: document, bar: bitTabsEl, idPrefix: 'cut-bit-tab', cls: 'cut-bit-tab', base: 'bit-tab', select: (id) => { bitTab = id; buildBitPop(); } });
   const buildBitPop = () => {
     bitPop.innerHTML = '';
-    const rec = current.record || {};
-    for (const bit of getBits()) {
+    const rec = current.record || {}, bits = getBits(), types = ownedTypes(bits);
+    bitTab = tabToShow(types, bitTab);
+    bitTabs.render(types, bitTab);
+    bitPop.appendChild(bitTabsEl);
+    for (const bit of bits.filter((b) => b.type === bitTab)) {
       const opt = document.createElement('button');
       opt.type = 'button'; opt.className = 'cut-type-opt cut-bit-opt' + (rec.bitId === bit.id ? ' is-current' : ''); opt.setAttribute('role', 'option'); opt.dataset.bit = bit.id; opt.dataset.type = bit.type;
       opt.innerHTML = `${bitProfileSvg(bit)}<span class="cut-bit-text"><span class="cut-opt-name"></span><span class="cut-bit-size"></span></span>`; // TASK 1129: its profile in a column of its own
-      opt.querySelector('.cut-opt-name').textContent = bit.name; opt.querySelector('.cut-bit-size').textContent = `${nameSaysType(bit) ? '' : `${hintLabel(`cutterShape:${bit.type}`)} · `}${bitSummary(bit)}`;
+      opt.querySelector('.cut-opt-name').textContent = bit.name; opt.querySelector('.cut-bit-size').textContent = bitSummary(bit); // TASK 1148: one short line; the tab says the type
       opt.addEventListener('click', () => { closePops(null); onSetFields(bitPickFields(bit, current.cutType, { relief: Boolean(current.levels) })); }); // TASK 1124: on a relief no deeper than RELIEF_ROUGH; TASK 1104: a Roughing also takes the bit's step depth
       bitPop.appendChild(opt);
     }
@@ -664,7 +673,7 @@ export function createCutPanel(hostEl, opts = {}) {
     edit.addEventListener('click', () => { closePops(null); onOpenToolTable(); });
     bitPop.appendChild(edit);
   };
-  bitTrigger.addEventListener('click', (e) => { e.stopPropagation(); if (bitPop.hidden) { buildBitPop(); openPop(bitPop, bitTrigger); } else closePops(null); });
+  bitTrigger.addEventListener('click', (e) => { e.stopPropagation(); if (bitPop.hidden) { const own = bitOfRecord(current.record, getBits()); bitTab = own ? own.type : bitTab; buildBitPop(); openPop(bitPop, bitTrigger); } else closePops(null); });
   // TASK 1085 (BUG-730): Update = the bit's copy now (as picking it again in the Tool menu: an edit of the open operation, ONE undo step with its session)
   $('.cut-bit-update').addEventListener('click', () => { const bit = bitOfRecord(current.record, getBits()); if (bit) onSetFields(recordFieldsOf(bit)); });
 

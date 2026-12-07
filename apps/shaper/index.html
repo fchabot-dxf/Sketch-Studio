@@ -572,13 +572,14 @@
     .cut-rows { display: flex; flex-direction: column; gap: 12px; margin: 0; }
     /* TASK 810: the TABS of an operation's card (cut-panel.js CARD_TABS; TASK 1107: every type's): names in the labels' look, the active one underlined (TASK 1119: no dot);
        a row of another tab is out of the layout (data-off-tab beats the card logic's inline display) */
-    .cut-tabs { display: flex; gap: 2px; margin-top: -4px; border-bottom: 1px solid var(--sk-prep-field-bg); }
-    .cut-tabs[hidden], .cut-tab[hidden] { display: none; }
-    .cut-tab { all: unset; box-sizing: border-box; position: relative; flex: 1 1 auto; display: flex; align-items: center; justify-content: center; height: 28px; padding: 0 3px; margin-bottom: -1px; border-bottom: 2px solid transparent; font-size: 11px; color: var(--sk-prep-unit); text-transform: lowercase; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-    .cut-tab.is-active { color: var(--sk-prep-chip-text); border-bottom-color: var(--sk-prep-focus); }
-    .cut-tab:focus-visible { outline: 2px solid var(--sk-prep-focus); outline-offset: -2px; border-radius: 4px; }
+    /* TASK 1148: the Tool menu's type tabs (bit-type-tabs.js) have the card's tab look under their own classes (.bit-tabs / .bit-tab: a page query of .cut-tab means the card's tabs) */
+    .cut-tabs, .bit-tabs { display: flex; gap: 2px; margin-top: -4px; border-bottom: 1px solid var(--sk-prep-field-bg); }
+    .cut-tabs[hidden], .cut-tab[hidden], .bit-tabs[hidden] { display: none; }
+    .cut-tab, .bit-tab { all: unset; box-sizing: border-box; position: relative; flex: 1 1 auto; display: flex; align-items: center; justify-content: center; height: 28px; padding: 0 3px; margin-bottom: -1px; border-bottom: 2px solid transparent; font-size: 11px; color: var(--sk-prep-unit); text-transform: lowercase; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+    .cut-tab.is-active, .bit-tab.is-active { color: var(--sk-prep-chip-text); border-bottom-color: var(--sk-prep-focus); }
+    .cut-tab:focus-visible, .bit-tab:focus-visible { outline: 2px solid var(--sk-prep-focus); outline-offset: -2px; border-radius: 4px; }
     .cut-row[data-off-tab] { display: none !important; }
-    @media (max-width: 640px), (pointer: coarse) { .cut-tab { height: 44px; } }
+    @media (max-width: 640px), (pointer: coarse) { .cut-tab, .bit-tab { height: 44px; } }
     /* TASK 1131 (owner: "Tabs should have icons instead of labels, look in ddcs"): the operation card's bar is ICONS ONLY (cut-panel.js CARD_TABS icon; the owner's DDCS
        drawings, shaper.js TAB_ICON_BODIES), every tab the SAME width (a share of the bar, never its name's); the tab not shown is the drawing dimmed, the shown one whole
        with the underline. (The tool table's catalogue tabs keep their names: .tt-cat-tabs is not .cut-tabs-icons.) */
@@ -882,10 +883,12 @@
       .cut-bit-pop .cut-type-opt, .cut-bit-edit { min-height: 48px; font-size: 13px; gap: 6px; padding: 4px 8px; }
       .cut-bit-edit { min-height: 44px; }
     }
+    @media (max-width: 640px) { /* TASK 1148 (owner 2026-12-06: a bowl bit's row overlapped its neighbours in a 128 px menu): on a phone the beside-the-card room is ~130 px, so the Tool menu opens OVER the card, from its Tool row down, as wide as the card (its own width: 236 px) */
+      .cut-bit-pop { right: 0; width: 100%; }
+    }
     /* TASK 842: the My bits window (the Sync dialog's card, header and buttons: .sync-modal ...) */
     .tt-modal { max-width: 520px; }
     .tt-card { max-height: min(86vh, 760px); overflow-y: auto; }
-    .tt-list { display: flex; flex-direction: column; gap: 4px; }
     .tt-list[hidden], .tt-form[hidden], .tt-list-actions[hidden] { display: none; }
     .tt-row { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; background: #0b1020; border: 1px solid #232834; flex-wrap: wrap; }
     .tt-row .bit-prof, .tt-template .bit-prof, .tt-type .bit-prof { color: #cbd5e1; } /* TASK 1129: the My bits window's own (dark) colours */
@@ -900,9 +903,11 @@
     .tt-catalogue-list { display: flex; flex-direction: column; gap: 12px; }
     .tt-cat-group { display: flex; flex-direction: column; gap: 4px; }
     .tt-cat-in { flex: 0 0 auto; color: #34d399; font-size: 12px; padding: 5px 4px; }
-    .tt-cat-tabs { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; margin-top: 0; flex: 0 0 auto; } /* TASK 1112: the catalogue's tab per type (the card's .cut-tabs look); sideways scroll when the six do not fit */
-    .tt-cat-tabs::-webkit-scrollbar { display: none; } /* the bar is swiped sideways; a cut-off tab at its edge shows there is more */
-    .tt-cat-tabs .cut-tab { flex: 0 0 auto; padding: 0 8px; font-size: 12px; text-transform: none; white-space: nowrap; }
+    .bit-type-tabs { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; margin-top: 0; flex: 0 0 auto; } /* TASK 1112 / 1148: the bits' tab per type (the card's .cut-tabs look; bit-type-tabs.js: My bits' list, its catalogue, the card's Tool menu); sideways scroll when the tabs do not fit */
+    .bit-type-tabs::-webkit-scrollbar { display: none; } /* the bar is swiped sideways; a cut-off tab at its edge shows there is more */
+    .bit-type-tabs .cut-tab, .bit-type-tabs .bit-tab { flex: 0 0 auto; padding: 0 8px; font-size: 12px; text-transform: none; white-space: nowrap; }
+    .tt-list { display: flex; flex-direction: column; gap: 4px; } /* TASK 1148: the tab bar, then the rows */
+    .tt-rows { display: flex; flex-direction: column; gap: 4px; }
     .tt-type.is-fixed { cursor: default; } /* TASK 1112: a bit's type is shown, never changed */
     .tt-sizes .is-locked input { color: #9ca3af; background: #111827; border-style: dashed; cursor: not-allowed; } /* TASK 1112: a pre-programmed bit's sizes */
     .tt-preset-note { font-size: 12px; color: #93c5fd; }

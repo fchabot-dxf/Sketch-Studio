@@ -315,17 +315,22 @@ const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const nameSays = (name, text) => Boolean(text) && new RegExp(`(^|[^\\d./])${escapeRe(text)}(?![\\d./°])`, 'i').test(String(name || ''));
 /**
  * THE bit summary (one formatter):
- * - the size a bit is LISTED with (My bits, the catalogue, the Tool menu's rows): "1/4 in (6.35 mm)", "1/4 in (6.35 mm) 60°", "tip 1 mm (0.039 in), 3.5° per side".
+ * - TASK 1148 (owner 2026-12-06: "in the tool drop down bowl bit have too much label"): the ONE SHORT SIZE LINE a bit is LISTED with (My bits, the catalogue, the Tool
+ *   menu's rows), the same rule for every type; the bit's TYPE is the open tab's, so the line never says it: end mill / ball nose "1/4 in"; bowl bit "1/2 in · R 1/8 in"
+ *   (diameter, corner radius); V-bit "1/4 in · 60°" (diameter, included angle); tapered "tip 1/16 in · 5.4°/side" (tip, taper per side). Lengths in the bit's unit;
+ *   `{ other: true }` (the wide rows: My bits' list, the catalogue) adds the other unit in brackets after the FIRST size only ("1/2 in (12.7 mm) · R 1/8 in"); the
+ *   narrow Tool menu leaves it out.
  * - TASK 1111 `{ unsaid: true }`: the card's ONE describing line under its Tool dropdown, with only what the bit's NAME does not already say (nameSaysType, nameSays):
  *   its type, the sizes that shape the cut (a diameter; a V-bit's angle and tip width; a tapered bit's tip, taper per side and shank; a bowl bit's radius), in
  *   the bit's unit, and its cutting length when set: "Ball nose · Ø 3.175 mm · cuts 12.7 mm deep". '' when the name says it all.
  */
-export function bitSummary(bit, { unsaid = false } = {}) {
+export function bitSummary(bit, { unsaid = false, other = false } = {}) {
   const b = normalizeBit(bit);
   if (!unsaid) {
-    if (isTapered(b.type)) return `tip ${bitSizeText(b.tipDiameter, b.unit)}, ${angleText(b.taperAngle, { show: 'deg' })} per side`;
-    if (b.type === 'bowl') return `${bitSizeText(b.diameter, b.unit)}, ${bitSizeText(b.cornerRadius, b.unit)} radius`; // TASK 1112: Diameter and Radius
-    return `${bitSizeText(b.diameter, b.unit)}${b.type === 'vbit' ? ` ${angleText(b.angle, { show: 'deg' })}` : ''}`;
+    const L = (mm) => `${bitLengthText(mm, b.unit)} ${b.unit}`, first = (mm) => (other ? bitSizeText(mm, b.unit) : L(mm));
+    if (isTapered(b.type)) return `tip ${first(b.tipDiameter)} · ${angleText(b.taperAngle, { show: 'deg' })}/side`;
+    if (b.type === 'bowl') return `${first(b.diameter)} · R ${L(b.cornerRadius)}`; // TASK 1112: Diameter and Radius
+    return b.type === 'vbit' ? `${first(b.diameter)} · ${angleText(b.angle, { show: 'deg' })}` : first(b.diameter);
   }
   const num = (mm) => bitLengthText(mm, b.unit), deg = (d) => angleText(d, { show: 'deg' });
   const size = (mm, words) => (positive(mm) && !nameSays(b.name, num(mm)) ? words(`${num(mm)} ${b.unit}`) : null);

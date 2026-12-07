@@ -99,7 +99,7 @@ async function phase(dev) {
   await addOnReliefLive(t);
   const roughId = await evalJs(`import('/apps/shaper/src/operations-store.js').then((o) => o.storeOps().find((x) => x.type === 'roughing').id)`);
   await openOpLive(t, roughId);
-  await clickEl('#prepare-panel .cut-tab[data-tab="geometry"]');
+  await clickEl('#prepare-panel .cut-tab[data-tab="supports"]');
   await clickEl('#prepare-panel .cut-row[data-row="supports"] .cut-preset[data-value="lines"]');
   await sleep(200);
   await clickEl('#prepare-panel .cut-card .cut-ok');
@@ -140,6 +140,10 @@ async function phase(dev) {
   assert.ok(Math.abs(n2.part.w - n1.preview.w) < 0.11, dev + ': the part on the canvas: as the preview said');
   assert.deepStrictEqual(n2.ops, n0.ops, dev + ': the operations kept');
   await shot(`live-${dev}-after.png`);
+  // TASK 1153 PART 6 (owner: "Ok should close the card"): the Mesh card's OK folds it; its title unfolds it again, as the user does for the next change
+  await waitFor(`document.querySelector('#prepare-panel .stl-card').dataset.open === 'false'`, 'the OK folded the Mesh card');
+  await clickEl('#prepare-panel .stl-head');
+  await waitFor(`document.querySelector('#prepare-panel .stl-card').dataset.open !== 'false'`, 'the Mesh card unfolded');
 
   // + 3 times, Cancel: nothing sliced
   for (let i = 0; i < 3; i++) await press(plus.x, plus.y);

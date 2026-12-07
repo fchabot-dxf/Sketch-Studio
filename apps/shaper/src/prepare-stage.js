@@ -9,7 +9,7 @@ import SettingsManager, { isPrecisionKey } from '#core/settings-manager.js';
 import { createCutPanel } from './cut-panel.js';       // SP1f: the cut-settings card (TASK 1105: no cut-type control: the operations toolbar sets a type)
 import { cutPlanNotice, stockKeyOf, keyOf, typeRefusal, newOperation, setStock, addShapeToOp, removeShapeFromOp, duplicateOperation, deleteOperation, setShapeTabsAt, setShapeSupportEdits, followDesign, planMemberItems, pathsSigOf, pathsInputOf, settleWaiting, orderWaiting, pathsCtx, setOpFields } from './cut-plan.js'; // TASK 810: stockKeyOf (the Boundary's Stock choice); TASK 761: the reconciliation's notice; TASK S2: the operation writers
 import { describeOperations } from './operations.js'; // TASK 743 / S1: the stored operations, described
-import { reorderOps, setOpsOn, opById, regionOf, storeOps, CONTOUR_TYPE } from './operations-store.js'; // TASK S1: the list order is the stored operations' order; TASK 798: the ticks
+import { reorderOps, setOpsOn, setOpsSuppressed, opById, regionOf, storeOps, CONTOUR_TYPE } from './operations-store.js'; // TASK S1: the list order is the stored operations' order; TASK 798: the ticks
 import { cutTypeById, STOCK_TYPE_ID, CUT_TYPES } from './shaper.js'; // TASK S2: a type's name; the Stock; TASK S3: the toolbar's buttons, one per type
 import { createOpList } from './op-list.js';                   // TASK 743: Prepare's operations list
 import { hold as holdPaths, retain as retainPaths, request as requestPaths, onChange as onPathsChange, isGenerating, hasResult, recalculate as recalculatePaths, forget as forgetPaths, generatedSigs, isUpToDate } from './op-paths.js'; // TASK 817: the paths generated in the background
@@ -52,18 +52,16 @@ export function createPrepareStage({ getController, getMode, history, panelEl, c
   // undo step; Cancel / Esc = the operation exactly as it was when opened, nothing in the undo stack. One operation is open at a time; anything else in the list
   // (another row's Edit, a row tap, a tick, a reorder, another row's bin) and leaving Prepare = OK first; the open operation's bin = Cancel, then the delete; Undo
   // while it is open = Cancel (the session's undo point is undone). A click on a shape only SELECTS it: its operations' rows are highlighted in the list and the
-  // card shows only the quick flow's type menu. An incompatible pick is TOLD in one plain line in the card's note area (cut-plan.js typeRefusal), never greyed.
+  // card shows only the quick flow's type menu. An incompatible pick is TOLD in one plain line in Prepare's notice (cut-plan.js typeRefusal), never greyed (TASK 1153:
+  // the card has no notes section any more: a refusal of an action is the notice's, a refusal of what an operation makes is its Operations list row's).
   let opsNow = null;
   const opsOf = () => opsNow || (getController() ? describeOperations(getController().state) : []);
   const numberOf = (ops, id) => { const d = ops.find((o) => o.id === id); return d && d.number != null ? ` ${d.number}` : ''; }; // TASK 898: its list number (operations.js listNumbers; the Stock none)
   const typeName = (id) => (cutTypeById(id) || {}).menuLabel || id;
   const pickedKeys = () => (prepareView ? prepareView.selectedTargets().map((t) => keyOf(t.kind, t.id)) : []);
-  let line = null; // the card's one plain line (a refusal), shown at the top of its note area until the next action
-  const say = (text) => { line = text; };
   function cardModel(ops) {
     const pv = prepareView;
     if (!pv) return null;
-    const lineItems = line ? [{ text: line, warn: line }] : [];
     const op = pv.activeOp();
     if (op) {
       const keys = op.geometry.map((r) => r.key), n = keys.length;
@@ -71,7 +69,7 @@ export function createPrepareStage({ getController, getMode, history, panelEl, c
       // TASK S2 (owner turn 2713): a Contour's own Wall side matters on a shape whose model does not say it (no slope, no levels: a drawn shape)
       const wallSideFree = op.type === CONTOUR_TYPE && (!n || keys.some((k) => { const r = regionOf(k) || {}; return !r.slope && !(Array.isArray(r.levels) && r.levels.length); }));
       const depthFromModel = !(Number(op.settings.cutDepth) > 0); // TASK S2: the Depth from the model ('model' / unset) or a typed value (a Roughing's / Contour's Bottom)
-      return { mode: 'op', ...f, note: [...lineItems, ...f.note], boundary: { hasStock: Boolean(stockKeyOf()), picking: boundaryPicking }, opId: op.id, wallSideFree, depthFromModel, preview: previewState(), changed: sessionChanged(session), // TASK 1119: OK lights
+      return { mode: 'op', ...f, boundary: { hasStock: Boolean(stockKeyOf()), picking: boundaryPicking }, opId: op.id, wallSideFree, depthFromModel, preview: previewState(), changed: sessionChanged(session), // TASK 1119: OK lights
         title: `${typeName(op.type)}${numberOf(ops, op.id)} \u00b7 ${n === 0 ? 'no shapes yet' : n === 1 ? '1 shape' : `${n} shapes`}` };
     }
     return null; // TASK S3 (owner: "dont understand why there a window with cut type when i select a path"): a selection shows no card (its operations' rows are lit)
@@ -83,8 +81,7 @@ export function createPrepareStage({ getController, getMode, history, panelEl, c
     opsNow = getController() ? describeOperations(getController().state) : [];
     if (focusListeners.size) { const keys = focusKeys(); for (const fn of focusListeners) fn(keys); }
     cutPanel.update(cardModel(opsNow));
-    opList.refresh();
-    opList.reveal(); // TASK S2 (owner turn 2718): the first highlighted row in view (the list open), never opened
+    refreshLists();
     keepWanted();
     spinLater(opsNow);
     opsNow = null;
@@ -112,7 +109,7 @@ export function createPrepareStage({ getController, getMode, history, panelEl, c
     for (const id of [...pendingSince.keys()]) if (!seen.has(id)) pendingSince.delete(id);
     const waits = [...pendingSince.values()].map((t) => t + SPIN_AFTER_MS - now).filter((ms) => ms > 0);
     clearTimeout(spinTimer); spinTimer = null;
-    if (waits.length) spinTimer = setTimeout(() => { spinTimer = null; opList.refresh(); }, Math.min(...waits) + 5);
+    if (waits.length) spinTimer = setTimeout(() => { spinTimer = null; refreshLists(); }, Math.min(...waits) + 5);
   }
   const isSpinning = (op) => Boolean(op.pending) && pendingSince.has(op.id) && Date.now() - pendingSince.get(op.id) >= SPIN_AFTER_MS;
   // TASK 817: a result that arrived from the worker: what waited for it (the list order), then the views (one repaint for a burst of answers)
@@ -125,7 +122,7 @@ export function createPrepareStage({ getController, getMode, history, panelEl, c
       const st = sketchState();
       if (st && orderWaiting()) settleWaiting(st);
       if (prepareView && getMode() === 'prepare') { prepareView.refreshLook(); refreshCutPanel(); }
-      else onPlanChange();
+      else planChanged();
     }, 0);
   });
   // TASK 724: the card's notes are text built through the one length formatter when the card is updated: a change of what that formatter reads (the display
@@ -184,10 +181,9 @@ export function createPrepareStage({ getController, getMode, history, panelEl, c
   function duplicateAndOpen(opId) { commitSession(); const op = opById(opId); if (!op || !prepareView) return; beginSession(); changed(); let copy; withCarry(() => { copy = duplicateOperation(op, sketchState()); }); rowId = copy.id; openSession(copy.id); }
   // the list's Edit: open the operation (OK on another open one first); nothing when it is the open one
   function openForEdit(opId) { if (!prepareView || (session && session.opId === opId)) return; commitSession(); if (!opById(opId)) return; beginSession(); openSession(opId); }
-  function openSession(opId) { session.opId = opId; session.preview = null; holdPaths(opId); line = null; prepareView.openOp(opId); prepareView.refreshLook(); refreshCutPanel(); }
+  function openSession(opId) { session.opId = opId; session.preview = null; holdPaths(opId); prepareView.openOp(opId); prepareView.refreshLook(); refreshCutPanel(); }
   function sessionEdit(apply) {
     if (!session || !prepareView) return;
-    line = null;
     changed();
     withCarry(apply); // TASK S3 (817: "every other operation's paths are generated as ever")
     prepareView.syncActive(); prepareView.refreshLook();
@@ -201,7 +197,6 @@ export function createPrepareStage({ getController, getMode, history, panelEl, c
     else if (s0.opId) recalcOps([s0.opId]); // TASK S3: OK generates the operation (its inputs now): never out of date
     else if (st && orderWaiting()) settleWaiting(st); // (the in-process port of the node tests answers at once: settled here, inside the session's undo step)
     if (st && s0.n !== null && (!keep || !sessionChanged(s0))) st.discardSnapshotAt(s0.n);
-    line = null;
     if (prepareView) { prepareView.closeOp(); prepareView.setSelection([]); prepareView.refreshLook(); } // the card closes
     refreshCutPanel();
   }
@@ -233,8 +228,8 @@ export function createPrepareStage({ getController, getMode, history, panelEl, c
   // TASK S3 (owner turns 2944-2950; docs/OPERATIONS-MODEL.md 4.1-4.2): a button of the OPERATIONS TOOLBAR = ALWAYS a NEW operation of its type, created OPEN (S2's
   // session: OK keeps it, Cancel removes it), holding the selected shapes that can take the type (the quick flow, 4.4), or EMPTY when nothing is selected (a click on a
   // shape then puts it in). An open operation is confirmed first (OK, as any other action: S2); its shapes are the selection, so the new operation holds them. Never
-  // greyed: a pick none of the selected shapes can take creates NOTHING and the one plain line says why (cut-plan.js typeRefusal: in the open card's note area, else
-  // in Prepare's one-line notice: no card shows for a selection); some cannot: they are left out and the line says so. The Stock keeps the one-Stock move (the last
+  // greyed: a pick none of the selected shapes can take creates NOTHING and the one plain line says why (cut-plan.js typeRefusal: in Prepare's one-line notice; TASK 1153:
+  // also while an operation is open, the card has no notes section); some cannot: they are left out and the line says so. The Stock keeps the one-Stock move (the last
   // closed shape picked; with nothing selected an empty Stock replaces the Stock).
   function addOperation(id) {
     const pv = prepareView, st = sketchState();
@@ -244,7 +239,7 @@ export function createPrepareStage({ getController, getMode, history, panelEl, c
     const keys = id === STOCK_TYPE_ID ? fit.slice(-1) : fit;
     if (picked.length && !keys.length) {
       const why = typeRefusal(id, picked);
-      if (session) { say(why); refreshCutPanel(); } else prepareNotice(why);
+      prepareNotice(why);
       return;
     }
     commitSession();
@@ -252,7 +247,7 @@ export function createPrepareStage({ getController, getMode, history, panelEl, c
     let made;
     withCarry(() => { if (id === STOCK_TYPE_ID) made = setStock(keys[0] || null, st).op; else made = newOperation(id, keys, st); }); // TASK 878: no Stock message
     openSession(made.id);
-    if (out.length) { say(`${typeRefusal(id, out)} (left out)`); refreshCutPanel(); }
+    if (out.length) prepareNotice(`${typeRefusal(id, out)} (left out)`);
   }
   const cutPanel = createCutPanel(panelEl, {
     onSetField: (field, value) => sessionEdit(() => prepareView.setOpField(field, value)), // TASK S2: the open operation, every one of its shapes (previewed; OK confirms)
@@ -274,24 +269,25 @@ export function createPrepareStage({ getController, getMode, history, panelEl, c
       boundaryPicking = true;
       prepareView.startBoundaryPick({
         onPick: (key) => sessionEdit(() => prepareView.setOpField('boundaryShape', key)),
-        onRefuse: () => say('This open line can\u2019t be a boundary: a boundary needs a closed shape'),
+        onRefuse: () => prepareNotice('This open line can\u2019t be a boundary: a boundary needs a closed shape'),
         onEnd: () => { boundaryPicking = false; refreshCutPanel(); },
       });
       refreshCutPanel();
     },
   });
   // TASK 743: the operations (TASK S1: stored, operations.js describeOperations) in the document's order; a reorder is ONE undo step (cutEdit: the snapshot carries
-  // the store). TASK S2: a row tap SELECTS the operation's shapes (nothing opens); its Edit button OPENS it; the rows of every operation a selected shape is in are
-  // highlighted (the list's selected row style, owner turn 2718)
-  const isPicked = (op) => Boolean(prepareView) && Array.isArray(op.shapes) && op.shapes.some((k) => prepareView.selection.has(k));
-  const opList = createOpList(opsEl, {
+  // the store). TASK S2: a row tap SELECTS the operation's shapes (nothing opens); its Edit button OPENS it; the tapped row is the one lit row (TASK 1132: a shape tapped on the canvas lights none)
+  // TASK 1153 (PART 8): the list's options, declared ONCE: Prepare's sheet and the Simulation stage's Operations card (mountList below) are the same list
+  const listOptions = {
     getOps: opsOf,
+    bitHeadings: false, // TASK 1132 (owner 2026-12-06: "The change bit label is useless, we can consider it on an actual export screen"): Prepare's list has no bit-change rows (each row names its bit); the Export 2D list keeps them
     onMove: (keys) => { commitSession(); cutEdit(() => reorderOps(keys)); },
-    onPick: (op) => { commitSession(); line = null; if (prepareView) prepareView.setSelection(op.shapes.map((k) => { const i = k.indexOf(':'); return { kind: k.slice(0, i), id: k.slice(i + 1) }; })); rowId = op.id; opList.refresh(); },
+    onPick: (op) => { commitSession(); if (prepareView) prepareView.setSelection(op.shapes.map((k) => { const i = k.indexOf(':'); return { kind: k.slice(0, i), id: k.slice(i + 1) }; })); rowId = op.id; if (prepareView) prepareView.refreshLook(); refreshLists(); }, // TASK 1132: the row is the origin: set after setSelection (its notice clears it), then the canvas is drawn for it
     onEdit: (op) => { rowId = op.id; openForEdit(op.id); },
     onDuplicate: (op) => duplicateAndOpen(op.id),
+    // TASK 1132: Suppress / Unsuppress: ONE undo step (cutEdit); a suppressed operation is generated, drawn and exported by nobody (cut-plan.js planMembers)
+    onSuppress: (op) => { commitSession(); const s = opById(op.id); if (s) cutEdit(() => { setOpsSuppressed([op.id], !s.suppressed); if (prepareView) prepareView.refreshLook(); }); },
     ...(onSelectInFusion ? { onSelectInFusion: (op) => { commitSession(); onSelectInFusion(op); }, showSelectInFusion } : {}),
-    isPicked,
     isSelected: (op) => op.id === rowId,
     isOpen: (op) => Boolean(session && session.opId === op.id),
     isGenerating: (op) => isSpinning(op), // TASK 817: its paths are generating (shown after SPIN_AFTER_MS)
@@ -306,7 +302,20 @@ export function createPrepareStage({ getController, getMode, history, panelEl, c
     // TASK 798: a row's / a heading's checkbox ticks or unticks its operations: ONE undo step (the snapshot carries the store and its `on`); Prepare's look shows the
     // ticked operations only (prepare-view.js), the selection and the card stay as they are
     onTick: (ids, on) => { commitSession(); cutEdit(() => { setOpsOn(ids, on); if (prepareView) prepareView.refreshLook(); }); },
-  });
+  };
+  const opList = createOpList(opsEl, listOptions);
+  // TASK 1153 (PART 8, owner: "Make this card the op card and also keep the tick check box on prepare and simulate"): ANOTHER mount of the same list (another host: the
+  // Simulation stage's bottom card), with Prepare's options; every mount is refreshed together (refreshLists: the rows, ticks, lit row and spinners stay one)
+  const moreLists = new Set();
+  function refreshLists() { opList.refresh(); for (const l of moreLists) l.refresh(); }
+  // the plan changed while Prepare is not showing (paths generated, an Undo): the host; the Simulation stage's card too while that stage shows (a list reads its rows'
+  // paths for the inputs of now: read in a stage that does not show it, an item could be filed for inputs a restore has not finished: S3 would then call it out of date)
+  function planChanged() { if (getMode() === 'review') for (const l of moreLists) l.refresh(); onPlanChange(); }
+  // `goTo`: what opening an operation from that host first does (the Simulation stage: show Prepare, where its card is), before its Edit / Duplicate
+  function mountList(hostEl, { goTo = () => {} } = {}) {
+    const l = createOpList(hostEl, { ...listOptions, onEdit: (op) => { goTo(); listOptions.onEdit(op); }, onDuplicate: (op) => { goTo(); listOptions.onDuplicate(op); } });
+    moreLists.add(l); l.refresh(); return l;
+  }
 
   // TASK 1085 (BUG-730): the operations of this design whose copy of the bit `bitId` differs from the bit in My bits now (tool-table.js bitCopyState 'changed'), and
   // My bits' Update (the question after a changed bit was saved): each of them takes the bit's copy now (recordFieldsOf, as a pick), ONE undo step (cutEdit). An
@@ -370,10 +379,9 @@ export function createPrepareStage({ getController, getMode, history, panelEl, c
     if (prepareView && getMode() === 'prepare') { prepareView.refreshLook(); refreshCutPanel(); }
     return { done: todo.map((op) => op.id) };
   }
-  // the toolbar's Recalculate: OK on an open operation first (as any other action); then the selected row, else the rows the selection lights, else every operation
+  // the toolbar's Recalculate: OK on an open operation first (as any other action); then the selected row, else every operation
   function recalculateButton() {
-    const ops = opsOf(), lit = ops.filter(isPicked).map((op) => op.id);
-    const ids = rowId && ops.some((op) => op.id === rowId) ? [rowId] : lit.length ? lit : null;
+    const ids = rowId && opsOf().some((op) => op.id === rowId) ? [rowId] : null;
     commitSession();
     recalculate(ids);
   }
@@ -426,10 +434,10 @@ export function createPrepareStage({ getController, getMode, history, panelEl, c
     if (restored) followDesign(restored.state); // TASK 832: the restored step's operations on its sketch (a step saved before they were followed)
     // TASK S2: Undo while an operation is open: with changes, it undoes the session's own undo point (= Cancel: the operation as opened, closed); with none, it is the
     // plain Undo of the step before, and the operation stays open (its card shows the restored values; gone: closed)
-    if (session && session.n !== null) { setSession(null); line = null; if (prepareView) prepareView.closeOp(); }
+    if (session && session.n !== null) { setSession(null); if (prepareView) prepareView.closeOp(); }
     else if (session && !opById(session.opId)) { setSession(null); if (prepareView) prepareView.closeOp(); }
     const designController = getController();
-    if (getMode() !== 'prepare' || !designController) { onPlanChange(); return; }
+    if (getMode() !== 'prepare' || !designController) { planChanged(); return; }
     if (prepareView && geomSig(designController.state) === prepareSig) { prepareView.syncActive(); prepareView.refreshLook(); refreshCutPanel(); }
     else mountPrepare();
   }
@@ -494,18 +502,19 @@ export function createPrepareStage({ getController, getMode, history, panelEl, c
     const st = designController.state; // TASK 761: the stored plan's legacy edge records are reconciled where the document is read (shaper-doc.js applyShaperDoc), not here
     followDesign(st); // TASK 832: the operations follow the Design edits made since (a shape filleted, snapped, split: its operations cut it as it is now)
     prepareView = mountPrepareView(st, canvasEl, {
-      onSelectionChange: () => { line = null; rowId = null; refreshCutPanel(); }, onNotice: prepareNotice, avoidEl: panelEl, inset: opsInset(), // TASK S2: a canvas selection: no row is the selected one
+      rowOpId: () => rowId, // TASK 1132: the canvas shows the tapped row's operation only (null after a canvas selection: every operation of a selected shape)
+      onSelectionChange: () => { rowId = null; refreshCutPanel(); }, onNotice: prepareNotice, avoidEl: panelEl, inset: opsInset(), // TASK S2: a canvas selection: no row is the selected one
       onCommitTabs: (opId, key, tabsAt) => sessionEdit(() => { const op = opById(opId); if (op) setShapeTabsAt(op, key, tabsAt, st); }), // TASK 822: dragging one of its tabs (that membership's tabsAt)
       onCommitSupports: (opId, key, edits) => sessionEdit(() => { const op = opById(opId); if (op) setShapeSupportEdits(op, key, edits, st); }), // TASK 1122: a support moved / removed / by hand or with the Shaper (TASK 1125: no size of its own) (that membership's edits)
       onCommitSupportGrid: (opId, patch) => sessionEdit(() => { const op = opById(opId); if (op) setOpFields(op, patch, st); }), // TASK 1122: the whole grid moved (the Roughing's Grid X / Y)
       // TASK S2: while an operation is open, a click on a shape puts it in, or takes it out when it is in it (an edit of its session); a shape the type cannot take is
-      // not added: the card's line says why (cut-plan.js typeRefusal); Esc = Cancel
+      // not added: Prepare's notice says why (cut-plan.js typeRefusal); Esc = Cancel
       onToggleShape: (opId, t) => {
         const op = opById(opId), key = keyOf(t.kind, t.id);
         if (!op) return;
         if (op.geometry.some((r) => r.key === key)) { sessionEdit(() => removeShapeFromOp(op, key, st)); return; }
         const why = typeRefusal(op.type, [key]) || typeRefusal(op.type, [...op.geometry.map((r) => r.key), key]);
-        if (why) { say(why); refreshCutPanel(); } else sessionEdit(() => addShapeToOp(op, key, st));
+        if (why) prepareNotice(why); else sessionEdit(() => addShapeToOp(op, key, st));
       },
       onEscape: () => cancelSession(),
     });
@@ -541,13 +550,14 @@ export function createPrepareStage({ getController, getMode, history, panelEl, c
       // applyShaperDoc): the same one-time notice, the next time Prepare mounts (now, when Prepare shows)
       const notes = [restore && restore.newer ? NEWER_VERSION_NOTICE : null, restore && restore.removedVcarves > 0 ? removedVcarvesNotice(restore.removedVcarves) : null, cutPlanNotice(restore && restore.cutPlan)].filter(Boolean);
       pendingRemovedNotice = notes.length ? notes.join(' · ') : null;
-      setSession(null); line = null; // TASK S2: another document: no operation stays open (its undo point went with the history of the document left)
+      setSession(null); // TASK S2: another document: no operation stays open (its undo point went with the history of the document left)
       forgetPaths(); // TASK S3: another document (or an import): nothing of it is out of date, it is generated as it is read (as before)
       if (getMode() === 'prepare') mountPrepare();
-      else { if (prepareView) { prepareView.destroy(); prepareView = null; } onPlanChange(); } // re-mounted from the restored state on next entry
+      else { if (prepareView) { prepareView.destroy(); prepareView = null; } onPlanChange(); } // re-mounted from the restored state on next entry (the Simulation card: enterReview refreshes it)
     },
     cutPanel,
     opList,
+    mountList, // TASK 1153 (PART 8): the same Operations list in another host (the Simulation stage's bottom card)
     addOperation, // TASK S3: the operations toolbar's button (a new operation, OPEN: the selection's, or empty)
     ribbon: () => ribbon, // TASK S3: the operations toolbar (null without ribbonEl)
     // TASK S2: the edit session (the list's Edit, OK, Cancel; the test kit drives the same calls the buttons make)

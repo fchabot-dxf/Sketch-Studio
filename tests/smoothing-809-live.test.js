@@ -7,6 +7,10 @@
 //  PHONE 390 x 844 (touch): Open STL -> a tap on the relief: the card's Smoothing row on the screen, 0.1.
 //  TASK S3: a press on the relief only selects it (no card); the Contour comes from Prepare's operations toolbar (#op-type-contour).
 // No console error / page exception. Screenshots (.evidence/809/<name>-*.png).
+// TASK 1153 (owner's settings audit, (c)): the cards have NO Smoothing row any more (a new operation smooths at its type's default; a saved value is kept and honoured).
+// Kept: the Roughing's default smoothing (nothing stored) writes cubics; Smoothing 0 as a SAVED design holds it (set in the store, the operation open, its OK) writes
+// straight segments only, at the same zoom; then the default again (the store). Retired with the row: its label / value / screenshots, the typed 0's undo step, the
+// Contour's Smoothing row (0.05), and the PHONE phase (it checked only that the row is on the screen).
 import assert from 'node:assert';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -18,7 +22,6 @@ import * as M from './helpers/stl-mesh.js';
 import { addOnReliefLive } from './helpers/relief-op-1078-live.js'; // TASK 1078: a relief part's Roughing added as the user does
 import { openOpLive, okLive } from './helpers/prepare-open-live.js'; // TASK S2: an operation is opened, changed, confirmed
 import { CARD_TYPE_JS } from './helpers/card-type.js'; // TASK 1105: the card's title names the type (no cut type row)
-import { pickOpenLive } from './bits-1111.js'; // TASK 1111: a new operation picks a bit
 
 const EVIDENCE_DIR = path.resolve('.evidence/809');
 fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
@@ -98,8 +101,8 @@ const pressOutline = async () => {
     return null; })`);
   assert.ok(p, 'a point of the outline on the canvas');
   await press(p.x, p.y);
-  // TASK S3: the press SELECTS the relief (its operation's row lit) and shows no card
-  await waitFor(`!!document.querySelector('#prepare-ops .ops-row.is-picked') && document.querySelector('#prepare-panel .cut-card').hidden`, 'the relief selected (no card)');
+  // TASK S3: the press SELECTS the relief (TASK 1132: no row lit) and shows no card
+  await waitFor(`window.__prepareView.selection.size > 0 && document.querySelector('#prepare-panel .cut-card').hidden`, 'the relief selected (no card)');
 };
 // TASK S2 (docs/OPERATIONS-MODEL.md 9.1): a press on the outline only selects it; the relief's Roughing operation is OPENED (its list row, then Edit) to show its card
 const t = { evalJs, waitFor, clickEl };
@@ -108,9 +111,6 @@ const openRoughing = async () => {
   await pressOutline();
   await openOpLive(t, await evalJs(`import('/apps/shaper/src/operations-store.js').then((m) => m.storeOps().find((o) => o.type === 'roughing').id)`));
 };
-const passesTab = async () => { await clickEl('.cut-tab[data-tab="passes"]'); await waitFor(`document.querySelector('.cut-tab[data-tab="passes"]').classList.contains('is-active')`, 'the Passes tab'); }; // TASK 810: Smoothing is in the Passes tab
-const rowShown = (name) => evalJs(`(() => { const r = document.querySelector('#prepare-panel .cut-row[data-row="${name}"]'); return !!r && r.style.display !== 'none'; })()`);
-const smoothingValue = () => evalJs(`document.querySelector('#prepare-panel .cut-smoothing').value`);
 const record = () => evalJs(`import('/tests/helpers/plan-v2.js').then((m) => { const r = [...m.V2_PLAN.values()].find((x) => x.levels); return { smoothing: r.smoothing === undefined ? 'unset' : r.smoothing }; })`);
 // the Paths view's written paths (the file's own d strings): their count, the cubics and the straight pieces in them
 const pathsFacts = () => evalJs(`(() => { const ds = [...document.querySelectorAll('#review-2d-canvas .rv2d-doc .rv2d-path')].map((e) => e.getAttribute('d') || '');
@@ -142,12 +142,8 @@ try {
   await openStl('desktop');
   await openRoughing();
   assert.strictEqual(await evalJs(`${CARD_TYPE_JS}`), 'Roughing', 'desktop: the relief is a Roughing');
-  assert.ok(await rowShown('smoothing'), 'desktop: the Smoothing row');
-  assert.deepStrictEqual([await evalJs(`document.querySelector('#prepare-panel .cut-row[data-row="smoothing"] .cut-field-label').textContent`), await smoothingValue(), await record()],
-    ['Smoothing', '0.1', { smoothing: 'unset' }], 'desktop: Smoothing 0.1, the Roughing default (not stored)');
-  await passesTab();
-  await evalJs(`document.querySelector('#prepare-panel .cut-row[data-row="smoothing"]').scrollIntoView({ block: 'nearest' })`); await sleep(200);
-  await shot('desktop-card.png', ['#prepare-panel .cut-row[data-row="smoothing"]']);
+  // (TASK 1153: the Smoothing row retired: its label, its 0.1 and its screenshot; the record: no smoothing stored, the Roughing default)
+  assert.deepStrictEqual(await record(), { smoothing: 'unset' }, 'desktop: no Smoothing stored (the Roughing default, 0.1)');
   await openPaths();
   const on = await pathsFacts();
   console.log(`desktop: smoothed (0.1): ${JSON.stringify(on)}`);
@@ -156,19 +152,13 @@ try {
   await zoomPaths(target.x, target.y);
   await shot('paths-after.png', '#review-2d-canvas');
   const vbAfter = await evalJs(`document.getElementById('review-2d-canvas').getAttribute('viewBox')`);
-  // Smoothing 0: typed in the card (one undo step)
+  // Smoothing 0: TASK 1153: no row to type it in: set as a saved design holds it (the store, the Roughing open), its OK generates it
   await openStage('prepare');
   await openRoughing();
-  const hist = await evalJs(`window.__designController.state.history.length`);
-  await passesTab();
-  await clickEl('#prepare-panel .cut-smoothing');
-  await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'a', code: 'KeyA', modifiers: 2, windowsVirtualKeyCode: 65 }); await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'a', code: 'KeyA', modifiers: 2, windowsVirtualKeyCode: 65 });
-  await send('Input.insertText', { text: '0' });
-  await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 }); await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
-  await evalJs(`document.querySelector('#prepare-panel .cut-smoothing').blur()`);
+  await evalJs(`import('/apps/shaper/src/operations-store.js').then((m) => { const o = window.__prepareView.activeOp(); m.setOpSettings(o, { ...o.settings, smoothing: 0 }); return true; })`);
   await waitFor(`import('/tests/helpers/plan-v2.js').then((m) => [...m.V2_PLAN.values()].find((x) => x.levels).smoothing === 0)`, 'desktop: Smoothing 0 stored', 30000);
-  assert.strictEqual(await evalJs(`window.__designController.state.history.length`), hist + 1, 'desktop: one undo step');
-  assert.strictEqual(await smoothingValue(), '0', 'desktop: the row shows 0');
+  await okLive(t);
+  // (TASK 1153: the typed 0's undo step and the row's 0 retired with the row)
   await openPaths();
   const off = await pathsFacts();
   console.log(`desktop: off (0): ${JSON.stringify(off)}`);
@@ -177,36 +167,8 @@ try {
   const vbBefore = await evalJs(`document.getElementById('review-2d-canvas').getAttribute('viewBox')`), nums = (v) => v.split(/\s+/).map(Number);
   assert.ok(nums(vbBefore).every((v, i) => Math.abs(v - nums(vbAfter)[i]) <= 0.02 * nums(vbAfter)[2]), `desktop: the same zoom for both screenshots (Fit frames the paths, a hair apart): ${vbBefore} vs ${vbAfter}`);
   await shot('paths-before.png', '#review-2d-canvas');
-  // Undo: the default again
-  await openStage('prepare');
-  await clickEl('#btn-undo');
-  await waitFor(`import('/tests/helpers/plan-v2.js').then((m) => [...m.V2_PLAN.values()].find((x) => x.levels).smoothing === undefined)`, 'desktop: undo', 30000);
-  // the part's Contour: its own Smoothing (0.05: TASK 810, owner turn 2688); TASK S2: the outline selected, Contour in the type menu = a NEW operation, open
-  await pressOutline();
-  await clickEl('#op-type-contour'); // TASK S3: the operations toolbar's Contour (desktop: every type in the column)
-  await pickOpenLive({ evalJs }); // TASK 1111: its bit (a new operation has none: no toolpath)
-  await waitFor(`${CARD_TYPE_JS} === 'Contour' && !document.querySelector('#prepare-panel .cut-actions').hidden`, 'desktop: the Contour card', 60000);
-  await passesTab();
-  assert.deepStrictEqual([await rowShown('smoothing'), await smoothingValue()], [true, '0.05'], 'desktop: the Contour card: Smoothing 0.05 (its default)');
-  await shot('desktop-contour-card.png', ['#prepare-panel .cut-row[data-row="smoothing"]', '#prepare-panel .cut-row[data-row="stepDepth"]']);
-
-  // PHONE
-  await resetBufferLive(cdp);
-  await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
-  await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
-  touch = true;
-  await navigate(`http://127.0.0.1:${port}/apps/shaper/index.html`, 15000); await waitForApp('design-canvas'); await sleep(800);
-  await evalJs(`import('/packages/core/settings-manager.js').then((m) => m.default.set('DOC_UNIT', 'mm'))`);
-  await openStl('phone');
-  await openRoughing();
-  assert.ok(await rowShown('smoothing'), 'phone: the Smoothing row');
-  await passesTab();
-  await evalJs(`document.querySelector('#prepare-panel .cut-row[data-row="smoothing"]').scrollIntoView({ block: 'nearest' })`); await sleep(300);
-  const onScreen = await evalJs(`(() => { const r = document.querySelector('#prepare-panel .cut-smoothing').getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, hit = document.elementFromPoint(x, y);
-    return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight && !!hit && (hit.closest('.cut-row') || {}).dataset.row === 'smoothing'; })()`);
-  assert.ok(onScreen, 'phone: the Smoothing field is on the screen, not covered');
-  assert.strictEqual(await smoothingValue(), '0.1', 'phone: 0.1');
-  await shot('phone-card.png', '#prepare-panel .cut-row[data-row="smoothing"]');
+  // (TASK 1153: the footer Undo of the typed 0 retired with the row: a value set in the store is no undo step)
+  // (TASK 1153: the Contour's Smoothing row (0.05) and the PHONE phase (the Smoothing row on the screen, 0.1) retired with the row)
 
   assert.deepStrictEqual(problems, [], 'no console error / page exception');
   console.log('smoothing-809-live.test.js: ok');

@@ -2,7 +2,7 @@
 // the whole grid as a whole" -> "column is a tab in roughing"): a Roughing's SUPPORTS in the real page. The STL is BUILT IN THE TEST (tests/helpers/stl-mesh.js: a hemisphere
 // dome, R 30 mm), written to a temp file and opened through the drawer's Open 3D mesh (never the owner's files).
 //  DESKTOP 1280 x 800 (mouse), then PHONE 390 x 844 (touch: tests/helpers/touch-gestures.js; resetBufferLive before each phase):
-//   the dome opened, its Roughing and Contour added as the user does; the Roughing opened (its list row's Edit), Geometry tab: Supports = Columns, Spacing X / Y 25,
+//   the dome opened, its Roughing and Contour added as the user does; the Roughing opened (its list row's Edit), Supports tab (TASK 1131): Supports = Columns, Spacing X / Y 25,
 //   Column diameter 6 typed: the canvas draws the columns (hand-cut look) and ONE grid handle; a phone: every support's and the handle's hit area 44 px at least;
 //   the GRID HANDLE dragged: Grid X / Y take the drag (in mm) and every column moves by it; ONE COLUMN dragged: only its edit (dx / dy) and its place change;
 //   TASK 1125 (owner 2026-12-06: "make width a global param not per line"): a size stored in a support's edit (TASK 1122's size handle; put in the store as a saved
@@ -10,6 +10,7 @@
 //   one column REMOVED (desktop: clicked, then the Delete key; a phone: a finger held on it, its menu's Remove); one set WITH THE SHAPER through its menu (desktop: a
 //   right click; a phone: held): its dashed look; OK (its paths made); the card's note counts them; the 3D Review shows them (built; screenshot).
 // No console error / page exception. Evidence: .evidence/1122/live-<device>-prepare-<step>.png, live-<device>-review.png.
+import { cardNoteLive, cardNoteWarnLive, rowWordsLive } from './op-row-1153-live.js'; // TASK 1153: the card's notes section is gone: its words are the note functions' (or the operation's row)
 import assert from 'node:assert';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -99,8 +100,7 @@ const supports = () => evalJs(`import('/apps/shaper/src/operations-store.js').th
     return { id: g.dataset.sup, by: g.dataset.supBy, cls: g.getAttribute('class'), r: Number(b.getAttribute('r')), cx: Number(b.getAttribute('cx')), cy: Number(b.getAttribute('cy')), sx: Math.round(r.left + r.width / 2), sy: Math.round(r.top + r.height / 2), hit: Math.round(Math.min(hr.width, hr.height)) }; });
   const gh = document.querySelector('#prepare-support-group .sk-support-grid .sk-lead-hit'), gr = gh ? gh.getBoundingClientRect() : null;
   return { els, grid: gr ? { x: Math.round(gr.left + gr.width / 2), y: Math.round(gr.top + gr.height / 2), hit: Math.round(Math.min(gr.width, gr.height)) } : null,
-    settings: Object.fromEntries(Object.entries(op.settings).filter(([k]) => /^support|^column/.test(k))), edits: op.geometry[0].supportEdits || null,
-    note: [...document.querySelectorAll('#prepare-panel .cut-note div')].map((d) => d.textContent) }; })`);
+    settings: Object.fromEntries(Object.entries(op.settings).filter(([k]) => /^support|^column/.test(k))), edits: op.geometry[0].supportEdits || null }; })`).then(async (c) => ({ ...c, note: await cardNoteLive({ evalJs }) })); // TASK 1153: the note's words are cut-plan.js's note functions' (the card's notes section is gone)
 const byId = (s, id) => s.els.find((e) => e.id === id);
 const drag = async (a, b) => {
   if (touch) { await touchGestures(send, { id: 0 }).drag(a, b, { steps: 10 }); await sleep(400); return; }
@@ -134,7 +134,7 @@ async function phase(dev) {
   // loaded; written inside an open session it would bypass the session's carry of the other operations' paths, prepare-stage.js withCarry)
   await evalJs(`import('/apps/shaper/src/operations-store.js').then((o) => { const op = o.storeOps().find((x) => x.type === 'roughing'); o.setRefSupportEdits(op.geometry[0], { 'c:0,1': { size: 14 } }); })`);
   await openOpLive(t, roughId);
-  await clickEl('#prepare-panel .cut-tab[data-tab="geometry"]');
+  await clickEl('#prepare-panel .cut-tab[data-tab="supports"]');
   await clickEl('#prepare-panel .cut-row[data-row="supports"] .cut-preset[data-value="columns"]');
   await typeRow('supportSpacingX', '25'); await typeRow('supportSpacingY', '25'); await typeRow('columnDia', '6');
   const s0 = await supports();

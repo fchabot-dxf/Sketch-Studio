@@ -6,6 +6,7 @@
 //  5. an operation with a bowl bit: the record's copy (cornerRadius), the 3D item's shape, save / load, the export = the same end mill's export; a copy whose bit left My bits.
 import assert from 'node:assert/strict';
 import { open } from './helpers/node-app.js';
+import { elOf, menuRows } from './bit-menu-1148.js'; // TASK 1148
 import { worldToScreen } from '#ui/coords.js';
 import SettingsManager, { createSettingsManager } from '#core/settings-manager.js';
 import { parse as parseUnit } from '#core/units.js';
@@ -83,7 +84,7 @@ const IN = (t) => parseUnit(t, 'in');
   eq([suggestBitName({ type: 'endmill', unit: 'in', diameter: IN('1/4') }), suggestBitName({ type: 'ballnose', unit: 'mm', diameter: 3 }), suggestBitName({ type: 'vbit', unit: 'in', diameter: IN('1/4'), angle: 60 }),
     suggestBitName({ type: 'taperball', unit: 'mm', tipDiameter: 1, taperAngle: 3.5, shankDiameter: 6.35 })], ['1/4 in end mill', '3 mm ball nose', '1/4 in 60° V-bit', '1 mm 3.5° tapered ball nose'], 'the other types');
   eq(suggestBitName({ type: 'bowl', unit: 'mm', diameter: null }), '', 'no size yet: no suggestion');
-  eq(bitSummary(b), '1/4 in (6.35 mm), 1/16 in (1.587 mm) radius', 'listed with its radius (TASK 1112)');
+  eq([bitSummary(b), bitSummary(b, { other: true })], ['1/4 in · R 1/16 in', '1/4 in (6.35 mm) · R 1/16 in'], 'listed with its radius (TASK 1112; TASK 1148: the one short line, the other unit only on the wide rows)');
   ok(BIT_RECORD_FIELDS.includes('cornerRadius'), 'the record field');
   eq(recordFieldsOf(b), { bitId: 'w', bitName: 'Bowl', cutterShape: 'bowl', toolDia: IN('1/4'), tipWidth: undefined, cornerRadius: IN('1/16'), taperAngle: undefined, shankDia: undefined, cutLength: undefined }, 'the operation copy');
   eq(recordFieldsOf({ id: 'e', name: 'E', type: 'endmill', unit: 'mm', diameter: 6 }).cornerRadius, undefined, 'an end mill: no corner radius (the operation\'s own is removed)');
@@ -120,14 +121,14 @@ const IN = (t) => parseUnit(t, 'in');
 const BOWL = { id: 'bit-bowl', name: '1/8 bowl', type: 'bowl', unit: 'in', diameter: IN('1/8'), cornerRadius: IN('1/32') };
 const app = await open({ host: 'shaper' });
 try {
-  const st = app.state, doc = app.document, q = (s) => doc.querySelector(s);
+  const st = app.state, doc = app.document, q = (s) => doc.querySelector(s), qa = (s) => [...doc.querySelectorAll(s)];
   saveBits([...DEFAULT_BITS, BOWL]);
   [[0, 0], [40, 0], [40, 30], [0, 30]].forEach(([x, y], i) => st.joints.set(`Aj${i}`, { x, y, sketchId: 'sketch-1' }));
   for (let i = 0; i < 4; i++) st.shapes.push({ id: `As${i}`, type: 'line', joints: [`Aj${i}`, `Aj${(i + 1) % 4}`], sketchId: 'sketch-1' });
   app.modes.showMode('prepare');
   const pc = doc.getElementById('prepare-canvas');
   const p = worldToScreen(pc, { x: 0, y: 15 }); app.click(Math.round(p.x), Math.round(p.y), { target: pc });
-  const pressEl = (s) => { const e = q(s); assert.ok(e, s + ' not found'); app.press(e); };
+  const pressEl = (s) => { const e = elOf({ q, qa, press: app.press }, s); assert.ok(e, s + ' not found'); app.press(e); }; // TASK 1148: a bit's row: its type's tab first
   const typed = (cls, v) => { const i = q(cls); i.value = v; i.dispatchEvent(new app.window.Event('change')); };
   const exportOf = () => shaperSvgOf(st, planEntries());
   pressEl('#op-type-pocket');
@@ -137,7 +138,7 @@ try {
   const customEnd = exportOf(); // the 1/8 in end mill
   pressEl('.cut-bit-trigger');
   eq(q('.cut-bit-edit').textContent, 'Edit my bits…', 'the Bit menu says My bits');
-  eq([...doc.querySelectorAll('.cut-bit-opt .cut-opt-name')].map((o) => o.textContent), [...DEFAULT_BITS.map((b) => b.name), '1/8 bowl'], 'the Bit menu lists the table');
+  eq(menuRows({ qa, press: app.press }, (o) => o.querySelector('.cut-opt-name').textContent), [...DEFAULT_BITS.map((b) => b.name), '1/8 bowl'], 'the Bit menu lists the table (TASK 1148: tab by tab)');
   pressEl('.cut-bit-opt[data-bit="bit-bowl"]');
   eq([rec().bitName, rec().cutterShape, rec().toolDia, rec().cornerRadius], ['1/8 bowl', 'bowl', IN('1/8'), IN('1/32')], 'the operation holds the bowl bit\'s copy, corner radius included');
   const items = planReliefItems(st);

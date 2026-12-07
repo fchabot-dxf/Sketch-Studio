@@ -120,6 +120,7 @@ let afterOk = null;
     eq([card(app).x, card(app).pending], ['133', true], '3: 3 steps: 133 pending');
     cancelCard(app);
     eq([slices, st.history.length, levels() === lv3, card(app).x, card(app).pending, previewOf(app)], [n3, h3, true, '130', false, null], '3: Cancel: 0 slices, the card shows 130, the preview gone');
+    if (q(app, '#prepare-panel .stl-card').dataset.open === 'false') app.press(q(app, '#prepare-panel .stl-card .stl-head')); // (TASK 1153: the OK above folded the card: unfolded first)
     plusX(app);
     app.press(q(app, '#prepare-panel .stl-card .stl-head')); // the card closed by its head
     eq([slices, previewOf(app), app.stl.pending()], [n3, null, null], '3: closing the card = Cancel');

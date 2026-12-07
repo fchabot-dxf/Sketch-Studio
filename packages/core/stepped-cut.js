@@ -32,6 +32,8 @@ import { applyHoldPart } from './hold-part.js'; // TASK 742: tabs / onion skin o
 import { applyPocketClearing } from './pocket-clearing.js'; // TASK 745: a plain Pocket's programmed clearing (Spiral / Raster / Morphed spiral)
 import { smoothRegions, smoothRing, intersectSmoothed, unionSmoothed, ringPathD, smoothingOf, LEVEL_SMOOTH } from './level-smooth.js'; // TASK 809: Smoothing, a toolpath setting of Roughing / Contour
 import { cutterReach } from './cutter-profile.js'; // TASK 1082: the Contour places each bit by its own side profile
+import { reliefContour } from './relief-contour.js'; // TASK 1138: a relief Contour from its part's height map
+import { reliefRoughing, RELIEF_ROUGH } from './relief-rough.js'; // TASK 1143: a relief Roughing on its part's height grid (RELIEF_ROUGH: declared there, with the engine's numbers)
 import { supportsOf, supportAnchor, supportLayout, supportRegions, supportedLevels, layoutKey } from './supports.js'; // TASK 1122: a Roughing's supports (columns / ribs left standing)
 
 /** The step depth a stepped cut takes (base mm): `defaultMm` when a record has none yet. */
@@ -514,6 +516,7 @@ export function deriveCuts(target, rec, state, loops, loopPolys, ownedLoops) {
 //     its deepest level (at 1.5 the band only just holds the bit: the Origin could not move it, and the drawn footprint is empty).
 //     Not the Stock outline: an STL has none, and wood farther out than one bit from the part is not in the part's way. Contour at d = an Outside cut
 //     along each outer loop of that material and an Inside cut along each of its holes.
+//     TASK 1138: a Contour whose part carries its MESH (an STL / OBJ / 3MF relief) is cut from the part's height map instead (reliefContourCuts, #core/relief-contour.js).
 //     TASK 810 (owner turn 2656): that work area is the USER'S choice (ROUGH_BOUNDARY, roughingBoundary / roughingWorkGrow below): the BOUNDARY (the part's
 //     silhouette, its bounding box, the Stock outline, or a closed shape the user picked), the TOOL rule (the bit inside / centred on / outside the boundary) and
 //     an OFFSET; the defaults (Silhouette, Outside, the offset calculated: allowance + 3/4 bit) ARE the work area above, to the bit.
@@ -531,6 +534,43 @@ export function deriveCuts(target, rec, state, loops, loopPolys, ownedLoops) {
 // pocketKeepBackBits: the Origin's automatic pocket offset (a quarter of the bit: apps/shaper shaper.js CUT_TYPES pocket autoOffsetFraction, the same
 // number), which a terrace's spill must cross; sliverMm2: a terrace / path piece smaller than this is boolean noise (the 1e-3 mm grid), not a path.
 export const LEVELS = Object.freeze({ contourStepMm: 0.25, workMarginBits: 2, drawTolMm: 0.1, pocketKeepBackBits: 0.25, sliverMm2: 0.01 });
+
+// ── TASK 1124 (owner 2026-12-06: "I don't mind more loops, I want an exact model"; "It could be an adaptive height checkbox?"): a relief Contour's ADAPTIVE
+// HEIGHTS (record field `adaptiveHeights`: true = on; a new Contour starts on, apps/shaper cut-plan.js CONTOUR_DEFAULTS; a Contour saved before 1124 has none: off,
+// cut exactly as before at its Step depth) with its ACCURACY, the LEFTOVER (record field `leftover`, base mm) = the most wood a ridge between two passes may
+// leave. On, it drives the relief Contour (path 1) whole:
+//  * its LEVEL STEP = the leftover. Between two levels the ground is cut at the SHALLOWER level's depth (the deeper one would cut into it), so wherever it is
+//    flatter than the bit's own passes follow, one level step is what such a band can keep: whatever the bit, the level step IS the leftover;
+//  * its FILL STEPOVER (contourStepover) = twice the bit's radius at the leftover's height above its tip (#core/cutter-profile.js cutterReach radiusAt: two
+//    passes that far apart leave a ridge of exactly that height between them): a ball of radius R 2 sqrt(2 R h - h^2), a tapered ball its tip's while the
+//    leftover is within the tip, a flat end mill its full width (its floor is flat);
+//  * at every level the BAND it owns (the ground between its edge and the next deeper level's edge) gets FILL RINGS at its depth, one stepover apart
+//    (levelsContour, the header there).
+// With Adaptive heights on the Contour's Step depth is not read (the leftover is its step); off, or a drawn shape's or a sloped region's Contour (no levels: no
+// band): its Step depth, no fill. `levels` = the card's presets (Fine = the default); minMm = the finest Leftover offered
+// (TASK 1124 read it off the slicer's step, STL_SLICE.stepMm 0.05; task 1138: its own number, the slicer back at 0.25 mm: an STL part's Contour reads its height map).
+export const CONTOUR_LEFTOVER = Object.freeze({
+  levels: Object.freeze([Object.freeze({ id: 'fine', label: 'Fine', mm: 0.05 }), Object.freeze({ id: 'medium', label: 'Medium', mm: 0.1 }), Object.freeze({ id: 'coarse', label: 'Coarse', mm: 0.25 })]),
+  defaultMm: 0.05,
+  minMm: 0.05,
+});
+/** TASK 1124 (task 1123's finding: a Roughing that starts at its bit's diameter, 6.35 mm for a 1/4 in end mill, is deeper than a coin's whole 4.6 mm face: it
+ *  removes nothing from it and the Contour meets towers of the board up to 3.9 mm tall): the ROUGHING STEP a part with levels (a relief) STARTS with = the smaller
+ *  of its bit's own step (tool-table.js bitStepDepth) and stepMm, a depth every finishing bit takes in one pass (a ball nose from 1 mm across: its radius or more),
+ *  so the Contour never meets wood taller than that above a level. A starting value only: a step the user types wins, a stored step is kept. (TASK 1143: RELIEF_ROUGH is
+ *  declared in #core/relief-rough.js beside the relief Roughing engine's own numbers.) */
+export { RELIEF_ROUGH };
+export const reliefRoughStep = (bitStep) => Math.min(Number(bitStep) > 0 ? Number(bitStep) : RELIEF_ROUGH.stepMm, RELIEF_ROUGH.stepMm);
+/** TASK 1124: a Contour record's leftover (base mm): its own when set, else CONTOUR_LEFTOVER.defaultMm. */
+export const contourLeftover = (rec) => (rec && Number(rec.leftover) > 0 ? Number(rec.leftover) : CONTOUR_LEFTOVER.defaultMm);
+/** TASK 1124: are a Contour record's heights adaptive (its Leftover sets its levels and fill)? Only when it says so (a record without the field: off). */
+export const adaptiveHeights = (rec) => Boolean(rec && rec.adaptiveHeights === true);
+/** TASK 1124: the FILL STEPOVER (base mm) of a bit (cutterReach's `reach`, or the cutter fields { toolDia, shape, angle, extra }) for a leftover `h`: twice its
+ *  radius `h` above its tip (the ridge two passes that far apart leave is `h` high). */
+export function contourStepover(cutter, h) {
+  const reach = cutter && typeof cutter.radiusAt === 'function' ? cutter : cutterReach(cutter && cutter.shape, cutter && cutter.toolDia, cutter && cutter.angle, (cutter && cutter.extra) || null);
+  return Number(h) > 0 ? 2 * reach.radiusAt(Number(h)) : 0;
+}
 
 const r6 = (v) => Math.round(v * 1e6) / 1e6;
 // one loop of the payload (its segments, in the payload frame) -> its polygon as a flat [x0, y0, x1, y1, ...] in WORLD mm (the same transform as
@@ -692,7 +732,10 @@ function depthFirstPerArea(items, areaBoxes, { deepestFirst = false } = {}) {
     return seq;
   };
   for (const area of nearestFirst(byArea.map((list, i) => ({ box: boxes[i], list })).filter((a) => a.list.length))) {
-    for (const lv of [...new Set(area.list.map((x) => x.level))].sort((p, q) => (deepestFirst ? q - p : p - q))) out.push(...nearestFirst(area.list.filter((x) => x.level === lv)));
+    for (const lv of [...new Set(area.list.map((x) => x.level))].sort((p, q) => (deepestFirst ? q - p : p - q))) {
+      const at = area.list.filter((x) => x.level === lv); // TASK 1124: a Contour level's edge loops, then its fill rings ring by ring (`fill`: 1 the first out)
+      for (const f of [...new Set(at.map((x) => x.fill || 0))].sort((p, q) => p - q)) out.push(...nearestFirst(at.filter((x) => (x.fill || 0) === f)));
+    }
   }
   return out;
 }
@@ -747,6 +790,7 @@ export function roughingBoundary(rec, partOuter, state, loops, loopPolys) {
 /** The Roughing of a record with levels (levelsRoughing on its boundary, work area growth, step, depth, bit, allowance, layout, min width, order), or the boundary's error.
  *  TASK 1122: on its levels with its SUPPORTS (supportedLevelsFor: the hand-cut ones joined to the material, the Shaper-cut ones kept by its passes and cut in its last ones). */
 export function levelsRoughingFor(rec, partOuter, state, loops, loopPolys) {
+  if (rec.reliefMesh) return reliefRoughingFor(rec, partOuter, state, loops, loopPolys); // TASK 1143: a part WITH its mesh (below)
   const b = roughingBoundary(rec, partOuter, state, loops, loopPolys);
   if (b.error) return { steps: [], paths: [], layout: roughLayout(rec), zMax: null, error: b.error };
   const S = supportedLevelsFor(rec, partOuter, state, loops, loopPolys);
@@ -763,6 +807,32 @@ export function levelsRoughingFor(rec, partOuter, state, loops, loopPolys) {
 // IS material, and each operation already keeps its bit off material (the Roughing's pocket by the bit radius + the Origin's offset, the Contour by its bit's profile,
 // cutterReach). A support narrower than the bit is left standing all the same (an island the pocket goes round; the card's note counts it among the islands narrower
 // than the bit). The work area the grid covers = the Roughing's (roughingWorkArea). ──
+// ── TASK 1143: THE RELIEF ROUGHING ON THE HEIGHT GRID (#core/relief-rough.js: the engine, its header). ONE declared decision, in levelsRoughingFor: a Roughing record whose
+// part carries its MESH (`reliefMesh`, as a relief Contour's: apps/shaper cut-plan.js placedRec hands it, with `reliefPlace`, to a Roughing of an STL / OBJ / 3MF part) is
+// roughed on the part's height grid; every other Roughing (a Fusion part's levels payload, a sloped region, a drawn shape) keeps the polygon engine above, byte for byte.
+// Its settings mean what they meant: the boundary and its rule (the work area, roughingWorkArea; a work area the bit's centre has no room in: 'no-room'), the step and
+// the depth (depthList with its facing level at the part's top), the bit, its Offset (the Origin's keep-back: the bit radius + the Offset + its automatic quarter bit),
+// the wall allowance (one radius), the supports (the hand-cut ones stand, the Shaper-cut ones cut by its last passes), Order (Shallow / Deepest first: the same areas,
+// depthFirstPerArea). NOT read (the owner is removing them, 2026-12-06): Layout Nested (a relief is roughed in terraces) and Min terrace width (no spot is ever left
+// uncut: the post of task 1145). Its paths: pockets ({ regions: [one region] }) and LOOPS ({ line: { polygon, closed }, regions: [] }: an On line pass along a thin
+// terrace's centreline), the support passes last; `left` = what no level reaches (the card note). The levels' facts the note read (islands, small) are not made: null.
+function reliefRoughingFor(rec, partOuter, state, loops, loopPolys) {
+  const W = roughingWorkArea(rec, partOuter, state, loops, loopPolys);
+  if (W.error) return { steps: [], paths: [], layout: 'terraces', zMax: null, error: W.error };
+  const zMax = rec.levels[rec.levels.length - 1].z, D = Number(rec.cutDepth) > 0 && rec.cutDepth !== true ? Number(rec.cutDepth) : zMax;
+  const dia = Math.max(0, Number(rec.toolDia) || 0), m = LEVELS.pocketKeepBackBits * dia;
+  if (!W.regions.length || (dia > 0 && !offsetRegions(W.regions, -(dia / 2 + m), LEVELS.drawTolMm).length)) return { steps: [], paths: [], layout: 'terraces', zMax, error: 'no-room' }; // levelsRoughing's rule
+  const L = supportLayoutFor(rec, partOuter, state, loops, loopPolys);
+  const S = L && L.layout.items.length ? { ...supportRegions(L.layout), key: layoutKey(L.layout) } : null;
+  const G = reliefRoughing(rec.reliefMesh, rec.reliefPlace || {}, { depths: depthList(rec.stepDepth, D, rec.partTop, true), r: dia / 2, keepBack: m + (Number(rec.cutOffset) || 0),
+    allowance: roughingAllowance(rec), smoothing: smoothingOf('roughing', rec.smoothing), workArea: W.regions, hand: S && S.hand.length ? S.hand : null, keep: S && S.shaper.length ? S.shaper : null, supportKey: S ? S.key : '' });
+  // a pocket's path: its rings' curves where Smoothing fitted them (the engine's: one-sided, as the relief Contour's lines), else its polygon
+  const dOf = (it) => [it.region.outer, ...it.region.holes].map((ring, q) => (it.rings[q] ? ringPathD(it.rings[q].segs) : polyToPathD(ptsOf(ring)))).join(' ');
+  const pathOf = (it) => ({ depth: it.depth, level: it.level, regions: it.kind === 'pocket' ? [it.region] : [], ...(it.kind === 'pocket' && it.rings.some(Boolean) ? { d: dOf(it) } : {}), ...(it.kind === 'line' ? { line: it.line } : {}), box: it.box, ...(it.support ? { support: true } : {}) });
+  const main = G.items.filter((it) => !it.support).map(pathOf), sup = G.items.filter((it) => it.support).map(pathOf);
+  const paths = [...depthFirstPerArea(main, G.areas, { deepestFirst: roughOrder(rec) === 'deepest' }), ...depthFirstPerArea(sup, G.supportAreas)];
+  return { steps: G.steps.map((st) => ({ depth: st.depth, pieces: st.pockets + st.loops, pockets: st.pockets, loops: st.loops, thin: 0, islands: null, small: null })), paths, layout: 'terraces', zMax, error: null, left: G.left, grid: G.counts, ms: G.ms };
+}
 /** TASK 1122: a Roughing record's WORK AREA (levelsRoughing's W: its boundary grown by roughingWorkGrow): { regions, error }. */
 export function roughingWorkArea(rec, partOuter, state, loops, loopPolys) {
   const b = roughingBoundary(rec, partOuter, state, loops, loopPolys);
@@ -791,8 +861,8 @@ export function supportedLevelsFor(rec, partOuter, state, loops, loopPolys) {
       if (R.hand.length) { hand.push(R.hand); keys.push(layoutKey({ items: L.layout.items.filter((s) => s.by === 'hand') })); }
     }
     if (!hand.length) return none;
-    const key = 'C' + keys.join('+');
-    return { levels: supportedLevels(rec.levels, hand.length > 1 ? unionRegions(...hand) : hand[0], key), keep: [], key };
+    const key = 'C' + keys.join('+'), regions = hand.length > 1 ? unionRegions(...hand) : hand[0];
+    return { levels: supportedLevels(rec.levels, regions, key), keep: [], key, hand: regions }; // TASK 1138: + the regions (the height-map Contour raises its map in them)
   }
   const L = supportLayoutFor(rec, partOuter, state, loops, loopPolys);
   if (!L || !L.layout.items.length) return none;
@@ -966,21 +1036,28 @@ export function levelsRoughing(levels, { outer, grow, step, depth, toolDia, allo
  * `cutter` = { toolDia, shape, angle, extra (the record: taperAngle, shankDia, cornerRadius), offset (the Contour's Offset, base mm) }.
  * TASK 809: `smoothing` (base mm, 0 = off) = the Contour's Smoothing: each level's region is then SMOOTHED (smoothedLevels: one-sided, TASK 1082), its loops
  * the smoothed rings (`ring`: #core/level-smooth.js, `polygon` its sampled curve); the same rule of the same outline (on the smoothed loops) and order.
+ * TASK 1124: `leftover` (base mm, CONTOUR_LEFTOVER; none / 0 = as before: `step`, no fill) = the relief Contour's accuracy: the level step IS the leftover
+ * (`step` is not read) and every level but the deepest gets the FILL RINGS of the band it owns (fillRings: at its depth, one contourStepover apart). A level's
+ * fill rings come right after its edge loops, ring by ring AWAY from the material (inside out: every ring after the edge loop cuts a stepover-wide strip beside
+ * the groove just cut, never a full-width slot, and the next ring to follow is the groove's own shape one stepover out). A ring's path carries `fill` (its
+ * number, 1 = the first ring out); a step's loops hold its rings too.
  */
-export function levelsContour(levels, { step, depth, smoothing = 0, cutter = null, top = 0 } = {}) {
+export function levelsContour(levels, { step, depth, smoothing = 0, cutter = null, top = 0, leftover = 0 } = {}) {
   if (!Array.isArray(levels) || !levels.length) return { steps: [], paths: [], zMax: null, error: 'no levels' };
   const st = levelStack(levels), zMax = st.zs[st.zs.length - 1];
   const D = Number(depth) > 0 && depth !== true ? Number(depth) : zMax;
-  const s = Number(step) > 0 ? Number(step) : LEVELS.contourStepMm;
+  const h = Number(leftover) > 0 ? Number(leftover) : 0; // TASK 1124
+  const s = h > 0 ? h : Number(step) > 0 ? Number(step) : LEVELS.contourStepMm;
   const tol = Number(smoothing) > 0 ? Number(smoothing) : 0;
   const c = cutter || {}, x = c.extra || {};
   const reach = cutterReach(c.shape, c.toolDia, c.angle, c.extra || null);
   const rho = reach.r + (Number(c.offset) || 0); // how far the Origin puts the bit's centre off a written line
+  const over = h > 0 ? contourStepover(reach, h) : 0; // TASK 1124: the fill stepover
   const t = Number(top) > 0 ? Number(top) : 0; // TASK 1089: the level grid's origin (depthList; no facing: a Contour has no pass above the part's top)
-  const key = ['C', s, D, tol, reach.r, c.shape, c.angle, x.taperAngle, x.shankDia, x.cornerRadius, rho, ...(t ? ['top', t] : [])].join('|');
+  const key = ['C', s, D, tol, reach.r, c.shape, c.angle, x.taperAngle, x.shankDia, x.cornerRadius, rho, ...(t ? ['top', t] : []), ...(over ? ['fill', over] : [])].join('|');
   if (st.memo.has(key)) return st.memo.get(key);
   const depths = depthList(s, D, t);
-  const seeds = contourSeeds(st, depths, reach); // per level (shallow to deep) the region Y whose lines are written
+  const seeds = contourSeeds(st, depths, reach, h > 0 ? CONTOUR_PLACE.termShare * h : 0); // per level (shallow to deep) the region Y whose lines are written
   const loopsAt = tol > 0 ? smoothedLevels(seeds, tol, rho) : seeds.map((Y) => plainPasses(Y, rho));
   // TASK 1082: a pass whose bit is narrower near its tip (a ball, a V ...) is placed differently at each level of a VERTICAL wall (a level within the cutter's
   // height below the wall's top sees the wall shorter): such a pass is still the wall's, cut once at the deepest level: a loop whose material (every loop
@@ -1009,9 +1086,10 @@ export function levelsContour(levels, { step, depth, smoothing = 0, cutter = nul
   const steps = [], items = [];
   depths.forEach((d, k) => {
     const next = k + 1 < depths.length ? loopsAt[k + 1] : null;
-    const loops = !next ? loopsAt[k] : next === loopsAt[k] ? [] : loopsAt[k].filter((l) => !next.some((q) => q.outer === l.outer && sameOutline(l.polygon, q.polygon)) && !wallOnly(l, k));
+    const edge = !next ? loopsAt[k] : next === loopsAt[k] ? [] : loopsAt[k].filter((l) => !next.some((q) => q.outer === l.outer && sameOutline(l.polygon, q.polygon)) && !wallOnly(l, k));
+    const loops = next && over > 0 ? [...edge, ...fillRings(loopsAt[k], next, over, rho)] : edge; // TASK 1124: + the band's fill rings
     if (!loops.length) return;
-    for (const l of loops) items.push({ depth: d, level: steps.length, polygon: l.polygon, outer: l.outer, box: boxOf(l.polygon), ring: l.ring || null });
+    for (const l of loops) items.push({ depth: d, level: steps.length, polygon: l.polygon, outer: l.outer, box: boxOf(l.polygon), ring: l.ring || null, ...(l.fill ? { fill: l.fill } : {}) });
     steps.push({ depth: d, loops, outline: loopsAt[k] }); // TASK 809: outline = every loop of the level (those cut deeper too: the material it nests in)
   });
   const deepest = loopsAt.length ? loopsAt[loopsAt.length - 1].filter((l) => l.outer) : [];
@@ -1043,7 +1121,11 @@ export function levelsContour(levels, { step, depth, smoothing = 0, cutter = nul
 // wallTolMm: an outline this near the next deeper section's is a wall; arcTolMm: the placement's offsets' round joins within this of the true arc (a grown
 // region is short of it by at most this); residueMm: a part of a term's material thinner than this (the drawing tolerance: the slicer's stair-step, a
 // polygon's chord) is noise, not a feature the bit must keep off; bridgeMm: a bridge's width; bandShare: the share of a section's band its line is read higher.
-export const CONTOUR_PLACE = Object.freeze({ wallTolMm: LEVELS.drawTolMm, arcTolMm: 0.01, residueMm: LEVELS.drawTolMm, bridgeMm: 0.01, bandShare: 0.25 });
+// TASK 1124: termShare: with a Leftover (a relief's fine levels: a tall bit reads dozens of sections above each level), the terms whose radii lie within this share
+// of the leftover of the radius their run starts at are read as ONE (contourSeeds): the run's deepest material at the run's largest radius. It holds every term
+// of the run (the bit kept off by at most that share of the leftover more, where those terms are the ones the bit touches: a steep wall), and the unions of
+// dozens of nearly coincident outlines (most of the time a fine Contour took) are gone. Without a Leftover: every term, as before.
+export const CONTOUR_PLACE = Object.freeze({ wallTolMm: LEVELS.drawTolMm, arcTolMm: 0.01, residueMm: LEVELS.drawTolMm, bridgeMm: 0.01, bandShare: 0.25, termShare: 0.5 });
 
 // the material that may stand at z_j or shallower (the header): C_j + the pieces of the band below it (C_j+1 minus C_j) that touch a WALL of section j+1
 // (where it is within wallTolMm of section j+2's outline; the deepest band: every piece, nothing below it is known). Memoised per stack; TASK 1103: made once per
@@ -1086,7 +1168,7 @@ function shrinkSafe(X, a) {
 // (a flat end mill) is that material ITSELF (the same object: its loops are found once, and two levels of one section are one). TASK 1103: a term's region
 // (its material grown / shrunk) and a level's union of terms are made once per CONTENT in this call (`made`: keyed by the sections' content ids, contentIds,
 // and the radius): the levels of a vertical wall read the same sections at the same heights; a union made before is taken as a copy (each level's own object)
-function contourSeeds(st, depths, reach) {
+function contourSeeds(st, depths, reach, merge = 0) { // TASK 1124: merge = the radius span of a run of terms read as one (CONTOUR_PLACE.termShare)
   const zs = st.zs, C = st.cumulative, r = reach.r, cid = st.cid;
   const isMaterial = (Y) => C.includes(Y);
   const made = new Map(), once = (key, make) => { if (!made.has(key)) made.set(key, make()); return made.get(key); };
@@ -1099,11 +1181,16 @@ function contourSeeds(st, depths, reach) {
     let j = i - 1;
     for (; j >= 0 && !(terms[terms.length - 1].h >= reach.height); j--) { const k = j; terms.push({ X: () => standingAt(st, k), id: standingKey(st, k), h: d - zs[k] + lift(k) }); }
     if (j < 0 && !(terms[terms.length - 1].h >= reach.height)) terms.push({ X: () => C[0], id: 'C' + cid[0], h: d }); // the top: the first section's material may stand at the surface
-    const kept = [];
+    let kept = [];
     let most = -Infinity;
     for (const t of terms) { // a radius within half the noise of the bit's (residueMm / 2) is read as the bit's: its material itself, not shrunk (a term less)
       const at = reach.radiusAt(t.h), rho = at < r && at >= r - CONTOUR_PLACE.residueMm / 2 ? r : at;
       if (rho > most + 1e-9) { kept.push({ X: t.X, id: t.id, rho }); most = rho; }
+    }
+    if (merge > 0) { // TASK 1124: a run of terms whose radii lie within `merge` of its first's = its first (deepest) material at its last (largest) radius
+      const runs = [];
+      for (const t of kept) { const run = runs[runs.length - 1]; if (run && t.rho - run.from <= merge) run.rho = t.rho; else runs.push({ X: t.X, id: t.id, rho: t.rho, from: t.rho }); }
+      kept = runs;
     }
     const region = ({ X, id, rho }) => (rho > r + 1e-9 ? once(`G${id}|${rho - r}`, () => offsetRegions(X(), rho - r, CONTOUR_PLACE.arcTolMm)) : rho < r - 1e-9 ? once(`S${id}|${r - rho}`, () => shrinkSafe(X(), r - rho)) : X());
     let Y = kept.length === 1 && Math.abs(kept[0].rho - r) <= 1e-9 ? kept[0].X() // the material itself (a flat end mill)
@@ -1124,14 +1211,17 @@ function bridgesOf(rings, rho) {
   const W = 2 * rho, n = rings.length;
   const box = rings.map((l) => boxOf(l.polygon));
   const area = rings.map((l) => Math.abs(signedArea(l.polygon)));
-  // the free space each ring borders: a hole's own (its index), an outer's = the smallest hole of another region it lies in (else -1: the outside)
+  // the free space each ring borders: a hole's own (its index), an outer's = the smallest hole of another region it lies in (else -1: the outside). TASK 1124: an island
+  // lies in a hole when ANY of its points does (its box meeting the hole's): two Smoothing curves may cross where an island touches its hole's wall (0.05 mm levels: a
+  // smoothed island 0.36 mm across met the wall of the trough it stands in, its first point just outside it), and read as outside, the two were never joined: the
+  // island's pass, cut alone, swung its bit into the wood round the trough (0.28 mm into the wave part, task 1124's 1076 hunt)
   const space = rings.map((l, a) => {
     if (!l.outer) return a;
     let best = -1;
     for (let b = 0; b < n; b++) {
       if (rings[b].outer || rings[b].region === l.region) continue;
       const B = box[b], A = box[a];
-      if (A[0] < B[0] || A[1] < B[1] || A[2] > B[2] || A[3] > B[3] || !inPoly(l.polygon[0], rings[b].polygon)) continue;
+      if (A[0] > B[2] || B[0] > A[2] || A[1] > B[3] || B[1] > A[3] || !l.polygon.some((q) => inPoly(q, rings[b].polygon))) continue;
       if (best < 0 || area[b] < area[best]) best = b;
     }
     return best;
@@ -1213,9 +1303,10 @@ function strip(p, q, w) {
 }
 // the loops of a plain level's region (Smoothing off): bridged (bridgesOf, until none is left), the roomless holes dropped; a region that needs neither keeps
 // its own loops (regionLoops)
-const PASSES = new WeakMap(); // region list -> Map(rho -> loops)
+const PASSES = new WeakMap(); // region list -> Map(rho -> { loops, roomless })
 const BRIDGE_ROUNDS = 8;      // bridging joins loops; a join that makes another pair of loops bridgeable is found in the next round
-function plainPasses(Y, rho) {
+// TASK 1124: + the roomless holes themselves (`roomless`: their polygons), which a closing fill ring's last loop is made from (fillRings)
+function bridgedPasses(Y, rho) {
   let byRho = PASSES.get(Y);
   if (!byRho) { byRho = new Map(); PASSES.set(Y, byRho); }
   if (byRho.has(rho)) return byRho.get(rho);
@@ -1226,8 +1317,63 @@ function plainPasses(Y, rho) {
     R = unionRegions(R, b); loops = regionLoops(R);
   }
   const roomless = roomlessOf(loops, rho);
-  const out = roomless.size ? loops.filter((l, k) => !roomless.has(k)) : loops;
+  const out = { loops: roomless.size ? loops.filter((l, k) => !roomless.has(k)) : loops, roomless: loops.filter((l, k) => roomless.has(k)).map((l) => l.polygon) };
   byRho.set(rho, out);
+  return out;
+}
+const plainPasses = (Y, rho) => bridgedPasses(Y, rho).loops;
+
+// ── TASK 1124: the FILL RINGS of a level (CONTOUR_LEFTOVER, the header there; levelsContour) ──
+// THE BAND a level k owns = the ground between its lines and the next deeper level's: B (the region the next level's lines bound) minus A (this level's).
+// Its surface stands between the two levels' depths: it is cut at THIS level's depth (no deeper: the ground there may stand up to it). Outside B nothing stands
+// above the next level's depth, so a pass at this level's depth may cross B's edge freely; inside A it may not (A's lines are the placement's: the bit
+// touches the design there without entering it).
+// THE RINGS: ring i (i = 1, 2, ...) = the loops of A grown by i x the stepover (A's own lines are ring 0: the level's edge loops), so ring i's centre path is i
+// stepovers off the edge loop's, and a point of the band within half a stepover of a centre path keeps at most the leftover under the bit there (contourStepover).
+// Ring i is made only while some of the band lies beyond ring i - 1's reach (NEED_i = B minus A grown by i s + r - s / 2: r the bit's offset from a line), and
+// of its loops only those with some of NEED_i within their reach (an outer loop: NEED_i within r + s / 2 outside it; a hole: NEED_i inside it): a ring never
+// goes on round an island whose own band is filled. A ring's loops are the bridged passes of its region (bridgedPasses: two loops nearer than 2 r joined, as a
+// level's own: the Origin offsets each line alone). A hole of a ring the bit has no room in (narrower than the bit) still holding some of NEED_i gets ONE
+// CLOSING loop instead: that hole grown by the least amount (to 0.01 mm, at most one stepover) that gives the bit room, so the band's last strip in a narrow
+// hole is reached too.
+// A ring never comes nearer the material than the edge loop: its region holds A (every ring's lines are on the wood-free side of A's), the same placement.
+const AREA = new WeakMap(); // a level's loops (never mutated) -> the region they bound
+const loopsArea = (loops) => { let a = AREA.get(loops); if (!a) { a = loops.length ? regionsFromRings(loops.map((l) => ringOf(l.polygon)), 'evenodd') : []; AREA.set(loops, a); } return a; };
+const FILL_CLOSE_UM = 10; // the closing loop's growth is found to 0.01 mm (bisection in 10 micron steps)
+function fillRings(Aloops, Bloops, over, rho) {
+  const out = [];
+  if (!(over > 0) || !Aloops.length || Aloops === Bloops) return out;
+  const A = loopsArea(Aloops), B = loopsArea(Bloops), tol = CONTOUR_PLACE.arcTolMm, half = over / 2;
+  let closed = []; // the holes a closing loop was made for: no later ring's (they only shrink there)
+  let G = A; // ring i's region: A grown by i stepovers, each from the last (a grown region is smooth: growing it again is quick; the round joins short of the
+  // true arc by at most arcTolMm each time keep a ring nearer the last, never nearer A)
+  for (let i = 1; ; i++) {
+    G = offsetRegions(G, over, tol);
+    let need = diffRegions(B, offsetRegions(G, rho - half, tol));
+    if (closed.length && need.length) need = diffRegions(need, closed);
+    need = need.length ? offsetRegions(need, -CONTOUR_PLACE.residueMm / 2, tol).filter((g) => regionsArea([g]) > LEVELS.sliverMm2) : need; // what is thinner than the residue is noise
+    if (!need.length) break;
+    const needBoxes = need.map((g) => boxOfRing(g.outer)), needPolys = need.map((g) => ptsOf(g.outer));
+    const { loops, roomless } = bridgedPasses(G, rho);
+    const near = (l) => {
+      const b = boxOf(l.polygon), w = l.outer ? rho + half : 0;
+      return needBoxes.some((n, k) => (l.outer
+        ? n[0] <= b[2] + w && b[0] <= n[2] + w && n[1] <= b[3] + w && b[1] <= n[3] + w && (inPoly(needPolys[k][0], l.polygon) === false) && (nearestPoints(needPolys[k], l.polygon, w, true) || inPoly(l.polygon[0], needPolys[k]))
+        : boxIn([n[0], n[1], n[2], n[3]], b) && inPoly(needPolys[k][0], l.polygon)));
+    };
+    for (const l of loops) if (near(l)) out.push({ polygon: l.polygon, outer: l.outer, ring: null, fill: i });
+    for (const H of roomless) { // a hole the bit has no room in: its closing loop, when some of NEED_i lies inside it
+      const h = { polygon: H, outer: false };
+      if (!near(h)) continue;
+      const grown = (um) => { const g = offsetPolygonRound(H.map((p) => [p.x, p.y]), um / 1000, tol); return g.length === 1 ? ptsOf(g[0]) : null; };
+      const roomy = (poly) => poly && contourCentres(poly, -rho).length > 0;
+      let lo = 0, hi = Math.ceil(over * 1000 / FILL_CLOSE_UM) * FILL_CLOSE_UM; // the hole grown by hi microns (one stepover, rounded up) had room: ring i - 1's
+      closed = unionRegions(closed, regionOf(H));
+      if (!roomy(grown(hi))) continue;
+      while (hi - lo > FILL_CLOSE_UM) { const mid = Math.round((lo + hi) / 2 / FILL_CLOSE_UM) * FILL_CLOSE_UM; if (mid <= lo || mid >= hi) break; if (roomy(grown(mid))) hi = mid; else lo = mid; }
+      out.push({ polygon: grown(hi), outer: false, ring: null, fill: i });
+    }
+  }
   return out;
 }
 // the index of the region loop k of regionLoops(Y) belongs to
@@ -1330,18 +1476,63 @@ function reduceRing(ring, tol) {
 // a contour loop's CENTRE path: its polygon offset by `keep` (signed: the bit radius + the Offset, + outside, - inside) at the drawing tolerance, each ring reduced
 // (reduceRing); made once per polygon and keep (centresOnce: TASK 1083 the cut's centres and bit room, TASK 1103 the placement's roomless holes read the same one)
 const contourCentres = (polygon, keep) => centresOnce(polygon, keep, () => offsetPolygonRound(polygon.map((p) => [p.x, p.y]), keep, LEVELS.drawTolMm).map((ring) => reduceRing(ring, LEVELS.drawTolMm)));
+// TASK 1124 (task 1123 E: hairline overcuts in the 3D Review at steep walls, never in the file): the DRAWN centre path of a contour (its `centers`: Prepare, the 3D Review)
+// is ONE-SIDED: the offset pushed off the material by what its round joins (arcTolMm, short of the arc) and its reduction (half the drawing tolerance) may take back,
+// so it stays between `keep` and keep + arcTolMm + 2 DRAWN_REDUCE_MM = 0.11 mm (never nearer the material than the Origin's own path: the Review shows at most that
+// much more wood there, never a cut the file does not make). The bit room rule keeps reading contourCentres (what the export writes is unchanged).
+// The line is first CLEANED (Clipper's CleanPolygon, as cleanPts below: a vertex within Clipper's grid of the line through its neighbours goes): Clipper's offset of a
+// concave vertex that lies in line with its neighbours keeps a NEEDLE back to the vertex itself (the drawn centre path then dips a whole bit radius into the material:
+// the 3D Review carved a needle-thin cut the file never makes; 0.05 mm levels have many such vertices). The written line is unchanged.
+const DRAWN_REDUCE_MM = LEVELS.drawTolMm / 2, DRAWN_SLACK_MM = CONTOUR_PLACE.arcTolMm + DRAWN_REDUCE_MM; // (reduced within 0.02 mm instead: the coin's Review took 6.1 s to build, 2.9 s so)
+const cleanLine = (polygon) => ClipperLib.Clipper.CleanPolygon(polygon.map((p) => ({ X: Math.round(p.x * CLIP_SCALE), Y: Math.round(p.y * CLIP_SCALE) }))).map((v) => [v.X / CLIP_SCALE, v.Y / CLIP_SCALE]);
+const drawnCentres = (polygon, keep) => centresOnce(polygon, `drawn${keep}`, () => offsetPolygonRound(cleanLine(polygon), keep + Math.sign(keep) * DRAWN_SLACK_MM, CONTOUR_PLACE.arcTolMm).map((ring) => reduceRing(ring, DRAWN_REDUCE_MM)));
 function levelContourCut(polygon, outer, rec, terrace, ring = null) { // TASK 809: ring = the smoothed ring (its cubics are the path), polygon its sampled curve
   const cutType = outer ? 'exterior' : 'interior', side = outer ? 1 : -1;
   const r = (Number(rec.toolDia) || 0) / 2, off = Number(rec.cutOffset) || 0;
   const cut = { kind: 'loop', polygon, cutType, offsetSide: side, isHole: !outer, isCompound: false, rec: { ...rec, cutType, cutDepth: terrace.depth },
     geom: { tag: 'path', a: `d="${ring && ring.segs ? ringPathD(ring.segs) : polyToPathD(polygon)}"` }, terrace };
   const memo = new Map();
-  lazy(cut, 'centers', () => (r > 0 ? contourCentres(polygon, side * (r + off)).map((ring) => ({ points: ptsOf(ring), closed: true })) : [])); // TASK 1083: made once (centresOnce)
-  lazy(cut, 'room', () => !(r > 0) || cut.centers.length > 0); // TASK 1083 (bitHasRoom): the Origin's room = its centre path (an Outside / Inside cut has no automatic offset)
+  lazy(cut, 'centers', () => (r > 0 ? drawnCentres(polygon, side * (r + off)).map((ring) => ({ points: ptsOf(ring), closed: true })) : [])); // TASK 1083: made once (centresOnce); TASK 1124: one-sided (drawnCentres)
+  lazy(cut, 'room', () => !(r > 0) || contourCentres(polygon, side * (r + off)).length > 0); // TASK 1083 (bitHasRoom): the Origin's room = its centre path (an Outside / Inside cut has no automatic offset)
   cut.sweep = (w) => { // the band the bit sweeps along its centre path (hold-part sweeper's rule, at the drawing tolerance)
     if (!memo.has(w)) memo.set(w, w > 0 ? sweepPaths(cut.centers.map((c) => ({ points: c.points.map((p) => [p.x, p.y]), closed: true })), w, LEVELS.drawTolMm).flatMap((g) => [g.outer, ...g.holes]).map(ptsOf) : []);
     return memo.get(w);
   };
+  return cut;
+}
+
+// ── TASK 1138: THE RELIEF CONTOUR FROM THE HEIGHT MAP (#core/relief-contour.js: the engine, its header). ONE declared decision, the path a Contour record takes in
+// deriveLevelsCutsTo: a record whose part has levels (path 1) AND carries its part's MESH (`reliefMesh`: the app hands it for a part whose STL / OBJ / 3MF source is
+// known, apps/shaper cut-plan.js reliefOf, with `reliefPlace` { at, drop } and `depthStepMm`, the file's depth step) is cut from the height map; every other Contour (a
+// relief without its mesh: a Fusion part's `levels` payload; a sloped region's rings; a drawn shape) keeps its polygon path, byte for byte. The settings mean what
+// they meant (TASK 1124): its levels every Leftover (Adaptive heights on, with the fill) or every Step depth (off, no fill) from the part's top down to its depth;
+// its Smoothing; its Offset (more or less wood left). Each line is the BIT CENTRE's: written as an ON LINE cut at offset 0 (levelCentreCut), the order depth-first
+// per area (the areas: the deepest level's outer loops).
+function reliefContourCuts(rec, work, depth, tol, S, label) {
+  const h = adaptiveHeights(rec) ? contourLeftover(rec) : 0;
+  const s = h > 0 ? h : Number(rec.stepDepth) > 0 ? Number(rec.stepDepth) : LEVELS.contourStepMm;
+  const t = Number(rec.partTop) > 0 ? Number(rec.partTop) : 0;
+  const D = Number(depth) > 0 && depth !== true ? Number(depth) : rec.levels[rec.levels.length - 1].z;
+  const reach = cutterReach(work.cutterShape, work.toolDia, work.cutterAngle, work);
+  const R = reliefContour(rec.reliefMesh, rec.reliefPlace || {}, { depths: depthList(s, D, t), leftover: h, stepover: h > 0 ? contourStepover(reach, h) : 0, resolution: rec.depthStepMm,
+    smoothing: tol, cutter: { toolDia: work.toolDia, shape: work.cutterShape, angle: work.cutterAngle, extra: work }, offset: Number(work.cutOffset) || 0, supports: S.hand ? { regions: S.hand, key: S.key } : null, top: t });
+  const items = R.steps.flatMap((st, k) => st.loops.map((l) => ({ depth: st.depth, level: k, polygon: l.polygon, outer: l.outer, box: boxOf(l.polygon), ring: l.ring, ...(l.fill ? { fill: l.fill } : {}) })));
+  const last = R.steps.length ? R.steps[R.steps.length - 1].loops.filter((l) => l.outer && !l.fill) : [];
+  return depthFirstPerArea(items, last.map((l) => boxOf(l.polygon))).map((p) => levelCentreCut(p.polygon, work, { index: p.level, count: R.steps.length, depth: p.depth, undercutBelow: null, label, ...(p.fill ? { fill: p.fill } : {}) }, p.ring));
+}
+// TASK 1138: a relief Contour's line, the BIT CENTRE's path: an On line cut (offset 0: the Origin centres the bit on it, its bit-diameter setting moves nothing; the file
+// still names the bit). Its centre path is the line itself (Prepare, the 3D Review, the Paths view), the band its bit sweeps along it; the bit has room by construction.
+const LINE_GEOM = new WeakMap(); // a line's polygon (the engine's result: memoised, never mutated) -> its written element { tag, a } (made once, never mutated: every
+// derivation and every export read the same object, so the exporter boxes it once: #core/shaper-export.js elementBox)
+// TASK 1143: `closed` false = an OPEN line (a relief Roughing's loop along a piece of a thin terrace): its path ends where it ends (no closing Z), its centre path and band open.
+const openPathD = (pts) => pts.map((p, k) => `${k ? 'L' : 'M'} ${num(p.x)} ${num(p.y)}`).join(' ');
+function levelCentreCut(polygon, rec, terrace, ring = null, closed = true) {
+  let geom = LINE_GEOM.get(polygon);
+  if (geom === undefined) { geom = Object.freeze({ tag: 'path', a: `d="${ring && ring.segs ? ringPathD(ring.segs) : closed ? polyToPathD(polygon) : openPathD(polygon)}"` }); LINE_GEOM.set(polygon, geom); }
+  const cut = { kind: 'loop', polygon, cutType: 'online', offsetSide: 0, isHole: false, isCompound: false, rec: { ...rec, cutType: 'online', cutDepth: terrace.depth, cutOffset: 0 },
+    geom, terrace, room: true, centers: [{ points: polygon, closed }] };
+  const memo = new Map();
+  cut.sweep = (w) => { if (!memo.has(w)) memo.set(w, w > 0 ? sweepPaths([{ points: polygon.map((p) => [p.x, p.y]), closed }], w, LEVELS.drawTolMm).flatMap((g) => [g.outer, ...g.holes]).map(ptsOf) : []); return memo.get(w); };
   return cut;
 }
 
@@ -1398,19 +1589,25 @@ function deriveLevelsCutsTo(target, rec, depth, state, loops, loopPolys, ownedLo
     const wall = own && (own.isCompound ? own.outerPoly : own.polygon);
     return wall ? cuts.filter((c) => !c.terrace || !sameOutline(c.isCompound ? c.outerPoly : c.polygon, wall)) : cuts;
   };
-  for (const k of ['levelsOp', 'levels', 'terraceAs', 'baseType', 'baseDepth', 'finishAllowance', 'roughLayout', 'roughOrder', 'minTerraceWidth', 'smoothing', 'boundary', 'boundaryShape', 'boundaryTarget', 'boundaryTool', 'boundaryOffset', 'topDepth', 'bottomDepth', 'floorAllowance', 'walls', ...SUPPORT_FIELDS]) delete work[k]; // TASK 810: + the boundary's, the heights' and the walls' fields // `slope` stays: the stepped engine reads it
+  for (const k of ['levelsOp', 'levels', 'terraceAs', 'baseType', 'baseDepth', 'finishAllowance', 'roughLayout', 'roughOrder', 'minTerraceWidth', 'smoothing', 'leftover', 'adaptiveHeights', 'boundary', 'boundaryShape', 'boundaryTarget', 'boundaryTool', 'boundaryOffset', 'topDepth', 'bottomDepth', 'floorAllowance', 'walls', 'reliefMesh', 'reliefPlace', 'depthStepMm', ...SUPPORT_FIELDS]) delete work[k]; // TASK 810: + the boundary's, the heights' and the walls' fields // `slope` stays: the stepped engine reads it
   if (hasLevels(rec)) { // path 1
     const plain = deriveProfileCuts(target, { ...work, cutType: 'pocket' }, state, loops, loopPolys, ownedLoops).find((c) => c.isCompound);
     if (!plain) return [];
     delete work.slope;
     const tol = smoothingOf(op, rec.smoothing); // TASK 809: the operation's Smoothing (0 = its polylines)
     if (op === 'contour') { // its paths in cutting order (depth-first per area)
-      const T = levelsContour(supportedLevelsFor(rec, plain.outerPoly, state, loops, loopPolys).levels, { step: rec.stepDepth, depth, smoothing: tol, cutter: { toolDia: work.toolDia, shape: work.cutterShape, angle: work.cutterAngle, extra: work, offset: work.cutOffset }, top: rec.partTop }); // TASK 1082: placed for its bit; TASK 1089: the grid's origin; TASK 1122: on its levels with its part's Roughings' hand-cut supports
-      return ownWallSkipped(T.paths.map((p) => levelContourCut(p.polygon, p.outer, work, { index: p.level, count: T.steps.length, depth: p.depth, undercutBelow: null, label }, p.ring)), levelsCutAs(rec)); // TASK 810: Sloped only
+      const S = supportedLevelsFor(rec, plain.outerPoly, state, loops, loopPolys);
+      if (rec.reliefMesh) return ownWallSkipped(reliefContourCuts(rec, work, depth, tol, S, label), levelsCutAs(rec)); // TASK 1138: a part WITH its mesh (header there)
+      const T = levelsContour(S.levels, { step: rec.stepDepth, leftover: adaptiveHeights(rec) ? contourLeftover(rec) : 0, depth, smoothing: tol, cutter: { toolDia: work.toolDia, shape: work.cutterShape, angle: work.cutterAngle, extra: work, offset: work.cutOffset }, top: rec.partTop }); // TASK 1124: Adaptive heights on: its Leftover (its step and fill; its Step depth not read) // TASK 1082: placed for its bit; TASK 1089: the grid's origin; TASK 1122: on its levels with its part's Roughings' hand-cut supports
+      return ownWallSkipped(T.paths.map((p) => levelContourCut(p.polygon, p.outer, work, { index: p.level, count: T.steps.length, depth: p.depth, undercutBelow: null, label, ...(p.fill ? { fill: p.fill } : {}) }, p.ring)), levelsCutAs(rec)); // TASK 810: Sloped only; TASK 1124: a fill ring's level says its ring (`fill`: the card note counts them)
     }
     const R = levelsRoughingFor({ ...rec, cutDepth: depth }, plain.outerPoly, state, loops, loopPolys); // TASK 810: on its boundary (an error: no path)
-    const S = tol > 0 ? smoothedRoughing(R, tol) : null;
-    return R.paths.flatMap((p, i) => (S ? S[i] : p.regions.map((reg) => ({ reg, d: null }))).map(({ reg, d }) => levelPocketCut(reg, work, { index: p.level, count: R.steps.length, depth: p.depth, undercutBelow: null, label, islands: R.steps[p.level].islands, small: R.steps[p.level].small, ...(p.support ? { support: true } : {}) }, d))); // TASK 1122: a support pass is marked (its own file: apps/shaper split-files.js)
+    const S = tol > 0 && !R.grid ? smoothedRoughing(R, tol) : null; // TASK 1143: a relief's grid Roughing comes smoothed (its rings' curves: `d`)
+    return R.paths.flatMap((p, i) => {
+      const terrace = { index: p.level, count: R.steps.length, depth: p.depth, undercutBelow: null, label, islands: R.steps[p.level].islands, small: R.steps[p.level].small, ...(p.support ? { support: true } : {}), ...(R.left ? { left: R.left } : {}) }; // TASK 1122: a support pass is marked (its own file: apps/shaper split-files.js); TASK 1143: a relief's `left` (the card note)
+      if (p.line) return [levelCentreCut(p.line.polygon, work, terrace, null, p.line.closed)]; // TASK 1143: a relief Roughing's loop (relief-rough.js header 4)
+      return (S ? S[i] : p.regions.map((reg) => ({ reg, d: p.d || null }))).map(({ reg, d }) => levelPocketCut(reg, work, terrace, d));
+    });
   }
   const as = levelsCutAs(rec);
   if (rec.slope) { // path 2: THE stepped engine (allowance 0: the stepped cut of 714 byte for byte)

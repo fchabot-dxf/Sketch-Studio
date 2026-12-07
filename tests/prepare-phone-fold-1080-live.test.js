@@ -173,7 +173,7 @@ const bitList = async (tag) => {
   const pA = await panels();
   assert.ok(!meet(list.pop, pA.ops) && !meet(list.pop, pA.stl), `${tag} A: the bit list meets neither the sheet nor the Mesh card`);
   await shot(`after-${tag}-A-bitlist.png`);
-  await clickEl('#prepare-panel .cut-bit-trigger'); // closed again
+  await evalJs(`document.body.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true }))`); // closed again: a press outside the card (TASK 1148: the menu covers its Tool row on a phone <= 640 px)
   await waitFor(`document.querySelector('.cut-bit-pop').hidden`, `${tag}: the bit list closed`);
 };
 

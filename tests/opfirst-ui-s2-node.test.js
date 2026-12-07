@@ -3,9 +3,9 @@
 // of three squares A, B, C and an open line L:
 //  1. a click on a shape only SELECTS it: (TASK S3) NO card; the operations toolbar offers every type (never greyed);
 //  2. the QUICK FLOW (TASK S3: the toolbar's button): a type = a NEW operation holding the shape, created OPEN (header, Shapes, OK / Cancel); Cancel = nothing created, nothing in the undo stack;
-//  3. an OPEN operation: a click on a shape puts it in / takes it out; an open line is refused with ONE plain line in the card's note area; empty canvas pans; Esc = Cancel;
+//  3. an OPEN operation: a click on a shape puts it in / takes it out; an open line is refused with ONE plain line in Prepare's notice (TASK 1153: was the card's note area); empty canvas pans; Esc = Cancel;
 //  4. edits PREVIEW live (the plan's entries) and OK makes the whole session ONE undo step (Undo: as before it; Redo: back);
-//  5. a click on a shape in operations: no card (TASK S3); the rows of its operations highlighted (Roughing + Contour: exactly those 2 rows);
+//  5. a click on a shape in operations: no card (TASK S3); TASK 1132: it selects the shape only, no row is lit;
 //  6. the list: a row tap selects (its shapes); the SELECTED row alone shows Edit, Duplicate, X (in that order); a tap on another row moves them; a double-click opens;
 //  7. Edit + changes + Cancel = the operation as it was, no undo entry; Duplicate + Cancel = no copy; Duplicate + OK = the copy right after (the user's order), one step;
 //  8. in the open card: a shape row's X takes the shape out (TASK 1105: no type change: the card has no type menu);
@@ -61,7 +61,7 @@ try {
   const card = () => (q('.cut-card').hidden ? 'hidden' : !q('.cut-actions').hidden ? 'open' : q('.cut-rows').hidden && head() === null ? 'type menu' : 'other');
   const rowState = (name) => { const r = q(`.cut-row[data-row="${name}"], .cut-row[data-param="${name}"]`); return !r ? 'absent' : r.style.display === 'none' || 'offTab' in r.dataset ? 'none' : 'off' in r.dataset ? 'greyed' : 'live'; };
   const tab = (id) => { const b = q(`.cut-tab[data-tab="${id}"]`); if (!b.classList.contains('is-active')) app.press(b); };
-  const note = () => qa('.cut-note div').map((d) => d.textContent);
+  const note = () => (q('#prepare-notice').hidden ? [] : [q('#prepare-notice').textContent]); // TASK 1153: an action's refusal is Prepare's notice (the card has no notes section)
   const items = () => app.prepare.opList.inspect().items.filter((i) => i.id);
   const rows = () => items().map((i) => `${i.text} | ${i.sub}${i.picked ? ' *' : ''}`);
   const rowAct = (id, act) => rowMenuAction(app, id, act);
@@ -110,9 +110,9 @@ try {
   app.redo();
   eq([ops(), recs()], [['pocket:A1,B2'], ['pocket:A:6', 'pocket:B:6']], '4: Redo: the session again');
 
-  // 5. a click on a shape in an operation: the type menu only, its row highlighted
+  // 5. a click on a shape in an operation: the type menu only, no row lit
   clickAt('A');
-  eq([card(), rows()], ['hidden', ['Pocket · 6 mm | 2 regions *']], '5: a click on A (in the Pocket): no card (TASK S3); the Pocket\'s row highlighted');
+  eq([card(), rows()], ['hidden', ['Pocket · 6 mm | ⅛″ end mill · 2 regions']], '5: a click on A (in the Pocket): no card (TASK S3); the Pocket\'s row highlighted');
   eq(app.prepare.opList.inspectActions()[0].actions, [], '5: (a shape click selects no row: no row actions)');
 
   // 6. the list: a row tap selects; TASK 1106: no inline Edit / Duplicate / Delete buttons (they are in the row context menu); a double-click opens
@@ -123,8 +123,8 @@ try {
   eq(app.prepare.opList.inspectActions().map((i) => [i.id, i.actions]), [[pocketId, []], [outId, []]].sort((a, b) => nOf(a[0]) - nOf(b[0])), '6: TASK 1106: no inline row actions (Edit, Duplicate, Delete moved to context menu)');
   pressEl(`#prepare-ops .ops-row[data-id="${outId}"] .ops-pick`);
   eq(app.prepare.opList.inspectActions().map((i) => [i.id, i.actions.length]), [[pocketId, 0], [outId, 0]].sort((a, b) => nOf(a[0]) - nOf(b[0])), '6: TASK 1106: selecting another row leaves 0 inline actions');
-  const dbl = q(`#prepare-ops .ops-row[data-id="${pocketId}"] .ops-pick`);
-  dbl.dispatchEvent(new app.window.MouseEvent('dblclick', { bubbles: true }));
+  // TASK 1147: a double click is two clicks (iOS sends no dblclick: the list pairs the activations itself); the first click re-renders the rows, the pair is kept by the row id
+  pressEl(`#prepare-ops .ops-row[data-id="${pocketId}"] .ops-pick`); pressEl(`#prepare-ops .ops-row[data-id="${pocketId}"] .ops-pick`);
   eq(openId(), pocketId, '6: a double-click on a row opens it');
   eq(q('#prepare-ops').hidden, true, '6: TASK 1106: Operations list is hidden while an operation is open');
   pressEl('.cut-cancel');
@@ -162,29 +162,26 @@ try {
   pressEl('.cut-cancel');
   eq(JSON.stringify(captureStore()), s7b, '8: (Cancel: as it was)');
 
-  // 9. the Contour, a plain operation (owner ruling turn 2713); C: Roughing + Contour; exactly those 2 rows highlighted
+  // 9. a second operation of C with its own depth: C: Roughing + Inside (TASK 1153 (h): it was a Contour: no Contour on a drawn shape any more, its Wall side checks retire)
   rowAct(outId, 'ops-del'); // C free again
   clickAt('none'); clickAt('C'); pick('roughing');
   eq(storeOps().find((o) => o.type === 'roughing').settings.finishAllowance, 0, '9: a new Roughing\'s allowance starts at 0 (the Roughing default with no Contour)');
   tab('heights'); typed('.cut-depth', '8'); pressEl('.cut-ok');
   const roughId = storeOps().find((o) => o.type === 'roughing').id;
-  clickAt('C'); pick('contour');
-  const contourId = openId();
+  clickAt('C'); pick('interior');
+  const contourId = openId(); // (the second operation of C: an Inside, TASK 1153)
   tab('heights');
-  eq([rowState('cutDepth'), q('.cut-depth').value, q('.cut-depth').placeholder, rowState('bottomDepth')], ['live', '', 'From model', 'absent'], '9: the Contour’s ONE depth: the live Depth row, From model (owner turn 2740: no Bottom row)');
+  eq([rowState('cutDepth'), q('.cut-depth').value, rowState('bottomDepth')], ['live', '', 'absent'], '9: the Inside\u2019s ONE depth: the live Depth row (no Bottom row)');
   typed('.cut-depth', '5');
   eq(q('.cut-depth').value, '5', '9: its own depth: 5 mm (the cut stops there)');
-  tab('geometry');
-  eq(rowState('wallSide'), 'live', '9: and its own Wall side (C is a drawn shape: its model does not say the side)');
-  pressEl('.cut-row[data-row="wallSide"] .cut-preset[data-value="outside"]');
   pressEl('.cut-ok');
-  eq([storeOps().find((o) => o.id === contourId).settings.wallSide, storeOps().find((o) => o.id === roughId).settings.finishAllowance], ['outside', 0], '9: Wall side stored on the Contour; the Roughing\'s allowance untouched');
-  const cOf = () => planEntries().filter((e) => e.target.id === K.C.slice(5)).map((e) => [e.rec.cutType, e.rec.cutType === 'contour' ? e.rec.baseDepth : e.rec.cutDepth]);
+  eq(storeOps().find((o) => o.id === roughId).settings.finishAllowance, 0, '9: the Roughing\'s allowance untouched');
+  const cOf = () => planEntries().filter((e) => e.target.id === K.C.slice(5)).map((e) => [e.rec.cutType, e.rec.cutDepth]);
   rowAct(roughId, 'ops-edit');
   tab('heights'); typed('.cut-depth', '12'); pressEl('.cut-ok');
-  eq(cOf(), [['roughing', 12], ['contour', 5]], '9: editing the Roughing\'s depth does not move the Contour');
+  eq(cOf(), [['roughing', 12], ['interior', 5]], '9: editing the Roughing\'s depth does not move the Inside');
   clickAt('C');
-  eq(items().filter((i) => i.picked).map((i) => i.id).sort(), [roughId, contourId].sort(), '9: a click on C (in Roughing + Contour): exactly those 2 rows highlighted');
+  eq(items().filter((i) => i.picked).map((i) => i.id), [], '9: a click on C (in Roughing + Inside): TASK 1132: it selects the shape only, no row is lit');
   eq(card(), 'hidden', '9: and no card (TASK S3)');
   pick('roughing');
   eq(storeOps().filter((o) => o.type === 'roughing').length, 2, '9: the quick flow on C again makes ANOTHER Roughing (never joins)');
@@ -199,7 +196,7 @@ try {
   eq(q('#prepare-ops').hidden, false, '10: TASK 1106: Cancel brings the Operations list back');
   rowAct(roughId, 'ops-del');
   eq([openId(), storeOps().some((o) => o.id === roughId), hist() - h10], [null, false, 1], '10: Delete via context menu removes the operation (one undo step)');
-  eq(cOf(), [['contour', 5]], '10: C stays in its Contour, which still cuts at its own depth');
+  eq(cOf(), [['interior', 5]], '10: C stays in its Inside, which still cuts at its own depth');
   app.undo();
   eq(JSON.stringify(captureStore()), s10, '10: Undo: the Roughing back, as it was before it was opened');
   rowAct(roughId, 'ops-edit');
@@ -216,10 +213,10 @@ try {
   rowAct(pocketId, 'ops-edit');
   clickAt('A'); clickAt('B'); pressEl('.cut-ok');
   eq(storeOps().find((o) => o.id === pocketId).geometry.length, 0, '11: A and B taken out: the Pocket is EMPTY');
-  ok(rows().some((r) => /^Pocket · 6 mm \| no shapes yet: click shapes to add$/.test(r)), '11: listed "no shapes yet: click shapes to add"');
+  ok(rows().some((r) => /^Pocket · 6 mm \| (.* · )?no shapes yet: click shapes to add$/.test(r)), '11: listed "no shapes yet: click shapes to add"');
   const saved = JSON.parse(JSON.stringify(captureShaperDoc()));
   ok(saved.version === 4 && saved.operations.some((o) => o.id === pocketId && o.geometry.length === 0), '11: saved (version 4) with no shapes');
-  eq(saved.operations.find((o) => o.type === 'contour').settings.cutDepth, 5, '11: the Contour\'s own depth is saved');
+  eq(saved.operations.find((o) => o.type === 'interior').settings.cutDepth, 5, '11: the Inside\'s own depth is saved');
   applyShaperDoc(JSON.parse(JSON.stringify(saved)), st);
   eq(JSON.parse(JSON.stringify(captureShaperDoc())), saved, '11: saved -> read -> saved: the same document (the empty operation kept)');
   app.prepare.mount();
@@ -252,7 +249,7 @@ try {
   eq(s13.open, contourId, '13: the session names the open operation');
   pressEl('.cut-ok');
   app.prepare.afterRestore(); app.prepare.restoreSession(JSON.parse(JSON.stringify(s13)));
-  eq([openId(), cardTypeOf(doc), q('.cut-actions').hidden], [contourId, 'Contour', false], '13: restored: the operation open again, its card');
+  eq([openId(), cardTypeOf(doc), q('.cut-actions').hidden], [contourId, 'Inside', false], '13: restored: the operation open again, its card');
   pressEl('.cut-cancel');
   eq(openId(), null, '13: and its Cancel closes it');
 

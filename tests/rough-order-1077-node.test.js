@@ -6,8 +6,7 @@
 //     identical), only the order differs: the areas in the same order, each finished before the next, inside an area the levels deepest first.
 //  3. THE APP (Shaper in Node, tests/helpers/node-app.js): an STL dome opened (one Roughing, Terraces): its file with no order stored is TODAY'S BYTES (the md5
 //     taken from the code before 1077) and the same with 'shallow' stored; 'deepest': the same elements, the deepest written first; the operation key: Shallow
-//     adds nothing, Deepest first is in it; the card's Order row (Passes tab, beside Layout; a part with levels only): its two presets, Deepest first pressed =
-//     stored, one undo step; Nested too; Split into files (By levels / By depth) with Deepest first: every element in exactly one file.
+//     adds nothing, Deepest first is in it; TASK 1153 (f): the card has no Order / Layout row (a saved Deepest first is kept and cut so); Nested too; Split into files (By levels / By depth) with Deepest first: every element in exactly one file.
 import assert from 'node:assert';
 import crypto from 'node:crypto';
 import { open } from './helpers/node-app.js';
@@ -76,8 +75,18 @@ for (const layout of ['terraces', 'nested']) {
 
 // ── 3. the app ──
 const md5 = (s) => crypto.createHash('md5').update(s).digest('hex');
-const TODAY_MD5 = 'f776f37f97fbe9ea1b33764bafac2dcb'; // the dome's file (Terraces, Step 2, 1/4 in) as the code before TASK 1077 wrote it
+// TASK 1138 (advisor's ruling): re-pinned: an STL is sliced every 0.25 mm again (#core/stl-slice.js STL_SLICE.stepMm; its Contour reads its height map): the file before 1124 again (was, 1124: a8bd37fbe3d10cc2082ace5a519923fd)
+// TASK 1143: re-pinned (was f776f37f97fbe9ea1b33764bafac2dcb): the dome is an STL, its Roughing is cut on its height grid now (#core/relief-rough.js: pockets and loops, no
+// spot dropped); its ORDER (this file's subject) is the same rule (depthFirstPerArea, Shallow / Deepest first), checked below on its pockets and loops alike
+const TODAY_MD5 = 'de5f9d50777ff771efc03fb2194d4919'; // the dome's file (Terraces, Step 2, 1/4 in) with no order stored
+// TASK 1124: re-pinned (was f776f37f97fbe9ea1b33764bafac2dcb): the STL is now sliced every 0.05 mm (#core/stl-slice.js STL_SLICE.stepMm): the sections at the Roughing's
+// depths are the same, byte for byte, but the material at a depth is the union of every section above it (stepped-cut.js levelStack), so the pockets moved by at most
+// the slicer's simplifyMm (0.05 mm, measured .evidence/1124 t-dome.mjs), always to the side that keeps more wood
 const elems = (svg) => [...svg.matchAll(/<(?:path|circle) [^>]*?\/>/g)].map((m) => m[0]);
+// TASK 1143: the dome is an STL: its Roughing is cut on its height grid (#core/relief-rough.js): its paths are POCKETS and LOOPS (On line passes along its thin terraces);
+// the file here holds the Roughing alone, so every pocket and On line element is one of its paths
+const ROUGH = /cutType="(?:pocket|online)"/;
+// (a file's levels in its order: `runs` above, each run of one depth once: a level's several paths)
 const depthOf = (e) => Number((/shaper:cutDepth="([\d.]+)/.exec(e) || [])[1]);
 V2_PLAN.clear();
 const app = await open({ host: 'shaper' });
@@ -102,7 +111,7 @@ try {
   rec.roughOrder = 'deepest';
   const deep = exportOf();
   ok(/"order":"deepest"/.test(opKeyOf(rec)), '3: Deepest first is in the operation key: ' + opKeyOf(rec));
-  const eT = elems(today).filter((e) => /cutType="pocket"/.test(e)), eD = elems(deep).filter((e) => /cutType="pocket"/.test(e));
+  const eT = elems(today).filter((e) => ROUGH.test(e)), eD = elems(deep).filter((e) => ROUGH.test(e));
   eq([...eD].sort(), [...eT].sort(), '3: Deepest first: the SAME elements in the file');
   const dT = eT.map(depthOf), dD = eD.map(depthOf);
   console.log(`dome pockets in file order: shallow first ${dT.join(' ')} | deepest first ${dD.join(' ')}`);
@@ -123,34 +132,25 @@ try {
   const rows = () => [...doc.querySelectorAll('.cut-rows .cut-row')].filter((r) => r.style.display !== 'none' && !('off' in r.dataset)).map((r) => r.dataset.row || r.dataset.param);
   const offTab = (row) => 'offTab' in q(`.cut-row[data-row="${row}"]`).dataset;
   const showTab = (id) => app.press(q(`.cut-tab[data-tab="${id}"]`));
-  ok(rows().includes('roughOrder') && rows().includes('roughLayout'), '3: the card shows the Order row and the Layout row: ' + rows());
-  const all = [...doc.querySelectorAll('.cut-rows .cut-row')].map((r) => r.dataset.row || r.dataset.param);
-  eq(all.indexOf('roughOrder'), all.indexOf('roughLayout') + 1, '3: the Order row right after Layout');
-  showTab('passes');
-  eq([offTab('roughLayout'), offTab('roughOrder')], [false, false], '3: the Passes tab shows Layout and Order');
-  showTab('geometry');
-  eq([offTab('roughLayout'), offTab('roughOrder')], [true, true], '3: another tab hides both');
-  showTab('passes');
-  ok(PARAM_HINTS.roughOrder.items.join() === 'roughOrder:shallow,roughOrder:deepest' && hintText('roughOrder:deepest') === 'Each area’s deepest level is cut first, then the levels above it; the top stays whole longest for the Origin to ride on. Set the depth passes on the Origin as usual.', '3: the Deepest first hint (shown as "Deepest first: ..." under the row\'s)');
-  eq([...doc.querySelectorAll('.cut-row[data-row="roughOrder"] .cut-preset')].map((b) => [b.dataset.value, b.textContent, b.classList.contains('is-active')]), [['shallow', 'Shallow first', true], ['deepest', 'Deepest first', false]], '3: its presets, Shallow first in effect');
-  eq(q('.cut-row[data-row="roughOrder"] .cut-field-label').textContent, 'Order', '3: its label');
-  const n0 = st.history.length;
-  editStep(app, () => app.press(q('.cut-row[data-row="roughOrder"] .cut-preset[data-value="deepest"]')));
-  eq([V2_PLAN.get(key).roughOrder, st.history.length], ['deepest', n0 + 1], '3: Deepest first pressed: stored, one undo step');
-  ok(q('.cut-row[data-row="roughOrder"] .cut-preset[data-value="deepest"]').classList.contains('is-active'), '3: Deepest first in effect on the card');
+  // TASK 1153 (f): the card has NO Order and NO Layout row any more (Shallow first, Terraces: fixed); a design SAVED with Deepest first keeps it and is cut so
+  ok(!rows().includes('roughOrder') && !rows().includes('roughLayout') && !q('.cut-row[data-row="roughOrder"]') && !q('.cut-row[data-row="roughLayout"]'), '3: no Order row, no Layout row in the card (TASK 1153): ' + rows());
+  void offTab; void showTab;
+  app.prepare.ok();
+  V2_PLAN.get(key).roughOrder = 'deepest'; // a saved Deepest first
+  eq(V2_PLAN.get(key).roughOrder, 'deepest', '3: a saved Deepest first is kept');
   eq(elems(exportOf()).map(depthOf), dD, '3: the file: deepest first');
   // Split into files (advisor ruling 2026-11-30): with Deepest first the FILES go deepest band first too (the whole job deepest first), every element in exactly one
   // file; Shallow first: top down, the files byte for byte the code before 1077's (md5 of [svg, chunk] per file, taken on 6ea10b88's split-files.js / export-payload.js)
   const SPLIT = [
-    ['levels', 'splitLevels', 2, '20 18 | 16 14 | 12 10 | 8 6 | 4 2', '2 4 | 6 8 | 10 12 | 14 16 | 18 20', 'e3d9377a6aa3d3db69868b978c438b18'],
-    ['depth', 'splitDepth', 6, '20 | 18 16 14 | 12 10 8 | 6 4 2', '2 4 6 | 8 10 12 | 14 16 18 | 20', 'bc9164c36d4fce3bbe22921cd7b7d168'],
+    ['levels', 'splitLevels', 2, '20 | 16 14 | 12 10 | 8 6 | 4 2', '2 4 | 6 8 | 10 12 | 14 16 | 20', 'a63f7e1edafc432fd8edc4c6848ca552'], // TASK 1143: re-pinned (was e3d9377a6aa3d3db69868b978c438b18): the grid Roughing, TODAY_MD5's note; TASK 1124: re-pinned (was e3d9377a6aa3d3db69868b978c438b18): the 0.05 mm levels; TASK 1138: back (0.25 mm levels, 1124's: 8c2aac11), TODAY_MD5's note
+    ['depth', 'splitDepth', 6, '20 | 16 14 | 12 10 8 | 6 4 2', '2 4 6 | 8 10 12 | 14 16 | 20', 'bf6dacfb0d4e895b83c834518b362bdf'], // TASK 1143: re-pinned (was bc9164c36d4fce3bbe22921cd7b7d168): the grid Roughing, TODAY_MD5's note; TASK 1124: re-pinned (was bc9164c36d4fce3bbe22921cd7b7d168): the 0.05 mm levels; TASK 1138: back (0.25 mm levels, 1124's: 2fe1e346), TODAY_MD5's note
   ];
-  const filesDepths = (f) => f.files.map((x) => elems(x.svg).filter((e) => /cutType="pocket"/.test(e)).map(depthOf).join(' ')).join(' | ');
+  const filesDepths = (f) => f.files.map((x) => runs(elems(x.svg).filter((e) => ROUGH.test(e)).map(depthOf)).join(' ')).join(' | ');
   for (const [mode, field, n, deepTxt, shallowTxt, shallowMd5] of SPLIT) {
     V2_PLAN.get(key).splitFiles = mode; V2_PLAN.get(key)[field] = n;
     const f = exportFileOf(st);
     ok(f.files && f.files.length >= 2, `3: Split ${mode}: ${f.files && f.files.length} files`);
-    const per = f.files.map((x) => elems(x.svg).filter((e) => /cutType="pocket"/.test(e)));
+    const per = f.files.map((x) => elems(x.svg).filter((e) => ROUGH.test(e)));
     eq(per.flat().sort(), [...eD].sort(), `3: Split ${mode}, Deepest first: every element in exactly one file`);
     console.log(`split ${mode} ${n}, deepest first: the files' depths ${filesDepths(f)}`);
     eq(filesDepths(f), deepTxt, `3: Split ${mode}, Deepest first: the deepest file first, each deepest first`);
@@ -163,8 +163,8 @@ try {
     V2_PLAN.get(key).roughOrder = 'deepest';
     delete V2_PLAN.get(key).splitFiles; delete V2_PLAN.get(key)[field];
   }
-  st.undo();
-  eq(V2_PLAN.get(key).roughOrder, undefined, '3: undo: Shallow first again (none stored)');
+  delete V2_PLAN.get(key).roughOrder;
+  eq(V2_PLAN.get(key).roughOrder, undefined, '3: none stored: Shallow first again');
   // no Order row where there is no Layout row: a drawn region's Roughing (no levels)
   delete V2_PLAN.get(key).levels;
   app.prepare.ok(); app.prepare.edit(op.id);

@@ -14,6 +14,7 @@
 // changes (where its type changed to ball nose before); the catalogue shows one tab per type.
 import assert from 'node:assert/strict';
 import { open } from './helpers/node-app.js';
+import { elOf, listRow } from './bit-menu-1148.js'; // TASK 1148
 import * as M from './helpers/stl-mesh.js';
 import SettingsManager from '#core/settings-manager.js';
 import { parse as parseUnit } from '#core/units.js';
@@ -63,18 +64,18 @@ const IN = (t) => parseUnit(t, 'in');
 // ── 2. the page: My bits' question, the card's line and Update, the list's mark ──
 const app = await open({ host: 'shaper' });
 try {
-  const doc = app.document, q = (s) => doc.querySelector(s);
-  const pressEl = (s) => { const e = q(s); assert.ok(e, s + ' not found'); app.press(e); };
+  const doc = app.document, q = (s) => doc.querySelector(s), qa = (s) => [...doc.querySelectorAll(s)];
+  const pressEl = (s) => { const e = elOf({ q, qa, press: app.press }, s); assert.ok(e, s + ' not found'); app.press(e); }; // TASK 1148: a bit's row: its type's tab first
   // TASK 1112: the bit the operations use is the user's OWN 1/8 in end mill (a default bit's sizes are fixed now, and no bit's type changes): its diameter is what changes
   const MINE = { id: 'my-1-8in', name: '1/8 in end mill', type: 'endmill', unit: 'in', diameter: IN('1/8') };
   saveBits([...DEFAULT_BITS.filter((b) => b.id !== 'em-1-8in').map((b) => ({ ...b })), MINE]);
   // the page's window, wired as shaper-app.js wires it
   const win = createToolTableWindow({ doc, changedCopies: (id) => app.prepare.changedCopies(id), updateCopies: (id) => app.prepare.updateCopies(id) });
-  const W = (s) => win.dialog.querySelector(s);
+  const W = (s) => win.dialog.querySelector(s); const WP = { q: W, qa: (s) => [...app.document.querySelectorAll('#tool-table-modal ' + s)], press: app.press };
   const asking = () => !W('.tt-copies').hidden;
   const editBit = (id, change) => { // Edit, change, Save (the form's submit)
     if (!win.isOpen()) win.open();
-    app.press(W(`.tt-row[data-bit="${id}"] .tt-edit`));
+    app.press(listRow(WP, id).querySelector('.tt-edit')); // TASK 1148: through its type's tab
     change();
     W('.tt-save').form.dispatchEvent(new app.window.Event('submit', { cancelable: true, bubbles: true }));
   };

@@ -63,10 +63,11 @@ const apart = (A, B) => Math.max(...[[A, B], [B, A]].map(([P, Q]) => Math.max(..
 {
   // the six Up sides: the block turned so that side is up, sliced with that Up side = the block sliced +Z up
   const tris = M.blockPocketHole();
-  const ref = JSON.stringify(slice(tris).payload.regions);
+  const relief = (payload) => JSON.stringify(payload.regions.map(({ sourceSig, ...r }) => r)); // TASK 1124: the relief itself (its sourceSig names its own source: this mesh, this Up)
+  const ref = relief(slice(tris).payload);
   const INV = { '+Z': (x, y, z) => [x, y, z], '-Z': (x, y, z) => [x, -y, -z], '+Y': (x, y, z) => [x, z, -y], '-Y': (x, y, z) => [x, -z, y], '+X': (x, y, z) => [z, x, y], '-X': (x, y, z) => [-z, x, -y] };
   eq(Object.keys(INV), [...STL_UP_SIDES], 'every Up side is tested');
-  for (const up of STL_UP_SIDES) eq(JSON.stringify(slice(M.transformMesh(tris, INV[up]), { up }).payload.regions), ref, `Up ${up}: the same relief`);
+  for (const up of STL_UP_SIDES) eq(relief(slice(M.transformMesh(tris, INV[up]), { up }).payload), ref, `Up ${up}: the same relief`);
   eq(slice(tris, { up: '-Z' }).payload.warnings, [], 'the block upside down: the pocket is under it: no warning (TASK 1074)');
 }
 {
@@ -194,9 +195,12 @@ ok(!IMPORT_FILE_PICK.exts.includes('.stl'), 'the SHARED import pick (SketchStudi
     addOnRelief(app); // TASK 1078: the part comes in in no operation: its Roughing added as the user does
     eq(plan(), ['roughing@30'], 'the dome: one Roughing');
     const items = planReliefItems(st);
-    ok(items.length >= 30 && items.length <= 34, `Roughing at the default 1 mm step: a terrace path per level (${items.length}: TASK 807, the levels off the height map split the 0.03 mm bands at the dome's foot in a few pieces)`);
+    // TASK 1143: the dome is an STL: its Roughing is cut on its height grid (#core/relief-rough.js): each level's paths are its pockets and its LOOPS (On line passes
+    // along the thin terraces of the dome's steep foot); was: 30 to 34 paths (TASK 807: the levels off the height map split the 0.03 mm bands at the foot in pieces)
+    const levelsCut = new Set(items.map((i) => i.cutDepth)).size;
+    ok(levelsCut >= 28 && levelsCut <= 30 && items.every((i) => i.cutType === 'pocket' || i.cutType === 'online'), `Roughing at the default 1 mm step: the levels cut (${levelsCut} of 30: a level whose terrace is empty, the dome's near-vertical foot, is cut once at the deeper one), ${items.length} paths: pockets and loops`);
     const levels = buildRelief({ stock: { thickness: getStock().thickness }, items }).levels.map((l) => l.depth);
-    eq(levels, Array.from({ length: 30 }, (_, i) => i + 1), 'the 3D Review: a level at every 1 mm, 1..30');
+    eq(levels, [...new Set(items.map((i) => i.cutDepth))].sort((a, b) => a - b), 'the 3D Review: a level at every depth its paths are cut at (1 mm steps; TASK 1143: the levels written)');
   } finally { await app.close(); }
 }
 {

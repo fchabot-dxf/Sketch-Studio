@@ -4,6 +4,7 @@
 //  2. Prepare: a click inside picks the region, Outside is offered and taken (TASK S3: the operations toolbar's button), 18 mm deep; Hold part -> Tabs: the tab marks and gap strips are drawn, one tab
 //     on the curve (the bezier is one segment of the hold part's walk) (screenshot, zoomed on the curve);
 //  3. the download: the pass writes the outline with its cubic `C`; the gap strips are closed paths.
+import { rowWordsLive } from './op-row-1153-live.js'; // TASK 1153: the card's notes section is gone: its words are the operation's row
 import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -51,8 +52,8 @@ try {
   await waitFor(`${CARD_TYPE_JS} === 'Outside'`, 'Outside picked');
   await typeField('.cut-depth', '18');
   await clickEl('.cut-row[data-row="holdPart"] .cut-preset[data-value="tabs"]');
-  await waitFor(`[...document.querySelectorAll('.cut-note div')].some((d) => /tabs?,/.test(d.textContent))`, '2: the tabs note');
-  out.note = await evalJs(`[...document.querySelectorAll('.cut-note div')].map((d) => d.textContent)`);
+  await waitFor(`document.querySelectorAll('#prepare-canvas .sk-tab-mark').length > 0`, '2: the tab marks (TASK 1153: the card\'s tabs note is gone)');
+  out.note = await rowWordsLive({ evalJs }); // TASK 1153: the row's words (was the card note)
   out.marks = await evalJs(`({ tabs: document.querySelectorAll('#prepare-canvas .sk-tab-mark').length, strips: document.querySelectorAll('#prepare-canvas .sk-strip').length })`);
   assert.ok(out.marks.tabs >= 3 && out.marks.strips === out.marks.tabs, '2: the tab marks and their gap strips are drawn: ' + JSON.stringify(out.marks));
   const chordY = -50; // the spline's chord (y up: -50 on the canvas), the curve beyond it

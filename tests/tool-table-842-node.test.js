@@ -5,12 +5,14 @@
 //  3. the tapered profiles: the cutter's height at radius r for both tapered types (ball / flat tip), the shank cap, the groove's widest half-width.
 //  4. the table persists across a reload (the settings store), first use = the declared defaults (the exact list).
 //  5. an operation that picks a bit: the card's Bit row, the record's copy, the operation's name and its tool change say the bit's NAME, the Bit diameter / Cutter
-//     shape rows greyed; deeper than its cutting length = one plain note line; the bit DELETED from the table = the design exports the same (also saved + reloaded);
+//     shape rows greyed; deeper than its cutting length = one plain line (TASK 1153: on its row); the bit DELETED from the table = the design exports the same (also saved + reloaded);
 //     a tapered bit writes its TIP diameter as shaper:toolDia.
 //  6. Roughing and Contour levels with a tapered ball nose on a fixture relief (the boss-on-a-plate STL of tests/helpers/stl-mesh.js): the 3D Review's grooves follow
 //     the tapered profile (the one profile function), the paths and the file use the tip.
+import { openRowSub } from './op-row-1153.js'; // TASK 1153
 import assert from 'node:assert/strict';
 import { open } from './helpers/node-app.js';
+import { elOf, menuRows } from './bit-menu-1148.js'; // TASK 1148
 import * as M from './helpers/stl-mesh.js';
 import { worldToScreen } from '#ui/coords.js';
 import SettingsManager, { createSettingsManager } from '#core/settings-manager.js';
@@ -156,7 +158,7 @@ try {
   app.modes.showMode('prepare');
   const pc = doc.getElementById('prepare-canvas');
   const p = worldToScreen(pc, { x: 0, y: 15 }); app.click(Math.round(p.x), Math.round(p.y), { target: pc });
-  const pressEl = (s) => { const e = q(s); assert.ok(e, s + ' not found'); app.press(e); };
+  const pressEl = (s) => { const e = elOf({ q, qa, press: app.press }, s); assert.ok(e, s + ' not found'); app.press(e); }; // TASK 1148: a bit's row: its type's tab first
   const typed = (cls, v) => { const i = q(cls); i.value = v; i.dispatchEvent(new app.window.Event('change')); };
   const rowState = (name) => { const r = q(`.cut-row[data-row="${name}"], .cut-row[data-param="${name}"]`); return r.style.display === 'none' ? 'none' : 'off' in r.dataset ? 'greyed' : 'live'; };
   const exportOf = () => shaperSvgOf(st, planEntries());
@@ -167,18 +169,19 @@ try {
   pressEl('.cut-bit-trigger'); pressEl('.cut-bit-opt[data-bit="em-1-8in"]'); // TASK 1111: the 1/8 in end mill of My bits (no Custom 1/8 in end mill any more)
   const before = exportOf();
   pressEl('.cut-bit-trigger');
-  eq(qa('.cut-bit-opt').map((o) => o.querySelector('.cut-opt-name').textContent), [...DEFAULT_BITS.map((b) => b.name), '1/8 upcut', 'TBN 1mm'], 'the Bit menu: every bit of the table');
-  eq(q('.cut-bit-opt[data-bit="bit-up"] .cut-bit-size').textContent, 'end mill · 1/8 in (3.175 mm)', 'each with its size in its own unit (TASK 1081: its type first, as "1/8 upcut" does not say it)');
+  eq(menuRows({ qa, press: app.press }, (o) => o.querySelector('.cut-opt-name').textContent), [...DEFAULT_BITS.map((b) => b.name), '1/8 upcut', 'TBN 1mm'], 'the Bit menu: every bit of the table (TASK 1148: tab by tab: end mill, then tapered ball nose)');
+  eq(elOf({ q, qa, press: app.press }, '.cut-bit-opt[data-bit="bit-up"]').querySelector('.cut-bit-size').textContent, '1/8 in', 'each with its size in its own unit (TASK 1148: the one short line; the tab says the type, so no type word)');
   ok(!q('.cut-bit-custom') && q('.cut-bit-edit'), 'then Edit my bits... (TASK 1111: no Custom)');
   pressEl('.cut-bit-opt[data-bit="bit-up"]');
   const opRec = () => storeOps().find((o) => o.type === 'pocket').settings;
   eq([opRec().bitId, opRec().bitName, opRec().toolDia, opRec().cutterShape, opRec().cutLength], ['bit-up', '1/8 upcut', 3.175, 'endmill', 12.7], 'picked: the operation holds the bit\'s copy');
   eq([q('.cut-bit-cur').textContent, q('.cut-bit-line').textContent], ['1/8 upcut', 'End mill · cuts 1/2 in deep'], 'the Tool row names it; the line under it: what its name does not say (TASK 1111)');
-  ok(qa('.cut-note div').map((d) => d.textContent).includes('This cut goes 20 mm deep, deeper than the 12.7 mm cutting length of 1/8 upcut.'), 'deeper than its cutting length: the one note line');
+  app.prepare.ok();
+  ok((openRowSub(app, storeOps().find((o) => o.type === 'pocket').id) || '').includes('This cut goes 20 mm deep, deeper than the 12.7 mm cutting length of 1/8 upcut.'), 'deeper than its cutting length: the one line, on the operation’s row (TASK 1153: the card’s notes section is gone): ' + openRowSub(app, storeOps().find((o) => o.type === 'pocket').id));
   app.prepare.ok();
   const ops = describeOperations(st, planEntries());
   eq([ops[0].heading, ops[0].tool.label], ['Change to 1/8 upcut', '1/8 upcut'], 'the tool change and the operation say the bit\'s NAME');
-  ok(app.prepare.opList.inspect().items.some((i) => i.heading === 'Change to 1/8 upcut'), 'the Operations list shows it');
+  ok(app.prepare.opList.inspect().items.some((i) => i.id && i.sub.includes('1/8 upcut')), 'the Operations list row names the bit (TASK 1132: no heading rows)');
   const withBit = exportOf();
   eq(withBit, before, 'the same 1/8 in bit: the file is the same as the 1/8 in end mill\'s');
   // the bit DELETED from the table: the design cuts the same
@@ -195,8 +198,8 @@ try {
   pressEl('.cut-bit-trigger'); pressEl('.cut-bit-opt[data-bit="bit-tbn"]');
   eq([opRec().toolDia, opRec().cutterShape, opRec().taperAngle, opRec().shankDia, 'cutLength' in opRec()], [1, 'taperball', 3.5, 6.35, false], 'a tapered bit: its tip, its cone (the upcut\'s cutting length gone)');
   eq(q('.cut-bit-line').textContent, 'Tapered ball nose · 3.5° per side · shank 6.35 mm', 'the line under the Tool row shows it (TASK 1111; "TBN 1mm" says its tip)');
-  ok(!qa('.cut-note div').some((d) => /cutting length/.test(d.textContent)), 'no cutting length: no note');
   app.prepare.ok();
+  ok(!/cutting length/.test(openRowSub(app, storeOps()[0].id) || ''), 'no cutting length: no such line on the row (TASK 1153: was the card note): ' + openRowSub(app, storeOps()[0].id));
   eq([...new Set(toolDiaAttrs(exportOf()))], ['1.000 mm'], 'shaper:toolDia = the TIP diameter');
   eq(describeOperations(st, planEntries())[0].heading, 'Change to TBN 1mm', 'its tool change');
   // TASK 1111: no Custom to go back to: the Tool menu lists My bits only
@@ -234,7 +237,8 @@ try {
   const crel = buildRelief({ stock, items: citems });
   const cfloors = new Set(crel.levels.map((l) => -l.depth)), chc = [...crel.grid.hc];
   ok(chc.filter((v) => v < -1e-9 && ![...cfloors].some((f) => Math.abs(v - f) < 1e-9)).length > 0, 'the Contour grooves have the tapered profile at each level (points on the cone between its depths)');
-  const contourDia = [...exportOf().matchAll(/<path [^>]*shaper:cutType="outside"[^>]*>/g)].map((m) => (/shaper:toolDia="([^"]+)"/.exec(m[0]) || [])[1]);
+  // TASK 1138: a relief Contour's passes are On line (its bit-centre lines)
+  const contourDia = [...exportOf().matchAll(/<path [^>]*shaper:cutType="online"[^>]*>/g)].map((m) => (/shaper:toolDia="([^"]+)"/.exec(m[0]) || [])[1]);
   ok(contourDia.length > 0 && contourDia.every((d) => d === '1.000 mm'), 'its passes are written with the tip diameter: ' + JSON.stringify([...new Set(contourDia)]));
   eq(describeOperations(st, planEntries()).filter((o) => o.tool).map((o) => o.heading), ['Change to TBN 1mm', 'Change to TBN 1mm'], 'both operations under the bit\'s tool change');
   console.log('6 tapered levels: ok');

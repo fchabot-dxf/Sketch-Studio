@@ -14,7 +14,8 @@ import * as M from './helpers/stl-mesh.js';
 import SettingsManager from '#core/settings-manager.js';
 import { findLoops } from '#core/loop-finder.js';
 import * as cutPanel from '../apps/shaper/src/cut-panel.js';
-import { CUT_TYPES } from '../apps/shaper/src/shaper.js';
+import { CUT_TYPES, TAB_ICON_NAMES, tabIconSvg } from '../apps/shaper/src/shaper.js';
+import { hintLabel } from '../apps/shaper/src/param-hints.js';
 import { pickOpen } from './bits-1111.js';
 
 let checks = 0;
@@ -26,15 +27,22 @@ SettingsManager.set('DOC_UNIT', 'mm', { persist: false });
 // ── 1. the table ──
 const { CARD_TABS } = cutPanel;
 ok(Array.isArray(CARD_TABS), 'cut-panel.js exports its ONE table of tabs (CARD_TABS)');
-eq(CARD_TABS.map((t) => t.id), ['tool', 'geometry', 'heights', 'passes'], 'the four tabs, in Fusion\'s order');
+eq(CARD_TABS.map((t) => t.id), ['tool', 'geometry', 'supports', 'heights', 'passes'], 'the tabs, in Fusion\'s order; TASK 1131: Supports after Geometry');
+// TASK 1131 (owner 2026-12-06: "I think support should be its own tab"; "Tabs should have icons instead of labels, look in ddcs"): a Roughing's Supports rows on their own tab,
+// their own file still on Passes; every tab declares its icon (shaper.js TAB_ICON_BODIES: the owner's DDCS drawings, supports drawn here)
+eq(CARD_TABS.find((t) => t.id === 'supports').rows, ['supports', 'columnDia', 'ribWidth', 'supportDir', 'supportSpacingX', 'supportSpacingY', 'supportX', 'supportY', 'supportBy', 'supportsReset'], '1131: the Supports tab holds the supports rows');
+ok(!CARD_TABS.find((t) => t.id === 'geometry').rows.some((r) => /^support|^column|^rib/.test(r)), '1131: no supports row is on Geometry any more');
+ok(CARD_TABS.find((t) => t.id === 'passes').rows.includes('supportFile'), '1131: Supports in their own file stays on Passes');
+eq(CARD_TABS.map((t) => [t.id, TAB_ICON_NAMES.includes(t.icon) && tabIconSvg(t.icon).startsWith('<svg')]), CARD_TABS.map((t) => [t.id, true]), '1131: every tab declares an icon of the icon table');
 const tabOf = new Map();
 for (const t of CARD_TABS) for (const r of t.rows) { ok(!tabOf.has(r), `${r} is in one tab only (${tabOf.get(r)} and ${t.id})`); tabOf.set(r, t.id); }
 // 810's table as it was before task 1107 (Roughing / Contour): each of its rows keeps its tab
-const BEFORE_1107 = { tool: ['bit'], geometry: ['boundary', 'boundaryShape', 'boundaryTool', 'boundaryOffset', 'cutOffset', 'minTerraceWidth', 'walls', 'wallSide'], heights: ['cutDepth', 'topDepth', 'floorAllowance'],
-  passes: ['roughLayout', 'roughOrder', 'stepDepth', 'adaptiveSteps', 'stepDeviation', 'finishAllowance', 'smoothing', 'splitFiles', 'splitEvery'] };
+// (TASK 1153: the boundary Tool, Min terrace width, Layout, Order, Smoothing and Split into files rows left the cards: not in the table any more)
+const BEFORE_1107 = { tool: ['bit', 'stepDepth' /* TASK 1153 (owner: "keep step depth at top"): moved from Passes, under the Tool row */], geometry: ['boundary', 'boundaryShape', 'boundaryOffset', 'cutOffset', 'walls', 'wallSide'], heights: ['cutDepth', 'topDepth', 'floorAllowance'],
+  passes: ['adaptiveSteps', 'stepDeviation', 'finishAllowance'] };
 for (const [tab, rows] of Object.entries(BEFORE_1107)) for (const r of rows) eq(tabOf.get(r), tab, `Roughing / Contour unchanged: ${r} stays on ${tab}`);
 // the advisor's placement of the rows 1107 adds
-const ADDED_1107 = { geometry: ['holdPart', 'tabCount', 'tabWidth', 'holdThickness'], heights: ['sculptedOn'], passes: ['clearing', 'stepover', 'loop', 'rasterAngle'] };
+const ADDED_1107 = { geometry: ['holdPart', 'tabCount', 'tabWidth', 'holdThickness'], heights: ['sculptedOn'], passes: ['clearing', 'stepover', 'loop'] }; // (TASK 1153: no Raster angle row)
 for (const [tab, rows] of Object.entries(ADDED_1107)) for (const r of rows) eq(tabOf.get(r), tab, `${r} is on ${tab}`);
 
 const app = await open({ host: 'shaper' });
@@ -62,7 +70,7 @@ try {
     pickOpen(app); // TASK 1111: its bit
     ok(app.prepare.openId() && app.prepare.view().activeOp().type === type, `a new ${type} operation, open`);
   };
-  const BEFORE_TABS = { roughing: ['tool', 'geometry', 'heights', 'passes'], contour: ['tool', 'geometry', 'heights', 'passes'] }; // what they offered before 1107 on this part
+  const BEFORE_TABS = { roughing: ['tool', 'geometry', 'supports', 'heights', 'passes'], contour: ['tool', 'geometry', 'heights'] /* TASK 1153: a relief Contour has no Passes rows left (no Smoothing, no Split; its Leftover on Tool): no Passes tab */ }; // what they offered before 1107 on this part (TASK 1131: + the Roughing's Supports; a Contour has none)
   const noBar = [];
   for (const t of CUT_TYPES) {
     openNew(t.id);
@@ -74,6 +82,13 @@ try {
     }
     eq([b.shown, b.tabs, b.dots], [true, want, 0], `${t.id}: the tab bar offers the tabs its rows are on: ${want}; no tab dot (TASK 1119)`);
     if (BEFORE_TABS[t.id]) eq(b.tabs, BEFORE_TABS[t.id], `${t.id}: the tabs it offered before 1107`);
+    // TASK 1131: ICONS ONLY: each offered tab = its icon, no visible text; its name = its aria-label; its tooltip (data-hint) starts with its name
+    for (const btn of qa('#prepare-panel .cut-tab').filter((x) => !x.hidden)) {
+      const decl = CARD_TABS.find((x) => x.id === btn.dataset.tab), name = hintLabel(decl.hint);
+      eq([btn.querySelectorAll('svg.cut-tab-svg').length, btn.textContent.trim(), btn.getAttribute('aria-label'), btn.querySelector('svg').getAttribute('aria-hidden')], [1, '', name, 'true'], `${t.id} 1131: the ${decl.id} tab: one icon, no text, aria-label ${name}`);
+      const hintEl = btn.querySelector('[data-hint]');
+      ok(hintEl && hintEl.dataset.hint === decl.hint, `${t.id} 1131: the ${decl.id} tab carries its hint (the tooltip)`);
+    }
     for (const tab of want) {
       app.press(q(`#prepare-panel .cut-tab[data-tab="${tab}"]`));
       eq(rowsShown(), rows.filter((r) => tabOf.get(r) === tab), `${t.id}: the ${tab} tab shows its rows only`);

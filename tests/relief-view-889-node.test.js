@@ -5,6 +5,7 @@
 //     had no line of its own: only its travel marks, thinned away where the levels crowd (4 of 218 drawn).
 //  3. THE PATHS VIEW'S DARK STREAK is the Contour's real passes on the part's cliff (x 16.7 - 18.3 mm, the ridge's abrupt start): one pass per level, every
 //     0.25 mm of depth, each a distinct level and position (about 0.1 mm apart), none written twice; the SVG has no identical element.
+import { openLevelsSummary } from './op-row-1153.js'; // TASK 1153
 import assert from 'node:assert/strict';
 import { open } from './helpers/node-app.js';
 import SettingsManager from '#core/settings-manager.js';
@@ -52,16 +53,18 @@ try {
   app.prepare.ok();
   app.prepare.view().setSelection([{ kind: key.slice(0, key.indexOf(':')), id: key.slice(key.indexOf(':') + 1) }]);
   app.prepare.addOperation('contour'); pickOpen(app); // TASK 1111: its bit
+  app.prepare.view().setOpField('adaptiveHeights', false); // TASK 1124: a new Contour starts with Adaptive heights on; this test reads the passes along the walls at its Step depth (889's streak)
   app.prepare.preview();
   eq(app.prepare.previewState(), 'fresh', '1: the Contour\'s Preview is drawn');
-  const note = [...doc.querySelectorAll('#prepare-panel .cut-note div')].map((d) => d.textContent).join(' ');
-  const passes = Number((/(\d+) passes along the walls/.exec(note) || [])[1]);
-  ok(passes > 100, `1: the note counts the Contour's passes: ${JSON.stringify(note)}`);
+  const sum = openLevelsSummary(app), passes = sum ? sum.passes - (sum.rings || 0) : 0; // TASK 1153: what the card's note counted (its notes section is gone), off the same generated paths
+  ok(passes > 100, `1: the Contour's passes along the walls (TASK 1153: was the card note): ${passes}`);
   const lines = doc.querySelectorAll('#prepare-toolpath-group .sk-clear-path').length;
   const marks = doc.querySelectorAll('#prepare-toolpath-group .sk-travel-steps .sk-travel').length;
-  console.log(`ROW 1 contour open | note ${passes} passes | pass lines drawn ${lines} | travel marks kept ${marks}`);
+  console.log(`ROW 1 contour open | ${passes} passes | pass lines drawn ${lines} | travel marks kept ${marks}`);
   ok(lines >= passes, `1: Prepare draws a line for every pass (${lines} lines for ${passes} passes)`);
-  ok(marks >= 1 && marks < passes, `1: the marching travel marks stay thinned (${marks} of ${passes})`);
+  // TASK 1138 (re-pinned): a relief Contour's passes are its bit-centre lines, On line cuts: an On line cut has no travel direction (profile-model.js TASK 449: material on
+  // both sides), so no marching mark is drawn on them at all (before 1138: Outside / Inside passes, their marks thinned)
+  ok(marks === 0 && marks < passes, `1: no marching travel marks on the On line passes (${marks} of ${passes})`);
   app.prepare.ok();
 
   // ── 3. the streak: the Contour's passes on the cliff, each its own level
@@ -71,15 +74,17 @@ try {
   eq(ids.size, els.length, `3: no element of the SVG is written twice (${els.length} elements)`);
   // the part is centred on the file's origin (y down): the cliff at x = cliffX - w/2, the ridge's crest at model y ~ 61 mm -> svg y ~ -21
   const cell = RELIEF_TERRAIN.w / RELIEF_TERRAIN.nx, x0 = Math.floor(RELIEF_TERRAIN.cliffX / cell) * cell - RELIEF_TERRAIN.w / 2, Y = -22; // the grid cell the step falls in
-  const onCliff = els.filter((e) => e.type === 'outside').flatMap((e) => crossings(e.d, Y).filter((x) => x > x0 - 0.05 && x < x0 + cell + 0.05).map((x) => ({ x, depth: e.depth })));
-  onCliff.sort((a, b) => a.x - b.x || b.depth - a.depth); // TASK 1082: passes at one x (the ball's centre held off the cliff's top by its full radius) deepest first
+  const onCliff = els.filter((e) => e.type === 'online').flatMap((e) => crossings(e.d, Y).filter((x) => x > x0 - 0.05 && x < x0 + cell + 0.05).map((x) => ({ x, depth: e.depth })));
+  onCliff.sort((a, b) => a.x - b.x || b.depth - a.depth); // TASK 1082: passes at one x deepest first
   console.log(`ROW 3 contour passes on the cliff at y ${Y}: ${onCliff.length} | ${onCliff.map((p) => `${p.depth}@${p.x.toFixed(3)}`).join(' ')}`);
-  ok(onCliff.length >= 15, `3: the streak is the Contour's passes on the cliff: ${onCliff.length}`);
+  // TASK 1138 (re-pinned): the Contour from the height map writes the bit-CENTRE line (On line); below the depth the ball's side reaches the cliff's top with its full
+  // radius, its line is the SAME at every depth (a wall of the tool-centre surface): written ONCE, at the deepest (#core/relief-contour.js, the same outline once). So the
+  // streak of before (a pass every 0.25 mm all down the 5 mm cliff) is gone: the passes on the cliff are the ball's few above that depth and the wall's one
+  ok(onCliff.length >= 3 && onCliff.length < 5 / 0.25, `3: the Contour's passes on the cliff: ${onCliff.length}, fewer than the ${5 / 0.25} levels the 5 mm cliff spans`);
   const depths = onCliff.map((p) => p.depth);
-  eq(new Set(depths).size, depths.length, '3: one pass per level on the cliff (no level twice)');
-  ok(depths.every((d, i) => i === 0 || Math.abs(Math.abs(d - depths[i - 1]) - 0.25) < 1e-6), '3: consecutive levels, 0.25 mm apart, deeper further out on the wall (or at the same x: TASK 1082)');
-  const shared = onCliff.filter((p, i) => i > 0 && !(p.x - onCliff[i - 1].x > 0.01)).length; // TASK 1082: the default ball nose's passes share a place where its full radius holds it off the cliff's top
-  ok(onCliff.every((p, i) => i === 0 || p.x - onCliff[i - 1].x > 0.01 || p.depth < onCliff[i - 1].depth), `3: each at its own place on the wall, or (TASK 1082: ${shared} of them) at a deeper pass's place`);
+  eq(new Set(depths).size, depths.length, '3: one pass per depth on the cliff (no depth twice)');
+  ok(depths.every((d, i) => i === 0 || Math.abs(Math.abs(d - depths[i - 1]) - 0.25) < 1e-6), '3: consecutive levels, 0.25 mm apart, the deeper ones further out from the top of the cliff');
+  ok(onCliff.every((p, i) => i === 0 || p.x - onCliff[i - 1].x > 0.01), '3: each at its own place');
   ok(onCliff[onCliff.length - 1].x - onCliff[0].x <= cell + 0.05, `3: all inside the one grid cell the 5 mm step crosses (${cell.toFixed(2)} mm)`);
 } finally {
   app.close();

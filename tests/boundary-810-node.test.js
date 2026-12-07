@@ -12,7 +12,8 @@
 //  5. THE APP (tests/helpers/node-app.js, the real card): a Fusion-style payload (a part with levels, a big rectangle, a smaller one): the Roughing card's tabs (Tool,
 //     Geometry, Heights, Passes; Geometry holds the boundary rows), the Stock greyed until a Stock exists, Bounding box / Stock / Shape each change the export,
 //     Pick + a click on the smaller rectangle = ONE undo step (the selection unchanged), the shape FOLLOWS an edit of it, a picked key follows a key rename
-//     (renamePlanKeys), a typed Offset (Reset = calculated), the refusal note, operation keys (defaults = the key before 810), save + reload.
+//     (renamePlanKeys), a typed Offset (Reset = calculated), the refusal (TASK 1153: on the operation's row), operation keys (defaults = the key before 810), save + reload.
+import { openRowSub } from './op-row-1153.js'; // TASK 1153: a refusal is on the operation's row
 import assert from 'node:assert';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
@@ -93,14 +94,28 @@ for (const c of CASES) {
 
 // ── 4. byte-identical defaults (golden: commit 81226b7, .evidence/810/baseline.mjs). TASK 1082 re-froze the six CONTOUR configs BY NAME (the Contour placed for its
 // ball nose, all the level's material together; its Smoothing one-sided: its file changes on purpose); every Roughing config is still 81226b7's, byte for byte ──
+// TASK 1143: RE-PINNED, every config: the three parts are STLs, so their Roughing is cut on the part's height grid now (#core/relief-rough.js: pockets and On
+// line loops along the thin terraces, no spot dropped; Smoothing fitted one-sided); Layout Nested and Min terrace width are not read for such a part (the owner is
+// removing them: nested / minw = terraces14, byte for byte); the Contour files carry those Roughing elements. A part without its mesh (a Fusion part's levels) keeps
+// the polygon engine: section 5's payload below. Were: dome/terraces fa933635 75514, dome/terraces14 783b3be8 88010, dome/nested bc0e21d9 68724, dome/minw 78cfd387 5848, dome/contour 740280ee 610562, dome/contourNested d8222196 334535, drafted/terraces 9b7bbc22 3562, drafted/terraces14 b7f1d573 3544, drafted/nested 83f0414f 2510, drafted/minw 597add13 1087, drafted/contour 523a5d3f 11842, drafted/contourNested 77767063 8068, block/terraces 80bb39cb 1693, block/terraces14 8270f041 1640, block/nested bf38cae6 1384, block/minw 8270f041 1640, block/contour e7defb70 19351, block/contourNested c99272e4 12243
 const GOLDEN = {
-  'dome/terraces': 'fa933635e6708404ddf561ac 75514', 'dome/terraces14': '783b3be86c1ef1089cf94750 88010', 'dome/nested': 'bc0e21d9ee8bc0524a48a02f 68724',
-  'dome/minw': '78cfd387a1c232c1752fda1b 5848', 'dome/contour': 'cf01f304bb356b30023c0ed3 778956', 'dome/contourNested': '2fc0e7f2de46dcf36fcc601f 405073', // TASK 1082
-  'drafted/terraces': '9b7bbc2262a1eac6386c96ed 3562', 'drafted/terraces14': 'b7f1d573b3ea9f5bf2a35f62 3544', 'drafted/nested': '83f0414fe2bd4dc4eded8619 2510',
-  'drafted/minw': '597add13391147e5c71b825a 1087', 'drafted/contour': '751a7094942dff8c2a3ca104 10600', 'drafted/contourNested': 'caeb81e8cee23d6522e6c2d3 9147', // TASK 1082
-  'block/terraces': '80bb39cbe108a16fbc6b57b4 1693', 'block/terraces14': '8270f041f871f61338b893f2 1640', 'block/nested': 'bf38cae6a885d6929bdfb653 1384',
-  'block/minw': '8270f041f871f61338b893f2 1640', 'block/contour': 'a4c864efe339feae3682372f 5084', 'block/contourNested': 'cda4a9971abd48518efa1124 4674', // TASK 1082 (with 1083's Roughing)
+  // TASK 1124: the DOME's re-taken (it is an STL: sliced every 0.05 mm now, #core/stl-slice.js; its Roughing's pockets move by at most the slicer's 0.05 mm simplify
+  // tolerance, tests/rough-order-1077-node.test.js TODAY_MD5's note) and the six Contour configs, run with Adaptive heights off (the Contour of before; CONFIGS): every part
+  // here is an STL, and a Contour's placement reads every section within its bit's reach above each level (0.05 mm apart now: the ball is fitted to more of the slope);
+  // the drafted part's and the block's Roughing configs unchanged, byte for byte. Were: dome/terraces fa933635 75514, terraces14 783b3be8 88010, nested bc0e21d9 68724, minw 78cfd387 5848,
+  // contour cf01f304 778956, contourNested 2fc0e7f2 405073; drafted/contour 751a7094 10600, contourNested caeb81e8 9147; block/contour a4c864ef 5084, contourNested cda4a997 4674
+  // TASK 1138 (advisor's ruling: an STL is sliced every 0.25 mm again; its Contour reads its height map): the dome's four Roughing configs are 81226b7's again, byte for
+  // byte (the "were" above); its two Contour files carry those Roughing elements (were, 1124's slices: contour a7869130 599865, contourNested f6e83075 325013)
+  'dome/terraces': '12a05f836405aa00d954cd12 196573', 'dome/terraces14': '68dac111701b95124f15ee02 200124', 'dome/nested': '68dac111701b95124f15ee02 200124',
+  'dome/minw': '68dac111701b95124f15ee02 200124', 'dome/contour': '90bd4d06047bbb0f90e5bc40 748003', 'dome/contourNested': 'f31a4aff26325f98dda07bbf 478628', // TASK 1082, 1124, 1138
+  'drafted/terraces': 'd51c016b8001d29b92948846 5028', 'drafted/terraces14': 'e63507c8ed65c434aaa0630d 7665', 'drafted/nested': 'e63507c8ed65c434aaa0630d 7665',
+  'drafted/minw': 'e63507c8ed65c434aaa0630d 7665', 'drafted/contour': '1378528fcc2154c4c2542d03 16131', 'drafted/contourNested': '161290183abcd682ecc0c8da 13370', // TASK 1082, 1124
+  'block/terraces': 'a7350a156bae0e6e5f0e447f 3235', 'block/terraces14': '274bffc26ee2275f8824ebbf 5355', 'block/nested': '274bffc26ee2275f8824ebbf 5355',
+  'block/minw': '274bffc26ee2275f8824ebbf 5355', 'block/contour': 'be64a78a9d8871fa26dd8907 22907', 'block/contourNested': '53e805df71d4daf57e25851c 16016', // TASK 1082 (with 1083's Roughing), 1124
 };
+// TASK 1138 (re-pinned): the six Contour configs (every part here is an STL: its Contour is cut from its height map now, #core/relief-contour.js: the bit-CENTRE lines,
+// On line at offset 0, the Smoothing's curves written; each file's Roughing elements unchanged). Were (task 1124): dome/contour 1bfcde69 1047055, contourNested b1f875b9 524025;
+// drafted/contour 1be6a5db 12583, contourNested 7cce8b0c 10046; block/contour 41096f57 5657, contourNested 6ede95bb 5280.
 // TASK 1083 (BUG-691): block/terraces14, block/minw and block/contour (the 1/4 in bit) were '8778016f5c306191e108c504 1978' / the same / '0887354c513e832597faa83c 3737':
 // those files minus their 8 mm crescent in the through hole (a terrace spill into another area of the level, no room for the bit); every other element the same
 // (terraces14: byte for byte; contour: the 8 mm pocket the spill came from, its right edge written L where it was a straight C).
@@ -109,8 +124,8 @@ const CONFIGS = {
   terraces14: (rec) => { rec.toolDia = 6.35; },
   nested: (rec) => { rec.toolDia = 6.35; rec.roughLayout = 'nested'; },
   minw: (rec) => { rec.toolDia = 6.35; rec.minTerraceWidth = 2; },
-  contour: (rec, key) => { rec.toolDia = 6.35; addContourV2(key); rec.finishAllowance = 0.5; V2_PLAN.get(contourKeyOf(key)).smoothing = 0.02; }, // 0.02 = the Contour's default at 81226b7 (owner turn 2688 made it 0.05)
-  contourNested: (rec, key) => { rec.toolDia = 6.35; rec.roughLayout = 'nested'; addContourV2(key); rec.finishAllowance = 0.5; V2_PLAN.get(contourKeyOf(key)).stepDepth = 0.5; V2_PLAN.get(contourKeyOf(key)).smoothing = 0.02; },
+  contour: (rec, key) => { rec.toolDia = 6.35; addContourV2(key); rec.finishAllowance = 0.5; V2_PLAN.get(contourKeyOf(key)).smoothing = 0.02; V2_PLAN.get(contourKeyOf(key)).adaptiveHeights = false; }, // 0.02 = the Contour's default at 81226b7 (owner turn 2688 made it 0.05); TASK 1124: Adaptive heights off (the Contour of before: a new one starts on)
+  contourNested: (rec, key) => { rec.toolDia = 6.35; rec.roughLayout = 'nested'; addContourV2(key); rec.finishAllowance = 0.5; V2_PLAN.get(contourKeyOf(key)).stepDepth = 0.5; V2_PLAN.get(contourKeyOf(key)).smoothing = 0.02; V2_PLAN.get(contourKeyOf(key)).adaptiveHeights = false; }, // TASK 1124: off, as above
 };
 {
   V2_PLAN.clear();
@@ -158,7 +173,7 @@ const payload = () => ({
     const clickAt = (x, y) => clickOpen(app, () => clickRaw(x, y)); // TASK S2: OK the open operation, click, open the clicked shape's operation (tests/helpers/prepare-open.js)
     const rows = () => [...doc.querySelectorAll('.cut-rows .cut-row')].filter((x) => x.style.display !== 'none' && !('off' in x.dataset) && !('offTab' in x.dataset)).map((x) => x.dataset.row || x.dataset.param);
     const tabs = () => [...doc.querySelectorAll('.cut-tab')].filter((b) => !b.hidden).map((b) => b.dataset.tab + (b.classList.contains('is-active') ? '*' : ''));
-    const note = () => [...doc.querySelectorAll('.cut-note div')].map((d) => d.textContent);
+    const note = () => openRowSub(app); // TASK 1153: a refusal is said on the operation's row (the card's notes section is gone)
     const setFieldRaw = (sel, text) => { const inp = q(sel); inp.value = text; inp.dispatchEvent(new app.window.Event('change')); };
     const setField = (sel, text) => editStep(app, () => setFieldRaw(sel, text)); // TASK S2: a change of the open operation = its own step (tests/helpers/prepare-open.js)
     const exportOf = () => shaperSvgOf(st, planEntries());
@@ -173,26 +188,19 @@ const payload = () => ({
     const keyBefore = opKeyOf(prec);
     clickAt(5, -5); // the part, outside the window and the boss
     eq(cardTypeOf(doc), 'Roughing', 'the part\'s Roughing card');
-    eq(tabs(), ['tool*', 'geometry', 'heights', 'passes'], 'its tabs: Tool (shown), Geometry, Heights, Passes');
+    eq(tabs(), ['tool*', 'geometry', 'supports', 'heights', 'passes'], 'its tabs: Tool (shown), Geometry, Supports (TASK 1131), Heights, Passes');
     eq(doc.querySelectorAll('.cut-tab-dot').length, 0, 'no tab dot (TASK 1119: the dots are gone; OK lights instead)');
-    eq(rows(), ['bit'] /* TASK 1111: no Custom diameter / shape rows */ /* TASK 842: the Bit row */, 'the Tool tab: the bit and its shape');
+    eq(rows(), ['bit', 'stepDepth'] /* TASK 1111: no Custom diameter / shape rows */ /* TASK 842: the Bit row; TASK 1153: the Step depth under it */, 'the Tool tab: the bit and the Step depth');
     pressEl('.cut-tab[data-tab="geometry"]');
-    eq(rows(), ['boundary', 'boundaryTool', 'boundaryOffset', 'supports', 'cutOffset'], 'the Geometry tab: Boundary, Tool, Boundary offset, Supports (TASK 1122; its rows greyed while Off), Offset (Nested: no Min terrace width)');
+    eq(rows(), ['boundary', 'boundaryOffset', 'cutOffset'], 'the Geometry tab: Boundary, Clear around part, Offset (TASK 1153: no Tool row, no Min terrace width); TASK 1131: Supports on its own tab');
+    eq(q('.cut-row[data-row="boundaryOffset"] .cut-field-label').textContent, 'Clear around part', 'TASK 1153 (b): the boundary offset row reads Clear around part');
     eq([...doc.querySelectorAll('.cut-boundary-kinds .cut-preset')].map((b) => b.textContent + (b.classList.contains('is-active') ? '*' : '') + (b.getAttribute('aria-disabled') ? ':off' : '')),
       ['Silhouette*', 'Bounding box', 'Stock:off', 'Shape'], 'Boundary: Silhouette (the default); the Stock greyed (the design has none)');
     eq(q('.cut-boundary-kinds .cut-preset[data-value="stock"]').dataset.hint, 'boundaryNoStock', 'the greyed Stock: its tooltip says why');
-    eq([...doc.querySelectorAll('.cut-boundary-tools .cut-preset')].map((b) => b.textContent + (b.classList.contains('is-active') ? '*' : '')), ['Inside', 'On', 'Outside*'], 'Tool: Outside (the default)');
     eq([q('.cut-boundary-offset').value, q('.cut-row[data-row="boundaryOffset"] .cut-calc-tag').hidden], ['4.763', false], 'Boundary offset: calculated, 0.75 bit (allowance 0)');
     const area0 = pockets().join('\n');
-    // Bounding box of a rectangular part = its silhouette: the same export; Inside changes it
-    const n0 = st.history.length;
-    pressEl('.cut-boundary-tools .cut-preset[data-value="inside"]');
-    eq([V2_PLAN.get(pk).boundaryTool, st.history.length], ['inside', n0 + 1], 'Inside: stored, ONE undo step');
-    ok(pockets().join('\n') !== area0, 'Inside: a different export (the band round the part is gone)');
-    eq(tabs(), ['tool', 'geometry*', 'heights', 'passes'], 'the Geometry tab, shown (TASK 1119: no dot)');
-    ok(opKeyOf(V2_PLAN.get(pk)) !== keyBefore, 'a boundary off its default is part of the operation key');
-    st.undo();
-    eq([V2_PLAN.get(pk).boundaryTool, opKeyOf(V2_PLAN.get(pk)), pockets().join('\n')], [undefined, keyBefore, area0], 'undo: the default again, the key of before, the same export');
+    // (TASK 1153 (b): the Tool rule's buttons are gone: the bit is outside the boundary; the rule a saved design holds is folded into its offset: tests/cards-settings-1153-node)
+    void keyBefore;
     // a typed offset, then Reset to calculated
     setField('.cut-boundary-offset', '-2');
     eq([V2_PLAN.get(pk).boundaryOffset, q('.cut-row[data-row="boundaryOffset"] .cut-calc-tag').hidden, q('.cut-row[data-row="boundaryOffset"] .cut-calc-reset').hidden], [-2, true, false], 'Offset -2 typed: stored, Reset to calculated offered');
@@ -216,9 +224,9 @@ const payload = () => ({
     ok(stockPockets.some((p) => /[ML] -42\.7 /.test(p)), 'the pocket reaches the board grown by 0.75 + 1.25 bits (x -30 - 12.7 = -42.7)');
     // Shape: Pick, then a click on the window (the selection stays the part)
     pressEl('.cut-boundary-kinds .cut-preset[data-value="shape"]');
-    eq(rows(), ['boundary', 'boundaryShape', 'boundaryTool', 'boundaryOffset', 'supports', 'cutOffset'], 'Shape: its Boundary shape row (Pick)');
+    eq(rows(), ['boundary', 'boundaryShape', 'boundaryOffset', 'cutOffset'], 'Shape: its Boundary shape row (Pick)');
     eq(q('.cut-boundary-state').textContent, 'none picked', 'nothing picked yet');
-    ok(note().some((t) => t === 'Roughing: nothing to cut: no boundary shape yet: press Pick, then click a closed shape'), 'the note says why nothing is cut: ' + JSON.stringify(note()));
+    ok(note().endsWith('nothing to cut: no boundary shape yet: press Pick, then click a closed shape'), 'the row says why nothing is cut: ' + JSON.stringify(note()));
     eq(pockets().length, 0, 'nothing exported for it');
     const n1 = st.history.length;
     pressEl('.cut-boundary-pick');
@@ -249,10 +257,10 @@ const payload = () => ({
     renamePlanKeys(new Map([['loop:a', 'profile:p1']]), new Set(), plan);
     eq([[...plan.keys()], plan.get('loop:b').boundaryShape], [['profile:p1', 'loop:b'], 'profile:p1'], 'renamePlanKeys: the record and the boundary shape that names it');
     // Inside a shape smaller than the bit: the refusal note
-    V2_PLAN.get(pk).boundaryTool = 'inside'; V2_PLAN.get(pk).boundaryOffset = -18;
+    V2_PLAN.get(pk).boundaryOffset = -18 - 6.35; // TASK 1153 (b): Inside at -18 = the offset -18 + (0.25 - 1.25) x the 6.35 mm bit, the bit outside the boundary (no Tool rule any more)
     clickAt(5, -5);
-    ok(note().includes('Roughing: nothing to cut: the boundary leaves no room for the bit'), 'Inside the window shrunk by 18 mm: no room for the bit: ' + JSON.stringify(note()));
-    delete V2_PLAN.get(pk).boundaryTool; delete V2_PLAN.get(pk).boundaryOffset;
+    ok(note().endsWith('nothing to cut: the boundary leaves no room for the bit'), 'Inside the window shrunk by 18 mm: no room for the bit: ' + JSON.stringify(note()));
+    delete V2_PLAN.get(pk).boundaryOffset;
     // save + reload
     const saved = captureShaperDoc();
     const svgBefore = exportOf();
@@ -288,7 +296,7 @@ eq(levelsBand({ topDepth: 5, bottomDepth: 5 }, 7).empty, true, 'Top = Bottom: an
     const clickRaw = (x, y) => { const p = worldToScreen(pc, { x, y }); app.click(Math.round(p.x), Math.round(p.y), { target: pc }); };
     const clickAt = (x, y) => clickOpen(app, () => clickRaw(x, y)); // TASK S2: OK the open operation, click, open the clicked shape's operation (tests/helpers/prepare-open.js)
     const rows = () => [...doc.querySelectorAll('.cut-rows .cut-row')].filter((x) => x.style.display !== 'none' && !('off' in x.dataset) && !('offTab' in x.dataset)).map((x) => x.dataset.row || x.dataset.param);
-    const note = () => [...doc.querySelectorAll('.cut-note div')].map((d) => d.textContent);
+    const note = () => openRowSub(app); // TASK 1153: a refusal is said on the operation's row (the card's notes section is gone)
     const setFieldRaw = (sel, text) => { const inp = q(sel); inp.value = text; inp.dispatchEvent(new app.window.Event('change')); };
     const setField = (sel, text) => editStep(app, () => setFieldRaw(sel, text)); // TASK S2: a change of the open operation = its own step (tests/helpers/prepare-open.js)
     const els = (type) => [...shaperSvgOf(st, planEntries()).matchAll(/<path [^>]*\/>/g)].map((x) => x[0]).filter((x) => new RegExp(`shaper:cutType="(${type})"`).test(x));
@@ -323,15 +331,15 @@ eq(levelsBand({ topDepth: 5, bottomDepth: 5 }, 7).empty, true, 'Top = Bottom: an
     ok(Math.max(...f) === 4.5, 'Depth 5 + floor allowance 0.5: the deepest level at 4.5');
     setField('.cut-top-depth', '6');
     eq(els('pocket').length, 0, 'Top 6 under a 4.5 depth: nothing cut');
-    ok(note().includes('Roughing: nothing to cut: no level between the Top and the Depth (less the floor allowance)'), 'the note says why: ' + JSON.stringify(note()));
+    ok(note().endsWith('nothing to cut: no level between the Top and the Depth (less the floor allowance)'), 'the row says why: ' + JSON.stringify(note()));
     setField('.cut-top-depth', ''); setField('.cut-depth', ''); setField('.cut-floor-allowance', '0');
     eq(els('pocket'), all, 'all cleared: the default export');
     // the Contour: its own Heights (TASK S2: its own Depth)
     addContourV2(key);
-    const call = els('outside|inside'), rough = els('pocket'); // (TASK S2: adding the Contour no longer sets the Roughing's allowance)
+    const call = els('outside|inside|online'), rough = els('pocket'); // (TASK S2: adding the Contour no longer sets the Roughing's allowance)
     const crec = V2_PLAN.get(contourKeyOf(key));
     crec.topDepth = 2; crec.floorAllowance = 1;
-    const c2 = els('outside|inside').map(depthOf);
+    const c2 = els('outside|inside|online').map(depthOf);
     ok(c2.length > 0 && c2.every((d) => d > 2 && d <= D - 1 + 1e-9) && Math.abs(Math.max(...c2) - (D - 1)) < 1e-6, `the Contour's band: deeper than 2, the last level at the part's depth less 1 (${D - 1})`);
     ok(c2.length < call.length, 'fewer contour passes');
     eq(els('pocket'), rough, 'the Roughing is not affected by the heights of the Contour');

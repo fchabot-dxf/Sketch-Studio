@@ -20,6 +20,7 @@ import { installFakeDriveSession } from './helpers/fake-drive-session.js';
 import * as M from './helpers/stl-mesh.js';
 import { openOpLive, okLive } from './helpers/prepare-open-live.js';
 import { addOnReliefLive } from './helpers/relief-op-1078-live.js';
+import { bitTabLive, menuRowsLive } from './bit-menu-1148.js'; // TASK 1148
 
 const EVIDENCE_DIR = path.resolve('.evidence/1111');
 fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
@@ -84,6 +85,7 @@ export async function noCustomPhase(phone) {
     await cardTab('tool');
     await clickEl('#prepare-panel .cut-bit-trigger');
     await waitFor(`!document.querySelector('.cut-bit-pop').hidden`, 'the Tool menu');
+    await bitTabLive({ evalJs, clickEl }, id); // TASK 1148: the bit's type tab
     await clickEl(`.cut-bit-opt[data-bit="${id}"]`);
     await waitFor(`document.querySelector('.cut-bit-cur').textContent === ${JSON.stringify(name)}`, `the card names ${name}`);
   };
@@ -136,10 +138,11 @@ export async function noCustomPhase(phone) {
     await shotToolTab('broken-card');
     await clickEl('#prepare-panel .cut-bit-trigger');
     await waitFor(`!document.querySelector('.cut-bit-pop').hidden`, 'the Tool menu');
-    const menu = await evalJs(`[...document.querySelectorAll('.cut-bit-pop > *')].map((e) => e.dataset.bit ?? e.textContent)`);
+    const menu = [...await menuRowsLive({ evalJs, clickEl }, `(e) => e.dataset.bit`), ...await evalJs(`[...document.querySelectorAll('.cut-bit-pop > .cut-bit-edit')].map((e) => e.textContent)`)]; // TASK 1148: the bits tab by tab, then the entry
     assert.deepStrictEqual(menu, ['em-1-16in', 'em-1-8in', 'em-1-4in', 'em-3-8in', 'em-1-2in', 'bn-finisher', 'vb-60', 'tem-1', 'Edit my bits…'], 'the Tool menu: My bits and Edit my bits..., no Custom');
     await shot('tool-menu', ['#prepare-panel .cut-row[data-row="bit"]', '.cut-bit-pop'], phone ? 2 : 1.5);
-    await clickEl('#prepare-panel .cut-bit-trigger');
+    await evalJs(`document.body.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true }))`); // TASK 1148: a press outside the card closes the menu (on a phone it covers its Tool row)
+    await waitFor(`document.querySelector('.cut-bit-pop').hidden`, 'the Tool menu closes');
     // the describing line
     await pickBit('em-1-4in', '1/4 in end mill');
     assert.strictEqual((await card()).line, null, 'the 1/4 in end mill: its name says it all, no line');

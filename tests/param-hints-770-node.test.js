@@ -35,8 +35,8 @@ for (const [id, e] of Object.entries(PARAM_HINTS)) {
   for (const item of e.items || []) ok(PARAM_HINTS[item], `${id}: its item ${item} has an entry`);
 }
 eq([hintText('finishAllowance', { loop: false }), hintText('finishAllowance', { loop: true })],
-  ['Left on the walls by the clearing passes; the Origin’s inside cut takes it off for a clean edge. 0 = none.', 'Left on the walls by the clearing passes; the loop’s turn along the wall takes it off for a clean edge. 0 = none.'],
-  'Finish allowance (TASK 766): its hint follows the Loop box');
+  ['Left on every wall by the roughing levels, for a finishing pass (a Contour) to take off. 0 = none.', 'Left on every wall by the roughing levels, for a finishing pass (a Contour) to take off. 0 = none.'],
+  'Finish allowance: TASK 1153 (e): only the Roughing has the row (a Pocket\u2019s is fixed): its hint is the Roughing\u2019s, whatever the Loop (TASK 766\u2019s Loop wording retired with the Pocket\u2019s row)');
 const CHOICES = { cutType: CUT_TYPES.map((t) => [t.id, t.menuLabel]), clearing: CLEARING_CHOICES.map((c) => [c.id, c.label]), cutterShape: CUTTER_SHAPES.map((s) => [s.id, s.label]), holdPart: HOLD_PART.modes.map((m) => [m.id, m.label]) };
 for (const [param, list] of Object.entries(CHOICES)) for (const [id, label] of list) {
   ok(PARAM_HINTS[choiceId(param, id)], `${param} ${id}: an entry`);
@@ -69,6 +69,7 @@ const STATES = [
   { cutType: 'roughing' }, { cutType: 'contour', stepDepth: 0.25, cutterShape: 'ballnose' }, // TASK 792: a drawn region's Roughing, a part's Contour card
   { cutType: 'roughing', levels: [{ z: 1, loops: [[0, 0, 10, 0, 10, 10]] }] }, { cutType: 'roughing', levels: [{ z: 1, loops: [[0, 0, 10, 0, 10, 10]] }], roughLayout: 'nested' }, // TASK 792: a part with levels: its Layout row
   { cutType: 'contour', stepDepth: 0.25, cutterShape: 'ballnose', levels: [{ z: 1, loops: [[0, 0, 10, 0, 10, 10]] }] }, // TASK 809: a Contour of a part with levels: its Smoothing row
+  { cutType: 'contour', stepDepth: 0.25, cutterShape: 'ballnose', levels: [{ z: 1, loops: [[0, 0, 10, 0, 10, 10]] }], adaptiveHeights: true, leftover: 0.1 }, // TASK 1124: Adaptive heights on: its Leftover row (the Step depth greyed)
   // TASK 810: Roughing's boundary rows: the Stock greyed (no Stock) / offered, Shape with its Pick (and Cancel pick while picking), a typed offset
   { cutType: 'roughing', levels: [{ z: 1, loops: [[0, 0, 10, 0, 10, 10]] }], boundaryCtx: { hasStock: true } },
   { cutType: 'roughing', levels: [{ z: 1, loops: [[0, 0, 10, 0, 10, 10]] }], boundary: 'shape', boundaryTool: 'inside', boundaryOffset: -2 },
@@ -97,10 +98,10 @@ for (const { boundaryCtx, wallsCtx, ...record } of STATES) {
     const trig = row.querySelector('[data-hint]'), base = hintText(trig.dataset.hint, { loop: finishInLoop(record.clearing, record.loop === true), pocket: record.cutType === 'pocket', online: record.cutType === 'online', roughing: record.cutType === 'roughing', contour: record.cutType === 'contour' });
     ok(hintFor(trig).endsWith(base) && hintFor(trig).length > base.length + 10, `${name} ${row.dataset.row}: the greyed row's tooltip starts with its reason`);
   }
-  for (const tab of [...host.querySelectorAll('.cut-tab')].filter(visible)) { // TASK 810: a Roughing / Contour card's tabs: each shows its name, its tooltip is its hint
+  for (const tab of [...host.querySelectorAll('.cut-tab')].filter(visible)) { // TASK 810: a Roughing / Contour card's tabs: each shows its name, its tooltip is its hint. TASK 1131: its icon; its name = its aria-label, and its hint starts with it
     const n = tab.querySelector('[data-hint]');
     seen.add(n.dataset.hint);
-    eq([n.textContent, hintFor(n)], [hintLabel(n.dataset.hint), hintText(n.dataset.hint)], `${name}: the tab ${n.dataset.hint}: its name and its hint`);
+    eq([n.textContent, tab.getAttribute('aria-label'), hintFor(n), hintFor(n).startsWith(hintLabel(n.dataset.hint) + ':')], ['', hintLabel(n.dataset.hint), hintText(n.dataset.hint), true], `${name}: the tab ${n.dataset.hint}: its icon (no text), its name and its hint`);
   }
   ok(!host.querySelector('.sk-hint, .sk-hint-trigger, .sk-hint-i, .sk-opt-hint'), `${name}: TASK 805: no hint text or (i) is laid out in the card`);
   // the menus: each row shows its name only (its hint is the tooltip)
@@ -153,20 +154,7 @@ for (const { boundaryCtx, wallsCtx, ...record } of STATES) {
   eq(hintText('cutDepth'), 'One flat depth for every shape. From model: each shape’s own model depth (the deepest point of a sloped shape).', 'a flat type’s Depth');
   seen.add('levelsDepth');
 }
-{ // TASK 888: a Roughing's / Contour's Split into files (Passes tab): the choice and its number row, named by the mode (Depth per file / Levels per file)
-  for (const [mode, id] of [['depth', 'splitDepth'], ['levels', 'splitLevels']]) {
-    panel.update({ mode: 'op', kind: 'loop', title: 'Contour 1 · 1 shape', shapes: [{ key: 'loop:a', label: 'Shape 40 × 40 mm' }], boundary: { hasStock: false, picking: false }, record: { cutType: 'contour', stepDepth: 0.25, cutterShape: 'ballnose', splitFiles: mode } });
-    press(host.querySelector('.cut-tab[data-tab="passes"]'));
-    const els = [...host.querySelectorAll('[data-hint]')].filter(visible);
-    for (const h of ['splitFiles', 'splitFiles:off', 'splitFiles:depth', 'splitFiles:levels', id]) {
-      const el = els.find((e) => e.dataset.hint === h);
-      ok(el, `the Contour card (${mode}) shows ${h}`);
-      eq(hintFor(el), hintText(h), `${h}: its tooltip is its hint`);
-      eq(el.textContent, hintLabel(h), `${h}: its name is the table's`);
-      seen.add(h);
-    }
-  }
-}
+// (TASK 888's Split into files rows: TASK 1153 (f): gone from the cards (a saved split is kept and exported as before): their entries left the table)
 
 // ── 3. every entry is rendered somewhere ──
 const html = fs.readFileSync(new URL('../apps/shaper/index.html', import.meta.url), 'utf8');
@@ -187,7 +175,8 @@ for (const m of fusionBridgeJs.matchAll(/hint(?:Label|Text)\('([A-Za-z]+)'/g)) s
 const stlCardJs = fs.readFileSync(new URL('../apps/shaper/src/stl-card.js', import.meta.url), 'utf8'); // TASK 790: the STL card's rows and title
 const toolTableJs = fs.readFileSync(new URL('../apps/shaper/src/tool-table-window.js', import.meta.url), 'utf8'); // TASK 842: the Tool table window's labels
 for (const m of toolTableJs.matchAll(/data-hint="([A-Za-z]+)"|hint: '([A-Za-z]+)'/g)) seen.add(m[1] || m[2]);
-if (toolTableJs.includes('b.dataset.hint = `cutterShape:${id}`')) for (const sh of CUTTER_SHAPES) seen.add(choiceId('cutterShape', sh.id)); // TASK 1112: the catalogue's tabs: every cutter shape (a bit's type is shown, no longer offered for a change)
+const bitTabsJs = fs.readFileSync(new URL('../apps/shaper/src/bit-type-tabs.js', import.meta.url), 'utf8'); // TASK 1148: the type tabs (the list's, the catalogue's, the Tool menu's) are built by the ONE bit-type-tabs.js
+if (bitTabsJs.includes('b.dataset.hint = `cutterShape:${id}`')) for (const sh of CUTTER_SHAPES) seen.add(choiceId('cutterShape', sh.id)); // TASK 1112: the catalogue's tabs: every cutter shape (a bit's type is shown, no longer offered for a change)
 for (const m of stlCardJs.matchAll(/data-hint="([A-Za-z]+)"|hintLabel\('([A-Za-z]+)'\)|hint: '([A-Za-z]+)'/g)) seen.add(m[1] || m[2] || m[3]); // TASK 1108: its size fields (SIZE_FIELDS: hint ids as data)
 const fusionPartJs = fs.readFileSync(new URL('../apps/shaper/src/fusion-part.js', import.meta.url), 'utf8'); // TASK 1092: the Fusion panel's Show in Fusion / Fusion part detail
 for (const m of fusionPartJs.matchAll(/data-hint="([A-Za-z]+)"/g)) seen.add(m[1]);

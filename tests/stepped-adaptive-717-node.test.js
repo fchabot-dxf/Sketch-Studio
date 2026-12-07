@@ -10,6 +10,7 @@
 //     the same text in the Review info, export == Review (plain pockets at their own depths), one undo step per change, the last value remembered,
 //     a vertical pocket offers no stepped type, OFF exports byte-identically to a 716 record, inches.
 //  3. save + reload keep the adaptive record and the export byte-identical.
+import { openRecord } from './op-row-1153.js'; // TASK 1153
 import assert from 'node:assert';
 import fs from 'node:fs';
 import { open, createProfile, createNamedDesign } from './helpers/node-app.js';
@@ -17,7 +18,7 @@ import { worldToScreen } from '#ui/coords.js';
 import SettingsManager from '#core/settings-manager.js';
 import { exportShaperSVG } from '#core/shaper-export.js';
 import { steppedTerraces, stepDeviation, terraceOptions, STEP_RESOLUTION, resolutionLevel } from '#core/stepped-cut.js';
-import { planEntries, planReliefItems, planSteppedNotes, lastAdaptiveSteps, lastStepDeviation } from '../apps/shaper/src/cut-plan.js';
+import { planEntries, planReliefItems, planSteppedNotes, lastAdaptiveSteps, lastStepDeviation, steppedNoteItems } from '../apps/shaper/src/cut-plan.js';
 import { importFusionSelection, slopeFromRegion } from '../apps/shaper/src/fusion-import.js';
 import { fileImportedOps } from './fusion-op-1086.js'; // TASK 1086: a Fusion selection comes in with no operation
 import { exportEncoding, CUT_TYPES } from '../apps/shaper/src/shaper.js';
@@ -134,7 +135,7 @@ const harness = (app) => {
   const clickAt = (x, y) => clickOpen(app, () => clickRaw(x, y)); // TASK S2: OK the open operation, click, open the clicked shape's operation (tests/helpers/prepare-open.js)
   const menu = () => [...doc.querySelectorAll('#prepare-ribbon .sk-ribbon-group[data-section="operations"] .sk-ribbon-btn')].map((b) => b.id.replace(/^op-type-/, '')).sort(); // TASK 1105: the types offered = the operations toolbar's buttons (the card's type menu is gone), sorted
   const pick = (id) => editStep(app, () => remakeAs(app, id)); // TASK 1105: the operations toolbar's button (a NEW operation, open); an operation open: Cancel / its list row's X, its shapes selected again, then the button (no type menu in the card: tests/helpers/prepare-open.js remakeAs)
-  const note = () => [...doc.querySelectorAll('.cut-note div')].map((d) => d.textContent);
+  const note = () => steppedNoteItems(openRecord(app)).map((i) => i.text); // TASK 1153: the card's notes section is gone; the words are still cut-plan.js steppedNoteItems' (read off the open operation's record)
   const set = (cls, text) => editStep(app, () => { const inp = q(cls); inp.value = text; inp.dispatchEvent(new app.window.Event('change')); }); // TASK S2: a change of the open operation = its own step (tests/helpers/prepare-open.js)
   const check = (on) => editStep(app, () => { const c = q('.cut-adaptive'); c.checked = on; c.dispatchEvent(new app.window.Event('change')); }); // TASK S2: a change of the open operation = its own step (tests/helpers/prepare-open.js)
   const rows = () => [...doc.querySelectorAll('.cut-rows .cut-row')].filter((r) => r.style.display !== 'none' && !('off' in r.dataset)).map((r) => r.dataset.row || r.dataset.param);
@@ -166,7 +167,7 @@ const mmStr = (ds) => ds.map((d) => d.toFixed(3) + ' mm');
     h.pick('roughing');
     const r0 = V2_PLAN.get(pk);
     eq([r0.stepDepth, r0.adaptiveSteps, r0.stepDeviation], [1, false, 0.25], 'a new stepped record: step 1 mm, Adaptive stepping OFF, resolution Medium (0.25 mm) ready');
-    eq(h.rows(), ['cutDepth', 'topDepth', 'floorAllowance', 'finishAllowance', 'adaptiveSteps', 'stepDepth', 'splitFiles', 'cutOffset', 'bit'] /* TASK 1111: no Custom diameter / shape rows */ /* TASK 842: the Bit row; TASK 888: Split into files */, 'TASK 810: + the Heights rows; OFF: the checkbox, then the Step depth row (no Resolution row); TASK 792: Roughing\'s allowance and Contour rows');
+    eq(h.rows(), ['cutDepth', 'topDepth', 'floorAllowance', 'finishAllowance', 'adaptiveSteps', 'cutOffset', 'bit', 'stepDepth'] /* TASK 1153: the Step depth under the Tool row */ /* TASK 1153: no Split into files row */ /* TASK 1111: no Custom diameter / shape rows */ /* TASK 842: the Bit row; TASK 888: Split into files */, 'TASK 810: + the Heights rows; OFF: the checkbox, then the Step depth row (no Resolution row); TASK 792: Roughing\'s allowance and Contour rows');
     eq([h.q('.cut-adaptive').checked, h.q('.cut-row[data-row="adaptiveSteps"] .cut-check').textContent.trim()], [false, 'Adaptive stepping'], 'the checkbox reads "Adaptive stepping", unchecked');
     eq([h.q('.cut-row[data-row="stepDeviation"]').dataset.off !== undefined, h.q('.cut-row[data-row="stepDepth"]').dataset.off !== undefined], [true, false], 'TASK 813: the Resolution row stays in place, greyed (inert), while Adaptive stepping is off; the Step depth row is live');
     eq(h.note(), ['Pocket 1 (8mm): 4 steps, 5 to 8 mm · outlines 0.172–2.236 mm apart'], 'OFF: the 716 note');
@@ -184,13 +185,13 @@ const mmStr = (ds) => ds.map((d) => d.toFixed(3) + ' mm');
     const hist = app.state.history.length;
     h.check(true);
     eq([V2_PLAN.get(pk).adaptiveSteps, lastAdaptiveSteps(), app.state.history.length], [true, true, hist + 1], 'checked: stored on the record, remembered, ONE undo step');
-    eq(h.rows(), ['cutDepth', 'topDepth', 'floorAllowance', 'finishAllowance', 'adaptiveSteps', 'stepDeviation', 'splitFiles', 'cutOffset', 'bit'] /* TASK 1111: no Custom diameter / shape rows */ /* TASK 842: the Bit row; TASK 888: Split into files */, 'TASK 810: + the Heights rows; ON: the Resolution row in place of the Step depth row');
+    eq(h.rows(), ['cutDepth', 'topDepth', 'floorAllowance', 'finishAllowance', 'adaptiveSteps', 'stepDeviation', 'cutOffset', 'bit'] /* TASK 1153: no Split into files row */ /* TASK 1111: no Custom diameter / shape rows */ /* TASK 842: the Bit row; TASK 888: Split into files */, 'TASK 810: + the Heights rows; ON: the Resolution row in place of the Step depth row');
     eq([h.q('.cut-row[data-row="stepDeviation"] .cut-field-label').textContent, h.q('.cut-step-deviation').value, h.presets('stepDeviation'), h.presets('stepDepth').length], ['Resolution', '0.25', ['Coarse', 'Medium*', 'Fine'], 4], 'Resolution 0.25 mm, presets Coarse / Medium (active) / Fine; the Step depth row stays in place, greyed (TASK 813)');
     const medium = depthsOf(adaptive(slopeOf('03-pocket-floor-fillet', 'pocket'), 'pocket', 0.25, 8));
     const noteMedium = h.note();
     console.log('card note, Medium: ' + JSON.stringify(noteMedium));
     ok(noteMedium[0].startsWith('Pocket 1 (8mm): adaptive, Medium (0.25 mm): 7 steps at 6.193 · 6.69 · 7.071 · 7.386 · 7.67 · 7.925 · 8 mm · outlines 0.'), 'the note: adaptive, the level, the steps, the spacing');
-    eq([...app.document.querySelectorAll('.cut-note-warn')].map((w) => [w.textContent, w.title]), [[noteMedium[0].slice(noteMedium[0].indexOf(' · outlines ')), 'outlines this close may be hard to pick on the Origin: try a coarser resolution']], 'the spacing under 1/16 in is flagged (716\'s hint)');
+    eq(steppedNoteItems(openRecord(app)).filter((i) => i.warn).map((i) => [i.warn, i.title]), [[noteMedium[0].slice(noteMedium[0].indexOf(' · outlines ')), 'outlines this close may be hard to pick on the Origin: try a coarser resolution']], 'the spacing under 1/16 in is flagged (716\'s hint)');
     eq(planSteppedNotes(V2_PLAN), noteMedium, 'the Review info gets the same text');
     let svg = exportOf(app);
     const mediumSvg = svg;

@@ -15,6 +15,7 @@ import crypto from 'node:crypto';
 import { launchBrowser, sleep } from './helpers/cdp-browser.js';
 import { touchGestures } from './helpers/touch-gestures.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
+import { listTabLive } from './bit-menu-1148.js'; // TASK 1148
 
 const EVIDENCE_DIR = path.resolve('.evidence/1112');
 fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
@@ -132,6 +133,7 @@ export async function lockedBitsPhase(phone) {
     await clickEl(`${M} .tt-catalogue-done`);
     await waitFor(`!document.querySelector('${M} .tt-list').hidden`, 'Done: the list');
     // its Edit: the sizes locked
+    await listTabLive({ evalJs, clickEl }, id); // TASK 1148: the list's tab of the bit's type
     await clickEl(`${M} .tt-row[data-bit="${id}"] .tt-edit`);
     await waitFor(`!document.querySelector('${M} .tt-form').hidden`, 'its form');
     const form = await evalJs(`({ sizes: [...document.querySelectorAll('${M} .tt-sizes .sync-field')].map((f) => [f.querySelector('label').textContent, f.querySelector('input').value, f.querySelector('input').disabled]),
@@ -165,6 +167,7 @@ export async function lockedBitsPhase(phone) {
     const five = await evalJs(`import('/apps/shaper/src/tool-table.js').then((m) => JSON.parse(JSON.stringify(m.loadBits().find((b) => b.name === '5 mm ball nose') || null)))`);
     assert.ok(five && five.type === 'ballnose' && five.diameter === 5 && !five.source, 'New bit: a 5 mm ball nose, the user\'s own: ' + JSON.stringify(five));
     // its Edit: everything editable but its type
+    await listTabLive({ evalJs, clickEl }, five.id); // TASK 1148
     await clickEl(`${M} .tt-row[data-bit="${five.id}"] .tt-edit`);
     await waitFor(`!document.querySelector('${M} .tt-form').hidden`, 'its form');
     assert.deepStrictEqual(await evalJs(`[document.getElementById('tt-diameter').disabled, document.querySelector('${M} .tt-preset-note').hidden, [...document.querySelectorAll('${M} .tt-types button')].length, document.querySelector('${M} .tt-types .tt-type').textContent]`), [false, true, 0, 'ball nose'], 'the user\'s bit: its diameter editable, no line, its type shown only');

@@ -64,6 +64,11 @@ export function cutterHeightAt(shape, toolDia, x, taper) {
   if (!isTaperedCutter(shape)) return null;
   const g = taperGeom(shape, toolDia, taper), r = Math.abs(Number(x));
   if (!g || !(r <= g.rs)) return null;
+  return taperHeight(g, r);
+}
+// a tapered cutter's height above its tip at radius r (0 <= r <= its shank radius), from its cone (taperGeom): THE formula (cutterHeightAt, cutterProfile's depthAt).
+// TASK 1124: cutterProfile's depthAt reads it with its own cone, made once (the 3D Review asks it for every grid point a pass sweeps: the cone was rebuilt each time)
+function taperHeight(g, r) {
   if (r <= g.xt) return g.ball ? g.rt - Math.sqrt(Math.max(0, g.rt * g.rt - r * r)) : 0;
   return g.ht + (r - g.xt) / g.t;
 }
@@ -92,7 +97,7 @@ export function cutterProfile(shape, toolDia, angle, depth, taper = null) {
     if (!g) return null;
     // where the cutter's surface reaches the top of the cut (height = d): on the ball / the flat tip, or on the cone; never wider than the shank
     const reach = d <= g.ht ? Math.sqrt(Math.max(0, g.rt * g.rt - (g.rt - d) * (g.rt - d))) : g.xt + (d - g.ht) * g.t;
-    return { shape, r, xMax: Math.min(g.rs, reach), depthAt: (x) => d - cutterHeightAt(shape, toolDia, Math.min(x, g.rs), taper) };
+    return { shape, r, xMax: Math.min(g.rs, reach), depthAt: (x) => d - taperHeight(g, Math.min(Math.abs(Number(x)), g.rs)) };
   }
   return null;
 }
@@ -111,6 +116,19 @@ export function cutterReach(shape, toolDia, angle, extra = null) {
   if (!big) return { r: Math.max(0, r), widest: Math.max(0, r), height: 0, radiusAt: () => Math.max(0, r) };
   const height = deep - big.depthAt(big.xMax);
   return { r, widest: big.xMax, height, radiusAt: (h) => (h >= height ? big.xMax : cutterProfile(shape, toolDia, angle, Math.max(Number(h) || 0, 1e-9), extra).xMax) };
+}
+
+/**
+ * TASK 1138: the cutter's SURFACE seen from its side, for the TOOL-CENTRE surface of a relief Contour (#core/relief-contour.js): `heightAt(x)` = how high above its
+ * tip its surface is at radius x (0 <= x <= widest: the inverse of cutterReach's radiusAt), `widest` = the radius it reaches its widest at (cutterReach's). Read off
+ * the ONE profile (cutterProfile's depthAt of a cut deeper than the bit reaches its widest, as cutterReach reads it). A flat end mill (or a shape whose declaration
+ * is not valid: the flat end mill it then is) is 0 up to its radius. Every catalogue bit's heightAt is CONVEX and never decreasing in x.
+ */
+export function cutterSurface(shape, toolDia, angle, extra = null) {
+  const r = (Number(toolDia) || 0) / 2, deep = 1e4 * Math.max(1, r);
+  const big = r > 0 ? cutterProfile(shape, toolDia, angle, deep, extra) : null;
+  if (!big) return { widest: Math.max(0, r), heightAt: () => 0 };
+  return { widest: big.xMax, heightAt: (x) => Math.max(0, deep - big.depthAt(Math.min(Math.abs(Number(x)) || 0, big.xMax))) };
 }
 
 /**

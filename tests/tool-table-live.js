@@ -1,4 +1,4 @@
-// tests/helpers/tool-table-live.js — TASK 842 / 852: MY BITS (the tool table, renamed in 852) in the real Shaper page (desktop 1280 x 800 mouse mm: tests/tool-table-842-live.test.js; phone 390 x 844
+// tests/tool-table-live.js — TASK 842 / 852: MY BITS (the tool table, renamed in 852) in the real Shaper page (desktop 1280 x 800 mouse mm: tests/tool-table-842-live.test.js; phone 390 x 844
 // touch inches: tests/tool-table-842-phone-live.test.js). One phase: a Pocket is made (the quick flow), its card's Bit menu opens the Tool table window ("Edit tool
 // table..."), a bit is ADDED there (name, type, its own unit, a fraction, a cutting length), it is listed with its glyph and its size; picked in the operation's Bit row,
 // the card names it, the Bit diameter / Cutter shape rows are greyed, the cutting-length note shows; OK: the Operations list's tool change names it. The table persists
@@ -8,9 +8,9 @@
 import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
-import { sleep } from './cdp-browser.js';
-import { openPocketPage } from './pocket-live.js';
-import { REVIEW_BUILT } from './review-built.js'; // TASK 880: the 3D build is waited for through lastBuild (no build line on screen)
+import { sleep } from './helpers/cdp-browser.js';
+import { openPocketPage } from './helpers/pocket-live.js';
+import { REVIEW_BUILT } from './helpers/review-built.js'; // TASK 880: the 3D build is waited for through lastBuild (no build line on screen)
 
 const SWIFTSHADER = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']; // the 3D view in headless
 
@@ -79,7 +79,7 @@ export async function toolTablePhase({ phone }) {
     await waitFor(`document.querySelector('#tool-table-modal .tt-form').hidden`, 'saved: back to the list');
     const added = await evalJs(`(() => { const r = [...document.querySelectorAll('#tool-table-modal .tt-row')].find((x) => x.querySelector('.tt-row-name').textContent === '1/8 upcut'); return r ? { id: r.dataset.bit, size: r.querySelector('.tt-row-size').textContent, glyph: !!r.querySelector('svg.bit-prof path') } : null; })()`);
     assert.ok(added, 'the new bit is listed');
-    assert.strictEqual(added.size, 'end mill · 1/8 in (3.175 mm)', 'with its type and size in its own unit (the other in brackets)');
+    assert.strictEqual(added.size, '1/8 in (3.175 mm)', 'with its size in its own unit (the other in brackets); TASK 1148: the one short line, the tab says the type');
     assert.ok(added.glyph, 'with its type glyph');
     await shot(`842-window-added${sfx}.png`, '#tool-table-modal .tt-card', phone ? 2 : 1.5);
     await clickElRaw('#tool-table-modal .tt-close');
@@ -97,17 +97,18 @@ export async function toolTablePhase({ phone }) {
     await waitFor(`!document.querySelector('.cut-bit-pop').hidden`, 'the Bit menu');
     await clickEl(`.cut-bit-opt[data-bit="${added.id}"]`);
     await sleep(400);
-    const cardNow = await evalJs(`({ bit: document.querySelector('.cut-bit-cur').textContent, line: document.querySelector('.cut-bit-line').textContent, custom: !!document.querySelector('.cut-row[data-param="toolDia"], .cut-row[data-row="cutterShape"]'), note: [...document.querySelectorAll('.cut-note div')].map((d) => d.textContent) })`);
+    const cardNow = await evalJs(`({ bit: document.querySelector('.cut-bit-cur').textContent, line: document.querySelector('.cut-bit-line').textContent, custom: !!document.querySelector('.cut-row[data-param="toolDia"], .cut-row[data-row="cutterShape"]') })`);
     assert.strictEqual(cardNow.bit, '1/8 upcut', 'the card names the picked bit');
     assert.ok(cardNow.line === 'End mill · cuts 1/2 in deep' && !cardNow.custom, 'TASK 1111: the line under the Tool menu says what its name does not (no Bit diameter / Cutter shape rows): ' + cardNow.line);
     const want = phone ? 'This cut goes 1 in deep, deeper than the 0.5 in cutting length of 1/8 upcut.' : 'This cut goes 20 mm deep, deeper than the 12.7 mm cutting length of 1/8 upcut.';
-    assert.ok(cardNow.note.includes(want), 'the cutting-length note: ' + JSON.stringify(cardNow.note));
     await evalJs(`document.querySelector('#prepare-panel .cut-rows').scrollTop = 1e6`); await sleep(200); // the Bit, Bit diameter and Cutter shape rows are the card's last rows
-    await shot(`842-card-picked${sfx}.png`, phone ? '#prepare-panel' : ['#prepare-panel .cut-row[data-row="bit"]', '#prepare-panel .cut-note'], 2);
+    await shot(`842-card-picked${sfx}.png`, phone ? '#prepare-panel' : ['#prepare-panel .cut-row[data-row="bit"]'], 2);
     await clickElRaw('#prepare-panel .cut-ok');
     await sleep(600);
     if (phone && await evalJs(`document.querySelector('#prepare-ops .ops-body').hidden`)) await clickElRaw('#prepare-ops .ops-head');
-    await waitFor(`[...document.querySelectorAll('#prepare-ops .ops-tool-text')].some((e) => e.textContent === 'Change to 1/8 upcut')`, 'the Operations list names the bit in its tool change');
+    await waitFor(`[...document.querySelectorAll('#prepare-ops .ops-sub')].some((e) => e.textContent.startsWith('1/8 upcut'))`, 'the Operations list row names the bit (TASK 1132: no tool-change heading rows)');
+    // TASK 1153: the cutting-length line was the card's note; it is the operation's row now
+    assert.ok(await evalJs(`[...document.querySelectorAll('#prepare-ops .ops-sub')].some((e) => e.textContent.includes(${JSON.stringify(want)}))`), 'the cutting-length line on the operation\u2019s row: ' + JSON.stringify(await evalJs(`[...document.querySelectorAll('#prepare-ops .ops-sub')].map((e) => e.textContent)`)));
     await shot(`842-ops-list${sfx}.png`, '#prepare-ops', 2);
     // TASK 852: the BOWL bit, from its template; picked in the Pocket; the 3D preview shows the rounded floor edge
     if (phone && !await evalJs(`document.querySelector('#prepare-ops .ops-body').hidden`)) await clickElRaw('#prepare-ops .ops-head'); // the phone's list closes (it covers the card)
@@ -138,6 +139,7 @@ export async function toolTablePhase({ phone }) {
     await waitFor(`!document.getElementById('tool-table-modal').open`, 'the window closes');
     await clickElRaw('#prepare-panel .cut-bit-trigger');
     await waitFor(`!document.querySelector('.cut-bit-pop').hidden`, 'the Bit menu');
+    await clickEl('.cut-bit-pop .cut-bit-tab[data-type="bowl"]'); // TASK 1148: the Tool menu's type tabs
     const bowlId = await evalJs(`[...document.querySelectorAll('.cut-bit-opt')].find((o) => o.querySelector('.cut-opt-name').textContent === '1/2 in bowl bit, 3/16 in radius').dataset.bit`);
     await clickEl(`.cut-bit-opt[data-bit="${bowlId}"]`);
     await sleep(300);

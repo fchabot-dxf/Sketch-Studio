@@ -7,18 +7,19 @@ import assert from 'node:assert';
 import { exportShaperSVG } from '#core/shaper-export.js';
 import { findLoops } from '#core/loop-finder.js';
 import { worldToScreen } from '#ui/coords.js';
-import { CUT_TYPES, cutTypeHasParam, effectiveCutRecord } from '../apps/shaper/src/shaper.js';
+import { CUT_TYPES, cutTypeHasParam, effectiveCutRecord, exportEncoding } from '../apps/shaper/src/shaper.js';
 import { open } from './helpers/node-app.js';
 
 // ── declaration + export + preview (pure) ──
 const ALL3 = ['cutDepth', 'cutOffset', 'toolDia'];
 const decl = Object.fromEntries(CUT_TYPES.map((t) => [t.id, t.params]));
-const ROUGHING = [...ALL3, 'stepDepth', 'adaptiveSteps', 'stepDeviation', 'finishAllowance', 'roughLayout', 'roughOrder', 'minTerraceWidth', 'smoothing', 'boundary', 'boundaryTool', 'boundaryOffset', 'topDepth', 'bottomDepth', 'floorAllowance', 'splitFiles', 'splitDepth', 'splitLevels', 'supports', 'columnDia', 'ribWidth', 'supportSpacingX', 'supportSpacingY', 'supportDir', 'supportX', 'supportY', 'supportBy', 'supportFile']; // TASK 1122: its Supports; TASK 1077: Roughing's Order; TASK 888: Split into files; TASK 810: the machining boundary and the Heights; TASK 809: Smoothing (a part with levels); TASK 714: a stepped type adds its step depth row (task 715's Min spacing row was removed by 716); TASK 717: the Adaptive stepping checkbox + its Resolution row; TASK 792: Roughing replaced the 3 stepped types: + its allowance and the Contour row
+const ROUGHING = [...ALL3, 'stepDepth', 'adaptiveSteps', 'stepDeviation', 'finishAllowance', 'boundary', 'boundaryOffset', 'topDepth', 'bottomDepth', 'floorAllowance', 'supports', 'columnDia', 'ribWidth', 'supportSpacingX', 'supportSpacingY', 'supportDir', 'supportX', 'supportY', 'supportBy', 'supportFile']; // TASK 1122: its Supports; TASK 1077: Roughing's Order; TASK 888: Split into files; TASK 810: the machining boundary and the Heights; TASK 809: Smoothing (a part with levels); TASK 714: a stepped type adds its step depth row (task 715's Min spacing row was removed by 716); TASK 717: the Adaptive stepping checkbox + its Resolution row; TASK 792: Roughing replaced the 3 stepped types: + its allowance and the Contour row; TASK 1153: no Layout, Order, Min terrace width, Smoothing, boundary Tool or Split into files rows
 const HOLD = [...ALL3, 'holdPart', 'tabCount', 'tabWidth', 'holdThickness']; // TASK 742: a plain Outside / Inside declares its Hold part rows (never exported as attributes)
-const POCKET = [...ALL3, 'clearing', 'stepover', 'finishAllowance', 'loop', 'rasterAngle']; // TASK 745: the plain Pocket declares its Clearing rows (never exported as attributes); TASK 750: Loop, no depth per pass; TASK 778: pocket lead-in removed (replaced by start mark)
-const ONLINE = HOLD; // TASK 775: On line takes the Hold part rows (its tabs are gaps in the line); TASK 836: its Lead-in rows removed
-assert.deepStrictEqual(decl, { exterior: HOLD, interior: HOLD, pocket: POCKET, online: ONLINE, guide: ALL3, stock: ['cutDepth', 'sculptedOn'] /* TASK 898 */, roughing: ROUGHING, contour: ['cutDepth', 'cutOffset', 'toolDia', 'stepDepth', 'smoothing', 'topDepth', 'bottomDepth', 'floorAllowance', 'walls', 'wallSide', 'splitFiles', 'splitDepth', 'splitLevels'] /* TASK S2: its own Depth and Wall side; TASK 888: Split into files; TASK 1075: its Offset */ }, 'ONE params declaration per cut type (TASK 472: Stock has the thickness row; TASK 898: + where a sculpted part sits)');
-assert.ok(cutTypeHasParam('exterior', 'cutOffset') && cutTypeHasParam('online', 'cutOffset') && cutTypeHasParam('online', 'toolDia') && cutTypeHasParam('guide', 'cutDepth') && cutTypeHasParam('guide', 'cutOffset') && cutTypeHasParam('guide', 'toolDia'), 'guide keeps all three (Studio allows it)');
+const POCKET = [...ALL3, 'clearing', 'stepover', 'loop']; // TASK 1153 (e): no Finish allowance / Raster angle rows // TASK 745: the plain Pocket declares its Clearing rows (never exported as attributes); TASK 750: Loop, no depth per pass; TASK 778: pocket lead-in removed (replaced by start mark)
+const ONLINE = ['cutDepth', 'toolDia', 'holdPart', 'tabCount', 'tabWidth', 'holdThickness']; // TASK 775: On line takes the Hold part rows (its tabs are gaps in the line); TASK 836: its Lead-in rows removed; TASK 1153 (a): no Offset row (its file still writes it: exportParams)
+assert.deepStrictEqual(decl, { exterior: HOLD, interior: HOLD, pocket: POCKET, online: ONLINE, guide: ALL3, stock: ['cutDepth', 'sculptedOn'] /* TASK 898 */, roughing: ROUGHING, contour: ['cutDepth', 'cutOffset', 'toolDia', 'stepDepth', 'adaptiveHeights', 'leftover' /* TASK 1124 */, 'topDepth', 'bottomDepth', 'floorAllowance', 'walls', 'wallSide'] /* TASK S2: its own Depth and Wall side; TASK 1075: its Offset; TASK 1153: no Smoothing or Split into files rows */ }, 'ONE params declaration per cut type (TASK 472: Stock has the thickness row; TASK 898: + where a sculpted part sits)');
+assert.ok(exportEncoding().find((t) => t.id === 'online').params.includes('cutOffset') && !cutTypeHasParam('online', 'cutOffset'), 'TASK 1153 (a): On line has no Offset row, its file still writes the offset (exportParams)');
+assert.ok(cutTypeHasParam('exterior', 'cutOffset') && cutTypeHasParam('online', 'toolDia') && cutTypeHasParam('guide', 'cutDepth') && cutTypeHasParam('guide', 'cutOffset') && cutTypeHasParam('guide', 'toolDia'), 'guide keeps all three (Studio allows it)');
 assert.ok(cutTypeHasParam(null, 'cutOffset'), 'no type chosen yet: nothing hidden');
 assert.deepStrictEqual(effectiveCutRecord({ cutType: 'guide', cutDepth: 5, cutOffset: 2, toolDia: 6 }), { cutType: 'guide', cutDepth: 5, cutOffset: 2, toolDia: 6, autoOffset: 0 }, 'a guide keeps its params (and has no automatic offset)');
 assert.strictEqual(effectiveCutRecord({ cutType: 'online', cutOffset: 2, cutDepth: 5, toolDia: 6 }).cutOffset, 0, 'on line: the PREVIEW ignores the offset (offsetMovesCut:false, Studio keeps the band centred)');
@@ -30,7 +31,7 @@ assert.strictEqual(effectiveCutRecord({ cutType: 'exterior', cutOffset: 2, cutDe
   const state = { joints: new Map([['a', { x: 0, y: 0 }], ['b', { x: 40, y: 0 }], ['c', { x: 40, y: 20 }], ['d', { x: 0, y: 20 }]]),
     shapes: [['s1', 'a', 'b'], ['s2', 'b', 'c'], ['s3', 'c', 'd'], ['s4', 'd', 'a']].map(([id, p, q]) => ({ id, type: 'line', joints: [p, q] })), constraints: [] };
   const loop = findLoops(state)[0];
-  const exp = (cutType, extra = {}) => exportShaperSVG({ state, entries: [{ target: { kind: 'loop', id: loop.id }, rec: { cutType, cutDepth: 5, cutOffset: 1.5, toolDia: 3.175, ...extra } }], encoding: CUT_TYPES, docUnit: 'mm' });
+  const exp = (cutType, extra = {}) => exportShaperSVG({ state, entries: [{ target: { kind: 'loop', id: loop.id }, rec: { cutType, cutDepth: 5, cutOffset: 1.5, toolDia: 3.175, ...extra } }], encoding: exportEncoding(), docUnit: 'mm' }); // TASK 1153 (a): the app's export encoding (exportParams)
   const attrs = (svg) => ['cutDepth', 'cutOffset', 'toolDia'].filter((k) => svg.includes('shaper:' + k));
   assert.deepStrictEqual(attrs(exp('guide')), ['cutDepth', 'cutOffset', 'toolDia'], 'Guide keeps and exports all three (the type may be changed on the tool later)');
   assert.deepStrictEqual(attrs(exp('online')), ['cutDepth', 'cutOffset', 'toolDia'], 'On line: all three (Studio shows and writes an offset on On Line)');
@@ -71,7 +72,7 @@ try {
     console.log(`${label}: rows ${JSON.stringify(shown[typeId])}`);
   }
   const CARD = ALL3.filter((p) => p !== 'toolDia'); // TASK 1111: the bit's size (toolDia) has no row any more: the Tool row picks a bit of My bits (its data-row 'bit')
-  assert.deepStrictEqual(shown, { online: CARD, guide: CARD, interior: CARD, pocket: CARD, exterior: CARD }, 'card rows follow the params declaration (Guide shows its depth and offset; the bit is the Tool row)');
+  assert.deepStrictEqual(shown, { online: ['cutDepth'] /* TASK 1153 (a): no Offset row */, guide: CARD, interior: CARD, pocket: CARD, exterior: CARD }, 'card rows follow the params declaration (Guide shows its depth and offset; the bit is the Tool row)');
   console.log('cut-offset-types-node: ok');
 } finally {
   await app.close();

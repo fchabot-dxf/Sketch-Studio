@@ -6,7 +6,7 @@
 //   1. the block (60 x 40 x 8 pocket, d12 through hole): the notice "Added block.stl: a relief, N levels", ONE Roughing to 19 mm, Prepare shows the
 //      STL card (file, Up +Z, Units mm, size 120 x 80 x 19 mm) above the cut card; Up -Z + the card's OK (TASK 1126) re-slices (notice "Replaced with ...", the card -Z); the
 //      footer's Undo puts +Z back. (TASK S3: a click on the relief only selects it; its Roughing is opened from its row to show the cut card, then Cancel.)
-//   2. the 10-degree drafted pocket, as it opens: the 3D Review has 9 levels (8 terraces in the pocket + the band round the part at 19 mm);
+//   2. the 10-degree drafted pocket, as it opens: the 3D Review has 8 levels (TASK 1143: 7 levels in the pocket + the band round the part at 19 mm; was 9);
 //      Generate Shaper SVG writes 9 pockets: 19, then 1..8 mm.
 //   3. the hemisphere dome, as it opens: the 3D Review has a level every 1 mm (the 0.03 mm band at 29 mm on the dome's foot only where wider than
 //      the drawing tolerance): zoomed screenshots, top and angled.
@@ -27,7 +27,7 @@ import { CREATE_NAMED_DESIGN } from './helpers/named-design.js';
 import { installFakeDriveSession } from './helpers/fake-drive-session.js'; // a named design lives in the (fake, in-memory) Drive, as for a signed-in user
 import * as M from './helpers/stl-mesh.js';
 import { addOnReliefLive } from './helpers/relief-op-1078-live.js'; // TASK 1078: a relief part's Roughing added as the user does
-import { openOpLive } from './helpers/prepare-open-live.js'; // TASK S3: a click on the relief only selects it; its operation is opened to show its card
+import { openOpLive, okLive } from './helpers/prepare-open-live.js'; // TASK S3: a click on the relief only selects it; its operation is opened to show its card
 import { reviewBuilt } from './helpers/review-built.js'; // TASK 880: the 3D build is waited for through lastBuild (no build line on screen)
 import { pressExportAction } from './helpers/export-actions.js'; // TASK 880: the Export actions are the header's (the drawer's on a phone)
 
@@ -107,6 +107,15 @@ const openStl = async (stl, what) => {
   await waitFor(`!document.getElementById('view-prepare').hidden && document.getElementById('prepare-notice').textContent.includes(${JSON.stringify(said)}) && document.getElementById('prepare-notice').textContent.includes(': a relief, ')`, what + ': the import notice');
   await sleep(400);
 };
+// TASK 1124: a relief's Roughing now starts at 0.5 mm (the test bit's own step, 1 mm, is deeper): its 1 mm step typed in its card, as a user does, so the levels
+// below stay the ones this test reads (a typed step wins)
+const roughStep1 = async (what) => {
+  const id = await evalJs(`import('/apps/shaper/src/operations-store.js').then((o) => o.storeOps().find((x) => x.type === 'roughing').id)`);
+  await openOpLive({ evalJs, waitFor, clickEl }, id);
+  await evalJs(`window.__prepareView.setOpField('stepDepth', 1)`);
+  await okLive({ evalJs, waitFor, clickEl });
+  assert.strictEqual(await evalJs(`import('/apps/shaper/src/operations-store.js').then((o) => o.storeOps().find((x) => x.type === 'roughing').settings.stepDepth)`), 1, what + ': the Roughing at 1 mm');
+};
 const review = async (levels) => {
   await openStage('review');
   await waitFor(reviewBuilt({ levels: levels }), `the Review with ${levels ?? 'any number of'} levels`);
@@ -150,6 +159,10 @@ try {
   await clickEl('.stl-ups .cut-preset[data-value="-Z"]');
   await clickEl('#prepare-panel .stl-card .stl-ok'); // TASK 1126: a change of the Mesh card is applied by its OK
   await waitFor(`/^Replaced with block\\.stl: a relief/.test(document.getElementById('prepare-notice').textContent)`, '1: -Z re-sliced');
+  // TASK 1153 PART 6 (owner: "Ok should close the card"): the Mesh card's OK folds it; its title unfolds it again, as the user does for the next change
+  await waitFor(`document.querySelector('#prepare-panel .stl-card').dataset.open === 'false'`, 'the OK folded the Mesh card');
+  await clickEl('#prepare-panel .stl-head');
+  await waitFor(`document.querySelector('#prepare-panel .stl-card').dataset.open !== 'false'`, 'the Mesh card unfolded');
   assert.deepStrictEqual([await plan(), (await card()).up], [['roughing@19'], '−Z'], '1: upside down: the relief, -Z (BUG-720: its Roughing kept)');
   await clickEl('#btn-undo');
   await waitFor(`document.querySelector('.stl-ups .is-active').textContent === '+Z'`, '1: undo');
@@ -160,8 +173,9 @@ try {
   assert.ok(/^Replaced with drafted\.stl: a relief, \d+ levels$/.test(await notice()), '2: the notice: ' + await notice());
   assert.deepStrictEqual(await plan(), [], '2: TASK 1078: no operation');
   await addOnReliefLive({ evalJs, waitFor, clickEl }); // TASK 1078: its Roughing added as the user does
+  await roughStep1('2');
   assert.deepStrictEqual(await plan(), ['roughing@19'], '2: Roughing');
-  await review(9);
+  await review(8); // TASK 1143: 8 levels (the band at 19 mm, loops at 1-5 mm, the corners at 7, the floor at 8: the 6 mm band cut by the 7 mm corners); was 9
   await zoomReview(false);
   await shot('2-review-drafted-stepped.png', '#review-canvas-host');
   await pressExportAction({ evalJs, waitFor }, clickEl, 'btn-generate-svg');
@@ -172,17 +186,23 @@ try {
   fs.writeFileSync(path.join(EVIDENCE_DIR, '2-export-drafted-stepped.svg'), svg);
   const els = [...svg.matchAll(/<(path|circle) [^>]*shaper:cutType="([^"]+)"[^>]*shaper:cutDepth="([^"]+)"/g)].map((m) => `${m[2]} ${m[3]}`);
   console.log('EXPORT ' + JSON.stringify(els) + ' file ' + path.basename(svgFile));
-  assert.deepStrictEqual(els, ['pocket 19.000 mm', ...[1, 2, 3, 4, 5, 6, 7, 8].map((k) => `pocket ${k}.000 mm`)], '2: the export: the band round the part + the 8 pocket terraces');
+  // TASK 1143: the part is an STL: its Roughing is cut on its height grid (#core/relief-rough.js, 0.2 mm cells): each 1 mm terrace of the 10 degree draft is a band
+  // 0.18 mm wide, written as ONE On line loop round the pocket at its depth; the 6 mm band, beside the 7 mm level's corner pockets, is cut by them (within a cell). Was: the band + 8 pocket terraces
+  assert.deepStrictEqual(els, ['pocket 19.000 mm', ...[1, 2, 3, 4, 5].map((k) => `online ${k}.000 mm`), ...[0, 1, 2, 3].map(() => 'pocket 7.000 mm'), 'pocket 8.000 mm'], '2: the export: the band round the part, a loop per terrace, the corners at 7 mm and the floor as pockets');
   assert.strictEqual(path.basename(svgFile), 'drafted.svg', '2: the file takes the STL\'s name');
 
   // 3. the dome as it opens (Roughing): the terraces
   await openStage('prepare');
   await openStl(DOME, '3');
   await addOnReliefLive({ evalJs, waitFor, clickEl }); // TASK 1078: the part comes in in no operation: its Roughing added as the user does
+  await roughStep1('3');
   await review(null); // any level count (TASK 880: the wait reads lastBuild; the terraces are checked below from the plan)
   console.log('3: ' + await evalJs(`document.getElementById('review-info').textContent`));
   const levels = await evalJs(`import('/tests/helpers/plan-v2.js').then((m) => [...new Set(m.planReliefItems(window.__designController.state).map((i) => i.cutDepth))].sort((a, b) => a - b))`);
-  assert.deepStrictEqual(levels.filter((d) => d !== 29), [...Array.from({ length: 28 }, (_, i) => i + 1), 30], '3: terraces at every 1 mm, 1..30 (29: the 0.03 mm band at the dome\'s foot, kept only where wider than the drawing tolerance): ' + levels);
+  // TASK 1143: the dome is an STL: its Roughing is cut on its height grid (#core/relief-rough.js): a level whose terrace is empty (the near-vertical foot of the
+  // dome, 27 to 29 mm here: the grid's 0.2 mm cell, the slope over 80 degrees) is cut once at the deeper level (as a vertical wall); was: every 1 mm but 29
+  const missing = Array.from({ length: 30 }, (_, k) => k + 1).filter((d) => !levels.includes(d));
+  assert.ok(levels.every((d) => Number.isInteger(d) && d >= 1 && d <= 30) && levels.includes(30) && missing.every((d) => d >= 27), '3: terraces at every 1 mm, 1..30 (only the near-vertical foot, 27 to 29, may be cut once at 30): ' + levels);
   await zoomReview(true);
   await shot('3-review-dome-top.png', '#review-canvas-host');
   await zoomReview(false);
@@ -218,6 +238,10 @@ try {
   await clickEl('.stl-ups .cut-preset[data-value="+Y"]');
   await clickEl('#prepare-panel .stl-card .stl-ok'); // TASK 1126: a change of the Mesh card is applied by its OK
   await waitFor(`/^Replaced with block\\.stl/.test(document.getElementById('prepare-notice').textContent)`, 'phone: +Y re-sliced');
+  // TASK 1153 PART 6 (owner: "Ok should close the card"): the Mesh card's OK folds it; its title unfolds it again, as the user does for the next change
+  await waitFor(`document.querySelector('#prepare-panel .stl-card').dataset.open === 'false'`, 'the OK folded the Mesh card');
+  await clickEl('#prepare-panel .stl-head');
+  await waitFor(`document.querySelector('#prepare-panel .stl-card').dataset.open !== 'false'`, 'the Mesh card unfolded');
   assert.strictEqual((await card()).size, '120 × 19 × 80 mm', 'phone: +Y up: the part stands on its side');
 
   // THE OTHER APPS offer no STL

@@ -19893,6 +19893,74 @@ Three follow-ups from 1107/1111/1112. (1) ONE tab-bar arrow-key handler: new app
   120e66c4caadd4c4b584331294b44454, coin-phone-review-top(-crop).png 0927d8afe90b2094c9d94f5d23126f1f / db1168762034ec6b92806da527802934, coin-phone-review-angled(-crop).png
   d262ff1c7be29e5bfca179005b7ef9ef / f97a3c11a2c4ee130eb7293a598ce275.
 
+## TURN 1124 (task 1124, Claude Opus subagent, branch agents/exact-relief-1124): an EXACT relief Contour (Adaptive heights + Leftover, fill rings, 0.05 mm levels)
+Owner 2026-12-06: "I don't mind more loops, I want an exact model"; ruling "an adaptive height checkbox". Measured on the owner's coin (Silver Denarius.stl, the 1123 setup:
+3 in wide, flush, Roughing 1/4 in end mill + Contour 1/8 in ball + Contour 1/16 in 5.4 deg tapered ball; one-off scripts untracked in .evidence/1124/).
+- **Adaptive heights (the Contour card, Passes tab; the 717 Adaptive stepping row pattern)**: a CHECKBOX "Adaptive heights" above the Step depth it greys, its value
+  "Leftover" (presets 0.05 / 0.1 / 0.25 mm, labelled by their length: the names Fine / Medium / Coarse were clipped in the row, 889's rule; the
+  Operations row names them; typed >= 0.05) under it. Shown on a relief Contour only. ON: the level step = the Leftover, and every
+  level's band (the ground between its lines and the next deeper level's) gets FILL RINGS at its depth, one stepover apart, stepover = 2 x the bit's radius at the
+  Leftover's height (#core/cutter-profile cutterReach radiusAt: ball 2 sqrt(2Rh - h^2), tapered ball its tip's, end mill its width). A new Contour starts ON at 0.05
+  (cut-plan.js CONTOUR_DEFAULTS, remembered like its step); a Contour saved before 1124 has no field: OFF, cut as before. One place: packages/core/stepped-cut.js
+  (CONTOUR_LEFTOVER, contourStepover, levelsContour + fillRings; deriveLevelsCutsTo passes the leftover only when adaptiveHeights(rec)).
+- **Fill rings** (stepped-cut.js fillRings): ring i = the level's line region grown by i stepovers (each from the last), made while some of the band lies beyond the
+  last ring's reach, only its loops near that band; bridged like a level's own loops (two lines nearer than 2r joined); a hole too narrow for the bit gets one CLOSING
+  loop (grown to the least that gives the bit room, 0.01 mm). A ring's region holds the level's line region: never nearer the material than the edge loop. Order:
+  depth-first per area as before; a level's edge loops, then its rings INSIDE OUT (every ring after the edge loop cuts a stepover strip beside the groove just cut,
+  never a full slot; the next ring to follow is that groove's shape one stepover out). The card note counts them apart ("231 passes along the walls and 120 rings
+  over the flatter ground"); the Operations row says "adaptive heights Fine".
+- **Slicing**: #core/stl-slice.js STL_SLICE.stepMm 0.25 -> 0.05 (= CONTOUR_LEFTOVER.minMm: a finer Leftover would read the same levels); the wall rule keeps its own
+  0.25 (cliffMm); a part taller than 100 mm is sliced every height / 2000 (maxLevels: a 482 mm block at 0.05 ran out of memory: every wall traced at 9,650 levels).
+  Re-slice chosen over reading the height map in the derivation: the derivation reads only the record's levels (Fusion parts too); one slicer, one level list.
+- **Speed** (where the time went, node, the coin, a shared busy machine): the tapered Contour at 0.05 levels 155 s -> 24 s, the ball 62 s -> 37 s: contourSeeds'
+  unions of dozens of nearly coincident terms (termShare: a run of terms whose radii lie within half the Leftover of each other read as its deepest material at its
+  largest radius: conservative by at most that), fillRings 49 s -> 6.5 s (each ring grown from the last, not from the level). The 3D Review build 5.8 s -> 2.9 s
+  (cutter-profile.js: a tapered bit's depth profile rebuilt its cone for every grid point).
+- **Roughing on a relief**: a bit picked for a Roughing of a part with levels starts its step at min(the bit's step, 0.5 mm) (stepped-cut.js RELIEF_ROUGH,
+  tool-table.js bitPickFields { relief }); a typed step wins; a stored step is kept.
+- **The 3D Review**: CARVE_GRID maxCells 256 -> 512 (the coin 506 x 488 points at 0.2 mm, was 256 x 256 at 0.40 x 0.38). A relief contour's DRAWN centre path is
+  one-sided (never nearer the material than the Origin's own path, at most 0.11 mm farther) and cleaned first: BUG-912 (Clipper's needle at a concave vertex in line
+  with its neighbours: the Review dug a needle a bit radius deep; 1123 E's hairlines). Overcut points of the 0.05 mm carve: 88 -> 0.
+- **Item 6**: the Review is NOT mirrored: 1123's one-off hillshade drew the design's y up (flipped); in the app's frame (y down) the mesh is a correct Roma head with
+  the legend reading normally (.evidence/1124/hs-whole-mesh-appframe.png d181c9d1ef4753c8330d0346c67b3a90), the same way round as the Review (its rim bump at the
+  bottom in both). Not a bug; BUG-ARCHIVE unchanged for it.
+- **Found and fixed**: BUG-913: a smoothed island touching its trough's wall was never bridged (bridgesOf read its space from its first point): its pass swung 0.28 mm
+  into the wood (the 1076 hunt's wave at 0.05 mm levels).
+- **Coin, before / after** (0.05 mm carve of the Review's plans vs the mesh; node; generate ms on a shared machine):
+  before (main): 119 paths (7 / 46 / 66), 37 levels, uncut 10.2 %, mean 0.315, p90 0.665, flat 0-5 deg p90 1.091, lettering mean 0.380 p90 0.582, overcut points 88,
+  Contour generate 1.5 / 1.8 s, Review build 0.3 s (browser) | after (defaults: Fine 0.05): 1039 paths (55 / 351 / 633; rings 120 / 287), 181 levels, uncut 0.3 %,
+  mean 0.081, p90 0.150, flat p90 0.072, lettering mean 0.088 p90 0.162, overcut 0, generate 37-43 / 24-29 s, Review build 3.1 s (browser desktop) | Medium 0.1:
+  659 paths, mean 0.101, p90 0.177, flat p90 0.118, generate 15 / 8 s. Target (flat p90 and mean <= 2 x 0.05): met (0.072, 0.081).
+- **Item 7, the declared horizontal tolerances** (the coin at Fine, each changed alone): MESH_GRID.cellMm 0.1 -> 0.05: mean 0.081 -> 0.081, lettering p90 0.162 ->
+  0.164; simplifyMm 0.05 -> 0.01: 0.081 / 0.162 (unchanged); sliverMm2 0.01 -> 0.0001: unchanged; Roughing Smoothing 0.1 -> 0: unchanged; Contour Smoothing 0.05 ->
+  0.02: mean 0.076, lettering p90 0.155; -> 0: 0.073 / 0.150. None keeps the result above 2 x the Leftover: left as declared. No cap on paths; caps found: MESH_GRID
+  maxCells 4,000,000 (the height map's cell coarsens past it), STL_SLICE.maxTriangles 1,000,000, STL_SLICE.maxLevels 2,000 (new), CARVE_GRID 512 points across,
+  POCKET_CLEARING.maxRings 2000 (pockets only).
+- **Surface-following extra heights (advisor)**: NOT built: every ring is a same-depth ring (407 on the coin). Measured what following the surface at the inch file's
+  depth resolution would buy (levels AND Leftover 0.025 everywhere): mean 0.060 -> 0.046, flat p90 0.068 -> 0.048, paths 1039 -> 1647, generate 45 + 25 s -> 254 + 131 s.
+  Pocket clearing's ring generator (pocket-clearing.js planClearing) does not fit as is: it plans one {outer, holes} pocket whose OUTER is a wall the bit stays inside
+  (a band's outer edge is not: the bit must cross it), its stepover is a % of the bit, and it computes the leftover / swept summary per plan.
+- **One Size change on the STL card (the owner's freeze)**, coin with Roughing + Contour (defaults), browser, long tasks from Enter to the paths generated: desktop main
+  238 ms (1 task), branch 770 ms (3 tasks, longest 604); phone viewport CPU x4: main 1,459 ms (longest 1,030), branch 5,033 ms (22 tasks, longest 2,570). Where: the
+  re-slice task (sliceStl 218 -> 958 ms at x4: 181 levels' contours and reductions) + the selection entry's identity of the 5x larger payload (selection-edit.js
+  identityOf / canonicalJson: 1,029 ms at x4) + the page's document-buffer poll stringifying the 15 MB document (its STL mesh text) once a second while the longer
+  Contour generates (each poll a long task on a phone). Needed (not done here): identity of an STL payload from its source (mesh key + orientation + unit + scale +
+  zMm) instead of hashing its levels; the re-slice in a worker (proposal).
+- **Behaviour changes**: (1) a NEW relief Contour starts with Adaptive heights on (fill rings, levels every 0.05 mm); a saved one is unchanged (off); (2) a relief
+  Roughing's picked step <= 0.5 mm; (3) new STL imports / re-slices are sliced every 0.05 mm: a Roughing reads the same sections at its depths, its pockets move by at
+  most 0.05 mm (the union of more simplified sections: more wood kept, never less; the dome tests re-pinned); a Contour with Adaptive heights off on such a part is
+  placed against the finer sections (its lines change, closer to the slope); (4) the Review grid 512 and the drawn relief contour paths one-sided (corpus: 14 cases'
+  Paths / 3D items, rebased by name DRAWN_CENTRES_1124, their files unchanged); (5) BUG-913's bridge (no corpus file changed).
+- **Tests**: tests/exact-relief-1124-node.test.js (7,010 checks), tests/exact-relief-1124-live.test.js (desktop 1280 x 800 + phone 390 x 844); re-pinned / adapted
+  with the reason in each: 792, 809/1076 hunt helper (the bit room rule, the cleaned centre), 889, 1077, 1097, 1104, 1108, 1111, 1121, 1122, 730, 770, 810, 1092,
+  cut-offset-types, opfirst / paths-817 corpus helpers.
+- **Gate (run directly; the shared CPU lock was held by another project's 80 min full suite)**: 100 affected quick files pass (.evidence/1124/q4/_results.txt);
+  33 live files (relief / roughing / contour / 3D Review / STL / supports / sims) one at a time, the 9 that needed the changes above re-run green (.evidence/1124/l5);
+  the live runs were NOT inside the shared CPU lock (said in the report).
+- **Evidence** (.evidence/1124/): cmp-whole-mesh-today-after.png 7e9da2105b9cacc2f7405ff6d45bca71, cmp-letters-mesh-today-after.png ead93b8c9b354c63cf4b2f6da9f12ec9,
+  cmp-portrait-mesh-today-after.png ff0d6022b8f44872cab3491d945725d0 (mesh | today's Review | after's Review, hillshade, the app's frame), sbs-live-whole.png
+  18922a53e8a0046cd7567c1609ad64da, sbs-live-angled.png 6090e74f577491e8c61a40f573a22054 (the real page: 1123's live-today-* 2b3b8c63 / 9681bcde vs live-after-top
+  9b402143c72ee52c05bffbd795b6ab80 / live-after-angled 9f9fe03ac9f31d2b9a9ad045b71bbda7), m-*.json + coin-table.cjs (the table), resize-*.json / .cpuprofile.
 ## TURN 1125 (task 1125, Claude Opus subagent, branch agents/support-rotate-1125): a support's SIZE is GLOBAL only (owner rescope 2026-12-06)
 - **Owner**: first "any support individually repositionable, xy but also rotation, and an overall bounding box move all" (+ "Yes rotate all too"), then RESCOPED: "Actually
   supports can be more simple" -> "No rotation, as you built them before, make width a global param not per line". The rotation / box / rib free-XY WIP (378219f0) was
@@ -19957,7 +20025,32 @@ the stl not the actual thing and an OK button confirms?" -> yes). Branch `agents
 - **Not changed, for the advisor**: number-stepper.js `preview` (TASK 1108) has no caller left (the Mesh card was its only one); its test in stl-scale-1108-node section 3
   ("a stepper WITHOUT preview") still runs. The autosave snapshot after a re-slice (~0.6-3 s at 6x in later tasks: docChangeSig over the whole document) is the next
   main-thread cost.
+- **Review round 1 (advisor)**: (1) an STL relief is identified by its SOURCE: #core/stl-slice.js writes `sourceSig` on the relief region (the mesh's bytes hashed
+  once per mesh, the rotation, unit, scale, Z position and STL_SLICE's numbers); apps/shaper/src/selection-edit.js regionSig / payloadSig identify a region by it
+  when it says one (the ONE place; callers: fusion-import.js importFusionSelection's no-op check (pSig) and assign check (cSig), its rename-by-signature
+  (regionSig), selection-edit.js buildEntry (sigs, payloadSig, contentSig); a Fusion region has none: its body, as before). Node test 9: two slices of one source
+  = the same identities (and the same payload, byte for byte); the mesh, Up side, unit, scale or Z changed = other identities (and another relief). The coin's
+  re-slice in node 830 -> 400-490 ms (main 293). (2) merged origin/main with tasks 1125 and 1126 (no conflict: the step change sits in 1126's makeRelief, the
+  sourceSig in sliceStl); my bugs renumbered BUG-912 / BUG-913 (1126 took BUG-910). (3) ONE OK on the Mesh card (Width 3 -> 3.1 in), the coin with Roughing +
+  Contour (defaults), in the real page, inside the shared CPU lock (.evidence/1124/resize3/): desktop main 227 ms blocked (1 task) / branch 526 ms (3 tasks,
+  longest 358; before the identity fix 770, longest 604); phone viewport CPU x4: main 1,263 ms (4 tasks, longest 936, over the 2.2 s its paths take) / branch
+  4,058 ms (22 tasks, longest 1,488, over the 28 s its finer Contours take; before the fix 5,033, longest 2,570). With nothing done, the page itself blocks
+  47 ms / s (main) and 63 ms / s (branch) on this coin (the document buffer's poll): 1.8 s of the branch's 28 s. Where the branch's x4 time goes: the OK's
+  slice 1,458 ms (sliceStl 999: reductions 408, contours 320; the import 457, its identity no longer measurable), the paths' results 352, Prepare's redraw 306;
+  the document buffer's signatures 3,050 over the 28 s (fullSigNow / docChangeSig: JSON of the whole 15 MB document, the STL mesh's text in it, at every poll,
+  every working-buffer write and every tabs refresh). NOT fixed (a design change, packages/ui document-buffer-core.js, all apps): the buffer has no change
+  counter, so its content signature is recomputed from the whole document 2-3 times a tick; a fix = recompute it only when the host's state changed (a version
+  bumped by history / store / sources), or keep immutable blobs (the mesh text) out of the signature by key; both change the persisted lastSig format.
+  (4) paths-spec.txt for the owner (.evidence/1124/ops/, md5 20e9480673e2a4fb0c34e25802933757).
 
+## TURN 1132
+
+Owner 2026-12-06: "When I tap a toolpath both light up"; ruling: "tapping the model should just select the model".
+- **One origin** (apps/shaper/src/prepare-stage.js rowId, null after a canvas selection: onSelectionChange): a tapped Operations row is THE selected row and the ONLY lit row (op-list.js is-selected: green border + the selected fill, index.html). The canvas draws only that operation's membership of the selected shapes (prepare-view.js : drawnItems and supportItems). A canvas tap on a shape selects the shape and lights NO row (S2's isPicked highlight and op-list reveal() removed: owner turn 2718 reversed by his word).
+- prepare-view.js: the click path now tells the stage (onSelectionChange) BEFORE its redraw, so the redraw already sees rowId cleared.
+- Why the selected look was missing in the owner's screenshot: isSelected only showed the row's menu actions; nothing styled it (is-open alone had the fill). Not a state bug, a missing declaration.
+- Unchanged: a second tap on the selected row re-selects the same (no toggle); a tap on empty canvas clears the selection and the row; Fusion's Select in Fusion stays on the selected row; a new operation already starts with the canvas selection (addOperation: pickedKeys, types' refusals left out): guarded in op-row-pick-1132-node/-live.
+- Tests: op-row-pick-1132-node (new), op-row-pick-1132-live (new, desktop + phone); op-list-743-node/-live, opfirst-ui-s2-node/-live, smoothing-809-live, opfirst-relief-live updated (picked -> is-selected; a canvas click lights no row).
 ## TURN 1130 (Claude Sonnet subagent): the operation card on the phone hid part of the form (BUG-911); no shape chips; no Mesh card beside an open operation
 - Reproduced on main (390 x 844, a Roughing on a relief, Passes tab; `.evidence/1130/before-390x844-roughing-passes.png`): the rows' scroll box ended 70.2 px above the action bar, cut through "resolution"; the Heights tab's Depth placeholder "From model" was 82.5 px of text in a 43 px box (`.cut-num` 5.2ch), the unit over it.
 - CAUSE 1: `.cut-note { height: 4.2em }` always (TASK 813), an EMPTY three-line area + a 12 px flex gap taken from the rows' box when the card is as tall as its column. CAUSE 2: `.cut-mid .cut-num { width: 5.2ch }` for every field. No sign that rows continue (only the note area had a fade).
@@ -19967,7 +20060,26 @@ the stl not the actual thing and an OK button confirms?" -> yes). Branch `agents
 - Mesh card alone: `#prepare-panel .stl-card[data-open="true"] { max-height: max(85px + --stl-btn-h, 100% - 12px) }` (TASK 1100's content-reachable rule, now for the Mesh card alone in the column: it overflowed a 1280 x 500 window). Tests moved off "Mesh card beside an open operation": landscape-card-1098, mesh-touch-1101 (the TASK 1100 floor / room asserts dropped: the rules are gone), prepare-phone-fold-1080.
 ## TURN 1129
 Task 1129 (owner 2026-12-06, "Make bit profile bigger or easier to see"). The bit's picture is now DRAWN by ONE function, `apps/shaper/src/bit-profile.js` (`bitProfilePath` / `bitProfileSvg` / `typeProfileSvg`), from the bit's real profile (`recordFieldsOf` -> `#core/cutter-profile.js cutterProfile`, read only): end mill flat, ball nose round, bowl its corner radius, V-bit its angle and tip, tapered bits their cone. The hand-drawn 18 px `CUTTER_SHAPES[].icon` set is gone. Scale chosen: SHAPE FIRST, each bit fills its 24 x 40 box (uniform scale per bit; a long cone is cropped at 2.5 diameters, its slope kept); the diameter is written beside it. Drawn in the same places: the card's Tool dropdown value and rows, My bits list, catalogue rows, Add bit templates, the edit form's type chip (the Operations list's "Change to" rows show text only, no icon). Row = profile column | name over size, rows >= 48 px, the closed dropdown 48 px tall. Behaviour change for existing users: the bit icons' size and look (and the Tool dropdown trigger 34 -> 48 px). Tests: bit-profile-1129-node (new); bit-catalogue-1081 node + live and prepare-look / tool-table-live helper updated to the new icon. Evidence `.evidence/1129/` (before-/after- phone + desktop Tool menu, My bits).
+- **Suppress / Unsuppress** (owner: "Add a suppress option in right click"): the row menu (op-list.js ROW_MENU, right click / long press) item; ONE stored flag `suppressed` on the operation record (operations-store.js, setOpsSuppressed); cut-plan.js planMembers is THE filter: a suppressed operation has no plan entry, no paths job, no hole ownership, is not drawn / in the Review / exported, and supportSourcesOf skips a suppressed Roughing. Row greyed (is-off), sub-line says "suppressed", tick keeps its value but disabled. One undo step (cutEdit), saved (cloneOp). The TICK is a different thing: it hides from the views and the file only; the operation is still generated, owns holes and feeds supports.
+- **Bit-change heading rows removed from Prepare** (owner: "The change bit label is useless"): createOpList option `bitHeadings` (default true: the corpus measure keeps the baseline) is false in prepare-stage.js; each row second line starts with its bit (op.tool.label). Lost: the heading ticks (tick a whole bit at once). The Export 2D list (export-preview.js) keeps its headings.
+- Tests updated: op-list-743-node/-live, op-ticks-798-node, visfix-825-node, no-custom-1111-node, tool-table-842-node, opfirst-ui-s2-node/-live, list-menu-1106-live, pocket-clearing-745/750-node, op-paths-817-node, opfirst-relief-live (baseline put back in heading form), bit-catalogue-1081-live, smoothing-809-live; new op-row-pick-1132-node/-live, op-suppress-1132-node.
 
+## TURN 1131
+
+Task 1131 (Shaper, owner 2026-12-06 on his phone, the "Aztec Sun God" bas-relief): "App won't let me press OK", "why does it cut into the model", "support should be its own tab", "tabs should have icons, look in ddcs", "my toolpaths are taking forever". Claude Opus subagent, branch agents/ok-stuck-1131.
+
+- **Stuck OK (items 1-3)**: NOT reproduced on the owner's path. Phone 390x844, CPU 4-6x, a 9 MB inserted relief, inch design, board 0.75 in < model 1.12 in, Lines both, two ribs dragged by touch, the long-press menu opened and dismissed, the Mesh card above. OK closed the card in 50-410 ms; elementFromPoint at OK = the button; no pointer capture, menu or hint left over. One mechanism REPRODUCED in headless Chrome: a finger held on a hinted element past 450 ms (the hint shows), then dragged off with no click. The NEXT tap's click on a hinted button (OK: data-hint="opOk") is swallowed (packages/ui/cursor-tooltip.js `swallowClick` is cleared only by a click). That costs one tap. The busy-page race (a late lift read as a long press) does NOT happen in Chrome: the queued lift runs before the expired timer. The idle main thread with a big relief: 2.1-2.3 s busy in 6 s at 4-6x (document-buffer-core.js poll + tab refresh: docChangeSig stringifies the document, mesh text included, every 1.5 s / 500 ms). Both fixes moved to task 1136 (advisor), not done here.
+- **Item 4 (cuts into the model)**: confirmed board thinner than the model; the supports are innocent. Node probe, 130 mm relief, 6 cases (Off / Lines both x board as imported / 12.7 / 38.1): BELOW SURFACE 0 everywhere; spots cut through the board: 8390/10028 (Off, 19.05), 0 (board 38.1). Not 1121's clip (zMm 0). No rule change.
+- **"↓ unset" chip**: a Roughing / Contour whose Depth reads no value (From model, e.g. an operation made empty and the part put in it) drew "↓ unset" on the canvas. The chip now says the card's words, "↓ From model" (param-hints.js `depthFromModel`, also the card's Depth placeholder: ONE label). prepare-view.js `lookDepth` / `chipParts`. Test: tests/depth-chip-from-model-1131-node.test.js (fails on main: "↓ unset").
+- **Item 5 (Supports tab)**: CARD_TABS (cut-panel.js) declares `supports` after Geometry with the ten supports rows; Supports in their own file stays on Passes; a card with no supports row (Contour, 2D cuts) offers no such tab (applyTabs' rule). The canvas editing of supports shows while the Roughing is open, whatever its tab (as before).
+- **Item 6 (icon tabs)**: every card tab declares `icon` in CARD_TABS. The drawings are the owner's DDCS ones copied into shaper.js TAB_ICON_BODIES (tool, shape -> geometry, heights, layers -> passes; the palette's values in TAB_ICON_COLORS; DDCS web/ui/icons.js cited). `supports` is drawn here in the same style (the Origin's base on three posts on the board), for the owner to replace. The bar shows icons only (`.cut-tabs-icons`), equal widths (flex 1 1 0), each tab's name its aria-label; its tooltip (data-hint, the ONE tooltip, also on a long press) starts with the name (param-hints tab hints). No native `title` on purpose: it would be a second tooltip on desktop and nothing on a phone. The tool table's catalogue tabs keep their names.
+- **Generation "forever"**: the report's log starts 13:05:18, 74 s before the report, so the page RELOADED during the 7 minutes (a tab dropped under memory and reloaded starts every job from zero: op-paths.js keeps results in page memory). Node, desktop: Roughing on a 182k-triangle 130 mm relief 49 s; its Contour (1/4 in ball) 80-104 s on a 3,200-triangle version of it, 221 s on 7,200. Profile: levelsContour's Clipper booleans 76 of 107 s (smoothedLevels 52 s, contourSeeds 34 s, shrinkSafe 17 s).
+- **Height-map Contour prototype** (throwaway, untracked .evidence/1131/hm-contour.mjs; results hm-contour-results.txt). The tool-centre surface = the 0.1 mm height map dilated by the ball's profile; each level = gridContoursAt of it. Coin 76 mm, 1/8 in ball, step 0.05: 0.63 s + 0.16 s (today on 1124's branch: 43 s), ideal left mean 0.025 mm. Coin 130 mm, 1/4 in ball: 5.3 s + 0.2-0.5 s. Synthetic: 12 s (bumpy everywhere). Overcut 0 in every run. Cell 0.05: 30x the time for 0.003 mm. Lost / to redo: the same-outline rule, bridges, the written line (centre line: On line, or each loop eroded by r), fill rings, Smoothing once per loop. A drawn-shape Contour keeps the polygon path. PROPOSAL only (advisor: its own task).
+- **Not done here (moved by the advisor)**: the swallowed-tap fix and the buffer's per-tick stringify -> task 1136 (the node test for the tap, failing on main, left untracked: .evidence/1131/tooltip-busy-tap-1131-node.test.js); the never-silent job proposals (elapsed time, per-level progress, crash marker) -> task 1134.
+- **Behaviour changes for existing users**: (1) the Roughing / Contour depth chip on the canvas says "↓ From model" where it said "↓ unset" (a levels operation whose Depth reads no value); (2) a Roughing's Supports rows are on their own "Supports" tab (were on Geometry); (3) the operation card's tabs show icons, not names (the name is the aria-label and the tooltip's first word); (4) the four card tab hints start with the tab's name ("Tool: ...").
+- **Tests**: NEW tests/depth-chip-from-model-1131-node.test.js (fails on main), tests/card-tab-icons-1131-live.test.js (desktop + phone: icons only, equal widths 32.8 / 40 px, 28 / 44 px tall, no sideways scroll; screenshots .evidence/1131/tabs-*.png). CHANGED: all-tabs-1107-node (+ the Supports tab, icons, aria-labels), boundary-810-node / -live, no-custom-1111-node, param-hints-770-node, supports-1122-node / -live, stl-pending-1126-live (the Supports tab).
+- **1124's code (an extracted copy of origin/agents/exact-relief-1124, not merged; levels every 0.05 mm)**: the Contour (1/4 in ball, desktop node, machine loaded): synthetic 130 mm at 800 triangles (420 levels): Adaptive heights OFF 220 s, ON 0.25 126 s; at 7,200 triangles OFF and ON 0.25 each over 900 s (killed by the run's time limit). The prototype on the 182k-triangle synthetic: 0.9-13 s.
+- **Gate / tests run**: gate:quick 719 / 721 (the two fails = 90 s timeouts with the machine loaded: pocket-raster-loop-835-node and split-files-888-keep-1-node pass alone, 29 s each), 20 deferred (the main lane held by another seat's merge gate); the 82 quick tests that read the card / tabs / hints / chip / supports pass. Live, one at a time, after merging origin/main: card-tab-icons-1131, supports-1122, stl-pending-1126, boundary-810, all-tabs-1107, depth-chip-731: all exit 0.
 ## TURN 1136 (task 1136, Claude Opus subagent, branch agents/buffer-poll-1136): THE DOCUMENT VERSION: an unchanged document costs nothing per tick (BUG-914); the tooltip's swallow (BUG-915)
 
 Owner 2026-12-06 on his phone, a detailed STL relief in Shaper: toolpaths "taking forever", the page reloaded by itself, a card's OK that ignored taps.
@@ -20083,6 +20195,105 @@ Task 1135 (owner 2026-12-06: his toolpaths never finished generating on his phon
 - Tests: tests/cam-logs-1135-node.test.js (lines with ms, error, drop, port replaced, worker failed, section content, no mesh bytes, size bound 6000), tests/diagnostic-log-sections-1135.test.js (the hook; no `sections` key without one), tests/cam-logs-1135-live.test.js (phone 390 x 844: the log's posted / answered lines, Copy Report's JSON has the cam section). Evidence: .evidence/1135/live-phone-log.png.
 - Behaviour change for existing users: more lines in the Diagnostic Log, a cam section in Shaper's report; nothing else.
 
+## TURN 1138 (task 1138, Claude Opus subagent, branch agents/hm-contour-1138): a relief CONTOUR from the part's HEIGHT MAP (the engine switch); merge vehicle of 1124 + 1138
+Owner 2026-12-06: the relief toolpaths "take forever" on the phone. Task 1131's prototype proved the height-map Contour; this builds it in #core. Same settings and meanings as
+task 1124 (Adaptive heights / Leftover / fill; Step depth when off), nothing new on the card.
+- **Engine** (NEW packages/core/relief-contour.js, pure, typed arrays): (1) the part's height map = the slicer's own grid (stl-slice orientMesh + height-map meshHeightGrid, cell
+  0.1 mm), made once per mesh; (2) the part in the board (placedPart's drop: T = S - top - drop, never above the board's top; the hand-cut supports (1122/1125) stand to the
+  board's top inside their regions; the part's frame `at` maps the grid to the world, so a moved / turned part's map follows it); (3) the TOOL-CENTRE surface C = T dilated by
+  the bit (cutter-profile.js NEW `cutterSurface`: heightAt(r), the inverse of cutterReach's radiusAt, read off cutterProfile), the Offset (and Smoothing's one-sided share, and
+  HALF A CELL, the lines' safety) as extra radius, a negative Offset a flat erosion. O(N K): per input row and row offset the 1-D max-plus dilation by the kernel's convex row
+  section (upper envelope of translated copies, Felzenszwalb-Huttenlocher's stack, crossings by bisection on the row's table): equal to the brute stamp value for value (test 1);
+  (4) the LINES = gridContoursAt(C, -depth) (the slicer's cliff rule half way, so a wall of C is the same loop at every depth it spans), every point on the free half of its grid
+  edge (toFreeHalf: with the half-cell widening, every line point is a place the bit may stand: no overcut whatever the part does between nodes); the SAME OUTLINE ONCE (a
+  written loop the next deeper height has too, the same points within 0.01 mm compared with its run's first: written there instead); one-sided Douglas-Peucker at
+  STL_SLICE.simplifyMm (a dropped point never on the part's side of its chord), or with Smoothing ONE smoothRing per loop (fitted to the loop reduced 0.01 mm one-sided; its
+  drawn polygon reduced 0.05 mm one-sided, the file writes the curves); heights contoured 32 at a time (memory); (5) the FILL (Adaptive heights on): a node is served by a line
+  at height z within half a stepover when z lies between the lowest C within half a stepover (flat-disc min filter) and min(the highest there, C + the file's depth step);
+  the levels (every Leftover) serve most; the others get EXTRA HEIGHTS: the fewest depths on the FILE's depth grid (origin-rules.js paramFormat: 0.001 of the doc unit:
+  NEW fileDepthStepMm) serving them all (greedy interval stabbing, optimal), only their loops within half a stepover of a node they serve written; a node whose interval holds
+  no file depth (C flat within the file's step over half a stepover) is FLAT: connected patches (split in Leftover-high bands) cut at the file depth at or above their highest
+  C: their loops there, and RINGS one stepover apart from the patch's edge inward (its distance transform contoured), RIDGE rings where two edges' rings leave a node farther
+  than half a stepover (greedy again). Every height (levels too) is a depth the file writes exactly.
+- **The switch** (stepped-cut.js deriveLevelsCutsTo, ONE decision): a Contour record with levels AND `reliefMesh` (the app hands it for a part whose STL / OBJ / 3MF source is
+  known: stl-source.js NEW reliefMeshOf, cut-plan.js placedPart (+ `reliefPlace` { at, drop }, `depthStepMm`) / frameEntry / reliefOf) -> reliefContourCuts (levels =
+  depthList(Leftover or Step depth, depth, partTop), as 1124); every other Contour (a Fusion part's levels payload, a sloped region's rings, a drawn shape) keeps the polygon
+  path byte for byte. The levels the Roughing reads are unchanged. op-derive.js REF_FIELDS + 'reliefMesh' (sent to the worker once); op-paths.js signs a value that names
+  itself (`sig`) by it (not its megabytes).
+- **The written line**: the bit-CENTRE line as an ON LINE cut, offset 0, at the level's depth (stepped-cut.js NEW levelCentreCut: its centre path = the line, its band the
+  sweep of it). No reason found against.
+- **The coin** (the owner's Silver Denarius, the 1124 setup: Roughing 1/4 in end mill, Contour 1/8 in ball, Contour 1/16 in 5.4 deg tapered ball, defaults Fine 0.05, Smoothing
+  0.05; node, the app's own OK -> paths; leftover = 1124's measure, the Review's carve of the WRITTEN paths at 0.05 mm against the mesh; .evidence/1138/shots/m-*.json):
+  76 mm before: Contour generate 38.2 s / 23.8 s, paths 351 / 633 (rings 120 / 287), 159 depths, 75.8 / 100.0 m, uncut 0.3 %, mean 0.081, p90 0.150, flat p90 0.072,
+  lettering 0.088 / 0.162, overcut 0, peak RSS 2.9 GB | after: 3.3 s / 2.9 s (the engine alone 1.24 / 1.47 s; the rest the Prepare / Review bands of the passes), paths 1076 /
+  1554 (edge loops 571 / 643, extra-height loops 351 / 411 on 77 / 79 extra heights, rings 154 / 500 in 346 / 1583 flat patches), 256 / 259 depths, 66.8 / 70.2 m, uncut
+  0.1 %, mean 0.029, p90 0.059, flat p90 0.018, lettering 0.029 / 0.053, overcut 0, peak RSS 1.8 GB.
+  130 mm before: 115.1 s / 95.0 s, 837 / 1371 paths, 243 / 297 m, mean 0.070, p90 0.116, flat p90 0.061, lettering 0.075 / 0.121, overcut 0, peak 5.8 GB | after: 9.3 s / 8.9 s,
+  2062 / 2905 paths, 196 / 207 m, mean 0.028, p90 0.056, flat p90 0.018, lettering 0.029 / 0.053, overcut 0, peak 3.3 GB (each process measured whole: slice, Roughing,
+  both Contours, the Review, the 0.05 mm carve).
+- **The 14 gate-red files (advisor: this branch is the merge vehicle for 1124 + 1138), each ALONE, inside the shared CPU lock (.evidence/1138/time14-*.txt)**, before (this
+  branch's base, its own worktree) -> after: boundary-810-node 180.1 -> 24.0 s; exact-relief-1124-node 43.8 -> 16.0; level-smooth-809-node 43.0 -> 8.6; rough-contour-hunt-1076-node
+  74.2 -> 24.1 (A: dome, bowl, steep wall) + 14.7 (-e: thin rib, two islands, the extras); -b-node 102.1 -> 16.0 (B: cone, close blocks, hole, drafted) + 22.3 (-c: the wave) +
+  28.9 (-d: the terrain) (the hunt split in five files: the same parts and checks); split-files-888-node 45.2 -> 30.3; supports-1122-node 83.3 -> 14.5; split-files-888-live
+  112.5 -> 62.2; supports-1122-live 301.5 FAIL (timed out waiting for its paths) -> 52.2 ok; export-sim-801-perf-wave-3d-live 57.3 -> 27.5 FAIL (below); mesh-formats-897-live
+  18.7 -> 18.7; relief-view-889-live 65.6 -> 37.3; export-sim-801-live 15.2 FAIL -> 15.3 FAIL (the same "Pause stops it" assertion on the base: not this task's);
+  top-margin-1089-live 15.9 -> 16.2. What is still over 30 s: the three live files run three phases each (desktop, phone, Fusion / desktop + phone with their Review
+  builds): split-files-888-live 62, supports-1122-live 52, relief-view-889-live 37; split-files-888-node 30 (its exports of a 4 MB file several times: shaper-export
+  elementBox re-reads every path's text).
+- **The tests' speed fixes**: the relief Contour (the cause: the polygon Contour); 1124's node test slices a 10 mm dome (was 20 mm: its polygon Contour 14 s) and a
+  150 mm thin tall dome for the maxLevels rule (was the 482 mm block: 7 s of slicing its walls 2000 times), the same rules; the hunt in five files.
+- **The written line (advisor's ruling)**: kept; no reason found against. Consequences: the Origin's bit-diameter setting no longer moves a relief Contour's path (the file still
+  names the bit, toolDia); its Offset = more / less wood left (in the dilation; a negative one a flat erosion); Prepare / the 3D Review / the Paths view / the Export
+  simulation read On line cuts already (their centre path = the line; On line has no travel direction: no marching marks on these passes, 889 re-pinned); the walls / wall
+  side settings of a drawn shape's Contour untouched (contour-offset-1075-node C pins a drawn square's bytes; relief-contour-1138-node pins them too).
+- **The fill rule, its counts on the coin**: see above (ball: 77 extra heights, 351 extra-height loops, 346 flat patches, 154 rings; taper: 79, 411, 1583, 500). Every height is
+  on the file's grid (an inch document: 0.001 in, every level snapped too: the depth written is the depth the line was made for; the deepest never deeper than asked).
+- **Pieces exported for a Roughing on the grid (advisor, task 1143)**: placedHeights (the part in the board + the hand-cut supports raised), bitKernel / kernelRows /
+  dilateRows (+ dilateBrute), maxDisc / minDisc (flat-disc max / min), distanceTransform, toFreeHalf, reduceOneSided, worldLine (simplify + Smoothing once), sameLoop,
+  gridFrame, fileDepthStepMm; each tested (relief-contour-1138-node 1b).
+- **Behaviour changes for existing users**: (1) a relief Contour (an STL / OBJ / 3MF part whose mesh the document holds) writes its bit-centre lines as On line cuts at
+  offset 0: their count, shape and depths change (extra heights, flat rings, heights on the file's depth grid; a vertical wall's lines once at its foot); (2) it generates
+  10 to 12 x faster (the coin: 38 s -> 3.3 s; 130 mm: 115 s -> 9.3 s); (3) its Operations row / card note counts change with it; (4) the 3D Review of such a part is carved
+  on a finer grid where 1124's Contour drew rings 32 mm beyond the part (the wave relief: 0.26 mm cells, were 0.37). A Fusion part's levels, a sloped region, a drawn
+  shape: unchanged.
+- **Tests**: NEW tests/relief-contour-1138-node.test.js (78 checks: the O(N K) dilation = the brute stamp for 6 bit kinds; erode(C) >= T; the small pieces; a dome for every
+  bit, Smoothing, Offset +/-, inch grid: the bit never in the part; a staircase: each wall once at its foot; a plateau: rings only on the flat ground, it covered within half
+  a stepover; a 5 degree ramp: extra heights at most a stepover apart sideways, none without Adaptive heights; a hand-cut column (the part moved and turned), sunk 2 mm,
+  raised 1 mm; the app: On line at offset 0, a part without its mesh = the polygon engine, a drawn shape's bytes) and tests/relief-contour-1138-live.test.js (desktop 1280 x 800,
+  phone 390 x 844 at CPU x4). Re-pinned with the reason in each: exact-relief-1124-node / -live, boundary-810-node (6 goldens), contour-offset-1075-node D, roughing-contour-792-node,
+  relief-view-889-node, tool-table-842-node, supports-1122-node, split-files-888-node, opfirst-relief-live, roughing-contour-792 live helper, the hunt helper (c: the file's
+  depth grid; d: the polygon engine on the part without its mesh; the offset and inches checks), the corpus (RELIEF_CONTOUR_1138: the 20 of 909 cases with such a Contour,
+  scanned; opfirst-corpus / paths-817-corpus).
+- **tests/export-sim-801-perf-wave-3d-live.test.js and tests/export-sim-801-live.test.js: fixed (advisor's ruling: the animation's own grid).** Cause: the wave relief's
+  Contour no longer reaches 32.5 mm beyond the part (1124's fill rings did: its items' extent -32.5..152.4 mm, now -3.2..123.2, the bit's reach; .evidence/1138
+  extent.mjs), so the carve grid (512 points across the cuts' reach) got finer: 0.263 mm cells, were 0.369; each live redraw of the simulation then cost 10-12 ms in
+  headless Edge's swiftshader (was 6-8 ms), over review-view.js's degrade net (SIM_HEAVY_MS 8 ms for 1 s): the simulation fell back to the run's end state, so a scrub
+  back showed the same wood as forward, and Pause did not stop the wood (export-sim-801-live "desktop: Pause stops it (323 = 834)", which failed on the 1124 base too:
+  the same cause). Fix: the ANIMATION carves on its own declared, coarser grid: `CARVE_GRID.simMaxCells: 256` (packages/core/heightmap-carve.js, beside maxCells 512,
+  with the reason; 256 = the animation's cap before task 1124); packages/core/relief-model.js `simGrid(board, inBoard)` reads it; the simulation's stock is built in
+  apps/shaper/src/review-view.js setSim (`sim.grid = simGrid(lastRel.rel.board)`) and each pass's grid (`simGrid(lastRel.rel.board, false)`): the live simulation
+  only. The still 3D Review keeps the fine grid (buildRelief's createCarveGrid, the default resolution = CARVE_GRID, maxCells 512): both grids come from the ONE
+  declaration. When the run is over (the export-sim view's `end`) the Review shows the still finished part (showRelief of the fine grid), as before the run.
+  Redraws (.evidence/1138 simprobe.mjs, headless Edge swiftshader): base (1124) 10,6,6,7,7,12,8 ms, never degraded; before (this branch, 512) 23,12,11,11,11,12,11,
+  10,10,8 ms, degraded at the 11th; after (256 x 256, cell 0.527 mm) 10,13,2,2,3,3,3,3,3,3,2,3 ms over 201 rebuilds, never degraded (simprobe-simgrid256.txt).
+  The test's own PERF line after: "3D rebuilds n=194 median 3 p95 5 max 6 ms"; export-sim-801-perf-wave-3d-live ok in 27 s, export-sim-801-live ok in 44 s.
+- **A Roughing on the grid (task 1143, estimate)**: with the pieces above, per level: the material at that depth = T above the level (a threshold), grown by the allowance
+  (maxDisc) and by the bit radius + the Origin's automatic offset (maxDisc, or distanceTransform < r + m), its complement in the work area = the pocket; Terraces = mask
+  differences of consecutive levels; the spill rule (2 (r + m) round what a pocket over the piece cannot clear) and Min terrace width as distance-transform thresholds; the
+  Shaper-cut supports as a second raised mask; each pocket's outline = gridContoursAt of its mask (0 / 1 field, the free half) + worldLine; what is NOT in the module yet:
+  (1) loops -> pocket regions (outer + its holes by containment: the grid's loops never cross, the orientation says which is a hole), (2) the connected pieces of a level
+  (a label pass) and their area boxes for the cutting order, (3) the same-region-once rule on masks (two levels' masks equal: cut once at the deeper). Time estimate (from
+  the measured pieces: placedHeights 50 ms, maxDisc at 0.1 mm cells ~ 15 ms per mm of radius on the 76 mm coin, a distance transform ~ 20 ms, gridContoursAt ~ 1 ms per
+  level, a smoothed pocket loop ~ 2 ms): the coin at 76 mm, 1/4 in end mill, 0.5 mm step (16 levels): ~ 0.6-1 s (today 0.86 s in node: no gain there, the 0.5 mm step
+  reads few sections); at 130 mm (31 levels, 2.9 x the nodes): ~ 2-3 s (today 2.1 s on this coin, the same settings: .evidence/1138/shots/m-a130.json ok_rough; the
+  owner's 125 x 133 mm part, 49 s in node, is another part and settings: its levels' polygon booleans are what the grid replaces).
+- **The real page** (the coin, desktop 1400 x 900, .evidence/1138/coin-live.mjs: Open, Units mm, Width 3 in, OK, the three operations; the time from each OK to its paths):
+  before 27.9 s / 17.8 s (ball / taper) | after 2.8 s / 2.6 s; with the CPU slowed 4 x (CDP: the main thread; the paths worker is barely slowed by it) after 3.2 s / 3.8 s.
+  A phone's 4 x on the node times: before ~ 153 s / 95 s, after ~ 13 s / 12 s. relief-contour-1138-live: the plateau's Contour 826 ms desktop / 1591 ms phone (x4).
+- **Evidence** (.evidence/1138/shots/): cmp-whole-mesh-before-after.png 91701b06b120ebb191bdffe1331497cd, cmp-letters-mesh-before-after.png 8503f99cfaae3eae6e6850cde3d6f2c3,
+  cmp-portrait-mesh-before-after.png 056349c2b396dbfbc58cee50ad4203ce (the mesh | before | after: the Review's carve of the written paths at 0.05 mm, hillshade, the app's
+  frame); sbs-live-top-crop.png 39a43547a39080fd1fa5a6e9bb11b3ac, sbs-live-angled.png d4f5222589e00366a6c15ff88a1e1184 (the real page's 3D Review, before | after: its
+  zoom did not take, the coin small: the hillshades are the legible comparison); m-b76 / m-a76f / m-b130 / m-a130.json; time14-before / -after(2).txt; live-run1 / -run2.txt.
 ## TURN 1144
 iOS file picking: `browserFileSeam.open` (packages/ui/project-file.js) no longer sets `accept` on its `<input type=file>` fallback; iOS greyed out every file when `accept` held a type it does not know (.stl, model/stl). Same code on every platform; callers refuse a wrong pick (mesh, project, SVG / DXF). Trace's `accept="image/*"` (a MIME wildcard iOS knows) is untouched. Test: tests/file-pick-no-accept-1144-node.test.js. BUG-917. iOS itself not testable here.
 ## TURN 1140
@@ -20095,6 +20306,12 @@ Task 1140 (owner 2026-12-06 on his phone: a relief, a Roughing generated, a Cont
 - Tests: NEW tests/dead-job-1140-node.test.js (gate: exclusive; A deleted running Contour + an export: replaced once, export resolved once, Roughing result kept (same object), late answer ignored, log line; B a Roughing queued behind it: re-posted at once, "Waiting for 1 operation to finish" counts the Roughing only, idle waiter resolved once, no double answer; C a dropped never-started job: no replacement; D localPort restart / sync; E the real worker thread timing; fails on the base: node-test-on-base-fails.txt), NEW tests/dead-job-1140-live.test.js (phone: hold menu Delete on the running Contour, 2D view within the budget, never a waiting line, Preview all enabled, the log line). CHANGED tests/op-paths-817-node.test.js (its manual port models 'started' + restart; section 2: an edit while the depth-12 job runs now replaces the worker: the late depth-12 answer is ignored, Undo back to depth 12 is out of date instead of found at once).
 - Behaviour change for existing users: a deleted / changed operation's running generation stops at once when another job waits (the worker is replaced). Consequences: (a) Undo back to inputs whose job was stopped finds no result (out of date, as a dropped queued job's inputs already were); (b) the first export after a replacement re-derives the finished operations in the fresh worker (its memo caches are cold): the dome Roughing ~1.5-2.3 s instead of ~0.2 s; (c) a deleted operation's last result is no longer protected from cache eviction (the 48 extra kept still apply).
 - Found, not changed: a job asked by a NEW operation's placement (operations.js newOpPlace) is logged with the operation `\u0000new` (task 1135's naming: the job is named by the operation it was first asked for), so the posted / replaced lines read "contour \0new" for a just-added operation.
+
+## TURN 1147
+- Task 1147 (BUG-918): a double tap on an Operations row did nothing on iOS (no dblclick for touch). ONE shared detector packages/ui/double-activation.js (bindDoubleActivation: two click activations, same keyed target, 500 ms / 22 px, a dragged press or keyboard click not counting, no dblclick listened to). Replaced every dblclick listener of the apps: apps/shaper/src/op-list.js (row opens card), apps/shaper/src/review-view.js (fit), packages/ui/design-info-panel.js (sketch rename), apps/penplotter/src/interaction.js (canvas: end polyline), apps/penplotter/src/toolpath-layers-panel.js (row + name: target editing; the name span now shares the row's one binding). Kept: packages/ui/document-buffer-core.js:211 (an input signal), apps/sketchstudio/index.html:439 (preventDefault of iOS zoom, not an action), canvas pairing in selection-tools.js (already press-based).
+- touch-action: manipulation on .ops-pick (apps/shaper/index.html). Tests: NEW tests/double-activation-1147-node.test.js; NEW tests/double-tap-1147-live.test.js (phone, real touch, dblclick suppressed); tests/opfirst-ui-s2-node.test.js now sends two clicks (mechanism changed).
+- Behaviour change: iOS double tap works. Desktop: double click still works (two clicks); a double click on the Pen Plotter layer row's rename/delete buttons or in the rename input no longer enters target editing (their clicks stop propagation).
+- Web: WebKit bug 301558 (dblclick not dispatched on double tap); WebKit blog 5610 (manipulation removes the double-tap gesture); Chrome 300ms-tap-delay article says unsupported in Safari: sources disagree.
 ## TURN 1127
 Task 1127 (owner 2026-12-06: "I'd also want back the app switcher above stages, sketch studio etc"): the shared drawer (packages/ui/app-sidebar.js) has an APP ROW as its first section in every host, phone and desktop: the registry's four apps (icon over name, 44 px+ cells, four fit 390 px), the current one aria-current and a span (the stage tabs' active look), the others plain links (same tab). It REVERSES task 696's no-links ruling, by the owner's word.
 - Addresses declared once: `host` per app in packages/ui/app-registry.js (the Pages hosts, formerly build-site.cjs SITE_HOST, which now reads them from the registry); `appHref(id, pathname)` gives the link from the page's own address: a page under /apps/<x>/ (the repo served as is: local dev, the test server) links /apps/<id>/, a site's root page links https://<host>/ (one rule, the document's own location; no environment switch).
@@ -20102,3 +20319,313 @@ Task 1127 (owner 2026-12-06: "I'd also want back the app switcher above stages, 
 - The drawer's Tab trap now includes links (`a[href]`), so the app links are reachable by keyboard (the status line's "Open in Drive" and a message link join the trap too).
 - Tests: tests/app-switch-1127-node.test.js (registry, appHref, SITE_HOST, the row per host in happy-dom, none in Fusion), tests/app-switch-1127-live.test.js (4 hosts x desktop 1280x800 + phone 390x844, resetBufferLive, 44 px, scrollWidth == clientWidth, a real click / tap navigates on the test server); the 696 "no other-app links" asserts of tests/app-sidebar.test.js now assert the row. Evidence: .evidence/1127/*.png.
 - Open design on a switch: nothing carries over between websites (each site keeps its own designs); on the local server the four share one tab list (task 684). No carry-over built.
+
+## TURN 1138 (sent back: the merge gate's reds)
+- Reproduced ALONE inside the shared CPU lock (.evidence/1138/red/repro.sh, branch merged with origin/main bc3d1433, the export fix below in): all ten pass alone:
+  dead-job-1140-live 23.4 s, rough-contour-sim-1076-steepwall-live 19.7 s (with the re-pin below), smoothing-809-live 29.2 s, split-files-888-live 60.7 s,
+  stockkeep-864-live 4.1 s, dim-box-place-723-live 41.4 s, fillet-arc-arc-648 18.7 s, groups-shaper-desktop-756-live 18.7 s, op-list-743-live 43.6 s,
+  text-845-shaper-phone-live 12.6 s.
+- steepwall: a real count change of the engine, re-pinned 26 -> 25 levels: the 12 mm level's line (the slope meets the part's left side at 12 mm) is the 15 mm level's
+  line (the sides vertical from 12 down), written once at the deepest (same-outline-once). Node, mm design: height map 0.5 ... 11.75, 15 (25); polygons + 12 (26).
+- split-files: the exporter re-parsed every path "d" of the WHOLE plan for its box, twice per file (the page's extent and bounds), once per chunk file: elementBox was 28.9 s
+  of the node test's 66 s profile. Fix: #core/shaper-export.js boxes an element written from a cut's own geom once (ELEMENT_BOX, a WeakMap on the geom); a relief
+  Contour's line keeps ONE geom object per line polygon (stepped-cut.js LINE_GEOM, was its d only). Files byte-identical (split-files-888-node, keep-1, origin-rules,
+  shaper-export, opfirst-corpus-9 pass). split-files-888-node alone 37 s -> 25 s (profile: export 39.8 s -> 6.9 s). The live file is still 60.7 s alone: its two STL
+  phases' exports take 8.5 / 9.8 s and generation the rest (.evidence/1138/red/split-timeline.txt).
+- dead-job-1140-live: NOT the Contour being too fast (it still runs: "generating 2500 ms after the Contour's OK: [contour new]"; "worker replaced: job p2 (contour new) was
+  running"). The 2D view came 6750 ms after the deletion (budget 8000; 2.1-3.0 s on main): the replaced worker's export re-derives the ROUGHING cold ("export x4
+  generated in 6083 ms"), and the Roughing is slower on this branch: task 1124 slices an STL every 0.05 mm (1201 levels on the 60 mm dome, 241 on main). Node, the dome's
+  Roughing OK cold: branch 7.8 s, main 4.6-5.2 s; with STL_SLICE.stepMm 0.25 (experiment, not committed) 3.0 s, and split-files-888-node 25 -> 18 s. Since task 1138
+  an STL part's Contour reads its height map, never these levels (the 0.05 mm slicing was made for the polygon Contour's Leftover): asked the advisor.
+- ADVISOR'S RULING (yes): an STL is sliced every 0.25 mm again (#core/stl-slice.js STL_SLICE.stepMm, as before 1124). WHO READS THE LEVELS NOW: a relief's ROUGHING
+  (stepped-cut.js levelsRoughing) and the POLYGON Contour, only for a part without its mesh (a Fusion part's levels payload); an STL part's Contour reads its height map
+  (task 1138). Task 1143 moves the relief Roughing onto the height grid. CONTOUR_LEFTOVER.minMm is its own 0.05 (it read the slicer's step): the Leftover choices
+  unchanged (Fine 0.05 / Medium 0.1 / Coarse 0.25). The relief Roughing's step default (0.5 mm at most, 1124) kept. The 2000-level cap (1124) KEPT: at 0.25 mm it bites
+  only above 500 mm (the memory guard of a very tall part; a 480 mm block is 1,930 levels). Other readers of the spacing checked (grep stepMm / STL_SLICE): none besides
+  CONTOUR_LEFTOVER.minMm (decoupled) and the slicer's own step; the Review and the placed levels read whatever levels there are.
+- Re-pinned (each with this reason in the test): boundary-810-node: the dome's four Roughing configs are 81226b7's bytes again (terraces fa933635 75514, terraces14 783b3be8
+  88010, nested bc0e21d9 68724, minw 78cfd387 5848), its Contour files carry them (contour 740280ee 610562, contourNested d8222196 334535); rough-order-1077-node and
+  supports-1122-node TODAY_MD5 back to f776f37f (pre-1124), 1077's split pins back to e3d9377a / bc9164c3; nested-2d-1097-node: main f4a6568c's md5s again; stl-z-1121 /
+  stl-scale-1108: the payload hashes (bf71d767, e5aa0d4a, 011d04f4); stl-z-1121's off-grid raise 1.62: first section 1.75 (0.13 below; was 0.03 on the 0.05 grid);
+  exact-relief-1124-node: STL_SLICE.stepMm 0.25 / minMm 0.05, its "finer levels are read" property kept on levels every 0.05 mm made from the dome 5 x as tall (sliced
+  every 0.25, heights / 5), its tall-part cap check on a 550 mm dome (> 500 mm).
+- After the 0.25 mm slicing, head 89a39218 (origin/main 1b0c03be merged), each ALONE in ONE main-lane take of the shared lock (.evidence/1138/red/final.out): 53 of 54
+  pass (the ten + every relief / contour / sim / supports / split / STL live file); solver-perf-guard ok. op-list-743-live failed ("phone (mm): the drag moved Outside
+  above the deep pocket"), again in a rerun; on origin/main 1b0c03be (a scratch worktree, removed) the same assertion failed once and passed once: a flake of main's, not this
+  branch's (.evidence/1138/red/opl-main-1.log, opl-main-2.log).
+- Before / after the slicing, alone: dead-job-1140-live 23.4 s (the 2D view 6750 ms after the deletion) -> 19.1 s (5736 ms; budget 8000); split-files-888-live 60.7 s ->
+  60.5 s. The Green Man's Roughing OK (node, main lane, alone): 18.9 s (0.05 mm, 411 levels) -> 13.7 s (0.25 mm, 88 levels). The dome's (dead-job's) Roughing OK in node:
+  7.8 s -> 3.0 s (main 1b0c03be: 4.6-5.2 s).
+- split-files-888-live, where its 60 s go (a timed copy of it, side lane; .evidence/1138/red: the page's own job outcomes): per STL phase the Contour's generation in the
+  worker (the terrain, 23.5 mm deep, the Contour's default since 1124: Adaptive heights, Leftover 0.05 mm, about 470 heights, 1710 lines: 5.8-9.2 s), the test's own
+  oracle (exportFileOf on the page's MAIN thread, which never derived that Contour: 3.8-3.9 s cold), the UI steps and the Autosend phase's sleeps; the exports themselves
+  are short now (the Generate 0.65-1.7 s; worker export 2.6 s for the 4.2 MB preview, 56 ms for the split files). No re-derivation on the split changes. Not cut further here.
+## TURN 1149
+Maskable (Android home-screen) icons now FILL the launcher's shape. scripts/site-identity.cjs: `maskableParts(app)` splits the registry icon by its fixed shape
+(`<g clip-path='url(#cx)'>` layers: an optional leading M/H/V-only grid path with stroke-width 1.3, then the drawing). Background = tile colour + that grid, unclipped,
+full bleed (the grid already spans the 64 x 64, so no extension is needed; Trace has no grid, plain tile colour; no registry field was needed). Drawing = the rest,
+scaled about the icon's own centre (32, 32; no re-centring, the designer's centring stays: owner: Shaper looked off-centre when re-centred on its pixel bbox) so its farthest drawn pixel (rendered alone at 4 px/unit) sits MASKABLE_MARGIN (0.02) inside the
+W3C safe zone (centred circle, diameter 80 % of the size). Scales: Sketch 0.817, Shaper 0.981, Pen Plotter 0.866, Trace 0.788 (was 0.64 for all). The 'any' icons,
+favicon, apple-touch-icon and the in-app icons are untouched (tests assert them equal to the registry icon's render). Test tests/pwa-installable-1128.test.js: 192 checks.
+Evidence: .evidence/1149/maskable-preview.png (before/after under circle, squircle, rounded square, 192 px; rendered by resvg through the same functions, no browser).
+Owner: an installed app takes the new icon when Chrome refreshes its WebAPK (a day or so after the manifest changes) or after uninstall + reinstall.
+Find: resvg `render().pixels` is a copying getter (read once, not per pixel).
+## TURN 1143 (task 1143, Claude Opus subagent, branch agents/relief-rough-1143): a relief ROUGHING on the part's HEIGHT GRID (pockets + loops, no spot dropped); BUG-919
+Owner 2026-12-06: his Roughing on a relief takes 30+ s on the phone (the Green Man at 183 mm: 13.7 s in node); task 1145 found a post (a dropped terrace piece left at the
+board's height). The plan (scratchpad plan_1143.txt) built in #core, with the owner's rules added after it (thin ring pockets are fine; a terrace whose loop clears it is a loop).
+- **Engine** (NEW packages/core/relief-rough.js, header = the rules): the part's height map placed in the board on a grid over the work area, MAX-POOLED to <= 1.5 M nodes
+  (the Green Man: 0.2 mm); two flat-disc dilations (NEW discMax, = dilateBrute value for value): Cp (the part + allowance: where a level's pocket may reach) and C (the
+  part grown by rho + allowance: the Origin's own pocket rule; + mu only when its keep-back past the bit is under the grid's slack); the level map kc = the levels C reaches;
+  the TERRACE Z_k = { kc = k } in the bit's CENTRE space; levels deepest first; LOOPS = each level's contour of C half way to the next level (its band's centreline), the
+  pieces passing within a cell of a terrace node that is neither wide (five nodes across) nor beside a deeper POCKET node, gaps up to the bit's radius bridged, reduced
+  one-sided, written On line at the level's depth (stepped-cut.js levelCentreCut, now closed or OPEN); the coverage test per node: within one cell of the written line counted from its
+  own cell (1.5 c: a band's corners stay on its loop, a drafted pocket's terraces are ONE loop each), or beside a deeper pocket node; every other node a POCKET node; a level's pockets = { Cp <= -d } within s of its pocket nodes (the near side measured on a 2x coarser grid),
+  contoured only round them (NEW height-map.js contoursInCells), each ring written as relief-contour.js worldLine writes the Contour's lines (Smoothing fitted once,
+  one-sided), regions by containment, a region with no pocket node not written. Nothing is dropped: the bit-room rule never fires on a grid pocket (each holds a node in its
+  Origin centre region; checked by Clipper in the test). `left` = spots no level's centre comes near although the model is below the first level (the card note).
+- **The switch** (stepped-cut.js levelsRoughingFor, ONE decision): a Roughing record with `reliefMesh` (cut-plan.js placedRec now hands the mesh to a Roughing of a relief
+  part, as to its Contour) -> reliefRoughingFor (work area, 'no-room', supports, depthList with the facing level, Order honoured via depthFirstPerArea); every other
+  Roughing (Fusion levels, sloped region, drawn shape) = the polygon engine byte for byte. RELIEF_ROUGH moved into relief-rough.js (re-exported). distanceTransform
+  (relief-contour.js) without closures: the same numbers, ~2x faster.
+- **The note**: "Roughing: N levels, a to b mm: P pockets and L loops" + "K spots the bit cannot get into: up to X of wood left over the model there" (cut-plan.js levelsSummary
+  / levelsNoteItems; a grid Roughing only).
+- **Acceptance** (node, the app's own derivation deriveItem = what the paths worker runs at OK; OLD = the same record without its mesh: the polygon engine main runs;
+  inside the shared CPU lock's main lane, each run its own process; .evidence/1143/m-<tag>-<old|new>.json, accept.out (old), final.out (new, after the last engine
+  change); the INDEPENDENT simulator tests/helpers/rough-sim.js on the slicer's 0.1 mm model grid: SAFE = nodes cut below the model + allowance (the Origin's
+  keep-back applied, as it always is); COMPLETE = nodes the bit could reach by the Origin's own rule left more than one level step above that level, exact and within
+  the grid's slack (1.5 c + 0.05 + Smoothing + the simulator's snap: 0.52 mm on a 0.2 mm grid); posts = small spots (< 4 mm2) > 2 mm over the model, its 2 mm
+  surroundings AND its reach (task 1145's defect)):
+  | model, bit / step | generate old -> new | pockets / loops | written path | SAFE cells (worst) | leftover max / mean (mm) | COMPLETE cells, exact (within slack) | posts | peak RSS |
+  | Green Man 183 mm, 1/4 in 0.5 mm | 15877 -> 2191 ms | 391 / 0 -> 137 / 641 | 81.7 -> 41.2 m | 36 (0.019 mm) -> 0 | 11.44 / 1.162 -> 11.88 / 1.207 | 1813 -> 4763 (slack 1813 -> 0) | 0 -> 0 | 1107 -> 882 MB |
+  | Green Man, 3/8 in 1/16 in | 5859 -> 1582 ms | 44 / 0 -> 37 / 53 | 22.8 -> 15.5 m | 0 -> 0 | 12.96 / 2.094 -> 12.96 / 1.996 | 409 -> 1987 (slack 409 -> 0) | 0 -> 0 | 1018 -> 910 MB |
+  | Green Man, 1/16 in 1/32 in | 9373 -> 1591 ms | 436 / 0 -> 348 / 894 | 47.8 -> 38.3 m | 186 (0.834 mm) -> 0 | 12.87 / 0.686 -> 7.18 / 0.645 | 5809 -> 1239 (slack 5770 -> 0) | 62 -> 0 | 1111 -> 808 MB |
+  | Denarius 76.2 mm, 1/4 in 0.5 mm | 677 -> 1017 ms | 53 / 0 -> 20 / 59 | 7.9 -> 5.0 m | 218 (0.010 mm) -> 0 | 4.86 / 0.574 -> 4.86 / 0.592 | 45 -> 486 (slack 0 -> 0) | 0 -> 0 | 484 -> 463 MB |
+  | Plate_0.25_2, 1/4 in 0.5 mm | 2361 -> 1405 ms | 95 / 0 -> 60 / 192 | 28.3 -> 22.3 m | 40 (0.016 mm) -> 0 | 5.38 / 0.742 -> 5.40 / 0.773 | 1400 -> 13530 (slack 1398 -> 0) | 1 -> 0 | 790 -> 753 MB |
+  | claude_40, 1/4 in 0.5 mm | 41750 -> 3739 ms | 2006 / 0 -> 623 / 1948 | 264.5 -> 108.7 m | 1817 (0.410 mm) -> 0 | 13.00 / 1.733 -> 13.41 / 1.809 | 132 -> 38134 (slack 16 -> 2684, worst 1 mm) | 0 -> 0 | 1822 -> 1435 MB |
+  The engine alone (new): Green Man 1473 ms (323 of it the mesh's height map, made once per mesh and shared with its Contour), 3/8 in 1238, 1/16 in 1155, coin 910,
+  plate 994, claude_40 2346. The coin is SLOWER (677 -> 1017 ms): a small part's polygon booleans are cheap, the grid's fixed costs are not.
+  COMPLETE: exact, the new engine misses more nodes by a fraction of its cell (its lines and outlines lie on the free half of their grid edge); within the declared
+  slack it misses none, but claude_40: 2684 cells by 1 mm (its mesh grid is 0.118 mm, pooled 0.236: the measure's slack took 0.2); the old engine misses up to 14.5 mm.
+  Leftover mean: new slightly higher on 4 of 6 (same slack: e.g. Green Man 1.162 -> 1.207), lower on the 3/8 and 1/16 in Green Man runs.
+- **Loops per model** (pockets / loops; terrace nodes on loops / in pockets): GM 1/4 in 137 / 641 (68 k / 968 k), GM 3/8 in 37 / 53 (24 k / 1041 k), GM 1/16 in 348 /
+  894 (83 k / 839 k), coin 20 / 59 (11 k / 539 k), plate 60 / 192 (19 k / 890 k), claude_40 623 / 1948 (140 k / 876 k): most PATHS are loops (the steep walls' thin
+  terraces, one per level, open where the wall is not a full ring), most AREA is pockets (floors, wide terraces).
+- **The post of task 1145** (the Green Man, the 1/16 in Roughing, (9.73, -100.17)): old: the wood there at the board's top, 11.36 mm over the model (reproduced);
+  new: 0.90 mm. `left` (the card note's spots the bit cannot get into): GM 1/4 in 2 (up to 1.72 mm), 3/8 in 10 (252 mm2, up to 10.22 mm: the face's narrow recesses),
+  1/16 in 2 (1.16 mm), coin 10 (1.15 mm), plate 3 (0.92 mm), claude_40 0.
+- **The phone page**: NOT measured: .evidence/1143/live-phone.mjs set the operation through the store; the page did not start generating (its paths are generated
+  when the view asks: the wait for "generating" timed out at 60 s); a first take read 313 ms, before any job started (bogus). Node times above; task 1138 measured a
+  phone at about 4 x node.
+- **Tests**: NEW tests/relief-rough-1143-node.test.js (37 checks: discMax = dilateBrute and = the simulator's own; levelMap, labelComponents, contoursInCells =
+  gridContoursAt, wideNodes, the open one-sided reduction, regionsOfLoops; SAFE, COMPLETE (within the slack), nothing dropped (each point cut as deep as the deepest
+  terrace node within r - the slack), no post, on a dome (with Smoothing, with allowance + Offset), a 75 degree cone (every flank level ONE closed loop), an exactly
+  vertical block (every path at its foot), steps, the post case (a 5 mm ledge cut to its level; a 3 mm trench counted in `left`), supports (the hand column never cut,
+  the Shaper rib kept by the main passes, cut by its marked passes)); NEW tests/helpers/rough-sim.js. Re-pinned, each with its reason in the file: boundary-810-node (18
+  goldens), rough-order-1077-node (+ reads pockets AND loops), supports-1122-node (the Contour on its own bit to tell its On line lines from the loops),
+  nested-2d-1097-node, level-smooth-809-node, stl-slice-790-node, split-files-888-node, relief-contour-1138-node (the Contour's own file), the corpus
+  (opfirst-corpus.js RELIEF_ROUGH_1143: the 76 of 909 cases with such a Roughing, scanned: .evidence/1143 scan-corpus.mjs; paths-817-corpus.js), the hunt's file carve
+  (an open On line swept open), opfirst-relief-live (the node measure: .evidence/1143 scan-one.mjs), rough-order-1077 live helper (the file's levels), stl-open-790-live.
+- **Behaviour changes for existing users**: a Roughing of an STL / OBJ / 3MF relief part: its paths (pockets and On line loops; no spot dropped: the posts gone), its
+  time (3.5 to 11 x faster on 5 of the 6 runs, the 76 mm coin 1.5 x slower), its note ("P pockets and L loops"; the spots the bit cannot get into; no "raised areas
+  left standing" line); Layout Nested and Min terrace width are not read for such a part (owner: being removed); its Smoothing smooths its pockets (one-sided), its
+  loops are polylines. A Roughing without the part's mesh (Fusion levels), a sloped region, a drawn shape: unchanged (the corpus' other 833 cases byte for byte).
+## TURN 1143 (sent back: the merge gate's reds)
+- **split-files-888-keep-1 TIMEOUT (90 s in the gate; alone 43.0 s vs main 21.7 s)**: the cause, measured: a small part's grid was the mesh's own 0.1 mm grid (a 76 mm coin
+  1.2 M nodes; every Roughing of the test's small domes ~1 M nodes), and the engine's memo was keyed by the mesh OBJECT, so every design the test reopens recomputed it
+  (46 engine runs for 17 distinct inputs). Fixed in the ONE place the cell is decided (relief-rough.js poolOf): the grid's cell is never finer than RELIEF_ROUGH.cellMm
+  0.2 mm (its own number: equal to the Review's CARVE_GRID.cellMm today, but that one is how finely the Review DRAWS, this how finely the Roughing is MADE); and the
+  Roughing and the mesh's height map are memoised by the mesh's CONTENT (relief-contour.js NEW meshContentKey: the triangles' FNV-1a hash + slicing settings), as
+  stepped-cut.js keeps a levels stack by its content. Alone, in one main-lane take (.evidence/1143/takeA.out): keep-1 branch 26 s / main 22 s; keep-2 branch 20 s /
+  main 17 s (were 43 / 21.7). What is still slower, measured (profile): a v2 design being READ ranks its operations by deriving them at once without the part's mesh
+  (cut-plan.js's v2 entries: the polygon Roughing, 3.4 s in keep-1, as on main), then its paths are generated with the mesh (the grid Roughing, 3.9 s): on main both
+  were the polygon engine and shared its memo. Not changed here (the v2 reading path; a follow-up if wanted: hand the mesh there too).
+- **The six runs again** (new engine, same take): Green Man 1913 ms, 3/8 in 1258, 1/16 in 1311, coin 389 ms (old 670: no longer slower), plate 1364, claude_40 3612;
+  SAFE 0 on all six; COMPLETE within the slack 0 on five (claude_40 2684 cells by 1 mm, as before).
+- **Re-pins at the 0.2 mm cell**: boundary-810 (18), rough-order-1077 (TODAY_MD5, 2 split md5s, 4 split level strings: the dome's 18 mm level is now cut with the 20 mm
+  floor, its band beside the floor's pocket), supports-1122 (TODAY_MD5), nested-2d-1097 (4 cases), opfirst-relief-live (dContent, download), stl-open-790-live (the drafted
+  pocket: loops at 1-5 mm, its 7 mm corners pockets, 8 Review levels; the dome: 27-29 mm may be cut once at 30), relief-rough-1143-node (the test's slack read off the
+  engine's own cell; the cone's flank 1-12.5 mm). The corpus: no re-pin (its 76 relief Roughing cases are checked by name).
+- **smoothing-809-live, op-list-743-live**: each alone in the main lane: rc=0 (28 s, 43 s): the gate's load, not this branch.
+- **gate:quick (full, after the cell floor)**: 3 reds, each mine, each fixed: stock-placement-898-node and top-margin-1089-node ("the same paths" for a part sunk 10 /
+  10.5 mm deeper: float noise in the outline, 8.499999999999998 for 8.5): the grid now reads heights from the PART's top (T = min(drop, h - zTop)) and compares each
+  level less the drop, so a sunk part makes the very same numbers (roughHeights; the one place the drop enters); rough-contour-hunt-1076-node (b "no missed band",
+  2.08 mm2 one level up at the dome's steep foot): its ideal kept 0.25 mm off the part (the polygon engine's); the grid Roughing's declared slack at 0.2 mm cells is
+  1.5 cells + 0.05 + the 0.1 mm Smoothing = 0.45 mm (tests/helpers/rough-contour-hunt-node.js IDEAL_XY_TOL_MM reads it off RELIEF_ROUGH.cellMm).
+- **gate:quick in full** (waited for the lane): `GATE tier=quick jobs=quick=22 files=758 pass=758 fail=0 elapsed=1758s` (.evidence/1143/gate-quick2.out).
+- **The ten slowest quick files, each alone, branch | main** (.evidence/1143/takeB.out): split-files-888-keep-1 27 | 22 s; rough-contour-hunt-1076 22 | 23; split-files-888-keep-2 21 | 17; op-paths-817-corpus-6 17 | 17; pocket-raster-loop-835 16 | 16; origin-rules-803-corpus-1 18 | 15; opfirst-corpus-9 18 | 16; template-start-670 34 | 35; op-paths-817-corpus-11 17 | 16; split-files-888 16 | 16. No other doubled file.
+- **Live, alone after the part's-frame change**: top-margin-1089 rc=0 17 s, stl-z-1121 rc=0 46 s, stl-open-790 rc=0 28 s, supports-1122 rc=0 47 s. smoothing-809-live rc=0 28 s and op-list-743-live rc=0 43 s alone (the gate's reds there were load).
+- Merged origin/main 1189b7e6 (task 1148); after it: exact-relief-1124-node 87 checks, relief-rough-1143-node 37 checks, no-min-736, shaper-cut-undo, param-hints-770, bit-step-1104 all rc=0.
+
+## TURN 1143 (round 3: the merge gate's three relief live reds)
+- **rough-contour-sim-1076-dome-live / -dome-label-live**: their `of 19` was the polygon engine's (1..18 and 20). The grid Roughing writes 18 levels, 1..17 and 20 (`dome roughing terraces: c depths  1, 2, ..., 17, 20 (part 20)`), and the label is numbered by the same numberWrittenLevels (`g labels number the file's levels  18 levels written, labelled of 18`, rough-contour-hunt-1076-node rc=0): the sim and the file agree, one source; the tests re-pinned to `of 18` / `level 18 of 18`. Levels 18 and 19 are the dome's near-vertical foot (radius 19.90 / 19.97 mm against 20 at 20 mm): a band under one 0.2 mm grid cell beside level 20's line.
+- **roughing-contour-792-desktop-live**: `24 roughing levels, one pocket each` was the polygon engine's. Now the export is checked against the card's Roughing note (levels = distinct 1/4 in depths, pockets, loops: the same cuts) and pinned: 22 levels (1..17, 20..24), 21 pockets, 24 On line loops (.evidence/1143/r3-792-export-levels.txt). The phone twin passed unchanged.
+- **Every live test that opens a relief and makes a Roughing**, listed from the import graph (.evidence/1143/r3-list2.mjs strict call patterns: 49; r3-list3.mjs broad names: 54, comment lines stripped, helpers imported by more than 8 live tests left out) plus the families named by the advisor that the scan cannot see (corpus- or page-built parts: export-sim-801*, review-*, hold-part-*, opfirst-relief, opfirst-ui-s2, stockkeep-864, cam-paths-787-review, the sim's circle / scribble): 71 files (.evidence/1143/r3-run-list.txt), run one at a time in three main-lane takes: 71 of 71 rc=0, 1713 s (.evidence/1143/r3-live.out, logs in .evidence/1143/r3live/).
+
+## TURN 1153
+
+Task 1153 (owner: simpler Shaper operation cards; tasks 1139 + 1153 as one), worktree `agents/cards-1153`, one commit per part.
+
+### PART 1: the card's notes section goes (owner: "these notes section is useless remove it")
+Every note kind the card could show (main c7d626f3: the card's `.cut-note` area, built by prepare-view.js factsOf lines 1108-1112 + prepare-stage.js cardModel's `line`), and where each went:
+- DESCRIPTIONS (gone; said nowhere now): cut-plan.js steppedNoteItems "Pocket 1 (8mm): 8 steps, 1 to 8 mm · outlines 0.176 mm apart" (+ its close-outline warning) and "undercut below X cut straight";
+  levelsNoteItems "Roughing: N levels, a to b, terraces: N paths", "Roughing: X left on every wall for the Contour", "Roughing: N bands narrower than X left uncut", "Roughing: up to N raised
+  areas left standing ...", "Contour: N levels ...: N passes along the walls and N rings ..."; holdNoteItems "Outside: 4 tabs, 10 mm wide, 2 mm thick: 1 pass at ... + 4 gaps at ...", "Gaps: cut the
+  side against the part ...", "Outside: onion skin ...", "Tabs: N gaps of X left uncut ...", "Each gap keeps X of wood ...", "Placed where a gap strip fits ..."; clearingNoteItems "Pocket: spiral, 12 turns in
+  1 line + wall, stepover, m of path, about N min", "Drawn for a X bit ...", "Wall cut in the same line ...", "Depth passes: set Pass Depth or AutoPass on the Origin", "AutoPass runs back along it ...",
+  the leftover "Leftover: X not reached by a X bit" + its reason (drawn orange on the canvas); supportsNoteItems "Supports: N columns, ..." / "none in the work area" / "N support edits off the
+  work area (kept)" (the canvas draws the supports). The row's existing words already carry the counts (levels, gaps, turns: operations.js describe).
+- REFUSALS (nothing is made, or not what was asked): ON THE OPERATION'S ROW (operations.js describe, its second line; THE words: cut-plan.js): a Roughing / Contour with nothing to cut and why
+  (nothingToCutWords: ROUGHING_REFUSED: no Stock / no shape / shape gone / no room / band; "no level, or the part has no depth"; a slope that could not be read), refused tabs / skin and why
+  (holdRefusalWords; was "tabs refused on N"), fewer tabs than asked (holdShortfallWords "only 2 of 4 tabs fit[: part of the outline is too narrow for a gap strip]"), a refused clearing and why
+  ("refused: <CLEARING_REFUSED>; cut as Freehand"; was "refused on N: cut as Freehand"), a refused Loop ("loop refused: <why>"), deeper than the bit's cutting length (tool-table.js cutLengthNote:
+  "never a refusal" in 842's words, but the wood is not what was asked: kept visible, the conservative reading).
+- ACTION REFUSALS (the card's one `line`: a shape an open operation cannot take, a type pick that left shapes out, a boundary Pick on an open line): Prepare's one-line notice
+  (#prepare-notice), the place the same refusal already had when no card is open (the row is hidden while an operation is open: TASK 1106).
+- Not the notes section, kept: the Tool row's own line (bit summary / "Choose a tool"), its V-bit pocket / ball nose scallop line (.cut-bit-note), "Changed in My bits", the stepover's "= 2.4 mm".
+Tests: cards-notes-1153-node (fail-first on main: `.evidence/1153/fail-first-part1.txt`: the card had its notes area; the row said "1 shape: nothing to cut"); every test that read `.cut-note`
+reads the operation's row (tests/op-row-1153.js, op-row-1153-live.js rowWordsLive) or, where it counted a description (levels, passes, steps), the same words from cut-plan.js's note
+functions (cardNoteLive / steppedNoteItems: those functions keep no app caller once PART 8 drops the 3D info's notes: listed for a later removal). Retired: noshift-813-live's note cases (a
+note appearing / changing / going, the long note scrolling in its area), note-warnings-825-live's V1 (warnings first, fade + chevron: now "no notes area; the Outside's row says only 5 of 8
+tabs fit"), landscape-card-1098-live's "the note area keeps its three lines", the card's warning colour in stepped-spacing-716-live. online-tabs-775-node: 11 digest sets' Operations words
+changed on purpose (their rows now say why tabs / a clearing are refused; download, preview copy, 3D identical).
+
+### PART 2: settings removed or fixed (the audit, items a-h)
+Rows out of the cards (markup, handlers, steppers, presets, CARD_TABS and CUT_TYPES `params` all drop them; their param-hints entries go): On line Offset (a), boundary Tool (b),
+Smoothing (c), Layout / Order / Min terrace width / Split into files + its number (f), Raster angle (e), Adaptive heights (g). Shown only where they act: Adaptive stepping + Resolution
+(a sloped Fusion region only, d), a Pocket's Finish allowance (gone: Roughing only, e), Walls (a sloped region's Contour only, d). Renamed: "Boundary offset" -> "Clear around part" (b),
+"Leftover" -> "Ridge between passes" (g, plain, not "Stock to leave"). A new pocket's allowance / raster angle come from cut-plan.js pocketFixed (the unit's default, Auto; the memories
+lastFinishAllowance / lastRasterAngle that carried a Roughing's allowance into the next Pocket are removed). The Contour button refuses a drawn shape (cut-plan.js typeRefusal,
+CONTOUR_FLAT_WORDS). The On line offset keeps being WRITTEN (CUT_TYPES online `exportParams`, as the Stock's): the file never changes.
+Fixed values (checked): Smoothing LEVEL_SMOOTH.roughingMm 0.1 / contourMm 0.05 (packages/core/level-smooth.js:46-47); Pocket allowance POCKET_CLEARING.finishAllowance mm 0.5 / in 0.508;
+raster angle default 'auto'; Layout 'terraces', Order 'shallow', Min width 0, Split 'off', boundary tool 'outside', a new Contour adaptiveHeights true (CONTOUR_DEFAULTS), On line offset 0.
+
+A SAVED design (shaper-doc.js fixRemovedSettings, run where a document is read, idempotent):
+| item | a saved design with another value | its cut |
+| a On line offset | kept, still written to the file (exportParams); the preview never used it | unchanged |
+| b boundary Tool Inside / On | folded into the offset: offset' = growth - 1.25 x bit (growth = offset + rule x bit, or the calculated sum); the rule dropped | unchanged (byte-identical test) |
+| c Smoothing | kept, honoured | unchanged |
+| d Adaptive stepping on a drawn shape / Walls Sloped only on a relief | kept, honoured (adaptive does nothing without a slope) | unchanged |
+| e Pocket allowance / numeric raster angle | kept, honoured | unchanged |
+| f Layout Nested / Order Deepest / Min width / Split into files | kept, honoured (the split files still written) | unchanged |
+| g relief Contour with Adaptive heights off (saved before 1124) | kept: its card shows its Step depth (no Leftover row) | unchanged |
+| h Contour on a drawn shape | converted to Inside / On line / Outside by its Wall side (none = Inside), depth / offset / bit kept, id / tick / place kept | byte-identical (test) |
+Not converted (stays a Contour, cuts as before): a Contour holding a drawn shape AND a relief/slope, an empty one, one with a Top or Floor allowance.
+Test: cards-settings-1153-node: the saved design (tests/cards-saved-1153.js: every removed value, 3 drawn Contours) exported by origin/main c7d626f3 (tests/cards-saved-1153-make.mjs ->
+tests/fixtures/cards-1153-saved.json: 101556-byte file + 16 split files) == this branch after save + open, byte for byte. Fail-first on main: `.evidence/1153/fail-first-part2.txt`.
+Engine branches unreachable for NEW designs (left for a later removal, packages/core untouched: task 1143 is rewriting relief roughing): stepped-cut.js:934-935 / :969 (levelsRoughing
+nested layout, Min terrace width), :716 depthFirstPerArea deepestFirst, :758 boundaryToolBits for Inside / On (also for saved designs: converted on open), :1556 ownWallSkipped 'sloped'
+on a relief, :1581 + :620 path 3 / levelsCutAs wallSide (a drawn Contour: converted on open);
+level-smooth.js:61-66 smoothingOf with a stored value; pocket-clearing.js:211-212 a numeric raster angle; apps/shaper/src/split-files.js splitOf / export-payload.js:74 splitPlan (saved splits only).
+Supports in their own file STAYS: alone on the Passes tab under the Finish allowance and the Step depth (it never depended on the Split rows).
+Tests updated (each a removed row it pinned): all-tabs-1107, bit-catalogue-1081 (its Bit-menu check in a Pocket's card: no Contour on a drawn square), cut-offset-types / studio-encoding
+(the app's exportEncoding: On line still writes its offset), boundary-810 (no Tool row; Inside -18 = offset -24.35), exact-relief-1124 (no checkbox; a saved off Contour), level-smooth-809,
+number-stepper-730, param-hints-770, pocket-auto-angle-853, pocket-clearing-745 / 750, rough-order-1077, roughing-contour-792, stepped-adaptive-717, stepped-cut-714, stl-relief-807,
+split-files-888 (saved values set as a document holds them), opfirst-ui-s2 (its second operation of a drawn square is an Inside), opfirst-store §3 retired (a drawn square's Contour),
+op-row-pick-1132 (an Outside instead of a Contour).
+
+### PART 3: Step depth at the top (owner: "keep step depth at top")
+cut-panel.js CARD_TABS: the Tool tab is ['bit', 'stepDepth', 'leftover'] (was ['bit']), the two rows moved right under the Tool row in the markup (a tab shows its rows in DOM order).
+A Roughing's Step depth and a relief Contour's own step row ("Ridge between passes", its Leftover) are on the first tab, under the Tool menu. Consequence: a relief Contour's
+card has no Passes tab any more (its Passes rows were Smoothing, Split, Adaptive heights, Leftover: gone or moved). The owner may refuse: it is the one table entry to revert.
+Test: cards-steptop-1153-node (fail-first on main: `.evidence/1153/fail-first-part3.txt`). Updated: all-tabs-1107 (stepDepth on tool; the relief Contour's tabs), boundary-810,
+no-custom-1111 (the Tool tab's rows), number-stepper-730 (the steppers' DOM order), roughing-contour-792 / stepped-adaptive-717 (row order).
+
+### PART 4: wrong hints (param-hints.js, one line each)
+- cutType:roughing BEFORE "Clears the part level by level, leaving an allowance on the walls for a Contour." AFTER "Clears the part level by level, down to its shape. Nothing is left on the
+  walls unless you set a Finish allowance (for a Contour to take off)." (a new Roughing's allowance is 0: cut-plan.js startRecord)
+- cutType:contour BEFORE "Finishes the sloped walls: a pass along them at every fine step, no clearing." AFTER "Finishes a 3D part after its Roughing: passes that follow its slopes, and
+  rings over the flatter ground between them, leaving only a small ridge of wood." (TASK 1124's rings; TASK 1153 h: a 3D part only)
+- ttStepDepth BEFORE "... and you can still type another there. Empty: the bit’s diameter (a tapered bit: its tip), as the Origin’s pass depth." AFTER "... a Roughing that picks it starts
+  from this (on a 3D relief, never deeper than a small step its Contour can finish), and you can still type another there. Empty: the bit’s diameter (a tapered bit: its tip)."
+  (TASK 1124 RELIEF_ROUGH; "the Origin's pass depth" is a CNC word)
+BUG-ARCHIVE: no entry: these were findings of the settings audit the owner accepted, not owner-reported bugs (the archive's rule 5: audit findings stay in their audit). Test:
+cards-hints-1153-node (the three texts, no old phrase, no unit). (shaper.js CUT_TYPES roughing `desc` still says "leaving an allowance": no reader of `desc` in the app; left, reported.)
+
+### PART 5: the Operations row says "From model"
+operations.js describe: a Roughing's / Contour's Depth with no value (stored 'unset' / 'model': each shape to its own model depth) reads hintLabel('depthFromModel') = "From model" (the
+card's field and the canvas chip's words since 1131: ONE label), not "depth unset"; a flat type keeps "depth unset". Seen while the operation's paths are generating / out of date /
+without a bit (once generated the row says its levels' depths, as before). Test: cards-row-model-1153-node (the paths port answers a tick later, as the worker: the row while
+generating; fail-first on main "Roughing · depth unset": `.evidence/1153/fail-first-part5.txt`).
+
+### PART 6: the Mesh card's OK folds it (owner: "Ok should close the card")
+stl-card.js: OK calls onOk (stl-import.js apply: one slice, one undo step) and, when it sliced (res.ok), folds the card (its own disclosure: setOpen(false), which is not a Cancel:
+nothing is pending any more). A refused OK (the slice fails, e.g. the part raised clear of the board: the notice says why) keeps the card open with its change pending. Its title
+unfolds it again. Test: cards-mesh-ok-1153-node (fail-first on main: the card stayed open: `.evidence/1153/fail-first-part6.txt`). Updated: stl-pending-1126 (the card is unfolded before
+"closing it = Cancel"), stl-z-1121 / stl-scale-1108 (after an OK the card is unfolded again for the next change, as the user does).
+
+### PART 7: the Stock card's From model button
+The Stock card (stock-card.js: the board's Thickness, the Export footer) gets "From model" beside the field (index.html #review-stock-from-model, param-hints stockFromModel): ONE press
+sets the board's thickness once to stock.js reliefNeed() = the tallest relief's height placed by its Z position (each selection's thicknessMm - its STL source's zMm), through the
+field's own apply (ONE undo step, setStockField). A plain one-time set (no link, no detection, no nag); disabled while the field is (the board is a Stock operation's: set in Prepare)
+or when the design has no relief. Test: cards-stock-model-1153-node (no relief: disabled; a 20 mm dome on a 19.05 mm board: 20, one undo step, Undo; sunk 2 mm: 22; a second 26 mm
+dome: 26; the part changed after: the board stays). Fail-first on main: `.evidence/1153/fail-first-part7.txt` ("no entry stockFromModel": no such button).
+Choice made (reported): the button is on the footer's Stock card (the board's own thickness, every design); the Prepare Stock operation's card is not given one.
+
+### PART 2 item g REVERTED (owner, through the advisor: "KEEP the relief Contour's Adaptive heights checkbox and the plain step row")
+The owner used a relief Contour with Adaptive heights OFF at a 1/32 in step and liked it: item 2g's "always Adaptive heights / the checkbox goes" is CANCELLED. This commit puts back,
+as on main: the Adaptive heights box (cut-panel.js markup + handler, CUT_TYPES contour params, param-hints adaptiveHeights), its greying rule (on: the Step depth greyed, its Leftover
+live; off: the Step depth live, the Leftover greyed; the reasons now name "Ridge between passes"). The rename of "Leftover" stays. How Adaptive computes its heights is unchanged.
+With PART 3 the box sits on the Tool tab above the two rows it switches. Tests put back: exact-relief-1124-node (main's), exact-relief-1124-live / relief-contour-1138-live (main's,
++ PART 1's note reader, the box on the Tool tab), roughing-contour-792-live helper (the box pressed off again), cards-settings-1153 / cards-steptop-1153 / cut-offset-types.
+
+### PART 8: the Simulation stage's bottom card is the Operations list (owner: "Make this card the op card and also keep the tick check box on prepare and simulate" / "But dont keep the line about tool change")
+ONE list, mounted twice: prepare-stage.js declares the list's options once (listOptions) and exports mountList(host, { goTo }): another createOpList on Prepare's options (rows, ticks,
+the right-click / held-finger menu with Suppress, the lit row), refreshed with Prepare's (refreshLists); Edit / Duplicate there first show Prepare (goTo). shaper-app.js mounts it in
+#review-ops (index.html: #review-bottom = the 3D info line, then the card; #prepare-ops's look shared; phone: the width of the view, the shared fold folded at first, the .ops-* 44 px
+rules). A tick there is Prepare's tick (setOpsOn, one undo step): onPlanChange now re-enters the Simulation stage when it is showing, so its 3D / 2D / Paths views follow at once.
+Notes text gone: reviewInputs passes no planNotes lines (the 3D info keeps only the build's own lines: the board, the depth-unset cuts, the generating / out-of-date status).
+No "Change to <bit>" lines anywhere: Prepare's list had none (1132); the 2D / Paths Cuts list's tool headings go too (export-preview.js), its operation headers name their bit
+(Prepare's row words), .rv2d-tool CSS removed. Last non-test callers removed: cut-plan.js planNotes (its only caller was reviewInputs); review-view.js:402 inputs.notes now never
+set (review-* is task 1146's: not touched). op-list.js bitHeadings=true (its default) has no host left: op-list.js:198-212 unreachable from the app (1132's code: left).
+Test: cards-sim-list-1153-node (17 checks: the card, Prepare's rows / words / ticks, no heading rows, no "Change to" text, a tick there unticks the operation and the ticked plan /
+3D items lose it, its menu has Edit / Duplicate / Suppress (one undo step), a tap lights the row in both lists, Edit shows Prepare with it open; fail-first on main:
+`.evidence/1153/fail-first-part8.txt`); cards-sim-list-1153-live (desktop 1280x800 + phone 390x844). Updated: tests/helpers/node-app.js (mounts the card as shaper-app.js does),
+op-list-743-live (the 2D list: no tool headings, the bit in each header), stepped-cut-714 / stepped-spacing-716 / stepped-adaptive-717 / insert-stl-841 live (the 3D info line no
+longer carries the operations' notes; 841 reads the Roughing in the Operations card).
+PART 8 follow-up: the lists also refresh when the plan changes while Prepare is not showing (prepare-stage.js planChanged: paths generated, an Undo, another document).
+
+### Live run (every live test changed by this task, or reading a helper it changed, one at a time, in lock takes of <= 25 min): 86 files, all green at the end
+The live tests that failed on the first run were tests this task had not yet brought up to date, each fixed in the test (no app change):
+- the 3D info line no longer carries the operations' notes (PART 8): hold-part-742 helper (tabs / gaps), online-pocket helper (online-tabs-775: the tabs line), pocket-live helper
+  (pocket-clearing-745-export: the clearing line), roughing-contour-792 helper (its levels: read from the build), insert-stl-841 (Recalculate waits for the build, not the
+  levels line), polish-757 (desktop: one line; phone: one line, nothing to fold: the unfold step retired);
+- removed rows (PART 2): boundary-810 (no boundary Tool / Min terrace width), noshift-813 (a Pocket: no Finish allowance / Raster angle), hints-live helper (param-hints-770 rows:
+  no Finish allowance tooltip checks), prepare-drive-live helper (766: no "finish allowance +" edit), all-tabs-1107 (Pocket passes; an On line has no Offset);
+- Step depth on the Tool tab (PART 3): roughing-contour-792 helper (row order), rough-order-1077 helper, stepped-716 / stepped-717, relief-view-889 (a relief Contour has no
+  Passes tab);
+- hold-part-742 helper waited for tab marks that come with the Preview: it waits for the record's Tabs now; top-margin-1089 reads the note functions from its own page's modules.
+Quick: gate:quick waited behind the main lane, so the 344 quick tests that touch the Shaper app / node-app / cut-plan / param-hints were run directly: 344 pass.
+
+### Round 2: merged origin/main 1189b7e6 (task 1148)
+One conflict, tests/bit-catalogue-1081-node.test.js: kept 1148's tab-aware pressEl (elOf: a bit's row through its type tab) AND 1153's Pocket card (no Contour on a drawn square).
+Every bit pick of this task's tests goes through the shared helpers (tests/bits-1111.js pickOpen / pickBit -> 1148's bitOpt); no copies. bit-step-1104-live helper: the Step depth is
+read and typed on the Tool tab (PART 3). Phone 390x844, the Tool menu open over the card and closed (.evidence/1153/r2-phone-tool-menu-*.png): closed, the Step depth sits right under the
+Tool row; open, the menu (its End mill / Ball nose tabs) lies over both rows inside the card. gate:quick in full: GATE tier=quick files=767 pass=767 fail=0. Live (bits / Tool tab /
+conflicted files, 30 files, main-lane takes): all green after the bit-step-1104 fix. The Stock card's stale "From model" placeholder: left (it is the operation card's shared Depth
+field, cut-panel.js:798, not the Stock card's own code).
+
+### Round 3: the merge gate's five reds, origin/main b0aa521c (task 1143) merged
+- opfirst-relief-live: a REAL break of this branch (main: "Contour · 1–3.8 mm / 1 region · 7 levels"; this branch: "Contour / 1 shape", out of date). Cause: 1ecf626c's
+  planChanged() refreshed the lists when a document was restored outside Prepare; the list reads its rows' paths, which files each membership (op-paths.js, TASK S3) for the
+  inputs of that moment, before the restore had finished: the Contour was then out of date for good. Fix (one place, prepare-stage.js): the restore calls the host only, as on
+  main; a plan change outside Prepare refreshes the Simulation card only while that stage shows; shaper-app.js enterReview refreshes the card when the stage is entered.
+- stl-open-790 / stl-pending-1126 / stl-scale-1108 live: stale: they used the Mesh card right after its OK, which folds it now (PART 6): they check the fold and unfold it by its
+  title, as the user does. review-grid-754-live: stale: the Simulation stage's Operations card (PART 8) covered the pixel row it measures: folded first.
+- Merge with 1143: tests/helpers/rough-order-1077-live.js keeps 1143's level order read from the file and 1153's flow (no Order row, Step depth on the Tool tab);
+  tests/level-smooth-809-node.test.js keeps 1143's height-grid cut check and 1153's saved Smoothing 0. The saved-design fixture (cards-1153-saved.json) remade on b0aa521c
+  (1143 changed the relief Roughing's paths): byte-identical after save + open (cards-settings-1153-node 24 checks). 1143's new Roughing note lines ("N levels, a to b: P pockets
+  and L loops", "K spots the bit cannot get into") are descriptions: no row words.
+- gate:quick in full after the merge: GATE tier=quick files=768 pass=768 fail=0. Live: every live test that touches the Mesh card, an STL / relief open, the Stock card, the
+  Simulation's info / list or the Operations rows' words (grep of the selectors and helpers this task changed: stl-card / stl-ok / stl-head / insert-stl / open-stl /
+  addOnReliefLive / binaryStl / .cut-note / review-info / review-ops / planNotes / cardNoteLive / rowWordsLive / depth unset / review-stock / op-type-contour / ops-sub /
+  ops-name / rv2d-op / simexport / review-cuts, and the live tests importing a helper holding one), plus the round-2 list and the five reds: 165 files, 5 main-lane takes
+  (<= 40 files, released between): 165 rc 0.
+## TURN 1148
+My bits and the Tool dropdown organised by type tabs; one short size line per bit; the phone's Tool menu as wide as the card; My bits intro one line; the ribbon labels no longer run together.
+- 1. apps/shaper/src/bit-type-tabs.js (new): the ONE tab bar over CUTTER_SHAPES (ownedTypes, tabToShow, createTypeTabs). My bits' list (tool-table-window.js), its catalogue and the card's Tool menu (cut-panel.js buildBitPop) use it; only the types the user has; one type = no strip; the open tab is kept by the window / the card for the page's life; the menu opens on the tab of the operation's bit.
+- 2. tool-table.js bitSummary (the one builder): end mill / ball nose "1/4 in", bowl "1/2 in · R 1/8 in", V-bit "1/4 in · 60°", tapered "tip 1/16 in · 5.4°/side"; `{ other: true }` (My bits list, catalogue) adds the other unit in brackets after the first size.
+- 3. index.html: on a phone (<= 640 px) the Tool menu opens over the card, as wide as the card (it was 128 px beside it).
+- 4. My bits intro: "Your bits, for all your designs." (was a 70-word paragraph).
+- 5. packages/ui/tool-ribbon.js fit(): a section of two tools or more is as wide per tool as its widest label needs (--sk-ribbon-unit, canvas measureText): a label never leaves its button. Shaper Prepare: ROUGHING|CONTOUR text gap 0.8 px from 820 px up (before) -> 8.8 px (after).
+- Tests: new bit-tabs-1148-node, bit-label-1148-node, bit-tabs-1148-{desktop,phone,ipad}-live, ribbon-labels-1148-{shaper,sketchstudio,penplotter,trace}-live; old tests updated for tabs and the short line; three live phases moved out of tests/helpers (a change there makes every live test a merge-gate pick).
+- Evidence: .evidence/1148/ (before-* from a base copy of f84315b4, after-* from this branch).

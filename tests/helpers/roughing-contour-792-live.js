@@ -14,6 +14,10 @@
 //  G (both): Prepare draws the part's HEIGHT MAP (#core/height-map.js: one PNG image) under every cut layer, no pointer events; a drawn design has none.
 //  PHONE 390 x 844 (touch): the same up to the Operations list and the Review.
 // No console error / page exception. Screenshots (.evidence/792/<name>-*.png).
+// TASK 1153 (owner's settings audit): the cards lost the Layout, Order, boundary Tool, Min terrace width, Smoothing and Split into files rows (and a relief Contour's
+// Walls row): the expected row lists drop them; the Roughing's Nested layout is set as a saved design holds it (in the store, the operation open, then its OK). The relief
+// Contour's Adaptive heights box stays (owner), with its Step depth and Ridge between passes rows on the Tool tab (TASK 1153 PART 3).
+import { cardNoteLive, rowWordsLive } from '../op-row-1153-live.js'; // TASK 1153: the card's notes section is gone: its words are cut-plan.js's note functions' (or the operation's row)
 import assert from 'node:assert';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -126,7 +130,7 @@ export async function roughingContourPhase(part) {
     console.log('outline press at ' + JSON.stringify(p));
     await press(p.x, p.y);
     // TASK S3: a press SELECTS the outline and shows NO card: the rows of its operations are lit (the Roughing's)
-    await waitFor(`!!document.querySelector('#prepare-ops .ops-row.is-picked') && document.querySelector('#prepare-panel .cut-card').hidden`, 'the outline selected (its operation\'s row lit, no card)');
+    await waitFor(`window.__prepareView.selection.size > 0 && document.querySelector('#prepare-panel .cut-card').hidden`, 'the outline selected (its operation\'s row lit, no card)'); // TASK 1132: a canvas tap selects the shape only; no row is lit any more (S2's highlight retired)
   };
   // TASK S3: the operations toolbar's button (on a phone held upright a type that does not fit is in the Operations section's dropdown)
   const toolbarPick = async (id) => {
@@ -160,6 +164,7 @@ export async function roughingContourPhase(part) {
   };
 
   const timings = {};
+  const roughNotes = {}; // TASK 1143: each phase's Roughing note (the desktop's export is checked against it)
   async function phase(what) {
     timings[what] = {};
     timings[what].open = await openStl(what);
@@ -183,7 +188,7 @@ export async function roughingContourPhase(part) {
     await openOpLive(t, await opOf('roughing'));
     await waitFor(`${CARD_TYPE_JS} === 'Roughing'`, what + ': the Roughing card', 60000);
     timings[what].roughing = Date.now() - t0;
-    assert.deepStrictEqual(await rows(), ['cutDepth', 'topDepth', 'floorAllowance', 'finishAllowance', 'roughLayout', 'roughOrder', 'boundary', 'boundaryTool', 'boundaryOffset', 'minTerraceWidth', 'smoothing', 'stepDepth', 'splitFiles', 'supports', 'cutOffset', 'bit'] /* TASK 1111: no Custom diameter / shape rows */ /* TASK 842: the Bit row; TASK 888: Split into files; TASK 1077: the Order row; TASK 1122: Supports (its rows greyed while Off) */, what + ': the Roughing card of a part with levels (Layout Terraces: its Boundary, the narrowest terrace, the smoothing; TASK 810: its Heights; TASK S2: one Depth, no Contour row)');
+    assert.deepStrictEqual(await rows(), ['cutDepth', 'topDepth', 'floorAllowance', 'finishAllowance', 'boundary', 'boundaryOffset', 'supports', 'cutOffset', 'bit', 'stepDepth'] /* TASK 1153 PART 3: the Step depth right under the Tool row */ /* TASK 1111: no Custom diameter / shape rows */ /* TASK 842: the Bit row; TASK 1122: Supports (its rows greyed while Off) */ /* TASK 1153: no Layout, Order, boundary Tool, Min terrace width, Smoothing or Split into files rows */, what + ': the Roughing card of a part with levels (its Boundary and Clear around part; TASK 810: its Heights; TASK S2: one Depth, no Contour row)');
     await tab('tool');
     assert.strictEqual(await evalJs(`document.querySelector('.cut-finish-allowance').value`), '0', what + ': allowance 0');
     await pickBitLive({ evalJs, waitFor, clickEl }, 'em-1-4in'); // TASK 1111: the 1/4 in end mill of My bits (no diameter presets)
@@ -192,8 +197,9 @@ export async function roughingContourPhase(part) {
     // TASK 817: the open operation's new paths (and the levels note they carry) are made on request: the card's Preview, in the background
     await previewLive({ clickEl, waitFor }, what + ': the preview of the 1/4 in bit');
     await tab('passes');
-    const note = await evalJs(`[...document.querySelectorAll('.cut-note div')].map((d) => d.textContent)`);
+    const note = await cardNoteLive({ evalJs }); // TASK 1153: the card's notes section is gone: the levels' words are cut-plan.js levelsNoteItems'
     console.log(`${what}: Roughing note ${JSON.stringify(note)}`);
+    roughNotes[what] = note;
     assert.ok(note.some((n) => /^Roughing: \d+ levels?, /.test(n)), what + ': the note: its levels');
     await shot(`${what}-roughing-card.png`, '#prepare-panel .cut-card');
     await shot(`${what}-heightmap-selected.png`, '#prepare-canvas'); // the outline's operation open over the height map: its band, edges and chip on top
@@ -210,8 +216,13 @@ export async function roughingContourPhase(part) {
     const crows = await rows();
     console.log(`${what}: the Contour card ${JSON.stringify(crows)}`);
     assert.deepStrictEqual([crows, await evalJs(`[document.querySelector('.cut-step-depth').value, document.querySelector('.cut-bit-cur').textContent]`)],
-      [['cutDepth', 'topDepth', 'floorAllowance', 'walls', 'smoothing', 'stepDepth', 'splitFiles', 'cutOffset', 'bit'] /* TASK 1111: no Custom diameter / shape rows */ /* TASK 842: the Bit row; TASK 888: Split into files; TASK 1075: the Offset */, ['0.25', '1/8 in ball nose']], what + ': the Contour card: its Depth, Heights and Walls (TASK 810), its Smoothing (TASK 809), step 0.25, the 1/8 in ball nose (TASK 1111: picked in My bits)');
+      [['cutDepth', 'topDepth', 'floorAllowance', 'cutOffset', 'bit', 'adaptiveHeights', 'leftover'] /* TASK 1111: no Custom diameter / shape rows */ /* TASK 1075: the Offset */ /* TASK 1124: a relief Contour's Adaptive heights (on: its Step depth greyed, its Leftover live) */ /* TASK 1153: no Walls (a relief), Smoothing or Split into files rows; Adaptive heights, the Step depth and the Ridge between passes under the Tool row */, ['0.25', '1/8 in ball nose']],
+      what + ': the Contour card (its Heights, then its Offset, its bit, Adaptive heights and its Ridge between passes)');
     await shot(`${what}-contour-card.png`, '#prepare-panel .cut-card');
+    // TASK 1124: the new Contour starts with Adaptive heights on (checked above); this test reads the Contour of before (its Step depth 0.25): the box pressed off
+    await clickEl('#prepare-panel .cut-tab[data-tab="tool"]'); // TASK 1153: the box is on the Tool tab
+    await clickEl('#prepare-panel .cut-row[data-row="adaptiveHeights"] .cut-check');
+    await waitFor(`import('/apps/shaper/src/operations-store.js').then((m) => m.storeOps().some((o) => o.type === 'contour' && o.settings.adaptiveHeights === false))`, what + ': Adaptive heights off');
     t0 = Date.now();
     await okLive(t); // OK: the new Contour confirmed, its passes derived
     timings[what].contourOk = Date.now() - t0;
@@ -219,13 +230,14 @@ export async function roughingContourPhase(part) {
     console.log(`${what}: Operations ${JSON.stringify(list)}`);
     const iR = list.findIndex((x) => x.startsWith('Roughing')), iC = list.findIndex((x) => x.startsWith('Contour'));
     assert.ok(iR >= 0 && iC > iR, what + ': the Contour after the Roughing');
-    assert.ok(list[iR - 1] === '# Change to 1/4 in end mill' && list[iC - 1] === '# Change to 1/8 in ball nose', what + ': each under its own bit heading (TASK 1111: the picked bits\' names): ' + JSON.stringify(list));
+    // TASK 1132 (owner 2026-12-06): Prepare's list has no bit-change heading rows; each row's second line names its bit (TASK 1111: the picked bits' names)
+    assert.ok(list[iR].includes('| 1/4 in end mill · ') && list[iC].includes('| 1/8 in ball nose · '), what + ': each row names its own bit: ' + JSON.stringify(list));
     assert.ok(/levels?$/.test(list[iR]) && /levels?$/.test(list[iC]), what + ': the rows say their levels');
     await shot(`${what}-operations.png`, '#prepare-ops');
     await shot(`${what}-prepare.png`);
     const r = await review(what);
     timings[what].review = r.ms;
-    assert.ok(/\d+ levels?/.test(r.info), what + ': the Review has levels');
+    assert.ok(await evalJs(`import('/apps/shaper/src/main.js').then((m) => m.currentReviewView().lastBuild.levels > 0)`) && !/\d+ levels?/.test(r.info), what + ': the Review has levels (its build; TASK 1153 PART 8: the info line no longer repeats the levels note)');
     await zoomReview(true);
     await shot(`${what}-review-top.png`, '#review-canvas-host');
     await zoomReview(false);
@@ -233,9 +245,9 @@ export async function roughingContourPhase(part) {
     // TASK 807: the Nested layout, reviewed too
     await openStage('prepare');
     await openOpLive(t, await opOf('roughing')); // TASK S2: the Roughing operation opened
-    await tab('passes');
-    await clickEl('.cut-layout-modes .cut-preset[data-value="nested"]');
-    await waitFor(`document.querySelector('.cut-layout-modes .is-active').textContent === 'Nested'`, what + ': Nested', 60000);
+    // TASK 1153: no Layout row any more: Nested set as a saved design holds it (the store), then the operation's OK generates it
+    await evalJs(`import('/apps/shaper/src/operations-store.js').then((m) => { const o = window.__prepareView.activeOp(); m.setOpSettings(o, { ...o.settings, roughLayout: 'nested' }); return true; })`);
+    await waitFor(`import('/apps/shaper/src/operations-store.js').then((m) => m.storeOps().some((o) => o.type === 'roughing' && o.settings.roughLayout === 'nested'))`, what + ': Nested', 60000);
     await okLive(t);
     const listN = await ops();
     console.log(`${what}: Operations (Nested) ${JSON.stringify(listN)}`);
@@ -269,15 +281,25 @@ export async function roughingContourPhase(part) {
       const svg = fs.readFileSync(svgFile, 'utf8');
       fs.writeFileSync(path.join(EVIDENCE_DIR, `${NAME}-export.svg`), svg);
       let g = '';
-      const els = svg.split('\n').flatMap((line) => { if (/^\s*<g[ >]/.test(line)) { g = line; return []; } if (/^\s*<\/g>/.test(line)) { g = ''; return []; } const m = /<(path|circle) ([^>]*?)\/>/.exec(line); return m ? [m[2] + ' ' + g] : []; })
-        .map((a) => `${(/shaper:cutType="([^"]+)"/.exec(a) || [])[1]}@${(/shaper:toolDia="([^"]+)"/.exec(a) || [])[1]}`);
+      const raw = svg.split('\n').flatMap((line) => { if (/^\s*<g[ >]/.test(line)) { g = line; return []; } if (/^\s*<\/g>/.test(line)) { g = ''; return []; } const m = /<(path|circle) ([^>]*?)\/>/.exec(line); return m ? [m[2] + ' ' + g] : []; });
+      const els = raw.map((a) => `${(/shaper:cutType="([^"]+)"/.exec(a) || [])[1]}@${(/shaper:toolDia="([^"]+)"/.exec(a) || [])[1]}`);
+      const roughDepths = [...new Set(raw.filter((a) => /shaper:toolDia="6\.350 mm"/.test(a)).map((a) => parseFloat((/shaper:cutDepth="([^"]+)"/.exec(a) || [])[1])))].sort((a, b) => a - b);
       const count = (k) => els.filter((e) => e === k).length;
-      console.log(`desktop: export ${svg.length} bytes, ${els.length} elements: pockets 1/4 ${count('pocket@6.350 mm')}, contour outside ${count('outside@3.175 mm')} inside ${count('inside@3.175 mm')}`);
+      console.log(`desktop: export ${svg.length} bytes, ${els.length} elements: pockets 1/4 ${count('pocket@6.350 mm')}, contour on line ${count('online@3.175 mm')} outside ${count('outside@3.175 mm')} inside ${count('inside@3.175 mm')}`);
       timings.desktop.bytes = svg.length; timings.desktop.elements = els.length;
-      assert.ok(count('pocket@6.350 mm') >= 2 && count('outside@3.175 mm') >= 2, 'the export: the roughing pockets with the 1/4 in bit, the contour passes with the 1/8 in bit');
+      // TASK 1138: a relief Contour writes its bit-centre lines, On line cuts (#core/relief-contour.js); before: Outside cuts round the material
+      assert.ok(count('pocket@6.350 mm') >= 2 && count('online@3.175 mm') >= 2, 'the export: the roughing pockets with the 1/4 in bit, the contour passes with the 1/8 in bit');
       if (!OWN) {
-        assert.strictEqual(count('pocket@6.350 mm'), 24, 'the relief at 1 mm: 24 roughing levels, one pocket each (1..20 round the dome, 21..24 round the skirt)');
-        assert.strictEqual(count('inside@3.175 mm'), 0, 'the relief has no hole in its material: no Inside contour');
+        // TASK 1143: the relief's Roughing is cut on its height grid (#core/relief-rough.js): each level is pockets and / or On line loops (a terrace its loop clears
+        // is a loop), so the file writes what the card's note says: its levels, its pockets, its loops (one source: the same cuts). Before 1143: 24 levels, one pocket
+        // each. Now 22 levels, 1..17 and 20..24: 18 and 19 are the dome's near-vertical foot (its radius 19.90 / 19.97 mm there, 20 at 20 mm): the band level 20 leaves
+        // them is 0.1 mm wide, under one of the grid's 0.2 mm cells (RELIEF_ROUGH.cellMm), inside the engine's coverage (1.5 cells), so they write nothing; 21 pockets and 24 loops (.evidence/1143/r3-792-export-levels.txt).
+        const nm = /^Roughing: (\d+) levels?, .*: (\d+) pockets? and (\d+) loops?$/.exec(roughNotes.desktop.find((n) => /^Roughing: /.test(n)) || '');
+        assert.ok(nm, 'the desktop Roughing note names its pockets and loops: ' + JSON.stringify(roughNotes.desktop));
+        assert.deepStrictEqual([roughDepths.length, count('pocket@6.350 mm'), count('online@6.350 mm')], [Number(nm[1]), Number(nm[2]), Number(nm[3])], 'the export writes the levels, pockets and loops the Roughing note says');
+        assert.deepStrictEqual(roughDepths, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 20, 21, 22, 23, 24], 'the relief at 1 mm: 22 Roughing levels (18, 19: the dome\'s near-vertical foot, cut by level 20)');
+        assert.deepStrictEqual([count('pocket@6.350 mm'), count('online@6.350 mm')], [21, 24], 'the relief at 1 mm: 21 Roughing pockets and 24 loops');
+        assert.strictEqual(count('inside@3.175 mm') + count('outside@3.175 mm'), 0, 'the relief Contour writes no Outside / Inside cut (TASK 1138: its passes are On line)');
       }
     }
 

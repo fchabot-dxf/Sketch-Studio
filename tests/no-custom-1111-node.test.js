@@ -12,6 +12,7 @@
 //  5. an operation whose bit was later DELETED from My bits keeps its copy and still cuts.
 import assert from 'node:assert/strict';
 import { open } from './helpers/node-app.js';
+import { elOf, menuRows } from './bit-menu-1148.js'; // TASK 1148
 import * as M from './helpers/stl-mesh.js';
 import SettingsManager from '#core/settings-manager.js';
 import { parse as parseUnit } from '#core/units.js';
@@ -61,7 +62,7 @@ const line = (bit) => bitSummary(bit, { unsaid: true });
   eq(line({ name: '1/4 in bowl bit, 1/16 in radius', type: 'bowl', unit: 'in', diameter: IN('1/4'), cornerRadius: IN('1/16') }), '', 'bowl bit whose name says it all');
   eq(line({ name: 'Tray', type: 'bowl', unit: 'in', diameter: IN('1/4'), cornerRadius: IN('1/16') }), 'Bowl bit · Ø 1/4 in · 1/16 in radius', 'bowl bit: type, diameter, radius (TASK 1112)');
   eq(line({ name: '1/16 in end mill', type: 'endmill', unit: 'in', diameter: IN('1/8') }), 'Ø 1/8 in', 'a number inside another is not said (1/16 does not say 1/8 nor 1/1)');
-  eq(bitSummary({ name: 'x', type: 'vbit', unit: 'in', diameter: IN('1/4'), angle: 60 }), '1/4 in (6.35 mm) 60°', 'the listed size is unchanged');
+  eq(bitSummary({ name: 'x', type: 'vbit', unit: 'in', diameter: IN('1/4'), angle: 60 }), '1/4 in · 60°', 'the listed size is the one short line (TASK 1148: bit-label-1148-node.test.js)');
 }
 
 // ── 2-5: the page ──
@@ -76,7 +77,7 @@ const app = await open({ host: 'shaper' });
 try {
   saveBits(BITS);
   const doc = app.document, q = (s) => doc.querySelector(s), qa = (s) => [...doc.querySelectorAll(s)];
-  const pressEl = (s) => { const e = q(s); assert.ok(e, s + ' not found'); app.press(e); };
+  const pressEl = (s) => { const e = elOf({ q, qa, press: app.press }, s); assert.ok(e, s + ' not found'); app.press(e); }; // TASK 1148: a bit's row: its type's tab first
   const pick = (bitId) => { pressEl('.cut-bit-trigger'); pressEl(`.cut-bit-opt[data-bit="${bitId}"]`); };
   const row = (id) => app.prepare.opList.inspect().items.find((i) => i.id === id);
   const opOf = (id) => storeOps().find((o) => o.id === id);
@@ -99,13 +100,13 @@ try {
   eq(q('.cut-row[data-row="bit"] .cut-field-label').textContent, 'Tool', 'the row label is Tool');
   eq(q('.cut-bit-trigger').getAttribute('aria-label'), 'Tool: No tool', 'the menu button\'s aria name');
   eq(q('.cut-bit-cur').textContent, 'No tool', 'the closed menu shows No tool');
-  ok(tabOn('tool') && q('.cut-tab[data-tab="tool"]').textContent.trim().length > 0, 'the card shows its Tool tab');
+  ok(tabOn('tool') && q('.cut-tab[data-tab="tool"]').getAttribute('aria-label') === 'Tool', 'the card shows its Tool tab (TASK 1131: an icon, its name the aria-label)');
   eq([lineEl().hidden, lineEl().textContent, lineEl().classList.contains('is-missing')], [false, 'Choose a tool', true], 'the line asks: Choose a tool');
   eq(qa('.cut-tab:not([hidden])').filter((t) => t.dataset.tab === 'tool').length, 1, 'the tab is still "tool"');
-  ok(qa('.cut-rows > .cut-row').filter((r) => r.dataset.offTab === undefined && r.style.display !== 'none').map((r) => r.dataset.row || r.dataset.param).join() === 'bit', 'the Tool tab holds one row: the Tool menu');
+  ok(qa('.cut-rows > .cut-row').filter((r) => r.dataset.offTab === undefined && r.style.display !== 'none').map((r) => r.dataset.row || r.dataset.param).join() === 'bit,stepDepth', 'the Tool tab: the Tool menu, then (TASK 1153) the Roughing’s Step depth');
   pressEl('.cut-bit-trigger');
   ok(!q('.cut-bit-custom') && !qa('.cut-bit-pop .cut-type-opt').some((o) => /Custom/.test(o.textContent)), 'the Tool menu has no Custom');
-  eq(qa('.cut-bit-opt').map((o) => o.dataset.bit), BITS.map((b) => b.id), 'the Tool menu lists My bits');
+  eq(menuRows({ qa, press: app.press }, (o) => o.dataset.bit).sort(), BITS.map((b) => b.id).sort(), 'the Tool menu lists My bits (TASK 1148: tab by tab)');
   ok(Boolean(q('.cut-bit-edit')), 'and its Edit my bits... entry');
   pressEl('.cut-bit-trigger');
   app.prepare.ok();
@@ -113,12 +114,12 @@ try {
   ok(!planReliefItems(app.state).some((it) => it.opId === R1), 'nothing in the 3D Review');
   eq(exportFileOf(app.state), null, 'no file (it is the only operation)');
   ok(row(R1).missingBit && row(R1).sub.startsWith('Choose a tool'), 'its row asks, with the mark: ' + JSON.stringify(row(R1)));
-  ok(app.prepare.opList.inspect().items.some((i) => i.heading === 'No tool'), 'its heading: No tool');
+  ok(!app.prepare.opList.inspect().items.some((i) => i.heading), 'TASK 1132: Prepare list has no bit-change heading rows');
   eq(exportTickLine(describeOperations(app.state)), 'Exporting 0 of 1 operation (no tool: 1. Roughing · 14 mm). Choose a tool for it in Prepare to export it.', 'the Export step\'s line names it and asks');
   // a pick makes it whole; TASK 1104: a Roughing takes the bit's step depth
   app.prepare.edit(R1);
   pick('em-slow');
-  eq(opOf(R1).settings.stepDepth, IN('1/16'), 'TASK 1104: the bit\'s step depth');
+  eq(opOf(R1).settings.stepDepth, Math.min(IN('1/16'), 0.5), 'TASK 1104: the bit\'s step depth (TASK 1124: on a relief no deeper than 0.5 mm)');
   eq([q('.cut-bit-cur').textContent, lineEl().textContent, lineEl().classList.contains('is-missing')], ['1/4 in slow', 'End mill', false], 'the menu names the bit; the line says what the name does not');
   eq(lineEl().title, 'End mill', 'the line title is its whole text (ellipsised on a phone)');
   app.prepare.ok();
@@ -126,7 +127,7 @@ try {
   ok(!row(R1).missingBit, 'its row no longer asks');
   // the next new Roughing starts with that bit (and its step depth)
   const R2 = addOnRelief(app, 'roughing', undefined, { bit: false });
-  eq([R2.settings.bitId, R2.settings.stepDepth, broken(R2.id)], ['em-slow', IN('1/16'), false], 'a new Roughing starts with the last bit picked for a Roughing');
+  eq([R2.settings.bitId, R2.settings.stepDepth, broken(R2.id)], ['em-slow', Math.min(IN('1/16'), 0.5), false], 'a new Roughing starts with the last bit picked for a Roughing (TASK 1124: on the relief its step no deeper than 0.5 mm)');
   // kinds are separate: a new Contour has no Contour memory yet
   const C1 = addOnRelief(app, 'contour', undefined, { bit: false });
   ok(broken(C1.id) && !('toolDia' in C1.settings && C1.settings.cutterShape === 'ballnose' && C1.settings.bitId), 'a new Contour starts with no bit (no 1/8 in ball nose)');

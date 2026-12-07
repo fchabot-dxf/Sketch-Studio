@@ -7,7 +7,7 @@
 //  * TASK 745: NO arrow buttons; a drag reorders (one undo step each: the footer's Undo puts the order back): on the desktop a mouse drag on the grip, on the
 //    phone a PRESS-AND-HOLD (the row lifts) then a drag anywhere on the row; on the phone a quick swipe on the list scrolls it and reorders nothing, and a
 //    hold released without a move selects nothing and reorders nothing; each row's delete bin unassigns its regions (one undo step brings them back);
-//  * Export 2D: the same operations in the same order under the same headings; a header picks its elements. Operations are DISPLAY ONLY (owner ruling,
+//  * Export 2D: the same operations in the same order (TASK 1153: no tool headings, each header names its bit); a header picks its elements. Operations are DISPLAY ONLY (owner ruling,
 //    the 743 send-back): the downloaded SVG is byte-identical before and after the reorders, with no <g id> / <title> / data-*;
 //  * phone: the list is a folded bar at the bottom (opens on a tap), its grips and bins are 44 px wide, no sideways scroll.
 // Screenshots to .evidence/743/.
@@ -121,6 +121,8 @@ try {
     C.V2_PLAN.set('chain:' + chains.find((c) => c.shapes.some((s) => s.id === 'SL')).id, rec('online', 1.5875, 3.175));
     return [...C.V2_PLAN.keys()];
   })`);
+  // TASK 1132: a drag is cancelled by a list repaint (op-list.js refresh ends it): a paths job finishing under load repaints the list mid-drag. The drags start once nothing is generating (op-paths.js, as opfirst-relief-live reads the rows)
+  const settled = () => evalJs(`import('/apps/shaper/src/op-paths.js').then(async (m) => { do { await m.idle(); await new Promise((r) => setTimeout(r, 0)); } while (m.generatingCount() > 0); return true; })`);
   const list = () => evalJs(`[...document.querySelectorAll('#prepare-ops .ops-body > *')].map((e) => e.classList.contains('ops-tool') ? '# ' + e.textContent : e.querySelector('.ops-num').textContent + '. ' + e.querySelector('.ops-name').textContent + ' | ' + e.querySelector('.ops-sub').textContent)`);
   const rowsText = (l) => l.filter((t) => !t.startsWith('# ')).map((t) => t.replace(/^\d+\. /, '').split(' | ')[0]);
   // the selector of the n-th operation row (1-based), or of `inner` in it
@@ -168,8 +170,9 @@ try {
     }
     const l0 = await list();
     console.log(label + ' list: ' + JSON.stringify(l0));
-    assert.deepStrictEqual(l0, ['# Change to ⅛″ end mill', `1. On line · ${L.online} | 1 path`, `2. Inside · ${L.full} | 2 regions`,
-      '# Change to ¼″ end mill', `3. Pocket · ${L.shallow} | 1 region`, `4. Pocket · ${L.deep} | 2 regions`, `5. Outside · ${L.full} | 1 region`], label + ': the default order under tool headings');
+    // TASK 1132: no bit-change heading rows in Prepare's list (owner 2026-12-06): each row's second line names its bit
+    assert.deepStrictEqual(l0, [`1. On line · ${L.online} | ⅛″ end mill · 1 path`, `2. Inside · ${L.full} | ⅛″ end mill · 2 regions`,
+      `3. Pocket · ${L.shallow} | ¼″ end mill · 1 region`, `4. Pocket · ${L.deep} | ¼″ end mill · 2 regions`, `5. Outside · ${L.full} | ¼″ end mill · 1 region`], label + ': the default order, each row naming its bit, no heading rows');
     def0 = await stored(); // TASK S1: the default order, as stored
     assert.strictEqual(await evalJs(`document.querySelectorAll('#prepare-ops .ops-up, #prepare-ops .ops-down, #prepare-ops .ops-move').length`), 0, label + ': TASK 745: no arrow buttons');
     // TASK S2 (owner turns 2719-2720): a grip on each row; TASK 1106: no Edit, Duplicate or bin on any row (checked again below, once a row is tapped): they are its menu
@@ -182,7 +185,7 @@ try {
     // a tap on "Pocket · 1/4 in (2 regions)" selects both pockets on the canvas
     await clickEl(await rowSel(4, '.ops-pick'));
     const picked = await evalJs(`(() => { const v = window.__prepareView; return { sel: [...v.selection.keys()].sort(), drawn: document.querySelectorAll('#prepare-select-group path').length,
-      card: ${CARD_TYPE_JS}, acts: [...document.querySelectorAll('#prepare-ops .ops-row')].map((r) => [...r.querySelectorAll('.ops-act')].map((b) => { const q = b.getBoundingClientRect(); return [b.classList.contains('ops-edit') ? 'edit' : b.classList.contains('ops-dup') ? 'dup' : 'del', Math.round(q.width), Math.round(q.height)]; })), marked: [...document.querySelectorAll('#prepare-ops .ops-row')].map((r) => r.classList.contains('is-picked')) }; })()`);
+      card: ${CARD_TYPE_JS}, acts: [...document.querySelectorAll('#prepare-ops .ops-row')].map((r) => [...r.querySelectorAll('.ops-act')].map((b) => { const q = b.getBoundingClientRect(); return [b.classList.contains('ops-edit') ? 'edit' : b.classList.contains('ops-dup') ? 'dup' : 'del', Math.round(q.width), Math.round(q.height)]; })), marked: [...document.querySelectorAll('#prepare-ops .ops-row')].map((r) => r.classList.contains('is-selected')) }; })()`);
     console.log(label + ' picked: ' + JSON.stringify(picked));
     assert.deepStrictEqual(picked.sel, [keys[2], keys[5]].sort(), label + ': the tap selected the two 1/4 in deep pockets');
     assert.strictEqual(picked.drawn, 2, label + ': both are drawn selected on the canvas');
@@ -218,7 +221,7 @@ try {
         await shot(`${D}-ops-row-menu.png`);
       } });
       await sleep(300);
-      assert.deepStrictEqual(held, { menu: ['Edit', 'Duplicate', 'Delete'], lifted: 0 }, label + ': TASK 1106: the hold opens the row\u2019s menu (touch rows), nothing lifted');
+      assert.deepStrictEqual(held, { menu: ['Edit', 'Duplicate', 'Suppress', 'Delete'], lifted: 0 }, label + ': TASK 1106: the hold opens the row\u2019s menu (touch rows), nothing lifted');
       assert.deepStrictEqual(rowsText(await list()), order0, label + ': hold + release reorders nothing');
       assert.strictEqual(await evalJs(`window.__prepareView.selection.size`), sel0, label + ': hold + release selects nothing (the row\u2019s tap is swallowed)');
       await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
@@ -237,18 +240,20 @@ try {
     await clickEl('#btn-redo');
     await waitFor(`document.querySelector('#prepare-ops .ops-row .ops-name').textContent.startsWith('Inside')`, label + ': Redo moves it again');
     // the last (Outside) dragged above the deep pocket
+    await settled();
     const b4 = await boxOf(await rowSel(4));
     await drag(phone ? await rowSel(5, '.ops-name') : await rowSel(5, '.ops-grip'), { y: b4.y - Math.round(b4.h / 2) + 6 });
     const l2 = await list();
     console.log(label + ' after drag 2: ' + JSON.stringify(l2));
     assert.deepStrictEqual(rowsText(l2), [`Inside · ${L.full}`, `On line · ${L.online}`, `Pocket · ${L.shallow}`, `Outside · ${L.full}`, `Pocket · ${L.deep}`], label + ': the drag moved Outside above the deep pocket');
     // a drag on the grip of row 5 (Pocket 1/4 in) to the top of row 3 (Pocket 1/8 in): it goes before it
+    await settled();
     const r3 = await boxOf(await rowSel(3));
     await drag(await rowSel(5, phone ? '.ops-name' : '.ops-grip'), { y: r3.top + 6 }); // the phone holds the row anywhere
     const l3 = await list();
     console.log(label + ' after drag: ' + JSON.stringify(l3));
     assert.deepStrictEqual(rowsText(l3), [`Inside · ${L.full}`, `On line · ${L.online}`, `Pocket · ${L.deep}`, `Pocket · ${L.shallow}`, `Outside · ${L.full}`], label + ': the drag put the deep pocket above the shallow one');
-    assert.deepStrictEqual(l3.filter((t) => t.startsWith('# ')), ['# Change to ⅛″ end mill', '# Change to ¼″ end mill'], label + ': still two tool headings');
+    assert.deepStrictEqual(l3.filter((t) => t.startsWith('# ')), [], label + ': still no heading rows (TASK 1132)');
     await shot(`${D}-prepare-ops-reordered.png`);
     await shot(`${D}-ops-list-reordered.png`, '#prepare-ops', phone ? 1 : 2);
     // the drag is one undo step too
@@ -257,10 +262,11 @@ try {
     await clickEl('#btn-redo');
     await waitFor(`[...document.querySelectorAll('#prepare-ops .ops-name')].map((e) => e.textContent).join('|') === ${JSON.stringify(rowsText(l3).join('|'))}`, label + ': Redo of the drag');
 
-    // Export 2D: the same operations, the same order, the same headings
+    // Export 2D: the same operations, the same order. TASK 1153 (PART 8, owner: "dont keep the line about tool change"): no tool headings there either; each header
+    // names its bit, as Prepare's row does (its words: the row's first line, then its second, bit first)
     const l2d = await export2d(label);
-    assert.deepStrictEqual(l2d.filter((t) => t.startsWith('# ')), ['# Change to ⅛″ end mill', '# Change to ¼″ end mill'], label + ': 2D: the tool headings');
-    assert.deepStrictEqual(l2d.filter((t) => !t.startsWith('# ')), l3.filter((t) => !t.startsWith('# ')).map((t) => t.replace(/^\d+\. /, '').replace(' | ', ' · ')), label + ': 2D: the operations in the Prepare order, in its words');
+    assert.deepStrictEqual(l2d.filter((t) => t.startsWith('# ')), [], label + ': 2D: no tool headings (TASK 1153)');
+    assert.deepStrictEqual(l2d, l3.filter((t) => !t.startsWith('# ')).map((t) => t.replace(/^\d+\. /, '').replace(' | ', ' · ')), label + ': 2D: the operations in the Prepare order, in its words (its bit included)');
     await shot(`${D}-export-2d-ops.png`, phone ? null : ['#review-stage']);
     if (!phone) await shot(`${D}-export-2d-list.png`, '#review-cuts', 2);
     // a tap on an operation's header picks every element of it (the two 1/8 in holes)

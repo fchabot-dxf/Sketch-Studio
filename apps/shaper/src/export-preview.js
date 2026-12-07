@@ -309,24 +309,18 @@ export function mountExportPreview({ canvas, list, info, getPreview, emptyText }
       lg.append(sw, tx);
       out.push(lg);
     }
-    let lastTool;
     for (const g of rows) {
       const n = doc.createElement('span'); n.className = 'rv2d-count'; n.textContent = String(g.count);
-      if (g.op) { // TASK 743: the tool heading (a run of operations with one bit), then the operation's header: a tap picks every element of it
-        if (g.op.heading && g.op.heading !== lastTool) {
-          lastTool = g.op.heading;
-          const th = doc.createElement('div'); th.className = 'rv2d-tool'; th.textContent = g.op.heading;
-          out.push(th);
-        }
+      if (g.op) { // TASK 743: the operation's header: a tap picks every element of it. TASK 1153 (PART 8, owner: "dont keep the line about tool change"): no tool heading
+        // rows ("Change to <bit>") here either: the header names its bit, as Prepare's row does (TASK 1132)
         const head = doc.createElement('button'); head.type = 'button'; head.className = 'rv2d-op'; head.title = g.op.label; head.dataset.op = g.op.id;
-        const name = doc.createElement('span'); name.textContent = [g.op.rowText, g.op.regions, g.op.detail].filter(Boolean).join(' \u00b7 '); // Prepare's row words
+        const name = doc.createElement('span'); name.textContent = [g.op.rowText, g.op.tool ? g.op.tool.label : null, g.op.regions, g.op.detail].filter(Boolean).join(' \u00b7 '); // Prepare's row words
         head.append(name, n);
         const i = rowButtons.length, row = { op: g.op, items: g.rows.flatMap((r) => r.items) };
         head.addEventListener('click', () => pickRow(i));
         rowButtons.push(head); rowOf.push(row);
         out.push(head);
       } else {
-        lastTool = undefined;
         const head = doc.createElement('div'); head.className = 'rv2d-type';
         const name = doc.createElement('span'); name.textContent = g.cutType;
         head.append(name, n);

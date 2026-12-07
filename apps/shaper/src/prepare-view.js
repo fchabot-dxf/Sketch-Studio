@@ -8,12 +8,11 @@
 import { calculateArcPath } from '#core/geometry.js';
 import { findLoops, findOpenChains } from '#core/loop-finder.js';
 import { cutTypeById, STOCK_TYPE_ID, effectiveCutRecord } from './shaper.js'; // SP1f: cut-type declarations
-import { keyOf, parseKey, recordOf, getCutRecord, getPlanRecord, planRecords, planMemberItems, pathsCtx, pathsOf, pathsSigOf, itemOutOfDate, planOwnedLoops, stockKeyOf, rememberStepDepth, rememberAdaptiveSteps, rememberStepDeviation, steppedNoteItems,
-  holdSummary, holdNoteItems, lastTabCount, rememberTabCount, lastTabWidth, rememberTabWidth, lastHoldThickness, rememberHoldThickness,
-  clearingSummary, clearingNoteItems, clearingAvailability, pocketAutoAngle, lastStepover, rememberStepover, lastFinishAllowance, rememberFinishAllowance, lastLoop, rememberLoop, lastRasterAngle, rememberRasterAngle,
-  CONTOUR_KIND, rememberContour, rememberBit, levelsSummary, levelsNoteItems, resolveEntry, frameEntry, setOpFields, supportsOfMember, supportsNoteItems, setShapeSupportEdits, isTicked } from './cut-plan.js'; // SP1j-4: shared cut-plan store; TASK 742: Hold part; TASK 745: the programmed pocket; TASK 792: Roughing / Contour; TASK S2: the operation writers; TASK 1111: the bit a new operation starts with
+import { keyOf, parseKey, recordOf, getCutRecord, getPlanRecord, planRecords, planMemberItems, pathsCtx, pathsOf, pathsSigOf, itemOutOfDate, planOwnedLoops, stockKeyOf, rememberStepDepth, rememberAdaptiveSteps, rememberStepDeviation,
+  holdSummary, lastTabCount, rememberTabCount, lastTabWidth, rememberTabWidth, lastHoldThickness, rememberHoldThickness,
+  clearingSummary, clearingAvailability, lastStepover, rememberStepover, lastLoop, rememberLoop, pocketFixed,
+  CONTOUR_KIND, rememberContour, rememberBit, resolveEntry, frameEntry, setOpFields, supportsOfMember, setShapeSupportEdits, isTicked } from './cut-plan.js'; // SP1j-4: shared cut-plan store; TASK 742: Hold part; TASK 745: the programmed pocket; TASK 792: Roughing / Contour; TASK S2: the operation writers; TASK 1111: the bit a new operation starts with
 import { CONTOUR_TYPE, opById, membersOf, planKeyOf, regionKeys, regionOf, setRefSupportEdits } from './operations-store.js'; // TASK S2: the active operation, a shape's memberships; TASK 1078: the parts' levels (the height map)
-import { cutLengthNote } from './tool-table.js'; // TASK 842: an operation deeper than its bit's cutting length (one note line)
 import { resultOf, staleOf } from './op-paths.js'; // TASK 817: the generated paths by their signature (the open operation's: as opened, its Preview)
 import { holdMode, tabHandles, holdTabDragAt } from '#core/hold-part.js'; // TASK 822: draggable tabs (the hold's own layout, ONE pure derivation)
 import { hasLevels, wallsOf, wallsDefault } from '#core/stepped-cut.js'; // TASK 792: a record that carries a part's levels; TASK 810: a Contour's walls
@@ -127,12 +126,16 @@ function pocketLabelPoint(clearedOuter, clearedHoles) {
   }
   return c;
 }
-// TASK 455: the depth chip — a rounded dark rect with white text "↓ 0.300 in" (arrow, BOLD value, lighter unit); "↓ unset" when unset.
+// TASK 455: the depth chip — a rounded dark rect with white text "↓ 0.300 in" (arrow, BOLD value, lighter unit); "↓ unset" when unset. TASK 1131 (owner 2026-12-06: "↓ unset"
+// on a relief's Roughing read as "something is not set"): a Roughing's / Contour's Depth with no value is From model (the derivation cuts each shape to its own model
+// depth): the chip says so in the card's own words (param-hints.js depthFromModel: the card's empty Depth field reads the same label). `look.depth` = FROM_MODEL then.
 const CHIP_H_PX = 16;
+const FROM_MODEL = Symbol('from model');
+const lookDepth = (rec) => (rec.levelsOp && !(Number(rec.cutDepth) > 0) ? FROM_MODEL : rec.cutDepth);
 const chipParts = (cutDepth) => {
-  const v = Number(cutDepth);
+  const v = cutDepth === FROM_MODEL ? NaN : Number(cutDepth);
   const set = cutDepth != null && cutDepth !== 'unset' && Number.isFinite(v);
-  let val = 'unset', unit = '';
+  let val = cutDepth === FROM_MODEL ? hintLabel('depthFromModel') : 'unset', unit = '';
   if (set) { val = lengthText(v, { show: 'field' }); unit = ' ' + docUnit(); } // TASK 728 / 770: the value's text is the one length-format decider's
   return { val, unit, w: (2 + val.length + unit.length) * 6.3 + 10 };
 };
@@ -226,6 +229,7 @@ const TICKED = Object.freeze({ ticked: true });
 export function mountPrepareView(state, svgEl, opts = {}) {
   if (!state || !svgEl) return { loops: [], selection: new Map(), destroy() {} };
   const onSelectionChange = opts.onSelectionChange || (() => {});
+  const rowOpId = opts.rowOpId || (() => null); // TASK 1132: the Operations list row the user TAPPED (the stage's state: null when the selection came from the canvas): with no operation open, the selected shapes show THAT operation's paths only
   const onNotice = opts.onNotice || (() => {}); // TASK 472: a transient one-line notice (the Stock role moved)
   const onCommitTabs = opts.onCommitTabs || (() => {}); // TASK 822: dragging a tab handle: an edit of the open operation's session (opId, geometry key, tabsAt)
   const onToggleShape = opts.onToggleShape || (() => {}); // TASK S2: Add shapes mode: a click on a shape (opId, target); the stage puts it in / takes it out (one undo step)
@@ -487,7 +491,7 @@ export function mountPrepareView(state, svgEl, opts = {}) {
       }
       if (!chip && fp.anchor) chip = fp.anchor;
     }
-    return { region, path, hasTravel, toolPaths, anchor: chip, startMark, depth: rec.cutDepth, stepped, steppedGaps: new Map() };
+    return { region, path, hasTravel, toolPaths, anchor: chip, startMark, depth: lookDepth(rec), stepped, steppedGaps: new Map() }; // TASK 1131: From model said as the card says it
   };
   // TASK 817 (owner turns 2745-2748): a look is drawn from the GENERATED paths (op-paths.js: content-addressed, generated in the background on OK), cached per
   // membership under its paths' signature (+ the unit its chip is written in). Paths not generated yet: nothing is drawn (the look follows when they arrive: the stage
@@ -540,11 +544,11 @@ export function mountPrepareView(state, svgEl, opts = {}) {
   // only its own (a shape it shares with another operation shows that one when it is hovered and not one of the active operation's shapes)
   // TASK 817: each with its look and whether it is drawn faint (the open operation's, see openLookOf); `open` = a membership of the open operation
   const drawnItems = () => {
-    const op = activeOp(), out = [];
+    const op = activeOp(), row = op ? null : rowOpId(), out = [];
     for (const it of planMemberItems(TICKED)) {
       if (!(it.rec && it.rec.cutType)) continue;
       const st = stateOf(it.key);
-      if (!st || (op && selection.has(it.key) && it.opId !== op.id)) continue;
+      if (!st || (op && selection.has(it.key) && it.opId !== op.id) || (row && selection.has(it.key) && it.opId !== row)) continue; // TASK 1132: a tapped row's selection shows its own operation only
       if (op && it.opId === op.id) { const o = openLookOf(it); out.push({ it, st, look: o ? o.look : EMPTY_LOOK, faint: Boolean(o && o.faint), open: true }); continue; }
       const g = getLook(it); out.push({ it, st, look: g.look, faint: g.faint, open: false });
     }
@@ -617,7 +621,8 @@ export function mountPrepareView(state, svgEl, opts = {}) {
   const supportItems = () => {
     const open = activeOp(), out = [];
     if (open) { if (open.type === 'roughing') for (const it of planMemberItems()) if (it.opId === open.id) out.push({ it, editable: true }); return out; }
-    for (const it of planMemberItems(TICKED)) if (it.rec.cutType === 'roughing' && selection.has(it.key)) out.push({ it, editable: false });
+    const row = rowOpId(); // TASK 1132: a tapped row's selection shows its own operation's supports only
+    for (const it of planMemberItems(TICKED)) if (it.rec.cutType === 'roughing' && selection.has(it.key) && (!row || it.opId === row)) out.push({ it, editable: false });
     return out;
   };
   let supSel = null;  // { member: '<op id>|<geometry key>', id } the selected support (the open Roughing's)
@@ -1009,8 +1014,8 @@ export function mountPrepareView(state, svgEl, opts = {}) {
         handlePanZoomPointerDown(e, svgEl, viewState);
       }
     }
+    onSelectionChange(t || selectedTarget()); // notify the cut panel (last clicked target, or selected target | null); TASK 1132: BEFORE the redraw (the stage drops the tapped row there: the canvas then shows every operation of the shape)
     renderSelection(); renderHover();        // (renderHover also repaints the look layers) redraw on selection-CHANGE; refresh hover (a now-selected profile drops its hover)
-    onSelectionChange(t || selectedTarget()); // notify the cut panel (last clicked target, or selected target | null)
   };
   const onUp = (e) => {
     if (supportUp(e, true)) return; // TASK 1122
@@ -1093,28 +1098,20 @@ export function mountPrepareView(state, svgEl, opts = {}) {
   // the facts the card shows of one membership (`key` in `op`; no key: the operation's own settings, an empty operation)
   const factsOf = (op, key) => {
     const ref = key ? op.geometry.find((r) => r.key === key) : null;
-    if (!ref) return { kind: null, record: { cutType: op.type, ...op.settings }, note: [], hold: null, clearing: null, levels: false, partDepth: null, walls: null };
+    if (!ref) return { kind: null, record: { cutType: op.type, ...op.settings }, hold: null, clearing: null, levels: false, partDepth: null, walls: null };
     const pk = planKeyOf(op, ref), rec = recordOf(op, ref), own = ownedNow().set, e = frameEntry(pk, rec), contour = op.type === CONTOUR_TYPE; // TASK 1111: the card's facts of the entry whatever its bit (its derivations gate themselves: resolveEntry)
     const hold = holdSummary(pk, rec, state, loops, loopPolys, own);
-    // TASK 817: the levels / clearing notes read the GENERATED paths of these very settings (a peek: the open operation's edits are generated on OK or by its Preview),
-    // so they show as opened and after a Preview of the current settings; the tabs' are read here (a light outline derivation)
+    // TASK 817: the clearing summary reads the GENERATED paths of these very settings (a peek: the open operation's edits are generated on OK or by its Preview): the
+    // Tool row's line under a V-bit / ball nose pocket (cut-panel.js bitNote). TASK 1153: the card has no notes section any more (a refusal is said on the operation's row)
     const peek = { ctx: viewCtx(), request: false };
     const clearSum = clearingSummary(pk, rec, state, loops, loopPolys, own, peek);
     const sup = op.type === 'roughing' && supportShapeOf(rec) ? supportsOfMember(pk, rec, state, loops, loopPolys, own) : null; // TASK 1122: its supports (the canvas's layout)
-    const note = [...steppedNoteItems(rec), ...levelsNoteItems(rec, levelsSummary(pk, rec, state, loops, loopPolys, own, peek)), // TASK 792: Roughing / Contour
-      ...holdNoteItems(rec, hold), ...clearingNoteItems(rec, clearSum), ...supportsNoteItems(sup)];
     const d = e ? (contour ? e.rec.baseDepth : e.rec.cutDepth) : null;
-    const deep = cutLengthNote(rec, Number(rec.cutDepth) > 0 ? Number(rec.cutDepth) : d, docUnit()); // TASK 842: deeper than the bit's cutting length: one plain line (never blocks)
-    if (deep) note.push({ text: deep });
     let clearAvail;
     const getClearingAvail = () => (clearAvail !== undefined ? clearAvail : (clearAvail = clearingAvailability(pk, rec, state, loops, loopPolys)));
-    const rasterAngle = clearSum && clearSum.pattern === 'raster'
-      ? (Number.isFinite(clearSum.angle) ? clearSum.angle : Number(clearSum.settings && clearSum.settings.angle))
-      : pocketAutoAngle(pk, rec, state, loops, loopPolys);
-    return { kind: parseKey(ref.key).kind, record: rec, note, hold, clearing: getClearingAvail, clearingSum: clearSum,
-      rasterResolved: Number.isFinite(rasterAngle) ? rasterAngle : null,
+    return { kind: parseKey(ref.key).kind, record: rec, hold, clearing: getClearingAvail, clearingSum: clearSum,
       levels: Boolean(e && hasLevels(e.rec)), partDepth: Number(d) > 0 ? Number(d) : null, // TASK 809: it (a Contour: its part) cuts a part's levels; TASK 810: the part's depth
-      walls: contour && e ? { shown: Boolean(e.rec.slope || hasLevels(e.rec)), value: wallsOf(e.rec), defaultId: wallsDefault(e.rec) } : null, // TASK 810: a Contour's walls
+      walls: contour && e ? { shown: Boolean(e.rec.slope) && !hasLevels(e.rec), value: wallsOf(e.rec), defaultId: wallsDefault(e.rec) } : null, // TASK 810: a Contour's walls; TASK 1153 (d): no row on a relief (fixed at its default, All; a stored choice is kept)
       supportBy: sup ? { hand: sup.layout.items.filter((x) => x.by === 'hand').length, shaper: sup.layout.items.filter((x) => x.by === 'shaper').length } : null, // TASK 1122: its supports by kind (the Cut off shortcut in effect)
       supportEdited: sup ? sup.layout.items.filter((x) => x.edited.moved).length + sup.layout.removed.length : 0 }; // TASK 1122: how many supports are moved or removed (what Reset puts back; TASK 1125: none has a size of its own)
   };
@@ -1168,18 +1165,17 @@ export function mountPrepareView(state, svgEl, opts = {}) {
       if (field === 'tabWidth') value = rememberTabWidth(value);
       if (field === 'holdThickness') value = rememberHoldThickness(value);
       if (field === 'stepover') value = rememberStepover(value); // TASK 745
-      if (field === 'finishAllowance') value = rememberFinishAllowance(value);
       if (field === 'loop') value = rememberLoop(value); // TASK 750
-      if (field === 'rasterAngle') value = rememberRasterAngle(value);
       if (field === 'bitId') rememberBit(op.type, value); // TASK 1111: the next new operation of its kind (a Roughing, a Contour, a 2D type) starts with this bit
       if (contour) rememberContour(field, value); // TASK 792: the next Contour starts from this one's step
       const r = op.settings, patch = {};
       if (field === 'clearing' && value !== 'freehand') { // TASK 745: the Morphed spiral only where every shape can take it; a computed pattern without its own values takes the last ones
         if (value === 'morphed' && op.geometry.some((ref) => { const av = clearingAvailability(ref.key, recordOf(op, ref), state, loops, loopPolys); return !av || av.morphed; })) return null;
         if (!(Number(r.stepover) > 0)) patch.stepover = lastStepover();
-        if (!(r.finishAllowance != null && Number(r.finishAllowance) >= 0)) patch.finishAllowance = lastFinishAllowance();
+        const fixed = pocketFixed(); // TASK 1153 (e): no Finish allowance / Raster angle rows: a new pattern takes the fixed values (a stored one is kept)
+        if (!(r.finishAllowance != null && Number(r.finishAllowance) >= 0)) patch.finishAllowance = fixed.finishAllowance;
         if (typeof r.loop !== 'boolean') patch.loop = lastLoop(); // TASK 750
-        if (r.rasterAngle !== 'auto' && (!Number.isFinite(Number(r.rasterAngle)) || r.rasterAngle === null)) patch.rasterAngle = lastRasterAngle();
+        if (r.rasterAngle !== 'auto' && (!Number.isFinite(Number(r.rasterAngle)) || r.rasterAngle === null)) patch.rasterAngle = fixed.rasterAngle;
       }
       if (field === 'holdPart' && value !== 'off') { // TASK 742: Tabs / Onion skin without its own values take the last ones set (or the unit's defaults)
         if (!(r.tabCount === 'auto' || Number(r.tabCount) >= 1)) patch.tabCount = lastTabCount();

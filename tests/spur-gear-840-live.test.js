@@ -7,6 +7,7 @@
 //     3D) builds the gear standing on its tabs (screenshot);
 //  C. phone, real touch: Sketch Studio and Shaper each open the gear from the picker (screenshots).
 // Screenshots to .evidence/840/ (EVIDENCE_DIR overrides).
+import { rowWordsLive } from './op-row-1153-live.js'; // TASK 1153: the card's notes section is gone: its words are the operation's row
 import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -161,8 +162,8 @@ try {
   };
   await typeDepth('0.5');
   await clickEl('.cut-row[data-row="holdPart"] .cut-preset[data-value="tabs"]');
-  // the default 3/8 in tab is refused (no curve of the outline is that long: the note says so); a 1/8 in tab fits on the flanks
-  out.refusedNote = await evalJs(`[...document.querySelectorAll('.cut-note div')].map((d) => d.textContent)`);
+  // the default 3/8 in tab is refused (no curve of the outline is that long: TASK 1153: the operation's row says so once it is made); a 1/8 in tab fits on the flanks
+  out.refusedNote = await rowWordsLive({ evalJs });
   const typeInto = async (sel, text) => {
     await clickEl(sel);
     await send('Input.dispatchKeyEvent', { type: 'keyDown', modifiers: 2, key: 'a', code: 'KeyA', windowsVirtualKeyCode: 65, commands: ['selectAll'] });
@@ -171,10 +172,9 @@ try {
     await evalJs(`document.querySelector(${JSON.stringify(sel)}).blur()`); await sleep(300);
   };
   await typeInto('.cut-tab-width', '0.125');
-  await waitFor(`[...document.querySelectorAll('.cut-note div')].some((d) => /tabs?,/.test(d.textContent))`, 'B: the tabs note');
   await previewLive(s2, 'B: the Preview of the Outside cut with tabs');
   out.marks = await evalJs(`({ tabs: document.querySelectorAll('#prepare-canvas .sk-tab-mark').length, strips: document.querySelectorAll('#prepare-canvas .sk-strip').length })`);
-  out.note = await evalJs(`[...document.querySelectorAll('.cut-note div')].map((d) => d.textContent)`);
+  out.note = await rowWordsLive({ evalJs }); // TASK 1153: the row's words (was the card note)
   assert.ok(out.marks.tabs >= 3, 'B: the tab marks are drawn round the gear: ' + JSON.stringify(out.marks));
   out.paths = await evalJs(`document.querySelectorAll('#prepare-toolpath-group path, #prepare-canvas .sk-travel').length`);
   await shotWorld('shaper-prepare-outside-tabs.png', 'prepare-canvas', out.shaper.box.map((v, i) => v + (i < 2 ? -6 : 6)), 1.5);

@@ -6,6 +6,9 @@
 //     text inside its button and the card; the Roughing's Layout row (Terraces | Nested) two buttons side by side (before 889: "erraceNested", the row fell on
 //     the 4-column bit grid). The rows checked are printed.
 // No console error / page exception. Screenshots: .evidence/889/<device>-*.png.
+// TASK 1153 (owner's settings audit): the Roughing card has no Layout row any more: its side-by-side check and screenshot are retired; the clipping check runs on every
+// choice row there is, and the Roughing's Boundary row (Silhouette | Bounding box | Stock | Shape) is the one required among the rows checked.
+import { cardNoteLive } from './op-row-1153-live.js'; // TASK 1153: the card's notes section is gone: its words are cut-plan.js's note functions'
 import assert from 'node:assert';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -135,8 +138,7 @@ async function phase(what) {
   await openOpLive(t, rId);
   await waitFor(`${CARD_TYPE_JS} === 'Roughing'`, what + ': the Roughing card', 60000);
   await tab('passes');
-  await shot(`${what}-roughing-layout-row.png`, '#prepare-panel .cut-row[data-row="roughLayout"]', 12);
-  R.layout = await evalJs(`(() => { const bs = [...document.querySelectorAll('.cut-layout-modes .cut-preset')].map((b) => b.getBoundingClientRect()); return { n: bs.length, sameRow: bs.length === 2 && Math.abs(bs[0].top - bs[1].top) < 1, apart: bs.length === 2 && bs[0].right <= bs[1].left + 0.5 }; })()`);
+  // (TASK 1153: the Layout row's screenshot and its Terraces | Nested side-by-side measure retired with the row)
   R.rough = await checkCard(what + ' Roughing');
   await shot(`${what}-roughing-card.png`, '#prepare-panel .cut-card', 6);
   await okLive(t);
@@ -153,8 +155,8 @@ async function phase(what) {
   await shot(`${what}-contour-open.png`);
   await shot(`${what}-contour-canvas.png`, '#prepare-canvas', 0);
   R.contour = await checkCard(what + ' Contour');
-  await tab('passes');
-  const note = await evalJs(`[...document.querySelectorAll('#prepare-panel .cut-note div')].map((d) => d.textContent).join(' ')`);
+  // (TASK 1153 PART 3: a relief Contour has no Passes tab any more: its step rows are on the Tool tab; its note is read from the note functions)
+  const note = (await cardNoteLive({ evalJs })).join(' '); // TASK 1153: the card's notes section is gone: the passes' words are cut-plan.js levelsNoteItems'
   R.passes = Number((/(\d+) passes along the walls/.exec(note) || [])[1]);
   R.lines = await evalJs(`document.querySelectorAll('#prepare-toolpath-group .sk-clear-path').length`);
   R.marks = await evalJs(`document.querySelectorAll('#prepare-toolpath-group .sk-travel-steps .sk-travel').length`);
@@ -181,10 +183,10 @@ try {
   await phase('phone');
 
   for (const [what, R] of Object.entries(results)) {
-    console.log(`ROW ${what} | layout ${JSON.stringify(R.layout)} | clipped roughing ${R.rough.clipped.length} contour ${R.contour.clipped.length} stl ${R.stlClipped.length} | contour ${R.passes} passes, ${R.lines} lines, ${R.marks} marks`);
-    assert.deepStrictEqual(R.layout, { n: 2, sameRow: true, apart: true }, `2 ${what}: the Layout row: Terraces and Nested side by side`);
+    console.log(`ROW ${what} | clipped roughing ${R.rough.clipped.length} contour ${R.contour.clipped.length} stl ${R.stlClipped.length} | contour ${R.passes} passes, ${R.lines} lines, ${R.marks} marks`);
+    // (TASK 1153: the Layout row's "Terraces and Nested side by side" retired with the row)
     assert.deepStrictEqual([R.rough.clipped, R.contour.clipped, R.stlClipped], [[], [], []], `2 ${what}: no choice of the Roughing, Contour or STL card is clipped`);
-    assert.ok(R.rough.rows.includes('passes:roughLayout'), `2 ${what}: the Layout row was checked`);
+    assert.ok(R.rough.rows.includes('geometry:boundary'), `2 ${what}: the Boundary row was checked (TASK 1153: the Layout row is gone)`);
     assert.ok(R.passes > 100, `1 ${what}: the Contour's note counts its passes (${R.passes})`);
     assert.ok(R.lines >= R.passes, `1 ${what}: Prepare draws a line per pass (${R.lines} for ${R.passes})`);
   }

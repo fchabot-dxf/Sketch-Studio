@@ -1037,7 +1037,7 @@ export function startShaperApp({
   }
   {
     const stockHint = bindHint({ el: document.getElementById('review-stock-label') }); // TASK 880: what the board is (stock-card.js boardOf) is the label's tooltip, not a note under it
-    const stockCard = createStockCard({ input: document.getElementById('review-stock-thickness'), onBoard: (board) => stockHint.refresh({ board }), getController: () => designController,
+    const stockCard = createStockCard({ input: document.getElementById('review-stock-thickness'), fromModel: document.getElementById('review-stock-from-model') /* TASK 1153 */, onBoard: (board) => stockHint.refresh({ board }), getController: () => designController,
       onChange: () => { if (fusionUi) fusionUi.notifyProjectChanged(); if (fusionPart) fusionPart.changed(); if (reviewViewMode !== '3d') enterReview(designController.state); else if (reviewView) { exportSim.refresh(reviewSig(designController.state)); reviewView.refresh(reviewSig(designController.state)); } } }); // TASK 583 (stock-card.js): the thickness field of the Review card; TASK 817: the 2D file is made again (in the background); TASK 801: the simulation's board is the new one
     showStockThickness = stockCard.show;
     SettingsManager.subscribe((key) => { if (fusionUi) fusionUi.notifyProjectChanged(); if ((key === null || key === 'DOC_UNIT' || isPrecisionKey(key)) && modes.current() === 'review' && designController) enterReview(designController.state); });

@@ -687,6 +687,9 @@
     .cut-step:disabled { opacity: 0.4; cursor: default; }
     /* TASK 730: the Review card's steppers: the same .cut-step buttons around the field, on the card's own dark field style */
     .review-stepbox { display: inline-flex; align-items: stretch; }
+    /* TASK 1153 (PART 7): the Stock card's From model button, beside the thickness (the stepper's look) */
+    .review-from-model { font: inherit; font-size: 13px; padding: 0 10px; min-height: 30px; border-radius: 6px; background: #1b2030; color: #cbd5e1; border: 1px solid #2a2d31; cursor: pointer; }
+    .review-from-model:disabled { opacity: 0.45; cursor: default; }
     .review-stepbox .cut-step { width: 28px; background: #1b2030; color: #cbd5e1; border: 1px solid #2a2d31; font-size: 16px; }
     .review-stepbox .cut-step[data-d="-1"] { border-radius: 6px 0 0 6px; border-right: 0; }
     .review-stepbox .cut-step[data-d="1"] { border-radius: 0 6px 6px 0; border-left: 0; }
@@ -721,6 +724,7 @@
       #prepare-panel .cut-card { width: 236px; }
       .review-stepbox .cut-step { width: 44px; height: 44px; font-size: 22px; }
       .review-stepbox input { height: 44px; box-sizing: border-box; }
+      .review-from-model { min-height: 44px; } /* TASK 1153: a 44 px target */
       .sim-btn { min-height: 44px; } .sim-transport .sim-icon { width: 44px; height: 44px; } .sim-check input { width: 22px; height: 22px; } /* TASK 801 */
       .sim-toggle { width: 44px; height: 44px; padding: 0; justify-content: center; }
     }
@@ -979,6 +983,7 @@
     <!-- TASK 880: the Export stage's settings: shown in the shared footer while Export shows (main.js mountAppFooter controls; the footer moves this element in) -->
     <div id="review-settings" class="review-settings">
       <label class="review-setting" id="review-stock"><span data-hint="stockThickness" id="review-stock-label"></span> <span class="review-stepbox"><input id="review-stock-thickness" type="text" inputmode="decimal" aria-labelledby="review-stock-label"></span></label>
+      <button id="review-stock-from-model" type="button" class="review-from-model" data-hint="stockFromModel"></button><!-- TASK 1153 (PART 7): the board's thickness set once to what the relief needs (stock-card.js) -->
       <span class="review-setting" id="review-look"><label class="review-setting"><span data-hint="material" id="review-look-label"></span> <select id="review-look-select" aria-labelledby="review-look-label"></select></label>
         <span id="review-look-colors" class="review-look-colors" role="group" aria-label="Colour" hidden></span></span>
     </div>

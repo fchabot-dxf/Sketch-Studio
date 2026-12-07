@@ -132,6 +132,7 @@ const PARAMS = {
   // ── the Export step's side cards ──
   // TASK 880: + what the board is (stock-card.js boardOf), the note that was laid out under the field
   stockThickness: { label: 'Thickness', hint: ({ board } = {}) => `The thickness of your board, for the 3D preview only. It is not written to the file. ${STOCK_BOARD_NOTES[board] || STOCK_BOARD_NOTES.bounds}` },
+  stockFromModel: { label: 'From model', hint: 'Sets the board’s thickness, once, to what the 3D part needs: its height where its Z position places it (the tallest, with several parts). Change the part later and the thickness stays as it is.' }, // TASK 1153 (PART 7)
   material: { label: 'Material', hint: 'The look of the board in the 3D preview only.' },
   generateSvg: { label: 'Generate Shaper SVG', hint: 'Saves the Shaper SVG of your cuts to this computer, to put on the Origin by USB stick or ShaperHub.' },
   syncShaperHub: { label: 'Sync to ShaperHub', hint: 'Sends the file to your ShaperHub My Files with your Shaper login, so the Origin gets it over Wi-Fi.' },

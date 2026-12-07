@@ -4,6 +4,8 @@
 import { DEFAULT_STOCK } from '#core/relief-model.js';
 import { lengthText } from '#core/settings-manager.js'; // TASK 898: tallerNote's lengths
 import { planStock, planStockThickness } from './cut-plan.js'; // cut-plan.js imports boardThickness from here (functions only, read at call time)
+import { getSelections } from './selection-list.js'; // TASK 1153: the parts' heights (reliefNeed)
+import { stlSourceOf } from './stl-source.js'; // TASK 1153: a relief's Z position (reliefNeed)
 
 const STOCK = { ...DEFAULT_STOCK };
 let revision = 0; // TASK 1136: bumped on every change (shaper-doc.js shaperDocRevision)
@@ -66,6 +68,19 @@ export function stockSig(state) {
 export function boardThickness() {
   const t = planStockThickness();
   return t != null ? t : getStock().thickness;
+}
+
+/** TASK 1153 (PART 7, owner: the board was twice thinner than the model): the THICKNESS THE RELIEF NEEDS = its height where its Z position places it (the STL card's Z: 0 its top at
+ *  the board's top, below 0 sunk deeper, above 0 raised: height - Z), the tallest of several reliefs (each selection's part: an STL's height, a Fusion body's); null when the
+ *  design has no relief (no part with a height). The Stock card's From model sets the board to it once (stock-card.js): no live link. */
+export function reliefNeed() {
+  let need = null;
+  for (const e of getSelections()) {
+    if (!(Number.isFinite(e.thicknessMm) && e.thicknessMm > 0)) continue;
+    const src = stlSourceOf(e.id), t = e.thicknessMm - (src && Number.isFinite(src.zMm) ? src.zMm : 0);
+    if (t > 0 && !(need >= t)) need = t;
+  }
+  return need;
 }
 
 /** TASK 841 / 898: the note of a part taller than the stock (owner: said, never fixed silently): "<name> is <height> tall: the stock is <thickness>", or null.

@@ -3,7 +3,7 @@
 // typed value sets the stock (TASK 460: persisted in the Shaper sidecar). TASK 472: with a Stock loop in the cut plan the thickness is set on that loop in Prepare,
 // so the field is disabled and the note says so. Moved out of main.js unchanged. TASK 880: the note is not laid out under the field any more: the card names the BOARD
 // (boardOf) and the host shows it in the thickness label's tooltip (param-hints.js stockThickness).
-import { getStock, setStockField, resolveStock } from './stock.js';
+import { getStock, setStockField, resolveStock, reliefNeed } from './stock.js'; // TASK 1153: reliefNeed (From model)
 import { parse as parseUnit, unitNumber } from '#core/units.js';
 import { docUnit, lengthText } from '#core/settings-manager.js';
 import { attachStepper } from './number-stepper.js';
@@ -15,15 +15,17 @@ const THICKNESS_STEPPER = { step: { mm: 1, in: 1 / 16 }, positive: true };
  *  TASK 894: read from resolveStock's `board` (null before the controller exists: 'bounds'). */
 export const boardOf = (board) => (board && board.kind === 'profile' ? (board.thicknessFrom === 'default' ? 'loop-unset' : 'loop-set') : 'bounds');
 
-/** createStockCard({ input, getController, onChange, onBoard }) -> { show }. getController(): the Design sketch controller (null before it exists). onChange(): after a typed value.
- *  onBoard(board): at every show(), what the board is now (boardOf). */
-export function createStockCard({ input: thick, getController, onChange = () => {}, onBoard = () => {} }) {
+/** createStockCard({ input, fromModel, getController, onChange, onBoard }) -> { show }. getController(): the Design sketch controller (null before it exists). onChange(): after a typed value.
+ *  onBoard(board): at every show(), what the board is now (boardOf). TASK 1153 (PART 7): `fromModel` = the From model button beside the field: the thickness set ONCE to what the
+ *  relief needs (stock.js reliefNeed), as a typed value is (ONE undo step); disabled while the field is (the board is a Stock's: set in Prepare) or the design has no relief. */
+export function createStockCard({ input: thick, fromModel = null, getController, onChange = () => {}, onBoard = () => {} }) {
   let stepper = null; // set below; show() keeps its buttons' disabled state with the field's
   const show = () => {
     const designController = getController();
     const board = designController ? resolveStock(designController.state).board : null; // TASK 472: with a Stock loop the thickness is set on that loop in Prepare
     thick.value = lengthText(board ? board.thickness : getStock().thickness); // the one length-format decider (no unit beside this box: an inch fraction carries its mark)
     thick.disabled = !!board && (board.kind === 'profile' || board.thicknessFrom !== 'default'); // TASK 894: the field edits the declared record, so only while the board reads it (an EMPTY Stock with its own thickness: set in Prepare)
+    if (fromModel) fromModel.disabled = thick.disabled || reliefNeed() == null; // TASK 1153: what the field sets, so where it can; a design with no relief: nothing to read
     onBoard(boardOf(board));
     if (stepper) stepper.refresh();
   };
@@ -39,6 +41,7 @@ export function createStockCard({ input: thick, getController, onChange = () => 
     onChange();
   };
   thick.addEventListener('change', () => apply(parseUnit(thick.value, docUnit())));
+  if (fromModel) fromModel.addEventListener('click', () => { const need = reliefNeed(); if (need != null) apply(need); }); // TASK 1153: a plain one-time set (no link, no detection)
   stepper = attachStepper(thick, THICKNESS_STEPPER, {
     unit: docUnit, toDoc: (mm) => unitNumber(mm, docUnit()),
     read: () => unitNumber(getStock().thickness, docUnit()),

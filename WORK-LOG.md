@@ -20449,3 +20449,11 @@ stl-card.js: OK calls onOk (stl-import.js apply: one slice, one undo step) and, 
 nothing is pending any more). A refused OK (the slice fails, e.g. the part raised clear of the board: the notice says why) keeps the card open with its change pending. Its title
 unfolds it again. Test: cards-mesh-ok-1153-node (fail-first on main: the card stayed open: `.evidence/1153/fail-first-part6.txt`). Updated: stl-pending-1126 (the card is unfolded before
 "closing it = Cancel"), stl-z-1121 / stl-scale-1108 (after an OK the card is unfolded again for the next change, as the user does).
+
+### PART 7: the Stock card's From model button
+The Stock card (stock-card.js: the board's Thickness, the Export footer) gets "From model" beside the field (index.html #review-stock-from-model, param-hints stockFromModel): ONE press
+sets the board's thickness once to stock.js reliefNeed() = the tallest relief's height placed by its Z position (each selection's thicknessMm - its STL source's zMm), through the
+field's own apply (ONE undo step, setStockField). A plain one-time set (no link, no detection, no nag); disabled while the field is (the board is a Stock operation's: set in Prepare)
+or when the design has no relief. Test: cards-stock-model-1153-node (no relief: disabled; a 20 mm dome on a 19.05 mm board: 20, one undo step, Undo; sunk 2 mm: 22; a second 26 mm
+dome: 26; the part changed after: the board stays). Fail-first on main: `.evidence/1153/fail-first-part7.txt` ("no entry stockFromModel": no such button).
+Choice made (reported): the button is on the footer's Stock card (the board's own thickness, every design); the Prepare Stock operation's card is not given one.

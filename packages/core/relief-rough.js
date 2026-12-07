@@ -6,8 +6,8 @@
 // THE NUMBERS: r the bit's radius, m + o what the Origin keeps the bit's centre back from a pocket's line beyond r (its automatic offset, a quarter bit, LEVELS
 // .pocketKeepBackBits, + the user's Offset): rho = r + m + o; a the SIDE allowance (the wood left on every wall for the Contour: ONE RADIUS, added to the material's
 // reach); f the FLOOR lift (0 today: the floor allowance still stops the deepest level, #core/stepped-cut.js levelsBand; when Stock to leave lands its floor is ONE
-// LIFT of the model, applied to every level: T + f); e = RELIEF_ROUGH.roomCells cells, the ROOM every pocket's centre region has round its own nodes; c the grid's
-// cell (the mesh's, pooled: RELIEF_ROUGH.maxNodes); b the pooling's own half diagonal (a fine node lies that far from its pooled node at most); the levels
+// LIFT of the model, applied to every level: T + f); c the grid's cell (the mesh's, pooled: RELIEF_ROUGH.maxNodes); b the pooling's own half diagonal (a fine node
+// lies that far from its pooled node at most); kap = c sqrt(2) / 2 + b, the grid's own slack (a point of a line or an outline within kap of its node); the levels
 // d_1 < ... < d_n (stepped-cut.js depthList: the facing level at the part's top, then every step, then the depth).
 //
 // THE ENGINE (reliefRoughing):
@@ -17,41 +17,47 @@
 //     RELIEF_ROUGH.maxNodes nodes (roughHeights). The hand-cut SUPPORTS stand to the board's top inside their regions (T = 0); the Shaper-cut ones too for every
 //     pass but their own (step 8).
 //  2. TWO SURFACES of the part grown by FLAT DISCS (discMax: the exact flat-disc max, row by row; equal to relief-contour.js dilateBrute's stamp):
-//     Cp = T dilated by a + c/2 + b (the POCKET's surface: a level's pocket may reach a point where Cp <= -d: the line it is written with keeps the side allowance off
-//     the part, and the Origin keeps its bit rho further in); C = T dilated by R = rho + e + a + c/2 + b (the CENTRE surface: the bit's centre may stand at a
-//     node at depth d when C <= -d: the bit, its Origin keep-back and its room never meet the part grown by the allowance). The work area enters after the
-//     dilations: Cp = OUT outside the work area shrunk by c/2, C = OUT outside it shrunk by rho + c/2 (rasterised: maskOfRegions; a pocket's line along the work
-//     area's edge is that edge, so its centre region reaches rho + c/2 in).
+//     Cp = T dilated by a + g (the POCKET's surface: a level's pocket may reach a point where Cp <= -d; g = Smoothing's one-sided share, LEVEL_SMOOTH.contourGrowShare
+//     of its tolerance, as the relief Contour's: 0 without Smoothing); C = T dilated by R = rho + a + mu (the CENTRE surface: the bit's centre may stand at a node at
+//     depth d when C <= -d: the ORIGIN's own pocket rule, the part grown by the allowance at least rho off it; mu = max(0, kap - (m + o)) keeps a loop's bit off the
+//     part + allowance even when the Origin's keep-back past the bit is less than the grid's slack: 0 for every bit from 1/16 in). The work area enters after the
+//     dilations: Cp = OUT outside the work area shrunk by c/2 (a pocket never past it), C = OUT outside it shrunk by rho + mu (rasterised: maskOfRegions).
 //  3. THE LEVEL MAP kc(p) = the number of levels whose depth C(p) reaches (the levels reaching a node are always a prefix: levelMap). The TERRACE Z_k = { kc = k }:
 //     the nodes where the bit's centre stands at d_k and at no deeper level; a level no node is in writes nothing (a vertical wall is cut once, at its foot).
 //     Every node of every terrace is cut at its level, by a loop or a pocket: NO node is ever dropped (THE POST of task 1145: a spot its own level could not cut
 //     is cut by the deepest level whose centre reaches it, whatever its width).
-//  4. LOOPS (the owner's rule, turns 4785-4786: "if its loop just clears the material anyway it doesn't need a pocket"): where a terrace is a THIN band, ONE pass
+//  4. LOOPS (the owner's rule, turns 4785-4786: "if its loop just clears the material anyway it doesn't need a pocket"), the levels DEEPEST FIRST: where a terrace
+//     is a THIN band, ONE pass
 //     of the bit along its centreline removes everything a pocket over it would. The band's CENTRELINE = its level's contour of C half way down to the next level
 //     (iso_k = -(d_k + d_k+1) / 2; the deepest level half its step below; the slicer's cliff rule, every point on the free half of its grid edge: task 1138's
 //     lines): where the band is narrower than a cell (a steep wall: the band breaks into hundreds of 8-connected pieces) the contour still runs along it in one
 //     line. THE COVERAGE TEST, per node: a node of Z_k lies within ONE CELL of the written line (the bit along it sweeps every point within r of the node to within
-//     a cell, what a pocket's centre region over the node sweeps); every other node is a pocket's (step 5). Which parts of the contour are written: the pieces
-//     passing within a cell of a terrace node that is not in a WIDE part (a node whose every node within two cells is of its terrace, and every terrace node
+//     a cell, what a pocket's centre region over the node sweeps), or lies beside (one of its four neighbours) a deeper level's POCKET node (that pocket's centre
+//     region holds the neighbour: its bit passes within a cell of the node, deeper: no pass of its own needed; a node so excused never excuses another, so no
+//     level's reach is ever taken from the next one's); every other node is a pocket's (step 5). Which parts of the contour are written: the pieces
+//     passing within a cell of a terrace node neither excused nor in a WIDE part (a node whose every node within two cells is of its terrace, and every terrace node
 //     within two cells of such a node: no line covers five nodes across within a cell, so a pocket is there anyway and holds the line's nodes); a gap no longer
 //     than the bit's radius between two such pieces is written with them (the bit spans it). Each piece is reduced ONE-SIDED within c/2 (never toward the part)
 //     and written as an ON LINE cut at the level's depth, the bit's centre on it (stepped-cut.js levelCentreCut: the form task 1138's Contour writes), closed when
 //     the whole ring is written, open otherwise.
-//  5. A LEVEL'S POCKETS = { Cp <= -d_k } (where the bit may go at d_k) within s + the coarse margin of a pocket node of Z_k (s = rho + e: the Origin's centre region
-//     of such a pocket holds every node within e of its nodes; the distance read on a grid RELIEF_ROUGH.nearCoarse x coarser, its margin = that grid's node half
-//     diagonal + a coarse cell). Its outline = the zero line of max(Cp + d_k, near - (s + margin)) (#core/height-map.js gridContoursAt), every point on the free
-//     half of its grid edge (relief-contour.js toFreeHalf) and reduced ONE-SIDED within STL_SLICE.simplifyMm (the dropped points never on the part's side),
-//     grouped into regions { outer, holes } by containment (regionsOfLoops: the loops never cross); a region holding no pocket node of its level (a piece of the
-//     reach past a thin wall: every node it could cut is cut deeper) is not written.
-//  SAFE: every point of a pocket's line lies within half a cell of a node where the part grown by a + c/2 + b is below d_k: the bit, kept rho inside it by the
-//     Origin, never enters the part grown by the allowance (it stays m + o off it, as every pocket); every point of a loop lies within 0.71 c of a node whose C is
-//     below d_k (the free half, the segment across its cell): the bit along it stays R - 0.71 c - r = m + o + a + e + b - 0.21 c off the part.
-//  COMPLETE: the Origin's centre region of each pocket holds its pocket nodes grown by e; each loop passes within a cell of its nodes; so a point within r of a
-//     node of Z_k is cut to d_k or deeper (to within a cell), and every pocket has room (its centre region holds a node).
+//  5. A LEVEL'S POCKETS = { Cp <= -d_k } (where the bit may go at d_k) within s + the coarse margin of a pocket node of Z_k (s = rho + eps, eps = kap + the
+//     outline's own reduction + Smoothing's tolerance: on its deeper side the Origin's centre region of such a pocket holds its nodes; the distance read on a grid
+//     RELIEF_ROUGH.nearCoarse x coarser, its margin = that grid's node half diagonal + a coarse cell), contoured only in the cells round those nodes
+//     (contoursInCells). Its outline = the zero line of max(Cp + d_k, near - (s + margin)), every point on the free half of its grid edge (relief-contour.js
+//     toFreeHalf), each ring written as relief-contour.js worldLine writes the relief Contour's lines (reduced ONE-SIDED within STL_SLICE.simplifyMm, or with
+//     Smoothing fitted once, its curves kept for the file), grouped into regions { outer, holes } by containment (regionsOfLoops: the loops never cross); a region
+//     holding no pocket node of its level (a piece of the reach past a thin wall: every node it could cut is cut deeper) is not written.
+//  SAFE: every point of a pocket's line lies within half a cell of a node where the part grown by a (+ g) is below d_k: the Origin keeps its bit rho inside it, so
+//     the bit stays m + o - kap off the part grown by the allowance (pockets: as every pocket, its keep-back m); every point of a loop lies within 0.71 c of a node
+//     whose C is below d_k (the free half, the segment across its cell; its reduction never toward the part): the bit along it stays m + o + mu - kap off it.
+//  COMPLETE, to within the grid's slack: a pocket's outline lies up to half a cell + its reduction inside its nodes' reach (on the part's side); a node is cut to
+//     within a cell by its loop or by the deeper pocket beside it; so a point the bit could reach at d_k is cut to d_k (or deeper) within 1.5 c + the reduction
+//     (+ Smoothing) of it, and every pocket holds a node in its centre region (the test checks the Origin's own offset of each: tests/relief-rough-1143-node).
 //  6. THE ORDER (stepped-cut.js depthFirstPerArea, the caller's): the AREAS = the outer loops of the first level's reach { Cp <= -d_1 }, each area's paths shallow
 //     to deep, a level's paths nearest-next.
-//  7. WHAT IS LEFT (`left`, the card note): a POST = a point no level reaches (no centre within r of it) although the model there is below the first level,
-//     inside the bit's reach of the work area: counted (connected pieces), its area and the tallest wood over the model said (posts, postMm2, maxMm). The engine
+//  7. WHAT IS LEFT (`left`, the card note): a POST = a point no level's centre comes near (none within rho + mu + kap + c: past the bit, the keep-back strip every
+//     pocket leaves beside the part and the grid's slack) although the model there is below the first level, inside the bit's reach of the work area: counted
+//     (connected pieces), its area and the tallest wood over the model said (posts, postMm2, maxMm). The engine
 //     drops no node, so a post is only a spot the bit cannot enter at any level (a hole of the part narrower than the bit with its Origin keep-back).
 //  8. THE SHAPER-CUT SUPPORTS (task 1122): a second level map kc0 with only the hand-cut supports raised; Zs_k = { kc0 = k > kc } (the nodes the supports held
 //     back), written as above (loops on its own C0, pockets on Cp0) after every other pass, marked `support`.
@@ -65,8 +71,7 @@ import { offsetRegions } from './plot/clip.js';
 
 /** TASK 1124 / 1143: the relief Roughing's numbers. `stepMm`: the step a relief's Roughing STARTS with (task 1124: no deeper than this, a depth every finishing bit
  *  takes in one pass; stepped-cut.js reliefRoughStep). The grid engine (header): `maxNodes` = the most nodes its grid holds (the mesh's grid max-pooled to fit),
- *  `roomCells` = e in cells (the room every pocket's centre region has round its nodes: without it a one-node pocket could be thinner than the Origin's own
- *  offset needs), `nearCoarse` = how much coarser the grid that measures a pocket's distance to its nodes is (that distance only bounds the pocket on its deeper
+ *  (a 183 x 195 mm part on the slicer's 0.1 mm grid: 0.2 mm), `nearCoarse` = how much coarser the grid that measures a pocket's distance to its nodes is (that distance only bounds the pocket on its deeper
  *  side, which the deeper levels cut again), `batch` = levels contoured at a time (their loops are dropped once read). */
 export const RELIEF_ROUGH = Object.freeze({ stepMm: 0.5, maxNodes: 1500000, nearCoarse: 2, batch: 16 });
 
@@ -381,7 +386,7 @@ export function reliefRoughing(mesh, place, { depths, r, keepBack = 0, allowance
   const tol = Number(smoothing) > 0 ? Number(smoothing) : 0, grow = tol * LEVEL_SMOOTH.contourGrowShare, fitTol = tol - grow;
   const kap = (c * Math.SQRT2) / 2 + half, eps = kap + STL_SLICE.simplifyMm + tol, mu = Math.max(0, kap - (rho - rr)), s = rho + eps;
   const Rp = a + grow, R = rho + a + mu;
-  const inW = maskOfRegions(offsetRegions(workArea, -c / 2), G), inC = maskOfRegions(offsetRegions(workArea, -(rho + mu)), G); // (at the work area's edge the pocket's line IS that edge: its centre region reaches rho in, no room needed past it)
+  const inW = maskOfRegions(offsetRegions(workArea, -c / 2), G), inC = maskOfRegions(offsetRegions(workArea, -(rho + mu)), G); // (at the work area's edge a pocket's line is that edge: its centre region reaches rho in)
   const surfaces = (src) => {
     const Cp = discMax(src, W, H, Rp, c), C = discMax(src, W, H, R, c);
     for (let p = 0; p < N; p++) { if (!inW[p]) Cp[p] = OUT; if (!inC[p]) C[p] = OUT; }

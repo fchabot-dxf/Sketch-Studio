@@ -20265,3 +20265,57 @@ Task 1140 (owner 2026-12-06 on his phone: a relief, a Roughing generated, a Cont
 - Tests: NEW tests/dead-job-1140-node.test.js (gate: exclusive; A deleted running Contour + an export: replaced once, export resolved once, Roughing result kept (same object), late answer ignored, log line; B a Roughing queued behind it: re-posted at once, "Waiting for 1 operation to finish" counts the Roughing only, idle waiter resolved once, no double answer; C a dropped never-started job: no replacement; D localPort restart / sync; E the real worker thread timing; fails on the base: node-test-on-base-fails.txt), NEW tests/dead-job-1140-live.test.js (phone: hold menu Delete on the running Contour, 2D view within the budget, never a waiting line, Preview all enabled, the log line). CHANGED tests/op-paths-817-node.test.js (its manual port models 'started' + restart; section 2: an edit while the depth-12 job runs now replaces the worker: the late depth-12 answer is ignored, Undo back to depth 12 is out of date instead of found at once).
 - Behaviour change for existing users: a deleted / changed operation's running generation stops at once when another job waits (the worker is replaced). Consequences: (a) Undo back to inputs whose job was stopped finds no result (out of date, as a dropped queued job's inputs already were); (b) the first export after a replacement re-derives the finished operations in the fresh worker (its memo caches are cold): the dome Roughing ~1.5-2.3 s instead of ~0.2 s; (c) a deleted operation's last result is no longer protected from cache eviction (the 48 extra kept still apply).
 - Found, not changed: a job asked by a NEW operation's placement (operations.js newOpPlace) is logged with the operation `\u0000new` (task 1135's naming: the job is named by the operation it was first asked for), so the posted / replaced lines read "contour \0new" for a just-added operation.
+
+## TURN 1146 (task 1146, Claude Opus subagent, branch agents/review-truth-1146): the 3D Review tells the truth: its stock IS its height grid, drawn as square columns (BUG-918)
+- **Part A, reference simulations** (research; sources read with gh / the web, copies in the advisor scratchpad research1146/): Kiri:Moto (GridSpace/grid-apps, MIT per
+  GitHub's license API): its default CAM animation (`src/kiri/mode/cam/work/anim-2d.js` + `app/anim-2d.js`) keeps the stock as a Float32 vertex grid in a
+  SharedArrayBuffer (`controller.animesh` default 800 = ~800k cells per stock area), stamps the tool's raster profile in a WORKER (per-cell min), and draws ONE
+  three.js indexed grid mesh whose positions are re-uploaded (flatShading Phong): a displaced grid, slanted faces between cells, no crisp walls; its indexed path
+  (`anim-3d.js`, "animate2") subtracts CSG tool meshes per X slice (exact solids, cost grows with every cut). GridSpace/raster-path (MIT): WebGPU compute rasterising
+  terrain / tool to height rasters at a `resolution` in mm (for toolpaths, not a stock renderer). CAMotics (GPL, ideas only): a tool sweep, a grid-tree (octree) at
+  `resolution`, the surface extracted by marching cubes (rounded corners, not a height field). Vectric: no public description of its preview's internals (only a
+  "Preview Simulation Quality" setting): UNVERIFIED. Shader height fields: maximum-mipmap ray casting (Tevs, Ihrke, Seidel 2008), a 2D DDA (Amanatides-Woo) column
+  walk; a DDA visits every cell (no thin feature skipped). TAKEN: Kiri's height grid + per-cell min (we already had it) and, instead of its displaced mesh, a DDA
+  column walk in the fragment shader (crisp walls for free); nothing copied.
+- **Part B.2, the drawing measured** (.evidence/1146/bench.html + bench.mjs, the Green Man's real carve at 0.4 / 0.2 / 0.1 mm cells, bench-results.jsonl,
+  bench-run2-full.txt): (a) a greedy column mesh (tops merged, walls merged, the app's attributes) vs (b) the height texture walked by a shader
+  (apps/shaper/src/review-heightfield.js). RTX 4060 (ANGLE D3D11), 1600 x 900, orbit median: 0.4 mm (578 x 608): a 1.8 ms, 1.44 M triangles, 181 MB buffers,
+  build 434 ms | b 0.7 ms, 1.3 MB texture, build 2 ms; 0.2 mm (1155 x 1215): a 3.9 ms, 5.66 M triangles, 713 MB, JS heap 3061 MB, build 1855 ms | b 0.7 ms, 5.4 MB,
+  build 5 ms; 0.1 mm (2310 x 2430): a never answered (killed after 20 min) | b 1.1 ms, 21 MB. Software GL (swiftshader / WARP): 0.4 mm a 96 ms | b 6 ms; 0.2 mm
+  a 371 ms | b 10.7 ms; 0.1 mm b 18 ms; the phone viewport (780 x 1688) b 13 / 22 / 38 ms. PICKED (b): memory and frame cost do not grow with the cells, the walls
+  are exact, the same drawing serves the animation (a texture row upload per redraw). The grid's fineness is bounded by the CARVE, not the drawing: the Green Man's
+  1.5 M Contour pieces carve in 3.7 s at 0.4 mm, 10.9 s at 0.2 mm, 40 s at 0.1 mm (node, the point carve): CARVE_GRID's cap stays 512 (a worker carve would allow a
+  finer still Review: proposed, not done).
+- **B.1, the stock is a height field and nothing else**: `CARVE_GRID.cells: true` (packages/core/heightmap-carve.js gridPoints: cells tile the rectangle, a point at
+  each centre; one declaration for the still Review's grid and the animation's simGrid). A cells grid's carve (`carveCells`) writes each cell's `hc` = the LOWEST any
+  bit reaches over the cell: the bit's own profile (bitSurface / cutterProfile) at the cell's exact nearest distance to each piece (`segmentBoxDistance`, with exact
+  fast paths beside / before / past a piece); a plain minimum, so a cell no cut reaches keeps what it had. No smooth field, coverage, flags or owners on a cells grid
+  (the point grid keeps them for the Fusion part: unchanged, its md5 pinned in rim-carve-1095 still equal). relief-model builds no settled mesh any more (createSettledBuilder,
+  settledMeshes, liveBottom, vtri, concatMeshes removed; their only callers were review-view and tests); its meshes are the board beyond the grid; a pass of Show passes
+  draws `hc` (liveSurface). The rim rule / junction fan that clamped vertices to the board's top (the false spikes) is no longer read by the Review.
+- **B.2, drawn as steps**: review-view.js draws `rel.grid` (and the simulation's grid) with createHeightField: flat tops, vertical walls, the grid's side only where it
+  is the board's edge (board.skirt; elsewhere a ray that reached the grid through the board beyond meets that board's top: no seam), the look's two materials (face /
+  edge colour, maps, emissive), the depth shade table, gl_FragDepth. lastBuild.cells added (tests/helpers/review-built.js: built = triangles or cells).
+- **B.3, the animation**: play uploads the grid's changed rows (heightField.update), rest draws the grid at once (no banded build: lastSim.pending stays false), the end
+  shows the still part (1138's rule), the degrade net kept; export-sim node tests pass (98 / 27 checks).
+- **B.4, acceptance** (.evidence/1146/accept.mjs, accept-<tag>.json; the app's own grid vs the exact carve: the same plans at every 0.1 mm point): Review - exact,
+  max: gm 0 / gm2 0 / coin 0 / plate 0 / claude 0 (0 fine points above the exact surface); spike groups (1145's rule): 0 / 0 / 0 / 0 / 0; Review(all) - exact Roughing
+  only, max: 0 everywhere. p99 |Review - exact|: 14.0 / 3.5 / 0.58 / 5.5 / 28.1 mm: the cells straddling a vertical wall take the floor (a cell is the lowest over it),
+  4.8 / 8.1 / 1.1 / 2.6 / 7.1 % of the fine points; against each cell's lowest exact sample: p99 0.36 / 0.43 / 0.17 / 0.18 / 0.41 mm, never above. Cells 0.45 x 0.47
+  (gm), 0.37 x 0.40 (gm2), 0.22 x 0.21 (coin), 0.39 x 0.49 (plate), 0.47 x 0.67 mm (claude). The owner's POSTS (his second Roughing): in the before shots they are the
+  Review's (the rim rule's needles up to the board's top: gm2-closeup-before-after.png left); the after shot has none: every column drawn now stands at or below
+  the exact carve at every 0.1 mm point, so any post the Review draws is real wood the paths leave (1145: such real posts are a Roughing derivation gap, a later task).
+- **Cost**: the cells carve is slower than the point carve it replaces: node, the Green Man at 512: 2.6 -> 4.3 s, the coin 1.1 -> 1.4 s; the real page (headless,
+  the owner's setup): carve 3.1 s -> 4.0-4.7 s, the whole build 4.6 s -> 5.6-6.2 s (no mesh to build: 174 -> 3 ms). Point sampling (each cell = the exact carve at its
+  centre) would be faster than before but can draw a column above real wood beside a wall (by up to the wall over half a cell).
+- **Tests**: new tests/review-truth-1146-node.test.js (17: the property on random paths x 8 bits, a min test, segmentBoxDistance vs a golden-section reference, a
+  fill and a through cut, the cells' tiling, the Review reads no rim rule), tests/review-truth-1146-live.test.js (6: the real page draws the grid's cells; floor vs
+  top vs beyond-grid vs hole pixels; the look). Updated (the settled mesh gone, cells): adaptive-mesh-1094 (the web walls comparison dropped: its reference is gone),
+  rim-carve-1095 (the web half dropped, the Fusion half unchanged), exact-relief-1124, fusion-part-1092, heightmap-carve-1084 (reads the point form), my-bits-852,
+  relief-model, relief-through-839, stock-loop, bit-sim-1079 (cells: the nearest distance); tests/helpers/relief-columns.js (the columns' areas).
+- **Not done / for the advisor**: the Fusion part's mesh (adaptive-mesh partMesh) still reads createRimRule with the same `top` clamp (BUG-918 "Not fixed");
+  colour by operation (hook: carveCells can write the op's index beside hc into a second R8 texture, the shader picks a palette colour); a model overlay toggle (hook:
+  the relief's source mesh as a translucent three mesh in the Review group, a button beside the look picker).
+- **Evidence** (.evidence/1146/): gm-angled-before-after.png de69a4fd5dd6a9f23d734e91db6c2b94, gm-closeup-before-after.png 169655ec0e8e8427cf614b6b407e3c71,
+  gm2-angled-before-after.png 786b25252e72a5b16105c3cb995d502e, gm2-closeup-before-after.png 40b8be23920474f9abc40459125a747d (before | after, the real page,
+  the owner's setup); bench-results.jsonl, accept-*.json / .txt, run-gm-*.txt, dump.mjs, carve.mjs, timing.mjs, live.mjs.

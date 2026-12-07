@@ -52,7 +52,8 @@ export async function bitTabsPhase({ kind }) { // 'desktop' | 'phone' | 'ipad'
     await waitFor(`!document.querySelector('.cut-actions').hidden`, D + ': the new Pocket is open');
     const toolTab = async () => { if (await evalJs(`!!document.querySelector('.cut-tab[data-tab="tool"]') && !document.querySelector('.cut-tabs').hidden`)) await clickElRaw('.cut-tab[data-tab="tool"]'); };
     const openMenu = async () => { await toolTab(); await clickElRaw('#prepare-panel .cut-bit-trigger'); await waitFor(`!document.querySelector('.cut-bit-pop').hidden`, D + ': the Tool menu'); await sleep(150); };
-    const closeMenu = async () => { await clickElRaw('#prepare-panel .cut-bit-trigger').catch(() => {}); await sleep(100); };
+    // a press outside the card closes the menu (cut-panel.js onDocClick). On a phone the menu lies OVER the card, its Tool row under it: the press is the page's click outside the card
+    const closeMenu = async () => { await evalJs(`document.body.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true }))`); await waitFor(`document.querySelector('.cut-bit-pop').hidden`, D + ': a press outside the card closes the Tool menu'); };
     const tabsOf = (sel) => evalJs(`(() => { const bar = document.querySelector(${JSON.stringify(sel)}); return { hidden: bar.hidden, tabs: [...bar.querySelectorAll('.cut-tab')].map((b) => b.dataset.type), lit: [...bar.querySelectorAll('.cut-tab.is-active')].map((b) => b.dataset.type), h: [...bar.querySelectorAll('.cut-tab')].map((b) => Math.round(b.getBoundingClientRect().height)) }; })()`);
     // the rows of the open tab: boxes, inside-ness (JS source of a function of the pop / list element and its row selector)
     const MEASURE = (root, row, nameSel, sizeSel) => `(() => { const root = document.querySelector(${JSON.stringify(root)}), rr = root.getBoundingClientRect();

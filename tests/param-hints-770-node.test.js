@@ -134,15 +134,15 @@ for (const { boundaryCtx, wallsCtx, ...record } of STATES) {
   }
   press(host.querySelector('.cut-bit-trigger'));
 }
-{ // TASK S2: the OPEN operation's card: its Shapes (a row's X), OK / Cancel (TASK 1105: no Duplicate, no cut type row); a Contour's own Wall side (a drawn shape: its Geometry tab)
+{ // TASK S2: the OPEN operation's card: OK / Cancel (TASK 1130: no Shapes rows) (TASK 1105: no Duplicate, no cut type row); a Contour's own Wall side (a drawn shape: its Geometry tab)
   panel.update({ mode: 'op', kind: 'loop', title: 'Contour 1 · 1 shape', shapes: [{ key: 'loop:a', label: 'Shape 40 × 40 mm' }], wallSideFree: true, boundary: { hasStock: false, picking: false }, record: { cutType: 'contour', stepDepth: 0.25, cutterShape: 'ballnose' } });
   press(host.querySelector('.cut-tab[data-tab="geometry"]'));
   const els = [...host.querySelectorAll('[data-hint]')].filter(visible);
-  for (const id of ['opShapes', 'opRemoveShape', 'opPreview', 'opOk', 'opCancel', 'wallSide', 'wallSide:inside', 'wallSide:online', 'wallSide:outside']) { // TASK 817: + Preview; TASK 1075: On line
+  for (const id of ['opPreview', 'opOk', 'opCancel', 'wallSide', 'wallSide:inside', 'wallSide:online', 'wallSide:outside']) { // TASK 817: + Preview; TASK 1075: On line
     const el = els.find((e) => e.dataset.hint === id);
     ok(el, `the open operation's card shows ${id}`);
     eq(hintFor(el), hintText(id), `${id}: its tooltip is its hint`);
-    if (id !== 'opRemoveShape') eq(el.textContent, hintLabel(id), `${id}: its name is the table's`); // the X shows its glyph (its name is its aria-label)
+    eq(el.textContent, hintLabel(id), `${id}: its name is the table's`);
     seen.add(id);
   }
   { const el = els.find((e) => e.dataset.hint === 'cutOffset'); ok(el, 'TASK 1075: the Contour card shows the Offset'); eq(hintFor(el), hintText('cutOffset', { contour: true }), 'TASK 1075: its tooltip says what it does on a Contour'); }

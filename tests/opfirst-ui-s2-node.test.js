@@ -56,8 +56,8 @@ try {
   const typed = (cls, v) => { const i = q(cls); i.value = v; i.dispatchEvent(new app.window.Event('change')); };
   const head = () => (q('.cut-op-headrow').hidden ? null : q('.cut-op-head').textContent);
   const nameOf = (key) => Object.keys(K).find((n) => K[n] === key);
-  const shapes = () => (q('.cut-geo').hidden ? null : qa('.cut-geo-shape').map((r) => `${nameOf(r.dataset.key)}: ${r.querySelector('.cut-geo-name').textContent}`));
-  const xOf = (n) => q(`.cut-geo-shape[data-key="${K[n]}"] .cut-geo-x`);
+  // TASK 1130: the card has no shape rows (a shape leaves the open operation by a click on the canvas: clickAt): the open operation's shapes, by their words
+  const shapes = () => { const op = pv().activeOp(); return op ? op.geometry.map((r) => `${nameOf(r.key)}: ${pv().shapeLabel(r.key)}`) : null; };
   const card = () => (q('.cut-card').hidden ? 'hidden' : !q('.cut-actions').hidden ? 'open' : q('.cut-rows').hidden && head() === null ? 'type menu' : 'other');
   const rowState = (name) => { const r = q(`.cut-row[data-row="${name}"], .cut-row[data-param="${name}"]`); return !r ? 'absent' : r.style.display === 'none' || 'offTab' in r.dataset ? 'none' : 'off' in r.dataset ? 'greyed' : 'live'; };
   const tab = (id) => { const b = q(`.cut-tab[data-tab="${id}"]`); if (!b.classList.contains('is-active')) app.press(b); };
@@ -134,7 +134,7 @@ try {
   const s7 = JSON.stringify(captureStore()), h7 = hist();
   rowAct(pocketId, 'ops-edit');
   eq([openId(), head()], [pocketId, `Pocket ${nOf(pocketId)} · 2 shapes`], '7: Edit opens the operation');
-  typed('.cut-depth', '9'); app.press(xOf('B'));
+  typed('.cut-depth', '9'); clickAt('B');
   eq(recs().filter((r) => r.startsWith('pocket')), ['pocket:A:9'], '7: (the changes preview)');
   pressEl('.cut-cancel');
   eq([JSON.stringify(captureStore()), hist()], [s7, h7], '7: Cancel: the operation exactly as it was when opened, nothing in the undo stack');
@@ -157,8 +157,8 @@ try {
   // type menu: an operation's type is never changed, a wrong one is deleted and made again)
   rowAct(pocketId, 'ops-edit');
   eq(head(), `Pocket ${nOf(pocketId)} · 2 shapes`, '8: the open card title names its type');
-  app.press(xOf('B'));
-  eq([shapes(), ops().find((o) => o.startsWith('pocket:A'))], [['A: Rectangle 40 × 40 mm'], 'pocket:A1'], '8: the X of B takes it out');
+  clickAt('B');
+  eq([shapes(), ops().find((o) => o.startsWith('pocket:A'))], [['A: Rectangle 40 × 40 mm'], 'pocket:A1'], '8: a click on B takes it out');
   pressEl('.cut-cancel');
   eq(JSON.stringify(captureStore()), s7b, '8: (Cancel: as it was)');
 
@@ -214,7 +214,7 @@ try {
 
   // 11. an empty operation; an edited operation keeps its place
   rowAct(pocketId, 'ops-edit');
-  app.press(xOf('A')); app.press(xOf('B')); pressEl('.cut-ok');
+  clickAt('A'); clickAt('B'); pressEl('.cut-ok');
   eq(storeOps().find((o) => o.id === pocketId).geometry.length, 0, '11: A and B taken out: the Pocket is EMPTY');
   ok(rows().some((r) => /^Pocket · 6 mm \| no shapes yet: click shapes to add$/.test(r)), '11: listed "no shapes yet: click shapes to add"');
   const saved = JSON.parse(JSON.stringify(captureShaperDoc()));

@@ -101,7 +101,7 @@ export function createCarveGrid({ minX, minY, maxX, maxY, thickness, inBoard = n
   if (g.cells) { // TASK 1146 (advisor round 3): the cells' SAMPLES (carveCells): a lattice at half the cell, and how far each side sample's flat cut reaches along the sides
     const LX = 2 * nx + 1, LY = 2 * ny + 1;
     g.hl = new Float64Array(LX * LY); g.lflat = new Uint8Array(LX * LY).fill(1); // (lflat: the sample is a FLOOR: a bit's flat part (an end mill's, a bowl's bottom), the board's top, a fill)
-    g.qb = Math.max(4, 8 * Math.max(dx, dy)); g.qx0 = minX; g.qy0 = minY; g.qnx = Math.floor(W / g.qb) + 1; g.qny = Math.floor(H / g.qb) + 1; g.qcell = new Array(g.qnx * g.qny); g.qfills = []; // (the pieces by place: indexPiece)
+    g.qb = Math.max(4, 8 * Math.max(dx, dy)); g.qx0 = minX; g.qy0 = minY; g.qnx = Math.floor(W / g.qb) + 1; g.qny = Math.floor(H / g.qb) + 1; g.qcell = new Array(g.qnx * g.qny); g.qsub = new Map(); g.qfills = []; // (the pieces by place: indexPiece)
     g.bnx = Math.ceil(LX / CARVE_BLOCK); const nb = g.bnx * Math.ceil(LY / CARVE_BLOCK);
     g.bmax = new Float64Array(nb); g.bdirty = new Uint8Array(nb).fill(1); g.bfresh = new Int32Array(nb).fill(-1e9); g.bskip = new Uint8Array(nb); g.bcall = 0; // (carveCells' blocks)
     if (inBoard) for (let b = 0; b < LY; b++) for (let a = 0; a < LX; a++) if (!inBoard(g.x0 - dx / 2 + (a * dx) / 2, g.y0 - dy / 2 + (b * dy) / 2)) g.hl[b * LX + a] = -T;
@@ -144,7 +144,7 @@ export const carvedGrid = (p) => ({ ...p, cells: true, dirty: null, idx: (i, j) 
 /** Back to the uncut board (its seed); all of it dirty. */
 export function resetCarveGrid(g) {
   g.h.set(g.seed.h); g.hc.set(g.seed.hc); g.cov.set(g.seed.cov); g.flat.fill(1); g.own.fill(-1); g.sources.length = 0; g.sourceOf.clear();
-  if (g.cells) { g.hl.set(g.seed.hl); g.lflat.fill(1); g.bdirty.fill(1); g.qcell = new Array(g.qnx * g.qny); g.qfills = []; }
+  if (g.cells) { g.hl.set(g.seed.hl); g.lflat.fill(1); g.bdirty.fill(1); g.qcell = new Array(g.qnx * g.qny); g.qsub = new Map(); g.qfills = []; }
   g.dirty = { i0: 0, i1: g.nx - 1, j0: 0, j1: g.ny - 1 };
 }
 /** The dirty rectangle (points, inclusive) the meshes have taken: cleared. */
@@ -378,25 +378,48 @@ function rhoBelow(e, Z, T) {
 }
 // the pieces filed where the rectangle [x0, x1] x [y0, y1] lies (once each), with each source's radius below Z: calls fn(ax, ay, bx, by, rho, wall)
 const QSEEN = new Map();
-function piecesNear(g, x0, y0, x1, y1, Z, fn) {
+let QSTAMP = 0, QRHO = new Float64Array(64), QRHOAT = new Int32Array(64); // (each source's radius below Z, once per question)
+// every piece filed whose box (its reach round it) may meet the rectangle, once each: fn(code). A bucket's list is split into QSUB x QSUB smaller lists the first
+// time it is asked (again when it has grown): a question reads only the small lists it meets
+const QSUB = 6;
+function forEachFiled(g, x0, y0, x1, y1, fn) {
   const qb = g.qb, i0 = Math.max(0, Math.floor((x0 - g.qx0) / qb)), i1 = Math.min(g.qnx - 1, Math.floor((x1 - g.qx0) / qb)), j0 = Math.max(0, Math.floor((y0 - g.qy0) / qb)), j1 = Math.min(g.qny - 1, Math.floor((y1 - g.qy0) / qb));
-  const rho = new Map(), many = i1 > i0 || j1 > j0;
-  QSEEN.clear();
+  const sb = qb / QSUB, lists = QLISTS;
+  lists.length = 0;
   for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-    const list = g.qcell[j * g.qnx + i];
+    const k = j * g.qnx + i, list = g.qcell[k];
     if (!list) continue;
-    for (let n = 0; n < list.length; n++) {
-      const code = list[n];
-      if (many) { if (QSEEN.has(code)) continue; QSEEN.set(code, 1); }
-      const sid = Math.floor(code / PIECE_CODE), e = g.sources[sid];
-      let r = rho.get(sid);
-      if (r === undefined) { r = rhoBelow(e, Z, g.T); rho.set(sid, r); }
-      if (r < 0) continue;
-      const M = e.src.moves, q = 4 * (code - sid * PIECE_CODE);
-      if (Math.max(M[q], M[q + 2]) + r < x0 || Math.min(M[q], M[q + 2]) - r > x1 || Math.max(M[q + 1], M[q + 3]) + r < y0 || Math.min(M[q + 1], M[q + 3]) - r > y1) continue;
-      fn(M[q], M[q + 1], M[q + 2], M[q + 3], r, r >= e.surf.reach - 1e-12);
+    let sub = g.qsub.get(k);
+    if (!sub || sub.n !== list.length) { // (split: each piece into the small lists its box meets)
+      const bx = g.qx0 + i * qb, by = g.qy0 + j * qb, L = Array.from({ length: QSUB * QSUB }, () => []);
+      for (const code of list) {
+        const sid = Math.floor(code / PIECE_CODE), e = g.sources[sid], M = e.src.moves, q = 4 * (code - sid * PIECE_CODE), R = e.surf.reach;
+        const a0 = Math.max(0, Math.floor((Math.min(M[q], M[q + 2]) - R - bx) / sb)), a1 = Math.min(QSUB - 1, Math.floor((Math.max(M[q], M[q + 2]) + R - bx) / sb));
+        const c0 = Math.max(0, Math.floor((Math.min(M[q + 1], M[q + 3]) - R - by) / sb)), c1 = Math.min(QSUB - 1, Math.floor((Math.max(M[q + 1], M[q + 3]) + R - by) / sb));
+        for (let c = c0; c <= c1; c++) for (let a = a0; a <= a1; a++) L[c * QSUB + a].push(code);
+      }
+      g.qsub.set(k, sub = { n: list.length, L, bx, by });
     }
+    const a0 = Math.max(0, Math.floor((x0 - sub.bx) / sb)), a1 = Math.min(QSUB - 1, Math.floor((x1 - sub.bx) / sb)), c0 = Math.max(0, Math.floor((y0 - sub.by) / sb)), c1 = Math.min(QSUB - 1, Math.floor((y1 - sub.by) / sb));
+    for (let c = c0; c <= c1; c++) for (let a = a0; a <= a1; a++) if (sub.L[c * QSUB + a].length) lists.push(sub.L[c * QSUB + a]);
   }
+  if (lists.length === 1) { const l = lists[0]; for (let n = 0; n < l.length; n++) fn(l[n]); return; }
+  QSEEN.clear();
+  for (const l of lists) for (let n = 0; n < l.length; n++) { const code = l[n]; if (QSEEN.has(code)) continue; QSEEN.set(code, 1); fn(code); }
+}
+const QLISTS = [];
+function piecesNear(g, x0, y0, x1, y1, Z, fn) {
+  const stamp = ++QSTAMP;
+  if (QRHO.length < g.sources.length) { QRHO = new Float64Array(2 * g.sources.length); QRHOAT = new Int32Array(2 * g.sources.length); }
+  forEachFiled(g, x0, y0, x1, y1, (code) => {
+    const sid = Math.floor(code / PIECE_CODE), e = g.sources[sid];
+    let r;
+    if (QRHOAT[sid] === stamp) r = QRHO[sid]; else { r = rhoBelow(e, Z, g.T); QRHO[sid] = r; QRHOAT[sid] = stamp; }
+    if (r < 0) return;
+    const M = e.src.moves, q = 4 * (code - sid * PIECE_CODE);
+    if (Math.max(M[q], M[q + 2]) + r < x0 || Math.min(M[q], M[q + 2]) - r > x1 || Math.max(M[q + 1], M[q + 3]) + r < y0 || Math.min(M[q + 1], M[q + 3]) - r > y1) return;
+    fn(M[q], M[q + 1], M[q + 2], M[q + 3], r, r >= e.surf.reach - 1e-12);
+  });
   for (const sid of g.qfills) { const e = g.sources[sid]; if (rhoBelow(e, Z, g.T) >= 0) fn(NaN, sid, 0, 0, Infinity, true); } // (a fill: the caller tests its rings)
 }
 // the part [t0, t1] of p + t v, t in [0, 1], within rho of the segment a-b (a capsule: one interval), or null; into `out`
@@ -414,7 +437,8 @@ function spanOf(px, py, vx, vy, ax, ay, bx, by, rho) {
   if (W > 1e-12) { // the band beside the segment
     const ux = wx / W, uy = wy / W, c0 = (px - ax) * uy - (py - ay) * ux, c1 = vx * uy - vy * ux, f0 = (px - ax) * ux + (py - ay) * uy, f1 = vx * ux + vy * uy;
     let lo = -Infinity, hi = Infinity;
-    for (const [a, b2, mn, mx] of [[c0, c1, -rho, rho], [f0, f1, 0, W]]) {
+    for (let c = 0; c < 2; c++) { // (|across| <= rho, 0 <= along <= W)
+      const a = c ? f0 : c0, b2 = c ? f1 : c1, mn = c ? 0 : -rho, mx = c ? W : rho;
       if (Math.abs(b2) < 1e-30) { if (a < mn || a > mx) { lo = Infinity; hi = -Infinity; } continue; }
       const u = (mn - a) / b2, w = (mx - a) / b2;
       lo = Math.max(lo, Math.min(u, w)); hi = Math.min(hi, Math.max(u, w));
@@ -424,7 +448,28 @@ function spanOf(px, py, vx, vy, ax, ay, bx, by, rho) {
   if (!(t0 <= t1) || t1 < 0 || t0 > 1) return null;
   return [Math.max(0, t0), Math.min(1, t1)];
 }
-const evenOddPts = (rings, x, y) => { let c = false; for (const r of rings) for (let a = 0, b = r.length - 1; a < r.length; b = a++) { const P = r[a], Q = r[b]; if ((P.y > y) !== (Q.y > y) && x < ((Q.x - P.x) * (y - P.y)) / (Q.y - P.y) + P.x) c = !c; } return c; };
+// a fill's rings by place (made once per fill: its box, its edges in rows of FILL_ROW mm), for the questions below
+const FILL_ROW = 2;
+function fillIndex(e) {
+  if (e.fx) return e.fx;
+  const rows = new Map();
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const r of e.src) for (let a = 0, n = r.length; a < n; a++) {
+    const P = r[a], Q = r[(a + 1) % n];
+    x0 = Math.min(x0, P.x); x1 = Math.max(x1, P.x); y0 = Math.min(y0, P.y); y1 = Math.max(y1, P.y);
+    for (let k = Math.floor(Math.min(P.y, Q.y) / FILL_ROW); k <= Math.floor(Math.max(P.y, Q.y) / FILL_ROW); k++) { let l = rows.get(k); if (!l) rows.set(k, l = []); l.push(P.x, P.y, Q.x, Q.y); }
+  }
+  return (e.fx = { x0, y0, x1, y1, rows });
+}
+// the fill's edges in the rows y0..y1 (each edge maybe more than once: callers count crossings by y-row only once: fillInside reads one row)
+function fillEdges(fx, y0, y1, fn) { for (let k = Math.floor(y0 / FILL_ROW); k <= Math.floor(y1 / FILL_ROW); k++) { const l = fx.rows.get(k); if (l) for (let i = 0; i < l.length; i += 4) fn(l[i], l[i + 1], l[i + 2], l[i + 3]); } }
+function fillInside(fx, x, y) {
+  if (x < fx.x0 || x > fx.x1 || y < fx.y0 || y > fx.y1) return false;
+  let c = false;
+  const l = fx.rows.get(Math.floor(y / FILL_ROW));
+  if (l) for (let i = 0; i < l.length; i += 4) { const px = l[i], py = l[i + 1], qx = l[i + 2], qy = l[i + 3]; if ((py > y) !== (qy > y) && x < ((qx - px) * (y - py)) / (qy - py) + px) c = !c; }
+  return c;
+}
 /**
  * lowAlong(g, ax, ay, bx, by, Z): where the wood along the segment a-b lies below Z (every cut filed): its disjoint parts [t0, t1, wall] in order (t in [0, 1];
  * `wall`: the part's end is a cut's wall, not its sloped side rising past Z).
@@ -433,10 +478,12 @@ export function lowAlong(g, ax, ay, bx, by, Z) {
   const vx = bx - ax, vy = by - ay, spans = [];
   piecesNear(g, Math.min(ax, bx), Math.min(ay, by), Math.max(ax, bx), Math.max(ay, by), Z, (px, py, qx, qy, rho, wall) => {
     if (Number.isNaN(px)) { // a fill: where the segment is inside its rings (along it, every crossing of a ring's edge)
-      const rings = g.sources[py].src, ts = [0, 1];
-      for (const r of rings) for (let a = 0, n = r.length; a < n; a++) { const P = r[a], Q = r[(a + 1) % n], ex = Q.x - P.x, ey = Q.y - P.y, den = vx * ey - vy * ex; if (Math.abs(den) < 1e-15) continue; const t = ((P.x - ax) * ey - (P.y - ay) * ex) / den, u = ((P.x - ax) * vy - (P.y - ay) * vx) / den; if (t > 0 && t < 1 && u >= 0 && u <= 1) ts.push(t); }
+      const fx = fillIndex(g.sources[py]);
+      if (Math.max(ax, bx) < fx.x0 || Math.min(ax, bx) > fx.x1 || Math.max(ay, by) < fx.y0 || Math.min(ay, by) > fx.y1) return;
+      const ts = [0, 1];
+      fillEdges(fx, Math.min(ay, by), Math.max(ay, by), (Px, Py, Qx, Qy) => { const ex = Qx - Px, ey = Qy - Py, den = vx * ey - vy * ex; if (Math.abs(den) < 1e-15) return; const t = ((Px - ax) * ey - (Py - ay) * ex) / den, u = ((Px - ax) * vy - (Py - ay) * vx) / den; if (t > 0 && t < 1 && u >= 0 && u <= 1) ts.push(t); });
       ts.sort((p, q) => p - q);
-      for (let n = 0; n + 1 < ts.length; n++) { const m = (ts[n] + ts[n + 1]) / 2; if (ts[n + 1] > ts[n] && evenOddPts(rings, ax + m * vx, ay + m * vy)) spans.push([ts[n], ts[n + 1], true]); }
+      for (let n = 0; n + 1 < ts.length; n++) { const m = (ts[n] + ts[n + 1]) / 2; if (ts[n + 1] > ts[n] + 1e-12 && fillInside(fx, ax + m * vx, ay + m * vy)) spans.push([ts[n], ts[n + 1], true]); }
       return;
     }
     const s = spanOf(ax, ay, vx, vy, px, py, qx, qy, rho);
@@ -472,12 +519,14 @@ export function minWithin(g, P, slack) {
   let low = 0;
   const T = g.T;
   piecesNearAll(g, x0, y0, x1, y1, (px, py, qx, qy, e) => {
-    if (Number.isNaN(px)) { // a fill: where it meets P (a corner of P inside its rings, a ring point inside P)
-      const rings = e.src, z = Math.max(-T, -e.depth);
+    if (Number.isNaN(px)) { // a fill: where it meets P (a corner of P inside its rings, or one of its edges crossing P)
+      const z = Math.max(-T, -e.depth);
       if (z >= low) return;
+      const fx = fillIndex(e);
+      if (x1 < fx.x0 || x0 > fx.x1 || y1 < fx.y0 || y0 > fx.y1) return;
       let meets = false;
-      for (let i = 0; i < P.length && !meets; i += 2) if (evenOddPts(rings, P[i], P[i + 1])) meets = true;
-      for (const r of rings) for (const p of r) if (!meets && p.x > x0 && p.x < x1 && p.y > y0 && p.y < y1 && segPolyDistance(p.x, p.y, p.x, p.y, P) === 0) meets = true;
+      for (let i = 0; i < P.length && !meets; i += 2) if (fillInside(fx, P[i], P[i + 1])) meets = true;
+      if (!meets) fillEdges(fx, y0, y1, (Px, Py, Qx, Qy) => { if (!meets && Math.max(Px, Qx) >= x0 && Math.min(Px, Qx) <= x1 && segPolyDistance(Px, Py, Qx, Qy, P) === 0) meets = true; });
       if (meets) low = z;
       return;
     }
@@ -492,20 +541,11 @@ export function minWithin(g, P, slack) {
 }
 // every piece filed where the rectangle lies (once each) and every fill: fn(ax, ay, bx, by, source) (a fill: ax NaN)
 function piecesNearAll(g, x0, y0, x1, y1, fn) {
-  const qb = g.qb, i0 = Math.max(0, Math.floor((x0 - g.qx0) / qb)), i1 = Math.min(g.qnx - 1, Math.floor((x1 - g.qx0) / qb)), j0 = Math.max(0, Math.floor((y0 - g.qy0) / qb)), j1 = Math.min(g.qny - 1, Math.floor((y1 - g.qy0) / qb));
-  const many = i1 > i0 || j1 > j0;
-  QSEEN.clear();
-  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-    const list = g.qcell[j * g.qnx + i];
-    if (!list) continue;
-    for (let n = 0; n < list.length; n++) {
-      const code = list[n];
-      if (many) { if (QSEEN.has(code)) continue; QSEEN.set(code, 1); }
-      const sid = Math.floor(code / PIECE_CODE), e = g.sources[sid], M = e.src.moves, q = 4 * (code - sid * PIECE_CODE), R = e.surf.reach;
-      if (Math.max(M[q], M[q + 2]) + R < x0 || Math.min(M[q], M[q + 2]) - R > x1 || Math.max(M[q + 1], M[q + 3]) + R < y0 || Math.min(M[q + 1], M[q + 3]) - R > y1) continue;
-      fn(M[q], M[q + 1], M[q + 2], M[q + 3], e);
-    }
-  }
+  forEachFiled(g, x0, y0, x1, y1, (code) => {
+    const sid = Math.floor(code / PIECE_CODE), e = g.sources[sid], M = e.src.moves, q = 4 * (code - sid * PIECE_CODE), R = e.surf.reach;
+    if (Math.max(M[q], M[q + 2]) + R < x0 || Math.min(M[q], M[q + 2]) - R > x1 || Math.max(M[q + 1], M[q + 3]) + R < y0 || Math.min(M[q + 1], M[q + 3]) - R > y1) return;
+    fn(M[q], M[q + 1], M[q + 2], M[q + 3], e);
+  });
   for (const sid of g.qfills) fn(NaN, 0, 0, 0, g.sources[sid]);
 }
 // ── TASK 1146 (advisor rounds 3, 4): THE SURFACE THE 3D DRAWS over a CELLS grid, CONTINUOUS BY CONSTRUCTION. Inside a cell it is interpolated through the cell's
@@ -602,16 +642,16 @@ export function cellSteps(g, S, r = { i0: 0, i1: g.nx - 1, j0: 0, j1: g.ny - 1 }
     // would lean over the wood below it): LEVEL at the lowest the wood is in the cell (exact: minWithin; the round-1 rule); anything else: the triangles
     let floors = true;
     for (let s = 0; s < 5; s++) if (!g.lflat[qs[s]]) floors = false;
-    if (floors || (hi - lo > CELL_SURFACE.aboveMm && wallAcross(g, cx, cy, hx, hy, z))) { const zm = Math.min(lo, minWithin(g, [cx - hx, cy - hy, cx + hx, cy - hy, cx + hx, cy + hy, cx - hx, cy + hy], () => 0)); S[4 * k] = 0; S[4 * k + 1] = LEVEL_CELL; S[4 * k + 2] = zm; S[4 * k + 3] = zm; }
+    if (floors || (hi - lo > CELL_SURFACE.wallCells * cell && wallAcross(g, cx, cy, hx, hy, z))) { const zm = Math.min(lo, minWithin(g, [cx - hx, cy - hy, cx + hx, cy - hy, cx + hx, cy + hy, cx - hx, cy + hy], () => 0)); S[4 * k] = 0; S[4 * k + 1] = LEVEL_CELL; S[4 * k + 2] = zm; S[4 * k + 3] = zm; }
   }
   return S;
 }
-// does a WALL cross the cell (a cut's side standing vertical between two of its corners: along a side whose corners differ by more than aboveMm, the wood crosses
+// does a WALL cross the cell (a cut's side standing vertical between two of its corners: along a side whose corners differ by more than wallCells cells, the wood crosses
 // their middle height at a cut's wall, not on its sloped side)? z: the corners' samples in ring order
 function wallAcross(g, cx, cy, hx, hy, z) {
   for (let s = 0; s < 4; s++) {
     const t = (s + 1) & 3;
-    if (Math.abs(z[s] - z[t]) <= CELL_SURFACE.aboveMm) continue;
+    if (Math.abs(z[s] - z[t]) <= CELL_SURFACE.wallCells * 2 * Math.max(hx, hy)) continue; // (a side steeper than wallCells: a wall may stand on it)
     const ax = cx + (RING[s][0] - 1) * hx, ay = cy + (RING[s][1] - 1) * hy, bx = cx + (RING[t][0] - 1) * hx, by = cy + (RING[t][1] - 1) * hy;
     for (const sp of lowAlong(g, ax, ay, bx, by, (z[s] + z[t]) / 2)) if (sp[2] && ((sp[0] > 1e-9 && sp[0] < 1 - 1e-9) || (sp[1] > 1e-9 && sp[1] < 1 - 1e-9))) return true;
   }

@@ -199,7 +199,9 @@ function describe(op) {
   const s = op.cutType === 'stock' ? {} : op.settings || {}; // the Stock: its plain row. TASK 825 (V4): a Guide's words show the values that make it its own operation (S1: depth / offset / bit are written per element), as the cut types show theirs
   const n = op.records.length, chains = op.records.every((r) => r.target.kind === 'chain');
   const regions = `${n} ${chains ? (n === 1 ? 'path' : 'paths') : (n === 1 ? 'region' : 'regions')}`;
-  let depthText = s.depth === undefined ? null : s.depth === 'unset' ? 'depth unset' : len(s.depth);
+  // TASK 1153 (PART 5): a Roughing's / Contour's Depth with no value IS From model (each shape to its own model depth): the row says so in the card's and the canvas chip's words
+  // (param-hints.js depthFromModel, ONE label), not "depth unset"
+  let depthText = s.depth === undefined ? null : s.depth === 'unset' ? (type && type.levelsOp ? hintLabel('depthFromModel') : 'depth unset') : len(s.depth);
   if (op.cutType === 'guide' && s.depth === 'unset') depthText = null; // TASK 825 (V4): a Guide drawn without a depth keeps its plain row (every Guide starts so: nothing to tell apart)
   let detail = null;
   if (type && type.levelsOp) { // TASK 792: a Roughing / Contour operation: its levels (the depths its cuts are made at, from the derivation) and the step / resolution

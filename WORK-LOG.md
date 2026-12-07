@@ -20437,3 +20437,9 @@ no-custom-1111 (the Tool tab's rows), number-stepper-730 (the steppers' DOM orde
   (TASK 1124 RELIEF_ROUGH; "the Origin's pass depth" is a CNC word)
 BUG-ARCHIVE: no entry: these were findings of the settings audit the owner accepted, not owner-reported bugs (the archive's rule 5: audit findings stay in their audit). Test:
 cards-hints-1153-node (the three texts, no old phrase, no unit). (shaper.js CUT_TYPES roughing `desc` still says "leaving an allowance": no reader of `desc` in the app; left, reported.)
+
+### PART 5: the Operations row says "From model"
+operations.js describe: a Roughing's / Contour's Depth with no value (stored 'unset' / 'model': each shape to its own model depth) reads hintLabel('depthFromModel') = "From model" (the
+card's field and the canvas chip's words since 1131: ONE label), not "depth unset"; a flat type keeps "depth unset". Seen while the operation's paths are generating / out of date /
+without a bit (once generated the row says its levels' depths, as before). Test: cards-row-model-1153-node (the paths port answers a tick later, as the worker: the row while
+generating; fail-first on main "Roughing · depth unset": `.evidence/1153/fail-first-part5.txt`).

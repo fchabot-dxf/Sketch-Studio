@@ -40,7 +40,7 @@ HfCell hfCell(int i, int j) {
   C.zc = texelFetch(hfL, q + ivec2(1, 1), 0).r;
   vec4 s = texelFetch(hfS, ivec2(i, j), 0);
   C.step = s.x < ${NO_STEP - 1}.0; C.n = vec2(cos(s.x), sin(s.x)); C.e = s.y; C.zF = s.z; C.zB = s.w;
-  if (C.step) { // the low side's samples (ring order 00, 10, 11, 01)
+  if (C.step && C.zB < 0.5) { // the low side's samples (ring order 00, 10, 11, 01; a crease's cell, zB = 1: as they are)
     float h = C.zF - hfTol, a = C.z00, b = C.z10, c = C.z11, d = C.z01;
     C.z00 = hfSub(a, d, b, h, C.zB); C.z10 = hfSub(b, a, c, h, C.zB); C.z11 = hfSub(c, b, d, h, C.zB); C.z01 = hfSub(d, c, a, h, C.zB);
     C.zc = C.zc >= h ? C.zB : C.zc;
@@ -223,7 +223,7 @@ export function createHeightField(THREE) {
       uniforms.hfL.value = texL; uniforms.hfS.value = texS;
     }
     copyRows(g, 0, 2 * ny);
-    cellSteps(g, dataS);
+    if (g.steps) dataS.set(g.steps); else cellSteps(g, dataS); // (the part's grid carries its steps, made where it was carved: its cuts' sources are there; a simulation's grid is carved here)
     texL.needsUpdate = true; texS.needsUpdate = true;
     uniforms.hfTol.value = wallTolOf(g);
     const X0 = g.x0 - g.dx / 2, Z0 = g.y0 - g.dy / 2, W = nx * g.dx, H = ny * g.dy;

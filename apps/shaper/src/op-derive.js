@@ -162,7 +162,7 @@ export function unpackResult(item, valueOf) {
  *   { refs: [[id, value]...] }   values a later job names (may ride on any message); { forget: [id...] } drops some
  *   { type: 'paths', id, target, rec, state, owned }   deriveItem of one plan item (`state` / `rec` fields by ref; `owned` = the owned loop ids)
  *   { type: 'export', id, args }   svgOf(args) (+ bitCentrePaths and TASK 801 simElements when args.preview) = { svg, bitPaths, simElements, files } (TASK 888: exportFilesOf's `files`, args.split)
- *   { type: 'carve', id, args }   TASK 1146: #core relief-model carveRelief(args) (a buildRelief's `carve` job) = the carved grid's parts (#core heightmap-carve gridParts: its samples' arrays
+ *   { type: 'carve', id, args }   TASK 1146: #core relief-model carveRelief(args) (a buildRelief's `carve` job) = the carved grid's parts (#core heightmap-carve gridParts: its samples' and its cells' steps' arrays
  *                                 TRANSFERRED: `post(message, transfer)`) + carveMs (the carve's own time)
  *   { type: 'drop', ids }   queued jobs no longer wanted (a job already running finishes; its answer is ignored by the caller)
  * Messages out: { type: 'started', id } as a job starts (TASK 1140: the page knows which job the worker is RUNNING: a dropped job may have been taken off the
@@ -204,7 +204,7 @@ export function createPathsServer({ post, schedule }) {
     post({ type: 'started', id: job.id });
     let reply;
     try { reply = { type: job.type, id: job.id, result: run(job) }; } catch (e) { reply = { type: 'error', id: job.id, message: e && e.message ? e.message : String(e), stack: e && e.stack ? String(e.stack) : null }; }
-    post(reply, reply.type === 'carve' ? [reply.result.hl.buffer, reply.result.lcv.buffer, reply.result.lflat.buffer, reply.result.lrim.buffer, reply.result.hc.buffer] : []); // (a carve's arrays move, not copied)
+    post(reply, reply.type === 'carve' ? [reply.result.hl.buffer, reply.result.hc.buffer, reply.result.steps.buffer] : []); // (a carve's arrays move, not copied)
     if (queue.length) schedule(next); else busy = false;
   }
   return {

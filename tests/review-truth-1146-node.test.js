@@ -209,9 +209,9 @@ const refPieceDist = (ax, ay, bx, by, x, y) => { const vx = bx - ax, vy = by - a
   const items = [{ key: 'p', cutType: 'pocket', cutDepth: 4, footprints: [fp(0, 20)], shape: { cutterShape: 'ballnose', toolDia: 6.35 } }, { key: 'q', cutType: 'pocket', cutDepth: 2.5, footprints: [fp(25, 15)], shape: { cutterShape: 'endmill', toolDia: 3.175 } }];
   const full = buildRelief({ stock: { thickness: 19.05 }, items }), lazy = buildRelief({ stock: { thickness: 19.05 }, items, carve: false });
   ok(lazy.grid === null && lazy.carve && lazy.carve.plans.length === 2 && full.grid, 'buildRelief with carve: false leaves the grid to the caller and hands it the job (plain data)');
-  const g = carvedGrid(await carveJob(lazy.carve));
-  ok(g.nx === full.grid.nx && g.ny === full.grid.ny && g.hl.every((v, k) => v === full.grid.hl[k]) && g.hc.every((v, k) => v === full.grid.hc[k]) && g.lcv.every((v, k) => v === full.grid.lcv[k]),
-    `the background carve = buildRelief's own grid, sample for sample (${g.nx} x ${g.ny} cells)`);
+  const g = carvedGrid(await carveJob(lazy.carve)), steps = cellSteps(full.grid, new Float32Array(4 * full.grid.nx * full.grid.ny));
+  ok(g.nx === full.grid.nx && g.ny === full.grid.ny && g.hl.every((v, k) => v === full.grid.hl[k]) && g.hc.every((v, k) => v === full.grid.hc[k]) && g.steps.every((v, k) => Object.is(v, steps[k])),
+    `the background carve = buildRelief's own grid, sample for sample, and its cells' steps (${g.nx} x ${g.ny} cells)`);
   const first = carveJob(lazy.carve), second = carveJob(lazy.carve);
   ok((await first) === null && (await second) !== null, 'a later carve supersedes an earlier one (it resolves null; the last one carves)');
 }

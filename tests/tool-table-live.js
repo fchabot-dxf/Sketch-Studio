@@ -79,7 +79,7 @@ export async function toolTablePhase({ phone }) {
     await waitFor(`document.querySelector('#tool-table-modal .tt-form').hidden`, 'saved: back to the list');
     const added = await evalJs(`(() => { const r = [...document.querySelectorAll('#tool-table-modal .tt-row')].find((x) => x.querySelector('.tt-row-name').textContent === '1/8 upcut'); return r ? { id: r.dataset.bit, size: r.querySelector('.tt-row-size').textContent, glyph: !!r.querySelector('svg.bit-prof path') } : null; })()`);
     assert.ok(added, 'the new bit is listed');
-    assert.strictEqual(added.size, 'end mill · 1/8 in (3.175 mm)', 'with its type and size in its own unit (the other in brackets)');
+    assert.strictEqual(added.size, '1/8 in (3.175 mm)', 'with its size in its own unit (the other in brackets); TASK 1148: the one short line, the tab says the type');
     assert.ok(added.glyph, 'with its type glyph');
     await shot(`842-window-added${sfx}.png`, '#tool-table-modal .tt-card', phone ? 2 : 1.5);
     await clickElRaw('#tool-table-modal .tt-close');

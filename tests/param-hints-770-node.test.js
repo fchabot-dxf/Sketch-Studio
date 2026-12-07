@@ -188,7 +188,8 @@ for (const m of fusionBridgeJs.matchAll(/hint(?:Label|Text)\('([A-Za-z]+)'/g)) s
 const stlCardJs = fs.readFileSync(new URL('../apps/shaper/src/stl-card.js', import.meta.url), 'utf8'); // TASK 790: the STL card's rows and title
 const toolTableJs = fs.readFileSync(new URL('../apps/shaper/src/tool-table-window.js', import.meta.url), 'utf8'); // TASK 842: the Tool table window's labels
 for (const m of toolTableJs.matchAll(/data-hint="([A-Za-z]+)"|hint: '([A-Za-z]+)'/g)) seen.add(m[1] || m[2]);
-if (toolTableJs.includes('b.dataset.hint = `cutterShape:${id}`')) for (const sh of CUTTER_SHAPES) seen.add(choiceId('cutterShape', sh.id)); // TASK 1112: the catalogue's tabs: every cutter shape (a bit's type is shown, no longer offered for a change)
+const bitTabsJs = fs.readFileSync(new URL('../apps/shaper/src/bit-type-tabs.js', import.meta.url), 'utf8'); // TASK 1148: the type tabs (the list's, the catalogue's, the Tool menu's) are built by the ONE bit-type-tabs.js
+if (bitTabsJs.includes('b.dataset.hint = `cutterShape:${id}`')) for (const sh of CUTTER_SHAPES) seen.add(choiceId('cutterShape', sh.id)); // TASK 1112: the catalogue's tabs: every cutter shape (a bit's type is shown, no longer offered for a change)
 for (const m of stlCardJs.matchAll(/data-hint="([A-Za-z]+)"|hintLabel\('([A-Za-z]+)'\)|hint: '([A-Za-z]+)'/g)) seen.add(m[1] || m[2] || m[3]); // TASK 1108: its size fields (SIZE_FIELDS: hint ids as data)
 const fusionPartJs = fs.readFileSync(new URL('../apps/shaper/src/fusion-part.js', import.meta.url), 'utf8'); // TASK 1092: the Fusion panel's Show in Fusion / Fusion part detail
 for (const m of fusionPartJs.matchAll(/data-hint="([A-Za-z]+)"/g)) seen.add(m[1]);

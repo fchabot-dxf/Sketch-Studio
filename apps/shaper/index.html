@@ -885,7 +885,6 @@
     /* TASK 842: the My bits window (the Sync dialog's card, header and buttons: .sync-modal ...) */
     .tt-modal { max-width: 520px; }
     .tt-card { max-height: min(86vh, 760px); overflow-y: auto; }
-    .tt-list { display: flex; flex-direction: column; gap: 4px; }
     .tt-list[hidden], .tt-form[hidden], .tt-list-actions[hidden] { display: none; }
     .tt-row { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; background: #0b1020; border: 1px solid #232834; flex-wrap: wrap; }
     .tt-row .bit-prof, .tt-template .bit-prof, .tt-type .bit-prof { color: #cbd5e1; } /* TASK 1129: the My bits window's own (dark) colours */
@@ -900,9 +899,11 @@
     .tt-catalogue-list { display: flex; flex-direction: column; gap: 12px; }
     .tt-cat-group { display: flex; flex-direction: column; gap: 4px; }
     .tt-cat-in { flex: 0 0 auto; color: #34d399; font-size: 12px; padding: 5px 4px; }
-    .tt-cat-tabs { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; margin-top: 0; flex: 0 0 auto; } /* TASK 1112: the catalogue's tab per type (the card's .cut-tabs look); sideways scroll when the six do not fit */
-    .tt-cat-tabs::-webkit-scrollbar { display: none; } /* the bar is swiped sideways; a cut-off tab at its edge shows there is more */
-    .tt-cat-tabs .cut-tab { flex: 0 0 auto; padding: 0 8px; font-size: 12px; text-transform: none; white-space: nowrap; }
+    .bit-type-tabs { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; margin-top: 0; flex: 0 0 auto; } /* TASK 1112 / 1148: the bits' tab per type (the card's .cut-tabs look; bit-type-tabs.js: My bits' list, its catalogue, the card's Tool menu); sideways scroll when the tabs do not fit */
+    .bit-type-tabs::-webkit-scrollbar { display: none; } /* the bar is swiped sideways; a cut-off tab at its edge shows there is more */
+    .bit-type-tabs .cut-tab { flex: 0 0 auto; padding: 0 8px; font-size: 12px; text-transform: none; white-space: nowrap; }
+    .tt-list { display: flex; flex-direction: column; gap: 4px; } /* TASK 1148: the tab bar, then the rows */
+    .tt-rows { display: flex; flex-direction: column; gap: 4px; }
     .tt-type.is-fixed { cursor: default; } /* TASK 1112: a bit's type is shown, never changed */
     .tt-sizes .is-locked input { color: #9ca3af; background: #111827; border-style: dashed; cursor: not-allowed; } /* TASK 1112: a pre-programmed bit's sizes */
     .tt-preset-note { font-size: 12px; color: #93c5fd; }

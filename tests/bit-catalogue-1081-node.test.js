@@ -24,6 +24,7 @@ import { storeOps } from '../apps/shaper/src/operations-store.js';
 import { describeOperations, toolOf } from '../apps/shaper/src/operations.js';
 import { createToolTableWindow } from '../apps/shaper/src/tool-table-window.js';
 import { cardTypeOf } from './helpers/card-type.js'; // TASK 1105: the card's title names the type (no cut type row)
+import { elOf, menuRows } from './helpers/bit-menu.js'; // TASK 1148
 
 const { DEFAULT_BITS, validateBit, normalizeBit, loadBits, saveBits, suggestBitName, bitLengthText, typeFields, TOOL_TABLE_KEY } = TT;
 let checks = 0;
@@ -180,12 +181,13 @@ try {
     app.modes.showMode('prepare');
     const pc = doc.getElementById('prepare-canvas');
     const p = worldToScreen(pc, { x: 0, y: 20 }); app.click(Math.round(p.x), Math.round(p.y), { target: pc });
-    const pressEl = (sel) => { const e = q(sel); assert.ok(e, sel + ' not found'); app.press(e); };
+    const pressEl = (sel) => { const e = elOf({ q, qa, press: app.press }, sel); assert.ok(e, sel + ' not found'); app.press(e); }; // TASK 1148: a bit's row: its type's tab first
     pressEl('#op-type-contour');
     eq(cardTypeOf(doc), 'Contour', 'a new Contour, open');
     pressEl('.cut-bit-trigger');
-    const rows = qa('.cut-bit-opt').map((o) => ({ id: o.dataset.bit, type: o.dataset.type, icon: pathsOf(o.querySelector('svg.bit-prof')), size: o.querySelector('.cut-bit-size').textContent }));
-    eq(rows.map((r) => [r.id, r.type, r.icon]), table.map((b) => [b.id, b.type, iconOf(b)]), 'every row shows its bit drawn profile');
+    const rows = menuRows({ qa, press: app.press }, (o) => ({ id: o.dataset.bit, type: o.dataset.type, icon: pathsOf(o.querySelector('svg.bit-prof')), size: o.querySelector('.cut-bit-size').textContent })); // TASK 1148: tab by tab
+    const typeIx = (b) => CUTTER_SHAPES.findIndex((t) => t.id === b.type);
+    eq(rows.map((r) => [r.id, r.type, r.icon]), table.map((b, i) => [i, b]).sort((a, b) => typeIx(a[1]) - typeIx(b[1]) || a[0] - b[0]).map(([, b]) => [b.id, b.type, iconOf(b)]), 'every row shows its bit drawn profile (TASK 1148: the menu lists its tabs in the CUTTER_SHAPES order)');
     ok(JSON.stringify(iconOf(byId('cat-em-1-8in'))) !== JSON.stringify(iconOf(byId('cat-bn-1-8in'))), 'an end mill\'s picture is not a ball nose\'s');
     const sizeOf = (id) => rows.find((r) => r.id === id).size;
     eq([sizeOf('em-1-8in'), sizeOf(bn.id)], ['1/8 in (3.175 mm)', '1/8 in (3.175 mm)'], 'a name that says its type: the size only');

@@ -6,6 +6,7 @@
 //  5. an operation with a bowl bit: the record's copy (cornerRadius), the 3D item's shape, save / load, the export = the same end mill's export; a copy whose bit left My bits.
 import assert from 'node:assert/strict';
 import { open } from './helpers/node-app.js';
+import { elOf, menuRows } from './helpers/bit-menu.js'; // TASK 1148
 import { worldToScreen } from '#ui/coords.js';
 import SettingsManager, { createSettingsManager } from '#core/settings-manager.js';
 import { parse as parseUnit } from '#core/units.js';
@@ -120,14 +121,14 @@ const IN = (t) => parseUnit(t, 'in');
 const BOWL = { id: 'bit-bowl', name: '1/8 bowl', type: 'bowl', unit: 'in', diameter: IN('1/8'), cornerRadius: IN('1/32') };
 const app = await open({ host: 'shaper' });
 try {
-  const st = app.state, doc = app.document, q = (s) => doc.querySelector(s);
+  const st = app.state, doc = app.document, q = (s) => doc.querySelector(s), qa = (s) => [...doc.querySelectorAll(s)];
   saveBits([...DEFAULT_BITS, BOWL]);
   [[0, 0], [40, 0], [40, 30], [0, 30]].forEach(([x, y], i) => st.joints.set(`Aj${i}`, { x, y, sketchId: 'sketch-1' }));
   for (let i = 0; i < 4; i++) st.shapes.push({ id: `As${i}`, type: 'line', joints: [`Aj${i}`, `Aj${(i + 1) % 4}`], sketchId: 'sketch-1' });
   app.modes.showMode('prepare');
   const pc = doc.getElementById('prepare-canvas');
   const p = worldToScreen(pc, { x: 0, y: 15 }); app.click(Math.round(p.x), Math.round(p.y), { target: pc });
-  const pressEl = (s) => { const e = q(s); assert.ok(e, s + ' not found'); app.press(e); };
+  const pressEl = (s) => { const e = elOf({ q, qa, press: app.press }, s); assert.ok(e, s + ' not found'); app.press(e); }; // TASK 1148: a bit's row: its type's tab first
   const typed = (cls, v) => { const i = q(cls); i.value = v; i.dispatchEvent(new app.window.Event('change')); };
   const exportOf = () => shaperSvgOf(st, planEntries());
   pressEl('#op-type-pocket');
@@ -137,7 +138,7 @@ try {
   const customEnd = exportOf(); // the 1/8 in end mill
   pressEl('.cut-bit-trigger');
   eq(q('.cut-bit-edit').textContent, 'Edit my bits…', 'the Bit menu says My bits');
-  eq([...doc.querySelectorAll('.cut-bit-opt .cut-opt-name')].map((o) => o.textContent), [...DEFAULT_BITS.map((b) => b.name), '1/8 bowl'], 'the Bit menu lists the table');
+  eq(menuRows({ qa, press: app.press }, (o) => o.querySelector('.cut-opt-name').textContent), [...DEFAULT_BITS.map((b) => b.name), '1/8 bowl'], 'the Bit menu lists the table (TASK 1148: tab by tab)');
   pressEl('.cut-bit-opt[data-bit="bit-bowl"]');
   eq([rec().bitName, rec().cutterShape, rec().toolDia, rec().cornerRadius], ['1/8 bowl', 'bowl', IN('1/8'), IN('1/32')], 'the operation holds the bowl bit\'s copy, corner radius included');
   const items = planReliefItems(st);

@@ -15,6 +15,7 @@
 //     last kept for the session); a bowl bit's two sizes are "Diameter" and "Radius".
 import assert from 'node:assert/strict';
 import { open } from './helpers/node-app.js';
+import { listRow } from './helpers/bit-menu.js';
 import SettingsManager, { createSettingsManager } from '#core/settings-manager.js';
 import { parse as parseUnit } from '#core/units.js';
 import * as TT from '../apps/shaper/src/tool-table.js';
@@ -159,7 +160,7 @@ try {
   const doc = app.document;
   const s = store();
   const tt = createToolTableWindow({ doc, settings: s });
-  const d = tt.dialog, q = (sel) => d.querySelector(sel), qa = (sel) => [...d.querySelectorAll(sel)];
+  const d = tt.dialog, q = (sel) => d.querySelector(sel), qa = (sel) => [...d.querySelectorAll(sel)], P = { q, qa, press: (e) => e.click() }; // TASK 1148: P: the list's rows through their type's tab
   const submit = () => q('.tt-save').form.dispatchEvent(new app.window.Event('submit', { cancelable: true, bubbles: true }));
   const setVal = (sel, v) => { const i = q(sel); i.value = v; i.dispatchEvent(new app.window.Event('input')); i.dispatchEvent(new app.window.Event('change')); };
   tt.open();
@@ -197,7 +198,7 @@ try {
   q('.tt-cat-tab[data-type="bowl"]').click();
   q('.tt-catalogue-done').click();
   // edit it: the sizes locked, the plain line; Diameter and Radius; the type shown, not offered
-  q(`.tt-row[data-bit="${added.id}"] .tt-edit`).click();
+  listRow(P, added.id).querySelector('.tt-edit').click();
   eq(qa('.tt-sizes .sync-field').map((f) => [f.dataset.field, f.querySelector('label').textContent, f.querySelector('input').disabled]), [['diameter', 'Diameter', true], ['cornerRadius', 'Radius', true]], 'a bowl bit: Diameter and Radius, shown, not editable');
   eq([q('#tt-diameter').value, q('#tt-cornerRadius').value], ['3/4', '1/4'], 'its sizes shown');
   eq([q('.tt-preset-note').hidden, q('.tt-preset-note').textContent], [false, 'Pre-programmed bit: its size can’t be changed. Duplicate it to make your own.'], 'the plain line under the locked sizes');
@@ -208,7 +209,7 @@ try {
   const after = loadBits(s).find((b) => b.id === added.id);
   eq([q('.tt-form').hidden, after.name, after.cutLength, after.stepDepth, after.notes, after.diameter], [true, 'tray 3/4', IN('5/8'), IN('1/8'), 'carbide', IN('3/4')], 'its name, cutting length, step depth and notes saved; its diameter kept');
   // a forced change of a locked size (the disabled input enabled by hand): refused under the form, nothing saved
-  q(`.tt-row[data-bit="${added.id}"] .tt-edit`).click();
+  listRow(P, added.id).querySelector('.tt-edit').click();
   q('#tt-diameter').disabled = false; setVal('#tt-diameter', '1');
   const was = JSON.stringify(s.get(TOOL_TABLE_KEY));
   submit();
@@ -216,14 +217,14 @@ try {
   eq(JSON.stringify(s.get(TOOL_TABLE_KEY)), was, 'nothing saved');
   q('.tt-cancel').click();
   // a default bit: locked too
-  q('.tt-row[data-bit="em-1-4in"] .tt-edit').click();
+  listRow(P, 'em-1-4in').querySelector('.tt-edit').click();
   eq([q('#tt-diameter').disabled, q('.tt-preset-note').hidden], [true, false], 'a default bit: its diameter locked too');
   q('.tt-cancel').click();
   // Duplicate: the user's own copy, its sizes editable, its type still shown only
-  q(`.tt-row[data-bit="${added.id}"] .tt-dup`).click();
+  listRow(P, added.id).querySelector('.tt-dup').click();
   const dup = loadBits(s).find((b) => b.name === 'tray 3/4 copy');
   ok(dup && !dup.source, 'Duplicate: the user\'s own copy');
-  q(`.tt-row[data-bit="${dup.id}"] .tt-edit`).click();
+  listRow(P, dup.id).querySelector('.tt-edit').click();
   eq([q('#tt-diameter').disabled, q('#tt-cornerRadius').disabled, q('.tt-preset-note').hidden, qa('.tt-types .tt-type').length], [false, false, true, 1], 'its sizes editable, no line, its type shown');
   setVal('#tt-cornerRadius', '3/16'); submit();
   eq(loadBits(s).find((b) => b.id === dup.id).cornerRadius, IN('3/16'), 'its radius changed and saved');
@@ -238,7 +239,7 @@ try {
   const five = loadBits(s).find((b) => b.name === '5 mm ball nose');
   eq([five && five.type, five && five.diameter, five && five.source], ['ballnose', 5, undefined], 'New bit: a 5 mm ball nose, the user\'s own');
   // the New bit's own form, opened again: its type shown, not offered; its size editable
-  q(`.tt-row[data-bit="${five.id}"] .tt-edit`).click();
+  listRow(P, five.id).querySelector('.tt-edit').click();
   eq([q('.tt-type-field').hidden, qa('.tt-types button').length, q('#tt-diameter').disabled], [false, 0, false], 'opened again: its type shown, not offered; its size editable');
   q('.tt-cancel').click();
   tt.close(); d.remove();

@@ -12,6 +12,7 @@
 //  5. an operation whose bit was later DELETED from My bits keeps its copy and still cuts.
 import assert from 'node:assert/strict';
 import { open } from './helpers/node-app.js';
+import { elOf, menuRows } from './helpers/bit-menu.js'; // TASK 1148
 import * as M from './helpers/stl-mesh.js';
 import SettingsManager from '#core/settings-manager.js';
 import { parse as parseUnit } from '#core/units.js';
@@ -76,7 +77,7 @@ const app = await open({ host: 'shaper' });
 try {
   saveBits(BITS);
   const doc = app.document, q = (s) => doc.querySelector(s), qa = (s) => [...doc.querySelectorAll(s)];
-  const pressEl = (s) => { const e = q(s); assert.ok(e, s + ' not found'); app.press(e); };
+  const pressEl = (s) => { const e = elOf({ q, qa, press: app.press }, s); assert.ok(e, s + ' not found'); app.press(e); }; // TASK 1148: a bit's row: its type's tab first
   const pick = (bitId) => { pressEl('.cut-bit-trigger'); pressEl(`.cut-bit-opt[data-bit="${bitId}"]`); };
   const row = (id) => app.prepare.opList.inspect().items.find((i) => i.id === id);
   const opOf = (id) => storeOps().find((o) => o.id === id);
@@ -105,7 +106,7 @@ try {
   ok(qa('.cut-rows > .cut-row').filter((r) => r.dataset.offTab === undefined && r.style.display !== 'none').map((r) => r.dataset.row || r.dataset.param).join() === 'bit', 'the Tool tab holds one row: the Tool menu');
   pressEl('.cut-bit-trigger');
   ok(!q('.cut-bit-custom') && !qa('.cut-bit-pop .cut-type-opt').some((o) => /Custom/.test(o.textContent)), 'the Tool menu has no Custom');
-  eq(qa('.cut-bit-opt').map((o) => o.dataset.bit), BITS.map((b) => b.id), 'the Tool menu lists My bits');
+  eq(menuRows({ qa, press: app.press }, (o) => o.dataset.bit).sort(), BITS.map((b) => b.id).sort(), 'the Tool menu lists My bits (TASK 1148: tab by tab)');
   ok(Boolean(q('.cut-bit-edit')), 'and its Edit my bits... entry');
   pressEl('.cut-bit-trigger');
   app.prepare.ok();

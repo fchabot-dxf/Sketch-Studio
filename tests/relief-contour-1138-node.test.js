@@ -282,7 +282,8 @@ SettingsManager.set('DOC_UNIT', 'mm', { persist: false });
     const cuts = deriveCuts(e.target, effectiveCutRecord(e.rec), app.state);
     ok(cuts.length > 50 && cuts.every((c) => c.cutType === 'online' && c.rec.cutType === 'online' && c.rec.cutOffset === 0 && c.offsetSide === 0), `its ${cuts.length} passes: On line cuts at offset 0 (the bit centre's path)`);
     ok(cuts.every((c) => c.centers.length === 1 && c.centers[0].points === c.polygon && c.room), 'each pass\'s centre path IS its line');
-    const svg = shaperSvgOf(app.state, planEntries({ ticked: true }));
+    // (TASK 1143: the part's Roughing writes On line loops too, cut on its height grid: the file of the Contour alone)
+    const svg = shaperSvgOf(app.state, planEntries({ ticked: true }).filter((x) => x.planKey === ck));
     const contourEls = svg.split('\n').filter((l) => /shaper:cutType="online"/.test(l));
     ok(contourEls.length === cuts.length && contourEls.every((l) => /shaper:cutOffset="0mm"/.test(l) && /shaper:toolDia="/.test(l)), `the file: ${contourEls.length} On line paths, offset 0, the bit still named`);
     // the same record without its mesh (a part from no mesh: a Fusion part's levels): the polygon path, exactly

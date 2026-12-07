@@ -4917,6 +4917,21 @@ An archive of bugs reported by the owner and bugs found by the advisor or worker
 
 ---
 
+### BUG-919
+- **Date / turn:** 2026-12-07 (task `1143`; found by task `1145`)
+- **Reported by:** task `1145` (the owner's Green Man relief, a second Roughing with a small bit): a spot left at the FULL board height, a 2.3 x 1.9 mm post standing 11.3 mm over the model
+- **App(s) & host:** Shaper, a Roughing of a relief part (an STL / OBJ / 3MF), every platform
+- **Report:** a post of wood left standing where the model is deep.
+- **What was wrong:** the polygon Roughing (`packages/core/stepped-cut.js` levelsRoughing, Terraces) wrote each terrace piece as a pocket and DROPPED a piece no pocket could cut: narrower than the Origin's room (the bit-room rule), a sliver under the drawing tolerance, or narrower than Min terrace width. The spots whose floor was that level were then cut by no level at all: left at the board's height when no shallower piece covered them.
+- **Cause:** a terrace piece made in FLOOR space (the spots whose floor is that level) and dropped when the bit's centre had no room in it; nothing else cut its spots.
+- **Fix:** a relief part's Roughing is computed on the part's HEIGHT GRID (`packages/core/relief-rough.js`, task `1143`): the terraces are made in the bit's CENTRE space (the nodes where the bit's centre stands at a level and at no deeper one), every node of every terrace is cut by a pocket (whose Origin centre region holds it) or by a loop along the terrace's centreline (within a cell), nothing is ever dropped; a spot no level reaches (a hole of the part narrower than the bit) is counted and said in the card note. A Roughing without the part's mesh (a Fusion part's levels) keeps the polygon engine.
+- **Task id(s):** `1143`
+- **Fix merge sha:** pending (branch `agents/relief-rough-1143`)
+- **Guarding test file(s):** `tests/relief-rough-1143-node.test.js` (the post case: every terrace node cut, COMPLETE and "nothing dropped" by an independent simulator)
+- **Status:** fixed (pending merge)
+- **Family:** `relief-roughing`
+- **History:** found 2026-12-06 by task `1145`; fixed in task `1143`.
+
 ### BUG-917
 - **Date / turn:** 2026-12-06 (task `1144`)
 - **Reported by:** the owner, on his iPad in Chrome (iOS), Shaper > Mesh > the iOS document picker on a Google Drive folder: every file greyed out, the .stl files too ("iOS won't add stl")

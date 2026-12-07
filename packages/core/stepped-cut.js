@@ -31,7 +31,6 @@ import { deriveProfileCuts } from './profile-model.js';
 import { applyHoldPart } from './hold-part.js'; // TASK 742: tabs / onion skin on a plain Outside / Inside cut
 import { applyPocketClearing } from './pocket-clearing.js'; // TASK 745: a plain Pocket's programmed clearing (Spiral / Raster / Morphed spiral)
 import { smoothRegions, smoothRing, intersectSmoothed, unionSmoothed, ringPathD, smoothingOf, LEVEL_SMOOTH } from './level-smooth.js'; // TASK 809: Smoothing, a toolpath setting of Roughing / Contour
-import { STL_SLICE } from './stl-slice.js'; // TASK 1124: the finest leftover = the step a relief's levels are sliced at
 import { cutterReach } from './cutter-profile.js'; // TASK 1082: the Contour places each bit by its own side profile
 import { reliefContour } from './relief-contour.js'; // TASK 1138: a relief Contour from its part's height map
 import { supportsOf, supportAnchor, supportLayout, supportRegions, supportedLevels, layoutKey } from './supports.js'; // TASK 1122: a Roughing's supports (columns / ribs left standing)
@@ -547,12 +546,12 @@ export const LEVELS = Object.freeze({ contourStepMm: 0.25, workMarginBits: 2, dr
 //  * at every level the BAND it owns (the ground between its edge and the next deeper level's edge) gets FILL RINGS at its depth, one stepover apart
 //    (levelsContour, the header there).
 // With Adaptive heights on the Contour's Step depth is not read (the leftover is its step); off, or a drawn shape's or a sloped region's Contour (no levels: no
-// band): its Step depth, no fill. `levels` = the card's presets (Fine = the default); minMm = the finest a relief's levels are sliced (#core/stl-slice.js STL_SLICE.stepMm reads it): a
-// finer leftover would read the same levels.
+// band): its Step depth, no fill. `levels` = the card's presets (Fine = the default); minMm = the finest Leftover offered
+// (TASK 1124 read it off the slicer's step, STL_SLICE.stepMm 0.05; task 1138: its own number, the slicer back at 0.25 mm: an STL part's Contour reads its height map).
 export const CONTOUR_LEFTOVER = Object.freeze({
   levels: Object.freeze([Object.freeze({ id: 'fine', label: 'Fine', mm: 0.05 }), Object.freeze({ id: 'medium', label: 'Medium', mm: 0.1 }), Object.freeze({ id: 'coarse', label: 'Coarse', mm: 0.25 })]),
   defaultMm: 0.05,
-  minMm: STL_SLICE.stepMm,
+  minMm: 0.05,
 });
 /** TASK 1124 (task 1123's finding: a Roughing that starts at its bit's diameter, 6.35 mm for a 1/4 in end mill, is deeper than a coin's whole 4.6 mm face: it
  *  removes nothing from it and the Contour meets towers of the board up to 3.9 mm tall): the ROUGHING STEP a part with levels (a relief) STARTS with = the smaller

@@ -38,10 +38,13 @@ import { meshHeightGrid, gridContoursAt } from './height-map.js';
 
 /** The slicer's declared numbers (mm). */
 export const STL_SLICE = Object.freeze({
-  stepMm: 0.05,          // a level every step from the top (+ one at every flat face). TASK 1124: the finest leftover a relief Contour offers (#core/stepped-cut.js
-                         // CONTOUR_LEFTOVER.minMm reads it: its level step IS its leftover, read from these levels); was 0.25 (then a finer Contour step read the same levels)
-  maxLevels: 2000,       // TASK 1124: a part taller than stepMm x maxLevels (100 mm) is sliced every height / maxLevels instead (a wall is traced at every level: a
-                         // 480 mm block at 0.05 mm, 9,650 levels, ran out of memory; 0.25 mm on it, as before 1124, is 1,930); a Leftover finer than that step reads the same levels
+  stepMm: 0.25,          // a level every step from the top (+ one at every flat face). WHO READS THE LEVELS: a relief's ROUGHING (#core/stepped-cut.js levelsRoughing)
+                         // and the POLYGON Contour, only for a part without its mesh (a Fusion part's levels payload; an STL part's Contour reads its height map since
+                         // task 1138, #core/relief-contour.js). TASK 1124 sliced every 0.05 mm (the polygon Contour's finest Leftover, read from these levels); task 1138
+                         // (advisor's ruling): back to 0.25, as before 1124: the finer levels served no reader and only slowed the Roughing (the dome of
+                         // dead-job-1140: 1201 levels, its Roughing 7.8 s cold in node; 241 levels, 3.0 s). Task 1143 moves the relief Roughing onto the height grid.
+  maxLevels: 2000,       // TASK 1124: a part taller than stepMm x maxLevels (500 mm) is sliced every height / maxLevels instead (a wall is traced at every level: a
+                         // 480 mm block at 0.05 mm, 9,650 levels, ran out of memory; at 0.25 mm it is 1,930); kept by task 1138: the memory guard of a part over 500 mm
   cliffMm: 0.25,         // TASK 1124: a rise of more than this from a height-map node to the next is a WALL, put half way between them (the same loop at every level it
                          // crosses: cut once); the level step's own number before 1124, kept as the wall rule when the levels became finer
   maxTriangles: 1000000, // a bigger mesh is refused

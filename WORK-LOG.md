@@ -20463,3 +20463,9 @@ My bits and the Tool dropdown organised by type tabs; one short size line per bi
 - 5. packages/ui/tool-ribbon.js fit(): a section of two tools or more is as wide per tool as its widest label needs (--sk-ribbon-unit, canvas measureText): a label never leaves its button. Shaper Prepare: ROUGHING|CONTOUR text gap 0.8 px from 820 px up (before) -> 8.8 px (after).
 - Tests: new bit-tabs-1148-node, bit-label-1148-node, bit-tabs-1148-{desktop,phone,ipad}-live, ribbon-labels-1148-{shaper,sketchstudio,penplotter,trace}-live; old tests updated for tabs and the short line; three live phases moved out of tests/helpers (a change there makes every live test a merge-gate pick).
 - Evidence: .evidence/1148/ (before-* from a base copy of f84315b4, after-* from this branch).
+
+## TURN 1155
+- The Origin's base is 195 x 195 mm (owner's own measurement, 2026-12-07), declared once: packages/core/supports.js ORIGIN_BASE (was the 8 x 8 in placeholder of task 1122).
+- The default support spacing follows (half the smaller side = 97.5 mm, rounded DOWN to the unit's step): mm 100 -> 90; inches 4 in (101.6 mm) -> 3 3/4 in (95.25 mm). Columns and lines share it (X and Y).
+- Saved designs: the default is applied only where a record has no spacing (prepare-view.js writes it when Supports is turned on; supportsOf reads it only for a missing number). A record with stored spacing keeps it; pinned by a new check in tests/supports-1122-node.test.js.
+- Tests updated (reason: they pinned the placeholder): tests/supports-1122-node.test.js base 203.2 -> 195, spacing [101.6, 100] -> [95.25, 90], the app's written defaults 100 -> 90.

@@ -1,7 +1,7 @@
 // tests/supports-1122-node.test.js — TASK 1122 (owner 2026-12-05: "a column support system for 3d carving, grid of columns to support shaper while carving, we cut out by
 // hand after" ... "column is a tab in roughing in my mind" ... "I'd also make a grid line support"): a Roughing's SUPPORTS (#core/supports.js: the layout; #core stepped-cut
 // supportedLevelsFor: the ONE place they enter the cut). Every mesh is BUILT IN THE TEST (tests/helpers/stl-mesh.js).
-//  1. THE DECLARATION: the shapes, how each goes, the ribs' directions, ORIGIN_BASE (8 x 8 in) and the default spacing derived from it (4 in / 100 mm); Off = no spec.
+//  1. THE DECLARATION: the shapes, how each goes, the ribs' directions, ORIGIN_BASE (195 x 195 mm, the owner's, task 1155) and the default spacing derived from it (3 3/4 in / 90 mm); Off = no spec.
 //  2. THE LAYOUT AND THE CUT on a stepped part's levels (#core directly): Off = the paths of today, identical; Columns at the spacing within the work area (none wholly
 //     outside it); no Roughing pass enters a column + the bit's reach at any level; the Contour stays off a column too (its bit's band never crosses it); a moved /
 //     removed column changes only that one; moving the grid moves all; TASK 1125 (owner 2026-12-06: "make width a global param not per line"): the size is GLOBAL only:
@@ -41,8 +41,9 @@ eq(SUPPORTS.shapes.map((s) => [s.id, s.label]), [['off', 'Off'], ['columns', 'Co
 eq(SUPPORTS.by.map((s) => [s.id, s.label]), [['hand', 'By hand'], ['shaper', 'With the Shaper']], '1: how each goes');
 eq(SUPPORTS.dirs.map((s) => s.id), ['x', 'y', 'both'], '1: the ribs\' directions');
 ok(Object.isFrozen(SUPPORTS) && Object.isFrozen(SUPPORTS.shapes) && Object.isFrozen(ORIGIN_BASE), '1: frozen data');
-eq([ORIGIN_BASE.widthMm, ORIGIN_BASE.depthMm], [203.2, 203.2], '1: the Origin\'s base, declared once: 8 x 8 in (the owner\'s; Shaper publishes none)');
-eq([supportSpacingDefault('in'), supportSpacingDefault('mm'), supportSizeDefault('in'), supportSizeDefault('mm')], [101.6, 100, 12.7, 12], '1: the default spacing = half the base\'s side, rounded down: 4 in / 100 mm; the size 1/2 in / 12 mm');
+eq([ORIGIN_BASE.widthMm, ORIGIN_BASE.depthMm], [195, 195], '1: the Origin\'s base, declared once: 195 x 195 mm (the owner\'s measurement, task 1155; Shaper publishes none)');
+eq([supportSpacingDefault('in'), supportSpacingDefault('mm'), supportSizeDefault('in'), supportSizeDefault('mm')], [95.25, 90, 12.7, 12], '1: the default spacing = half the base\'s side (97.5), rounded down: 3 3/4 in / 90 mm; the size 1/2 in / 12 mm');
+eq([supportsOf({ supports: 'columns', supportSpacingX: 100, supportSpacingY: 101.6 }).sx, supportsOf({ supports: 'columns', supportSpacingX: 100, supportSpacingY: 101.6 }).sy, supportsOf({ supports: 'lines', supportSpacingX: 100, supportSpacingY: 101.6 }).sx], [100, 101.6, 100], '1 1155: a saved record keeps its STORED spacing (the old 100 mm / 4 in defaults): the new default is read only where a record has none');
 eq([supportsOf(null), supportsOf({}), supportsOf({ supports: 'off' }), supportsOf({ supports: 'nonsense' })], [null, null, null, null], '1: Off (none, off, unknown): no spec');
 
 // ── 2. the layout and the cut, on a stepped part (#core) ──
@@ -198,7 +199,7 @@ let saved = null;
     ok(/full height of the board/.test(PARAM_HINTS.supports.hint) && /Cut them off by hand afterwards/.test(PARAM_HINTS.supports.hint), '3: its hint, plain words: ' + PARAM_HINTS.supports.hint);
     app.press(q('.cut-row[data-row="supports"] .cut-preset[data-value="columns"]'));
     const s = opById(rough.id).settings;
-    eq([s.supports, s.columnDia, s.ribWidth, s.supportSpacingX, s.supportSpacingY], ['columns', 12, 12, 100, 100], '3: Columns: the unit\'s defaults written (12 mm, every 100 mm)');
+    eq([s.supports, s.columnDia, s.ribWidth, s.supportSpacingX, s.supportSpacingY], ['columns', 12, 12, 90, 90], '3: Columns: the unit\'s defaults written (12 mm, every 90 mm)');
     eq(['columnDia', 'ribWidth', 'supportDir'].map(greyed), [false, true, true], '3: Columns: the diameter row live, the rib width and direction greyed');
     const typeIn = (field, text) => { const el = q(`.cut-row[data-row="${field}"] .cut-num`); el.value = text; el.dispatchEvent(new app.window.Event('change')); };
     typeIn('supportSpacingX', '15'); typeIn('supportSpacingY', '15'); typeIn('columnDia', '6');

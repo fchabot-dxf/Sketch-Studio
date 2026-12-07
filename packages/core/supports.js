@@ -29,11 +29,11 @@
 import { regionsFromRings, intersectRegions, unionRegions, diffRegions, regionsArea } from './plot/clip.js';
 
 const freeze = Object.freeze;
-/** THE ORIGIN'S BASE (declared ONCE: the default spacing is derived from it). Shaper publishes NO base size: the specs, the manual, support and the forums give only the
- *  whole tool (339 W x 227 D x 306 H mm) and "the surface should be at least as large as Origin's entire base" (support.shapertools.com, common error messages;
- *  docs/ORIGIN-MANUAL.md: "The whole base must sit on one flat surface at least as big as the base"). The owner: "about 8x8 in" (2026-12-05; his exact measurement is
- *  pending: change THIS number when it arrives). */
-export const ORIGIN_BASE = freeze({ widthMm: 8 * 25.4, depthMm: 8 * 25.4 });
+/** THE ORIGIN'S BASE (declared ONCE: the default spacing is derived from it): 195 x 195 mm, the owner's own measurement (2026-12-07, task 1155; it replaced the "about 8x8 in"
+ *  placeholder of task 1122). Shaper publishes NO base size: the specs, the manual, support and the forums give only the whole tool (339 W x 227 D x 306 H mm) and "the
+ *  surface should be at least as large as Origin's entire base" (support.shapertools.com, common error messages; docs/ORIGIN-MANUAL.md: "The whole base must sit on one flat
+ *  surface at least as big as the base"). */
+export const ORIGIN_BASE = freeze({ widthMm: 195, depthMm: 195 });
 
 /** THE SUPPORTS declaration: the shapes (record field `supports`), how each goes (`supportBy` / an edit's `by`), the ribs' directions (`supportDir`), the default size by
  *  document unit family (a column's diameter, a rib's width: 1/2 in, 12 mm) and the spacing's rounding (the default spacing is ORIGIN_BASE's rule below, rounded DOWN to
@@ -51,7 +51,7 @@ export const SUPPORTS = freeze({
 const family = (unit) => (unit === 'in' ? 'in' : 'mm');
 /** THE DEFAULT SPACING (base mm) for a document unit: HALF the base's smaller side, rounded DOWN to the unit's step. The rule: the base's inscribed circle (its smaller side,
  *  whatever way the Origin is turned) holds at least TWO support centres / crosses at least two ribs wherever it sits: the worst place for a square grid of spacing s is
- *  centred on a support (the next ones s away), so the circle's radius must reach s: s <= side / 2. 8 in: 4 in (101.6 mm); in mm: 100 mm. */
+ *  centred on a support (the next ones s away), so the circle's radius must reach s: s <= side / 2. 195 mm: half 97.5 mm; in inches (step 1/4 in): 3 3/4 in (95.25 mm); in mm (step 10): 90 mm. */
 export function supportSpacingDefault(unit) {
   const step = SUPPORTS.spacingStep[family(unit)], half = Math.min(ORIGIN_BASE.widthMm, ORIGIN_BASE.depthMm) / 2;
   return Math.floor(half / step + 1e-9) * step;

@@ -201,7 +201,8 @@ try {
     for (const x of sched) { const pl = planOfItem(fin, x.item); if (pl) { carvePieces(endG, pl); carveFills(endG, pl); } }
     const end = { grid: endG };
     let diff = 0, outside = 0;
-    for (let k = 0; k < endG.hc.length; k++) diff = Math.max(diff, Math.abs(endG.hc[k] - fin.grid.hc[k]), Math.abs(endG.h[k] - fin.grid.h[k]));
+    for (let k = 0; k < endG.hc.length; k++) diff = Math.max(diff, Math.abs(endG.hc[k] - fin.grid.hc[k])); // (TASK 1146: a cells grid holds no smooth field)
+    for (let k = 0; k < endG.hl.length; k++) diff = Math.max(diff, Math.abs(endG.hl[k] - fin.grid.hl[k])); // (its samples, corners and centres)
     for (let x = -8; x <= 68; x += 0.5) for (let y = -8; y <= 48; y += 0.5) { const e = depthAt(end, x, y); if (e > 1e-9 && (x < 0 || x > 60 || y < 0 || y > 40)) outside = Math.max(outside, e); }
     const scr = sched.filter((s) => s.item.scribble).length;
     const nm = name === 'endmill' ? 'D: freehand pocket, run end = finished part (endmill)' : `BUG-734 D: freehand pocket, run end = finished part (${name})`;

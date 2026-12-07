@@ -17,6 +17,8 @@ import { cutterProfile } from '#core/cutter-profile.js';
 import { buildRelief } from '#core/relief-model.js';
 
 let passed = 0;
+const ABOVE_MM = 0.15; // (the declared tolerance: the drawn surface above the highest wood within half a cell of a point (advisor round 4): the triangles' chord where a
+// sloped flank meets a floor below it inside a cell (a tapered bit's flank on the board's bottom: 0.12 mm here) stays within it)
 const ok = (c, m) => { assert.ok(c, m); passed++; if (process.env.VERBOSE) console.log("  ok", m); };
 const read = (p) => fs.readFileSync(new URL(p, import.meta.url), 'utf8');
 
@@ -131,7 +133,7 @@ const refPieceDist = (ax, ay, bx, by, x, y) => { const vx = bx - ax, vy = by - a
 // ── 5. THE SURFACE DRAWN (advisor round 3: #core heightmap-carve cellSteps / cellSurfaceAt, the shader's own model) ──
 {
   const rnd = seeded(2146), T = 12, ext = { minX: 0, minY: 0, maxX: 12.1, maxY: 9.05 };
-  let stepWalls = 0, levels = 0, levelSides = 0, levelWalls = 0, samples = 0, worstSample = -Infinity, worstEqual = 0, sides = 0, worstSide = 0, endSides = 0, endWalls = 0, stepSides = 0, worstStepSide = 0, steps = 0, cells = 0, worstNear = -Infinity, dense = 0;
+  let stepWalls = 0, levels = 0, levelSides = 0, levelWalls = 0, samples = 0, worstSample = -Infinity, worstEqual = 0, sides = 0, worstSide = 0, endSides = 0, endWalls = 0, stepSides = 0, worstStepSide = 0, steps = 0, cells = 0, worstNear = -Infinity, dense = 0, aboveCount = 0, mutantA = 0, mutantB = 0;
   for (const bit of BITS) for (let trial = 0; trial < 2; trial++) {
     const g = createCarveGrid({ ...ext, thickness: T }), surf = bitSurface(bit), rb = refBit(bit), pieces = [];
     for (let p = 0; p < 4; p++) {
@@ -163,17 +165,27 @@ const refPieceDist = (ax, ay, bx, by, x, y) => { const vx = bx - ax, vy = by - a
           if (level(i, j) || level(i + di, j + dj)) { levelSides++; if (d > tol) levelWalls++; } else if (st && step(i + di, j + dj)) { stepSides++; if (d > tol) stepWalls++; } else if (st || step(i + di, j + dj)) { endSides++; if (d > tol) endWalls++; } else { sides++; worstSide = Math.max(worstSide, d); }
         }
       }
-      // between the samples (4 points a cell): above the wood by no more than the wood within half a cell of the point explains (the triangles' chords)
-      for (const [a, b] of [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [0.5, 0.5]]) {
-        const x = cx + a * hx, y = cy + b * hy;
-        let near = -Infinity; for (let u = -2; u <= 2; u++) for (let w = -2; w <= 2; w++) if (u * u + w * w <= 4) near = Math.max(near, exact(x + (u / 2) * hx, y + (w / 2) * hy));
-        worstNear = Math.max(worstNear, cellSurfaceAt(g, S, x, y) - near); dense++;
-      }
     }
+    // advisor round 4: EVERYWHERE, on a fine grid (a quarter of a cell): the drawn surface no higher than the highest wood within half a cell of the point plus
+    // ABOVE_MM; the same check on two mutations must fail (it bites): the steps' high flats raised 0.3 mm; a grid carved without the last piece
+    const fine = Math.min(g.dx, g.dy) / 4, FX = Math.floor((ext.maxX - ext.minX) / fine) + 1, FY = Math.floor((ext.maxY - ext.minY) / fine) + 1, ex = new Float64Array(FX * FY);
+    for (let b = 0; b < FY; b++) for (let a = 0; a < FX; a++) ex[b * FX + a] = exact(ext.minX + a * fine, ext.minY + b * fine);
+    const rad = Math.max(g.dx, g.dy) / 2, rI = Math.ceil(rad / fine);
+    const over = (drawn) => { let worst = -Infinity, count = 0; for (let b = 0; b < FY; b++) for (let a = 0; a < FX; a++) { const v = drawn(ext.minX + a * fine, ext.minY + b * fine); if (v <= ex[b * FX + a] + 1e-9) continue; let near = -Infinity; for (let w = Math.max(0, b - rI); w <= Math.min(FY - 1, b + rI); w++) for (let u = Math.max(0, a - rI); u <= Math.min(FX - 1, a + rI); u++) if (((u - a) ** 2 + (w - b) ** 2) * fine * fine <= rad * rad) near = Math.max(near, ex[w * FX + u]); const d = v - near; if (d > worst) { worst = d; wx = ext.minX + a * fine; wy = ext.minY + b * fine; wv = v; wn = near; } if (d > ABOVE_MM) count++; } return { worst, count, wx, wy, wv, wn }; }; let wx, wy, wv, wn;
+    const real = over((x, y) => cellSurfaceAt(g, S, x, y));
+    if (process.env.DIAG && real.count) { const ci = Math.round((real.wx - g.x0) / g.dx), cj = Math.round((real.wy - g.y0) / g.dy), LX = 2 * g.nx + 1, bq = 2 * cj * LX + 2 * ci, kk = cj * g.nx + ci; console.log('DIAG', bit.cutterShape, bit.toolDia, trial, real.count, real.worst.toFixed(3), 'at', real.wx.toFixed(3), real.wy.toFixed(3), 'drawn', real.wv.toFixed(3), 'wood', exact(real.wx, real.wy).toFixed(3), 'near', real.wn.toFixed(3), 'cell', ci, cj, 'rx', (real.wx - g.x0 - ci * g.dx).toFixed(3), (real.wy - g.y0 - cj * g.dy).toFixed(3), 'S', [...S.slice(4 * kk, 4 * kk + 4)].map((v) => v.toFixed(3)).join(','), 'samples', [bq, bq + 2, bq + 2 * LX + 2, bq + 2 * LX, bq + LX + 1].map((q) => g.hl[q].toFixed(3)).join(',')); }
+    worstNear = Math.max(worstNear, real.worst); dense += FX * FY; aboveCount += real.count;
+    const Sm = S.slice(); for (let q = 0; q < Sm.length; q += 4) if (Sm[q] !== NO_STEP) Sm[q + 2] += 0.3;
+    mutantA += over((x, y) => cellSurfaceAt(g, Sm, x, y)).count;
+    const g2 = createCarveGrid({ ...ext, thickness: T }), keep = pieces.slice(0, -1); // (each kept piece again, the last left out)
+    for (const [ax, ay, bx, by, D] of keep) carvePath(g2, [{ x: ax, y: ay }, { x: bx, y: by }], false, D, surf);
+    const S2 = cellSteps(g2, new Float32Array(4 * g2.nx * g2.ny));
+    mutantB += over((x, y) => cellSurfaceAt(g2, S2, x, y)).count;
   }
   ok(worstSample <= 1e-6 && worstEqual <= 1e-6, `random paths x ${BITS.length} bits: the drawn surface at ${samples} samples: never above the wood (worst ${worstSample.toExponential(2)} mm), equal to it in every cell without a step (worst ${worstEqual.toExponential(2)} mm)`);
   ok(worstSide <= 1e-6 && stepWalls <= 0.1 * stepSides, `CONTINUOUS: ${sides} points on cells' sides: the same surface on both sides (worst ${worstSide.toExponential(2)} mm); ${stepSides} between two cells a true step splits (${steps} of ${cells} cells): ${stepWalls} past the wall tolerance (a wall there); where a step ends in a cell it does not split: ${endWalls} of ${endSides} points a wall (the step's own height); beside the ${levels} cells of floors on more levels (drawn level): ${levelWalls} of ${levelSides} points a wall`);
-  ok(worstNear <= 0.1, `between the samples (${dense} points): never more than 0.1 mm above the wood within half a cell (worst ${worstNear.toFixed(4)} mm)`);
+  ok(aboveCount === 0 && worstNear <= ABOVE_MM, `EVERYWHERE (${dense} points of a quarter-cell grid): never more than ${ABOVE_MM} mm above the highest wood within half a cell (worst ${worstNear.toFixed(4)} mm)`);
+  ok(mutantA > 0 && mutantB > 0, `the check bites: the steps' high flats raised 0.3 mm: ${mutantA} points over; a cut left out of the drawn grid: ${mutantB} points over`);
 }
 // a ball's scallops JOIN (no step, no wall: one continuous surface); an end mill's wall runs WHERE ITS CUT ENDS (not on the grid's lines)
 {
@@ -210,7 +222,7 @@ const refPieceDist = (ax, ay, bx, by, x, y) => { const vx = bx - ax, vy = by - a
   const full = buildRelief({ stock: { thickness: 19.05 }, items }), lazy = buildRelief({ stock: { thickness: 19.05 }, items, carve: false });
   ok(lazy.grid === null && lazy.carve && lazy.carve.plans.length === 2 && full.grid, 'buildRelief with carve: false leaves the grid to the caller and hands it the job (plain data)');
   const g = carvedGrid(await carveJob(lazy.carve)), steps = cellSteps(full.grid, new Float32Array(4 * full.grid.nx * full.grid.ny));
-  ok(g.nx === full.grid.nx && g.ny === full.grid.ny && g.hl.every((v, k) => v === full.grid.hl[k]) && g.hc.every((v, k) => v === full.grid.hc[k]) && g.steps.every((v, k) => Object.is(v, steps[k])),
+  ok(g.nx === full.grid.nx && g.ny === full.grid.ny && g.hl.every((v, k) => v === Math.fround(full.grid.hl[k])) && g.hc.every((v, k) => v === full.grid.hc[k]) && g.steps.every((v, k) => Object.is(v, steps[k])),
     `the background carve = buildRelief's own grid, sample for sample, and its cells' steps (${g.nx} x ${g.ny} cells)`);
   const first = carveJob(lazy.carve), second = carveJob(lazy.carve);
   ok((await first) === null && (await second) !== null, 'a later carve supersedes an earlier one (it resolves null; the last one carves)');

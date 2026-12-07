@@ -71,6 +71,31 @@ float hfTriZ(HfCell C, vec2 p) { return min(0.0, C.zc + dot(hfTriG(C, hfTriOf(C,
 float hfZ(HfCell C, vec2 p) { return C.step && hfFront(C, p) ? C.zF : hfTriZ(C, p); }
 vec3 hfNormal(HfCell C, vec2 p) { if (C.step && hfFront(C, p)) return vec3(0.0, 1.0, 0.0); vec2 g = hfTriG(C, hfTriOf(C, p)); return normalize(vec3(-g.x, 1.0, -g.y)); }
 bool hfSolidAt(HfCell C, vec2 p) { return hfZ(C, p) > -hfT + 1e-4; }
+// advisor round 4: the SHADING normal of a triangle of a cell with no step: its corners' and centre's own normals (the samples' slopes: central differences over
+// the neighbouring corners; the centre's from its corners) mixed by where p lies in it, so a curved flank shades smoothly; a corner whose normal turns more than
+// 30 degrees from the triangle's own (a wall's or a floor's edge beside it) keeps the triangle's: floors and walls stay crisp. The geometry is unchanged.
+float hfLat(ivec2 q) { return texelFetch(hfL, clamp(q, ivec2(0), ivec2(2 * hfCells.x, 2 * hfCells.y)), 0).r; }
+vec3 hfKeep(vec3 n, vec3 face) { return dot(n, face) < 0.866025 ? face : n; }
+vec3 hfCornerN(ivec2 q, vec3 face) {
+  ivec2 top = ivec2(2 * hfCells.x, 2 * hfCells.y);
+  ivec2 xa = ivec2(max(q.x - 2, 0), q.y), xb = ivec2(min(q.x + 2, top.x), q.y), ya = ivec2(q.x, max(q.y - 2, 0)), yb = ivec2(q.x, min(q.y + 2, top.y));
+  float gx = (hfLat(xb) - hfLat(xa)) / (0.5 * hfGrid.z * float(xb.x - xa.x)), gy = (hfLat(yb) - hfLat(ya)) / (0.5 * hfGrid.w * float(yb.y - ya.y));
+  return hfKeep(normalize(vec3(-gx, 1.0, -gy)), face);
+}
+vec3 hfSmoothNormal(HfCell C, int i, int j, int s, vec2 p, vec2 g) {
+  vec3 face = normalize(vec3(-g.x, 1.0, -g.y));
+  ivec2 q = ivec2(2 * i, 2 * j);
+  ivec2 qa = s == 0 ? q + ivec2(2, 0) : s == 1 ? q : s == 2 ? q + ivec2(0, 2) : q;
+  ivec2 qb = s == 0 ? q + ivec2(2, 2) : s == 1 ? q + ivec2(0, 2) : s == 2 ? q + ivec2(2, 2) : q + ivec2(2, 0);
+  vec2 hxy = 0.5 * hfGrid.zw, pa = C.c + (vec2(qa - q) - 1.0) * hxy, pb = C.c + (vec2(qb - q) - 1.0) * hxy;
+  vec2 gc = vec2((C.z10 + C.z11 - C.z00 - C.z01) / (2.0 * hfGrid.z), (C.z01 + C.z11 - C.z00 - C.z10) / (2.0 * hfGrid.w));
+  vec3 nc = hfKeep(normalize(vec3(-gc.x, 1.0, -gc.y)), face), na = hfCornerN(qa, face), nb = hfCornerN(qb, face);
+  vec2 v0 = pa - C.c, v1 = pb - C.c, v2 = p - C.c; // (p's weights in the triangle c, a, b)
+  float den = v0.x * v1.y - v1.x * v0.y;
+  if (abs(den) < 1e-12) return face;
+  float wa = clamp((v2.x * v1.y - v1.x * v2.y) / den, 0.0, 1.0), wb = clamp((v0.x * v2.y - v2.x * v0.y) / den, 0.0, 1.0), wc = max(0.0, 1.0 - wa - wb);
+  return normalize(nc * wc + na * wa + nb * wb);
+}
 // the first surface along the ray o + t d (t >= 0) in the grid's box: true and the point, its world normal and its kind (0 a top, 1 a wall, 2 the grid's side, 3 the bottom)
 bool hfMarch(vec3 o, vec3 d, out vec3 P, out vec3 N, out int kind) {
   float X0 = hfGrid.x, Z0 = hfGrid.y, DX = hfGrid.z, DZ = hfGrid.w;
@@ -110,7 +135,7 @@ bool hfMarch(vec3 o, vec3 d, out vec3 P, out vec3 N, out int kind) {
       if (den >= 0.0) continue;
       float th = (C.zc + dot(g, o.xz - C.c) - o.y) / den;
       vec2 q = o.xz + d.xz * th;
-      if (th >= t && th <= tn && th < best && hfInTri(C, s, q) && !(C.step && hfFront(C, q)) && o.y + d.y * th > -hfT + 1e-4) { best = th; bN = normalize(vec3(-g.x, 1.0, -g.y)); bK = 0; }
+      if (th >= t && th <= tn && th < best && hfInTri(C, s, q) && !(C.step && hfFront(C, q)) && o.y + d.y * th > -hfT + 1e-4) { best = th; bN = C.step ? normalize(vec3(-g.x, 1.0, -g.y)) : hfSmoothNormal(C, i, j, s, q, g); bK = 0; }
     }
     if (C.step) {
       if (d.y < 0.0) { // the high side's flat

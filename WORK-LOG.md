@@ -20374,6 +20374,70 @@ Task 1140 (owner 2026-12-06 on his phone: a relief, a Roughing generated, a Cont
   estimate is past the side lane's 5; a gate:merge and a 100 min ddcs gate held it): the 90 affected quick tests run directly, 90 / 90 pass
   (.evidence/1146/quick-results-r3.txt, the export corpora op-paths-817 / opfirst / origin-rules-803 among them: their md5 unchanged); the 16 Review / simulation /
   relief live tests one at a time, 16 / 16 pass (.evidence/1146/live-results-r3.txt).
+- **Round 3 (advisor: "continuous by construction"; carve off the main thread)**:
+  - **The samples.** A cells grid's samples are each cell's four CORNERS (shared with the cells round them) and its CENTRE, each the exact carve at its point (`carveCells`). They sit on a lattice at half the cell, `g.hl`, at the points a + b even; a cell's `hc` is its centre sample.
+  - **The surface.** It is FOUR TRIANGLES per cell, centre to each side's two corners, so it is continuous along every cell side. There is no per-cell plane, no lowering and no slope fallback. The JS `cellSurfaceAt` and the shader's `hfMarch` draw the same surface.
+  - **The steps.** `cellSteps` splits a cell on a line in three cases:
+    - A TRUE STEP: the cut's reach ends in a vertical wall rising past its rim (`lrim`) to a floor or the top (`lflat`). The crossings are exact, from each corner's cut reach along the side (`lcv`). This covers flat cuts and any walled cut (a deep ball's or bowl's side, the part's edge).
+    - A CREASE: a sloped side meets a floor (a bowl's corner radius). The crossing is the profile's radius at the floor's height, measured along the side from the corner's distance to its cut's travel (`lsid`, `ld`, `lux`, `luy`). It is skipped where the groove at the floor is narrower than a cell.
+    - In both cases the high side is flat at its lowest high sample and the low side is the triangles through the low samples; a high sample is taken at its lowest low neighbour (a crease's cell keeps its samples as they are). A low centre that the line leaves on the high side moves the line through it. The line is the texture's single-precision one, with a margin.
+    - FLOORS on more levels in one cell (terraces narrower than a cell) are drawn level at the lowest sample.
+  - **The carve.** It skips blocks of samples that a piece cannot lower (`CARVE_BLOCK` 8, re-measured at most every 32 pieces). It runs in the BACKGROUND:
+    - `relief-model.js` carveRelief is one function; buildRelief hands its plain-data `carve` job to the page.
+    - The paths worker runs it as a 'carve' job (`op-derive.js`), the arrays and the cells' steps transferred. `op-paths.js` carveJob sends it; a later build supersedes an earlier one (task 1140's replacement).
+    - The Review shows the board with a waiting line ("Carving the part…") until the grid arrives.
+    - The node tests go through the in-process port: the same code.
+- **Round 3 pictures** (all at head 3dd15601, .evidence/1146/round3/run-final.txt; before = round 2's 3ab5d10c (no visual change to ed72f262); before | after composites `*-r2-r3.png`):
+
+  | View | Before md5 | After md5 | Composite md5 |
+  |---|---|---|---|
+  | em38 close-up2 | 9b8c3033… | 9b0729e6f72f2d2af88680b640c6f7f7 | a37869cf6c736daaa720127b6a3a3a54 |
+  | em16 | 74cd06a5… | 67deb2eb9f187cb443cf3ca5d8daf610 | 39fcd7945534cf0b5853e29e12eb847a |
+  | gm 0.45 | 4b3b2c25… | 9b304c7a9fec05c6fab6afa7623ff017 | 1fa4b0bf7fa5b67d7d410dbab88ad75b |
+  | gm 0.2 | 9448927e… | 9e226f54ef31f0e64ddafb55e247d8b3 | d980b34b1c09a0f6345d276dbef13f10 |
+  | V 60 | 0c7b3422… | fa9f0715d6c1c8c913c9795e7bad77eb | e1dbbdc77a25cc2dcc537e8462ea8f58 |
+  | tapered ball | 86c790fe… | 9417fc8675bc8f86cf101ccc2b53d9b1 | 5a2e34bd0c54d834c61b0157c78a48e3 |
+  | 1/4 in ball | 50ec40f2… | 80cc2ae9d900052a379f92c6d2190932 | ba7ecbb80ad27c0310b782ea625e339c |
+  | bowl | 25d70a8b… | d4b9ff0473e5378077b42e00bc24ed7f | 05c3f16dbf272a956ccac0d8a651e40c |
+
+  - End-mill walls are smooth, with no sails. Dense em16 terraces are level blocks.
+  - The Green Man, the balls and the V are one continuous faceted surface: no saw teeth, no block clutter.
+  - The bowl's terrace crease is a smooth line; the facets on its fillet remain.
+  - The V keeps small notches where Roughing terraces remain.
+- **Round 3 numbers** (accept3.mjs, the drawn surface vs the exact carve):
+
+  | Setup | Max above at samples (mm) | p99 / p999 \|d\| (mm) | Points > 0.1 mm above beyond half a cell (max mm) |
+  |---|---|---|---|
+  | gm 512 | 1.1e-7 | 0.099 / 0.45 | 17 (5.8) |
+  | gm 1024 | 1.2e-7 | 0.034 / 0.19 | 101 (7.0) |
+  | em38 | 3.8e-7 | 0 / 3.2 | 2 (1.6) |
+  | V 60 | 7.6e-7 | 0.26 / 2.7 | 4567 (3.6) |
+  | tapered ball | 8.1e-7 | 0.44 / 2.6 | 13 (1.2) |
+  | 1/4 in ball | 4.1e-7 | 0.13 / 1.6 | 580 (10.2) |
+  | bowl | 5.8e-7 | 0.13 / 1.0 | 6 (1.0) |
+
+  - Round 2's p99 for comparison: gm 13.3, gm 1024 0.64, V 1.84, tapered ball 5.97, 1/4 in ball 5.88, bowl 1.15.
+  - The remaining points above, worst first (worst3.mjs, worst-*.txt):
+    - **A wall crossing placed too near its low corner.** `lcv` keeps only the reach of the cut that lowered the corner, so another cut's capsule that carries the low region farther along the side is missed. This gives the 1/4 in ball's 10 mm, and em38's step-height points.
+    - **A wall whose top is not a floor.** The top was grazed by more than the tolerance, or a V's steep wall meets a lower V surface (the V's 2.7 to 3.6 mm). Those cells stay triangles across the wall.
+  - The thin-trench rule (a cell's centre lowered to its minimum) is NOT added: no area minimum is carved any more, and the cases measured are wall placement, not trenches.
+- **Round 3 cost:**
+  - Node, cells carve at 512 (timing-r2-r3.txt), round 2's code (ed72f262) then this one:
+
+    | Setup | Round 2 (ms) | Round 3 (ms) |
+    |---|---|---|
+    | gm | 7837 / 7801 | 5184 / 5194 |
+    | 1/4 in ball | 23103 / 21815 | 13042 / 12427 |
+    | V | 60652 / 47517 | 14830 / 14873 |
+
+  - Real page: the carve runs in the worker, so the page does not wait on it. The worker carve's own time: em38 410, em16 556, gm 0.45 5165, 1/4 in ball 11767, tapered ball 5566, bowl 524, V 21521, gm 0.2 28915 ms, measured beside a merge gate. Unloaded runs earlier: gm 0.45 about 5.0 s, V about 14.5 s, gm 0.2 about 12.4 to 13.4 s.
+  - Animation (export-sim-801-perf-wave-3d at 81f18386): 3D rebuilds median 4 ms, p95 7 ms, max 10 ms, against round 2's 7 / 12 ms and the 8 ms net. One declaration: the same surface while playing.
+- **Round 3 runs** (after merging origin/main, c16dc7cf, then 81f18386):
+  - gate:quick was not run: a gate:merge and other runs held the main lane. Instead, the 90 affected quick tests: 90 / 90 pass (.evidence/1146/quick-results-r3f.txt). The export corpora are among them, so the export md5s are unchanged.
+  - Live tests, one at a time in the lock: the 21 Review / sim / relief / paths-port tests (`live-r3.txt`: + dead-job-1140, op-paths-817, relief-view-889, opfirst-relief, steepwall). 20 / 21 passed first (live-results-r3f.txt).
+  - export-sim-801-perf-wave-passes failed on a race: the sim was asked for while the part was still carving. Fixed in 81f18386 (`simWaiting`: the run starts when the part arrives; the perf helper waits for `lastBuild.carving` false). The six sim tests then passed again (live-results-r3g.txt).
+  - rough-contour-sim-1076-steepwall now passes (origin/main re-pinned it).
+- **Behaviour change** (for the advisor): the Review's 3D now shows the board with a waiting line ("Carving the part…") until its grid arrives from the worker. A live test that reads `lastBuild` must wait for `carving` false, which `tests/helpers/review-built.js` already does through the spinner.
 ## TURN 1127
 Task 1127 (owner 2026-12-06: "I'd also want back the app switcher above stages, sketch studio etc"): the shared drawer (packages/ui/app-sidebar.js) has an APP ROW as its first section in every host, phone and desktop: the registry's four apps (icon over name, 44 px+ cells, four fit 390 px), the current one aria-current and a span (the stage tabs' active look), the others plain links (same tab). It REVERSES task 696's no-links ruling, by the owner's word.
 - Addresses declared once: `host` per app in packages/ui/app-registry.js (the Pages hosts, formerly build-site.cjs SITE_HOST, which now reads them from the registry); `appHref(id, pathname)` gives the link from the page's own address: a page under /apps/<x>/ (the repo served as is: local dev, the test server) links /apps/<id>/, a site's root page links https://<host>/ (one rule, the document's own location; no environment switch).

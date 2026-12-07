@@ -123,8 +123,8 @@ try {
   eq(app.prepare.opList.inspectActions().map((i) => [i.id, i.actions]), [[pocketId, []], [outId, []]].sort((a, b) => nOf(a[0]) - nOf(b[0])), '6: TASK 1106: no inline row actions (Edit, Duplicate, Delete moved to context menu)');
   pressEl(`#prepare-ops .ops-row[data-id="${outId}"] .ops-pick`);
   eq(app.prepare.opList.inspectActions().map((i) => [i.id, i.actions.length]), [[pocketId, 0], [outId, 0]].sort((a, b) => nOf(a[0]) - nOf(b[0])), '6: TASK 1106: selecting another row leaves 0 inline actions');
-  const dbl = q(`#prepare-ops .ops-row[data-id="${pocketId}"] .ops-pick`);
-  dbl.dispatchEvent(new app.window.MouseEvent('dblclick', { bubbles: true }));
+  // TASK 1147: a double click is two clicks (iOS sends no dblclick: the list pairs the activations itself); the first click re-renders the rows, the pair is kept by the row id
+  pressEl(`#prepare-ops .ops-row[data-id="${pocketId}"] .ops-pick`); pressEl(`#prepare-ops .ops-row[data-id="${pocketId}"] .ops-pick`);
   eq(openId(), pocketId, '6: a double-click on a row opens it');
   eq(q('#prepare-ops').hidden, true, '6: TASK 1106: Operations list is hidden while an operation is open');
   pressEl('.cut-cancel');

@@ -84,7 +84,7 @@ const IN = (t) => parseUnit(t, 'in');
   eq([suggestBitName({ type: 'endmill', unit: 'in', diameter: IN('1/4') }), suggestBitName({ type: 'ballnose', unit: 'mm', diameter: 3 }), suggestBitName({ type: 'vbit', unit: 'in', diameter: IN('1/4'), angle: 60 }),
     suggestBitName({ type: 'taperball', unit: 'mm', tipDiameter: 1, taperAngle: 3.5, shankDiameter: 6.35 })], ['1/4 in end mill', '3 mm ball nose', '1/4 in 60° V-bit', '1 mm 3.5° tapered ball nose'], 'the other types');
   eq(suggestBitName({ type: 'bowl', unit: 'mm', diameter: null }), '', 'no size yet: no suggestion');
-  eq(bitSummary(b), '1/4 in (6.35 mm), 1/16 in (1.587 mm) radius', 'listed with its radius (TASK 1112)');
+  eq([bitSummary(b), bitSummary(b, { other: true })], ['1/4 in · R 1/16 in', '1/4 in (6.35 mm) · R 1/16 in'], 'listed with its radius (TASK 1112; TASK 1148: the one short line, the other unit only on the wide rows)');
   ok(BIT_RECORD_FIELDS.includes('cornerRadius'), 'the record field');
   eq(recordFieldsOf(b), { bitId: 'w', bitName: 'Bowl', cutterShape: 'bowl', toolDia: IN('1/4'), tipWidth: undefined, cornerRadius: IN('1/16'), taperAngle: undefined, shankDia: undefined, cutLength: undefined }, 'the operation copy');
   eq(recordFieldsOf({ id: 'e', name: 'E', type: 'endmill', unit: 'mm', diameter: 6 }).cornerRadius, undefined, 'an end mill: no corner radius (the operation\'s own is removed)');

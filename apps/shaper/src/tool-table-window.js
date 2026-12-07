@@ -113,7 +113,7 @@ export function createToolTableWindow({ doc = document, settings, onChange = () 
       row.innerHTML = `${glyph(b)}<span class="tt-text"><span class="tt-row-name"></span><span class="tt-row-size"></span></span>
         <button type="button" class="sync-link-btn tt-edit">Edit</button><button type="button" class="sync-link-btn tt-dup">Duplicate</button><button type="button" class="sync-link-btn tt-del" aria-label="Delete">Delete</button>`;
       row.querySelector('.tt-row-name').textContent = b.name;
-      row.querySelector('.tt-row-size').textContent = `${hintLabel(`cutterShape:${b.type}`)} · ${bitSummary(b)}`;
+      row.querySelector('.tt-row-size').textContent = bitSummary(b, { other: true }); // TASK 1148: the tab says the type
       row.querySelector('.tt-edit').addEventListener('click', () => edit(b, false));
       row.querySelector('.tt-dup').addEventListener('click', () => { const copy = duplicateBit(b, bits); commit([...bits.slice(0, bits.indexOf(b) + 1), copy, ...bits.slice(bits.indexOf(b) + 1)]); });
       row.querySelector('.tt-del').addEventListener('click', () => commit(bits.filter((x) => x !== b)));
@@ -228,7 +228,7 @@ export function createToolTableWindow({ doc = document, settings, onChange = () 
         row.innerHTML = `${glyph(entry)}<span class="tt-text"><span class="tt-row-name"></span><span class="tt-row-size"></span></span>${isIn
           ? '<span class="tt-cat-in" data-hint="ttCatalogueIn"></span>' : '<button type="button" class="sync-link-btn tt-cat-add" data-hint="ttCatalogueAdd"></button>'}`;
         row.querySelector('.tt-row-name').textContent = entry.name;
-        row.querySelector('.tt-row-size').textContent = bitSummary(entry);
+        row.querySelector('.tt-row-size').textContent = bitSummary(entry, { other: true }); // TASK 1148
         bindHint({ el: row.querySelector('[data-hint]') });
         row.classList.toggle('is-in', isIn);
         if (!isIn) row.querySelector('.tt-cat-add').addEventListener('click', () => { listTab = entry.type; commit([...bits, catalogueCopy(entry, bits)]); renderCatalogue(); });

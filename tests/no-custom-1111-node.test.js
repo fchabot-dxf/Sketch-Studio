@@ -62,7 +62,7 @@ const line = (bit) => bitSummary(bit, { unsaid: true });
   eq(line({ name: '1/4 in bowl bit, 1/16 in radius', type: 'bowl', unit: 'in', diameter: IN('1/4'), cornerRadius: IN('1/16') }), '', 'bowl bit whose name says it all');
   eq(line({ name: 'Tray', type: 'bowl', unit: 'in', diameter: IN('1/4'), cornerRadius: IN('1/16') }), 'Bowl bit · Ø 1/4 in · 1/16 in radius', 'bowl bit: type, diameter, radius (TASK 1112)');
   eq(line({ name: '1/16 in end mill', type: 'endmill', unit: 'in', diameter: IN('1/8') }), 'Ø 1/8 in', 'a number inside another is not said (1/16 does not say 1/8 nor 1/1)');
-  eq(bitSummary({ name: 'x', type: 'vbit', unit: 'in', diameter: IN('1/4'), angle: 60 }), '1/4 in (6.35 mm) 60°', 'the listed size is unchanged');
+  eq(bitSummary({ name: 'x', type: 'vbit', unit: 'in', diameter: IN('1/4'), angle: 60 }), '1/4 in · 60°', 'the listed size is the one short line (TASK 1148: bit-label-1148-node.test.js)');
 }
 
 // ── 2-5: the page ──

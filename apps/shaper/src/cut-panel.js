@@ -17,7 +17,7 @@ import { attachStepper } from './number-stepper.js';
 import { parse as parseUnit, unitNumber } from '#core/units.js';
 import { bindHint, setOffReason } from './hint.js'; // TASK 805: a row's label and its tooltip (the cursor tooltip is installed once by main.js)
 import { hintLabel, hintText, choiceId } from './param-hints.js'; // TASK 770: THE table of every row's label and hint
-import { bitOfRecord, bitOfCopy, bitCopyState, bitSummary, recordFieldsOf, bitPickFields, missingBit, NO_TOOL_WORDS, vbitTipWidth, nameSaysType } from './tool-table.js'; // TASK 842: the Tool row picks from the user's tool table; TASK 1081: a row names the type its bit's name does not say; TASK 1085: the copy's state; TASK 1104: a pick (bitPickFields); TASK 1111: the line under it (bitSummary unsaid), an operation without a bit (missingBit)
+import { bitOfRecord, bitOfCopy, bitCopyState, bitSummary, recordFieldsOf, bitPickFields, missingBit, NO_TOOL_WORDS, vbitTipWidth } from './tool-table.js'; // TASK 842: the Tool row picks from the user's tool table; TASK 1085: the copy's state; TASK 1104: a pick (bitPickFields); TASK 1111: the line under it (bitSummary unsaid), an operation without a bit (missingBit)
 import { createTypeTabs, ownedTypes, tabToShow } from './bit-type-tabs.js'; // TASK 1148: the Tool dropdown's type tabs (the same bar as My bits)
 import { bitProfileSvg } from './bit-profile.js'; // TASK 1129: THE drawing of a bit's profile
 import { pocketScallop } from '#core/cutter-profile.js'; // TASK 852d: pocketScallop
@@ -664,7 +664,7 @@ export function createCutPanel(hostEl, opts = {}) {
       const opt = document.createElement('button');
       opt.type = 'button'; opt.className = 'cut-type-opt cut-bit-opt' + (rec.bitId === bit.id ? ' is-current' : ''); opt.setAttribute('role', 'option'); opt.dataset.bit = bit.id; opt.dataset.type = bit.type;
       opt.innerHTML = `${bitProfileSvg(bit)}<span class="cut-bit-text"><span class="cut-opt-name"></span><span class="cut-bit-size"></span></span>`; // TASK 1129: its profile in a column of its own
-      opt.querySelector('.cut-opt-name').textContent = bit.name; opt.querySelector('.cut-bit-size').textContent = `${nameSaysType(bit) ? '' : `${hintLabel(`cutterShape:${bit.type}`)} · `}${bitSummary(bit)}`;
+      opt.querySelector('.cut-opt-name').textContent = bit.name; opt.querySelector('.cut-bit-size').textContent = bitSummary(bit); // TASK 1148: one short line; the tab says the type
       opt.addEventListener('click', () => { closePops(null); onSetFields(bitPickFields(bit, current.cutType, { relief: Boolean(current.levels) })); }); // TASK 1124: on a relief no deeper than RELIEF_ROUGH; TASK 1104: a Roughing also takes the bit's step depth
       bitPop.appendChild(opt);
     }

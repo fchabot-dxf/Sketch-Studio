@@ -169,7 +169,7 @@ try {
   const before = exportOf();
   pressEl('.cut-bit-trigger');
   eq(menuRows({ qa, press: app.press }, (o) => o.querySelector('.cut-opt-name').textContent), [...DEFAULT_BITS.map((b) => b.name), '1/8 upcut', 'TBN 1mm'], 'the Bit menu: every bit of the table (TASK 1148: tab by tab: end mill, then tapered ball nose)');
-  eq(elOf({ q, qa, press: app.press }, '.cut-bit-opt[data-bit="bit-up"]').querySelector('.cut-bit-size').textContent, 'end mill · 1/8 in (3.175 mm)', 'each with its size in its own unit (TASK 1081: its type first, as "1/8 upcut" does not say it)');
+  eq(elOf({ q, qa, press: app.press }, '.cut-bit-opt[data-bit="bit-up"]').querySelector('.cut-bit-size').textContent, '1/8 in', 'each with its size in its own unit (TASK 1148: the one short line; the tab says the type, so no type word)');
   ok(!q('.cut-bit-custom') && q('.cut-bit-edit'), 'then Edit my bits... (TASK 1111: no Custom)');
   pressEl('.cut-bit-opt[data-bit="bit-up"]');
   const opRec = () => storeOps().find((o) => o.type === 'pocket').settings;

@@ -2,6 +2,7 @@
 // pocket planning with tipWidth, pocketScallop math, and cut-card notes under the Bit row.
 import assert from 'node:assert/strict';
 import { open } from './helpers/node-app.js';
+import { elOf } from './helpers/bit-menu.js'; // TASK 1148
 import { worldToScreen } from '#ui/coords.js';
 import SettingsManager, { createSettingsManager } from '#core/settings-manager.js';
 import { parse as parseUnit } from '#core/units.js';
@@ -132,7 +133,7 @@ try {
 
   app.modes.showMode('prepare');
   const pc = doc.getElementById('prepare-canvas');
-  const pressEl = (s) => { const e = q(s); assert.ok(e, s + ' not found'); app.press(e); };
+  const pressEl = (s) => { const e = elOf({ q, qa: (x) => [...doc.querySelectorAll(x)], press: app.press }, s); assert.ok(e, s + ' not found'); app.press(e); }; // TASK 1148: a bit's row: its type's tab first
   const typed = (cls, v) => { const i = q(cls); i.value = v; i.dispatchEvent(new app.window.Event('change')); };
 
   // Check isPocketType & pocketToolDia across all cut kinds

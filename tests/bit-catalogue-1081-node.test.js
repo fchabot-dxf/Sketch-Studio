@@ -190,9 +190,9 @@ try {
     eq(rows.map((r) => [r.id, r.type, r.icon]), table.map((b, i) => [i, b]).sort((a, b) => typeIx(a[1]) - typeIx(b[1]) || a[0] - b[0]).map(([, b]) => [b.id, b.type, iconOf(b)]), 'every row shows its bit drawn profile (TASK 1148: the menu lists its tabs in the CUTTER_SHAPES order)');
     ok(JSON.stringify(iconOf(byId('cat-em-1-8in'))) !== JSON.stringify(iconOf(byId('cat-bn-1-8in'))), 'an end mill\'s picture is not a ball nose\'s');
     const sizeOf = (id) => rows.find((r) => r.id === id).size;
-    eq([sizeOf('em-1-8in'), sizeOf(bn.id)], ['1/8 in (3.175 mm)', '1/8 in (3.175 mm)'], 'a name that says its type: the size only');
-    eq(sizeOf('bit-up'), 'end mill · 1/8 in (3.175 mm)', 'a name that does not say its type: the type first');
-    eq(sizeOf('bit-mislabel'), 'ball nose · 1 mm (0.039 in)', 'a name that says ANOTHER type ("tapered ball nose" on a ball nose): its own type said');
+    eq([sizeOf('em-1-8in'), sizeOf(bn.id)], ['1/8 in', '1/8 in'], 'a name that says its type: the size only (TASK 1148: the one short line)');
+    eq(sizeOf('bit-up'), '1/8 in', 'a name that does not say its type: the size only too (TASK 1148: the tab says the type)');
+    eq(sizeOf('bit-mislabel'), '1 mm', 'a name that says ANOTHER type ("tapered ball nose" on a ball nose): its size only (TASK 1148: it is listed under its own type tab)');
     pressEl(`.cut-bit-opt[data-bit="${bn.id}"]`);
     const rec = () => storeOps().find((o) => o.type === 'contour').settings;
     eq([rec().bitId, rec().bitName, rec().cutterShape, rec().toolDia], [bn.id, '1/8 in ball nose', 'ballnose', IN('1/8')], 'picked: the operation stores cutterShape ballnose (the catalogue copy\'s)');

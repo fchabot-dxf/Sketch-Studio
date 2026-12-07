@@ -10,6 +10,7 @@
 //   one column REMOVED (desktop: clicked, then the Delete key; a phone: a finger held on it, its menu's Remove); one set WITH THE SHAPER through its menu (desktop: a
 //   right click; a phone: held): its dashed look; OK (its paths made); the card's note counts them; the 3D Review shows them (built; screenshot).
 // No console error / page exception. Evidence: .evidence/1122/live-<device>-prepare-<step>.png, live-<device>-review.png.
+import { cardNoteLive, cardNoteWarnLive, rowWordsLive } from './op-row-1153-live.js'; // TASK 1153: the card's notes section is gone: its words are the note functions' (or the operation's row)
 import assert from 'node:assert';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -99,8 +100,7 @@ const supports = () => evalJs(`import('/apps/shaper/src/operations-store.js').th
     return { id: g.dataset.sup, by: g.dataset.supBy, cls: g.getAttribute('class'), r: Number(b.getAttribute('r')), cx: Number(b.getAttribute('cx')), cy: Number(b.getAttribute('cy')), sx: Math.round(r.left + r.width / 2), sy: Math.round(r.top + r.height / 2), hit: Math.round(Math.min(hr.width, hr.height)) }; });
   const gh = document.querySelector('#prepare-support-group .sk-support-grid .sk-lead-hit'), gr = gh ? gh.getBoundingClientRect() : null;
   return { els, grid: gr ? { x: Math.round(gr.left + gr.width / 2), y: Math.round(gr.top + gr.height / 2), hit: Math.round(Math.min(gr.width, gr.height)) } : null,
-    settings: Object.fromEntries(Object.entries(op.settings).filter(([k]) => /^support|^column/.test(k))), edits: op.geometry[0].supportEdits || null,
-    note: [...document.querySelectorAll('#prepare-panel .cut-note div')].map((d) => d.textContent) }; })`);
+    settings: Object.fromEntries(Object.entries(op.settings).filter(([k]) => /^support|^column/.test(k))), edits: op.geometry[0].supportEdits || null }; })`).then(async (c) => ({ ...c, note: await cardNoteLive({ evalJs }) })); // TASK 1153: the note's words are cut-plan.js's note functions' (the card's notes section is gone)
 const byId = (s, id) => s.els.find((e) => e.id === id);
 const drag = async (a, b) => {
   if (touch) { await touchGestures(send, { id: 0 }).drag(a, b, { steps: 10 }); await sleep(400); return; }

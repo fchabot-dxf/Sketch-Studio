@@ -2,8 +2,8 @@
 // Task 805's layout probe (tests/helpers/tooltip-live.js snap / movedBoxes): every card row, field, box, the note, the panel, the Operations rows keep their boxes (0 px) while:
 //   * Outside: Hold part Tabs -> Onion skin -> Off (its rows stay in place, greyed);
 //   * On line: Hold part Tabs -> Off (TASK 836: its Lead-in rows removed with the lead-in);
-//   * Pocket: Clearing Spiral (a note with the turns, the leftover ... appears) -> Loop on -> off -> Raster -> Freehand (its rows stay in place);
-//   * a long note (more lines than the area shows) and no note: the note area keeps its box; the Prepare notice (an overlay) and the Export status line (a slot of its own).
+//   * Pocket: Clearing Spiral -> Loop on -> off -> Raster -> Freehand (its rows stay in place; TASK 1153: the card has no notes area any more: its note cases retired);
+//   * the Prepare notice (an overlay) and the Export status line (a slot of its own). (TASK 1153: the long-note case retired with the notes area.)
 // A greyed row's label shows its reason in its tooltip (the probe's real hover / long press). No console error / page exception. Screenshots: .evidence/813/<device>-*.png.
 import assert from 'node:assert';
 import fs from 'node:fs';
@@ -136,37 +136,26 @@ async function phase() {
   // POCKET: Clearing, Loop, the note
   await pickType('pocket');
   await showRowLive({ evalJs, clickEl }, '.cut-row[data-row="clearing"]'); // TASK 1107: the card's Passes tab
-  assert.deepStrictEqual((await rowsOf()).filter((r) => /^(clearing|stepover|loop|finishAllowance|rasterAngle)/.test(r)), ['clearing', 'stepover:off', 'finishAllowance:off', 'loop:off', 'rasterAngle:off'], `${device}: Pocket, Freehand: the pattern rows stay, greyed`);
+  assert.deepStrictEqual((await rowsOf()).filter((r) => /^(clearing|stepover|loop|finishAllowance|rasterAngle)/.test(r)), ['clearing', 'stepover:off', 'loop:off'], `${device}: Pocket, Freehand: the pattern rows stay, greyed (TASK 1153 e: a Pocket has no Finish allowance or Raster angle row)`);
   const stepTip = await tooltipOf('.cut-row[data-row="stepover"] .cut-field-label');
   assert.ok(stepTip && stepTip.startsWith('Freehand has no passes'), `${device}: the greyed Stepover row says why: ${JSON.stringify(stepTip)}`);
   await shot('pocket-freehand.png', '#prepare-panel .cut-card');
   const pickClearing = async (id) => { await clickEl('.cut-clear-trigger'); await waitFor(`!document.querySelector('.cut-clear-pop').hidden`, 'the Clearing menu'); await clickEl(`.cut-clear-opt[data-clearing="${id}"]`); await waitFor(`document.querySelector('.cut-clear-pop').hidden`, 'the menu closes'); };
-  assert.strictEqual(await evalJs(`document.querySelectorAll('.cut-note div').length`), 0, `${device}: Freehand: no note`);
-  const noteBox0 = await evalJs(`(() => { const r = document.querySelector('.cut-note').getBoundingClientRect(); return [r.width, r.height]; })()`);
-  assert.ok(noteBox0[1] > 30, `${device}: the note area is there with no note: ${noteBox0}`);
+  // (TASK 1153: the card has no notes area any more: the note cases of this test retire with it: a note appearing / changing / going, the long note scrolling in its area)
   // TASK 817: the clearing note reads the open operation's generated paths: it appears with the Preview of the card's settings (made in the background)
   const preview = () => previewLive({ clickEl, waitFor }, `${device}: the Preview`);
-  await noShift('Pocket: Clearing Spiral (the note appears)', async () => { await pickClearing('linked'); await preview(); });
-  assert.ok(await evalJs(`document.querySelectorAll('.cut-note div').length`) >= 2, `${device}: Spiral: the note lines show`);
-  assert.deepStrictEqual((await rowsOf()).filter((r) => /^(stepover|loop|finishAllowance|rasterAngle)/.test(r)), ['stepover', 'finishAllowance', 'loop', 'rasterAngle:off'], `${device}: Spiral: the pattern rows are live, the Raster angle greyed`);
+  await noShift('Pocket: Clearing Spiral', async () => { await pickClearing('linked'); await preview(); });
+  assert.deepStrictEqual((await rowsOf()).filter((r) => /^(stepover|loop|finishAllowance|rasterAngle)/.test(r)), ['stepover', 'loop'], `${device}: Spiral: the pattern rows are live (TASK 1153 e: no Finish allowance or Raster angle row)`);
   await shot('pocket-spiral.png', '#prepare-panel .cut-card');
-  const loopNoteBefore = await evalJs(`document.querySelector('.cut-note').textContent`);
-  await noShift('Pocket: Loop on (the note changes)', async () => { await clickEl('.cut-loop'); await preview(); });
-  assert.notStrictEqual(await evalJs(`document.querySelector('.cut-note').textContent`), loopNoteBefore, `${device}: Loop changed the note`);
+  await noShift('Pocket: Loop on', async () => { await clickEl('.cut-loop'); await preview(); });
   await noShift('Pocket: Loop off', () => clickEl('.cut-loop'));
   await noShift('Pocket: Clearing Raster', () => pickClearing('raster'));
-  assert.ok((await rowsOf()).includes('rasterAngle'), `${device}: Raster: the angle row is live`);
+  assert.ok(!(await rowsOf()).includes('rasterAngle'), `${device}: Raster: no angle row (TASK 1153 e: Auto)`);
   await shot('pocket-raster.png', '#prepare-panel .cut-card');
-  await noShift('Pocket: Clearing Freehand (the note goes)', () => pickClearing('freehand'));
-  assert.strictEqual(await evalJs(`document.querySelectorAll('.cut-note div').length`), 0, `${device}: Freehand: the note is gone`);
+  await noShift('Pocket: Clearing Freehand', () => pickClearing('freehand'));
   // the Clearing menu: no line under a choice (its reason is its tooltip), and opening it moves no row
   assert.strictEqual(await evalJs(`document.querySelectorAll('.cut-clear-why').length`), 0, `${device}: no .cut-clear-why line`);
 
-  // A LONG NOTE and no note: the area keeps its box, scrolls inside
-  await noShift('a long note (10 lines)', () => evalJs(`(() => { const n = document.querySelector('.cut-note'); n.innerHTML = ''; for (let i = 1; i <= 10; i++) { const d = document.createElement('div'); d.textContent = 'note line ' + i; n.appendChild(d); } })()`));
-  const scrolls = await evalJs(`(() => { const n = document.querySelector('.cut-note'); return [n.scrollHeight > n.clientHeight, getComputedStyle(n).overflowY]; })()`);
-  assert.deepStrictEqual(scrolls, [true, 'auto'], `${device}: a long note scrolls inside its area`);
-  await shot('long-note.png', '#prepare-panel .cut-card');
 
   // the Prepare notice is an overlay (absolute): showing it moves nothing
   await noShift('the Prepare notice shows', () => evalJs(`(() => { const n = document.getElementById('prepare-notice'); n.textContent = 'A long notice that says something about the design and wraps over several lines on a narrow screen'; n.hidden = false; })()`));

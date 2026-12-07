@@ -37,7 +37,7 @@ import { resolveStock, stockSig } from './stock.js'; // TASK 459: the declared s
 import { createStockCard } from './stock-card.js'; // TASK 583: the Review card's stock thickness field, declared once (the node test kit calls it too)
 import { mountDisclosure, CARET_SVG } from './disclosure.js'; // TASK 880: the Export view's Cuts card folds as the Operations sheet does
 import { bindTemplateTokens } from '#ui/style-templates.js';
-import { followDesign, planEntries, planReliefItems, planNotes, isTicked } from './cut-plan.js'; // SP1j-4: the shared cut-plan store; TASK 839: planNotes = the Review's info lines (stepped, hold, clearing, levels)
+import { followDesign, planEntries, planReliefItems, isTicked } from './cut-plan.js'; // SP1j-4: the shared cut-plan store (TASK 1153: no planNotes: the Simulation shows no notes lines)
 import { exportFileName, exportTickLine, exportWhenGenerated, whenGenerated, tickedSetKey, namedFiles, zipFileName, chunkSetKey, splitPlan } from './export-payload.js';  // SP1j / TASK 718: the ONE exporter call (the download and the 2D preview copy); TASK 743: the preview copy + its operations; TASK 767: the file's name; TASK 817: made in the background
 import { camReport } from './cam-report.js'; // TASK 1135: the report's cam section
 import { setPathsPort, workerPort } from './op-paths.js'; // TASK 817: the operations' paths are generated in the background (paths-worker.js)
@@ -781,6 +781,7 @@ export function startShaperApp({
   // ── S6a: the app shell — a view router over Design / Prepare / Review. (modes.js: declared once, the node test kit calls it too) ──
   const VIEWS = findViews(document);
   let modes = null; // the mode router (created below, once the views it enters exist)
+  let reviewOps = null; // TASK 1153 (PART 8): the Simulation stage's Operations card (prepare.mountList, below)
 
   let reviewView = null;       // TASK 459: the 3D Review (mounted on first entry, three imported dynamically)
   let showStockThickness = () => {}; // TASK 460: re-syncs the Review card's thickness field after a document restore (assigned below)
@@ -799,7 +800,7 @@ export function startShaperApp({
     ensureSketch, onViewChange: (v) => { window.__prepareView = v; }, // the page's dev / test seam
     leadGroups: prepareLeadGroups(app), // TASK 841 / 885: the page's sections first (the website: INSERT, Insert STL); none: the toolbar starts with Operations
     openToolTable: () => toolTableWindow.open(), // TASK 842: the cut card's "Edit tool table..."
-    onPlanChange: () => { if (fusionToolpaths) fusionToolpaths.notify(); if (fusionUi) fusionUi.notifyProjectChanged(); if (fusionPart) fusionPart.changed(); }, // TASK 799 / 855: automatic Fusion toolpath & project sync; TASK 1092: the machined part
+    onPlanChange: () => { if (fusionToolpaths) fusionToolpaths.notify(); if (fusionUi) fusionUi.notifyProjectChanged(); if (fusionPart) fusionPart.changed(); if (modes && modes.current() === 'review' && designController) enterReview(designController.state); }, // TASK 799 / 855: automatic Fusion toolpath & project sync; TASK 1092: the machined part; TASK 1153: a tick in the Simulation stage's Operations card redraws its views
     ...(fusionMode ? {
       onSelectInFusion: (op) => fusionUi && fusionUi.selectForOperation(op),
       showSelectInFusion: (op) => Boolean(fusionUi && fusionUi.canSelectForOperation(op)),
@@ -925,7 +926,7 @@ export function startShaperApp({
   const reviewInputs = (st) => {
     // TASK 879: the design's bounds are THE DRAWING'S EXTENT (#core/geometry-bounds drawingExtent: each shape by what it draws, never an arc's centre joint or the
     // origin: a part far from its arcs' centres made a board from the origin to the part). TASK 757: an EMPTY design (nothing drawn) has none, so no board.
-    return { stock: resolveStock(st).stock, items: planReliefItems(st, TICKED), bounds: drawingExtent(st), notes: planNotes(st, TICKED) }; // TASK 798: the ticked operations // TASK 714: notes = the stepped cuts' steps / undercuts; TASK 742: the held cuts' passes / gaps; TASK 745: the programmed pockets' clearing; TASK 839: assembled in ONE place (cut-plan.js planNotes: a line the same for every operation once)
+    return { stock: resolveStock(st).stock, items: planReliefItems(st, TICKED), bounds: drawingExtent(st) }; // TASK 1153 (PART 8): no notes lines any more (the bottom card is the Operations list) // TASK 798: the ticked operations // TASK 714: notes = the stepped cuts' steps / undercuts; TASK 742: the held cuts' passes / gaps; TASK 745: the programmed pockets' clearing; TASK 839: assembled in ONE place (cut-plan.js planNotes: a line the same for every operation once)
   };
   const reviewSig = (st) => JSON.stringify([storeSignature(), stockSig(st), [...st.joints.values()].map((j) => [j.x, j.y]), docUnit(),
     SettingsManager.get('LENGTH_PRECISION'), SettingsManager.get('ANGLE_PRECISION'), SettingsManager.get('TRAILING_ZEROS'), SettingsManager.get('INCH_DISPLAY'), SettingsManager.get('LENGTH_FRACTION')]); // TASK 714 / 743 / 770: rebuilds on doc unit, precision or trailing-zeros change
@@ -1008,6 +1009,7 @@ export function startShaperApp({
     el.hidden = !el.textContent;
   }
   async function enterReview(st) {
+    if (reviewOps) reviewOps.refresh(); // TASK 1153 (PART 8): its card shows the plan of now
     showTickLine(st);
     const call = ++reviewCall; // TASK 817: the last call wins (the views wait for the paths being generated and for the file made in the background)
     exportSim.refresh(reviewSig(st)); // TASK 801: the simulation's timeline of this plan (the same preview copy; until it is there, or while an operation is out of date, no run)
@@ -1037,9 +1039,13 @@ export function startShaperApp({
   }
   {
     const stockHint = bindHint({ el: document.getElementById('review-stock-label') }); // TASK 880: what the board is (stock-card.js boardOf) is the label's tooltip, not a note under it
-    const stockCard = createStockCard({ input: document.getElementById('review-stock-thickness'), onBoard: (board) => stockHint.refresh({ board }), getController: () => designController,
+    const stockCard = createStockCard({ input: document.getElementById('review-stock-thickness'), fromModel: document.getElementById('review-stock-from-model') /* TASK 1153 */, onBoard: (board) => stockHint.refresh({ board }), getController: () => designController,
       onChange: () => { if (fusionUi) fusionUi.notifyProjectChanged(); if (fusionPart) fusionPart.changed(); if (reviewViewMode !== '3d') enterReview(designController.state); else if (reviewView) { exportSim.refresh(reviewSig(designController.state)); reviewView.refresh(reviewSig(designController.state)); } } }); // TASK 583 (stock-card.js): the thickness field of the Review card; TASK 817: the 2D file is made again (in the background); TASK 801: the simulation's board is the new one
     showStockThickness = stockCard.show;
+    // TASK 1153 (PART 8, owner: "Make this card the op card and also keep the tick check box on prepare and simulate" / "But dont keep the line about tool change"): the
+    // Simulation stage's bottom card IS the Operations list, the same list as Prepare's (prepare-stage.js mountList: its rows, ticks, menu with Suppress, selected row; no
+    // bit-change heading rows); a tick shows / hides that operation in the 3D / 2D / Paths views (onPlanChange above); Edit / Duplicate go to Prepare, where the card is
+    reviewOps = prepare.mountList(document.getElementById('review-ops'), { goTo: () => modes.showMode('prepare') });
     SettingsManager.subscribe((key) => { if (fusionUi) fusionUi.notifyProjectChanged(); if ((key === null || key === 'DOC_UNIT' || isPrecisionKey(key)) && modes.current() === 'review' && designController) enterReview(designController.state); });
     document.getElementById('review-reset').addEventListener('click', () => reviewView && reviewView.reset());
     document.getElementById('review-top').addEventListener('click', () => reviewView && reviewView.top());

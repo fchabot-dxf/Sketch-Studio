@@ -56,11 +56,11 @@ try {
   const typedRaw = (cls, v) => { const i = q(cls); i.value = v; i.dispatchEvent(new app.window.Event('change')); };
   const typed = (cls, v) => editStep(app, () => typedRaw(cls, v)); // TASK S2: a change of the open operation = its own step (tests/helpers/prepare-open.js)
   eq([...doc.querySelectorAll('.cut-card .cut-step')].map((b) => b.getAttribute('aria-label')),
-    ['Decrease depth', 'Increase depth', 'Decrease top', 'Increase top', 'Decrease floor allowance', 'Increase floor allowance', 'Decrease stepover', 'Increase stepover', 'Decrease finish allowance', 'Increase finish allowance', 'Decrease boundary offset', 'Increase boundary offset', 'Decrease min terrace width', 'Increase min terrace width', 'Decrease smoothing', 'Increase smoothing', 'Decrease raster angle', 'Increase raster angle', // TASK 745: the programmed pocket's rows (hidden for a stepped type)
-      'Decrease step depth', 'Increase step depth', 'Decrease leftover', 'Increase leftover' /* TASK 1124 */, 'Decrease resolution', 'Increase resolution',
+    ['Decrease depth', 'Increase depth', 'Decrease top', 'Increase top', 'Decrease floor allowance', 'Increase floor allowance', 'Decrease stepover', 'Increase stepover', 'Decrease finish allowance', 'Increase finish allowance', 'Decrease boundary offset', 'Increase boundary offset', // TASK 745: the programmed pocket's rows (hidden for a stepped type); TASK 1153: no Min terrace width, Smoothing or Raster angle rows
+      'Decrease resolution', 'Increase resolution',
       'Decrease tab count', 'Increase tab count', 'Decrease tab width', 'Increase tab width', 'Decrease thickness', 'Increase thickness', // TASK 742: the Hold part rows (hidden for a stepped type)
       'Decrease column diameter', 'Increase column diameter', 'Decrease rib width', 'Increase rib width', 'Decrease spacing x', 'Increase spacing x', 'Decrease spacing y', 'Increase spacing y', 'Decrease grid x', 'Increase grid x', 'Decrease grid y', 'Increase grid y', // TASK 1122: a Roughing's Supports rows (hidden for any other type)
-      'Decrease offset', 'Increase offset'], // TASK 1111: no bit diameter row (the bit is picked from My bits)
+      'Decrease offset', 'Increase offset', 'Decrease step depth', 'Increase step depth', 'Decrease leftover', 'Increase leftover' /* TASK 1124 */], // TASK 1111: no bit diameter row (the bit is picked from My bits); TASK 1153: the Step depth and the Leftover under the Tool row
     'a − / + pair on depth, step depth, resolution, the Hold part rows and offset');
 
   // depth: unset -> 0.5; ONE undo step per press; - at 0 clamps. TASK S2: on a flat type (a Roughing's Depth emptied is From model, not unset): the operation made a

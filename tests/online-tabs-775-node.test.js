@@ -13,6 +13,7 @@
 //     fusion/real-solid-plate-711.json; every drawing without an arc unchanged (WORK-LOG TURN 847).
 //  6. The app (node kit): the cut card rows (On line's Hold part with no Tab thickness, no Lead-in row), ONE undo step each, the notes, the operations row,
 //     an open line, a programmed pocket's start mark, save + reload.
+import { openRowWords } from './op-row-1153.js'; // TASK 1153
 import assert from 'node:assert';
 import { hintFor } from '../apps/shaper/src/hint.js'; // TASK 805: the tooltip's text (hints are no longer laid out in the card)
 import fs from 'node:fs';
@@ -181,17 +182,22 @@ const XY = (a) => a.map(([x, y]) => ({ x, y }));
   // ('plan': the selection as imported) lists it first; its download, preview copy and 3D footprints are the same
   const stockRow898 = (name, set) => name.startsWith('fusion/') && set === 'plan';
   let stockRows = 0;
+  const rows1153 = []; // TASK 1153
   for (const [name, sets] of Object.entries(base)) for (const [set, facets] of Object.entries(sets)) {
     if (changed804.has(set) || changed804b.has(set)) continue;
     if (changed822(name, set)) { ok(now[name][set].download !== facets.download, `${name} ${set}: its refused tabs are placed now (TASK 822)`); n++; continue; }
     // TASK 1086 (owner ruling 2026-12-01): no automatic Stock OPERATION any more (the selection's board is no row): the Operations list is identical again too
     if (stockRow898(name, set)) { eq(now[name][set], facets, `${name} ${set}: download, preview copy, operations (TASK 1086: no Stock row) and 3D footprints identical to origin/main 5e79336`); stockRows++; n += 4; continue; }
     if (GUIDE_DEPTH_WORDS_825.has(name)) { const { ops: o1, ...r1 } = now[name][set], { ops: o2, ...r2 } = facets; eq(r1, r2, `${name} ${set}: download, preview copy and 3D footprints identical to origin/main 5e79336`); guideWordsDiffer ||= o1 !== o2; n += 4; continue; }
+    // TASK 1153 (the card's notes section is gone: a refusal is said on the operation's ROW): a row whose tabs / clearing are refused, or with fewer tabs than asked, now says
+    // why ("tabs refused: <why>; cut without them", "refused on 7: <why>; cut as Freehand", "only 1 of 3 tabs fit"): its Operations words changed on purpose; the download,
+    // preview copy and 3D footprints stay identical (checked here); the words are tests/cards-notes-1153-node's
+    if (now[name][set].ops !== facets.ops && (set === 'tabs' || set === 'spiral' || set === 'rasterLoop')) { const { ops: o1, ...r1 } = now[name][set], { ops: o2, ...r2 } = facets; eq(r1, r2, `${name} ${set}: download, preview copy and 3D footprints identical to origin/main 5e79336 (TASK 1153: its row now says why a part is refused)`); rows1153.push(`${name} ${set}`); n += 3; continue; }
     eq(now[name][set], facets, `${name} ${set}: download, preview copy, operations and 3D footprints identical to origin/main 5e79336 (TASK 786: the downloads to the 786 exporter)`); n += Object.keys(facets).length;
   }
   assert.ok(guideWordsDiffer, "TASK 825 V4: the document with a Guide that has a depth lists it in its row");
   assert.ok(stockRows > 0, 'TASK 898: the imported Fusion plans were compared');
-  console.log(`byte-identical: ${Object.keys(base).length} drawings, ${n} facets`);
+  console.log(`byte-identical: ${Object.keys(base).length} drawings, ${n} facets; TASK 1153: the row words of ${rows1153.length} sets now say a refusal: ${rows1153.join(', ')}`);
 }
 
 // ── 6. the app ──
@@ -213,7 +219,7 @@ const harness = (app) => {
   const clickAt = (x, y, o) => clickOpen(app, () => clickRaw(x, y, o)); // TASK S2: OK the open operation, click, open the clicked shape's operation (tests/helpers/prepare-open.js)
   const pick = (id) => editStep(app, () => remakeAs(app, id)); // TASK 1105: the operations toolbar's button (a NEW operation, open); an operation open: Cancel / its list row's X, its shapes selected again, then the button (no type menu in the card: tests/helpers/prepare-open.js remakeAs)
   const clearing = (id) => { pressEl('.cut-clear-trigger'); pressEl(`.cut-clear-opt[data-clearing="${id}"]`); };
-  const note = () => [...doc.querySelectorAll('.cut-note div')].map((d) => d.textContent);
+  const note = () => openRowWords(app); // TASK 1153: the card's notes section is gone: a refusal / the loop's words are on the operation's row
   const typedRaw = (cls, v) => { const i = q(cls); i.value = v; i.dispatchEvent(new app.window.Event('change')); };
   const typed = (cls, v) => editStep(app, () => typedRaw(cls, v)); // TASK S2: a change of the open operation = its own step (tests/helpers/prepare-open.js)
   const shown = (row) => { const r = q(`.cut-row[data-row="${row}"]`); return r.style.display !== 'none' && !('off' in r.dataset); }; // TASK 813: a row that does not apply stays in place, greyed (data-off): not shown as an applicable row
@@ -253,7 +259,7 @@ let saved = null;
     ok(h.shown('tabCount') && h.shown('tabWidth') && !h.shown('holdThickness'), 'On line Tabs: count and width, NO thickness (the gaps are not cut at all)');
     eq(hintFor(h.q('.cut-row[data-row="tabWidth"] [data-hint]')), 'How long each gap left uncut in the line is; the wood it keeps is this minus the bit diameter.', 'Tab width on On line: the gap\'s hint (the table\'s)');
     h.typed('.cut-tab-count', '3'); h.typed('.cut-tab-width', '10');
-    eq(h.note(), ['Tabs: 3 gaps of 10 mm left uncut; cut them by hand afterwards', 'Each gap keeps 6.825 mm of wood with a 3.175 mm bit (the gap minus the bit)'], 'the tabs note');
+    // (TASK 1153: the card's note of the gaps left uncut is gone with its notes section: a description; the row's 3 tabs are checked below)
     els = elementsOf(shaperSvgOf(st, planEntries()));
     eq(els.map((e) => [e.cutType, e.depth, pathPoints(e.d).closed]), Array(3).fill(['online', '3.000 mm', false]), 'the download: 3 open strokes at the full depth');
     eq([h.count('.sk-stroke'), h.count('.sk-tab-mark')], [3, 3], 'Prepare: the 3 strokes and the 3 tab marks');
@@ -272,7 +278,7 @@ let saved = null;
     ok(h.shown('holdPart'), 'an open line: the Hold part row');
     h.typed('.cut-depth', '3');
     h.preset('holdPart', 'tabs');
-    eq(h.note(), ['On line: tabs refused: tabs need a closed outline: this is an open line; cut without them'], 'tabs on an open line: refused, the reason');
+    ok(h.note().endsWith('tabs refused: tabs need a closed outline: this is an open line; cut without them'), 'tabs on an open line: refused, the reason (TASK 1153: on the operation’s row): ' + h.note());
     h.preset('holdPart', 'off');
     // a programmed pocket with Loop on: a start mark target (TASK 778)
     h.clickAt(10, 90); h.pick('pocket'); h.typed('.cut-depth', '6'); editStep(app, () => pickBit(app, 'em-6mm')); // TASK 1111: the 6 mm end mill of My bits
@@ -281,7 +287,7 @@ let saved = null;
     h.toggleLoop();
     eq(h.count('circle'), 0, 'Loop on, closed: no dot on the loop');
     eq(h.count('.sk-pocket-start'), 1, 'Prepare: 1 pocket start mark target');
-    ok(/\+ wall: one closed loop, stepover/.test(h.note().filter((l) => !/^Leftover: |^Sharp inside corners|of it missed between passes/.test(l))[0]), 'the note (TASK 825: the warnings come first): one closed loop (nothing about where it starts): ' + h.note().filter((l) => !/^Leftover: |^Sharp inside corners|of it missed between passes/.test(l))[0]);
+    ok(/\+ wall: one closed loop$/.test(h.note()), 'one closed loop (nothing about where it starts) (TASK 1153: the row, was the card note): ' + h.note());
     const pocketEls = elementsOf(shaperSvgOf(st, [{ target: { kind: 'loop', id: kP.slice(5) }, rec: V2_PLAN.get(kP) }]));
     eq(pocketEls.map((e) => [e.cutType, /Z$/.test(e.d)]), [['online', true], ['inside', true], ['guide', false]], 'the pocket download: ONE closed on-line path + native inside wall cut + 1 guide start mark (TASK 850)');
     saved = { plan: JSON.stringify([...V2_PLAN.entries()]), svg: shaperSvgOf(st, planEntries()) };

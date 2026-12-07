@@ -140,6 +140,10 @@ async function phase(dev) {
   assert.ok(Math.abs(n2.part.w - n1.preview.w) < 0.11, dev + ': the part on the canvas: as the preview said');
   assert.deepStrictEqual(n2.ops, n0.ops, dev + ': the operations kept');
   await shot(`live-${dev}-after.png`);
+  // TASK 1153 PART 6 (owner: "Ok should close the card"): the Mesh card's OK folds it; its title unfolds it again, as the user does for the next change
+  await waitFor(`document.querySelector('#prepare-panel .stl-card').dataset.open === 'false'`, 'the OK folded the Mesh card');
+  await clickEl('#prepare-panel .stl-head');
+  await waitFor(`document.querySelector('#prepare-panel .stl-card').dataset.open !== 'false'`, 'the Mesh card unfolded');
 
   // + 3 times, Cancel: nothing sliced
   for (let i = 0; i < 3; i++) await press(plus.x, plus.y);

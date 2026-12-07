@@ -18,7 +18,7 @@
 // TASK 1126 (owner 2026-12-06: "the stepper changes a preview of the stl not the actual thing and an OK button confirms?"): every change of the card (Up, Orient's
 // Done, Units, a size or its stepper, the Z position) is PENDING (stl-import.js edit): the card shows it at once (read(): the part with the change, `pending: true`),
 // with a line saying it is not applied yet (param-hints.js stlPending) and the operation card's action buttons (cut-panel.js .cut-actions: Cancel, OK lit: a change
-// OK would save, TASK 1119; the same rules, index.html, under their own names .stl-actions / .stl-cancel / .stl-ok: this card is first in #prepare-panel), 44 px on a phone; OK = onOk (ONE slice, one undo step), Cancel or closing the card = onCancel (nothing sliced).
+// OK would save, TASK 1119; the same rules, index.html, under their own names .stl-actions / .stl-cancel / .stl-ok: this card is first in #prepare-panel), 44 px on a phone; OK = onOk (ONE slice, one undo step; TASK 1153: then the card folds, a refused OK keeps it open), Cancel or closing the card = onCancel (nothing sliced).
 // A stepper steps the pending value (each step, a hold's too: no slice, so no wait for the release).
 import { STL_UP_SIDES, STL_UNITS } from '#core/stl-slice.js';
 import SettingsManager, { lengthText, isPrecisionKey, docUnit } from '#core/settings-manager.js';
@@ -64,7 +64,7 @@ export function mountStlCard(hostEl, { read = getStlSource, onChange = () => {},
   const head = card.querySelector('.stl-head'), body = card.querySelector('.stl-body');
   card.querySelector('.stl-title').textContent = hintLabel('stlCard');
   bindHint({ el: head, id: 'stlCard', iconOnly: true }); // TASK 805: its hint is a tooltip at the cursor (hint.js)
-  mountDisclosure({ host: card, head, body, onToggle: (open) => { if (!open) onCancel(); } }); // TASK 1126: closing the card = Cancel
+  const fold = mountDisclosure({ host: card, head, body, onToggle: (open) => { if (!open) onCancel(); } }); // TASK 1126: closing the card = Cancel
   const orientBtn = card.querySelector('.stl-orient');
   orientBtn.addEventListener('click', () => onOrient());
   const ups = card.querySelector('.stl-ups'), units = card.querySelector('.stl-units'), linkBtn = card.querySelector('.stl-link');
@@ -72,7 +72,9 @@ export function mountStlCard(hostEl, { read = getStlSource, onChange = () => {},
   const applyEl = card.querySelector('.stl-apply'), pendingEl = card.querySelector('.stl-pending'), actions = card.querySelector('.stl-actions');
   pendingEl.textContent = PARAM_HINTS[pendingEl.dataset.hint].hint; // the line IS the entry's hint (laid out: it says what OK / Cancel will do), no tooltip of its own
   for (const b of actions.querySelectorAll('button')) b.textContent = hintLabel(b.dataset.hint);
-  actions.querySelector('.stl-ok').addEventListener('click', () => onOk());
+  // TASK 1153 (owner: "Ok should close the card"): an OK that sliced the part FOLDS the card (nothing is pending any more: no Cancel); a refused OK (an error, said in the
+  // notice) keeps it open with its change
+  actions.querySelector('.stl-ok').addEventListener('click', () => { const res = onOk(); if (res && res.ok) fold.setOpen(false); });
   actions.querySelector('.stl-cancel').addEventListener('click', () => onCancel());
   for (const t of card.querySelectorAll('.stl-body [data-hint]')) {
     const row = t.closest('.stl-row');

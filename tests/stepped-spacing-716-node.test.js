@@ -1,9 +1,10 @@
 // tests/stepped-spacing-716-node.test.js — TASK 716: a stepped cut has ONE control, the Step depth; the card note SHOWS the resulting outline spacing.
 //  1. #core/stepped-cut.js: stepGaps (the closest approach of each kept step's outline to the next); no spacing setting: every distinct step is kept.
 //  2. the app (the real cut card): no Min spacing row, the note "... · outlines 0.18 mm apart" (a range "min–max" when uneven), the part under 1/16 in is
-//     flagged (warning colour + title), the same text in the Review info, a 715-era record (stepSpacing 1.5875) is cut as before 715 (8 steps),
+//     flagged (warning colour + title) (TASK 1153: the card's notes section is gone: these are read off steppedNoteItems, the words the card showed), the same text in the Review info, a 715-era record (stepSpacing 1.5875) is cut as before 715 (8 steps),
 //     export == Review, in a metric and in an inch document.
 //  3. save + reload keep the record and the export byte-identical.
+import { openRecord } from './op-row-1153.js'; // TASK 1153
 import assert from 'node:assert';
 import fs from 'node:fs';
 import { open, createProfile, createNamedDesign } from './helpers/node-app.js';
@@ -56,8 +57,9 @@ const harness = (app) => {
   const clickRaw = (x, y) => { const p = worldToScreen(pc, { x, y }); app.click(Math.round(p.x), Math.round(p.y), { target: pc }); };
   const clickAt = (x, y) => clickOpen(app, () => clickRaw(x, y)); // TASK S2: OK the open operation, click, open the clicked shape's operation (tests/helpers/prepare-open.js)
   const pick = (id) => { remakeAs(app, id); pickOpen(app, { reopen: true }); }; // TASK 1111: its bit picked (remakeAs), the card shown again with what it makes; // TASK 1105: the operations toolbar's button (a NEW operation, open); an operation open: Cancel / its list row's X, its shapes selected again, then the button (no type menu in the card: tests/helpers/prepare-open.js remakeAs)
-  const note = () => [...doc.querySelectorAll('.cut-note div')].map((d) => d.textContent);
-  const warn = () => [...doc.querySelectorAll('.cut-note-warn')].map((d) => [d.textContent, d.title]);
+  // TASK 1153: the card's notes section is gone; the spacing words are still cut-plan.js steppedNoteItems' (read here off the open operation's record)
+  const note = () => steppedNoteItems(openRecord(app)).map((i) => i.text);
+  const warn = () => steppedNoteItems(openRecord(app)).filter((i) => i.warn).map((i) => [i.warn, i.title]);
   const set = (cls, text) => { const inp = q(cls); inp.value = text; inp.dispatchEvent(new app.window.Event('change')); };
   const rows = () => [...doc.querySelectorAll('.cut-row')].filter((r) => r.style.display !== 'none' && !('off' in r.dataset)).map((r) => r.dataset.row || r.dataset.param);
   return { q, clickAt, pick, note, warn, set, rows };

@@ -106,7 +106,7 @@ const typeSize = (app, axis, text) => {
   app.press(input); input.select(); app.type(text); app.enter(); input.blur(); // a change: the typed size
 };
 // TASK 1126: a change of the card is pending until its OK (one slice, one undo step)
-const okCard = (app) => app.press(app.document.querySelector('#prepare-panel .stl-card .stl-ok'));
+const okCard = (app) => { app.press(app.document.querySelector('#prepare-panel .stl-card .stl-ok')); const c = app.document.querySelector('#prepare-panel .stl-card'); if (c.dataset.open === 'false') app.press(c.querySelector('.stl-head')); }; // TASK 1153: OK folds the card: unfolded again for the next change, as the user does
 // the relief part's levels (operations-store.js region: [{ z: depth from its top, loops: [[x, y, ...]] }]): the deepest, and the box round every level's loops
 const levels = () => regionOf(reliefParts().at(-1)).levels;
 const deepest = () => Math.max(...levels().map((l) => l.z));

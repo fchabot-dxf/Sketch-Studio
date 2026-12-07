@@ -3,13 +3,14 @@
 // FIRST (warning colour), then the facts; when lines are hidden below, a fade + a chevron button say so (a phone's overlay scrollbar shows only while scrolling) and the
 // button scrolls the area. Measured in the real page, desktop 1280 x 800 and phone 390 x 844 (touch): a 40 mm square Outside with 8 tabs of 10 mm (only 5 fit) and an
 // L-shaped Spiral pocket (sharp inside corners: a leftover); every warning line is fully visible WITHOUT scrolling, the area's height is the same for both.
-// Screenshots to .evidence/825/.
+// TASK 1153: the notes area is gone: this test now checks it is absent and that the tabs shortfall is on the Outside's row. Screenshots to .evidence/825/.
 import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
 import { launchBrowser, sleep } from './helpers/cdp-browser.js';
 import { touchGestures } from './helpers/touch-gestures.js';
 import { openOpLive } from './helpers/prepare-open-live.js';
+import { rowWordsLive } from './op-row-1153-live.js'; // TASK 1153
 const EVIDENCE_DIR = path.resolve('.evidence/825');
 fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
 
@@ -79,36 +80,20 @@ async function phase(label, width, height, touch) {
     })`);
     await stage('prepare');
     await waitFor(`document.querySelectorAll('#prepare-ops .ops-row').length >= 2`, 'the two operations');
-    const noteState = () => evalJs(`(() => { const n = document.querySelector('.cut-note'), nr = n.getBoundingClientRect(), more = document.querySelector('.cut-note-more'), fade = document.querySelector('.cut-note-fade');
-      return { clientH: n.clientHeight, scrollH: n.scrollHeight, scrollTop: n.scrollTop, moreShown: !more.hidden && more.getBoundingClientRect().height > 0, fadeShown: !fade.hidden && fade.getBoundingClientRect().height > 0,
-        lines: [...n.children].map((d) => { const r = d.getBoundingClientRect(), w = d.querySelector('.cut-note-warn'); return { text: d.textContent, warn: !!w, top: Math.round(r.top - nr.top), bottom: Math.round(r.bottom - nr.top) }; }) }; })()`);
-    for (const [name, type, warnWord] of [['tabs', 'exterior', /^Only 5 of 8 tabs fit$/], ['pocket', 'pocket', /^Leftover: /]]) {
+    // TASK 1153 (owner: "these notes section is useless remove it"): the card has no notes area any more: what V1 kept visible (the warning lines first, the fade and the
+    // chevron) retires with it. The shortfall it was about ("Only 5 of 8 tabs fit": not what was asked) is said on the Outside's Operations list ROW; the pocket's leftover (a
+    // description: drawn orange on the canvas) is said nowhere now. Checked here: no notes area on either card; the Outside's row says the shortfall.
+    for (const [name, type] of [['tabs', 'exterior'], ['pocket', 'pocket']]) {
       if (await evalJs(`!!(window.__prepareView && window.__prepareView.activeOp())`)) await clickEl('#prepare-panel .cut-ok');
       const id = await evalJs(`import('/apps/shaper/src/operations-store.js').then((m) => m.storeOps().find((o) => o.type === ${JSON.stringify(type)}).id)`);
       await openOpLive(t, id);
-      await waitFor(`!document.querySelector('.cut-card').hidden && document.querySelectorAll('.cut-note div').length > 0`, `${label} ${name}: the card and its note`);
-      await sleep(400);
-      const s = await noteState();
-      console.log(`${label} ${name}: ` + JSON.stringify(s));
-      const warns = s.lines.filter((l) => l.warn);
-      assert.ok(warns.some((l) => warnWord.test(l.text)), `${label} ${name}: the warning line is there: ${JSON.stringify(warns)}`);
-      for (const l of warns.filter((w) => warnWord.test(w.text))) assert.ok(l.top >= 0 && l.bottom <= s.clientH + 1, `${label} ${name}: the warning "${l.text}" is fully visible without scrolling (${l.top}..${l.bottom} of ${s.clientH})`);
-      const firstFacts = s.lines.findIndex((l) => !l.warn);
-      assert.ok(firstFacts === -1 || s.lines.slice(firstFacts).every((l) => !l.warn), `${label} ${name}: every warning line comes before every fact line`);
-      out[name] = s;
-      if (s.scrollH > s.clientH + 1) {
-        assert.ok(s.moreShown && s.fadeShown, `${label} ${name}: lines lie below the area: the fade and the chevron say so`);
-        await shot(`v1-${label}-${name}-more.png`, '.cut-note-wrap');
-        await clickEl('.cut-note-more');
-        await sleep(700);
-        const s2 = await noteState();
-        assert.ok(s2.scrollTop > 0, `${label} ${name}: the chevron scrolls the area (scrollTop ${s2.scrollTop})`);
-      } else assert.ok(!s.moreShown && !s.fadeShown, `${label} ${name}: nothing below: no cue`);
-      await evalJs(`document.querySelector('.cut-note').scrollTop = 0`);
-      await shot(`v1-${label}-${name}.png`, '.cut-note-wrap');
+      await waitFor(`!document.querySelector('.cut-card').hidden`, `${label} ${name}: the card`);
+      assert.strictEqual(await evalJs(`!!document.querySelector('#prepare-panel .cut-note, #prepare-panel .cut-note-wrap')`), false, `${label} ${name}: the card has no notes area`);
+      out[name] = await rowWordsLive(t, id);
+      console.log(`${label} ${name}: the row ${JSON.stringify(out[name])}`);
+      await shot(`v1-${label}-${name}.png`, '#prepare-panel .cut-card');
     }
-    assert.strictEqual(out.tabs.clientH, out.pocket.clientH, `${label}: the note area is the same height for every note (no layout shift)`);
-    assert.ok(out.pocket.scrollH > out.pocket.clientH + 1 || out.tabs.scrollH > out.tabs.clientH + 1, `${label}: (at least one note is longer than the area)`);
+    assert.ok(/only 5 of 8 tabs fit/.test(out.tabs), `${label}: the Outside's row says only 5 of the 8 tabs fit: ${out.tabs}`);
   }
 }
 try {

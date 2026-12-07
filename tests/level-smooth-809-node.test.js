@@ -14,7 +14,7 @@
 //  4. ROUGHING: each pocket element smoothed: its rings within the tolerance of the traced element, never touching each other or themselves.
 //  5. OFF: smoothing 0 = the paths of before (the same derivation, straight segments only).
 //  6. THE APP (tests/helpers/node-app.js): Open STL (a dome) -> a Roughing record without `smoothing` cuts with its default 0.1 mm (the export has cubics,
-//     the card's Smoothing row shows 0.1); typing 0 = one undo step, the export of polylines (no cubic), the levels untouched (the same height map);
+//     TASK 1153 (c): the card has no Smoothing row (fixed at its default); a saved 0 = the export of polylines (no cubic), the levels untouched (the same height map);
 //     undo puts the default back; a Contour of the part (its card shows 0.05, TASK 810); a Smoothing other than the default = another operation; the record's
 //     `smoothing` is saved with the design.
 import assert from 'node:assert';
@@ -206,8 +206,7 @@ for (const [name, tris, tol] of [['the dome', M.dome(30), 0.02], ['the dome', M.
     const levelsJson = JSON.stringify(rec.levels), mapBefore = levelsHeightMap(rec.levels).href;
     clickAt(30, -30);
     eq(cardTypeOf(doc), 'Roughing', 'its card');
-    ok(rowShown('smoothing'), 'the Smoothing row (a part with levels)');
-    eq([q('.cut-row[data-row="smoothing"] .cut-field-label').textContent, q('.cut-smoothing').value], ['Smoothing', '0.1'], 'Smoothing: 0.1 (the default)');
+    eq(rowShown('smoothing'), false, 'TASK 1153 (c): no Smoothing row: fixed at the default 0.1 mm (a saved value is kept, below)');
     const svgOf = () => shaperSvgOf(st, planEntries());
     const cubicsIn = (svg) => (svg.match(/ C /g) || []).length;
     const on = svgOf();
@@ -218,31 +217,27 @@ for (const [name, tris, tol] of [['the dome', M.dome(30), 0.02], ['the dome', M.
     // (On line passes along thin terraces) are written as their reduced lines
     const pk = d0.cuts.filter((c) => c.cutType === 'pocket');
     ok(pk.length > 0 && pk.every((c) => /C /.test(c.geom.a)) && d0.cuts.every((c) => c.cutType === 'pocket' || c.cutType === 'online'), `Prepare / the 3D Review / the Paths view derive the same smoothed cuts (each pocket written with cubics; ${d0.cuts.length - pk.length} loops)`);
-    const hist = st.history.length;
-    setField('.cut-smoothing', '0');
-    eq(V2_PLAN.get(key).smoothing, 0, 'typed 0: the record keeps 0 (off)');
-    eq(st.history.length, hist + 1, 'one undo step');
+    V2_PLAN.get(key).smoothing = 0; // TASK 1153 (c): a design SAVED with Smoothing 0 (the row is gone): kept and honoured
+    eq(V2_PLAN.get(key).smoothing, 0, 'a saved 0: the record keeps 0 (off)');
     const offSvg = svgOf();
     eq(cubicsIn(offSvg), 0, 'off: the export has no cubic (the straight segments of the levels)');
     const d1 = deriveKeyFootprints(key, V2_PLAN.get(key), st, loops, loopPolys, owned);
     ok(d1.cuts.every((c) => (c.cutType === 'online' ? !/C /.test(c.geom.a) : c.geom.a === `d="${[c.outerPoly, ...c.holePolys].map(polyToPathD).join(' ')}"`)), 'off: every pocket is its polygon as before (polyToPathD); a loop its line (TASK 1143)');
     eq([JSON.stringify(V2_PLAN.get(key).levels), levelsHeightMap(V2_PLAN.get(key).levels).href], [levelsJson, mapBefore], 'the levels are never changed: the same levels, the same height map');
-    eq(q('.cut-smoothing').value, '0', 'the row shows 0');
-    doc.getElementById('btn-undo').click();
-    eq(V2_PLAN.get(key).smoothing, undefined, 'undo: the default again');
-    ok(cubicsIn(svgOf()) > 0, 'undo: cubics again');
+    delete V2_PLAN.get(key).smoothing;
+    ok(cubicsIn(svgOf()) > 0, 'no stored value: the default, cubics again');
     // the part's Contour: its own Smoothing (0.05 by default: TASK 810, owner turn 2688). TASK S2: a Contour operation of its own: the shape picked, Contour in the type menu
     app.prepare.ok(); clickRaw(30, -30);
     pressEl('#op-type-contour'); pickOpen(app); // TASK S3: the operations toolbar's button (the quick flow: a NEW operation, open); TASK 1111: its bit
     eq(cardTypeOf(doc), 'Contour', 'the Contour card (a new Contour operation, open)');
-    ok(rowShown('smoothing'), 'the Contour card: its Smoothing row (its part has levels)');
-    eq(q('.cut-smoothing').value, '0.05', 'the Contour: 0.05 (its default)');
+    eq(rowShown('smoothing'), false, 'TASK 1153 (c): the Contour card: no Smoothing row (fixed at its default 0.05)');
     const crec = V2_PLAN.get(contourKeyOf(key));
     eq('smoothing' in crec, false, 'the Contour record: the default, not stored');
     const ops = () => describeOperations(st, planEntries()).map((o) => o.cutType);
     eq(ops(), ['roughing', 'contour'], 'two operations');
-    setField('.cut-smoothing', '0.03');
-    eq(V2_PLAN.get(contourKeyOf(key)).smoothing, 0.03, 'the Contour at 0.03');
+    app.prepare.ok();
+    V2_PLAN.get(contourKeyOf(key)).smoothing = 0.03; // TASK 1153 (c): a design saved with 0.03: kept
+    eq(V2_PLAN.get(contourKeyOf(key)).smoothing, 0.03, 'the Contour at 0.03 (saved)');
     ok(describeOperations(st, planEntries()).some((o) => o.settings && o.settings.smoothing === 0.03), 'a Smoothing other than the default is in the operation\'s settings (its own operation)');
     const saved = await app.storedDoc();
     const plan = new Map(storedRecords(saved.hosts.shaper));

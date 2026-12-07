@@ -232,12 +232,17 @@ export async function runCorpus(part, parts) {
       if (k === 'eNoId' && GUIDE_ROWS.has(c.name)) { ok(now[k] !== base[k], `${c.name}: Guides with different values list one operation each (advisor ruling 1)`); continue; }
       if (k === 'eNoId' && GUIDE_DEPTH_WORDS.has(c.name)) { ok(now[k] !== base[k] && describeOperations(state, planEntries()).some((o) => /^Guide · /.test(o.rowText)), `${c.name}: its Guide's row shows its depth (TASK 825 V4)`); continue; }
       if (TABS_PLACED_822.has(c.name) && k !== 'f') { ok(now[k] !== base[k] && planReliefItems(state).some((i) => i.footprints.some((fp) => fp.hold && fp.hold.role === 'pass' && fp.hold.narrow === true && fp.hold.count === 21)), `${c.name}.${k}: its refused tabs are placed now: 21 tabs kept off the stretches too narrow for a gap strip (TASK 822)`); continue; }
-      if (k === 'eNoId' && CUT_NOTHING_ROWS.has(c.name)) { ok(now[k] !== base[k] && describeOperations(state, planEntries()).some((o) => /: nothing to cut$/.test(o.regions)), `${c.name}: its Roughing that cuts nothing is listed (TASK S2)`); continue; }
+      if (k === 'eNoId' && CUT_NOTHING_ROWS.has(c.name)) { ok(now[k] !== base[k] && describeOperations(state, planEntries()).some((o) => /: nothing to cut(: .+)?$/.test(o.regions) /* TASK 1153: + why */), `${c.name}: its Roughing that cuts nothing is listed (TASK S2)`); continue; }
       if (RELIEF_CONTOUR_1138.has(c.name) && k !== 'f') continue; // TASK 1138: checked below
       if (RELIEF_ROUGH_1143.has(c.name) && k !== 'f') continue; // TASK 1143: checked below
       if (ROUGHING_FIXES_1083.has(c.name) && k !== 'f') continue; // TASK 1083: checked below
       if (DRAWN_CENTRES_1124.has(c.name) && (k === 'c' || k === 'dContent')) { ok(now[k] !== base[k], `${c.name}.${k}: its relief Contour's drawn centre path changed on purpose (TASK 1124)`); continue; }
       if (k === 'dContent' && now[k] !== base[k] && vbitShapesBefore1084(state) === base[k]) { report.vbitShape1084 = (report.vbitShape1084 || 0) + 1; checks++; continue; } // task 1084 (header)
+      // TASK 1153 (the card's notes section is gone: a refusal is said on its Operations row; a saved Contour on a drawn shape opens as its plain cut): the Operations list's words
+      // may change, and only them: the file, its preview, the paths and the 3D input stay the baseline's, and the rows now say why (a refusal, fewer tabs, the cutting length) or
+      // a drawn Contour became its Inside / On line / Outside
+      if (k === 'eNoId' && now[k] !== base[k] && ['a', 'b', 'c', 'dContent'].every((q) => now[q] === base[q])
+        && (describeOperations(state, planEntries()).some((o) => / refused|only \d+ of \d+ tabs fit|nothing to cut: |deeper than the /.test(`${o.regions} ${o.detail || ''}`)) || /contour/.test(JSON.stringify(x.sidecar)))) { report.rows1153 = (report.rows1153 || 0) + 1; checks++; continue; }
       if (now[k] !== base[k]) differ.push(`${c.name}.${k}`);
       checks++;
     }

@@ -118,6 +118,11 @@
     #review-toolbar button:hover { border-color: var(--sk-selection, #4c9aff); color: #fff; }
     #review-info { position: absolute; left: 10px; bottom: calc(10px + var(--sk-footer-clear, 0px)); z-index: 2; font: 12px system-ui, sans-serif; max-width: 70%; line-height: 1.5; max-height: calc(100% - 80px); overflow-y: auto; } /* TASK 750: many notes (a phone) scroll inside it, never over the view toggle at the top */
     #review-info:empty { display: none; }
+    /* TASK 1153 (PART 8): the bottom-left column: the info line (its own look, above) then the Operations card (#prepare-ops's look, below: its position overridden) */
+    #review-bottom { position: absolute; left: 10px; bottom: calc(10px + var(--sk-footer-clear, 0px)); width: 300px; max-height: calc(100% - 120px - var(--sk-footer-clear, 0px)); z-index: 2; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; pointer-events: none; }
+    #review-bottom > * { pointer-events: auto; }
+    #review-bottom #review-info { position: static; max-width: 100%; max-height: 40%; }
+    #review-bottom #review-ops { position: static; width: 100%; max-height: none; min-height: 0; flex: 0 1 auto; }
     /* TASK 754: the 3D view's info line reads on the light paper: it takes the 2D view's info card (one rule for both) */
     #review-info, #review-2d-info { color: #e6e6e6; background: rgba(15,19,32,0.85); border-radius: 6px; padding: 5px 9px; }
     /* TASK 757: on a phone the info's lines fold (review-view.js showInfo, the Operations sheet's fold): the first line is a 44 px header button (one line, the caret) */
@@ -183,7 +188,6 @@
     .review-cuts-list { display: flex; flex-direction: column; gap: 2px; }
     .rv2d-type { display: flex; justify-content: space-between; margin-top: 6px; color: #e6e6e6; font-weight: 600; text-transform: capitalize; }
     /* TASK 743: the 2D list is the operations list: a tool heading per run of one bit, an operation header (a tap picks all its elements), then its rows */
-    .rv2d-tool { margin-top: 10px; color: #9aa0a6; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
     .rv2d-op { display: flex; justify-content: space-between; gap: 8px; width: 100%; margin-top: 4px; background: transparent; color: #e6e6e6; border: 1px solid transparent; border-radius: 4px; padding: 4px 8px 2px 2px; font: 600 13px system-ui, sans-serif; text-align: left; cursor: pointer; }
     .rv2d-op[aria-pressed="true"] { border-color: #ff2d95; }
     .rv2d-op > span:first-child { flex: 1; }
@@ -254,6 +258,7 @@
       .sim-panel .sim-transport { gap: 4px; }
       .sim-toggle-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } /* the icon only; the name stays for a screen reader */
       #review-cards { top: 58px; left: 6px; right: 6px; width: auto; max-height: calc(100% - 58px - 56px); } /* TASK 880: under the toolbar's 44 px row, the width of the view */
+      #review-bottom { left: 6px; right: 6px; width: auto; bottom: calc(6px + var(--sk-footer-clear, 0px)); max-height: 55%; } /* TASK 1153: the Operations card, the width of the view (its 44 px rows / ticks: the .ops-* rules below) */
       .rv2d-row, .rv2d-op { min-height: 40px; align-items: center; } /* TASK 718: a list row is a touch target (TASK 743: an operation header too) */
     }
     .simexport-title { color: #e6e6e6; font-size: 20px; margin: 0; font-weight: 600; }
@@ -330,7 +335,8 @@
     /* SP1a: Prepare renders the shared sketch geometry (edges only, joints hidden) into its own canvas. */
     /* TASK 455: the Prepare look (Shaper Studio): ONE token block for the Prepare canvas AND the cut card (the card sits inside
        #view-prepare, so it inherits them). Colours are advisor-SAMPLED from the owner's Studio screenshots unless marked (~). */
-    #view-prepare { flex-direction: column;
+    #view-prepare { flex-direction: column; }
+    #view-prepare, #review-ops { /* TASK 1153: the same tokens for the Simulation stage's Operations card (the same list as Prepare's) */
       /* --sk-prep-bg (the canvas background) is declared on :root (TASK 737: the document tab strip's active tab takes it in Prepare) */
       --sk-prep-geo: #DFE1E7;             /* idle geometry: thin white (1px) */
       --sk-prep-geo-selected: #1BE09E;    /* selected geometry: bold mint (2px) */
@@ -688,6 +694,9 @@
     .cut-step:disabled { opacity: 0.4; cursor: default; }
     /* TASK 730: the Review card's steppers: the same .cut-step buttons around the field, on the card's own dark field style */
     .review-stepbox { display: inline-flex; align-items: stretch; }
+    /* TASK 1153 (PART 7): the Stock card's From model button, beside the thickness (the stepper's look) */
+    .review-from-model { font: inherit; font-size: 13px; padding: 0 10px; min-height: 30px; border-radius: 6px; background: #1b2030; color: #cbd5e1; border: 1px solid #2a2d31; cursor: pointer; }
+    .review-from-model:disabled { opacity: 0.45; cursor: default; }
     .review-stepbox .cut-step { width: 28px; background: #1b2030; color: #cbd5e1; border: 1px solid #2a2d31; font-size: 16px; }
     .review-stepbox .cut-step[data-d="-1"] { border-radius: 6px 0 0 6px; border-right: 0; }
     .review-stepbox .cut-step[data-d="1"] { border-radius: 0 6px 6px 0; border-left: 0; }
@@ -722,6 +731,7 @@
       #prepare-panel .cut-card { width: 236px; }
       .review-stepbox .cut-step { width: 44px; height: 44px; font-size: 22px; }
       .review-stepbox input { height: 44px; box-sizing: border-box; }
+      .review-from-model { min-height: 44px; } /* TASK 1153: a 44 px target */
       .sim-btn { min-height: 44px; } .sim-transport .sim-icon { width: 44px; height: 44px; } .sim-check input { width: 22px; height: 22px; } /* TASK 801 */
       .sim-toggle { width: 44px; height: 44px; padding: 0; justify-content: center; }
     }
@@ -730,7 +740,7 @@
        Rows: a drag grip, the number, the operation (type · depths, regions · steps / tabs); TASK 1106: no inline Edit / Duplicate / X, they are the row's menu
        (a right click, a finger held still); no arrow buttons: a mouse drags the grip, a finger holds then drags the row (the list keeps native scrolling: no
        touch-action none), the keyboard moves a focused grip. */
-    #prepare-ops { position: absolute; top: calc(12px + var(--sk-prep-ribbon-h, 0px)); left: calc(12px + var(--sk-prep-ribbon-w, 0px)); width: 288px; max-height: calc(100% - 52px - var(--sk-prep-ribbon-h, 0px)); z-index: 7; box-sizing: border-box; display: flex; flex-direction: column;
+    #prepare-ops, #review-ops { position: absolute; top: calc(12px + var(--sk-prep-ribbon-h, 0px)); left: calc(12px + var(--sk-prep-ribbon-w, 0px)); width: 288px; max-height: calc(100% - 52px - var(--sk-prep-ribbon-h, 0px)); z-index: 7; box-sizing: border-box; display: flex; flex-direction: column;
       background: var(--sk-prep-card-bg); border-radius: 14px; box-shadow: 0 8px 28px rgba(0,0,0,0.5); color: var(--sk-prep-chip-text); font: 13px 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', sans-serif; overflow: hidden; }
     #prepare-ops[hidden] { display: none; } /* TASK 1106: hidden while an operation is open (prepare-stage.js setSession; the display: flex above would beat [hidden]) */
     #view-prepare.is-fusion #prepare-ops { top: calc(var(--sk-fusion-bar-h, 44px) + 12px + var(--sk-prep-ribbon-h, 0px)); max-height: calc(100% - var(--sk-fusion-bar-h, 44px) - 52px - var(--sk-prep-ribbon-h, 0px)); }
@@ -834,28 +844,15 @@
       .cut-clear-pop { width: min(176px, calc(100vw - 262px)); min-width: 0; padding: 8px; gap: 4px; } /* TASK 770: the phone card is 236 px: 128 px are left of it at 390 */
     }
     .cut-clear-pop { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; } /* TASK 770: a menu taller than the panel scrolls (cut-panel.js keepOnScreen) */
-    /* TASK 813: the card's notes (turns, leftover, warnings) are an AREA OF THEIR OWN at the foot of the card, three lines high always, scrolling inside when longer: a note
-       appearing or going never moves a row. A row that does not apply to the settings stays in its place, greyed and inert (cut-panel.js place); its label's tooltip says why. */
-    .cut-note { box-sizing: content-box; flex: 0 0 auto; height: 4.2em; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scrollbar-width: thin; font-size: 11px; line-height: 1.4; color: var(--sk-prep-unit); padding: 0 12px; }
-    /* TASK 825 (V1): the warnings are the note's first lines; when more lines lie below the three, a fade and a small chevron (a button: real phones hide scrollbars) say so */
-    .cut-note-wrap { position: relative; flex: 0 0 auto; }
-    /* TASK 1130 (BUG-911: the owner's phone: "the menu still hides part of the form"): the area stays three lines high ALWAYS (TASK 813: a note appearing moves nothing), but
-       while it is EMPTY it is the first thing to give way when the card is as tall as its column: it was an empty band of 46 px + a gap above the action bar, taken from the rows'
-       box. Its wrap (font-size 11px = the note's, so 4.2em is the note's three lines) shrinks first (flex-shrink 1000 against the rows' 1) from its three lines + 12 px down to nothing; the
-       12 px (its margin) gives back the second flex gap, so a squeezed card has ONE gap between the rows and the bar. A card with room, or a note shown: laid out as before */
-    .cut-note-wrap { font-size: 11px; }
-    .cut-note-wrap:has(> .cut-note:empty) { flex: 0 1000 calc(4.2em + 12px); min-height: 0; margin-bottom: -12px; overflow: hidden; }
-    /* TASK 1130: rows continue below the rows' foot: the note area's fade + a chevron sign, no button (a row's stepper under it stays pressable) (cut-panel.js moreBelow), sticky at the foot of the rows' scroll box, over its last 22 px (the
+    /* TASK 813: a row that does not apply to the settings stays in its place, greyed and inert (cut-panel.js place); its label's tooltip says why. TASK 1153 (owner: "these
+       notes section is useless remove it"): the card has no notes area any more (a refusal is said on the operation's Operations list row). */
+    /* TASK 1130: rows continue below the rows' foot: a fade + a chevron sign, no button (a row's stepper under it stays pressable) (cut-panel.js moreBelow), sticky at the foot of the rows' scroll box, over its last 22 px (the
        negative margin takes the 22 px and the flex gap back: it adds no height) */
     .cut-rows-more { position: sticky; bottom: 0; flex: 0 0 auto; height: 22px; margin-top: -34px; display: flex; justify-content: flex-end; pointer-events: none; background: linear-gradient(to bottom, transparent, var(--sk-prep-card-bg)); }
     .cut-rows-more[hidden] { display: none; }
     .cut-more-btn { box-sizing: border-box; width: 28px; height: 22px; display: flex; align-items: center; justify-content: center; color: var(--sk-prep-chip-text); }
-    .cut-note-fade { position: absolute; left: 0; right: 0; bottom: 0; height: 22px; pointer-events: none; background: linear-gradient(to bottom, transparent, var(--sk-prep-card-bg)); }
-    .cut-note-more { all: unset; box-sizing: border-box; position: absolute; right: 12px; bottom: 0; width: 28px; height: 22px; display: flex; align-items: center; justify-content: center; color: var(--sk-prep-chip-text); cursor: pointer; }
-    .cut-note-fade[hidden], .cut-note-more[hidden] { display: none; }
     .cut-row.is-off > :not(.cut-field-label), .cut-row.is-off .cut-check { opacity: 0.4; }
     .cut-row.is-off .cut-field-label { opacity: 0.7; cursor: not-allowed; }
-    .cut-note-warn { color: var(--sk-warning, #f59e0b); }
     .cut-type-opt { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 10px; height: 30px; padding: 0 10px; border-radius: 6px; background: var(--sk-prep-field-bg); color: var(--sk-prep-chip-text); font-size: 14px; cursor: pointer; }
     .cut-type-opt .cut-ic { width: 16px; height: 16px; }
     .cut-type-opt span { text-transform: lowercase; }
@@ -973,7 +970,7 @@
       <div id="review-canvas-host"></div>
       <div id="review-2d" hidden><svg id="review-2d-canvas" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet" aria-label="The exported Shaper SVG"></svg><div id="review-2d-info"></div></div>
       <div id="review-toolbar"><div id="review-view-switch" role="group" aria-label="View"><button id="review-view-3d" type="button" data-view="3d" data-hint="reviewThreeD" aria-pressed="true">3D</button><button id="review-view-2d" type="button" data-view="2d" data-hint="reviewTwoD" aria-pressed="false">2D</button><button id="review-view-paths" type="button" data-view="paths" data-hint="reviewPaths" aria-pressed="false">Paths</button></div><button id="review-reset" type="button" data-hint="reviewReset">Reset</button><button id="review-top" type="button" data-hint="reviewTop">Top</button><button id="review-fit" type="button" data-hint="reviewFit">Fit</button></div>
-      <div id="review-info"></div>
+      <div id="review-bottom"><div id="review-info"></div><div id="review-ops"></div></div><!-- TASK 1153 (PART 8): the bottom card is the Operations list (shaper-app.js), the 3D view's info line above it -->
       <!-- TASK 880: over the view, under its toolbar: the 2D / Paths view's Cuts list (a fold, main.js), then the export's lines -->
       <div id="review-cards">
         <div id="review-cuts" hidden><button type="button" class="review-card-head" id="review-cuts-head"><span data-hint="reviewCuts"></span></button>
@@ -997,6 +994,7 @@
     <!-- TASK 880: the Export stage's settings: shown in the shared footer while Export shows (main.js mountAppFooter controls; the footer moves this element in) -->
     <div id="review-settings" class="review-settings">
       <label class="review-setting" id="review-stock"><span data-hint="stockThickness" id="review-stock-label"></span> <span class="review-stepbox"><input id="review-stock-thickness" type="text" inputmode="decimal" aria-labelledby="review-stock-label"></span></label>
+      <button id="review-stock-from-model" type="button" class="review-from-model" data-hint="stockFromModel"></button><!-- TASK 1153 (PART 7): the board's thickness set once to what the relief needs (stock-card.js) -->
       <span class="review-setting" id="review-look"><label class="review-setting"><span data-hint="material" id="review-look-label"></span> <select id="review-look-select" aria-labelledby="review-look-label"></select></label>
         <span id="review-look-colors" class="review-look-colors" role="group" aria-label="Colour" hidden></span></span>
     </div>

@@ -115,20 +115,15 @@ try {
     return { head: head ? head.textContent : null, expanded: head && head.getAttribute('aria-expanded'), bodyHidden: !!body && body.hidden, bodyLines: body ? body.children.length : 0, infoHeight: Math.round(r.height),
       headLines: head ? Math.round(head.querySelector('span').getBoundingClientRect().height / parseFloat(getComputedStyle(info).lineHeight)) : null,
       coversPart: Math.round(ov / Math.max(1, (Math.min(part.right, host.right) - Math.max(part.left, host.left)) * (Math.min(part.bottom, host.bottom) - Math.max(part.top, host.top))) * 1000) / 1000,
-      side: document.documentElement.scrollWidth - innerWidth }; })`);
+      side: document.documentElement.scrollWidth - innerWidth, text: info.textContent }; })`);
   console.log('5 phone 3D info folded: ' + JSON.stringify(folded));
-  // TASK 880: the build's numbers are not a line any more: the first line is the first note (the Stock loop board)
-  assert.ok(folded.head && /^Board: your Stock loop/.test(folded.head) && folded.expanded === 'false' && folded.bodyHidden && folded.bodyLines >= 1, '5: phone: the info is folded to its first line by default');
-  assert.ok(folded.headLines === 1 && folded.infoHeight <= 60, `5: phone: ONE summary line (${folded.infoHeight} px)`);
+  // TASK 880: the build's numbers are not a line any more; TASK 1153 (PART 8): nor are the operations' notes: here the info is ONE line (the Stock loop board),
+  // nothing to fold (the fold is for several lines: review-view.js); the unfold step of before retires with the second line
+  assert.ok(!folded.head && /^Board: your Stock loop/.test(folded.text), '5: phone: the info is the board\'s one line, no fold');
+  assert.ok(folded.infoHeight <= 60, `5: phone: ONE summary line (${folded.infoHeight} px)`);
   assert.ok(folded.coversPart <= 0.05, '5: phone: the folded info hides at most 5 % of the part on screen: ' + folded.coversPart);
   assert.ok(folded.side <= 0, '5: phone: no sideways scroll');
   await shot('phone-5-export-3d-folded.png');
-  await clickEl('#review-info .review-info-head');
-  const open = await evalJs(`(() => { const info = document.getElementById('review-info'), head = info.querySelector('.review-info-head'), body = info.querySelector('.review-info-body');
-    return { expanded: head.getAttribute('aria-expanded'), bodyHidden: body.hidden, lines: [head.textContent, ...[...body.children].map((d) => d.textContent)] }; })()`);
-  console.log('5 phone 3D info unfolded: ' + JSON.stringify(open));
-  assert.ok(open.expanded === 'true' && !open.bodyHidden && open.lines.length === folded.bodyLines + 1 && open.lines.some((l) => /^Board: your Stock loop/.test(l)), '5: phone: a tap unfolds every line');
-  await shot('phone-5-export-3d-unfolded.png');
   await send('Emulation.setTouchEmulationEnabled', { enabled: false });
   console.log('polish-757-phone-live: ok');
 } finally { await close(); }

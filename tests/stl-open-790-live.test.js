@@ -159,6 +159,10 @@ try {
   await clickEl('.stl-ups .cut-preset[data-value="-Z"]');
   await clickEl('#prepare-panel .stl-card .stl-ok'); // TASK 1126: a change of the Mesh card is applied by its OK
   await waitFor(`/^Replaced with block\\.stl: a relief/.test(document.getElementById('prepare-notice').textContent)`, '1: -Z re-sliced');
+  // TASK 1153 PART 6 (owner: "Ok should close the card"): the Mesh card's OK folds it; its title unfolds it again, as the user does for the next change
+  await waitFor(`document.querySelector('#prepare-panel .stl-card').dataset.open === 'false'`, 'the OK folded the Mesh card');
+  await clickEl('#prepare-panel .stl-head');
+  await waitFor(`document.querySelector('#prepare-panel .stl-card').dataset.open !== 'false'`, 'the Mesh card unfolded');
   assert.deepStrictEqual([await plan(), (await card()).up], [['roughing@19'], '−Z'], '1: upside down: the relief, -Z (BUG-720: its Roughing kept)');
   await clickEl('#btn-undo');
   await waitFor(`document.querySelector('.stl-ups .is-active').textContent === '+Z'`, '1: undo');
@@ -234,6 +238,10 @@ try {
   await clickEl('.stl-ups .cut-preset[data-value="+Y"]');
   await clickEl('#prepare-panel .stl-card .stl-ok'); // TASK 1126: a change of the Mesh card is applied by its OK
   await waitFor(`/^Replaced with block\\.stl/.test(document.getElementById('prepare-notice').textContent)`, 'phone: +Y re-sliced');
+  // TASK 1153 PART 6 (owner: "Ok should close the card"): the Mesh card's OK folds it; its title unfolds it again, as the user does for the next change
+  await waitFor(`document.querySelector('#prepare-panel .stl-card').dataset.open === 'false'`, 'the OK folded the Mesh card');
+  await clickEl('#prepare-panel .stl-head');
+  await waitFor(`document.querySelector('#prepare-panel .stl-card').dataset.open !== 'false'`, 'the Mesh card unfolded');
   assert.strictEqual((await card()).size, '120 × 19 × 80 mm', 'phone: +Y up: the part stands on its side');
 
   // THE OTHER APPS offer no STL

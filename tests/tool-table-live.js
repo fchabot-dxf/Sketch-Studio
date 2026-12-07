@@ -97,17 +97,18 @@ export async function toolTablePhase({ phone }) {
     await waitFor(`!document.querySelector('.cut-bit-pop').hidden`, 'the Bit menu');
     await clickEl(`.cut-bit-opt[data-bit="${added.id}"]`);
     await sleep(400);
-    const cardNow = await evalJs(`({ bit: document.querySelector('.cut-bit-cur').textContent, line: document.querySelector('.cut-bit-line').textContent, custom: !!document.querySelector('.cut-row[data-param="toolDia"], .cut-row[data-row="cutterShape"]'), note: [...document.querySelectorAll('.cut-note div')].map((d) => d.textContent) })`);
+    const cardNow = await evalJs(`({ bit: document.querySelector('.cut-bit-cur').textContent, line: document.querySelector('.cut-bit-line').textContent, custom: !!document.querySelector('.cut-row[data-param="toolDia"], .cut-row[data-row="cutterShape"]') })`);
     assert.strictEqual(cardNow.bit, '1/8 upcut', 'the card names the picked bit');
     assert.ok(cardNow.line === 'End mill · cuts 1/2 in deep' && !cardNow.custom, 'TASK 1111: the line under the Tool menu says what its name does not (no Bit diameter / Cutter shape rows): ' + cardNow.line);
     const want = phone ? 'This cut goes 1 in deep, deeper than the 0.5 in cutting length of 1/8 upcut.' : 'This cut goes 20 mm deep, deeper than the 12.7 mm cutting length of 1/8 upcut.';
-    assert.ok(cardNow.note.includes(want), 'the cutting-length note: ' + JSON.stringify(cardNow.note));
     await evalJs(`document.querySelector('#prepare-panel .cut-rows').scrollTop = 1e6`); await sleep(200); // the Bit, Bit diameter and Cutter shape rows are the card's last rows
-    await shot(`842-card-picked${sfx}.png`, phone ? '#prepare-panel' : ['#prepare-panel .cut-row[data-row="bit"]', '#prepare-panel .cut-note'], 2);
+    await shot(`842-card-picked${sfx}.png`, phone ? '#prepare-panel' : ['#prepare-panel .cut-row[data-row="bit"]'], 2);
     await clickElRaw('#prepare-panel .cut-ok');
     await sleep(600);
     if (phone && await evalJs(`document.querySelector('#prepare-ops .ops-body').hidden`)) await clickElRaw('#prepare-ops .ops-head');
     await waitFor(`[...document.querySelectorAll('#prepare-ops .ops-sub')].some((e) => e.textContent.startsWith('1/8 upcut'))`, 'the Operations list row names the bit (TASK 1132: no tool-change heading rows)');
+    // TASK 1153: the cutting-length line was the card's note; it is the operation's row now
+    assert.ok(await evalJs(`[...document.querySelectorAll('#prepare-ops .ops-sub')].some((e) => e.textContent.includes(${JSON.stringify(want)}))`), 'the cutting-length line on the operation\u2019s row: ' + JSON.stringify(await evalJs(`[...document.querySelectorAll('#prepare-ops .ops-sub')].map((e) => e.textContent)`)));
     await shot(`842-ops-list${sfx}.png`, '#prepare-ops', 2);
     // TASK 852: the BOWL bit, from its template; picked in the Pocket; the 3D preview shows the rounded floor edge
     if (phone && !await evalJs(`document.querySelector('#prepare-ops .ops-body').hidden`)) await clickElRaw('#prepare-ops .ops-head'); // the phone's list closes (it covers the card)

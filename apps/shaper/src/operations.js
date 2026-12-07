@@ -20,7 +20,7 @@
 //  operation that comes before it in the default order (at the top when none does). The v2 migration orders an old document's operations by its stored order.
 // An operation's regions are listed in the plan's order.
 import { cutTypeById, cutTypeHasParam, effectiveCutRecord, defaultCutRecord, CUTTER_SHAPES, BIT_PRESETS, CUT_TYPES, STOCK_TYPE_ID } from './shaper.js';
-import { parseKey, loopsWithPolygons, clearingWords, planEntries, frameEntries, frameEntry, recordOf, resolveEntry, pathsCtx, entryPathsOf, entryOutOfDate } from './cut-plan.js'; // TASK 745: clearingWords; TASK S1: the store's entries; TASK 817: the generated paths
+import { parseKey, loopsWithPolygons, clearingWords, planEntries, frameEntries, frameEntry, recordOf, resolveEntry, pathsCtx, entryItemOf, entryOutOfDate, nothingToCutWords, holdRefusalWords, holdShortfallWords, CLEARING_REFUSED } from './cut-plan.js'; // TASK 745: clearingWords; TASK S1: the store's entries; TASK 817: the generated paths
 import { storeOps, planKeyOf } from './operations-store.js'; // TASK S1: the stored operations
 import { ownedLoopIds } from '#core/profile-model.js';
 import { deriveCuts, terraceOptions, resolutionLevel, STEP_DEPTH, LEVELS, roughingAllowance, hasLevels, roughLayout, roughOrder, ROUGH_ORDER, boundaryOf, ROUGH_BOUNDARY, wallsDefault, adaptiveHeights, contourLeftover, CONTOUR_LEFTOVER } from '#core/stepped-cut.js'; // TASK 810: a Roughing's boundary; a Contour's walls; TASK 1077: its Order
@@ -32,7 +32,7 @@ import { POCKET_CLEARING, clearingPattern, clearingSettings } from '#core/pocket
 import { docUnit, lengthText, angleText } from '#core/settings-manager.js';
 import { isTaperedCutter } from '#core/cutter-profile.js'; // TASK 842: a tapered bit (its tool key carries its cone)
 import { hintLabel } from './param-hints.js'; // TASK 1111: an operation without a bit asks with its card's words (bitMissing)
-import { vbitTipWidth, missingBit, NO_TOOL_WORDS } from './tool-table.js'; // TASK 1082 (BUG-732): a V-bit's flat tip, for its profile (not its key); TASK 1111: an operation without a bit
+import { vbitTipWidth, missingBit, NO_TOOL_WORDS, cutLengthNote } from './tool-table.js'; // TASK 1082 (BUG-732): a V-bit's flat tip, for its profile (not its key); TASK 1111: an operation without a bit
 
 const round6 = (n) => Math.round(Number(n) * 1e6) / 1e6;
 const isSet = (d) => d != null && d !== 'unset' && Number.isFinite(Number(d));
@@ -199,7 +199,9 @@ function describe(op) {
   const s = op.cutType === 'stock' ? {} : op.settings || {}; // the Stock: its plain row. TASK 825 (V4): a Guide's words show the values that make it its own operation (S1: depth / offset / bit are written per element), as the cut types show theirs
   const n = op.records.length, chains = op.records.every((r) => r.target.kind === 'chain');
   const regions = `${n} ${chains ? (n === 1 ? 'path' : 'paths') : (n === 1 ? 'region' : 'regions')}`;
-  let depthText = s.depth === undefined ? null : s.depth === 'unset' ? 'depth unset' : len(s.depth);
+  // TASK 1153 (PART 5): a Roughing's / Contour's Depth with no value IS From model (each shape to its own model depth): the row says so in the card's and the canvas chip's words
+  // (param-hints.js depthFromModel, ONE label), not "depth unset"
+  let depthText = s.depth === undefined ? null : s.depth === 'unset' ? (type && type.levelsOp ? hintLabel('depthFromModel') : 'depth unset') : len(s.depth);
   if (op.cutType === 'guide' && s.depth === 'unset') depthText = null; // TASK 825 (V4): a Guide drawn without a depth keeps its plain row (every Guide starts so: nothing to tell apart)
   let detail = null;
   if (type && type.levelsOp) { // TASK 792: a Roughing / Contour operation: its levels (the depths its cuts are made at, from the derivation) and the step / resolution
@@ -221,18 +223,29 @@ function describe(op) {
       depthText = pass.mode === 'skin' ? `pass ${len(pass.depth)}` : `pass ${len(pass.depth)} + gaps ${len(Number(pass.fullDepth))}`;
       detail = pass.mode === 'skin' ? `onion skin ${len(pass.thickness)}` : `${gaps} gap${gaps === 1 ? '' : 's'} (tabs ${len(pass.width)} wide, ${len(pass.thickness)} thick)`;
     }
-    if (holds.some((h) => h.role === 'refused')) detail = (detail ? detail + ', ' : '') + `${s.hold.mode === 'skin' ? 'onion skin' : 'tabs'} refused on ${holds.filter((h) => h.role === 'refused').length}`;
+    // TASK 1153: what the card's note said of a refused or short Hold part, on the row (THE words: cut-plan.js holdRefusalWords / holdShortfallWords)
+    const refused = holds.filter((h) => h.role === 'refused');
+    if (refused.length) detail = (detail ? detail + ', ' : '') + holdRefusalWords(refused[0]) + (holds.length > 1 ? ` (on ${refused.length} of ${holds.length})` : '');
+    const short = holds.map(holdShortfallWords).find(Boolean);
+    if (short) detail = (detail ? detail + ', ' : '') + short;
   }
   let typeWords = typeLabel;
   if (s.clearing) { // TASK 745: a programmed pocket: "Pocket (spiral)" and its clearing from the derivation ("spiral, 12 turns in 1 line + wall"), summed words per region
     const sums = op.records.map((r) => (r.cuts.find((c) => c.clearing && c.clearing.summary) || {}).clearing).filter(Boolean); // the cut that carries the plan (TASK 749: a Spiral's last line)
     typeWords = `${typeLabel} (${POCKET_CLEARING.patterns.find((p) => p.id === s.clearing.pattern).label.toLowerCase()})`; // TASK 749: the pattern's own label
     const words = [...new Set(sums.filter((c) => c.role !== 'refused').map((c) => clearingWords(c.summary)))];
-    const refused = sums.filter((c) => c.role === 'refused').length;
-    detail = [words.join('; '), refused ? `refused on ${refused}: cut as Freehand` : null].filter(Boolean).join(', ') || null;
+    const refused = sums.filter((c) => c.role === 'refused');
+    // TASK 1153: why a clearing (or its Loop) was refused, on the row (the card's note said it; THE words: cut-plan.js CLEARING_REFUSED)
+    const why = (k) => CLEARING_REFUSED[k] || k;
+    const loopRefused = sums.map((c) => c.role !== 'refused' && c.summary && c.summary.loopRefused).find(Boolean);
+    detail = [words.join('; '), refused.length ? `refused${sums.length > 1 ? ` on ${refused.length}` : ''}: ${why(refused[0].refused)}; cut as Freehand` : null, loopRefused ? `loop refused: ${why(loopRefused)}` : null].filter(Boolean).join(', ') || null;
   }
   if (s.offset) detail = (detail ? detail + ', ' : '') + `offset ${len(s.offset)}`;
   if (op.cutType !== 'stock' && !op.tool && !op.missingBit && s.bit > 0 && Math.abs(s.bit - defaultCutRecord().toolDia) > 1e-6) detail = (detail ? detail + ', ' : '') + `bit ${len(s.bit)}`; // TASK 825 (V4): a Guide's own bit (it is no tool heading: a Guide is not cut) when it is not the default one
+  // TASK 1153: deeper than its bit's cutting length (tool-table.js cutLengthNote, the card's note line: never a refusal, but the cut is not what the bit can do), on the row
+  const deepest = Math.max(0, ...op.records.flatMap((r) => r.cuts.map((c) => Number(c.terrace ? c.terrace.depth : c.hold && c.hold.fullDepth != null ? c.hold.fullDepth : c.rec && c.rec.cutDepth)).filter(Number.isFinite)));
+  const deep = op.records.length && deepest > 0 ? cutLengthNote(op.records[0].rec, deepest, docUnit()) : null;
+  if (deep) detail = (detail ? detail + ', ' : '') + deep;
   const what = [typeWords, depthText].filter(Boolean).join(' · ');
   const tail = detail ? ` · ${detail}` : '';
   return { typeLabel, depthText, detail, regions,
@@ -253,7 +266,7 @@ function levelsRank(op) {
 // each entry's cuts (#core/stepped-cut deriveCuts, as the exporter, Prepare and the 3D Review derive them), grouped by operation id: Map(opId -> [{ planKey, target, pick, rec, cuts, i }])
 // TASK 817: read off the GENERATED paths (cut-plan.js entryPathsOf: the same derivation, made in the background on OK); an entry whose paths are not there yet adds
 // its operation to `pending` and gives no cuts. `direct`: derived here, at once (the v2 migration's order, a document being read; no sketch: nothing to derive).
-function entryCutsByOp(state, entries, geo = null, { pending = null, outOfDate = null, direct = false, opId = null } = {}) {
+function entryCutsByOp(state, entries, geo = null, { pending = null, outOfDate = null, direct = false, opId = null, nothing = null } = {}) { // TASK 1153: `nothing` = Map(opId -> [why]): the entries that make nothing, and why (nothingToCutWords)
   const ents = (entries || []).filter((e) => e && e.target && e.rec && e.rec.cutType);
   const byOp = new Map();
   if (!ents.length) return byOp;
@@ -264,12 +277,14 @@ function entryCutsByOp(state, entries, geo = null, { pending = null, outOfDate =
     let cuts;
     if (direct) cuts = deriveCuts(e.target, effectiveCutRecord(e.rec), state, loops, loopPolys, owned) || [];
     else {
-      const d = entryPathsOf(e.target, e.rec, ctx, { opId: opId || e.opId, item: e.key }); // (read for its operation: the open one's are generated on OK; TASK S3: for its membership)
+      const it = entryItemOf(e.target, e.rec, ctx, { opId: opId || e.opId, item: e.key }); // (read for its operation: the open one's are generated on OK; TASK S3: for its membership)
+      const d = it === undefined ? undefined : it.paths;
       if (d === undefined) { // TASK S3: OUT OF DATE (its inputs changed since it was generated: nothing is generated until Recalculate), else generating
         if (outOfDate && entryOutOfDate(e.target, e.rec, ctx, e.key, opId || e.opId)) outOfDate.add(e.opId); else if (pending) pending.add(e.opId);
         return;
       }
       cuts = d ? d.cuts : [];
+      if (!cuts.length && nothing) { const why = nothingToCutWords(e.rec, it.levels); if (why) nothing.set(e.opId, [...(nothing.get(e.opId) || []), why]); }
     }
     if (!cuts.length) return;
     if (!byOp.has(e.opId)) byOp.set(e.opId, []);
@@ -302,7 +317,8 @@ export function describeOperations(state, entries = planEntries(), frame = frame
   const ents = (entries || []).filter((e) => e && e.target && e.rec && e.rec.cutType);
   const pending = new Set(); // TASK 817: the operations whose paths are being generated (or, open, wait for their OK)
   const outOfDate = new Set(); // TASK S3: the operations whose inputs changed since they were generated (Recalculate)
-  const byOp = entryCutsByOp(state, entries, frame && frame.length > ents.length ? plannedGeometry(state, frame.filter((e) => e && e.target && e.rec && e.rec.cutType)) : null, { pending, outOfDate }); // TASK 798: the whole plan's hole ownership
+  const nothing = new Map(); // TASK 1153: why an operation's shapes make nothing (its row says it)
+  const byOp = entryCutsByOp(state, entries, frame && frame.length > ents.length ? plannedGeometry(state, frame.filter((e) => e && e.target && e.rec && e.rec.cutType)) : null, { pending, outOfDate, nothing }); // TASK 798: the whole plan's hole ownership
   const ops = [];
   for (const stored of storeOps()) {
     const records = (byOp.get(stored.id) || []).map(({ i, ...r }) => r);
@@ -319,7 +335,7 @@ export function describeOperations(state, entries = planEntries(), frame = frame
     if (noBit) { const n = stored.geometry.length; op.regions = `${hintLabel('bitMissing')} · ${n ? `${n} shape${n === 1 ? '' : 's'}` : EMPTY_WORDS}`; } // TASK 1111: an operation without a bit asks for one (its card's words)
     else if (!stored.geometry.length) op.regions = EMPTY_WORDS; // TASK S2
     else if (op.pending || op.outOfDate) { const n = stored.geometry.length; op.regions = `${n} shape${n === 1 ? '' : 's'}`; } // TASK 817: what it cuts is told when its paths are there
-    else if (!records.length) { const n = stored.geometry.length; op.regions = `${n} shape${n === 1 ? '' : 's'}: nothing to cut`; } // TASK S2: listed all the same (it is opened from its row)
+    else if (!records.length) { const n = stored.geometry.length, why = [...new Set(nothing.get(stored.id) || [])].join('; '); op.regions = `${n} shape${n === 1 ? '' : 's'}: nothing to cut${why ? `: ${why}` : ''}`; } // TASK S2: listed all the same (it is opened from its row); TASK 1153: and why (the card's note said it)
     if (stored.suppressed) op.regions = 'suppressed'; // TASK 1132: the row's plain mark (it makes no records: its paths are not generated)
     ops.push(op);
   }

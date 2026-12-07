@@ -149,6 +149,8 @@ export function resetCarveGrid(g) {
 }
 /** The dirty rectangle (points, inclusive) the meshes have taken: cleared. */
 export function clearDirty(g) { g.dirty = null; }
+// the cells round corner (i, j) (TASK 1146: a corner's value is read by its four cells)
+function growCorner(g, i, j) { grow(g, Math.max(0, i - 1), Math.max(0, j - 1)); grow(g, Math.min(g.nx - 1, i), Math.min(g.ny - 1, j)); }
 function grow(g, i, j) {
   const r = g.dirty;
   if (!r) g.dirty = { i0: i, i1: i, j0: j, j1: j };
@@ -263,7 +265,7 @@ export function carveSegment(g, ax, ay, bx, by, depth, surf, sid = -1, piece = 0
 const SAME_DIR = Math.cos((10 * Math.PI) / 180); // two cuts' directions closer than this: one edge line (a pass's next piece)
 const slopeAt = (surf, d) => { const h = 1e-4, a = Math.max(0, d - h), b = Math.min(surf.reach, d + h); return b > a ? (surf.heightAt(b) - surf.heightAt(a)) / (b - a) : 0; };
 function carveCells(g, ax, ay, bx, by, depth, surf) {
-  const R = surf.reach, hx = g.dx / 2, hy = g.dy / 2, band = R + Math.hypot(hx, hy), hc = g.hc, zFloor = Math.max(-g.T, -depth), flat = surf.flatTo >= R, T = g.T;
+  const R = surf.reach, hx = g.dx / 2, hy = g.dy / 2, diag = Math.hypot(hx, hy), band = R + diag, hc = g.hc, zFloor = Math.max(-g.T, -depth), flat = surf.flatTo >= R, T = g.T;
   const vx = bx - ax, vy = by - ay, L2 = vx * vx + vy * vy;
   // each cell's nearest distance, exactly: a cell whose whole box projects within the segment's span: its centre's distance across the segment less the box's
   // half-width across it; one wholly before the start (past the end): the start's (the end's) distance to the box; one across an end: segmentBoxDistance
@@ -280,7 +282,8 @@ function carveCells(g, ax, ay, bx, by, depth, surf) {
     const i0 = Math.max(0, Math.floor((Math.min(xa, xb) - band - g.x0) / g.dx)), i1 = Math.min(g.nx - 1, Math.ceil((Math.max(xa, xb) + band - g.x0) / g.dx));
     for (let i = i0; i <= i1; i++) {
       const k = j * g.nx + i;
-      if (hc[k] <= zFloor && zc[k] <= zFloor && edz[k] <= zFloor) continue; // (already as deep as this cut's tip, or deeper, over the cell, at its centre and at its edge: nothing to lower)
+      // (already as deep as this cut's tip, or deeper, over the cell and at its centre, and the centre's cut ends beyond the cell: nothing this cut can change)
+      if (hc[k] <= zFloor && zc[k] <= zFloor && g.wb[k] >= diag) continue;
       const px = g.x0 + i * g.dx, along = (px - ax) * ux + (py - ay) * uy;
       let dc;
       if (Lv <= 1e-9 || along + halfAlong <= 0) { const ox = Math.max(0, Math.abs(ax - px) - hx), oy = Math.max(0, Math.abs(ay - py) - hy); dc = Math.sqrt(ox * ox + oy * oy); } // all of it before the start: from a
@@ -335,6 +338,7 @@ function carveCells(g, ax, ay, bx, by, depth, surf) {
     for (let i = i0; i <= i1; i++) {
       const q = j * NX + i;
       if (hn[q] < zFloor - EPS) continue;
+      if (hn[q] <= zFloor + EPS && g.ncv[4 * q] >= g.dx && g.ncv[4 * q + 1] >= g.dx && g.ncv[4 * q + 2] >= g.dy && g.ncv[4 * q + 3] >= g.dy) continue; // (this low, its sides all reached)
       const px = nx0 + i * g.dx;
       let t = L2 > 1e-18 ? ((px - ax) * vx + (py - ay) * vy) / L2 : 0; if (t < 0) t = 0; else if (t > 1) t = 1;
       const ex = px - ax - t * vx, ey = py - ay - t * vy, d2 = ex * ex + ey * ey;
@@ -344,14 +348,19 @@ function carveCells(g, ax, ay, bx, by, depth, surf) {
       if (!lowerHere && !(flat && z <= hn[q] + EPS)) continue;
       if (lowerHere) hn[q] = z;
       // a flat cut: how far along each side from this corner it reaches (the step's crossing); kept as the farthest of the flat cuts this low
-      const cv = g.ncv;
+      const cv = g.ncv, dq = Math.sqrt(d2);
+      let moved = lowerHere;
       for (let s4 = 0; s4 < 4; s4++) {
-        const len = s4 < 2 ? g.dx : g.dy, sx = s4 === 0 ? len : s4 === 1 ? -len : 0, sy = s4 === 2 ? len : s4 === 3 ? -len : 0;
+        const len = s4 < 2 ? g.dx : g.dy;
+        if (!lowerHere && cv[4 * q + s4] >= len) continue; // (already the whole side)
         let reach = 0;
-        if (flat) { const sp = capsuleSpan(px, py, sx, sy, ax, ay, bx, by, R); reach = sp && sp[0] <= 1e-9 ? sp[1] * len : 0; }
-        if (lowerHere || reach > cv[4 * q + s4]) cv[4 * q + s4] = reach;
+        if (flat) {
+          if (dq + len <= R) reach = len; // (the whole side within reach: no need to solve)
+          else { const sx = s4 === 0 ? len : s4 === 1 ? -len : 0, sy = s4 === 2 ? len : s4 === 3 ? -len : 0, sp = capsuleSpan(px, py, sx, sy, ax, ay, bx, by, R); reach = sp && sp[0] <= 1e-9 ? sp[1] * len : 0; }
+        }
+        if (lowerHere || reach > cv[4 * q + s4]) { cv[4 * q + s4] = reach; moved = true; }
       }
-      changed = true; for (const [ci, cj] of [[i - 1, j - 1], [i, j - 1], [i - 1, j], [i, j]]) if (ci >= 0 && cj >= 0 && ci < g.nx && cj < g.ny) grow(g, ci, cj);
+      if (moved) { changed = true; growCorner(g, i, j); }
     }
   }
   return changed;
@@ -399,7 +408,7 @@ export function fillRings(g, rings, depth) {
       for (let i = i0; i <= i1; i++) {
         const k = j * g.nx + i;
         if (lower(g, k, -depth, 1, -depth, true, sid, 0)) { changed = true; grow(g, i, j); }
-        if (g.cells && Math.max(-g.T, -depth) < g.zc[k]) { g.zc[k] = Math.max(-g.T, -depth); g.gx[k] = 0; g.gy[k] = 0; g.wb[k] = -Infinity; g.w2b[k] = -Infinity; g.wam[k] = 0; if (g.wz[k] < g.oz[k]) g.oz[k] = g.wz[k]; g.wz[k] = g.zc[k]; changed = true; grow(g, i, j); } // (TASK 1146: its centre: a flat floor)
+        if (g.cells && Math.max(-g.T, -depth) < g.zc[k]) { g.zc[k] = Math.max(-g.T, -depth); g.gx[k] = 0; g.gy[k] = 0; g.wb[k] = Infinity; g.w2b[k] = -Infinity; g.wam[k] = 0; if (g.wz[k] < g.oz[k]) g.oz[k] = g.wz[k]; g.wz[k] = g.zc[k]; changed = true; grow(g, i, j); } // (TASK 1146: its centre: a flat floor)
       }
     }
   }
@@ -423,7 +432,7 @@ export function fillRings(g, rings, depth) {
           const px = nx0 + i * g.dx, rR = Math.min(g.dx, xs[q + 1] - px), rL = Math.min(g.dx, px - xs[q]); // (along x: to the ring's crossings on this row)
           if (lowerHere || rR > g.ncv[4 * k]) g.ncv[4 * k] = rR;
           if (lowerHere || rL > g.ncv[4 * k + 1]) g.ncv[4 * k + 1] = rL;
-          changed = true; for (const [ci, cj] of [[i - 1, j - 1], [i, j - 1], [i - 1, j], [i, j]]) if (ci >= 0 && cj >= 0 && ci < g.nx && cj < g.ny) grow(g, ci, cj);
+          changed = true; growCorner(g, i, j);
         }
       }
     }

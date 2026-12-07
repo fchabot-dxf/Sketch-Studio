@@ -20309,3 +20309,14 @@ Task 1127 (owner 2026-12-06: "I'd also want back the app switcher above stages, 
   stl-scale-1108: the payload hashes (bf71d767, e5aa0d4a, 011d04f4); stl-z-1121's off-grid raise 1.62: first section 1.75 (0.13 below; was 0.03 on the 0.05 grid);
   exact-relief-1124-node: STL_SLICE.stepMm 0.25 / minMm 0.05, its "finer levels are read" property kept on levels every 0.05 mm made from the dome 5 x as tall (sliced
   every 0.25, heights / 5), its tall-part cap check on a 550 mm dome (> 500 mm).
+- After the 0.25 mm slicing, head 89a39218 (origin/main 1b0c03be merged), each ALONE in ONE main-lane take of the shared lock (.evidence/1138/red/final.out): 53 of 54
+  pass (the ten + every relief / contour / sim / supports / split / STL live file); solver-perf-guard ok. op-list-743-live failed ("phone (mm): the drag moved Outside
+  above the deep pocket"), again in a rerun; on origin/main 1b0c03be (a scratch worktree, removed) the same assertion failed once and passed once: a flake of main's, not this
+  branch's (.evidence/1138/red/opl-main-1.log, opl-main-2.log).
+- Before / after the slicing, alone: dead-job-1140-live 23.4 s (the 2D view 6750 ms after the deletion) -> 19.1 s (5736 ms; budget 8000); split-files-888-live 60.7 s ->
+  60.5 s. The Green Man's Roughing OK (node, main lane, alone): 18.9 s (0.05 mm, 411 levels) -> 13.7 s (0.25 mm, 88 levels). The dome's (dead-job's) Roughing OK in node:
+  7.8 s -> 3.0 s (main 1b0c03be: 4.6-5.2 s).
+- split-files-888-live, where its 60 s go (a timed copy of it, side lane; .evidence/1138/red: the page's own job outcomes): per STL phase the Contour's generation in the
+  worker (the terrain, 23.5 mm deep, the Contour's default since 1124: Adaptive heights, Leftover 0.05 mm, about 470 heights, 1710 lines: 5.8-9.2 s), the test's own
+  oracle (exportFileOf on the page's MAIN thread, which never derived that Contour: 3.8-3.9 s cold), the UI steps and the Autosend phase's sleeps; the exports themselves
+  are short now (the Generate 0.65-1.7 s; worker export 2.6 s for the 4.2 MB preview, 56 ms for the split files). No re-derivation on the split changes. Not cut further here.

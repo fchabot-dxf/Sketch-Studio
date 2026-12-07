@@ -50,11 +50,13 @@ const winding = (polys, x, y) => {
 // [the file, the preview file, the list's text] md5 per case, taken on main f4a6568c (before 1097). TASK 1124: the files re-pinned (the list unchanged): the dome is sliced
 // every 0.05 mm now (#core/stl-slice.js), so the material at a step depth (the union of every section above it) moves by at most the slicer's 0.05 mm simplify tolerance
 // (tests/rough-order-1077-node.test.js TODAY_MD5's note); was a477b36d / c32b818c, 6565292f / 4e5124c1, 7a282994 / e8955590, c1570d99 / 03309c91
+// TASK 1138 (advisor's ruling): an STL is sliced every 0.25 mm again (its Contour reads its height map): the files are main f4a6568c's again (the "was" above); 1124's were
+// 2e1c256c / 5ea9fec0, 29c43bd0 / 61b7e130, 156aa2ed / 4a97474a, 771b9194 / 902fab92
 const EXPECT = {
-  nestedshallow: ['2e1c256c7cf7db0a3005a53a268f0638', '5ea9fec0190fa1d7bc5b020c614f97e8', 'b50d9374872f241470a6700f82edab9b'],
-  nesteddeepest: ['29c43bd0178a4fef12c8db96bb698f1f', '61b7e1305ddc3b6a4a56768509a6815d', 'beaf8757f42a30405170e869542d1e02'],
-  terracesshallow: ['156aa2edcde7e57f19e0e77fdc5f5911', '4a97474a705b1bdc1a405783290a15c7', 'b50d9374872f241470a6700f82edab9b'],
-  terracesdeepest: ['771b91947e7478c315d1590a2cefb349', '902fab92e4b7b87aecee914e1319aacf', 'beaf8757f42a30405170e869542d1e02'],
+  nestedshallow: ['a477b36defae4554bae512c098e221ca', 'c32b818c7b8094ff0f9f65507398a1f6', 'b50d9374872f241470a6700f82edab9b'],
+  nesteddeepest: ['6565292fca81cceb900ad124e5cf334c', '4e5124c1fb3b6d38b4eedd9eb44ecd8b', 'beaf8757f42a30405170e869542d1e02'],
+  terracesshallow: ['7a282994befbcf3c7931ab05cce38b65', 'e8955590c7406a5f3b42450222db6fe3', 'b50d9374872f241470a6700f82edab9b'],
+  terracesdeepest: ['c1570d997b2a133100a4c298a0ca14d4', '03309c913e36eb85167aeb72352988e5', 'beaf8757f42a30405170e869542d1e02'],
 };
 V2_PLAN.clear();
 const app = await open({ host: 'shaper' });

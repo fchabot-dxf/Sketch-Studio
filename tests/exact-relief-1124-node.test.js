@@ -48,7 +48,8 @@ const BALL = { toolDia: 3, shape: 'ballnose', angle: 90 };
   near(contourStepover(taper, 0.05), 2 * Math.sqrt(2 * rt * 0.05 - 0.0025), 1e-9, 'a tapered ball, leftover within its tip: its tip ball\'s');
   near(contourStepover({ toolDia: 6.35, shape: 'endmill' }, 0.05), 6.35, 1e-12, 'a flat end mill: its full width (its floor is flat)');
   near(contourStepover(cutterReach('ballnose', 3, 90), 0.1), contourStepover(BALL, 0.1), 1e-12, 'a cutterReach or the cutter fields: the same');
-  eq([CONTOUR_LEFTOVER.defaultMm, CONTOUR_LEFTOVER.minMm, STL_SLICE.stepMm, CONTOUR_LEFTOVER.levels.map((l) => [l.label, l.mm])], [0.05, 0.05, 0.05, [['Fine', 0.05], ['Medium', 0.1], ['Coarse', 0.25]]], 'the Leftover: default 0.05 mm, never finer than the levels (0.05 mm), Fine / Medium / Coarse');
+  // TASK 1138 (advisor's ruling): the slicer back at 0.25 mm (an STL part's Contour reads its height map, not the levels); the Leftover's finest is its own 0.05
+  eq([CONTOUR_LEFTOVER.defaultMm, CONTOUR_LEFTOVER.minMm, STL_SLICE.stepMm, CONTOUR_LEFTOVER.levels.map((l) => [l.label, l.mm])], [0.05, 0.05, 0.25, [['Fine', 0.05], ['Medium', 0.1], ['Coarse', 0.25]]], 'the Leftover: default 0.05 mm, its finest 0.05 mm (its own: the levels are sliced every 0.25 mm), Fine / Medium / Coarse');
   eq([contourLeftover({}), contourLeftover({ leftover: 0.1 }), adaptiveHeights({}), adaptiveHeights({ adaptiveHeights: true })], [0.05, 0.1, false, true], 'a record: its leftover or the default; Adaptive heights only when it says so');
   eq([reliefRoughStep(6.35), reliefRoughStep(0.3), RELIEF_ROUGH.stepMm], [0.5, 0.3, 0.5], 'a relief\'s Roughing step: the smaller of its bit\'s and 0.5 mm');
 }
@@ -104,18 +105,20 @@ const PLATEAU = [{ z: 1, loops: [sq(0, 0, 5)] }, { z: 2, loops: [sq(0, 0, 15)] }
 // ── 5. slicing finer changes the Contour's paths (the polygon Contour: a part's levels without its mesh, a Fusion part's; TASK 1138: a 10 mm dome, was 20 mm: the same
 // property on half the levels, 3 s instead of 14 s of the polygon engine, so the file is well inside the gate's limit) ──
 {
-  const dome = M.dome(10, 16, 48);
+  // TASK 1138 (advisor's ruling): an STL is sliced every 0.25 mm again; levels every 0.05 mm (a Fusion part's, finer than 0.25) are made here from the same dome 5 x
+  // as tall, sliced every 0.25 mm, its heights divided by 5: the 10 mm dome's sections every 0.05 mm
+  const dome = M.transformMesh(M.dome(10, 16, 48), (x, y, z) => [x, y, z * 5]);
   const s = sliceStl(dome, { name: 'dome.stl' });
-  const L = readLevels(s.payload.regions[0].levels);
+  const L = readLevels(s.payload.regions[0].levels).map((l) => ({ ...l, z: l.z / 5 }));
   const zs = L.map((l) => l.z), gaps = zs.slice(1).map((z, i) => z - zs[i]).filter((g) => g > 0.02);
-  ok(gaps.every((g) => g <= STL_SLICE.stepMm + 1e-6) && L.length > 150, `the dome (10 mm tall) is sliced every 0.05 mm: ${L.length} levels`);
+  ok(STL_SLICE.stepMm === 0.25 && gaps.every((g) => g <= STL_SLICE.stepMm / 5 + 1e-6) && L.length > 150, `the dome (10 mm tall) has a level every 0.05 mm: ${L.length} levels`);
   const coarse = L.filter((l) => Math.abs(l.z / 0.25 - Math.round(l.z / 0.25)) < 1e-6 || l === L[L.length - 1]); // the levels a 0.25 mm slice made (the same sections)
   const fine = levelsContour(L, { leftover: 0.05, depth: zs.at(-1), cutter: BALL }), old = levelsContour(coarse, { leftover: 0.05, depth: zs.at(-1), cutter: BALL });
   const offGrid = (C) => new Set(C.paths.map((p) => p.depth).filter((d) => Math.abs(d / 0.25 - Math.round(d / 0.25)) > 1e-6)).size;
   ok(offGrid(fine) > 20 && fine.paths.length !== old.paths.length, `the finer levels are read (sectionAt): ${offGrid(fine)} edge depths between the 0.25 mm levels (${fine.paths.length} paths; read every 0.25 mm: ${old.paths.length}, ${offGrid(old)} such depths with their own loops)`);
-  // a tall part: its levels at most STL_SLICE.maxLevels (a wall is traced at every level). TASK 1138: a 150 mm tall, 10 mm wide dome (was the 482 mm block, 3 x 2 m:
-  // 7 s of slicing its walls 2000 times): the same rule (taller than stepMm x maxLevels), the same count
-  const tall = sliceStl(M.transformMesh(M.dome(5, 16, 48), (x, y, z) => [x, y, z * 30]), { name: 't.stl' });
+  // a tall part: its levels at most STL_SLICE.maxLevels (a wall is traced at every level). TASK 1138: a 550 mm tall, 10 mm wide dome (was the 482 mm block, 3 x 2 m:
+  // 7 s of slicing its walls 2000 times): the same rule (taller than stepMm x maxLevels, 500 mm at 0.25 mm), the same count
+  const tall = sliceStl(M.transformMesh(M.dome(5, 16, 48), (x, y, z) => [x, y, z * 110]), { name: 't.stl' });
   ok(tall.ok && tall.info.sizeMm.z > STL_SLICE.stepMm * STL_SLICE.maxLevels && tall.info.sections <= STL_SLICE.maxLevels + 3 && tall.info.sections >= STL_SLICE.maxLevels - 3, `a ${tall.info.sizeMm.z} mm tall part: ${tall.info.sections} levels (at most ${STL_SLICE.maxLevels} + its top / bottom / flat faces)`);
 }
 

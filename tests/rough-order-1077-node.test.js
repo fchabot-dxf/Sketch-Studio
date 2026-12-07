@@ -76,7 +76,8 @@ for (const layout of ['terraces', 'nested']) {
 
 // ── 3. the app ──
 const md5 = (s) => crypto.createHash('md5').update(s).digest('hex');
-const TODAY_MD5 = 'a8bd37fbe3d10cc2082ace5a519923fd'; // the dome's file (Terraces, Step 2, 1/4 in) as the code before TASK 1077 wrote it
+// TASK 1138 (advisor's ruling): re-pinned: an STL is sliced every 0.25 mm again (#core/stl-slice.js STL_SLICE.stepMm; its Contour reads its height map): the file before 1124 again (was, 1124: a8bd37fbe3d10cc2082ace5a519923fd)
+const TODAY_MD5 = 'f776f37f97fbe9ea1b33764bafac2dcb'; // the dome's file (Terraces, Step 2, 1/4 in) as the code before TASK 1077 wrote it
 // TASK 1124: re-pinned (was f776f37f97fbe9ea1b33764bafac2dcb): the STL is now sliced every 0.05 mm (#core/stl-slice.js STL_SLICE.stepMm): the sections at the Roughing's
 // depths are the same, byte for byte, but the material at a depth is the union of every section above it (stepped-cut.js levelStack), so the pockets moved by at most
 // the slicer's simplifyMm (0.05 mm, measured .evidence/1124 t-dome.mjs), always to the side that keeps more wood
@@ -145,8 +146,8 @@ try {
   // Split into files (advisor ruling 2026-11-30): with Deepest first the FILES go deepest band first too (the whole job deepest first), every element in exactly one
   // file; Shallow first: top down, the files byte for byte the code before 1077's (md5 of [svg, chunk] per file, taken on 6ea10b88's split-files.js / export-payload.js)
   const SPLIT = [
-    ['levels', 'splitLevels', 2, '20 18 | 16 14 | 12 10 | 8 6 | 4 2', '2 4 | 6 8 | 10 12 | 14 16 | 18 20', '8c2aac112fe5698283bcf1c12cbf9cd2'], // TASK 1124: re-pinned (was e3d9377a6aa3d3db69868b978c438b18): the 0.05 mm levels, TODAY_MD5's note
-    ['depth', 'splitDepth', 6, '20 | 18 16 14 | 12 10 8 | 6 4 2', '2 4 6 | 8 10 12 | 14 16 18 | 20', '2fe1e346cd0272aa0f84ff0f19adfd9c'], // TASK 1124: re-pinned (was bc9164c36d4fce3bbe22921cd7b7d168): the 0.05 mm levels, TODAY_MD5's note
+    ['levels', 'splitLevels', 2, '20 18 | 16 14 | 12 10 | 8 6 | 4 2', '2 4 | 6 8 | 10 12 | 14 16 | 18 20', 'e3d9377a6aa3d3db69868b978c438b18'], // TASK 1124: re-pinned (was e3d9377a6aa3d3db69868b978c438b18): the 0.05 mm levels; TASK 1138: back (0.25 mm levels, 1124's: 8c2aac11), TODAY_MD5's note
+    ['depth', 'splitDepth', 6, '20 | 18 16 14 | 12 10 8 | 6 4 2', '2 4 6 | 8 10 12 | 14 16 18 | 20', 'bc9164c36d4fce3bbe22921cd7b7d168'], // TASK 1124: re-pinned (was bc9164c36d4fce3bbe22921cd7b7d168): the 0.05 mm levels; TASK 1138: back (0.25 mm levels, 1124's: 2fe1e346), TODAY_MD5's note
   ];
   const filesDepths = (f) => f.files.map((x) => elems(x.svg).filter((e) => /cutType="pocket"/.test(e)).map(depthOf).join(' ')).join(' | ');
   for (const [mode, field, n, deepTxt, shallowTxt, shallowMd5] of SPLIT) {

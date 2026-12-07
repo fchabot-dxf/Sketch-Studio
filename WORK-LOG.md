@@ -20381,3 +20381,54 @@ Task 1127 (owner 2026-12-06: "I'd also want back the app switcher above stages, 
 - The drawer's Tab trap now includes links (`a[href]`), so the app links are reachable by keyboard (the status line's "Open in Drive" and a message link join the trap too).
 - Tests: tests/app-switch-1127-node.test.js (registry, appHref, SITE_HOST, the row per host in happy-dom, none in Fusion), tests/app-switch-1127-live.test.js (4 hosts x desktop 1280x800 + phone 390x844, resetBufferLive, 44 px, scrollWidth == clientWidth, a real click / tap navigates on the test server); the 696 "no other-app links" asserts of tests/app-sidebar.test.js now assert the row. Evidence: .evidence/1127/*.png.
 - Open design on a switch: nothing carries over between websites (each site keeps its own designs); on the local server the four share one tab list (task 684). No carry-over built.
+
+## TURN 1138 (sent back: the merge gate's reds)
+- Reproduced ALONE inside the shared CPU lock (.evidence/1138/red/repro.sh, branch merged with origin/main bc3d1433, the export fix below in): all ten pass alone:
+  dead-job-1140-live 23.4 s, rough-contour-sim-1076-steepwall-live 19.7 s (with the re-pin below), smoothing-809-live 29.2 s, split-files-888-live 60.7 s,
+  stockkeep-864-live 4.1 s, dim-box-place-723-live 41.4 s, fillet-arc-arc-648 18.7 s, groups-shaper-desktop-756-live 18.7 s, op-list-743-live 43.6 s,
+  text-845-shaper-phone-live 12.6 s.
+- steepwall: a real count change of the engine, re-pinned 26 -> 25 levels: the 12 mm level's line (the slope meets the part's left side at 12 mm) is the 15 mm level's
+  line (the sides vertical from 12 down), written once at the deepest (same-outline-once). Node, mm design: height map 0.5 ... 11.75, 15 (25); polygons + 12 (26).
+- split-files: the exporter re-parsed every path "d" of the WHOLE plan for its box, twice per file (the page's extent and bounds), once per chunk file: elementBox was 28.9 s
+  of the node test's 66 s profile. Fix: #core/shaper-export.js boxes an element written from a cut's own geom once (ELEMENT_BOX, a WeakMap on the geom); a relief
+  Contour's line keeps ONE geom object per line polygon (stepped-cut.js LINE_GEOM, was its d only). Files byte-identical (split-files-888-node, keep-1, origin-rules,
+  shaper-export, opfirst-corpus-9 pass). split-files-888-node alone 37 s -> 25 s (profile: export 39.8 s -> 6.9 s). The live file is still 60.7 s alone: its two STL
+  phases' exports take 8.5 / 9.8 s and generation the rest (.evidence/1138/red/split-timeline.txt).
+- dead-job-1140-live: NOT the Contour being too fast (it still runs: "generating 2500 ms after the Contour's OK: [contour new]"; "worker replaced: job p2 (contour new) was
+  running"). The 2D view came 6750 ms after the deletion (budget 8000; 2.1-3.0 s on main): the replaced worker's export re-derives the ROUGHING cold ("export x4
+  generated in 6083 ms"), and the Roughing is slower on this branch: task 1124 slices an STL every 0.05 mm (1201 levels on the 60 mm dome, 241 on main). Node, the dome's
+  Roughing OK cold: branch 7.8 s, main 4.6-5.2 s; with STL_SLICE.stepMm 0.25 (experiment, not committed) 3.0 s, and split-files-888-node 25 -> 18 s. Since task 1138
+  an STL part's Contour reads its height map, never these levels (the 0.05 mm slicing was made for the polygon Contour's Leftover): asked the advisor.
+- ADVISOR'S RULING (yes): an STL is sliced every 0.25 mm again (#core/stl-slice.js STL_SLICE.stepMm, as before 1124). WHO READS THE LEVELS NOW: a relief's ROUGHING
+  (stepped-cut.js levelsRoughing) and the POLYGON Contour, only for a part without its mesh (a Fusion part's levels payload); an STL part's Contour reads its height map
+  (task 1138). Task 1143 moves the relief Roughing onto the height grid. CONTOUR_LEFTOVER.minMm is its own 0.05 (it read the slicer's step): the Leftover choices
+  unchanged (Fine 0.05 / Medium 0.1 / Coarse 0.25). The relief Roughing's step default (0.5 mm at most, 1124) kept. The 2000-level cap (1124) KEPT: at 0.25 mm it bites
+  only above 500 mm (the memory guard of a very tall part; a 480 mm block is 1,930 levels). Other readers of the spacing checked (grep stepMm / STL_SLICE): none besides
+  CONTOUR_LEFTOVER.minMm (decoupled) and the slicer's own step; the Review and the placed levels read whatever levels there are.
+- Re-pinned (each with this reason in the test): boundary-810-node: the dome's four Roughing configs are 81226b7's bytes again (terraces fa933635 75514, terraces14 783b3be8
+  88010, nested bc0e21d9 68724, minw 78cfd387 5848), its Contour files carry them (contour 740280ee 610562, contourNested d8222196 334535); rough-order-1077-node and
+  supports-1122-node TODAY_MD5 back to f776f37f (pre-1124), 1077's split pins back to e3d9377a / bc9164c3; nested-2d-1097-node: main f4a6568c's md5s again; stl-z-1121 /
+  stl-scale-1108: the payload hashes (bf71d767, e5aa0d4a, 011d04f4); stl-z-1121's off-grid raise 1.62: first section 1.75 (0.13 below; was 0.03 on the 0.05 grid);
+  exact-relief-1124-node: STL_SLICE.stepMm 0.25 / minMm 0.05, its "finer levels are read" property kept on levels every 0.05 mm made from the dome 5 x as tall (sliced
+  every 0.25, heights / 5), its tall-part cap check on a 550 mm dome (> 500 mm).
+- After the 0.25 mm slicing, head 89a39218 (origin/main 1b0c03be merged), each ALONE in ONE main-lane take of the shared lock (.evidence/1138/red/final.out): 53 of 54
+  pass (the ten + every relief / contour / sim / supports / split / STL live file); solver-perf-guard ok. op-list-743-live failed ("phone (mm): the drag moved Outside
+  above the deep pocket"), again in a rerun; on origin/main 1b0c03be (a scratch worktree, removed) the same assertion failed once and passed once: a flake of main's, not this
+  branch's (.evidence/1138/red/opl-main-1.log, opl-main-2.log).
+- Before / after the slicing, alone: dead-job-1140-live 23.4 s (the 2D view 6750 ms after the deletion) -> 19.1 s (5736 ms; budget 8000); split-files-888-live 60.7 s ->
+  60.5 s. The Green Man's Roughing OK (node, main lane, alone): 18.9 s (0.05 mm, 411 levels) -> 13.7 s (0.25 mm, 88 levels). The dome's (dead-job's) Roughing OK in node:
+  7.8 s -> 3.0 s (main 1b0c03be: 4.6-5.2 s).
+- split-files-888-live, where its 60 s go (a timed copy of it, side lane; .evidence/1138/red: the page's own job outcomes): per STL phase the Contour's generation in the
+  worker (the terrain, 23.5 mm deep, the Contour's default since 1124: Adaptive heights, Leftover 0.05 mm, about 470 heights, 1710 lines: 5.8-9.2 s), the test's own
+  oracle (exportFileOf on the page's MAIN thread, which never derived that Contour: 3.8-3.9 s cold), the UI steps and the Autosend phase's sleeps; the exports themselves
+  are short now (the Generate 0.65-1.7 s; worker export 2.6 s for the 4.2 MB preview, 56 ms for the split files). No re-derivation on the split changes. Not cut further here.
+## TURN 1149
+Maskable (Android home-screen) icons now FILL the launcher's shape. scripts/site-identity.cjs: `maskableParts(app)` splits the registry icon by its fixed shape
+(`<g clip-path='url(#cx)'>` layers: an optional leading M/H/V-only grid path with stroke-width 1.3, then the drawing). Background = tile colour + that grid, unclipped,
+full bleed (the grid already spans the 64 x 64, so no extension is needed; Trace has no grid, plain tile colour; no registry field was needed). Drawing = the rest,
+scaled about the icon's own centre (32, 32; no re-centring, the designer's centring stays: owner: Shaper looked off-centre when re-centred on its pixel bbox) so its farthest drawn pixel (rendered alone at 4 px/unit) sits MASKABLE_MARGIN (0.02) inside the
+W3C safe zone (centred circle, diameter 80 % of the size). Scales: Sketch 0.817, Shaper 0.981, Pen Plotter 0.866, Trace 0.788 (was 0.64 for all). The 'any' icons,
+favicon, apple-touch-icon and the in-app icons are untouched (tests assert them equal to the registry icon's render). Test tests/pwa-installable-1128.test.js: 192 checks.
+Evidence: .evidence/1149/maskable-preview.png (before/after under circle, squircle, rounded square, 192 px; rendered by resvg through the same functions, no browser).
+Owner: an installed app takes the new icon when Chrome refreshes its WebAPK (a day or so after the manifest changes) or after uninstall + reinstall.
+Find: resvg `render().pixels` is a copying getter (read once, not per pixel).

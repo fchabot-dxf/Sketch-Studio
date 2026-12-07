@@ -69,7 +69,16 @@ function boundsOf(state, datumExtent, written = []) {
   return { minX, minY, w: maxX - minX, h: maxY - minY };
 }
 // TASK 786: the box of one written element ({ tag, a }: the attributes exactly as written): a <circle> by cx / cy / r, a <path> by its "d".
-function elementBox({ tag, a }) {
+// TASK 1138: an element written from a cut's own `geom` ({ tag, a }, never mutated) is boxed ONCE per geom (ELEMENT_BOX): a file's page boxes every element the whole
+// plan writes, and a split export writes that plan once per file (its preview attributes, `data-*`, never move the box).
+const ELEMENT_BOX = new WeakMap(); // a cut's geom -> its box
+function elementBox(it) {
+  if (!it.geom) return geomBox(it);
+  let b = ELEMENT_BOX.get(it.geom);
+  if (b === undefined) { b = geomBox(it.geom); ELEMENT_BOX.set(it.geom, b); }
+  return b;
+}
+function geomBox({ tag, a }) {
   const attr = (k) => { const m = a.match(new RegExp(`(?:^|\\s)${k}="([^"]*)"`)); return m ? m[1] : null; };
   if (tag === 'circle') { const cx = Number(attr('cx')), cy = Number(attr('cy')), r = Number(attr('r')); return { minX: cx - r, minY: cy - r, maxX: cx + r, maxY: cy + r }; }
   if (tag === 'path') return pathBounds(attr('d'));
@@ -277,7 +286,7 @@ export function exportShaperSVG({ state, entries, encoding, docUnit, options = {
         const data = (options.previewData && cut.terrace ? ` data-step="${cut.terrace.index + 1}/${cut.terrace.count}"` : (options.previewData ? holdData(cut.hold) + clearData(cut.clearing) : ''))
           + (options.previewData && typeof e.op === 'string' ? ` data-op="${e.op.replace(/[&<>"]/g, '')}"` : ''); // TASK 743
         const paint = isMark(cut) ? colorAttrs({ ...c, fill: exportForm('guide').markFill }) : colorAttrs(c); // TASK 786: a mark is the guide drawn as its outline (the rules' guide.markFill)
-        if (geom) (c.exportFirst ? firstItems : items).push({ common: paint + shaperAttrs(cut.rec, c, docUnit), tag: geom.tag, a: geom.a + data, meta: { cut, entry: e }, first: Boolean(c.exportFirst) });
+        if (geom) (c.exportFirst ? firstItems : items).push({ common: paint + shaperAttrs(cut.rec, c, docUnit), tag: geom.tag, a: geom.a + data, geom, meta: { cut, entry: e }, first: Boolean(c.exportFirst) });
       }
     }
     items.unshift(...firstItems); // TASK 774: the exportFirst types (the Stock) before every cut, each list in plan order

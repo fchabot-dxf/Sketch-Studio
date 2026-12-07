@@ -105,10 +105,10 @@ const GOLDEN = {
   // contour cf01f304 778956, contourNested 2fc0e7f2 405073; drafted/contour 751a7094 10600, contourNested caeb81e8 9147; block/contour a4c864ef 5084, contourNested cda4a997 4674
   // TASK 1138 (advisor's ruling: an STL is sliced every 0.25 mm again; its Contour reads its height map): the dome's four Roughing configs are 81226b7's again, byte for
   // byte (the "were" above); its two Contour files carry those Roughing elements (were, 1124's slices: contour a7869130 599865, contourNested f6e83075 325013)
-  'dome/terraces': '75e266190ecd67cd996eeee0 244640', 'dome/terraces14': '72b7275eabd598abf96e9f49 253793', 'dome/nested': '72b7275eabd598abf96e9f49 253793',
-  'dome/minw': '72b7275eabd598abf96e9f49 253793', 'dome/contour': '5a14f18efacdd4d2f957513d 803007', 'dome/contourNested': '7abb1672efe512ea532754b6 533632', // TASK 1082, 1124, 1138
-  'drafted/terraces': '9ed1cce028e7849c6666a61d 16555', 'drafted/terraces14': '5c6b7023382cbf29b5bda8f7 14955', 'drafted/nested': '5c6b7023382cbf29b5bda8f7 14955',
-  'drafted/minw': '5c6b7023382cbf29b5bda8f7 14955', 'drafted/contour': '941c66eca5fe916cb790cf45 23614', 'drafted/contourNested': '2794f80aa4cc7b53e26f5c57 20853', // TASK 1082, 1124
+  'dome/terraces': 'd113834069ebccb0628fa60c 222055', 'dome/terraces14': 'c89cb850284f415d64b77473 233367', 'dome/nested': 'c89cb850284f415d64b77473 233367',
+  'dome/minw': 'c89cb850284f415d64b77473 233367', 'dome/contour': '7943b2c3d629fc3997fafa47 781759', 'dome/contourNested': '7a13f32724a92ebefac964a4 512384', // TASK 1082, 1124, 1138
+  'drafted/terraces': '7b95afb053c9c335e3057e43 4384', 'drafted/terraces14': '268067b4507bec7dd044ed0b 4792', 'drafted/nested': '268067b4507bec7dd044ed0b 4792',
+  'drafted/minw': '268067b4507bec7dd044ed0b 4792', 'drafted/contour': '2f7817583b4ae3a4edb72194 13440', 'drafted/contourNested': 'cf574649a20764a5f5a254b4 10679', // TASK 1082, 1124
   'block/terraces': '0a7c149566c833f3faa767e5 5429', 'block/terraces14': '36ed11c7164ea494d5028ed5 4378', 'block/nested': '36ed11c7164ea494d5028ed5 4378',
   'block/minw': '36ed11c7164ea494d5028ed5 4378', 'block/contour': '3da2103462c565ec4c64f157 22261', 'block/contourNested': '59454795438f44e97456a997 15370', // TASK 1082 (with 1083's Roughing), 1124
 };

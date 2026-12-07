@@ -31,8 +31,9 @@
 //     of the bit along its centreline removes everything a pocket over it would. The band's CENTRELINE = its level's contour of C half way down to the next level
 //     (iso_k = -(d_k + d_k+1) / 2; the deepest level half its step below; the slicer's cliff rule, every point on the free half of its grid edge: task 1138's
 //     lines): where the band is narrower than a cell (a steep wall: the band breaks into hundreds of 8-connected pieces) the contour still runs along it in one
-//     line. THE COVERAGE TEST, per node: a node of Z_k lies within ONE CELL of the written line (the bit along it sweeps every point within r of the node to within
-//     a cell, what a pocket's centre region over the node sweeps), or lies beside (one of its four neighbours) a deeper level's POCKET node (that pocket's centre
+//     line. THE COVERAGE TEST, per node: a node of Z_k lies within ONE CELL of the written line counted from its own cell (a cell and a half from the node: the bit
+//     along the line sweeps every point within r of the node to within that, what a pocket's centre region over the node sweeps; a band's corner nodes so stay on
+//     its loop instead of making corner pockets), or lies beside (one of its four neighbours) a deeper level's POCKET node (that pocket's centre
 //     region holds the neighbour: its bit passes within a cell of the node, deeper: no pass of its own needed; a node so excused never excuses another, so no
 //     level's reach is ever taken from the next one's); every other node is a pocket's (step 5). Which parts of the contour are written: the pieces
 //     passing within a cell of a terrace node neither excused nor in a WIDE part (a node whose every node within two cells is of its terrace, and every terrace node
@@ -436,7 +437,7 @@ export function reliefRoughing(mesh, place, { depths, r, keepBack = 0, allowance
         for (const L0 of lv[k - b0]) {
           for (const piece of levelLines(toFreeHalf(L0, C, W, c, isos[k]), { thin, gap: rr, W, H, c })) {
             const P = piece.pts, m = piece.closed ? P.length : P.length - 1;
-            for (let q = 0; q < m; q++) { markNear(P[q], P[(q + 1) % P.length], c, W, H, c, cover); markNear(P[q], P[(q + 1) % P.length], c / 2, W, H, c, on); }
+            for (let q = 0; q < m; q++) { markNear(P[q], P[(q + 1) % P.length], 1.5 * c, W, H, c, cover); markNear(P[q], P[(q + 1) % P.length], c / 2, W, H, c, on); } // (the coverage, 1.5 c: header 4)
             const polygon = toWorld(P);
             items.push({ kind: 'line', level: k, depth: depths[k], line: { polygon, closed: piece.closed }, box: worldBox(polygon), ...(support ? { support: true } : {}) });
             steps[k].loops++; counts[support ? 'supportLoops' : 'loops']++;

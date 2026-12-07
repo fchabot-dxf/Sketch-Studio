@@ -182,7 +182,9 @@ try {
   fs.writeFileSync(path.join(EVIDENCE_DIR, '2-export-drafted-stepped.svg'), svg);
   const els = [...svg.matchAll(/<(path|circle) [^>]*shaper:cutType="([^"]+)"[^>]*shaper:cutDepth="([^"]+)"/g)].map((m) => `${m[2]} ${m[3]}`);
   console.log('EXPORT ' + JSON.stringify(els) + ' file ' + path.basename(svgFile));
-  assert.deepStrictEqual(els, ['pocket 19.000 mm', ...[1, 2, 3, 4, 5, 6, 7, 8].map((k) => `pocket ${k}.000 mm`)], '2: the export: the band round the part + the 8 pocket terraces');
+  // TASK 1143: the part is an STL: its Roughing is cut on its height grid (#core/relief-rough.js): each 1 mm terrace of the 10 degree draft is a band 0.18 mm wide,
+  // written as ONE On line loop round the pocket at its depth (one pass of the bit clears it); the floor stays a pocket. Was: the band + 8 pocket terraces
+  assert.deepStrictEqual(els, ['pocket 19.000 mm', ...[1, 2, 3, 4, 5, 6, 7].map((k) => `online ${k}.000 mm`), 'pocket 8.000 mm'], '2: the export: the band round the part, a loop per terrace, the pocket of the floor');
   assert.strictEqual(path.basename(svgFile), 'drafted.svg', '2: the file takes the STL\'s name');
 
   // 3. the dome as it opens (Roughing): the terraces

@@ -29,7 +29,7 @@ const pool = JSON.parse(zlib.gunzipSync(fs.readFileSync(new URL('pool.json.gz', 
 // TASK 1143: the case's ROUGHING is on that STL relief too: it is cut on the part's height grid now (#core/relief-rough.js: pockets and loops; tests/helpers/
 // opfirst-corpus.js RELIEF_ROUGH_1143): its download, 3D items and Operations rows are the node measure's of the case (.evidence/1143 scan-one.mjs); were the
 // baseline's rows, dContent 0dbacb6a32afcc561750af25f1950245 (1083), download c40e415c49ad1a9a15de827a3957643d (1138)
-const DCONTENT_1083 = 'c07fe9209af733c77447fef2285fb90a', A_1138 = 'b0713f04a7500e2eeb6c21c608da54ae', ROWS_1143 = 'b00f19a8295696aa33d7b7122de6f05d';
+const DCONTENT_1083 = '9708b3f72ae939d465be6f97587f1f4b', A_1138 = '8bd76800f0b5123c817cea9575f52d20', ROWS_1143 = 'b00f19a8295696aa33d7b7122de6f05d';
 const sidecar = JSON.parse(JSON.stringify(c.sidecar));
 for (const e of sidecar.cutPlan) if (e[1] && e[1].levels && e[1].levels.$levels) e[1].levels = pool.levels[e[1].levels.$levels];
 if (sidecar.stl && sidecar.stl.$stl) sidecar.stl = pool.stl[sidecar.stl.$stl];

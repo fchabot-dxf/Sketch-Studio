@@ -666,17 +666,17 @@ function leansOver(g, cx, cy, hx, hy, z, skip, i, j, cache) {
   }
   for (const [u, v] of LEAN_AT) {
     if (skip && skip(u, v)) continue;
-    const x = cx + u * hx, y = cy + v * hy, drawn = Math.max(-T, Math.min(0, fanAt(z[0], z[1], z[2], z[3], z[4], u, v)));
-    let wood = 0;
-    for (let n = 0; n < near.length;) {
-      if (typeof near[n] !== 'number') { const e = near[n++]; if (fillInside(fillIndex(e), x, y)) wood = Math.min(wood, Math.max(-T, -e.depth)); continue; }
+    const x = cx + u * hx, y = cy + v * hy, lim = Math.max(-T, Math.min(0, fanAt(z[0], z[1], z[2], z[3], z[4], u, v))) - CELL_SURFACE.aboveMm;
+    if (lim <= -T) continue; // (the wood is never below the board's bottom)
+    for (let n = 0; n < near.length;) { // (the first cut lower than the triangles there by more than aboveMm answers; a cut never that deep cannot)
+      if (typeof near[n] !== 'number') { const e = near[n++]; if (-e.depth < lim && fillInside(fillIndex(e), x, y)) return true; continue; }
       const ax = near[n], ay = near[n + 1], bx = near[n + 2], by = near[n + 3], e = near[n + 4]; n += 5;
+      if (-e.depth >= lim) continue;
       const wx = bx - ax, wy = by - ay, W2 = wx * wx + wy * wy;
       let t = W2 > 1e-18 ? ((x - ax) * wx + (y - ay) * wy) / W2 : 0; t = t < 0 ? 0 : t > 1 ? 1 : t;
       const d = Math.hypot(x - ax - t * wx, y - ay - t * wy);
-      if (d <= e.surf.reach) wood = Math.min(wood, Math.max(-T, -e.depth + e.surf.heightAt(d)));
+      if (d <= e.surf.reach && -e.depth + e.surf.heightAt(d) < lim) return true;
     }
-    if (wood < drawn - CELL_SURFACE.aboveMm) return true;
   }
   return false;
 }

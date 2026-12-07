@@ -168,13 +168,12 @@ const PLATEAU = [{ z: 1, loops: [sq(0, 0, 5)] }, { z: 2, loops: [sq(0, 0, 15)] }
     const rough2 = addOnRelief(app, 'roughing', undefined, { bit: false });
     eq([rec(rough2.id).bitId, rec(rough2.id).stepDepth], [em.id, 0.5], 'a new Roughing on the relief starts with that bit at 0.5 mm');
     app.prepare.edit(contour.id);
-    // TASK 1153 (g): a relief Contour is always Adaptive heights: no checkbox; its Leftover row ("Ridge between passes") live, no Step depth row
-    eq([row('adaptiveHeights'), row('leftover').style.display, row('leftover').classList.contains('is-off'), row('stepDepth').style.display], [null, '', false, 'none'], 'the card: no Adaptive heights row, the Leftover row in use, no Step depth row (TASK 1153)');
+    eq([row('adaptiveHeights').style.display, row('leftover').style.display, row('leftover').classList.contains('is-off'), row('stepDepth').classList.contains('is-off')], ['', '', false, true], 'the card: Adaptive heights and Leftover shown, the Step depth greyed (the Leftover sets the heights)');
+    eq(q('.cut-adaptive-heights').checked, true, 'the checkbox is on');
     app.press(row('leftover').querySelector('.cut-preset[data-value="0.1"]'));
     eq(rec(contour.id).leftover, 0.1, 'the Medium preset: Leftover 0.1');
-    // a relief Contour SAVED with Adaptive heights off (before 1124): it keeps cutting by its Step depth: that row, no Leftover row
-    app.prepare.view().setOpField('adaptiveHeights', false); app.prepare.ok(); app.prepare.edit(contour.id);
-    eq([rec(contour.id).adaptiveHeights, row('leftover').style.display, row('stepDepth').style.display, row('stepDepth').classList.contains('is-off')], [false, 'none', '', false], 'Adaptive heights off (a saved one): the Step depth in use, no Leftover row');
+    const box = q('.cut-adaptive-heights'); box.checked = false; box.dispatchEvent(new app.window.Event('change'));
+    eq([rec(contour.id).adaptiveHeights, row('leftover').classList.contains('is-off'), row('stepDepth').classList.contains('is-off')], [false, true, false], 'off: the Step depth in use again, the Leftover greyed');
     app.prepare.ok();
     // a typed Roughing step wins
     app.prepare.edit(rough.id);

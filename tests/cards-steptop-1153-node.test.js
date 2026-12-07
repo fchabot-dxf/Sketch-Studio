@@ -1,6 +1,6 @@
 // tests/cards-steptop-1153-node.test.js — TASK 1153 PART 3 (owner: "For roughing I basically usually just need tool and step depth, can you keep step depth at top"): a Roughing's
 // Step depth row sits on the card's FIRST tab (Tool), right under the Tool row (cut-panel.js CARD_TABS + the rows' order); a relief Contour's own step row (its Leftover, "Ridge between
-// passes") the same. On the Shaper node page (tests/helpers/node-app.js), a dome relief: its Roughing open: the Tool tab shows [bit, stepDepth]; its Contour: [bit, leftover]; a Roughing
+// passes") the same. On the Shaper node page (tests/helpers/node-app.js), a dome relief: its Roughing open: the Tool tab shows [bit, stepDepth]; its Contour: [bit, adaptiveHeights, stepDepth, leftover] (its box kept, owner); a Roughing
 // of a drawn square: [bit, stepDepth]. Fails on main (c7d626f3): the Step depth was on the Passes tab.
 import assert from 'node:assert/strict';
 import { open } from './helpers/node-app.js';
@@ -16,7 +16,7 @@ let checks = 0;
 const eq = (a, b, m) => { assert.deepEqual(a, b, m); checks++; };
 SettingsManager.set('DOC_UNIT', 'mm', { persist: false });
 eq(CARD_TABS[0].id, 'tool', 'the first tab is Tool');
-eq(CARD_TABS[0].rows.slice(0, 2), ['bit', 'stepDepth'], 'the Tool tab: the bit, then the Step depth (the table)');
+eq(CARD_TABS[0].rows, ['bit', 'adaptiveHeights', 'stepDepth', 'leftover'], 'the Tool tab: the bit, then a relief Contour’s Adaptive heights box (kept, owner) and the Step depth / Ridge between passes it switches (the table)');
 const app = await open({ host: 'shaper' });
 try {
   const doc = app.document, st = app.state;
@@ -32,7 +32,7 @@ try {
   const contour = addOnRelief(app, 'contour');
   app.prepare.edit(contour.id);
   app.press(doc.querySelector('#prepare-panel .cut-tab[data-tab="tool"]'));
-  eq(shown(), ['bit', 'leftover'], 'the relief Contour\'s Tool tab: its bit, then its own step ("Ridge between passes")');
+  eq(shown(), ['bit', 'adaptiveHeights', 'stepDepth', 'leftover'], 'the relief Contour\'s Tool tab: its bit, its Adaptive heights box (kept, owner), the Step depth (greyed while it is on) and its own step ("Ridge between passes")');
   app.prepare.ok();
   // a drawn square's Roughing too
   app.modes.showMode('design');

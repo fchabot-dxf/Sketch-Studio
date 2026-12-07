@@ -97,7 +97,7 @@ const SCULPTED_PRESETS = SCULPTED_ON.choices.map((c) => ({ hint: choiceId('sculp
 // TASK 1131 (owner 2026-12-06: "Tabs should have icons instead of labels, look in ddcs, I have them"): each tab declares its ICON (shaper.js TAB_ICON_BODIES: the owner's DDCS
 // drawings); the bar is ICONS ONLY, every tab the same width; a tab's name is its aria-label, and its tooltip (its hint, param-hints.js) starts with the name.
 export const CARD_TABS = [
-  { id: 'tool', hint: 'tabTool', icon: 'tool', rows: ['bit', 'stepDepth', 'leftover'] }, // TASK 842: the bit, picked from the tool table; TASK 1111: no Custom diameter / shape rows; TASK 1153 (owner: "For roughing I basically usually just need tool and step depth, can you keep step depth at top"): the Step depth right under it, and a relief Contour's own step (its Leftover, "Ridge between passes")
+  { id: 'tool', hint: 'tabTool', icon: 'tool', rows: ['bit', 'adaptiveHeights', 'stepDepth', 'leftover'] }, // TASK 842: the bit, picked from the tool table; TASK 1111: no Custom diameter / shape rows; TASK 1153 (owner: "For roughing I basically usually just need tool and step depth, can you keep step depth at top"): the Step depth right under it, and a relief Contour's own step (its Leftover, "Ridge between passes")
   { id: 'geometry', hint: 'tabGeometry', icon: 'geometry', rows: ['boundary', 'boundaryShape', 'boundaryOffset', 'cutOffset', 'walls', 'wallSide', 'holdPart', 'tabCount', 'tabWidth', 'holdThickness'] }, // TASK S2: a Contour's Wall side; TASK 1107: Hold part (Off / Tabs / Onion skin) and its rows; TASK 1122: a Roughing's Supports and their rows, beside Hold part
   { id: 'supports', hint: 'tabSupports', icon: 'supports', rows: ['supports', 'columnDia', 'ribWidth', 'supportDir', 'supportSpacingX', 'supportSpacingY', 'supportX', 'supportY', 'supportBy', 'supportsReset'] }, // TASK 1131 (owner 2026-12-06: "I think support should be its own tab"): a Roughing's Supports rows (TASK 1122), out of Geometry; their own file stays on Passes
   { id: 'heights', hint: 'tabHeights', icon: 'heights', rows: ['cutDepth', 'sculptedOn', 'topDepth', 'floorAllowance'] }, // TASK S2 (owner turn 2740): 810's Bottom row is gone: the Depth is the one depth; TASK 1107: the Stock's Sculpted parts sit on
@@ -312,6 +312,9 @@ export function createCutPanel(hostEl, opts = {}) {
         <div class="cut-bit-changed" hidden><span class="cut-bit-changed-text" data-hint="bitChanged"></span><button type="button" class="cut-bit-update" data-hint="bitUpdate"></button></div><!-- TASK 1085: its copy differs from the bit in My bits -->
         <div class="cut-hint cut-bit-note" role="note" hidden></div>
       </div>
+      <div class="cut-row" data-row="adaptiveHeights"><!-- TASK 1124: a relief Contour's Adaptive heights (the 717 Adaptive stepping row's pattern: above the Step depth it greys); TASK 1153: kept (owner), on the Tool tab above the two rows it switches -->
+        <label class="cut-check"><input type="checkbox" class="cut-adaptive-heights"><span data-hint="adaptiveHeights"></span></label>
+      </div>
       <div class="cut-row" data-row="stepDepth"><!-- TASK 1153 (owner: "keep step depth at top"): right under the Tool row (the Tool tab) -->
         <button type="button" class="cut-field-label" data-hint="stepDepth"></button>
         <div class="cut-inline cut-box">
@@ -342,13 +345,13 @@ export function createCutPanel(hostEl, opts = {}) {
   const offsetPop = $('.cut-offset-pop');
   const depthInput = $('.cut-depth'), stepInput = $('.cut-step-depth'), offsetInput = $('.cut-offset'), flipBtn = $('.cut-flip'), stepPresetsWrap = $('.cut-row[data-row="stepDepth"] .cut-presets');
   const adaptiveInput = $('.cut-adaptive'), deviationInput = $('.cut-step-deviation'), deviationPresetsWrap = $('.cut-row[data-row="stepDeviation"] .cut-presets'); // TASK 717
-  const leftoverInput = $('.cut-leftover'), leftoverPresetsWrap = $('.cut-row[data-row="leftover"] .cut-presets'); // TASK 1124
+  const heightsInput = $('.cut-adaptive-heights'), leftoverInput = $('.cut-leftover'), leftoverPresetsWrap = $('.cut-row[data-row="leftover"] .cut-presets'); // TASK 1124
   const holdModesWrap = $('.cut-hold-modes'), countInput = $('.cut-tab-count'), countPresetsWrap = $('.cut-row[data-row="tabCount"] .cut-presets') /* the Auto button, inside the count box (a row of its own would push the card past a phone's screen) */, tabWidthInput = $('.cut-tab-width'), holdThicknessInput = $('.cut-hold-thickness'); // TASK 742
   const unitEls = card.querySelectorAll('.cut-unit'); // the unit suffix labels — re-labeled to the doc unit (TASK 745: % and \u00b0 are .cut-unit-fixed)
   const clearTrigger = $('.cut-clear-trigger'), clearPop = $('.cut-clear-pop'), clearIc = $('.cut-clear-ic'), clearCur = $('.cut-clear-cur'); // TASK 745
   const bitTrigger = $('.cut-bit-trigger'), bitPop = $('.cut-bit-pop'), bitIc = $('.cut-bit-ic'), bitCur = $('.cut-bit-cur'), bitNoteEl = $('.cut-bit-note'), bitChangedEl = $('.cut-bit-changed'), bitLineEl = $('.cut-bit-line'); // TASK 842 / 852d; TASK 1085; TASK 1111: the line under the Tool menu
   const stepoverInput = $('.cut-stepover'), stepoverLen = $('.cut-stepover-len'), allowanceInput = $('.cut-finish-allowance'), loopInput = $('.cut-loop');
-  // TASK 1153 (owner's settings audit): no Layout, Order, Min terrace width, Smoothing, boundary Tool, Raster angle, Adaptive heights or Split into files rows any more (their
+  // TASK 1153 (owner's settings audit): no Layout, Order, Min terrace width, Smoothing, boundary Tool, Raster angle or Split into files rows any more (their
   // values fixed where an operation starts: cut-plan.js / prepare-view.js; a stored value is kept and honoured)
   $('.cut-sculpted-on').setAttribute('role', 'group'); // TASK 898
   // TASK 1122: a Roughing's Supports rows: the shape / direction / own-file choices and the "Cut off" shortcuts (preset buttons), the sizes and spacing (> 0) and the grid
@@ -523,6 +526,7 @@ export function createCutPanel(hostEl, opts = {}) {
   // TASK 717: ADAPTIVE stepping (per record) and its RESOLUTION (the maximum deviation: doc unit in, base mm stored)
   adaptiveInput.addEventListener('change', () => onSetField('adaptiveSteps', adaptiveInput.checked));
   deviationInput.addEventListener('change', () => { const n = parseUnit(deviationInput.value, docUnit()); if (n != null && Number.isFinite(n) && n > 0) onSetField('stepDeviation', n); else renderFields(); });
+  heightsInput.addEventListener('change', () => onSetField('adaptiveHeights', heightsInput.checked)); // TASK 1124
   // TASK 1124: a relief Contour's LEFTOVER (doc unit in, base mm stored; never finer than the relief's levels: CONTOUR_LEFTOVER.minMm)
   leftoverInput.addEventListener('change', () => { const n = parseUnit(leftoverInput.value, docUnit()); if (n != null && Number.isFinite(n) && n >= CONTOUR_LEFTOVER.minMm - 1e-9) onSetField('leftover', n); else renderFields(); });
   // offset presets popover (3x2): opens on focus (the value is selected so typing replaces it), closes on blur / pick
@@ -693,11 +697,15 @@ export function createCutPanel(hostEl, opts = {}) {
     const adaptive = declares('adaptiveSteps') && sloped && current.adaptiveSteps === true; // TASK 717: the Resolution row replaces the Step depth row
     place('adaptiveSteps', declares('adaptiveSteps') && sloped);
     // TASK 813: Step depth and Resolution both stay in place: the one Adaptive stepping does not use is greyed
-    // TASK 1124 / 1153 (g): a relief Contour is always Adaptive heights (no checkbox): its Leftover row ("Ridge between passes") sets its heights and fill rings, no Step depth
-    // row; a relief Contour saved with Adaptive heights off (before 1124) keeps cutting by its Step depth: that row, no Leftover row
-    const isContour = current.cutType === 'contour', heightsOn = isContour && Boolean(current.levels) && adaptiveHeights(current.record);
-    place('stepDepth', declares('stepDepth') && !heightsOn ? !adaptive || 'Adaptive stepping sets the steps: set its Resolution instead.' : false);
-    place('leftover', heightsOn);
+    // TASK 1124: a relief Contour: Adaptive heights (717's row pattern, TASK 813: the row it does not use stays in place, greyed): on, its Leftover ("Ridge between passes",
+    // TASK 1153) sets its heights and fill rings and the Step depth is greyed; off, the Step depth as before and the Leftover greyed. Any other Contour: neither row
+    // (TASK 1153: the owner keeps the checkbox: item 2g's "always Adaptive heights" was cancelled)
+    const isContour = current.cutType === 'contour';
+    const reliefContour = declares('adaptiveHeights') && Boolean(current.levels), heightsOn = reliefContour && adaptiveHeights(current.record);
+    place('adaptiveHeights', reliefContour);
+    heightsInput.checked = heightsOn;
+    place('stepDepth', declares('stepDepth') ? (heightsOn ? `Adaptive heights sets the heights: set its ${hintLabel('leftover')} instead.` : !adaptive || 'Adaptive stepping sets the steps: set its Resolution instead.') : false);
+    place('leftover', reliefContour ? heightsOn || `Turn Adaptive heights on to set its ${hintLabel('leftover')}.` : false);
     leftoverInput.value = lengthText(contourLeftover(current.record), { show: 'field', fractions: false }); // a tolerance: always decimals, as the Resolution
     place('stepDeviation', declares('stepDeviation') && sloped ? adaptive || 'Turn Adaptive stepping on to set its Resolution.' : false);
     adaptiveInput.checked = adaptive;
@@ -796,7 +804,7 @@ export function createCutPanel(hostEl, opts = {}) {
     // hidden rows keep no preset buttons
     renderPresets(stepPresetsWrap, declares('stepDepth') ? presetsFor(isContour ? CONTOUR_STEP_PRESETS : STEP_PRESETS) : [], 'stepDepth', Number(current.stepDepth) > 0 ? Number(current.stepDepth) : STEP_DEPTH.defaultMm);
     renderPresets(deviationPresetsWrap, declares('stepDeviation') ? RESOLUTION_PRESETS : [], 'stepDeviation', deviation);
-    renderPresets(leftoverPresetsWrap, heightsOn ? leftoverPresets() : [], 'leftover', contourLeftover(current.record)); // TASK 1124
+    renderPresets(leftoverPresetsWrap, reliefContour ? leftoverPresets() : [], 'leftover', contourLeftover(current.record)); // TASK 1124
     // TASK 842: the Tool row (a type with a bit): the picked table bit's name (its copy in the operation: still named when it has left the table). TASK 1111: the
     // card's ONLY bit setting (no Custom, typed diameter or shape: an operation's bit is a bit of My bits); under it ONE muted line, what the name does not say
     // (tool-table.js bitSummary unsaid: the copy's type, sizes and cutting length; none when the name says it all), ellipsised on a phone with its whole text in its

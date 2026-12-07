@@ -20457,3 +20457,10 @@ field's own apply (ONE undo step, setStockField). A plain one-time set (no link,
 or when the design has no relief. Test: cards-stock-model-1153-node (no relief: disabled; a 20 mm dome on a 19.05 mm board: 20, one undo step, Undo; sunk 2 mm: 22; a second 26 mm
 dome: 26; the part changed after: the board stays). Fail-first on main: `.evidence/1153/fail-first-part7.txt` ("no entry stockFromModel": no such button).
 Choice made (reported): the button is on the footer's Stock card (the board's own thickness, every design); the Prepare Stock operation's card is not given one.
+
+### PART 2 item g REVERTED (owner, through the advisor: "KEEP the relief Contour's Adaptive heights checkbox and the plain step row")
+The owner used a relief Contour with Adaptive heights OFF at a 1/32 in step and liked it: item 2g's "always Adaptive heights / the checkbox goes" is CANCELLED. This commit puts back,
+as on main: the Adaptive heights box (cut-panel.js markup + handler, CUT_TYPES contour params, param-hints adaptiveHeights), its greying rule (on: the Step depth greyed, its Leftover
+live; off: the Step depth live, the Leftover greyed; the reasons now name "Ridge between passes"). The rename of "Leftover" stays. How Adaptive computes its heights is unchanged.
+With PART 3 the box sits on the Tool tab above the two rows it switches. Tests put back: exact-relief-1124-node (main's), exact-relief-1124-live / relief-contour-1138-live (main's,
++ PART 1's note reader, the box on the Tool tab), roughing-contour-792-live helper (the box pressed off again), cards-settings-1153 / cards-steptop-1153 / cut-offset-types.

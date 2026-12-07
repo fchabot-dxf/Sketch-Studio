@@ -14,9 +14,9 @@
 //  G (both): Prepare draws the part's HEIGHT MAP (#core/height-map.js: one PNG image) under every cut layer, no pointer events; a drawn design has none.
 //  PHONE 390 x 844 (touch): the same up to the Operations list and the Review.
 // No console error / page exception. Screenshots (.evidence/792/<name>-*.png).
-// TASK 1153 (owner's settings audit): the cards lost the Layout, Order, boundary Tool, Min terrace width, Smoothing, Split into files and Adaptive heights rows (and a
-// relief Contour's Walls row): the expected row lists drop them; the Contour's Adaptive heights off and the Roughing's Nested layout are set as a saved design holds them
-// (in the store, the operation open, then its OK), as the user can no longer press them.
+// TASK 1153 (owner's settings audit): the cards lost the Layout, Order, boundary Tool, Min terrace width, Smoothing and Split into files rows (and a relief Contour's
+// Walls row): the expected row lists drop them; the Roughing's Nested layout is set as a saved design holds it (in the store, the operation open, then its OK). The relief
+// Contour's Adaptive heights box stays (owner), with its Step depth and Ridge between passes rows on the Tool tab (TASK 1153 PART 3).
 import { cardNoteLive, rowWordsLive } from '../op-row-1153-live.js'; // TASK 1153: the card's notes section is gone: its words are cut-plan.js's note functions' (or the operation's row)
 import assert from 'node:assert';
 import fs from 'node:fs';
@@ -213,18 +213,17 @@ export async function roughingContourPhase(part) {
     await pickBitLive({ evalJs, waitFor, clickEl }, 'bn-1-8in'); // TASK 1111: the 1/8 in ball nose (a Contour has no default bit any more: it asks)
     const crows = await rows();
     console.log(`${what}: the Contour card ${JSON.stringify(crows)}`);
-    // (TASK 1153: a relief Contour is always Adaptive heights: no Step depth row (its 0.25 not checked here), no Walls, Smoothing, Adaptive heights or Split into files rows)
-    assert.deepStrictEqual([crows, await evalJs(`document.querySelector('.cut-bit-cur').textContent`)],
-      [['cutDepth', 'topDepth', 'floorAllowance', 'leftover', 'cutOffset', 'bit'] /* TASK 1111: no Custom diameter / shape rows */ /* TASK 842: the Bit row; TASK 1075: the Offset */ /* TASK 1124 / 1153: a relief Contour's Ridge between passes (leftover) */, '1/8 in ball nose'], what + ': the Contour card: its Depth and Heights (TASK 810), its Ridge between passes, the 1/8 in ball nose (TASK 1111: picked in My bits)');
+    assert.deepStrictEqual([crows, await evalJs(`[document.querySelector('.cut-step-depth').value, document.querySelector('.cut-bit-cur').textContent]`)],
+      [['cutDepth', 'topDepth', 'floorAllowance', 'cutOffset', 'bit', 'adaptiveHeights', 'leftover'] /* TASK 1111: no Custom diameter / shape rows */ /* TASK 1075: the Offset */ /* TASK 1124: a relief Contour's Adaptive heights (on: its Step depth greyed, its Leftover live) */ /* TASK 1153: no Walls (a relief), Smoothing or Split into files rows; Adaptive heights, the Step depth and the Ridge between passes under the Tool row */, ['0.25', '1/8 in ball nose']],
+      what + ': the Contour card (its Heights, then its Offset, its bit, Adaptive heights and its Ridge between passes)');
     await shot(`${what}-contour-card.png`, '#prepare-panel .cut-card');
-    // TASK 1124: the new Contour starts with Adaptive heights on (its Ridge between passes row, checked above); this test reads the Contour of before (its Step depth 0.25):
-    // TASK 1153: no Adaptive heights box any more: Adaptive heights off set as a saved design holds it (the store; the operation open, its OK below generates it)
-    await evalJs(`import('/apps/shaper/src/operations-store.js').then((m) => { const o = window.__prepareView.activeOp(); m.setOpSettings(o, { ...o.settings, adaptiveHeights: false }); return true; })`);
+    // TASK 1124: the new Contour starts with Adaptive heights on (checked above); this test reads the Contour of before (its Step depth 0.25): the box pressed off
+    await clickEl('#prepare-panel .cut-tab[data-tab="tool"]'); // TASK 1153: the box is on the Tool tab
+    await clickEl('#prepare-panel .cut-row[data-row="adaptiveHeights"] .cut-check');
     await waitFor(`import('/apps/shaper/src/operations-store.js').then((m) => m.storeOps().some((o) => o.type === 'contour' && o.settings.adaptiveHeights === false))`, what + ': Adaptive heights off');
     t0 = Date.now();
     await okLive(t); // OK: the new Contour confirmed, its passes derived
     timings[what].contourOk = Date.now() - t0;
-    assert.ok(await evalJs(`import('/apps/shaper/src/operations-store.js').then((m) => m.storeOps().some((o) => o.type === 'contour' && o.settings.adaptiveHeights === false))`), what + ': OK kept the saved Adaptive heights off');
     const list = await ops();
     console.log(`${what}: Operations ${JSON.stringify(list)}`);
     const iR = list.findIndex((x) => x.startsWith('Roughing')), iC = list.findIndex((x) => x.startsWith('Contour'));

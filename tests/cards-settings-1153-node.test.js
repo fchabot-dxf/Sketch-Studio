@@ -1,6 +1,7 @@
 // tests/cards-settings-1153-node.test.js — TASK 1153 PART 2 (the owner's settings audit, items a-h, plus his two extra removals): the rows leave the operation cards, the values
 // are FIXED, and a SAVED design that holds another value still opens and cuts. On the Shaper node page (tests/helpers/node-app.js):
-//  1. the rows are ABSENT (in no card): Layout, Order, Min terrace width, Smoothing, the boundary Tool rule, Split into files (+ its number), Raster angle, Adaptive heights;
+//  1. the rows are ABSENT (in no card): Layout, Order, Min terrace width, Smoothing, the boundary Tool rule, Split into files (+ its number), Raster angle (item 2g's Adaptive
+//     heights removal was CANCELLED by the owner: the box stays; its Leftover row is renamed);
 //     the On line card has no Offset row; a Pocket has no Finish allowance row (its Spiral rows: Stepover, Loop); a Roughing on a DRAWN shape has no Adaptive stepping /
 //     Resolution rows; a relief Contour has no Walls row and its Leftover row reads "Ridge between passes"; the boundary offset row reads "Clear around part";
 //  2. the FIXED values of a new operation: a programmed Pocket's Finish allowance = the unit's default and its Raster angle Auto, also after a Roughing's allowance was set
@@ -30,7 +31,7 @@ const eq = (a, b, m) => { assert.deepEqual(a, b, m); checks++; };
 const ok = (c, m) => { assert.ok(c, m); checks++; };
 SettingsManager.set('DOC_UNIT', 'mm', { persist: false });
 SettingsManager.set('LENGTH_PRECISION', null);
-const GONE = ['roughLayout', 'roughOrder', 'minTerraceWidth', 'smoothing', 'boundaryTool', 'splitFiles', 'splitEvery', 'rasterAngle', 'adaptiveHeights'];
+const GONE = ['roughLayout', 'roughOrder', 'minTerraceWidth', 'smoothing', 'boundaryTool', 'splitFiles', 'splitEvery', 'rasterAngle'];
 
 // ── 4 first (a fresh page): the saved design ──
 const FIX = JSON.parse(fs.readFileSync(new URL('./fixtures/cards-1153-saved.json', import.meta.url), 'utf8'));
@@ -79,7 +80,7 @@ try {
   const rowState = (name) => { const r = q(`#prepare-panel .cut-row[data-row="${name}"], #prepare-panel .cut-row[data-param="${name}"]`); return !r ? 'absent' : r.style.display === 'none' ? 'none' : 'off' in r.dataset ? 'greyed' : 'live'; };
   const label = (name) => q(`#prepare-panel .cut-row[data-row="${name}"] .cut-field-label`).textContent;
   eq(GONE.map(rowState), GONE.map(() => 'absent'), '1: the removed rows are in no card: ' + GONE.join(', '));
-  for (const id of ['roughing', 'contour', 'online', 'pocket']) ok(!CUT_TYPES.find((x) => x.id === id).params.some((p) => ['roughLayout', 'roughOrder', 'minTerraceWidth', 'smoothing', 'boundaryTool', 'splitFiles', 'rasterAngle', 'adaptiveHeights'].includes(p)), `1: ${id} declares none of the removed rows (CUT_TYPES params)`);
+  for (const id of ['roughing', 'contour', 'online', 'pocket']) ok(!CUT_TYPES.find((x) => x.id === id).params.some((p) => ['roughLayout', 'roughOrder', 'minTerraceWidth', 'smoothing', 'boundaryTool', 'splitFiles', 'rasterAngle'].includes(p)), `1: ${id} declares none of the removed rows (CUT_TYPES params)`);
 
   // the relief Roughing: no Layout / Order / Min width / Smoothing / Tool / Split rows; the boundary offset is "Clear around part"
   const rough = addOnRelief(app);
@@ -87,11 +88,11 @@ try {
   eq([rowState('boundary'), rowState('boundaryOffset'), label('boundaryOffset'), rowState('adaptiveSteps'), rowState('stepDeviation')], ['live', 'live', 'Clear around part', 'none', 'none'], '1: the relief Roughing: Boundary, Clear around part (the Tool rule merged in); no Adaptive stepping rows (a part with levels)');
   { const i = q('#prepare-panel .cut-finish-allowance'); i.value = '2'; i.dispatchEvent(new app.window.Event('change')); } // a Roughing's allowance typed in its card (it used to be the next Pocket's too)
   app.prepare.ok();
-  // the relief Contour: always Adaptive heights; its Leftover row renamed; no Walls row
+  // the relief Contour: Adaptive heights on (a new one), its box kept (owner); its Leftover row renamed; no Walls row
   const contour = addOnRelief(app, 'contour');
   eq(opById(contour.id).settings.adaptiveHeights, true, '2: a new Contour is Adaptive heights');
   app.prepare.edit(contour.id);
-  eq([rowState('leftover'), label('leftover'), rowState('stepDepth'), rowState('walls')], ['live', 'Ridge between passes', 'none', 'none'], '1: the relief Contour: "Ridge between passes" (was Leftover), no Step depth row (Adaptive heights sets the heights), no Walls row');
+  eq([rowState('adaptiveHeights'), rowState('leftover'), label('leftover'), rowState('stepDepth'), rowState('walls')], ['live', 'live', 'Ridge between passes', 'greyed', 'none'], '1: the relief Contour: its Adaptive heights box (kept), "Ridge between passes" (was Leftover), the Step depth greyed (Adaptive heights sets the heights), no Walls row');
   app.prepare.ok();
   // a Roughing on a DRAWN shape: no Adaptive stepping / Resolution rows
   sel(K.A); app.prepare.addOperation('roughing'); pickOpen(app);

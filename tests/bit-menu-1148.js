@@ -23,3 +23,27 @@ export function listRow({ q, qa, press }, id) {
   for (const t of qa('.tt-list-tab')) { if (r) break; press(t); r = q(`.tt-row[data-bit="${id}"]`); }
   return r;
 }
+
+// ── the same in a REAL page (a live test: `t` = { evalJs, clickEl }) ──
+const TAB = (ty) => `.cut-bit-pop .cut-bit-tab[data-type="${ty}"]`;
+/** The open Tool menu: the tab that holds the row of bit `id` pressed (a real press through t.clickEl) when the open tab does not. Nothing when the row is shown / there is no strip. */
+export async function bitTabLive(t, id) {
+  const has = () => t.evalJs(`!!document.querySelector('.cut-bit-pop .cut-bit-opt[data-bit="${id}"]')`);
+  if (await has()) return;
+  for (const ty of await t.evalJs(`[...document.querySelectorAll('.cut-bit-pop .cut-bit-tab')].map((b) => b.dataset.type)`)) { await t.clickEl(TAB(ty)); if (await has()) return; }
+}
+/** `map` (the source of a function of a row element) of every row of the open Tool menu, tab by tab (the one list when there is no strip). */
+export async function menuRowsLive(t, map) {
+  const read = () => t.evalJs(`[...document.querySelectorAll('.cut-bit-pop .cut-bit-opt')].map(${map})`);
+  const tabs = await t.evalJs(`[...document.querySelectorAll('.cut-bit-pop .cut-bit-tab')].map((b) => b.dataset.type)`);
+  if (!tabs.length) return read();
+  const out = [];
+  for (const ty of tabs) { await t.clickEl(TAB(ty)); out.push(...await read()); }
+  return out;
+}
+/** The My bits window's list: the tab of bit `id` pressed when its row is not shown. */
+export async function listTabLive(t, id) {
+  const has = () => t.evalJs(`!!document.querySelector('#tool-table-modal .tt-row[data-bit="${id}"]')`);
+  if (await has()) return;
+  for (const ty of await t.evalJs(`[...document.querySelectorAll('#tool-table-modal .tt-list-tab')].map((b) => b.dataset.type)`)) { await t.clickEl(`#tool-table-modal .tt-list-tab[data-type="${ty}"]`); if (await has()) return; }
+}

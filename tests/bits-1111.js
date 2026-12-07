@@ -4,7 +4,8 @@
 // metric ones below), picked in the card (pickBit), and a stored record carries the copy of one (bitFields: tool-table.js recordFieldsOf).
 import { DEFAULT_BITS, saveBits, recordFieldsOf, missingBit } from '../apps/shaper/src/tool-table.js';
 import { storeOps, setOpSettings } from '../apps/shaper/src/operations-store.js';
-import { showRowLive } from './card-tab-1107.js'; // TASK 1107: every operation card is tabbed
+import { showRowLive } from './card-tab-1107.js';
+import { bitTabLive } from './bit-menu-1148.js'; // TASK 1148 // TASK 1107: every operation card is tabbed
 
 /** The bits the tests' typed diameters and default bits were: a 6 mm end mill, the 1/8 in ball nose (the Contour's default before TASK 1111). */
 export const MM_BITS = Object.freeze([
@@ -73,6 +74,7 @@ export async function pickBitLive(t, id, src = '/apps/shaper/src') {
   await showRowLive(t, '#prepare-panel .cut-bit-trigger', src); // TASK 1107: the card's Tool tab, when another tab is shown
   await t.clickEl('#prepare-panel .cut-bit-trigger');
   await t.waitFor(`!document.querySelector('.cut-bit-pop').hidden`, 'the Tool menu');
+  await bitTabLive(t, id); // TASK 1148: the bit's type tab, when another is open
   await t.clickEl(`.cut-bit-pop .cut-bit-opt[data-bit="${id}"]`);
   await t.waitFor(`(() => { const op = window.__prepareView && window.__prepareView.activeOp(); return !!op && op.settings.bitId === ${JSON.stringify(id)}; })()`, `the bit ${id} picked`);
 }
@@ -89,7 +91,7 @@ export const pickOpenLive = (t) => t.evalJs(`(async () => { const pv = window.__
   const T = await import('./src/tool-table.js'), mine = ${JSON.stringify(LIVE_PICK_BITS)}, bits = T.loadBits(), add = mine.filter((b) => !bits.some((x) => x.id === b.id));
   if (add.length) T.saveBits([...bits, ...add]);
   const id = op.type === 'contour' ? 'test-ball' : 'test-bit';
-  document.querySelector('#prepare-panel .cut-bit-trigger').click(); document.querySelector('.cut-bit-pop .cut-bit-opt[data-bit="' + id + '"]').click();
+  document.querySelector('#prepare-panel .cut-bit-trigger').click(); const tab = document.querySelector('.cut-bit-pop .cut-bit-tab[data-type="' + mine.find((b) => b.id === id).type + '"]'); if (tab) tab.click(); /* TASK 1148: its type's tab */ document.querySelector('.cut-bit-pop .cut-bit-opt[data-bit="' + id + '"]').click();
   return pv.activeOp().settings.bitId === id; })()`);
 /** BEFORE a new operation of `type` is made in the page (typeLive): its LIVE_PICK_BITS bit is put in My bits when missing and remembered as the last bit picked for
  *  its kind (cut-plan.js rememberBit), as when the user picked it before: the new operation STARTS with it (no edit of the open operation: an open operation edited

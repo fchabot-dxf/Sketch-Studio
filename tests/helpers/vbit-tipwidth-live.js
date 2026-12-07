@@ -214,6 +214,7 @@ export async function runVbitTipwidthLive({ phone = false } = {}) {
 
     // Pick 1/4 90 V-bit in Pocket -> click Preview (worker generates clearing summary) -> verify note under Bit row
     await press('.cut-bit-trigger', 'open bit pop for V-bit');
+    await press('.cut-bit-pop .cut-bit-tab[data-type="vbit"]', 'the V-bit tab'); // TASK 1148: the Tool menu's type tabs
     const vbSel = `.cut-bit-opt[data-bit="${await evalJs(`[...document.querySelectorAll('.cut-bit-opt')].find(e => e.textContent.includes('1/4 90 V-bit'))?.dataset.bit`)}"]`;
     await press(vbSel, 'pick V-bit');
     await press('.cut-preview', 'preview V-bit pocket clearing');
@@ -227,6 +228,7 @@ export async function runVbitTipwidthLive({ phone = false } = {}) {
 
     // Pick 1/2 ball nose in Pocket -> verify scallop note + inspect 3D Review
     await press('.cut-bit-trigger', 'open bit pop for ball nose');
+    await press('.cut-bit-pop .cut-bit-tab[data-type="ballnose"]', 'the ball nose tab'); // TASK 1148
     const bnSel = `.cut-bit-opt[data-bit="${await evalJs(`[...document.querySelectorAll('.cut-bit-opt')].find(e => e.textContent.includes('1/2 ball nose'))?.dataset.bit`)}"]`;
     await press(bnSel, 'pick ball nose');
     await waitFor(`/Flat width/.test(document.querySelector('.cut-row[data-row="bit"] .cut-bit-note').textContent)`, 'ball nose scallop note visible');
@@ -260,6 +262,7 @@ export async function runVbitTipwidthLive({ phone = false } = {}) {
     // phone; the hand-made sequence here tapped the sheet's header then the row 265 ms apart, which the browser took as a double tap (the row's dblclick opens it)
     await openOpLive({ evalJs, waitFor, clickEl: (sel) => press(sel, sel) }, await evalJs(`import('/apps/shaper/src/operations-store.js').then((m) => m.storeOps().find((o) => o.type === 'pocket').id)`));
     await press('.cut-bit-trigger', 'open bit pop for bowl bit');
+    await press('.cut-bit-pop .cut-bit-tab[data-type="bowl"]', 'the bowl bit tab'); // TASK 1148
     const bwSel = `.cut-bit-opt[data-bit="${await evalJs(`[...document.querySelectorAll('.cut-bit-opt')].find(e => e.textContent.includes('1/2 bowl bit'))?.dataset.bit`)}"]`;
     await press(bwSel, 'pick bowl bit');
     await waitFor(`/Flat width 3\\.175 mm/.test(document.querySelector('.cut-row[data-row="bit"] .cut-bit-note').textContent)`, 'bowl scallop note visible');

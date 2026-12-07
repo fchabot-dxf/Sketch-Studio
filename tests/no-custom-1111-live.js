@@ -20,6 +20,7 @@ import { installFakeDriveSession } from './helpers/fake-drive-session.js';
 import * as M from './helpers/stl-mesh.js';
 import { openOpLive, okLive } from './helpers/prepare-open-live.js';
 import { addOnReliefLive } from './helpers/relief-op-1078-live.js';
+import { bitTabLive } from './bit-menu-1148.js'; // TASK 1148
 
 const EVIDENCE_DIR = path.resolve('.evidence/1111');
 fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
@@ -84,6 +85,7 @@ export async function noCustomPhase(phone) {
     await cardTab('tool');
     await clickEl('#prepare-panel .cut-bit-trigger');
     await waitFor(`!document.querySelector('.cut-bit-pop').hidden`, 'the Tool menu');
+    await bitTabLive({ evalJs, clickEl }, id); // TASK 1148: the bit's type tab
     await clickEl(`.cut-bit-opt[data-bit="${id}"]`);
     await waitFor(`document.querySelector('.cut-bit-cur').textContent === ${JSON.stringify(name)}`, `the card names ${name}`);
   };

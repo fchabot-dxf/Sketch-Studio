@@ -138,6 +138,7 @@ export async function toolTablePhase({ phone }) {
     await waitFor(`!document.getElementById('tool-table-modal').open`, 'the window closes');
     await clickElRaw('#prepare-panel .cut-bit-trigger');
     await waitFor(`!document.querySelector('.cut-bit-pop').hidden`, 'the Bit menu');
+    await clickEl('.cut-bit-pop .cut-bit-tab[data-type="bowl"]'); // TASK 1148: the Tool menu's type tabs
     const bowlId = await evalJs(`[...document.querySelectorAll('.cut-bit-opt')].find((o) => o.querySelector('.cut-opt-name').textContent === '1/2 in bowl bit, 3/16 in radius').dataset.bit`);
     await clickEl(`.cut-bit-opt[data-bit="${bowlId}"]`);
     await sleep(300);

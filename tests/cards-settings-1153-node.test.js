@@ -8,7 +8,7 @@
 //     (the memory that carried it is gone); a new Contour is Adaptive heights; a new On line's offset 0;
 //  3. the Contour is refused on a drawn shape (the toolbar's button with a drawn square selected: nothing made, the notice says why); on the relief it is made;
 //  4. the SAVED design (tests/cards-saved-1153.js: every removed value stored, 3 Contours on drawn squares) saved and opened again (applyShaperDoc): its download and its split
-//     files BYTE-IDENTICAL to what origin/main c7d626f3 exported for it (tests/fixtures/cards-1153-saved.json, tests/cards-saved-1153-make.mjs); the drawn Contours are now
+//     files BYTE-IDENTICAL to what origin/main exported for it (made on c7d626f3; remade on b0aa521c after task 1143 changed the relief Roughing's paths) (tests/fixtures/cards-1153-saved.json, tests/cards-saved-1153-make.mjs); the drawn Contours are now
 //     Outside / On line / Inside operations (ids kept), the boundary rules folded into the offset; opening it again changes nothing.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

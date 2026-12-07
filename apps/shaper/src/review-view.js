@@ -385,7 +385,7 @@ export async function mountReviewView({ host, info, getInputs, look: initialLook
     disposeGroup();
     if (rel.stats.board === 'none') { // TASK 757: an empty design: no board, no grid, the Export step's empty-state message (the 2D view's) in the info
       box = null; lastSig = sig; lastRel = null;
-      lastBuild = { ms: performance.now() - t0, stages: rel.stats.ms, triangles: 0, levels: 0, skipped: rel.stats.skipped, unsetThrough: [], marks: 0, outsideStock: [], partlyOutside: [], board: 'none' };
+      lastBuild = { ms: performance.now() - t0, stages: rel.stats.ms, triangles: 0, cells: 0, levels: 0, skipped: rel.stats.skipped, unsetThrough: [], marks: 0, outsideStock: [], partlyOutside: [], board: 'none' };
       size(); render();
       showInfo([emptyText]);
       return lastBuild;
@@ -396,10 +396,10 @@ export async function mountReviewView({ host, info, getInputs, look: initialLook
     if (firstBuild) reset(); else render();
     const ms = performance.now() - t0;
     lastSig = sig;
-    lastBuild = { ms, stages: rel.stats.ms, triangles: rel.stats.triangles, levels: rel.stats.levels, skipped: rel.stats.skipped, unsetThrough: rel.stats.unsetThrough, marks: rel.marks.length, outsideStock: rel.stats.outsideStock, partlyOutside: rel.stats.partlyOutside, board: rel.stats.board };
+    lastBuild = { ms, stages: rel.stats.ms, triangles: rel.stats.triangles, cells: rel.stats.cells, levels: rel.stats.levels, skipped: rel.stats.skipped, unsetThrough: rel.stats.unsetThrough, marks: rel.marks.length, outsideStock: rel.stats.outsideStock, partlyOutside: rel.stats.partlyOutside, board: rel.stats.board };
     const notShown = rel.stats.skipped.filter((s) => s.reason === 'no-depth').length;
     // TASK 880 (owner turn 3485): the build's numbers are not shown; they go to the debug log, and the tests and the perf runs read them from lastBuild (inspect seam)
-    dbg.log('shaper', `3D build: ${rel.stats.triangles} triangles, ${rel.stats.levels} level${rel.stats.levels === 1 ? '' : 's'}, ${ms.toFixed(0)} ms`);
+    dbg.log('shaper', `3D build: ${rel.stats.triangles} triangles, ${rel.stats.cells} cells, ${rel.stats.levels} level${rel.stats.levels === 1 ? '' : 's'}, ${ms.toFixed(0)} ms`);
     const lines = [];
     if (rel.stats.board === 'profile') lines.push('Board: your Stock loop (any shape), extruded to its thickness');
     const nOut = rel.stats.outsideStock.length, nPart = rel.stats.partlyOutside.length;

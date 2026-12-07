@@ -207,10 +207,8 @@ export function carveSegment(g, ax, ay, bx, by, depth, surf, sid = -1, piece = 0
   const e = g.sources[sid];
   if (piece < e.lo) e.lo = piece;
   if (piece > e.hi) e.hi = piece;
-  // TASK 1146: on a CELLS grid (g.cells: each point stands for its cell) the crisp floor takes the lowest the bit reaches over the cell (its surface at the cell's
-  // nearest distance to the segment: segmentBoxDistance), so a cell is reached up to half its diagonal past the bit's reach
-  const cell = Math.max(g.dx, g.dy), R = surf.reach, flatTo = surf.flatTo, hx = g.dx / 2, hy = g.dy / 2;
-  const band = R + (g.cells ? Math.hypot(hx, hy) : cell / 2);
+  if (g.cells) return carveCells(g, ax, ay, bx, by, depth, surf);
+  const cell = Math.max(g.dx, g.dy), R = surf.reach, band = R + cell / 2, flatTo = surf.flatTo;
   const vx = bx - ax, vy = by - ay, L2 = vx * vx + vy * vy;
   const j0 = Math.max(0, Math.floor((Math.min(ay, by) - band - g.y0) / g.dy)), j1 = Math.min(g.ny - 1, Math.ceil((Math.max(ay, by) + band - g.y0) / g.dy));
   let changed = false;
@@ -230,11 +228,42 @@ export function carveSegment(g, ax, ay, bx, by, depth, surf, sid = -1, piece = 0
       if (d > band) continue;
       const c = Math.min(1, Math.max(0, 0.5 + (R - d) / cell));
       const cutZ = -depth + surf.heightAt(d < R ? d : R);
-      let crisp = NaN, isFlat = false; // the crisp floor: where the bit reaches the point (its cell on a CELLS grid)
-      if (g.cells) { const dc = segmentBoxDistance(ax - px, ay - py, bx - px, by - py, hx, hy); if (dc <= R) { crisp = -depth + surf.heightAt(dc); isFlat = dc <= flatTo; } }
-      else if (c >= 0.5) { crisp = cutZ; isFlat = d <= flatTo; }
       const k = j * g.nx + i;
-      if (lower(g, k, cutZ, c, crisp, isFlat, sid, piece)) { changed = true; grow(g, i, j); }
+      if (lower(g, k, cutZ, c, c >= 0.5 ? cutZ : NaN, d <= flatTo, sid, piece)) { changed = true; grow(g, i, j); }
+    }
+  }
+  return changed;
+}
+// TASK 1146: the carve of a CELLS grid (g.cells: each point stands for its cell, drawn as a column by the 3D Review): each cell's height `hc` = the lowest the bit
+// reaches over the cell (its surface at the cell's nearest distance to the segment), a plain minimum. Only `hc` is written: the smooth field, the coverage, the
+// floors' flags and owners are the POINT grid's (the Fusion part's surface and its rim rule read them; nothing reads them on a cells grid).
+function carveCells(g, ax, ay, bx, by, depth, surf) {
+  const R = surf.reach, hx = g.dx / 2, hy = g.dy / 2, band = R + Math.hypot(hx, hy), hc = g.hc, zFloor = Math.max(-g.T, -depth), flat = surf.flatTo >= R;
+  const vx = bx - ax, vy = by - ay, L2 = vx * vx + vy * vy;
+  // each cell's nearest distance, exactly: a cell whose whole box projects within the segment's span: its centre's distance across the segment less the box's
+  // half-width across it; one wholly before the start (past the end): the start's (the end's) distance to the box; one across an end: segmentBoxDistance
+  const Lv = Math.sqrt(L2), ux = Lv > 1e-9 ? vx / Lv : 0, uy = Lv > 1e-9 ? vy / Lv : 0, halfAlong = Math.abs(ux) * hx + Math.abs(uy) * hy, halfAcross = Math.abs(uy) * hx + Math.abs(ux) * hy;
+  const j0 = Math.max(0, Math.floor((Math.min(ay, by) - band - g.y0) / g.dy)), j1 = Math.min(g.ny - 1, Math.ceil((Math.max(ay, by) + band - g.y0) / g.dy));
+  let changed = false;
+  for (let j = j0; j <= j1; j++) {
+    const py = g.y0 + j * g.dy;
+    let ta = 0, tb = 1;
+    if (Math.abs(vy) > 1e-12) { const t1 = (py - band - ay) / vy, t2 = (py + band - ay) / vy; ta = Math.max(0, Math.min(t1, t2)); tb = Math.min(1, Math.max(t1, t2)); if (ta > tb) continue; }
+    else if (Math.abs(py - ay) > band) continue;
+    const xa = ax + ta * vx, xb = ax + tb * vx;
+    const i0 = Math.max(0, Math.floor((Math.min(xa, xb) - band - g.x0) / g.dx)), i1 = Math.min(g.nx - 1, Math.ceil((Math.max(xa, xb) + band - g.x0) / g.dx));
+    for (let i = i0; i <= i1; i++) {
+      const k = j * g.nx + i;
+      if (hc[k] <= zFloor) continue; // (already as deep as this cut's tip, or deeper: nothing to lower)
+      const px = g.x0 + i * g.dx, along = (px - ax) * ux + (py - ay) * uy;
+      let dc;
+      if (Lv <= 1e-9 || along + halfAlong <= 0) dc = Math.hypot(Math.max(0, Math.abs(ax - px) - hx), Math.max(0, Math.abs(ay - py) - hy)); // all of it before the start: from a
+      else if (along - halfAlong >= Lv) dc = Math.hypot(Math.max(0, Math.abs(bx - px) - hx), Math.max(0, Math.abs(by - py) - hy)); // all past the end: from b
+      else if (along >= halfAlong && along + halfAlong <= Lv) dc = Math.max(0, Math.abs((px - ax) * uy - (py - ay) * ux) - halfAcross); // beside it
+      else dc = segmentBoxDistance(ax - px, ay - py, bx - px, by - py, hx, hy); // across an end
+      if (dc > R) continue;
+      const z = flat ? zFloor : Math.max(-g.T, -depth + surf.heightAt(dc));
+      if (z < hc[k]) { hc[k] = z; changed = true; grow(g, i, j); }
     }
   }
   return changed;

@@ -20465,6 +20465,62 @@ Task 1140 (owner 2026-12-06 on his phone: a relief, a Roughing generated, a Cont
   - export-sim-801-perf-wave-passes failed on a race: the sim was asked for while the part was still carving. Fixed in 81f18386 (`simWaiting`: the run starts when the part arrives; the perf helper waits for `lastBuild.carving` false). The six sim tests then passed again (live-results-r3g.txt).
   - rough-contour-sim-1076-steepwall now passes (origin/main re-pinned it).
 - **Behaviour change** (for the advisor): the Review's 3D now shows the board with a waiting line ("Carving the part…") until its grid arrives from the worker. A live test that reads `lastBuild` must wait for `carving` false, which `tests/helpers/review-built.js` already does through the spinner.
+- **Round 4 (advisor: the Review must never draw wood above the real wood; a split only where proven)**:
+  - **The safe default.** Every cell is the plain four triangles through its exact samples unless a split is PROVEN.
+  - **Crossings.** Each crossing is now exact. It is the union, along that cell side, of every cut filed (`lowAlong`), found through a piece index made during the carve (`indexPiece`: each piece filed once, in the bucket of its middle). A wall's crossing is taken at its middle height; a crease's where it reaches the high side. Nothing low may lie beyond the crossing.
+  - **The proof.** The high side is flat at its lowest high sample, but never above the lowest the wood is anywhere on it (`minWithin`: exact over the filed cuts, less a capsule's sagitta at most a quarter cell; measured only for cuts that can go below what is known). It must still stand clearly above the low side.
+    - At a wall, the low side's triangles stand no higher than the wood on it by more than `aboveMm` (0.05 mm).
+    - At a crease, the low side holds no wall (its samples are less than `wallCells` = 2 cells apart in height).
+  - **LEVEL cells,** drawn at the exact lowest in the cell (`minWithin`, the round-1 rule):
+    - floors on more levels in one cell;
+    - a wall no line holds (`wallAcross`: a side steeper than 2 cells whose low corner's cut has a vertical side rising from its rim (`lrim`, the carve's own record) to below the high corner).
+  - **Shading.** Curved flanks have smooth SHADING normals in the shader: each triangle's corner and centre normals come from the samples' central differences, mixed by position. A normal turning more than 30° from the face keeps the face's, so floors and walls stay crisp. The geometry is unchanged.
+  - **Memory.** A cells grid no longer carries the point grid's smooth field, coverage, flags or owners. The page receives single-precision samples and the cells' steps only; the index and the carve's records stay in the worker.
+  - **Removed:** `lcv`, `lsid`, `ld`, `lux`, `luy` and the per-corner crossing bookkeeping.
+  - **Floors.** A flat part narrower than a cell (a V's tip) makes no floor: its grooves in a floor had been drawn as level pits, and its steps took 70 s.
+- **Round 4 numbers** (accept3.mjs at e6ea3390; the drawn surface vs the exact carve on the saved plans):
+
+  | Setup | Above at samples (mm) | p99 \|d\| (mm) | Beyond half a cell, points > 0.1 mm (max) | 0.1 mm metric | Carve / steps (ms, node) |
+  |---|---|---|---|---|---|
+  | em38 | 3.8e-7 | 0 | 0 (0) | 0 | 226 / 561 |
+  | gm 512 | 8.1e-7 | 1.52 | 0 (0) | 6 (1.66) | 4091 / 3255 |
+  | gm 1024 | 8.2e-7 | 0.65 | 0 (0) | 0 | 13204 / 8982 |
+  | 1/4 in ball | 8.0e-7 | 1.17 | 0 (0) | 2 (0.60) | 6107 / 3068 |
+  | tapered ball | 2.6e-7 | 1.72 | 0 (0.014) | 3774 (0.40) | 5166 / 4141 |
+  | bowl | 8.4e-7 | 0.86 | 0 (0) | 0 | 417 / 342 |
+  | V 60° | 3.8e-7 | 0.57 | 264 (0.29) | 2243 (0.59) | 14470 / 12194 |
+
+  - Round 3 had: 1/4 in ball 580 points (10.2 mm), V 4567 (3.6), gm 17 / 101, em38 2, tapered ball 13, bowl 6.
+  - The V's 264 points (max 0.29 mm) are where the triangles' chords cross a V trough between samples: the between-samples kind, not a wall placed wrongly.
+  - p99 rises where cells are drawn level at their lowest. That error is below the wood, not above it.
+- **Round 4 pictures** (.evidence/1146/round4/; before = round 3's head 41f444db, from a git archive of that commit in the scratchpad; after: dd7f9f6e, the V at e6ea3390; before | after `*-closeup2-r3-r4.png`):
+
+  | View | Composite md5 |
+  |---|---|
+  | em38 | a65137af48f163b886069d9d4673769f |
+  | em16 | bd2e8b9c2f4d607ca6c52e3710037fe2 |
+  | gm 0.45 | 7eab9764d6525f4c9a3a8afdbfccdfba |
+  | gm 0.2 | 8379b0842d9795f86ad9bc05eb724e94 |
+  | V 60° | 6bc375c3864ca54b5cc1cc5639ffa52c |
+  | tapered ball | 7481a0e19239bbe14f5239cd9b2809fb |
+  | 1/4 in ball | e657771b43aa854ea938213da09024b7 |
+  | bowl | 5a1ba9d5a11a6d56565707e555d23427 |
+
+  - Curved flanks are smooth-shaded, and the V has no pits.
+  - Walls no line holds are level cells: small teeth along steep wall tops.
+  - The bowl's crease line is smooth, with some chips where the proof fails.
+- **Memory per grid:**
+  - The carve's records are `hl` (8 B per lattice point), `lflat` (1 B) and `lrim` (4 B), plus `hc` (8 B per cell): about 15.8 MB at 512 cells, 63 MB at 1024 and 252 MB at 2048. Round 3: 56 / 224 / 893 MB.
+  - The piece index is about 1.5 to 1.9 M entries, about 12 to 15 MB (gm, ball, taper).
+  - All of that stays in the worker. The page receives the samples in single precision, `hc` and the cells' steps: 10.5 / 42 / 168 MB.
+- **Tests.** review-truth-1146-node asserts, on a quarter-cell grid over random paths for each of the 8 bits, that no drawn point stands more than 0.15 mm above the highest wood within half a cell (worst 0.121 mm: a tapered flank meeting the board's bottom inside a cell). A mutation check shows it bites: high flats raised 0.3 mm give 3884 points over; a cut left out of the drawn grid gives 28886.
+  - bit-sim-1079 now compares the samples, not the smooth field (a cells grid holds none).
+- **The animation.** A simulation's grid (carved on the page as it plays) is drawn as the plain triangles through its samples. Only the part's grid carries proven steps, made in the worker: proving them for each redraw cost a median 289 ms (export-sim-801-perf-wave-3d failed until 98b011b9). The run's end shows the part's own grid with its steps.
+- **Bug number.** This task's bug is now BUG-919: task 1147 took BUG-918 on main.
+- **Round 4 runs** (after merging origin/main, 35068a69):
+  - The lock taken in the main lane, in batches of at most 25 minutes. Measures under 3 minutes ran outside it.
+  - 90 affected quick tests: 90 / 90 pass (quick-results-r4.txt).
+  - 21 Review / sim / relief live tests: 20 / 21 pass (live-results-r4.txt). perf-wave-3d failed as described under "The animation".
 ## TURN 1147
 - Task 1147 (BUG-918): a double tap on an Operations row did nothing on iOS (no dblclick for touch). ONE shared detector packages/ui/double-activation.js (bindDoubleActivation: two click activations, same keyed target, 500 ms / 22 px, a dragged press or keyboard click not counting, no dblclick listened to). Replaced every dblclick listener of the apps: apps/shaper/src/op-list.js (row opens card), apps/shaper/src/review-view.js (fit), packages/ui/design-info-panel.js (sketch rename), apps/penplotter/src/interaction.js (canvas: end polyline), apps/penplotter/src/toolpath-layers-panel.js (row + name: target editing; the name span now shares the row's one binding). Kept: packages/ui/document-buffer-core.js:211 (an input signal), apps/sketchstudio/index.html:439 (preventDefault of iOS zoom, not an action), canvas pairing in selection-tools.js (already press-based).
 - touch-action: manipulation on .ops-pick (apps/shaper/index.html). Tests: NEW tests/double-activation-1147-node.test.js; NEW tests/double-tap-1147-live.test.js (phone, real touch, dblclick suppressed); tests/opfirst-ui-s2-node.test.js now sends two clicks (mechanism changed).

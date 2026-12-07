@@ -101,7 +101,10 @@ export function createCarveGrid({ minX, minY, maxX, maxY, thickness, inBoard = n
     // of the cut that is lowest at the centre, the edge of the lowest cut that does not reach the centre
     g.zc = g.hc.slice(); g.gx = new Float32Array(n); g.gy = new Float32Array(n);
     g.wnx = new Float32Array(n); g.wny = new Float32Array(n); g.wb = new Float32Array(n).fill(-Infinity); // (the centre's cut: its direction from the travel, how far past the centre it ends)
-    g.wam = new Uint8Array(n); g.eam = new Uint8Array(n); // (1: cuts as low as the centre's / cuts that miss the centre come from other directions: no one edge line holds)
+    g.w2x = new Float32Array(n); g.w2y = new Float32Array(n); g.w2b = new Float32Array(n).fill(-Infinity); // (as low from another direction: a second candidate edge)
+    g.wam = new Uint8Array(n); // (1: as low from a third direction: no edge line of the centre's cut holds)
+    g.wz = new Float64Array(n).fill(Infinity); g.oz = new Float64Array(n).fill(Infinity); // (the lowest over the cell of the centre's cut; of every other cut over the centre)
+    g.e2z = new Float64Array(n).fill(Infinity); g.e2x = new Float32Array(n); g.e2y = new Float32Array(n); g.e2e = new Float32Array(n); g.eam = new Uint8Array(n); // (cuts missing the centre from a second direction; a third)
     g.edz = new Float64Array(n).fill(Infinity); g.enx = new Float32Array(n); g.eny = new Float32Array(n); g.ee = new Float32Array(n);
     const NX = nx + 1, NY = ny + 1;
     g.hn = new Float64Array(NX * NY);
@@ -140,7 +143,7 @@ export function isoFromHigh(g, low, len) {
 /** Back to the uncut board (its seed); all of it dirty. */
 export function resetCarveGrid(g) {
   g.h.set(g.seed.h); g.hc.set(g.seed.hc); g.cov.set(g.seed.cov); g.flat.fill(1); g.own.fill(-1); g.sources.length = 0; g.sourceOf.clear();
-  if (g.cells) { g.zc.set(g.seed.zc); g.gx.fill(0); g.gy.fill(0); g.wb.fill(-Infinity); g.wam.fill(0); g.edz.fill(Infinity); g.eam.fill(0); g.hn.set(g.seed.hn); }
+  if (g.cells) { g.zc.set(g.seed.zc); g.gx.fill(0); g.gy.fill(0); g.wb.fill(-Infinity); g.w2b.fill(-Infinity); g.wam.fill(0); g.wz.fill(Infinity); g.oz.fill(Infinity); g.edz.fill(Infinity); g.e2z.fill(Infinity); g.eam.fill(0); g.hn.set(g.seed.hn); }
   g.dirty = { i0: 0, i1: g.nx - 1, j0: 0, j1: g.ny - 1 };
 }
 /** The dirty rectangle (points, inclusive) the meshes have taken: cleared. */
@@ -292,21 +295,29 @@ function carveCells(g, ax, ay, bx, by, depth, surf) {
       if (d <= R) {
         const zcut = flat ? zFloor : Math.max(-T, -depth + surf.heightAt(d)), b = d > 1e-9 ? R - d : Infinity;
         // the lowest at the centre; on a tie (pieces of one pass, one depth) the one whose edge lies farthest past the centre: the union of their reaches ends there
-        const tie = zcut >= zc[k] - EPS && zcut <= zc[k] + EPS;
-        if (tie && d > 1e-9 && Number.isFinite(g.wb[k]) && (ex * g.wnx[k] + ey * g.wny[k]) / d < SAME_DIR) g.wam[k] = 1; // (as low, from another direction)
-        if (zcut < zc[k] - EPS || (tie && b > g.wb[k])) {
-          if (!tie) g.wam[k] = 0;
-          zc[k] = Math.min(zc[k], zcut);
+        const tie = zcut >= zc[k] - EPS && zcut <= zc[k] + EPS, ux1 = d > 1e-9 ? ex / d : 0, uy1 = d > 1e-9 ? ey / d : 0;
+        if (zcut < zc[k] - EPS) { // lower: this cut alone, its slope, where it ends past the centre
+          if (g.wz[k] < g.oz[k]) g.oz[k] = g.wz[k]; // (the cut it replaces still lies over the cell)
+          g.wz[k] = z; zc[k] = zcut;
           const s = flat || d < 1e-9 || zcut <= -T ? 0 : slopeAt(surf, d) / d; // (the profile's slope, along the direction away from the travel)
-          g.gx[k] = s * ex; g.gy[k] = s * ey; changed = true; grow(g, i, j);
-          g.wb[k] = b; if (d > 1e-9) { g.wnx[k] = ex / d; g.wny[k] = ey / d; } // (where this cut ends, past the centre, away from its travel)
+          g.gx[k] = s * ex; g.gy[k] = s * ey; g.wb[k] = b; g.wnx[k] = ux1; g.wny[k] = uy1; g.w2b[k] = -Infinity; g.wam[k] = 0; changed = true; grow(g, i, j);
+        } else if (!tie) { if (z < g.oz[k]) { g.oz[k] = z; changed = true; grow(g, i, j); } // (a cut over the centre, not the lowest there: how low it goes in the cell)
+        } else if (tie && b > -Infinity) {
+          if (z < g.wz[k]) g.wz[k] = z; // as low (a pass's next piece, another pass at that depth): where it ends, in its own direction: the two directions whose ends
+          // lie farthest past the centre are kept (cellSurfaces keeps the one whose line the corners agree with)
+          if (!Number.isFinite(g.wb[k]) || ux1 * g.wnx[k] + uy1 * g.wny[k] >= SAME_DIR) { if (b > g.wb[k]) { g.wb[k] = b; g.wnx[k] = ux1; g.wny[k] = uy1; changed = true; grow(g, i, j); } }
+          else if (!Number.isFinite(g.w2b[k]) || ux1 * g.w2x[k] + uy1 * g.w2y[k] >= SAME_DIR) { if (b > g.w2b[k]) { g.w2b[k] = b; g.w2x[k] = ux1; g.w2y[k] = uy1; changed = true; grow(g, i, j); } }
+          else if (!g.wam[k]) { g.wam[k] = 1; changed = true; grow(g, i, j); } // (a third direction: no one line holds)
         }
       } else {
-        const tie = z >= edz[k] - EPS && z <= edz[k] + EPS;
-        if (Number.isFinite(edz[k]) && (ex * g.enx[k] + ey * g.eny[k]) / d < SAME_DIR) g.eam[k] = 1; // (another cut that misses the centre, from another direction)
-        if (z < edz[k] - EPS || (tie && R - d > g.ee[k])) { // (the lowest that misses the centre; on a tie the one whose edge comes nearest the centre)
-          edz[k] = Math.min(edz[k], z); g.enx[k] = ex / d; g.eny[k] = ey / d; g.ee[k] = R - d; changed = true; grow(g, i, j);
-        }
+        // the cuts that miss the centre, by direction: the first direction's lowest (on a tie the one whose edge comes nearest the centre), a second direction's
+        // lowest likewise, a third: flagged (no one edge line holds)
+        const nx1 = ex / d, ny1 = ey / d, ee1 = R - d;
+        if (!Number.isFinite(edz[k]) || nx1 * g.enx[k] + ny1 * g.eny[k] >= SAME_DIR) {
+          if (z < edz[k] - EPS || (z <= edz[k] + EPS && ee1 > g.ee[k])) { edz[k] = Math.min(edz[k], z); g.enx[k] = nx1; g.eny[k] = ny1; g.ee[k] = ee1; changed = true; grow(g, i, j); }
+        } else if (!Number.isFinite(g.e2z[k]) || nx1 * g.e2x[k] + ny1 * g.e2y[k] >= SAME_DIR) {
+          if (z < g.e2z[k] - EPS || (z <= g.e2z[k] + EPS && ee1 > g.e2e[k])) { g.e2z[k] = Math.min(g.e2z[k], z); g.e2x[k] = nx1; g.e2y[k] = ny1; g.e2e[k] = ee1; changed = true; grow(g, i, j); }
+        } else if (!g.eam[k]) { g.eam[k] = 1; changed = true; grow(g, i, j); }
       }
     }
   }
@@ -376,7 +387,7 @@ export function fillRings(g, rings, depth) {
       for (let i = i0; i <= i1; i++) {
         const k = j * g.nx + i;
         if (lower(g, k, -depth, 1, -depth, true, sid, 0)) { changed = true; grow(g, i, j); }
-        if (g.cells && Math.max(-g.T, -depth) < g.zc[k]) { g.zc[k] = Math.max(-g.T, -depth); g.gx[k] = 0; g.gy[k] = 0; g.wb[k] = -Infinity; changed = true; grow(g, i, j); } // (TASK 1146: its centre: a flat floor)
+        if (g.cells && Math.max(-g.T, -depth) < g.zc[k]) { g.zc[k] = Math.max(-g.T, -depth); g.gx[k] = 0; g.gy[k] = 0; g.wb[k] = -Infinity; g.w2b[k] = -Infinity; g.wam[k] = 0; if (g.wz[k] < g.oz[k]) g.oz[k] = g.wz[k]; g.wz[k] = g.zc[k]; changed = true; grow(g, i, j); } // (TASK 1146: its centre: a flat floor)
       }
     }
   }
@@ -427,17 +438,40 @@ export function cellSurfaces(g, A, B, j0 = 0, j1 = g.ny - 1) {
   for (let j = Math.max(0, j0); j <= Math.min(g.ny - 1, j1); j++) for (let i = 0; i < nx; i++) {
     const k = j * nx + i, zH = g.zc[k], steep = Math.hypot(g.gx[k], g.gy[k]) > CELL_SURFACE.maxSlope, gx = steep ? 0 : g.gx[k], gy = steep ? 0 : g.gy[k], corner = [j * NX + i, j * NX + i + 1, (j + 1) * NX + i, (j + 1) * NX + i + 1];
     let edge = false, n0 = 0, n1 = 0, e = 0, zL = 0;
-    if (Number.isFinite(g.edz[k]) && !g.eam[k]) {
+    if (Number.isFinite(g.edz[k])) {
       n0 = g.enx[k]; n1 = g.eny[k]; e = g.ee[k];
       edge = g.edz[k] < zH + e * (gx * n0 + gy * n1) - tol; // (a real step where the edge crosses: the cut's floor below the main plane there)
       zL = g.edz[k];
+      // the corners must agree: on the main side none below the main plane (no other cut there), on the cut's side none above the main plane
+      for (let q = 0; q < 4 && edge; q++) { const side = OX[q] * n0 + OY[q] * n1 < e, zp = zH + gx * OX[q] + gy * OY[q], w = hn[corner[q]]; if (side ? w > zp - tol : w < zp - tol) edge = false; }
+      // a cut from another direction (each lies beyond its own tangent line, seen from the centre): it must not reach the main side (its corners, where the
+      // line crosses the cell's sides); a third direction: no edge
+      if (edge && (g.eam[k] || (Number.isFinite(g.e2z[k]) && g.e2z[k] < zH + tol && !sideClear(OX, OY, n0, n1, e, g.e2x[k], g.e2y[k], g.e2e[k])))) edge = false;
     }
-    if (!edge && Number.isFinite(g.wb[k]) && !g.wam[k]) { // the centre's own cut ENDS inside the cell: beyond its edge the wood is higher (another floor, the top): flat at its corners' lowest
-      const ux = g.wnx[k], uy = g.wny[k], b = g.wb[k];
-      let zB = Infinity;
-      for (let q = 0; q < 4; q++) if (OX[q] * ux + OY[q] * uy > b) zB = Math.min(zB, hn[corner[q]]);
+    for (let c = 0; c < 2 && !edge && !g.wam[k]; c++) { // the centre's own cut ENDS inside the cell (two directions kept): beyond its edge the wood is higher (another floor, the top),
+      // flat at its corners' lowest; the line the corners agree with (beyond it all higher than the main plane, before it none)
+      const b = c ? g.w2b[k] : g.wb[k], ux = c ? g.w2x[k] : g.wnx[k], uy = c ? g.w2y[k] : g.wny[k];
+      if (!Number.isFinite(b)) continue;
+      let zB = Infinity, agree = true;
+      for (let q = 0; q < 4; q++) {
+        const beyond = OX[q] * ux + OY[q] * uy > b, zp = zH + gx * OX[q] + gy * OY[q], w = hn[corner[q]];
+        if (beyond) { zB = Math.min(zB, w); if (w < zp + tol) agree = false; } else if (w > zp + tol) agree = false;
+      }
+      // with two directions kept, the region beyond this line must lie beyond the other's line too (else that cut takes some of it): the region's corners and
+      // where the line crosses the cell's sides
+      const ob = c ? g.wb[k] : g.w2b[k], ox2 = c ? g.wnx[k] : g.w2x[k], oy2 = c ? g.wny[k] : g.w2y[k];
+      if (agree && Number.isFinite(ob)) {
+        const pts = [];
+        for (let q = 0; q < 4; q++) {
+          const ax = OX[q], ay = OY[q], bx = OX[(q === 0 ? 1 : q === 1 ? 3 : q === 3 ? 2 : 0)], by = OY[(q === 0 ? 1 : q === 1 ? 3 : q === 3 ? 2 : 0)];
+          const fa = ax * ux + ay * uy - b, fb = bx * ux + by * uy - b;
+          if (fa > 0) pts.push([ax, ay]);
+          if ((fa > 0) !== (fb > 0)) { const t = fa / (fa - fb); pts.push([ax + (bx - ax) * t, ay + (by - ay) * t]); }
+        }
+        for (const [px, py] of pts) if (px * ox2 + py * oy2 < ob - 1e-9) agree = false;
+      }
       // (not when a cut that misses the centre goes lower than that: it may cut there, between the corners)
-      if (Number.isFinite(zB) && zB > zH + b * (gx * ux + gy * uy) + tol && !(g.edz[k] < zB - tol)) { edge = true; n0 = -ux; n1 = -uy; e = -b; zL = zB; }
+      if (agree && Number.isFinite(zB) && zB > zH + b * (gx * ux + gy * uy) + tol && !(g.edz[k] < zB - tol) && !(g.oz[k] < zB - tol)) { edge = true; n0 = -ux; n1 = -uy; e = -b; zL = zB; }
     }
     let lowH = 0, lowL = 0;
     for (let q = 0; q < 4; q++) {
@@ -446,15 +480,27 @@ export function cellSurfaces(g, A, B, j0 = 0, j1 = g.ny - 1) {
       else lowH = Math.max(lowH, zH + gx * ox + gy * oy - wood);
     }
     // a cut the pieces do not show (narrower than the samples: it passes between the centre and the corners) still takes the cell's lowest (hc) below them
-    let drawnMin = edge ? zL - lowL : Infinity;
-    for (let q = 0; q < 4; q++) drawnMin = Math.min(drawnMin, zH - lowH + gx * OX[q] + gy * OY[q]);
-    if (steep || g.hc[k] < drawnMin - tol) { // a steep flank, or such a cut: level, at the lowest the cuts reach over the cell (hc: never above the wood anywhere in it)
+    let hMin = Infinity;
+    for (let q = 0; q < 4; q++) hMin = Math.min(hMin, zH - lowH + gx * OX[q] + gy * OY[q]);
+    const drawnMin = edge ? Math.min(hMin, zL - lowL) : hMin;
+    // (or a cut over the centre that is not the lowest there yet dips below the main plane in the cell: the plane does not hold)
+    if (steep || g.hc[k] < drawnMin - tol || g.oz[k] < hMin - tol) { // a steep flank, or such a cut: level, at the lowest the cuts reach over the cell (hc: never above the wood anywhere in it)
       A[4 * k] = g.hc[k]; A[4 * k + 1] = 0; A[4 * k + 2] = 0; A[4 * k + 3] = 0; B[4 * k] = 0; B[4 * k + 1] = 0; B[4 * k + 2] = 0; B[4 * k + 3] = 0;
       continue;
     }
     A[4 * k] = zH - lowH; A[4 * k + 1] = gx; A[4 * k + 2] = gy; A[4 * k + 3] = edge ? 1 : 0;
     B[4 * k] = edge ? n0 : 0; B[4 * k + 1] = edge ? n1 : 0; B[4 * k + 2] = e; B[4 * k + 3] = edge ? zL - lowL : 0;
   }
+}
+// does the part of the cell (corners OX, OY) where (p . n) >= e lie wholly where (p . m) >= f? (its corners there, and where the line crosses the cell's sides)
+function sideClear(OX, OY, n0, n1, e, m0, m1, f) {
+  const ring = [0, 1, 3, 2];
+  for (let r = 0; r < 4; r++) {
+    const a = ring[r], b = ring[(r + 1) % 4], fa = OX[a] * n0 + OY[a] * n1 - e, fb = OX[b] * n0 + OY[b] * n1 - e;
+    if (fa >= 0 && OX[a] * m0 + OY[a] * m1 < f - 1e-9) return false;
+    if ((fa >= 0) !== (fb >= 0)) { const t = fa / (fa - fb), px = OX[a] + (OX[b] - OX[a]) * t, py = OY[a] + (OY[b] - OY[a]) * t; if (px * m0 + py * m1 < f - 1e-9) return false; }
+  }
+  return true;
 }
 /** The drawn surface at (x, y) (cellSurfaces' A, B): the piece of its cell there (no lower than the board's bottom: -T = no wood). The 3D's shader draws the same. */
 export function cellSurfaceAt(g, A, B, x, y) {

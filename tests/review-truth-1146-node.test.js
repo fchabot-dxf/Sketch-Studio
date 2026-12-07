@@ -184,7 +184,7 @@ const refPieceDist = (ax, ay, bx, by, x, y) => { const vx = bx - ax, vy = by - a
       for (let a = 1; a < 4; a += 2) for (let b = 1; b < 4; b += 2) { const x = cx + (a / 2 - 1) * hx, y = cy + (b / 2 - 1) * hy; worstDense = Math.max(worstDense, cellSurfaceAt(g, A, B, x, y) - exact(x, y)); }
     }
   }
-  ok(worstSample <= 1e-5, `random paths x ${BITS.length} bits: the drawn surface (planes, edges) never above the exact carve at ${samples} sample points (cell centres and corners; worst ${worstSample.toExponential(2)} mm); between them (4 more points a cell) at most ${worstDense.toFixed(3)} mm`);
+  ok(worstSample <= 1e-5 && worstDense <= 0.25 * 0.2, `random paths x ${BITS.length} bits: the drawn surface (planes, edges) never above the exact carve at ${samples} sample points (cell centres and corners; worst ${worstSample.toExponential(2)} mm); between them (4 more points a cell) at most ${worstDense.toFixed(3)} mm (within the wall tolerance, a quarter of the 0.2 mm cell)`);
 }
 // a ball's scallops JOIN (no wall between most cells); an end mill's wall runs WHERE ITS CUT ENDS (not on the grid's lines)
 {

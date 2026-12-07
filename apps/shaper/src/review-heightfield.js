@@ -13,7 +13,7 @@
 const MAX_STEPS = 8192; // cells a ray may cross (a grid is at most this wide across its diagonal: CARVE_GRID's cap)
 
 const PARS = /* glsl */`
-varying vec3 vHfWorld;
+centroid varying vec3 vHfWorld; // (centroid: at the box's edge a pixel's centre may lie off the box; a covered sample's point is on it, so its ray meets the box)
 uniform sampler2D hfHeights;   // R32F, one texel per cell: its height (0 the board's top, -T its bottom: no wood)
 uniform vec4 hfGrid;           // the cells' corner (x, y = sketch y) and size (dx, dy)
 uniform ivec2 hfCells;         // nx, ny
@@ -39,7 +39,8 @@ bool hfMarch(vec3 o, vec3 d, out vec3 P, out vec3 N, out int kind) {
   if (t0 >= 0.0 && hfSolid(h)) { // entering the box: its top (an uncut cell), its bottom (under any wood), its side (below the cell's top)
     if (face == 1 && d.y < 0.0 && h >= -1e-6) { P = p; N = vec3(0.0, 1.0, 0.0); kind = 0; return true; }
     if (face == 1 && d.y > 0.0) { P = p; N = vec3(0.0, -1.0, 0.0); kind = 3; return true; }
-    if (face != 1 && p.y <= h) { P = p; N = face == 0 ? vec3(-sign(d.x), 0.0, 0.0) : vec3(0.0, 0.0, -sign(d.z)); kind = 2; return true; }
+    if (face != 1 && p.y < h - 1e-3) { // (a ray grazing in by the side at the top edge is the top, below: the board beyond hides it)
+      P = p; N = face == 0 ? vec3(-sign(d.x), 0.0, 0.0) : vec3(0.0, 0.0, -sign(d.z)); kind = 2; return true; }
   }
   int si = d.x > 0.0 ? 1 : -1, sj = d.z > 0.0 ? 1 : -1;
   float tdi = abs(DX * inv.x), tdj = abs(DZ * inv.z);
@@ -113,7 +114,7 @@ export function createHeightField(THREE) {
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vHfWorld;')
+      .replace('#include <common>', '#include <common>\ncentroid varying vec3 vHfWorld;')
       .replace('#include <project_vertex>', '#include <project_vertex>\nvHfWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     shader.fragmentShader = shader.fragmentShader
       .replace('void main() {', PARS + MAIN)

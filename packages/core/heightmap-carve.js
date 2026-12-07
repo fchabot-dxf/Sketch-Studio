@@ -257,8 +257,8 @@ function carveCells(g, ax, ay, bx, by, depth, surf) {
       if (hc[k] <= zFloor) continue; // (already as deep as this cut's tip, or deeper: nothing to lower)
       const px = g.x0 + i * g.dx, along = (px - ax) * ux + (py - ay) * uy;
       let dc;
-      if (Lv <= 1e-9 || along + halfAlong <= 0) dc = Math.hypot(Math.max(0, Math.abs(ax - px) - hx), Math.max(0, Math.abs(ay - py) - hy)); // all of it before the start: from a
-      else if (along - halfAlong >= Lv) dc = Math.hypot(Math.max(0, Math.abs(bx - px) - hx), Math.max(0, Math.abs(by - py) - hy)); // all past the end: from b
+      if (Lv <= 1e-9 || along + halfAlong <= 0) { const ox = Math.max(0, Math.abs(ax - px) - hx), oy = Math.max(0, Math.abs(ay - py) - hy); dc = Math.sqrt(ox * ox + oy * oy); } // all of it before the start: from a
+      else if (along - halfAlong >= Lv) { const ox = Math.max(0, Math.abs(bx - px) - hx), oy = Math.max(0, Math.abs(by - py) - hy); dc = Math.sqrt(ox * ox + oy * oy); } // all past the end: from b
       else if (along >= halfAlong && along + halfAlong <= Lv) dc = Math.max(0, Math.abs((px - ax) * uy - (py - ay) * ux) - halfAcross); // beside it
       else dc = segmentBoxDistance(ax - px, ay - py, bx - px, by - py, hx, hy); // across an end
       if (dc > R) continue;

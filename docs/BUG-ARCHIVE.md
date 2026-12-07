@@ -4902,6 +4902,22 @@ An archive of bugs reported by the owner and bugs found by the advisor or worker
 - **Family:** `file-open`
 - **History:** reported 2026-12-06; fixed in task `1144`.
 
+### BUG-918
+- **Date / turn:** 2026-12-06 (task `1145` found the cause; task `1146` fixed it)
+- **Reported by:** the owner, on his Green Man relief (scale 1.4605, board 19.05 mm, Roughing 3/8 in end mill + Contour 1/8 in ball nose): "I think the spikes are added, they aren't leftover material"; "How come with an end mill that cuts square I have smooth walls and what looks like the model surface?"; "I don't want steps joined"
+- **App(s) & host:** Shaper 3D Review and its simulation (web)
+- **Report:** a forest of tall SPIKES once a ball-nose Contour was ticked; slanted ramps joining the steps.
+- **What was wrong:** the Review drew a MESH of its height grid with two rules that INVENT heights. (1) The ball-nose RIM rule (`heightmap-carve.js` createRimRule, task 1095): where a neighbour's cut "does not reach" the crossing on a cell edge (`surfaceOf` -> Infinity, or a piece outside the +-2-piece window), `stopAt`, `finish` and the junction fan clamped the vertex to `top` = the board's top: a vertex at z = 0 deep inside a pocket (1145: 406 spike groups on the Green Man, max 12.7 mm above the real wood; a 1/8 in end mill: 0). (2) A quad whose corners sit on three or more levels was drawn as two triangles with shared, averaged normals: the slanted ramps.
+- **Cause:** `packages/core/relief-model.js` createSettledBuilder (the settled mesh: displaced quads, the rim split, the junction fan) over `heightmap-carve.js` createRimRule.
+- **Fix:** the Review's stock IS its grid and nothing else: `CARVE_GRID` declares CELLS (`cells: true`, gridPoints: cells tile the rectangle, a point at each centre); a cells grid's carve (`carveCells`) writes each cell's height = the LOWEST any bit reaches over the cell (the bit's own profile at the cell's exact nearest distance to each piece, `segmentBoxDistance` + exact fast paths; a plain minimum: a cell no cut reaches keeps what it had). The 3D draws that grid as COLUMNS (`apps/shaper/src/review-heightfield.js`: the heights in a texture, a fragment shader walks the ray cell by cell: a flat top per cell, a vertical wall between two cells of different heights, no joining face), for the finished part and the simulation alike. relief-model builds no settled mesh any more (its meshes are the board beyond the grid). The Fusion part's mesh (`adaptive-mesh.js` partMesh) still uses createRimRule: NOT changed here (see Not fixed).
+- **Not fixed (for the advisor):** the Fusion part (adaptive-mesh partMesh, the add-in's machined part) reads the same createRimRule with the same `top` clamp: it can draw the same false spikes in Fusion (not measured here).
+- **Task id(s):** `1145` (cause), `1146` (fix)
+- **Fix merge sha:** pending (branch `agents/review-truth-1146`)
+- **Guarding test file(s):** `tests/review-truth-1146-node.test.js` (the property: random paths x every bit kind: no cell higher after a carve, every cell = the exact lowest over it, never above the exact surface anywhere in its cell; the Review reads no rim rule), `tests/review-truth-1146-live.test.js` (the real page draws the grid's cells)
+- **Status:** fixed (web Review and simulation); the Fusion part open
+- **Family:** `bit-sim`
+- **History:** reported 2026-12-06 (the owner); cause found in task `1145`; fixed in task `1146`.
+
 ### BUG-914
 - **Date / turn:** 2026-12-06 (task `1136`)
 - **Reported by:** the owner, on his phone, live app, a detailed STL relief in Shaper: toolpaths "taking forever" (two rows spinning 7 minutes), the page RELOADED by itself in between (his log: two different page loads: Android dropped the tab), a card's OK that ignored taps while the form still scrolled.

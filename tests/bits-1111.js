@@ -5,7 +5,7 @@
 import { DEFAULT_BITS, saveBits, recordFieldsOf, missingBit } from '../apps/shaper/src/tool-table.js';
 import { storeOps, setOpSettings } from '../apps/shaper/src/operations-store.js';
 import { showRowLive } from './card-tab-1107.js';
-import { bitTabLive } from './bit-menu-1148.js'; // TASK 1148 // TASK 1107: every operation card is tabbed
+import { bitTabLive, bitOpt } from './bit-menu-1148.js'; // TASK 1148 // TASK 1107: every operation card is tabbed
 
 /** The bits the tests' typed diameters and default bits were: a 6 mm end mill, the 1/8 in ball nose (the Contour's default before TASK 1111). */
 export const MM_BITS = Object.freeze([
@@ -28,7 +28,9 @@ export const bitFields = (id) => {
 export function pickBit(app, id) {
   const q = (s) => { const e = app.document.querySelector(s); if (!e) throw new Error(`pickBit: ${s} not found`); return e; };
   app.press(q('.cut-bit-trigger'));
-  app.press(q(`.cut-bit-opt[data-bit="${id}"]`));
+  const opt = bitOpt({ q: (s) => app.document.querySelector(s), qa: (s) => [...app.document.querySelectorAll(s)], press: app.press }, id); // TASK 1148: through the bit's type tab
+  if (!opt) throw new Error(`pickBit: bit ${id} not in the Tool menu`);
+  app.press(opt);
 }
 
 /** A stored record's bit when the test's subject is not the bit (a geometry test writing its records): it PICKED a bit (its bitId), its sizes are the record's own

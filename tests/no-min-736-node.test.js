@@ -16,6 +16,7 @@ import { importFusionSelection, slopeFromRegion } from '../apps/shaper/src/fusio
 import { exportEncoding } from '../apps/shaper/src/shaper.js';
 import { nextValue } from '../apps/shaper/src/number-stepper.js';
 import { V2_PLAN } from './helpers/plan-v2.js'; // TASK S1: the test's v2 document of the plan, loaded through applyShaperDoc
+import { pickBit as pickBitOf } from './bits-1111.js'; // TASK 1148
 
 let checks = 0;
 const eq = (a, b, m) => { assert.deepStrictEqual(a, b, m); checks++; };
@@ -70,7 +71,7 @@ try {
   importFusionSelection(payload('03-pocket-floor-fillet'), { controller: app.controller, prepare: app.prepare });
   const p = worldToScreen(pc, { x: 60, y: -40 }); app.click(Math.round(p.x), Math.round(p.y), { target: pc });
   pressEl('#op-type-roughing'); // TASK S3: the operations toolbar's button (the quick flow: a NEW operation, open)
-  pressEl('.cut-bit-trigger'); pressEl('.cut-bit-opt[data-bit="em-1-8in"]'); // TASK 1111: its bit picked from My bits (a new operation has none: no toolpath)
+  pickBitOf(app, 'em-1-8in'); // TASK 1148: the one picker, through the bit's tab // TASK 1111: its bit picked from My bits (a new operation has none: no toolpath)
   const rec = () => [...V2_PLAN.values()].find((r) => r.cutType === 'roughing');
   const typed = (cls, v) => { const i = q(cls); i.value = v; i.dispatchEvent(new app.window.Event('change')); };
   const cb = q('.cut-adaptive'); cb.checked = true; cb.dispatchEvent(new app.window.Event('change'));

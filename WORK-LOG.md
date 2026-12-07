@@ -20327,6 +20327,40 @@ Task 1140 (owner 2026-12-06 on his phone: a relief, a Roughing generated, a Cont
 - **Evidence** (.evidence/1146/): gm-angled-before-after.png de69a4fd5dd6a9f23d734e91db6c2b94, gm-closeup-before-after.png 169655ec0e8e8427cf614b6b407e3c71,
   gm2-angled-before-after.png 786b25252e72a5b16105c3cb995d502e, gm2-closeup-before-after.png 40b8be23920474f9abc40459125a747d (before | after, the real page,
   the owner's setup); bench-results.jsonl, accept-*.json / .txt, run-gm-*.txt, dump.mjs, carve.mjs, timing.mjs, live.mjs.
+- **Round 2 (advisor: "each cell carries the slope of the winning cut, drawn as a plane; walls only where planes disagree past a tolerance; a sub-cell edge")**:
+  a cells grid's carve keeps, beside `hc` (the area-min, unchanged), the cut that is lowest at the cell's centre (`zc`, its gradient from the bit's profile
+  `gx`/`gy`, ties kept per direction), the lowest cut that misses the centre (`oz`) and an EDGE candidate (where a cut's reach ends inside the cell: a line `n·p = e`,
+  two direction slots), and the exact carve at every cell CORNER (`hn`, a node grid; per-corner coverage `ncv` for steps between two flat floors).
+  `cellSurfaces(g)` (packages/core/heightmap-carve.js, one function; the shader's textures and the tests read it) turns that into each cell's surface: the centre
+  cut's tangent plane, lowered until it is at or below the exact corners; an edge line splitting off a flat other side where (a) a cut misses the centre, (b) the
+  centre's own cut ends inside the cell, (c) a step between two floors crosses the cell's sides (the line through the two exact crossings, shared with the neighbour
+  cells); a steep flank (slope > `CELL_SURFACE.maxSlope` 0.7) is the plane through its four exact corners (so a V's wall is one slope across cells), under the centre
+  cut's tangent; a crease, a non-planar quad or a disagreement: level at `hc`. The shader (review-heightfield.js `hfMarch`) hits the plane, the edge's flat side and
+  the edge's wall; between cells it draws a vertical wall only where the two surfaces disagree by more than `CELL_SURFACE.wallTolCells` 0.25 of a cell, else joins.
+  The point grid (the Fusion part) is untouched.
+- **Round 2 numbers** (head 3ab5d10c, .evidence/1146/round2/run-final.txt, accept2.mjs: the drawn surface (cellSurfaceAt, the JS mirror of the shader) vs the exact
+  carve of the same plans): at the SAMPLE points (every cell's centre + 4 corners, 3000 random cells, 15000 points) max drawn - exact: gm 512 8.75e-7, gm 1024
+  9.51e-7, em38 4.97e-7, V 60 9.29e-7, tapered ball 9.20e-7, 1/4 ball 9.36e-7, bowl 9.28e-7 mm (float32 rounding: never above). The 0.1 mm fine grid, p99 |drawn -
+  exact|: gm 512 13.3 (the cells straddling the Contour's walls), gm 1024 0.639, em38 0, V 1.84, tapered ball 5.97, 1/4 ball 5.88, bowl 1.15 mm; p999 above: 0.0077 /
+  0.0017 / 0 / 0.037 / 0.0105 / 0.0044 / 0.0005 mm; points above the wood that no exact point within 0.1 mm horizontally explains: 0 / 0 / 53 (max 1.588 mm) /
+  1749 (max 5.155 mm) / 0 / 0 / 0. em38's 53 and the V's 1749 are OPEN defects (the V's not investigated).
+- **Round 2 pictures** (the real page, the owner's Green Man setup; before = round 1's columns, after = 3ab5d10c): em38 close-up2 (3/8 in end mill, 1/16 in step,
+  Roughing only) round2/em38-closeup2-before-after.png ec34e2bb7873e9125cf6a0f2ba042a78 (before endmill/em38-after-closeup2.png 2bca5f5e1d6633ea3761484740f6484a,
+  after round2/em38-r2-closeup2.png 9b8c30332acc38404d5f9b7e39971274): the terrace walls run as smooth curves, no zigzag, no sails; em16 close-up2
+  round2/em16-closeup2-before-after.png 1116a217b3b233995b48ead270b9a96a (before 802a163503ac7bff58ec62f89d8239bb, after 74cd06a55fd1b981d303d1ae97427ae3): same;
+  gm close-up2 at 0.45 mm round2/gm045-closeup2-before-after.png 8afaf29260567b2cbdda6585aa550458 (before hires/gm-c045-closeup2.png 2055d1c99555aacbf7d538ef5679d1af,
+  after 4b3b2c2524376a8171bc6903af96e487) and at 0.2 mm round2/gm02-closeup2-before-after.png c91d9ade988d5909fe96ff681cab4ee0 (before 88c554c212fd30bd718d58da69efc174,
+  after 9448927e1be9c2124937e2b987555d69): the block field is gone, gentle ground is smooth scallop facets; the steep flanks are sloped faces with some saw teeth.
+- **Other bit profiles** (.evidence/1146/bits/, the Green Man; close-up2 md5): V 60 deg Contour bit-vbit60-closeup2.png 0c7b34222d218fee797e7e1ccdffd18b: the walls are
+  slopes (not stairs, not vertical) but cluttered with level blocks, plus the above-the-wood defect; tapered ball 1/16 in 5.4 deg bit-taperball-closeup2.png
+  86c790fe33d77356c11bda83a266f33b: gentle ground right, steep flanks show saw teeth (neighbouring planes lowered differently); 1/4 in ball bit-ball14-closeup2.png
+  50ec40f2c6e642ea447086ef7b0fc296: smooth scallops, a few teeth on the steepest flank; bowl (1/2 in, 1/8 in corner) as a Roughing bit-bowl-closeup2.png 25d70a8bc30701cb2cc2f92c31e12460: floors smooth,
+  the terrace walls sloped but toothed (saw teeth along each wall); all four bits-closeup2-grid.png f0b734dff117e8f2529ecec88836e0e2.
+- **Round 2 cost** (the real page, headless, carve ms): em38 396, em16 653, gm 512 9000, gm 1024 21858, 1/4 ball 11123, tapered ball 9503, bowl 646, V 43243; node,
+  gm 512: the point carve 2.7 s, the cells carve 8.4 s. The corner / edge bookkeeping makes the cells carve ~3x the point carve and the V (wide reach) far worse: a
+  worker carve is needed before this ships (proposed, not done).
+- **Round 2 tests**: review-truth-1146-node 20 checks (added: the drawn surface never above the exact carve at the samples and within 0.05 mm between them (0.02 mm
+  horizontal tolerance at curved walls), ball scallops join (no wall), the end mill's wall on its edge line).
 ## TURN 1127
 Task 1127 (owner 2026-12-06: "I'd also want back the app switcher above stages, sketch studio etc"): the shared drawer (packages/ui/app-sidebar.js) has an APP ROW as its first section in every host, phone and desktop: the registry's four apps (icon over name, 44 px+ cells, four fit 390 px), the current one aria-current and a span (the stage tabs' active look), the others plain links (same tab). It REVERSES task 696's no-links ruling, by the owner's word.
 - Addresses declared once: `host` per app in packages/ui/app-registry.js (the Pages hosts, formerly build-site.cjs SITE_HOST, which now reads them from the registry); `appHref(id, pathname)` gives the link from the page's own address: a page under /apps/<x>/ (the repo served as is: local dev, the test server) links /apps/<id>/, a site's root page links https://<host>/ (one rule, the document's own location; no environment switch).

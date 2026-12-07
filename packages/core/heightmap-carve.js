@@ -245,10 +245,10 @@ function blockMax(g, ba, bb) {
 // The cells' SAMPLES are their CORNERS and their CENTRES: the points (a, b), a + b even, of a lattice at half the cell (g.hl: (2 nx + 1) x (2 ny + 1) points at
 // x0 - dx / 2 + a dx / 2, y0 - dy / 2 + b dy / 2: a, b even a corner, SHARED by the four cells round it; both odd a centre; the others are not carved), each the
 // EXACT carve there: the lowest any bit's surface is at that point (its profile at the point's exact distance to the travel), a plain minimum (order-independent).
-// `hc` = each cell's centre sample (the cell's own height: the passes' surface and the tests read it); `lflat` = the sample is a FLOOR (a bit's flat part: an end
-// mill's, a bowl's bottom; the board's top; a fill). Every piece carved is also filed by place (indexPiece: cellSteps asks where the wood is low between samples).
+// `hc` = each cell's centre sample (the cell's own height: the passes' surface and the tests read it); `lflat` = the sample is a FLOOR (a bit's flat part at least a cell
+// wide: an end mill's, a bowl's bottom, not a V's tip; the board's top; a fill). Every piece carved is also filed by place (indexPiece: cellSteps asks where the wood is low between samples).
 function carveCells(g, ax, ay, bx, by, depth, surf) {
-  const R = surf.reach, R2 = R * R, F2 = surf.flatTo * surf.flatTo, hx = g.dx / 2, hy = g.dy / 2, zFloor = Math.max(-g.T, -depth), flat = surf.flatTo >= R, T = g.T;
+  const R = surf.reach, R2 = R * R, F2 = surf.flatTo >= Math.max(g.dx, g.dy) ? surf.flatTo * surf.flatTo : -1, hx = g.dx / 2, hy = g.dy / 2, zFloor = Math.max(-g.T, -depth), flat = surf.flatTo >= R, T = g.T;
   const rimZ = Math.max(-T, -depth + surf.heightAt(R)), rim = rimZ < -EPS ? rimZ : Infinity; // (its side a vertical wall from here up, below the top)
   const LX = 2 * g.nx + 1, LY = 2 * g.ny + 1, lx0 = g.x0 - hx, ly0 = g.y0 - hy, hl = g.hl, lflat = g.lflat;
   const vx = bx - ax, vy = by - ay, L2 = vx * vx + vy * vy;

@@ -10,12 +10,12 @@
 //     relief-model); the view draws rel.grid (review-heightfield.js) and holds no other carve.
 import assert from 'node:assert';
 import fs from 'node:fs';
-import { createCarveGrid, carvePath, fillRings, bitSurface, CARVE_GRID, gridPoints, segmentBoxDistance } from '#core/heightmap-carve.js';
+import { createCarveGrid, carvePath, fillRings, bitSurface, CARVE_GRID, gridPoints, segmentBoxDistance, cellSurfaces, cellSurfaceAt, wallTolOf } from '#core/heightmap-carve.js';
 import { cutterProfile } from '#core/cutter-profile.js';
 import { buildRelief } from '#core/relief-model.js';
 
 let passed = 0;
-const ok = (c, m) => { assert.ok(c, m); passed++; };
+const ok = (c, m) => { assert.ok(c, m); passed++; if (process.env.VERBOSE) console.log("  ok", m); };
 const read = (p) => fs.readFileSync(new URL(p, import.meta.url), 'utf8');
 
 // a seeded generator (the same paths every run)
@@ -148,13 +148,71 @@ const refPieceDist = (ax, ay, bx, by, x, y) => { const vx = bx - ax, vy = by - a
   const rm = read('../packages/core/relief-model.js'), view = read('../apps/shaper/src/review-view.js'), hf = read('../apps/shaper/src/review-heightfield.js');
   ok(!/createRimRule|meshZ|quadClass|isoFromHigh|createSettledBuilder|settledMeshes/.test(rm), 'relief-model builds no settled mesh and reads no rim rule (the heights it invented: BUG-918)');
   ok(!/createSettledBuilder|liveBottom/.test(view) && /createHeightField/.test(view) && /heightField\.setGrid\(grid, rel\.board\.skirt\)/.test(view), 'the Review draws the grid (review-heightfield.js), nothing else, for the part and the simulation');
-  ok(/texelFetch\(hfHeights/.test(hf) && /N = vec3\(0\.0, 1\.0, 0\.0\); kind = 0/.test(hf), 'the drawing reads each cell\'s own height (a flat top; walls between cells)');
+  ok(/import \{ cellSurfaces, wallTolOf \} from '#core\/heightmap-carve\.js'/.test(hf) && /texelFetch\(hfA/.test(hf) && /texelFetch\(hfB/.test(hf), 'the drawing reads each cell\'s surface from #core cellSurfaces (one model: the shader and cellSurfaceAt)');
   const fp = { kind: 'cut', cutType: 'pocket', rings: [[[0, 0], [20, 0], [20, 20], [0, 20]]], center: [[3, 3], [17, 3], [17, 17], [3, 17]], toolPaths: [{ points: [{ x: 3, y: 3 }, { x: 17, y: 3 }, { x: 17, y: 17 }, { x: 3, y: 17 }], closed: true }] };
   const rel = buildRelief({ stock: { thickness: 19.05 }, items: [{ key: 'p', cutType: 'pocket', cutDepth: 4, footprints: [fp], shape: { cutterShape: 'ballnose', toolDia: 6.35 } }] });
   ok(rel.grid && rel.grid.cells && Object.keys(rel.meshes).sort().join() === 'bottom,side,top', `buildRelief: the grid (cells) and the board beyond it (meshes ${Object.keys(rel.meshes).join(', ')})`);
   ok(rel.stats.cells === rel.grid.nx * rel.grid.ny, `stats.cells = the grid's cells (${rel.stats.cells})`);
   let lowest = 0; for (const v of rel.grid.hc) lowest = Math.min(lowest, v);
   ok(Math.abs(lowest + 4) < 1e-9, `the ball's tip at the pocket's depth (-4): the grid's lowest cell (${lowest})`);
+}
+
+// ── 5. THE SURFACE DRAWN (advisor round 2: #core heightmap-carve cellSurfaces / cellSurfaceAt, the shader's own model) ──
+{
+  const rnd = seeded(2146), T = 12, ext = { minX: 0, minY: 0, maxX: 12.1, maxY: 9.05 };
+  let samples = 0, worstSample = -Infinity, worstDense = -Infinity;
+  for (const bit of BITS) for (let trial = 0; trial < 2; trial++) {
+    const g = createCarveGrid({ ...ext, thickness: T }), surf = bitSurface(bit), rb = refBit(bit), pieces = [];
+    for (let p = 0; p < 4; p++) {
+      const n = 2 + Math.floor(rnd() * 4), pts = [];
+      for (let k = 0; k < n; k++) pts.push({ x: -1 + rnd() * 14, y: -1 + rnd() * 11 });
+      const depth = rnd() < 0.15 ? T + 1 : 0.3 + rnd() * 6;
+      carvePath(g, pts, false, depth, surf);
+      for (let k = 1; k < n; k++) pieces.push([pts[k - 1].x, pts[k - 1].y, pts[k].x, pts[k].y, depth]);
+    }
+    const exact = (x, y) => { let z = 0; for (const [ax, ay, bx, by, D] of pieces) { const d = refPieceDist(ax, ay, bx, by, x, y); if (d <= rb.reach) z = Math.min(z, Math.max(-T, -D + rb.h(d))); } return z; };
+    const A = new Float32Array(4 * g.nx * g.ny), B = new Float32Array(4 * g.nx * g.ny);
+    cellSurfaces(g, A, B);
+    const hx = g.dx / 2 * (1 - 1e-6), hy = g.dy / 2 * (1 - 1e-6);
+    for (let j = 0; j < g.ny; j++) for (let i = 0; i < g.nx; i++) {
+      const cx = g.x0 + i * g.dx, cy = g.y0 + j * g.dy;
+      for (const [ox, oy] of [[0, 0], [-hx, -hy], [hx, -hy], [-hx, hy], [hx, hy]]) {
+        const v = cellSurfaceAt(g, A, B, cx + ox, cy + oy) - exact(cx + ox, cy + oy);
+        worstSample = Math.max(worstSample, v); samples++;
+        assert.ok(v <= 1e-5, `${bit.cutterShape}: the drawn surface is above the wood at a sample point of cell (${i}, ${j}) by ${v}`);
+      }
+      for (let a = 1; a < 4; a += 2) for (let b = 1; b < 4; b += 2) { const x = cx + (a / 2 - 1) * hx, y = cy + (b / 2 - 1) * hy; worstDense = Math.max(worstDense, cellSurfaceAt(g, A, B, x, y) - exact(x, y)); }
+    }
+  }
+  ok(worstSample <= 1e-5, `random paths x ${BITS.length} bits: the drawn surface (planes, edges) never above the exact carve at ${samples} sample points (cell centres and corners; worst ${worstSample.toExponential(2)} mm); between them (4 more points a cell) at most ${worstDense.toFixed(3)} mm`);
+}
+// a ball's scallops JOIN (no wall between most cells); an end mill's wall runs WHERE ITS CUT ENDS (not on the grid's lines)
+{
+  const g = createCarveGrid({ minX: 0, minY: 0, maxX: 20, maxY: 20, thickness: 19.05 });
+  const ball = bitSurface({ cutterShape: 'ballnose', toolDia: 3.175 }), em = bitSurface({ cutterShape: 'endmill', toolDia: 9.525 });
+  for (let y = 2; y < 6; y += 0.6) carvePath(g, [{ x: 1, y }, { x: 19, y: y + 1.3 }], false, 1, ball);
+  carvePath(g, [{ x: 4, y: 15 }, { x: 16, y: 19 }], false, 3, em); // (apart from the scallops)
+  const A = new Float32Array(4 * g.nx * g.ny), B = new Float32Array(4 * g.nx * g.ny);
+  cellSurfaces(g, A, B);
+  const tol = wallTolOf(g);
+  let borders = 0, walls = 0;
+  for (let j = Math.ceil((3.5 - g.y0) / g.dy); j < Math.floor((6 - g.y0) / g.dy); j++) for (let i = Math.ceil((3 - g.x0) / g.dx); i < Math.floor((17 - g.x0) / g.dx); i++) { // the scallops' middle
+    const x = g.x0 + (i + 0.5) * g.dx, y = g.y0 + j * g.dy, a = cellSurfaceAt(g, A, B, x - 1e-6, y), b = cellSurfaceAt(g, A, B, x + 1e-6, y);
+    borders++; if (Math.abs(a - b) > tol) walls++;
+  }
+  ok(walls <= borders * 0.02, `a ball's scallops join: ${walls} of ${borders} cell borders across the passes are walls (tolerance ${tol.toFixed(3)} mm)`);
+  // along the end mill's wall: 0.06 mm inside its reach the floor, 0.06 mm outside the top (the wall within that of the cut's edge, wherever the grid's lines run)
+  const ux = 12 / Math.hypot(12, 4), uy = 4 / Math.hypot(12, 4), R = 9.525 / 2;
+  let inOk = 0, outOk = 0, n = 0;
+  for (let s = 1; s < 12; s += 0.05) for (const side of [-1, 1]) {
+    const bx = 4 + s * ux, by = 15 + s * uy, nx = -uy * side, ny = ux * side;
+    const yIn = by + ny * (R - 0.06), yOut = by + ny * (R + 0.06);
+    if (yIn < 0.5 || yIn > 19.5 || yOut < 0.5 || yOut > 19.5) continue;
+    n++;
+    if (Math.abs(cellSurfaceAt(g, A, B, bx + nx * (R - 0.06), yIn) + 3) < 1e-6) inOk++;
+    if (Math.abs(cellSurfaceAt(g, A, B, bx + nx * (R + 0.06), yOut)) < 1e-6) outOk++;
+  }
+  ok(n > 150 && inOk >= 0.97 * n && outOk >= 0.97 * n, `an end mill's wall runs where its cut ends: 0.06 mm inside it the floor (${inOk} / ${n}), outside it the top (${outOk} / ${n}) (the cell is ${g.dx.toFixed(3)} mm)`);
 }
 
 console.log(`review-truth-1146: ${passed} passed`);

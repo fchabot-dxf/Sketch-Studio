@@ -28,7 +28,7 @@ import { reliefTerrain } from './fixtures/relief-terrain-889.js';
 import { chunksOf, fileSpecs, keepOf, inChunk, splitOf, SPLIT_FILES } from '../apps/shaper/src/split-files.js';
 import { storeOps } from '../apps/shaper/src/operations-store.js';
 import { getSelections } from '../apps/shaper/src/selection-list.js';
-import { exportFileOf, exportFileInBackground, exportFileName, namedFiles, chunkSetKey, zipFileName, tickedSetKey, splitPlan } from '../apps/shaper/src/export-payload.js';
+import { exportFileOf, exportFileInBackground, exportFileName, namedFiles, chunkSetKey, zipFileName, tickedSetKey, splitPlan, shaperSvgOf } from '../apps/shaper/src/export-payload.js';
 import { exportEncoding } from '../apps/shaper/src/shaper.js';
 import { applyShaperDoc } from '../apps/shaper/src/shaper-doc.js';
 import { planEntries } from '../apps/shaper/src/cut-plan.js';
@@ -120,7 +120,10 @@ try {
   console.log('ROW 3 an element: ' + els(whole).find((l) => /cutType="online"/.test(l)).replace(/d="[^"]{60,}"/, 'd="..."')); // TASK 1138: a relief Contour writes On line (bit-centre) passes
   // the whole file's elements by operation: the export writes them in plan order (Roughing's, then the Contour's)
   const wholeEls = els(whole);
-  const isContourEl = (line) => /shaper:cutType="(outside|inside|online)"/.test(line); // TASK 1138: + On line (a relief Contour's bit-centre lines)
+  // TASK 1143: the part is an STL: its Roughing is cut on its height grid and writes On line LOOPS too (#core/relief-rough.js): its elements are those of the file of
+  // the Roughing alone (the same element text: every element is written from its own cut)
+  const roughOnly = new Set(els(shaperSvgOf(st, planEntries().filter((e) => e.opId === storeOps()[0].id))));
+  const isContourEl = (line) => /shaper:cutType="(outside|inside|online)"/.test(line) && !roughOnly.has(line); // TASK 1138: + On line (a relief Contour's bit-centre lines)
   const contourEls = wholeEls.filter(isContourEl), roughEls = wholeEls.filter((l) => !isContourEl(l));
   ok(contourEls.length > 50 && roughEls.length > 0, `3: the whole file: ${roughEls.length} Roughing + ${contourEls.length} Contour elements`);
   const headers = named.map((f) => f.svg.split('\n')[0]);

@@ -52,11 +52,14 @@ const winding = (polys, x, y) => {
 // (tests/rough-order-1077-node.test.js TODAY_MD5's note); was a477b36d / c32b818c, 6565292f / 4e5124c1, 7a282994 / e8955590, c1570d99 / 03309c91
 // TASK 1138 (advisor's ruling): an STL is sliced every 0.25 mm again (its Contour reads its height map): the files are main f4a6568c's again (the "was" above); 1124's were
 // 2e1c256c / 5ea9fec0, 29c43bd0 / 61b7e130, 156aa2ed / 4a97474a, 771b9194 / 902fab92
+// TASK 1143: RE-PINNED, every case and the list: the dome is an STL, its Roughing is cut on its height grid now (#core/relief-rough.js: pockets and loops; the
+// Operations list counts them); Layout Nested is not read for such a part (the owner is removing it): nested = terraces, byte for byte. Were: nestedshallow a477b36d /
+// c32b818c / b50d9374, nesteddeepest 6565292f / 4e5124c1 / beaf8757, terracesshallow 7a282994 / e8955590 / b50d9374, terracesdeepest c1570d99 / 03309c91 / beaf8757
 const EXPECT = {
-  nestedshallow: ['a477b36defae4554bae512c098e221ca', 'c32b818c7b8094ff0f9f65507398a1f6', 'b50d9374872f241470a6700f82edab9b'],
-  nesteddeepest: ['6565292fca81cceb900ad124e5cf334c', '4e5124c1fb3b6d38b4eedd9eb44ecd8b', 'beaf8757f42a30405170e869542d1e02'],
-  terracesshallow: ['7a282994befbcf3c7931ab05cce38b65', 'e8955590c7406a5f3b42450222db6fe3', 'b50d9374872f241470a6700f82edab9b'],
-  terracesdeepest: ['c1570d997b2a133100a4c298a0ca14d4', '03309c913e36eb85167aeb72352988e5', 'beaf8757f42a30405170e869542d1e02'],
+  nestedshallow: ['8e26ffebd74455ceda246694c9d325f5', 'dd8ef0d945873724816c40317741e7b8', '6e765af7f6208a196a5c96947e46f553'],
+  nesteddeepest: ['db5bc5a472666aef0953f7b6a6df5d4b', '05e08cf55c187c9cb4e3f87aa74c481e', '345da29d776aa327d7466b2b35ae2878'],
+  terracesshallow: ['8e26ffebd74455ceda246694c9d325f5', 'dd8ef0d945873724816c40317741e7b8', '6e765af7f6208a196a5c96947e46f553'],
+  terracesdeepest: ['db5bc5a472666aef0953f7b6a6df5d4b', '05e08cf55c187c9cb4e3f87aa74c481e', '345da29d776aa327d7466b2b35ae2878'],
 };
 V2_PLAN.clear();
 const app = await open({ host: 'shaper' });

@@ -20498,6 +20498,14 @@ The live tests that failed on the first run were tests this task had not yet bro
   Passes tab);
 - hold-part-742 helper waited for tab marks that come with the Preview: it waits for the record's Tabs now; top-margin-1089 reads the note functions from its own page's modules.
 Quick: gate:quick waited behind the main lane, so the 344 quick tests that touch the Shaper app / node-app / cut-plan / param-hints were run directly: 344 pass.
+
+### Round 2: merged origin/main 1189b7e6 (task 1148)
+One conflict, tests/bit-catalogue-1081-node.test.js: kept 1148's tab-aware pressEl (elOf: a bit's row through its type tab) AND 1153's Pocket card (no Contour on a drawn square).
+Every bit pick of this task's tests goes through the shared helpers (tests/bits-1111.js pickOpen / pickBit -> 1148's bitOpt); no copies. bit-step-1104-live helper: the Step depth is
+read and typed on the Tool tab (PART 3). Phone 390x844, the Tool menu open over the card and closed (.evidence/1153/r2-phone-tool-menu-*.png): closed, the Step depth sits right under the
+Tool row; open, the menu (its End mill / Ball nose tabs) lies over both rows inside the card. gate:quick in full: GATE tier=quick files=767 pass=767 fail=0. Live (bits / Tool tab /
+conflicted files, 30 files, main-lane takes): all green after the bit-step-1104 fix. The Stock card's stale "From model" placeholder: left (it is the operation card's shared Depth
+field, cut-panel.js:798, not the Stock card's own code).
 ## TURN 1148
 My bits and the Tool dropdown organised by type tabs; one short size line per bit; the phone's Tool menu as wide as the card; My bits intro one line; the ribbon labels no longer run together.
 - 1. apps/shaper/src/bit-type-tabs.js (new): the ONE tab bar over CUTTER_SHAPES (ownedTypes, tabToShow, createTypeTabs). My bits' list (tool-table-window.js), its catalogue and the card's Tool menu (cut-panel.js buildBitPop) use it; only the types the user has; one type = no strip; the open tab is kept by the window / the card for the page's life; the menu opens on the tab of the operation's bit.

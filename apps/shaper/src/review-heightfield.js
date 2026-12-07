@@ -10,7 +10,7 @@
 // (review-view.js shadeOf: the same table, handed in). It writes the surface's own depth (gl_FragDepth), so the rest of the scene meets it where it truly is.
 // The geometry it rasterises is only the grid's box, drawn from its BACK faces (so a camera inside the box still sees the cells in front of it).
 // three is passed in (review-view.js imports it dynamically).
-import { wallTolOf, NO_STEP } from '#core/heightmap-carve.js';
+import { wallTolOf, NO_STEP, SUB_CELL } from '#core/heightmap-carve.js';
 
 const MAX_STEPS = 8192; // cells a ray may cross (a grid is at most this wide across its diagonal: CARVE_GRID's cap)
 
@@ -18,7 +18,9 @@ const PARS = /* glsl */`
 centroid varying vec3 vHfWorld; // (centroid: at the box's edge a pixel's centre may lie off the box; a covered sample's point is on it, so its ray meets the box)
 varying vec3 vHfGrad; // the same point, plainly interpolated: its derivatives are the texture's footprint (a centroid value's are not reliable at the edge)
 uniform sampler2D hfL;         // R32F: the cells' samples (#core heightmap-carve g.hl: a lattice at half the cell; (2i, 2j) a corner, (2i + 1, 2j + 1) a centre)
-uniform sampler2D hfS;         // RGBA32F per cell (#core cellSteps): a true step's line (its normal's angle, NO_STEP: none; its offset), the flats either side of it
+uniform sampler2D hfS;         // RGBA32F per cell (#core cellSteps): a true step's line (its normal's angle, NO_STEP: none; its offset), the flats either side of it;
+                               // SUB_CELL: subdivided (TASK 1146 round 6); NO_STEP: y = the sides drawn through their exact middles (bits, -y +x +y -x)
+uniform sampler2D hfQ;         // RGBA32F per cell: a subdivided cell's quarter cells' centres (00, 10, 11, 01: #core heightmap-carve g.hq)
 uniform vec4 hfGrid;           // the cells' corner (x, y = sketch y) and size (dx, dy)
 uniform ivec2 hfCells;         // nx, ny
 uniform float hfT;             // the board's thickness
@@ -30,7 +32,7 @@ uniform sampler2D hfEdgeMap; uniform float hfEdgeHasMap; uniform mat3 hfEdgeUvT;
 uniform vec2 hfShTop; uniform vec2 hfShFloor; uniform vec2 hfShWall; uniform vec2 hfShSide; uniform vec2 hfShBottom; // [tone, darkening over the full thickness]
 // one cell: its corners' and centre's samples, and its step if it has one (the high side flat at zF where (p - c) . n >= e; the low side: the triangles through its
 // samples, each high one taken at its lowest low neighbour round the cell, else at zB: #core heightmap-carve lowSide)
-struct HfCell { vec2 c; float z00; float z10; float z01; float z11; float zc; bool step; vec2 n; float e; float zF; float zB; };
+struct HfCell { vec2 c; float z00; float z10; float z01; float z11; float zc; bool step; vec2 n; float e; float zF; float zB; bool sub; float m0; float m1; float m2; float m3; vec4 q; };
 float hfLowOf(float v, float high) { return v >= high ? 1e30 : v; }
 float hfSub(float v, float a, float b, float high, float zL) { if (v < high) return v; float m = min(hfLowOf(a, high), hfLowOf(b, high)); return m < 1e29 ? m : zL; }
 HfCell hfCell(int i, int j) {
@@ -39,37 +41,62 @@ HfCell hfCell(int i, int j) {
   C.z00 = texelFetch(hfL, q, 0).r; C.z10 = texelFetch(hfL, q + ivec2(2, 0), 0).r; C.z01 = texelFetch(hfL, q + ivec2(0, 2), 0).r; C.z11 = texelFetch(hfL, q + ivec2(2, 2), 0).r;
   C.zc = texelFetch(hfL, q + ivec2(1, 1), 0).r;
   vec4 s = texelFetch(hfS, ivec2(i, j), 0);
-  C.step = s.x < ${NO_STEP - 1}.0; C.n = vec2(cos(s.x), sin(s.x)); C.e = s.y; C.zF = s.z; C.zB = s.w;
+  C.sub = abs(s.x - ${SUB_CELL}.0) < 0.5; C.step = s.x < ${SUB_CELL}.0 - 0.5; C.n = vec2(cos(s.x), sin(s.x)); C.e = s.y; C.zF = s.z; C.zB = s.w;
   if (C.step && C.zB < 0.5) { // the low side's samples (ring order 00, 10, 11, 01; a crease's cell, zB = 1: as they are)
     float h = C.zF - hfTol, a = C.z00, b = C.z10, c = C.z11, d = C.z01;
     C.z00 = hfSub(a, d, b, h, C.zB); C.z10 = hfSub(b, a, c, h, C.zB); C.z11 = hfSub(c, b, d, h, C.zB); C.z01 = hfSub(d, c, a, h, C.zB);
     C.zc = C.zc >= h ? C.zB : C.zc;
   }
+  // the sides' middles: exact where the side is drawn through it (a subdivided cell's, or a side shared with one), else the corners' mean (the same plane)
+  int bits = C.sub ? 15 : C.step ? 0 : int(s.y + 0.5);
+  C.m0 = (bits & 1) != 0 ? texelFetch(hfL, q + ivec2(1, 0), 0).r : 0.5 * (C.z00 + C.z10);
+  C.m1 = (bits & 2) != 0 ? texelFetch(hfL, q + ivec2(2, 1), 0).r : 0.5 * (C.z10 + C.z11);
+  C.m2 = (bits & 4) != 0 ? texelFetch(hfL, q + ivec2(1, 2), 0).r : 0.5 * (C.z01 + C.z11);
+  C.m3 = (bits & 8) != 0 ? texelFetch(hfL, q + ivec2(0, 1), 0).r : 0.5 * (C.z00 + C.z01);
+  C.q = C.sub ? texelFetch(hfQ, ivec2(i, j), 0) : vec4(0.0);
   return C;
 }
-// triangle s of a cell (0: the +x side's, 1: -x, 2: +y, 3: -y): its plane z = zc + g . (p - c)
-vec2 hfTriG(HfCell C, int s) {
-  float hx = 0.5 * hfGrid.z, hy = 0.5 * hfGrid.w;
-  if (s == 0) return vec2(((C.z10 + C.z11) * 0.5 - C.zc) / hx, (C.z11 - C.z10) * 0.5 / hy);
-  if (s == 1) return vec2(-((C.z00 + C.z01) * 0.5 - C.zc) / hx, (C.z01 - C.z00) * 0.5 / hy);
-  if (s == 2) return vec2((C.z11 - C.z01) * 0.5 / hx, ((C.z01 + C.z11) * 0.5 - C.zc) / hy);
-  return vec2((C.z10 - C.z00) * 0.5 / hx, -((C.z00 + C.z10) * 0.5 - C.zc) / hy);
+// a FAN: a square (centre c, half-sides h) drawn as triangles from its centre: one a side from the centre to the side's two corners, or two through the side's
+// middle (corner values 00, 10, 11, 01; the sides' middles: -y, +x, +y, -x). A cell is one fan; a subdivided cell four (its quarter cells: corners the cell's
+// corner, its sides' middles and its centre; centre its quarter centre; their sides' middles the corners' mean)
+struct HfFan { vec2 c; vec2 h; float z00; float z10; float z11; float z01; float zc; float m0; float m1; float m2; float m3; };
+HfFan hfFanOf(HfCell C, int k) {
+  HfFan F; F.h = 0.5 * hfGrid.zw;
+  if (k < 0) { F.c = C.c; F.z00 = C.z00; F.z10 = C.z10; F.z11 = C.z11; F.z01 = C.z01; F.zc = C.zc; F.m0 = C.m0; F.m1 = C.m1; F.m2 = C.m2; F.m3 = C.m3; return F; }
+  F.h *= 0.5;
+  if (k == 0) { F.c = C.c - F.h; F.z00 = C.z00; F.z10 = C.m0; F.z11 = C.zc; F.z01 = C.m3; F.zc = C.q.x; }
+  else if (k == 1) { F.c = C.c + vec2(F.h.x, -F.h.y); F.z00 = C.m0; F.z10 = C.z10; F.z11 = C.m1; F.z01 = C.zc; F.zc = C.q.y; }
+  else if (k == 2) { F.c = C.c + F.h; F.z00 = C.zc; F.z10 = C.m1; F.z11 = C.z11; F.z01 = C.m2; F.zc = C.q.z; }
+  else { F.c = C.c + vec2(-F.h.x, F.h.y); F.z00 = C.m3; F.z10 = C.zc; F.z11 = C.m2; F.z01 = C.z01; F.zc = C.q.w; }
+  F.m0 = 0.5 * (F.z00 + F.z10); F.m1 = 0.5 * (F.z10 + F.z11); F.m2 = 0.5 * (F.z01 + F.z11); F.m3 = 0.5 * (F.z00 + F.z01);
+  return F;
 }
-// which triangle of the cell p lies in
-int hfTriOf(HfCell C, vec2 p) {
-  vec2 r = (p - C.c) / (0.5 * hfGrid.zw);
-  return r.x >= abs(r.y) ? 0 : -r.x >= abs(r.y) ? 1 : r.y >= 0.0 ? 2 : 3;
+// the fan p lies in (a subdivided cell's quarter cell)
+int hfFanAt(HfCell C, vec2 p) { if (!C.sub) return -1; vec2 r = p - C.c; return r.y < 0.0 ? (r.x < 0.0 ? 0 : 1) : (r.x < 0.0 ? 3 : 2); }
+// half-triangle t of a fan (side t / 2: 0 +x, 1 -x, 2 +y, 3 -y; half t % 2: 0 toward the side's first corner (-y or -x), 1 its second): its plane z = zc + g . (p - c)
+vec2 hfHalfG(HfFan F, int t) {
+  int s = t / 2; float sg = (t & 1) == 0 ? -1.0 : 1.0;
+  if (s == 0) return vec2((F.m1 - F.zc) / F.h.x, sg * ((sg < 0.0 ? F.z10 : F.z11) - F.m1) / F.h.y);
+  if (s == 1) return vec2(-(F.m3 - F.zc) / F.h.x, sg * ((sg < 0.0 ? F.z00 : F.z01) - F.m3) / F.h.y);
+  if (s == 2) return vec2(sg * ((sg < 0.0 ? F.z01 : F.z11) - F.m2) / F.h.x, (F.m2 - F.zc) / F.h.y);
+  return vec2(sg * ((sg < 0.0 ? F.z00 : F.z10) - F.m0) / F.h.x, -(F.m0 - F.zc) / F.h.y);
 }
-bool hfInTri(HfCell C, int s, vec2 p) {
-  vec2 r = (p - C.c) / (0.5 * hfGrid.zw);
-  float e = 1e-4;
-  return s == 0 ? r.x >= abs(r.y) - e : s == 1 ? -r.x >= abs(r.y) - e : s == 2 ? r.y >= abs(r.x) - e : -r.y >= abs(r.x) - e;
+int hfHalfOf(HfFan F, vec2 p) {
+  vec2 r = (p - F.c) / F.h;
+  int s = r.x >= abs(r.y) ? 0 : -r.x >= abs(r.y) ? 1 : r.y >= 0.0 ? 2 : 3;
+  return 2 * s + ((s < 2 ? r.y : r.x) >= 0.0 ? 1 : 0);
+}
+bool hfInHalf(HfFan F, int t, vec2 p) {
+  vec2 r = (p - F.c) / F.h; int s = t / 2;
+  float e = 1e-4, b = s < 2 ? r.y : r.x;
+  bool side = s == 0 ? r.x >= abs(r.y) - e : s == 1 ? -r.x >= abs(r.y) - e : s == 2 ? r.y >= abs(r.x) - e : -r.y >= abs(r.x) - e;
+  return side && abs(r.x) <= 1.0 + e && abs(r.y) <= 1.0 + e && ((t & 1) == 0 ? b <= e : b >= -e);
 }
 bool hfFront(HfCell C, vec2 p) { return dot(p - C.c, C.n) >= C.e; }
 // the surface at p (never above the board's top; -T and below: no wood there) and its normal
-float hfTriZ(HfCell C, vec2 p) { return min(0.0, C.zc + dot(hfTriG(C, hfTriOf(C, p)), p - C.c)); }
+float hfTriZ(HfCell C, vec2 p) { HfFan F = hfFanOf(C, hfFanAt(C, p)); return min(0.0, F.zc + dot(hfHalfG(F, hfHalfOf(F, p)), p - F.c)); }
 float hfZ(HfCell C, vec2 p) { return C.step && hfFront(C, p) ? C.zF : hfTriZ(C, p); }
-vec3 hfNormal(HfCell C, vec2 p) { if (C.step && hfFront(C, p)) return vec3(0.0, 1.0, 0.0); vec2 g = hfTriG(C, hfTriOf(C, p)); return normalize(vec3(-g.x, 1.0, -g.y)); }
+vec3 hfNormal(HfCell C, vec2 p) { if (C.step && hfFront(C, p)) return vec3(0.0, 1.0, 0.0); HfFan F = hfFanOf(C, hfFanAt(C, p)); vec2 g = hfHalfG(F, hfHalfOf(F, p)); return normalize(vec3(-g.x, 1.0, -g.y)); }
 bool hfSolidAt(HfCell C, vec2 p) { return hfZ(C, p) > -hfT + 1e-4; }
 // advisor round 4: the SHADING normal of a triangle of a cell with no step: its corners' and centre's own normals (the samples' slopes: central differences over
 // the neighbouring corners; the centre's from its corners) mixed by where p lies in it, so a curved flank shades smoothly; a corner whose normal turns more than
@@ -95,6 +122,15 @@ vec3 hfSmoothNormal(HfCell C, int i, int j, int s, vec2 p, vec2 g) {
   if (abs(den) < 1e-12) return face;
   float wa = clamp((v2.x * v1.y - v1.x * v2.y) / den, 0.0, 1.0), wb = clamp((v0.x * v2.y - v2.x * v0.y) / den, 0.0, 1.0), wc = max(0.0, 1.0 - wa - wb);
   return normalize(nc * wc + na * wa + nb * wb);
+}
+// a subdivided cell's SHADING normal: its four corners' own normals (hfCornerN) mixed by where p lies in the cell (a steep wall shades as one surface, not facet
+// by quarter-cell facet); a corner turning more than 30 degrees from the triangle's own keeps the triangle's
+vec3 hfCellNormal(HfCell C, int i, int j, vec2 p, vec2 g) {
+  vec3 face = normalize(vec3(-g.x, 1.0, -g.y));
+  ivec2 q = ivec2(2 * i, 2 * j);
+  vec2 w = clamp((p - C.c) / hfGrid.zw + 0.5, 0.0, 1.0);
+  vec3 n = mix(mix(hfCornerN(q, face), hfCornerN(q + ivec2(2, 0), face), w.x), mix(hfCornerN(q + ivec2(0, 2), face), hfCornerN(q + ivec2(2, 2), face), w.x), w.y);
+  return normalize(n);
 }
 // the first surface along the ray o + t d (t >= 0) in the grid's box: true and the point, its world normal and its kind (0 a top, 1 a carved wall, 2 the grid's side,
 // 3 the bottom, 4 a wall down to the board's bottom: a through-cut's side). TASK 1146 round 6: a wall INSIDE the carving is carved wood (the carved surface's own
@@ -131,13 +167,16 @@ bool hfMarch(vec3 o, vec3 d, out vec3 P, out vec3 N, out int kind) {
     float tn = min(min(tmi, tmj), t1);
     // within this cell, [t, tn]: its triangles (a step's cell: its low side's), its step's high flat and the wall on the step's line; the first of them
     float best = 1e30; vec3 bN = vec3(0.0, 1.0, 0.0); int bK = 0;
-    for (int s = 0; s < 4; s++) { // the triangles (a step's cell: its low side's)
-      vec2 g = hfTriG(C, s);
-      float den = d.y - dot(g, d.xz);
-      if (den >= 0.0) continue;
-      float th = (C.zc + dot(g, o.xz - C.c) - o.y) / den;
-      vec2 q = o.xz + d.xz * th;
-      if (th >= t && th <= tn && th < best && hfInTri(C, s, q) && !(C.step && hfFront(C, q)) && o.y + d.y * th > -hfT + 1e-4) { best = th; bN = C.step ? normalize(vec3(-g.x, 1.0, -g.y)) : hfSmoothNormal(C, i, j, s, q, g); bK = 0; }
+    for (int k = C.sub ? 0 : -1; k < (C.sub ? 4 : 0); k++) { // the triangles (a step's cell: its low side's; a subdivided cell: its quarter cells')
+      HfFan F = hfFanOf(C, k);
+      for (int h = 0; h < 8; h++) {
+        vec2 g = hfHalfG(F, h);
+        float den = d.y - dot(g, d.xz);
+        if (den >= 0.0) continue;
+        float th = (F.zc + dot(g, o.xz - F.c) - o.y) / den;
+        vec2 q = o.xz + d.xz * th;
+        if (th >= t && th <= tn && th < best && hfInHalf(F, h, q) && !(C.step && hfFront(C, q)) && o.y + d.y * th > -hfT + 1e-4) { best = th; bN = C.step ? normalize(vec3(-g.x, 1.0, -g.y)) : C.sub ? hfCellNormal(C, i, j, q, g) : hfSmoothNormal(C, i, j, h / 2, q, g); bK = 0; }
+      }
     }
     if (C.step) {
       if (d.y < 0.0) { // the high side's flat
@@ -212,7 +251,7 @@ const MAP = /* glsl */`
  */
 export function createHeightField(THREE) {
   const uniforms = {
-    hfL: { value: null }, hfS: { value: null }, hfTol: { value: 0 }, hfSkirt: { value: new THREE.Vector4() }, hfGrid: { value: new THREE.Vector4() }, hfCells: { value: [1, 1] }, hfT: { value: 1 }, hfProj: { value: new THREE.Matrix4() },
+    hfL: { value: null }, hfS: { value: null }, hfQ: { value: null }, hfTol: { value: 0 }, hfSkirt: { value: new THREE.Vector4() }, hfGrid: { value: new THREE.Vector4() }, hfCells: { value: [1, 1] }, hfT: { value: 1 }, hfProj: { value: new THREE.Matrix4() },
     hfFaceMap: { value: null }, hfFaceHasMap: { value: 0 }, hfFaceUvT: { value: new THREE.Matrix3() }, hfGrainAlongX: { value: 0 }, hfTile: { value: 1 },
     hfEdgeMap: { value: null }, hfEdgeHasMap: { value: 0 }, hfEdgeUvT: { value: new THREE.Matrix3() }, hfEdgeTile: { value: 1 }, hfEdgeColor: { value: new THREE.Color() }, hfEdgeEmissive: { value: new THREE.Color() },
     hfShTop: { value: new THREE.Vector2(1, 0) }, hfShFloor: { value: new THREE.Vector2(1, 0) }, hfShWall: { value: new THREE.Vector2(1, 0) }, hfShSide: { value: new THREE.Vector2(1, 0) }, hfShBottom: { value: new THREE.Vector2(1, 0) },
@@ -236,7 +275,7 @@ export function createHeightField(THREE) {
   mesh.name = 'heightfield';
   mesh.frustumCulled = false;
   mesh.onBeforeRender = (renderer, scene, camera) => { uniforms.hfProj.value.copy(camera.projectionMatrix); };
-  let texL = null, texS = null, dataL = null, dataS = null;
+  let texL = null, texS = null, texQ = null, dataL = null, dataS = null, dataQ = null;
   const tex = (data, w, h, format) => { const t = new THREE.DataTexture(data, w, h, format, THREE.FloatType); t.minFilter = t.magFilter = THREE.NearestFilter; t.generateMipmaps = false; return t; };
   const LX = (g) => 2 * g.nx + 1;
   // the samples of lattice rows b0..b1 into the texture's data (single precision)
@@ -245,15 +284,15 @@ export function createHeightField(THREE) {
     uniforms.hfSkirt.value.set(skirt.minX ? 1 : 0, skirt.maxX ? 1 : 0, skirt.minY ? 1 : 0, skirt.maxY ? 1 : 0);
     const { nx, ny } = g;
     if (!texS || texS.image.width !== nx || texS.image.height !== ny) {
-      if (texS) { texL.dispose(); texS.dispose(); }
-      dataL = new Float32Array(LX(g) * (2 * ny + 1)); dataS = new Float32Array(4 * nx * ny);
-      texL = tex(dataL, LX(g), 2 * ny + 1, THREE.RedFormat); texS = tex(dataS, nx, ny, THREE.RGBAFormat);
-      uniforms.hfL.value = texL; uniforms.hfS.value = texS;
+      if (texS) { texL.dispose(); texS.dispose(); texQ.dispose(); }
+      dataL = new Float32Array(LX(g) * (2 * ny + 1)); dataS = new Float32Array(4 * nx * ny); dataQ = new Float32Array(4 * nx * ny);
+      texL = tex(dataL, LX(g), 2 * ny + 1, THREE.RedFormat); texS = tex(dataS, nx, ny, THREE.RGBAFormat); texQ = tex(dataQ, nx, ny, THREE.RGBAFormat);
+      uniforms.hfL.value = texL; uniforms.hfS.value = texS; uniforms.hfQ.value = texQ;
     }
     copyRows(g, 0, 2 * ny);
-    if (g.steps) dataS.set(g.steps); else noSteps(g, { i0: 0, i1: nx - 1, j0: 0, j1: ny - 1 }); // (advisor round 4: the part's grid carries its PROVEN steps, made where it is carved (the worker); a
+    if (g.steps) { dataS.set(g.steps); dataQ.set(g.hq); } else noSteps(g, { i0: 0, i1: nx - 1, j0: 0, j1: ny - 1 }); // (round 6: its subdivided cells' quarter centres, g.hq) // (advisor round 4: the part's grid carries its PROVEN steps, made where it is carved (the worker); a
     // simulation's grid, carved here as it plays, is drawn as the triangles through its samples: proving a step asks the cuts between the samples, too slow per frame)
-    texL.needsUpdate = true; texS.needsUpdate = true;
+    texL.needsUpdate = true; texS.needsUpdate = true; texQ.needsUpdate = true;
     uniforms.hfTol.value = wallTolOf(g);
     const X0 = g.x0 - g.dx / 2, Z0 = g.y0 - g.dy / 2, W = nx * g.dx, H = ny * g.dy;
     uniforms.hfGrid.value.set(X0, Z0, g.dx, g.dy);
@@ -263,7 +302,7 @@ export function createHeightField(THREE) {
     mesh.scale.set(W, g.T + 1e-3, H); // (a hair taller than the board: the box's faces never sit on the surface it draws)
     mesh.updateMatrixWorld();
   }
-  const noSteps = (g, r) => { for (let j = Math.max(0, r.j0); j <= Math.min(g.ny - 1, r.j1); j++) for (let i = Math.max(0, r.i0); i <= Math.min(g.nx - 1, r.i1); i++) dataS[4 * (j * g.nx + i)] = NO_STEP; };
+  const noSteps = (g, r) => { for (let j = Math.max(0, r.j0); j <= Math.min(g.ny - 1, r.j1); j++) for (let i = Math.max(0, r.i0); i <= Math.min(g.nx - 1, r.i1); i++) dataS.set([NO_STEP, 0, 0, 0], 4 * (j * g.nx + i)); }; // (no step, no side through its middle)
   function update(g, rect) { // the dirty rectangle's cells (a simulation's: no steps): their samples' rows
     copyRows(g, 2 * rect.j0, 2 * rect.j1 + 2);
     noSteps(g, rect);
@@ -283,7 +322,7 @@ export function createHeightField(THREE) {
     for (const [k, v] of Object.entries({ hfShTop: shade.top, hfShFloor: shade.floor, hfShWall: shade.wall, hfShSide: shade.side, hfShBottom: shade.bottom })) uniforms[k].value.set(v[0], v[1]);
     material.needsUpdate = true;
   }
-  function dispose() { geometry.dispose(); material.dispose(); if (texS) { texL.dispose(); texS.dispose(); } }
+  function dispose() { geometry.dispose(); material.dispose(); if (texS) { texL.dispose(); texS.dispose(); texQ.dispose(); } }
   // what is drawn (read by the tests): the cells, their size, the box, the texture's bytes
   const info = () => ({ cells: [uniforms.hfCells.value[0], uniforms.hfCells.value[1]], cell: [uniforms.hfGrid.value.z, uniforms.hfGrid.value.w], corner: [uniforms.hfGrid.value.x, uniforms.hfGrid.value.y], T: uniforms.hfT.value, bytes: dataS ? dataL.byteLength + dataS.byteLength : 0 });
   return { mesh, setGrid, update, setLook, dispose, info, get bytes() { return dataS ? dataL.byteLength + dataS.byteLength : 0; } };

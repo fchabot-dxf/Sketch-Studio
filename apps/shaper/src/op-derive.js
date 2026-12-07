@@ -204,7 +204,7 @@ export function createPathsServer({ post, schedule }) {
     post({ type: 'started', id: job.id });
     let reply;
     try { reply = { type: job.type, id: job.id, result: run(job) }; } catch (e) { reply = { type: 'error', id: job.id, message: e && e.message ? e.message : String(e), stack: e && e.stack ? String(e.stack) : null }; }
-    post(reply, reply.type === 'carve' ? [reply.result.hl.buffer, reply.result.hc.buffer, reply.result.steps.buffer] : []); // (a carve's arrays move, not copied)
+    post(reply, reply.type === 'carve' ? [reply.result.hl.buffer, reply.result.hc.buffer, reply.result.hq.buffer, reply.result.steps.buffer] : []); // (a carve's arrays move, not copied)
     if (queue.length) schedule(next); else busy = false;
   }
   return {

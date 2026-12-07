@@ -12,12 +12,13 @@
 //  6. THE CARVE IN THE BACKGROUND (op-paths carveJob, the paths worker's 'carve'): the same grid as buildRelief's; a later carve supersedes an earlier one.
 import assert from 'node:assert';
 import fs from 'node:fs';
-import { createCarveGrid, carvePath, fillRings, bitSurface, CARVE_GRID, gridPoints, cellSteps, cellSurfaceAt, wallTolOf, NO_STEP, carvedGrid } from '#core/heightmap-carve.js';
+import { createCarveGrid, carvePath, fillRings, bitSurface, CARVE_GRID, gridPoints, cellSteps, cellSurfaceAt, wallTolOf, NO_STEP, SUB_CELL, carvedGrid } from '#core/heightmap-carve.js';
 import { cutterProfile } from '#core/cutter-profile.js';
 import { buildRelief } from '#core/relief-model.js';
 
 let passed = 0;
 const ABOVE_MM = 0.15; // (the declared tolerance: the drawn surface above the highest wood within half a cell of a point (advisor round 4): the triangles' chord where a
+const SPECK_MM = 0.2, SPECKS_MAX = 0.01; // (advisor round 6: a jump past SPECK_MM between two steep neighbours (a wall run) is a SPECK; at most this share of their sides (a pocket's floor-to-floor wall meeting a subdivided cell))
 // sloped flank meets a floor below it inside a cell (a tapered bit's flank on the board's bottom: 0.12 mm here) stays within it)
 const ok = (c, m) => { assert.ok(c, m); passed++; if (process.env.VERBOSE) console.log("  ok", m); };
 const read = (p) => fs.readFileSync(new URL(p, import.meta.url), 'utf8');
@@ -121,7 +122,7 @@ const refPieceDist = (ax, ay, bx, by, x, y) => { const vx = bx - ax, vy = by - a
   const rm = read('../packages/core/relief-model.js'), view = read('../apps/shaper/src/review-view.js'), hf = read('../apps/shaper/src/review-heightfield.js');
   ok(!/createRimRule|meshZ|quadClass|isoFromHigh|createSettledBuilder|settledMeshes/.test(rm), 'relief-model builds no settled mesh and reads no rim rule (the heights it invented: BUG-919)');
   ok(!/createSettledBuilder|liveBottom/.test(view) && /createHeightField/.test(view) && /heightField\.setGrid\(grid, rel\.board\.skirt\)/.test(view), 'the Review draws the grid (review-heightfield.js), nothing else, for the part and the simulation');
-  ok(/import \{ wallTolOf, NO_STEP \} from '#core\/heightmap-carve\.js'/.test(hf) && /g\.steps\) dataS\.set\(g\.steps\)/.test(hf) && /texelFetch\(hfL/.test(hf) && /texelFetch\(hfS/.test(hf), 'the drawing reads the cells\' samples and the part\'s proven steps (#core cellSteps, made in the worker; one model: the shader and cellSurfaceAt)');
+  ok(/import \{ wallTolOf, NO_STEP, SUB_CELL \} from '#core\/heightmap-carve\.js'/.test(hf) && /g\.steps\) \{ dataS\.set\(g\.steps\); dataQ\.set\(g\.hq\); \}/.test(hf) && /texelFetch\(hfQ/.test(hf) && /texelFetch\(hfL/.test(hf) && /texelFetch\(hfS/.test(hf), 'the drawing reads the cells\' samples and the part\'s proven steps (#core cellSteps, made in the worker; one model: the shader and cellSurfaceAt)');
   const fp = { kind: 'cut', cutType: 'pocket', rings: [[[0, 0], [20, 0], [20, 20], [0, 20]]], center: [[3, 3], [17, 3], [17, 17], [3, 17]], toolPaths: [{ points: [{ x: 3, y: 3 }, { x: 17, y: 3 }, { x: 17, y: 17 }, { x: 3, y: 17 }], closed: true }] };
   const rel = buildRelief({ stock: { thickness: 19.05 }, items: [{ key: 'p', cutType: 'pocket', cutDepth: 4, footprints: [fp], shape: { cutterShape: 'ballnose', toolDia: 6.35 } }] });
   ok(rel.grid && rel.grid.cells && Object.keys(rel.meshes).sort().join() === 'bottom,side,top', `buildRelief: the grid (cells) and the board beyond it (meshes ${Object.keys(rel.meshes).join(', ')})`);
@@ -133,7 +134,7 @@ const refPieceDist = (ax, ay, bx, by, x, y) => { const vx = bx - ax, vy = by - a
 // ── 5. THE SURFACE DRAWN (advisor round 3: #core heightmap-carve cellSteps / cellSurfaceAt, the shader's own model) ──
 {
   const rnd = seeded(2146), T = 12, ext = { minX: 0, minY: 0, maxX: 12.1, maxY: 9.05 };
-  let stepWalls = 0, levels = 0, levelSides = 0, levelWalls = 0, samples = 0, worstSample = -Infinity, worstEqual = 0, sides = 0, worstSide = 0, endSides = 0, endWalls = 0, stepSides = 0, worstStepSide = 0, steps = 0, cells = 0, worstNear = -Infinity, dense = 0, aboveCount = 0, mutantA = 0, mutantB = 0;
+  let stepWalls = 0, levels = 0, levelSides = 0, levelWalls = 0, samples = 0, worstSample = -Infinity, worstEqual = 0, sides = 0, worstSide = 0, endSides = 0, endWalls = 0, stepSides = 0, worstStepSide = 0, steps = 0, cells = 0, worstNear = -Infinity, dense = 0, aboveCount = 0, mutantA = 0, mutantB = 0, subs = 0, subSamples = 0, worstSub = 0, steepSides = 0, specks = 0, specksLevel = 0;
   for (const bit of BITS) for (let trial = 0; trial < 2; trial++) {
     const g = createCarveGrid({ ...ext, thickness: T }), surf = bitSurface(bit), rb = refBit(bit), pieces = [];
     for (let p = 0; p < 4; p++) {
@@ -146,7 +147,8 @@ const refPieceDist = (ax, ay, bx, by, x, y) => { const vx = bx - ax, vy = by - a
     const exact = (x, y) => { let z = 0; for (const [ax, ay, bx, by, D] of pieces) { const d = refPieceDist(ax, ay, bx, by, x, y); if (d <= rb.reach) z = Math.min(z, Math.max(-T, -D + rb.h(d))); } return z; };
     const S = new Float32Array(4 * g.nx * g.ny);
     cellSteps(g, S);
-    const hx = g.dx / 2, hy = g.dy / 2, tol = wallTolOf(g), e = 1e-10, step = (i, j) => S[4 * (j * g.nx + i)] !== NO_STEP && S[4 * (j * g.nx + i) + 1] < 1e8, level = (i, j) => S[4 * (j * g.nx + i) + 1] >= 1e8;
+    const hx = g.dx / 2, hy = g.dy / 2, tol = wallTolOf(g), e = 1e-10, kind = (i, j) => S[4 * (j * g.nx + i)], step = (i, j) => kind(i, j) !== NO_STEP && kind(i, j) !== SUB_CELL && S[4 * (j * g.nx + i) + 1] < 1e8, level = (i, j) => kind(i, j) !== NO_STEP && kind(i, j) !== SUB_CELL && S[4 * (j * g.nx + i) + 1] >= 1e8;
+    const LXg = 2 * g.nx + 1, steepCell = (i, j) => { const q = 2 * j * LXg + 2 * i, z = [q, q + 2, q + 2 * LXg, q + 2 * LXg + 2, q + LXg + 1].map((v) => g.hl[v]); return Math.max(...z) - Math.min(...z) > 2 * Math.max(g.dx, g.dy); };
     for (let j = 0; j < g.ny; j++) for (let i = 0; i < g.nx; i++) {
       const cx = g.x0 + i * g.dx, cy = g.y0 + j * g.dy, st = step(i, j) || level(i, j);
       cells++; if (step(i, j)) steps++; if (level(i, j)) levels++;
@@ -156,6 +158,11 @@ const refPieceDist = (ax, ay, bx, by, x, y) => { const vx = bx - ax, vy = by - a
         worstSample = Math.max(worstSample, v); samples++;
         assert.ok(v <= 1e-6, `${bit.cutterShape}: the drawn surface is above the wood at a sample of cell (${i}, ${j}) by ${v}`);
         if (!st) worstEqual = Math.max(worstEqual, Math.abs(v));
+      }
+      // round 6: a SUBDIVIDED cell's own samples (its sides' middles, its quarter cells' centres): equal to the wood
+      if (kind(i, j) === SUB_CELL) {
+        subs++;
+        for (const [a, b] of [[0, -1], [1, 0], [0, 1], [-1, 0], [-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]]) { const x = cx + a * (hx - e), y = cy + b * (hy - e), v = Math.abs(cellSurfaceAt(g, S, x, y) - exact(cx + a * hx, cy + b * hy)); worstSub = Math.max(worstSub, v); subSamples++; }
       }
       // its +x and +y sides (3 points each): the same surface on both sides, but where a step cell meets its neighbour (within the tolerance)
       for (const [di, dj] of [[1, 0], [0, 1]]) {
@@ -171,8 +178,26 @@ const refPieceDist = (ax, ay, bx, by, x, y) => { const vx = bx - ax, vy = by - a
     const fine = Math.min(g.dx, g.dy) / 4, FX = Math.floor((ext.maxX - ext.minX) / fine) + 1, FY = Math.floor((ext.maxY - ext.minY) / fine) + 1, ex = new Float64Array(FX * FY);
     for (let b = 0; b < FY; b++) for (let a = 0; a < FX; a++) ex[b * FX + a] = exact(ext.minX + a * fine, ext.minY + b * fine);
     const rad = Math.max(g.dx, g.dy) / 2, rI = Math.ceil(rad / fine);
-    const over = (drawn) => { let worst = -Infinity, count = 0; for (let b = 0; b < FY; b++) for (let a = 0; a < FX; a++) { const v = drawn(ext.minX + a * fine, ext.minY + b * fine); if (v <= ex[b * FX + a] + 1e-9) continue; let near = -Infinity; for (let w = Math.max(0, b - rI); w <= Math.min(FY - 1, b + rI); w++) for (let u = Math.max(0, a - rI); u <= Math.min(FX - 1, a + rI); u++) if (((u - a) ** 2 + (w - b) ** 2) * fine * fine <= rad * rad) near = Math.max(near, ex[w * FX + u]); const d = v - near; if (d > worst) { worst = d; wx = ext.minX + a * fine; wy = ext.minY + b * fine; wv = v; wn = near; } if (d > ABOVE_MM) count++; } return { worst, count, wx, wy, wv, wn }; }; let wx, wy, wv, wn;
+    // (the wood within half a cell, on the fine grid and at every exact SAMPLE point there (the lattice at half the cell, the quarter cells' centres): a ridge
+    // narrower than the fine grid's step stands at its sample)
+    const samplesNear = (x, y) => {
+      let m = -Infinity; const lx0 = g.x0 - hx, ly0 = g.y0 - hy;
+      for (let bb = Math.floor((y - rad - ly0) / hy); bb <= Math.ceil((y + rad - ly0) / hy); bb++) for (let aa = Math.floor((x - rad - lx0) / hx); aa <= Math.ceil((x + rad - lx0) / hx); aa++) { const px = lx0 + aa * hx, py = ly0 + bb * hy; if ((px - x) ** 2 + (py - y) ** 2 <= rad * rad) m = Math.max(m, exact(px, py)); }
+      for (let bb = Math.floor((y - rad - ly0) / (hy / 2)); bb <= Math.ceil((y + rad - ly0) / (hy / 2)); bb++) for (let aa = Math.floor((x - rad - lx0) / (hx / 2)); aa <= Math.ceil((x + rad - lx0) / (hx / 2)); aa++) { if (!(aa & 1) || !(bb & 1)) continue; const px = lx0 + aa * hx / 2, py = ly0 + bb * hy / 2; if ((px - x) ** 2 + (py - y) ** 2 <= rad * rad) m = Math.max(m, exact(px, py)); }
+      return m;
+    };
+    const over = (drawn) => { let worst = -Infinity, count = 0; for (let b = 0; b < FY; b++) for (let a = 0; a < FX; a++) { const v = drawn(ext.minX + a * fine, ext.minY + b * fine); if (v <= ex[b * FX + a] + 1e-9) continue; let near = -Infinity; for (let w = Math.max(0, b - rI); w <= Math.min(FY - 1, b + rI); w++) for (let u = Math.max(0, a - rI); u <= Math.min(FX - 1, a + rI); u++) if (((u - a) ** 2 + (w - b) ** 2) * fine * fine <= rad * rad) near = Math.max(near, ex[w * FX + u]); near = Math.max(near, samplesNear(ext.minX + a * fine, ext.minY + b * fine)); const d = v - near; if (d > worst) { worst = d; wx = ext.minX + a * fine; wy = ext.minY + b * fine; wv = v; wn = near; } if (d > ABOVE_MM) count++; } return { worst, count, wx, wy, wv, wn }; }; let wx, wy, wv, wn;
     const real = over((x, y) => cellSurfaceAt(g, S, x, y));
+    // the specks along steep walls; and on a mutation (every subdivided cell drawn LEVEL at its lowest sample, round 5's rule for a wall no line holds) (it bites)
+    const specksOf = (SS) => { let n = 0, all = 0; for (let j = 0; j < g.ny; j++) for (let i = 0; i < g.nx; i++) for (const [di, dj] of [[1, 0], [0, 1]]) {
+      if (i + di >= g.nx || j + dj >= g.ny || !steepCell(i, j) || !steepCell(i + di, j + dj)) continue;
+      all++; const cx = g.x0 + i * g.dx, cy = g.y0 + j * g.dy; let jump = 0;
+      for (const f of [-0.6, 0, 0.6]) { const x = cx + (di ? hx : f * hx), y = cy + (dj ? hy : f * hy); jump = Math.max(jump, Math.abs(cellSurfaceAt(g, SS, x - di * e, y - dj * e) - cellSurfaceAt(g, SS, x + di * e, y + dj * e))); }
+      if (jump > SPECK_MM) n++;
+    } return [n, all]; };
+    const [sp, sa] = specksOf(S); specks += sp; steepSides += sa;
+    const Sl = S.slice(); for (let k = 0; k < g.nx * g.ny; k++) if (Sl[4 * k] === SUB_CELL) { const i = k % g.nx, j = (k / g.nx) | 0, q = 2 * j * LXg + 2 * i, lo = Math.min(g.hl[q], g.hl[q + 2], g.hl[q + 2 * LXg], g.hl[q + 2 * LXg + 2], g.hl[q + LXg + 1]); Sl[4 * k] = 0; Sl[4 * k + 1] = 1e9; Sl[4 * k + 2] = lo; Sl[4 * k + 3] = lo; }
+    specksLevel += specksOf(Sl)[0];
     worstNear = Math.max(worstNear, real.worst); dense += FX * FY; aboveCount += real.count;
     const Sm = S.slice(); for (let q = 0; q < Sm.length; q += 4) if (Sm[q] !== NO_STEP) Sm[q + 2] += 0.3;
     mutantA += over((x, y) => cellSurfaceAt(g, Sm, x, y)).count;
@@ -184,6 +209,10 @@ const refPieceDist = (ax, ay, bx, by, x, y) => { const vx = bx - ax, vy = by - a
   ok(worstSample <= 1e-6 && worstEqual <= 1e-6, `random paths x ${BITS.length} bits: the drawn surface at ${samples} samples: never above the wood (worst ${worstSample.toExponential(2)} mm), equal to it in every cell without a step (worst ${worstEqual.toExponential(2)} mm)`);
   ok(worstSide <= 1e-6 && stepWalls <= 0.2 * stepSides, // (a wall to a sloped top: each cell's high side flat at its own lowest: a small step between them)
      `CONTINUOUS: ${sides} points on cells' sides: the same surface on both sides (worst ${worstSide.toExponential(2)} mm); ${stepSides} between two cells a true step splits (${steps} of ${cells} cells): ${stepWalls} past the wall tolerance (a wall there); where a step ends in a cell it does not split: ${endWalls} of ${endSides} points a wall (the step's own height); beside the ${levels} cells of floors on more levels (drawn level): ${levelWalls} of ${levelSides} points a wall`);
+  ok(subs > 0 && worstSub <= 1e-6, `SUBDIVIDED steep cells (${subs}): the surface equal to the wood at their ${subSamples} own samples (sides' middles, quarter cells' centres; worst ${worstSub.toExponential(2)} mm)`);
+  // advisor round 6: SPECKS: along a steep wall (two neighbouring cells whose samples are more than 2 cells apart in height) the drawn surface jumps by more than
+  // SPECK_MM at a side shared by the two (3 points a side): a dark sliver of wall between them
+  ok(specks <= SPECKS_MAX * steepSides && specksLevel > 10 * Math.max(1, specks), `SPECKS: ${specks} of ${steepSides} sides between two steep cells jump by more than ${SPECK_MM} mm (at most ${100 * SPECKS_MAX}%; the walls drawn level instead: ${specksLevel})`);
   ok(aboveCount === 0 && worstNear <= ABOVE_MM, `EVERYWHERE (${dense} points of a quarter-cell grid): never more than ${ABOVE_MM} mm above the highest wood within half a cell (worst ${worstNear.toFixed(4)} mm)`);
   ok(mutantA > 0 && mutantB > 0, `the check bites: the steps' high flats raised 0.3 mm: ${mutantA} points over; a cut left out of the drawn grid: ${mutantB} points over`);
 }

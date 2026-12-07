@@ -94,7 +94,7 @@ export function createCarveGrid({ minX, minY, maxX, maxY, thickness, inBoard = n
   const { nx, ny, dx, dy, ox, oy } = gridPoints(W, H, resolution);
   const n = nx * ny;
   const m = resolution.cells ? 0 : n; // (TASK 1146 round 4: a CELLS grid has no smooth field, coverage, flags or owners: the point grid's, the Fusion part's)
-  const g = { nx, ny, dx, dy, x0: minX + ox, y0: minY + oy, T, cells: Boolean(resolution.cells), h: new Float64Array(m), hc: new Float64Array(n), cov: new Float64Array(m), flat: new Uint8Array(m).fill(1),
+  const g = { nx, ny, dx, dy, x0: minX + ox, y0: minY + oy, T, cells: Boolean(resolution.cells), inBoard, h: new Float64Array(m), hc: new Float64Array(n), cov: new Float64Array(m), flat: new Uint8Array(m).fill(1),
     own: new Int32Array(m).fill(-1), ownPiece: new Int32Array(m), sources: [], sourceOf: new Map(), dirty: null, idx: (i, j) => j * nx + i };
   if (inBoard) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) if (!inBoard(g.x0 + i * g.dx, g.y0 + j * g.dy)) { const k = j * nx + i; g.hc[k] = -T; if (m) { g.h[k] = -T; g.cov[k] = 1; } }
   g.seed = { h: g.h.slice(), hc: g.hc.slice(), cov: g.cov.slice() };
@@ -138,7 +138,7 @@ export function isoFromHigh(g, low, len) {
 }
 /** TASK 1146 (advisor round 3): a CELLS grid's carve as it crosses to the page (the 3D Review's background carve, apps/shaper/src/op-derive.js): its size, place,
  *  samples and its cells' steps (cellSteps: made where the carve's sources are; typed arrays: transferred, not copied, from the worker). */
-export const gridParts = (g) => ({ nx: g.nx, ny: g.ny, dx: g.dx, dy: g.dy, x0: g.x0, y0: g.y0, T: g.T, hl: Float32Array.from(g.hl), hc: g.hc, steps: cellSteps(g, new Float32Array(4 * g.nx * g.ny)) }); // (the samples in single precision: what the 3D draws; the carve's bookkeeping stays behind)
+export const gridParts = (g) => { const steps = cellSteps(g, new Float32Array(4 * g.nx * g.ny)); return { nx: g.nx, ny: g.ny, dx: g.dx, dy: g.dy, x0: g.x0, y0: g.y0, T: g.T, hl: Float32Array.from(g.hl), hc: g.hc, hq: Float32Array.from(g.hq), steps }; }; // (the samples in single precision: what the 3D draws (cellSteps adds the subdivided cells' samples: first); the carve's bookkeeping stays behind)
 /** ...and back: the grid the page draws and reads (its `steps`, cellSurfaceAt, its cells' `hc`); it is not carved further. */
 export const carvedGrid = (p) => ({ ...p, cells: true, dirty: null, idx: (i, j) => j * p.nx + i });
 /** Back to the uncut board (its seed); all of it dirty. */
@@ -553,18 +553,43 @@ export const NO_STEP = 99;
 const LEVEL_CELL = 1e9; // (a step whose line lies far outside its cell: all of it on the low side, every sample taken at the lowest: level)
 const CREASE = 1; // (a step's low height above the top: a CREASE's cell, its low side's samples as they are)
 const RING = [[0, 0], [2, 0], [2, 2], [0, 2]]; // a cell's corners (lattice offsets from its corner (2i, 2j)), counter-clockwise; [4]: its centre (1, 1)
+/** cellSteps' angle for a SUBDIVIDED cell (a steep cell no step holds: four quarter cells, each four triangles through exact samples: g.hq). */
+export const SUB_CELL = 98;
+// a cell's sides' middles (lattice offsets from its corner (2i, 2j)), in ring order of the sides: -y (corners 00-10), +x (10-11), +y (11-01), -x (01-00)
+const MIDS = [[1, 0], [2, 1], [1, 2], [0, 1]];
 /**
- * cellSteps(g, S, r): the STEPS of the cells of rectangle r ({ i0, i1, j0, j1 }, inclusive, clamped; the whole grid when left out) of a CELLS grid into S
- * (Float32Array, 4 per cell, row-major: the 3D's step texture): [the line's normal angle (NO_STEP: no step), its offset e (the line (p - c) . n = e, c the
- * cell's centre; (p - c) . n >= e: the HIGH side), the high side's flat height, the low side's lowest sample: the low side is the triangles with every sample at or
- * above the high height less the tolerance taken at its lowest low neighbour round the cell (lowSide); a CREASE (CREASE there): the low samples as they are]. Returns S.
+ * cellSteps(g, S, r): the SURFACE of the cells of rectangle r ({ i0, i1, j0, j1 }, inclusive, clamped; the whole grid when left out) of a CELLS grid into S
+ * (Float32Array, 4 per cell, row-major: the 3D's cell texture), one of:
+ *  - a STEP: [the line's normal angle, its offset e (the line (p - c) . n = e, c the cell's centre; (p - c) . n >= e: the HIGH side), the high side's flat height,
+ *    the low side's lowest sample: the low side is the triangles with every sample at or above the high height less the tolerance taken at its lowest low
+ *    neighbour round the cell (lowSide); a CREASE (CREASE there): the low samples as they are]; LEVEL (offset LEVEL_CELL: all of it at the lowest);
+ *  - SUBDIVIDED (TASK 1146 round 6): [SUB_CELL, 0, 0, 0]: a STEEP cell (its samples more than `wallCells` cells apart in height) no wall step holds: its four
+ *    quarter cells, each the four triangles through its corners (the cell's corners, its sides' middles, its centre) and its own centre, all EXACT (the sides'
+ *    middles into g.hl's lattice (a + b odd), the quarter cells' centres into g.hq, 4 per cell: 00, 10, 11, 01). Every point of a quarter cell's triangle is
+ *    within half a cell of each of its three samples (its sides: a quarter cell's side, half a cell; its half-diagonal), so the triangles never stand above the
+ *    highest wood within half a cell of any point: a wall leans by at most a quarter cell, drawn through the wood's own samples, with no rule to place it;
+ *  - the TRIANGLES: [NO_STEP, sides, 0, 0]: `sides` the bits (1 << side, ring order of MIDS) of its sides shared with a subdivided cell, drawn through that
+ *    side's exact middle (the same line as the subdivided cell's: continuous).
+ * Returns S.
  */
 export function cellSteps(g, S, r = { i0: 0, i1: g.nx - 1, j0: 0, j1: g.ny - 1 }) {
-  const { nx } = g, LX = 2 * nx + 1, hl = g.hl, tol = wallTolOf(g), hx = g.dx / 2, hy = g.dy / 2, margin = 1e-3 * Math.min(hx, hy), cell = Math.max(g.dx, g.dy);
+  const { nx, ny } = g, LX = 2 * nx + 1, hl = g.hl, tol = wallTolOf(g), hx = g.dx / 2, hy = g.dy / 2, margin = 1e-3 * Math.min(hx, hy), cell = Math.max(g.dx, g.dy);
   const diag2 = g.dx * g.dx + g.dy * g.dy, slack = (rho) => Math.min(diag2 / (8 * rho), CELL_SURFACE.slackCells * cell); // (a capsule's sagitta over a cell's diagonal)
-  const z = new Float64Array(5), high = new Uint8Array(5), qs = new Int32Array(5), P = new Float64Array(4), near = new Map();
-  for (let j = Math.max(0, r.j0); j <= Math.min(g.ny - 1, r.j1); j++) cells: for (let i = Math.max(0, r.i0); i <= Math.min(nx - 1, r.i1); i++) {
-    if (i === Math.max(0, r.i0) && j % LEAN_BLOCK === 0) near.clear(); // (a new row of blocks: the last row's cuts no longer needed)
+  const z = new Float64Array(5), high = new Uint8Array(5), qs = new Int32Array(5), P = new Float64Array(4), near = new Map(), steepMm = CELL_SURFACE.wallCells * cell;
+  if (!g.hq || g.hq.length !== 4 * nx * ny) g.hq = new Float64Array(4 * nx * ny);
+  const steep = (i, j) => { // (its samples more than wallCells cells apart in height)
+    const q = 2 * j * LX + 2 * i; let lo = Infinity, hi = -Infinity;
+    for (const v of [hl[q], hl[q + 2], hl[q + 2 * LX], hl[q + 2 * LX + 2], hl[q + LX + 1]]) { if (v < lo) lo = v; if (v > hi) hi = v; }
+    return hi - lo > steepMm;
+  };
+  const midDone = new Set(); // (a side's middle carved once: the two cells share it)
+  const mid = (i, j, s) => {
+    const q = (2 * j + MIDS[s][1]) * LX + 2 * i + MIDS[s][0];
+    if (!midDone.has(q)) { midDone.add(q); hl[q] = woodAt(g, g.x0 + i * g.dx + (MIDS[s][0] - 1) * hx, g.y0 + j * g.dy + (MIDS[s][1] - 1) * hy, i, j, near); }
+  };
+  const i0 = Math.max(0, r.i0), i1 = Math.min(nx - 1, r.i1), j0 = Math.max(0, r.j0), j1 = Math.min(ny - 1, r.j1);
+  for (let j = j0; j <= j1; j++) cells: for (let i = i0; i <= i1; i++) {
+    if (i === i0 && j % LEAN_BLOCK === 0) near.clear(); // (a new row of blocks: the last row's cuts no longer needed)
     const k = j * nx + i, base = 2 * j * LX + 2 * i, cx = g.x0 + i * g.dx, cy = g.y0 + j * g.dy;
     S[4 * k] = NO_STEP; S[4 * k + 1] = 0; S[4 * k + 2] = 0; S[4 * k + 3] = 0;
     let lo = Infinity, hi = -Infinity;
@@ -573,16 +598,14 @@ export function cellSteps(g, S, r = { i0: 0, i1: g.nx - 1, j0: 0, j1: g.ny - 1 }
       z[s] = hl[qs[s]]; if (z[s] < lo) lo = z[s]; if (z[s] > hi) hi = z[s];
     }
     if (hi - lo <= tol) continue;
-    // a steep cell whose triangles LEAN OVER the wood (a wall between its samples: leansOver, exact)
-    const leans = hi - lo > CELL_SURFACE.wallCells * cell && leansOver(g, cx, cy, hx, hy, z, null, i, j, near);
-    // two tries: (0) a step up to a FLOOR or the top (its high samples within the tolerance of the highest); (1) where the triangles lean over: a WALL to any
-    // top (its high samples: those above the middle height), the high side flat at the lowest the wood is on it
-    for (let mode = 0; mode < 2; mode++) {
-    if (mode === 1 && !leans) break;
+    const isSteep = hi - lo > steepMm;
+    // a step up to a FLOOR or the top (its high samples within the tolerance of the highest); in a steep cell only a WALL (a crease's low side, its samples as
+    // they are, may run a wall's height through the cell)
     let zHi = Infinity;
-    for (let s = 0; s < 5; s++) { high[s] = (mode ? z[s] > (hi + lo) / 2 : hi - z[s] <= tol) ? 1 : 0; if (high[s]) zHi = Math.min(zHi, z[s]); }
+    for (let s = 0; s < 5; s++) { high[s] = hi - z[s] <= tol ? 1 : 0; if (high[s]) zHi = Math.min(zHi, z[s]); }
     split: {
-      if (!mode) for (let s = 0; s < 5; s++) if (high[s] && !g.lflat[qs[s]] && z[s] < -tol) break split; // (the high side is a FLOOR or the top (a cut grazing it within the tolerance): a slope's upper part is no step)
+      if (isSteep) for (let s = 0; s < 5; s++) if (!g.lflat[qs[s]]) break split; // (a steep cell: a wall between two FLOORS only (a pocket's side): its neighbours along the wall split alike)
+      for (let s = 0; s < 5; s++) if (high[s] && !g.lflat[qs[s]] && z[s] < -tol) break split; // (the high side is a FLOOR or the top (a cut grazing it within the tolerance): a slope's upper part is no step)
       // the corners change between high and low exactly twice round the cell; each crossing where the wood along that side stops being low (exact)
       let n = 0, crease = false, zLmax = -Infinity;
       for (let s = 0; s < 5; s++) if (!high[s]) zLmax = Math.max(zLmax, z[s]);
@@ -594,7 +617,7 @@ export function cellSteps(g, S, r = { i0: 0, i1: g.nx - 1, j0: 0, j1: g.ny - 1 }
         const from = high[s] ? t : s, to = high[s] ? s : t;
         const fx = (RING[from][0] - 1) * hx, fy = (RING[from][1] - 1) * hy, tx = (RING[to][0] - 1) * hx, ty = (RING[to][1] - 1) * hy;
         let spans = lowAlong(g, cx + fx, cy + fy, cx + tx, cy + ty, Zw);
-        if (!mode && spans.length === 1 && !spans[0][2]) spans = lowAlong(g, cx + fx, cy + fy, cx + tx, cy + ty, Zc); // (a sloped side: where it reaches the high side)
+        if (spans.length === 1 && !spans[0][2]) { if (isSteep) break split; spans = lowAlong(g, cx + fx, cy + fy, cx + tx, cy + ty, Zc); } // (a sloped side: where it reaches the high side)
         if (spans.length !== 1 || spans[0][0] > 1e-6 || !(spans[0][1] < 1)) break split; // (low from the low corner to one place, high from there to the high corner)
         const f = Math.max(0.02, spans[0][1]); // (never nearer the low corner: the high side only shrinks)
         if (!spans[0][2]) crease = true;
@@ -623,35 +646,43 @@ export function cellSteps(g, S, r = { i0: 0, i1: g.nx - 1, j0: 0, j1: g.ny - 1 }
       if (!(zH - zLmax > tol)) break split;
       // the low side: at a WALL its triangles (at most its highest low sample) no higher than the wood anywhere on it by more than aboveMm (exact: minWithin); at
       // a CREASE (its side rising to the high one) no wall inside it (its samples less than wallCells cells apart in height)
-      // (a wall to any top: the low side's triangles, its high samples taken at their lowest low neighbours, must not lean over the wood on it)
-      // a crease whose low side's triangles (its samples as they are: the high corners' among them) lean over the wood (a stack of cuts rising to the high side
-      // through a wall inside the cell) is drawn as a WALL (exact: leansOver; only a cell whose own triangles lean over can)
-      const back = (u, v) => u * hx * m0 + v * hy * m1 >= e - margin;
-      let asWall = mode === 1;
-      if (crease && leans && leansOver(g, cx, cy, hx, hy, z, back, i, j, near)) { crease = false; asWall = true; }
-      if (crease) { if (!mode && zLmax - zL > CELL_SURFACE.wallCells * cell) break split; }
-      else if (asWall) { if (leansOver(g, cx, cy, hx, hy, lowSide(z[0], z[1], z[2], z[3], z[4], zH - tol, zL), back, i, j, near)) break split; }
-      else if (zLmax - minWithin(g, frontPolygon(cx, cy, hx, hy, -m0, -m1, -e - margin), slack, zLmax - CELL_SURFACE.aboveMm) > CELL_SURFACE.aboveMm + 1e-12) break split;
+      if (crease ? zLmax - zL > CELL_SURFACE.wallCells * cell : zLmax - minWithin(g, frontPolygon(cx, cy, hx, hy, -m0, -m1, -e - margin), slack, zLmax - CELL_SURFACE.aboveMm) > CELL_SURFACE.aboveMm + 1e-12) break split;
       S[4 * k] = th; S[4 * k + 1] = e; S[4 * k + 2] = zH; S[4 * k + 3] = crease ? CREASE : zL; // (a crease: the low side's samples as they are: the surface rises to the floor at the line)
       continue cells;
     }
+    // a steep cell no wall step holds: SUBDIVIDED (exact samples: its sides' middles, its quarter cells' centres)
+    if (isSteep) {
+      S[4 * k] = SUB_CELL;
+      for (let s = 0; s < 4; s++) mid(i, j, s);
+      for (let s = 0; s < 4; s++) g.hq[4 * k + s] = woodAt(g, cx + (RING[s][0] - 1) * hx / 2, cy + (RING[s][1] - 1) * hy / 2, i, j, near);
+      continue;
     }
-    // not one step: FLOORS on more levels (every sample a floor), or a WALL no line holds (the samples more than `wallCells` cells apart in height: the triangles
-    // would lean over the wood below it): LEVEL at the lowest the wood is in the cell (exact: minWithin; the round-1 rule); anything else: the triangles
+    // FLOORS on more levels (every sample a floor): LEVEL at the lowest the wood is in the cell (exact: minWithin; the round-1 rule); anything else: the triangles
     let floors = true;
     for (let s = 0; s < 5; s++) if (!g.lflat[qs[s]]) floors = false;
-    if (floors || leans) { const zm = minWithin(g, [cx - hx, cy - hy, cx + hx, cy - hy, cx + hx, cy + hy, cx - hx, cy + hy], () => 0, lo); S[4 * k] = 0; S[4 * k + 1] = LEVEL_CELL; S[4 * k + 2] = zm; S[4 * k + 3] = zm; }
+    if (floors) { const zm = minWithin(g, [cx - hx, cy - hy, cx + hx, cy - hy, cx + hx, cy + hy, cx - hx, cy + hy], () => 0, lo); S[4 * k] = 0; S[4 * k + 1] = LEVEL_CELL; S[4 * k + 2] = zm; S[4 * k + 3] = zm; }
+  }
+  // the triangles' sides shared with a subdivided cell: through that side's exact middle
+  const NB = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+    const k = j * nx + i;
+    if (S[4 * k] !== NO_STEP) continue;
+    let sides = 0;
+    if (i === i0 && j % LEAN_BLOCK === 0) near.clear();
+    for (let s = 0; s < 4; s++) {
+      const a = i + NB[s][0], b = j + NB[s][1];
+      if (a < 0 || b < 0 || a >= nx || b >= ny) continue;
+      if (a >= i0 && a <= i1 && b >= j0 && b <= j1 ? S[4 * (b * nx + a)] !== SUB_CELL : !steep(a, b)) continue; // (a neighbour outside r: subdivided if steep)
+      mid(i, j, s); sides |= 1 << s;
+    }
+    S[4 * k + 1] = sides;
   }
   return S;
 }
-// do the cell's triangles LEAN OVER the wood (a wall between its samples: the triangles' plane passes over the low side)? The exact carve (every cut filed near
-// the cell) at the middles of the triangles' sides and at their centres, against the triangles there: lower by more than aboveMm anywhere = yes. A steep flank of
-// stacked scallops hugs its triangles (no); a cut's vertical side between two samples does not. z: the corners' values in ring order (00, 10, 11, 01) then the
-// centre's; skip(u, v): a point the triangles do not draw (a step's high side)
-const LEAN_AT = [[0, -1], [1, 0], [0, 1], [-1, 0], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5], [-0.5, -0.5], [0.67, 0], [0, 0.67], [-0.67, 0], [0, -0.67]];
-const LEAN_BLOCK = 4; // (the cuts near a block of LEAN_BLOCK x LEAN_BLOCK cells gathered once for all of them)
-function leansOver(g, cx, cy, hx, hy, z, skip, i, j, cache) {
-  const T = g.T, bi = (i / LEAN_BLOCK) | 0, bj = (j / LEAN_BLOCK) | 0, key = bj * 65536 + bi;
+// the cuts near a block of LEAN_BLOCK x LEAN_BLOCK cells (gathered once for all of them: cache): [ax, ay, bx, by, source, ...], a fill: its source alone
+const LEAN_BLOCK = 4;
+function cutsNear(g, i, j, cache) {
+  const bi = (i / LEAN_BLOCK) | 0, bj = (j / LEAN_BLOCK) | 0, key = bj * 65536 + bi, hx = g.dx / 2, hy = g.dy / 2;
   let near = cache.get(key);
   if (!near) { // the cuts that reach the block (its box round its centre)
     near = [];
@@ -664,21 +695,25 @@ function leansOver(g, cx, cy, hx, hy, z, skip, i, j, cache) {
     });
     cache.set(key, near);
   }
-  for (const [u, v] of LEAN_AT) {
-    if (skip && skip(u, v)) continue;
-    const x = cx + u * hx, y = cy + v * hy, lim = Math.max(-T, Math.min(0, fanAt(z[0], z[1], z[2], z[3], z[4], u, v))) - CELL_SURFACE.aboveMm;
-    if (lim <= -T) continue; // (the wood is never below the board's bottom)
-    for (let n = 0; n < near.length;) { // (the first cut lower than the triangles there by more than aboveMm answers; a cut never that deep cannot)
-      if (typeof near[n] !== 'number') { const e = near[n++]; if (-e.depth < lim && fillInside(fillIndex(e), x, y)) return true; continue; }
-      const ax = near[n], ay = near[n + 1], bx = near[n + 2], by = near[n + 3], e = near[n + 4]; n += 5;
-      if (-e.depth >= lim) continue;
-      const wx = bx - ax, wy = by - ay, W2 = wx * wx + wy * wy;
-      let t = W2 > 1e-18 ? ((x - ax) * wx + (y - ay) * wy) / W2 : 0; t = t < 0 ? 0 : t > 1 ? 1 : t;
-      const d = Math.hypot(x - ax - t * wx, y - ay - t * wy);
-      if (d <= e.surf.reach && -e.depth + e.surf.heightAt(d) < lim) return true;
-    }
+  return near;
+}
+// the EXACT carve at (x, y) in cell (i, j) (carveCells' own: the lowest any cut's surface is there, its profile at its exact distance; a fill's floor inside its
+// rings; the board's top, or its bottom outside the board's outline)
+function woodAt(g, x, y, i, j, cache) {
+  const T = g.T, near = cutsNear(g, i, j, cache);
+  let w = g.inBoard && !g.inBoard(x, y) ? -T : 0;
+  for (let n = 0; n < near.length;) {
+    if (typeof near[n] !== 'number') { const e = near[n++], f = Math.max(-T, -e.depth); if (f < w && fillInside(fillIndex(e), x, y)) w = f; continue; }
+    const ax = near[n], ay = near[n + 1], bx = near[n + 2], by = near[n + 3], e = near[n + 4]; n += 5;
+    if (Math.max(-T, -e.depth) >= w) continue; // (never deeper than its tip: it cannot lower this point)
+    const wx = bx - ax, wy = by - ay, W2 = wx * wx + wy * wy;
+    let t = W2 > 1e-18 ? ((x - ax) * wx + (y - ay) * wy) / W2 : 0; t = t < 0 ? 0 : t > 1 ? 1 : t;
+    const d = Math.hypot(x - ax - t * wx, y - ay - t * wy);
+    if (d > e.surf.reach) continue;
+    const v = Math.max(-T, -e.depth + e.surf.heightAt(d));
+    if (v < w) w = v;
   }
-  return false;
+  return w;
 }
 // the cell (centre c, half-sides hx, hy) where (p - c) . n >= e: a convex polygon [x, y, ...], counter-clockwise
 function frontPolygon(cx, cy, hx, hy, n0, n1, e) {
@@ -697,25 +732,42 @@ function lowSide(a, b, c, d, e, high, zL) {
   out.push(e >= high ? zL : e);
   return out;
 }
-/** The drawn surface at (x, y) (the samples, cellSteps' S): its cell's high side, or the triangle of its cell it lies in (in a step's cell, through its low
- *  samples) (no lower than the board's bottom: -T = no wood). The 3D's shader draws the same (apps/shaper/src/review-heightfield.js). */
+/** The drawn surface at (x, y) (the samples, cellSteps' S; a subdivided cell's quarter centres g.hq): its cell's high side, or the triangle of its cell it lies in (in a
+ *  step's cell, through its low samples; a subdivided cell: its quarter cell's) (no lower than the board's bottom: -T = no wood). The 3D's shader draws the same
+ *  (apps/shaper/src/review-heightfield.js). */
 export function cellSurfaceAt(g, S, x, y) {
   const LX = 2 * g.nx + 1, hl = g.hl, tol = wallTolOf(g);
   const i = Math.min(g.nx - 1, Math.max(0, Math.floor((x - g.x0) / g.dx + 0.5))), j = Math.min(g.ny - 1, Math.max(0, Math.floor((y - g.y0) / g.dy + 0.5))), k = j * g.nx + i;
-  const rx = x - (g.x0 + i * g.dx), ry = y - (g.y0 + j * g.dy), step = S[4 * k] !== NO_STEP;
+  const rx = x - (g.x0 + i * g.dx), ry = y - (g.y0 + j * g.dy), kind = S[4 * k], step = kind !== NO_STEP && kind !== SUB_CELL;
   if (step && rx * Math.cos(S[4 * k]) + ry * Math.sin(S[4 * k]) >= S[4 * k + 1]) return Math.max(-g.T, Math.min(0, S[4 * k + 2]));
-  const q = 2 * j * LX + 2 * i;
-  let z00 = hl[q], z10 = hl[q + 2], z11 = hl[q + 2 * LX + 2], z01 = hl[q + 2 * LX], zc = hl[q + LX + 1];
-  if (step && S[4 * k + 3] < CREASE) [z00, z10, z11, z01, zc] = lowSide(z00, z10, z11, z01, zc, S[4 * k + 2] - tol, S[4 * k + 3]);
-  const z = fanAt(z00, z10, z11, z01, zc, Math.min(1, Math.max(-1, rx / (g.dx / 2))), Math.min(1, Math.max(-1, ry / (g.dy / 2))));
+  const q = 2 * j * LX + 2 * i, u = Math.min(1, Math.max(-1, rx / (g.dx / 2))), v = Math.min(1, Math.max(-1, ry / (g.dy / 2)));
+  let z00 = hl[q], z10 = hl[q + 2], z11 = hl[q + 2 * LX + 2], z01 = hl[q + 2 * LX], zc = hl[q + LX + 1], z;
+  const midOf = (s) => hl[q + MIDS[s][1] * LX + MIDS[s][0]];
+  if (kind === SUB_CELL) z = subAt(z00, z10, z11, z01, zc, midOf(0), midOf(1), midOf(2), midOf(3), g.hq, 4 * k, u, v);
+  else if (!step) { const m = S[4 * k + 1]; z = fanAt(z00, z10, z11, z01, zc, u, v, m & 1 ? midOf(0) : NaN, m & 2 ? midOf(1) : NaN, m & 4 ? midOf(2) : NaN, m & 8 ? midOf(3) : NaN); }
+  else {
+    if (S[4 * k + 3] < CREASE) [z00, z10, z11, z01, zc] = lowSide(z00, z10, z11, z01, zc, S[4 * k + 2] - tol, S[4 * k + 3]);
+    z = fanAt(z00, z10, z11, z01, zc, u, v);
+  }
   return Math.max(-g.T, Math.min(0, z));
 }
-// a cell's four triangles through its corners (00, 10, 11, 01) and centre, at (u, v) in its own frame (its corners at +-1)
-function fanAt(z00, z10, z11, z01, zc, u, v) {
-  if (u >= Math.abs(v)) return zc + u * ((z10 + z11) / 2 - zc) + v * (z11 - z10) / 2; // the +x side's triangle
-  if (-u >= Math.abs(v)) return zc - u * ((z00 + z01) / 2 - zc) + v * (z01 - z00) / 2; // -x
-  if (v >= 0) return zc + v * ((z01 + z11) / 2 - zc) + u * (z11 - z01) / 2; // +y
-  return zc - v * ((z00 + z10) / 2 - zc) + u * (z10 - z00) / 2; // -y
+// a cell's triangles through its corners (00, 10, 11, 01) and centre, at (u, v) in its own frame (its corners at +-1): one triangle a side from the centre to
+// its two corners, or, where the side's middle m is given (not NaN), two (centre, corner, middle) (no middle: the corners' mean, the same plane)
+function fanAt(z00, z10, z11, z01, zc, u, v, m0 = NaN, m1 = NaN, m2 = NaN, m3 = NaN) {
+  const au = Math.abs(u), av = Math.abs(v);
+  if (u >= av) { const m = m1 === m1 ? m1 : (z10 + z11) / 2; return zc + u * (m - zc) + av * ((v < 0 ? z10 : z11) - m); } // the +x side's
+  if (-u >= av) { const m = m3 === m3 ? m3 : (z00 + z01) / 2; return zc - u * (m - zc) + av * ((v < 0 ? z00 : z01) - m); } // -x
+  if (v >= 0) { const m = m2 === m2 ? m2 : (z01 + z11) / 2; return zc + v * (m - zc) + au * ((u < 0 ? z01 : z11) - m); } // +y
+  const m = m0 === m0 ? m0 : (z00 + z10) / 2; return zc - v * (m - zc) + au * ((u < 0 ? z00 : z10) - m); // -y
+}
+// a SUBDIVIDED cell at (u, v): its quarter cell's triangles (corners: the cell's corner, its sides' middles m0..m3 (ring order of MIDS), its centre; centre:
+// hq[o + quarter], quarters 00, 10, 11, 01)
+function subAt(z00, z10, z11, z01, zc, m0, m1, m2, m3, hq, o, u, v) {
+  const R = u >= 0, U = v >= 0, uu = R ? 2 * u - 1 : 2 * u + 1, vv = U ? 2 * v - 1 : 2 * v + 1;
+  if (!R && !U) return fanAt(z00, m0, zc, m3, hq[o], uu, vv);
+  if (R && !U) return fanAt(m0, z10, m1, zc, hq[o + 1], uu, vv);
+  if (R && U) return fanAt(zc, m1, z11, m2, hq[o + 2], uu, vv);
+  return fanAt(m3, zc, m2, z01, hq[o + 3], uu, vv);
 }
 
 // ── TASK 1095 (BUG-860, the slope sawtooth): THE RIM RULE, read by the Fusion part's mesh (#core adaptive-mesh partMesh; TASK 1146: no longer by the web 3D, which

@@ -186,7 +186,7 @@ const payload = () => ({
     eq(cardTypeOf(doc), 'Roughing', 'the part\'s Roughing card');
     eq(tabs(), ['tool*', 'geometry', 'supports', 'heights', 'passes'], 'its tabs: Tool (shown), Geometry, Supports (TASK 1131), Heights, Passes');
     eq(doc.querySelectorAll('.cut-tab-dot').length, 0, 'no tab dot (TASK 1119: the dots are gone; OK lights instead)');
-    eq(rows(), ['bit'] /* TASK 1111: no Custom diameter / shape rows */ /* TASK 842: the Bit row */, 'the Tool tab: the bit and its shape');
+    eq(rows(), ['bit', 'stepDepth'] /* TASK 1111: no Custom diameter / shape rows */ /* TASK 842: the Bit row; TASK 1153: the Step depth under it */, 'the Tool tab: the bit and the Step depth');
     pressEl('.cut-tab[data-tab="geometry"]');
     eq(rows(), ['boundary', 'boundaryOffset', 'cutOffset'], 'the Geometry tab: Boundary, Clear around part, Offset (TASK 1153: no Tool row, no Min terrace width); TASK 1131: Supports on its own tab');
     eq(q('.cut-row[data-row="boundaryOffset"] .cut-field-label').textContent, 'Clear around part', 'TASK 1153 (b): the boundary offset row reads Clear around part');

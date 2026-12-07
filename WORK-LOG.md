@@ -20419,3 +20419,10 @@ Tests updated (each a removed row it pinned): all-tabs-1107, bit-catalogue-1081 
 number-stepper-730, param-hints-770, pocket-auto-angle-853, pocket-clearing-745 / 750, rough-order-1077, roughing-contour-792, stepped-adaptive-717, stepped-cut-714, stl-relief-807,
 split-files-888 (saved values set as a document holds them), opfirst-ui-s2 (its second operation of a drawn square is an Inside), opfirst-store §3 retired (a drawn square's Contour),
 op-row-pick-1132 (an Outside instead of a Contour).
+
+### PART 3: Step depth at the top (owner: "keep step depth at top")
+cut-panel.js CARD_TABS: the Tool tab is ['bit', 'stepDepth', 'leftover'] (was ['bit']), the two rows moved right under the Tool row in the markup (a tab shows its rows in DOM order).
+A Roughing's Step depth and a relief Contour's own step row ("Ridge between passes", its Leftover) are on the first tab, under the Tool menu. Consequence: a relief Contour's
+card has no Passes tab any more (its Passes rows were Smoothing, Split, Adaptive heights, Leftover: gone or moved). The owner may refuse: it is the one table entry to revert.
+Test: cards-steptop-1153-node (fail-first on main: `.evidence/1153/fail-first-part3.txt`). Updated: all-tabs-1107 (stepDepth on tool; the relief Contour's tabs), boundary-810,
+no-custom-1111 (the Tool tab's rows), number-stepper-730 (the steppers' DOM order), roughing-contour-792 / stepped-adaptive-717 (row order).

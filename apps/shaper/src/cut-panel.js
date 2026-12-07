@@ -97,11 +97,11 @@ const SCULPTED_PRESETS = SCULPTED_ON.choices.map((c) => ({ hint: choiceId('sculp
 // TASK 1131 (owner 2026-12-06: "Tabs should have icons instead of labels, look in ddcs, I have them"): each tab declares its ICON (shaper.js TAB_ICON_BODIES: the owner's DDCS
 // drawings); the bar is ICONS ONLY, every tab the same width; a tab's name is its aria-label, and its tooltip (its hint, param-hints.js) starts with the name.
 export const CARD_TABS = [
-  { id: 'tool', hint: 'tabTool', icon: 'tool', rows: ['bit'] }, // TASK 842: the bit, picked from the tool table; TASK 1111: its only row (no Custom diameter / shape rows)
+  { id: 'tool', hint: 'tabTool', icon: 'tool', rows: ['bit', 'stepDepth', 'leftover'] }, // TASK 842: the bit, picked from the tool table; TASK 1111: no Custom diameter / shape rows; TASK 1153 (owner: "For roughing I basically usually just need tool and step depth, can you keep step depth at top"): the Step depth right under it, and a relief Contour's own step (its Leftover, "Ridge between passes")
   { id: 'geometry', hint: 'tabGeometry', icon: 'geometry', rows: ['boundary', 'boundaryShape', 'boundaryOffset', 'cutOffset', 'walls', 'wallSide', 'holdPart', 'tabCount', 'tabWidth', 'holdThickness'] }, // TASK S2: a Contour's Wall side; TASK 1107: Hold part (Off / Tabs / Onion skin) and its rows; TASK 1122: a Roughing's Supports and their rows, beside Hold part
   { id: 'supports', hint: 'tabSupports', icon: 'supports', rows: ['supports', 'columnDia', 'ribWidth', 'supportDir', 'supportSpacingX', 'supportSpacingY', 'supportX', 'supportY', 'supportBy', 'supportsReset'] }, // TASK 1131 (owner 2026-12-06: "I think support should be its own tab"): a Roughing's Supports rows (TASK 1122), out of Geometry; their own file stays on Passes
   { id: 'heights', hint: 'tabHeights', icon: 'heights', rows: ['cutDepth', 'sculptedOn', 'topDepth', 'floorAllowance'] }, // TASK S2 (owner turn 2740): 810's Bottom row is gone: the Depth is the one depth; TASK 1107: the Stock's Sculpted parts sit on
-  { id: 'passes', hint: 'tabPasses', icon: 'passes', rows: ['clearing', 'stepover', 'stepDepth', 'leftover', 'adaptiveSteps', 'stepDeviation', 'finishAllowance', 'loop', 'supportFile'] }, // TASK 888: Split into files; TASK 1122: the Shaper-cut supports' own file, under it // TASK S2: the Contour row is gone (Contour is an operation type); TASK 1107: the Pocket's Clearing, Stepover, Loop, Raster angle
+  { id: 'passes', hint: 'tabPasses', icon: 'passes', rows: ['clearing', 'stepover', 'adaptiveSteps', 'stepDeviation', 'finishAllowance', 'loop', 'supportFile'] }, // TASK 888: Split into files; TASK 1122: the Shaper-cut supports' own file, under it // TASK S2: the Contour row is gone (Contour is an operation type); TASK 1107: the Pocket's Clearing, Stepover, Loop, Raster angle
 ];
 const TAB_OF_ROW = new Map(CARD_TABS.flatMap((t) => t.rows.map((r) => [r, t.id])));
 const levelsType = (cutType) => Boolean(cutType && cutTypeById(cutType) && cutTypeById(cutType).levelsOp); // Roughing, Contour (their Depth From model, their Heights rows)
@@ -218,22 +218,6 @@ export function createCutPanel(hostEl, opts = {}) {
       <div class="cut-row" data-row="adaptiveSteps">
         <label class="cut-check"><input type="checkbox" class="cut-adaptive"><span data-hint="adaptiveSteps"></span></label>
       </div>
-      <div class="cut-row" data-row="stepDepth">
-        <button type="button" class="cut-field-label" data-hint="stepDepth"></button>
-        <div class="cut-inline cut-box">
-          <input type="text" class="cut-num cut-step-depth" inputmode="decimal">
-          <span class="cut-unit">mm</span>
-        </div>
-        <div class="cut-presets"></div>
-      </div>
-      <div class="cut-row" data-row="leftover"><!-- TASK 1124: a relief Contour's accuracy (its step and fill rings) -->
-        <button type="button" class="cut-field-label" data-hint="leftover"></button>
-        <div class="cut-inline cut-box">
-          <input type="text" class="cut-num cut-leftover" inputmode="decimal">
-          <span class="cut-unit">mm</span>
-        </div>
-        <div class="cut-presets"></div>
-      </div>
       <div class="cut-row" data-row="stepDeviation">
         <button type="button" class="cut-field-label" data-hint="stepDeviation"></button>
         <div class="cut-inline cut-box">
@@ -327,6 +311,22 @@ export function createCutPanel(hostEl, opts = {}) {
         <div class="cut-bit-line" hidden></div>
         <div class="cut-bit-changed" hidden><span class="cut-bit-changed-text" data-hint="bitChanged"></span><button type="button" class="cut-bit-update" data-hint="bitUpdate"></button></div><!-- TASK 1085: its copy differs from the bit in My bits -->
         <div class="cut-hint cut-bit-note" role="note" hidden></div>
+      </div>
+      <div class="cut-row" data-row="stepDepth"><!-- TASK 1153 (owner: "keep step depth at top"): right under the Tool row (the Tool tab) -->
+        <button type="button" class="cut-field-label" data-hint="stepDepth"></button>
+        <div class="cut-inline cut-box">
+          <input type="text" class="cut-num cut-step-depth" inputmode="decimal">
+          <span class="cut-unit">mm</span>
+        </div>
+        <div class="cut-presets"></div>
+      </div>
+      <div class="cut-row" data-row="leftover"><!-- TASK 1124: a relief Contour's accuracy (its step and fill rings) -->
+        <button type="button" class="cut-field-label" data-hint="leftover"></button>
+        <div class="cut-inline cut-box">
+          <input type="text" class="cut-num cut-leftover" inputmode="decimal">
+          <span class="cut-unit">mm</span>
+        </div>
+        <div class="cut-presets"></div>
       </div>
       <div class="cut-rows-more" hidden><span class="cut-more-btn" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 5l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div><!-- TASK 1130: rows continue below the fold: a fade + chevron, at the rows' foot (not a button: it would cover the stepper of a row at the fold) -->
     </div>

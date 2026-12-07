@@ -42,11 +42,11 @@ const PARAMS = {
   // TASK 809 (owner turns 2655, 2660-2661): Smoothing, a toolpath setting of Roughing and Contour (a part with levels); TASK 810: in the Passes tab
   // TASK 888 (owner turns 3627-3628): a Roughing's / Contour's Split into files (split-files.js: the chunks and which file holds what)
   // TASK 810 (owner turns 2657-2658): the tabs of the Roughing and Contour cards (cut-panel.js CARD_TABS; TASK 1107: every operation's card); TASK 1119: no dot on a tab (OK lights while there is a change to save)
-  tabTool: { label: 'Tool', hint: 'Tool: the bit this operation cuts with, picked from My bits.' }, // TASK 1111: its one row. TASK 1131: the tabs are icons: each tab's hint starts with its name
+  tabTool: { label: 'Tool', hint: 'Tool: the bit this operation cuts with, picked from My bits, and how much deeper each step goes.' }, // TASK 1111; TASK 1153: + the Step depth under it. TASK 1131: the tabs are icons: each tab's hint starts with its name
   tabGeometry: { label: 'Geometry', hint: 'Geometry: where the operation cuts: the area it works in, how close to the walls, and how the part is held in place (tabs or a thin skin).' },
   tabSupports: { label: 'Supports', hint: 'Supports: material left standing across the carved area so the Origin’s base keeps resting on wood: columns or ribs, their grid, and who cuts them off.' }, // TASK 1131: a Roughing's Supports rows (TASK 1122) on their own tab
   tabHeights: { label: 'Heights', hint: 'Heights: how deep it goes: where the cutting starts and stops.' },
-  tabPasses: { label: 'Passes', hint: 'Passes: how the material comes off: the levels, the step down, what is left on the walls and the smoothing.' },
+  tabPasses: { label: 'Passes', hint: 'Passes: how the material comes off: the clearing pattern and what is left on the walls.' }, // TASK 1153: the step is on the Tool tab; no Smoothing row
   // TASK 810 (owner turn 2656): Roughing's MACHINING BOUNDARY (a part with levels): where the roughing may cut is the user's choice, no longer fixed
   boundary: { label: 'Boundary', hint: 'The outline Roughing works inside. Clear around part, below, says how far past it the bit may go.', items: [...ROUGH_BOUNDARY.kinds.map((k) => `boundary:${k.id}`), 'boundaryShape'] },
   boundaryNoStock: { label: 'Stock', hint: 'Not available: this design has no Stock. Mark a closed shape as Stock (its cut type) to work inside the board.' },

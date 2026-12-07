@@ -1,6 +1,7 @@
-// tests/helpers/relief-columns.js — TASK 1146: the COLUMNS the 3D Review draws over buildRelief's grid (apps/shaper/src/review-heightfield.js: each cell a flat top
-// at its height, none where it is through; its bottom under any wood; a vertical wall between two cells of different heights; the grid's side where its edge is
-// the board's: board.skirt), as AREAS, read from the grid: the drawing's own geometry, for the node tests that measure the part's faces.
+// tests/helpers/relief-columns.js — TASK 1146: the part's faces over buildRelief's grid as AREAS, each cell counted as a column at its height (its centre's carve:
+// a top, none where it is through; its bottom under any wood; a wall between two cells of different heights; the grid's side where its edge is the board's:
+// board.skirt). The 3D draws the surface through the cells' corners and centres (apps/shaper/src/review-heightfield.js, advisor round 3): these areas match it
+// within a cell of every edge, the tolerance the node tests that measure the part's faces allow.
 /** columns(rel) -> { up: Map(height -> top area), bottom, wall, skirt } (mm2). */
 export function columns(rel) {
   const g = rel.grid, T = g.T, A = g.dx * g.dy, up = new Map(), S = rel.board.skirt || {};

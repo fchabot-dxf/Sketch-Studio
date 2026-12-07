@@ -443,7 +443,7 @@ function outsideMeshes(board) {
 const grownRect = (e) => ({ minX: e.minX - 1e-7, minY: e.minY - 1e-7, maxX: e.maxX + 1e-7, maxY: e.maxY + 1e-7 }); // a side ON the grid's edge is the grid's (its skirt)
 
 /**
- * THE LIVE SURFACE (DDCS's mesh of a playing simulation; TASK 1146: the simulation's wood is drawn as columns, this surface draws a pass of "Show passes"): one
+ * THE LIVE SURFACE (DDCS's mesh of a playing simulation; TASK 1146: the simulation's wood is drawn by the height field, this surface draws a pass of "Show passes"): one
  * vertex per grid point at its height (TASK 1146: `hc`, the cell's: the smooth field is the point grid's), normals from its neighbours, two triangles per quad
  * (none where all four are through, or for a pass: where its bit did not go); for a pass (`cap: true`) also a cap at the top over the same quads (the swept volume's
  * top face); for the wood the skirt where the grid meets the board's edge (`board.skirt`); the board's bottom under it is the view's one flat quad (it faces down:

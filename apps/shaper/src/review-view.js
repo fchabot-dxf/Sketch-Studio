@@ -1,10 +1,10 @@
 // apps/shaper/src/review-view.js — TASK 459: the Review tab's 3D view of the FINISHED workpiece.
 // All geometry comes from #core/relief-model (pure; TASK 1084: the height-map grid carved along the cuts' travel by each bit's exact profile); this module only
-// wraps the typed arrays in three.js BufferGeometry (TASK 1146: the grid itself is drawn as its cells' columns, review-heightfield.js), lights it, and runs the orbit camera. three is imported DYNAMICALLY here, so it
+// wraps the typed arrays in three.js BufferGeometry (TASK 1146: the grid itself is drawn through its cells' samples, review-heightfield.js), lights it, and runs the orbit camera. three is imported DYNAMICALLY here, so it
 // downloads only when the Review tab first opens (it is vendored under packages/ui/vendor/three, pinned 0.170.0).
 // Render ON DEMAND (controls 'change' / rebuild / resize): no idle animation loop.
 import { buildRelief, createReliefCache, liveSurface, updateLiveSurface, carvePieces, carveFills, piecesAt, planOfItem, simGrid } from '#core/relief-model.js'; // TASK 1084: the grid, its meshes, the simulation's carve; TASK 1138: the animation's own grid (simGrid)
-import { createHeightField } from './review-heightfield.js'; // TASK 1146: the grid drawn as its cells' columns (the part, the simulation's wood)
+import { createHeightField } from './review-heightfield.js'; // TASK 1146: the grid drawn through its cells' samples (the part, the simulation's wood)
 import { resetCarveGrid, clearDirty, carvedGrid } from '#core/heightmap-carve.js';
 import { carveJob } from './op-paths.js'; // TASK 1146 (advisor round 3): the part's grid is carved in the background (the paths worker)
 import { POCKET_CLEARING } from '#core/pocket-clearing.js'; // TASK 778: pocket start mark circle ratio (declared once)
@@ -206,7 +206,7 @@ export async function mountReviewView({ host, info, getInputs, look: initialLook
   const SHADE = { top: [1, 0], side: [1, 0.45], bottom: [0.7, 0], floor: [0.78, 0.4], wall: [0.7, 0.4] }; // [tone, extra darkening over the full thickness]
   // TASK 1084: the grid's surface ('floor') is the uncut top too: a point at the top takes the top's tone, a cut one the floor's
   const shadeOf = (name, y, T) => { const [tone, gain] = name === 'floor' && y > -1e-4 ? SHADE.top : SHADE[name]; return tone * (1 - gain * Math.min(1, Math.max(0, -y / T))); };
-  // TASK 1146: the grid's columns: one height-field drawing, lit as the look's two materials (applyLook hands them over)
+  // TASK 1146: the grid's surface: one height-field drawing, lit as the look's two materials (applyLook hands them over)
   const heightField = createHeightField(THREE);
   let grainAlongX = false; // the board's long side (showRelief): the face texture's grain follows it
   // the ONE material builder: the look's spec (lookSpec) onto the face and edge materials
@@ -347,7 +347,7 @@ export async function mountReviewView({ host, info, getInputs, look: initialLook
   const fit = () => place(camera.position.clone().sub(controls.target).toArray());
 
   // the board group of one buildRelief result (the finished part, or TASK 801 the simulation's wood): its meshes and marks, the carved grid (TASK 1146: drawn as its
-  // cells' columns: the finished part's, or the simulation's own `grid`), the drafting grid under it. Returns whether it is the first board this view shows (the camera
+  // cells' samples: the finished part's, or the simulation's own `grid`), the drafting grid under it. Returns whether it is the first board this view shows (the camera
   // is placed then).
   function showRelief(rel, grid = rel.grid, marks = rel.marks) { // TASK 1084: the simulation shows its own wood and marks on the finished part's board
     disposeGroup();
@@ -418,7 +418,7 @@ export async function mountReviewView({ host, info, getInputs, look: initialLook
     const t1 = performance.now();
     carveJob(rel.carve).then((parts) => {
       if (!parts || call !== carveCall) return; // (superseded: a later build carves its own)
-      rel.grid = carvedGrid(parts); rel.stats.cells = parts.nx * parts.ny; rel.stats.ms.carve = performance.now() - t1;
+      rel.grid = carvedGrid(parts); rel.stats.cells = parts.nx * parts.ny; rel.stats.ms.carve = parts.carveMs; rel.stats.ms.carveWait = performance.now() - t1 - parts.carveMs; // (the carve's own time; its wait: the queue, the copies)
       if (!simOn) { showRelief(rel); render(); } // (a simulation shows its own wood; its end shows this part)
       lastBuild = built(); logged();
       showInfo(lines);
@@ -452,7 +452,7 @@ export async function mountReviewView({ host, info, getInputs, look: initialLook
   // OVER shows the still Review's finished part itself (its fine grid).
   //   setSim({ key, base, run, t, end, playing, passes, onBuilt }): `key` names the board before the run (`base()`: the items of the operations carved by earlier
   //   previews); `run` = the run's schedule (cut-timeline.js reliefSchedule: { item, opId, t0, time }), carved up to the time `t` (all of it at the `end`); a
-  //   time before the grid's own: the grid starts again from the board. TASK 1146: the wood is the grid drawn as its cells' columns (review-heightfield.js, as the
+  //   time before the grid's own: the grid starts again from the board. TASK 1146: the wood is the grid drawn through its cells' samples (review-heightfield.js, as the
   //   finished part): PLAYING ('live'), the grid's changed rows are uploaded again at most every SIM_REMESH_MS; a redraw over SIM_HEAVY_MS for SIM_HEAVY_FOR_MS:
   //   the run's end state is shown instead (the fallback). RESTING ('settled': paused, stepped, at the end): the grid drawn whole, at once.
   //   `passes` = { show, colors: { <op id>: colour } } (owner turn 2608, "Show passes"): each shown operation's SWEPT VOLUME, carved in its own grid by its items
@@ -533,7 +533,7 @@ export async function mountReviewView({ host, info, getInputs, look: initialLook
     for (const o of group.children.filter((c) => c.userData && c.userData.mark)) { group.remove(o); if (o.isSprite || o.isLineSegments) o.material.dispose(); if (o.geometry) o.geometry.dispose(); }
     for (const mk of simMarks()) group.add(mk.kind === 'pocket-start' ? startMarkObject(mk) : markSprite(mk));
   }
-  function showWood() { // TASK 1146: the simulation's grid drawn as its cells' columns (review-heightfield.js), the board beyond it and the marks of the cuts done
+  function showWood() { // TASK 1146: the simulation's grid drawn through its cells' samples (review-heightfield.js), the board beyond it and the marks of the cuts done
     showRelief(lastRel.rel, sim.grid, simMarks());
     clearDirty(sim.grid);
     sim.shown = sim.version;
@@ -613,7 +613,7 @@ export async function mountReviewView({ host, info, getInputs, look: initialLook
       top: p && u ? { x: p.getX(0), z: p.getZ(0), u: u.getX(0), v: u.getY(0) } : null,
       target: controls.target.toArray(), camera: camera.position.toArray(), pivot: pivot() && pivot().toArray(), // pivot = the point an orbit in progress turns round (TASK 823)
       background: '#' + scene.background.getHexString(),
-      heightField: group && group.children.includes(heightField.mesh) ? heightField.info() : null, // TASK 1146: the grid drawn as columns (its cells, the texture's)
+      heightField: group && group.children.includes(heightField.mesh) ? heightField.info() : null, // TASK 1146: the grid drawn (its cells, the textures')
       box: box && { minX: box.minX, maxX: box.maxX, minZ: box.minY, maxZ: box.maxY, y: -box.thickness }, // the board in scene axes (y = its underside)
       grid: gridSpec && { ...gridSpec, shown: gridMesh.visible, y: gridMesh.position.y, minorColor: '#' + gridUniforms.uMinorColor.value.getHexString(), majorColor: '#' + gridUniforms.uMajorColor.value.getHexString() },
       sim: simOn && sim ? { key: `${sim.key}#${sim.cursor.n}:${sim.cursor.p}`, last: lastSim, triangles: group ? group.children.filter((o) => o.isMesh && o !== heightField.mesh).reduce((n, o) => n + o.geometry.index.count / 3, 0) : 0, cells: group && group.children.includes(heightField.mesh) ? heightField.info().cells[0] * heightField.info().cells[1] : 0, // TASK 1146: the meshes' triangles (the board beyond the grid) and the grid's cells drawn // TASK 801

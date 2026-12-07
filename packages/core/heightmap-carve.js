@@ -1,5 +1,5 @@
 // packages/core/heightmap-carve.js — TASK 1084: the board as a HEIGHT-MAP GRID carved by each bit's EXACT profile, for Shaper's 3D Review and its simulation.
-// PURE: no DOM, no three (TASK 1146: the Review draws a CELLS grid's heights as columns, apps/shaper/src/review-heightfield.js; the Fusion part meshes a point grid).
+// PURE: no DOM, no three (TASK 1146: the Review draws a CELLS grid's surface through its samples, apps/shaper/src/review-heightfield.js; the Fusion part meshes a point grid).
 //
 // THE METHOD is the owner's DDCS Studio simulator's (DDCS-Studio web/engine/stockRemoval.js, class HeightmapCarve: reseed, carveSegment, lowerCell, _tipOffset,
 // the one-cell coverage ramp, the two fields h / hc, the cell size and its caps, the dirty rectangle), ported into this repo's own declarations: the bit's profile
@@ -53,8 +53,8 @@ export function bitSurface(bit) {
 // cap the animation had before task 1124 (256): the still 3D Review keeps maxCells (512), but the animation redraws its dirty rectangle every frame, and at 512 (with a
 // relief Contour's tight extents) a redraw costs 10-12 ms under software GL, over the simulation's degrade net (review-view.js SIM_HEAVY_MS 8 ms): it fell back to the
 // run's end state. Its end (the run over) shows the still Review's finished part, the fine grid.
-// TASK 1146: `cells: true` = the still Review's and the animation's grid are CELLS (gridPoints): each point stands for a square cell of the rectangle, the column
-// the 3D draws (apps/shaper/src/review-heightfield.js), its crisp floor the lowest a bit reaches over that cell (carveSegment).
+// TASK 1146: `cells: true` = the still Review's and the animation's grid are CELLS (gridPoints): each point stands for a square cell of the rectangle; its corners
+// and centre are carved exactly (carveCells) and the 3D draws the surface through them (cellSteps, apps/shaper/src/review-heightfield.js).
 export const CARVE_GRID = Object.freeze({ cellMm: 0.2, maxCells: 512, maxCellsLarge: 512, largeMm: 500, simMaxCells: 256, cells: true });
 const EPS = 1e-9;
 
@@ -110,7 +110,7 @@ export function createCarveGrid({ minX, minY, maxX, maxY, thickness, inBoard = n
 /** TASK 1092: a point's SETTLED height (the finished part's surface): its crisp floor where a flat part of a bit (or the top, a fill) made it, else the smooth field.
  *  Declared once: the Fusion part's GRID form (apps/shaper/src/fusion-part.js machinedPartFields: the add-in draws the grid by its own rule) reads it. TASK 1095:
  *  the Fusion part's mesh (#core adaptive-mesh partMesh) draws meshZ (the exact carve) and the rim rule instead (TASK 1146: the web 3D draws its CELLS grid's
- *  `hc` as columns, apps/shaper/src/review-heightfield.js). */
+ *  surface through its cells' samples, apps/shaper/src/review-heightfield.js). */
 export const settledZ = (g, k) => (g.flat[k] ? g.hc[k] : g.h[k]);
 /** Two crisp floors this close (mm) are one level (the settled rule's). */
 export const LEVEL_EPS = 1e-6;
@@ -176,27 +176,6 @@ function lower(g, k, cutZ, c, crisp, isFlat, sid, piece) {
   }
   return changed;
 }
-/** TASK 1146: the distance from the segment (x1, y1)-(x2, y2) to the box [-hx, hx] x [-hy, hy] (carveCells: how near a piece comes to a block of samples) (0 where it crosses it): the nearest of its two ends to the box
- *  and the box's four corners to it (two disjoint convex shapes are nearest at a vertex of one). */
-export function segmentBoxDistance(x1, y1, x2, y2, hx, hy) {
-  const vx = x2 - x1, vy = y2 - y1;
-  let t0 = 0, t1 = 1, meets = true; // the segment clipped to the box (Liang-Barsky): a part left = it crosses the box
-  if (vx === 0) { if (x1 < -hx || x1 > hx) meets = false; } else { let a = (-hx - x1) / vx, b = (hx - x1) / vx; if (a > b) { const s = a; a = b; b = s; } if (a > t0) t0 = a; if (b < t1) t1 = b; }
-  if (meets) { if (vy === 0) { if (y1 < -hy || y1 > hy) meets = false; } else { let a = (-hy - y1) / vy, b = (hy - y1) / vy; if (a > b) { const s = a; a = b; b = s; } if (a > t0) t0 = a; if (b < t1) t1 = b; } }
-  if (meets && t0 <= t1) return 0;
-  const ex1 = Math.max(0, Math.abs(x1) - hx), ey1 = Math.max(0, Math.abs(y1) - hy), ex2 = Math.max(0, Math.abs(x2) - hx), ey2 = Math.max(0, Math.abs(y2) - hy);
-  let best = Math.min(ex1 * ex1 + ey1 * ey1, ex2 * ex2 + ey2 * ey2);
-  const L2 = vx * vx + vy * vy;
-  for (let q = 0; q < 4; q++) {
-    const cx = q & 1 ? hx : -hx, cy = q & 2 ? hy : -hy;
-    let t = L2 > 1e-18 ? ((cx - x1) * vx + (cy - y1) * vy) / L2 : 0;
-    if (t < 0) t = 0; else if (t > 1) t = 1;
-    const dx = cx - x1 - t * vx, dy = cy - y1 - t * vy, d2 = dx * dx + dy * dy;
-    if (d2 < best) best = d2;
-  }
-  return Math.sqrt(best);
-}
-
 /**
  * TASK 1095: the SOURCE of a carve: a travel's pieces (a plan of #core relief-model: { moves (Float64Array, [ax, ay, bx, by] per piece), pathOf? (Int32Array: each
  * piece's path; none: one path), paths? (Int32Array [start, end, closed] per path; none: one open path over all the pieces) }) cut at `depth` with `surf`, or a
@@ -444,15 +423,20 @@ export function cellSteps(g, S, r = { i0: 0, i1: g.nx - 1, j0: 0, j1: g.ny - 1 }
     const L = Math.hypot(m0, m1);
     if (L < 1e-12) continue;
     m0 /= L; m1 /= L;
-    const e = P[0] * m0 + P[1] * m1;
-    // the line parts the two levels (every sample, the centre too, on its level's side); each side flat at its lowest sample
-    let front = -1, back = -1, zF = Infinity, zB = Infinity, parts = true;
-    for (let s = 0; s < 5 && parts; s++) {
+    let e = P[0] * m0 + P[1] * m1;
+    // the corners lie on their level's side (the line runs through two crossings of the ring: the corners between them are on one side). The centre: on its
+    // level's side, or HIGH on the low side (drawn low there: never above the wood), or LOW on the high side: the line moves to run through the centre (the
+    // high corners it passes then drawn low too); each side flat at its lowest sample
+    let lowFront = true;
+    for (let s = 0; s < 4; s++) if (low[s]) { lowFront = (RING[s][0] - 1) * hx * m0 + (RING[s][1] - 1) * hy * m1 >= e; break; }
+    if (low[4] && (0 >= e) !== lowFront) e = lowFront ? 0 : 1e-9 * hx;
+    let zL = Infinity, zH = Infinity;
+    for (let s = 0; s < 5; s++) {
       const ox = s < 4 ? (RING[s][0] - 1) * hx : 0, oy = s < 4 ? (RING[s][1] - 1) * hy : 0;
-      if (ox * m0 + oy * m1 >= e) { if (front < 0) front = low[s]; else if (front !== low[s]) parts = false; zF = Math.min(zF, z[s]); }
-      else { if (back < 0) back = low[s]; else if (back !== low[s]) parts = false; zB = Math.min(zB, z[s]); }
+      if ((ox * m0 + oy * m1 >= e) === lowFront) zL = Math.min(zL, z[s]); else zH = Math.min(zH, z[s]);
     }
-    if (!parts || front < 0 || back < 0 || front === back) continue;
+    if (!Number.isFinite(zH) || !(zH - zL > tol)) continue; // (no high sample left beyond the line: the triangles)
+    const zF = lowFront ? zL : zH, zB = lowFront ? zH : zL;
     S[4 * k] = Math.atan2(m1, m0); S[4 * k + 1] = e; S[4 * k + 2] = zF; S[4 * k + 3] = zB;
   }
 }
@@ -476,7 +460,7 @@ export function cellSurfaceAt(g, S, x, y) {
 }
 
 // ── TASK 1095 (BUG-860, the slope sawtooth): THE RIM RULE, read by the Fusion part's mesh (#core adaptive-mesh partMesh; TASK 1146: no longer by the web 3D, which
-// draws its cells grid as columns: this rule's `top` clamp drew BUG-918's false spikes there; the Fusion part still reads it). A sloped bit's RIM is where its surface ENDS: on a flat surface (the board's top, a floor: a crease, the ball's kink) or at
+// draws its cells grid's samples: this rule's `top` clamp drew BUG-918's false spikes there; the Fusion part still reads it). A sloped bit's RIM is where its surface ENDS: on a flat surface (the board's top, a floor: a crease, the ball's kink) or at
 // its reach (a ball at or past its radius: its SHANK WALL, the wood beyond). A cell edge with a sloped point (flat 0) whose two points were cut by different
 // surfaces holds it: its place on the edge is SOLVED from the two points' own cuts (each a bit's exact profile at its exact distance to its travel, read from
 // the cut's source; the seed's: the board's top), not read off the samples: where the travel's capsules of the radius at that height end (exact), with each

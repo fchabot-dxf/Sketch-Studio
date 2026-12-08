@@ -96,6 +96,24 @@ await (async () => {
     const shot = async () => (await send('Page.captureScreenshot', { format: 'png' })).data;
     await clickEl('#review-reset'); await sleep(300);
     const a = await shot();
+    // advisor round 6: NO RAY MISSES inside the carved field: on the Solid look (no texture) at the 3/4 view and from the top, no pixel
+    // darker than all 8 of its neighbours by more than 40 (a ray that slipped between two triangles meets a wall below them: a dark dot)
+    const misses = await evalJs(`(async () => {
+      const m = await import('/apps/shaper/src/main.js'), v = m.currentReviewView(), out = [];
+      for (const view of ['reset', 'top']) {
+        v[view]();
+        const c = document.querySelector('#review-canvas-host canvas'), cv = document.createElement('canvas'); cv.width = c.width; cv.height = c.height;
+        const g = cv.getContext('2d'); g.drawImage(c, 0, 0);
+        const W = c.width, H = c.height, d = g.getImageData(0, 0, W, H).data, L = (x, y) => { const q = 4 * (y * W + x); return 0.2126 * d[q] + 0.7152 * d[q + 1] + 0.0722 * d[q + 2]; };
+        let n = 0; const at = [];
+        for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) { const l = L(x, y); let lo = Infinity; for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) if (a || b) lo = Math.min(lo, L(x + a, y + b)); if (lo - l > 40) { n++; if (at.length < 8) at.push([x, y]); } }
+        out.push({ view, n, at, crop: at.length ? (() => { const [x0, y0] = at[0], r = []; for (let y = y0 - 3; y <= y0 + 3; y++) r.push(Array.from({ length: 7 }, (_, k) => Math.round(L(Math.min(W - 1, Math.max(0, x0 - 3 + k)), Math.min(H - 1, Math.max(0, y)))))); return r; })() : null });
+      }
+      return out;
+    })()`);
+    console.log('isolated dark pixels (ray misses)', JSON.stringify(misses));
+    ok(misses.every((r) => r.n === 0), `no ray misses inside the carved field (isolated dark pixels: ${misses.map((r) => r.view + ' ' + r.n).join(', ')})`);
+    await clickEl('#review-reset'); await sleep(300);
     if (process.env.EVIDENCE_DIR) fs.writeFileSync(path.join(process.env.EVIDENCE_DIR, 'review-truth-1146-live-reset.png'), Buffer.from(a, 'base64')); // (evidence, when asked)
     await evalJs(`import('/apps/shaper/src/main.js').then((m) => m.currentReviewView().setLook({ id: 'plywood' }))`); await sleep(500);
     const b = await shot();

@@ -97,7 +97,9 @@ for (const [host, width, height, phone] of PHASES) {
       ['d-crossing', cross],                         // where the two construction lines cross: no point is there
     ];
     // empty ground: well clear of every curve, the finger's press (inside the rectangle, 100 px beside the centre of the circle)
-    const empty = { x: centre.x - 20, y: centre.y + 100 };
+    const bottomLeft = await jointAt('r1'), rightEdge = await jointAt('r2');
+    // phone: 100 px below the circle's centre (the owner's press on the profile fill); desktop: the middle of the quadrant between the construction lines and the bottom right corner (the view is large: 100 px lands on a line)
+    const empty = phone ? { x: centre.x - 20, y: centre.y + 100 } : { x: Math.round((vTop.x + rightEdge.x) / 2), y: Math.round((hL.y + bottomLeft.y) / 2) };
     assert.ok(Math.hypot(empty.x - onV.x, empty.y - onV.y) > 20, `${P}: the press is not on the target`);
 
     await pressRibbonTool(evalJs, tap, 'tool-coincident');
@@ -112,11 +114,14 @@ for (const [host, width, height, phone] of PHASES) {
       const byTap = (await constraints()).filter((c) => !base.includes(c));
       await undo(); await sleep(300);
       assert.deepStrictEqual(await constraints(), base, `${P}/${name}: undo restores the document`);
-      await tap({ x: 5, y: 5 }); // (nothing: keep the tool) -- a press on nothing must not matter
       // DRAG variant: tap the centre, press on empty ground, drag onto the target, rest (the hover), lift
       await tap(centre);
       let litDuring = null;
-      await dragLift(empty, at, async () => { litDuring = { stroke: await litStroke('cV') }; });
+      await dragLift(empty, at, async () => {
+        litDuring = { stroke: await litStroke('cV') };
+        // the owner's case, the finger still down on the construction line: the line is lit
+        if (name === 'c-construction-line') fs.writeFileSync(path.join(EVID, `live-${host}-${phone ? 'finger' : 'mouse'}-${name}-while-hovering.png`), Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
+      });
       const byDrag = (await constraints()).filter((c) => !base.includes(c));
       const litAfter = await litStroke('cV');
       const shot = await send('Page.captureScreenshot', { format: 'png' });

@@ -3,7 +3,7 @@
 //  * a click on a shape only SELECTS it: (TASK S3) NO card, the operations toolbar offers every type; the Operations rows of its operations are highlighted (C in Roughing + Contour:
 //    exactly those 2 rows); every type offered (the Contour too: never greyed);
 //  * the quick flow: a type = a NEW operation, OPEN (its header, its Shapes, OK / Cancel); a click puts a shape in / takes it out; an open line is refused with one
-//    line in the card's note area; OK = ONE undo step (the footer Undo / Redo); Cancel = nothing created, nothing in the undo stack;
+//    line in Prepare's notice (TASK 1153: was the card's note area); OK = ONE undo step (the footer Undo / Redo); Cancel = nothing created, nothing in the undo stack;
 //  * the list: a row tap selects it and ONLY that row shows Edit, Duplicate, X (in that order, 44 px on a phone); a tap on another row moves them; the rows' heights
 //    never change; Edit + a change + Cancel = as it was; Duplicate + Cancel = no copy;
 //  * the Contour (a plain operation): its ONE depth, the live Depth row (From model, or a typed depth the cut stops at; no Bottom row), the tooltips (hover / long
@@ -12,6 +12,8 @@
 //    the footer);
 //  * an EMPTY operation is listed "no shapes yet", saved and still there after a reload.
 // Screenshots to .evidence/S2/.
+// TASK 1153 (owner's settings audit, (h)): a Contour is REFUSED on a drawn shape (it finishes a 3D part): C's two operations are Roughing + INSIDE, and the
+// checks of the Contour's ONE depth (the live Depth row, From model, no Bottom row, its tooltip) are made on the Roughing's card: the same levels Depth row (levelsDepth).
 import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -102,7 +104,7 @@ try {
   const head = () => evalJs(`document.querySelector('#prepare-panel .cut-op-head').textContent`);
   // TASK 1130: the card has no shape rows (a click on the canvas takes a shape out): the open operation's shapes, by their words
   const shapes = () => evalJs(`(() => { const pv = window.__prepareView, op = pv.activeOp(); return op.geometry.map((r) => pv.shapeLabel(r.key)); })()`);
-  const note = () => evalJs(`[...document.querySelectorAll('#prepare-panel .cut-note div')].map((d) => d.textContent)`);
+  const note = () => evalJs(`document.getElementById('prepare-notice').hidden ? [] : [document.getElementById('prepare-notice').textContent]`); // TASK 1153: an action's refusal is Prepare's notice (the card has no notes section)
   const rows = () => evalJs(`[...document.querySelectorAll('#prepare-ops .ops-row')].map((r) => ({ id: r.dataset.id, picked: r.classList.contains('is-selected'), acts: [...r.querySelectorAll('.ops-act')].map((b) => b.classList[1]), h: Math.round(r.getBoundingClientRect().height * 100) / 100,
     actBox: [...r.querySelectorAll('.ops-act')].map((b) => { const q = b.getBoundingClientRect(); return [Math.round(q.width), Math.round(q.height)]; }) }))`);
   const pickType = async (id) => { await typeLive(t, id); await sleep(200); }; // TASK S3: a new operation = the operations toolbar's button (TASK 1105: an open operation is deleted first: the card has no type menu)
@@ -154,7 +156,7 @@ try {
     await clickWorld(60, 20);
     assert.deepStrictEqual([await head(), await shapes()], ['Pocket 1 · 2 shapes', ['Rectangle 40 × 40 mm', 'Rectangle 40 × 40 mm']], label + ': a click on B puts it in');
     await clickWorld(80, 70);
-    assert.strictEqual((await note())[0], 'This open line can’t be a Pocket: a pocket needs a closed shape', label + ': the open line is not added: the card\'s note area says why');
+    assert.strictEqual((await note())[0], 'This open line can’t be a Pocket: a pocket needs a closed shape', label + ': the open line is not added: Prepare\'s notice says why (TASK 1153: was the card\'s note area)');
     assert.strictEqual(await head(), 'Pocket 1 · 2 shapes', label + ': (still 2 shapes)');
     await shot(`${D}-2-op-card-open-refused-line.png`, '#prepare-panel .cut-card', 2);
     await shot(`${D}-2-op-card-open-full.png`);
@@ -167,20 +169,18 @@ try {
     await waitFor(`import('/apps/shaper/src/operations-store.js').then((m) => m.storeOps().length === 1 && m.storeOps()[0].geometry.length === 2)`, label + ': Redo: the Pocket of A and B again');
     const pocketId = (await ops())[0].id;
 
-    // Roughing + Contour on C; a click on C: no row lit (TASK 1132), no card
+    // Roughing + Inside on C (TASK 1153: not a Contour: refused on a drawn shape); a click on C: no row lit (TASK 1132), no card
     await clickWorld(120, 20); await pickType('roughing');
-    await tab('heights'); await typeField('.cut-depth', '8'); await okLive(t);
-    await clickWorld(120, 20);
-    await pickType('contour');
     await tab('heights');
+    // TASK 1153: the levels Depth row's checks (the Contour's before) on the Roughing's card: its ONE depth
     const depthRow = await evalJs(`(() => { const r = document.querySelector('.cut-row[data-param="cutDepth"]'); return { off: 'off' in r.dataset, value: document.querySelector('.cut-depth').value, placeholder: document.querySelector('.cut-depth').placeholder, bottom: !!document.querySelector('.cut-row[data-row="bottomDepth"]') }; })()`);
-    assert.deepStrictEqual(depthRow, { off: false, value: '', placeholder: 'From model', bottom: false }, label + ': the Contour ONE depth: the live Depth row, From model; no Bottom row');
-    await typeField('.cut-depth', '5');
-    assert.strictEqual(await evalJs(`document.querySelector('.cut-depth').value`), '5', label + ': its own depth 5 (the cut stops there)');
-    await shot(`${D}-3-contour-card-heights.png`, '#prepare-panel .cut-card', 2);
+    assert.deepStrictEqual(depthRow, { off: false, value: '', placeholder: 'From model', bottom: false }, label + ': the Roughing ONE depth: the live Depth row, From model; no Bottom row');
+    await typeField('.cut-depth', '8');
+    assert.strictEqual(await evalJs(`document.querySelector('.cut-depth').value`), '8', label + ': its own depth 8 (the cut stops there)');
+    await shot(`${D}-3-roughing-card-heights.png`, '#prepare-panel .cut-card', 2);
     // the tooltips: the greyed Depth, the Bottom (hover / long press)
     const tp = probe(t);
-    for (const [sel, text, name] of [['#prepare-panel .cut-row[data-param="cutDepth"] .cut-field-label', LEVELS_DEPTH, 'contour-depth']]) {
+    for (const [sel, text, name] of [['#prepare-panel .cut-row[data-param="cutDepth"] .cut-field-label', LEVELS_DEPTH, 'roughing-depth']]) { // TASK 1153: the Roughing's (was the Contour's)
       const pt = await tp.show(sel), tip = await tp.tip();
       console.log(`${label} tooltip ${name}: ${JSON.stringify(tip)}`);
       assert.deepStrictEqual(tipProblems(tip, pt, text, { phone }), [], `${label}: the ${name} tooltip (${phone ? 'long press' : 'hover'}) is the owner's words`);
@@ -189,11 +189,12 @@ try {
     }
     assert.strictEqual(await cardState(), 'open', label + ': (the operation is still open)');
     await okLive(t);
-    const contourId = (await ops()).find((o) => o.type === 'contour').id, roughId = (await ops()).find((o) => o.type === 'roughing').id;
+    await clickWorld(120, 20); await pickType('interior'); await okLive(t); // TASK 1153: C's second operation, an Inside
+    const roughId = (await ops()).find((o) => o.type === 'roughing').id;
     await clickWorld(120, 20);
     await listOpen(true);
     const r2 = await rows();
-    assert.deepStrictEqual([r2.filter((r) => r.picked).map((r) => r.id).sort(), await cardState()], [[], 'hidden'], label + ': a click on C (in Roughing + Contour): TASK 1132: the shape only is selected, no row lit; no card (TASK S3)');
+    assert.deepStrictEqual([r2.filter((r) => r.picked).map((r) => r.id).sort(), await cardState()], [[], 'hidden'], label + ': a click on C (in Roughing + Inside): TASK 1132: the shape only is selected, no row lit; no card (TASK S3)');
     assert.ok(r2.every((r) => r.acts.length === 0), label + ': (a shape click selects no row: no row actions)');
     await shot(`${D}-5-no-row-lit.png`, '#prepare-ops', 2);
 

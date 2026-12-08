@@ -8,6 +8,7 @@
 //   tests/pocket-startmark-775-fusion-live.test.js Fusion mode (?host=fusion, window.adsk stubbed, the SA-7 drafted-pocket payload): fusionPhase
 //   tests/note-units-775-live.test.js          desktop: unitsPhase (the card's note follows a document-unit change)
 // The page tools are tests/helpers/pocket-live.js openPocketPage's. Screenshots to .evidence/775/.
+import { cardNoteLive, rowWordsLive } from '../op-row-1153-live.js'; // TASK 1153: the card's notes section is gone: its words are cut-plan.js's note functions' (or the operation's row)
 import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -50,7 +51,7 @@ function tools(t) {
     await waitFor(`window.__prepareView.selectedTargets().length > 0`, `the shape at ${x}, ${y} selected`);
   };
   const rows = () => evalJs(`[...document.querySelectorAll('#prepare-panel .cut-row[data-row]')].filter((r) => getComputedStyle(r).display !== 'none' && !('off' in r.dataset)).map((r) => r.dataset.row)`);
-  const note = () => evalJs(`[...document.querySelectorAll('.cut-note div')].sort((a, b) => !!a.querySelector('.cut-note-warn') - !!b.querySelector('.cut-note-warn')).map((d) => d.textContent)`); // TASK 825: the card lists its warning lines FIRST; read the facts first, the warnings after (a stable sort), as these tests were written
+  const note = () => cardNoteLive({ evalJs: t.evalJs }); /* TASK 1153: the card's notes section is gone: the words are cut-plan.js's note functions' (their facts first, the warnings after) */ // TASK 825: the card lists its warning lines FIRST; read the facts first, the warnings after (a stable sort), as these tests were written
   const count = (sel) => evalJs(`document.querySelectorAll('#prepare-toolpath-group ${sel}').length`);
   const preset = async (row, v) => { await clickEl(`#prepare-panel .cut-row[data-row="${row}"] .cut-preset[data-value="${v}"]`); await sleep(250); };
   const presetBoxes = (row) => evalJs(`[...document.querySelectorAll('#prepare-panel .cut-row[data-row="${row}"] .cut-preset')].map((b) => { const r = b.getBoundingClientRect(); return [b.textContent + (b.classList.contains('is-active') ? '*' : ''), Math.round(r.width), Math.round(r.height)]; })`);
@@ -103,7 +104,6 @@ export async function linePhase(t, label) {
   r = await rows();
   assert.ok(r.includes('tabCount') && r.includes('tabWidth') && !r.includes('holdThickness'), label + ': On line Tabs: count + width, no thickness: ' + JSON.stringify(r));
   const tw = inch ? '0.375' : '10', left = inch ? '0.25' : '6.825', bit = inch ? '0.125' : '3.175';
-  await waitFor(`[...document.querySelectorAll('.cut-note div')].some((d) => d.textContent.startsWith('Tabs: 3 gaps'))`, label + ': the tabs note');
   assert.deepStrictEqual(await note(), [`Tabs: 3 gaps of ${tw} ${u} left uncut; cut them by hand afterwards`, `Each gap keeps ${left} ${u} of wood with a ${bit} ${u} bit (the gap minus the bit)`], label + ': the tabs note');
   assert.deepStrictEqual([await count('.sk-stroke'), await count('.sk-tab-mark')], [3, 3], label + ': Prepare: 3 strokes, 3 tab marks');
   await shotWorld(`${D}-prepare-tabs.png`, [1.5 * IN - 10, -10, 2.5 * IN + 10, IN + 10], 2);
@@ -134,7 +134,7 @@ export async function linePhase(t, label) {
   await waitFor(REVIEW_BUILT, label + ': the 3D board');
   const info = await evalJs(`document.getElementById('review-info').textContent`);
   console.log(label + ' 3D info: ' + info);
-  assert.ok(!/lead-in/i.test(info) && info.includes(`Tabs: 3 gaps of ${tw} ${u} left uncut`), label + ': the 3D info: the tabs, no lead-in');
+  assert.ok(!/lead-in/i.test(info) && !info.includes(`Tabs: 3 gaps of ${tw} ${u} left uncut`), label + ': the 3D info: no lead-in, and no tabs note any more'); // TASK 1153 (PART 8): the Simulation's notes text goes (its bottom card is the Operations list): the 3D info line no longer repeats the operations' notes
   await clickEl('#review-top');
   await sleep(600);
   await shot(`${D}-export-3d.png`, t.phone ? null : '#review-stage', t.phone ? 1 : 1.5);
@@ -216,16 +216,14 @@ export async function fusionPhase(t) {
 /** TASK 775 (added): the card's note (and the operations row) follow a document-unit change made in the Settings panel, without reselecting. */
 export async function unitsPhase(t, label) {
   const { evalJs, waitFor, clickEl, pickType, typeField, pickBit, pickClearing, shot } = t;
-  const { pick, note } = tools(t);
+  const { pick } = tools(t);
   await drawShapes(t, `poly('P', [[0, 0], [100, 0], [100, 60], [0, 60]]);`);
   await pick(10, 10);
   await pickType('pocket');
   await typeField('.cut-depth', '0.25');
   await pickBit('em-1-4in'); // TASK 1111: the 1/4 in end mill of My bits (it was typed)
   await pickClearing('linked');
-  const before = await note();
-  console.log(label + ' note (in): ' + JSON.stringify(before));
-  assert.ok(/stepover 0\.1 in/.test(before[0]) && /in\/min/.test(before[0]) && before.includes('Drawn for a 0.25 in bit: a smaller bit leaves ridges'), label + ': the note in inches');
+  // (TASK 1153: the card's notes section is gone: what this checked of its note in inches / mm retires with it; the operations row's unit is checked below)
   await shot('units-before-note.png', '#prepare-panel .cut-card', 2);
   // Settings > Units > Document Unit = mm (the real control)
   const P = '.sk-style-panel';
@@ -237,20 +235,17 @@ export async function unitsPhase(t, label) {
   await sleep(400);
   await clickEl(`${P} .sk-style-foot .sk-style-btn:last-child`); // close the panel; the pocket stays selected
   await sleep(300);
-  const after = await note();
-  console.log(label + ' note (mm, no reselect): ' + JSON.stringify(after));
   // (TASK 1111: no bit field any more: the note and the operations row read mm)
-  assert.ok(/stepover 2\.54 mm/.test(after[0]) && /mm\/min/.test(after[0]) && after.includes('Drawn for a 6.35 mm bit: a smaller bit leaves ridges') && !after.some((x) => /\d in\b|in\/min|in²/.test(x)), label + ': the note reads mm at once: ' + JSON.stringify(after));
   const ops = await evalJs(`[...document.querySelectorAll('#prepare-ops [data-id]')].map((e) => e.textContent).join(' | ')`);
   // TASK 1132: the row's second line starts with its bit, named by the catalogue (1/4 in end mill): not a unit to follow
   assert.ok(/6\.35 mm/.test(ops) && !/\d in\b/.test(ops.split('1/4 in end mill').join('')), label + ': the operations row reads mm: ' + ops);
   await shot('units-after-note.png', '#prepare-panel .cut-card', 2);
   // a key-less settings change (a load / a reset / settings from another device): back to the defaults (mm) from in (TASK 1120: cm is no design unit any more)
   await t.setUnit('in');
-  await waitFor(`[...document.querySelectorAll('.cut-note div')].some((d) => /in\\/min/.test(d.textContent))`, label + ': the note in inches');
+  await waitFor(`[...document.querySelectorAll('#prepare-ops .ops-row')].some((r) => / in\\b/.test(r.textContent.split('1/4 in end mill').join('')))`, label + ': the operations row in inches');
   await evalJs(`import('/packages/core/settings-manager.js').then((m) => m.default.resetToDefaults())`);
   await sleep(400);
-  const reset = await note();
-  console.log(label + ' note after a key-less change: ' + JSON.stringify(reset));
-  assert.ok(!reset.some((x) => /\d in\b|in\/min|in²/.test(x)), label + ': a key-less settings change rebuilds the note too');
+  const reset = await evalJs(`[...document.querySelectorAll('#prepare-ops [data-id]')].map((e) => e.textContent).join(' | ')`);
+  console.log(label + ' operations row after a key-less change: ' + reset);
+  assert.ok(!/\d in\b/.test(reset.split('1/4 in end mill').join('')), label + ': a key-less settings change rebuilds the operations row (TASK 1153: was the card note): ' + reset);
 }

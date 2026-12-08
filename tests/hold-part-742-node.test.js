@@ -8,6 +8,7 @@
 //     pass at depth - skin, no strips; a refused hold (thickness >= depth, no depth, no room) = the plain cut; the preview copy's data-hold.
 //  3. the app: the real cut card (Hold part choice, rows, defaults 10 mm / 2 mm and 3/8 in / 1/16 in, the stepper, the count's Auto, the note), ONE undo
 //     step per edit, the last values remembered, the 3D Review's items at their own depths, save + reload keep the record and the export byte-identical.
+import { openRowWords } from './op-row-1153.js'; // TASK 1153
 import assert from 'node:assert';
 import { open, createProfile, createNamedDesign } from './helpers/node-app.js';
 import { worldToScreen } from '#ui/coords.js';
@@ -284,7 +285,7 @@ const harness = (app) => {
   const clickRaw = (x, y, o) => { const pc = doc.getElementById('prepare-canvas'); const p = worldToScreen(pc, { x, y }); app.click(Math.round(p.x), Math.round(p.y), { target: pc, ...o }); };
   const clickAt = (x, y, o) => clickOpen(app, () => clickRaw(x, y, o)); // TASK S2: OK the open operation, click, open the clicked shape's operation (tests/helpers/prepare-open.js)
   const pick = (id) => editStep(app, () => remakeAs(app, id)); // TASK 1105: the operations toolbar's button (a NEW operation, open); an operation open: Cancel / its list row's X, its shapes selected again, then the button (no type menu in the card: tests/helpers/prepare-open.js remakeAs)
-  const note = () => [...doc.querySelectorAll('.cut-note div')].map((d) => d.textContent);
+  const note = () => openRowWords(app); // TASK 1153: the card's notes section is gone: what it said of the hold is on the operation's row
   const typedRaw = (cls, v) => { const i = q(cls); i.value = v; i.dispatchEvent(new app.window.Event('change')); };
   const typed = (cls, v) => editStep(app, () => typedRaw(cls, v)); // TASK S2: a change of the open operation = its own step (tests/helpers/prepare-open.js)
   const shown = (row) => { const r = q(`.cut-row[data-row="${row}"]`); return r.style.display !== 'none' && !('off' in r.dataset); }; // TASK 813: a row that does not apply stays in place, greyed (data-off): not shown as an applicable row
@@ -306,7 +307,7 @@ const recOf = (app, edge) => V2_PLAN.get(keyOf('loop', loopOf(app.state, edge).i
     h.typed('.cut-depth', '18');
     ok(h.shown('holdPart') && !h.shown('tabCount') && !h.shown('tabWidth') && !h.shown('holdThickness'), 'Outside: the Hold part row, Off: no other hold row');
     eq([...h.q('.cut-row[data-row="holdPart"]').querySelectorAll('.cut-preset')].map((b) => b.textContent + (b.classList.contains('is-active') ? '*' : '')), ['Off*', 'Tabs', 'Onion skin'], 'Off | Tabs | Onion skin, Off active');
-    eq(h.note(), [], 'Off: no note');
+    eq(h.note(), "Outside · 18 mm | 1 region", 'Off: no note (TASK 1153: on the operation\u2019s row, the card\u2019s notes section is gone)');
     const svgOff = exportOf(st, planEntries());
     let n0 = st.history.length;
     h.hold('tabs');
@@ -316,7 +317,7 @@ const recOf = (app, edge) => V2_PLAN.get(keyOf('loop', loopOf(app.state, edge).i
     ok(h.shown('tabCount') && h.shown('tabWidth') && h.shown('holdThickness'), 'Tabs: count, width and thickness rows');
     eq(h.q('.cut-row[data-row="holdThickness"] .cut-field-label').textContent, 'Tab thickness', 'the thickness row reads Tab thickness');
     eq([h.q('.cut-tab-count').value, h.q('.cut-tab-count').placeholder, h.q('.cut-tab-width').value, h.q('.cut-hold-thickness').value], ['', 'Auto (4)', '10', '2'], 'the fields: count empty with Auto (4), 10, 2');
-    eq(h.note(), ['Outside: 4 tabs, 10 mm wide, 2 mm thick: 1 pass at 16 mm + 4 gaps at 18 mm', 'Gaps: cut the side against the part; the return leg is optional'], 'the card note');
+    eq(h.note(), "Outside · pass 16 mm + gaps 18 mm | 1 region · 4 gaps (tabs 10 mm wide, 2 mm thick)", 'the card note (TASK 1153: on the operation\u2019s row, the card\u2019s notes section is gone)');
     const els = elementsOf(exportOf(st, planEntries()));
     eq(els.map((e) => [e.cutType, e.depth]), [['inside', '18.000 mm'], ['outside', '16.000 mm'], ...Array(4).fill(['inside', '18.000 mm'])], 'the export (TASK 802, flat, derivation order): the hole, the pass, then the 4 strips');
     // the Review: the pass at 16, each strip at 18, the hole at 18
@@ -326,7 +327,7 @@ const recOf = (app, edge) => V2_PLAN.get(keyOf('loop', loopOf(app.state, edge).i
     n0 = st.history.length;
     h.step('tabCount', 1);
     eq([recOf(app, 's0').tabCount, st.history.length], [5, n0 + 1], 'count + from Auto (4) -> 5, ONE undo step');
-    eq(h.note()[0], 'Outside: 5 tabs, 10 mm wide, 2 mm thick: 1 pass at 16 mm + 5 gaps at 18 mm', 'note: 5 tabs');
+    eq(h.note(), "Outside · pass 16 mm + gaps 18 mm | 1 region · 5 gaps (tabs 10 mm wide, 2 mm thick)", 'note: 5 tabs (TASK 1153: on the operation\u2019s row, the card\u2019s notes section is gone)');
     eq(elementsOf(exportOf(st, planEntries())).filter((e) => e.tag === 'path' && e.cutType === 'inside').length, 5, 'export: 5 strips');
     h.typed('.cut-tab-count', '3'); eq(recOf(app, 's0').tabCount, 3, 'typed 3');
     h.typed('.cut-tab-count', 'x'); eq(recOf(app, 's0').tabCount, 3, 'typed text: refused, stays 3');
@@ -338,25 +339,24 @@ const recOf = (app, edge) => V2_PLAN.get(keyOf('loop', loopOf(app.state, edge).i
     h.typed('.cut-hold-thickness', '0.3'); h.step('holdThickness', -1); eq(recOf(app, 's0').holdThickness, 0.3, 'thickness 0.3 - 0.5 would be 0: a size stays (positive)');
     h.typed('.cut-hold-thickness', '-1'); eq(recOf(app, 's0').holdThickness, 0.3, 'typed -1: refused');
     h.typed('.cut-hold-thickness', '3'); h.typed('.cut-tab-width', '8');
-    eq(h.note()[0], 'Outside: 4 tabs, 8 mm wide, 3 mm thick: 1 pass at 15 mm + 4 gaps at 18 mm', 'note follows width 8 / thickness 3');
+    eq(h.note(), "Outside · pass 15 mm + gaps 18 mm | 1 region · 4 gaps (tabs 8 mm wide, 3 mm thick)", 'note follows width 8 / thickness 3 (TASK 1153: on the operation\u2019s row, the card\u2019s notes section is gone)');
     // thickness >= depth: refused, warning
     h.typed('.cut-hold-thickness', '18');
-    eq(h.note(), ['Outside: tabs refused: tab thickness 18 mm is not less than the cut depth 18 mm: nothing to hold; cut without them'], 'refused note');
-    ok(h.q('.cut-note .cut-note-warn'), 'the refused note is in the warning colour');
+    eq(h.note(), "Outside · 18 mm | 1 region · tabs refused: tab thickness 18 mm is not less than the cut depth 18 mm: nothing to hold; cut without them", 'refused note (TASK 1153: on the operation\u2019s row, the card\u2019s notes section is gone)');
     eq(exportOf(st, planEntries()), svgOff, 'refused: the export is the plain cut (byte-identical to Off)');
     h.typed('.cut-hold-thickness', '3');
     // onion skin
     h.hold('skin');
     ok(!h.shown('tabCount') && !h.shown('tabWidth') && h.shown('holdThickness'), 'Onion skin: only the thickness row');
     eq(h.q('.cut-row[data-row="holdThickness"] .cut-field-label').textContent, 'Skin thickness', 'it reads Skin thickness');
-    eq(h.note(), ['Outside: onion skin 3 mm: 1 pass at 15 mm'], 'onion skin note');
+    eq(h.note(), "Outside · pass 15 mm | 1 region · onion skin 3 mm", 'onion skin note (TASK 1153: on the operation\u2019s row, the card\u2019s notes section is gone)');
     eq(elementsOf(exportOf(st, planEntries())).map((e) => [e.cutType, e.depth]), [['inside', '18.000 mm'], ['outside', '15.000 mm']], 'onion skin export');
     // undo walks back one edit at a time; Off is byte-identical to before
     app.undo(); eq(recOf(app, 's0').holdPart, 'tabs', 'undo: back to Tabs');
     app.redo(); eq(recOf(app, 's0').holdPart, 'skin', 'redo: Onion skin');
     h.hold('off');
     eq(exportOf(st, planEntries()), svgOff, 'Off again: byte-identical to before Tabs');
-    eq(h.note(), [], 'Off: no note');
+    eq(h.note(), "Outside · 18 mm | 1 region", 'Off: no note (TASK 1153: on the operation\u2019s row, the card\u2019s notes section is gone)');
     // the last values are the next record's defaults (width 8, thickness 3, count Auto); an Inside on the hole
     h.clickAt(100, 50);
     h.pick('interior');
@@ -364,11 +364,11 @@ const recOf = (app, edge) => V2_PLAN.get(keyOf('loop', loopOf(app.state, edge).i
     h.hold('tabs');
     const rh = V2_PLAN.get(keyOf('loop', loopOf(st, 'h').id));
     eq([rh.tabCount, rh.tabWidth, rh.holdThickness], ['auto', 8, 3], 'the next record turned to Tabs takes the last values set (Auto, 8 mm, 3 mm)');
-    eq(h.note()[0], 'Inside: 3 tabs, 8 mm wide, 3 mm thick: 1 pass at 15 mm + 3 gaps at 18 mm', 'the hole: 3 tabs');
+    eq(h.note(), "Inside · pass 15 mm + gaps 18 mm | 1 region · 3 gaps (tabs 8 mm wide, 3 mm thick)", 'the hole: 3 tabs (TASK 1153: on the operation\u2019s row, the card\u2019s notes section is gone)');
     // a type that cannot hold: no Hold part row
     h.pick('pocket');
     ok(!h.shown('holdPart') && !h.shown('tabCount') && !h.shown('holdThickness'), 'Pocket: no Hold part rows');
-    eq(h.note(), [], 'Pocket: no hold note');
+    eq(h.note(), "Pocket · depth unset | 1 region", 'Pocket: no hold note (TASK 1153: on the operation\u2019s row, the card\u2019s notes section is gone)');
     h.clickAt(300, 300); // nothing selected: the card hides (so no later unit change re-renders this page's card after it is closed)
     ok(h.q('.cut-card').hidden, 'nothing selected: no card');
   } finally { await app.close(); }

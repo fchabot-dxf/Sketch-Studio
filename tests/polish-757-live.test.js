@@ -5,7 +5,7 @@
 //  6. an empty design in Export 3D: the Export step's empty-state message in the info, no mesh (it was a wood cube)
 //  2. Prepare draws no edge for the construction line
 //  7. the dish's travel marks are thinned: fewer marked outlines than steps, every two marked ones >= 12 px apart on screen; zoomed in, more are marked
-//  3. Fractional inches: the 0.02 in finish allowance reads 0.02 on the card (not 0); no operation word has 4 decimals in Decimal
+//  3. Fractional inches: (TASK 1153: the Pocket's Finish allowance row is gone: its 0.02 in check retired); no operation word has 4 decimals in Decimal
 //  4. the tab count's longest text "Auto (99)" fits its field beside the Auto button; every Settings select is as wide as its longest option, inside the panel
 //  5. desktop: the 3D info is NOT folded (every line shown)
 //  1. Export 2D: the Stock guide is its outline behind the cuts: a point inside the part hits the part's outside cut, not the guide
@@ -119,11 +119,9 @@ try {
   assert.ok(opWords.every((t) => !/\d\.\d{4}/.test(t)), '3: no operation word shows 4 decimals (the card precision): ' + JSON.stringify(opWords));
   await setting('INCH_DISPLAY', 'fractional');
   await clickWorld(100, 50);
-  await waitFor(`/pocket/i.test(${CARD_TYPE_JS}) && !document.querySelector('.cut-row[data-row="finishAllowance"]').hidden`, 'the pocket card');
-  const wall = await evalJs(`document.querySelector('.cut-row[data-row="finishAllowance"] input').value`);
-  console.log('3 fractional finish allowance: ' + wall);
-  await showRowLive({ evalJs, clickEl: clickElRaw }, '.cut-row[data-row="finishAllowance"]'); // TASK 1107: the card's Passes tab (every operation card is tabbed)
-  assert.strictEqual(wall, '0.02', '3: Fractional: the 0.02 in finish allowance reads 0.02, not 0');
+  await waitFor(`/pocket/i.test(${CARD_TYPE_JS})`, 'the pocket card');
+  // TASK 1153 (e): a Pocket has no Finish allowance row any more (its saved 0.02 in is kept and cut, not shown): the "reads 0.02, not 0" check of that row retires
+  assert.strictEqual(await evalJs(`(() => { const r = document.querySelector('.cut-row[data-row="finishAllowance"]'); return !!r && !r.hidden && r.style.display !== 'none'; })()`), false, '3: no Finish allowance row on a Pocket (TASK 1153)');
   await shot('desktop-3-fractional-card.png', '#prepare-panel .cut-card');
   await setting('INCH_DISPLAY', 'decimal');
 
@@ -155,7 +153,7 @@ try {
   await waitFor(REVIEW_BUILT, 'the 3D part built', 60000);
   const info = await evalJs(`({ head: !!document.querySelector('#review-info .review-info-head'), lines: document.querySelectorAll('#review-info > div').length })`);
   console.log('5 desktop info: ' + JSON.stringify(info));
-  assert.ok(!info.head && info.lines >= 2, '5: desktop: every info line shown, no fold'); // TASK 880: the build numbers line is gone (2 notes here)
+  assert.ok(!info.head && info.lines >= 1, '5: desktop: every info line shown, no fold'); // TASK 880: the build numbers line is gone; TASK 1153 (PART 8): the operations' notes are gone too (the board's line here)
 
   // ── 1. Export 2D: the Stock guide behind the cuts ──
   await clickEl('#review-view-2d');

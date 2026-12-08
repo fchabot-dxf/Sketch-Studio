@@ -104,12 +104,12 @@ export async function bitStepPhase(phone) {
     await clickEl(`.cut-bit-opt[data-bit="${id}"]`);
     await waitFor(`document.querySelector('.cut-bit-cur').textContent === ${JSON.stringify(name)}`, `the card names ${name}`);
   };
-  const stepShown = async () => { await cardTab('passes'); return evalJs(`document.querySelector('#prepare-panel .cut-step-depth').value`); };
-  const stepRowShot = async (name) => { // the card's Bit row (its tool tab), then its Step depth row (its passes tab): two pictures of the card
+  const stepShown = async () => { await cardTab('tool') /* TASK 1153 PART 3: the Step depth is on the Tool tab, under the Tool row */; return evalJs(`document.querySelector('#prepare-panel .cut-step-depth').value`); };
+  const stepRowShot = async (name) => { // the card's Bit row (its tool tab), then its Step depth row (TASK 1153: on the tool tab too, under the Bit row): two pictures of the card
     await cardTab('tool');
     await evalJs(`document.querySelector('#prepare-panel .cut-row[data-row="bit"]').scrollIntoView({ block: 'center' })`); await sleep(250);
     await shot(name + '-bit', '#prepare-panel .cut-row[data-row="bit"]', 2);
-    await cardTab('passes');
+    await cardTab('tool') /* TASK 1153 PART 3: the Step depth is on the Tool tab, under the Tool row */;
     // the row's top just under the tabs (the desktop card's rows box is short: its scrolling box is the row's nearest scrolled ancestor)
     await evalJs(`(() => { const row = document.querySelector('#prepare-panel .cut-row[data-row="stepDepth"]'), tabs = document.querySelector('#prepare-panel .cut-tabs'); let box = row.parentElement;
       while (box && !(box.scrollHeight > box.clientHeight + 1 && /(auto|scroll)/.test(getComputedStyle(box).overflowY))) box = box.parentElement;
@@ -195,7 +195,7 @@ export async function bitStepPhase(phone) {
 
     // a step depth typed after the pick: kept; then My bits' Update (the bit's diameter changed) leaves it alone
     await openOpLive(t, R);
-    await cardTab('passes');
+    await cardTab('tool') /* TASK 1153 PART 3: the Step depth is on the Tool tab, under the Tool row */;
     await typeInto('#prepare-panel .cut-step-depth', '2');
     assert.deepStrictEqual(await recOf(R), { bitId: 'my-1-8in', toolDia: IN(1 / 8), stepDepth: 2 }, 'typed 2 mm after the pick: kept, the bit stays');
     await okLive(t);

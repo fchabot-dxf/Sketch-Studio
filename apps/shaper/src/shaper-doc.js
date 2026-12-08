@@ -9,8 +9,8 @@
 
 import { reconcileCutPlan, reconcileStore, keepHolesFromOtherSketches, v2PlanEntries, isContourKey, partKeyOf, settingsPart, recordOf } from './cut-plan.js'; // TASK 761: the stored plan reconciled with the document's regions, here, once; TASK 774; TASK S1
 import { opKeyOf, settingsOf, migrationOrder } from './operations.js'; // TASK S1: the v2 records grouped into operations as the list showed them
-import { captureStore, applyStore, storeOps, membersOf, regionOf, removeRef, insertOp, setOpSettings, setOpsOn, CONTOUR_TYPE, storeVersion } from './operations-store.js'; // TASK S1: the operations + regions store; TASK S2: the Contours' own values (migrateContours)
-import { wallsOf, levelsBand } from '#core/stepped-cut.js'; // TASK S2: a Contour's walls in effect; the band a Roughing / Contour is cut down to
+import { captureStore, applyStore, storeOps, membersOf, regionOf, removeRef, insertOp, setOpSettings, setOpType, setOpsOn, CONTOUR_TYPE, storeVersion } from './operations-store.js'; // TASK S1: the operations + regions store; TASK S2: the Contours' own values (migrateContours)
+import { wallsOf, levelsBand, boundaryToolBits, roughingWorkGrow, ROUGH_BOUNDARY, CONTOUR_WALL_SIDES } from '#core/stepped-cut.js'; // TASK 1153: + a Roughing's boundary rule, a Contour's wall sides (fixRemovedSettings) // TASK S2: a Contour's walls in effect; the band a Roughing / Contour is cut down to
 import { getStock, setStock, stockRevision } from './stock.js'; // THE stock declaration (TASK 459): {thickness, width, height, margin}, base mm
 import { captureStl, applyStl, captureStlDoc, applyStlDoc, stlRevision } from './stl-source.js'; // TASK 790: the STL the design came from (or none)
 import { captureSelections, applySelections, getSelections, getClearToken, selectionsRevision } from './selection-list.js'; // TASK 795: the selection list
@@ -236,6 +236,42 @@ export function migrateContours() {
  * depth it changed nothing and the Depth is kept as stored ('model' stays 'model'). One settings set per operation: shapes that end at different depths are split
  * into a NEW operation each, right after it (`splits`, 0 on the 909-case corpus). Returns { merged, splits }.
  */
+/**
+ * fixRemovedSettings() — TASK 1153 (owner's settings audit: "All your suggestions are accepted"): a document read (any version, every time: it changes nothing twice) holds
+ * settings the operation cards no longer offer; each is kept and honoured as stored (it cuts as it did), except two that are made what they mean now, so the cut stays the same:
+ *  (b) a Roughing's boundary TOOL rule (Inside / On / Outside): the bit is always outside the boundary now; a stored rule other than Outside is folded into the boundary
+ *      offset ("Clear around part"): offset += (the rule's bit diameters - Outside's) x the bit (an unset offset: the calculated one, the same sum), the rule dropped;
+ *  (h) a CONTOUR ON A DRAWN SHAPE (no slope, no levels: one pass at its depth, its wall side's plain cut) is that plain cut: Inside / On line / Outside by its Wall side
+ *      (none = Inside), its depth, offset and bit kept, the Contour's own fields dropped; its id, tick and place kept. Not converted (left a Contour, cutting as before): one
+ *      that also holds a relief or slope shape, an empty one, one with a Top or a Floor allowance (its one level could be cut short or dropped).
+ * Returns { tools, contours } (how many were made so).
+ */
+const CONTOUR_ONLY = ['stepDepth', 'wallSide', 'walls', 'adaptiveHeights', 'leftover', 'smoothing', 'topDepth', 'bottomDepth', 'floorAllowance', 'splitFiles', 'splitDepth', 'splitLevels'];
+export function fixRemovedSettings() {
+  const out = { tools: 0, contours: 0 };
+  for (const op of storeOps()) {
+    const s = op.settings || {};
+    if (op.type === 'roughing' && s.boundaryTool != null) {
+      const dia = Math.max(0, Number(s.toolDia) || 0), tb = boundaryToolBits(s.boundaryTool), outsideBits = boundaryToolBits(ROUGH_BOUNDARY.defaultTool);
+      const next = { ...s };
+      delete next.boundaryTool;
+      if (tb !== outsideBits) {
+        const growth = roughingWorkGrow({ ...s, levelsOp: 'roughing' }); // the work area's growth past the boundary as stored (#core: offset + rule, or the calculated sum)
+        next.boundaryOffset = growth - outsideBits * dia;
+        out.tools++;
+      }
+      setOpSettings(op, next);
+    }
+    if (op.type === CONTOUR_TYPE && op.geometry.length && !(Number(s.topDepth) > 0) && !(Number(s.floorAllowance) > 0)
+      && op.geometry.every((r) => { const g = regionOf(r.key) || {}; return !g.slope && !(Array.isArray(g.levels) && g.levels.length); })) {
+      const side = CONTOUR_WALL_SIDES.find((w) => w.id === s.wallSide) || CONTOUR_WALL_SIDES[0];
+      setOpSettings(op, Object.fromEntries(Object.entries(s).filter(([k]) => !CONTOUR_ONLY.includes(k))));
+      setOpType(op, side.cutAs);
+      out.contours++;
+    }
+  }
+  return out;
+}
 export function migrateHeights() {
   const report = { merged: 0, splits: 0 };
   for (const op of storeOps().filter((o) => (o.type === 'roughing' || o.type === CONTOUR_TYPE) && o.settings.bottomDepth != null)) {
@@ -285,6 +321,7 @@ export function applyShaperDoc(stored, state = null) {
     const counts = state ? { ...reconcileStore(state), keptHoles: 0, lostHoles: 0 } : null;
     const contours = Number(d.version) < OWN_CONTOUR_VERSION ? migrateContours() : null; // TASK S2: version 3: the Contours' own values
     const heights = Number(d.version) < OWN_CONTOUR_VERSION ? migrateHeights() : null; // TASK S2: version 3: a Roughing's / Contour's Depth = its Bottom
+    fixRemovedSettings(); // TASK 1153: the settings the cards no longer offer
     return counts ? { ...counts, ...(contours ? { contours, heights } : {}) } : null;
   }
   const plan = new Map((d && Array.isArray(d.cutPlan) ? d.cutPlan : []).filter((e) => Array.isArray(e) && typeof e[0] === 'string').map(([key, rec]) => [key, rec && typeof rec === 'object' ? withClearingNow({ ...rec }) : rec]));
@@ -296,6 +333,7 @@ export function applyShaperDoc(stored, state = null) {
   const migration = migrateV2(plan, d && Array.isArray(d.opOrder) ? d.opOrder.filter((k) => typeof k === 'string').map(opKeyNow) : [], state, d && d.selections);
   migration.contours = migrateContours(); // TASK S2: then version 3 -> 4 (the Contours' own values; a Roughing's / Contour's Depth = its Bottom)
   migration.heights = migrateHeights();
+  fixRemovedSettings(); // TASK 1153: the settings the cards no longer offer
   applySelections(d && d.selections); // TASK 795: the selection list (none for a design that was not built from selections)
   return state ? { ...counts, migration } : null;
 }

@@ -12,6 +12,9 @@
 //   tests/pocket-loop-750-fusion-live.test.js     Fusion mode (?host=fusion, window.adsk stubbed, the SA-7 drafted-pocket payload): fusionPhase
 // openPocketPage() = the browser, the page, the download folder and the page tools; setupPockets() = the drawing and the rectangle pocket every phase starts from.
 // Screenshots to .evidence/745/ (EVIDENCE_DIR overrides).
+// TASK 1153 (owner's settings audit): a Pocket's card has no Finish allowance or Raster angle row (fixed: the unit's default allowance, Auto; the record still holds
+// them): the card's rows are Stepover and Loop for every pattern; TASK 805's tooltip check moved from the Finish allowance label to the Stepover label.
+import { cardNoteLive, rowWordsLive } from '../op-row-1153-live.js'; // TASK 1153: the card's notes section is gone: its words are cut-plan.js's note functions' (or the operation's row)
 import assert from 'node:assert';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -131,7 +134,7 @@ export async function openPocketPage({ tag, phone = false, fusion = false, evide
     const card = () => evalJs(`({ type: ${CARD_TYPE_JS}, clearing: document.querySelector('.cut-clear-cur').textContent,
       rows: [...document.querySelectorAll('.cut-row[data-row="stepover"], .cut-row[data-row="finishAllowance"], .cut-row[data-row="loop"], .cut-row[data-row="rasterAngle"]')].filter((r) => getComputedStyle(r).display !== 'none' && !('off' in r.dataset)).map((r) => r.dataset.row),
       loop: document.querySelector('.cut-loop').checked,
-      stepover: document.querySelector('.cut-stepover').value, len: document.querySelector('.cut-stepover-len').textContent, note: [...document.querySelectorAll('.cut-note div')].sort((a, b) => !!a.querySelector('.cut-note-warn') - !!b.querySelector('.cut-note-warn')).map((d) => d.textContent) })`); // TASK 825: the card lists its warning lines FIRST; this reads the facts first and the warnings after (a stable sort), as these tests were written
+      stepover: document.querySelector('.cut-stepover').value, len: document.querySelector('.cut-stepover-len').textContent })`).then(async (c) => ({ ...c, note: await cardNoteLive({ evalJs }) })); // TASK 1153: the card's notes section is gone: the note's words are cut-plan.js's note functions' (facts first, warnings after, as these tests were written)
     const look = () => evalJs(`({ paths: document.querySelectorAll('#prepare-toolpath-group .sk-clear-path').length, cleanup: document.querySelectorAll('#prepare-toolpath-group .sk-clear-cleanup').length,
       leftover: document.querySelectorAll('#prepare-cut-group .sk-leftover').length, band: document.querySelectorAll('#prepare-cut-group .sk-band').length,
       d: [...document.querySelectorAll('#prepare-toolpath-group .sk-clear-path')].map((p) => p.getAttribute('d').length).reduce((a, b) => a + b, 0) })`);
@@ -255,14 +258,15 @@ export async function cardPhase(t, label) {
     assert.deepStrictEqual([r1.cutType, r1.clearing, r1.stepover, r1.finishAllowance, r1.rasterAngle, r1.loop], ['pocket', 'linked', 40, inch ? 0.508 : 0.5, 'auto', false], label + ': Spiral with the defaults, Loop off');
     const c1 = await card();
     console.log(label + ' spiral card: ' + JSON.stringify(c1));
-    assert.deepStrictEqual([c1.rows, c1.loop], [['stepover', 'finishAllowance', 'loop'], false], label + ': Stepover, Finish allowance, Loop (off)');
-    // TASK 766: the row is Finish allowance; TASK 805: its hint is a tooltip at the cursor (a hover, a long press on a phone), never text in the card: the card's rows do not move
-    const finSel = '.cut-row[data-row="finishAllowance"] .cut-field-label';
+    assert.deepStrictEqual([c1.rows, c1.loop], [['stepover', 'loop'], false], label + ': Stepover, Loop (off) (TASK 1153: no Finish allowance row: fixed at the default, the record above)');
+    // (TASK 1153: TASK 766's Finish allowance row and its Loop-off tooltip retired with the row (a Pocket's allowance is fixed); TASK 805's check kept on the Stepover row:)
+    // TASK 805: a row's hint is a tooltip at the cursor (a hover, a long press on a phone), never text in the card: the card's rows do not move
+    const finSel = '.cut-row[data-row="stepover"] .cut-field-label';
     const tpFin = probe(t); await tpFin.reveal(finSel); const finBefore = await tpFin.snap(), finPt = await tpFin.show(finSel), finTip = await tpFin.tip(), finDuring = await tpFin.snap();
-    console.log(label + ' finish allowance: ' + JSON.stringify(finTip));
-    assert.deepStrictEqual(tipProblems(finTip, finPt, 'Left on the walls by the clearing passes; the Origin’s inside cut takes it off for a clean edge. 0 = none.', { phone }), [], label + ': the Finish allowance tooltip (Loop off)');
+    console.log(label + ' stepover: ' + JSON.stringify(finTip));
+    assert.deepStrictEqual(tipProblems(finTip, finPt, 'How far the bit moves sideways between passes, as a share of its diameter. Smaller is smoother and slower.', { phone }), [], label + ': the Stepover tooltip');
     assert.deepStrictEqual(tpFin.movedBoxes(finBefore, finDuring), [], label + ': TASK 805: the tooltip moves nothing in the card');
-    assert.strictEqual(await evalJs(`document.querySelector('${finSel}').textContent`), 'Finish allowance', label + ': the Finish allowance label');
+    assert.strictEqual(await evalJs(`document.querySelector('${finSel}').textContent`), 'Stepover', label + ': the Stepover label');
     await tpFin.leave();
     assert.ok(new RegExp(`^Pocket: spiral, \\d+ turns in 1 line \\+ wall, stepover ${inch ? '0\\.1 in' : '2\\.4 mm'}, [\\d.]+ ${inch ? 'ft' : 'm'} of path, about \\d+ min at ${inch ? '39 in' : '1000 mm'}/min$`).test(c1.note[0]), label + ': the note ' + c1.note[0]);
     assert.ok(c1.note.includes('Depth passes: set Pass Depth or AutoPass on the Origin'), label + ': the note: the depth passes are the Origin\'s');
@@ -277,10 +281,10 @@ export async function cardPhase(t, label) {
     assert.ok(l2.paths === 1 && l2.d < lA.d && c2.note[0] !== c1.note[0], label + `: the line redraws with fewer turns (${lA.d} -> ${l2.d} chars), the note follows: ${c2.note[0]}`);
     await pickBit('em-1-4in'); // TASK 1111: the 1/4 in end mill of My bits (no diameter presets)
     await sleep(300);
-    // Raster: its angle row
+    // Raster: TASK 1153: no Raster angle row any more (Auto), no Finish allowance row
     await pickClearing('raster');
     const c4 = await card();
-    assert.deepStrictEqual(c4.rows, ['stepover', 'finishAllowance', 'loop', 'rasterAngle'], label + ': Raster: + the Raster angle row');
+    assert.deepStrictEqual(c4.rows, ['stepover', 'loop'], label + ': Raster: Stepover, Loop (TASK 1153: no Raster angle row: Auto)');
     await pickClearing('linked');
 }
 
@@ -366,7 +370,7 @@ export async function exportPhase(t, label) {
     // the info's lines (TASK 757: on a phone the first line is the fold's header button and the others its body)
     const info = await evalJs(`[...document.querySelectorAll('#review-info > div:not(.review-info-body), #review-info .review-info-head > span, #review-info .review-info-body > div')].map((d) => d.textContent)`);
     console.log(label + ' 3D info: ' + JSON.stringify(info));
-    assert.ok(info.some((t) => /^Pocket: spiral, \d+ turns in 1 line \+ wall,/.test(t)) && info.filter((t) => /^Pocket: spiral, \d+ turns \+ wall: one closed loop/.test(t)).length === 2, label + ': the 3D info says the clearing');
+    assert.ok(!info.some((t) => /^Pocket: /.test(t)), label + ': the 3D info no longer says the clearing'); // TASK 1153 (PART 8): the Simulation's notes text goes (its bottom card is the Operations list): the 3D info line no longer repeats the operations' notes
     await shot(`${D}-export-3d.png`, '#review-canvas-host');
     await openMode('prepare');
 }

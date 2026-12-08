@@ -27,10 +27,10 @@ fs.mkdirSync(EVID, { recursive: true });
 // the expected tabs of each card and their rows, in the card's order (the test's own map: the advisor's placement, task 1107)
 const HOLD = ['holdPart', 'tabCount', 'tabWidth', 'holdThickness'];
 const EXPECT = {
-  pocket: { name: 'Pocket', at: [60, 10], tabs: { tool: ['bit'], geometry: ['cutOffset'], heights: ['cutDepth'], passes: ['clearing', 'stepover', 'finishAllowance', 'loop', 'rasterAngle'] } },
+  pocket: { name: 'Pocket', at: [60, 10], tabs: { tool: ['bit'], geometry: ['cutOffset'], heights: ['cutDepth'], passes: ['clearing', 'stepover', 'loop'] } }, // TASK 1153 (e): no Finish allowance or Raster angle row on a Pocket
   interior: { name: 'Inside', at: [60, 90], tabs: { tool: ['bit'], geometry: [...HOLD, 'cutOffset'], heights: ['cutDepth'] } },
   exterior: { name: 'Outside', at: [190, 0], tabs: { tool: ['bit'], geometry: [...HOLD, 'cutOffset'], heights: ['cutDepth'] } },
-  online: { name: 'On line', at: [190, 90], tabs: { tool: ['bit'], geometry: [...HOLD, 'cutOffset'], heights: ['cutDepth'] } },
+  online: { name: 'On line', at: [190, 90], tabs: { tool: ['bit'], geometry: [...HOLD], heights: ['cutDepth'] } }, // TASK 1153 (a): no Offset row on an On line
 };
 
 const cdp = await launchBrowser({ tag: '1107-all-tabs', width: 1280, height: 800 });
@@ -165,11 +165,13 @@ try {
       // 5. the card's height in one panel: its rows area held every row (and the shapes list) with their gaps, and no tab bar
       const onePanel = Math.round((f0.card - f0.panel - (f0.bar ? f0.barH + f0.cardGap : 0) + geoH + rowsH + f0.rowGap * Math.max(0, nRows + (geoH ? 1 : 0) - 1)) * 10) / 10;
       // 3. rows changed: the Offset's + (Geometry); the Pocket's Clearing: Spiral (Passes): still no tab dot (TASK 1119)
-      if (f0.bar) await clickEl(`#prepare-panel .cut-tab[data-tab="geometry"]`);
-      await clickEl('#prepare-panel .cut-row[data-param="cutOffset"] .cut-step[data-d="1"]');
-      await sleep(300);
-      const f1 = await cardNow();
-      check(f1.dots === 0, `${D}: the ${x.name}'s Offset + : no tab dot (${f1.dots})`);
+      if (x.tabs.geometry.includes('cutOffset')) { // TASK 1153 (a): an On line has no Offset row any more
+        if (f0.bar) await clickEl(`#prepare-panel .cut-tab[data-tab="geometry"]`);
+        await clickEl('#prepare-panel .cut-row[data-param="cutOffset"] .cut-step[data-d="1"]');
+        await sleep(300);
+        const f1 = await cardNow();
+        check(f1.dots === 0, `${D}: the ${x.name}'s Offset + : no tab dot (${f1.dots})`);
+      }
       if (id === 'pocket') {
         if (f0.bar) await clickEl(`#prepare-panel .cut-tab[data-tab="passes"]`);
         await clickEl('#prepare-panel .cut-clear-trigger');

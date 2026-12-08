@@ -10,6 +10,7 @@
 //  5. prefers-reduced-motion: reduce -> animationName 'none', static dashes, no arrowheads.
 //  6. Pan smoothness measured on a 50+ ring Spiral AND a dense (~60 pass) Raster pocket.
 //  7. Zoomed screenshots (raster pocket, spiral pocket, tabs, reduced motion) saved to .evidence/777/.
+import { cardNoteLive, rowWordsLive } from './op-row-1153-live.js'; // TASK 1153: the card's notes section is gone: its words are the note functions' (or the operation's row)
 import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -93,13 +94,12 @@ try {
 
   // Move cursor outside #prepare-canvas so hover clears (hovered = null) when checking selected-only marks
   const away = { x: 2, y: 2 };
-  const inspect = () => evalJs(`(() => {
+  const inspect = async () => ({ ...(await evalJs(`(() => {
     const q = (s) => document.querySelectorAll('#prepare-canvas ' + s).length;
     const t = document.querySelector('#prepare-canvas .sk-travel');
     const a = document.querySelector('#prepare-canvas .sk-travel-arrows');
     const csT = t ? getComputedStyle(t) : null;
     const csA = a ? getComputedStyle(a) : null;
-    const note = [...document.querySelectorAll('#prepare-panel .cut-note > div')].map((d) => d.textContent.trim());
     return {
       travel: q('.sk-travel'),
       travelClear: q('.sk-travel-clear'),
@@ -113,10 +113,9 @@ try {
       dur: csT && csT.animationDuration,
       arrowDisplay: csA && csA.display,
       legendVisible: !document.getElementById('prepare-dir-legend').hidden,
-      note,
       overflowX: document.documentElement.scrollWidth - innerWidth,
     };
-  })()`);
+  })()`)), note: await cardNoteLive({ evalJs }) }); /* TASK 1153: the card's notes section is gone: the note's words are read off cut-plan.js's note functions (tests/op-row-1153-live.js cardNoteLive) */
 
   // ── 2. Unselected / idle: zero travel marks ──
   await move(away.x, away.y);

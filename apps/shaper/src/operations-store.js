@@ -112,6 +112,8 @@ export function setOpsSuppressed(ids, suppressed) {
 }
 /** Replace an operation's settings. */
 export function setOpSettings(op, settings) { op.settings = { ...settings }; bump(); }
+/** TASK 1153 (h): an operation's TYPE, as a document is read (shaper-doc.js fixRemovedSettings: a saved Contour on a drawn shape is the plain cut it always was); its id, tick, place and memberships kept. */
+export function setOpType(op, type) { op.type = type; bump(); }
 /** Replace an operation's geometry refs array cleanly (bumps store version/index). */
 export function setOpGeometry(op, refs) { op.geometry = refs.map((r) => ({ ...r })); bump(); }
 /** TASK 822: set / clear (undefined) a membership's dragged tab centres (a NEW array: undo snapshots share the refs' values by reference). */

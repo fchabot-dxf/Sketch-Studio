@@ -103,7 +103,7 @@ try {
   ok(tabOn('tool') && q('.cut-tab[data-tab="tool"]').getAttribute('aria-label') === 'Tool', 'the card shows its Tool tab (TASK 1131: an icon, its name the aria-label)');
   eq([lineEl().hidden, lineEl().textContent, lineEl().classList.contains('is-missing')], [false, 'Choose a tool', true], 'the line asks: Choose a tool');
   eq(qa('.cut-tab:not([hidden])').filter((t) => t.dataset.tab === 'tool').length, 1, 'the tab is still "tool"');
-  ok(qa('.cut-rows > .cut-row').filter((r) => r.dataset.offTab === undefined && r.style.display !== 'none').map((r) => r.dataset.row || r.dataset.param).join() === 'bit', 'the Tool tab holds one row: the Tool menu');
+  ok(qa('.cut-rows > .cut-row').filter((r) => r.dataset.offTab === undefined && r.style.display !== 'none').map((r) => r.dataset.row || r.dataset.param).join() === 'bit,stepDepth', 'the Tool tab: the Tool menu, then (TASK 1153) the Roughing’s Step depth');
   pressEl('.cut-bit-trigger');
   ok(!q('.cut-bit-custom') && !qa('.cut-bit-pop .cut-type-opt').some((o) => /Custom/.test(o.textContent)), 'the Tool menu has no Custom');
   eq(menuRows({ qa, press: app.press }, (o) => o.dataset.bit).sort(), BITS.map((b) => b.id).sort(), 'the Tool menu lists My bits (TASK 1148: tab by tab)');

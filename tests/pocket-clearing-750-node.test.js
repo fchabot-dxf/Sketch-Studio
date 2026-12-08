@@ -9,9 +9,10 @@
 //  2. the export: Loop ON = closed on-line paths only (d ends with Z, its first point == its last), one per loop, at the full depth, no inside / outside
 //     element; Loop OFF = byte-identical to before (Spiral: 749's head, tests/fixtures/pocket-clearing-750-before.json; Raster / Morphed / Freehand: main,
 //     pocket-clearing-749-node); no programmed export has two equal paths (no stacked copies).
-//  3. the app: the Loop row (the card's checkbox) for Spiral, Raster and Morphed spiral, not Freehand; ONE undo step; the note; the last value remembered;
+//  3. the app: the Loop row (the card's checkbox) for Spiral, Raster and Morphed spiral, not Freehand; ONE undo step; the row's words (TASK 1153: was the card note); the last value remembered;
 //     save + reload; no Depth per pass row; an old document whose records / operation order say passDepth opens without it and exports as the same
 //     document without it (one copy at the full depth), its operation order kept.
+import { openRowWords } from './op-row-1153.js'; // TASK 1153
 import assert from 'node:assert';
 import { hintFor } from '../apps/shaper/src/hint.js'; // TASK 805: the tooltip's text (hints are no longer laid out in the card)
 import crypto from 'node:crypto';
@@ -247,10 +248,10 @@ const harness = (app) => {
   const clickAt = (x, y, o) => clickOpen(app, () => clickRaw(x, y, o)); // TASK S2: OK the open operation, click, open the clicked shape's operation (tests/helpers/prepare-open.js)
   const pick = (id) => editStep(app, () => remakeAs(app, id)); // TASK 1105: the operations toolbar's button (a NEW operation, open); an operation open: Cancel / its list row's X, its shapes selected again, then the button (no type menu in the card: tests/helpers/prepare-open.js remakeAs)
   const clearing = (id) => { pressEl('.cut-clear-trigger'); pressEl(`.cut-clear-opt[data-clearing="${id}"]`); };
-  const note = () => [...doc.querySelectorAll('.cut-note div')].map((d) => d.textContent);
+  const note = () => openRowWords(app); // TASK 1153: the card's notes section is gone: the clearing's words are its operation's row
   const typedRaw = (cls, v) => { const i = q(cls); i.value = v; i.dispatchEvent(new app.window.Event('change')); };
   const typed = (cls, v) => editStep(app, () => typedRaw(cls, v)); // TASK S2: a change of the open operation = its own step (tests/helpers/prepare-open.js)
-  const shown = (row) => { const r = q(`.cut-row[data-row="${row}"]`); return r.style.display !== 'none' && !('off' in r.dataset); }; // TASK 813: a row that does not apply stays in place, greyed (data-off): not shown as an applicable row
+  const shown = (row) => { const r = q(`.cut-row[data-row="${row}"]`); return Boolean(r) && r.style.display !== 'none' && !('off' in r.dataset); }; // TASK 813: a row that does not apply stays in place, greyed (data-off): not shown as an applicable row
   const toggleLoop = () => editStep(app, () => { const i = q('.cut-loop'); i.checked = !i.checked; i.dispatchEvent(new app.window.Event('change')); }); // TASK S2: a change of the open operation = its own step (tests/helpers/prepare-open.js)
   const bit = (id) => editStep(app, () => pickBit(app, id)); // TASK 1111: a bit of My bits picked in the Tool menu (its own step)
   return { q, pressEl, clickAt, pick, clearing, note, typed, bit, shown, toggleLoop };
@@ -279,10 +280,9 @@ let saved = null;
       const n0 = st.history.length;
       h.toggleLoop();
       eq([V2_PLAN.get(kA).loop, st.history.length], [true, n0 + 1], `${pat}: Loop on, ONE undo step`);
-      eq(hintFor(h.q('.cut-row[data-row="finishAllowance"] [data-hint]')), 'Left on the walls by the clearing passes; the Origin’s inside cut takes it off for a clean edge. 0 = none.', `${pat}: TASK 766 / 770 / 850: Loop on: the finish is the Origin's native inside cut for every pattern (the row's hint, param-hints.js)`);
-      const nt = h.note(), nf = h.note().filter((l) => !/^Leftover: |^Sharp inside corners|of it missed between passes/.test(l)); // TASK 825: the warning lines (the leftover) come first
-      ok(/\+ wall: one closed loop, stepover 2\.4 mm/.test(nf[0]), `${pat}: the note: ${nf[0]}`); // TASK 835e / 850: one loop per area // TASK 775: a closed loop has no start point (no "ends where it starts")
-      ok(!nt.includes('Wall cut in the same line: exact for a 6 mm bit only') && nt.includes('Depth passes: set Pass Depth or AutoPass on the Origin'), `${pat}: the note: native inside cut on the wall (no "same line"); the depth passes on the Origin`);
+      // (TASK 1153 (e): a Pocket has no Finish allowance row: TASK 766 / 850's hint check of that row retired)
+      // TASK 1153: the card's notes section is gone: its "one closed loop" is the row's words; its "same line" / Origin depth-pass lines (descriptions) are said nowhere now
+      ok(/\+ wall: one closed loop$/.test(h.note()), `${pat}: the row: ${h.note()}`); // TASK 835e / 850: one loop per area // TASK 775: a closed loop has no start point (no "ends where it starts")
       eq(elementsOf(shaperSvgOf(st, planEntries())).map((e) => [e.cutType, /Z$/.test(e.d)]).sort(), [['online', true], ['inside', true], ['guide', false]].sort(), `${pat}: the download: ONE closed on-line path + the Origin's inside cut + 1 guide start mark (TASK 835e / 850)`);
       eq(app.document.querySelectorAll('#prepare-toolpath-group circle').length, 0, `${pat}: TASK 775: no dot on a closed loop (it has no start point on the Origin)`);
       eq(app.document.querySelectorAll('#prepare-toolpath-group .sk-pocket-start').length, 1, `${pat}: TASK 778: 1 pocket start mark target in Prepare`);

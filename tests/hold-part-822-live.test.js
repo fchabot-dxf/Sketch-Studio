@@ -7,6 +7,7 @@
 //    dragging, the 5 tabs and their strips are redrawn in the drag layer (the old ones faded); dropped, the tab is there (stored on the shape: tabsAt), the
 //    marks / strips redrawn, the count row shows 5 (not Auto); into the stem the handle shows refused and the tab does not move; OK closes: no handle.
 // Zoomed screenshots to .evidence/822/.
+import { cardNoteLive, rowWordsLive } from './op-row-1153-live.js'; // TASK 1153: the card's notes section is gone: its words are the note functions' (or the operation's row)
 import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -124,7 +125,7 @@ try {
     dragTabs: document.querySelectorAll('#prepare-lead-drag-group .sk-tab-mark').length, dragStrips: document.querySelectorAll('#prepare-lead-drag-group .sk-strip').length,
     faded: document.getElementById('prepare-toolpath-group').classList.contains('is-tab-dragging'), refused: !!document.querySelector('#prepare-canvas .sk-tab-handle.is-dragging.is-refused') })`);
   const tabsAt = () => evalJs(`import('/apps/shaper/src/operations-store.js').then((m) => { const op = window.__prepareView.activeOp() || m.storeOps().find((o) => o.type === 'interior'); return op && op.geometry[0] && op.geometry[0].tabsAt ? op.geometry[0].tabsAt : null; })`);
-  const note = () => evalJs(`[...document.querySelectorAll('.cut-note div')].map((d) => d.textContent)`);
+  const note = () => cardNoteLive({ evalJs }); // TASK 1153: the hold note's words are cut-plan.js holdNoteItems' (the card's notes section is gone)
   const countRow = () => evalJs(`({ value: document.querySelector('.cut-tab-count').value, autoActive: !!document.querySelector('.cut-row[data-row="tabCount"] .cut-preset.is-active') })`);
 
   const phase = async (label) => {
@@ -144,7 +145,6 @@ try {
     await typeInto('.cut-tab-count', '5');
     await typeInto('.cut-tab-width', '0.063');
     await typeInto('.cut-hold-thickness', '0.063');
-    await waitFor(`[...document.querySelectorAll('.cut-note div')].some((d) => /5 tabs/.test(d.textContent))`, label + ': the 5 tabs note');
     const n0 = await note();
     console.log(label + ' note: ' + JSON.stringify(n0));
     assert.ok(n0[0].startsWith('Inside: 5 tabs, 0.063 in wide, 0.063 in thick') && n0.includes('Placed where a gap strip fits: part of the outline is too narrow for one'), label + ': placed, the note says where (TASK 878: a plain line, not a warning listed first)');

@@ -213,7 +213,9 @@ const HOSTS = {
     const history = M.createShaperHistory({ getController: () => controller, getMode: () => modes.current() });
     const prepare = createPrepareStage({ getController: () => controller, getMode: () => modes.current(), history,
       panelEl: doc.getElementById('prepare-panel'), canvasEl: doc.getElementById('prepare-canvas'), noticeEl: doc.getElementById('prepare-notice'), opsEl: doc.getElementById('prepare-ops'), ribbonEl: doc.getElementById('prepare-ribbon') }); // TASK 743: the operations list; TASK S3: the operations toolbar (as the page passes them)
-    const stockCard = createStockCard({ input: doc.getElementById('review-stock-thickness'), getController: () => controller }); // TASK 880: no note element (the board is the label's tooltip on the page)
+    const stockCard = createStockCard({ input: doc.getElementById('review-stock-thickness'), fromModel: doc.getElementById('review-stock-from-model') /* TASK 1153 */, getController: () => controller }); // TASK 880: no note element (the board is the label's tooltip on the page)
+    // shaper-app.js (TASK 1153 PART 8): the Simulation stage's bottom card, the same Operations list (its 3D / 2D / Paths views need three.js: not here)
+    const reviewOps = prepare.mountList(doc.getElementById('review-ops'), { goTo: () => modes.showMode('prepare') });
     // main.js (TASK 790): Open STL + the STL card at the top of Prepare's right column; afterImport = the page's afterSelectionImport without the Review (not mounted here)
     const stl = createStlImporter({ ensureSketch: () => ensureSketch(), getController: () => controller, prepare, panelEl: doc.getElementById('prepare-panel'),
       showPrepare: () => modes.showMode('prepare'), afterImport: () => { stockCard.show(); if (browser) browser.panel.refresh(); history.refresh(); }, notice: (text, isError) => prepare.notice(text, isError) });
@@ -241,7 +243,7 @@ const HOSTS = {
     const views = M.findViews(doc);
     const importer = createShaperImporter({ ensureSketch, getController: () => controller, getInfoPanel: () => browser && browser.panel, notify: createGroupStatus(() => views.design), getDropHost: () => doc.body, showDesign: () => modes.showDesign() }); // as main.js (TASK 706: Design first; a drop anywhere on the page)
     importer.mountDrop(); // main.js: the drop on the page (the menu entry is the sidebar's)
-    return { svg, state: controller.state, engine: controller.engine, controller, ribbon, buffer, modes, prepare, frame: () => { if (browser) browser.tick(); runFrames(1); }, importFile: importer.importFile, browser, stl };
+    return { svg, state: controller.state, engine: controller.engine, controller, ribbon, buffer, modes, prepare, frame: () => { if (browser) browser.tick(); runFrames(1); }, importFile: importer.importFile, browser, stl, reviewOps };
   },
   // apps/penplotter/src/main.js: the stage pipeline = mountStages() (apps/penplotter/src/stages.js, which the page calls too): the nav, the stage
   // bodies, the router, the Design stage (mountSketchStage: the sketcher, the ribbon, the buffer, the plotter sidecar) and the hidden Draw host. The
@@ -330,7 +332,7 @@ export async function open({ host = 'sketchstudio', profile, framesPerEvent = 1,
   };
 
   const app = {
-    host, state, engine: m.engine, svg, document: doc, clipboard: profile.clipboard, window: win, buffer, store, profile, ribbon: m.ribbon, plotterDoc: m.plotterDoc, plotter: m.plotter, modes: m.modes, router: m.router, browser: m.browser, importFile: m.importFile, prepare: m.prepare, controller: m.controller, stl: m.stl,
+    host, state, engine: m.engine, svg, document: doc, clipboard: profile.clipboard, window: win, buffer, store, profile, ribbon: m.ribbon, plotterDoc: m.plotterDoc, plotter: m.plotter, modes: m.modes, router: m.router, browser: m.browser, importFile: m.importFile, prepare: m.prepare, controller: m.controller, stl: m.stl, reviewOps: m.reviewOps,
     frames,
     /** world -> screen through the app's own transform (#ui/coords.js worldToScreen, the svg's live viewBox) */
     toScreen: (wx, wy) => { const p = worldToScreen(svg, { x: wx, y: wy }); return { x: Math.round(p.x), y: Math.round(p.y) }; },

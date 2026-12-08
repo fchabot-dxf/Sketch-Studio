@@ -12,8 +12,7 @@
 import { CUT_TYPES, CLEARING_CHOICES, CUTTER_SHAPES, SCULPTED_ON } from './shaper.js'; // TASK 898: SCULPTED_ON (the Stock's Sculpted parts sit on)
 import { HOLD_PART } from '#core/hold-part.js';
 import { SUPPORTS } from '#core/supports.js'; // TASK 1122: a Roughing's supports
-import { SPLIT_FILES } from './split-files.js'; // TASK 888
-import { ROUGH_LAYOUT, ROUGH_ORDER, ROUGH_BOUNDARY, CONTOUR_WALLS, CONTOUR_WALL_SIDES } from '#core/stepped-cut.js'; // TASK 792: Roughing's layouts; TASK 810: its boundary and tool rule, a Contour's walls; TASK 1077: its orders
+import { ROUGH_BOUNDARY, CONTOUR_WALLS, CONTOUR_WALL_SIDES } from '#core/stepped-cut.js'; // TASK 810: Roughing's boundary, a Contour's walls (TASK 1153: no Layout, Order or Tool rule rows)
 
 
 /** The parameters: the cut card's rows (Prepare) and the Export step's cards. */
@@ -29,7 +28,7 @@ const PARAMS = {
   clearing: { label: 'Clearing', hint: 'How the inside of the pocket is removed.' },
   stepover: { label: 'Stepover', hint: 'How far the bit moves sideways between passes, as a share of its diameter. Smaller is smoother and slower.' },
   // TASK 766: the last pass that takes the allowance off is the Origin's own inside cut with Loop off, the loop's turn along the wall with Loop on (pocket-clearing.js)
-  finishAllowance: { label: 'Finish allowance', hint: ({ loop, roughing } = {}) => (roughing ? 'Left on every wall by the roughing levels, for a finishing pass (a Contour) to take off. 0 = none.' : `Left on the walls by the clearing passes; ${loop ? 'the loop’s turn along the wall' : 'the Origin’s inside cut'} takes it off for a clean edge. 0 = none.`) }, // TASK 792: Roughing's allowance
+  finishAllowance: { label: 'Finish allowance', hint: 'Left on every wall by the roughing levels, for a finishing pass (a Contour) to take off. 0 = none.' }, // TASK 792: Roughing's allowance (TASK 1153 (e): a Pocket's has no row: fixed at its default)
   // TASK S2 (docs/OPERATIONS-MODEL.md 4.3, owner rulings turns 2710-2716): the OPEN operation's card: its Shapes (an X each), OK, Cancel (TASK 1105: its Duplicate is the Operations list row's). TASK 792's
   // Contour row and Edit contour are gone: the Contour is an operation type of its own (the operations toolbar).
   opOk: { label: 'OK', hint: 'Keeps the changes: one step of Undo.' },
@@ -40,42 +39,33 @@ const PARAMS = {
   opOutOfDate: { label: 'Out of date', hint: 'Out of date: press Recalculate.' },
   opRecalculate: { label: 'Recalculate', hint: 'Makes the paths of the out-of-date operations again: the selected ones, or every one when none is selected. They are made in the background; the app stays usable.' },
   // TASK 792 (owner turn 2604): Roughing's layout, a part with levels (an STL)
-  minTerraceWidth: { label: 'Min terrace width', hint: 'Bands of the terrace map thinner than this are left uncut by Roughing (for example to finish them with a Contour). 0 = rough every band.' }, // TASK 792 (owner turns 2605-2607)
   // TASK 809 (owner turns 2655, 2660-2661): Smoothing, a toolpath setting of Roughing and Contour (a part with levels); TASK 810: in the Passes tab
   // TASK 888 (owner turns 3627-3628): a Roughing's / Contour's Split into files (split-files.js: the chunks and which file holds what)
-  splitFiles: { label: 'Split into files', hint: 'Writes this operation’s levels in several files, top down (with a Roughing’s Deepest first: the deepest file first), to cut one after the other. Every file has the same page: place each with the same anchor. The other operations go in the first file.', items: SPLIT_FILES.modes.map((m) => `splitFiles:${m.id}`) },
-  splitDepth: { label: 'Depth per file', hint: 'How deep each file goes. A level exactly on a boundary is in the file above it.' },
-  splitLevels: { label: 'Levels per file', hint: 'How many levels each file holds, top down; the last file holds what is left.' },
-  smoothing: { label: 'Smoothing', hint: 'Fits smooth curves to this operation’s paths, never farther than this from the sliced levels (on either side), so the file is lighter and the bit runs smoothly. Details smaller than it may be smoothed away. 0 = off: the straight segments of the levels. The levels themselves are not changed.' },
   // TASK 810 (owner turns 2657-2658): the tabs of the Roughing and Contour cards (cut-panel.js CARD_TABS; TASK 1107: every operation's card); TASK 1119: no dot on a tab (OK lights while there is a change to save)
-  tabTool: { label: 'Tool', hint: 'Tool: the bit this operation cuts with, picked from My bits.' }, // TASK 1111: its one row. TASK 1131: the tabs are icons: each tab's hint starts with its name
+  tabTool: { label: 'Tool', hint: 'Tool: the bit this operation cuts with, picked from My bits, and how much deeper each step goes.' }, // TASK 1111; TASK 1153: + the Step depth under it. TASK 1131: the tabs are icons: each tab's hint starts with its name
   tabGeometry: { label: 'Geometry', hint: 'Geometry: where the operation cuts: the area it works in, how close to the walls, and how the part is held in place (tabs or a thin skin).' },
   tabSupports: { label: 'Supports', hint: 'Supports: material left standing across the carved area so the Origin’s base keeps resting on wood: columns or ribs, their grid, and who cuts them off.' }, // TASK 1131: a Roughing's Supports rows (TASK 1122) on their own tab
   tabHeights: { label: 'Heights', hint: 'Heights: how deep it goes: where the cutting starts and stops.' },
-  tabPasses: { label: 'Passes', hint: 'Passes: how the material comes off: the levels, the step down, what is left on the walls and the smoothing.' },
+  tabPasses: { label: 'Passes', hint: 'Passes: how the material comes off: the clearing pattern and what is left on the walls.' }, // TASK 1153: the step is on the Tool tab; no Smoothing row
   // TASK 810 (owner turn 2656): Roughing's MACHINING BOUNDARY (a part with levels): where the roughing may cut is the user's choice, no longer fixed
-  boundary: { label: 'Boundary', hint: 'The outline Roughing works inside. The tool rule and the offset below say how close the bit may come to it.', items: [...ROUGH_BOUNDARY.kinds.map((k) => `boundary:${k.id}`), 'boundaryShape'] },
+  boundary: { label: 'Boundary', hint: 'The outline Roughing works inside. Clear around part, below, says how far past it the bit may go.', items: [...ROUGH_BOUNDARY.kinds.map((k) => `boundary:${k.id}`), 'boundaryShape'] },
   boundaryNoStock: { label: 'Stock', hint: 'Not available: this design has no Stock. Mark a closed shape as Stock (its cut type) to work inside the board.' },
   boundaryShape: { label: 'Boundary shape', hint: 'The closed shape Roughing works inside. Press Pick, then click a closed shape in Prepare. It follows the shape when you edit it.' },
   boundaryPick: { label: 'Pick', hint: 'Then click a closed shape in Prepare: it becomes the boundary. A click on empty space cancels.' },
   boundaryPickCancel: { label: 'Cancel pick', hint: 'Stops picking: the boundary stays as it was.' },
-  boundaryTool: { label: 'Tool', hint: 'Where the bit may go at the boundary: kept inside it, its centre on it, or out past it.', items: ROUGH_BOUNDARY.tools.map((t) => `boundaryTool:${t.id}`) },
-  boundaryOffset: { label: 'Boundary offset', hint: 'Moves the boundary out (positive) or in (negative) before the tool rule. Empty = calculated: the wall allowance plus three quarters of the bit, which with Outside clears a band two bits wide round the part.' },
+  boundaryOffset: { label: 'Clear around part', hint: 'How far out past the boundary the bit clears (negative: inside it); the bit itself stays outside the boundary. Empty = calculated: the wall allowance plus three quarters of the bit, a band two bits wide round the part.' }, // TASK 1153 (b): its Tool rule row merged into it (the bit outside the boundary)
   // TASK 810: the HEIGHTS of a Roughing / Contour: only a band of depths is cut
   topDepth: { label: 'Top', hint: 'Where the cutting starts, as a depth below the surface: the levels at or above it are not cut (for example, already cleared by another operation). Empty = the surface.' },
   floorAllowance: { label: 'Floor allowance', hint: 'Left above the Depth: the deepest level stops this much higher, for a later pass to finish. Separate from the wall allowance. 0 = none.' },
   wallSide: { label: 'Wall side', hint: 'Which side of the shape the walls are cut on, for a shape whose model does not say it (a drawn shape). Inside: the walls of a hollow; On line: the bit centred on the outline; Outside: the outline of a part.', items: ['wallSide:inside', 'wallSide:online', 'wallSide:outside'] }, // TASK S2; TASK 1075: On line
   walls: { label: 'Walls', hint: 'Which walls the Contour finishes. Sloped only skips the pass whose outline is the shape’s own outline (the straight wall an Outside or Inside cut already makes). Until you pick, it is All.', items: CONTOUR_WALLS.choices.map((w) => `walls:${w.id}`) }, // TASK 810
-  roughLayout: { label: 'Layout', hint: 'How the levels are cut. The Origin cuts every path from the surface down.', items: ['roughLayout:terraces', 'roughLayout:nested'] },
-  roughOrder: { label: 'Order', hint: 'Which level of each area is cut first. Each area is finished before the next; the paths are the same either way.', items: ROUGH_ORDER.choices.map((c) => `roughOrder:${c.id}`) }, // TASK 1077
   // TASK 775 (owner ruling: a closed loop has no start point on the Origin): the 770 / owner wording
   loop: { label: 'Loop', hint: 'Joins the clearing and the last wall pass into one closed path. Every depth pass then cuts in the same direction; with Loop off, AutoPass runs back along the path, so the direction alternates. The wall is then exact only for the bit size set here.' },
-  rasterAngle: { label: 'Raster angle', hint: 'The direction of the back-and-forth passes: 0° runs left to right, 90° up and down. Auto aligns the passes along each pocket’s long side.' },
   adaptiveSteps: { label: 'Adaptive stepping', hint: 'Places the steps by how far they may stray from the slope: more steps where it is nearly flat, fewer where it is steep.' },
   stepDepth: { label: 'Step depth', hint: ({ contour } = {}) => (contour ? 'How much deeper each contour pass goes. Smaller passes follow the slope more closely but take more cuts.' : 'How much deeper each step goes. Smaller steps follow the slope more closely but take more cuts.') }, // TASK 792: a Contour's fine step
   stepDeviation: { label: 'Resolution', hint: 'The most the steps may stray from the true slope. Finer gives more steps.' },
-  adaptiveHeights: { label: 'Adaptive heights', hint: 'Lets the app choose every height of the Contour on a relief, and rings over the flatter ground between them, from the Leftover and the bit. Off: a pass every Step depth.' }, // TASK 1124
-  leftover: { label: 'Leftover', hint: 'The most wood the Contour may leave on a relief, between two passes. Each level is this much deeper than the last, and the flat ground round each level gets rings close enough for this bit to leave no more than this between them. Smaller follows the model more closely but takes more passes and longer to work out.' }, // TASK 1124
+  adaptiveHeights: { label: 'Adaptive heights', hint: 'Lets the app choose every height of the Contour on a relief, and rings over the flatter ground between them, from the Ridge between passes and the bit. Off: a pass every Step depth.' }, // TASK 1124 (TASK 1153: kept, owner)
+  leftover: { label: 'Ridge between passes', hint: 'The tallest ridge of wood the Contour may leave on a relief between two passes. Each level is this much deeper than the last, and the flat ground round each level gets rings close enough for this bit to leave no taller ridge. Smaller follows the model more closely but takes more passes and longer to work out.' }, // TASK 1124; TASK 1153 (g): renamed (was Leftover: not to be confused with the coming Stock to leave)
   holdPart: { label: 'Hold part', hint: 'Keeps a cut-out part (or the waste of a hole) from coming loose when the cut goes through.', items: HOLD_PART.modes.map((m) => `holdPart:${m.id}`) },
   tabCount: { label: 'Tab count', hint: 'How many tabs. Auto spaces them along the outline by its length. Drag a tab on the outline to move it (the operation open): its shape then keeps its tabs where they are, and the count stays fixed until you pick Auto or type a count.' },
   tabWidth: { label: 'Tab width', hint: ({ online } = {}) => (online ? 'How long each gap left uncut in the line is; the wood it keeps is this minus the bit diameter.' : 'How long each tab is, along the outline.') }, // TASK 775: an On line cut's tabs are gaps in the line
@@ -131,7 +121,7 @@ const PARAMS = {
   ttPickType: { label: 'Pick the bit’s type', hint: 'Each type is a template for a kind of bit: pick the one that matches yours, then fill in its sizes.' },
   ttShankDiameter: { label: 'Shank diameter', hint: 'Where the cone stops widening: the bit is never wider than its shank.' },
   ttCutLength: { label: 'Cutting length', hint: 'How deep the flutes reach. An operation deeper than this shows a note. Leave it empty if you do not know it.' },
-  ttStepDepth: { label: 'Step depth', hint: 'How much deeper each Roughing step goes with this bit: a Roughing that picks it starts from this, and you can still type another there. Empty: the bit’s diameter (a tapered bit: its tip), as the Origin’s pass depth.' }, // TASK 1104
+  ttStepDepth: { label: 'Step depth', hint: 'How much deeper each Roughing step goes with this bit: a Roughing that picks it starts from this (on a 3D relief, never deeper than a small step its Contour can finish), and you can still type another there. Empty: the bit’s diameter (a tapered bit: its tip).' }, // TASK 1104; TASK 1153: the relief's cap (TASK 1124 RELIEF_ROUGH) said, "the Origin's pass depth" dropped
   ttNotes: { label: 'Notes', hint: 'Anything you want to remember about this bit.' },
   ttCancel: { label: 'Cancel', hint: 'Back to the list without saving.' },
   ttSave: { label: 'Save', hint: 'Saves the bit to My bits.' },
@@ -143,6 +133,7 @@ const PARAMS = {
   // ── the Export step's side cards ──
   // TASK 880: + what the board is (stock-card.js boardOf), the note that was laid out under the field
   stockThickness: { label: 'Thickness', hint: ({ board } = {}) => `The thickness of your board, for the 3D preview only. It is not written to the file. ${STOCK_BOARD_NOTES[board] || STOCK_BOARD_NOTES.bounds}` },
+  stockFromModel: { label: 'From model', hint: 'Sets the board’s thickness, once, to what the 3D part needs: its height where its Z position places it (the tallest, with several parts). Change the part later and the thickness stays as it is.' }, // TASK 1153 (PART 7)
   material: { label: 'Material', hint: 'The look of the board in the 3D preview only.' },
   generateSvg: { label: 'Generate Shaper SVG', hint: 'Saves the Shaper SVG of your cuts to this computer, to put on the Origin by USB stick or ShaperHub.' },
   syncShaperHub: { label: 'Sync to ShaperHub', hint: 'Sends the file to your ShaperHub My Files with your Shaper login, so the Origin gets it over Wi-Fi.' },
@@ -212,21 +203,16 @@ const CHOICE_HINTS = {
     guide: 'Not cut. Shown on the Origin as a reference.',
     interior: 'Cuts just inside a closed shape, for holes and openings. The Origin keeps the bit inside the line.',
     pocket: 'Clears the whole inside of a closed shape down to the depth.',
-    roughing: 'Clears the part level by level, leaving an allowance on the walls for a Contour.', // TASK 792: replaced the stepped types
+    roughing: 'Clears the part level by level, down to its shape. Nothing is left on the walls unless you set a Finish allowance (for a Contour to take off).', // TASK 792: replaced the stepped types; TASK 1153: it leaves nothing on the walls until a Finish allowance is set (it starts at 0)
     exterior: 'Cuts just outside a closed shape, for parts you keep. The Origin keeps the bit outside the line.',
     stock: 'The outline of your board. Not cut: it sets the board in the 3D preview and goes in the file as a guide. There is one Stock per document: a new one replaces it.', // TASK 878: was the Stock moved notice
-    contour: 'Finishes the sloped walls: a pass along them at every fine step, no clearing.', // TASK 792
+    contour: 'Finishes a 3D part after its Roughing: passes that follow its slopes, and rings over the flatter ground between them, leaving only a small ridge of wood.', // TASK 792; TASK 1153: a relief Contour also rings the flatter ground (TASK 1124), and only a 3D part takes one
   },
   boundary: { // TASK 810
     silhouette: 'The outline of the part seen from above.',
     box: 'The rectangle round the part seen from above.',
     stock: 'The outline of the Stock (your board).',
     shape: 'A closed shape you pick in Prepare.',
-  },
-  boundaryTool: { // TASK 810
-    inside: 'The bit stays inside the boundary: its edge reaches the line.',
-    on: 'The centre of the bit reaches the line: half the bit goes past it.',
-    outside: 'The bit may go out past the boundary until its edge just touches the line from outside.',
   },
   walls: { // TASK 810
     all: 'A pass at every level, the straight walls too.',
@@ -240,19 +226,6 @@ const CHOICE_HINTS = {
     inside: 'The walls inside the shape: a hollow, a pocket.',
     online: 'The bit centred on the shape’s outline, as an On line cut.', // TASK 1075
     outside: 'The walls outside the shape: the outline of a part.',
-  },
-  splitFiles: { // TASK 888
-    off: 'One file: this operation is written with the others.',
-    depth: 'A new file every so deep: each file holds the levels of one band of depth.',
-    levels: 'A new file every so many levels.',
-  },
-  roughLayout: { // TASK 792 (owner turn 2604)
-    terraces: 'Each spot cut once, to its own depth: no passes through air. Best on deep or gentle reliefs.',
-    nested: 'One pocket per level over everything that goes at least that deep: fewer, bigger paths. Best on steep or blocky parts.',
-  },
-  roughOrder: { // TASK 1077 (owner, 2026-11-30)
-    shallow: 'Each area’s top level is cut first, then the levels below it.',
-    deepest: 'Each area’s deepest level is cut first, then the levels above it; the top stays whole longest for the Origin to ride on. Set the depth passes on the Origin as usual.',
   },
   clearing: {
     freehand: 'You clear it by hand on the Origin, inside the outline.',
@@ -294,11 +267,7 @@ const CHOICE_SOURCES = {
   clearing: CLEARING_CHOICES.map((c) => ({ id: c.id, label: c.label })),
   cutterShape: CUTTER_SHAPES.map((s) => ({ id: s.id, label: s.label })),
   holdPart: HOLD_PART.modes.map((m) => ({ id: m.id, label: m.label })),
-  roughLayout: ROUGH_LAYOUT.layouts.map((l) => ({ id: l.id, label: l.label })), // TASK 792: Roughing's layout
-  roughOrder: ROUGH_ORDER.choices.map((c) => ({ id: c.id, label: c.label })), // TASK 1077: Roughing's order
-  splitFiles: SPLIT_FILES.modes.map((m) => ({ id: m.id, label: m.label })), // TASK 888: Split into files
   boundary: ROUGH_BOUNDARY.kinds.map((k) => ({ id: k.id, label: k.label })), // TASK 810: Roughing's boundary
-  boundaryTool: ROUGH_BOUNDARY.tools.map((t) => ({ id: t.id, label: t.label })), // TASK 810: its tool rule
   walls: CONTOUR_WALLS.choices.map((w) => ({ id: w.id, label: w.label })), // TASK 810: a Contour's which walls
   wallSide: CONTOUR_WALL_SIDES.map((w) => ({ id: w.id, label: w.label })), // TASK S2: a Contour's own wall side
   sculptedOn: SCULPTED_ON.choices.map((c) => ({ id: c.id, label: c.label })), // TASK 898: the Stock's Sculpted parts sit on

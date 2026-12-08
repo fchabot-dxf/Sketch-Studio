@@ -116,7 +116,7 @@ export async function openBromont({ tag, drive: sharedDrive }) { // TASK 773: `d
 export const CARD_EDITS = [
   ['depth +', '#prepare-panel .cut-row[data-param="cutDepth"] .cut-step[data-d="1"]', 'cutDepth'],
   ['stepover +', '#prepare-panel .cut-row[data-row="stepover"] .cut-step[data-d="1"]', 'stepover'],
-  ['finish allowance +', '#prepare-panel .cut-row[data-row="finishAllowance"] .cut-step[data-d="1"]', 'finishAllowance'],
+  // TASK 1153 (e): no 'finish allowance +' edit: a Pocket has no Finish allowance row any more
   ['Loop', '#prepare-panel .cut-row[data-row="loop"] .cut-check', 'loop'],
   ['depth +', '#prepare-panel .cut-row[data-param="cutDepth"] .cut-step[data-d="1"]', 'cutDepth'],
   ['offset +', '#prepare-panel .cut-row[data-param="cutOffset"] .cut-step[data-d="1"]', 'cutOffset'], // TASK 1111: was 'bit +' (no bit diameter field any more)

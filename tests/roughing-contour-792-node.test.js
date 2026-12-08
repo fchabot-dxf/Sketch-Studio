@@ -335,10 +335,10 @@ const TAN10 = Math.tan((10 * Math.PI) / 180);
     eq([contourOf(pk2), V2_PLAN.get(pk2).stockSides], [null, 0.5], 'the Contour removed: the allowance stays 0.5 (TASK S2)');
     h.contour(true);
     eq([Boolean(contourOf(pk2)), V2_PLAN.get(pk2).stockSides], [true, 0.5], 'a Contour added again: the allowance unchanged');
-    eq(h.note(), "Roughing · 1–8 mm | 1 region · 8 levels, allowance 0.5 mm", 'a sloped Roughing: its steps and its allowance (TASK 1153: on its row, the card’s notes section is gone) (TASK 1153: on the operation\u2019s row, the card\u2019s notes section is gone)');
+    eq(h.note(), "Roughing · 1–8 mm | 1 region · 8 levels, stock to leave: sides 0.5 mm" /* TASK 1154 round 2: the card's own names */, 'a sloped Roughing: its steps and its allowance (TASK 1153: on its row, the card’s notes section is gone) (TASK 1153: on the operation\u2019s row, the card\u2019s notes section is gone)');
     const ops2 = describeOperations(st, planEntries()).filter((o) => o.cutType !== 'stock'); // the cut operations (TASK 898: + the selection's Stock row)
     eq(ops2.map((o) => o.cutType), ['roughing', 'contour', 'exterior'], 'the Contour after the Roughing');
-    eq(ops2[0].label, '1/4 in end mill · Roughing · 1–8 mm (1 region) · 8 levels, allowance 0.5 mm', 'the Roughing operation');
+    eq(ops2[0].label, '1/4 in end mill · Roughing · 1–8 mm (1 region) · 8 levels, stock to leave: sides 0.5 mm', 'the Roughing operation');
 
     // a DRAWN pocket (no slope, no levels): ONE level; its Contour = its wall + its island
     const lk = recAt((r) => r.cutType === 'exterior')[0];
@@ -385,7 +385,7 @@ const TAN10 = Math.tan((10 * Math.PI) / 180);
     eq(trec.levels.length, 4, 'a Fusion payload with `levels`: kept on the outline record');
     trec.cutType = 'roughing'; trec.stepDepth = 1; trec.toolDia = 6.35; trec.stockSides = 0.5;
     h.clickAt(5, -45);
-    eq(h.note(), "Roughing · 2–6 mm | 1 region · 3 levels, allowance 0.5 mm", 'the Roughing card note: its levels, the allowance, the islands (TASK 1153: on the operation\u2019s row, the card\u2019s notes section is gone)');
+    eq(h.note(), "Roughing · 2–6 mm | 1 region · 3 levels, stock to leave: sides 0.5 mm" /* TASK 1154 round 2 */, 'the Roughing card note: its levels, the allowance, the islands (TASK 1153: on the operation\u2019s row, the card\u2019s notes section is gone)');
     eq(elems(exportOf(app)).map((e) => `${e.type}@${e.depth}`), ['pocket@2.000 mm', 'pocket@3.000 mm', 'pocket@6.000 mm'], 'its export (Terraces, the default): the 2 mm terrace, the 3 mm terrace (the pocket in the plate), the 6 mm terrace (the band); depth-first in the one area');
     // TASK 1153 (f): no Layout and no Min terrace width row any more (Terraces, 0: fixed); a design SAVED with them keeps them and is cut so
     eq(['roughLayout', 'minTerraceWidth', 'adaptiveSteps'].map((r) => h.rows().includes(r)), [false, false, false], 'a part with levels: no Layout, no Min terrace width row (no adaptive stepping: it reads a slope\'s rings)');

@@ -243,10 +243,11 @@ export async function runCorpus(part, parts) {
       // a drawn Contour became its Inside / On line / Outside
       if (k === 'eNoId' && now[k] !== base[k] && ['a', 'b', 'c', 'dContent'].every((q) => now[q] === base[q])
         && (describeOperations(state, planEntries()).some((o) => / refused|only \d+ of \d+ tabs fit|nothing to cut: |deeper than the /.test(`${o.regions} ${o.detail || ''}`)) || /contour/.test(JSON.stringify(x.sidecar)))) { report.rows1153 = (report.rows1153 || 0) + 1; checks++; continue; }
-      // TASK 1154: a Roughing's Offset on a drawn shape or a sloped region is read as its Stock to leave: sides (shaper-doc.js migrateStock: the same cut offset, the
-      // same file): its row says "allowance" where it said "offset", and only that changes
-      if (k === 'eNoId' && now[k] !== base[k] && ['a', 'b', 'c', 'dContent'].every((q) => now[q] === base[q]) && (x.sidecar.cutPlan || []).some((e) => e && e[1] && /^(roughing|stepped-)/.test(e[1].cutType) && Number(e[1].cutOffset))
-        && describeOperations(state, planEntries()).some((o) => o.cutType === 'roughing' && /allowance /.test(o.detail || ''))) { report.rows1154 = (report.rows1154 || 0) + 1; checks++; continue; }
+      // TASK 1154: a Roughing's / Contour's allowance, Offset and Floor allowance are read as its Stock to leave (shaper-doc.js migrateStock: the same cut, the same file):
+      // its row says "stock to leave: sides X, floor Y" (the card's own names) where it said "allowance X" / "offset X", and only that changes
+      if (k === 'eNoId' && now[k] !== base[k] && ['a', 'b', 'c', 'dContent'].every((q) => now[q] === base[q])
+        && (x.sidecar.cutPlan || []).some((e) => e && e[1] && /^(roughing|stepped-|contour)/.test(e[1].cutType) && (Number(e[1].cutOffset) || Number(e[1].finishAllowance) > 0 || Number(e[1].floorAllowance) > 0))
+        && describeOperations(state, planEntries()).some((o) => /stock to leave: /.test(o.detail || ''))) { report.rows1154 = (report.rows1154 || 0) + 1; checks++; continue; }
       if (now[k] !== base[k]) differ.push(`${c.name}.${k}`);
       checks++;
     }

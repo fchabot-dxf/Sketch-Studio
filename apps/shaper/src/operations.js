@@ -193,6 +193,13 @@ export function orderOps(ops, keys) {
   return out.map((k) => byKey.get(k));
 }
 
+/** TASK 1154 (round 2): a Roughing's / Contour's Stock to leave on its Operations row, in the card's own names (param-hints.js stockSides / stockFloor, the one wording
+ *  source): ", stock to leave: sides 0.5 mm, floor 0.3 mm" (each 0 left out; the floor alone: ", stock to leave: floor 0.3 mm"). */
+export function stockWords(stock, len) {
+  const sidesL = hintLabel('stockSides'), floorL = hintLabel('stockFloor'), head = sidesL.slice(0, sidesL.indexOf(':') + 1).toLowerCase(); // "stock to leave:"
+  const parts = [...(stock.sides ? [`${sidesL.slice(sidesL.indexOf(':') + 2)} ${len(stock.sides)}`] : []), ...(stock.floor ? [`${floorL.slice(floorL.indexOf(':') + 2)} ${len(stock.floor)}`] : [])];
+  return parts.length ? `, ${head} ${parts.join(', ')}` : '';
+}
 /** TASK S2: the sub-line of an operation with no shapes yet (docs/OPERATIONS-MODEL.md section 0). */
 export const EMPTY_WORDS = 'no shapes yet: click shapes to add';
 // the words of an operation: { depthText, detail, regions, rowText, label }
@@ -215,7 +222,7 @@ function describe(op) {
     const lo = Math.min(...counts), hi = Math.max(...counts);
     if (counts.length) detail = `${lo === hi ? lo : `${lo}–${hi}`} level${hi === 1 ? '' : 's'}` + (s.steps && s.steps.deviation != null ? `, adaptive ${(resolutionLevel(s.steps.deviation) || { label: 'Custom' }).label}` : '')
       + (s.steps && s.steps.leftover != null ? `, adaptive heights ${(CONTOUR_LEFTOVER.levels.find((l) => Math.abs(l.mm - s.steps.leftover) < 1e-9) || { label: 'Custom' }).label}` : '') // TASK 1124
-      + (s.stock && s.stock.sides && op.cutType === 'roughing' ? `, allowance ${len(s.stock.sides)}` : '') + (s.stock && s.stock.floor ? `, floor stock ${len(s.stock.floor)}` : '') + (s.layout ? ', nested' : '') + (s.order ? `, ${ROUGH_ORDER.choices.find((c) => c.id === s.order).label.toLowerCase()}` : ''); // TASK 1077: Deepest first (its declared label) // TASK 1154: its Stock to leave (a Roughing's sides in the words its allowance had; a Contour's below, as its offset's)
+      + (s.stock ? stockWords(s.stock, len) : '') + (s.layout ? ', nested' : '') + (s.order ? `, ${ROUGH_ORDER.choices.find((c) => c.id === s.order).label.toLowerCase()}` : ''); // TASK 1077: Deepest first (its declared label); TASK 1154: its Stock to leave (stockWords)
   }
   if (s.hold) { // a held operation: its pass and its gap strips (summed over its regions), from the derivation
     const holds = op.records.map((r) => (r.cuts.find((c) => c.hold && c.hold.role !== 'strip') || {}).hold).filter(Boolean);
@@ -245,7 +252,6 @@ function describe(op) {
     detail = [words.join('; '), refused.length ? `refused${sums.length > 1 ? ` on ${refused.length}` : ''}: ${why(refused[0].refused)}; cut as Freehand` : null, loopRefused ? `loop refused: ${why(loopRefused)}` : null].filter(Boolean).join(', ') || null;
   }
   if (s.offset) detail = (detail ? detail + ', ' : '') + `offset ${len(s.offset)}`;
-  if (op.cutType === 'contour' && s.stock && s.stock.sides) detail = (detail ? detail + ', ' : '') + `offset ${len(s.stock.sides)}`; // TASK 1154: a Contour's Stock to leave on the sides, in the words its Offset had
   if (op.cutType !== 'stock' && !op.tool && !op.missingBit && s.bit > 0 && Math.abs(s.bit - defaultCutRecord().toolDia) > 1e-6) detail = (detail ? detail + ', ' : '') + `bit ${len(s.bit)}`; // TASK 825 (V4): a Guide's own bit (it is no tool heading: a Guide is not cut) when it is not the default one
   // TASK 1153: deeper than its bit's cutting length (tool-table.js cutLengthNote, the card's note line: never a refusal, but the cut is not what the bit can do), on the row
   const deepest = Math.max(0, ...op.records.flatMap((r) => r.cuts.map((c) => Number(c.terrace ? c.terrace.depth : c.hold && c.hold.fullDepth != null ? c.hold.fullDepth : c.rec && c.rec.cutDepth)).filter(Number.isFinite)));

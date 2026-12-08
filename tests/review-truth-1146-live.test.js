@@ -1,10 +1,11 @@
-// tests/review-truth-1146-live.test.js — TASK 1146 (BUG-919): the 3D Review in the REAL app draws the carved grid as its CELLS (apps/shaper/src/review-heightfield.js):
+// tests/review-truth-1146-live.test.js — TASK 1146 (BUG-921): the 3D Review in the REAL app draws the carved grid as its CELLS (apps/shaper/src/review-heightfield.js):
 // headless Chrome, software WebGL.
 //  1. the build: the view shows the board beyond the grid (meshes top / bottom / side) and the grid itself (the 'heightfield', its cells = the build's cells).
 //  2. HEIGHTS, read off the picture (Top view, the pixels the canvas draws): a pocket's floor reads darker than the uncut top (the depth shade, the floor's tone);
 //     the grid's uncut top and the board's top beyond the grid read the same (one face, the column top at the board's top); no column stands where the
 //     through hole is (the drafting grid's paper shows through).
 //  3. the look: Plywood vs Solid colour changes the drawn picture (the height field reads the look's materials).
+//  (round 6) one Review canvas (BUG-922: mounted twice); no ray misses (isolated dark pixels) on the Solid look.
 //  (advisor round 3) the part's grid is carved in the background: the paths worker answered its 'carve' job.
 import assert from 'node:assert';
 import fs from 'node:fs';
@@ -64,6 +65,9 @@ await (async () => {
     const build = await evalJs(REVIEW_BUILD);
     const ins = await evalJs(`import('/apps/shaper/src/main.js').then((m) => m.currentReviewView().inspect())`);
     console.log('build', JSON.stringify({ triangles: build.triangles, cells: build.cells, ms: Math.round(build.ms) }), 'meshes', ins.meshes.map((x) => x.name).join(','), 'heightField', JSON.stringify(ins.heightField));
+    // BUG-922 (round 6): ONE Review view: the refreshes that opened it (the stage's, the Simulation card's) mounted it twice: two WebGL canvases, the first never drawn
+    const canvases = await evalJs(`document.querySelectorAll('#review-canvas-host canvas').length`);
+    ok(canvases === 1, `the Review is mounted once: one canvas in #review-canvas-host (${canvases})`);
     ok(ins.meshes.some((x) => x.name === 'heightfield') && !ins.meshes.some((x) => x.name === 'floor' || x.name === 'wall'), 'the grid is drawn as its cells (the height field), no floor / wall mesh');
     ok(ins.heightField && ins.heightField.cells[0] * ins.heightField.cells[1] === build.cells && build.cells > 1000, `the height field holds the build's cells (${ins.heightField.cells.join(' x ')} = ${build.cells})`);
     // advisor round 3: the part was carved in the BACKGROUND (the paths worker's 'carve' job), the page never waited on it

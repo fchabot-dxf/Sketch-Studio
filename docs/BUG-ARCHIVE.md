@@ -4962,7 +4962,22 @@ An archive of bugs reported by the owner and bugs found by the advisor or worker
 - **Family:** `file-open`
 - **History:** reported 2026-12-06; fixed in task `1144`.
 
-### BUG-919
+### BUG-922
+- **Date / turn:** 2026-12-08 (task `1146` round 6)
+- **Reported by:** task `1146` (worker seat), not the owner: its live test read the Review's canvas as black after merging origin/main 202e9b1d
+- **App(s) & host:** Shaper's Simulation stage (the 3D Review), every host that shows it
+- **Report:** two WebGL canvases in `#review-canvas-host`: the first never drawn (all samples 0), the second drawing (a debug run: `[[1200,683,0,true],[1200,683,820,true]]`).
+- **What was wrong:** the 3D Review view was MOUNTED TWICE: two renderers, two WebGL contexts, a leaked canvas under the live one.
+- **Cause:** `apps/shaper/src/shaper-app.js` enterReview: `if (!reviewView) reviewView = await mountReviewView(...)`. A second entry into the Review that starts before the first mount resolves also finds no view and mounts again. Since task `1153` the stage is entered twice in a row: the Simulation card's Operations list refreshes while its stage shows (b0fc1ffb, 5f1eaebe). The exact second caller was not traced; the guard covers any.
+- **Fix:** the mount's promise is kept (`reviewMount`): a second entry awaits the same mount; a failed mount is forgotten (the next entry tries again, as before). Nothing else in enterReview changed. The function's other mount, the Operations list (`prepare.mountList`), is outside enterReview and mounted once (twice by design: Prepare's and the Simulation's). No other `if (!x) x = await mount...` in that file.
+- **Task id(s):** `1146`
+- **Fix merge sha:** pending (branch `agents/review-truth-1146`)
+- **Guarding test file(s):** `tests/review-truth-1146-live.test.js` ("the Review is mounted once: one canvas in #review-canvas-host": 2 before the fix, 1 after)
+- **Status:** fixed
+- **Family:** `bit-sim`
+- **History:** found 2026-12-08 by task `1146` after merging origin/main (task `1153`); fixed in task `1146`.
+
+### BUG-921
 - **Date / turn:** 2026-12-06 (task `1145` found the cause; task `1146` fixed it)
 - **Reported by:** the owner, on his Green Man relief (scale 1.4605, board 19.05 mm, Roughing 3/8 in end mill + Contour 1/8 in ball nose): "I think the spikes are added, they aren't leftover material"; "How come with an end mill that cuts square I have smooth walls and what looks like the model surface?"; "I don't want steps joined"
 - **App(s) & host:** Shaper 3D Review and its simulation (web)
@@ -4976,7 +4991,7 @@ An archive of bugs reported by the owner and bugs found by the advisor or worker
 - **Guarding test file(s):** `tests/review-truth-1146-node.test.js` (the property: random paths x every bit kind: no sample higher after a carve, every sample = the exact carve at its point; the drawn surface equal to the wood at every sample, continuous across every cell's side but a true step's, never more than 0.15 mm above the highest wood within half a cell on a quarter-cell grid (a mutation check: it bites); the background carve = buildRelief's grid; the Review reads no rim rule), `tests/review-truth-1146-live.test.js` (the real page draws the grid, carved by the paths worker; round 6: no isolated dark pixels (ray misses) on the Solid look); round 6 in the node test: a subdivided cell's samples equal the wood, SPECKS along steep walls at most 1% (the check bites: the same walls drawn level)
 - **Status:** fixed (web Review and simulation); the Fusion part open
 - **Family:** `bit-sim`
-- **History:** reported 2026-12-06 (the owner); cause found in task `1145`; fixed in task `1146` (filed as BUG-918 on its branch; renumbered BUG-919 at the merge: task 1147 took BUG-918 on main).
+- **History:** reported 2026-12-06 (the owner); cause found in task `1145`; fixed in task `1146` (filed as BUG-918 on its branch, then BUG-919; renumbered BUG-921 at the merge: task 1147 took BUG-918, task 1143 BUG-919, task 1154 BUG-920).
 
 ### BUG-914
 - **Date / turn:** 2026-12-06 (task `1136`)
@@ -5019,7 +5034,7 @@ Entries in each family are listed in chronological date order (`MM-DD`, oldest f
 | Family | Timeline (oldest first) |
 |---|---|
 | `build-deploy` | BUG-062 (11-21) |
-| `bit-sim` | BUG-730 (11-30, fixed), BUG-731 (11-30, fixed), BUG-732 (11-30), BUG-733 (11-30, fixed), BUG-734 (11-30, fixed), BUG-735 (11-30, fixed), BUG-736 (11-30, fixed), BUG-737 (11-30, fixed), BUG-860 (12-01, fixed in part), BUG-912 (12-06, fixed), BUG-919 (12-06, fixed; the Fusion part open) |
+| `bit-sim` | BUG-730 (11-30, fixed), BUG-731 (11-30, fixed), BUG-732 (11-30), BUG-733 (11-30, fixed), BUG-734 (11-30, fixed), BUG-735 (11-30, fixed), BUG-736 (11-30, fixed), BUG-737 (11-30, fixed), BUG-860 (12-01, fixed in part), BUG-912 (12-06, fixed), BUG-921 (12-06, fixed; the Fusion part open), BUG-922 (12-08, fixed) |
 | `export-svg` | BUG-300 (11-27), BUG-301 (11-27), BUG-022 (11-16), BUG-025 (11-16), BUG-034 (11-16), BUG-035 (11-17), BUG-043 (11-18), BUG-049 (11-19), BUG-371 (11-27), BUG-376 (11-27), BUG-401 (11-27), BUG-402 (11-27), BUG-420 (11-27, open), BUG-421 (11-27), BUG-710 (11-30, fixed 1097), BUG-916 (12-06, fixed) |
 | `flaky-test` | BUG-004 (11-15), BUG-011 (11-15), BUG-016 (11-15), BUG-047 (11-19), BUG-052 (11-19), BUG-068 (11-22), BUG-069 (11-23), BUG-087 (11-25), BUG-800 (12-01, fixed), BUG-904 (12-03, fixed), BUG-905 (12-03, fixed), BUG-906 (12-03, fixed), BUG-907 (12-03, fixed) |
 | `fusion-frame` | BUG-024 (11-16), BUG-048 (11-19), BUG-064 (11-21), BUG-071 (11-23), BUG-077 (11-23), BUG-084 (11-25), BUG-085 (11-25), BUG-086 (11-25), BUG-089 (11-25), BUG-173 (11-26) |

@@ -20300,7 +20300,7 @@ Task 1140 (owner 2026-12-06 on his phone: a relief, a Roughing generated, a Cont
 - Behaviour change for existing users: a deleted / changed operation's running generation stops at once when another job waits (the worker is replaced). Consequences: (a) Undo back to inputs whose job was stopped finds no result (out of date, as a dropped queued job's inputs already were); (b) the first export after a replacement re-derives the finished operations in the fresh worker (its memo caches are cold): the dome Roughing ~1.5-2.3 s instead of ~0.2 s; (c) a deleted operation's last result is no longer protected from cache eviction (the 48 extra kept still apply).
 - Found, not changed: a job asked by a NEW operation's placement (operations.js newOpPlace) is logged with the operation `\u0000new` (task 1135's naming: the job is named by the operation it was first asked for), so the posted / replaced lines read "contour \0new" for a just-added operation.
 
-## TURN 1146 (task 1146, Claude Opus subagent, branch agents/review-truth-1146): the 3D Review tells the truth: its stock IS its height grid, drawn as square columns (BUG-919)
+## TURN 1146 (task 1146, Claude Opus subagent, branch agents/review-truth-1146): the 3D Review tells the truth: its stock IS its height grid, drawn as square columns (BUG-921)
 - **Part A, reference simulations** (research; sources read with gh / the web, copies in the advisor scratchpad research1146/): Kiri:Moto (GridSpace/grid-apps, MIT per
   GitHub's license API): its default CAM animation (`src/kiri/mode/cam/work/anim-2d.js` + `app/anim-2d.js`) keeps the stock as a Float32 vertex grid in a
   SharedArrayBuffer (`controller.animesh` default 800 = ~800k cells per stock area), stamps the tool's raster profile in a WORKER (per-cell min), and draws ONE
@@ -20355,7 +20355,7 @@ Task 1140 (owner 2026-12-06 on his phone: a relief, a Roughing generated, a Cont
   wider each side) and pass; stock-placement-898 died of a node OOM at 16 MB (machine memory) and passes on rerun; export-sim-801-live timed out once (669 s, a
   screenshot hung on the loaded machine) and passes alone in 40 s; rough-contour-sim-1076-steepwall fails the same way on the base 9fd4c501 ("level 14 of 25",
   the test wants "of 26": not this task).
-- **Not done / for the advisor**: the Fusion part's mesh (adaptive-mesh partMesh) still reads createRimRule with the same `top` clamp (BUG-919 "Not fixed");
+- **Not done / for the advisor**: the Fusion part's mesh (adaptive-mesh partMesh) still reads createRimRule with the same `top` clamp (BUG-921 "Not fixed");
   colour by operation (hook: carveCells can write the op's index beside hc into a second R8 texture, the shader picks a palette colour); a model overlay toggle (hook:
   the relief's source mesh as a translucent three mesh in the Review group, a button beside the look picker).
 - **Evidence** (.evidence/1146/): gm-angled-before-after.png de69a4fd5dd6a9f23d734e91db6c2b94, gm-closeup-before-after.png 169655ec0e8e8427cf614b6b407e3c71,
@@ -20516,7 +20516,7 @@ Task 1140 (owner 2026-12-06 on his phone: a relief, a Roughing generated, a Cont
 - **Tests.** review-truth-1146-node asserts, on a quarter-cell grid over random paths for each of the 8 bits, that no drawn point stands more than 0.15 mm above the highest wood within half a cell (worst 0.121 mm: a tapered flank meeting the board's bottom inside a cell). A mutation check shows it bites: high flats raised 0.3 mm give 3884 points over; a cut left out of the drawn grid gives 28886.
   - bit-sim-1079 now compares the samples, not the smooth field (a cells grid holds none).
 - **The animation.** A simulation's grid (carved on the page as it plays) is drawn as the plain triangles through its samples. Only the part's grid carries proven steps, made in the worker: proving them for each redraw cost a median 289 ms (export-sim-801-perf-wave-3d failed until 98b011b9). The run's end shows the part's own grid with its steps.
-- **Bug number.** This task's bug is now BUG-919: task 1147 took BUG-918 on main.
+- **Bug number.** This task's bug is now BUG-921 (round 6: task 1147 took BUG-918, task 1143 BUG-919, task 1154 BUG-920).
 - **Round 4 runs** (after merging origin/main, 35068a69):
   - The lock taken in the main lane, in batches of at most 25 minutes. Measures under 3 minutes ran outside it.
   - 90 affected quick tests: 90 / 90 pass (quick-results-r4.txt).
@@ -20663,7 +20663,11 @@ Task 1140 (owner 2026-12-06 on his phone: a relief, a Roughing generated, a Cont
     - gate:quick: `GATE tier=quick jobs=quick=22 files=769 pass=769 fail=0`.
     - The live scan: every live test that opens the 3D Review or Simulation or reads the carve (124 files: those using currentReviewView, REVIEW_BUILT, openSimPage, the carve, or a helper that does), in 3 main-lane holds: 119 / 124 exit 0.
       - Fixed, then 4 of 5 passed on rerun: cards-sim-list-1153, op-ticks-798 desktop and phone, top-margin-1089.
-      - review-truth-1146-live fails at the merged head. Main's 1153 mounts the Review view twice (two WebGL canvases in #review-canvas-host, the first never drawn), and the test reads the first. Reported, not fixed. Before the merge (13075764) it passed, ray-miss check included.
+      - review-truth-1146-live failed at the merged head. Main's 1153 mounts the Review view twice (two WebGL canvases in #review-canvas-host, the first never drawn), and the test reads the first. Fixed on the advisor's word: see BUG-922 below.
+  - **BUG-922 (advisor: fix it here).** enterReview's `if (!reviewView) reviewView = await mountReviewView(...)` mounted twice when the Review was entered again before the first mount resolved (since 1153, the Simulation card's Operations list refreshes while its stage shows).
+    - The mount's promise is kept (`reviewMount`); a failed mount is forgotten. Nothing else in the function changed. There is no other `if (!x) x = await mount...` in shaper-app.js; the Operations list is mounted outside it.
+    - review-truth-1146-live asserts one canvas: `the Review is mounted once: one canvas in #review-canvas-host (2)` before the fix (round6/mount-before.txt), `(1)` and `review-truth-1146-live: ok (9 checks)` after (round6/mount-after.txt).
+  - **Bug numbers.** Main took BUG-919 (task 1143) and 1154's branch BUG-920. This task's bug is BUG-921 and the double mount BUG-922.
 ## TURN 1147
 - Task 1147 (BUG-918): a double tap on an Operations row did nothing on iOS (no dblclick for touch). ONE shared detector packages/ui/double-activation.js (bindDoubleActivation: two click activations, same keyed target, 500 ms / 22 px, a dragged press or keyboard click not counting, no dblclick listened to). Replaced every dblclick listener of the apps: apps/shaper/src/op-list.js (row opens card), apps/shaper/src/review-view.js (fit), packages/ui/design-info-panel.js (sketch rename), apps/penplotter/src/interaction.js (canvas: end polyline), apps/penplotter/src/toolpath-layers-panel.js (row + name: target editing; the name span now shares the row's one binding). Kept: packages/ui/document-buffer-core.js:211 (an input signal), apps/sketchstudio/index.html:439 (preventDefault of iOS zoom, not an action), canvas pairing in selection-tools.js (already press-based).
 - touch-action: manipulation on .ops-pick (apps/shaper/index.html). Tests: NEW tests/double-activation-1147-node.test.js; NEW tests/double-tap-1147-live.test.js (phone, real touch, dblclick suppressed); tests/opfirst-ui-s2-node.test.js now sends two clicks (mechanism changed).

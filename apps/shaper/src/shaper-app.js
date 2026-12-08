@@ -784,6 +784,7 @@ export function startShaperApp({
   let reviewOps = null; // TASK 1153 (PART 8): the Simulation stage's Operations card (prepare.mountList, below)
 
   let reviewView = null;       // TASK 459: the 3D Review (mounted on first entry, three imported dynamically)
+  let reviewMount = null;      // BUG-922: its mount while in flight: a second entry before it resolves awaits the same mount (one renderer, one canvas)
   let showStockThickness = () => {}; // TASK 460: re-syncs the Review card's thickness field after a document restore (assigned below)
   // SP1c-f, TASK 463, TASK 472 (prepare-stage.js): the Prepare view, the cut-settings card, every cut-plan edit as ONE step of the shared history, the cut
   // plan in the sketch's undo snapshots, the Ctrl+Z / Ctrl+Y keys while Prepare shows, the one-line notice
@@ -1030,7 +1031,7 @@ export function startShaperApp({
     try {
       if (!reviewView) {
         info.textContent = 'Loading 3D…';
-        reviewView = await mountReviewView({ host: document.getElementById('review-canvas-host'), info, getInputs: () => reviewInputs(designController.state), look: reviewLook, designCanvas: document.getElementById('design-canvas'), emptyText: NO_CUTS }); // TASK 754: the 3D view takes the Design canvas's paper + grid; TASK 757: an empty design shows the 2D view's empty-state message
+        reviewView = await (reviewMount ||= mountReviewView({ host: document.getElementById('review-canvas-host'), info, getInputs: () => reviewInputs(designController.state), look: reviewLook, designCanvas: document.getElementById('design-canvas'), emptyText: NO_CUTS }).catch((e) => { reviewMount = null; throw e; })); // TASK 754: the 3D view takes the Design canvas's paper + grid; TASK 757: an empty design shows the 2D view's empty-state message
       }
       showStockThickness();
       reviewView.refresh(reviewSig(st));

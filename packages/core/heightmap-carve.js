@@ -777,7 +777,7 @@ function subAt(z00, z10, z11, z01, zc, m0, m1, m2, m3, hq, o, u, v) {
 }
 
 // ── TASK 1095 (BUG-860, the slope sawtooth): THE RIM RULE, read by the Fusion part's mesh (#core adaptive-mesh partMesh; TASK 1146: no longer by the web 3D, which
-// draws its cells grid's samples: this rule's `top` clamp drew BUG-919's false spikes there; the Fusion part still reads it). A sloped bit's RIM is where its surface ENDS: on a flat surface (the board's top, a floor: a crease, the ball's kink) or at
+// draws its cells grid's samples: this rule's `top` clamp drew BUG-921's false spikes there; the Fusion part still reads it). A sloped bit's RIM is where its surface ENDS: on a flat surface (the board's top, a floor: a crease, the ball's kink) or at
 // its reach (a ball at or past its radius: its SHANK WALL, the wood beyond). A cell edge with a sloped point (flat 0) whose two points were cut by different
 // surfaces holds it: its place on the edge is SOLVED from the two points' own cuts (each a bit's exact profile at its exact distance to its travel, read from
 // the cut's source; the seed's: the board's top), not read off the samples: where the travel's capsules of the radius at that height end (exact), with each

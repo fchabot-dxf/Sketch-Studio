@@ -1,7 +1,7 @@
 // tests/ring-join-1154-node.test.js — TASK 1154 STEP 5 (owner: thousands of passes, "crazy"): FEWER STARTS. A relief Contour's rings over a flat patch are JOINED into one pass
 // where the link is safe (#core/relief-contour.js: ring f's pass ends where it began, a straight link to the nearest point of ring f + 1, no longer than 1.5 stepovers, over
-// the same patch). On the Shaper node page, the user's way (tests/relief-op-1078.js): task 1138's plateau (a flat 10 mm square top 1 mm high on a 40 mm base) and its Contour
-// (1/8 in ball, Adaptive heights on, Ridge 0.05: its gentle 1.9 degree slope gets rings on the Minimum step's heights):
+// the same patch). On the Shaper node page, the user's way (tests/relief-op-1078.js): a flat square TERRACE (a 34 mm square, 1 mm below an 8 mm square top) and its Contour (1/8 in ball,
+// Adaptive heights on, Ridge 0.05: the terrace is truly flat ground: rings):
 //  1. its rings are joined: some ring passes are open joined passes (each closed ring was a pass of its own before);
 //  2. every link of a joined pass (a segment from one ring to the next) is no longer than 1.5 stepovers;
 //  3. a ball stamped along every pass (this test's own formula) never cuts below the model (the links never enter it).
@@ -25,7 +25,7 @@ const NEG = -Infinity;
 const app = await open({ host: 'shaper' });
 try {
   app.modes.showMode('prepare');
-  ok(app.stl.openFile(M.binaryStl(M.lofted({ outer: [{ z: 1, pts: M.rect(15, 15, 25, 25) }, { z: 0.5, pts: M.rect(0, 0, 40, 40) }, { z: 0, pts: M.rect(0, 0, 40, 40) }] })), 'plateau.stl').ok, 'setup: the plateau');
+  ok(app.stl.openFile(M.binaryStl(M.lofted({ outer: [{ z: 1.5, pts: M.rect(16, 16, 24, 24) }, { z: 0.5, pts: M.rect(13, 13, 27, 27) }, { z: 0.5, pts: M.rect(3, 3, 37, 37) }, { z: 0, pts: M.rect(0, 0, 40, 40) }] })), 'terrace.stl').ok, 'setup: the terrace');
   const contour = addOnRelief(app, 'contour');
   setOpSettings(contour, { ...contour.settings, ...PICKED, toolDia: 3.175, cutterShape: 'ballnose', adaptiveHeights: true, leftover: 0.05, stepDepth: 0.25, cutDepth: 'model' });
   const st = app.state, { loops, loopPolys } = loopsWithPolygons(st), owned = planOwnedLoops(st, loops, loopPolys);

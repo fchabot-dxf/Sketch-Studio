@@ -32,8 +32,9 @@
 //     grid (TASK 1154: the Minimum step's; none: the FILE's depth grid, origin-rules.js paramFormat: 0.001 of the document's unit, fileDepthStepMm) that serve them all
 //     (their intervals sorted by top, each new height the grid height at or under the first one not served: the greedy stabbing, optimal); at an extra height only the
 //     loops passing within half a stepover of a node it serves are written. A node whose interval holds no grid height (C varies less than the grid's step over half a
-//     stepover: GENTLE ground for that grid; none on the file's own grid: truly FLAT, TASK 1154) gets RINGS: each connected patch (flat and gentle apart; split in bands
-//     of h when it is not that flat overall) is cut at the height at or above its highest C (a flat one the file depth, a gentle one the grid's) (its
+//     stepover: GENTLE ground for that grid) gets nothing more (TASK 1154: it keeps what the heights round it leave, at most a Minimum step more: Fusion's contour, the
+//     owner's thousands of passes were these rings); a node no FILE depth serves (truly FLAT ground) gets RINGS: each connected flat patch (split in bands of h when
+//     it is not that flat overall) is cut at the file depth at or above its highest C (its
 //     loops of that height near it, and RINGS one stepover apart inside it: the contours of its own distance to its edge, from its edge inward; where two edges' rings
 //     meet (a ridge of that distance) and leave a node farther than half a stepover from both, RIDGE rings between them).
 //
@@ -559,7 +560,7 @@ export function reliefContour(mesh, place, { depths, leftover = 0, stepover = 0,
       if (a < levelK.length && levelK[a] <= kHi) continue;
       if (kLo > kHi) { flat[p] = 1; continue; } // truly FLAT ground (no file depth serves it): rings at its own height (Fusion's flat area detection)
       const kc = candAt(kHi); // TASK 1154: the deepest grid height in the interval
-      if (kc < kLo) flat[p] = 2; else iv.push(p, kLo, kc); // none: GENTLE ground for the Minimum step's grid: rings at the grid height at or above it
+      if (kc >= kLo) iv.push(p, kLo, kc); // none: GENTLE ground for the Minimum step's grid: no height of it serves the node: it keeps what the heights round it leave (no ring: Fusion's contour)
     }
     // the GREEDY STABBING (the fewest points hitting every interval: intervals by their right end, each new point the right end of the first one not hit): in depth
     // units an interval is [kLo, kHi], sorted by kHi; a chosen depth k serves every later interval with kLo <= k (they all reach at least k: sorted)
@@ -582,7 +583,7 @@ export function reliefContour(mesh, place, { depths, leftover = 0, stepover = 0,
       while (qh < qt) {
         const p = queue[qh++]; comp.push(p);
         const i = p % W;
-        for (const q of [p - 1, p + 1, p - W, p + W]) { if (q < 0 || q >= N || (q === p - 1 && i === 0) || (q === p + 1 && i === W - 1)) continue; if (flat[q] === flat[p0] && label[q] < 0) { label[q] = nl; queue[qt++] = q; } } // (TASK 1154: a flat patch and a gentle one apart)
+        for (const q of [p - 1, p + 1, p - W, p + W]) { if (q < 0 || q >= N || (q === p - 1 && i === 0) || (q === p + 1 && i === W - 1)) continue; if (flat[q] && label[q] < 0) { label[q] = nl; queue[qt++] = q; } }
       }
       nl++;
       let mn = Infinity;
@@ -594,7 +595,7 @@ export function reliefContour(mesh, place, { depths, leftover = 0, stepover = 0,
         for (const p of nodes) groupOf[p] = group;
         let mx = -Infinity;
         for (const p of nodes) mx = Math.max(mx, C[p]);
-        const kf = Math.floor(-mx / delta + 1e-9), k = flat[p0] === 1 ? kf : candAt(kf); // the file depth at or above the highest C (k delta <= -mx); TASK 1154: gentle ground: the Minimum step's grid height at or above it
+        const k = Math.floor(-mx / delta + 1e-9); // the file depth at or above the highest C (k delta <= -mx)
         if (k * delta <= tTop + 1e-9 || k <= 0) continue;
         counts.flatPatches++;
         let e = heights.get(k);

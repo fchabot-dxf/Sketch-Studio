@@ -44,6 +44,10 @@ ok(Object.isFrozen(SUPPORTS) && Object.isFrozen(SUPPORTS.shapes) && Object.isFro
 eq([ORIGIN_BASE.widthMm, ORIGIN_BASE.depthMm], [195, 195], '1: the Origin\'s base, declared once: 195 x 195 mm (the owner\'s measurement, task 1155; Shaper publishes none)');
 eq([supportSpacingDefault('in'), supportSpacingDefault('mm'), supportSizeDefault('in'), supportSizeDefault('mm')], [95.25, 90, 12.7, 12], '1: the default spacing = half the base\'s side (97.5), rounded down: 3 3/4 in / 90 mm; the size 1/2 in / 12 mm');
 eq([supportsOf({ supports: 'columns', supportSpacingX: 100, supportSpacingY: 101.6 }).sx, supportsOf({ supports: 'columns', supportSpacingX: 100, supportSpacingY: 101.6 }).sy, supportsOf({ supports: 'lines', supportSpacingX: 100, supportSpacingY: 101.6 }).sx], [100, 101.6, 100], '1 1155: a saved record keeps its STORED spacing (the old 100 mm / 4 in defaults): the new default is read only where a record has none');
+const spd = (u, supports, supportDir) => supportSpacingDefault(u, { supports, supportDir });
+eq([['columns'], ['lines', 'x'], ['lines', 'y'], ['lines', 'both'], ['lines']].map((a) => [spd('in', ...a), spd('mm', ...a)]), [[95.25, 90], [95.25, 90], [95.25, 90], [127, 130], [127, 130]], '1 1155: the default spacing by layout, [in, mm]: Columns / Lines X / Lines Y 3 3/4 in, 90 mm (half 97.5); Lines Both (the default direction) 5 in, 130 mm (two thirds)');
+eq([supportsOf({ supports: 'lines' }).sx, supportsOf({ supports: 'lines', supportDir: 'x' }).sx, supportsOf({ supports: 'columns' }).sy], [130, 90, 90], '1 1155: supportsOf reads the layout\'s default only for a missing spacing');
+eq([supportsOf({ supports: 'lines', supportDir: 'x', supportSpacingX: 90, supportSpacingY: 90 }).sx, supportsOf({ supports: 'lines', supportDir: 'both', supportSpacingX: 90, supportSpacingY: 90 }).sx, supportsOf({ supports: 'lines', supportDir: 'both', supportSpacingX: 90, supportSpacingY: 90 }).sy], [90, 90, 90], '1 1155: a stored spacing survives a Direction switch (X to Both): no re-default');
 eq([supportsOf(null), supportsOf({}), supportsOf({ supports: 'off' }), supportsOf({ supports: 'nonsense' })], [null, null, null, null], '1: Off (none, off, unknown): no spec');
 
 // ── 2. the layout and the cut, on a stepped part (#core) ──
@@ -197,6 +201,13 @@ let saved = null;
     eq([...doc.querySelectorAll('.cut-row[data-row="supports"] .cut-preset')].map((b) => [b.dataset.value, b.textContent, b.classList.contains('is-active')]), [['off', 'Off', true], ['columns', 'Columns', false], ['lines', 'Lines', false]], '3: Supports: Off in effect');
     eq(q('.cut-row[data-row="supports"] .cut-field-label').textContent, 'Supports', '3: its label');
     ok(/full height of the board/.test(PARAM_HINTS.supports.hint) && /Cut them off by hand afterwards/.test(PARAM_HINTS.supports.hint), '3: its hint, plain words: ' + PARAM_HINTS.supports.hint);
+    // TASK 1155: Supports turned on as Lines in a mm design (the direction not chosen = Both, the declared default): the crossed grid's default, 130 mm; choosing X afterwards keeps the stored 130 (no re-default on a switch)
+    app.press(q('.cut-row[data-row="supports"] .cut-preset[data-value="lines"]'));
+    eq([opById(rough.id).settings.supportSpacingX, opById(rough.id).settings.supportSpacingY], [130, 130], '3 1155: Lines turned on (direction Both by default): every 130 mm');
+    app.press(q('.cut-row[data-row="supportDir"] .cut-preset[data-value="x"]'));
+    eq([opById(rough.id).settings.supportSpacingX, opById(rough.id).settings.supportSpacingY], [130, 130], '3 1155: then Direction X: the stored 130 stays (today\'s stored-value rule, no re-default)');
+    app.press(q('.cut-row[data-row="supports"] .cut-preset[data-value="off"]'));
+    for (const f of ['supportSpacingX', 'supportSpacingY', 'columnDia', 'ribWidth', 'supportDir']) delete rec[f];
     app.press(q('.cut-row[data-row="supports"] .cut-preset[data-value="columns"]'));
     const s = opById(rough.id).settings;
     eq([s.supports, s.columnDia, s.ribWidth, s.supportSpacingX, s.supportSpacingY], ['columns', 12, 12, 90, 90], '3: Columns: the unit\'s defaults written (12 mm, every 90 mm)');

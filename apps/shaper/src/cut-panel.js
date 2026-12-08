@@ -516,8 +516,8 @@ export function createCutPanel(hostEl, opts = {}) {
   const SUPPORT_FIELD_BASE = {
     columnDia: () => (Number(current.record && current.record.columnDia) > 0 ? Number(current.record.columnDia) : supportSizeDefault(docUnit())),
     ribWidth: () => (Number(current.record && current.record.ribWidth) > 0 ? Number(current.record.ribWidth) : supportSizeDefault(docUnit())),
-    supportSpacingX: () => (Number(current.record && current.record.supportSpacingX) > 0 ? Number(current.record.supportSpacingX) : supportSpacingDefault(docUnit())),
-    supportSpacingY: () => (Number(current.record && current.record.supportSpacingY) > 0 ? Number(current.record.supportSpacingY) : supportSpacingDefault(docUnit())),
+    supportSpacingX: () => (Number(current.record && current.record.supportSpacingX) > 0 ? Number(current.record.supportSpacingX) : supportSpacingDefault(docUnit(), current.record)),
+    supportSpacingY: () => (Number(current.record && current.record.supportSpacingY) > 0 ? Number(current.record.supportSpacingY) : supportSpacingDefault(docUnit(), current.record)),
     supportX: () => supportSpec().x,
     supportY: () => supportSpec().y,
   };

@@ -34,7 +34,7 @@ uniform sampler2D hfEdgeMap; uniform float hfEdgeHasMap; uniform mat3 hfEdgeUvT;
 uniform vec2 hfShTop; uniform vec2 hfShFloor; uniform vec2 hfShWall; uniform vec2 hfShSide; uniform vec2 hfShBottom; // [tone, darkening over the full thickness]
 // one cell: its corners' and centre's samples, and its step if it has one (the high side flat at zF where (p - c) . n >= e; the low side: the triangles through its
 // samples, each high one taken at its lowest low neighbour round the cell, else at zB: #core heightmap-carve lowSide)
-struct HfCell { vec2 c; float z00; float z10; float z01; float z11; float zc; bool step; vec2 n; float e; float zF; float zB; bool sub; float m0; float m1; float m2; float m3; vec4 q; };
+struct HfCell { vec2 c; float z00; float z10; float z01; float z11; float zc; bool step; vec2 n; float e; float zF; float zB; bool sub; bool mids; float m0; float m1; float m2; float m3; vec4 q; };
 float hfLowOf(float v, float high) { return v >= high ? 1e30 : v; }
 float hfSub(float v, float a, float b, float high, float zL) { if (v < high) return v; float m = min(hfLowOf(a, high), hfLowOf(b, high)); return m < 1e29 ? m : zL; }
 HfCell hfCell(int i, int j) {
@@ -51,6 +51,7 @@ HfCell hfCell(int i, int j) {
   }
   // the sides' middles: exact where the side is drawn through it (a subdivided cell's, or a side shared with one), else the corners' mean (the same plane)
   int bits = C.sub ? 15 : C.step ? 0 : int(s.y + 0.5);
+  C.mids = !C.sub && bits != 0; // (a side through its exact middle: that side's two halves are two planes)
   C.m0 = (bits & 1) != 0 ? texelFetch(hfL, q + ivec2(1, 0), 0).r : 0.5 * (C.z00 + C.z10);
   C.m1 = (bits & 2) != 0 ? texelFetch(hfL, q + ivec2(2, 1), 0).r : 0.5 * (C.z10 + C.z11);
   C.m2 = (bits & 4) != 0 ? texelFetch(hfL, q + ivec2(1, 2), 0).r : 0.5 * (C.z01 + C.z11);
@@ -88,11 +89,11 @@ int hfHalfOf(HfFan F, vec2 p) {
   int s = r.x >= abs(r.y) ? 0 : -r.x >= abs(r.y) ? 1 : r.y >= 0.0 ? 2 : 3;
   return 2 * s + ((s < 2 ? r.y : r.x) >= 0.0 ? 1 : 0);
 }
-bool hfInHalf(HfFan F, int t, vec2 p) {
+bool hfInHalf(HfFan F, int t, vec2 p, bool whole) { // (whole: the side's whole triangle, its middle the corners' mean)
   vec2 r = (p - F.c) / F.h; int s = t / 2;
   float e = 1e-2, b = s < 2 ? r.y : r.x; // (overlapping a little: a point on a seam, read in single precision, is in one of the two)
   bool side = s == 0 ? r.x >= abs(r.y) - e : s == 1 ? -r.x >= abs(r.y) - e : s == 2 ? r.y >= abs(r.x) - e : -r.y >= abs(r.x) - e;
-  return side && abs(r.x) <= 1.0 + e && abs(r.y) <= 1.0 + e && ((t & 1) == 0 ? b <= e : b >= -e);
+  return side && abs(r.x) <= 1.0 + e && abs(r.y) <= 1.0 + e && (whole || ((t & 1) == 0 ? b <= e : b >= -e));
 }
 bool hfFront(HfCell C, vec2 p) { return dot(p - C.c, C.n) >= C.e; }
 // the surface at p (never above the board's top; -T and below: no wood there) and its normal
@@ -171,15 +172,18 @@ bool hfMarch(vec3 o, vec3 d, out vec3 P, out vec3 N, out int kind) {
     float best = 1e30; vec3 bN = vec3(0.0, 1.0, 0.0); int bK = 0;
     float tSeam = 1e-2 * min(DX, DZ); // (a hit just past the cell's seam, read in single precision, is still this cell's)
     vec3 pe = o + d * t; // (the ray where it enters the cell: a steep triangle's plane is solved from there, not from the far camera (single precision))
+    vec2 sa = min(pe.xz, o.xz + d.xz * tn), sb = max(pe.xz, o.xz + d.xz * tn); // (the ray's stretch in the cell: a quarter cell it misses is not tested)
     for (int k = C.sub ? 0 : -1; k < (C.sub ? 4 : 0); k++) { // the triangles (a step's cell: its low side's; a subdivided cell: its quarter cells')
       HfFan F = hfFanOf(C, k);
-      for (int h = 0; h < 8; h++) {
+      if (k >= 0 && (any(lessThan(sb, F.c - F.h * 1.01)) || any(greaterThan(sa, F.c + F.h * 1.01)))) continue;
+      int hs = k < 0 && C.mids ? 1 : 2; // (a fan whose sides' middles are the corners' means: its four whole triangles, not eight halves: the per-pixel cost)
+      for (int h = 0; h < 8; h += hs) {
         vec2 g = hfHalfG(F, h);
         float den = d.y - dot(g, d.xz);
         if (den >= 0.0) continue;
         float th = t + (F.zc + dot(g, pe.xz - F.c) - pe.y) / den;
         vec2 q = pe.xz + d.xz * (th - t);
-        if (th >= t - tSeam && th <= tn + tSeam && th < best && hfInHalf(F, h, q) && !(C.step && hfFront(C, q)) && o.y + d.y * th > -hfT + 1e-4) { best = th; bN = C.step ? normalize(vec3(-g.x, 1.0, -g.y)) : C.sub ? hfCellNormal(C, i, j, q) : hfSmoothNormal(C, i, j, h / 2, q, g); bK = 0; }
+        if (th >= t - tSeam && th <= tn + tSeam && th < best && hfInHalf(F, h, q, hs == 2) && !(C.step && hfFront(C, q)) && o.y + d.y * th > -hfT + 1e-4) { best = th; bN = C.step ? normalize(vec3(-g.x, 1.0, -g.y)) : C.sub ? hfCellNormal(C, i, j, q) : hfSmoothNormal(C, i, j, h / 2, q, g); bK = 0; }
       }
     }
     if (C.step) {

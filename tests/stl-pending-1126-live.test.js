@@ -68,8 +68,8 @@ const now = () => evalJs(`Promise.all([import('/apps/shaper/src/stl-source.js'),
   const boxOf = (p) => (p.length ? { w: Math.max(...p.map((q) => q[0])) - Math.min(...p.map((q) => q[0])), h: Math.max(...p.map((q) => q[1])) - Math.min(...p.map((q) => q[1])) } : null);
   const pv = [...document.querySelectorAll('#prepare-mesh-preview-group path.sk-mesh-preview')];
   const js = [...new Set(st.shapes.filter((x) => !x.isConstruction).flatMap((x) => x.joints || []))].map((id) => st.joints.get(id)).filter(Boolean).map((j) => [j.x, j.y]);
-  return { x: c.querySelector('.stl-dim[data-axis="x"] .cut-num').value, pending: !c.querySelector('.stl-apply').hidden, line: c.querySelector('.stl-pending').textContent,
-    actions: !c.querySelector('.stl-apply').hidden, slices: window.__t1126Slices, hist: st.history.length, preview: boxOf(pts(pv)), paths: pv.length, part: boxOf(js),
+  return { x: c.querySelector('.stl-dim[data-axis="x"] .cut-num').value, pending: c.querySelector('.stl-apply').dataset.pending === 'true', line: c.querySelector('.stl-pending').textContent,
+    actions: c.querySelector('.stl-ok').classList.contains('is-lit'), slices: window.__t1126Slices, hist: st.history.length, preview: boxOf(pts(pv)), paths: pv.length, part: boxOf(js),
     width: s.getStlSource().sizeMm.x, ops: o.storeOps().map((op) => op.id + ':' + op.type) }; })`);
 const r3 = (v) => Math.round(v * 1000) / 1000;
 const openStl = async (what) => {
@@ -109,7 +109,7 @@ async function phase(dev) {
   await openCard();
   const n0 = await now();
   console.log(`${dev} before: ${JSON.stringify(n0)}`);
-  assert.deepStrictEqual([n0.x, n0.pending, n0.actions, n0.paths], ['120', false, false, 0], dev + ': 120, nothing pending, no Cancel / OK, no preview');
+  assert.deepStrictEqual([n0.x, n0.pending, n0.actions, n0.paths], ['120', false, false, 0], dev + ': 120, nothing pending, OK not lit (TASK 1158: Cancel / OK stay laid out), no preview');
   assert.deepStrictEqual(n0.ops.map((o) => o.split(':')[1]), ['roughing', 'contour'], dev + ': the Roughing and the Contour');
   await shot(`live-${dev}-before.png`);
 

@@ -563,7 +563,7 @@
        Mesh card sits FIRST in #prepare-panel, so its buttons have their own names, never answering a `#prepare-panel .cut-ok` meant for the operation's), the line and the buttons kept in view together at the body's bottom (.stl-apply) */
     .stl-card .stl-pending { font-size: 11px; line-height: 1.4; color: var(--sk-prep-unit); }
     .stl-body > .stl-apply { position: sticky; bottom: 0; background: var(--sk-prep-card-bg); padding-top: 4px; display: flex; flex-direction: column; gap: 6px; }
-    .stl-body > .stl-apply[hidden] { display: none; }
+    .stl-apply[data-pending="false"] .stl-pending { visibility: hidden; } /* TASK 1158: its room stays: nothing moves when a change becomes pending */
     /* TASK 455: the cut card, built to the owner-approved mock-up (values only): 200px card, #0A0A0B, 14px radius; 34px fields on
        #2A2B2D with 6px radius; labels 11px; values 15px/600 with a 11px lighter unit; popovers open to the LEFT with the blue
        focus border. The mock-up's font is IBM Plex Sans; the app loads no web font, so the closest system stack is used. */

@@ -20642,3 +20642,34 @@ op-list-743-live's flaky phone / desktop drag, and the real bug behind half of i
 - Saved designs: the default is applied only where a record has no spacing (prepare-view.js writes it when Supports is turned on; supportsOf reads it only for a missing number). A record with stored spacing keeps it; pinned by a new check in tests/supports-1122-node.test.js.
 - Tests updated (reason: they pinned the placeholder): tests/supports-1122-node.test.js base 203.2 -> 195, spacing [101.6, 100] -> [95.25, 90], the app's written defaults 100 -> 90.
 - Round 2 (owner: "If supports are in a grid we need less no?" -> "Yea"): the default spacing depends on the layout, in the one place (supports.js supportSpacingDefault(unit, rec), fractions SUPPORT_SPACING_FRACTION declared once: single 1/2, crossed 2/3). Columns / Lines X / Lines Y: 90 mm, 3 3/4 in (95.25 mm); Lines Both (the declared default direction): 130 mm, 5 in (127 mm). Read only for a missing spacing (supportsOf; prepare-view when Supports is turned on; the card's shown default). A stored spacing never changes; a Direction or shape switch re-defaults nothing (code checked: prepare-view only writes defaults for field 'supports' and only for missing numbers). Consequence: Columns turned on (90) then switched to Lines keeps 90; Lines turned on first (direction not yet chosen = Both) gets 130 and choosing X afterwards keeps 130. Tests: supports-1122-node (six numbers, stored survives a switch, app writes 130 for Lines).
+
+## TURN 1158 (task 1158, Claude Sonnet subagent, branch agents/mesh-z-1158): the Mesh card's Z press no longer folds the card (BUG-924)
+- **Owner (phone, live)**: "If I change the Z offset in the Mesh card it won't let me change something else: it will 'press OK' after one press of Z".
+- **Question asked first**: is Z applied through the apply OK uses (so 1153's fold fires on it), or is the fold attached to "an apply happened"? NEITHER. stl-card.js: the fold is on the OK button's click only
+  (`okBtn` click -> onOk -> fold.setOpen(false)); Z has always been pending like Size (stl-card.js setZ -> onChange({ zMm }) -> stl-import.js edit -> pending; only apply() slices).
+  A node probe (Z + pressed twice on the node page) left the card open and pending. The live phone run reproduced it, so it was a REAL click on OK.
+- **Cause** (probe .evidence/1158/probe-out.txt, phone 390 x 844, touch): `["zplus 342,689","apply hidden true","pointerdown BUTTON.cut-step @342,684","pointerup BUTTON.cut-step @342,684","click BUTTON.stl-ok is-lit @342,684"]`.
+  stl-card.js refresh(): `applyEl.hidden = !s.pending` (the Cancel / OK bar was hidden until a change was pending) and index.html `.stl-body > .stl-apply { position: sticky; bottom: 0 }`.
+  The first press of Z + (pointerdown) made the bar appear at the body's bottom, over the finger; a touch tap is hit-tested after that layout change, so the click went to OK: apply + fold (1153).
+  The Z row is the one beside the bar; Size rows higher up are hit when the body is scrolled so that the bar lands on them. The desktop mouse (click target = the pointerdown / up common ancestor) was never hit.
+- **Table of every Mesh card field (all pending until OK, before and after; none applies at once):**
+
+  | field | before (1126 / 1153) | after (1158) |
+  |---|---|---|
+  | Up side presets | pending until OK | pending until OK |
+  | Orient (floor face, Done) | pending until OK | pending until OK |
+  | Units mm / in | pending until OK | pending until OK |
+  | Width / Length / Height (typed or stepper) | pending until OK | pending until OK |
+  | link toggle | the card's own state, applies nothing | same |
+  | Z position (typed or stepper) | pending until OK | pending until OK |
+  | Cancel / closing the card | drops the pending change | same |
+  | OK | applies once (one undo step), then folds; refused OK stays open | same; OK with nothing pending does nothing |
+  | what FOLDED the card | OK; AND a touch tap whose click landed on OK after the bar appeared under the finger | OK only |
+
+  So option (a) was already the card's behaviour; no second apply path was needed.
+- **Fix (one place)**: the Cancel / OK bar is ALWAYS laid out (as the operation card's, TASK 1119): stl-card.js refresh sets `.stl-apply[data-pending]` and lights OK (`is-lit`) only while a change is pending
+  (no `hidden`); index.html: `.stl-apply[data-pending="false"] .stl-pending { visibility: hidden }` keeps the line's room. A change moves nothing under the finger.
+- **Behaviour change for existing users**: the Mesh card always shows Cancel / OK (OK not lit while nothing is pending; a press then does nothing) and is one line + one button row taller when idle; a Z (or any) press never folds the card.
+- **Tests**: NEW tests/mesh-z-fold-1158-node.test.js (fails on main: `idle: the Cancel / OK bar is laid out (not hidden)`), tests/mesh-z-fold-1158-live.test.js (desktop + phone; fails on main on the phone: the first Z + folded the card and sliced).
+  CHANGED (pending was read from `!.stl-apply.hidden`, now `.stl-apply[data-pending]`, "actions" = OK lit): stl-pending-1126-node, stl-pending-1126-live, stl-z-1121-node.
+- **Evidence**: .evidence/1158/ (red-node.txt, red-live.txt, probe-out.txt, green runs).

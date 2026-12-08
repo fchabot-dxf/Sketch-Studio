@@ -9,7 +9,7 @@
 //   N  "Never": the card goes, nothing is asked again after more exports.   T  "Not now": the card goes, the state is the rule's (next ask 10 exports later).
 //   L  the same page on 127.0.0.1 and one opted out (?analytics=off): two exports, no card, no key stored.
 //   P  the phone (390 x 844, touch): the item, the window inside the screen, 44 px stars, the card after the second export, "Never".
-//   S  Sketch: the item; two downloads from the drawer; the card waits in the Export… view (Sketch's export area); the window on a phone.
+//   S  Sketch: the item; two exports from the Export… view (TASK 1168: no drawer downloads); the card waits in the Export… view (Sketch's export area); the window on a phone.
 import assert from 'node:assert';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -374,13 +374,15 @@ try {
   await send('DOM.setFileInputFiles', { files: [SVG], backendNodeId: ch.backendNodeId });
   await waitFor(`document.querySelectorAll('#svgCanvas line, #svgCanvas path').length > 0`, 'S: the imported shapes').catch(() => sleep(1500));
   for (let i = 0; i < 2; i++) {
-    await openMenu();
-    await press('.sk-sidebar-item[data-action="download-svg"]');
+    await openMenu(); // TASK 1168: the drawer's Download SVG is gone: an export is the Export… view's Export button (the form's remembered settings)
+    await press('.sk-sidebar-item[data-action="export"]');
+    await waitFor(`!document.getElementById('export-panel').classList.contains('hidden')`, 'S: the Export… view opens for the download');
+    await press('#btn-export-do');
     await sleep(500);
     if (i === 0) assert.strictEqual(await cards(), 0, 'S: the first download: no card');
   }
   await waitFor(`document.querySelectorAll('.sk-fb-card').length === 1`, 'S: the card after the second download');
-  assert.strictEqual(await evalJs(`!!document.querySelector('#export-panel [data-feedback-slot] .sk-fb-card')`), true, 'S: it waits in Sketch\'s Export view (the drawer downloads close it at once)');
+  assert.strictEqual(await evalJs(`!!document.querySelector('#export-panel [data-feedback-slot] .sk-fb-card')`), true, 'S: it waits in Sketch\'s Export view (an export from its form closes it at once)');
   await openMenu(); await press('.sk-sidebar-item[data-action="export"]');
   await waitFor(`!document.getElementById('export-panel').classList.contains('hidden')`, 'S: the Export… view opens');
   await sleep(300);

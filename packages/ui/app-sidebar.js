@@ -425,7 +425,8 @@ export function createAppSidebar({ current, docName = 'Untitled', actions = [], 
   }
   function setActiveStage(id) {
     curStage = id;
-    if (switchName) { const s = stageList.find((x) => x.id === id); switchName.textContent = s ? s.label || '' : ''; }
+    // TASK 1168: a view that is not one of the stages (SketchStudio's ☰ Export… view) has no name to show: the switch keeps naming the stage the user came from (it was blank)
+    if (switchName) { const s = stageList.find((x) => x.id === id); if (s) switchName.textContent = s.label || ''; }
     for (const b of content.querySelectorAll('.sk-sidebar-stage')) b.classList.toggle('active', b.dataset.tab === id);
     for (const g of content.querySelectorAll('.sk-sidebar-stage-actions')) g.hidden = g.dataset.stage !== id;
   }

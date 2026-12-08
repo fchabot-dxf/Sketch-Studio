@@ -20654,3 +20654,14 @@ Stock to leave, Adaptive heights like Fusion with a Minimum step, rest machining
   Adaptive off / on at Step 1/32 in (C1 passes): coin 48 / 106, plate 169 / 510, claude40 686 / 1973, Green Man 591 / 1844. Rest C2 (length): coin 22.0 -> 21.7 m, plate 122 -> 99 m, claude40 695 -> 635 m, GM 284 -> 237 m (passes up: open pieces), leftover unchanged.
   Rest Roughing 2 (1/16 in after the 1/4 in): coin 4.55 -> 1.88 m, plate 30.4 -> 3.25 m, claude40 114 -> 10.5 m, GM 60.8 -> 6.8 m (generation 8-110 s: the stock carve).
 - GATE: gate:quick in full at 2a167fe3 / d71489a2: GATE tier=quick files=774 pass=774 fail=0. Live: 58 files of the scan list (+ the 6 the two .js modules stand for), one at a time in 30 min takes; failures fixed (rows / counts; the 1076 sim helper's re-migrated Step depth) and rerun: all 13 reruns rc 0 (.evidence/1154/live-reruns.out).
+### TURN 1154 round 2
+- GOUGE (advisor item 1): the "-0.06 mm" of round 1 was the MEASURE: its 0.1 mm carve grid was not aligned with the model's height-map nodes (claude_40's cell is 0.118 mm), so a
+  wall's carve was read up to ~0.06 mm sideways. .evidence/1154/measure2.mjs: the Review's own plan per footprint (relief-model planOfItem, no buildRelief: its meshes were the
+  out-of-memory), carved on a grid ALIGNED with the model's nodes, each operation carved and let go in turn; the same script for main's code (archive of 202e9b1d) and this
+  branch. claude_40: main gouge 0 / 0 nodes, leftover mean 0.0823 p90 0.164 max 7.082; branch gouge 0 / 0 nodes, mean 0.0941 p90 0.189 max 7.09. Green Man (branch): gouge 0,
+  mean 0.0404 p90 0.076 max 3.198. Coin: main 0 gouge, mean 0.0207 max 0.852; branch 0 gouge, mean 0.0532 max 0.852. The max spots are narrow V creases no bit of the three
+  enters (.evidence/1154/spot.mjs): claude_40 (39.1, -261.9) ~1.4 mm wide at 9 mm closing at 15.5 mm, C2 stops at 8.37 mm (main 8.375); Green Man (46.75, -85.05) ~1.2 mm wide,
+  5 mm deep, C2 stops at 7.10 mm.
+- Item 2: the drawn-shape Contours task 1153 keeps (On line with a Top and an Offset; Inside with a Floor allowance) added to the saved design, fixture remade on an archive of
+  202e9b1d: byte-identical after the read (main writes the On line path's offset 0.300 mm too). stock-saved-1154-node 17 checks.
+- Item 3: the Operations row says ", stock to leave: sides X, floor Y" from the card's labels (operations.js stockWords); 792 node test and the corpus row exemption updated.

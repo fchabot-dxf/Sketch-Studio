@@ -8,6 +8,7 @@ import { fitToDrawing } from '#ui/input-handlers/pan-zoom.js'; // TASK 494: fram
 import { CANVAS_ID, createStudioImporter, initStudioCanvas, mountStudioBrowser, studioBufferOptions, studioFrame } from './design-canvas.js'; // TASK 569: the Design canvas setup, declared once (the node test kit reads it too)
 import { setupUI } from './ui/ui-manager.js';
 import { STUDIO_STAGES, STAGE_KEY, initialStage, isStage } from './stages.js'; // TASK 725: Design | Drawing, declared once
+import { canvasPictureAction } from './canvas-picture-actions.js'; // TASK 1167: Picture of the view / of the design (cropped), both steps
 import { mountDrawingView } from './drawing-view.js'; // TASK 725: the Drawing step (the clean, read-only drawing)
 import { createEngine } from '#core/constraint-solver.js';
 import { setConstraintNotifier } from '#core/constraint-manager.js';
@@ -191,7 +192,7 @@ function initApp(){
       { id: 'tune', label: 'Tune solver', icon: SIDEBAR_ICONS.gear, visible: () => shouldLoadTuning, onClick: () => toggleTune && toggleTune() },
     ],
   });
-  mountAppFooter({ router: createHistoryRouter({ current: () => sketchHistory(state) }), view: () => (viewMode === 'drawing' ? null : { svg, state }), footer: document.querySelector('footer.sk-statusbar'), settings: stylePanel }); // TASK 726: the gear at the footer's right end = the drawer's Style panel
+  mountAppFooter({ router: createHistoryRouter({ current: () => sketchHistory(state) }), view: () => (viewMode === 'drawing' ? null : { svg, state }), footer: document.querySelector('footer.sk-statusbar'), settings: stylePanel, recenter: false, pictureAction: canvasPictureAction({ getStage: () => viewMode, svgOf: (stage) => (stage === 'drawing' ? drawingView.svg : svg), getName: () => (docBuffer ? docBuffer.designName() : ''), notify: showNotification }) }); // TASK 1167: the picture button takes Recenter's slot; TASK 726: the gear at the footer's right end = the drawer's Style panel
   // TASK 618/619: Undo / Redo / Delete / Clear (left), Recenter (right); Construction lives in .sk-canvas-corner (design-browser.js)
   // the SKETCHES browser floats over the canvas's top-left; at phone width it is a slide-over drawer
   sidePanel = mountStudioBrowser({ svg, state, engine }); // design-canvas.js

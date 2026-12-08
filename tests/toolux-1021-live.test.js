@@ -2,6 +2,7 @@
 //   R1-15: three concentric circles drawn with typed diameters (Ø100, Ø20, Ø70): their labels are DIFFERENT places, no two label boxes overlap.
 //   R2-10: the Parameters window's `ref` badge stays one line (a reference dimension on the last circle).
 // Evidence: .evidence/1021/<label>-<tag>.png (set TOOLUX_TAG=before|after to name them).
+import { fitStudioView } from './helpers/fit-studio-view.js'; // TASK 1167: SketchStudio has no Recenter button
 import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -52,7 +53,7 @@ async function run({ width, height, tag }) {
     await waitForApp('svgCanvas');
     await sleep(400);
 
-    await evalJs(`document.getElementById('btn-recenter-view').click()`);   // the origin to the middle of the canvas (a phone starts with it off to the left)
+    await fitStudioView(evalJs);   // TASK 1167 (was the footer's Recenter): the origin to the middle of the canvas (a phone starts with it off to the left)
     await sleep(300);
     // zoom out (real wheel events) until about 150 mm span the canvas width: Ø100 fits
     const centre = await evalJs(`(() => { const r = document.getElementById('svgCanvas').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
@@ -76,7 +77,7 @@ async function run({ width, height, tag }) {
       await sleep(250);
     }
     await sleep(300);
-    await evalJs(`document.getElementById('btn-recenter-view').click()`);   // frame everything for the shots
+    await fitStudioView(evalJs);   // TASK 1167 (was the footer's Recenter): frame everything for the shots
     await sleep(400);
     const labels = await labelRects();
     await shot('concentric');

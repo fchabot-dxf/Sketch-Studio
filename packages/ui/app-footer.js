@@ -15,6 +15,11 @@
 //   parameters (default true): the Parameters button + its window (#ui/parameters-window.js, opened over `view().svg`, undo / redo through `router`);
 //     false = a declared opt-out (Trace: no project file, decision O14). ONE declaration here for every host.
 //   settings (default null): the host's style panel (createStylePanel(), already rendered); given, the footer shows the gear that toggles it (aria-pressed follows the panel).
+//   recenter (default true): TASK 1167: false = this host's footer has no Recenter button (SketchStudio: its slot is the picture button).
+//   pictureAction (default null): TASK 1167: a host's PICTURE button in Recenter's slot, shown in every stage the footer shows in (even where `view()` is null):
+//     { choices: [{ id, label, icon (a sprite id of #ui/cursor-manager.js), run() }], getChoice() -> id, setChoice(id), tapHint(choice) -> the button's name }.
+//     A TAP / CLICK runs the choice getChoice() names (its icon is the button's, tapHint its title / aria-label); a HOLD (touch: #ui/long-press.js) or a RIGHT CLICK
+//     opens the icon-only choices menu (#ui/context-menu.js, 44 px targets); picking one runs it and setChoice()s it (the next tap's choice). The host owns what a choice does.
 //   controls (default []): TASK 880: [{ el, stage, label }]: the host's own element (its markup, ids and wiring stay the host's) shown in the footer while `stage` shows.
 //     Where the row is short (FOOTER_FOLD_QUERY) they fold into ONE footer button (`label` its name) that opens them in a small card above the footer (closed by
 //     a press outside it, Esc, or a stage change).
@@ -35,6 +40,8 @@ import { isTextEditingTarget } from '#ui/clipboard.js';
 import { FOOTER_END_CLASS, FOOTER_PHONE_MIN_W } from '#ui/footer-slot.js'; // TASK 776: the right end also holds THE Save button and THE account avatar (the project layer puts them there)
 import { SHORT_VIEWPORT_QUERY } from '#ui/short-viewport.js';
 import { listenOutsidePress } from '#ui/outside-press.js';
+import { createLongPress } from '#ui/long-press.js';
+import { showContextMenu } from '#ui/context-menu.js';
 
 /** TASK 880: where a stage's footer controls fold into one button (a phone, a narrow window, a phone in landscape where the footer floats in the canvas corner). */
 export const FOOTER_FOLD_QUERY = `(max-width: 800px), ${SHORT_VIEWPORT_QUERY}`;
@@ -167,9 +174,9 @@ function askConfirm(message, { okLabel = 'OK', returnFocusTo = null } = {}) {
   });
 }
 
-export function mountAppFooter({ router, view = () => null, footer = null, parameters = true, settings = null, controls = [] }) {
+export function mountAppFooter({ router, view = () => null, footer = null, parameters = true, settings = null, controls = [], recenter = true, pictureAction = null }) {
   injectStyles();
-  ensureIconSymbols(['icon-recenter', 'icon-circle-x', 'icon-trash']);
+  ensureIconSymbols(['icon-recenter', 'icon-circle-x', 'icon-trash', ...(pictureAction ? ['icon-picture-view', 'icon-picture-crop'] : [])]);
   let el = footer;
   if (!el) {
     el = document.createElement('footer'); el.className = 'sk-footer';
@@ -293,12 +300,34 @@ export function mountAppFooter({ router, view = () => null, footer = null, param
     ctl = { destroy: () => { watch.disconnect(); foldMq.removeEventListener('change', fold); document.removeEventListener('keydown', onKey); if (stopOutside) stopOutside(); slot.remove(); } };
   }
 
-  const recenterBtn = mk(end, 'btn-recenter-view', 'Recenter view', 'icon-recenter');
-  tip(recenterBtn, 'Recenter view', null, CHROME_HINTS.recenter);
-  recenterBtn.addEventListener('click', () => {
-    const v = view(); if (!v) return;
-    if (v.state && v.state.view) fitViewToExtents(v.svg, v.state.view, v.state);
-  });
+  const recenterBtn = recenter ? mk(end, 'btn-recenter-view', 'Recenter view', 'icon-recenter') : null;
+  if (recenterBtn) {
+    tip(recenterBtn, 'Recenter view', null, CHROME_HINTS.recenter);
+    recenterBtn.addEventListener('click', () => {
+      const v = view(); if (!v) return;
+      if (v.state && v.state.view) fitViewToExtents(v.svg, v.state.view, v.state);
+    });
+  }
+
+  // TASK 1167: the host's picture button (see the header): tap = the remembered choice, hold / right click = the icon-only choices
+  let pictureBtn = null;
+  if (pictureAction) {
+    const { choices, getChoice, setChoice, tapHint } = pictureAction;
+    const chosen = () => choices.find((c) => c.id === getChoice()) || choices[0];
+    pictureBtn = mk(end, 'btn-picture', tapHint(chosen()), chosen().icon);
+    const paint = () => { const c = chosen(); pictureBtn.title = tapHint(c); pictureBtn.setAttribute('aria-label', tapHint(c)); pictureBtn.innerHTML = ICON(c.icon); };
+    let held = false;
+    const openChoices = () => {
+      const r = pictureBtn.getBoundingClientRect();
+      showContextMenu({ x: r.left, y: r.top, anchor: pictureBtn, returnFocusTo: pictureBtn, items: choices.map((c) => ({ id: c.id, label: c.label, icon: ICON(c.icon), onSelect: () => { setChoice(c.id); paint(); c.run(); } })) });
+    };
+    const lp = createLongPress({ onFire: () => { held = true; openChoices(); } });
+    pictureBtn.addEventListener('pointerdown', (e) => { held = false; if (e.pointerType !== 'mouse' && e.isPrimary !== false) lp.start(e); });
+    for (const t of ['pointerup', 'pointercancel', 'pointerleave']) pictureBtn.addEventListener(t, () => lp.cancel());
+    pictureBtn.addEventListener('pointermove', (e) => lp.move(e));
+    pictureBtn.addEventListener('contextmenu', (e) => { e.preventDefault(); if (!held) openChoices(); });
+    pictureBtn.addEventListener('click', () => { if (held) { held = false; return; } chosen().run(); });
+  }
 
   // TASK 726: Settings (gear) at the far right: toggles the host's style panel. The panel closes itself on any press outside it (outside-press.js),
   // which includes this button's own pointerdown, so a press on the gear while it is open only closes: the state is read at pointerdown, before that.
@@ -350,7 +379,7 @@ export function mountAppFooter({ router, view = () => null, footer = null, param
     clearBtn.disabled = !hasSketch || !canClearActiveSketch(v.state);
     if (paramsBtn) paramsBtn.hidden = !hasSketch;
     syncParams();
-    recenterBtn.hidden = !shown;
+    if (recenterBtn) recenterBtn.hidden = !shown;
     el.classList.toggle('sk-footer-rail', shown); // TASK 819: a Design surface shows = the tool rail shows (the short viewport's footer sits right of it)
     lastSig = sigOf();
   };

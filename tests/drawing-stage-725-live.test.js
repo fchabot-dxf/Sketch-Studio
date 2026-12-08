@@ -148,7 +148,7 @@ try {
   assert.deepStrictEqual({ glyphs: b1.glyphs, dots: b1.dots, construction: b1.construction, axes: b1.axes, grid: b1.grid, joints: b1.joints }, { glyphs: 0, dots: 0, construction: 0, axes: 0, grid: 0, joints: 0 }, 'no glyph, point, construction, axis or grid');
   assert.deepStrictEqual({ ribbon: b1.ribbon, browser: b1.browser, footer: b1.footer, handle: b1.handle, doctabs: b1.doctabs }, { ribbon: false, browser: false, footer: true, handle: false, doctabs: false }, 'no ribbon, Sketches browser, drawer handle or document tabs; the footer shows (TASK 776)');
   const fd = await footerInDrawing();
-  assert.deepStrictEqual(fd.ids, ['btn-settings', 'sk-save', 'sk-account'], 'Drawing footer: only Settings, Save and the account avatar (no Undo / Redo / Delete / Clear / Parameters / Recenter): ' + JSON.stringify(fd));
+  assert.deepStrictEqual(fd.ids, ['btn-picture', 'btn-settings', 'sk-save', 'sk-account'], 'Drawing footer: only the picture button (TASK 1167), Settings, Save and the account avatar (no Undo / Redo / Delete / Clear / Parameters / Recenter): ' + JSON.stringify(fd));
   assert.deepStrictEqual([fd.covered, fd.save, fd.avatars], [[], 1, 1], 'Drawing footer: nothing covers its buttons; one Save, one avatar');
   assert.ok(fd.drawingBottom <= fd.footerTop + 0.5 && fd.footerBottom >= fd.vh - 0.5, 'the drawing ends at the footer, the footer is at the bottom of the page: ' + JSON.stringify(fd));
   await shot('drawing-desktop-footer.png', { x: 0, y: Math.max(0, fd.footerTop - 6), width: 1280, height: fd.footerBottom - fd.footerTop + 6, scale: 2 });
@@ -301,7 +301,7 @@ try {
   assert.ok(bp.labelsInside, 'phone Drawing: framed with its labels');
   assert.deepStrictEqual({ glyphs: bp.glyphs, dots: bp.dots, construction: bp.construction, axes: bp.axes, grid: bp.grid, ribbon: bp.ribbon, browser: bp.browser, footer: bp.footer }, { glyphs: 0, dots: 0, construction: 0, axes: 0, grid: 0, ribbon: false, browser: false, footer: true }, 'phone Drawing: nothing but the drawing (and the footer, TASK 776)');
   const fdp = await footerInDrawing();
-  assert.deepStrictEqual(fdp.ids, ['btn-settings', 'sk-save', 'sk-account'], 'phone Drawing footer: only Settings, Save and the account avatar: ' + JSON.stringify(fdp));
+  assert.deepStrictEqual(fdp.ids, ['btn-picture', 'btn-settings', 'sk-save', 'sk-account'], 'phone Drawing footer: only the picture button (TASK 1167), Settings, Save and the account avatar: ' + JSON.stringify(fdp));
   assert.deepStrictEqual([fdp.covered, fdp.save, fdp.avatars], [[], 1, 1], 'phone Drawing footer: nothing covers its buttons');
   assert.ok(fdp.drawingBottom <= fdp.footerTop + 0.5, 'phone: the drawing ends at the footer: ' + JSON.stringify(fdp));
   await shot('drawing-phone-footer.png', { x: 0, y: fdp.footerTop - 6, width: 390, height: fdp.footerBottom - fdp.footerTop + 6, scale: 2 });

@@ -861,15 +861,15 @@ export function draw(joints, shapes, svg, active, snapTarget, constraints=[], se
   }
   out.dim = null;
   
-  // Draw origin axes with zoom-scaled stroke
+  // Draw origin axes with zoom-scaled stroke (class canvas-axis: they run the whole canvas, so they are a mark of the canvas, not of the design: #ui/canvas-picture.js leaves them out of a cropped picture)
   const originStroke = scale(1.5);
   const AXIS_COLOR = { x: '#ef4444', y: '#22c55e' }; // the one source of the axis colour: plain axes and both lit cases
   const litAxisStroke = scale(BASE_LINE_STROKE_HOVERED);
   if (show.axes) {
   // X axis (horizontal, red)
-  out.push(`<line x1="${vb.x}" y1="0" x2="${vb.x+vb.width}" y2="0" stroke="${AXIS_COLOR.x}" stroke-width="${originStroke}" stroke-opacity="0.6"/>`);
+  out.push(`<line class="canvas-axis" x1="${vb.x}" y1="0" x2="${vb.x+vb.width}" y2="0" stroke="${AXIS_COLOR.x}" stroke-width="${originStroke}" stroke-opacity="0.6"/>`);
   // Y axis (vertical, green)  
-  out.push(`<line x1="0" y1="${vb.y}" x2="0" y2="${vb.y+vb.height}" stroke="${AXIS_COLOR.y}" stroke-width="${originStroke}" stroke-opacity="0.6"/>`);
+  out.push(`<line class="canvas-axis" x1="0" y1="${vb.y}" x2="0" y2="${vb.y+vb.height}" stroke="${AXIS_COLOR.y}" stroke-width="${originStroke}" stroke-opacity="0.6"/>`);
   }
 
   // Reference lines (task 539): an axis is lit ONLY while a tool is asking for a target and it is hovered, or it is the pending

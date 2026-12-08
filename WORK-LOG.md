@@ -20803,3 +20803,8 @@ LIVE (run under the lock after the queue starved the first attempt): tests/const
 - Gate / live (after merging origin/main 524afc5c): GATE tier=quick jobs=quick=22 files=778 pass=778 fail=0 elapsed=1130s. Live by scan (dimension / constraint /
   drag / snap / label / select files, and every live file using the Dimension tool or a .dim-label): 68 files in 4 main-lane takes (20/20/20/8), 90 s per
   file: 68 rc 0. document.js changed: every live test is a merge pick. Evidence: .evidence/1161/ (red-/green-*.txt, live/take0*.txt, gate-quick*.txt).
+## TURN 1167
+SketchStudio canvas-only picture (PNG) of Design and Drawing stages, view or cropped to content.
+- `packages/ui/canvas-picture.js`: shared `renderCanvasPng` (inlines computed styles, renders at `css * dpr` capped at `MAX_PICTURE_PX = 4096`) and `deliverCanvasPicture` (iOS share sheet when `navigator.canShare({ files })` supports it, otherwise PNG download + status notice).
+- `packages/ui/app-footer.js`, `context-menu.js`, `cursor-manager.js`, `svg-renderer.js`, `apps/sketchstudio/main.js`, `apps/sketchstudio/canvas-picture-actions.js`: replaces Recenter in SketchStudio's footer with the Picture button (`#btn-picture`: tap runs remembered choice, hold/right-click opens icon-only menu for View vs Cropped). Other hosts unchanged.
+- Tests: `tests/canvas-picture-1167-node.test.js` (`all passed`) + `tests/canvas-picture-1167-live.test.js` (`canvas-picture-1167-live: ok` on desktop 1280x800 and phone 390x844 dpr 2, Design + Drawing, view + cropped, Android download + iOS share; evidence in `.evidence/1167/`). Updated footer-recenter tests (`tests/helpers/fit-studio-view.js`, etc.) where SketchStudio no longer has `#btn-recenter-view`.

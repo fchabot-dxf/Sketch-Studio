@@ -8,7 +8,7 @@ const BOX = [-2, -62, 62, 2]; // the part's box in world mm (y down), for the zo
 const page = await openSimPage('1076-bowl');
 if (!page) { console.log('skipped: no headless Edge/Chrome binary installed'); process.exit(0); }
 try {
-  const r = await partShots(page, { name: 'bowl', tris: PARTS.bowl(), rough: { roughLayout: 'terraces', finishAllowance: 0.5, stepDepth: 1, toolDia: 6.35 }, contour: { cutterShape: 'endmill' }, frames: [
+  const r = await partShots(page, { name: 'bowl', tris: PARTS.bowl(), rough: { roughLayout: 'terraces', stockSides: 0.5, stepDepth: 1, toolDia: 6.35 }, contour: { cutterShape: 'endmill' }, frames: [
     ['roughing-mid', 'mid-rough', { zoom: BOX }],
     ['contour-end', 1, { zoom: BOX }],
     ['contour-end-wood', 1, { zoom: BOX, passes: false }],

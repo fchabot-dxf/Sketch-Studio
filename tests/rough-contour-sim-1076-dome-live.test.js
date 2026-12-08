@@ -12,7 +12,7 @@ const BOX = [-2, -42, 42, 2]; // the dome's box in world mm (x 0..40, y -40..0) 
 if (!page) { console.log('skipped: no headless Edge/Chrome binary installed'); process.exit(0); }
 try {
   console.log(await openPart(page, PARTS.dome(), 'dome'));
-  console.log(JSON.stringify(await setPlan(page, { roughLayout: 'terraces', finishAllowance: 0.5, stepDepth: 1, toolDia: 6.35 }, { cutterShape: 'endmill' })));
+  console.log(JSON.stringify(await setPlan(page, { roughLayout: 'terraces', stockSides: 0.5, stepDepth: 1, toolDia: 6.35 }, { cutterShape: 'endmill' })));
   const s = await simulate(page);
   assert.deepStrictEqual(s.run.map((o) => o.label), ['Roughing', 'Contour'], 'the run: the Roughing, then its Contour');
   const rough = s.run[0], mid = (rough.t0 + rough.t1) / 2 / s.total;

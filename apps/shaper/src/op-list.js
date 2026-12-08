@@ -118,7 +118,10 @@ export function createOpList(hostEl, { getOps, onMove, onPick, isSelected = () =
   };
   const showDrop = (at) => rowEls().forEach((r, i) => { r.classList.toggle('ops-drop-before', i === at && at !== drag.from && at !== drag.from + 1); r.classList.toggle('ops-drop-after', at === rowEls().length && i === at - 1 && at !== drag.from + 1); });
   const clearMarks = () => { for (const r of rowEls()) r.classList.remove('ops-dragging', 'ops-lifted', 'ops-drop-before', 'ops-drop-after'); };
-  const endDrag = () => { if (drag && drag.timer) clearTimeout(drag.timer); hold.cancel(); drag = null; clearMarks(); };
+  // TASK 1156 (BUG-923): a repaint asked for while a drag is live (a paths job's result, a plan change, the Simulation card's refresh: every one ends in refresh()) is held
+  // and done ONCE when the drag ends, so the dragged row, its marks and the drop target stay under the finger until it drops
+  let repaintWanted = false;
+  const endDrag = () => { if (drag && drag.timer) clearTimeout(drag.timer); hold.cancel(); drag = null; clearMarks(); if (repaintWanted) refresh(); };
 
   function onDown(e, i, op, row, pick) {
     lastType = e.pointerType || 'mouse';
@@ -156,11 +159,9 @@ export function createOpList(hostEl, { getOps, onMove, onPick, isSelected = () =
   function onUp(e) {
     if (!drag || e.pointerId !== drag.pointerId) return;
     const d = drag;
+    if (d.lifted && d.moved && e.type === 'pointerup') { const at = dropIndex(e.clientY); move(d.from, at > d.from ? at - 1 : at); } // the drag is still live: the repaint the move asks for waits for endDrag
     endDrag();
     if (d.touch && d.armed) { swallowClick = true; setTimeout(() => { swallowClick = false; }, 600); }
-    if (!d.lifted || !d.moved || e.type !== 'pointerup') return;
-    const at = dropIndex(e.clientY);
-    move(d.from, at > d.from ? at - 1 : at);
   }
   // after the hold the finger drags the row (or holds its menu open), not the list: its touchmoves are cancelled (non-passive), so the browser does not take the
   // gesture for a scroll
@@ -183,7 +184,9 @@ export function createOpList(hostEl, { getOps, onMove, onPick, isSelected = () =
   }
 
   function refresh() {
-    endDrag();
+    if (!hostEl.isConnected) return; // TASK 1157: a list whose page is gone (a spinner timer that outlived it) paints nothing
+    if (drag) { repaintWanted = true; return; } // TASK 1156: held until the drag ends (endDrag)
+    repaintWanted = false;
     ops = getOps();
     head.querySelector('.ops-count').textContent = String(ops.length);
     const out = [];

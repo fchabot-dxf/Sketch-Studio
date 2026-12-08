@@ -178,20 +178,7 @@ export function handleSelectionPointerDown(e, svg, state, hitJoint, hitShape, hi
     const isSelectOrDim = (state.currentTool === TOOL_MODES.SELECT || state.currentTool === TOOL_MODES.DIMENSION);
     if (!isSelectOrDim) return false;
     
-    // Track double-clicks: a double click is two presses on the SAME target within DOUBLE_CLICK_MS and DOUBLE_CLICK_SLOP_PX of each other (as an
-    // OS double click: the time AND a few px), keyed by what the press landed on: a dimension label ('dim:' + its index: the value edit) or a
-    // shape body ('shape:' + its id, task 588: the chain select). Any other press (a joint, a glyph, empty space, a label child element without
-    // its own dataset) records no key, so it never pairs with another; Esc forgets the pending press (resetSelectionState).
-    const now = Date.now();
-    const prevPress = { time: selectionState.lastClickTime, key: selectionState.lastClickedIndex, at: selectionState.lastClickAt };
-    selectionState.lastClickTime = now;
-    selectionState.lastClickedIndex = null;
-    selectionState.lastClickAt = { x: e.clientX, y: e.clientY };
-    const pressOn = (key) => {
-        selectionState.lastClickedIndex = key;
-        return key != null && prevPress.key === key && now - prevPress.time < DOUBLE_CLICK_MS && !!prevPress.at
-            && Math.hypot(e.clientX - prevPress.at.x, e.clientY - prevPress.at.y) <= doubleClickSlop(e);
-    };
+    const pressOn = notePress(e);
     // Test environments may pass synthetic pointer events whose target lacks
     // .closest(); fall back to null so the dim-label branch is skipped.
     const dimLabel = (e.target && typeof e.target.closest === 'function') ? e.target.closest('.dim-label') : null;
@@ -202,25 +189,7 @@ export function handleSelectionPointerDown(e, svg, state, hitJoint, hitShape, hi
     if (dimLabel) {
         const cIdx = parseInt(dimLabel.dataset.constraintIdx);
         const constraint = state.constraints[cIdx];
-        if (constraint && !isConstraintInert(inertEntities(state), constraint)) {
-            if(!state.selectedConstraints) state.selectedConstraints = new Set();
-            // TASK 485: selecting a dimension selects ONLY the dimension (unless Shift extends the selection), exactly like every other
-            // route to a constraint (handleConstraintSelection, the empty-space clear above). This branch used to clear only the
-            // constraints, so a line / joint selected a moment before stayed selected, and Delete then removed the dimension AND that geometry.
-            if(!e.shiftKey) { state.selectedConstraints.clear(); if(state.selectedShapes) state.selectedShapes.clear(); if(state.selectedJoints) state.selectedJoints.clear(); }
-            state.selectedConstraints.add(constraint);
-            
-            if (isDoubleClick) {
-                e.stopPropagation(); e.preventDefault();
-                if (valuesOf(constraint)) editPatternFromLabel(svg, state, constraint); // TASK 658: the pattern dialog on its values
-                else showEditInput(svg, state, constraint);
-                return true;
-            }
-            if (valuesOf(constraint)) return true; // TASK 658: a pattern label has no position of its own to drag (it follows its pattern)
-
-            startDimensionLabelDrag(svg, state, constraint, e); // the value drags freely in X and Y (offset + slide/angle): the one start, shared with the Dimension tool
-            return true;
-        }
+        if (constraint && !isConstraintInert(inertEntities(state), constraint)) return pressOnDimension(e, svg, state, constraint, isDoubleClick);
     }
 
     if (state.currentTool !== TOOL_MODES.SELECT) return false;
@@ -278,6 +247,52 @@ export function handleSelectionPointerDown(e, svg, state, hitJoint, hitShape, hi
         if(state.selectedConstraints) state.selectedConstraints.clear();
     }
     return true;
+}
+
+// Track double-clicks: a double click is two presses on the SAME target within DOUBLE_CLICK_MS and DOUBLE_CLICK_SLOP_PX of each other (as an
+// OS double click: the time AND a few px), keyed by what the press landed on: a dimension label ('dim:' + its index: the value edit) or a
+// shape body ('shape:' + its id, task 588: the chain select). Any other press (a joint, a glyph, empty space, a label child element without
+// its own dataset) records no key, so it never pairs with another; Esc forgets the pending press (resetSelectionState).
+// notePress(e) records the press and returns pressOn(key): true when this press, landing on `key`, is the second of a double click.
+function notePress(e) {
+    const now = Date.now();
+    const prevPress = { time: selectionState.lastClickTime, key: selectionState.lastClickedIndex, at: selectionState.lastClickAt };
+    selectionState.lastClickTime = now;
+    selectionState.lastClickedIndex = null;
+    selectionState.lastClickAt = { x: e.clientX, y: e.clientY };
+    return (key) => {
+        selectionState.lastClickedIndex = key;
+        return key != null && prevPress.key === key && now - prevPress.time < DOUBLE_CLICK_MS && !!prevPress.at
+            && Math.hypot(e.clientX - prevPress.at.x, e.clientY - prevPress.at.y) <= doubleClickSlop(e);
+    };
+}
+
+// THE press on an existing dimension (its label; with the Dimension tool also its dimension line, TASK 1161): it selects the dimension, the second
+// press of a double click edits its value (a pattern's values: its dialog), any other press drags its label. The Select tool's press on a label and
+// the Dimension tool's press on a dimension both end here.
+function pressOnDimension(e, svg, state, constraint, isDoubleClick) {
+    if(!state.selectedConstraints) state.selectedConstraints = new Set();
+    // TASK 485: selecting a dimension selects ONLY the dimension (unless Shift extends the selection), exactly like every other
+    // route to a constraint (handleConstraintSelection, the empty-space clear above). This branch used to clear only the
+    // constraints, so a line / joint selected a moment before stayed selected, and Delete then removed the dimension AND that geometry.
+    if(!e.shiftKey) { state.selectedConstraints.clear(); if(state.selectedShapes) state.selectedShapes.clear(); if(state.selectedJoints) state.selectedJoints.clear(); }
+    state.selectedConstraints.add(constraint);
+
+    if (isDoubleClick) {
+        e.stopPropagation(); e.preventDefault();
+        if (valuesOf(constraint)) editPatternFromLabel(svg, state, constraint); // TASK 658: the pattern dialog on its values
+        else showEditInput(svg, state, constraint);
+        return true;
+    }
+    if (valuesOf(constraint)) return true; // TASK 658: a pattern label has no position of its own to drag (it follows its pattern)
+
+    startDimensionLabelDrag(svg, state, constraint, e); // the value drags freely in X and Y (offset + slide/angle): the one start, shared with the Dimension tool
+    return true;
+}
+
+// TASK 1161: the Dimension tool's press on an existing dimension (dimension-tool.js): the Select tool's press, with the same double-click rule.
+export function pressDimensionWithTool(e, svg, state, constraint) {
+    return pressOnDimension(e, svg, state, constraint, notePress(e)('dim:' + state.constraints.indexOf(constraint)));
 }
 
 const DOUBLE_CLICK_MS = 500; // two presses on the same target within this pair into a double click (the app's one pairing window)

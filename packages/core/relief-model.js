@@ -387,11 +387,14 @@ const OWN_PLANS = new WeakMap();
 export function planOfItem(rel, item) {
   const p = rel.plans.get(item) || (item.sig !== undefined ? rel.plansBySig.get(item.sig) : undefined);
   if (p) return p;
-  if (!OWN_PLANS.has(item)) {
-    const rule = reliefDepth(item.cutType, item.cutDepth, rel.board.T);
-    OWN_PLANS.set(item, rule.kind === 'cut' ? carvePlan(item, rule) : null);
-  }
+  if (!OWN_PLANS.has(item)) OWN_PLANS.set(item, carvePlanOf(item, rel.board.T));
   return OWN_PLANS.get(item);
+}
+/** TASK 1154: THE carve plan of an item on a board `T` mm thick (the plan buildRelief carves it by: carvePlan with its depth rule), or null when it cuts nothing (no
+ *  depth, a guide). #core/rest-stock.js carves the operations above a rest-machining Contour with it: the stock it sees IS the Review's carve. */
+export function carvePlanOf(item, T) {
+  const rule = reliefDepth(item.cutType, item.cutDepth, T);
+  return rule.kind === 'cut' ? carvePlan(item, rule) : null;
 }
 
 /**

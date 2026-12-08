@@ -9,7 +9,7 @@ const BOX = [84, -50, 112, -26]; // the box (world mm, y down) the bug's frame z
 const page = await openSimPage('1076-terrain');
 if (!page) { console.log('skipped: no headless Edge/Chrome binary installed'); process.exit(0); }
 try {
-  const r = await partShots(page, { name: 'terrain', tris: new Float32Array(reliefTerrain()), rough: { roughLayout: 'terraces', finishAllowance: 0.5, stepDepth: 1, toolDia: 6.35 }, contour: { cutterShape: 'endmill' }, frames: [
+  const r = await partShots(page, { name: 'terrain', tris: new Float32Array(reliefTerrain()), rough: { roughLayout: 'terraces', stockSides: 0.5, stepDepth: 1, toolDia: 6.35 }, contour: { cutterShape: 'endmill' }, frames: [
     ['contour-mid', 'mid-contour', { zoom: [-2, -82, 122, 2] }],
     ['contour-end-wood', 1, { zoom: [-2, -82, 122, 2], passes: false }],
     ['contour-end-top-bug690', 1, { zoom: BOX, top: true, passes: false, px: 900 }],

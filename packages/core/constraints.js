@@ -46,6 +46,20 @@ export function radialDimensionParams(shape, radius) {
 }
 
 /**
+ * TASK 1161: the EDITOR's transient keys on a live constraint: the Dimension tool's placement state (being placed, asks a second pick, born in this
+ * placement and its birth snapshot, its value box open, placed from the keyboard, a restored offset dimension, a picked label mode). They are session
+ * state, never part of the stored record (createConstraint / the registry's record never keeps them, so a load or an undo drops them):
+ * serializeDocument (the saved document and the journal's snapshots, #core/document.js) omits them.
+ */
+export const EDITOR_SESSION_KEYS = Object.freeze(['__placing', '__asksSecondPick', '__newlyPlaced', '__birthHistoryLength', '__editing', '__keyboardPlaced', '__restoredDimension', '__lockDimMode']);
+/** a constraint's own fields without EDITOR_SESSION_KEYS (the same object's fields, in the same order, when it has none) */
+export function withoutEditorSessionKeys(c) {
+    const copy = { ...c };
+    for (const k of EDITOR_SESSION_KEYS) delete copy[k];
+    return copy;
+}
+
+/**
  * Create a constraint object with validation
  * @param {string} type - Constraint type
  * @param {object} params - Constraint parameters

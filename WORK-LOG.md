@@ -20997,3 +20997,127 @@ My bits and the Tool dropdown organised by type tabs; one short size line per bi
 - 5. packages/ui/tool-ribbon.js fit(): a section of two tools or more is as wide per tool as its widest label needs (--sk-ribbon-unit, canvas measureText): a label never leaves its button. Shaper Prepare: ROUGHING|CONTOUR text gap 0.8 px from 820 px up (before) -> 8.8 px (after).
 - Tests: new bit-tabs-1148-node, bit-label-1148-node, bit-tabs-1148-{desktop,phone,ipad}-live, ribbon-labels-1148-{shaper,sketchstudio,penplotter,trace}-live; old tests updated for tabs and the short line; three live phases moved out of tests/helpers (a change there makes every live test a merge-gate pick).
 - Evidence: .evidence/1148/ (before-* from a base copy of f84315b4, after-* from this branch).
+## TURN 1156
+op-list-743-live's flaky phone / desktop drag, and the real bug behind half of it: a repaint of the Operations list ended a live row drag.
+- Repaint paths (all end in op-list.js refresh()): prepare-stage.js refreshCutPanel (a paths result via onPathsChange, any plan edit), spinLater's timer, onPick, planChanged (Simulation mounts), mountList; shaper-app.js enterReview (the Simulation card). refresh() began with endDrag() and replaced every row: the pointerup then found no drag, the row fell back. Fix, one place: refresh() while a drag is live only notes `repaintWanted`; endDrag() does it once; onUp moves first, then endDrag (so the move's own repaint is that one). Fail-first: tests/op-list-drag-repaint-1156-node.test.js (red on main 202e9b1d, 15 checks green after). BUG-923.
+- The flake itself was a SECOND cause, in the test: the phone drag held 400 ms then moved in 8 even steps; the first step is 7.5 px, inside the 8 px hold-still circle (long-press.js), the second came ~60 ms later = 500 ms after the press = LONG_PRESS_MS: a slow step there opens the row MENU (seen in the failing run: MENU added 500 ms after the press, first move at 433 ms). The path now starts with a move that already leaves the circle. The idle-paths waits (task 1132's workaround) are removed: the repaint no longer ends a drag.
+- touch-gestures.js drag() with holdMs has the same pacing (no burst after the hold); it is a shared helper, not changed here (reported).
+- Evidence: .evidence/1156/ (before/: 5 loaded runs 1 red, diag logs).
+
+## TURN 1154
+Stock to leave, Adaptive heights like Fusion with a Minimum step, rest machining (relief Contour and Roughing), fewer starts (owner turns 4817-4823; plan_1154).
+- STEP 1 (62535b37 fixture made on origin/main 202e9b1d BEFORE any change; d72e1bda): #core stepped-cut STOCK_TO_LEAVE, the pair `stockSides` (signed) / `stockFloor` (>= 0)
+  on every Roughing and Contour. Sides = a Roughing's allowance (relief grid engine: the part grown by it; negative: shrunk first by a flat-disc erosion; polygon engines:
+  the material offset by it) and a Contour's offset (levelsWorkRecord); floor = the model LIFTED (liftedRec: levels / slope / height map placed higher, placeLevels /
+  placeSlope moved here from cut-plan) and the deepest level higher (levelsBand). Card: two rows on the Tool tab under the Step depth; the Finish allowance / Floor
+  allowance / Offset rows gone from Roughing and Contour (a stored Offset is kept and honoured: CUT_TYPES noRows). DOC_VERSION 5; shaper-doc migrateStock (every read,
+  idempotent, before fixRemovedSettings). The saved design (tests/stock-saved-1154*.js) opens byte-identical. What the pair cannot say is KEPT as stored: a Roughing's
+  Offset on a part WITH levels, a Floor allowance on a relief or slope. New relief Roughing default kept 0 / 0 (the 0.5 mm / 1/64 in proposal awaits the owner).
+- STEP 2 (e5a633c4, 2a167fe3): a relief Contour's Step depth is the WIDEST spacing; Adaptive heights ON adds heights only on the Minimum step's grid (relief-contour.js
+  `grid`), never closer than it; unset = calculated (CONTOUR_MIN_STEP.shareOfStep: a quarter of the Step); 0 = the file's own grid (1124's heights). Gentle ground no grid
+  height serves keeps at most a Minimum step more (no rings there: the owner's thousands of passes were these rings); a truly flat floor still gets rings at its own height
+  (Fusion's flat area detection). migrateAdaptive (version < 5): Step := Leftover, Minimum step := 0: byte-identical. Card: Minimum step row (only with Adaptive on).
+- STEP 3 (b07042e6): rest machining of the relief Contour ("Only cut what is left", "Ignore stock less than", Passes tab): cut-plan restSourcesOf hands `restFrom` (every
+  non-suppressed operation above it in the list on its part, ticked or not); #core rest-stock.js carves them with the Review's own carve (relief-model carvePlanOf); the
+  Contour cuts only where counted stock (more than the ignore above the part grown by the passes' own sideways slack) meets its bit at its target; whole loops closed,
+  else open pieces (levelLines moved here from relief-rough.js). Calculated ignore (restIgnoreOf): max(CONTOUR_LEFTOVER.minMm, each Contour's ridge).
+- STEP 4 (65b55465): rest machining of the relief Roughing (relief-rough.js header 7b) + task 1145's trench fixture (tests/rest-rough-1154-node). BUG-920 found (open).
+- STEP 5 (21f67da7, 0c97d1b2, 2a167fe3): a flat patch band's rings joined into one open pass where the link is safe (<= 1.5 stepovers, over the same band); gentle
+  ground no longer ringed (the passes' main source); level loops not joined (no clean rule found).
+- Tests: stock-saved-1154, stock-engine-1154, adaptive-min-step-1154, rest-contour-1154, rest-rough-1154, ring-join-1154 (node), stock-rest-rows-1154-live; old tests
+  updated for the renamed rows / fields / version (the list in the report). Evidence: .evidence/1154/ (runs/*.json, table.mjs, batch-*.out, gate-*.out, live/).
+- MEASURED (.evidence/1154/runs, node, the app's derivation; Rough 1/4 in end mill 0.5 mm + C1 1/8 in ball + C2 1/16 in tapered ball; new Contour defaults):
+  coin BEFORE C1 704 lv / 2853 passes / 179 m / 8.9 s, C2 987 / 4404 / 262 m / 10.0 s, leftover (normal) mean 0.0225 p90 0.054 max 0.976
+  coin AFTER  C1 75 / 307 / 19.8 m / 1.1 s, C2 82 / 358 / 22.0 m / 1.0 s, leftover mean 0.055 p90 0.105 max 0.992
+  plate BEFORE C1 1545 / 17068 / 1279 m / 65 s, C2 2215 / 29311 / 2128 m / 83 s, leftover mean 0.021 p90 0.036; AFTER C1 101 / 1714 / 107 m / 6.1 s, C2 110 / 1832 / 122 m / 5.2 s, leftover mean 0.040 p90 0.069
+  claude40 BEFORE (no carve: out of memory with it) C1 3093 / 22531 / 2479 m / 124 s, C2 4323 / 48673 / 4258 m / 199 s; AFTER C1 427 / 6229 / 539 m / 23.5 s, C2 463 / 12287 / 695 m / 24.8 s
+  Green Man BEFORE (no carve: out of memory) C1 1856 / 26522 / 1711 m / 179 s, C2 2675 / 46789 / 2887 m / 240 s; AFTER C1 183 / 5642 / 237 m / 20.7 s, C2 210 / 6433 / 284 m / 17.9 s, leftover mean 0.040 p90 0.076
+  Adaptive off / on at Step 1/32 in (C1 passes): coin 48 / 106, plate 169 / 510, claude40 686 / 1973, Green Man 591 / 1844. Rest C2 (length): coin 22.0 -> 21.7 m, plate 122 -> 99 m, claude40 695 -> 635 m, GM 284 -> 237 m (passes up: open pieces), leftover unchanged.
+  Rest Roughing 2 (1/16 in after the 1/4 in): coin 4.55 -> 1.88 m, plate 30.4 -> 3.25 m, claude40 114 -> 10.5 m, GM 60.8 -> 6.8 m (generation 8-110 s: the stock carve).
+- GATE: gate:quick in full at 2a167fe3 / d71489a2: GATE tier=quick files=774 pass=774 fail=0. Live: 58 files of the scan list (+ the 6 the two .js modules stand for), one at a time in 30 min takes; failures fixed (rows / counts; the 1076 sim helper's re-migrated Step depth) and rerun: all 13 reruns rc 0 (.evidence/1154/live-reruns.out).
+### TURN 1154 round 2
+- GOUGE (advisor item 1): the "-0.06 mm" of round 1 was the MEASURE: its 0.1 mm carve grid was not aligned with the model's height-map nodes (claude_40's cell is 0.118 mm), so a
+  wall's carve was read up to ~0.06 mm sideways. .evidence/1154/measure2.mjs: the Review's own plan per footprint (relief-model planOfItem, no buildRelief: its meshes were the
+  out-of-memory), carved on a grid ALIGNED with the model's nodes, each operation carved and let go in turn; the same script for main's code (archive of 202e9b1d) and this
+  branch. claude_40: main gouge 0 / 0 nodes, leftover mean 0.0823 p90 0.164 max 7.082; branch gouge 0 / 0 nodes, mean 0.0941 p90 0.189 max 7.09. Green Man (branch): gouge 0,
+  mean 0.0404 p90 0.076 max 3.198. Coin: main 0 gouge, mean 0.0207 max 0.852; branch 0 gouge, mean 0.0532 max 0.852. The max spots are narrow V creases no bit of the three
+  enters (.evidence/1154/spot.mjs): claude_40 (39.1, -261.9) ~1.4 mm wide at 9 mm closing at 15.5 mm, C2 stops at 8.37 mm (main 8.375); Green Man (46.75, -85.05) ~1.2 mm wide,
+  5 mm deep, C2 stops at 7.10 mm.
+- Item 2: the drawn-shape Contours task 1153 keeps (On line with a Top and an Offset; Inside with a Floor allowance) added to the saved design, fixture remade on an archive of
+  202e9b1d: byte-identical after the read (main writes the On line path's offset 0.300 mm too). stock-saved-1154-node 17 checks.
+- Item 3: the Operations row says ", stock to leave: sides X, floor Y" from the card's labels (operations.js stockWords); 792 node test and the corpus row exemption updated.
+- Merged origin/main 6d0537c7. opfirst-corpus-8 then failed on roughing-contour-792-node__0024__2f33b011.eNoId: a TASK 1124 case (its drawn centre path c/dContent changes on
+  purpose, checked by that rule), so the 1154 row-words rule's "a/b/c/dContent unchanged" refused it; the rule now defers c/dContent to the 1124 rule for those cases. All 12 corpus parts pass.
+### TURN 1154 round 3
+- Merge gate red on tests/opfirst-relief-live.test.js (rows md5 084aeeb4... vs pinned b00f19a8...). Node measure of its case (.evidence/1154/rows-relief.mjs) on origin/main
+  8db843ce: "28 levels, allowance 0.5 mm, nested" md5 b00f19a8295696aa33d7b7122de6f05d (= the pin); branch: "28 levels, stock to leave: sides 0.5 mm, nested" md5
+  084aeeb4b2bc1f3259754415d50b6d3d (= the gate's actual); every other word identical. Re-pinned (ROWS_1154) with the reason; its stored-version check 4 -> 5 (DOC_VERSION 5).
+- Why the scan missed it: it greps live tests for the row selectors / the changed words; this test reads the rows into an md5 (opfirst-measure md5) and has none of them.
+  Re-scan: live tests reading Operations rows (opfirst-measure, eNoId, opListItems, .ops-sub, .ops-row, describeOperations, row helpers) not run in round 2, kept
+  where the file itself builds a Roughing / Contour / stepped record or allowance; plus the advisor's four. Merged origin/main 8db843ce (1156).
+- Round-3 live (one at a time, 90 s limit): 23/23 exit 0: opfirst-relief (desktop + phone + re-opened v5), stock-rest-rows-1154, op-list-743, cards-sim-list-1153 and the 19 re-scan files (.evidence/1154/live-takes-r3.out).
+## TURN 1155
+- The Origin's base is 195 x 195 mm (owner's own measurement, 2026-12-07), declared once: packages/core/supports.js ORIGIN_BASE (was the 8 x 8 in placeholder of task 1122).
+- The default support spacing follows (half the smaller side = 97.5 mm, rounded DOWN to the unit's step): mm 100 -> 90; inches 4 in (101.6 mm) -> 3 3/4 in (95.25 mm). Columns and lines share it (X and Y).
+- Saved designs: the default is applied only where a record has no spacing (prepare-view.js writes it when Supports is turned on; supportsOf reads it only for a missing number). A record with stored spacing keeps it; pinned by a new check in tests/supports-1122-node.test.js.
+- Tests updated (reason: they pinned the placeholder): tests/supports-1122-node.test.js base 203.2 -> 195, spacing [101.6, 100] -> [95.25, 90], the app's written defaults 100 -> 90.
+- Round 2 (owner: "If supports are in a grid we need less no?" -> "Yea"): the default spacing depends on the layout, in the one place (supports.js supportSpacingDefault(unit, rec), fractions SUPPORT_SPACING_FRACTION declared once: single 1/2, crossed 2/3). Columns / Lines X / Lines Y: 90 mm, 3 3/4 in (95.25 mm); Lines Both (the declared default direction): 130 mm, 5 in (127 mm). Read only for a missing spacing (supportsOf; prepare-view when Supports is turned on; the card's shown default). A stored spacing never changes; a Direction or shape switch re-defaults nothing (code checked: prepare-view only writes defaults for field 'supports' and only for missing numbers). Consequence: Columns turned on (90) then switched to Lines keeps 90; Lines turned on first (direction not yet chosen = Both) gets 130 and choosing X afterwards keeps 130. Tests: supports-1122-node (six numbers, stored survives a switch, app writes 130 for Lines).
+
+## TURN 1161
+The Design tab's Dimension tool "making weird stuff" (owner's phone report, Shaper, mm document). DIAGNOSIS (before any fix), rebuilt in node from the report's
+journal (base + 26 steps, scripts in .evidence/1161/: diff.mjs, unit-parse.mjs, record-check.mjs) and its touch trace (t = seconds from rect seq 18 - 3 s).
+A journal step's patch runs from its snapshot (taken BEFORE the action) to the next one, so a "dimension" step holds the pick, the drop AND the typed value.
+| step | what he did (trace) | what the app did | bug / intended | cause |
+| seq 18 rect | drew (-150,-310)-(330,90) | rect + H/V | intended | - |
+| seq 19 dimension | 8.570 tap right edge (path), 10.650 press same edge = drop, value box; keys: 4 chars, 4 Backspace, 4 chars, Enter | d8 = 304.79999999999995, top edge 90 -> -5.2; H/V 38-40 "removed+added" = only their glyphPos | intended: the value is the box's parse of "12in" / "12 in" / 12" (exactly 12*25.4; bare "12" = 12 in mm; "1ft" = 304.8); 4 keys fit "12in", not "12"; the moving operand is task 612's rule | parameters.js previewDimensionInput |
+| seq 20 drag line | dragged rect 1 | rect moved | intended (owner) | - |
+| seq 21 dimension | 34.806 tap the Dimension button with the top edge still selected = its length (startDimensionFromSelection case A); 35.860 press the edge = drop; keys: 2, Backspace, 3, Enter | d9 = 406.4 ("16in"), right edge x 336.09 -> 257.04; rounded rect's tangent [21] "removed+added" = only glyphPos (14.93,29.12) -> (0,35.31), back at seq 22 | value intended; the tangent is a render cache (glyphPos) written into the document and journal | document.js:96 (row 13) |
+| seq 17 / 20 / 22 drags | dragged the circle / rect 1 | rounded-rect joints j244 j246 j252 j253 moved 1e-16, j249 j250 1e-28: journalled as changes; rect 1 is NOT connected to the rounded rect | bug (float noise) | the solver is ONE global LM system and writes back every free variable: solver/engine.js:391-404 _unpack. Solver-level: STOP, options in the report |
+| seq 24 dimension | 93.869 tap rect 2's right edge, 98.074 tap it again = drop; 5 chars + Enter | d10 = 400 (440 -> 400) | intended ("400" / "400mm") | - |
+| seq 25 dimension | 107.710 press 6 px below rect 2's bottom edge (target grid; 19 px below the 406.4 dimension line), drag 1.1 s | the touch reach picked the edge; the press-drag placed a new 590 dimension, no box | intended by the pick rules; if he aimed at the 406.4 dimension: the main bug below | dimension-tool.js:983-999 |
+| 110.023 | tap ON the 590 dimension line (target line) | nothing | BUG (main) | dimension-tool.js:373 reads only e.target.closest('.dim-label') and ignores the hitConstraint input-manager.js:715 passes; no tool pick covers dimension lines (hover-manager.js:63 constraintAt = glyph or label box); the one existing label-or-line pick is numeric-input-manager.js:823 clickedDimensionConstraint (private to the open box) |
+| 110.298, 111.541 | taps ON the 590 label (target text), 1.24 s apart | a label drag starts (dimension-tool.js:395-398); never selected, nothing shown | BUG (main) | the Select tool's same press selects it (selection-tools.js:211) and pairs a double tap within 500 ms / 22 px (selection-tools.js:241-247); the Dimension tool has its own copy: 400 ms, no selection (dimension-tool.js:378-391) |
+| 111.366 | tap 0.6 px outside the label's 24 px box (target grid) | no pick; a GRID snap is computed for the Dimension tool and drawn as a filled dot; on touch nothing clears it after the lift: "a point inserted" | BUG (main) | input-manager.js:421 lists the Dimension tool among the snapping tools, input-manager.js:480-485 gives it the grid fallback (no Dimension pick takes a grid point), svg-renderer.js:1905-1908 draws it (#2563eb = --sk-constraint-stroke #1F2937, opacity 0.8, r 4 px) |
+| 112.475-113.377 | press-drag on empty ground | no pan; grid dots follow the finger, the last stays at (190,370) | BUG (same dot) | as above |
+| screenshot 7:35 | (after the report, 7:33:31) | dot at world (190.7, 350.2) (measured: x 777 y 2414 px; axes x 465 y 1841; 1.6364 px/mm), colour (74,81,89) = #1F2937 at 0.8 over the canvas | the grid-snap dot, not a joint: the report's 30 joints hold no orphan except j_origin and the template's 4 virtualSharp corners | as above |
+| 117.232 + 117.411 | double tap (179 ms) on the 590 label | value box, typed 600 | intended | - |
+| row 13: flags | - | d10, d11 in the final document, and d7-d11 in every journal patch, carry __placing __asksSecondPick __newlyPlaced __birthHistoryLength __editing | BUG | document.js:96-100 serializeDocument copies the live object; the declared record (constraint-registry record via constraints.js:54-57 createConstraint) is what load / undo / paste keep, so a reload drops them (d8 / d9 lost them at the 92.2 s Undo) |
+Orphan joints and the Shaper export / profiles (report only): shaper-export.js, loop-finder.js and profile-model.js never iterate the joints map (grep), they read shapes.
+FIXES (the advisor's rulings on the diagnosis: (1) GO, (2) GO, (3) NARROW, (4) STOP):
+- BUG-926 (the "point"): packages/ui/input-manager.js updateSnapTarget: the grid fallback is not given to the Dimension tool (`if (!target && !isDimensioning)`,
+  the one changed line + its comment; seat 1160 works in the same function). Nothing else of the snap decision changed.
+- BUG-927 (tap on an existing dimension with the Dimension tool): dimension-tool.js section 1 now asks numeric-input-manager.js dimensionAt (task 866's
+  label-or-line pick, exported; clickedDimensionConstraint calls it) and hands the press to selection-tools.js pressDimensionWithTool: the Select tool's own
+  press (pressOnDimension, extracted from handleSelectionPointerDown with its double-click bookkeeping notePress): selects the dimension, drags its label,
+  a double tap within 500 ms / 22 px (mouse 5 px) edits it. The tool's 400 ms copy and its lastClickTime / lastClickedIndex fields are gone. While a value
+  box is open a press on a dimension still inserts its name (task 866: its document capture listener stops the press before the tool).
+  Behaviour changes for existing users: (a) with the Dimension tool a tap on a dimension now selects it; (b) its line (6 px finger / 3 px mouse, not over
+  geometry) and its 24 px label box are picks; (c) the double click is the Select tool's 500 ms (was 400 ms). The Select tool is unchanged: it still
+  cannot pick a dimension line (divergence reported, not fixed).
+- BUG-928 (editor flags in the document): packages/core/constraints.js EDITOR_SESSION_KEYS (+ withoutEditorSessionKeys) beside the record declaration;
+  packages/core/document.js serializeDocument writes each constraint without them (the saved document and every journal snapshot). Byte-identical for a
+  document without them: 153 documents in the tests' 74 JSON files; the 5 that carried them (older owner reports) differ by exactly those keys.
+  document.js changed: every live test becomes a merge pick.
+- BUG-929 (solver float noise on untouched joints): OPEN, no change (task rule: a solver change with wider effects).
+- Test fakes completed (no app change): tests/dimension-pick-sequence, dimension-point-line, dimension-undo-step, notices-1001, harness/coverage/matrix-run:
+  their fake pointer target gets `classList` and their fake svg `querySelectorAll` (a browser event / svg always has them; dimensionAt reads them).
+Seq 25 (his press 6 px below rect 2's edge, 19 px below the 406.4 dimension line): the edge wins. The tool's geometry pick is toolSnap with the finger's
+boosted reach (input-manager.js handlePointerDown); a dimension line is a pick only within 6 px (finger) / 3 px (mouse) of it and never over geometry
+(numeric-input-manager.js leaderLineAt / isOverGeometry). At 19 px the line is out of reach, so the pick is unchanged by this task; making a dimension
+line win over geometry within a finger's reach would be a pick-order change: not done (ask).
+FUSION: the help documents "double-click to edit the value of an existing dimension" (matches); what a SINGLE click on an existing dimension does while
+Sketch Dimension is active is not documented: TO CONFIRM IN FUSION BY THE OWNER (nothing here is built on it). While a value box is open, a click on an
+existing dimension references it (Fusion's help; ours: task 866, kept).
+Follow-ups (not done): the render caches (glyphPos / __visible / __showGlyph) of geometric constraints are written to the document and the journal
+(seq 21's tangent "rewrite" is its glyphPos only); serialising through the registry's record would drop them (a load already does) but changes the bytes
+of nearly every saved design and golden (vetoed here: its own decision). The touch snap / hover left drawn after a lift for the other tools (seat 1160).
+## TURN 1157
+- PART B (the spinner): the Simulation card's rows never spun because the clock that decides "generating long enough" (prepare-stage.js spinLater, 150 ms) was fed only by Prepare's own refresh (refreshCutPanel). Every list (Prepare's, the Simulation card) reads its rows through `opsOf`, so the clock is now fed THERE (one place; refreshCutPanel no longer calls spinLater itself). Test: tests/sim-spin-1157-node.test.js (red on main: the Simulation card's row did not spin).
+- PART A (the stuck wait): the page opened on the Simulation stage enters the 3D view twice (the empty design, then the restored one). enterReview checked `call !== reviewCall` once, after the paths wait, never after `await mountReviewView` (three.js loading): the first call came back late and built the restored design's board BEFORE its paths existed; review-view.js refresh(sig) then skipped the later, correct build (same sig). Measured on main with three.js delayed 3 s: board 666166 triangles (Roughing only) after the Contour finished, correct 461308 (.evidence/1157/probe-main-slow3d-before-fix.txt, live-red in redgreen-out.txt). Fix: apps/shaper/src/review-enter.js (enterThreeD: wait, view, build, last-call check after every wait; createViewMount: view mounted once, a failed mount tried again). Tests: tests/review-enter-1157-node.test.js, tests/sim-wait-1157-live.test.js (desktop + phone, three.js 3 s late). BUG-924.
+- Not changed (reported): reviewView.refresh(sig) skips a build with the same signature (reviewSig has no paths state); the stock card's typed thickness refreshes the view without waiting for the paths. A failed dynamic import of the 3D modules is said as "Export failed: <message>" in the 3D info and rethrown (unhandled rejection) by enterReview's catch; with this change the next entry mounts again (createViewMount clears a failed mount): overlaps task 1146's change.
+- PART 0 (the endless spinners, owner 07:48; NOT task 1156): the paths worker failed to load and the port kept it: every later job was posted to a dead worker (BUG-925). workerPort discards a failed worker and makes one fresh worker per failure (ready message, LOAD_MS 30 s, two failures before ready = given up until Recalculate); failAll ends every job with an outcome, the items read out of date (Recalculate), Prepare says it plainly. Test: tests/paths-worker-failed-1157-node.test.js.
+## TURN 1159
+Template window length fields: the unit beside each length field is a button (switches THAT field's entry unit mm/in, the declared UNITS order; text read in it; on leaving the field the value shows in the design's unit and the label returns). A typed unit ("60 mm", `2"`) was already parsed by #core/templates.js parseParam (task 722, the shared expression parser; no new parser); the field stays a text input with inputmode decimal (phone number pad, PC free typing, paste works). Code: packages/ui/template-picker.js startView (one place: every flow that shows the start view, the "+" tab, sidebar Templates, favourites). Tests: tests/template-unit-entry-1159-node.test.js (red before: "60 mm shows as 2.362"), tests/template-unit-entry-1159-live.test.js (shaper desktop + phone). Other length fields that could take the same unit button (not changed): Shaper cut panel fields, tool-table window, STL size fields, stock thickness, text-tool boxes.
+- Gate / live (after merging origin/main 524afc5c): GATE tier=quick jobs=quick=22 files=778 pass=778 fail=0 elapsed=1130s. Live by scan (dimension / constraint /
+  drag / snap / label / select files, and every live file using the Dimension tool or a .dim-label): 68 files in 4 main-lane takes (20/20/20/8), 90 s per
+  file: 68 rc 0. document.js changed: every live test is a merge pick. Evidence: .evidence/1161/ (red-/green-*.txt, live/take0*.txt, gate-quick*.txt).

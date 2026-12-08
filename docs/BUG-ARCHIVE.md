@@ -4932,6 +4932,111 @@ An archive of bugs reported by the owner and bugs found by the advisor or worker
 
 ---
 
+### BUG-923
+- **Date / turn:** 2026-12-08 (task `1156`)
+- **Reported by:** the merge gates (op-list-743-live failed in five gates in two days: "the drag moved Outside above the deep pocket" / "drag 2: Outside / deep pocket left unswapped")
+- **App(s) & host:** Shaper, the Operations list (Prepare's and the Simulation card's: one component), every platform; a phone shows it most (paths take seconds)
+- **Report:** dragging an operation while something finishes calculating drops the row back where it was.
+- **What was wrong:** a drag was ended by any repaint of the list. Every path that repaints it (a paths job's result `prepare-stage.js` onPathsChange -> refreshCutPanel, a plan edit, the spinner timer `spinLater`, a tap's lit row `onPick`, the Simulation card's `planChanged` / `enterReview`) ends in `createOpList().refresh()`.
+- **Cause:** `apps/shaper/src/op-list.js` refresh() began with `endDrag()` and then replaced every row, so the dragged row was gone and the pointerup found no drag.
+- **Fix:** a refresh asked for while a drag is live is held (`repaintWanted`) and done once by `endDrag()` when the drag ends (drop or cancel); the drop's own move is made first, so its repaint is that one. The dragged row, its marks and the drop target stay valid during the drag. The idle-paths waits in op-list-743-live (task 1132's workaround) are removed.
+- **Task id(s):** `1156`
+- **Fix merge sha:** pending (branch `agents/drag-refresh-1156`)
+- **Guarding test file(s):** `tests/op-list-drag-repaint-1156-node.test.js` (fails on main 202e9b1d: the dragged row is replaced at the first refresh), `tests/op-list-743-live.test.js`
+- **Status:** fixed (pending merge)
+- **Family:** `ui-input`
+- **History:** found by the 1132 / 1142 gates; reproduced and fixed in task `1156`.
+
+### BUG-925
+- **Date / turn:** 2026-12-08 (task `1157`)
+- **Reported by:** the owner, on his phone, live app (07:48): "Stock and pocket gets a spinner that doesn't seem to end"; "I edit the path to be valid but it won't calculate either, but a refresh now loads when the paths are valid"; his Simulation "Waiting for 1 operation to finish" for good
+- **App(s) & host:** Shaper (Prepare's rows, the Simulation stage, the exports), every host; the page's paths worker
+- **Report:** after one module fetch failed (his report: `Failed to fetch dynamically imported module ... OrbitControls.js`, `paths worker failed`), every row spun for good and nothing calculated until a reload.
+- **What was wrong:** the paths worker raised an `error` event (its script or an import did not load). The port failed the jobs it held but KEPT that worker as the port's worker (op-paths.js workerPort), so every later job was posted to a worker that never answers: in flight for good (his report: an export posted 35 minutes before), rows spinning, the Simulation waiting. The failed jobs' error was also filed as their result for good (content-addressed), so even a fresh worker would not have been asked again for the same inputs.
+- **Cause:** `apps/shaper/src/op-paths.js` workerPort (`onerror` -> onFail only; the worker kept; no bound on a worker that never loads) and setPathsPort's failure handler (an error result filed per job).
+- **Fix:** workerPort discards a failed worker (terminate) and makes ONE fresh worker for the next job; the worker says `ready` (paths-worker.js) and a worker not ready within LOAD_MS (30 s) has failed; two failures before it was ever ready give the port up (no retry loop; its jobs end at once) until Recalculate restarts it. failAll: every job ends with an outcome, nothing stays in flight (exports reject); a paths job's item reads OUT OF DATE (the existing mark: nothing is filed as a result; Recalculate asks again), the page is told (onFailure: Prepare's notice "Could not work out the paths: the calculator did not load. Check your connection, then press Recalculate.").
+- **Task id(s):** `1157`
+- **Fix merge sha:** pending (branch `agents/sim-wait-1157`)
+- **Guarding test file(s):** `tests/paths-worker-failed-1157-node.test.js` (fails on main: no onFailure; a fake worker that fails to load, never says ready, fails twice)
+- **Status:** fixed (pending merge)
+- **Family:** `export-svg`
+- **History:** reported by the owner 2026-12-08; fixed in task `1157`. Not caused by task 1156 (its held repaint): the cam report shows the worker failure.
+
+### BUG-924
+- **Date / turn:** 2026-12-08 (task `1157`; the same on 2026-12-06 after a page refresh)
+- **Reported by:** the owner, on his phone, live app (a relief with a Roughing and a Contour): the page opened on the Simulation stage shows the uncut board and "Waiting for 1 operation to finish" for good; Prepare shows nothing calculating (both rows have their words and paths). "if its calculating in simulation and not in prepare it isnt normal"
+- **App(s) & host:** Shaper, the Simulation stage's 3D view, every platform (a slow device or a slow load of three.js shows it)
+- **Report:** a reload on the Simulation stage leaves the 3D board built from some of the paths (or none) and the wait line standing, after every path is made.
+- **What was wrong:** the page opened on that stage enters the 3D view twice a moment apart (shaper-app.js enterReview): first with the empty design the page starts with (nothing to wait for; it then loads three.js, `await mountReviewView`), then with the restored design (it waits for its paths). The first call came back from loading three.js and, with no check that a later call had replaced it, built the restored design's board BEFORE its paths were generated. The 3D view files a board under the design's signature (review-view.js refresh(sig); reviewSig has no paths in it), so the second call, its paths done, found the view "up to date" and drew nothing. Prepare's rows read the paths, so they were fine. Measured on main with three.js delayed 3 s: the board built with 666166 triangles (the Roughing only) while the Contour was generating, and stayed so after it finished (the carved board has 461308 + the Contour's: tests/sim-wait-1157-live.test.js).
+- **Cause:** `apps/shaper/src/shaper-app.js` enterReview: `if (call !== reviewCall) return;` was checked once, after the paths wait, never after `await mountReviewView(...)`; two calls needing the view could also mount it twice.
+- **Fix:** the 3D entry is one declared sequence, `apps/shaper/src/review-enter.js` enterThreeD (wait for the paths, the view, build) with the last-call check after EVERY wait, and `createViewMount` (the view mounted once, shared by the calls waiting for it); shaper-app.js enterReview ends with it.
+- **Task id(s):** `1157`
+- **Fix merge sha:** pending (branch `agents/sim-wait-1157`)
+- **Guarding test file(s):** `tests/review-enter-1157-node.test.js` (fails on main: no review-enter.js; with the check after the view removed: the first call builds with 1 path job generating), `tests/sim-wait-1157-live.test.js` (red on main, desktop and phone: the page reloaded on the Simulation stage with three.js arriving late)
+- **Status:** fixed (pending merge)
+- **Family:** `export-svg`
+- **History:** reported by the owner 2026-12-06 and 2026-12-08; reproduced and fixed in task `1157`. Not fixed here: `reviewView.refresh(sig)` still skips a build whose signature is the last one built, and the stock card's typed thickness (shaper-app.js stock card onChange) still refreshes the view without waiting for the paths (the same class of early build; no report of it).
+
+### BUG-926
+- **Date / turn:** 2026-12-08 (task `1161`)
+- **Reported by:** the owner (phone, Shaper's Design tab): "There's a useless point in empty space that's placed, with dim tool" / "I mostly was trying to select the dim I had placed but instead points are inserted" (report + screenshot, .evidence/1161, not committed)
+- **App(s) & host:** every host's Design tab (shared), the Dimension tool; a phone shows it (no hover after a finger lifts)
+- **Report:** a dark dot stays on empty ground after a Dimension tool tap that misses everything.
+- **What was wrong:** it was no point (the document had no such joint): it was the GRID-snap indicator. `packages/ui/input-manager.js` updateSnapTarget gave the Dimension tool (listed among the snapping tools) the grid fallback, though none of its picks takes a grid point; `packages/ui/svg-renderer.js` draws a grid snap as a filled dot (#2563eb = --sk-constraint-stroke #1F2937, opacity 0.8, r 4 px) and on touch nothing clears it after the lift.
+- **Cause:** `packages/ui/input-manager.js` updateSnapTarget, the grid fallback `if (!target)`.
+- **Fix:** no grid fallback for the Dimension tool (`if (!target && !isDimensioning)`); it keeps snapping to what it can pick (points, curves, dimensions).
+- **Task id(s):** `1161`
+- **Fix merge sha:** pending (branch `agents/dim-weird-1161`)
+- **Guarding test file(s):** `tests/dimension-tap-existing-1161-node.test.js` (checks C, C2: a grid dot drawn and a grid snap held after the lift on main 8db843ce)
+- **Status:** fixed (pending merge)
+- **Family:** `snap-not-applied`
+- **History:** diagnosed in task `1161` from the owner's report (touch trace 111.366 s: a tap 0.6 px outside the 590 label's hit box).
+
+### BUG-927
+- **Date / turn:** 2026-12-08 (task `1161`)
+- **Reported by:** the owner (same report): taps on a dimension he had just placed, with the Dimension tool still active, did not select it
+- **App(s) & host:** every host's Design tab, the Dimension tool, touch and mouse
+- **Report:** with the Dimension tool active, a tap on an existing dimension's label or line does nothing visible (or starts a new dimension on a curve nearby).
+- **What was wrong:** the Dimension tool's press on an existing dimension (`packages/ui/input-handlers/dimension-tool.js` section 1) saw only the DOM element `.dim-label` (not the label's 24 px hit box, not its dimension line), and a single press only started a label drag: never a selection; its double click was a second copy (400 ms, no slop) of the Select tool's rule (500 ms, 5 px mouse / 22 px finger).
+- **Cause:** `dimension-tool.js` dimensionPointerDown section 1 (its own label handling instead of the Select tool's press and the existing label-or-line pick).
+- **Fix:** the press goes through the Select tool's press on a dimension (`selection-tools.js` pressDimensionWithTool / pressOnDimension: selects it, drags its label, the second press of a double click edits its value); the dimension under the press is the value box's pick (`numeric-input-manager.js` dimensionAt, task 866: the label, its box, its dimension / leader line not lying on geometry). The Select tool is unchanged (it still cannot pick a dimension line: reported). While a value box is open a press on a dimension still inserts its name (task 866's capture listener runs first).
+- **Task id(s):** `1161`
+- **Fix merge sha:** pending (branch `agents/dim-weird-1161`)
+- **Guarding test file(s):** `tests/dimension-tap-existing-1161-node.test.js` (checks A, B fail on main 8db843ce: selected 0), `tests/dim-ref-click-866-node.test.js`
+- **Status:** fixed (pending merge)
+- **Family:** `ui-input`
+- **History:** diagnosed in task `1161`; Fusion's help documents only "double-click to edit" an existing dimension; what a SINGLE click does with Sketch Dimension active is to be confirmed in Fusion by the owner.
+
+### BUG-928
+- **Date / turn:** 2026-12-08 (task `1161`)
+- **Reported by:** the advisor reading the owner's report (task `1161`): `"__placing": false, "__asksSecondPick": true, "__newlyPlaced": ...` in the saved document
+- **App(s) & host:** every host (the document, the autosave's change signature, the diagnostic journal)
+- **Report:** the Dimension tool's editor flags are saved in the document and in every journal patch of a placed dimension.
+- **What was wrong:** `packages/core/document.js` serializeDocument wrote each constraint as the live object (`...c`), and the Dimension tool keeps its placement state on the live record (__placing, __asksSecondPick, __newlyPlaced, __birthHistoryLength, __editing, __keyboardPlaced, __restoredDimension, __lockDimMode). A load or an undo drops them (the registry's record never keeps them), so only saved files and the journal carried them.
+- **Cause:** `packages/core/document.js` serializeDocument, the constraints' spread.
+- **Fix:** ONE declared list `EDITOR_SESSION_KEYS` in `packages/core/constraints.js` (beside the record declaration); serializeDocument (the saved document and the journal's snapshots) writes each constraint without them. A document with none of them serialises byte-identically (153 documents of the tests' JSON files). The render caches (glyphPos, __visible, __showGlyph) are still written (the advisor's ruling: dropping them is its own decision).
+- **Task id(s):** `1161`
+- **Fix merge sha:** pending (branch `agents/dim-weird-1161`)
+- **Guarding test file(s):** `tests/dimension-flags-1161-node.test.js` (fails on main 8db843ce: __placing, __asksSecondPick, __newlyPlaced, __birthHistoryLength, __editing in the document and the journal)
+- **Status:** fixed (pending merge)
+- **Family:** `storage-lifecycle`
+- **History:** diagnosed in task `1161`.
+
+### BUG-929
+- **Date / turn:** 2026-12-08 (task `1161`)
+- **Reported by:** the advisor reading the owner's report (task `1161`)
+- **App(s) & host:** every host's solver (drags, dimension edits)
+- **Report:** dragging one shape writes 1e-16 .. 1e-28 changes to the joints of an unconnected shape (the rounded rectangle's j244 j246 j252 j253 j249 j250 in journal seq 17, 20, 22), and the render caches that follow them (a radius label's glyphPos y).
+- **What was wrong:** the solver is ONE global LM system; every iteration's step also moves the variables whose rows are already satisfied (by float noise), and `packages/core/solver/engine.js` _unpack writes every free variable back.
+- **Cause:** `packages/core/solver/engine.js` _solve / _unpack (lines 391-404).
+- **Fix:** none yet (solver-level; options in task 1161's report: solve per connected component, or write back only the variables of the components the solve changed, or a journal compare tolerance).
+- **Task id(s):** `1161`
+- **Fix merge sha:** none
+- **Guarding test file(s):** none yet
+- **Status:** open
+- **Family:** `solver`
+- **History:** found in task `1161` (stopped there by the task's rule: a solver change with wider effects).
+
 ### BUG-919
 - **Date / turn:** 2026-12-07 (task `1143`; found by task `1145`)
 - **Reported by:** task `1145` (the owner's Green Man relief, a second Roughing with a small bit): a spot left at the FULL board height, a 2.3 x 1.9 mm post standing 11.3 mm over the model
@@ -4946,6 +5051,23 @@ An archive of bugs reported by the owner and bugs found by the advisor or worker
 - **Status:** fixed (pending merge)
 - **Family:** `relief-roughing`
 - **History:** found 2026-12-06 by task `1145`; fixed in task `1143`.
+
+### BUG-920
+- **Date / turn:** 2026-12-07 (task `1154`, building its rest-Roughing fixture)
+- **Reported by:** task `1154` (worker seat), not the owner
+- **App(s) & host:** Shaper (`packages/core/relief-rough.js` + `packages/core/stepped-cut.js` deriveLevelsCuts), node
+- **Report:** task 1145's post case as an STL (a 3 mm trench 10 mm deep in a plateau, `tests/rest-rough-1154-node.test.js`'s part with the trench 3 mm wide) roughed with a 1/16 in end mill (step 1 mm, the Roughing's default Smoothing 0.1): the trench is NOT cut (its level 10 mm is not among the written levels: 12.5, 6, 3, 5, 7, 12) and the Roughing's `left` says nothing (posts 0): 10 mm of wood stands in it, silently.
+- **What was wrong (found, not fixed):** the grid engine alone (`reliefRoughing` on the same mesh and inputs, `.evidence/1154/dbg-trench.mjs`) writes a pocket at 10 mm over the trench (box x 30.4..32.6) and counts no post; the app's derivation of the same record does not write it. Hypothesis (unverified): the pocket's outline is narrower than the bit + its Origin keep-back (2 x (0.79 + 0.40) = 2.38 mm of a 2.5 mm flat floor, less the Smoothing's share and the one-sided reduction), so the bit room rule (`bitHasRoom`, TASK 1083) drops it AFTER the engine counted its nodes as cut: no post is reported for a spot nothing cuts (task 1145's defect class).
+- **Cause:** not established (see the hypothesis).
+- **Fix:** none yet (task 1154 is not about it: its rest-Roughing fixture uses a 4 mm trench).
+- **Task id(s):** `1154` (found)
+- **Fix merge sha:** none
+- **Guarding test file(s):** none yet
+- **Status:** open
+- **Family:** `toolpath-geometry`
+- **History:** found 2026-12-07 by task `1154`.
+
+---
 
 ### BUG-917
 - **Date / turn:** 2026-12-06 (task `1144`)
@@ -4969,11 +5091,11 @@ An archive of bugs reported by the owner and bugs found by the advisor or worker
 - **Report:** two WebGL canvases in `#review-canvas-host`: the first never drawn (all samples 0), the second drawing (a debug run: `[[1200,683,0,true],[1200,683,820,true]]`).
 - **What was wrong:** the 3D Review view was MOUNTED TWICE: two renderers, two WebGL contexts, a leaked canvas under the live one.
 - **Cause:** `apps/shaper/src/shaper-app.js` enterReview: `if (!reviewView) reviewView = await mountReviewView(...)`. A second entry into the Review that starts before the first mount resolves also finds no view and mounts again. Since task `1153` the stage is entered twice in a row: the Simulation card's Operations list refreshes while its stage shows (b0fc1ffb, 5f1eaebe). The exact second caller was not traced; the guard covers any.
-- **Fix:** the mount's promise is kept (`reviewMount`): a second entry awaits the same mount; a failed mount is forgotten (the next entry tries again, as before). Nothing else in enterReview changed. The function's other mount, the Operations list (`prepare.mountList`), is outside enterReview and mounted once (twice by design: Prepare's and the Simulation's). No other `if (!x) x = await mount...` in that file.
-- **Task id(s):** `1146`
+- **Fix:** made on this branch first (the mount's promise kept), then SUPERSEDED at the merge of origin/main 6ff1711d by task `1157`'s `createViewMount` (`apps/shaper/src/review-enter.js`: the view mounted once, shared by the calls waiting for it; a failed mount tried again): the same rule in one place (BUG-924's fix); this branch's own guard dropped there, its test kept.
+- **Task id(s):** `1146` (found, test), `1157` (the fix kept: BUG-924)
 - **Fix merge sha:** pending (branch `agents/review-truth-1146`)
-- **Guarding test file(s):** `tests/review-truth-1146-live.test.js` ("the Review is mounted once: one canvas in #review-canvas-host": 2 before the fix, 1 after)
-- **Status:** fixed
+- **Guarding test file(s):** `tests/review-truth-1146-live.test.js` ("the Review is mounted once: one canvas in #review-canvas-host": 2 before the fix, 1 after); `tests/review-enter-1157-node.test.js` (task 1157)
+- **Status:** fixed (by task 1157's createViewMount; the same as BUG-924's second cause)
 - **Family:** `bit-sim`
 - **History:** found 2026-12-08 by task `1146` after merging origin/main (task `1153`); fixed in task `1146`.
 
@@ -5048,7 +5170,7 @@ Entries in each family are listed in chronological date order (`MM-DD`, oldest f
 | `storage-lifecycle` | BUG-305 (11-27), BUG-306 (11-27), BUG-014 (11-15), BUG-015 (11-15), BUG-023 (11-16), BUG-372 (11-27), BUG-523 (11-28), BUG-640 (11-29), BUG-914 (12-06, fixed) |
 | `sync` | BUG-001 (11-14), BUG-002 (11-14), BUG-012 (11-15), BUG-013 (11-15), BUG-036 (11-17), BUG-038 (11-17), BUG-065 (11-21), BUG-081 (11-24), BUG-082 (11-24) |
 | `tool-bypasses-constraint-manager` | BUG-074 (11-23) |
-| `toolpath-geometry` | BUG-032 (11-16), BUG-033 (11-16), BUG-044 (11-18), BUG-051 (11-19), BUG-054 (11-20), BUG-056 (11-20), BUG-061 (11-20), BUG-066 (11-21), BUG-067 (11-22), BUG-374 (11-27, open), BUG-400 (11-27), BUG-690 (11-30), BUG-691 (11-30), BUG-694 (11-30), BUG-695 (11-30), BUG-696 (11-30), BUG-770 (11-30), BUG-771 (11-30, kept by owner), BUG-772 (12-01), BUG-913 (12-06, fixed) |
+| `toolpath-geometry` | BUG-032 (11-16), BUG-033 (11-16), BUG-044 (11-18), BUG-051 (11-19), BUG-054 (11-20), BUG-056 (11-20), BUG-061 (11-20), BUG-066 (11-21), BUG-067 (11-22), BUG-374 (11-27, open), BUG-400 (11-27), BUG-690 (11-30), BUG-691 (11-30), BUG-694 (11-30), BUG-695 (11-30), BUG-696 (11-30), BUG-770 (11-30), BUG-771 (11-30, kept by owner), BUG-772 (12-01), BUG-913 (12-06, fixed), BUG-920 (12-07, open) |
 | `ui-input` | BUG-003 (11-14), BUG-009 (11-15), BUG-010 (11-15), BUG-021 (11-16), BUG-027 (11-16), BUG-042 (11-18), BUG-045 (11-18), BUG-053 (11-20), BUG-093 (11-26), BUG-097 (11-26), BUG-100 (11-26), BUG-101 (11-26), BUG-102 (11-26), BUG-103 (11-26), BUG-104 (11-26), BUG-105 (11-26), BUG-110 (11-26), BUG-111 (11-26), BUG-112 (11-26), BUG-113 (11-26), BUG-115 (11-26), BUG-124 (11-26), BUG-125 (11-26), BUG-135 (11-26), BUG-140 (11-26), BUG-141 (11-26), BUG-142 (11-26), BUG-143 (11-26), BUG-144 (11-26), BUG-145 (11-26), BUG-147 (11-26), BUG-150 (11-26), BUG-151 (11-26), BUG-153 (11-26), BUG-161 (11-26), BUG-172 (11-26), BUG-174 (11-26), BUG-180 (11-26), BUG-182 (11-26), BUG-190 (11-26), BUG-194 (11-26), BUG-199 (11-26), BUG-200 (11-26), BUG-211 (11-27), BUG-214 (11-27), BUG-215 (11-27, open), BUG-216 (11-27, open), BUG-220 (11-26), BUG-221 (11-26), BUG-222 (11-26), BUG-223 (11-26), BUG-228 (11-26), BUG-307 (11-27), BUG-310 (11-27), BUG-312 (11-27), BUG-313 (11-27), BUG-314 (11-27), BUG-315 (11-27), BUG-316 (11-27), BUG-318 (11-27), BUG-319 (11-27), BUG-320 (11-27), BUG-321 (11-27), BUG-322 (11-27), BUG-323 (11-27), BUG-324 (11-27), BUG-325 (11-27), BUG-326 (11-27), BUG-327 (11-27), BUG-328 (11-27), BUG-329 (11-27), BUG-330 (11-27), BUG-331 (11-27), BUG-332 (11-27), BUG-333 (11-27), BUG-340 (11-27), BUG-351 (11-27), BUG-361 (11-27), BUG-370 (11-27), BUG-382 (11-27), BUG-390 (11-27), BUG-391 (11-27), BUG-392 (11-27), BUG-410 (11-27), BUG-430 (11-27), BUG-432 (11-27), BUG-434 (11-27), BUG-452 (11-27), BUG-441 (11-27), BUG-480 (11-28), BUG-520 (11-28), BUG-521 (11-28), BUG-522 (11-28), BUG-524 (11-28), BUG-525 (11-28), BUG-526 (11-28), BUG-560 (11-29), BUG-610 (11-29), BUG-711 (11-30), BUG-820 (12-01), BUG-902 (12-02, open) |
 
 ---

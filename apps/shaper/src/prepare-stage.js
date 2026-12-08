@@ -12,7 +12,7 @@ import { describeOperations } from './operations.js'; // TASK 743 / S1: the stor
 import { reorderOps, setOpsOn, setOpsSuppressed, opById, regionOf, storeOps, CONTOUR_TYPE } from './operations-store.js'; // TASK S1: the list order is the stored operations' order; TASK 798: the ticks
 import { cutTypeById, STOCK_TYPE_ID, CUT_TYPES } from './shaper.js'; // TASK S2: a type's name; the Stock; TASK S3: the toolbar's buttons, one per type
 import { createOpList } from './op-list.js';                   // TASK 743: Prepare's operations list
-import { hold as holdPaths, retain as retainPaths, request as requestPaths, onChange as onPathsChange, isGenerating, hasResult, recalculate as recalculatePaths, forget as forgetPaths, generatedSigs, isUpToDate } from './op-paths.js'; // TASK 817: the paths generated in the background
+import { hold as holdPaths, retain as retainPaths, request as requestPaths, onChange as onPathsChange, isGenerating, hasResult, recalculate as recalculatePaths, forget as forgetPaths, generatedSigs, isUpToDate, onFailure as onPathsFailure } from './op-paths.js'; // TASK 817: the paths generated in the background
 import { isTextEntryTarget } from '#ui/clipboard.js'; // TASK 1058: THE text-field rule of the history keys
 import { createToolRibbon } from '#ui/tool-ribbon.js'; // TASK S3: the operations toolbar is Design's shared tool ribbon, with Prepare's own buttons
 import { hintLabel, hintText, choiceId } from './param-hints.js'; // TASK S3: a toolbar button's name and tooltip are its cut type's entry in THE table
@@ -37,6 +37,7 @@ export const NEWER_VERSION_NOTICE = 'Made by a newer version of the app: reload 
 // TASK S3: the Recalculate button's icon (18x18 inner markup in currentColor, as CUT_TYPES.icon): two arrows round a circle
 // TASK 842: the Tool table button's icon (18x18, currentColor): three bits standing in a rack (an end mill, a ball nose, a V-bit)
 const TOOL_TABLE_ICON = "<path d='M3 2.5v8h3v-8M7.5 2.5v7.5a1.5 1.5 0 0 0 3 0V2.5M12 2.5v6.5l1.5 3 1.5-3V2.5' fill='none' stroke='currentColor' stroke-width='1.3' stroke-linejoin='round'/><path d='M1.5 15.5h15' fill='none' stroke='currentColor' stroke-width='1.5' stroke-linecap='round'/>";
+const PATHS_FAILED_WORDS = 'Could not work out the paths: the calculator did not load. Check your connection, then press Recalculate.'; // TASK 1157 (op-paths.js workerPort failed)
 const RECALC_ICON = "<path d='M14.5 9a5.5 5.5 0 0 1-9.6 3.7' fill='none' stroke='currentColor' stroke-width='1.5' stroke-linecap='round'/><path d='M3.5 9a5.5 5.5 0 0 1 9.6-3.7' fill='none' stroke='currentColor' stroke-width='1.5' stroke-linecap='round'/><path d='M13.6 2.4v3.2h-3.2M4.4 15.6v-3.2h3.2' fill='none' stroke='currentColor' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/>";
 /** TASK 741: the one-time notice Prepare shows after a document that had V-carve regions was opened (#core/document.js deserializeDocument drops them and
  *  counts them). Shown in Prepare's one-line notice (#prepare-notice, prepareNotice below: the TASK 472 mechanism), the next time Prepare mounts. */
@@ -55,7 +56,9 @@ export function createPrepareStage({ getController, getMode, history, panelEl, c
   // card shows only the quick flow's type menu. An incompatible pick is TOLD in one plain line in Prepare's notice (cut-plan.js typeRefusal), never greyed (TASK 1153:
   // the card has no notes section any more: a refusal of an action is the notice's, a refusal of what an operation makes is its Operations list row's).
   let opsNow = null;
-  const opsOf = () => opsNow || (getController() ? describeOperations(getController().state) : []);
+  // TASK 1157: every list (Prepare's sheet, the Simulation stage's card) reads its rows here, so it is HERE that an operation seen generating is timed for its spinner
+  // (spinLater): a list refreshed in the Simulation stage spins its rows as Prepare's does, not only when Prepare's own refresh ran
+  const opsOf = () => { const ops = opsNow || (getController() ? describeOperations(getController().state) : []); spinLater(ops); return ops; };
   const numberOf = (ops, id) => { const d = ops.find((o) => o.id === id); return d && d.number != null ? ` ${d.number}` : ''; }; // TASK 898: its list number (operations.js listNumbers; the Stock none)
   const typeName = (id) => (cutTypeById(id) || {}).menuLabel || id;
   const pickedKeys = () => (prepareView ? prepareView.selectedTargets().map((t) => keyOf(t.kind, t.id)) : []);
@@ -83,7 +86,6 @@ export function createPrepareStage({ getController, getMode, history, panelEl, c
     cutPanel.update(cardModel(opsNow));
     refreshLists();
     keepWanted();
-    spinLater(opsNow);
     opsNow = null;
     onPlanChange();
   };
@@ -451,6 +453,8 @@ export function createPrepareStage({ getController, getMode, history, panelEl, c
     if (isError !== undefined) el.classList.toggle('is-error', Boolean(isError));
     clearTimeout(prepareNoticeTimer); prepareNoticeTimer = setTimeout(() => { el.hidden = true; }, 4500);
   }
+  // TASK 1157: the paths worker failed (op-paths.js): its operations are out of date (their rows say so); said once, plainly, where the stage says its refusals
+  onPathsFailure(() => prepareNotice(PATHS_FAILED_WORDS, true));
 
   // TASK 605: what a document tab keeps of Prepare while another tab shows: the selected targets and the pan / zoom. Put back on the view's next mount
   // (a restore re-mounts Prepare when it shows, and destroys it otherwise), so a tab switch from ANY mode brings the tab's own Prepare back.

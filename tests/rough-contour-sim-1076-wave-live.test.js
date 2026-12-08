@@ -9,7 +9,7 @@ const BOX = [24, -24, 64, 2]; // the box (world mm, y down) the bug's frame zoom
 const page = await openSimPage('1076-wave');
 if (!page) { console.log('skipped: no headless Edge/Chrome binary installed'); process.exit(0); }
 try {
-  const r = await partShots(page, { name: 'wave', tris: waveRelief({ n: 60 }), rough: { roughLayout: 'terraces', finishAllowance: 0.5, stepDepth: 1, toolDia: 6.35 }, contour: null, frames: [
+  const r = await partShots(page, { name: 'wave', tris: waveRelief({ n: 60 }), rough: { roughLayout: 'terraces', stockSides: 0.5, stepDepth: 1, toolDia: 6.35 }, contour: null, frames: [
     ['roughing-mid', 'mid-rough', { zoom: [-2, -122, 122, 2] }],
     ['roughing-end-wood', 1, { zoom: [-2, -122, 122, 2], passes: false }],
     ['roughing-end-top', 1, { zoom: BOX, top: true, passes: false, px: 900 }],

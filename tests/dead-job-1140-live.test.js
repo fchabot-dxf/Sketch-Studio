@@ -1,5 +1,5 @@
 // tests/dead-job-1140-live.test.js — TASK 1140, in the real page on a PHONE (390 x 844, touch, CPU throttled x4): the owner's steps. A relief (a repo test dome, built in
-// the test: tests/helpers/stl-mesh.js) opened through the drawer; a Roughing generated; a Contour (slow: ~20 s alone in the worker on the advisor's PC) OK'd and,
+// the test: tests/helpers/stl-mesh.js) opened through the drawer; a Roughing generated; a Contour (slow: ~20 s alone in the worker on the advisor's PC; TASK 1154: its Step depth 0.05 mm, the levels it had) OK'd and,
 // while its job RUNS, deleted by its row's hold menu; then the Simulation stage, 2D view. Before 1140 the view stayed empty behind the deleted Contour's job (the
 // owner: "Waiting for 1 operation to finish", the animation bar greyed); now the worker running the dead job is replaced: the 2D view shows within BUDGET_MS, never
 // says it waits for an operation, the animation bar's Preview all is enabled, and the Diagnostic Log has the "worker replaced" line.
@@ -83,6 +83,7 @@ try {
   await sleep(500);
   await send('Emulation.setCPUThrottlingRate', { rate: 4 });
   await addOnReliefLive(t); // a Roughing: OK, its paths generated
+  await evalJs(`import('${SRC}/cut-plan.js').then((m) => { m.rememberContour('stepDepth', 0.05); return true; })`); // TASK 1154: the new Contour's levels every 0.05 mm (its Step depth is the widest spacing now: at the default 0.25 it is done before it can be deleted)
   await addOnReliefLive(t, 'contour', null, { wait: false }); // a Contour: OK; its job starts
   const contourId = await evalJs(`import('${SRC}/operations-store.js').then((m) => m.storeOps().find((o) => o.type === 'contour').id)`);
   await sleep(RUNNING_MS);

@@ -59,7 +59,7 @@ const BALL = { toolDia: 3, shape: 'ballnose', angle: 90 };
 const PLATEAU = [{ z: 1, loops: [sq(0, 0, 5)] }, { z: 2, loops: [sq(0, 0, 15)] }, { z: 3, loops: [sq(0, 0, 15)] }];
 {
   const h = 0.05, over = contourStepover(BALL, h), r = 1.5;
-  const C = levelsContour(PLATEAU, { leftover: h, depth: 3, cutter: BALL });
+  const C = levelsContour(PLATEAU, { step: h, leftover: h, depth: 3, cutter: BALL });
   const edge = C.paths.filter((p) => p.depth === 1 && !p.fill), rings = C.paths.filter((p) => p.fill);
   eq([edge.length, rings.every((p) => p.depth === 1), rings.length > 10], [1, true, true], `the plateau's edge loop and ${rings.length} fill rings, all at its level's depth (1 mm)`);
   eq(C.paths.map((p) => p.fill || 0).slice(0, rings.length + 1), [0, ...rings.map((_, i) => i + 1)], 'the order: the edge loop, then the rings one by one AWAY from the material (inside out)');
@@ -81,7 +81,7 @@ const PLATEAU = [{ z: 1, loops: [sq(0, 0, 5)] }, { z: 2, loops: [sq(0, 0, 15)] }
 // ── 3. a steep wall (the next level's edge 0.02 mm out): no ring; no leftover: exactly the paths of before ──
 {
   const WALL = [{ z: 1, loops: [sq(0, 0, 5)] }, { z: 2, loops: [sq(0, 0, 5.02)] }, { z: 3, loops: [sq(0, 0, 15)] }];
-  const C = levelsContour(WALL, { leftover: 0.05, depth: 3, cutter: BALL });
+  const C = levelsContour(WALL, { step: 0.05, leftover: 0.05, depth: 3, cutter: BALL });
   eq(C.paths.filter((p) => p.fill && p.depth < 2).length, 0, 'a steep wall (its band 0.02 mm wide, under a stepover): no fill ring at its levels');
   const off = levelsContour(PLATEAU, { step: 0.5, depth: 3, cutter: BALL }), zero = levelsContour(PLATEAU, { step: 0.5, leftover: 0, depth: 3, cutter: BALL });
   eq(zero.paths.map((p) => [p.depth, p.polygon]), off.paths.map((p) => [p.depth, p.polygon]), 'no leftover (Adaptive heights off): every `step`, no ring: the paths of before');
@@ -93,7 +93,7 @@ const PLATEAU = [{ z: 1, loops: [sq(0, 0, 5)] }, { z: 2, loops: [sq(0, 0, 15)] }
   const CONE = [];
   for (let k = 1; k <= 40; k++) { const z = Math.round(k * 0.05 * 1e6) / 1e6; CONE.push({ z, loops: [sq(0, 0, 2 + z * 10)] }); }
   for (const h of [0.05, 0.1]) {
-    const C = levelsContour(CONE, { leftover: h, depth: 2, cutter: BALL });
+    const C = levelsContour(CONE, { step: h, leftover: h, depth: 2, cutter: BALL });
     const depths = [...new Set(C.paths.map((p) => p.depth))].sort((a, b) => a - b);
     ok(depths.every((d) => Math.abs(d / h - Math.round(d / h)) < 1e-6) && depths.length >= Math.floor(2 / h) - 1, `leftover ${h}: a level every ${h} mm (${depths.length} levels)`);
     const over = contourStepover(BALL, h), band = h * 10; // the cone's band between two levels: 10 x the level step sideways
@@ -114,7 +114,7 @@ const PLATEAU = [{ z: 1, loops: [sq(0, 0, 5)] }, { z: 2, loops: [sq(0, 0, 15)] }
   const zs = L.map((l) => l.z), gaps = zs.slice(1).map((z, i) => z - zs[i]).filter((g) => g > 0.02);
   ok(STL_SLICE.stepMm === 0.25 && gaps.every((g) => g <= STL_SLICE.stepMm / 5 + 1e-6) && L.length > 150, `the dome (10 mm tall) has a level every 0.05 mm: ${L.length} levels`);
   const coarse = L.filter((l) => Math.abs(l.z / 0.25 - Math.round(l.z / 0.25)) < 1e-6 || l === L[L.length - 1]); // the levels a 0.25 mm slice made (the same sections)
-  const fine = levelsContour(L, { leftover: 0.05, depth: zs.at(-1), cutter: BALL }), old = levelsContour(coarse, { leftover: 0.05, depth: zs.at(-1), cutter: BALL });
+  const fine = levelsContour(L, { step: 0.05, leftover: 0.05, depth: zs.at(-1), cutter: BALL }), old = levelsContour(coarse, { step: 0.05, leftover: 0.05, depth: zs.at(-1), cutter: BALL });
   const offGrid = (C) => new Set(C.paths.map((p) => p.depth).filter((d) => Math.abs(d / 0.25 - Math.round(d / 0.25)) > 1e-6)).size;
   ok(offGrid(fine) > 20 && fine.paths.length !== old.paths.length, `the finer levels are read (sectionAt): ${offGrid(fine)} edge depths between the 0.25 mm levels (${fine.paths.length} paths; read every 0.25 mm: ${old.paths.length}, ${offGrid(old)} such depths with their own loops)`);
   // a tall part: its levels at most STL_SLICE.maxLevels (a wall is traced at every level). TASK 1138: a 550 mm tall, 10 mm wide dome (was the 482 mm block, 3 x 2 m:
@@ -131,7 +131,7 @@ const PLATEAU = [{ z: 1, loops: [sq(0, 0, 5)] }, { z: 2, loops: [sq(0, 0, 15)] }
   const ctr = { levelsOp: 'contour', levels: LV, baseDepth: 4, toolDia: 3, cutterShape: 'ballnose', supportsFrom: [cols] };
   const S = supportedLevelsFor(ctr, outer, null, [], {});
   ok(S.levels !== LV, 'the Contour reads its levels with the hand-cut columns joined');
-  const C = levelsContour(S.levels, { leftover: 0.05, depth: 4, cutter: BALL });
+  const C = levelsContour(S.levels, { step: 0.05, leftover: 0.05, depth: 4, cutter: BALL });
   // the columns: the first level's loops that are not the plateau (the 10 mm square)
   const cols0 = S.levels[0].loops.filter((f) => f.length !== 8 || Math.abs(f[2] - f[0] - 10) > 1e-6);
   const colRegion = regionsFromRings(cols0.map((f) => { const r = []; for (let i = 0; i < f.length; i += 2) r.push([f[i], f[i + 1]]); r.push([f[0], f[1]]); return r; }), 'nonzero');
@@ -169,7 +169,7 @@ const PLATEAU = [{ z: 1, loops: [sq(0, 0, 5)] }, { z: 2, loops: [sq(0, 0, 15)] }
     const rough2 = addOnRelief(app, 'roughing', undefined, { bit: false });
     eq([rec(rough2.id).bitId, rec(rough2.id).stepDepth], [em.id, 0.5], 'a new Roughing on the relief starts with that bit at 0.5 mm');
     app.prepare.edit(contour.id);
-    eq([row('adaptiveHeights').style.display, row('leftover').style.display, row('leftover').classList.contains('is-off'), row('stepDepth').classList.contains('is-off')], ['', '', false, true], 'the card: Adaptive heights and Leftover shown, the Step depth greyed (the Leftover sets the heights)');
+    eq([row('adaptiveHeights').style.display, row('leftover').style.display, row('leftover').classList.contains('is-off'), row('stepDepth').classList.contains('is-off')], ['', '', false, false], 'the card: Adaptive heights and Leftover shown, the Step depth live (TASK 1154: the widest spacing; it was greyed: the Leftover set the heights)');
     eq(q('.cut-adaptive-heights').checked, true, 'the checkbox is on');
     app.press(row('leftover').querySelector('.cut-preset[data-value="0.1"]'));
     eq(rec(contour.id).leftover, 0.1, 'the Medium preset: Leftover 0.1');

@@ -12,7 +12,7 @@ const page = await openSimPage('1076-dome-label');
 if (!page) { console.log('skipped: no headless Edge/Chrome binary installed'); process.exit(0); }
 try {
   console.log(await openPart(page, PARTS.dome(), 'dome'));
-  await setPlan(page, { roughLayout: 'terraces', finishAllowance: 0.5, stepDepth: 1, toolDia: 6.35 }, null);
+  await setPlan(page, { roughLayout: 'terraces', stockSides: 0.5, stepDepth: 1, toolDia: 6.35 }, null);
   const s = await simulate(page);
   assert.deepStrictEqual(s.run.map((o) => o.label), ['Roughing'], 'the run: the Roughing');
   const last = await at(page, 1);

@@ -8,6 +8,7 @@
 //     (the tab stays); the export follows the stored positions; a stale stored position (no longer fitting) is snapped to where it fits.
 //  3. the app: the tab handles show only while the operation is OPEN; dragging one moves the tab (stored on that shape's geometry ref, saved), the count row shows
 //     the number (not Auto); Cancel restores; OK = ONE undo step (Undo / Redo); a refused spot moves nothing; Auto lays the tabs out again (one step); save + reload.
+import { openRowWords } from './op-row-1153.js'; // TASK 1153
 import assert from 'node:assert';
 import { open, createProfile, createNamedDesign } from './helpers/node-app.js';
 import { worldToScreen } from '#ui/coords.js';
@@ -179,7 +180,8 @@ await createNamedDesign(profile, 'shaper', 'Tabs 822');
     h.typed('.cut-depth', '0.156');
     h.pressEl('.cut-row[data-row="holdPart"] .cut-preset[data-value="tabs"]');
     h.typed('.cut-tab-count', '5'); h.typed('.cut-tab-width', '0.063'); h.typed('.cut-hold-thickness', '0.063');
-    ok(h.q('.cut-note').textContent.includes('Inside: 5 tabs, 0.063 in wide') && h.q('.cut-note').textContent.includes('Placed where a gap strip fits'), 'the card note: 5 tabs, placed where a gap strip fits');
+    // TASK 1153: the card's notes section is gone: its "5 tabs" is the row's; "Placed where a gap strip fits" (a description: nothing refused) is said nowhere now
+    ok(openRowWords(app).includes('5 gaps (tabs 0.063 in wide, 0.063 in thick)'), 'the row: 5 tabs: ' + openRowWords(app));
     let hs = h.handles();
     eq(hs.length, 5, 'the open operation: 5 tab handles on the outline');
     ok(hs.every((x) => onCircle(x)), 'each on the circle');

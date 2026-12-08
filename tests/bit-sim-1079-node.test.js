@@ -16,6 +16,7 @@
 //  F. MY BITS: a bit whose TYPE is changed in My bits after operations picked it (the owner's case, 2026-11-30). TASK 1085 (BUG-730 fixed): My bits asks whether the
 //     operation takes the new settings; kept, its card says "Changed in My bits" with Update; Update = it cuts with the ball nose.
 // Found bugs are KNOWN below (BUG-730..BUG-749, docs/BUG-ARCHIVE.md): their checks run and are expected to fail; one that starts passing fails the test (delete it).
+import { openRowSub } from './op-row-1153.js'; // TASK 1153
 import assert from 'node:assert';
 import { open } from './helpers/node-app.js';
 import * as M from './helpers/stl-mesh.js';
@@ -262,7 +263,7 @@ try {
       const got = nb.type === 'taperball' ? [sh.toolDia, sh.taperAngle, sh.shankDia] : nb.type === 'vbit' ? [sh.toolDia, sh.cutterAngle] : nb.type === 'bowl' ? [sh.toolDia, sh.cornerRadius] : [sh.toolDia];
       check(`E: ${bit.name}: the bit's profile fields reach the 3D unchanged`, sh.cutterShape === bit.type && JSON.stringify(got) === JSON.stringify(want), `${JSON.stringify(sh)}`);
     }
-    // a relief's Roughing and Contour (their depth is the model's: cutDepth 'model') deeper than the bit's cutting length: the card's one note line (task 842)
+    // a relief's Roughing and Contour (their depth is the model's: cutDepth 'model') deeper than the bit's cutting length: the one line (task 842; TASK 1153: on its row)
     clear();
     app.stl.openFile(M.binaryStl(M.dome(14, 16, 48)), 'dome.stl');
     addOnRelief(app); // TASK 1078: the part comes in in no operation: its Roughing added as the user does
@@ -272,9 +273,7 @@ try {
     V2_PLAN.set(`contour:${pk}`, { cutType: 'contour', cutDepth: 'model', stepDepth: 1.1, ...short });
     app.modes.showMode('prepare');
     for (const type of ['roughing', 'contour']) {
-      app.prepare.edit(storeOps().find((o) => o.type === type).id);
-      const notes = [...app.document.querySelectorAll('.cut-note div')].map((d) => d.textContent);
-      app.prepare.cancel();
+      const notes = openRowSub(app, storeOps().find((o) => o.type === type).id) || ''; // TASK 1153: the card's notes section is gone: the line is on the operation's row
       check(`E: a ${type} 14 mm deep with an 8 mm cutting length notes it`, notes.includes('This cut goes 14 mm deep, deeper than the 8 mm cutting length of BN 1/8.'), JSON.stringify(notes));
     }
     app.modes.showMode('design');

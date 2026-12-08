@@ -80,9 +80,8 @@ try {
     for (const bad of ['0', '-1', 'abc']) { typed(cls, bad); eq(rec()[field], v, `${label}: "${bad}" is refused`); }
     ok(Number(q(cls).value) > 0, `${label}: the box reverts to the stored value (${q(cls).value})`);
   }
-  // the export build at 0.01 mm step / 0.001 mm resolution stays quick, the note names the steps
+  // the export build at 0.01 mm step / 0.001 mm resolution stays quick (TASK 1153: the card's note that named the steps is gone with its notes section: a description)
   typed('.cut-step-depth', '0.01'); cb.checked = false; cb.dispatchEvent(new app.window.Event('change'));
-  ok(/steps/.test(q('.cut-note').textContent), 'the note shows: ' + q('.cut-note').textContent.slice(0, 80));
   for (const [label, set] of [['step 0.01', () => {}], ['resolution 0.001', () => { cb.checked = true; cb.dispatchEvent(new app.window.Event('change')); typed('.cut-step-deviation', '0.001'); }]]) {
     set();
     const t = performance.now(); const svg = exportOf(app); const ms = performance.now() - t;

@@ -23,7 +23,7 @@ try {
   app.modes.showMode('prepare');
   const clickAt = (x, y) => { const pc = doc.getElementById('prepare-canvas'); const p = worldToScreen(pc, { x, y }); app.click(Math.round(p.x), Math.round(p.y), { target: pc }); };
   clickAt(0, 20); remakeAs(app, 'roughing'); app.press(doc.querySelector('.cut-ok'));
-  clickAt(0, 20); remakeAs(app, 'contour'); app.press(doc.querySelector('.cut-ok'));
+  clickAt(0, 20); remakeAs(app, 'exterior'); app.press(doc.querySelector('.cut-ok')); // TASK 1153 (h): an Outside (a Contour is refused on a drawn square)
   const [o1, o2] = storeOps().map((o) => o.id);
   const items = () => app.prepare.opList.inspect().items.filter((i) => i.id);
   const lit = () => items().filter((i) => i.picked).map((i) => i.id);
@@ -46,7 +46,7 @@ try {
   clickAt(50, 120);
   eq([lit(), selected(), drawn()], [[], [], 0], 'empty canvas: nothing lit, nothing selected');
   // the model tapped BEFORE a new operation (owner 2026-12-06): each type's toolbar button starts with that shape in it (a type that cannot take it leaves it out)
-  for (const type of ['roughing', 'contour', 'pocket', 'exterior']) {
+  for (const type of ['roughing', 'pocket', 'exterior', 'interior']) { // TASK 1153 (h): no Contour on a drawn square (refused: tests/cards-settings-1153-node)
     app.press(doc.querySelector('.cut-cancel') || doc.body);
     clickAt(50, 120); clickAt(0, 20);
     const before = storeOps().length;

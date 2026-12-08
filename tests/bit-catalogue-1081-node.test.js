@@ -182,8 +182,8 @@ try {
     const pc = doc.getElementById('prepare-canvas');
     const p = worldToScreen(pc, { x: 0, y: 20 }); app.click(Math.round(p.x), Math.round(p.y), { target: pc });
     const pressEl = (sel) => { const e = elOf({ q, qa, press: app.press }, sel); assert.ok(e, sel + ' not found'); app.press(e); }; // TASK 1148: a bit's row: its type's tab first
-    pressEl('#op-type-contour');
-    eq(cardTypeOf(doc), 'Contour', 'a new Contour, open');
+    pressEl('#op-type-pocket'); // TASK 1153 (h): no Contour on a drawn square any more: the Bit menu read in a Pocket's card (the menu is the same for every type)
+    eq(cardTypeOf(doc), 'Pocket', 'a new Pocket, open');
     pressEl('.cut-bit-trigger');
     const rows = menuRows({ qa, press: app.press }, (o) => ({ id: o.dataset.bit, type: o.dataset.type, icon: pathsOf(o.querySelector('svg.bit-prof')), size: o.querySelector('.cut-bit-size').textContent })); // TASK 1148: tab by tab
     const typeIx = (b) => CUTTER_SHAPES.findIndex((t) => t.id === b.type);
@@ -194,13 +194,13 @@ try {
     eq(sizeOf('bit-up'), '1/8 in', 'a name that does not say its type: the size only too (TASK 1148: the tab says the type)');
     eq(sizeOf('bit-mislabel'), '1 mm', 'a name that says ANOTHER type ("tapered ball nose" on a ball nose): its size only (TASK 1148: it is listed under its own type tab)');
     pressEl(`.cut-bit-opt[data-bit="${bn.id}"]`);
-    const rec = () => storeOps().find((o) => o.type === 'contour').settings;
+    const rec = () => storeOps().find((o) => o.type === 'pocket').settings;
     eq([rec().bitId, rec().bitName, rec().cutterShape, rec().toolDia], [bn.id, '1/8 in ball nose', 'ballnose', IN('1/8')], 'picked: the operation stores cutterShape ballnose (the catalogue copy\'s)');
     eq([q('.cut-bit-cur').textContent, q('.cut-bit-line').hidden], ['1/8 in ball nose', true], 'the card: its Tool row says ball nose (TASK 1111: its name says it all: no line under it; no Cutter shape row)');
     eq(pathsOf(q('.cut-bit-ic svg')), iconOf(bn), 'the Bit row shows the ball nose picture');
     app.prepare.ok();
     const ops = describeOperations(st, planEntries());
-    eq([ops[0].heading, toolOf({ cutType: 'contour', ...rec() }).label], ['Change to 1/8 in ball nose', '1/8 in ball nose'], 'the tool change and the operation say ball nose');
+    eq([ops[0].heading, toolOf({ cutType: 'pocket', ...rec() }).label], ['Change to 1/8 in ball nose', '1/8 in ball nose'], 'the tool change and the operation say ball nose');
     console.log('5 the Bit menu: ok');
   }
 } finally {

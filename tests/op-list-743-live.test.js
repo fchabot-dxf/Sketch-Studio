@@ -7,7 +7,7 @@
 //  * TASK 745: NO arrow buttons; a drag reorders (one undo step each: the footer's Undo puts the order back): on the desktop a mouse drag on the grip, on the
 //    phone a PRESS-AND-HOLD (the row lifts) then a drag anywhere on the row; on the phone a quick swipe on the list scrolls it and reorders nothing, and a
 //    hold released without a move selects nothing and reorders nothing; each row's delete bin unassigns its regions (one undo step brings them back);
-//  * Export 2D: the same operations in the same order under the same headings; a header picks its elements. Operations are DISPLAY ONLY (owner ruling,
+//  * Export 2D: the same operations in the same order (TASK 1153: no tool headings, each header names its bit); a header picks its elements. Operations are DISPLAY ONLY (owner ruling,
 //    the 743 send-back): the downloaded SVG is byte-identical before and after the reorders, with no <g id> / <title> / data-*;
 //  * phone: the list is a folded bar at the bottom (opens on a tap), its grips and bins are 44 px wide, no sideways scroll.
 // Screenshots to .evidence/743/.
@@ -262,10 +262,11 @@ try {
     await clickEl('#btn-redo');
     await waitFor(`[...document.querySelectorAll('#prepare-ops .ops-name')].map((e) => e.textContent).join('|') === ${JSON.stringify(rowsText(l3).join('|'))}`, label + ': Redo of the drag');
 
-    // Export 2D: the same operations, the same order, the same headings
+    // Export 2D: the same operations, the same order. TASK 1153 (PART 8, owner: "dont keep the line about tool change"): no tool headings there either; each header
+    // names its bit, as Prepare's row does (its words: the row's first line, then its second, bit first)
     const l2d = await export2d(label);
-    assert.deepStrictEqual(l2d.filter((t) => t.startsWith('# ')), ['# Change to ⅛″ end mill', '# Change to ¼″ end mill'], label + ': 2D: the tool headings');
-    assert.deepStrictEqual(l2d.filter((t) => !t.startsWith('# ')), l3.filter((t) => !t.startsWith('# ')).map((t) => t.replace(/^\d+\. /, '').replace(/ \| (?:⅛″|¼″) end mill(?: · )?/, ' | ').replace(' | ', ' · ')), label + ': 2D: the operations in the Prepare order, in its words');
+    assert.deepStrictEqual(l2d.filter((t) => t.startsWith('# ')), [], label + ': 2D: no tool headings (TASK 1153)');
+    assert.deepStrictEqual(l2d, l3.filter((t) => !t.startsWith('# ')).map((t) => t.replace(/^\d+\. /, '').replace(' | ', ' · ')), label + ': 2D: the operations in the Prepare order, in its words (its bit included)');
     await shot(`${D}-export-2d-ops.png`, phone ? null : ['#review-stage']);
     if (!phone) await shot(`${D}-export-2d-list.png`, '#review-cuts', 2);
     // a tap on an operation's header picks every element of it (the two 1/8 in holes)

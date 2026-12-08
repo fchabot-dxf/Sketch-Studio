@@ -181,6 +181,8 @@ try {
   await waitFor(REVIEW_BUILT, 'the 3D build', 15000);
   await waitFor(`${view}.then((v) => { const i = v.inspect(); return i.mapLoaded && i.edgeLoaded; })`, 'the plywood photos', 15000);
   await clickEl('#review-reset'); await sleep(300);
+  // TASK 1153 (PART 8): the Simulation stage's Operations card floats over the view's bottom left: folded, so the pixel rows / corners measured are the view's own
+  if (await evalJs(`!!document.querySelector('#review-ops .ops-body') && !document.querySelector('#review-ops .ops-body').hidden`)) { await clickEl('#review-ops .ops-head'); await sleep(200); }
 
   // 1. the clear colour: the Design canvas's paper token, and on screen (grid off: a corner of the view is pure paper)
   const s0 = await state();
@@ -320,6 +322,8 @@ try {
   await openStage('review');
   await waitFor(REVIEW_BUILT, 'app mode: the 3D build', 15000);
   await clickEl('#review-reset'); await sleep(300);
+  // TASK 1153 (PART 8): the Simulation stage's Operations card floats over the view's bottom left: folded, so the pixel rows / corners measured are the view's own
+  if (await evalJs(`!!document.querySelector('#review-ops .ops-body') && !document.querySelector('#review-ops .ops-body').hidden`)) { await clickEl('#review-ops .ops-head'); await sleep(200); }
   const sa = await state();
   assert.strictEqual(sa.background, paper, 'app mode: the paper');
   await checkMarks('lines', 'app mode');

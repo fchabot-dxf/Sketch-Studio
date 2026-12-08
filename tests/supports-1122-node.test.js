@@ -208,8 +208,7 @@ let saved = null;
     ok(set() && supEls().length >= 4, `3: the canvas draws the open Roughing's supports: ${supEls().length}`);
     ok(supEls().every((e) => e.classList.contains('sk-support-hand')), '3: every one in the hand-cut look');
     eq(doc.querySelectorAll('#prepare-support-group .sk-support-grid').length, 1, '3: ONE grid handle');
-    const note = () => [...doc.querySelectorAll('.cut-note div')].map((d) => d.textContent);
-    ok(note().some((t) => new RegExp(`^Supports: ${supEls().length} columns, cut off by hand afterwards$`).test(t)), '3: the note: ' + note().join(' | '));
+    // (TASK 1153: the card's note that counted the supports is gone with its notes section: a description; the canvas draws them, counted above)
     app.prepare.ok();
     eq(st.history.length, n0 + 1, '3: the edits of the open Roughing, OK: one undo step');
     ok(opKeyOf(V2_PLAN.get(key)).includes('"supports":{"shape":"columns"'), '3: the operation key holds the supports: ' + opKeyOf(V2_PLAN.get(key)));

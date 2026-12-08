@@ -449,8 +449,15 @@ export function typeRefusal(type, keys) {
   const open = keys.filter((k) => parseKey(k).kind === 'chain').length, an = /^[aeiou]/i.test(t.menuLabel) ? 'an' : 'a', needs = `${an} ${t.menuLabel.toLowerCase()} needs a closed shape`;
   if (closedOnly(t) && open) return keys.length === 1 ? `This open line can’t be ${an} ${t.menuLabel}: ${needs}` : `${open === keys.length ? `These ${open} open lines` : `${open} of the ${keys.length} shapes are open lines and`} can’t be ${an} ${t.menuLabel}: ${needs}`; // owner turn 2716's wording
   if (type === STOCK_TYPE_ID && keys.length > 1) return `The Stock is one shape, not ${keys.length}`;
+  // TASK 1153 (h): a Contour only on a 3D part (a relief's levels, a Fusion slope): on a drawn shape it is the plain Inside / On line / Outside cut (those buttons)
+  if (type === CONTOUR_TYPE) {
+    const flat = keys.filter((k) => { const r = regionOf(k) || {}; return !r.slope && !(Array.isArray(r.levels) && r.levels.length); }).length;
+    if (flat) return keys.length === 1 ? CONTOUR_FLAT_WORDS : `${flat} of the ${keys.length} shapes ${flat === 1 ? 'is a drawn shape' : 'are drawn shapes'}: ${CONTOUR_FLAT_WORDS.charAt(0).toLowerCase()}${CONTOUR_FLAT_WORDS.slice(1)}`;
+  }
   return null;
 }
+/** TASK 1153 (h): the plain line when a Contour is asked for a drawn shape. */
+export const CONTOUR_FLAT_WORDS = 'A Contour finishes a 3D part (a relief or a sloped shape): for a drawn shape use Inside, On line or Outside';
 // TASK 1111: THE BIT A NEW OPERATION STARTS WITH: the last bit picked from My bits (the card's Tool menu) for an operation of its KIND (a Roughing, a Contour, or one
 // of the 2D types: their levelsOp, else '2d'), while that bit is still in My bits; none (nothing picked yet on this page, or the bit was deleted) = no bit: the new
 // operation asks for one. App state, like the step depth above: ONE memory per kind.
@@ -643,6 +650,26 @@ export function supportsNoteItems(sup) {
   if (unused.length) out.push({ text: `${unused.length} support edit${unused.length === 1 ? ' is' : 's are'} off the work area (kept)` });
   return out;
 }
+/** TASK 1153: why a cut's Hold part was REFUSED (its holdSummary / its cut's `hold`, role 'refused'), in plain words: "tabs refused: <why>; cut without them". THE words of
+ *  the refusal (the Operations list row, operations.js describe, and holdNoteItems). */
+export function holdRefusalWords(hold) {
+  const u = docUnit(), f = (mm) => lengthText(mm, { unit: u, show: 'field' });
+  const what = hold.mode === 'skin' ? 'onion skin' : 'tabs';
+  const why = hold.error === 'thickness' ? `${hold.mode === 'skin' ? 'skin' : 'tab'} thickness ${f(hold.thickness)} ${u} is not less than the cut depth ${f(Number(hold.fullDepth))} ${u}: nothing to hold`
+    : hold.error === 'no room' ? `no straight or curved stretch is long enough for a ${f(hold.width)} ${u} tab`
+    : hold.error === 'tab narrow' ? `the tab width ${f(hold.width)} ${u} is not wider than the ${f(hold.toolDia)} ${u} bit: no wood would stay` // TASK 775
+    : hold.error === 'offset' ? (hold.written > 0 // TASK 787: the Origin offsets every gap's ends by the cut offset: the gaps are laid out round tabs of the tab width - 2 x the offset
+      ? `with the ${f(hold.offset)} ${u} offset each tab needs ${f(hold.written)} ${u} of outline (the tab width - 2 x the offset) and they do not fit`
+      : `the ${f(hold.offset)} ${u} offset is half the ${f(hold.width)} ${u} tab width or more: no tab would stay`)
+    : HOLD_REFUSED[hold.error] || hold.error;
+  return `${what} refused: ${why}; cut without them`;
+}
+/** TASK 1153: fewer tabs than asked (a pass / an On line cut's strokes: `count` < `requested`), in plain words, else null: "only 2 of 4 tabs fit" (TASK 822: kept off a
+ *  narrow part of the outline: ": part of the outline is too narrow for a gap strip"). THE words (the Operations list row and holdNoteItems). */
+export function holdShortfallWords(hold) {
+  if (!hold || !(hold.count < hold.requested)) return null;
+  return `only ${hold.count} of ${hold.requested} tabs fit${hold.narrow && hold.role !== 'stroke' ? ': part of the outline is too narrow for a gap strip' : ''}`;
+}
 /**
  * holdNoteItems(storedRec, hold) — TASK 742: the card note of a held record (doc unit), from its holdSummary: "Outside: 4 tabs, 10 mm wide, 2 mm thick:
  * 1 pass at 16 mm + 4 gaps at 18 mm", then "Gaps: cut the side against the part; the return leg is optional"; an onion skin "Outside: onion skin 2 mm:
@@ -656,16 +683,8 @@ export function holdNoteItems(storedRec, hold) {
   // (3 decimals while Length precision is Auto, as its tab width / thickness / depth fields and the Operations list show them: "0.063 in thick", not 0.0625)
   const u = docUnit(), f = (mm) => lengthText(mm, { unit: u, show: 'field' });
   const name = (cutTypeById(storedRec.cutType) || {}).menuLabel || 'Cut';
-  const what = hold.mode === 'skin' ? 'onion skin' : 'tabs';
   if (hold.role === 'refused') {
-    const why = hold.error === 'thickness' ? `${hold.mode === 'skin' ? 'skin' : 'tab'} thickness ${f(hold.thickness)} ${u} is not less than the cut depth ${f(Number(hold.fullDepth))} ${u}: nothing to hold`
-      : hold.error === 'no room' ? `no straight or curved stretch is long enough for a ${f(hold.width)} ${u} tab`
-      : hold.error === 'tab narrow' ? `the tab width ${f(hold.width)} ${u} is not wider than the ${f(hold.toolDia)} ${u} bit: no wood would stay` // TASK 775
-      : hold.error === 'offset' ? (hold.written > 0 // TASK 787: the Origin offsets every gap's ends by the cut offset: the gaps are laid out round tabs of the tab width - 2 x the offset
-        ? `with the ${f(hold.offset)} ${u} offset each tab needs ${f(hold.written)} ${u} of outline (the tab width - 2 x the offset) and they do not fit`
-        : `the ${f(hold.offset)} ${u} offset is half the ${f(hold.width)} ${u} tab width or more: no tab would stay`)
-      : HOLD_REFUSED[hold.error] || hold.error;
-    const text = `${name}: ${what} refused: ${why}; cut without them`;
+    const text = `${name}: ${holdRefusalWords(hold)}`;
     return [{ text, warn: text.slice(name.length + 2), title: 'Hold part is not applied to this cut' }];
   }
   if (hold.mode === 'skin') return [{ text: `${name}: onion skin ${f(hold.thickness)} ${u}: 1 pass at ${f(hold.depth)} ${u}` }];
@@ -701,18 +720,17 @@ function planHoldNoteItems(state, opts) {
 /** TASK 777: the short note line for an open toolpath (e.g. Loop-off programmed clearing). */
 export const OPEN_PATH_AUTOPASS_NOTE = 'AutoPass runs back along it on the next pass';
 
-// TASK 745: the PROGRAMMED POCKET. The last stepover / finish allowance / raster angle / Loop (TASK 750) set on any record are the next record's when its
-// Clearing is first set to a computed pattern (null = never set: the declared default, #core POCKET_CLEARING; the allowance by document unit; Loop off).
-// A new pocket's Clearing is Freehand (the default). App state, like the step depth above.
-let lastStepoverV = POCKET_CLEARING.stepoverPct.default, lastAllowanceV = null, lastRasterAngleV = POCKET_CLEARING.rasterAngle.default, lastLoopV = false;
+// TASK 745: the PROGRAMMED POCKET. The last stepover / Loop (TASK 750) set on any record are the next record's when its Clearing is first set to a computed pattern
+// (null = never set: the declared default, #core POCKET_CLEARING; Loop off). A new pocket's Clearing is Freehand (the default). App state, like the step depth above.
+// TASK 1153 (e): a new programmed pocket's Finish allowance and Raster angle are FIXED (no rows): the document unit's default allowance (allowanceDefault) and Auto
+// (POCKET_CLEARING.rasterAngle.default): pocketFixed below; a stored value is kept and honoured.
+let lastStepoverV = POCKET_CLEARING.stepoverPct.default, lastLoopV = false;
 export const lastStepover = () => lastStepoverV;
 export function rememberStepover(pct) { const n = Number(pct); if (n > 0) lastStepoverV = n; return lastStepoverV; }
-export const lastFinishAllowance = () => lastAllowanceV ?? allowanceDefault(docUnit());
-export function rememberFinishAllowance(mm) { const n = Number(mm); if (Number.isFinite(n) && n >= 0) lastAllowanceV = n; return lastFinishAllowance(); }
 export const lastLoop = () => lastLoopV;
 export function rememberLoop(on) { lastLoopV = on === true; return lastLoopV; }
-export const lastRasterAngle = () => lastRasterAngleV;
-export function rememberRasterAngle(v) { if (v === 'auto') { lastRasterAngleV = 'auto'; return lastRasterAngleV; } const n = Number(v); if (Number.isFinite(n)) lastRasterAngleV = n; return lastRasterAngleV; }
+/** TASK 1153 (e): the FIXED settings of a programmed pocket (its card has no rows for them): { finishAllowance, rasterAngle }. */
+export const pocketFixed = () => ({ finishAllowance: allowanceDefault(docUnit()), rasterAngle: POCKET_CLEARING.rasterAngle.default });
 
 /**
  * clearingSummary(key, storedRec, state, loops, loopPolys, owned) — TASK 745: what a programmed pocket's clearing is, read off THE derivation (deriveCuts through
@@ -849,7 +867,7 @@ export function steppedNoteItems(storedRec) {
   // outline spacing (tolerances finer than any inch fraction: always decimals)
   const u = docUnit(), f = (mm) => lengthText(mm, { unit: u, show: 'field' });
   const name = s.label || (cutTypeById(storedRec.cutType) || {}).menuLabel || 'Stepped cut';
-  if (s.error) return [{ text: `${name}: the slope could not be read (${s.error}): nothing is cut` }];
+  if (s.error) return [{ text: `${name}: ${slopeErrorWords(s.error)}: nothing is cut` }];
   const n = `${s.count} step${s.count === 1 ? '' : 's'}`;
   const g = f;
   const gTol = (mm) => lengthText(mm, { unit: u, show: 'field', fractions: false });
@@ -934,7 +952,7 @@ export function levelsNoteItems(storedRec, sum) {
   const u = docUnit(), f = (mm) => lengthText(mm, { unit: u, show: 'field' });
   const name = sum.op === 'contour' ? 'Contour' : 'Roughing';
   if (sum.refused) { const t = `${name}: nothing to cut: ${ROUGHING_REFUSED[sum.refused]}`; return [{ text: t, warn: t.slice(name.length + 2) }]; } // TASK 810: the boundary's reason
-  if (!sum.depths.length) { const t = `${name}: nothing to cut (no level, or the part has no depth)`; return [{ text: t, warn: t.slice(name.length + 2), title: 'set the part\u2019s depth' }]; }
+  if (!sum.depths.length) { const t = `${name}: nothing to cut (${NO_LEVEL_WORDS})`; return [{ text: t, warn: t.slice(name.length + 2), title: 'set the part\u2019s depth' }]; }
   const items = [];
   const n = sum.depths.length, span = `${n > 1 ? `${f(sum.depths[0])} to ` : ''}${f(sum.depths[n - 1])} ${u}`;
   const walls = sum.passes - (sum.rings || 0); // TASK 1124: Adaptive heights: the fill rings over the flatter ground counted apart
@@ -1218,7 +1236,28 @@ export function itemOf(key, storedRec, ctx, { request = true, opId = null, item 
 }
 export function pathsOf(key, storedRec, ctx, opts) { const it = itemOf(key, storedRec, ctx, opts); return it === undefined ? undefined : it.paths; }
 /** TASK 817: the generated paths of an entry already resolved (planEntries: { target, rec }), as pathsOf. */
-export function entryPathsOf(target, resolvedRec, ctx, opts) { const it = lookupPaths(ctx, target, effectiveCutRecord(resolvedRec), opts); return it === undefined ? undefined : it.paths; }
+export function entryPathsOf(target, resolvedRec, ctx, opts) { const it = entryItemOf(target, resolvedRec, ctx, opts); return it === undefined ? undefined : it.paths; }
+/** TASK 1153: the whole generated item of an entry already resolved ({ paths, levels }, as itemOf), or undefined while it is generating / not asked for. */
+export function entryItemOf(target, resolvedRec, ctx, opts) { return lookupPaths(ctx, target, effectiveCutRecord(resolvedRec), opts); }
+/**
+ * TASK 1153 (the card's notes section is gone; a REFUSAL stays visible on the operation's Operations list row): why an entry (resolved record `resolvedRec`, its generated
+ * item's level facts `levels`) makes NOTHING, in plain words, else null: a Roughing's / Contour's boundary or heights (ROUGHING_REFUSED), a part with no level or no depth,
+ * a slope that could not be read. THE words (operations.js describe; levelsNoteItems / steppedNoteItems read the same).
+ */
+export function nothingToCutWords(resolvedRec, levels) {
+  const rec = resolvedRec ? effectiveCutRecord(resolvedRec) : null;
+  if (!rec) return null;
+  if (rec.levelsOp) {
+    const k = levels && levels.bandEmpty ? 'band' : levels && levels.roughingError && ROUGHING_REFUSED[levels.roughingError] ? levels.roughingError : null;
+    if (k) return ROUGHING_REFUSED[k];
+    if (!rec.slope || hasLevels(rec)) return NO_LEVEL_WORDS;
+  }
+  if (rec.terraceAs && rec.slope) { const s = steppedSummary(resolvedRec); if (s && s.error) return slopeErrorWords(s.error); }
+  return null;
+}
+/** TASK 1153: the words of a part with no level (or no depth) to cut, and of a slope that could not be read. */
+export const NO_LEVEL_WORDS = 'no level, or the part has no depth';
+export const slopeErrorWords = (error) => `the slope could not be read (${error})`;
 /** TASK S3: whether a plan item (a membership: `item` = '<op id>|<geometry key>') is OUT OF DATE (op-paths.js): an entry resolved (planEntries), or a member item (planMemberItems). */
 export function entryOutOfDate(target, resolvedRec, ctx, item, opId = null) { return isOutOfDate(ctx, target, effectiveCutRecord(resolvedRec), item, opId); }
 export function itemOutOfDate(key, storedRec, ctx, item, opId = null) { const input = pathsInputOf(key, storedRec); return Boolean(input) && isOutOfDate(ctx, input.target, input.rec, item, opId); }

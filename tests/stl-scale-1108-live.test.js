@@ -89,6 +89,10 @@ const typeSize = async (axis, text) => {
   await sleep(300);
   await clickEl('#prepare-panel .stl-card .stl-ok'); // TASK 1126: a change of the Mesh card is applied by its OK
   await sleep(300);
+  // TASK 1153 PART 6 (owner: "Ok should close the card"): the Mesh card's OK folds it; its title unfolds it again, as the user does for the next change
+  await waitFor(`document.querySelector('#prepare-panel .stl-card').dataset.open === 'false'`, 'the OK folded the Mesh card');
+  await clickEl('#prepare-panel .stl-head');
+  await waitFor(`document.querySelector('#prepare-panel .stl-card').dataset.open !== 'false'`, 'the Mesh card unfolded');
 };
 const openStl = async (what) => {
   await evalJs('delete window.showOpenFilePicker'); // the <input type=file> path (as on a phone): the chooser can be intercepted
@@ -189,6 +193,10 @@ try {
   await waitFor(`document.querySelector('#prepare-panel .stl-link').getAttribute('aria-pressed') === 'false'`, 'phone: the link off');
   await clickEl(`${DIM('z')} .cut-step[data-d="1"]`);
   await clickEl('#prepare-panel .stl-card .stl-ok'); // TASK 1126: a change of the Mesh card is applied by its OK
+  // TASK 1153 PART 6: the OK folds the Mesh card; its title unfolds it again for the next change
+  await waitFor(`document.querySelector('#prepare-panel .stl-card').dataset.open === 'false'`, 'phone: the OK folded the Mesh card');
+  await clickEl('#prepare-panel .stl-head');
+  await waitFor(`document.querySelector('#prepare-panel .stl-card').dataset.open !== 'false'`, 'phone: the Mesh card unfolded');
   await cardIs({ x: '60', y: '40', z: '10' }, 'phone: unlinked, Height + -> 60 x 40 x 10');
   const q2 = await part();
   assert.deepStrictEqual([q2.deepest, q2.ops], [10, q0.ops], 'phone: 10 deep, the Roughing kept');
@@ -218,6 +226,7 @@ try {
   assert.deepStrictEqual((await part()).ops, q0.ops, 'phone: the Roughing kept');
   await clickEl('#btn-undo');
   await cardIs({ x: '60', y: '40', z: '10' }, 'phone: Undo -> 60 x 40 x 10 (the hold was one step)');
+  if (await evalJs(`document.querySelector('#prepare-panel .stl-card').dataset.open === 'false'`)) await clickEl('#prepare-panel .stl-head'); // TASK 1153 PART 6: the OK folded it
   await evalJs(`document.querySelector('#prepare-panel .stl-body').scrollTop = 0`);
   await shot('live-phone-card.png', '#prepare-panel .stl-card');
 

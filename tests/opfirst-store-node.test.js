@@ -92,24 +92,8 @@ try {
   eq([pocketBC.settings.stepover, pocketBC.geometry.map((g) => g.key)], [25, [K.B, K.C]], '4: the stepover is its operation\'s: B and C share it');
 } finally { await app.close(); }
 
-// 3. TASK S2: a Contour has its OWN depth: the Roughing's depth edited, the Contour stays where it was set (owner ruling turn 2713)
-{
-  V2_PLAN.use(null).clear(); // the store is module state: the first page's plan is still in it (as CUT_PLAN was)
-  const app2 = await open({ host: 'shaper' });
-  try {
-    const st = app2.state;
-    const K = drawSquares(st);
-    app2.modes.showMode('prepare');
-    const { make, editOp } = flows(app2, K);
-    make(['A'], { cutType: 'roughing', cutDepth: 8 });
-    make(['A'], { cutType: 'contour', cutDepth: 8 });
-    const contourDepth = () => planEntries().find((e) => e.planKey === contourKeyOf(K.A)).rec.baseDepth;
-    eq(contourDepth(), 8, '3: the Contour runs to its own 8 mm');
-    editOp('A', { cutDepth: 10 }); // A's first operation: the Roughing
-    eq([getPlanRecord(K.A).cutDepth, contourDepth()], [10, 8], '3: the Roughing set to 10 mm: the Contour stays at its own 8 mm');
-    eq(describeOperations(st).map((o) => o.cutType), ['roughing', 'contour'], '3: two operations: the Roughing and the Contour');
-  } finally { await app2.close(); }
-}
+// 3. (TASK 1153 (h): retired: it gave a DRAWN square a Contour (its own depth beside the Roughing's); a Contour is refused on a drawn shape now, and a saved one opens as its
+// plain Inside / On line / Outside cut: tests/cards-settings-1153-node. A relief Contour's own depth: tests/opfirst-relief-live.)
 // 5. the list order
 {
   V2_PLAN.use(null).clear();

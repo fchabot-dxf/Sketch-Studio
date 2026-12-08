@@ -20734,6 +20734,165 @@ board's height). The plan (scratchpad plan_1143.txt) built in #core, with the ow
 - **roughing-contour-792-desktop-live**: `24 roughing levels, one pocket each` was the polygon engine's. Now the export is checked against the card's Roughing note (levels = distinct 1/4 in depths, pockets, loops: the same cuts) and pinned: 22 levels (1..17, 20..24), 21 pockets, 24 On line loops (.evidence/1143/r3-792-export-levels.txt). The phone twin passed unchanged.
 - **Every live test that opens a relief and makes a Roughing**, listed from the import graph (.evidence/1143/r3-list2.mjs strict call patterns: 49; r3-list3.mjs broad names: 54, comment lines stripped, helpers imported by more than 8 live tests left out) plus the families named by the advisor that the scan cannot see (corpus- or page-built parts: export-sim-801*, review-*, hold-part-*, opfirst-relief, opfirst-ui-s2, stockkeep-864, cam-paths-787-review, the sim's circle / scribble): 71 files (.evidence/1143/r3-run-list.txt), run one at a time in three main-lane takes: 71 of 71 rc=0, 1713 s (.evidence/1143/r3-live.out, logs in .evidence/1143/r3live/).
 
+## TURN 1153
+
+Task 1153 (owner: simpler Shaper operation cards; tasks 1139 + 1153 as one), worktree `agents/cards-1153`, one commit per part.
+
+### PART 1: the card's notes section goes (owner: "these notes section is useless remove it")
+Every note kind the card could show (main c7d626f3: the card's `.cut-note` area, built by prepare-view.js factsOf lines 1108-1112 + prepare-stage.js cardModel's `line`), and where each went:
+- DESCRIPTIONS (gone; said nowhere now): cut-plan.js steppedNoteItems "Pocket 1 (8mm): 8 steps, 1 to 8 mm · outlines 0.176 mm apart" (+ its close-outline warning) and "undercut below X cut straight";
+  levelsNoteItems "Roughing: N levels, a to b, terraces: N paths", "Roughing: X left on every wall for the Contour", "Roughing: N bands narrower than X left uncut", "Roughing: up to N raised
+  areas left standing ...", "Contour: N levels ...: N passes along the walls and N rings ..."; holdNoteItems "Outside: 4 tabs, 10 mm wide, 2 mm thick: 1 pass at ... + 4 gaps at ...", "Gaps: cut the
+  side against the part ...", "Outside: onion skin ...", "Tabs: N gaps of X left uncut ...", "Each gap keeps X of wood ...", "Placed where a gap strip fits ..."; clearingNoteItems "Pocket: spiral, 12 turns in
+  1 line + wall, stepover, m of path, about N min", "Drawn for a X bit ...", "Wall cut in the same line ...", "Depth passes: set Pass Depth or AutoPass on the Origin", "AutoPass runs back along it ...",
+  the leftover "Leftover: X not reached by a X bit" + its reason (drawn orange on the canvas); supportsNoteItems "Supports: N columns, ..." / "none in the work area" / "N support edits off the
+  work area (kept)" (the canvas draws the supports). The row's existing words already carry the counts (levels, gaps, turns: operations.js describe).
+- REFUSALS (nothing is made, or not what was asked): ON THE OPERATION'S ROW (operations.js describe, its second line; THE words: cut-plan.js): a Roughing / Contour with nothing to cut and why
+  (nothingToCutWords: ROUGHING_REFUSED: no Stock / no shape / shape gone / no room / band; "no level, or the part has no depth"; a slope that could not be read), refused tabs / skin and why
+  (holdRefusalWords; was "tabs refused on N"), fewer tabs than asked (holdShortfallWords "only 2 of 4 tabs fit[: part of the outline is too narrow for a gap strip]"), a refused clearing and why
+  ("refused: <CLEARING_REFUSED>; cut as Freehand"; was "refused on N: cut as Freehand"), a refused Loop ("loop refused: <why>"), deeper than the bit's cutting length (tool-table.js cutLengthNote:
+  "never a refusal" in 842's words, but the wood is not what was asked: kept visible, the conservative reading).
+- ACTION REFUSALS (the card's one `line`: a shape an open operation cannot take, a type pick that left shapes out, a boundary Pick on an open line): Prepare's one-line notice
+  (#prepare-notice), the place the same refusal already had when no card is open (the row is hidden while an operation is open: TASK 1106).
+- Not the notes section, kept: the Tool row's own line (bit summary / "Choose a tool"), its V-bit pocket / ball nose scallop line (.cut-bit-note), "Changed in My bits", the stepover's "= 2.4 mm".
+Tests: cards-notes-1153-node (fail-first on main: `.evidence/1153/fail-first-part1.txt`: the card had its notes area; the row said "1 shape: nothing to cut"); every test that read `.cut-note`
+reads the operation's row (tests/op-row-1153.js, op-row-1153-live.js rowWordsLive) or, where it counted a description (levels, passes, steps), the same words from cut-plan.js's note
+functions (cardNoteLive / steppedNoteItems: those functions keep no app caller once PART 8 drops the 3D info's notes: listed for a later removal). Retired: noshift-813-live's note cases (a
+note appearing / changing / going, the long note scrolling in its area), note-warnings-825-live's V1 (warnings first, fade + chevron: now "no notes area; the Outside's row says only 5 of 8
+tabs fit"), landscape-card-1098-live's "the note area keeps its three lines", the card's warning colour in stepped-spacing-716-live. online-tabs-775-node: 11 digest sets' Operations words
+changed on purpose (their rows now say why tabs / a clearing are refused; download, preview copy, 3D identical).
+
+### PART 2: settings removed or fixed (the audit, items a-h)
+Rows out of the cards (markup, handlers, steppers, presets, CARD_TABS and CUT_TYPES `params` all drop them; their param-hints entries go): On line Offset (a), boundary Tool (b),
+Smoothing (c), Layout / Order / Min terrace width / Split into files + its number (f), Raster angle (e), Adaptive heights (g). Shown only where they act: Adaptive stepping + Resolution
+(a sloped Fusion region only, d), a Pocket's Finish allowance (gone: Roughing only, e), Walls (a sloped region's Contour only, d). Renamed: "Boundary offset" -> "Clear around part" (b),
+"Leftover" -> "Ridge between passes" (g, plain, not "Stock to leave"). A new pocket's allowance / raster angle come from cut-plan.js pocketFixed (the unit's default, Auto; the memories
+lastFinishAllowance / lastRasterAngle that carried a Roughing's allowance into the next Pocket are removed). The Contour button refuses a drawn shape (cut-plan.js typeRefusal,
+CONTOUR_FLAT_WORDS). The On line offset keeps being WRITTEN (CUT_TYPES online `exportParams`, as the Stock's): the file never changes.
+Fixed values (checked): Smoothing LEVEL_SMOOTH.roughingMm 0.1 / contourMm 0.05 (packages/core/level-smooth.js:46-47); Pocket allowance POCKET_CLEARING.finishAllowance mm 0.5 / in 0.508;
+raster angle default 'auto'; Layout 'terraces', Order 'shallow', Min width 0, Split 'off', boundary tool 'outside', a new Contour adaptiveHeights true (CONTOUR_DEFAULTS), On line offset 0.
+
+A SAVED design (shaper-doc.js fixRemovedSettings, run where a document is read, idempotent):
+| item | a saved design with another value | its cut |
+| a On line offset | kept, still written to the file (exportParams); the preview never used it | unchanged |
+| b boundary Tool Inside / On | folded into the offset: offset' = growth - 1.25 x bit (growth = offset + rule x bit, or the calculated sum); the rule dropped | unchanged (byte-identical test) |
+| c Smoothing | kept, honoured | unchanged |
+| d Adaptive stepping on a drawn shape / Walls Sloped only on a relief | kept, honoured (adaptive does nothing without a slope) | unchanged |
+| e Pocket allowance / numeric raster angle | kept, honoured | unchanged |
+| f Layout Nested / Order Deepest / Min width / Split into files | kept, honoured (the split files still written) | unchanged |
+| g relief Contour with Adaptive heights off (saved before 1124) | kept: its card shows its Step depth (no Leftover row) | unchanged |
+| h Contour on a drawn shape | converted to Inside / On line / Outside by its Wall side (none = Inside), depth / offset / bit kept, id / tick / place kept | byte-identical (test) |
+Not converted (stays a Contour, cuts as before): a Contour holding a drawn shape AND a relief/slope, an empty one, one with a Top or Floor allowance.
+Test: cards-settings-1153-node: the saved design (tests/cards-saved-1153.js: every removed value, 3 drawn Contours) exported by origin/main c7d626f3 (tests/cards-saved-1153-make.mjs ->
+tests/fixtures/cards-1153-saved.json: 101556-byte file + 16 split files) == this branch after save + open, byte for byte. Fail-first on main: `.evidence/1153/fail-first-part2.txt`.
+Engine branches unreachable for NEW designs (left for a later removal, packages/core untouched: task 1143 is rewriting relief roughing): stepped-cut.js:934-935 / :969 (levelsRoughing
+nested layout, Min terrace width), :716 depthFirstPerArea deepestFirst, :758 boundaryToolBits for Inside / On (also for saved designs: converted on open), :1556 ownWallSkipped 'sloped'
+on a relief, :1581 + :620 path 3 / levelsCutAs wallSide (a drawn Contour: converted on open);
+level-smooth.js:61-66 smoothingOf with a stored value; pocket-clearing.js:211-212 a numeric raster angle; apps/shaper/src/split-files.js splitOf / export-payload.js:74 splitPlan (saved splits only).
+Supports in their own file STAYS: alone on the Passes tab under the Finish allowance and the Step depth (it never depended on the Split rows).
+Tests updated (each a removed row it pinned): all-tabs-1107, bit-catalogue-1081 (its Bit-menu check in a Pocket's card: no Contour on a drawn square), cut-offset-types / studio-encoding
+(the app's exportEncoding: On line still writes its offset), boundary-810 (no Tool row; Inside -18 = offset -24.35), exact-relief-1124 (no checkbox; a saved off Contour), level-smooth-809,
+number-stepper-730, param-hints-770, pocket-auto-angle-853, pocket-clearing-745 / 750, rough-order-1077, roughing-contour-792, stepped-adaptive-717, stepped-cut-714, stl-relief-807,
+split-files-888 (saved values set as a document holds them), opfirst-ui-s2 (its second operation of a drawn square is an Inside), opfirst-store §3 retired (a drawn square's Contour),
+op-row-pick-1132 (an Outside instead of a Contour).
+
+### PART 3: Step depth at the top (owner: "keep step depth at top")
+cut-panel.js CARD_TABS: the Tool tab is ['bit', 'stepDepth', 'leftover'] (was ['bit']), the two rows moved right under the Tool row in the markup (a tab shows its rows in DOM order).
+A Roughing's Step depth and a relief Contour's own step row ("Ridge between passes", its Leftover) are on the first tab, under the Tool menu. Consequence: a relief Contour's
+card has no Passes tab any more (its Passes rows were Smoothing, Split, Adaptive heights, Leftover: gone or moved). The owner may refuse: it is the one table entry to revert.
+Test: cards-steptop-1153-node (fail-first on main: `.evidence/1153/fail-first-part3.txt`). Updated: all-tabs-1107 (stepDepth on tool; the relief Contour's tabs), boundary-810,
+no-custom-1111 (the Tool tab's rows), number-stepper-730 (the steppers' DOM order), roughing-contour-792 / stepped-adaptive-717 (row order).
+
+### PART 4: wrong hints (param-hints.js, one line each)
+- cutType:roughing BEFORE "Clears the part level by level, leaving an allowance on the walls for a Contour." AFTER "Clears the part level by level, down to its shape. Nothing is left on the
+  walls unless you set a Finish allowance (for a Contour to take off)." (a new Roughing's allowance is 0: cut-plan.js startRecord)
+- cutType:contour BEFORE "Finishes the sloped walls: a pass along them at every fine step, no clearing." AFTER "Finishes a 3D part after its Roughing: passes that follow its slopes, and
+  rings over the flatter ground between them, leaving only a small ridge of wood." (TASK 1124's rings; TASK 1153 h: a 3D part only)
+- ttStepDepth BEFORE "... and you can still type another there. Empty: the bit’s diameter (a tapered bit: its tip), as the Origin’s pass depth." AFTER "... a Roughing that picks it starts
+  from this (on a 3D relief, never deeper than a small step its Contour can finish), and you can still type another there. Empty: the bit’s diameter (a tapered bit: its tip)."
+  (TASK 1124 RELIEF_ROUGH; "the Origin's pass depth" is a CNC word)
+BUG-ARCHIVE: no entry: these were findings of the settings audit the owner accepted, not owner-reported bugs (the archive's rule 5: audit findings stay in their audit). Test:
+cards-hints-1153-node (the three texts, no old phrase, no unit). (shaper.js CUT_TYPES roughing `desc` still says "leaving an allowance": no reader of `desc` in the app; left, reported.)
+
+### PART 5: the Operations row says "From model"
+operations.js describe: a Roughing's / Contour's Depth with no value (stored 'unset' / 'model': each shape to its own model depth) reads hintLabel('depthFromModel') = "From model" (the
+card's field and the canvas chip's words since 1131: ONE label), not "depth unset"; a flat type keeps "depth unset". Seen while the operation's paths are generating / out of date /
+without a bit (once generated the row says its levels' depths, as before). Test: cards-row-model-1153-node (the paths port answers a tick later, as the worker: the row while
+generating; fail-first on main "Roughing · depth unset": `.evidence/1153/fail-first-part5.txt`).
+
+### PART 6: the Mesh card's OK folds it (owner: "Ok should close the card")
+stl-card.js: OK calls onOk (stl-import.js apply: one slice, one undo step) and, when it sliced (res.ok), folds the card (its own disclosure: setOpen(false), which is not a Cancel:
+nothing is pending any more). A refused OK (the slice fails, e.g. the part raised clear of the board: the notice says why) keeps the card open with its change pending. Its title
+unfolds it again. Test: cards-mesh-ok-1153-node (fail-first on main: the card stayed open: `.evidence/1153/fail-first-part6.txt`). Updated: stl-pending-1126 (the card is unfolded before
+"closing it = Cancel"), stl-z-1121 / stl-scale-1108 (after an OK the card is unfolded again for the next change, as the user does).
+
+### PART 7: the Stock card's From model button
+The Stock card (stock-card.js: the board's Thickness, the Export footer) gets "From model" beside the field (index.html #review-stock-from-model, param-hints stockFromModel): ONE press
+sets the board's thickness once to stock.js reliefNeed() = the tallest relief's height placed by its Z position (each selection's thicknessMm - its STL source's zMm), through the
+field's own apply (ONE undo step, setStockField). A plain one-time set (no link, no detection, no nag); disabled while the field is (the board is a Stock operation's: set in Prepare)
+or when the design has no relief. Test: cards-stock-model-1153-node (no relief: disabled; a 20 mm dome on a 19.05 mm board: 20, one undo step, Undo; sunk 2 mm: 22; a second 26 mm
+dome: 26; the part changed after: the board stays). Fail-first on main: `.evidence/1153/fail-first-part7.txt` ("no entry stockFromModel": no such button).
+Choice made (reported): the button is on the footer's Stock card (the board's own thickness, every design); the Prepare Stock operation's card is not given one.
+
+### PART 2 item g REVERTED (owner, through the advisor: "KEEP the relief Contour's Adaptive heights checkbox and the plain step row")
+The owner used a relief Contour with Adaptive heights OFF at a 1/32 in step and liked it: item 2g's "always Adaptive heights / the checkbox goes" is CANCELLED. This commit puts back,
+as on main: the Adaptive heights box (cut-panel.js markup + handler, CUT_TYPES contour params, param-hints adaptiveHeights), its greying rule (on: the Step depth greyed, its Leftover
+live; off: the Step depth live, the Leftover greyed; the reasons now name "Ridge between passes"). The rename of "Leftover" stays. How Adaptive computes its heights is unchanged.
+With PART 3 the box sits on the Tool tab above the two rows it switches. Tests put back: exact-relief-1124-node (main's), exact-relief-1124-live / relief-contour-1138-live (main's,
++ PART 1's note reader, the box on the Tool tab), roughing-contour-792-live helper (the box pressed off again), cards-settings-1153 / cards-steptop-1153 / cut-offset-types.
+
+### PART 8: the Simulation stage's bottom card is the Operations list (owner: "Make this card the op card and also keep the tick check box on prepare and simulate" / "But dont keep the line about tool change")
+ONE list, mounted twice: prepare-stage.js declares the list's options once (listOptions) and exports mountList(host, { goTo }): another createOpList on Prepare's options (rows, ticks,
+the right-click / held-finger menu with Suppress, the lit row), refreshed with Prepare's (refreshLists); Edit / Duplicate there first show Prepare (goTo). shaper-app.js mounts it in
+#review-ops (index.html: #review-bottom = the 3D info line, then the card; #prepare-ops's look shared; phone: the width of the view, the shared fold folded at first, the .ops-* 44 px
+rules). A tick there is Prepare's tick (setOpsOn, one undo step): onPlanChange now re-enters the Simulation stage when it is showing, so its 3D / 2D / Paths views follow at once.
+Notes text gone: reviewInputs passes no planNotes lines (the 3D info keeps only the build's own lines: the board, the depth-unset cuts, the generating / out-of-date status).
+No "Change to <bit>" lines anywhere: Prepare's list had none (1132); the 2D / Paths Cuts list's tool headings go too (export-preview.js), its operation headers name their bit
+(Prepare's row words), .rv2d-tool CSS removed. Last non-test callers removed: cut-plan.js planNotes (its only caller was reviewInputs); review-view.js:402 inputs.notes now never
+set (review-* is task 1146's: not touched). op-list.js bitHeadings=true (its default) has no host left: op-list.js:198-212 unreachable from the app (1132's code: left).
+Test: cards-sim-list-1153-node (17 checks: the card, Prepare's rows / words / ticks, no heading rows, no "Change to" text, a tick there unticks the operation and the ticked plan /
+3D items lose it, its menu has Edit / Duplicate / Suppress (one undo step), a tap lights the row in both lists, Edit shows Prepare with it open; fail-first on main:
+`.evidence/1153/fail-first-part8.txt`); cards-sim-list-1153-live (desktop 1280x800 + phone 390x844). Updated: tests/helpers/node-app.js (mounts the card as shaper-app.js does),
+op-list-743-live (the 2D list: no tool headings, the bit in each header), stepped-cut-714 / stepped-spacing-716 / stepped-adaptive-717 / insert-stl-841 live (the 3D info line no
+longer carries the operations' notes; 841 reads the Roughing in the Operations card).
+PART 8 follow-up: the lists also refresh when the plan changes while Prepare is not showing (prepare-stage.js planChanged: paths generated, an Undo, another document).
+
+### Live run (every live test changed by this task, or reading a helper it changed, one at a time, in lock takes of <= 25 min): 86 files, all green at the end
+The live tests that failed on the first run were tests this task had not yet brought up to date, each fixed in the test (no app change):
+- the 3D info line no longer carries the operations' notes (PART 8): hold-part-742 helper (tabs / gaps), online-pocket helper (online-tabs-775: the tabs line), pocket-live helper
+  (pocket-clearing-745-export: the clearing line), roughing-contour-792 helper (its levels: read from the build), insert-stl-841 (Recalculate waits for the build, not the
+  levels line), polish-757 (desktop: one line; phone: one line, nothing to fold: the unfold step retired);
+- removed rows (PART 2): boundary-810 (no boundary Tool / Min terrace width), noshift-813 (a Pocket: no Finish allowance / Raster angle), hints-live helper (param-hints-770 rows:
+  no Finish allowance tooltip checks), prepare-drive-live helper (766: no "finish allowance +" edit), all-tabs-1107 (Pocket passes; an On line has no Offset);
+- Step depth on the Tool tab (PART 3): roughing-contour-792 helper (row order), rough-order-1077 helper, stepped-716 / stepped-717, relief-view-889 (a relief Contour has no
+  Passes tab);
+- hold-part-742 helper waited for tab marks that come with the Preview: it waits for the record's Tabs now; top-margin-1089 reads the note functions from its own page's modules.
+Quick: gate:quick waited behind the main lane, so the 344 quick tests that touch the Shaper app / node-app / cut-plan / param-hints were run directly: 344 pass.
+
+### Round 2: merged origin/main 1189b7e6 (task 1148)
+One conflict, tests/bit-catalogue-1081-node.test.js: kept 1148's tab-aware pressEl (elOf: a bit's row through its type tab) AND 1153's Pocket card (no Contour on a drawn square).
+Every bit pick of this task's tests goes through the shared helpers (tests/bits-1111.js pickOpen / pickBit -> 1148's bitOpt); no copies. bit-step-1104-live helper: the Step depth is
+read and typed on the Tool tab (PART 3). Phone 390x844, the Tool menu open over the card and closed (.evidence/1153/r2-phone-tool-menu-*.png): closed, the Step depth sits right under the
+Tool row; open, the menu (its End mill / Ball nose tabs) lies over both rows inside the card. gate:quick in full: GATE tier=quick files=767 pass=767 fail=0. Live (bits / Tool tab /
+conflicted files, 30 files, main-lane takes): all green after the bit-step-1104 fix. The Stock card's stale "From model" placeholder: left (it is the operation card's shared Depth
+field, cut-panel.js:798, not the Stock card's own code).
+
+### Round 3: the merge gate's five reds, origin/main b0aa521c (task 1143) merged
+- opfirst-relief-live: a REAL break of this branch (main: "Contour · 1–3.8 mm / 1 region · 7 levels"; this branch: "Contour / 1 shape", out of date). Cause: 1ecf626c's
+  planChanged() refreshed the lists when a document was restored outside Prepare; the list reads its rows' paths, which files each membership (op-paths.js, TASK S3) for the
+  inputs of that moment, before the restore had finished: the Contour was then out of date for good. Fix (one place, prepare-stage.js): the restore calls the host only, as on
+  main; a plan change outside Prepare refreshes the Simulation card only while that stage shows; shaper-app.js enterReview refreshes the card when the stage is entered.
+- stl-open-790 / stl-pending-1126 / stl-scale-1108 live: stale: they used the Mesh card right after its OK, which folds it now (PART 6): they check the fold and unfold it by its
+  title, as the user does. review-grid-754-live: stale: the Simulation stage's Operations card (PART 8) covered the pixel row it measures: folded first.
+- Merge with 1143: tests/helpers/rough-order-1077-live.js keeps 1143's level order read from the file and 1153's flow (no Order row, Step depth on the Tool tab);
+  tests/level-smooth-809-node.test.js keeps 1143's height-grid cut check and 1153's saved Smoothing 0. The saved-design fixture (cards-1153-saved.json) remade on b0aa521c
+  (1143 changed the relief Roughing's paths): byte-identical after save + open (cards-settings-1153-node 24 checks). 1143's new Roughing note lines ("N levels, a to b: P pockets
+  and L loops", "K spots the bit cannot get into") are descriptions: no row words.
+- gate:quick in full after the merge: GATE tier=quick files=768 pass=768 fail=0. Live: every live test that touches the Mesh card, an STL / relief open, the Stock card, the
+  Simulation's info / list or the Operations rows' words (grep of the selectors and helpers this task changed: stl-card / stl-ok / stl-head / insert-stl / open-stl /
+  addOnReliefLive / binaryStl / .cut-note / review-info / review-ops / planNotes / cardNoteLive / rowWordsLive / depth unset / review-stock / op-type-contour / ops-sub /
+  ops-name / rv2d-op / simexport / review-cuts, and the live tests importing a helper holding one), plus the round-2 list and the five reds: 165 files, 5 main-lane takes
+  (<= 40 files, released between): 165 rc 0.
 ## TURN 1148
 My bits and the Tool dropdown organised by type tabs; one short size line per bit; the phone's Tool menu as wide as the card; My bits intro one line; the ribbon labels no longer run together.
 - 1. apps/shaper/src/bit-type-tabs.js (new): the ONE tab bar over CUTTER_SHAPES (ownedTypes, tabToShow, createTypeTabs). My bits' list (tool-table-window.js), its catalogue and the card's Tool menu (cut-panel.js buildBitPop) use it; only the types the user has; one type = no strip; the open tab is kept by the window / the card for the page's life; the menu opens on the tab of the operation's bit.

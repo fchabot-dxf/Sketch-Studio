@@ -205,7 +205,7 @@ const plan = () => [...V2_PLAN.values()].map((r) => `${r.cutType}@${r.cutDepth}`
       eq([...app.document.querySelectorAll('.stl-card .cut-field-label')].map((b) => b.textContent), ['Up', 'Units', 'Size', 'Z position'], 'the STL card: Up, Units, Size (no Import as; TASK 1121: + Z position)');
       h.clickAt(1, -1);
       eq(cardTypeOf(app.document), 'Roughing', 'its card: Roughing');
-      eq(h.q('.cut-layout-modes .is-active').textContent, 'Terraces', 'Layout: Terraces');
+      eq(h.q('.cut-layout-modes'), null, 'TASK 1153 (f): no Layout row (Terraces, fixed)');
       const ops = describeOperations(app.state, planEntries());
       eq(ops.length, 1, 'the Operations list: one operation');
       const svg = shaperSvgOf(app.state, planEntries());

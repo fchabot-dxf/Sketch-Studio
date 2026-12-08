@@ -9,6 +9,9 @@
 //  * DESKTOP: the Export step's Simulate (3D, Show passes, Preview all, scrubbed to the middle) for Shallow first and for Deepest first: screenshots, the label
 //    along the run printed (which level the simulation cuts when).
 // No console error / page exception. Screenshots (.evidence/1077/).
+// TASK 1153 (owner's settings audit): the card has no Layout or Order row any more (a new Roughing is Shallow first); Deepest first is a SAVED design's value: it is
+// set in the store as a document holds it (the operation closed), then the operation opened again and previewed: the same checks of the bands, the store, the row and
+// the file. The Order row's own checks (its place after Layout, its two buttons, its screenshots) are retired with it.
 import assert from 'node:assert';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -76,7 +79,6 @@ export async function roughOrderPhase(part) {
     };
     const tab = async (id) => { await clickEl(`.cut-tab[data-tab="${id}"]`); await waitFor(`document.querySelector('.cut-tab[data-tab="${id}"]').classList.contains('is-active')`, `the ${id} tab`); };
     const passesRows = () => evalJs(`[...document.querySelectorAll('#prepare-panel .cut-rows .cut-row')].filter((r) => r.style.display !== 'none' && !('offTab' in r.dataset) && r.getBoundingClientRect().height > 0).map((r) => r.dataset.row || r.dataset.param)`);
-    const orders = () => evalJs(`[...document.querySelectorAll('.cut-row[data-row="roughOrder"] .cut-preset')].map((b) => [b.dataset.value, b.textContent, b.classList.contains('is-active')])`);
     // Prepare's bands (the bit's sweep of each terrace, .sk-band) in the order Prepare draws them (the derivation's): each one's width (mm)
     const bandWidths = () => evalJs(`[...document.querySelectorAll('#prepare-canvas .sk-band')].map((p) => Math.round(p.getBBox().width * 10) / 10)`);
     const typeInto = async (sel, text) => {
@@ -169,35 +171,38 @@ export async function roughOrderPhase(part) {
       const op = await roughOp();
       assert.ok(op, D + ': the dome is ONE Roughing operation');
       await openOpLive(t, op.id);
-      await tab('passes');
+      await tab('tool'); // TASK 1153 PART 3: the Step depth is on the Tool tab, under the Tool row
       await typeInto('.cut-step-depth', '4');
       assert.strictEqual(await evalJs(`document.querySelector('.cut-step-depth').value`), '4', D + ': Step depth 4 mm');
+      await tab('passes');
       const rows = await passesRows();
       console.log(`${D}: the Passes tab ${JSON.stringify(rows)}`);
-      assert.deepStrictEqual(rows.slice(rows.indexOf('roughLayout'), rows.indexOf('roughLayout') + 2), ['roughLayout', 'roughOrder'], D + ': the Order row right after Layout');
-      assert.deepStrictEqual(await orders(), [['shallow', 'Shallow first', true], ['deepest', 'Deepest first', false]], D + ': Order: Shallow first | Deepest first, Shallow first in effect');
+      // (TASK 1153: the Layout and Order rows retired (owner's settings audit): their place and buttons are not checked; Shallow first is in effect)
+      assert.ok([null, 'shallow'].includes((await roughOp()).roughOrder), D + ': Shallow first in effect (the default)');
       await previewLive(t, D + ': the preview, Shallow first');
       const wS = await bandWidths();
       console.log(`${D}: Prepare's bands in order, Shallow first: ${wS.join(' ')}`);
+      // TASK 1143: the relief Roughing's order is read from its levels in the file (the bands' widths are no longer monotonic on the height grid)
       const dS = pocketDepths(await exported());
       assert.ok(wS.length >= 4 && dS.length >= 4 && dS.every((d, i) => i === 0 || d > dS[i - 1]), D + ': Shallow first: the bands drawn (' + wS.length + '), the levels from the apex out: ' + dS);
-      await evalJs(`(() => { document.querySelector('.cut-row[data-row="roughOrder"]').scrollIntoView({ block: 'center' }); return true; })()`); await sleep(200);
-      await shot(`${D}-order-row-shallow.png`, ['.cut-row[data-row="roughLayout"]', '.cut-row[data-row="roughOrder"]']);
-      if (D === 'desktop') { await okLive(t); await simulate('sim-shallow-first-desktop'); await openMode('prepare'); await openOpLive(t, op.id); await tab('passes'); }
-      // Deepest first
-      await clickEl('.cut-row[data-row="roughOrder"] .cut-preset[data-value="deepest"]');
-      await waitFor(`document.querySelector('.cut-row[data-row="roughOrder"] .cut-preset[data-value="deepest"]').classList.contains('is-active')`, D + ': Deepest first in effect');
+      // (TASK 1153: the Order row's screenshot retired with the row)
+      await okLive(t);
+      assert.strictEqual((await roughOp()).stepDepth, 4, D + ': OK: Step depth 4 mm stored');
+      if (D === 'desktop') { await simulate('sim-shallow-first-desktop'); await openMode('prepare'); }
+      // Deepest first: TASK 1153: no Order row; set as a saved design holds it (the operation closed), then the operation opened again
+      await evalJs(`import('/apps/shaper/src/operations-store.js').then((m) => { const o = m.storeOps().find((x) => x.id === ${JSON.stringify(op.id)}); m.setOpSettings(o, { ...o.settings, roughOrder: 'deepest' }); return true; })`);
+      assert.strictEqual((await roughOp()).roughOrder, 'deepest', D + ': Deepest first stored, as a saved design holds it');
+      await openOpLive(t, op.id); await tab('passes');
       await previewLive(t, D + ': the preview, Deepest first');
       const wD = await bandWidths();
       console.log(`${D}: Prepare's bands in order, Deepest first: ${wD.join(' ')}`);
       assert.deepStrictEqual([...wD].sort((a, b) => a - b), [...wS].sort((a, b) => a - b), D + ': Deepest first: the same bands');
-      assert.deepStrictEqual(pocketDepths(await exported()), [...dS].reverse(), D + ': Deepest first: the levels in the reverse order (the outer, deepest ring first)');
-      await evalJs(`(() => { document.querySelector('.cut-row[data-row="roughOrder"]').scrollIntoView({ block: 'center' }); return true; })()`); await sleep(200);
-      await shot(`${D}-order-row-deepest.png`, ['.cut-row[data-row="roughLayout"]', '.cut-row[data-row="roughOrder"]']);
+      assert.deepStrictEqual(pocketDepths(await exported()), [...dS].reverse(), D + ': Deepest first: the levels in the reverse order (the outer, deepest ring first)'); // TASK 1143
+      // (TASK 1153: the Order row's screenshot retired with the row)
       await shot(`${D}-card-deepest.png`, '#prepare-panel .cut-card', 1);
       await okLive(t);
       const after = await roughOp();
-      assert.deepStrictEqual([after.roughOrder, after.stepDepth], ['deepest', 4], D + ': OK: the operation stores Deepest first');
+      assert.deepStrictEqual([after.roughOrder, after.stepDepth], ['deepest', 4], D + ': OK: the operation keeps the saved Deepest first (TASK 1153: no row to drop it)');
       const rowText = await evalJs(`document.querySelector('#prepare-ops .ops-row[data-id="${op.id}"]').textContent`);
       console.log(`${D}: the operation's row: ${rowText}`);
       assert.ok(/deepest first/.test(rowText), D + ': its list row says deepest first');

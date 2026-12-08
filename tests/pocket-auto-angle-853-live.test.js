@@ -4,10 +4,12 @@
 //   3. Pick 45° + Preview -> value "45", unit ° shown, note "raster 45°" & paths run at 45°.
 //   4. Pick Auto + Preview -> returns to Auto (30°), paths return to 30°; OK -> Operations row shows "raster auto (30°)".
 // Screenshots saved to .evidence/853/.
+// TASK 1153 (owner's settings audit, (e)): a Pocket's card has no Raster angle row (a new Raster pocket is Auto): the row's checks (its presets, value, placeholder,
+// unit) are retired; 45° is a SAVED design's value: set in the store (the operation closed), the operation opened again and previewed; Auto again the same way.
 import assert from 'node:assert';
 import path from 'node:path';
 import { openPocketPage } from './helpers/pocket-live.js';
-import { previewLive, stepLive } from './helpers/prepare-open-live.js';
+import { previewLive, stepLive, okLive, openOpLive } from './helpers/prepare-open-live.js';
 import { sleep } from './helpers/cdp-browser.js';
 
 const EVIDENCE_DIR = path.resolve('.evidence/853');
@@ -47,19 +49,16 @@ async function checkPhase(phone) {
     await pickBit(phone ? 'em-1-4in' : 'em-6mm'); // TASK 1111: the bit of My bits (it was typed)
     await pickClearing('raster');
 
-    const readAngleRow = () => evalJs(`(() => {
-      const row = document.querySelector('.cut-row[data-row="rasterAngle"]');
-      const inp = row.querySelector('.cut-raster-angle');
-      const unit = row.querySelector('.cut-unit-fixed');
-      const presets = [...row.querySelectorAll('.cut-preset')].map((b) => ({ label: b.textContent, val: b.dataset.value, active: b.classList.contains('is-active') }));
-      return { value: inp.value, placeholder: inp.placeholder, unitHidden: unit.hidden, presets };
-    })()`);
-
-    const rAuto = await readAngleRow();
-    assert.deepStrictEqual(rAuto.presets.map((p) => p.label + (p.active ? '*' : '')), ['Auto*', '0°', '45°', '90°'], `${D}: Angle presets offer Auto (active) + 0°/45°/90°`);
-    assert.strictEqual(rAuto.value, '', `${D}: Auto input value is empty`);
-    assert.strictEqual(rAuto.placeholder, 'Auto (30°)', `${D}: Auto placeholder shows resolved 30°`);
-    assert.strictEqual(rAuto.unitHidden, true, `${D}: unit ° hidden while Auto`);
+    // (TASK 1153: the Raster angle row retired (a new Raster pocket is Auto): its presets / value / placeholder / unit checks went with it; the store holds Auto)
+    // TASK 1153: the angle as a saved design holds it: set in the store with the operation closed (its OK), then the operation opened again
+    const pocketId = () => evalJs(`import('/apps/shaper/src/operations-store.js').then((m) => m.storeOps().find((o) => o.type === 'pocket').id)`);
+    const savedAngle = async (angle) => {
+      await okLive(raw);
+      const id = await pocketId();
+      await evalJs(`import('/apps/shaper/src/operations-store.js').then((m) => { const o = m.storeOps().find((x) => x.id === ${JSON.stringify(id)}); m.setOpSettings(o, { ...o.settings, rasterAngle: ${JSON.stringify(angle)} }); return true; })`);
+      await openOpLive(raw, id); // (a folded list, the phone's sheet: opened for its row's Edit and folded back after, by the helper)
+    };
+    assert.strictEqual(await evalJs(`window.__prepareView.activeOp().settings.rasterAngle`), 'auto', `${D}: a new Raster pocket is Auto (TASK 1153: fixed, no row)`);
 
     await preview();
     const cAuto = await card();
@@ -85,18 +84,12 @@ async function checkPhase(phone) {
 
     const pAuto = await dominantPathAngle();
     assert.ok(pAuto.len > 40 && Math.abs(pAuto.ang - 30) < 0.2, `${D}: paths run along 30° (${JSON.stringify(pAuto)})`);
-    await evalJs(`document.querySelector('.cut-row[data-row="rasterAngle"]').scrollIntoView({ block: 'center' })`);
-    await sleep(100);
-    await shot(`${D}-card-auto.png`, '#prepare-panel .cut-card', 2);
+    await shot(`${D}-card-auto.png`, '#prepare-panel .cut-card', 2); // (TASK 1153: no Raster angle row to scroll to)
     await shotWorld(`${D}-paths-auto30.png`, [-10, -25, 130, 105]);
 
-    // Switch to 45° preset and verify paths follow
-    await clickEl('.cut-row[data-row="rasterAngle"] .cut-preset[data-value="45"]');
-    await sleep(200);
-    const r45 = await readAngleRow();
-    assert.deepStrictEqual(r45.presets.map((p) => p.label + (p.active ? '*' : '')), ['Auto', '0°', '45°*', '90°'], `${D}: 45° active`);
-    assert.strictEqual(r45.value, '45', `${D}: 45° input value`);
-    assert.strictEqual(r45.unitHidden, false, `${D}: unit ° shown for numeric angle`);
+    // A saved 45° (TASK 1153: no preset to press) and verify paths follow
+    await savedAngle(45);
+    // (TASK 1153: the 45° preset's active state, value and unit retired with the row)
     await preview();
     const c45 = await card();
     assert.ok(/^Pocket: raster 45°:/.test(c45.note[0]), `${D}: note updates to raster 45°: ${c45.note[0]}`);
@@ -104,9 +97,8 @@ async function checkPhase(phone) {
     assert.ok(p45.len > 15 && Math.abs(p45.ang - 45) < 0.2, `${D}: paths follow 45° (${JSON.stringify(p45)})`);
     await shotWorld(`${D}-paths-45.png`, [-10, -25, 130, 105]);
 
-    // Switch back to Auto preset and confirm paths follow back to 30°
-    await clickEl('.cut-row[data-row="rasterAngle"] .cut-preset[data-value="auto"]');
-    await sleep(200);
+    // Back to Auto (TASK 1153: a saved Auto, no preset to press) and confirm paths follow back to 30°
+    await savedAngle('auto');
     await preview();
     const pBack = await dominantPathAngle();
     assert.ok(pBack.len > 40 && Math.abs(pBack.ang - 30) < 0.2, `${D}: paths return to 30° on Auto (${JSON.stringify(pBack)})`);

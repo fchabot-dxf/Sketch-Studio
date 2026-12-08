@@ -1,6 +1,7 @@
 // tests/stepped-spacing-716-live.test.js — TASK 716: in the real page (Fusion mode, adsk stubbed, the SA-7 drafted pocket) the stepped card has NO Min spacing
 // row; its note shows the outline spacing, in the warning colour (with a title) under 1/16 in; changing the Step depth updates note, colour, Review, export.
 // Screenshots to .evidence/716/.
+import { cardNoteLive, cardNoteWarnLive, rowWordsLive } from './op-row-1153-live.js'; // TASK 1153: the card's notes section is gone: its words are the note functions' (or the operation's row)
 import assert from 'node:assert';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -69,8 +70,7 @@ const zoomReview = async () => {
   await sleep(300);
 };
 const cardState = () => evalJs(`({ step: document.querySelector('.cut-step-depth').value, minSpacingRow: !!document.querySelector('[data-row="stepSpacing"], .cut-step-spacing'),
-  stepActive: [...document.querySelectorAll('.cut-row[data-row="stepDepth"] .cut-preset.is-active')].map((b) => b.textContent), note: [...document.querySelectorAll('.cut-note div')].map((d) => d.textContent),
-  warn: [...document.querySelectorAll('.cut-note-warn')].map((w) => ({ text: w.textContent, title: w.title, color: getComputedStyle(w).color })), noteColor: getComputedStyle(document.querySelector('.cut-note')).color })`);
+  stepActive: [...document.querySelectorAll('.cut-row[data-row="stepDepth"] .cut-preset.is-active')].map((b) => b.textContent) })`).then(async (c) => ({ ...c, note: await cardNoteLive({ evalJs }), warn: await cardNoteWarnLive({ evalJs }) })); // TASK 1153: the note's words and its flagged part are cut-plan.js steppedNoteItems' (the card's notes section is gone)
 const exportDepths = async () => {
   for (const f of fs.readdirSync(dlDir)) fs.rmSync(path.join(dlDir, f));
   await openStage('review');
@@ -98,7 +98,7 @@ try {
   await clickWorld(60, -40);
   await stepLive(s2Steps, () => typeLive(s2Steps, 'roughing')); // TASK 1105: no type change: the operation deleted and a Roughing made of its shape
   await waitFor(`import('/tests/helpers/plan-v2.js').then((m) => [...m.V2_PLAN.values()].some((r) => r.cutType === 'roughing'))`, 'Stepped pocket set');
-  await clickEl('.cut-tab[data-tab="passes"]'); await sleep(150); // TASK 810: the Roughing card is tabbed: the Step depth row is in Passes (the card stays on it)
+  await clickEl('.cut-tab[data-tab="tool"]'); await sleep(150); // TASK 810: the Roughing card is tabbed; TASK 1153 PART 3: the Step depth row is on the Tool tab, under the Tool row (the card stays on it)
   // step 1: 8 steps, 0.18 mm apart, flagged
   let c = await cardState();
   console.log('card: ' + JSON.stringify(c));
@@ -106,13 +106,13 @@ try {
   assert.deepStrictEqual(c.note, ['Pocket 1 (8mm): 8 steps, 1 to 8 mm · outlines 0.176 mm apart'], 'the note shows the spacing');
   assert.strictEqual(c.warn.length, 1, 'the spacing part is flagged');
   assert.strictEqual(c.warn[0].title, 'outlines this close may be hard to pick on the Origin: try a bigger step', 'with its title');
-  assert.notStrictEqual(c.warn[0].color, c.noteColor, `the warning colour differs from the note colour (${c.warn[0].color} vs ${c.noteColor})`);
+  // (TASK 1153: the card's warning colour retires with its notes section)
   await shot('card-warn-step1.png', '#prepare-panel .cut-card');
   assert.deepStrictEqual(await exportDepths(), ['1.000 mm', '2.000 mm', '3.000 mm', '4.000 mm', '5.000 mm', '6.000 mm', '7.000 mm', '8.000 mm'], 'export: 8 pockets');
   assert.deepStrictEqual(await reviewDepths(), await exportDepths(), 'export == Review');
   const rev = await review(9);
   console.log('Review info: ' + JSON.stringify(rev));
-  assert.ok(rev.includes('Pocket 1 (8mm): 8 steps, 1 to 8 mm · outlines 0.176 mm apart'), 'the Review info has the same text');
+  assert.ok(!rev.includes('Pocket 1 (8mm): 8 steps, 1 to 8 mm · outlines 0.176 mm apart'), 'the Review info no longer has that text'); // TASK 1153 (PART 8): the Simulation's notes text goes (its bottom card is the Operations list): the 3D info line no longer repeats the operations' notes
   await zoomReview();
   await shot('review-step1.png', '#review-canvas-host');
   await openStage('prepare');

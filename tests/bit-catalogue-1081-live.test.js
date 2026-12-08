@@ -6,6 +6,8 @@
 // says ball nose. On the phone the catalogue and the Bit menu stay on the 390 x 844 screen (they scroll inside). No console error / page exception.
 // Screenshots (.evidence/1081/). TASK 1112 adapted: the catalogue shows one TAB per type (each entry listed under its type's tab, the ball nose added from the
 // Ball nose tab).
+// TASK 1153: a Contour is refused on a drawn shape (it finishes a 3D part): the square's new operation is an OUTSIDE (the toolbar's Outside, open); every bit check
+// is the same on it (a new operation asks for a bit: "No tool").
 import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -101,10 +103,10 @@ try {
     assert.strictEqual(await draw(), 4, D + ': the square drawn');
     await openMode('prepare');
     await clickWorld(0, 20);
-    await pressType('contour');
-    await waitFor(`${CARD_TYPE_JS} === 'Contour' && !document.querySelector('#prepare-panel .cut-actions').hidden`, D + ': the new Contour operation, open', 60000);
+    await pressType('exterior'); // TASK 1153: not a Contour (refused on a drawn shape): an Outside
+    await waitFor(`${CARD_TYPE_JS} === 'Outside' && !document.querySelector('#prepare-panel .cut-actions').hidden`, D + ': the new Outside operation, open', 60000);
     if (await evalJs(`!!document.querySelector('.cut-tab[data-tab="tool"]') && !document.querySelector('.cut-tabs').hidden`)) await clickEl('.cut-tab[data-tab="tool"]');
-    assert.strictEqual(await evalJs(`document.querySelector('.cut-bit-cur').textContent`), 'No tool', D + ': a new Contour (TASK 1111): no bit, it asks');
+    assert.strictEqual(await evalJs(`document.querySelector('.cut-bit-cur').textContent`), 'No tool', D + ': a new Outside (TASK 1111): no bit, it asks');
     // the Bit menu -> Edit my bits… -> Add from catalogue
     await clickEl('#prepare-panel .cut-bit-trigger');
     await waitFor(`!document.querySelector('.cut-bit-pop').hidden`, D + ': the Bit menu');
@@ -179,7 +181,7 @@ try {
     await evalJs(`document.querySelector('#prepare-panel .cut-rows').scrollTop = 1e6`); await sleep(200);
     await shot(`${D}-card-ballnose.png`, touch ? '#prepare-panel' : ['#prepare-panel .cut-row[data-row="bit"]'], 2);
     await okLive(t);
-    const rec = await evalJs(`import('/apps/shaper/src/operations-store.js').then((m) => { const r = m.storeOps().find((o) => o.type === 'contour').settings; return [r.bitId, r.bitName, r.cutterShape, r.toolDia]; })`);
+    const rec = await evalJs(`import('/apps/shaper/src/operations-store.js').then((m) => { const r = m.storeOps().find((o) => o.type === 'exterior').settings; return [r.bitId, r.bitName, r.cutterShape, r.toolDia]; })`);
     assert.deepStrictEqual(rec, ['bit-6', '1/8 in ball nose', 'ballnose', 3.175], D + ': the operation stores the ball nose (cutterShape ballnose)');
     if (await evalJs(`document.querySelector('#prepare-ops .ops-body').hidden`)) await clickEl('#prepare-ops .ops-head');
     await waitFor(`[...document.querySelectorAll('#prepare-ops .ops-sub')].some((e) => e.textContent.startsWith('1/8 in ball nose'))`, D + ': the Operations list: a row names the 1/8 in ball nose (TASK 1132: no heading rows)');

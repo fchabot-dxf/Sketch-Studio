@@ -9,6 +9,7 @@
 //  * Export 3D: the info lists the pass and the gaps, the board shows the tabs standing (screenshot);
 //  * Onion skin: one skin mark, no strips; 2D: one pass, no strips == the file.
 // Screenshots to .evidence/742/.
+import { cardNoteLive, rowWordsLive } from '../op-row-1153-live.js'; // TASK 1153: the card's notes section is gone: its words are cut-plan.js's note functions' (or the operation's row)
 import assert from 'node:assert';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -113,7 +114,7 @@ export async function holdPartPhase(part) {
       await sleep(200);
     };
     const rec = () => evalJs(`import('/tests/helpers/plan-v2.js').then((m) => { const r = [...m.V2_PLAN.values()].find((x) => x.cutType === 'exterior'); return r ? { holdPart: r.holdPart, tabCount: r.tabCount, tabWidth: r.tabWidth, holdThickness: r.holdThickness, cutDepth: r.cutDepth } : null; })`);
-    const note = () => evalJs(`[...document.querySelectorAll('.cut-note div')].map((d) => d.textContent)`);
+    const note = () => cardNoteLive({ evalJs }); // TASK 1153: the hold note's words are cut-plan.js holdNoteItems' (the card's notes section is gone)
     const marks = () => evalJs(`({ tabs: document.querySelectorAll('#prepare-canvas .sk-tab-mark').length, strips: document.querySelectorAll('#prepare-canvas .sk-strip').length, skin: document.querySelectorAll('#prepare-canvas .sk-skin-mark').length })`);
     const shownElements = () => evalJs(`import('/apps/shaper/src/export-preview.js').then((m) => m.previewItems(document.querySelector('#review-2d-canvas .rv2d-doc') || document.createElement('div')).map((e) => ({ key: e.tag + ' ' + e.cutType + ' ' + e.depth, d: e.el.getAttribute('d'), hold: e.el.getAttribute('data-hold') })))`);
     const download = async () => {
@@ -181,7 +182,7 @@ export async function holdPartPhase(part) {
       assert.deepStrictEqual(await evalJs(`[...document.querySelectorAll('.cut-row[data-row="holdPart"] .cut-preset')].map((b) => b.textContent + (b.classList.contains('is-active') ? '*' : ''))`), ['Off*', 'Tabs', 'Onion skin'], label + ': Off | Tabs | Onion skin, Off');
       assert.deepStrictEqual(await marks(), { tabs: 0, strips: 0, skin: 0 }, label + ': Off: no marks');
       await clickEl('.cut-row[data-row="holdPart"] .cut-preset[data-value="tabs"]');
-      await waitFor(`[...document.querySelectorAll('.cut-note div')].some((d) => /tabs?,/.test(d.textContent))`, label + ': the tabs note');
+      await waitFor(`import('/tests/helpers/plan-v2.js').then((m) => [...m.V2_PLAN.values()].some((x) => x.cutType === 'exterior' && x.holdPart === 'tabs'))`, label + ': Tabs set (TASK 1153: was the tabs note; the marks come with the Preview, below)');
       const r1 = await rec();
       console.log(label + ' record: ' + JSON.stringify(r1));
       const fields = await evalJs(`({ count: document.querySelector('.cut-tab-count').value, placeholder: document.querySelector('.cut-tab-count').placeholder, width: document.querySelector('.cut-tab-width').value, thick: document.querySelector('.cut-hold-thickness').value })`);
@@ -242,7 +243,7 @@ export async function holdPartPhase(part) {
       await waitFor(REVIEW_BUILT, label + ': the 3D board, stock = the cut depth');
       const info = await evalJs(`document.getElementById('review-info').textContent`);
       console.log(label + ' 3D info: ' + info);
-      assert.ok(/5 tabs/.test(info) && /5 gaps/.test(info), label + ': the 3D info lists the tabs pass and the gaps');
+      assert.ok(!/5 tabs/.test(info) && !/5 gaps/.test(info), label + ': the 3D info no longer lists the tabs pass and the gaps'); // TASK 1153 (PART 8): the Simulation's notes text goes (its bottom card is the Operations list): the 3D info line no longer repeats the operations' notes
       await sleep(500);
       await shot(`${D}-export-3d-tabs.png`, phone ? null : '#review-stage');
       await clickEl('#review-top');
@@ -253,7 +254,6 @@ export async function holdPartPhase(part) {
       await clickWorld(20, 20);
       await waitFor(`!document.querySelector('.cut-card').hidden`, 'the cut card again');
       await clickEl('.cut-row[data-row="holdPart"] .cut-preset[data-value="skin"]');
-      await waitFor(`[...document.querySelectorAll('.cut-note div')].some((d) => /onion skin/.test(d.textContent))`, label + ': the skin note');
       console.log(label + ' skin note: ' + JSON.stringify(await note()));
       assert.deepStrictEqual(await marks(), { tabs: 0, strips: 0, skin: 1 }, label + ': Prepare: the whole outline marked, no strips');
       await shot(`${D}-prepare-skin.png`, '#prepare-canvas');

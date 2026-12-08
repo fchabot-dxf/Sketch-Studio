@@ -4,9 +4,9 @@
 // computed on the part's HEIGHT GRID (task 1138's pieces, #core/relief-contour.js), not from per-level polygon booleans. PURE (no DOM), typed arrays.
 //
 // THE NUMBERS: r the bit's radius, m + o what the Origin keeps the bit's centre back from a pocket's line beyond r (its automatic offset, a quarter bit, LEVELS
-// .pocketKeepBackBits, + the user's Offset): rho = r + m + o; a the SIDE allowance (the wood left on every wall for the Contour: ONE RADIUS, added to the material's
-// reach); f the FLOOR lift (0 today: the floor allowance still stops the deepest level, #core/stepped-cut.js levelsBand; when Stock to leave lands its floor is ONE
-// LIFT of the model, applied to every level: T + f); c the grid's cell (the mesh's, pooled: RELIEF_ROUGH.maxNodes); b the pooling's own half diagonal (a fine node
+// .pocketKeepBackBits, + the user's Offset): rho = r + m + o; a the SIDE allowance (TASK 1154: the Stock to leave on the sides, SIGNED: the wood left on every wall
+// for the Contour, ONE RADIUS added to the material's reach; below 0 the part SHRUNK by -a first, a flat-disc erosion); the FLOOR (TASK 1154: the Stock to leave on the
+// floor) is ONE LIFT of the model, applied to every level: the part placed that much higher (#core/stepped-cut.js liftedRec: `place.drop` less it); c the grid's cell (the mesh's, pooled: RELIEF_ROUGH.maxNodes); b the pooling's own half diagonal (a fine node
 // lies that far from its pooled node at most); kap = c sqrt(2) / 2 + b, the grid's own slack (a point of a line or an outline within kap of its node); the levels
 // d_1 < ... < d_n (stepped-cut.js depthList: the facing level at the part's top, then every step, then the depth).
 //
@@ -60,11 +60,17 @@
 //     pocket leaves beside the part and the grid's slack) although the model there is below the first level, inside the bit's reach of the work area: counted
 //     (connected pieces), its area and the tallest wood over the model said (posts, postMm2, maxMm). The engine
 //     drops no node, so a post is only a spot the bit cannot enter at any level (a hole of the part narrower than the bit with its Origin keep-back).
+//  7b. TASK 1154: REST MACHINING (`rest`: { stockAt, key, ignore }, #core/stepped-cut.js REST MACHINING: a smaller-bit Roughing after a bigger one): the board as the
+//     operations above leave it (#core/rest-stock.js: the Review's carve), read at every node in the part's frame; a node is cut only where that stock, within the
+//     bit's radius of it, stands more than `ignore` above the node's own level (its bit there would take more than that off), with the terrace nodes within the
+//     bit's radius of such a node; every other node keeps kc = 0 for the passes (a spot nothing stands on is not visited); what is left (step 7) is
+//     read from the full level map, as without rest.
 //  8. THE SHAPER-CUT SUPPORTS (task 1122): a second level map kc0 with only the hand-cut supports raised; Zs_k = { kc0 = k > kc } (the nodes the supports held
 //     back), written as above (loops on its own C0, pockets on Cp0) after every other pass, marked `support`.
 //
 // reliefRoughing(mesh, place, opts) -> { steps, items, areas, supportAreas, left, counts, ms }: see its own comment.
-import { reliefHeightGrid, meshContentKey, gridFrame, kernelRows, distanceTransform, toFreeHalf, reduceOneSided, worldLine } from './relief-contour.js';
+import { reliefHeightGrid, meshContentKey, gridFrame, kernelRows, distanceTransform, toFreeHalf, reduceOneSided, worldLine, minDisc, segDist2, levelLines, reduceOneSidedOpen } from './relief-contour.js';
+export { reduceOneSidedOpen, levelLines }; // (TASK 1154: declared in relief-contour.js)
 import { LEVEL_SMOOTH } from './level-smooth.js';
 import { gridContoursAt, contoursInCells } from './height-map.js';
 import { STL_SLICE } from './stl-slice.js';
@@ -89,13 +95,13 @@ const now = () => (typeof performance !== 'undefined' ? performance.now() : Date
 // to fit in `maxNodes`
 const poolOf = (c, nf, maxNodes) => Math.max(1, Math.ceil(RELIEF_ROUGH.cellMm / c - 1e-9), Math.ceil(Math.sqrt(nf / maxNodes) - 1e-9));
 /**
- * roughHeights(mesh, place, { box, hand, keep, lift, maxNodes }) -> { W, H, cell, pool, T (hand + keep raised), T0 (hand only; T when no keep), X0, Y0 (the payload
+ * roughHeights(mesh, place, { box, hand, keep, maxNodes }) -> { W, H, cell, pool, T (hand + keep raised), T0 (hand only; T when no keep), X0, Y0 (the payload
  * frame's position of node (0, 0)), frame (gridFrame(place.at)), half (the pooling's half diagonal, mm) }: the part's height map placed `place.drop` below the board's
- * top, every height read from the PART's top (T = min(drop, h - zTop) + lift: the board's top at `drop`, a raised part cut flat there; the caller compares it with
+ * top, every height read from the PART's top (T = min(drop, h - zTop): the board's top at `drop`, a raised part cut flat there; the caller compares it with
  * each level's depth less the drop, so a part sunk deeper makes the very same numbers, and the same paths, deeper), max-pooled pool x pool, on a grid covering `box` ([x0, y0, x1, y1] in the payload frame, mm), the supports (world regions)
  * at T = 0 inside them (even-odd per row of nodes, every ring).
  */
-export function roughHeights(mesh, place, { box, hand = null, keep = null, lift = 0, maxNodes = RELIEF_ROUGH.maxNodes }) {
+export function roughHeights(mesh, place, { box, hand = null, keep = null, maxNodes = RELIEF_ROUGH.maxNodes }) {
   const g = reliefHeightGrid(mesh), c = g.cell, frame = gridFrame(place && place.at);
   // the fine nodes' index range covering the box and the part (node i at x = (i - 0.5) c)
   const fi0 = Math.min(0, Math.floor(box[0] / c + 0.5)), fj0 = Math.min(0, Math.floor(box[1] / c + 0.5));
@@ -104,13 +110,13 @@ export function roughHeights(mesh, place, { box, hand = null, keep = null, lift 
   const pool = poolOf(c, nf, maxNodes);
   const W = Math.ceil((fi1 - fi0 + 1) / pool), H = Math.ceil((fj1 - fj0 + 1) / pool), cell = c * pool;
   const X0 = (fi0 + (pool - 1) / 2 - 0.5) * c, Y0 = (fj0 + (pool - 1) / 2 - 0.5) * c;
-  const T = new Float64Array(W * H).fill(NEG), drop = Number(place && place.drop) || 0, lf = Number(lift) || 0;
+  const T = new Float64Array(W * H).fill(NEG), drop = Number(place && place.drop) || 0;
   for (let j = 0; j < g.H; j++) {
     const J = Math.floor((j - fj0) / pool), o = J * W;
     for (let i = 0; i < g.W; i++) {
       const h = g.h[j * g.W + i];
       if (h === NEG) continue;
-      const v = Math.min(drop, h - g.zTop) + lf, k = o + Math.floor((i - fi0) / pool);
+      const v = Math.min(drop, h - g.zTop), k = o + Math.floor((i - fi0) / pool);
       if (v > T[k]) T[k] = v;
     }
   }
@@ -248,80 +254,13 @@ export function wideNodes(km, W, H) {
   for (let p = 0; p < N; p++) wide[p] = h2[p] | (p >= W ? h1[p - W] : 0) | (p + W < N ? h1[p + W] : 0) | (p >= 2 * W ? core[p - 2 * W] : 0) | (p + 2 * W < N ? core[p + 2 * W] : 0);
   return wide;
 }
-const segDist2 = (px, py, ax, ay, bx, by) => { const vx = bx - ax, vy = by - ay, L2 = vx * vx + vy * vy; let t = L2 > 1e-18 ? ((px - ax) * vx + (py - ay) * vy) / L2 : 0; t = t < 0 ? 0 : t > 1 ? 1 : t; const dx = px - ax - t * vx, dy = py - ay - t * vy; return dx * dx + dy * dy; };
-// the nodes within `rad` of the segment a-b (grid local frame: node (i, j) at ((i - 0.5) c, (j - 0.5) c)) for which `fn(p)` says yes: does one exist?
-function nodeNear(a, b, rad, W, H, c, fn) {
-  const i0 = Math.max(0, Math.floor((Math.min(a[0], b[0]) - rad) / c + 0.5)), i1 = Math.min(W - 1, Math.ceil((Math.max(a[0], b[0]) + rad) / c + 0.5));
-  const j0 = Math.max(0, Math.floor((Math.min(a[1], b[1]) - rad) / c + 0.5)), j1 = Math.min(H - 1, Math.ceil((Math.max(a[1], b[1]) + rad) / c + 0.5));
-  const r2 = rad * rad + 1e-12;
-  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const p = j * W + i; if (fn(p) && segDist2((i - 0.5) * c, (j - 0.5) * c, a[0], a[1], b[0], b[1]) <= r2) return true; }
-  return false;
-}
 function markNear(a, b, rad, W, H, c, fn) {
   const i0 = Math.max(0, Math.floor((Math.min(a[0], b[0]) - rad) / c + 0.5)), i1 = Math.min(W - 1, Math.ceil((Math.max(a[0], b[0]) + rad) / c + 0.5));
   const j0 = Math.max(0, Math.floor((Math.min(a[1], b[1]) - rad) / c + 0.5)), j1 = Math.min(H - 1, Math.ceil((Math.max(a[1], b[1]) + rad) / c + 0.5));
   const r2 = rad * rad + 1e-12;
   for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (segDist2((i - 0.5) * c, (j - 0.5) * c, a[0], a[1], b[0], b[1]) <= r2) fn(j * W + i);
 }
-/** reduceOneSidedOpen(pts, tol, safe, partLeft): relief-contour.js reduceOneSided's rule on an OPEN line (its two ends kept): a dropped point lies within `tol` of
- *  its chord on the free side and within `safe` on the part's (`partLeft` = the part on the line's left). */
-export function reduceOneSidedOpen(pts, tol, safe, partLeft) {
-  const n = pts.length;
-  if (n <= 2) return pts;
-  const keep = new Uint8Array(n); keep[0] = 1; keep[n - 1] = 1;
-  const stack = [[0, n - 1]];
-  while (stack.length) {
-    const [a, b] = stack.pop();
-    if (b - a < 2) continue;
-    const A = pts[a], B = pts[b], vx = B[0] - A[0], vy = B[1] - A[1], L = Math.hypot(vx, vy);
-    let worst = 0, at = -1;
-    for (let k = a + 1; k < b; k++) {
-      const p = pts[k];
-      let d, side;
-      if (L < 1e-12) { d = Math.hypot(p[0] - A[0], p[1] - A[1]); side = 1; } else { const cr = (vx * (p[1] - A[1]) - vy * (p[0] - A[0])) / L; d = Math.abs(cr); side = cr > 0 ? 1 : -1; }
-      const e = d / ((side > 0) === partLeft ? tol : safe);
-      if (e > worst) { worst = e; at = k; }
-    }
-    if (worst > 1) { keep[at] = 1; stack.push([a, at], [at, b]); }
-  }
-  return pts.filter((_, k) => keep[k]);
-}
-/**
- * levelLines(loop, { thin, gap, W, H, c }) -> [{ pts, closed }]: the pieces of one contour loop (the grid's local frame, the part on its left) to WRITE (header 4):
- * its segments passing within a cell of a node `thin(p)` accepts, a gap no longer than `gap` (mm) between two such runs written with them; the whole loop when
- * every segment is (closed), else open runs; each reduced one-sided within c/2.
- */
-export function levelLines(L, { thin, gap, W, H, c }) {
-  const m = L.length;
-  if (m < 2) return [];
-  const use = new Uint8Array(m); // segment s = L[s] -> L[s + 1 mod m]
-  let any = false, all = true;
-  for (let s = 0; s < m; s++) { use[s] = nodeNear(L[s], L[(s + 1) % m], c, W, H, c, thin) ? 1 : 0; if (use[s]) any = true; else all = false; }
-  if (!any) return [];
-  if (all) return [{ pts: reduceOneSided(L, c / 2, 0.001, true), closed: true }];
-  // bridge the short gaps (circular): a run of unused segments no longer than `gap` between two used ones
-  const len = (s) => Math.hypot(L[(s + 1) % m][0] - L[s][0], L[(s + 1) % m][1] - L[s][1]);
-  const runStart = () => { let st = 0; while (!(use[st] && !use[(st + m - 1) % m])) st++; return st; }; // a used segment after an unused one
-  let st = runStart();
-  for (let q = 0; q < m;) {
-    const s = (st + q) % m;
-    if (use[s]) { q++; continue; }
-    let l = 0, k = 0;
-    while (!use[(s + k) % m]) { l += len((s + k) % m); k++; }
-    if (l <= gap) for (let u = 0; u < k; u++) use[(s + u) % m] = 1;
-    q += k;
-  }
-  if (use.every(Boolean)) return [{ pts: reduceOneSided(L, c / 2, 0.001, true), closed: true }];
-  st = runStart();
-  const out = [];
-  let cur = null;
-  for (let q = 0; q < m; q++) {
-    const s = (st + q) % m;
-    if (use[s]) { if (!cur) cur = [L[s]]; cur.push(L[(s + 1) % m]); } else if (cur) { out.push({ pts: reduceOneSidedOpen(cur, c / 2, 0.001, true), closed: false }); cur = null; }
-  }
-  if (cur) out.push({ pts: reduceOneSidedOpen(cur, c / 2, 0.001, true), closed: false });
-  return out;
-}
+// TASK 1154: reduceOneSidedOpen and levelLines (with segDist2 / nodeNear) live in relief-contour.js: the relief Contour's rest machining writes open pieces too
 
 // ── 5. pockets ──
 const signedArea = (pts) => { let a = 0; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) a += pts[j][0] * pts[i][1] - pts[i][0] * pts[j][1]; return a / 2; };
@@ -354,27 +293,29 @@ export function regionsOfLoops(loops) {
 const RESULTS = new Map(); // content key + inputs -> result
 const RELIEF_ROUGH_KEEP = 16;
 /**
- * reliefRoughing(mesh, place, { depths, r, keepBack, allowance, lift, workArea, hand, keep, supportKey }) — THE relief Roughing on the height grid (header):
+ * reliefRoughing(mesh, place, { depths, r, keepBack, allowance, workArea, hand, keep, supportKey, rest }) — THE relief Roughing on the height grid (header):
  *   mesh      { tris, rotation, unit, scale } (the STL source's slicing settings: relief-contour.js reliefHeightGrid)
  *   place     { at (the part's placement, relief-frame.js), drop (its top below the board's top, mm; below 0 raised) }
  *   depths    the levels (base mm below the board's top, shallow to deep: stepped-cut.js depthList with its facing level)
  *   r         the bit's radius; keepBack = m + o (the Origin's automatic offset + the user's Offset: its centre kept rho = r + keepBack inside a pocket's line)
- *   allowance the side allowance a (one radius); lift = f, the floor lift (0 today: header)
+ *   allowance the side allowance a (one radius; TASK 1154: signed, the Stock to leave on the sides; its floor: the part placed higher, header)
  *   workArea  the work area (world Clipper regions: stepped-cut.js roughingWorkArea); hand / keep = the hand-cut / Shaper-cut supports (world regions) | null;
- *   supportKey names the supports (the memo's key)
+ *   supportKey names the supports (the memo's key); rest = TASK 1154's rest machining ({ stockAt, key, ignore }: header 7b) | null
  * -> { steps: [{ depth, pockets, loops }], items: [{ kind: 'pocket', level, depth, region ({ outer, holes }: world Clipper rings, closed), box, support? } |
  *      { kind: 'line', level, depth, line ({ polygon: world [{x,y}], closed }), box, support? }] (unordered), areas (world boxes of the first level's reach: the
  *      cutting order's areas), supportAreas, left: { posts, postMm2, maxMm }, counts, ms }. Memoised by the mesh's content and the inputs (THE MEMO above).
  */
-export function reliefRoughing(mesh, place, { depths, r, keepBack = 0, allowance = 0, lift = 0, smoothing = 0, workArea, hand = null, keep = null, supportKey = '' }) {
+export function reliefRoughing(mesh, place, { depths, r, keepBack = 0, allowance = 0, smoothing = 0, workArea, hand = null, keep = null, supportKey = '', rest = null }) {
   const t0 = now();
-  const key = JSON.stringify([meshContentKey(mesh), depths, r, keepBack, allowance, lift, smoothing, (place && place.drop) || 0, (place && place.at) || null, workKey(workArea), supportKey]);
+  const key = JSON.stringify([meshContentKey(mesh), depths, r, keepBack, Number(allowance) || 0, smoothing, (place && place.drop) || 0, (place && place.at) || null, workKey(workArea), supportKey, rest ? [rest.key, rest.ignore] : null]);
   const byKey = RESULTS;
   if (byKey.has(key)) { const v = byKey.get(key); byKey.delete(key); byKey.set(key, v); return v; }
   const ms = {};
   let tl = t0;
   const lap = (name) => { const t = now(); ms[name] = Math.round(t - tl); tl = t; };
-  const a = Math.max(0, Number(allowance) || 0), rr = Math.max(0, Number(r) || 0), rho = rr + (Number(keepBack) || 0);
+  // TASK 1154: the allowance is the Stock to leave on the sides, SIGNED: a >= 0 grows the part by a (the dilations below); a < 0 SHRINKS it by -a first (a flat-disc
+  // erosion of T, a node with no part counting as none: the part's outline shrinks too), then the dilations without it
+  const aIn = Number(allowance) || 0, a = Math.max(0, aIn), shrink = Math.max(0, -aIn), rr = Math.max(0, Number(r) || 0), rho = rr + (Number(keepBack) || 0);
   const g = reliefHeightGrid(mesh), frame = gridFrame(place && place.at);
   // the grid: the work area's box in the payload frame and the bit's whole reach round it (a guess of the pooled cell for that reach: one more mm)
   const cellGuess = g.cell * poolOf(g.cell, g.W * g.H, RELIEF_ROUGH.maxNodes);
@@ -382,7 +323,7 @@ export function reliefRoughing(mesh, place, { depths, r, keepBack = 0, allowance
   const box = [Infinity, Infinity, -Infinity, -Infinity];
   for (const reg of workArea || []) for (const [X, Y] of reg.outer) { const [x, y] = frame.toPayload(X, Y); box[0] = Math.min(box[0], x); box[1] = Math.min(box[1], y); box[2] = Math.max(box[2], x); box[3] = Math.max(box[3], y); }
   if (!(box[0] <= box[2]) || !depths.length) return remember(byKey, key, empty(depths, now() - t0));
-  const G = roughHeights(mesh, place, { box: [box[0] - reach, box[1] - reach, box[2] + reach, box[3] + reach], hand, keep, lift });
+  const G = roughHeights(mesh, place, { box: [box[0] - reach, box[1] - reach, box[2] + reach, box[3] + reach], hand, keep });
   const { W, H, cell: c, T, T0, X0, Y0, half } = G, N = W * H;
   // the levels in the PART's frame (roughHeights: its heights are read from the part's top): each depth less the drop
   const drop = Number(place && place.drop) || 0, dz = depths.map((d) => d - drop);
@@ -403,7 +344,8 @@ export function reliefRoughing(mesh, place, { depths, r, keepBack = 0, allowance
     for (let p = 0; p < N; p++) { if (!inW[p]) Cp[p] = OUT; if (!inC[p]) C[p] = OUT; }
     return { Cp, C };
   };
-  const main = surfaces(T), zero = T0 !== T ? surfaces(T0) : null;
+  const shrunk = (src) => (shrink > 0 ? minDisc(src, W, H, shrink, c, -Infinity) : src); // TASK 1154: a negative Stock to leave on the sides
+  const main = surfaces(shrunk(T)), zero = T0 !== T ? surfaces(shrunk(T0)) : null;
   lap('surfaces');
   const kc = levelMap(main.C, dz);
   let ks = null, kc0 = null;
@@ -527,7 +469,22 @@ export function reliefRoughing(mesh, place, { depths, r, keepBack = 0, allowance
       });
     }
   };
-  passes(kc, main.C, main.Cp, false);
+  // TASK 1154: REST MACHINING (header 7b): the passes visit only the nodes whose bit meets stock standing more than `ignore` above their level
+  let kp = kc;
+  if (rest) {
+    const ig = Math.max(0, Number(rest.ignore) || 0), Sg = new Float64Array(N);
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const w = frame.toWorld(X0 + i * c, Y0 + j * c); Sg[j * W + i] = Math.min(0, rest.stockAt(w.x, w.y)) + drop; } // (the part's frame: the board's top at `drop`)
+    const Smax = discMax(Sg, W, H, rr, c), need = new Float64Array(N);
+    for (let p = 0; p < N; p++) if (kc[p] && Smax[p] > -dz[kc[p] - 1] + ig) need[p] = 1;
+    // (grown by the bit's radius: the terrace nodes round a spot with work are visited with it, so its loops and pockets are made as the whole Roughing makes
+    // them there: a pocket's spill and a loop's coverage read their neighbours)
+    const near = discMax(need, W, H, rr, c);
+    kp = new kc.constructor(N);
+    let n = 0;
+    for (let p = 0; p < N; p++) if (kc[p] && near[p] > 0.5) { kp[p] = kc[p]; n++; }
+    counts.rest = { ignore: ig, nodes: n };
+  }
+  passes(kp, main.C, main.Cp, false);
   lap('passes');
   if (ks) passes(ks, zero.C, zero.Cp, true);
   lap('supportPasses');

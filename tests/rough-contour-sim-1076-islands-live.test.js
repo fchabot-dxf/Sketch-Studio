@@ -13,7 +13,7 @@ const BOX = [-2, -26, 58, 2]; // the box (world mm, y down) the bug's frame zoom
 const page = await openSimPage('1076-islands');
 if (!page) { console.log('skipped: no headless Edge/Chrome binary installed'); process.exit(0); }
 try {
-  const r = await partShots(page, { name: 'twoIslands', tris: PARTS.twoIslands(), rough: { roughLayout: 'terraces', finishAllowance: 0.5, stepDepth: 1, toolDia: 6.35 }, contour: { cutterShape: 'endmill' }, frames: [
+  const r = await partShots(page, { name: 'twoIslands', tris: PARTS.twoIslands(), rough: { roughLayout: 'terraces', stockSides: 0.5, stepDepth: 1, toolDia: 6.35 }, contour: { cutterShape: 'endmill' }, frames: [
     ['contour-mid-top-bug696', 'mid-contour', { zoom: BOX, top: true, px: 900 }],
     ['contour-end', 1, { zoom: BOX }],
     ['contour-end-wood', 1, { zoom: BOX, passes: false }],

@@ -5,7 +5,7 @@
 import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
-import { launchBrowser, sleep, sendRealKey } from './helpers/cdp-browser.js';
+import { launchBrowser, sleep } from './helpers/cdp-browser.js';
 import { touchGestures } from './helpers/touch-gestures.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 import { CARD_TYPE_JS } from './helpers/card-type.js';
@@ -84,7 +84,7 @@ try {
     }
     for (let i = 0; i < 4; i++) {
       await rowMenu(`#prepare-ops .ops-row[data-id="${rowIds[i]}"]`, 'ops-edit');
-      await waitFor(`${CARD_TYPE_JS} !== null`, D + ': the card opens');
+      await waitFor(`!document.querySelector('#prepare-panel .cut-actions').hidden`, D + ': the card opens');
       await sleep(300);
       const got = await evalJs(`(() => ({ card: ${CARD_TYPE_JS}, title: document.querySelector('.cut-op-title').textContent, paths: [...document.querySelectorAll('#prepare-select-group path')].map((p) => { const b = p.getBBox(); return [(p.getAttribute('d').match(/M/g) || []).length, [b.x, b.y, b.width, b.height].map((v) => Math.round(v))]; }), sel: [...window.__prepareView.selection.keys()] }))()`);
       console.log(D + ' card: ' + JSON.stringify(got));
@@ -95,8 +95,8 @@ try {
       assert.ok(Math.abs(got.paths[0][1][2] - 110) <= 1 || Math.abs(got.paths[0][1][2] - 90) <= 1, `${D}: ${got.card}: the lit loop is a rectangle in the record (110 or 90 wide), got ${got.paths[0][1]}`);
       const { data } = await send('Page.captureScreenshot', { format: 'png' });
       fs.writeFileSync(path.join(EVIDENCE_DIR, `${D}-${got.card.toLowerCase()}-open.png`), Buffer.from(data, 'base64'));
-      await sendRealKey(send, 'Escape', 'Escape', 27); // Cancel
-      await waitFor(`${CARD_TYPE_JS} === null`, D + ': the card closes');
+      await clickEl('.cut-cancel'); // Cancel
+      await waitFor(`document.querySelector('#prepare-panel .cut-card').hidden || document.querySelector('#prepare-panel .cut-actions').hidden`, D + ': the card closes');
       await sleep(200);
     }
     return keys;

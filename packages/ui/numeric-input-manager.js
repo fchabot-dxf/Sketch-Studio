@@ -823,7 +823,11 @@ function leaderLineAt(svg, state, e) {
     return null;
 }
 function clickedDimensionConstraint(e) {
-    const state = uiState.appState, svg = uiState.svg;
+    return dimensionAt(uiState.svg, uiState.appState, e);
+}
+// THE dimension under a pointer event (its text label, else its label box, else its dimension / leader line not lying on geometry), or null: a click
+// while the value box is open (clickedDimensionConstraint) and the Dimension tool's press on an existing dimension (TASK 1161) both read it.
+export function dimensionAt(svg, state, e) {
     const labelEl = e.target.closest('.dim-label[data-constraint-idx]');
     if (labelEl && svg.contains(labelEl)) {
         const c = dimensionOfElement(labelEl, state);

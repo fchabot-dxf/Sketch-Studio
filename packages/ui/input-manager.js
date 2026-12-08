@@ -477,8 +477,9 @@ function updateSnapTarget(e, svg, state) {
             else if (snapResult) target = snapResult;
         }
 
-        // GRID SNAP FALLBACK: If no geometry/constraint snap, check for grid intersection
-        if (!target) {
+        // GRID SNAP FALLBACK: If no geometry/constraint snap, check for grid intersection. TASK 1161: not for the Dimension tool: none of its picks
+        // takes a grid point, and its dot stayed drawn on empty ground after a finger lifted (the owner's "point inserted").
+        if (!target && !isDimensioning) {
             const { gx, gy, dist } = nearestGridPoint(svg, e);
             if (dist <= getMagnetThreshold('grid')) {
                 target = { type: 'grid', pt: { x: gx, y: gy } };

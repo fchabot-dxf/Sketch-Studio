@@ -19,7 +19,7 @@ import { referenceShape } from '#core/reference-lines.js';
 import { dimensionOf } from '#core/constraint-registry.js'; // TASK 1067: the declared dimension rule (dimension.heldBy)
 
 export const svgStub = { viewBox: { baseVal: { x: 0, y: 0, width: 800, height: 800 } }, getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 800 }), innerHTML: '', setPointerCapture() {}, releasePointerCapture() {}, addEventListener() {}, removeEventListener() {}, querySelector() { return null; }, querySelectorAll() { return []; } };
-const evt = (x, y) => ({ clientX: x, clientY: y, pointerType: 'mouse', pointerId: 1, target: { closest: () => null } });
+const evt = (x, y) => ({ clientX: x, clientY: y, pointerType: 'mouse', pointerId: 1, target: { closest: () => null, classList: { contains: () => false } } });
 
 // ------------------------------------------------------------------------------------------------------------------ rows
 // arity: 1 = one operand (columns are the 8 kinds), 2 = two operands (columns are the 36 unordered kind pairs).

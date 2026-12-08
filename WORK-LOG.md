@@ -20663,3 +20663,31 @@ A journal step's patch runs from its snapshot (taken BEFORE the action) to the n
 | 117.232 + 117.411 | double tap (179 ms) on the 590 label | value box, typed 600 | intended | - |
 | row 13: flags | - | d10, d11 in the final document, and d7-d11 in every journal patch, carry __placing __asksSecondPick __newlyPlaced __birthHistoryLength __editing | BUG | document.js:96-100 serializeDocument copies the live object; the declared record (constraint-registry record via constraints.js:54-57 createConstraint) is what load / undo / paste keep, so a reload drops them (d8 / d9 lost them at the 92.2 s Undo) |
 Orphan joints and the Shaper export / profiles (report only): shaper-export.js, loop-finder.js and profile-model.js never iterate the joints map (grep), they read shapes.
+FIXES (the advisor's rulings on the diagnosis: (1) GO, (2) GO, (3) NARROW, (4) STOP):
+- BUG-926 (the "point"): packages/ui/input-manager.js updateSnapTarget: the grid fallback is not given to the Dimension tool (`if (!target && !isDimensioning)`,
+  the one changed line + its comment; seat 1160 works in the same function). Nothing else of the snap decision changed.
+- BUG-927 (tap on an existing dimension with the Dimension tool): dimension-tool.js section 1 now asks numeric-input-manager.js dimensionAt (task 866's
+  label-or-line pick, exported; clickedDimensionConstraint calls it) and hands the press to selection-tools.js pressDimensionWithTool: the Select tool's own
+  press (pressOnDimension, extracted from handleSelectionPointerDown with its double-click bookkeeping notePress): selects the dimension, drags its label,
+  a double tap within 500 ms / 22 px (mouse 5 px) edits it. The tool's 400 ms copy and its lastClickTime / lastClickedIndex fields are gone. While a value
+  box is open a press on a dimension still inserts its name (task 866: its document capture listener stops the press before the tool).
+  Behaviour changes for existing users: (a) with the Dimension tool a tap on a dimension now selects it; (b) its line (6 px finger / 3 px mouse, not over
+  geometry) and its 24 px label box are picks; (c) the double click is the Select tool's 500 ms (was 400 ms). The Select tool is unchanged: it still
+  cannot pick a dimension line (divergence reported, not fixed).
+- BUG-928 (editor flags in the document): packages/core/constraints.js EDITOR_SESSION_KEYS (+ withoutEditorSessionKeys) beside the record declaration;
+  packages/core/document.js serializeDocument writes each constraint without them (the saved document and every journal snapshot). Byte-identical for a
+  document without them: 153 documents in the tests' 74 JSON files; the 5 that carried them (older owner reports) differ by exactly those keys.
+  document.js changed: every live test becomes a merge pick.
+- BUG-929 (solver float noise on untouched joints): OPEN, no change (task rule: a solver change with wider effects).
+- Test fakes completed (no app change): tests/dimension-pick-sequence, dimension-point-line, dimension-undo-step, notices-1001, harness/coverage/matrix-run:
+  their fake pointer target gets `classList` and their fake svg `querySelectorAll` (a browser event / svg always has them; dimensionAt reads them).
+Seq 25 (his press 6 px below rect 2's edge, 19 px below the 406.4 dimension line): the edge wins. The tool's geometry pick is toolSnap with the finger's
+boosted reach (input-manager.js handlePointerDown); a dimension line is a pick only within 6 px (finger) / 3 px (mouse) of it and never over geometry
+(numeric-input-manager.js leaderLineAt / isOverGeometry). At 19 px the line is out of reach, so the pick is unchanged by this task; making a dimension
+line win over geometry within a finger's reach would be a pick-order change: not done (ask).
+FUSION: the help documents "double-click to edit the value of an existing dimension" (matches); what a SINGLE click on an existing dimension does while
+Sketch Dimension is active is not documented: TO CONFIRM IN FUSION BY THE OWNER (nothing here is built on it). While a value box is open, a click on an
+existing dimension references it (Fusion's help; ours: task 866, kept).
+Follow-ups (not done): the render caches (glyphPos / __visible / __showGlyph) of geometric constraints are written to the document and the journal
+(seq 21's tangent "rewrite" is its glyphPos only); serialising through the registry's record would drop them (a load already does) but changes the bytes
+of nearly every saved design and golden (vetoed here: its own decision). The touch snap / hover left drawn after a lift for the other tools (seat 1160).

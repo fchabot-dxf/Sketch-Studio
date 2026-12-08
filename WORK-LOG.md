@@ -20629,6 +20629,12 @@ My bits and the Tool dropdown organised by type tabs; one short size line per bi
 - 5. packages/ui/tool-ribbon.js fit(): a section of two tools or more is as wide per tool as its widest label needs (--sk-ribbon-unit, canvas measureText): a label never leaves its button. Shaper Prepare: ROUGHING|CONTOUR text gap 0.8 px from 820 px up (before) -> 8.8 px (after).
 - Tests: new bit-tabs-1148-node, bit-label-1148-node, bit-tabs-1148-{desktop,phone,ipad}-live, ribbon-labels-1148-{shaper,sketchstudio,penplotter,trace}-live; old tests updated for tabs and the short line; three live phases moved out of tests/helpers (a change there makes every live test a merge-gate pick).
 - Evidence: .evidence/1148/ (before-* from a base copy of f84315b4, after-* from this branch).
+## TURN 1156
+op-list-743-live's flaky phone / desktop drag, and the real bug behind half of it: a repaint of the Operations list ended a live row drag.
+- Repaint paths (all end in op-list.js refresh()): prepare-stage.js refreshCutPanel (a paths result via onPathsChange, any plan edit), spinLater's timer, onPick, planChanged (Simulation mounts), mountList; shaper-app.js enterReview (the Simulation card). refresh() began with endDrag() and replaced every row: the pointerup then found no drag, the row fell back. Fix, one place: refresh() while a drag is live only notes `repaintWanted`; endDrag() does it once; onUp moves first, then endDrag (so the move's own repaint is that one). Fail-first: tests/op-list-drag-repaint-1156-node.test.js (red on main 202e9b1d, 15 checks green after). BUG-923.
+- The flake itself was a SECOND cause, in the test: the phone drag held 400 ms then moved in 8 even steps; the first step is 7.5 px, inside the 8 px hold-still circle (long-press.js), the second came ~60 ms later = 500 ms after the press = LONG_PRESS_MS: a slow step there opens the row MENU (seen in the failing run: MENU added 500 ms after the press, first move at 433 ms). The path now starts with a move that already leaves the circle. The idle-paths waits (task 1132's workaround) are removed: the repaint no longer ends a drag.
+- touch-gestures.js drag() with holdMs has the same pacing (no burst after the hold); it is a shared helper, not changed here (reported).
+- Evidence: .evidence/1156/ (before/: 5 loaded runs 1 red, diag logs).
 
 ## TURN 1155
 - The Origin's base is 195 x 195 mm (owner's own measurement, 2026-12-07), declared once: packages/core/supports.js ORIGIN_BASE (was the 8 x 8 in placeholder of task 1122).

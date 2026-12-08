@@ -110,7 +110,7 @@ try {
   st.currentTool = TOOL_MODES.DIMENSION;
   st.placingConstraint = null;
   const p1 = st.joints.get(fx1), p2 = st.joints.get(fx2);
-  const ev = { pointerType: 'mouse', clientX: 230, clientY: 20, target: { closest: () => null } };
+  const ev = { pointerType: 'mouse', clientX: 230, clientY: 20, target: { closest: () => null, classList: { contains: () => false } } };
   handleDimensionPointerDown(ev, app.svg, st, { id: fx1, j: p1 }, null, null);
   handleDimensionPointerDown(ev, app.svg, st, { id: fx2, j: p2 }, null, null);
   const pending = st.placingConstraint;

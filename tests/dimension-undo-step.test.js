@@ -87,7 +87,8 @@
     setPointerCapture: () => {},
     releasePointerCapture: () => {},
     addEventListener: () => {},
-    removeEventListener: () => {}
+    removeEventListener: () => {},
+    querySelectorAll: () => []
   };
 
   function createTestSketch() {
@@ -272,7 +273,7 @@
     const historyBefore = state.history.length;
 
     state.currentTool = TOOL_MODES.DIMENSION;
-    const pt = { clientX: 50, clientY: 0, pointerId: 1, pointerType: 'mouse', target: { closest: () => null } };
+    const pt = { clientX: 50, clientY: 0, pointerId: 1, pointerType: 'mouse', target: { closest: () => null, classList: { contains: () => false } } };
     handleDimensionPointerDown(pt, svg, state, null, { shape: lineShape }, null);
 
     anchorPlacingDimension(svg, state);
@@ -305,7 +306,7 @@
     const historyBefore = state.history.length;
 
     state.currentTool = TOOL_MODES.DIMENSION;
-    const pt = { clientX: 50, clientY: 0, pointerId: 1, pointerType: 'mouse', target: { closest: () => null } };
+    const pt = { clientX: 50, clientY: 0, pointerId: 1, pointerType: 'mouse', target: { closest: () => null, classList: { contains: () => false } } };
     handleDimensionPointerDown(pt, svg, state, null, { shape: lineShape }, null);
     assert(state.constraints.some(c => c && c.type === CONSTRAINT_TYPES.DISTANCE), 'Placing constraint added');
 
@@ -324,7 +325,7 @@
     const historyBefore = state.history.length;
 
     state.currentTool = TOOL_MODES.DIMENSION;
-    const pt = { clientX: 50, clientY: 0, pointerId: 1, pointerType: 'mouse', target: { closest: () => null } };
+    const pt = { clientX: 50, clientY: 0, pointerId: 1, pointerType: 'mouse', target: { closest: () => null, classList: { contains: () => false } } };
     handleDimensionPointerDown(pt, svg, state, null, { shape: lineShape }, null);
     anchorPlacingDimension(svg, state);
     assert(isInputActive(), 'Input active');
@@ -354,7 +355,7 @@
     const historyBefore = state.history.length;
 
     state.currentTool = TOOL_MODES.DIMENSION;
-    const pt = { clientX: 20, clientY: 0, pointerId: 1, pointerType: 'mouse', target: { closest: () => null } };
+    const pt = { clientX: 20, clientY: 0, pointerId: 1, pointerType: 'mouse', target: { closest: () => null, classList: { contains: () => false } } };
     handleDimensionPointerDown(pt, svg, state, null, { shape: circleShape }, null);
 
     anchorPlacingDimension(svg, state);
@@ -392,7 +393,7 @@
     const historyBefore = state.history.length;
 
     state.currentTool = TOOL_MODES.DIMENSION;
-    const pt = { clientX: 20, clientY: 0, pointerId: 1, pointerType: 'mouse', target: { closest: () => null } };
+    const pt = { clientX: 20, clientY: 0, pointerId: 1, pointerType: 'mouse', target: { closest: () => null, classList: { contains: () => false } } };
     handleDimensionPointerDown(pt, svg, state, null, { shape: circleShape }, null);
     assert(state.constraints.some(c => c && c.type === CONSTRAINT_TYPES.DISTANCE), 'Placing constraint added');
 
@@ -411,8 +412,8 @@
     const historyBefore = state.history.length;
 
     state.currentTool = TOOL_MODES.DIMENSION;
-    const pt1 = { clientX: 0, clientY: 0, pointerId: 1, pointerType: 'mouse', target: { closest: () => null } };
-    const pt2 = { clientX: 100, clientY: 0, pointerId: 1, pointerType: 'mouse', target: { closest: () => null } };
+    const pt1 = { clientX: 0, clientY: 0, pointerId: 1, pointerType: 'mouse', target: { closest: () => null, classList: { contains: () => false } } };
+    const pt2 = { clientX: 100, clientY: 0, pointerId: 1, pointerType: 'mouse', target: { closest: () => null, classList: { contains: () => false } } };
     const joint1 = state.joints.get(j1);
     const joint2 = state.joints.get(j2);
 
@@ -447,8 +448,8 @@
     const historyBefore = state.history.length;
 
     state.currentTool = TOOL_MODES.DIMENSION;
-    const pt1 = { clientX: 0, clientY: 0, pointerId: 1, pointerType: 'mouse', target: { closest: () => null } };
-    const pt2 = { clientX: 100, clientY: 0, pointerId: 1, pointerType: 'mouse', target: { closest: () => null } };
+    const pt1 = { clientX: 0, clientY: 0, pointerId: 1, pointerType: 'mouse', target: { closest: () => null, classList: { contains: () => false } } };
+    const pt2 = { clientX: 100, clientY: 0, pointerId: 1, pointerType: 'mouse', target: { closest: () => null, classList: { contains: () => false } } };
     const joint1 = state.joints.get(j1);
     const joint2 = state.joints.get(j2);
 
@@ -497,8 +498,8 @@
     const historyBeforeDim = state.history.length;
 
     state.currentTool = TOOL_MODES.DIMENSION;
-    const pt1 = { clientX: 50, clientY: 0, pointerId: 1, pointerType: 'mouse', target: { closest: () => null } };
-    const pt2 = { clientX: 0, clientY: 50, pointerId: 1, pointerType: 'mouse', target: { closest: () => null } };
+    const pt1 = { clientX: 50, clientY: 0, pointerId: 1, pointerType: 'mouse', target: { closest: () => null, classList: { contains: () => false } } };
+    const pt2 = { clientX: 0, clientY: 50, pointerId: 1, pointerType: 'mouse', target: { closest: () => null, classList: { contains: () => false } } };
 
     // Click line 1 (starts pending length dim)
     handleDimensionPointerDown(pt1, svg, state, null, { shape: line1 }, null);
@@ -565,8 +566,8 @@
     const topSnapshotBefore = state.history[state.history.length - 1];
 
     state.currentTool = TOOL_MODES.DIMENSION;
-    const pt1 = { clientX: 50, clientY: 0, pointerId: 1, pointerType: 'mouse', target: { closest: () => null } };
-    const pt2 = { clientX: 0, clientY: 50, pointerId: 1, pointerType: 'mouse', target: { closest: () => null } };
+    const pt1 = { clientX: 50, clientY: 0, pointerId: 1, pointerType: 'mouse', target: { closest: () => null, classList: { contains: () => false } } };
+    const pt2 = { clientX: 0, clientY: 50, pointerId: 1, pointerType: 'mouse', target: { closest: () => null, classList: { contains: () => false } } };
 
     handleDimensionPointerDown(pt1, svg, state, null, { shape: line1 }, null);
     handleDimensionPointerDown(pt2, svg, state, null, { shape: line2 }, null);
@@ -619,8 +620,8 @@
     const historyBefore = state.history.length;
 
     state.currentTool = TOOL_MODES.DIMENSION;
-    const pt1 = { clientX: 50, clientY: 0, pointerId: 1, pointerType: 'mouse', target: { closest: () => null } };
-    const pt2 = { clientX: 0, clientY: 50, pointerId: 1, pointerType: 'mouse', target: { closest: () => null } };
+    const pt1 = { clientX: 50, clientY: 0, pointerId: 1, pointerType: 'mouse', target: { closest: () => null, classList: { contains: () => false } } };
+    const pt2 = { clientX: 0, clientY: 50, pointerId: 1, pointerType: 'mouse', target: { closest: () => null, classList: { contains: () => false } } };
 
     // Click line 1 then line 2: TASK 1067 (Fusion), the driving angle already holds the two lines, so the second pick is REFUSED with the
     // notice (was: the existing angle re-offered into placing): nothing is placing, no value box, Esc changes nothing
@@ -648,7 +649,7 @@
     state.saveState();
 
     state.currentTool = TOOL_MODES.DIMENSION;
-    const pt = { clientX: 50, clientY: 0, pointerId: 1, pointerType: 'mouse', target: { closest: () => null } };
+    const pt = { clientX: 50, clientY: 0, pointerId: 1, pointerType: 'mouse', target: { closest: () => null, classList: { contains: () => false } } };
     const hitShape = { shape: lineShape };
     handleDimensionPointerDown(pt, svg, state, null, hitShape, null);
 

@@ -23,7 +23,7 @@ import { cutTypeById, cutTypeHasParam, effectiveCutRecord, defaultCutRecord, CUT
 import { parseKey, loopsWithPolygons, clearingWords, planEntries, frameEntries, frameEntry, recordOf, resolveEntry, pathsCtx, entryItemOf, entryOutOfDate, nothingToCutWords, holdRefusalWords, holdShortfallWords, CLEARING_REFUSED } from './cut-plan.js'; // TASK 745: clearingWords; TASK S1: the store's entries; TASK 817: the generated paths
 import { storeOps, planKeyOf } from './operations-store.js'; // TASK S1: the stored operations
 import { ownedLoopIds } from '#core/profile-model.js';
-import { deriveCuts, terraceOptions, resolutionLevel, STEP_DEPTH, LEVELS, roughingAllowance, hasLevels, roughLayout, roughOrder, ROUGH_ORDER, boundaryOf, ROUGH_BOUNDARY, wallsDefault, adaptiveHeights, contourLeftover, CONTOUR_LEFTOVER } from '#core/stepped-cut.js'; // TASK 810: a Roughing's boundary; a Contour's walls; TASK 1077: its Order
+import { deriveCuts, terraceOptions, resolutionLevel, STEP_DEPTH, LEVELS, stockSidesOf, stockFloorOf, hasLevels, roughLayout, roughOrder, ROUGH_ORDER, boundaryOf, ROUGH_BOUNDARY, wallsDefault, adaptiveHeights, contourLeftover, CONTOUR_LEFTOVER } from '#core/stepped-cut.js'; // TASK 810: a Roughing's boundary; a Contour's walls; TASK 1077: its Order
 import { smoothingOf } from '#core/level-smooth.js'; // TASK 809
 import { splitOf } from './split-files.js'; // TASK 888: Split into files
 import { holdMode, tabsHaveThickness } from '#core/hold-part.js';
@@ -87,7 +87,10 @@ const SETTING_FIELDS = {
     if (eff.levelsOp) return { step: round6(Number(rec.stepDepth) > 0 ? rec.stepDepth : eff.levelsOp === 'contour' ? LEVELS.contourStepMm : STEP_DEPTH.defaultMm) }; // TASK 792: Roughing / Contour
     return undefined;
   },
-  allowance: (rec, eff) => (roughingAllowance(eff) > 0 ? round6(roughingAllowance(eff)) : undefined), // TASK 792: a Roughing's allowance (0 adds nothing: a stepped record's key is the one before 792)
+  stock: (rec, eff) => { // TASK 1154: a Roughing's / Contour's Stock to leave (each 0 adds nothing; TASK 792's `allowance` was a Roughing's sides)
+    const sides = stockSidesOf(eff), floor = stockFloorOf(eff);
+    return sides || floor ? { ...(sides ? { sides: round6(sides) } : {}), ...(floor ? { floor: round6(floor) } : {}) } : undefined;
+  },
   layout: (rec, eff) => (eff.levelsOp === 'roughing' && hasLevels(eff) && roughLayout(eff) === 'nested' ? 'nested' : undefined), // TASK 792 (owner turn 2604): the Nested layout (Terraces, the default, adds nothing)
   order: (rec, eff) => (eff.levelsOp === 'roughing' && hasLevels(eff) && roughOrder(eff) !== ROUGH_ORDER.defaultId ? roughOrder(eff) : undefined), // TASK 1077: Deepest first (Shallow first, the default, adds nothing)
   minWidth: (rec, eff) => (eff.levelsOp === 'roughing' && hasLevels(eff) && roughLayout(eff) === 'terraces' && Number(rec.minTerraceWidth) > 0 ? round6(rec.minTerraceWidth) : undefined), // TASK 792: the Min terrace width (0 adds nothing)
@@ -211,7 +214,7 @@ function describe(op) {
     const lo = Math.min(...counts), hi = Math.max(...counts);
     if (counts.length) detail = `${lo === hi ? lo : `${lo}–${hi}`} level${hi === 1 ? '' : 's'}` + (s.steps && s.steps.deviation != null ? `, adaptive ${(resolutionLevel(s.steps.deviation) || { label: 'Custom' }).label}` : '')
       + (s.steps && s.steps.leftover != null ? `, adaptive heights ${(CONTOUR_LEFTOVER.levels.find((l) => Math.abs(l.mm - s.steps.leftover) < 1e-9) || { label: 'Custom' }).label}` : '') // TASK 1124
-      + (s.allowance ? `, allowance ${len(s.allowance)}` : '') + (s.layout ? ', nested' : '') + (s.order ? `, ${ROUGH_ORDER.choices.find((c) => c.id === s.order).label.toLowerCase()}` : ''); // TASK 1077: Deepest first (its declared label)
+      + (s.stock && s.stock.sides && op.cutType === 'roughing' ? `, allowance ${len(s.stock.sides)}` : '') + (s.stock && s.stock.floor ? `, floor stock ${len(s.stock.floor)}` : '') + (s.layout ? ', nested' : '') + (s.order ? `, ${ROUGH_ORDER.choices.find((c) => c.id === s.order).label.toLowerCase()}` : ''); // TASK 1077: Deepest first (its declared label) // TASK 1154: its Stock to leave (a Roughing's sides in the words its allowance had; a Contour's below, as its offset's)
   }
   if (s.hold) { // a held operation: its pass and its gap strips (summed over its regions), from the derivation
     const holds = op.records.map((r) => (r.cuts.find((c) => c.hold && c.hold.role !== 'strip') || {}).hold).filter(Boolean);
@@ -241,6 +244,7 @@ function describe(op) {
     detail = [words.join('; '), refused.length ? `refused${sums.length > 1 ? ` on ${refused.length}` : ''}: ${why(refused[0].refused)}; cut as Freehand` : null, loopRefused ? `loop refused: ${why(loopRefused)}` : null].filter(Boolean).join(', ') || null;
   }
   if (s.offset) detail = (detail ? detail + ', ' : '') + `offset ${len(s.offset)}`;
+  if (op.cutType === 'contour' && s.stock && s.stock.sides) detail = (detail ? detail + ', ' : '') + `offset ${len(s.stock.sides)}`; // TASK 1154: a Contour's Stock to leave on the sides, in the words its Offset had
   if (op.cutType !== 'stock' && !op.tool && !op.missingBit && s.bit > 0 && Math.abs(s.bit - defaultCutRecord().toolDia) > 1e-6) detail = (detail ? detail + ', ' : '') + `bit ${len(s.bit)}`; // TASK 825 (V4): a Guide's own bit (it is no tool heading: a Guide is not cut) when it is not the default one
   // TASK 1153: deeper than its bit's cutting length (tool-table.js cutLengthNote, the card's note line: never a refusal, but the cut is not what the bit can do), on the row
   const deepest = Math.max(0, ...op.records.flatMap((r) => r.cuts.map((c) => Number(c.terrace ? c.terrace.depth : c.hold && c.hold.fullDepth != null ? c.hold.fullDepth : c.rec && c.rec.cutDepth)).filter(Number.isFinite)));

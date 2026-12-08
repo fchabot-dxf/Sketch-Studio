@@ -625,14 +625,75 @@ export function levelsCutAs(rec) {
   if (hasLevels(rec)) return 'pocket';
   return kind === 'outside' ? 'exterior' : kind === 'inside' ? 'interior' : 'pocket';
 }
-/** A Roughing record's allowance (base mm, >= 0; 0 for any other record). */
-export const roughingAllowance = (rec) => (rec && rec.levelsOp === 'roughing' ? Math.max(0, Number(rec.finishAllowance) || 0) : 0);
+// ── TASK 1154 (owner 2026-12-07: "the roughing could have a setting for material to leave: axial and radial ... user responsibility"; "Does contour have stock to leave
+// field? I want it"): STOCK TO LEAVE, ONE declared pair on every Roughing and Contour (record fields, base mm):
+//  * `stockSides` (signed): the wood left on the walls, measured sideways (a negative value cuts that much into them). The part is read as the model GROWN SIDEWAYS by it:
+//    a Roughing's allowance (roughingAllowance: the relief grid engine's material grown by it, #core/relief-rough.js; the polygon engines' material grown by it, a drawn
+//    or sloped region's as its cut offset, levelsWorkRecord) and a Contour's offset (levelsWorkRecord: what every Contour engine keeps its bit off the wall by).
+//  * `stockFloor` (>= 0): the wood left on every floor, measured up. The part is read as the model LIFTED by it (liftedRec: its levels / slope / height map placed that
+//    much higher, so every terrace and slope keeps it), the deepest level that much higher too (levelsBand).
+// They replace a Roughing's Finish allowance (`finishAllowance`), Offset (`cutOffset`) and Floor allowance (`floorAllowance`) and a Contour's Offset and Floor allowance
+// (apps/shaper shaper-doc.js migrateStock reads a saved design's old fields into the pair where its paths stay byte for byte; what it cannot say is kept and honoured).
+// `reliefDefault` = what a NEW Roughing of a relief starts with (sides = floor, by the document's unit): 0 / 0 (what a new Roughing's Finish allowance was), until the
+// owner rules on the proposal 0.5 mm / 1/64 in (advisor's ruling Q2: its floor = its sides); a new Contour starts with none (0 / 0).
+export const STOCK_TO_LEAVE = Object.freeze({ fields: Object.freeze(['stockSides', 'stockFloor']), reliefDefault: Object.freeze({ mm: 0, in: 0 }) });
+const isLevelsOp = (rec) => Boolean(rec && (rec.levelsOp === 'roughing' || rec.levelsOp === 'contour'));
+/** TASK 1154: a Roughing / Contour record's Stock to leave on the sides (base mm, signed; 0 for any other record). */
+export const stockSidesOf = (rec) => (isLevelsOp(rec) ? Number(rec.stockSides) || 0 : 0);
+/** TASK 1154: a Roughing / Contour record's Stock to leave on the floor (base mm, >= 0; 0 for any other record). */
+export const stockFloorOf = (rec) => (isLevelsOp(rec) ? Math.max(0, Number(rec.stockFloor) || 0) : 0);
+/** TASK 1154: what a new Roughing of a relief starts with on its sides and floor (STOCK_TO_LEAVE.reliefDefault in the document's unit). */
+export const stockReliefDefault = (unit) => (unit === 'in' ? STOCK_TO_LEAVE.reliefDefault.in : STOCK_TO_LEAVE.reliefDefault.mm);
+/** A Roughing record's allowance (base mm; TASK 1154: its Stock to leave on the sides, signed; 0 for any other record). */
+export const roughingAllowance = (rec) => (rec && rec.levelsOp === 'roughing' ? stockSidesOf(rec) : 0);
 /** The record a Roughing / Contour record's cuts are made AND drawn with: a Roughing record without `levels` takes its allowance as cut offset (path 2 / 3
- *  of the header); a Contour (its card has no depth row) its part's depth (`baseDepth`: the depth Prepare's chip shows). Every other record as it is. */
+ *  of the header); a Contour (its card has no depth row) its part's depth (`baseDepth`: the depth Prepare's chip shows) and (TASK 1154) its Stock to leave on the sides
+ *  as its offset (every Contour engine keeps its bit that much farther off the wall). Every other record as it is. */
 export function levelsWorkRecord(rec) {
-  if (rec && rec.levelsOp === 'contour') return { ...rec, cutDepth: rec.baseDepth };
+  if (rec && rec.levelsOp === 'contour') { const s = stockSidesOf(rec); return { ...rec, cutDepth: rec.baseDepth, ...(s ? { cutOffset: (Number(rec.cutOffset) || 0) + s } : {}) }; }
   const a = roughingAllowance(rec);
-  return a > 0 && !hasLevels(rec) ? { ...rec, cutOffset: (Number(rec.cutOffset) || 0) + a } : rec;
+  return a !== 0 && !hasLevels(rec) ? { ...rec, cutOffset: (Number(rec.cutOffset) || 0) + a } : rec;
+}
+// TASK 1154: THE PLACEMENT of a part's model, declared once (moved here from apps/shaper cut-plan.js, TASK 898 / 1089 / 1121, so the Stock to leave on the floor lifts
+// the model the same way the app places it): placeLevels(levels, drop, floor) = every section `drop` deeper (drop > 0: the board above its top a first empty section;
+// drop < 0: that much shallower, those above the board's top gone, the first at or below it kept: the material at the board's top); `floor` (a sunk part: the board's
+// bottom) = the sections below it gone, the first at or below it put at it. placeSlope(slope, drop) = a sloped wall's rings `drop` deeper (z = depth from the part's top;
+// above its first ring the wall is that ring). Memoised per levels / slope and drop.
+const PLACED = new WeakMap(); // levels -> Map(drop|floor -> placed levels)
+export function placeLevels(levels, drop, floor = null) {
+  if ((drop === 0 && floor == null) || !Array.isArray(levels)) return levels;
+  let byDrop = PLACED.get(levels);
+  if (!byDrop) { byDrop = new Map(); PLACED.set(levels, byDrop); }
+  const key = `${drop}|${floor}`;
+  if (!byDrop.has(key)) {
+    let out = [...(drop > 0 ? [{ z: drop, loops: [] }] : []), ...levels.map((lv) => ({ z: lv.z + drop, loops: lv.loops }))];
+    if (drop < 0) { const i = out.findIndex((lv) => lv.z >= -Z_EPS_PLACE); out = i < 0 ? [] : out.slice(i); }
+    if (floor != null) { const i = out.findIndex((lv) => lv.z >= floor - Z_EPS_PLACE); if (i >= 0) out = [...out.slice(0, i), { z: floor, loops: out[i].loops }]; }
+    byDrop.set(key, out);
+  }
+  return byDrop.get(key);
+}
+const Z_EPS_PLACE = 1e-9;
+const PLACED_SLOPE = new WeakMap(); // slope -> Map(drop -> placed slope)
+export function placeSlope(slope, drop) {
+  if (!drop || !slope || !Array.isArray(slope.rings)) return slope;
+  let byDrop = PLACED_SLOPE.get(slope);
+  if (!byDrop) { byDrop = new Map(); PLACED_SLOPE.set(slope, byDrop); }
+  if (!byDrop.has(drop)) byDrop.set(drop, { ...slope, rings: slope.rings.map((r) => ({ ...r, z: Number(r.z) + drop })) });
+  return byDrop.get(drop);
+}
+/** TASK 1154: a Roughing / Contour record whose model is LIFTED by its Stock to leave on the floor `f` (> 0): its levels and slope placed f higher (placeLevels /
+ *  placeSlope), its part's height map too (`reliefPlace.drop` less f: #core/relief-contour.js / relief-rough.js read every height from it), the level grid's origin
+ *  (`partTop`) f higher (none once at or above the board's top). The record itself when f is 0. Its depth is levelsBand's (the deepest level f higher). */
+export function liftedRec(rec, f) {
+  if (!(f > 0)) return rec;
+  const out = { ...rec };
+  if (hasLevels(rec)) out.levels = placeLevels(rec.levels, -f);
+  if (rec.slope) out.slope = placeSlope(rec.slope, -f);
+  if (rec.reliefPlace) out.reliefPlace = { ...rec.reliefPlace, drop: (Number(rec.reliefPlace.drop) || 0) - f };
+  const top = (Number(rec.partTop) || 0) - f;
+  if (top > 0) out.partTop = top; else delete out.partTop;
+  return out;
 }
 
 // ── the section STACK of a levels list: per section its depth and the CUMULATIVE material (the union of every section from the top down to it) ──
@@ -882,7 +943,7 @@ export function levelsBand(rec, partDepth) {
   const r = rec || {};
   const top = Number(r.topDepth) > 0 ? Number(r.topDepth) : 0;
   const bottom = r.bottomDepth != null && Number(r.bottomDepth) > 0 ? Number(r.bottomDepth) : null;
-  const floor = Number(r.floorAllowance) > 0 ? Number(r.floorAllowance) : 0;
+  const floor = (Number(r.floorAllowance) > 0 ? Number(r.floorAllowance) : 0) + stockFloorOf(r); // TASK 1154: + the Stock to leave on the floor (the model lifted by it: liftedRec)
   if (!top && bottom == null && !floor) return { top: 0, depth: partDepth, empty: false };
   const part = Number(partDepth) > 0 && partDepth !== true ? Number(partDepth) : modelDepth(r);
   const stop = bottom != null ? (part != null ? Math.min(part, bottom) : bottom) : part;
@@ -959,7 +1020,7 @@ export function levelsRoughing(levels, { outer, grow, step, depth, toolDia, allo
   if (!Array.isArray(outer) || outer.length < 3) return { steps: [], paths: [], layout, zMax: null, error: 'no outline' };
   const st = levelStack(levels), zMax = st.zs[st.zs.length - 1];
   const D = Number(depth) > 0 && depth !== true ? Number(depth) : zMax;
-  const dia = Math.max(0, Number(toolDia) || 0), a = Math.max(0, Number(allowance) || 0);
+  const dia = Math.max(0, Number(toolDia) || 0), a = Number(allowance) || 0; // TASK 1154: signed (the Stock to leave on the sides: a negative one shrinks the material)
   const nested = layout === 'nested', deepestFirst = order === 'deepest';
   const minW = !nested && Number(minWidth) > 0 ? Number(minWidth) : 0;
   const g = grow != null && Number.isFinite(Number(grow)) ? Number(grow) : a + LEVELS.workMarginBits * dia; // TASK 810: the boundary's growth (roughingWorkGrow)
@@ -980,8 +1041,8 @@ export function levelsRoughing(levels, { outer, grow, step, depth, toolDia, allo
     if (runs.length && sameRegionSets(st.cumulative[ref], st.cumulative[i])) runs[runs.length - 1] = { depth: d, section: i }; // compared with the run's FIRST level
     else { runs.push({ depth: d, section: i }); ref = i; }
   }
-  const R0 = runs.map(({ section }) => { const C = st.cumulative[section]; const M = a > 0 && C.length ? offsetRegions(C, a) : C; return M.length ? diffRegions(W, M) : W; });
-  const KM = K ? (a > 0 ? offsetRegions(K, a) : K) : null; // TASK 1122: the Shaper-cut supports with the allowance (as the rest of the material)
+  const R0 = runs.map(({ section }) => { const C = st.cumulative[section]; const M = a !== 0 && C.length ? offsetRegions(C, a) : C; return M.length ? diffRegions(W, M) : W; });
+  const KM = K ? (a !== 0 ? offsetRegions(K, a) : K) : null; // TASK 1122: the Shaper-cut supports with the allowance (as the rest of the material)
   const R = KM ? R0.map((g) => diffRegions(g, KM)) : R0;
   const r = dia / 2, m = LEVELS.pocketKeepBackBits * dia;
   // terraces: the spot's floor counts the Origin's automatic offset m (every pocket keeps its bit m back from its boundary, so nothing within m of the
@@ -1569,10 +1630,11 @@ function numberWrittenLevels(cuts) {
 // deriveCuts for a record with `levelsOp` (header). The record carries `levels` and / or `slope` (a Contour: its part's, with `baseDepth` / `baseType`).
 // TASK 810: only the band of its heights (levelsBand): made down to the band's depth, the levels at or above its top dropped; an empty band cuts nothing.
 // TASK 1083: a level's element the bit has no room in is not written (bitHasRoom, path 1); the levels numbered as written (numberWrittenLevels).
+// TASK 1154: the model LIFTED by the Stock to leave on the floor (liftedRec), the band's depth that much higher (levelsBand): every floor keeps it.
 function deriveLevelsCuts(target, rec, state, loops, loopPolys, ownedLoops) {
   const band = levelsBand(rec, rec.levelsOp === 'contour' ? rec.baseDepth : rec.cutDepth);
   if (band.empty) return [];
-  const cuts = deriveLevelsCutsTo(target, rec, band.depth, state, loops, loopPolys, ownedLoops);
+  const cuts = deriveLevelsCutsTo(target, liftedRec(rec, stockFloorOf(rec)), band.depth, state, loops, loopPolys, ownedLoops);
   const inBand = band.top > 0 ? cuts.filter((c) => cutLevelDepth(c) > band.top + Z_EPS) : cuts;
   return numberWrittenLevels(hasLevels(rec) ? inBand.filter(bitHasRoom) : inBand);
 }
@@ -1589,7 +1651,7 @@ function deriveLevelsCutsTo(target, rec, depth, state, loops, loopPolys, ownedLo
     const wall = own && (own.isCompound ? own.outerPoly : own.polygon);
     return wall ? cuts.filter((c) => !c.terrace || !sameOutline(c.isCompound ? c.outerPoly : c.polygon, wall)) : cuts;
   };
-  for (const k of ['levelsOp', 'levels', 'terraceAs', 'baseType', 'baseDepth', 'finishAllowance', 'roughLayout', 'roughOrder', 'minTerraceWidth', 'smoothing', 'leftover', 'adaptiveHeights', 'boundary', 'boundaryShape', 'boundaryTarget', 'boundaryTool', 'boundaryOffset', 'topDepth', 'bottomDepth', 'floorAllowance', 'walls', 'reliefMesh', 'reliefPlace', 'depthStepMm', ...SUPPORT_FIELDS]) delete work[k]; // TASK 810: + the boundary's, the heights' and the walls' fields // `slope` stays: the stepped engine reads it
+  for (const k of ['levelsOp', 'levels', 'terraceAs', 'baseType', 'baseDepth', 'finishAllowance', 'roughLayout', 'roughOrder', 'minTerraceWidth', 'smoothing', 'leftover', 'adaptiveHeights', 'boundary', 'boundaryShape', 'boundaryTarget', 'boundaryTool', 'boundaryOffset', 'topDepth', 'bottomDepth', 'floorAllowance', 'walls', 'reliefMesh', 'reliefPlace', 'depthStepMm', ...STOCK_TO_LEAVE.fields, ...SUPPORT_FIELDS]) delete work[k]; // TASK 810: + the boundary's, the heights' and the walls' fields // `slope` stays: the stepped engine reads it
   if (hasLevels(rec)) { // path 1
     const plain = deriveProfileCuts(target, { ...work, cutType: 'pocket' }, state, loops, loopPolys, ownedLoops).find((c) => c.isCompound);
     if (!plain) return [];

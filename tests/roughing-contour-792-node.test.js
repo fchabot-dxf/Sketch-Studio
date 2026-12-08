@@ -266,18 +266,18 @@ const TAN10 = Math.tan((10 * Math.PI) / 180);
     const stepped = { stepDepth: 2, adaptiveSteps: false, stepDeviation: 0.25, cutOffset: 0.3 };
     applyShaperDoc({ version: 2, stock: doc0.stock, selections: doc0.selections, cutPlan: storedRecords(doc0).map(([k, r]) => [k, k === pk ? { ...r, cutType: 'stepped-pocket', ...stepped } : r]), opOrder: [JSON.stringify(['endmill|3.175|', 'stepped-pocket', { depth: 8, offset: 0.3, steps: { step: 2 } }])] }, st);
     const mig = V2_PLAN.get(pk);
-    eq([mig.cutType, mig.stepDepth, mig.cutOffset, mig.finishAllowance], ['roughing', 2, 0.3, undefined], 'a stored Stepped pocket opens as Roughing: its step and offset kept, no allowance (0)');
-    eq(storedOpKeys()[0], JSON.stringify(['endmill|3.175|', 'roughing', { depth: 8, offset: 0.3, steps: { step: 2 } }]), 'a stored operation key with the stepped type is mapped to Roughing: it is the first operation (TASK S1: the list order is stored)');
+    eq([mig.cutType, mig.stepDepth, mig.stockSides, mig.cutOffset, mig.finishAllowance], ['roughing', 2, 0.3, undefined, undefined], 'a stored Stepped pocket opens as Roughing: its step kept, no allowance (0); TASK 1154: its offset is its Stock to leave: sides (a sloped region: the same cut offset)');
+    eq(storedOpKeys()[0], JSON.stringify(['endmill|3.175|', 'roughing', { depth: 8, offset: 0, steps: { step: 2 }, stock: { sides: 0.3 } }]), 'a stored operation key with the stepped type is mapped to Roughing: it is the first operation (TASK S1: the list order is stored; TASK 1154: its offset read as its Stock to leave: sides)');
     eq(opKeyOf(describeOperations(st, planEntries())[0].records[0].rec), storedOpKeys()[0],'the mapped key IS the Roughing operation\'s key (allowance 0 adds nothing to it)');
     // its export: the stepped engine's terraces (steppedTerraces on the same slope) as plain pockets, offset 0.3
     const T = steppedTerraces(mig.slope, { kind: 'pocket', step: 2, depth: 8 });
     const migSvg = exportOf(app);
     eq(elems(migSvg).map((e) => `${e.type}@${e.depth}/${e.offset}`), ['outside@19.000 mm/0mm', ...T.steps.map((s) => `pocket@${s.depth.toFixed(3)} mm/0.300 mm`)], 'the migrated Roughing exports the stepped terraces: plain pockets at 2, 4, 6, 8 mm, offset 0.3');
     // the allowance on a sloped Roughing = the offset: 0.5 more on every terrace, nothing else changes
-    V2_PLAN.get(pk).finishAllowance = 0.5;
+    V2_PLAN.get(pk).stockSides = 0.8; // TASK 1154: the migrated offset 0.3 is its sides: 0.5 more = 0.8
     eq(elems(exportOf(app)).map((e) => e.offset), ['0mm', '0.800 mm', '0.800 mm', '0.800 mm', '0.800 mm'], 'allowance 0.5 on a sloped Roughing: every terrace offset 0.3 + 0.5');
     eq(exportOf(app).replace(/0\.800 mm/g, '0.300 mm'), migSvg, 'and nothing else of the file changes');
-    V2_PLAN.get(pk).finishAllowance = 0;
+    V2_PLAN.get(pk).stockSides = 0.3; // TASK 1154: back to the migrated 0.3
     eq(exportOf(app), migSvg, 'allowance 0 again: the stepped export');
 
     // 3. POCKET + CONTOUR on the drafted pocket (Pocket 1/4 in on the floor, Contour 1/8 in ball 0.25 mm): every contour pass on the wall at its depth
@@ -311,7 +311,7 @@ const TAN10 = Math.tan((10 * Math.PI) / 180);
     ok(E.filter((e) => e.type === 'inside').every((e) => e.dia === '3.175 mm'), 'with the Contour\'s bit');
     // the Contour operation's own card (TASK S2: its own Depth; its Wall side greyed: the slope says the side)
     h.openContour(pk2);
-    eq([cardTypeOf(app.document), h.rows()], ['Contour', ['cutDepth', 'topDepth', 'floorAllowance', 'walls', 'cutOffset', 'bit', 'stepDepth'] /* TASK 1153: the Step depth under the Tool row */ /* TASK 1153: no Split into files row */ /* TASK 1111: no Custom diameter / shape rows */ /* TASK 842: the Bit row; TASK 888: Split into files; TASK 1075: the Offset */], 'Edit contour: the Contour card (TASK 810: its Heights, its Walls, then its step, bit, cutter shape)');
+    eq([cardTypeOf(app.document), h.rows()], ['Contour', ['cutDepth', 'topDepth', 'walls', 'bit', 'stepDepth', 'stockSides', 'stockFloor'] /* TASK 1154: Stock to leave replaces the Floor allowance and Offset rows */ /* TASK 1153: the Step depth under the Tool row */ /* TASK 1153: no Split into files row */ /* TASK 1111: no Custom diameter / shape rows */ /* TASK 842: the Bit row; TASK 888: Split into files; TASK 1075: the Offset */], 'Edit contour: the Contour card (TASK 810: its Heights, its Walls, then its step, bit, cutter shape)');
     eq(h.menu(), ['contour', 'exterior', 'guide', 'interior', 'online', 'pocket', 'roughing', 'stock'], 'every type is still offered (TASK 1105: on the operations toolbar: a type is never changed, a new operation is made)');
     h.setField('.cut-step-depth', '1');
     eq([V2_PLAN.get(ck).stepDepth, planEntries().filter((e) => e.planKey === ck).length], [1, 1], 'its step is its own (1 mm)');
@@ -328,13 +328,13 @@ const TAN10 = Math.tan((10 * Math.PI) / 180);
     h.pick('roughing');
     h.bit('em-1-4in'); // TASK 1105: a NEW Roughing (its Pocket deleted: no type change) starts with the default bit: the user sets the Pocket's 1/4 in one again (TASK 1111: picks it in My bits)
     h.setField('.cut-step-depth', '1'); // (TASK 1104: a Roughing picking a bit takes its step depth, the diameter: the 1 mm step of before typed again)
-    eq([V2_PLAN.get(pk2).cutType, V2_PLAN.get(pk2).finishAllowance], ['roughing', 0], 'Roughing on a part that has a Contour: allowance 0, its own default (the Contour sets nothing)');
-    eq(h.rows(), ['cutDepth', 'topDepth', 'floorAllowance', 'finishAllowance', 'adaptiveSteps', 'cutOffset', 'bit', 'stepDepth'] /* TASK 1153: the Step depth under the Tool row */ /* TASK 1153: no Split into files row; a sloped region keeps Adaptive stepping */ /* TASK 1111: no Custom diameter / shape rows */ /* TASK 842: the Bit row; TASK 888: Split into files */, 'the Roughing card: depth, TASK 810 its Heights (Top, Bottom, Floor allowance), allowance, Contour, adaptive, step, offset, bit, shape');
-    h.setField('.cut-finish-allowance', '0.5');
+    eq([V2_PLAN.get(pk2).cutType, V2_PLAN.get(pk2).stockSides], ['roughing', 0], 'Roughing on a part that has a Contour: allowance 0, its own default (the Contour sets nothing)');
+    eq(h.rows(), ['cutDepth', 'topDepth', 'adaptiveSteps', 'bit', 'stepDepth', 'stockSides', 'stockFloor'] /* TASK 1154: Stock to leave (sides, floor) replaces the Floor / Finish allowance and Offset rows */ /* TASK 1153: the Step depth under the Tool row */ /* TASK 1153: no Split into files row; a sloped region keeps Adaptive stepping */ /* TASK 1111: no Custom diameter / shape rows */ /* TASK 842: the Bit row; TASK 888: Split into files */, 'the Roughing card: depth, TASK 810 its Heights (Top, Bottom, Floor allowance), allowance, Contour, adaptive, step, offset, bit, shape');
+    h.setField('.cut-stock-sides', '0.5'); // TASK 1154: Stock to leave: sides
     h.contour(false);
-    eq([contourOf(pk2), V2_PLAN.get(pk2).finishAllowance], [null, 0.5], 'the Contour removed: the allowance stays 0.5 (TASK S2)');
+    eq([contourOf(pk2), V2_PLAN.get(pk2).stockSides], [null, 0.5], 'the Contour removed: the allowance stays 0.5 (TASK S2)');
     h.contour(true);
-    eq([Boolean(contourOf(pk2)), V2_PLAN.get(pk2).finishAllowance], [true, 0.5], 'a Contour added again: the allowance unchanged');
+    eq([Boolean(contourOf(pk2)), V2_PLAN.get(pk2).stockSides], [true, 0.5], 'a Contour added again: the allowance unchanged');
     eq(h.note(), "Roughing · 1–8 mm | 1 region · 8 levels, allowance 0.5 mm", 'a sloped Roughing: its steps and its allowance (TASK 1153: on its row, the card’s notes section is gone) (TASK 1153: on the operation\u2019s row, the card\u2019s notes section is gone)');
     const ops2 = describeOperations(st, planEntries()).filter((o) => o.cutType !== 'stock'); // the cut operations (TASK 898: + the selection's Stock row)
     eq(ops2.map((o) => o.cutType), ['roughing', 'contour', 'exterior'], 'the Contour after the Roughing');
@@ -367,7 +367,7 @@ const TAN10 = Math.tan((10 * Math.PI) / 180);
     eq(relief.levels.map((l) => l.depth), [4, 10], 'the 3D Review: terraces at 4 and 10 mm');
     ok(relief.stats.triangles > 0 && items.every((i) => i.footprints[0].rings.length > 0), 'every level has a footprint (drawn with Clipper offsets)');
     addContourV2(ok1);
-    eq(V2_PLAN.get(ok1).finishAllowance ?? 0, 0, 'TASK S2: adding the Contour leaves the allowance alone');
+    eq(V2_PLAN.get(ok1).stockSides ?? 0, 0, 'TASK S2: adding the Contour leaves the allowance alone');
     // TASK 1124: a new Contour starts with Adaptive heights on: the boss wall, then the plate's flat top round it filled with rings at the boss's 4 mm, then the plate wall
     // TASK 1138 (re-pinned): its passes are the bit-centre lines (On line, #core/relief-contour.js): the boss's vertical wall cut once, at its foot (4 mm: the same
     // outline at every depth it spans), the flat plate round it at its own height (4 mm) with rings, the plate's wall at 10 mm
@@ -382,7 +382,7 @@ const TAN10 = Math.tan((10 * Math.PI) / 180);
     addOnRelief(app); // TASK 1078: the part with levels comes in in no operation: its Roughing added as the user does
     const [tk, trec] = recAt((r) => r.levels);
     eq(trec.levels.length, 4, 'a Fusion payload with `levels`: kept on the outline record');
-    trec.cutType = 'roughing'; trec.stepDepth = 1; trec.toolDia = 6.35; trec.finishAllowance = 0.5;
+    trec.cutType = 'roughing'; trec.stepDepth = 1; trec.toolDia = 6.35; trec.stockSides = 0.5;
     h.clickAt(5, -45);
     eq(h.note(), "Roughing · 2–6 mm | 1 region · 3 levels, allowance 0.5 mm", 'the Roughing card note: its levels, the allowance, the islands (TASK 1153: on the operation\u2019s row, the card\u2019s notes section is gone)');
     eq(elems(exportOf(app)).map((e) => `${e.type}@${e.depth}`), ['pocket@2.000 mm', 'pocket@3.000 mm', 'pocket@6.000 mm'], 'its export (Terraces, the default): the 2 mm terrace, the 3 mm terrace (the pocket in the plate), the 6 mm terrace (the band); depth-first in the one area');

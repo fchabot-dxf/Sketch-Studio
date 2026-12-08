@@ -28,7 +28,10 @@ const PARAMS = {
   clearing: { label: 'Clearing', hint: 'How the inside of the pocket is removed.' },
   stepover: { label: 'Stepover', hint: 'How far the bit moves sideways between passes, as a share of its diameter. Smaller is smoother and slower.' },
   // TASK 766: the last pass that takes the allowance off is the Origin's own inside cut with Loop off, the loop's turn along the wall with Loop on (pocket-clearing.js)
-  finishAllowance: { label: 'Finish allowance', hint: 'Left on every wall by the roughing levels, for a finishing pass (a Contour) to take off. 0 = none.' }, // TASK 792: Roughing's allowance (TASK 1153 (e): a Pocket's has no row: fixed at its default)
+  // TASK 1154 (owner: "material to leave: axial and radial ... user responsibility"): STOCK TO LEAVE, one pair on a Roughing and a Contour (they replace the Finish allowance,
+  // the Offset and the Floor allowance rows)
+  stockSides: { label: 'Stock to leave: sides', hint: 'Wood left on the walls, measured sideways, for a later pass to take off. A negative value cuts that much into the walls instead. 0 = cut to the model.' },
+  stockFloor: { label: 'Stock to leave: floor', hint: 'Wood left on every floor and gentle slope, measured up, for a later pass to take off. 0 = cut to the model.' },
   // TASK S2 (docs/OPERATIONS-MODEL.md 4.3, owner rulings turns 2710-2716): the OPEN operation's card: its Shapes (an X each), OK, Cancel (TASK 1105: its Duplicate is the Operations list row's). TASK 792's
   // Contour row and Edit contour are gone: the Contour is an operation type of its own (the operations toolbar).
   opOk: { label: 'OK', hint: 'Keeps the changes: one step of Undo.' },
@@ -53,10 +56,9 @@ const PARAMS = {
   boundaryShape: { label: 'Boundary shape', hint: 'The closed shape Roughing works inside. Press Pick, then click a closed shape in Prepare. It follows the shape when you edit it.' },
   boundaryPick: { label: 'Pick', hint: 'Then click a closed shape in Prepare: it becomes the boundary. A click on empty space cancels.' },
   boundaryPickCancel: { label: 'Cancel pick', hint: 'Stops picking: the boundary stays as it was.' },
-  boundaryOffset: { label: 'Clear around part', hint: 'How far out past the boundary the bit clears (negative: inside it); the bit itself stays outside the boundary. Empty = calculated: the wall allowance plus three quarters of the bit, a band two bits wide round the part.' }, // TASK 1153 (b): its Tool rule row merged into it (the bit outside the boundary)
+  boundaryOffset: { label: 'Clear around part', hint: 'How far out past the boundary the bit clears (negative: inside it); the bit itself stays outside the boundary. Empty = calculated: the stock to leave on the sides plus three quarters of the bit, a band two bits wide round the part.' }, // TASK 1153 (b): its Tool rule row merged into it (the bit outside the boundary)
   // TASK 810: the HEIGHTS of a Roughing / Contour: only a band of depths is cut
   topDepth: { label: 'Top', hint: 'Where the cutting starts, as a depth below the surface: the levels at or above it are not cut (for example, already cleared by another operation). Empty = the surface.' },
-  floorAllowance: { label: 'Floor allowance', hint: 'Left above the Depth: the deepest level stops this much higher, for a later pass to finish. Separate from the wall allowance. 0 = none.' },
   wallSide: { label: 'Wall side', hint: 'Which side of the shape the walls are cut on, for a shape whose model does not say it (a drawn shape). Inside: the walls of a hollow; On line: the bit centred on the outline; Outside: the outline of a part.', items: ['wallSide:inside', 'wallSide:online', 'wallSide:outside'] }, // TASK S2; TASK 1075: On line
   walls: { label: 'Walls', hint: 'Which walls the Contour finishes. Sloped only skips the pass whose outline is the shape’s own outline (the straight wall an Outside or Inside cut already makes). Until you pick, it is All.', items: CONTOUR_WALLS.choices.map((w) => `walls:${w.id}`) }, // TASK 810
   // TASK 775 (owner ruling: a closed loop has no start point on the Origin): the 770 / owner wording

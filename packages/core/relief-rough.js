@@ -4,9 +4,9 @@
 // computed on the part's HEIGHT GRID (task 1138's pieces, #core/relief-contour.js), not from per-level polygon booleans. PURE (no DOM), typed arrays.
 //
 // THE NUMBERS: r the bit's radius, m + o what the Origin keeps the bit's centre back from a pocket's line beyond r (its automatic offset, a quarter bit, LEVELS
-// .pocketKeepBackBits, + the user's Offset): rho = r + m + o; a the SIDE allowance (the wood left on every wall for the Contour: ONE RADIUS, added to the material's
-// reach); f the FLOOR lift (0 today: the floor allowance still stops the deepest level, #core/stepped-cut.js levelsBand; when Stock to leave lands its floor is ONE
-// LIFT of the model, applied to every level: T + f); c the grid's cell (the mesh's, pooled: RELIEF_ROUGH.maxNodes); b the pooling's own half diagonal (a fine node
+// .pocketKeepBackBits, + the user's Offset): rho = r + m + o; a the SIDE allowance (TASK 1154: the Stock to leave on the sides, SIGNED: the wood left on every wall
+// for the Contour, ONE RADIUS added to the material's reach; below 0 the part SHRUNK by -a first, a flat-disc erosion); the FLOOR (TASK 1154: the Stock to leave on the
+// floor) is ONE LIFT of the model, applied to every level: the part placed that much higher (#core/stepped-cut.js liftedRec: `place.drop` less it); c the grid's cell (the mesh's, pooled: RELIEF_ROUGH.maxNodes); b the pooling's own half diagonal (a fine node
 // lies that far from its pooled node at most); kap = c sqrt(2) / 2 + b, the grid's own slack (a point of a line or an outline within kap of its node); the levels
 // d_1 < ... < d_n (stepped-cut.js depthList: the facing level at the part's top, then every step, then the depth).
 //
@@ -64,7 +64,7 @@
 //     back), written as above (loops on its own C0, pockets on Cp0) after every other pass, marked `support`.
 //
 // reliefRoughing(mesh, place, opts) -> { steps, items, areas, supportAreas, left, counts, ms }: see its own comment.
-import { reliefHeightGrid, meshContentKey, gridFrame, kernelRows, distanceTransform, toFreeHalf, reduceOneSided, worldLine } from './relief-contour.js';
+import { reliefHeightGrid, meshContentKey, gridFrame, kernelRows, distanceTransform, toFreeHalf, reduceOneSided, worldLine, minDisc } from './relief-contour.js';
 import { LEVEL_SMOOTH } from './level-smooth.js';
 import { gridContoursAt, contoursInCells } from './height-map.js';
 import { STL_SLICE } from './stl-slice.js';
@@ -89,13 +89,13 @@ const now = () => (typeof performance !== 'undefined' ? performance.now() : Date
 // to fit in `maxNodes`
 const poolOf = (c, nf, maxNodes) => Math.max(1, Math.ceil(RELIEF_ROUGH.cellMm / c - 1e-9), Math.ceil(Math.sqrt(nf / maxNodes) - 1e-9));
 /**
- * roughHeights(mesh, place, { box, hand, keep, lift, maxNodes }) -> { W, H, cell, pool, T (hand + keep raised), T0 (hand only; T when no keep), X0, Y0 (the payload
+ * roughHeights(mesh, place, { box, hand, keep, maxNodes }) -> { W, H, cell, pool, T (hand + keep raised), T0 (hand only; T when no keep), X0, Y0 (the payload
  * frame's position of node (0, 0)), frame (gridFrame(place.at)), half (the pooling's half diagonal, mm) }: the part's height map placed `place.drop` below the board's
- * top, every height read from the PART's top (T = min(drop, h - zTop) + lift: the board's top at `drop`, a raised part cut flat there; the caller compares it with
+ * top, every height read from the PART's top (T = min(drop, h - zTop): the board's top at `drop`, a raised part cut flat there; the caller compares it with
  * each level's depth less the drop, so a part sunk deeper makes the very same numbers, and the same paths, deeper), max-pooled pool x pool, on a grid covering `box` ([x0, y0, x1, y1] in the payload frame, mm), the supports (world regions)
  * at T = 0 inside them (even-odd per row of nodes, every ring).
  */
-export function roughHeights(mesh, place, { box, hand = null, keep = null, lift = 0, maxNodes = RELIEF_ROUGH.maxNodes }) {
+export function roughHeights(mesh, place, { box, hand = null, keep = null, maxNodes = RELIEF_ROUGH.maxNodes }) {
   const g = reliefHeightGrid(mesh), c = g.cell, frame = gridFrame(place && place.at);
   // the fine nodes' index range covering the box and the part (node i at x = (i - 0.5) c)
   const fi0 = Math.min(0, Math.floor(box[0] / c + 0.5)), fj0 = Math.min(0, Math.floor(box[1] / c + 0.5));
@@ -104,13 +104,13 @@ export function roughHeights(mesh, place, { box, hand = null, keep = null, lift 
   const pool = poolOf(c, nf, maxNodes);
   const W = Math.ceil((fi1 - fi0 + 1) / pool), H = Math.ceil((fj1 - fj0 + 1) / pool), cell = c * pool;
   const X0 = (fi0 + (pool - 1) / 2 - 0.5) * c, Y0 = (fj0 + (pool - 1) / 2 - 0.5) * c;
-  const T = new Float64Array(W * H).fill(NEG), drop = Number(place && place.drop) || 0, lf = Number(lift) || 0;
+  const T = new Float64Array(W * H).fill(NEG), drop = Number(place && place.drop) || 0;
   for (let j = 0; j < g.H; j++) {
     const J = Math.floor((j - fj0) / pool), o = J * W;
     for (let i = 0; i < g.W; i++) {
       const h = g.h[j * g.W + i];
       if (h === NEG) continue;
-      const v = Math.min(drop, h - g.zTop) + lf, k = o + Math.floor((i - fi0) / pool);
+      const v = Math.min(drop, h - g.zTop), k = o + Math.floor((i - fi0) / pool);
       if (v > T[k]) T[k] = v;
     }
   }
@@ -354,27 +354,29 @@ export function regionsOfLoops(loops) {
 const RESULTS = new Map(); // content key + inputs -> result
 const RELIEF_ROUGH_KEEP = 16;
 /**
- * reliefRoughing(mesh, place, { depths, r, keepBack, allowance, lift, workArea, hand, keep, supportKey }) — THE relief Roughing on the height grid (header):
+ * reliefRoughing(mesh, place, { depths, r, keepBack, allowance, workArea, hand, keep, supportKey }) — THE relief Roughing on the height grid (header):
  *   mesh      { tris, rotation, unit, scale } (the STL source's slicing settings: relief-contour.js reliefHeightGrid)
  *   place     { at (the part's placement, relief-frame.js), drop (its top below the board's top, mm; below 0 raised) }
  *   depths    the levels (base mm below the board's top, shallow to deep: stepped-cut.js depthList with its facing level)
  *   r         the bit's radius; keepBack = m + o (the Origin's automatic offset + the user's Offset: its centre kept rho = r + keepBack inside a pocket's line)
- *   allowance the side allowance a (one radius); lift = f, the floor lift (0 today: header)
+ *   allowance the side allowance a (one radius; TASK 1154: signed, the Stock to leave on the sides; its floor: the part placed higher, header)
  *   workArea  the work area (world Clipper regions: stepped-cut.js roughingWorkArea); hand / keep = the hand-cut / Shaper-cut supports (world regions) | null;
  *   supportKey names the supports (the memo's key)
  * -> { steps: [{ depth, pockets, loops }], items: [{ kind: 'pocket', level, depth, region ({ outer, holes }: world Clipper rings, closed), box, support? } |
  *      { kind: 'line', level, depth, line ({ polygon: world [{x,y}], closed }), box, support? }] (unordered), areas (world boxes of the first level's reach: the
  *      cutting order's areas), supportAreas, left: { posts, postMm2, maxMm }, counts, ms }. Memoised by the mesh's content and the inputs (THE MEMO above).
  */
-export function reliefRoughing(mesh, place, { depths, r, keepBack = 0, allowance = 0, lift = 0, smoothing = 0, workArea, hand = null, keep = null, supportKey = '' }) {
+export function reliefRoughing(mesh, place, { depths, r, keepBack = 0, allowance = 0, smoothing = 0, workArea, hand = null, keep = null, supportKey = '' }) {
   const t0 = now();
-  const key = JSON.stringify([meshContentKey(mesh), depths, r, keepBack, allowance, lift, smoothing, (place && place.drop) || 0, (place && place.at) || null, workKey(workArea), supportKey]);
+  const key = JSON.stringify([meshContentKey(mesh), depths, r, keepBack, Number(allowance) || 0, smoothing, (place && place.drop) || 0, (place && place.at) || null, workKey(workArea), supportKey]);
   const byKey = RESULTS;
   if (byKey.has(key)) { const v = byKey.get(key); byKey.delete(key); byKey.set(key, v); return v; }
   const ms = {};
   let tl = t0;
   const lap = (name) => { const t = now(); ms[name] = Math.round(t - tl); tl = t; };
-  const a = Math.max(0, Number(allowance) || 0), rr = Math.max(0, Number(r) || 0), rho = rr + (Number(keepBack) || 0);
+  // TASK 1154: the allowance is the Stock to leave on the sides, SIGNED: a >= 0 grows the part by a (the dilations below); a < 0 SHRINKS it by -a first (a flat-disc
+  // erosion of T, a node with no part counting as none: the part's outline shrinks too), then the dilations without it
+  const aIn = Number(allowance) || 0, a = Math.max(0, aIn), shrink = Math.max(0, -aIn), rr = Math.max(0, Number(r) || 0), rho = rr + (Number(keepBack) || 0);
   const g = reliefHeightGrid(mesh), frame = gridFrame(place && place.at);
   // the grid: the work area's box in the payload frame and the bit's whole reach round it (a guess of the pooled cell for that reach: one more mm)
   const cellGuess = g.cell * poolOf(g.cell, g.W * g.H, RELIEF_ROUGH.maxNodes);
@@ -382,7 +384,7 @@ export function reliefRoughing(mesh, place, { depths, r, keepBack = 0, allowance
   const box = [Infinity, Infinity, -Infinity, -Infinity];
   for (const reg of workArea || []) for (const [X, Y] of reg.outer) { const [x, y] = frame.toPayload(X, Y); box[0] = Math.min(box[0], x); box[1] = Math.min(box[1], y); box[2] = Math.max(box[2], x); box[3] = Math.max(box[3], y); }
   if (!(box[0] <= box[2]) || !depths.length) return remember(byKey, key, empty(depths, now() - t0));
-  const G = roughHeights(mesh, place, { box: [box[0] - reach, box[1] - reach, box[2] + reach, box[3] + reach], hand, keep, lift });
+  const G = roughHeights(mesh, place, { box: [box[0] - reach, box[1] - reach, box[2] + reach, box[3] + reach], hand, keep });
   const { W, H, cell: c, T, T0, X0, Y0, half } = G, N = W * H;
   // the levels in the PART's frame (roughHeights: its heights are read from the part's top): each depth less the drop
   const drop = Number(place && place.drop) || 0, dz = depths.map((d) => d - drop);
@@ -403,7 +405,8 @@ export function reliefRoughing(mesh, place, { depths, r, keepBack = 0, allowance
     for (let p = 0; p < N; p++) { if (!inW[p]) Cp[p] = OUT; if (!inC[p]) C[p] = OUT; }
     return { Cp, C };
   };
-  const main = surfaces(T), zero = T0 !== T ? surfaces(T0) : null;
+  const shrunk = (src) => (shrink > 0 ? minDisc(src, W, H, shrink, c, -Infinity) : src); // TASK 1154: a negative Stock to leave on the sides
+  const main = surfaces(shrunk(T)), zero = T0 !== T ? surfaces(shrunk(T0)) : null;
   lap('surfaces');
   const kc = levelMap(main.C, dz);
   let ks = null, kc0 = null;

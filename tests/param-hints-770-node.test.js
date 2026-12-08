@@ -34,9 +34,9 @@ for (const [id, e] of Object.entries(PARAM_HINTS)) {
   }
   for (const item of e.items || []) ok(PARAM_HINTS[item], `${id}: its item ${item} has an entry`);
 }
-eq([hintText('finishAllowance', { loop: false }), hintText('finishAllowance', { loop: true })],
-  ['Left on every wall by the roughing levels, for a finishing pass (a Contour) to take off. 0 = none.', 'Left on every wall by the roughing levels, for a finishing pass (a Contour) to take off. 0 = none.'],
-  'Finish allowance: TASK 1153 (e): only the Roughing has the row (a Pocket\u2019s is fixed): its hint is the Roughing\u2019s, whatever the Loop (TASK 766\u2019s Loop wording retired with the Pocket\u2019s row)');
+// TASK 1154: the Roughing's Finish allowance row is Stock to leave: sides (a Pocket's allowance is fixed: no row, no hint); no Floor allowance row either
+eq([PARAM_HINTS.finishAllowance, PARAM_HINTS.floorAllowance, hintLabel('stockSides'), hintLabel('stockFloor')], [undefined, undefined, 'Stock to leave: sides', 'Stock to leave: floor'],
+  'TASK 1154: no Finish / Floor allowance entries (no row has them); Stock to leave: sides / floor');
 const CHOICES = { cutType: CUT_TYPES.map((t) => [t.id, t.menuLabel]), clearing: CLEARING_CHOICES.map((c) => [c.id, c.label]), cutterShape: CUTTER_SHAPES.map((s) => [s.id, s.label]), holdPart: HOLD_PART.modes.map((m) => [m.id, m.label]) };
 for (const [param, list] of Object.entries(CHOICES)) for (const [id, label] of list) {
   ok(PARAM_HINTS[choiceId(param, id)], `${param} ${id}: an entry`);
@@ -145,7 +145,7 @@ for (const { boundaryCtx, wallsCtx, ...record } of STATES) {
     eq(el.textContent, hintLabel(id), `${id}: its name is the table's`);
     seen.add(id);
   }
-  { const el = els.find((e) => e.dataset.hint === 'cutOffset'); ok(el, 'TASK 1075: the Contour card shows the Offset'); eq(hintFor(el), hintText('cutOffset', { contour: true }), 'TASK 1075: its tooltip says what it does on a Contour'); }
+  ok(!els.some((e) => e.dataset.hint === 'cutOffset'), 'TASK 1154: the Contour card has no Offset row (TASK 1075: Stock to leave: sides is its offset)');
   // TASK S2 (owner turn 2740): a Contour's Depth row: its ONE depth, live (From model or a stop depth), its hint the owner's words; no Bottom row
   press(host.querySelector('.cut-tab[data-tab="heights"]'));
   const depthLabel = host.querySelector('.cut-row[data-param="cutDepth"] [data-hint]');

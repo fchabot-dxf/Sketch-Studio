@@ -12,7 +12,8 @@ import { settingsOf, opKeyOf } from '../apps/shaper/src/operations.js';
 
 const axes = {
   cutDepth: ['unset', 3, 6], cutOffset: [0, 0.4], toolDia: [3.175, 6.35], cutterShape: ['endmill', 'vbit'], cutterAngle: [60, 90],
-  stepDepth: [undefined, 1.5], adaptiveSteps: [false, true], stepDeviation: [undefined, 0.2], finishAllowance: [undefined, 0, 0.5],
+  stepDepth: [undefined, 1.5], adaptiveSteps: [false, true], stepDeviation: [undefined, 0.2], finishAllowance: [undefined, 0, 0.5], stockSides: [undefined, 0, 0.5, -0.2], stockFloor: [undefined, 0, 0.3], restMachining: [undefined, false, true], restIgnore: [undefined, 0.1], // TASK 1154: Stock to leave, rest machining
+ 
   roughLayout: [undefined, 'nested'], roughOrder: [undefined, 'shallow', 'deepest'], minTerraceWidth: [undefined, 2], smoothing: [undefined, 0, 0.3],
   holdPart: [undefined, 'tabs', 'skin'], tabCount: ['auto', 3], tabWidth: [4], holdThickness: [1],
   clearing: [undefined, 'raster', 'linked', 'morphed'], stepover: [undefined, 50], rasterAngle: [undefined, 45], loop: [undefined, true], loopPitch: [undefined, 1.5],
@@ -45,7 +46,7 @@ for (const t of CUT_TYPES) {
   }
   assert.deepStrictEqual([...seen].sort(), [...t.fields].sort(), `${t.id}: every declared field is reached by some record (declared: ${t.fields}; reached: ${[...seen]})`);
 }
-for (const t of CUT_TYPES) for (const f of ['depth', 'offset', 'steps', 'allowance', 'layout', 'order', 'minWidth', 'smoothing', 'hold', 'clearing', 'boundary', 'heights', 'walls', 'split']) { // TASK 810: + boundary, heights, walls; TASK 888: + split
+for (const t of CUT_TYPES) for (const f of ['depth', 'offset', 'steps', 'stock', 'layout', 'order', 'minWidth', 'smoothing', 'hold', 'clearing', 'boundary', 'heights', 'walls', 'split']) { // TASK 810: + boundary, heights, walls; TASK 888: + split
   assert.strictEqual(cutTypeHasField(t.id, f), t.fields.includes(f), `cutTypeHasField(${t.id}, ${f})`);
 }
 assert.strictEqual(cutTypeHasField(null, 'clearing'), false, 'no type picked: no field');

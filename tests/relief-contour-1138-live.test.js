@@ -101,13 +101,14 @@ async function phase(dev) {
   const file = await evalJs(`Promise.all([import('/apps/shaper/src/export-payload.js'), import('/apps/shaper/src/cut-plan.js')]).then(([E, C]) => E.shaperSvgOf(window.__designController.state, C.planEntries({ ticked: true })).split('\\n').filter((l) => /shaper:cutType=/.test(l)).map((l) => [(/shaper:cutType="([^"]+)"/.exec(l) || [])[1], (/shaper:cutOffset="([^"]+)"/.exec(l) || [])[1], /shaper:toolDia=/.test(l)]))`);
   const online = file.filter((e) => e[0] === 'online');
   console.log(`${dev}: the Contour generated in ${ms} ms (from its OK); the file: ${file.length} paths, ${online.length} On line`);
-  assert.ok(online.length > 20 && online.every((e) => e[1] === '0mm' && e[2]), `${dev}: the Contour's ${online.length} paths are On line, offset 0, the bit named`);
+  // (TASK 1154: 10 paths on this plateau: its Step depth the widest spacing, no rings on its gentle slope; 20+ before)
+  assert.ok(online.length >= 5 && online.every((e) => e[1] === '0mm' && e[2]), `${dev}: the Contour's ${online.length} paths are On line, offset 0, the bit named`);
   await openOpLive(t, c0.id);
   await clickEl('#prepare-panel .cut-tab[data-tab="tool"]'); // TASK 1153: Adaptive heights, the Step depth and the Ridge between passes are on the Tool tab
   const k = await card();
   const nt = k.note.join(' '), lv = Number((/Contour: (\d+) levels/.exec(nt) || [])[1]);
   console.log(`${dev} contour note: ${JSON.stringify(k.note)}`);
-  assert.ok(lv >= 10 && /passes along the walls/.test(nt), `${dev}: the note counts ${lv} heights and the passes`);
+  assert.ok(lv >= 5 && /passes along the walls/.test(nt), `${dev}: the note counts ${lv} heights and the passes`); // (TASK 1154: the Step depth the widest spacing, heights on the Minimum step's grid: 9 on this 1 mm part)
   await shot(`live-${dev}-card.png`, '#prepare-panel');
   await okLive(t);
   // the 3D Review

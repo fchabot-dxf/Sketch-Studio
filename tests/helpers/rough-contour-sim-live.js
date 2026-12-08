@@ -59,7 +59,7 @@ export async function setPlan(page, rough = {}, contour = {}) {
     const [rk, rr] = [...cp.V2_PLAN.entries()].find(([, r]) => r.levels);
     cp.V2_PLAN.load([[rk, { ...rr, ...${JSON.stringify(rough)} }]]);
     const c = ${JSON.stringify(contour)};
-    if (c) { cp.addContourV2(rk); const ck = cp.contourKeyOf(rk); cp.V2_PLAN.set(ck, { ...cp.V2_PLAN.get(ck), adaptiveHeights: false, ...c }); } // TASK 1124: a new Contour starts with Adaptive heights on; these runs read the Contour of before (its Step depth) unless \`contour\` says
+    if (c) { cp.addContourV2(rk); const ck = cp.contourKeyOf(rk); cp.V2_PLAN.set(ck, { ...cp.V2_PLAN.get(ck), adaptiveHeights: false, stepDepth: (await import('/apps/shaper/src/cut-plan.js')).CONTOUR_DEFAULTS.stepDepth, ...c }); } /* TASK 1154: its Step depth typed again (a plan read as a version 2 document reads an Adaptive heights Contour's Step depth as its Leftover: shaper-doc.js migrateAdaptive) */ // TASK 1124: a new Contour starts with Adaptive heights on; these runs read the Contour of before (its Step depth) unless \`contour\` says
     return [...cp.V2_PLAN.entries()].map(([k, r]) => [k, r.cutType, r.roughLayout || '', r.cutterShape]);
   })()`);
 }

@@ -146,7 +146,7 @@ export async function runHunt({ title, parts, extras = false }) {
 
       const carve = {};
       for (const layout of ['terraces', 'nested']) {
-        V2_PLAN.load([[rk, { ...rrec, roughLayout: layout, finishAllowance: ALLOWANCE, stepDepth: STEP, toolDia: BIT }]]);
+        V2_PLAN.load([[rk, { ...rrec, roughLayout: layout, stockSides: ALLOWANCE, stepDepth: STEP, toolDia: BIT }]]);
         const cuts = cutsOf(rk), S = `${name} roughing ${layout}`;
         const g = gouge(fine, fileCarveRaster(fine, cuts), { xyTolMm: FILE_XY_TOL_MM, edgeMm: EDGE_MM });
         check(`${S}: a no cut past the surface (file)`, g.worst <= 0.02, `worst ${g.worst.toFixed(3)} mm over ${g.area.toFixed(2)} mm² ${g.at ? JSON.stringify(g.at) : ''}`);
@@ -169,7 +169,7 @@ export async function runHunt({ title, parts, extras = false }) {
       check(`${name} roughing: e terraces = nested wood`, tLeft <= SAME_WOOD_SHARE * fp, `Terraces leave ${tLeft.toFixed(1)} mm² that Nested cuts (of ${fp.toFixed(0)} mm²)`);
 
       // the Contour (the default: 1/8 in ball nose, 0.25 mm, Smoothing 0.05) after the Roughing (Terraces); its file read as an end mill (a)
-      V2_PLAN.load([[rk, { ...rrec, finishAllowance: ALLOWANCE, stepDepth: STEP, toolDia: BIT }]]);
+      V2_PLAN.load([[rk, { ...rrec, stockSides: ALLOWANCE, stepDepth: STEP, toolDia: BIT }]]);
       addContourV2(rk);
       const ck = contourKeyOf(rk), S = `${name} contour`;
       const cc = cutsOf(ck);
@@ -239,7 +239,7 @@ export async function runHunt({ title, parts, extras = false }) {
       addOnRelief(app, 'roughing'); // TASK 1078 (above)
       const [rk, rrec] = [...V2_PLAN.entries()].find(([, r]) => r.levels);
       const ck = contourKeyOf(rk), fine = designRaster(tris, { cellMm: 0.1 });
-      const set = (r = {}, c = {}) => { V2_PLAN.load([[rk, { ...rrec, finishAllowance: ALLOWANCE, stepDepth: STEP, toolDia: BIT, ...r }]]); addContourV2(rk); V2_PLAN.set(ck, { ...V2_PLAN.get(ck), ...c }); };
+      const set = (r = {}, c = {}) => { V2_PLAN.load([[rk, { ...rrec, stockSides: ALLOWANCE, stepDepth: STEP, toolDia: BIT, ...r }]]); addContourV2(rk); V2_PLAN.set(ck, { ...V2_PLAN.get(ck), ...c }); };
       // (e) heights: Top 3, Bottom 10, Floor allowance 0.5 on both
       const H = { topDepth: 3, bottomDepth: 10, floorAllowance: 0.5 };
       set(H, H);

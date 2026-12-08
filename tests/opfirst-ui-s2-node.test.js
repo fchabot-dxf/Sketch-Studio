@@ -165,7 +165,7 @@ try {
   // 9. a second operation of C with its own depth: C: Roughing + Inside (TASK 1153 (h): it was a Contour: no Contour on a drawn shape any more, its Wall side checks retire)
   rowAct(outId, 'ops-del'); // C free again
   clickAt('none'); clickAt('C'); pick('roughing');
-  eq(storeOps().find((o) => o.type === 'roughing').settings.finishAllowance, 0, '9: a new Roughing\'s allowance starts at 0 (the Roughing default with no Contour)');
+  { const s = storeOps().find((o) => o.type === 'roughing').settings; eq([s.stockSides, s.stockFloor], [0, 0], '9: a new Roughing allowance starts at 0 (the Roughing default with no Contour; TASK 1154: its Stock to leave, sides and floor)'); }
   tab('heights'); typed('.cut-depth', '8'); pressEl('.cut-ok');
   const roughId = storeOps().find((o) => o.type === 'roughing').id;
   clickAt('C'); pick('interior');
@@ -175,7 +175,7 @@ try {
   typed('.cut-depth', '5');
   eq(q('.cut-depth').value, '5', '9: its own depth: 5 mm (the cut stops there)');
   pressEl('.cut-ok');
-  eq(storeOps().find((o) => o.id === roughId).settings.finishAllowance, 0, '9: the Roughing\'s allowance untouched');
+  eq(storeOps().find((o) => o.id === roughId).settings.stockSides, 0, '9: the Roughing\'s allowance untouched');
   const cOf = () => planEntries().filter((e) => e.target.id === K.C.slice(5)).map((e) => [e.rec.cutType, e.rec.cutDepth]);
   rowAct(roughId, 'ops-edit');
   tab('heights'); typed('.cut-depth', '12'); pressEl('.cut-ok');
@@ -215,7 +215,7 @@ try {
   eq(storeOps().find((o) => o.id === pocketId).geometry.length, 0, '11: A and B taken out: the Pocket is EMPTY');
   ok(rows().some((r) => /^Pocket · 6 mm \| (.* · )?no shapes yet: click shapes to add$/.test(r)), '11: listed "no shapes yet: click shapes to add"');
   const saved = JSON.parse(JSON.stringify(captureShaperDoc()));
-  ok(saved.version === 4 && saved.operations.some((o) => o.id === pocketId && o.geometry.length === 0), '11: saved (version 4) with no shapes');
+  ok(saved.version === 5 && saved.operations.some((o) => o.id === pocketId && o.geometry.length === 0), '11: saved (version 5, TASK 1154) with no shapes');
   eq(saved.operations.find((o) => o.type === 'interior').settings.cutDepth, 5, '11: the Inside\'s own depth is saved');
   applyShaperDoc(JSON.parse(JSON.stringify(saved)), st);
   eq(JSON.parse(JSON.stringify(captureShaperDoc())), saved, '11: saved -> read -> saved: the same document (the empty operation kept)');

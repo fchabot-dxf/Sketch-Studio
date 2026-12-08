@@ -2,7 +2,7 @@
 // of the corpus (tests/fixtures/opfirst/: the synthetic dome relief, Roughing Nested + its Contour with its own heights / walls / ball nose: frozen on origin/main
 // c5d4bb1) is stored as a named design and opened (the page's own restore: applyShaperDoc migrates it), on DESKTOP 1280 x 800 and PHONE 390 x 844:
 //   the Operations list rows, the 3D Review's items and the download are the baseline's (eNoId, dContent, a md5s, tests/helpers/opfirst-measure.js);
-//   the saved document is version 4 (TASK S2: the Contour's own values, one Depth) (the autosave) and opens again the same. No console error / page exception.
+//   the saved document is version 5 (TASK S2: 4, the Contour's own values, one Depth; TASK 1154: 5, Stock to leave) (the autosave) and opens again the same. No console error / page exception.
 // Screenshots (.evidence/S1/): live-desktop-ops.png, live-desktop-review.png, live-phone-ops.png, live-phone-review.png.
 import assert from 'node:assert';
 import fs from 'node:fs';
@@ -29,7 +29,10 @@ const pool = JSON.parse(zlib.gunzipSync(fs.readFileSync(new URL('pool.json.gz', 
 // TASK 1143: the case's ROUGHING is on that STL relief too: it is cut on the part's height grid now (#core/relief-rough.js: pockets and loops; tests/helpers/
 // opfirst-corpus.js RELIEF_ROUGH_1143): its download, 3D items and Operations rows are the node measure's of the case (.evidence/1143 scan-one.mjs); were the
 // baseline's rows, dContent 0dbacb6a32afcc561750af25f1950245 (1083), download c40e415c49ad1a9a15de827a3957643d (1138)
-const DCONTENT_1083 = '5ce412d0932cb051ac43546ff90b53c3', A_1138 = 'b85c6406effd140f8f7eb9761ab3bea0', ROWS_1143 = 'b00f19a8295696aa33d7b7122de6f05d';
+// TASK 1154: the Roughing's allowance is its Stock to leave (shaper-doc.js migrateStock: the same cut, download and 3D items): its row says "stock to leave: sides 0.5 mm"
+// where it said "allowance 0.5 mm", the only change of the rows (the node measure of the case on origin/main 8db843ce and on the branch: .evidence/1154/rows-relief.mjs);
+// were (1143) b00f19a8295696aa33d7b7122de6f05d
+const DCONTENT_1083 = '5ce412d0932cb051ac43546ff90b53c3', A_1138 = 'b85c6406effd140f8f7eb9761ab3bea0', ROWS_1154 = '084aeeb4b2bc1f3259754415d50b6d3d';
 const sidecar = JSON.parse(JSON.stringify(c.sidecar));
 for (const e of sidecar.cutPlan) if (e[1] && e[1].levels && e[1].levels.$levels) e[1].levels = pool.levels[e[1].levels.$levels];
 if (sidecar.stl && sidecar.stl.$stl) sidecar.stl = pool.stl[sidecar.stl.$stl];
@@ -92,7 +95,7 @@ try {
     await open();
     const m = await measureNow();
     console.log(`${label}: list ${JSON.stringify(m.items)}`);
-    assert.strictEqual(m.eNoId, ROWS_1143, `${label}: the Operations list rows are the node measure's (TASK 1143)`);
+    assert.strictEqual(m.eNoId, ROWS_1154, `${label}: the Operations list rows are the node measure's (TASK 1143; TASK 1154: stock to leave)`);
     assert.strictEqual(m.dContent, DCONTENT_1083, `${label}: the 3D Review's items are the node measure's (TASK 1083: the baseline's with the levels numbered as written)`);
     assert.strictEqual(m.a, A_1138, `${label}: the download is the node measure's (TASK 1138) (md5 ${m.a})`);
     if (label === 'phone' && await evalJs(`document.querySelector('#prepare-ops .ops-body').hidden`)) await evalJs(`document.querySelector('#prepare-ops .ops-head').click()`);
@@ -109,11 +112,11 @@ try {
   const stored = await evalJs(`Promise.all([import('/packages/ui/project-store.js'), import('/apps/shaper/src/shaper-doc.js')]).then(async ([m, D]) => { const store = m.getProjectStore();
     const doc = (await store.get(${JSON.stringify(id)})).document; doc.hosts.shaper = JSON.parse(JSON.stringify(D.captureShaperDoc())); await store.save(doc, { app: 'shaper', id: ${JSON.stringify(id)} });
     return (await store.get(${JSON.stringify(id)})).document.hosts.shaper; })`);
-  assert.strictEqual(stored.version, 4, 'the page writes the design as version 4 (TASK S2, docs/OPERATIONS-MODEL.md 9.5)');
+  assert.strictEqual(stored.version, 5, 'the page writes the design as version 5 (TASK S2, docs/OPERATIONS-MODEL.md 9.5: 4; TASK 1154: 5, Stock to leave)');
   assert.ok(Array.isArray(stored.operations) && !('cutPlan' in stored), 'with its operations (no cutPlan)');
   await open();
   const again = await measureNow();
-  assert.deepStrictEqual([again.eNoId, again.dContent, again.a], [ROWS_1143, DCONTENT_1083, A_1138], 'the version 4 design opened again: the same list, Review and download');
+  assert.deepStrictEqual([again.eNoId, again.dContent, again.a], [ROWS_1154, DCONTENT_1083, A_1138], 'the version 5 design opened again: the same list, Review and download');
   assert.deepStrictEqual(problems, [], 'no console error / page exception');
   console.log('opfirst-relief-live: ok');
 } finally { await close(); }

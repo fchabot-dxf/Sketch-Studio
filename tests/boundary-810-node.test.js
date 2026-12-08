@@ -49,10 +49,10 @@ eq(ROUGH_BOUNDARY.tools.map((t) => [t.id, boundaryToolBits(t.id)]), [['inside', 
 eq(BOUNDARY_CALC_OFFSET_BITS, 0.75, 'the calculated offset: 2 - 1.25 = 0.75 bit (+ the allowance)');
 eq(BOUNDARY_CALC_OFFSET_BITS + boundaryToolBits('outside'), LEVELS.workMarginBits, 'calculated + Outside = TASK 792\'s 2-bit margin, exactly');
 for (const [dia, a] of [[3.175, 0], [6.35, 0.5], [12.7, 0.3], [0.508, 0.05], [5.123456789, 0.987654321]]) {
-  const rec = { levelsOp: 'roughing', toolDia: dia, finishAllowance: a };
+  const rec = { levelsOp: 'roughing', toolDia: dia, stockSides: a }; // TASK 1154: the allowance is the Stock to leave on the sides
   ok(Object.is(roughingWorkGrow(rec), a + LEVELS.workMarginBits * dia), `the defaults grow by allowance + 2 bits to the last bit (bit ${dia}, allowance ${a})`);
 }
-eq(boundaryCalcOffset({ levelsOp: 'roughing', toolDia: 6.35, finishAllowance: 0.5 }), 0.5 + 0.75 * 6.35, 'the calculated offset shown on the card');
+eq(boundaryCalcOffset({ levelsOp: 'roughing', toolDia: 6.35, stockSides: 0.5 }), 0.5 + 0.75 * 6.35, 'the calculated offset shown on the card (TASK 1154: + the Stock to leave on the sides)');
 
 // ── 2. measured: boundary x tool x offset ──
 const ring = (pts) => [...pts.map((p) => [p.x, p.y]), [pts[0].x, pts[0].y]];
@@ -124,8 +124,8 @@ const CONFIGS = {
   terraces14: (rec) => { rec.toolDia = 6.35; },
   nested: (rec) => { rec.toolDia = 6.35; rec.roughLayout = 'nested'; },
   minw: (rec) => { rec.toolDia = 6.35; rec.minTerraceWidth = 2; },
-  contour: (rec, key) => { rec.toolDia = 6.35; addContourV2(key); rec.finishAllowance = 0.5; V2_PLAN.get(contourKeyOf(key)).smoothing = 0.02; V2_PLAN.get(contourKeyOf(key)).adaptiveHeights = false; }, // 0.02 = the Contour's default at 81226b7 (owner turn 2688 made it 0.05); TASK 1124: Adaptive heights off (the Contour of before: a new one starts on)
-  contourNested: (rec, key) => { rec.toolDia = 6.35; rec.roughLayout = 'nested'; addContourV2(key); rec.finishAllowance = 0.5; V2_PLAN.get(contourKeyOf(key)).stepDepth = 0.5; V2_PLAN.get(contourKeyOf(key)).smoothing = 0.02; V2_PLAN.get(contourKeyOf(key)).adaptiveHeights = false; }, // TASK 1124: off, as above
+  contour: (rec, key) => { rec.toolDia = 6.35; addContourV2(key); rec.stockSides = 0.5; V2_PLAN.get(contourKeyOf(key)).smoothing = 0.02; V2_PLAN.get(contourKeyOf(key)).adaptiveHeights = false; V2_PLAN.get(contourKeyOf(key)).stepDepth = 0.25; }, /* TASK 1154: its 0.25 mm Step typed again (a plan read as a version 2 document reads an Adaptive heights Contour's Step depth as its Leftover: shaper-doc.js migrateAdaptive) */ // 0.02 = the Contour's default at 81226b7 (owner turn 2688 made it 0.05); TASK 1124: Adaptive heights off (the Contour of before: a new one starts on)
+  contourNested: (rec, key) => { rec.toolDia = 6.35; rec.roughLayout = 'nested'; addContourV2(key); rec.stockSides = 0.5; V2_PLAN.get(contourKeyOf(key)).adaptiveHeights = false; V2_PLAN.get(contourKeyOf(key)).stepDepth = 0.5; V2_PLAN.get(contourKeyOf(key)).smoothing = 0.02; }, // TASK 1124: off, as above
 };
 {
   V2_PLAN.clear();
@@ -190,9 +190,9 @@ const payload = () => ({
     eq(cardTypeOf(doc), 'Roughing', 'the part\'s Roughing card');
     eq(tabs(), ['tool*', 'geometry', 'supports', 'heights', 'passes'], 'its tabs: Tool (shown), Geometry, Supports (TASK 1131), Heights, Passes');
     eq(doc.querySelectorAll('.cut-tab-dot').length, 0, 'no tab dot (TASK 1119: the dots are gone; OK lights instead)');
-    eq(rows(), ['bit', 'stepDepth'] /* TASK 1111: no Custom diameter / shape rows */ /* TASK 842: the Bit row; TASK 1153: the Step depth under it */, 'the Tool tab: the bit and the Step depth');
+    eq(rows(), ['bit', 'stepDepth', 'stockSides', 'stockFloor'] /* TASK 1154: + Stock to leave */ /* TASK 1111: no Custom diameter / shape rows */ /* TASK 842: the Bit row; TASK 1153: the Step depth under it */, 'the Tool tab: the bit and the Step depth');
     pressEl('.cut-tab[data-tab="geometry"]');
-    eq(rows(), ['boundary', 'boundaryOffset', 'cutOffset'], 'the Geometry tab: Boundary, Clear around part, Offset (TASK 1153: no Tool row, no Min terrace width); TASK 1131: Supports on its own tab');
+    eq(rows(), ['boundary', 'boundaryOffset'], 'the Geometry tab: Boundary, Clear around part (TASK 1154: no Offset row: Stock to leave) (TASK 1153: no Tool row, no Min terrace width); TASK 1131: Supports on its own tab');
     eq(q('.cut-row[data-row="boundaryOffset"] .cut-field-label').textContent, 'Clear around part', 'TASK 1153 (b): the boundary offset row reads Clear around part');
     eq([...doc.querySelectorAll('.cut-boundary-kinds .cut-preset')].map((b) => b.textContent + (b.classList.contains('is-active') ? '*' : '') + (b.getAttribute('aria-disabled') ? ':off' : '')),
       ['Silhouette*', 'Bounding box', 'Stock:off', 'Shape'], 'Boundary: Silhouette (the default); the Stock greyed (the design has none)');
@@ -224,7 +224,7 @@ const payload = () => ({
     ok(stockPockets.some((p) => /[ML] -42\.7 /.test(p)), 'the pocket reaches the board grown by 0.75 + 1.25 bits (x -30 - 12.7 = -42.7)');
     // Shape: Pick, then a click on the window (the selection stays the part)
     pressEl('.cut-boundary-kinds .cut-preset[data-value="shape"]');
-    eq(rows(), ['boundary', 'boundaryShape', 'boundaryOffset', 'cutOffset'], 'Shape: its Boundary shape row (Pick)');
+    eq(rows(), ['boundary', 'boundaryShape', 'boundaryOffset'] /* TASK 1154: no Offset row */, 'Shape: its Boundary shape row (Pick)');
     eq(q('.cut-boundary-state').textContent, 'none picked', 'nothing picked yet');
     ok(note().endsWith('nothing to cut: no boundary shape yet: press Pick, then click a closed shape'), 'the row says why nothing is cut: ' + JSON.stringify(note()));
     eq(pockets().length, 0, 'nothing exported for it');
@@ -310,8 +310,8 @@ eq(levelsBand({ topDepth: 5, bottomDepth: 5 }, 7).empty, true, 'Top = Bottom: an
     const all = els('pocket');
     clickAt(30, -30);
     pressEl('.cut-tab[data-tab="heights"]');
-    eq(rows(), ['cutDepth', 'topDepth', 'floorAllowance'], 'the Heights tab: Depth, Top, Floor allowance (TASK S2, owner turn 2740: no Bottom row: the Depth is the one depth)');
-    eq([q('.cut-top-depth').value, q('.cut-top-depth').placeholder, q('.cut-floor-allowance').value], ['', '0', '0'], 'the defaults: the surface, no floor allowance');
+    eq(rows(), ['cutDepth', 'topDepth'], 'the Heights tab: Depth, Top (TASK 1154: the Floor allowance is Stock to leave: floor, on the Tool tab) (TASK S2, owner turn 2740: no Bottom row: the Depth is the one depth)');
+    eq([q('.cut-top-depth').value, q('.cut-top-depth').placeholder, q('.cut-stock-floor').value], ['', '0', '0'], 'the defaults: the surface, no floor allowance');
     ok(q('.cut-depth').value === '' ? /^From model( \(\d+(\.\d+)?\))?$/.test(q('.cut-depth').placeholder) /* TASK S2: From model (the part's depth) */ : q('.cut-depth').value === String(+D.toFixed(3)), 'the Depth: From model (or the part\u2019s depth): ' + q('.cut-depth').value);
     const keyBefore = opKeyOf(rec);
     const n0 = st.history.length;
@@ -326,13 +326,13 @@ eq(levelsBand({ topDepth: 5, bottomDepth: 5 }, 7).empty, true, 'Top = Bottom: an
     setField('.cut-depth', '5'); // TASK S2 (owner turn 2740): a typed Depth = the cut stops there (810's Bottom)
     const b5 = els('pocket').map(depthOf);
     ok(Math.max(...b5) === 5 && b5.every((d) => d <= 5), 'Depth 5: no path deeper, the last level at 5: ' + [...new Set(b5)].join(','));
-    setField('.cut-floor-allowance', '0.5');
+    setField('.cut-stock-floor', '0.5');
     const f = els('pocket').map(depthOf);
     ok(Math.max(...f) === 4.5, 'Depth 5 + floor allowance 0.5: the deepest level at 4.5');
     setField('.cut-top-depth', '6');
     eq(els('pocket').length, 0, 'Top 6 under a 4.5 depth: nothing cut');
     ok(note().endsWith('nothing to cut: no level between the Top and the Depth (less the floor allowance)'), 'the row says why: ' + JSON.stringify(note()));
-    setField('.cut-top-depth', ''); setField('.cut-depth', ''); setField('.cut-floor-allowance', '0');
+    setField('.cut-top-depth', ''); setField('.cut-depth', ''); setField('.cut-stock-floor', '0');
     eq(els('pocket'), all, 'all cleared: the default export');
     // the Contour: its own Heights (TASK S2: its own Depth)
     addContourV2(key);
@@ -374,7 +374,7 @@ eq([wallsDefault({ slope: {}, baseType: 'exterior' }), wallsDefault({ slope: {},
     openContour();
     eq(cardTypeOf(doc), 'Contour', 'the Contour card');
     pressEl('.cut-tab[data-tab="geometry"]');
-    eq(rows(), ['walls', 'cutOffset'], 'its Geometry tab: Walls, the Offset (TASK 1075)');
+    eq(rows(), ['walls'], 'its Geometry tab: Walls (TASK 1154: no Offset row: its Stock to leave: sides, the Tool tab)');
     eq([...doc.querySelectorAll('.cut-walls .cut-preset')].map((b) => b.textContent + (b.classList.contains('is-active') ? '*' : '')), ['All', 'Sloped only*'], 'Walls: Sloped only (the choice of before, next to an Outside cut)');
     const n0 = st.history.length;
     pressEl('.cut-walls .cut-preset[data-value="all"]');

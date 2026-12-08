@@ -103,7 +103,7 @@ async function phase(dev) {
   await clickEl('#prepare-panel .cut-tab[data-tab="tool"]'); // TASK 1153: Adaptive heights, the Step depth and the Ridge between passes are on the Tool tab
   const k0 = await card();
   console.log(`${dev} card: ${JSON.stringify(k0)}`);
-  assert.deepStrictEqual([k0.label, k0.heights, k0.checked, k0.leftover, k0.leftoverValue, k0.step], ['Adaptive heights', { shown: true, off: false }, true, { shown: true, off: false }, '0.05', { shown: true, off: true }], dev + ': Adaptive heights on, the Leftover 0.05 live, the Step depth greyed in place');
+  assert.deepStrictEqual([k0.label, k0.heights, k0.checked, k0.leftover, k0.leftoverValue, k0.step], ['Adaptive heights', { shown: true, off: false }, true, { shown: true, off: false }, '0.05', { shown: true, off: false }], dev + ': Adaptive heights on, the Leftover 0.05 live, the Step depth live (TASK 1154: the widest spacing; it was greyed)');
   assert.deepStrictEqual(k0.presets, [['0.05', true], ['0.1', false], ['0.25', false]], dev + ': the presets (Fine, Medium, Coarse: their lengths), 0.05 in effect');
   await evalJs(`document.querySelector('#prepare-panel .cut-row[data-row="leftover"]').scrollIntoView({ block: 'nearest' })`); await sleep(200);
   await shot(`live-${dev}-card.png`, '#prepare-panel');

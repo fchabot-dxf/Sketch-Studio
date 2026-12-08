@@ -108,7 +108,12 @@ async function addOn(tag, type, partKey, n) {
   assert.ok(await evalJs(`(() => { const i = document.querySelector('#prepare-panel .cut-depth'); return !!i && i.offsetParent !== null; })()`), `${tag}: the card's Depth row shown (tabs ${JSON.stringify(tabs)}, ${depthTab})`);
   await evalJs(`(() => { const r = document.querySelector('#prepare-panel .cut-depth'); if (r) r.scrollIntoView({ block: 'center' }); })()`);
   await sleep(200);
-  const note = (await cardNoteLive({ evalJs }, await evalJs(`new URL('./src', location.href).pathname`))).join(''); // the panel's modules (S above) // TASK 1153: the card's notes section is gone: the levels' words are cut-plan.js levelsNoteItems'
+  // TASK 1142: the levels' words are read off the paths generated NOW (a peek: cut-plan.js levelsSummary with request:false), so they are empty until the open operation's paths exist: the
+  // read before that gave "" (a race that failed this test in several merge gates, on main too). Wait for the words (the paths made), not a sleep.
+  const src = await evalJs(`new URL('./src', location.href).pathname`);
+  let words = [];
+  for (const end = Date.now() + 60000; !(words = await cardNoteLive({ evalJs }, src)).join('').startsWith(type === 'roughing' ? 'Roughing:' : 'Contour:') && Date.now() < end;) await sleep(100);
+  const note = words.join(''); // the panel's modules (S above) // TASK 1153: the card's notes section is gone: the levels' words are cut-plan.js levelsNoteItems'
   console.log(`${tag}: the ${type}'s note ${JSON.stringify(note)}`);
   const inU = (mm) => (field.unit === 'in' ? String(Number((mm / 25.4).toFixed(3))) : String(mm));
   const span = note.startsWith(type === 'roughing' ? 'Roughing:' : 'Contour:') ? note.match(/levels,\s+([0-9.]+)\s+to\s+([0-9.]+)\s/) : null; // (the note's spaces may be no-break ones: \s)

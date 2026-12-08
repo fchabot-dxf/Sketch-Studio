@@ -119,7 +119,7 @@ a.sk-sidebar-app:hover { background: var(--sk-sidebar-hover, rgba(127,127,127,0.
      as a pill in the drawer's active-stage look; the button fills the strip's row */
   .sk-stage-switch { display: flex; align-items: center; position: sticky; left: calc(44px + var(--sk-doctabs-gap, 0px)); z-index: 2; flex: 0 0 auto; height: var(--sk-doctabs-h, 30px);
     margin: 0; padding: 0 4px; border: 0; background: var(--sk-doctab-strip, var(--sk-header-bg, #fff)); color: #fff; cursor: pointer; }
-  .sk-stage-switch-name { display: inline-flex; align-items: center; height: calc(100% - 8px); padding: 0 12px; border-radius: 999px; white-space: nowrap;
+  .sk-stage-switch-name { display: inline-flex; align-items: center; height: calc(100% - 2 * var(--sk-doctab-pill-inset, 4px)); padding: 0 12px; border-radius: 999px; white-space: nowrap;
     background: var(--sk-selection, var(--sk-sidebar-accent, #2c65ff)); font: 600 13px/1 system-ui, -apple-system, 'Segoe UI', sans-serif; }
   .sk-stage-switch:focus-visible { outline: 2px solid var(--sk-selection, #3B82F6); outline-offset: -2px; }
 }

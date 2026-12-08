@@ -38,14 +38,14 @@ try {
     assert.ok(st.sw <= st.w, `${app}: the strip row does not scroll (${st.sw} <= ${st.w})`);
     assert.ok(st.tab >= 104, `${app}: the tab keeps at least its minimum width (${st.tab})`);
     assert.strictEqual(st.kids[st.kids.length - 1], 'sk-unit-cycle', `${app}: the unit button ends the row`);
-    assert.deepStrictEqual(await button(k), { text: 'mm', aria: 'Unit: mm. Tap for inches', w: 44, shown: true }, `${app}: the button shows the design's mm`);
+    { const b = await button(k); assert.ok(b.w >= 44, `${app}: the hit box is at least 44 px wide (TASK 1142: a pill, wider for "mm": ${b.w})`); assert.deepStrictEqual({ ...b, w: 0 }, { text: 'mm', aria: 'Unit: mm. Tap for inches', w: 0, shown: true }, `${app}: the button shows the design's mm`); }
     assert.strictEqual(await k.evalJs(`getComputedStyle(document.querySelector('header.sk-header')).display`), 'none', `${app}: the header (and its segmented toggle) is hidden on the phone`);
     await shotStrip(k, `toggle-phone-${app}-mm.png`);
     await pressSel(k, finger, BTN); await sleep(300);
     const inLabels = await labelsOf(k, canvas);
     assert.strictEqual(await unitShown(k), 'in', `${app}: a tap switches the design to in`);
     assert.ok(inLabels.includes('1.969') && inLabels.includes('0.787'), `${app}: the dimensions read inches: ${JSON.stringify(inLabels)}`);
-    assert.deepStrictEqual(await button(k), { text: 'in', aria: 'Unit: in. Tap for millimetres', w: 44, shown: true }, `${app}: the button shows in`);
+    { const b = await button(k); assert.ok(b.w >= 44, `${app}: the hit box is at least 44 px wide (${b.w})`); assert.deepStrictEqual({ ...b, w: 0 }, { text: 'in', aria: 'Unit: in. Tap for millimetres', w: 0, shown: true }, `${app}: the button shows in`); }
     await shotStrip(k, `toggle-phone-${app}-in.png`);
     // Settings > Units agrees
     await pressSel(k, finger, '#btn-settings');

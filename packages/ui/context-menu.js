@@ -22,6 +22,10 @@ const CSS = `
 .sk-context-menu.touch { min-width: 220px; font-size: 14px; }
 .sk-context-menu.touch .sk-context-item { min-height: 44px; padding: 0 16px; }
 .sk-context-sub { z-index: 100001; }
+.sk-context-menu.sk-context-icons { min-width: 0; padding: 4px; flex-direction: row; display: flex; gap: 4px; } /* TASK 1167: icon-only items (an item with an icon): a row of 44 px targets */
+.sk-context-icons .sk-context-item { justify-content: center; width: 44px; min-height: 44px; padding: 0; border-radius: 6px; }
+.sk-context-icons .sk-context-icon { display: inline-flex; width: 28px; height: 28px; }
+.sk-context-icons .sk-context-icon svg { width: 100%; height: 100%; }
 .sk-context-arrow { margin-left: auto; padding-left: 14px; opacity: 0.7; }
 .sk-context-reason { margin-left: auto; padding-left: 12px; font-weight: 500; opacity: 0.8; }
 `;
@@ -40,7 +44,7 @@ const TOUCH_GAP = 40;
 const isCoarsePointer = () => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
 
 /**
- * showContextMenu({ x, y, items:[{ id, label, checked?, disabled?, reason?, onSelect }], returnFocusTo?, touch? })
+ * showContextMenu({ x, y, items:[{ id, label, icon? (svg markup: an icon-only item; label = its name), checked?, disabled?, reason?, onSelect }], returnFocusTo?, touch? })
  * Closes on Escape, an outside click, a selection, or a scroll / zoom. Arrows move, Enter selects.
  * touch (a finger opened it: the long-press, or any coarse-pointer device): rows are >= 44 px tall and the menu opens BESIDE the point
  * (right of it, else left, else below / above it) instead of with its corner on it, so the finger does not cover the menu or the pressed item.
@@ -53,7 +57,7 @@ export function showContextMenu({ x, y, items, returnFocusTo = null, touch = fal
   injectStyles();
   const el = document.createElement('div');
   const fingers = !!touch || isCoarsePointer();
-  el.className = 'sk-context-menu' + (fingers ? ' touch' : ''); el.setAttribute('role', 'menu'); el.tabIndex = -1;
+  el.className = 'sk-context-menu' + (fingers ? ' touch' : '') + (items.length && items.every((it) => it.icon) ? ' sk-context-icons' : ''); el.setAttribute('role', 'menu'); el.tabIndex = -1;
   let active = -1;
   const rows = items.map((it, i) => {
     const row = document.createElement('div');
@@ -61,9 +65,14 @@ export function showContextMenu({ x, y, items, returnFocusTo = null, touch = fal
     row.dataset.id = it.id; row.setAttribute('role', it.checked === undefined ? 'menuitem' : 'menuitemcheckbox');
     if (it.checked !== undefined) row.setAttribute('aria-checked', String(!!it.checked));
     if (it.disabled) row.setAttribute('aria-disabled', 'true');
-    const check = document.createElement('span'); check.className = 'sk-context-check'; check.textContent = it.checked ? '✓' : '';
-    const label = document.createElement('span'); label.textContent = it.label;
-    row.append(check, label);
+    if (it.icon) { // TASK 1167: an icon-only item; its label is its name (title / aria-label)
+      const ic = document.createElement('span'); ic.className = 'sk-context-icon'; ic.innerHTML = it.icon;
+      row.title = it.label; row.setAttribute('aria-label', it.label); row.append(ic);
+    } else {
+      const check = document.createElement('span'); check.className = 'sk-context-check'; check.textContent = it.checked ? '✓' : '';
+      const label = document.createElement('span'); label.textContent = it.label;
+      row.append(check, label);
+    }
     if (it.submenu) { const ar = document.createElement('span'); ar.className = 'sk-context-arrow'; ar.textContent = '▸'; row.append(ar); row.setAttribute('aria-haspopup', 'menu'); }
     if (it.disabled && it.reason) { const r = document.createElement('span'); r.className = 'sk-context-reason'; r.textContent = it.reason; row.append(r); }
     row.addEventListener('pointermove', () => { setActive(i); if (it.submenu) openSub(i); else closeSub(); });

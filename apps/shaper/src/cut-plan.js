@@ -699,7 +699,7 @@ export function holdSummary(key, storedRec, state, loops, loopPolys, owned) {
   if (missingBit(storedRec)) return null; // TASK 1111: resolveEntry's gate (this summary derives its record directly, with no entry)
   const rec = effectiveCutRecord(storedRec);
   if (holdMode(rec) === 'off') return null;
-  const cuts = deriveCuts(parseKey(key), rec, state, loops, loopPolys, owned) || [];
+  const cuts = deriveCuts(targetOf(key, storedRec), rec, state, loops, loopPolys, owned) || [];
   const c = cuts.find((x) => x.hold && x.hold.role !== 'strip');
   return c ? c.hold : null;
 }
@@ -831,7 +831,7 @@ export function clearingSummary(key, storedRec, state, loops, loopPolys, owned, 
 }
 /** TASK 745: why the Morphed spiral is not possible on a target ({ morphed: null | 'islands' | 'splits' | another refusal }) for its record's settings, or null
  *  for a target that is not a pocket region. */
-const pocketFor = (key, rec, state, loops, loopPolys) => (deriveProfileCuts(parseKey(key), rec, state, loops, loopPolys) || []).find((c) => c.isCompound) || null;
+const pocketFor = (key, rec, state, loops, loopPolys) => (deriveProfileCuts(targetOf(key, rec), rec, state, loops, loopPolys) || []).find((c) => c.isCompound) || null;
 const autoAngleOf = (pocket, rec, state) => {
   if (!pocket || clearingPattern(rec) !== 'raster' || rec.rasterAngle !== 'auto') return null;
   const rings = pocketRings(pocket, state);

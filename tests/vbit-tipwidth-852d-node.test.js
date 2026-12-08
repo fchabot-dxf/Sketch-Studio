@@ -284,7 +284,7 @@ try {
   app.prepare.cancel();
 
   // Clearing dropdown on a non-V-bit pocket with an island hole disables Morphed identically to eager clearingAvailability
-  const pC = worldToScreen(pc, { x: 140, y: 15 });
+  const pC = worldToScreen(pc, { x: 147, y: 15 }); // inside C's area (left edge x=140 is a vector pick under TASK 1163)
   app.click(Math.round(pC.x), Math.round(pC.y), { target: pc });
   pressEl('#op-type-pocket');
   typed('.cut-depth', '3');

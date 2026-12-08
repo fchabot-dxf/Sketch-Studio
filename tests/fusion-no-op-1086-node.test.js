@@ -85,7 +85,7 @@ try {
   const add = (key, type, fields = {}) => {
     app.prepare.ok();
     const i = key.indexOf(':');
-    pv().setSelection([{ kind: key.slice(0, i), id: key.slice(i + 1) }]);
+    pv().setSelection([{ kind: key.slice(0, i), id: key.slice(i + 1), ...(type === 'exterior' ? { pick: 'outline' } : {}) }]);
     app.prepare.addOperation(type); pickOpen(app); // TASK 1111: its bit
     for (const [f, v] of Object.entries(fields)) pv().setOpField(f, v);
     app.prepare.ok();

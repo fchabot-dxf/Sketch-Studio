@@ -17,7 +17,7 @@ try {
   assert.deepStrictEqual([c.w, c.h, r.w, r.h], [32, 32, 32, 32], 'desktop: both buttons are 32 px square');
   assert.ok(await evalJs(`!!document.getElementById('btn-construct-toggle').closest('.sk-canvas-corner') && !document.getElementById('btn-construct-toggle').closest('footer')`), 'TASK 619: Construction is in .sk-canvas-corner (not footer)');
   assert.ok(await evalJs(`getComputedStyle(document.querySelector('.sk-browser-corner-btn')).display === 'none'`), 'TASK 619: desktop Sketches button is hidden so Construction sits alone in .sk-canvas-corner');
-  assert.ok(await evalJs(`!!document.getElementById('btn-picture').closest('footer')`), 'TASK 1167: the picture button is in the footer (Recenter's slot)');
+  assert.ok(await evalJs(`!!document.getElementById('btn-picture').closest('footer')`), "TASK 1167: the picture button is in the footer (Recenter's slot)");
   assert.ok(c.glyph >= 20 && r.glyph >= 20, `TASK 616: the glyph fills the button (>= 20 px of 32): ${c.glyph} / ${r.glyph}`);
   assert.deepStrictEqual([c.aria, r.aria], ['Construction', 'Picture of the view'], 'aria-labels');
   assert.strictEqual(c.title, 'Construction: OFF (X)', 'Construction title includes X shortcut (R1-17)');
@@ -33,7 +33,7 @@ try {
   await click('btn-construct-toggle');
   assert.strictEqual((await info('btn-construct-toggle')).pressed, 'false', 'a second click turns it OFF');
   // TASK 1167: SketchStudio's footer has no Recenter button any more (the picture button took its slot); Recenter's behaviour stays pinned in the hosts that keep it (Shaper, Pen Plotter, Trace: tests/shaper-prepare-pan-zoom.test.js check 10)
-  assert.strictEqual(await evalJs(`!!document.getElementById('btn-picture')`), false, 'TASK 1167: no Recenter button in SketchStudio');
+  assert.strictEqual(await evalJs(`!!document.getElementById('btn-recenter-view')`), false, 'TASK 1167: no Recenter button in SketchStudio');
   // overlap: neither button touches the SKETCHES box
   const clear = await evalJs(`(() => { const box = document.querySelector('.sk-browser'); if (!box) return true; const b = box.getBoundingClientRect(); return ['btn-construct-toggle', 'btn-picture'].every((id) => { const r = document.getElementById(id).getBoundingClientRect(); return r.right <= b.left || r.left >= b.right || r.bottom <= b.top || r.top >= b.bottom; }); })()`);
   assert.ok(clear, 'no overlap with the SKETCHES box');

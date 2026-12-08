@@ -5075,7 +5075,7 @@ Audit-only findings live in their dedicated audit documents rather than being du
 - `docs/SHAPE-MODEL-PLAN-1035.md` (branch `agents/shape-model-1035`) — Shape-model audit (task `1035`, plan only; appendix `N-1`..`N-7`: N-1, N-3, N-4, N-5, N-7 fixed in task `1036` as BUG-370..BUG-373 and BUG-375, with BUG-376 found there; N-6 open as BUG-374; N-2 belongs to task `1034`).
 - [docs/INTERRUPTS-AUDIT-1023.md](INTERRUPTS-AUDIT-1023.md) — Interruptions audit (task `1023`: every ribbon tool x Esc / tool switch / re-click / Ctrl+Z / Ctrl+Y / right-click / zoom / pan / panel click / Delete / blur / phone touch; findings `I-01`..`I-23`; I-01..I-06, I-08, I-09, I-12, I-15, I-17..I-19, I-21 fixed in task `1030` as BUG-320..BUG-333; I-07 fixed before it (task `1020`), I-20 / I-22 and the 3-point rectangle half of I-02 by task `1028`; the 1030 guards cover them).
 
-### BUG-924
+### BUG-931
 - **Date / turn:** 2026-12-08 (task `1158`)
 - **Reported by:** the owner, on his phone, live site: "If I change the Z offset in the Mesh card it won't let me change something else: it will 'press OK' after one press of Z"
 - **App(s) & host:** Shaper, the Mesh card (any pending change; Z is the row next to the buttons), a touch screen (a phone); the desktop mouse was not hit

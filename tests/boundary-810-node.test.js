@@ -124,8 +124,8 @@ const CONFIGS = {
   terraces14: (rec) => { rec.toolDia = 6.35; },
   nested: (rec) => { rec.toolDia = 6.35; rec.roughLayout = 'nested'; },
   minw: (rec) => { rec.toolDia = 6.35; rec.minTerraceWidth = 2; },
-  contour: (rec, key) => { rec.toolDia = 6.35; addContourV2(key); rec.stockSides = 0.5; V2_PLAN.get(contourKeyOf(key)).smoothing = 0.02; V2_PLAN.get(contourKeyOf(key)).adaptiveHeights = false; }, // 0.02 = the Contour's default at 81226b7 (owner turn 2688 made it 0.05); TASK 1124: Adaptive heights off (the Contour of before: a new one starts on)
-  contourNested: (rec, key) => { rec.toolDia = 6.35; rec.roughLayout = 'nested'; addContourV2(key); rec.stockSides = 0.5; V2_PLAN.get(contourKeyOf(key)).stepDepth = 0.5; V2_PLAN.get(contourKeyOf(key)).smoothing = 0.02; V2_PLAN.get(contourKeyOf(key)).adaptiveHeights = false; }, // TASK 1124: off, as above
+  contour: (rec, key) => { rec.toolDia = 6.35; addContourV2(key); rec.stockSides = 0.5; V2_PLAN.get(contourKeyOf(key)).smoothing = 0.02; V2_PLAN.get(contourKeyOf(key)).adaptiveHeights = false; V2_PLAN.get(contourKeyOf(key)).stepDepth = 0.25; }, /* TASK 1154: its 0.25 mm Step typed again (a plan read as a version 2 document reads an Adaptive heights Contour's Step depth as its Leftover: shaper-doc.js migrateAdaptive) */ // 0.02 = the Contour's default at 81226b7 (owner turn 2688 made it 0.05); TASK 1124: Adaptive heights off (the Contour of before: a new one starts on)
+  contourNested: (rec, key) => { rec.toolDia = 6.35; rec.roughLayout = 'nested'; addContourV2(key); rec.stockSides = 0.5; V2_PLAN.get(contourKeyOf(key)).adaptiveHeights = false; V2_PLAN.get(contourKeyOf(key)).stepDepth = 0.5; V2_PLAN.get(contourKeyOf(key)).smoothing = 0.02; }, // TASK 1124: off, as above
 };
 {
   V2_PLAN.clear();

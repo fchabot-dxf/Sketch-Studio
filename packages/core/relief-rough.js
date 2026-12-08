@@ -64,7 +64,8 @@
 //     back), written as above (loops on its own C0, pockets on Cp0) after every other pass, marked `support`.
 //
 // reliefRoughing(mesh, place, opts) -> { steps, items, areas, supportAreas, left, counts, ms }: see its own comment.
-import { reliefHeightGrid, meshContentKey, gridFrame, kernelRows, distanceTransform, toFreeHalf, reduceOneSided, worldLine, minDisc } from './relief-contour.js';
+import { reliefHeightGrid, meshContentKey, gridFrame, kernelRows, distanceTransform, toFreeHalf, reduceOneSided, worldLine, minDisc, segDist2, levelLines, reduceOneSidedOpen } from './relief-contour.js';
+export { reduceOneSidedOpen, levelLines }; // (TASK 1154: declared in relief-contour.js)
 import { LEVEL_SMOOTH } from './level-smooth.js';
 import { gridContoursAt, contoursInCells } from './height-map.js';
 import { STL_SLICE } from './stl-slice.js';
@@ -248,80 +249,13 @@ export function wideNodes(km, W, H) {
   for (let p = 0; p < N; p++) wide[p] = h2[p] | (p >= W ? h1[p - W] : 0) | (p + W < N ? h1[p + W] : 0) | (p >= 2 * W ? core[p - 2 * W] : 0) | (p + 2 * W < N ? core[p + 2 * W] : 0);
   return wide;
 }
-const segDist2 = (px, py, ax, ay, bx, by) => { const vx = bx - ax, vy = by - ay, L2 = vx * vx + vy * vy; let t = L2 > 1e-18 ? ((px - ax) * vx + (py - ay) * vy) / L2 : 0; t = t < 0 ? 0 : t > 1 ? 1 : t; const dx = px - ax - t * vx, dy = py - ay - t * vy; return dx * dx + dy * dy; };
-// the nodes within `rad` of the segment a-b (grid local frame: node (i, j) at ((i - 0.5) c, (j - 0.5) c)) for which `fn(p)` says yes: does one exist?
-function nodeNear(a, b, rad, W, H, c, fn) {
-  const i0 = Math.max(0, Math.floor((Math.min(a[0], b[0]) - rad) / c + 0.5)), i1 = Math.min(W - 1, Math.ceil((Math.max(a[0], b[0]) + rad) / c + 0.5));
-  const j0 = Math.max(0, Math.floor((Math.min(a[1], b[1]) - rad) / c + 0.5)), j1 = Math.min(H - 1, Math.ceil((Math.max(a[1], b[1]) + rad) / c + 0.5));
-  const r2 = rad * rad + 1e-12;
-  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const p = j * W + i; if (fn(p) && segDist2((i - 0.5) * c, (j - 0.5) * c, a[0], a[1], b[0], b[1]) <= r2) return true; }
-  return false;
-}
 function markNear(a, b, rad, W, H, c, fn) {
   const i0 = Math.max(0, Math.floor((Math.min(a[0], b[0]) - rad) / c + 0.5)), i1 = Math.min(W - 1, Math.ceil((Math.max(a[0], b[0]) + rad) / c + 0.5));
   const j0 = Math.max(0, Math.floor((Math.min(a[1], b[1]) - rad) / c + 0.5)), j1 = Math.min(H - 1, Math.ceil((Math.max(a[1], b[1]) + rad) / c + 0.5));
   const r2 = rad * rad + 1e-12;
   for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (segDist2((i - 0.5) * c, (j - 0.5) * c, a[0], a[1], b[0], b[1]) <= r2) fn(j * W + i);
 }
-/** reduceOneSidedOpen(pts, tol, safe, partLeft): relief-contour.js reduceOneSided's rule on an OPEN line (its two ends kept): a dropped point lies within `tol` of
- *  its chord on the free side and within `safe` on the part's (`partLeft` = the part on the line's left). */
-export function reduceOneSidedOpen(pts, tol, safe, partLeft) {
-  const n = pts.length;
-  if (n <= 2) return pts;
-  const keep = new Uint8Array(n); keep[0] = 1; keep[n - 1] = 1;
-  const stack = [[0, n - 1]];
-  while (stack.length) {
-    const [a, b] = stack.pop();
-    if (b - a < 2) continue;
-    const A = pts[a], B = pts[b], vx = B[0] - A[0], vy = B[1] - A[1], L = Math.hypot(vx, vy);
-    let worst = 0, at = -1;
-    for (let k = a + 1; k < b; k++) {
-      const p = pts[k];
-      let d, side;
-      if (L < 1e-12) { d = Math.hypot(p[0] - A[0], p[1] - A[1]); side = 1; } else { const cr = (vx * (p[1] - A[1]) - vy * (p[0] - A[0])) / L; d = Math.abs(cr); side = cr > 0 ? 1 : -1; }
-      const e = d / ((side > 0) === partLeft ? tol : safe);
-      if (e > worst) { worst = e; at = k; }
-    }
-    if (worst > 1) { keep[at] = 1; stack.push([a, at], [at, b]); }
-  }
-  return pts.filter((_, k) => keep[k]);
-}
-/**
- * levelLines(loop, { thin, gap, W, H, c }) -> [{ pts, closed }]: the pieces of one contour loop (the grid's local frame, the part on its left) to WRITE (header 4):
- * its segments passing within a cell of a node `thin(p)` accepts, a gap no longer than `gap` (mm) between two such runs written with them; the whole loop when
- * every segment is (closed), else open runs; each reduced one-sided within c/2.
- */
-export function levelLines(L, { thin, gap, W, H, c }) {
-  const m = L.length;
-  if (m < 2) return [];
-  const use = new Uint8Array(m); // segment s = L[s] -> L[s + 1 mod m]
-  let any = false, all = true;
-  for (let s = 0; s < m; s++) { use[s] = nodeNear(L[s], L[(s + 1) % m], c, W, H, c, thin) ? 1 : 0; if (use[s]) any = true; else all = false; }
-  if (!any) return [];
-  if (all) return [{ pts: reduceOneSided(L, c / 2, 0.001, true), closed: true }];
-  // bridge the short gaps (circular): a run of unused segments no longer than `gap` between two used ones
-  const len = (s) => Math.hypot(L[(s + 1) % m][0] - L[s][0], L[(s + 1) % m][1] - L[s][1]);
-  const runStart = () => { let st = 0; while (!(use[st] && !use[(st + m - 1) % m])) st++; return st; }; // a used segment after an unused one
-  let st = runStart();
-  for (let q = 0; q < m;) {
-    const s = (st + q) % m;
-    if (use[s]) { q++; continue; }
-    let l = 0, k = 0;
-    while (!use[(s + k) % m]) { l += len((s + k) % m); k++; }
-    if (l <= gap) for (let u = 0; u < k; u++) use[(s + u) % m] = 1;
-    q += k;
-  }
-  if (use.every(Boolean)) return [{ pts: reduceOneSided(L, c / 2, 0.001, true), closed: true }];
-  st = runStart();
-  const out = [];
-  let cur = null;
-  for (let q = 0; q < m; q++) {
-    const s = (st + q) % m;
-    if (use[s]) { if (!cur) cur = [L[s]]; cur.push(L[(s + 1) % m]); } else if (cur) { out.push({ pts: reduceOneSidedOpen(cur, c / 2, 0.001, true), closed: false }); cur = null; }
-  }
-  if (cur) out.push({ pts: reduceOneSidedOpen(cur, c / 2, 0.001, true), closed: false });
-  return out;
-}
+// TASK 1154: reduceOneSidedOpen and levelLines (with segDist2 / nodeNear) live in relief-contour.js: the relief Contour's rest machining writes open pieces too
 
 // ── 5. pockets ──
 const signedArea = (pts) => { let a = 0; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) a += pts[j][0] * pts[i][1] - pts[i][0] * pts[j][1]; return a / 2; };

@@ -6,7 +6,7 @@
 import { cutTypeById, cutTypeHasParam, cutTypeShowsParam, cutTypeHasField, OFFSET_PRESETS, CLEARING_CHOICES, SCULPTED_ON, sculptedOnOf, tabIconSvg } from './shaper.js'; // TASK 745: the Clearing choices
 import { POCKET_CLEARING } from '#core/pocket-clearing.js'; // TASK 745: the programmed pocket's defaults
 import { CLEARING_REFUSED, pocketToolDia } from './cut-plan.js'; // TASK 852d: V-bit pocket tip width
-import { STEP_DEPTH, STEP_RESOLUTION, ROUGH_BOUNDARY, CONTOUR_WALLS, CONTOUR_WALL_SIDES, boundaryOf, boundaryCalcOffset, hasLevels, CONTOUR_LEFTOVER, contourLeftover, adaptiveHeights, contourMinStep } from '#core/stepped-cut.js'; // TASK 810: Roughing's machining boundary; a Contour's walls
+import { STEP_DEPTH, STEP_RESOLUTION, ROUGH_BOUNDARY, CONTOUR_WALLS, CONTOUR_WALL_SIDES, boundaryOf, boundaryCalcOffset, hasLevels, CONTOUR_LEFTOVER, contourLeftover, adaptiveHeights, contourMinStep, restMachining, restIgnoreOf } from '#core/stepped-cut.js'; // TASK 810: Roughing's machining boundary; a Contour's walls
 import { SUPPORTS, supportShapeOf, supportsOf, supportSizeDefault, supportSpacingDefault } from '#core/supports.js'; // TASK 1122: a Roughing's supports
 import { HOLD_PART, holdDefaults, tabsHaveThickness } from '#core/hold-part.js'; // TASK 742: the Hold part choice and its defaults; TASK 775: an On line cut's tabs have no thickness
 import SettingsManager, { docUnit, lengthText, isPrecisionKey } from '#core/settings-manager.js';
@@ -50,7 +50,8 @@ const STEPPERS = {
   stepDepth:     { step: { mm: 0.5, in: 1 / 32 }, positive: true },
   stepDeviation: { step: { mm: 0.05, in: 0.002 }, positive: true },
   leftover:      { step: { mm: 0.05, in: 0.002 }, min: CONTOUR_LEFTOVER.minMm }, // TASK 1124: never finer than a relief's levels are sliced
-  minimumStep:   { step: { mm: 0.05, in: 1 / 128 }, min: 0 }, // TASK 1154: Adaptive heights' Minimum step (0 = as fine as the file writes a depth)
+  minimumStep:   { step: { mm: 0.05, in: 1 / 128 }, min: 0 },
+  restIgnore:    { step: { mm: 0.05, in: 0.002 }, min: 0 }, // TASK 1154: rest machining's Ignore stock less than // TASK 1154: Adaptive heights' Minimum step (0 = as fine as the file writes a depth)
   // TASK 742: Hold part: a tab's width / a tab's or skin's thickness are sizes (positive); the count is a plain number (its unit family ignored: 1 in both)
   tabWidth:      { step: { mm: 1, in: 1 / 16 }, positive: true },
   holdThickness: { step: { mm: 0.5, in: 1 / 64 }, positive: true },
@@ -104,7 +105,7 @@ export const CARD_TABS = [
   { id: 'geometry', hint: 'tabGeometry', icon: 'geometry', rows: ['boundary', 'boundaryShape', 'boundaryOffset', 'cutOffset', 'walls', 'wallSide', 'holdPart', 'tabCount', 'tabWidth', 'holdThickness'] }, // TASK S2: a Contour's Wall side; TASK 1107: Hold part (Off / Tabs / Onion skin) and its rows; TASK 1122: a Roughing's Supports and their rows, beside Hold part
   { id: 'supports', hint: 'tabSupports', icon: 'supports', rows: ['supports', 'columnDia', 'ribWidth', 'supportDir', 'supportSpacingX', 'supportSpacingY', 'supportX', 'supportY', 'supportBy', 'supportsReset'] }, // TASK 1131 (owner 2026-12-06: "I think support should be its own tab"): a Roughing's Supports rows (TASK 1122), out of Geometry; their own file stays on Passes
   { id: 'heights', hint: 'tabHeights', icon: 'heights', rows: ['cutDepth', 'sculptedOn', 'topDepth'] }, // TASK 1154: the Floor allowance row is Stock to leave: floor (Tool tab); // TASK S2 (owner turn 2740): 810's Bottom row is gone: the Depth is the one depth; TASK 1107: the Stock's Sculpted parts sit on
-  { id: 'passes', hint: 'tabPasses', icon: 'passes', rows: ['clearing', 'stepover', 'adaptiveSteps', 'stepDeviation', 'loop', 'supportFile'] }, // TASK 1154: the Finish allowance row is Stock to leave: sides (Tool tab); // TASK 888: Split into files; TASK 1122: the Shaper-cut supports' own file, under it // TASK S2: the Contour row is gone (Contour is an operation type); TASK 1107: the Pocket's Clearing, Stepover, Loop, Raster angle
+  { id: 'passes', hint: 'tabPasses', icon: 'passes', rows: ['clearing', 'stepover', 'adaptiveSteps', 'stepDeviation', 'loop', 'supportFile', 'restMachining', 'restIgnore'] }, // TASK 1154: a relief Contour's rest machining (Only cut what is left, Ignore stock less than); // TASK 1154: the Finish allowance row is Stock to leave: sides (Tool tab); // TASK 888: Split into files; TASK 1122: the Shaper-cut supports' own file, under it // TASK S2: the Contour row is gone (Contour is an operation type); TASK 1107: the Pocket's Clearing, Stepover, Loop, Raster angle
 ];
 const TAB_OF_ROW = new Map(CARD_TABS.flatMap((t) => t.rows.map((r) => [r, t.id])));
 const levelsType = (cutType) => Boolean(cutType && cutTypeById(cutType) && cutTypeById(cutType).levelsOp); // Roughing, Contour (their Depth From model, their Heights rows)
@@ -342,6 +343,17 @@ export function createCutPanel(hostEl, opts = {}) {
           <span class="cut-unit">mm</span>
         </div>
       </div>
+      <div class="cut-row" data-row="restMachining"><!-- TASK 1154: REST MACHINING (a relief Contour): only where the operations above it leave stock -->
+        <label class="cut-check"><input type="checkbox" class="cut-rest"><span data-hint="restMachining"></span></label>
+      </div>
+      <div class="cut-row" data-row="restIgnore"><!-- TASK 1154: the stock thinner than this is left (empty = calculated) -->
+        <button type="button" class="cut-field-label" data-hint="restIgnore"></button>
+        <div class="cut-inline cut-box">
+          <input type="text" class="cut-num cut-rest-ignore" inputmode="decimal">
+          <span class="cut-unit">mm</span>
+        </div>
+        <div class="cut-calc-bar"><span class="cut-calc-tag">calculated</span><button type="button" class="cut-calc-reset" data-reset="restIgnore" hidden>Reset to calculated</button></div>
+      </div>
       <div class="cut-rows-more" hidden><span class="cut-more-btn" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 5l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div><!-- TASK 1130: rows continue below the fold: a fade + chevron, at the rows' foot (not a button: it would cover the stepper of a row at the fold) -->
     </div>
     <div class="cut-actions" hidden><button type="button" class="cut-preview" data-hint="opPreview"></button><button type="button" class="cut-cancel" data-hint="opCancel"></button><button type="button" class="cut-ok" data-hint="opOk"></button></div>
@@ -362,7 +374,7 @@ export function createCutPanel(hostEl, opts = {}) {
   const clearTrigger = $('.cut-clear-trigger'), clearPop = $('.cut-clear-pop'), clearIc = $('.cut-clear-ic'), clearCur = $('.cut-clear-cur'); // TASK 745
   const bitTrigger = $('.cut-bit-trigger'), bitPop = $('.cut-bit-pop'), bitIc = $('.cut-bit-ic'), bitCur = $('.cut-bit-cur'), bitNoteEl = $('.cut-bit-note'), bitChangedEl = $('.cut-bit-changed'), bitLineEl = $('.cut-bit-line'); // TASK 842 / 852d; TASK 1085; TASK 1111: the line under the Tool menu
   const stepoverInput = $('.cut-stepover'), stepoverLen = $('.cut-stepover-len'), loopInput = $('.cut-loop');
-  const sidesInput = $('.cut-stock-sides'), stockFloorInput = $('.cut-stock-floor'), minStepInput = $('.cut-minimum-step'); // TASK 1154
+  const sidesInput = $('.cut-stock-sides'), stockFloorInput = $('.cut-stock-floor'), minStepInput = $('.cut-minimum-step'), restInput = $('.cut-rest'), restIgnoreInput = $('.cut-rest-ignore'); // TASK 1154
   // TASK 1153 (owner's settings audit): no Layout, Order, Min terrace width, Smoothing, boundary Tool, Raster angle or Split into files rows any more (their
   // values fixed where an operation starts: cut-plan.js / prepare-view.js; a stored value is kept and honoured)
   $('.cut-sculpted-on').setAttribute('role', 'group'); // TASK 898
@@ -413,7 +425,10 @@ export function createCutPanel(hostEl, opts = {}) {
   stockFloorInput.addEventListener('change', () => { const n = parseUnit(stockFloorInput.value, docUnit()); if (n != null && Number.isFinite(n) && n >= 0) onSetField('stockFloor', n); else renderFields(); });
   // TASK 1154: Adaptive heights' Minimum step: 0 or more (0 = the file's own depth step); empty = calculated (Reset to calculated)
   minStepInput.addEventListener('change', () => { const raw = minStepInput.value.trim(); if (raw === '') { onSetField('minimumStep', null); return; } const n = parseUnit(raw, docUnit()); if (n != null && Number.isFinite(n) && n >= 0) onSetField('minimumStep', n); else renderFields(); });
-  const calcBars = Object.fromEntries(['boundaryOffset', 'topDepth', 'minimumStep'].map((f) => [f, {
+  // TASK 1154: rest machining: the checkbox; Ignore stock less than 0 or more, empty = calculated
+  restInput.addEventListener('change', () => onSetField('restMachining', restInput.checked));
+  restIgnoreInput.addEventListener('change', () => { const raw = restIgnoreInput.value.trim(); if (raw === '') { onSetField('restIgnore', null); return; } const n = parseUnit(raw, docUnit()); if (n != null && Number.isFinite(n) && n >= 0) onSetField('restIgnore', n); else renderFields(); });
+  const calcBars = Object.fromEntries(['boundaryOffset', 'topDepth', 'minimumStep', 'restIgnore'].map((f) => [f, {
     tag: card.querySelector(`.cut-row[data-row="${f}"] .cut-calc-tag`),
     reset: card.querySelector(`.cut-row[data-row="${f}"] .cut-calc-reset`),
   }]));
@@ -522,6 +537,7 @@ export function createCutPanel(hostEl, opts = {}) {
     : field === 'stockSides' ? Number(current.record && current.record.stockSides) || 0 // TASK 1154: unset = none
     : field === 'stockFloor' ? Math.max(0, Number(current.record && current.record.stockFloor) || 0)
     : field === 'minimumStep' ? contourMinStep(current.record) // TASK 1154: unset = calculated (a quarter of the Step depth)
+    : field === 'restIgnore' ? restIgnoreOf({ ...(current.record || {}), levelsOp: 'contour' }) // TASK 1154: unset = calculated (the record the card holds: its own bits; the calculated value of the operations above is the derivation's)
     : field === 'boundaryOffset' ? boundaryOffsetBase() // TASK 810: unset = the calculated offset
     : field === 'topDepth' ? (Number(current.record && current.record.topDepth) > 0 ? Number(current.record.topDepth) : 0) // TASK 810: unset = the surface
     : SUPPORT_FIELD_BASE[field] ? SUPPORT_FIELD_BASE[field]() // TASK 1122: a support number (its spec's value: unset = the declared default)
@@ -643,6 +659,7 @@ export function createCutPanel(hostEl, opts = {}) {
   loopInput.addEventListener('change', () => onSetField('loop', loopInput.checked)); // TASK 750: the card's toggle widget (as Adaptive stepping)
   // the stepover is a percentage (its unit family ignored); TASK 1153: the Raster angle row that shared this stepper is gone (a new Raster pocket is Auto)
   attachStepper(stepoverInput, STEPPERS.stepover, { unit: () => 'mm', toDoc: (n) => n, read: () => (Number.isFinite(Number(current.stepover)) && current.stepover !== null ? Number(current.stepover) : POCKET_CLEARING.stepoverPct.default), commit: (n) => onSetField('stepover', n) }, { label: 'stepover', box: stepoverInput.closest('.cut-box') });
+  stepperFor('restIgnore', restIgnoreInput, 'ignore stock less than', { box: restIgnoreInput.closest('.cut-box') }); // TASK 1154
   stepperFor('minimumStep', minStepInput, 'minimum step', { box: minStepInput.closest('.cut-box') }); // TASK 1154: from the calculated value while it is unset
   stepperFor('stockSides', sidesInput, 'stock to leave on the sides', { box: sidesInput.closest('.cut-box') }); // TASK 1154
   stepperFor('stockFloor', stockFloorInput, 'stock to leave on the floor', { box: stockFloorInput.closest('.cut-box') });
@@ -731,6 +748,11 @@ export function createCutPanel(hostEl, opts = {}) {
     heightsInput.checked = heightsOn;
     place('stepDepth', declares('stepDepth') ? !adaptive || 'Adaptive stepping sets the steps: set its Resolution instead.' : false); // TASK 1154: a relief Contour's Step depth is read with Adaptive heights on too (the widest spacing)
     place('minimumStep', reliefContour && heightsOn); // TASK 1154: only with Adaptive heights on
+    const restOn = reliefContour && restMachining(current.record); // TASK 1154: a relief Contour's rest machining; its Ignore row greyed while it is off (TASK 813)
+    place('restMachining', reliefContour); restInput.checked = restOn;
+    place('restIgnore', reliefContour ? restOn || `Turn ${hintLabel('restMachining')} on to set this.` : false);
+    restIgnoreInput.value = lengthText(fieldBase('restIgnore'), { show: 'field', fractions: false });
+    syncCalcBar('restIgnore', !(current.record && current.record.restIgnore != null && current.record.restIgnore !== ''));
     minStepInput.value = lengthText(contourMinStep(current.record), { show: 'field', fractions: false }); // a tolerance-like length: always decimals
     syncCalcBar('minimumStep', !(current.record && current.record.minimumStep != null && current.record.minimumStep !== ''));;
     place('leftover', reliefContour ? heightsOn || `Turn Adaptive heights on to set its ${hintLabel('leftover')}.` : false);

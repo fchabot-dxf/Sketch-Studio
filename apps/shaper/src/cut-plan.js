@@ -196,7 +196,7 @@ function entriesOf(members, resolve) {
   const out = [];
   for (const { op, ref } of members) {
     const planKey = planKeyOf(op, ref);
-    const e = resolve(planKey, recordOf(op, ref));
+    const e = resolve(planKey, recordOf(op, ref), op); // TASK 1154: + its operation (a rest-machining one looks behind at those above it)
     if (e) out.push({ key: `${op.id}|${ref.key}`, opId: op.id, planKey, target: e.target, rec: e.rec });
   }
   return out;
@@ -237,14 +237,15 @@ const withPocketTool = (rec) => (rec && rec.cutterShape === 'vbit' && isPocketTy
 /** TASK 1111: THE GATE of an operation WITHOUT A BIT (tool-table.js missingBit): it has no entry, so nothing is derived for it: no paths in Prepare, nothing in the 3D
  *  Review, the export or the Fusion panel, no level / clearing / hold facts. Its memberships stay in the FRAME (frameEntries: the page and the hole ownership, as an
  *  unticked operation's), so a hole of it is never cut by its plate meanwhile. */
-export function resolveEntry(key, rec) { return missingBit(rec) ? null : frameEntry(key, rec); }
+export function resolveEntry(key, rec, op = null) { return missingBit(rec) ? null : frameEntry(key, rec, op); }
 /** TASK 1111: the entry of a plan key and its record whatever its bit (resolveEntry without its gate): the FRAME's (frameEntries: the page and the hole ownership) and the operation key's. */
-export function frameEntry(key, rec) {
+export function frameEntry(key, rec, op = null) {
   if (!isContourKey(key)) return { key, target: parseKey(key), rec: withPocketTool(withBoundaryTarget(rec && (rec.levels || rec.slope) ? placedRec(rec, key) : rec)) }; // TASK 898: a sculpted part's levels where it sits in the stock (TASK 1089: a sloped wall's rings too, and the level grid's origin)
   if (!rec) return null;
   const pk = partKeyOf(key), reg = regionOf(pk) || {};
   const from = reg.levels ? supportSourcesOf(pk) : [];
-  return { key, target: parseKey(pk), rec: { ...rec, baseDepth: rec.cutDepth, ...placedPart(pk, reg.levels, reg.slope, reg.levels ? reliefOf(pk) : null), ...(from.length ? { supportsFrom: from } : {}) } }; // TASK 898: placed (partTopDepth); TASK 1089: its slope too, and the level grid's origin; TASK 1122: its part's Roughings' supports
+  const rest = op && rec.restMachining === true && reg.levels ? restSourcesOf(pk, op) : null; // TASK 1154: rest machining looks behind at the operations above it
+  return { key, target: parseKey(pk), rec: { ...rec, baseDepth: rec.cutDepth, ...placedPart(pk, reg.levels, reg.slope, reg.levels ? reliefOf(pk) : null), ...(from.length ? { supportsFrom: from } : {}), ...(rest ? { restFrom: rest } : {}) } }; // TASK 898: placed (partTopDepth); TASK 1089: its slope too, and the level grid's origin; TASK 1122: its part's Roughings' supports
 }
 // ── TASK 1122 (owner 2026-12-05: "column is a tab in roughing"): a part's CONTOUR follows the SUPPORTS of the part's ROUGHING automatically (no setting on the Contour): it is
 // handed `supportsFrom` = every Roughing of the part that has supports and a bit (an operation without one derives nothing: TASK 1111), ticked or not (the tick shows / writes an
@@ -263,6 +264,23 @@ function supportSourcesOf(partKey) {
     if (missingBit(rec)) continue;
     const eff = withPocketTool(withBoundaryTarget(rec));
     out.push({ ...Object.fromEntries(SUPPORT_SOURCE_KEEP.filter((k) => eff[k] !== undefined).map((k) => [k, eff[k]])), levelsOp: 'roughing' });
+  }
+  return out;
+}
+// ── TASK 1154: REST MACHINING ("Only cut what is left", #core stepped-cut REST MACHINING): an operation with it on is handed `restFrom` = the effective records of every
+// operation ABOVE it in the Operations list (the store's order) that is not suppressed and cuts its part (a Roughing or a Contour of the same shape), in list order, ticked or
+// not (the tick shows / writes an operation; the job still cuts them all), each as the derivation takes it (resolveEntry with its own operation: its own rest sources too);
+// so its paths' signature changes whenever anything above it changes. ──
+function restSourcesOf(partKey, op) {
+  const out = [];
+  for (const o of storeOps()) {
+    if (o === op || o.id === op.id) break;
+    if (o.suppressed || (o.type !== 'roughing' && o.type !== CONTOUR_TYPE)) continue;
+    for (const ref of o.geometry) {
+      if (ref.key !== partKey) continue;
+      const e = resolveEntry(planKeyOf(o, ref), recordOf(o, ref), o);
+      if (e) out.push(effectiveCutRecord(e.rec));
+    }
   }
   return out;
 }

@@ -70,7 +70,7 @@ try {
     pickOpen(app); // TASK 1111: its bit
     ok(app.prepare.openId() && app.prepare.view().activeOp().type === type, `a new ${type} operation, open`);
   };
-  const BEFORE_TABS = { roughing: ['tool', 'geometry', 'supports', 'heights', 'passes'], contour: ['tool', 'geometry', 'heights'] /* TASK 1153: a relief Contour has no Passes rows left (no Smoothing, no Split; its Leftover on Tool): no Passes tab */ }; // what they offered before 1107 on this part (TASK 1131: + the Roughing's Supports; a Contour has none)
+  const BEFORE_TABS = { roughing: ['tool', 'geometry', 'supports', 'heights', 'passes'], contour: ['tool', 'geometry', 'heights', 'passes'] /* TASK 1153: a relief Contour has no Passes rows left (no Smoothing, no Split; its Leftover on Tool): no Passes tab; TASK 1154: its rest machining rows (Only cut what is left): the Passes tab again */ }; // what they offered before 1107 on this part (TASK 1131: + the Roughing's Supports; a Contour has none)
   const noBar = [];
   for (const t of CUT_TYPES) {
     openNew(t.id);

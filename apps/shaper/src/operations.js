@@ -23,7 +23,7 @@ import { cutTypeById, cutTypeHasParam, effectiveCutRecord, defaultCutRecord, CUT
 import { parseKey, loopsWithPolygons, clearingWords, planEntries, frameEntries, frameEntry, recordOf, resolveEntry, pathsCtx, entryItemOf, entryOutOfDate, nothingToCutWords, holdRefusalWords, holdShortfallWords, CLEARING_REFUSED } from './cut-plan.js'; // TASK 745: clearingWords; TASK S1: the store's entries; TASK 817: the generated paths
 import { storeOps, planKeyOf } from './operations-store.js'; // TASK S1: the stored operations
 import { ownedLoopIds } from '#core/profile-model.js';
-import { deriveCuts, terraceOptions, resolutionLevel, STEP_DEPTH, LEVELS, stockSidesOf, stockFloorOf, hasLevels, roughLayout, roughOrder, ROUGH_ORDER, boundaryOf, ROUGH_BOUNDARY, wallsDefault, adaptiveHeights, contourLeftover, contourStep, contourMinStep, CONTOUR_LEFTOVER } from '#core/stepped-cut.js'; // TASK 810: a Roughing's boundary; a Contour's walls; TASK 1077: its Order
+import { deriveCuts, terraceOptions, resolutionLevel, STEP_DEPTH, LEVELS, stockSidesOf, stockFloorOf, hasLevels, roughLayout, roughOrder, ROUGH_ORDER, boundaryOf, ROUGH_BOUNDARY, wallsDefault, adaptiveHeights, contourLeftover, contourStep, contourMinStep, restMachining, restIgnoreOf, CONTOUR_LEFTOVER } from '#core/stepped-cut.js'; // TASK 810: a Roughing's boundary; a Contour's walls; TASK 1077: its Order
 import { smoothingOf } from '#core/level-smooth.js'; // TASK 809
 import { splitOf } from './split-files.js'; // TASK 888: Split into files
 import { holdMode, tabsHaveThickness } from '#core/hold-part.js';
@@ -87,6 +87,7 @@ const SETTING_FIELDS = {
     if (eff.levelsOp) return { step: round6(Number(rec.stepDepth) > 0 ? rec.stepDepth : eff.levelsOp === 'contour' ? LEVELS.contourStepMm : STEP_DEPTH.defaultMm) }; // TASK 792: Roughing / Contour
     return undefined;
   },
+  rest: (rec, eff) => (eff.levelsOp && restMachining(eff) ? { ignore: round6(restIgnoreOf(eff)) } : undefined), // TASK 1154: Only cut what is left (off adds nothing)
   stock: (rec, eff) => { // TASK 1154: a Roughing's / Contour's Stock to leave (each 0 adds nothing; TASK 792's `allowance` was a Roughing's sides)
     const sides = stockSidesOf(eff), floor = stockFloorOf(eff);
     return sides || floor ? { ...(sides ? { sides: round6(sides) } : {}), ...(floor ? { floor: round6(floor) } : {}) } : undefined;

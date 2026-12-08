@@ -12,7 +12,7 @@ import { settingsOf, opKeyOf } from '../apps/shaper/src/operations.js';
 
 const axes = {
   cutDepth: ['unset', 3, 6], cutOffset: [0, 0.4], toolDia: [3.175, 6.35], cutterShape: ['endmill', 'vbit'], cutterAngle: [60, 90],
-  stepDepth: [undefined, 1.5], adaptiveSteps: [false, true], stepDeviation: [undefined, 0.2], finishAllowance: [undefined, 0, 0.5], stockSides: [undefined, 0, 0.5, -0.2], stockFloor: [undefined, 0, 0.3], // TASK 1154: Stock to leave
+  stepDepth: [undefined, 1.5], adaptiveSteps: [false, true], stepDeviation: [undefined, 0.2], finishAllowance: [undefined, 0, 0.5], stockSides: [undefined, 0, 0.5, -0.2], stockFloor: [undefined, 0, 0.3], restMachining: [undefined, false, true], restIgnore: [undefined, 0.1], // TASK 1154: Stock to leave, rest machining
  
   roughLayout: [undefined, 'nested'], roughOrder: [undefined, 'shallow', 'deepest'], minTerraceWidth: [undefined, 2], smoothing: [undefined, 0, 0.3],
   holdPart: [undefined, 'tabs', 'skin'], tabCount: ['auto', 3], tabWidth: [4], holdThickness: [1],

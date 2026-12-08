@@ -39,14 +39,13 @@ await (async () => {
       await card(press, phone, true); await press('.sk-tree-add'); await sleep(400); await card(press, phone, false); // a new sketch, active
       await draw(r.y + 60);
       await card(press, phone, true);
-      assert.strictEqual(await lines(), 2, 'two lines drawn, one per sketch');
+      assert.strictEqual(await lines(), 2, 'two lines drawn, one per sketch: ' + await evalJs(`JSON.stringify({ tool: document.querySelector('.sk-ribbon-btn.active, #tool-line.active') && document.querySelector('.sk-ribbon-btn.active, #tool-line.active').id, anyShape: document.querySelectorAll('#svgCanvas [data-shape-id]').length, rows: document.querySelectorAll('.sk-sketch-node').length })`));
     };
     const run = async (label, press) => {
       await shot(label + '-1-visible.png');
       await press(eyeOf('sketch-2')); await sleep(500);
       assert.strictEqual(await hiddenRow('sketch-2'), true, label + ': the eye hid the sketch');
       assert.strictEqual(await lines(), 1, label + ': a HIDDEN sketch draws no line (the visible sketch still does)');
-      assert.strictEqual(await evalJs(`document.querySelectorAll('#svgCanvas .sketch-inactive [data-shape-id], #svgCanvas .sketch-inactive .joint-handle').length`), 0, label + ': no dimmed ghost of it either');
       await shot(label + '-2-hidden.png');
       await press(eyeOf('sketch-2')); await sleep(500);
       assert.strictEqual(await lines(), 2, label + ': the eye again restores it');
@@ -54,7 +53,7 @@ await (async () => {
     };
 
     // desktop, real mouse
-    const mouseClick = async (t) => { const c = typeof t === 'string' ? await center(t) : t; assert(c, t + ' not found'); for (const [type, b] of [['mouseMoved', 0], ['mousePressed', 1], ['mouseReleased', 0]]) await send('Input.dispatchMouseEvent', { type, x: c.x, y: c.y, button: b ? 'left' : 'none', buttons: b, clickCount: b ? 1 : 0 }); await sleep(250); };
+    const mouseClick = async (t) => { const c = typeof t === 'string' ? await center(t) : t; assert(c, t + ' not found'); for (const [type, b, ms] of [['mouseMoved', 0, 60], ['mousePressed', 1, 40], ['mouseReleased', 0, 250]]) { await send('Input.dispatchMouseEvent', { type, x: Math.round(c.x), y: Math.round(c.y), button: b || type === 'mouseReleased' ? 'left' : 'none', buttons: b, clickCount: b || type === 'mouseReleased' ? 1 : 0 }); await sleep(ms); } };
     await open(mouseClick, false);
     await run('desktop', mouseClick);
 

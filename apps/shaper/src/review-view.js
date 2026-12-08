@@ -402,7 +402,7 @@ export async function mountReviewView({ host, info, getInputs, look: initialLook
     size();
     if (firstBuild) reset(); else render();
     lastSig = sig;
-    const built = () => ({ ms: performance.now() - t0, stages: rel.stats.ms, triangles: rel.stats.triangles, cells: rel.stats.cells, levels: rel.stats.levels, skipped: rel.stats.skipped, unsetThrough: rel.stats.unsetThrough, marks: rel.marks.length, outsideStock: rel.stats.outsideStock, partlyOutside: rel.stats.partlyOutside, board: rel.stats.board, carving: !rel.grid && !!rel.carve });
+    const built = () => ({ ms: performance.now() - t0, stages: rel.stats.ms, triangles: rel.stats.triangles, cells: rel.stats.cells, levels: rel.stats.levels, removed: rel.stats.removed, skipped: rel.stats.skipped, unsetThrough: rel.stats.unsetThrough, marks: rel.marks.length, outsideStock: rel.stats.outsideStock, partlyOutside: rel.stats.partlyOutside, board: rel.stats.board, carving: !rel.grid && !!rel.carve });
     lastBuild = built();
     const notShown = rel.stats.skipped.filter((s) => s.reason === 'no-depth').length;
     const lines = [];
@@ -420,7 +420,7 @@ export async function mountReviewView({ host, info, getInputs, look: initialLook
     const t1 = performance.now();
     carveJob(rel.carve).then((parts) => {
       if (!parts || call !== carveCall) return; // (superseded: a later build carves its own)
-      rel.grid = carvedGrid(parts); rel.stats.cells = parts.nx * parts.ny; rel.stats.ms.carve = parts.carveMs; rel.stats.ms.steps = parts.stepsMs; rel.stats.ms.carveWait = performance.now() - t1 - parts.carveMs - parts.stepsMs; // (the carve's own time; its wait: the queue, the copies)
+      rel.grid = carvedGrid(parts); rel.stats.cells = parts.nx * parts.ny; rel.stats.removed = parts.hc.reduce((v, z) => v - z, 0) * parts.dx * parts.dy; // (TASK 1146 round 6: the wood the grid removed, mm3: what a rebuild from other operations changes; a grid's board triangles do not) rel.stats.ms.carve = parts.carveMs; rel.stats.ms.steps = parts.stepsMs; rel.stats.ms.carveWait = performance.now() - t1 - parts.carveMs - parts.stepsMs; // (the carve's own time; its wait: the queue, the copies)
       if (simWaiting) { const spec = simWaiting; simWaiting = null; setSim(spec); } // (a run asked for while carving: on the part's own board now)
       else if (!simOn) { showRelief(rel); render(); } // (a simulation shows its own wood; its end shows this part)
       lastBuild = built(); logged();

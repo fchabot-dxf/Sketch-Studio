@@ -80,6 +80,7 @@ try {
   const rowsOf = (host) => evalJs(`[...document.querySelectorAll('${host} .ops-row')].map((r) => [r.dataset.id, r.querySelector('.ops-name').textContent, r.querySelector('.ops-sub').textContent, r.querySelector('.ops-tick input').checked])`);
   const noChangeTo = () => evalJs(`!document.body.textContent.includes('Change to')`);
   const triangles = () => evalJs(`import('/apps/shaper/src/main.js').then((m) => m.currentReviewView() && m.currentReviewView().lastBuild ? m.currentReviewView().lastBuild.triangles : null)`);
+  const removed = () => evalJs(`import('/apps/shaper/src/main.js').then((m) => m.currentReviewView() && m.currentReviewView().lastBuild ? m.currentReviewView().lastBuild.removed : null)`); // (TASK 1146: the wood the grid removed: the 3D's carve is a grid, its board's triangles do not change)
   const list2d = () => evalJs(`[...document.querySelectorAll('#review-cuts-list .rv2d-op')].map((e) => e.firstChild.textContent)`);
   const openCard = async () => { if (await evalJs(`document.querySelector('#review-ops .ops-body').hidden`)) { await clickEl('#review-ops .ops-head'); await waitFor(`!document.querySelector('#review-ops .ops-body').hidden`, 'the card opens'); } };
   const menuIds = () => evalJs(`[...document.querySelectorAll('.sk-context-menu [data-id]')].map((b) => b.dataset.id)`);
@@ -123,14 +124,14 @@ try {
     }
     await shot(`after-${D}-sim-3d.png`);
     await shot(`after-${D}-sim-card.png`, '#review-ops', 2);
-    const tri0 = await triangles();
+    const tri0 = await triangles(), rem0 = await removed();
     // a tick there: the Outside unticked
     const ext = await idOf('exterior');
     await clickEl(`#review-ops .ops-row[data-id="${ext}"] .ops-tick`);
     await waitFor(`import('/apps/shaper/src/operations-store.js').then((m) => m.storeOps().find((o) => o.type === 'exterior').on === false)`, label + ': the Outside unticked from the Simulation card');
-    await waitFor(`import('/apps/shaper/src/main.js').then((m) => m.currentReviewView().lastBuild && m.currentReviewView().lastBuild.triangles !== ${tri0})`, label + ': the 3D rebuilt without it', 20000);
-    const tri1 = await triangles();
-    console.log(label + `: 3D triangles all ticked ${tri0}, Outside unticked ${tri1}`);
+    await waitFor(`import('/apps/shaper/src/main.js').then((m) => m.currentReviewView().lastBuild && m.currentReviewView().lastBuild.removed !== ${rem0})`, label + ': the 3D rebuilt without it', 20000);
+    const tri1 = await triangles(), rem1 = await removed();
+    console.log(label + `: 3D triangles all ticked ${tri0}, Outside unticked ${tri1}; wood removed ${rem0} / ${rem1} mm3`);
     assert.ok(await evalJs(`document.querySelector('#review-ops .ops-row[data-id="${ext}"]').classList.contains('is-off') && document.querySelector('#prepare-ops .ops-row[data-id="${ext}"]').classList.contains('is-off')`), label + ': its row dims in both lists');
     await shot(`after-${D}-sim-3d-outside-unticked.png`);
     await view('2d');

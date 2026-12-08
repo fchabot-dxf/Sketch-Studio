@@ -183,7 +183,7 @@ export async function opTicksPhase(part) {
       await view('3d');
       await waitFor(`import('/apps/shaper/src/main.js').then((m) => !!(m.currentReviewView() && m.currentReviewView().lastBuild))`, label + ': the 3D built');
       await sleep(800);
-      const build1 = await evalJs(`import('/apps/shaper/src/main.js').then((m) => ({ triangles: m.currentReviewView().lastBuild.triangles, levels: m.currentReviewView().lastBuild.levels }))`);
+      const build1 = await evalJs(`import('/apps/shaper/src/main.js').then((m) => ({ triangles: m.currentReviewView().lastBuild.triangles, levels: m.currentReviewView().lastBuild.levels, removed: m.currentReviewView().lastBuild.removed }))`);
       const line = await evalJs(`(() => { const e = document.getElementById('simexport-ticked'); return { hidden: e.hidden, text: e.textContent }; })()`);
       console.log(label + ' 3D (Outside unticked): ' + JSON.stringify(build1) + ' line: ' + JSON.stringify(line));
       assert.deepStrictEqual(line, { hidden: false, text: `Exporting 2 of 3 operations (unticked: 3. Outside · ${full} (⅛″ end mill)). Place it with the same anchor as the earlier file.` }, label + ': the Export line names the unticked Outside (TASK 898, owner turns 3710-3712: by its list number, the Stock unnumbered: 3)');
@@ -214,9 +214,9 @@ export async function opTicksPhase(part) {
       await view('3d');
       await waitFor(`document.getElementById('simexport-ticked').hidden`, label + ': no Export line with everything ticked');
       await sleep(800);
-      const build0 = await evalJs(`import('/apps/shaper/src/main.js').then((m) => ({ triangles: m.currentReviewView().lastBuild.triangles, levels: m.currentReviewView().lastBuild.levels }))`);
+      const build0 = await evalJs(`import('/apps/shaper/src/main.js').then((m) => ({ triangles: m.currentReviewView().lastBuild.triangles, levels: m.currentReviewView().lastBuild.levels, removed: m.currentReviewView().lastBuild.removed }))`);
       console.log(label + ' 3D (all ticked): ' + JSON.stringify(build0));
-      assert.notDeepStrictEqual(build0, build1, label + ': the 3D Review is rebuilt from the ticked operations (the outline changes it)');
+      assert.notDeepStrictEqual(build0, build1, label + ': the 3D Review is rebuilt from the ticked operations (the outline changes it: TASK 1146, the wood the grid removed)');
       await shot(`${D}-export-3d-all-ticked.png`);
       const file0 = await download();
       assert.strictEqual(file0, fullFile, label + ': everything ticked: the download is the full file, byte for byte');

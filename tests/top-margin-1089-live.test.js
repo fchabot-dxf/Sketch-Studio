@@ -161,8 +161,8 @@ async function phase(tag, { width, height, mobile }) {
   assert.ok(core, `${tag}: the panel loaded #core relief-model.js`);
   const h = await evalJs(`Promise.all([${S('cut-plan')}, import(${JSON.stringify(core)}), ${S('stock')}]).then(([c, r, s]) => {
     const st = window.__designController.state, rel = r.buildRelief({ stock: s.resolveStock(st).stock, items: c.planReliefItems(st, { ticked: true }) }), g = rel.grid;
-    const at = (x, y) => g.h[g.idx(Math.round((x - g.x0) / g.dx), Math.round((y - g.y0) / g.dy))];
-    return { corner: g.h[g.idx(0, 0)], apex: at(12, -12), shallowest: Math.min(...rel.levels.map((l) => l.depth)), thickness: rel.stockBox.thickness }; })`);
+    const at = (x, y) => g.hc[g.idx(Math.round((x - g.x0) / g.dx), Math.round((y - g.y0) / g.dy))]; // (TASK 1146: the grid's CELLS, each its centre's exact carve (hc); a cells grid keeps no smooth field)
+    return { corner: g.hc[g.idx(0, 0)], apex: at(12, -12), shallowest: Math.min(...rel.levels.map((l) => l.depth)), thickness: rel.stockBox.thickness }; })`);
   console.log(`${tag}: the carved heights ${JSON.stringify(h)}`);
   assert.strictEqual(h.thickness, T, `${tag}: the board ${T} mm`);
   assert.ok(Math.abs(h.corner) < 1e-9, `${tag}: the board's top (the carve grid's corner, beyond the work area) at 0: ${h.corner}`);

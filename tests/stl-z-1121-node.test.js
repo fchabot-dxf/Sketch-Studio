@@ -65,7 +65,7 @@ const zField = (app) => cardEl(app).querySelector('[data-row="stlZ"] .cut-num');
 const zText = (app) => ({ value: zField(app).value, unit: cardEl(app).querySelector('[data-row="stlZ"] .stl-size-unit').textContent });
 // TASK 1126: a change of the card is pending until its OK (one slice); typeZ types the value and presses OK when it made one
 const okCard = (app) => { app.press(cardEl(app).querySelector('.stl-ok')); if (cardEl(app).dataset.open === 'false') app.press(cardEl(app).querySelector('.stl-head')); }; // TASK 1153: OK folds the card: unfolded again for the next change, as the user does
-const typeZ = (app, text) => { const input = zField(app); app.press(input); input.select(); app.type(text); app.enter(); input.blur(); if (!cardEl(app).querySelector('.stl-apply').hidden) okCard(app); };
+const typeZ = (app, text) => { const input = zField(app); app.press(input); input.select(); app.type(text); app.enter(); input.blur(); if (cardEl(app).querySelector('.stl-apply').dataset.pending === 'true') okCard(app); };
 const part = () => reliefParts().at(-1);
 const raw = () => regionOf(part()).levels;
 // what the derivation is handed for the relief's Roughing (THE one reader, planEntries: placed in the board, clipped)

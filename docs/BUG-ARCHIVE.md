@@ -5164,3 +5164,18 @@ Audit-only findings live in their dedicated audit documents rather than being du
 - [docs/UNDO-AUDIT-1057.md](UNDO-AUDIT-1057.md) — Undo / redo audit (task `1057`; 214 rows; findings F-1..F-7: F-1, F-2, F-3, F-4, F-5, F-6 fixed in task `1058` as BUG-520..BUG-525; F-7 open, a Fusion question).
 - `docs/SHAPE-MODEL-PLAN-1035.md` (branch `agents/shape-model-1035`) — Shape-model audit (task `1035`, plan only; appendix `N-1`..`N-7`: N-1, N-3, N-4, N-5, N-7 fixed in task `1036` as BUG-370..BUG-373 and BUG-375, with BUG-376 found there; N-6 open as BUG-374; N-2 belongs to task `1034`).
 - [docs/INTERRUPTS-AUDIT-1023.md](INTERRUPTS-AUDIT-1023.md) — Interruptions audit (task `1023`: every ribbon tool x Esc / tool switch / re-click / Ctrl+Z / Ctrl+Y / right-click / zoom / pan / panel click / Delete / blur / phone touch; findings `I-01`..`I-23`; I-01..I-06, I-08, I-09, I-12, I-15, I-17..I-19, I-21 fixed in task `1030` as BUG-320..BUG-333; I-07 fixed before it (task `1020`), I-20 / I-22 and the 3-point rectangle half of I-02 by task `1028`; the 1030 guards cover them).
+
+### BUG-931
+- **Date / turn:** 2026-12-08 (task `1158`)
+- **Reported by:** the owner, on his phone, live site: "If I change the Z offset in the Mesh card it won't let me change something else: it will 'press OK' after one press of Z"
+- **App(s) & host:** Shaper, the Mesh card (any pending change; Z is the row next to the buttons), a touch screen (a phone); the desktop mouse was not hit
+- **Report:** one press of the Z position's + applied the change and folded the card, as if OK had been pressed; Size, Up and the rest could not be changed without reopening it.
+- **What was wrong:** the card's Cancel / OK bar (`.stl-apply`) was `hidden` until a change was pending, and sticky at the bottom of the card's body. The first press of Z + made it appear under the finger; a phone's tap is hit-tested after the pointerdown's layout change, so the click landed on OK (probe: pointerdown and pointerup on `BUTTON.cut-step`, click on `BUTTON.stl-ok`, all at 342,684). OK applied the Z and folded the card (task 1153).
+- **Cause:** `apps/shaper/src/stl-card.js` refresh(): `applyEl.hidden = !s.pending` (the bar moved in and out of the layout with the first change). Z was already pending like Size (task 1126): not an apply path.
+- **Fix:** the bar is always laid out and sits below the scrolling rows (not sticky over them): `data-pending` on it, the line `visibility: hidden` while idle (`apps/shaper/index.html`), OK lit (`is-lit`) only while a change is pending. A change moves nothing under the finger; only the OK button folds the card.
+- **Task id(s):** `1158`
+- **Fix merge sha:** pending (branch `agents/mesh-z-1158`)
+- **Guarding test file(s):** `tests/mesh-z-fold-1158-node.test.js` (fails on main 8db843ce: the bar is hidden idle), `tests/mesh-z-fold-1158-live.test.js` (fails on main on the phone: the first Z + folds the card and slices)
+- **Status:** fixed (pending merge)
+- **Family:** `ui-input`
+- **History:** reported by the owner 2026-12-08; reproduced on the phone viewport and fixed in task `1158`.

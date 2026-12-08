@@ -20748,6 +20748,38 @@ of nearly every saved design and golden (vetoed here: its own decision). The tou
 - PART A (the stuck wait): the page opened on the Simulation stage enters the 3D view twice (the empty design, then the restored one). enterReview checked `call !== reviewCall` once, after the paths wait, never after `await mountReviewView` (three.js loading): the first call came back late and built the restored design's board BEFORE its paths existed; review-view.js refresh(sig) then skipped the later, correct build (same sig). Measured on main with three.js delayed 3 s: board 666166 triangles (Roughing only) after the Contour finished, correct 461308 (.evidence/1157/probe-main-slow3d-before-fix.txt, live-red in redgreen-out.txt). Fix: apps/shaper/src/review-enter.js (enterThreeD: wait, view, build, last-call check after every wait; createViewMount: view mounted once, a failed mount tried again). Tests: tests/review-enter-1157-node.test.js, tests/sim-wait-1157-live.test.js (desktop + phone, three.js 3 s late). BUG-924.
 - Not changed (reported): reviewView.refresh(sig) skips a build with the same signature (reviewSig has no paths state); the stock card's typed thickness refreshes the view without waiting for the paths. A failed dynamic import of the 3D modules is said as "Export failed: <message>" in the 3D info and rethrown (unhandled rejection) by enterReview's catch; with this change the next entry mounts again (createViewMount clears a failed mount): overlaps task 1146's change.
 - PART 0 (the endless spinners, owner 07:48; NOT task 1156): the paths worker failed to load and the port kept it: every later job was posted to a dead worker (BUG-925). workerPort discards a failed worker and makes one fresh worker per failure (ready message, LOAD_MS 30 s, two failures before ready = given up until Recalculate); failAll ends every job with an outcome, the items read out of date (Recalculate), Prepare says it plainly. Test: tests/paths-worker-failed-1157-node.test.js.
+## TURN 1158 (task 1158, Claude Sonnet subagent, branch agents/mesh-z-1158): the Mesh card's Z press no longer folds the card (BUG-931)
+- **Owner (phone, live)**: "If I change the Z offset in the Mesh card it won't let me change something else: it will 'press OK' after one press of Z".
+- **Question asked first**: is Z applied through the apply OK uses (so 1153's fold fires on it), or is the fold attached to "an apply happened"? NEITHER. stl-card.js: the fold is on the OK button's click only
+  (`okBtn` click -> onOk -> fold.setOpen(false)); Z has always been pending like Size (stl-card.js setZ -> onChange({ zMm }) -> stl-import.js edit -> pending; only apply() slices).
+  A node probe (Z + pressed twice on the node page) left the card open and pending. The live phone run reproduced it, so it was a REAL click on OK.
+- **Cause** (probe .evidence/1158/probe-out.txt, phone 390 x 844, touch): `["zplus 342,689","apply hidden true","pointerdown BUTTON.cut-step @342,684","pointerup BUTTON.cut-step @342,684","click BUTTON.stl-ok is-lit @342,684"]`.
+  stl-card.js refresh(): `applyEl.hidden = !s.pending` (the Cancel / OK bar was hidden until a change was pending) and index.html `.stl-body > .stl-apply { position: sticky; bottom: 0 }`.
+  The first press of Z + (pointerdown) made the bar appear at the body's bottom, over the finger; a touch tap is hit-tested after that layout change, so the click went to OK: apply + fold (1153).
+  The Z row is the one beside the bar; Size rows higher up are hit when the body is scrolled so that the bar lands on them. The desktop mouse (click target = the pointerdown / up common ancestor) was never hit.
+- **Table of every Mesh card field (all pending until OK, before and after; none applies at once):**
+
+  | field | before (1126 / 1153) | after (1158) |
+  |---|---|---|
+  | Up side presets | pending until OK | pending until OK |
+  | Orient (floor face, Done) | pending until OK | pending until OK |
+  | Units mm / in | pending until OK | pending until OK |
+  | Width / Length / Height (typed or stepper) | pending until OK | pending until OK |
+  | link toggle | the card's own state, applies nothing | same |
+  | Z position (typed or stepper) | pending until OK | pending until OK |
+  | Cancel / closing the card | drops the pending change | same |
+  | OK | applies once (one undo step), then folds; refused OK stays open | same; OK with nothing pending does nothing |
+  | what FOLDED the card | OK; AND a touch tap whose click landed on OK after the bar appeared under the finger | OK only |
+
+  So option (a) was already the card's behaviour; no second apply path was needed.
+- **Fix (one place: the bar)**: the Cancel / OK bar is ALWAYS laid out (as the operation card's, TASK 1119) and sits BELOW the scrolling rows, no longer sticky inside them (stl-card.js: `.stl-apply` is a sibling after `.stl-body`;
+  refresh sets `.stl-apply[data-pending]` and lights OK (`is-lit`) only while a change is pending, no `hidden`; index.html: `.stl-card > .stl-apply` in flow, hidden with a folded card, `.stl-apply[data-pending="false"] .stl-pending { visibility: hidden }`
+  keeps the line's room). A change moves nothing under the finger and the bar never covers a row. (First try, bar always shown but still sticky inside the body: it covered rows in short viewports: mesh-touch-1101-live and
+  landscape-card-1098-live failed, and my own phone test found the Z + under OK; the bar moved out of the scroller.)
+- **Behaviour change for existing users**: the Mesh card always shows Cancel / OK (OK not lit while nothing is pending; a press then does nothing) and is one line + one button row taller when idle (the rows scroll in the room left); a Z (or any) press never folds the card.
+- **Tests**: NEW tests/mesh-z-fold-1158-node.test.js (fails on main: `idle: the Cancel / OK bar is laid out (not hidden)`), tests/mesh-z-fold-1158-live.test.js (desktop + phone; fails on main on the phone: the first Z + folded the card and sliced).
+  CHANGED (pending was read from `!.stl-apply.hidden`, now `.stl-apply[data-pending]`, "actions" = OK lit): stl-pending-1126-node, stl-pending-1126-live, stl-z-1121-node.
+- **Evidence**: .evidence/1158/ (red-node.txt, red-live.txt, probe-out.txt, green runs).
 ## TURN 1159
 Template window length fields: the unit beside each length field is a button (switches THAT field's entry unit mm/in, the declared UNITS order; text read in it; on leaving the field the value shows in the design's unit and the label returns). A typed unit ("60 mm", `2"`) was already parsed by #core/templates.js parseParam (task 722, the shared expression parser; no new parser); the field stays a text input with inputmode decimal (phone number pad, PC free typing, paste works). Code: packages/ui/template-picker.js startView (one place: every flow that shows the start view, the "+" tab, sidebar Templates, favourites). Tests: tests/template-unit-entry-1159-node.test.js (red before: "60 mm shows as 2.362"), tests/template-unit-entry-1159-live.test.js (shaper desktop + phone). Other length fields that could take the same unit button (not changed): Shaper cut panel fields, tool-table window, STL size fields, stock thickness, text-tool boxes.
 - Gate / live (after merging origin/main 524afc5c): GATE tier=quick jobs=quick=22 files=778 pass=778 fail=0 elapsed=1130s. Live by scan (dimension / constraint /

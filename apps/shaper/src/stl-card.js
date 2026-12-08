@@ -58,8 +58,8 @@ export function mountStlCard(hostEl, { read = getStlSource, onChange = () => {},
       <div class="stl-row" data-row="stlSize"><div class="stl-size-head"><button type="button" class="cut-field-label" data-hint="stlSize"></button><span class="stl-size-unit">mm</span><button type="button" class="stl-link" data-hint="stlLink" aria-pressed="true">${LINK_SVG}</button></div></div>
       ${SIZE_FIELDS.map((f) => `<div class="stl-row stl-dim-row" data-row="${f.hint}"><div class="cut-inline cut-box stl-dim" data-axis="${f.axis}"><button type="button" class="stl-axis" data-hint="${f.hint}"></button><input type="text" class="cut-num" inputmode="decimal"></div></div>`).join('')}
       <div class="stl-row" data-row="stlZ"><div class="stl-size-head"><button type="button" class="cut-field-label" data-hint="stlZ"></button><span class="stl-size-unit">mm</span></div><div class="cut-inline cut-box stl-dim stl-z"><input type="text" class="cut-num" inputmode="decimal"></div></div>
-      <div class="stl-apply" data-pending="false"><div class="stl-pending" data-hint="stlPending"></div><div class="stl-actions"><button type="button" class="stl-cancel" data-hint="stlCancel"></button><button type="button" class="stl-ok" data-hint="stlOk"></button></div></div>
-    </div>`;
+    </div>
+    <div class="stl-apply" data-pending="false"><div class="stl-pending" data-hint="stlPending"></div><div class="stl-actions"><button type="button" class="stl-cancel" data-hint="stlCancel"></button><button type="button" class="stl-ok" data-hint="stlOk"></button></div></div>`;
   hostEl.prepend(card);
   const head = card.querySelector('.stl-head'), body = card.querySelector('.stl-body');
   card.querySelector('.stl-title').textContent = hintLabel('stlCard');
@@ -77,7 +77,7 @@ export function mountStlCard(hostEl, { read = getStlSource, onChange = () => {},
   const okBtn = actions.querySelector('.stl-ok');
   okBtn.addEventListener('click', () => { const res = onOk(); if (res && res.ok) fold.setOpen(false); });
   actions.querySelector('.stl-cancel').addEventListener('click', () => onCancel());
-  for (const t of card.querySelectorAll('.stl-body [data-hint]')) {
+  for (const t of card.querySelectorAll('.stl-body [data-hint], .stl-apply [data-hint]')) {
     const row = t.closest('.stl-row');
     if (t === pendingEl) continue;
     if (!row) { bindHint({ el: t }); continue; } // TASK 1126: Cancel / OK
@@ -142,8 +142,8 @@ export function mountStlCard(hostEl, { read = getStlSource, onChange = () => {},
     const s = read();
     card.hidden = !s;
     if (!s) return;
-    // TASK 1158: Cancel / OK are ALWAYS laid out (like the operation card's): a change appearing them under the finger put OK where the Z + had been pressed (a phone's tap is
-    // hit-tested after the pointerdown's layout change: the click landed on OK and folded the card). A pending change only lights OK and shows the line (no layout change).
+    // TASK 1158: Cancel / OK are ALWAYS laid out, below the scrolling rows (like the operation card's), never over them: a bar appearing over the row pressed put OK where the Z + had been
+    // pressed (a phone's tap is hit-tested after the pointerdown's layout change: the click landed on OK and folded the card). A pending change only lights OK and shows the line.
     applyEl.dataset.pending = String(Boolean(s.pending));
     okBtn.classList.toggle('is-lit', Boolean(s.pending));
     card.querySelector('.stl-name').textContent = s.name;

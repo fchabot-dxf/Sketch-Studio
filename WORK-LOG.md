@@ -20667,9 +20667,11 @@ op-list-743-live's flaky phone / desktop drag, and the real bug behind half of i
   | what FOLDED the card | OK; AND a touch tap whose click landed on OK after the bar appeared under the finger | OK only |
 
   So option (a) was already the card's behaviour; no second apply path was needed.
-- **Fix (one place)**: the Cancel / OK bar is ALWAYS laid out (as the operation card's, TASK 1119): stl-card.js refresh sets `.stl-apply[data-pending]` and lights OK (`is-lit`) only while a change is pending
-  (no `hidden`); index.html: `.stl-apply[data-pending="false"] .stl-pending { visibility: hidden }` keeps the line's room. A change moves nothing under the finger.
-- **Behaviour change for existing users**: the Mesh card always shows Cancel / OK (OK not lit while nothing is pending; a press then does nothing) and is one line + one button row taller when idle; a Z (or any) press never folds the card.
+- **Fix (one place: the bar)**: the Cancel / OK bar is ALWAYS laid out (as the operation card's, TASK 1119) and sits BELOW the scrolling rows, no longer sticky inside them (stl-card.js: `.stl-apply` is a sibling after `.stl-body`;
+  refresh sets `.stl-apply[data-pending]` and lights OK (`is-lit`) only while a change is pending, no `hidden`; index.html: `.stl-card > .stl-apply` in flow, hidden with a folded card, `.stl-apply[data-pending="false"] .stl-pending { visibility: hidden }`
+  keeps the line's room). A change moves nothing under the finger and the bar never covers a row. (First try, bar always shown but still sticky inside the body: it covered rows in short viewports: mesh-touch-1101-live and
+  landscape-card-1098-live failed, and my own phone test found the Z + under OK; the bar moved out of the scroller.)
+- **Behaviour change for existing users**: the Mesh card always shows Cancel / OK (OK not lit while nothing is pending; a press then does nothing) and is one line + one button row taller when idle (the rows scroll in the room left); a Z (or any) press never folds the card.
 - **Tests**: NEW tests/mesh-z-fold-1158-node.test.js (fails on main: `idle: the Cancel / OK bar is laid out (not hidden)`), tests/mesh-z-fold-1158-live.test.js (desktop + phone; fails on main on the phone: the first Z + folded the card and sliced).
   CHANGED (pending was read from `!.stl-apply.hidden`, now `.stl-apply[data-pending]`, "actions" = OK lit): stl-pending-1126-node, stl-pending-1126-live, stl-z-1121-node.
 - **Evidence**: .evidence/1158/ (red-node.txt, red-live.txt, probe-out.txt, green runs).

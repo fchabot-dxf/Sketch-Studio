@@ -15,6 +15,7 @@
 import { wallTolOf, NO_STEP, SUB_CELL } from '#core/heightmap-carve.js';
 
 const MAX_STEPS = 8192; // cells a ray may cross (a grid is at most this wide across its diagonal: CARVE_GRID's cap)
+const BLOCK = 8; // round 7: cells a side of a block of the empty-space test (hfB)
 
 const PARS = /* glsl */`
 centroid varying vec3 vHfWorld; // (centroid: at the box's edge a pixel's centre may lie off the box; a covered sample's point is on it, so its ray meets the box)
@@ -22,7 +23,9 @@ varying vec3 vHfGrad; // the same point, plainly interpolated: its derivatives a
 uniform sampler2D hfL;         // R32F: the cells' samples (#core heightmap-carve g.hl: a lattice at half the cell; (2i, 2j) a corner, (2i + 1, 2j + 1) a centre)
 uniform sampler2D hfS;         // RGBA32F per cell (#core cellSteps): a true step's line (its normal's angle, NO_STEP: none; its offset), the flats either side of it;
                                // SUB_CELL: subdivided (TASK 1146 round 6); NO_STEP: y = the sides drawn through their exact middles (bits, -y +x +y -x)
-uniform sampler2D hfQ;         // RGBA32F per cell: a subdivided cell's quarter cells' centres (00, 10, 11, 01: #core heightmap-carve g.hq)
+uniform sampler2D hfB;         // R32F per block of ${BLOCK} x ${BLOCK} cells: the highest the surface is drawn anywhere in it (round 7: a ray above it skips the block)
+uniform sampler2D hfQ;
+uniform sampler2D hfG;         // RG32F per cell corner: its slope (the central differences over its neighbouring corners: its shading normal), made once (round 7)         // RGBA32F per cell: a subdivided cell's quarter cells' centres (00, 10, 11, 01: #core heightmap-carve g.hq)
 uniform vec4 hfGrid;           // the cells' corner (x, y = sketch y) and size (dx, dy)
 uniform ivec2 hfCells;         // nx, ny
 uniform float hfT;             // the board's thickness
@@ -104,13 +107,10 @@ bool hfSolidAt(HfCell C, vec2 p) { return hfZ(C, p) > -hfT + 1e-4; }
 // advisor round 4: the SHADING normal of a triangle of a cell with no step: its corners' and centre's own normals (the samples' slopes: central differences over
 // the neighbouring corners; the centre's from its corners) mixed by where p lies in it, so a curved flank shades smoothly; a corner whose normal turns more than
 // 30 degrees from the triangle's own (a wall's or a floor's edge beside it) keeps the triangle's: floors and walls stay crisp. The geometry is unchanged.
-float hfLat(ivec2 q) { return texelFetch(hfL, clamp(q, ivec2(0), ivec2(2 * hfCells.x, 2 * hfCells.y)), 0).r; }
 vec3 hfKeep(vec3 n, vec3 face) { return dot(n, face) < 0.866025 ? face : n; }
-vec3 hfCornerRaw(ivec2 q) { // a corner's own normal: the central differences over its neighbouring corners
-  ivec2 top = ivec2(2 * hfCells.x, 2 * hfCells.y);
-  ivec2 xa = ivec2(max(q.x - 2, 0), q.y), xb = ivec2(min(q.x + 2, top.x), q.y), ya = ivec2(q.x, max(q.y - 2, 0)), yb = ivec2(q.x, min(q.y + 2, top.y));
-  float gx = (hfLat(xb) - hfLat(xa)) / (0.5 * hfGrid.z * float(xb.x - xa.x)), gy = (hfLat(yb) - hfLat(ya)) / (0.5 * hfGrid.w * float(yb.y - ya.y));
-  return normalize(vec3(-gx, 1.0, -gy));
+vec3 hfCornerRaw(ivec2 q) { // a corner's own normal: the central differences over its neighbouring corners (round 7: made once per corner, hfG)
+  vec2 g = texelFetch(hfG, q / 2, 0).rg;
+  return normalize(vec3(-g.x, 1.0, -g.y));
 }
 vec3 hfCornerN(ivec2 q, vec3 face) { return hfKeep(hfCornerRaw(q), face); }
 vec3 hfSmoothNormal(HfCell C, int i, int j, int s, vec2 p, vec2 g) {
@@ -166,6 +166,7 @@ bool hfMarch(vec3 o, vec3 d, out vec3 P, out vec3 N, out int kind) {
   float tdi = abs(DX * inv.x), tdj = abs(DZ * inv.z);
   float tmi = d.x != 0.0 ? (X0 + float(i + (si > 0 ? 1 : 0)) * DX - o.x) * inv.x : 1e30;
   float tmj = d.z != 0.0 ? (Z0 + float(j + (sj > 0 ? 1 : 0)) * DZ - o.z) * inv.z : 1e30;
+  int lastBi = i / ${BLOCK}, lastBj = j / ${BLOCK}; // (the first block: walked cell by cell)
   for (int n = 0; n < ${MAX_STEPS}; n++) {
     float tn = min(min(tmi, tmj), t1);
     // within this cell, [t, tn]: its triangles (a step's cell: its low side's), its step's high flat and the wall on the step's line; the first of them
@@ -205,6 +206,26 @@ bool hfMarch(vec3 o, vec3 d, out vec3 P, out vec3 N, out int kind) {
     bool alongI = tmi < tmj;
     if (alongI) { i += si; t = tmi; tmi += tdi; } else { j += sj; t = tmj; tmj += tdj; }
     if (i < 0 || j < 0 || i >= hfCells.x || j >= hfCells.y) return false;
+    // round 7: EMPTY SPACE: a block the ray crosses wholly above its highest drawn point holds nothing it can meet: on to the block's far side at once (the
+    // cells' own tests skipped: a close view, the grid filling the screen, crossed every cell of every ray)
+    for (int b = 0; b < ${MAX_STEPS}; b++) {
+      int bi = i / ${BLOCK}, bj = j / ${BLOCK};
+      if (bi == lastBi && bj == lastBj) break; // (this block: already found not wholly below the ray)
+      lastBi = bi; lastBj = bj;
+      float tbx = d.x != 0.0 ? (X0 + float((si > 0 ? bi + 1 : bi) * ${BLOCK}) * DX - o.x) * inv.x : 1e30;
+      float tbz = d.z != 0.0 ? (Z0 + float((sj > 0 ? bj + 1 : bj) * ${BLOCK}) * DZ - o.z) * inv.z : 1e30;
+      float tb = min(tbx, tbz);
+      if (!(min(o.y + d.y * t, o.y + d.y * tb) > texelFetch(hfB, ivec2(bi, bj), 0).r + 1e-4)) break;
+      if (tb >= t1) return false;
+      alongI = tbx <= tbz;
+      t = tb;
+      if (alongI) { i = si > 0 ? (bi + 1) * ${BLOCK} : bi * ${BLOCK} - 1; j = clamp(int(floor((o.z + d.z * t - Z0) / DZ)), bj * ${BLOCK}, bj * ${BLOCK} + ${BLOCK} - 1); }
+      else { j = sj > 0 ? (bj + 1) * ${BLOCK} : bj * ${BLOCK} - 1; i = clamp(int(floor((o.x + d.x * t - X0) / DX)), bi * ${BLOCK}, bi * ${BLOCK} + ${BLOCK} - 1); }
+      if (i < 0 || j < 0 || i >= hfCells.x || j >= hfCells.y) return false;
+      tmi = d.x != 0.0 ? (X0 + float(i + (si > 0 ? 1 : 0)) * DX - o.x) * inv.x : 1e30;
+      tmj = d.z != 0.0 ? (Z0 + float(j + (sj > 0 ? 1 : 0)) * DZ - o.z) * inv.z : 1e30;
+      C = hfCell(alongI ? i - si : i, alongI ? j : j - sj); // (the cell the ray leaves, below it: the wall's low side if it meets one)
+    }
     HfCell Cp = C; // (the cell the ray leaves: the wall's low side)
     C = hfCell(i, j);
     p = o + d * t;
@@ -259,7 +280,7 @@ const MAP = /* glsl */`
  */
 export function createHeightField(THREE) {
   const uniforms = {
-    hfL: { value: null }, hfS: { value: null }, hfQ: { value: null }, hfTol: { value: 0 }, hfSkirt: { value: new THREE.Vector4() }, hfGrid: { value: new THREE.Vector4() }, hfCells: { value: [1, 1] }, hfT: { value: 1 }, hfProj: { value: new THREE.Matrix4() },
+    hfL: { value: null }, hfS: { value: null }, hfQ: { value: null }, hfB: { value: null }, hfG: { value: null }, hfTol: { value: 0 }, hfSkirt: { value: new THREE.Vector4() }, hfGrid: { value: new THREE.Vector4() }, hfCells: { value: [1, 1] }, hfT: { value: 1 }, hfProj: { value: new THREE.Matrix4() },
     hfFaceMap: { value: null }, hfFaceHasMap: { value: 0 }, hfFaceUvT: { value: new THREE.Matrix3() }, hfGrainAlongX: { value: 0 }, hfTile: { value: 1 },
     hfEdgeMap: { value: null }, hfEdgeHasMap: { value: 0 }, hfEdgeUvT: { value: new THREE.Matrix3() }, hfEdgeTile: { value: 1 }, hfEdgeColor: { value: new THREE.Color() }, hfEdgeEmissive: { value: new THREE.Color() },
     hfShTop: { value: new THREE.Vector2(1, 0) }, hfShFloor: { value: new THREE.Vector2(1, 0) }, hfShWall: { value: new THREE.Vector2(1, 0) }, hfShSide: { value: new THREE.Vector2(1, 0) }, hfShBottom: { value: new THREE.Vector2(1, 0) },
@@ -283,7 +304,7 @@ export function createHeightField(THREE) {
   mesh.name = 'heightfield';
   mesh.frustumCulled = false;
   mesh.onBeforeRender = (renderer, scene, camera) => { uniforms.hfProj.value.copy(camera.projectionMatrix); };
-  let texL = null, texS = null, texQ = null, dataL = null, dataS = null, dataQ = null;
+  let texL = null, texS = null, texQ = null, texB = null, texG = null, dataL = null, dataS = null, dataQ = null, dataB = null, dataG = null;
   const tex = (data, w, h, format) => { const t = new THREE.DataTexture(data, w, h, format, THREE.FloatType); t.minFilter = t.magFilter = THREE.NearestFilter; t.generateMipmaps = false; return t; };
   const LX = (g) => 2 * g.nx + 1;
   // the samples of lattice rows b0..b1 into the texture's data (single precision)
@@ -292,14 +313,16 @@ export function createHeightField(THREE) {
     uniforms.hfSkirt.value.set(skirt.minX ? 1 : 0, skirt.maxX ? 1 : 0, skirt.minY ? 1 : 0, skirt.maxY ? 1 : 0);
     const { nx, ny } = g;
     if (!texS || texS.image.width !== nx || texS.image.height !== ny) {
-      if (texS) { texL.dispose(); texS.dispose(); texQ.dispose(); }
-      dataL = new Float32Array(LX(g) * (2 * ny + 1)); dataS = new Float32Array(4 * nx * ny); dataQ = new Float32Array(4 * nx * ny);
-      texL = tex(dataL, LX(g), 2 * ny + 1, THREE.RedFormat); texS = tex(dataS, nx, ny, THREE.RGBAFormat); texQ = tex(dataQ, nx, ny, THREE.RGBAFormat);
-      uniforms.hfL.value = texL; uniforms.hfS.value = texS; uniforms.hfQ.value = texQ;
+      if (texS) { texL.dispose(); texS.dispose(); texQ.dispose(); texB.dispose(); texG.dispose(); }
+      dataG = new Float32Array(2 * (nx + 1) * (ny + 1)); texG = tex(dataG, nx + 1, ny + 1, THREE.RGFormat); uniforms.hfG.value = texG;
+      dataL = new Float32Array(LX(g) * (2 * ny + 1)); dataS = new Float32Array(4 * nx * ny); dataQ = new Float32Array(4 * nx * ny); dataB = new Float32Array(Math.ceil(nx / BLOCK) * Math.ceil(ny / BLOCK));
+      texL = tex(dataL, LX(g), 2 * ny + 1, THREE.RedFormat); texS = tex(dataS, nx, ny, THREE.RGBAFormat); texQ = tex(dataQ, nx, ny, THREE.RGBAFormat); texB = tex(dataB, Math.ceil(nx / BLOCK), Math.ceil(ny / BLOCK), THREE.RedFormat);
+      uniforms.hfL.value = texL; uniforms.hfS.value = texS; uniforms.hfQ.value = texQ; uniforms.hfB.value = texB;
     }
     copyRows(g, 0, 2 * ny);
     if (g.steps) { dataS.set(g.steps); dataQ.set(g.hq); } else noSteps(g, { i0: 0, i1: nx - 1, j0: 0, j1: ny - 1 }); // (round 6: its subdivided cells' quarter centres, g.hq) // (advisor round 4: the part's grid carries its PROVEN steps, made where it is carved (the worker); a
     // simulation's grid, carved here as it plays, is drawn as the triangles through its samples: proving a step asks the cuts between the samples, too slow per frame)
+    blocks(g, 0, ny - 1); slopes(g, 0, ny);
     texL.needsUpdate = true; texS.needsUpdate = true; texQ.needsUpdate = true;
     uniforms.hfTol.value = wallTolOf(g);
     const X0 = g.x0 - g.dx / 2, Z0 = g.y0 - g.dy / 2, W = nx * g.dx, H = ny * g.dy;
@@ -310,10 +333,38 @@ export function createHeightField(THREE) {
     mesh.scale.set(W, g.T + 1e-3, H); // (a hair taller than the board: the box's faces never sit on the surface it draws)
     mesh.updateMatrixWorld();
   }
+  // round 7: each block's HIGHEST drawn point (hfB) over the blocks of cell rows j0..j1: its cells' samples (and a subdivided cell's sides' middles and quarter
+  // centres, a side drawn through its middle: that middle) as drawn (single precision): a cell's surface never rises above its samples (its triangles interpolate
+  // them; a step's flats are at or below them)
+  const blocks = (g, j0, j1) => {
+    const LXg = LX(g), BX = Math.ceil(g.nx / BLOCK);
+    for (let bj = Math.floor(Math.max(0, j0) / BLOCK); bj <= Math.floor(Math.min(g.ny - 1, j1) / BLOCK); bj++) for (let bi = 0; bi < BX; bi++) {
+      let m = -Infinity;
+      for (let j = bj * BLOCK; j < Math.min(g.ny, (bj + 1) * BLOCK); j++) for (let i = bi * BLOCK; i < Math.min(g.nx, (bi + 1) * BLOCK); i++) {
+        const q = 2 * j * LXg + 2 * i, k = j * g.nx + i, kind = dataS[4 * k], sides = kind === SUB_CELL ? 15 : kind === NO_STEP ? dataS[4 * k + 1] : 0;
+        m = Math.max(m, dataL[q], dataL[q + 2], dataL[q + 2 * LXg], dataL[q + 2 * LXg + 2], dataL[q + LXg + 1]);
+        if (sides & 1) m = Math.max(m, dataL[q + 1]); if (sides & 2) m = Math.max(m, dataL[q + LXg + 2]); if (sides & 4) m = Math.max(m, dataL[q + 2 * LXg + 1]); if (sides & 8) m = Math.max(m, dataL[q + LXg]);
+        if (kind === SUB_CELL) m = Math.max(m, dataQ[4 * k], dataQ[4 * k + 1], dataQ[4 * k + 2], dataQ[4 * k + 3]);
+      }
+      dataB[bj * BX + bi] = Math.min(0, m);
+    }
+    texB.needsUpdate = true;
+  };
+  // round 7: each cell corner's SLOPE (hfG) over corner rows j0..j1: the central differences over its neighbouring corners (one corner in at the grid's edge), as
+  // the shader read them from the samples at every pixel before
+  const slopes = (g, j0, j1) => {
+    const LXg = LX(g), W = g.nx + 1, L = (ci, cj) => dataL[2 * cj * LXg + 2 * ci];
+    for (let cj = Math.max(0, j0); cj <= Math.min(g.ny, j1); cj++) for (let ci = 0; ci <= g.nx; ci++) {
+      const xa = Math.max(ci - 1, 0), xb = Math.min(ci + 1, g.nx), ya = Math.max(cj - 1, 0), yb = Math.min(cj + 1, g.ny);
+      dataG[2 * (cj * W + ci)] = (L(xb, cj) - L(xa, cj)) / (g.dx * (xb - xa)); dataG[2 * (cj * W + ci) + 1] = (L(ci, yb) - L(ci, ya)) / (g.dy * (yb - ya));
+    }
+    texG.needsUpdate = true;
+  };
   const noSteps = (g, r) => { for (let j = Math.max(0, r.j0); j <= Math.min(g.ny - 1, r.j1); j++) for (let i = Math.max(0, r.i0); i <= Math.min(g.nx - 1, r.i1); i++) dataS.set([NO_STEP, 0, 0, 0], 4 * (j * g.nx + i)); }; // (no step, no side through its middle)
   function update(g, rect) { // the dirty rectangle's cells (a simulation's: no steps): their samples' rows
     copyRows(g, 2 * rect.j0, 2 * rect.j1 + 2);
     noSteps(g, rect);
+    blocks(g, rect.j0, rect.j1); slopes(g, rect.j0 - 1, rect.j1 + 2);
     texL.needsUpdate = true; texS.needsUpdate = true;
   }
   function setLook({ face, edge, grainAlongX, tile, edgeTile, shade }) {
@@ -330,8 +381,8 @@ export function createHeightField(THREE) {
     for (const [k, v] of Object.entries({ hfShTop: shade.top, hfShFloor: shade.floor, hfShWall: shade.wall, hfShSide: shade.side, hfShBottom: shade.bottom })) uniforms[k].value.set(v[0], v[1]);
     material.needsUpdate = true;
   }
-  function dispose() { geometry.dispose(); material.dispose(); if (texS) { texL.dispose(); texS.dispose(); texQ.dispose(); } }
+  function dispose() { geometry.dispose(); material.dispose(); if (texS) { texL.dispose(); texS.dispose(); texQ.dispose(); texB.dispose(); texG.dispose(); } }
   // what is drawn (read by the tests): the cells, their size, the box, the texture's bytes
-  const info = () => ({ cells: [uniforms.hfCells.value[0], uniforms.hfCells.value[1]], cell: [uniforms.hfGrid.value.z, uniforms.hfGrid.value.w], corner: [uniforms.hfGrid.value.x, uniforms.hfGrid.value.y], T: uniforms.hfT.value, bytes: dataS ? dataL.byteLength + dataS.byteLength + dataQ.byteLength : 0 });
+  const info = () => ({ cells: [uniforms.hfCells.value[0], uniforms.hfCells.value[1]], cell: [uniforms.hfGrid.value.z, uniforms.hfGrid.value.w], corner: [uniforms.hfGrid.value.x, uniforms.hfGrid.value.y], T: uniforms.hfT.value, bytes: dataS ? dataL.byteLength + dataS.byteLength + dataQ.byteLength + dataB.byteLength + dataG.byteLength : 0 });
   return { mesh, setGrid, update, setLook, dispose, info, get bytes() { return dataS ? dataL.byteLength + dataS.byteLength : 0; } };
 }

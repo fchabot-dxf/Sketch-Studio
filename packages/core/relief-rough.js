@@ -60,6 +60,11 @@
 //     pocket leaves beside the part and the grid's slack) although the model there is below the first level, inside the bit's reach of the work area: counted
 //     (connected pieces), its area and the tallest wood over the model said (posts, postMm2, maxMm). The engine
 //     drops no node, so a post is only a spot the bit cannot enter at any level (a hole of the part narrower than the bit with its Origin keep-back).
+//  7b. TASK 1154: REST MACHINING (`rest`: { stockAt, key, ignore }, #core/stepped-cut.js REST MACHINING: a smaller-bit Roughing after a bigger one): the board as the
+//     operations above leave it (#core/rest-stock.js: the Review's carve), read at every node in the part's frame; a node is cut only where that stock, within the
+//     bit's radius of it, stands more than `ignore` above the node's own level (its bit there would take more than that off), with the terrace nodes within the
+//     bit's radius of such a node; every other node keeps kc = 0 for the passes (a spot nothing stands on is not visited); what is left (step 7) is
+//     read from the full level map, as without rest.
 //  8. THE SHAPER-CUT SUPPORTS (task 1122): a second level map kc0 with only the hand-cut supports raised; Zs_k = { kc0 = k > kc } (the nodes the supports held
 //     back), written as above (loops on its own C0, pockets on Cp0) after every other pass, marked `support`.
 //
@@ -288,21 +293,21 @@ export function regionsOfLoops(loops) {
 const RESULTS = new Map(); // content key + inputs -> result
 const RELIEF_ROUGH_KEEP = 16;
 /**
- * reliefRoughing(mesh, place, { depths, r, keepBack, allowance, workArea, hand, keep, supportKey }) — THE relief Roughing on the height grid (header):
+ * reliefRoughing(mesh, place, { depths, r, keepBack, allowance, workArea, hand, keep, supportKey, rest }) — THE relief Roughing on the height grid (header):
  *   mesh      { tris, rotation, unit, scale } (the STL source's slicing settings: relief-contour.js reliefHeightGrid)
  *   place     { at (the part's placement, relief-frame.js), drop (its top below the board's top, mm; below 0 raised) }
  *   depths    the levels (base mm below the board's top, shallow to deep: stepped-cut.js depthList with its facing level)
  *   r         the bit's radius; keepBack = m + o (the Origin's automatic offset + the user's Offset: its centre kept rho = r + keepBack inside a pocket's line)
  *   allowance the side allowance a (one radius; TASK 1154: signed, the Stock to leave on the sides; its floor: the part placed higher, header)
  *   workArea  the work area (world Clipper regions: stepped-cut.js roughingWorkArea); hand / keep = the hand-cut / Shaper-cut supports (world regions) | null;
- *   supportKey names the supports (the memo's key)
+ *   supportKey names the supports (the memo's key); rest = TASK 1154's rest machining ({ stockAt, key, ignore }: header 7b) | null
  * -> { steps: [{ depth, pockets, loops }], items: [{ kind: 'pocket', level, depth, region ({ outer, holes }: world Clipper rings, closed), box, support? } |
  *      { kind: 'line', level, depth, line ({ polygon: world [{x,y}], closed }), box, support? }] (unordered), areas (world boxes of the first level's reach: the
  *      cutting order's areas), supportAreas, left: { posts, postMm2, maxMm }, counts, ms }. Memoised by the mesh's content and the inputs (THE MEMO above).
  */
-export function reliefRoughing(mesh, place, { depths, r, keepBack = 0, allowance = 0, smoothing = 0, workArea, hand = null, keep = null, supportKey = '' }) {
+export function reliefRoughing(mesh, place, { depths, r, keepBack = 0, allowance = 0, smoothing = 0, workArea, hand = null, keep = null, supportKey = '', rest = null }) {
   const t0 = now();
-  const key = JSON.stringify([meshContentKey(mesh), depths, r, keepBack, Number(allowance) || 0, smoothing, (place && place.drop) || 0, (place && place.at) || null, workKey(workArea), supportKey]);
+  const key = JSON.stringify([meshContentKey(mesh), depths, r, keepBack, Number(allowance) || 0, smoothing, (place && place.drop) || 0, (place && place.at) || null, workKey(workArea), supportKey, rest ? [rest.key, rest.ignore] : null]);
   const byKey = RESULTS;
   if (byKey.has(key)) { const v = byKey.get(key); byKey.delete(key); byKey.set(key, v); return v; }
   const ms = {};
@@ -464,7 +469,22 @@ export function reliefRoughing(mesh, place, { depths, r, keepBack = 0, allowance
       });
     }
   };
-  passes(kc, main.C, main.Cp, false);
+  // TASK 1154: REST MACHINING (header 7b): the passes visit only the nodes whose bit meets stock standing more than `ignore` above their level
+  let kp = kc;
+  if (rest) {
+    const ig = Math.max(0, Number(rest.ignore) || 0), Sg = new Float64Array(N);
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const w = frame.toWorld(X0 + i * c, Y0 + j * c); Sg[j * W + i] = Math.min(0, rest.stockAt(w.x, w.y)) + drop; } // (the part's frame: the board's top at `drop`)
+    const Smax = discMax(Sg, W, H, rr, c), need = new Float64Array(N);
+    for (let p = 0; p < N; p++) if (kc[p] && Smax[p] > -dz[kc[p] - 1] + ig) need[p] = 1;
+    // (grown by the bit's radius: the terrace nodes round a spot with work are visited with it, so its loops and pockets are made as the whole Roughing makes
+    // them there: a pocket's spill and a loop's coverage read their neighbours)
+    const near = discMax(need, W, H, rr, c);
+    kp = new kc.constructor(N);
+    let n = 0;
+    for (let p = 0; p < N; p++) if (kc[p] && near[p] > 0.5) { kp[p] = kc[p]; n++; }
+    counts.rest = { ignore: ig, nodes: n };
+  }
+  passes(kp, main.C, main.Cp, false);
   lap('passes');
   if (ks) passes(ks, zero.C, zero.Cp, true);
   lap('supportPasses');

@@ -537,7 +537,7 @@ export function createCutPanel(hostEl, opts = {}) {
     : field === 'stockSides' ? Number(current.record && current.record.stockSides) || 0 // TASK 1154: unset = none
     : field === 'stockFloor' ? Math.max(0, Number(current.record && current.record.stockFloor) || 0)
     : field === 'minimumStep' ? contourMinStep(current.record) // TASK 1154: unset = calculated (a quarter of the Step depth)
-    : field === 'restIgnore' ? restIgnoreOf({ ...(current.record || {}), levelsOp: 'contour' }) // TASK 1154: unset = calculated (the record the card holds: its own bits; the calculated value of the operations above is the derivation's)
+    : field === 'restIgnore' ? restIgnoreOf({ ...(current.record || {}), levelsOp: (cutTypeById(current.cutType) || {}).levelsOp }) // TASK 1154: unset = calculated (the record the card holds: its own bits; the calculated value of the operations above is the derivation's)
     : field === 'boundaryOffset' ? boundaryOffsetBase() // TASK 810: unset = the calculated offset
     : field === 'topDepth' ? (Number(current.record && current.record.topDepth) > 0 ? Number(current.record.topDepth) : 0) // TASK 810: unset = the surface
     : SUPPORT_FIELD_BASE[field] ? SUPPORT_FIELD_BASE[field]() // TASK 1122: a support number (its spec's value: unset = the declared default)
@@ -748,9 +748,10 @@ export function createCutPanel(hostEl, opts = {}) {
     heightsInput.checked = heightsOn;
     place('stepDepth', declares('stepDepth') ? !adaptive || 'Adaptive stepping sets the steps: set its Resolution instead.' : false); // TASK 1154: a relief Contour's Step depth is read with Adaptive heights on too (the widest spacing)
     place('minimumStep', reliefContour && heightsOn); // TASK 1154: only with Adaptive heights on
-    const restOn = reliefContour && restMachining(current.record); // TASK 1154: a relief Contour's rest machining; its Ignore row greyed while it is off (TASK 813)
-    place('restMachining', reliefContour); restInput.checked = restOn;
-    place('restIgnore', reliefContour ? restOn || `Turn ${hintLabel('restMachining')} on to set this.` : false);
+    const restRows = declares('restMachining') && (isContour ? Boolean(current.levels) : partLevels); // TASK 1154: a relief Contour's / Roughing's rest machining
+    const restOn = restRows && restMachining(current.record); // its Ignore row greyed while it is off (TASK 813)
+    place('restMachining', restRows); restInput.checked = restOn;
+    place('restIgnore', restRows ? restOn || `Turn ${hintLabel('restMachining')} on to set this.` : false);
     restIgnoreInput.value = lengthText(fieldBase('restIgnore'), { show: 'field', fractions: false });
     syncCalcBar('restIgnore', !(current.record && current.record.restIgnore != null && current.record.restIgnore !== ''));
     minStepInput.value = lengthText(contourMinStep(current.record), { show: 'field', fractions: false }); // a tolerance-like length: always decimals

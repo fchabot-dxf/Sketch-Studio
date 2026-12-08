@@ -61,6 +61,7 @@ try {
   const rest = derive(c2);
   eq(rest.rec.restFrom.map((r) => [r.cutType, r.toolDia]), [['roughing', 6.35], ['contour', 3.175]], '1: the rest Contour is handed the two operations above it, in list order');
   const ig = restIgnoreOf(rest.rec);
+  console.log(`rest-contour-1154: ${(lenOf(rest.cuts) / 1000).toFixed(2)} m in ${rest.cuts.length} passes (rest) vs ${(lenOf(full.cuts) / 1000).toFixed(2)} m in ${full.cuts.length} (whole)`);
   ok(rest.cuts.length > 0 && lenOf(rest.cuts) < 0.6 * lenOf(full.cuts), `1: rest on: ${(lenOf(rest.cuts) / 1000).toFixed(2)} m of passes vs ${(lenOf(full.cuts) / 1000).toFixed(2)} m off (${rest.cuts.length} vs ${full.cuts.length} passes: its open pieces count one each)`);
   ok(rest.cuts.some((c) => c.centers[0].closed === false), '1: some rest passes are OPEN pieces (written as On line lines)');
   // the independent carve: the Roughing by rough-sim, every Contour line by a stamped ball

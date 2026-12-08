@@ -4947,6 +4947,23 @@ An archive of bugs reported by the owner and bugs found by the advisor or worker
 - **Family:** `relief-roughing`
 - **History:** found 2026-12-06 by task `1145`; fixed in task `1143`.
 
+### BUG-920
+- **Date / turn:** 2026-12-07 (task `1154`, building its rest-Roughing fixture)
+- **Reported by:** task `1154` (worker seat), not the owner
+- **App(s) & host:** Shaper (`packages/core/relief-rough.js` + `packages/core/stepped-cut.js` deriveLevelsCuts), node
+- **Report:** task 1145's post case as an STL (a 3 mm trench 10 mm deep in a plateau, `tests/rest-rough-1154-node.test.js`'s part with the trench 3 mm wide) roughed with a 1/16 in end mill (step 1 mm, the Roughing's default Smoothing 0.1): the trench is NOT cut (its level 10 mm is not among the written levels: 12.5, 6, 3, 5, 7, 12) and the Roughing's `left` says nothing (posts 0): 10 mm of wood stands in it, silently.
+- **What was wrong (found, not fixed):** the grid engine alone (`reliefRoughing` on the same mesh and inputs, `.evidence/1154/dbg-trench.mjs`) writes a pocket at 10 mm over the trench (box x 30.4..32.6) and counts no post; the app's derivation of the same record does not write it. Hypothesis (unverified): the pocket's outline is narrower than the bit + its Origin keep-back (2 x (0.79 + 0.40) = 2.38 mm of a 2.5 mm flat floor, less the Smoothing's share and the one-sided reduction), so the bit room rule (`bitHasRoom`, TASK 1083) drops it AFTER the engine counted its nodes as cut: no post is reported for a spot nothing cuts (task 1145's defect class).
+- **Cause:** not established (see the hypothesis).
+- **Fix:** none yet (task 1154 is not about it: its rest-Roughing fixture uses a 4 mm trench).
+- **Task id(s):** `1154` (found)
+- **Fix merge sha:** none
+- **Guarding test file(s):** none yet
+- **Status:** open
+- **Family:** `toolpath-geometry`
+- **History:** found 2026-12-07 by task `1154`.
+
+---
+
 ### BUG-917
 - **Date / turn:** 2026-12-06 (task `1144`)
 - **Reported by:** the owner, on his iPad in Chrome (iOS), Shaper > Mesh > the iOS document picker on a Google Drive folder: every file greyed out, the .stl files too ("iOS won't add stl")
@@ -5017,7 +5034,7 @@ Entries in each family are listed in chronological date order (`MM-DD`, oldest f
 | `storage-lifecycle` | BUG-305 (11-27), BUG-306 (11-27), BUG-014 (11-15), BUG-015 (11-15), BUG-023 (11-16), BUG-372 (11-27), BUG-523 (11-28), BUG-640 (11-29), BUG-914 (12-06, fixed) |
 | `sync` | BUG-001 (11-14), BUG-002 (11-14), BUG-012 (11-15), BUG-013 (11-15), BUG-036 (11-17), BUG-038 (11-17), BUG-065 (11-21), BUG-081 (11-24), BUG-082 (11-24) |
 | `tool-bypasses-constraint-manager` | BUG-074 (11-23) |
-| `toolpath-geometry` | BUG-032 (11-16), BUG-033 (11-16), BUG-044 (11-18), BUG-051 (11-19), BUG-054 (11-20), BUG-056 (11-20), BUG-061 (11-20), BUG-066 (11-21), BUG-067 (11-22), BUG-374 (11-27, open), BUG-400 (11-27), BUG-690 (11-30), BUG-691 (11-30), BUG-694 (11-30), BUG-695 (11-30), BUG-696 (11-30), BUG-770 (11-30), BUG-771 (11-30, kept by owner), BUG-772 (12-01), BUG-913 (12-06, fixed) |
+| `toolpath-geometry` | BUG-032 (11-16), BUG-033 (11-16), BUG-044 (11-18), BUG-051 (11-19), BUG-054 (11-20), BUG-056 (11-20), BUG-061 (11-20), BUG-066 (11-21), BUG-067 (11-22), BUG-374 (11-27, open), BUG-400 (11-27), BUG-690 (11-30), BUG-691 (11-30), BUG-694 (11-30), BUG-695 (11-30), BUG-696 (11-30), BUG-770 (11-30), BUG-771 (11-30, kept by owner), BUG-772 (12-01), BUG-913 (12-06, fixed), BUG-920 (12-07, open) |
 | `ui-input` | BUG-003 (11-14), BUG-009 (11-15), BUG-010 (11-15), BUG-021 (11-16), BUG-027 (11-16), BUG-042 (11-18), BUG-045 (11-18), BUG-053 (11-20), BUG-093 (11-26), BUG-097 (11-26), BUG-100 (11-26), BUG-101 (11-26), BUG-102 (11-26), BUG-103 (11-26), BUG-104 (11-26), BUG-105 (11-26), BUG-110 (11-26), BUG-111 (11-26), BUG-112 (11-26), BUG-113 (11-26), BUG-115 (11-26), BUG-124 (11-26), BUG-125 (11-26), BUG-135 (11-26), BUG-140 (11-26), BUG-141 (11-26), BUG-142 (11-26), BUG-143 (11-26), BUG-144 (11-26), BUG-145 (11-26), BUG-147 (11-26), BUG-150 (11-26), BUG-151 (11-26), BUG-153 (11-26), BUG-161 (11-26), BUG-172 (11-26), BUG-174 (11-26), BUG-180 (11-26), BUG-182 (11-26), BUG-190 (11-26), BUG-194 (11-26), BUG-199 (11-26), BUG-200 (11-26), BUG-211 (11-27), BUG-214 (11-27), BUG-215 (11-27, open), BUG-216 (11-27, open), BUG-220 (11-26), BUG-221 (11-26), BUG-222 (11-26), BUG-223 (11-26), BUG-228 (11-26), BUG-307 (11-27), BUG-310 (11-27), BUG-312 (11-27), BUG-313 (11-27), BUG-314 (11-27), BUG-315 (11-27), BUG-316 (11-27), BUG-318 (11-27), BUG-319 (11-27), BUG-320 (11-27), BUG-321 (11-27), BUG-322 (11-27), BUG-323 (11-27), BUG-324 (11-27), BUG-325 (11-27), BUG-326 (11-27), BUG-327 (11-27), BUG-328 (11-27), BUG-329 (11-27), BUG-330 (11-27), BUG-331 (11-27), BUG-332 (11-27), BUG-333 (11-27), BUG-340 (11-27), BUG-351 (11-27), BUG-361 (11-27), BUG-370 (11-27), BUG-382 (11-27), BUG-390 (11-27), BUG-391 (11-27), BUG-392 (11-27), BUG-410 (11-27), BUG-430 (11-27), BUG-432 (11-27), BUG-434 (11-27), BUG-452 (11-27), BUG-441 (11-27), BUG-480 (11-28), BUG-520 (11-28), BUG-521 (11-28), BUG-522 (11-28), BUG-524 (11-28), BUG-525 (11-28), BUG-526 (11-28), BUG-560 (11-29), BUG-610 (11-29), BUG-711 (11-30), BUG-820 (12-01), BUG-902 (12-02, open) |
 
 ---

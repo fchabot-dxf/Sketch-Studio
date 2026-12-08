@@ -240,7 +240,10 @@ const withPocketTool = (rec) => (rec && rec.cutterShape === 'vbit' && isPocketTy
 export function resolveEntry(key, rec, op = null) { return missingBit(rec) ? null : frameEntry(key, rec, op); }
 /** TASK 1111: the entry of a plan key and its record whatever its bit (resolveEntry without its gate): the FRAME's (frameEntries: the page and the hole ownership) and the operation key's. */
 export function frameEntry(key, rec, op = null) {
-  if (!isContourKey(key)) return { key, target: parseKey(key), rec: withPocketTool(withBoundaryTarget(rec && (rec.levels || rec.slope) ? placedRec(rec, key) : rec)) }; // TASK 898: a sculpted part's levels where it sits in the stock (TASK 1089: a sloped wall's rings too, and the level grid's origin)
+  if (!isContourKey(key)) { // TASK 898: a sculpted part's levels where it sits in the stock (TASK 1089: a sloped wall's rings too, and the level grid's origin)
+    const rest = op && rec && rec.restMachining === true && rec.levels && rec.cutType === 'roughing' ? restSourcesOf(key, op) : null; // TASK 1154: a relief Roughing's rest machining
+    return { key, target: parseKey(key), rec: withPocketTool(withBoundaryTarget(rec && (rec.levels || rec.slope) ? { ...placedRec(rec, key), ...(rest ? { restFrom: rest } : {}) } : rec)) };
+  }
   if (!rec) return null;
   const pk = partKeyOf(key), reg = regionOf(pk) || {};
   const from = reg.levels ? supportSourcesOf(pk) : [];

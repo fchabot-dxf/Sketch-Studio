@@ -38,7 +38,7 @@ const q = (app, s) => app.document.querySelector(s);
 const card = (app) => {
   const c = q(app, '#prepare-panel .stl-card');
   const v = (a) => c.querySelector(`.stl-dim[data-axis="${a}"] .cut-num`).value;
-  return { x: v('x'), y: v('y'), z: v('z'), zPos: c.querySelector('.stl-z .cut-num').value, pending: !c.querySelector('.stl-apply').hidden, actions: !c.querySelector('.stl-apply').hidden };
+  return { x: v('x'), y: v('y'), z: v('z'), zPos: c.querySelector('.stl-z .cut-num').value, pending: c.querySelector('.stl-apply').dataset.pending === 'true', actions: c.querySelector('.stl-ok').classList.contains('is-lit') };
 };
 const typeIn = (app, sel, text) => { const input = q(app, sel); app.press(input); input.select(); app.type(text); app.enter(); input.blur(); };
 const okCard = (app) => app.press(q(app, '#prepare-panel .stl-card .stl-ok'));
@@ -82,7 +82,7 @@ let afterOk = null;
     let slices = 0;
     const off = onStlSourceChange(() => { slices++; });
     const box0 = outlineBox(app), lv0 = levels(), h0 = st.history.length;
-    eq(card(app), { x: '120', y: '80', z: '19', zPos: '0', pending: false, actions: false }, '1: the card: 120 x 80 x 19, nothing pending, no Cancel / OK');
+    eq(card(app), { x: '120', y: '80', z: '19', zPos: '0', pending: false, actions: false }, '1: the card: 120 x 80 x 19, nothing pending, OK not lit (TASK 1158: Cancel / OK stay laid out)');
     eq(previewOf(app), null, '1: no preview on the canvas');
 
     // ── 1. the Width's + stepped 10 times: pending, nothing sliced ──

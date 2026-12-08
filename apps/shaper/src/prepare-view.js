@@ -1186,8 +1186,8 @@ export function mountPrepareView(state, svgEl, opts = {}) {
         const u = docUnit();
         if (!(Number(r.columnDia) > 0)) patch.columnDia = supportSizeDefault(u);
         if (!(Number(r.ribWidth) > 0)) patch.ribWidth = supportSizeDefault(u);
-        if (!(Number(r.supportSpacingX) > 0)) patch.supportSpacingX = supportSpacingDefault(u);
-        if (!(Number(r.supportSpacingY) > 0)) patch.supportSpacingY = supportSpacingDefault(u);
+        if (!(Number(r.supportSpacingX) > 0)) patch.supportSpacingX = supportSpacingDefault(u, { ...r, supports: value });
+        if (!(Number(r.supportSpacingY) > 0)) patch.supportSpacingY = supportSpacingDefault(u, { ...r, supports: value });
       }
       setOpFields(op, { ...patch, [field]: value }, state);
       if (field === 'supportBy') for (const ref of op.geometry) { // TASK 1122: All by hand / All with the Shaper: every support of every part (each one's own choice cleared)

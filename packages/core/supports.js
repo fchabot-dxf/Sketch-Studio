@@ -29,11 +29,11 @@
 import { regionsFromRings, intersectRegions, unionRegions, diffRegions, regionsArea } from './plot/clip.js';
 
 const freeze = Object.freeze;
-/** THE ORIGIN'S BASE (declared ONCE: the default spacing is derived from it). Shaper publishes NO base size: the specs, the manual, support and the forums give only the
- *  whole tool (339 W x 227 D x 306 H mm) and "the surface should be at least as large as Origin's entire base" (support.shapertools.com, common error messages;
- *  docs/ORIGIN-MANUAL.md: "The whole base must sit on one flat surface at least as big as the base"). The owner: "about 8x8 in" (2026-12-05; his exact measurement is
- *  pending: change THIS number when it arrives). */
-export const ORIGIN_BASE = freeze({ widthMm: 8 * 25.4, depthMm: 8 * 25.4 });
+/** THE ORIGIN'S BASE (declared ONCE: the default spacing is derived from it): 195 x 195 mm, the owner's own measurement (2026-12-07, task 1155; it replaced the "about 8x8 in"
+ *  placeholder of task 1122). Shaper publishes NO base size: the specs, the manual, support and the forums give only the whole tool (339 W x 227 D x 306 H mm) and "the
+ *  surface should be at least as large as Origin's entire base" (support.shapertools.com, common error messages; docs/ORIGIN-MANUAL.md: "The whole base must sit on one flat
+ *  surface at least as big as the base"). */
+export const ORIGIN_BASE = freeze({ widthMm: 195, depthMm: 195 });
 
 /** THE SUPPORTS declaration: the shapes (record field `supports`), how each goes (`supportBy` / an edit's `by`), the ribs' directions (`supportDir`), the default size by
  *  document unit family (a column's diameter, a rib's width: 1/2 in, 12 mm) and the spacing's rounding (the default spacing is ORIGIN_BASE's rule below, rounded DOWN to
@@ -49,12 +49,19 @@ export const SUPPORTS = freeze({
   sliverMm2: 0.01,
 });
 const family = (unit) => (unit === 'in' ? 'in' : 'mm');
-/** THE DEFAULT SPACING (base mm) for a document unit: HALF the base's smaller side, rounded DOWN to the unit's step. The rule: the base's inscribed circle (its smaller side,
- *  whatever way the Origin is turned) holds at least TWO support centres / crosses at least two ribs wherever it sits: the worst place for a square grid of spacing s is
- *  centred on a support (the next ones s away), so the circle's radius must reach s: s <= side / 2. 8 in: 4 in (101.6 mm); in mm: 100 mm. */
-export function supportSpacingDefault(unit) {
-  const step = SUPPORTS.spacingStep[family(unit)], half = Math.min(ORIGIN_BASE.widthMm, ORIGIN_BASE.depthMm) / 2;
-  return Math.floor(half / step + 1e-9) * step;
+/** THE DEFAULT SPACING FRACTIONS of the base's smaller side (declared once; the spacing default is derived from ORIGIN_BASE and these). SINGLE (Columns, and Lines running
+ *  ONE way): HALF. The base's inscribed circle (its smaller side, whatever way the Origin is turned) holds at least TWO support centres / crosses at least two ribs wherever it
+ *  sits: the worst place for a square grid of spacing s is centred on a support (the next ones s away), so the circle's radius must reach s: s <= side / 2. CROSSED (Lines running
+ *  BOTH ways, the owner: "if supports are in a grid we need less"): TWO THIRDS: one rib each way under the base holds it flat, and at 2/3 the crossing is always well inside the
+ *  base. */
+export const SUPPORT_SPACING_FRACTION = freeze({ single: 1 / 2, crossed: 2 / 3 });
+/** THE DEFAULT SPACING (base mm) for a document unit and a record's layout ({ supports, supportDir }: Lines whose direction is Both, the default, take the CROSSED fraction, every
+ *  other layout the SINGLE one), rounded DOWN to the unit's step. 195 mm: single 97.5 -> 90 mm / 3 3/4 in (95.25 mm); crossed 130 -> 130 mm / 5 in (127 mm). It is read only where a
+ *  record has no spacing of its own (a stored spacing is never re-defaulted). */
+export function supportSpacingDefault(unit, rec) {
+  const crossed = supportShapeOf(rec) === 'lines' && (SUPPORTS.dirs.some((d) => d.id === (rec && rec.supportDir)) ? rec.supportDir : SUPPORTS.defaultDir) === 'both';
+  const step = SUPPORTS.spacingStep[family(unit)], side = Math.min(ORIGIN_BASE.widthMm, ORIGIN_BASE.depthMm) * SUPPORT_SPACING_FRACTION[crossed ? 'crossed' : 'single'];
+  return Math.floor(side / step + 1e-9) * step;
 }
 /** The default size (base mm) of a column's diameter / a rib's width for a document unit. */
 export const supportSizeDefault = (unit) => SUPPORTS.size[family(unit)];
@@ -78,7 +85,7 @@ export function editOf(e) {
 export function supportsOf(rec) {
   const shape = supportShapeOf(rec);
   if (!shape) return null;
-  const sp = supportSpacingDefault('mm');
+  const sp = supportSpacingDefault('mm', rec);
   return {
     shape,
     size: pos(shape === 'columns' ? rec.columnDia : rec.ribWidth, supportSizeDefault('mm')),

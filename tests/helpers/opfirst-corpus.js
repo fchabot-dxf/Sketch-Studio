@@ -245,7 +245,8 @@ export async function runCorpus(part, parts) {
         && (describeOperations(state, planEntries()).some((o) => / refused|only \d+ of \d+ tabs fit|nothing to cut: |deeper than the /.test(`${o.regions} ${o.detail || ''}`)) || /contour/.test(JSON.stringify(x.sidecar)))) { report.rows1153 = (report.rows1153 || 0) + 1; checks++; continue; }
       // TASK 1154: a Roughing's / Contour's allowance, Offset and Floor allowance are read as its Stock to leave (shaper-doc.js migrateStock: the same cut, the same file):
       // its row says "stock to leave: sides X, floor Y" (the card's own names) where it said "allowance X" / "offset X", and only that changes
-      if (k === 'eNoId' && now[k] !== base[k] && ['a', 'b', 'c', 'dContent'].every((q) => now[q] === base[q])
+      // (a TASK 1124 case's drawn centre path, c and dContent, changes on purpose: checked by its own rule above)
+      if (k === 'eNoId' && now[k] !== base[k] && ['a', 'b', 'c', 'dContent'].every((q) => now[q] === base[q] || (DRAWN_CENTRES_1124.has(c.name) && (q === 'c' || q === 'dContent')))
         && (x.sidecar.cutPlan || []).some((e) => e && e[1] && /^(roughing|stepped-|contour)/.test(e[1].cutType) && (Number(e[1].cutOffset) || Number(e[1].finishAllowance) > 0 || Number(e[1].floorAllowance) > 0))
         && describeOperations(state, planEntries()).some((o) => /stock to leave: /.test(o.detail || ''))) { report.rows1154 = (report.rows1154 || 0) + 1; checks++; continue; }
       if (now[k] !== base[k]) differ.push(`${c.name}.${k}`);

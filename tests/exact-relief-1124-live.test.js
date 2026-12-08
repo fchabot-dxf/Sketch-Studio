@@ -103,7 +103,7 @@ async function phase(dev) {
   await clickEl('#prepare-panel .cut-tab[data-tab="tool"]'); // TASK 1153: Adaptive heights, the Step depth and the Ridge between passes are on the Tool tab
   const k0 = await card();
   console.log(`${dev} card: ${JSON.stringify(k0)}`);
-  assert.deepStrictEqual([k0.label, k0.heights, k0.checked, k0.leftover, k0.leftoverValue, k0.step], ['Adaptive heights', { shown: true, off: false }, true, { shown: true, off: false }, '0.05', { shown: true, off: true }], dev + ': Adaptive heights on, the Leftover 0.05 live, the Step depth greyed in place');
+  assert.deepStrictEqual([k0.label, k0.heights, k0.checked, k0.leftover, k0.leftoverValue, k0.step], ['Adaptive heights', { shown: true, off: false }, true, { shown: true, off: false }, '0.05', { shown: true, off: false }], dev + ': Adaptive heights on, the Leftover 0.05 live, the Step depth live (TASK 1154: the widest spacing; it was greyed)');
   assert.deepStrictEqual(k0.presets, [['0.05', true], ['0.1', false], ['0.25', false]], dev + ': the presets (Fine, Medium, Coarse: their lengths), 0.05 in effect');
   await evalJs(`document.querySelector('#prepare-panel .cut-row[data-row="leftover"]').scrollIntoView({ block: 'nearest' })`); await sleep(200);
   await shot(`live-${dev}-card.png`, '#prepare-panel');
@@ -119,7 +119,9 @@ async function phase(dev) {
   console.log(`${dev} contour note: ${JSON.stringify(k1.note)}`);
   // TASK 1138 (re-pinned): the relief Contour from the height map follows this part's 1.9 degree slope with EXTRA HEIGHTS (lines at depths between the levels, on the file's
   // depth grid): more heights than the levels every 0.1 mm, and no ring (no flat ground below the board's top: the plateau's top IS the board's top)
-  assert.ok(lv > 10 && walls >= lv && !(rings > 0), `${dev}: Leftover 0.1: the note counts ${lv} heights (the levels every 0.1 mm and extra heights on the slope), ${walls} passes along the walls, no ring`);
+  // TASK 1154: its Step depth (0.25 mm) is the widest spacing: more heights than its levels (4 on this 1 mm part), none closer than the Minimum step (calculated: 0.0625 mm,
+  // at most 16 on 1 mm); the gentle slope gets no ring (only a flat floor does)
+  assert.ok(lv > 4 && lv <= 16 && walls >= lv && !(rings > 0), `${dev}: Leftover 0.1: the note counts ${lv} heights (its levels every 0.25 mm and heights added on the Minimum step's grid), ${walls} passes along the walls, no ring`);
   // OFF: the Step depth live again, the Leftover greyed; ON again
   await clickEl('#prepare-panel .cut-row[data-row="adaptiveHeights"] .cut-check');
   await sleep(300);

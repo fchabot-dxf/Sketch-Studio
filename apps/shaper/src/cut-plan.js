@@ -8,7 +8,7 @@
 
 import { defaultCutRecord, effectiveCutRecord, STOCK_TYPE_ID, cutTypeById, cutTypeHasParam, CUT_TYPES, sculptedOnOf } from './shaper.js'; // TASK 898: sculptedOnOf (where a sculpted part sits)
 import { deriveProfileCuts, makeProfile, ownedLoopIds, resolveProfileForLoop, derivedProfileForLoop, shapeIndexOf } from '#core/profile-model.js';
-import { steppedTerraces, stepGaps, terraceOptions, deriveCuts, STEP_DEPTH, STEP_RESOLUTION, resolutionLevel, LEVELS, CONTOUR_LEFTOVER, hasLevels, roughingAllowance, roughLayout, boundaryOf, levelsCutAs, supportLayoutFor } from '#core/stepped-cut.js'; // TASK 1122: a Roughing's supports // TASK 810: a Roughing's boundary (TASK 817: the levels facts and the footprints are op-derive.js's)
+import { steppedTerraces, stepGaps, terraceOptions, deriveCuts, STEP_DEPTH, STEP_RESOLUTION, resolutionLevel, LEVELS, CONTOUR_LEFTOVER, hasLevels, roughingAllowance, roughLayout, boundaryOf, levelsCutAs, supportLayoutFor, placeLevels, placeSlope, stockReliefDefault } from '#core/stepped-cut.js'; // TASK 1122: a Roughing's supports // TASK 810: a Roughing's boundary (TASK 817: the levels facts and the footprints are op-derive.js's)
 import { docUnit, lengthText, angleText, areaText as coreAreaText } from '#core/settings-manager.js';
 import { findLoops, findOpenChains } from '#core/loop-finder.js';
 import { loopPolygon, pointInPolygon, loopSuccessors } from '#core/loop-geometry.js'; // TASK 832: loopSuccessors (followDesign)
@@ -119,31 +119,10 @@ const placedDepth = (type, key) => {
 // derivation's caches (by the list's identity) keep working.
 // TASK 1121: `drop` below 0 (a raised part) = every section that much shallower, those above the board's top gone (the first at or below it kept: the material at
 // the board's top); `floor` (a sunk part: the board's bottom) = the sections below it gone, the first at or below it put at it (THE CLIP, see partTopDepth).
-const PLACED = new WeakMap(); // levels -> Map(drop|floor -> placed levels)
-const Z_TOL = 1e-9;
-function placedLevels(levels, drop, floor = null) {
-  if ((drop === 0 && floor == null) || !Array.isArray(levels)) return levels;
-  let byDrop = PLACED.get(levels);
-  if (!byDrop) { byDrop = new Map(); PLACED.set(levels, byDrop); }
-  const key = `${drop}|${floor}`;
-  if (!byDrop.has(key)) {
-    let out = [...(drop > 0 ? [{ z: drop, loops: [] }] : []), ...levels.map((lv) => ({ z: lv.z + drop, loops: lv.loops }))];
-    if (drop < 0) { const i = out.findIndex((lv) => lv.z >= -Z_TOL); out = i < 0 ? [] : out.slice(i); }
-    if (floor != null) { const i = out.findIndex((lv) => lv.z >= floor - Z_TOL); if (i >= 0) out = [...out.slice(0, i), { z: floor, loops: out[i].loops }]; }
-    byDrop.set(key, out);
-  }
-  return byDrop.get(key);
-}
-// TASK 1089: a sloped wall's rings (#core stepped-cut slope: z = depth from the part's top) placed `drop` deeper, the same way (above its first ring the wall is that
-// ring: #core outlinesAt). Memoised per slope and drop, as the levels.
-const PLACED_SLOPE = new WeakMap(); // slope -> Map(drop -> placed slope)
-function placedSlope(slope, drop) {
-  if (!(drop > 0) || !slope || !Array.isArray(slope.rings)) return slope;
-  let byDrop = PLACED_SLOPE.get(slope);
-  if (!byDrop) { byDrop = new Map(); PLACED_SLOPE.set(slope, byDrop); }
-  if (!byDrop.has(drop)) byDrop.set(drop, { ...slope, rings: slope.rings.map((r) => ({ ...r, z: Number(r.z) + drop })) });
-  return byDrop.get(drop);
-}
+// TASK 1154: the placement itself is declared in #core stepped-cut.js (placeLevels / placeSlope: the Stock to leave on the floor lifts the model the same way); a sloped
+// wall's rings move only DOWN here (a raised part's slope stays where it was, as before)
+const placedLevels = placeLevels;
+const placedSlope = (slope, drop) => (drop > 0 ? placeSlope(slope, drop) : slope);
 // TASK 1089: what the derivation is handed for a shape `key`: its levels / slope placed (partTopDepth) and `partTop` = that depth: the ORIGIN of a Roughing's /
 // Contour's level grid (#core stepped-cut depthList: the facing at it, then every level of the part's own grid that much deeper; BUG-841: no skin over the part's top).
 // TASK 1138: `mesh` (a relief Contour's part's mesh, reliefOf) = the part placed for its HEIGHT MAP too: `reliefPlace` = { at (where its levels are: its frame's placement,
@@ -217,7 +196,7 @@ function entriesOf(members, resolve) {
   const out = [];
   for (const { op, ref } of members) {
     const planKey = planKeyOf(op, ref);
-    const e = resolve(planKey, recordOf(op, ref));
+    const e = resolve(planKey, recordOf(op, ref), op); // TASK 1154: + its operation (a rest-machining one looks behind at those above it)
     if (e) out.push({ key: `${op.id}|${ref.key}`, opId: op.id, planKey, target: e.target, rec: e.rec });
   }
   return out;
@@ -258,14 +237,18 @@ const withPocketTool = (rec) => (rec && rec.cutterShape === 'vbit' && isPocketTy
 /** TASK 1111: THE GATE of an operation WITHOUT A BIT (tool-table.js missingBit): it has no entry, so nothing is derived for it: no paths in Prepare, nothing in the 3D
  *  Review, the export or the Fusion panel, no level / clearing / hold facts. Its memberships stay in the FRAME (frameEntries: the page and the hole ownership, as an
  *  unticked operation's), so a hole of it is never cut by its plate meanwhile. */
-export function resolveEntry(key, rec) { return missingBit(rec) ? null : frameEntry(key, rec); }
+export function resolveEntry(key, rec, op = null) { return missingBit(rec) ? null : frameEntry(key, rec, op); }
 /** TASK 1111: the entry of a plan key and its record whatever its bit (resolveEntry without its gate): the FRAME's (frameEntries: the page and the hole ownership) and the operation key's. */
-export function frameEntry(key, rec) {
-  if (!isContourKey(key)) return { key, target: parseKey(key), rec: withPocketTool(withBoundaryTarget(rec && (rec.levels || rec.slope) ? placedRec(rec, key) : rec)) }; // TASK 898: a sculpted part's levels where it sits in the stock (TASK 1089: a sloped wall's rings too, and the level grid's origin)
+export function frameEntry(key, rec, op = null) {
+  if (!isContourKey(key)) { // TASK 898: a sculpted part's levels where it sits in the stock (TASK 1089: a sloped wall's rings too, and the level grid's origin)
+    const rest = op && rec && rec.restMachining === true && rec.levels && rec.cutType === 'roughing' ? restSourcesOf(key, op) : null; // TASK 1154: a relief Roughing's rest machining
+    return { key, target: parseKey(key), rec: withPocketTool(withBoundaryTarget(rec && (rec.levels || rec.slope) ? { ...placedRec(rec, key), ...(rest ? { restFrom: rest } : {}) } : rec)) };
+  }
   if (!rec) return null;
   const pk = partKeyOf(key), reg = regionOf(pk) || {};
   const from = reg.levels ? supportSourcesOf(pk) : [];
-  return { key, target: parseKey(pk), rec: { ...rec, baseDepth: rec.cutDepth, ...placedPart(pk, reg.levels, reg.slope, reg.levels ? reliefOf(pk) : null), ...(from.length ? { supportsFrom: from } : {}) } }; // TASK 898: placed (partTopDepth); TASK 1089: its slope too, and the level grid's origin; TASK 1122: its part's Roughings' supports
+  const rest = op && rec.restMachining === true && reg.levels ? restSourcesOf(pk, op) : null; // TASK 1154: rest machining looks behind at the operations above it
+  return { key, target: parseKey(pk), rec: { ...rec, baseDepth: rec.cutDepth, ...placedPart(pk, reg.levels, reg.slope, reg.levels ? reliefOf(pk) : null), ...(from.length ? { supportsFrom: from } : {}), ...(rest ? { restFrom: rest } : {}) } }; // TASK 898: placed (partTopDepth); TASK 1089: its slope too, and the level grid's origin; TASK 1122: its part's Roughings' supports
 }
 // ── TASK 1122 (owner 2026-12-05: "column is a tab in roughing"): a part's CONTOUR follows the SUPPORTS of the part's ROUGHING automatically (no setting on the Contour): it is
 // handed `supportsFrom` = every Roughing of the part that has supports and a bit (an operation without one derives nothing: TASK 1111), ticked or not (the tick shows / writes an
@@ -275,7 +258,7 @@ export function frameEntry(key, rec) {
 // Roughing still leaves the supports (it follows the Roughing's settings, wherever it is in the list). ──
 // what a support source keeps of the Roughing's record: what its supports' layout reads (#core stepped-cut roughingWorkArea: its boundary, bit and allowance; #core supports.js
 // supportsOf: its support spec and the part's edits), so a Roughing setting that moves no support (its step, its layout ...) leaves the Contour's paths up to date
-const SUPPORT_SOURCE_KEEP = ['boundary', 'boundaryShape', 'boundaryTarget', 'boundaryTool', 'boundaryOffset', 'toolDia', 'finishAllowance', 'supports', 'columnDia', 'ribWidth', 'supportSpacingX', 'supportSpacingY', 'supportDir', 'supportX', 'supportY', 'supportBy', 'supportEdits'];
+const SUPPORT_SOURCE_KEEP = ['boundary', 'boundaryShape', 'boundaryTarget', 'boundaryTool', 'boundaryOffset', 'toolDia', 'stockSides', 'supports', 'columnDia', 'ribWidth', 'supportSpacingX', 'supportSpacingY', 'supportDir', 'supportX', 'supportY', 'supportBy', 'supportEdits'];
 function supportSourcesOf(partKey) {
   const out = [];
   for (const { op, ref } of membersOf(partKey)) {
@@ -284,6 +267,23 @@ function supportSourcesOf(partKey) {
     if (missingBit(rec)) continue;
     const eff = withPocketTool(withBoundaryTarget(rec));
     out.push({ ...Object.fromEntries(SUPPORT_SOURCE_KEEP.filter((k) => eff[k] !== undefined).map((k) => [k, eff[k]])), levelsOp: 'roughing' });
+  }
+  return out;
+}
+// ── TASK 1154: REST MACHINING ("Only cut what is left", #core stepped-cut REST MACHINING): an operation with it on is handed `restFrom` = the effective records of every
+// operation ABOVE it in the Operations list (the store's order) that is not suppressed and cuts its part (a Roughing or a Contour of the same shape), in list order, ticked or
+// not (the tick shows / writes an operation; the job still cuts them all), each as the derivation takes it (resolveEntry with its own operation: its own rest sources too);
+// so its paths' signature changes whenever anything above it changes. ──
+function restSourcesOf(partKey, op) {
+  const out = [];
+  for (const o of storeOps()) {
+    if (o === op || o.id === op.id) break;
+    if (o.suppressed || (o.type !== 'roughing' && o.type !== CONTOUR_TYPE)) continue;
+    for (const ref of o.geometry) {
+      if (ref.key !== partKey) continue;
+      const e = resolveEntry(planKeyOf(o, ref), recordOf(o, ref), o);
+      if (e) out.push(effectiveCutRecord(e.rec));
+    }
   }
   return out;
 }
@@ -468,8 +468,9 @@ export function lastBitFor(type, bits = loadBits()) {
   const id = needsBit(type) ? lastBitIdOf[bitKindOf(type)] : null;
   return (id && bits.find((b) => b.id === id)) || null;
 }
-// what a record of `type` starts with, as a type pick set it before task S2: a Roughing takes the last step depth / adaptive choice / resolution used and the
-// allowance of a part with no Contour (0; the Contour no longer sets it: owner rule "no setting silently changes another"); a Contour the last Contour's step
+// what a record of `type` starts with, as a type pick set it before task S2: a Roughing takes the last step depth / adaptive choice / resolution used and
+// (TASK 1154) its Stock to leave (a relief's: #core stockReliefDefault, sides = floor; a drawn shape's none; the Contour never sets it: owner rule "no setting silently
+// changes another"); a Contour the last Contour's step
 // (lastContour) and the depth `rec` has (the shape's imported depth). TASK 1111: every type that is cut takes its kind's last bit (lastBitFor), as its pick sets it
 // (bitPickFields: a Roughing also its Step depth, TASK 1104), else no bit.
 function startRecord(type, rec) {
@@ -480,7 +481,8 @@ function startRecord(type, rec) {
     if (!(Number(r.stepDepth) > 0)) r.stepDepth = lastStepDepth();
     if (typeof r.adaptiveSteps !== 'boolean') r.adaptiveSteps = lastAdaptiveSteps();
     if (!(Number(r.stepDeviation) > 0)) r.stepDeviation = lastStepDeviation();
-    r.finishAllowance = 0;
+    const stock = hasLevels(r) ? stockReliefDefault(docUnit()) : 0; // TASK 1154: a relief's Roughing starts with its Stock to leave (sides = floor, by the unit); a drawn shape's with none
+    r.stockSides = stock; r.stockFloor = stock;
   }
   return r;
 }

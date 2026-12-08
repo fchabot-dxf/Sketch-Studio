@@ -127,6 +127,7 @@ export function packRec(rec, idOf) {
   if (!rec || typeof rec !== 'object') return rec;
   let out = rec;
   for (const f of REF_FIELDS) { const v = rec[f]; const id = v && typeof v === 'object' && !isRef(v) ? idOf(v) : null; if (id) { if (out === rec) out = { ...rec }; out[f] = { $ref: id }; } }
+  if (Array.isArray(rec.restFrom)) { if (out === rec) out = { ...rec }; out.restFrom = rec.restFrom.map((r) => packRec(r, idOf)); } // TASK 1154: a rest-machining record's sources (records too)
   return out;
 }
 /** A record with its refs replaced by the values `valueOf(id)` names (unknown id: an Error). The same object when it holds no ref. */
@@ -134,6 +135,7 @@ export function unpackRec(rec, valueOf) {
   if (!rec || typeof rec !== 'object') return rec;
   let out = rec;
   for (const f of REF_FIELDS) { const v = rec[f]; if (isRef(v)) { if (out === rec) out = { ...rec }; out[f] = valueOf(v.$ref); } }
+  if (Array.isArray(rec.restFrom)) { if (out === rec) out = { ...rec }; out.restFrom = rec.restFrom.map((r) => unpackRec(r, valueOf)); } // TASK 1154
   return out;
 }
 /** A job's result (deriveItem) as it crosses to the main thread: the records packed (packRec), and each cut's `sweep` (a memoised FUNCTION of the bit radius, #core

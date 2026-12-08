@@ -10,7 +10,7 @@ const BOX = [-2, -42, 42, 2]; // the box (world mm, y down) the bug's frame zoom
 const page = await openSimPage('1076-cone-ball');
 if (!page) { console.log('skipped: no headless Edge/Chrome binary installed'); process.exit(0); }
 try {
-  const r = await partShots(page, { name: 'cone-ballnose', tris: PARTS.cone(), rough: { roughLayout: 'terraces', finishAllowance: 0.5, stepDepth: 1, toolDia: 6.35 }, contour: { stepDepth: 0.5 }, frames: [
+  const r = await partShots(page, { name: 'cone-ballnose', tris: PARTS.cone(), rough: { roughLayout: 'terraces', stockSides: 0.5, stepDepth: 1, toolDia: 6.35 }, contour: { stepDepth: 0.5 }, frames: [
     ['contour-mid', 'mid-contour', { zoom: BOX }],
     ['contour-end-wood-bug695', 1, { zoom: BOX, passes: false, px: 760 }],
   ] });

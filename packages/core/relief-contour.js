@@ -694,7 +694,7 @@ export function reliefContour(mesh, place, { depths, leftover = 0, stepover = 0,
   if (prev) emit(prev.i, prev.all, prev.written);
   counts.contourMs = Math.round(contourMs);
   // TASK 1154 STEP 5 (owner: thousands of passes, "crazy"): FEWER STARTS. A patch band's rings (one height, one stepover apart, from its edge inward) are JOINED into one
-  // pass where the join is SAFE: ring f's pass ends where it started, the link goes straight to the nearest point of ring f + 1, no longer than RELIEF_CONTOUR.joinShare
+  // pass where the join is SAFE: ring f is walked whole and back to the point it was entered at, the link goes straight to the nearest point of ring f + 1, no longer than RELIEF_CONTOUR.joinShare
   // stepovers, every point of it over a node of the SAME band (the bit at that height is never below its C there: it never enters the model; and that strip lies between
   // two rings a stepover apart: ground those rings cut). Exactly one ring of fill f + 1 may take the link (a split patch's rings stay passes of their own). The joined pass
   // is OPEN (it ends inside its last ring). With rest machining (`rest`) the rings are pieces: not joined.

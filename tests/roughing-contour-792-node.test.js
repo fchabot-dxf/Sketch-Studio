@@ -375,6 +375,7 @@ const TAN10 = Math.tan((10 * Math.PI) / 180);
     const dOn = on.map((e) => parseFloat(e.depth)), R = 3.175 / 2;
     ok(dOn[0] === 0.05 && on.filter((e) => e.depth === '4.000 mm').length >= 3 && dOn[dOn.length - 1] === 10 && !dOn.some((d) => (d > R + 1e-9 && d < 4) || (d > 4 + R + 1e-9 && d < 10)), `TASK 1124 / 1138: Adaptive heights on: the ball over the boss's top edge from the first level (0.05 mm) down to its radius, the boss's wall once at its foot (4 mm) with ${on.filter((e) => e.depth === '4.000 mm').length - 1} rings over the plate's flat top there, the same over the plate's edge, its wall once at 10 mm: ${[...new Set(on.map((e) => e.depth))].length} depths`);
     V2_PLAN.get(contourKeyOf(ok1)).adaptiveHeights = false; // off: its Step depth, as before 1124
+    V2_PLAN.get(contourKeyOf(ok1)).stepDepth = 1; // TASK 1154: a plan read as a version 2 document reads an Adaptive heights Contour's Step depth as its Leftover (shaper-doc.js migrateAdaptive): its 1 mm typed again
     const cont = elems(exportOf(app)).filter((e) => e.type === 'online' && e.dia === '3.175 mm');
     eq(cont.map((e) => e.depth), ['1.000 mm', '4.000 mm', '5.000 mm', '10.000 mm'], 'its Contour (Adaptive heights off, a level every Step depth: 1 mm): the ball over the boss’s edge (1 mm), the boss wall (4 mm), over the plate’s edge (5 mm), the plate wall (10 mm): On line cuts (TASK 1138: the bit-centre lines; before: 4 and 10 mm, Outside cuts)');
 

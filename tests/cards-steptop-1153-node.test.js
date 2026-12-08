@@ -16,7 +16,7 @@ let checks = 0;
 const eq = (a, b, m) => { assert.deepEqual(a, b, m); checks++; };
 SettingsManager.set('DOC_UNIT', 'mm', { persist: false });
 eq(CARD_TABS[0].id, 'tool', 'the first tab is Tool');
-eq(CARD_TABS[0].rows, ['bit', 'adaptiveHeights', 'stepDepth', 'leftover', 'stockSides', 'stockFloor'], 'the Tool tab: the bit, then a relief Contour’s Adaptive heights box (kept, owner) and the Step depth / Ridge between passes it switches, then (TASK 1154) Stock to leave: sides, floor (the table)');
+eq(CARD_TABS[0].rows, ['bit', 'adaptiveHeights', 'stepDepth', 'minimumStep', 'leftover', 'stockSides', 'stockFloor'], 'the Tool tab: the bit, then a relief Contour’s Adaptive heights box (kept, owner) and the Step depth / Ridge between passes it switches, then (TASK 1154) Stock to leave: sides, floor (the table)');
 const app = await open({ host: 'shaper' });
 try {
   const doc = app.document, st = app.state;
@@ -32,7 +32,7 @@ try {
   const contour = addOnRelief(app, 'contour');
   app.prepare.edit(contour.id);
   app.press(doc.querySelector('#prepare-panel .cut-tab[data-tab="tool"]'));
-  eq(shown(), ['bit', 'adaptiveHeights', 'stepDepth', 'leftover', 'stockSides', 'stockFloor'] /* TASK 1154 */, 'the relief Contour\'s Tool tab: its bit, its Adaptive heights box (kept, owner), the Step depth (greyed while it is on) and its own step ("Ridge between passes")');
+  eq(shown(), ['bit', 'adaptiveHeights', 'stepDepth', 'minimumStep', 'leftover', 'stockSides', 'stockFloor'] /* TASK 1154 */, 'the relief Contour\'s Tool tab: its bit, its Adaptive heights box (kept, owner), the Step depth (greyed while it is on) and its own step ("Ridge between passes")');
   app.prepare.ok();
   // a drawn square's Roughing too
   app.modes.showMode('design');

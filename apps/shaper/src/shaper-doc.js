@@ -10,7 +10,7 @@
 import { reconcileCutPlan, reconcileStore, keepHolesFromOtherSketches, v2PlanEntries, isContourKey, partKeyOf, settingsPart, recordOf } from './cut-plan.js'; // TASK 761: the stored plan reconciled with the document's regions, here, once; TASK 774; TASK S1
 import { opKeyOf, settingsOf, migrationOrder } from './operations.js'; // TASK S1: the v2 records grouped into operations as the list showed them
 import { captureStore, applyStore, storeOps, membersOf, regionOf, removeRef, insertOp, setOpSettings, setOpType, setOpsOn, CONTOUR_TYPE, storeVersion } from './operations-store.js'; // TASK S1: the operations + regions store; TASK S2: the Contours' own values (migrateContours)
-import { wallsOf, levelsBand, boundaryToolBits, roughingWorkGrow, ROUGH_BOUNDARY, CONTOUR_WALL_SIDES } from '#core/stepped-cut.js'; // TASK 1153: + a Roughing's boundary rule, a Contour's wall sides (fixRemovedSettings) // TASK S2: a Contour's walls in effect; the band a Roughing / Contour is cut down to
+import { wallsOf, levelsBand, boundaryToolBits, roughingWorkGrow, ROUGH_BOUNDARY, CONTOUR_WALL_SIDES, contourLeftover } from '#core/stepped-cut.js'; // TASK 1154: + a Contour's Leftover (migrateAdaptive) // TASK 1153: + a Roughing's boundary rule, a Contour's wall sides (fixRemovedSettings) // TASK S2: a Contour's walls in effect; the band a Roughing / Contour is cut down to
 import { getStock, setStock, stockRevision } from './stock.js'; // THE stock declaration (TASK 459): {thickness, width, height, margin}, base mm
 import { captureStl, applyStl, captureStlDoc, applyStlDoc, stlRevision } from './stl-source.js'; // TASK 790: the STL the design came from (or none)
 import { captureSelections, applySelections, getSelections, getClearToken, selectionsRevision } from './selection-list.js'; // TASK 795: the selection list
@@ -26,11 +26,14 @@ import { getHubTargets, setHubTargets, hubTargetsRevision } from './shaperhub-ta
 // LIVE from the shape's other operation, so it must not write over a version 4 document: task 812's guard), and a Roughing's / Contour's Depth IS the Heights' Bottom
 // (one setting: `bottomDepth` is gone); a version 3 (or older) document is read into that form (migrateContours, then migrateHeights), written as 4 on the next save.
 // TASK 1154: 5 = a Roughing's / Contour's STOCK TO LEAVE (`stockSides`, `stockFloor`: #core stepped-cut STOCK_TO_LEAVE) replaces its Finish allowance / Offset / Floor
-// allowance (a version 4 app would cut a version 5 Roughing with no allowance: task 812's guard); a document of any version is read into that form (migrateStock).
+// allowance (a version 4 app would cut a version 5 Roughing with no allowance: task 812's guard); a document of any version is read into that form (migrateStock); and a
+// relief Contour's Adaptive heights mean Fusion's (#core stepped-cut CONTOUR_MIN_STEP: the Step depth the widest spacing, a Minimum step): a version 4 (or older) Contour
+// with Adaptive heights on is read into that form (migrateAdaptive).
 export const DOC_VERSION = 5;
 const SAME_SKETCH_HOLES_VERSION = 2;
 const OPERATIONS_VERSION = 3;
 const OWN_CONTOUR_VERSION = 4; // TASK S2
+const ADAPTIVE_LIKE_FUSION_VERSION = 5; // TASK 1154
 
 /** TASK 743: what one step of the shared undo history keeps of Prepare (prepare-stage.js hostSnapshot). TASK S1: the operations store (its regions shared by
  *  reference: never mutated). TASK 790: + the STL source (stl-source.js, without its mesh): undoing an STL import / a new Up or Units gives the previous one back (or none). */
@@ -248,7 +251,7 @@ export function migrateContours() {
  *      that also holds a relief or slope shape, an empty one, one with a Top or a Floor allowance (its one level could be cut short or dropped).
  * Returns { tools, contours } (how many were made so).
  */
-const CONTOUR_ONLY = ['stepDepth', 'wallSide', 'walls', 'adaptiveHeights', 'leftover', 'smoothing', 'topDepth', 'bottomDepth', 'floorAllowance', 'splitFiles', 'splitDepth', 'splitLevels', 'stockSides', 'stockFloor'];
+const CONTOUR_ONLY = ['stepDepth', 'wallSide', 'walls', 'adaptiveHeights', 'leftover', 'smoothing', 'topDepth', 'bottomDepth', 'floorAllowance', 'splitFiles', 'splitDepth', 'splitLevels', 'stockSides', 'stockFloor', 'minimumStep'];
 export function fixRemovedSettings() {
   const out = { tools: 0, contours: 0 };
   for (const op of storeOps()) {
@@ -314,6 +317,21 @@ export function migrateStock() {
   }
   return out;
 }
+/**
+ * migrateAdaptive() — TASK 1154 (owner rulings 2026-12-07 turns 4822-4823): a version 4 (or older) document's Contour with Adaptive heights ON cut its levels every
+ * Leftover ("Ridge between passes"), its Step depth not read, and added heights on the file's own depth grid. Since 1154 its Step depth is the WIDEST spacing and the
+ * added heights lie on the Minimum step's grid: it is read as Step depth = its Leftover (the levels it had) and Minimum step = 0 (the file's own grid: the heights it
+ * added), so its paths stay byte for byte. Read only from a document below version 5 (a version 5 Contour already means this). Returns how many were read so.
+ */
+export function migrateAdaptive() {
+  let n = 0;
+  for (const op of storeOps()) {
+    if (op.type !== CONTOUR_TYPE || !op.settings || op.settings.adaptiveHeights !== true) continue;
+    setOpSettings(op, { ...op.settings, stepDepth: contourLeftover(op.settings), minimumStep: 0 });
+    n++;
+  }
+  return n;
+}
 export function migrateHeights() {
   const report = { merged: 0, splits: 0 };
   for (const op of storeOps().filter((o) => (o.type === 'roughing' || o.type === CONTOUR_TYPE) && o.settings.bottomDepth != null)) {
@@ -364,6 +382,7 @@ export function applyShaperDoc(stored, state = null) {
     const contours = Number(d.version) < OWN_CONTOUR_VERSION ? migrateContours() : null; // TASK S2: version 3: the Contours' own values
     const heights = Number(d.version) < OWN_CONTOUR_VERSION ? migrateHeights() : null; // TASK S2: version 3: a Roughing's / Contour's Depth = its Bottom
     migrateStock(); // TASK 1154: Stock to leave (before fixRemovedSettings: its boundary fold reads the allowance)
+    if (Number(d.version) < ADAPTIVE_LIKE_FUSION_VERSION) migrateAdaptive(); // TASK 1154: Adaptive heights like Fusion (a Minimum step)
     fixRemovedSettings(); // TASK 1153: the settings the cards no longer offer
     return counts ? { ...counts, ...(contours ? { contours, heights } : {}) } : null;
   }
@@ -377,6 +396,7 @@ export function applyShaperDoc(stored, state = null) {
   migration.contours = migrateContours(); // TASK S2: then version 3 -> 4 (the Contours' own values; a Roughing's / Contour's Depth = its Bottom)
   migration.heights = migrateHeights();
   migrateStock(); // TASK 1154: Stock to leave (before fixRemovedSettings: its boundary fold reads the allowance)
+  migrateAdaptive(); // TASK 1154: Adaptive heights like Fusion (a version 2 document)
   fixRemovedSettings(); // TASK 1153: the settings the cards no longer offer
   applySelections(d && d.selections); // TASK 795: the selection list (none for a design that was not built from selections)
   return state ? { ...counts, migration } : null;

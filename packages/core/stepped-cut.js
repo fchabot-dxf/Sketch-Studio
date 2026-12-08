@@ -546,8 +546,8 @@ export const LEVELS = Object.freeze({ contourStepMm: 0.25, workMarginBits: 2, dr
 //    leftover is within the tip, a flat end mill its full width (its floor is flat);
 //  * at every level the BAND it owns (the ground between its edge and the next deeper level's edge) gets FILL RINGS at its depth, one stepover apart
 //    (levelsContour, the header there).
-// With Adaptive heights on the Contour's Step depth is not read (the leftover is its step); off, or a drawn shape's or a sloped region's Contour (no levels: no
-// band): its Step depth, no fill. `levels` = the card's presets (Fine = the default); minMm = the finest Leftover offered
+// TASK 1154: the Step depth is read with Adaptive heights on too: the WIDEST spacing (CONTOUR_MIN_STEP below); off, or a drawn shape's or a sloped region's
+// Contour (no levels: no band): its Step depth, no fill. `levels` = the card's presets (Fine = the default); minMm = the finest Leftover offered
 // (TASK 1124 read it off the slicer's step, STL_SLICE.stepMm 0.05; task 1138: its own number, the slicer back at 0.25 mm: an STL part's Contour reads its height map).
 export const CONTOUR_LEFTOVER = Object.freeze({
   levels: Object.freeze([Object.freeze({ id: 'fine', label: 'Fine', mm: 0.05 }), Object.freeze({ id: 'medium', label: 'Medium', mm: 0.1 }), Object.freeze({ id: 'coarse', label: 'Coarse', mm: 0.25 })]),
@@ -565,6 +565,19 @@ export const reliefRoughStep = (bitStep) => Math.min(Number(bitStep) > 0 ? Numbe
 export const contourLeftover = (rec) => (rec && Number(rec.leftover) > 0 ? Number(rec.leftover) : CONTOUR_LEFTOVER.defaultMm);
 /** TASK 1124: are a Contour record's heights adaptive (its Leftover sets its levels and fill)? Only when it says so (a record without the field: off). */
 export const adaptiveHeights = (rec) => Boolean(rec && rec.adaptiveHeights === true);
+// ── TASK 1154 (owner rulings 2026-12-07, turns 4822-4823: "lets keep it like fusion but add finest" -> "Name it Minimum step"): ADAPTIVE HEIGHTS LIKE FUSION. A relief
+// Contour's Step depth is the WIDEST spacing of its heights (Fusion's maximum stepdown): its levels are every Step depth, Adaptive on or off. Adaptive heights ON adds
+// CLOSER heights between them where the ground is gentle (the Ridge between passes, `leftover`, decides where: relief-contour.js header 5), and the rings over the
+// flatter ground, never closer to each other or to a level than the MINIMUM STEP (record field `minimumStep`, base mm; Fusion's minimum stepdown): every height it adds
+// lies on the Minimum step's grid from the part's top. Unset = CALCULATED: CONTOUR_MIN_STEP.shareOfStep of the Step depth; 0 = as fine as the file writes a depth (the
+// heights of before 1154: a Contour saved with Adaptive heights on is read so, its Step depth its old Leftover: apps/shaper shaper-doc.js migrateAdaptive). Adaptive OFF =
+// the plain Step depth everywhere, no fill. A relief WITHOUT its mesh (a Fusion part's levels: levelsContour) has no chooser: its levels every Step depth and their fill
+// rings (the Minimum step is not read there). ──
+export const CONTOUR_MIN_STEP = Object.freeze({ shareOfStep: 0.25 });
+/** TASK 1154: a relief Contour's Step depth (base mm): its own, else LEVELS.contourStepMm. */
+export const contourStep = (rec) => (rec && Number(rec.stepDepth) > 0 ? Number(rec.stepDepth) : LEVELS.contourStepMm);
+/** TASK 1154: a Contour record's Minimum step (base mm): its own (0 = the file's own depth step), else calculated (CONTOUR_MIN_STEP.shareOfStep of its Step depth). */
+export const contourMinStep = (rec) => (rec && rec.minimumStep != null && rec.minimumStep !== '' && Number(rec.minimumStep) >= 0 ? Number(rec.minimumStep) : CONTOUR_MIN_STEP.shareOfStep * contourStep(rec));
 /** TASK 1124: the FILL STEPOVER (base mm) of a bit (cutterReach's `reach`, or the cutter fields { toolDia, shape, angle, extra }) for a leftover `h`: twice its
  *  radius `h` above its tip (the ridge two passes that far apart leave is `h` high). */
 export function contourStepover(cutter, h) {
@@ -1097,8 +1110,8 @@ export function levelsRoughing(levels, { outer, grow, step, depth, toolDia, allo
  * `cutter` = { toolDia, shape, angle, extra (the record: taperAngle, shankDia, cornerRadius), offset (the Contour's Offset, base mm) }.
  * TASK 809: `smoothing` (base mm, 0 = off) = the Contour's Smoothing: each level's region is then SMOOTHED (smoothedLevels: one-sided, TASK 1082), its loops
  * the smoothed rings (`ring`: #core/level-smooth.js, `polygon` its sampled curve); the same rule of the same outline (on the smoothed loops) and order.
- * TASK 1124: `leftover` (base mm, CONTOUR_LEFTOVER; none / 0 = as before: `step`, no fill) = the relief Contour's accuracy: the level step IS the leftover
- * (`step` is not read) and every level but the deepest gets the FILL RINGS of the band it owns (fillRings: at its depth, one contourStepover apart). A level's
+ * TASK 1124: `leftover` (base mm, CONTOUR_LEFTOVER; none / 0 = as before: `step`, no fill) = the relief Contour's accuracy: (TASK 1154: the levels every `step`, the
+ * widest spacing: this engine has no chooser of closer heights) every level but the deepest gets the FILL RINGS of the band it owns (fillRings: at its depth, one contourStepover apart). A level's
  * fill rings come right after its edge loops, ring by ring AWAY from the material (inside out: every ring after the edge loop cuts a stepover-wide strip beside
  * the groove just cut, never a full-width slot, and the next ring to follow is the groove's own shape one stepover out). A ring's path carries `fill` (its
  * number, 1 = the first ring out); a step's loops hold its rings too.
@@ -1108,7 +1121,7 @@ export function levelsContour(levels, { step, depth, smoothing = 0, cutter = nul
   const st = levelStack(levels), zMax = st.zs[st.zs.length - 1];
   const D = Number(depth) > 0 && depth !== true ? Number(depth) : zMax;
   const h = Number(leftover) > 0 ? Number(leftover) : 0; // TASK 1124
-  const s = h > 0 ? h : Number(step) > 0 ? Number(step) : LEVELS.contourStepMm;
+  const s = Number(step) > 0 ? Number(step) : LEVELS.contourStepMm; // TASK 1154: the Step depth, Adaptive heights on or off (on: its fill rings at every level)
   const tol = Number(smoothing) > 0 ? Number(smoothing) : 0;
   const c = cutter || {}, x = c.extra || {};
   const reach = cutterReach(c.shape, c.toolDia, c.angle, c.extra || null);
@@ -1571,11 +1584,12 @@ function levelContourCut(polygon, outer, rec, terrace, ring = null) { // TASK 80
 // per area (the areas: the deepest level's outer loops).
 function reliefContourCuts(rec, work, depth, tol, S, label) {
   const h = adaptiveHeights(rec) ? contourLeftover(rec) : 0;
-  const s = h > 0 ? h : Number(rec.stepDepth) > 0 ? Number(rec.stepDepth) : LEVELS.contourStepMm;
+  const s = contourStep(rec); // TASK 1154: the Step depth is the widest spacing, Adaptive on or off
   const t = Number(rec.partTop) > 0 ? Number(rec.partTop) : 0;
   const D = Number(depth) > 0 && depth !== true ? Number(depth) : rec.levels[rec.levels.length - 1].z;
   const reach = cutterReach(work.cutterShape, work.toolDia, work.cutterAngle, work);
-  const R = reliefContour(rec.reliefMesh, rec.reliefPlace || {}, { depths: depthList(s, D, t), leftover: h, stepover: h > 0 ? contourStepover(reach, h) : 0, resolution: rec.depthStepMm,
+  const m = h > 0 ? contourMinStep(rec) : 0, grid = m > 0 ? depthList(m, D, t) : null; // TASK 1154: the Minimum step's grid (0: every file depth)
+  const R = reliefContour(rec.reliefMesh, rec.reliefPlace || {}, { depths: depthList(s, D, t), leftover: h, stepover: h > 0 ? contourStepover(reach, h) : 0, grid, resolution: rec.depthStepMm,
     smoothing: tol, cutter: { toolDia: work.toolDia, shape: work.cutterShape, angle: work.cutterAngle, extra: work }, offset: Number(work.cutOffset) || 0, supports: S.hand ? { regions: S.hand, key: S.key } : null, top: t });
   const items = R.steps.flatMap((st, k) => st.loops.map((l) => ({ depth: st.depth, level: k, polygon: l.polygon, outer: l.outer, box: boxOf(l.polygon), ring: l.ring, ...(l.fill ? { fill: l.fill } : {}) })));
   const last = R.steps.length ? R.steps[R.steps.length - 1].loops.filter((l) => l.outer && !l.fill) : [];

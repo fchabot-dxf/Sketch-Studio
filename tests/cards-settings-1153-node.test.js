@@ -92,7 +92,7 @@ try {
   const contour = addOnRelief(app, 'contour');
   eq(opById(contour.id).settings.adaptiveHeights, true, '2: a new Contour is Adaptive heights');
   app.prepare.edit(contour.id);
-  eq([rowState('adaptiveHeights'), rowState('leftover'), label('leftover'), rowState('stepDepth'), rowState('walls')], ['live', 'live', 'Ridge between passes', 'greyed', 'none'], '1: the relief Contour: its Adaptive heights box (kept), "Ridge between passes" (was Leftover), the Step depth greyed (Adaptive heights sets the heights), no Walls row');
+  eq([rowState('adaptiveHeights'), rowState('leftover'), label('leftover'), rowState('stepDepth'), rowState('walls')], ['live', 'live', 'Ridge between passes', 'live', 'none'], '1: the relief Contour: its Adaptive heights box (kept), "Ridge between passes" (was Leftover), the Step depth live (TASK 1154: the widest spacing), no Walls row');
   app.prepare.ok();
   // a Roughing on a DRAWN shape: no Adaptive stepping / Resolution rows
   sel(K.A); app.prepare.addOperation('roughing'); pickOpen(app);

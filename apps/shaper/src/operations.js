@@ -23,7 +23,7 @@ import { cutTypeById, cutTypeHasParam, effectiveCutRecord, defaultCutRecord, CUT
 import { parseKey, loopsWithPolygons, clearingWords, planEntries, frameEntries, frameEntry, recordOf, resolveEntry, pathsCtx, entryItemOf, entryOutOfDate, nothingToCutWords, holdRefusalWords, holdShortfallWords, CLEARING_REFUSED } from './cut-plan.js'; // TASK 745: clearingWords; TASK S1: the store's entries; TASK 817: the generated paths
 import { storeOps, planKeyOf } from './operations-store.js'; // TASK S1: the stored operations
 import { ownedLoopIds } from '#core/profile-model.js';
-import { deriveCuts, terraceOptions, resolutionLevel, STEP_DEPTH, LEVELS, stockSidesOf, stockFloorOf, hasLevels, roughLayout, roughOrder, ROUGH_ORDER, boundaryOf, ROUGH_BOUNDARY, wallsDefault, adaptiveHeights, contourLeftover, CONTOUR_LEFTOVER } from '#core/stepped-cut.js'; // TASK 810: a Roughing's boundary; a Contour's walls; TASK 1077: its Order
+import { deriveCuts, terraceOptions, resolutionLevel, STEP_DEPTH, LEVELS, stockSidesOf, stockFloorOf, hasLevels, roughLayout, roughOrder, ROUGH_ORDER, boundaryOf, ROUGH_BOUNDARY, wallsDefault, adaptiveHeights, contourLeftover, contourStep, contourMinStep, CONTOUR_LEFTOVER } from '#core/stepped-cut.js'; // TASK 810: a Roughing's boundary; a Contour's walls; TASK 1077: its Order
 import { smoothingOf } from '#core/level-smooth.js'; // TASK 809
 import { splitOf } from './split-files.js'; // TASK 888: Split into files
 import { holdMode, tabsHaveThickness } from '#core/hold-part.js';
@@ -83,7 +83,7 @@ const SETTING_FIELDS = {
       const o = terraceOptions(eff);
       return o.deviation != null ? { deviation: round6(o.deviation) } : { step: round6(Number(o.step) > 0 ? o.step : STEP_DEPTH.defaultMm) };
     }
-    if (eff.levelsOp === 'contour' && hasLevels(eff) && adaptiveHeights(eff)) return { leftover: round6(contourLeftover(eff)) }; // TASK 1124: a relief Contour's Adaptive heights: its Leftover (off: its step, the key of before)
+    if (eff.levelsOp === 'contour' && hasLevels(eff) && adaptiveHeights(eff)) return { leftover: round6(contourLeftover(eff)), step: round6(contourStep(eff)), min: round6(contourMinStep(eff)) }; // TASK 1154: + its Step depth (the widest spacing) and Minimum step // TASK 1124: a relief Contour's Adaptive heights: its Leftover (off: its step, the key of before)
     if (eff.levelsOp) return { step: round6(Number(rec.stepDepth) > 0 ? rec.stepDepth : eff.levelsOp === 'contour' ? LEVELS.contourStepMm : STEP_DEPTH.defaultMm) }; // TASK 792: Roughing / Contour
     return undefined;
   },

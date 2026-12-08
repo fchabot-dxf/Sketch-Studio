@@ -6,7 +6,7 @@
 import { cutTypeById, cutTypeHasParam, cutTypeShowsParam, cutTypeHasField, OFFSET_PRESETS, CLEARING_CHOICES, SCULPTED_ON, sculptedOnOf, tabIconSvg } from './shaper.js'; // TASK 745: the Clearing choices
 import { POCKET_CLEARING } from '#core/pocket-clearing.js'; // TASK 745: the programmed pocket's defaults
 import { CLEARING_REFUSED, pocketToolDia } from './cut-plan.js'; // TASK 852d: V-bit pocket tip width
-import { STEP_DEPTH, STEP_RESOLUTION, ROUGH_BOUNDARY, CONTOUR_WALLS, CONTOUR_WALL_SIDES, boundaryOf, boundaryCalcOffset, hasLevels, CONTOUR_LEFTOVER, contourLeftover, adaptiveHeights } from '#core/stepped-cut.js'; // TASK 810: Roughing's machining boundary; a Contour's walls
+import { STEP_DEPTH, STEP_RESOLUTION, ROUGH_BOUNDARY, CONTOUR_WALLS, CONTOUR_WALL_SIDES, boundaryOf, boundaryCalcOffset, hasLevels, CONTOUR_LEFTOVER, contourLeftover, adaptiveHeights, contourMinStep } from '#core/stepped-cut.js'; // TASK 810: Roughing's machining boundary; a Contour's walls
 import { SUPPORTS, supportShapeOf, supportsOf, supportSizeDefault, supportSpacingDefault } from '#core/supports.js'; // TASK 1122: a Roughing's supports
 import { HOLD_PART, holdDefaults, tabsHaveThickness } from '#core/hold-part.js'; // TASK 742: the Hold part choice and its defaults; TASK 775: an On line cut's tabs have no thickness
 import SettingsManager, { docUnit, lengthText, isPrecisionKey } from '#core/settings-manager.js';
@@ -50,6 +50,7 @@ const STEPPERS = {
   stepDepth:     { step: { mm: 0.5, in: 1 / 32 }, positive: true },
   stepDeviation: { step: { mm: 0.05, in: 0.002 }, positive: true },
   leftover:      { step: { mm: 0.05, in: 0.002 }, min: CONTOUR_LEFTOVER.minMm }, // TASK 1124: never finer than a relief's levels are sliced
+  minimumStep:   { step: { mm: 0.05, in: 1 / 128 }, min: 0 }, // TASK 1154: Adaptive heights' Minimum step (0 = as fine as the file writes a depth)
   // TASK 742: Hold part: a tab's width / a tab's or skin's thickness are sizes (positive); the count is a plain number (its unit family ignored: 1 in both)
   tabWidth:      { step: { mm: 1, in: 1 / 16 }, positive: true },
   holdThickness: { step: { mm: 0.5, in: 1 / 64 }, positive: true },
@@ -99,7 +100,7 @@ const SCULPTED_PRESETS = SCULPTED_ON.choices.map((c) => ({ hint: choiceId('sculp
 // TASK 1131 (owner 2026-12-06: "Tabs should have icons instead of labels, look in ddcs, I have them"): each tab declares its ICON (shaper.js TAB_ICON_BODIES: the owner's DDCS
 // drawings); the bar is ICONS ONLY, every tab the same width; a tab's name is its aria-label, and its tooltip (its hint, param-hints.js) starts with the name.
 export const CARD_TABS = [
-  { id: 'tool', hint: 'tabTool', icon: 'tool', rows: ['bit', 'adaptiveHeights', 'stepDepth', 'leftover', 'stockSides', 'stockFloor'] }, // TASK 1154: Stock to leave (sides, floor) under the Step depth (plan A: the owner wants them on the first tab); // TASK 842: the bit, picked from the tool table; TASK 1111: no Custom diameter / shape rows; TASK 1153 (owner: "For roughing I basically usually just need tool and step depth, can you keep step depth at top"): the Step depth right under it, and a relief Contour's own step (its Leftover, "Ridge between passes")
+  { id: 'tool', hint: 'tabTool', icon: 'tool', rows: ['bit', 'adaptiveHeights', 'stepDepth', 'minimumStep', 'leftover', 'stockSides', 'stockFloor'] }, // TASK 1154: Adaptive heights' Minimum step under the Step depth (the widest spacing); Stock to leave (sides, floor) under the Step depth (plan A: the owner wants them on the first tab); // TASK 842: the bit, picked from the tool table; TASK 1111: no Custom diameter / shape rows; TASK 1153 (owner: "For roughing I basically usually just need tool and step depth, can you keep step depth at top"): the Step depth right under it, and a relief Contour's own step (its Leftover, "Ridge between passes")
   { id: 'geometry', hint: 'tabGeometry', icon: 'geometry', rows: ['boundary', 'boundaryShape', 'boundaryOffset', 'cutOffset', 'walls', 'wallSide', 'holdPart', 'tabCount', 'tabWidth', 'holdThickness'] }, // TASK S2: a Contour's Wall side; TASK 1107: Hold part (Off / Tabs / Onion skin) and its rows; TASK 1122: a Roughing's Supports and their rows, beside Hold part
   { id: 'supports', hint: 'tabSupports', icon: 'supports', rows: ['supports', 'columnDia', 'ribWidth', 'supportDir', 'supportSpacingX', 'supportSpacingY', 'supportX', 'supportY', 'supportBy', 'supportsReset'] }, // TASK 1131 (owner 2026-12-06: "I think support should be its own tab"): a Roughing's Supports rows (TASK 1122), out of Geometry; their own file stays on Passes
   { id: 'heights', hint: 'tabHeights', icon: 'heights', rows: ['cutDepth', 'sculptedOn', 'topDepth'] }, // TASK 1154: the Floor allowance row is Stock to leave: floor (Tool tab); // TASK S2 (owner turn 2740): 810's Bottom row is gone: the Depth is the one depth; TASK 1107: the Stock's Sculpted parts sit on
@@ -311,6 +312,14 @@ export function createCutPanel(hostEl, opts = {}) {
         </div>
         <div class="cut-presets"></div>
       </div>
+      <div class="cut-row" data-row="minimumStep"><!-- TASK 1154: Adaptive heights' Minimum step (shown only with it on; empty = calculated) -->
+        <button type="button" class="cut-field-label" data-hint="minimumStep"></button>
+        <div class="cut-inline cut-box">
+          <input type="text" class="cut-num cut-minimum-step" inputmode="decimal">
+          <span class="cut-unit">mm</span>
+        </div>
+        <div class="cut-calc-bar"><span class="cut-calc-tag">calculated</span><button type="button" class="cut-calc-reset" data-reset="minimumStep" hidden>Reset to calculated</button></div>
+      </div>
       <div class="cut-row" data-row="leftover"><!-- TASK 1124: a relief Contour's accuracy (its step and fill rings) -->
         <button type="button" class="cut-field-label" data-hint="leftover"></button>
         <div class="cut-inline cut-box">
@@ -353,7 +362,7 @@ export function createCutPanel(hostEl, opts = {}) {
   const clearTrigger = $('.cut-clear-trigger'), clearPop = $('.cut-clear-pop'), clearIc = $('.cut-clear-ic'), clearCur = $('.cut-clear-cur'); // TASK 745
   const bitTrigger = $('.cut-bit-trigger'), bitPop = $('.cut-bit-pop'), bitIc = $('.cut-bit-ic'), bitCur = $('.cut-bit-cur'), bitNoteEl = $('.cut-bit-note'), bitChangedEl = $('.cut-bit-changed'), bitLineEl = $('.cut-bit-line'); // TASK 842 / 852d; TASK 1085; TASK 1111: the line under the Tool menu
   const stepoverInput = $('.cut-stepover'), stepoverLen = $('.cut-stepover-len'), loopInput = $('.cut-loop');
-  const sidesInput = $('.cut-stock-sides'), stockFloorInput = $('.cut-stock-floor'); // TASK 1154
+  const sidesInput = $('.cut-stock-sides'), stockFloorInput = $('.cut-stock-floor'), minStepInput = $('.cut-minimum-step'); // TASK 1154
   // TASK 1153 (owner's settings audit): no Layout, Order, Min terrace width, Smoothing, boundary Tool, Raster angle or Split into files rows any more (their
   // values fixed where an operation starts: cut-plan.js / prepare-view.js; a stored value is kept and honoured)
   $('.cut-sculpted-on').setAttribute('role', 'group'); // TASK 898
@@ -402,7 +411,9 @@ export function createCutPanel(hostEl, opts = {}) {
   // TASK 1154: Stock to leave: the sides any number (a negative one cuts into the walls), the floor 0 or more
   sidesInput.addEventListener('change', () => { const n = parseUnit(sidesInput.value, docUnit()); if (n != null && Number.isFinite(n)) onSetField('stockSides', n); else renderFields(); });
   stockFloorInput.addEventListener('change', () => { const n = parseUnit(stockFloorInput.value, docUnit()); if (n != null && Number.isFinite(n) && n >= 0) onSetField('stockFloor', n); else renderFields(); });
-  const calcBars = Object.fromEntries(['boundaryOffset', 'topDepth'].map((f) => [f, {
+  // TASK 1154: Adaptive heights' Minimum step: 0 or more (0 = the file's own depth step); empty = calculated (Reset to calculated)
+  minStepInput.addEventListener('change', () => { const raw = minStepInput.value.trim(); if (raw === '') { onSetField('minimumStep', null); return; } const n = parseUnit(raw, docUnit()); if (n != null && Number.isFinite(n) && n >= 0) onSetField('minimumStep', n); else renderFields(); });
+  const calcBars = Object.fromEntries(['boundaryOffset', 'topDepth', 'minimumStep'].map((f) => [f, {
     tag: card.querySelector(`.cut-row[data-row="${f}"] .cut-calc-tag`),
     reset: card.querySelector(`.cut-row[data-row="${f}"] .cut-calc-reset`),
   }]));
@@ -510,6 +521,7 @@ export function createCutPanel(hostEl, opts = {}) {
     : field === 'holdThickness' ? (Number(current.holdThickness) > 0 ? Number(current.holdThickness) : holdDefaults(docUnit()).thickness)
     : field === 'stockSides' ? Number(current.record && current.record.stockSides) || 0 // TASK 1154: unset = none
     : field === 'stockFloor' ? Math.max(0, Number(current.record && current.record.stockFloor) || 0)
+    : field === 'minimumStep' ? contourMinStep(current.record) // TASK 1154: unset = calculated (a quarter of the Step depth)
     : field === 'boundaryOffset' ? boundaryOffsetBase() // TASK 810: unset = the calculated offset
     : field === 'topDepth' ? (Number(current.record && current.record.topDepth) > 0 ? Number(current.record.topDepth) : 0) // TASK 810: unset = the surface
     : SUPPORT_FIELD_BASE[field] ? SUPPORT_FIELD_BASE[field]() // TASK 1122: a support number (its spec's value: unset = the declared default)
@@ -631,6 +643,7 @@ export function createCutPanel(hostEl, opts = {}) {
   loopInput.addEventListener('change', () => onSetField('loop', loopInput.checked)); // TASK 750: the card's toggle widget (as Adaptive stepping)
   // the stepover is a percentage (its unit family ignored); TASK 1153: the Raster angle row that shared this stepper is gone (a new Raster pocket is Auto)
   attachStepper(stepoverInput, STEPPERS.stepover, { unit: () => 'mm', toDoc: (n) => n, read: () => (Number.isFinite(Number(current.stepover)) && current.stepover !== null ? Number(current.stepover) : POCKET_CLEARING.stepoverPct.default), commit: (n) => onSetField('stepover', n) }, { label: 'stepover', box: stepoverInput.closest('.cut-box') });
+  stepperFor('minimumStep', minStepInput, 'minimum step', { box: minStepInput.closest('.cut-box') }); // TASK 1154: from the calculated value while it is unset
   stepperFor('stockSides', sidesInput, 'stock to leave on the sides', { box: sidesInput.closest('.cut-box') }); // TASK 1154
   stepperFor('stockFloor', stockFloorInput, 'stock to leave on the floor', { box: stockFloorInput.closest('.cut-box') });
   stepperFor('boundaryOffset', boundaryOffsetInput, 'boundary offset', { box: boundaryOffsetInput.closest('.cut-box') }); // TASK 810: from the calculated value while it is unset
@@ -716,7 +729,10 @@ export function createCutPanel(hostEl, opts = {}) {
     const reliefContour = declares('adaptiveHeights') && Boolean(current.levels), heightsOn = reliefContour && adaptiveHeights(current.record);
     place('adaptiveHeights', reliefContour);
     heightsInput.checked = heightsOn;
-    place('stepDepth', declares('stepDepth') ? (heightsOn ? `Adaptive heights sets the heights: set its ${hintLabel('leftover')} instead.` : !adaptive || 'Adaptive stepping sets the steps: set its Resolution instead.') : false);
+    place('stepDepth', declares('stepDepth') ? !adaptive || 'Adaptive stepping sets the steps: set its Resolution instead.' : false); // TASK 1154: a relief Contour's Step depth is read with Adaptive heights on too (the widest spacing)
+    place('minimumStep', reliefContour && heightsOn); // TASK 1154: only with Adaptive heights on
+    minStepInput.value = lengthText(contourMinStep(current.record), { show: 'field', fractions: false }); // a tolerance-like length: always decimals
+    syncCalcBar('minimumStep', !(current.record && current.record.minimumStep != null && current.record.minimumStep !== ''));;
     place('leftover', reliefContour ? heightsOn || `Turn Adaptive heights on to set its ${hintLabel('leftover')}.` : false);
     leftoverInput.value = lengthText(contourLeftover(current.record), { show: 'field', fractions: false }); // a tolerance: always decimals, as the Resolution
     place('stepDeviation', declares('stepDeviation') && sloped ? adaptive || 'Turn Adaptive stepping on to set its Resolution.' : false);

@@ -22,13 +22,17 @@
 //     run's first) is cut there, not here: a vertical wall once, at its deepest (sameLoops). Written lines are reduced (Douglas-Peucker within STL_SLICE.simplifyMm, ONE-
 //     SIDED: a dropped point never lies on the part's side of its chord by more than RELIEF_CONTOUR.safeMm) or, with Smoothing, fitted once per loop (level-smooth.js
 //     smoothRing within the rest of the tolerance).
-//  5. THE FILL (Adaptive heights on: the Leftover h; task 1124's stepover s = contourStepover: twice the bit's radius h above its tip): a node p is SERVED by a line at
+//  5. THE FILL (Adaptive heights on: the Leftover h, "Ridge between passes"; task 1124's stepover s = contourStepover: twice the bit's radius h above its tip). TASK 1154
+//     (owner rulings 2026-12-07 turns 4822-4823, "like Fusion, plus a Minimum step"): the LEVELS are every Step depth (the WIDEST spacing, Fusion's maximum stepdown); the
+//     fill ADDS heights between them where the ground asks, each on the MINIMUM STEP grid (`grid`: the depths every Minimum step from the part's top, those closer than it
+//     to a level left out; none = every file depth, as before 1154), so no two heights are closer than it. A node p is SERVED by a line at
 //     height z within half a stepover of it, z between the lowest C within half a stepover of p (Cmin) and min(the highest there (Cmax), C(p) + the file's depth step):
-//     the bit passing there cuts p to within h (+ that step) of what it can reach. The levels (every h) serve most nodes; the others get EXTRA HEIGHTS: the fewest
-//     depths on the FILE's depth grid (origin-rules.js paramFormat: 0.001 of the document's unit, fileDepthStepMm) that serve them all (their intervals sorted by top,
-//     each new height the grid depth at or under the first one not served: the greedy stabbing, optimal); at an extra height only the loops passing within half a
-//     stepover of a node it serves are written. A node whose interval holds no file depth (C varies less than the file's depth step over half a stepover: truly FLAT
-//     ground) gets RINGS: each connected flat patch (split in bands of h when it is not that flat overall) is cut at the grid depth at or above its highest C (its
+//     the bit passing there cuts p to within h (+ that step) of what it can reach. The levels serve most nodes; the others get EXTRA HEIGHTS: the fewest heights of the
+//     grid (TASK 1154: the Minimum step's; none: the FILE's depth grid, origin-rules.js paramFormat: 0.001 of the document's unit, fileDepthStepMm) that serve them all
+//     (their intervals sorted by top, each new height the grid height at or under the first one not served: the greedy stabbing, optimal); at an extra height only the
+//     loops passing within half a stepover of a node it serves are written. A node whose interval holds no grid height (C varies less than the grid's step over half a
+//     stepover: FLAT ground for that grid) gets RINGS: each connected flat patch (split in bands of h when it is not that flat overall) is cut at the grid height at or
+//     above its highest C (its
 //     loops of that height near it, and RINGS one stepover apart inside it: the contours of its own distance to its edge, from its edge inward; where two edges' rings
 //     meet (a ridge of that distance) and leave a node farther than half a stepover from both, RIDGE rings between them).
 //
@@ -387,17 +391,18 @@ const RESULTS = new WeakMap(); // surface -> Map(key -> result)
  *   depths     the levels (base mm below the board's top, shallow to deep: stepped-cut.js depthList); each is put on the file's depth grid (`resolution`, fileDepthStepMm),
  *              the deepest never deeper than it was
  *   leftover   Adaptive heights' Leftover (mm; 0 = off: the levels alone, no fill); stepover = its fill stepover (contourStepover)
+ *   grid       TASK 1154: the depths (base mm, shallow to deep) its fill's heights may take: every Minimum step from the part's top (stepped-cut.js); null = every file depth
  *   smoothing  the Contour's Smoothing (mm, 0 = off: the lines reduced instead); cutter { shape, toolDia, angle, extra }; offset = its Offset (mm)
  *   supports   { regions, key } (the Roughings' hand-cut supports) | null; top = the part's top below the board's top (no height at or above it is cut)
  * -> { steps: [{ depth, loops: [{ polygon, ring, outer, fill, kind ('level' | 'extra' | 'flat' | 'ring') }] }] shallow to deep, counts, ms }
  */
-export function reliefContour(mesh, place, { depths, leftover = 0, stepover = 0, resolution = fileDepthStepMm('mm'), smoothing = 0, cutter, offset = 0, supports = null, top = 0 }) {
+export function reliefContour(mesh, place, { depths, leftover = 0, stepover = 0, grid = null, resolution = fileDepthStepMm('mm'), smoothing = 0, cutter, offset = 0, supports = null, top = 0 }) {
   const t0 = now();
   const tol = Number(smoothing) > 0 ? Number(smoothing) : 0, grow = tol * LEVEL_SMOOTH.contourGrowShare;
   // + HALF A CELL (the lines' safety, header 4): a point within half a cell of a node the bit so widened may stand at is a point the bit itself may stand at (anywhere
   // between the nodes, whatever the part does there: g never decreases), and every point of a line is put within half a cell of its edge's free node (toFreeHalf)
   const S = toolCentreSurface(mesh, place, { cutter, extra: (Number(offset) || 0) + grow + reliefHeightGrid(mesh).cell / 2, supports });
-  const key = JSON.stringify([depths, leftover, stepover, resolution, tol, top]);
+  const key = JSON.stringify([depths, leftover, stepover, grid, resolution, tol, top]);
   let byKey = RESULTS.get(S);
   if (!byKey) { byKey = new Map(); RESULTS.set(S, byKey); }
   if (byKey.has(key)) return byKey.get(key);
@@ -414,6 +419,15 @@ export function reliefContour(mesh, place, { depths, leftover = 0, stepover = 0,
   const h = Number(leftover) > 0 ? Number(leftover) : 0, s = Number(stepover) > 0 ? Number(stepover) : 0;
   if (h > 0 && s > 0 && levelK.length) {
     const t1 = now();
+    // TASK 1154: the heights the fill may take (in depth units, ascending): the Minimum step's grid less its heights closer than its step to a level; none: every file
+    // depth (candAt(k) = the deepest allowed height at or above depth k, -1 none)
+    let candAt = (k) => k;
+    if (Array.isArray(grid) && grid.length) {
+      const gap = grid.length > 1 ? grid[1] - grid[0] : 0, near = gap / delta - 1e-6;
+      const cand = [...new Set(grid.map((d) => Math.min(kD, Math.round(d / delta))))].filter((k) => k * delta > tTop + 1e-9 && k > 0 && !levelK.some((L) => Math.abs(L - k) < near && L !== k)).sort((a, b) => a - b);
+      candAt = (k) => { let a = 0, b = cand.length; while (a < b) { const m = (a + b) >> 1; if (cand[m] <= k) a = m + 1; else b = m; } return a ? cand[a - 1] : -1; };
+    }
+    counts.grid = Array.isArray(grid) ? grid.length : 0;
     const lowest = -(kD * delta) - 1e3;
     const Cmin = minDisc(C, W, H, s / 2, c, lowest), Cmax = maxDisc(C, W, H, s / 2, c);
     const zBottom = -kD * delta, zTopCut = -tTop - delta, kTop = Math.floor(tTop / delta + 1e-9); // a node is served between the deepest level and the part's top
@@ -429,7 +443,8 @@ export function reliefContour(mesh, place, { depths, leftover = 0, stepover = 0,
       let a = 0, b = levelK.length;
       while (a < b) { const m = (a + b) >> 1; if (levelK[m] < kLo) a = m + 1; else b = m; }
       if (a < levelK.length && levelK[a] <= kHi) continue;
-      if (kLo > kHi) flat[p] = 1; else iv.push(p, kLo, kHi);
+      const kc = kLo <= kHi ? candAt(kHi) : -1; // TASK 1154: the deepest grid height in the interval (none: flat for that grid)
+      if (kc < kLo) flat[p] = 1; else iv.push(p, kLo, kc);
     }
     // the GREEDY STABBING (the fewest points hitting every interval: intervals by their right end, each new point the right end of the first one not hit): in depth
     // units an interval is [kLo, kHi], sorted by kHi; a chosen depth k serves every later interval with kLo <= k (they all reach at least k: sorted)
@@ -462,7 +477,7 @@ export function reliefContour(mesh, place, { depths, leftover = 0, stepover = 0,
       for (const nodes of bands.values()) {
         let mx = -Infinity;
         for (const p of nodes) mx = Math.max(mx, C[p]);
-        const k = Math.floor(-mx / delta + 1e-9); // the grid depth at or above the highest C (k delta <= -mx)
+        const k = candAt(Math.floor(-mx / delta + 1e-9)); // the grid depth at or above the highest C (k delta <= -mx; TASK 1154: the fill's grid)
         if (k * delta <= tTop + 1e-9 || k <= 0) continue;
         counts.flatPatches++;
         let e = heights.get(k);

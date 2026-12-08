@@ -115,7 +115,7 @@ await (async () => {
     assert.strictEqual((await names()).length, 10, 'no 11th tab');
     assert(/Close a tab first/.test(await evalJs(`document.querySelector('.sk-doctabs-msg').textContent`)), 'the strip says why');
 
-    // phone (390 x 844, a finger): a 31 px row (TASK 608, owner ruling; was 45), tabs the full row height, close x / + >= 24 x 24; widths at 1, 2, 5, 10 tabs (real taps on "+"); one line that scrolls, the active tab in view
+    // phone (390 x 844, a finger): a 45 px row (TASK 1142, owner 2026-12-06 "a bit taller on phone": the 44 px touch size; TASK 608 had 31), tabs the full row height, close x / + >= 24 x 24; widths at 1, 2, 5, 10 tabs (real taps on "+"); one line that scrolls, the active tab in view
     await resetBufferLive(cdp);
     await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true, screenOrientation: { type: 'portraitPrimary', angle: 0 } });
     await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
@@ -125,7 +125,7 @@ await (async () => {
     const finger = touchGestures(send, { id: 0 }); // TASK 1064: a finger gesture is sent whole (tests/helpers/touch-gestures.js)
     const tap = async (sel) => { await evalJs(`document.querySelector('${sel}').scrollIntoView({ inline: 'nearest', block: 'nearest' })`); await sleep(80); const c = await center(sel); await finger.tap(c, 40); await sleep(350); };
     const tapNew = async () => { await tap('.sk-doctab-new'); await waitFor(`!!document.querySelector('.sk-tp-card[data-template="blank"]')`, 'the template modal'); await tap('.sk-tp-card[data-template="blank"]'); }; // TASK 651: through the Blank card
-    assert.strictEqual(await evalJs(`document.querySelector('.sk-doctabs').offsetHeight`), 31, 'phone: the strip row is 31 px (30 px tabs + its line)');
+    assert.strictEqual(await evalJs(`document.querySelector('.sk-doctabs').offsetHeight`), 45, 'phone: the strip row is 45 px (44 px tabs + its line; TASK 1142, was 31)');
     await checkPlace('phone');
     // TASK 1110: the phone row also holds the workspace switch (app-sidebar.js stageSwitch) after the chevron: the tabs share what is left of the row, the room
     // measured from the strip's other children (chevron, switch, "+", message line, with their margins) and its gaps; n tabs are each room / n wide, within 104..240 px

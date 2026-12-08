@@ -4932,6 +4932,21 @@ An archive of bugs reported by the owner and bugs found by the advisor or worker
 
 ---
 
+### BUG-923
+- **Date / turn:** 2026-12-08 (task `1156`)
+- **Reported by:** the merge gates (op-list-743-live failed in five gates in two days: "the drag moved Outside above the deep pocket" / "drag 2: Outside / deep pocket left unswapped")
+- **App(s) & host:** Shaper, the Operations list (Prepare's and the Simulation card's: one component), every platform; a phone shows it most (paths take seconds)
+- **Report:** dragging an operation while something finishes calculating drops the row back where it was.
+- **What was wrong:** a drag was ended by any repaint of the list. Every path that repaints it (a paths job's result `prepare-stage.js` onPathsChange -> refreshCutPanel, a plan edit, the spinner timer `spinLater`, a tap's lit row `onPick`, the Simulation card's `planChanged` / `enterReview`) ends in `createOpList().refresh()`.
+- **Cause:** `apps/shaper/src/op-list.js` refresh() began with `endDrag()` and then replaced every row, so the dragged row was gone and the pointerup found no drag.
+- **Fix:** a refresh asked for while a drag is live is held (`repaintWanted`) and done once by `endDrag()` when the drag ends (drop or cancel); the drop's own move is made first, so its repaint is that one. The dragged row, its marks and the drop target stay valid during the drag. The idle-paths waits in op-list-743-live (task 1132's workaround) are removed.
+- **Task id(s):** `1156`
+- **Fix merge sha:** pending (branch `agents/drag-refresh-1156`)
+- **Guarding test file(s):** `tests/op-list-drag-repaint-1156-node.test.js` (fails on main 202e9b1d: the dragged row is replaced at the first refresh), `tests/op-list-743-live.test.js`
+- **Status:** fixed (pending merge)
+- **Family:** `ui-input`
+- **History:** found by the 1132 / 1142 gates; reproduced and fixed in task `1156`.
+
 ### BUG-919
 - **Date / turn:** 2026-12-07 (task `1143`; found by task `1145`)
 - **Reported by:** task `1145` (the owner's Green Man relief, a second Roughing with a small bit): a spot left at the FULL board height, a 2.3 x 1.9 mm post standing 11.3 mm over the model

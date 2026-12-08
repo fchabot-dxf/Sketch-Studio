@@ -110,7 +110,10 @@ for (const [label, pred] of [['the metadata PATCH', metaPatch], ['the read of th
   await B.store.save(doc(50), { id: d.id, app: 'shaper' }); await B.store.flushDrive(d.id);
   await A.store.save(doc(2), { id: d.id, app: 'shaper' }); await advance(6000);
   assert.strictEqual(fileX(drive, d.id), 50, 'the other device\'s version stands');
-  assert.strictEqual(copies(drive).length, 1, 'our edit is kept as ONE conflicted copy');
+  assert.deepStrictEqual(copies(drive), [], 'TASK 1166: nothing is written before the user answers');
+  assert.strictEqual(A.store.questions().length, 1, 'the store asks');
+  await A.store.resolveConflict(d.id, 'both'); await settle();
+  assert.strictEqual(copies(drive).length, 1, 'our edit is kept as ONE conflicted copy (Keep both)');
   assert(/^Another device changed this design/.test(A.store.status(d.id).notice), 'and the notice says so');
 }
 console.log('drive-own-write-766-node: ok');

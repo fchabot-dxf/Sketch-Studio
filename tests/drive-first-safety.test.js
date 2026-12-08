@@ -43,6 +43,8 @@ function device(drive, { local = createMemoryAdapter(), skew = 0} = {}) {
   dev.store = createProjectStore({ adapter: router, now: () => clock + skew, channel: null, setTimer, clearTimer });
   return dev;
 }
+/** TASK 1166: the store ASKS before it keeps a conflicted copy; these tests answer "Keep both" (the former silent behaviour) to every open question. */
+const keepBoth = async (store) => { for (const q of store.questions()) await store.resolveConflict(q.id, 'both'); await settle(); };
 const names = (drive) => [...drive.files.values()].filter((f) => !f.trashed && /\.sketch\.json$/.test(f.name)).map((f) => f.name);
 const copies = (drive) => names(drive).filter((n) => /\(conflicted copy \d{4}-\d{2}-\d{2} \d{2}-\d{2}\)\.sketch\.json$/.test(n));
 
@@ -84,6 +86,8 @@ for (const skew of [0, 3_600_000, -3_600_000]) { // A's clock right, an hour ahe
   await B.store.save(doc(3), { id: d.id, app: 'shaper' }); await B.store.flushDrive(d.id); // B changes Drive meanwhile
   assert.strictEqual(fileX(drive, d.id), 3);
   A.offline = false; await advance(70000); // A reconnects: its retry meets a different version
+  assert.strictEqual(A.store.questions().length, 1, `skew ${skew}: the store ASKS, it does not decide`); assert.deepStrictEqual(copies(drive), [], 'nothing written before the answer');
+  await keepBoth(A.store);
   assert.strictEqual(fileX(drive, d.id), 3, `skew ${skew}: B's version is NOT overwritten`);
   const c = copies(drive); assert.strictEqual(c.length, 1, `skew ${skew}: A's edit is kept as ONE conflicted copy: ` + JSON.stringify(names(drive)));
   assert(c[0].startsWith('Door (conflicted copy '), c[0]);
@@ -103,7 +107,9 @@ for (const skew of [0, 3_600_000, -3_600_000]) { // A's clock right, an hour ahe
   await B.store.save(doc(3), { id: d.id, app: 'shaper' }); await B.store.flushDrive(d.id);
   const A2 = device(drive, { local: A.local }); // reload
   const cur = await A2.store.loadCurrent({ app: 'shaper' });
-  assert.strictEqual(xOf(cur), 3, 'the Drive version is what opens');
+  assert.strictEqual(xOf(cur), 2, 'TASK 1166: the local edit opens, held, and the store asks');
+  await settle(); assert.strictEqual(A2.store.questions().length, 1); assert.deepStrictEqual(copies(drive), []); assert.strictEqual(fileX(drive, d.id), 3);
+  await keepBoth(A2.store);
   assert.strictEqual(copies(drive).length, 1); assert.strictEqual(fileX(drive, d.id), 3);
   assert.strictEqual(await A.local.getMeta('driveShadow:' + d.id), null);
   assert(/kept as "Door \(conflicted copy/.test(A2.store.status(d.id).notice), 'the message is shown');
@@ -120,6 +126,8 @@ for (const skew of [0, 3_600_000, -3_600_000]) { // A's clock right, an hour ahe
   await tab1.store.save(doc(10), { id: d.id, app: 'shaper' }); await tab1.store.flushDrive(d.id);
   st2.joints.set('mine', { x: 5, y: 5 });
   await buf2.flush();
+  assert.strictEqual(tab2.store.questions().length, 1, 'tab 2 meets the version tab 1 made: asked');
+  await keepBoth(tab2.store);
   assert.strictEqual(fileX(drive, d.id), 10, 'tab 1\'s write stands');
   assert.strictEqual(copies(drive).length, 1, 'tab 2\'s edit was kept as a conflicted copy');
   await settle();
@@ -166,7 +174,7 @@ for (const skew of [0, 3_600_000, -3_600_000]) { // A's clock right, an hour ahe
   assert.strictEqual(cur.projectId, p.id, 'in the same project');
   assert.strictEqual(await A.local.getMeta('currentDesign'), cur.id, 'the pointer follows');
   assert.strictEqual(fileX(drive, cur.id), 8); assert.strictEqual(await A.local.getMeta('driveShadow:' + d.id), null);
-  assert(/removed from Google Drive/.test(A2.store.status(cur.id).notice), 'a message is shown');
+  assert(/deleted on another device; your copy was saved again as a new file/.test(A2.store.status(cur.id).notice), 'a message is shown');
 }
 { // (b) the project is gone too: recreated in "My Designs" on Drive (never on this device)
   const drive = createFakeDrive(); const A = device(drive);
@@ -283,8 +291,10 @@ for (const outcome of [500, null]) {
   await B.store.save(doc(3), { id: d.id, app: 'shaper' }); await B.store.flushDrive(d.id);
   const A2 = device(drive, { local: A.local });
   const [x, y] = await Promise.all([A2.store.get(d.id), A2.store.get(d.id)]);
+  await settle(); assert.strictEqual(A2.store.questions().length, 1, 'G2: two concurrent loads, ONE question');
+  await keepBoth(A2.store);
   assert.strictEqual(copies(drive).length, 1, 'G2: two concurrent loads, ONE conflicted copy: ' + JSON.stringify(names(drive)));
-  assert.strictEqual(xOf(x), 3); assert.strictEqual(xOf(y), 3);
+  assert.strictEqual(xOf(x), 2); assert.strictEqual(xOf(y), 2);
 }
 {
   const drive = createFakeDrive(); const A = device(drive);
@@ -311,7 +321,7 @@ for (const outcome of [500, null]) {
   const p = await A.store.createProject('P'); const d = await A.store.newDesign('Door', { app: 'shaper', projectId: p.id });
   await A.store.save(doc(1), { id: d.id, app: 'shaper' }); await A.store.flushDrive(d.id);
   await B.store.open(d.id); await B.store.save(doc(3), { id: d.id, app: 'shaper' }); await B.store.flushDrive(d.id);
-  await A.store.save(doc(2), { id: d.id, app: 'shaper' }); await A.store.flushDrive(d.id); // conflict: copy #1
+  await A.store.save(doc(2), { id: d.id, app: 'shaper' }); await A.store.flushDrive(d.id); await keepBoth(A.store); // conflict: asked, answered Keep both: copy #1
   await A.store.save(doc(4), { id: d.id, app: 'shaper' }); await A.store.flushDrive(d.id); // newer edit, same foreign Drive version
   assert.strictEqual(copies(drive).length, 1, 'G2: one copy per foreign version: ' + JSON.stringify(names(drive)));
   const cf = [...drive.files.values()].find((f) => /conflicted copy/.test(f.name));

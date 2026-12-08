@@ -5209,3 +5209,18 @@ Audit-only findings live in their dedicated audit documents rather than being du
 - **Status:** fixed (pending merge)
 - **Family:** `ui-input`
 - **History:** reported by the owner 2026-12-08; reproduced on the phone viewport and fixed in task `1158`.
+
+### BUG-932
+- **Date / turn:** 2026-12-08 (task `1168`)
+- **Reported by:** the owner, on his phone, live site, design "banc de lamitie" (screenshot `.evidence/1168/owner-export-view.png`): the Export view's header button is a blank blue pill
+- **App(s) & host:** SketchStudio, the ☰ Export… view, a phone (the stage switch shows where the header hides)
+- **Report:** on the Export view the stage switch (the pill right of the drawer handle) had no label.
+- **What was wrong:** Export… is a view, not a stage. `route('export')` (`apps/sketchstudio/main.js`) called the chrome's `setActiveStage('export')`, and the shared drawer (`packages/ui/app-sidebar.js` `setActiveStage`) wrote the label of the stage with that id into the pill: none exists, so it wrote the empty string.
+- **Cause:** `setActiveStage` took an id that is not in the stage list as "no name" and blanked the pill (the id is still needed by the header's tabs and `data-sk-stage="export"`, the Export view's tab-strip surface).
+- **Fix:** an id that is not a stage leaves the switch naming the stage the user came from (Design), in the one place that writes it; it still opens the stage menu to go back. Also in task 1168: Download SVG / Download DXF removed from the drawer (one Export…), the form remembers its settings (SettingsManager `SKETCHSTUDIO_EXPORT`, per device) and names the file after the open design.
+- **Task id(s):** `1168`
+- **Fix merge sha:** pending (branch `agents/one-export-1168`)
+- **Guarding test file(s):** `tests/export-form-1168-live.test.js` (fails on main: the pill reads empty on the Export view, the drawer lists Download SVG / DXF), `tests/export-form-1168-node.test.js`
+- **Status:** fixed (pending merge)
+- **Family:** `ui-input`
+- **History:** reported by the owner 2026-12-08; reproduced from his screenshot and fixed in task `1168`.

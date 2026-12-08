@@ -87,6 +87,10 @@ const DEFAULT_SETTINGS = {
     // Task 1092: Shaper's FUSION PART DETAIL (mm): the cell of the machined part the Fusion panel sends to the add-in (apps/shaper/src/fusion-part.js, its only
     // reader and writer; the Simulate panel's "Fusion part detail" field, the Fusion panel only). Finer = slower and more Fusion memory. Per device, never in a document.
     SHAPER_FUSION_PART_DETAIL_MM: 0.2,
+    // Task 1168: SketchStudio's EXPORT form, the settings of the last export ({ type, onlyLines, precision, arcApprox, arcSeg, scale, units, invertY, dxfVersion });
+    // null = the form's first-use defaults. Read and written only by apps/sketchstudio/ui/export-form.js (it validates every field on read). Per device (how he exports
+    // follows his habit, not one design), not synced, never in a document.
+    SKETCHSTUDIO_EXPORT: null,
 
     // Debug
     SHOW_DEBUG_OVERLAY: false,

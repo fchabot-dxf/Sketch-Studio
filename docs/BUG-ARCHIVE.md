@@ -4932,6 +4932,21 @@ An archive of bugs reported by the owner and bugs found by the advisor or worker
 
 ---
 
+### BUG-930
+- **Date / turn:** 2026-12-08 (task `1160`)
+- **Reported by:** owner (Android Chrome phone, Shaper's Design tab, Coincident): "When I hover a second selection with a constraint tool I expect it to apply ... select one point, hover-select the second"; and "hover select doesn't deselect ... I can continue to use coincident with other geometry and the hover selection is still highlighted"
+- **App(s) & host:** the shared Design tab (SketchStudio, Shaper, Pen Plotter, Trace), a touch screen, every constraint tool (Coincident, Horizontal / Vertical, Parallel, Perpendicular, Collinear, Tangent, Equal, Midpoint, Symmetric)
+- **Report:** tap a first point, press on empty ground and drag onto a second target (it lights), lift: nothing is applied; and what was lit stays lit.
+- **What was wrong:** (1) a design gap in the touch press: a finger's press is held until it lifts or leaves its 8 px circle (TASK 1030), and a finger that left the circle pressed the tool AT THE SPOT IT WENT DOWN (`input-manager.js` releaseHeldTouch). A constraint tool picks on the press, so the owner's press on empty ground picked nothing, and the lift (the drag's end, the lit target) was never read. A tap on the same target picks. (2) a finger hovers only while it is down, but nothing cleared the hover state (`hoveredJoint / hoveredShape / hoveredConstraint`) when it lifted or was cancelled: touch has no pointerleave. Display only: picks read the snap (toolSnap), not the hover; only the lock button's target (`lock-state.js`) reads `hoveredShape`.
+- **Cause:** (1) `releaseHeldTouch` for a finger that moved away pressed at the press point for every tool. (2) no clear of the hover state at a touch lift / cancel.
+- **Fix:** (1) for a constraint tool (`CONSTRAINT_TOOLS`) a finger that leaves its circle before the hold timer is a `dragPick`: the pick is the very press a tap makes, run with the lift's own coordinates (`runPointerDown(e)` at the pointerup), so it takes the candidate there with the tool's own picks; a drag that ends on nothing picks nothing and keeps the pick already made; a second finger drops it (pinch). A hold of 500 ms first, and the mouse, are unchanged. (2) `endTouchPress` (the touch lift / cancel / pinch lift) calls `clearHover(state)`.
+- **Task id(s):** `1160`
+- **Fix merge sha:** pending (branch `agents/hover-pick-1160`)
+- **Guarding test file(s):** `tests/constraint-drag-pick-1160-node.test.js` (fails on main 8db843ce: the lift made nothing; the hover stayed lit), `tests/constraint-drag-pick-1160-live.test.js`
+- **Status:** fixed (pending merge)
+- **Family:** `ui-input`
+- **History:** reported by the owner 2026-12-08; reproduced and fixed in task `1160`.
+
 ### BUG-923
 - **Date / turn:** 2026-12-08 (task `1156`)
 - **Reported by:** the merge gates (op-list-743-live failed in five gates in two days: "the drag moved Outside above the deep pocket" / "drag 2: Outside / deep pocket left unswapped")

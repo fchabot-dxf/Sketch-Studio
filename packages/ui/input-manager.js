@@ -992,7 +992,7 @@ function setupEventListeners(svg, state) {
         // shared menu opens beside the finger. The release of a hold that fired is consumed here: it is not a click.
         let holdWasPlacing = false;
         let lastTouchAt = 0; // ms of the last touch pointer event: a `contextmenu` right after it belongs to the touch hold
-        const endTouchPress = () => { touchPointerDown = false; lastTouchAt = Date.now(); };
+        const endTouchPress = () => { touchPointerDown = false; lastTouchAt = Date.now(); clearHover(state); }; // TASK 1160: a finger hovers only while it is down: its lift or cancel leaves nothing lit (no pointer ever "leaves" after a lift)
         const hold = createLongPress({
             onFire: (x, y, down) => {
                 if (!isActiveFn()) return;
@@ -1055,6 +1055,10 @@ function setupEventListeners(svg, state) {
         // The fingers of a pinch / pan (every finger after the first, and a first finger whose held press was dropped) are the pinch's only: their
         // releases go to the pan / zoom alone, never to the tool as a click.
         let heldTouch = null; // { e, timer }
+        // TASK 1160: a constraint tool's finger that left its hold-still circle before the hold timer: the pointer id, or null. Its pick is made where it LIFTS
+        // (the owner's press-drag onto a highlighted point, then lift), by the very press a tap makes, with the lift's own coordinates; where it went down
+        // is no pick (the drag has no other meaning with these tools: nothing pans or moves). A hold of LONG_PRESS_MS first still presses at the spot.
+        let dragPick = null;
         const pinchFingers = new Set();
         function releaseHeldTouch() {
             const h = heldTouch;
@@ -1072,6 +1076,7 @@ function setupEventListeners(svg, state) {
                 if (!e.isPrimary) {
                     hold.cancel();
                     pinchFingers.add(e.pointerId);
+                    if (dragPick !== null) { pinchFingers.add(dragPick); dragPick = null; } // a second finger: a pinch / pan, no pick
                     if (heldTouch) { pinchFingers.add(heldTouch.e.pointerId); dropHeldTouch(); }
                 }
                 else if (!dragArrowUnder(svg, { x: e.clientX, y: e.clientY }, true, snapBoostFor(true))) { // a finger on a drag arrow grabs it at once
@@ -1088,7 +1093,8 @@ function setupEventListeners(svg, state) {
             if (e.pointerType === 'touch' && (hold.fired && hold.pointerId === e.pointerId || hold.move(e))) { e.preventDefault(); return; }
             if (heldTouch && heldTouch.e.pointerId === e.pointerId) {
                 if (Math.hypot(e.clientX - heldTouch.e.clientX, e.clientY - heldTouch.e.clientY) <= LONG_PRESS_SLOP) { e.preventDefault(); return; }
-                releaseHeldTouch(); // the finger moves away: a one-finger press (a drag, a draw), from where it went down
+                if (CONSTRAINT_TOOLS.includes(state.currentTool)) { dragPick = heldTouch.e.pointerId; dropHeldTouch(); } // TASK 1160: the pick waits for the lift
+                else releaseHeldTouch(); // the finger moves away: a one-finger press (a drag, a draw), from where it went down
             }
             try{ handlePointerMove(e, svg, state); } catch(err){ console.error('[input-manager] handlePointerMove error', err); }
         });
@@ -1102,6 +1108,7 @@ function setupEventListeners(svg, state) {
                 return;
             }
             if (heldTouch && heldTouch.e.pointerId === e.pointerId) releaseHeldTouch(); // a tap: its press, then its release
+            else if (dragPick === e.pointerId) { dragPick = null; runPointerDown(e); } // TASK 1160: the lift is the pick: the press a tap makes, here
             if (e.pointerType === 'touch') {
                 endTouchPress();
                 const consumed = hold.fired && hold.pointerId === e.pointerId;
@@ -1119,6 +1126,7 @@ function setupEventListeners(svg, state) {
         svg.addEventListener('pointercancel', (e) => {
             if (e.pointerType !== 'touch') return;
             if (heldTouch && heldTouch.e.pointerId === e.pointerId) dropHeldTouch();
+            if (dragPick === e.pointerId) dragPick = null;
             pinchFingers.delete(e.pointerId);
             endTouchPress(); hold.cancel();
             try { handlePanZoomPointerUp(e, svg, state); } catch (_) { }

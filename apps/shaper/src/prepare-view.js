@@ -363,14 +363,15 @@ export function mountPrepareView(state, svgEl, opts = {}) {
   //   - kind 'loop' -> ONE <path fill-rule="evenodd"> = outer loop polygon + DIRECT holes open;
   //   - kind 'profile' -> resolveProfileViews.get(id).d, evenodd style;
   //   - kind 'chain' -> edgeStrokeMarkup for each member shape.
-  const targetMarkup = (t, cls) => {
+  // TASK 1162: `withHoles` = draw a `loop:` key as its AREA (outline + the derived face's direct holes, the default) or as its own OUTLINE only (false)
+  const targetMarkup = (t, cls, withHoles = true) => {
     if (!t) return '';
-    if (t.kind === CONTOUR_KIND) return targetMarkup(parseKey(t.id), cls); // TASK 792: a part's Contour highlights the part
+    if (t.kind === CONTOUR_KIND) return targetMarkup(parseKey(t.id), cls, withHoles); // TASK 792: a part's Contour highlights the part
     if (t.kind === 'loop') {
       const outerLoop = loopById.get(t.id);
       if (!outerLoop) return '';
       const prof = derivedProfileForLoop(t.id, loops, loopPolys, state);
-      const holePolys = (prof && prof.inners ? prof.inners : []).map((hid) => loopPolys[hid]).filter((p) => p && p.length >= 3);
+      const holePolys = !withHoles ? [] : (prof && prof.inners ? prof.inners : []).map((hid) => loopPolys[hid]).filter((p) => p && p.length >= 3);
       return profilePathMarkup(outerLoop.polygon, holePolys, cls);
     }
     if (t.kind === 'profile') {
@@ -883,7 +884,7 @@ export function mountPrepareView(state, svgEl, opts = {}) {
   };
   const refreshLook = () => {
     renderHeightMap();
-    renderCuts(); renderToolpaths(); renderChips(); renderHandles(); renderSupports(); refreshEdgeClasses(); // TASK 1122: + the supports
+    renderSelection(); renderCuts(); renderToolpaths(); renderChips(); renderHandles(); renderSupports(); refreshEdgeClasses(); // TASK 1122: + the supports
     // TASK 449: the one-line direction legend shows only while a visible (hovered / selected) cut has a travel direction
     const legend = document.getElementById('prepare-dir-legend');
     if (legend) legend.hidden = !drawnItems().some(({ look }) => look.hasTravel); // TASK 817: a faint look's dashes march too (faintly): the legend explains them
@@ -891,7 +892,10 @@ export function mountPrepareView(state, svgEl, opts = {}) {
 
   const renderSelection = () => {
     let out = '';
-    for (const t of selection.values()) out += targetMarkup(t, 'sk-hl sk-hl-select');
+    // TASK 1162: an OPERATION's own display (its card open, or its list row tapped: rowOpId) lights the loops IN its record: a `loop:` key its own outline, never the derived
+    // face's holes (not in the record: another operation may own them). A plain selection (no operation shown: the pick preview) keeps the AREA look (outline + holes).
+    const ofOperation = Boolean(activeOp() || rowOpId());
+    for (const t of selection.values()) out += targetMarkup(t, 'sk-hl sk-hl-select', !ofOperation);
     selectG.innerHTML = out;
   };
   const renderHover = () => {

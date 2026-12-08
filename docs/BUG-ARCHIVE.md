@@ -4947,6 +4947,21 @@ An archive of bugs reported by the owner and bugs found by the advisor or worker
 - **Family:** `ui-input`
 - **History:** found by the 1132 / 1142 gates; reproduced and fixed in task `1156`.
 
+### BUG-925
+- **Date / turn:** 2026-12-08 (task `1157`)
+- **Reported by:** the owner, on his phone, live app (07:48): "Stock and pocket gets a spinner that doesn't seem to end"; "I edit the path to be valid but it won't calculate either, but a refresh now loads when the paths are valid"; his Simulation "Waiting for 1 operation to finish" for good
+- **App(s) & host:** Shaper (Prepare's rows, the Simulation stage, the exports), every host; the page's paths worker
+- **Report:** after one module fetch failed (his report: `Failed to fetch dynamically imported module ... OrbitControls.js`, `paths worker failed`), every row spun for good and nothing calculated until a reload.
+- **What was wrong:** the paths worker raised an `error` event (its script or an import did not load). The port failed the jobs it held but KEPT that worker as the port's worker (op-paths.js workerPort), so every later job was posted to a worker that never answers: in flight for good (his report: an export posted 35 minutes before), rows spinning, the Simulation waiting. The failed jobs' error was also filed as their result for good (content-addressed), so even a fresh worker would not have been asked again for the same inputs.
+- **Cause:** `apps/shaper/src/op-paths.js` workerPort (`onerror` -> onFail only; the worker kept; no bound on a worker that never loads) and setPathsPort's failure handler (an error result filed per job).
+- **Fix:** workerPort discards a failed worker (terminate) and makes ONE fresh worker for the next job; the worker says `ready` (paths-worker.js) and a worker not ready within LOAD_MS (30 s) has failed; two failures before it was ever ready give the port up (no retry loop; its jobs end at once) until Recalculate restarts it. failAll: every job ends with an outcome, nothing stays in flight (exports reject); a paths job's item reads OUT OF DATE (the existing mark: nothing is filed as a result; Recalculate asks again), the page is told (onFailure: Prepare's notice "Could not work out the paths: the calculator did not load. Check your connection, then press Recalculate.").
+- **Task id(s):** `1157`
+- **Fix merge sha:** pending (branch `agents/sim-wait-1157`)
+- **Guarding test file(s):** `tests/paths-worker-failed-1157-node.test.js` (fails on main: no onFailure; a fake worker that fails to load, never says ready, fails twice)
+- **Status:** fixed (pending merge)
+- **Family:** `export-svg`
+- **History:** reported by the owner 2026-12-08; fixed in task `1157`. Not caused by task 1156 (its held repaint): the cam report shows the worker failure.
+
 ### BUG-924
 - **Date / turn:** 2026-12-08 (task `1157`; the same on 2026-12-06 after a page refresh)
 - **Reported by:** the owner, on his phone, live app (a relief with a Roughing and a Contour): the page opened on the Simulation stage shows the uncut board and "Waiting for 1 operation to finish" for good; Prepare shows nothing calculating (both rows have their words and paths). "if its calculating in simulation and not in prepare it isnt normal"

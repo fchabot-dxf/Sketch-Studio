@@ -5,3 +5,4 @@ import { createPathsServer } from './op-derive.js';
 
 const server = createPathsServer({ post: (msg) => self.postMessage(msg), schedule: (fn) => setTimeout(fn, 0) });
 self.onmessage = (e) => server.receive(e.data);
+self.postMessage({ type: 'ready' }); // TASK 1157: the script and every import have loaded (op-paths.js workerPort: a worker that never says so is a failed one)

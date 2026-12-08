@@ -4947,6 +4947,21 @@ An archive of bugs reported by the owner and bugs found by the advisor or worker
 - **Family:** `ui-input`
 - **History:** found by the 1132 / 1142 gates; reproduced and fixed in task `1156`.
 
+### BUG-924
+- **Date / turn:** 2026-12-08 (task `1157`; the same on 2026-12-06 after a page refresh)
+- **Reported by:** the owner, on his phone, live app (a relief with a Roughing and a Contour): the page opened on the Simulation stage shows the uncut board and "Waiting for 1 operation to finish" for good; Prepare shows nothing calculating (both rows have their words and paths). "if its calculating in simulation and not in prepare it isnt normal"
+- **App(s) & host:** Shaper, the Simulation stage's 3D view, every platform (a slow device or a slow load of three.js shows it)
+- **Report:** a reload on the Simulation stage leaves the 3D board built from some of the paths (or none) and the wait line standing, after every path is made.
+- **What was wrong:** the page opened on that stage enters the 3D view twice a moment apart (shaper-app.js enterReview): first with the empty design the page starts with (nothing to wait for; it then loads three.js, `await mountReviewView`), then with the restored design (it waits for its paths). The first call came back from loading three.js and, with no check that a later call had replaced it, built the restored design's board BEFORE its paths were generated. The 3D view files a board under the design's signature (review-view.js refresh(sig); reviewSig has no paths in it), so the second call, its paths done, found the view "up to date" and drew nothing. Prepare's rows read the paths, so they were fine. Measured on main with three.js delayed 3 s: the board built with 666166 triangles (the Roughing only) while the Contour was generating, and stayed so after it finished (the carved board has 461308 + the Contour's: tests/sim-wait-1157-live.test.js).
+- **Cause:** `apps/shaper/src/shaper-app.js` enterReview: `if (call !== reviewCall) return;` was checked once, after the paths wait, never after `await mountReviewView(...)`; two calls needing the view could also mount it twice.
+- **Fix:** the 3D entry is one declared sequence, `apps/shaper/src/review-enter.js` enterThreeD (wait for the paths, the view, build) with the last-call check after EVERY wait, and `createViewMount` (the view mounted once, shared by the calls waiting for it); shaper-app.js enterReview ends with it.
+- **Task id(s):** `1157`
+- **Fix merge sha:** pending (branch `agents/sim-wait-1157`)
+- **Guarding test file(s):** `tests/review-enter-1157-node.test.js` (fails on main: no review-enter.js; with the check after the view removed: the first call builds with 1 path job generating), `tests/sim-wait-1157-live.test.js` (red on main, desktop and phone: the page reloaded on the Simulation stage with three.js arriving late)
+- **Status:** fixed (pending merge)
+- **Family:** `export-svg`
+- **History:** reported by the owner 2026-12-06 and 2026-12-08; reproduced and fixed in task `1157`. Not fixed here: `reviewView.refresh(sig)` still skips a build whose signature is the last one built, and the stock card's typed thickness (shaper-app.js stock card onChange) still refreshes the view without waiting for the paths (the same class of early build; no report of it).
+
 ### BUG-919
 - **Date / turn:** 2026-12-07 (task `1143`; found by task `1145`)
 - **Reported by:** task `1145` (the owner's Green Man relief, a second Roughing with a small bit): a spot left at the FULL board height, a 2.3 x 1.9 mm post standing 11.3 mm over the model

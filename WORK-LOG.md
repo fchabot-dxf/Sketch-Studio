@@ -20622,3 +20622,35 @@ My bits and the Tool dropdown organised by type tabs; one short size line per bi
 - 5. packages/ui/tool-ribbon.js fit(): a section of two tools or more is as wide per tool as its widest label needs (--sk-ribbon-unit, canvas measureText): a label never leaves its button. Shaper Prepare: ROUGHING|CONTOUR text gap 0.8 px from 820 px up (before) -> 8.8 px (after).
 - Tests: new bit-tabs-1148-node, bit-label-1148-node, bit-tabs-1148-{desktop,phone,ipad}-live, ribbon-labels-1148-{shaper,sketchstudio,penplotter,trace}-live; old tests updated for tabs and the short line; three live phases moved out of tests/helpers (a change there makes every live test a merge-gate pick).
 - Evidence: .evidence/1148/ (before-* from a base copy of f84315b4, after-* from this branch).
+
+## TURN 1154
+Stock to leave, Adaptive heights like Fusion with a Minimum step, rest machining (relief Contour and Roughing), fewer starts (owner turns 4817-4823; plan_1154).
+- STEP 1 (62535b37 fixture made on origin/main 202e9b1d BEFORE any change; d72e1bda): #core stepped-cut STOCK_TO_LEAVE, the pair `stockSides` (signed) / `stockFloor` (>= 0)
+  on every Roughing and Contour. Sides = a Roughing's allowance (relief grid engine: the part grown by it; negative: shrunk first by a flat-disc erosion; polygon engines:
+  the material offset by it) and a Contour's offset (levelsWorkRecord); floor = the model LIFTED (liftedRec: levels / slope / height map placed higher, placeLevels /
+  placeSlope moved here from cut-plan) and the deepest level higher (levelsBand). Card: two rows on the Tool tab under the Step depth; the Finish allowance / Floor
+  allowance / Offset rows gone from Roughing and Contour (a stored Offset is kept and honoured: CUT_TYPES noRows). DOC_VERSION 5; shaper-doc migrateStock (every read,
+  idempotent, before fixRemovedSettings). The saved design (tests/stock-saved-1154*.js) opens byte-identical. What the pair cannot say is KEPT as stored: a Roughing's
+  Offset on a part WITH levels, a Floor allowance on a relief or slope. New relief Roughing default kept 0 / 0 (the 0.5 mm / 1/64 in proposal awaits the owner).
+- STEP 2 (e5a633c4, 2a167fe3): a relief Contour's Step depth is the WIDEST spacing; Adaptive heights ON adds heights only on the Minimum step's grid (relief-contour.js
+  `grid`), never closer than it; unset = calculated (CONTOUR_MIN_STEP.shareOfStep: a quarter of the Step); 0 = the file's own grid (1124's heights). Gentle ground no grid
+  height serves keeps at most a Minimum step more (no rings there: the owner's thousands of passes were these rings); a truly flat floor still gets rings at its own height
+  (Fusion's flat area detection). migrateAdaptive (version < 5): Step := Leftover, Minimum step := 0: byte-identical. Card: Minimum step row (only with Adaptive on).
+- STEP 3 (b07042e6): rest machining of the relief Contour ("Only cut what is left", "Ignore stock less than", Passes tab): cut-plan restSourcesOf hands `restFrom` (every
+  non-suppressed operation above it in the list on its part, ticked or not); #core rest-stock.js carves them with the Review's own carve (relief-model carvePlanOf); the
+  Contour cuts only where counted stock (more than the ignore above the part grown by the passes' own sideways slack) meets its bit at its target; whole loops closed,
+  else open pieces (levelLines moved here from relief-rough.js). Calculated ignore (restIgnoreOf): max(CONTOUR_LEFTOVER.minMm, each Contour's ridge).
+- STEP 4 (65b55465): rest machining of the relief Roughing (relief-rough.js header 7b) + task 1145's trench fixture (tests/rest-rough-1154-node). BUG-920 found (open).
+- STEP 5 (21f67da7, 0c97d1b2, 2a167fe3): a flat patch band's rings joined into one open pass where the link is safe (<= 1.5 stepovers, over the same band); gentle
+  ground no longer ringed (the passes' main source); level loops not joined (no clean rule found).
+- Tests: stock-saved-1154, stock-engine-1154, adaptive-min-step-1154, rest-contour-1154, rest-rough-1154, ring-join-1154 (node), stock-rest-rows-1154-live; old tests
+  updated for the renamed rows / fields / version (the list in the report). Evidence: .evidence/1154/ (runs/*.json, table.mjs, batch-*.out, gate-*.out, live/).
+- MEASURED (.evidence/1154/runs, node, the app's derivation; Rough 1/4 in end mill 0.5 mm + C1 1/8 in ball + C2 1/16 in tapered ball; new Contour defaults):
+  coin BEFORE C1 704 lv / 2853 passes / 179 m / 8.9 s, C2 987 / 4404 / 262 m / 10.0 s, leftover (normal) mean 0.0225 p90 0.054 max 0.976
+  coin AFTER  C1 75 / 307 / 19.8 m / 1.1 s, C2 82 / 358 / 22.0 m / 1.0 s, leftover mean 0.055 p90 0.105 max 0.992
+  plate BEFORE C1 1545 / 17068 / 1279 m / 65 s, C2 2215 / 29311 / 2128 m / 83 s, leftover mean 0.021 p90 0.036; AFTER C1 101 / 1714 / 107 m / 6.1 s, C2 110 / 1832 / 122 m / 5.2 s, leftover mean 0.040 p90 0.069
+  claude40 BEFORE (no carve: out of memory with it) C1 3093 / 22531 / 2479 m / 124 s, C2 4323 / 48673 / 4258 m / 199 s; AFTER C1 427 / 6229 / 539 m / 23.5 s, C2 463 / 12287 / 695 m / 24.8 s
+  Green Man BEFORE (no carve: out of memory) C1 1856 / 26522 / 1711 m / 179 s, C2 2675 / 46789 / 2887 m / 240 s; AFTER C1 183 / 5642 / 237 m / 20.7 s, C2 210 / 6433 / 284 m / 17.9 s, leftover mean 0.040 p90 0.076
+  Adaptive off / on at Step 1/32 in (C1 passes): coin 48 / 106, plate 169 / 510, claude40 686 / 1973, Green Man 591 / 1844. Rest C2 (length): coin 22.0 -> 21.7 m, plate 122 -> 99 m, claude40 695 -> 635 m, GM 284 -> 237 m (passes up: open pieces), leftover unchanged.
+  Rest Roughing 2 (1/16 in after the 1/4 in): coin 4.55 -> 1.88 m, plate 30.4 -> 3.25 m, claude40 114 -> 10.5 m, GM 60.8 -> 6.8 m (generation 8-110 s: the stock carve).
+- GATE: gate:quick in full at 2a167fe3 / d71489a2: GATE tier=quick files=774 pass=774 fail=0. Live: 58 files of the scan list (+ the 6 the two .js modules stand for), one at a time in 30 min takes; failures fixed (rows / counts; the 1076 sim helper's re-migrated Step depth) and rerun: all 13 reruns rc 0 (.evidence/1154/live-reruns.out).

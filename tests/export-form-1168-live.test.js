@@ -84,7 +84,7 @@ await (async () => {
       v('export-approx-arcs').checked = o.arcApprox; v('export-arc-segments').value = o.arcSeg; v('export-scale').value = o.scale; v('export-units').value = o.units; v('export-invert-y').checked = o.invertY; v('export-dxf-version').value = o.dxfVersion; })()`);
     const stageNames = () => evalJs(`({ pill: document.querySelector('.sk-stage-switch-name').textContent, tabs: [...document.querySelectorAll('.sk-header-tab')].map((b) => b.dataset.tab + (b.classList.contains('active') ? '*' : '')) })`);
     const items = () => evalJs(`[...document.querySelectorAll('.sk-sidebar-item[data-action]')].map((b) => b.dataset.action)`);
-    const DEFAULTS = { type: 'svg', onlyLines: true, precision: '6', arcApprox: false, arcSeg: '32', scale: '1', units: 'world', invertY: false, dxfVersion: 'r12' };
+    const DEFAULTS = { type: 'svg', onlyLines: true, precision: '6', arcApprox: false, arcSeg: '32', scale: '1', units: 'design', invertY: false, dxfVersion: 'r12' };
     const CHANGED = { type: 'dxf', onlyLines: false, precision: '3', arcApprox: true, arcSeg: '16', scale: '25.4', units: 'mm', invertY: true, dxfVersion: 'r2000' };
 
     const phase = async (label, w, h, isTouch) => {

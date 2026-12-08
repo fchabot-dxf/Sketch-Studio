@@ -5209,3 +5209,18 @@ Audit-only findings live in their dedicated audit documents rather than being du
 - **Status:** fixed (pending merge)
 - **Family:** `ui-input`
 - **History:** reported by the owner 2026-12-08; reproduced from his screenshot and fixed in task `1168`.
+
+### BUG-933
+- **Date / turn:** 2026-12-08 (task `1169`)
+- **Reported by:** the owner, live site, `.evidence/1169/owner-dxf-report.json` (`DOC_UNIT: "in"`, 72 in arc + 18 in dims, imported into SketchUp)
+- **App(s) & host:** SketchStudio, Export… (`export-manager.js`, `export-form.js`)
+- **Report:** "my dxf isnt to scale" / "its from sketchup" (came out way too small vs 72 in).
+- **What was wrong:** `export-form.js` did not pass `units` to `runExport` and defaulted to `units: 'world'`, while `buildDXF` / `buildSVG` always wrote world `mm` coordinates (`1828.8`) with `scale = 1` and ignored `DOC_UNIT`, `opts.units`, and `opts.dxfVersion` (and `buildSVG` wrote no physical `width`/`height` unit attributes).
+- **Cause:** `buildDXF` / `buildSVG` lacked a unit-conversion seam (`#core/units.js` `basePer`), `export-form.js` dropped `s.units`, and `dxfVersion: 'r2000'` did not emit `$INSUNITS` / `$MEASUREMENT`.
+- **Fix:** One `resolveExportScale(opts)` helper in `apps/sketchstudio/ui/export-manager.js` using `#core/units.js` (`basePer`, `designUnitOf`); `EXPORT_FORM_DEFAULTS.units = 'design'` (`<option value="design">` in `index.html`) so both DXF and SVG export in the design's unit by default (`mm` or `in`); `buildSVG` writes `width="..unit" height="..unit"`; `buildDXF` keeps `r12` headerless (Fusion safety unverified with HEADER) and writes `$ACADVER AC1015` + `$INSUNITS` + `$MEASUREMENT` when `dxfVersion === 'r2000'`.
+- **Task id(s):** `1169`
+- **Fix merge sha:** pending (branch `agents/dxf-units-1169`)
+- **Guarding test file(s):** `tests/dxf-units-1169-node.test.js`, `tests/dxf-units-1169-live.test.js`
+- **Status:** fixed (pending merge)
+- **Family:** `import-export`
+- **History:** reported by the owner 2026-12-08; reproduced from `owner-dxf-report.json` (`191.42 x 1861.34` mm written for a `72 in` design) and fixed in task `1169`.

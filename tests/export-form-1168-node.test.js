@@ -31,10 +31,10 @@ const form = mountExportForm({ doc, state, getDesignName: () => designName, noti
 
 // first use: today's defaults, the design's name
 assert.deepStrictEqual(rememberedExportSettings(), { ...EXPORT_FORM_DEFAULTS }, 'before any export: the defaults');
-assert.deepStrictEqual(EXPORT_FORM_DEFAULTS, { type: 'svg', onlyLines: true, precision: 6, arcApprox: false, arcSeg: 32, scale: 1, units: 'world', invertY: false, dxfVersion: 'r12' }, 'the defaults are the form\'s former ones');
+assert.deepStrictEqual(EXPORT_FORM_DEFAULTS, { type: 'svg', onlyLines: true, precision: 6, arcApprox: false, arcSeg: 32, scale: 1, units: 'design', invertY: false, dxfVersion: 'r12' }, 'the defaults are the form\'s former ones');
 assert.strictEqual(els['export-filename'].value, 'banc de lamitie', 'the file name is the open design\'s name, not "sketch"');
 assert.strictEqual(els['export-type'].value, 'svg'); assert.strictEqual(els['export-only-lines'].checked, true); assert.strictEqual(els['export-precision'].value, 6);
-assert.strictEqual(els['export-scale'].value, 1); assert.strictEqual(els['export-units'].value, 'world'); assert.strictEqual(els['export-dxf-version'].value, 'r12');
+assert.strictEqual(els['export-scale'].value, 1); assert.strictEqual(els['export-units'].value, 'design'); assert.strictEqual(els['export-dxf-version'].value, 'r12');
 
 // change every setting, type a name, export
 Object.assign(els['export-type'], { value: 'dxf' }); els['export-only-lines'].checked = false; els['export-precision'].value = '0';

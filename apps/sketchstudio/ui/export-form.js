@@ -12,7 +12,7 @@ export const EXPORT_SETTING_KEY = 'SKETCHSTUDIO_EXPORT';
 
 /** The form's settings before the first export (what the form always opened with). */
 export const EXPORT_FORM_DEFAULTS = Object.freeze({
-  type: 'svg', onlyLines: true, precision: 6, arcApprox: false, arcSeg: 32, scale: 1, units: 'world', invertY: false, dxfVersion: 'r12',
+  type: 'svg', onlyLines: true, precision: 6, arcApprox: false, arcSeg: 32, scale: 1, units: 'design', invertY: false, dxfVersion: 'r12',
 });
 
 // the form's fields: setting -> its element id and kind: 'check' (a box), 'text' (a select), 'digits' (an integer >= 0), 'count' (an integer > 0), 'factor' (a number > 0);
@@ -57,7 +57,7 @@ export function mountExportForm({ doc = document, state, getDesignName, notify }
       s[k] = READ[kind](el(id), EXPORT_FORM_DEFAULTS[k]);
     }
     SettingsManager.set(EXPORT_SETTING_KEY, s);
-    const opts = { precision: s.precision, arcApprox: s.arcApprox, arcSeg: s.arcSeg, scale: s.scale, invertY: s.invertY, dxfVersion: s.dxfVersion };
+    const opts = { precision: s.precision, arcApprox: s.arcApprox, arcSeg: s.arcSeg, scale: s.scale, units: s.units, invertY: s.invertY, dxfVersion: s.dxfVersion };
     runExport(state, el('export-filename').value.trim(), s.type, opts, notify);
   });
   open();

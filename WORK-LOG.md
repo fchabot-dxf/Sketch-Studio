@@ -20680,6 +20680,14 @@ Stock to leave, Adaptive heights like Fusion with a Minimum step, rest machining
 - Item 3: the Operations row says ", stock to leave: sides X, floor Y" from the card's labels (operations.js stockWords); 792 node test and the corpus row exemption updated.
 - Merged origin/main 6d0537c7. opfirst-corpus-8 then failed on roughing-contour-792-node__0024__2f33b011.eNoId: a TASK 1124 case (its drawn centre path c/dContent changes on
   purpose, checked by that rule), so the 1154 row-words rule's "a/b/c/dContent unchanged" refused it; the rule now defers c/dContent to the 1124 rule for those cases. All 12 corpus parts pass.
+### TURN 1154 round 3
+- Merge gate red on tests/opfirst-relief-live.test.js (rows md5 084aeeb4... vs pinned b00f19a8...). Node measure of its case (.evidence/1154/rows-relief.mjs) on origin/main
+  8db843ce: "28 levels, allowance 0.5 mm, nested" md5 b00f19a8295696aa33d7b7122de6f05d (= the pin); branch: "28 levels, stock to leave: sides 0.5 mm, nested" md5
+  084aeeb4b2bc1f3259754415d50b6d3d (= the gate's actual); every other word identical. Re-pinned (ROWS_1154) with the reason; its stored-version check 4 -> 5 (DOC_VERSION 5).
+- Why the scan missed it: it greps live tests for the row selectors / the changed words; this test reads the rows into an md5 (opfirst-measure md5) and has none of them.
+  Re-scan: live tests reading Operations rows (opfirst-measure, eNoId, opListItems, .ops-sub, .ops-row, describeOperations, row helpers) not run in round 2, kept
+  where the file itself builds a Roughing / Contour / stepped record or allowance; plus the advisor's four. Merged origin/main 8db843ce (1156).
+- Round-3 live (one at a time, 90 s limit): 23/23 exit 0: opfirst-relief (desktop + phone + re-opened v5), stock-rest-rows-1154, op-list-743, cards-sim-list-1153 and the 19 re-scan files (.evidence/1154/live-takes-r3.out).
 ## TURN 1155
 - The Origin's base is 195 x 195 mm (owner's own measurement, 2026-12-07), declared once: packages/core/supports.js ORIGIN_BASE (was the 8 x 8 in placeholder of task 1122).
 - The default support spacing follows (half the smaller side = 97.5 mm, rounded DOWN to the unit's step): mm 100 -> 90; inches 4 in (101.6 mm) -> 3 3/4 in (95.25 mm). Columns and lines share it (X and Y).

@@ -397,17 +397,17 @@ export function createProjectStore({ adapter = createIdbAdapter(), legacySource 
   /** A design record, the way the app should open it. A design on Drive with a local copy not yet confirmed there (its write failed, or the
    *  tab closed first) opens from that copy and queues the write again: nothing typed is lost. A design that cannot be read at all
    *  (signed out, offline) opens from its local copy when there is one, else the read error is thrown. */
-  function loadDesign(id) {
+  function loadDesign(id, { adopt = false } = {}) {
     id = resolveMoved(id);
     if (!isRemote(id)) return adapter.getDesign(id);
-    if (loads.has(id)) return loads.get(id).then(clone); // concurrent callers share ONE run (one copy / one re-creation at most)
-    const run = withLock(id, () => loadRemote(id));
+    if (!adopt && loads.has(id)) return loads.get(id).then(clone); // concurrent callers share ONE run (one copy / one re-creation at most)
+    const run = withLock(id, () => loadRemote(id, { adopt }));
     loads.set(id, run);
     const done = () => { if (loads.get(id) === run) loads.delete(id); };
     run.then(done, done);
     return run;
   }
-  async function loadRemote(id) {
+  async function loadRemote(id, { adopt = false } = {}) {
     let d = null, err = null;
     try { d = await adapter.getDesign(id); } catch (e) { err = e; }
     const shadow = await adapter.getMeta(SHADOW + id); // read AFTER the Drive read: an autosave that landed meanwhile has already replaced it
@@ -432,7 +432,7 @@ export function createProjectStore({ adapter = createIdbAdapter(), legacySource 
       const nd = await recreate(id, content, shadow);
       return nd;
     }
-    if (!shadow) { await adoptRemote(d); writer.seed(id, d.updatedAt); noteEditor(id, d); return d; }
+    if (!shadow) { if (adopt || !answers.has(id)) { answers.delete(id); await adoptRemote(d); writer.seed(id, d.updatedAt); noteEditor(id, d); } return d; }
     if (base != null && driveIsOurs(id, d)) { // Drive still has what the unsaved edit was based on (THE version rule): the edit carries on from the local copy
       await adoptRemote(d);
       await writer.queue(id, content);
@@ -630,7 +630,8 @@ export function createProjectStore({ adapter = createIdbAdapter(), legacySource 
     resolveId: resolveMoved,
     hasPendingDrive: (id) => { id = resolveMoved(id); return !!(id && isRemote(id) && writer.status(id).state === 'failed'); },
     async current() { const id = await adapter.getMeta(CURRENT); return id ? headerOf(id) : null; },
-    async get(id) { return loadDesign(id); },
+    async get(id, opts) { return loadDesign(id, opts); },
+    async header(id) { return headerOf(id); },
     /** Designs across ALL projects, newest first, no bodies, each with its projectName. listRecent('shaper') or listRecent({ app, limit }). */
     async listRecent(opts) {
       const { app, limit } = typeof opts === 'string' ? { app: opts } : (opts || {});
@@ -649,6 +650,7 @@ export function createProjectStore({ adapter = createIdbAdapter(), legacySource 
     },
     /** Make design `id` current and return its full record (the app loads the document from it). */
     async open(id) {
+      answers.delete(resolveMoved(id));
       const d = await loadDesign(id);
       if (!d) throw gone('design');
       notices.delete(''); await adapter.setMeta(CURRENT, d.id); // d.id differs when a design gone from Drive was saved again under a new id

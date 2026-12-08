@@ -638,7 +638,7 @@ export function createDocumentBuffer({ state, app, hostName, getHostData, hostRe
     const id = boundId;
     await flush();
     if (boundId !== id) return null; // the tab changed while the write ran
-    const d = await store.get(id);
+    const d = await store.get(id, { adopt: true });
     if (!d || boundId !== id) return null;
     const out = load(d, 'conflict', { view: state.view ? { ...state.view } : null, session: session ? session.capture() : undefined });
     await saveWorkingBuffer();
@@ -655,7 +655,7 @@ export function createDocumentBuffer({ state, app, hostName, getHostData, hostRe
     if (boundId !== id) return 'none';
     const r = await store.checkDrive(id);
     if (r !== 'newer') return r;
-    const d = await store.get(id);
+    const d = await store.get(id, { adopt: true });
     if (!d || boundId !== id) return 'none';
     const before = lastSig;
     await poll();

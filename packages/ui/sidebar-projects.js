@@ -68,7 +68,7 @@ export function mountProjectSidebar({ appId, getBuffer, importFile = null, hostA
     try {
       const b = showDocumentTabs && getBuffer && getBuffer();
       const id = b ? b.designId() : null;
-      c = showDocumentTabs ? (id ? await store.get(id) : null) : await store.current(); // with tabs: the design SHOWN (the active tab's), not the device-wide pointer
+      c = showDocumentTabs ? (id ? await (store.header ? store.header(id) : store.get(id)) : null) : await store.current(); // with tabs: the design SHOWN (the active tab's), not the device-wide pointer
     } catch (_) { c = null; }
     const live = getBuffer && getBuffer();
     currentName = c ? c.name : (live && live.designName ? live.designName() : 'Untitled'); // an unsaved design started from a template carries its name (TASK 651)

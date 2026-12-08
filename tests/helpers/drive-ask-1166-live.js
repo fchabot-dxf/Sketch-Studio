@@ -26,7 +26,11 @@ export async function driveAskLive({ app, canvas, tag }) {
     const file = () => [...drive.files.values()].find((f) => f.name === 'door.sketch.json' && !f.trashed);
     const copies = () => [...drive.files.values()].filter((f) => !f.trashed && /door \(conflicted copy/.test(f.name));
     const driveShapes = (f = file()) => parseProjectFile(f.content).document.geometry.shapes.length;
-    const otherDevice = () => { const f = file(); const p = parseProjectFile(f.content); p.document.geometry.shapes = []; p.document.geometry.joints = []; f.content = serializeProjectFile(p); f.version++; };
+    // "another device" saves a drawing of THREE lines (zz*) over the design
+    const otherDevice = () => { const f = file(); const p = parseProjectFile(f.content); const joints = [], shapes = [];
+      for (let i = 0; i < 3; i++) { joints.push([`zz${i}a`, { x: i * 10, y: 0 }], [`zz${i}b`, { x: i * 10, y: 5 }]); shapes.push({ id: `zz${i}`, type: 'line', joints: [`zz${i}a`, `zz${i}b`] }); }
+      p.document.geometry = { joints, shapes, constraints: [] }; f.content = serializeProjectFile(p); f.version++; };
+    const undo = () => sendRealKey(send, 'z', 'KeyZ', 90, 2); // ONE key press is the edit: nothing else is pressed while the question can open
     const shot = async (name) => { const { data } = await send('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(path.join(EVID, name), Buffer.from(data, 'base64')); console.log('screenshot ' + path.join(EVID, name)); };
     const mouse = (type, x, y, buttons = 0) => send('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' && !buttons ? 'none' : 'left', buttons, clickCount: type === 'mouseMoved' ? 0 : 1 });
     const click = async (x, y) => { await mouse('mouseMoved', x, y); await mouse('mousePressed', x, y, 1); await sleep(30); await mouse('mouseReleased', x, y); await sleep(200); };
@@ -38,6 +42,7 @@ export async function driveAskLive({ app, canvas, tag }) {
     const menu = async () => {
       if (!(await evalJs(`document.querySelector('.sk-sidebar').classList.contains('open')`))) await evalJs(`[...document.querySelectorAll('.sk-sidebar-btn, .sk-sidebar-chevron')].find((e) => e.offsetParent !== null).click()`);
       await waitFor(`document.querySelector('.sk-sidebar').classList.contains('open')`, 'the menu open');
+      await sleep(500); // the drawer slides in: pressed only once it stands still
     };
     const flushDrive = () => evalJs(`import('/packages/ui/project-store.js').then((m) => m.getProjectStore().flushDrive())`);
     const drawLine = async (fy) => {
@@ -68,32 +73,35 @@ export async function driveAskLive({ app, canvas, tag }) {
       assert.strictEqual(driveShapes(), 1, `${phase}: Drive holds the drawing`);
 
       // ---- Overwrite with my version ----
+      await drawLine(0.55); await sleep(1700); await flushDrive(); await sleep(400);
+      assert.strictEqual(driveShapes(), 2, `${phase}: a plain autosave while nobody else changed it: no question`);
       otherDevice(); const v = file().version;
-      await drawLine(0.55);
+      await undo();
       const q = await conflictQuestion(`${phase}/overwrite`);
       assert.match(q.label, /^This design was changed on another device since you opened it\./, 'the question');
       assert.deepStrictEqual(q.choices.map((c) => c.split('=')[0]), ['both', 'overwrite', 'other', '__cancel'], 'three answers and Cancel');
       assert.deepStrictEqual(q.choices.slice(0, 3).map((c) => c.split('=')[1]), ['Keep both', 'Overwrite with my version', 'Open the other version']);
-      assert.strictEqual(driveShapes(), 0, `${phase}: nothing written while asking`); assert.strictEqual(file().version, v); assert.strictEqual(copies().length, 0);
+      assert.strictEqual(driveShapes(), 3, `${phase}: nothing written while asking (the other device's 3 lines stand)`); assert.strictEqual(file().version, v); assert.strictEqual(copies().length, 0);
       await shot(`question-${app}-${phase}.png`);
       await press('.sk-tp-backdrop [data-choice="overwrite"]');
       await waitFor(`!document.querySelector('.sk-tp-backdrop')`, `${phase}: the question closed`); await sleep(500);
-      assert.strictEqual(driveShapes(), 2, `${phase}: Overwrite wrote my version (2 lines)`); assert.strictEqual(copies().length, 0);
+      assert.strictEqual(driveShapes(), 1, `${phase}: Overwrite wrote my version (1 line)`); assert.strictEqual(copies().length, 0);
 
       // ---- Keep both ----
-      otherDevice(); await drawLine(0.7);
+      await drawLine(0.7); await sleep(1700); await flushDrive(); await sleep(400); assert.strictEqual(driveShapes(), 2);
+      otherDevice(); await undo();
       await conflictQuestion(`${phase}/both`);
       await press('.sk-tp-backdrop [data-choice="both"]');
       await waitFor(`!document.querySelector('.sk-tp-backdrop')`, `${phase}: closed`); await sleep(500);
-      assert.strictEqual(copies().length, 1, `${phase}: Keep both made ONE conflicted copy`); assert.strictEqual(driveShapes(copies()[0]), 3, `${phase}: the copy holds my 3 lines`); assert.strictEqual(driveShapes(), 0, `${phase}: Drive's version stays`);
+      assert.strictEqual(copies().length, 1, `${phase}: Keep both made ONE conflicted copy`); assert.strictEqual(driveShapes(copies()[0]), 1, `${phase}: the copy holds my 1 line`); assert.strictEqual(driveShapes(), 3, `${phase}: Drive's version stays`);
 
       // ---- Open the other version ----
       otherDevice(); await drawLine(0.25);
       await conflictQuestion(`${phase}/other`);
       await press('.sk-tp-backdrop [data-choice="other"]');
       await waitFor(`!document.querySelector('.sk-tp-backdrop')`, `${phase}: closed`);
-      await waitFor(`document.querySelectorAll('#${canvas} .shape-elem').length === 0`, `${phase}: the tab shows the other version (no lines)`);
-      assert.strictEqual(copies().length, 2, `${phase}: my edit is kept as a conflicted copy first`); assert.strictEqual(driveShapes(), 0);
+      await waitFor(`document.querySelectorAll('#${canvas} .shape-elem').length === 3`, `${phase}: the tab shows the other version (3 lines)`);
+      assert.strictEqual(copies().length, 2, `${phase}: my edit is kept as a conflicted copy first`); assert.strictEqual(driveShapes(), 3);
 
       // ---- the menu's Get the latest version ----
       await menu(); await press('[data-action="refresh-drive"]');
@@ -106,6 +114,7 @@ export async function driveAskLive({ app, canvas, tag }) {
       assert.strictEqual(drive.requests.filter((r) => r.method !== 'GET').length, w, `${phase}: a clean refresh writes nothing`);
       await shot(`refreshed-${app}-${phase}.png`);
       // ---- ONE EDITOR AT A TIME: another page's editor mark covers the view; closing the pop-up (Escape) takes control and the held edit goes on ----
+      if (await evalJs(`document.querySelector('.sk-sidebar').classList.contains('open')`)) { await sendRealKey(send, 'Escape', 'Escape', 27); await sleep(300); }
       const f2 = file(); f2.appProperties = { ...f2.appProperties, skEditor: 'other-device' }; f2.version++;
       const before = driveShapes();
       await drawLine(0.45);
@@ -117,9 +126,9 @@ export async function driveAskLive({ app, canvas, tag }) {
       await shot(`editing-elsewhere-${app}-${phase}.png`);
       await press('.sk-editing-elsewhere'); // a tap anywhere on the dimmed design takes control
       await waitFor(`document.querySelector('.sk-editing-elsewhere').hidden`, `${phase}: the cover went`);
-      await waitFor(`${JSON.stringify(true)} && document.querySelectorAll('#${canvas} .shape-elem').length >= 1`, `${phase}: my edit is on screen`); await sleep(800); await flushDrive(); await sleep(400);
+      await sleep(800); await flushDrive(); await sleep(400);
       assert.ok(file().appProperties.skEditor && file().appProperties.skEditor !== 'other-device', `${phase}: closing took control (the mark is this page's)`);
-      assert.ok(driveShapes() >= 1, `${phase}: the held edit was written after the take-over`);
+      assert.strictEqual(driveShapes(), 2, `${phase}: the held edit (the 2nd line) was written after the take-over`);
       console.log(`${phase}: ${app} ok; status: ${await status()}`);
     }
     console.log(`BLOCKED non-local requests: ${net.blocked().length}`);

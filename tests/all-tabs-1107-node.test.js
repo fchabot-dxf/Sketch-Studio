@@ -38,8 +38,8 @@ const tabOf = new Map();
 for (const t of CARD_TABS) for (const r of t.rows) { ok(!tabOf.has(r), `${r} is in one tab only (${tabOf.get(r)} and ${t.id})`); tabOf.set(r, t.id); }
 // 810's table as it was before task 1107 (Roughing / Contour): each of its rows keeps its tab
 // (TASK 1153: the boundary Tool, Min terrace width, Layout, Order, Smoothing and Split into files rows left the cards: not in the table any more)
-const BEFORE_1107 = { tool: ['bit', 'stepDepth' /* TASK 1153 (owner: "keep step depth at top"): moved from Passes, under the Tool row */], geometry: ['boundary', 'boundaryShape', 'boundaryOffset', 'cutOffset', 'walls', 'wallSide'], heights: ['cutDepth', 'topDepth', 'floorAllowance'],
-  passes: ['adaptiveSteps', 'stepDeviation', 'finishAllowance'] };
+const BEFORE_1107 = { tool: ['bit', 'stepDepth' /* TASK 1153 (owner: "keep step depth at top"): moved from Passes, under the Tool row */, 'stockSides', 'stockFloor' /* TASK 1154: Stock to leave replaces the Finish allowance (Passes) and the Floor allowance (Heights) */], geometry: ['boundary', 'boundaryShape', 'boundaryOffset', 'cutOffset', 'walls', 'wallSide'], heights: ['cutDepth', 'topDepth'],
+  passes: ['adaptiveSteps', 'stepDeviation'] };
 for (const [tab, rows] of Object.entries(BEFORE_1107)) for (const r of rows) eq(tabOf.get(r), tab, `Roughing / Contour unchanged: ${r} stays on ${tab}`);
 // the advisor's placement of the rows 1107 adds
 const ADDED_1107 = { geometry: ['holdPart', 'tabCount', 'tabWidth', 'holdThickness'], heights: ['sculptedOn'], passes: ['clearing', 'stepover', 'loop'] }; // (TASK 1153: no Raster angle row)
@@ -70,7 +70,7 @@ try {
     pickOpen(app); // TASK 1111: its bit
     ok(app.prepare.openId() && app.prepare.view().activeOp().type === type, `a new ${type} operation, open`);
   };
-  const BEFORE_TABS = { roughing: ['tool', 'geometry', 'supports', 'heights', 'passes'], contour: ['tool', 'geometry', 'heights'] /* TASK 1153: a relief Contour has no Passes rows left (no Smoothing, no Split; its Leftover on Tool): no Passes tab */ }; // what they offered before 1107 on this part (TASK 1131: + the Roughing's Supports; a Contour has none)
+  const BEFORE_TABS = { roughing: ['tool', 'geometry', 'supports', 'heights', 'passes'], contour: ['tool', 'geometry', 'heights', 'passes'] /* TASK 1153: a relief Contour has no Passes rows left (no Smoothing, no Split; its Leftover on Tool): no Passes tab; TASK 1154: its rest machining rows (Only cut what is left): the Passes tab again */ }; // what they offered before 1107 on this part (TASK 1131: + the Roughing's Supports; a Contour has none)
   const noBar = [];
   for (const t of CUT_TYPES) {
     openNew(t.id);

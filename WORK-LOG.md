@@ -20636,6 +20636,58 @@ op-list-743-live's flaky phone / desktop drag, and the real bug behind half of i
 - touch-gestures.js drag() with holdMs has the same pacing (no burst after the hold); it is a shared helper, not changed here (reported).
 - Evidence: .evidence/1156/ (before/: 5 loaded runs 1 red, diag logs).
 
+## TURN 1154
+Stock to leave, Adaptive heights like Fusion with a Minimum step, rest machining (relief Contour and Roughing), fewer starts (owner turns 4817-4823; plan_1154).
+- STEP 1 (62535b37 fixture made on origin/main 202e9b1d BEFORE any change; d72e1bda): #core stepped-cut STOCK_TO_LEAVE, the pair `stockSides` (signed) / `stockFloor` (>= 0)
+  on every Roughing and Contour. Sides = a Roughing's allowance (relief grid engine: the part grown by it; negative: shrunk first by a flat-disc erosion; polygon engines:
+  the material offset by it) and a Contour's offset (levelsWorkRecord); floor = the model LIFTED (liftedRec: levels / slope / height map placed higher, placeLevels /
+  placeSlope moved here from cut-plan) and the deepest level higher (levelsBand). Card: two rows on the Tool tab under the Step depth; the Finish allowance / Floor
+  allowance / Offset rows gone from Roughing and Contour (a stored Offset is kept and honoured: CUT_TYPES noRows). DOC_VERSION 5; shaper-doc migrateStock (every read,
+  idempotent, before fixRemovedSettings). The saved design (tests/stock-saved-1154*.js) opens byte-identical. What the pair cannot say is KEPT as stored: a Roughing's
+  Offset on a part WITH levels, a Floor allowance on a relief or slope. New relief Roughing default kept 0 / 0 (the 0.5 mm / 1/64 in proposal awaits the owner).
+- STEP 2 (e5a633c4, 2a167fe3): a relief Contour's Step depth is the WIDEST spacing; Adaptive heights ON adds heights only on the Minimum step's grid (relief-contour.js
+  `grid`), never closer than it; unset = calculated (CONTOUR_MIN_STEP.shareOfStep: a quarter of the Step); 0 = the file's own grid (1124's heights). Gentle ground no grid
+  height serves keeps at most a Minimum step more (no rings there: the owner's thousands of passes were these rings); a truly flat floor still gets rings at its own height
+  (Fusion's flat area detection). migrateAdaptive (version < 5): Step := Leftover, Minimum step := 0: byte-identical. Card: Minimum step row (only with Adaptive on).
+- STEP 3 (b07042e6): rest machining of the relief Contour ("Only cut what is left", "Ignore stock less than", Passes tab): cut-plan restSourcesOf hands `restFrom` (every
+  non-suppressed operation above it in the list on its part, ticked or not); #core rest-stock.js carves them with the Review's own carve (relief-model carvePlanOf); the
+  Contour cuts only where counted stock (more than the ignore above the part grown by the passes' own sideways slack) meets its bit at its target; whole loops closed,
+  else open pieces (levelLines moved here from relief-rough.js). Calculated ignore (restIgnoreOf): max(CONTOUR_LEFTOVER.minMm, each Contour's ridge).
+- STEP 4 (65b55465): rest machining of the relief Roughing (relief-rough.js header 7b) + task 1145's trench fixture (tests/rest-rough-1154-node). BUG-920 found (open).
+- STEP 5 (21f67da7, 0c97d1b2, 2a167fe3): a flat patch band's rings joined into one open pass where the link is safe (<= 1.5 stepovers, over the same band); gentle
+  ground no longer ringed (the passes' main source); level loops not joined (no clean rule found).
+- Tests: stock-saved-1154, stock-engine-1154, adaptive-min-step-1154, rest-contour-1154, rest-rough-1154, ring-join-1154 (node), stock-rest-rows-1154-live; old tests
+  updated for the renamed rows / fields / version (the list in the report). Evidence: .evidence/1154/ (runs/*.json, table.mjs, batch-*.out, gate-*.out, live/).
+- MEASURED (.evidence/1154/runs, node, the app's derivation; Rough 1/4 in end mill 0.5 mm + C1 1/8 in ball + C2 1/16 in tapered ball; new Contour defaults):
+  coin BEFORE C1 704 lv / 2853 passes / 179 m / 8.9 s, C2 987 / 4404 / 262 m / 10.0 s, leftover (normal) mean 0.0225 p90 0.054 max 0.976
+  coin AFTER  C1 75 / 307 / 19.8 m / 1.1 s, C2 82 / 358 / 22.0 m / 1.0 s, leftover mean 0.055 p90 0.105 max 0.992
+  plate BEFORE C1 1545 / 17068 / 1279 m / 65 s, C2 2215 / 29311 / 2128 m / 83 s, leftover mean 0.021 p90 0.036; AFTER C1 101 / 1714 / 107 m / 6.1 s, C2 110 / 1832 / 122 m / 5.2 s, leftover mean 0.040 p90 0.069
+  claude40 BEFORE (no carve: out of memory with it) C1 3093 / 22531 / 2479 m / 124 s, C2 4323 / 48673 / 4258 m / 199 s; AFTER C1 427 / 6229 / 539 m / 23.5 s, C2 463 / 12287 / 695 m / 24.8 s
+  Green Man BEFORE (no carve: out of memory) C1 1856 / 26522 / 1711 m / 179 s, C2 2675 / 46789 / 2887 m / 240 s; AFTER C1 183 / 5642 / 237 m / 20.7 s, C2 210 / 6433 / 284 m / 17.9 s, leftover mean 0.040 p90 0.076
+  Adaptive off / on at Step 1/32 in (C1 passes): coin 48 / 106, plate 169 / 510, claude40 686 / 1973, Green Man 591 / 1844. Rest C2 (length): coin 22.0 -> 21.7 m, plate 122 -> 99 m, claude40 695 -> 635 m, GM 284 -> 237 m (passes up: open pieces), leftover unchanged.
+  Rest Roughing 2 (1/16 in after the 1/4 in): coin 4.55 -> 1.88 m, plate 30.4 -> 3.25 m, claude40 114 -> 10.5 m, GM 60.8 -> 6.8 m (generation 8-110 s: the stock carve).
+- GATE: gate:quick in full at 2a167fe3 / d71489a2: GATE tier=quick files=774 pass=774 fail=0. Live: 58 files of the scan list (+ the 6 the two .js modules stand for), one at a time in 30 min takes; failures fixed (rows / counts; the 1076 sim helper's re-migrated Step depth) and rerun: all 13 reruns rc 0 (.evidence/1154/live-reruns.out).
+### TURN 1154 round 2
+- GOUGE (advisor item 1): the "-0.06 mm" of round 1 was the MEASURE: its 0.1 mm carve grid was not aligned with the model's height-map nodes (claude_40's cell is 0.118 mm), so a
+  wall's carve was read up to ~0.06 mm sideways. .evidence/1154/measure2.mjs: the Review's own plan per footprint (relief-model planOfItem, no buildRelief: its meshes were the
+  out-of-memory), carved on a grid ALIGNED with the model's nodes, each operation carved and let go in turn; the same script for main's code (archive of 202e9b1d) and this
+  branch. claude_40: main gouge 0 / 0 nodes, leftover mean 0.0823 p90 0.164 max 7.082; branch gouge 0 / 0 nodes, mean 0.0941 p90 0.189 max 7.09. Green Man (branch): gouge 0,
+  mean 0.0404 p90 0.076 max 3.198. Coin: main 0 gouge, mean 0.0207 max 0.852; branch 0 gouge, mean 0.0532 max 0.852. The max spots are narrow V creases no bit of the three
+  enters (.evidence/1154/spot.mjs): claude_40 (39.1, -261.9) ~1.4 mm wide at 9 mm closing at 15.5 mm, C2 stops at 8.37 mm (main 8.375); Green Man (46.75, -85.05) ~1.2 mm wide,
+  5 mm deep, C2 stops at 7.10 mm.
+- Item 2: the drawn-shape Contours task 1153 keeps (On line with a Top and an Offset; Inside with a Floor allowance) added to the saved design, fixture remade on an archive of
+  202e9b1d: byte-identical after the read (main writes the On line path's offset 0.300 mm too). stock-saved-1154-node 17 checks.
+- Item 3: the Operations row says ", stock to leave: sides X, floor Y" from the card's labels (operations.js stockWords); 792 node test and the corpus row exemption updated.
+- Merged origin/main 6d0537c7. opfirst-corpus-8 then failed on roughing-contour-792-node__0024__2f33b011.eNoId: a TASK 1124 case (its drawn centre path c/dContent changes on
+  purpose, checked by that rule), so the 1154 row-words rule's "a/b/c/dContent unchanged" refused it; the rule now defers c/dContent to the 1124 rule for those cases. All 12 corpus parts pass.
+### TURN 1154 round 3
+- Merge gate red on tests/opfirst-relief-live.test.js (rows md5 084aeeb4... vs pinned b00f19a8...). Node measure of its case (.evidence/1154/rows-relief.mjs) on origin/main
+  8db843ce: "28 levels, allowance 0.5 mm, nested" md5 b00f19a8295696aa33d7b7122de6f05d (= the pin); branch: "28 levels, stock to leave: sides 0.5 mm, nested" md5
+  084aeeb4b2bc1f3259754415d50b6d3d (= the gate's actual); every other word identical. Re-pinned (ROWS_1154) with the reason; its stored-version check 4 -> 5 (DOC_VERSION 5).
+- Why the scan missed it: it greps live tests for the row selectors / the changed words; this test reads the rows into an md5 (opfirst-measure md5) and has none of them.
+  Re-scan: live tests reading Operations rows (opfirst-measure, eNoId, opListItems, .ops-sub, .ops-row, describeOperations, row helpers) not run in round 2, kept
+  where the file itself builds a Roughing / Contour / stepped record or allowance; plus the advisor's four. Merged origin/main 8db843ce (1156).
+- Round-3 live (one at a time, 90 s limit): 23/23 exit 0: opfirst-relief (desktop + phone + re-opened v5), stock-rest-rows-1154, op-list-743, cards-sim-list-1153 and the 19 re-scan files (.evidence/1154/live-takes-r3.out).
 ## TURN 1155
 - The Origin's base is 195 x 195 mm (owner's own measurement, 2026-12-07), declared once: packages/core/supports.js ORIGIN_BASE (was the 8 x 8 in placeholder of task 1122).
 - The default support spacing follows (half the smaller side = 97.5 mm, rounded DOWN to the unit's step): mm 100 -> 90; inches 4 in (101.6 mm) -> 3 3/4 in (95.25 mm). Columns and lines share it (X and Y).
@@ -20675,3 +20727,5 @@ op-list-743-live's flaky phone / desktop drag, and the real bug behind half of i
 - **Tests**: NEW tests/mesh-z-fold-1158-node.test.js (fails on main: `idle: the Cancel / OK bar is laid out (not hidden)`), tests/mesh-z-fold-1158-live.test.js (desktop + phone; fails on main on the phone: the first Z + folded the card and sliced).
   CHANGED (pending was read from `!.stl-apply.hidden`, now `.stl-apply[data-pending]`, "actions" = OK lit): stl-pending-1126-node, stl-pending-1126-live, stl-z-1121-node.
 - **Evidence**: .evidence/1158/ (red-node.txt, red-live.txt, probe-out.txt, green runs).
+## TURN 1159
+Template window length fields: the unit beside each length field is a button (switches THAT field's entry unit mm/in, the declared UNITS order; text read in it; on leaving the field the value shows in the design's unit and the label returns). A typed unit ("60 mm", `2"`) was already parsed by #core/templates.js parseParam (task 722, the shared expression parser; no new parser); the field stays a text input with inputmode decimal (phone number pad, PC free typing, paste works). Code: packages/ui/template-picker.js startView (one place: every flow that shows the start view, the "+" tab, sidebar Templates, favourites). Tests: tests/template-unit-entry-1159-node.test.js (red before: "60 mm shows as 2.362"), tests/template-unit-entry-1159-live.test.js (shaper desktop + phone). Other length fields that could take the same unit button (not changed): Shaper cut panel fields, tool-table window, STL size fields, stock thickness, text-tool boxes.

@@ -11,7 +11,7 @@ const BOX = [86, -52, 114, -28]; // the box (world mm, y down) the bug's frame z
 const page = await openSimPage('1076-hole');
 if (!page) { console.log('skipped: no headless Edge/Chrome binary installed'); process.exit(0); }
 try {
-  const r = await partShots(page, { name: 'holeThrough', tris: PARTS.holeThrough(), rough: { roughLayout: 'terraces', finishAllowance: 0.5, stepDepth: 1, toolDia: 6.35 }, contour: null, frames: [
+  const r = await partShots(page, { name: 'holeThrough', tris: PARTS.holeThrough(), rough: { roughLayout: 'terraces', stockSides: 0.5, stepDepth: 1, toolDia: 6.35 }, contour: null, frames: [
     ['roughing-mid-2d', 'mid-rough', { view: '2d', scale: 2 }],
     ['roughing-end-paths', 0.999, { view: 'paths', scale: 2 }],
     ['roughing-end-wood', 1, { zoom: [-2, -82, 122, 2], passes: false }],

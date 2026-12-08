@@ -2,7 +2,7 @@
 // hosts (SketchStudio light, Shaper dark, Pen Plotter paper, Trace dark), with a mouse (1400 x 800) and under a finger (390 x 844). Measured from the real page:
 //   - the ACTIVE tab stands out from the strip, a bold title;
 //   - an INACTIVE tab: title contrast >= 4.5:1 against the strip, hover changes its background (mouse);
-//   - tab height: 32 px with a mouse, 30 px under a finger (TASK 608's thin phone strip kept, owner ruling), titles 13 px;
+//   - tab height: 32 px with a mouse, 44 px under a finger (TASK 1142: the touch size, was TASK 608's 30), titles 13 px;
 //   - the close x and the unsaved dot are inside their tab and vertically centred.
 // TASK 737 (owner turn 2074, browser-style tabs) REPLACED three checks of this file, now in document-tabs-browser-737-*-live.test.js (helpers/document-tabs-browser-737-live.js): the active tab's top accent line
 // (now an inset shadow, checked there by pixels, not a border), its background (now the surface DECLARED per stage below the strip, not always --sk-ribbon-bg),
@@ -76,7 +76,7 @@ await (async () => {
         out.push(`${tag}: inactive text ${m.inactiveContrast.toFixed(2)}:1, active text ${m.activeContrast.toFixed(2)}:1, active tab vs strip ${m.activeVsStrip.toFixed(2)}:1, tab ${m.h}px, ${m.font}px`);
         assert(m.activeVsStrip >= 1.15 && m.activeWeight >= 700 && m.inactiveWeight < m.activeWeight, tag + ': the active tab stands out from the strip and its title is bolder: ' + JSON.stringify([m.activeVsStrip, m.activeWeight, m.inactiveWeight]));
         assert(m.inactiveContrast >= 4.5 && m.activeContrast >= 4.5, tag + ': title contrast >= 4.5:1: ' + JSON.stringify([m.inactiveContrast, m.activeContrast]));
-        assert.strictEqual(m.h, phone ? 30 : 32, tag + ': tab height (32 px mouse, 30 px finger: the TASK 608 thin phone strip kept)');
+        assert.strictEqual(m.h, phone ? 44 : 32, tag + ': tab height (32 px mouse, 44 px finger: TASK 1142, the touch size; TASK 608 had 30)');
         assert.strictEqual(m.font, 13, tag + ': 13 px titles');
         assert(m.xInside, tag + ': the close x is inside its tab and centred');
         if (m.dot) assert(m.dot.inside && m.dot.centred && m.dot.w >= 6, tag + ': the unsaved dot is inside its tab and centred: ' + JSON.stringify(m.dot));

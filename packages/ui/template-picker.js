@@ -12,7 +12,7 @@
 
 import { TEMPLATES, TemplateRefusal, buildTemplate, paramKind, paramUnit, paramRefusal, paramActive, parseParam, defaultParams, templateCorners, fitCorners } from '#core/templates.js';
 import SettingsManager, { docUnit, lengthText, angleText } from '#core/settings-manager.js';
-import { basePer } from '#core/units.js';
+import { basePer, UNITS } from '#core/units.js';
 import { dbg } from '#core/debug.js';
 import { GLYPHS } from './template-glyphs.js';
 import { calculateArcPath, arcSweepInfo, angleInArcSweep, getLineIntersection } from '#core/geometry.js';
@@ -422,6 +422,13 @@ function injectStyles() {
   border: 1px solid var(--sk-sidebar-sep, rgba(127,127,127,0.45)); }
 .sk-tp-input[aria-invalid="true"] { border-color: var(--sk-error, #e5484d); }
 .sk-tp-unit { width: 30px; opacity: 0.75; }
+/* TASK 1159: a length field's unit is a button (the chip look of the header's unit toggle): it switches THAT field's entry unit; the 44 px target is on touch */
+.sk-tp-unit-btn { width: auto; min-width: 36px; min-height: 36px; box-sizing: border-box; padding: 0 8px; border: 1px solid var(--sk-sidebar-sep, rgba(127,127,127,0.45)); border-radius: 7px; background: transparent; color: inherit; cursor: pointer;
+  font: 600 12px/1 system-ui, -apple-system, 'Segoe UI', sans-serif; opacity: 1; }
+.sk-tp-unit-btn:hover { background: var(--sk-header-hover, rgba(127,127,127,0.15)); }
+.sk-tp-unit-btn[data-entry-other] { background: var(--sk-selection, #3B82F6); border-color: transparent; color: #fff; }
+.sk-tp-unit-btn:focus-visible { outline: 2px solid var(--sk-selection, #3B82F6); outline-offset: 1px; }
+@media (pointer: coarse) { .sk-tp-unit-btn { min-width: 44px; min-height: 44px; } }
 .sk-tp-err { color: var(--sk-error, #e5484d); font-size: 12.5px; min-height: 1em; }
 .sk-tp-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .sk-tp-btn { font: inherit; min-height: 44px; min-width: 88px; padding: 0 16px; border-radius: 8px; cursor: pointer; color: inherit; background: transparent;
@@ -694,8 +701,24 @@ export function openTemplatePicker({ templates = TEMPLATES } = {}) {
           input.value = kind === 'length' ? lengthText(values[k] * basePer(unit), { unit, show: 'field' }) : String(values[k]);
           // TASK 722: a count is a whole-number spinner; a length / angle is TEXT (it accepts "1/8 in", 3", 38mm: parseParam, the shared expression parser)
           if (kind === 'count') { input.type = 'number'; input.step = '1'; input.min = String(spec.min); input.max = String(spec.max); input.inputMode = 'numeric'; } else { input.type = 'text'; input.inputMode = 'decimal'; input.autocomplete = 'off'; }
-          input.addEventListener('input', () => { values[k] = parseParam(spec, input.value, unit); clearError(); changed(); });
-          const unitLabel = document.createElement('span'); unitLabel.className = 'sk-tp-unit'; unitLabel.textContent = paramUnit(spec, unit);
+          // TASK 1159: a length's UNIT beside the field is a button: it switches THIS field's entry unit (UNITS, in order); the text is read in it. A typed unit ("60 mm") wins over it
+          // (parseParam). values[k] is always in the DESIGN's unit; on leaving the field the text shows that number in the design's unit and the label returns to it.
+          let entry = unit; const typed = new Set();
+          const readField = () => {
+            const v = parseParam(spec, input.value, entry);
+            values[k] = entry === unit || !Number.isFinite(v) ? v : Math.round(v * basePer(entry) / basePer(unit) * 1e6) / 1e6;
+          };
+          input.addEventListener('input', () => { typed.add(k); readField(); clearError(); changed(); });
+          const unitLabel = document.createElement(kind === 'length' ? 'button' : 'span'); unitLabel.className = 'sk-tp-unit'; unitLabel.textContent = paramUnit(spec, unit);
+          if (kind === 'length') {
+            const showEntry = () => { unitLabel.textContent = entry; unitLabel.toggleAttribute('data-entry-other', entry !== unit); unitLabel.title = `Typing in ${entry}: press to switch to ${UNITS[(UNITS.indexOf(entry) + 1) % UNITS.length]}`; unitLabel.setAttribute('aria-label', unitLabel.title); };
+            unitLabel.type = 'button'; unitLabel.classList.add('sk-tp-unit-btn'); showEntry();
+            unitLabel.addEventListener('mousedown', (e) => e.preventDefault()); // the field keeps its focus (and a phone its keypad)
+            unitLabel.addEventListener('click', () => { entry = UNITS[(UNITS.indexOf(entry) + 1) % UNITS.length]; showEntry(); readField(); clearError(); changed(); });
+            input.addEventListener('blur', () => {
+              if (entry !== unit || typed.has(k)) { if (Number.isFinite(values[k])) input.value = lengthText(values[k] * basePer(unit), { unit, show: 'field' }); entry = unit; showEntry(); }
+            });
+          }
           row.append(label, input, unitLabel);
           inputs.set(k, input);
         }

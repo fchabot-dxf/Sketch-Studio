@@ -843,7 +843,9 @@ export function draw(joints, shapes, svg, active, snapTarget, constraints=[], se
     const st = ctx?.getState ? ctx.getState() : null;
     if (show.fills && st && Array.isArray(st.profiles) && st.profiles.length > 0) {
       const views = resolveProfileViews(st);
+      const hiddenSk = hiddenSketchIds(st), outerOf = (p) => (st.shapes || []).find((sh) => sh.id === (p.outerShapes && p.outerShapes[0]));
       for (const p of st.profiles) {
+        if (hiddenSk.size && hiddenSk.has(sketchOf(outerOf(p)))) continue; // TASK 1165: a profile of a HIDDEN sketch draws no tint
         const view = views.get(p.id);
         if (view && view.d) {
           dimUnlessLit(shapes.find((sh) => sh.id === (p.outerShapes && p.outerShapes[0])), false);

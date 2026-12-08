@@ -5164,3 +5164,18 @@ Audit-only findings live in their dedicated audit documents rather than being du
 - [docs/UNDO-AUDIT-1057.md](UNDO-AUDIT-1057.md) — Undo / redo audit (task `1057`; 214 rows; findings F-1..F-7: F-1, F-2, F-3, F-4, F-5, F-6 fixed in task `1058` as BUG-520..BUG-525; F-7 open, a Fusion question).
 - `docs/SHAPE-MODEL-PLAN-1035.md` (branch `agents/shape-model-1035`) — Shape-model audit (task `1035`, plan only; appendix `N-1`..`N-7`: N-1, N-3, N-4, N-5, N-7 fixed in task `1036` as BUG-370..BUG-373 and BUG-375, with BUG-376 found there; N-6 open as BUG-374; N-2 belongs to task `1034`).
 - [docs/INTERRUPTS-AUDIT-1023.md](INTERRUPTS-AUDIT-1023.md) — Interruptions audit (task `1023`: every ribbon tool x Esc / tool switch / re-click / Ctrl+Z / Ctrl+Y / right-click / zoom / pan / panel click / Delete / blur / phone touch; findings `I-01`..`I-23`; I-01..I-06, I-08, I-09, I-12, I-15, I-17..I-19, I-21 fixed in task `1030` as BUG-320..BUG-333; I-07 fixed before it (task `1020`), I-20 / I-22 and the 3-point rectangle half of I-02 by task `1028`; the 1030 guards cover them).
+
+### BUG-932
+- **Date / turn:** 2026-12-08 (task `1165`)
+- **Reported by:** the owner: "In Sketch Studio, if I remove visibility in a sketch it's still visible, ghost"
+- **App(s) & host:** SketchStudio (the whole sketch); Shaper and Pen Plotter (the combined-profile tint only)
+- **Report:** turning a sketch's eye off leaves its geometry on the Design canvas (dimmed like an inactive sketch, so it looks like a ghost).
+- **What was wrong:** SketchStudio's render loop (`apps/sketchstudio/design-canvas.js` studioFrame) handed `draw()` the whole state, so a hidden sketch drew all its lines, points and dimensions (dimmed 33 % when another sketch was active). The pick gates already ignored a hidden sketch, so it was visible but unpickable. In every host, the combined-profile tint (`state.profiles`, read by `draw()` through `ctx.getState()`) was drawn for a profile of a hidden sketch.
+- **Cause:** studioFrame did not call `visibleScene` (the one rule `mountSketch` and Drawing use); the profile tint loop in `svg-renderer.js` did not read the hidden set. The dim is the inactive-sketch look (task 661), not a deliberate "hidden" look: no rule asks for a hidden sketch to show.
+- **Fix:** studioFrame draws `visibleScene(state)`; the profile tint loop skips a profile whose outer shape is in a hidden sketch (`hiddenSketchIds`).
+- **Task id(s):** `1165`
+- **Fix merge sha:** pending (branch `agents/hidden-sketch-1165`)
+- **Guarding test file(s):** `tests/hidden-sketch-render-node.test.js` (fails on main: SketchStudio draws the hidden line; Shaper / Pen Plotter draw the profile tint), `tests/hidden-sketch-1165-live.test.js`
+- **Status:** fixed (pending merge)
+- **Family:** `ui-render`
+- **History:** diagnosed and fixed in task `1165`.

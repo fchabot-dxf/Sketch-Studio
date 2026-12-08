@@ -4,6 +4,7 @@
 //     202e9b1d exported for it (tests/fixtures/stock-1154-saved.json, tests/stock-saved-1154-make.mjs); the fields read into the pair where the pair says them (a Roughing's
 //     allowance, a drawn Roughing's Offset + allowance and Floor allowance, a Contour's Offset), kept as stored where it cannot (a relief Roughing's Offset, a relief Floor
 //     allowance); opened once more: nothing changes;
+//  1b. (round 2) the drawn-shape Contours task 1153 keeps (a Top, a Floor allowance) read into the pair, the file unchanged;
 //  2. the document is version 5 (a version 4 app does not write over it: task 812's guard);
 //  3. STEP 2: a version 4 Contour with Adaptive heights on is read as Step depth = its Leftover, Minimum step 0 (its paths byte-identical: the download above).
 import assert from 'node:assert/strict';
@@ -36,6 +37,9 @@ try {
   eq(st('rough-drawn-neg'), { stockSides: -0.2 }, '1: a drawn Roughing\'s negative Offset: a negative Stock to leave on the sides');
   eq(st('contour-relief-offset'), { stockSides: 0.15 }, '1: a relief Contour\'s Offset is its Stock to leave: sides');
   eq(st('contour-relief-floor'), { stockSides: -0.1, floorAllowance: 0.5 }, '1: a relief Contour: its negative Offset the sides; its Floor allowance kept as stored (listed)');
+  // (round 2) task 1153 kept these drawn-shape Contours as Contours (a Top / a Floor allowance): read into the pair, their file the same (the download above)
+  eq([opById(ids['contour-drawn-online-top']).type, st('contour-drawn-online-top')], ['contour', { stockSides: 0.3 }], '1: a drawn On line Contour with a Top: its Offset is its sides (the file still writes it on the On line path, as before)');
+  eq([opById(ids['contour-drawn-inside-floor']).type, st('contour-drawn-inside-floor')], ['contour', { stockSides: 0.2, stockFloor: 0.5 }], '1: a drawn Inside Contour with a Floor allowance: sides = its Offset, floor = its Floor allowance (one level: the same depth)');
   const ad = opById(ids['contour-relief-adaptive']).settings;
   eq([ad.adaptiveHeights, ad.stepDepth, ad.minimumStep, ad.leftover], [true, 0.1, 0, 0.1], '3 (STEP 2): a version 4 Contour with Adaptive heights on: Step depth = its Leftover (the levels it had), Minimum step 0 (the file’s own grid: the heights it added)');
   eq(opById(ids['contour-relief-offset']).settings.minimumStep, undefined, '3: Adaptive heights off: nothing read (its Step depth was its levels already)');

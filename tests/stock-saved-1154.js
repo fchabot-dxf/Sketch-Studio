@@ -21,6 +21,9 @@ export const SAVED_OPS = [
   { name: 'contour-relief-offset', type: 'contour', on: 'dome', set: { cutOffset: 0.15, adaptiveHeights: false, stepDepth: 0.5, toolDia: 3.175, cutterShape: 'ballnose', cutDepth: 'unset' } },
   { name: 'contour-relief-floor', type: 'contour', on: 'dome', set: { floorAllowance: 0.5, cutOffset: -0.1, adaptiveHeights: false, stepDepth: 0.75, toolDia: 3.175, cutterShape: 'ballnose', cutDepth: 'unset' } },
   { name: 'contour-relief-adaptive', type: 'contour', on: 'dome', set: { adaptiveHeights: true, leftover: 0.1, stepDepth: 0.25, toolDia: 3.175, cutterShape: 'ballnose', cutDepth: 'unset' } },
+  // (round 2) drawn-shape Contours task 1153 keeps as Contours (a Top or a Floor allowance): On line with an Offset (the Origin does not offset an On line path), Inside with both
+  { name: 'contour-drawn-online-top', type: 'contour', on: 'A', set: { wallSide: 'online', cutOffset: 0.3, topDepth: 1, stepDepth: 0.25, cutDepth: 3, toolDia: 3.175 } },
+  { name: 'contour-drawn-inside-floor', type: 'contour', on: 'B', set: { wallSide: 'inside', cutOffset: 0.2, floorAllowance: 0.5, stepDepth: 0.25, cutDepth: 2.5, toolDia: 3.175 } },
 ];
 
 function square(st, n, x0, y0, s) {

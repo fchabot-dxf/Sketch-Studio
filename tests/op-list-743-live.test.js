@@ -17,6 +17,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { launchBrowser, sleep } from './helpers/cdp-browser.js';
 import { touchGestures } from './helpers/touch-gestures.js';
+import { LONG_PRESS_SLOP } from '#ui/long-press.js'; // the hold-still circle a drag's first move leaves
 import { resetBufferLive } from './helpers/reset-buffer.js';
 import { pressExportAction, openCutsCard } from './helpers/export-actions.js'; // TASK 880: the Export actions are the header's; the Cuts list a card over the view
 import { CARD_TYPE_JS } from './helpers/card-type.js'; // TASK 1105: the card's title names the type (no cut type row)
@@ -73,7 +74,10 @@ try {
     const steps = 8;
     if (phone) {
       // TASK 1064 (tests/helpers/touch-gestures.js): the hold past op-list.js HOLD_MS on purpose (a stall only lengthens it), then the moves
-      const path = Array.from({ length: steps }, (_, k) => ({ x: p.x, y: Math.round(p.y + (to.y - p.y) * (k + 1) / steps) }));
+      // the FIRST move already leaves the hold-still circle (LONG_PRESS_SLOP 8 px; the even steps' first was 7.5 px, and the second came ~60 ms later = at the 500 ms mark of
+      // long-press.js: a slow move there is the row's MENU, not a drag; a finger that drags leaves the circle at once)
+      const dir = Math.sign(to.y - p.y) || 1;
+      const path = [{ x: p.x, y: p.y + dir * (LONG_PRESS_SLOP + 4) }, ...Array.from({ length: steps }, (_, k) => ({ x: p.x, y: Math.round(p.y + (to.y - p.y) * (k + 1) / steps) }))];
       await finger.drag({ x: p.x, y: p.y }, to, { path, holdMs: 400, stepMs: 30 }); // TASK 1106: inside long-press.js LONG_PRESS_MS (500): held STILL that long is the row's menu
     } else {
       await mouse('mouseMoved', p.x, p.y); await mouse('mousePressed', p.x, p.y, 1);

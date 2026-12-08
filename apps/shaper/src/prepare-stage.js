@@ -55,7 +55,9 @@ export function createPrepareStage({ getController, getMode, history, panelEl, c
   // card shows only the quick flow's type menu. An incompatible pick is TOLD in one plain line in Prepare's notice (cut-plan.js typeRefusal), never greyed (TASK 1153:
   // the card has no notes section any more: a refusal of an action is the notice's, a refusal of what an operation makes is its Operations list row's).
   let opsNow = null;
-  const opsOf = () => opsNow || (getController() ? describeOperations(getController().state) : []);
+  // TASK 1157: every list (Prepare's sheet, the Simulation stage's card) reads its rows here, so it is HERE that an operation seen generating is timed for its spinner
+  // (spinLater): a list refreshed in the Simulation stage spins its rows as Prepare's does, not only when Prepare's own refresh ran
+  const opsOf = () => { const ops = opsNow || (getController() ? describeOperations(getController().state) : []); spinLater(ops); return ops; };
   const numberOf = (ops, id) => { const d = ops.find((o) => o.id === id); return d && d.number != null ? ` ${d.number}` : ''; }; // TASK 898: its list number (operations.js listNumbers; the Stock none)
   const typeName = (id) => (cutTypeById(id) || {}).menuLabel || id;
   const pickedKeys = () => (prepareView ? prepareView.selectedTargets().map((t) => keyOf(t.kind, t.id)) : []);
@@ -83,7 +85,6 @@ export function createPrepareStage({ getController, getMode, history, panelEl, c
     cutPanel.update(cardModel(opsNow));
     refreshLists();
     keepWanted();
-    spinLater(opsNow);
     opsNow = null;
     onPlanChange();
   };

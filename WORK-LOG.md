@@ -20672,6 +20672,8 @@ Stock to leave, Adaptive heights like Fusion with a Minimum step, rest machining
 - Item 2: the drawn-shape Contours task 1153 keeps (On line with a Top and an Offset; Inside with a Floor allowance) added to the saved design, fixture remade on an archive of
   202e9b1d: byte-identical after the read (main writes the On line path's offset 0.300 mm too). stock-saved-1154-node 17 checks.
 - Item 3: the Operations row says ", stock to leave: sides X, floor Y" from the card's labels (operations.js stockWords); 792 node test and the corpus row exemption updated.
+- Merged origin/main 6d0537c7. opfirst-corpus-8 then failed on roughing-contour-792-node__0024__2f33b011.eNoId: a TASK 1124 case (its drawn centre path c/dContent changes on
+  purpose, checked by that rule), so the 1154 row-words rule's "a/b/c/dContent unchanged" refused it; the rule now defers c/dContent to the 1124 rule for those cases. All 12 corpus parts pass.
 ## TURN 1155
 - The Origin's base is 195 x 195 mm (owner's own measurement, 2026-12-07), declared once: packages/core/supports.js ORIGIN_BASE (was the 8 x 8 in placeholder of task 1122).
 - The default support spacing follows (half the smaller side = 97.5 mm, rounded DOWN to the unit's step): mm 100 -> 90; inches 4 in (101.6 mm) -> 3 3/4 in (95.25 mm). Columns and lines share it (X and Y).

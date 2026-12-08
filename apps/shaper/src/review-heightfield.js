@@ -169,14 +169,15 @@ bool hfMarch(vec3 o, vec3 d, out vec3 P, out vec3 N, out int kind) {
     float tn = min(min(tmi, tmj), t1);
     // within this cell, [t, tn]: its triangles (a step's cell: its low side's), its step's high flat and the wall on the step's line; the first of them
     float best = 1e30; vec3 bN = vec3(0.0, 1.0, 0.0); int bK = 0;
+    vec3 pe = o + d * t; // (the ray where it enters the cell: a steep triangle's plane is solved from there, not from the far camera (single precision))
     for (int k = C.sub ? 0 : -1; k < (C.sub ? 4 : 0); k++) { // the triangles (a step's cell: its low side's; a subdivided cell: its quarter cells')
       HfFan F = hfFanOf(C, k);
       for (int h = 0; h < 8; h++) {
         vec2 g = hfHalfG(F, h);
         float den = d.y - dot(g, d.xz);
         if (den >= 0.0) continue;
-        float th = (F.zc + dot(g, o.xz - F.c) - o.y) / den;
-        vec2 q = o.xz + d.xz * th;
+        float th = t + (F.zc + dot(g, pe.xz - F.c) - pe.y) / den;
+        vec2 q = pe.xz + d.xz * (th - t);
         if (th >= t && th <= tn && th < best && hfInHalf(F, h, q) && !(C.step && hfFront(C, q)) && o.y + d.y * th > -hfT + 1e-4) { best = th; bN = C.step ? normalize(vec3(-g.x, 1.0, -g.y)) : C.sub ? hfCellNormal(C, i, j, q) : hfSmoothNormal(C, i, j, h / 2, q, g); bK = 0; }
       }
     }

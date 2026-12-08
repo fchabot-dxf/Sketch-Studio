@@ -184,6 +184,7 @@ export function createOpList(hostEl, { getOps, onMove, onPick, isSelected = () =
   }
 
   function refresh() {
+    if (!hostEl.isConnected) return; // TASK 1157: a list whose page is gone (a spinner timer that outlived it) paints nothing
     if (drag) { repaintWanted = true; return; } // TASK 1156: held until the drag ends (endDrag)
     repaintWanted = false;
     ops = getOps();

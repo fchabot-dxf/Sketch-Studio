@@ -32,6 +32,7 @@ import { getSelections } from './selection-list.js'; // TASK 795 / 799: selectio
 import { removeSelection, clearSelections } from './selection-edit.js'; // TASK 795: the selection list's X and Clear all
 import { importFusionSelection } from './fusion-import.js'; // TASK 664: Fusion selection_data -> sketch + the plan + stock
 import { dbg } from '#core/debug.js';
+import { enterThreeD, createViewMount } from './review-enter.js'; // TASK 1157: the 3D board's entry, the last call winning at every step
 import { mountReviewView, LOOKS, normaliseLook } from './review-view.js';   // TASK 459: the 3D Review (three loads only when the tab first opens)
 import { resolveStock, stockSig } from './stock.js'; // TASK 459: the declared stock (persisted by shaper-doc.js, TASK 460); TASK 894: reviewSig carries the RESOLVED stock (F2)
 import { createStockCard } from './stock-card.js'; // TASK 583: the Review card's stock thickness field, declared once (the node test kit calls it too)
@@ -784,6 +785,11 @@ export function startShaperApp({
   let reviewOps = null; // TASK 1153 (PART 8): the Simulation stage's Operations card (prepare.mountList, below)
 
   let reviewView = null;       // TASK 459: the 3D Review (mounted on first entry, three imported dynamically)
+  // TASK 1157: mounted ONCE, whatever the number of entries waiting for it (review-enter.js); TASK 754: it takes the Design canvas's paper + grid; TASK 757: an empty design shows the 2D view's empty-state message
+  const reviewMount = createViewMount(async () => {
+    reviewView = await mountReviewView({ host: document.getElementById('review-canvas-host'), info: document.getElementById('review-info'), getInputs: () => reviewInputs(designController.state), look: reviewLook, designCanvas: document.getElementById('design-canvas'), emptyText: NO_CUTS });
+    return reviewView;
+  });
   let showStockThickness = () => {}; // TASK 460: re-syncs the Review card's thickness field after a document restore (assigned below)
   // SP1c-f, TASK 463, TASK 472 (prepare-stage.js): the Prepare view, the cut-settings card, every cut-plan edit as ONE step of the shared history, the cut
   // plan in the sketch's undo snapshots, the Ctrl+Z / Ctrl+Y keys while Prepare shows, the one-line notice
@@ -1025,16 +1031,17 @@ export function startShaperApp({
       return;
     }
     const info = document.getElementById('review-info');
-    await whenGenerated(st, sayIn(info), { recalculate: (ids) => prepare.recalculate(ids) }); // TASK 817: the 3D board is built from the generated paths (TASK S3: never out-of-date ones)
-    if (call !== reviewCall) return;
     try {
-      if (!reviewView) {
-        info.textContent = 'Loading 3D…';
-        reviewView = await mountReviewView({ host: document.getElementById('review-canvas-host'), info, getInputs: () => reviewInputs(designController.state), look: reviewLook, designCanvas: document.getElementById('design-canvas'), emptyText: NO_CUTS }); // TASK 754: the 3D view takes the Design canvas's paper + grid; TASK 757: an empty design shows the 2D view's empty-state message
-      }
-      showStockThickness();
-      reviewView.refresh(reviewSig(st));
-      exportSim.render(); // TASK 801: the simulation shown in this view
+      await enterThreeD({ // TASK 1157: wait for the paths, the view (mounted once), build: the last call wins at every step (review-enter.js)
+        isCurrent: () => call === reviewCall,
+        waitForPaths: () => whenGenerated(st, sayIn(info), { recalculate: (ids) => prepare.recalculate(ids) }), // TASK 817: the 3D board is built from the generated paths (TASK S3: never out-of-date ones)
+        ensureView: () => { if (!reviewMount.view) info.textContent = 'Loading 3D…'; return reviewMount.ensure(); },
+        build: () => {
+          showStockThickness();
+          reviewView.refresh(reviewSig(st));
+          exportSim.render(); // TASK 801: the simulation shown in this view
+        },
+      });
     } catch (e) { info.textContent = 'Export failed: ' + e.message; throw e; }
   }
   {

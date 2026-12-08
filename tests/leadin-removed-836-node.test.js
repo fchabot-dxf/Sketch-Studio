@@ -87,7 +87,7 @@ ok(elementsOf(plain).some((e) => e.cutType === 'guide'), 'reference: the pocket 
 {
   applyShaperDoc(v2([[kA, { ...ONLINE }], [kB, { ...POCKET }]]), st);
   const doc = JSON.parse(JSON.stringify(captureShaperDoc()));
-  eq(doc.version, 4, 'the current document version (4): no new version for a dropped field');
+  eq(doc.version, 5, 'the current document version (TASK 1154: 5): no new version for a dropped field');
   const v4 = JSON.parse(JSON.stringify(doc));
   const on = v4.operations.find((op) => op.type === 'online');
   on.settings = { ...on.settings, leadIn: true, leadInRadius: null, leadInSweep: 45, leadInLength: 0, leadInSide: 'inside' };

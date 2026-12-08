@@ -8,7 +8,7 @@
 // No console error / page exception. Screenshots (.evidence/1075/).
 // TASK 1153 (owner's settings audit, (h)): a Contour is REFUSED on a drawn shape (it finishes a 3D part; a drawn shape's cut is Inside, On line or Outside), and a
 // saved one is read as that plain cut: the drawn square's Contour (its Offset, Wall side, On line band and file: the first three bullets above) is RETIRED; what is
-// kept is the STL relief's Contour: its Offset row live, its Wall side greyed.
+// kept is the STL relief's Contour: its Wall side greyed (TASK 1154: its Offset row is gone: Stock to leave: sides, on the Tool tab).
 import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -109,8 +109,8 @@ try {
     await tab('geometry');
     const srows = await geometryRows();
     console.log(`${D}: the STL Contour's Geometry tab ${JSON.stringify(srows)}`);
-    assert.deepStrictEqual(srows.filter(([k]) => k === 'cutOffset' || k === 'wallSide'), [['wallSide', 'greyed'], ['cutOffset', 'live']], D + ': an STL relief: the Offset live, Wall side GREYED (its levels say the side): On line not offered');
-    await evalJs(`(() => { document.querySelector('.cut-row[data-param="cutOffset"]').scrollIntoView({ block: 'end' }); return true; })()`); await sleep(200); // its Wall side and Offset rows in view
+    assert.deepStrictEqual(srows.filter(([k]) => k === 'cutOffset' || k === 'wallSide'), [['wallSide', 'greyed']], D + ': an STL relief: Wall side GREYED (its levels say the side): On line not offered; TASK 1154: no Offset row (its Stock to leave: sides, on the Tool tab, is the offset)');
+    await evalJs(`(() => { document.querySelector('.cut-row[data-row="wallSide"]').scrollIntoView({ block: 'end' }); return true; })()`); await sleep(200); // its Wall side row in view
     await shot(`${D}-stl-contour-geometry.png`, '#prepare-panel .cut-card');
     await clickEl('#prepare-panel .cut-cancel');
   };

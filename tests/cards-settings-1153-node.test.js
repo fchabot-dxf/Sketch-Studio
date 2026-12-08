@@ -86,13 +86,13 @@ try {
   const rough = addOnRelief(app);
   app.prepare.edit(rough.id);
   eq([rowState('boundary'), rowState('boundaryOffset'), label('boundaryOffset'), rowState('adaptiveSteps'), rowState('stepDeviation')], ['live', 'live', 'Clear around part', 'none', 'none'], '1: the relief Roughing: Boundary, Clear around part (the Tool rule merged in); no Adaptive stepping rows (a part with levels)');
-  { const i = q('#prepare-panel .cut-finish-allowance'); i.value = '2'; i.dispatchEvent(new app.window.Event('change')); } // a Roughing's allowance typed in its card (it used to be the next Pocket's too)
+  { const i = q('#prepare-panel .cut-stock-sides'); i.value = '2'; i.dispatchEvent(new app.window.Event('change')); } // a Roughing's allowance typed in its card (it used to be the next Pocket's too; TASK 1154: its Stock to leave: sides)
   app.prepare.ok();
   // the relief Contour: Adaptive heights on (a new one), its box kept (owner); its Leftover row renamed; no Walls row
   const contour = addOnRelief(app, 'contour');
   eq(opById(contour.id).settings.adaptiveHeights, true, '2: a new Contour is Adaptive heights');
   app.prepare.edit(contour.id);
-  eq([rowState('adaptiveHeights'), rowState('leftover'), label('leftover'), rowState('stepDepth'), rowState('walls')], ['live', 'live', 'Ridge between passes', 'greyed', 'none'], '1: the relief Contour: its Adaptive heights box (kept), "Ridge between passes" (was Leftover), the Step depth greyed (Adaptive heights sets the heights), no Walls row');
+  eq([rowState('adaptiveHeights'), rowState('leftover'), label('leftover'), rowState('stepDepth'), rowState('walls')], ['live', 'live', 'Ridge between passes', 'live', 'none'], '1: the relief Contour: its Adaptive heights box (kept), "Ridge between passes" (was Leftover), the Step depth live (TASK 1154: the widest spacing), no Walls row');
   app.prepare.ok();
   // a Roughing on a DRAWN shape: no Adaptive stepping / Resolution rows
   sel(K.A); app.prepare.addOperation('roughing'); pickOpen(app);
@@ -105,7 +105,7 @@ try {
   // Pocket: Spiral: Stepover + Loop; no Finish allowance / Raster angle rows; the fixed allowance (the unit's default, NOT the Roughing's 2 mm) and Auto
   sel(K.A); app.prepare.addOperation('pocket'); pickOpen(app);
   app.press(q('#prepare-panel .cut-clear-trigger')); app.press(q('#prepare-panel .cut-clear-opt[data-clearing="raster"]')); // the card's Clearing menu
-  eq([rowState('stepover'), rowState('loop'), rowState('finishAllowance'), rowState('rasterAngle')], ['live', 'live', 'none', 'absent'], '1: a Raster pocket: Stepover, Loop; no Finish allowance row, no Raster angle row');
+  eq([rowState('stepover'), rowState('loop'), rowState('finishAllowance'), rowState('rasterAngle')], ['live', 'live', 'absent', 'absent'], '1: a Raster pocket: Stepover, Loop; no Finish allowance row (TASK 1154: in no card now: on a Roughing it is Stock to leave), no Raster angle row');
   const ps = pv().activeOp().settings;
   eq([ps.finishAllowance, ps.rasterAngle], [allowanceDefault('mm'), 'auto'], `2: its Finish allowance fixed at the unit's default (${allowanceDefault('mm')} mm: not the Roughing's 2 mm) and its Raster angle Auto`);
   app.prepare.ok();

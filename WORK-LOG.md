@@ -20580,6 +20580,90 @@ Task 1140 (owner 2026-12-06 on his phone: a relief, a Roughing generated, a Cont
     - gate:quick: `GATE tier=quick jobs=quick=22 files=758 pass=758 fail=0` (round5/gate-quick-r5.txt).
     - The 21 Review / sim / relief live tests, one at a time in one main-lane hold: 21 / 21 exit 0 (round5/live-results-r5.txt).
     - review-truth-1146-node: 25 passed. bit-sim-1079-node: 109 checks, 0 failures.
+- **Round 6 (advisor; the owner circled the specks left on the Green Man's steep walls in round 5's close-up)**:
+  - **What the specks were.** Geometry, not colour.
+    - Round 5 drew a steep wall per cell: wall splits to any top, cells drawn level at their lowest (2755 on gm 1024) and cells left as triangles.
+    - Neighbours jumped by more than 0.2 mm on 20.4% of the sides between two steep cells on gm 1024 (ball 48.6%, gm 512 45%).
+    - The jumps showed as dark slivers of wall.
+  - **Directions weighed, and the evidence:**
+    - **(b) the look alone did not remove the specks.** Walls inside the carving drawn with the carved surface's look only turned the specks pale (round6/look/).
+      - It is KEPT so a wall reads the same along its length.
+      - The board's side and a through-cut's side (a wall down to the bottom) keep the plywood edge.
+    - **(c) chosen: a steep cell is SUBDIVIDED** (`cellSteps` SUB_CELL) when its samples are more than 2 cells apart in height and it is not a wall between two floors.
+      - It becomes four quarter cells, each four triangles through EXACT samples: its sides' middles (shared with the neighbour, in g.hl's free lattice slots) and its quarter centres (g.hq, texture hfQ).
+      - A cell beside a subdivided one draws that side through the same middle.
+      - Every point of a quarter triangle is within half a cell of its three samples, so it never stands above the highest wood within half a cell, by construction.
+      - No level cells, no lean test, no wall-to-any-top split.
+      - The exact point carve (`woodAt`) takes the cuts near an 8-cell block lowest-first and stops at the first that cannot go lower.
+    - **(a)** is not needed: a wall run is now one rule.
+  - **End-mill walls between two floors stay CRISP** (the end-mill wall check unchanged).
+    - em38 shot both ways (round6/em38-*-ff-all.png): subdividing them too turned the pocket walls into a wavy zig-zag.
+    - Left: where a crisp wall meets a subdivided cell, the shared side is not drawn through the same points. em38 has 2500 of 23089 steep sides past 0.2 mm (10.8%; round 5 11.9%), seen as thin light bands at pocket corners.
+  - **How far a wall leans** (the most a drawn wall stands over lower wood): at most half a cell sideways, typically a quarter.
+    - At 512 cells (0.45 to 0.49 mm), at most 0.24 mm, typically 0.11 mm.
+    - At 1024 (0.23 mm), at most 0.12 mm, typically 0.06 mm.
+    - Within half a cell it is never above the wood. The 0.1 mm measure counts the lean (see the table).
+  - **Shading.** A subdivided cell shades by its corners' smooth normals (the facets' own normals drew dark stripes along a pocket's side). A triangle's hit is solved from the ray's entry into the cell.
+  - **The stray dark pixels** (advisor; the owner's crop had about a dozen).
+    - A ray met a seam between two triangles in neither: the cells are far smaller than a pixel, and the hit is read in single precision. It went under the surface and met a wall below.
+    - Fix: the triangles overlap by 1% at their seams, and a hit 1% of a cell past the cell's seam is still the cell's.
+    - review-truth-1146-live now counts isolated dark pixels on the Solid look (3/4 and top views): 2 at 716d20f0, 1 with 0.1% tolerances, 0 now.
+  - **Node test.**
+    - A subdivided cell's own samples equal the wood.
+    - SPECKS (sides between two steep cells jumping more than 0.2 mm) at most 1%: 46 of 14988.
+    - The check bites: the same walls drawn level give 8806.
+    - The fine-grid property's wood within half a cell includes the exact sample points: a ridge narrower than the fine grid stands at its sample. Worst 0.056 mm.
+  - **Accept table (accept6.mjs at 716d20f0; the core unchanged since).** Columns: carve / steps (ms) | beyond half a cell, fine grid plus sample points (max) | fine grid only | 0.1 mm measure (the lean) | specks.
+
+    | Setup | Carve / steps (ms) | Half a cell, with samples (max) | Fine grid only | 0.1 mm measure | Specks |
+    |---|---|---|---|---|---|
+    | em38 | 223 / 577 | 0 | 0 | 164 | 10.8% |
+    | bowl | 408 / 328 | 0 | 0 | 127 | 0 |
+    | 1/4 in ball | 6041 / 3828 | 0 | 0 | 3289 | 0 (round 5 48.6%) |
+    | gm 512 | 4013 / 3771 | 0 | 2 (0.89) | 749 | 0 (45%) |
+    | gm 1024 | 10914 / 7265 | 0 (0.076) | 6 (1.22) | 2 | 0 (20.4%) |
+    | tapered ball | 5077 / 6633 | 0 | 0 | 90 | 0 |
+    | V 60° | 14098 / 16573 | 250 (0.278) | 250 | 5898 | 0.42% (6.2%) |
+
+    - Steps (ms) by round:
+
+      | Setup | Round 4 | Round 5 | Round 6 |
+      |---|---|---|---|
+      | em38 | 561 | 697 | 577 |
+      | bowl | 342 | 667 | 328 |
+      | ball | 3068 | 9669 | 3828 |
+      | gm 512 | 3255 | 9958 | 3771 |
+      | gm 1024 | 8982 | 20579 | 7265 |
+      | taper | 4141 | 22000 | 6633 |
+      | V | 12194 | 45688 | 16573 |
+
+    - Browser worker steps, round 5 → round 6: gm 1024 22.0 s → 7.3 s; ball 10.1 s → 3.6 s; V 47.6 s → 15.4 s.
+  - **Pictures** (round6/final-*-before-after.png):
+    - Before: 14b76dfe, round 5's drawing on origin/main's paths (a git archive). After: d4bb8540. Same cameras.
+    - The after shots show 1153's new Operations card over the bottom left.
+    - md5:
+
+      | Composite | md5 |
+      |---|---|
+      | owner crop | 3d9fb4c4c21e139b46bf0b27cfc18301 |
+      | gm closeup | ec7896dc7c87cd42821ceaae752276c2 |
+      | gm closeup2 | beb250e4fb546091d10fcba6324ab704 |
+      | gm angled | cf97300832e04cda4723813276634647 |
+      | ball closeup | ed8833565d93b094768b558d6abbed48 |
+      | ball closeup2 | 1fb43fdf86cb919d5c9633c6eaf2e21c |
+      | ball angled | bdc0cff28117882bc33684b817d7a241 |
+      | V closeup | 9728d6d827aec2472d78b9022578b528 |
+      | V closeup2 | f31be1329591c4d5490cf09cb7f09fa3 |
+      | V angled | 58fc37107789909b12366404c7489893 |
+
+  - **Live tests that read the grid.**
+    - op-ticks-798 and cards-sim-list-1153 saw a rebuild by the board's triangle count, which a grid does not change (24 either way). The build now reports the wood the grid removed (`lastBuild.removed`, mm3: 35365 all ticked, 13501 with the Outside unticked), and the two tests read it.
+    - top-margin-1089 read the grid's smooth field `h`, which a cells grid has not kept since round 4. It reads `hc` now.
+  - **Round 6 runs** (merged origin/main 202e9b1d at d4bb8540):
+    - gate:quick: `GATE tier=quick jobs=quick=22 files=769 pass=769 fail=0`.
+    - The live scan: every live test that opens the 3D Review or Simulation or reads the carve (124 files: those using currentReviewView, REVIEW_BUILT, openSimPage, the carve, or a helper that does), in 3 main-lane holds: 119 / 124 exit 0.
+      - Fixed, then 4 of 5 passed on rerun: cards-sim-list-1153, op-ticks-798 desktop and phone, top-margin-1089.
+      - review-truth-1146-live fails at the merged head. Main's 1153 mounts the Review view twice (two WebGL canvases in #review-canvas-host, the first never drawn), and the test reads the first. Reported, not fixed. Before the merge (13075764) it passed, ray-miss check included.
 ## TURN 1147
 - Task 1147 (BUG-918): a double tap on an Operations row did nothing on iOS (no dblclick for touch). ONE shared detector packages/ui/double-activation.js (bindDoubleActivation: two click activations, same keyed target, 500 ms / 22 px, a dragged press or keyboard click not counting, no dblclick listened to). Replaced every dblclick listener of the apps: apps/shaper/src/op-list.js (row opens card), apps/shaper/src/review-view.js (fit), packages/ui/design-info-panel.js (sketch rename), apps/penplotter/src/interaction.js (canvas: end polyline), apps/penplotter/src/toolpath-layers-panel.js (row + name: target editing; the name span now shares the row's one binding). Kept: packages/ui/document-buffer-core.js:211 (an input signal), apps/sketchstudio/index.html:439 (preventDefault of iOS zoom, not an action), canvas pairing in selection-tools.js (already press-based).
 - touch-action: manipulation on .ops-pick (apps/shaper/index.html). Tests: NEW tests/double-activation-1147-node.test.js; NEW tests/double-tap-1147-live.test.js (phone, real touch, dblclick suppressed); tests/opfirst-ui-s2-node.test.js now sends two clicks (mechanism changed).

@@ -43,6 +43,8 @@ function device(drive, { local = createMemoryAdapter() } = {}) {
   const remote = createDriveAdapter({ account, meta: local });
   const router = createRouterAdapter({ local, getRemote: () => remote, signedIn: () => true });
   dev.store = createProjectStore({ adapter: router, now: () => clock, channel: null, setTimer, clearTimer });
+  dev.editor = 'page-' + (++seq); dev.store = createProjectStore({ adapter: router, now: () => clock, channel: null, setTimer, clearTimer, editorId: dev.editor });
+  dev.handOff = true; const fd = dev.store.flushDrive; dev.store.flushDrive = async (id) => { await fd(id); if (dev.handOff) await dev.store.releaseControl(); }; // a turn of a device ends with its page going to the background: the editor marks go
   return dev;
 }
 /** A and B have design "Door" at Drive version V1 (x = 1); B saves x = 50 (V2); then A edits (x = 2) and its write is HELD: the question is open on A. */
@@ -117,8 +119,8 @@ async function conflict() {
   assert.strictEqual(A.store.questions().length, 1); assert.strictEqual(B.store.questions().length, 1, '7: both devices show the question');
   const asked = A.store.questions()[0].driveAt;
   await A.store.resolveConflict(d.id, 'overwrite'); assert.strictEqual(fileX(drive, d.id), 2, '7: A overwrote');
+  await advance(60_000); await A.store.releaseControl(); // A's page goes to the background
   const w = writes(drive);
-  await advance(60_000);
   assert.strictEqual(await B.store.resolveConflict(d.id, 'overwrite'), 'again', '7: B\'s answer meets a newer Drive version: asked again');
   assert.strictEqual(writes(drive), w, '7: nothing written'); assert.strictEqual(fileX(drive, d.id), 2);
   assert.strictEqual(B.store.questions().length, 1, '7: the question stays open'); assert.ok(B.store.questions()[0].driveAt >= asked, '7: with the new version\'s time');
@@ -169,7 +171,7 @@ const mkBuffer = async (dev, id, { visible = { v: 'visible' } } = {}) => {
   const handlers = {}; const fdoc = { get visibilityState() { return visible.v; }, addEventListener: (t, f) => { handlers[t] = f; }, removeEventListener: () => {} };
   const buf = createDocumentBuffer({ state: st, app: 'shaper', store: dev.store, pollMs: 1e9, doc: fdoc, win: null });
   await dev.store.open(id); await buf.restore(); buf.start();
-  return { st, buf, back: async () => { visible.v = 'hidden'; handlers.visibilitychange(); await settle(); visible.v = 'visible'; handlers.visibilitychange(); await settle(); await settle(); } };
+  return { st, buf, hide: async () => { visible.v = 'hidden'; handlers.visibilitychange(); await settle(); visible.v = 'visible'; }, freeze: async () => { handlers.freeze(); await settle(); }, back: async () => { visible.v = 'hidden'; handlers.visibilitychange(); await settle(); visible.v = 'visible'; handlers.visibilitychange(); await settle(); await settle(); } };
 };
 { // 5: Open the other version: the copy first, then Drive's version; a fresh undo history; nothing is written over Drive afterwards
   const drive = createFakeDrive(); const A = device(drive); const B = device(drive);
@@ -224,5 +226,90 @@ for (const via of ['refresh', 'return']) { // 11
   await b2.back();
   assert.strictEqual(b2.st.joints.get('j1').x, 10, '12: tab 2 shows tab 1\'s version when it is back'); assert.strictEqual(T2.store.questions().length, 0);
   b2.buf.stop();
+}
+
+// ---- ONE PAGE EDITS A DESIGN AT A TIME (owner ruling): the editor mark in Drive's metadata, the covering question, take-over that always works ----
+const mark = (drive, id) => fileOf(drive, id).appProperties.skEditor || '';
+async function twoPages() {
+  const drive = createFakeDrive(); const A = device(drive); const B = device(drive); A.handOff = B.handOff = false; // pages that stay in the foreground: they never let go
+  const p = await A.store.createProject('P'); const d = await A.store.newDesign('Door', { app: 'shaper', projectId: p.id });
+  await A.store.save(doc(1), { id: d.id, app: 'shaper' }); await A.store.flushDrive(d.id);
+  return { drive, A, B, d };
+}
+{ // E1/E2: A writes (its mark is in the Drive metadata, no extra request); B opens it: covered; B's edit is held, nothing written
+  const { drive, A, B, d } = await twoPages();
+  assert.strictEqual(mark(drive, d.id), A.editor, 'E1: the write carried A\'s editor mark');
+  const asked = []; B.store.subscribeQuestion((id) => asked.push(id));
+  await B.store.open(d.id);
+  assert.deepStrictEqual(B.store.questions().map((q) => [q.kind, q.name]), [['editing', 'Door']], 'E1: opening a design another page is editing asks (covering question)');
+  const w = writes(drive);
+  await B.store.save(doc(9), { id: d.id, app: 'shaper' }); await B.store.flushDrive(d.id); await advance(70_000);
+  assert.strictEqual(writes(drive), w, 'E2: B\'s save wrote nothing'); assert.strictEqual(fileX(drive, d.id), 1); assert.strictEqual(mark(drive, d.id), A.editor);
+  assert.strictEqual((await B.local.getMeta('driveShadow:' + d.id)).document.geometry.joints[0][1].x, 9, 'E2: B\'s edit is held in its local copy');
+  assert.strictEqual(B.store.questions().length, 1);
+  // E3: taking control: the mark is B's and B's held edit goes on; the page that lost control (A) does not write at its next save
+  await B.store.takeControl(d.id); await advance(1000); await B.store.flushDrive(d.id);
+  assert.strictEqual(fileX(drive, d.id), 9, 'E3: B\'s edit was written after the take-over'); assert.strictEqual(mark(drive, d.id), B.editor);
+  const w2 = writes(drive);
+  await A.store.save(doc(4), { id: d.id, app: 'shaper' }); await A.store.flushDrive(d.id); await advance(70_000);
+  assert.strictEqual(writes(drive), w2, 'E4: A lost control: its save wrote nothing'); assert.strictEqual(fileX(drive, d.id), 9);
+  assert.deepStrictEqual(A.store.questions().map((q) => q.kind), ['editing'], 'E4: A is told');
+  assert.strictEqual((await A.local.getMeta('driveShadow:' + d.id)).document.geometry.joints[0][1].x, 4, 'E4: A\'s edit is kept in its local copy');
+  // E4b: A takes control back: Drive changed meanwhile, so the EXISTING question applies
+  await A.store.takeControl(d.id); await advance(1000); await settle();
+  assert.deepStrictEqual(A.store.questions().map((q) => q.kind), ['conflict'], 'E4b: control back + Drive changed = the conflict question'); assert.strictEqual(fileX(drive, d.id), 9);
+}
+{ // E5: take-over ALWAYS works: the old holder is offline / gone and never let go; this page is offline too
+  const { drive, A, B, d } = await twoPages();
+  await B.store.open(d.id); assert.strictEqual(B.store.questions().length, 1);
+  B.offline = true;
+  await assert.rejects(B.store.takeControl(d.id), TypeError, 'E5: the mark could not be replaced offline: said, not silent');
+  assert.strictEqual(B.store.questions().length, 0, 'E5: but control is taken regardless');
+  await B.store.save(doc(7), { id: d.id, app: 'shaper' }); await advance(6000);
+  assert.strictEqual(mark(drive, d.id), A.editor, 'E5: still offline: nothing written');
+  B.offline = false; await advance(70_000);
+  assert.strictEqual(fileX(drive, d.id), 7, 'E5: back online the held edit is written (the stale mark of A is no obstacle)'); assert.strictEqual(mark(drive, d.id), B.editor);
+  assert.strictEqual(B.store.questions().length, 0);
+}
+{ // E6: a page that goes to the background lets go: nobody is asked; and only a mark that is still its own is cleared
+  const { drive, A, B, d } = await twoPages();
+  await A.store.releaseControl(); assert.strictEqual(mark(drive, d.id), '', 'E6: let go');
+  await B.store.open(d.id); assert.strictEqual(B.store.questions().length, 0, 'E6: B opens without a question');
+  await B.store.save(doc(3), { id: d.id, app: 'shaper' }); await B.store.flushDrive(d.id); assert.strictEqual(mark(drive, d.id), B.editor);
+  await A.store.releaseControl(); assert.strictEqual(mark(drive, d.id), B.editor, 'E6: A letting go again does not clear B\'s mark');
+}
+{ // B: the same design in two tabs of one device (a page = a tab: its own id): the second is covered, the buffer can take over and loads the latest
+  const drive = createFakeDrive(); const T1 = device(drive); const T2 = device(drive, { local: T1.local }); T1.handOff = T2.handOff = false;
+  const p = await T1.store.createProject('P'); const d = await T1.store.newDesign('Door', { app: 'shaper', projectId: p.id });
+  await T1.store.save(doc(1), { id: d.id, app: 'shaper' }); await T1.store.flushDrive(d.id);
+  const b2 = await mkBuffer(T2, d.id);
+  assert.deepStrictEqual(T2.store.questions().map((q) => q.kind), ['editing'], 'B: the second tab of the design is covered');
+  await T1.store.save(doc(10), { id: d.id, app: 'shaper' }); await T1.store.flushDrive(d.id);
+  b2.st.history = [{ snap: 'old' }];
+  await T2.store.takeControl(d.id); assert.strictEqual(await b2.buf.refreshFromDrive(), 'updated', 'B: taking control loads the latest version first');
+  assert.strictEqual(b2.st.joints.get('j1').x, 10); assert.deepStrictEqual([b2.st.history.length], [0], 'C: a fresh undo history');
+  assert.strictEqual(mark(drive, d.id), T2.editor); assert.strictEqual(fileX(drive, d.id), 10);
+  b2.buf.stop();
+}
+{ // the Refresh button's mark: the store knows Drive is newer (a conflict, or a check) until a version is adopted
+  const { drive, A, d } = await conflict();
+  assert.strictEqual(A.store.isNewer(d.id), true, 'the question knows Drive is newer');
+  await A.store.resolveConflict(d.id, 'both');
+  assert.strictEqual(A.store.isNewer(d.id), true, 'kept both: still not up to date');
+  void drive;
+}
+
+// ---- the page going to the background / being frozen sends its pending edit AT ONCE (the writer's flush, no 5 s throttle, the same version rule); a failure stays in the local copy ----
+for (const how of ['hide', 'freeze']) {
+  const drive = createFakeDrive(); const A = device(drive);
+  const p = await A.store.createProject('P'); const d = await A.store.newDesign('Door', { app: 'shaper', projectId: p.id });
+  await A.store.save(doc(1), { id: d.id, app: 'shaper' }); await A.store.flushDrive(d.id);
+  const b = await mkBuffer(A, d.id);
+  const has = () => parseProjectFile(fileOf(drive, d.id).content).document.geometry.joints.some(([k]) => k === 'mine');
+  b.st.joints.set('mine', { x: 5, y: 5 }); assert.strictEqual(has(), false);
+  await b[how](); assert.strictEqual(has(), true, `${how}: the pending edit is on Drive at once (clock not advanced: inside the 5 s throttle)`);
+  A.offline = true; b.st.joints.set('mine2', { x: 6, y: 6 }); await b[how]();
+  assert.strictEqual((await A.local.getMeta('driveShadow:' + d.id)).document.geometry.joints.some(([k]) => k === 'mine2'), true, `${how}: a failed flush stays in the local copy`);
+  A.offline = false; b.buf.stop();
 }
 console.log('drive-ask-1166-node: ok');

@@ -45,7 +45,14 @@
 // TASK 1166: the store no longer picks alone. The write is HELD (drive-writer.js: nothing written, local copy kept, autosave of that design paused) and
 // the user is ASKED once per conflict (questions(), subscribeQuestion(), resolveConflict(id, 'overwrite' | 'both')): Overwrite = the base becomes the
 // version he was asked about and the held edit is written over it; Keep both = the conflicted copy as before (later saves against the same Drive
-// version go on into that copy without asking again). A Drive version that moved again is a new conflict and asks again. Optional adapter hook listMetaKeys(prefix)
+// version go on into that copy without asking again). A Drive version that moved again is a new conflict and asks again.
+// TASK 1166 (owner ruling): ONE PAGE EDITS A DESIGN AT A TIME. The Drive file carries an EDITOR MARK (appProperties skEditor = the id of the page that last wrote it
+// and has not let go): written with every content write (no extra request), cleared when the page goes to the background (one GET + one PATCH per design it
+// marked), set by takeControl (one PATCH). A write that finds ANOTHER page's mark is held (nothing written) and the user is told ("This design is being edited
+// on another device"): questions() entries of kind 'editing'; takeControl(id) is the only answer and it ALWAYS works (it never waits for the old holder, who
+// may be offline or gone: its mark is simply replaced). The mark is checked where a read happens anyway: opening the design, the check on return to the page,
+// and every write: no polling, no timer. A mark a closed or crashed page could not clear costs one dismissal, never data (the version rule above still guards
+// the content). A page's id lives in its sessionStorage, so a reload is the same page, and a second tab of the same design on one device is "another device". Optional adapter hook listMetaKeys(prefix)
 // lets the store find unconfirmed local copies left by a closed tab and send them through the same rule at start.
 //
 // The 458 rule is kept per design: a save replaces only the host sidecars it owns and passes every other host through.
@@ -282,7 +289,17 @@ export function mergeLegacyBuffers(legacy, app = null, existing = null) {
  * createProjectStore({ adapter, legacySource, idFn, now, channel }) -> store. Defaults: IndexedDB adapter, the real legacy
  * slot, random ids, Date.now, a BroadcastChannel for cross-tab change events (all injectable for tests).
  */
-export function createProjectStore({ adapter = createIdbAdapter(), legacySource = readLegacySlot, idFn, now = () => Date.now(), channel, setTimer, clearTimer, driveWrites = {} } = {}) {
+/** TASK 1166: this PAGE's id for the editor mark of Drive designs: kept in sessionStorage (a reload is the same page; another tab is another page), else new. */
+function pageEditorId() {
+  const key = 'sketchStudioEditorId';
+  const fresh = 'e' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+  if (typeof sessionStorage === 'undefined') return fresh;
+  let id = sessionStorage.getItem(key);
+  if (!id) { id = fresh; sessionStorage.setItem(key, id); }
+  return id;
+}
+
+export function createProjectStore({ adapter = createIdbAdapter(), legacySource = readLegacySlot, idFn, now = () => Date.now(), channel, setTimer, clearTimer, driveWrites = {}, editorId = pageEditorId() } = {}) {
   const newId = idFn || (adapter.newId ? (kind, projectId, opts) => adapter.newId(kind, projectId, opts) : ((prefix = 'd') => prefix + '_' + now().toString(36) + Math.random().toString(36).slice(2, 8)));
   const isRemote = (id) => !!(adapter.isRemote && adapter.isRemote(id));
   const listeners = new Set();
@@ -301,6 +318,7 @@ export function createProjectStore({ adapter = createIdbAdapter(), legacySource 
   const bases = new Map();   // remote design id -> the Drive version the local edits are based on
   const seen = new Map();    // TASK 766: remote design id -> contentPrint of the content this device last put on / read from Drive (persisted as meta driveSeen:<id>)
   const setBase = async (id, version, document) => {
+    if (version != null) newer.delete(id);
     if (version == null) { bases.delete(id); seen.delete(id); } else { bases.set(id, version); if (document !== undefined) seen.set(id, contentPrint(document)); }
     await adapter.setMeta(BASE + id, version == null ? null : version);
     if (version == null || document !== undefined) await adapter.setMeta(SEEN + id, version == null ? null : seen.get(id));
@@ -326,6 +344,9 @@ export function createProjectStore({ adapter = createIdbAdapter(), legacySource 
   const holds = new Map();   // TASK 1166: remote design id -> { drive: the Drive record another device changed }: a question waiting for the user (one per design)
   const answers = new Map(); // TASK 1166: remote design id -> { foreign: Drive version, choice: 'both' }: asked and answered, later saves against that version carry on into the copy
   const questionListeners = new Set();
+  const newer = new Set();       // TASK 1166: remote design ids Drive is known to hold a newer version of than this page shows (learned at a check or a conflict; cleared when a version is adopted)
+  const iEdit = new Set();       // TASK 1166: remote design ids whose editor mark on Drive is this page's
+  const takenOver = new Map();   // TASK 1166: remote design id -> the other page's mark this page took control from (offline, the mark could not be replaced yet: that mark is not "lost control")
   const copies = new Map();  // remote design id -> { foreign, copyId, name }: the conflicted copy kept for that Drive version (one per version, updated, never duplicated)
   const locks = new Map();   // remote design id -> tail of the chain of Drive reads / writes of that design (they never overlap)
   const loads = new Map();   // remote design id -> the loadDesign run in flight (concurrent callers share it)
@@ -343,7 +364,7 @@ export function createProjectStore({ adapter = createIdbAdapter(), legacySource 
     for (const [k, v] of moved) if (k === id || v === id) moved.delete(k);
     writer.cancel(id);
     await adapter.setMeta(SHADOW + id, null); await setBase(id, null);
-    headers.delete(id); adoptTried.delete(id); copies.delete(id); holds.delete(id); answers.delete(id);
+    headers.delete(id); adoptTried.delete(id); copies.delete(id); holds.delete(id); answers.delete(id); newer.delete(id); iEdit.delete(id); takenOver.delete(id);
   }
   let transientReason = null; // transient read failure during loadCurrent (e.g. offline/signed-out while opening a Drive design)
   const translateOfflineError = (e) => {
@@ -411,10 +432,11 @@ export function createProjectStore({ adapter = createIdbAdapter(), legacySource 
       const nd = await recreate(id, content, shadow);
       return nd;
     }
-    if (!shadow) { await adoptRemote(d); writer.seed(id, d.updatedAt); return d; }
+    if (!shadow) { await adoptRemote(d); writer.seed(id, d.updatedAt); noteEditor(id, d); return d; }
     if (base != null && driveIsOurs(id, d)) { // Drive still has what the unsaved edit was based on (THE version rule): the edit carries on from the local copy
       await adoptRemote(d);
       await writer.queue(id, content);
+      noteEditor(id, d);
       return { ...d, app: shadow.app, updatedAt: shadow.updatedAt, document: mergeHosts(d.document, shadow.document) }; // TASK 684: the other apps' sidecars on Drive come with it (458)
     }
     // Drive changed since (or the base is unknown): TASK 1166 the local edit opens and its write is queued; the write meets the version rule, holds, and the user is asked
@@ -511,13 +533,15 @@ export function createProjectStore({ adapter = createIdbAdapter(), legacySource 
     try {
       saved = await adapter.updateDesign(id, (rec) => {
         if (!rec) throw Object.assign(new Error('missing'), { missing: true });
+        if (otherEditor(id, rec)) throw Object.assign(new Error('editing'), { editing: rec }); // TASK 1166: another page is editing it: ask, write nothing
         if (!driveIsOurs(id, rec)) throw Object.assign(new Error('changed'), { changed: rec }); // another device changed it since (THE version rule)
-        const next = { ...rec, app: p.app || rec.app, updatedAt: p.updatedAt, document: mergeHosts(rec.document, p.document) };
+        const next = { ...rec, editor: editorId, app: p.app || rec.app, updatedAt: p.updatedAt, document: mergeHosts(rec.document, p.document) };
         sent = contentPrint(next.document); // TASK 766: about to be put on Drive: from now on this content is ours, even if the write stops half way
         return next;
       });
     } catch (e) {
       if (sent != null) { seen.set(id, sent); await adapter.setMeta(SEEN + id, sent); } // a write that may have landed half way: its content is ours
+      if (e.editing) { hold(id, e.editing, 'editing'); throw Object.assign(new Error('Waiting for you to take over editing here.'), { held: true }); }
       if (e.changed) {
         const ans = answers.get(id);
         if (ans && ans.foreign === e.changed.version) { await keepConflictedCopy(e.changed, p); for (const fn of [...conflictListeners]) fn(id); return; } // answered "Keep both" for this Drive version: the copy IS the write, the local copy may go
@@ -531,14 +555,20 @@ export function createProjectStore({ adapter = createIdbAdapter(), legacySource 
       }
       throw e;
     }
+    iEdit.add(id); takenOver.delete(id); // the write marked this page as the editor
     await adoptRemote(saved);
     await touchProject(saved.projectId, p.updatedAt);
   }
+  /** TASK 1166: does Drive's copy `rec` of design `id` carry ANOTHER page's editor mark that this page has not taken over? */
+  const otherEditor = (id, rec) => !!(rec.editor && rec.editor !== editorId && rec.editor !== takenOver.get(id));
+  /** TASK 1166: a design just read from Drive that another page is editing: the covering question opens (nothing is written either way until it is answered). */
+  const noteEditor = (id, rec) => { if (otherEditor(id, rec)) hold(id, rec, 'editing'); };
 
   /** TASK 1166: open the ONE question about design `id` (a second conflict on it while one is open adds nothing). */
-  function hold(id, rec) {
+  function hold(id, rec, kind = 'conflict') {
     if (holds.has(id)) return;
-    holds.set(id, { drive: rec });
+    holds.set(id, { drive: rec, kind });
+    if (kind === 'conflict') newer.add(id);
     for (const fn of [...questionListeners]) { try { fn(id); } catch (e) { console.error('a conflict question listener failed', e); } }
   }
 
@@ -821,8 +851,10 @@ export function createProjectStore({ adapter = createIdbAdapter(), legacySource 
     /** fn(id) runs when the Drive copy of design `id` was changed elsewhere and the local edit was kept as a conflicted copy: the buffer
      *  bound to `id` then reloads the Drive version (it must not write its older state over it). Returns an unsubscribe function. */
     subscribeConflict(fn) { conflictListeners.add(fn); return () => conflictListeners.delete(fn); },
+    /** TASK 1166: does this page know that Drive holds a newer version of design `id` than the one it shows? (the Refresh button's mark) */
+    isNewer: (id) => newer.has(resolveMoved(id)),
     /** TASK 1166: the open questions, [{ id, name }]: designs whose write is held because another device changed them on Drive. */
-    questions: () => [...holds].map(([id, h]) => { const mine = writer.unconfirmed(id); return { id, name: h.drive.name, driveAt: h.drive.updatedAt, driveApp: h.drive.app || null, localAt: mine ? mine.updatedAt : null }; }),
+    questions: () => [...holds].map(([id, h]) => { const mine = writer.unconfirmed(id); return { id, kind: h.kind, name: h.drive.name, driveAt: h.drive.updatedAt, driveApp: h.drive.app || null, localAt: mine ? mine.updatedAt : null }; }),
     /** fn(id) runs when a new question opens. Returns an unsubscribe function. */
     subscribeQuestion(fn) { questionListeners.add(fn); return () => questionListeners.delete(fn); },
     /** TASK 1166: the user's answer. 'overwrite' = his version over Drive's (the base becomes the version he was asked about, then ONE normal write);
@@ -831,17 +863,37 @@ export function createProjectStore({ adapter = createIdbAdapter(), legacySource 
       id = resolveMoved(id);
       const h = holds.get(id);
       if (!h) return;
+      if (h.kind !== 'conflict') throw new Error('This question is answered by taking over editing.');
       if (choice !== 'overwrite' && choice !== 'both') throw new Error(`Unknown answer "${choice}".`);
       // every answer is applied against the Drive version it was asked about: the version is read again at this moment, and when it moved since the question opened
       // (the other device saved again, or an answer on another device landed) the question stays open with the NEW version and its times: 'again', nothing written
       const cur = await withLock(id, () => adapter.getDesign(id));
-      if (cur && cur.version !== h.drive.version) { holds.set(id, { drive: cur }); return 'again'; }
+      if (cur && cur.version !== h.drive.version) { holds.set(id, { drive: cur, kind: 'conflict' }); return 'again'; }
       holds.delete(id);
       if (choice === 'overwrite') { await withLock(id, () => setBase(id, h.drive.version, h.drive.document)); notices.delete(id); }
       else answers.set(id, { foreign: h.drive.version, choice });
       writer.release(id);
       await writer.flush(id);
       return 'done';
+    },
+    /** TASK 1166: the answer to an 'editing' question: this page becomes the editor. It ALWAYS takes effect here (the old holder is never waited for: it may be
+     *  offline or gone); the mark on Drive is replaced when Drive can be reached (a failure is thrown, and the write marks it anyway). A write held by the question goes on
+     *  (a Drive version that moved meanwhile then asks the conflict question); the caller loads the latest version (the buffer's refreshFromDrive). */
+    async takeControl(id) {
+      id = resolveMoved(id);
+      const h = holds.get(id);
+      if (!h || h.kind !== 'editing') return;
+      holds.delete(id); notifyLocal();
+      takenOver.set(id, h.drive.editor); iEdit.add(id);
+      writer.release(id);
+      await withLock(id, async () => { if (await adapter.setEditor(id, editorId)) takenOver.delete(id); });
+    },
+    /** TASK 1166: let go of every design this page marked (the page goes to the background / closes): the mark on Drive is cleared only where it is still this page's. */
+    async releaseControl() {
+      for (const id of [...iEdit]) {
+        iEdit.delete(id);
+        await withLock(id, () => adapter.setEditor(id, null, { only: editorId }));
+      }
     },
     /** TASK 1166: ask Drive whether design `id` has a version this device did not make: 'same' | 'newer' | 'asked' (a question is open) | 'missing'.
      *  Reads only; the caller flushes its own unsaved edit first (that write raises the question when Drive is newer). */
@@ -853,7 +905,9 @@ export function createProjectStore({ adapter = createIdbAdapter(), legacySource 
         if (!bases.has(id)) await loadBase(id);
         const rec = await adapter.getDesign(id);
         if (!rec) return 'missing';
-        return driveIsOurs(id, rec) ? 'same' : 'newer';
+        if (otherEditor(id, rec)) { hold(id, rec, 'editing'); return 'asked'; }
+        if (driveIsOurs(id, rec)) return 'same';
+        newer.add(id); return 'newer';
       });
     },
     /** TASK 1166: a one-line note in the status line of design `id` ('info' | 'error'); the next save of that design clears an 'info' one. */

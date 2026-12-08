@@ -45,6 +45,8 @@ function device(drive, { local = createMemoryAdapter() } = {}) {
   const remote = createDriveAdapter({ account, meta: local });
   const router = createRouterAdapter({ local, getRemote: () => remote, signedIn: () => true });
   dev.store = createProjectStore({ adapter: router, now: () => clock, channel: null, setTimer, clearTimer });
+  // TASK 1166: a turn of a device ends with the page going to the background (flushDrive here), which lets go of the editor marks: these tests are about the version rule, not the one-editor rule
+  const fd = dev.store.flushDrive; dev.store.flushDrive = async (id) => { await fd(id); await dev.store.releaseControl(); };
   return dev;
 }
 /** fail ONE request matching `pred` (the next one), then pass everything. */

@@ -27,6 +27,7 @@ import { createDocumentTabs } from './document-tabs.js';
 import { importSidebarAction } from './sketch-import.js';
 import { openProjectManager, relativeTime } from './project-manager.js';
 import { openTemplatePicker, openChoiceModal, openPromptModal } from './template-picker.js';
+import { mountEditingElsewhere } from './editing-elsewhere.js';
 import { matchesShortcut } from '#ui/shortcuts.js'; // TASK 727: the keys are declared there
 import { OPEN_DOCUMENT_EVENT } from './sketch-import.js'; // TASK 759: a design file dropped on a drawing
 import { homeLabel, HOME_KINDS } from './document-home.js';
@@ -101,7 +102,10 @@ export function mountProjectSidebar({ appId, getBuffer, importFile = null, hostA
     { id: 'save', label: 'Save', icon: SIDEBAR_ICONS.save, tooltip: 'Save to where this design lives (Ctrl+S)', keepOpen: true, onClick: act(async () => { if (await saveNow()) sidebar.close(); }, { close: false }) },
     { id: 'save-as', label: 'Save as…', icon: SIDEBAR_ICONS.save, keepOpen: true, onClick: act(async () => { sidebar.close(); afterSave(await projectActions.saveAsDialog()); await refreshName(); }, { close: false }) },
     // TASK 1166: ask Drive for the open design's current version (same: "Up to date"; newer: loaded in place, or the question when this tab has an unsaved edit)
-    { id: 'refresh-drive', label: 'Get the latest version', icon: SIDEBAR_ICONS.cloud, tooltip: 'Check Google Drive for a version saved on another device', keepOpen: true,
+    // The button says "not up to date" itself when this page already knows Drive holds a newer version (learned at the check on return, a save or a conflict): no polling.
+    { id: 'refresh-drive', icon: SIDEBAR_ICONS.cloud, keepOpen: true,
+      get label() { const live = getBuffer && getBuffer(); const id = live && live.designId && live.designId(); return id && ((live.driveChanged && live.driveChanged()) || store.isNewer(id)) ? 'Refresh: not up to date' : 'Refresh'; },
+      tooltip: 'Check Google Drive for a version saved on another device',
       visible: () => { const live = getBuffer && getBuffer(); const id = live && live.designId && live.designId(); return !!(id && store.isRemote && store.isRemote(id)); },
       onClick: act(async () => {
         const live = getBuffer(); const id = live.designId();
@@ -185,7 +189,7 @@ export function mountProjectSidebar({ appId, getBuffer, importFile = null, hostA
     let asking = false;
     const askNext = async () => {
       if (asking || document.visibilityState === 'hidden') return;
-      const q = store.questions()[0];
+      const q = store.questions().find((x) => x.kind === 'conflict'); // an 'editing' question is the dimmed work area (editing-elsewhere.js), not a dialog
       if (!q) return;
       asking = true;
       try {
@@ -229,6 +233,10 @@ export function mountProjectSidebar({ appId, getBuffer, importFile = null, hostA
       activity, signedIn, onRefresh: (list) => { shownTabs = list; saveButton.refresh(); } });
     overlay = mountLoadingOverlay({ activity, below: () => tabStrip.el });
   }
+  // TASK 1166: ONE PAGE EDITS A DESIGN AT A TIME: another page's editor mark dims this design's work area; a tap on it takes control and loads the latest version
+  const editingOverlay = projects && store.subscribeQuestion ? mountEditingElsewhere({ store, getBuffer, below: () => (tabStrip ? tabStrip.el : null),
+    take: async () => { try { const live = getBuffer(); const id = live.designId(); await store.takeControl(id); await live.refreshFromDrive(); await refreshName(); } catch (e) { fail(e); } } }) : null;
+  if (editingOverlay) document.addEventListener('visibilitychange', editingOverlay.refresh);
   // the tab strip goes below the host's <header> (whose menu button this sidebar owns); THE Save button and THE avatar go into the footer's right end (the host mounts the
   // footer too, in any order: place each as soon as its place exists)
   if (!tabStrip) { sidebar.chevron.classList.add('free'); document.body.appendChild(sidebar.chevron); } // TASK 819: no strip to hold the phone door (Fusion mode): it sits on the page's corner

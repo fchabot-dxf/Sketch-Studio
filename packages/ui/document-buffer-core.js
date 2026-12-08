@@ -665,7 +665,7 @@ export function createDocumentBuffer({ state, app, hostName, getHostData, hostRe
     return 'updated';
   }
   // TASK 587 / 624: a hidden / closing page saves the working buffer + active design AND writes pending Drive writes through.
-  const flushAll = async () => { touch(); await poll(); await store.flushDrive(); await saveWorkingBuffer(); }; // TASK 1136: a new read
+  const flushAll = async () => { touch(); await poll(); await store.flushDrive(); if (store.releaseControl) await store.releaseControl(); await saveWorkingBuffer(); }; // TASK 1166: going to the background lets go of the editor marks // TASK 1136: a new read
   // TASK 1166: back on the page = ONE check of the shown Drive design (no timer): a newer version with no unsaved edit loads in place with a one-line note, with an unsaved edit the question opens
   const onVisibility = () => {
     if (doc.visibilityState === 'hidden') { flushAll(); return; }
@@ -673,6 +673,7 @@ export function createDocumentBuffer({ state, app, hostName, getHostData, hostRe
       (e) => console.error('the Drive version could not be checked', e));
   };
   const onPageHide = () => { flushAll(); };
+  const onFreeze = () => { flushAll(); }; // TASK 1166: the page is being frozen (Page Lifecycle): the last edits go to Drive at once, best effort
   // THE leave-page warning (TASK 624): since the local working buffer survives refresh, arm beforeunload ONLY when leaving would lose unpersisted work
   // (a buffer write failed, or any open tab has failed / unflushed Drive writes). The close-tab prompt for Untitled content stays in needsSavePrompt().
   const shouldWarnLeave = () => !bufferOk || tabs().some((t) => t.needsSavePrompt === 'save-failed' || (t.designId && store.hasPendingDrive && store.hasPendingDrive(t.designId)));
@@ -683,7 +684,7 @@ export function createDocumentBuffer({ state, app, hostName, getHostData, hostRe
     offSignals = listenSignals(); // TASK 1136: THE DOCUMENT VERSION's signals
     offConflict = store.subscribeConflict(onConflict);
     offHistory = typeof state.addHistoryListener === 'function' ? state.addHistoryListener(() => { saveWorkingBuffer(); }) : () => {};
-    if (doc) doc.addEventListener('visibilitychange', onVisibility);
+    if (doc) { doc.addEventListener('visibilitychange', onVisibility); doc.addEventListener('freeze', onFreeze); }
     if (win) { win.addEventListener('pagehide', onPageHide); win.addEventListener('beforeunload', onBeforeUnload); }
   }
   function stop() {
@@ -692,7 +693,7 @@ export function createDocumentBuffer({ state, app, hostName, getHostData, hostRe
     offSignals(); offSignals = () => {};
     offConflict();
     offHistory();
-    if (doc) doc.removeEventListener('visibilitychange', onVisibility);
+    if (doc) { doc.removeEventListener('visibilitychange', onVisibility); doc.removeEventListener('freeze', onFreeze); }
     if (win) { win.removeEventListener('pagehide', onPageHide); win.removeEventListener('beforeunload', onBeforeUnload); }
   }
   /** Save pending changes NOW (before an action that copies / exports the stored design, and when the tab hides), written through to Drive. */

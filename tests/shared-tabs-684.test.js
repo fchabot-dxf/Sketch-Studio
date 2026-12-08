@@ -245,7 +245,7 @@ function page(app, store, { hostName = null, session = false, stored = null } = 
   const drive = createFakeDrive();
   const local = createMemoryAdapter(); // this device: every page shares it (IndexedDB)
   const account = { authedFetch: (url, opts = {}) => drive.fetch(url, { ...opts, headers: { Authorization: 'Bearer ' + drive.token, ...(opts.headers || {}) } }) };
-  const pageStore = () => { const remote = createDriveAdapter({ account, meta: local }); return createProjectStore({ adapter: createRouterAdapter({ local, getRemote: () => remote, signedIn: () => true, subscribeSignIn: () => () => {} }), now: () => ++clock, channel: null, setTimer, clearTimer }); };
+  const pageStore = () => { const remote = createDriveAdapter({ account, meta: local }); return createProjectStore({ adapter: createRouterAdapter({ local, getRemote: () => remote, signedIn: () => true, subscribeSignIn: () => () => {} }), now: () => ++clock, channel: null, setTimer, clearTimer, editorId: 'tab-1' }); };
   const hostDoc = (hosts) => ({ ...emptyDocument(), geometry: { joints: [['j1', { x: 1, y: 0 }]], shapes: [], constraints: [] }, hosts });
   const s1 = pageStore();
   const p = await s1.createProject('P'); const d = await s1.newDesign('D', { app: 'penplotter', projectId: p.id });

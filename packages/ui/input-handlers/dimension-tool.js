@@ -11,12 +11,12 @@ import { ConstraintManager, announceReference } from '#core/constraint-manager.j
 import { radialDimensionParams } from '#core/constraints.js';
 import { screenToWorld, worldToScreen } from '#ui/coords.js';
 import { getDist, perpendicularDistance, projectPointOnLine, isPointLineDistance } from '#core/geometry.js';
-import { showEditInput, showSingleInput } from '#ui/numeric-input-manager.js';
+import { showEditInput, showSingleInput, dimensionAt } from '#ui/numeric-input-manager.js'; // TASK 1161: dimensionAt = the dimension under a press
 import { dragDimensionLabel } from '#core/dimension-seams.js';
 import { placeRadiusLabel, updateConstraintOffset, detectDimMode } from '#core/dim-label.js'; // TASK 680: the placement rule lives in core (tool-ops places with it too)
 import { findUndimensionedOffsetPair, restoreOffsetDimension } from '#core/offset.js';
-import { valuesOf, dimensionOf } from '#core/constraint-registry.js'; // TASK 1066: a value label (a pattern's: values) opens its dialog, has no position to drag
-import { editPatternFromLabel } from '#ui/input-handlers/pattern-tool.js';
+import { dimensionOf } from '#core/constraint-registry.js';
+import { pressDimensionWithTool } from '#ui/input-handlers/selection-tools.js'; // TASK 1161: a press on an existing dimension is the Select tool's
 import { showNotification } from '#ui/notification-manager.js';
 // Constraint / dimension operands resolve through the scene (task 539): the real containers + the two built-in reference lines.
 import { sceneJoints, sceneShapes, pickableShapes, referenceEnds } from '#core/reference-lines.js';
@@ -50,8 +50,6 @@ let dimensionState = {
     pendingDimension: null,      // Stores { type, firstJoint, firstPoint } for multi-click
     placingConstraint: null,     // Currently-placed constraint (click-move-click)
     pendingPointer: null,        // Tracks pointer that began placement (for distinguishing tap vs drag)
-    lastClickTime: 0,            // For double-click detection on dim labels
-    lastClickedIndex: -1,        // FIX: Track Index, not Element
     editingConstraint: null      // Track which constraint is being edited by the live input
 };
 
@@ -369,34 +367,16 @@ function dimensionPointerDown(e, svg, state, hitJoint, hitShape, hitConstraint) 
     });
     if (state.currentTool !== TOOL_MODES.DIMENSION) return false;
 
-    // 1. EXISTING LABEL: Double-click to Edit (Priority)
+    // 1. AN EXISTING DIMENSION: its label (a pattern's values label too), or, while no dimension is being placed, its label box or its dimension
+    // line (numeric-input-manager.js dimensionAt, TASK 1161). The press is the Select tool's (selection-tools.js pressDimensionWithTool): it selects
+    // the dimension, drags its label, and the second press of a double click edits its value. While a dimension is being placed, a press on a label
+    // drops the one being placed (section 2).
+    const placingNow = !!(dimensionState.placingConstraint && dimensionState.placingConstraint.__placing);
     const dimLabel = e.target.closest('.dim-label');
-    if (dimLabel) {
-        const cIdx = parseInt(dimLabel.dataset.constraintIdx);
-        const constraint = state.constraints && state.constraints[cIdx];
-        if (!constraint || isConstraintInert(inertEntities(state), constraint)) return false;
-        const now = Date.now();
-        // Compare INDICES to handle DOM replacement
-        const isDoubleClick = (now - (dimensionState.lastClickTime || 0) < 400) && (dimensionState.lastClickedIndex === cIdx);
-        dimensionState.lastClickTime = now;
-        dimensionState.lastClickedIndex = cIdx;
-        if (isDoubleClick) {
-            if (valuesOf(constraint)) {
-                editPatternFromLabel(svg, state, constraint);
-                return true;
-            }
-            dimensionState.editingConstraint = constraint; // Track for event listener
-            showEditInput(svg, state, constraint);
-            return true;
-        }
-        if (valuesOf(constraint) && !dimensionState.placingConstraint && !dimensionState.pendingDimension) return true;
-        // A single press on a label drags it, as in the Select tool (task 1008, D-10), unless a dimension is being placed: its own label is
-        // under the pointer and the press drops it (section 2)
-        const placingNow = dimensionState.placingConstraint && dimensionState.placingConstraint.__placing;
-        if (!placingNow) {
-            if (!valuesOf(constraint)) startDimensionLabelDrag(svg, state, constraint, e);
-            return true;
-        }
+    const existing = dimLabel ? state.constraints && state.constraints[parseInt(dimLabel.dataset.constraintIdx)] : (placingNow ? null : dimensionAt(svg, state, e));
+    if (dimLabel || existing) {
+        if (!existing || isConstraintInert(inertEntities(state), existing)) return false;
+        if (!placingNow) return pressDimensionWithTool(e, svg, state, existing);
     }
 
     const w = screenToWorld(svg, e.clientX, e.clientY);

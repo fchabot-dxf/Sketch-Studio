@@ -14,7 +14,7 @@
 // #core never inspects it; this keeps host-specific state out of the shared geometry, matching the
 // existing rule that plotter pen colors etc. stay plotter-side.
 
-import { restoreConstraintObject } from '#core/constraints.js';
+import { restoreConstraintObject, withoutEditorSessionKeys } from '#core/constraints.js'; // TASK 1161: the editor's transient keys stay out of the document
 import { DEFAULT_SKETCH_ID, DEFAULT_SKETCH_NAME } from '#core/sketch-model.js';
 import { cloneProfiles } from '#core/profile-model.js';
 import { cloneParameters, replaceParameters, namePatternValues } from '#core/parameters.js';
@@ -94,7 +94,7 @@ export function serializeDocument(state, { hosts, unit } = {}) {
       joints: Array.from(state.joints.entries()).filter(([, j]) => !(j && j.textOutline)).map(([id, j]) => [id, withoutDragTarget(j)]),
       shapes: state.shapes.filter((s) => !(s && s.textOutline)).map((s) => ({ ...withoutDragTarget(s), joints: s.joints ? [...s.joints] : [] })),
       constraints: state.constraints.map((c) => ({
-        ...c,
+        ...withoutEditorSessionKeys(c), // TASK 1161: the Dimension tool's placement flags are session state (#core/constraints.js EDITOR_SESSION_KEYS)
         joints: c.joints ? [...c.joints] : undefined,
         shapes: c.shapes ? [...c.shapes] : undefined,
       })),

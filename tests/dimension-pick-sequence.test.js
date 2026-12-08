@@ -9,8 +9,8 @@ import { TOOL_MODES } from '#core/constants.js';
 import { REFERENCE_SHAPES, pickableShapes } from '#core/reference-lines.js';
 import { handleDimensionPointerDown, handleDimensionPointerMove, resetDimensionState, isDimensionPlacing } from '#ui/input-handlers/dimension-tool.js';
 
-const svg = { viewBox: { baseVal: { x: 0, y: 0, width: 800, height: 800 } }, getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 800 }), setPointerCapture() {}, releasePointerCapture() {} };
-const evt = (x, y) => ({ clientX: x, clientY: y, pointerType: 'mouse', pointerId: 1, target: { closest: () => null } });
+const svg = { viewBox: { baseVal: { x: 0, y: 0, width: 800, height: 800 } }, getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 800 }), setPointerCapture() {}, releasePointerCapture() {}, querySelectorAll: () => [] };
+const evt = (x, y) => ({ clientX: x, clientY: y, pointerType: 'mouse', pointerId: 1, target: { closest: () => null, classList: { contains: () => false } } });
 const J = (S, id) => S.state.joints.get(id);
 const quiet = (fn) => { const e = console.error, w = console.warn; console.error = () => {}; console.warn = () => {}; try { return fn(); } finally { console.error = e; console.warn = w; } };
 // a click never swallows an error: a throw fails the test

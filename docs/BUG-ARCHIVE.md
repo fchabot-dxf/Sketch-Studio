@@ -4962,6 +4962,96 @@ An archive of bugs reported by the owner and bugs found by the advisor or worker
 - **Family:** `ui-input`
 - **History:** found by the 1132 / 1142 gates; reproduced and fixed in task `1156`.
 
+### BUG-925
+- **Date / turn:** 2026-12-08 (task `1157`)
+- **Reported by:** the owner, on his phone, live app (07:48): "Stock and pocket gets a spinner that doesn't seem to end"; "I edit the path to be valid but it won't calculate either, but a refresh now loads when the paths are valid"; his Simulation "Waiting for 1 operation to finish" for good
+- **App(s) & host:** Shaper (Prepare's rows, the Simulation stage, the exports), every host; the page's paths worker
+- **Report:** after one module fetch failed (his report: `Failed to fetch dynamically imported module ... OrbitControls.js`, `paths worker failed`), every row spun for good and nothing calculated until a reload.
+- **What was wrong:** the paths worker raised an `error` event (its script or an import did not load). The port failed the jobs it held but KEPT that worker as the port's worker (op-paths.js workerPort), so every later job was posted to a worker that never answers: in flight for good (his report: an export posted 35 minutes before), rows spinning, the Simulation waiting. The failed jobs' error was also filed as their result for good (content-addressed), so even a fresh worker would not have been asked again for the same inputs.
+- **Cause:** `apps/shaper/src/op-paths.js` workerPort (`onerror` -> onFail only; the worker kept; no bound on a worker that never loads) and setPathsPort's failure handler (an error result filed per job).
+- **Fix:** workerPort discards a failed worker (terminate) and makes ONE fresh worker for the next job; the worker says `ready` (paths-worker.js) and a worker not ready within LOAD_MS (30 s) has failed; two failures before it was ever ready give the port up (no retry loop; its jobs end at once) until Recalculate restarts it. failAll: every job ends with an outcome, nothing stays in flight (exports reject); a paths job's item reads OUT OF DATE (the existing mark: nothing is filed as a result; Recalculate asks again), the page is told (onFailure: Prepare's notice "Could not work out the paths: the calculator did not load. Check your connection, then press Recalculate.").
+- **Task id(s):** `1157`
+- **Fix merge sha:** pending (branch `agents/sim-wait-1157`)
+- **Guarding test file(s):** `tests/paths-worker-failed-1157-node.test.js` (fails on main: no onFailure; a fake worker that fails to load, never says ready, fails twice)
+- **Status:** fixed (pending merge)
+- **Family:** `export-svg`
+- **History:** reported by the owner 2026-12-08; fixed in task `1157`. Not caused by task 1156 (its held repaint): the cam report shows the worker failure.
+
+### BUG-924
+- **Date / turn:** 2026-12-08 (task `1157`; the same on 2026-12-06 after a page refresh)
+- **Reported by:** the owner, on his phone, live app (a relief with a Roughing and a Contour): the page opened on the Simulation stage shows the uncut board and "Waiting for 1 operation to finish" for good; Prepare shows nothing calculating (both rows have their words and paths). "if its calculating in simulation and not in prepare it isnt normal"
+- **App(s) & host:** Shaper, the Simulation stage's 3D view, every platform (a slow device or a slow load of three.js shows it)
+- **Report:** a reload on the Simulation stage leaves the 3D board built from some of the paths (or none) and the wait line standing, after every path is made.
+- **What was wrong:** the page opened on that stage enters the 3D view twice a moment apart (shaper-app.js enterReview): first with the empty design the page starts with (nothing to wait for; it then loads three.js, `await mountReviewView`), then with the restored design (it waits for its paths). The first call came back from loading three.js and, with no check that a later call had replaced it, built the restored design's board BEFORE its paths were generated. The 3D view files a board under the design's signature (review-view.js refresh(sig); reviewSig has no paths in it), so the second call, its paths done, found the view "up to date" and drew nothing. Prepare's rows read the paths, so they were fine. Measured on main with three.js delayed 3 s: the board built with 666166 triangles (the Roughing only) while the Contour was generating, and stayed so after it finished (the carved board has 461308 + the Contour's: tests/sim-wait-1157-live.test.js).
+- **Cause:** `apps/shaper/src/shaper-app.js` enterReview: `if (call !== reviewCall) return;` was checked once, after the paths wait, never after `await mountReviewView(...)`; two calls needing the view could also mount it twice.
+- **Fix:** the 3D entry is one declared sequence, `apps/shaper/src/review-enter.js` enterThreeD (wait for the paths, the view, build) with the last-call check after EVERY wait, and `createViewMount` (the view mounted once, shared by the calls waiting for it); shaper-app.js enterReview ends with it.
+- **Task id(s):** `1157`
+- **Fix merge sha:** pending (branch `agents/sim-wait-1157`)
+- **Guarding test file(s):** `tests/review-enter-1157-node.test.js` (fails on main: no review-enter.js; with the check after the view removed: the first call builds with 1 path job generating), `tests/sim-wait-1157-live.test.js` (red on main, desktop and phone: the page reloaded on the Simulation stage with three.js arriving late)
+- **Status:** fixed (pending merge)
+- **Family:** `export-svg`
+- **History:** reported by the owner 2026-12-06 and 2026-12-08; reproduced and fixed in task `1157`. Not fixed here: `reviewView.refresh(sig)` still skips a build whose signature is the last one built, and the stock card's typed thickness (shaper-app.js stock card onChange) still refreshes the view without waiting for the paths (the same class of early build; no report of it).
+
+### BUG-926
+- **Date / turn:** 2026-12-08 (task `1161`)
+- **Reported by:** the owner (phone, Shaper's Design tab): "There's a useless point in empty space that's placed, with dim tool" / "I mostly was trying to select the dim I had placed but instead points are inserted" (report + screenshot, .evidence/1161, not committed)
+- **App(s) & host:** every host's Design tab (shared), the Dimension tool; a phone shows it (no hover after a finger lifts)
+- **Report:** a dark dot stays on empty ground after a Dimension tool tap that misses everything.
+- **What was wrong:** it was no point (the document had no such joint): it was the GRID-snap indicator. `packages/ui/input-manager.js` updateSnapTarget gave the Dimension tool (listed among the snapping tools) the grid fallback, though none of its picks takes a grid point; `packages/ui/svg-renderer.js` draws a grid snap as a filled dot (#2563eb = --sk-constraint-stroke #1F2937, opacity 0.8, r 4 px) and on touch nothing clears it after the lift.
+- **Cause:** `packages/ui/input-manager.js` updateSnapTarget, the grid fallback `if (!target)`.
+- **Fix:** no grid fallback for the Dimension tool (`if (!target && !isDimensioning)`); it keeps snapping to what it can pick (points, curves, dimensions).
+- **Task id(s):** `1161`
+- **Fix merge sha:** pending (branch `agents/dim-weird-1161`)
+- **Guarding test file(s):** `tests/dimension-tap-existing-1161-node.test.js` (checks C, C2: a grid dot drawn and a grid snap held after the lift on main 8db843ce)
+- **Status:** fixed (pending merge)
+- **Family:** `snap-not-applied`
+- **History:** diagnosed in task `1161` from the owner's report (touch trace 111.366 s: a tap 0.6 px outside the 590 label's hit box).
+
+### BUG-927
+- **Date / turn:** 2026-12-08 (task `1161`)
+- **Reported by:** the owner (same report): taps on a dimension he had just placed, with the Dimension tool still active, did not select it
+- **App(s) & host:** every host's Design tab, the Dimension tool, touch and mouse
+- **Report:** with the Dimension tool active, a tap on an existing dimension's label or line does nothing visible (or starts a new dimension on a curve nearby).
+- **What was wrong:** the Dimension tool's press on an existing dimension (`packages/ui/input-handlers/dimension-tool.js` section 1) saw only the DOM element `.dim-label` (not the label's 24 px hit box, not its dimension line), and a single press only started a label drag: never a selection; its double click was a second copy (400 ms, no slop) of the Select tool's rule (500 ms, 5 px mouse / 22 px finger).
+- **Cause:** `dimension-tool.js` dimensionPointerDown section 1 (its own label handling instead of the Select tool's press and the existing label-or-line pick).
+- **Fix:** the press goes through the Select tool's press on a dimension (`selection-tools.js` pressDimensionWithTool / pressOnDimension: selects it, drags its label, the second press of a double click edits its value); the dimension under the press is the value box's pick (`numeric-input-manager.js` dimensionAt, task 866: the label, its box, its dimension / leader line not lying on geometry). The Select tool is unchanged (it still cannot pick a dimension line: reported). While a value box is open a press on a dimension still inserts its name (task 866's capture listener runs first).
+- **Task id(s):** `1161`
+- **Fix merge sha:** pending (branch `agents/dim-weird-1161`)
+- **Guarding test file(s):** `tests/dimension-tap-existing-1161-node.test.js` (checks A, B fail on main 8db843ce: selected 0), `tests/dim-ref-click-866-node.test.js`
+- **Status:** fixed (pending merge)
+- **Family:** `ui-input`
+- **History:** diagnosed in task `1161`; Fusion's help documents only "double-click to edit" an existing dimension; what a SINGLE click does with Sketch Dimension active is to be confirmed in Fusion by the owner.
+
+### BUG-928
+- **Date / turn:** 2026-12-08 (task `1161`)
+- **Reported by:** the advisor reading the owner's report (task `1161`): `"__placing": false, "__asksSecondPick": true, "__newlyPlaced": ...` in the saved document
+- **App(s) & host:** every host (the document, the autosave's change signature, the diagnostic journal)
+- **Report:** the Dimension tool's editor flags are saved in the document and in every journal patch of a placed dimension.
+- **What was wrong:** `packages/core/document.js` serializeDocument wrote each constraint as the live object (`...c`), and the Dimension tool keeps its placement state on the live record (__placing, __asksSecondPick, __newlyPlaced, __birthHistoryLength, __editing, __keyboardPlaced, __restoredDimension, __lockDimMode). A load or an undo drops them (the registry's record never keeps them), so only saved files and the journal carried them.
+- **Cause:** `packages/core/document.js` serializeDocument, the constraints' spread.
+- **Fix:** ONE declared list `EDITOR_SESSION_KEYS` in `packages/core/constraints.js` (beside the record declaration); serializeDocument (the saved document and the journal's snapshots) writes each constraint without them. A document with none of them serialises byte-identically (153 documents of the tests' JSON files). The render caches (glyphPos, __visible, __showGlyph) are still written (the advisor's ruling: dropping them is its own decision).
+- **Task id(s):** `1161`
+- **Fix merge sha:** pending (branch `agents/dim-weird-1161`)
+- **Guarding test file(s):** `tests/dimension-flags-1161-node.test.js` (fails on main 8db843ce: __placing, __asksSecondPick, __newlyPlaced, __birthHistoryLength, __editing in the document and the journal)
+- **Status:** fixed (pending merge)
+- **Family:** `storage-lifecycle`
+- **History:** diagnosed in task `1161`.
+
+### BUG-929
+- **Date / turn:** 2026-12-08 (task `1161`)
+- **Reported by:** the advisor reading the owner's report (task `1161`)
+- **App(s) & host:** every host's solver (drags, dimension edits)
+- **Report:** dragging one shape writes 1e-16 .. 1e-28 changes to the joints of an unconnected shape (the rounded rectangle's j244 j246 j252 j253 j249 j250 in journal seq 17, 20, 22), and the render caches that follow them (a radius label's glyphPos y).
+- **What was wrong:** the solver is ONE global LM system; every iteration's step also moves the variables whose rows are already satisfied (by float noise), and `packages/core/solver/engine.js` _unpack writes every free variable back.
+- **Cause:** `packages/core/solver/engine.js` _solve / _unpack (lines 391-404).
+- **Fix:** none yet (solver-level; options in task 1161's report: solve per connected component, or write back only the variables of the components the solve changed, or a journal compare tolerance).
+- **Task id(s):** `1161`
+- **Fix merge sha:** none
+- **Guarding test file(s):** none yet
+- **Status:** open
+- **Family:** `solver`
+- **History:** found in task `1161` (stopped there by the task's rule: a solver change with wider effects).
+
 ### BUG-919
 - **Date / turn:** 2026-12-07 (task `1143`; found by task `1145`)
 - **Reported by:** task `1145` (the owner's Green Man relief, a second Roughing with a small bit): a spot left at the FULL board height, a 2.3 x 1.9 mm post standing 11.3 mm over the model

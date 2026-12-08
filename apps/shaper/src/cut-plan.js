@@ -6,8 +6,8 @@
 // Module-level so it PERSISTS across Prepare re-mounts (Design↔Prepare, re-enter). This is app STATE (not #core).
 // Extracted from prepare-view.js (SP1j-4) so it is the SINGLE source of truth read by BOTH Prepare AND shaper-export.
 
-import { defaultCutRecord, effectiveCutRecord, STOCK_TYPE_ID, cutTypeById, cutTypeHasParam, CUT_TYPES, sculptedOnOf } from './shaper.js'; // TASK 898: sculptedOnOf (where a sculpted part sits)
-import { deriveProfileCuts, makeProfile, ownedLoopIds, resolveProfileForLoop, derivedProfileForLoop, shapeIndexOf } from '#core/profile-model.js';
+import { defaultCutRecord, effectiveCutRecord, STOCK_TYPE_ID, cutTypeById, cutTypeHasParam, CUT_TYPES, sculptedOnOf, HOLD_PARAMS } from './shaper.js'; // TASK 1163: HOLD_PARAMS (an area's holes row holds no part) // TASK 898: sculptedOnOf (where a sculpted part sits)
+import { deriveProfileCuts, makeProfile, ownedLoopIds, resolveProfileForLoop, derivedProfileForLoop, shapeIndexOf, resolveTargetKey, OUTLINE_PICK } from '#core/profile-model.js'; // TASK 1163: what a pick picks
 import { steppedTerraces, stepGaps, terraceOptions, deriveCuts, STEP_DEPTH, STEP_RESOLUTION, resolutionLevel, LEVELS, CONTOUR_LEFTOVER, hasLevels, roughingAllowance, roughLayout, boundaryOf, levelsCutAs, supportLayoutFor, placeLevels, placeSlope, stockReliefDefault } from '#core/stepped-cut.js'; // TASK 1122: a Roughing's supports // TASK 810: a Roughing's boundary (TASK 817: the levels facts and the footprints are op-derive.js's)
 import { docUnit, lengthText, angleText, areaText as coreAreaText } from '#core/settings-manager.js';
 import { findLoops, findOpenChains } from '#core/loop-finder.js';
@@ -15,7 +15,7 @@ import { loopPolygon, pointInPolygon, loopSuccessors } from '#core/loop-geometry
 import { holdMode, holdDefaults } from '#core/hold-part.js'; // TASK 742: tabs / onion skin on an Outside / Inside cut
 import { supportShapeOf } from '#core/supports.js'; // TASK 1122: a Roughing's supports (its Contour follows them)
 import { POCKET_CLEARING, clearingPattern, allowanceDefault, morphedBlocker, finishInLoop, autoRasterAngle, pocketRings } from '#core/pocket-clearing.js'; // TASK 745: the programmed pocket; TASK 853: autoRasterAngle
-import { CONTOUR_TYPE, memberOf, membersOf, membersInFileOrder, planKeyOf, regionOf, setRegion, storeOps, insertOp, addRef, removeRef, deleteOp, setOpSettings, setOpsOn, setOpsSuppressed, setRefTabsAt, setRefSupportEdits, takeSeq, renameGeometry, regionKeys, listOrder, setOpsOrder, opById } from './operations-store.js'; // TASK S1: the operations + regions store
+import { CONTOUR_TYPE, memberOf, membersOf, membersInFileOrder, planKeyOf, regionOf, setRegion, storeOps, insertOp, addRef, removeRef, setRefSeq, deleteOp, setOpSettings, setOpsOn, setOpsSuppressed, setRefTabsAt, setRefSupportEdits, takeSeq, renameGeometry, regionKeys, listOrder, setOpsOrder, opById } from './operations-store.js'; // TASK S1: the operations + regions store
 import { getSelections } from './selection-list.js'; // TASK 894: the parts' thickness (a Stock's 'model')
 import { reliefMeshOf } from './stl-source.js'; // TASK 1138: a relief part's mesh (its Contour is cut from its height map)
 import { fileDepthStepMm } from '#core/relief-contour.js'; // TASK 1138: the file's depth step (the finest height of a relief Contour's pass)
@@ -30,12 +30,16 @@ export { loopsWithPolygons };
 
 export const keyOf = (kind, id) => kind + ':' + id;
 export const parseKey = (key) => { const i = key.indexOf(':'); return { kind: key.slice(0, i), id: key.slice(i + 1) }; };
+/** TASK 1163: the derivation's TARGET of a geometry key: { kind, id } + the PICK of `from` (a membership, or its record: recordOf copies it) when it has one
+ *  ({ pick: 'outline' }: the line was tapped, that loop alone, #core profile-model.js OUTLINE_PICK). No pick (every membership saved before 1163) = the area: { kind, id }
+ *  exactly as before (the same paths signature, the same file). THE one place a key becomes a target with its pick. */
+export const targetOf = (key, from = null) => { const t = parseKey(key); return from && from.pick === OUTLINE_PICK ? { ...t, pick: OUTLINE_PICK } : t; };
 
 // TASK S1 (docs/OPERATIONS-MODEL.md section 2): the plan lives in the OPERATIONS + REGIONS store (operations-store.js); a shape's RECORD (what every derivation
 // takes) is rebuilt from its operation and its region: recordOf(op, ref) = { cutType: the operation's type, ...its settings, ...the region's slope / levels,
 // tabsAt (TASK 822): the ref's dragged tabs }, cutDepth 'model' -> the shape's imported depth. The per-shape names of today's Prepare (S1 behaves as before) stay:
 // a geometry key ('loop:<id>' ...) for its operation, `contour:<key>` for its part's Contour.
-const SHAPE_FIELDS = new Set(['cutType', 'slope', 'levels', 'tabsAt', 'supportEdits']); // TASK 1122: + its Roughing's per-support edits (the membership's, as its tabs)
+const SHAPE_FIELDS = new Set(['cutType', 'slope', 'levels', 'tabsAt', 'supportEdits', 'pick']); // TASK 1122: + its Roughing's per-support edits (the membership's, as its tabs); TASK 1163: + its pick
 /** The settings part of a record (everything but the cut type, the region data and the dragged tabs). */
 export const settingsPart = (rec) => Object.fromEntries(Object.entries(rec || {}).filter(([k]) => !SHAPE_FIELDS.has(k)));
 const sourceDepth = (key) => { const s = (regionOf(key) || {}).source; return s && s.cutDepth != null ? s.cutDepth : undefined; };
@@ -155,6 +159,7 @@ export function recordOf(op, ref = null) {
   if (r.cutterShape === 'vbit' && (r.tipWidth == null || r.tipWidth === '')) r.tipWidth = DEFAULT_VBIT_TIP_WIDTH_MM; // TASK 852d: read-time default for old documents without tipWidth
   if (ref && op.type !== CONTOUR_TYPE) { const reg = regionOf(ref.key); if (reg) { if (reg.slope) r.slope = reg.slope; if (reg.levels) r.levels = reg.levels; } }
   if (ref && Array.isArray(ref.tabsAt)) r.tabsAt = [...ref.tabsAt]; // TASK 822: the shape's dragged tabs (#core/hold-part tabsAtOf)
+  if (ref && ref.pick === OUTLINE_PICK) r.pick = OUTLINE_PICK; // TASK 1163: the line was tapped: that loop alone (frameEntry's target, targetOf)
   if (ref && ref.supportEdits && typeof ref.supportEdits === 'object') r.supportEdits = ref.supportEdits; // TASK 1122: its Roughing's per-support edits (never mutated: setRefSupportEdits replaces them)
   return r;
 }
@@ -242,7 +247,7 @@ export function resolveEntry(key, rec, op = null) { return missingBit(rec) ? nul
 export function frameEntry(key, rec, op = null) {
   if (!isContourKey(key)) { // TASK 898: a sculpted part's levels where it sits in the stock (TASK 1089: a sloped wall's rings too, and the level grid's origin)
     const rest = op && rec && rec.restMachining === true && rec.levels && rec.cutType === 'roughing' ? restSourcesOf(key, op) : null; // TASK 1154: a relief Roughing's rest machining
-    return { key, target: parseKey(key), rec: withPocketTool(withBoundaryTarget(rec && (rec.levels || rec.slope) ? { ...placedRec(rec, key), ...(rest ? { restFrom: rest } : {}) } : rec)) };
+    return { key, target: targetOf(key, rec), rec: withPocketTool(withBoundaryTarget(rec && (rec.levels || rec.slope) ? { ...placedRec(rec, key), ...(rest ? { restFrom: rest } : {}) } : rec)) };
   }
   if (!rec) return null;
   const pk = partKeyOf(key), reg = regionOf(pk) || {};
@@ -399,6 +404,7 @@ function fileShapeOnly(planKey, rec, state, join) {
   if (!rec || !rec.cutType) { if (cur) leaveOp(cur.op, cur.ref); return null; }
   const settings = settingsPart(rec);
   const tabsAt = !contour && Array.isArray(rec.tabsAt) ? rec.tabsAt : undefined; // TASK 822: the shape's dragged tabs stay with it
+  const pick = !contour && rec.pick === OUTLINE_PICK ? OUTLINE_PICK : undefined; // TASK 1163: and its pick (a moved vector stays a vector)
   const supportEdits = !contour && rec.supportEdits && typeof rec.supportEdits === 'object' ? rec.supportEdits : undefined; // TASK 1122: and its per-support edits
   const newKey = memberKey(planKey, rec);
   let seq;
@@ -415,7 +421,7 @@ function fileShapeOnly(planKey, rec, state, join) {
     seq = cur.ref.seq;
     leaveOp(cur.op, cur.ref);
   } else seq = takeSeq();
-  const ref = { key, seq, ...(tabsAt !== undefined ? { tabsAt: [...tabsAt] } : {}), ...(supportEdits !== undefined ? { supportEdits } : {}) };
+  const ref = { key, seq, ...(pick ? { pick } : {}), ...(tabsAt !== undefined ? { tabsAt: [...tabsAt] } : {}), ...(supportEdits !== undefined ? { supportEdits } : {}) };
   const target = join && storeOps().find((op) => op.type === rec.cutType && op.geometry.length && !op.geometry.some((r) => r.key === key) && memberKey(planKeyOf(op, op.geometry[0]), recordOf(op, op.geometry[0])) === newKey);
   if (target) { addRef(target, ref); normalizeDepth(target); }
   else { const draft = { type: rec.cutType, settings, geometry: [ref] }; normalizeDepth(placeNew(state, draft)); }
@@ -487,16 +493,18 @@ function startRecord(type, rec) {
   return r;
 }
 /**
- * newOperation(type, keys, state) — TASK S2, the QUICK FLOW (4.4, owner turns 2682-2684): a NEW operation of `type` holding the shapes `keys` (none = an empty one),
+ * newOperation(type, keys, state) — TASK S2, the QUICK FLOW (4.4, owner turns 2682-2684): a NEW operation of `type` holding the shapes `keys` (none = an empty one;
+ * TASK 1163: a key, or a membership { key, pick } as pickRefOf makes it),
  * its settings from the first shape's fresh record (freshRecord + the remembered defaults, startRecord); Depth "From model" ('model') when every shape has an
  * imported depth (each is cut to its own, as each kept its own before). Its memberships take the next file places; it goes into the list by the default rule
  * (newOpIndex). Returns the operation. The Stock is never made here (setStock: one per document).
  */
-export function newOperation(type, keys, state = null) {
+export function newOperation(type, keysOrRefs, state = null) {
+  const refs = keysOrRefs.map((k) => (typeof k === 'string' ? { key: k } : k)), keys = refs.map((r) => r.key); // TASK 1163
   const rec = startRecord(type, keys.length ? freshRecord(keys[0]) : defaultCutRecord());
   const settings = settingsPart(rec);
   if (cutTypeHasParam(type, 'cutDepth') && keys.length && keys.every((k) => sourceDepth(k) !== undefined)) settings.cutDepth = 'model';
-  const draft = { type, settings, geometry: keys.map((key) => ({ key, seq: takeSeq() })) };
+  const draft = { type, settings, geometry: refs.map((r) => ({ key: r.key, ...(r.pick === OUTLINE_PICK ? { pick: OUTLINE_PICK } : {}), seq: takeSeq() })) };
   const op = placeNew(state, draft);
   settleOrder(state);
   return op;
@@ -557,11 +565,83 @@ export function removeShapeFromOp(op, key, state = null) {
   settleOrder(state);
   return true;
 }
+// ── TASK 1163 (owner rulings turns 4947-4959: "every Operations row does exactly what its name says to every loop in it"): THE PICK RULE, what a tap on the canvas puts
+// into an operation (prepare-view.js resolveTarget: a tap ON THE LINE of a closed shape = { kind: 'loop', id, pick: 'outline', area: what a tap inside it would pick };
+// a tap INSIDE = the area { kind: 'loop' | 'profile', id }; an open line = { kind: 'chain', id }), by the type's declaration (shaper.js CUT_TYPES outlinePick / areaHoles):
+//  * the LINE, into a type that declares `outlinePick` (Outside, Inside, On line, Pocket, Guide): that loop ALONE (membership pick 'outline': no automatic hole,
+//    no island). Into a type that does not (Stock, Roughing, Contour): the area, as before 1163.
+//  * the AREA, into a type that declares `areaHoles` (the Outside): its outline (pick 'outline') now, and, when the operation's edit is confirmed (OK: areaHolesOperation,
+//    in the same undo step), a NEW operation of that type (an Inside) holding the area's direct holes (each its own outline) that no operation owns then; into any other
+//    type: the area as before (a Pocket's / Roughing's islands; an Inside's / On line's area keeps cutting its holes automatically: OPEN, the owner decides).
+//  * OPEN (owner ruling pending, advisor turn 1163): an inner loop's line picked into a Pocket that also holds the loop around it is filed as any vector (its own whole
+//    inside). Whether it should stand as an ISLAND of that Pocket instead is decided here, in pickRefOf, and nowhere else.
+// No marker (every membership saved before 1163) = the area: cut exactly as before. ──
+/** TASK 1163: the membership a pick `t` makes in an operation of `type` on the sketch `state`: { ref: { key, pick? }, area: the area target whose holes the operation's
+ *  areaHoles type takes on OK (areaHolesOperation), else null }. */
+export function pickRefOf(type, t, state = null) {
+  const decl = cutTypeById(type) || {};
+  if (t.pick === OUTLINE_PICK) {
+    if (decl.outlinePick) return { ref: { key: keyOf('loop', t.id), pick: OUTLINE_PICK }, area: null };
+    t = t.area || { kind: t.kind, id: t.id }; // a type that takes no vector: what a tap there picked before 1163
+  }
+  if (decl.areaHoles && (t.kind === 'loop' || t.kind === 'profile')) {
+    const area = { kind: t.kind, id: t.id }, spec = resolveTargetKey(area, state);
+    if (spec && !spec.invalid && spec.outer) return { ref: { key: keyOf('loop', spec.outer), pick: OUTLINE_PICK }, area };
+  }
+  return { ref: { key: keyOf(t.kind, t.id) }, area: null };
+}
+/** TASK 1163: the quick flow with picks (prepare-stage.js addOperation): a NEW operation of `type` holding the picks `targets` (pickRefOf; two picks of one loop: one
+ *  membership). Returns { op, areas } (areas: what areaHolesOperation takes on OK). */
+export function newPickedOperation(type, targets, state = null) {
+  const refs = [], areas = [];
+  for (const t of targets) { const { ref, area } = pickRefOf(type, t, state); if (!refs.some((r) => r.key === ref.key)) refs.push(ref); if (area) areas.push(area); }
+  return { op: newOperation(type, refs, state), areas };
+}
+/** TASK 1163: the geometry key a pick `t` puts into an operation of `type` (pickRefOf's): what the caller of togglePick refuses first (typeRefusal). */
+export const pickKeyOf = (type, t, state = null) => pickRefOf(type, t, state).ref.key;
+/** TASK 1163: a tap `t` on the canvas while the operation `op` is open (prepare-stage.js onToggleShape): the shape it picks goes in, or comes out when that loop is
+ *  already in it (whatever its pick). Returns { key, removed, area } (area: as newPickedOperation's). */
+export function togglePick(op, t, state = null) {
+  const { ref, area } = pickRefOf(op.type, t, state);
+  if (op.geometry.some((r) => r.key === ref.key)) { removeShapeFromOp(op, ref.key, state); return { key: ref.key, removed: true, area: null }; }
+  addRef(op, { ...ref, seq: takeSeq() });
+  settleOrder(state);
+  return { key: ref.key, removed: false, area };
+}
+/** TASK 1163: on OK of the edit that tapped AREAS (`areas`) into the operation `op` of a type declaring `areaHoles` (the Outside): a NEW operation of that type (an Inside)
+ *  holding the areas' direct holes that no operation owns now (#core ownedLoopIds: a hole in its own operation, or tapped into this one, is not taken again), each its own
+ *  outline; an area whose outline was taken out again before OK gives none. Its settings = the operation's as they are now, without Hold part (an automatic hole was never
+ *  held), its Depth "From model" read as this operation reads it for that outline (the holes were cut at it). Its memberships take the next file places and the areas'
+ *  outlines the places after them: the file writes the holes first, then the outline, as the one-row area did. Returns the new operation, or null (no hole). */
+export function areaHolesOperation(op, areas, state = null) {
+  const type = (cutTypeById(op.type) || {}).areaHoles;
+  if (!type || !areas || !areas.length || !opById(op.id) || !state) return null;
+  const { loops, loopPolys } = loopsWithPolygons(state);
+  const owned = planOwnedLoops(state, loops, loopPolys);
+  const outlines = [], holes = [];
+  for (const a of areas) {
+    const spec = resolveTargetKey(a, state, loops, loopPolys);
+    const ref = spec && !spec.invalid && spec.outer ? op.geometry.find((r) => r.key === keyOf('loop', spec.outer) && r.pick === OUTLINE_PICK) : null;
+    if (!ref) continue;
+    if (!outlines.includes(ref)) outlines.push(ref);
+    for (const h of spec.inners || []) if (!owned.has(h) && !holes.includes(h)) holes.push(h);
+  }
+  if (!holes.length) return null;
+  const hold = new Set(HOLD_PARAMS);
+  const settings = Object.fromEntries(Object.entries(op.settings).filter(([k]) => !hold.has(k)));
+  if (settings.cutDepth === 'model') settings.cutDepth = recordOf(op, outlines[0]).cutDepth;
+  const geometry = holes.map((h) => ({ key: keyOf('loop', h), pick: OUTLINE_PICK, seq: takeSeq() }));
+  for (const ref of outlines.sort((a, b) => a.seq - b.seq)) setRefSeq(op, ref, takeSeq());
+  const made = placeNew(state, { type, settings, geometry });
+  normalizeDepth(made);
+  settleOrder(state);
+  return made;
+}
 /** TASK S2 (owner turns 2710-2712, "I usually copy a toolpath and differentiate them separately", as Fusion's Duplicate): a NEW operation with the same type, settings,
  *  tick and shapes (each a new membership: the next file place, its dragged tabs kept), placed right after the original while the list order is the
  *  user's ('stored'), else by the default rule. Returns the copy. */
 export function duplicateOperation(op, state = null) {
-  const draft = { type: op.type, settings: { ...op.settings }, geometry: op.geometry.map((r) => ({ key: r.key, seq: takeSeq(), ...(Array.isArray(r.tabsAt) ? { tabsAt: [...r.tabsAt] } : {}), ...(r.supportEdits ? { supportEdits: r.supportEdits } : {}) })) }; // TASK 1122: + its per-support edits
+  const draft = { type: op.type, settings: { ...op.settings }, geometry: op.geometry.map((r) => ({ key: r.key, seq: takeSeq(), ...(r.pick ? { pick: r.pick } : {}), ...(Array.isArray(r.tabsAt) ? { tabsAt: [...r.tabsAt] } : {}), ...(r.supportEdits ? { supportEdits: r.supportEdits } : {}) })) }; // TASK 1122: + its per-support edits
   const at = listOrder() === 'stored' ? storeOps().indexOf(op) + 1 : newOpPlace(state, draft).index; // (the default order: settleOrder below, or when the ranks are generated)
   const copy = insertOp(at, draft);
   if (op.on === false) setOpsOn([copy.id], false);

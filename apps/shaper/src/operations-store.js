@@ -12,7 +12,9 @@
 //     geometry  the shapes it cuts (TASK S2: possibly none: an EMPTY operation; a shape may be in several operations): `seq` = the FILE order (one counter per document, nextSeq: a new membership takes the next number, a moved one keeps its
 //               own), `tabsAt` (TASK 822) = its dragged TABS: every tab's centre
 //               as a perimeter fraction of that shape's outline (the record's tabsAt; #core/hold-part tabLayout `at`), set once one tab of it is dragged;
-//               `supportEdits` (TASK 1122) = its Roughing's PER-SUPPORT edits ({ <grid id>: { dx, dy, size, removed, by } }, #core/supports.js), set once one is edited
+//               `supportEdits` (TASK 1122) = its Roughing's PER-SUPPORT edits ({ <grid id>: { dx, dy, size, removed, by } }, #core/supports.js), set once one is edited;
+//               `pick` (TASK 1163, document version 6) = 'outline' when the LINE was tapped: that loop alone (#core profile-model.js OUTLINE_PICK, cut-plan.js THE PICK
+//               RULE); absent = the AREA (the loop with its direct holes: every membership saved before 1163, cut exactly as before)
 //   regions: { [geometry key]: { slope?, levels?, source? } }  the data that belongs to a GEOMETRY whatever operations use it (entries replaced, never mutated:
 //            undo snapshots share them by reference); source = { cutType, cutDepth } as the import gave them
 //   nextSeq: the next file-order number
@@ -114,6 +116,12 @@ export function setOpsSuppressed(ids, suppressed) {
 export function setOpSettings(op, settings) { op.settings = { ...settings }; bump(); }
 /** TASK 1153 (h): an operation's TYPE, as a document is read (shaper-doc.js fixRemovedSettings: a saved Contour on a drawn shape is the plain cut it always was); its id, tick, place and memberships kept. */
 export function setOpType(op, type) { op.type = type; bump(); }
+/** TASK 1163: give a membership another FILE place (cut-plan.js areaHolesOperation: an area's outline written after the holes it gave their own operation). */
+export function setRefSeq(op, ref, seq) {
+  ref.seq = seq;
+  op.geometry.sort((a, b) => a.seq - b.seq);
+  bump();
+}
 /** Replace an operation's geometry refs array cleanly (bumps store version/index). */
 export function setOpGeometry(op, refs) { op.geometry = refs.map((r) => ({ ...r })); bump(); }
 /** TASK 822: set / clear (undefined) a membership's dragged tab centres (a NEW array: undo snapshots share the refs' values by reference). */

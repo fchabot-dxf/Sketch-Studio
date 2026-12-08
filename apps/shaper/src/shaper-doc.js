@@ -29,7 +29,10 @@ import { getHubTargets, setHubTargets, hubTargetsRevision } from './shaperhub-ta
 // allowance (a version 4 app would cut a version 5 Roughing with no allowance: task 812's guard); a document of any version is read into that form (migrateStock); and a
 // relief Contour's Adaptive heights mean Fusion's (#core stepped-cut CONTOUR_MIN_STEP: the Step depth the widest spacing, a Minimum step): a version 4 (or older) Contour
 // with Adaptive heights on is read into that form (migrateAdaptive).
-export const DOC_VERSION = 5;
+// TASK 1163: 6 = a membership may carry its PICK (`pick: 'outline'`: the line was tapped, that loop ALONE, operations-store.js); a version 5 app would cut it as the
+// AREA (its holes automatically): task 812's guard keeps it from writing over a version 6 document. Nothing to migrate: a membership without a pick (every one
+// written before 6) IS the area, cut exactly as before.
+export const DOC_VERSION = 6;
 const SAME_SKETCH_HOLES_VERSION = 2;
 const OPERATIONS_VERSION = 3;
 const OWN_CONTOUR_VERSION = 4; // TASK S2

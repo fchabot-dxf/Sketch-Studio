@@ -198,7 +198,7 @@ export async function runCorpus(part, parts) {
   const report = { cases: 0, records: 0, unassigned: 0, operations: 0, splits: 0, hiddenLost: 0, model: 0, guideCases: [], hiddenCases: 0, contours: 0, contourSplits: 0, contourNoPart: 0 };
   const differ = [];
 
-  assert.equal(DOC_VERSION, 5, 'the Shaper sidecar is version 5 (TASK S2: 4, a Contour carries its own Depth, Walls and Wall side; TASK 1154: 5, Stock to leave)');
+  assert.equal(DOC_VERSION, 6, 'the Shaper sidecar is version 6 (TASK S2: 4, a Contour carries its own Depth, Walls and Wall side; TASK 1154: 5, Stock to leave; TASK 1163: 6, the membership pick)');
   for (const c of cases.filter((x, n) => n % parts === part)) {
     const x = expand(c);
     const state = loadCase(x);

@@ -55,6 +55,7 @@ export const RELIEF_CONTOUR = Object.freeze({
   drawMm: 0.05,      // a smoothed line's POLYGON (its curves sampled at level-smooth's 0.004 mm chord; what Prepare, the 3D Review, the footprints read) reduced within
                      // this on its free side: half the drawing tolerance, as a contour's drawn centre path (stepped-cut.js DRAWN_REDUCE_MM); the file writes the curves
   batch: 32,         // heights contoured at a time (their loops are dropped once written)
+  joinShare: 1.5,    // TASK 1154: the longest link joining a ring to the next one in, in stepovers (the next ring lies one stepover in)
 });
 const NEG = -Infinity;
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
@@ -526,7 +527,9 @@ export function reliefContour(mesh, place, { depths, leftover = 0, stepover = 0,
   }
   const heights = new Map(); // k -> { kind set, nodes (a served node list, for the loops near them) }
   for (const k of levelK) heights.set(k, { level: true, nodes: [] });
-  const rings = []; // [{ k, loops (padded frame) }]
+  const rings = []; // [{ k, fill, loop (padded frame), group (its patch band) }]
+  const groupOf = new Int32Array(N).fill(-1); // TASK 1154: each flat / gentle patch band's nodes (the ring JOINING's ground)
+  let groups = 0;
   const h = Number(leftover) > 0 ? Number(leftover) : 0, s = Number(stepover) > 0 ? Number(stepover) : 0;
   if (h > 0 && s > 0 && levelK.length) {
     const t1 = now();
@@ -587,6 +590,8 @@ export function reliefContour(mesh, place, { depths, leftover = 0, stepover = 0,
       const bands = new Map();
       for (const p of comp) { const bnd = Math.floor((C[p] - mn) / h); let l = bands.get(bnd); if (!l) bands.set(bnd, (l = [])); l.push(p); }
       for (const nodes of bands.values()) {
+        const group = groups++;
+        for (const p of nodes) groupOf[p] = group;
         let mx = -Infinity;
         for (const p of nodes) mx = Math.max(mx, C[p]);
         const kf = Math.floor(-mx / delta + 1e-9), k = flat[p0] === 1 ? kf : candAt(kf); // the file depth at or above the highest C (k delta <= -mx); TASK 1154: gentle ground: the Minimum step's grid height at or above it
@@ -627,7 +632,7 @@ export function reliefContour(mesh, place, { depths, leftover = 0, stepover = 0,
         const dx = (bi0 - 1) * c, dy = (bj0 - 1) * c; // the sub-grid's node (I, J) is the padded node (I + bi0 - 1, J + bj0 - 1)
         lv.forEach((loops, r) => {
           const nb = all[r].nodes ? nodeBuckets(all[r].nodes, sw, c, s / 2 + c) : null;
-          for (const L of loops) if (Math.abs(signedArea(L)) >= STL_SLICE.sliverMm2 && (!nb || loopNear(L, nb))) rings.push({ k, fill: r + 1, loop: L.map(([x, y]) => [x + dx, y + dy]) });
+          for (const L of loops) if (Math.abs(signedArea(L)) >= STL_SLICE.sliverMm2 && (!nb || loopNear(L, nb))) rings.push({ k, fill: r + 1, group, loop: L.map(([x, y]) => [x + dx, y + dy]) });
         });
       }
     }
@@ -688,9 +693,41 @@ export function reliefContour(mesh, place, { depths, leftover = 0, stepover = 0,
   }
   if (prev) emit(prev.i, prev.all, prev.written);
   counts.contourMs = Math.round(contourMs);
-  for (const r of rings) { // a ring: the part (outside the patch) on its right
-    const st = stepOf.get(r.k);
-    for (const pc of pieces(r.loop, false, false)) { st.loops.push({ ...pc, ring: null, outer: false, fill: r.fill, kind: 'ring' }); counts.ringLoops++; }
+  // TASK 1154 STEP 5 (owner: thousands of passes, "crazy"): FEWER STARTS. A patch band's rings (one height, one stepover apart, from its edge inward) are JOINED into one
+  // pass where the join is SAFE: ring f's pass ends where it started, the link goes straight to the nearest point of ring f + 1, no longer than RELIEF_CONTOUR.joinShare
+  // stepovers, every point of it over a node of the SAME band (the bit at that height is never below its C there: it never enters the model; and that strip lies between
+  // two rings a stepover apart: ground those rings cut). Exactly one ring of fill f + 1 may take the link (a split patch's rings stay passes of their own). The joined pass
+  // is OPEN (it ends inside its last ring). With rest machining (`rest`) the rings are pieces: not joined.
+  const ringLine = (L) => line(L, false, false).polygon;
+  const safeLink = (a, b, g) => {
+    const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / (c / 2)));
+    for (let q = 0; q <= n; q++) { const [x, y] = frame.toPayload(a.x + ((b.x - a.x) * q) / n, a.y + ((b.y - a.y) * q) / n); const i = Math.round(x / c + 0.5 + ox), j = Math.round(y / c + 0.5 + oy); if (i < 0 || j < 0 || i >= W || j >= H || groupOf[j * W + i] !== g) return false; }
+    return true;
+  };
+  const byGroup = new Map();
+  for (const r of rings) { let l = byGroup.get(r.group); if (!l) byGroup.set(r.group, (l = [])); l.push(r); }
+  for (const list of byGroup.values()) {
+    const st = stepOf.get(list[0].k);
+    if (mask) { for (const r of list) for (const pc of pieces(r.loop, false, false)) { st.loops.push({ ...pc, ring: null, outer: false, fill: r.fill, kind: 'ring' }); counts.ringLoops++; } continue; }
+    const polys = list.map((r) => ({ r, poly: ringLine(r.loop), used: false }));
+    polys.sort((a, b) => a.r.fill - b.r.fill);
+    for (const head of polys) {
+      if (head.used) continue;
+      head.used = true;
+      let path = [...head.poly, head.poly[0]], at = head.poly[0], fill = head.r.fill, n = 1;
+      for (;;) {
+        const next = polys.filter((q) => !q.used && q.r.fill === fill + 1);
+        let best = null;
+        for (const q of next) { let d = Infinity, k0 = 0; q.poly.forEach((p, k) => { const e = Math.hypot(p.x - at.x, p.y - at.y); if (e < d) { d = e; k0 = k; } }); if (d <= RELIEF_CONTOUR.joinShare * s && safeLink(at, q.poly[k0], head.r.group) && (!best || d < best.d)) best = { q, d, k0 }; }
+        if (!best || next.filter((q) => q !== best.q).some((q) => q.poly.some((p) => Math.hypot(p.x - at.x, p.y - at.y) <= RELIEF_CONTOUR.joinShare * s))) break; // (two rings could take it: a split patch, no join)
+        best.q.used = true;
+        const P = best.q.poly, k0 = best.k0;
+        path = [...path, ...P.slice(k0), ...P.slice(0, k0), P[k0]];
+        at = P[k0]; fill++; n++;
+      }
+      st.loops.push(n > 1 ? { polygon: path, ring: null, closed: false, outer: false, fill: head.r.fill, kind: 'ring' } : { polygon: head.poly, ring: null, closed: true, outer: false, fill: head.r.fill, kind: 'ring' });
+      counts.ringLoops += n; if (n > 1) counts.ringsJoined = (counts.ringsJoined || 0) + n - 1;
+    }
   }
   for (const st of steps) st.loops.sort((a, b) => a.fill - b.fill);
   const out = { steps: steps.filter((st) => st.loops.length), counts, ms: Math.round(now() - t0) };

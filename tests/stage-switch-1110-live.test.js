@@ -15,7 +15,7 @@ import { touchGestures } from './helpers/touch-gestures.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 
 const EVID = path.join(process.cwd(), '.evidence', '1110');
-const SHAPER = { name: 'shaper', url: '/apps/shaper/index.html', stages: [['design', 'Design'], ['prepare', 'Prepare'], ['review', 'Simulation']] };
+const SHAPER = { name: 'shaper', url: '/apps/shaper/index.html', stages: [['design', 'Design'], ['prepare', 'Toolpath'], ['review', 'Simulation']] };
 const OTHERS = [
   { name: 'sketchstudio', url: '/apps/sketchstudio/index.html', stages: [['design', 'Design'], ['drawing', 'Drawing']] },
   { name: 'penplotter', url: '/apps/penplotter/index.html', stages: [['design', 'Design'], ['toolpath', 'Prepare'], ['export', 'Export']] },
@@ -92,7 +92,7 @@ await (async () => {
       await tap(mid(sw));
       await tap(mid(await rect('.sk-context-menu .sk-context-item[data-id="prepare"]'))); await sleep(500);
       assert.strictEqual(await menuRows(), null, tag + 'a pick closes the menu');
-      assert.strictEqual(await evalJs(`document.querySelector('.sk-stage-switch').textContent.trim()`), 'Prepare', tag + 'the switch shows Prepare');
+      assert.strictEqual(await evalJs(`document.querySelector('.sk-stage-switch').textContent.trim()`), 'Toolpath', tag + 'the switch shows Toolpath');
       assert.strictEqual(await evalJs(`document.documentElement.dataset.skStage`), 'prepare', tag + '<html data-sk-stage> = prepare');
       assert.strictEqual(await evalJs(`document.querySelector('.sk-header-tab.active') && document.querySelector('.sk-header-tab.active').dataset.tab`), 'prepare', tag + 'the header\'s tab follows');
       let ds = await drawerStages();

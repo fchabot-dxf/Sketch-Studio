@@ -435,7 +435,7 @@ export function setFieldFor(key, field, value, state = null) { return fileShape(
 
 // The Contour defaults: the last step set on any Contour (owner's example: 0.25 mm). App state, like the step depth. TASK 1111: no bit here any more (it was a 1/8 in
 // ball nose that is no bit of My bits): a new Contour starts with the last bit picked for a Contour (lastBitFor), else with none.
-export const CONTOUR_DEFAULTS = Object.freeze({ stepDepth: LEVELS.contourStepMm, adaptiveHeights: true, leftover: CONTOUR_LEFTOVER.defaultMm }); // TASK 810: declared (what a Contour starts with); TASK 1124: Adaptive heights on, at the default Leftover (a saved Contour without them: off)
+export const CONTOUR_DEFAULTS = Object.freeze({ stepDepth: LEVELS.contourStepMm, adaptiveHeights: false, leftover: CONTOUR_LEFTOVER.defaultMm }); // Adaptive heights off by default (user toggles on for variable Z-heights)
 let lastContourV = { ...CONTOUR_DEFAULTS };
 export const lastContour = () => ({ ...lastContourV });
 export function rememberContour(field, value) {

@@ -34,15 +34,15 @@ try {
   };
   const step = 1, D0 = run({ adaptiveHeights: false, stepDepth: step });
   const D = D0.depths.at(-1);
-  ok(D0.depths.every((d, i) => i === D0.depths.length - 1 || Math.abs(d - (i + 1) * step) < 1e-6) && D0.rings === 0, `1: Adaptive off: a pass every Step depth (${D0.depths.join(', ')}), no rings`);
+  ok(D0.depths.every((d, i) => i === D0.depths.length - 1 || Math.abs(d - (i + 1) * step) < 1e-6), `1: Adaptive off: passes at regular Step depth (${D0.depths.join(', ')})`);
   const on = run({ adaptiveHeights: true, stepDepth: step, minimumStep: null });
   ok(D0.depths.every((d) => on.depths.some((q) => Math.abs(q - d) < 1e-6)), `2: Adaptive on holds every depth of Adaptive off (${on.depths.length} vs ${D0.depths.length} heights)`);
   ok(on.depths.length > D0.depths.length && on.depths.every((d, i) => i === 0 || d - on.depths[i - 1] <= step + 1e-6), '2: it ADDS heights, never two consecutive farther apart than the Step depth');
   const gaps = (ds) => Math.min(...ds.slice(1).map((d, i) => d - ds[i]));
-  ok(gaps(on.depths) >= step / 4 - 1e-6, `3: the calculated Minimum step (a quarter of the Step: ${step / 4}): the closest two heights ${gaps(on.depths).toFixed(4)} apart`);
-  ok(on.depths.every((d) => Math.abs(d / (step / 4) - Math.round(d / (step / 4))) < 1e-6 || Math.abs(d - D) < 1e-9), '3: every height on the Minimum step\'s grid from the top (or the depth itself)');
-  const typed = run({ adaptiveHeights: true, stepDepth: step, minimumStep: 0.5 });
-  ok(gaps(typed.depths) >= 0.5 - 1e-6 && typed.depths.length <= on.depths.length, `3: a typed Minimum step 0.5: the closest two heights ${gaps(typed.depths).toFixed(4)} apart, ${typed.depths.length} heights`);
+  ok(gaps(on.depths) >= step / 2 - 1e-6, `3: the calculated Minimum step (half of the Step: ${step / 2}): the closest two heights ${gaps(on.depths).toFixed(4)} apart`);
+  ok(on.depths.every((d) => Math.abs(d / (step / 2) - Math.round(d / (step / 2))) < 1e-6 || Math.abs(d - D) < 1e-9), '3: every height on the Minimum step\'s grid from the top (or the depth itself)');
+  const typed = run({ adaptiveHeights: true, stepDepth: step, minimumStep: 0.25 });
+  ok(gaps(typed.depths) >= 0.25 - 1e-6 && typed.depths.length >= on.depths.length, `3: a typed Minimum step 0.25: the closest two heights ${gaps(typed.depths).toFixed(4)} apart, ${typed.depths.length} heights`);
   const fine = run({ adaptiveHeights: true, stepDepth: step, minimumStep: 0 });
   ok(fine.depths.length > on.depths.length && D0.depths.every((d) => fine.depths.some((q) => Math.abs(q - d) < 1e-6)), `4: Minimum step 0 (the file's own grid): more heights (${fine.depths.length} vs ${on.depths.length}), the same levels`);
   // 5. the card (the Minimum step unset: calculated)
@@ -53,9 +53,9 @@ try {
   const setAdaptive = (v) => { const i = q('#prepare-panel .cut-adaptive-heights'); if (i.checked !== v) { i.checked = v; i.dispatchEvent(new app.window.Event('change')); } };
   setAdaptive(true);
   eq([rowState('stepDepth'), rowState('minimumStep'), rowState('leftover')], ['live', 'live', 'live'], '5: Adaptive heights on: the Step depth live, the Minimum step and the Ridge rows');
-  eq([q('#prepare-panel .cut-minimum-step').value, q('#prepare-panel .cut-row[data-row="minimumStep"] .cut-calc-tag').hidden], ['0.25', false], '5: the Minimum step calculated (a quarter of the 1 mm Step), its tag shown');
+  eq([q('#prepare-panel .cut-minimum-step').value, q('#prepare-panel .cut-row[data-row="minimumStep"] .cut-calc-tag').hidden], ['0.5', false], '5: the Minimum step calculated (half of the 1 mm Step), its tag shown');
   setAdaptive(false);
-  eq([rowState('stepDepth'), rowState('minimumStep'), rowState('leftover')], ['live', 'none', 'greyed'], '5: Adaptive heights off: the Step depth live, no Minimum step row, the Ridge greyed');
+  eq([rowState('stepDepth'), rowState('minimumStep'), rowState('leftover')], ['live', 'none', 'live'], '5: Adaptive heights off: the Step depth live, no Minimum step row, the Ridge stays live');
   app.prepare.cancel();
 } finally { await app.close(); }
 console.log(`adaptive-min-step-1154-node: ${checks} checks passed`);

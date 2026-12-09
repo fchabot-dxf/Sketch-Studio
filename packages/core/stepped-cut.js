@@ -574,7 +574,7 @@ export const adaptiveHeights = (rec) => Boolean(rec && rec.adaptiveHeights === t
 // heights of before 1154: a Contour saved with Adaptive heights on is read so, its Step depth its old Leftover: apps/shaper shaper-doc.js migrateAdaptive). Adaptive OFF =
 // the plain Step depth everywhere, no fill. A relief WITHOUT its mesh (a Fusion part's levels: levelsContour) has no chooser: its levels every Step depth and their fill
 // rings (the Minimum step is not read there). ──
-export const CONTOUR_MIN_STEP = Object.freeze({ shareOfStep: 0.25 });
+export const CONTOUR_MIN_STEP = Object.freeze({ shareOfStep: 0.5 });
 /** TASK 1154: a relief Contour's Step depth (base mm): its own, else LEVELS.contourStepMm. */
 export const contourStep = (rec) => (rec && Number(rec.stepDepth) > 0 ? Number(rec.stepDepth) : LEVELS.contourStepMm);
 /** TASK 1154: a Contour record's Minimum step (base mm): its own (0 = the file's own depth step), else calculated (CONTOUR_MIN_STEP.shareOfStep of its Step depth). */
@@ -1602,13 +1602,14 @@ function levelContourCut(polygon, outer, rec, terrace, ring = null) { // TASK 80
 // its Smoothing; its Offset (more or less wood left). Each line is the BIT CENTRE's: written as an ON LINE cut at offset 0 (levelCentreCut), the order depth-first
 // per area (the areas: the deepest level's outer loops).
 function reliefContourCuts(rec, work, depth, tol, S, label, rest = null) {
-  const h = adaptiveHeights(rec) ? contourLeftover(rec) : 0;
+  const h = contourLeftover(rec);
+  const adapt = adaptiveHeights(rec);
   const s = contourStep(rec); // TASK 1154: the Step depth is the widest spacing, Adaptive on or off
   const t = Number(rec.partTop) > 0 ? Number(rec.partTop) : 0;
   const D = Number(depth) > 0 && depth !== true ? Number(depth) : rec.levels[rec.levels.length - 1].z;
   const reach = cutterReach(work.cutterShape, work.toolDia, work.cutterAngle, work);
-  const m = h > 0 ? contourMinStep(rec) : 0, grid = m > 0 ? depthList(m, D, t) : null; // TASK 1154: the Minimum step's grid (0: every file depth)
-  const R = reliefContour(rec.reliefMesh, rec.reliefPlace || {}, { depths: depthList(s, D, t), leftover: h, stepover: h > 0 ? contourStepover(reach, h) : 0, grid, resolution: rec.depthStepMm,
+  const m = adapt ? contourMinStep(rec) : 0, grid = m > 0 ? depthList(m, D, t) : null; // TASK 1154: the Minimum step's grid (0: every file depth)
+  const R = reliefContour(rec.reliefMesh, rec.reliefPlace || {}, { depths: depthList(s, D, t), leftover: h, stepover: contourStepover(reach, h), adaptive: adapt, grid, resolution: rec.depthStepMm,
     smoothing: tol, cutter: { toolDia: work.toolDia, shape: work.cutterShape, angle: work.cutterAngle, extra: work }, offset: Number(work.cutOffset) || 0, supports: S.hand ? { regions: S.hand, key: S.key } : null, top: t, rest: rest ? { ...rest, ignore: restIgnoreOf(rec) } : null });
   const items = R.steps.flatMap((st, k) => st.loops.map((l) => ({ depth: st.depth, level: k, polygon: l.polygon, outer: l.outer, box: boxOf(l.polygon), ring: l.ring, closed: l.closed !== false, ...(l.fill ? { fill: l.fill } : {}) })));
   const last = R.steps.length ? R.steps[R.steps.length - 1].loops.filter((l) => l.outer && !l.fill) : [];

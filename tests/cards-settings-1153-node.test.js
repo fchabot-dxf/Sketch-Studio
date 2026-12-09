@@ -90,7 +90,7 @@ try {
   app.prepare.ok();
   // the relief Contour: Adaptive heights on (a new one), its box kept (owner); its Leftover row renamed; no Walls row
   const contour = addOnRelief(app, 'contour');
-  eq(opById(contour.id).settings.adaptiveHeights, true, '2: a new Contour is Adaptive heights');
+  eq(opById(contour.id).settings.adaptiveHeights, false, '2: a new Contour starts with Adaptive heights off');
   app.prepare.edit(contour.id);
   eq([rowState('adaptiveHeights'), rowState('leftover'), label('leftover'), rowState('stepDepth'), rowState('walls')], ['live', 'live', 'Ridge between passes', 'live', 'none'], '1: the relief Contour: its Adaptive heights box (kept), "Ridge between passes" (was Leftover), the Step depth live (TASK 1154: the widest spacing), no Walls row');
   app.prepare.ok();

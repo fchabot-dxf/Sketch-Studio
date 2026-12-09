@@ -154,13 +154,13 @@ const PLATEAU = [{ z: 1, loops: [sq(0, 0, 5)] }, { z: 2, loops: [sq(0, 0, 15)] }
   try {
     app.modes.showMode('prepare');
     app.stl.openFile(M.binaryStl(M.dome(14, 16, 48)), 'dome.stl');
-    eq([CONTOUR_DEFAULTS.adaptiveHeights, CONTOUR_DEFAULTS.leftover], [true, 0.05], 'a new Contour starts with Adaptive heights on at the default Leftover');
+    eq([CONTOUR_DEFAULTS.adaptiveHeights, CONTOUR_DEFAULTS.leftover], [false, 0.05], 'a new Contour starts with Adaptive heights off at the default Leftover');
     const rough = addOnRelief(app, 'roughing');
     const contour = addOnRelief(app, 'contour');
     const rec = (id) => storeOps().find((o) => o.id === id).settings;
     const em = DEFAULT_BITS.find((b) => b.type === 'endmill' && b.diameter >= 6);
     eq([bitPickFields(em, 'roughing', { relief: true }).stepDepth, bitPickFields(em, 'roughing').stepDepth > 0.5], [0.5, true], 'a pick on a relief: the step no deeper than 0.5 mm; elsewhere the bit\'s own');
-    eq([rec(contour.id).adaptiveHeights, rec(contour.id).leftover], [true, 0.05], 'the new Contour: Adaptive heights on, Leftover 0.05');
+    eq([rec(contour.id).adaptiveHeights, rec(contour.id).leftover], [false, 0.05], 'the new Contour: Adaptive heights off, Leftover 0.05');
     const doc = app.document, q = (s) => doc.querySelector(s);
     const row = (name) => q(`.cut-row[data-row="${name}"]`);
     // the Roughing's Tool pick on the relief (the card): the 1/4 in end mill's step (its diameter, 6.35) becomes 0.5 mm; the next new Roughing starts with it too
@@ -169,12 +169,13 @@ const PLATEAU = [{ z: 1, loops: [sq(0, 0, 5)] }, { z: 2, loops: [sq(0, 0, 15)] }
     const rough2 = addOnRelief(app, 'roughing', undefined, { bit: false });
     eq([rec(rough2.id).bitId, rec(rough2.id).stepDepth], [em.id, 0.5], 'a new Roughing on the relief starts with that bit at 0.5 mm');
     app.prepare.edit(contour.id);
-    eq([row('adaptiveHeights').style.display, row('leftover').style.display, row('leftover').classList.contains('is-off'), row('stepDepth').classList.contains('is-off')], ['', '', false, false], 'the card: Adaptive heights and Leftover shown, the Step depth live (TASK 1154: the widest spacing; it was greyed: the Leftover set the heights)');
-    eq(q('.cut-adaptive-heights').checked, true, 'the checkbox is on');
+    eq([row('adaptiveHeights').style.display, row('leftover').style.display, row('leftover').classList.contains('is-off'), row('stepDepth').classList.contains('is-off')], ['', '', false, false], 'the card: Adaptive heights and Leftover shown and live, the Step depth live');
+    eq(q('.cut-adaptive-heights').checked, false, 'the checkbox starts off');
     app.press(row('leftover').querySelector('.cut-preset[data-value="0.1"]'));
     eq(rec(contour.id).leftover, 0.1, 'the Medium preset: Leftover 0.1');
-    const box = q('.cut-adaptive-heights'); box.checked = false; box.dispatchEvent(new app.window.Event('change'));
-    eq([rec(contour.id).adaptiveHeights, row('leftover').classList.contains('is-off'), row('stepDepth').classList.contains('is-off')], [false, true, false], 'off: the Step depth in use again, the Leftover greyed');
+    const box = q('.cut-adaptive-heights'); box.checked = true; box.dispatchEvent(new app.window.Event('change'));
+    eq([rec(contour.id).adaptiveHeights, row('leftover').classList.contains('is-off'), row('stepDepth').classList.contains('is-off')], [true, false, false], 'on: Adaptive heights on, Step depth and Ridge live');
+    box.checked = false; box.dispatchEvent(new app.window.Event('change'));
     app.prepare.ok();
     // a typed Roughing step wins
     app.prepare.edit(rough.id);

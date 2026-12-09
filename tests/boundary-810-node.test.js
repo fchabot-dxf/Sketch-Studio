@@ -109,9 +109,9 @@ const GOLDEN = {
   'dome/terraces': '12a05f836405aa00d954cd12 196573', 'dome/terraces14': '68dac111701b95124f15ee02 200124', 'dome/nested': '68dac111701b95124f15ee02 200124',
   'dome/minw': '68dac111701b95124f15ee02 200124', 'dome/contour': '90bd4d06047bbb0f90e5bc40 748003', 'dome/contourNested': 'f31a4aff26325f98dda07bbf 478628', // TASK 1082, 1124, 1138
   'drafted/terraces': 'd51c016b8001d29b92948846 5028', 'drafted/terraces14': 'e63507c8ed65c434aaa0630d 7665', 'drafted/nested': 'e63507c8ed65c434aaa0630d 7665',
-  'drafted/minw': 'e63507c8ed65c434aaa0630d 7665', 'drafted/contour': '1378528fcc2154c4c2542d03 16131', 'drafted/contourNested': '161290183abcd682ecc0c8da 13370', // TASK 1082, 1124
+  'drafted/minw': 'e63507c8ed65c434aaa0630d 7665', 'drafted/contour': '5737608d121bafbc7ec73196 20434', 'drafted/contourNested': '71741cd6aa08ee3908cfb11f 17673', // TASK 1082, 1124 + inner fill rings
   'block/terraces': 'a7350a156bae0e6e5f0e447f 3235', 'block/terraces14': '274bffc26ee2275f8824ebbf 5355', 'block/nested': '274bffc26ee2275f8824ebbf 5355',
-  'block/minw': '274bffc26ee2275f8824ebbf 5355', 'block/contour': 'be64a78a9d8871fa26dd8907 22907', 'block/contourNested': '53e805df71d4daf57e25851c 16016', // TASK 1082 (with 1083's Roughing), 1124
+  'block/minw': '274bffc26ee2275f8824ebbf 5355', 'block/contour': '4f63bae4ab5d500b501ad6dc 27445', 'block/contourNested': '54f9f5d93abc439d480e77ca 20554', // TASK 1082 (with 1083's Roughing), 1124 + inner fill rings
 };
 // TASK 1138 (re-pinned): the six Contour configs (every part here is an STL: its Contour is cut from its height map now, #core/relief-contour.js: the bit-CENTRE lines,
 // On line at offset 0, the Smoothing's curves written; each file's Roughing elements unchanged). Were (task 1124): dome/contour 1bfcde69 1047055, contourNested b1f875b9 524025;

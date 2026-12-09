@@ -120,7 +120,7 @@ for (const skew of [0, 3_600_000, -3_600_000]) { // A's clock right, an hour ahe
   const drive = createFakeDrive(); const tab1 = device(drive); const tab2 = device(drive, { local: tab1.local });
   const p = await tab1.store.createProject('P'); const d = await tab1.store.newDesign('D', { app: 'shaper', projectId: p.id });
   await tab2.store.open(d.id);
-  const mk = () => ({ joints: new Map(), shapes: [], constraints: [] });
+  const mk = () => ({ joints: new Map(), shapes: [], constraints: [], history: [], redoStack: [], clearHistory() { this.history.length = 0; this.redoStack.length = 0; } }); // TASK 1171: the state's declared clear
   const st2 = mk();
   const listeners = {}; const fdoc = { visibilityState: 'visible', addEventListener: () => {}, removeEventListener: () => {} };
   const buf2 = createDocumentBuffer({ state: st2, app: 'shaper', store: tab2.store, pollMs: 1e9, doc: fdoc, win: null });

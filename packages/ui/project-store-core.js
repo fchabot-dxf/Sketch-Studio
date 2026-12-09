@@ -93,8 +93,8 @@ export function createMemoryAdapter() {
   const projects = new Map();
   const designs = new Map();
   const meta = new Map();
-  const upd = async (map, id, fn) => {
-    const next = await fn(map.has(id) ? clone(map.get(id)) : null);
+  const upd = (map, id, fn) => { // ONE step, like the IndexedDB adapter's transaction: fn is synchronous (TASK 1171: no await between the read and the write)
+    const next = fn(map.has(id) ? clone(map.get(id)) : null);
     if (next == null) { map.delete(id); return null; }
     map.set(id, clone(next)); return clone(next);
   };
@@ -396,18 +396,28 @@ export function createProjectStore({ adapter = createIdbAdapter(), legacySource 
   }
   /** A design record, the way the app should open it. A design on Drive with a local copy not yet confirmed there (its write failed, or the
    *  tab closed first) opens from that copy and queues the write again: nothing typed is lost. A design that cannot be read at all
-   *  (signed out, offline) opens from its local copy when there is one, else the read error is thrown. */
-  function loadDesign(id, { adopt = false } = {}) {
+   *  (signed out, offline) opens from its local copy when there is one, else the read error is thrown.
+   *  TASK 1171, THE adopt rule: Drive's version read here becomes this page's BASE (what its next write is checked against) ONLY when a tab shows that version,
+   *  in the same step: a read nobody shows (a thumbnail, a header, a duplicate, an export, an existence check) adopts NOTHING, so an edit of an older version
+   *  meets THE version rule at its write (the question), never a silent write over another device's version. Who adopts:
+   *    adopt 'open'  = open / loadCurrent: the app loads what they return (the buffer, at once);
+   *    adopt 'learn' = the first save of a design this page has no base for (one moved to Drive by the explicit action): only when this device knows no base
+   *                    for it (meta) or Drive still holds the content of that base (driveIsOurs);
+   *    show(d)       = the caller loads it into a tab itself (the buffer's restore, refresh, "Load the Drive version"): called with the stored version,
+   *                    synchronously in the step that read it; it returns whether it loaded it (false = the tab kept an edit made meanwhile), and only a
+   *                    shown version is adopted (nothing runs between). Not called when a local copy still waits for Drive (it goes first, through the
+   *                    version rule) or the design is gone. */
+  function loadDesign(id, { show = null, adopt = null } = {}) {
     id = resolveMoved(id);
-    if (!isRemote(id)) return adapter.getDesign(id);
-    if (!adopt && loads.has(id)) return loads.get(id).then(clone); // concurrent callers share ONE run (one copy / one re-creation at most)
-    const run = withLock(id, () => loadRemote(id, { adopt }));
+    if (!isRemote(id)) return adapter.getDesign(id).then((d) => { if (d && show) show(d); return d; });
+    if (!show && !adopt && loads.has(id)) return loads.get(id).then(clone); // concurrent plain reads share ONE run (one copy / one re-creation at most); an adopting read never joins one
+    const run = withLock(id, () => loadRemote(id, { show, adopt }));
     loads.set(id, run);
     const done = () => { if (loads.get(id) === run) loads.delete(id); };
     run.then(done, done);
     return run;
   }
-  async function loadRemote(id, { adopt = false } = {}) {
+  async function loadRemote(id, { show = null, adopt = null } = {}) {
     let d = null, err = null;
     try { d = await adapter.getDesign(id); } catch (e) { err = e; }
     const shadow = await adapter.getMeta(SHADOW + id); // read AFTER the Drive read: an autosave that landed meanwhile has already replaced it
@@ -432,7 +442,11 @@ export function createProjectStore({ adapter = createIdbAdapter(), legacySource 
       const nd = await recreate(id, content, shadow);
       return nd;
     }
-    if (!shadow) { if (adopt || !answers.has(id)) { answers.delete(id); await adoptRemote(d); writer.seed(id, d.updatedAt); noteEditor(id, d); } return d; }
+    if (!shadow) { // nothing of this design waits on this device (no local copy, no write queued): Drive's version is adopted only by THE adopt rule above
+      const adopts = show ? show(d) : adopt === 'open' ? !answers.has(id) : adopt === 'learn' ? (!answers.has(id) && (base == null || driveIsOurs(id, d))) : false;
+      if (adopts) { answers.delete(id); await adoptRemote(d); writer.seed(id, d.updatedAt); noteEditor(id, d); } else rememberHeader(d);
+      return d;
+    }
     if (base != null && driveIsOurs(id, d)) { // Drive still has what the unsaved edit was based on (THE version rule): the edit carries on from the local copy
       await adoptRemote(d);
       await writer.queue(id, content);
@@ -598,7 +612,7 @@ export function createProjectStore({ adapter = createIdbAdapter(), legacySource 
       const id = await adapter.getMeta(CURRENT);
       let d = null, unreadable = false;
       if (id) {
-        try { d = await loadDesign(id); }
+        try { d = await loadDesign(id, { adopt: 'open' }); }
         catch (e) { // on Drive and unreadable right now (signed out, offline, 5xx) with no local copy: TRANSIENT, so the pointer stays
           if (!isRemote(id)) throw e;
           transientReason = driveErrorText(e);
@@ -632,7 +646,8 @@ export function createProjectStore({ adapter = createIdbAdapter(), legacySource 
     resolveId: resolveMoved,
     hasPendingDrive: (id) => { id = resolveMoved(id); return !!(id && isRemote(id) && writer.status(id).state === 'failed'); },
     async current() { const id = await adapter.getMeta(CURRENT); return id ? headerOf(id) : null; },
-    async get(id, opts) { return loadDesign(id, opts); },
+    /** A design record. A plain read adopts nothing (TASK 1171); `show(d)`: the caller loads it into a tab in the same step (loadDesign). */
+    async get(id, { show = null } = {}) { return loadDesign(id, { show }); },
     async header(id) { return headerOf(id); },
     /** Designs across ALL projects, newest first, no bodies, each with its projectName. listRecent('shaper') or listRecent({ app, limit }). */
     async listRecent(opts) {
@@ -653,7 +668,7 @@ export function createProjectStore({ adapter = createIdbAdapter(), legacySource 
     /** Make design `id` current and return its full record (the app loads the document from it). */
     async open(id) {
       answers.delete(resolveMoved(id));
-      const d = await loadDesign(id);
+      const d = await loadDesign(id, { adopt: 'open' });
       if (!d) throw gone('design');
       notices.delete(''); await adapter.setMeta(CURRENT, d.id); // d.id differs when a design gone from Drive was saved again under a new id
       changed();
@@ -742,7 +757,7 @@ export function createProjectStore({ adapter = createIdbAdapter(), legacySource 
         if (!bases.has(target) && !adoptTried.has(target)) { // a design moved to Drive by the explicit action: learn its version once; unreadable = the write will keep a copy
           adoptTried.add(target);
           let found = true;
-          try { found = !!(await loadDesign(target)); } catch (_) { /* unreadable right now: writer handles retry via status() */ }
+          try { found = !!(await loadDesign(target, { adopt: 'learn' })); } catch (_) { /* unreadable right now: writer handles retry via status() */ }
           if (!found) { // gone from Drive and nothing local: the work goes into a new design (the old id redirects), never back into the deleted one
             const h = headers.get(target);
             const fresh = await createDesign((h && h.name) || 'Untitled', { app, document, projectId: h && h.projectId });

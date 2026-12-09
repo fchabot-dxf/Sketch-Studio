@@ -246,7 +246,7 @@ export function createDriveAdapter({ account, meta, config = GOOGLE } = {}) {
       for (let attempt = 0; attempt < RETRIES; attempt++) {
         const m1 = await getMeta(id);
         const cur = m1 ? await readDesign(m1) : null;
-        const next = fn(cur);
+        const next = await fn(cur);
         if (next == null) { if (m1) await call(`${API}/files/${id}?fields=id`, jsonOpts('PATCH', { trashed: true })); return null; }
         const m2 = await getMeta(id);
         if ((m1 && m2 && m1.version !== m2.version) || (!m1 && m2)) continue; // changed elsewhere while we computed: re-read and recompute

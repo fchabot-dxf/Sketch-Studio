@@ -93,8 +93,8 @@ export function createMemoryAdapter() {
   const projects = new Map();
   const designs = new Map();
   const meta = new Map();
-  const upd = (map, id, fn) => {
-    const next = fn(map.has(id) ? clone(map.get(id)) : null);
+  const upd = async (map, id, fn) => {
+    const next = await fn(map.has(id) ? clone(map.get(id)) : null);
     if (next == null) { map.delete(id); return null; }
     map.set(id, clone(next)); return clone(next);
   };
@@ -531,12 +531,14 @@ export function createProjectStore({ adapter = createIdbAdapter(), legacySource 
   async function writeRemote(id, p, isCancelled = () => false) {
     let saved, sent = null;
     try {
-      saved = await adapter.updateDesign(id, (rec) => {
+      saved = await adapter.updateDesign(id, async (rec) => {
         if (!rec) throw Object.assign(new Error('missing'), { missing: true });
         if (otherEditor(id, rec)) throw Object.assign(new Error('editing'), { editing: rec }); // TASK 1166: another page is editing it: ask, write nothing
         if (!driveIsOurs(id, rec)) throw Object.assign(new Error('changed'), { changed: rec }); // another device changed it since (THE version rule)
         const next = { ...rec, editor: editorId, app: p.app || rec.app, updatedAt: p.updatedAt, document: mergeHosts(rec.document, p.document) };
-        sent = contentPrint(next.document); // TASK 766: about to be put on Drive: from now on this content is ours, even if the write stops half way
+        sent = contentPrint(next.document); // TASK 766: about to be put on Drive: from now on this content is ours, even if the write stops half way (persist BEFORE PATCH leaves the page)
+        seen.set(id, sent);
+        await adapter.setMeta(SEEN + id, sent);
         return next;
       });
     } catch (e) {

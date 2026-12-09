@@ -101,7 +101,7 @@ export function createRouterAdapter({ local, getRemote, signedIn = () => false, 
       const remote = isRemoteId(id);
       const guard = (next) => { if (next && isRemoteId(next.projectId) !== remote) throw noCrossing(); return next; };
       if (!remote) return local.updateDesign(id, (cur) => guard(fn(cur)));
-      const r = await getRemote().updateDesign(strip(id), (cur) => { const next = guard(fn(cur ? toRemoteDesign(cur) : null)); return next ? fromRemoteDesign(next) : null; });
+      const r = await getRemote().updateDesign(strip(id), async (cur) => { const next = guard(await fn(cur ? toRemoteDesign(cur) : null)); return next ? fromRemoteDesign(next) : null; });
       return toRemoteDesign(r);
     },
     async setEditor(id, editor, opts) { return isRemoteId(id) ? getRemote().setEditor(strip(id), editor, opts) : false; }, // TASK 1166: only a Drive design has an editor mark

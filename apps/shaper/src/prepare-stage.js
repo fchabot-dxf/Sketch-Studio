@@ -556,7 +556,7 @@ export function createPrepareStage({ getController, getMode, history, panelEl, c
     hostSnapshot: { capture: capturePrepare, restore: restoreCutPlanFromHistory }, // TASK 463: the cut plan rides in the shared undo snapshots (TASK 743: + the operation order)
     mount: mountPrepare,
     // the mode router's hook: entering Prepare mounts it afresh; TASK 1172: entered FROM Design, it follows Design's view (a copy of its centre and width: one way)
-    enter: (enteringMode, from) => { if (enteringMode || !prepareView) { commitSession(); mountPrepare(from === 'design' ? getController().state.view : null); } },
+    enter: (enteringMode, from, fromBox) => { if (enteringMode || !prepareView) { commitSession(); mountPrepare(from === 'design' ? { view: getController().state.view, box: fromBox } : null); } }, // TASK 1172: Design's view and its canvas's page box (modes.js)
     leave: () => commitSession(), // TASK S2: leaving Prepare (the mode router's afterShow, another mode) = OK on the open operation
     view: () => prepareView,
     captureSession, restoreSession, // TASK 605: the tab's Prepare selection + view (shaper-session.js)

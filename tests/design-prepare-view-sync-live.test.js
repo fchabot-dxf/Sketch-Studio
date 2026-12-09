@@ -1,8 +1,11 @@
-// tests/design-prepare-view-sync-live.test.js — Design -> Toolpath (stage id 'prepare') view sync, desktop 1280 x 800 and phone 390 x 844, plus the Toolpath tab label.
-// Merge 6cb67efd + TASK 1172 (BUG-934; advisor ruling P1): entering Toolpath FROM Design shows Design's view (the same centre and width) in Toolpath's OWN view object:
-//  1. Design zoomed (real wheel), Toolpath entered from Design: the same viewBox centre and width;
+// tests/design-prepare-view-sync-live.test.js — Design -> Toolpath (stage id 'prepare') view sync, desktop 1280 x 800, phone 390 x 844 and the short viewport 844 x 390
+// (landscape: Design's canvas beside its rail, Toolpath's under it), plus the Toolpath tab label.
+// Merge 6cb67efd + TASK 1172 (BUG-938; advisor rulings P1 and the screen-placement follow): entering Toolpath FROM Design keeps Design's SCREEN placement in
+// Toolpath's OWN view object:
+//  1. Design zoomed (real wheel), Toolpath entered from Design: each of the rectangle's corners and its centre at the same PAGE point (within 2 px) in Toolpath as
+//     in Design (the same px per mm, whatever box each canvas has: BUG-938's second cause, the landscape layout);
 //  2. ONE WAY: a zoom in Toolpath leaves Design's view as it was (its state.view and, back on Design, its viewBox);
-//  3. Toolpath entered again from Design follows Design again (not Toolpath's last zoom);
+//  3. Toolpath entered again from Design follows Design again (the same page points, not Toolpath's last zoom);
 //  4. every other entry FITS the drawing clear of the cut card's panel, the Operations list and the operations toolbar: from Simulation, a page opened straight
 //     on Toolpath (the stored stage), and Fusion mode (no Design stage).
 import assert from 'node:assert';
@@ -17,6 +20,11 @@ await blockRemote(cdp);
 
 const near = (a, b, tol, msg) => assert.ok(Math.abs(a - b) < tol, `${msg}: ${a} vs ${b}`);
 const vbOf = (id) => evalJs(`(() => { const vb = document.getElementById('${id}').viewBox.baseVal; return { x: vb.x, y: vb.y, w: vb.width, h: vb.height, cx: vb.x + vb.width / 2, cy: vb.y + vb.height / 2 }; })()`);
+// the page points (CSS px) of the rectangle's corners and centre on a canvas (its svg's screen matrix: the world is the svg's user space)
+const PTS = [[10, -15], [40, -15], [40, 15], [10, 15], [25, 0]];
+const pageOf = (id) => evalJs(`(() => { const svg = document.getElementById('${id}'), m = svg.getScreenCTM();
+  return ${JSON.stringify(PTS)}.map(([x, y]) => { const p = svg.createSVGPoint(); p.x = x; p.y = y; const q = p.matrixTransform(m); return [q.x, q.y]; }); })()`);
+const samePage = (a, b, msg) => a.forEach(([x, y], i) => { near(b[i][0], x, 2, `${msg}: world ${PTS[i]} page x`); near(b[i][1], y, 2, `${msg}: world ${PTS[i]} page y`); });
 const designView = () => evalJs(`(() => { const v = window.__designController.state.view; return { x: v.x, y: v.y, w: v.w }; })()`);
 const goStage = async (phone, tab) => {
   if (phone) {
@@ -70,15 +78,15 @@ async function syncPhase(tag, phone) {
   await evalJs(`document.getElementById('btn-recenter-view').click()`);
   await sleep(150);
   await wheel('design-canvas', -240);
-  const d0 = await vbOf('design-canvas'), dv0 = await designView();
+  const d0 = await vbOf('design-canvas'), dv0 = await designView(), dp0 = await pageOf('design-canvas');
+  console.log(`[${tag}] Design: ${JSON.stringify(dp0.map((q) => q.map(Math.round)))}`);
 
-  // 1. Toolpath entered from Design: Design's centre and width
+  // 1. Toolpath entered from Design: every point at the same page point as in Design
   await goStage(phone, 'prepare');
   await waitFor(`!!window.__prepareView`, 'Toolpath mounted');
-  const p1 = await vbOf('prepare-canvas');
-  near(p1.cx, d0.cx, 0.05, `[${tag}] 1: Toolpath's centre X follows Design`);
-  near(p1.cy, d0.cy, 0.05, `[${tag}] 1: Toolpath's centre Y follows Design`);
-  near(p1.w, d0.w, 0.05, `[${tag}] 1: Toolpath's width follows Design`);
+  const p1 = await vbOf('prepare-canvas'), pp1 = await pageOf('prepare-canvas');
+  console.log(`[${tag}] Toolpath from Design: ${JSON.stringify(pp1.map((q) => q.map(Math.round)))}`);
+  samePage(dp0, pp1, `[${tag}] 1: Toolpath keeps Design's screen placement`);
 
   // 2. one way: a zoom in Toolpath moves Toolpath only
   await wheel('prepare-canvas', 400);
@@ -92,9 +100,8 @@ async function syncPhase(tag, phone) {
   // 3. entered from Design again: follows Design (not Toolpath's last zoom)
   await goStage(phone, 'prepare');
   const p3 = await vbOf('prepare-canvas');
-  near(p3.cx, d0.cx, 0.05, `[${tag}] 3: again from Design: centre X`);
-  near(p3.cy, d0.cy, 0.05, `[${tag}] 3: again from Design: centre Y`);
-  near(p3.w, d0.w, 0.05, `[${tag}] 3: again from Design: width (not Toolpath's ${p2.w})`);
+  samePage(dp0, await pageOf('prepare-canvas'), `[${tag}] 3: again from Design`);
+  near(p3.w, p1.w, 0.05, `[${tag}] 3: again from Design: the width it had then (not Toolpath's last zoom, ${p2.w})`);
 
   // 4a. from Simulation: the fit, clear of the panels
   await goStage(phone, 'review');
@@ -134,6 +141,9 @@ try {
   await fusionPhase('desktop');
   await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
   await syncPhase('phone', true);
+  // the short viewport (a phone held sideways): Design's canvas beside its tool rail, Toolpath's under its operations rail
+  await send('Emulation.setDeviceMetricsOverride', { width: 844, height: 390, deviceScaleFactor: 2, mobile: true, screenOrientation: { type: 'landscapePrimary', angle: 90 } });
+  await syncPhase('landscape', true);
   console.log('design-prepare-view-sync-live.test.js: ok');
 } finally {
   await close();

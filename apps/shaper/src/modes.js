@@ -55,7 +55,8 @@ export const findViews = (doc) => ({
 /**
  * createModeRouter({ views, onActiveChange, getController, ensureSketch, enter, afterShow }) -> { showMode, current, showDesign }
  *   getController(): the mounted Design sketch controller (null before it exists). ensureSketch(): mounts it (the page does so lazily).
- *   enter: { prepare(enteringMode, from), review() } — the page's / the host's per-mode work, each optional (TASK 1172: `from` = the mode shown before, null on the first show).
+ *   enter: { prepare(enteringMode, from, fromBox), review() } — the page's / the host's per-mode work, each optional (TASK 1172: `from` = the mode shown before, null on the first show;
+ *   `fromBox` = Design's canvas page box (getBoundingClientRect) read before it was hidden, when `from` is 'design', else null).
  *   afterShow(mode): runs after the Design loop was started / stopped (the page's drawer toggle).
  */
 export function createModeRouter({ views, stages = SHAPER_STAGES, defaultMode = stages[0].id, onActiveChange = null, getController, ensureSketch, enter = {}, afterShow = () => {} }) {
@@ -69,6 +70,9 @@ export function createModeRouter({ views, stages = SHAPER_STAGES, defaultMode = 
     if (!allowed.has(mode) || !views[mode]) mode = fallback;
     const enteringMode = (mode !== currentMode);
     const from = shownMode;
+    // TASK 1172 (BUG-938, its second cause): Design's canvas PAGE box, read while Design still shows (hidden below, its box is 0 x 0): Toolpath entered from Design
+    // keeps Design's screen placement (prepare-view.js opts.follow), whatever box Toolpath's own canvas has (landscape: Design's beside its rail, Toolpath's under it)
+    const fromBox = from === 'design' && mode === 'prepare' && getController() ? getController().svg.getBoundingClientRect() : null;
     currentMode = mode; shownMode = mode;
     views.design.hidden    = (mode !== 'design');   // make the canvas visible BEFORE start() so frame 1 sees a laid-out svg
     views.prepare.hidden   = (mode !== 'prepare');
@@ -80,7 +84,7 @@ export function createModeRouter({ views, stages = SHAPER_STAGES, defaultMode = 
     // SP1a/SP1c: Prepare REUSES the shared Design sketch (no 2nd engine/RAF). Ensure it's mounted + solved, then mount
     // a Prepare-local view: edges (no joints) + topological-loop hover-highlight. Render-on-demand — geometry is
     // static in Prepare, so loops are found once on (re)mount; the highlight redraws only on hover-change (no RAF).
-    if (mode === 'prepare' && enter.prepare) enter.prepare(enteringMode, from); // TASK 1172: `from` = the mode shown before ('design': Toolpath follows Design's view)
+    if (mode === 'prepare' && enter.prepare) enter.prepare(enteringMode, from, fromBox); // TASK 1172: `from` = the mode shown before ('design': Toolpath follows Design's view, `fromBox` its canvas's page box)
     if (mode === 'review' && enter.review) enter.review();
     try { localStorage.setItem(MODE_KEY, mode); } catch (_) { /* storage blocked */ }
   }

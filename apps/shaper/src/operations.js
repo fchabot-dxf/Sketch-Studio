@@ -22,7 +22,7 @@
 import { cutTypeById, cutTypeHasParam, effectiveCutRecord, defaultCutRecord, CUTTER_SHAPES, BIT_PRESETS, CUT_TYPES, STOCK_TYPE_ID } from './shaper.js';
 import { parseKey, loopsWithPolygons, clearingWords, planEntries, frameEntries, frameEntry, recordOf, resolveEntry, pathsCtx, entryItemOf, entryOutOfDate, nothingToCutWords, holdRefusalWords, holdShortfallWords, CLEARING_REFUSED } from './cut-plan.js'; // TASK 745: clearingWords; TASK S1: the store's entries; TASK 817: the generated paths
 import { storeOps, planKeyOf } from './operations-store.js'; // TASK S1: the stored operations
-import { ownedLoopIds } from '#core/profile-model.js';
+import { ownedLoopIds, OUTLINE_PICK } from '#core/profile-model.js'; // TASK 1163: OUTLINE_PICK (a vector's words)
 import { deriveCuts, terraceOptions, resolutionLevel, STEP_DEPTH, LEVELS, stockSidesOf, stockFloorOf, hasLevels, roughLayout, roughOrder, ROUGH_ORDER, boundaryOf, ROUGH_BOUNDARY, wallsDefault, adaptiveHeights, contourLeftover, contourStep, contourMinStep, restMachining, restIgnoreOf, CONTOUR_LEFTOVER } from '#core/stepped-cut.js'; // TASK 810: a Roughing's boundary; a Contour's walls; TASK 1077: its Order
 import { smoothingOf } from '#core/level-smooth.js'; // TASK 809
 import { splitOf } from './split-files.js'; // TASK 888: Split into files
@@ -200,6 +200,16 @@ export function stockWords(stock, len) {
   const parts = [...(stock.sides ? [`${sidesL.slice(sidesL.indexOf(':') + 2)} ${len(stock.sides)}`] : []), ...(stock.floor ? [`${floorL.slice(floorL.indexOf(':') + 2)} ${len(stock.floor)}`] : [])];
   return parts.length ? `, ${head} ${parts.join(', ')}` : '';
 }
+/** TASK 1163 (owner rulings turns 4947-4959: "the card title / row say which"): THE words of what an operation holds, from its targets ({ kind, id, pick? }: its records', or
+ *  cut-plan.js targetOf of its memberships): a VECTOR (the line tapped, pick 'outline': that loop alone) = "shape(s)"; an AREA (a tap inside: the loop with its holes,
+ *  every membership saved before 1163) = "region(s)", the row's word before 1163, so a saved operation reads exactly as before and a saved Outside that still cuts its
+ *  holes automatically says "1 region" where a new one says "1 shape"; open lines alone = "path(s)". Mixed: "1 region, 2 shapes". Without a vector: the words before 1163. */
+export function shapesWords(targets) {
+  const n = targets.length, vec = targets.filter((t) => t && t.pick === OUTLINE_PICK).length, chains = targets.filter((t) => t && t.kind === 'chain').length;
+  const pl = (k, w) => `${k} ${w}${k === 1 ? '' : 's'}`;
+  if (!vec) return chains === n ? pl(n, 'path') : pl(n, 'region');
+  return [n - vec - chains ? pl(n - vec - chains, 'region') : null, pl(vec, 'shape'), chains ? pl(chains, 'path') : null].filter(Boolean).join(', ');
+}
 /** TASK S2: the sub-line of an operation with no shapes yet (docs/OPERATIONS-MODEL.md section 0). */
 export const EMPTY_WORDS = 'no shapes yet: click shapes to add';
 // the words of an operation: { depthText, detail, regions, rowText, label }
@@ -208,8 +218,7 @@ function describe(op) {
   const type = cutTypeById(op.cutType);
   const typeLabel = (type && type.menuLabel) || op.cutType;
   const s = op.cutType === 'stock' ? {} : op.settings || {}; // the Stock: its plain row. TASK 825 (V4): a Guide's words show the values that make it its own operation (S1: depth / offset / bit are written per element), as the cut types show theirs
-  const n = op.records.length, chains = op.records.every((r) => r.target.kind === 'chain');
-  const regions = `${n} ${chains ? (n === 1 ? 'path' : 'paths') : (n === 1 ? 'region' : 'regions')}`;
+  const regions = shapesWords(op.records.map((r) => r.target)); // TASK 1163: a vector says shape(s), an area region(s)
   // TASK 1153 (PART 5): a Roughing's / Contour's Depth with no value IS From model (each shape to its own model depth): the row says so in the card's and the canvas chip's words
   // (param-hints.js depthFromModel, ONE label), not "depth unset"
   let depthText = s.depth === undefined ? null : s.depth === 'unset' ? (type && type.levelsOp ? hintLabel('depthFromModel') : 'depth unset') : len(s.depth);

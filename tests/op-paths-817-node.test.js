@@ -66,7 +66,7 @@ try {
   const K = Object.fromEntries(['A', 'B', 'C'].map((n) => [n, keyOf('loop', loops.find((l) => l.edges.includes(`${n}s0`)).id)]));
   app.modes.showMode('prepare');
   const pv = () => app.prepare.view();
-  const AT = { A: [0, 20], B: [80, 20], C: [140, 20] };
+  const AT = { A: [30, 20], B: [80, 20], C: [140, 20] };
   const clickAt = (n) => { const pc = doc.getElementById('prepare-canvas'); const p = worldToScreen(pc, { x: AT[n][0], y: AT[n][1] }); app.click(Math.round(p.x), Math.round(p.y), { target: pc }); };
   const pressEl = (s) => { const e = typeof s === 'string' ? q(s) : s; assert.ok(e, s + ' not found'); app.press(e); };
   const pick = (id) => remakeAs(app, id); // TASK 1105: the operations toolbar's button (a NEW operation, open); an operation open: Cancel / its list row's X, its shapes selected again, then the button (no type menu in the card: tests/helpers/prepare-open.js remakeAs)
@@ -226,7 +226,7 @@ try {
   await wait(200);
   eq(ids.map((id) => spinning(id)), ids.map(() => true), '6: every row spins');
   await generate();
-  eq([ids.map((id) => spinning(id)), ids.map((id) => sub(id) === '1 region' || sub(id).startsWith('1 region '))], [ids.map(() => false), ids.map(() => true)], `6: then they fill in (${ids.map((id) => sub(id)).join(' / ')})`);
+  eq([ids.map((id) => spinning(id)), [sub(online).startsWith('1 shape '), sub(pocket) === '1 region']], [ids.map(() => false), [true, true]], `6: then they fill in (${ids.map((id) => sub(id)).join(' / ')})`);
   eq(describeOperations(st).map((o) => o.pending), [false, false], '6: nothing pending');
 } finally {
   await app.close();

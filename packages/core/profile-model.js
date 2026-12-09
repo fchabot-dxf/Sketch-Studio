@@ -479,8 +479,15 @@ export function resolveProfileAtPoint(point, state, loops, loopPolys) {
 }
 
 /**
+ * TASK 1163 (owner rulings turns 4947-4959): WHAT A PICK PICKS. A tap ON THE LINE of a closed shape picks that VECTOR (that loop only); a tap INSIDE picks the AREA
+ * (the loop with its directly-contained loops: the derived face / combined profile, as before). A target `{ kind: 'loop', id, pick: OUTLINE_PICK }` is the vector
+ * (Shaper's membership field `pick`, operations-store.js); a target without `pick` (every target saved before 1163) is the area, resolved exactly as before.
+ */
+export const OUTLINE_PICK = 'outline';
+
+/**
  * ONE Unified Target-Key Resolver.
- * Takes a target key in the cut-plan form ('loop:<id>' | 'profile:<id>' | 'chain:<id>' or { kind, id })
+ * Takes a target key in the cut-plan form ('loop:<id>' | 'profile:<id>' | 'chain:<id>' or { kind, id }; TASK 1163: { kind: 'loop', id, pick: OUTLINE_PICK } = the loop alone)
  * and resolves it against the sketch loops/profiles/chains.
  * Returns { outer, inners, profileId, invalid, reason, isDerived, isCombined, chain, d } (or null if unrecognized).
  *
@@ -528,6 +535,10 @@ export function resolveTargetKey(target, state, loops, loopPolys) {
     const loop = allLoops.find((l) => l.id === id);
     if (!loop) {
       return { outer: null, inners: [], profileId: null, invalid: true, reason: 'Loop not found', isDerived: true, isCombined: false, d: '' };
+    }
+    // TASK 1163: a VECTOR pick (the line tapped) is that loop alone: no holes, never the combined profile around it
+    if (typeof target === 'object' && target.pick === OUTLINE_PICK) {
+      return { outer: id, inners: [], profileId: null, invalid: false, reason: null, isDerived: true, isCombined: false, d: '', pick: OUTLINE_PICK };
     }
     // Combined profile wins if one covers this loop
     const prof = resolveProfileForLoop(id, state, allLoops, loopPolys);

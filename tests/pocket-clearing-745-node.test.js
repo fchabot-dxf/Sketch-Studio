@@ -331,14 +331,14 @@ await createNamedDesign(profile, 'shaper', 'Pocket 745');
     h.clearing('morphed');
     ok(/· morphed spiral: \d+ turns \+ wall$/.test(h.note()) && !h.shown('rasterAngle') && h.shown('loop'), 'Morphed spiral: its row words (TASK 1153: was the card note), no angle row, the Loop row: ' + h.note());
     // the island pocket: the spiral greyed with its reason
-    h.clickAt(5, 5);
+    h.clickAt(20, 10);
     h.pick('pocket'); h.typed('.cut-depth', '6'); h.bit('em-6mm');
     h.pressEl('.cut-clear-trigger');
     const spiralOpt = h.q('.cut-clear-opt[data-clearing="morphed"]');
     eq([spiralOpt.getAttribute('aria-disabled'), spiralOpt.classList.contains('is-disabled'), spiralOpt.querySelector('.cut-clear-why'), hintFor(spiralOpt).startsWith('has islands: use Spiral or Raster.')], ['true', true, null, true], 'the island pocket: Morphed spiral greyed, its reason is its tooltip (TASK 813: no line under it)');
     ok(!h.q('.cut-clear-opt[data-clearing="linked"]').disabled, 'the island pocket: Spiral is never disabled');
     h.pressEl('.cut-clear-opt[data-clearing="linked"]');
-    const kI = keyAt(st, 5, 5);
+    const kI = keyAt(st, 20, 10);
     eq(V2_PLAN.get(kI).clearing, 'linked', 'the island pocket: Spiral');
     // the operations list: ONE row per programmed pocket
     const list = h.ops();

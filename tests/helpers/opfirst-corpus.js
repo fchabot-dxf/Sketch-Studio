@@ -198,7 +198,7 @@ export async function runCorpus(part, parts) {
   const report = { cases: 0, records: 0, unassigned: 0, operations: 0, splits: 0, hiddenLost: 0, model: 0, guideCases: [], hiddenCases: 0, contours: 0, contourSplits: 0, contourNoPart: 0 };
   const differ = [];
 
-  assert.equal(DOC_VERSION, 5, 'the Shaper sidecar is version 5 (TASK S2: 4, a Contour carries its own Depth, Walls and Wall side; TASK 1154: 5, Stock to leave)');
+  assert.equal(DOC_VERSION, 6, 'the Shaper sidecar is version 6 (TASK S2: 4, a Contour carries its own Depth, Walls and Wall side; TASK 1154: 5, Stock to leave; TASK 1163: 6, the membership pick)');
   for (const c of cases.filter((x, n) => n % parts === part)) {
     const x = expand(c);
     const state = loadCase(x);
@@ -279,7 +279,7 @@ export async function runCorpus(part, parts) {
     }
     // the version 4 document (TASK S2; `v3` below = the current version's document): saved, reloaded = the same JSON and the same measurements
     const v3 = JSON.parse(JSON.stringify(captureShaperDoc()));
-    ok(v3.version === 5 && Array.isArray(v3.operations) && !('cutPlan' in v3) && !('opOrder' in v3), `${c.name}: saved as version 5 (TASK 1154)`);
+    ok(v3.version === 6 && Array.isArray(v3.operations) && !('cutPlan' in v3) && !('opOrder' in v3), `${c.name}: saved as version 6 (TASK 1154: 5; TASK 1163: 6)`);
     if (v3.operations.some((o) => o.type === 'contour') && !m.heights.merged) { // (a merged Bottom cannot be told back from the version 4 document) // TASK S2: the same document stored as version 3 (its Contours as S1 stored them: depth 'unset', no wall side; the walls in effect kept) reads back to the same version 4 document
       const asV3 = { ...JSON.parse(JSON.stringify(v3)), version: 3, operations: v3.operations.map((o) => (o.type === 'contour' ? { ...o, settings: { ...Object.fromEntries(Object.entries(o.settings).filter(([k]) => k !== 'wallSide')), cutDepth: 'unset' } } : o)) };
       const state3 = loadCase({ ...x, geometry: serializeDocument(state).geometry });

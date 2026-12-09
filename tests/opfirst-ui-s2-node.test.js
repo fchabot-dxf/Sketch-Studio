@@ -112,7 +112,7 @@ try {
 
   // 5. a click on a shape in an operation: the type menu only, no row lit
   clickAt('A');
-  eq([card(), rows()], ['hidden', ['Pocket · 6 mm | ⅛″ end mill · 2 regions']], '5: a click on A (in the Pocket): no card (TASK S3); the Pocket\'s row highlighted');
+  eq([card(), rows()], ['hidden', ['Pocket · 6 mm | ⅛″ end mill · 2 shapes']], '5: a click on A (in the Pocket): no card (TASK S3); the Pocket\'s row highlighted');
   eq(app.prepare.opList.inspectActions()[0].actions, [], '5: (a shape click selects no row: no row actions)');
 
   // 6. the list: a row tap selects; TASK 1106: no inline Edit / Duplicate / Delete buttons (they are in the row context menu); a double-click opens
@@ -215,7 +215,7 @@ try {
   eq(storeOps().find((o) => o.id === pocketId).geometry.length, 0, '11: A and B taken out: the Pocket is EMPTY');
   ok(rows().some((r) => /^Pocket · 6 mm \| (.* · )?no shapes yet: click shapes to add$/.test(r)), '11: listed "no shapes yet: click shapes to add"');
   const saved = JSON.parse(JSON.stringify(captureShaperDoc()));
-  ok(saved.version === 5 && saved.operations.some((o) => o.id === pocketId && o.geometry.length === 0), '11: saved (version 5, TASK 1154) with no shapes');
+  ok(saved.version === 6 && saved.operations.some((o) => o.id === pocketId && o.geometry.length === 0), '11: saved (version 6, TASK 1163) with no shapes');
   eq(saved.operations.find((o) => o.type === 'interior').settings.cutDepth, 5, '11: the Inside\'s own depth is saved');
   applyShaperDoc(JSON.parse(JSON.stringify(saved)), st);
   eq(JSON.parse(JSON.stringify(captureShaperDoc())), saved, '11: saved -> read -> saved: the same document (the empty operation kept)');

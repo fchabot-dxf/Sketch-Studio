@@ -17,7 +17,7 @@ import path from 'node:path';
 import { launchBrowser, sleep } from './cdp-browser.js';
 import { touchGestures } from './touch-gestures.js';
 import { resetBufferLive } from './reset-buffer.js';
-import { clickOpenLive, stepLive, previewLive } from './prepare-open-live.js'; // TASK S2: an operation is opened, changed, confirmed; TASK 817: its paths drawn on its Preview
+import { clickOpenLive, stepLive, previewLive, okLive, openOpLive } from './prepare-open-live.js'; // TASK S2: an operation is opened, changed, confirmed; TASK 817: its paths drawn on its Preview
 import { REVIEW_BUILT } from './review-built.js'; // TASK 880: the 3D build is waited for through lastBuild (no build line on screen)
 import { pressExportAction, showExportSettings } from './export-actions.js'; // TASK 880: the Export actions are the header's (the drawer's on a phone)
 import { CARD_TYPE_JS } from './card-type.js'; // TASK 1105: the card's title names the type (no cut type row)
@@ -173,11 +173,20 @@ export async function holdPartPhase(part) {
       await waitFor(`!!document.getElementById('prepare-canvas').getScreenCTM() && document.getElementById('prepare-canvas').children.length > 0`, 'prepare canvas ready');
       await clickWorld(20, 20); // inside the plate, off the hole
       await waitFor(`window.__prepareView.selectedTargets().length === 1 && document.querySelector('.cut-card').hidden`, 'the plate selected (TASK S3: no card)');
-      await clickEl('#op-type-exterior'); // TASK S3: the operations toolbar's Outside: a new Outside of the plate, open
+      await clickElRaw('#op-type-exterior'); // TASK S3: the operations toolbar's Outside: a new Outside of the plate, open
       await pickOpenLive({ evalJs }); // TASK 1111: its bit
       await waitFor(`${CARD_TYPE_JS}.toLowerCase().includes('outside')`, 'Outside picked');
       const unit = await evalJs(`import('/packages/core/settings-manager.js').then((m) => m.docUnit())`);
-      await typeInto('.cut-depth', unit === 'in' ? '0.75' : '18');
+      await clickElRaw('.cut-depth');
+      await send('Input.dispatchKeyEvent', { type: 'keyDown', modifiers: 2, key: 'a', code: 'KeyA', windowsVirtualKeyCode: 65, commands: ['selectAll'] });
+      await send('Input.dispatchKeyEvent', { type: 'keyUp', modifiers: 2, key: 'a', code: 'KeyA', windowsVirtualKeyCode: 65 });
+      await send('Input.insertText', { text: unit === 'in' ? '0.75' : '18' });
+      await evalJs(`document.querySelector('.cut-depth').blur()`);
+      await sleep(200);
+      // TASK 1163: Outside on an area creates the hole's Inside operation on OK with Outside's depth; confirm then re-open Outside before testing Hold part
+      const outOpId = await evalJs(`window.__prepareView.activeOp().id`);
+      await okLive(s2Steps);
+      await openOpLive(s2Steps, outOpId);
       // Hold part row: Off active, no other hold row
       assert.deepStrictEqual(await evalJs(`[...document.querySelectorAll('.cut-row[data-row="holdPart"] .cut-preset')].map((b) => b.textContent + (b.classList.contains('is-active') ? '*' : ''))`), ['Off*', 'Tabs', 'Onion skin'], label + ': Off | Tabs | Onion skin, Off');
       assert.deepStrictEqual(await marks(), { tabs: 0, strips: 0, skin: 0 }, label + ': Off: no marks');

@@ -24,8 +24,8 @@ const app = await open({ host: 'shaper' });
 try {
   const ids = buildSavedDesign(app);
   const saved = captureShaperDoc();
-  eq(saved.version, 5, '2: the document is version 5');
-  eq(DOC_VERSION, 5, '2: (DOC_VERSION)');
+  eq(saved.version, 6, '2: the document is version 5 or later (TASK 1163: 6, the membership pick)');
+  eq(DOC_VERSION, 6, '2: (DOC_VERSION; TASK 1163: 6)');
   applyShaperDoc({ ...JSON.parse(JSON.stringify(saved)), version: 4 }, app.state); app.prepare.afterRestore(); // the design opened again, as the version 4 document it was saved as (the old fields)
   const now = exportsOf(app);
   eq(now.main === FIX.main, true, `1: the saved design's download is byte-identical to origin/main's (${now.main.length} vs ${FIX.main.length} bytes)`);

@@ -152,7 +152,7 @@ try {
     app.modes.showMode('design'); st.undo(); toPrepare();
     eq([J(st.shapes), J(captureStore().operations), getStlSources().length, getSelections().length], [before.shapes, before.ops, 0, 0], '2: Undo: the design as before the insert');
     app.modes.showMode('design'); st.redo(); toPrepare();
-    eq([st.shapes.length, storeOps().length, getStlSources().length, getSelections().length], [12, 2, 1, 1], '2: Redo: the insert again (TASK 1078: no operation of its own)');
+    eq([st.shapes.length, storeOps().length, getStlSources().length, getSelections().length], [12, 3, 1, 1], '2: Redo: the insert again (TASK 1078: no operation of its own; TASK 1163: plate area = exterior + interior)');
     const userRough = addOnRelief(app, 'roughing', key); // TASK 1078: its Roughing added as the user does
     eq([userRough.type, userRough.geometry.map((r) => r.key)], ['roughing', [key]], '2: the Roughing the user added holds the part');
   }

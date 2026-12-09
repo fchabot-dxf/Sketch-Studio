@@ -7,8 +7,8 @@ import { capturePrepare, applyPrepare, comparablePrepare } from './shaper-doc.js
 import { mountPrepareView } from './prepare-view.js'; // SP1a/c/d/e: Prepare render + loop/edge select + cut preview
 import SettingsManager, { isPrecisionKey } from '#core/settings-manager.js';
 import { createCutPanel } from './cut-panel.js';       // SP1f: the cut-settings card (TASK 1105: no cut-type control: the operations toolbar sets a type)
-import { cutPlanNotice, stockKeyOf, keyOf, typeRefusal, newOperation, setStock, addShapeToOp, removeShapeFromOp, duplicateOperation, deleteOperation, setShapeTabsAt, setShapeSupportEdits, followDesign, planMemberItems, pathsSigOf, pathsInputOf, settleWaiting, orderWaiting, pathsCtx, setOpFields } from './cut-plan.js'; // TASK 810: stockKeyOf (the Boundary's Stock choice); TASK 761: the reconciliation's notice; TASK S2: the operation writers
-import { describeOperations } from './operations.js'; // TASK 743 / S1: the stored operations, described
+import { cutPlanNotice, stockKeyOf, keyOf, targetOf, typeRefusal, newPickedOperation, pickKeyOf, togglePick, areaHolesOperation, setStock, duplicateOperation, deleteOperation, setShapeTabsAt, setShapeSupportEdits, followDesign, planMemberItems, pathsSigOf, pathsInputOf, settleWaiting, orderWaiting, pathsCtx, setOpFields } from './cut-plan.js'; // TASK 810: stockKeyOf (the Boundary's Stock choice); TASK 761: the reconciliation's notice; TASK S2: the operation writers
+import { describeOperations, shapesWords } from './operations.js'; // TASK 1163: shapesWords (the card title: shapes / regions) // TASK 743 / S1: the stored operations, described
 import { reorderOps, setOpsOn, setOpsSuppressed, opById, regionOf, storeOps, CONTOUR_TYPE } from './operations-store.js'; // TASK S1: the list order is the stored operations' order; TASK 798: the ticks
 import { cutTypeById, STOCK_TYPE_ID, CUT_TYPES } from './shaper.js'; // TASK S2: a type's name; the Stock; TASK S3: the toolbar's buttons, one per type
 import { createOpList } from './op-list.js';                   // TASK 743: Prepare's operations list
@@ -73,7 +73,7 @@ export function createPrepareStage({ getController, getMode, history, panelEl, c
       const wallSideFree = op.type === CONTOUR_TYPE && (!n || keys.some((k) => { const r = regionOf(k) || {}; return !r.slope && !(Array.isArray(r.levels) && r.levels.length); }));
       const depthFromModel = !(Number(op.settings.cutDepth) > 0); // TASK S2: the Depth from the model ('model' / unset) or a typed value (a Roughing's / Contour's Bottom)
       return { mode: 'op', ...f, boundary: { hasStock: Boolean(stockKeyOf()), picking: boundaryPicking }, opId: op.id, wallSideFree, depthFromModel, preview: previewState(), changed: sessionChanged(session), // TASK 1119: OK lights
-        title: `${typeName(op.type)}${numberOf(ops, op.id)} \u00b7 ${n === 0 ? 'no shapes yet' : n === 1 ? '1 shape' : `${n} shapes`}` };
+        title: `${typeName(op.type)}${numberOf(ops, op.id)} \u00b7 ${n === 0 ? 'no shapes yet' : shapesWords(op.geometry.map((r) => targetOf(r.key, r)))}` }; // TASK 1163: a vector says shape(s), an area region(s) (the row's words)
     }
     return null; // TASK S3 (owner: "dont understand why there a window with cut type when i select a path"): a selection shows no card (its operations' rows are lit)
   }
@@ -150,7 +150,9 @@ export function createPrepareStage({ getController, getMode, history, panelEl, c
   // TASK S2: the EDIT SESSION of the open operation: the state before it is kept (`pre`); its first change takes the undo point of that state (the same pre-edit
   // snapshot as cutEdit: changed()), its changes then go to the store with no history (they preview live); OK keeps the undo point (dropped when nothing changed in
   // the end), Cancel puts the state back and drops it. Opening and cancelling with no change touch no history (Redo is kept).
-  let session = null; // { opId, pre (capturePrepare), before (comparable), n (the history length after its undo point; null before its first change), preview (TASK 817) }
+  let session = null; // { opId, pre (capturePrepare), before (comparable), n (the history length after its undo point; null before its first change), preview (TASK 817), areas (TASK 1163) }
+  // TASK 1163 (advisor ruling on the 1163 design): `areas` = the AREAS tapped into the open operation (cut-plan.js pickRefOf: an Outside's area = its outline now); OK makes
+  // their holes' operation (cut-plan.js areaHolesOperation: an Inside with the Outside's settings as they are at OK) inside the session's one undo step; Cancel makes nothing
   // TASK 817 (owner turns 2745-2746): while an operation is OPEN its edits are not generated (no new paths until OK; the Preview asks for them): its requests are
   // held (op-paths.js hold: set when it opens, openSession); every other operation's paths are generated as ever
   // TASK 1106 (owner 2026-12-03: "i should NOT be able to see the list if an op is open"): while a session is open the Operations list (opsEl: the sheet, its bar
@@ -166,7 +168,7 @@ export function createPrepareStage({ getController, getMode, history, panelEl, c
   };
   function beginSession() {
     const pre = capturePrepare();
-    setSession({ opId: null, pre, before: comparablePrepare(pre), n: null, preview: null });
+    setSession({ opId: null, pre, before: comparablePrepare(pre), n: null, preview: null, areas: [] });
   }
   // TASK 1119 (owner 2026-12-04: "make the OK button light up if any change is made in the reopened op"): the session holds a change OK would save = the plan now
   // differs from the state it opened on (`before`), the ONE compare that also keeps or drops its undo point (endSession). A NEW operation (the toolbar's, Duplicate) is
@@ -195,8 +197,10 @@ export function createPrepareStage({ getController, getMode, history, panelEl, c
     if (!session) return;
     const st = sketchState(), s0 = session;
     setSession(null); // TASK 817: OK asks for its paths (the refresh below reads them: generated in the background); the order that waited on them is settled when they are there
+    let holesOp = null;
+    if (keep && s0.opId && s0.areas.length && st && opById(s0.opId)) withCarry(() => { holesOp = areaHolesOperation(opById(s0.opId), s0.areas, st); }); // TASK 1163: the areas' holes, their own Inside
     if (!keep) applyPrepare(s0.pre);
-    else if (s0.opId) recalcOps([s0.opId]); // TASK S3: OK generates the operation (its inputs now): never out of date
+    else if (s0.opId) recalcOps(holesOp ? [s0.opId, holesOp.id] : [s0.opId]); // TASK S3: OK generates the operation (its inputs now): never out of date
     else if (st && orderWaiting()) settleWaiting(st); // (the in-process port of the node tests answers at once: settled here, inside the session's undo step)
     if (st && s0.n !== null && (!keep || !sessionChanged(s0))) st.discardSnapshotAt(s0.n);
     if (prepareView) { prepareView.closeOp(); prepareView.setSelection([]); prepareView.refreshLook(); } // the card closes
@@ -236,8 +240,9 @@ export function createPrepareStage({ getController, getMode, history, panelEl, c
   function addOperation(id) {
     const pv = prepareView, st = sketchState();
     if (!pv) return;
-    const picked = pickedKeys();
-    const fit = picked.filter((k) => !typeRefusal(id, [k])), out = picked.filter((k) => !fit.includes(k));
+    const targets = pv.selectedTargets(), keyOfPick = (t) => pickKeyOf(id, t, st); // TASK 1163: what each pick puts into this type (cut-plan.js THE PICK RULE)
+    const picked = targets.map(keyOfPick);
+    const fitT = targets.filter((t) => !typeRefusal(id, [keyOfPick(t)])), fit = fitT.map(keyOfPick), out = picked.filter((k) => !fit.includes(k));
     const keys = id === STOCK_TYPE_ID ? fit.slice(-1) : fit;
     if (picked.length && !keys.length) {
       const why = typeRefusal(id, picked);
@@ -247,7 +252,7 @@ export function createPrepareStage({ getController, getMode, history, panelEl, c
     commitSession();
     beginSession(); changed();
     let made;
-    withCarry(() => { if (id === STOCK_TYPE_ID) made = setStock(keys[0] || null, st).op; else made = newOperation(id, keys, st); }); // TASK 878: no Stock message
+    withCarry(() => { if (id === STOCK_TYPE_ID) made = setStock(keys[0] || null, st).op; else { const r = newPickedOperation(id, fitT, st); made = r.op; session.areas.push(...r.areas); } }); // TASK 878: no Stock message
     openSession(made.id);
     if (out.length) prepareNotice(`${typeRefusal(id, out)} (left out)`);
   }
@@ -284,7 +289,7 @@ export function createPrepareStage({ getController, getMode, history, panelEl, c
     getOps: opsOf,
     bitHeadings: false, // TASK 1132 (owner 2026-12-06: "The change bit label is useless, we can consider it on an actual export screen"): Prepare's list has no bit-change rows (each row names its bit); the Export 2D list keeps them
     onMove: (keys) => { commitSession(); cutEdit(() => reorderOps(keys)); },
-    onPick: (op) => { commitSession(); if (prepareView) prepareView.setSelection(op.shapes.map((k) => { const i = k.indexOf(':'); return { kind: k.slice(0, i), id: k.slice(i + 1) }; })); rowId = op.id; if (prepareView) prepareView.refreshLook(); refreshLists(); }, // TASK 1132: the row is the origin: set after setSelection (its notice clears it), then the canvas is drawn for it
+    onPick: (op) => { commitSession(); if (prepareView) { const stored = opById(op.id); prepareView.setSelection(stored ? stored.geometry.map((r) => targetOf(r.key, r)) : []); } rowId = op.id; if (prepareView) prepareView.refreshLook(); refreshLists(); }, // TASK 1132: the row is the origin: set after setSelection (its notice clears it), then the canvas is drawn for it
     onEdit: (op) => { rowId = op.id; openForEdit(op.id); },
     onDuplicate: (op) => duplicateAndOpen(op.id),
     // TASK 1132: Suppress / Unsuppress: ONE undo step (cutEdit); a suppressed operation is generated, drawn and exported by nobody (cut-plan.js planMembers)
@@ -514,11 +519,11 @@ export function createPrepareStage({ getController, getMode, history, panelEl, c
       // TASK S2: while an operation is open, a click on a shape puts it in, or takes it out when it is in it (an edit of its session); a shape the type cannot take is
       // not added: Prepare's notice says why (cut-plan.js typeRefusal); Esc = Cancel
       onToggleShape: (opId, t) => {
-        const op = opById(opId), key = keyOf(t.kind, t.id);
+        const op = opById(opId);
         if (!op) return;
-        if (op.geometry.some((r) => r.key === key)) { sessionEdit(() => removeShapeFromOp(op, key, st)); return; }
-        const why = typeRefusal(op.type, [key]) || typeRefusal(op.type, [...op.geometry.map((r) => r.key), key]);
-        if (why) prepareNotice(why); else sessionEdit(() => addShapeToOp(op, key, st));
+        const key = pickKeyOf(op.type, t, st); // TASK 1163: the line = that loop alone, inside = the area (cut-plan.js THE PICK RULE)
+        const why = op.geometry.some((r) => r.key === key) ? null : typeRefusal(op.type, [key]) || typeRefusal(op.type, [...op.geometry.map((r) => r.key), key]);
+        if (why) prepareNotice(why); else sessionEdit(() => { const r = togglePick(op, t, st); if (r.area && session) session.areas.push(r.area); });
       },
       onEscape: () => cancelSession(),
     });

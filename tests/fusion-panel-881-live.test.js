@@ -139,7 +139,7 @@ async function flow(label, url, mod, { evidence = false } = {}) {
   await waitFor(`!!document.querySelector('#prepare-panel .cut-ok')`, label + ': the Outside operation open');
   await press('#prepare-panel .cut-ok');
   await waitFor(`import('${dir}src/op-paths.js').then((m) => m.generatingCount() === 0)`, label + ': its paths generated (in the background)', 120000);
-  await waitFor(`import('${dir}src/cut-plan.js').then((m) => m.planEntries().length === 1)`, label + ': one operation in the plan');
+  await waitFor(`import('${dir}src/cut-plan.js').then((m) => m.planEntries().length === 2)`, label + ': two operations in the plan (Outside + hole Inside)');
   await sleep(400);
   if (evidence) {
     await shot('panel-prepare-1280x800.png');
@@ -157,7 +157,7 @@ async function flow(label, url, mod, { evidence = false } = {}) {
   await waitFor(`!document.getElementById('view-review').hidden`, label + ': the Export stage');
   await waitFor(`import(${JSON.stringify(mod)}).then((m) => { const v = m.currentReviewView(); return !!(v && v.lastBuild && v.lastBuild.triangles > 0) && !document.getElementById('review-info').querySelector('.sk-wait-spin, .sk-wait-action'); })`, label + ': the 3D board built (three.js)', 60000);
   const file = await downloaded(() => pressExportAction(cdp, press, 'btn-generate-svg'));
-  await waitFor(`/Exported 1 cut/.test(document.getElementById('simexport-status').textContent)`, label + ': the status line says it');
+  await waitFor(`/Exported 2 cuts/.test(document.getElementById('simexport-status').textContent)`, label + ': the status line says it');
   if (evidence) { await sleep(300); await shot('panel-export-1280x800.png'); }
   return { boot, ...file };
 }

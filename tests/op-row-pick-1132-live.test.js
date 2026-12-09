@@ -94,7 +94,7 @@ try {
   const rows = () => evalJs(`[...document.querySelectorAll('#prepare-ops .ops-row')].map((r) => ({ id: r.dataset.id, lit: r.classList.contains('is-selected') }))`);
   const drawn = () => evalJs(`document.querySelectorAll('#prepare-cut-group > g').length`);
   // TASK 1130: the card has no shape chip rows (a shape is added / removed by tapping it): the open operation's own record (its geometry refs) and the card's title say it
-  const shapesInCard = () => evalJs(`(() => { const op = window.__prepareView.activeOp(); const h = document.querySelector('#prepare-panel .cut-op-head'); return [op ? op.geometry.length : -1, h ? /1 shape/.test(h.textContent) : false]; })()`);
+  const shapesInCard = () => evalJs(`(() => { const op = window.__prepareView.activeOp(); const h = document.querySelector('#prepare-panel .cut-op-head'); return [op ? op.geometry.length : -1, h ? /1 (?:shape|region)/.test(h.textContent) : false]; })()`);
   const pickType = async (id) => { await typeLive(t, id); await sleep(200); };
 
   const phase = async (label) => {

@@ -21,7 +21,7 @@ function operationsOf() {
   return storeOps().map((op, i) => ({
     order: i + 1, id: op.id, type: op.type, on: op.on !== false,
     settings: Object.fromEntries(Object.entries(op.settings || {}).map(([k, v]) => [k, settingValue(k, v)])),
-    geometry: (op.geometry || []).map((r) => ({ key: r.key, seq: r.seq, ...(r.tabsAt ? { tabsAt: r.tabsAt } : {}), ...(r.supportEdits ? { supportEdits: settingValue('supportEdits', r.supportEdits) } : {}) })),
+    geometry: (op.geometry || []).map((r) => ({ key: r.key, seq: r.seq, ...(r.pick ? { pick: r.pick } : {}), ...(r.tabsAt ? { tabsAt: r.tabsAt } : {}), ...(r.supportEdits ? { supportEdits: settingValue('supportEdits', r.supportEdits) } : {}) })),
   }));
 }
 

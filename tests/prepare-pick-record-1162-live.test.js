@@ -88,7 +88,7 @@ try {
       await sleep(300);
       const got = await evalJs(`(() => ({ card: ${CARD_TYPE_JS}, title: document.querySelector('.cut-op-title').textContent, paths: [...document.querySelectorAll('#prepare-select-group path')].map((p) => { const b = p.getBBox(); return [(p.getAttribute('d').match(/M/g) || []).length, [b.x, b.y, b.width, b.height].map((v) => Math.round(v))]; }), sel: [...window.__prepareView.selection.keys()] }))()`);
       console.log(D + ' card: ' + JSON.stringify(got));
-      assert.ok(/1 shape/.test(got.title), `${D}: the card says 1 shape: ${got.title}`);
+      assert.ok(/1 region/.test(got.title), `${D}: the card says 1 region (TASK 1163: an area, the record's one key: a saved plan's): ${got.title}`);
       assert.strictEqual(got.sel.length, 1, `${D}: ${got.card}: one key in the record`);
       assert.strictEqual(got.paths.length, 1, `${D}: ${got.card}: one picked path`);
       assert.strictEqual(got.paths[0][0], 1, `${D}: ${got.card}: exactly one loop (one subpath) carries the picked look`);

@@ -8,7 +8,7 @@
 import { calculateArcPath } from '#core/geometry.js';
 import { findLoops, findOpenChains } from '#core/loop-finder.js';
 import { cutTypeById, STOCK_TYPE_ID, effectiveCutRecord } from './shaper.js'; // SP1f: cut-type declarations
-import { keyOf, parseKey, recordOf, getCutRecord, getPlanRecord, planRecords, planMemberItems, pathsCtx, pathsOf, pathsSigOf, itemOutOfDate, planOwnedLoops, stockKeyOf, rememberStepDepth, rememberAdaptiveSteps, rememberStepDeviation,
+import { keyOf, parseKey, targetOf, recordOf, getCutRecord, getPlanRecord, planRecords, planMemberItems, pathsCtx, pathsOf, pathsSigOf, itemOutOfDate, planOwnedLoops, stockKeyOf, rememberStepDepth, rememberAdaptiveSteps, rememberStepDeviation,
   holdSummary, lastTabCount, rememberTabCount, lastTabWidth, rememberTabWidth, lastHoldThickness, rememberHoldThickness,
   clearingSummary, clearingAvailability, lastStepover, rememberStepover, lastLoop, rememberLoop, pocketFixed,
   CONTOUR_KIND, rememberContour, rememberBit, resolveEntry, frameEntry, setOpFields, supportsOfMember, setShapeSupportEdits, isTicked } from './cut-plan.js'; // SP1j-4: shared cut-plan store; TASK 742: Hold part; TASK 745: the programmed pocket; TASK 792: Roughing / Contour; TASK S2: the operation writers; TASK 1111: the bit a new operation starts with
@@ -24,7 +24,7 @@ import { hintLabel } from './param-hints.js'; // TASK 1122: a support's menu (it
 import { getSelections } from './selection-list.js';
 import { stlSourceOf } from './stl-source.js';
 import { curveKind } from '#core/curve-kinds.js'; // TASK 761: each curve kind's points / path
-import { resolveProfileViews, resolveProfileForLoop, resolveProfileAtPoint, derivedProfileForLoop, resolveTargetKey, deriveCutTravel, nearestPointOnPaths, thinTravel } from '#core/profile-model.js';
+import { resolveProfileViews, resolveProfileForLoop, resolveProfileAtPoint, derivedProfileForLoop, resolveTargetKey, deriveCutTravel, nearestPointOnPaths, thinTravel, OUTLINE_PICK } from '#core/profile-model.js'; // TASK 1163: OUTLINE_PICK (the line tapped)
 import { handlePanZoomPointerDown, handlePanZoomPointerMove, handlePanZoomPointerUp, handlePanZoomWheel, fitViewToExtents } from '#ui/input-handlers/pan-zoom.js';
 import { screenToWorld } from '#ui/coords.js';
 import { supportShapeOf, supportSizeDefault, supportSpacingDefault, columnRing } from '#core/supports.js'; // TASK 1122: a Roughing's supports (their defaults, a dragged column's circle)
@@ -265,6 +265,7 @@ export function mountPrepareView(state, svgEl, opts = {}) {
   // TASK 792: a part's HEIGHT MAP (#core/height-map.js, from its levels) UNDER everything: the cut tint, the edges, the tool paths and chips stay on top
   const heightG = mkGroup('prepare-heightmap-group');  svgEl.appendChild(heightG);
   const cutG = mkGroup('prepare-cut-group');           svgEl.appendChild(cutG);
+  const areaG = mkGroup('prepare-area-group');         svgEl.appendChild(areaG); // TASK 1163: a picked AREA's quiet fill (the area pick), under the edges
   renderPrepareGeometry(state, svgEl);                 // edges — above the cut tint
   const selectG = mkGroup('prepare-select-group');     svgEl.appendChild(selectG);
   const hoverG = mkGroup('prepare-hover-group');       svgEl.appendChild(hoverG);
@@ -292,6 +293,8 @@ export function mountPrepareView(state, svgEl, opts = {}) {
   //   • derived profile → `loop:<outerLoopId>` (preserves saved cut plans)
   //   • combined profile → `profile:<profileId>`
   //   • open chain → `chain:<chainId>`
+  //   • TASK 1163: the LINE of a closed shape tapped → { kind: 'loop', id: <that loop>, pick: 'outline', area: <what a tap inside it picks> } (the vector: that loop alone,
+  //     #core profile-model.js OUTLINE_PICK); keyed by its geometry key `loop:<id>` like the area (one entry per shape: the last pick of it wins)
   // Shift+click (e.shiftKey) toggles targets in `selection`; plain click selects one (or clears on empty space).
   // TASK S2 (docs/OPERATIONS-MODEL.md 4.2-4.4, owner rulings turns 2716-2718): the selection holds GEOMETRY keys only (a Contour is an operation of its own, never a
   // selected target); a click only SELECTS. The OPEN operation (`active`: { opId }, opened by the stage: openOp) is what the card edits: its shapes are the
@@ -325,6 +328,8 @@ export function mountPrepareView(state, svgEl, opts = {}) {
   //     - If in an open chain: return { kind: 'chain', id: chain.id }.
   // (b) INTERIOR: resolveProfileAtPoint.
   // Map profile: derived -> { kind: 'loop', id: profile.outer }; combined -> { kind: 'profile', id: profile.id }.
+  // TASK 1163: (a) on a closed loop's line = the VECTOR { kind: 'loop', id: the smallest loop, pick: 'outline', area: its profile's target } (cut-plan.js pickRefOf
+  //   reads `area` for a type that takes no vector); (b) inside = the AREA, as before.
   // NEVER return kind 'edge'.
   function resolveTarget(worldPt) {
     const mapProfileToTarget = (prof) => {
@@ -346,7 +351,7 @@ export function mountPrepareView(state, svgEl, opts = {}) {
         const smallestLoop = inLoops[0];
         const prof = resolveProfileForLoop(smallestLoop.id, state, loops, loopPolys);
         const tgt = mapProfileToTarget(prof);
-        if (tgt) return tgt;
+        if (tgt) return { kind: 'loop', id: smallestLoop.id, pick: OUTLINE_PICK, area: tgt }; // TASK 1163: the line tapped: that loop (its area kept for a type that takes no vector)
       }
       const chain = chainByShapeId.get(bestEdge.id);
       if (chain) {
@@ -364,6 +369,7 @@ export function mountPrepareView(state, svgEl, opts = {}) {
   //   - kind 'profile' -> resolveProfileViews.get(id).d, evenodd style;
   //   - kind 'chain' -> edgeStrokeMarkup for each member shape.
   // TASK 1162: `withHoles` = draw a `loop:` key as its AREA (outline + the derived face's direct holes, the default) or as its own OUTLINE only (false)
+  // TASK 1163: a VECTOR pick (pick 'outline') is always its own outline only
   const targetMarkup = (t, cls, withHoles = true) => {
     if (!t) return '';
     if (t.kind === CONTOUR_KIND) return targetMarkup(parseKey(t.id), cls, withHoles); // TASK 792: a part's Contour highlights the part
@@ -371,7 +377,7 @@ export function mountPrepareView(state, svgEl, opts = {}) {
       const outerLoop = loopById.get(t.id);
       if (!outerLoop) return '';
       const prof = derivedProfileForLoop(t.id, loops, loopPolys, state);
-      const holePolys = !withHoles ? [] : (prof && prof.inners ? prof.inners : []).map((hid) => loopPolys[hid]).filter((p) => p && p.length >= 3);
+      const holePolys = !withHoles || t.pick === OUTLINE_PICK ? [] : (prof && prof.inners ? prof.inners : []).map((hid) => loopPolys[hid]).filter((p) => p && p.length >= 3);
       return profilePathMarkup(outerLoop.polygon, holePolys, cls);
     }
     if (t.kind === 'profile') {
@@ -596,7 +602,7 @@ export function mountPrepareView(state, svgEl, opts = {}) {
     const key = JSON.stringify(it.rec, (k, v) => (k === 'levels' || k === 'slope' ? undefined : v));
     const hit = tabCache.get(it.id);
     if (hit && hit.key === key) return hit.handles;
-    const rec = effectiveCutRecord(it.rec), pl = holdMode(rec) === 'tabs' ? profileLoopsForTarget(parseKey(it.key)) : null;
+    const rec = effectiveCutRecord(it.rec), pl = holdMode(rec) === 'tabs' ? profileLoopsForTarget(targetOf(it.key, it.rec)) : null; // TASK 1163: a vector's own loop
     const handles = pl && pl.outer ? tabHandles(pl.outer, rec, state) : [];
     tabCache.set(it.id, { key, handles });
     return handles;
@@ -897,6 +903,11 @@ export function mountPrepareView(state, svgEl, opts = {}) {
     const ofOperation = Boolean(activeOp() || rowOpId());
     for (const t of selection.values()) out += targetMarkup(t, 'sk-hl sk-hl-select', !ofOperation);
     selectG.innerHTML = out;
+    // TASK 1163 (owner: "the canvas lights the outline only for an outline pick, the area for an area pick"): a picked AREA (no pick: a tap inside, every membership
+    // saved before 1163) also shows the area itself as a quiet fill (its outline minus its direct holes), under the edges; a vector (the line tapped) shows its line only
+    let area = '';
+    for (const t of selection.values()) if (t.pick !== OUTLINE_PICK && (t.kind === 'loop' || t.kind === 'profile')) area += targetMarkup(t, 'sk-hl-area', true);
+    areaG.innerHTML = area;
   };
   const renderHover = () => {
     // Show the hover highlight UNLESS that target is already selected (selected style wins — no double-draw).
@@ -962,7 +973,8 @@ export function mountPrepareView(state, svgEl, opts = {}) {
       const t = wp ? resolveTarget(wp) : null;
       const pick = boundaryPick;
       e.stopPropagation(); e.preventDefault();
-      if (t && (t.kind === 'loop' || t.kind === 'profile')) pick.onPick(targetKey(t));
+      const a = t && t.pick === OUTLINE_PICK ? t.area : t; // TASK 1163: a Roughing's boundary is a closed shape's area, wherever it is tapped (as before)
+      if (a && (a.kind === 'loop' || a.kind === 'profile')) pick.onPick(targetKey(a));
       else if (t && pick.onRefuse) pick.onRefuse(t); // TASK S2: an open line: the card's line says why
       endBoundaryPick();
       return;
@@ -975,7 +987,7 @@ export function mountPrepareView(state, svgEl, opts = {}) {
       const id = handleEl.getAttribute('data-lead-key'); // TASK S2: '<op id>|<geometry key>'
       const bar = id ? id.indexOf('|') : -1, opId = bar > 0 ? id.slice(0, bar) : null, key = bar > 0 ? id.slice(bar + 1) : null;
       const op = opId ? opById(opId) : null, ref = op ? op.geometry.find((r) => r.key === key) : null;
-      const pl = ref ? profileLoopsForTarget(parseKey(key)) : null;
+      const pl = ref ? profileLoopsForTarget(targetOf(key, ref)) : null; // TASK 1163: a vector's own loop
       const rec = ref ? recordOf(op, ref) : null;
       const tabAt = handleEl.getAttribute('data-tab-at'); // TASK 822: a tab's handle (its centre, a perimeter fraction)
       if (pl && pl.outer && rec && tabAt != null) {
@@ -1068,7 +1080,7 @@ export function mountPrepareView(state, svgEl, opts = {}) {
     const op = activeOp();
     if (op) {
       selection.clear();
-      for (const r of op.geometry) selection.set(r.key, parseKey(r.key));
+      for (const r of op.geometry) selection.set(r.key, targetOf(r.key, r)); // TASK 1163: with its pick (a vector lights its line only)
     }
     showOpen(Boolean(op));
     renderSelection(); renderHover();

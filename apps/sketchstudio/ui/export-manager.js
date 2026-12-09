@@ -2,6 +2,7 @@
 // (exportOutlines: closed outlines + open chains), an SVG closed <path>s, a DXF closed R12 POLYLINEs
 import { CONSTRAINT_TYPES } from '#core/constants.js';
 import SettingsManager from '#core/settings-manager.js';
+import { basePer, designUnitOf } from '#core/units.js';
 import { arcSweepInfo } from '#core/geometry.js';
 import { CURVE_KINDS, bezierPoints, exportedShapes } from '#core/curve-kinds.js'; // TASK 761: a bezier's control points / sampled points, declared once; TASK 1036: what is exported (BUG-300's rule, moved there)
 import { track } from '#ui/analytics.js'; // TASK 738
@@ -21,6 +22,21 @@ function getJointPos(state, jid) {
 }
 
 function formatNum(n, precision=6) { return Number(n).toFixed(precision); }
+
+// TASK 1169: resolve the export's physical unit ('mm' | 'in') and total scale factor from world mm.
+// 'design' (or omitted) follows DOC_UNIT; 'world' is internal world mm (basePer = 1).
+const DXF_INSUNITS = { mm: 4, in: 1 };
+const DXF_MEASUREMENT = { mm: 1, in: 0 };
+function resolveExportUnit(opts = {}) {
+  if (opts.units === 'mm' || opts.units === 'in') return opts.units;
+  if (opts.units === 'world') return 'mm';
+  return designUnitOf(SettingsManager.get('DOC_UNIT')) || 'mm';
+}
+function resolveExportScale(opts = {}) {
+  const unit = resolveExportUnit(opts);
+  const userScale = (typeof opts.scale === 'number') ? opts.scale : 1;
+  return { unit, scale: userScale / basePer(unit) };
+}
 
 function sampleArcPoints(cx, cy, r, startAngle, endAngle, sweep, segments) {
   // Normalize sweep direction and compute total angle (CCW if sweep===true)
@@ -86,7 +102,7 @@ function exportOutlines(state) {
 
 export function buildSVG(state, opts = {}) {
   const precision = (typeof opts.precision === 'number') ? opts.precision : 6;
-  const scale = (typeof opts.scale === 'number') ? opts.scale : 1;
+  const { unit, scale } = resolveExportScale(opts);
   const invertY = !!opts.invertY;
   const arcApprox = !!opts.arcApprox;
   const arcSeg = parseInt(opts.arcSeg || 32, 10) || 32;
@@ -181,7 +197,7 @@ export function buildSVG(state, opts = {}) {
   minX -= pad; minY -= pad; maxX += pad; maxY += pad;
   const width = maxX - minX, height = maxY - minY;
 
-  const svg = `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="${formatNum(minX, precision)} ${formatNum(minY, precision)} ${formatNum(width, precision)} ${formatNum(height, precision)}">\n  <g fill="none" stroke="black">\n    ${elems.join('\n    ')}\n  </g>\n</svg>`;
+  const svg = `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${formatNum(width, precision)}${unit}" height="${formatNum(height, precision)}${unit}" viewBox="${formatNum(minX, precision)} ${formatNum(minY, precision)} ${formatNum(width, precision)} ${formatNum(height, precision)}">\n  <g fill="none" stroke="black">\n    ${elems.join('\n    ')}\n  </g>\n</svg>`;
   return svg;
 }
 
@@ -189,7 +205,7 @@ function deg(v) { return (v * 180 / Math.PI); }
 
 export function buildDXF(state, opts = {}) {
   const precision = (typeof opts.precision === 'number') ? opts.precision : 6;
-  const scale = (typeof opts.scale === 'number') ? opts.scale : 1;
+  const { unit, scale } = resolveExportScale(opts);
   const arcApprox = !!opts.arcApprox;
   const arcSeg = parseInt(opts.arcSeg || 32, 10) || 32;
 
@@ -205,6 +221,9 @@ export function buildDXF(state, opts = {}) {
   const J = (jid) => getJointPos(state, jid);
 
   const lines = [];
+  if (opts.dxfVersion === 'r2000') {
+    lines.push('0','SECTION','2','HEADER','9','$ACADVER','1','AC1015','9','$INSUNITS','70',String(DXF_INSUNITS[unit] || 4),'9','$MEASUREMENT','70',String(DXF_MEASUREMENT[unit] ?? 1),'0','ENDSEC');
+  }
   lines.push('0','SECTION','2','ENTITIES');
   const lineEnt = (a0, b0) => { const a = to(a0), b = to(b0); lines.push('0','LINE','8','0','10',f(a.x),'20',f(a.y),'11',f(b.x),'21',f(b.y)); };
   const arcEnt = (s) => {

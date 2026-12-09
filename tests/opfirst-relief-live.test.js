@@ -112,7 +112,7 @@ try {
   const stored = await evalJs(`Promise.all([import('/packages/ui/project-store.js'), import('/apps/shaper/src/shaper-doc.js')]).then(async ([m, D]) => { const store = m.getProjectStore();
     const doc = (await store.get(${JSON.stringify(id)})).document; doc.hosts.shaper = JSON.parse(JSON.stringify(D.captureShaperDoc())); await store.save(doc, { app: 'shaper', id: ${JSON.stringify(id)} });
     return (await store.get(${JSON.stringify(id)})).document.hosts.shaper; })`);
-  assert.strictEqual(stored.version, 5, 'the page writes the design as version 5 (TASK S2, docs/OPERATIONS-MODEL.md 9.5: 4; TASK 1154: 5, Stock to leave)');
+  assert.strictEqual(stored.version, 6, 'the page writes the design as version 6 (TASK S2, docs/OPERATIONS-MODEL.md 9.5: 4; TASK 1154: 5, Stock to leave; TASK 1163: 6, pick)');
   assert.ok(Array.isArray(stored.operations) && !('cutPlan' in stored), 'with its operations (no cutPlan)');
   await open();
   const again = await measureNow();

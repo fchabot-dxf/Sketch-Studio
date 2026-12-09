@@ -228,7 +228,7 @@ export async function setupPockets(t, label) {
     await openMode('prepare');
     if (phone && !await evalJs(`document.querySelector('#prepare-ops .ops-body').hidden`)) await clickEl('#prepare-ops .ops-head'); // the folded bar keeps the card free
     // the rectangle pocket: Pocket, depth, bit 6 mm (1/4 in on the phone)
-    const pickRect = async () => { await clickWorld(60, 10); await selectedLive(t, label + ': the rectangle selected'); }; // TASK S3: a click shows no card (its operation, if any, is opened by clickWorld)
+    const pickRect = async () => { await clickWorld(60, 35); await selectedLive(t, label + ': the rectangle selected'); }; // TASK S3: a click shows no card (its operation, if any, is opened by clickWorld)
     await pickRect();
     await pickType('pocket');
     await typeField('.cut-depth', inch ? '0.25' : '6');
@@ -301,14 +301,14 @@ async function threePockets(t, label, shots) {
     await sleep(300);
     // the L pocket: Spiral, Loop on (one closed line); the island pocket: the Morphed spiral greyed with its reason, Spiral, Loop on (several loops)
     const quarter = () => pickBit('em-1-4in'); // the 1/4 in bit (as the rectangle's now; TASK 1111: of My bits)
-    await clickWorld(150, 90);
+    await clickWorld(160, 20);
     await pickType('pocket'); await typeField('.cut-depth', inch ? '0.25' : '6'); await quarter();
     await pickClearing('linked');
     await setLoop(true);
     const cL = await card();
     assert.ok(/^Pocket: spiral, \d+ turns \+ wall: one closed loop,/.test(cL.note[0]) && (await look()).paths === 1 && await markers() === 0, label + ': the L: ONE closed loop, no dot (TASK 775: no start point): ' + cL.note[0]);
     if (shots) await shotWorld(`${D}-loop-spiral-L.png`, [140, 0, 240, 100]);
-    await clickWorld(10, 100);
+    await clickWorld(25, 120);
     await pickType('pocket'); await typeField('.cut-depth', inch ? '0.25' : '6'); await quarter();
     await openClearing();
     const sp = await evalJs(`(() => { const o = document.querySelector('.cut-clear-opt[data-clearing="morphed"]'), l = document.querySelector('.cut-clear-opt[data-clearing="linked"]'); return [o.getAttribute('aria-disabled'), o.classList.contains('is-disabled'), o.querySelector('.cut-clear-why'), l.getAttribute('aria-disabled')]; })()`); // TASK 813: greyed with aria-disabled, its reason is its tooltip (no line)

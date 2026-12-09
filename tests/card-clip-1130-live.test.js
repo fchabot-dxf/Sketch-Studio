@@ -127,10 +127,10 @@ const checkCard = async ({ w, h, mobile }, type, bad) => {
     const mx = (c.left + k.left) / 2, my = (c.top + c.bottom) / 2; return out.sort((a, b) => Math.hypot(a.x - mx, a.y - my) - Math.hypot(b.x - mx, b.y - my)); })()`);
   let hit = null;
   for (const pt of pts) { await press(pt.x, pt.y); if (await titleNow() !== before) { hit = pt; break; } }
-  check(hit && / · 1 shape$/.test(await titleNow()), `a tap on the shape (${JSON.stringify(hit)}) puts it in: "${await titleNow()}"`);
+  check(hit && / · 1 region$/.test(await titleNow()), `a tap on the shape (${JSON.stringify(hit)}) puts it in: "${await titleNow()}"`);
   if (hit) {
     await press(hit.x, hit.y); check(await titleNow() === before, `a second tap takes it out: "${await titleNow()}"`);
-    await press(hit.x, hit.y); check(/ · 1 shape$/.test(await titleNow()), `a third tap puts it back: "${await titleNow()}"`);
+    await press(hit.x, hit.y); check(/ · 1 region$/.test(await titleNow()), `a third tap puts it back: "${await titleNow()}"`);
   }
   for (const tab of await tabsOf()) {
     await clickEl(`#prepare-panel .cut-tab[data-tab="${tab}"]`); await sleep(250);

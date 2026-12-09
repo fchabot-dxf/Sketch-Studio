@@ -75,6 +75,7 @@ export function splitPlan(ops = storeOps()) {
   const ticked = ops.filter((op) => isTicked(op));
   const plan = {
     ops: ticked.filter((op) => op.type !== STOCK_TYPE_ID).map((op) => ({ id: op.id, split: (cutTypeById(op.type) || {}).levelsOp ? splitOf(op.settings, docUnit()) : null, deepestFirst: cutTypeHasField(op.type, 'order') && roughOrder(op.settings) === 'deepest',
+      ...(Array.isArray(op.offChunks) && op.offChunks.length ? { offChunks: [...op.offChunks] } : {}),
       ...(cutTypeHasField(op.type, 'supports') && supportShapeOf(op.settings) && op.settings.supportFile === true ? { supports: true } : {}) })), // TASK 1122: its Shaper-cut supports' passes in their own file
     stock: ticked.filter((op) => op.type === STOCK_TYPE_ID).map((op) => op.id),
   };

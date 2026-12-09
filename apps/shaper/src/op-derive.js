@@ -14,7 +14,7 @@ import { deriveCuts, levelsWorkRecord, hasLevels, levelsBand, levelsRoughingFor,
 import { deriveProfileCuts, deriveCutFootprint, deriveCutTravel } from '../../../packages/core/profile-model.js';
 import { exportShaperSVG } from '../../../packages/core/shaper-export.js';
 import { withArcSamples } from '../../../packages/core/curve-kinds.js'; // the sketch's arc samples made by the page (a worker has no SVG DOM to sample them)
-import { fileSpecs, keepOf, elementDepth, isSupportPass } from './split-files.js'; // TASK 888: Split into files (worker-safe); TASK 1122: a Roughing's support passes
+import { fileSpecs, keepOf, elementDepth, isSupportPass, chunksOf, chunkKeyOfCut, levelsOf } from './split-files.js'; // TASK 888 / 1164: Split into files (worker-safe); TASK 1122: a Roughing's support passes
 
 /** The loops of `state` with their host-side polygons (what Prepare and the exporter use) + the { id: polygon } map. (Moved here from cut-plan.js, which re-exports it.) */
 export function loopsWithPolygons(state) {
@@ -51,16 +51,50 @@ export function deriveFootprints(target, rec, state, loops, loopPolys, owned) {
 /** TASK 817: what ONE background job generates for a plan item: { paths: deriveFootprints (or null), levels: levelsFacts (or null) }. */
 export const deriveItem = (target, rec, state, loops, loopPolys, owned) => ({ paths: deriveFootprints(target, rec, state, loops, loopPolys, owned), levels: levelsFacts(target, rec, state, loops, loopPolys, owned) });
 
+/** TASK 1164: build a `keep` filter when any split operation has unticked `offChunks` or `viewChunk` is tapped. */
+function chunkKeepFilter(split, written, viewChunk = null) {
+  if (!split && !viewChunk) return null;
+  const ops = split && Array.isArray(split.ops) ? split.ops : [];
+  const needFilter = Boolean(viewChunk) || ops.some((o) => Array.isArray(o.offChunks) && o.offChunks.length > 0);
+  if (!needFilter) return null;
+  const byOp = new Map();
+  for (const o of ops) {
+    const off = new Set(Array.isArray(o.offChunks) ? o.offChunks : []);
+    const nonSup = written.filter((w) => w.entry && String(w.entry.opId) === String(o.id) && !isSupportPass(w.cut)).map((w) => elementDepth(w.cut));
+    const sup = written.filter((w) => w.entry && String(w.entry.opId) === String(o.id) && isSupportPass(w.cut)).map((w) => elementDepth(w.cut));
+    const own = Boolean(o.supports) && sup.length > 0;
+    const by = o.split || (own ? { mode: 'levels', every: Math.max(1, levelsOf(nonSup).length) } : null);
+    const chunks = by ? chunksOf(nonSup, by) : [];
+    byOp.set(String(o.id), { off, chunks, own });
+  }
+  return (meta) => {
+    const id = meta && meta.entry ? String(meta.entry.opId) : null;
+    if (id == null) return true; // Stock / guide always kept
+    if (viewChunk && String(viewChunk.opId) !== id) return false;
+    const info = byOp.get(id);
+    if (!info || (!info.chunks.length && !info.own)) return !viewChunk;
+    const ck = chunkKeyOfCut(meta.cut, info.chunks, { supportsOwn: info.own });
+    if (info.off.has(ck)) return false;
+    if (viewChunk && String(viewChunk.opId) === id && ck !== viewChunk.key) return false;
+    return true;
+  };
+}
+
 /** The Shaper SVG of `entries` on the solved sketch `state` (export-payload.js shaperSvgOf hands in the app's encoding and the document unit): the downloaded file,
  *  or with `preview: true` the same string plus the preview-only data-* attributes; `written` receives { cut, entry } of each element (TASK 793); `frame` = the
  *  whole plan's entries when `entries` are a part of it (TASK 798). */
-export function svgOf({ state, entries, encoding, docUnit, preview = false, written = null, frame = null, keep = null }) {
+export function svgOf({ state, entries, encoding, docUnit, preview = false, written = null, frame = null, keep = null, split = null, viewChunk = null }) {
   const sById = new Map((state.shapes || []).map((s) => [s.id, s]));
   const loopPolys = {};
   for (const l of findLoops(state)) loopPolys[l.id] = loopPolygon(l, state, sById);
+  if (!keep && (split || viewChunk)) {
+    const probe = [];
+    exportShaperSVG({ state, entries, encoding, docUnit, options: { ...(preview ? { previewData: true } : {}), ...(frame && frame.length > entries.length ? { frame: { entries: frame } } : {}), written: probe }, loopPolys });
+    keep = chunkKeepFilter(split, probe, viewChunk);
+  }
   const options = preview ? { previewData: true } : {};
   if (written) options.written = written; // TASK 793: receives { cut, entry } of each element in the file's order (the Export step's Paths view)
-  if (keep) options.keep = keep; // TASK 888: one chunk file of a split operation (#core exportShaperSVG options.keep: the whole file's page)
+  if (keep) options.keep = keep; // TASK 888 / 1164: one chunk file or filtered chunks (#core exportShaperSVG options.keep: the whole file's page)
   if (frame && frame.length > entries.length) options.frame = { entries: frame }; // TASK 798
   return exportShaperSVG({ state, entries, encoding, docUnit, options, loopPolys });
 }
@@ -69,10 +103,12 @@ export function svgOf({ state, entries, encoding, docUnit, preview = false, writ
  *  `files` = null when no ticked operation is split, else [{ svg, chunk }] in file order (split-files.js THE FILES): each chunk file is the same export keeping that
  *  file's elements, the depths of a split operation's levels read off the elements the whole file writes (`written`). */
 export function exportFilesOf({ split = null, ...args }) {
-  if (!split || args.preview) return { svg: svgOf(args), files: null };
+  if (!split || args.preview) return { svg: svgOf({ ...args, split }), files: null };
   const written = [];
-  const svg = svgOf({ ...args, written });
+  const fullSvg = svgOf({ ...args, written });
   const ofOp = (opId, support) => written.filter((w) => w.entry && String(w.entry.opId) === String(opId) && isSupportPass(w.cut) === support).map((w) => elementDepth(w.cut));
+  const keepAll = chunkKeepFilter(split, written, null);
+  const svg = keepAll ? svgOf({ ...args, written: null, keep: keepAll }) : fullSvg;
   const specs = fileSpecs(split, (opId) => ofOp(opId, false), (opId) => ofOp(opId, true)); // TASK 1122: a Roughing's support passes apart (its last file, or their own)
   if (!specs) return { svg, files: null };
   return { svg, files: specs.map((spec) => ({ svg: svgOf({ ...args, written: null, keep: keepOf(spec) }), chunk: spec.chunk })) };

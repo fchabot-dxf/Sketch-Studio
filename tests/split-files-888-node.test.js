@@ -93,7 +93,7 @@ try {
   const contour = storeOps()[1];
   app2.prepare.edit(contour.id);
   const card = doc.querySelector('#prepare-panel .cut-card');
-  eq([card.querySelector('.cut-row[data-row="splitFiles"]'), card.querySelector('.cut-row[data-row="splitEvery"]')], [null, null], '3: no Split into files row, no number row (TASK 1153)');
+  eq([Boolean(card.querySelector('.cut-row[data-row="splitFiles"]')), card.querySelector('.cut-row[data-row="splitEvery"]')], [true, null], '3: simple Split into files depth row is present (TASK 1164), no separate splitEvery row');
   const sigBefore = describeOperations(st).map((o) => o.outOfDate);
   app2.prepare.view().setOpField('splitFiles', 'depth'); app2.prepare.view().setOpField('splitDepth', 10); // what a saved design holds
   app2.prepare.ok();

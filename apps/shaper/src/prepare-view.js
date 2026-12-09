@@ -16,6 +16,7 @@ import { CONTOUR_TYPE, opById, membersOf, planKeyOf, regionKeys, regionOf, setRe
 import { resultOf, staleOf } from './op-paths.js'; // TASK 817: the generated paths by their signature (the open operation's: as opened, its Preview)
 import { holdMode, tabHandles, holdTabDragAt } from '#core/hold-part.js'; // TASK 822: draggable tabs (the hold's own layout, ONE pure derivation)
 import { hasLevels, wallsOf, wallsDefault } from '#core/stepped-cut.js'; // TASK 792: a record that carries a part's levels; TASK 810: a Contour's walls
+import { chunkMask } from './split-files.js'; // TASK 1164: filter unticked / tapped depth-group chunks
 import { levelsHeightMap } from '#core/height-map.js'; // TASK 792: its height map, drawn under the cut lines
 import SettingsManager, { docUnit, lengthText, isPrecisionKey } from '#core/settings-manager.js'; // SP1h4: read DOC_UNIT for the depth label
 import { loopPolygon, polyArea, pointInPolygon, loopToPathD, chainToPathD } from '#core/loop-geometry.js'; // SKETCH-4a: lifted to #core
@@ -230,6 +231,7 @@ export function mountPrepareView(state, svgEl, opts = {}) {
   if (!state || !svgEl) return { loops: [], selection: new Map(), destroy() {} };
   const onSelectionChange = opts.onSelectionChange || (() => {});
   const rowOpId = opts.rowOpId || (() => null); // TASK 1132: the Operations list row the user TAPPED (the stage's state: null when the selection came from the canvas): with no operation open, the selected shapes show THAT operation's paths only
+  const rowChunk = opts.rowChunk || (() => null); // TASK 1164: tapped depth-group sub-row ({ opId, key } | null)
   const onNotice = opts.onNotice || (() => {}); // TASK 472: a transient one-line notice (the Stock role moved)
   const onCommitTabs = opts.onCommitTabs || (() => {}); // TASK 822: dragging a tab handle: an edit of the open operation's session (opId, geometry key, tabsAt)
   const onToggleShape = opts.onToggleShape || (() => {}); // TASK S2: Add shapes mode: a click on a shape (opId, target); the stage puts it in / takes it out (one undo step)
@@ -508,11 +510,20 @@ export function mountPrepareView(state, svgEl, opts = {}) {
   const viewCtx = () => { const o = ownedNow(); if (!ctxNow || ctxNow.ownedKeys !== o.keys) ctxNow = { ownedKeys: o.keys, ctx: pathsCtx(state, { loops, loopPolys, owned: o.set }) }; return ctxNow.ctx; };
   const EMPTY_LOOK = Object.freeze({ region: '', path: '', toolPaths: [] });
   const lookAt = (it, sig, derived) => {
-    const k = `${sig}|${docUnit()}`;
+    const op = opById(it.opId), rc = rowChunk();
+    const sel = rc && rc.opId === it.opId ? rc : null;
+    const offKey = op && Array.isArray(op.offChunks) && op.offChunks.length ? op.offChunks.join(',') : '';
+    const k = `${sig}|${docUnit()}|${offKey}|${sel ? sel.key : ''}`;
     let byItem = lookCache.get(it.id);
     if (!byItem) { byItem = new Map(); lookCache.set(it.id, byItem); }
     let look = byItem.get(k);
-    if (!look) { look = computeLook(it, derived); byItem.set(k, look); while (byItem.size > 3) byItem.delete(byItem.keys().next().value); }
+    if (!look) {
+      const mask = op && derived && Array.isArray(derived.cuts) ? chunkMask(op, derived.cuts, { onlyChunk: sel, unit: docUnit(), supportsOwn: Boolean(op.settings && op.settings.supports && op.settings.supportFile === true) }) : null;
+      const filtered = mask ? { ...derived, cuts: derived.cuts.filter((_, i) => mask[i]), footprints: derived.footprints.filter((_, i) => mask[i]) } : derived;
+      look = computeLook(it, filtered);
+      byItem.set(k, look);
+      while (byItem.size > 3) byItem.delete(byItem.keys().next().value);
+    }
     return look;
   };
   // TASK S3: { look, faint }: an OUT-OF-DATE membership (its inputs changed since it was generated: op-paths.js) draws its last generated paths FAINT (the open

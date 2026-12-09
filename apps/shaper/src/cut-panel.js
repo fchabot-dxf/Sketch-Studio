@@ -105,7 +105,7 @@ export const CARD_TABS = [
   { id: 'geometry', hint: 'tabGeometry', icon: 'geometry', rows: ['boundary', 'boundaryShape', 'boundaryOffset', 'cutOffset', 'walls', 'wallSide', 'holdPart', 'tabCount', 'tabWidth', 'holdThickness'] }, // TASK S2: a Contour's Wall side; TASK 1107: Hold part (Off / Tabs / Onion skin) and its rows; TASK 1122: a Roughing's Supports and their rows, beside Hold part
   { id: 'supports', hint: 'tabSupports', icon: 'supports', rows: ['supports', 'columnDia', 'ribWidth', 'supportDir', 'supportSpacingX', 'supportSpacingY', 'supportX', 'supportY', 'supportBy', 'supportsReset'] }, // TASK 1131 (owner 2026-12-06: "I think support should be its own tab"): a Roughing's Supports rows (TASK 1122), out of Geometry; their own file stays on Passes
   { id: 'heights', hint: 'tabHeights', icon: 'heights', rows: ['cutDepth', 'sculptedOn', 'topDepth'] }, // TASK 1154: the Floor allowance row is Stock to leave: floor (Tool tab); // TASK S2 (owner turn 2740): 810's Bottom row is gone: the Depth is the one depth; TASK 1107: the Stock's Sculpted parts sit on
-  { id: 'passes', hint: 'tabPasses', icon: 'passes', rows: ['clearing', 'stepover', 'adaptiveSteps', 'stepDeviation', 'loop', 'supportFile', 'restMachining', 'restIgnore'] }, // TASK 1154: a relief Contour's rest machining (Only cut what is left, Ignore stock less than); // TASK 1154: the Finish allowance row is Stock to leave: sides (Tool tab); // TASK 888: Split into files; TASK 1122: the Shaper-cut supports' own file, under it // TASK S2: the Contour row is gone (Contour is an operation type); TASK 1107: the Pocket's Clearing, Stepover, Loop, Raster angle
+  { id: 'passes', hint: 'tabPasses', icon: 'passes', rows: ['clearing', 'stepover', 'adaptiveSteps', 'stepDeviation', 'loop', 'splitFiles', 'supportFile', 'restMachining', 'restIgnore'] }, // TASK 1164: Split into files (simple depth row); TASK 1154: a relief Contour's rest machining (Only cut what is left, Ignore stock less than); // TASK 1154: the Finish allowance row is Stock to leave: sides (Tool tab); // TASK 888: Split into files; TASK 1122: the Shaper-cut supports' own file, under it // TASK S2: the Contour row is gone (Contour is an operation type); TASK 1107: the Pocket's Clearing, Stepover, Loop, Raster angle
 ];
 const TAB_OF_ROW = new Map(CARD_TABS.flatMap((t) => t.rows.map((r) => [r, t.id])));
 const levelsType = (cutType) => Boolean(cutType && cutTypeById(cutType) && cutTypeById(cutType).levelsOp); // Roughing, Contour (their Depth From model, their Heights rows)
@@ -281,6 +281,13 @@ export function createCutPanel(hostEl, opts = {}) {
         <button type="button" class="cut-field-label" data-hint="supportEdited"></button>
         <div class="cut-calc-bar"><span class="cut-calc-tag cut-supports-edited"></span><button type="button" class="cut-calc-reset cut-supports-reset" data-hint="supportsReset"></button></div>
       </div>
+      <div class="cut-row" data-row="splitFiles"><!-- TASK 1164: simple Split into files on relief Roughing / Contour -->
+        <button type="button" class="cut-field-label" data-hint="splitFiles"></button>
+        <div class="cut-inline cut-box">
+          <input type="text" class="cut-num cut-split-depth" inputmode="decimal" placeholder="one file">
+          <span class="cut-unit">mm</span>
+        </div>
+      </div>
       <div class="cut-row" data-row="supportFile">
         <button type="button" class="cut-field-label" data-hint="supportFile"></button>
         <div class="cut-presets cut-support-file"></div>
@@ -375,6 +382,7 @@ export function createCutPanel(hostEl, opts = {}) {
   const bitTrigger = $('.cut-bit-trigger'), bitPop = $('.cut-bit-pop'), bitIc = $('.cut-bit-ic'), bitCur = $('.cut-bit-cur'), bitNoteEl = $('.cut-bit-note'), bitChangedEl = $('.cut-bit-changed'), bitLineEl = $('.cut-bit-line'); // TASK 842 / 852d; TASK 1085; TASK 1111: the line under the Tool menu
   const stepoverInput = $('.cut-stepover'), stepoverLen = $('.cut-stepover-len'), loopInput = $('.cut-loop');
   const sidesInput = $('.cut-stock-sides'), stockFloorInput = $('.cut-stock-floor'), minStepInput = $('.cut-minimum-step'), restInput = $('.cut-rest'), restIgnoreInput = $('.cut-rest-ignore'); // TASK 1154
+  const splitDepthInput = $('.cut-split-depth'); // TASK 1164: One file every ___ mm/in of depth (empty = one file)
   // TASK 1153 (owner's settings audit): no Layout, Order, Min terrace width, Smoothing, boundary Tool, Raster angle or Split into files rows any more (their
   // values fixed where an operation starts: cut-plan.js / prepare-view.js; a stored value is kept and honoured)
   $('.cut-sculpted-on').setAttribute('role', 'group'); // TASK 898
@@ -562,6 +570,14 @@ export function createCutPanel(hostEl, opts = {}) {
   heightsInput.addEventListener('change', () => onSetField('adaptiveHeights', heightsInput.checked)); // TASK 1124
   // TASK 1124: a relief Contour's LEFTOVER (doc unit in, base mm stored; never finer than the relief's levels: CONTOUR_LEFTOVER.minMm)
   leftoverInput.addEventListener('change', () => { const n = parseUnit(leftoverInput.value, docUnit()); if (n != null && Number.isFinite(n) && n >= CONTOUR_LEFTOVER.minMm - 1e-9) onSetField('leftover', n); else renderFields(); });
+  // TASK 1164: simple Split into files (empty = one file; positive number = By depth every N in doc unit)
+  splitDepthInput.addEventListener('change', () => {
+    const v = splitDepthInput.value.trim();
+    if (v === '') { onSetField('splitFiles', 'off'); onSetField('splitDepth', null); return; }
+    const n = parseUnit(v, docUnit());
+    if (n != null && Number.isFinite(n) && n > 0) { onSetField('splitFiles', 'depth'); onSetField('splitDepth', n); }
+    else renderFields();
+  });
   // offset presets popover (3x2): opens on focus (the value is selected so typing replaces it), closes on blur / pick
   const buildOffsetPop = () => {
     offsetPop.innerHTML = '<div class="cut-pop-title">presets</div><div class="cut-pop-grid"></div>';
@@ -754,6 +770,11 @@ export function createCutPanel(hostEl, opts = {}) {
     place('restIgnore', restRows ? restOn || `Turn ${hintLabel('restMachining')} on to set this.` : false);
     restIgnoreInput.value = lengthText(fieldBase('restIgnore'), { show: 'field', fractions: false });
     syncCalcBar('restIgnore', !(current.record && current.record.restIgnore != null && current.record.restIgnore !== ''));
+    const splitRows = declares('splitFiles') && (isContour ? Boolean(current.levels) : partLevels); // TASK 1164: relief Roughing & Contour
+    place('splitFiles', splitRows);
+    const splitMode = current.record && current.record.splitFiles;
+    splitDepthInput.value = splitMode === 'depth' && Number(current.record.splitDepth) > 0 ? fieldText(Number(current.record.splitDepth)) : '';
+    splitDepthInput.placeholder = splitMode === 'levels' ? 'by levels' : 'one file';
     minStepInput.value = lengthText(contourMinStep(current.record), { show: 'field', fractions: false }); // a tolerance-like length: always decimals
     syncCalcBar('minimumStep', !(current.record && current.record.minimumStep != null && current.record.minimumStep !== ''));;
     place('leftover', reliefContour ? heightsOn || `Turn Adaptive heights on to set its ${hintLabel('leftover')}.` : false);

@@ -31,7 +31,7 @@ const eq = (a, b, m) => { assert.deepEqual(a, b, m); checks++; };
 const ok = (c, m) => { assert.ok(c, m); checks++; };
 SettingsManager.set('DOC_UNIT', 'mm', { persist: false });
 SettingsManager.set('LENGTH_PRECISION', null);
-const GONE = ['roughLayout', 'roughOrder', 'minTerraceWidth', 'smoothing', 'boundaryTool', 'splitFiles', 'splitEvery', 'rasterAngle'];
+const GONE = ['roughLayout', 'roughOrder', 'minTerraceWidth', 'smoothing', 'boundaryTool', 'splitEvery', 'rasterAngle']; // TASK 1164: splitFiles returned (simple depth row)
 
 // ── 4 first (a fresh page): the saved design ──
 const FIX = JSON.parse(fs.readFileSync(new URL('./fixtures/cards-1153-saved.json', import.meta.url), 'utf8'));
@@ -80,7 +80,7 @@ try {
   const rowState = (name) => { const r = q(`#prepare-panel .cut-row[data-row="${name}"], #prepare-panel .cut-row[data-param="${name}"]`); return !r ? 'absent' : r.style.display === 'none' ? 'none' : 'off' in r.dataset ? 'greyed' : 'live'; };
   const label = (name) => q(`#prepare-panel .cut-row[data-row="${name}"] .cut-field-label`).textContent;
   eq(GONE.map(rowState), GONE.map(() => 'absent'), '1: the removed rows are in no card: ' + GONE.join(', '));
-  for (const id of ['roughing', 'contour', 'online', 'pocket']) ok(!CUT_TYPES.find((x) => x.id === id).params.some((p) => ['roughLayout', 'roughOrder', 'minTerraceWidth', 'smoothing', 'boundaryTool', 'splitFiles', 'rasterAngle'].includes(p)), `1: ${id} declares none of the removed rows (CUT_TYPES params)`);
+  for (const id of ['roughing', 'contour', 'online', 'pocket']) ok(!CUT_TYPES.find((x) => x.id === id).params.some((p) => ['roughLayout', 'roughOrder', 'minTerraceWidth', 'smoothing', 'boundaryTool', 'rasterAngle'].includes(p)), `1: ${id} declares none of the removed rows (CUT_TYPES params)`);
 
   // the relief Roughing: no Layout / Order / Min width / Smoothing / Tool / Split rows; the boundary offset is "Clear around part"
   const rough = addOnRelief(app);

@@ -29,7 +29,7 @@ let index = null;         // { version, byPlanKey: Map(planKey -> { op, ref }) }
 export const CONTOUR_TYPE = 'contour';
 export const CONTOUR_PREFIX = 'contour:';
 
-const cloneOp = (op) => ({ id: op.id, type: op.type, on: op.on !== false, ...(op.suppressed ? { suppressed: true } : {}), settings: { ...op.settings }, geometry: op.geometry.map((r) => ({ ...r })) });
+const cloneOp = (op) => ({ id: op.id, type: op.type, on: op.on !== false, ...(op.suppressed ? { suppressed: true } : {}), ...(Array.isArray(op.offChunks) && op.offChunks.length ? { offChunks: [...op.offChunks] } : {}), settings: { ...op.settings }, geometry: op.geometry.map((r) => ({ ...r })) });
 const bump = () => { version++; index = null; };
 /** TASK 1136: the store's change mark (bumped on every change): part of the Shaper document's revision (shaper-doc.js shaperDocRevision). */
 export const storeVersion = () => version;
@@ -104,6 +104,15 @@ export function deleteOp(op) {
 export function setOpsOn(ids, on) {
   const want = new Set(ids);
   for (const op of S.ops) if (want.has(op.id)) op.on = Boolean(on);
+  bump();
+}
+/** TASK 1164: tick / untick depth-group chunks of a split operation (`offChunks` = unticked chunk keys; absent = all ticked). */
+export function setOpChunkOn(opId, keys, on) {
+  const op = opById(opId);
+  if (!op) return;
+  const off = new Set(Array.isArray(op.offChunks) ? op.offChunks : []);
+  for (const k of keys) { if (on) off.delete(k); else off.add(k); }
+  if (off.size) op.offChunks = [...off]; else delete op.offChunks;
   bump();
 }
 /** TASK 1132: suppress / unsuppress operations (the row menu's Suppress / Unsuppress). */

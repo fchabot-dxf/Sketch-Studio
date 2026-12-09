@@ -9,7 +9,7 @@ import SettingsManager, { isPrecisionKey } from '#core/settings-manager.js';
 import { createCutPanel } from './cut-panel.js';       // SP1f: the cut-settings card (TASK 1105: no cut-type control: the operations toolbar sets a type)
 import { cutPlanNotice, stockKeyOf, keyOf, targetOf, typeRefusal, newPickedOperation, pickKeyOf, togglePick, areaHolesOperation, setStock, duplicateOperation, deleteOperation, setShapeTabsAt, setShapeSupportEdits, followDesign, planMemberItems, pathsSigOf, pathsInputOf, settleWaiting, orderWaiting, pathsCtx, setOpFields } from './cut-plan.js'; // TASK 810: stockKeyOf (the Boundary's Stock choice); TASK 761: the reconciliation's notice; TASK S2: the operation writers
 import { describeOperations, shapesWords } from './operations.js'; // TASK 1163: shapesWords (the card title: shapes / regions) // TASK 743 / S1: the stored operations, described
-import { reorderOps, setOpsOn, setOpsSuppressed, opById, regionOf, storeOps, CONTOUR_TYPE } from './operations-store.js'; // TASK S1: the list order is the stored operations' order; TASK 798: the ticks
+import { reorderOps, setOpsOn, setOpChunkOn, setOpsSuppressed, opById, regionOf, storeOps, CONTOUR_TYPE } from './operations-store.js'; // TASK S1: the list order is the stored operations' order; TASK 798: the ticks; TASK 1164: per-chunk ticks
 import { cutTypeById, STOCK_TYPE_ID, CUT_TYPES } from './shaper.js'; // TASK S2: a type's name; the Stock; TASK S3: the toolbar's buttons, one per type
 import { createOpList } from './op-list.js';                   // TASK 743: Prepare's operations list
 import { hold as holdPaths, retain as retainPaths, request as requestPaths, onChange as onPathsChange, isGenerating, hasResult, recalculate as recalculatePaths, forget as forgetPaths, generatedSigs, isUpToDate, onFailure as onPathsFailure } from './op-paths.js'; // TASK 817: the paths generated in the background
@@ -181,6 +181,7 @@ export function createPrepareStage({ getController, getMode, history, panelEl, c
     session.n = st.history.length;
   }
   let rowId = null; // TASK S2 (owner turn 2719): the SELECTED (tapped) row of the list: it alone shows Edit, Duplicate, X
+  let rowChunk = null; // TASK 1164: tapped depth-group sub-row ({ opId, key } | null)
   // Duplicate (the selected row's; TASK 1105: the card has none): OK on the open operation first, then the copy is created OPEN (Cancel removes it)
   function duplicateAndOpen(opId) { commitSession(); const op = opById(opId); if (!op || !prepareView) return; beginSession(); changed(); let copy; withCarry(() => { copy = duplicateOperation(op, sketchState()); }); rowId = copy.id; openSession(copy.id); }
   // the list's Edit: open the operation (OK on another open one first); nothing when it is the open one
@@ -289,13 +290,16 @@ export function createPrepareStage({ getController, getMode, history, panelEl, c
     getOps: opsOf,
     bitHeadings: false, // TASK 1132 (owner 2026-12-06: "The change bit label is useless, we can consider it on an actual export screen"): Prepare's list has no bit-change rows (each row names its bit); the Export 2D list keeps them
     onMove: (keys) => { commitSession(); cutEdit(() => reorderOps(keys)); },
-    onPick: (op) => { commitSession(); if (prepareView) { const stored = opById(op.id); prepareView.setSelection(stored ? stored.geometry.map((r) => targetOf(r.key, r)) : []); } rowId = op.id; if (prepareView) prepareView.refreshLook(); refreshLists(); }, // TASK 1132: the row is the origin: set after setSelection (its notice clears it), then the canvas is drawn for it
-    onEdit: (op) => { rowId = op.id; openForEdit(op.id); },
+    onPick: (op) => { commitSession(); rowChunk = null; if (prepareView) { const stored = opById(op.id); prepareView.setSelection(stored ? stored.geometry.map((r) => targetOf(r.key, r)) : []); } rowId = op.id; if (prepareView) prepareView.refreshLook(); refreshLists(); planChanged(); }, // TASK 1132 / 1164: the row is the origin; clears any tapped sub-row
+    onPickChunk: (op, ch) => { commitSession(); const next = rowChunk && rowChunk.opId === op.id && rowChunk.key === ch.key ? null : { opId: op.id, key: ch.key }; if (prepareView) { const stored = opById(op.id); prepareView.setSelection(stored ? stored.geometry.map((r) => targetOf(r.key, r)) : []); } rowId = op.id; rowChunk = next; if (prepareView) prepareView.refreshLook(); refreshLists(); planChanged(); }, // TASK 1164: tapping a depth-group sub-row shows only that group's paths in Prepare + Simulation
+    onTickChunk: (opId, key, on) => { commitSession(); cutEdit(() => { setOpChunkOn(opId, [key], on); if (prepareView) prepareView.refreshLook(); }); },
+    onEdit: (op) => { rowId = op.id; rowChunk = null; openForEdit(op.id); },
     onDuplicate: (op) => duplicateAndOpen(op.id),
     // TASK 1132: Suppress / Unsuppress: ONE undo step (cutEdit); a suppressed operation is generated, drawn and exported by nobody (cut-plan.js planMembers)
     onSuppress: (op) => { commitSession(); const s = opById(op.id); if (s) cutEdit(() => { setOpsSuppressed([op.id], !s.suppressed); if (prepareView) prepareView.refreshLook(); }); },
     ...(onSelectInFusion ? { onSelectInFusion: (op) => { commitSession(); onSelectInFusion(op); }, showSelectInFusion } : {}),
-    isSelected: (op) => op.id === rowId,
+    isSelected: (op) => op.id === rowId && !rowChunk,
+    isChunkSelected: (op, ch) => Boolean(rowChunk && rowChunk.opId === op.id && rowChunk.key === ch.key),
     isOpen: (op) => Boolean(session && session.opId === op.id),
     isGenerating: (op) => isSpinning(op), // TASK 817: its paths are generating (shown after SPIN_AFTER_MS)
     isBitChanged: (op) => { const s = opById(op.id); return Boolean(s) && bitCopyState(s.settings, loadBits()) === 'changed'; }, // TASK 1085: its copy of its bit differs from My bits now (the row's mark)
@@ -512,7 +516,8 @@ export function createPrepareStage({ getController, getMode, history, panelEl, c
     followDesign(st); // TASK 832: the operations follow the Design edits made since (a shape filleted, snapped, split: its operations cut it as it is now)
     prepareView = mountPrepareView(st, canvasEl, {
       rowOpId: () => rowId, // TASK 1132: the canvas shows the tapped row's operation only (null after a canvas selection: every operation of a selected shape)
-      onSelectionChange: () => { rowId = null; refreshCutPanel(); }, onNotice: prepareNotice, avoidEl: panelEl, inset: opsInset(), // TASK S2: a canvas selection: no row is the selected one
+      rowChunk: () => rowChunk, // TASK 1164: tapped depth-group sub-row
+      onSelectionChange: () => { rowId = null; rowChunk = null; refreshCutPanel(); }, onNotice: prepareNotice, avoidEl: panelEl, inset: opsInset(), // TASK S2: a canvas selection: no row is the selected one
       onCommitTabs: (opId, key, tabsAt) => sessionEdit(() => { const op = opById(opId); if (op) setShapeTabsAt(op, key, tabsAt, st); }), // TASK 822: dragging one of its tabs (that membership's tabsAt)
       onCommitSupports: (opId, key, edits) => sessionEdit(() => { const op = opById(opId); if (op) setShapeSupportEdits(op, key, edits, st); }), // TASK 1122: a support moved / removed / by hand or with the Shaper (TASK 1125: no size of its own) (that membership's edits)
       onCommitSupportGrid: (opId, patch) => sessionEdit(() => { const op = opById(opId); if (op) setOpFields(op, patch, st); }), // TASK 1122: the whole grid moved (the Roughing's Grid X / Y)
@@ -566,6 +571,7 @@ export function createPrepareStage({ getController, getMode, history, panelEl, c
     },
     cutPanel,
     opList,
+    rowChunk: () => rowChunk, // TASK 1164: tapped depth-group sub-row ({ opId, key } | null)
     mountList, // TASK 1153 (PART 8): the same Operations list in another host (the Simulation stage's bottom card)
     addOperation, // TASK S3: the operations toolbar's button (a new operation, OPEN: the selection's, or empty)
     ribbon: () => ribbon, // TASK S3: the operations toolbar (null without ribbonEl)

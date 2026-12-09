@@ -175,12 +175,12 @@ export function startShaperApp({
   // every export lines up on the Origin (one SVG = the ticked operations; owner ruling turn 2537)
   // TASK 817: the file waits for every operation whose paths are being generated (`say` = where the plain waiting line goes: "Waiting for 2 operations to finish"), then
   // it is made in the background too (export-payload.js exportFileInBackground): never a stale or partial file
-  async function generateShaperSvgPayload({ preview = false, say = () => {} } = {}) {
+  async function generateShaperSvgPayload({ preview = false, viewChunk = null, say = () => {} } = {}) {
     if (!planEntries(TICKED).length) return null;
     ensureSketch();
     try { designController.engine.solve(500); } catch (_) { /* best-effort solve before export */ }
     const st = designController.state;
-    const p = await exportWhenGenerated(st, { preview, say, recalculate: (ids) => prepare.recalculate(ids) }); // TASK 798: the ticked operations on the whole design's frame (export-payload.js, declared once); TASK S3: an out-of-date operation waits for Recalculate
+    const p = await exportWhenGenerated(st, { preview, viewChunk, say, recalculate: (ids) => prepare.recalculate(ids) }); // TASK 798: the ticked operations on the whole design's frame (export-payload.js, declared once); TASK S3: an out-of-date operation waits for Recalculate
     if (!p) return null;
     // TASK 803: every file that leaves the app (Generate, Download, Send to ShaperHub) is checked against the Origin rules (#core/origin-rules.js); a broken rule is a short warning, the file is still allowed
     const warning = preview ? '' : [...new Set((p.files ? p.files.map((f) => f.svg) : [p.svg]).map((svg) => formatOriginRuleWarning(checkOriginRules(svg, { targets: ['origin', 'studio'], encoding: exportEncoding() }))).filter(Boolean))].join(' '); // TASK 888: every file of a split export
@@ -972,9 +972,9 @@ export function startShaperApp({
   const reviewInputs = (st) => {
     // TASK 879: the design's bounds are THE DRAWING'S EXTENT (#core/geometry-bounds drawingExtent: each shape by what it draws, never an arc's centre joint or the
     // origin: a part far from its arcs' centres made a board from the origin to the part). TASK 757: an EMPTY design (nothing drawn) has none, so no board.
-    return { stock: resolveStock(st).stock, items: planReliefItems(st, TICKED), bounds: drawingExtent(st) }; // TASK 1153 (PART 8): no notes lines any more (the bottom card is the Operations list) // TASK 798: the ticked operations // TASK 714: notes = the stepped cuts' steps / undercuts; TASK 742: the held cuts' passes / gaps; TASK 745: the programmed pockets' clearing; TASK 839: assembled in ONE place (cut-plan.js planNotes: a line the same for every operation once)
+    return { stock: resolveStock(st).stock, items: planReliefItems(st, { ...TICKED, viewChunk: prepare.rowChunk() }), bounds: drawingExtent(st) }; // TASK 1153 / 1164
   };
-  const reviewSig = (st) => JSON.stringify([storeSignature(), stockSig(st), [...st.joints.values()].map((j) => [j.x, j.y]), docUnit(),
+  const reviewSig = (st) => JSON.stringify([storeSignature(), stockSig(st), [...st.joints.values()].map((j) => [j.x, j.y]), docUnit(), prepare.rowChunk(),
     SettingsManager.get('LENGTH_PRECISION'), SettingsManager.get('ANGLE_PRECISION'), SettingsManager.get('TRAILING_ZEROS'), SettingsManager.get('INCH_DISPLAY'), SettingsManager.get('LENGTH_FRACTION')]); // TASK 714 / 743 / 770: rebuilds on doc unit, precision or trailing-zeros change
   // TASK 718: the Export step's view: '3d' (the board above), '2d' (the exported file, export-preview.js) or (TASK 793) 'paths' (every path written + the bit-centre
   // paths, the same module), remembered per app like the stage (MODE_KEY)
@@ -1000,7 +1000,7 @@ export function startShaperApp({
     }
     const job = { sig, says: new Set([say]), last: null };
     previewJob = job;
-    job.promise = generateShaperSvgPayload({ preview: true, say: (text, action) => { job.last = [text, action]; for (const s of job.says) s(text, action); } }).then((p) => {
+    job.promise = generateShaperSvgPayload({ preview: true, viewChunk: prepare.rowChunk(), say: (text, action) => { job.last = [text, action]; for (const s of job.says) s(text, action); } }).then((p) => {
       const value = p ? { svg: p.svg, ops: p.ops, bitPaths: p.bitPaths, simElements: p.simElements } : null;
       if (previewJob === job) { preview2d.value = value; preview2d.sig = sig; previewJob = null; }
       return value;

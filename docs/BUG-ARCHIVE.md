@@ -4932,6 +4932,21 @@ An archive of bugs reported by the owner and bugs found by the advisor or worker
 
 ---
 
+### BUG-930
+- **Date / turn:** 2026-12-08 (task `1160`)
+- **Reported by:** owner (Android Chrome phone, Shaper's Design tab, Coincident): "When I hover a second selection with a constraint tool I expect it to apply ... select one point, hover-select the second"; and "hover select doesn't deselect ... I can continue to use coincident with other geometry and the hover selection is still highlighted"
+- **App(s) & host:** the shared Design tab (SketchStudio, Shaper, Pen Plotter, Trace), a touch screen, every constraint tool (Coincident, Horizontal / Vertical, Parallel, Perpendicular, Collinear, Tangent, Equal, Midpoint, Symmetric)
+- **Report:** tap a first point, press on empty ground and drag onto a second target (it lights), lift: nothing is applied; and what was lit stays lit.
+- **What was wrong:** (1) a design gap in the touch press: a finger's press is held until it lifts or leaves its 8 px circle (TASK 1030), and a finger that left the circle pressed the tool AT THE SPOT IT WENT DOWN (`input-manager.js` releaseHeldTouch). A constraint tool picks on the press, so the owner's press on empty ground picked nothing, and the lift (the drag's end, the lit target) was never read. A tap on the same target picks. (2) a finger hovers only while it is down, but nothing cleared the hover state (`hoveredJoint / hoveredShape / hoveredConstraint`) when it lifted or was cancelled: touch has no pointerleave. Display only: picks read the snap (toolSnap), not the hover; only the lock button's target (`lock-state.js`) reads `hoveredShape`.
+- **Cause:** (1) `releaseHeldTouch` for a finger that moved away pressed at the press point for every tool. (2) no clear of the hover state at a touch lift / cancel.
+- **Fix:** (1) for a constraint tool (`CONSTRAINT_TOOLS`) a finger that leaves its circle before the hold timer is a `dragPick`: the pick is the very press a tap makes, run with the lift's own coordinates (`runPointerDown(e)` at the pointerup), so it takes the candidate there with the tool's own picks; a drag that ends on nothing picks nothing and keeps the pick already made; a second finger drops it (pinch). A hold of 500 ms first, and the mouse, are unchanged. (2) `endTouchPress` (the touch lift / cancel / pinch lift) calls `clearHover(state)`.
+- **Task id(s):** `1160`
+- **Fix merge sha:** pending (branch `agents/hover-pick-1160`)
+- **Guarding test file(s):** `tests/constraint-drag-pick-1160-node.test.js` (fails on main 8db843ce: the lift made nothing; the hover stayed lit), `tests/constraint-drag-pick-1160-live.test.js`
+- **Status:** fixed (pending merge)
+- **Family:** `ui-input`
+- **History:** reported by the owner 2026-12-08; reproduced and fixed in task `1160`.
+
 ### BUG-923
 - **Date / turn:** 2026-12-08 (task `1156`)
 - **Reported by:** the merge gates (op-list-743-live failed in five gates in two days: "the drag moved Outside above the deep pocket" / "drag 2: Outside / deep pocket left unswapped")
@@ -5165,6 +5180,21 @@ Audit-only findings live in their dedicated audit documents rather than being du
 - `docs/SHAPE-MODEL-PLAN-1035.md` (branch `agents/shape-model-1035`) — Shape-model audit (task `1035`, plan only; appendix `N-1`..`N-7`: N-1, N-3, N-4, N-5, N-7 fixed in task `1036` as BUG-370..BUG-373 and BUG-375, with BUG-376 found there; N-6 open as BUG-374; N-2 belongs to task `1034`).
 - [docs/INTERRUPTS-AUDIT-1023.md](INTERRUPTS-AUDIT-1023.md) — Interruptions audit (task `1023`: every ribbon tool x Esc / tool switch / re-click / Ctrl+Z / Ctrl+Y / right-click / zoom / pan / panel click / Delete / blur / phone touch; findings `I-01`..`I-23`; I-01..I-06, I-08, I-09, I-12, I-15, I-17..I-19, I-21 fixed in task `1030` as BUG-320..BUG-333; I-07 fixed before it (task `1020`), I-20 / I-22 and the 3-point rectangle half of I-02 by task `1028`; the 1030 guards cover them).
 
+### BUG-932
+- **Date / turn:** 2026-12-08 (task `1165`)
+- **Reported by:** the owner: "In Sketch Studio, if I remove visibility in a sketch it's still visible, ghost"
+- **App(s) & host:** SketchStudio (the whole sketch); Shaper and Pen Plotter (the combined-profile tint only)
+- **Report:** turning a sketch's eye off leaves its geometry on the Design canvas (dimmed like an inactive sketch, so it looks like a ghost).
+- **What was wrong:** SketchStudio's render loop (`apps/sketchstudio/design-canvas.js` studioFrame) handed `draw()` the whole state, so a hidden sketch drew all its lines, points and dimensions (dimmed 33 % when another sketch was active). The pick gates already ignored a hidden sketch, so it was visible but unpickable. In every host, the combined-profile tint (`state.profiles`, read by `draw()` through `ctx.getState()`) was drawn for a profile of a hidden sketch.
+- **Cause:** studioFrame did not call `visibleScene` (the one rule `mountSketch` and Drawing use); the profile tint loop in `svg-renderer.js` did not read the hidden set. The dim is the inactive-sketch look (task 661), not a deliberate "hidden" look: no rule asks for a hidden sketch to show.
+- **Fix:** studioFrame draws `visibleScene(state)`; the profile tint loop skips a profile whose outer shape is in a hidden sketch (`hiddenSketchIds`).
+- **Task id(s):** `1165`
+- **Fix merge sha:** pending (branch `agents/hidden-sketch-1165`)
+- **Guarding test file(s):** `tests/hidden-sketch-render-node.test.js` (fails on main: SketchStudio draws the hidden line; Shaper / Pen Plotter draw the profile tint), `tests/hidden-sketch-1165-live.test.js`
+- **Status:** fixed (pending merge)
+- **Family:** `ui-render`
+- **History:** diagnosed and fixed in task `1165`.
+
 ### BUG-931
 - **Date / turn:** 2026-12-08 (task `1158`)
 - **Reported by:** the owner, on his phone, live site: "If I change the Z offset in the Mesh card it won't let me change something else: it will 'press OK' after one press of Z"
@@ -5179,3 +5209,33 @@ Audit-only findings live in their dedicated audit documents rather than being du
 - **Status:** fixed (pending merge)
 - **Family:** `ui-input`
 - **History:** reported by the owner 2026-12-08; reproduced on the phone viewport and fixed in task `1158`.
+
+### BUG-932
+- **Date / turn:** 2026-12-08 (task `1168`)
+- **Reported by:** the owner, on his phone, live site, design "banc de lamitie" (screenshot `.evidence/1168/owner-export-view.png`): the Export view's header button is a blank blue pill
+- **App(s) & host:** SketchStudio, the ☰ Export… view, a phone (the stage switch shows where the header hides)
+- **Report:** on the Export view the stage switch (the pill right of the drawer handle) had no label.
+- **What was wrong:** Export… is a view, not a stage. `route('export')` (`apps/sketchstudio/main.js`) called the chrome's `setActiveStage('export')`, and the shared drawer (`packages/ui/app-sidebar.js` `setActiveStage`) wrote the label of the stage with that id into the pill: none exists, so it wrote the empty string.
+- **Cause:** `setActiveStage` took an id that is not in the stage list as "no name" and blanked the pill (the id is still needed by the header's tabs and `data-sk-stage="export"`, the Export view's tab-strip surface).
+- **Fix:** an id that is not a stage leaves the switch naming the stage the user came from (Design), in the one place that writes it; it still opens the stage menu to go back. Also in task 1168: Download SVG / Download DXF removed from the drawer (one Export…), the form remembers its settings (SettingsManager `SKETCHSTUDIO_EXPORT`, per device) and names the file after the open design.
+- **Task id(s):** `1168`
+- **Fix merge sha:** pending (branch `agents/one-export-1168`)
+- **Guarding test file(s):** `tests/export-form-1168-live.test.js` (fails on main: the pill reads empty on the Export view, the drawer lists Download SVG / DXF), `tests/export-form-1168-node.test.js`
+- **Status:** fixed (pending merge)
+- **Family:** `ui-input`
+- **History:** reported by the owner 2026-12-08; reproduced from his screenshot and fixed in task `1168`.
+
+### BUG-933
+- **Date / turn:** 2026-12-08 (task `1169`)
+- **Reported by:** the owner, live site, `.evidence/1169/owner-dxf-report.json` (`DOC_UNIT: "in"`, 72 in arc + 18 in dims, imported into SketchUp)
+- **App(s) & host:** SketchStudio, Export… (`export-manager.js`, `export-form.js`)
+- **Report:** "my dxf isnt to scale" / "its from sketchup" (came out way too small vs 72 in).
+- **What was wrong:** `export-form.js` did not pass `units` to `runExport` and defaulted to `units: 'world'`, while `buildDXF` / `buildSVG` always wrote world `mm` coordinates (`1828.8`) with `scale = 1` and ignored `DOC_UNIT`, `opts.units`, and `opts.dxfVersion` (and `buildSVG` wrote no physical `width`/`height` unit attributes).
+- **Cause:** `buildDXF` / `buildSVG` lacked a unit-conversion seam (`#core/units.js` `basePer`), `export-form.js` dropped `s.units`, and `dxfVersion: 'r2000'` did not emit `$INSUNITS` / `$MEASUREMENT`.
+- **Fix:** One `resolveExportScale(opts)` helper in `apps/sketchstudio/ui/export-manager.js` using `#core/units.js` (`basePer`, `designUnitOf`); `EXPORT_FORM_DEFAULTS.units = 'design'` (`<option value="design">` in `index.html`) so both DXF and SVG export in the design's unit by default (`mm` or `in`); `buildSVG` writes `width="..unit" height="..unit"`; `buildDXF` keeps `r12` headerless (Fusion safety unverified with HEADER) and writes `$ACADVER AC1015` + `$INSUNITS` + `$MEASUREMENT` when `dxfVersion === 'r2000'`.
+- **Task id(s):** `1169`
+- **Fix merge sha:** pending (branch `agents/dxf-units-1169`)
+- **Guarding test file(s):** `tests/dxf-units-1169-node.test.js`, `tests/dxf-units-1169-live.test.js`
+- **Status:** fixed (pending merge)
+- **Family:** `import-export`
+- **History:** reported by the owner 2026-12-08; reproduced from `owner-dxf-report.json` (`191.42 x 1861.34` mm written for a `72 in` design) and fixed in task `1169`.

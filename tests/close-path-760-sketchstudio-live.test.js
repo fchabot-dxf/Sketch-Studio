@@ -9,6 +9,7 @@
 //  4. the right-click menu: the plate selected (a double click enters the file group), "Close path" is offered and closes it; on the closed plate it is
 //     not offered.
 // Screenshots: .evidence/760/sketchstudio-*.png
+import { fitStudioView } from './helpers/fit-studio-view.js'; // TASK 1167
 import assert from 'node:assert';
 import { openClosePathPage, HOSTS, IMPORTED, OFFER_TEXT } from './helpers/close-path-live.js';
 import { sleep } from './helpers/cdp-browser.js';
@@ -43,7 +44,7 @@ else {
     await t.shot('sketchstudio-gap-after-selected.png', gapClip); // the closed outline is selected (what was closed is seen)
     await t.keys.undo();
     assert.strictEqual(await t.shapeCount(), base + IMPORTED, '1: Ctrl+Z: open again, the import kept');
-    await t.click(await t.evalJs(`(() => { const r = document.getElementById('btn-recenter-view').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`)); // Recenter
+    await fitStudioView(t.evalJs); // TASK 1167: the view framed again (was a click on the footer's Recenter button, which SketchStudio no longer has)
     // 2. the ribbon
     await t.evalJs(`document.querySelector('.sk-ribbon-group[data-section="modify"] .sk-ribbon-group-label').click()`); await sleep(250);
     out.dropdown = await t.evalJs(`[...document.querySelectorAll('.sk-ribbon-sect-menu.show .sk-ribbon-sect-item')].map((r) => r.dataset.id + ':' + r.textContent.trim())`);

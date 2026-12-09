@@ -8,6 +8,7 @@ import { fitToDrawing } from '#ui/input-handlers/pan-zoom.js'; // TASK 494: fram
 import { CANVAS_ID, createStudioImporter, initStudioCanvas, mountStudioBrowser, studioBufferOptions, studioFrame } from './design-canvas.js'; // TASK 569: the Design canvas setup, declared once (the node test kit reads it too)
 import { setupUI } from './ui/ui-manager.js';
 import { STUDIO_STAGES, STAGE_KEY, initialStage, isStage } from './stages.js'; // TASK 725: Design | Drawing, declared once
+import { canvasPictureAction } from './canvas-picture-actions.js'; // TASK 1167: Picture of the view / of the design (cropped), both steps
 import { mountDrawingView } from './drawing-view.js'; // TASK 725: the Drawing step (the clean, read-only drawing)
 import { createEngine } from '#core/constraint-solver.js';
 import { setConstraintNotifier } from '#core/constraint-manager.js';
@@ -18,7 +19,7 @@ import { getGoogleAccount } from '#ui/cloud/google-account.js'; // TASK 488: pro
 getGoogleAccount().init();
 import { applyAppIdentity } from '#ui/app-registry.js'; // TASK 473: tab title + favicon from the registry
 applyAppIdentity('sketchstudio');
-import { runExport } from './ui/export-manager.js';
+import { mountExportForm } from './ui/export-form.js'; // TASK 1168: the Export view's form: remembered settings, the design's name
 import { createStylePanel } from '#ui/style-panel.js';
 import { bindTemplateTokens } from '#ui/style-templates.js';
 import { createDocumentBuffer } from '#ui/document-buffer.js'; // PERSIST-2: autosave + cross-app carry
@@ -31,6 +32,7 @@ let svg = document.getElementById('svgCanvas');
 let worldGroup = svg ? document.getElementById('world-group') : null;
 let view = { ...DEFAULT_VIEW };
 let docBuffer = null; // TASK 474: the autosave buffer / project actions of this app; a sidebar reads it lazily
+let exportForm = null; // TASK 1168: the Export view's form (ui/export-form.js), mounted with the buffer
 let sidePanel = null; // task 586: the floating Design browser (SKETCHES tree + constraint lists); the render loop ticks it
 let toolRibbon = null; // S7c-2d: the shared tool ribbon (from setupUI); the render loop refreshes its active highlight
 let drawingView = null; // TASK 725: the Drawing step's view; while it shows, the render loop draws it instead of Design
@@ -67,12 +69,8 @@ setConstraintNotifier(showNotification);
 
 // shared app state passed to input and ui modules
 const state = createSketchState(engine, view);
-// TASK 473: the sidebar's Download uses the same exporter as the Export view, with its default options.
 // TASK 566: Import SVG / DXF -> a new sketch, through the shared importer (the file menu's entry; a drop on the canvas is the second way in).
 // SketchStudio declares no options: its sketch state is what the importer works on, and the result is shown as a notification.
-function sidebarExport(type) {
-  runExport(state, 'sketch', type, { precision: 6, arcApprox: false, arcSeg: 32, scale: 1, invertY: false, dxfVersion: 'r12' }, showNotification);
-}
 
 // initialize
 function initApp(){
@@ -181,9 +179,7 @@ function initApp(){
     importFile: importer.importFile,
     unitToggle: true, // TASK 1120: the open design's unit in the header
     hostActions: [
-      { id: 'export', label: 'Export…', icon: SIDEBAR_ICONS.download, onClick: () => route('export') },
-      { id: 'download-svg', label: 'Download SVG', icon: SIDEBAR_ICONS.download, onClick: () => sidebarExport('svg') },
-      { id: 'download-dxf', label: 'Download DXF', icon: SIDEBAR_ICONS.download, onClick: () => sidebarExport('dxf') },
+      { id: 'export', label: 'Export…', icon: SIDEBAR_ICONS.download, onClick: () => { exportForm.open(); route('export'); } }, // TASK 1168: the ONE export (the form: remembered settings, the design's name)
       { divider: true },
       { id: 'style', label: 'Settings', icon: SIDEBAR_ICONS.style, onClick: () => stylePanel.toggle() },
       { id: 'log', label: 'Log', icon: SIDEBAR_ICONS.log, onClick: () => diagLog.toggle() },
@@ -191,7 +187,7 @@ function initApp(){
       { id: 'tune', label: 'Tune solver', icon: SIDEBAR_ICONS.gear, visible: () => shouldLoadTuning, onClick: () => toggleTune && toggleTune() },
     ],
   });
-  mountAppFooter({ router: createHistoryRouter({ current: () => sketchHistory(state) }), view: () => (viewMode === 'drawing' ? null : { svg, state }), footer: document.querySelector('footer.sk-statusbar'), settings: stylePanel }); // TASK 726: the gear at the footer's right end = the drawer's Style panel
+  mountAppFooter({ router: createHistoryRouter({ current: () => sketchHistory(state) }), view: () => (viewMode === 'drawing' ? null : { svg, state }), footer: document.querySelector('footer.sk-statusbar'), settings: stylePanel, recenter: false, pictureAction: canvasPictureAction({ getStage: () => viewMode, svgOf: (stage) => (stage === 'drawing' ? drawingView.svg : svg), getName: () => (docBuffer ? docBuffer.designName() : ''), notify: showNotification }) }); // TASK 1167: the picture button takes Recenter's slot; TASK 726: the gear at the footer's right end = the drawer's Style panel
   // TASK 618/619: Undo / Redo / Delete / Clear (left), Recenter (right); Construction lives in .sk-canvas-corner (design-browser.js)
   // the SKETCHES browser floats over the canvas's top-left; at phone width it is a slide-over drawer
   sidePanel = mountStudioBrowser({ svg, state, engine }); // design-canvas.js
@@ -202,6 +198,7 @@ function initApp(){
   docBuffer = createDocumentBuffer(studioBufferOptions({ state, engine, svg, showDesign })); // design-canvas.js
   docBuffer.restore();
   docBuffer.start();
+  exportForm = mountExportForm({ state, getDesignName: () => docBuffer.designName(), notify: showNotification }); // TASK 1168 (replaces the #btn-export-do handler of ui-manager.js)
 
   // S7c-2e: the Export view's Cancel/Export return to the Design tab via the router (single source of truth).
   ['btn-export-cancel', 'btn-export-do'].forEach((id) => {

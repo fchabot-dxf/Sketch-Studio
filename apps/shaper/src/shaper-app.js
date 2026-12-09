@@ -13,7 +13,8 @@ import { download, downloadZip } from './download.js'; // TASK 888: a split expo
 // Shared #core-backed sketcher (S1). Eager import so the page load exercises #ui/ + #core/ resolution;
 // the mount itself runs only when the Design tab is first opened.
 import { mountSketch } from '#ui/sketch-canvas.js';
-import { sketchesSignature } from '#core/sketch-model.js';
+import { sketchesSignature, visibleScene } from '#core/sketch-model.js';
+import { levelsHeightMap } from '#core/height-map.js';
 import { drawingExtent } from '#core/geometry-bounds.js'; // TASK 879: the board with no Stock loop = the drawing's extent + the margin
 import { checkOriginRules, formatOriginRuleWarning } from '#core/origin-rules.js'; // TASK 803: every exported file is checked against the Origin rules
 import { exportEncoding } from './shaper.js'; // TASK 803: the cut types' encoding, injected into the check like the exporter's
@@ -42,7 +43,7 @@ import { followDesign, planEntries, planReliefItems, isTicked } from './cut-plan
 import { exportFileName, exportTickLine, exportWhenGenerated, whenGenerated, tickedSetKey, namedFiles, zipFileName, chunkSetKey, splitPlan } from './export-payload.js';  // SP1j / TASK 718: the ONE exporter call (the download and the 2D preview copy); TASK 743: the preview copy + its operations; TASK 767: the file's name; TASK 817: made in the background
 import { camReport } from './cam-report.js'; // TASK 1135: the report's cam section
 import { setPathsPort, workerPort } from './op-paths.js'; // TASK 817: the operations' paths are generated in the background (paths-worker.js)
-import { storeSignature, storeOps } from './operations-store.js'; // TASK 743 / S1: the operations store (the 2D view and the 3D Review rebuild when it changes)
+import { storeSignature, storeOps, regionKeys, regionOf } from './operations-store.js'; // TASK 743 / S1: the operations store (the 2D view and the 3D Review rebuild when it changes)
 import { missingBit } from './tool-table.js'; // TASK 1111: broken operations without a My-bits tool
 import { describeOperations } from './operations.js'; // TASK 798: the Export step's line about unticked operations
 import { mountExportPreview } from './export-preview.js'; // TASK 718: the Export step's 2D view of that file
@@ -835,12 +836,45 @@ export function startShaperApp({
   bindTemplateTokens(document.getElementById('design-canvas'));
 
   let browser = null, infoPanel = null, ribbon = null, lastSig = '';
+  let designHeightG = null, designHeightLists = [];
+
+  // Render STL/relief heightmaps under Design geometry so stock can be drawn around them while keeping sketch lines crisp on cream paper.
+  function renderDesignHeightMap() {
+    if (!designHeightG || !designController) return;
+    const vis = new Set(visibleScene(designController.state).shapes.map((sh) => sh.id));
+    const lists = [];
+    for (const key of regionKeys()) {
+      const reg = regionOf(key);
+      if (!reg || !Array.isArray(reg.levels) || !reg.levels.length) continue;
+      if (key.startsWith('loop:loop_')) {
+        const ids = key.slice(10).split('-');
+        if (!ids.some((id) => vis.has(id))) continue;
+      }
+      if (!lists.includes(reg.levels)) lists.push(reg.levels);
+    }
+    if (lists.length === designHeightLists.length && lists.every((l, i) => l === designHeightLists[i])) return;
+    designHeightLists = lists;
+    const imgs = lists.map((l) => levelsHeightMap(l)).filter(Boolean).map((m) => {
+      const img = document.createElementNS('http://www.w3.org/2000/svg', 'image');
+      img.setAttribute('class', 'sk-heightmap');
+      img.setAttribute('href', m.href);
+      img.setAttribute('x', String(m.x0));
+      img.setAttribute('y', String(m.y0));
+      img.setAttribute('width', String(m.width));
+      img.setAttribute('height', String(m.height));
+      img.setAttribute('preserveAspectRatio', 'none');
+      img.setAttribute('pointer-events', 'none');
+      return img;
+    });
+    designHeightG.replaceChildren(...imgs);
+  }
 
   // Refresh the Design ribbon + info panel when the sketch changes (active tool / constraint count / values /
   // selection). Called each render frame via mountSketch's onRender hook; the signature check keeps it cheap. Since
   // the sig includes currentTool, a KEYBOARD tool-switch refreshes the ribbon's .active too (not just ribbon clicks).
   function panelTick() {
     if (!designController) return;
+    renderDesignHeightMap();
     const s = designController.state;
     let vsum = 0; for (const c of s.constraints) if (typeof c.value === 'number') vsum += c.value;
     // Include shapes/joints counts so DRAWING geometry (which may add no constraint) still refreshes the DOF readout.
@@ -879,6 +913,12 @@ export function startShaperApp({
       ...DESIGN_CANVAS_OPTIONS, // design-canvas.js: seedDemo false (the autosave buffer decides), the shared grid, profiles
       notify: groupStatus,
     });
+    const designSvg = document.getElementById(DESIGN_CANVAS_ID);
+    if (designSvg) {
+      designHeightG = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+      designHeightG.id = 'design-heightmap-group';
+      designSvg.insertBefore(designHeightG, designSvg.querySelector('#design-world-group') || null);
+    }
     window.__designController = designController; // for test/evidence inspection
     designController.state.hostSnapshot = prepare.hostSnapshot; // TASK 463: the cut plan rides in the shared undo snapshots
     buildDesignUI();
@@ -891,7 +931,7 @@ export function startShaperApp({
       store: bufferStore(), // TASK 855c: decided at the first paint (TASK 881: the page's store; undefined = the page's shared store)
       session: createShaperSession({ prepare }), // shaper-session.js: Prepare selection + view
       showDesign: () => modes.showDesign(), // TASK 706: a design the user opens (new / Open / Open from file) is shown in Design
-      refreshViews: () => { if (infoPanel) infoPanel.refresh(); },
+      refreshViews: () => { if (infoPanel) infoPanel.refresh(); renderDesignHeightMap(); },
       // re-mount Prepare if it is the visible mode so it shows the restored geometry + cuts
       afterSidecar: (restore) => {
         prepare.afterRestore(restore); // TASK 741: + the one-time notice of a document that had V-carve regions

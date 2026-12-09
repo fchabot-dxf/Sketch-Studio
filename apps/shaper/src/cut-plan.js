@@ -23,6 +23,7 @@ import { boardThickness } from './stock.js'; // TASK 898: the board a part sits 
 import { opKeyOf, newOpPlace, defaultOrderIds } from './operations.js'; // TASK S1: which operation a shape goes into (the operation key), where a new one goes
 import { isTaperedCutter } from '#core/cutter-profile.js'; // TASK 842: a tapered bit's cone goes to the 3D Review with its shape
 import { DEFAULT_VBIT_TIP_WIDTH_MM, vbitTipWidth, missingBit, needsBit, loadBits, bitPickFields } from './tool-table.js'; // TASK 852d: V-bit tipWidth; TASK 1111: an operation without a bit (the gate: resolveEntry), the bit a new operation starts with
+import { chunkMask } from './split-files.js'; // TASK 1164: filter unticked / tapped depth-group chunks
 import { loopsWithPolygons, deriveFootprints } from './op-derive.js'; // TASK 817: THE derivation, shared with the background worker (paths-worker.js)
 import { followReliefs } from './relief-frame.js'; // TASK 841: a part's levels follow the part (followDesign)
 import { lookup as lookupPaths, pathsContext, pathsSig as pathsSigFn, isOutOfDate, followRenames } from './op-paths.js'; // TASK 817: the GENERATED paths (on OK, in the background)
@@ -1394,7 +1395,11 @@ export function planReliefItems(state, opts) {
     const geo = d.rec.levelsOp ? sigHash(cutsSig(d.cuts, state)) : cutsSig(d.cuts, state); // TASK 792: a Roughing / Contour hashes its geometry ONCE (254 contour passes re-stringified it per item); every other record's signature is the one before 792
     const recSig = d.rec.levelsOp ? sigHash(d.rec.levels ? { ...d.rec, levels: levelsSig(d.rec.levels) } : d.rec) : d.rec; // TASK 792: the same for its record (its part's sections by their own hash, made once per list)
     // (the signature: the record shapes the item; a V-bit's own diameter too, which a V-bit pocket's planned record replaces with its tip width: TASK 1084)
-    d.footprints.forEach((fp, i) => items.push({ key, opId, member, ord: i, sig: sigHash(stored.cutterShape === 'vbit' ? [i, recSig, geo, shape.toolDia] : [i, recSig, geo]), cutType: fp.cutType, cutDepth: fp.terrace ? fp.terrace.depth : fp.hold && fp.hold.depth != null ? fp.hold.depth : d.rec.cutDepth, footprints: [fp], shape })); // TASK 714: a terrace at its own depth; TASK 742: a held cut's pass / gap strip at its own
+    const mask = chunkMask(opById(opId), d.cuts, { onlyChunk: opts && opts.viewChunk, unit: docUnit(), supportsOwn: Boolean(stored && stored.supports && stored.supportFile === true) }); // TASK 1164
+    d.footprints.forEach((fp, i) => {
+      if (mask && !mask[i]) return;
+      items.push({ key, opId, member, ord: i, sig: sigHash(stored.cutterShape === 'vbit' ? [i, recSig, geo, shape.toolDia] : [i, recSig, geo]), cutType: fp.cutType, cutDepth: fp.terrace ? fp.terrace.depth : fp.hold && fp.hold.depth != null ? fp.hold.depth : d.rec.cutDepth, footprints: [fp], shape }); // TASK 714: a terrace at its own depth; TASK 742: a held cut's pass / gap strip at its own
+    });
   }
   return items;
 }

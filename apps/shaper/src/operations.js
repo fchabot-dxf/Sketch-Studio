@@ -25,7 +25,7 @@ import { storeOps, planKeyOf } from './operations-store.js'; // TASK S1: the sto
 import { ownedLoopIds, OUTLINE_PICK } from '#core/profile-model.js'; // TASK 1163: OUTLINE_PICK (a vector's words)
 import { deriveCuts, terraceOptions, resolutionLevel, STEP_DEPTH, LEVELS, stockSidesOf, stockFloorOf, hasLevels, roughLayout, roughOrder, ROUGH_ORDER, boundaryOf, ROUGH_BOUNDARY, wallsDefault, adaptiveHeights, contourLeftover, contourStep, contourMinStep, restMachining, restIgnoreOf, CONTOUR_LEFTOVER } from '#core/stepped-cut.js'; // TASK 810: a Roughing's boundary; a Contour's walls; TASK 1077: its Order
 import { smoothingOf } from '#core/level-smooth.js'; // TASK 809
-import { splitOf } from './split-files.js'; // TASK 888: Split into files
+import { splitOf, chunksOf, chunkKey, chunkKeyOfCut, levelsOf, elementDepth, isSupportPass } from './split-files.js'; // TASK 888 / 1164: Split into files
 import { holdMode, tabsHaveThickness } from '#core/hold-part.js';
 import { supportsOf } from '#core/supports.js'; // TASK 1122: a Roughing's supports are one of its settings
 import { POCKET_CLEARING, clearingPattern, clearingSettings } from '#core/pocket-clearing.js'; // TASK 745: a programmed pocket's clearing is one of its settings
@@ -332,6 +332,29 @@ export function listNumbers(ops) {
   return out;
 }
 
+/** TASK 1164: depth-group chunks for a split operation's collapsible sub-list in the Operations list. */
+function opChunks(stored, records, unit) {
+  if (!records.length || !(cutTypeById(stored.type) || {}).levelsOp) return null;
+  const cuts = records.flatMap((r) => r.cuts || []);
+  const split = splitOf(stored.settings, unit);
+  const supDepths = cuts.filter((c) => isSupportPass(c)).map(elementDepth);
+  const own = Boolean(stored.settings && stored.settings.supportFile === true && cutTypeHasParam(stored.type, 'supports') && supDepths.length > 0);
+  if (!split && !own) return null;
+  const nonSupDepths = cuts.filter((c) => !isSupportPass(c)).map(elementDepth);
+  const by = split || { mode: 'levels', every: Math.max(1, levelsOf(nonSupDepths).length) };
+  const chunks = chunksOf(nonSupDepths, by).map((c) => ({ mode: by.mode, every: by.every, ...c }));
+  const ordered = stored.type === 'roughing' && roughOrder(stored.settings) === 'deepest' ? [...chunks].reverse() : chunks;
+  const off = new Set(Array.isArray(stored.offChunks) ? stored.offChunks : []);
+  const out = ordered.map((c) => {
+    const key = chunkKey(c);
+    const passCount = cuts.filter((cut) => chunkKeyOfCut(cut, ordered, { supportsOwn: own }) === key).length;
+    const label = c.mode === 'depth' ? `${lengthText(c.from, { fractions: false })}-${lengthText(c.to, { show: 'unit', fractions: false })}` : (c.first === c.last ? `level ${c.first}` : `levels ${c.first}-${c.last}`);
+    return { key, chunk: c, label, passCount, subText: `${passCount} pass${passCount === 1 ? '' : 'es'}`, on: !off.has(key) };
+  });
+  if (own) out.push({ key: 'supports', chunk: { mode: 'supports' }, label: 'supports', passCount: supDepths.length, subText: `${supDepths.length} pass${supDepths.length === 1 ? '' : 'es'}`, on: !off.has('supports') });
+  return out;
+}
+
 export function describeOperations(state, entries = planEntries(), frame = frameEntries(), { every = true } = {}) { // TASK 1111: the frame by default (an operation without a bit keeps its holes)
   const numbers = listNumbers(storeOps()); // TASK 898: the list's numbers (the Stock none)
   const ents = (entries || []).filter((e) => e && e.target && e.rec && e.rec.cutType);
@@ -357,6 +380,9 @@ export function describeOperations(state, entries = planEntries(), frame = frame
     else if (op.pending || op.outOfDate) { const n = stored.geometry.length; op.regions = `${n} shape${n === 1 ? '' : 's'}`; } // TASK 817: what it cuts is told when its paths are there
     else if (!records.length) { const n = stored.geometry.length, why = [...new Set(nothing.get(stored.id) || [])].join('; '); op.regions = `${n} shape${n === 1 ? '' : 's'}: nothing to cut${why ? `: ${why}` : ''}`; } // TASK S2: listed all the same (it is opened from its row); TASK 1153: and why (the card's note said it)
     if (stored.suppressed) op.regions = 'suppressed'; // TASK 1132: the row's plain mark (it makes no records: its paths are not generated)
+    const chunks = stored.suppressed ? null : opChunks(stored, records, docUnit()); // TASK 1164: collapsible depth-group sub-rows
+    if (chunks && chunks.length) op.chunks = chunks;
+    if (Array.isArray(stored.offChunks) && stored.offChunks.length) op.offChunks = [...stored.offChunks];
     ops.push(op);
   }
   return ops;

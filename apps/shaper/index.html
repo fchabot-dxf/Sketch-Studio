@@ -793,6 +793,18 @@
     .ops-tick input { width: 16px; height: 16px; margin: 0; accent-color: var(--sk-prep-geo-selected); cursor: pointer; }
     .ops-tick input:disabled { cursor: default; opacity: 0.6; }
     .ops-row.is-off .ops-pick { opacity: 0.45; }
+    /* TASK 1164: collapsible depth-group sub-rows on split operations */
+    .ops-expand { flex: 0 0 28px; min-height: 28px; padding: 0; border: none; background: transparent; color: var(--sk-prep-unit); display: flex; align-items: center; justify-content: center; cursor: pointer; touch-action: manipulation; }
+    .ops-expand:hover { color: var(--sk-prep-text); }
+    .ops-expand svg { transition: transform 0.12s; }
+    .ops-expand[aria-expanded="false"] svg { transform: rotate(-90deg); }
+    .ops-sublist { margin: -2px 0 6px 26px; display: flex; flex-direction: column; gap: 3px; }
+    .ops-chunk-row { display: flex; align-items: center; min-height: 32px; background: var(--sk-prep-field-bg); border: 1.5px solid transparent; border-radius: 5px; }
+    .ops-chunk-row.is-selected { border-color: var(--sk-prep-geo-selected); background: var(--sk-prep-selected-fill); }
+    .ops-chunk-row.is-off .ops-chunk-pick { opacity: 0.45; }
+    .ops-chunk-pick { flex: 1 1 auto; min-width: 0; padding: 4px 8px 4px 2px; border: none; background: transparent; color: var(--sk-prep-text); font: inherit; font-size: 11px; display: flex; align-items: center; justify-content: space-between; gap: 8px; cursor: pointer; text-align: left; }
+    .ops-chunk-name { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .ops-chunk-meta { color: var(--sk-prep-unit); font-size: 11px; white-space: nowrap; }
     @media (max-width: 640px) {
       #prepare-ops, #view-prepare.is-fusion #prepare-ops { top: auto; bottom: 12px; left: calc(12px + var(--sk-prep-ribbon-w, 0px)); right: 12px; width: auto; max-height: 55%; }
       .ops-head { height: 44px; }

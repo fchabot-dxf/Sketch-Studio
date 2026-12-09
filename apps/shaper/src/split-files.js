@@ -85,6 +85,44 @@ export function inChunk(depth, chunk) {
   if (!Number.isFinite(depth)) return chunk.index === 1;
   return (chunk.lo == null || depth > chunk.lo + EPS) && (chunk.hi == null || depth <= chunk.hi + EPS);
 }
+/** TASK 1164: canonical key for a chunk of a split operation (worker-safe). */
+export function chunkKey(chunk) {
+  if (!chunk) return '';
+  if (chunk.mode === 'supports') return 'supports';
+  if (chunk.mode === 'depth') return `depth:${+Number(chunk.from).toFixed(6)}-${+Number(chunk.to).toFixed(6)}`;
+  return `${chunk.mode}:${chunk.first}-${chunk.last}`;
+}
+/** TASK 1164: which chunk key `cut` belongs to given ordered `chunks` (and optional `supports` chunk). */
+export function chunkKeyOfCut(cut, chunks, { supportsOwn = false } = {}) {
+  if (isSupportPass(cut)) {
+    if (supportsOwn) return 'supports';
+    return chunks.length ? chunkKey(chunks[chunks.length - 1]) : '';
+  }
+  const d = elementDepth(cut);
+  const hit = chunks.find((c) => inChunk(d, c));
+  return hit ? chunkKey(hit) : '';
+}
+/** TASK 1164: per-cut keep mask for unticked `offChunks` and/or a tapped `onlyChunk` ({ opId, key }), else null (all kept). */
+export function chunkMask(op, cuts, { onlyChunk = null, unit = 'mm', supportsOwn = false } = {}) {
+  const off = new Set(Array.isArray(op && op.offChunks) ? op.offChunks : []);
+  if (!off.size && !onlyChunk) return null;
+  if (onlyChunk && String(onlyChunk.opId) !== String(op && op.id)) return cuts.map(() => false);
+  const split = splitOf(op && op.settings, unit);
+  const nonSupDepths = cuts.filter((c) => !isSupportPass(c)).map(elementDepth);
+  const supDepths = cuts.filter((c) => isSupportPass(c)).map(elementDepth);
+  const own = Boolean(supportsOwn && supDepths.length > 0);
+  if (!split && !own) return onlyChunk ? cuts.map(() => false) : null;
+  const by = split || { mode: 'levels', every: Math.max(1, levelsOf(nonSupDepths).length) };
+  const chunks = chunksOf(nonSupDepths, by).map((c) => ({ mode: by.mode, every: by.every, ...c }));
+  const wantKey = onlyChunk ? onlyChunk.key : null;
+  const mask = cuts.map((c) => {
+    const ck = chunkKeyOfCut(c, chunks, { supportsOwn: own });
+    if (off.has(ck)) return false;
+    if (wantKey && ck !== wantKey) return false;
+    return true;
+  });
+  return mask.every(Boolean) ? null : mask;
+}
 
 /**
  * fileSpecs(plan, depthsOf) — THE FILES of an export (the rules above). `plan` = { ops: [{ id, split, deepestFirst }] (the TICKED operations other than the Stock, in the
@@ -98,20 +136,23 @@ export function fileSpecs(plan, depthsOf, supportDepthsOf = () => []) {
   const rest = plan.ops.filter((o) => !split.includes(o)).map((o) => o.id);
   const files = [];
   for (const o of split) {
+    const off = new Set(Array.isArray(o.offChunks) ? o.offChunks : []);
     const by = o.split || { mode: 'levels', every: Math.max(1, levelsOf(depthsOf(o.id)).length) }; // TASK 1122: an operation split only for its supports: its other passes one file
     const chunks = chunksOf(depthsOf(o.id), by);
     const ordered = o.deepestFirst ? chunks.reverse() : chunks;
     const sup = supportDepthsOf(o.id);
     ordered.forEach((c, i) => {
       const withSupports = !own(o) && sup.length > 0 && i === ordered.length - 1; // TASK 1122: the support passes in the operation's last file
-      files.push({ whole: [...plan.stock, ...(files.length ? [] : rest)], chunk: { opId: o.id, mode: by.mode, every: by.every, ...c, ...(withSupports ? { withSupports: true } : {}) } });
+      const chunk = { opId: o.id, mode: by.mode, every: by.every, ...c, ...(withSupports ? { withSupports: true } : {}) };
+      if (off.has(chunkKey(chunk))) return; // TASK 1164: unticked depth group is not exported
+      files.push({ whole: [...plan.stock, ...(files.length ? [] : rest)], chunk });
     });
     if (own(o)) {
-      const lv = levelsOf(sup);
-      files.push({ whole: [...plan.stock], chunk: { opId: o.id, mode: 'supports', every: null, index: chunks.length + 1, count: chunks.length + 1, lo: null, hi: null, first: 1, last: Math.max(1, lv.length), from: null, to: null, supports: true } });
+      const chunk = { opId: o.id, mode: 'supports', every: null, index: chunks.length + 1, count: chunks.length + 1, lo: null, hi: null, first: 1, last: Math.max(1, levelsOf(sup).length), from: null, to: null, supports: true };
+      if (!off.has(chunkKey(chunk))) files.push({ whole: [...plan.stock, ...(files.length ? [] : rest)], chunk });
     }
   }
-  return files;
+  return files.length ? files : null;
 }
 /** The exporter's `keep` of a file spec (#core exportShaperSVG options.keep): an element of an operation written whole, or of the chunk's operation in the chunk. */
 export function keepOf(spec) {

@@ -69,7 +69,7 @@ const ACTIONS = [
  *   onEdit(op) / onDuplicate(op) / onDelete(op)   TASK 1106: a row's menu (TASK S2's Edit, Duplicate; TASK 745's delete)
  *   onTick(ids, on) TASK 798: a row's or a heading's checkbox (the operation ids, ticked or not)
  */
-export function createOpList(hostEl, { getOps, onMove, onPick, isSelected = () => false, bitHeadings = true, isOpen = () => false, isGenerating = () => false, isBitChanged = () => false, onEdit = () => {}, onDuplicate = () => {}, onSuppress = () => {}, onDelete = () => {}, onTick = () => {}, onSelectInFusion = null, showSelectInFusion = (op) => op.tickable !== false }) {
+export function createOpList(hostEl, { getOps, onMove, onPick, isSelected = () => false, isChunkSelected = () => false, onPickChunk = () => {}, onTickChunk = () => {}, bitHeadings = true, isOpen = () => false, isGenerating = () => false, isBitChanged = () => false, onEdit = () => {}, onDuplicate = () => {}, onSuppress = () => {}, onDelete = () => {}, onTick = () => {}, onSelectInFusion = null, showSelectInFusion = (op) => op.tickable !== false }) {
   if (!hostEl) return { refresh() {}, inspect: () => null, inspectActions: () => null, inspectTicks: () => null };
   const calls = { onEdit, onDuplicate, onSuppress, onDelete, onSelectInFusion };
   const doc = hostEl.ownerDocument;
@@ -90,6 +90,7 @@ export function createOpList(hostEl, { getOps, onMove, onPick, isSelected = () =
   const setOpen = (v) => fold.setOpen(v);
 
   let ops = [];
+  const expanded = new Set(); // TASK 1164: split operations whose depth-group sub-list is open (collapsed by default)
   const keys = () => ops.map((op) => op.key);
   const move = (from, to) => {
     if (to < 0 || to >= ops.length || to === from) return false;
@@ -126,7 +127,7 @@ export function createOpList(hostEl, { getOps, onMove, onPick, isSelected = () =
   function onDown(e, i, op, row, pick) {
     lastType = e.pointerType || 'mouse';
     if (drag || (e.button != null && e.button !== 0)) return;
-    if (e.target.closest && e.target.closest('.ops-act, .ops-tick')) return; // TASK 806: the Fusion action and (TASK 798) the checkbox are controls of their own
+    if (e.target.closest && e.target.closest('.ops-act, .ops-tick, .ops-expand')) return; // TASK 806 / 798 / 1164: own controls
     const touch = lastType === 'touch';
     if (!touch) {
       if (!(e.target.closest && e.target.closest('.ops-grip'))) return; // a mouse / pen drags by the grip only (a click on the row picks it)
@@ -280,8 +281,40 @@ export function createOpList(hostEl, { getOps, onMove, onPick, isSelected = () =
       const tick = tickBox(op.on !== false, false, op.tickable === false || Boolean(op.suppressed), // TASK 1132: a suppressed operation keeps its tick's value, shown disabled
         op.tickable === false ? 'The Stock is always exported: every file is placed by it' : op.on === false ? `Tick ${what}: show and export it` : `Untick ${what}: leave it out of the views and the file`);
       tick.querySelector('input').addEventListener('change', (e) => onTick([op.id], e.target.checked));
-      row.append(grip, tick, pick, ...acts);
+      const hasChunks = Array.isArray(op.chunks) && op.chunks.length > 0;
+      const expandBtn = hasChunks ? (() => {
+        const exp = expanded.has(op.id);
+        const b = doc.createElement('button'); b.type = 'button'; b.className = 'ops-expand';
+        b.setAttribute('aria-expanded', String(exp));
+        b.setAttribute('aria-label', `${exp ? 'Collapse' : 'Expand'} depth groups of ${what}`);
+        b.title = `${op.chunks.length} files`;
+        b.innerHTML = CARET_SVG;
+        b.addEventListener('click', (ev) => { ev.stopPropagation(); if (expanded.has(op.id)) expanded.delete(op.id); else expanded.add(op.id); refresh(); });
+        return b;
+      })() : null;
+      row.append(grip, tick, pick, ...(expandBtn ? [expandBtn] : []), ...acts);
       out.push(row);
+      if (hasChunks && expanded.has(op.id)) {
+        const subList = doc.createElement('div'); subList.className = 'ops-sublist'; subList.dataset.opId = op.id;
+        for (const ch of op.chunks) {
+          const sr = doc.createElement('div'); sr.className = 'ops-chunk-row'; sr.dataset.opId = op.id; sr.dataset.chunk = ch.key;
+          const parentOff = op.on === false || Boolean(op.suppressed);
+          const chOn = !parentOff && ch.on !== false;
+          if (!chOn) sr.classList.add('is-off');
+          if (isChunkSelected(op, ch)) sr.classList.add('is-selected');
+          const cTick = tickBox(chOn, false, parentOff, chOn ? `Untick ${ch.label}: leave this file out of views and export` : `Tick ${ch.label}: show and export this file`);
+          cTick.querySelector('input').addEventListener('change', (e) => onTickChunk(op.id, ch.key, e.target.checked));
+          const cPick = doc.createElement('button'); cPick.type = 'button'; cPick.className = 'ops-chunk-pick';
+          cPick.title = `${ch.label} (${ch.subText})`;
+          const cLabel = doc.createElement('span'); cLabel.className = 'ops-chunk-name'; cLabel.textContent = ch.label;
+          const cMeta = doc.createElement('span'); cMeta.className = 'ops-chunk-meta'; cMeta.textContent = ch.subText;
+          cPick.append(cLabel, cMeta);
+          cPick.addEventListener('click', () => onPickChunk(op, ch));
+          sr.append(cTick, cPick);
+          subList.append(sr);
+        }
+        out.push(subList);
+      }
     });
     body.replaceChildren(...out);
   }

@@ -43,7 +43,8 @@ const PARAMS = {
   opRecalculate: { label: 'Recalculate', hint: 'Makes the paths of the out-of-date operations again: the selected ones, or every one when none is selected. They are made in the background; the app stays usable.' },
   // TASK 792 (owner turn 2604): Roughing's layout, a part with levels (an STL)
   // TASK 809 (owner turns 2655, 2660-2661): Smoothing, a toolpath setting of Roughing and Contour (a part with levels); TASK 810: in the Passes tab
-  // TASK 888 (owner turns 3627-3628): a Roughing's / Contour's Split into files (split-files.js: the chunks and which file holds what)
+  // TASK 888 / 1164: a Roughing's / Contour's Split into files (split-files.js: the chunks and which file holds what)
+  splitFiles: { label: 'One file every', hint: 'Splits this operation into multiple SVG files by depth (empty = one file). Unticked depth groups in the Operations list are left out of views and exports.' },
   // TASK 810 (owner turns 2657-2658): the tabs of the Roughing and Contour cards (cut-panel.js CARD_TABS; TASK 1107: every operation's card); TASK 1119: no dot on a tab (OK lights while there is a change to save)
   tabTool: { label: 'Tool', hint: 'Tool: the bit this operation cuts with, picked from My bits, and how much deeper each step goes.' }, // TASK 1111; TASK 1153: + the Step depth under it. TASK 1131: the tabs are icons: each tab's hint starts with its name
   tabGeometry: { label: 'Geometry', hint: 'Geometry: where the operation cuts: the area it works in, how close to the walls, and how the part is held in place (tabs or a thin skin).' },

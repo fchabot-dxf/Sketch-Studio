@@ -32,7 +32,8 @@ ok(inv.data[0] > 0.8 && inv.data[Math.floor(srcH / 2) * srcW + Math.floor(srcW /
 
 ok(gridSideForWidth(100, 40, 30, 3) === 300, '3 px/mm on 100 mm -> 300 px');
 ok(gridSideForWidth(20, 40, 30, 1.5) === 96, 'clamped to 96 px min');
-ok(gridSideForWidth(200, 40, 30, 4.5) === 320, 'clamped to 320 px max');
+ok(gridSideForWidth(200, 40, 30, 4.5) === 320, 'clamped to 320 px max on mobile');
+ok(gridSideForWidth(100, 40, 30, 5, 500) === 500, '5 px/mm on 100 mm -> 500 px on PC');
 
 // 2. Watertight triangle mesh + Shaper import + Roughing/Contour
 const { tris, widthMm, heightMm, depthMm } = heightmapToMesh(raw, srcW, srcH, { widthMm: 80, depthMm: 10, cutoff: 0.2, smooth: 1 });

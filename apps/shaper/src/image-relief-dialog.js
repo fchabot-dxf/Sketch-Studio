@@ -60,6 +60,9 @@ export async function pickAndImportImage({ onInsert, onError = () => {} }) {
   injectStyles();
   const unit = SettingsManager.get('DOC_UNIT') === 'in' ? 'in' : 'mm';
   const ul = unit, per = basePer(unit);
+  const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
+  const maxPxPerMm = isMobile ? 4.5 : 5.0;
+  const maxCap = isMobile ? 320 : 500;
   const backdrop = document.createElement('div');
   backdrop.className = 'sk-ir-backdrop';
   backdrop.innerHTML = `
@@ -87,7 +90,7 @@ export async function pickAndImportImage({ onInsert, onError = () => {} }) {
         </label>
         <label class="sk-ir-field full">
           <span class="sk-ir-lbl"><span>Resolution (px/mm)</span><span class="sk-ir-res-val">${DEFAULT_PX_PER_MM.toFixed(1)} px/mm</span></span>
-          <input type="range" min="1.5" max="4.5" step="0.5" value="${DEFAULT_PX_PER_MM}" class="sk-ir-range sk-ir-res">
+          <input type="range" min="1.5" max="${maxPxPerMm}" step="0.5" value="${DEFAULT_PX_PER_MM}" class="sk-ir-range sk-ir-res">
         </label>
         <label class="sk-ir-field full">
           <span class="sk-ir-lbl"><span>Background cutoff</span><span class="sk-ir-cut-val">15%</span></span>
@@ -124,7 +127,7 @@ export async function pickAndImportImage({ onInsert, onError = () => {} }) {
     const pxMm = Number(resIn.value) || DEFAULT_PX_PER_MM;
     if (raw) {
       const wMm = Math.max(1, (Number(widthIn.value) || 0) * per || 120);
-      const side = gridSideForWidth(wMm, srcW, srcH, pxMm);
+      const side = gridSideForWidth(wMm, srcW, srcH, pxMm, maxCap);
       const scale = Math.min(1, side / Math.max(srcW, srcH));
       resVal.textContent = `${pxMm.toFixed(1)} px/mm · ${Math.round(srcW * scale)}×${Math.round(srcH * scale)}`;
     } else {
@@ -175,7 +178,7 @@ export async function pickAndImportImage({ onInsert, onError = () => {} }) {
         cutoff: Number(cutIn.value) / 100,
         smooth: Number(smIn.value),
         invert: invIn.checked,
-        maxSide: gridSideForWidth(widthMm, srcW, srcH, pxPerMm),
+        maxSide: gridSideForWidth(widthMm, srcW, srcH, pxPerMm, maxCap),
       });
       const base = String(file.name || 'image').replace(/\.[^.]+$/, '') + '.stl';
       close();

@@ -5,12 +5,12 @@ const MIN_GRID_SIDE = 96;
 const MAX_GRID_SIDE = 320;
 export const DEFAULT_PX_PER_MM = 3;
 
-/** Compute target longest grid side in pixels from physical `widthMm` and desired `pxPerMm` (clamped to [96, 320]). */
-export function gridSideForWidth(widthMm, srcW, srcH, pxPerMm = DEFAULT_PX_PER_MM) {
+/** Compute target longest grid side in pixels from physical `widthMm` and desired `pxPerMm` (clamped to [96, maxCap]). */
+export function gridSideForWidth(widthMm, srcW, srcH, pxPerMm = DEFAULT_PX_PER_MM, maxCap = MAX_GRID_SIDE) {
   const wMm = Math.max(1, Number(widthMm) || 120);
   const hMm = wMm * (srcH / srcW);
   const target = Math.round(Math.max(wMm, hMm) * Math.max(0.5, Number(pxPerMm) || DEFAULT_PX_PER_MM));
-  return Math.max(MIN_GRID_SIDE, Math.min(MAX_GRID_SIDE, target));
+  return Math.max(MIN_GRID_SIDE, Math.min(Math.max(MIN_GRID_SIDE, maxCap), target));
 }
 
 /** Process raw normalized depth grid [0..1] with invert, cutoff [0..0.95], and separable box blur `smooth` (0..4). */

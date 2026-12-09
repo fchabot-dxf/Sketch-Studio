@@ -518,6 +518,7 @@ export function createDocumentBuffer({ state, app, hostName, getHostData, hostRe
     foreign = splitHosts(result.hosts);
     if (reason !== 'conflict') otherSessions = {}; // a Drive conflict reloads the SAME tab: the other apps' sessions stay with it
     bindStored(design);
+    if (reason === 'conflict' && Array.isArray(state.history)) { state.history = []; state.redoStack = []; } // TASK 1166: a Drive version loaded over the tab starts a FRESH undo history: Undo can never step back into the replaced state and autosave it over the newer version
     if (sameTab && sameTab.view && state.view) Object.assign(state.view, sameTab.view); // TASK 766: the same tab keeps its view (SAME_TAB_REASONS)
     const out = restored({ restored: true, hosts: result.hosts, name: design.name, reason, removedVcarves: result.removedVcarves, damagedShapes: result.damagedShapes });
     if (sameTab && session) session.restore(sameTab.session); // and its stage selection / view (as a tab switch brings them back)
@@ -637,16 +638,42 @@ export function createDocumentBuffer({ state, app, hostName, getHostData, hostRe
     const id = boundId;
     await flush();
     if (boundId !== id) return null; // the tab changed while the write ran
-    const d = await store.get(id);
+    const d = await store.get(id, { adopt: true });
     if (!d || boundId !== id) return null;
     const out = load(d, 'conflict', { view: state.view ? { ...state.view } : null, session: session ? session.capture() : undefined });
     await saveWorkingBuffer();
     return out;
   }
+  /** TASK 1166: get the latest Drive version of the shown design. The pending edit is written first, so it meets the store's version rule: Drive newer + an
+   *  unsaved edit = the store opens its question (resolves 'asked'). Else Drive's version is read once: the same one = 'same' (nothing changes, nothing is
+   *  written); a newer one with no unsaved edit replaces the state in the SAME tab (view and stage selection kept, as loadDriveVersion) = 'updated'.
+   *  'none' = the shown design is not on Drive; 'missing' = it is no longer there; 'busy' = the user changed something meanwhile (nothing replaced). */
+  async function refreshFromDrive() {
+    if (!boundId || !store.isRemote || !store.isRemote(boundId)) return 'none';
+    const id = boundId;
+    await flush();
+    if (boundId !== id) return 'none';
+    const r = await store.checkDrive(id);
+    if (r !== 'newer') return r;
+    const d = await store.get(id, { adopt: true });
+    if (!d || boundId !== id) return 'none';
+    const before = lastSig;
+    await poll();
+    if (lastSig !== before) return 'busy'; // an edit landed while Drive was read: it is never replaced
+    load(d, 'conflict', { view: state.view ? { ...state.view } : null, session: session ? session.capture() : undefined });
+    await saveWorkingBuffer();
+    return 'updated';
+  }
   // TASK 587 / 624: a hidden / closing page saves the working buffer + active design AND writes pending Drive writes through.
-  const flushAll = async () => { touch(); await poll(); await store.flushDrive(); await saveWorkingBuffer(); }; // TASK 1136: a new read
-  const onVisibility = () => { if (doc.visibilityState === 'hidden') flushAll(); };
+  const flushAll = async () => { touch(); await poll(); await store.flushDrive(); if (store.releaseControl) await store.releaseControl(); await saveWorkingBuffer(); }; // TASK 1166: going to the background lets go of the editor marks // TASK 1136: a new read
+  // TASK 1166: back on the page = ONE check of the shown Drive design (no timer): a newer version with no unsaved edit loads in place with a one-line note, with an unsaved edit the question opens
+  const onVisibility = () => {
+    if (doc.visibilityState === 'hidden') { flushAll(); return; }
+    refreshFromDrive().then((r) => { if (r === 'updated' && boundId) store.setNotice(boundId, 'Updated to the version saved on another device.', 'info'); },
+      (e) => console.error('the Drive version could not be checked', e));
+  };
   const onPageHide = () => { flushAll(); };
+  const onFreeze = () => { flushAll(); }; // TASK 1166: the page is being frozen (Page Lifecycle): the last edits go to Drive at once, best effort
   // THE leave-page warning (TASK 624): since the local working buffer survives refresh, arm beforeunload ONLY when leaving would lose unpersisted work
   // (a buffer write failed, or any open tab has failed / unflushed Drive writes). The close-tab prompt for Untitled content stays in needsSavePrompt().
   const shouldWarnLeave = () => !bufferOk || tabs().some((t) => t.needsSavePrompt === 'save-failed' || (t.designId && store.hasPendingDrive && store.hasPendingDrive(t.designId)));
@@ -657,7 +684,7 @@ export function createDocumentBuffer({ state, app, hostName, getHostData, hostRe
     offSignals = listenSignals(); // TASK 1136: THE DOCUMENT VERSION's signals
     offConflict = store.subscribeConflict(onConflict);
     offHistory = typeof state.addHistoryListener === 'function' ? state.addHistoryListener(() => { saveWorkingBuffer(); }) : () => {};
-    if (doc) doc.addEventListener('visibilitychange', onVisibility);
+    if (doc) { doc.addEventListener('visibilitychange', onVisibility); doc.addEventListener('freeze', onFreeze); }
     if (win) { win.addEventListener('pagehide', onPageHide); win.addEventListener('beforeunload', onBeforeUnload); }
   }
   function stop() {
@@ -666,7 +693,7 @@ export function createDocumentBuffer({ state, app, hostName, getHostData, hostRe
     offSignals(); offSignals = () => {};
     offConflict();
     offHistory();
-    if (doc) doc.removeEventListener('visibilitychange', onVisibility);
+    if (doc) { doc.removeEventListener('visibilitychange', onVisibility); doc.removeEventListener('freeze', onFreeze); }
     if (win) { win.removeEventListener('pagehide', onPageHide); win.removeEventListener('beforeunload', onBeforeUnload); }
   }
   /** Save pending changes NOW (before an action that copies / exports the stored design, and when the tab hides), written through to Drive. */
@@ -974,7 +1001,7 @@ export function createDocumentBuffer({ state, app, hostName, getHostData, hostRe
   return {
     restore, ready, start, stop, flush, openDesign, newDesign, saveAs, saveFile, saveToFile, saveHome, rename, openFile, followMoves,
     designId: () => boundId, designName: () => name, isStored: () => !!boundId, needsSavePrompt, discardUnsaved,
-    driveChanged: () => driveChanged, loadDriveVersion, // TASK 766: another device changed the shown design on Drive; load its version on the user's choice
+    driveChanged: () => driveChanged, loadDriveVersion, refreshFromDrive, // TASK 766: another device changed the shown design on Drive; load its version on the user's choice
     home: () => homeOf({ designId: boundId, file: fileHome }),
     tabs, openTab, openFileTab, newTab, activate, closeTab, store,
   };

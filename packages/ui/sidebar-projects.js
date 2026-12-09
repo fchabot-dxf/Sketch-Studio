@@ -27,6 +27,7 @@ import { createDocumentTabs } from './document-tabs.js';
 import { importSidebarAction } from './sketch-import.js';
 import { openProjectManager, relativeTime } from './project-manager.js';
 import { openTemplatePicker, openChoiceModal, openPromptModal } from './template-picker.js';
+import { mountEditingElsewhere } from './editing-elsewhere.js';
 import { matchesShortcut } from '#ui/shortcuts.js'; // TASK 727: the keys are declared there
 import { OPEN_DOCUMENT_EVENT } from './sketch-import.js'; // TASK 759: a design file dropped on a drawing
 import { homeLabel, HOME_KINDS } from './document-home.js';
@@ -67,7 +68,7 @@ export function mountProjectSidebar({ appId, getBuffer, importFile = null, hostA
     try {
       const b = showDocumentTabs && getBuffer && getBuffer();
       const id = b ? b.designId() : null;
-      c = showDocumentTabs ? (id ? await store.get(id) : null) : await store.current(); // with tabs: the design SHOWN (the active tab's), not the device-wide pointer
+      c = showDocumentTabs ? (id ? await (store.header ? store.header(id) : store.get(id)) : null) : await store.current(); // with tabs: the design SHOWN (the active tab's), not the device-wide pointer
     } catch (_) { c = null; }
     const live = getBuffer && getBuffer();
     currentName = c ? c.name : (live && live.designName ? live.designName() : 'Untitled'); // an unsaved design started from a template carries its name (TASK 651)
@@ -100,6 +101,21 @@ export function mountProjectSidebar({ appId, getBuffer, importFile = null, hostA
     // TASK 759: Save = to the design's home (Ctrl+S); Save as… = THE Save as dialog (Google Drive | Local)
     { id: 'save', label: 'Save', icon: SIDEBAR_ICONS.save, tooltip: 'Save to where this design lives (Ctrl+S)', keepOpen: true, onClick: act(async () => { if (await saveNow()) sidebar.close(); }, { close: false }) },
     { id: 'save-as', label: 'Save as…', icon: SIDEBAR_ICONS.save, keepOpen: true, onClick: act(async () => { sidebar.close(); afterSave(await projectActions.saveAsDialog()); await refreshName(); }, { close: false }) },
+    // TASK 1166: ask Drive for the open design's current version (same: "Up to date"; newer: loaded in place, or the question when this tab has an unsaved edit)
+    // The button says "not up to date" itself when this page already knows Drive holds a newer version (learned at the check on return, a save or a conflict): no polling.
+    { id: 'refresh-drive', icon: SIDEBAR_ICONS.cloud, keepOpen: true,
+      get label() { const live = getBuffer && getBuffer(); const id = live && live.designId && live.designId(); return id && ((live.driveChanged && live.driveChanged()) || store.isNewer(id)) ? 'Refresh: not up to date' : 'Refresh'; },
+      tooltip: 'Check Google Drive for a version saved on another device',
+      visible: () => { const live = getBuffer && getBuffer(); const id = live && live.designId && live.designId(); return !!(id && store.isRemote && store.isRemote(id)); },
+      onClick: act(async () => {
+        const live = getBuffer(); const id = live.designId();
+        const r = await live.refreshFromDrive();
+        if (r === 'missing') throw new Error('This design is no longer on Google Drive.');
+        if (r === 'busy') throw new Error('The design changed while Drive was checked. Try again.');
+        if (r === 'same') store.setNotice(id, 'Up to date.', 'info');
+        if (r === 'updated') store.setNotice(id, 'Updated to the version saved on another device.', 'info');
+        await refreshName();
+      }, { close: false }) },
     { id: 'duplicate', label: 'Duplicate', icon: SIDEBAR_ICONS.copy, keepOpen: true, onClick: act(async () => { await projectActions.duplicateCurrent(); }, { close: false }) },
     { id: 'open-recent', label: 'Open recent', icon: SIDEBAR_ICONS.recent, keepOpen: true, onClick: () => openManager('recent') },
     { id: 'projects', label: 'Projects', icon: SIDEBAR_ICONS.folder, keepOpen: true, onClick: () => openManager('projects') },
@@ -122,7 +138,7 @@ export function mountProjectSidebar({ appId, getBuffer, importFile = null, hostA
     // TASK 766: another device changed the shown design on Drive: the running design stays as it is until the user chooses to load Drive's version
     const driveVersion = live && live.driveChanged && live.driveChanged()
       ? { action: { id: 'load-drive-version', label: 'Load the Drive version', onClick: act(async () => { await live.loadDriveVersion(); await refreshName(); }) } } : {};
-    if (s.notice) return { kind: 'error', text: s.notice, ...driveVersion };
+    if (s.notice) return { kind: s.noticeKind || 'error', text: s.notice, ...(s.noticeKind === 'info' ? {} : driveVersion) };
     if (s.state === 'failed' || (s.where === 'device' && s.reason)) return { kind: 'error', text: `Not saved to Google Drive: ${s.reason}. Kept on this device.` };
     if (!currentDesignId) return { kind: 'info', text: 'Not saved yet' };
     if (s.where === 'device') {
@@ -166,6 +182,35 @@ export function mountProjectSidebar({ appId, getBuffer, importFile = null, hostA
     store.subscribe(refreshName);
     refreshName();
   }
+  // TASK 1166: THE conflict question. Another device changed a Drive design this device has an unsaved edit of: the store holds the write and asks ONCE per conflict.
+  // It shows when the page is visible. Keep both is first (the safe default Enter picks); closing it (Esc, outside, Cancel) = Keep both: nothing is lost, nothing is
+  // overwritten, no second question. Open the other version keeps the edit as the conflicted copy, then loads Drive's version into this tab (loadDriveVersion).
+  if (projects && store.subscribeQuestion) {
+    let asking = false;
+    const askNext = async () => {
+      if (asking || document.visibilityState === 'hidden') return;
+      const q = store.questions().find((x) => x.kind === 'conflict'); // an 'editing' question is the dimmed work area (editing-elsewhere.js), not a dialog
+      if (!q) return;
+      asking = true;
+      try {
+        const live = getBuffer && getBuffer();
+        const open = !!(live && live.designId && live.designId() === q.id); // a recovered edit of a design that is NOT the open one names it, and cannot be "opened" under the open one
+        const at = (t) => (t == null ? '' : new Date(t).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }));
+        const label = (open ? 'This design was' : `The design "${q.name}" was`) + ' changed on another device since you opened it.'
+          + ` Other version: saved ${at(q.driveAt)}${q.driveApp ? ` in ${q.driveApp}` : ''}.${q.localAt != null ? ` Your version: ${at(q.localAt)}.` : ''} Closing this keeps both.`;
+        const choice = await openChoiceModal({ label,
+          options: [{ id: 'both', label: 'Keep both' }, { id: 'overwrite', label: 'Overwrite with my version' }, ...(open ? [{ id: 'other', label: 'Open the other version' }] : [])] });
+        const r = await store.resolveConflict(q.id, choice === 'overwrite' ? 'overwrite' : 'both');
+        if (r === 'again') { asking = false; askNext(); return; } // the other version moved while this was open: asked again with its new time
+        if (choice === 'other' && open && live.designId() === q.id) await live.loadDriveVersion();
+        await refreshName();
+      } catch (e) { fail(e); } finally { asking = false; }
+      askNext();
+    };
+    store.subscribeQuestion(askNext);
+    document.addEventListener('visibilitychange', askNext);
+    askNext();
+  }
 
   let tabStrip = null;
   let tabObserver = null;
@@ -188,6 +233,10 @@ export function mountProjectSidebar({ appId, getBuffer, importFile = null, hostA
       activity, signedIn, onRefresh: (list) => { shownTabs = list; saveButton.refresh(); } });
     overlay = mountLoadingOverlay({ activity, below: () => tabStrip.el });
   }
+  // TASK 1166: ONE PAGE EDITS A DESIGN AT A TIME: another page's editor mark dims this design's work area; a tap on it takes control and loads the latest version
+  const editingOverlay = projects && store.subscribeQuestion ? mountEditingElsewhere({ store, getBuffer, below: () => (tabStrip ? tabStrip.el : null),
+    take: async () => { try { const live = getBuffer(); const id = live.designId(); await store.takeControl(id); await live.refreshFromDrive(); await refreshName(); } catch (e) { fail(e); } } }) : null;
+  if (editingOverlay) document.addEventListener('visibilitychange', editingOverlay.refresh);
   // the tab strip goes below the host's <header> (whose menu button this sidebar owns); THE Save button and THE avatar go into the footer's right end (the host mounts the
   // footer too, in any order: place each as soon as its place exists)
   if (!tabStrip) { sidebar.chevron.classList.add('free'); document.body.appendChild(sidebar.chevron); } // TASK 819: no strip to hold the phone door (Fusion mode): it sits on the page's corner

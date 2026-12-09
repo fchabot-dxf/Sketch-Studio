@@ -9,6 +9,8 @@
 //   A payload older (by `updatedAt`, same device clock, same session) than the pending one or the last confirmed one is IGNORED, so a stale
 //   copy re-queued late (e.g. a recovered local copy) can never replace a newer edit. A PERMANENT error (a 404 / 410, or err.permanent) stops
 //   the retry loop (status stays 'failed'); a flush() or a seed() (a fresh load) tries again.
+//   HELD (task 1166): a write whose `write` throws an error with `held: true` (the store found Drive changed by another device and is ASKING the user) keeps
+//   its payload and its local copy, makes no attempt, no retry and no failure; flush() / resume() skip it; release(id) lets it go on (the user chose).
 //   status(id)           { state: 'saved' | 'saving' | 'failed', at, reason } — the ONE source the sidebar status line reads.
 // A failed write keeps the payload (and the local copy), records the reason, and retries with BACKOFF; the local copy is dropped
 // (`dropLocal`) only after a write succeeded and nothing newer is waiting. Every clock and timer is injectable (tests).
@@ -34,7 +36,7 @@ export function createDriveWriter({
 
   const isPermanent = (err) => !!(err && (err.permanent || err.status === 404 || err.status === 410));
   function arm(id, e) {
-    if (e.cancelled || e.running || !e.pending || e.permanent) return;
+    if (e.cancelled || e.running || !e.pending || e.permanent || e.held) return;
     clearTimer(e.timer); e.timer = null;
     if (!canWrite()) { // signed out: no attempt, no retry timer (resume() or flush() go on from here); the status says why
       setStatus(id, e, { state: 'failed', at: e.status.at, reason: describeError(new Error('cloud-auth')) });
@@ -64,6 +66,7 @@ export function createDriveWriter({
       } catch (err) {
         if (e.cancelled) return; // deleted while the write was in flight: never retried, never brought back
         if (!e.pending) e.pending = payload; // a newer payload that arrived meanwhile supersedes it; otherwise this one is retried
+        if (err && err.held) { e.held = true; setStatus(id, e, { state: 'saving', at: e.status.at, reason: null }); return; } // the user is being asked: no retry, no failure
         e.failures++; e.nextAt = now() + backoffMs[Math.min(e.failures, backoffMs.length) - 1];
         if (isPermanent(err)) e.permanent = true;
         setStatus(id, e, { state: 'failed', at: e.status.at, reason: describeError(err) });
@@ -87,16 +90,19 @@ export function createDriveWriter({
     /** The newest payload not yet confirmed on Drive (queued or in flight), or null. */
     unconfirmed(id) { const e = entries.get(id); return (e && (e.pending || e.inflight)) || null; },
     /** Sign-in state changed (signed in again): go on with every held write at once. */
-    resume() { for (const [id, e] of entries) { if (e.pending && !e.permanent) { e.nextAt = 0; arm(id, e); } } },
+    resume() { for (const [id, e] of entries) { if (e.pending && !e.permanent && !e.held) { e.nextAt = 0; arm(id, e); } } },
     /** Write now (all designs, or just `id`). */
     async flush(id) {
       const ids = id ? [id] : [...entries.keys()];
       for (const k of ids) {
         const e = entries.get(k); if (!e) continue;
         if (e.running) await e.running;
-        if (e.pending) { e.nextAt = 0; e.permanent = false; await attempt(k, e); }
+        if (e.pending && !e.held) { e.nextAt = 0; e.permanent = false; await attempt(k, e); }
       }
     },
+    /** The user answered the question of a held write: it goes on at once (the store has set what the write must do). */
+    release(id) { const e = entries.get(id); if (!e || !e.held) return; e.held = false; e.nextAt = 0; arm(id, e); },
+    isHeld(id) { const e = entries.get(id); return !!(e && e.held); },
     /** A design was loaded / created: when it was last known saved on Drive (shown in the status line). */
     seed(id, at) { const e = ent(id); e.permanent = false; if (!e.pending && !e.running) e.status = { state: 'saved', at, reason: null }; },
     /** The design is gone (deleted): never write it again. */

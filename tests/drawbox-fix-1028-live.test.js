@@ -3,6 +3,7 @@
 //   B-15 (desktop 1280x800 + phone 390x844): Tab inside a one-field box (the circle's diameter) keeps the focus in the box: the next Enter places the circle,
 //        it never presses a page button.
 // Evidence: .evidence/1028/<name>-<tag>.png
+import { fitStudioView } from './helpers/fit-studio-view.js'; // TASK 1167: SketchStudio has no Recenter button
 import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -57,7 +58,7 @@ async function run({ width, height, tag }) {
     await navigate(`http://127.0.0.1:${port}/apps/sketchstudio/index.html`, 10000);
     await waitForApp('svgCanvas');
     await sleep(400);
-    await evalJs(`document.getElementById('btn-recenter-view').click()`);
+    await fitStudioView(evalJs); // TASK 1167: was the footer's Recenter button
     await sleep(300);
 
     if (!isPhone) {

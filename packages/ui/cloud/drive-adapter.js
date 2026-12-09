@@ -192,12 +192,13 @@ export function createDriveAdapter({ account, meta, config = GOOGLE } = {}) {
     id: f.id, projectId: (f.parents || [])[0], name: baseName(f.name), app: (f.appProperties && f.appProperties.skApp) || null,
     updatedAt: Number(f.appProperties && f.appProperties.skUpdatedAt) || Date.parse(f.modifiedTime) || 0,
   });
-  const designProps = (d) => ({ skKind: 'design', skApp: d.app || '', skUpdatedAt: String(d.updatedAt) });
+  // TASK 1166: skEditor = the page that last wrote the design and has not let go of it (who is EDITING it now); '' = nobody. Written with every content write (no extra request).
+  const designProps = (d) => ({ skKind: 'design', skApp: d.app || '', skUpdatedAt: String(d.updatedAt), skEditor: d.editor || '' });
   async function readDesign(m) {
     const text = await (await call(`${API}/files/${m.id}?alt=media`)).text();
     const parsed = parseProjectFile(text); // validates the envelope + document version (a damaged / newer file throws a readable error)
     const base = designMetaOf(m);
-    return { id: m.id, projectId: base.projectId, name: parsed.name || base.name, app: base.app || parsed.app, updatedAt: base.updatedAt, version: m.version, document: parsed.document };
+    return { id: m.id, projectId: base.projectId, name: parsed.name || base.name, app: base.app || parsed.app, updatedAt: base.updatedAt, version: m.version, editor: (m.appProperties && m.appProperties.skEditor) || null, document: parsed.document };
   }
   /** Writes the design; resolves the file's Drive `version` AFTER the write (what the next write is compared with). */
   async function writeDesign(d, existingMeta) {
@@ -255,6 +256,15 @@ export function createDriveAdapter({ account, meta, config = GOOGLE } = {}) {
       throw new Error('This design is being changed somewhere else. Try again in a moment.');
     },
     async deleteDesign(id) { await call(`${API}/files/${id}?fields=id`, jsonOpts('PATCH', { trashed: true }), { allow404: true }); },
+    /** TASK 1166: set (or, with null, clear) the editor mark of design `id` in its Drive metadata: ONE metadata PATCH, the content untouched. `only` (a mark, '' = none):
+     *  the change is made only while the mark still is that one (letting go never clears a mark another page has since taken: one GET first). Resolves whether it changed. */
+    async setEditor(id, editor, { only } = {}) {
+      const m = await getMeta(id);
+      if (!m) return false;
+      if (only !== undefined && ((m.appProperties && m.appProperties.skEditor) || '') !== only) return false;
+      await call(`${API}/files/${id}?fields=id`, jsonOpts('PATCH', { appProperties: { skEditor: editor || '' } }));
+      return true;
+    },
 
     /** "Check Google Drive connection": token, root folder, write, read back, trash, in order. onStep(steps) after every change; resolves the
      *  final steps = [{ id, label, state: 'pending'|'running'|'ok'|'failed'|'skipped', status?: HTTP status, detail?: text }]. A failed step skips

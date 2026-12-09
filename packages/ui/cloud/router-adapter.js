@@ -104,6 +104,7 @@ export function createRouterAdapter({ local, getRemote, signedIn = () => false, 
       const r = await getRemote().updateDesign(strip(id), (cur) => { const next = guard(fn(cur ? toRemoteDesign(cur) : null)); return next ? fromRemoteDesign(next) : null; });
       return toRemoteDesign(r);
     },
+    async setEditor(id, editor, opts) { return isRemoteId(id) ? getRemote().setEditor(strip(id), editor, opts) : false; }, // TASK 1166: only a Drive design has an editor mark
     async deleteDesign(id) { return isRemoteId(id) ? getRemote().deleteDesign(strip(id)) : local.deleteDesign(id); },
     // ---- meta: always this device ----
     listMetaKeys: (prefix) => local.listMetaKeys(prefix),

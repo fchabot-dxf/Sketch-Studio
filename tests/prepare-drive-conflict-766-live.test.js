@@ -21,6 +21,10 @@ try {
   await clickEl(CARD_EDITS[1][1]); // stepover +
   const mine = await look();
   await sleep(1700); await flushDrive(); await sleep(300);
+  // TASK 1166: the store ASKS first (nothing written); the answer here is Keep both, the former silent behaviour
+  await waitFor(`!!document.querySelector('.sk-tp-backdrop [data-choice="both"]')`, 'the conflict question');
+  assert.strictEqual(drive.copies().length, 0, 'nothing is written before the answer');
+  await clickEl('.sk-tp-backdrop [data-choice="both"]'); await sleep(600);
   assert.strictEqual(drive.copies().length, 1, 'this tab\'s edit is kept as ONE conflicted copy: ' + JSON.stringify(drive.files()));
   assert.strictEqual(storedRecords(drive.doc().document.hosts.shaper).find(([k]) => k === key)[1].cutDepth, 25.4, 'the other device\'s version is not overwritten');
   const kept = await look();

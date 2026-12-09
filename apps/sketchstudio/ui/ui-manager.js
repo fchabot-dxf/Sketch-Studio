@@ -1,7 +1,5 @@
 import { dbg } from '#core/debug.js';
 import { TOOL_MODES, RECT_MODES, SLOT_MODES, ARC_MODES } from '#core/constants.js';
-import { runExport } from './export-manager.js';
-import { showNotification } from '#ui/notification-manager.js';
 import { switchToTool } from '#ui/input-manager.js';
 import { createToolRibbon } from '#ui/tool-ribbon.js';
 
@@ -91,27 +89,9 @@ export function setupUI(state){
 
   // TASK 618 / 619: Construction moved to .sk-canvas-corner (#ui/design-browser.js); Clear sketch and Recenter live in the shared app footer (#ui/app-footer.js)
 
-  // S7c-2e: Export is a router-owned TAB now (no popup). The dead popup-open machinery (#btn-export, closeExport,
-  // outside/Esc handlers) is removed; #btn-export-close is dropped; Cancel + a successful export return to Design
-  // via the header tab (wired in main.js). Keep only the Export action.
-  const exportDo = document.getElementById('btn-export-do');
-  if (exportDo) exportDo.addEventListener('click', () => {
-    const filename = document.getElementById('export-filename') ? document.getElementById('export-filename').value.trim() : 'sketch';
-    const type = document.getElementById('export-type') ? document.getElementById('export-type').value : 'svg';
-    const onlyLines = document.getElementById('export-only-lines') ? document.getElementById('export-only-lines').checked : true;
-    const precision = document.getElementById('export-precision') ? parseInt(document.getElementById('export-precision').value, 10) : 6;
-    const arcApprox = document.getElementById('export-approx-arcs') ? document.getElementById('export-approx-arcs').checked : false;
-    const arcSeg = document.getElementById('export-arc-segments') ? parseInt(document.getElementById('export-arc-segments').value, 10) || 32 : 32;
-    const scale = document.getElementById('export-scale') ? parseFloat(document.getElementById('export-scale').value) || 1 : 1;
-    const invertY = document.getElementById('export-invert-y') ? !!document.getElementById('export-invert-y').checked : false;
-    const dxfVersion = document.getElementById('export-dxf-version') ? document.getElementById('export-dxf-version').value : 'r12';
+  // S7c-2e: Export is a router-owned TAB now (no popup): Cancel + a successful export return to Design via the router (wired in main.js). TASK 1168: the form
+  // itself (its settings, the Export button) is ui/export-form.js, mounted by main.js once the open design's name is known.
 
-    const opts = { precision, arcApprox, arcSeg, scale, invertY, dxfVersion };
-
-    runExport(state, filename, type, opts, showNotification);
-    // S7c-2e: the router returns to Design (main.js's #btn-export-do handler) — no popup hide here.
-  });
-  
   // S7c-2d: expose the shared ribbon (main.js's render loop calls refresh() so KEYBOARD tool-switches sync) + setTool.
   return { ribbon: toolRibbon, setTool: (t) => switchToTool(state, t) };
 }

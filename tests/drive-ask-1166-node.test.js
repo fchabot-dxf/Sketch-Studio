@@ -167,7 +167,7 @@ async function conflict() {
 
 // ---- buffer cases: Open the other version (5), refresh / return (11), two tabs (12) ----
 const mkBuffer = async (dev, id, { visible = { v: 'visible' } } = {}) => {
-  const st = { joints: new Map(), shapes: [], constraints: [], history: [], redoStack: [] };
+  const st = { joints: new Map(), shapes: [], constraints: [], history: [], redoStack: [], clearHistory() { this.history.length = 0; this.redoStack.length = 0; } }; // TASK 1171: the state's declared clear (sketch-state.js clearHistory)
   const handlers = {}; const fdoc = { get visibilityState() { return visible.v; }, addEventListener: (t, f) => { handlers[t] = f; }, removeEventListener: () => {} };
   const buf = createDocumentBuffer({ state: st, app: 'shaper', store: dev.store, pollMs: 1e9, doc: fdoc, win: null });
   await dev.store.open(id); await buf.restore(); buf.start();

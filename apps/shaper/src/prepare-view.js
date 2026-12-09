@@ -239,9 +239,10 @@ export function mountPrepareView(state, svgEl, opts = {}) {
   // TASK 777: push ONE declaration of the travel dash pattern to CSS custom properties on svgEl so .sk-travel and @keyframes sk-march share TRAVEL_STYLE
   applyTravelStyle(svgEl);
 
-  // Share Design's state.view when valid so switching Design <-> Toolpath keeps the exact position & zoom.
-  const hasStateView = Boolean(state.view && Number.isFinite(state.view.w) && state.view.w > 0 && Number.isFinite(state.view.x) && Number.isFinite(state.view.y));
-  const view = hasStateView ? state.view : { x: 0, y: 0, w: 120, h: 90 };
+  // TASK 1172 (BUG-934): Toolpath's OWN view object, never Design's `state.view` (shared, a Toolpath pan / zoom moved Design, its viewBox rewrote Design's h, a
+  // tab-session restore wrote Design's view). opts.follow (Design's view { x, y, w }: the stage passes it when Toolpath is entered FROM Design): the same centre and
+  // width, ONE WAY (Design -> Toolpath: merge 6cb67efd's sync); none: the drawing FITTED clear of the cut card (avoidEl) and the operations toolbar (inset), as before.
+  const view = { x: 0, y: 0, w: 120, h: 90 };
   const viewState = {
     view,
     allowEmptyPan: true,
@@ -255,11 +256,8 @@ export function mountPrepareView(state, svgEl, opts = {}) {
       lastPinchDistance: null,
     },
   };
-  if (hasStateView && !opts.fit) {
-    updateViewBox(svgEl, view);
-  } else {
-    fitViewToExtents(svgEl, view, state, { avoidEl: opts.avoidEl, inset: opts.inset, avoidGap: opts.avoidGap });
-  }
+  if (opts.follow) { view.x = opts.follow.x; view.y = opts.follow.y; view.w = opts.follow.w; updateViewBox(svgEl, view); } // (h: this canvas's shape)
+  else fitViewToExtents(svgEl, view, state, { avoidEl: opts.avoidEl, inset: opts.inset, avoidGap: opts.avoidGap });
   // SP1h4: a diagonal HATCH pattern (pocket preview colour) for the cleared region. userSpaceOnUse → world-unit
   // spacing (scales with the geometry). One <defs> per mount; referenced by the pocket cleared-region fill.
   const defs = document.createElementNS(SVG_NS, 'defs');

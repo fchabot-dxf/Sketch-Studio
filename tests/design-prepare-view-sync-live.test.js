@@ -1,87 +1,140 @@
-// tests/design-prepare-view-sync-live.test.js — Design <-> Toolpath (prepare) view position & zoom stay aligned on desktop and phone, plus Toolpath tab label.
+// tests/design-prepare-view-sync-live.test.js — Design -> Toolpath (stage id 'prepare') view sync, desktop 1280 x 800 and phone 390 x 844, plus the Toolpath tab label.
+// Merge 6cb67efd + TASK 1172 (BUG-934; advisor ruling P1): entering Toolpath FROM Design shows Design's view (the same centre and width) in Toolpath's OWN view object:
+//  1. Design zoomed (real wheel), Toolpath entered from Design: the same viewBox centre and width;
+//  2. ONE WAY: a zoom in Toolpath leaves Design's view as it was (its state.view and, back on Design, its viewBox);
+//  3. Toolpath entered again from Design follows Design again (not Toolpath's last zoom);
+//  4. every other entry FITS the drawing clear of the cut card's panel, the Operations list and the operations toolbar: from Simulation, a page opened straight
+//     on Toolpath (the stored stage), and Fusion mode (no Design stage).
 import assert from 'node:assert';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
 import { launchBrowser, sleep } from './helpers/cdp-browser.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 import { blockRemote } from './helpers/block-remote.js';
-import * as M from './helpers/stl-mesh.js';
-
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sk-view-sync-'));
-const DOME = path.join(tmp, 'dome.stl');
-fs.writeFileSync(DOME, M.binaryStl(M.dome(24, 18, 36)));
 
 const cdp = await launchBrowser({ tag: 'design-prepare-view-sync', width: 1280, height: 800 });
-if (!cdp) { console.log('skipped: no headless Edge/Chrome binary installed'); fs.rmSync(tmp, { recursive: true, force: true }); process.exit(0); }
-const { port, send, evalJs, waitFor, waitForApp, navigate, close } = cdp;
+if (!cdp) { console.log('skipped: no headless Edge/Chrome binary installed'); process.exit(0); }
+const { port, send, evalJs, waitFor, waitForApp, navigate, close, flushAutosave } = cdp;
 await blockRemote(cdp);
 
-async function runPhase(tag, phone) {
+const near = (a, b, tol, msg) => assert.ok(Math.abs(a - b) < tol, `${msg}: ${a} vs ${b}`);
+const vbOf = (id) => evalJs(`(() => { const vb = document.getElementById('${id}').viewBox.baseVal; return { x: vb.x, y: vb.y, w: vb.width, h: vb.height, cx: vb.x + vb.width / 2, cy: vb.y + vb.height / 2 }; })()`);
+const designView = () => evalJs(`(() => { const v = window.__designController.state.view; return { x: v.x, y: v.y, w: v.w }; })()`);
+const goStage = async (phone, tab) => {
+  if (phone) {
+    await evalJs(`document.querySelector('.sk-stage-switch').click()`);
+    await waitFor(`document.querySelector('.sk-context-menu .sk-context-item[data-id="${tab}"]')`, 'stage menu');
+    await evalJs(`document.querySelector('.sk-context-menu .sk-context-item[data-id="${tab}"]').click()`);
+  } else await evalJs(`document.querySelector('.sk-header-tab[data-tab="${tab}"]').click()`);
+  await waitFor(`!document.getElementById('${tab === 'design' ? 'design-view' : 'view-' + tab}').hidden`, tab + ' shown');
+  await sleep(200);
+};
+const wheel = async (id, dy) => {
+  const p = await evalJs(`(() => { const r = document.getElementById('${id}').getBoundingClientRect(); return { x: r.left + r.width * 0.6, y: r.top + r.height * 0.45 }; })()`);
+  await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: p.x, y: p.y, deltaX: 0, deltaY: dy });
+  await sleep(250);
+};
+// the drawn edges' screen box: on the canvas, clear of the cut card's panel (what it shows), the Operations list and the operations toolbar
+const framedClear = async (tag) => {
+  const r = await evalJs(`(() => {
+    const box = (e) => { if (!e) return null; const b = e.getBoundingClientRect(); return b.width > 0 && b.height > 0 ? { l: b.left, t: b.top, r: b.right, b: b.bottom } : null; };
+    const edges = [...document.querySelectorAll('#prepare-world-group .sk-edge')].map((e) => e.getBoundingClientRect());
+    if (!edges.length) return null;
+    const g = { l: Math.min(...edges.map((b) => b.left)), t: Math.min(...edges.map((b) => b.top)), r: Math.max(...edges.map((b) => b.right)), b: Math.max(...edges.map((b) => b.bottom)) };
+    const card = [...document.querySelectorAll('#prepare-panel > *')].filter((e) => !e.hidden).map(box).filter(Boolean);
+    return { g, canvas: box(document.getElementById('prepare-canvas')), ops: box(document.querySelector('#prepare-ops .ops-head')), opsBody: box(document.querySelector('#prepare-ops .ops-body:not([hidden])')),
+      ribbon: box(document.getElementById('prepare-ribbon-frame')), card };
+  })()`);
+  assert.ok(r, tag + ': the drawing is drawn in Toolpath');
+  const hit = (a, b) => b && a.l < b.r && a.r > b.l && a.t < b.b && a.b > b.t;
+  assert.ok(r.g.l >= r.canvas.l && r.g.r <= r.canvas.r && r.g.t >= r.canvas.t && r.g.b <= r.canvas.b, `${tag}: the whole drawing on the canvas: ${JSON.stringify(r.g)} in ${JSON.stringify(r.canvas)}`);
+  for (const [k, b] of [['the Operations list', r.ops], ['its body', r.opsBody], ['the operations toolbar', r.ribbon], ...r.card.map((b) => ['the card panel', b])]) {
+    assert.ok(!hit(r.g, b), `${tag}: the drawing is not under ${k}: ${JSON.stringify(r.g)} vs ${JSON.stringify(b)}`);
+  }
+  return r.g;
+};
+
+async function syncPhase(tag, phone) {
   await resetBufferLive(cdp, { port, host: 'shaper' });
+  await evalJs(`localStorage.setItem('shaper-mode', 'design')`);
   await navigate(`http://127.0.0.1:${port}/apps/shaper/index.html`, 15000);
   await waitForApp('design-canvas');
-  const tabSel = '.sk-header-tab[data-tab="prepare"]';
-  await waitFor(`document.querySelector('${tabSel}') && document.querySelector('#design-canvas') && window.__designController`, 'design ready');
+  await waitFor(`document.querySelector('.sk-header-tab[data-tab="prepare"]') && document.querySelector('#design-canvas') && window.__designController`, 'design ready');
+  assert.strictEqual(await evalJs(`document.querySelector('.sk-header-tab[data-tab="prepare"]').textContent.trim()`), 'Toolpath', `[${tag}] the prepare tab is labelled Toolpath`);
 
-  // Verify the stage tab is labelled Toolpath (id stays 'prepare')
-  const stageLabel = await evalJs(`document.querySelector('${tabSel}').textContent.trim()`);
-  assert.strictEqual(stageLabel, 'Toolpath', `[${tag}] prepare tab label is Toolpath`);
-
-  // Draw a rectangle offset from origin, then zoom/pan Design view with real wheel input
+  // a rectangle offset from the origin, in Design's view (the user draws where he looks): Recenter frames it, then a real wheel zooms Design
   await evalJs(`(() => {
-    const dc = window.__designController;
-    const st = dc.state;
-    const pts = [[10, -15], [40, -15], [40, 15], [10, 15]];
-    pts.forEach(([x, y], i) => st.joints.set('vsj' + i, { x, y, sketchId: 'sketch-1' }));
+    const st = window.__designController.state;
+    [[10, -15], [40, -15], [40, 15], [10, 15]].forEach(([x, y], i) => st.joints.set('vsj' + i, { x, y, sketchId: 'sketch-1' }));
     for (let i = 0; i < 4; i++) st.shapes.push({ id: 'vss' + i, type: 'line', joints: ['vsj' + i, 'vsj' + ((i + 1) % 4)], sketchId: 'sketch-1' });
     st.saveState('rect');
   })()`);
-  const canvasMid = await evalJs(`(() => { const r = document.getElementById('design-canvas').getBoundingClientRect(); return { x: r.left + r.width * 0.65, y: r.top + r.height * 0.4 }; })()`);
-  await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: canvasMid.x, y: canvasMid.y, deltaX: 0, deltaY: -240 });
+  await evalJs(`document.getElementById('btn-recenter-view').click()`);
   await sleep(150);
-  await sleep(150);
+  await wheel('design-canvas', -240);
+  const d0 = await vbOf('design-canvas'), dv0 = await designView();
 
-  const designBox = await evalJs(`(() => {
-    const svg = document.getElementById('design-canvas');
-    const sr = svg.getBoundingClientRect();
-    const vb = svg.viewBox.baseVal;
-    return { sr: { x: sr.x, y: sr.y, w: sr.width, h: sr.height }, vb: { x: vb.x, y: vb.y, w: vb.width, h: vb.height } };
-  })()`);
+  // 1. Toolpath entered from Design: Design's centre and width
+  await goStage(phone, 'prepare');
+  await waitFor(`!!window.__prepareView`, 'Toolpath mounted');
+  const p1 = await vbOf('prepare-canvas');
+  near(p1.cx, d0.cx, 0.05, `[${tag}] 1: Toolpath's centre X follows Design`);
+  near(p1.cy, d0.cy, 0.05, `[${tag}] 1: Toolpath's centre Y follows Design`);
+  near(p1.w, d0.w, 0.05, `[${tag}] 1: Toolpath's width follows Design`);
 
-  // Switch to Toolpath (prepare) tab
-  if (phone) {
-    await evalJs(`document.querySelector('.sk-stage-switch').click()`);
-    await waitFor(`document.querySelector('.sk-context-menu .sk-context-item[data-id="prepare"]')`, 'stage menu');
-    await evalJs(`document.querySelector('.sk-context-menu .sk-context-item[data-id="prepare"]').click()`);
-  } else {
-    await evalJs(`document.querySelector('.sk-header-tab[data-tab="prepare"]').click()`);
-  }
-  await waitFor(`!document.getElementById('view-prepare').hidden && window.__prepareView`, 'prepare shown');
-  await sleep(150);
+  // 2. one way: a zoom in Toolpath moves Toolpath only
+  await wheel('prepare-canvas', 400);
+  const p2 = await vbOf('prepare-canvas');
+  assert.ok(Math.abs(p2.w - p1.w) > 1, `[${tag}] 2: the wheel zoomed Toolpath: ${p1.w} -> ${p2.w}`);
+  assert.deepStrictEqual(await designView(), dv0, `[${tag}] 2: Design's view object is untouched by Toolpath's zoom`);
+  await goStage(phone, 'design');
+  const d2 = await vbOf('design-canvas');
+  for (const k of ['x', 'y', 'w', 'h']) near(d2[k], d0[k], 0.05, `[${tag}] 2: back on Design, its viewBox ${k} is as it was`);
 
-  const prepBox = await evalJs(`(() => {
-    const svg = document.getElementById('prepare-canvas');
-    const sr = svg.getBoundingClientRect();
-    const vb = svg.viewBox.baseVal;
-    return { sr: { x: sr.x, y: sr.y, w: sr.width, h: sr.height }, vb: { x: vb.x, y: vb.y, w: vb.width, h: vb.height } };
-  })()`);
+  // 3. entered from Design again: follows Design (not Toolpath's last zoom)
+  await goStage(phone, 'prepare');
+  const p3 = await vbOf('prepare-canvas');
+  near(p3.cx, d0.cx, 0.05, `[${tag}] 3: again from Design: centre X`);
+  near(p3.cy, d0.cy, 0.05, `[${tag}] 3: again from Design: centre Y`);
+  near(p3.w, d0.w, 0.05, `[${tag}] 3: again from Design: width (not Toolpath's ${p2.w})`);
 
-  const dCx = designBox.vb.x + designBox.vb.w / 2;
-  const dCy = designBox.vb.y + designBox.vb.h / 2;
-  const pCx = prepBox.vb.x + prepBox.vb.w / 2;
-  const pCy = prepBox.vb.y + prepBox.vb.h / 2;
-  assert.ok(Math.abs(dCx - pCx) < 0.05, `[${tag}] view center X preserved: design=${dCx}, prepare=${pCx}`);
-  assert.ok(Math.abs(dCy - pCy) < 0.05, `[${tag}] view center Y preserved: design=${dCy}, prepare=${pCy}`);
-  assert.ok(Math.abs(designBox.vb.w - prepBox.vb.w) < 0.05, `[${tag}] view width preserved: design=${designBox.vb.w}, prepare=${prepBox.vb.w}`);
+  // 4a. from Simulation: the fit, clear of the panels
+  await goStage(phone, 'review');
+  await goStage(phone, 'prepare');
+  await framedClear(`[${tag}] 4a from Simulation`);
+  assert.deepStrictEqual(await designView(), dv0, `[${tag}] 4a: the fit wrote Toolpath's view only`);
+
+  // 4b. a page opened straight on Toolpath (the stored stage): the fit
+  await flushAutosave();
+  await evalJs(`localStorage.setItem('shaper-mode', 'prepare')`);
+  await navigate(`http://127.0.0.1:${port}/apps/shaper/index.html`, 15000);
+  await waitForApp('design-canvas');
+  await waitFor(`!document.getElementById('view-prepare').hidden && !!window.__prepareView && document.querySelectorAll('#prepare-world-group .sk-edge').length >= 4`, `[${tag}] 4b: the page opens on Toolpath with the rectangle`);
+  await sleep(300);
+  await framedClear(`[${tag}] 4b opened on Toolpath`);
+  await evalJs(`localStorage.setItem('shaper-mode', 'design')`);
+}
+
+// 4c. Fusion mode (no Design stage): an added selection is fitted clear of the panels
+async function fusionPhase(tag) {
+  await resetBufferLive(cdp, { port, host: 'shaper' });
+  await send('Page.addScriptToEvaluateOnNewDocument', { source: `if (new URLSearchParams(location.search).get('host') === 'fusion') window.adsk = { fusionSendData() { return '{}'; } };` });
+  await navigate(`http://127.0.0.1:${port}/apps/shaper/index.html?host=fusion&analytics=off`, 15000);
+  await waitFor(`!!window.fusionJavaScriptHandler && !!document.getElementById('btn-fusion-add-selection')`, 'the Fusion Toolpath bar');
+  const line = (x1, y1, x2, y2) => ({ type: 'line', x1, y1, x2, y2 });
+  const payload = { action: 'selection_data', version: 1, units: 'mm', coordSystem: { yAxis: 'up', frame: 'plane-2d' }, source: { kind: 'sketch', name: 'Sketch1' }, stock: { thicknessMm: null },
+    regions: [{ id: 'reg_0', label: 'Profile 1', cutType: null, depthMm: null, outer: { closed: true, segments: [line(0, 0, 40, 0), line(40, 0, 40, 30), line(40, 30, 0, 30), line(0, 30, 0, 0)] }, holes: [] }],
+    chains: [], warnings: [] };
+  await evalJs(`window.fusionJavaScriptHandler.handle('selection_data', ${JSON.stringify(JSON.stringify(payload))})`);
+  await waitFor(`/Added Sketch1/.test(document.getElementById('prepare-notice').textContent) && document.querySelectorAll('#prepare-world-group .sk-edge').length >= 4`, `[${tag}] the Fusion selection in Toolpath`);
+  await sleep(300);
+  await framedClear(`[${tag}] 4c Fusion mode`);
 }
 
 try {
-  await runPhase('desktop', false);
+  await syncPhase('desktop', false);
+  await fusionPhase('desktop');
   await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
-  await runPhase('phone', true);
+  await syncPhase('phone', true);
   console.log('design-prepare-view-sync-live.test.js: ok');
 } finally {
   await close();
-  fs.rmSync(tmp, { recursive: true, force: true });
 }

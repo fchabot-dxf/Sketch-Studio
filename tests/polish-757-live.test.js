@@ -76,7 +76,7 @@ try {
   await waitFor(`/No cuts assigned/.test(document.getElementById('review-info').textContent)`, 'the empty-state message', 30000);
   const empty = await evalJs(`import('/apps/shaper/src/main.js').then((m) => { const v = m.currentReviewView(); return { info: document.getElementById('review-info').textContent, meshes: v.inspect().meshes.length, board: v.lastBuild.board }; })`);
   console.log('empty design 3D: ' + JSON.stringify(empty));
-  assert.deepStrictEqual(empty, { info: 'No cuts assigned — assign cut types in Prepare first.', meshes: 0, board: 'none' }, '6: an empty design shows the message and no mesh');
+  assert.deepStrictEqual(empty, { info: 'No cuts assigned — assign cut types in Toolpath first.' /* TASK 1172: the stage's name */, meshes: 0, board: 'none' }, '6: an empty design shows the message and no mesh');
   await shot('desktop-6-empty-export-3d.png');
 
   // ── the tray ──

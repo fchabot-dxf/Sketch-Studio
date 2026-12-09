@@ -115,7 +115,7 @@ try {
   eq(exportFileOf(app.state), null, 'no file (it is the only operation)');
   ok(row(R1).missingBit && row(R1).sub.startsWith('Choose a tool'), 'its row asks, with the mark: ' + JSON.stringify(row(R1)));
   ok(!app.prepare.opList.inspect().items.some((i) => i.heading), 'TASK 1132: Prepare list has no bit-change heading rows');
-  eq(exportTickLine(describeOperations(app.state)), 'Exporting 0 of 1 operation (no tool: 1. Roughing · 14 mm). Choose a tool for it in Prepare to export it.', 'the Export step\'s line names it and asks');
+  eq(exportTickLine(describeOperations(app.state)), 'Exporting 0 of 1 operation (no tool: 1. Roughing · 14 mm). Choose a tool for it in Toolpath to export it.', 'the Export step\'s line names it and asks');
   // a pick makes it whole; TASK 1104: a Roughing takes the bit's step depth
   app.prepare.edit(R1);
   pick('em-slow');
@@ -184,7 +184,7 @@ try {
   ok(!planEntries().some((e) => e.opId === 'op-old') && planEntries().some((e) => e.opId === 'op-ok'), 'it has no entry; the other operation has');
   ok(!planReliefItems(app.state).some((it) => it.opId === 'op-old'), 'nothing of it in the 3D Review');
   { const f = exportFileOf(app.state); ok(f && !f.entries.some((e) => e.opId === 'op-old') && f.entries.some((e) => e.opId === 'op-ok'), 'the file leaves it out'); }
-  eq(exportTickLine(describeOperations(app.state)), 'Exporting 1 of 2 operations (no tool: 1. Pocket · 3 mm). Choose a tool for it in Prepare to export it. Place it with the same anchor as the earlier file.', 'the Export step names it and asks');
+  eq(exportTickLine(describeOperations(app.state)), 'Exporting 1 of 2 operations (no tool: 1. Pocket · 3 mm). Choose a tool for it in Toolpath to export it. Place it with the same anchor as the earlier file.', 'the Export step names it and asks');
   ok(row('op-old').missingBit && row('op-old').sub.startsWith('Choose a tool'), 'its row asks: ' + JSON.stringify(row('op-old')));
   app.prepare.edit('op-old');
   eq([q('.cut-bit-cur').textContent, lineEl().textContent], ['No tool', 'Choose a tool'], 'its card asks');

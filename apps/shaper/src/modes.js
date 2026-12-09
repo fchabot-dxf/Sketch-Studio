@@ -24,7 +24,7 @@ export const MODE_KEY = 'shaper-mode';
 
 export const SHAPER_STAGES = [
   commonStage('design'),
-  { id: 'prepare', label: 'Toolpath' },
+  commonStage('toolpath', 'prepare'), // TASK 1172: shown as "Toolpath" (the common table's word); the stage id stays 'prepare' (a stored one still opens it)
   { id: 'review', label: 'Simulation' },   // TASK 1113: the 3D board / 2D / Paths view and the Simulate player, shown as "Simulation" (the export actions are Prepare's, TASK 1113); its stage id stays 'review' (a stored one still opens it)
 ];
 

@@ -61,6 +61,7 @@ import { createGroupStatus } from './group-status.js'; // TASK 610: the one-line
 import { hintLabel, hintText } from './param-hints.js'; // TASK 770: THE table of labels and hints (the Export step's cards)
 import { bindHint, installHintTooltip } from './hint.js'; // TASK 805: the one tooltip at the cursor (hint.js); TASK 770: its texts are the table's
 import { mountTooltip } from '#ui/hint.js';
+import { COMMON_STEPS } from '#ui/stage-names.js'; // TASK 1172: the Toolpath stage's word (the stage label, declared once) in the sentences that name the stage
 
 // The running page's Export simulation and 3D view (null until they exist): read by the live tests through currentExportSim / currentReviewView.
 const shown = { exportSim: () => null, reviewView: () => null, fusionPart: () => null };
@@ -159,11 +160,11 @@ export function startShaperApp({
   // TASK 817 (owner turns 2745-2748): the operations' paths (and the Shaper file) are generated in the BACKGROUND, in a module worker running the same derivation module
   // (op-derive.js) the node tests run in-process (op-paths.js): set before anything reads the plan
   setPathsPort(workerPort(() => new Worker(new URL('./paths-worker.js', import.meta.url), { type: 'module' }))); // TASK 1140: a factory (the port replaces a worker busy with a job nobody wants)
-  const NO_CUTS = 'No cuts assigned — assign cut types in Prepare first.'; // the Export step's message with an empty plan (Generate, Download, the 2D view)
+  const NO_CUTS = `No cuts assigned — assign cut types in ${COMMON_STEPS.toolpath} first.`; // the Export step's message with an empty plan (Generate, Download, the 2D view)
   // TASK 798: the message when the plan has operations but none is ticked (Generate, Download, Send to ShaperHub)
-  const NOTHING_TICKED = "Every operation is unticked: tick one in Prepare's Operations list to export it.";
+  const NOTHING_TICKED = `Every operation is unticked: tick one in ${COMMON_STEPS.toolpath}'s Operations list to export it.`;
   // TASK 1111: the message when the ticked operations have no bit (tool-table.js missingBit: they make no toolpath)
-  const NO_TOOL = 'The ticked operations have no tool: open one in Prepare and choose its tool to export it.';
+  const NO_TOOL = `The ticked operations have no tool: open one in ${COMMON_STEPS.toolpath} and choose its tool to export it.`;
   const emptyExportText = () => (storeOps().some((op) => isTicked(op) && missingBit({ cutType: op.type, ...op.settings })) ? NO_TOOL : planEntries().length ? NOTHING_TICKED : NO_CUTS);
   const TICKED = Object.freeze({ ticked: true }); // TASK 798: the ticked operations (cut-plan.js planEntries' one filter)
 
@@ -681,7 +682,7 @@ export function startShaperApp({
     const from = mode === 'new' || !pendingQuestion ? 0 : pendingQuestion.from || 0;
     const payload = await generateShaperSvgPayload({ say: (t) => showSyncStatus('is-loading', t) }); // TASK 817: waits for the paths being generated
     if (!payload) {
-      showSyncStatus('is-error', 'No cuts assigned in Prepare.');
+      showSyncStatus('is-error', `No cuts assigned in ${COMMON_STEPS.toolpath}.`);
       return;
     }
     const typed = syncFilename.value; // the function applies the name rule (shaper-cloud.js shaperFileName)

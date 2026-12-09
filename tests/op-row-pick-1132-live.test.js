@@ -10,6 +10,7 @@ import path from 'node:path';
 import { launchBrowser, sleep } from './helpers/cdp-browser.js';
 import { touchGestures } from './helpers/touch-gestures.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
+import { frameDesignLive } from './helpers/frame-design.js'; // TASK 1172: Design framed on the drawing before Toolpath follows it
 import { okLive, typeLive, rowMenuActionLive } from './helpers/prepare-open-live.js';
 
 const EVIDENCE_DIR = process.env.EVIDENCE_DIR || path.resolve('.evidence/1132');
@@ -102,7 +103,7 @@ try {
     await openMode('design');
     await waitFor('!!(window.__designController && window.__designController.state)', 'design controller ready');
     assert.strictEqual(await draw(), 13, label + ': drawn');
-    await openMode('prepare');
+    await frameDesignLive(evalJs); await openMode('prepare');
     await listOpen(false);
     // the model tapped, then a new operation: its card holds that shape (each type), its paths derive
     for (const [type, at] of [['roughing', [120, 20]], ['interior', [120, 20]], ['pocket', [0, 20]]]) { // TASK 1153: an Inside, not a Contour (refused on a drawn shape)

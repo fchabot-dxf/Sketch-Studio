@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { launchBrowser, sleep } from './helpers/cdp-browser.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
+import { frameDesignLive } from './helpers/frame-design.js'; // TASK 1172: Design framed on the drawing before Toolpath follows it
 import { previewLive } from './helpers/prepare-open-live.js'; // TASK 817: the open operation's paths are drawn on its Preview
 import { createFakeShaperApi, FAKE_LOGIN, FAKE_TOKEN } from './shaperhub-fake-api.js';
 import { handleShaperUpload } from '../packages/core/shaper-cloud.js';
@@ -166,7 +167,7 @@ try {
     st.saveState('draw'); })()`);
 
   // Switch to Prepare, assign Pocket cut, verify Direction legend hint works
-  await clickEl('.sk-header-tab[data-tab="prepare"]');
+  await frameDesignLive(evalJs); await clickEl('.sk-header-tab[data-tab="prepare"]');
   await waitFor(`!document.getElementById('view-prepare').hidden`, 'Prepare tab');
   const worldPt = await evalJs(`(() => { const svg = document.getElementById('prepare-canvas'); const pt = svg.createSVGPoint(); pt.x = 60; pt.y = 10; const s = pt.matrixTransform(svg.getScreenCTM()); return { x: Math.round(s.x), y: Math.round(s.y) }; })()`);
   await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: worldPt.x, y: worldPt.y, button: 'left', buttons: 1, clickCount: 1 });

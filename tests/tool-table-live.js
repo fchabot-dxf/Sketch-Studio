@@ -9,6 +9,7 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
 import { sleep } from './helpers/cdp-browser.js';
+import { frameDesignLive } from './helpers/frame-design.js'; // TASK 1172: Design framed on the drawing before Toolpath follows it
 import { openPocketPage } from './helpers/pocket-live.js';
 import { REVIEW_BUILT } from './helpers/review-built.js'; // TASK 880: the 3D build is waited for through lastBuild (no build line on screen)
 
@@ -24,7 +25,7 @@ export async function toolTablePhase({ phone }) {
   try {
     await evalJs(`import('/packages/core/settings-manager.js').then((m) => m.default.set('SHAPER_TOOL_TABLE', null, { persist: 'local' }))`); // first use: the defaults
     await draw();
-    await openMode('prepare');
+    await frameDesignLive(evalJs); await openMode('prepare');
     await sleep(500);
     await t.clickWorldRaw(0, 35); // the rectangle A's left edge: selected (the quick flow's type menu)
     await pickType('pocket', { bit: false }); // TASK 1111: no bit picked: the card asks

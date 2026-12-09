@@ -12,6 +12,7 @@ import path from 'node:path';
 import { launchBrowser, sleep } from './helpers/cdp-browser.js';
 import { touchGestures } from './helpers/touch-gestures.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
+import { frameDesignLive } from './helpers/frame-design.js'; // TASK 1172: Design framed on the drawing before Toolpath follows it
 import { pickOpenLive } from './bits-1111.js';
 
 const EVIDENCE_DIR = path.resolve('.evidence/1163');
@@ -86,7 +87,7 @@ try {
     await openMode('design');
     await waitFor('!!(window.__designController && window.__designController.state)', 'design controller ready');
     await draw();
-    await openMode('prepare');
+    await frameDesignLive(evalJs); await openMode('prepare');
     await waitFor('!!window.__prepareView', D + ': Prepare mounted');
     await sleep(400);
     await closeList();

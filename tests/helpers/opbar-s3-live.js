@@ -17,6 +17,7 @@ import path from 'node:path';
 import { launchBrowser, sleep } from './cdp-browser.js';
 import { touchGestures } from './touch-gestures.js';
 import { resetBufferLive } from './reset-buffer.js';
+import { frameDesignLive } from './frame-design.js'; // TASK 1172: Design framed on the drawing before Toolpath follows it
 import { pressExportAction } from './export-actions.js'; // TASK 880: the Export actions are the header's (the drawer's on a phone)
 import { pickOpenLive } from '../bits-1111.js'; // TASK 1111: a new operation picks a bit
 
@@ -122,6 +123,7 @@ export async function opbarPhase(part) {
       await openMode('design');
       await waitFor('!!(window.__designController && window.__designController.state)', 'design controller ready');
       assert.strictEqual(await draw(), 13, D + ': drawn');
+      await frameDesignLive(evalJs);
       const designRibbon = await evalJs(`JSON.stringify((() => { const r = document.querySelector('#design-ribbon').getBoundingClientRect(); return [r.top, r.height]; })())`);
       await openMode('prepare');
       await listOpen(D === 'desktop');

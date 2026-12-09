@@ -20,6 +20,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { launchBrowser, sleep } from './cdp-browser.js';
+import { frameDesignLive } from './frame-design.js'; // TASK 1172: Design framed on the drawing before Toolpath follows it
 import { touchGestures } from './touch-gestures.js';
 import { probe, tipProblems } from './tooltip-live.js';
 import { clickOpenLive, stepLive, typeLive, selectedLive, okLive } from './prepare-open-live.js'; // TASK S2: an operation is opened, changed, confirmed; TASK S3: a new one from the toolbar
@@ -225,7 +226,7 @@ export async function setupPockets(t, label) {
     await waitFor('!!(window.__designController && window.__designController.state)', 'design controller ready');
     await evalJs(`import('/tests/helpers/plan-v2.js').then((m) => m.V2_PLAN.clear())`);
     assert.strictEqual(await draw(), 18, label + ': drawn');
-    await openMode('prepare');
+    await frameDesignLive(evalJs); await openMode('prepare');
     if (phone && !await evalJs(`document.querySelector('#prepare-ops .ops-body').hidden`)) await clickEl('#prepare-ops .ops-head'); // the folded bar keeps the card free
     // the rectangle pocket: Pocket, depth, bit 6 mm (1/4 in on the phone)
     const pickRect = async () => { await clickWorld(60, 35); await selectedLive(t, label + ': the rectangle selected'); }; // TASK S3: a click shows no card (its operation, if any, is opened by clickWorld)

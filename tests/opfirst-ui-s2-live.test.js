@@ -20,6 +20,7 @@ import path from 'node:path';
 import { launchBrowser, sleep } from './helpers/cdp-browser.js';
 import { touchGestures } from './helpers/touch-gestures.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
+import { frameDesignLive } from './helpers/frame-design.js'; // TASK 1172: Design framed on the drawing before Toolpath follows it
 import { probe, tipProblems } from './helpers/tooltip-live.js';
 import { okLive, openOpLive, typeLive, rowMenuActionLive } from './helpers/prepare-open-live.js';
 
@@ -129,7 +130,7 @@ try {
     await openMode('design');
     await waitFor('!!(window.__designController && window.__designController.state)', 'design controller ready');
     assert.strictEqual(await draw(), 13, label + ': drawn');
-    await openMode('prepare');
+    await frameDesignLive(evalJs); await openMode('prepare');
     await listOpen(false);
     const ref = await outside();
     console.log(label + ' outside boxes: ' + JSON.stringify(ref));

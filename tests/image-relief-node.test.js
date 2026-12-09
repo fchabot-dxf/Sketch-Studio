@@ -30,6 +30,11 @@ ok(proc.data[Math.floor(srcH / 2) * srcW + Math.floor(srcW / 2)] > 0.8, 'center 
 const inv = processDepthGrid(raw, srcW, srcH, { cutoff: 0, smooth: 0, invert: true });
 ok(inv.data[0] > 0.8 && inv.data[Math.floor(srcH / 2) * srcW + Math.floor(srcW / 2)] < 0.2, 'invert flips heights');
 
+const alphaMask = new Uint8Array(srcW * srcH);
+for (let y = 0; y < srcH; y++) for (let x = 0; x < srcW; x++) alphaMask[y * srcW + x] = (x >= 10 && x <= 30 && y >= 5 && y <= 25) ? 1 : 0;
+const masked = processDepthGrid(raw, srcW, srcH, { cutoff: 0, smooth: 1, invert: true, mask: alphaMask });
+ok(masked.data[0] === 0 && masked.data[Math.floor(srcH / 2) * srcW + Math.floor(srcW / 2)] >= 0, 'transparent mask pixels stay strictly 0 even with invert and smoothing');
+
 ok(gridSideForWidth(100, 40, 30, 3) === 300, '3 px/mm on 100 mm -> 300 px');
 ok(gridSideForWidth(20, 40, 30, 1.5) === 96, 'clamped to 96 px min');
 ok(gridSideForWidth(200, 40, 30, 4.5) === 320, 'clamped to 320 px max on mobile');

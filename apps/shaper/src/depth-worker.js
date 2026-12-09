@@ -89,23 +89,51 @@ self.addEventListener('message', async (ev) => {
     ctx.drawImage(bitmap, 0, 0, w, h);
     if (typeof bitmap.close === 'function') bitmap.close();
     const imgData = ctx.getImageData(0, 0, w, h);
+    const rgba = new Uint8ClampedArray(imgData.data.buffer);
+    const alpha = new Uint8Array(w * h);
+    let hasAlpha = false;
+    for (let i = 0; i < w * h; i++) {
+      const a = rgba[i * 4 + 3];
+      if (a >= 128) {
+        alpha[i] = 1;
+      } else {
+        hasAlpha = true;
+        alpha[i] = 0;
+        // Neutral mid-gray behind transparent pixels so RGB model isn't skewed
+        rgba[i * 4] = 128; rgba[i * 4 + 1] = 128; rgba[i * 4 + 2] = 128; rgba[i * 4 + 3] = 255;
+      }
+    }
     const mod = await import(TRANSFORMERS_URL);
-    const rawImg = new mod.RawImage(new Uint8ClampedArray(imgData.data.buffer), w, h, 4);
+    const rawImg = new mod.RawImage(rgba, w, h, 4);
     const out = await estimator(rawImg);
     const depth = out && out.predicted_depth ? out.predicted_depth : null;
     if (!depth || !depth.data || !depth.dims) throw new Error('Depth model returned no depth map');
     const dims = depth.dims;
     const H = dims[dims.length - 2], W = dims[dims.length - 1];
+    const mask = hasAlpha ? new Uint8Array(W * H) : null;
+    if (mask) {
+      for (let y = 0; y < H; y++) {
+        const sy = Math.min(h - 1, Math.round((y / Math.max(1, H - 1)) * (h - 1)));
+        for (let x = 0; x < W; x++) {
+          const sx = Math.min(w - 1, Math.round((x / Math.max(1, W - 1)) * (w - 1)));
+          mask[y * W + x] = alpha[sy * w + sx];
+        }
+      }
+    }
     const raw = new Float32Array(depth.data.length);
     let mn = Infinity, mx = -Infinity;
     for (let i = 0; i < depth.data.length; i++) {
+      if (mask && !mask[i]) continue;
       const v = depth.data[i];
       if (v < mn) mn = v;
       if (v > mx) mx = v;
     }
     const span = mx - mn > 1e-6 ? mx - mn : 1;
-    for (let i = 0; i < depth.data.length; i++) raw[i] = (depth.data[i] - mn) / span;
-    self.postMessage({ id, type: 'done', W, H, data: raw, backend: info.device, modelLabel: info.modelLabel, deviceLabel: info.deviceLabel }, [raw.buffer]);
+    for (let i = 0; i < depth.data.length; i++) {
+      raw[i] = (mask && !mask[i]) ? 0 : (depth.data[i] - mn) / span;
+    }
+    const xfer = mask ? [raw.buffer, mask.buffer] : [raw.buffer];
+    self.postMessage({ id, type: 'done', W, H, data: raw, mask, hasAlpha, backend: info.device, modelLabel: info.modelLabel, deviceLabel: info.deviceLabel }, xfer);
   } catch (err) {
     self.postMessage({ id, type: 'error', message: (err && err.message) || String(err) });
   }

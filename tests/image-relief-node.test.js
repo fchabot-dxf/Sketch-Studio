@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { open } from './helpers/node-app.js';
 import SettingsManager from '#core/settings-manager.js';
-import { processDepthGrid, heightmapToMesh } from '../apps/shaper/src/image-relief.js';
+import { processDepthGrid, heightmapToMesh, gridSideForWidth } from '../apps/shaper/src/image-relief.js';
 import { addOnRelief } from './relief-op-1078.js';
 import { pickOpen } from './bits-1111.js';
 import { storeOps } from '../apps/shaper/src/operations-store.js';
@@ -29,6 +29,10 @@ ok(proc.data[Math.floor(srcH / 2) * srcW + Math.floor(srcW / 2)] > 0.8, 'center 
 
 const inv = processDepthGrid(raw, srcW, srcH, { cutoff: 0, smooth: 0, invert: true });
 ok(inv.data[0] > 0.8 && inv.data[Math.floor(srcH / 2) * srcW + Math.floor(srcW / 2)] < 0.2, 'invert flips heights');
+
+ok(gridSideForWidth(100, 40, 30, 3) === 300, '3 px/mm on 100 mm -> 300 px');
+ok(gridSideForWidth(20, 40, 30, 1.5) === 96, 'clamped to 96 px min');
+ok(gridSideForWidth(200, 40, 30, 4.5) === 320, 'clamped to 320 px max');
 
 // 2. Watertight triangle mesh + Shaper import + Roughing/Contour
 const { tris, widthMm, heightMm, depthMm } = heightmapToMesh(raw, srcW, srcH, { widthMm: 80, depthMm: 10, cutoff: 0.2, smooth: 1 });

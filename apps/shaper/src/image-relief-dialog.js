@@ -1,5 +1,5 @@
 // apps/shaper/src/image-relief-dialog.js — Modal dialog for Image -> Depth Anything V2 heightmap -> 3D Relief on canvas.
-import { processDepthGrid, heightmapToMesh } from './image-relief.js';
+import { processDepthGrid, heightmapToMesh, gridSideForWidth, DEFAULT_PX_PER_MM } from './image-relief.js';
 import SettingsManager from '#core/settings-manager.js';
 import { basePer } from '#core/units.js';
 
@@ -18,7 +18,8 @@ function injectStyles() {
   s.textContent = `
     .sk-ir-backdrop { position: fixed; inset: 0; z-index: 9500; background: rgba(7,10,18,0.72); display: flex; align-items: center; justify-content: center; padding: 14px; }
     .sk-ir-dlg { width: min(440px, 100%); max-height: 92dvh; overflow-y: auto; background: var(--sk-prep-card-bg, #151924); color: var(--sk-prep-chip-text, #e2e8f0); border-radius: 14px; padding: 16px; box-shadow: 0 12px 36px rgba(0,0,0,0.55); font: 14px 'IBM Plex Sans', system-ui, sans-serif; display: flex; flex-direction: column; gap: 12px; }
-    .sk-ir-head { display: flex; align-items: center; justify-content: space-between; font-size: 15px; font-weight: 600; }
+    .sk-ir-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 15px; font-weight: 600; }
+    .sk-ir-badge { font-size: 11px; font-weight: 500; padding: 2px 7px; border-radius: 99px; background: rgba(255,255,255,0.08); color: var(--sk-prep-unit, #94a3b8); margin-left: auto; white-space: nowrap; }
     .sk-ir-close { all: unset; width: 36px; height: 36px; display: flex; align-items: center; justify-content: center; border-radius: 8px; cursor: pointer; font-size: 18px; color: var(--sk-prep-unit, #94a3b8); }
     .sk-ir-close:hover { background: rgba(255,255,255,0.08); }
     .sk-ir-preview-wrap { position: relative; width: 100%; min-height: 180px; max-height: 260px; background: repeating-conic-gradient(#1f2636 0% 25%, #181d2a 0% 50%) 0 0 / 16px 16px; border-radius: 10px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
@@ -65,6 +66,7 @@ export async function pickAndImportImage({ onInsert, onError = () => {} }) {
     <div class="sk-ir-dlg" role="dialog" aria-modal="true" aria-label="Image to Relief">
       <div class="sk-ir-head">
         <span>Image to Relief</span>
+        <span class="sk-ir-badge">Detecting device…</span>
         <button type="button" class="sk-ir-close" aria-label="Close">&times;</button>
       </div>
       <div class="sk-ir-preview-wrap">
@@ -82,6 +84,10 @@ export async function pickAndImportImage({ onInsert, onError = () => {} }) {
         <label class="sk-ir-field">
           <span class="sk-ir-lbl"><span>Depth Z (${ul})</span></span>
           <input type="number" step="any" min="0.5" class="sk-ir-input sk-ir-depth" value="${Number((12 / per).toFixed(2))}">
+        </label>
+        <label class="sk-ir-field full">
+          <span class="sk-ir-lbl"><span>Resolution (px/mm)</span><span class="sk-ir-res-val">${DEFAULT_PX_PER_MM.toFixed(1)} px/mm</span></span>
+          <input type="range" min="1.5" max="4.5" step="0.5" value="${DEFAULT_PX_PER_MM}" class="sk-ir-range sk-ir-res">
         </label>
         <label class="sk-ir-field full">
           <span class="sk-ir-lbl"><span>Background cutoff</span><span class="sk-ir-cut-val">15%</span></span>
@@ -104,16 +110,30 @@ export async function pickAndImportImage({ onInsert, onError = () => {} }) {
   document.body.appendChild(backdrop);
 
   const q = (s) => backdrop.querySelector(s);
+  const badgeEl = q('.sk-ir-badge');
   const statusEl = q('.sk-ir-status'), msgEl = q('.sk-ir-msg'), barEl = q('.sk-ir-bar-fill');
   const canvasEl = q('.sk-ir-canvas'), okBtn = q('.sk-ir-ok');
-  const widthIn = q('.sk-ir-width'), depthIn = q('.sk-ir-depth');
+  const widthIn = q('.sk-ir-width'), depthIn = q('.sk-ir-depth'), resIn = q('.sk-ir-res');
   const cutIn = q('.sk-ir-cut'), smIn = q('.sk-ir-sm'), invIn = q('.sk-ir-inv');
-  const cutVal = q('.sk-ir-cut-val'), smVal = q('.sk-ir-sm-val');
+  const cutVal = q('.sk-ir-cut-val'), smVal = q('.sk-ir-sm-val'), resVal = q('.sk-ir-res-val');
 
   let raw = null, srcW = 0, srcH = 0, closed = false;
   const close = () => { if (!closed) { closed = true; backdrop.remove(); } };
 
+  const updateResLabel = () => {
+    const pxMm = Number(resIn.value) || DEFAULT_PX_PER_MM;
+    if (raw) {
+      const wMm = Math.max(1, (Number(widthIn.value) || 0) * per || 120);
+      const side = gridSideForWidth(wMm, srcW, srcH, pxMm);
+      const scale = Math.min(1, side / Math.max(srcW, srcH));
+      resVal.textContent = `${pxMm.toFixed(1)} px/mm · ${Math.round(srcW * scale)}×${Math.round(srcH * scale)}`;
+    } else {
+      resVal.textContent = `${pxMm.toFixed(1)} px/mm`;
+    }
+  };
+
   const renderPreview = () => {
+    updateResLabel();
     if (!raw) return;
     const cutoff = Number(cutIn.value) / 100;
     const smooth = Number(smIn.value);
@@ -138,7 +158,7 @@ export async function pickAndImportImage({ onInsert, onError = () => {} }) {
     ctx.putImageData(img, 0, 0);
   };
 
-  for (const el of [cutIn, smIn, invIn]) el.addEventListener('input', renderPreview);
+  for (const el of [cutIn, smIn, invIn, resIn, widthIn]) el.addEventListener('input', renderPreview);
 
   return new Promise((resolve) => {
     const cancel = () => { close(); resolve(null); };
@@ -148,12 +168,14 @@ export async function pickAndImportImage({ onInsert, onError = () => {} }) {
       if (!raw || okBtn.getAttribute('aria-disabled') === 'true') return;
       const widthMm = Math.max(1, (Number(widthIn.value) || 0) * per || 120);
       const depthMm = Math.max(0.5, (Number(depthIn.value) || 0) * per || 12);
+      const pxPerMm = Number(resIn.value) || DEFAULT_PX_PER_MM;
       const { tris } = heightmapToMesh(raw, srcW, srcH, {
         widthMm,
         depthMm,
         cutoff: Number(cutIn.value) / 100,
         smooth: Number(smIn.value),
         invert: invIn.checked,
+        maxSide: gridSideForWidth(widthMm, srcW, srcH, pxPerMm),
       });
       const base = String(file.name || 'image').replace(/\.[^.]+$/, '') + '.stl';
       close();
@@ -169,9 +191,12 @@ export async function pickAndImportImage({ onInsert, onError = () => {} }) {
           const m = ev.data || {};
           if (m.id !== id) return;
           if (closed) { w.removeEventListener('message', onMsg); return; }
+          if (m.deviceLabel && m.backend && m.modelLabel) {
+            badgeEl.textContent = `${m.deviceLabel} · ${m.backend.toUpperCase()} · ${m.modelLabel}`;
+          }
           if (m.type === 'progress') {
             if (m.phase === 'download' && Number.isFinite(m.progress)) {
-              msgEl.textContent = `Loading depth model (${m.backend || 'ai'})… ${m.progress}%`;
+              msgEl.textContent = `Loading ${m.modelLabel || ''} model (${m.backend || 'ai'})… ${m.progress}%`;
               barEl.style.width = `${m.progress}%`;
             } else if (m.phase === 'infer') {
               msgEl.textContent = `Analyzing image (${m.backend || 'ai'})…`;

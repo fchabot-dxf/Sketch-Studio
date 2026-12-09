@@ -1,7 +1,17 @@
 // apps/shaper/src/image-relief.js — Pure heightmap processing (cutoff, smooth, invert) & watertight triangle mesh builder.
 // Produces a Float32Array (9 floats per triangle) compatible with Shaper's STL slicer & relief pipeline.
 
-const MAX_GRID_SIDE = 140;
+const MIN_GRID_SIDE = 96;
+const MAX_GRID_SIDE = 320;
+export const DEFAULT_PX_PER_MM = 3;
+
+/** Compute target longest grid side in pixels from physical `widthMm` and desired `pxPerMm` (clamped to [96, 320]). */
+export function gridSideForWidth(widthMm, srcW, srcH, pxPerMm = DEFAULT_PX_PER_MM) {
+  const wMm = Math.max(1, Number(widthMm) || 120);
+  const hMm = wMm * (srcH / srcW);
+  const target = Math.round(Math.max(wMm, hMm) * Math.max(0.5, Number(pxPerMm) || DEFAULT_PX_PER_MM));
+  return Math.max(MIN_GRID_SIDE, Math.min(MAX_GRID_SIDE, target));
+}
 
 /** Process raw normalized depth grid [0..1] with invert, cutoff [0..0.95], and separable box blur `smooth` (0..4). */
 export function processDepthGrid(raw, srcW, srcH, { cutoff = 0, smooth = 0, invert = false, maxSide = MAX_GRID_SIDE } = {}) {

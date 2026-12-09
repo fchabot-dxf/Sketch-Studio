@@ -26,7 +26,7 @@ const EVIDENCE_DIR = path.resolve('.evidence/718');
 fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
 const realSolid = fs.readFileSync(new URL('./fixtures/real-solid-plate-711.json', import.meta.url), 'utf8');
 const r3Fillet = fs.readFileSync(new URL('./fixtures/sa7-slope/03-pocket-floor-fillet.json', import.meta.url), 'utf8');
-const NO_CUTS = 'No cuts assigned — assign cut types in Prepare first.';
+const NO_CUTS = 'No cuts assigned — assign cut types in Toolpath first.'; // TASK 1172: the stage's name (Toolpath)
 
 const cdp = await launchBrowser({ tag: '718-export-2d', width: 1280, height: 800 });
 if (!cdp) { console.log('skipped: no headless Edge/Chrome binary installed'); process.exit(0); }

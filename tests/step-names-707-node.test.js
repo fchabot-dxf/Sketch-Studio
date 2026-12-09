@@ -11,7 +11,7 @@ let checks = 0;
 const eq = (a, b, msg) => { assert.deepStrictEqual(a, b, msg); checks++; };
 
 // the shared declaration
-eq(COMMON_STEP_ORDER.map((k) => COMMON_STEPS[k]), ['Design', 'Prepare', 'Export'], 'the three common words, in order');
+eq(COMMON_STEP_ORDER.map((k) => COMMON_STEPS[k]), ['Design', 'Prepare', 'Toolpath', 'Export'], "the common words, in order (TASK 1172: Toolpath declared here, in Prepare's place)");
 eq(commonStage('prepare', 'toolpath', { blurb: 'x' }), { id: 'toolpath', label: 'Prepare', blurb: 'x' }, 'commonStage: the app keeps its id and extras, the label is shared');
 assert.throws(() => commonStage('review'), /unknown common step/); checks++;
 
@@ -19,10 +19,10 @@ assert.throws(() => commonStage('review'), /unknown common step/); checks++;
 const labels = (stages) => stages.map((s) => s.label);
 const common = (stages) => labels(stages).filter((l) => Object.values(COMMON_STEPS).includes(l));
 
-// Shaper: Design, Toolpath (stage id 'prepare'), Simulation (stage id 'review'; TASK 1113). TASK 741: its own Vcarve step is gone (a V-groove is a cut with the V-bit cutter shape)
+// Shaper: Design, Toolpath (stage id 'prepare'; TASK 1172: the common table's word, commonStage('toolpath', 'prepare')), Simulation (stage id 'review'; TASK 1113). TASK 741: its own Vcarve step is gone (a V-groove is a cut with the V-bit cutter shape)
 eq(labels(SHAPER_STAGES), ['Design', 'Toolpath', 'Simulation'], 'Shaper: Design, Toolpath, Simulation');
 eq(SHAPER_STAGES.map((s) => s.id), ['design', 'prepare', 'review'], 'Shaper: the stage ids are unchanged');
-eq(common(SHAPER_STAGES), ['Design'], 'Shaper: the common words in the common order');
+eq(common(SHAPER_STAGES), ['Design', 'Toolpath'], 'Shaper: the common words in the common order (TASK 1172: Toolpath is declared, not typed in modes.js)');
 eq(labels(shaperStagesFor({ fusion: true })), ['Toolpath', 'Simulation'], 'Shaper in Fusion mode: Toolpath, Simulation');
 for (const old of ['design', 'prepare', 'review', 'simexport']) {
   eq(resolveInitialMode(old), old === 'simexport' ? 'review' : old, `Shaper: a stored "${old}" opens the same stage as before`);

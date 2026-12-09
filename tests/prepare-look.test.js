@@ -7,6 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CUT_TYPES } from '../apps/shaper/src/shaper.js';
 import { launchBrowser, sendRealKey, sleep } from './helpers/cdp-browser.js';
+import { frameDesignLive } from './helpers/frame-design.js'; // TASK 1172: Design framed on the drawing before Toolpath follows it
 import { clickOpenLive, openOpLive, okLive } from './helpers/prepare-open-live.js'; // TASK S2: an operation is opened, changed, confirmed
 import { CARD_TYPE_JS } from './helpers/card-type.js'; // TASK 1105: the card's title names the type (no cut type row)
 import { showRowLive } from './card-tab-1107.js'; // TASK 1107: every operation card is tabbed (a row's tab pressed first, as a user does)
@@ -75,7 +76,7 @@ await (async () => {
       V2_PLAN.set(keyOf('chain', C[0].id), { cutType: 'online', ...base });
       V2_PLAN.set(keyOf('chain', C[1].id), { cutType: 'guide', cutDepth: 'unset', cutOffset: 0, toolDia: 6.35 });
     })()`);
-    await clickEl('.sk-header-tab[data-tab="prepare"]');
+    await frameDesignLive(evalJs); await clickEl('.sk-header-tab[data-tab="prepare"]');
     await waitFor(`!!document.querySelector('#prepare-canvas .sk-edge') && !!document.getElementById('prepare-canvas').getScreenCTM()`, 'prepare view drawn');
     const world = (wx, wy) => evalJs(`(() => { const s = document.getElementById('prepare-canvas'); const p = s.createSVGPoint(); p.x = ${wx}; p.y = ${wy}; const q = p.matrixTransform(s.getScreenCTM()); return { x: Math.round(q.x), y: Math.round(q.y) }; })()`);
     const move = async (x, y) => { await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: 'none' }); await sleep(200); };

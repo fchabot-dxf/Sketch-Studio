@@ -222,7 +222,7 @@ try {
     }
     // the stage's names: Simulation (id review), never Export
     const names = async () => evalJs(`[...document.querySelectorAll(${c.mobile ? "'.sk-sidebar-stage'" : "'.sk-header-tab'"})].map((b) => b.textContent.trim())`);
-    if (!c.mobile) assert.deepStrictEqual(await names(), c.q ? ['Prepare', 'Simulation'] : ['Design', 'Prepare', 'Simulation'], D + ': the stage names');
+    if (!c.mobile) assert.deepStrictEqual(await names(), c.q ? ['Toolpath', 'Simulation'] : ['Design', 'Toolpath', 'Simulation'], D + ': the stage names (merge 6cb67efd / TASK 1172: Toolpath)');
     await openStage('review');
     assert.strictEqual(await evalJs(`document.getElementById('review-settings').hidden`), false, D + ': Simulation: the settings are back');
     console.log(D + ': ok');

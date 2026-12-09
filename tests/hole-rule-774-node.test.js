@@ -101,7 +101,7 @@ for (const name of ['plate', 'plate-owned']) {
   eq(counts(r), { keptHoles: 0, lostHoles: 1 }, 'own-island: counted as not kept');
   eq(JSON.stringify([...V2_PLAN]), JSON.stringify(sidecar.cutPlan), 'own-island: the plan is unchanged');
   eq(state.profiles.length, 0, 'own-island: no profile made');
-  eq(cutPlanNotice(r), 'Cut plan updated: 1 cut no longer has its holes from other sketches (a hole has its own cut): check it in Prepare', 'own-island: the notice names it');
+  eq(cutPlanNotice(r), 'Cut plan updated: 1 cut no longer has its holes from other sketches (a hole has its own cut): check it in Toolpath' /* TASK 1172: the stage's name */, 'own-island: the notice names it');
   ok(exportNow(state) !== baseline('own-island'), 'own-island: (its export differs from before 27c00a4: reported, owner decision)');
 }
 

@@ -506,7 +506,8 @@ export function createPrepareStage({ getController, getMode, history, panelEl, c
   // SP1a/SP1c: (re)mount the Prepare view on the shared Design sketch (no 2nd engine/RAF). TASK 460: also called after a document
   // restore so Prepare shows the restored geometry and cut plan.
   let meshPreview = null; // TASK 1126: the Mesh card's pending change on the canvas (stl-import.js previewOf), kept across a re-mount
-  function mountPrepare() {
+  // TASK 1172: `follow` = Design's view, to show its centre and width (entering FROM Design: `enter` below); none = the first fit (avoidEl, inset), as every other mount
+  function mountPrepare(follow = null) {
     ensureSketch();
     placeRibbon(); // TASK S3: the toolbar's layout now (the first fit keeps the drawing out from under it: opsInset)
     const designController = getController();
@@ -517,7 +518,7 @@ export function createPrepareStage({ getController, getMode, history, panelEl, c
     prepareView = mountPrepareView(st, canvasEl, {
       rowOpId: () => rowId, // TASK 1132: the canvas shows the tapped row's operation only (null after a canvas selection: every operation of a selected shape)
       rowChunk: () => rowChunk, // TASK 1164: tapped depth-group sub-row
-      onSelectionChange: () => { rowId = null; rowChunk = null; refreshCutPanel(); }, onNotice: prepareNotice, avoidEl: panelEl, inset: opsInset(), // TASK S2: a canvas selection: no row is the selected one
+      onSelectionChange: () => { rowId = null; rowChunk = null; refreshCutPanel(); }, onNotice: prepareNotice, avoidEl: panelEl, inset: opsInset(), follow, // TASK S2: a canvas selection: no row is the selected one
       onCommitTabs: (opId, key, tabsAt) => sessionEdit(() => { const op = opById(opId); if (op) setShapeTabsAt(op, key, tabsAt, st); }), // TASK 822: dragging one of its tabs (that membership's tabsAt)
       onCommitSupports: (opId, key, edits) => sessionEdit(() => { const op = opById(opId); if (op) setShapeSupportEdits(op, key, edits, st); }), // TASK 1122: a support moved / removed / by hand or with the Shaper (TASK 1125: no size of its own) (that membership's edits)
       onCommitSupportGrid: (opId, patch) => sessionEdit(() => { const op = opById(opId); if (op) setOpFields(op, patch, st); }), // TASK 1122: the whole grid moved (the Roughing's Grid X / Y)
@@ -554,7 +555,8 @@ export function createPrepareStage({ getController, getMode, history, panelEl, c
   return {
     hostSnapshot: { capture: capturePrepare, restore: restoreCutPlanFromHistory }, // TASK 463: the cut plan rides in the shared undo snapshots (TASK 743: + the operation order)
     mount: mountPrepare,
-    enter: (enteringMode) => { if (enteringMode || !prepareView) { commitSession(); mountPrepare(); } }, // the mode router's hook: entering Prepare mounts it afresh
+    // the mode router's hook: entering Prepare mounts it afresh; TASK 1172: entered FROM Design, it follows Design's view (a copy of its centre and width: one way)
+    enter: (enteringMode, from, fromBox) => { if (enteringMode || !prepareView) { commitSession(); mountPrepare(from === 'design' ? { view: getController().state.view, box: fromBox } : null); } }, // TASK 1172: Design's view and its canvas's page box (modes.js)
     leave: () => commitSession(), // TASK S2: leaving Prepare (the mode router's afterShow, another mode) = OK on the open operation
     view: () => prepareView,
     captureSession, restoreSession, // TASK 605: the tab's Prepare selection + view (shaper-session.js)

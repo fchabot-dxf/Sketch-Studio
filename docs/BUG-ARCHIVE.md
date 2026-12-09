@@ -5210,8 +5210,8 @@ Audit-only findings live in their dedicated audit documents rather than being du
 - **Family:** `ui-input`
 - **History:** reported by the owner 2026-12-08; reproduced on the phone viewport and fixed in task `1158`.
 
-### BUG-932
-- **Date / turn:** 2026-12-08 (task `1168`)
+### BUG-937
+- **Date / turn:** 2026-12-08 (task `1168`; numbered BUG-932 at first, a duplicate of task 1165's BUG-932: renumbered in task 1172)
 - **Reported by:** the owner, on his phone, live site, design "banc de lamitie" (screenshot `.evidence/1168/owner-export-view.png`): the Export view's header button is a blank blue pill
 - **App(s) & host:** SketchStudio, the ☰ Export… view, a phone (the stage switch shows where the header hides)
 - **Report:** on the Export view the stage switch (the pill right of the drawer handle) had no label.
@@ -5239,3 +5239,63 @@ Audit-only findings live in their dedicated audit documents rather than being du
 - **Status:** fixed (pending merge)
 - **Family:** `import-export`
 - **History:** reported by the owner 2026-12-08; reproduced from `owner-dxf-report.json` (`191.42 x 1861.34` mm written for a `72 in` design) and fixed in task `1169`.
+
+### BUG-934
+- **Date / turn:** 2026-12-09 (task `1171`)
+- **Reported by:** a fresh-eyes review of task 1166 (merges a8789603 + e8b98fbb), reproduced at store level (`.evidence/1171/rev1166/busy.mjs`: `checkDrive: newer / questions asked: 0 Drive x now: 2 (B saved 50; A's tab was based on 1)`)
+- **App(s) & host:** every app (the shared document store, `packages/ui/project-store-core.js`; the buffer, `packages/ui/document-buffer-core.js`), designs on Google Drive
+- **Report:** a refresh (the Refresh menu, or coming back to the page) could write this tab's older document over a newer version another device had saved, without asking.
+- **What was wrong:** `refreshFromDrive` read Drive's newer version with `store.get(id, { adopt: true })`, which made it the base (version + content print) BEFORE checking whether the user had edited during the read. With an edit it answered `'busy'` and did NOT load that version, so the tab still showed the old document plus the edit while the store thought it was based on Drive's newer version. The next autosave wrote it over the other device's work, no question. The wider cause was the same for every read: `loadRemote` adopted Drive's version on ANY read with no local copy (`if (adopt || !answers.has(id))`). So a Projects-manager thumbnail read (`project-manager.js:256`), Duplicate, Export to file, Save as (its source read), the tabs existence check (`document-tabs.js:258`) and the first save of a design whose older base this device knew all opened the same silent overwrite (`.evidence/1171/plainread.mjs`: `questions asked: 0 Drive x now: 2`).
+- **Cause:** `packages/ui/project-store-core.js` loadRemote, the no-local-copy branch: Drive's version was adopted as the base whether or not a tab showed it.
+- **Fix:** THE adopt rule, decided in that one place: a read adopts Drive's version only when a tab shows it in the same step. `open` / `loadCurrent` pass `adopt: 'open'`. The first save of a design with no base passes `adopt: 'learn'`, which adopts only when this device knows no base or Drive still holds that base's content. The buffer's restore, refresh and "Load the Drive version" pass `show(d)`, called synchronously in the read's step; it loads `d` and returns true, or returns false when the tab changed since the read began, and only a shown version is adopted. Every other read adopts nothing. The buffer's `showDriveVersion` is the one load for refresh and loadDriveVersion.
+- **Task id(s):** `1171`
+- **Fix merge sha:** pending (branch `agents/drive-refresh-loss-1171`)
+- **Guarding test file(s):** `tests/drive-refresh-1171-node.test.js` (cases S1, P *, B1 *: fail on main 9d819c9b with `Drive still holds B's version ... (x = 2)` / `(x = 1)`; O * guard the reads that must still adopt)
+- **Status:** fixed (pending merge)
+- **Family:** `storage-lifecycle`
+- **History:** introduced by task 1166 (refresh) on top of the older plain-read adopt (task 506 / 766); found by the 1166 review, fixed in task `1171`.
+
+### BUG-935
+- **Date / turn:** 2026-12-09 (task `1171`)
+- **Reported by:** the same review of task 1166 (C2)
+- **App(s) & host:** every app, a design on Google Drive, "Open the other version" / "Load the Drive version" (`loadDriveVersion`)
+- **Report:** an edit made while Drive's version was being read was replaced by that version and lost (the undo history is cleared on such a load since task 1166, so it could not be undone either).
+- **What was wrong:** `loadDriveVersion` (task 766) read Drive's version and loaded it with no check for an edit made during the read.
+- **Cause:** `packages/ui/document-buffer-core.js` loadDriveVersion: the load did not check whether the tab had changed since the read began.
+- **Fix:** it goes through the same `showDriveVersion` as the refresh (BUG-934). An edit since the read began keeps the tab as it is and nothing is adopted. The edit's write meets the version rule: once "Keep both" was answered it goes into the conflicted copy. Drive's version stays offered (`driveChanged`).
+- **Task id(s):** `1171`
+- **Fix merge sha:** pending (branch `agents/drive-refresh-loss-1171`)
+- **Guarding test file(s):** `tests/drive-refresh-1171-node.test.js` case B2 (fails on main: `B2: nothing loaded`, the edit was replaced)
+- **Status:** fixed (pending merge)
+- **Family:** `storage-lifecycle`
+- **History:** since task 766; reached also through "Open the other version" since task 1166; fixed in task `1171`.
+
+### BUG-936
+- **Date / turn:** 2026-12-08 (direct commit e8b98fbb, task `1166` follow-up); recorded in task `1171`
+- **Reported by:** the commit itself ("1166: persist driveSeen before PATCH leaves page to fix reload conflict race"); it had no test, WORK-LOG or entry (review C7)
+- **App(s) & host:** every app, a design on Google Drive, a page reloaded or closed while an autosave was on its way
+- **Report:** after a reload, the design's own last write was taken for another device's change (the question / a conflicted copy).
+- **What was wrong:** the content print of a write (`driveSeen:<id>`, THE version rule's second half, task 766) was persisted only after the write's answer came back. When the page went away after the content had reached Drive but before the answer, the next page found Drive one version ahead with a print it did not know.
+- **Cause:** `packages/ui/project-store-core.js` writeRemote kept `sent` only after `adapter.updateDesign` returned.
+- **Fix:** e8b98fbb: the print is set and persisted inside the update, before the PATCH leaves the page (`drive-adapter.js` / `router-adapter.js` updateDesign await the now-async fn). Task 1171 restored the in-memory adapter's `upd` to one synchronous step. The `await fn` there was not needed: only remote ids reach writeRemote, and the router sends them to the Drive adapter. The await had made two updates at once lose one, unlike the IndexedDB adapter's transaction.
+- **Task id(s):** `1166` (e8b98fbb), `1171`
+- **Fix merge sha:** e8b98fbb (on main); the adapter part pending (branch `agents/drive-refresh-loss-1171`)
+- **Guarding test file(s):** `tests/drive-refresh-1171-node.test.js` case C7 reload race (fails with e8b98fbb's three files reverted: `C7: its own write is not "another device's": no question, no conflicted copy`), case C7 memory adapter (fails on main: `two updates at once: neither is lost`)
+- **Status:** fixed
+- **Family:** `storage-lifecycle`
+- **History:** fixed by direct commit e8b98fbb; test, entry and adapter atomicity in task `1171`.
+### BUG-938
+- **Date / turn:** 2026-12-09 (task `1172`)
+- **Reported by:** the advisor's full gate of main 9d819c9b (`GATE tier=full files=1310 pass=1248 fail=62`): 46 live tests could not find the drawing in Toolpath
+- **App(s) & host:** Shaper, the Toolpath stage (stage id `prepare`), desktop and phone, the page and Fusion mode
+- **Report:** "timed out waiting for ... the shape selected", "the world point 60,20 stays covered", "world 60,80 is on the canvas, not under a panel", Fusion selections not framed clear of the card.
+- **What was wrong:** merge 6cb67efd ("sync Design -> Toolpath view") gave Toolpath THE SAME object as Design's `state.view`: a Toolpath pan / zoom moved Design, Toolpath's viewBox rewrote Design's `h`, the tab-session restore (prepare-stage.js applyPendingSession -> setView) wrote Design's view; and since Design's view always exists (sketch-canvas.js makes {0,0,120,90}), Toolpath never fitted the drawing any more (the fit clear of the card and the operations toolbar was dead), in Fusion mode and on a page opened on Toolpath too.
+- **Cause:** `apps/shaper/src/prepare-view.js` mountPrepareView: `const view = hasStateView ? state.view : {...}` and `if (hasStateView && !opts.fit) updateViewBox(...)`.
+- **Second cause (found by the advisor's merge gate of the first fix, `tests/opbar-s3-landscape-live.test.js` red 3 of 3: "the world point 0,20 is on the canvas, uncovered: {"x":70,"y":152,"free":false}"):** the first fix's follow copied Design's view NUMBERS (x, y, w). Where the two canvases have different page boxes the same numbers draw a different picture: on the short viewport (844 x 390) Design's canvas sits beside its 161 px rail (about 683 px wide), Toolpath's runs under its rail (844 px), so the part came out about 1.24 x bigger and about 80 px further left, under the rail and the Operations card (probe: Design A at x 218..360, Toolpath A at x 70..246).
+- **Fix:** Toolpath keeps its OWN view object; `opts.follow` (Design's view) copies its centre and width ONE WAY when Toolpath is entered FROM Design (modes.js hands `enter.prepare` the mode shown before; prepare-stage.js passes Design's view only then); every other mount (page opened on Toolpath, Fusion mode, from Simulation, a re-mount after an import / undo / tab restore) fits as before (advisor ruling P1). Tests that write geometry straight into Design's state press Design's Recenter first (`tests/helpers/frame-design.js`). Second cause (advisor ruling: keep Design's SCREEN placement): modes.js reads Design's canvas page box (getBoundingClientRect) BEFORE hiding Design and hands it to `enter.prepare`; prepare-stage.js passes `{ view, box }`; prepare-view.js `opts.follow` takes Design's px per mm (`min(box.width / view.w, box.height / view.h)`) and puts the world point at the centre of Design's box (its view's x, y) at that same page point on Toolpath's own canvas box. A box of no size (Design never laid out) falls back to the fit. Probe after: Toolpath A at x 218..360, the same as Design.
+- **Task id(s):** `1172`
+- **Fix merge sha:** pending (branch `agents/main-green-1172`)
+- **Guarding test file(s):** `tests/design-prepare-view-sync-live.test.js` (follow = the same PAGE points within 2 px at desktop, portrait phone and the short viewport; one way; re-entry follows; fit from Simulation / page opened on Toolpath / Fusion mode clear of the panels), `tests/opbar-s3-landscape-live.test.js` (unchanged: its uncovered tap), the 46 live tests of the gate
+- **Status:** fixed (pending merge)
+- **Family:** `layout-overlap`
+- **History:** introduced by merge 6cb67efd (2026-12-09); found by the advisor's full gate; fixed in task `1172`.

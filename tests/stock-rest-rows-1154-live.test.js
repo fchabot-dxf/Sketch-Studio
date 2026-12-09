@@ -1,9 +1,9 @@
 // tests/stock-rest-rows-1154-live.test.js — TASK 1154: the NEW ROWS of a relief Roughing's and Contour's cards in the real Shaper page, desktop 1280 x 800 (mouse) then phone
 // 390 x 844 (touch; resetBufferLive before each phase). The STL is BUILT IN THE TEST (task 1138's plateau, never the owner's files), opened through the drawer's Open 3D mesh:
-//  * the Roughing's Tool tab: Stock to leave: sides and Stock to leave: floor under the Step depth (no Offset, Finish allowance or Floor allowance row in any tab); typed
+//  * the Roughing's Passes tab (TASK 1172: was its Tool tab): Step depth, Stock to leave: sides, Stock to leave: floor its first three rows (no Offset, Finish allowance or Floor allowance row in any tab); typed
 //    0.4 / 0.3 and OK: its settings hold them and its paths generate;
-//  * the Contour's Tool tab: Adaptive heights on: the Step depth live, the Minimum step row (calculated: its tag) and the Ridge between passes; Adaptive heights off: no
-//    Minimum step row, the Ridge greyed; its Passes tab: Only cut what is left (off: the Ignore stock less than row greyed); ticked: the Ignore row live (calculated), OK:
+//  * the Contour's Passes tab (TASK 1172: was its Tool tab; Adaptive heights OFF by default, the test ticks it): Adaptive heights on: the Step depth live, the Minimum step row
+//    (calculated: its tag) and the Ridge between passes; Adaptive heights off: no Minimum step row, the Ridge live (TASK 1172: was greyed); its Passes tab: Only cut what is left (off: the Ignore stock less than row greyed); ticked: the Ignore row live (calculated), OK:
 //    its paths generate, its record handed the Roughing above it;
 //  * phone: the rows reachable, no sideways scroll. No console error / page exception. Evidence: .evidence/1154/live-<device>-{rough,contour,passes}.png.
 import assert from 'node:assert';
@@ -17,6 +17,7 @@ import { blockRemote } from './helpers/block-remote.js';
 import * as M from './helpers/stl-mesh.js';
 import { addOnReliefLive } from './helpers/relief-op-1078-live.js';
 import { openOpLive, okLive } from './helpers/prepare-open-live.js';
+import { assertPassesFirst } from './passes-first-1172.js';
 
 const EVIDENCE_DIR = path.resolve('.evidence/1154');
 fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
@@ -89,37 +90,43 @@ async function phase(dev) {
   await openStl(dev);
   await addOnReliefLive(t); // the user's Roughing (its bit picked on the card)
   await addOnReliefLive(t, 'contour'); // its Contour
-  // the Roughing's Tool tab
+  // the Roughing's Passes tab (TASK 1172, owner ruling: Step depth and Stock to leave are on Passes, its first three rows: Step depth, Stock to leave: sides, floor;
+  // 1153 / 1154 had them on the Tool tab, under the Tool row)
   const r0 = await op('roughing');
   await openOpLive(t, r0.id);
-  await tab('tool');
+  await tab('passes');
   const rr = await rows();
-  console.log(`${dev} roughing tool rows: ${JSON.stringify(rr)}`);
-  assert.deepStrictEqual(rr.map((r) => r[0]).slice(-2), ['stockSides', 'stockFloor'], dev + ': the Roughing\'s Tool tab ends with Stock to leave: sides, floor');
+  console.log(`${dev} roughing passes rows: ${JSON.stringify(rr)}`);
+  await assertPassesFirst(evalJs, dev + ': the Roughing');
   assert.deepStrictEqual([await label('stockSides'), await label('stockFloor')], ['Stock to leave: sides', 'Stock to leave: floor'], dev + ': their names');
-  for (const tb of ['geometry', 'heights', 'passes']) { if (await evalJs(`!!document.querySelector('#prepare-panel .cut-tab[data-tab="${tb}"]:not([hidden])')`)) { await tab(tb); const x = (await rows()).map((r) => r[0]); assert.ok(!x.some((n) => ['cutOffset', 'finishAllowance', 'floorAllowance'].includes(n)), `${dev}: no Offset / Finish / Floor allowance row on ${tb}: ${x}`); } }
-  await tab('tool');
+  for (const tb of ['tool', 'geometry', 'heights', 'passes']) { if (await evalJs(`!!document.querySelector('#prepare-panel .cut-tab[data-tab="${tb}"]:not([hidden])')`)) { await tab(tb); const x = (await rows()).map((r) => r[0]); assert.ok(!x.some((n) => ['cutOffset', 'finishAllowance', 'floorAllowance'].includes(n)), `${dev}: no Offset / Finish / Floor allowance row on ${tb}: ${x}`); } }
+  await tab('passes');
   await type('.cut-stock-sides', '0.4'); await type('.cut-stock-floor', '0.3');
   await shot(`live-${dev}-rough.png`, '#prepare-panel');
   assert.ok(await noSideScroll(), dev + ': no sideways scroll (the Roughing card)');
   await okLive(t);
   const r1 = await op('roughing');
   assert.deepStrictEqual([r1.settings.stockSides, r1.settings.stockFloor], [0.4, 0.3], dev + ': the Roughing holds its Stock to leave');
-  // the Contour's Tool tab
+  // the Contour's Passes tab (TASK 1172: its Step depth and Stock to leave first; the Adaptive heights rows below them)
   const c0 = await op('contour');
   await openOpLive(t, c0.id);
-  await tab('tool');
+  await tab('passes');
+  await assertPassesFirst(evalJs, dev + ': the Contour');
+  // TASK 1172 (owner ruling on 1a300f7b, for every project): a Contour's Adaptive heights is OFF by default: the card opens with it off (no Minimum step row; the Ridge
+  // between passes live: 1a300f7b's inner rings always read it); this test checks the ON rows too, so it ticks the box itself
+  const def = Object.fromEntries(await rows());
+  assert.deepStrictEqual([await evalJs(`document.querySelector('#prepare-panel .cut-adaptive-heights').checked`), def.minimumStep, def.leftover, def.stepDepth], [false, undefined, 'live', 'live'], dev + ': a new Contour: Adaptive heights off (the default), no Minimum step row, the Ridge between passes and the Step depth live');
+  await clickEl('#prepare-panel .cut-row[data-row="adaptiveHeights"] .cut-check'); await sleep(300);
   const on = Object.fromEntries(await rows());
-  console.log(`${dev} contour tool rows (Adaptive on): ${JSON.stringify(on)}`);
+  console.log(`${dev} contour passes rows (Adaptive on): ${JSON.stringify(on)}`);
   assert.deepStrictEqual([on.adaptiveHeights, on.stepDepth, on.minimumStep, on.leftover], ['live', 'live', 'live', 'live'], dev + ': Adaptive heights on: Step depth live, Minimum step and Ridge between passes rows');
   assert.strictEqual(await evalJs(`document.querySelector('#prepare-panel .cut-row[data-row="minimumStep"] .cut-calc-tag').hidden`), false, dev + ': the Minimum step calculated (its tag)');
   await shot(`live-${dev}-contour.png`, '#prepare-panel');
   await clickEl('#prepare-panel .cut-row[data-row="adaptiveHeights"] .cut-check'); await sleep(300);
   const off = Object.fromEntries(await rows());
-  assert.deepStrictEqual([off.minimumStep, off.leftover, off.stepDepth], [undefined, 'greyed', 'live'], dev + ': Adaptive heights off: no Minimum step row, the Ridge greyed, the Step depth live');
+  assert.deepStrictEqual([off.minimumStep, off.leftover, off.stepDepth], [undefined, 'live', 'live'], dev + ': Adaptive heights off: no Minimum step row, the Ridge between passes live (TASK 1172: 1a300f7b, the inner rings read it with Adaptive off too; it was greyed), the Step depth live');
   await clickEl('#prepare-panel .cut-row[data-row="adaptiveHeights"] .cut-check'); await sleep(300);
   // its Passes tab: rest machining
-  await tab('passes');
   const p0 = Object.fromEntries(await rows());
   assert.deepStrictEqual([p0.restMachining, p0.restIgnore, await label('restMachining'), await label('restIgnore')], ['live', 'greyed', 'Only cut what is left', 'Ignore stock less than'], dev + ': the Passes tab: Only cut what is left (off), its Ignore row greyed');
   await clickEl('#prepare-panel .cut-row[data-row="restMachining"] .cut-check'); await sleep(300);

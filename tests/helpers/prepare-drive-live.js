@@ -12,6 +12,7 @@ import { launchBrowser, sleep, sendRealKey } from './cdp-browser.js';
 import { installFakeDriveSession } from './fake-drive-session.js';
 import { blockRemote } from './block-remote.js';
 import { resetBufferLive } from './reset-buffer.js';
+import { frameDesignLive } from './frame-design.js'; // TASK 1172: Design framed on the drawing before Toolpath follows it
 import { parseProjectFile, serializeProjectFile } from '../../packages/ui/project-file.js';
 import { pickOpenLive } from '../bits-1111.js'; // TASK 1111: a new operation picks a bit
 import { showRowLive } from '../card-tab-1107.js'; // TASK 1107: every operation card is tabbed (a row's tab pressed first, as a user does)
@@ -93,7 +94,7 @@ export async function openBromont({ tag, drive: sharedDrive }) { // TASK 773: `d
     for (const ch of 'bromont') await sendRealKey(send, ch, '', ch.toUpperCase().charCodeAt(0), 0, ch);
     await clickEl('.sk-fd [data-choice="ok"]');
     await waitFor(`!document.querySelector('.sk-fd') && !!document.querySelector('.sk-doctab.active .sk-doctab-home[data-home="drive"]')`, 'bromont saved to the (fake) Drive');
-    await openStage('prepare');
+    await frameDesignLive(evalJs); await openStage('prepare');
     await waitFor(`!!window.__prepareView && !document.getElementById('view-prepare').hidden`, 'Prepare');
     const c = await toScreen(50, 150);
     await press(c.x, c.y);

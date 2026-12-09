@@ -14,6 +14,7 @@ import path from 'node:path';
 import { launchBrowser, sleep } from './helpers/cdp-browser.js';
 import { touchGestures } from './helpers/touch-gestures.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
+import { frameDesignLive } from './helpers/frame-design.js'; // TASK 1172: Design framed on the drawing before Toolpath follows it
 import * as M from './helpers/stl-mesh.js';
 import { addOnReliefLive } from './helpers/relief-op-1078-live.js'; // TASK 1078: a relief part's Roughing added as the user does
 import { REVIEW_BUILT } from './helpers/review-built.js'; // TASK 880: the 3D build is waited for through lastBuild (no build line on screen)
@@ -100,7 +101,7 @@ async function phase(name) {
   await evalJs(`import('/packages/core/settings-manager.js').then((m) => m.default.set('DOC_UNIT', 'mm'))`);
   // the plate (drawn in Design: the page's own rectangle op), then an Outside on it in Prepare (a click inside, the type menu, OK)
   await evalJs(`import('/packages/core/tool-ops.js').then((m) => { const st = window.__designController.state; st.saveState('draw'); m.rect(st, 0, -60, 100, 0); window.__designController.engine.solve(500); })`);
-  await openStage('prepare');
+  await openStage('design'); await frameDesignLive(evalJs); await openStage('prepare'); // TASK 1172: shown in Design (the page may open on the stage the last phase left) and framed there
   // TASK S3: a click inside selects the plate; the toolbar's Outside = a new Outside of it, open; OK
   await clickWorld(80, -10); await sleep(200);
   await pressToolbar('op-type-exterior', 'operations');

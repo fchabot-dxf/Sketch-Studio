@@ -11,6 +11,7 @@ import path from 'node:path';
 import { openPocketPage } from './helpers/pocket-live.js';
 import { previewLive, stepLive, okLive, openOpLive } from './helpers/prepare-open-live.js';
 import { sleep } from './helpers/cdp-browser.js';
+import { frameDesignLive } from './helpers/frame-design.js'; // TASK 1172: Design framed on the drawing before Toolpath follows it
 
 const EVIDENCE_DIR = path.resolve('.evidence/853');
 
@@ -41,7 +42,7 @@ async function checkPhase(phone) {
       st.saveState('draw');
     })()`);
 
-    await openMode('prepare');
+    await frameDesignLive(evalJs); await openMode('prepare');
     if (phone && !await evalJs(`document.querySelector('#prepare-ops .ops-body').hidden`)) await clickEl('#prepare-ops .ops-head');
     await clickWorld(60, 40);
     await pickType('pocket');

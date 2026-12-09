@@ -15,6 +15,7 @@ import { shaperFileName, SHAPER_DEFAULT_NAME } from '#core/shaper-cloud.js';
 import { supportShapeOf } from '#core/supports.js'; // TASK 1122: a Roughing's supports (their own file)
 import { roughOrder } from '#core/stepped-cut.js'; // TASK 1077: a split Roughing's Deepest first writes its files deepest band first   // TASK 767: the one name rule (the upload applies it too)
 import { UNTITLED } from '#ui/document-buffer-core.js'; // TASK 881: the autosave loop's own module (not the page-store wrapper)
+import { COMMON_STEPS } from '#ui/stage-names.js'; // TASK 1172: the Toolpath stage's word (the stage label, declared once) in the sentences that name the stage
 
 // TASK 884 (owner turns 3607-3608): the file holds the TICKED operations only (task 798), so its NAME says which when it is not all of them. The operations a file can
 // leave out = every one but the Stock (cut-plan.js isTicked: the board, always in the file), each with its NUMBER in the Operations list (operations.js listNumbers,
@@ -186,9 +187,9 @@ export function exportTickLine(ops) {
   if (out.length === tickable.length) return '';
   const n = tickable.length, ops1 = n === 1 ? 'operation' : 'operations';
   const unticked = tickable.filter((op) => op.on === false), noTool = tickable.filter((op) => op.on !== false && op.missingBit);
-  if (!out.length && !noTool.length) return `Exporting 0 of ${n} ${ops1}: every one is unticked. Tick one in Prepare's Operations list.`;
+  if (!out.length && !noTool.length) return `Exporting 0 of ${n} ${ops1}: every one is unticked. Tick one in ${COMMON_STEPS.toolpath}'s Operations list.`;
   const name = (op) => `${op.number}. ${op.rowText}` + (op.tool ? ` (${op.tool.label})` : ''); // TASK 825 (V2): the operation's words in the Operations list (its row's text: a Spiral pocket is "Pocket (spiral) · 6 mm") and its number there (TASK 898: op.number, operations.js listNumbers)
   const why = [unticked.length ? `unticked: ${unticked.map(name).join(', ')}` : null, noTool.length ? `no tool: ${noTool.map(name).join(', ')}` : null].filter(Boolean).join('; ');
-  const it = noTool.length === 1 ? 'it' : 'them', ask = noTool.length ? ` Choose a tool for ${it} in Prepare to export ${it}.` : '';
+  const it = noTool.length === 1 ? 'it' : 'them', ask = noTool.length ? ` Choose a tool for ${it} in ${COMMON_STEPS.toolpath} to export ${it}.` : '';
   return `Exporting ${out.length} of ${n} ${ops1} (${why}).${ask}${out.length ? ' Place it with the same anchor as the earlier file.' : ''}`;
 }

@@ -7,6 +7,7 @@ import assert from 'node:assert';
 import { pathCrossings } from '#core/path-crossings.js';
 import { planClearing, clearingSettings, strayCrossings } from '#core/pocket-clearing.js';
 import { selectedLive } from './prepare-open-live.js'; // TASK S3: a click on a shape with no operation only selects it (no card)
+import { frameDesignLive } from './frame-design.js'; // TASK 1172: Design framed on the drawing before Toolpath follows it
 
 const IN = 25.4;
 export const BOWTIE = [[0, 0], [3.2, 1.55], [6.4, 0], [6.4, 4.2], [3.2, 2.65], [0, 4.2]].map(([x, y]) => [x * IN, y * IN]);
@@ -34,7 +35,7 @@ export async function bowtiePhase(t, label) {
     st.saveState('draw');
     return st.shapes.length; })()`);
   assert.strictEqual(n, 6, label + ': the bow-tie drawn');
-  await openMode('prepare');
+  await frameDesignLive(evalJs); await openMode('prepare');
   if (phone && !await evalJs(`document.querySelector('#prepare-ops .ops-body').hidden`)) await clickEl('#prepare-ops .ops-head'); // the folded bar keeps the card free
   await clickWorld(30, 53);
   await selectedLive(t, label + ': the bow-tie selected (TASK S3: no card before its operation exists)');

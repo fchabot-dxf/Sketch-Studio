@@ -22,6 +22,7 @@ import { launchBrowser, sleep, sendRealKey } from './helpers/cdp-browser.js';
 import { fileImportedOpsLive } from './fusion-op-1086.js'; // TASK 1086
 import { touchGestures } from './helpers/touch-gestures.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
+import { frameDesignLive } from './helpers/frame-design.js'; // TASK 1172: Design framed on the drawing before Toolpath follows it
 import { pageLoginPlaces } from './shaperhub-login-scan.js'; // TASK 886: the page scan, shared with shaperhub-remember-886-live
 import { pressExportAction } from './helpers/export-actions.js'; // TASK 880: the Export actions are the header's (the drawer's on a phone)
 import { pickOpenLive } from './bits-1111.js'; // TASK 1111
@@ -126,7 +127,7 @@ const planRectangle = async (label) => {
     [[0, 0], [120, 0], [120, 70], [0, 70]].forEach(([x, y], i) => st.joints.set('Rj' + i, { x, y }));
     for (let i = 0; i < 4; i++) st.shapes.push({ id: 'Rs' + i, type: 'line', joints: ['Rj' + i, 'Rj' + ((i + 1) % 4)] });
     st.saveState('draw'); })()`);
-  await openStage('prepare');
+  await frameDesignLive(evalJs); await openStage('prepare');
   if (phone && !await evalJs(`document.querySelector('#prepare-ops .ops-body').hidden`)) await clickEl('#prepare-ops .ops-head'); // the folded bar keeps the card free
   await clickWorld(60, 10);
   await selected(label);

@@ -13,6 +13,7 @@ import { CUT_TYPES, CLEARING_CHOICES, CUTTER_SHAPES, SCULPTED_ON } from './shape
 import { HOLD_PART } from '#core/hold-part.js';
 import { SUPPORTS } from '#core/supports.js'; // TASK 1122: a Roughing's supports
 import { ROUGH_BOUNDARY, CONTOUR_WALLS, CONTOUR_WALL_SIDES } from '#core/stepped-cut.js'; // TASK 810: Roughing's boundary, a Contour's walls (TASK 1153: no Layout, Order or Tool rule rows)
+import { COMMON_STEPS } from '#ui/stage-names.js'; // TASK 1172: the Toolpath stage's word (the stage label, declared once) in the sentences that name the stage
 
 
 /** The parameters: the cut card's rows (Prepare) and the Export step's cards. */
@@ -54,8 +55,8 @@ const PARAMS = {
   // TASK 810 (owner turn 2656): Roughing's MACHINING BOUNDARY (a part with levels): where the roughing may cut is the user's choice, no longer fixed
   boundary: { label: 'Boundary', hint: 'The outline Roughing works inside. Clear around part, below, says how far past it the bit may go.', items: [...ROUGH_BOUNDARY.kinds.map((k) => `boundary:${k.id}`), 'boundaryShape'] },
   boundaryNoStock: { label: 'Stock', hint: 'Not available: this design has no Stock. Mark a closed shape as Stock (its cut type) to work inside the board.' },
-  boundaryShape: { label: 'Boundary shape', hint: 'The closed shape Roughing works inside. Press Pick, then click a closed shape in Prepare. It follows the shape when you edit it.' },
-  boundaryPick: { label: 'Pick', hint: 'Then click a closed shape in Prepare: it becomes the boundary. A click on empty space cancels.' },
+  boundaryShape: { label: 'Boundary shape', hint: `The closed shape Roughing works inside. Press Pick, then click a closed shape in ${COMMON_STEPS.toolpath}. It follows the shape when you edit it.` },
+  boundaryPick: { label: 'Pick', hint: `Then click a closed shape in ${COMMON_STEPS.toolpath}: it becomes the boundary. A click on empty space cancels.` },
   boundaryPickCancel: { label: 'Cancel pick', hint: 'Stops picking: the boundary stays as it was.' },
   boundaryOffset: { label: 'Clear around part', hint: 'How far out past the boundary the bit clears (negative: inside it); the bit itself stays outside the boundary. Empty = calculated: the stock to leave on the sides plus three quarters of the bit, a band two bits wide round the part.' }, // TASK 1153 (b): its Tool rule row merged into it (the bit outside the boundary)
   // TASK 810: the HEIGHTS of a Roughing / Contour: only a band of depths is cut
@@ -183,8 +184,7 @@ const PARAMS = {
   rememberLogin: { label: 'Remember login on this computer', hint: 'Saved as plain text in this app’s storage on this computer. Untick to delete it.' }, // TASK 886: the sign-in's checkbox; its hint is the line under it
   keepHubSignIn: { label: 'ShaperHub not updated', hint: 'ShaperHub not updated: sign in with Sync to ShaperHub to keep it up to date.' }, // TASK 884: a Generate with the switch on and no sign-in this session
   // ── TASK 790: Open STL (the drawer) and the STL card (Prepare); TASK 897: any 3D mesh (STL, OBJ, 3MF: mesh-formats.js) ──
-  insertStlTool: { label: 'Import', hint: 'Import 3D mesh (STL, OBJ, 3MF) or hold for Image (AI Depth → Relief).' }, // TASK 841: the Prepare toolbar's INSERT section
-  insertImageTool: { label: 'Image (AI Depth)', hint: 'Analyze a photo locally using Depth Anything V2 and insert it as a 3D relief.' },
+  insertStlTool: { label: 'Mesh', hint: 'Insert 3D mesh: adds a 3D part (an STL, OBJ or 3MF file) as one more relief, its own Roughing, placed clear of the other shapes. Nothing else changes.' }, // TASK 841: the Prepare toolbar's INSERT section
   openStl: { label: 'Open 3D mesh…', hint: 'Opens a 3D part (an STL, OBJ or 3MF file) as a relief to carve from the top: one part, roughed level by level, and the board thickness. It replaces the design.' }, // TASK 807
   insertStl: { label: 'Insert 3D mesh…', hint: 'Adds a 3D part (an STL, OBJ or 3MF file) to the design as one more relief: its own Roughing, level by level, placed in the view clear of the other shapes. Nothing else changes, the board thickness included.' }, // TASK 841
   stlCard: { label: 'Mesh', hint: 'The 3D part this relief was sliced from (the selected relief), its file and format. A change of Up, Units, its size or its Z position is shown first; OK slices it again and replaces that part where it is; Undo brings the previous one back.' }, // TASK 841: one per relief; TASK 1126: OK applies
@@ -220,7 +220,7 @@ const CHOICE_HINTS = {
     silhouette: 'The outline of the part seen from above.',
     box: 'The rectangle round the part seen from above.',
     stock: 'The outline of the Stock (your board).',
-    shape: 'A closed shape you pick in Prepare.',
+    shape: `A closed shape you pick in ${COMMON_STEPS.toolpath}.`,
   },
   walls: { // TASK 810
     all: 'A pass at every level, the straight walls too.',
@@ -290,8 +290,8 @@ export const choiceId = (param, id) => `${param}:${id}`;
 // TASK 880: what the 3D board is (stock-card.js boardOf), said in the Thickness label's tooltip
 const STOCK_BOARD_NOTES = {
   bounds: 'No Stock loop: the board is the design bounds + margin.',
-  'loop-set': 'The board is your Stock loop; set its thickness in Prepare.',
-  'loop-unset': 'The board is your Stock loop; no thickness set on it, so the default applies. Set it in Prepare.',
+  'loop-set': `The board is your Stock loop; set its thickness in ${COMMON_STEPS.toolpath}.`,
+  'loop-unset': `The board is your Stock loop; no thickness set on it, so the default applies. Set it in ${COMMON_STEPS.toolpath}.`,
 };
 /** THE table: every parameter, then every choice of a parameter (label from its declaration, hint from CHOICE_HINTS). */
 export const PARAM_HINTS = Object.freeze(Object.fromEntries([

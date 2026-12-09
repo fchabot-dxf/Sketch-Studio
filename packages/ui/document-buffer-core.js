@@ -518,7 +518,7 @@ export function createDocumentBuffer({ state, app, hostName, getHostData, hostRe
     foreign = splitHosts(result.hosts);
     if (reason !== 'conflict') otherSessions = {}; // a Drive conflict reloads the SAME tab: the other apps' sessions stay with it
     bindStored(design);
-    if (reason === 'conflict' && Array.isArray(state.history)) { state.history = []; state.redoStack = []; } // TASK 1166: a Drive version loaded over the tab starts a FRESH undo history: Undo can never step back into the replaced state and autosave it over the newer version
+    if (reason === 'conflict') state.clearHistory(); // TASK 1166: a Drive version loaded over the tab starts a FRESH undo history: Undo can never step back into the replaced state and autosave it over the newer version (TASK 1171: the state's declared clear: its listeners hear it, no old redo slot stays)
     if (sameTab && sameTab.view && state.view) Object.assign(state.view, sameTab.view); // TASK 766: the same tab keeps its view (SAME_TAB_REASONS)
     const out = restored({ restored: true, hosts: result.hosts, name: design.name, reason, removedVcarves: result.removedVcarves, damagedShapes: result.damagedShapes });
     if (sameTab && session) session.restore(sameTab.session); // and its stage selection / view (as a tab switch brings them back)
@@ -598,8 +598,8 @@ export function createDocumentBuffer({ state, app, hostName, getHostData, hostRe
         const sid = store.resolveId ? store.resolveId(t.designId) : t.designId;
         let d = (design && (design.id === sid || design.id === t.designId)) ? design : null;
         let unreadable = false;
-        if (!d) {
-          try { d = await store.get(sid); } catch (_) { unreadable = true; }
+        if (!d) { // TASK 1171: the tab is built from this read, so it shows that version: adopted (the store's adopt rule) only when its document can be shown
+          try { d = await store.get(sid, { show: (rec) => validateDocument(rec.document).ok }); } catch (_) { unreadable = true; }
         }
         if (!d && !unreadable) continue; // deleted on Drive out-of-band (with no local shadow): do not resurrect
         const id = d ? d.id : sid;
@@ -638,31 +638,39 @@ export function createDocumentBuffer({ state, app, hostName, getHostData, hostRe
     const id = boundId;
     await flush();
     if (boundId !== id) return null; // the tab changed while the write ran
-    const d = await store.get(id, { adopt: true });
-    if (!d || boundId !== id) return null;
-    const out = load(d, 'conflict', { view: state.view ? { ...state.view } : null, session: session ? session.capture() : undefined });
-    await saveWorkingBuffer();
-    return out;
+    const out = await showDriveVersion(id, lastSig);
+    return out || null; // TASK 1171: an edit made while Drive was read stays (Drive's version stays offered: driveChanged), never dropped
+  }
+  /** TASK 1171: THE load of the stored version of the shown design `id` into its tab, in the step the store read it (its `show`): the tab is replaced and the
+   *  version adopted only when nothing changed in the tab since `since` (the baseline before the read): an edit made meanwhile, saved or not, keeps the tab as
+   *  it is and Drive's version is NOT adopted, so that edit meets the store's version rule at its write (the question, or the kept copy once answered).
+   *  Resolves the restore result when it was loaded, false when the tab kept an edit (or a local copy still waited for Drive), null when it is gone. */
+  async function showDriveVersion(id, since) {
+    let out = null;
+    const take = (rec) => {
+      if (boundId !== id || lastSig !== since || sigs().sig !== lastSig) return false; // an edit landed since the read began (saved: lastSig moved; not yet: the document differs)
+      out = load(rec, 'conflict', { view: state.view ? { ...state.view } : null, session: session ? session.capture() : undefined });
+      return out.restored;
+    };
+    const d = await store.get(id, { show: take });
+    if (out && out.restored) { await saveWorkingBuffer(); return out; }
+    return d && boundId === id ? false : null;
   }
   /** TASK 1166: get the latest Drive version of the shown design. The pending edit is written first, so it meets the store's version rule: Drive newer + an
    *  unsaved edit = the store opens its question (resolves 'asked'). Else Drive's version is read once: the same one = 'same' (nothing changes, nothing is
    *  written); a newer one with no unsaved edit replaces the state in the SAME tab (view and stage selection kept, as loadDriveVersion) = 'updated'.
-   *  'none' = the shown design is not on Drive; 'missing' = it is no longer there; 'busy' = the user changed something meanwhile (nothing replaced). */
+   *  'none' = the shown design is not on Drive; 'missing' = it is no longer there; 'busy' = the user changed something meanwhile (nothing replaced, nothing adopted: TASK 1171, its next write asks). */
   async function refreshFromDrive() {
     if (!boundId || !store.isRemote || !store.isRemote(boundId)) return 'none';
     const id = boundId;
     await flush();
     if (boundId !== id) return 'none';
+    const since = lastSig; // TASK 1171: an edit from here on (during the check's read or the load's) keeps the tab and adopts nothing
     const r = await store.checkDrive(id);
     if (r !== 'newer') return r;
-    const d = await store.get(id, { adopt: true });
-    if (!d || boundId !== id) return 'none';
-    const before = lastSig;
-    await poll();
-    if (lastSig !== before) return 'busy'; // an edit landed while Drive was read: it is never replaced
-    load(d, 'conflict', { view: state.view ? { ...state.view } : null, session: session ? session.capture() : undefined });
-    await saveWorkingBuffer();
-    return 'updated';
+    const out = await showDriveVersion(id, since);
+    if (out === null) return 'none';
+    return out ? 'updated' : 'busy'; // busy: the edit is never replaced; its next write meets the version rule (the question)
   }
   // TASK 587 / 624: a hidden / closing page saves the working buffer + active design AND writes pending Drive writes through.
   const flushAll = async () => { touch(); await poll(); await store.flushDrive(); if (store.releaseControl) await store.releaseControl(); await saveWorkingBuffer(); }; // TASK 1166: going to the background lets go of the editor marks // TASK 1136: a new read

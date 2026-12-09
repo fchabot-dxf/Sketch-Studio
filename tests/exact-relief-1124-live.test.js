@@ -4,8 +4,9 @@
 // Open 3D mesh (never the owner's files).
 //  DESKTOP 1280 x 800 (mouse), then PHONE 390 x 844 (touch; resetBufferLive before each phase):
 //   the plateau opened; its Roughing added as the user does (its bit picked on the card: the relief's step 0.5 mm, not the bit's diameter); its Contour added: the card's
-//   Passes tab shows Adaptive heights ON with the Leftover 0.05 mm (Fine), the Step depth greyed in place; Medium pressed: Leftover 0.1; OK: its paths (rings among
-//   them: more passes than its levels); Adaptive heights pressed OFF: the Step depth live again, the Leftover greyed; ON again; the 3D Review built (its grid at the
+//   Passes tab shows Adaptive heights OFF (TASK 1172, owner ruling: the default for every project; it was ON) with the Leftover 0.05 mm (Fine); the test ticks it ON
+//   (the Step depth live); Medium pressed: Leftover 0.1; OK: its paths (more passes than its levels); Adaptive heights pressed OFF: the Step depth and the Leftover live
+//   (TASK 1172: the Leftover was greyed); ON again; the 3D Review built (its grid at the
 //   declared 0.2 mm cell), screenshot, and the time between frames while the view turns (desktop / phone, logged).
 // No console error / page exception. Evidence: .evidence/1124/live-<device>-card.png, live-<device>-review.png.
 import { cardNoteLive } from './op-row-1153-live.js'; // TASK 1153: the card's notes section is gone: its words are cut-plan.js's note functions'
@@ -98,9 +99,16 @@ async function phase(dev) {
   assert.ok(rough.settings.toolDia > 0.5 && rough.settings.stepDepth === Math.min(0.5, rough.settings.toolDia), `${dev}: the relief's Roughing starts at 0.5 mm (its bit ${rough.settings.toolDia} mm across): ${rough.settings.stepDepth}`);
   await addOnReliefLive(t, 'contour');
   const c0 = await op('contour');
-  assert.deepStrictEqual([c0.settings.adaptiveHeights, c0.settings.leftover], [true, 0.05], dev + ': the new Contour: Adaptive heights on, Leftover 0.05');
+  // TASK 1172 (owner ruling on 1a300f7b, every project): a new Contour has Adaptive heights OFF (it was on); its Leftover default stays 0.05
+  assert.deepStrictEqual([c0.settings.adaptiveHeights, c0.settings.leftover], [false, 0.05], dev + ': the new Contour: Adaptive heights off (the default), Leftover 0.05');
   await openOpLive(t, c0.id);
-  await clickEl('#prepare-panel .cut-tab[data-tab="tool"]'); // TASK 1153: Adaptive heights, the Step depth and the Ridge between passes are on the Tool tab
+  await clickEl('#prepare-panel .cut-tab[data-tab="passes"]'); // TASK 1172 (owner): Adaptive heights, the Step depth and the Ridge between passes are on the Passes tab (1153 had them on Tool)
+  const kd = await card();
+  assert.deepStrictEqual([kd.checked, kd.leftover, kd.step], [false, { shown: true, off: false }, { shown: true, off: false }], dev + ': the card opens with Adaptive heights off; the Leftover and the Step depth live (1a300f7b: the inner rings read the Leftover with it off too)');
+  // this test is about Adaptive heights: it ticks the box itself (the default no longer does)
+  await clickEl('#prepare-panel .cut-row[data-row="adaptiveHeights"] .cut-check');
+  await sleep(300);
+  assert.strictEqual((await op('contour')).settings.adaptiveHeights, true, dev + ': Adaptive heights ticked: stored on');
   const k0 = await card();
   console.log(`${dev} card: ${JSON.stringify(k0)}`);
   assert.deepStrictEqual([k0.label, k0.heights, k0.checked, k0.leftover, k0.leftoverValue, k0.step], ['Adaptive heights', { shown: true, off: false }, true, { shown: true, off: false }, '0.05', { shown: true, off: false }], dev + ': Adaptive heights on, the Leftover 0.05 live, the Step depth live (TASK 1154: the widest spacing; it was greyed)');
@@ -113,20 +121,20 @@ async function phase(dev) {
   assert.strictEqual((await op('contour')).settings.leftover, 0.1, dev + ': Medium: Leftover 0.1');
   await okLive(t);
   await openOpLive(t, c0.id);
-  await clickEl('#prepare-panel .cut-tab[data-tab="tool"]'); // TASK 1153: Adaptive heights, the Step depth and the Ridge between passes are on the Tool tab
+  await clickEl('#prepare-panel .cut-tab[data-tab="passes"]'); // TASK 1172 (owner): Adaptive heights, the Step depth and the Ridge between passes are on the Passes tab (1153 had them on Tool)
   const k1 = await card();
   const nt = k1.note.join(' '), walls = Number((/(\d+) passes along the walls/.exec(nt) || [])[1]), rings = Number((/and (\d+) rings? over the flatter ground/.exec(nt) || [])[1]), lv = Number((/Contour: (\d+) levels/.exec(nt) || [])[1]);
   console.log(`${dev} contour note: ${JSON.stringify(k1.note)}`);
   // TASK 1138 (re-pinned): the relief Contour from the height map follows this part's 1.9 degree slope with EXTRA HEIGHTS (lines at depths between the levels, on the file's
   // depth grid): more heights than the levels every 0.1 mm, and no ring (no flat ground below the board's top: the plateau's top IS the board's top)
-  // TASK 1154: its Step depth (0.25 mm) is the widest spacing: more heights than its levels (4 on this 1 mm part), none closer than the Minimum step (calculated: 0.0625 mm,
-  // at most 16 on 1 mm); the gentle slope gets no ring (only a flat floor does)
-  assert.ok(lv > 4 && lv <= 16 && walls >= lv && !(rings > 0), `${dev}: Leftover 0.1: the note counts ${lv} heights (its levels every 0.25 mm and heights added on the Minimum step's grid), ${walls} passes along the walls, no ring`);
-  // OFF: the Step depth live again, the Leftover greyed; ON again
+  // TASK 1154: its Step depth (0.25 mm) is the widest spacing: more heights than its levels (4 on this 1 mm part), none closer than the Minimum step (calculated: TASK 1172,
+  // owner ruling on 1a300f7b: half the Step depth, 0.125 mm (it was a quarter, 0.0625 mm: at most 16), so at most 8 on 1 mm); the gentle slope gets no ring (only a flat floor does)
+  assert.ok(lv > 4 && lv <= 8 && walls >= lv && !(rings > 0), `${dev}: Leftover 0.1: the note counts ${lv} heights (its levels every 0.25 mm and heights added on the Minimum step's grid), ${walls} passes along the walls, no ring`);
+  // OFF: the Step depth live, the Leftover live too (TASK 1172: it was greyed); ON again
   await clickEl('#prepare-panel .cut-row[data-row="adaptiveHeights"] .cut-check');
   await sleep(300);
   const k2 = await card();
-  assert.deepStrictEqual([k2.checked, k2.step.off, k2.leftover.off, (await op('contour')).settings.adaptiveHeights], [false, false, true, false], dev + ': off: the Step depth in use, the Leftover greyed in place');
+  assert.deepStrictEqual([k2.checked, k2.step.off, k2.leftover.off, (await op('contour')).settings.adaptiveHeights], [false, false, false, false], dev + ': off: the Step depth in use, the Leftover live (TASK 1172: 1a300f7b, the inner rings read it with Adaptive heights off too; it was greyed)');
   await clickEl('#prepare-panel .cut-row[data-row="adaptiveHeights"] .cut-check');
   await sleep(300);
   assert.deepStrictEqual([(await card()).checked, (await op('contour')).settings.adaptiveHeights], [true, true], dev + ': on again');

@@ -21,6 +21,7 @@ import { launchBrowser, sleep } from './helpers/cdp-browser.js';
 import { fileImportedOpsLive } from './fusion-op-1086.js'; // TASK 1086
 import { touchGestures } from './helpers/touch-gestures.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
+import { frameDesignLive } from './helpers/frame-design.js'; // TASK 1172: Design framed on the drawing before Toolpath follows it
 import { CREATE_NAMED_DESIGN } from './helpers/named-design.js';
 import { installFakeDriveSession } from './helpers/fake-drive-session.js';
 import { createFakeShaperApi, FAKE_LOGIN } from './shaperhub-fake-api.js';
@@ -133,7 +134,7 @@ const planRectangle = async (label) => {
     [[0, 0], [120, 0], [120, 70], [0, 70]].forEach(([x, y], i) => st.joints.set('Rj' + i, { x, y }));
     for (let i = 0; i < 4; i++) st.shapes.push({ id: 'Rs' + i, type: 'line', joints: ['Rj' + i, 'Rj' + ((i + 1) % 4)] });
     st.saveState('draw'); })()`);
-  await openStage('prepare');
+  await frameDesignLive(evalJs); await openStage('prepare');
   if (phone && !await evalJs(`document.querySelector('#prepare-ops .ops-body').hidden`)) await clickEl('#prepare-ops .ops-head');
   await clickWorld(60, 10);
   await selected(label);

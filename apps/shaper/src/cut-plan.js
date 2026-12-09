@@ -27,6 +27,7 @@ import { chunkMask } from './split-files.js'; // TASK 1164: filter unticked / ta
 import { loopsWithPolygons, deriveFootprints } from './op-derive.js'; // TASK 817: THE derivation, shared with the background worker (paths-worker.js)
 import { followReliefs } from './relief-frame.js'; // TASK 841: a part's levels follow the part (followDesign)
 import { lookup as lookupPaths, pathsContext, pathsSig as pathsSigFn, isOutOfDate, followRenames } from './op-paths.js'; // TASK 817: the GENERATED paths (on OK, in the background)
+import { COMMON_STEPS } from '#ui/stage-names.js'; // TASK 1172: the Toolpath stage's word (the stage label, declared once) in the sentences that name the stage
 export { loopsWithPolygons };
 
 export const keyOf = (kind, id) => kind + ':' + id;
@@ -917,9 +918,9 @@ export function clearingNoteItems(storedRec, sum) {
   if (lo && lo.area > POCKET_CLEARING.leftoverTolMm2) {
     // TASK 825 (V1): the warning is the leftover itself (two lines on the card); WHY it is left is the line after it (the card's area is three lines: a four-line warning was cut)
     const t = `${areaText(lo.area, u)} not reached by a ${bit} bit`;
-    items.push({ text: `Leftover: ${t}`, warn: t, title: 'material the bit does not reach (orange in Prepare)' });
+    items.push({ text: `Leftover: ${t}`, warn: t, title: `material the bit does not reach (orange in ${COMMON_STEPS.toolpath})` });
     const why = lo.missed > POCKET_CLEARING.leftoverTolMm2 ? `${areaText(lo.missed, u)} of it missed between passes: lower the stepover` : 'Sharp inside corners, necks narrower than the bit';
-    items.push({ text: why, warn: why, title: 'material the bit does not reach (orange in Prepare)' }); // a warning line too: it stays right under the leftover
+    items.push({ text: why, warn: why, title: `material the bit does not reach (orange in ${COMMON_STEPS.toolpath})` }); // a warning line too: it stays right under the leftover
   }
   return items;
 }
@@ -1278,7 +1279,7 @@ export function cutPlanNotice(r) {
   if (r.edgeDropped > 0) groups.push(`${r.edgeDropped} edge cut${r.edgeDropped === 1 ? '' : 's'} dropped from closed loop${r.edgeDropped === 1 ? '' : 's'}`);
   if (r.removed > 0) groups.push(r.removed === 1 ? '1 cut no longer matches a shape and was removed: assign it again' : `${r.removed} cuts no longer match a shape and were removed: assign them again`);
   // TASK 774: keepHolesFromOtherSketches's counts
-  if (r.lostHoles > 0) groups.push(r.lostHoles === 1 ? '1 cut no longer has its holes from other sketches (a hole has its own cut): check it in Prepare' : `${r.lostHoles} cuts no longer have their holes from other sketches (a hole has its own cut): check them in Prepare`);
+  if (r.lostHoles > 0) groups.push(r.lostHoles === 1 ? `1 cut no longer has its holes from other sketches (a hole has its own cut): check it in ${COMMON_STEPS.toolpath}` : `${r.lostHoles} cuts no longer have their holes from other sketches (a hole has its own cut): check them in ${COMMON_STEPS.toolpath}`);
   return groups.length ? `Cut plan updated: ${groups.join('; ')}` : null;
 }
 

@@ -164,6 +164,28 @@ export function createCutPanel(hostEl, opts = {}) {
         </div>
         <div class="cut-calc-bar"><span class="cut-calc-tag">surface</span><button type="button" class="cut-calc-reset" data-reset="topDepth" hidden>Reset to surface</button></div>
       </div>
+      <div class="cut-row" data-row="stepDepth"><!-- Passes tab (owner ruling, task 1172): FIRST on Passes, then Stock to leave: sides, floor; the Passes rows' order is this HTML order -->
+        <button type="button" class="cut-field-label" data-hint="stepDepth"></button>
+        <div class="cut-inline cut-box">
+          <input type="text" class="cut-num cut-step-depth" inputmode="decimal">
+          <span class="cut-unit">mm</span>
+        </div>
+        <div class="cut-presets"></div>
+      </div>
+      <div class="cut-row" data-row="stockSides"><!-- TASK 1154: Stock to leave on the walls (signed), in Passes -->
+        <button type="button" class="cut-field-label" data-hint="stockSides"></button>
+        <div class="cut-inline cut-box">
+          <input type="text" class="cut-num cut-stock-sides" inputmode="decimal">
+          <span class="cut-unit">mm</span>
+        </div>
+      </div>
+      <div class="cut-row" data-row="stockFloor"><!-- TASK 1154: Stock to leave on the floors (>= 0), in Passes -->
+        <button type="button" class="cut-field-label" data-hint="stockFloor"></button>
+        <div class="cut-inline cut-box">
+          <input type="text" class="cut-num cut-stock-floor" inputmode="decimal">
+          <span class="cut-unit">mm</span>
+        </div>
+      </div>
       <div class="cut-row" data-row="clearing">
         <button type="button" class="cut-field-label" data-hint="clearing"></button>
         <button type="button" class="cut-clear-trigger" aria-haspopup="listbox" aria-expanded="false">
@@ -301,14 +323,6 @@ export function createCutPanel(hostEl, opts = {}) {
       <div class="cut-row" data-row="adaptiveHeights"><!-- TASK 1124: a relief Contour's Adaptive heights (the 717 Adaptive stepping row's pattern: above the Step depth it greys); TASK 1153: kept (owner), on the Tool tab above the two rows it switches -->
         <label class="cut-check"><input type="checkbox" class="cut-adaptive-heights"><span data-hint="adaptiveHeights"></span></label>
       </div>
-      <div class="cut-row" data-row="stepDepth"><!-- Passes tab: kept at the top of the Passes form -->
-        <button type="button" class="cut-field-label" data-hint="stepDepth"></button>
-        <div class="cut-inline cut-box">
-          <input type="text" class="cut-num cut-step-depth" inputmode="decimal">
-          <span class="cut-unit">mm</span>
-        </div>
-        <div class="cut-presets"></div>
-      </div>
       <div class="cut-row" data-row="minimumStep"><!-- TASK 1154: Adaptive heights' Minimum step (shown only with it on; empty = calculated) -->
         <button type="button" class="cut-field-label" data-hint="minimumStep"></button>
         <div class="cut-inline cut-box">
@@ -324,20 +338,6 @@ export function createCutPanel(hostEl, opts = {}) {
           <span class="cut-unit">mm</span>
         </div>
         <div class="cut-presets"></div>
-      </div>
-      <div class="cut-row" data-row="stockSides"><!-- TASK 1154: Stock to leave on the walls (signed), in Passes -->
-        <button type="button" class="cut-field-label" data-hint="stockSides"></button>
-        <div class="cut-inline cut-box">
-          <input type="text" class="cut-num cut-stock-sides" inputmode="decimal">
-          <span class="cut-unit">mm</span>
-        </div>
-      </div>
-      <div class="cut-row" data-row="stockFloor"><!-- TASK 1154: Stock to leave on the floors (>= 0), in Passes -->
-        <button type="button" class="cut-field-label" data-hint="stockFloor"></button>
-        <div class="cut-inline cut-box">
-          <input type="text" class="cut-num cut-stock-floor" inputmode="decimal">
-          <span class="cut-unit">mm</span>
-        </div>
       </div>
       <div class="cut-row" data-row="splitFiles"><!-- TASK 1164: simple Split into files on relief Roughing / Contour -->
         <button type="button" class="cut-field-label" data-hint="splitFiles"></button>

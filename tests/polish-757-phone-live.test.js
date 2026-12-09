@@ -69,7 +69,7 @@ try {
   await waitFor(`/No cuts assigned/.test(document.getElementById('review-info').textContent)`, 'the empty-state message (phone)', 30000);
   const empty = await evalJs(`import('/apps/shaper/src/main.js').then((m) => ({ info: document.getElementById('review-info').textContent, meshes: m.currentReviewView().inspect().meshes.length }))`);
   console.log('6 phone empty design 3D: ' + JSON.stringify(empty));
-  assert.deepStrictEqual(empty, { info: 'No cuts assigned — assign cut types in Prepare first.', meshes: 0 }, '6: phone: the message, no mesh');
+  assert.deepStrictEqual(empty, { info: 'No cuts assigned — assign cut types in Toolpath first.' /* TASK 1172: the stage's name */, meshes: 0 }, '6: phone: the message, no mesh');
   await shot('phone-6-empty-export-3d.png');
 
   // ── the tray ──

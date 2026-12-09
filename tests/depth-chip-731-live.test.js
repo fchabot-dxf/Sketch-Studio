@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { launchBrowser, sleep } from './helpers/cdp-browser.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
+import { frameDesignLive } from './helpers/frame-design.js'; // TASK 1172: Design framed on the drawing before Toolpath follows it
 
 const TARGET_PX = 16;
 await (async () => {
@@ -33,6 +34,7 @@ await (async () => {
           const L = findLoops(st);
           V2_PLAN.set(keyOf('loop', L[0].id), { cutType: 'pocket', cutDepth: 7.62, cutOffset: 0, toolDia: 3 });
         })()`);
+        await evalJs(`document.querySelector('.sk-header-tab[data-tab="design"]').click()`); await frameDesignLive(evalJs); // TASK 1172: Design (shown again for the second shape, drawn while Toolpath showed) framed on the shape, then Toolpath follows it
         await evalJs(`document.querySelector('.sk-header-tab[data-tab="prepare"]').click()`);
         await waitFor(`!!document.querySelector('#prepare-canvas .sk-edge') && !!document.getElementById('prepare-canvas').getScreenCTM()`, 'prepare drawn');
         await sleep(300);

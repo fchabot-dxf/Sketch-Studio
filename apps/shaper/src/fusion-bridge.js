@@ -24,6 +24,7 @@ import { loadBits, saveBits } from './tool-table.js';
 import { forget as forgetPaths } from './op-paths.js';
 import { hintText } from './param-hints.js';
 import { getHubTargets, setHubTargets } from './shaperhub-target.js'; // TASK 884: the files this design was last sent as on ShaperHub (per ticked-operation set), kept in the design's project
+import { COMMON_STEPS } from '#ui/stage-names.js'; // TASK 1172: the Toolpath stage's word (the stage label, declared once) in the sentences that name the stage
 
 export const FUSION_HOST_PARAM = 'host';
 export const FUSION_HOST_VALUE = 'fusion';
@@ -739,7 +740,7 @@ export function mountFusionPrepareBar({
     if (ready) {
       stopWaiting();
       timedOut = false;
-      addBtn.title = 'Add the active Fusion 360 selection to Prepare';
+      addBtn.title = `Add the active Fusion 360 selection to ${COMMON_STEPS.toolpath}`;
       if (statusEl.dataset.state !== 'connected') {
         statusEl.textContent = 'Connecting to Fusion…';
         statusEl.dataset.state = 'connecting';

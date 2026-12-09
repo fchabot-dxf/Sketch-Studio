@@ -2,7 +2,7 @@
 // MAP (#core/relief-contour.js) in the real page. The STL is BUILT IN THE TEST (tests/helpers/stl-mesh.js lofted: a 10 mm square plateau 1 mm high on a 40 mm square, its
 // slope 1.9 degrees down to a 0.5 mm base: slopes, a flat top, walls), written to a temp file and opened through the drawer's Open 3D mesh (never the owner's files).
 //  DESKTOP 1280 x 800 (mouse), then PHONE 390 x 844 (touch, the CPU slowed 4 x for the timing; resetBufferLive before each phase):
-//   the plateau opened; its Roughing and its Contour added as the user does (Adaptive heights on, Leftover 0.05: the defaults); the time from the Contour's OK to its
+//   the plateau opened; its Roughing and its Contour added as the user does (Adaptive heights OFF, Leftover 0.05: the defaults; TASK 1172: it was on); the time from the Contour's OK to its
 //   paths generated (in the background worker) logged; the file's Contour paths are ON LINE cuts at offset 0, the bit named (the bit-CENTRE line); the card note counts
 //   its levels, passes and rings; the 3D Review built, screenshot (the Review carves the centre lines with the bit).
 // No console error / page exception. Evidence: .evidence/1138/live-<device>-card.png, live-<device>-review.png.
@@ -96,19 +96,22 @@ async function phase(dev) {
   await t.waitFor(`import('/apps/shaper/src/op-paths.js').then((m) => m.generatingCount() === 0)`, dev + ': the Contour generated', 240000);
   const ms = Date.now() - t0;
   const c0 = await op('contour');
-  assert.deepStrictEqual([c0.settings.adaptiveHeights, c0.settings.leftover], [true, 0.05], dev + ': the new Contour: Adaptive heights on, Leftover 0.05');
+  // TASK 1172 (owner ruling on 1a300f7b, every project): a new Contour has Adaptive heights OFF (it was on); its Leftover default stays 0.05 (its inner rings read it)
+  assert.deepStrictEqual([c0.settings.adaptiveHeights, c0.settings.leftover], [false, 0.05], dev + ': the new Contour: Adaptive heights off (the default), Leftover 0.05');
   // the file: the Contour's paths are On line cuts at offset 0 (the bit centre's line), the bit still named
   const file = await evalJs(`Promise.all([import('/apps/shaper/src/export-payload.js'), import('/apps/shaper/src/cut-plan.js')]).then(([E, C]) => E.shaperSvgOf(window.__designController.state, C.planEntries({ ticked: true })).split('\\n').filter((l) => /shaper:cutType=/.test(l)).map((l) => [(/shaper:cutType="([^"]+)"/.exec(l) || [])[1], (/shaper:cutOffset="([^"]+)"/.exec(l) || [])[1], /shaper:toolDia=/.test(l)]))`);
   const online = file.filter((e) => e[0] === 'online');
   console.log(`${dev}: the Contour generated in ${ms} ms (from its OK); the file: ${file.length} paths, ${online.length} On line`);
   // (TASK 1154: 10 paths on this plateau: its Step depth the widest spacing, no rings on its gentle slope; 20+ before)
-  assert.ok(online.length >= 5 && online.every((e) => e[1] === '0mm' && e[2]), `${dev}: the Contour's ${online.length} paths are On line, offset 0, the bit named`);
+  // TASK 1172 (owner ruling on 1a300f7b: Adaptive heights off by default): its levels every Step depth (0.25 mm) on this 1 mm part: 4 paths, one per level (no height added
+  // on the Minimum step's grid: that is Adaptive heights', tests/exact-relief-1124-live.test.js ticks it), no ring (no flat ground below the board's top)
+  assert.ok(online.length >= 4 && online.every((e) => e[1] === '0mm' && e[2]), `${dev}: the Contour's ${online.length} paths are On line, offset 0, the bit named`);
   await openOpLive(t, c0.id);
-  await clickEl('#prepare-panel .cut-tab[data-tab="tool"]'); // TASK 1153: Adaptive heights, the Step depth and the Ridge between passes are on the Tool tab
+  await clickEl('#prepare-panel .cut-tab[data-tab="passes"]'); // TASK 1172 (owner): Adaptive heights, the Step depth and the Ridge between passes are on the Passes tab (1153 had them on Tool)
   const k = await card();
   const nt = k.note.join(' '), lv = Number((/Contour: (\d+) levels/.exec(nt) || [])[1]);
   console.log(`${dev} contour note: ${JSON.stringify(k.note)}`);
-  assert.ok(lv >= 5 && /passes along the walls/.test(nt), `${dev}: the note counts ${lv} heights and the passes`); // (TASK 1154: the Step depth the widest spacing, heights on the Minimum step's grid: 9 on this 1 mm part)
+  assert.ok(lv === 4 && /passes along the walls/.test(nt) && !/rings? over the flatter ground/.test(nt), `${dev}: the note counts ${lv} heights and the passes, no ring`); // (TASK 1154: heights on the Minimum step's grid: 9 on this 1 mm part with Adaptive heights on; TASK 1172: off by default: its 4 levels every 0.25 mm)
   await shot(`live-${dev}-card.png`, '#prepare-panel');
   await okLive(t);
   // the 3D Review

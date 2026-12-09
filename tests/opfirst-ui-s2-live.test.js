@@ -20,6 +20,7 @@ import path from 'node:path';
 import { launchBrowser, sleep } from './helpers/cdp-browser.js';
 import { touchGestures } from './helpers/touch-gestures.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
+import { frameDesignLive } from './helpers/frame-design.js'; // TASK 1172: Design framed on the drawing before Toolpath follows it
 import { probe, tipProblems } from './helpers/tooltip-live.js';
 import { okLive, openOpLive, typeLive, rowMenuActionLive } from './helpers/prepare-open-live.js';
 
@@ -57,15 +58,31 @@ try {
   const clickEl = async (sel) => { const p = await boxOf(sel); assert.ok(p && p.onTop, `${sel} is on screen and not covered: ${JSON.stringify(p)}`); await press(p.x, p.y); return p; };
   const screenOf = (x, y) => evalJs(`(() => { const svg = document.getElementById('prepare-canvas'); const pt = svg.createSVGPoint(); pt.x = ${x}; pt.y = ${y}; const s = pt.matrixTransform(svg.getScreenCTM());
     const h = document.elementFromPoint(s.x, s.y); return { x: Math.round(s.x), y: Math.round(s.y), free: !!h && !!h.closest('#prepare-canvas') && s.x > 4 && s.x < innerWidth - 4 }; })()`);
-  // a phone: the open card covers the right of the canvas; the user pans the drawing (two fingers on Prepare's canvas) until the shape is uncovered: here a
-  // two-finger stroke leftwards on empty canvas above the drawing, as often as needed
+  // a shape under a panel: the user pans the drawing until it is uncovered. TASK 1172 (advisor ruling P1): Toolpath entered from Design shows Design's view, so a
+  // shape can sit under the Operations list (desktop, left) or the open card (phone, right); the pan is the user's: desktop, a MIDDLE-button drag (pan-zoom.js: it
+  // always pans), phone, a two-finger stroke; both start on the canvas BELOW the operations toolbar (a stroke that starts on the toolbar pans nothing) and move the
+  // covered point toward the free canvas spot it starts from, as often as needed
   const reveal = async (x, y) => {
     for (let i = 0; i < 4; i++) {
       const p = await screenOf(x, y);
       if (p.free) return p;
-      await T('touchStart', [{ x: 130, y: 120 }, { x: 130, y: 180 }]);
-      for (let k = 1; k <= 8; k++) { await T('touchMove', [{ x: 130 - k * 15, y: 120 }, { x: 130 - k * 15, y: 180 }]); await sleep(16); }
-      await T('touchEnd', []); await sleep(250);
+      const g = await evalJs(`(() => { const c = document.getElementById('prepare-canvas').getBoundingClientRect(), f = document.getElementById('prepare-ribbon-frame'), fb = f ? f.getBoundingClientRect() : null;
+        const top = Math.max(c.top, fb && fb.height > 0 ? fb.bottom : c.top) + 24, cx = Math.round((c.left + c.right) / 2), on = (u, v) => { const h = document.elementFromPoint(u, v); return !!h && !!h.closest('#prepare-canvas'); };
+        for (let v = top; v < c.bottom - 90; v += 10) for (const u of [cx, cx - 60, cx + 60]) if (on(u, v) && on(u, v + 60)) return { x: u, y: Math.round(v), cx };
+        return null; })()`);
+      assert.ok(g, `a spot on the canvas to pan from (revealing ${x},${y})`);
+      const dx = Math.max(-200, Math.min(200, g.x - p.x)); // the point is moved toward the free spot found (a side panel covers it)
+      if (phone) {
+        await T('touchStart', [{ x: g.x, y: g.y }, { x: g.x, y: g.y + 60 }]);
+        for (let k = 1; k <= 8; k++) { await T('touchMove', [{ x: g.x + k * dx / 8, y: g.y }, { x: g.x + k * dx / 8, y: g.y + 60 }]); await sleep(16); }
+        await T('touchEnd', []);
+      } else {
+        await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: g.x, y: g.y, button: 'none' });
+        await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: g.x, y: g.y, button: 'middle', buttons: 4, clickCount: 1 });
+        for (let k = 1; k <= 8; k++) { await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: g.x + k * dx / 8, y: g.y, button: 'middle', buttons: 4 }); await sleep(16); }
+        await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: g.x + dx, y: g.y, button: 'middle', buttons: 0, clickCount: 1 });
+      }
+      await sleep(250);
     }
     assert.fail(`the world point ${x},${y} stays covered`);
   };
@@ -129,7 +146,7 @@ try {
     await openMode('design');
     await waitFor('!!(window.__designController && window.__designController.state)', 'design controller ready');
     assert.strictEqual(await draw(), 13, label + ': drawn');
-    await openMode('prepare');
+    await frameDesignLive(evalJs); await openMode('prepare');
     await listOpen(false);
     const ref = await outside();
     console.log(label + ' outside boxes: ' + JSON.stringify(ref));

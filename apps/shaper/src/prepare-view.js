@@ -239,9 +239,13 @@ export function mountPrepareView(state, svgEl, opts = {}) {
   // TASK 777: push ONE declaration of the travel dash pattern to CSS custom properties on svgEl so .sk-travel and @keyframes sk-march share TRAVEL_STYLE
   applyTravelStyle(svgEl);
 
-  // Share Design's state.view when valid so switching Design <-> Toolpath keeps the exact position & zoom.
-  const hasStateView = Boolean(state.view && Number.isFinite(state.view.w) && state.view.w > 0 && Number.isFinite(state.view.x) && Number.isFinite(state.view.y));
-  const view = hasStateView ? state.view : { x: 0, y: 0, w: 120, h: 90 };
+  // TASK 1172 (BUG-934): Toolpath's OWN view object, never Design's `state.view` (shared, a Toolpath pan / zoom moved Design, its viewBox rewrote Design's h, a
+  // tab-session restore wrote Design's view). opts.follow ({ view: Design's view { x, y, w, h }, box: Design's canvas page box }: the stage passes it when Toolpath is
+  // entered FROM Design): Design's SCREEN placement kept, ONE WAY (Design -> Toolpath: merge 6cb67efd's sync): the same px per mm, and the world point at the centre
+  // of Design's canvas box (its view's x, y: the viewBox centre, xMidYMid) at that same page point, whatever box Toolpath's canvas has (BUG-938's second cause:
+  // copying x, y, w drew the part bigger and shifted where the two canvases' boxes differ: landscape, Design's canvas beside its rail, Toolpath's under it). No
+  // follow, or a box of no size (Design never laid out): the drawing FITTED clear of the cut card (avoidEl) and the operations toolbar (inset), as before.
+  const view = { x: 0, y: 0, w: 120, h: 90 };
   const viewState = {
     view,
     allowEmptyPan: true,
@@ -255,11 +259,14 @@ export function mountPrepareView(state, svgEl, opts = {}) {
       lastPinchDistance: null,
     },
   };
-  if (hasStateView && !opts.fit) {
-    updateViewBox(svgEl, view);
-  } else {
-    fitViewToExtents(svgEl, view, state, { avoidEl: opts.avoidEl, inset: opts.inset, avoidGap: opts.avoidGap });
-  }
+  const own = svgEl.getBoundingClientRect(), from = opts.follow && opts.follow.box;
+  if (from && from.width > 0 && from.height > 0 && own.width > 0 && own.height > 0) {
+    const d = opts.follow.view, px = Math.min(from.width / d.w, from.height / d.h); // Design's px per mm (preserveAspectRatio meet)
+    view.w = own.width / px;
+    view.x = d.x + (own.left + own.width / 2 - (from.left + from.width / 2)) / px;
+    view.y = d.y + (own.top + own.height / 2 - (from.top + from.height / 2)) / px;
+    updateViewBox(svgEl, view); // (h: this canvas's shape, at the same px per mm)
+  } else fitViewToExtents(svgEl, view, state, { avoidEl: opts.avoidEl, inset: opts.inset, avoidGap: opts.avoidGap });
   // SP1h4: a diagonal HATCH pattern (pocket preview colour) for the cleared region. userSpaceOnUse → world-unit
   // spacing (scales with the geometry). One <defs> per mount; referenced by the pocket cleared-region fill.
   const defs = document.createElementNS(SVG_NS, 'defs');

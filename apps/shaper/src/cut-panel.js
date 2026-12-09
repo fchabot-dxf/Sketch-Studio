@@ -101,11 +101,11 @@ const SCULPTED_PRESETS = SCULPTED_ON.choices.map((c) => ({ hint: choiceId('sculp
 // TASK 1131 (owner 2026-12-06: "Tabs should have icons instead of labels, look in ddcs, I have them"): each tab declares its ICON (shaper.js TAB_ICON_BODIES: the owner's DDCS
 // drawings); the bar is ICONS ONLY, every tab the same width; a tab's name is its aria-label, and its tooltip (its hint, param-hints.js) starts with the name.
 export const CARD_TABS = [
-  { id: 'tool', hint: 'tabTool', icon: 'tool', rows: ['bit', 'adaptiveHeights', 'stepDepth', 'minimumStep', 'leftover', 'stockSides', 'stockFloor'] }, // TASK 1154: Adaptive heights' Minimum step under the Step depth (the widest spacing); Stock to leave (sides, floor) under the Step depth (plan A: the owner wants them on the first tab); // TASK 842: the bit, picked from the tool table; TASK 1111: no Custom diameter / shape rows; TASK 1153 (owner: "For roughing I basically usually just need tool and step depth, can you keep step depth at top"): the Step depth right under it, and a relief Contour's own step (its Leftover, "Ridge between passes")
+  { id: 'tool', hint: 'tabTool', icon: 'tool', rows: ['bit'] }, // TASK 842: the bit, picked from the tool table; TASK 1111: no Custom diameter / shape rows
   { id: 'geometry', hint: 'tabGeometry', icon: 'geometry', rows: ['boundary', 'boundaryShape', 'boundaryOffset', 'cutOffset', 'walls', 'wallSide', 'holdPart', 'tabCount', 'tabWidth', 'holdThickness'] }, // TASK S2: a Contour's Wall side; TASK 1107: Hold part (Off / Tabs / Onion skin) and its rows; TASK 1122: a Roughing's Supports and their rows, beside Hold part
   { id: 'supports', hint: 'tabSupports', icon: 'supports', rows: ['supports', 'columnDia', 'ribWidth', 'supportDir', 'supportSpacingX', 'supportSpacingY', 'supportX', 'supportY', 'supportBy', 'supportsReset'] }, // TASK 1131 (owner 2026-12-06: "I think support should be its own tab"): a Roughing's Supports rows (TASK 1122), out of Geometry; their own file stays on Passes
-  { id: 'heights', hint: 'tabHeights', icon: 'heights', rows: ['cutDepth', 'sculptedOn', 'topDepth'] }, // TASK 1154: the Floor allowance row is Stock to leave: floor (Tool tab); // TASK S2 (owner turn 2740): 810's Bottom row is gone: the Depth is the one depth; TASK 1107: the Stock's Sculpted parts sit on
-  { id: 'passes', hint: 'tabPasses', icon: 'passes', rows: ['clearing', 'stepover', 'adaptiveSteps', 'stepDeviation', 'loop', 'splitFiles', 'supportFile', 'restMachining', 'restIgnore'] }, // TASK 1164: Split into files (simple depth row); TASK 1154: a relief Contour's rest machining (Only cut what is left, Ignore stock less than); // TASK 1154: the Finish allowance row is Stock to leave: sides (Tool tab); // TASK 888: Split into files; TASK 1122: the Shaper-cut supports' own file, under it // TASK S2: the Contour row is gone (Contour is an operation type); TASK 1107: the Pocket's Clearing, Stepover, Loop, Raster angle
+  { id: 'heights', hint: 'tabHeights', icon: 'heights', rows: ['cutDepth', 'sculptedOn', 'topDepth'] }, // TASK S2 (owner turn 2740): 810's Bottom row is gone: the Depth is the one depth; TASK 1107: the Stock's Sculpted parts sit on
+  { id: 'passes', hint: 'tabPasses', icon: 'passes', rows: ['adaptiveHeights', 'stepDepth', 'minimumStep', 'leftover', 'adaptiveSteps', 'stepDeviation', 'stockSides', 'stockFloor', 'clearing', 'stepover', 'loop', 'splitFiles', 'supportFile', 'restMachining', 'restIgnore'] }, // step depth at the top + stock to leave in Passes for all ops
 ];
 const TAB_OF_ROW = new Map(CARD_TABS.flatMap((t) => t.rows.map((r) => [r, t.id])));
 const levelsType = (cutType) => Boolean(cutType && cutTypeById(cutType) && cutTypeById(cutType).levelsOp); // Roughing, Contour (their Depth From model, their Heights rows)
@@ -281,17 +281,6 @@ export function createCutPanel(hostEl, opts = {}) {
         <button type="button" class="cut-field-label" data-hint="supportEdited"></button>
         <div class="cut-calc-bar"><span class="cut-calc-tag cut-supports-edited"></span><button type="button" class="cut-calc-reset cut-supports-reset" data-hint="supportsReset"></button></div>
       </div>
-      <div class="cut-row" data-row="splitFiles"><!-- TASK 1164: simple Split into files on relief Roughing / Contour -->
-        <button type="button" class="cut-field-label" data-hint="splitFiles"></button>
-        <div class="cut-inline cut-box">
-          <input type="text" class="cut-num cut-split-depth" inputmode="decimal" placeholder="one file">
-          <span class="cut-unit">mm</span>
-        </div>
-      </div>
-      <div class="cut-row" data-row="supportFile">
-        <button type="button" class="cut-field-label" data-hint="supportFile"></button>
-        <div class="cut-presets cut-support-file"></div>
-      </div>
       <div class="cut-row" data-param="cutOffset">
         <button type="button" class="cut-field-label" data-hint="cutOffset"></button>
         <div class="cut-inline cut-box cut-offset-box">
@@ -312,7 +301,7 @@ export function createCutPanel(hostEl, opts = {}) {
       <div class="cut-row" data-row="adaptiveHeights"><!-- TASK 1124: a relief Contour's Adaptive heights (the 717 Adaptive stepping row's pattern: above the Step depth it greys); TASK 1153: kept (owner), on the Tool tab above the two rows it switches -->
         <label class="cut-check"><input type="checkbox" class="cut-adaptive-heights"><span data-hint="adaptiveHeights"></span></label>
       </div>
-      <div class="cut-row" data-row="stepDepth"><!-- TASK 1153 (owner: "keep step depth at top"): right under the Tool row (the Tool tab) -->
+      <div class="cut-row" data-row="stepDepth"><!-- Passes tab: kept at the top of the Passes form -->
         <button type="button" class="cut-field-label" data-hint="stepDepth"></button>
         <div class="cut-inline cut-box">
           <input type="text" class="cut-num cut-step-depth" inputmode="decimal">
@@ -336,19 +325,30 @@ export function createCutPanel(hostEl, opts = {}) {
         </div>
         <div class="cut-presets"></div>
       </div>
-      <div class="cut-row" data-row="stockSides"><!-- TASK 1154: Stock to leave on the walls (signed), under the Step depth / Ridge between passes (the Tool tab) -->
+      <div class="cut-row" data-row="stockSides"><!-- TASK 1154: Stock to leave on the walls (signed), in Passes -->
         <button type="button" class="cut-field-label" data-hint="stockSides"></button>
         <div class="cut-inline cut-box">
           <input type="text" class="cut-num cut-stock-sides" inputmode="decimal">
           <span class="cut-unit">mm</span>
         </div>
       </div>
-      <div class="cut-row" data-row="stockFloor"><!-- TASK 1154: Stock to leave on the floors (>= 0) -->
+      <div class="cut-row" data-row="stockFloor"><!-- TASK 1154: Stock to leave on the floors (>= 0), in Passes -->
         <button type="button" class="cut-field-label" data-hint="stockFloor"></button>
         <div class="cut-inline cut-box">
           <input type="text" class="cut-num cut-stock-floor" inputmode="decimal">
           <span class="cut-unit">mm</span>
         </div>
+      </div>
+      <div class="cut-row" data-row="splitFiles"><!-- TASK 1164: simple Split into files on relief Roughing / Contour -->
+        <button type="button" class="cut-field-label" data-hint="splitFiles"></button>
+        <div class="cut-inline cut-box">
+          <input type="text" class="cut-num cut-split-depth" inputmode="decimal" placeholder="one file">
+          <span class="cut-unit">mm</span>
+        </div>
+      </div>
+      <div class="cut-row" data-row="supportFile">
+        <button type="button" class="cut-field-label" data-hint="supportFile"></button>
+        <div class="cut-presets cut-support-file"></div>
       </div>
       <div class="cut-row" data-row="restMachining"><!-- TASK 1154: REST MACHINING (a relief Contour): only where the operations above it leave stock -->
         <label class="cut-check"><input type="checkbox" class="cut-rest"><span data-hint="restMachining"></span></label>

@@ -1,7 +1,4 @@
-// tests/cards-steptop-1153-node.test.js — TASK 1153 PART 3 (owner: "For roughing I basically usually just need tool and step depth, can you keep step depth at top"): a Roughing's
-// Step depth row sits on the card's FIRST tab (Tool), right under the Tool row (cut-panel.js CARD_TABS + the rows' order); a relief Contour's own step row (its Leftover, "Ridge between
-// passes") the same. On the Shaper node page (tests/helpers/node-app.js), a dome relief: its Roughing open: the Tool tab shows [bit, stepDepth]; its Contour: [bit, adaptiveHeights, stepDepth, leftover] (its box kept, owner); a Roughing
-// of a drawn square: [bit, stepDepth]. Fails on main (c7d626f3): the Step depth was on the Passes tab.
+// tests/cards-steptop-1153-node.test.js — Step depth and Stock to leave live in Passes (with Step depth at the top of Passes); Tool tab holds only the bit.
 import assert from 'node:assert/strict';
 import { open } from './helpers/node-app.js';
 import SettingsManager from '#core/settings-manager.js';
@@ -16,7 +13,8 @@ let checks = 0;
 const eq = (a, b, m) => { assert.deepEqual(a, b, m); checks++; };
 SettingsManager.set('DOC_UNIT', 'mm', { persist: false });
 eq(CARD_TABS[0].id, 'tool', 'the first tab is Tool');
-eq(CARD_TABS[0].rows, ['bit', 'adaptiveHeights', 'stepDepth', 'minimumStep', 'leftover', 'stockSides', 'stockFloor'], 'the Tool tab: the bit, then a relief Contour’s Adaptive heights box (kept, owner) and the Step depth / Ridge between passes it switches, then (TASK 1154) Stock to leave: sides, floor (the table)');
+eq(CARD_TABS[0].rows, ['bit'], 'the Tool tab holds only the bit');
+eq(CARD_TABS.find((t) => t.id === 'passes').rows.slice(0, 8), ['adaptiveHeights', 'stepDepth', 'minimumStep', 'leftover', 'adaptiveSteps', 'stepDeviation', 'stockSides', 'stockFloor'], 'the Passes tab starts with step depth rows then Stock to leave');
 const app = await open({ host: 'shaper' });
 try {
   const doc = app.document, st = app.state;
@@ -27,12 +25,14 @@ try {
   const activeTab = () => doc.querySelector('#prepare-panel .cut-tab.is-active').dataset.tab;
   const rough = addOnRelief(app);
   app.prepare.edit(rough.id);
-  eq([activeTab(), shown()], ['tool', ['bit', 'stepDepth', 'stockSides', 'stockFloor']], 'the relief Roughing opens on Tool: its bit, then its Step depth right under it (TASK 1154: then its Stock to leave)');
+  eq([activeTab(), shown()], ['tool', ['bit']], 'the relief Roughing opens on Tool: its bit only');
+  app.press(doc.querySelector('#prepare-panel .cut-tab[data-tab="passes"]'));
+  eq(shown().slice(0, 3), ['stepDepth', 'stockSides', 'stockFloor'], 'the relief Roughing Passes tab starts with Step depth then Stock to leave');
   app.prepare.ok();
   const contour = addOnRelief(app, 'contour');
   app.prepare.edit(contour.id);
-  app.press(doc.querySelector('#prepare-panel .cut-tab[data-tab="tool"]'));
-  eq(shown(), ['bit', 'adaptiveHeights', 'stepDepth', 'minimumStep', 'leftover', 'stockSides', 'stockFloor'] /* TASK 1154 */, 'the relief Contour\'s Tool tab: its bit, its Adaptive heights box (kept, owner), the Step depth (greyed while it is on) and its own step ("Ridge between passes")');
+  app.press(doc.querySelector('#prepare-panel .cut-tab[data-tab="passes"]'));
+  eq(shown().slice(0, 6), ['adaptiveHeights', 'stepDepth', 'minimumStep', 'leftover', 'stockSides', 'stockFloor'], 'the relief Contour Passes tab: Adaptive heights, Step depth, Minimum step, Ridge between passes, then Stock to leave');
   app.prepare.ok();
   // a drawn square's Roughing too
   app.modes.showMode('design');
@@ -43,8 +43,9 @@ try {
   const K = keyOf('loop', findLoops(st).find((l) => l.edges.includes('As0')).id), i = K.indexOf(':');
   app.prepare.view().setSelection([{ kind: K.slice(0, i), id: K.slice(i + 1) }]);
   app.prepare.addOperation('roughing'); pickOpen(app);
-  app.press(doc.querySelector('#prepare-panel .cut-tab[data-tab="tool"]'));
-  eq(shown(), ['bit', 'stepDepth', 'stockSides', 'stockFloor'] /* TASK 1154 */, 'a drawn square\'s Roughing: the Step depth under the bit too');
+  eq(shown(), ['bit'], 'a drawn square\'s Roughing Tool tab: bit only');
+  app.press(doc.querySelector('#prepare-panel .cut-tab[data-tab="passes"]'));
+  eq(shown().slice(0, 3), ['stepDepth', 'stockSides', 'stockFloor'], 'a drawn square\'s Roughing Passes tab: Step depth at top then Stock to leave');
   app.prepare.cancel();
 } finally { await app.close(); }
 console.log(`cards-steptop-1153-node: ${checks} checks passed`);

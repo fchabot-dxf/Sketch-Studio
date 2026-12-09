@@ -447,11 +447,59 @@ export function createToolRibbon({ state, appId = 'default', extraGroups = [], o
     return { id: b.id, label: t.label, btn: b, tool: t.tool, hintKey: t.tool, shortcut: t.shortcut || null, run };
   }
   function extraItem(bd, sectionKey, i) {
-    const b = document.createElement('button'); b.type = 'button'; b.className = 'sk-ribbon-btn';
+    const hasMenu = Array.isArray(bd.menu) && bd.menu.length > 0;
+    const b = document.createElement('button'); b.type = 'button'; b.className = hasMenu ? 'sk-ribbon-btn sk-ribbon-dd' : 'sk-ribbon-btn';
     b.id = bd.id || ('extra-' + sectionKey + '-' + i); b.title = bd.title || bd.label || '';
     if (bd.hint || (bd.title && bd.title !== bd.label)) attachTip(b, null, bd.label || '', null, bd.hint || bd.title);
-    b.innerHTML = (bd.icon ? iconSvg(bd.icon) : (bd.svg || '')) + `<span class="sk-ribbon-lbl">${bd.label || ''}</span>`;
-    const run = () => { try { bd.onClick && bd.onClick(); } catch (_) {} fire('action', { id: bd.id, event: bd.event }); };
+    b.innerHTML = (bd.icon ? iconSvg(bd.icon) : (bd.svg || '')) + `<span class="sk-ribbon-lbl">${bd.label || ''}</span>` + (hasMenu ? '<span class="sk-ribbon-dd-ind"></span>' : '');
+    let holdTimer = null, heldOpen = false;
+    if (hasMenu) {
+      const menu = document.createElement('div'); menu.className = 'sk-ribbon-menu';
+      const pop = createPopover(menu, el);
+      variantPops.push(pop);
+      bd.menu.forEach((m) => {
+        const item = document.createElement('div'); item.className = 'sk-ribbon-menu-item';
+        if (m.id) item.dataset.id = m.id;
+        item.innerHTML = (m.icon ? iconSvg(m.icon, '') : (m.svg || '')) + `<span>${m.label}</span>`;
+        if (m.hint) attachTip(item, null, m.label, null, m.hint);
+        item.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          pop.close();
+          try { m.onClick && m.onClick(); } catch (_) {}
+          fire('action', { id: m.id || bd.id, event: m.event || bd.event });
+        });
+        menu.appendChild(item);
+      });
+      menus.push(menu);
+      document.body.appendChild(menu);
+      const clearHold = () => { if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; } };
+      b.addEventListener('pointerdown', (ev) => {
+        if (ev.button != null && ev.button !== 0) return;
+        heldOpen = false;
+        clearHold();
+        holdTimer = setTimeout(() => {
+          holdTimer = null;
+          heldOpen = true;
+          variantPops.forEach(p => p.close());
+          pop.open(b);
+        }, HOLD_MS);
+      });
+      b.addEventListener('pointerup', clearHold);
+      b.addEventListener('pointercancel', clearHold);
+      b.addEventListener('pointerleave', clearHold);
+      b.addEventListener('contextmenu', (ev) => {
+        ev.preventDefault();
+        clearHold();
+        heldOpen = true;
+        variantPops.forEach(p => p.close());
+        pop.open(b);
+      });
+    }
+    const run = () => {
+      if (heldOpen) { heldOpen = false; return; }
+      try { bd.onClick && bd.onClick(); } catch (_) {}
+      fire('action', { id: bd.id, event: bd.event });
+    };
     b.addEventListener('click', run);
     return { id: b.id, label: bd.label || '', btn: b, tool: null, hintText: bd.hint || (bd.title && bd.title !== bd.label ? bd.title : null), run };
   }

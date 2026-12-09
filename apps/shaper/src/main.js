@@ -49,16 +49,30 @@ function stlAction({ id, label, tooltip, icon, pick, after = () => {} }) {
   } };
 }
 
-// TASK 841: the Prepare toolbar's INSERT section, first: STL = Insert STL (the drawer's entry, the same import); a file that is not a readable STL is said in
+const IMAGE_INSERT_MARKUP = `<rect x="2.5" y="3.5" width="13" height="11" rx="1.5" stroke="currentColor" stroke-width="1.35"/><circle cx="6.2" cy="7.2" r="1.2" fill="currentColor"/><path d="M3.5 13l3.2-3.5 2.4 2.4 2.2-2.2 3.2 3.3" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>`;
+
+// TASK 841: the Prepare toolbar's INSERT section, first: Import = Insert 3D Mesh (tap) or Image -> Relief (hold for menu); a file that is not readable is said in
 // Prepare's notice (TASK 885: moved here from shaper-app.js, unchanged: the website declares it, the Fusion panel has none)
 function insertStlGroup(app) {
+  const meshIcon = `<svg class="sk-ribbon-ic" viewBox="0 0 18 18" fill="none" aria-hidden="true">${STL_INSERT_MARKUP}</svg>`;
+  const imgIcon = `<svg class="sk-ribbon-ic" viewBox="0 0 18 18" fill="none" aria-hidden="true">${IMAGE_INSERT_MARKUP}</svg>`;
+  const runMesh = async () => {
+    try {
+      const res = await app.stlImporter().pickAndInsert();
+      if (res && !res.ok) app.prepare().notice(res.message, true);
+    } catch (e) { app.prepare().notice(e.message || String(e), true); }
+  };
+  const runImage = async () => {
+    try {
+      const res = await app.stlImporter().pickAndInsertImage();
+      if (res && !res.ok) app.prepare().notice(res.message, true);
+    } catch (e) { app.prepare().notice(e.message || String(e), true); }
+  };
   return { label: 'Insert', buttons: [{ id: 'prepare-insert-stl', label: hintLabel('insertStlTool'), hint: hintText('insertStlTool'),
-    svg: `<svg class="sk-ribbon-ic" viewBox="0 0 18 18" fill="none" aria-hidden="true">${STL_INSERT_MARKUP}</svg>`, onClick: async () => {
-      try {
-        const res = await app.stlImporter().pickAndInsert();
-        if (res && !res.ok) app.prepare().notice(res.message, true); // cancelled (null): nothing; not a readable STL: the design is unchanged
-      } catch (e) { app.prepare().notice(e.message || String(e), true); }
-    } }] };
+    svg: meshIcon, onClick: runMesh, menu: [
+      { id: 'prepare-insert-mesh-opt', label: '3D Mesh (STL / OBJ / 3MF)', svg: meshIcon, hint: hintText('insertStl'), onClick: runMesh },
+      { id: 'prepare-insert-image-opt', label: 'Image (AI Depth)', svg: imgIcon, hint: hintText('insertImageTool'), onClick: runImage },
+    ] }] };
 }
 
 // TASK 855: in Fusion mode, the one-time offer of the work an earlier panel kept in this browser (before the workspace lived in the Fusion design)

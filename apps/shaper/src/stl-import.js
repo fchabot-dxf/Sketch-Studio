@@ -38,6 +38,7 @@ import { placement, placementNow, placePoint, IDENTITY } from './relief-frame.js
 import { mountStlCard } from './stl-card.js';
 import { openOrientView } from './orient-view.js'; // TASK 808: the Orient view (click the floor face)
 import { readMesh, MESH_FILE_PICK } from './mesh-formats.js'; // TASK 897: STL, OBJ, 3MF
+import { pickAndImportImage } from './image-relief-dialog.js';
 
 /** The drawer entry's icon: a cube (18 x 18, the drawer's stroke style). */
 export const STL_ICON = '<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2.5l5.5 3v7L9 15.5l-5.5-3v-7zM3.5 5.5L9 8.5l5.5-3M9 8.5v7"/></svg>';
@@ -219,15 +220,16 @@ export function createStlImporter({ ensureSketch, getController, prepare, panelE
   /** A mesh file's bytes (an STL, OBJ or 3MF; or an ASCII STL's text) -> a new design. */
   const openFile = (bytes, name) => read(bytes, name, (tris, key, nm, settings) => land(tris, key, { name: nm, ...settings }));
   /** TASK 841: a mesh file's bytes -> one more relief part of the design (sliced as Open slices it), placed by INSERT_PLACE in the current view. */
-  const insertFile = (bytes, name) => read(bytes, name, (tris, key, nm, settings) => {
+  const insertTriangles = (tris, name, settings = { ...STL_DEFAULTS }, key = null) => {
     ensureSketch();
     const st = getController().state;
     const view = getView ? getView() : st.view;
     const b = orientedBounds(tris, { rotation: orientationForUp(settings.up).rotation, unit: settings.unit }); // its footprint, as the slicer turns it
     const w = b.maxX - b.minX, h = b.maxY - b.minY; // the slicer's part: x 0..w, y -h..0 in the sketch (Y down)
     const c = freePlace({ w, h }, view, occupiedBoxes(st));
-    return land(tris, key, { name: nm, ...settings, at: placement(0, c.x - w / 2, c.y + h / 2) });
-  });
+    return land(tris, key || rememberMesh(tris), { name: String(name || 'part.stl'), ...settings, at: placement(0, c.x - w / 2, c.y + h / 2) });
+  };
+  const insertFile = (bytes, name) => read(bytes, name, (tris, key, nm, settings) => insertTriangles(tris, nm, settings, key));
   // a source sliced at settings `set` (its part only, where it is now)
   const landAt = (s, set) => land(meshOf(s.key), s.key, { name: s.name, ...set, part: s.part, opened: Boolean(s.opened), format: s.format || 'stl' });
   // a source sliced again with another Up side / rotation, Units, size or Z position (TASK 1126: withChange, the card's pending change's own rule)
@@ -290,5 +292,9 @@ export function createStlImporter({ ensureSketch, getController, prepare, panelE
     const picked = await browserFileSeam.open(MESH_FILE_PICK);
     return picked ? insertFile(picked.bytes, picked.name) : null;
   };
-  return { openFile, insertFile, reslice, orient, reimportOld, pickAndOpen, pickAndInsert, pending: () => (pending ? { part: pending.part, set: { ...pending.set } } : null) }; // TASK 1126: pending = the card's change not applied yet (a test reads it)
+  const pickAndInsertImage = () => pickAndImportImage({
+    onInsert: (tris, name) => insertTriangles(tris, name, { ...STL_DEFAULTS, unit: 'mm', format: 'stl' }),
+    onError: (msg) => notice(String(msg || 'Image depth failed'), true),
+  });
+  return { openFile, insertFile, insertTriangles, reslice, orient, reimportOld, pickAndOpen, pickAndInsert, pickAndInsertImage, pending: () => (pending ? { part: pending.part, set: { ...pending.set } } : null) }; // TASK 1126: pending = the card's change not applied yet (a test reads it)
 }

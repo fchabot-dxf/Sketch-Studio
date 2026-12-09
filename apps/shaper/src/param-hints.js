@@ -183,7 +183,8 @@ const PARAMS = {
   rememberLogin: { label: 'Remember login on this computer', hint: 'Saved as plain text in this app’s storage on this computer. Untick to delete it.' }, // TASK 886: the sign-in's checkbox; its hint is the line under it
   keepHubSignIn: { label: 'ShaperHub not updated', hint: 'ShaperHub not updated: sign in with Sync to ShaperHub to keep it up to date.' }, // TASK 884: a Generate with the switch on and no sign-in this session
   // ── TASK 790: Open STL (the drawer) and the STL card (Prepare); TASK 897: any 3D mesh (STL, OBJ, 3MF: mesh-formats.js) ──
-  insertStlTool: { label: 'Mesh', hint: 'Insert 3D mesh: adds a 3D part (an STL, OBJ or 3MF file) as one more relief, its own Roughing, placed clear of the other shapes. Nothing else changes.' }, // TASK 841: the Prepare toolbar's INSERT section
+  insertStlTool: { label: 'Import', hint: 'Import 3D mesh (STL, OBJ, 3MF) or hold for Image (AI Depth → Relief).' }, // TASK 841: the Prepare toolbar's INSERT section
+  insertImageTool: { label: 'Image (AI Depth)', hint: 'Analyze a photo locally using Depth Anything V2 and insert it as a 3D relief.' },
   openStl: { label: 'Open 3D mesh…', hint: 'Opens a 3D part (an STL, OBJ or 3MF file) as a relief to carve from the top: one part, roughed level by level, and the board thickness. It replaces the design.' }, // TASK 807
   insertStl: { label: 'Insert 3D mesh…', hint: 'Adds a 3D part (an STL, OBJ or 3MF file) to the design as one more relief: its own Roughing, level by level, placed in the view clear of the other shapes. Nothing else changes, the board thickness included.' }, // TASK 841
   stlCard: { label: 'Mesh', hint: 'The 3D part this relief was sliced from (the selected relief), its file and format. A change of Up, Units, its size or its Z position is shown first; OK slices it again and replaces that part where it is; Undo brings the previous one back.' }, // TASK 841: one per relief; TASK 1126: OK applies

@@ -483,13 +483,13 @@ const RESULTS = new WeakMap(); // surface -> Map(key -> result)
  *              false, written as On line lines as the relief Roughing's loops), and the fill serves only nodes inside it
  * -> { steps: [{ depth, loops: [{ polygon, ring, outer, fill, kind ('level' | 'extra' | 'flat' | 'ring') }] }] shallow to deep, counts, ms }
  */
-export function reliefContour(mesh, place, { depths, leftover = 0, stepover = 0, grid = null, resolution = fileDepthStepMm('mm'), smoothing = 0, cutter, offset = 0, supports = null, top = 0, rest = null }) {
+export function reliefContour(mesh, place, { depths, leftover = 0, stepover = 0, adaptive = true, grid = null, resolution = fileDepthStepMm('mm'), smoothing = 0, cutter, offset = 0, supports = null, top = 0, rest = null }) {
   const t0 = now();
   const tol = Number(smoothing) > 0 ? Number(smoothing) : 0, grow = tol * LEVEL_SMOOTH.contourGrowShare;
   // + HALF A CELL (the lines' safety, header 4): a point within half a cell of a node the bit so widened may stand at is a point the bit itself may stand at (anywhere
   // between the nodes, whatever the part does there: g never decreases), and every point of a line is put within half a cell of its edge's free node (toFreeHalf)
   const S = toolCentreSurface(mesh, place, { cutter, extra: (Number(offset) || 0) + grow + reliefHeightGrid(mesh).cell / 2, supports });
-  const key = JSON.stringify([depths, leftover, stepover, grid, resolution, tol, top, rest ? [rest.key, rest.ignore] : null]);
+  const key = JSON.stringify([depths, leftover, stepover, Boolean(adaptive), grid, resolution, tol, top, rest ? [rest.key, rest.ignore] : null]);
   let byKey = RESULTS.get(S);
   if (!byKey) { byKey = new Map(); RESULTS.set(S, byKey); }
   if (byKey.has(key)) return byKey.get(key);
@@ -559,8 +559,10 @@ export function reliefContour(mesh, place, { depths, leftover = 0, stepover = 0,
       while (a < b) { const m = (a + b) >> 1; if (levelK[m] < kLo) a = m + 1; else b = m; }
       if (a < levelK.length && levelK[a] <= kHi) continue;
       if (kLo > kHi) { flat[p] = 1; continue; } // truly FLAT ground (no file depth serves it): rings at its own height (Fusion's flat area detection)
-      const kc = candAt(kHi); // TASK 1154: the deepest grid height in the interval
-      if (kc >= kLo) iv.push(p, kLo, kc); // none: GENTLE ground for the Minimum step's grid: no height of it serves the node: it keeps what the heights round it leave (no ring: Fusion's contour)
+      if (adaptive) {
+        const kc = candAt(kHi); // TASK 1154: the deepest grid height in the interval
+        if (kc >= kLo) iv.push(p, kLo, kc); // none: GENTLE ground for the Minimum step's grid: no height of it serves the node: it keeps what the heights round it leave (no ring: Fusion's contour)
+      }
     }
     // the GREEDY STABBING (the fewest points hitting every interval: intervals by their right end, each new point the right end of the first one not hit): in depth
     // units an interval is [kLo, kHi], sorted by kHi; a chosen depth k serves every later interval with kLo <= k (they all reach at least k: sorted)

@@ -24,7 +24,9 @@ try {
   await shoot(page, 'dome-roughing-mid.png', { zoom: BOX });
   const e = await at(page, 1);
   console.log(`end: "${e.label}"`);
-  assert.match(e.label, /^Operation 2 of 2 · Contour · level 80 of 80$/, 'the end: the Contour\'s last level');
+  // TASK 1172 (owner ruling on 1a300f7b: a Contour's inner rings always, for every project): 81 levels: its 80 every 0.25 mm to 20 mm, and a ring level on the
+  // dome's flat apex at its own height (0.002 mm); before 1a300f7b an Adaptive heights off Contour read no Leftover and had no ring: 80
+  assert.match(e.label, /^Operation 2 of 2 · Contour · level 81 of 81$/, 'the end: the Contour\'s last level');
   await shoot(page, 'dome-contour-end.png', { zoom: BOX });
   console.log('rough-contour-sim-1076-dome-live: ok');
 } finally { await page.close(); }

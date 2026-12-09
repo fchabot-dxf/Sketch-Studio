@@ -32,7 +32,8 @@ try {
   const contour = addOnRelief(app, 'contour');
   app.prepare.edit(contour.id);
   app.press(doc.querySelector('#prepare-panel .cut-tab[data-tab="passes"]'));
-  eq(shown().slice(0, 5), ['adaptiveHeights', 'stepDepth', 'leftover', 'stockSides', 'stockFloor'], 'the relief Contour Passes tab (Adaptive heights off): Adaptive heights, Step depth, Ridge between passes, then Stock to leave');
+  // task 1172 (owner ruling): Step depth, Stock to leave: sides, floor are the FIRST three rows on Passes; the rest keep their order below them
+  eq(shown().slice(0, 5), ['stepDepth', 'stockSides', 'stockFloor', 'adaptiveHeights', 'leftover'], 'the relief Contour Passes tab (Adaptive heights off): Step depth, Stock to leave: sides, floor, then Adaptive heights and Ridge between passes');
   app.prepare.ok();
   // a drawn square's Roughing too
   app.modes.showMode('design');

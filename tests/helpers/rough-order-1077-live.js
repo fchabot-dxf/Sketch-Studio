@@ -21,6 +21,7 @@ import { touchGestures } from './touch-gestures.js';
 import { resetBufferLive } from './reset-buffer.js';
 import { okLive, previewLive, openOpLive } from './prepare-open-live.js';
 import * as M from './stl-mesh.js';
+import { assertPassesFirst } from '../passes-first-1172.js'; // TASK 1172: Step depth, Stock to leave first on Passes
 import { addOnReliefLive } from './relief-op-1078-live.js'; // TASK 1078: a relief part's Roughing added as the user does
 
 const EVIDENCE_DIR = path.resolve('.evidence/1077');
@@ -171,10 +172,10 @@ export async function roughOrderPhase(part) {
       const op = await roughOp();
       assert.ok(op, D + ': the dome is ONE Roughing operation');
       await openOpLive(t, op.id);
-      await tab('tool'); // TASK 1153 PART 3: the Step depth is on the Tool tab, under the Tool row
+      await tab('passes'); // TASK 1172 (owner ruling): the Step depth is the Passes tab's first row (then Stock to leave: sides, floor); 1153 PART 3 had it on the Tool tab
+      await assertPassesFirst(evalJs, D + ': the Roughing Passes tab');
       await typeInto('.cut-step-depth', '4');
       assert.strictEqual(await evalJs(`document.querySelector('.cut-step-depth').value`), '4', D + ': Step depth 4 mm');
-      await tab('passes');
       const rows = await passesRows();
       console.log(`${D}: the Passes tab ${JSON.stringify(rows)}`);
       // (TASK 1153: the Layout and Order rows retired (owner's settings audit): their place and buttons are not checked; Shallow first is in effect)

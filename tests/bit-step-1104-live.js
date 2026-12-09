@@ -8,6 +8,7 @@
 // TASK 1112 adapted: the 1/8 in end mill is the user's OWN bit (id my-1-8in: a default bit's diameter is fixed now), so its diameter can still change at the end.
 // No console error / page exception. Screenshots .evidence/1104/ (My bits' field, the Roughing's Step depth row before and after the pick).
 import assert from 'node:assert';
+import { assertPassesFirst } from './passes-first-1172.js';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -104,12 +105,13 @@ export async function bitStepPhase(phone) {
     await clickEl(`.cut-bit-opt[data-bit="${id}"]`);
     await waitFor(`document.querySelector('.cut-bit-cur').textContent === ${JSON.stringify(name)}`, `the card names ${name}`);
   };
-  const stepShown = async () => { await cardTab('tool') /* TASK 1153 PART 3: the Step depth is on the Tool tab, under the Tool row */; return evalJs(`document.querySelector('#prepare-panel .cut-step-depth').value`); };
-  const stepRowShot = async (name) => { // the card's Bit row (its tool tab), then its Step depth row (TASK 1153: on the tool tab too, under the Bit row): two pictures of the card
+  // TASK 1172 (owner ruling): the Step depth is on the Passes tab, its first row (then Stock to leave: sides, floor); 1153 PART 3 had it on the Tool tab, under the Tool row
+  const stepShown = async () => { await cardTab('passes'); await assertPassesFirst(evalJs, 'the Step depth row'); return evalJs(`document.querySelector('#prepare-panel .cut-step-depth').value`); };
+  const stepRowShot = async (name) => { // the card's Bit row (its tool tab), then its Step depth row (TASK 1172: the Passes tab's first row): two pictures of the card
     await cardTab('tool');
     await evalJs(`document.querySelector('#prepare-panel .cut-row[data-row="bit"]').scrollIntoView({ block: 'center' })`); await sleep(250);
     await shot(name + '-bit', '#prepare-panel .cut-row[data-row="bit"]', 2);
-    await cardTab('tool') /* TASK 1153 PART 3: the Step depth is on the Tool tab, under the Tool row */;
+    await cardTab('passes') /* TASK 1172: the Step depth is the Passes tab's first row */;
     // the row's top just under the tabs (the desktop card's rows box is short: its scrolling box is the row's nearest scrolled ancestor)
     await evalJs(`(() => { const row = document.querySelector('#prepare-panel .cut-row[data-row="stepDepth"]'), tabs = document.querySelector('#prepare-panel .cut-tabs'); let box = row.parentElement;
       while (box && !(box.scrollHeight > box.clientHeight + 1 && /(auto|scroll)/.test(getComputedStyle(box).overflowY))) box = box.parentElement;
@@ -195,7 +197,7 @@ export async function bitStepPhase(phone) {
 
     // a step depth typed after the pick: kept; then My bits' Update (the bit's diameter changed) leaves it alone
     await openOpLive(t, R);
-    await cardTab('tool') /* TASK 1153 PART 3: the Step depth is on the Tool tab, under the Tool row */;
+    await cardTab('passes'); await assertPassesFirst(evalJs, 'typing a step depth') /* TASK 1172: the Step depth is the Passes tab's first row */;
     await typeInto('#prepare-panel .cut-step-depth', '2');
     assert.deepStrictEqual(await recOf(R), { bitId: 'my-1-8in', toolDia: IN(1 / 8), stepDepth: 2 }, 'typed 2 mm after the pick: kept, the bit stays');
     await okLive(t);

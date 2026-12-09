@@ -103,7 +103,8 @@ try {
   // OFF: the 716 card
   let c = await cardState();
   console.log('OFF: ' + JSON.stringify(c));
-  assert.deepStrictEqual([c.checked, c.rows.slice(0, 3)], [false, ['adaptiveSteps']], 'OFF: the checkbox (unchecked) (TASK 792: Roughing\'s allowance first; TASK 810: the Passes tab; TASK 1153 PART 3: the Step depth row is on the Tool tab now)');
+  // TASK 1172 (owner ruling): the Passes tab starts with Step depth, Stock to leave: sides, floor; the Adaptive stepping box below them (1153 PART 3 had the Step depth on Tool)
+  assert.deepStrictEqual([c.checked, c.rows.slice(0, 4)], [false, ['stepDepth', 'stockSides', 'stockFloor', 'adaptiveSteps']], 'OFF: the checkbox (unchecked) under the Step depth and Stock to leave rows (TASK 810: the Passes tab; TASK 1172: those three first)');
   assert.deepStrictEqual(c.note, ['Pocket 1 (8mm): 4 steps, 5 to 8 mm · outlines 0.172–2.236 mm apart'], 'OFF: the 716 note');
   await shot('card-off.png', '#prepare-panel .cut-card');
   // ON (a real click on the checkbox): Medium
@@ -111,7 +112,8 @@ try {
   await waitFor(`document.querySelector('.cut-adaptive').checked && !('off' in document.querySelector('.cut-row[data-row="stepDeviation"]').dataset)`, 'the Resolution row');
   c = await cardState();
   console.log('ON: ' + JSON.stringify(c));
-  assert.deepStrictEqual([c.rows.slice(0, 3), c.resolution, c.presets], [['adaptiveSteps', 'stepDeviation'], '0.25', ['Coarse', 'Medium*', 'Fine']], 'ON: Resolution 0.25 mm, Medium active, no Step depth row');
+  assert.deepStrictEqual([c.rows.slice(0, 4), c.resolution, c.presets], [['stockSides', 'stockFloor', 'adaptiveSteps', 'stepDeviation'], '0.25', ['Coarse', 'Medium*', 'Fine']], 'ON: Resolution 0.25 mm, Medium active, the Step depth not live (TASK 813: greyed in place)');
+  assert.strictEqual(await evalJs(`'off' in document.querySelector('.cut-row[data-row="stepDepth"]').dataset`), true, 'ON: the Step depth row greyed in place (TASK 1172: the Passes tab\'s first row)');
   assert.deepStrictEqual(c.note, ['Pocket 1 (8mm): adaptive, Medium (0.25 mm): 7 steps at 6.193 · 6.69 · 7.071 · 7.386 · 7.67 · 7.925 · 8 mm · outlines 0.275–0.986 mm apart'], 'the Medium note');
   await shot('card-medium.png', '#prepare-panel .cut-card');
   // Coarse: card, Review, export

@@ -98,7 +98,7 @@ try {
   await clickWorld(60, -40);
   await stepLive(s2Steps, () => typeLive(s2Steps, 'roughing')); // TASK 1105: no type change: the operation deleted and a Roughing made of its shape
   await waitFor(`import('/tests/helpers/plan-v2.js').then((m) => [...m.V2_PLAN.values()].some((r) => r.cutType === 'roughing'))`, 'Stepped pocket set');
-  await clickEl('.cut-tab[data-tab="tool"]'); await sleep(150); // TASK 810: the Roughing card is tabbed; TASK 1153 PART 3: the Step depth row is on the Tool tab, under the Tool row (the card stays on it)
+  await clickEl('.cut-tab[data-tab="passes"]'); await sleep(150); // TASK 810: the Roughing card is tabbed; TASK 1172 (owner ruling): the Step depth row is the Passes tab's first row (1153 PART 3 had it on Tool) (the card stays on it)
   // step 1: 8 steps, 0.18 mm apart, flagged
   let c = await cardState();
   console.log('card: ' + JSON.stringify(c));

@@ -1,14 +1,25 @@
 // apps/shaper/src/image-relief.js — Pure heightmap processing (cutoff, smooth, invert) & watertight triangle mesh builder.
 // Produces a Float32Array (9 floats per triangle) compatible with Shaper's STL slicer & relief pipeline.
 
-const MAX_GRID_SIDE = 140;
+const MIN_GRID_SIDE = 96;
+const MAX_GRID_SIDE = 320;
+export const DEFAULT_PX_PER_MM = 3;
 
-/** Process raw normalized depth grid [0..1] with invert, cutoff [0..0.95], and separable box blur `smooth` (0..4). */
-export function processDepthGrid(raw, srcW, srcH, { cutoff = 0, smooth = 0, invert = false, maxSide = MAX_GRID_SIDE } = {}) {
+/** Compute target longest grid side in pixels from physical `widthMm` and desired `pxPerMm` (clamped to [96, maxCap]). */
+export function gridSideForWidth(widthMm, srcW, srcH, pxPerMm = DEFAULT_PX_PER_MM, maxCap = MAX_GRID_SIDE) {
+  const wMm = Math.max(1, Number(widthMm) || 120);
+  const hMm = wMm * (srcH / srcW);
+  const target = Math.round(Math.max(wMm, hMm) * Math.max(0.5, Number(pxPerMm) || DEFAULT_PX_PER_MM));
+  return Math.max(MIN_GRID_SIDE, Math.min(Math.max(MIN_GRID_SIDE, maxCap), target));
+}
+
+/** Process raw normalized depth grid [0..1] with optional `mask` (Uint8Array: 0 = transparent), invert, cutoff [0..0.95], and separable box blur `smooth` (0..4). */
+export function processDepthGrid(raw, srcW, srcH, { cutoff = 0, smooth = 0, invert = false, mask = null, maxSide = MAX_GRID_SIDE } = {}) {
   const scale = Math.min(1, maxSide / Math.max(srcW, srcH));
   const W = Math.max(2, Math.round(srcW * scale));
   const H = Math.max(2, Math.round(srcH * scale));
   let grid = new Float32Array(W * H);
+  const outMask = mask ? new Uint8Array(W * H) : null;
   // Bilinear downsample to <= maxSide
   for (let y = 0; y < H; y++) {
     const sy = (y / (H - 1)) * (srcH - 1);
@@ -16,11 +27,17 @@ export function processDepthGrid(raw, srcW, srcH, { cutoff = 0, smooth = 0, inve
     for (let x = 0; x < W; x++) {
       const sx = (x / (W - 1)) * (srcW - 1);
       const x0 = Math.floor(sx), x1 = Math.min(srcW - 1, x0 + 1), tx = sx - x0;
+      const idx = y * W + x;
+      if (outMask) {
+        const m = mask[Math.round(sy) * srcW + Math.round(sx)];
+        outMask[idx] = m;
+        if (!m) { grid[idx] = 0; continue; }
+      }
       const v00 = raw[y0 * srcW + x0], v10 = raw[y0 * srcW + x1];
       const v01 = raw[y1 * srcW + x0], v11 = raw[y1 * srcW + x1];
       let v = (v00 * (1 - tx) + v10 * tx) * (1 - ty) + (v01 * (1 - tx) + v11 * tx) * ty;
       if (invert) v = 1 - v;
-      grid[y * W + x] = v;
+      grid[idx] = v;
     }
   }
   // Separable 3x3 smoothing passes
@@ -38,14 +55,16 @@ export function processDepthGrid(raw, srcW, srcH, { cutoff = 0, smooth = 0, inve
       for (let y = 0; y < H; y++) {
         const ym = y > 0 ? y - 1 : 0, yp = y + 1 < H ? y + 1 : H - 1;
         for (let x = 0; x < W; x++) {
-          grid[y * W + x] = (tmp[ym * W + x] + 2 * tmp[y * W + x] + tmp[yp * W + x]) * 0.25;
+          const idx = y * W + x;
+          grid[idx] = outMask && !outMask[idx] ? 0 : (tmp[ym * W + x] + 2 * tmp[y * W + x] + tmp[yp * W + x]) * 0.25;
         }
       }
     }
   }
-  // Normalize 0..1 then apply background cutoff
+  // Normalize 0..1 over opaque pixels then apply background cutoff
   let mn = Infinity, mx = -Infinity;
   for (let i = 0; i < grid.length; i++) {
+    if (outMask && !outMask[i]) continue;
     if (grid[i] < mn) mn = grid[i];
     if (grid[i] > mx) mx = grid[i];
   }
@@ -53,6 +72,7 @@ export function processDepthGrid(raw, srcW, srcH, { cutoff = 0, smooth = 0, inve
   const cut = Math.max(0, Math.min(0.95, Number(cutoff) || 0));
   const denom = 1 - cut;
   for (let i = 0; i < grid.length; i++) {
+    if (outMask && !outMask[i]) { grid[i] = 0; continue; }
     const n = (grid[i] - mn) / span;
     grid[i] = n <= cut ? 0 : (n - cut) / denom;
   }
@@ -64,8 +84,8 @@ export function processDepthGrid(raw, srcW, srcH, { cutoff = 0, smooth = 0, inve
  * Top surface has z in [0..depthMm] (y flipped so image top = +Y in sketch coords), with a flat base at z = 0
  * and closed side walls so `orientMesh` / `sliceStl` / `Review 3D` treat it as a solid relief.
  */
-export function heightmapToMesh(raw, srcW, srcH, { widthMm = 120, depthMm = 12, cutoff = 0, smooth = 0, invert = false, maxSide = MAX_GRID_SIDE } = {}) {
-  const { W, H, data } = processDepthGrid(raw, srcW, srcH, { cutoff, smooth, invert, maxSide });
+export function heightmapToMesh(raw, srcW, srcH, { widthMm = 120, depthMm = 12, cutoff = 0, smooth = 0, invert = false, mask = null, maxSide = MAX_GRID_SIDE } = {}) {
+  const { W, H, data } = processDepthGrid(raw, srcW, srcH, { cutoff, smooth, invert, mask, maxSide });
   const wMm = Math.max(1, Number(widthMm) || 120);
   const hMm = wMm * (srcH / srcW);
   const zMm = Math.max(0.5, Number(depthMm) || 12);

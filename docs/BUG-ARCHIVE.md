@@ -5210,8 +5210,8 @@ Audit-only findings live in their dedicated audit documents rather than being du
 - **Family:** `ui-input`
 - **History:** reported by the owner 2026-12-08; reproduced on the phone viewport and fixed in task `1158`.
 
-### BUG-932
-- **Date / turn:** 2026-12-08 (task `1168`)
+### BUG-937
+- **Date / turn:** 2026-12-08 (task `1168`; numbered BUG-932 at first, a duplicate of task 1165's BUG-932: renumbered in task 1172)
 - **Reported by:** the owner, on his phone, live site, design "banc de lamitie" (screenshot `.evidence/1168/owner-export-view.png`): the Export view's header button is a blank blue pill
 - **App(s) & host:** SketchStudio, the ☰ Export… view, a phone (the stage switch shows where the header hides)
 - **Report:** on the Export view the stage switch (the pill right of the drawer handle) had no label.
@@ -5284,3 +5284,17 @@ Audit-only findings live in their dedicated audit documents rather than being du
 - **Status:** fixed
 - **Family:** `storage-lifecycle`
 - **History:** fixed by direct commit e8b98fbb; test, entry and adapter atomicity in task `1171`.
+### BUG-938
+- **Date / turn:** 2026-12-09 (task `1172`)
+- **Reported by:** the advisor's full gate of main 9d819c9b (`GATE tier=full files=1310 pass=1248 fail=62`): 46 live tests could not find the drawing in Toolpath
+- **App(s) & host:** Shaper, the Toolpath stage (stage id `prepare`), desktop and phone, the page and Fusion mode
+- **Report:** "timed out waiting for ... the shape selected", "the world point 60,20 stays covered", "world 60,80 is on the canvas, not under a panel", Fusion selections not framed clear of the card.
+- **What was wrong:** merge 6cb67efd ("sync Design -> Toolpath view") gave Toolpath THE SAME object as Design's `state.view`: a Toolpath pan / zoom moved Design, Toolpath's viewBox rewrote Design's `h`, the tab-session restore (prepare-stage.js applyPendingSession -> setView) wrote Design's view; and since Design's view always exists (sketch-canvas.js makes {0,0,120,90}), Toolpath never fitted the drawing any more (the fit clear of the card and the operations toolbar was dead), in Fusion mode and on a page opened on Toolpath too.
+- **Cause:** `apps/shaper/src/prepare-view.js` mountPrepareView: `const view = hasStateView ? state.view : {...}` and `if (hasStateView && !opts.fit) updateViewBox(...)`.
+- **Fix:** Toolpath keeps its OWN view object; `opts.follow` (Design's view) copies its centre and width ONE WAY when Toolpath is entered FROM Design (modes.js hands `enter.prepare` the mode shown before; prepare-stage.js passes Design's view only then); every other mount (page opened on Toolpath, Fusion mode, from Simulation, a re-mount after an import / undo / tab restore) fits as before (advisor ruling P1). Tests that write geometry straight into Design's state press Design's Recenter first (`tests/helpers/frame-design.js`).
+- **Task id(s):** `1172`
+- **Fix merge sha:** pending (branch `agents/main-green-1172`)
+- **Guarding test file(s):** `tests/design-prepare-view-sync-live.test.js` (follow, one way, re-entry follows, fit from Simulation / page opened on Toolpath / Fusion mode clear of the panels), the 46 live tests of the gate
+- **Status:** fixed (pending merge)
+- **Family:** `layout-overlap`
+- **History:** introduced by merge 6cb67efd (2026-12-09); found by the advisor's full gate; fixed in task `1172`.

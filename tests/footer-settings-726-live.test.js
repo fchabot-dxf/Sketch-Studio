@@ -41,7 +41,7 @@ await (async () => {
     };
 
     const panelOpen = () => evalJs(`(() => { const p = document.querySelector('.sk-style-panel'); return !!p && !p.classList.contains('sk-hidden'); })()`);
-    const gear = () => evalJs(`(() => { const b = document.getElementById('btn-settings'); if (!b) return null; const r = b.getBoundingClientRect(), f = b.closest('footer').getBoundingClientRect(), rc = document.getElementById('btn-recenter-view').getBoundingClientRect();
+    const gear = () => evalJs(`(() => { const b = document.getElementById('btn-settings'); if (!b) return null; const r = b.getBoundingClientRect(), f = b.closest('footer').getBoundingClientRect(), rc = (document.getElementById('btn-recenter-view') || document.getElementById('btn-picture')).getBoundingClientRect(); /* TASK 1167: SketchStudio's slot left of the gear is the picture button */
       const all = [...b.closest('footer').querySelectorAll('button')].filter((x) => !x.hidden && x.getBoundingClientRect().width > 0).map((x) => x.getBoundingClientRect());
       return { inFooter: true, pressed: b.getAttribute('aria-pressed'), title: b.title, aria: b.getAttribute('aria-label'), w: r.width, h: r.height, left: r.left, right: r.right, recRight: rc.right, vw: innerWidth, fRight: f.right, pageSW: document.documentElement.scrollWidth, maxRight: Math.max(...all.map((x) => x.right)), minLeft: Math.min(...all.map((x) => x.left)), overlap: all.some((a, i) => all.some((c, j) => j > i && a.left < c.right - 0.5 && c.left < a.right - 0.5 && a.top < c.bottom && c.top < a.bottom)), headerBtn: !!document.querySelector('header #btn-settings') }; })()`);
     const drawerItem = (name) => name === 'studio' ? 'style' : name === 'shaper' ? 'settings' : null;

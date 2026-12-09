@@ -143,8 +143,8 @@ try {
   // b1. SketchStudio: Style (closes sidebar first), Log, Debug, Tune solver, Export… + footer check (no Log/Tune/MAG LENS)
   await navigate(`http://127.0.0.1:${port}/apps/sketchstudio/index.html`, 15000);
   await waitFor(`!!document.getElementById('svgCanvas') && !!document.getElementById('btn-construct-toggle')`, 'SketchStudio ready');
-  const ssFooter = await evalJs(`({ diag: !!document.getElementById('status-diag-slot'), tune: !!document.getElementById('btn-tuning-toggle'), mag: !!document.getElementById('btn-mag-toggle'), undo: !!document.getElementById('btn-undo'), redo: !!document.getElementById('btn-redo'), consFooter: !!document.querySelector('footer #btn-construct-toggle'), consCorner: !!document.querySelector('.sk-canvas-corner #btn-construct-toggle'), rec: !!document.getElementById('btn-recenter-view') })`);
-  assert.deepStrictEqual(ssFooter, { diag: false, tune: false, mag: false, undo: true, redo: true, consFooter: false, consCorner: true, rec: true }, 'SketchStudio footer = Undo/Redo/Delete/Clear left + Recenter right; Construction in .sk-canvas-corner');
+  const ssFooter = await evalJs(`({ diag: !!document.getElementById('status-diag-slot'), tune: !!document.getElementById('btn-tuning-toggle'), mag: !!document.getElementById('btn-mag-toggle'), undo: !!document.getElementById('btn-undo'), redo: !!document.getElementById('btn-redo'), consFooter: !!document.querySelector('footer #btn-construct-toggle'), consCorner: !!document.querySelector('.sk-canvas-corner #btn-construct-toggle'), rec: !!document.getElementById('btn-recenter-view'), pic: !!document.getElementById('btn-picture') })`);
+  assert.deepStrictEqual(ssFooter, { diag: false, tune: false, mag: false, undo: true, redo: true, consFooter: false, consCorner: true, rec: false, pic: true }, 'SketchStudio footer = Undo/Redo/Delete/Clear left + the picture button right (TASK 1167: no Recenter); Construction in .sk-canvas-corner');
 
   await clickSel('.sk-sidebar-btn');
   await waitFor(`document.querySelector('.sk-sidebar')?.classList.contains('open')`, 'SketchStudio sidebar opened');

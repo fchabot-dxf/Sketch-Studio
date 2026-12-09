@@ -161,6 +161,8 @@ export const FIT_MIN_WIDTH = 10;
 export const FIT_MARGIN = 0.1;
 
 const pendingFits = new WeakMap(); // svg -> stop() of its armed "fit once the canvas has a size" observer
+const mountedViews = new WeakMap(); // svg -> appState passed to setupPanZoom (TASK 1167: fitMountedView)
+export function fitMountedView(svg) { const s = svg && mountedViews.get(svg); if (s && s.view) fitViewToExtents(svg, s.view, s); return !!s; }
 
 /**
  * Frames the visible drawing (geometry extents + visible dimension labels' boxes) centred in `svg` with `margin`
@@ -282,6 +284,7 @@ export function handlePanZoomWheel(e, svg, state) {
  * @param {object} [options] - Optional configuration
  */
 export function setupPanZoom(svg, appState, options = {}) {
+    if (svg && appState) mountedViews.set(svg, appState);
     dbg.log('pan-zoom', '[pan-zoom] Setting up pan-zoom tools...');
     if (options.attachListeners) {
         const onWheel = (e) => {

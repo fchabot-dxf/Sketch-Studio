@@ -82,6 +82,16 @@ const ICONS = {
         content: `<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/><circle cx="12" cy="12" r="2" fill="currentColor"/>`
     },
 
+    // TASK 1167: the footer's picture button (a framed picture: the canvas as it is) and its hold-menu's cropped choice (crop corners round the drawn content)
+    'icon-picture-view': {
+        viewBox: '0 0 24 24',
+        content: `<g stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"><rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M3.5 16l4.5-4.5 4 4 3-3 5.5 5.5"/></g><circle cx="16" cy="9.5" r="1.4" fill="currentColor"/>`
+    },
+    'icon-picture-crop': {
+        viewBox: '0 0 24 24',
+        content: `<g stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M7 3v14h14M3 7h14v14"/></g>`
+    },
+
     // TASK 618: the Sketches button over the canvas (phones: the SKETCHES list is a drawer): a stack of layers
     'icon-layers': {
         viewBox: '0 0 24 24',

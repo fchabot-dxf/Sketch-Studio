@@ -14,6 +14,8 @@
 //   points(s, state, n)   the curve sampled start -> end ([{x, y}], both ends included): a line its two joints; an arc the rendered curve (sampleArc, n
 //                         samples, as before); a bezier at CURVE_TOLERANCE_MM (chord deviation, the step count from the de Casteljau bound).
 //   pathSeg(s, state, from, to)  the SVG path command from `from` to `to` (no M): `L`, a direction-aware `A`, a cubic `C` (control points in the walk's order).
+//   length(s, state)      TASK 1174: its length along the curve (base mm): a line its chord; an arc its radius times its swept angle (arcSweepInfo, the
+//                         stored direction: exact); a bezier its points() polyline (CURVE_TOLERANCE_MM chord deviation: numeric). curveMeasure reads it.
 // A shape whose kind is not declared here (a circle: a closed curve with no ends) is no curve between ends.
 
 import { calculateArcPath, arcSweepInfo } from './geometry.js';
@@ -147,6 +149,7 @@ export const CURVE_KINDS = Object.freeze({
     bulge: () => 0,
     points(s, state) { const a = state.joints.get(s.joints[0]), b = state.joints.get(s.joints[1]); return a && b ? [a, b] : []; },
     pathSeg: (s, state, from, to) => `L ${num(to.x)} ${num(to.y)}`,
+    length: (s, state) => polylineLength(CURVE_KINDS.line.points(s, state)),
   },
   arc: {
     min: 3,
@@ -160,6 +163,7 @@ export const CURVE_KINDS = Object.freeze({
     bulge(s, J) { const p = arcParts(s, J); return p ? (p.info.dir * p.r * p.r * (p.info.span - Math.sin(p.info.span))) / 2 : 0; },
     points: (s, state, n = 24) => sampleArc(s, state, n),
     pathSeg: (s, state, from, to) => arcSeg(s, from, to, state),
+    length(s, state) { const p = arcParts(s, state.joints); return p ? p.r * p.info.span : null; },
   },
   bezier: {
     min: 2,
@@ -181,8 +185,17 @@ export const CURVE_KINDS = Object.freeze({
       const [c1, c2] = forward ? [P[1], P[2]] : [P[2], P[1]];
       return `C ${num(c1.x)} ${num(c1.y)} ${num(c2.x)} ${num(c2.y)} ${num(to.x)} ${num(to.y)}`;
     },
+    length: (s, state) => polylineLength(CURVE_KINDS.bezier.points(s, state)),
   },
 });
+
+// the length of an open polyline ([{x, y}]), or null for fewer than two points (a curve whose joints are missing)
+function polylineLength(pts) {
+  if (!Array.isArray(pts) || pts.length < 2) return null;
+  let L = 0;
+  for (let i = 1; i < pts.length; i++) L += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+  return L;
+}
 
 /** BUG-300 (F-81 / F-81b): what a drawing EXPORTS, declared once: the drawn kinds (circles included) and never construction geometry (a helper, not part
  *  of the design: Fusion leaves it out of its export too). A text's letters are lines and beziers (exported); the text record itself is not. Read by the
@@ -194,6 +207,24 @@ export const exportedShapes = (state) => state.shapes.filter((s) => s && EXPORTE
 export function curveKind(s) {
   const k = s && CURVE_KINDS[s.type];
   return k && Array.isArray(s.joints) && s.joints.length >= k.min ? k : null;
+}
+
+/**
+ * TASK 1174: curveMeasure(s, state) -> { type, length, radius? } | null: what a sketch curve measures (base mm). A line, an arc and a bezier: its kind's `length`
+ * (CURVE_KINDS); an arc also its radius (its centre to its start, as arcParts reads it); a circle (no curve between ends): its circumference 2 pi r and its
+ * `radius`. null for anything else (a text record, a point, a missing joint). The selection readout (#ui/selection-readout.js) reads it.
+ */
+export function curveMeasure(s, state) {
+  if (!s || !state || !state.joints) return null;
+  if (s.type === 'circle') {
+    const r = Number(s.radius);
+    return Number.isFinite(r) && r > 0 && Array.isArray(s.joints) && state.joints.get(s.joints[0]) ? { type: 'circle', length: 2 * Math.PI * r, radius: r } : null;
+  }
+  const k = curveKind(s);
+  const length = k ? k.length(s, state) : null;
+  if (length == null || !Number.isFinite(length)) return null;
+  if (s.type !== 'arc') return { type: s.type, length };
+  return { type: 'arc', length, radius: arcParts(s, state.joints).r };
 }
 
 /** Shape s sampled from the end nearest `fromPos` to the other ([{x, y}], both ends), the kind's points; [] for no curve. */

@@ -6,6 +6,8 @@ import { referenceShape } from '#core/reference-lines.js';
 import { constraintType } from '#core/constraint-registry.js'; // TASK 1059: a type whose joints are separate points (its `jointsArePoints` facet); TASK 1060: onCurve, pointOnPair, rowJoin; TASK 1062: aboutLine; TASK 1065: segmentOf
 
 const SHAPE_BASE = { line: 'Line', arc: 'Arc', circle: 'Circle', bezier: 'Bezier' };
+/** TASK 1174: the word naming a shape of type `type` ("Line", "Arc", "Circle", "Bezier"; another type capitalised): the labels' below, the selection readout's. */
+export const shapeWord = (type) => SHAPE_BASE[type] || String(type || 'Shape').replace(/^./, (ch) => ch.toUpperCase());
 const JOINT_ROLES = { line: ['start', 'end'], arc: ['center', 'start', 'end'], circle: ['center', 'rim'], bezier: ['start', 'end'] };
 
 /** labelGeometry(shapes) → label({ shape: id } | { joint: id }) → string. */
@@ -13,7 +15,7 @@ export function labelGeometry(shapes = []) {
   const names = new Map();
   const counts = {};
   for (const s of shapes) {
-    const base = SHAPE_BASE[s.type] || (String(s.type || 'Shape').replace(/^./, (ch) => ch.toUpperCase()));
+    const base = shapeWord(s.type);
     counts[base] = (counts[base] || 0) + 1;
     names.set(s.id, `${base} ${counts[base]}`);
   }

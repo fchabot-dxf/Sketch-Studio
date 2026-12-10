@@ -5,7 +5,7 @@
 //   one line:    "Line · Length 42.5 mm"
 //   one arc:     "Arc · Length 31.416 mm · R 10 mm"
 //   one circle:  "Circle · Circumference 62.832 mm · Ø 20 mm"
-//   one bezier:  "Curve · Length 57.3 mm"
+//   one bezier:  "Bezier · Length 57.3 mm" (the word: #ui/geometry-labels.js shapeWord, THE names of sketch geometry)
 //   several:     "3 curves · Total length 120.3 mm" (a circle counts its circumference)
 //   nothing selected, or only points / dimensions / constraints / text: no readout (the element is hidden, no empty box).
 // The measures are #core/curve-kinds.js curveMeasure's (the curve kinds' declared `length`); every number is lengthText's (#core/settings-manager.js: THE
@@ -16,9 +16,29 @@
 import { curveMeasure } from '#core/curve-kinds.js';
 import { lengthText } from '#core/settings-manager.js';
 import { SHORT_VIEWPORT_QUERY } from '#ui/short-viewport.js';
-
-const CURVE_WORD = { line: 'Line', arc: 'Arc', circle: 'Circle', bezier: 'Curve' };
+import { shapeWord } from '#ui/geometry-labels.js';
 const len = (mm) => lengthText(mm, { show: 'unit' });
+
+// The footer checks the readout every frame (#ui/app-footer.js), so a shape's measure is kept until its geometry changes: per shape object, the numbers
+// curveMeasure reads (its type, its joints' positions, a bezier's control points, a circle's radius, an arc's direction) and the measure they gave.
+// (5000 selected beziers, Chrome: 2.3 ms per frame measured each time; cached: see WORK-LOG TURN 1174.)
+const measured = new WeakMap();
+function geometryKey(s, J) {
+  const k = [s.type, s.radius, s.sweep];
+  for (const id of s.joints || []) { const p = J.get(id); k.push(p ? p.x : NaN, p ? p.y : NaN); }
+  if (Array.isArray(s.c1)) k.push(s.c1[0], s.c1[1]);
+  if (Array.isArray(s.c2)) k.push(s.c2[0], s.c2[1]);
+  return k;
+}
+const sameKey = (a, b) => a.length === b.length && a.every((v, i) => Object.is(v, b[i]));
+function measureOf(s, state) {
+  const key = geometryKey(s, state.joints);
+  const hit = measured.get(s);
+  if (hit && sameKey(hit.key, key)) return hit.m;
+  const m = curveMeasure(s, state);
+  measured.set(s, { key, m });
+  return m;
+}
 
 /**
  * selectionReadout(state) -> { text, parts } | null: what the readout shows for the current selection (state.selectedShapes of state.shapes), or null for no
@@ -26,22 +46,24 @@ const len = (mm) => lengthText(mm, { show: 'unit' });
  */
 export function selectionReadout(state) {
   if (!state || !state.selectedShapes || !state.selectedShapes.size || !Array.isArray(state.shapes)) return null;
-  const measured = [];
+  // the selected shapes: one pass over state.shapes testing the selection Set (the state keeps no id -> shape map; 5000 shapes: 0.041 ms per pass, a Map
+  // built per call 0.16 ms: WORK-LOG TURN 1174)
+  const ms = [];
   for (const s of state.shapes) {
     if (!s || !state.selectedShapes.has(s.id)) continue;
-    const m = curveMeasure(s, state);
-    if (m) measured.push(m);
+    const m = measureOf(s, state);
+    if (m) ms.push(m);
   }
-  if (!measured.length) return null;
+  if (!ms.length) return null;
   let parts;
-  if (measured.length > 1) {
-    const total = measured.reduce((a, m) => a + m.length, 0);
-    parts = [{ t: String(measured.length) }, { t: ' curves', word: true }, { t: ' · ' }, { t: 'Total length ', word: true }, { t: len(total) }];
+  if (ms.length > 1) {
+    const total = ms.reduce((a, m) => a + m.length, 0);
+    parts = [{ t: String(ms.length) }, { t: ' curves', word: true }, { t: ' · ' }, { t: 'Total length ', word: true }, { t: len(total) }];
   } else {
-    const m = measured[0];
+    const m = ms[0];
     if (m.type === 'circle') parts = [{ t: 'Circle · Circumference ', word: true }, { t: len(m.length) }, { t: ' · Ø ' }, { t: len(2 * m.radius) }];
     else {
-      parts = [{ t: `${CURVE_WORD[m.type]} · Length `, word: true }, { t: len(m.length) }];
+      parts = [{ t: `${shapeWord(m.type)} · Length `, word: true }, { t: len(m.length) }];
       if (m.type === 'arc') parts.push({ t: ' · R ' }, { t: len(m.radius) });
     }
   }

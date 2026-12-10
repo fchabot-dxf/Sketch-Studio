@@ -4,6 +4,7 @@
 //     precision and trailing zeros (lengthText, the dimensions' text)
 //  2. no readout: nothing selected, only points / constraints, a text record, a selected id that is no shape (an axis); a mixed selection counts its curves only
 //  3. the parts: the label words are marked (a phone drops them), the numbers are not
+//  4. the measures kept per shape follow its geometry (a moved joint, control point, radius, direction)
 import assert from 'node:assert';
 import SettingsManager from '#core/settings-manager.js';
 import { curveMeasure, CURVE_KINDS } from '#core/curve-kinds.js';
@@ -11,6 +12,7 @@ import { selectionReadout, selectionReadoutText } from '#ui/selection-readout.js
 
 let checks = 0;
 const eq = (a, b, m) => { assert.deepStrictEqual(a, b, m); checks++; };
+const ok = (c, m) => { assert.ok(c, m); checks++; };
 const near = (a, b, m, tol = 1e-9) => { assert.ok(typeof a === 'number' && Math.abs(a - b) < tol, `${m}: ${a} vs ${b}`); checks++; };
 const set = (k, v) => SettingsManager.set(k, v, { persist: false });
 const units = (unit, { display = 'decimal', den = 16, precision = 3, zeros = false } = {}) => {
@@ -66,7 +68,7 @@ eq(selectionReadoutText(state('L')), 'Line · Length 50 mm', 'one line');
 eq(selectionReadoutText(state('A')), 'Arc · Length 15.708 mm · R 10 mm', 'one arc');
 eq(selectionReadoutText(state('A2')), 'Arc · Length 47.124 mm · R 10 mm', 'one arc, the long way round');
 eq(selectionReadoutText(state('C')), 'Circle · Circumference 62.832 mm · Ø 20 mm', 'one circle');
-eq(selectionReadoutText(state('B')), 'Curve · Length 60 mm', 'one bezier');
+eq(selectionReadoutText(state('B')), 'Bezier · Length 60 mm', 'one bezier (the word: geometry-labels shapeWord)');
 eq(selectionReadoutText(state('L', 'A', 'C')), '3 curves · Total length 128.54 mm', 'three curves: the total (a circle counts its circumference)');
 eq(selectionReadoutText(state('L', 'B')), '2 curves · Total length 110 mm', 'two curves');
 // the precision and trailing zeros settings (THE length text's)
@@ -82,6 +84,26 @@ units('in', { display: 'fractional', den: 16 });
 eq(selectionReadoutText({ joints: new Map([['a', { x: 0, y: 0 }], ['b', { x: 38.1, y: 0 }]]), shapes: [{ id: 'L', type: 'line', joints: ['a', 'b'] }], selectedShapes: new Set(['L']) }),
   'Line · Length 1 1/2"', 'a 1.5 in line at Fractional 1/16');
 units('mm');
+
+// the kept measures follow the geometry (a drag moves a joint, an edit moves a control point / the radius / the direction), never a stale value
+{
+  const J = new Map([['a', { x: 0, y: 0 }], ['b', { x: 30, y: 40 }], ['o', { x: 0, y: 0 }], ['p', { x: 0, y: 0 }], ['q', { x: 60, y: 0 }], ['c', { x: 0, y: 0 }], ['s', { x: 10, y: 0 }], ['e', { x: 0, y: 10 }]]);
+  const L = { id: 'L', type: 'line', joints: ['a', 'b'] }, C = { id: 'C', type: 'circle', joints: ['o'], radius: 10 };
+  const B = { id: 'B', type: 'bezier', joints: ['p', 'q'], c1: [20, 0], c2: [40, 0] }, A = { id: 'A', type: 'arc', joints: ['c', 's', 'e'], sweep: true };
+  const st1 = (id) => ({ joints: J, shapes: [L, C, B, A], selectedShapes: new Set([id]) });
+  eq(selectionReadoutText(st1('L')), 'Line · Length 50 mm', 'kept: line');
+  J.get('b').x = 0; J.get('b').y = 20;
+  eq(selectionReadoutText(st1('L')), 'Line · Length 20 mm', 'a moved joint: the new length');
+  eq(selectionReadoutText(st1('C')), 'Circle · Circumference 62.832 mm · Ø 20 mm', 'kept: circle');
+  C.radius = 5;
+  eq(selectionReadoutText(st1('C')), 'Circle · Circumference 31.416 mm · Ø 10 mm', 'a new radius: the new circumference');
+  eq(selectionReadoutText(st1('B')), 'Bezier · Length 60 mm', 'kept: bezier');
+  B.c1 = [20, 30]; B.c2 = [40, 30];
+  ok(selectionReadoutText(st1('B')) !== 'Bezier · Length 60 mm', 'moved control points: a new length (' + selectionReadoutText(st1('B')) + ')');
+  eq(selectionReadoutText(st1('A')), 'Arc · Length 15.708 mm · R 10 mm', 'kept: arc');
+  A.sweep = false;
+  eq(selectionReadoutText(st1('A')), 'Arc · Length 47.124 mm · R 10 mm', 'the other direction: the other length');
+}
 
 // 2. no readout
 eq(selectionReadout(state()), null, 'nothing selected');

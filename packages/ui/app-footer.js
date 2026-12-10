@@ -44,7 +44,7 @@ import { SHORT_VIEWPORT_QUERY } from '#ui/short-viewport.js';
 import { listenOutsidePress } from '#ui/outside-press.js';
 import { createLongPress } from '#ui/long-press.js';
 import { showContextMenu } from '#ui/context-menu.js';
-import { mountSelectionReadout, selectionReadout, selectionReadoutText } from '#ui/selection-readout.js'; // TASK 1174
+import { mountSelectionReadout, selectionReadout } from '#ui/selection-readout.js'; // TASK 1174
 
 /** TASK 880: where a stage's footer controls fold into one button (a phone, a narrow window, a phone in landscape where the footer floats in the canvas corner). */
 export const FOOTER_FOLD_QUERY = `(max-width: 800px), ${SHORT_VIEWPORT_QUERY}`;
@@ -353,7 +353,9 @@ export function mountAppFooter({ router, view = () => null, footer = null, param
     stopSettingsWatch = () => watch.disconnect();
   }
 
-  const sigOf = () => {
+  // TASK 1174: the selection readout of the surface showing now (null: none), computed ONCE per check: sigOf and apply take the same value
+  const readoutOf = () => { const v = view(); return v && v.state ? selectionReadout(v.state) : null; };
+  const sigOf = (r) => {
     const v = view();
     if (!v) return 'none';
     const st = v.state;
@@ -369,12 +371,12 @@ export function mountAppFooter({ router, view = () => null, footer = null, param
       (st.selectedConstraints && st.selectedConstraints.size) || 0,
       id,
       sk && sk.locked === true ? 1 : 0,
-      selectionReadoutText(st), // TASK 1174: the readout's text changes with the selected curves' geometry (a drag, a typed dimension) and the units
+      r ? r.text : '', // TASK 1174: the readout's text changes with the selected curves' geometry (a drag, a typed dimension) and the units
     ].join('|');
   };
 
   let lastSig = '';
-  const refresh = () => {
+  const apply = (r) => {
     const v = view();
     const shown = !!v;
     const hasSketch = !!(v && v.state);
@@ -386,10 +388,11 @@ export function mountAppFooter({ router, view = () => null, footer = null, param
     if (paramsBtn) paramsBtn.hidden = !hasSketch;
     syncParams();
     if (recenterBtn) recenterBtn.hidden = !shown;
-    readout.show(hasSketch ? selectionReadout(v.state) : null);
+    readout.show(r);
     el.classList.toggle('sk-footer-rail', shown); // TASK 819: a Design surface shows = the tool rail shows (the short viewport's footer sits right of it)
-    lastSig = sigOf();
+    lastSig = sigOf(r);
   };
+  const refresh = () => apply(readoutOf());
 
   const off = router.onChange(refresh);
   let queued = false;
@@ -406,8 +409,8 @@ export function mountAppFooter({ router, view = () => null, footer = null, param
   }
   let rafId = null;
   const tick = () => {
-    const s = sigOf();
-    if (s !== lastSig) refresh();
+    const r = readoutOf();
+    if (sigOf(r) !== lastSig) apply(r);
     rafId = requestAnimationFrame(tick);
   };
   if (typeof requestAnimationFrame === 'function') rafId = requestAnimationFrame(tick);

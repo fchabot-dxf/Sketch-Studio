@@ -6,6 +6,8 @@
 //   right: Recenter (every host whose Design surface the footer is told about; Construction moved to .sk-canvas-corner in design-browser.js in TASK 619)
 //          then Settings (TASK 726, the gear: the host's Style panel, the same one the drawer's Style item toggles), then (TASK 776, where the host has the project
 //          layer) THE Save button and THE account avatar at the far right end (footer-slot.js; sidebar-projects.js puts them there)
+//   before the right group (TASK 1174): THE selection readout (#ui/selection-readout.js: "Line · Length 42.5 mm", ...), shown while the Design surface's
+//          selection holds sketch curves; refreshed with the rest of the footer (below: the same signature check, so it follows a drag and a typed dimension)
 //   middle (TASK 880): a stage's own CONTROLS (a host DECLARES them: `controls`), between the two groups; shown while their stage shows (<html data-sk-stage>, app-chrome.js)
 // mountAppFooter({ router, view, footer, parameters, settings, controls }) -> { el, refresh, destroy }
 //   router: the host's history router (createHistoryRouter).
@@ -42,6 +44,7 @@ import { SHORT_VIEWPORT_QUERY } from '#ui/short-viewport.js';
 import { listenOutsidePress } from '#ui/outside-press.js';
 import { createLongPress } from '#ui/long-press.js';
 import { showContextMenu } from '#ui/context-menu.js';
+import { mountSelectionReadout, selectionReadout, selectionReadoutText } from '#ui/selection-readout.js'; // TASK 1174
 
 /** TASK 880: where a stage's footer controls fold into one button (a phone, a narrow window, a phone in landscape where the footer floats in the canvas corner). */
 export const FOOTER_FOLD_QUERY = `(max-width: 800px), ${SHORT_VIEWPORT_QUERY}`;
@@ -300,6 +303,8 @@ export function mountAppFooter({ router, view = () => null, footer = null, param
     ctl = { destroy: () => { watch.disconnect(); foldMq.removeEventListener('change', fold); document.removeEventListener('keydown', onKey); if (stopOutside) stopOutside(); slot.remove(); } };
   }
 
+  const readout = mountSelectionReadout(el, end); // TASK 1174: just before the right group
+
   const recenterBtn = recenter ? mk(end, 'btn-recenter-view', 'Recenter view', 'icon-recenter') : null;
   if (recenterBtn) {
     tip(recenterBtn, 'Recenter view', null, CHROME_HINTS.recenter);
@@ -364,6 +369,7 @@ export function mountAppFooter({ router, view = () => null, footer = null, param
       (st.selectedConstraints && st.selectedConstraints.size) || 0,
       id,
       sk && sk.locked === true ? 1 : 0,
+      selectionReadoutText(st), // TASK 1174: the readout's text changes with the selected curves' geometry (a drag, a typed dimension) and the units
     ].join('|');
   };
 
@@ -380,6 +386,7 @@ export function mountAppFooter({ router, view = () => null, footer = null, param
     if (paramsBtn) paramsBtn.hidden = !hasSketch;
     syncParams();
     if (recenterBtn) recenterBtn.hidden = !shown;
+    readout.show(hasSketch ? selectionReadout(v.state) : null);
     el.classList.toggle('sk-footer-rail', shown); // TASK 819: a Design surface shows = the tool rail shows (the short viewport's footer sits right of it)
     lastSig = sigOf();
   };
@@ -417,6 +424,7 @@ export function mountAppFooter({ router, view = () => null, footer = null, param
       }
       if (stopSettingsWatch) stopSettingsWatch();
       if (ctl) ctl.destroy();
+      readout.destroy();
       if (onParamsKey) document.removeEventListener('keydown', onParamsKey);
       if (offParamsTitle) offParamsTitle();
       tips.forEach((t) => t.destroy());

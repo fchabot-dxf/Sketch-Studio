@@ -11,7 +11,7 @@ import { deriveProfileCuts, makeProfile, ownedLoopIds, resolveProfileForLoop, de
 import { steppedTerraces, stepGaps, terraceOptions, deriveCuts, STEP_DEPTH, STEP_RESOLUTION, resolutionLevel, LEVELS, CONTOUR_LEFTOVER, hasLevels, roughingAllowance, roughLayout, boundaryOf, levelsCutAs, supportLayoutFor, placeLevels, placeSlope, stockReliefDefault } from '#core/stepped-cut.js'; // TASK 1122: a Roughing's supports // TASK 810: a Roughing's boundary (TASK 817: the levels facts and the footprints are op-derive.js's)
 import { docUnit, lengthText, angleText, areaText as coreAreaText } from '#core/settings-manager.js';
 import { findLoops, findOpenChains } from '#core/loop-finder.js';
-import { loopPolygon, pointInPolygon, loopSuccessors } from '#core/loop-geometry.js'; // TASK 832: loopSuccessors (followDesign)
+import { loopPolygon, pointInPolygon, polygonContains, loopSuccessors } from '#core/loop-geometry.js'; // TASK 832: loopSuccessors (followDesign); TASK 1175: polygonContains (a loop inside a held vector, pickRefOf)
 import { holdMode, holdDefaults } from '#core/hold-part.js'; // TASK 742: tabs / onion skin on an Outside / Inside cut
 import { supportShapeOf } from '#core/supports.js'; // TASK 1122: a Roughing's supports (its Contour follows them)
 import { POCKET_CLEARING, clearingPattern, allowanceDefault, morphedBlocker, finishInLoop, autoRasterAngle, pocketRings } from '#core/pocket-clearing.js'; // TASK 745: the programmed pocket; TASK 853: autoRasterAngle
@@ -575,15 +575,20 @@ export function removeShapeFromOp(op, key, state = null) {
 //  * the AREA, into a type that declares `areaHoles` (the Outside): its outline (pick 'outline') now, and, when the operation's edit is confirmed (OK: areaHolesOperation,
 //    in the same undo step), a NEW operation of that type (an Inside) holding the area's direct holes (each its own outline) that no operation owns then; into any other
 //    type: the area as before (a Pocket's / Roughing's islands; an Inside's / On line's area keeps cutting its holes automatically: OPEN, the owner decides).
-//  * OPEN (owner ruling pending, advisor turn 1163): an inner loop's line picked into a Pocket that also holds the loop around it is filed as any vector (its own whole
-//    inside). Whether it should stand as an ISLAND of that Pocket instead is decided here, in pickRefOf, and nowhere else.
+//  * TASK 1175 (owner ruling 2026-12-11, closes 1163's OPEN item): the LINE of a loop lying inside a loop whose VECTOR (pick 'outline') the operation already holds,
+//    into a type that declares `outlineClears` (the Pocket: its vector clears its whole inside), is taken "as if not selected": no membership, its line not lit, the
+//    count unchanged; the Pocket clears it with everything else, as it did. To keep an inner shape standing the user taps INSIDE the area (its islands): unchanged.
+//    Decided here, in pickRefOf, and nowhere else (`held` = the operation's memberships, or the other picks of a quick flow). A loop already held is not refused
+//    (a tap on its line still takes it out: togglePick).
 // No marker (every membership saved before 1163) = the area: cut exactly as before. ──
 /** TASK 1163: the membership a pick `t` makes in an operation of `type` on the sketch `state`: { ref: { key, pick? }, area: the area target whose holes the operation's
- *  areaHoles type takes on OK (areaHolesOperation), else null }. */
-export function pickRefOf(type, t, state = null) {
+ *  areaHoles type takes on OK (areaHolesOperation), else null }. TASK 1175: `held` = the memberships the operation holds (or gets with it); { ref: null, area: null } =
+ *  the pick picks nothing (a line inside a held vector of an `outlineClears` type). */
+export function pickRefOf(type, t, state = null, held = []) {
   const decl = cutTypeById(type) || {};
   if (t.pick === OUTLINE_PICK) {
-    if (decl.outlinePick) return { ref: { key: keyOf('loop', t.id), pick: OUTLINE_PICK }, area: null };
+    const key = keyOf('loop', t.id);
+    if (decl.outlinePick) return decl.outlineClears && insideHeldVector(t.id, key, held, state) ? { ref: null, area: null } : { ref: { key, pick: OUTLINE_PICK }, area: null };
     t = t.area || { kind: t.kind, id: t.id }; // a type that takes no vector: what a tap there picked before 1163
   }
   if (decl.areaHoles && (t.kind === 'loop' || t.kind === 'profile')) {
@@ -592,19 +597,33 @@ export function pickRefOf(type, t, state = null) {
   }
   return { ref: { key: keyOf(t.kind, t.id) }, area: null };
 }
+// TASK 1175: the loop `id` (geometry key `key`) lies inside a loop whose vector (pick 'outline') is in `held`, and is not itself held (#core polygonContains: strictly inside)
+function insideHeldVector(id, key, held, state) {
+  const around = held.filter((r) => r.pick === OUTLINE_PICK);
+  if (!around.length || held.some((r) => r.key === key)) return false;
+  const { loopPolys } = loopsWithPolygons(state), poly = loopPolys[id];
+  return around.some((r) => polygonContains(loopPolys[parseKey(r.key).id], poly));
+}
 /** TASK 1163: the quick flow with picks (prepare-stage.js addOperation): a NEW operation of `type` holding the picks `targets` (pickRefOf; two picks of one loop: one
- *  membership). Returns { op, areas } (areas: what areaHolesOperation takes on OK). */
+ *  membership). Returns { op, areas } (areas: what areaHolesOperation takes on OK). TASK 1175: each pick is read with the other picks held (whatever their order). */
 export function newPickedOperation(type, targets, state = null) {
-  const refs = [], areas = [];
-  for (const t of targets) { const { ref, area } = pickRefOf(type, t, state); if (!refs.some((r) => r.key === ref.key)) refs.push(ref); if (area) areas.push(area); }
+  const refs = [], areas = [], alone = targets.map((t) => pickRefOf(type, t, state).ref);
+  targets.forEach((t, i) => {
+    const { ref, area } = pickRefOf(type, t, state, alone.filter((r) => r.key !== alone[i].key));
+    if (ref && !refs.some((r) => r.key === ref.key)) refs.push(ref);
+    if (area) areas.push(area);
+  });
   return { op: newOperation(type, refs, state), areas };
 }
-/** TASK 1163: the geometry key a pick `t` puts into an operation of `type` (pickRefOf's): what the caller of togglePick refuses first (typeRefusal). */
-export const pickKeyOf = (type, t, state = null) => pickRefOf(type, t, state).ref.key;
+/** TASK 1163: the geometry key a pick `t` puts into an operation of `type` (pickRefOf's): what the caller of togglePick refuses first (typeRefusal). TASK 1175: with the
+ *  operation's memberships `held`, null = the pick picks nothing. */
+export const pickKeyOf = (type, t, state = null, held = []) => { const { ref } = pickRefOf(type, t, state, held); return ref ? ref.key : null; };
 /** TASK 1163: a tap `t` on the canvas while the operation `op` is open (prepare-stage.js onToggleShape): the shape it picks goes in, or comes out when that loop is
- *  already in it (whatever its pick). Returns { key, removed, area } (area: as newPickedOperation's). */
+ *  already in it (whatever its pick). Returns { key, removed, area } (area: as newPickedOperation's); TASK 1175: { key: null, removed: false, area: null } = the tap
+ *  picks nothing (no change). */
 export function togglePick(op, t, state = null) {
-  const { ref, area } = pickRefOf(op.type, t, state);
+  const { ref, area } = pickRefOf(op.type, t, state, op.geometry);
+  if (!ref) return { key: null, removed: false, area: null };
   if (op.geometry.some((r) => r.key === ref.key)) { removeShapeFromOp(op, ref.key, state); return { key: ref.key, removed: true, area: null }; }
   addRef(op, { ...ref, seq: takeSeq() });
   settleOrder(state);

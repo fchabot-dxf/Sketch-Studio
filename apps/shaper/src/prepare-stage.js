@@ -527,7 +527,8 @@ export function createPrepareStage({ getController, getMode, history, panelEl, c
       onToggleShape: (opId, t) => {
         const op = opById(opId);
         if (!op) return;
-        const key = pickKeyOf(op.type, t, st); // TASK 1163: the line = that loop alone, inside = the area (cut-plan.js THE PICK RULE)
+        const key = pickKeyOf(op.type, t, st, op.geometry); // TASK 1163: the line = that loop alone, inside = the area (cut-plan.js THE PICK RULE)
+        if (!key) return; // TASK 1175: the tap picks nothing (a line inside a vector this Pocket holds): no edit, no notice
         const why = op.geometry.some((r) => r.key === key) ? null : typeRefusal(op.type, [key]) || typeRefusal(op.type, [...op.geometry.map((r) => r.key), key]);
         if (why) prepareNotice(why); else sessionEdit(() => { const r = togglePick(op, t, st); if (r.area && session) session.areas.push(r.area); });
       },

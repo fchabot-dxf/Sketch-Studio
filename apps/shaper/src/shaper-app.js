@@ -1033,7 +1033,7 @@ export function startShaperApp({
   function showReviewViewMode() {
     const is2d = reviewViewMode !== '3d'; // TASK 793: 2D and Paths are the one flat view (export-preview.js), drawn two ways
     exportPreview.setMode(reviewViewMode === 'paths' ? 'paths' : '2d');
-    for (const id of ['review-canvas-host', 'review-info', 'review-reset', 'review-top', 'review-look']) document.getElementById(id).hidden = is2d; // the 3D view's own parts
+    for (const id of ['review-canvas-host', 'review-info', 'review-reset', 'review-top', 'review-look', 'review-paths3d-row']) document.getElementById(id).hidden = is2d; // the 3D view's own parts
     for (const id of ['review-2d', 'review-cuts']) document.getElementById(id).hidden = !is2d;
     for (const b of document.querySelectorAll('#review-view-switch button')) b.setAttribute('aria-pressed', b.dataset.view === reviewViewMode ? 'true' : 'false');
   }
@@ -1048,6 +1048,27 @@ export function startShaperApp({
       enterReview(designController.state);
     });
   }
+  // TASK 1176: the 3D view's "Show paths" (review-paths3d.js), a box of the Export stage's settings beside the Material (the 3D view's own, hidden in 2D / Paths): the
+  // Paths view's toolpaths (the same preview copy, previewCopy) as lines over the board; OFF at first, remembered per app like the view and the look (REVIEW_VIEW_KEY). The preview copy is the one the simulation already asked for (exportSim.refresh): its waiting line is the
+  // simulation's, so this reader says nothing (noSay).
+  const REVIEW_PATHS_KEY = 'shaper-review-paths';
+  let reviewPathsOn = false;
+  try { reviewPathsOn = localStorage.getItem(REVIEW_PATHS_KEY) === 'on'; } catch (err) { dbg.warn('shaper', 'REVIEW_PATHS_KEY read failed', err && err.message); }
+  const noSay = () => {};
+  const pressReviewPaths = () => { document.getElementById('review-paths3d').checked = reviewPathsOn; };
+  pressReviewPaths();
+  function showReviewPaths(st) { // the 3D view (built) shows the paths of the plan `st` or hides them
+    pressReviewPaths();
+    if (!reviewView) return;
+    if (!reviewPathsOn) { reviewView.setPaths({ show: false }); return; }
+    const sig = reviewSig(st);
+    previewCopy(sig, noSay).then((preview) => { if (reviewPathsOn && reviewViewMode === '3d' && sig === reviewSig(designController.state)) reviewView.setPaths({ sig, preview, show: true }); }); // the last plan wins
+  }
+  document.getElementById('review-paths3d').addEventListener('change', (e) => {
+    reviewPathsOn = e.target.checked;
+    try { localStorage.setItem(REVIEW_PATHS_KEY, reviewPathsOn ? 'on' : 'off'); } catch (err) { dbg.warn('shaper', 'REVIEW_PATHS_KEY write failed', err && err.message); }
+    showReviewPaths(designController.state);
+  });
   // TASK 798: the Export step's one line while an operation is unticked (export-payload.js exportTickLine; empty and hidden when everything is ticked)
   function showTickLine(st) {
     const el = document.getElementById('simexport-ticked');
@@ -1080,6 +1101,7 @@ export function startShaperApp({
         build: () => {
           showStockThickness();
           reviewView.refresh(reviewSig(st));
+          showReviewPaths(st); // TASK 1176
           exportSim.render(); // TASK 801: the simulation shown in this view
         },
       });
@@ -1088,7 +1110,7 @@ export function startShaperApp({
   {
     const stockHint = bindHint({ el: document.getElementById('review-stock-label') }); // TASK 880: what the board is (stock-card.js boardOf) is the label's tooltip, not a note under it
     const stockCard = createStockCard({ input: document.getElementById('review-stock-thickness'), fromModel: document.getElementById('review-stock-from-model') /* TASK 1153 */, onBoard: (board) => stockHint.refresh({ board }), getController: () => designController,
-      onChange: () => { if (fusionUi) fusionUi.notifyProjectChanged(); if (fusionPart) fusionPart.changed(); if (reviewViewMode !== '3d') enterReview(designController.state); else if (reviewView) { exportSim.refresh(reviewSig(designController.state)); reviewView.refresh(reviewSig(designController.state)); } } }); // TASK 583 (stock-card.js): the thickness field of the Review card; TASK 817: the 2D file is made again (in the background); TASK 801: the simulation's board is the new one
+      onChange: () => { if (fusionUi) fusionUi.notifyProjectChanged(); if (fusionPart) fusionPart.changed(); if (reviewViewMode !== '3d') enterReview(designController.state); else if (reviewView) { exportSim.refresh(reviewSig(designController.state)); reviewView.refresh(reviewSig(designController.state)); showReviewPaths(designController.state); } } }); // TASK 583 (stock-card.js): the thickness field of the Review card; TASK 817: the 2D file is made again (in the background); TASK 801: the simulation's board is the new one
     showStockThickness = stockCard.show;
     // TASK 1153 (PART 8, owner: "Make this card the op card and also keep the tick check box on prepare and simulate" / "But dont keep the line about tool change"): the
     // Simulation stage's bottom card IS the Operations list, the same list as Prepare's (prepare-stage.js mountList: its rows, ticks, menu with Suppress, selected row; no

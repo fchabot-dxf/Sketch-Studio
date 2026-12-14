@@ -157,6 +157,7 @@ const PARAMS = {
   reviewReset: { label: 'Reset', hint: 'Return the 3D camera to the default angled overview.' },
   reviewTop: { label: 'Top', hint: 'Look straight down from above at the workpiece and paths.' },
   reviewFit: { label: 'Fit', hint: 'Frame the entire board and all cuts inside the view.' },
+  reviewShowPaths: { label: 'Show paths', hint: 'Draws the toolpaths over the 3D board: each pass at its depth, in its operation’s colour (the paths the Paths view shows).' }, // TASK 1176
   // ── TASK 801 (owner turns 2555, 2608, 2667-2668): the Export step's Simulate panel (export-sim.js, over the view), VCarve's Preview toolpaths panel ──
   simulate: { label: 'Simulate', hint: 'Plays the cuts in order on a virtual board, in the view shown (3D, 2D or Paths). The board keeps what each preview cut until Reset preview.' },
   simOperation: { label: 'Operation', hint: 'The operation Preview selected cuts.' },

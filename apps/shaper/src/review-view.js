@@ -12,6 +12,7 @@ import { mountDisclosure, isPhone, CARET_SVG } from './disclosure.js'; // TASK 7
 import { createOrbitStage } from './orbit-stage.js'; // TASK 808: the one three.js stage (renderer, lights, camera, orbit navigation) the Review and the STL Orient view share
 import { bindDoubleActivation } from '#ui/double-activation.js';
 import { dbg } from '#core/debug.js'; // TASK 880: the build's numbers (triangles, levels, time) go to the debug log, never on screen
+import { mountPaths3d } from './review-paths3d.js'; // TASK 1176: "Show paths": the toolpaths as lines over the board
 
 export const TILE_MM = 400;        // one repeat of the birch image covers 400 x 400 mm of board (a plausible plywood grain scale)
 export const WOOD_URL = new URL('../assets/birch-plywood.jpg', import.meta.url).href;
@@ -254,6 +255,7 @@ export async function mountReviewView({ host, info, getInputs, look: initialLook
     u.uMarkMinor.value = gridSpec.markPx.minor; u.uMarkMajor.value = gridSpec.markPx.major;
   }
   const render = () => { placeGrid(); renderer.render(scene, camera); };
+  const paths3d = mountPaths3d({ THREE, scene, render, doc: host.ownerDocument }); // TASK 1176: setPaths / inspectPaths (review-paths3d.js)
   controls.addEventListener('change', render);
   applyGridLook();
   const unsubscribeSettings = SettingsManager.subscribe((key) => { if (key === null || GRID_SETTING_KEYS.has(key)) { applyGridLook(); render(); } });
@@ -592,6 +594,7 @@ export async function mountReviewView({ host, info, getInputs, look: initialLook
     ro.disconnect(); unsubscribeSettings(); controls.dispose(); endSim(false); disposeGroup(); for (const m of passMaterials.values()) m.dispose(); faceMaterial.dispose(); edgeMaterial.dispose();
     gridMesh.geometry.dispose(); gridMaterial.dispose();
     if (labelTexture) labelTexture.dispose();
+    paths3d.dispose(); // TASK 1176
     for (const tex of textures.values()) if (tex) tex.dispose();
     renderer.dispose(); renderer.domElement.remove();
   }
@@ -622,5 +625,5 @@ export async function mountReviewView({ host, info, getInputs, look: initialLook
     const v = new THREE.Vector3(x, y, z).project(camera);
     return { x: ((v.x + 1) / 2) * host.clientWidth, y: ((1 - v.y) / 2) * host.clientHeight };
   };
-  return { refresh, reset, top, fit, setLook, inspect, screenOf, destroy, setSim, get look() { return look; }, get lastBuild() { return lastBuild; } };
+  return { refresh, reset, top, fit, setLook, inspect, screenOf, destroy, setSim, setPaths: paths3d.set, inspectPaths: paths3d.inspect, get look() { return look; }, get lastBuild() { return lastBuild; } };
 }

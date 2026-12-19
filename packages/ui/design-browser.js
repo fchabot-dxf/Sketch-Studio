@@ -22,8 +22,8 @@ import { ensureIconSymbols } from '#ui/cursor-manager.js';
 import { sketchesSignature } from '#core/sketch-model.js';
 import SettingsManager from '#core/settings-manager.js';
 import { SHORT_VIEWPORT_QUERY, isShortViewport, onShortViewportChange } from '#ui/short-viewport.js';
-import { dbg } from '#core/debug.js';
 import { matchesShortcut, titleWithShortcut, onShortcutsChange } from '#ui/shortcuts.js'; // TASK 727: the keys are declared there
+import { runAction } from '#ui/actions.js'; // TASK 1177: the Construction button and its key run the one action (toggleConstruction)
 
 export const BROWSER_PHONE_BREAKPOINT = 641; // phone toggle below this width: the app's one phone breakpoint is max-width 640
 
@@ -125,17 +125,9 @@ export function mountDesignBrowser({ container, state, engine, label = 'Sketches
       constructBtn.setAttribute('aria-pressed', String(on));
       constructBtn.title = titleWithShortcut(on ? 'Construction: ON' : 'Construction: OFF', 'sketch.construction'); // TASK 747: its key from the table ("(X)")
     };
-    constructBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      if (state.selectedShapes && state.selectedShapes.size > 0) { // shapes selected: toggle THEIR construction state (undoable)
-        state.beginUndoGroup('toggle construction');
-        for (const sid of state.selectedShapes) { const s = state.shapes.find((x) => x.id === sid); if (s) s.isConstruction = !s.isConstruction; }
-        state.saveState();
-        state.endUndoGroup();
-      } else state.isConstructionMode = !state.isConstructionMode; // else the global mode for the next draws
-      paintConstruct();
-      dbg.log('ui', '[ui] isConstructionMode set to', state.isConstructionMode);
-    });
+    // TASK 1177: the button and the key both run the action (shapes selected: THEIR construction state, one undo step; else the mode for the next draws)
+    const toggleConstruct = () => { runAction('sketch.construction', { state }); paintConstruct(); };
+    constructBtn.addEventListener('click', (e) => { e.stopPropagation(); toggleConstruct(); });
     const isVisible = () => {
       for (let p = container; p && p.nodeType === 1; p = p.parentElement) {
         if (p.hidden || p.getAttribute?.('aria-hidden') === 'true' || p.classList?.contains('hidden') || (p.style && p.style.display === 'none')) return false;
@@ -145,7 +137,7 @@ export function mountDesignBrowser({ container, state, engine, label = 'Sketches
     if (typeof document !== 'undefined' && document.addEventListener) {
       document.addEventListener('keydown', (e) => {
         if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT')) return;
-        if (matchesShortcut(e, 'sketch.construction') && isVisible()) constructBtn.click();
+        if (matchesShortcut(e, 'sketch.construction') && isVisible()) toggleConstruct();
       });
     }
     paintConstruct();

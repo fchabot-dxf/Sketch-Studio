@@ -6,10 +6,10 @@
 // → Shaper) from the SAME component. Self-contained: injects its <style> once + inject-IF-MISSING icon symbols
 // (reuses cursor-manager's ICONS, the single source of truth) so #icon-* resolve in any host.
 
-import { switchToTool, leaveActiveTool, restartActiveTool, toggleFixedSelection, selectionLockState, TOOL_BEGIN } from '#ui/input-manager.js';
+import { switchToTool, leaveActiveTool, restartActiveTool, selectionLockState, TOOL_BEGIN } from '#ui/input-manager.js';
 import { ensureIconSymbols } from '#ui/cursor-manager.js';
 import { TOOL_MODES, RECT_MODES, SLOT_MODES, ARC_MODES } from '#core/constants.js';
-import { doCombine, doUncombine } from '#ui/profile-actions.js';
+import { runAction } from '#ui/actions.js'; // TASK 1177: an action button runs its shortcut's action (Lock = sketch.fix, Combine, Uncombine)
 import { listenOutsidePress } from '#ui/outside-press.js';
 import { SHORT_VIEWPORT_QUERY, isShortViewport } from '#ui/short-viewport.js';
 import { loadSection, saveSection, defaultSection, onRibbonLayoutChange, sameSection } from '#ui/ribbon-layout.js';
@@ -105,8 +105,24 @@ const CONSTRAIN = [
   { tool: TOOL_MODES.MIDPOINT,            icon: 'icon-midpoint',     label: 'Mid', shortcut: 'tool.midpoint' },
   { tool: TOOL_MODES.SYMMETRIC,           icon: 'icon-symmetric',    label: 'Sym', shortcut: 'tool.symmetric' },   // task 563: entity, entity, then the symmetry line
 ];
-// Lock is an ACTION (not a drawing mode): the same toggleFixedSelection as the F key and the context menu.
-const LOCK = { action: 'lock', id: 'btn-lock', icon: 'icon-lock', label: 'Lock', title: 'Lock / Unlock', shortcut: 'sketch.fix' };
+// Lock is an ACTION (not a drawing mode): the same toggleFixedSelection as the F key and the context menu (TASK 1177: its action sketch.fix).
+// repaint: the ribbon repaints right after it runs (its own button shows the lock state it just changed).
+const LOCK = { action: 'lock', id: 'btn-lock', icon: 'icon-lock', label: 'Lock', title: 'Lock / Unlock', shortcut: 'sketch.fix', repaint: true };
+
+// TASK 647 / 1177: the sketcher's sections, DECLARED once at module level: createToolRibbon builds its sections from this list, and a second reader (the
+// ESP Panel, later) reads the same data. fixed / defaultInBar are read by the ribbon's one layout engine; profileTools join the section's tools only in
+// a host that opts in to profiles (Shaper), through sectionTools.
+export const RIBBON_SECTIONS = Object.freeze([
+  { key: 'select', label: 'Select', fixed: true, tools: SELECT },
+  { key: 'create', label: 'Create', tools: CREATE },
+  { key: 'modify', label: 'Modify', defaultInBar: 1, tools: EDIT, profileTools: PROFILE_ACTIONS }, // TRACE-1: trim + break (+ opt-in profile actions)
+  { key: 'inspect', label: 'Inspect', defaultInBar: 1, tools: INSPECT },
+  { key: 'constrain', label: 'Constrain', tools: [...CONSTRAIN, LOCK] },
+].map(Object.freeze));
+/** The tools of a RIBBON_SECTIONS entry in a host: its tools, then its profileTools when the host opts in to profiles. */
+export function sectionTools(section, { profiles = false } = {}) {
+  return profiles && section.profileTools ? [...section.tools, ...section.profileTools] : section.tools;
+}
 
 // TASK 740: every built-in button, for tests/shortcuts.test.js (each names its shortcut). Not tools of their own: the Rect / Slot / Arc variant rows (they
 // set the tool's mode; the tool's key opens it with the last mode) and the section names (they open a dropdown).
@@ -386,9 +402,8 @@ export function createToolRibbon({ state, appId = 'default', extraGroups = [], o
     const run = () => {
       if (t.action) {
         if (typeof t.onClick === 'function') t.onClick();
-        if (t.action === 'lock') { toggleFixedSelection(state); refresh(); }
-        else if (t.action === 'combine') doCombine(state, notify || undefined);
-        else if (t.action === 'uncombine') doUncombine(state, notify || undefined);
+        runAction(t.shortcut, { state, notify: notify || undefined }); // TASK 1177: the button's action is its shortcut's (#ui/actions.js)
+        if (t.repaint) refresh();
         fire('action', { id: b.id, action: t.action });
       } else {
         selectTool(t.tool);
@@ -456,15 +471,10 @@ export function createToolRibbon({ state, appId = 'default', extraGroups = [], o
     return { id: b.id, label: bd.label || '', btn: b, tool: null, hintText: bd.hint || (bd.title && bd.title !== bd.label ? bd.title : null), run };
   }
 
-  // TASK 647: the sections, DECLARED (fixed / defaultInBar are data on the section, read by the one layout engine below).
+  // TASK 647: the sections, DECLARED (fixed / defaultInBar are data on the section, read by the one layout engine below). TASK 1177: the sketcher's
+  // sections are the module-level RIBBON_SECTIONS.
   const SECTION_DECLS = [
-    ...(sketchTools ? [ // TASK S3: a host's own toolbar (sketchTools false) has none of the sketcher's sections
-      { key: 'select', label: 'Select', fixed: true, tools: SELECT },
-      { key: 'create', label: 'Create', tools: CREATE },
-      { key: 'modify', label: 'Modify', defaultInBar: 1, tools: profiles ? [...EDIT, ...PROFILE_ACTIONS] : EDIT }, // TRACE-1: trim + break (+ opt-in profile actions)
-      { key: 'inspect', label: 'Inspect', defaultInBar: 1, tools: INSPECT },
-      { key: 'constrain', label: 'Constrain', tools: [...CONSTRAIN, LOCK] },
-    ] : []),
+    ...(sketchTools ? RIBBON_SECTIONS.map((d) => ({ ...d, tools: sectionTools(d, { profiles }) })) : []), // TASK S3: a host's own toolbar (sketchTools false) has none of the sketcher's sections
     // app-specific groups (Draw / …) appended by the host behave like the built-in ones
     ...(extraGroups || []).map((g, i) => ({ key: String(g.label || 'group-' + i).toLowerCase(), label: g.label || '', fixed: Boolean(g.fixed), defaultInBar: g.defaultInBar, buttons: g.buttons || [] })),
   ];

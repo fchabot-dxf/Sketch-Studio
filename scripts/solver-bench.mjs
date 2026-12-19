@@ -1,5 +1,5 @@
 // scripts/solver-bench.mjs -- TASK 541: the solver's speed on large sketches, measured reproducibly (pure node, the real seams).
-//   node scripts/solver-bench.mjs                 every size (50 / 100 / 200 / 400 constraints), every measurement
+//   node scripts/solver-bench.mjs                 every size (50 / 100 / 200 / 400: the drawings of that many constraints at task 541), every measurement
 //   node scripts/solver-bench.mjs 200 400         only these sizes (add --batch100 for the 100-dimension batch row too)
 //   node --cpu-prof --cpu-prof-dir=<dir> scripts/solver-bench.mjs 400      profile one size, then:
 //   node scripts/solver-bench.mjs --top <file.cpuprofile> [n]              the n functions with the most self time in that profile
@@ -7,7 +7,11 @@
 // circle, arc tool, ConstraintManager.createConstraint): a chain of rectangles welded corner to corner from the origin, widths (horizontal)
 // and most heights (vertical) dimensioned (the width of every fourth one comes from its EQUAL below), a fillet on every fourth rectangle (arc, tangents, radius dimension), a circle tangent to every
 // fourth top edge (radius dimension), an arc tool arc on every fourth top corner (radius dimension) and an EQUAL between that top edge and the
-// first one (a long-range coupling), cells added until the sketch has at least the size's count of driving (non-reference) constraints.
+// first one (a long-range coupling). A size is a fixed number of cells (SIZE_CELLS): the cells task 541 needed to reach that many driving
+// constraints. TASK 1179: sizes were a driving-constraint count until task 1045 made the rect tool share its corners (no 4 corner coincidents per
+// rectangle), so the same count built a bigger drawing; task 1178 found "size 400 went from 31 cells to 44 cells: n 300 -> 429 unknowns,
+// envelope 7072 -> 14629, LM iterations [61,65,69] -> [122,146,138]", and the guard's 3x limits failed with the solver unchanged (same drawing:
+// 31 cells 2cf0f2c6 33-34 ms, fc850ca5 25-27 ms). The constraint count a size reaches is still reported (the bench's constraints column).
 // Measurements per size (ms; medians over the repeats):
 //   solve     a full solve (SolverConfig.ITERATIONS) from a perturbed pose (every free joint jittered by 2 % of the drawing size, 3 seeds)
 //   move      one pointer move of a joint drag through the real select tool (handleSelectionPointerMove: DOF mask, inference, quick solve)
@@ -30,15 +34,19 @@ const time = (f) => { const t0 = performance.now(); f(); return performance.now(
 const driving = (S) => S.state.constraints.filter((c) => c && !L.isDriven(c) && c.type !== 'mouse_spring');
 
 const isDim = (c) => c.type === 'distance' && typeof c.value === 'number' && c.value > 0;
-// target: the count of driving constraints; opts.dims: keep adding cells until there are at least this many driving dimensions too
-export function buildSketch(target, opts = {}) {
+// size -> cells: counted at 2cf0f2c6 (the parent of task 1045's merge, the task 541 drawings): 52 / 104 / 207 / 401 driving constraints
+export const SIZE_CELLS = { 50: 4, 100: 8, 200: 16, 400: 31 };
+// size: a SIZE_CELLS key (0 = no cells beyond opts.dims); opts.dims: keep adding cells until there are at least this many driving dimensions too
+export function buildSketch(size, opts = {}) {
+  const cells = size === 0 ? 0 : SIZE_CELLS[size];
+  if (cells === undefined) throw new Error(`solver-bench: size ${size} has no pinned cell count (sizes: ${Object.keys(SIZE_CELLS).join(', ')})`);
   const S = L.newSketch();
   const mk = (type, p) => ConstraintManager.createConstraint(S.state, type, p, { source: 'bench' });
   const J = (id) => S.state.joints.get(id);
   let x = 0, prevBR = null, firstTop = null, k = 0;
   const free = [];
   quiet(() => {
-    while (driving(S).length < target || driving(S).filter(isDim).length < (opts.dims || 0)) {
+    while (k < cells || driving(S).filter(isDim).length < (opts.dims || 0)) {
       const w = 40 + (k % 5) * 6, h = 20 + (k % 3) * 5;
       const r = L.rect(S, x, 0, x + w, h);
       const ids = [...new Set(r.lines.flatMap((id) => L.shape(S, id).joints))];

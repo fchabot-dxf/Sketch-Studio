@@ -7,7 +7,10 @@
 //  4. toggleConstruction (the X key and the canvas button's one body): no selection = the mode for the next draws; a selection = those shapes,
 //     ONE undo step;
 //  5. the three entry points call runAction: the ribbon's action buttons (Lock / Combine / Uncombine), the canvas keydown (group / ungroup / delete /
-//     cancel / undo / redo / fix / mirror finish / combine / uncombine / the tool keys), the Construction button and key; none keeps its own copy.
+//     cancel / undo / redo / fix / mirror finish / combine / uncombine / the tool keys), the Construction button and key; none keeps its own copy;
+//  6. in Shaper's page wiring (tests/helpers/node-app.js: the app's own keydown and ribbon): the keys and the ribbon's Lock / Combine buttons still do
+//     what they did (F, the Lock button and its pressed state at once, Ctrl+Z / Ctrl+Y, Combine / Uncombine by button and by key, Ctrl+G / Ctrl+Shift+G,
+//     Delete, a tool letter, Esc back to Select).
 import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -17,6 +20,7 @@ import { SHORTCUTS, APP_HOSTS, defaultShortcut } from '#ui/shortcuts.js';
 import { setDebugSink } from '#core/debug.js';
 import { createEngine } from '#core/constraint-solver.js';
 import { createSketchState } from '#core/sketch-state.js';
+import { open } from './helpers/node-app.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
@@ -129,5 +133,64 @@ const browser = read('packages/ui/design-browser.js');
 assert.strictEqual((browser.match(/runAction\('sketch\.construction'/g) || []).length, 1, 'the Construction button and key share one runAction call');
 assert(!/constructBtn\.click\(\)/.test(browser), 'the key no longer clicks the button');
 assert(!/beginUndoGroup\('toggle construction'\)/.test(browser), 'the construction body lives in toggleConstruction only');
+
+// ── 6. Shaper's page wiring ──
+{
+  const app = await open({ host: 'shaper' });
+  try {
+    const st = app.state;
+    const r = app.svg.getBoundingClientRect();
+    const cx = Math.round(r.left + r.width / 2), cy = Math.round(r.top + r.height / 2);
+    const rect = (x0, y0, x1, y1) => { app.tool('rect'); app.click(x0, y0); app.click(x1, y1); app.esc(); };
+    rect(cx - 150, cy - 100, cx + 150, cy + 100); // outer loop
+    rect(cx - 50, cy - 30, cx + 50, cy + 30);     // inner loop
+    assert.strictEqual(st.shapes.filter((s) => s.type === 'line').length, 8, 'two rectangles drawn');
+    app.tool('select');
+    const lineIds = st.shapes.filter((s) => s.type === 'line').map((s) => s.id);
+    const ends = () => [...new Set(st.shapes.filter((s) => s.type === 'line').flatMap((s) => s.joints))];
+    // (the kit does not run the page's ribbon refresh (shaper-app.js panelTick): the ribbon is refreshed here, so the Lock button is enabled for the selection)
+    const selectAll = () => { st.selectedShapes.clear(); lineIds.forEach((id) => st.selectedShapes.add(id)); app.frames(); app.ribbon.refresh(); };
+    selectAll();
+    app.key('f');
+    assert(ends().every((id) => st.joints.get(id).fixed), 'F locks the selection');
+    app.undo();
+    assert(ends().every((id) => !st.joints.get(id).fixed), 'Ctrl+Z undoes the lock');
+    app.redo();
+    assert(ends().every((id) => st.joints.get(id).fixed), 'Ctrl+Y redoes it');
+    app.undo();
+    selectAll();
+    const lockBtn = app.document.getElementById('btn-lock');
+    lockBtn.click(); // no frame between: the ribbon repaints its own Lock button at once
+    assert(ends().every((id) => st.joints.get(id).fixed), 'the Lock button locks the selection');
+    assert.strictEqual(lockBtn.getAttribute('aria-pressed'), 'true', 'the Lock button shows it is pressed right after the click');
+    app.undo();
+    selectAll();
+    app.document.getElementById('btn-combine').click(); app.frames();
+    assert.strictEqual(st.profiles.length, 1, 'the Combine button combines the two loops');
+    selectAll();
+    app.key('U', { ctrl: true, shift: true });
+    assert.strictEqual(st.profiles.length, 0, 'Ctrl+Shift+U uncombines');
+    selectAll();
+    app.key('C', { ctrl: true, shift: true });
+    assert.strictEqual(st.profiles.length, 1, 'Ctrl+Shift+C combines');
+    app.document.getElementById('btn-uncombine').click(); app.frames();
+    assert.strictEqual(st.profiles.length, 0, 'the Uncombine button uncombines');
+    selectAll();
+    app.key('g', { ctrl: true });
+    assert.strictEqual(st.groups.length, 1, 'Ctrl+G groups the selection');
+    selectAll();
+    app.key('G', { ctrl: true, shift: true });
+    assert.strictEqual(st.groups.length, 0, 'Ctrl+Shift+G ungroups');
+    selectAll();
+    app.key('Delete');
+    assert.strictEqual(st.shapes.filter((s) => s.type === 'line').length, 0, 'Delete removes the selection');
+    app.undo();
+    assert.strictEqual(st.shapes.filter((s) => s.type === 'line').length, 8, 'Ctrl+Z brings it back');
+    app.key('l');
+    assert.strictEqual(st.currentTool, 'line', 'L switches to Line');
+    app.esc();
+    assert.strictEqual(st.currentTool, 'select', 'Esc goes back to Select');
+  } finally { await app.close(); }
+}
 
 console.log(`actions-1177: ok (${actionIds.length} actions, ${Object.keys(NOT_ACTIONS).length} shortcuts not actions, each with its reason)`);

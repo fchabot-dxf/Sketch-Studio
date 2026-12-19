@@ -147,11 +147,13 @@
     .review-settings input { width: 64px; background: #1b2030; color: #e6e6e6; border: 1px solid #2f3646; border-radius: 4px; padding: 4px 6px; font: 13px system-ui, sans-serif; }
     .review-settings select { background: #1b2030; color: #e6e6e6; border: 1px solid #2f3646; border-radius: 4px; padding: 4px 6px; font: 13px system-ui, sans-serif; }
     .review-settings .review-look-colors { flex-wrap: nowrap; gap: 4px; }
+    .review-settings .review-check { cursor: pointer; gap: 6px; } .review-settings .review-check input { width: 16px; height: 16px; margin: 0; padding: 0; } /* TASK 1176: a checkbox setting (Show paths) */
     .review-settings .review-look-colors button, .review-settings .review-look-colors input[type="color"] { width: 22px; height: 22px; border-radius: 4px; }
     /* in the footer's fold card (app-footer.js: its slot data-folded="true"): one setting per row */
     [data-folded="true"] .review-settings { display: flex; flex-direction: column; align-items: stretch; gap: 10px; }
     [data-folded="true"] .review-setting { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px; }
     [data-folded="true"] .review-settings .review-look-colors { flex-wrap: wrap; flex: 1 1 100%; }
+    [data-folded="true"] .review-settings .review-check { justify-content: flex-start; min-height: 44px; } [data-folded="true"] .review-settings .review-check input { width: 22px; height: 22px; } /* TASK 1176: the box, then its words; a 44 px row */
     [data-folded="true"] .review-settings .review-look-colors button, [data-folded="true"] .review-settings .review-look-colors input[type="color"] { width: 36px; height: 36px; }
     .review-stock { display: flex; flex-direction: column; gap: 6px; color: #cbd5e1; font-size: 13px; }
     .review-stock label { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
@@ -1012,6 +1014,7 @@
       <button id="review-stock-from-model" type="button" class="review-from-model" data-hint="stockFromModel"></button><!-- TASK 1153 (PART 7): the board's thickness set once to what the relief needs (stock-card.js) -->
       <span class="review-setting" id="review-look"><label class="review-setting"><span data-hint="material" id="review-look-label"></span> <select id="review-look-select" aria-labelledby="review-look-label"></select></label>
         <span id="review-look-colors" class="review-look-colors" role="group" aria-label="Colour" hidden></span></span>
+      <label class="review-setting review-check" id="review-paths3d-row"><input type="checkbox" id="review-paths3d"> <span data-hint="reviewShowPaths"></span></label><!-- TASK 1176: the 3D view's toolpaths as lines (shaper-app.js, review-paths3d.js) -->
     </div>
   </section>
 

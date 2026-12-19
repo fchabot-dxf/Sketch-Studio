@@ -12,6 +12,9 @@ const quiet = (f) => { const l = console.log, e = console.error, w = console.war
 const median = (a) => [...a].sort((x, y) => x - y)[a.length >> 1];
 const ITER = SolverConfig.ITERATIONS || 500;
 
+// A size is the drawing task 541 measured (buildSketch's SIZE_CELLS: 4 / 16 / 31 cells), not a constraint count: task 1045's shared rect
+// corners made "400 driving constraints" a 44-cell drawing (WORK-LOG TURN 1178: "n 300 -> 429 unknowns ... LM iterations [61,65,69] ->
+// [122,146,138]"), 3x slower with the solver unchanged (TASK 1179).
 // size -> limits in ms (3x the task 541 measurement): a full solve from a perturbed pose, one drag event (the select tool's pointer move + the
 // frame solve, median of 20 events)
 const LIMITS = { 50: { solve: 4, drag: 6 }, 200: { solve: 18, drag: 16 }, 400: { solve: 115, drag: 36 } };

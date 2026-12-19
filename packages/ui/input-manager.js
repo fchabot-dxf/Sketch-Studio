@@ -22,7 +22,7 @@ import { showContextMenu, contextMenuItems, CONSTRAINT_MENU_TYPES } from '#ui/co
 
 import { setupSelectionTools, handleSelectionPointerDown, handleSelectionPointerMove, handleSelectionPointerUp, resetSelectionState, cancelPointDrag } from '#ui/input-handlers/selection-tools.js';
 import { stepOutOfGroup, pickOwner, selectUnit, shapesInGroup, enteredGroup, isInGroup, leaveGroups, leaveRemovedGroup } from '#core/group-model.js'; // TASK 751: Esc steps out of the entered user group, one level; a group is no constraint operand
-import { groupSelection, ungroupSelection, groupMenuActions } from '#ui/group-actions.js'; // TASK 756: THE group commands (keys + menus), every app
+import { groupMenuActions } from '#ui/group-actions.js'; // TASK 756: THE group commands (menus here; the keys run them through #ui/actions.js), every app
 import { beginClosePath, handleClosePathPointerDown, closePathMenuActions } from '#ui/close-path-actions.js'; // TASK 760: Close path (the tool, its menu entry), every app
 import { handleTextPointerDown, commitTextEditor, cancelTextEditor, textEditorOpen, textMenuActions } from '#ui/input-handlers/text-tool.js'; // TASK 845: the Text tool and its editor, every app
 import { watchTextOutlines } from '#ui/text-fonts.js'; // TASK 845: a text's letters are rebuilt whenever its shape comes back without them (an undo)
@@ -62,9 +62,9 @@ import { SolverConfig } from '#core/solver-config.js';
 import { analyzeConstraintStatus } from '#core/constraint-status.js';
 import SettingsManager, { docUnit } from '#core/settings-manager.js';
 import { getMagnetThreshold, isWithinMagnet } from '#ui/snap-magnet.js';
-import { doCombine, doUncombine } from '#ui/profile-actions.js';
 import { createClipboard, clipboardKeyAction, isTextEditingTarget, isTextEntryTarget } from '#ui/clipboard.js'; // TASK 559: Ctrl+C / Ctrl+X / Ctrl+V
 import { matchesShortcut, matchShortcut } from '#ui/shortcuts.js'; // TASK 727: THE declaration of every key below
+import { runAction, TOOL_SHORTCUTS } from '#ui/actions.js'; // TASK 1177: THE action table (what each key below runs)
 
 // Apply some visual settings to CSS variables at startup and when changed
 function applyVisualSettings(settings) {
@@ -1293,21 +1293,7 @@ export function sketchHistory(state) {
     return h;
 }
 
-// TASK 727 / 1005: the tool each declared tool key opens (the keys themselves are in shortcuts.js). Every ribbon tool and constraint
-// (including H and E) runs switchToTool — the ONE activation path shared by ribbon buttons and keyboard shortcuts across all hosts.
-export const TOOL_SHORTCUTS = Object.freeze({
-    'tool.line': 'line', 'tool.rect': 'rect', 'tool.circle': 'circle', 'tool.arc': 'arc', // drawing tools
-    'tool.slot': TOOL_MODES.SLOT, 'tool.polygon': TOOL_MODES.POLYGON, 'tool.bezier': TOOL_MODES.BEZIER, 'tool.text': TOOL_MODES.TEXT, // TASK 845
-    'tool.trim': TOOL_MODES.TRIM, 'tool.break': TOOL_MODES.BREAK, 'tool.fillet': TOOL_MODES.FILLET, 'tool.offset': TOOL_MODES.OFFSET, // modify
-    'tool.closePath': TOOL_MODES.CLOSE_PATH, // TASK 760
-    'tool.mirror': TOOL_MODES.MIRROR, 'tool.circularPattern': TOOL_MODES.CIRCULAR_PATTERN, 'tool.rectangularPattern': TOOL_MODES.RECTANGULAR_PATTERN,
-    'tool.select': 'select', 'tool.pan': 'pan', // selection and navigation (V for View)
-    'tool.coincident': TOOL_MODES.COINCIDENT, 'tool.horizontalVertical': TOOL_MODES.HORIZONTAL_VERTICAL, 'tool.equal': TOOL_MODES.EQUAL,
-    'tool.perpendicular': TOOL_MODES.PERPENDICULAR, 'tool.tangent': TOOL_MODES.TANGENT,
-    'tool.collinear': TOOL_MODES.COLLINEAR, 'tool.parallel': TOOL_MODES.PARALLEL,
-    'tool.midpoint': TOOL_MODES.MIDPOINT, 'tool.symmetric': TOOL_MODES.SYMMETRIC,
-    'tool.dimension': 'dim',
-}); // exported for tests/shortcuts.test.js (each ribbon button's key opens that button's tool)
+// TASK 1177: TOOL_SHORTCUTS (the tool each declared tool key opens) moved to #ui/actions.js, where each id is the action that switches to its tool.
 
 // TASK 740: the tools that START a pick when switched to (Mirror's objects step, a pattern's dialog: TASK 585 / 658), declared once. The
 // ribbon button and the key both reach it: switchToTool runs it (below); a ribbon whose host activates tools itself (onToolClick) runs it after.
@@ -1322,6 +1308,7 @@ function setupKeyboardShortcuts(state, opts = {}) {
     const profilesEnabled = !!(opts && opts.profiles);
     const notifyFn = (opts && typeof opts.notify === 'function') ? opts.notify : showNotification;
     const clipboard = createClipboard({ state, notify: notifyFn, unit: docUnit });
+    const actionCtx = { state, notify: notifyFn }; // TASK 1177: what every key below hands runAction
     // TASK 596: Esc inside an on-canvas value box (the box swallows the key) is the SAME Esc as on the canvas: one code path, handleEscape. TASK 1030
     // (I-02): in EVERY tool (the Dimension value box, the Text editor too: one Esc cancels and leaves the tool, owner ruling BUG-105). In the Select
     // tool a box's Esc (the dimension edit box, a text edited from its menu) only closes that box.
@@ -1355,12 +1342,12 @@ function setupKeyboardShortcuts(state, opts = {}) {
         if (profilesEnabled) {
             if (matchesShortcut(e, 'sketch.combine')) {
                 e.preventDefault();
-                doCombine(state, notifyFn);
+                runAction('sketch.combine', actionCtx);
                 return;
             }
             if (matchesShortcut(e, 'sketch.uncombine')) {
                 e.preventDefault();
-                doUncombine(state, notifyFn);
+                runAction('sketch.uncombine', actionCtx);
                 return;
             }
         }
@@ -1405,27 +1392,27 @@ function setupKeyboardShortcuts(state, opts = {}) {
         if (state.currentTool === TOOL_MODES.FILLET) {
             if (handleFilletKeyDown(e, inputCtx.getCanvasSvg(), state)) { e.preventDefault(); return; }
         }
-        if (state.currentTool === TOOL_MODES.MIRROR && matchesShortcut(e, 'mirror.finish')) { finishMirrorStep(state); e.preventDefault(); return; } // TASK 585
+        if (state.currentTool === TOOL_MODES.MIRROR && matchesShortcut(e, 'mirror.finish')) { runAction('mirror.finish', actionCtx); e.preventDefault(); return; } // TASK 585
         if (patternSessionOpen() && handlePatternKeyDown(e)) { e.preventDefault(); return; } // TASK 658: Enter = OK, Esc = Cancel
         // TASK 756: Group / Ungroup in every app (moved here from apps/shaper/src/main.js): the same functions as the menus' entries
-        if (matchesShortcut(e, 'sketch.group')) { e.preventDefault(); groupSelection(state, notifyFn); return; }
-        if (matchesShortcut(e, 'sketch.ungroup')) { e.preventDefault(); ungroupSelection(state, notifyFn); return; }
-        if (matchesShortcut(e, 'edit.delete')) { handleDelete(state); e.preventDefault(); } // TASK 727: not a Delete aimed at a focused document tab (it closes that tab)
-        if (matchesShortcut(e, 'edit.cancel')) { handleEscape(state); e.preventDefault(); }
+        if (matchesShortcut(e, 'sketch.group')) { e.preventDefault(); runAction('sketch.group', actionCtx); return; }
+        if (matchesShortcut(e, 'sketch.ungroup')) { e.preventDefault(); runAction('sketch.ungroup', actionCtx); return; }
+        if (matchesShortcut(e, 'edit.delete')) { runAction('edit.delete', actionCtx); e.preventDefault(); } // TASK 727: not a Delete aimed at a focused document tab (it closes that tab)
+        if (matchesShortcut(e, 'edit.cancel')) { runAction('edit.cancel', actionCtx); e.preventDefault(); }
         const histAction = undoRedoKeyAction(e);
-        if (histAction) { sketchHistory(state)[histAction](); e.preventDefault(); } // TASK 618: the same function the header buttons call
+        if (histAction) { runAction(histAction === 'undo' ? 'edit.undo' : 'edit.redo', actionCtx); e.preventDefault(); } // TASK 618: the same function the header buttons call (sketchHistory)
 
         // Toggle fixed on selection
         if (matchesShortcut(e, 'sketch.fix')) {
-            if (toggleFixedSelection(state)) {
+            if (runAction('sketch.fix', actionCtx)) {
                 e.preventDefault();
                 return;
             }
         }
 
-        // Tool switching shortcuts (declared in shortcuts.js; TASK 740/1005: all tools including H and E go through switchToTool)
+        // Tool switching shortcuts (declared in shortcuts.js; TASK 740/1005: all tools including H and E go through switchToTool, TASK 1177: as their actions)
         const toolId = matchShortcut(e, Object.keys(TOOL_SHORTCUTS));
-        if (toolId) { switchToTool(state, TOOL_SHORTCUTS[toolId]); e.preventDefault(); }
+        if (toolId) { runAction(toolId, actionCtx); e.preventDefault(); }
     });
 }
 
@@ -1678,7 +1665,7 @@ function armTool(state, toolName) {
 }
 
 // TASK 585: Enter / the touch Done button in the Mirror tool. The tool ends (back to Select) once the copy is made, like Fusion's command.
-function finishMirrorStep(state) {
+export function finishMirrorStep(state) {
     if (mirrorDone(state) === 'mirrored') switchToTool(state, TOOL_MODES.SELECT);
 }
 
@@ -1693,7 +1680,7 @@ export function handleDelete(state) {
     }
 }
 
-function handleEscape(state) {
+export function handleEscape(state) {
     if (cancelTransformGesture(state)) return; // TASK 753: Esc during a box handle drag puts the group back (the selection stays)
     cancelActiveWork(state); // TASK 1030: ONE Esc cancels what the tool holds (a point drag goes back where it started: I-08) ...
     // TASK 751: Esc in the Select tool steps out of the entered user group, one level (nothing entered: nothing changes here)

@@ -42,7 +42,23 @@ export function createSketchState(engine, view) {
     genJ: () => engine.genJ(),
     initStore: () => engine.init(),
     mergeJoints: (a,b) => engine.mergeJoints(a,b),
-    currentTool: 'select',
+    // TASK 1177: the active tool, behind ONE setter (as `drag` below), so every writer is caught in one place (input-manager armTool, the Dimension
+    // tool's start from a preselection, a host's own tool such as Pen Plotter's Freehand, any later one) and the tool listeners (addToolListener) hear
+    // each REAL change once, with (tool, previous tool); writing the tool that is already active tells nobody.
+    _currentTool: 'select',
+    get currentTool() { return this._currentTool; },
+    set currentTool(tool) {
+      if (tool === this._currentTool) return;
+      const prev = this._currentTool;
+      this._currentTool = tool;
+      for (const fn of this._toolListeners) fn(tool, prev);
+    },
+    _toolListeners: new Set(),
+    /** TASK 1177: call fn(tool, previousTool) after each change of the active tool; returns the unsubscribe function. */
+    addToolListener(fn) {
+      this._toolListeners.add(fn);
+      return () => this._toolListeners.delete(fn);
+    },
     active: null,
     // TASK 575: the drag in progress. Its solver targets (joint.dragTarget / shape.dragTarget, which every solve pulls toward while
     // they exist) live exactly as long as the drag: replacing or clearing state.drag releases them, whatever ends the drag (pointer-up,

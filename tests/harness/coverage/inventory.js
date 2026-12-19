@@ -223,7 +223,7 @@ function buildEditFeatures() {
   f('polygon', must('packages/core/shapes.js', /^export function makePolygon/));
   for (const [k, v] of Object.entries(RECT_MODES)) f('rect ' + v, must('packages/core/constants.js', new RegExp(`^  ${k}:`)));
   for (const [k, v] of Object.entries(SLOT_MODES)) f('slot ' + v, must('packages/core/constants.js', new RegExp(`^  ${k}:`)));
-  f('construction toggle', must('packages/ui/design-browser.js', /s\.isConstruction = !s\.isConstruction/));
+  f('construction toggle', must('packages/ui/actions.js', /s\.isConstruction = !s\.isConstruction/)); // TASK 1177: toggleConstruction moved there from design-browser.js
   f('lock / fix', must('packages/ui/input-manager.js', /^export function toggleFixedSelection/));
   f('delete constraints', must('packages/core/delete-manager.js', /^export function deleteConstraints/));
   f('delete shapes', must('packages/core/delete-manager.js', /^export function deleteShapes/));

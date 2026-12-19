@@ -20,7 +20,8 @@ import { undoRedoKeyAction } from '#ui/history-control.js';
 import { clipboardKeyAction } from '#ui/clipboard.js';
 import { SIDEBAR_ICONS, GEAR_GLYPH } from '#ui/app-sidebar.js';
 import { RIBBON_TOOLS } from '#ui/tool-ribbon.js';
-import { TOOL_SHORTCUTS, TOOL_BEGIN } from '#ui/input-manager.js';
+import { TOOL_BEGIN } from '#ui/input-manager.js';
+import { TOOL_SHORTCUTS } from '#ui/actions.js'; // TASK 1177: moved there from input-manager.js
 import { titleWithShortcut, shortcutHint } from '#ui/shortcuts.js';
 import { TOOL_MODES, CONSTRAINT_TOOLS } from '#core/constants.js';
 
@@ -61,7 +62,9 @@ assert.throws(() => shortcutById('no.such'), /no shortcut "no.such"/, 'an undecl
 
 // ── 2. every declared shortcut is wired, 3. every asked id is declared ──
 const ID_LITERAL = /['"]([a-z]+(?:\.[a-zA-Z]+)+)['"]/g;
-const users = SRC.filter((f) => f.file !== DECL && f.file !== LIST && /from ['"]#ui\/shortcuts\.js['"]/.test(f.text));
+// TASK 1177: the action table (actions.js) counts as a binding file: it names what each id runs (the tool keys reach it through runAction)
+const ACTION_TABLE = 'packages/ui/actions.js';
+const users = SRC.filter((f) => f.file !== DECL && f.file !== LIST && (f.file === ACTION_TABLE || /from ['"]#ui\/shortcuts\.js['"]/.test(f.text)));
 const PREFIXES = new Set(ids.map((id) => id.split('.')[0]));
 const asked = new Map(); // id -> [files]
 for (const f of users) {

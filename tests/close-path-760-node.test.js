@@ -30,7 +30,7 @@ import { addSketch, activateSketch, setSketchLocked } from '#core/sketch-model.j
 import { closePathOnShapes, offerToCloseImported } from '#ui/close-path-actions.js';
 import { RIBBON_TOOLS } from '#ui/tool-ribbon.js';
 import { shortcutById, matchShortcut, SHORTCUTS, shortcutConflicts } from '#ui/shortcuts.js';
-import { TOOL_SHORTCUTS } from '#ui/input-manager.js';
+import { TOOL_SHORTCUTS } from '#ui/actions.js'; // TASK 1177: moved there from input-manager.js
 import { FEATURES } from '#ui/analytics-events.js';
 import { open } from './helpers/node-app.js';
 

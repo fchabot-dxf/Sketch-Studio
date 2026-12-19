@@ -282,6 +282,18 @@ export function setCanvasCursor(svgOrCtx, cursor) {
     if (el && el.style) el.style.cursor = cursor;
 }
 
+// The attributes every icon carries besides its viewBox, declared once: each <symbol> (ensureIconSymbols, injectSymbols) and iconMarkup's <svg>.
+const SYMBOL_ATTRS = Object.freeze({ preserveAspectRatio: 'xMidYMid meet', fill: 'none', 'stroke-linecap': 'square', 'stroke-linejoin': 'round' });
+
+/** TASK 1177: the SVG markup of icon `id` (an ICONS entry) as a standalone <svg>: the same viewBox, attributes and drawing as its <symbol>, for a
+ *  reader that is not this page's DOM (the ESP Panel, later). An unknown id throws: a caller asking for an icon that does not exist is a bug. */
+export function iconMarkup(id) {
+    const data = Object.prototype.hasOwnProperty.call(ICONS, id) ? ICONS[id] : null;
+    if (!data) throw new Error(`cursor-manager.js: no icon "${id}"`);
+    const attrs = Object.entries(SYMBOL_ATTRS).map(([k, v]) => ` ${k}="${v}"`).join('');
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${data.viewBox}"${attrs}>${data.content}</svg>`;
+}
+
 /**
  * Inject ONLY the requested icon <symbol>s that are not already in the document (idempotent; no ID clash).
  * Lets a SHARED component (e.g. the tool ribbon) resolve its #icon-* glyphs in ANY host: a host that already has
@@ -308,10 +320,7 @@ export function ensureIconSymbols(ids = Object.keys(ICONS)) {
         const symbol = document.createElementNS('http://www.w3.org/2000/svg', 'symbol');
         symbol.id = id;
         symbol.setAttribute('viewBox', data.viewBox);
-        symbol.setAttribute('preserveAspectRatio', 'xMidYMid meet');
-        symbol.setAttribute('fill', 'none');
-        symbol.setAttribute('stroke-linecap', 'square');
-        symbol.setAttribute('stroke-linejoin', 'round');
+        for (const [k, v] of Object.entries(SYMBOL_ATTRS)) symbol.setAttribute(k, v);
         symbol.innerHTML = data.content;
         defs.appendChild(symbol);
     }
@@ -342,10 +351,7 @@ function injectSymbols() {
         const symbol = document.createElementNS('http://www.w3.org/2000/svg', 'symbol');
         symbol.id = id;
         symbol.setAttribute('viewBox', data.viewBox);
-        symbol.setAttribute('preserveAspectRatio', 'xMidYMid meet');
-        symbol.setAttribute('fill', 'none');
-        symbol.setAttribute('stroke-linecap', 'square');
-        symbol.setAttribute('stroke-linejoin', 'round');
+        for (const [k, v] of Object.entries(SYMBOL_ATTRS)) symbol.setAttribute(k, v);
         symbol.innerHTML = data.content;
         defs.appendChild(symbol);
     }

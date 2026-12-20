@@ -7,8 +7,11 @@
 
 import { SHORT_VIEWPORT_QUERY } from './short-viewport.js';
 
+/** TASK 1184: the narrow half of HEADER_HIDDEN_QUERY (a phone upright; the other half is the short viewport, a phone sideways). Where it holds and the short
+ *  viewport does not, an item placed beside the footer's gear moves to the drawer (footer-slot.js placeBesideSettings, app-sidebar.js placeInDrawer). */
+export const HEADER_NARROW_QUERY = '(max-width: 640px)';
 /** Where the header bar is hidden (a phone, a phone in landscape), declared once. TASK 880: the drawer (app-sidebar.js) shows a stage's actions there. */
-export const HEADER_HIDDEN_QUERY = `(max-width: 640px), ${SHORT_VIEWPORT_QUERY}`;
+export const HEADER_HIDDEN_QUERY = `${HEADER_NARROW_QUERY}, ${SHORT_VIEWPORT_QUERY}`;
 /** TASK 880: below this width a stage action in the header shows its icon only (its label stays its accessible name and the host's tooltip). */
 const STAGE_ACTION_ICON_QUERY = '(max-width: 1000px)';
 

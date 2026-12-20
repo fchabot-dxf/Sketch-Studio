@@ -15,7 +15,7 @@
 //        onLayoutChange?(onDevice) -> a panel left or came back: resize the main view
 //
 //   const link = mountPanelProfile(profile, adapter, { storage: localStorage, onStatus });
-//   connectButton.onclick = () => link.connectBluetooth();
+//   link.connectControl(toolbarEl);   // the ready-made connect (or connectButton.onclick = () => link.connect())
 //
 // Contextual by pane: any window pane can bring its own layout while it is active, and give it back:
 //   const ctx = link.pushContext({ id: 'preview', panels: [...], adapter: { run, get } });  // partial adapter: falls back to the app's
@@ -184,6 +184,14 @@ export function mountPanelProfile(profile, appAdapter, options = {}) {
     id: p.id,
     title: p.title,
     header: typeof p.header === 'function' ? () => p.header(get) : p.header,  // the header bar's text on this page (else the app name)
+    // back: 'action' | { action, label?, when? }: a Back in the board's header bar; its tap runs the action
+    back: p.back ? () => {
+      const b = typeof p.back === 'string' ? { action: p.back } : p.back;
+      if (!b?.action || !test(b.when, get)) return null;
+      const id = `${p.id}.back`;
+      widgets.set(id, { id, action: b.action });  // routed like a button (onEvent below)
+      return { id, ...(b.label ? { label: typeof b.label === 'function' ? b.label(get) : b.label } : {}) };
+    } : undefined,
     element: typeof p.element === 'string' ? document.querySelector(p.element) : p.element ?? null,
     items: () => resolve(p.items),
   });
@@ -204,6 +212,8 @@ export function mountPanelProfile(profile, appAdapter, options = {}) {
     panels,
     allPanels,
     storage: options.storage ?? null,
+    tabs: profile.tabs === false ? false : undefined,  // profile.tabs: false: no tab strip, the app moves between pages
+    toast: options.toast,  // undefined: the client's own toast; false: none; a function(text): the app's toast
     theme: () => readTheme(profile.theme, profile.themeFrom, adapter.theme?.()),
     skin: () => (profile.skin || adapter.skin ? readSkin({ ...profile.theme, ...profile.skin }, profile.skinFrom ?? profile.themeFrom, adapter.skin?.()) : null),
     onStatus: options.onStatus,
@@ -298,6 +308,9 @@ export function mountPanelProfile(profile, appAdapter, options = {}) {
     connectBluetooth: link.connectBluetooth,
     connectWebSocket: link.connectWebSocket,
     autoConnect: link.autoConnect,
+    connect: link.connect,                   // connect() from a user click: Wi-Fi on http pages, Bluetooth on https
+    connectControl: link.connectControl,     // the ready-made connect (dot, text, one button): put it in a toolbar or menu
+    connectButton: link.connectButton,       // the compact one (one button: dot + a word): for the app's header
     showPage: link.showPage,                 // showPage(panelId): bring that page to the front on the board
     takeOver: link.takeOver,                 // after 'busy': take the board on purpose
     get holder() { return link.holder; },    // after 'busy': who holds the board {app, via, for_s}

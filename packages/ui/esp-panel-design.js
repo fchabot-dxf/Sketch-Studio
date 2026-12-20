@@ -3,8 +3,12 @@
 //
 // The board is OVERFLOW (owner ruling): every on-screen control stays complete and unchanged, the board only offers the same commands again, so the canvas
 // can stay in view while adjusting. Nothing loads while the setting is off: this module only listens to the setting; the vendored client
-// (./vendor/esp-panel/, unchanged from esp32-lab) is imported the first time the user turns it on. Turning it on is the user's click, which asks the browser
-// for the board over Bluetooth (an https page has no other way to it); a later page load reconnects without asking (the client's autoConnect).
+// (./vendor/esp-panel/, unchanged from esp32-lab) is imported the first time the user turns it on. Turning it on is the user's click, which asks for the board
+// the client's way (link.connect, TASK 1184: Bluetooth on an https page, which has no other way to it; Wi-Fi on an http / local page); a later page load
+// reconnects without asking (the client's autoConnect). TASK 1184: while it is on, the client's own connect controls show the link and act on it: its compact
+// connectButton in the footer just left of the Settings gear (footer-slot.js placeBesideSettings), on a phone upright (the footer row is full) a second one
+// in the drawer under the stage buttons (app-sidebar.js placeInDrawer): both shown by the client only while the board is on; its connectControl under the
+// setting's row (always shown). All of them follow the one link.
 //
 // What the board shows is DATA (designProfile): three panels, each placed by the USER on the board or on screen (the client's Board | Screen switches, under
 // the setting's row; nothing moves until he chooses: the client's default is the screen):
@@ -37,6 +41,8 @@ import { settingControl } from '#ui/style-panel.js';
 import { appById } from '#ui/app-registry.js';
 import { commonStage } from '#ui/stage-names.js';
 import { showNotification } from '#ui/notification-manager.js';
+import { placeBesideSettings } from '#ui/footer-slot.js';
+import { placeInDrawer } from '#ui/app-sidebar.js';
 import { updateViewBox } from '#ui/input-handlers/pan-zoom.js';
 import { rememberPolygonSides } from '#ui/input-handlers/polygon-tool.js';
 import { filletRadius, setFilletRadius } from '#ui/input-handlers/fillet-tool.js';
@@ -246,36 +252,58 @@ export function designAdapter({ state, ribbon = null, canvas = null, notify = un
 
 // ── the setting: nothing until the user turns it on ───────────────────────────────────────────────────────────────────
 
-// the link's states in plain words (the client's onStatus; 'connecting' says nothing)
+// the link's states in plain words (the client's onStatus; 'connecting' says nothing). TASK 1184: ONE notice per event. The client says two of them itself,
+// through our notifier (mountPanelProfile's `toast`): a connect the user asked for ("Board connected" / "Took the board from X") and the board taken by
+// another app ("X took the board"), so 'linked' and 'taken' have no text here (null); a link made by itself (a page load, after a lost link) is quiet, the
+// connect button shows it. The rest the client does not say: lost, busy (only a quiet reconnect meets it: those never take), version, off.
+// TASK 1184 (esp32-lab 7a1ed27): the client's controls are styled by its own stylesheet, every rule inside :where() (no weight), first in <head>. A host's
+// reset of every button that comes later (SketchStudio's Tailwind preflight: border-width 0, padding 0, font-size 100%, line-height inherit) wins over
+// it, and the button lost its outline and size there. Our plain CSS on its classes states the client's own values again (its --esp-* sizes), once for
+// every host that mounts it.
+const CONNECT_CSS = `
+.esp-connect button { font-size: var(--esp-size); line-height: 1.2; padding: var(--esp-pad); border: 1px solid currentColor; border-radius: var(--esp-radius); }
+.esp-connect[data-look="plain"] button { border-color: transparent; }`;
+function injectConnectStyles() {
+  if (document.getElementById('sk-esp-connect-styles')) return;
+  const st = document.createElement('style');
+  st.id = 'sk-esp-connect-styles';
+  st.textContent = CONNECT_CSS;
+  document.head.appendChild(st);
+}
+
+// the client's note kinds (its `toast(text, kind)`) as our notice levels, in one place; an unknown kind is 'info'
+const TOAST_LEVEL = Object.freeze({ ok: 'success', info: 'info' });
 const STATUS_TEXT = {
-  linked: (s) => ['success', `ESP panel connected${s.device && s.device.name ? ` (${s.device.name})` : ''}.`],
+  linked: null,
   lost: (s) => ['warning', `ESP panel connection lost (${s.message}). Trying again.`],
   busy: (s) => ['warning', `The ESP panel is in use by another app: ${s.message}. It was not taken.`],
-  taken: (s) => ['warning', `Another app took the ESP panel: ${s.message}.`],
+  taken: null,
   version: (s) => ['error', `The ESP panel cannot be used: ${s.message}.`],
   off: (s) => ['info', `ESP panel not connected${s.message ? ` (${s.message})` : ''}.`],
 };
 
 /**
  * mountEspPanelSetting({ hostId, state, ribbon, ribbonEl, canvas, settingsRow, notify, profiles, contexts }) → { destroy }
- *   Follows the ESP_PANEL setting. Off (the default): nothing else happens. On: the vendored client is imported, the profile mounted, the Board | Screen
- *   switches put under `settingsRow` (the setting's row: stylePanel.rowOf(ESP_PANEL_SETTING)); turned on by the user's click, the browser is asked for the
- *   board (Bluetooth), else (a page load with it on) the last board is reconnected without asking. Off again: the link is closed, every panel is back on
- *   screen, the switches go. The link's states show as notices.
+ *   Follows the ESP_PANEL setting. Off (the default): nothing else happens. On: the vendored client is imported, the profile mounted, the client's connect
+ *   control (dot, words, one button) then the Board | Screen switches put under `settingsRow` (the setting's row: stylePanel.rowOf(ESP_PANEL_SETTING)), the
+ *   client's connect button beside the footer's Settings gear (TASK 1184); turned on by the user's click, the board is asked for (link.connect: Bluetooth on
+ *   https, Wi-Fi on http), else (a page load with it on) the last board is reconnected without asking. Off again: the link is closed, every panel is back on
+ *   screen, the button, the control and the switches go. The link's states show as notices.
  *   contexts { declared, mount }: TASK 1182, a host's own panes on the board (Shaper's Prepare, esp-prepare.js, the website's). TASK 1183: `declared` ([{ id,
  *   panels }]) goes in the profile (their switches from the start); mount(link) → stop() is called once the profile is mounted (it pushes them by id while they
  *   show), stopped when it goes. None (the default): the Design panels only.
  */
 export function mountEspPanelSetting({ hostId, state, ribbon = null, ribbonEl = null, canvas = null, settingsRow = null, notify = undefined, profiles = false, contexts = null, settings = SettingsManager }) {
-  let link = null, switches = null, loading = false, shown = null, stopContexts = null;
+  let link = null, switches = null, connectRow = null, buttons = [], loading = false, shown = null, stopContexts = null;
   const onStatus = (s) => {
     if (s.state === 'connecting') return;
-    const text = STATUS_TEXT[s.state];
-    if (!text || s.state === shown) { // the same state again (a retry), or a problem that changes no state: the Log has it
+    if (!(s.state in STATUS_TEXT) || s.state === shown) { // the same state again (a retry), or a problem that changes no state: the Log has it
       if (s.message) logDiagnostic('ui', 'ERR-ESP-01', `ESP panel: ${s.message}`, { state: s.state }, 'warn');
       return;
     }
     shown = s.state;
+    const text = STATUS_TEXT[s.state];
+    if (!text) return; // the client says it (its toast), or nothing (a quiet link)
     const [level, message] = text(s);
     showNotification(message, level);
   };
@@ -290,22 +318,36 @@ export function mountEspPanelSetting({ hostId, state, ribbon = null, ribbonEl = 
       return;
     } finally { loading = false; }
     if (link || !settings.get(ESP_PANEL_SETTING)) return; // turned off while it loaded
-    // autoConnect: false: the ONE connect is ours, below. The setting is the user's on / off, and its click must ASK for the board (connectBluetooth);
+    // autoConnect: false: the ONE connect is ours, below. The setting is the user's on / off, and its click must ASK for the board (link.connect);
     // the client's own reconnect on mount would run beside that click's request. A page load with the setting on reconnects to the last board.
     // askText: a tap on a number's value on the board (its `edit`) is not taken up yet: the client would otherwise open the browser's prompt (no popups);
     // answering null leaves the value as it is (the board's - / + still set it). Typing it in the app's own value box is a later phase.
     link = mod.mountPanelProfile(designProfile({ hostId, ribbonEl, profiles, contexts: contexts ? contexts.declared : null }), designAdapter({ state, ribbon, canvas, notify, settings }),
-      { storage: localStorage, onStatus, autoConnect: false, askText: () => Promise.resolve(null) });
+      { storage: localStorage, onStatus, autoConnect: false, askText: () => Promise.resolve(null), toast: (text, kind) => showNotification(text, TOAST_LEVEL[kind] || 'info') }); // TASK 1184: the client's notes, our look
+    // TASK 1184: the client's own connect controls (its states, words, dot and what a click does are the client's; size / look are its options):
+    // the full one under the row, above the switches, always shown (the status stays visible); the compact one beside the footer's Settings gear (desktop,
+    // phone sideways) and in the drawer (phone upright: the footer hides its item there), shown by the client only while the board is on (hideWhenAway: its
+    // own look for the board, which never says hello, so never takes it)
+    injectConnectStyles();
+    connectRow = settingsRow ? link.connectControl(settingsRow) : null;
     switches = settingsRow ? link.placementControl(settingsRow) : null;
+    for (const [place, look, where] of [[placeBesideSettings, 'outline', 'the footer Settings gear'], [placeInDrawer, 'plain', 'the drawer']]) {
+      const handle = link.connectButton(null, { size: look === 'plain' ? 'medium' : 'small', look, hideWhenAway: true });
+      const placed = place(handle.element);
+      if (!placed) logDiagnostic('ui', 'ERR-ESP-03', `The ESP panel connect button has no place: this page has no ${where}`, { hostId }, 'error');
+      buttons.push({ handle, placed });
+    }
     if (contexts) stopContexts = contexts.mount(link);
-    if (asked) link.connectBluetooth(); else link.autoConnect();
+    if (asked) link.connect({ via: 'auto' }); else link.autoConnect();
   }
   function stop() {
     if (!link) return;
     if (switches) switches.remove();
+    if (connectRow) connectRow.remove();
+    for (const { handle, placed } of buttons) { handle.remove(); if (placed) placed.remove(); }
     if (stopContexts) stopContexts();
     link.destroy(); // closes the link: every panel is back on screen
-    link = null; switches = null; shown = null; stopContexts = null;
+    link = null; switches = null; connectRow = null; buttons = []; shown = null; stopContexts = null;
   }
   const follow = (key, value, all, meta) => {
     if (key !== null && key !== ESP_PANEL_SETTING) return;

@@ -18,6 +18,7 @@ import { WebSocketServer } from 'ws';
 import { launchBrowser, sendRealKey, sleep } from './helpers/cdp-browser.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 import { touchGestures } from './helpers/touch-gestures.js';
+import { guardBoard, GUARD_ARGS, BOARD_WS } from './esp-board-guard.js'; // TASK 1184: the row's click connects the client's way (Wi-Fi on http): kept on the fake board
 
 const EVID = path.join(process.cwd(), '.evidence', '1180');
 fs.mkdirSync(EVID, { recursive: true });
@@ -66,12 +67,13 @@ const HOSTS = {
 async function phase(host, { phone = false } = {}) {
   const H = HOSTS[host];
   const tag = `${host}${phone ? '-phone' : ''}`;
-  const cdp = await launchBrowser({ tag: '1180-' + tag, width: phone ? 390 : 1280, height: phone ? 844 : 800 });
+  const cdp = await launchBrowser({ tag: '1180-' + tag, width: phone ? 390 : 1280, height: phone ? 844 : 800, args: GUARD_ARGS });
   if (!cdp) { console.log('skipped: no headless browser'); return; }
   const board = fakeBoard();
   await board.ready;
   const { port, send, evalJs, waitFor, navigate, waitForApp } = cdp;
   try {
+    await guardBoard(cdp, { fakeWs: board.url() });
     if (phone) {
       await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
       await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
@@ -123,7 +125,7 @@ async function phase(host, { phone = false } = {}) {
     assert.equal(await ribbonShown(), true, `${tag} A: the ribbon is on screen`);
     console.log(`${tag} A ok: off, vendor not fetched (${reqs.filter((u) => u.includes('esp-panel')).join(' ') || 'no esp-panel request'})`);
 
-    // ── B. the user's click turns it on ──
+    // ── B. the user's click turns it on (TASK 1184: the client's connect, Wi-Fi on this http page: the fake board, through the guard) ──
     if (!phone) {
       await openSettingsTab();
       await press('[data-row="ESP_PANEL"] input');
@@ -134,6 +136,7 @@ async function phase(host, { phone = false } = {}) {
       await shot(`${host}-settings-row-on.png`, '.sk-style-panel');
       await press('[data-row="ESP_PANEL"] input'); // off again: the switches go
       await waitFor(`!document.querySelector('[data-row="ESP_PANEL"] .esp-place')`, 'the switches gone when off');
+      await sleep(300); board.hellos.length = 0; board.msgs.length = 0; board.layout = null; // C counts its own connect (B linked the fake board)
       await closeSettings();
       console.log(`${tag} B ok: the click fetched the client and showed ${JSON.stringify(sw)}`);
     }
@@ -141,7 +144,7 @@ async function phase(host, { phone = false } = {}) {
     // ── C. linked to the fake board (a later visit: the client reconnects to the last link, here a WebSocket) ──
     await settings({ ESP_PANEL: true });
     // the client's own record of the last link (espPanel.js: kind, ws, and auto = '1' after the user linked; B's turning off saved '0')
-    await evalJs(`(localStorage.setItem('espPanel.${host}.kind', 'websocket'), localStorage.setItem('espPanel.${host}.ws', '${board.url()}'), localStorage.setItem('espPanel.${host}.auto', '1'), true)`);
+    await evalJs(`(localStorage.setItem('espPanel.${host}.kind', 'websocket'), localStorage.setItem('espPanel.${host}.ws', '${BOARD_WS}'), localStorage.setItem('espPanel.${host}.auto', '1'), true)`);
     await open();
     await board.waitFor(() => board.layout, 'the first layout');
     await sleep(500);
@@ -152,7 +155,9 @@ async function phase(host, { phone = false } = {}) {
     const skin = board.layout.skin;
     for (const k of ['bg', 'panel', 'text', 'accent', 'onAccent', 'border', 'sectionInk', 'sectionRule', 'radius', 'labelCase', 'labelWeight']) assert(skin[k] !== undefined, `${tag} C: skin.${k} read from the page: ${JSON.stringify(skin)}`);
     assert.equal(skin.sectionInk, await evalJs(`(() => { const c = getComputedStyle(document.querySelector('.sk-ribbon-group-label:not(.active)')).color.match(/\\d+/g).slice(0, 3); return '#' + c.map((n) => (+n).toString(16).padStart(2, '0')).join(''); })()`), `${tag} C: sectionInk = the ribbon's section-name ink`);
-    await waitFor(`(document.querySelector('#notification-container [data-level="success"]')?.textContent || '').includes('ESP panel connected')`, 'the connected notice');
+    // TASK 1184 (esp32-lab fd8ccf1, owner: no nagging popups): a link made by itself is quiet: the footer's connect button shows it (Board), no notice
+    await waitFor(`document.querySelector('.esp-connect-compact')?.dataset.state === 'linked'`, 'the connect button linked');
+    assert.equal(await evalJs(`[...document.querySelectorAll('#notification-container [data-level]')].some((e) => /connected/i.test(e.textContent))`), false, `${tag} C: no "connected" notice for a quiet relink`);
 
     await openSettingsTab();
     await press('[data-row="ESP_PANEL"] .esp-place-switch[data-panel="tools"]');

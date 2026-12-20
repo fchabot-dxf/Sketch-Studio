@@ -18,6 +18,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { WebSocketServer } from 'ws';
+import { guardBoard, GUARD_ARGS, BOARD_WS } from './esp-board-guard.js'; // TASK 1184: the client's board look (hideWhenAway) and connect stay on the fake board
 import { launchBrowser, sleep } from './helpers/cdp-browser.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 
@@ -59,12 +60,13 @@ const CARD_PAGES = ['card.tool', 'card.geometry', 'card.supports', 'card.heights
 
 async function phase({ phone = false } = {}) {
   const tag = phone ? 'phone' : 'desktop';
-  const cdp = await launchBrowser({ tag: '1182-' + tag, width: phone ? 390 : 1280, height: phone ? 844 : 800 });
+  const cdp = await launchBrowser({ tag: '1182-' + tag, width: phone ? 390 : 1280, height: phone ? 844 : 800, args: GUARD_ARGS });
   if (!cdp) { console.log('skipped: no headless browser'); return; }
   const board = fakeBoard();
   await board.ready;
   const { port, send, evalJs, waitFor, navigate, waitForApp } = cdp;
   try {
+    await guardBoard(cdp, { fakeWs: board.url() });
     if (phone) {
       await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
       await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
@@ -82,7 +84,7 @@ async function phase({ phone = false } = {}) {
     await navigate(`http://127.0.0.1:${port}/apps/shaper/index.html`, 20000);
     await evalJs(`(() => { const k = 'sketch-studio-settings'; const s = JSON.parse(localStorage.getItem(k) || '{}'); s.ESP_PANEL = true; s.DOC_UNIT = 'mm'; localStorage.setItem(k, JSON.stringify(s));
       const p = (key, v) => localStorage.setItem('espPanel.shaper.' + key, v);
-      p('kind', 'websocket'); p('ws', '${board.url()}'); p('auto', '1'); p('place.add', 'device'); ${JSON.stringify(CARD_PAGES)}.forEach((id) => p('place.' + id, 'device')); return true; })()`);
+      p('kind', 'websocket'); p('ws', '${BOARD_WS}'); p('auto', '1'); p('place.add', 'device'); ${JSON.stringify(CARD_PAGES)}.forEach((id) => p('place.' + id, 'device')); return true; })()`);
     await navigate(`http://127.0.0.1:${port}/apps/shaper/index.html`, 20000);
     if (await evalJs(`!document.querySelector('#design-canvas').getBoundingClientRect().width`)) await stage('design');
     await waitForApp('design-canvas');

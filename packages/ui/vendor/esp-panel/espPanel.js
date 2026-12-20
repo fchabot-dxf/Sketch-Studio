@@ -14,7 +14,8 @@
 //     onEvent(e) { ... }, onLayoutChange(onDevice) { ... }, onStatus(s) { ... },
 //     storage: localStorage,
 //   });
-//   button.onclick = () => link.connectBluetooth();   // a user click (browser rule)
+//   link.connectControl(toolbarEl);                    // the ready-made connect: dot, text, one button (or your own
+//                                                      //   button: onclick = () => link.connect(), a user click)
 //   link.set({ 'tool.line': { lit: true } });         // whenever the app's state changes
 //   link.refresh();                                    // the panels' content changed (a new tool, a new theme)
 //
@@ -169,9 +170,73 @@ export function createPanelLink(opts) {
   // a problem worth telling the app about, without changing the link state (never a silent catch)
   function report(message) { onStatusCb({ state, message, device: device?.device ?? null, transport: transport?.kind ?? null }); }
 
+  const msgListeners = new Set(); // the connect controls keep the last message to show it
+  // ---- the connect controls' and toast's look: ONE stylesheet, every rule inside :where() (no weight),
+  // so an app's own CSS on the .esp-connect* / .esp-toast classes wins without !important. The state
+  // colours are CSS variables: --esp-ok (linked), --esp-wait (connecting, retrying), --esp-off (off,
+  // taken), --esp-bad (in use, version); --esp-c is the current one. data-state / data-size / data-look
+  // are on .esp-connect; data-kind on .esp-toast.
+  let connectStyled = false;
+  function connectStyle() {
+    if (connectStyled || typeof document === 'undefined') return;
+    connectStyled = true;
+    const st = document.createElement('style');
+    st.dataset.espConnect = '';
+    st.textContent = `
+:where(.esp-connect){display:flex;flex-wrap:wrap;gap:6px;align-items:center;font:inherit;color:inherit;
+  --esp-ok:#2ecc71;--esp-wait:#f0a020;--esp-off:#888888;--esp-bad:#e74c3c;--esp-c:var(--esp-off);
+  --esp-dot:9px;--esp-pad:2px 8px;--esp-radius:6px;--esp-size:inherit}
+:where(.esp-connect-compact){display:inline-flex}
+:where(.esp-connect[data-state=linked]){--esp-c:var(--esp-ok)}
+:where(.esp-connect[data-state=connecting],.esp-connect[data-state=lost]){--esp-c:var(--esp-wait)}
+:where(.esp-connect[data-state=busy],.esp-connect[data-state=version]){--esp-c:var(--esp-bad)}
+:where(.esp-connect[data-size=small]){--esp-dot:7px;--esp-pad:1px 6px;--esp-radius:5px;--esp-size:12px}
+:where(.esp-connect[data-size=large]){--esp-dot:11px;--esp-pad:5px 12px;--esp-radius:8px;--esp-size:15px}
+:where(.esp-connect button){font:inherit;font-size:var(--esp-size);color:inherit;background:transparent;
+  border:1px solid currentColor;border-radius:var(--esp-radius);padding:var(--esp-pad);cursor:pointer;
+  display:inline-flex;align-items:center;gap:6px;line-height:1.2}
+:where(.esp-connect[data-look=soft] .esp-connect-button){background:color-mix(in srgb,var(--esp-c) 18%,transparent);
+  border-color:color-mix(in srgb,var(--esp-c) 50%,transparent)}
+:where(.esp-connect[data-look=filled] .esp-connect-button){color:#fff;background:var(--esp-c);border-color:var(--esp-c)}
+:where(.esp-connect[data-look=plain] button){border-color:transparent}
+:where(.esp-connect-dot){display:inline-block;width:var(--esp-dot);height:var(--esp-dot);border-radius:50%;flex:none;background:var(--esp-c)}
+:where(.esp-connect-compact[data-look=filled] .esp-connect-dot){background:#fff}
+:where(.esp-connect-msg){opacity:.7}
+:where(.esp-connect-icon){display:inline-flex}
+:where(.esp-connect-icon svg){display:block}
+:where(.esp-toast){position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:2147483647;
+  background:#222;color:#fff;padding:8px 14px;border-radius:8px;font:inherit;font-size:14px;
+  box-shadow:0 2px 10px rgba(0,0,0,.35);opacity:0;transition:opacity .2s;pointer-events:none;
+  border-left:4px solid var(--esp-toast-c,#888888)}
+:where(.esp-toast[data-kind=ok]){--esp-toast-c:#2ecc71}
+:where(.esp-toast[data-kind=warn]){--esp-toast-c:#f0a020}
+:where(.esp-toast[data-shown]){opacity:1}`;
+    document.head.prepend(st);  // first in <head>: the app's own sheets come after it
+  }
+
+  // A short note after a connect the user asked for ("Board connected" / "Took the board from X": kind
+  // 'ok') and when another app takes it ("X took the board": kind 'info'). opts.toast: false = none,
+  // a function(text, kind) = the app's own toast (kind 'ok' | 'info' | 'warn', to colour it); else a
+  // small one of ours (bottom centre, the app's font, gone after 3 s).
+  function toast(text, kind = 'info') {
+    if (opts.toast === false) return;
+    if (typeof opts.toast === 'function') { safe(opts.toast)(text, kind); return; }
+    if (typeof document === 'undefined' || !document.body) return;
+    connectStyle();
+    const t = document.createElement('div');
+    t.className = 'esp-toast';
+    t.dataset.kind = kind;
+    t.textContent = text;
+    document.body.append(t);
+    requestAnimationFrame(() => { t.dataset.shown = ''; });
+    setTimeout(() => { delete t.dataset.shown; setTimeout(() => t.remove(), 300); }, 3000);
+  }
   function status(s, message = '') {
     state = s;
+    for (const f of msgListeners) f(message);
+    if (s !== 'off' && s !== 'lost') awayCheck.seen = true; // it answered (or is answering): it is on
     redrawControls();
+    awayKick();
     onStatusCb({ state: s, message, device: device?.device ?? null, transport: transport?.kind ?? null });
   }
 
@@ -312,6 +377,231 @@ export function createPanelLink(opts) {
     container?.append(root);
     return { element: root, redraw: draw, remove() { controls.delete(draw); root.remove(); } };
   }
+
+  // ---- the ready-made connect control (one per app, same in every app) ----
+  // A status dot, one line of text and one button that does the right thing for the state:
+  //   off -> "Connect" (Bluetooth on an https page, Wi-Fi on an http / file page), linking -> "Stop",
+  //   linked -> "Disconnect", held by another app -> "Take over". On an http page with Bluetooth
+  //   available, a small "Bluetooth" button is offered too (the board may be away from Wi-Fi).
+  // Options are all reassignable: via 'auto' | 'bluetooth' | 'wifi', host (Wi-Fi), url (full ws:// address),
+  // title, and labels { connect, stop, disconnect, takeOver, bluetooth } to rename the buttons.
+  // It takes the app's own font and colours (inherit / currentColor); style it with the .esp-connect classes.
+  const wsOk = () => typeof location === 'undefined' || location.protocol !== 'https:'; // https pages cannot open ws:// (mixed content)
+  const bleOk = () => typeof navigator !== 'undefined' && !!navigator.bluetooth;
+  // ---- is the board on? (controls with hideWhenAway) ----
+  // A quick check, every 3 s while the board is not seen (every 10 s after 2 minutes of nothing), eased
+  // off the moment it answers (then a slow re-check to notice it going off: 10 s on Wi-Fi, 60 s on
+  // Bluetooth, where each check briefly connects). Only while the page is in front: a hidden tab or a
+  // closed app checks nothing. It never says hello, so it never takes the board.
+  // On Bluetooth it first tries to just LISTEN for the board's announcement (no connect; Chrome flag
+  // needed); an announcement shows the button at once, like the board starting it. Otherwise:
+  //   http / local pages: a no-cors fetch of the board's /panel page (answers or not, in <= 4 s);
+  //   https pages: a GATT connect to the board this browser already allowed (no picker), then let go.
+  //   An https page that never paired: unknown, so the control stays shown (the first pick needs it).
+  // While the link itself is retrying ('lost'), its retries are the check: hidden until it links.
+  const awayCheck = { seen: undefined, timer: 0, busy: false, opts: new Set(), asked: false, since: 0, bleWait: null };
+  const onVisible = () => { if (!document.hidden) awayKick(); };
+  if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisible);
+  async function boardAnswers(o) {
+    if (wsOk()) {
+      const u = new URL((o.url ?? load('ws', '') ?? '') || `ws://${o.host ?? 'esp32-lab.local'}:82/panel`);
+      const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 4000); // the first lookup of a .local name can be slow
+      try { await fetch(`http://${u.hostname}/panel`, { mode: 'no-cors', cache: 'no-store', signal: ctl.signal }); return true; }
+      catch { return false; } finally { clearTimeout(t); }
+    }
+    const id = load('ble', '');
+    if (!id || !navigator.bluetooth?.getDevices) return null;
+    // keep ONE device object: getDevices() gives a new copy each call, and Chrome stops the listening
+    // below when the copy it runs on is thrown away (before 7a1ed27+1 the check kept none: the button
+    // stayed hidden on a live site with the board on)
+    let dev = awayCheck.dev?.id === id ? awayCheck.dev : null;
+    if (!dev) {
+      dev = (await navigator.bluetooth.getDevices()).find((d) => d.id === id);
+      if (!dev) return null;
+      awayCheck.dev = dev; awayCheck.heard = undefined;
+    }
+    if (dev.gatt.connected) return true;
+    // best: hear the board's own Bluetooth announcement (it sends several a second while on and free),
+    // with no connect at all. Chrome allows it only with the two chrome://flags (INTEGRATING step 4);
+    // without them, the connect try below.
+    if (awayCheck.heard !== 'no' && typeof dev.watchAdvertisements === 'function') {
+      if (awayCheck.heard === undefined) {
+        dev.addEventListener('advertisementreceived', () => {
+          const was = awayCheck.lastAd; awayCheck.lastAd = Date.now(); awayCheck.heard = 'yes';
+          if (!was || Date.now() - was > 5000) awayKick();
+        });
+        awayCheck.heard = 'starting'; awayCheck.lastAd = 0;
+      }
+      // nothing heard for 30 s while listening: start the listening again (a watch Chrome dropped
+      // without saying would otherwise keep the button hidden for good)
+      if (dev.watchingAdvertisements && Date.now() - Math.max(awayCheck.lastAd || 0, awayCheck.watchFrom || 0) > 30000) awayCheck.watchCtl?.abort();
+      if (!dev.watchingAdvertisements) {  // first time, or Chrome stopped it (a link came and went)
+        awayCheck.watchCtl = new AbortController();
+        try { await dev.watchAdvertisements({ signal: awayCheck.watchCtl.signal }); awayCheck.watchFrom = Date.now(); if (awayCheck.heard !== 'yes') awayCheck.heard = 'starting'; }
+        catch { awayCheck.heard = 'no'; }
+        if (awayCheck.heard === 'starting') await new Promise((r) => setTimeout(r, 2500));  // the first announcements come within a second
+      }
+      if (Date.now() - (awayCheck.lastAd || 0) < 5000) return true;
+      // nothing heard: the board is off, or (in a Chrome that listens but delivers nothing) unknown, so
+      // the connect try below decides, until an announcement arrives
+      if (awayCheck.heard === 'yes') return false;
+    }
+    if (state === 'lost') return false;   // retrying: the link's own tries; nothing heard means away
+    if (awayCheck.bleWait) return false;  // the last try is still waiting: never two at once
+    const letGo = () => { try { if (transport?.kind !== 'bluetooth' && dev.gatt.connected) dev.gatt.disconnect(); } catch (e) { console.warn('espPanel: let go', e); } };
+    // a try that answers late is let go too: a check must never keep the board's one Bluetooth link
+    const p = awayCheck.bleWait = dev.gatt.connect().then(() => { letGo(); return true; }, () => false).finally(() => { if (awayCheck.bleWait === p) awayCheck.bleWait = null; });
+    // no answer in 4 s: give up, and cancel the try (disconnect() aborts a pending connect), so the next check can start
+    return Promise.race([p, new Promise((ok) => setTimeout(() => {
+      if (awayCheck.bleWait === p) { try { if (transport?.kind !== 'bluetooth') dev.gatt.disconnect(); } catch (e) { console.warn('espPanel: cancel', e); } awayCheck.bleWait = null; }
+      ok(false);
+    }, 4000))]);
+  }
+  // off: the check decides. lost (retrying): only the listening, which costs nothing (the retries are
+  // the connect tries); before 0.33's client a 'lost' button was always hidden, so a board that was on
+  // but refused the quiet reconnect (its one Bluetooth link held elsewhere) never showed its button
+  const checkNow = () => state === 'off' || state === 'lost';
+  function awayKick(delay = 0) {
+    clearTimeout(awayCheck.timer);
+    if (!awayCheck.opts.size || !checkNow()) return; // linked / linking: the link says it all
+    if (typeof document !== 'undefined' && document.hidden) return; // resumes when the page is in front
+    awayCheck.timer = setTimeout(async () => {
+      if (!awayCheck.opts.size || awayCheck.busy || !checkNow() || (typeof document !== 'undefined' && document.hidden)) return; // the last such control may be gone
+      awayCheck.busy = true;
+      let r;
+      try { r = await boardAnswers([...awayCheck.opts][0]); } catch (e) { console.warn('espPanel: board check', e); r = null; }
+      awayCheck.busy = false;
+      if (!checkNow()) return;
+      if (r !== awayCheck.seen) { awayCheck.seen = r; awayCheck.since = Date.now(); redrawControls(); }
+      awayKick(awayCheck.heard === 'yes' ? 3000  // only reading the last announcement: cheap
+        : r ? (wsOk() ? 10000 : 60000) : Date.now() - awayCheck.since > 120000 ? 10000 : 3000);
+    }, delay);
+  }
+  // shown or hidden, for a control with hideWhenAway
+  function boardShown() {
+    if (state === 'linked' || state === 'busy' || state === 'taken' || state === 'version') return true;
+    if (state === 'lost') return awayCheck.seen === true && awayCheck.heard === 'yes'; // retrying: shown while the board is heard
+    if (state === 'connecting') return awayCheck.seen === true || awayCheck.asked; // a quiet autoConnect stays hidden
+    return awayCheck.seen === true || awayCheck.seen === null;            // off: the check's answer (null: cannot know)
+  }
+
+  // A user's Connect TAKES the board (Fred, 2026-12-20: a warning, not a refusal): if another app has
+  // it, that app is told "taken" (its panels come back on its screen) and this one says whose it was.
+  // Reconnects by themselves (autoConnect, retries) never take: two open apps never fight over it.
+  function connectAuto(o = {}) {  // from a user click: Bluetooth's picker needs one
+    awayCheck.asked = true;
+    takeNext = true; holder = null; retry = 0;
+    const via = o.via ?? 'auto';
+    const url = o.url ?? `ws://${o.host ?? 'esp32-lab.local'}:82/panel`;
+    if (via === 'wifi' || (via === 'auto' && wsOk())) { save('kind', 'websocket'); connectWebSocket(url); return true; }
+    if (!bleOk()) {
+      status('off', wsOk() ? 'this browser has no Bluetooth (use Chrome or Edge)'
+                           : 'this page reaches the board by Bluetooth only, and this browser has none: use Chrome or Edge on a computer or Android');
+      return false;
+    }
+    save('kind', 'bluetooth');
+    connectBluetooth();
+    return true;
+  }
+  // connectControl(el, opts): the full control (Settings): dot, the state in words, one button for the state.
+  // connectButton(el, opts): the same, compact for a header or toolbar: ONE button holding the dot and a
+  //   short word (Connect / Connecting… / Retrying… / Board / Take over); the full state is its tooltip.
+  //   Clicking it does what the state needs; when linked it disconnects, or calls opts.onLinkedClick
+  //   (e.g. open the app's ESP settings) when the app gives one.
+  // connectButton also takes iconOnly: true (a board icon + the state dot, the word as the tooltip).
+  // Anywhere the app likes: a header, a footer, a menu (pass that element). Both take
+  // size: 'small' | 'medium' | 'large' and look: 'outline' | 'soft' | 'filled' | 'plain', and
+  // hideWhenAway: true to show only while the board is on (a quick check, below).
+  // Any number of them may be on the page: they all follow the same link.
+  function connectControl(container, o = {}) {
+    const compact = !!o.compact;
+    const L = { connect: 'Connect', stop: 'Stop', disconnect: 'Disconnect', takeOver: 'Take over', bluetooth: 'Bluetooth',
+                connecting: 'Connecting…', lost: 'Retrying…', ...(o.labels ?? {}) };
+    const title = o.title ?? 'Board';
+    if (L.linked === undefined) L.linked = title;
+    let lastMsg = '';
+    connectStyle();
+    const root = document.createElement(compact ? 'span' : 'div');
+    root.className = compact ? 'esp-connect esp-connect-compact' : 'esp-connect';
+    // size 'small' | 'medium' | 'large', look 'outline' (the app's colours) | 'soft' (a tint of the state's
+    // colour) | 'filled' (the state's colour, white text) | 'plain' (no border: a menu item): pick per app.
+    // The look itself is the stylesheet above (connectStyle): restyle it with the app's own CSS.
+    root.dataset.size = o.size ?? 'medium'; root.dataset.look = o.look ?? 'outline';
+    const btn = (cls, text, fn) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = cls; b.textContent = text; b.onclick = fn;
+      return b;
+    };
+    const take = () => { awayCheck.asked = true; takeNext = true; want = true; holder = null; retry = 0; reconnect(); };
+    const draw = () => {
+      root.replaceChildren();
+      root.dataset.state = state;
+      if (o.hideWhenAway) {
+        const show = boardShown();
+        root.style.display = show ? '' : 'none';  // the one inline style: hidden must win over the app's display rules
+        root.dataset.away = show ? '' : '1';
+        if (!show) return;
+      }
+      const dot = document.createElement('span');
+      dot.className = 'esp-connect-dot';
+      const via = transport?.kind === 'bluetooth' ? 'Bluetooth' : transport?.kind === 'websocket' ? 'Wi-Fi' : '';
+      const who = holder?.app?.name ?? holder?.app?.id ?? 'another app';
+      const words = state === 'linked' ? `${title}: linked${via ? ` (${via})` : ''}`
+        : state === 'connecting' ? `${title}: connecting…`
+        : state === 'lost' ? `${title}: lost, retrying…`
+        : state === 'busy' ? `${title}: in use by ${who}`
+        : state === 'taken' ? `${title}: taken by ${takenBy || who}`
+        : state === 'version' ? `${title}: ${lastMsg}`
+        : `${title}: off`;
+      if (compact) {
+        const [word, act, hint] = state === 'linked' ? [L.linked, o.onLinkedClick ? () => o.onLinkedClick() : () => disconnect(), o.onLinkedClick ? '' : 'click to disconnect']
+          : state === 'connecting' ? [L.connecting, () => disconnect(), 'click to stop']
+          : state === 'lost' ? [L.lost, () => disconnect(), 'click to stop']
+          : state === 'taken' ? [L.connect, take, 'click to take it back']
+          : state === 'busy' ? [L.connect, take, 'click to take it']
+          : state === 'version' ? [title, null, '']
+          : [L.connect, () => connectAuto(o), ''];
+        const b = btn('esp-connect-button', '', act);
+        const w = document.createElement('span'); w.className = 'esp-connect-word'; w.textContent = word;
+        if (o.iconOnly) {  // a small board icon + the state dot; the word is the tooltip and the accessible name
+          const ic = document.createElement('span');
+          ic.className = 'esp-connect-icon';
+          ic.innerHTML = BOARD_ICON;
+          b.setAttribute('aria-label', word);
+          b.append(ic, dot);
+        } else b.append(dot, w);
+        b.title = [words, lastMsg && state !== 'version' && lastMsg !== 'turned off' ? lastMsg : '', hint].filter(Boolean).join(' · ');
+        if (!act) b.disabled = true;
+        root.append(b);
+        return;
+      }
+      const text = document.createElement('span');
+      text.className = 'esp-connect-text';
+      text.textContent = words;
+      if (lastMsg && state !== 'version') text.title = lastMsg;
+      root.append(dot, text);
+      if (state === 'linked') root.append(btn('esp-connect-button', L.disconnect, () => disconnect()));
+      else if (state === 'connecting' || state === 'lost') root.append(btn('esp-connect-button', L.stop, () => disconnect()));
+      else if (state === 'busy' || state === 'taken') root.append(btn('esp-connect-button', L.connect, take)); // Connect takes it
+      else if (state !== 'version') {
+        root.append(btn('esp-connect-button', L.connect, () => connectAuto(o)));
+        if ((o.via ?? 'auto') === 'auto' && wsOk() && bleOk()) root.append(btn('esp-connect-alt', L.bluetooth, () => connectAuto({ ...o, via: 'bluetooth' })));
+        if (state === 'off' && lastMsg && lastMsg !== 'turned off') { const m = document.createElement('span'); m.className = 'esp-connect-msg'; m.textContent = lastMsg; root.append(m); }
+      }
+    };
+    const onMsg = (m) => { lastMsg = m; };
+    msgListeners.add(onMsg);
+    controls.add(draw);
+    if (o.hideWhenAway) { awayCheck.opts.add(o); awayKick(); }
+    draw();
+    container?.append(root);
+    return { element: root, redraw: draw, remove() { controls.delete(draw); msgListeners.delete(onMsg); awayCheck.opts.delete(o); root.remove(); } };
+  }
+  const connectButton = (container, o = {}) => connectControl(container, { ...o, compact: true });
+  // the board, as a small outline (currentColor): a screen in a case with a cable
+  const BOARD_ICON = '<svg viewBox="0 0 24 24" width="1.15em" height="1.15em" fill="none" stroke="currentColor" stroke-width="2" '
+    + 'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2.5" width="12" height="16" rx="2"/>'
+    + '<rect x="8.5" y="5" width="7" height="8" rx="0.5"/><path d="M12 18.5v3"/></svg>';
   function applyPlacement(ids) {
     const next = new Set(ids);
     for (const p of knownPanels.values()) {
@@ -364,10 +654,16 @@ export function createPanelLink(opts) {
       try { items = typeof p.items === 'function' ? p.items() : p.items; } catch (e) { console.error('espPanel: items() failed for', p.id, e); }
       const page = { id: p.id, title: p.title ?? p.id, items: await prepareItems(items) };
       try { const h = typeof p.header === 'function' ? p.header() : p.header; if (h) page.header = String(h); } catch (e) { console.error('espPanel: header() failed for', p.id, e); }
+      try {  // back: true | '<event id>' | {id, label}: a Back in the board's header bar on this page
+        const b = typeof p.back === 'function' ? p.back() : p.back;
+        if (b === true || typeof b === 'string') page.back = b;
+        else if (b && typeof b === 'object') page.back = { id: b.id ?? 'esp.back', ...(b.label ? { label: String(b.label) } : {}) };
+      } catch (e) { console.error('espPanel: back() failed for', p.id, e); }
       pages.push(page);
     }
     // no pages: still send the (empty) layout, so the device drops the old one and shows its splash
     const msg = { t: 'layout', rev: ++rev, pages };
+    try { if ((typeof opts.tabs === 'function' ? opts.tabs() : opts.tabs) === false) msg.tabs = false; } catch (e) { console.warn('espPanel: tabs()', e); } // no tab strip: the app moves between pages (showPage)
     try { const th = typeof opts.theme === 'function' ? opts.theme() : opts.theme; if (th) msg.theme = th; } catch (e) { console.warn('espPanel: theme()', e); }
     try {  // the skin (SPEC 5.3): the app's, then the user's own changes for this app on top
       const sk = typeof opts.skin === 'function' ? opts.skin() : opts.skin, mine = skinOverride();
@@ -420,6 +716,7 @@ export function createPanelLink(opts) {
 
   // ---- receiving ----
   function received(text) {
+    if (!transport) return;  // let go (taken, turned off): a shared Bluetooth link may still carry the device's words
     lastRx = Date.now();
     rxBuf += text;
     let nl;
@@ -445,7 +742,12 @@ export function createPanelLink(opts) {
           return;
         }
         retry = 0;
-        status('linked');
+        {
+          const from = m.took?.app?.name ?? '';  // this connect took the board from that app
+          status('linked', from ? `took the board from ${from}` : '');
+          if (awayCheck.asked) toast(from ? `Took the board from ${from}` : 'Board connected', 'ok');  // a connect the user asked for
+          awayCheck.asked = false;
+        }
         sync();
         break;
       case 'need': sendIcons(m.icons ?? []); break;
@@ -459,7 +761,9 @@ export function createPanelLink(opts) {
       case 'ping': sendNow({ t: 'pong', n: m.n }); break;
       case 'pong': break;
       case 'error':
+        if ((m.code === 'busy' || m.code === 'taken') && m.for && m.for !== app.id) break; // meant for another app on a shared Bluetooth link
         if (m.code === 'busy' && taking) break; // the "busy" sent on connect, before our take-over hello landed
+        if (m.code === 'taken') { takenBy = m.by?.app?.name ?? (m.msg ?? '').replace(/^taken over by /, ''); toast(`${takenBy || 'Another app'} took the board`, 'info'); }
         if (m.code === 'busy' || m.code === 'taken') { refused(m.code, m.msg ?? '', m.holder ?? null); break; }
         if (m.code === 'bad-image') for (const id of imgQ.keys()) imageDone(id, null);
         onStatusCb({ state, message: `device: ${m.code} ${m.msg ?? ''}`, device: device?.device ?? null, transport: transport?.kind ?? null }); break;
@@ -482,6 +786,7 @@ export function createPanelLink(opts) {
   // the device is held by another app ("busy"), or another app took it ("taken"): stop, do not retry
   // (retrying would fight the other app). link.takeOver() takes it on purpose.
   let holder = null, takeNext = false, taking = false;
+  let takenBy = '';  // the app that took the board from us
   function refused(code, msg, h) {
     holder = h;
     want = false;
@@ -504,7 +809,7 @@ export function createPanelLink(opts) {
     showOnScreen(); // the panels come back at once (SPEC 8.7)
     if (!want) { status('off', why); return; }
     status('lost', why);
-    const delay = Math.min(10000, 1000 * 2 ** retry++);
+    const delay = Math.min(4000, 1000 * 2 ** retry++); // at most 4 s: the board shows up fast once it is on
     clearTimeout(retryTimer);
     retryTimer = setTimeout(reconnect, delay);
   }
@@ -575,6 +880,7 @@ export function createPanelLink(opts) {
   // device is not on yet, the usual retries (up to every 10 s) link as soon as it is.
   async function autoConnect() {
     if (load('auto', '1') === '0') return false;
+    if (transport || state === 'connecting') return true; // already linking (two callers: one link)
     const ws = load('ws', '');
     if (load('kind', '') === 'websocket' && ws) { connectWebSocket(ws); return true; }
     const id = load('ble', '');
@@ -600,6 +906,7 @@ export function createPanelLink(opts) {
 
   function disconnect() {
     want = false;
+    awayCheck.asked = false;
     save('auto', '0');  // turned off on purpose: stays off when the app opens again
     clearTimeout(retryTimer);
     linkGone('turned off');
@@ -609,6 +916,9 @@ export function createPanelLink(opts) {
     connectBluetooth: async () => { save('kind', 'bluetooth'); return connectBluetooth(); },
     connectWebSocket: (url) => { save('kind', 'websocket'); connectWebSocket(url); },
     autoConnect,
+    connect: connectAuto,                     // connect({via, host, url}) from a user click: Wi-Fi on http pages, Bluetooth on https
+    connectControl,                           // connectControl(el, {title, via, host, labels}): the ready-made dot + text + button
+    connectButton,                            // connectButton(el, {title, via, host, labels, onLinkedClick}): the compact one for a header
     disconnect,
     set,
     refresh,
@@ -625,7 +935,11 @@ export function createPanelLink(opts) {
     get state() { return state; },
     get device() { return device; },
     get onDevice() { return new Set(onDevice); },
-    destroy() { disconnect(); clearInterval(keepAlive); },
+    destroy() {
+      disconnect(); clearInterval(keepAlive);
+      clearTimeout(awayCheck.timer); awayCheck.opts.clear(); awayCheck.watchCtl?.abort();   // the board check stops with the link
+      if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisible);
+    },
     _send: sendNow, // tests only (dev messages, SPEC 8.2)
   };
 }

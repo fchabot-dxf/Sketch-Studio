@@ -256,6 +256,23 @@ export function designAdapter({ state, ribbon = null, canvas = null, notify = un
 // through our notifier (mountPanelProfile's `toast`): a connect the user asked for ("Board connected" / "Took the board from X") and the board taken by
 // another app ("X took the board"), so 'linked' and 'taken' have no text here (null); a link made by itself (a page load, after a lost link) is quiet, the
 // connect button shows it. The rest the client does not say: lost, busy (only a quiet reconnect meets it: those never take), version, off.
+// TASK 1184 (esp32-lab 7a1ed27): the client's controls are styled by its own stylesheet, every rule inside :where() (no weight), first in <head>. A host's
+// reset of every button that comes later (SketchStudio's Tailwind preflight: border-width 0, padding 0, font-size 100%, line-height inherit) wins over
+// it, and the button lost its outline and size there. Our plain CSS on its classes states the client's own values again (its --esp-* sizes), once for
+// every host that mounts it.
+const CONNECT_CSS = `
+.esp-connect button { font-size: var(--esp-size); line-height: 1.2; padding: var(--esp-pad); border: 1px solid currentColor; border-radius: var(--esp-radius); }
+.esp-connect[data-look="plain"] button { border-color: transparent; }`;
+function injectConnectStyles() {
+  if (document.getElementById('sk-esp-connect-styles')) return;
+  const st = document.createElement('style');
+  st.id = 'sk-esp-connect-styles';
+  st.textContent = CONNECT_CSS;
+  document.head.appendChild(st);
+}
+
+// the client's note kinds (its `toast(text, kind)`) as our notice levels, in one place; an unknown kind is 'info'
+const TOAST_LEVEL = Object.freeze({ ok: 'success', info: 'info' });
 const STATUS_TEXT = {
   linked: null,
   lost: (s) => ['warning', `ESP panel connection lost (${s.message}). Trying again.`],
@@ -306,11 +323,12 @@ export function mountEspPanelSetting({ hostId, state, ribbon = null, ribbonEl = 
     // askText: a tap on a number's value on the board (its `edit`) is not taken up yet: the client would otherwise open the browser's prompt (no popups);
     // answering null leaves the value as it is (the board's - / + still set it). Typing it in the app's own value box is a later phase.
     link = mod.mountPanelProfile(designProfile({ hostId, ribbonEl, profiles, contexts: contexts ? contexts.declared : null }), designAdapter({ state, ribbon, canvas, notify, settings }),
-      { storage: localStorage, onStatus, autoConnect: false, askText: () => Promise.resolve(null), toast: (text) => showNotification(text, 'info') }); // TASK 1184: the client's notes, our look
+      { storage: localStorage, onStatus, autoConnect: false, askText: () => Promise.resolve(null), toast: (text, kind) => showNotification(text, TOAST_LEVEL[kind] || 'info') }); // TASK 1184: the client's notes, our look
     // TASK 1184: the client's own connect controls (its states, words, dot and what a click does are the client's; size / look are its options):
     // the full one under the row, above the switches, always shown (the status stays visible); the compact one beside the footer's Settings gear (desktop,
     // phone sideways) and in the drawer (phone upright: the footer hides its item there), shown by the client only while the board is on (hideWhenAway: its
     // own look for the board, which never says hello, so never takes it)
+    injectConnectStyles();
     connectRow = settingsRow ? link.connectControl(settingsRow) : null;
     switches = settingsRow ? link.placementControl(settingsRow) : null;
     for (const [place, look, where] of [[placeBesideSettings, 'outline', 'the footer Settings gear'], [placeInDrawer, 'plain', 'the drawer']]) {

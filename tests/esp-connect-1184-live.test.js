@@ -230,7 +230,7 @@ for (const host of ['sketchstudio', 'shaper']) {
     await t.press('.sk-footer-end .esp-connect-button'); // Connect -> linked
     await t.waitState('linked', 'Connect: linked to the fake board');
     notes = await t.notesSince(mark);
-    assert.deepEqual(notes, ['info: Board connected'], `${tag} C: Connect: one notice, the client's text: ${JSON.stringify(notes)}`);
+    assert.deepEqual(notes, ['success: Board connected'], `${tag} C: Connect: one notice, the client's text: ${JSON.stringify(notes)}`);
     assert.equal(board.hellos.length, hellosBefore + 1, `${tag} C: one hello to the fake board`);
     assert.equal(board.hellos[hellosBefore].take, true, `${tag} C: a user's Connect takes (hello take: true)`);
     b = await t.button();
@@ -279,7 +279,7 @@ for (const host of ['sketchstudio', 'shaper']) {
     await t.press('.sk-footer-end .esp-connect-button'); // Connect takes it back, from the FAKE board's other app
     await t.waitState('linked', 'Connect takes it back');
     notes = await t.notesSince(mark);
-    assert.deepEqual(notes, ['info: Took the board from B-spline'], `${tag} D: taken back: one notice: ${JSON.stringify(notes)}`);
+    assert.deepEqual(notes, ['success: Took the board from B-spline'], `${tag} D: taken back: one notice: ${JSON.stringify(notes)}`);
     assert.equal(board.hellos[before].take, true, `${tag} D: Connect says hello with take: true`);
     await waitFor(`document.getElementById('${t.H.ribbon}').getAttribute('data-esp-placed') === 'device'`, 'the ribbon on the board again');
     console.log(`${tag} D ok: taken (${b.title}) -> Connect -> linked, notices one per event`);
@@ -344,19 +344,32 @@ for (const host of ['sketchstudio', 'shaper']) {
     await t.waitState('linked', 'Connect takes the held board');
     // the notice as it shows (the toast), pictured before it fades
     await waitFor(`[...document.querySelectorAll('#notification-container [data-level]')].some((e) => e.textContent.includes('Took the board from Pen Plotter'))`, 'the toast on screen');
+    await sleep(600); // its fade-in done
     await t.shot(`${host}-desktop-7-took-toast.png`, '#notification-container', { pad: 8, scale: 2 });
     notes = await t.notesSince(mark);
-    assert.deepEqual(notes, ['info: Took the board from Pen Plotter'], `${tag} D2: took it: one notice: ${JSON.stringify(notes)}`);
+    assert.deepEqual(notes, ['success: Took the board from Pen Plotter'], `${tag} D2: took it: one notice: ${JSON.stringify(notes)}`);
     assert.equal(board.hellos[before].take, true, `${tag} D2: the user's Connect says hello with take: true`);
     console.log(`${tag} D2 ok: quiet reconnect -> busy (no take), Connect -> took it from Pen Plotter; notices one per event`);
 
-    // E. setting off: the button, the control and the switches go
+    // E. setting off: the button, the control and the switches go, and the client's board look stops (link.destroy). First the look runs: off, the board away
+    await t.press('.sk-footer-end .esp-connect-button'); // linked -> disconnect
+    await t.waitState('off', 'disconnected');
+    board.power = false;
+    const probesRunning = t.guard.probes.length;
+    await t.waitAway(true, 'away: the look is running');
+    const t0 = Date.now();
+    while (t.guard.probes.length < probesRunning + 2 && Date.now() - t0 < 15000) await sleep(200);
+    assert(t.guard.probes.length >= probesRunning + 2, `${tag} E: the board look runs while the setting is on and the board away: ${t.guard.probes.length - probesRunning} looks`);
     await t.openSettingsEsp();
     await t.press('[data-row="ESP_PANEL"] input');
     await waitFor(`!document.querySelector('.esp-connect') && !document.querySelector('.esp-place')`, 'the button, the control and the switches gone once off');
+    const probesAtOff = t.guard.probes.length;
+    await sleep(8000); // the look runs every 3 s while away: two would have come
+    assert.equal(t.guard.probes.length, probesAtOff, `${tag} E: no board look after the setting went off (link.destroy): ${JSON.stringify(t.guard.probes.slice(probesAtOff))}`);
+    board.power = true;
     assert.equal(await evalJs(`!!document.querySelector('.sk-footer-item') || !!document.querySelector('.sk-sidebar-slot > *')`), false, `${tag} E: nothing left beside the gear or in the drawer`);
     await t.closeSettings();
-    console.log(`${tag} E ok: off -> no button, no control, no switches`);
+    console.log(`${tag} E ok: off -> no button, no control, no switches; looks before off +${probesAtOff - probesRunning}, after off +0 in 8 s`);
   });
 }
 

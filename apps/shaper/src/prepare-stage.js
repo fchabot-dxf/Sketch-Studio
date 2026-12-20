@@ -15,6 +15,7 @@ import { createOpList } from './op-list.js';                   // TASK 743: Prep
 import { hold as holdPaths, retain as retainPaths, request as requestPaths, onChange as onPathsChange, isGenerating, hasResult, recalculate as recalculatePaths, forget as forgetPaths, generatedSigs, isUpToDate, onFailure as onPathsFailure } from './op-paths.js'; // TASK 817: the paths generated in the background
 import { isTextEntryTarget } from '#ui/clipboard.js'; // TASK 1058: THE text-field rule of the history keys
 import { createToolRibbon } from '#ui/tool-ribbon.js'; // TASK S3: the operations toolbar is Design's shared tool ribbon, with Prepare's own buttons
+import { fitViewToExtents } from '#ui/input-handlers/pan-zoom.js'; // TASK 1182: fit() (the mount's first fit, again)
 import { hintLabel, hintText, choiceId } from './param-hints.js'; // TASK S3: a toolbar button's name and tooltip are its cut type's entry in THE table
 import { loadBits, TOOL_TABLE_KEY, bitCopyState, recordFieldsOf } from './tool-table.js'; // TASK 842: the user's tool table (the card's Bit menu); TASK 1085: an operation's copy of its bit
 
@@ -257,7 +258,8 @@ export function createPrepareStage({ getController, getMode, history, panelEl, c
     openSession(made.id);
     if (out.length) prepareNotice(`${typeRefusal(id, out)} (left out)`);
   }
-  const cutPanel = createCutPanel(panelEl, {
+  // TASK 1182: the card's actions, declared once: the card's controls and the ESP Panel board's card (esp-prepare.js, through `board` below) call the same ones
+  const cardActions = {
     onSetField: (field, value) => sessionEdit(() => prepareView.setOpField(field, value)), // TASK S2: the open operation, every one of its shapes (previewed; OK confirms)
     onSetFields: (o) => sessionEdit(() => { for (const [k, v] of Object.entries(o)) prepareView.setOpField(k, v); }),
     // TASK S2: the open operation's card: OK, Cancel (TASK 1130: no shape rows: a click on the canvas puts a shape in or takes it out, onToggleShape) (TASK 1105:
@@ -282,7 +284,8 @@ export function createPrepareStage({ getController, getMode, history, panelEl, c
       });
       refreshCutPanel();
     },
-  });
+  };
+  const cutPanel = createCutPanel(panelEl, cardActions);
   // TASK 743: the operations (TASK S1: stored, operations.js describeOperations) in the document's order; a reorder is ONE undo step (cutEdit: the snapshot carries
   // the store). TASK S2: a row tap SELECTS the operation's shapes (nothing opens); its Edit button OPENS it; the tapped row is the one lit row (TASK 1132: a shape tapped on the canvas lights none)
   // TASK 1153 (PART 8): the list's options, declared ONCE: Prepare's sheet and the Simulation stage's Operations card (mountList below) are the same list
@@ -318,7 +321,10 @@ export function createPrepareStage({ getController, getMode, history, panelEl, c
   // TASK 1153 (PART 8, owner: "Make this card the op card and also keep the tick check box on prepare and simulate"): ANOTHER mount of the same list (another host: the
   // Simulation stage's bottom card), with Prepare's options; every mount is refreshed together (refreshLists: the rows, ticks, lit row and spinners stay one)
   const moreLists = new Set();
-  function refreshLists() { opList.refresh(); for (const l of moreLists) l.refresh(); }
+  // TASK 1182: told after every refresh of the lists (each plan edit, an undo / redo, a selection, a row tap, the card's changes, a session opening or closing): the
+  // ESP Panel board's Prepare (esp-prepare.js) reads the same rows and card again
+  const refreshListeners = new Set();
+  function refreshLists() { opList.refresh(); for (const l of moreLists) l.refresh(); for (const fn of refreshListeners) fn(); }
   // the plan changed while Prepare is not showing (paths generated, an Undo): the host; the Simulation stage's card too while that stage shows (a list reads its rows'
   // paths for the inputs of now: read in a stage that does not show it, an item could be filed for inputs a restore has not finished: S3 would then call it out of date)
   function planChanged() { if (getMode() === 'review') for (const l of moreLists) l.refresh(); onPlanChange(); }
@@ -404,17 +410,19 @@ export function createPrepareStage({ getController, getMode, history, panelEl, c
   // does not fit (a phone held upright) is in its name's dropdown, never lost; the user's in-bar ticks and order are kept per app (appId 'shaper-prepare',
   // #ui/ribbon-layout.js), the declaration's order until the user changes it.
   let ribbon = null, placeRibbon = () => {};
+  // TASK 1182: the toolbar's sections, declared once: the ribbon below and the ESP Panel board's toolbar page (esp-prepare.js, `board.toolbar`)
+  const cutIcon = (icon) => `<svg class="sk-ribbon-ic" viewBox="0 0 18 18" fill="none" aria-hidden="true">${icon}</svg>`;
+  const toolbarGroups = [
+    ...leadGroups, // TASK 841: the page's sections first (INSERT: STL), the same section rules (its name's dropdown: in-bar ticks, reorder)
+    { label: 'Operations', buttons: CUT_TYPES.map((t) => ({ id: `op-type-${t.id}`, label: hintLabel(choiceId('cutType', t.id)), hint: hintText(choiceId('cutType', t.id)), svg: cutIcon(t.icon), onClick: () => addOperation(t.id) })) },
+    { label: 'Recalculate', fixed: true, buttons: [{ id: 'op-recalculate', label: hintLabel('opRecalculate'), hint: hintText('opRecalculate'), svg: cutIcon(RECALC_ICON), onClick: () => recalculateButton() }] },
+    // TASK 842: then (a fixed section of its own, as Recalculate: always shown, no dropdown) TOOLS: the Tool table window (the page's, main.js)
+    { label: 'Tools', fixed: true, buttons: [{ id: 'op-tool-table', label: hintLabel('toolTable'), hint: hintText('toolTable'), svg: cutIcon(TOOL_TABLE_ICON), onClick: () => openToolTable() }] },
+  ];
   if (ribbonEl) {
-    const cutIcon = (icon) => `<svg class="sk-ribbon-ic" viewBox="0 0 18 18" fill="none" aria-hidden="true">${icon}</svg>`;
     ribbon = createToolRibbon({
       appId: 'shaper-prepare', sketchTools: false,
-      extraGroups: [
-        ...leadGroups, // TASK 841: the page's sections first (INSERT: STL), the same section rules (its name's dropdown: in-bar ticks, reorder)
-        { label: 'Operations', buttons: CUT_TYPES.map((t) => ({ id: `op-type-${t.id}`, label: hintLabel(choiceId('cutType', t.id)), hint: hintText(choiceId('cutType', t.id)), svg: cutIcon(t.icon), onClick: () => addOperation(t.id) })) },
-        { label: 'Recalculate', fixed: true, buttons: [{ id: 'op-recalculate', label: hintLabel('opRecalculate'), hint: hintText('opRecalculate'), svg: cutIcon(RECALC_ICON), onClick: () => recalculateButton() }] },
-        // TASK 842: then (a fixed section of its own, as Recalculate: always shown, no dropdown) TOOLS: the Tool table window (the page's, main.js)
-        { label: 'Tools', fixed: true, buttons: [{ id: 'op-tool-table', label: hintLabel('toolTable'), hint: hintText('toolTable'), svg: cutIcon(TOOL_TABLE_ICON), onClick: () => openToolTable() }] },
-      ],
+      extraGroups: toolbarGroups,
     });
     ribbon.render(ribbonEl);
     // its frame (apps/shaper/index.html #prepare-ribbon-frame) follows the ribbon as laid out: the bar (its height moves the overlays at the top: the Operations list, the
@@ -507,6 +515,16 @@ export function createPrepareStage({ getController, getMode, history, panelEl, c
   // restore so Prepare shows the restored geometry and cut plan.
   let meshPreview = null; // TASK 1126: the Mesh card's pending change on the canvas (stl-import.js previewOf), kept across a re-mount
   // TASK 1172: `follow` = Design's view, to show its centre and width (entering FROM Design: `enter` below); none = the first fit (avoidEl, inset), as every other mount
+  // TASK 1182: the first fit's room (the cut card's panel avoided, the Operations list and the toolbar inset), declared once: the mount below and fit()
+  const fitRoom = () => ({ avoidEl: panelEl, inset: opsInset() });
+  /** TASK 1182: the drawing fitted again in the room there is now (the mount's first fit): the Operations list or the toolbar left the screen for the ESP Panel board, or came back. */
+  function fit() {
+    const st = sketchState();
+    if (!prepareView || !st || getMode() !== 'prepare') return;
+    const v = { ...prepareView.view };
+    fitViewToExtents(canvasEl, v, st, fitRoom());
+    prepareView.setView(v);
+  }
   function mountPrepare(follow = null) {
     ensureSketch();
     placeRibbon(); // TASK S3: the toolbar's layout now (the first fit keeps the drawing out from under it: opsInset)
@@ -518,7 +536,7 @@ export function createPrepareStage({ getController, getMode, history, panelEl, c
     prepareView = mountPrepareView(st, canvasEl, {
       rowOpId: () => rowId, // TASK 1132: the canvas shows the tapped row's operation only (null after a canvas selection: every operation of a selected shape)
       rowChunk: () => rowChunk, // TASK 1164: tapped depth-group sub-row
-      onSelectionChange: () => { rowId = null; rowChunk = null; refreshCutPanel(); }, onNotice: prepareNotice, avoidEl: panelEl, inset: opsInset(), follow, // TASK S2: a canvas selection: no row is the selected one
+      onSelectionChange: () => { rowId = null; rowChunk = null; refreshCutPanel(); }, onNotice: prepareNotice, ...fitRoom(), follow, // TASK S2: a canvas selection: no row is the selected one
       onCommitTabs: (opId, key, tabsAt) => sessionEdit(() => { const op = opById(opId); if (op) setShapeTabsAt(op, key, tabsAt, st); }), // TASK 822: dragging one of its tabs (that membership's tabsAt)
       onCommitSupports: (opId, key, edits) => sessionEdit(() => { const op = opById(opId); if (op) setShapeSupportEdits(op, key, edits, st); }), // TASK 1122: a support moved / removed / by hand or with the Shaper (TASK 1125: no size of its own) (that membership's edits)
       onCommitSupportGrid: (opId, patch) => sessionEdit(() => { const op = opById(opId); if (op) setOpFields(op, patch, st); }), // TASK 1122: the whole grid moved (the Roughing's Grid X / Y)
@@ -587,5 +605,13 @@ export function createPrepareStage({ getController, getMode, history, panelEl, c
     notice: prepareNotice, // TASK 790: Open STL's notice (stl-import.js)
     setMeshPreview: (p) => { meshPreview = p || null; if (prepareView) prepareView.setMeshPreview(meshPreview); }, // TASK 1126: the Mesh card's pending change (stl-import.js), or null
     onFocusChange: (fn) => { focusListeners.add(fn); return () => focusListeners.delete(fn); }, // TASK 841: the STL card follows the relief in focus (stl-import.js)
+    // TASK 1182: what the ESP Panel board's Prepare (esp-prepare.js, the website's opt-in) reads and calls: the SAME rows, list actions, card model, card actions and
+    // toolbar sections as the screen's (nothing of its own), told after every refresh (onRefresh), and the first fit again when a panel leaves the screen or comes back
+    board: {
+      ops: opsOf, list: listOptions, toolbar: () => toolbarGroups,
+      card: () => (session && prepareView ? cardModel(opsOf()) : null), cardActions, getBits: () => loadBits(),
+      onRefresh: (fn) => { refreshListeners.add(fn); return () => refreshListeners.delete(fn); },
+      fit,
+    },
   };
 }

@@ -42,13 +42,29 @@ export const BIT_CHANGED_SVG = '<svg width="14" height="14" viewBox="0 0 14 14" 
 // bitMissing, its row's words "Choose a tool"
 export const BIT_MISSING_SVG = BIT_CHANGED_SVG.replace('fill="#4c9aff"', 'fill="#f59e0b"');
 const FUSION_SEL_SVG = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2.5 5V2.5H5M11 2.5h2.5V5M13.5 11v2.5H11M5 13.5H2.5V11" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M6.2 5.2l5 4.2-2.4.5.9 2.3-1.2.5-.9-2.3-1.4 1.6z" fill="currentColor"/></svg>';
-// TASK 1106: a row's MENU, in this order (plain words; each runs the stage's action of the same name)
-const ROW_MENU = [
+// TASK 1106: a row's MENU, in this order (plain words; each runs the stage's action of the same name). TASK 1182: exported, the ESP Panel board's row menu is it
+export const ROW_MENU = [
   { id: 'ops-edit', label: 'Edit', call: 'onEdit' },
   { id: 'ops-dup', label: 'Duplicate', call: 'onDuplicate' },
   { id: 'ops-suppress', label: 'Suppress', call: 'onSuppress' }, // TASK 1132: reads Unsuppress on a suppressed row
   { id: 'ops-del', label: 'Delete', call: 'onDelete' },
 ];
+// TASK 1182: what the list and the ESP Panel board's Operations list (esp-prepare.js) both show and do, declared once here:
+/** The words of an operation's row: its number (null: the Stock), its text and its second line (bitHeadings false: the line names its bit). */
+export const rowWords = (op, { bitHeadings = true } = {}) => ({ number: op.number, text: op.rowText,
+  sub: [bitHeadings ? null : (op.tool ? op.tool.label : null), op.regions, op.detail].filter(Boolean).join(' \u00b7 ') }); // TASK 1132: with no heading rows the row names its bit
+/** A row whose tick cannot be changed: the Stock (always exported) and a suppressed operation (TASK 1132: its tick keeps its value, shown disabled). */
+export const tickLocked = (op) => op.tickable === false || Boolean(op.suppressed);
+/** The keys of a reorder: row `from` moved to index `to` (null: no move: out of range or in place). */
+export function movedKeys(keys, from, to) {
+  if (to < 0 || to >= keys.length || to === from) return null;
+  const k = [...keys];
+  const [m] = k.splice(from, 1);
+  k.splice(to, 0, m);
+  return k;
+}
+/** The empty list's words. */
+export const OPS_EMPTY_WORDS = 'No operations yet: pick a region and give it a cut type.';
 // TASK 806: the selected row's inline action in Fusion (its label = aria-label and tooltip)
 const ACTIONS = [
   { cls: 'ops-fusion-sel', svg: FUSION_SEL_SVG, words: (w) => `Select in Fusion for ${w}`, call: 'onSelectInFusion', show: true },
@@ -93,10 +109,8 @@ export function createOpList(hostEl, { getOps, onMove, onPick, isSelected = () =
   const expanded = new Set(); // TASK 1164: split operations whose depth-group sub-list is open (collapsed by default)
   const keys = () => ops.map((op) => op.key);
   const move = (from, to) => {
-    if (to < 0 || to >= ops.length || to === from) return false;
-    const k = keys();
-    const [m] = k.splice(from, 1);
-    k.splice(to, 0, m);
+    const k = movedKeys(keys(), from, to); // TASK 1182: the one reorder rule (above)
+    if (!k) return false;
     onMove(k);
     return true;
   };
@@ -193,7 +207,7 @@ export function createOpList(hostEl, { getOps, onMove, onPick, isSelected = () =
     const out = [];
     if (!ops.length) {
       const p = doc.createElement('p'); p.className = 'ops-empty';
-      p.textContent = 'No operations yet: pick a region and give it a cut type.';
+      p.textContent = OPS_EMPTY_WORDS;
       out.push(p);
     }
     let lastTool;
@@ -237,8 +251,9 @@ export function createOpList(hostEl, { getOps, onMove, onPick, isSelected = () =
       const num = doc.createElement('span'); num.className = 'ops-num'; num.textContent = n != null ? String(n) : '';
       if (isGenerating(op)) { row.classList.add('is-generating'); const spin = doc.createElement('span'); spin.className = 'ops-spin'; spin.setAttribute('role', 'img'); spin.setAttribute('aria-label', `${what[0].toUpperCase()}${what.slice(1)}: generating its paths`); num.append(spin); } // TASK 817
       const text = doc.createElement('span'); text.className = 'ops-text';
-      const name = doc.createElement('span'); name.className = 'ops-name'; name.textContent = op.rowText;
-      const sub = doc.createElement('span'); sub.className = 'ops-sub'; sub.textContent = [bitHeadings ? null : (op.tool ? op.tool.label : null), op.regions, op.detail].filter(Boolean).join(' · '); // TASK 1132: with no heading rows the row names its bit
+      const words = rowWords(op, { bitHeadings }); // TASK 1182: the row's words, declared once (above)
+      const name = doc.createElement('span'); name.className = 'ops-name'; name.textContent = words.text;
+      const sub = doc.createElement('span'); sub.className = 'ops-sub'; sub.textContent = words.sub;
       text.append(name, sub);
       pick.append(num, text);
       if (op.missingBit) { // TASK 1111: no bit: the missing-bit mark, after the text (as TASK 1085's changed-bit mark)
@@ -278,7 +293,7 @@ export function createOpList(hostEl, { getOps, onMove, onPick, isSelected = () =
         const r = row.getBoundingClientRect();
         openMenu(op, Math.round(r.left + 24), Math.round(r.bottom), false, e.target);
       });
-      const tick = tickBox(op.on !== false, false, op.tickable === false || Boolean(op.suppressed), // TASK 1132: a suppressed operation keeps its tick's value, shown disabled
+      const tick = tickBox(op.on !== false, false, tickLocked(op), // TASK 1132: a suppressed operation keeps its tick's value, shown disabled (TASK 1182: tickLocked)
         op.tickable === false ? 'The Stock is always exported: every file is placed by it' : op.on === false ? `Tick ${what}: show and export it` : `Untick ${what}: leave it out of the views and the file`);
       tick.querySelector('input').addEventListener('change', (e) => onTick([op.id], e.target.checked));
       const hasChunks = Array.isArray(op.chunks) && op.chunks.length > 0;

@@ -14,7 +14,7 @@ const eq = (a, b, m) => { assert.deepEqual(a, b, m); checks++; };
 SettingsManager.set('DOC_UNIT', 'mm', { persist: false });
 eq(CARD_TABS[0].id, 'tool', 'the first tab is Tool');
 eq(CARD_TABS[0].rows, ['bit'], 'the Tool tab holds only the bit');
-eq(CARD_TABS.find((t) => t.id === 'passes').rows.slice(0, 8), ['adaptiveHeights', 'stepDepth', 'minimumStep', 'leftover', 'adaptiveSteps', 'stepDeviation', 'stockSides', 'stockFloor'], 'the Passes tab starts with step depth rows then Stock to leave');
+eq(CARD_TABS.find((t) => t.id === 'passes').rows.slice(0, 3), ['stepDepth', 'stockSides', 'stockFloor'], 'the Passes tab starts with Step depth then Stock to leave (TASK 1182: CARD_TABS lists each tab\'s rows in the card\'s own row order, task 1172\'s ruling)');
 const app = await open({ host: 'shaper' });
 try {
   const doc = app.document, st = app.state;

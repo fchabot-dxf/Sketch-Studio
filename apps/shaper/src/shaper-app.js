@@ -81,7 +81,7 @@ export const currentReviewView = () => shown.reviewView();
  *   createStlImporter(ctx) -> the STL importer (stl-import.js: the STL card in Prepare, Open / Insert STL) or null (TASK 885: the Fusion panel has none)
  *   prepareLeadGroups(app) -> the Prepare toolbar's own sections at its start (the website: INSERT, Insert STL; TASK 841) or none
  *   createSettingsPanel() -> the Settings panel (the drawer's and the footer's gear) or null
- *   mountEspPanel({ state, ribbon, ribbonEl, canvas, notify, profiles, stylePanel })  TASK 1180: the optional ESP Panel board (esp-panel-design.js), the
+ *   mountEspPanel({ state, ribbon, ribbonEl, canvas, notify, profiles, stylePanel, prepare })  TASK 1180: the optional ESP Panel board (esp-panel-design.js), the
  *                         website only (main.js: its Settings carry the "Connect ESP panel" row); the Fusion panel has none
  *   onDesignContext(ctx, app)  Fusion mode: the page's own work when Fusion names the current design
  *   showInFusion          TASK 1092: the Simulate panel's "Show in Fusion" and the machined part it sends (fusion-part.js): the Fusion PANEL only (fusion-main.js)
@@ -905,7 +905,7 @@ export function startShaperApp({
     ribbon.render(document.getElementById('design-ribbon'));
     // TASK 1180: Settings > ESP panel > "Connect ESP panel" (off: nothing happens); its Board | Screen switches go under that row (the page's own: main.js)
     mountEspPanel({ state, ribbon, ribbonEl: document.getElementById('design-ribbon'), canvas: document.getElementById(DESIGN_CANVAS_ID), notify: groupStatus,
-      profiles: RIBBON_OPTIONS.profiles, stylePanel });
+      profiles: RIBBON_OPTIONS.profiles, stylePanel, prepare }); // TASK 1182: + the Prepare stage (its board pages: the website's esp-prepare.js)
 
     if (shaperImporter) shaperImporter.mountDrop(); // a drop anywhere on the page (the menu entry is mounted with the sidebar)
   }

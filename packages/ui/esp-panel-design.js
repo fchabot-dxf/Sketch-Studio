@@ -48,8 +48,11 @@ export const ESP_PANEL_SETTING = 'ESP_PANEL';
 // The board's panels are the Design stage's. The shown stage is named on <html data-sk-stage> (app-shell.js markStage: every host switches its stage there);
 // the Design stage's id is the common step's (stage-names.js), the same in SketchStudio and Shaper.
 const DESIGN_STAGE = commonStage('design').id;
-const designShown = () => document.documentElement.dataset.skStage === DESIGN_STAGE;
-const onStageChange = (fn) => {
+/** The stage shown now (its id on <html data-sk-stage>); TASK 1182: exported, a host's own board contexts follow it too (Shaper's Prepare: esp-prepare.js). */
+export const shownStage = () => document.documentElement.dataset.skStage;
+const designShown = () => shownStage() === DESIGN_STAGE;
+/** fn() whenever the shown stage changes; returns the stop. */
+export const onStageChange = (fn) => {
   const watch = new MutationObserver(fn);
   watch.observe(document.documentElement, { attributes: true, attributeFilter: ['data-sk-stage'] });
   return () => watch.disconnect();
@@ -115,13 +118,17 @@ const constructionButton = (id) => ({ type: 'button', id, label: 'Construction',
 const OPTION_TOOLS = RIBBON_TOOLS.map((t) => t.tool).filter((tool) => tool && (TOOL_OPTIONS[tool] || CREATE_TOOLS.includes(tool)));
 const HAS_OPTIONS = { bind: 'tool', in: OPTION_TOOLS }; // the active tool has a section on the Tool options page
 
-/** The tools of one ribbon section in the user's own order (ribbon-layout.js): the ones in his bar first, then the ones he keeps in the section's dropdown. */
+/** The ids of one ribbon section (`key` of app `appId`; ids in declared order) in the user's own order (ribbon-layout.js): the ones in his bar first, then the ones
+ *  he keeps in the section's dropdown; a fixed section keeps the declared order. TASK 1182: exported, a host's own toolbar on the board too (esp-prepare.js). */
+export function idsInUserOrder(appId, key, ids, { fixed = false, defaultInBar = null } = {}) {
+  const layout = fixed ? defaultSection(ids) : loadSection(appId, key, ids, defaultInBar == null ? ids.length : defaultInBar);
+  return [...layout.order.filter((id) => !layout.off.has(id)), ...layout.order.filter((id) => layout.off.has(id))];
+}
+/** The tools of one ribbon section in the user's own order (idsInUserOrder). */
 export function sectionInUserOrder(appId, section, { profiles = false } = {}) {
   const tools = sectionTools(section, { profiles });
-  const ids = tools.map(ribbonToolId);
-  const layout = section.fixed ? defaultSection(ids) : loadSection(appId, section.key, ids, section.defaultInBar == null ? ids.length : section.defaultInBar);
   const byId = new Map(tools.map((t) => [ribbonToolId(t), t]));
-  return [...layout.order.filter((id) => !layout.off.has(id)), ...layout.order.filter((id) => layout.off.has(id))].map((id) => byId.get(id));
+  return idsInUserOrder(appId, section.key, tools.map(ribbonToolId), { fixed: section.fixed, defaultInBar: section.defaultInBar }).map((id) => byId.get(id));
 }
 
 const toolTile = (t) => ({
@@ -248,14 +255,16 @@ const STATUS_TEXT = {
 };
 
 /**
- * mountEspPanelSetting({ hostId, state, ribbon, ribbonEl, canvas, settingsRow, notify, profiles }) → { destroy }
+ * mountEspPanelSetting({ hostId, state, ribbon, ribbonEl, canvas, settingsRow, notify, profiles, contexts }) → { destroy }
  *   Follows the ESP_PANEL setting. Off (the default): nothing else happens. On: the vendored client is imported, the profile mounted, the Board | Screen
  *   switches put under `settingsRow` (the setting's row: stylePanel.rowOf(ESP_PANEL_SETTING)); turned on by the user's click, the browser is asked for the
  *   board (Bluetooth), else (a page load with it on) the last board is reconnected without asking. Off again: the link is closed, every panel is back on
  *   screen, the switches go. The link's states show as notices.
+ *   contexts(link) → stop(): TASK 1182, a host's own panes on the board (link.pushContext while they show: Shaper's Prepare, esp-prepare.js, the website's); called
+ *   once the profile is mounted, stopped when it goes. None (the default): the Design panels only.
  */
-export function mountEspPanelSetting({ hostId, state, ribbon = null, ribbonEl = null, canvas = null, settingsRow = null, notify = undefined, profiles = false, settings = SettingsManager }) {
-  let link = null, switches = null, loading = false, shown = null;
+export function mountEspPanelSetting({ hostId, state, ribbon = null, ribbonEl = null, canvas = null, settingsRow = null, notify = undefined, profiles = false, contexts = null, settings = SettingsManager }) {
+  let link = null, switches = null, loading = false, shown = null, stopContexts = null;
   const onStatus = (s) => {
     if (s.state === 'connecting') return;
     const text = STATUS_TEXT[s.state];
@@ -285,13 +294,15 @@ export function mountEspPanelSetting({ hostId, state, ribbon = null, ribbonEl = 
     link = mod.mountPanelProfile(designProfile({ hostId, ribbonEl, profiles }), designAdapter({ state, ribbon, canvas, notify, settings }),
       { storage: localStorage, onStatus, autoConnect: false, askText: () => Promise.resolve(null) });
     switches = settingsRow ? link.placementControl(settingsRow) : null;
+    if (contexts) stopContexts = contexts(link);
     if (asked) link.connectBluetooth(); else link.autoConnect();
   }
   function stop() {
     if (!link) return;
     if (switches) switches.remove();
+    if (stopContexts) stopContexts();
     link.destroy(); // closes the link: every panel is back on screen
-    link = null; switches = null; shown = null;
+    link = null; switches = null; shown = null; stopContexts = null;
   }
   const follow = (key, value, all, meta) => {
     if (key !== null && key !== ESP_PANEL_SETTING) return;

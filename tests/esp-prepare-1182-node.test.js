@@ -10,6 +10,7 @@
 //      the record holds the depth; Cancel = no step, the record as before;
 //   6. leaving Prepare releases both contexts.
 import assert from 'node:assert';
+import fs from 'node:fs';
 import { open, createProfile } from './helpers/node-app.js';
 import SettingsManager from '#core/settings-manager.js';
 import { findLoops, findOpenChains } from '#core/loop-finder.js';
@@ -29,6 +30,10 @@ const cardRowsAll = CARD_TABS.flatMap((t) => t.rows);
 eq(Object.keys(ROW_WIDGETS).sort(), [...cardRowsAll].sort(), 'every card row has its board widget entry (null: not on the board), and no other');
 eq(Object.keys(ROW_WIDGETS).filter((r) => ROW_WIDGETS[r] === 'number').sort(), Object.keys(STEPPERS).sort(), 'the board\'s steppers = the card\'s stepped fields (STEPPERS)');
 ok(SHAPER_STAGES.some((s) => s.id === PREPARE_STAGE), `the Prepare stage id "${PREPARE_STAGE}" is modes.js's`);
+// the website's Shaper alone reaches it: no other host, and not the Fusion panel build (tests/fusion-panel-881-node.test.js lists it unused there)
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+ok(read('apps/shaper/src/main.js').includes("from './esp-prepare.js'"), 'the website\'s Shaper main.js mounts it');
+for (const f of ['apps/sketchstudio/main.js', 'apps/penplotter/src/main.js', 'apps/trace/src/app.js', 'apps/shaper/src/shaper-app.js', 'packages/ui/esp-panel-design.js']) ok(!read(f).includes("esp-prepare.js'"), `${f}: does not import esp-prepare.js`);
 
 // the link the vendored client gives (panelProfile.js mountPanelProfile): what esp-prepare.js uses of it
 function standInLink() {

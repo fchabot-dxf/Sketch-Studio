@@ -27,6 +27,20 @@ export function nextValue(cur, dir, step, min = -Infinity, max = Infinity) {
   return Math.min(max, Math.max(min, +n.toFixed(6)));
 }
 
+/** TASK 1182: the value ONE step of a field gives (the press rule above, the one place it is written): cur = the field's exact value in the document unit (null =
+ *  unset), dir +1 / -1, spec = the field's declared spec, unit = 'mm' | 'in', toDoc(baseMm) -> the document unit. Returns the number to commit, or null: nothing
+ *  to commit (at its min / max, or a `positive` field's smallest step). The stepper's buttons below and the ESP Panel board's steppers (esp-prepare.js) call it. */
+export function stepFrom(cur, dir, spec, unit, toDoc) {
+  const step = stepIn(spec, unit);
+  const rawMin = typeof spec.min === 'function' ? spec.min() : spec.min;
+  // spec.positive with no min: the value only stays > 0: the smallest allowed value is the smallest positive multiple of the step, and a − at or below it stays.
+  // TASK 787: a declared min wins: the − clamps to it (it stopped at one step above it)
+  if (spec.positive && rawMin == null && cur != null && dir < 0 && cur <= step + EPS) return null;
+  const rawMax = typeof spec.max === 'function' ? spec.max() : spec.max;
+  const next = nextValue(cur, dir, step, rawMin != null ? toDoc(rawMin) : spec.positive ? step : -Infinity, rawMax == null ? Infinity : toDoc(rawMax));
+  return cur == null || Math.abs(next - cur) > EPS ? next : null;
+}
+
 /** attachStepper(input, spec, { unit, toDoc, read, commit }, { label, box, before, preview }) -> { refresh, destroy }
  *  unit(): the document unit; toDoc(baseMm): base mm -> the document unit number; read(): the field's exact value in the document unit (null = unset);
  *  commit(docNumber): store it (the host converts to base mm). label: the buttons' accessible name ("depth" -> "Decrease depth"). The − button goes before `before` (default the input) in `box` (default the input's parent), the + at the box's end.
@@ -46,14 +60,8 @@ export function attachStepper(input, spec, { unit, toDoc, read, commit }, { labe
   const stepOnce = (dir, held = false) => {
     if (input.disabled) return;
     const cur = held && pending != null ? pending : read();
-    const step = stepIn(spec, unit());
-    const rawMin = typeof spec.min === 'function' ? spec.min() : spec.min;
-    // spec.positive with no min: the value only stays > 0: the smallest allowed value is the smallest positive multiple of the step, and a − at or below it stays.
-    // TASK 787: a declared min wins: the − clamps to it (it stopped at one step above it)
-    if (spec.positive && rawMin == null && cur != null && dir < 0 && cur <= step + EPS) return;
-    const rawMax = typeof spec.max === 'function' ? spec.max() : spec.max;
-    const next = nextValue(cur, dir, step, rawMin != null ? toDoc(rawMin) : spec.positive ? step : -Infinity, rawMax == null ? Infinity : toDoc(rawMax));
-    if (cur == null || Math.abs(next - cur) > EPS) { if (held) { pending = next; preview(next); } else commit(next); }
+    const next = stepFrom(cur, dir, spec, unit(), toDoc); // TASK 1182: the one step rule (above)
+    if (next != null) { if (held) { pending = next; preview(next); } else commit(next); }
   };
 
   let delay = null, repeat = null, swallowClick = false;

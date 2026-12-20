@@ -16,6 +16,7 @@ import { applyShaperDoc } from './shaper-doc.js';
 import { dbg } from '#core/debug.js';
 import { createStylePanel } from '#ui/style-panel.js'; // U3b: shared settings modal (with the doc-unit toggle)
 import { mountEspPanelSetting, ESP_PANEL_SETTING } from '#ui/esp-panel-design.js'; // TASK 1180: the optional ESP Panel board (nothing loads while its setting is off)
+import { espPrepareContexts } from './esp-prepare.js'; // TASK 1182: Prepare on the ESP Panel board (only used once the setting is on and the board is mounted)
 import { mountAppChrome } from '#ui/app-chrome.js';
 import { forgetOldLogin } from './shaperhub-login.js'; // TASK 758: the app keeps no ShaperHub login; an earlier version's copy is deleted at start
 import { SIDEBAR_ICONS } from '#ui/app-sidebar.js';
@@ -53,7 +54,8 @@ function stlAction({ id, label, tooltip, icon, pick, after = () => {} }) {
 // TASK 841: the Prepare toolbar's INSERT section, first: STL = Insert STL (the drawer's entry, the same import); a file that is not a readable STL is said in
 // Prepare's notice (TASK 885: moved here from shaper-app.js, unchanged: the website declares it, the Fusion panel has none)
 function insertStlGroup(app) {
-  return { label: 'Insert', buttons: [{ id: 'prepare-insert-stl', label: hintLabel('insertStlTool'), hint: hintText('insertStlTool'),
+  // userGesture (TASK 1182): it opens the browser's file chooser, which only a press on the page may do (browser rule): the ESP Panel board leaves it out (esp-prepare.js)
+  return { label: 'Insert', buttons: [{ id: 'prepare-insert-stl', label: hintLabel('insertStlTool'), hint: hintText('insertStlTool'), userGesture: true,
     svg: `<svg class="sk-ribbon-ic" viewBox="0 0 18 18" fill="none" aria-hidden="true">${STL_INSERT_MARKUP}</svg>`, onClick: async () => {
       try {
         const res = await app.stlImporter().pickAndInsert();
@@ -150,7 +152,8 @@ startShaperApp({
     return stylePanel;
   },
   // TASK 1180: Settings > ESP panel > "Connect ESP panel": the board's Board | Screen switches go under that row of this page's Settings
-  mountEspPanel: ({ stylePanel, ...design }) => mountEspPanelSetting({ hostId: 'shaper', ...design, settingsRow: stylePanel.rowOf(ESP_PANEL_SETTING) }),
+  // TASK 1182: + Prepare's own pages on the board while Prepare shows (esp-prepare.js: the Operations list, the toolbar, an open operation's card)
+  mountEspPanel: ({ stylePanel, prepare, ...design }) => mountEspPanelSetting({ hostId: 'shaper', ...design, settingsRow: stylePanel.rowOf(ESP_PANEL_SETTING), contexts: espPrepareContexts(prepare.board) }),
   mountDesignBrowser: ({ state, engine }) => mountShaperBrowser({ state, engine }), // shaper-browser.js
   createStlImporter, // TASK 790 / 885: stl-import.js (the STL card in Prepare; the drawer's Open / Insert STL and the toolbar's Insert STL call it)
   prepareLeadGroups: (app) => [insertStlGroup(app)], // TASK 841 / 885: the Prepare toolbar's INSERT section

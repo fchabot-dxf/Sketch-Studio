@@ -61,6 +61,7 @@ const UNUSED = [
   'packages/ui/esp-panel-design.js',
   'packages/ui/vendor/esp-panel/panelProfile.js',
   'packages/ui/vendor/esp-panel/espPanel.js',
+  'src/esp-prepare.js',               // TASK 1182: Prepare on the board (main.js passes it to the board's opt-in)
 ];
 // USED: the panel's own boot, the shared wiring, the Fusion parts, Prepare (without Insert STL: TASK 885), Export, the Log, the vendored three.js
 const USED = [

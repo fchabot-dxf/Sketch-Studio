@@ -21,6 +21,7 @@ import { applyAppIdentity } from '#ui/app-registry.js'; // TASK 473: tab title +
 applyAppIdentity('sketchstudio');
 import { mountExportForm } from './ui/export-form.js'; // TASK 1168: the Export view's form: remembered settings, the design's name
 import { createStylePanel } from '#ui/style-panel.js';
+import { mountEspPanelSetting, ESP_PANEL_SETTING } from '#ui/esp-panel-design.js'; // TASK 1180: the optional ESP Panel board (nothing loads while its setting is off)
 import { bindTemplateTokens } from '#ui/style-templates.js';
 import { createDocumentBuffer } from '#ui/document-buffer.js'; // PERSIST-2: autosave + cross-app carry
 import { createDiagnosticLog } from '#ui/diagnostic-log.js'; // DIAG-OVERLAY: mobile-usable log + Copy Report
@@ -193,6 +194,8 @@ function initApp(){
   sidePanel = mountStudioBrowser({ svg, state, engine }); // design-canvas.js
   drawingView = mountDrawingView({ state, getName: () => (docBuffer ? docBuffer.designName() : ''), footer: footerEl }); // TASK 725: the Drawing step (drawing-view.js)
   showView(firstStage);
+  // TASK 1180: Settings > ESP panel > "Connect ESP panel" (off: nothing happens); its Board | Screen switches go under that row
+  mountEspPanelSetting({ hostId: 'sketchstudio', state, ribbon: toolRibbon, ribbonEl, canvas: svg, settingsRow: stylePanel.rowOf(ESP_PANEL_SETTING) });
 
   // TASK 602 (owner): no "Saved" text in the header: the document tab's dot shows unsaved / saving / failed (document-tabs.js)
   docBuffer = createDocumentBuffer(studioBufferOptions({ state, engine, svg, showDesign })); // design-canvas.js

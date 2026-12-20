@@ -57,6 +57,16 @@ function ensureDistance() {
   const unit = docUnit();
   if (currentDistance == null || _distanceUnit !== unit) { currentDistance = defaultOffsetDistance(unit); _distanceUnit = unit; }
 }
+/** TASK 1180: the remembered distance (WORLD mm, > 0) the next offset's box opens with (read by the ESP Panel's Distance field). */
+export function offsetDistance() { ensureDistance(); return currentDistance; }
+/** TASK 1180: THE setter of that remembered distance (the ESP Panel's Distance field; applying an offset remembers its own, below). A distance <= 0 or not
+ *  a number is ignored. A tool setting: no undo step; a box already open keeps its own distance. */
+export function setOffsetDistance(mm) {
+  const d = Number(mm);
+  if (!Number.isFinite(d) || d <= 0) return;
+  ensureDistance(); // the unit the remembered distance is for, so a later ensureDistance keeps it
+  currentDistance = d;
+}
 const pickRule = (state) => { const inert = inertEntities(state); return (s) => activeSketchPick(state, s, inert); }; // task 577: a locked / hidden sketch is out; task 659: so is every sketch but the active one
 
 /** The distance box is open (the check of the Done layer shows). */

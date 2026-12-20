@@ -1,0 +1,282 @@
+// packages/ui/esp-panel-design.js — TASK 1180: the Design tab on the optional ESP Panel board (a 240 x 320 touch screen, esp32-lab's panel/SPEC.md), for the
+// hosts that opt in (SketchStudio and Shaper: their Settings have the "Connect ESP panel" row, style-panel.js; Pen Plotter and Trace have neither).
+//
+// The board is OVERFLOW (owner ruling): every on-screen control stays complete and unchanged, the board only offers the same commands again, so the canvas
+// can stay in view while adjusting. Nothing loads while the setting is off: this module only listens to the setting; the vendored client
+// (./vendor/esp-panel/, unchanged from esp32-lab) is imported the first time the user turns it on. Turning it on is the user's click, which asks the browser
+// for the board over Bluetooth (an https page has no other way to it); a later page load reconnects without asking (the client's autoConnect).
+//
+// What the board shows is DATA (designProfile): three panels, each placed by the USER on the board or on screen (the client's Board | Screen switches, under
+// the setting's row; nothing moves until he chooses: the client's default is the screen):
+//   Tool options  the active tool's own settings, first (context first): Polygon sides, Rect / Slot / Arc variant, Fillet radius, Offset distance (both in the
+//                 document unit), Mirror's Finish, and Construction while a drawing tool is on (each section's `when`: the tool); one line for a tool with none.
+//   Tools         the ribbon's tools, section by section in the user's own bar order (ribbon-layout.js), lit = the active tool. Its element is the host's
+//                 ribbon: placed on the board, the ribbon leaves the screen and the canvas takes the room.
+//   Quick         Undo / Redo / Delete, Construction, and grid / snap settings (their declared rows in style-panel.js).
+// The ADAPTER (designAdapter) is the only code that touches the app: every tap runs runAction, the path the keys and the ribbon run (#ui/actions.js);
+// a value writes through the same setter the on-screen control uses (rememberPolygonSides, chooseToolVariant, setFilletRadius, setOffsetDistance,
+// SettingsManager.set). Tool settings record no undo step, as on screen.
+// The board's look is read from the host's REAL painted elements (DESIGN_SKIN); the user may change any of it for this app (the client keeps his changes).
+
+import SettingsManager, { docUnit, lengthDecimals } from '#core/settings-manager.js';
+import { basePer } from '#core/units.js';
+import { TOOL_MODES, POLYGON_SIDES } from '#core/constants.js';
+import { clampPolygonSides } from '#core/shapes.js';
+import { logDiagnostic } from '#core/debug.js';
+import { RIBBON_SECTIONS, RIBBON_TOOLS, sectionTools, ribbonToolId, inlineIconSvg, toolVariantMode, chooseToolVariant } from '#ui/tool-ribbon.js';
+import { loadSection, defaultSection, onRibbonLayoutChange } from '#ui/ribbon-layout.js';
+import { runAction } from '#ui/actions.js';
+import { iconMarkup } from '#ui/cursor-manager.js';
+import { sketchHistory, selectionLockState } from '#ui/input-manager.js';
+import { defaultShortcut } from '#ui/shortcuts.js';
+import { settingControl } from '#ui/style-panel.js';
+import { appById } from '#ui/app-registry.js';
+import { showNotification } from '#ui/notification-manager.js';
+import { updateViewBox } from '#ui/input-handlers/pan-zoom.js';
+import { rememberPolygonSides } from '#ui/input-handlers/polygon-tool.js';
+import { filletRadius, setFilletRadius } from '#ui/input-handlers/fillet-tool.js';
+import { offsetDistance, setOffsetDistance } from '#ui/input-handlers/offset-tool.js';
+
+/** The setting that turns the board on (style-panel.js declares its row, settings-manager.js its default: off). */
+export const ESP_PANEL_SETTING = 'ESP_PANEL';
+
+// ── the profile (data) ──────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** The board's look from the host's real painted elements (INTEGRATING.md: prefer real elements; a variable's name need not say what is painted).
+ *  { from, prop } = that element's computed value; '--x' = a variable on the page root; a literal = a choice the CSS cannot give (said beside it). */
+export const DESIGN_SKIN = Object.freeze({
+  bg: { from: '.sk-ribbon', prop: 'background-color' },            // the surface the tools sit on
+  panel: { from: 'body', prop: 'background-color' },               // the page around the canvas (SketchStudio's is a Tailwind class on <body>)
+  raised: { from: 'body', prop: 'background-color' },              // a control's face: the ribbon's buttons have none (transparent), the page grey sets them apart
+  header: { from: '.sk-header', prop: 'background-color' },
+  headerInk: { from: '.sk-header', prop: 'color' },
+  text: { from: '.sk-ribbon-btn:not(.active)', prop: 'color' },
+  dim: '--sk-muted',
+  accent: { from: '.sk-ribbon-btn.active, button.sk-ribbon-group-label.active', prop: 'background-color' }, // the lit tool (or its lit section name)
+  onAccent: { from: '.sk-ribbon-btn.active, button.sk-ribbon-group-label.active', prop: 'color' },           // the ribbon writes #fff on it
+  border: { from: '.sk-ribbon-group', prop: 'border-right-color' }, // the ribbon's section separators
+  sectionInk: { from: '.sk-ribbon-group-label:not(.active)', prop: 'color' }, // the quiet section names (esp32-lab e3fc3ca: sectionInk / sectionRule)
+  sectionRule: { from: '.sk-ribbon-group', prop: 'border-right-color' },
+  good: '--sk-geo-fully', warn: '--sk-warning', danger: '--sk-error',
+  radius: { from: '.sk-ribbon-btn', prop: 'border-top-left-radius' },
+  borderWidth: 0,                                                    // the ribbon's buttons have a transparent 1 px border: no outline shows
+  labelCase: { from: '.sk-ribbon-lbl', prop: 'text-transform' },
+  labelWeight: { from: '.sk-ribbon-lbl', prop: 'font-weight' },
+  buttons: 'flat',                                                   // nothing until pressed, as the ribbon's buttons
+  active: 'fill',                                                    // the lit tool is filled with the accent
+  tabs: 'pill',                                                      // the ribbon's lit section name is a filled pill
+  density: 'normal',
+});
+
+// The board's stepper steps of a length, per design unit (tap = step, held = big).
+const LENGTH_STEPS = Object.freeze({ mm: { step: 0.5, big: 5 }, in: { step: 0.0625, big: 0.5 } });
+const stepsOf = () => LENGTH_STEPS[docUnit()] || LENGTH_STEPS.mm;
+
+const toolEntry = (tool) => RIBBON_TOOLS.find((t) => t.tool === tool);
+const CREATE_TOOLS = RIBBON_SECTIONS.find((s) => s.key === 'create').tools.map((t) => t.tool); // Construction applies to what they draw
+const VARIANT_TOOLS = RIBBON_TOOLS.filter((t) => t.variants);                                    // Rect / Slot / Arc
+const variantKey = (t) => `${t.tool}.mode`;
+const SETTING_KEYS = ['SHOW_GRID', 'GRID_MODE', 'AXIS_SNAP'];                                    // the Quick page's settings (their rows: style-panel.js)
+const settingBind = (key) => `setting.${key}`;
+const SIDES_KEY = 'polygon.sides', RADIUS_KEY = 'fillet.radius', DISTANCE_KEY = 'offset.distance';
+
+const lengthField = (id, label) => ({
+  type: 'number', id, label, bind: id, inline: true, min: 0,
+  step: () => stepsOf().step, big: () => stepsOf().big, decimals: () => lengthDecimals(), unit: () => docUnit(),
+});
+// Each tool's own settings on the board: the same ones the tool's on-screen box / dropdown sets.
+const TOOL_OPTIONS = Object.freeze({
+  [TOOL_MODES.POLYGON]: [{ type: 'number', id: SIDES_KEY, label: 'Sides', bind: SIDES_KEY, inline: true, min: POLYGON_SIDES.min, max: POLYGON_SIDES.max, step: 1, big: 4, decimals: 0 }],
+  [TOOL_MODES.FILLET]: [lengthField(RADIUS_KEY, 'Radius')],
+  [TOOL_MODES.OFFSET]: [lengthField(DISTANCE_KEY, 'Distance')],
+  [TOOL_MODES.MIRROR]: [{ type: 'button', id: 'mirror.finish', label: 'Finish', action: 'mirror.finish' }], // Enter in the Mirror tool (shortcuts.js "Finish the mirror")
+  ...Object.fromEntries(VARIANT_TOOLS.map((t) => [t.tool, [{
+    type: 'select', id: variantKey(t), label: 'Type', bind: variantKey(t), options: t.variants.map((v) => ({ id: v.mode, label: v.label })),
+  }]])),
+});
+// Construction while a drawing tool is on (the same action as X and the canvas button; the Quick page has its own, with its own id)
+const constructionButton = (id) => ({ type: 'button', id, label: 'Construction', toggle: true, action: 'sketch.construction', lit: 'construction' });
+const OPTION_TOOLS = RIBBON_TOOLS.map((t) => t.tool).filter((tool) => tool && (TOOL_OPTIONS[tool] || CREATE_TOOLS.includes(tool)));
+
+/** The tools of one ribbon section in the user's own order (ribbon-layout.js): the ones in his bar first, then the ones he keeps in the section's dropdown. */
+export function sectionInUserOrder(appId, section, { profiles = false } = {}) {
+  const tools = sectionTools(section, { profiles });
+  const ids = tools.map(ribbonToolId);
+  const layout = section.fixed ? defaultSection(ids) : loadSection(appId, section.key, ids, section.defaultInBar == null ? ids.length : section.defaultInBar);
+  const byId = new Map(tools.map((t) => [ribbonToolId(t), t]));
+  return [...layout.order.filter((id) => !layout.off.has(id)), ...layout.order.filter((id) => layout.off.has(id))].map((id) => byId.get(id));
+}
+
+const toolTile = (t) => ({
+  type: 'button', id: t.shortcut, label: t.label, icon: ribbonToolId(t), action: t.shortcut,
+  ...(t.tool ? { toggle: true, lit: { bind: 'tool', eq: t.tool } } : {}),
+  ...(t.shortcut === 'sketch.fix' ? { toggle: true, lit: 'lock.locked', enabled: 'lock.has' } : {}), // Lock: as its ribbon button (pressed = locked, off without a selection)
+});
+
+/** The ESP Panel profile of host `hostId` (data, read by the vendored panelProfile.js). ribbonEl: the element holding the host's ribbon (the Tools panel's
+ *  place on screen); profiles: the host's ribbon opt-in (Shaper's Combine / Uncombine). */
+export function designProfile({ hostId, ribbonEl = null, profiles = false }) {
+  const app = appById(hostId);
+  if (!app) throw new Error(`esp-panel-design.js: no app "${hostId}" in the registry`);
+  const setting = (key) => {
+    const c = settingControl(key);
+    return c.type === 'checkbox' ? { type: 'toggle', id: settingBind(key), label: c.label, bind: settingBind(key) }
+      : { type: 'select', id: settingBind(key), label: c.label, bind: settingBind(key), options: c.options.map((o) => ({ id: String(o.value), label: o.label })) };
+  };
+  return {
+    app: { id: hostId, name: app.name }, // the registry's short name (16 characters show on the board)
+    skin: DESIGN_SKIN,
+    themeWatch: false, // the hosts change no theme at runtime; the skin is read again with every layout
+    panels: [
+      // no `when` on the panel itself: its Board | Screen switch is listed only while the panel is (the client's placementControl), and the user must be able to
+      // place it whatever tool is on. A tool with no options: one line says so.
+      { id: 'options', title: 'Tool options', element: null,
+        items: [
+          ...OPTION_TOOLS.map((tool) => ({ type: 'section', title: toolEntry(tool).label, when: { bind: 'tool', eq: tool },
+            items: [...(TOOL_OPTIONS[tool] || []), ...(CREATE_TOOLS.includes(tool) ? [constructionButton('options.construction')] : [])] })),
+          { type: 'text', id: 'options.none', bind: 'options.none', wrap: true, when: { not: { bind: 'tool', in: OPTION_TOOLS } } },
+        ] },
+      { id: 'tools', title: 'Tools', element: ribbonEl,
+        items: () => RIBBON_SECTIONS.map((section) => ({ type: 'section', title: section.label,
+          items: [{ type: 'grid', cols: 5, labels: false, items: sectionInUserOrder(hostId, section, { profiles }).map(toolTile) }] })) },
+      { id: 'quick', title: 'Quick', element: null,
+        items: [
+          { type: 'row', items: ['edit.undo', 'edit.redo'].map((id) => ({ type: 'button', id, label: defaultShortcut(id).label, action: id, enabled: `can.${id.slice(5)}` }))
+            .concat([{ type: 'button', id: 'edit.delete', label: defaultShortcut('edit.delete').label, action: 'edit.delete', tone: 'danger' }]) },
+          constructionButton('sketch.construction'),
+          ...SETTING_KEYS.map(setting),
+        ] },
+    ],
+  };
+}
+
+// ── the adapter (the only code that touches the app) ─────────────────────────────────────────────────────────────────
+
+const toDocUnit = (mm) => mm / basePer(docUnit());
+const toMm = (v) => Number(v) * basePer(docUnit());
+
+/** The adapter of the design profile over a host's sketch `state`. ribbon: the host's ribbon (refreshed after a board change, as after its own clicks);
+ *  canvas: the Design <svg> (its viewBox follows a panel leaving / coming back); notify: the host's notifier for the actions (Group / Combine messages). */
+export function designAdapter({ state, ribbon = null, canvas = null, notify = undefined, settings = SettingsManager }) {
+  const variant = (key) => VARIANT_TOOLS.find((t) => variantKey(t) === key);
+  const READ = {
+    tool: () => state.currentTool,
+    construction: () => !!state.isConstructionMode,
+    'lock.has': () => selectionLockState(state).has,
+    'lock.locked': () => selectionLockState(state).locked,
+    'can.undo': () => sketchHistory(state).canUndo(),
+    'can.redo': () => sketchHistory(state).canRedo(),
+    [SIDES_KEY]: () => clampPolygonSides(state.polygonSides),
+    [RADIUS_KEY]: () => toDocUnit(filletRadius()),
+    [DISTANCE_KEY]: () => toDocUnit(offsetDistance()),
+    'options.none': () => { const t = toolEntry(state.currentTool); return `${t ? t.label : 'This tool'} has no options here.`; },
+  };
+  const WRITE = {
+    [SIDES_KEY]: (v) => rememberPolygonSides(state, clampPolygonSides(v)),
+    [RADIUS_KEY]: (v) => setFilletRadius(toMm(v)),
+    [DISTANCE_KEY]: (v) => setOffsetDistance(toMm(v)),
+  };
+  const refreshRibbon = () => { if (ribbon) ribbon.refresh(); };
+  return {
+    get(key) {
+      if (READ[key]) return READ[key]();
+      const t = variant(key);
+      if (t) return toolVariantMode(state, t);
+      if (key.startsWith('setting.')) { const v = settings.get(key.slice(8)); return typeof v === 'boolean' ? v : String(v); }
+      return undefined;
+    },
+    set(key, value) {
+      const t = variant(key);
+      if (WRITE[key]) WRITE[key](value);
+      else if (t) { if (t.variants.some((v) => v.mode === value)) chooseToolVariant(state, t, value); }
+      else if (key.startsWith('setting.')) {
+        const k = key.slice(8), c = settingControl(k);
+        settings.set(k, c.numeric ? Number(value) : value, { persist: 'local' }); // as the setting's own row writes it (style-panel.js)
+      }
+      refreshRibbon();
+    },
+    run(action, ev) {
+      if (ev.kind !== 'tap') return; // a hold is not a command here
+      runAction(action, { state, notify });
+      refreshRibbon(); // the ribbon shows what the action changed (the Lock button's pressed state, the lit tool)
+    },
+    icon(id) {
+      const t = RIBBON_TOOLS.find((x) => ribbonToolId(x) === id);
+      return t.iconSvg ? inlineIconSvg(t.iconSvg, '') : iconMarkup(t.icon);
+    },
+    // the app's state may have changed: a tool switch, an undo step, a setting, the user's bar layout; the selection and Construction (X, the canvas
+    // button) announce nothing, so after each pointer / key input as the ribbon re-syncs (tool-ribbon.js syncSoon)
+    subscribe(onChange) {
+      const soon = () => setTimeout(onChange, 0);
+      const offs = [state.addToolListener(onChange), state.addHistoryListener(onChange), settings.subscribe(onChange), onRibbonLayoutChange(onChange)];
+      document.addEventListener('pointerup', soon);
+      document.addEventListener('keyup', soon);
+      return () => { offs.forEach((off) => off()); document.removeEventListener('pointerup', soon); document.removeEventListener('keyup', soon); };
+    },
+    onLayoutChange() { if (canvas) updateViewBox(canvas, state.view); }, // a panel left the screen or came back: the canvas's box changed
+  };
+}
+
+// ── the setting: nothing until the user turns it on ───────────────────────────────────────────────────────────────────
+
+// the link's states in plain words (the client's onStatus; 'connecting' says nothing)
+const STATUS_TEXT = {
+  linked: (s) => ['success', `ESP panel connected${s.device && s.device.name ? ` (${s.device.name})` : ''}.`],
+  lost: (s) => ['warning', `ESP panel connection lost (${s.message}). Trying again.`],
+  busy: (s) => ['warning', `The ESP panel is in use by another app: ${s.message}. It was not taken.`],
+  taken: (s) => ['warning', `Another app took the ESP panel: ${s.message}.`],
+  version: (s) => ['error', `The ESP panel cannot be used: ${s.message}.`],
+  off: (s) => ['info', `ESP panel not connected${s.message ? ` (${s.message})` : ''}.`],
+};
+
+/**
+ * mountEspPanelSetting({ hostId, state, ribbon, ribbonEl, canvas, settingsRow, notify, profiles }) → { destroy }
+ *   Follows the ESP_PANEL setting. Off (the default): nothing else happens. On: the vendored client is imported, the profile mounted, the Board | Screen
+ *   switches put under `settingsRow` (the setting's row: stylePanel.rowOf(ESP_PANEL_SETTING)); turned on by the user's click, the browser is asked for the
+ *   board (Bluetooth), else (a page load with it on) the last board is reconnected without asking. Off again: the link is closed, every panel is back on
+ *   screen, the switches go. The link's states show as notices.
+ */
+export function mountEspPanelSetting({ hostId, state, ribbon = null, ribbonEl = null, canvas = null, settingsRow = null, notify = undefined, profiles = false, settings = SettingsManager }) {
+  let link = null, switches = null, loading = false, shown = null;
+  const onStatus = (s) => {
+    if (s.state === 'connecting') return;
+    const text = STATUS_TEXT[s.state];
+    if (!text || s.state === shown) { // the same state again (a retry), or a problem that changes no state: the Log has it
+      if (s.message) logDiagnostic('ui', 'ERR-ESP-01', `ESP panel: ${s.message}`, { state: s.state }, 'warn');
+      return;
+    }
+    shown = s.state;
+    const [level, message] = text(s);
+    showNotification(message, level);
+  };
+  async function start(asked) {
+    if (link || loading) return;
+    loading = true;
+    let mod;
+    try { mod = await import('./vendor/esp-panel/panelProfile.js'); }
+    catch (e) {
+      logDiagnostic('ui', 'ERR-ESP-02', `The ESP panel client could not be loaded: ${e.message}`, {}, 'error');
+      showNotification('The ESP panel could not be started (see the Log).', 'error');
+      return;
+    } finally { loading = false; }
+    if (link || !settings.get(ESP_PANEL_SETTING)) return; // turned off while it loaded
+    link = mod.mountPanelProfile(designProfile({ hostId, ribbonEl, profiles }), designAdapter({ state, ribbon, canvas, notify, settings }), { storage: localStorage, onStatus });
+    switches = settingsRow ? link.placementControl(settingsRow) : null;
+    if (asked) link.connectBluetooth(); else link.autoConnect();
+  }
+  function stop() {
+    if (!link) return;
+    if (switches) switches.remove();
+    link.destroy(); // closes the link: every panel is back on screen
+    link = null; switches = null; shown = null;
+  }
+  const follow = (key, value, all, meta) => {
+    if (key !== null && key !== ESP_PANEL_SETTING) return;
+    const on = !!settings.get(ESP_PANEL_SETTING);
+    if (on && !link) start(key === ESP_PANEL_SETTING && meta && meta.source === 'local'); // the user's click on the row: ask for the board
+    else if (!on && link) stop();
+  };
+  const unsub = settings.subscribe(follow);
+  if (settings.get(ESP_PANEL_SETTING)) start(false);
+  return { destroy() { unsub(); stop(); } };
+}

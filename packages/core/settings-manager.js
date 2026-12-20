@@ -91,6 +91,9 @@ const DEFAULT_SETTINGS = {
     // null = the form's first-use defaults. Read and written only by apps/sketchstudio/ui/export-form.js (it validates every field on read). Per device (how he exports
     // follows his habit, not one design), not synced, never in a document.
     SKETCHSTUDIO_EXPORT: null,
+    // Task 1180: "Connect ESP panel" (Settings > ESP panel, in SketchStudio and Shaper only): the user's opt-in to the ESP Panel board (#ui/esp-panel-design.js;
+    // nothing of it loads while false). A per-device choice (the board is on this desk, Bluetooth pairs with this browser): not synced, never in a document.
+    ESP_PANEL: false,
 
     // Debug
     SHOW_DEBUG_OVERLAY: false,

@@ -85,7 +85,7 @@ async function cdpRun(cdp, url) {
       ['Design tab returns', c.designBack === true, c.designBack],
       ['Settings opens the shared panel', c.styleOpens === true, c.styleOpens],
       // TASK 724: 25 + 2 precision; task 728: +2 fraction/display (1 hidden); task 770: +1 Show trailing zeros
-      ['Settings panel has 30 controls', c.styleControls === 30, c.styleControls],
+      ['Settings panel has 31 controls', c.styleControls === 31, c.styleControls], // TASK 1180: + Connect ESP panel (SketchStudio and Shaper only)
       ['Settings panel closes (Esc)', c.styleCloses === true, c.styleCloses],
     ];
     let failed = 0;

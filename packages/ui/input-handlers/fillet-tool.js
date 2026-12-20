@@ -90,6 +90,12 @@ export function setFilletRadius(val) {
   if (!isNaN(num) && num > 0) currentRadius = num;
 }
 
+/** TASK 1180: the remembered radius (WORLD mm) the next fillet's box opens with: the value setFilletRadius writes (read by the ESP Panel's Radius field). */
+export function filletRadius() {
+  ensureRadius();
+  return currentRadius;
+}
+
 // ---- pick / hover -------------------------------------------------------------------------------------------
 
 // The pick filter (task 577, 659): the shared active-sketch rule (#core/sketch-model.js activeSketchPick). A curve of another sketch is not a pick at all

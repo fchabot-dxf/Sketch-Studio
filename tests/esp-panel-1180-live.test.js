@@ -213,6 +213,24 @@ async function phase(host, { phone = false } = {}) {
     board.tap('tool.polygon');
     await board.waitFor(() => board.values['tool.polygon'].lit === true, 'Polygon again');
 
+    // ── D. another stage (Shaper's Toolpath 'prepare', SketchStudio's Drawing): the Design panels leave the board (its splash), a tap there reaches nothing ──
+    const other = host === 'shaper' ? 'prepare' : 'drawing';
+    const stage = (id) => evalJs(`(document.querySelector('.sk-header-tab[data-tab="${id}"]').click(), document.documentElement.dataset.skStage)`);
+    const revBefore = board.layout.rev;
+    assert.equal(await stage(other), other, `${tag} D: <html data-sk-stage> names ${other}`);
+    await board.waitFor(() => board.layout.rev > revBefore && board.pages().length === 0, `no Design panel on the board in ${other}`);
+    assert.deepEqual(board.ids(), [], `${tag} D: no Design tool tiles or options on the board in ${other}`);
+    const toolIn = host === 'shaper' ? await evalJs(`window.__designController.state.currentTool`) : null;
+    board.tap('tool.line'); // as if the board still had the old tile: the app ignores it
+    await sleep(600);
+    if (host === 'shaper') assert.equal(await evalJs(`window.__designController.state.currentTool`), toolIn, `${tag} D: a tool.line tap in ${other} changes nothing (state.currentTool)`);
+    assert.equal(await stage('design'), 'design', `${tag} D: back to Design`);
+    await board.waitFor(() => board.pages().join() === 'options,tools' && board.ids().includes('tool.line') && board.ids().includes('polygon.sides'), 'the Design panels back on the board');
+    await waitFor(`!!document.getElementById('${H.ribbon}').hasAttribute('data-esp-placed')`, 'the ribbon on the board again');
+    assert.equal(await activeTool(), 'tool-polygon', `${tag} D: still Polygon after the ignored Line tap (the ribbon's lit tool)`);
+    assert.equal(board.values['tool.polygon'].lit, true, `${tag} D: Polygon lit on the board`);
+    console.log(`${tag} D ok: ${other} -> board pages [] (splash), tool.line tap ignored (${toolIn || 'tool-polygon'}), Design -> ${board.pages().join()}`);
+
     // the board goes away: the ribbon comes back with the current tool, the canvas its size
     board.refuse = true;
     board.sock.close();

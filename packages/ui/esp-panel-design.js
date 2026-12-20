@@ -13,6 +13,8 @@
 //   Tools         the ribbon's tools, section by section in the user's own bar order (ribbon-layout.js), lit = the active tool. Its element is the host's
 //                 ribbon: placed on the board, the ribbon leaves the screen and the canvas takes the room.
 //   Quick         Undo / Redo / Delete, Construction, and grid / snap settings (their declared rows in style-panel.js).
+// All three are the DESIGN stage's: on another stage (Shaper's Prepare / Export, SketchStudio's Drawing, the Export view) each panel's `when` leaves it out,
+// so the board shows its splash and a tap from it reaches nothing. The stage is read where every host's stage is named: <html data-sk-stage> (app-shell.js).
 // The ADAPTER (designAdapter) is the only code that touches the app: every tap runs runAction, the path the keys and the ribbon run (#ui/actions.js);
 // a value writes through the same setter the on-screen control uses (rememberPolygonSides, chooseToolVariant, setFilletRadius, setOffsetDistance,
 // SettingsManager.set). Tool settings record no undo step, as on screen.
@@ -31,6 +33,7 @@ import { sketchHistory, selectionLockState } from '#ui/input-manager.js';
 import { defaultShortcut } from '#ui/shortcuts.js';
 import { settingControl } from '#ui/style-panel.js';
 import { appById } from '#ui/app-registry.js';
+import { commonStage } from '#ui/stage-names.js';
 import { showNotification } from '#ui/notification-manager.js';
 import { updateViewBox } from '#ui/input-handlers/pan-zoom.js';
 import { rememberPolygonSides } from '#ui/input-handlers/polygon-tool.js';
@@ -39,6 +42,17 @@ import { offsetDistance, setOffsetDistance } from '#ui/input-handlers/offset-too
 
 /** The setting that turns the board on (style-panel.js declares its row, settings-manager.js its default: off). */
 export const ESP_PANEL_SETTING = 'ESP_PANEL';
+
+// The board's panels are the Design stage's. The shown stage is named on <html data-sk-stage> (app-shell.js markStage: every host switches its stage there);
+// the Design stage's id is the common step's (stage-names.js), the same in SketchStudio and Shaper.
+const DESIGN_STAGE = commonStage('design').id;
+const designShown = () => document.documentElement.dataset.skStage === DESIGN_STAGE;
+const onStageChange = (fn) => {
+  const watch = new MutationObserver(fn);
+  watch.observe(document.documentElement, { attributes: true, attributeFilter: ['data-sk-stage'] });
+  return () => watch.disconnect();
+};
+const ON_DESIGN = 'stage.design'; // the adapter's key: true while the Design stage shows (each panel's `when`)
 
 // ── the profile (data) ──────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -128,18 +142,18 @@ export function designProfile({ hostId, ribbonEl = null, profiles = false }) {
     skin: DESIGN_SKIN,
     themeWatch: false, // the hosts change no theme at runtime; the skin is read again with every layout
     panels: [
-      // no `when` on the panel itself: its Board | Screen switch is listed only while the panel is (the client's placementControl), and the user must be able to
-      // place it whatever tool is on. A tool with no options: one line says so.
-      { id: 'options', title: 'Tool options', element: null,
+      // the panel's `when` is the stage only, not the tool: its Board | Screen switch is listed once the panel has been seen (the client's placementControl), and
+      // the user must be able to place it whatever tool is on. A tool with no options: one line says so.
+      { id: 'options', title: 'Tool options', element: null, when: ON_DESIGN,
         items: [
           ...OPTION_TOOLS.map((tool) => ({ type: 'section', title: toolEntry(tool).label, when: { bind: 'tool', eq: tool },
             items: [...(TOOL_OPTIONS[tool] || []), ...(CREATE_TOOLS.includes(tool) ? [constructionButton('options.construction')] : [])] })),
           { type: 'text', id: 'options.none', bind: 'options.none', wrap: true, when: { not: { bind: 'tool', in: OPTION_TOOLS } } },
         ] },
-      { id: 'tools', title: 'Tools', element: ribbonEl,
+      { id: 'tools', title: 'Tools', element: ribbonEl, when: ON_DESIGN,
         items: () => RIBBON_SECTIONS.map((section) => ({ type: 'section', title: section.label,
           items: [{ type: 'grid', cols: 5, labels: false, items: sectionInUserOrder(hostId, section, { profiles }).map(toolTile) }] })) },
-      { id: 'quick', title: 'Quick', element: null,
+      { id: 'quick', title: 'Quick', element: null, when: ON_DESIGN,
         items: [
           { type: 'row', items: ['edit.undo', 'edit.redo'].map((id) => ({ type: 'button', id, label: defaultShortcut(id).label, action: id, enabled: `can.${id.slice(5)}` }))
             .concat([{ type: 'button', id: 'edit.delete', label: defaultShortcut('edit.delete').label, action: 'edit.delete', tone: 'danger' }]) },
@@ -160,6 +174,7 @@ const toMm = (v) => Number(v) * basePer(docUnit());
 export function designAdapter({ state, ribbon = null, canvas = null, notify = undefined, settings = SettingsManager }) {
   const variant = (key) => VARIANT_TOOLS.find((t) => variantKey(t) === key);
   const READ = {
+    [ON_DESIGN]: designShown,
     tool: () => state.currentTool,
     construction: () => !!state.isConstructionMode,
     'lock.has': () => selectionLockState(state).has,
@@ -204,11 +219,11 @@ export function designAdapter({ state, ribbon = null, canvas = null, notify = un
       const t = RIBBON_TOOLS.find((x) => ribbonToolId(x) === id);
       return t.iconSvg ? inlineIconSvg(t.iconSvg, '') : iconMarkup(t.icon);
     },
-    // the app's state may have changed: a tool switch, an undo step, a setting, the user's bar layout; the selection and Construction (X, the canvas
-    // button) announce nothing, so after each pointer / key input as the ribbon re-syncs (tool-ribbon.js syncSoon)
+    // the app's state may have changed: a tool switch, an undo step, a setting, the user's bar layout, the stage; the selection and Construction (X, the
+    // canvas button) announce nothing, so after each pointer / key input as the ribbon re-syncs (tool-ribbon.js syncSoon)
     subscribe(onChange) {
       const soon = () => setTimeout(onChange, 0);
-      const offs = [state.addToolListener(onChange), state.addHistoryListener(onChange), settings.subscribe(onChange), onRibbonLayoutChange(onChange)];
+      const offs = [state.addToolListener(onChange), state.addHistoryListener(onChange), settings.subscribe(onChange), onRibbonLayoutChange(onChange), onStageChange(onChange)];
       document.addEventListener('pointerup', soon);
       document.addEventListener('keyup', soon);
       return () => { offs.forEach((off) => off()); document.removeEventListener('pointerup', soon); document.removeEventListener('keyup', soon); };

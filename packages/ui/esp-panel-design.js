@@ -9,7 +9,8 @@
 // What the board shows is DATA (designProfile): three panels, each placed by the USER on the board or on screen (the client's Board | Screen switches, under
 // the setting's row; nothing moves until he chooses: the client's default is the screen):
 //   Tool options  the active tool's own settings, first (context first): Polygon sides, Rect / Slot / Arc variant, Fillet radius, Offset distance (both in the
-//                 document unit), Mirror's Finish, and Construction while a drawing tool is on (each section's `when`: the tool); one line for a tool with none.
+//                 document unit), Mirror's Finish, and Construction while a drawing tool is on (each section's `when`: the tool). The page shows only while
+//                 the tool has options (its `when`), and comes to the front when a tool with options is chosen (its `front`).
 //   Tools         the ribbon's tools, section by section in the user's own bar order (ribbon-layout.js), lit = the active tool. Its element is the host's
 //                 ribbon: placed on the board, the ribbon leaves the screen and the canvas takes the room.
 //   Quick         Undo / Redo / Delete, Construction, and grid / snap settings (their declared rows in style-panel.js).
@@ -111,6 +112,7 @@ const TOOL_OPTIONS = Object.freeze({
 // Construction while a drawing tool is on (the same action as X and the canvas button; the Quick page has its own, with its own id)
 const constructionButton = (id) => ({ type: 'button', id, label: 'Construction', toggle: true, action: 'sketch.construction', lit: 'construction' });
 const OPTION_TOOLS = RIBBON_TOOLS.map((t) => t.tool).filter((tool) => tool && (TOOL_OPTIONS[tool] || CREATE_TOOLS.includes(tool)));
+const HAS_OPTIONS = { bind: 'tool', in: OPTION_TOOLS }; // the active tool has a section on the Tool options page
 
 /** The tools of one ribbon section in the user's own order (ribbon-layout.js): the ones in his bar first, then the ones he keeps in the section's dropdown. */
 export function sectionInUserOrder(appId, section, { profiles = false } = {}) {
@@ -142,17 +144,14 @@ export function designProfile({ hostId, ribbonEl = null, profiles = false }) {
     skin: DESIGN_SKIN,
     themeWatch: false, // the hosts change no theme at runtime; the skin is read again with every layout
     panels: [
-      // the panel's `when` is the stage only, not the tool: its Board | Screen switch is listed once the panel has been seen (the client's placementControl), and
-      // the user must be able to place it whatever tool is on. A tool with no options: one line says so.
+      // Tool options: on the board only while the active tool has options (`when`; its Board | Screen switch is listed all the same: the client lists every
+      // declared panel), brought to the front the moment such a tool is chosen (`front`: context first).
       // each page's `header` (the board's header bar while the page is up, 40 characters): the context's name, not the app's. The options page names the tool
-      // whose options are on top (a tool with none: "Tool options"; its sections' `when` change the layout, so the header is sent again with each tool that has some).
-      { id: 'options', title: 'Tool options', element: null, when: ON_DESIGN,
-        header: (get) => (OPTION_TOOLS.includes(get('tool')) ? toolEntry(get('tool')).label : 'Tool options'),
-        items: [
-          ...OPTION_TOOLS.map((tool) => ({ type: 'section', title: toolEntry(tool).label, when: { bind: 'tool', eq: tool },
-            items: [...(TOOL_OPTIONS[tool] || []), ...(CREATE_TOOLS.includes(tool) ? [constructionButton('options.construction')] : [])] })),
-          { type: 'text', id: 'options.none', bind: 'options.none', wrap: true, when: { not: { bind: 'tool', in: OPTION_TOOLS } } },
-        ] },
+      // whose options are on top (its sections' `when` change the layout, so the header is sent again with each tool).
+      { id: 'options', title: 'Tool options', element: null, when: { all: [ON_DESIGN, HAS_OPTIONS] }, front: HAS_OPTIONS,
+        header: (get) => toolEntry(get('tool')).label,
+        items: OPTION_TOOLS.map((tool) => ({ type: 'section', title: toolEntry(tool).label, when: { bind: 'tool', eq: tool },
+          items: [...(TOOL_OPTIONS[tool] || []), ...(CREATE_TOOLS.includes(tool) ? [constructionButton('options.construction')] : [])] })) },
       { id: 'tools', title: 'Tools', header: 'Tools', element: ribbonEl, when: ON_DESIGN,
         items: () => RIBBON_SECTIONS.map((section) => ({ type: 'section', title: section.label,
           items: [{ type: 'grid', cols: 5, labels: false, items: sectionInUserOrder(hostId, section, { profiles }).map(toolTile) }] })) },
@@ -187,7 +186,6 @@ export function designAdapter({ state, ribbon = null, canvas = null, notify = un
     [SIDES_KEY]: () => clampPolygonSides(state.polygonSides),
     [RADIUS_KEY]: () => toDocUnit(filletRadius()),
     [DISTANCE_KEY]: () => toDocUnit(offsetDistance()),
-    'options.none': () => { const t = toolEntry(state.currentTool); return `${t ? t.label : 'This tool'} has no options here.`; },
   };
   const WRITE = {
     [SIDES_KEY]: (v) => rememberPolygonSides(state, clampPolygonSides(v)),
@@ -280,7 +278,10 @@ export function mountEspPanelSetting({ hostId, state, ribbon = null, ribbonEl = 
     if (link || !settings.get(ESP_PANEL_SETTING)) return; // turned off while it loaded
     // autoConnect: false: the ONE connect is ours, below. The setting is the user's on / off, and its click must ASK for the board (connectBluetooth);
     // the client's own reconnect on mount would run beside that click's request. A page load with the setting on reconnects to the last board.
-    link = mod.mountPanelProfile(designProfile({ hostId, ribbonEl, profiles }), designAdapter({ state, ribbon, canvas, notify, settings }), { storage: localStorage, onStatus, autoConnect: false });
+    // askText: a tap on a number's value on the board (its `edit`) is not taken up yet: the client would otherwise open the browser's prompt (no popups);
+    // answering null leaves the value as it is (the board's - / + still set it). Typing it in the app's own value box is a later phase.
+    link = mod.mountPanelProfile(designProfile({ hostId, ribbonEl, profiles }), designAdapter({ state, ribbon, canvas, notify, settings }),
+      { storage: localStorage, onStatus, autoConnect: false, askText: () => Promise.resolve(null) });
     switches = settingsRow ? link.placementControl(settingsRow) : null;
     if (asked) link.connectBluetooth(); else link.autoConnect();
   }

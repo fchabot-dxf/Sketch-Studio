@@ -92,8 +92,15 @@ const TABS = [
   { id: 'glyphs', label: 'Glyphs' },
   { id: 'units', label: 'Units' },
   { id: 'shortcuts', label: 'Shortcuts', own: true }, // TASK 727: this app's keyboard shortcuts (shortcuts-list.js; own: its content is not CONTROLS rows)
-  { id: 'esp', label: 'ESP panel' }, // TASK 1180: the ESP Panel board (its row is in SketchStudio and Shaper only)
+  { id: 'esp', label: 'ESP' }, // TASK 1180: the ESP Panel board (its row is in SketchStudio and Shaper only); 'ESP': the six tabs fit one row of the 440 px panel
 ];
+
+/** TASK 1180: host `hostId`'s rows (a row with `hosts` exists only in those hosts) and its tabs (a tab with none of them is left out, unless its content is
+ *  its own), as its Settings panel shows them. */
+export function hostSettings(hostId) {
+  const controls = CONTROLS.filter((c) => !c.hosts || c.hosts.includes(hostId));
+  return { controls, tabs: TABS.filter((t) => t.own || controls.some((c) => c.tab === t.id)) };
+}
 
 let stylesInjected = false;
 function injectStyles() {
@@ -169,9 +176,7 @@ select.sk-style-input { max-width: 100%; }
  */
 export function createStylePanel({ settings = SettingsManager, title = 'Settings', hostId = 'default' } = {}) {
   injectStyles();
-  // TASK 1180: this host's rows (a row with `hosts` exists only in those hosts) and its tabs (a tab with none of them is left out, unless its content is its own)
-  const controls = CONTROLS.filter((c) => !c.hosts || c.hosts.includes(hostId));
-  const tabs = TABS.filter((t) => t.own || controls.some((c) => c.tab === t.id));
+  const { controls, tabs } = hostSettings(hostId); // TASK 1180: this host's rows and tabs
   const controlEls = {}; // key -> { input, slider? }
   let isOpen = false, escHandler = null, stopOutside = null, opener = null;
 

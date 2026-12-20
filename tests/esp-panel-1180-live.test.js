@@ -126,7 +126,7 @@ async function phase(host, { phone = false } = {}) {
       await waitFor(`!!document.querySelector('[data-row="ESP_PANEL"] .esp-place')`, 'the switches under the row');
       assert.equal(vendorFetched(), true, `${tag} B: the click fetched the client`);
       const sw = await evalJs(`[...document.querySelectorAll('[data-row="ESP_PANEL"] .esp-place-switch')].map((b) => b.textContent)`);
-      assert.deepEqual(sw, ['Tool options: Screen', 'Tools: Screen', 'Quick: Screen'], `${tag} B: every panel stays on screen until the user chooses`);
+      assert.deepEqual([...sw].sort(), ['Quick: Screen', 'Tool options: Screen', 'Tools: Screen'], `${tag} B: every declared panel has its switch, on screen until the user chooses: ${sw}`);
       await shot(`${host}-settings-row-on.png`, '.sk-style-panel');
       await press('[data-row="ESP_PANEL"] input'); // off again: the switches go
       await waitFor(`!document.querySelector('[data-row="ESP_PANEL"] .esp-place')`, 'the switches gone when off');
@@ -153,7 +153,9 @@ async function phase(host, { phone = false } = {}) {
     await openSettingsTab();
     await press('[data-row="ESP_PANEL"] .esp-place-switch[data-panel="tools"]');
     await press('[data-row="ESP_PANEL"] .esp-place-switch[data-panel="options"]');
-    await board.waitFor(() => board.pages().join() === 'options,tools', 'Tool options and Tools on the board');
+    // Select is on (no options): Tool options is placed on the board but left out (its `when`); its switch is listed all the same
+    await board.waitFor(() => board.pages().join() === 'tools', 'Tools on the board; Tool options left out while Select has no options');
+    assert.deepEqual((await evalJs(`[...document.querySelectorAll('[data-row="ESP_PANEL"] .esp-place-switch')].map((b) => b.textContent)`)).sort(), ['Quick: Screen', 'Tool options: Board', 'Tools: Board'], `${tag} C: every declared panel has its switch`);
     await shot(`${host}${phone ? '-phone' : ''}-placement-control.png`, '[data-row="ESP_PANEL"]');
     await closeSettings();
     assert.equal(await ribbonShown(), false, `${tag} C: the ribbon left the screen (data-esp-placed)`);
@@ -161,7 +163,7 @@ async function phase(host, { phone = false } = {}) {
     assert(onBox.w * onBox.h > offBox.w * offBox.h, `${tag} C: the canvas grew: ${JSON.stringify(offBox)} -> ${JSON.stringify(onBox)}`);
     const vb = await evalJs(`(() => { const s = document.getElementById('${H.canvas}'), v = s.viewBox.baseVal, r = s.getBoundingClientRect(); return Math.abs(v.width / v.height - r.width / r.height); })()`);
     assert(vb < 0.01, `${tag} C: the canvas's viewBox follows its new box (aspect difference ${vb})`);
-    for (const id of ['tool.line', 'tool.polygon', 'tool.trim', 'tool.break', 'sketch.fix', 'options.none']) assert(board.ids().includes(id), `${tag} C: the board has ${id}: ${board.ids()}`);
+    for (const id of ['tool.line', 'tool.polygon', 'tool.trim', 'tool.break', 'sketch.fix']) assert(board.ids().includes(id), `${tag} C: the board has ${id}: ${board.ids()}`);
     assert.equal(board.ids().includes('sketch.combine'), host === 'shaper', `${tag} C: Combine only where the host opts in to profiles`);
     if (!phone) await shot(`${host}-ribbon-on-board.png`, 'body');
     // the board asks for its icons (SPEC 4.3): each comes back as a 32 x 32 a4 picture (512 bytes), from the ribbon's own icons (both kinds: symbol, inline)
@@ -182,13 +184,22 @@ async function phase(host, { phone = false } = {}) {
     await waitFor(`${JSON.stringify(`tool-line`)} === [...document.querySelectorAll('#${H.ribbon} .sk-ribbon-btn.active')].map((b) => b.id).join(',')`, 'the board\'s Line tap switches the app to Line');
     await board.waitFor(() => board.values['tool.line'] && board.values['tool.line'].lit === true && board.ids().includes('options.construction'), 'Line lit on the board, its Construction shown');
 
-    // keys in the app: Esc (Select), L, then P
+    // keys in the app: Esc (Select: Tool options leaves the board), L, Esc, then P with the board on its Tools page: Tool options comes to the front
     await sendRealKey(send, 'Escape', 'Escape', 27, 0);
-    await board.waitFor(() => board.values['tool.select'].lit === true && board.values['tool.line'].lit === false, 'Esc: Select lit on the board');
+    await board.waitFor(() => board.values['tool.select'].lit === true && board.values['tool.line'].lit === false && board.pages().join() === 'tools', 'Esc: Select lit on the board, Tool options gone');
     await sendRealKey(send, 'l', 'KeyL', 76, 0, 'l');
-    await board.waitFor(() => board.values['tool.line'].lit === true, 'L lights Line');
+    await board.waitFor(() => board.values['tool.line'].lit === true && board.pages().join() === 'options,tools', 'L lights Line, Tool options back');
+    await sendRealKey(send, 'Escape', 'Escape', 27, 0);
+    await board.waitFor(() => board.values['tool.select'].lit === true && board.pages().join() === 'tools', 'Esc again');
+    board.sock.send(JSON.stringify({ t: 'page', id: 'tools' })); // the user is looking at the board's Tools page
+    await sleep(200);
+    const fromP = board.msgs.length;
     await sendRealKey(send, 'p', 'KeyP', 80, 0, 'p');
     await board.waitFor(() => board.values['tool.polygon'] && board.values['tool.polygon'].lit === true && board.values['tool.line'].lit === false, 'P lights Polygon, Line unlit');
+    await board.waitFor(() => board.msgs.slice(fromP).some((m) => m.t === 'page' && m.id === 'options'), 'P: the Tool options page brought to the front (front)');
+    const sinceP = board.msgs.slice(fromP).map((m) => m.t === 'page' ? 'page:' + m.id : m.t).filter((t) => t !== 'set' && t !== 'ping');
+    assert(sinceP.indexOf('page:options') > sinceP.indexOf('layout') && sinceP.includes('layout'), `${tag} C: the page-to-front follows the layout that holds the options page: ${sinceP}`);
+    console.log(`${tag} C: P with the board on Tools -> ${sinceP.join(' ')}`);
     await board.waitFor(() => board.ids().includes('polygon.sides'), 'the Polygon section on the board');
     assert.equal(board.layout.pages[0].id, 'options', `${tag} C: the tool's options come first`);
     assert.equal(board.layout.pages[0].items.find((s) => s.items && s.items.some((w) => w.id === 'polygon.sides')).title, 'Polygon');

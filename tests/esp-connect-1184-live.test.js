@@ -1,0 +1,357 @@
+// tests/esp-connect-1184-live.test.js — TASK 1184: the ESP Panel client's own connect controls in SketchStudio and Shaper, against a FAKE board (a node ws
+// server speaking esp32-lab's panel/SPEC.md as the real board does over Wi-Fi). Never the real board:
+//   The page is served on http://127.0.0.1, where the client's connect (link.connect, via 'auto') goes Wi-Fi to ws://esp32-lab.local:82/panel and its
+//   hideWhenAway look (the footer button) fetches http://esp32-lab.local/panel. tests/esp-board-guard.js (THIS TEST's browser, not the app) sends both to the
+//   fake board, refuses any other WebSocket, and makes esp32-lab.local resolve to nothing. The app's code is the same as on the live site.
+//   A  setting off: no connect button beside the footer's Settings gear, the client never fetched.
+//   A2 setting on with the board AWAY (off): the client hides the footer button (hideWhenAway) while the Settings control shows "off"; the board comes ON:
+//      the client's look finds it (a probe that reaches the fake board) and the button shows Connect, without a hello (finding it never takes it).
+//   B  the user's click on the row (Settings > ESP): the client's connect control under the row, above the Board | Screen switches; the compact connect
+//      button just left of the gear. The fake board stays silent: both show "connecting" (the button: Connecting…).
+//   C  a click on the button while connecting stops (Connect, state off); a click on Connect links (Board, state linked); a click while linked disconnects
+//      (Connect again); the Settings control shows the same state each time (both follow one link).
+//   D  the board is held by another app (SPEC 8.3: error busy + holder): the button says Take over, the control too; Take over (pressed on the FAKE board
+//      only) links with hello take: true.
+//   E  setting off: the button, the control and the switches go.
+//   F  the footer fits with the button: desktop 1280 x 800, phone 390 x 844, phone sideways 844 x 390 (no horizontal overflow, the button inside the
+//      viewport, on the gear's row, overlapping nothing).
+//   G  Pen Plotter and Trace: no button, the client never fetched, even with the setting stored on.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { WebSocketServer } from 'ws';
+import { launchBrowser, sendRealKey, sleep } from './helpers/cdp-browser.js';
+import { resetBufferLive } from './helpers/reset-buffer.js';
+import { touchGestures } from './helpers/touch-gestures.js';
+import { guardBoard, GUARD_ARGS, BOARD_WS } from './esp-board-guard.js';
+
+const EVID = path.join(process.cwd(), '.evidence', '1184');
+fs.mkdirSync(EVID, { recursive: true });
+
+// ── the fake board: mode 'normal' (hello, then the app's layout), 'silent' (accepts the socket, never answers), 'held' (SPEC 8.3: another app holds it:
+// error busy with its holder, unless the app's hello says take: true) ──
+function fakeBoard() {
+  const wss = new WebSocketServer({ host: '127.0.0.1', port: 0 });
+  const b = { wss, mode: 'normal', power: true, hellos: [], conns: 0 };
+  b.ready = new Promise((r) => wss.on('listening', r));
+  const helloOf = () => JSON.stringify({ t: 'hello', v: 1, role: 'device', device: { name: 'Fake board 1184', kind: 'test' }, screen: { w: 240, h: 320, shape: 'rect', touch: true },
+    icon: { size: 32, format: 'a4' }, max: 15360 });
+  wss.on('connection', (ws) => {
+    if (!b.power) { ws.terminate(); return; } // off: nothing answers
+    b.conns++;
+    const mode = b.mode;
+    ws.on('message', (data) => {
+      for (const line of String(data).split('\n')) {
+        if (!line.trim()) continue;
+        const m = JSON.parse(line);
+        if (m.t === 'ping') ws.send(JSON.stringify({ t: 'pong', n: m.n }));
+        if (m.t !== 'hello') continue;
+        b.hellos.push(m);
+        if (mode === 'silent') continue;
+        if (mode === 'held' && !m.take) { ws.send(JSON.stringify({ t: 'error', code: 'busy', msg: 'held by Pen Plotter', holder: { app: { id: 'penplotter', name: 'Pen Plotter' }, via: 'bluetooth', for_s: 42 } })); continue; }
+        ws.send(helloOf());
+      }
+    });
+  });
+  b.url = () => `ws://127.0.0.1:${wss.address().port}/panel`;
+  b.close = () => new Promise((r) => { for (const c of wss.clients) c.terminate(); wss.close(r); });
+  return b;
+}
+
+const HOSTS = {
+  sketchstudio: { url: '/apps/sketchstudio/index.html', canvas: 'svgCanvas' },
+  shaper: { url: '/apps/shaper/index.html', canvas: 'design-canvas' },
+};
+const VIEWS = {
+  desktop: { width: 1280, height: 800, phone: false },
+  phone: { width: 390, height: 844, phone: true },
+  sideways: { width: 844, height: 390, phone: true },
+};
+
+const md5s = [];
+async function session(host, viewName, run) {
+  const V = VIEWS[viewName];
+  const cdp = await launchBrowser({ tag: `1184-${host}-${viewName}`, width: V.width, height: V.height, args: GUARD_ARGS });
+  if (!cdp) { console.log('skipped: no headless browser'); return false; }
+  const board = fakeBoard();
+  await board.ready;
+  const { port, send, evalJs, waitFor, navigate, waitForApp } = cdp;
+  try {
+    if (V.phone) {
+      await send('Emulation.setDeviceMetricsOverride', { width: V.width, height: V.height, deviceScaleFactor: 2, mobile: true });
+      await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+    }
+    const guard = await guardBoard(cdp, { fakeWs: board.url(), power: () => board.power });
+    const reqs = [];
+    await send('Network.enable');
+    cdp.ws.addEventListener('message', (m) => { const d = JSON.parse(m.data); if (d.method === 'Network.requestWillBeSent') reqs.push(d.params.request.url); });
+    const touch = touchGestures(send);
+    const H = HOSTS[host] || { url: `/apps/${host}/index.html` };
+    const t = {
+      cdp, board, guard, reqs, H, V, tag: `${host}-${viewName}`,
+      vendorFetched: () => reqs.some((u) => u.includes('/packages/ui/vendor/esp-panel/')),
+      async press(sel) {
+        const p = await evalJs(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; const r = e.getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; })()`);
+        assert(p, 'nothing to press at ' + sel);
+        if (V.phone) await touch.tap(p);
+        else for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x: p.x, y: p.y, button: 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount: 1 });
+        await sleep(250);
+      },
+      // a crop around the footer's right end (the button and the gear), at 3x so it reads; `wide` takes the whole footer row
+      async shot(file, sel = '.sk-footer-end', { pad = 10, scale = 3 } = {}) {
+        const clip = await evalJs(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); const x = Math.max(0, r.left - ${pad}), y = Math.max(0, r.top - ${pad}); return { x, y, width: Math.min(innerWidth - x, r.width + ${2 * pad}), height: Math.min(innerHeight - y, r.height + ${2 * pad}), scale: ${scale} }; })()`);
+        const buf = Buffer.from((await send('Page.captureScreenshot', { format: 'png', clip })).data, 'base64');
+        fs.writeFileSync(path.join(EVID, file), buf);
+        md5s.push(file);
+      },
+      settings: (patch) => evalJs(`(() => { const k = 'sketch-studio-settings'; const s = JSON.parse(localStorage.getItem(k) || '{}'); Object.assign(s, ${JSON.stringify(patch)}); localStorage.setItem(k, JSON.stringify(s)); return true; })()`),
+      async open() {
+        await navigate(`http://127.0.0.1:${port}${H.url}`, 20000);
+        if (!H.canvas) return;
+        if (await evalJs(`!!document.querySelector('.sk-header-tab[data-tab="design"]') && !document.querySelector('#${H.canvas}').getBoundingClientRect().width`)) await evalJs(`document.querySelector('.sk-header-tab[data-tab="design"]').click()`);
+        await waitForApp(H.canvas);
+        await waitFor(`!!document.getElementById('btn-settings')`, 'the footer gear');
+        await sleep(400);
+      },
+      // the header button's state and word, the Settings control's state and button text
+      button: () => evalJs(`(() => { const r = document.querySelector('.sk-footer-end .esp-connect-compact'); if (!r) return null; const b = r.querySelector('.esp-connect-button');
+        return { state: r.dataset.state, away: r.dataset.away === '1', shown: r.getBoundingClientRect().width > 0, word: b ? r.querySelector('.esp-connect-word').textContent : null, title: b ? b.title : null, next: r.parentElement.nextElementSibling && r.parentElement.nextElementSibling.id, parent: r.parentElement.className }; })()`),
+      // how many connect buttons the user can see (the footer's and the drawer's): exactly one per layout
+      visibleButtons: () => evalJs(`[...document.querySelectorAll('.esp-connect-compact')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.right > 0 && r.left < innerWidth; }).map((e) => e.closest('.sk-footer-end') ? 'footer' : e.closest('.sk-sidebar-slot') ? 'drawer' : 'elsewhere')`),
+      control: () => evalJs(`(() => { const r = document.querySelector('[data-row="ESP_PANEL"] .esp-connect:not(.esp-connect-compact)'); if (!r) return null;
+        return { state: r.dataset.state, text: r.querySelector('.esp-connect-text').textContent, button: (r.querySelector('.esp-connect-button') || {}).textContent }; })()`),
+      async waitState(state, what) { await waitFor(`(() => { const r = document.querySelector('.sk-footer-end .esp-connect-compact'); return !!r && r.dataset.state === ${JSON.stringify(state)} && r.dataset.away !== '1'; })()`, what, 8000); },
+      async waitAway(away, what) { await waitFor(`(() => { const r = document.querySelector('.sk-footer-end .esp-connect-compact'); return !!r && (r.dataset.away === '1') === ${away}; })()`, what, 15000); },
+      // the footer fits: no sideways overflow, the button inside the viewport, on the gear's row, overlapping no other footer control
+      fit: () => evalJs(`(() => {
+        const end = document.querySelector('.sk-footer-end'), foot = end.parentElement, btn = document.querySelector('.sk-footer-end .esp-connect-compact'), gear = document.getElementById('btn-settings');
+        const R = (e) => { const r = e.getBoundingClientRect(); return { l: Math.round(r.left), t: Math.round(r.top), r: Math.round(r.right), b: Math.round(r.bottom), w: Math.round(r.width), h: Math.round(r.height) }; };
+        const shown = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden'; };
+        const others = [...foot.querySelectorAll('button, a, .sk-account, .sk-save')].filter((e) => shown(e) && !btn.contains(e) && !e.contains(btn) && !e.closest('.sk-footer-controls-card'));
+        const bb = btn.getBoundingClientRect();
+        const overlaps = others.filter((e) => { const r = e.getBoundingClientRect(); return r.left < bb.right - 0.5 && r.right > bb.left + 0.5 && r.top < bb.bottom - 0.5 && r.bottom > bb.top + 0.5; }).map((e) => e.id || e.className);
+        const g = gear.getBoundingClientRect();
+        return { footer: R(foot), scrollW: foot.scrollWidth, clientW: foot.clientWidth, endScrollW: end.scrollWidth, endClientW: end.clientWidth, button: R(btn), gear: R(gear), vw: innerWidth, vh: innerHeight,
+          sameRow: Math.abs((bb.top + bb.bottom) / 2 - (g.top + g.bottom) / 2) <= 2, overlaps, pointer: getComputedStyle(btn.querySelector('.esp-connect-button')).pointerEvents,
+          hitIsButton: btn.contains(document.elementFromPoint((bb.left + bb.right) / 2, (bb.top + bb.bottom) / 2)) };
+      })()`),
+      async openSettingsEsp() {
+        await t.press('#btn-settings');
+        await waitFor(`!document.querySelector('.sk-style-panel').classList.contains('sk-hidden')`, 'the Settings panel open');
+        await t.press('.sk-style-tab[data-tab="esp"]');
+      },
+      closeSettings: async () => { await sendRealKey(send, 'Escape', 'Escape', 27, 0); await sleep(250); },
+    };
+    await run(t);
+    return true;
+  } finally {
+    await board.close();
+    await cdp.close();
+  }
+}
+
+function assertFits(f, tag) {
+  assert(f.scrollW <= f.clientW + 1, `${tag}: the footer does not overflow sideways: ${JSON.stringify(f)}`);
+  assert(f.endScrollW <= f.endClientW + 1, `${tag}: the footer's right end does not overflow: ${JSON.stringify(f)}`);
+  assert(f.button.l >= 0 && f.button.r <= f.vw && f.button.t >= 0 && f.button.b <= f.vh, `${tag}: the button is inside the viewport: ${JSON.stringify(f)}`);
+  assert(f.button.r <= f.gear.l, `${tag}: the button is left of the gear: ${JSON.stringify(f)}`);
+  assert(f.sameRow, `${tag}: the button is on the gear's row (no wrap): ${JSON.stringify(f)}`);
+  assert.deepEqual(f.overlaps, [], `${tag}: the button overlaps no footer control: ${JSON.stringify(f)}`);
+  assert(f.hitIsButton, `${tag}: a press on the button reaches it (pointer-events ${f.pointer}): ${JSON.stringify(f)}`);
+}
+
+// ── A-E on the desktop, per host ──
+for (const host of ['sketchstudio', 'shaper']) {
+  await session(host, 'desktop', async (t) => {
+    const { tag, board } = t;
+    const { evalJs, waitFor } = t.cdp;
+    await resetBufferLive(t.cdp);
+    await t.settings({ ESP_PANEL: false });
+    await t.open();
+    // A. off
+    assert.equal(await t.button(), null, `${tag} A: no connect button while the setting is off`);
+    assert.equal(await evalJs(`!!document.querySelector('.esp-connect')`), false, `${tag} A: no connect control anywhere`);
+    assert.equal(t.vendorFetched(), false, `${tag} A: the client is not fetched while off`);
+    const offFooter = await evalJs(`(() => { const r = document.querySelector('.sk-footer-end').parentElement.getBoundingClientRect(); return { h: Math.round(r.height), t: Math.round(r.top) }; })()`);
+    await t.shot(`${host}-desktop-1-off.png`);
+    console.log(`${tag} A ok: off, no button, client not fetched`);
+
+    // B. the row's click (silent board): the control under the row above the switches, the button left of the gear, both connecting
+    board.mode = 'silent';
+    await t.openSettingsEsp();
+    await t.press('[data-row="ESP_PANEL"] input');
+    await t.waitState('connecting', 'the button connecting after the row click');
+    // the client gives a silent board 4 s for its hello: read and picture both controls at once
+    let b = await t.button(), c = await t.control();
+    await t.shot(`${host}-desktop-3-connecting.png`);
+    await t.shot(`${host}-settings-esp-connecting.png`, '[data-row="ESP_PANEL"]', { scale: 2 });
+    assert.equal(t.vendorFetched(), true, `${tag} B: the row's click fetched the client`);
+    const order = await evalJs(`[...document.querySelector('[data-row="ESP_PANEL"]').children].map((e) => e.className.split(' ')[0])`);
+    const ci = order.indexOf('esp-connect'), pi = order.indexOf('esp-place');
+    assert(ci >= 0 && pi > ci, `${tag} B: the connect control is under the row, above the Board | Screen switches: ${JSON.stringify(order)}`);
+    assert.deepEqual([b.next, b.parent], ['btn-settings', 'sk-footer-item'], `${tag} B: the button sits just left of the gear: ${JSON.stringify(b)}`);
+    assert.equal(b.word, 'Connecting…', `${tag} B: the button says Connecting…`);
+    assert.equal(c.state, 'connecting', `${tag} B: the Settings control is connecting too: ${JSON.stringify(c)}`);
+    assert.equal(c.button, 'Stop', `${tag} B: the control offers Stop`);
+    await t.closeSettings();
+    assert(board.hellos.length >= 1 && board.hellos[0].app.id === host, `${tag} B: the click reached the FAKE board through the client's auto (Wi-Fi on http): ${JSON.stringify(board.hellos)}`);
+    console.log(`${tag} B ok: row order ${order.join(' > ')}; button ${JSON.stringify(b)}; control ${JSON.stringify(c)}`);
+
+    // C. the button acts on the link; the control follows
+    await t.press('.sk-footer-end .esp-connect-button'); // Connecting… (or Retrying… once the silent board's 4 s are up) -> stop
+    await t.waitState('off', 'Stop: off');
+    b = await t.button();
+    assert.equal(b.word, 'Connect', `${tag} C: off says Connect: ${JSON.stringify(b)}`);
+    await t.shot(`${host}-desktop-2-connect.png`);
+    board.mode = 'normal';
+    const hellosBefore = board.hellos.length;
+    await t.press('.sk-footer-end .esp-connect-button'); // Connect -> linked
+    await t.waitState('linked', 'Connect: linked to the fake board');
+    assert.equal(board.hellos.length, hellosBefore + 1, `${tag} C: one hello to the fake board`);
+    b = await t.button();
+    assert.equal(b.word, 'Board', `${tag} C: linked says Board: ${JSON.stringify(b)}`);
+    assert(/click to disconnect/.test(b.title), `${tag} C: the tooltip says a click disconnects (the client's default, no onLinkedClick): ${b.title}`);
+    await t.shot(`${host}-desktop-4-board.png`);
+    await t.openSettingsEsp();
+    c = await t.control();
+    assert.deepEqual([c.state, c.text, c.button], ['linked', 'Board: linked (Wi-Fi)', 'Disconnect'], `${tag} C: the Settings control shows the same link: ${JSON.stringify(c)}`);
+    await t.shot(`${host}-settings-esp-linked.png`, '[data-row="ESP_PANEL"]', { scale: 2 });
+    await t.closeSettings();
+    await t.press('.sk-footer-end .esp-connect-button'); // linked -> disconnect
+    await t.waitState('off', 'a click while linked disconnects');
+    c = await t.control();
+    assert.deepEqual([c.state, c.button], ['off', 'Connect'], `${tag} C: the Settings control is off too (in step): ${JSON.stringify(c)}`);
+    console.log(`${tag} C ok: Connecting… -> Stop -> Connect -> Board -> Disconnect; control ${JSON.stringify(c)}`);
+
+    // D. held by another app: Take over (on the FAKE board only)
+    board.mode = 'held';
+    await t.press('.sk-footer-end .esp-connect-button');
+    await t.waitState('busy', 'the held board refuses: busy');
+    b = await t.button();
+    assert.equal(b.word, 'Take over', `${tag} D: a held board offers Take over: ${JSON.stringify(b)}`);
+    assert(/in use by Pen Plotter/.test(b.title), `${tag} D: the tooltip names the holder: ${b.title}`);
+    await t.shot(`${host}-desktop-5-take-over.png`);
+    await t.openSettingsEsp();
+    c = await t.control();
+    assert.deepEqual([c.state, c.text, c.button], ['busy', 'Board: in use by Pen Plotter', 'Take over'], `${tag} D: the control shows the same: ${JSON.stringify(c)}`);
+    await t.shot(`${host}-settings-esp-held.png`, '[data-row="ESP_PANEL"]', { scale: 2 });
+    await t.closeSettings();
+    const before = board.hellos.length;
+    await t.press('.sk-footer-end .esp-connect-button'); // Take over, on the fake board
+    await t.waitState('linked', 'Take over links');
+    assert.equal(board.hellos[before].take, true, `${tag} D: Take over says hello with take: true: ${JSON.stringify(board.hellos[before])}`);
+    console.log(`${tag} D ok: busy -> Take over (${b.title}) -> linked (hello take: true)`);
+
+    // F (desktop): the footer fits, its height unchanged
+    const f = await t.fit();
+    assertFits(f, `${tag} F`);
+    assert.equal(f.footer.h, offFooter.h, `${tag} F: the footer's height is unchanged by the button: ${JSON.stringify(f)}`);
+    assert.deepEqual(await t.visibleButtons(), ['footer'], `${tag} F: exactly one connect button shows (the footer's; the drawer's copy is a phone-upright one)`);
+    console.log(`${tag} F ok desktop: ${JSON.stringify(f)}`);
+    await t.shot(`${host}-desktop-footer-linked-wide.png`, ':has(> .sk-footer-end)', { pad: 0, scale: 2 });
+
+    // A2. the board goes AWAY (off) while the setting is on: the client hides the footer button, the Settings control still shows the status; the board
+    // comes back ON: the client's look finds it (its probe reaches the fake board) and the button shows Connect, with no hello (it never takes the board)
+    await t.press('.sk-footer-end .esp-connect-button'); // linked -> disconnect
+    await t.waitState('off', 'disconnected before the board goes away');
+    board.power = false;
+    const probesBefore = t.guard.probes.length, hellosAway = board.hellos.length;
+    await t.waitAway(true, 'the button hidden while the board is away');
+    let away = await t.button();
+    assert.deepEqual([away.away, away.shown], [true, false], `${tag} A2: away: the button is hidden by the client: ${JSON.stringify(away)}`);
+    await t.shot(`${host}-desktop-0-away.png`);
+    await t.openSettingsEsp();
+    c = await t.control();
+    assert.deepEqual([c.state, c.text, c.button], ['off', 'Board: off', 'Connect'], `${tag} A2: the Settings control always shows (status visible): ${JSON.stringify(c)}`);
+    assert.equal(await evalJs(`document.querySelector('[data-row="ESP_PANEL"] .esp-connect:not(.esp-connect-compact)').getBoundingClientRect().height > 0`), true, `${tag} A2: the Settings control is on screen while the board is away`);
+    await t.shot(`${host}-settings-esp-away.png`, '[data-row="ESP_PANEL"]', { scale: 2 });
+    await t.closeSettings();
+    board.power = true;
+    await t.waitAway(false, 'the button back once the board is on');
+    away = await t.button();
+    assert.deepEqual([away.state, away.word, away.shown], ['off', 'Connect', true], `${tag} A2: on again: the button shows Connect: ${JSON.stringify(away)}`);
+    const probes = t.guard.probes.slice(probesBefore);
+    assert(probes.some((p) => !p.on) && probes.some((p) => p.on), `${tag} A2: the client looked while away and found the board on: ${JSON.stringify(probes)}`);
+    assert(probes.every((p) => p.url === 'http://esp32-lab.local/panel'), `${tag} A2: every look is the board's /panel page (sent to the fake board by the guard): ${JSON.stringify(probes)}`);
+    assert.equal(board.hellos.length, hellosAway, `${tag} A2: finding the board said no hello (it never takes it)`);
+    console.log(`${tag} A2 ok: away -> hidden, on -> Connect; probes ${JSON.stringify(probes)}`);
+
+    // E. setting off: the button, the control and the switches go
+    await t.openSettingsEsp();
+    await t.press('[data-row="ESP_PANEL"] input');
+    await waitFor(`!document.querySelector('.esp-connect') && !document.querySelector('.esp-place')`, 'the button, the control and the switches gone once off');
+    assert.equal(await evalJs(`!!document.querySelector('.sk-footer-item') || !!document.querySelector('.sk-sidebar-slot > *')`), false, `${tag} E: nothing left beside the gear or in the drawer`);
+    await t.closeSettings();
+    console.log(`${tag} E ok: off -> no button, no control, no switches`);
+  });
+}
+
+// ── F on the phone, portrait and sideways, per host: linked on load (a later visit after a Wi-Fi link: the client's own record names it) ──
+for (const host of ['sketchstudio', 'shaper']) {
+  for (const viewName of ['phone', 'sideways']) {
+    await session(host, viewName, async (t) => {
+      const { tag } = t;
+      const { evalJs } = t.cdp;
+      await resetBufferLive(t.cdp);
+      await t.settings({ ESP_PANEL: false });
+      await t.open();
+      assert.equal(await t.button(), null, `${tag}: no button while off`);
+      const offFit = await evalJs(`(() => { const end = document.querySelector('.sk-footer-end'), foot = end.parentElement; return { scrollW: foot.scrollWidth, clientW: foot.clientWidth, h: Math.round(foot.getBoundingClientRect().height), buttons: [...foot.querySelectorAll('button, .sk-account')].filter((e) => e.getBoundingClientRect().width > 0).map((e) => (e.id || e.className.split(' ')[0]) + ':' + Math.round(e.getBoundingClientRect().width)) }; })()`);
+      console.log(`${tag} off footer: ${JSON.stringify(offFit)}`);
+      await t.shot(`${host}-${viewName}-off.png`, '.sk-footer-end', { pad: 6 });
+      await t.shot(`${host}-${viewName}-off-wide.png`, ':has(> .sk-footer-end)', { pad: 0, scale: 2 });
+      await t.settings({ ESP_PANEL: true });
+      await evalJs(`(localStorage.setItem('espPanel.${host}.kind', 'websocket'), localStorage.setItem('espPanel.${host}.ws', '${BOARD_WS}'), localStorage.setItem('espPanel.${host}.auto', '1'), true)`);
+      await t.open();
+      await t.waitState('linked', 'linked on load');
+      await t.shot(`${host}-${viewName}-board-wide.png`, ':has(> .sk-footer-end)', { pad: 0, scale: 2 });
+      const foot = await evalJs(`(() => { const foot = document.querySelector('.sk-footer-end').parentElement; return { scrollW: foot.scrollWidth, clientW: foot.clientWidth }; })()`);
+      assert(foot.scrollW <= foot.clientW + 1, `${tag} F: the footer does not overflow sideways: ${JSON.stringify(foot)}`);
+      if (viewName === 'sideways') {
+        // the phone sideways: in the floating footer cluster, left of the gear, on a tile, taking the pointer
+        const f = await t.fit();
+        await t.shot(`${host}-${viewName}-board.png`, '.sk-footer-end', { pad: 6 });
+        assertFits(f, `${tag} F`);
+        assert.deepEqual(await t.visibleButtons(), ['footer'], `${tag} F: exactly one connect button shows (the footer's)`);
+        await t.press('.sk-footer-end .esp-connect-button'); // the button works by touch: a tap while linked disconnects
+        await t.waitState('off', 'a tap disconnects');
+        console.log(`${tag} F ok: ${JSON.stringify(f)}`);
+      } else {
+        // the phone upright: the footer row is full (nine buttons), so the footer's item is hidden and the drawer's copy shows, under the stage buttons
+        assert.deepEqual(await t.visibleButtons(), [], `${tag} F: no connect button in the footer on a phone upright (the drawer is closed)`);
+        await t.press('.sk-sidebar-chevron');
+        await t.cdp.waitFor(`document.querySelector('.sk-sidebar-chevron').getAttribute('aria-expanded') === 'true'`, 'the drawer open');
+        await sleep(400);
+        assert.deepEqual(await t.visibleButtons(), ['drawer'], `${tag} F: exactly one connect button shows (the drawer's)`);
+        const d = await evalJs(`(() => { const r = document.querySelector('.sk-sidebar-slot .esp-connect-compact'), b = r.querySelector('button').getBoundingClientRect(), st = document.querySelector('.sk-sidebar-stages');
+          return { state: r.dataset.state, look: r.dataset.look, word: r.querySelector('.esp-connect-word').textContent, h: Math.round(b.height), l: Math.round(b.left), r: Math.round(b.right), vw: innerWidth, underStages: !st || st.getBoundingClientRect().bottom <= b.top + 1 }; })()`);
+        assert.deepEqual([d.state, d.look, d.word, d.underStages], ['linked', 'plain', 'Board', true], `${tag} F: the drawer's button: linked, plain, under the stage buttons: ${JSON.stringify(d)}`);
+        assert(d.h >= 44 && d.l >= 0 && d.r <= d.vw, `${tag} F: the drawer's button is a 44 px touch target inside the screen: ${JSON.stringify(d)}`);
+        await t.shot(`${host}-${viewName}-drawer-board.png`, '.sk-sidebar', { pad: 0, scale: 2 });
+        await t.press('.sk-sidebar-slot .esp-connect-button'); // a tap while linked disconnects
+        await t.waitState('off', 'a tap in the drawer disconnects');
+        assert.equal(await evalJs(`document.querySelector('.sk-sidebar-slot .esp-connect-compact').dataset.state`), 'off', `${tag} F: the drawer's button is off too (in step)`);
+        console.log(`${tag} F ok: drawer ${JSON.stringify(d)}, footer ${JSON.stringify(foot)}`);
+      }
+    });
+  }
+}
+
+// ── G. Pen Plotter and Trace: nothing, even with the setting stored on ──
+for (const app of ['penplotter', 'trace']) {
+  await session(app, 'desktop', async (t) => {
+    await t.open();
+    await t.settings({ ESP_PANEL: true });
+    await t.open();
+    await t.cdp.waitFor(`!!document.getElementById('btn-settings')`, app + ' footer gear');
+    await sleep(800);
+    const r = await t.cdp.evalJs(`({ button: !!document.querySelector('.esp-connect'), row: !!document.querySelector('[data-row="ESP_PANEL"]') })`);
+    assert.deepEqual(r, { button: false, row: false }, `${app} G: no connect button, no row: ${JSON.stringify(r)}`);
+    assert.equal(t.vendorFetched(), false, `${app} G: the client is never fetched`);
+    console.log(`${app} G ok: ${JSON.stringify(r)}, client not fetched`);
+  });
+}
+
+const crypto = await import('node:crypto');
+for (const f of md5s) console.log(`md5 ${crypto.createHash('md5').update(fs.readFileSync(path.join(EVID, f))).digest('hex')}  .evidence/1184/${f}`);
+console.log('esp-connect-1184-live: ok');

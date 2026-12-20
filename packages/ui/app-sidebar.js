@@ -35,7 +35,7 @@
 // The app's name comes from THE registry (#ui/app-registry.js): one source for the header button, the tab title and the favicon.
 import { APPS, appById, appHref, appIconDataUri } from './app-registry.js';
 import { SHORT_VIEWPORT_QUERY } from './short-viewport.js';
-import { buildStageAction } from './app-header.js'; // TASK 880: a stage's declared actions, built as the header builds them
+import { buildStageAction, HEADER_NARROW_QUERY } from './app-header.js'; // TASK 880: a stage's declared actions, built as the header builds them
 import { showContextMenu, closeContextMenu } from './context-menu.js'; // TASK 1110: THE menu, dropped from the workspace switch
 
 // THE gear artwork (Settings), drawn once: the drawer's style / gear items below and the footer's Settings button (app-footer.js) wrap it.
@@ -94,6 +94,10 @@ a.sk-sidebar-app:hover { background: var(--sk-sidebar-hover, rgba(127,127,127,0.
 .sk-sidebar-app img { width: 24px; height: 24px; flex: 0 0 auto; display: block; }
 .sk-sidebar-chevron { display: none; }
 .sk-stage-switch { display: none; }
+/* TASK 1184: the slot for other modules' items (placeInDrawer): a phone upright only */
+.${DRAWER_SLOT_CLASS} { display: none; }
+@media ${HEADER_NARROW_QUERY} { .${DRAWER_SLOT_CLASS} { display: flex; flex-direction: column; gap: 2px; padding: 0 12px; } .${DRAWER_SLOT_CLASS} button { min-height: 44px; } }
+@media ${SHORT_VIEWPORT_QUERY} { .${DRAWER_SLOT_CLASS} { display: none; } }
 @media (max-width: 640px), ${SHORT_VIEWPORT_QUERY} {
   .sk-sidebar-stages { display: flex; flex-wrap: wrap; gap: 6px; padding: 12px 12px 10px; border-bottom: 1px solid var(--sk-sidebar-sep, rgba(127,127,127,0.3)); }
   .sk-sidebar-stage { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; padding: 0 12px;
@@ -163,6 +167,19 @@ a.sk-sidebar-app:hover { background: var(--sk-sidebar-hover, rgba(127,127,127,0.
   document.head.appendChild(s); stylesInjected = true;
 }
 
+/** TASK 1184: the drawer's slot for another module's items (placeInDrawer): shown on a phone upright only (app-header.js HEADER_NARROW_QUERY, not the short
+ *  viewport), where the footer hides what was put beside its gear (footer-slot.js placeBesideSettings); under the stage buttons, re-attached on every repaint. */
+export const DRAWER_SLOT_CLASS = 'sk-sidebar-slot';
+
+/** TASK 1184: put `el` in the drawer's slot (DRAWER_SLOT_CLASS): THE phone-upright place of the ESP Panel's connect button (esp-panel-design.js).
+ *  Returns { remove() }, or null where the page has no drawer (nothing is placed). */
+export function placeInDrawer(el, doc = globalThis.document) {
+  const slot = doc ? doc.querySelector('.' + DRAWER_SLOT_CLASS) : null;
+  if (!slot) return null;
+  slot.append(el);
+  return { remove: () => el.remove() };
+}
+
 export function createAppSidebar({ current, docName = 'Untitled', actions = [], views = {}, onRenameDoc = null, status = null, stages = [], activeStage = null, onStageChange = null, appSwitch = true } = {}) {
   injectStyles();
   const cur = appById(current);
@@ -183,6 +200,7 @@ export function createAppSidebar({ current, docName = 'Untitled', actions = [], 
   const drawer = document.createElement('aside'); drawer.className = 'sk-sidebar'; drawer.setAttribute('role', 'dialog'); // aria-modal only while open (TASK 783): the chevron in the tab strip keeps the focus when it closes, and is not an overlay then
   drawer.setAttribute('aria-label', 'App menu');
   const content = document.createElement('div'); content.className = 'sk-sidebar-content';
+  const slot = document.createElement('div'); slot.className = DRAWER_SLOT_CLASS; slot.dataset.section = 'slot'; content.append(slot); // TASK 1184: placeInDrawer's items, findable before the first opening; re-attached on every main repaint
   const chevron = document.createElement('button'); chevron.type = 'button'; chevron.className = 'sk-sidebar-chevron'; chevron.setAttribute('aria-label', 'Open menu'); chevron.setAttribute('aria-expanded', 'false'); chevron.title = 'Menu';
   chevron.innerHTML = SIDEBAR_ICONS.chevron; // TASK 819: mounted by the host at the start of the document tab strip (the phone breakpoints only show it)
   drawer.append(content);
@@ -249,6 +267,7 @@ export function createAppSidebar({ current, docName = 'Untitled', actions = [], 
       }
       content.appendChild(sb);
     }
+    content.appendChild(slot); // TASK 1184
     if (name != null || status) {
       const top = document.createElement('div'); top.className = 'sk-sidebar-top';
       if (name != null) {

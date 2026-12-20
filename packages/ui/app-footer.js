@@ -39,8 +39,9 @@ import { matchesShortcut, titleWithShortcut, shortcutHint, onShortcutsChange } f
 import { mountTooltip } from '#ui/hint.js';
 import { CHROME_HINTS } from '#ui/design-hints.js';
 import { isTextEditingTarget } from '#ui/clipboard.js';
-import { FOOTER_END_CLASS, FOOTER_PHONE_MIN_W } from '#ui/footer-slot.js'; // TASK 776: the right end also holds THE Save button and THE account avatar (the project layer puts them there)
+import { FOOTER_END_CLASS, FOOTER_PHONE_MIN_W, SETTINGS_BUTTON_ID, FOOTER_ITEM_CLASS } from '#ui/footer-slot.js'; // TASK 776: the right end also holds THE Save button and THE account avatar (the project layer puts them there)
 import { SHORT_VIEWPORT_QUERY } from '#ui/short-viewport.js';
+import { HEADER_NARROW_QUERY } from '#ui/app-header.js'; // TASK 1184: a footer item moves to the drawer on a phone upright
 import { listenOutsidePress } from '#ui/outside-press.js';
 import { createLongPress } from '#ui/long-press.js';
 import { showContextMenu } from '#ui/context-menu.js';
@@ -58,6 +59,11 @@ function injectStyles() {
   s.id = 'sk-footer-styles';
   s.textContent = `
 :root { --sk-footer-clear: 0px; --sk-footer-h: 40px; --sk-footer-btn-w: 32px; --sk-footer-btn-h: 32px; --sk-footer-btn-icon: 22px; --sk-footer-danger: var(--sk-error, #ef4444); --sk-footer-danger-gap: 6px; }
+/* TASK 1184: an item another module put beside the gear (footer-slot.js placeBesideSettings): its holder has no box; on a phone upright the row is full (nine
+   buttons), so it is hidden there and the module shows its copy in the drawer (app-sidebar.js placeInDrawer); a phone sideways (the short viewport) keeps it */
+.${FOOTER_ITEM_CLASS} { display: contents; }
+@media ${HEADER_NARROW_QUERY} { .${FOOTER_ITEM_CLASS} { display: none; } }
+@media ${SHORT_VIEWPORT_QUERY} { .${FOOTER_ITEM_CLASS} { display: contents; } }
 :where(:root) { --sk-footer-ink: #111827; }
 @media (pointer: coarse) {
   :root { --sk-footer-btn-w: 44px; --sk-footer-btn-h: 44px; --sk-footer-btn-icon: 28px; --sk-footer-h: var(--sk-footer-btn-h); }
@@ -77,8 +83,9 @@ function injectStyles() {
   :root { --sk-footer-clear: calc(var(--sk-footer-btn-h) + 2 * var(--sk-canvas-inset, 8px)); } /* TASK 819: the band the floating footer occupies at the screen's bottom-left; a host's own bottom-left overlay (a chip, a readout, the foot of a side panel) lifts / pads by it so the buttons never cover it (0 where the footer is a docked row) */
   /* TASK 819: tucked in the lower-left corner of the screen (8 px in, 8 px up) in every stage; where a Design surface shows (refresh() sets sk-footer-rail) the tool rail is on the left, so the cluster sits inside the canvas frame, right of the rail, as before */
   body .sk-footer.sk-footer-rail, body .sk-statusbar.sk-footer-rail { left: calc(var(--sk-rail-w) + var(--sk-canvas-edge, 0px)); bottom: calc(var(--sk-canvas-edge, 0px) + var(--sk-canvas-inset, 8px)); }
-  body .sk-footer .sk-history-btn, body .sk-footer .sk-footer-btn, body .sk-footer .sk-save, body .sk-footer .sk-account, body .sk-statusbar .sk-history-btn, body .sk-statusbar .sk-footer-btn, body .sk-statusbar .sk-save, body .sk-statusbar .sk-account { pointer-events: auto; }
-  body .sk-footer .sk-history-btn, body .sk-footer .sk-footer-btn, body .sk-footer .sk-save, body .sk-footer .sk-account-circle, body .sk-statusbar .sk-history-btn, body .sk-statusbar .sk-footer-btn, body .sk-statusbar .sk-save, body .sk-statusbar .sk-account-circle { background: var(--sk-header-bg, #f1f5f9); box-shadow: 0 1px 3px rgba(0,0,0,0.3); } /* TASK 826: the account button's visible shape is its round CIRCLE (the button box stays the hit target; painting the 35 x 44 box put an oval behind the circle); a picture / initials circle keeps its accent fill */
+  body .sk-footer .sk-history-btn, body .sk-footer .sk-footer-btn, body .sk-footer .sk-save, body .sk-footer .sk-account, body .sk-statusbar .sk-history-btn, body .sk-statusbar .sk-footer-btn, body .sk-statusbar .sk-save, body .sk-statusbar .sk-account, body .sk-footer .${FOOTER_ITEM_CLASS}, body .sk-statusbar .${FOOTER_ITEM_CLASS} { pointer-events: auto; } /* TASK 1184: an item another module put in (footer-slot.js placeBesideSettings) */
+  body .sk-footer .sk-history-btn, body .sk-footer .sk-footer-btn, body .sk-footer .sk-save, body .sk-footer .sk-account-circle, body .sk-statusbar .sk-history-btn, body .sk-statusbar .sk-footer-btn, body .sk-statusbar .sk-save, body .sk-statusbar .sk-account-circle, body .sk-footer .${FOOTER_ITEM_CLASS} > *, body .sk-statusbar .${FOOTER_ITEM_CLASS} > * { background: var(--sk-header-bg, #f1f5f9); box-shadow: 0 1px 3px rgba(0,0,0,0.3); }
+  body .sk-footer .${FOOTER_ITEM_CLASS} > *, body .sk-statusbar .${FOOTER_ITEM_CLASS} > * { height: var(--sk-footer-btn-h); padding: 0 6px; border-radius: 6px; } /* TASK 1184: an item put in (the ESP connect button) sits on a tile like the footer's own buttons, over the canvas */ /* TASK 826: the account button's visible shape is its round CIRCLE (the button box stays the hit target; painting the 35 x 44 box put an oval behind the circle); a picture / initials circle keeps its accent fill */
   body .sk-footer .sk-account-circle:not(.person), body .sk-statusbar .sk-account-circle:not(.person) { background: var(--sk-sidebar-accent, var(--sk-selection, #2c65ff)); }
 }
 .sk-footer { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: flex; align-items: center; justify-content: space-between; gap: 8px; box-sizing: border-box;
@@ -339,7 +346,7 @@ export function mountAppFooter({ router, view = () => null, footer = null, param
   let settingsBtn = null, stopSettingsWatch = null, openAtPress = null;
   if (settings) {
     const panelOpen = () => !settings.el.classList.contains('sk-hidden');
-    settingsBtn = mk(end, 'btn-settings', 'Settings', 'icon-recenter', 'ink');
+    settingsBtn = mk(end, SETTINGS_BUTTON_ID, 'Settings', 'icon-recenter', 'ink');
     tip(settingsBtn, 'Settings', null, CHROME_HINTS.settings);
     settingsBtn.innerHTML = GEAR_ICON;
     settingsBtn.setAttribute('aria-pressed', String(panelOpen()));

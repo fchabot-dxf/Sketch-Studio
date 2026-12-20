@@ -23,8 +23,9 @@ const BOX = { dual: { kind: 'polygon', labels: ['R', 'N'], separator: 'sides', q
 /** The side count in force: what is typed in the open box, else the remembered one, clamped to the declared range. */
 export const polygonSides = (state) => clampPolygonSides(live.sides != null ? live.sides : (state && state.polygonSides));
 
-/** The remembered side count: state.polygonSides, kept across sessions in localStorage (the key the ribbon's old field used). */
-function rememberSides(state, n) {
+/** The remembered side count: state.polygonSides, kept across sessions in localStorage (the key the ribbon's old field used). TASK 1180: exported, the
+ *  ONE write of it, shared with the ESP Panel's Sides field (n already clamped: clampPolygonSides). A tool setting: no undo step. */
+export function rememberPolygonSides(state, n) {
     state.polygonSides = n;
     try { localStorage.setItem(SIDES_KEY, String(n)); } catch (_) { /* storage blocked: it is still remembered for this session */ }
 }
@@ -156,7 +157,7 @@ export function createPolygon(state, endPt, vertexSnap = null) {
     const vertexId = state.genJ();
     state.joints.set(vertexId, { x: endPt.x, y: endPt.y, fixed: false });
     const built = makePolygon(state.joints, state.active.start, vertexId, sides, state.genJ, !!state.isConstructionMode);
-    rememberSides(state, sides);
+    rememberPolygonSides(state, sides);
     for (const s of built.shapes) state.shapes.push(s);
     for (const c of built.constraints) addConstraint(state, c.type, c);
     // TASK 1013 (B-19b): a typed radius (or formula `d1 / 2`) becomes a driving dimension from the centre to the first corner (TASK 1050: no radial line)

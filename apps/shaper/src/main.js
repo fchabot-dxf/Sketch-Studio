@@ -15,6 +15,7 @@ import { deserializeDocument } from '#core/document.js';
 import { applyShaperDoc } from './shaper-doc.js';
 import { dbg } from '#core/debug.js';
 import { createStylePanel } from '#ui/style-panel.js'; // U3b: shared settings modal (with the doc-unit toggle)
+import { mountEspPanelSetting, ESP_PANEL_SETTING } from '#ui/esp-panel-design.js'; // TASK 1180: the optional ESP Panel board (nothing loads while its setting is off)
 import { mountAppChrome } from '#ui/app-chrome.js';
 import { forgetOldLogin } from './shaperhub-login.js'; // TASK 758: the app keeps no ShaperHub login; an earlier version's copy is deleted at start
 import { SIDEBAR_ICONS } from '#ui/app-sidebar.js';
@@ -148,6 +149,8 @@ startShaperApp({
     stylePanel.render(document.body);
     return stylePanel;
   },
+  // TASK 1180: Settings > ESP panel > "Connect ESP panel": the board's Board | Screen switches go under that row of this page's Settings
+  mountEspPanel: ({ stylePanel, ...design }) => mountEspPanelSetting({ hostId: 'shaper', ...design, settingsRow: stylePanel.rowOf(ESP_PANEL_SETTING) }),
   mountDesignBrowser: ({ state, engine }) => mountShaperBrowser({ state, engine }), // shaper-browser.js
   createStlImporter, // TASK 790 / 885: stl-import.js (the STL card in Prepare; the drawer's Open / Insert STL and the toolbar's Insert STL call it)
   prepareLeadGroups: (app) => [insertStlGroup(app)], // TASK 841 / 885: the Prepare toolbar's INSERT section

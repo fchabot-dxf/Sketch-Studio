@@ -26,6 +26,7 @@ import {
 // min/max/step). Any control may declare `showWhen: { key, in: [values] }`: shown only while that setting's value (DOC_UNIT
 // defaults to 'mm') is in the list; no showWhen = always shown. TASK 728: showWhen may also be a LIST of such conditions (shown while all hold),
 // and `hideWhen` (one condition or a list) hides the row while all of its conditions hold.
+// TASK 1180: `hosts: [hostId...]` = the row exists only in those hosts' panels (createStylePanel's hostId); no hosts = in every host.
 const sampleNumber = (n) => (n === 0 ? '0' : '0.' + '0'.repeat(n));
 const precisionOptions = (max, suffix = '') => Array.from({ length: max + 1 }, (_, n) => ({ value: n, label: sampleNumber(n) + suffix }));
 // Task 728: an inch document showing fractions (the length-format decider's own condition, lengthFraction in #core/settings-manager.js)
@@ -73,7 +74,14 @@ const CONTROLS = [
   { tab: 'glyphs', key: 'DIM_LABEL_BOX',          label: 'Dimension Label Box',  type: 'checkbox' },
   { tab: 'glyphs', key: 'LABEL_FONT_FAMILY',      label: 'Dimension Font',       type: 'select',
     options: [{ value: '', label: 'Inherited' }, { value: 'Segoe UI, Arial, Helvetica, sans-serif', label: 'Segoe UI / Arial (sans)' }] },
+  // TASK 1180: the ESP Panel board (#ui/esp-panel-design.js: the host wires it, and puts the board's Board | Screen switches under this row). Only the hosts
+  // that carry the board's profile; turning it on is the click that asks the browser for the board (Bluetooth).
+  { tab: 'esp', key: 'ESP_PANEL',                label: 'Connect ESP panel',    type: 'checkbox', hosts: ['sketchstudio', 'shaper'] },
 ];
+
+/** TASK 1180: the declared row of setting `key` ({ key, label, type, options?, min?, max?, step? }), or null: another view of the same setting (the ESP
+ *  Panel's Quick page) reads its label and choices here instead of typing them again. */
+export const settingControl = (key) => CONTROLS.find((c) => c.key === key) || null;
 
 // every condition of a showWhen / hideWhen (one or a list) holds for these settings
 const allHold = (conds, all) => [].concat(conds).every((c) => c.in.includes(all[c.key] || 'mm'));
@@ -83,8 +91,16 @@ const TABS = [
   { id: 'grid', label: 'Grid & Snap' },
   { id: 'glyphs', label: 'Glyphs' },
   { id: 'units', label: 'Units' },
-  { id: 'shortcuts', label: 'Shortcuts' }, // TASK 727: this app's keyboard shortcuts (shortcuts-list.js)
+  { id: 'shortcuts', label: 'Shortcuts', own: true }, // TASK 727: this app's keyboard shortcuts (shortcuts-list.js; own: its content is not CONTROLS rows)
+  { id: 'esp', label: 'ESP' }, // TASK 1180: the ESP Panel board (its row is in SketchStudio and Shaper only); 'ESP': the six tabs fit one row of the 440 px panel
 ];
+
+/** TASK 1180: host `hostId`'s rows (a row with `hosts` exists only in those hosts) and its tabs (a tab with none of them is left out, unless its content is
+ *  its own), as its Settings panel shows them. */
+export function hostSettings(hostId) {
+  const controls = CONTROLS.filter((c) => !c.hosts || c.hosts.includes(hostId));
+  return { controls, tabs: TABS.filter((t) => t.own || controls.some((c) => c.tab === t.id)) };
+}
 
 let stylesInjected = false;
 function injectStyles() {
@@ -143,6 +159,7 @@ select.sk-style-input { max-width: 100%; }
   .sk-style-tab, .sk-style-btn { min-height: 44px; font-size: 14px; padding: 4px 14px; }
   .sk-style-input { min-height: 44px; min-width: 44px; font-size: 14px; }
   .sk-style-slider { height: 44px; }
+  .sk-style-row .esp-place-switch { min-height: 44px; } /* TASK 1180: the ESP Panel's Board | Screen switches under its row (the client's own control) */
 }
 `;
   document.head.appendChild(s);
@@ -159,6 +176,7 @@ select.sk-style-input { max-width: 100%; }
  */
 export function createStylePanel({ settings = SettingsManager, title = 'Settings', hostId = 'default' } = {}) {
   injectStyles();
+  const { controls, tabs } = hostSettings(hostId); // TASK 1180: this host's rows and tabs
   const controlEls = {}; // key -> { input, slider? }
   let isOpen = false, escHandler = null, stopOutside = null, opener = null;
 
@@ -259,15 +277,15 @@ export function createStylePanel({ settings = SettingsManager, title = 'Settings
   // Tabs: the control->tab mapping is the declared `tab` of each CONTROLS entry; the Units tab holds the document unit.
   const tabBar = document.createElement('div'); tabBar.className = 'sk-style-tabs'; tabBar.setAttribute('role', 'tablist');
   const tabBtns = {}, tabPanels = {};
-  for (const t of TABS) {
+  for (const t of tabs) {
     const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'sk-style-tab'; btn.textContent = t.label;
     btn.id = 'sk-style-tab-' + t.id; btn.dataset.tab = t.id; btn.setAttribute('role', 'tab');
     btn.addEventListener('click', () => selectTab(t.id));
     btn.addEventListener('keydown', (e) => {
-      const i = TABS.findIndex((x) => x.id === t.id);
-      const n = e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? TABS.length - 1 : null;
+      const i = tabs.findIndex((x) => x.id === t.id);
+      const n = e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : null;
       if (n === null) return;
-      e.preventDefault(); const to = TABS[(n + TABS.length) % TABS.length].id; selectTab(to); tabBtns[to].focus();
+      e.preventDefault(); const to = tabs[(n + tabs.length) % tabs.length].id; selectTab(to); tabBtns[to].focus();
     });
     const panel = document.createElement('div'); panel.className = 'sk-style-tabpanel'; panel.setAttribute('role', 'tabpanel');
     panel.setAttribute('aria-labelledby', btn.id); panel.dataset.tab = t.id;
@@ -281,10 +299,10 @@ export function createStylePanel({ settings = SettingsManager, title = 'Settings
     mountHint({ id: key, label, labelEl, after, fields: field ? [field] : [], text, doc });
   }
   body.appendChild(tabBar);
-  for (const spec of CONTROLS) tabPanels[spec.tab].appendChild(buildControl(spec));
+  for (const spec of controls) tabPanels[spec.tab].appendChild(buildControl(spec));
   const shortcutsList = createShortcutsList({ hostId });
   tabPanels.shortcuts.appendChild(shortcutsList.el);
-  for (const t of TABS) body.appendChild(tabPanels[t.id]);
+  for (const t of tabs) body.appendChild(tabPanels[t.id]);
 
   // ONE document-unit control for every host (writes DOC_UNIT; cut params, dimension edit etc. re-read it on change). TASK 1120: it shows the OPEN design's unit.
   const unitRow = document.createElement('div'); unitRow.className = 'sk-style-tpl';
@@ -299,8 +317,8 @@ export function createStylePanel({ settings = SettingsManager, title = 'Settings
 
   const tabStoreKey = 'sketch-studio-style-tab:' + hostId;
   function selectTab(id) {
-    if (!tabPanels[id]) id = TABS[0].id;
-    for (const t of TABS) {
+    if (!tabPanels[id]) id = tabs[0].id;
+    for (const t of tabs) {
       const on = t.id === id;
       tabPanels[t.id].hidden = !on; tabBtns[t.id].setAttribute('aria-selected', on ? 'true' : 'false'); tabBtns[t.id].tabIndex = on ? 0 : -1;
       tabBtns[t.id].classList.toggle('sk-active', on);
@@ -387,7 +405,7 @@ export function createStylePanel({ settings = SettingsManager, title = 'Settings
   const editing = (...els) => els.some((e) => e && e === el.ownerDocument.activeElement);
   function populate() {
     const all = settings.getAll();
-    for (const spec of CONTROLS) {
+    for (const spec of controls) {
       const c = controlEls[spec.key]; if (!c) continue;
       if (spec.showWhen || spec.hideWhen) c.row.hidden = (!!spec.showWhen && !allHold(spec.showWhen, all)) || (!!spec.hideWhen && allHold(spec.hideWhen, all));
       if (editing(c.input, c.slider)) continue;
@@ -436,6 +454,8 @@ export function createStylePanel({ settings = SettingsManager, title = 'Settings
   return {
     el, open, close, toggle,
     render: (container) => { if (container) container.appendChild(el); return el; },
+    /** TASK 1180: the row of setting `key` in this host's panel, or null (a row this host does not have): a host puts a row's own extra under it. */
+    rowOf: (key) => (controlEls[key] ? controlEls[key].row : null),
     destroy: () => { close(); shortcutsList.destroy(); unsubSync(); try { unsub && unsub(); } catch (_) {} try { el.remove(); } catch (_) {} },
   };
 }

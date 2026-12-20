@@ -66,8 +66,11 @@ const CREATE = [
 ];
 // TRACE-1: Edit/modify tools — trim + break. No cursor-manager symbols yet; icons provided as SVG inline.
 const EDIT = [
-  { tool: TOOL_MODES.TRIM,  iconSvg: '<path d="M4 12h6M14 12h6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="12" r="2" fill="#ef4444"/>', label: 'Trim', shortcut: 'tool.trim' },
-  { tool: TOOL_MODES.BREAK, iconSvg: '<path d="M5 12h5M14 12h5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="12" r="2" stroke="#fbbf24" stroke-width="2" fill="none"/>', label: 'Break', shortcut: 'tool.break' },
+  // TASK 1180: Trim and Break differ by SHAPE, not only by the colour of a dot (a one-colour picture, the ESP Panel's, kept them apart by nothing).
+  // Trim: the crossing curve that bounds it, the part kept solid, the part that goes away dashed in red. Break: one line in two pieces, the amber ring at the
+  // break point between their two ends.
+  { tool: TOOL_MODES.TRIM,  iconSvg: '<path d="M14 4v16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M3 12h11" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M16.5 12h5" stroke="#ef4444" stroke-width="2" stroke-dasharray="2 1.5"/>', label: 'Trim', shortcut: 'tool.trim' },
+  { tool: TOOL_MODES.BREAK, iconSvg: '<path d="M3 12h6.5M14.5 12h6.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M9.5 8.5v7M14.5 8.5v7" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="12" r="1.6" stroke="#fbbf24" stroke-width="1.6" fill="none"/>', label: 'Break', shortcut: 'tool.break' },
   // TASK 760 (owner: "beside Break"): Close path. Switching to it closes the selection's open chains, else waits for a click on one (#ui/close-path-actions.js).
   // Icon: an open outline, its two ends dotted, the closing segment in the warning amber the open-end markers use.
   { tool: TOOL_MODES.CLOSE_PATH, label: 'Close', title: 'Close path: join the two free ends of an open outline', ariaLabel: 'Close Path', shortcut: 'tool.closePath',
@@ -122,6 +125,27 @@ export const RIBBON_SECTIONS = Object.freeze([
 /** The tools of a RIBBON_SECTIONS entry in a host: its tools, then its profileTools when the host opts in to profiles. */
 export function sectionTools(section, { profiles = false } = {}) {
   return profiles && section.profileTools ? [...section.tools, ...section.profileTools] : section.tools;
+}
+
+/** TASK 1180: the id of a ribbon tool's button (its own id, else tool-<tool>, else action-<action>): THE id the user's bar layout (#ui/ribbon-layout.js) keeps. */
+export const ribbonToolId = (t) => t.id || (t.tool ? 'tool-' + t.tool : 'action-' + t.action);
+
+/** TASK 1180: a ribbon tool's inline icon (its `iconSvg`, the drawing inside a 24 x 24 box) as a whole <svg>: THE wrapper the ribbon's buttons use and the
+ *  ESP Panel reads (a tool with `icon` is a cursor-manager symbol instead: iconMarkup there). */
+export function inlineIconSvg(iconSvg, cls = 'sk-ribbon-ic') {
+  return `<svg class="${cls}" viewBox="0 0 24 24" fill="none" aria-hidden="true">${iconSvg}</svg>`;
+}
+
+/** TASK 1180: the variant a Rect / Slot / Arc tool draws now (`t` a ribbon tool with `variants`): state[t.modeKey], else its first (default) variant. */
+export const toolVariantMode = (state, t) => (state && state[t.modeKey]) || t.variants[0].mode;
+
+/** TASK 1180: choose variant `mode` of a Rect / Slot / Arc tool (`t` a ribbon tool with `variants`): THE write of state[t.modeKey], shared by the ribbon's
+ *  variant menu and the ESP Panel. The active tool's half-made draw starts again when the variant changes (TASK 1030 I-04: it was the old shape). A tool
+ *  setting: no undo step. The ribbon's button shows the variant at its next refresh(). */
+export function chooseToolVariant(state, t, mode) {
+  const restart = state.currentTool === t.tool && toolVariantMode(state, t) !== mode;
+  state[t.modeKey] = mode;
+  if (restart) restartActiveTool(state);
 }
 
 // TASK 740: every built-in button, for tests/shortcuts.test.js (each names its shortcut). Not tools of their own: the Rect / Slot / Arc variant rows (they
@@ -384,9 +408,7 @@ export function createToolRibbon({ state, appId = 'default', extraGroups = [], o
   // Each tool of a section is an ITEM: { id, label, btn (its bar button), tool?, run(anchor) }. The bar button and the dropdown row both call run.
   function toolItem(t) {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'sk-ribbon-btn';
-    if (t.id) b.id = t.id;
-    else if (t.tool) b.id = 'tool-' + t.tool;
-    else if (t.action) b.id = 'action-' + t.action;
+    b.id = ribbonToolId(t);
     const retitle = () => { b.title = titleWithShortcut(t.title || t.label, t.shortcut); }; // TASK 740: "Line (L)" (every built-in button names its shortcut)
     retitle(); retitles.push(retitle);
     if (t.tool) b.dataset.tool = t.tool;
@@ -395,9 +417,7 @@ export function createToolRibbon({ state, appId = 'default', extraGroups = [], o
     const hintKey = t.tool || t.action;
     attachTip(b, hintKey, t.ariaLabel || t.title || t.label, t.shortcut);
     // Support both symbol-id icons (icon) and raw inline SVG paths (iconSvg) for newer tools
-    const icon = t.iconSvg
-      ? `<svg class="sk-ribbon-ic" viewBox="0 0 24 24" fill="none" aria-hidden="true">${t.iconSvg}</svg>`
-      : iconSvg(t.icon);
+    const icon = t.iconSvg ? inlineIconSvg(t.iconSvg) : iconSvg(t.icon);
     b.innerHTML = icon + `<span class="sk-ribbon-lbl">${t.label}</span>`;
     const run = () => {
       if (t.action) {
@@ -414,18 +434,30 @@ export function createToolRibbon({ state, appId = 'default', extraGroups = [], o
     return { id: b.id, label: t.label, btn: b, tool: t.tool || null, hintKey, shortcut: t.shortcut || null, run };
   }
   const variantPops = [];
+  const variantShows = []; // TASK 1180: each variant button's showVariant (its icon follows the state's variant)
   function variantItem(t) {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'sk-ribbon-btn sk-ribbon-dd';
     b.dataset.tool = t.tool;
     const retitle = () => { b.title = titleWithShortcut(t.label, t.shortcut); }; // TASK 740: "Rect (R)"
     retitle(); retitles.push(retitle);
-    if (t.tool) b.id = 'tool-' + t.tool;
+    b.id = ribbonToolId(t);
     attachTip(b, t.tool, t.label, t.shortcut);
-    const activeMode = (state && state[t.modeKey]) || t.variants[0].mode;
+    const activeMode = toolVariantMode(state, t);
     const initialVariant = t.variants.find(v => v.mode === activeMode) || t.variants[0];
     b.innerHTML = iconSvg(initialVariant.icon) + `<span class="sk-ribbon-lbl">${t.label}</span><span class="sk-ribbon-dd-ind"></span>`;
     const useEl = b.querySelector('use');
     toolBtns.push({ btn: b, tool: t.tool });
+    // TASK 1180: the button's icon and the menu's lit row show the variant in the state, whoever chose it (this menu, the ESP Panel): refresh() runs it
+    let shownMode = activeMode;
+    const showVariant = () => {
+      const mode = toolVariantMode(state, t);
+      if (mode === shownMode) return;
+      shownMode = mode;
+      const v = t.variants.find((x) => x.mode === mode) || t.variants[0];
+      if (useEl) useEl.setAttribute('href', '#' + v.icon);
+      menu.querySelectorAll('.sk-ribbon-menu-item').forEach(i => i.classList.toggle('active', i.dataset.mode === mode));
+    };
+    variantShows.push(showVariant);
 
     const menu = document.createElement('div'); menu.className = 'sk-ribbon-menu';
     const pop = createPopover(menu, el);
@@ -436,13 +468,11 @@ export function createToolRibbon({ state, appId = 'default', extraGroups = [], o
       if (activeMode === v.mode) item.classList.add('active');
       item.addEventListener('click', (ev) => {
         ev.stopPropagation();
-        // TASK 1030 (I-04): the active tool's button keeps its half-made draw; ANOTHER variant of it starts the tool again (the draw was the old shape)
-        const restart = !!state && state.currentTool === t.tool && state[t.modeKey] !== v.mode;
-        if (state) state[t.modeKey] = v.mode;
-        if (useEl) useEl.setAttribute('href', '#' + v.icon);
-        menu.querySelectorAll('.sk-ribbon-menu-item').forEach(i => i.classList.toggle('active', i.dataset.mode === v.mode));
+        // TASK 1030 (I-04): the active tool's button keeps its half-made draw; ANOTHER variant of it starts the tool again (the draw was the old shape).
+        // TASK 1180: chooseToolVariant is that write (shared with the ESP Panel); showVariant paints it.
+        if (state) chooseToolVariant(state, t, v.mode);
+        showVariant();
         pop.close();
-        if (restart) restartActiveTool(state);
         selectTool(t.tool);
         fire(t.eventName, v.mode);
       });
@@ -702,6 +732,7 @@ export function createToolRibbon({ state, appId = 'default', extraGroups = [], o
   function refresh() {
     const cur = state && state.currentTool;
     toolBtns.forEach(({ btn, tool }) => btn.classList.toggle('active', tool === cur));
+    variantShows.forEach((show) => show());
     if (lockBtn) { // (TASK S3: a ribbon without the sketcher's sections has no Lock)
       const lock = state ? selectionLockState(state) : { has: false, locked: false };
       lockBtn.disabled = !lock.has;

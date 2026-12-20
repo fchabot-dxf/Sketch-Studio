@@ -6,6 +6,7 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
 import { launchBrowser, sleep } from './helpers/cdp-browser.js';
+import { hostSettings } from '../packages/ui/style-panel.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 import { frameDesignLive } from './helpers/frame-design.js'; // TASK 1172: Design framed on the drawing before Toolpath follows it
 import { previewLive } from './helpers/prepare-open-live.js'; // TASK 817: the open operation's paths are drawn on its Preview
@@ -123,17 +124,20 @@ try {
   await hoverEl('#btn-settings');
   await waitFor(`(() => { const t = document.querySelector('.sk-tooltip:not([hidden])'); return !!t && /Settings|Customize/i.test(t.textContent); })()`, 'Settings tooltip');
 
-  // Open Settings panel -> verify all 5 tabs on ONE horizontal row on desktop + working `i` hint
+  // Open Settings panel -> verify ALL of Shaper's declared tabs on ONE horizontal row on desktop + working `i` hint
+  // (TASK 1180: the expected tabs are style-panel.js's declared list for Shaper, hostSettings: Lines & Joints, Grid & Snap, Glyphs, Units, Shortcuts, ESP)
   await clickEl('#btn-settings');
   await waitFor(`!document.querySelector('.sk-style-panel').classList.contains('sk-hidden')`, 'Settings open');
   const tabMetrics = await evalJs(`(() => {
     const p = document.querySelector('.sk-style-panel');
     const tabs = [...p.querySelectorAll('.sk-style-tab')];
     const tops = [...new Set(tabs.map((t) => Math.round(t.getBoundingClientRect().top)))];
-    return { count: tabs.length, tops, panelWidth: Math.round(p.getBoundingClientRect().width) };
+    return { ids: tabs.map((t) => t.dataset.tab), tops, panelWidth: Math.round(p.getBoundingClientRect().width) };
   })()`);
-  assert.strictEqual(tabMetrics.count, 5, '5 settings tabs');
-  assert.strictEqual(tabMetrics.tops.length, 1, `all 5 Settings tabs fit on one row: ${JSON.stringify(tabMetrics)}`);
+  const declaredTabs = hostSettings('shaper').tabs.map((t) => t.id);
+  assert.deepStrictEqual(declaredTabs, ['lines', 'grid', 'glyphs', 'units', 'shortcuts', 'esp'], "Shaper's declared Settings tabs");
+  assert.deepStrictEqual(tabMetrics.ids, declaredTabs, 'the Settings panel shows every declared tab of Shaper, in order');
+  assert.strictEqual(tabMetrics.tops.length, 1, `all ${declaredTabs.length} Settings tabs fit on one row: ${JSON.stringify(tabMetrics)}`);
   await clickEl('.sk-style-panel .sk-hint-i');
   await waitFor(`(() => { const h = document.querySelector('.sk-style-panel .sk-hint:not([hidden])'); return !!h && h.textContent.length > 10; })()`, 'Settings row hint opens');
   await shot('settings-tabs.png', '.sk-style-panel', 12);

@@ -57,6 +57,10 @@ const UNUSED = [
   'packages/ui/vendor/three/addons/loaders/OBJLoader.js',
   'packages/ui/vendor/three/addons/loaders/3MFLoader.js',
   'packages/ui/vendor/three/addons/libs/fflate.module.js',
+  // TASK 1180: the ESP Panel board is the website's (its Settings carry the "Connect ESP panel" row; main.js wires it)
+  'packages/ui/esp-panel-design.js',
+  'packages/ui/vendor/esp-panel/panelProfile.js',
+  'packages/ui/vendor/esp-panel/espPanel.js',
 ];
 // USED: the panel's own boot, the shared wiring, the Fusion parts, Prepare (without Insert STL: TASK 885), Export, the Log, the vendored three.js
 const USED = [

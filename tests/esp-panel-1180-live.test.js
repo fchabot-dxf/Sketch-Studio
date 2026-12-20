@@ -200,6 +200,26 @@ async function phase(host, { phone = false } = {}) {
     const sinceP = board.msgs.slice(fromP).map((m) => m.t === 'page' ? 'page:' + m.id : m.t).filter((t) => t !== 'set' && t !== 'ping');
     assert(sinceP.indexOf('page:options') > sinceP.indexOf('layout') && sinceP.includes('layout'), `${tag} C: the page-to-front follows the layout that holds the options page: ${sinceP}`);
     console.log(`${tag} C: P with the board on Tools -> ${sinceP.join(' ')}`);
+    // TASK 1181: EVERY change to a tool with options brings the page forward (front: { changes: 'tool' }): Polygon -> Fillet (N; F is Fix) straight,
+    // with the board back on its Tools page; a tool without options (Trim, W) brings nothing forward. (Line has options here: Construction.)
+    const sinceKey = async (key, code, kc, ch, litId, what) => {
+      board.sock.send(JSON.stringify({ t: 'page', id: 'tools' })); // the user went back to the board's Tools page
+      await sleep(200);
+      const from = board.msgs.length;
+      await sendRealKey(send, key, code, kc, 0, ch);
+      await board.waitFor(() => board.values[litId] && board.values[litId].lit === true, what);
+      await sleep(600);
+      return board.msgs.slice(from).filter((m) => m.t === 'page').map((m) => m.id);
+    };
+    const toFillet = await sinceKey('n', 'KeyN', 78, 'n', 'tool.fillet', 'N lights Fillet');
+    assert(toFillet.length > 0 && toFillet.every((id) => id === 'options'), `${tag} C: Polygon -> Fillet brings Tool options to the front again (at once, and with the new layout): ${toFillet}`);
+    assert.equal(board.layout.pages[0].header, 'Fillet', `${tag} C: the options page names Fillet`);
+    const toTrim = await sinceKey('w', 'KeyW', 87, 'w', 'tool.trim', 'W lights Trim');
+    assert(!toTrim.includes('options'), `${tag} C: Trim (no options) brings no page forward: ${toTrim}`);
+    assert.equal(board.pages().join(), 'tools', `${tag} C: Trim: Tool options left out, the board stays on Tools`);
+    const backToPolygon = await sinceKey('p', 'KeyP', 80, 'p', 'tool.polygon', 'P lights Polygon again');
+    assert(backToPolygon.length > 0 && backToPolygon.every((id) => id === 'options'), `${tag} C: Trim -> Polygon brings Tool options forward: ${backToPolygon}`);
+    console.log(`${tag} C: front on each tool change: Fillet ${JSON.stringify(toFillet)}, Trim ${JSON.stringify(toTrim)}, Polygon ${JSON.stringify(backToPolygon)}`);
     await board.waitFor(() => board.ids().includes('polygon.sides'), 'the Polygon section on the board');
     assert.equal(board.layout.pages[0].id, 'options', `${tag} C: the tool's options come first`);
     assert.equal(board.layout.pages[0].items.find((s) => s.items && s.items.some((w) => w.id === 'polygon.sides')).title, 'Polygon');

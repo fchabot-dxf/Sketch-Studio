@@ -127,6 +127,6 @@ const designSrc = read('packages/ui/esp-panel-design.js');
 assert(!/^import[^;]*vendor\/esp-panel/m.test(designSrc), 'no static import of the vendored client');
 assert.strictEqual((designSrc.match(/import\('\.\/vendor\/esp-panel\/panelProfile\.js'\)/g) || []).length, 1, 'one dynamic import, in start()');
 for (const f of ['espPanel.js', 'panelProfile.js']) assert(fs.existsSync(path.join(ROOT, 'packages/ui/vendor/esp-panel', f)), f + ' vendored');
-assert(/26c5e03d4c81731f7de21dba48561e22560d17d3/.test(read('packages/ui/vendor/esp-panel/README.txt')), 'the README names the esp32-lab commit');
+assert(/b774d6302046479d771cdc4738dc6a21ad4bfa41/.test(read('packages/ui/vendor/esp-panel/README.txt')), 'the README names the esp32-lab commit');
 
 console.log(`esp-panel-1180-node: ok (Create in his order ${userOrder.join(' ')}; skin ${Object.keys(DESIGN_SKIN).length} tokens)`);

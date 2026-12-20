@@ -10,7 +10,8 @@
 // the setting's row; nothing moves until he chooses: the client's default is the screen):
 //   Tool options  the active tool's own settings, first (context first): Polygon sides, Rect / Slot / Arc variant, Fillet radius, Offset distance (both in the
 //                 document unit), Mirror's Finish, and Construction while a drawing tool is on (each section's `when`: the tool). The page shows only while
-//                 the tool has options (its `when`), and comes to the front when a tool with options is chosen (its `front`).
+//                 the tool has options (its `when`), and comes to the front each time a tool with options is chosen (its `front`: every change of the tool,
+//                 Polygon to Fillet included; a tool without options leaves the board's page as it is).
 //   Tools         the ribbon's tools, section by section in the user's own bar order (ribbon-layout.js), lit = the active tool. Its element is the host's
 //                 ribbon: placed on the board, the ribbon leaves the screen and the canvas takes the room.
 //   Quick         Undo / Redo / Delete, Construction, and grid / snap settings (their declared rows in style-panel.js).
@@ -145,10 +146,11 @@ export function designProfile({ hostId, ribbonEl = null, profiles = false }) {
     themeWatch: false, // the hosts change no theme at runtime; the skin is read again with every layout
     panels: [
       // Tool options: on the board only while the active tool has options (`when`; its Board | Screen switch is listed all the same: the client lists every
-      // declared panel), brought to the front the moment such a tool is chosen (`front`: context first).
+      // declared panel), brought to the front whenever the tool changes to one with options (`front: { changes: 'tool', when }`: context first; the client
+      // learns the tool at mount, so opening the app does not jump).
       // each page's `header` (the board's header bar while the page is up, 40 characters): the context's name, not the app's. The options page names the tool
       // whose options are on top (its sections' `when` change the layout, so the header is sent again with each tool).
-      { id: 'options', title: 'Tool options', element: null, when: { all: [ON_DESIGN, HAS_OPTIONS] }, front: HAS_OPTIONS,
+      { id: 'options', title: 'Tool options', element: null, when: { all: [ON_DESIGN, HAS_OPTIONS] }, front: { changes: 'tool', when: HAS_OPTIONS },
         header: (get) => toolEntry(get('tool')).label,
         items: OPTION_TOOLS.map((tool) => ({ type: 'section', title: toolEntry(tool).label, when: { bind: 'tool', eq: tool },
           items: [...(TOOL_OPTIONS[tool] || []), ...(CREATE_TOOLS.includes(tool) ? [constructionButton('options.construction')] : [])] })) },

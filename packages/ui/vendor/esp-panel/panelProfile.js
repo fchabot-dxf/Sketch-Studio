@@ -29,7 +29,8 @@
 //   (an `input` or `number` with bind and no action: an edit event asks on the app's screen, with
 //    options.askText(label, current, item) -> Promise<string|null>, else the browser's prompt, and sets it)
 // Panel keys besides id / title / items: when (shown only while true), front (a condition: the moment it
-// becomes true, this page comes to the front on the device), header (the header bar's text on this page).
+// becomes true, this page comes to the front on the device; or { changes: 'key', when?: cond }: whenever
+// that value changes), header (the header bar's text on this page).
 //   label / min / max / step / big / unit / decimals / wrap: a value, or a function / {bind: 'key'} giving
 //                        it now: sent with `set` when it changes, no new layout (a knob retargeted at runtime)
 //                        (a list: bind to { rows, selected } or a rows array; its select / tick / menu /
@@ -222,10 +223,18 @@ export function mountPanelProfile(profile, appAdapter, options = {}) {
 
   // a panel's `front` (a condition, like `when`): the moment it becomes true, that page comes to the front
   // on the device (choosing Polygon brings Tool options forward). Data, so the app's mapping decides it.
+  // `front: { changes: 'tool', when?: cond }`: whenever that value changes (while `when` holds), so going
+  // straight from Polygon to Fillet brings it forward again
   const frontWas = new Map();
   function fronts() {
     for (const p of activePanels()) {
       if (p.front === undefined) continue;
+      if (p.front && typeof p.front === 'object' && p.front.changes !== undefined) {
+        const v = JSON.stringify(get(p.front.changes) ?? null), prev = frontWas.get(p.id);
+        if (prev !== undefined && v !== prev && test(p.front.when, get) && test(p.when, get)) link.showPage(p.id);
+        frontWas.set(p.id, v);  // the first look only learns the value: no jump when the app opens
+        continue;
+      }
       const now = test(p.front, get) && test(p.when, get);
       if (now && !frontWas.get(p.id)) link.showPage(p.id);
       frontWas.set(p.id, now);
@@ -268,6 +277,7 @@ export function mountPanelProfile(profile, appAdapter, options = {}) {
   for (const p of panels()) p.items();
   link.set(valuesNow());
   lastValues = valuesNow();
+  fronts();  // learn the `front` values now, so the first change already counts
   // link to the board used last time, with no button (options.autoConnect: false to leave it to the app).
   // The browser asks the user to pick the board once; after that, opening the app and turning the board
   // on is enough, where the browser remembers allowed devices (Chrome's getDevices).

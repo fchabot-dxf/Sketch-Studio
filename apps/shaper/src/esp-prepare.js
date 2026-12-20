@@ -15,17 +15,22 @@
 // NOTHING OF ITS OWN: the rows, their words, the card model, every action are prepare-stage.js `board` (the list's own options, the card's own actions, the
 // toolbar's own sections), the card's rows / values / steppers cut-panel.js's (cardRows, cardStepper: the board's - / + land on number-stepper.js stepFrom's
 // values, as the card's buttons). So a tick is ONE undo step (the list's onTick: cutEdit), a reorder one, a delete one; a card's values are its session's
-// (onSetField: nothing in the history until OK, nothing at all on Cancel). Lengths are in the document unit; a unit change sends a whole new layout.
+// (onSetField: nothing in the history until OK, nothing at all on Cancel). Lengths are in the document unit.
+// TASK 1183 (esp32-lab Palette 0.29): each row carries its own menu (op-list.js rowMenu: Suppress or Unsuppress) and a locked tick says so (tickEnabled false: the
+// Stock, a suppressed row: op-list.js tickLocked); a choice the card greys is sent greyed (enabled false: cut-panel.js boundaryPresets' disabled, clearingChoices'
+// why), not left out; every choice list, label, range and unit is a LIVE prop (a function: the client sends it with `set` when it changes, no new layout), so My
+// bits, a unit change, a Stock appearing reach the board without a refresh; both contexts are DECLARED up front (espPrepareContexts().declared: the profile's
+// `contexts`), so their Board | Screen switches show from the start, and are pushed by id.
 // The look: the Design panel's skin (esp-panel-design.js DESIGN_SKIN: the profile's, so every context has it).
-// What the board's API cannot say is left out and listed in WORK-LOG TURN 1182 (never worked around here).
+// What the board's API cannot say is left out and listed in WORK-LOG TURN 1182 / 1183 (never worked around here).
 
-import SettingsManager, { docUnit, lengthDecimals } from '#core/settings-manager.js';
+import { docUnit, lengthDecimals } from '#core/settings-manager.js';
 import { shownStage, onStageChange, idsInUserOrder } from '#ui/esp-panel-design.js';
-import { CARD_TABS, CARD_CHOICES, COUNT_PRESETS, boundaryPresets, cardCurrent, cardRows, cardStepper, rowHint, bitPickOf } from './cut-panel.js';
+import { CARD_TABS, CARD_CHOICES, COUNT_PRESETS, boundaryPresets, clearingChoices, cardCurrent, cardRows, cardStepper, rowHint, bitPickOf } from './cut-panel.js';
 import { stepFrom, stepIn } from './number-stepper.js';
-import { rowWords, ROW_MENU, tickLocked, movedKeys, OPS_EMPTY_WORDS } from './op-list.js';
+import { rowWords, rowMenu, tickLocked, movedKeys, OPS_EMPTY_WORDS } from './op-list.js';
 import { hintLabel, choiceId } from './param-hints.js';
-import { CLEARING_CHOICES, cutTypeById } from './shaper.js';
+import { cutTypeById } from './shaper.js';
 import { missingBit } from './tool-table.js';
 
 /** The Prepare (Toolpath) stage's id on <html data-sk-stage> (modes.js SHAPER_STAGES). */
@@ -36,13 +41,13 @@ const TOOLBAR_APP = 'shaper-prepare';
 // ── the Prepare context: Operations + Add ──────────────────────────────────────────────────────────────────────────────
 export const OPS_LIST = 'ops.list';
 const OPS_NONE = 'ops.none', OPS_NONE_TEXT = 'ops.noneText';
-// the row menu: the list's own (op-list.js ROW_MENU) less Suppress, whose word depends on the row (Suppress / Unsuppress): the board's menu is one for every row
-export const BOARD_ROW_MENU = ROW_MENU.filter((m) => m.id !== 'ops-suppress');
+/** The board's contexts' ids (declared up front: espPrepareContexts().declared, pushed by id). */
+export const PREPARE_CTX = 'prepare', CARD_CTX = 'card';
 export const PREPARE_PANELS = (board) => [
   { id: 'ops', title: 'Operations', header: 'Operations', element: '#prepare-ops',
     items: [
       { type: 'text', id: OPS_NONE_TEXT, bind: OPS_NONE_TEXT, wrap: true, when: OPS_NONE }, // the empty list's words (op-list.js)
-      { type: 'list', id: OPS_LIST, tick: true, reorder: true, menu: BOARD_ROW_MENU.map((m) => ({ id: m.id, label: m.label })), bind: OPS_LIST, action: OPS_LIST },
+      { type: 'list', id: OPS_LIST, tick: true, reorder: true, bind: OPS_LIST, action: OPS_LIST }, // each row's menu is its own (opsRows: the screen row's menu)
     ] },
   // the toolbar's sections (prepare-stage.js toolbarGroups: the ribbon's), each button in the user's own bar order; a button only a press on the page can run
   // (userGesture: the browser's file chooser) is not on the board
@@ -59,7 +64,8 @@ export function toolbarSections(board) {
     return { label: g.label, buttons: order.filter((id) => byId.has(id)).map((id) => byId.get(id)) };
   }).filter((g) => g.buttons.length);
 }
-/** The list's value on the board: { rows, selected } (SPEC 5.2 list): each row's words as the screen's row (op-list.js rowWords, Prepare's: no bit headings). */
+/** The list's value on the board: { rows, selected } (SPEC 5.2 list): each row's words as the screen's row (op-list.js rowWords, Prepare's: no bit headings); TASK
+ *  1183: its menu = the screen row's menu (op-list.js rowMenu: Suppress or Unsuppress), its tick locked where the screen's box is (op-list.js tickLocked). */
 export function opsRows(board) {
   const ops = board.ops(), list = board.list;
   const sel = ops.find((op) => list.isSelected(op));
@@ -67,7 +73,8 @@ export function opsRows(board) {
     rows: ops.map((op) => {
       const w = rowWords(op, { bitHeadings: list.bitHeadings });
       const mark = op.suppressed ? 'dim' : op.outOfDate ? 'warn' : null; // its state: suppressed (dimmed on screen), out of date (the screen's warning mark)
-      return { id: op.id, label: w.number != null ? `${w.number}. ${w.text}` : w.text, detail: w.sub, tick: op.on !== false, ...(mark ? { mark } : {}) };
+      return { id: op.id, label: w.number != null ? `${w.number}. ${w.text}` : w.text, detail: w.sub, tick: op.on !== false, ...(tickLocked(op) ? { tickEnabled: false } : {}),
+        menu: rowMenu(op).map((m) => ({ id: m.id, label: m.label })), ...(mark ? { mark } : {}) };
     }),
     selected: sel ? sel.id : null,
   };
@@ -101,16 +108,16 @@ export function cardView(board) {
   const offered = current.cutType && cutTypeById(current.cutType) ? CARD_TABS.filter((t) => t.rows.some((r) => rows[r] !== false)) : [];
   return { model, current, rows, values, f, offered };
 }
-/** A choice row's choices on the board: [{ id (a string), label, value (what the card stores) }]: the card's presets / menu, less the greyed ones (a select's
- *  choice cannot be greyed on the board: the Boundary's Stock while the design has none, the Morphed spiral a pocket cannot take). */
+/** A choice row's choices on the board: [{ id (a string), label, value (what the card stores), enabled }]: the card's presets / menu, each greyed where the card
+ *  greys it (TASK 1183: enabled false, by the card's own rule: the Boundary's Stock while the design has none, boundaryPresets; the Morphed spiral a pocket cannot
+ *  take, clearingChoices). */
 export function choicesOf(v, row) {
-  if (row === 'clearing') {
-    const info = typeof v.current.clearingInfo === 'function' ? v.current.clearingInfo() : v.current.clearingInfo;
-    return CLEARING_CHOICES.filter((c) => !(c.id === 'morphed' && info && info.morphed)).map((c) => ({ id: c.id, label: hintLabel(choiceId('clearing', c.id)), value: c.id }));
-  }
+  if (row === 'clearing') return clearingChoices(v.current).map((c) => ({ id: c.id, label: hintLabel(choiceId('clearing', c.id)), value: c.id, enabled: !c.why }));
   const presets = row === 'boundary' ? boundaryPresets(v.current.boundaryCtx.hasStock) : CARD_CHOICES[row];
-  return presets.filter((p) => !p.disabled).map((p) => ({ id: String(p.value), label: p.label, value: p.value }));
+  return presets.map((p) => ({ id: String(p.value), label: p.label, value: p.value, enabled: !p.disabled }));
 }
+/** A choice row's options as the board takes them (SPEC 5.2 select: { id, label, enabled? }; enabled false: greyed). */
+const optionsOf = (v, row) => (v ? choicesOf(v, row).map(({ id, label, enabled }) => ({ id, label, ...(enabled ? {} : { enabled: false }) })) : []);
 const bitChoices = (board) => board.getBits().map((b) => ({ id: b.id, label: b.name }));
 /** The board's range of a stepped row now (its spec, in the stepping unit): min / max / step. */
 function rangeOf(s) {
@@ -119,9 +126,10 @@ function rangeOf(s) {
 }
 const unitOf = (row) => (row === 'stepover' ? '%' : row === 'tabCount' ? '' : docUnit());
 
-/** One tab's page items: the card's actions, then its rows (each `when` it is on this card, `enabled` while not greyed), in the card's row order. */
+/** One tab's page items: the card's actions, then its rows (each `when` it is on this card, `enabled` while not greyed), in the card's row order. Labels, ranges,
+ *  units and choice lists are functions: live props (the client sends their changes with `set`; TASK 1183: the choices too, no new layout). */
 function pageItems(board, view, tab) {
-  const v = view(), cur = () => (view() || { current: cardCurrent(null) }).current; // (a label read as the card closes: no card)
+  const cur = () => (view() || { current: cardCurrent(null) }).current; // (a label read as the card closes: no card)
   const items = [{ type: 'row', items: ACTIONS.map((a) => ({ type: 'button', id: `${a.act}.${tab.id}`, label: hintLabel(a.hint), action: a.act, ...(a.lit ? { toggle: true, lit: a.lit } : {}) })) }];
   for (const row of tab.rows) {
     const kind = ROW_WIDGETS[row];
@@ -134,8 +142,8 @@ function pageItems(board, view, tab) {
       if (row === 'cutDepth') items.push({ type: 'toggle', id: DEPTH_FROM_MODEL, label: hintLabel('depthFromModel'), bind: DEPTH_FROM_MODEL, action: DEPTH_FROM_MODEL, when: { all: [`card.row.${row}`, 'card.heights'] }, enabled: `card.on.${row}` });
       if (row === 'tabCount') items.push({ type: 'button', id: TAB_AUTO, label: COUNT_PRESETS[0].label, action: TAB_AUTO, when: `card.row.${row}`, enabled: `card.on.${row}` });
     } else if (kind === TOGGLE) items.push({ ...base, type: 'toggle' });
-    else if (kind === CHOICE) items.push({ ...base, type: 'select', inline: true, options: v ? choicesOf(v, row).map(({ id: o, label }) => ({ id: o, label })) : [] });
-    else if (kind === BIT) items.push({ ...base, type: 'select', picker: true, options: bitChoices(board) });
+    else if (kind === CHOICE) items.push({ ...base, type: 'select', inline: true, options: () => optionsOf(view(), row) });
+    else if (kind === BIT) items.push({ ...base, type: 'select', picker: true, options: () => bitChoices(board) }); // My bits now (a table change: a live set)
     else if (kind === PICK) items.push({ ...base, type: 'button', toggle: true, lit: 'card.picking', label: () => hintLabel(cur().boundaryCtx.picking ? 'boundaryPickCancel' : 'boundaryPick') });
     else if (kind === RESET) items.push({ ...base, type: 'button', label: hintLabel('supportsReset') });
   }
@@ -190,20 +198,25 @@ function cardRun(board, v, action, ev) {
     const next = stepFrom(cur, dir, s.spec, s.unit, s.toDoc);
     if (next != null) A.onSetField(row, s.value(next));
   } else if (kind === TOGGLE && ev.kind === 'value') A.onSetField(row, ev.value === true);
-  else if (kind === CHOICE && ev.kind === 'value') { const c = choicesOf(v, row).find((o) => o.id === ev.value); if (c) A.onSetField(row, c.value); }
+  // a greyed choice is inert, as the card's greyed button (a board before Palette 0.29 does not grey it: the card's rule wins)
+  else if (kind === CHOICE && ev.kind === 'value') { const c = choicesOf(v, row).find((o) => o.id === ev.value); if (c && c.enabled) A.onSetField(row, c.value); }
   else if (kind === BIT && ev.kind === 'value') { const bit = board.getBits().find((b) => b.id === ev.value); if (bit) A.onSetFields(bitPickOf(v.current, bit)); }
   else if (kind === PICK && ev.kind === 'tap') A.onPickBoundary();
   else if (kind === RESET && ev.kind === 'tap') A.onResetSupports();
 }
 
 /**
- * espPrepareContexts(board) -> (link) -> stop: esp-panel-design.js mountEspPanelSetting's `contexts` for Shaper's Prepare. board = prepare-stage.js `board`.
- * While Prepare shows, its context is on the board's link; while an operation is open, the card's on top; both follow every refresh of the Prepare lists.
+ * espPrepareContexts(board) -> { declared, mount }: esp-panel-design.js mountEspPanelSetting's `contexts` for Shaper's Prepare. board = prepare-stage.js `board`.
+ *   declared: [{ id, panels }] of the Prepare and card contexts (TASK 1183: the profile's `contexts`: their Board | Screen switches show from the start).
+ *   mount(link) -> stop: while Prepare shows, its context is on the board's link (pushed by id); while an operation is open, the card's on top; both follow every
+ *   refresh of the Prepare lists (prepare-stage.js onRefresh: also a unit, precision or My bits change).
  */
 export function espPrepareContexts(board) {
-  return (link) => {
-    let prepCtx = null, cardCtx = null, view = null, lastSig = null, placed = '';
-    const viewNow = () => view || (view = cardView(board)); // read once per change (prepare-stage.js tells every change: onRefresh)
+  let view = null;
+  const viewNow = () => view || (view = cardView(board)); // read once per change (prepare-stage.js tells every change: onRefresh)
+  const declared = [{ id: PREPARE_CTX, panels: PREPARE_PANELS(board) }, { id: CARD_CTX, panels: CARD_PANELS(board, viewNow) }];
+  return { declared, mount: (link) => {
+    let prepCtx = null, cardCtx = null, placed = '';
     const PREP_IDS = ['ops', 'add'];
     const placedOf = () => (link.state === 'linked' ? PREP_IDS.filter((id) => link.placement(id) === 'device').join() : '');
     const prepareAdapter = {
@@ -218,9 +231,11 @@ export function espPrepareContexts(board) {
           const ops = board.ops(), op = ops.find((o) => o.id === ev.row), list = board.list;
           if (!op) return;
           if (ev.kind === 'select') list.onPick(op);
-          else if (ev.kind === 'tick') { if (!tickLocked(op)) list.onTick([op.id], ev.value === true); } // the Stock / a suppressed row: its box is disabled on screen
+          // the Stock / a suppressed row: its box is disabled on screen, and sent locked (tickEnabled false); a board before Palette 0.29 does not lock it: the
+          // screen's rule wins (TASK 1183: kept)
+          else if (ev.kind === 'tick') { if (!tickLocked(op)) list.onTick([op.id], ev.value === true); }
           else if (ev.kind === 'reorder') { const keys = movedKeys(ops.map((o) => o.key), ops.indexOf(op), Number(ev.to)); if (keys) list.onMove(keys); }
-          else if (ev.kind === 'menu') { const m = BOARD_ROW_MENU.find((x) => x.id === ev.item); if (m) list[m.call](op); }
+          else if (ev.kind === 'menu') { const m = rowMenu(op).find((x) => x.id === ev.item); if (m) list[m.call](op); } // the row's own menu (Suppress / Unsuppress)
           return;
         }
         if (ev.kind !== 'tap') return;
@@ -241,28 +256,23 @@ export function espPrepareContexts(board) {
       run: (action, ev) => cardRun(board, viewNow(), action, ev),
       onLayoutChange() {}, // the card's pages have no element on screen (WORK-LOG 1182: one element cannot belong to several pages); the Prepare pages' fit waits for them
     };
-    const prepPanels = PREPARE_PANELS(board), cardPanels = CARD_PANELS(board, viewNow);
-    // a layout's own words change without changing which items show: the unit (agreed: a unit change is a full refresh), the choices of a choice row, My bits
-    const sigNow = () => { const v = cardCtx ? viewNow() : null; return JSON.stringify([docUnit(), v ? Object.keys(ROW_WIDGETS).filter((r) => ROW_WIDGETS[r] === CHOICE).map((r) => (v.rows[r] ? choicesOf(v, r).map((c) => c.id) : null)) : null, v ? bitChoices(board) : null]); };
+    // TASK 1183: no link.refresh here any more: what a layout's words hang on (choices, My bits, the unit's labels / ranges / steps) are live props, sent with `set`
     function sync() {
       view = null;
       const inPrepare = shownStage() === PREPARE_STAGE;
-      if (inPrepare && !prepCtx) { placed = placedOf(); prepCtx = link.pushContext({ id: 'prepare', panels: prepPanels, adapter: prepareAdapter }); }
+      if (inPrepare && !prepCtx) { placed = placedOf(); prepCtx = link.pushContext({ id: PREPARE_CTX, adapter: prepareAdapter }); }
       const open = inPrepare && viewNow() !== null;
-      if (open && !cardCtx) cardCtx = link.pushContext({ id: 'card', panels: cardPanels, adapter: cardAdapter });
+      if (open && !cardCtx) cardCtx = link.pushContext({ id: CARD_CTX, adapter: cardAdapter });
       else if (!open && cardCtx) { const c = cardCtx; cardCtx = null; c.release(); }
       if (!inPrepare && prepCtx) { const c = prepCtx; prepCtx = null; c.release(); }
       else if (prepCtx) prepCtx.update();
-      const sig = sigNow();
-      if (lastSig !== null && sig !== lastSig) link.refresh();
-      lastSig = sig;
     }
-    const offs = [board.onRefresh(sync), onStageChange(sync), SettingsManager.subscribe((key) => { if (key === null || key === 'DOC_UNIT') sync(); })];
+    const offs = [board.onRefresh(sync), onStageChange(sync)];
     sync();
     return () => {
       offs.forEach((off) => off());
       if (cardCtx) { cardCtx.release(); cardCtx = null; }
       if (prepCtx) { prepCtx.release(); prepCtx = null; }
     };
-  };
+  } };
 }

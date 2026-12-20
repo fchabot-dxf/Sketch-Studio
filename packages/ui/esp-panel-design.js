@@ -138,8 +138,9 @@ const toolTile = (t) => ({
 });
 
 /** The ESP Panel profile of host `hostId` (data, read by the vendored panelProfile.js). ribbonEl: the element holding the host's ribbon (the Tools panel's
- *  place on screen); profiles: the host's ribbon opt-in (Shaper's Combine / Uncombine). */
-export function designProfile({ hostId, ribbonEl = null, profiles = false }) {
+ *  place on screen); profiles: the host's ribbon opt-in (Shaper's Combine / Uncombine). contexts: TASK 1183, the host's own contexts declared up front
+ *  ([{ id, panels }]: the profile's `contexts`, so their Board | Screen switches show from the start; the host pushes them by id); none: no `contexts` key. */
+export function designProfile({ hostId, ribbonEl = null, profiles = false, contexts = null }) {
   const app = appById(hostId);
   if (!app) throw new Error(`esp-panel-design.js: no app "${hostId}" in the registry`);
   const setting = (key) => {
@@ -148,6 +149,7 @@ export function designProfile({ hostId, ribbonEl = null, profiles = false }) {
       : { type: 'select', id: settingBind(key), label: c.label, bind: settingBind(key), options: c.options.map((o) => ({ id: String(o.value), label: o.label })) };
   };
   return {
+    ...(contexts ? { contexts } : {}),
     app: { id: hostId, name: app.name }, // the registry's short name (16 characters show on the board)
     skin: DESIGN_SKIN,
     themeWatch: false, // the hosts change no theme at runtime; the skin is read again with every layout
@@ -260,8 +262,9 @@ const STATUS_TEXT = {
  *   switches put under `settingsRow` (the setting's row: stylePanel.rowOf(ESP_PANEL_SETTING)); turned on by the user's click, the browser is asked for the
  *   board (Bluetooth), else (a page load with it on) the last board is reconnected without asking. Off again: the link is closed, every panel is back on
  *   screen, the switches go. The link's states show as notices.
- *   contexts(link) → stop(): TASK 1182, a host's own panes on the board (link.pushContext while they show: Shaper's Prepare, esp-prepare.js, the website's); called
- *   once the profile is mounted, stopped when it goes. None (the default): the Design panels only.
+ *   contexts { declared, mount }: TASK 1182, a host's own panes on the board (Shaper's Prepare, esp-prepare.js, the website's). TASK 1183: `declared` ([{ id,
+ *   panels }]) goes in the profile (their switches from the start); mount(link) → stop() is called once the profile is mounted (it pushes them by id while they
+ *   show), stopped when it goes. None (the default): the Design panels only.
  */
 export function mountEspPanelSetting({ hostId, state, ribbon = null, ribbonEl = null, canvas = null, settingsRow = null, notify = undefined, profiles = false, contexts = null, settings = SettingsManager }) {
   let link = null, switches = null, loading = false, shown = null, stopContexts = null;
@@ -291,10 +294,10 @@ export function mountEspPanelSetting({ hostId, state, ribbon = null, ribbonEl = 
     // the client's own reconnect on mount would run beside that click's request. A page load with the setting on reconnects to the last board.
     // askText: a tap on a number's value on the board (its `edit`) is not taken up yet: the client would otherwise open the browser's prompt (no popups);
     // answering null leaves the value as it is (the board's - / + still set it). Typing it in the app's own value box is a later phase.
-    link = mod.mountPanelProfile(designProfile({ hostId, ribbonEl, profiles }), designAdapter({ state, ribbon, canvas, notify, settings }),
+    link = mod.mountPanelProfile(designProfile({ hostId, ribbonEl, profiles, contexts: contexts ? contexts.declared : null }), designAdapter({ state, ribbon, canvas, notify, settings }),
       { storage: localStorage, onStatus, autoConnect: false, askText: () => Promise.resolve(null) });
     switches = settingsRow ? link.placementControl(settingsRow) : null;
-    if (contexts) stopContexts = contexts(link);
+    if (contexts) stopContexts = contexts.mount(link);
     if (asked) link.connectBluetooth(); else link.autoConnect();
   }
   function stop() {

@@ -49,6 +49,9 @@ export const ROW_MENU = [
   { id: 'ops-suppress', label: 'Suppress', call: 'onSuppress' }, // TASK 1132: reads Unsuppress on a suppressed row
   { id: 'ops-del', label: 'Delete', call: 'onDelete' },
 ];
+/** TASK 1183: the menu of operation `op`'s row: ROW_MENU with Suppress reading Unsuppress on a suppressed row (TASK 1132). The list's menu and the ESP Panel
+ *  board's row menu (esp-prepare.js: each row's own menu) are it. */
+export const rowMenu = (op) => ROW_MENU.map((m) => (m.id === 'ops-suppress' && op.suppressed ? { ...m, label: 'Unsuppress' } : m));
 // TASK 1182: what the list and the ESP Panel board's Operations list (esp-prepare.js) both show and do, declared once here:
 /** The words of an operation's row: its number (null: the Stock), its text and its second line (bitHeadings false: the line names its bit). */
 export const rowWords = (op, { bitHeadings = true } = {}) => ({ number: op.number, text: op.rowText,
@@ -121,7 +124,7 @@ export function createOpList(hostEl, { getOps, onMove, onPick, isSelected = () =
   let lastType = 'mouse';    // the last press's pointer type: a touch hold opens the menu itself, so the browser's own touch `contextmenu` is not a second one
   // TASK 1106: the row's menu (THE shared one): its items run the stage's actions; Escape / a choice gives the focus back to `focusTo`
   const openMenu = (op, x, y, touch, focusTo) => showContextMenu({ x, y, touch, returnFocusTo: focusTo,
-    items: ROW_MENU.map((m) => ({ id: m.id, label: m.id === 'ops-suppress' && op.suppressed ? 'Unsuppress' : m.label, onSelect: () => calls[m.call](op) })) });
+    items: rowMenu(op).map((m) => ({ id: m.id, label: m.label, onSelect: () => calls[m.call](op) })) }); // TASK 1183: rowMenu, the one source
   // TASK 1106: a finger held still on a row to LONG_PRESS_MS: its menu, beside the finger (the press lifts nothing; its touchmoves stay cancelled until it is up)
   const hold = createLongPress({ onFire: (x, y) => { const d = drag; if (!d || !d.touch || d.lifted) return; d.menu = true; openMenu(d.op, x, y, true, d.pick); } });
   const rowEls = () => [...body.querySelectorAll('.ops-row')];

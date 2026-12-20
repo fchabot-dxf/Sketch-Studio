@@ -7,7 +7,13 @@
 //   C  an operation opened from the board's row menu: the card context, its pages = the card's tabs; three depth steps then OK: ONE entry, the record holds the
 //      depth; three steps then Cancel: none, the record as before; the bit picker: the bit changes (as the card's Tool menu).
 //   D  leaving Prepare: the contexts are released (no Prepare page on the board; Design's panels are on screen: no page at all).
-// Screenshots and the board's layouts (JSON) to .evidence/1182/.
+// TASK 1183 (esp32-lab Palette 0.29, vendored eed135c), in the same run:
+//   A  the Prepare and card pages' switches are there from the start, on Design (profile.contexts); each row carries its own menu = the screen row's.
+//   B  Suppress from a row's own menu: ONE history entry, the row's menu then reads Unsuppress, its tick locked (tickEnabled false) as its box on screen;
+//      Unsuppress: ONE entry.
+//   C  with the card open, a My bits change reaches the board's bit picker as a `set` of its options and a unit change its depth's unit / value, with NO new
+//      layout (the board's layouts counted).
+// Screenshots and the board's layouts (JSON) to .evidence/1182/ (1183's to .evidence/1183/).
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -17,6 +23,8 @@ import { resetBufferLive } from './helpers/reset-buffer.js';
 
 const EVID = path.join(process.cwd(), '.evidence', '1182');
 fs.mkdirSync(EVID, { recursive: true });
+const EVID3 = path.join(process.cwd(), '.evidence', '1183');
+fs.mkdirSync(EVID3, { recursive: true });
 
 function fakeBoard() {
   const wss = new WebSocketServer({ host: '127.0.0.1', port: 0 });
@@ -79,6 +87,10 @@ async function phase({ phone = false } = {}) {
     if (await evalJs(`!document.querySelector('#design-canvas').getBoundingClientRect().width`)) await stage('design');
     await waitForApp('design-canvas');
     await board.waitFor(() => board.layout, 'the first layout');
+    // TASK 1183 A: on Design, before Prepare was ever shown: the Prepare and card pages' switches are listed (the profile declares their contexts)
+    const switchesAtStart = await evalJs(`[...document.querySelectorAll('[data-row="ESP_PANEL"] .esp-place-switch')].map((b) => b.dataset.panel)`);
+    console.log(`${tag} 1183 A: switches at start ${JSON.stringify(switchesAtStart)}`);
+    for (const id of ['ops', 'add', ...CARD_PAGES]) assert(switchesAtStart.includes(id), `${tag} 1183 A: the "${id}" switch is there from the start: ${switchesAtStart}`);
     // the design: a plate, a hole, two pockets, a slot line; its plan (tests/helpers/plan-v2.js, as op-list-743-live)
     await evalJs(`Promise.all([import('/packages/core/loop-finder.js'), import('/tests/helpers/plan-v2.js')]).then(([L, C]) => {
       const st = window.__designController.state;
@@ -134,6 +146,9 @@ async function phase({ phone = false } = {}) {
     assert(Math.abs(after[axis]) < Math.abs(before[axis]) || after.w * after.h > before.w * before.h, `${tag} A: the drawing moved into / grew into the room the list left (${JSON.stringify(before)} -> ${JSON.stringify(after)})`);
     await board.waitFor(() => board.rows().length === 5, 'five rows on the board');
     assert.deepEqual(boardRows(), await screenRows(), `${tag} A: the board's rows = the screen list's words and ticks`);
+    // TASK 1183 A: each row's own menu (Edit, Duplicate, Suppress, Delete: the screen row's), no list-wide one; no locked tick yet
+    assert.equal(board.item('ops.list').menu, undefined, `${tag} 1183 A: no list-wide menu`);
+    for (const r of board.rows()) assert.deepEqual([r.menu.map((m) => m.label), r.tickEnabled], [['Edit', 'Duplicate', 'Suppress', 'Delete'], undefined], `${tag} 1183 A: row ${r.label}: its own menu, its tick open`);
     assert.equal(board.layout.pages[0].header, 'Operations', `${tag} A: header`);
     saveLayout('prepare');
     await shot(`${tag}-operations-on-board.png`);
@@ -154,6 +169,20 @@ async function phase({ phone = false } = {}) {
     assert.deepEqual((await stored()).map((o) => o.id), [ops[1].id, ops[0].id, ...ops.slice(2).map((o) => o.id)], `${tag} B: the order changed`);
     assert.equal(await hist(), h + 1, `${tag} B: the reorder is ONE history entry`);
     const victim = ops.find((o) => o.type === 'online');
+    // TASK 1183 B: Suppress / Unsuppress from the row's own menu: ONE entry each; the suppressed row's menu reads Unsuppress, its tick locked as its box on screen
+    const rowOf = (id) => board.rows().find((r) => r.id === id);
+    const screenBox = (id) => evalJs(`document.querySelector('#prepare-ops .ops-row[data-id="${id}"] .ops-tick input').disabled`);
+    h = await hist();
+    board.event('ops.list', 'menu', { row: victim.id, item: 'ops-suppress' });
+    await board.waitFor(() => rowOf(victim.id).menu.some((m) => m.label === 'Unsuppress'), 'the suppressed row\'s menu reads Unsuppress');
+    assert.equal(await hist(), h + 1, `${tag} 1183 B: Suppress from the board is ONE history entry`);
+    assert.deepEqual([rowOf(victim.id).tickEnabled, rowOf(victim.id).mark, await screenBox(victim.id)], [false, 'dim', true], `${tag} 1183 B: suppressed: tick locked on the board (tickEnabled false), dimmed, its box disabled on screen`);
+    fs.writeFileSync(path.join(EVID3, `${tag}-suppressed-row.json`), JSON.stringify(rowOf(victim.id), null, 1));
+    board.event('ops.list', 'menu', { row: victim.id, item: 'ops-suppress' });
+    await board.waitFor(() => rowOf(victim.id).menu.some((m) => m.label === 'Suppress'), 'Suppress again');
+    assert.equal(await hist(), h + 2, `${tag} 1183 B: Unsuppress from the board is ONE history entry`);
+    assert.deepEqual([rowOf(victim.id).tickEnabled, await screenBox(victim.id)], [undefined, false], `${tag} 1183 B: unsuppressed: its tick open on both`);
+    console.log(`${tag} 1183 B ok: Suppress / Unsuppress from the row's own menu, one entry each, tick locked while suppressed`);
     h = await hist();
     board.event('ops.list', 'menu', { row: victim.id, item: 'ops-del' });
     await board.waitFor(() => !board.rows().some((r) => r.id === victim.id), 'the deleted row gone from the board');
@@ -196,6 +225,23 @@ async function phase({ phone = false } = {}) {
     const bitSel = board.item('card.bit'), bit0 = (await stored()).find((o) => o.id === pocket.id).bitId;
     assert.equal(bitSel.picker, true, `${tag} C: the bit is a picker`);
     assert.deepEqual(bitSel.options.map((o) => o.id), await evalJs(`import('/apps/shaper/src/tool-table.js').then((m) => m.loadBits().map((b) => b.id))`), `${tag} C: its choices = My bits`);
+    // TASK 1183 C: a My bits change and a unit change while the card is open: live `set`s, NO new layout
+    const layouts0 = board.layouts.length;
+    const bitsBefore = await evalJs(`import('/apps/shaper/src/tool-table.js').then((m) => { const b = m.loadBits(); const n = { ...b[0], id: m.newBitId(b), name: 'Board test bit 1183' }; delete n.source; m.saveBits([...b, n]); return b.map((x) => x.id).concat(n.id); })`);
+    await board.waitFor(() => board.values['card.bit'] && Array.isArray(board.values['card.bit'].options) && board.values['card.bit'].options.some((o) => o.label === 'Board test bit 1183'), 'the new bit in the board\'s picker');
+    assert.deepEqual(board.values['card.bit'].options.map((o) => o.id), bitsBefore, `${tag} 1183 C: the picker's choices (set) = My bits now`);
+    const unitSets0 = board.msgs.filter((m) => m.t === 'set').length;
+    await evalJs(`import('/packages/core/settings-manager.js').then((m) => { m.default.set('DOC_UNIT', 'in'); return true; })`);
+    await board.waitFor(() => board.values['card.cutDepth'] && board.values['card.cutDepth'].unit === 'in', 'the depth in inches on the board');
+    const depthIn = board.values['card.cutDepth'];
+    await evalJs(`import('/packages/core/settings-manager.js').then((m) => { m.default.set('DOC_UNIT', 'mm'); return true; })`);
+    await board.waitFor(() => board.values['card.cutDepth'].unit === 'mm', 'back in mm');
+    assert.equal(board.layouts.length, layouts0, `${tag} 1183 C: My bits and the unit changed with NO new layout (${board.layouts.length - layouts0} new)`);
+    console.log(`${tag} 1183 C: layouts ${layouts0} -> ${board.layouts.length}; sets after the unit change ${board.msgs.filter((m) => m.t === 'set').length - unitSets0}; depth in inches ${JSON.stringify({ value: depthIn.value, unit: depthIn.unit, step: depthIn.step, decimals: depthIn.decimals })}`);
+    assert(Math.abs(depthIn.value * 25.4 - 7.5) < 0.01, `${tag} 1183 C: the depth's value in inches (${depthIn.value})`);
+    fs.writeFileSync(path.join(EVID3, `${tag}-live-options.json`), JSON.stringify({ layoutsBefore: layouts0, layoutsAfter: board.layouts.length, bitOptions: board.values['card.bit'].options, depthIn }, null, 1));
+    await evalJs(`import('/apps/shaper/src/tool-table.js').then((m) => { m.saveBits(m.loadBits().filter((b) => b.name !== 'Board test bit 1183')); return true; })`);
+    await board.waitFor(() => !board.values['card.bit'].options.some((o) => o.label === 'Board test bit 1183'), 'the test bit gone from the picker');
     const other = bitSel.options.find((o) => o.id !== bit0);
     board.event('card.bit', 'value', { value: other.id, final: true });
     await board.waitFor(() => board.values['card.bit'] && board.values['card.bit'].value === other.id, 'the bit back on the board');

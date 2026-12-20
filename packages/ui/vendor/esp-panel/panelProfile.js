@@ -174,6 +174,7 @@ export function mountPanelProfile(profile, appAdapter, options = {}) {
   const asLinkPanel = (p) => ({
     id: p.id,
     title: p.title,
+    header: typeof p.header === 'function' ? () => p.header(get) : p.header,  // the header bar's text on this page (else the app name)
     element: typeof p.element === 'string' ? document.querySelector(p.element) : p.element ?? null,
     items: () => resolve(p.items),
   });

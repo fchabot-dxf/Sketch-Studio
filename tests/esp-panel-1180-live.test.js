@@ -189,6 +189,7 @@ async function phase(host, { phone = false } = {}) {
     await board.waitFor(() => board.ids().includes('polygon.sides'), 'the Polygon section on the board');
     assert.equal(board.layout.pages[0].id, 'options', `${tag} C: the tool's options come first`);
     assert.equal(board.layout.pages[0].items.find((s) => s.items && s.items.some((w) => w.id === 'polygon.sides')).title, 'Polygon');
+    assert.deepEqual(board.layout.pages.map((p) => p.header), ['Polygon', 'Tools'], `${tag} C: each page's header names its context (Palette 0.22 header), not the app`);
     const sidesBefore = board.values['polygon.sides'].value;
 
     const undoBefore = await evalJs(`document.getElementById('btn-undo') ? document.getElementById('btn-undo').disabled : null`);
@@ -207,6 +208,7 @@ async function phase(host, { phone = false } = {}) {
     // a variant chosen on the board: the app's Rect draws it, and the ribbon's Rect button shows it (as after its own menu)
     board.tap('tool.rect');
     await board.waitFor(() => board.ids().includes('rect.mode'), 'the Rect section');
+    assert.equal(board.layout.pages[0].header, 'Rect', `${tag} C: the options page's header follows the tool`);
     board.value('rect.mode', 'rect-center');
     await board.waitFor(() => board.values['rect.mode'] && board.values['rect.mode'].value === 'rect-center', 'the Rect variant back on the board');
     assert.equal(await evalJs(`document.querySelector('#tool-rect use').getAttribute('href')`), '#icon-tool-rect-center', `${tag} C: the ribbon's Rect button shows the variant`);

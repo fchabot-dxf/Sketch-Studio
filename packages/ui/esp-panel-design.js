@@ -144,16 +144,19 @@ export function designProfile({ hostId, ribbonEl = null, profiles = false }) {
     panels: [
       // the panel's `when` is the stage only, not the tool: its Board | Screen switch is listed once the panel has been seen (the client's placementControl), and
       // the user must be able to place it whatever tool is on. A tool with no options: one line says so.
+      // each page's `header` (the board's header bar while the page is up, 40 characters): the context's name, not the app's. The options page names the tool
+      // whose options are on top (a tool with none: "Tool options"; its sections' `when` change the layout, so the header is sent again with each tool that has some).
       { id: 'options', title: 'Tool options', element: null, when: ON_DESIGN,
+        header: (get) => (OPTION_TOOLS.includes(get('tool')) ? toolEntry(get('tool')).label : 'Tool options'),
         items: [
           ...OPTION_TOOLS.map((tool) => ({ type: 'section', title: toolEntry(tool).label, when: { bind: 'tool', eq: tool },
             items: [...(TOOL_OPTIONS[tool] || []), ...(CREATE_TOOLS.includes(tool) ? [constructionButton('options.construction')] : [])] })),
           { type: 'text', id: 'options.none', bind: 'options.none', wrap: true, when: { not: { bind: 'tool', in: OPTION_TOOLS } } },
         ] },
-      { id: 'tools', title: 'Tools', element: ribbonEl, when: ON_DESIGN,
+      { id: 'tools', title: 'Tools', header: 'Tools', element: ribbonEl, when: ON_DESIGN,
         items: () => RIBBON_SECTIONS.map((section) => ({ type: 'section', title: section.label,
           items: [{ type: 'grid', cols: 5, labels: false, items: sectionInUserOrder(hostId, section, { profiles }).map(toolTile) }] })) },
-      { id: 'quick', title: 'Quick', element: null, when: ON_DESIGN,
+      { id: 'quick', title: 'Quick', header: 'Quick', element: null, when: ON_DESIGN,
         items: [
           { type: 'row', items: ['edit.undo', 'edit.redo'].map((id) => ({ type: 'button', id, label: defaultShortcut(id).label, action: id, enabled: `can.${id.slice(5)}` }))
             .concat([{ type: 'button', id: 'edit.delete', label: defaultShortcut('edit.delete').label, action: 'edit.delete', tone: 'danger' }]) },

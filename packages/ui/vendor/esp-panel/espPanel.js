@@ -485,6 +485,7 @@ export function createPanelLink(opts) {
   async function connectBluetooth() {
     if (!navigator.bluetooth) { status('off', 'this browser has no Bluetooth (use Chrome or Edge)'); return false; }
     want = true;
+    save('auto', '1');  // the user linked: the app links again by itself next time it opens
     try {
       const dev = await navigator.bluetooth.requestDevice({ filters: [{ services: [SERVICE] }] });
       await bleOpen(dev);
@@ -499,6 +500,7 @@ export function createPanelLink(opts) {
   function connectWebSocket(url) {
     want = true;
     save('ws', url);
+    save('auto', '1');
     status('connecting', url);
     let ws;
     try { ws = new WebSocket(url); } catch (e) { linkGone(e.message); return; }
@@ -509,8 +511,10 @@ export function createPanelLink(opts) {
   }
 
   // Reconnect to the device used last time, without the picker (Bluetooth needs a device the browser
-  // already allowed; Chrome lists those in getDevices).
+  // already allowed; Chrome lists those in getDevices). Not after the user turned the link off. If the
+  // device is not on yet, the usual retries (up to every 10 s) link as soon as it is.
   async function autoConnect() {
+    if (load('auto', '1') === '0') return false;
     const ws = load('ws', '');
     if (load('kind', '') === 'websocket' && ws) { connectWebSocket(ws); return true; }
     const id = load('ble', '');
@@ -529,6 +533,7 @@ export function createPanelLink(opts) {
 
   function disconnect() {
     want = false;
+    save('auto', '0');  // turned off on purpose: stays off when the app opens again
     clearTimeout(retryTimer);
     linkGone('turned off');
   }

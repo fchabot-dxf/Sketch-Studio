@@ -236,6 +236,10 @@ export function mountPanelProfile(profile, appAdapter, options = {}) {
   for (const p of panels()) p.items();
   link.set(valuesNow());
   lastValues = valuesNow();
+  // link to the board used last time, with no button (options.autoConnect: false to leave it to the app).
+  // The browser asks the user to pick the board once; after that, opening the app and turning the board
+  // on is enough, where the browser remembers allowed devices (Chrome's getDevices).
+  if (options.autoConnect !== false) setTimeout(() => link.autoConnect().catch((e) => console.warn('panelProfile: autoConnect', e)), 0);
 
   return {
     connectBluetooth: link.connectBluetooth,

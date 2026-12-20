@@ -136,9 +136,12 @@ async function phase(host, { phone = false } = {}) {
 
     // ── C. linked to the fake board (a later visit: the client reconnects to the last link, here a WebSocket) ──
     await settings({ ESP_PANEL: true });
-    await evalJs(`(localStorage.setItem('espPanel.${host}.kind', 'websocket'), localStorage.setItem('espPanel.${host}.ws', '${board.url()}'), true)`);
+    // the client's own record of the last link (espPanel.js: kind, ws, and auto = '1' after the user linked; B's turning off saved '0')
+    await evalJs(`(localStorage.setItem('espPanel.${host}.kind', 'websocket'), localStorage.setItem('espPanel.${host}.ws', '${board.url()}'), localStorage.setItem('espPanel.${host}.auto', '1'), true)`);
     await open();
     await board.waitFor(() => board.layout, 'the first layout');
+    await sleep(500);
+    assert.equal(board.hellos.length, 1, `${tag} C: ONE connect on page load (ours; the client's own is off: autoConnect false): ${board.hellos.length} hellos`);
     const hello = board.hellos[0];
     assert.deepEqual(hello.app, { id: host, name: H.name }, `${tag} C: hello names the app (registry short name)`);
     assert.deepEqual(board.pages(), [], `${tag} C: nothing on the board until the user places a panel`);

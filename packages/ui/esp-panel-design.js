@@ -278,7 +278,9 @@ export function mountEspPanelSetting({ hostId, state, ribbon = null, ribbonEl = 
       return;
     } finally { loading = false; }
     if (link || !settings.get(ESP_PANEL_SETTING)) return; // turned off while it loaded
-    link = mod.mountPanelProfile(designProfile({ hostId, ribbonEl, profiles }), designAdapter({ state, ribbon, canvas, notify, settings }), { storage: localStorage, onStatus });
+    // autoConnect: false: the ONE connect is ours, below. The setting is the user's on / off, and its click must ASK for the board (connectBluetooth);
+    // the client's own reconnect on mount would run beside that click's request. A page load with the setting on reconnects to the last board.
+    link = mod.mountPanelProfile(designProfile({ hostId, ribbonEl, profiles }), designAdapter({ state, ribbon, canvas, notify, settings }), { storage: localStorage, onStatus, autoConnect: false });
     switches = settingsRow ? link.placementControl(settingsRow) : null;
     if (asked) link.connectBluetooth(); else link.autoConnect();
   }

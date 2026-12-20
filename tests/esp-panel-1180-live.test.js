@@ -155,7 +155,9 @@ async function phase(host, { phone = false } = {}) {
     const skin = board.layout.skin;
     for (const k of ['bg', 'panel', 'text', 'accent', 'onAccent', 'border', 'sectionInk', 'sectionRule', 'radius', 'labelCase', 'labelWeight']) assert(skin[k] !== undefined, `${tag} C: skin.${k} read from the page: ${JSON.stringify(skin)}`);
     assert.equal(skin.sectionInk, await evalJs(`(() => { const c = getComputedStyle(document.querySelector('.sk-ribbon-group-label:not(.active)')).color.match(/\\d+/g).slice(0, 3); return '#' + c.map((n) => (+n).toString(16).padStart(2, '0')).join(''); })()`), `${tag} C: sectionInk = the ribbon's section-name ink`);
-    await waitFor(`(document.querySelector('#notification-container [data-level="success"]')?.textContent || '').includes('ESP panel connected')`, 'the connected notice');
+    // TASK 1184 (esp32-lab fd8ccf1, owner: no nagging popups): a link made by itself is quiet: the footer's connect button shows it (Board), no notice
+    await waitFor(`document.querySelector('.esp-connect-compact')?.dataset.state === 'linked'`, 'the connect button linked');
+    assert.equal(await evalJs(`[...document.querySelectorAll('#notification-container [data-level]')].some((e) => /connected/i.test(e.textContent))`), false, `${tag} C: no "connected" notice for a quiet relink`);
 
     await openSettingsTab();
     await press('[data-row="ESP_PANEL"] .esp-place-switch[data-panel="tools"]');

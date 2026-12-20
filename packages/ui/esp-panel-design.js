@@ -252,12 +252,15 @@ export function designAdapter({ state, ribbon = null, canvas = null, notify = un
 
 // ── the setting: nothing until the user turns it on ───────────────────────────────────────────────────────────────────
 
-// the link's states in plain words (the client's onStatus; 'connecting' says nothing)
+// the link's states in plain words (the client's onStatus; 'connecting' says nothing). TASK 1184: ONE notice per event. The client says two of them itself,
+// through our notifier (mountPanelProfile's `toast`): a connect the user asked for ("Board connected" / "Took the board from X") and the board taken by
+// another app ("X took the board"), so 'linked' and 'taken' have no text here (null); a link made by itself (a page load, after a lost link) is quiet, the
+// connect button shows it. The rest the client does not say: lost, busy (only a quiet reconnect meets it: those never take), version, off.
 const STATUS_TEXT = {
-  linked: (s) => ['success', `ESP panel connected${s.device && s.device.name ? ` (${s.device.name})` : ''}.`],
+  linked: null,
   lost: (s) => ['warning', `ESP panel connection lost (${s.message}). Trying again.`],
   busy: (s) => ['warning', `The ESP panel is in use by another app: ${s.message}. It was not taken.`],
-  taken: (s) => ['warning', `Another app took the ESP panel: ${s.message}.`],
+  taken: null,
   version: (s) => ['error', `The ESP panel cannot be used: ${s.message}.`],
   off: (s) => ['info', `ESP panel not connected${s.message ? ` (${s.message})` : ''}.`],
 };
@@ -277,12 +280,13 @@ export function mountEspPanelSetting({ hostId, state, ribbon = null, ribbonEl = 
   let link = null, switches = null, connectRow = null, buttons = [], loading = false, shown = null, stopContexts = null;
   const onStatus = (s) => {
     if (s.state === 'connecting') return;
-    const text = STATUS_TEXT[s.state];
-    if (!text || s.state === shown) { // the same state again (a retry), or a problem that changes no state: the Log has it
+    if (!(s.state in STATUS_TEXT) || s.state === shown) { // the same state again (a retry), or a problem that changes no state: the Log has it
       if (s.message) logDiagnostic('ui', 'ERR-ESP-01', `ESP panel: ${s.message}`, { state: s.state }, 'warn');
       return;
     }
     shown = s.state;
+    const text = STATUS_TEXT[s.state];
+    if (!text) return; // the client says it (its toast), or nothing (a quiet link)
     const [level, message] = text(s);
     showNotification(message, level);
   };
@@ -302,7 +306,7 @@ export function mountEspPanelSetting({ hostId, state, ribbon = null, ribbonEl = 
     // askText: a tap on a number's value on the board (its `edit`) is not taken up yet: the client would otherwise open the browser's prompt (no popups);
     // answering null leaves the value as it is (the board's - / + still set it). Typing it in the app's own value box is a later phase.
     link = mod.mountPanelProfile(designProfile({ hostId, ribbonEl, profiles, contexts: contexts ? contexts.declared : null }), designAdapter({ state, ribbon, canvas, notify, settings }),
-      { storage: localStorage, onStatus, autoConnect: false, askText: () => Promise.resolve(null) });
+      { storage: localStorage, onStatus, autoConnect: false, askText: () => Promise.resolve(null), toast: (text) => showNotification(text, 'info') }); // TASK 1184: the client's notes, our look
     // TASK 1184: the client's own connect controls (its states, words, dot and what a click does are the client's; size / look are its options):
     // the full one under the row, above the switches, always shown (the status stays visible); the compact one beside the footer's Settings gear (desktop,
     // phone sideways) and in the drawer (phone upright: the footer hides its item there), shown by the client only while the board is on (hideWhenAway: its

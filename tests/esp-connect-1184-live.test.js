@@ -10,8 +10,10 @@
 //      button just left of the gear. The fake board stays silent: both show "connecting" (the button: Connecting…).
 //   C  a click on the button while connecting stops (Connect, state off); a click on Connect links (Board, state linked); a click while linked disconnects
 //      (Connect again); the Settings control shows the same state each time (both follow one link).
-//   D  the board is held by another app (SPEC 8.3: error busy + holder): the button says Take over, the control too; Take over (pressed on the FAKE board
-//      only) links with hello take: true.
+//   D  (esp32-lab fd8ccf1: a user's Connect TAKES the board) another app takes it from this page: ONE notice "B-spline took the board", the panels back on
+//      screen, the button plain Connect (the control too); Connect takes it back (the FAKE board only): ONE notice "Took the board from B-spline".
+//   D2 a quiet reconnect (page load) meets the board held by another app: it never takes (hello without take): busy, ONE notice (ours), the button Connect;
+//      the user's Connect takes it: ONE notice "Took the board from Pen Plotter" (pictured). Every event: exactly one notice (C too: Stop, Connect, Disconnect).
 //   E  setting off: the button, the control and the switches go.
 //   F  the footer fits with the button: desktop 1280 x 800, phone 390 x 844, phone sideways 844 x 390 (no horizontal overflow, the button inside the
 //      viewport, on the gear's row, overlapping nothing).
@@ -28,14 +30,15 @@ import { guardBoard, GUARD_ARGS, BOARD_WS } from './esp-board-guard.js';
 const EVID = path.join(process.cwd(), '.evidence', '1184');
 fs.mkdirSync(EVID, { recursive: true });
 
-// ── the fake board: mode 'normal' (hello, then the app's layout), 'silent' (accepts the socket, never answers), 'held' (SPEC 8.3: another app holds it:
-// error busy with its holder, unless the app's hello says take: true) ──
+// ── the fake board (SPEC 8.3, esp32-lab fd8ccf1 / Palette 0.31): mode 'normal' or 'silent' (accepts the socket, never answers). heldBy: another app's name
+// while it holds the board: a hello without take gets error busy (for the app, with the holder); a hello with take: true takes it (the device hello says
+// took: whose it was). takeAway(name): another app takes it from this page (error taken, for this app, by that app), then the link is dropped. ──
 function fakeBoard() {
   const wss = new WebSocketServer({ host: '127.0.0.1', port: 0 });
-  const b = { wss, mode: 'normal', power: true, hellos: [], conns: 0 };
+  const b = { wss, mode: 'normal', power: true, heldBy: null, hellos: [], conns: 0, sock: null, appId: null };
   b.ready = new Promise((r) => wss.on('listening', r));
-  const helloOf = () => JSON.stringify({ t: 'hello', v: 1, role: 'device', device: { name: 'Fake board 1184', kind: 'test' }, screen: { w: 240, h: 320, shape: 'rect', touch: true },
-    icon: { size: 32, format: 'a4' }, max: 15360 });
+  const helloOf = (extra = {}) => JSON.stringify({ t: 'hello', v: 1, role: 'device', device: { name: 'Fake board 1184', kind: 'test' }, screen: { w: 240, h: 320, shape: 'rect', touch: true },
+    icon: { size: 32, format: 'a4' }, max: 15360, ...extra });
   wss.on('connection', (ws) => {
     if (!b.power) { ws.terminate(); return; } // off: nothing answers
     b.conns++;
@@ -48,19 +51,27 @@ function fakeBoard() {
         if (m.t !== 'hello') continue;
         b.hellos.push(m);
         if (mode === 'silent') continue;
-        if (mode === 'held' && !m.take) { ws.send(JSON.stringify({ t: 'error', code: 'busy', msg: 'held by Pen Plotter', holder: { app: { id: 'penplotter', name: 'Pen Plotter' }, via: 'bluetooth', for_s: 42 } })); continue; }
-        ws.send(helloOf());
+        if (b.heldBy && !m.take) { ws.send(JSON.stringify({ t: 'error', code: 'busy', for: m.app.id, msg: `held by ${b.heldBy}`, holder: { app: { id: 'other', name: b.heldBy }, via: 'bluetooth', for_s: 42 } })); continue; }
+        const took = b.heldBy && m.take ? { took: { app: { name: b.heldBy } } } : {};
+        b.heldBy = null; b.sock = ws; b.appId = m.app.id;
+        ws.send(helloOf(took));
       }
     });
   });
+  b.takeAway = (name) => {
+    const ws = b.sock;
+    ws.send(JSON.stringify({ t: 'error', code: 'taken', for: b.appId, msg: `taken over by ${name}`, by: { app: { id: 'bspline', name } } }));
+    b.heldBy = name; b.sock = null;
+    setTimeout(() => ws.close(), 100);
+  };
   b.url = () => `ws://127.0.0.1:${wss.address().port}/panel`;
   b.close = () => new Promise((r) => { for (const c of wss.clients) c.terminate(); wss.close(r); });
   return b;
 }
 
 const HOSTS = {
-  sketchstudio: { url: '/apps/sketchstudio/index.html', canvas: 'svgCanvas' },
-  shaper: { url: '/apps/shaper/index.html', canvas: 'design-canvas' },
+  sketchstudio: { url: '/apps/sketchstudio/index.html', canvas: 'svgCanvas', ribbon: 'toolsRibbon' },
+  shaper: { url: '/apps/shaper/index.html', canvas: 'design-canvas', ribbon: 'design-ribbon' },
 };
 const VIEWS = {
   desktop: { width: 1280, height: 800, phone: false },
@@ -82,6 +93,10 @@ async function session(host, viewName, run) {
       await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
     }
     const guard = await guardBoard(cdp, { fakeWs: board.url(), power: () => board.power });
+    // the notices each page shows, in order, from its first script on (TEST bookkeeping: one notice per event is asserted from it)
+    await send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__notes1184 = []; new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes) { if (n.nodeType !== 1) continue;
+      const e = n.matches('[data-level]') ? n : n.querySelector('[data-level]'); if (e && e.closest('#notification-container')) window.__notes1184.push(e.dataset.level + ': ' + e.textContent.trim().replace(/^[^A-Za-z]+/, '')); } })
+      .observe(document, { childList: true, subtree: true });` });
     const reqs = [];
     await send('Network.enable');
     cdp.ws.addEventListener('message', (m) => { const d = JSON.parse(m.data); if (d.method === 'Network.requestWillBeSent') reqs.push(d.params.request.url); });
@@ -113,6 +128,9 @@ async function session(host, viewName, run) {
         await waitFor(`!!document.getElementById('btn-settings')`, 'the footer gear');
         await sleep(400);
       },
+      mark: () => evalJs(`window.__notes1184.length`),
+      // the notices since `from`, after the event has settled
+      async notesSince(from) { await sleep(1200); return evalJs(`window.__notes1184.slice(${from})`); },
       // the header button's state and word, the Settings control's state and button text
       button: () => evalJs(`(() => { const r = document.querySelector('.sk-footer-end .esp-connect-compact'); if (!r) return null; const b = r.querySelector('.esp-connect-button');
         return { state: r.dataset.state, away: r.dataset.away === '1', shown: r.getBoundingClientRect().width > 0, word: b ? r.querySelector('.esp-connect-word').textContent : null, title: b ? b.title : null, next: r.parentElement.nextElementSibling && r.parentElement.nextElementSibling.id, parent: r.parentElement.className }; })()`),
@@ -197,17 +215,24 @@ for (const host of ['sketchstudio', 'shaper']) {
     assert(board.hellos.length >= 1 && board.hellos[0].app.id === host, `${tag} B: the click reached the FAKE board through the client's auto (Wi-Fi on http): ${JSON.stringify(board.hellos)}`);
     console.log(`${tag} B ok: row order ${order.join(' > ')}; button ${JSON.stringify(b)}; control ${JSON.stringify(c)}`);
 
-    // C. the button acts on the link; the control follows
+    // C. the button acts on the link; the control follows; ONE notice per event
+    let mark = await t.mark();
     await t.press('.sk-footer-end .esp-connect-button'); // Connecting… (or Retrying… once the silent board's 4 s are up) -> stop
     await t.waitState('off', 'Stop: off');
+    let notes = await t.notesSince(mark);
+    assert.deepEqual(notes, ['info: ESP panel not connected (turned off).'], `${tag} C: Stop: one notice: ${JSON.stringify(notes)}`);
     b = await t.button();
     assert.equal(b.word, 'Connect', `${tag} C: off says Connect: ${JSON.stringify(b)}`);
     await t.shot(`${host}-desktop-2-connect.png`);
     board.mode = 'normal';
     const hellosBefore = board.hellos.length;
+    mark = await t.mark();
     await t.press('.sk-footer-end .esp-connect-button'); // Connect -> linked
     await t.waitState('linked', 'Connect: linked to the fake board');
+    notes = await t.notesSince(mark);
+    assert.deepEqual(notes, ['info: Board connected'], `${tag} C: Connect: one notice, the client's text: ${JSON.stringify(notes)}`);
     assert.equal(board.hellos.length, hellosBefore + 1, `${tag} C: one hello to the fake board`);
+    assert.equal(board.hellos[hellosBefore].take, true, `${tag} C: a user's Connect takes (hello take: true)`);
     b = await t.button();
     assert.equal(b.word, 'Board', `${tag} C: linked says Board: ${JSON.stringify(b)}`);
     assert(/click to disconnect/.test(b.title), `${tag} C: the tooltip says a click disconnects (the client's default, no onLinkedClick): ${b.title}`);
@@ -217,30 +242,47 @@ for (const host of ['sketchstudio', 'shaper']) {
     assert.deepEqual([c.state, c.text, c.button], ['linked', 'Board: linked (Wi-Fi)', 'Disconnect'], `${tag} C: the Settings control shows the same link: ${JSON.stringify(c)}`);
     await t.shot(`${host}-settings-esp-linked.png`, '[data-row="ESP_PANEL"]', { scale: 2 });
     await t.closeSettings();
+    mark = await t.mark();
     await t.press('.sk-footer-end .esp-connect-button'); // linked -> disconnect
     await t.waitState('off', 'a click while linked disconnects');
+    notes = await t.notesSince(mark);
+    assert.deepEqual(notes, ['info: ESP panel not connected (turned off).'], `${tag} C: Disconnect: one notice: ${JSON.stringify(notes)}`);
     c = await t.control();
     assert.deepEqual([c.state, c.button], ['off', 'Connect'], `${tag} C: the Settings control is off too (in step): ${JSON.stringify(c)}`);
     console.log(`${tag} C ok: Connecting… -> Stop -> Connect -> Board -> Disconnect; control ${JSON.stringify(c)}`);
 
-    // D. held by another app: Take over (on the FAKE board only)
-    board.mode = 'held';
+    // D. another app takes the board from this page (SPEC 8.3 taken): "B-spline took the board" (one notice), the panels back on screen, the button Connect;
+    // Connect takes it back (the FAKE board only): "Took the board from B-spline" (one notice)
     await t.press('.sk-footer-end .esp-connect-button');
-    await t.waitState('busy', 'the held board refuses: busy');
+    await t.waitState('linked', 'linked again');
+    await t.openSettingsEsp();
+    await t.press('[data-row="ESP_PANEL"] .esp-place-switch[data-panel="tools"]'); // the user puts Tools on the board
+    await t.closeSettings();
+    await waitFor(`document.getElementById('${t.H.ribbon}').getAttribute('data-esp-placed') === 'device'`, 'the ribbon on the board');
+    mark = await t.mark();
+    board.takeAway('B-spline');
+    await t.waitState('taken', 'taken by another app');
+    notes = await t.notesSince(mark);
+    assert.deepEqual(notes, ['info: B-spline took the board'], `${tag} D: taken: one notice, the client's text: ${JSON.stringify(notes)}`);
+    await waitFor(`!document.getElementById('${t.H.ribbon}').hasAttribute('data-esp-placed')`, 'the ribbon back on screen once taken');
     b = await t.button();
-    assert.equal(b.word, 'Take over', `${tag} D: a held board offers Take over: ${JSON.stringify(b)}`);
-    assert(/in use by Pen Plotter/.test(b.title), `${tag} D: the tooltip names the holder: ${b.title}`);
-    await t.shot(`${host}-desktop-5-take-over.png`);
+    assert.deepEqual([b.state, b.word], ['taken', 'Connect'], `${tag} D: taken: the button is plain Connect: ${JSON.stringify(b)}`);
+    assert(/taken by B-spline/.test(b.title), `${tag} D: the tooltip names who took it: ${b.title}`);
+    await t.shot(`${host}-desktop-5-taken.png`);
     await t.openSettingsEsp();
     c = await t.control();
-    assert.deepEqual([c.state, c.text, c.button], ['busy', 'Board: in use by Pen Plotter', 'Take over'], `${tag} D: the control shows the same: ${JSON.stringify(c)}`);
-    await t.shot(`${host}-settings-esp-held.png`, '[data-row="ESP_PANEL"]', { scale: 2 });
+    assert.deepEqual([c.state, c.text, c.button], ['taken', 'Board: taken by B-spline', 'Connect'], `${tag} D: the Settings control shows the same: ${JSON.stringify(c)}`);
+    await t.shot(`${host}-settings-esp-taken.png`, '[data-row="ESP_PANEL"]', { scale: 2 });
     await t.closeSettings();
-    const before = board.hellos.length;
-    await t.press('.sk-footer-end .esp-connect-button'); // Take over, on the fake board
-    await t.waitState('linked', 'Take over links');
-    assert.equal(board.hellos[before].take, true, `${tag} D: Take over says hello with take: true: ${JSON.stringify(board.hellos[before])}`);
-    console.log(`${tag} D ok: busy -> Take over (${b.title}) -> linked (hello take: true)`);
+    let before = board.hellos.length;
+    mark = await t.mark();
+    await t.press('.sk-footer-end .esp-connect-button'); // Connect takes it back, from the FAKE board's other app
+    await t.waitState('linked', 'Connect takes it back');
+    notes = await t.notesSince(mark);
+    assert.deepEqual(notes, ['info: Took the board from B-spline'], `${tag} D: taken back: one notice: ${JSON.stringify(notes)}`);
+    assert.equal(board.hellos[before].take, true, `${tag} D: Connect says hello with take: true`);
+    await waitFor(`document.getElementById('${t.H.ribbon}').getAttribute('data-esp-placed') === 'device'`, 'the ribbon on the board again');
+    console.log(`${tag} D ok: taken (${b.title}) -> Connect -> linked, notices one per event`);
 
     // F (desktop): the footer fits, its height unchanged
     const f = await t.fit();
@@ -275,6 +317,38 @@ for (const host of ['sketchstudio', 'shaper']) {
     assert(probes.every((p) => p.url === 'http://esp32-lab.local/panel'), `${tag} A2: every look is the board's /panel page (sent to the fake board by the guard): ${JSON.stringify(probes)}`);
     assert.equal(board.hellos.length, hellosAway, `${tag} A2: finding the board said no hello (it never takes it)`);
     console.log(`${tag} A2 ok: away -> hidden, on -> Connect; probes ${JSON.stringify(probes)}`);
+
+    // D2. busy: a QUIET reconnect (a page load with the setting on) meets a board another app holds: it never takes (hello without take), one notice
+    // (ours: it was not taken), the button says Connect; the user's Connect takes it (the FAKE board only): "Took the board from Pen Plotter", one notice
+    board.heldBy = 'Pen Plotter';
+    await evalJs(`(localStorage.setItem('espPanel.${host}.kind', 'websocket'), localStorage.setItem('espPanel.${host}.ws', '${BOARD_WS}'), localStorage.setItem('espPanel.${host}.auto', '1'), true)`);
+    before = board.hellos.length;
+    await t.open(); // the page again (notices counted from here)
+    await t.waitState('busy', 'the quiet reconnect finds the board held');
+    assert.equal(board.hellos.length, before + 1, `${tag} D2: one quiet reconnect`);
+    assert.equal(!!board.hellos[before].take, false, `${tag} D2: a reconnect by itself never takes: ${JSON.stringify(board.hellos[before])}`);
+    notes = await t.notesSince(0);
+    assert.deepEqual(notes, ['warning: The ESP panel is in use by another app: held by Pen Plotter. It was not taken.'], `${tag} D2: busy: one notice: ${JSON.stringify(notes)}`);
+    b = await t.button();
+    assert.deepEqual([b.state, b.word], ['busy', 'Connect'], `${tag} D2: busy: the button says Connect: ${JSON.stringify(b)}`);
+    assert(/in use by Pen Plotter/.test(b.title) && /click to take it/.test(b.title), `${tag} D2: the tooltip names the holder: ${b.title}`);
+    await t.shot(`${host}-desktop-6-busy.png`);
+    await t.openSettingsEsp();
+    c = await t.control();
+    assert.deepEqual([c.state, c.text, c.button], ['busy', 'Board: in use by Pen Plotter', 'Connect'], `${tag} D2: the Settings control shows the same: ${JSON.stringify(c)}`);
+    await t.shot(`${host}-settings-esp-busy.png`, '[data-row="ESP_PANEL"]', { scale: 2 });
+    await t.closeSettings();
+    before = board.hellos.length;
+    mark = await t.mark();
+    await t.press('.sk-footer-end .esp-connect-button'); // Connect takes it, from the FAKE board's other app
+    await t.waitState('linked', 'Connect takes the held board');
+    // the notice as it shows (the toast), pictured before it fades
+    await waitFor(`[...document.querySelectorAll('#notification-container [data-level]')].some((e) => e.textContent.includes('Took the board from Pen Plotter'))`, 'the toast on screen');
+    await t.shot(`${host}-desktop-7-took-toast.png`, '#notification-container', { pad: 8, scale: 2 });
+    notes = await t.notesSince(mark);
+    assert.deepEqual(notes, ['info: Took the board from Pen Plotter'], `${tag} D2: took it: one notice: ${JSON.stringify(notes)}`);
+    assert.equal(board.hellos[before].take, true, `${tag} D2: the user's Connect says hello with take: true`);
+    console.log(`${tag} D2 ok: quiet reconnect -> busy (no take), Connect -> took it from Pen Plotter; notices one per event`);
 
     // E. setting off: the button, the control and the switches go
     await t.openSettingsEsp();

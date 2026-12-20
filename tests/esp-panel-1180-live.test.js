@@ -23,6 +23,10 @@ const EVID = path.join(process.cwd(), '.evidence', '1180');
 fs.mkdirSync(EVID, { recursive: true });
 
 // ── the fake board ──
+// TASK 1183: Shaper's profile also declares its Prepare and card contexts (esp-prepare.js: profile.contexts), so their switches (on screen until the user chooses)
+// are listed from the start, beside the Design panels' `design`
+const switchesOf = (host, design) => [...design, ...(host === 'shaper' ? ['Operations', 'Add', 'Tool', 'Geometry', 'Supports', 'Heights', 'Passes'].map((t) => `${t}: Screen`) : [])].sort();
+
 function fakeBoard() {
   const wss = new WebSocketServer({ host: '127.0.0.1', port: 0 });
   const b = { wss, sock: null, refuse: false, msgs: [], layout: null, values: {}, hellos: [] };
@@ -126,7 +130,7 @@ async function phase(host, { phone = false } = {}) {
       await waitFor(`!!document.querySelector('[data-row="ESP_PANEL"] .esp-place')`, 'the switches under the row');
       assert.equal(vendorFetched(), true, `${tag} B: the click fetched the client`);
       const sw = await evalJs(`[...document.querySelectorAll('[data-row="ESP_PANEL"] .esp-place-switch')].map((b) => b.textContent)`);
-      assert.deepEqual([...sw].sort(), ['Quick: Screen', 'Tool options: Screen', 'Tools: Screen'], `${tag} B: every declared panel has its switch, on screen until the user chooses: ${sw}`);
+      assert.deepEqual([...sw].sort(), switchesOf(host, ['Quick: Screen', 'Tool options: Screen', 'Tools: Screen']), `${tag} B: every declared panel has its switch, on screen until the user chooses: ${sw}`);
       await shot(`${host}-settings-row-on.png`, '.sk-style-panel');
       await press('[data-row="ESP_PANEL"] input'); // off again: the switches go
       await waitFor(`!document.querySelector('[data-row="ESP_PANEL"] .esp-place')`, 'the switches gone when off');
@@ -155,7 +159,7 @@ async function phase(host, { phone = false } = {}) {
     await press('[data-row="ESP_PANEL"] .esp-place-switch[data-panel="options"]');
     // Select is on (no options): Tool options is placed on the board but left out (its `when`); its switch is listed all the same
     await board.waitFor(() => board.pages().join() === 'tools', 'Tools on the board; Tool options left out while Select has no options');
-    assert.deepEqual((await evalJs(`[...document.querySelectorAll('[data-row="ESP_PANEL"] .esp-place-switch')].map((b) => b.textContent)`)).sort(), ['Quick: Screen', 'Tool options: Board', 'Tools: Board'], `${tag} C: every declared panel has its switch`);
+    assert.deepEqual((await evalJs(`[...document.querySelectorAll('[data-row="ESP_PANEL"] .esp-place-switch')].map((b) => b.textContent)`)).sort(), switchesOf(host, ['Quick: Screen', 'Tool options: Board', 'Tools: Board']), `${tag} C: every declared panel has its switch`);
     await shot(`${host}${phone ? '-phone' : ''}-placement-control.png`, '[data-row="ESP_PANEL"]');
     await closeSettings();
     assert.equal(await ribbonShown(), false, `${tag} C: the ribbon left the screen (data-esp-placed)`);

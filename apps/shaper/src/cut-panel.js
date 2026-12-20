@@ -95,6 +95,12 @@ const SCULPTED_PRESETS = SCULPTED_ON.choices.map((c) => ({ hint: choiceId('sculp
 /** TASK 1182: each choice row's choices by row (the card's preset buttons, above; the ESP Panel board's selects: esp-prepare.js). The Boundary's: boundaryPresets(hasStock). */
 export const CARD_CHOICES = Object.freeze({ holdPart: HOLD_PRESETS, supports: SUPPORT_PRESETS, supportDir: SUPPORT_DIR_PRESETS, supportFile: SUPPORT_FILE_PRESETS,
   supportBy: SUPPORT_BY_PRESETS, walls: WALLS_PRESETS, wallSide: WALL_SIDE_PRESETS, sculptedOn: SCULPTED_PRESETS });
+/** TASK 1183: the Clearing choices of the card `current` (cardCurrent), each with `why`: the reason it is refused (the Morphed spiral a pocket with islands / a neck
+ *  cannot take: cut-plan.js CLEARING_REFUSED), else null. The card's dropdown greys a refused one with its reason; the ESP Panel board greys it (esp-prepare.js). */
+export function clearingChoices(current) {
+  const info = typeof current.clearingInfo === 'function' ? current.clearingInfo() : current.clearingInfo;
+  return CLEARING_CHOICES.map((c) => ({ ...c, why: c.id === 'morphed' && info && info.morphed ? (CLEARING_REFUSED[info.morphed] || info.morphed) : null }));
+}
 // TASK 810 (owner turns 2657-2658): the ROUGHING and CONTOUR cards are organised in TABS, as Fusion CAM's operation dialogs: the ONE table of which row lives in which tab
 // (a row is its data-row or data-param). Each tab is a FIXED panel: the rows area keeps the height of the tallest tab (applyTabs), so switching tabs moves nothing outside
 // the card; a tab none of whose rows shows on this card is not offered. TASK 1107 (owner 2026-12-03: "dont other ops could use tabs too?" -> "Ok"): EVERY operation
@@ -788,9 +794,8 @@ export function createCutPanel(hostEl, opts = {}) {
   // with its pattern's icon; a choice the target cannot take (the Morphed spiral on a pocket with islands / a neck) stays listed, greyed, with its reason under it
   const buildClearPop = () => {
     clearPop.innerHTML = '';
-    const clearingInfo = typeof current.clearingInfo === 'function' ? current.clearingInfo() : current.clearingInfo;
-    for (const c of CLEARING_CHOICES) {
-      const why = c.id === 'morphed' && clearingInfo && clearingInfo.morphed ? (CLEARING_REFUSED[clearingInfo.morphed] || clearingInfo.morphed) : null;
+    for (const c of clearingChoices(current)) { // TASK 1183: the one refusal rule (clearingChoices)
+      const why = c.why;
       const opt = document.createElement('button');
       opt.type = 'button'; opt.className = 'cut-type-opt cut-clear-opt' + (c.id === current.clearing ? ' is-current' : '') + (why ? ' is-disabled' : '');
       opt.setAttribute('role', 'option'); opt.dataset.clearing = c.id;

@@ -35,10 +35,11 @@ const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8')
 ok(read('apps/shaper/src/main.js').includes("from './esp-prepare.js'"), 'the website\'s Shaper main.js mounts it');
 for (const f of ['apps/sketchstudio/main.js', 'apps/penplotter/src/main.js', 'apps/trace/src/app.js', 'apps/shaper/src/shaper-app.js', 'packages/ui/esp-panel-design.js']) ok(!read(f).includes("esp-prepare.js'"), `${f}: does not import esp-prepare.js`);
 
-// the link the vendored client gives (panelProfile.js mountPanelProfile): what esp-prepare.js uses of it
-function standInLink() {
+// the link the vendored client gives (panelProfile.js mountPanelProfile): what esp-prepare.js uses of it. TASK 1183: a context pushed by id takes the panels the
+// profile declared for it (panelProfile.js pushContext: profile.contexts)
+function standInLink(declared) {
   const L = { state: 'linked', contexts: [], refreshes: 0, placement: () => 'screen' };
-  L.pushContext = (ctx) => { const c = { ...ctx, released: false }; L.contexts.push(c); return { update() {}, release() { c.released = true; L.contexts.splice(L.contexts.indexOf(c), 1); } }; };
+  L.pushContext = (ctx) => { const c = { ...ctx, panels: ctx.panels ?? declared.find((d) => d.id === ctx.id).panels, released: false }; L.contexts.push(c); return { update() {}, release() { c.released = true; L.contexts.splice(L.contexts.indexOf(c), 1); } }; };
   L.refresh = () => { L.refreshes++; };
   L.top = () => L.contexts[L.contexts.length - 1] || null;
   return L;
@@ -76,8 +77,9 @@ try {
   const showStage = (id) => { app.press(doc.querySelector(`.sk-header-tab[data-tab="${id}"]`)); doc.documentElement.dataset.skStage = id; };
   showStage('prepare');
   ok(globalThis.document === doc, 'the kit\'s page is the module\'s document');
-  const link = standInLink();
-  const stop = espPrepareContexts(board)(link);
+  const contexts = espPrepareContexts(board);
+  const link = standInLink(contexts.declared);
+  const stop = contexts.mount(link);
   eq(link.contexts.map((c) => c.id), ['prepare'], '2: entering Prepare (already shown) pushes the Prepare context');
   eq(link.top().panels.map((p) => [p.id, p.element]), [['ops', '#prepare-ops'], ['add', '#prepare-ribbon-frame']], '2: its pages and their places on screen');
   const prep = link.top().adapter;

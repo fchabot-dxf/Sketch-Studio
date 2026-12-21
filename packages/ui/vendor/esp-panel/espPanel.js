@@ -74,9 +74,10 @@ function canvasToA4(g, size) {
   return btoa(bin);
 }
 
-// Material Symbols (Outlined, Apache-2.0) by name: icon 'ms:content_cut' (0.40). The font sits next to
-// this file (copy material-symbols-outlined.woff2 along with it) or at opts.iconFont; it loads only
-// when an ms: icon is first used. Names: https://fonts.google.com/icons
+// Material Symbols (Outlined, Apache-2.0) by name: icon 'ms:content_cut' (0.40). The font (4 MB) loads
+// from the asset site, like the Lucide and Noto icons, or from opts.iconFont, and only when an ms: icon
+// is first used. Apps copy no font file and ship no reference to one (Sketch Studio's site check flagged
+// the old relative URL, 2026-12-21). Names: https://fonts.google.com/icons
 const MS_FAMILY = 'EspPanel Material Symbols';
 const msFonts = new Map(); // url -> Promise<boolean>
 function loadMsFont(url) {
@@ -86,7 +87,7 @@ function loadMsFont(url) {
   })().catch((e) => { console.warn('espPanel: the Material Symbols font did not load from', url, e); return false; }));
   return msFonts.get(url);
 }
-const MS_DEFAULT_URL = () => new URL('./material-symbols-outlined.woff2', import.meta.url).href;
+const MS_DEFAULT_URL = () => ASSET_BASE + 'material-symbols/material-symbols-outlined.woff2';
 // a Material Symbol drawn on a size x size canvas in `color`
 async function glyphCanvas(name, size, fontUrl, color = '#000') {
   if (!(await loadMsFont(fontUrl ?? MS_DEFAULT_URL()))) throw new Error('no icon font');

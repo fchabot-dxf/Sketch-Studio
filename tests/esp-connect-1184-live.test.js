@@ -161,6 +161,7 @@ async function session(host, viewName, run) {
       closeSettings: async () => { await sendRealKey(send, 'Escape', 'Escape', 27, 0); await sleep(250); },
     };
     await run(t);
+    assert.deepEqual(guard.assetRequests, [], `${t.tag}: no request to pages.dev left the browser`);
     return true;
   } finally {
     await board.close();

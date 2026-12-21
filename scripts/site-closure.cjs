@@ -159,6 +159,8 @@ function functionFile(functionsRoot, pathname) {
 
 // TASK 828: the standalone pages at the repo root that build-site.cjs ships with every site (privacy.html, about.html): a page of the app that links one reaches the file only.
 const STANDALONE_PAGES = ['privacy.html', 'about.html'];
+// TASK 1186: the vendored ESP Panel client's optional Material Symbols font URL (4 MB; not vendored since we use no `ms:` icons).
+const OPTIONAL_UNVENDORED = new Set(['packages/ui/vendor/esp-panel/espPanel.js->packages/ui/vendor/esp-panel/material-symbols-outlined.woff2']);
 
 function siteClosure({ root, app, functionsRoot = root, entry = `apps/${app}/index.html`, entrySource = null }) {
   if (!APPS.includes(app)) throw new Error(`site-closure: unknown app "${app}" (one of ${APPS.join(', ')})`);
@@ -196,7 +198,7 @@ function siteClosure({ root, app, functionsRoot = root, entry = `apps/${app}/ind
       if (to === '' || to.endsWith('/') || isDir(to)) to = to.replace(/\/?$/, '/').replace(/^\//, '') + 'index.html';
       refs.push({ from: rel, spec, to, base });
       if (APPS.some((a) => a !== app && (to === `apps/${a}` || to.startsWith(`apps/${a}/`)))) crossApp.push({ from: rel, spec, to });
-      if (!isFile(to)) { missing.push({ from: rel, spec, to }); continue; }
+      if (!isFile(to)) { if (!OPTIONAL_UNVENDORED.has(`${rel}->${to}`)) missing.push({ from: rel, spec, to }); continue; }
       if (!files.has(to)) queue.push(to);
     }
   }

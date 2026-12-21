@@ -10,7 +10,8 @@
 //             answers); while "off", it fails as an absent board's would. Every probe is recorded (guard.probes).
 export const BOARD_HOST = 'esp32-lab.local';
 export const BOARD_WS = `ws://${BOARD_HOST}:82/panel`;
-export const GUARD_ARGS = [`--host-resolver-rules=MAP ${BOARD_HOST} ~NOTFOUND`];
+export const ASSET_HOST = 'fchabot-assets.pages.dev';
+export const GUARD_ARGS = [`--host-resolver-rules=MAP ${BOARD_HOST} ~NOTFOUND,MAP *.pages.dev ~NOTFOUND`];
 
 const redirect = (fakeWs) => `(() => {
   const Real = window.WebSocket;
@@ -28,17 +29,22 @@ const redirect = (fakeWs) => `(() => {
 export async function guardBoard(cdp, { fakeWs, power = () => true }) {
   const { send } = cdp;
   const fakePort = new URL(fakeWs).port;
-  const guard = { probes: [] };
+  const guard = { probes: [], assetRequests: [] };
   await send('Page.enable');
   await send('Page.addScriptToEvaluateOnNewDocument', { source: redirect(fakeWs) });
-  await send('Fetch.enable', { patterns: [{ urlPattern: `*://${BOARD_HOST}/*`, requestStage: 'Request' }] });
+  await send('Fetch.enable', { patterns: [{ urlPattern: `*://${BOARD_HOST}/*`, requestStage: 'Request' }, { urlPattern: '*://*.pages.dev/*', requestStage: 'Request' }] });
   cdp.ws.addEventListener('message', (m) => {
     const d = JSON.parse(m.data);
     if (d.method !== 'Fetch.requestPaused') return;
     const { requestId, request } = d.params;
+    const u = new URL(request.url);
+    if (u.hostname === 'pages.dev' || u.hostname.endsWith('.pages.dev')) {
+      guard.assetRequests.push(request.url);
+      send('Fetch.failRequest', { requestId, errorReason: 'NameNotResolved' });
+      return;
+    }
     const on = !!power();
     guard.probes.push({ url: request.url, on });
-    const u = new URL(request.url);
     if (on) send('Fetch.continueRequest', { requestId, url: `http://127.0.0.1:${fakePort}${u.pathname}` });
     else send('Fetch.failRequest', { requestId, errorReason: 'NameNotResolved' });
   });

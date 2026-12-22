@@ -134,6 +134,7 @@ async function phase(host, { phone = false } = {}) {
       const sw = await evalJs(`[...document.querySelectorAll('[data-row="ESP_PANEL"] .esp-place-switch')].map((b) => b.textContent)`);
       assert.deepEqual([...sw].sort(), switchesOf(host, ['Quick: Screen', 'Tool options: Screen', 'Tools: Screen']), `${tag} B: every declared panel has its switch, on screen until the user chooses: ${sw}`);
       await shot(`${host}-settings-row-on.png`, '.sk-style-panel');
+      await board.waitFor(() => board.layout, 'B linked the fake board');
       await press('[data-row="ESP_PANEL"] input'); // off again: the switches go
       await waitFor(`!document.querySelector('[data-row="ESP_PANEL"] .esp-place')`, 'the switches gone when off');
       await sleep(300); board.hellos.length = 0; board.msgs.length = 0; board.layout = null; // C counts its own connect (B linked the fake board)
@@ -148,7 +149,7 @@ async function phase(host, { phone = false } = {}) {
     await open();
     await board.waitFor(() => board.layout, 'the first layout');
     await sleep(500);
-    assert.equal(board.hellos.length, 1, `${tag} C: ONE connect on page load (ours; the client's own is off: autoConnect false): ${board.hellos.length} hellos`);
+    assert.equal(board.hellos.length, 1, `${tag} C: ONE connect on page load (ours; the client's own is off: autoConnect false): ${board.hellos.length} hellos ${JSON.stringify(board.hellos)}`);
     const hello = board.hellos[0];
     assert.deepEqual(hello.app, { id: host, name: H.name }, `${tag} C: hello names the app (registry short name)`);
     assert.deepEqual(board.pages(), [], `${tag} C: nothing on the board until the user places a panel`);

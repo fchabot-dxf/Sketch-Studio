@@ -94,9 +94,14 @@ async function session(host, viewName, run) {
     }
     const guard = await guardBoard(cdp, { fakeWs: board.url(), power: () => board.power });
     // the notices each page shows, in order, from its first script on (TEST bookkeeping: one notice per event is asserted from it)
-    await send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__notes1184 = []; new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes) { if (n.nodeType !== 1) continue;
-      const e = n.matches('[data-level]') ? n : n.querySelector('[data-level]'); if (e && e.closest('#notification-container')) window.__notes1184.push(e.dataset.level + ': ' + e.textContent.trim().replace(/^[^A-Za-z]+/, '')); } })
-      .observe(document, { childList: true, subtree: true });` });
+    await send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__notes1184 = []; window.__espStatuses = []; new MutationObserver((ms) => { for (const m of ms) {
+      const target = m.target && m.target.nodeType === 3 ? m.target.parentElement : m.target;
+      if (target && target.matches && target.matches('.esp-connect-button') && target.title && window.__espStatuses[window.__espStatuses.length - 1] !== target.title) window.__espStatuses.push(target.title);
+      for (const n of m.addedNodes) { if (n.nodeType !== 1) continue;
+        const btn = n.matches && n.matches('.esp-connect-button') ? n : n.querySelector && n.querySelector('.esp-connect-button');
+        if (btn && btn.title && window.__espStatuses[window.__espStatuses.length - 1] !== btn.title) window.__espStatuses.push(btn.title);
+        const e = n.matches('[data-level]') ? n : n.querySelector('[data-level]'); if (e && e.closest('#notification-container')) window.__notes1184.push(e.dataset.level + ': ' + e.textContent.trim().replace(/^[^A-Za-z]+/, '')); } } })
+      .observe(document, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['title'] });` });
     const reqs = [];
     await send('Network.enable');
     cdp.ws.addEventListener('message', (m) => { const d = JSON.parse(m.data); if (d.method === 'Network.requestWillBeSent') reqs.push(d.params.request.url); });
@@ -161,6 +166,9 @@ async function session(host, viewName, run) {
       closeSettings: async () => { await sendRealKey(send, 'Escape', 'Escape', 27, 0); await sleep(250); },
     };
     await run(t);
+    assert.deepEqual(cdp.dialogs.filter((d) => d !== 'beforeunload'), [], `${t.tag}: no prompt/alert/confirm dialog opened during Connect`);
+    assert.deepEqual(guard.assetRequests, [], `${t.tag}: no request to pages.dev left the browser`);
+    assert.deepEqual(guard.cloudRequests, [], `${t.tag}: no request to workers.dev left the browser`);
     return true;
   } finally {
     await board.close();
@@ -212,8 +220,10 @@ for (const host of ['sketchstudio', 'shaper']) {
     assert.equal(c.state, 'connecting', `${tag} B: the Settings control is connecting too: ${JSON.stringify(c)}`);
     assert.equal(c.button, 'Stop', `${tag} B: the control offers Stop`);
     await t.closeSettings();
+    // USB-first probe (navigator.serial.getPorts) takes ~1.7 s in headless before falling back to Wi-Fi
+    for (let i = 0; i < 100 && board.hellos.length === 0; i++) await sleep(50);
     assert(board.hellos.length >= 1 && board.hellos[0].app.id === host, `${tag} B: the click reached the FAKE board through the client's auto (Wi-Fi on http): ${JSON.stringify(board.hellos)}`);
-    console.log(`${tag} B ok: row order ${order.join(' > ')}; button ${JSON.stringify(b)}; control ${JSON.stringify(c)}`);
+    console.log(`${tag} B ok: row order ${order.join(' > ')}; button ${JSON.stringify(b)}; control ${JSON.stringify(c)}; statuses ${JSON.stringify(await evalJs('window.__espStatuses'))}; dialogs=${JSON.stringify(t.cdp.dialogs)}`);
 
     // C. the button acts on the link; the control follows; ONE notice per event
     let mark = await t.mark();

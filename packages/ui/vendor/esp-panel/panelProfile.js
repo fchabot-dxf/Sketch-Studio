@@ -131,6 +131,11 @@ export function mountPanelProfile(profile, appAdapter, options = {}) {
   const widgets = new Map(); // id -> profile widget (the ones in the current layout)
   let shape = '';            // which `when` conditions hold: a change means a new layout
   let lastValues = {};
+  // values the board just sent (a drag): sent back only if the app changed them (rounded, limited). Echoing
+  // every one made a drag over Bluetooth jump back: the echoes of older values landed after the newer
+  // ones (Fred's phone, HeightMap, 2026-12-21)
+  const boardSaid = new Map();
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
   // the profile's items -> SPEC 5 items for the device, dropping what `when` excludes
   // items may be a list or a function giving the current list (a tool bar the user can change)
@@ -143,13 +148,36 @@ export function mountPanelProfile(profile, appAdapter, options = {}) {
   const LIVE = ['label', 'min', 'max', 'step', 'big', 'unit', 'decimals', 'wrap', 'options'];
   const liveOf = (src) => { try { return typeof src === 'function' ? src() : src?.bind !== undefined ? get(src.bind) : src; } catch (e) { console.warn('panelProfile: live prop', e); return undefined; } };
 
+  function iconOf(icon, w) {  // the app's own SVG for that name; else the Lucide icon of that name from the asset site
+    if (!icon || w.svg) return;
+    const named = /^(ms|lucide):/.test(String(icon));  // 'ms:<name>' (Material) or 'lucide:<name>' asked for by name
+    const svg = named ? null : adapter.icon?.(icon);
+    if (svg) w.svg = svg; else w.icon = named ? icon : 'lucide:' + icon;
+  }
+  // drawers (0.41): [{id, edge, at, size, icon, label, items, action?, when?}]: a panel that slides out from a
+  // tab on that edge; its action (if any) runs with {kind: 'open' | 'close'}
+  const drawersOf = (list) => () => listOf(list).filter((d) => test(d.when, get)).map(({ items, icon, action, when, ...d }) => {
+    if (action) widgets.set(d.id, { id: d.id, action });
+    iconOf(icon, d);
+    return { ...d, items: resolve(items) };
+  });
+
+  // a hold menu (any widget) or a list's row menu, with submenus: [{id, label, icon, action?, when?, menu?}].
+  // `when` hides an item; an item's `action` runs when it is chosen (else the widget's action, with ev.item)
+  const menuOf = (list) => listOf(list).filter((m) => m && test(m.when, get)).map(({ action, when, icon, menu, ...m }) => {
+    iconOf(icon, m);
+    return menu ? { ...m, menu: menuOf(menu) } : m;
+  });
+  const findItem = (list, id) => { for (const m of listOf(list)) { if (m?.id === id) return m; const f = m?.menu && findItem(m.menu, id); if (f) return f; } return null; };
+
   function resolve(items, out = []) {
     for (const it of listOf(items)) {
       if (!test(it.when, get)) continue;
       const { bind, action, lit, enabled, when, icon, items: kids, ...w } = it;
-      if (icon && !w.svg) { const svg = adapter.icon?.(icon); if (svg) w.svg = svg; }
+      iconOf(icon, w);
       for (const k of LIVE) if (k in w && (typeof w[k] === 'function' || w[k]?.bind !== undefined)) { const x = liveOf(w[k]); if (x === undefined) delete w[k]; else w[k] = x; }
       if (kids) w.items = resolve(kids);
+      if (w.menu) w.menu = menuOf(w.menu);  // (0.42)
       if (w.id) widgets.set(w.id, it);
       out.push(w);
     }
@@ -161,8 +189,10 @@ export function mountPanelProfile(profile, appAdapter, options = {}) {
   function shapeKey() {
     const parts = [top()?.id ?? '-'];
     // the shape: which conditional items show, and which items a function gives right now
-    const walk = (items) => { for (const it of listOf(items)) { parts.push(it.id ?? ''); if (it.when !== undefined) parts.push(test(it.when, get) ? 1 : 0); walk(it.items); } };
-    for (const p of activePanels()) { parts.push(test(p.when, get) ? 1 : 0); walk(p.items); }
+    const walk = (items) => { for (const it of listOf(items)) { parts.push(it.id ?? ''); if (it.when !== undefined) parts.push(test(it.when, get) ? 1 : 0); walk(it.items); walk(it.menu); } };  // menus too (0.42)
+    const drw = (list) => { for (const d of listOf(list)) { parts.push(d.id ?? '', test(d.when, get) ? 1 : 0); walk(d.items); } };  // drawers too (0.41)
+    for (const p of activePanels()) { parts.push(test(p.when, get) ? 1 : 0); walk(p.items); drw(p.drawers); }
+    drw(profile.drawers);
     return parts.join('');
   }
 
@@ -194,6 +224,8 @@ export function mountPanelProfile(profile, appAdapter, options = {}) {
     } : undefined,
     element: typeof p.element === 'string' ? document.querySelector(p.element) : p.element ?? null,
     items: () => resolve(p.items),
+    drawers: p.drawers ? drawersOf(p.drawers) : undefined,  // this page's drawers (0.41)
+    size: typeof p.size === 'function' ? () => p.size(get) : p.size,  // this page's widget size (0.44): 'small' | 'normal' | 'large'
   });
   // what the device shows now: the top context's panels, else the general palette; `when` on a panel too
   const panels = () => { widgets.clear(); return activePanels().filter((p) => test(p.when, get)).map(asLinkPanel); };
@@ -213,6 +245,11 @@ export function mountPanelProfile(profile, appAdapter, options = {}) {
     allPanels,
     storage: options.storage ?? null,
     tabs: profile.tabs === false ? false : undefined,  // profile.tabs: false: no tab strip, the app moves between pages
+    headerSize: profile.headerSize === 'small' ? 'small' : undefined,
+    size: typeof profile.size === 'function' ? () => profile.size(get) : profile.size,  // widget size for the whole panel (0.44); a page, row or widget may set its own
+    iconFont: options.iconFont,  // where material-symbols-outlined.woff2 is, if not on the asset site (0.40)
+    assetBase: options.assetBase,  // Fred's asset site (Noto emoji, Lucide by name); default fchabot-assets.pages.dev
+    drawers: profile.drawers ? drawersOf(profile.drawers) : undefined,  // drawers on every page (0.41)
     toast: options.toast,  // undefined: the client's own toast; false: none; a function(text): the app's toast
     theme: () => readTheme(profile.theme, profile.themeFrom, adapter.theme?.()),
     skin: () => (profile.skin || adapter.skin ? readSkin({ ...profile.theme, ...profile.skin }, profile.skinFrom ?? profile.themeFrom, adapter.skin?.()) : null),
@@ -222,8 +259,10 @@ export function mountPanelProfile(profile, appAdapter, options = {}) {
       if (ev.t !== 'event') { options.onDevMessage?.(ev); return; }
       const it = widgets.get(ev.id);
       if (!it) return;
-      if (it.action) adapter.run(it.action, ev);
-      else if (it.bind !== undefined && ev.kind === 'value') adapter.set?.(it.bind, ev.value, ev);
+      const item = ev.kind === 'menu' && it.menu ? findItem(it.menu, ev.item) : null;  // a menu item with its own action (0.42)
+      if (item?.action) adapter.run(item.action, ev);
+      else if (it.action) adapter.run(it.action, ev);
+      else if (it.bind !== undefined && ev.kind === 'value') { boardSaid.set(ev.id, ev.value); adapter.set?.(it.bind, ev.value, ev); }
       else if (it.bind !== undefined && ev.kind === 'edit' && (it.type === 'input' || it.type === 'number')) {
         // the board cannot type: ask on the app's own screen (options.askText replaces the browser's prompt)
         const label = typeof it.label === 'function' ? it.label(get) : it.label ?? it.id;
@@ -271,7 +310,16 @@ export function mountPanelProfile(profile, appAdapter, options = {}) {
     } else fronts();
     const now = valuesNow();
     const diff = {};
-    for (const [id, o] of Object.entries(now)) if (JSON.stringify(o) !== JSON.stringify(lastValues[id])) diff[id] = o;
+    for (const [id, o] of Object.entries(now)) {
+      if (same(o, lastValues[id])) continue;
+      if (boardSaid.has(id) && 'value' in o && same(o.value, boardSaid.get(id))) {  // the board has it already
+        const { value, ...rest } = o, { value: was, ...restWas } = lastValues[id] ?? {};
+        if (!same(rest, restWas)) diff[id] = rest;  // only what else changed (a live min, max, label)
+        continue;
+      }
+      diff[id] = o;
+    }
+    boardSaid.clear();
     lastValues = now;
     if (Object.keys(diff).length) link.set(diff);
   }
@@ -309,6 +357,8 @@ export function mountPanelProfile(profile, appAdapter, options = {}) {
     connectWebSocket: link.connectWebSocket,
     autoConnect: link.autoConnect,
     connect: link.connect,                   // connect() from a user click: Wi-Fi on http pages, Bluetooth on https
+    boardSettings: link.boardSettings,       // the shared ESP tab (modes, swap, BOOT / PWR): INTEGRATING.md
+    keys: link.keys,                         // keys({1: fn, 2: fn}): the board's BOOT / PWR to the app
     connectControl: link.connectControl,     // the ready-made connect (dot, text, one button): put it in a toolbar or menu
     connectButton: link.connectButton,       // the compact one (one button: dot + a word): for the app's header
     showPage: link.showPage,                 // showPage(panelId): bring that page to the front on the board
@@ -324,7 +374,11 @@ export function mountPanelProfile(profile, appAdapter, options = {}) {
     get skinOverride() { return link.skinOverride; },
     setSkinOverride: link.setSkinOverride,   // the user's own skin changes for this app, kept across sessions
     image: link.image,                       // image(id, canvas, opts): show the app's canvas / render on the board
+    drawer: link.drawer,                     // drawer(id, open = true): slide a drawer out / in from the app (0.41; on the profile from 0.48)
+    motion: link.motion,                     // motion(rate, cb): tilt readings {x, y, z, roll, pitch}; motion(0) stops (0.39; on the profile from 0.48)
     imageSize: link.imageSize,               // [w, h] of that box on the board, to render to fit
+    model: link.model,                       // model(id, {positions, indices}, {light, full}): a 3D piece the board turns itself (Palette 0.59; on the profile from 0.62)
+    set: link.set,                           // set({id: {...}}): send values now, e.g. a model's view {yaw, pitch, zoom} (props update() does not diff)
     get state() { return link.state; },
     get device() { return link.device; },
     get onDevice() { return link.onDevice; },

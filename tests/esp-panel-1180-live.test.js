@@ -134,6 +134,7 @@ async function phase(host, { phone = false } = {}) {
       const sw = await evalJs(`[...document.querySelectorAll('[data-row="ESP_PANEL"] .esp-place-switch')].map((b) => b.textContent)`);
       assert.deepEqual([...sw].sort(), switchesOf(host, ['Quick: Screen', 'Tool options: Screen', 'Tools: Screen']), `${tag} B: every declared panel has its switch, on screen until the user chooses: ${sw}`);
       await shot(`${host}-settings-row-on.png`, '.sk-style-panel');
+      await board.waitFor(() => board.layout, 'B linked the fake board');
       await press('[data-row="ESP_PANEL"] input'); // off again: the switches go
       await waitFor(`!document.querySelector('[data-row="ESP_PANEL"] .esp-place')`, 'the switches gone when off');
       await sleep(300); board.hellos.length = 0; board.msgs.length = 0; board.layout = null; // C counts its own connect (B linked the fake board)
@@ -148,7 +149,7 @@ async function phase(host, { phone = false } = {}) {
     await open();
     await board.waitFor(() => board.layout, 'the first layout');
     await sleep(500);
-    assert.equal(board.hellos.length, 1, `${tag} C: ONE connect on page load (ours; the client's own is off: autoConnect false): ${board.hellos.length} hellos`);
+    assert.equal(board.hellos.length, 1, `${tag} C: ONE connect on page load (ours; the client's own is off: autoConnect false): ${board.hellos.length} hellos ${JSON.stringify(board.hellos)}`);
     const hello = board.hellos[0];
     assert.deepEqual(hello.app, { id: host, name: H.name }, `${tag} C: hello names the app (registry short name)`);
     assert.deepEqual(board.pages(), [], `${tag} C: nothing on the board until the user places a panel`);
@@ -239,7 +240,19 @@ async function phase(host, { phone = false } = {}) {
     const histBefore = host === 'shaper' ? await evalJs(`window.__designController.state.history.length`) : null;
     const next = sidesBefore === 9 ? 10 : 9;
     board.value('polygon.sides', next);
-    await board.waitFor(() => board.values['polygon.sides'].value === next, 'the app\'s side count back on the board');
+    await waitFor(`localStorage.getItem('sk-polygon-sides') === '${next}'`, 'the app applied the board\'s side count');
+    assert.equal(board.values['polygon.sides'].value, sidesBefore, `${tag} C: e96a30a: the board's own value is not echoed back`);
+    // when the app changes/clamps the value (e.g. 999 -> 64), it DOES send the clamped value back to the board
+    board.value('polygon.sides', 999);
+    await board.waitFor(() => board.values['polygon.sides'].value === 64, 'clamped side count sent back to the board');
+    board.value('polygon.sides', next);
+    await waitFor(`localStorage.getItem('sk-polygon-sides') === '${next}'`, 'the app restored next side count');
+    // screen -> board: toggling Construction on the screen (X key) sends the new state to the board
+    const constBefore = !!board.values['options.construction']?.lit;
+    await sendRealKey(send, 'x', 'KeyX', 88, 0);
+    await board.waitFor(() => !!board.values['options.construction']?.lit === !constBefore, 'screen Construction toggle sent to the board');
+    await sendRealKey(send, 'x', 'KeyX', 88, 0);
+    await board.waitFor(() => !!board.values['options.construction']?.lit === constBefore, 'screen Construction toggle restored on the board');
     assert.equal(await evalJs(`localStorage.getItem('sk-polygon-sides')`), String(next), `${tag} C: remembered as the Polygon box remembers it`);
     if (host === 'shaper') {
       assert.equal(await evalJs(`window.__designController.state.polygonSides`), next, `${tag} C: state.polygonSides`);
@@ -253,10 +266,15 @@ async function phase(host, { phone = false } = {}) {
     await board.waitFor(() => board.ids().includes('rect.mode'), 'the Rect section');
     assert.equal(board.layout.pages[0].header, 'Rect', `${tag} C: the options page's header follows the tool`);
     board.value('rect.mode', 'rect-center');
-    await board.waitFor(() => board.values['rect.mode'] && board.values['rect.mode'].value === 'rect-center', 'the Rect variant back on the board');
-    assert.equal(await evalJs(`document.querySelector('#tool-rect use').getAttribute('href')`), '#icon-tool-rect-center', `${tag} C: the ribbon's Rect button shows the variant`);
+    await waitFor(`document.querySelector('#tool-rect use')?.getAttribute('href') === '#icon-tool-rect-center'`, 'the ribbon\'s Rect button shows the variant');
+    // across a layout (switch to Polygon then back to Rect): the select's value on the board stays 'rect-center'
     board.tap('tool.polygon');
     await board.waitFor(() => board.values['tool.polygon'].lit === true, 'Polygon again');
+    board.values['rect.mode'] = undefined;
+    board.tap('tool.rect');
+    await board.waitFor(() => board.values['rect.mode'] && board.values['rect.mode'].value === 'rect-center', 'the Rect variant kept across a layout');
+    board.tap('tool.polygon');
+    await board.waitFor(() => board.values['tool.polygon'].lit === true, 'Polygon again after Rect check');
 
     // ── D. another stage (Shaper's Toolpath 'prepare', SketchStudio's Drawing): the Design panels leave the board (its splash), a tap there reaches nothing ──
     const other = host === 'shaper' ? 'prepare' : 'drawing';

@@ -808,6 +808,7 @@
     .ops-chunk-name { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .ops-chunk-meta { color: var(--sk-prep-unit); font-size: 11px; white-space: nowrap; }
     @media (max-width: 640px) {
+      #view-prepare { --sk-prep-card-overlays: 1; } /* TASK 1185: narrow screen: #prepare-panel overlays the drawing when opened, so the fit uses the full width */
       #prepare-ops, #view-prepare.is-fusion #prepare-ops { top: auto; bottom: 12px; left: calc(12px + var(--sk-prep-ribbon-w, 0px)); right: 12px; width: auto; max-height: 55%; }
       .ops-head { height: 44px; }
       .ops-row { min-height: 48px; }

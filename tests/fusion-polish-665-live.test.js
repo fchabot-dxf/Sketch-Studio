@@ -133,17 +133,18 @@ try {
   await waitFor(`!document.getElementById('prepare-panel').hidden && !document.querySelector('#prepare-panel .cut-card').hidden`, 'cut card open');
 
   const check = await evalJs(`(() => {
+    const canvas = document.getElementById('prepare-canvas').getBoundingClientRect();
     const card = document.querySelector('#prepare-panel .cut-card');
     const cr = card.getBoundingClientRect();
     const units = [...document.querySelectorAll('#prepare-panel .cut-unit')].map((el) => el.textContent);
     const edges = [...document.querySelectorAll('#prepare-world-group .sk-edge')].map((el) => {
       const r = el.getBoundingClientRect();
-      const overlaps = !(r.right <= cr.left || r.left >= cr.right || r.bottom <= cr.top || r.top >= cr.bottom);
-      return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, overlaps };
+      return { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
     });
     const stored = JSON.parse(localStorage.getItem('sketch-studio-settings') || '{}');
     return {
       units,
+      canvas: { left: canvas.left, right: canvas.right, width: canvas.width, cx: (canvas.left + canvas.right) / 2 },
       card: { left: cr.left, top: cr.top, right: cr.right, bottom: cr.bottom },
       edges,
       maxEdgeRight: Math.max(...edges.map((e) => e.right)),
@@ -156,8 +157,11 @@ try {
   assert.ok(check.units.every((u) => u === 'mm'), `cut card units are mm: ${JSON.stringify(check.units)}`);
   assert.strictEqual(check.storedUnit, 'in', 'saved user preference in localStorage remained in');
   assert.ok(check.minEdgeLeft >= 0, `leftmost edge visible (${check.minEdgeLeft}px)`);
-  assert.ok(check.edges.every((e) => !e.overlaps), `no edge intersects .cut-card: maxEdgeRight=${check.maxEdgeRight}, cardLeft=${check.card.left}`);
-  assert.ok(check.maxEdgeRight <= check.card.left, `every edge sits completely left of .cut-card (${check.maxEdgeRight} <= ${check.card.left})`);
+  // TASK 1185: at 480x731 (narrow <= 640px), the drawing uses the full width and .cut-card overlays it when opened
+  assert.ok(check.maxEdgeRight <= check.canvas.right, `rightmost edge inside canvas (${check.maxEdgeRight} <= ${check.canvas.right})`);
+  const drawW = check.maxEdgeRight - check.minEdgeLeft, drawCx = (check.minEdgeLeft + check.maxEdgeRight) / 2;
+  assert.ok(Math.abs(drawCx - check.canvas.cx) <= check.canvas.width * 0.05, `drawing centered on narrow 480px canvas (${drawCx} vs ${check.canvas.cx})`);
+  assert.ok(drawW >= check.canvas.width * 0.60, `drawing uses full width on narrow 480px canvas (${drawW} / ${check.canvas.width})`);
 
   // Also test pong without lengthUnits keeps 'mm' unchanged
   await evalJs(`window.fusionJavaScriptHandler.handle('pong', JSON.stringify({ action: 'pong', documentName: 'Plate v2' }))`);

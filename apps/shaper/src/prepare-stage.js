@@ -515,8 +515,12 @@ export function createPrepareStage({ getController, getMode, history, panelEl, c
   // restore so Prepare shows the restored geometry and cut plan.
   let meshPreview = null; // TASK 1126: the Mesh card's pending change on the canvas (stl-import.js previewOf), kept across a re-mount
   // TASK 1172: `follow` = Design's view, to show its centre and width (entering FROM Design: `enter` below); none = the first fit (avoidEl, inset), as every other mount
-  // TASK 1182: the first fit's room (the cut card's panel avoided, the Operations list and the toolbar inset), declared once: the mount below and fit()
-  const fitRoom = () => ({ avoidEl: panelEl, inset: opsInset() });
+  // TASK 1182: the first fit's room (the cut card's panel avoided unless --sk-prep-card-overlays: 1 on narrow screens per TASK 1185, the Operations list and the toolbar inset), declared once: the mount below and fit()
+  const cardOverlays = () => {
+    const win = panelEl && panelEl.ownerDocument && panelEl.ownerDocument.defaultView;
+    return Boolean(win && typeof win.getComputedStyle === 'function' && win.getComputedStyle(panelEl).getPropertyValue('--sk-prep-card-overlays').trim() === '1');
+  };
+  const fitRoom = () => ({ ...(cardOverlays() ? {} : { avoidEl: panelEl }), inset: opsInset() });
   /** TASK 1182: the drawing fitted again in the room there is now (the mount's first fit): the Operations list or the toolbar left the screen for the ESP Panel board, or came back. */
   function fit() {
     const st = sketchState();

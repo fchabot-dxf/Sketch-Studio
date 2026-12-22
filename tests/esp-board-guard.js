@@ -11,7 +11,8 @@
 export const BOARD_HOST = 'esp32-lab.local';
 export const BOARD_WS = `ws://${BOARD_HOST}:82/panel`;
 export const ASSET_HOST = 'fchabot-assets.pages.dev';
-export const GUARD_ARGS = [`--host-resolver-rules=MAP ${BOARD_HOST} ~NOTFOUND,MAP *.pages.dev ~NOTFOUND`];
+export const CLOUD_HOST = 'projects-dansemur.dansemur.workers.dev';
+export const GUARD_ARGS = [`--host-resolver-rules=MAP ${BOARD_HOST} ~NOTFOUND,MAP *.pages.dev ~NOTFOUND,MAP *.workers.dev ~NOTFOUND`];
 
 const redirect = (fakeWs) => `(() => {
   const Real = window.WebSocket;
@@ -29,10 +30,14 @@ const redirect = (fakeWs) => `(() => {
 export async function guardBoard(cdp, { fakeWs, power = () => true }) {
   const { send } = cdp;
   const fakePort = new URL(fakeWs).port;
-  const guard = { probes: [], assetRequests: [] };
+  const guard = { probes: [], assetRequests: [], cloudRequests: [] };
   await send('Page.enable');
   await send('Page.addScriptToEvaluateOnNewDocument', { source: redirect(fakeWs) });
-  await send('Fetch.enable', { patterns: [{ urlPattern: `*://${BOARD_HOST}/*`, requestStage: 'Request' }, { urlPattern: '*://*.pages.dev/*', requestStage: 'Request' }] });
+  await send('Fetch.enable', { patterns: [
+    { urlPattern: `*://${BOARD_HOST}/*`, requestStage: 'Request' },
+    { urlPattern: '*://*.pages.dev/*', requestStage: 'Request' },
+    { urlPattern: '*://*.workers.dev/*', requestStage: 'Request' },
+  ] });
   cdp.ws.addEventListener('message', (m) => {
     const d = JSON.parse(m.data);
     if (d.method !== 'Fetch.requestPaused') return;
@@ -40,6 +45,11 @@ export async function guardBoard(cdp, { fakeWs, power = () => true }) {
     const u = new URL(request.url);
     if (u.hostname === 'pages.dev' || u.hostname.endsWith('.pages.dev')) {
       guard.assetRequests.push(request.url);
+      send('Fetch.failRequest', { requestId, errorReason: 'NameNotResolved' });
+      return;
+    }
+    if (u.hostname === 'workers.dev' || u.hostname.endsWith('.workers.dev')) {
+      guard.cloudRequests.push(request.url);
       send('Fetch.failRequest', { requestId, errorReason: 'NameNotResolved' });
       return;
     }

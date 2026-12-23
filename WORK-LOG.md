@@ -21006,3 +21006,8 @@ Advisor re-vendored espPanel.js at esp32-lab c4be9f7 (the popover ignores a synt
 - The Swap button draws only through boardSettings with a "Swap with" alternate; no Sketch-Studio code uses boardSettings (grep of packages/ and apps/ outside vendor: no hits), so nothing changes on screen in our hosts.
 - README.txt and the sha pin in tests/esp-panel-1180-node.test.js now name e9904939db610d112d6a26698036b85e7929fe18.
 - esp-panel-1180-node: ok; esp-prepare-1183-node: ok (66 checks). The browser board tests run in the merge gate.
+
+## TURN 1187f
+- tests/esp-connect-1184-live.test.js hit the gate's 90 s per-file limit in every merge run on 2026-12-23 (4 of 4; it passed alone each time). Its body moved, unchanged in its asserts, to tests/helpers/esp-connect-1184-live.js (runEspConnect1184({ hosts, desktop, away, phone, others, name })), run by six files: tests/esp-connect-1184-{sketchstudio,shaper}-{desktop,away,phone}-live.test.js (G, Pen Plotter and Trace, rides with shaper-desktop).
+- The desktop session was split at A2: the new "away" session starts from a page that links on load (the client's own record, as F on the phone does) instead of following A-F in the same page. A2's first assert (focus not on Disconnect after the menu opens) still runs there.
+- Alone, under the CPU lock: sketchstudio desktop 14 s, away 44 s, phone 11 s; shaper desktop 17 s, away 44 s, phone 9 s. All ok.

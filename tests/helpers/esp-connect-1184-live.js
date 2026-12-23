@@ -1,4 +1,5 @@
-// tests/esp-connect-1184-live.test.js — TASK 1184: the ESP Panel client's own connect controls in SketchStudio and Shaper, against a FAKE board (a node ws
+// tests/helpers/esp-connect-1184-live.js — TASK 1184 (split per host in 1187f: one file ran 2 hosts x 3 views + 2 apps and hit the gate's 90 s file limit in
+// every merge run of 2026-12-23; tests/esp-connect-1184-{sketchstudio,shaper}-{desktop,away,phone}-live.test.js each run one share; 66-69 s per host, then 56-59 s per desktop half, alone, were still too near the limit): the ESP Panel client's own connect controls in SketchStudio and Shaper, against a FAKE board (a node ws
 // server speaking esp32-lab's panel/SPEC.md as the real board does over Wi-Fi). Never the real board:
 //   The page is served on http://127.0.0.1, where the client's connect (link.connect, via 'auto') goes Wi-Fi to ws://esp32-lab.local:82/panel and its
 //   hideWhenAway look (the footer button) fetches http://esp32-lab.local/panel. tests/esp-board-guard.js (THIS TEST's browser, not the app) sends both to the
@@ -22,10 +23,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { WebSocketServer } from 'ws';
-import { launchBrowser, sendRealKey, sleep } from './helpers/cdp-browser.js';
-import { resetBufferLive } from './helpers/reset-buffer.js';
-import { touchGestures } from './helpers/touch-gestures.js';
-import { guardBoard, GUARD_ARGS, BOARD_WS } from './esp-board-guard.js';
+import { launchBrowser, sendRealKey, sleep } from './cdp-browser.js';
+import { resetBufferLive } from './reset-buffer.js';
+import { touchGestures } from './touch-gestures.js';
+import { guardBoard, GUARD_ARGS, BOARD_WS } from '../esp-board-guard.js';
 
 const EVID = path.join(process.cwd(), '.evidence', '1184');
 fs.mkdirSync(EVID, { recursive: true });
@@ -209,8 +210,10 @@ function assertFits(f, tag) {
   assert(f.hitIsButton, `${tag}: a press on the button reaches it (pointer-events ${f.pointer}): ${JSON.stringify(f)}`);
 }
 
+/** Runs, for each of `hosts`, A-D and F on the desktop (`desktop`), A2, D2 and E on the desktop (`away`) and F on the phone, portrait and sideways (`phone`); G for each of `others` (apps without the board). */
+export async function runEspConnect1184({ hosts, desktop = false, away = false, phone = false, others = [], name }) {
 // ── A-E on the desktop, per host ──
-for (const host of ['sketchstudio', 'shaper']) {
+for (const host of desktop ? hosts : []) {
   await session(host, 'desktop', async (t) => {
     const { tag, board } = t;
     const { evalJs, waitFor } = t.cdp;
@@ -334,6 +337,21 @@ for (const host of ['sketchstudio', 'shaper']) {
     console.log(`${tag} F ok desktop: ${JSON.stringify(f)}`);
     await t.shot(`${host}-desktop-footer-linked-wide.png`, ':has(> .sk-footer-end)', { pad: 0, scale: 2 });
 
+  });
+}
+
+// ── A2, D2, E on the desktop, per host: from a page that links on load (the client's own record names the board, as F on the phone) ──
+for (const host of away ? hosts : []) {
+  await session(host, 'desktop', async (t) => {
+    const { tag, board } = t;
+    const { evalJs, waitFor } = t.cdp;
+    let b, c, before, mark, notes;
+    await resetBufferLive(t.cdp);
+    await t.settings({ ESP_PANEL: true });
+    await evalJs(`(localStorage.setItem('espPanel.${host}.kind', 'websocket'), localStorage.setItem('espPanel.${host}.ws', '${BOARD_WS}'), localStorage.setItem('espPanel.${host}.auto', '1'), true)`);
+    await t.open();
+    await t.waitState('linked', 'linked on load');
+
     // A2. the board goes AWAY (off) while the setting is on: the client hides the footer button, the Settings control still shows the status; the board
     // comes back ON: the client's look finds it (its probe reaches the fake board) and the button shows Connect, with no hello (it never takes the board)
     await t.openMenu();
@@ -424,7 +442,7 @@ for (const host of ['sketchstudio', 'shaper']) {
 }
 
 // ── F on the phone, portrait and sideways, per host: linked on load (a later visit after a Wi-Fi link: the client's own record names it) ──
-for (const host of ['sketchstudio', 'shaper']) {
+for (const host of phone ? hosts : []) {
   for (const viewName of ['phone', 'sideways']) {
     await session(host, viewName, async (t) => {
       const { tag } = t;
@@ -481,7 +499,7 @@ for (const host of ['sketchstudio', 'shaper']) {
 }
 
 // ── G. Pen Plotter and Trace: nothing, even with the setting stored on ──
-for (const app of ['penplotter', 'trace']) {
+for (const app of others) {
   await session(app, 'desktop', async (t) => {
     await t.open();
     await t.settings({ ESP_PANEL: true });
@@ -497,4 +515,5 @@ for (const app of ['penplotter', 'trace']) {
 
 const crypto = await import('node:crypto');
 for (const f of md5s) console.log(`md5 ${crypto.createHash('md5').update(fs.readFileSync(path.join(EVID, f))).digest('hex')}  .evidence/1184/${f}`);
-console.log('esp-connect-1184-live: ok');
+console.log(`${name}: ok`);
+}

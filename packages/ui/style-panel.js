@@ -74,8 +74,8 @@ const CONTROLS = [
   { tab: 'glyphs', key: 'DIM_LABEL_BOX',          label: 'Dimension Label Box',  type: 'checkbox' },
   { tab: 'glyphs', key: 'LABEL_FONT_FAMILY',      label: 'Dimension Font',       type: 'select',
     options: [{ value: '', label: 'Inherited' }, { value: 'Segoe UI, Arial, Helvetica, sans-serif', label: 'Segoe UI / Arial (sans)' }] },
-  // TASK 1180: the ESP Panel board (#ui/esp-panel-design.js: the host wires it, and puts the board's Board | Screen switches under this row). Only the hosts
-  // that carry the board's profile; turning it on is the click that asks the browser for the board (Bluetooth).
+  // TASK 1180 / 1187: the ESP Panel board (#ui/esp-panel-design.js: the host wires it, puts the connectControl under this row, and puts the connectButton
+  // beside the gear / in the drawer, whose Board menu holds the Board | Screen switches). Only SketchStudio and Shaper carry the board's profile.
   { tab: 'esp', key: 'ESP_PANEL',                label: 'Connect ESP panel',    type: 'checkbox', hosts: ['sketchstudio', 'shaper'] },
 ];
 
@@ -159,7 +159,6 @@ select.sk-style-input { max-width: 100%; }
   .sk-style-tab, .sk-style-btn { min-height: 44px; font-size: 14px; padding: 4px 14px; }
   .sk-style-input { min-height: 44px; min-width: 44px; font-size: 14px; }
   .sk-style-slider { height: 44px; }
-  .sk-style-row .esp-place-switch { min-height: 44px; } /* TASK 1180: the ESP Panel's Board | Screen switches under its row (the client's own control) */
 }
 `;
   document.head.appendChild(s);

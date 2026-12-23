@@ -164,6 +164,29 @@ async function session(host, viewName, run) {
         await t.press('.sk-style-tab[data-tab="esp"]');
       },
       closeSettings: async () => { await sendRealKey(send, 'Escape', 'Escape', 27, 0); await sleep(250); },
+      async openMenu(sel = '.sk-footer-end .esp-connect-button') {
+        await t.press(sel);
+        await waitFor(`!!document.querySelector('.esp-menu')`, 'the Board menu opened');
+      },
+      async closeMenu() {
+        if (await evalJs(`!!document.querySelector('.esp-menu')`)) {
+          await sendRealKey(send, 'Escape', 'Escape', 27, 0);
+          await waitFor(`!document.querySelector('.esp-menu')`, 'the Board menu closed');
+        }
+      },
+      async pressMenuAct(label) {
+        const ok = await evalJs(`(() => { const b = [...document.querySelectorAll('.esp-menu .esp-menu-acts button')].find((x) => x.textContent === ${JSON.stringify(label)});
+          if (!b) return false; b.click(); return true; })()`);
+        assert(ok, `${t.tag}: no action "${label}" in the Board menu`);
+        await sleep(250);
+      },
+      async pressMenuSwitch(title, side = 'Board') {
+        const ok = await evalJs(`(() => { const row = [...document.querySelectorAll('.esp-menu .esp-menu-row')].find((r) => r.firstElementChild.textContent === ${JSON.stringify(title)});
+          const b = row && [...row.querySelectorAll('.esp-menu-seg button')].find((x) => x.textContent === ${JSON.stringify(side)});
+          if (!b) return false; b.click(); return true; })()`);
+        assert(ok, `${t.tag}: no switch "${title}: ${side}" in the Board menu`);
+        await sleep(250);
+      },
     };
     await run(t);
     assert.deepEqual(cdp.dialogs.filter((d) => d !== 'beforeunload'), [], `${t.tag}: no prompt/alert/confirm dialog opened during Connect`);
@@ -214,7 +237,7 @@ for (const host of ['sketchstudio', 'shaper']) {
     assert.equal(t.vendorFetched(), true, `${tag} B: the row's click fetched the client`);
     const order = await evalJs(`[...document.querySelector('[data-row="ESP_PANEL"]').children].map((e) => e.className.split(' ')[0])`);
     const ci = order.indexOf('esp-connect'), pi = order.indexOf('esp-place');
-    assert(ci >= 0 && pi > ci, `${tag} B: the connect control is under the row, above the Board | Screen switches: ${JSON.stringify(order)}`);
+    assert(ci >= 0 && pi === -1, `${tag} B: the connect control is under the row and the switches are absent: ${JSON.stringify(order)}`);
     assert.deepEqual([b.next, b.parent], ['btn-settings', 'sk-footer-item'], `${tag} B: the button sits just left of the gear: ${JSON.stringify(b)}`);
     assert.equal(b.word, 'Connecting…', `${tag} B: the button says Connecting…`);
     assert.equal(c.state, 'connecting', `${tag} B: the Settings control is connecting too: ${JSON.stringify(c)}`);
@@ -225,27 +248,31 @@ for (const host of ['sketchstudio', 'shaper']) {
     assert(board.hellos.length >= 1 && board.hellos[0].app.id === host, `${tag} B: the click reached the FAKE board through the client's auto (Wi-Fi on http): ${JSON.stringify(board.hellos)}`);
     console.log(`${tag} B ok: row order ${order.join(' > ')}; button ${JSON.stringify(b)}; control ${JSON.stringify(c)}; statuses ${JSON.stringify(await evalJs('window.__espStatuses'))}; dialogs=${JSON.stringify(t.cdp.dialogs)}`);
 
-    // C. the button acts on the link; the control follows; ONE notice per event
+    // C. clicking the Board button opens the menu; the menu acts on the link; the control follows; ONE notice per event
     let mark = await t.mark();
-    await t.press('.sk-footer-end .esp-connect-button'); // Connecting… (or Retrying… once the silent board's 4 s are up) -> stop
+    await t.openMenu(); // Connecting… (or Retrying… once the silent board's 4 s are up) -> Stop in menu
+    await t.pressMenuAct('Stop');
     await t.waitState('off', 'Stop: off');
     let notes = await t.notesSince(mark);
     assert.deepEqual(notes, ['info: ESP panel not connected (turned off).'], `${tag} C: Stop: one notice: ${JSON.stringify(notes)}`);
     b = await t.button();
     assert.equal(b.word, 'Connect', `${tag} C: off says Connect: ${JSON.stringify(b)}`);
+    await t.closeMenu();
     await t.shot(`${host}-desktop-2-connect.png`);
     board.mode = 'normal';
     const hellosBefore = board.hellos.length;
     mark = await t.mark();
-    await t.press('.sk-footer-end .esp-connect-button'); // Connect -> linked
+    await t.openMenu();
+    await t.pressMenuAct('Connect'); // Connect -> linked
     await t.waitState('linked', 'Connect: linked to the fake board');
+    await t.closeMenu();
     notes = await t.notesSince(mark);
     assert.deepEqual(notes, ['success: Board connected'], `${tag} C: Connect: one notice, the client's text: ${JSON.stringify(notes)}`);
     assert.equal(board.hellos.length, hellosBefore + 1, `${tag} C: one hello to the fake board`);
     assert.equal(board.hellos[hellosBefore].take, true, `${tag} C: a user's Connect takes (hello take: true)`);
     b = await t.button();
     assert.equal(b.word, 'Board', `${tag} C: linked says Board: ${JSON.stringify(b)}`);
-    assert(/click to disconnect/.test(b.title), `${tag} C: the tooltip says a click disconnects (the client's default, no onLinkedClick): ${b.title}`);
+    assert(/click for the board menu/.test(b.title), `${tag} C: the tooltip says a click opens the board menu: ${b.title}`);
     await t.shot(`${host}-desktop-4-board.png`);
     await t.openSettingsEsp();
     c = await t.control();
@@ -253,8 +280,11 @@ for (const host of ['sketchstudio', 'shaper']) {
     await t.shot(`${host}-settings-esp-linked.png`, '[data-row="ESP_PANEL"]', { scale: 2 });
     await t.closeSettings();
     mark = await t.mark();
-    await t.press('.sk-footer-end .esp-connect-button'); // linked -> disconnect
-    await t.waitState('off', 'a click while linked disconnects');
+    await t.openMenu();
+    assert.equal(await evalJs(`(() => { const d = [...document.querySelectorAll('.esp-menu .esp-menu-acts button')].find((b) => b.textContent === 'Disconnect'); return !!d && document.activeElement !== d; })()`), true, `${tag} C: after the menu opens, document.activeElement is not Disconnect`);
+    await t.pressMenuAct('Disconnect'); // linked -> disconnect
+    await t.waitState('off', 'Disconnect in menu disconnects');
+    await t.closeMenu();
     notes = await t.notesSince(mark);
     assert.deepEqual(notes, ['info: ESP panel not connected (turned off).'], `${tag} C: Disconnect: one notice: ${JSON.stringify(notes)}`);
     c = await t.control();
@@ -262,12 +292,12 @@ for (const host of ['sketchstudio', 'shaper']) {
     console.log(`${tag} C ok: Connecting… -> Stop -> Connect -> Board -> Disconnect; control ${JSON.stringify(c)}`);
 
     // D. another app takes the board from this page (SPEC 8.3 taken): "B-spline took the board" (one notice), the panels back on screen, the button Connect;
-    // Connect takes it back (the FAKE board only): "Took the board from B-spline" (one notice)
-    await t.press('.sk-footer-end .esp-connect-button');
+    // Take over in the Board menu takes it back (the FAKE board only): "Took the board from B-spline" (one notice)
+    await t.openMenu();
+    await t.pressMenuAct('Connect');
     await t.waitState('linked', 'linked again');
-    await t.openSettingsEsp();
-    await t.press('[data-row="ESP_PANEL"] .esp-place-switch[data-panel="tools"]'); // the user puts Tools on the board
-    await t.closeSettings();
+    await t.pressMenuSwitch('Tools', 'Board'); // the user puts Tools on the board from the Board menu
+    await t.closeMenu();
     await waitFor(`document.getElementById('${t.H.ribbon}').getAttribute('data-esp-placed') === 'device'`, 'the ribbon on the board');
     mark = await t.mark();
     board.takeAway('B-spline');
@@ -286,8 +316,10 @@ for (const host of ['sketchstudio', 'shaper']) {
     await t.closeSettings();
     let before = board.hellos.length;
     mark = await t.mark();
-    await t.press('.sk-footer-end .esp-connect-button'); // Connect takes it back, from the FAKE board's other app
-    await t.waitState('linked', 'Connect takes it back');
+    await t.openMenu();
+    await t.pressMenuAct('Take over'); // Take over takes it back, from the FAKE board's other app
+    await t.waitState('linked', 'Take over takes it back');
+    await t.closeMenu();
     notes = await t.notesSince(mark);
     assert.deepEqual(notes, ['success: Took the board from B-spline'], `${tag} D: taken back: one notice: ${JSON.stringify(notes)}`);
     assert.equal(board.hellos[before].take, true, `${tag} D: Connect says hello with take: true`);
@@ -304,7 +336,10 @@ for (const host of ['sketchstudio', 'shaper']) {
 
     // A2. the board goes AWAY (off) while the setting is on: the client hides the footer button, the Settings control still shows the status; the board
     // comes back ON: the client's look finds it (its probe reaches the fake board) and the button shows Connect, with no hello (it never takes the board)
-    await t.press('.sk-footer-end .esp-connect-button'); // linked -> disconnect
+    await t.openMenu();
+    assert.equal(await evalJs(`(() => { const d = [...document.querySelectorAll('.esp-menu .esp-menu-acts button')].find((b) => b.textContent === 'Disconnect'); return !!d && document.activeElement !== d; })()`), true, `${tag} C: after the menu opens, document.activeElement is not Disconnect`);
+    await t.pressMenuAct('Disconnect'); // linked -> disconnect
+    await t.closeMenu();
     await t.waitState('off', 'disconnected before the board goes away');
     board.power = false;
     const probesBefore = t.guard.probes.length, hellosAway = board.hellos.length;
@@ -341,7 +376,7 @@ for (const host of ['sketchstudio', 'shaper']) {
     assert.deepEqual(notes, ['warning: The ESP panel is in use by another app: held by Pen Plotter. It was not taken.'], `${tag} D2: busy: one notice: ${JSON.stringify(notes)}`);
     b = await t.button();
     assert.deepEqual([b.state, b.word], ['busy', 'Connect'], `${tag} D2: busy: the button says Connect: ${JSON.stringify(b)}`);
-    assert(/in use by Pen Plotter/.test(b.title) && /click to take it/.test(b.title), `${tag} D2: the tooltip names the holder: ${b.title}`);
+    assert(/in use by Pen Plotter/.test(b.title) && /click for the board menu/.test(b.title), `${tag} D2: the tooltip names the holder: ${b.title}`);
     await t.shot(`${host}-desktop-6-busy.png`);
     await t.openSettingsEsp();
     c = await t.control();
@@ -350,8 +385,10 @@ for (const host of ['sketchstudio', 'shaper']) {
     await t.closeSettings();
     before = board.hellos.length;
     mark = await t.mark();
-    await t.press('.sk-footer-end .esp-connect-button'); // Connect takes it, from the FAKE board's other app
+    await t.openMenu();
+    await t.pressMenuAct('Take over'); // Take over takes it, from the FAKE board's other app
     await t.waitState('linked', 'Connect takes the held board');
+    await t.closeMenu();
     // the notice as it shows (the toast), pictured before it fades
     await waitFor(`[...document.querySelectorAll('#notification-container [data-level]')].some((e) => e.textContent.includes('Took the board from Pen Plotter'))`, 'the toast on screen');
     await sleep(600); // its fade-in done
@@ -361,8 +398,11 @@ for (const host of ['sketchstudio', 'shaper']) {
     assert.equal(board.hellos[before].take, true, `${tag} D2: the user's Connect says hello with take: true`);
     console.log(`${tag} D2 ok: quiet reconnect -> busy (no take), Connect -> took it from Pen Plotter; notices one per event`);
 
-    // E. setting off: the button, the control and the switches go, and the client's board look stops (link.destroy). First the look runs: off, the board away
-    await t.press('.sk-footer-end .esp-connect-button'); // linked -> disconnect
+    // E. setting off: the button, the control and the menu go, and the client's board look stops (link.destroy). First the look runs: off, the board away
+    await t.openMenu();
+    assert.equal(await evalJs(`(() => { const d = [...document.querySelectorAll('.esp-menu .esp-menu-acts button')].find((b) => b.textContent === 'Disconnect'); return !!d && document.activeElement !== d; })()`), true, `${tag} C: after the menu opens, document.activeElement is not Disconnect`);
+    await t.pressMenuAct('Disconnect'); // linked -> disconnect
+    await t.closeMenu();
     await t.waitState('off', 'disconnected');
     board.power = false;
     const probesRunning = t.guard.probes.length;
@@ -372,7 +412,7 @@ for (const host of ['sketchstudio', 'shaper']) {
     assert(t.guard.probes.length >= probesRunning + 2, `${tag} E: the board look runs while the setting is on and the board away: ${t.guard.probes.length - probesRunning} looks`);
     await t.openSettingsEsp();
     await t.press('[data-row="ESP_PANEL"] input');
-    await waitFor(`!document.querySelector('.esp-connect') && !document.querySelector('.esp-place')`, 'the button, the control and the switches gone once off');
+    await waitFor(`!document.querySelector('.esp-connect') && !document.querySelector('.esp-place') && !document.querySelector('.esp-menu')`, 'the button, control and menu gone once off');
     const probesAtOff = t.guard.probes.length;
     await sleep(8000); // the look runs every 3 s while away: two would have come
     assert.equal(t.guard.probes.length, probesAtOff, `${tag} E: no board look after the setting went off (link.destroy): ${JSON.stringify(t.guard.probes.slice(probesAtOff))}`);
@@ -410,8 +450,11 @@ for (const host of ['sketchstudio', 'shaper']) {
         await t.shot(`${host}-${viewName}-board.png`, '.sk-footer-end', { pad: 6 });
         assertFits(f, `${tag} F`);
         assert.deepEqual(await t.visibleButtons(), ['footer'], `${tag} F: exactly one connect button shows (the footer's)`);
-        await t.press('.sk-footer-end .esp-connect-button'); // the button works by touch: a tap while linked disconnects
-        await t.waitState('off', 'a tap disconnects');
+        await t.openMenu('.sk-footer-end .esp-connect-button'); // a tap opens the Board menu popover; Disconnect inside disconnects
+        assert.equal(await evalJs(`!!document.querySelector('.esp-menu:not(.esp-menu-sheet)')`), true, `${tag} F: popover on 844 px sideways`);
+        await t.pressMenuAct('Disconnect');
+        await t.closeMenu();
+        await t.waitState('off', 'Disconnect in menu disconnects');
         console.log(`${tag} F ok: ${JSON.stringify(f)}`);
       } else {
         // the phone upright: the footer row is full (nine buttons), so the footer's item is hidden and the drawer's copy shows, under the stage buttons
@@ -425,8 +468,11 @@ for (const host of ['sketchstudio', 'shaper']) {
         assert.deepEqual([d.state, d.look, d.word, d.underStages], ['linked', 'plain', 'Board', true], `${tag} F: the drawer's button: linked, plain, under the stage buttons: ${JSON.stringify(d)}`);
         assert(d.h >= 44 && d.l >= 0 && d.r <= d.vw, `${tag} F: the drawer's button is a 44 px touch target inside the screen: ${JSON.stringify(d)}`);
         await t.shot(`${host}-${viewName}-drawer-board.png`, '.sk-sidebar', { pad: 0, scale: 2 });
-        await t.press('.sk-sidebar-slot .esp-connect-button'); // a tap while linked disconnects
-        await t.waitState('off', 'a tap in the drawer disconnects');
+        await t.openMenu('.sk-sidebar-slot .esp-connect-button'); // a tap opens the bottom sheet; Disconnect inside disconnects
+        assert.equal(await evalJs(`!!document.querySelector('.esp-menu.esp-menu-sheet')`), true, `${tag} F: bottom sheet on 390 px upright`);
+        await t.pressMenuAct('Disconnect');
+        await t.closeMenu();
+        await t.waitState('off', 'Disconnect in bottom sheet disconnects');
         assert.equal(await evalJs(`document.querySelector('.sk-sidebar-slot .esp-connect-compact').dataset.state`), 'off', `${tag} F: the drawer's button is off too (in step)`);
         console.log(`${tag} F ok: drawer ${JSON.stringify(d)}, footer ${JSON.stringify(foot)}`);
       }

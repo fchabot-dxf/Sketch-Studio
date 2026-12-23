@@ -107,6 +107,42 @@ async function phase(host, { phone = false } = {}) {
       await waitFor(`document.getElementById('${H.ribbon}').querySelector('.sk-ribbon')?.dataset.fitted === '1'`, 'the ribbon fitted');
       await sleep(400);
     };
+    const openMenu = async () => {
+      if (phone) {
+        if (await evalJs(`document.querySelector('.sk-sidebar-chevron')?.getAttribute('aria-expanded') !== 'true'`)) {
+          await press('.sk-sidebar-chevron');
+          await waitFor(`document.querySelector('.sk-sidebar-chevron')?.getAttribute('aria-expanded') === 'true'`, 'the drawer open');
+          await sleep(250);
+        }
+        await press('.sk-sidebar-slot .esp-connect-button');
+        await waitFor(`!!document.querySelector('.esp-menu.esp-menu-sheet')`, 'the Board sheet open');
+      } else {
+        await press('.sk-footer-end .esp-connect-button');
+        await waitFor(`!!document.querySelector('.esp-menu:not(.esp-menu-sheet)')`, 'the Board menu popover open');
+      }
+    };
+    const closeMenu = async () => {
+      if (await evalJs(`!!document.querySelector('.esp-menu')`)) {
+        if (phone) {
+          await touch.tap({ x: 20, y: 20 }); // tap the .esp-menu-back backdrop above the sheet (Escape would switch the active tool to Select)
+        } else {
+          await press('.sk-footer-end .esp-connect-button'); // clicking the Board button again closes its popover without changing the tool
+        }
+        await waitFor(`!document.querySelector('.esp-menu')`, 'the Board menu closed');
+      }
+      if (phone && await evalJs(`document.querySelector('.sk-sidebar-chevron')?.getAttribute('aria-expanded') === 'true'`)) {
+        await touch.tap({ x: 350, y: 200 }); // tap .sk-sidebar-backdrop outside the open drawer (which covers the chevron)
+        await waitFor(`document.querySelector('.sk-sidebar-chevron')?.getAttribute('aria-expanded') !== 'true'`, 'the drawer closed');
+      }
+    };
+    const menuSwitches = () => evalJs(`[...document.querySelectorAll('.esp-menu .esp-menu-row')].map((r) => r.firstElementChild.textContent + ': ' + (r.querySelector('.esp-menu-seg button[aria-pressed="true"]')?.textContent || ''))`);
+    const pressMenuSwitch = async (title, side = 'Board') => {
+      const ok = await evalJs(`(() => { const row = [...document.querySelectorAll('.esp-menu .esp-menu-row')].find((r) => r.firstElementChild.textContent === ${JSON.stringify(title)});
+        const btn = row && [...row.querySelectorAll('.esp-menu-seg button')].find((b) => b.textContent === ${JSON.stringify(side)});
+        if (!btn) return false; btn.click(); return true; })()`);
+      assert(ok, `${tag}: no "${title}: ${side}" switch in the Board menu`);
+      await sleep(150);
+    };
     const openSettingsTab = async () => {
       await press('#btn-settings');
       await waitFor(`!document.querySelector('.sk-style-panel').classList.contains('sk-hidden')`, 'the Settings panel open');
@@ -129,17 +165,15 @@ async function phase(host, { phone = false } = {}) {
     if (!phone) {
       await openSettingsTab();
       await press('[data-row="ESP_PANEL"] input');
-      await waitFor(`!!document.querySelector('[data-row="ESP_PANEL"] .esp-place')`, 'the switches under the row');
+      await waitFor(`!!document.querySelector('[data-row="ESP_PANEL"] .esp-connect:not(.esp-connect-compact)')`, 'the connect control under the row');
       assert.equal(vendorFetched(), true, `${tag} B: the click fetched the client`);
-      const sw = await evalJs(`[...document.querySelectorAll('[data-row="ESP_PANEL"] .esp-place-switch')].map((b) => b.textContent)`);
-      assert.deepEqual([...sw].sort(), switchesOf(host, ['Quick: Screen', 'Tool options: Screen', 'Tools: Screen']), `${tag} B: every declared panel has its switch, on screen until the user chooses: ${sw}`);
+      assert.equal(await evalJs(`!!document.querySelector('[data-row="ESP_PANEL"] .esp-place')`), false, `${tag} B: no Board | Screen switches under the settings row`);
       await shot(`${host}-settings-row-on.png`, '.sk-style-panel');
-      await board.waitFor(() => board.layout, 'B linked the fake board');
-      await press('[data-row="ESP_PANEL"] input'); // off again: the switches go
-      await waitFor(`!document.querySelector('[data-row="ESP_PANEL"] .esp-place')`, 'the switches gone when off');
-      await sleep(300); board.hellos.length = 0; board.msgs.length = 0; board.layout = null; // C counts its own connect (B linked the fake board)
+      await press('[data-row="ESP_PANEL"] input'); // off again (Stop during USB probe: no layout wait needed)
+      await waitFor(`!document.querySelector('[data-row="ESP_PANEL"] .esp-connect')`, 'the connect control gone when off');
+      await sleep(300); board.hellos.length = 0; board.msgs.length = 0; board.layout = null;
       await closeSettings();
-      console.log(`${tag} B ok: the click fetched the client and showed ${JSON.stringify(sw)}`);
+      console.log(`${tag} B ok: the click fetched the client, no switches under the row, Stop left cleanly`);
     }
 
     // ── C. linked to the fake board (a later visit: the client reconnects to the last link, here a WebSocket) ──
@@ -161,13 +195,20 @@ async function phase(host, { phone = false } = {}) {
     assert.equal(await evalJs(`[...document.querySelectorAll('#notification-container [data-level]')].some((e) => /connected/i.test(e.textContent))`), false, `${tag} C: no "connected" notice for a quiet relink`);
 
     await openSettingsTab();
-    await press('[data-row="ESP_PANEL"] .esp-place-switch[data-panel="tools"]');
-    await press('[data-row="ESP_PANEL"] .esp-place-switch[data-panel="options"]');
+    assert.equal(await evalJs(`!!document.querySelector('[data-row="ESP_PANEL"] .esp-place')`), false, `${tag} C: no switches under the settings row`);
+    await closeSettings();
+
+    await openMenu();
+    assert.equal(await evalJs(`(() => { const d = [...document.querySelectorAll('.esp-menu .esp-menu-acts button')].find((b) => b.textContent === 'Disconnect'); return !!d && document.activeElement !== d; })()`), true, `${tag} C: after the menu opens, document.activeElement is not Disconnect`);
+    if (!phone) assert.equal(await evalJs(`(() => { const m = document.querySelector('.esp-menu').getBoundingClientRect(), b = document.querySelector('.sk-footer-end .esp-connect-button').getBoundingClientRect(); return m.bottom <= b.top; })()`), true, `${tag} C: popover opens above the footer button`);
+    assert.deepEqual((await menuSwitches()).sort(), switchesOf(host, ['Quick: Screen', 'Tool options: Screen', 'Tools: Screen']), `${tag} C: every declared panel has its switch in the Board menu`);
+    await pressMenuSwitch('Tools', 'Board');
+    await pressMenuSwitch('Tool options', 'Board');
     // Select is on (no options): Tool options is placed on the board but left out (its `when`); its switch is listed all the same
     await board.waitFor(() => board.pages().join() === 'tools', 'Tools on the board; Tool options left out while Select has no options');
-    assert.deepEqual((await evalJs(`[...document.querySelectorAll('[data-row="ESP_PANEL"] .esp-place-switch')].map((b) => b.textContent)`)).sort(), switchesOf(host, ['Quick: Screen', 'Tool options: Board', 'Tools: Board']), `${tag} C: every declared panel has its switch`);
-    await shot(`${host}${phone ? '-phone' : ''}-placement-control.png`, '[data-row="ESP_PANEL"]');
-    await closeSettings();
+    assert.deepEqual((await menuSwitches()).sort(), switchesOf(host, ['Quick: Screen', 'Tool options: Board', 'Tools: Board']), `${tag} C: every declared panel updated in the Board menu`);
+    await shot(`${host}${phone ? '-phone' : ''}-placement-control.png`, '.esp-menu');
+    await closeMenu();
     assert.equal(await ribbonShown(), false, `${tag} C: the ribbon left the screen (data-esp-placed)`);
     const onBox = await canvasBox();
     assert(onBox.w * onBox.h > offBox.w * offBox.h, `${tag} C: the canvas grew: ${JSON.stringify(offBox)} -> ${JSON.stringify(onBox)}`);
@@ -247,6 +288,9 @@ async function phase(host, { phone = false } = {}) {
     await board.waitFor(() => board.values['polygon.sides'].value === 64, 'clamped side count sent back to the board');
     board.value('polygon.sides', next);
     await waitFor(`localStorage.getItem('sk-polygon-sides') === '${next}'`, 'the app restored next side count');
+    // de47270: opening and closing the Board menu must not stop screen values from reaching the fake board
+    await openMenu();
+    await closeMenu();
     // screen -> board: toggling Construction on the screen (X key) sends the new state to the board
     const constBefore = !!board.values['options.construction']?.lit;
     await sendRealKey(send, 'x', 'KeyX', 88, 0);
@@ -307,10 +351,15 @@ async function phase(host, { phone = false } = {}) {
     console.log(`${tag} C ok: closed -> ribbon back (${await activeTool()}), notices ${JSON.stringify(await toasts())}`);
     if (!phone) await shot(`${host}-board-lost.png`, 'body');
 
-    // off: the link stops trying
+    // off with menu open: link.destroy() closes the menu too (de47270), leaving no menu or control in the page
+    board.refuse = false;
+    await waitFor(`document.querySelector('.esp-connect-compact')?.dataset.state === 'linked' && document.querySelector('.esp-connect-compact')?.dataset.away !== '1'`, 're-linked before turning off with menu open');
+    await openMenu();
+    assert.equal(await evalJs(`!!document.querySelector('.esp-menu')`), true, `${tag} C: menu open before turning setting off`);
     await settings({ ESP_PANEL: false });
     await evalJs(`import('/packages/core/settings-manager.js').then((m) => { m.default.load(); return true; })`);
-    await waitFor(`!document.querySelector('.esp-place')`, 'the switches gone once off');
+    await waitFor(`!document.querySelector('.esp-connect') && !document.querySelector('.esp-place') && !document.querySelector('.esp-menu')`, 'the ESP controls and open menu gone once off');
+    if (phone && await evalJs(`document.querySelector('.sk-sidebar-chevron')?.getAttribute('aria-expanded') === 'true'`)) await press('.sk-sidebar-chevron');
   } finally {
     await board.close();
     await cdp.close();

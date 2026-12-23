@@ -21000,3 +21000,9 @@ Advisor re-vendored espPanel.js at esp32-lab 8de390b: the Board menu's text colo
 
 ## TURN 1187d
 Advisor re-vendored espPanel.js at esp32-lab c4be9f7 (the popover ignores a synthetic resize; boardSettings redraw(), unused by us). The blob 721d554a matches the source; panelProfile.js is unchanged (8136dbec). The 5 board tests are ok.
+
+## TURN 1187e
+- Re-vendored packages/ui/vendor/esp-panel/espPanel.js at esp32-lab e990493 ("a one-tap Swap button in the Board menu"), byte-for-byte: `git hash-object` = c9d0136825b282f0cbcfcea9affa24d9a312b209, same as `git rev-parse e990493:panel/clients/js/espPanel.js`. panelProfile.js unchanged (8136dbec).
+- The Swap button draws only through boardSettings with a "Swap with" alternate; no Sketch-Studio code uses boardSettings (grep of packages/ and apps/ outside vendor: no hits), so nothing changes on screen in our hosts.
+- README.txt and the sha pin in tests/esp-panel-1180-node.test.js now name e9904939db610d112d6a26698036b85e7929fe18.
+- esp-panel-1180-node: ok; esp-prepare-1183-node: ok (66 checks). The browser board tests run in the merge gate.

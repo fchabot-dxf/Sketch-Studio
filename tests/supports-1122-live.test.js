@@ -137,6 +137,25 @@ async function phase(dev) {
   await clickEl('#prepare-panel .cut-tab[data-tab="supports"]');
   await clickEl('#prepare-panel .cut-row[data-row="supports"] .cut-preset[data-value="columns"]');
   await typeRow('supportSpacingX', '25'); await typeRow('supportSpacingY', '25'); await typeRow('columnDia', '6');
+  // TASK 1185b: on a narrow screen the open card covers the centered dome's grid handle and supports; pan/zoom the view left of #prepare-panel until uncovered.
+  const movedView = await evalJs(`(() => {
+    const pv = window.__prepareView, svg = document.getElementById('prepare-canvas'), panel = document.getElementById('prepare-panel');
+    const grid = document.querySelector('#prepare-support-group .sk-support-grid .sk-lead-hit');
+    if (!pv || !svg || !panel || !grid) return false;
+    const pr = panel.getBoundingClientRect(), sr = svg.getBoundingClientRect();
+    const targets = [grid, ...document.querySelectorAll('#prepare-support-group .sk-support .sk-support-body')];
+    const uncovered = targets.every((el) => { const r = el.getBoundingClientRect(), x = Math.round(r.left + r.width / 2), y = Math.round(r.top + r.height / 2); const hit = document.elementFromPoint(x, y); return hit && svg.contains(hit); });
+    if (uncovered) return false;
+    const gr = grid.getBoundingClientRect();
+    const pt = svg.createSVGPoint(); pt.x = gr.left + gr.width / 2; pt.y = gr.top + gr.height / 2;
+    const gw = pt.matrixTransform(svg.getScreenCTM().inverse());
+    const freeW = pr.left - sr.left;
+    const pxPerMm = Math.max(1.5, Math.min(2.2, (freeW - 42) / 55));
+    const newW = sr.width / pxPerMm, targetX = sr.left + (freeW - 10) / 2;
+    pv.setView({ x: gw.x + (0.5 - (targetX - sr.left) / sr.width) * newW, y: gw.y, w: newW, h: newW * sr.height / sr.width });
+    return true;
+  })()`);
+  if (movedView) await sleep(150);
   const s0 = await supports();
   console.log(`${dev} grid: ${JSON.stringify({ settings: s0.settings, n: s0.els.length, ids: s0.els.map((e) => e.id), grid: s0.grid, note: s0.note })}`);
   assert.deepStrictEqual([s0.settings.supports, s0.settings.supportSpacingX, s0.settings.supportSpacingY, s0.settings.columnDia], ['columns', 25, 25, 6], dev + ': Columns, every 25 mm, 6 mm across (typed on the card)');

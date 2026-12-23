@@ -88,10 +88,21 @@ try {
   const selectOutline = async (D) => {
     const at = await evalJs(`Promise.all([import('/tests/helpers/plan-v2.js'), import('/apps/shaper/src/operations-store.js')]).then(([m, O]) => { const k = O.regionKeys().find((x) => Array.isArray((O.regionOf(x) || {}).levels));
       const { loops } = m.loopsWithPolygons(window.__designController.state); const l = loops.find((x) => 'loop:' + x.id === k); const poly = l.polygon;
-      const svg = document.getElementById('prepare-canvas'), M = svg.getScreenCTM();
-      for (const q of [...poly].sort((a, b) => a.y - b.y)) { const pt = svg.createSVGPoint(); pt.x = q.x; pt.y = q.y; const s = pt.matrixTransform(M); const x = Math.round(s.x), y = Math.round(s.y);
-        const hit = document.elementFromPoint(x, y); if (hit && svg.contains(hit) && x > 60 && y > 60 && x < innerWidth - 60 && y < innerHeight - 60) return { x, y }; }
-      return null; })`);
+      const svg = document.getElementById('prepare-canvas');
+      const findPt = () => { const M = svg.getScreenCTM();
+        for (const q of [...poly].sort((a, b) => a.y - b.y)) { const pt = svg.createSVGPoint(); pt.x = q.x; pt.y = q.y; const s = pt.matrixTransform(M); const x = Math.round(s.x), y = Math.round(s.y);
+          const hit = document.elementFromPoint(x, y); if (hit && svg.contains(hit) && x > 60 && y > 60 && x < innerWidth - 60 && y < innerHeight - 60) return { x, y }; }
+        return null; };
+      let pt = findPt();
+      // TASK 1185b: on a narrow screen (e.g. 390x844 upright, including before phone-turned rotates) the open card covers the centered drawing; pan/zoom left of #prepare-panel until uncovered.
+      if (!pt) { const pv = window.__prepareView, pr = document.getElementById('prepare-panel')?.getBoundingClientRect();
+        if (pv && pr && pr.width > 0) { const sr = svg.getBoundingClientRect();
+          const xs = poly.map((p) => p.x), ys = poly.map((p) => p.y), minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+          const left = Math.max(sr.left + 60, 60) + 10, right = pr.left - 10, targetW = Math.max(24, right - left), targetX = (left + right) / 2;
+          const newW = Math.max(pv.view.w, Math.max(1e-3, maxX - minX) * sr.width / targetW, Math.max(1e-3, maxY - minY) * sr.width / (sr.height * 0.55));
+          pv.setView({ x: (minX + maxX) / 2 + (0.5 - (targetX - sr.left) / sr.width) * newW, y: (minY + maxY) / 2, w: newW, h: newW * sr.height / sr.width });
+          pt = findPt(); } }
+      return pt; })`);
     assert.ok(at, D + ': a point of the STL outline on the canvas');
     await press(at.x, at.y);
     await waitFor(`window.__prepareView.selectedTargets().length === 1`, D + ': the STL outline selected');

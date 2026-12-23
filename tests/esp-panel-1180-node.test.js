@@ -4,6 +4,7 @@
 //  3. the "Connect ESP panel" row exists only in SketchStudio's and Shaper's Settings (its tab too), and only those two hosts wire the board;
 //  4. the board's values write the SAME state the on-screen controls write (one setter each), in the document unit, with no undo step;
 //  5. nothing of the vendored client is imported statically: only the setting's first "on" imports it.
+import './helpers/no-network.js';
 import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';

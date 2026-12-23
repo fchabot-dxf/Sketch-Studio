@@ -107,6 +107,26 @@ function installProcessHandlers() {
   process.on('SIGTERM', onFatal('SIGTERM', 143));
 }
 
+// TASK 1188: no headless browser test may reach *.pages.dev or *.workers.dev (owner rule). Merged into ONE --host-resolver-rules
+// flag with any caller rules (two flags of the same name would drop one in Chromium).
+const BLOCKED_HOST_RULES = ['MAP *.pages.dev ~NOTFOUND', 'MAP *.workers.dev ~NOTFOUND'];
+function mergeHostResolverRules(callerArgs) {
+  const rest = [];
+  const rules = [];
+  for (let i = 0; i < callerArgs.length; i++) {
+    const a = callerArgs[i];
+    if (typeof a === 'string' && a.startsWith('--host-resolver-rules=')) {
+      rules.push(...a.slice('--host-resolver-rules='.length).split(',').map((s) => s.trim()).filter(Boolean));
+    } else if (a === '--host-resolver-rules' && i + 1 < callerArgs.length) {
+      rules.push(...String(callerArgs[++i]).split(',').map((s) => s.trim()).filter(Boolean));
+    } else {
+      rest.push(a);
+    }
+  }
+  const merged = [...BLOCKED_HOST_RULES.filter((r) => !rules.includes(r)), ...rules];
+  return [...rest, `--host-resolver-rules=${merged.join(', ')}`];
+}
+
 // Returns null when no Edge/Chrome is installed (the caller prints its "skipped" line).
 // opts: tag (profile dir prefix), width/height (viewport), args (extra browser flags), server (false = don't start the static server), fixtures (extra served HTML pages, see startServer),
 //   leaveDialog: how the browser's leave-page warning (a beforeunload dialog) is answered: 'leave' (default: as a user who clicks through, so a
@@ -162,7 +182,7 @@ export async function launchBrowser(opts = {}) {
       // download manager, INTO the folder a test gave Browser.setDownloadBehavior, as "downloads.htm": the merge gate's EPERM when the test removed that
       // folder (pocket-loop-750, export-header-880, hold-part-742; save-as-local-759 / pocket-auto-angle-853 in the load runs). Off, as Playwright launches it.
       '--disable-features=OptimizationGuideModelDownloading,OptimizationHintsFetching,OptimizationTargetPrediction,OptimizationHints',
-      '--remote-debugging-port=0', `--user-data-dir=${userDir}`, ...args, 'about:blank',
+      '--remote-debugging-port=0', `--user-data-dir=${userDir}`, ...mergeHostResolverRules(args), 'about:blank',
     ], { stdio: 'ignore' });
     let earlyErr = null;
     proc.once('error', (err) => { earlyErr = err; });

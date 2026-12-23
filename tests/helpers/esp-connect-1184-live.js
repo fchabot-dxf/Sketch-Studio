@@ -27,6 +27,7 @@ import { launchBrowser, sendRealKey, sleep } from './cdp-browser.js';
 import { resetBufferLive } from './reset-buffer.js';
 import { touchGestures } from './touch-gestures.js';
 import { guardBoard, GUARD_ARGS, BOARD_WS } from '../esp-board-guard.js';
+import { LIBRARY_URL as ICON_LIBRARY_URL } from '../../packages/ui/vendor/icon-loader/icon-loader.js';
 
 const EVID = path.join(process.cwd(), '.evidence', '1184');
 fs.mkdirSync(EVID, { recursive: true });
@@ -191,7 +192,9 @@ async function session(host, viewName, run) {
     };
     await run(t);
     assert.deepEqual(cdp.dialogs.filter((d) => d !== 'beforeunload'), [], `${t.tag}: no prompt/alert/confirm dialog opened during Connect`);
-    assert.deepEqual(guard.assetRequests, [], `${t.tag}: no request to pages.dev left the browser`);
+    // TASK 1188: app-icons.js requests ICON_LIBRARY_URL on load (blocked locally by the guard and host-resolver-rules; nothing leaves the browser).
+    // Any OTHER request to pages.dev (such as the Material Symbols font or Lucide SVGs) must remain zero.
+    assert.deepEqual(guard.assetRequests.filter((u) => u !== ICON_LIBRARY_URL), [], `${t.tag}: no non-icon-library request to pages.dev (e.g. font)`);
     assert.deepEqual(guard.cloudRequests, [], `${t.tag}: no request to workers.dev left the browser`);
     return true;
   } finally {

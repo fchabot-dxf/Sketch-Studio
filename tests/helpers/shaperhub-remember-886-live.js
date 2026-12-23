@@ -22,6 +22,7 @@ import { openOpLive, okLive } from './prepare-open-live.js';
 import { createFakeShaperApi, FAKE_LOGIN } from '../shaperhub-fake-api.js';
 import { pageLoginPlaces, REMEMBERED_PLACE } from '../shaperhub-login-scan.js';
 import { handleShaperUpload } from '../../packages/core/shaper-cloud.js';
+import { LIBRARY_URL as ICON_LIBRARY_URL } from '../../packages/ui/vendor/icon-loader/icon-loader.js';
 import { showRowLive } from '../card-tab-1107.js'; // TASK 1107: every operation card is tabbed (a row's tab pressed first, as a user does)
 
 const EVID = path.resolve('.evidence/886');
@@ -57,7 +58,7 @@ export async function rememberPhase(part) {
     const body = request.postData !== undefined ? request.postData : (request.postDataEntries || []).map((x) => Buffer.from(x.bytes || '', 'base64').toString('utf8')).join('');
     const isUpload = request.url.startsWith(LOCAL) && new URL(request.url).pathname === '/api/shaper-upload';
     if (!isUpload && SECRETS.some((x) => (request.url + body).includes(x))) elsewhere.push(request.url);
-    if (!request.url.startsWith(LOCAL)) { blocked.push(request.url); send('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' }); return; }
+    if (!request.url.startsWith(LOCAL)) { if (request.url !== ICON_LIBRARY_URL) blocked.push(request.url); send('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' }); return; }
     if (isUpload) {
       uploads.push(JSON.parse(body));
       handleShaperUpload(body).then(({ status, body: answer }) => send('Fetch.fulfillRequest', { requestId, responseCode: status, responseHeaders: [{ name: 'Content-Type', value: 'application/json' }], body: Buffer.from(JSON.stringify(answer)).toString('base64') }));
@@ -296,7 +297,7 @@ export async function rememberPhase(part) {
       phone = true;
       await phase('phone');
     }
-    assert.deepStrictEqual(blocked, [], 'no request left the machine');
+    assert.deepStrictEqual(blocked, [], 'no request left the machine (except the blocked icon library fetch)');
     assert.deepStrictEqual(api.blocked, [], 'every Shaper call was answered by the fake');
     console.log(`shaperhub-remember-886-${part}-live: ok (${uploads.length} upload-function calls: ${uploads.map((x) => x.mode || x.action).join(', ')})`);
   } finally {

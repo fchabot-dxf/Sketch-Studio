@@ -20,6 +20,7 @@ import { createRequire } from 'node:module';
 import { launchBrowser, sleep } from './helpers/cdp-browser.js';
 import { pressExportAction } from './helpers/export-actions.js';
 import { typeLive } from './helpers/prepare-open-live.js';
+import { LIBRARY_URL as ICON_LIBRARY_URL } from '../packages/ui/vendor/icon-loader/icon-loader.js';
 
 const require = createRequire(import.meta.url);
 const { buildFusionPanel, PANEL_MIME } = require('../scripts/build-site.cjs');
@@ -202,8 +203,8 @@ try {
   fs.writeFileSync(path.join(EVIDENCE_DIR, 'panel-export.svg'), p.svg);
 
   // 3. every request went to the panel's own server and found its file; the worker's modules included; nothing from the website or the network
-  const outside = requested.filter((u) => !u.startsWith(`http://127.0.0.1:${panel.port}/`) && !/^(data|blob):/.test(u));
-  assert.deepStrictEqual(outside, [], 'the panel requests nothing outside its own folder');
+  const outside = requested.filter((u) => !u.startsWith(`http://127.0.0.1:${panel.port}/`) && !/^(data|blob):/.test(u) && u !== ICON_LIBRARY_URL);
+  assert.deepStrictEqual(outside, [], 'the panel requests nothing outside its own folder (except the icon library, blocked by launchBrowser)');
   assert.deepStrictEqual(panel.log.filter((r) => r.status !== 200), [], 'every file the panel asks for is in its folder');
   for (const f of ['/index.html', '/src/fusion-main.js', '/src/paths-worker.js', '/src/op-derive.js', '/packages/ui/vendor/three/three.module.js', '/assets/constraint-glyphs.svg']) {
     assert.ok(panel.log.some((r) => r.url === f), `the panel loaded ${f} from its folder`);

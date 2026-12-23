@@ -8,6 +8,7 @@
 
 import { switchToTool, leaveActiveTool, restartActiveTool, selectionLockState, TOOL_BEGIN } from '#ui/input-manager.js';
 import { ensureIconSymbols } from '#ui/cursor-manager.js';
+import { appIcons } from '#ui/app-icons.js';
 import { TOOL_MODES, RECT_MODES, SLOT_MODES, ARC_MODES } from '#core/constants.js';
 import { runAction } from '#ui/actions.js'; // TASK 1177: an action button runs its shortcut's action (Lock = sketch.fix, Combine, Uncombine)
 import { listenOutsidePress } from '#ui/outside-press.js';
@@ -28,27 +29,27 @@ const HOLD_SLOP = 6;
 
 // Rect variants (the dropdown) — sets state.rectMode + swaps the rect button's icon/label, like ui-manager.
 const RECT_VARIANTS = [
-  { mode: RECT_MODES.TWO_POINT,   icon: 'icon-tool-rect-2pt',    label: '2-Point (Corner)' },
-  { mode: RECT_MODES.CENTER,      icon: 'icon-tool-rect-center', label: 'Center Point' },
-  { mode: RECT_MODES.THREE_POINT, icon: 'icon-tool-rect-3pt',    label: '3-Point' },
+  { mode: RECT_MODES.TWO_POINT,   lib: 'sketch-rect-2pt',    label: '2-Point (Corner)' },
+  { mode: RECT_MODES.CENTER,      lib: 'sketch-rect-center', label: 'Center Point' },
+  { mode: RECT_MODES.THREE_POINT, lib: 'sketch-rect-3pt',    label: '3-Point' },
 ];
 // Slot variants (Fusion 360 Create > Slot order & labels) — reuses the same dropdown mechanism as Rect.
 const SLOT_VARIANTS = [
-  { mode: SLOT_MODES.CENTER_TO_CENTER, icon: 'icon-tool-slot-c2c',       label: 'Center to Center Slot' },
-  { mode: SLOT_MODES.OVERALL,          icon: 'icon-tool-slot-overall',   label: 'Overall Slot' },
-  { mode: SLOT_MODES.CENTER_POINT,     icon: 'icon-tool-slot-center',    label: 'Center Point Slot' },
-  { mode: SLOT_MODES.THREE_POINT_ARC,  icon: 'icon-tool-slot-arc3',      label: 'Three Point Arc Slot' },
-  { mode: SLOT_MODES.CENTER_POINT_ARC, icon: 'icon-tool-slot-arccenter', label: 'Center Point Arc Slot' },
+  { mode: SLOT_MODES.CENTER_TO_CENTER, lib: 'sketch-slot-c2c',       label: 'Center to Center Slot' },
+  { mode: SLOT_MODES.OVERALL,          lib: 'sketch-slot-overall',   label: 'Overall Slot' },
+  { mode: SLOT_MODES.CENTER_POINT,     lib: 'sketch-slot-center',    label: 'Center Point Slot' },
+  { mode: SLOT_MODES.THREE_POINT_ARC,  lib: 'sketch-slot-arc3',      label: 'Three Point Arc Slot' },
+  { mode: SLOT_MODES.CENTER_POINT_ARC, lib: 'sketch-slot-arccenter', label: 'Center Point Arc Slot' },
 ];
 
 // TASK 1022: Arc variants (Fusion 360 Create > Arc labels), the same dropdown mechanism as Rect / Slot. The default (Center Point Arc, what the Arc button
 // always drew) is first; Fusion lists 3-Point Arc first (a declared divergence: the first row is the mode a fresh page draws).
 const ARC_VARIANTS = [
-  { mode: ARC_MODES.CENTER_START_END, icon: 'icon-tool-arc-cse', label: 'Center Point Arc' },
-  { mode: ARC_MODES.THREE_POINT,      icon: 'icon-tool-arc-3pt', label: '3-Point Arc' },
+  { mode: ARC_MODES.CENTER_START_END, lib: 'sketch-arc-cse', label: 'Center Point Arc' },
+  { mode: ARC_MODES.THREE_POINT,      lib: 'sketch-arc-3pt', label: '3-Point Arc' },
 ];
 
-// The SHARED sketcher groups (icon = cursor-manager symbol id; label = the SketchStudio button label; shortcut = its id in shortcuts.js, TASK 740:
+// The SHARED sketcher groups (icon = cursor-manager symbol id; lib = fred-assets custom icon name; label = the SketchStudio button label; shortcut = its id in shortcuts.js, TASK 740:
 // the key that does what the button does, shown in the button's title).
 // TASK 647: Select is its own section, first, like Fusion's SELECT panel.
 const SELECT = [
@@ -56,46 +57,40 @@ const SELECT = [
 ];
 const CREATE = [
   { tool: TOOL_MODES.LINE,    icon: 'icon-tool-line',     label: 'Line', shortcut: 'tool.line' },
-  { tool: TOOL_MODES.RECT,    icon: 'icon-tool-rect-2pt', label: 'Rect', variants: RECT_VARIANTS, modeKey: 'rectMode', eventName: 'rectMode', shortcut: 'tool.rect' },
-  { tool: TOOL_MODES.SLOT,    icon: 'icon-tool-slot-c2c', label: 'Slot', variants: SLOT_VARIANTS, modeKey: 'slotMode', eventName: 'slotMode', shortcut: 'tool.slot' },
+  { tool: TOOL_MODES.RECT,    lib: 'sketch-rect-2pt',     label: 'Rect', variants: RECT_VARIANTS, modeKey: 'rectMode', eventName: 'rectMode', shortcut: 'tool.rect' },
+  { tool: TOOL_MODES.SLOT,    lib: 'sketch-slot-c2c',     label: 'Slot', variants: SLOT_VARIANTS, modeKey: 'slotMode', eventName: 'slotMode', shortcut: 'tool.slot' },
   { tool: TOOL_MODES.CIRCLE,  icon: 'icon-tool-circle',   label: 'Circle', shortcut: 'tool.circle' },
   { tool: TOOL_MODES.POLYGON, icon: 'icon-tool-polygon',  label: 'Polygon', shortcut: 'tool.polygon' }, // TASK 483: regular polygon; TASK 596: its side count is an on-canvas box after the centre click
-  { tool: TOOL_MODES.ARC,     icon: 'icon-tool-arc-cse',  label: 'Arc', variants: ARC_VARIANTS, modeKey: 'arcMode', eventName: 'arcMode', shortcut: 'tool.arc' }, // TASK 1022: Center Point / 3-Point
-  { tool: TOOL_MODES.BEZIER,  icon: 'icon-tool-bezier',   label: 'Bezier', shortcut: 'tool.bezier' }, // UNIFY-3-tool: shared pen tool (all apps)
+  { tool: TOOL_MODES.ARC,     lib: 'sketch-arc-cse',      label: 'Arc', variants: ARC_VARIANTS, modeKey: 'arcMode', eventName: 'arcMode', shortcut: 'tool.arc' }, // TASK 1022: Center Point / 3-Point
+  { tool: TOOL_MODES.BEZIER,  lib: 'sketch-bezier',       label: 'Bezier', shortcut: 'tool.bezier' }, // UNIFY-3-tool: shared pen tool (all apps)
   { tool: TOOL_MODES.TEXT,    icon: 'icon-tool-text',     label: 'Text', shortcut: 'tool.text' }, // TASK 845: editable text (#ui/input-handlers/text-tool.js)
 ];
-// TRACE-1: Edit/modify tools — trim + break. No cursor-manager symbols yet; icons provided as SVG inline.
+// TRACE-1: Edit/modify tools — trim + break, plus close path, fillet, mirror, patterns, offset (TASK 1188: icons from fred-assets via app-icons.js).
 const EDIT = [
   // TASK 1180: Trim and Break differ by SHAPE, not only by the colour of a dot (a one-colour picture, the ESP Panel's, kept them apart by nothing).
-  // Trim: the crossing curve that bounds it, the part kept solid, the part that goes away dashed in red. Break: one line in two pieces, the amber ring at the
-  // break point between their two ends.
-  { tool: TOOL_MODES.TRIM,  iconSvg: '<path d="M14 4v16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M3 12h11" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M16.5 12h5" stroke="#ef4444" stroke-width="2" stroke-dasharray="2 1.5"/>', label: 'Trim', shortcut: 'tool.trim' },
-  { tool: TOOL_MODES.BREAK, iconSvg: '<path d="M3 12h6.5M14.5 12h6.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M9.5 8.5v7M14.5 8.5v7" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="12" r="1.6" stroke="#fbbf24" stroke-width="1.6" fill="none"/>', label: 'Break', shortcut: 'tool.break' },
+  { tool: TOOL_MODES.TRIM,  lib: 'sketch-trim',  label: 'Trim', shortcut: 'tool.trim' },
+  { tool: TOOL_MODES.BREAK, lib: 'sketch-break', label: 'Break', shortcut: 'tool.break' },
   // TASK 760 (owner: "beside Break"): Close path. Switching to it closes the selection's open chains, else waits for a click on one (#ui/close-path-actions.js).
-  // Icon: an open outline, its two ends dotted, the closing segment in the warning amber the open-end markers use.
-  { tool: TOOL_MODES.CLOSE_PATH, label: 'Close', title: 'Close path: join the two free ends of an open outline', ariaLabel: 'Close Path', shortcut: 'tool.closePath',
-    iconSvg: '<path d="M8 19L4 12l4-7h8l4 7-4 7" stroke="currentColor" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round"/><path d="M8.5 19h7" stroke="#f59e0b" stroke-width="2" stroke-dasharray="2 1.6"/><circle cx="8" cy="19" r="1.6" fill="currentColor"/><circle cx="16" cy="19" r="1.6" fill="currentColor"/>' },
-  { tool: TOOL_MODES.FILLET, iconSvg: '<path d="M5 19V12a7 7 0 0 1 7-7h7" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M5 12V5h7" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="2 2" fill="none"/>', label: 'Fillet', shortcut: 'tool.fillet' },
+  { tool: TOOL_MODES.CLOSE_PATH, lib: 'sketch-close-path', label: 'Close', title: 'Close path: join the two free ends of an open outline', ariaLabel: 'Close Path', shortcut: 'tool.closePath' },
+  { tool: TOOL_MODES.FILLET, lib: 'sketch-fillet', label: 'Fillet', shortcut: 'tool.fillet' },
   // TASK 585: Mirror. Switching to it starts its pick (the pre-selection: input-manager.js TOOL_BEGIN). TASK 647 (owner): in Modify after Fillet, not Create
   // (Fusion keeps Mirror under CREATE: a declared divergence).
-  { tool: TOOL_MODES.MIRROR, icon: 'icon-tool-mirror',  label: 'Mirror', title: 'Mirror: the objects, then the mirror line, then Enter', shortcut: 'tool.mirror' },
+  { tool: TOOL_MODES.MIRROR, lib: 'sketch-mirror', label: 'Mirror', title: 'Mirror: the objects, then the mirror line, then Enter', shortcut: 'tool.mirror' },
   // TASK 658: Fusion's Circular / Rectangular Pattern (owner ruling: in Modify right after Mirror; Fusion keeps them under CREATE: a declared
-  // divergence). Switching to one opens the pattern dialog (TOOL_BEGIN; a pre-selection is the objects). Icons: the source solid, its copies dashed (the Fillet / Offset style).
-  { tool: TOOL_MODES.CIRCULAR_PATTERN, label: 'Circular', title: 'Circular Pattern', ariaLabel: 'Circular Pattern', shortcut: 'tool.circularPattern',
-    iconSvg: '<circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="4.5" r="2.6" stroke="currentColor" stroke-width="2" fill="none"/><circle cx="18.5" cy="15.8" r="2.6" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="2 1.5" fill="none"/><circle cx="5.5" cy="15.8" r="2.6" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="2 1.5" fill="none"/>' },
-  { tool: TOOL_MODES.RECTANGULAR_PATTERN, label: 'Rect Pat', title: 'Rectangular Pattern', ariaLabel: 'Rectangular Pattern', shortcut: 'tool.rectangularPattern',
-    iconSvg: '<rect x="3" y="3" width="7" height="7" rx="1" stroke="currentColor" stroke-width="2" fill="none"/><rect x="14" y="3" width="7" height="7" rx="1" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="2 1.5" fill="none"/><rect x="3" y="14" width="7" height="7" rx="1" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="2 1.5" fill="none"/><rect x="14" y="14" width="7" height="7" rx="1" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="2 1.5" fill="none"/>' },
-  // TASK 650: like Fusion's Create > Offset (owner ruling: in Modify). Icon: a curve and its dashed offset, in the Fillet icon's style.
-  { tool: TOOL_MODES.OFFSET, iconSvg: '<path d="M4 20V11a7 7 0 0 1 7-7h9" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M9 20v-8a3 3 0 0 1 3-3h8" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="2 2" fill="none" stroke-linecap="round"/>', label: 'Offset', title: 'Offset: click a curve (its chain), choose the side, type the distance, Enter', shortcut: 'tool.offset' },
+  // divergence). Switching to one opens the pattern dialog (TOOL_BEGIN; a pre-selection is the objects).
+  { tool: TOOL_MODES.CIRCULAR_PATTERN, lib: 'sketch-circular-pattern', label: 'Circular', title: 'Circular Pattern', ariaLabel: 'Circular Pattern', shortcut: 'tool.circularPattern' },
+  { tool: TOOL_MODES.RECTANGULAR_PATTERN, lib: 'sketch-rectangular-pattern', label: 'Rect Pat', title: 'Rectangular Pattern', ariaLabel: 'Rectangular Pattern', shortcut: 'tool.rectangularPattern' },
+  // TASK 650: like Fusion's Create > Offset (owner ruling: in Modify).
+  { tool: TOOL_MODES.OFFSET, lib: 'sketch-offset', label: 'Offset', title: 'Offset: click a curve (its chain), choose the side, type the distance, Enter', shortcut: 'tool.offset' },
 ];
 
 // Profile actions (COMBINE / UNCOMBINE): opt-in for hosts declaring profiles: true
 const PROFILE_ACTIONS = [
-  { action: 'combine', id: 'btn-combine', iconSvg: '<rect x="4" y="4" width="16" height="16" rx="2" stroke="currentColor" stroke-width="1.8" fill="none"/><rect x="8.5" y="8.5" width="7" height="7" stroke="currentColor" stroke-width="1.4" stroke-dasharray="2 1.5" fill="none"/>', label: 'Combine', title: 'Combine Shapes', shortcut: 'sketch.combine' },
-  { action: 'uncombine', id: 'btn-uncombine', iconSvg: '<rect x="4" y="4" width="16" height="16" rx="2" stroke="currentColor" stroke-width="1.8" stroke-dasharray="3 2" fill="none"/><rect x="8.5" y="8.5" width="7" height="7" stroke="currentColor" stroke-width="1.4" fill="none"/>', label: 'Uncomb', title: 'Uncombine Profile', shortcut: 'sketch.uncombine' },
+  { action: 'combine', id: 'btn-combine', lib: 'sketch-combine', label: 'Combine', title: 'Combine Shapes', shortcut: 'sketch.combine' },
+  { action: 'uncombine', id: 'btn-uncombine', lib: 'sketch-uncombine', label: 'Uncomb', title: 'Uncombine Profile', shortcut: 'sketch.uncombine' },
 ];
 const INSPECT = [
-  { tool: TOOL_MODES.DIMENSION, icon: 'icon-tool-dim', label: 'Dim', shortcut: 'tool.dimension' },
+  { tool: TOOL_MODES.DIMENSION, lib: 'sketch-dim', label: 'Dim', shortcut: 'tool.dimension' },
 ];
 const CONSTRAIN = [
   { tool: TOOL_MODES.COINCIDENT,          icon: 'icon-coincident',   label: 'Coinc', shortcut: 'tool.coincident' },
@@ -130,12 +125,6 @@ export function sectionTools(section, { profiles = false } = {}) {
 /** TASK 1180: the id of a ribbon tool's button (its own id, else tool-<tool>, else action-<action>): THE id the user's bar layout (#ui/ribbon-layout.js) keeps. */
 export const ribbonToolId = (t) => t.id || (t.tool ? 'tool-' + t.tool : 'action-' + t.action);
 
-/** TASK 1180: a ribbon tool's inline icon (its `iconSvg`, the drawing inside a 24 x 24 box) as a whole <svg>: THE wrapper the ribbon's buttons use and the
- *  ESP Panel reads (a tool with `icon` is a cursor-manager symbol instead: iconMarkup there). */
-export function inlineIconSvg(iconSvg, cls = 'sk-ribbon-ic') {
-  return `<svg class="${cls}" viewBox="0 0 24 24" fill="none" aria-hidden="true">${iconSvg}</svg>`;
-}
-
 /** TASK 1180: the variant a Rect / Slot / Arc tool draws now (`t` a ribbon tool with `variants`): state[t.modeKey], else its first (default) variant. */
 export const toolVariantMode = (state, t) => (state && state[t.modeKey]) || t.variants[0].mode;
 
@@ -152,13 +141,10 @@ export function chooseToolVariant(state, t, mode) {
 // set the tool's mode; the tool's key opens it with the last mode) and the section names (they open a dropdown).
 export const RIBBON_TOOLS = Object.freeze([...SELECT, ...CREATE, ...EDIT, ...PROFILE_ACTIONS, ...INSPECT, ...CONSTRAIN, LOCK]);
 
-// Every #icon-* the ribbon references (for inject-if-missing).
+// Every #icon-* the ribbon still references (out-of-scope cursor-manager symbols, for inject-if-missing).
 const ICON_IDS = [
-  ...SELECT.map(t => t.icon), ...CREATE.map(t => t.icon), ...EDIT.filter(t => t.icon).map(t => t.icon), ...INSPECT.map(t => t.icon), ...CONSTRAIN.map(t => t.icon), LOCK.icon,
-  ...RECT_VARIANTS.map(v => v.icon),
-  ...SLOT_VARIANTS.map(v => v.icon),
-  ...ARC_VARIANTS.map(v => v.icon),
-];
+  ...RIBBON_TOOLS, ...RECT_VARIANTS, ...SLOT_VARIANTS, ...ARC_VARIANTS,
+].filter(t => t.icon).map(t => t.icon);
 
 let stylesInjected = false;
 function injectStyles() {
@@ -297,6 +283,9 @@ function iconSvg(iconId, cls = 'sk-ribbon-ic') {
   // the inheriting currentColor. width/height on <use> scales each symbol's own viewBox into the 24-box.
   return `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><use href="#${iconId}" width="24" height="24"/></svg>`;
 }
+function toolIcon(entry, cls = 'sk-ribbon-ic') {
+  return entry.lib ? appIcons.svg(entry.lib, { className: cls }) : iconSvg(entry.icon, cls);
+}
 
 const GRIP_SVG = '<svg viewBox="0 0 12 16" aria-hidden="true"><g fill="currentColor"><circle cx="3" cy="3" r="1.5"/><circle cx="9" cy="3" r="1.5"/><circle cx="3" cy="8" r="1.5"/><circle cx="9" cy="8" r="1.5"/><circle cx="3" cy="13" r="1.5"/><circle cx="9" cy="13" r="1.5"/></g></svg>';
 
@@ -416,9 +405,8 @@ export function createToolRibbon({ state, appId = 'default', extraGroups = [], o
     if (t.ariaLabel) b.setAttribute('aria-label', t.ariaLabel);
     const hintKey = t.tool || t.action;
     attachTip(b, hintKey, t.ariaLabel || t.title || t.label, t.shortcut);
-    // Support both symbol-id icons (icon) and raw inline SVG paths (iconSvg) for newer tools
-    const icon = t.iconSvg ? inlineIconSvg(t.iconSvg) : iconSvg(t.icon);
-    b.innerHTML = icon + `<span class="sk-ribbon-lbl">${t.label}</span>`;
+    // Library icons (lib -> appIcons.svg) or out-of-scope cursor-manager symbol ids (icon)
+    b.innerHTML = toolIcon(t) + `<span class="sk-ribbon-lbl">${t.label}</span>`;
     const run = () => {
       if (t.action) {
         if (typeof t.onClick === 'function') t.onClick();
@@ -444,8 +432,7 @@ export function createToolRibbon({ state, appId = 'default', extraGroups = [], o
     attachTip(b, t.tool, t.label, t.shortcut);
     const activeMode = toolVariantMode(state, t);
     const initialVariant = t.variants.find(v => v.mode === activeMode) || t.variants[0];
-    b.innerHTML = iconSvg(initialVariant.icon) + `<span class="sk-ribbon-lbl">${t.label}</span><span class="sk-ribbon-dd-ind"></span>`;
-    const useEl = b.querySelector('use');
+    b.innerHTML = toolIcon(initialVariant) + `<span class="sk-ribbon-lbl">${t.label}</span><span class="sk-ribbon-dd-ind"></span>`;
     toolBtns.push({ btn: b, tool: t.tool });
     // TASK 1180: the button's icon and the menu's lit row show the variant in the state, whoever chose it (this menu, the ESP Panel): refresh() runs it
     let shownMode = activeMode;
@@ -454,7 +441,8 @@ export function createToolRibbon({ state, appId = 'default', extraGroups = [], o
       if (mode === shownMode) return;
       shownMode = mode;
       const v = t.variants.find((x) => x.mode === mode) || t.variants[0];
-      if (useEl) useEl.setAttribute('href', '#' + v.icon);
+      const cur = b.querySelector('svg');
+      if (cur) { const tmp = document.createElement('div'); tmp.innerHTML = toolIcon(v); if (tmp.firstElementChild) cur.replaceWith(tmp.firstElementChild); }
       menu.querySelectorAll('.sk-ribbon-menu-item').forEach(i => i.classList.toggle('active', i.dataset.mode === mode));
     };
     variantShows.push(showVariant);
@@ -464,7 +452,7 @@ export function createToolRibbon({ state, appId = 'default', extraGroups = [], o
     variantPops.push(pop);
     t.variants.forEach((v) => {
       const item = document.createElement('div'); item.className = 'sk-ribbon-menu-item'; item.dataset.mode = v.mode;
-      item.innerHTML = iconSvg(v.icon, '') + `<span>${v.label}</span>`;
+      item.innerHTML = toolIcon(v, '') + `<span>${v.label}</span>`;
       if (activeMode === v.mode) item.classList.add('active');
       item.addEventListener('click', (ev) => {
         ev.stopPropagation();

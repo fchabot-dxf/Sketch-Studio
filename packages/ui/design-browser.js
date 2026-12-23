@@ -19,6 +19,7 @@
 
 import { createDesignInfoPanel } from '#ui/design-info-panel.js';
 import { ensureIconSymbols } from '#ui/cursor-manager.js';
+import { appIcons } from '#ui/app-icons.js';
 import { sketchesSignature } from '#core/sketch-model.js';
 import SettingsManager from '#core/settings-manager.js';
 import { SHORT_VIEWPORT_QUERY, isShortViewport, onShortViewportChange } from '#ui/short-viewport.js';
@@ -108,7 +109,7 @@ export function mountDesignBrowser({ container, state, engine, label = 'Sketches
   onShortViewportChange((short) => apply(short || stored())); // a rotation: landscape collapses, portrait brings back the stored state (never written here)
 
   // TASK 618 / 623 / 619: canvas top-right corner group: Construction (when host opts in, desktop + phone) beside Sketches (phones < 641 px)
-  ensureIconSymbols(construction ? ['icon-layers', 'icon-construction'] : ['icon-layers']);
+  ensureIconSymbols(['icon-layers']);
   const corner = document.createElement('div'); corner.className = 'sk-canvas-corner';
   let paintConstruct = null;
   if (construction) {
@@ -117,7 +118,7 @@ export function mountDesignBrowser({ container, state, engine, label = 'Sketches
     constructBtn.id = 'btn-construct-toggle';
     constructBtn.className = 'sk-corner-btn';
     constructBtn.setAttribute('aria-label', 'Construction');
-    constructBtn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-construction"/></svg>';
+    constructBtn.innerHTML = appIcons.svg('sketch-construction');
     paintConstruct = () => {
       const on = !!state.isConstructionMode;
       constructBtn.style.backgroundColor = on ? '#f97316' : '#fed7aa'; // dark orange when active, light orange when idle

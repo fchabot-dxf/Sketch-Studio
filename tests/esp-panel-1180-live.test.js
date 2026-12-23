@@ -310,7 +310,7 @@ async function phase(host, { phone = false } = {}) {
     await board.waitFor(() => board.ids().includes('rect.mode'), 'the Rect section');
     assert.equal(board.layout.pages[0].header, 'Rect', `${tag} C: the options page's header follows the tool`);
     board.value('rect.mode', 'rect-center');
-    await waitFor(`document.querySelector('#tool-rect use')?.getAttribute('href') === '#icon-tool-rect-center'`, 'the ribbon\'s Rect button shows the variant');
+    await waitFor(`document.querySelector('#tool-rect svg')?.getAttribute('data-lib-icon') === 'sketch-rect-center'`, 'the ribbon\'s Rect button shows the variant');
     // across a layout (switch to Polygon then back to Rect): the select's value on the board stays 'rect-center'
     board.tap('tool.polygon');
     await board.waitFor(() => board.values['tool.polygon'].lit === true, 'Polygon again');

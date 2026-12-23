@@ -13,7 +13,8 @@
 //   2. requestAnimationFrame: a queue the kit steps; the host's loop runs once after every dispatched event (`framesPerEvent`), not on a
 //      16 ms clock. Events follow each other with no pause (the browser tests sleep 40 - 200 ms between them).
 //   3. ResizeObserver: happy-dom's never reports; a browser reports each observed element once when observed (layout never changes here).
-//   4. fetch stays Node's: the glyph sheet's relative URL fails at once (the renderer draws without the sheet) instead of going to a network.
+//   4. fetch is wrapped by tests/helpers/no-network.js (imported first): remote http(s) hosts reject at once as offline (no test hits *.pages.dev),
+//      while relative URLs and loopback (127.0.0.1 / localhost) pass to Node's real fetch (the glyph sheet's relative URL still fails at once).
 //   5. hit testing (task 576): happy-dom has no layout, so a pointer event goes to the canvas, where the app's own hit-testing (snap, glyphs)
 //      reads it. The app also reads WHICH ELEMENT a browser's hit test found (e.target.closest('.dim-label')): a test names that element in
 //      the `target` option (an element, or a function returning it: the renderer replaces them), as the browser's hit test would find it.
@@ -61,6 +62,7 @@
 // The host page script itself (main.js / sketch-stage.js) is not run: its page-only hooks (panels, Prepare, Review, the Freehand ribbon
 // button, the header) are absent; open() calls the declared pieces in the page script's order.
 
+import './no-network.js';
 import { Window } from 'happy-dom';
 import fs from 'node:fs';
 import path from 'node:path';

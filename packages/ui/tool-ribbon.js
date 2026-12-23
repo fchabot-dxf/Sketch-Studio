@@ -53,7 +53,7 @@ const ARC_VARIANTS = [
 // the key that does what the button does, shown in the button's title).
 // TASK 647: Select is its own section, first, like Fusion's SELECT panel.
 const SELECT = [
-  { tool: TOOL_MODES.SELECT, icon: 'icon-tool-select',  label: 'Select', shortcut: 'tool.select' },
+  { tool: TOOL_MODES.SELECT, lib: 'sketch-select',  label: 'Select', shortcut: 'tool.select' },
 ];
 const CREATE = [
   { tool: TOOL_MODES.LINE,    icon: 'icon-tool-line',     label: 'Line', shortcut: 'tool.line' },

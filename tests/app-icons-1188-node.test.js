@@ -12,8 +12,8 @@ import { RIBBON_TOOLS } from '#ui/tool-ribbon.js';
 import { TAB_ICON_NAMES, tabIconSvg } from '../apps/shaper/src/shaper.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const EXPECTED_28 = [
-  'sketch-construction', 'sketch-rect-2pt', 'sketch-rect-center', 'sketch-rect-3pt',
+const EXPECTED_29 = [
+  'sketch-select', 'sketch-construction', 'sketch-rect-2pt', 'sketch-rect-center', 'sketch-rect-3pt',
   'sketch-slot-c2c', 'sketch-slot-overall', 'sketch-slot-center', 'sketch-slot-arc3', 'sketch-slot-arccenter',
   'sketch-arc-3pt', 'sketch-arc-cse', 'sketch-bezier', 'sketch-mirror', 'sketch-dim',
   'sketch-trim', 'sketch-break', 'sketch-close-path', 'sketch-fillet',
@@ -33,10 +33,10 @@ assert.ok(trimRendered.includes('data-lib-icon="sketch-trim"'), 'svg("sketch-tri
 assert.ok(trimRendered.includes('viewBox="0 0 24 24"'), 'svg("sketch-trim") keeps backup viewBox');
 assert.ok(trimRendered.includes(trimBackupBody), 'svg("sketch-trim") returns the backup markup');
 
-// 2. Backup holds exactly the 28 declared names
+// 2. Backup holds exactly the 29 declared names
 const backupNames = Object.keys(ICON_BACKUP).sort();
-assert.deepEqual(backupNames, EXPECTED_28, 'ICON_BACKUP holds exactly the 28 in-scope names');
-assert.equal(backupNames.length, 28, '28 backup icons');
+assert.deepEqual(backupNames, EXPECTED_29, 'ICON_BACKUP holds exactly the 29 in-scope names');
+assert.equal(backupNames.length, 29, '29 backup icons');
 
 // 3. Every lib field in tool-ribbon.js (tools + variants), design-browser.js construction, and Shaper card tabs is in backup
 const ribbonLibs = new Set();
@@ -45,7 +45,7 @@ for (const t of RIBBON_TOOLS) {
   if (t.variants) for (const v of t.variants) if (v.lib) ribbonLibs.add(v.lib);
 }
 for (const name of ribbonLibs) assert.ok(Object.hasOwn(ICON_BACKUP, name), `ribbon lib "${name}" is in ICON_BACKUP`);
-assert.equal(ribbonLibs.size, 22, `22 ribbon lib names declared in tool-ribbon.js (got ${ribbonLibs.size})`);
+assert.equal(ribbonLibs.size, 23, `23 ribbon lib names declared in tool-ribbon.js (got ${ribbonLibs.size})`);
 
 const browserSrc = fs.readFileSync(path.join(ROOT, 'packages/ui/design-browser.js'), 'utf8');
 assert.ok(browserSrc.includes("appIcons.svg('sketch-construction')"), 'design-browser.js uses sketch-construction from appIcons');
@@ -59,7 +59,7 @@ for (const n of TAB_ICON_NAMES) {
 }
 
 const usedAll = [...new Set([...ribbonLibs, 'sketch-construction', ...tabLibs])].sort();
-assert.deepEqual(usedAll, EXPECTED_28, 'every one of the 28 backup icons is wired in ribbon / design-browser / card tabs');
+assert.deepEqual(usedAll, EXPECTED_29, 'every one of the 29 backup icons is wired in ribbon / design-browser / card tabs');
 
 // 4. packages/ui/app-icons.js is the ONLY createIcons( call outside packages/ui/vendor/
 function walk(dir, out = []) {

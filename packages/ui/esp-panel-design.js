@@ -138,8 +138,11 @@ export function sectionInUserOrder(appId, section, { profiles = false } = {}) {
   return idsInUserOrder(appId, section.key, tools.map(ribbonToolId), { fixed: section.fixed, defaultInBar: section.defaultInBar }).map((id) => byId.get(id));
 }
 
+// TASK 1188c: Select goes as a colour thumbnail (`thumb`, SPEC 6 rgba4444) so its white fill + #111 outline survive on the board (incl. over the lit accent fill); every other tool stays tinted a4.
 const toolTile = (t) => ({
-  type: 'button', id: t.shortcut, label: t.label, icon: ribbonToolId(t), action: t.shortcut,
+  type: 'button', id: t.shortcut, label: t.label,
+  ...(t.tool === TOOL_MODES.SELECT ? { thumb: appIcons.svg(t.lib, { size: 32 }) } : { icon: ribbonToolId(t) }),
+  action: t.shortcut,
   ...(t.tool ? { toggle: true, lit: { bind: 'tool', eq: t.tool } } : {}),
   ...(t.shortcut === 'sketch.fix' ? { toggle: true, lit: 'lock.locked', enabled: 'lock.has' } : {}), // Lock: as its ribbon button (pressed = locked, off without a selection)
 });

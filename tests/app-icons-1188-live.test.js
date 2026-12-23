@@ -1,7 +1,7 @@
-// tests/app-icons-1188-live.test.js — TASK 1188 live browser test:
+// tests/app-icons-1188-live.test.js — TASK 1188 / 1188c live browser test:
 //  (1) OFFLINE (library unreachable via launchBrowser's default *.pages.dev block): SketchStudio & Shaper ribbons,
-//      Construction toggle, variant/Modify dropdowns, and a Shaper operation card's tab strip draw all 28 in-scope
-//      icons from ICON_BACKUP, none blank, exact backup markup.
+//      Construction toggle, variant/Modify dropdowns, and a Shaper operation card's tab strip draw all 29 in-scope
+//      icons from ICON_BACKUP, none blank, exact backup markup; Select arrow keeps #111 outline and white fill on light & dark themes (active and inactive).
 //  (2) ONE REAL CHANGE: intercept icons.json with CDP Fetch.fulfillRequest serving an altered sketch-trim (and the
 //      rest as the backup) -> #tool-trim's <svg> redraws IN PLACE without a reload, others unchanged.
 import assert from 'node:assert/strict';
@@ -70,17 +70,40 @@ function checkIconsMatchBackup(seen, items, where) {
   }
 }
 
+async function checkSelectColors(ribbonSel, label) {
+  const read = () => evalJs(`(() => {
+    const btn = document.querySelector(${JSON.stringify(ribbonSel)} + ' #tool-select');
+    const svg = btn?.querySelector('svg[data-lib-icon="sketch-select"]');
+    const p = svg?.querySelector('path');
+    if (!svg || !p) return null;
+    const csSvg = getComputedStyle(svg), csPath = getComputedStyle(p);
+    return { active: btn.classList.contains('active'), stroke: csPath.stroke, svgStroke: csSvg.stroke, fill: csPath.fill };
+  })()`);
+  const activeState = await read();
+  assert.ok(activeState && activeState.active, `${label}: Select starts active with sketch-select`);
+  assert.equal(activeState.stroke, 'rgb(17, 17, 17)', `${label} (Select active): outline is #111`);
+  assert.equal(activeState.fill, 'rgb(255, 255, 255)', `${label} (Select active): fill is white`);
+  await clickEl(`${ribbonSel} #tool-line`);
+  await waitFor(`!document.querySelector(${JSON.stringify(ribbonSel)} + ' #tool-select').classList.contains('active')`, `${label}: Select inactive after Line click`);
+  const inactiveState = await read();
+  assert.ok(inactiveState && !inactiveState.active, `${label}: Select is inactive`);
+  assert.equal(inactiveState.stroke, 'rgb(17, 17, 17)', `${label} (Select inactive): outline stays #111`);
+  assert.equal(inactiveState.fill, 'rgb(255, 255, 255)', `${label} (Select inactive): fill stays white`);
+  await clickEl(`${ribbonSel} #tool-select`);
+}
+
 try {
   // ── Part 1: OFFLINE (default launchBrowser blocks *.pages.dev) ──
   const seen = new Set();
 
-  // 1a. SketchStudio ribbon + Construction + Rect/Slot/Arc/Modify dropdowns
+  // 1a. SketchStudio ribbon (light theme) + Construction + Select colour check + Rect/Slot/Arc/Modify dropdowns
   await resetBufferLive(cdp);
   await navigate(`http://127.0.0.1:${port}/apps/sketchstudio/index.html`, 20000);
   await waitForApp('svgCanvas');
   await waitFor(`document.querySelector('#toolsRibbon .sk-ribbon')?.dataset.fitted === '1'`, 'SketchStudio ribbon fitted');
   checkIconsMatchBackup(seen, await readVisibleLibIcons('#toolsRibbon'), 'SketchStudio ribbon');
   checkIconsMatchBackup(seen, await readVisibleLibIcons('#btn-construct-toggle'), 'SketchStudio construction');
+  await checkSelectColors('#toolsRibbon', 'SketchStudio light theme');
 
   for (const [sel, label] of [['#tool-rect', 'Rect menu'], ['#tool-slot', 'Slot menu'], ['#tool-arc', 'Arc menu']]) {
     await clickEl(sel);
@@ -99,6 +122,7 @@ try {
   await evalJs(`document.querySelector('.sk-header-tab[data-tab="design"]').click()`);
   await waitFor(`document.querySelector('#design-ribbon .sk-ribbon')?.dataset.fitted === '1'`, 'Shaper ribbon fitted');
   checkIconsMatchBackup(seen, await readVisibleLibIcons('#design-ribbon'), 'Shaper ribbon');
+  await checkSelectColors('#design-ribbon', 'Shaper dark theme');
   await clickEl('#design-ribbon .sk-ribbon-group[data-section="modify"] .sk-ribbon-group-label');
   await waitFor(`!!document.querySelector('.sk-ribbon-sect-menu.show')`, 'Shaper Modify dropdown');
   checkIconsMatchBackup(seen, await readVisibleLibIcons('.sk-ribbon-sect-menu.show'), 'Shaper Modify dropdown');
@@ -123,8 +147,8 @@ try {
   checkIconsMatchBackup(seen, await readVisibleLibIcons('#prepare-panel .cut-tabs'), 'Shaper card tab strip');
 
   const expectedAll = Object.keys(ICON_BACKUP).sort();
-  assert.deepEqual([...seen].sort(), expectedAll, 'offline phase verified all 28 library icons');
-  console.log(`part 1 (offline): ok (${seen.size}/28 icons verified against backup)`);
+  assert.deepEqual([...seen].sort(), expectedAll, 'offline phase verified all 29 library icons');
+  console.log(`part 1 (offline): ok (${seen.size}/29 icons verified against backup; sketch-select #111 outline + white fill on light & dark themes)`);
 
   // ── Part 2: ONE REAL CHANGE (intercept icons.json with altered sketch-trim -> in-place redraw, no reload) ──
   await resetBufferLive(cdp);

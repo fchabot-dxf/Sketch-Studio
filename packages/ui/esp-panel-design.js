@@ -10,8 +10,8 @@
 // in the drawer under the stage buttons (app-sidebar.js placeInDrawer): both shown by the client only while the board is on; its connectControl under the
 // setting's row (always shown). All of them follow the one link.
 //
-// What the board shows is DATA (designProfile): three panels, each placed by the USER on the board or on screen (the client's Board | Screen switches, under
-// the setting's row; nothing moves until he chooses: the client's default is the screen):
+// What the board shows is DATA (designProfile): three panels, each placed by the USER on the board or on screen (in the shared Board menu opened from
+// the connectButton; nothing moves until he chooses: the client's default is the screen):
 //   Tool options  the active tool's own settings, first (context first): Polygon sides, Rect / Slot / Arc variant, Fillet radius, Offset distance (both in the
 //                 document unit), Mirror's Finish, and Construction while a drawing tool is on (each section's `when`: the tool). The page shows only while
 //                 the tool has options (its `when`), and comes to the front each time a tool with options is chosen (its `front`: every change of the tool,
@@ -286,16 +286,17 @@ const STATUS_TEXT = {
 /**
  * mountEspPanelSetting({ hostId, state, ribbon, ribbonEl, canvas, settingsRow, notify, profiles, contexts }) → { destroy }
  *   Follows the ESP_PANEL setting. Off (the default): nothing else happens. On: the vendored client is imported, the profile mounted, the client's connect
- *   control (dot, words, one button) then the Board | Screen switches put under `settingsRow` (the setting's row: stylePanel.rowOf(ESP_PANEL_SETTING)), the
- *   client's connect button beside the footer's Settings gear (TASK 1184); turned on by the user's click, the board is asked for (link.connect: Bluetooth on
- *   https, Wi-Fi on http), else (a page load with it on) the last board is reconnected without asking. Off again: the link is closed, every panel is back on
- *   screen, the button, the control and the switches go. The link's states show as notices.
+ *   control (dot, words, one button) put under `settingsRow` (the setting's row: stylePanel.rowOf(ESP_PANEL_SETTING)), and the client's connectButton
+ *   beside the footer's Settings gear (on a phone upright, in the drawer; clicking it opens the shared Board menu holding the link state/actions and the
+ *   Board | Screen switches); turned on by the user's click, the board is asked for (link.connect: Bluetooth on https, Wi-Fi on http), else (a page load
+ *   with it on) the last board is reconnected without asking. Off again: the link is closed, every panel is back on screen, the button and the control go.
+ *   The link's states show as notices.
  *   contexts { declared, mount }: TASK 1182, a host's own panes on the board (Shaper's Prepare, esp-prepare.js, the website's). TASK 1183: `declared` ([{ id,
  *   panels }]) goes in the profile (their switches from the start); mount(link) → stop() is called once the profile is mounted (it pushes them by id while they
  *   show), stopped when it goes. None (the default): the Design panels only.
  */
 export function mountEspPanelSetting({ hostId, state, ribbon = null, ribbonEl = null, canvas = null, settingsRow = null, notify = undefined, profiles = false, contexts = null, settings = SettingsManager }) {
-  let link = null, switches = null, connectRow = null, buttons = [], loading = false, shown = null, stopContexts = null;
+  let link = null, connectRow = null, buttons = [], loading = false, shown = null, stopContexts = null;
   const onStatus = (s) => {
     if (s.state === 'connecting') return;
     if (!(s.state in STATUS_TEXT) || s.state === shown) { // the same state again (a retry), or a problem that changes no state: the Log has it
@@ -325,13 +326,12 @@ export function mountEspPanelSetting({ hostId, state, ribbon = null, ribbonEl = 
     // answering null leaves the value as it is (the board's - / + still set it). Typing it in the app's own value box is a later phase.
     link = mod.mountPanelProfile(designProfile({ hostId, ribbonEl, profiles, contexts: contexts ? contexts.declared : null }), designAdapter({ state, ribbon, canvas, notify, settings }),
       { storage: localStorage, onStatus, autoConnect: false, askText: () => Promise.resolve(null), toast: (text, kind) => showNotification(text, TOAST_LEVEL[kind] || 'info') }); // TASK 1184: the client's notes, our look
-    // TASK 1184: the client's own connect controls (its states, words, dot and what a click does are the client's; size / look are its options):
-    // the full one under the row, above the switches, always shown (the status stays visible); the compact one beside the footer's Settings gear (desktop,
-    // phone sideways) and in the drawer (phone upright: the footer hides its item there), shown by the client only while the board is on (hideWhenAway: its
-    // own look for the board, which never says hello, so never takes it)
+    // TASK 1184 / 1187: the client's own connect controls (its states, words, dot and what a click does are the client's; size / look are its options):
+    // the full one under the row, always shown (the status stays visible); the compact connectButton beside the footer's Settings gear (desktop, phone sideways)
+    // and in the drawer (phone upright: the footer hides its item there), which opens the shared Board menu (including Board | Screen switches, TASK 1187)
+    // and shows only while the board is on (hideWhenAway: its own look for the board, which never says hello, so never takes it)
     injectConnectStyles();
     connectRow = settingsRow ? link.connectControl(settingsRow) : null;
-    switches = settingsRow ? link.placementControl(settingsRow) : null;
     for (const [place, look, where] of [[placeBesideSettings, 'outline', 'the footer Settings gear'], [placeInDrawer, 'plain', 'the drawer']]) {
       const handle = link.connectButton(null, { size: look === 'plain' ? 'medium' : 'small', look, hideWhenAway: true });
       const placed = place(handle.element);
@@ -343,12 +343,11 @@ export function mountEspPanelSetting({ hostId, state, ribbon = null, ribbonEl = 
   }
   function stop() {
     if (!link) return;
-    if (switches) switches.remove();
     if (connectRow) connectRow.remove();
     for (const { handle, placed } of buttons) { handle.remove(); if (placed) placed.remove(); }
     if (stopContexts) stopContexts();
     link.destroy(); // closes the link: every panel is back on screen
-    link = null; switches = null; connectRow = null; buttons = []; shown = null; stopContexts = null;
+    link = null; connectRow = null; buttons = []; shown = null; stopContexts = null;
   }
   const follow = (key, value, all, meta) => {
     if (key !== null && key !== ESP_PANEL_SETTING) return;

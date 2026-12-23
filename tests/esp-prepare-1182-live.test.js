@@ -89,10 +89,36 @@ async function phase({ phone = false } = {}) {
     if (await evalJs(`!document.querySelector('#design-canvas').getBoundingClientRect().width`)) await stage('design');
     await waitForApp('design-canvas');
     await board.waitFor(() => board.layout, 'the first layout');
-    // TASK 1183 A: on Design, before Prepare was ever shown: the Prepare and card pages' switches are listed (the profile declares their contexts)
-    const switchesAtStart = await evalJs(`[...document.querySelectorAll('[data-row="ESP_PANEL"] .esp-place-switch')].map((b) => b.dataset.panel)`);
+    const openMenu = async () => {
+      if (phone) {
+        if (await evalJs(`document.querySelector('.sk-sidebar-chevron')?.getAttribute('aria-expanded') !== 'true'`)) {
+          await evalJs(`document.querySelector('.sk-sidebar-chevron').click()`);
+          await waitFor(`document.querySelector('.sk-sidebar-chevron')?.getAttribute('aria-expanded') === 'true'`, 'drawer open');
+          await sleep(200);
+        }
+        await evalJs(`document.querySelector('.sk-sidebar-slot .esp-connect-button').click()`);
+      } else {
+        await evalJs(`document.querySelector('.sk-footer-end .esp-connect-button').click()`);
+      }
+      await waitFor(`!!document.querySelector('.esp-menu')`, 'Board menu open');
+    };
+    const closeMenu = async () => {
+      if (await evalJs(`!!document.querySelector('.esp-menu')`)) {
+        await evalJs(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+        await waitFor(`!document.querySelector('.esp-menu')`, 'Board menu closed');
+      }
+      if (phone && await evalJs(`document.querySelector('.sk-sidebar-chevron')?.getAttribute('aria-expanded') === 'true'`)) {
+        await evalJs(`document.querySelector('.sk-sidebar-chevron').click()`);
+        await waitFor(`document.querySelector('.sk-sidebar-chevron')?.getAttribute('aria-expanded') !== 'true'`, 'drawer closed');
+      }
+    };
+    // TASK 1183 A / 1187: on Design, before Prepare was ever shown: the Prepare and card pages' switches are in the Board menu (the profile declares their contexts), and absent under the settings row
+    assert.equal(await evalJs(`!!document.querySelector('.esp-place')`), false, `${tag} 1183 A: no switches under the settings row`);
+    await openMenu();
+    const switchesAtStart = await evalJs(`[...document.querySelectorAll('.esp-menu .esp-menu-row')].map((r) => r.firstElementChild.textContent)`);
+    await closeMenu();
     console.log(`${tag} 1183 A: switches at start ${JSON.stringify(switchesAtStart)}`);
-    for (const id of ['ops', 'add', ...CARD_PAGES]) assert(switchesAtStart.includes(id), `${tag} 1183 A: the "${id}" switch is there from the start: ${switchesAtStart}`);
+    for (const label of ['Operations', 'Add', 'Tool', 'Geometry', 'Supports', 'Heights', 'Passes']) assert(switchesAtStart.includes(label), `${tag} 1183 A: the "${label}" switch is there from the start: ${switchesAtStart}`);
     // the design: a plate, a hole, two pockets, a slot line; its plan (tests/helpers/plan-v2.js, as op-list-743-live)
     await evalJs(`Promise.all([import('/packages/core/loop-finder.js'), import('/tests/helpers/plan-v2.js')]).then(([L, C]) => {
       const st = window.__designController.state;
@@ -131,13 +157,14 @@ async function phase({ phone = false } = {}) {
     await stage('review'); await stage('prepare'); // a re-entry not from Design: the stage's first fit (avoidEl, the list's inset), the "before"
     await sleep(400);
     const before = await canvasC();
-    await evalJs(`document.getElementById('btn-settings').click()`);
-    await waitFor(`!document.querySelector('.sk-style-panel').classList.contains('sk-hidden')`, 'Settings open');
-    await evalJs(`document.querySelector('.sk-style-tab[data-tab="esp"]').click()`);
-    const switches = await evalJs(`[...document.querySelectorAll('[data-row="ESP_PANEL"] .esp-place-switch')].map((b) => b.textContent)`);
-    assert(switches.includes('Operations: Screen') && switches.includes('Add: Board'), `${tag} A: the switches list Prepare's pages: ${switches}`);
-    await evalJs(`document.querySelector('[data-row="ESP_PANEL"] .esp-place-switch[data-panel="ops"]').click()`);
-    await evalJs(`document.querySelector('.sk-style-panel .sk-style-close, .sk-style-panel [data-action="close"]') ? document.querySelector('.sk-style-panel .sk-style-close, .sk-style-panel [data-action="close"]').click() : document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+    await openMenu();
+    const switches = await evalJs(`[...document.querySelectorAll('.esp-menu .esp-menu-row')].map((r) => r.firstElementChild.textContent + ': ' + (r.querySelector('.esp-menu-seg button[aria-pressed="true"]')?.textContent || ''))`);
+    assert(switches.includes('Operations: Screen') && switches.includes('Add: Board'), `${tag} A: the Board menu switches list Prepare's pages: ${switches}`);
+    const switched = await evalJs(`(() => { const row = [...document.querySelectorAll('.esp-menu .esp-menu-row')].find((r) => r.firstElementChild.textContent === 'Operations');
+      const b = row && [...row.querySelectorAll('.esp-menu-seg button')].find((x) => x.textContent === 'Board');
+      if (!b) return false; b.click(); return true; })()`);
+    assert(switched, `${tag} A: Operations Board switch clicked in Board menu`);
+    await closeMenu();
     await board.waitFor(() => board.pages().join() === 'ops,add', 'Operations + Add on the board');
     await waitFor(`document.getElementById('prepare-ops').getAttribute('data-esp-placed') === 'device' && getComputedStyle(document.getElementById('prepare-ops')).display === 'none'`, '#prepare-ops off the screen');
     await sleep(400);

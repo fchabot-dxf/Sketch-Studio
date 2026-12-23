@@ -20,6 +20,7 @@ import { pressExportAction } from './helpers/export-actions.js';
 import { openOpLive, okLive } from './helpers/prepare-open-live.js';
 import { createFakeShaperApi, FAKE_LOGIN } from './shaperhub-fake-api.js';
 import { handleShaperUpload } from '../packages/core/shaper-cloud.js';
+import { LIBRARY_URL as ICON_LIBRARY_URL } from '../packages/ui/vendor/icon-loader/icon-loader.js';
 import { showRowLive } from './card-tab-1107.js'; // TASK 1107: every operation card is tabbed (a row's tab pressed first, as a user does)
 
 const EVID = path.resolve('.evidence/884');
@@ -45,7 +46,7 @@ ws.addEventListener('message', (e) => {
   const m = JSON.parse(e.data);
   if (m.method !== 'Fetch.requestPaused') return;
   const { requestId, request } = m.params;
-  if (!request.url.startsWith(LOCAL)) { blocked.push(request.url); send('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' }); return; }
+  if (!request.url.startsWith(LOCAL)) { if (request.url !== ICON_LIBRARY_URL) blocked.push(request.url); send('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' }); return; }
   if (new URL(request.url).pathname === '/api/shaper-upload') {
     const body = request.postData !== undefined ? request.postData : (request.postDataEntries || []).map((x) => Buffer.from(x.bytes || '', 'base64').toString('utf8')).join('');
     const p = JSON.parse(body);
@@ -321,7 +322,7 @@ try {
   phone = true;
   await phase('phone');
 
-  assert.deepStrictEqual(blocked, [], 'no request left the machine');
+  assert.deepStrictEqual(blocked, [], 'no request left the machine (except the blocked icon library fetch)');
   assert.deepStrictEqual(api.blocked, [], 'every Shaper call was answered by the fake');
   console.log(`shaperhub-keep-884-live: ok (${uploads.length} svg uploads to the fake: ${uploads.map((x) => x.mode).join(', ')})`);
 } finally {

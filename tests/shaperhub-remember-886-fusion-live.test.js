@@ -18,6 +18,7 @@ import { pressExportAction } from './helpers/export-actions.js';
 import { typeLive, openOpLive } from './helpers/prepare-open-live.js';
 import { createFakeShaperApi, FAKE_LOGIN } from './shaperhub-fake-api.js';
 import { handleShaperUpload } from '../packages/core/shaper-cloud.js';
+import { LIBRARY_URL as ICON_LIBRARY_URL } from '../packages/ui/vendor/icon-loader/icon-loader.js';
 import { pageLoginPlaces, REMEMBERED_PLACE } from './shaperhub-login-scan.js';
 import { showRowLive } from './card-tab-1107.js'; // TASK 1107: every operation card is tabbed (a row's tab pressed first, as a user does)
 
@@ -272,8 +273,8 @@ try {
   await press('#sync-modal-close');
   await scan('panel unticked', []);
 
-  const outside = requested.filter((x) => !x.startsWith(`http://127.0.0.1:${panel.port}/`) && !/^(data|blob):/.test(x));
-  assert.deepStrictEqual(outside, [], 'the panel requests nothing outside its own server');
+  const outside = requested.filter((x) => !x.startsWith(`http://127.0.0.1:${panel.port}/`) && !/^(data|blob):/.test(x) && x !== ICON_LIBRARY_URL);
+  assert.deepStrictEqual(outside, [], 'the panel requests nothing outside its own server (except the icon library, blocked by launchBrowser)');
   assert.deepStrictEqual(api.blocked, [], 'every Shaper call was answered by the fake');
   console.log(`shaperhub-remember-886-fusion-live: ok (${uploads.length} svg uploads: ${uploads.map((x) => x.mode).join(', ')})`);
 } finally {

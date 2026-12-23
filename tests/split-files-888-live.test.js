@@ -27,6 +27,7 @@ import { pressExportAction } from './helpers/export-actions.js';
 import { reliefTerrain } from './fixtures/relief-terrain-889.js';
 import { createFakeShaperApi, FAKE_LOGIN } from './shaperhub-fake-api.js';
 import { handleShaperUpload } from '../packages/core/shaper-cloud.js';
+import { LIBRARY_URL as ICON_LIBRARY_URL } from '../packages/ui/vendor/icon-loader/icon-loader.js';
 import { CARD_TYPE_JS } from './helpers/card-type.js'; // TASK 1105: the card's title names the type (no cut type row)
 
 const require = createRequire(import.meta.url);
@@ -88,7 +89,7 @@ ws.addEventListener('message', (e) => {
   const m = JSON.parse(e.data);
   if (m.method !== 'Fetch.requestPaused') return;
   const { requestId, request } = m.params;
-  if (!request.url.startsWith('http://127.0.0.1:')) { blocked.push(request.url); send('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' }); return; }
+  if (!request.url.startsWith('http://127.0.0.1:')) { if (request.url !== ICON_LIBRARY_URL) blocked.push(request.url); send('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' }); return; }
   if (new URL(request.url).pathname === '/api/shaper-upload') {
     const body = request.postData !== undefined ? request.postData : (request.postDataEntries || []).map((x) => Buffer.from(x.bytes || '', 'base64').toString('utf8')).join('');
     const p = JSON.parse(body);
@@ -294,7 +295,7 @@ try {
     assert.strictEqual(R.keepHint, 'The export is split into several files: each Generate replaces each of them on ShaperHub once it has been sent.', 'desktop: the Autosend hint of a split export');
   }
   assert.deepStrictEqual(problems, [], 'no console error / page exception');
-  assert.deepStrictEqual([blocked, api.blocked], [[], []], 'no request left the machine: every Shaper call answered by the fake');
+  assert.deepStrictEqual([blocked, api.blocked], [[], []], 'no request left the machine (except the blocked icon library fetch): every Shaper call answered by the fake');
   console.log('split-files-888-live.test.js: ok');
 } finally {
   globalThis.fetch = realFetch;

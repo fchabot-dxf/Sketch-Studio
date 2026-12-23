@@ -20997,3 +20997,6 @@ Evidence: git blobs match the source (espPanel.js 297ff4b4, panelProfile.js 8136
 
 ## TURN 1187c
 Advisor re-vendored espPanel.js at esp32-lab 8de390b: the Board menu's text colour now comes from the element painting the background behind the button (else the body), with a 4.5:1 contrast floor, no longer from our deliberately dim footer button. Nothing restated on our side. Blobs match (espPanel.js ead88c32, panelProfile.js 8136dbec unchanged). esp-panel-1180-node, esp-prepare-1183-node, esp-panel-1180-live, esp-connect-1184-live and esp-prepare-1182-live all ok. The re-shot desktop popover (local .evidence/1187b/sketchstudio-pc-linked.png md5 bf212fbe, sketchstudio-pc-off.png md5 d0d1a448) shows dark text.
+
+## TURN 1187d
+Advisor re-vendored espPanel.js at esp32-lab c4be9f7 (the popover ignores a synthetic resize; boardSettings redraw(), unused by us). The blob 721d554a matches the source; panelProfile.js is unchanged (8136dbec). The 5 board tests are ok.

@@ -199,7 +199,7 @@ async function phase(host, { phone = false } = {}) {
     await closeSettings();
 
     await openMenu();
-    assert.equal(await evalJs(`(() => { const d = [...document.querySelectorAll('.esp-menu .esp-menu-acts button')].find((b) => b.textContent === 'Disconnect'); return !!d && document.activeElement !== d; })()`), true, `${tag} C: after the menu opens, document.activeElement is not Disconnect`);
+    assert.equal(await evalJs(`(() => { const d = [...document.querySelectorAll('.esp-menu button')].find((b) => b.textContent === 'Disconnect'); return !!d && document.activeElement !== d; })()`), true, `${tag} C: after the menu opens, document.activeElement is not Disconnect`);
     if (!phone) assert.equal(await evalJs(`(() => { const m = document.querySelector('.esp-menu').getBoundingClientRect(), b = document.querySelector('.sk-footer-end .esp-connect-button').getBoundingClientRect(); return m.bottom <= b.top; })()`), true, `${tag} C: popover opens above the footer button`);
     assert.deepEqual((await menuSwitches()).sort(), switchesOf(host, ['Quick: Screen', 'Tool options: Screen', 'Tools: Screen']), `${tag} C: every declared panel has its switch in the Board menu`);
     await pressMenuSwitch('Tools', 'Board');

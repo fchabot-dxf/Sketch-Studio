@@ -262,16 +262,7 @@ export function designAdapter({ state, ribbon = null, canvas = null, notify = un
 // every host that mounts it.
 const CONNECT_CSS = `
 .esp-connect button { font-size: var(--esp-size); line-height: 1.2; padding: var(--esp-pad); border: 1px solid currentColor; border-radius: var(--esp-radius); }
-.esp-connect[data-look="plain"] button { border-color: transparent; }
-.esp-menu { z-index: 2147483646; color: var(--sk-header-fg, var(--esp-menu-fg, #222)); border: 1px solid color-mix(in srgb, currentColor 18%, transparent); }
-.esp-menu-back { z-index: 2147483645; }
-.esp-menu-sec { border-top: 1px solid color-mix(in srgb, currentColor 12%, transparent); }
-.esp-menu-acts button { font-size: 13px; line-height: 1.35; padding: 0 10px; border: 1px solid color-mix(in srgb, currentColor 25%, transparent); border-radius: 8px; }
-.esp-menu-acts .esp-menu-main { background: color-mix(in srgb, var(--esp-a) 14%, transparent); border-color: color-mix(in srgb, var(--esp-a) 45%, transparent); }
-.esp-menu-seg { border: 1px solid color-mix(in srgb, currentColor 25%, transparent); border-radius: 7px; }
-.esp-menu-seg button { font-size: 12px; line-height: 1.35; padding: 3px 10px; }
-.esp-menu-seg button[aria-pressed="true"] { background: var(--sk-header-fg, var(--esp-menu-fg, #222)); color: var(--esp-menu-bg, #fff); }
-.esp-menu-more { font-size: 13px; padding: 2px 0; }`;
+.esp-connect[data-look="plain"] button { border-color: transparent; }`;
 function injectConnectStyles() {
   if (document.getElementById('sk-esp-connect-styles')) return;
   const st = document.createElement('style');

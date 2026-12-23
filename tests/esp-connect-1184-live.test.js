@@ -175,7 +175,7 @@ async function session(host, viewName, run) {
         }
       },
       async pressMenuAct(label) {
-        const ok = await evalJs(`(() => { const b = [...document.querySelectorAll('.esp-menu .esp-menu-acts button')].find((x) => x.textContent === ${JSON.stringify(label)});
+        const ok = await evalJs(`(() => { const b = [...document.querySelectorAll('.esp-menu button')].find((x) => x.textContent === ${JSON.stringify(label)});
           if (!b) return false; b.click(); return true; })()`);
         assert(ok, `${t.tag}: no action "${label}" in the Board menu`);
         await sleep(250);
@@ -281,7 +281,7 @@ for (const host of ['sketchstudio', 'shaper']) {
     await t.closeSettings();
     mark = await t.mark();
     await t.openMenu();
-    assert.equal(await evalJs(`(() => { const d = [...document.querySelectorAll('.esp-menu .esp-menu-acts button')].find((b) => b.textContent === 'Disconnect'); return !!d && document.activeElement !== d; })()`), true, `${tag} C: after the menu opens, document.activeElement is not Disconnect`);
+    assert.equal(await evalJs(`(() => { const d = [...document.querySelectorAll('.esp-menu button')].find((b) => b.textContent === 'Disconnect'); return !!d && document.activeElement !== d; })()`), true, `${tag} C: after the menu opens, document.activeElement is not Disconnect`);
     await t.pressMenuAct('Disconnect'); // linked -> disconnect
     await t.waitState('off', 'Disconnect in menu disconnects');
     await t.closeMenu();
@@ -337,7 +337,7 @@ for (const host of ['sketchstudio', 'shaper']) {
     // A2. the board goes AWAY (off) while the setting is on: the client hides the footer button, the Settings control still shows the status; the board
     // comes back ON: the client's look finds it (its probe reaches the fake board) and the button shows Connect, with no hello (it never takes the board)
     await t.openMenu();
-    assert.equal(await evalJs(`(() => { const d = [...document.querySelectorAll('.esp-menu .esp-menu-acts button')].find((b) => b.textContent === 'Disconnect'); return !!d && document.activeElement !== d; })()`), true, `${tag} C: after the menu opens, document.activeElement is not Disconnect`);
+    assert.equal(await evalJs(`(() => { const d = [...document.querySelectorAll('.esp-menu button')].find((b) => b.textContent === 'Disconnect'); return !!d && document.activeElement !== d; })()`), true, `${tag} C: after the menu opens, document.activeElement is not Disconnect`);
     await t.pressMenuAct('Disconnect'); // linked -> disconnect
     await t.closeMenu();
     await t.waitState('off', 'disconnected before the board goes away');
@@ -400,7 +400,7 @@ for (const host of ['sketchstudio', 'shaper']) {
 
     // E. setting off: the button, the control and the menu go, and the client's board look stops (link.destroy). First the look runs: off, the board away
     await t.openMenu();
-    assert.equal(await evalJs(`(() => { const d = [...document.querySelectorAll('.esp-menu .esp-menu-acts button')].find((b) => b.textContent === 'Disconnect'); return !!d && document.activeElement !== d; })()`), true, `${tag} C: after the menu opens, document.activeElement is not Disconnect`);
+    assert.equal(await evalJs(`(() => { const d = [...document.querySelectorAll('.esp-menu button')].find((b) => b.textContent === 'Disconnect'); return !!d && document.activeElement !== d; })()`), true, `${tag} C: after the menu opens, document.activeElement is not Disconnect`);
     await t.pressMenuAct('Disconnect'); // linked -> disconnect
     await t.closeMenu();
     await t.waitState('off', 'disconnected');

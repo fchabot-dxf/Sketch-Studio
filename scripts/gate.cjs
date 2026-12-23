@@ -37,6 +37,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { pathToFileURL } = require('url');
 const { spawn, spawnSync } = require('child_process');
 
 const REPO_ROOT = path.resolve(__dirname, '..');
@@ -375,10 +376,13 @@ function killTree(pid) {
   spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
 }
 
+// TASK 1188: quick-tier Node tests run hermetic (no remote http(s) fetch, e.g. fchabot-assets.pages.dev).
+const QUICK_PRELOAD = pathToFileURL(path.join(REPO_ROOT, 'tests', 'helpers', 'no-network.js')).href;
 function runFile(file, tier) {
   return new Promise((resolve) => {
     const t0 = Date.now();
-    const child = spawn(process.execPath, [file], {
+    const args = tier === 'quick' ? ['--import', QUICK_PRELOAD, file] : [file];
+    const child = spawn(process.execPath, args, {
       cwd: REPO_ROOT,
       stdio: ['ignore', 'pipe', 'pipe'],
       windowsHide: true,

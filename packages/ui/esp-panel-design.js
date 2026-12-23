@@ -31,7 +31,8 @@ import { basePer } from '#core/units.js';
 import { TOOL_MODES, POLYGON_SIDES } from '#core/constants.js';
 import { clampPolygonSides } from '#core/shapes.js';
 import { logDiagnostic } from '#core/debug.js';
-import { RIBBON_SECTIONS, RIBBON_TOOLS, sectionTools, ribbonToolId, inlineIconSvg, toolVariantMode, chooseToolVariant } from '#ui/tool-ribbon.js';
+import { RIBBON_SECTIONS, RIBBON_TOOLS, sectionTools, ribbonToolId, toolVariantMode, chooseToolVariant } from '#ui/tool-ribbon.js';
+import { appIcons } from '#ui/app-icons.js';
 import { loadSection, defaultSection, onRibbonLayoutChange } from '#ui/ribbon-layout.js';
 import { runAction } from '#ui/actions.js';
 import { iconMarkup } from '#ui/cursor-manager.js';
@@ -235,7 +236,7 @@ export function designAdapter({ state, ribbon = null, canvas = null, notify = un
     },
     icon(id) {
       const t = RIBBON_TOOLS.find((x) => ribbonToolId(x) === id);
-      return t.iconSvg ? inlineIconSvg(t.iconSvg, '') : iconMarkup(t.icon);
+      return t.lib ? appIcons.svg(t.lib, { size: 32 }) : iconMarkup(t.icon);
     },
     // the app's state may have changed: a tool switch, an undo step, a setting, the user's bar layout, the stage; the selection and Construction (X, the
     // canvas button) announce nothing, so after each pointer / key input as the ribbon re-syncs (tool-ribbon.js syncSoon)

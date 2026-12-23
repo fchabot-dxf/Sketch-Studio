@@ -355,7 +355,7 @@ eq(detect.dxf, { offered: 1, leftOpen: 1, largestGap: 0.05, offeredSizes: [4] },
   const ids = RIBBON_TOOLS.map((t) => t.tool || t.action);
   eq(ids.indexOf(TOOL_MODES.CLOSE_PATH), ids.indexOf(TOOL_MODES.BREAK) + 1, '9: the ribbon button is right after Break (Modify)');
   const btn = RIBBON_TOOLS.find((t) => t.tool === TOOL_MODES.CLOSE_PATH);
-  eq([btn.shortcut, btn.ariaLabel, !!btn.iconSvg], ['tool.closePath', 'Close Path', true], '9: its key, name, icon');
+  eq([btn.shortcut, btn.ariaLabel, btn.lib], ['tool.closePath', 'Close Path', 'sketch-close-path'], '9: its key, name, icon');
   eq(TOOL_SHORTCUTS['tool.closePath'], TOOL_MODES.CLOSE_PATH, '9: the key opens the tool');
   const ev = (key, shift) => ({ key, shiftKey: !!shift, ctrlKey: false, metaKey: false, altKey: false });
   const letters = SHORTCUTS.filter((s) => s.scope === 'canvas').map((s) => s.id);

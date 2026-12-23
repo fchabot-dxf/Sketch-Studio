@@ -72,11 +72,7 @@ const ICONS = {
         `
     },
 
-    // TASK 615: the canvas overlay's Construction (a dashed line) and Recenter (corner brackets round a centre dot) buttons
-    'icon-construction': {
-        viewBox: '0 0 24 24',
-        content: `<line x1="4" y1="20" x2="20" y2="4" stroke="currentColor" stroke-width="2" stroke-dasharray="4 3.5" stroke-linecap="round"/>`
-    },
+    // TASK 615: the canvas overlay's Recenter (corner brackets round a centre dot) button (Construction moved to fred-assets sketch-construction, TASK 1188)
     'icon-recenter': {
         viewBox: '0 0 24 24',
         content: `<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/><circle cx="12" cy="12" r="2" fill="currentColor"/>`
@@ -134,42 +130,12 @@ const ICONS = {
         viewBox: '0 0 24 24',
         content: `<rect x="3" y="5" width="18" height="14" rx="2" stroke="currentColor" stroke-width="2" fill="none"/>`
     },
-    'icon-tool-rect-2pt': {
-        viewBox: '0 0 24 24',
-        content: `<rect x="4" y="4" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none"/><circle cx="4" cy="4" r="2" fill="currentColor"/><circle cx="20" cy="20" r="2" fill="currentColor"/>`
-    },
-    'icon-tool-rect-center': {
-        viewBox: '0 0 24 24',
-        content: `<rect x="4" y="4" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none"/><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="20" cy="20" r="2" fill="currentColor"/>`
-    },
-    'icon-tool-rect-3pt': {
-        viewBox: '0 0 24 24',
-        content: `<rect x="4" y="4" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none"/><circle cx="4" cy="4" r="2" fill="currentColor"/><circle cx="20" cy="4" r="2" fill="currentColor"/><circle cx="20" cy="20" r="2" fill="currentColor"/>`
-    },
+    // TASK 1188: kept for TOOL_CURSOR_MAP[TOOL_MODES.SLOT] (ribbon uses fred-assets sketch-slot-*)
     'icon-tool-slot-c2c': {
         viewBox: '0 0 24 24',
         content: `<path d="M7.5 8 H16.5 A4 4 0 0 1 16.5 16 H7.5 A4 4 0 0 1 7.5 8 Z" stroke="currentColor" stroke-width="2" fill="none"/><line x1="7.5" y1="12" x2="16.5" y2="12" stroke="var(--icon-accent, #ef4444)" stroke-width="1.3" stroke-dasharray="2 1.5"/><circle cx="7.5" cy="12" r="2" fill="var(--icon-accent, #ef4444)"/><circle cx="16.5" cy="12" r="2" fill="var(--icon-accent, #ef4444)"/>`
     },
-    'icon-tool-slot-overall': {
-        viewBox: '0 0 24 24',
-        content: `<path d="M7.5 8 H16.5 A4 4 0 0 1 16.5 16 H7.5 A4 4 0 0 1 7.5 8 Z" stroke="currentColor" stroke-width="2" fill="none"/><line x1="3.5" y1="12" x2="20.5" y2="12" stroke="var(--icon-accent, #ef4444)" stroke-width="1.3" stroke-dasharray="2 1.5"/><circle cx="3.5" cy="12" r="2" fill="var(--icon-accent, #ef4444)"/><circle cx="20.5" cy="12" r="2" fill="var(--icon-accent, #ef4444)"/>`
-    },
-    'icon-tool-slot-center': {
-        viewBox: '0 0 24 24',
-        content: `<path d="M7.5 8 H16.5 A4 4 0 0 1 16.5 16 H7.5 A4 4 0 0 1 7.5 8 Z" stroke="currentColor" stroke-width="2" fill="none"/><line x1="7.5" y1="12" x2="16.5" y2="12" stroke="var(--icon-accent, #ef4444)" stroke-width="1.3" stroke-dasharray="2 1.5"/><circle cx="12" cy="12" r="2" fill="var(--icon-accent, #ef4444)"/><circle cx="16.5" cy="12" r="2" fill="var(--icon-accent, #ef4444)"/>`
-    },
-    'icon-tool-slot-arc3': {
-        viewBox: '0 0 24 24',
-        content: `<path d="M1.4 12.5 A13 13 0 0 1 22.6 12.5 A3 3 0 0 1 17.7 16 A7 7 0 0 0 6.3 16 A3 3 0 0 1 1.4 12.5 Z" stroke="currentColor" stroke-width="1.9" fill="none" stroke-linejoin="round"/><path d="M3.8 14.3 A10 10 0 0 1 20.2 14.3" stroke="var(--icon-accent, #ef4444)" stroke-width="1.3" stroke-dasharray="2 1.5" fill="none"/><circle cx="3.8" cy="14.3" r="1.8" fill="var(--icon-accent, #ef4444)"/><circle cx="12" cy="10" r="1.8" fill="var(--icon-accent, #ef4444)"/><circle cx="20.2" cy="14.3" r="1.8" fill="var(--icon-accent, #ef4444)"/>`
-    },
-    'icon-tool-slot-arccenter': {
-        viewBox: '0 0 24 24',
-        content: `<path d="M1.4 12.5 A13 13 0 0 1 22.6 12.5 A3 3 0 0 1 17.7 16 A7 7 0 0 0 6.3 16 A3 3 0 0 1 1.4 12.5 Z" stroke="currentColor" stroke-width="1.9" fill="none" stroke-linejoin="round"/><path d="M3.8 14.3 A10 10 0 0 1 20.2 14.3" stroke="var(--icon-accent, #ef4444)" stroke-width="1.3" stroke-dasharray="2 1.5" fill="none"/><circle cx="12" cy="20" r="1.9" fill="var(--icon-accent, #ef4444)"/><circle cx="3.8" cy="14.3" r="1.8" fill="var(--icon-accent, #ef4444)"/><circle cx="20.2" cy="14.3" r="1.8" fill="var(--icon-accent, #ef4444)"/>`
-    },
-    'icon-tool-arc-3pt': {
-        viewBox: '0 0 24 24',
-        content: `<path d="M4 12a8 8 0 0 1 16 0" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/><circle cx="4" cy="12" r="1.5" fill="currentColor"/><circle cx="12" cy="4" r="1.5" fill="currentColor"/><circle cx="20" cy="12" r="1.5" fill="currentColor"/>`
-    },
+    // TASK 1188: kept for TOOL_CURSOR_MAP[TOOL_MODES.ARC] (ribbon uses fred-assets sketch-arc-*)
     'icon-tool-arc-cse': {
         viewBox: '0 0 24 24',
         content: `<path d="M18 18 A 12 12 0 0 0 6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/><circle cx="6" cy="18" r="2" fill="currentColor"/><circle cx="18" cy="18" r="1.5" fill="currentColor"/><circle cx="6" cy="6" r="1.5" fill="currentColor"/>`
@@ -192,11 +158,7 @@ const ICONS = {
         viewBox: '0 0 24 24',
         content: `<path d="M5 6V4h14v2M12 4v15M9 19h6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path d="M3 21h18" stroke="var(--icon-accent, #ef4444)" stroke-width="1.4" stroke-dasharray="2 1.6"/>`
     },
-    // TASK 585: the Mirror tool (ribbon only, no cursor entry): a dashed mirror line (accent) between a shape and its mirror image
-    'icon-tool-mirror': {
-        viewBox: '0 0 24 24',
-        content: `<path d="M12 2v20" stroke="var(--icon-accent, #ef4444)" stroke-width="1.6" stroke-dasharray="2.4 1.8"/><path d="M9 5 L9 19 L2.5 15 Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round" fill="none"/><path d="M15 5 L15 19 L21.5 15 Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-dasharray="3 2" fill="none"/>`
-    },
+    // TASK 1188: kept for TOOL_CURSOR_MAP[TOOL_MODES.DIMENSION] (ribbon uses fred-assets sketch-dim)
     'icon-tool-dim': {
         viewBox: '0 0 24 24',
         content: `<path d="M3 6v12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M21 6v12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M3 12h18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M7 8l-4 4 4 4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M17 8l4 4-4 4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`

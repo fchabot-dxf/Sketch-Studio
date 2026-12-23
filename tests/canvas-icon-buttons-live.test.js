@@ -7,7 +7,7 @@ const cdp = await launchBrowser({ tag: '615t', width: 1400, height: 900 });
 if (!cdp) { console.log('skipped: no headless Edge/Chrome binary installed'); process.exit(0); }
 const { port, send, evalJs, waitFor, navigate } = cdp;
 const info = (id) => evalJs(`(() => { const b = document.getElementById('${id}'); const r = b.getBoundingClientRect(); const cs = getComputedStyle(b);
-  return { w: Math.round(r.width * 10) / 10, h: Math.round(r.height * 10) / 10, l: r.left, r: r.right, t: r.top, cx: r.left + r.width / 2, cy: r.top + r.height / 2, aria: b.getAttribute('aria-label'), title: b.title, text: b.textContent.trim(), use: b.querySelector('svg use')?.getAttribute('href'), pressed: b.getAttribute('aria-pressed'), bg: cs.backgroundColor, glyph: (() => { const g = b.querySelector('svg').getBoundingClientRect(); return Math.round(Math.min(g.width, g.height) * 10) / 10; })() }; })()`);
+  return { w: Math.round(r.width * 10) / 10, h: Math.round(r.height * 10) / 10, l: r.left, r: r.right, t: r.top, cx: r.left + r.width / 2, cy: r.top + r.height / 2, aria: b.getAttribute('aria-label'), title: b.title, text: b.textContent.trim(), use: b.querySelector('svg use')?.getAttribute('href'), lib: b.querySelector('svg')?.getAttribute('data-lib-icon'), pressed: b.getAttribute('aria-pressed'), bg: cs.backgroundColor, glyph: (() => { const g = b.querySelector('svg').getBoundingClientRect(); return Math.round(Math.min(g.width, g.height) * 10) / 10; })() }; })()`);
 const click = async (id) => { const i = await info(id); for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x: i.cx, y: i.cy, button: 'left', clickCount: 1 }); await sleep(150); };
 try {
   await navigate(`http://127.0.0.1:${port}/apps/sketchstudio/index.html`, 15000);
@@ -22,8 +22,8 @@ try {
   assert.deepStrictEqual([c.aria, r.aria], ['Construction', 'Picture of the view'], 'aria-labels');
   assert.strictEqual(c.title, 'Construction: OFF (X)', 'Construction title includes X shortcut (R1-17)');
   assert.deepStrictEqual([c.text, r.text], ['', ''], 'no text, icon only');
-  assert.deepStrictEqual([c.use, r.use], ['#icon-construction', '#icon-picture-view'], 'each draws its sprite glyph');
-  assert.ok(await evalJs(`!!document.querySelector('symbol#icon-construction') && !!document.querySelector('symbol#icon-picture-view')`), 'glyphs are in the sprite');
+  assert.deepStrictEqual([c.lib, r.use], ['sketch-construction', '#icon-picture-view'], 'each draws its declared icon (library / sprite)');
+  assert.ok(await evalJs(`!!document.querySelector('symbol#icon-picture-view')`), 'picture glyph is in the sprite');
   const off = c.bg;
   await click('btn-construct-toggle');
   c = await info('btn-construct-toggle');

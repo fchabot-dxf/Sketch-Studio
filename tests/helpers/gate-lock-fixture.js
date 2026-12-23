@@ -19,8 +19,9 @@ export function gateLockFixture() {
   const lockDir = path.join(lockRoot, 'lock');
   const sideDir = path.join(lockRoot, 'side');
   const release = path.join(root, 'release-live'); // the live test waits for this file (case D)
-  for (const d of ['scripts', 'tests', 'state', 'tmp', 'cpu']) fs.mkdirSync(path.join(root, d), { recursive: true });
+  for (const d of ['scripts', 'tests/helpers', 'state', 'tmp', 'cpu']) fs.mkdirSync(path.join(root, d), { recursive: true });
   fs.copyFileSync(path.resolve('scripts', 'gate.cjs'), path.join(root, 'scripts', 'gate.cjs'));
+  fs.copyFileSync(path.resolve('tests', 'helpers', 'no-network.js'), path.join(root, 'tests', 'helpers', 'no-network.js'));
 
   const readHolder = (dir) => fs.readFileSync(path.join(dir, 'holder.txt'), 'utf8');
   // a test of the throwaway repo writes what it sees of the lock to observed.txt (the gate prints a passing test's output nowhere)

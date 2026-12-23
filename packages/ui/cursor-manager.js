@@ -114,10 +114,6 @@ const ICONS = {
     },
 
     // --- DRAWING TOOL ICONS (Used for Cursors) ---
-    'icon-tool-select': {
-        viewBox: '0 0 24 24',
-        content: `<path d="M5.5 3l11.5 11.5-5.5.5 3.5 8-2.5 1-3.5-8-5 5V3z" fill="white" stroke="black" stroke-width="1" stroke-linejoin="round"/>`
-    },
     'icon-tool-pan': {
         viewBox: '0 0 24 24',
         content: `<g stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 11V6a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v0"/><path d="M14 10V4a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v2"/><path d="M10 10.5V6a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v8"/><path d="M18 11a2 2 0 1 1 4 0v3a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></g>`
@@ -177,7 +173,6 @@ const ICONS = {
 
 // Map Tool Modes to Icons
 const TOOL_CURSOR_MAP = {
-    // [TOOL_MODES.SELECT]: 'icon-tool-select', // Use system default cursor (no crosshair)
     [TOOL_MODES.PAN]: 'icon-tool-pan',
     [TOOL_MODES.LINE]: 'icon-tool-line',
     [TOOL_MODES.RECT]: 'icon-tool-rect',

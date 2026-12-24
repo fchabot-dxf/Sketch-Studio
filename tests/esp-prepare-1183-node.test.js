@@ -38,7 +38,7 @@ ok(/const declared = profile\.contexts/.test(client), '0: the vendored client re
 const live = (x) => (typeof x === 'function' ? x() : x);
 // the link the vendored client gives (panelProfile.js mountPanelProfile): a context pushed by id takes the panels the profile declared for it
 function standInLink(declared) {
-  const L = { state: 'linked', contexts: [], refreshes: 0, placement: () => 'screen' };
+  const L = { state: 'linked', contexts: [], refreshes: 0, leavesScreen: () => false };
   L.pushContext = (ctx) => { const c = { ...ctx, panels: ctx.panels ?? declared.find((d) => d.id === ctx.id).panels }; L.contexts.push(c); return { update() {}, release() { L.contexts.splice(L.contexts.indexOf(c), 1); } }; };
   L.refresh = () => { L.refreshes++; };
   L.top = () => L.contexts[L.contexts.length - 1] || null;

@@ -2745,6 +2745,9 @@ export function createPanelLink(opts) {
     refresh,
     setPlacement,
     placement,
+    // leavesScreen(id): the user's choice takes this panel off the screen while its page is on the board. Known before
+    // the page is sent, linked or not (Sketch Studio: what a context finds already gone when it is pushed)
+    leavesScreen: (id) => placement(id) === 'device' && leavesScreen(id),
     get skinOverride() { return skinOverride(); }, // the user's skin changes for this app
     setSkinOverride,                              // setSkinOverride({ radius: 0, buttons: 'outline' }); null = back to the app's
     showPage,

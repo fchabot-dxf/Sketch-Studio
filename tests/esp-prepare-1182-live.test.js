@@ -177,12 +177,24 @@ async function phase({ phone = false } = {}) {
       const o = document.getElementById('prepare-ops').getBoundingClientRect();
       return { dx: Math.round((d.left + d.right) / 2 - (c.left + c.width / 2)), dy: Math.round((d.top + d.bottom) / 2 - (c.top + c.height / 2)), w: Math.round(d.width), h: Math.round(d.height),
         overOps: o.width > 0 && d.left < o.right && d.right > o.left && d.top < o.bottom && d.bottom > o.top, vb: document.getElementById('prepare-canvas').getAttribute('viewBox') }; })()`);
+    // TASK 1189b: switching Tools -> Everything RIGHT AFTER entering Prepare (before entry layout resolves) must STILL refit
+    await openMenu();
+    await pressMenuMode('Tools');
+    await closeMenu();
     await stage('review'); await stage('prepare'); // a re-entry not from Design: the stage's first fit (avoidEl, the list's inset), the "before"
     await sleep(400);
     const before = await canvasC();
-    // Mode 3 (Everything) on Prepare: puts Operations + Add on board, hides both #prepare-ops and #prepare-ribbon-frame, refits drawing
+    await stage('review');
+    await board.waitFor(() => board.pages().length === 0, 'Review clears board pages');
     await openMenu();
-    await pressMenuMode('Everything');
+    const immediateSwitch = await evalJs(`(() => {
+      document.querySelector('.sk-header-tab[data-tab="prepare"]').click();
+      const b = [...document.querySelectorAll('.esp-menu .esp-settings-tile')].find((x) => x.textContent.trim() === 'Everything');
+      if (!b) return false;
+      b.click();
+      return true;
+    })()`);
+    assert(immediateSwitch, `${tag} A: immediate Tools -> Everything click right after entering Prepare`);
     await closeMenu();
     await board.waitFor(() => board.pages().join() === 'ops,add', 'Everything mode on Prepare: Operations + Add on the board');
     await waitFor(`document.getElementById('prepare-ops').getAttribute('data-esp-placed') === 'device' && getComputedStyle(document.getElementById('prepare-ops')).display === 'none'`, '#prepare-ops off the screen');
@@ -191,7 +203,7 @@ async function phase({ phone = false } = {}) {
     const after = await canvasC();
     const axis = phone ? 'dy' : 'dx';
     console.log(`${tag} A: drawing centre vs canvas centre before ${JSON.stringify(before)} after ${JSON.stringify(after)}`);
-    assert.notEqual(after.vb, before.vb, `${tag} A: the view was fitted again`);
+    assert.notEqual(after.vb, before.vb, `${tag} A: immediate Tools -> Everything after entering Prepare refitted the view`);
     assert(Math.abs(after[axis]) < Math.abs(before[axis]) || after.w * after.h > before.w * before.h, `${tag} A: the drawing moved into / grew into the room the list left (${JSON.stringify(before)} -> ${JSON.stringify(after)})`);
     await board.waitFor(() => board.rows().length === 5, 'five rows on the board');
     assert.deepEqual(boardRows(), await screenRows(), `${tag} A: the board's rows = the screen list's words and ticks`);
@@ -306,6 +318,21 @@ async function phase({ phone = false } = {}) {
     await board.waitFor(() => board.pages().join() === 'tools,quick', 'Prepare released; Design gets Tools + Quick in Everything mode');
     await waitFor(`!document.getElementById('prepare-ops').hasAttribute('data-esp-placed') && !document.getElementById('prepare-ribbon-frame').hasAttribute('data-esp-placed')`, 'Prepare\'s elements no longer placed');
     await waitFor(`document.getElementById('design-ribbon').getAttribute('data-esp-placed') === 'device'`, 'Design ribbon hidden in Everything mode');
+    // TASK 1189b / 1172: entering Prepare from Design with Operations ALREADY off-screen (Everything mode) must NOT refit — Toolpath keeps Design's view
+    const dp = await evalJs(`(() => { const r = document.getElementById('design-canvas').getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; })()`);
+    await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: dp.x, y: dp.y, deltaX: 0, deltaY: -360 });
+    await sleep(250);
+    const designVb = await evalJs(`document.getElementById('design-canvas').getAttribute('viewBox')`);
+    assert.equal(await stage('prepare'), 'prepare', `${tag} D: re-enter Prepare from Design in Everything mode`);
+    await board.waitFor(() => board.pages().join() === 'ops,add', 'Everything mode on re-entry: ops,add');
+    await waitFor(`document.getElementById('prepare-ops').getAttribute('data-esp-placed') === 'device'`, '#prepare-ops off screen on re-entry');
+    await sleep(300);
+    const prepVb = await evalJs(`document.getElementById('prepare-canvas').getAttribute('viewBox')`);
+    const nums = (s) => s.trim().split(/\s+/).map(Number);
+    const maxDiff = Math.max(...nums(designVb).map((v, i) => Math.abs(v - nums(prepVb)[i])));
+    assert(maxDiff < 0.05, `${tag} D (1172): entering Prepare with Operations already off-screen keeps Design's view (design=${designVb}, prepare=${prepVb}, maxDiff=${maxDiff})`);
+    assert.equal(await stage('design'), 'design', `${tag} D: back to Design before Disconnect`);
+    await board.waitFor(() => board.pages().join() === 'tools,quick', 'Design pages back');
     // Leaving the board (Disconnect in Board menu) puts every panel back on screen
     await openMenu();
     await evalJs(`[...document.querySelectorAll('.esp-menu button')].find((b) => b.textContent === 'Disconnect').click()`);

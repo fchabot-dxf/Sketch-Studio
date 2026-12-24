@@ -27,7 +27,7 @@ fs.mkdirSync(EVID, { recursive: true });
 
 function fakeBoard() {
   const wss = new WebSocketServer({ host: '127.0.0.1', port: 0 });
-  const b = { wss, sock: null, refuse: false, msgs: [], layout: null, values: {}, hellos: [] };
+  const b = { wss, sock: null, refuse: false, msgs: [], raw: [], layout: null, values: {}, hellos: [] };
   b.ready = new Promise((r) => wss.on('listening', r));
   wss.on('connection', (ws) => {
     if (b.refuse) { ws.close(); return; }
@@ -37,6 +37,7 @@ function fakeBoard() {
         if (!line.trim()) continue;
         const m = JSON.parse(line);
         b.msgs.push(m);
+        b.raw.push({ t: m.t, bytes: Buffer.byteLength(line, 'utf8'), m });
         if (m.t === 'hello') b.hellos.push(m);
         if (m.t === 'layout') b.layout = m;
         if (m.t === 'set') for (const [id, v] of Object.entries(m.values)) b.values[id] = { ...(b.values[id] || {}), ...(v !== null && typeof v === 'object' && !Array.isArray(v) ? v : { value: v }) };
@@ -44,7 +45,7 @@ function fakeBoard() {
       }
     });
     ws.send(JSON.stringify({ t: 'hello', v: 1, role: 'device', device: { name: 'Fake board 1180', kind: 'test' }, screen: { w: 240, h: 320, shape: 'rect', touch: true },
-      icon: { size: 32, format: 'a4', formats: ['a4', 'rgba4444'] }, max: 15360, skin: { colors: ['bg', 'sectionInk', 'sectionRule'], radius: [0, 16] } }));
+      icon: { size: 32, format: 'a4', formats: ['a4', 'rgba4444'], sizes: [32, 56] }, rows: ['slide', 'divider'], max: 15360, skin: { colors: ['bg', 'sectionInk', 'sectionRule'], radius: [0, 16] } }));
   });
   b.url = () => `ws://127.0.0.1:${wss.address().port}/panel`;
   b.tap = (id) => b.sock.send(JSON.stringify({ t: 'event', rev: b.layout.rev, id, kind: 'tap' }));
@@ -247,32 +248,42 @@ async function phase(host, { phone = false } = {}) {
     for (const id of ['tool.line', 'tool.polygon', 'tool.trim', 'tool.break', 'sketch.fix']) assert(board.ids().includes(id), `${tag} C: the board has ${id}: ${board.ids()}`);
     assert.equal(board.ids().includes('sketch.combine'), host === 'shaper', `${tag} C: Combine only where the host opts in to profiles`);
     if (!phone) await shot(`${host}-ribbon-on-board.png`, 'body');
-    // the board asks for its icons (SPEC 4.3 / TASK 1188c): Select comes back as a 32 x 32 rgba4444 colour thumbnail (2048 bytes: #111 outline + white fill),
-    // while Line and every other tool come back as a 32 x 32 tinted a4 picture (512 bytes)
-    const iconIdOf = (wid) => { let icon = null; const find = (items) => { for (const it of items || []) { if (it.id === wid) icon = it.icon; find(it.items); } }; board.layout.pages.forEach((p) => find(p.items)); return icon; };
-    const iconIds = []; const walkIcons = (items) => { for (const it of items || []) { if (it.icon) iconIds.push(it.icon); walkIcons(it.items); } }; board.layout.pages.forEach((p) => walkIcons(p.items));
+    // TASK 1189c: Tools page arrives as Palette 1.03 sliding rows (no section titles), dividers between rows, vertical divider after Select
+    const toolsPage = board.layout.pages.find((p) => p.id === 'tools');
+    assert.deepEqual(toolsPage.items.map((it) => it.type), ['row', 'divider', 'row', 'divider', 'row', 'divider', 'row'], `${tag} C: 4 sliding rows separated by edge-to-edge dividers`);
+    const toolRows = toolsPage.items.filter((it) => it.type === 'row');
+    assert.deepEqual(toolRows.map((r) => r.id), ['create', 'modify', 'inspect', 'constrain'], `${tag} C: row ids = section keys`);
+    for (const r of toolRows) assert.deepEqual([r.scroll, r.show, r.icon, r.labels], ['x', 3.5, 54, false], `${tag} C: row ${r.id} sliding-row properties`);
+    assert.equal(toolRows[0].items[0].id, 'tool.select', `${tag} C: Select leads row 1`);
+    assert.deepEqual(toolRows[0].items[1], { type: 'divider' }, `${tag} C: vertical divider after Select`);
+    assert.equal(board.layout.skin.buttons, 'flat', `${tag} C: skin.buttons is flat`);
+    // the board asks for its icons (SPEC 4.3 / TASK 1188c / 1189c): Select comes back as a 54 x 54 rgba4444 colour thumbnail (5832 bytes: #111 outline + white fill),
+    // while Line and every other tool come back as a 54 x 54 tinted a4 picture (1458 bytes)
+    const iconIdOf = (wid) => { let icon = null; const find = (items) => { for (const it of items || []) { if (it.id === wid && typeof it.icon === 'string') icon = it.icon; find(it.items); } }; board.layout.pages.forEach((p) => find(p.items)); return icon; };
+    const iconIds = []; const walkIcons = (items) => { for (const it of items || []) { if (typeof it.icon === 'string') iconIds.push(it.icon); walkIcons(it.items); } }; board.layout.pages.forEach((p) => walkIcons(p.items));
+    const iconRawStart = board.raw.length;
     board.sock.send(JSON.stringify({ t: 'need', icons: iconIds }));
     await board.waitFor(() => { const got = new Set(board.msgs.filter((m) => m.t === 'icons').flatMap((m) => m.icons.map((i) => i.id))); return iconIds.every((id) => got.has(id)); }, 'every icon the board asked for');
     const sentIcons = new Map(board.msgs.filter((m) => m.t === 'icons').flatMap((m) => m.icons).map((ic) => [ic.id, ic]));
     const selectIconId = iconIdOf('tool.select'), lineIconId = iconIdOf('tool.line');
     assert(selectIconId && lineIconId, `${tag} C: Select and Line both have board icon ids`);
     const selectIc = sentIcons.get(selectIconId), lineIc = sentIcons.get(lineIconId);
-    assert.equal(selectIc.format, 'rgba4444', `${tag} C: Select arrives as colour rgba4444`);
+    assert.deepEqual([selectIc.size, selectIc.format], [54, 'rgba4444'], `${tag} C: Select arrives as 54 px colour rgba4444`);
     const selectBytes = Buffer.from(selectIc.data, 'base64');
-    assert.equal(selectBytes.length, 2048, `${tag} C: Select rgba4444 is 32 x 32 x 2 bytes`);
+    assert.equal(selectBytes.length, 54 * 54 * 2, `${tag} C: Select rgba4444 is 54 x 54 x 2 bytes`);
     let darkOutlinePx = 0, whiteFillPx = 0;
-    for (let i = 0; i < 1024; i++) {
+    for (let i = 0; i < 54 * 54; i++) {
       const r = selectBytes[i * 2] >> 4, g = selectBytes[i * 2] & 15, b = selectBytes[i * 2 + 1] >> 4, a = selectBytes[i * 2 + 1] & 15;
       if (a >= 12 && r <= 2 && g <= 2 && b <= 2) darkOutlinePx++;
       if (a >= 12 && r === 15 && g === 15 && b === 15) whiteFillPx++;
     }
-    assert(darkOutlinePx >= 40 && whiteFillPx >= 40, `${tag} C: Select rgba4444 keeps #111 outline (${darkOutlinePx} px) and white fill (${whiteFillPx} px)`);
-    assert.equal(lineIc.format, 'a4', `${tag} C: Line arrives as tinted a4`);
-    assert.equal(Buffer.from(lineIc.data, 'base64').length, 512, `${tag} C: Line a4 is 32 x 32 / 2 bytes`);
+    assert(darkOutlinePx >= 100 && whiteFillPx >= 100, `${tag} C: Select rgba4444 keeps #111 outline (${darkOutlinePx} px) and white fill (${whiteFillPx} px)`);
+    assert.deepEqual([lineIc.size, lineIc.format], [54, 'a4'], `${tag} C: Line arrives as 54 px tinted a4`);
+    assert.equal(Buffer.from(lineIc.data, 'base64').length, (54 * 54) / 2, `${tag} C: Line a4 is 54 x 54 / 2 bytes`);
     for (const ic of sentIcons.values()) {
       if (ic.id === selectIconId) continue;
-      assert.equal(ic.format, 'a4', `${tag} C: non-Select icon ${ic.id} stays tinted a4`);
-      assert.equal(Buffer.from(ic.data, 'base64').length, 512, `${tag} C: icon ${ic.id} is 32 x 32 a4`);
+      assert.deepEqual([ic.size, ic.format], [54, 'a4'], `${tag} C: non-Select icon ${ic.id} stays 54 px tinted a4`);
+      assert.equal(Buffer.from(ic.data, 'base64').length, (54 * 54) / 2, `${tag} C: icon ${ic.id} is 54 x 54 a4`);
     }
     // Trim and Break apart on a one-colour picture (the board tints the alpha): TASK 1180 made them differ by shape, not only by a dot's colour
     const pic = (wid) => {
@@ -280,8 +291,13 @@ async function phase(host, { phone = false } = {}) {
       return [...bytes].flatMap((b) => [b >> 4, b & 15]); };
     const trimPic = pic('tool.trim'), breakPic = pic('tool.break');
     const apart = trimPic.filter((a, i) => Math.abs(a - breakPic[i]) >= 8).length;
-    assert(apart >= 60, `${tag} C: Trim and Break differ in ${apart} of 1024 pixels on the board (>= 60 wanted; origin/main's icons: 34)`);
-    console.log(`${tag} C: Select rgba4444 (dark=${darkOutlinePx}px white=${whiteFillPx}px), Line a4; Trim / Break differ in ${apart} of 1024 pixels`);
+    assert(apart >= 150, `${tag} C: Trim and Break differ in ${apart} of ${54 * 54} pixels on the board (>= 150 wanted)`);
+    const layoutWireBytes = Buffer.byteLength(JSON.stringify(board.layout), 'utf8');
+    const iconMsgs = board.raw.slice(iconRawStart).filter((x) => x.t === 'icons');
+    const iconsWireBytes = iconMsgs.reduce((s, x) => s + x.bytes, 0);
+    const thumbWireBytes = Buffer.byteLength(JSON.stringify(selectIc), 'utf8');
+    const a4WireBytes = [...sentIcons.values()].filter((ic) => ic.id !== selectIconId).reduce((s, ic) => s + Buffer.byteLength(JSON.stringify(ic), 'utf8'), 0);
+    console.log(`${tag} C: Select 54px rgba4444 (dark=${darkOutlinePx}px white=${whiteFillPx}px), Line 54px a4; Trim / Break differ in ${apart} of ${54 * 54} px; first-load wire: layout=${layoutWireBytes}B icons=${iconsWireBytes}B (${iconMsgs.length} msgs, ${sentIcons.size} icons: thumb=${thumbWireBytes}B a4=${a4WireBytes}B) total=${layoutWireBytes + iconsWireBytes}B`);
 
     board.tap('tool.line');
     await waitFor(`${JSON.stringify(`tool-line`)} === [...document.querySelectorAll('#${H.ribbon} .sk-ribbon-btn.active')].map((b) => b.id).join(',')`, 'the board\'s Line tap switches the app to Line');

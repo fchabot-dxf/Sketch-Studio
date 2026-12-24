@@ -153,14 +153,34 @@ export function sectionInUserOrder(appId, section, { profiles = false } = {}) {
   return idsInUserOrder(appId, section.key, tools.map(ribbonToolId), { fixed: section.fixed, defaultInBar: section.defaultInBar }).map((id) => byId.get(id));
 }
 
-// TASK 1188c: Select goes as a colour thumbnail (`thumb`, SPEC 6 rgba4444) so its white fill + #111 outline survive on the board (incl. over the lit accent fill); every other tool stays tinted a4.
+// TASK 1188c / 1189c: Palette 1.03 sliding-row toolbar (54 px icons). Select goes as a colour thumbnail (`thumb`, SPEC 6 rgba4444) so its white fill + #111 outline
+// survive on the board (incl. over the lit accent fill); every other tool stays tinted a4.
+const TOOL_ICON_PX = 54;
 const toolTile = (t) => ({
   type: 'button', id: t.shortcut, label: t.label,
-  ...(t.tool === TOOL_MODES.SELECT ? { thumb: appIcons.svg(t.lib, { size: 32 }) } : { icon: ribbonToolId(t) }),
+  ...(t.tool === TOOL_MODES.SELECT ? { thumb: appIcons.svg(t.lib, { size: TOOL_ICON_PX }) } : { icon: ribbonToolId(t) }),
   action: t.shortcut,
   ...(t.tool ? { toggle: true, lit: { bind: 'tool', eq: t.tool } } : {}),
   ...(t.shortcut === 'sketch.fix' ? { toggle: true, lit: 'lock.locked', enabled: 'lock.has' } : {}), // Lock: as its ribbon button (pressed = locked, off without a selection)
 });
+
+// TASK 1189c (Palette 1.03): Tools page as sliding rows (no section titles), one row per ribbon section with Select + vertical divider leading Create
+// so row 1 slides whole, and an edge-to-edge divider between rows; every row keeps its section.key id and the user's own bar order (sectionInUserOrder).
+function toolRows(hostId, { profiles = false } = {}) {
+  const selectSec = RIBBON_SECTIONS.find((s) => s.key === 'select');
+  const lead = selectSec ? [...sectionInUserOrder(hostId, selectSec, { profiles }).map(toolTile), { type: 'divider' }] : [];
+  const out = [];
+  for (const section of RIBBON_SECTIONS) {
+    if (section.key === 'select') continue;
+    if (out.length) out.push({ type: 'divider' });
+    const tiles = sectionInUserOrder(hostId, section, { profiles }).map(toolTile);
+    out.push({
+      type: 'row', id: section.key, scroll: 'x', show: 3.5, icon: TOOL_ICON_PX, labels: false,
+      items: section.key === 'create' ? [...lead, ...tiles] : tiles,
+    });
+  }
+  return out;
+}
 
 /** The ESP Panel profile of host `hostId` (data, read by the vendored panelProfile.js). ribbonEl: the element holding the host's ribbon (the Tools panel's
  *  place on screen); profiles: the host's ribbon opt-in (Shaper's Combine / Uncombine). contexts: TASK 1183, the host's own contexts declared up front
@@ -189,8 +209,7 @@ export function designProfile({ hostId, ribbonEl = null, profiles = false, conte
         items: OPTION_TOOLS.map((tool) => ({ type: 'section', title: toolEntry(tool).label, when: { bind: 'tool', eq: tool },
           items: [...(TOOL_OPTIONS[tool] || []), ...(CREATE_TOOLS.includes(tool) ? [constructionButton('options.construction')] : [])] })) },
       { id: 'tools', title: 'Tools', header: 'Tools', element: ribbonEl, when: ON_DESIGN,
-        items: () => RIBBON_SECTIONS.map((section) => ({ type: 'section', title: section.label,
-          items: [{ type: 'grid', cols: 5, labels: false, items: sectionInUserOrder(hostId, section, { profiles }).map(toolTile) }] })) },
+        items: () => toolRows(hostId, { profiles }) },
       { id: 'quick', title: 'Quick', header: 'Quick', element: null, when: ON_DESIGN,
         items: [
           { type: 'row', items: ['edit.undo', 'edit.redo'].map((id) => ({ type: 'button', id, label: defaultShortcut(id).label, action: id, enabled: `can.${id.slice(5)}` }))
@@ -254,7 +273,7 @@ export function designAdapter({ state, ribbon = null, canvas = null, notify = un
     },
     icon(id) {
       const t = RIBBON_TOOLS.find((x) => ribbonToolId(x) === id);
-      return t.lib ? appIcons.svg(t.lib, { size: 32 }) : iconMarkup(t.icon);
+      return t.lib ? appIcons.svg(t.lib, { size: TOOL_ICON_PX }) : iconMarkup(t.icon);
     },
     // the app's state may have changed: a tool switch, an undo step, a setting, the user's bar layout, the stage; the selection and Construction (X, the
     // canvas button) announce nothing, so after each pointer / key input as the ribbon re-syncs (tool-ribbon.js syncSoon)

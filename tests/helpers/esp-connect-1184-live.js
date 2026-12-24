@@ -182,11 +182,10 @@ async function session(host, viewName, run) {
         assert(ok, `${t.tag}: no action "${label}" in the Board menu`);
         await sleep(250);
       },
-      async pressMenuSwitch(title, side = 'Board') {
-        const ok = await evalJs(`(() => { const row = [...document.querySelectorAll('.esp-menu .esp-menu-row')].find((r) => r.firstElementChild.textContent === ${JSON.stringify(title)});
-          const b = row && [...row.querySelectorAll('.esp-menu-seg button')].find((x) => x.textContent === ${JSON.stringify(side)});
+      async pressMenuMode(label) {
+        const ok = await evalJs(`(() => { const b = [...document.querySelectorAll('.esp-menu .esp-settings-tile')].find((x) => x.textContent.trim() === ${JSON.stringify(label)});
           if (!b) return false; b.click(); return true; })()`);
-        assert(ok, `${t.tag}: no switch "${title}: ${side}" in the Board menu`);
+        assert(ok, `${t.tag}: no mode tile "${label}" in the Board menu`);
         await sleep(250);
       },
     };
@@ -302,7 +301,9 @@ for (const host of desktop ? hosts : []) {
     await t.openMenu();
     await t.pressMenuAct('Connect');
     await t.waitState('linked', 'linked again');
-    await t.pressMenuSwitch('Tools', 'Board'); // the user puts Tools on the board from the Board menu
+    // TASK 1189: Tools mode is active by default (no legacy Board | Screen switches); ribbon leaves screen when linked
+    assert.equal(await evalJs(`document.querySelector('.esp-menu .esp-settings-tile[aria-checked="true"]')?.textContent.trim()`), 'Tools', `${tag} D: Tools mode active by default`);
+    assert.equal(await evalJs(`document.querySelectorAll('.esp-menu .esp-menu-row').length`), 0, `${tag} D: no legacy Board | Screen switches`);
     await t.closeMenu();
     await waitFor(`document.getElementById('${t.H.ribbon}').getAttribute('data-esp-placed') === 'device'`, 'the ribbon on the board');
     mark = await t.mark();
@@ -509,8 +510,8 @@ for (const app of others) {
     await t.open();
     await t.cdp.waitFor(`!!document.getElementById('btn-settings')`, app + ' footer gear');
     await sleep(800);
-    const r = await t.cdp.evalJs(`({ button: !!document.querySelector('.esp-connect'), row: !!document.querySelector('[data-row="ESP_PANEL"]') })`);
-    assert.deepEqual(r, { button: false, row: false }, `${app} G: no connect button, no row: ${JSON.stringify(r)}`);
+    const r = await t.cdp.evalJs(`({ button: !!document.querySelector('.esp-connect'), row: !!document.querySelector('[data-row="ESP_PANEL"]'), settings: !!document.querySelector('.esp-settings') })`);
+    assert.deepEqual(r, { button: false, row: false, settings: false }, `${app} G: no connect button, no row, no boardSettings: ${JSON.stringify(r)}`);
     assert.equal(t.vendorFetched(), false, `${app} G: the client is never fetched`);
     console.log(`${app} G ok: ${JSON.stringify(r)}, client not fetched`);
   });

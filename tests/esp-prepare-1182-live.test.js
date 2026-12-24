@@ -80,15 +80,15 @@ async function phase({ phone = false } = {}) {
     const saveLayout = (name) => fs.writeFileSync(path.join(EVID, `${tag}-${name}.json`), JSON.stringify({ layout: board.layout, values: board.values }, null, 1));
 
     await resetBufferLive(cdp);
-    // the user's earlier choices (the client's own storage, as an earlier visit leaves it): the board on, its last link a WebSocket, Add and the card's tabs on the board
+    // the user's earlier link (the client's own storage): the board on, its last link a WebSocket; fresh boardSettings -> default Tools mode
     await navigate(`http://127.0.0.1:${port}/apps/shaper/index.html`, 20000);
     await evalJs(`(() => { const k = 'sketch-studio-settings'; const s = JSON.parse(localStorage.getItem(k) || '{}'); s.ESP_PANEL = true; s.DOC_UNIT = 'mm'; localStorage.setItem(k, JSON.stringify(s));
       const p = (key, v) => localStorage.setItem('espPanel.shaper.' + key, v);
-      p('kind', 'websocket'); p('ws', '${BOARD_WS}'); p('auto', '1'); p('place.add', 'device'); ${JSON.stringify(CARD_PAGES)}.forEach((id) => p('place.' + id, 'device')); return true; })()`);
+      p('kind', 'websocket'); p('ws', '${BOARD_WS}'); p('auto', '1'); return true; })()`);
     await navigate(`http://127.0.0.1:${port}/apps/shaper/index.html`, 20000);
     if (await evalJs(`!document.querySelector('#design-canvas').getBoundingClientRect().width`)) await stage('design');
     await waitForApp('design-canvas');
-    await board.waitFor(() => board.layout, 'the first layout');
+    await board.waitFor(() => board.layout && board.pages().join() === 'tools', 'the first layout (Tools mode on Design)');
     const openMenu = async () => {
       if (phone) {
         if (await evalJs(`document.querySelector('.sk-sidebar-chevron')?.getAttribute('aria-expanded') !== 'true'`)) {
@@ -112,13 +112,25 @@ async function phase({ phone = false } = {}) {
         await waitFor(`document.querySelector('.sk-sidebar-chevron')?.getAttribute('aria-expanded') !== 'true'`, 'drawer closed');
       }
     };
-    // TASK 1183 A / 1187: on Design, before Prepare was ever shown: the Prepare and card pages' switches are in the Board menu (the profile declares their contexts), and absent under the settings row
-    assert.equal(await evalJs(`!!document.querySelector('.esp-place')`), false, `${tag} 1183 A: no switches under the settings row`);
+    const menuModes = () => evalJs(`[...document.querySelectorAll('.esp-menu .esp-settings-tile')].map((b) => ({ label: b.textContent.trim(), on: b.getAttribute('aria-checked') === 'true' }))`);
+    const menuTypes = () => evalJs(`[...document.querySelectorAll('.esp-menu .esp-settings-type')].map((e) => e.textContent.trim())`);
+    const pressMenuMode = async (label) => {
+      const ok = await evalJs(`(() => { const b = [...document.querySelectorAll('.esp-menu .esp-settings-tile')].find((x) => x.textContent.trim() === ${JSON.stringify(label)});
+        if (!b) return false; b.click(); return true; })()`);
+      assert(ok, `${tag}: no mode tile "${label}" in Board menu`);
+      await sleep(200);
+    };
+    // TASK 1189: on Design, Board menu shows Modes (Tools active) and Design types only (no legacy Board | Screen switches)
+    assert.equal(await evalJs(`!!document.querySelector('.esp-place')`), false, `${tag} 1189 A: no switches under the settings row`);
     await openMenu();
-    const switchesAtStart = await evalJs(`[...document.querySelectorAll('.esp-menu .esp-menu-row')].map((r) => r.firstElementChild.textContent)`);
+    assert.equal(await evalJs(`document.querySelectorAll('.esp-menu .esp-menu-row').length`), 0, `${tag} 1189 A: no legacy switches in Board menu`);
+    assert.deepEqual(await menuModes(), [
+      { label: 'Tools', on: true },
+      { label: 'Tools + settings', on: false },
+      { label: 'Everything', on: false },
+    ], `${tag} 1189 A: Design modes (Tools default)`);
+    assert.deepEqual(await menuTypes(), ['Tools', 'Tool options', 'Quick'], `${tag} 1189 A: Design types only (no Operations on Design)`);
     await closeMenu();
-    console.log(`${tag} 1183 A: switches at start ${JSON.stringify(switchesAtStart)}`);
-    for (const label of ['Operations', 'Add', 'Tool', 'Geometry', 'Supports', 'Heights', 'Passes']) assert(switchesAtStart.includes(label), `${tag} 1183 A: the "${label}" switch is there from the start: ${switchesAtStart}`);
     // the design: a plate, a hole, two pockets, a slot line; its plan (tests/helpers/plan-v2.js, as op-list-743-live)
     await evalJs(`Promise.all([import('/packages/core/loop-finder.js'), import('/tests/helpers/plan-v2.js')]).then(([L, C]) => {
       const st = window.__designController.state;
@@ -141,14 +153,25 @@ async function phase({ phone = false } = {}) {
       C.V2_PLAN.set('chain:' + chains.find((c) => c.shapes.some((s) => s.id === 'SL')).id, rec('online', 1.5875, 3.175));
       return true; })`);
 
-    // ── A. entering Prepare ──
+    // ── A. entering Prepare (TASK 1189: Tools mode default -> Add on board, #prepare-ribbon-frame hidden, #prepare-ops still on screen) ──
     assert.equal(await stage('prepare'), 'prepare', `${tag} A: Prepare shows`);
-    await board.waitFor(() => board.pages().join() === 'add', 'Add on the board (Operations still on screen)');
+    await board.waitFor(() => board.pages().join() === 'add', 'Tools mode on Prepare: Add on the board (Operations still on screen)');
     await waitFor(`document.getElementById('prepare-ribbon-frame').getAttribute('data-esp-placed') === 'device'`, 'the toolbar off the screen');
+    assert.equal(await evalJs(`!document.getElementById('prepare-ops').hasAttribute('data-esp-placed')`), true, `${tag} A: Tools mode keeps #prepare-ops on screen`);
     for (const id of ['op-type-pocket', 'op-type-exterior', 'op-recalculate', 'op-tool-table']) assert(board.item(id), `${tag} A: the board's Add has ${id}`);
     assert.equal(board.item('prepare-insert-stl'), null, `${tag} A: Insert STL (a file chooser: a press on the page only) is not on the board`);
     assert.equal(board.layout.pages[0].header, 'Add', `${tag} A: the page's header names it`);
-    // the user's switch (Settings > ESP, under the row): Operations on the board
+    // Mode 2 (Tools + settings) on Prepare: opening an operation card sends card.* pages; closing returns Add; #prepare-ops stays on screen
+    await openMenu();
+    assert.deepEqual(await menuTypes(), ['Tools', 'Tool options', 'Operations'], `${tag} A: Prepare types only (no Quick on Prepare)`);
+    await pressMenuMode('Tools + settings');
+    await closeMenu();
+    assert.equal(await evalJs(`!document.getElementById('prepare-ops').hasAttribute('data-esp-placed')`), true, `${tag} A: Tools + settings keeps #prepare-ops on screen`);
+    await evalJs(`(() => { const p = document.querySelector('#prepare-ops .ops-row .ops-pick'); p.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 })); document.querySelector('.sk-context-menu [data-id="ops-edit"]').click(); return true; })()`);
+    await board.waitFor(() => board.pages()[0] === 'card.tool', 'Tools + settings on Prepare: open card reaches board');
+    assert.equal(await evalJs(`!document.getElementById('prepare-panel').hasAttribute('data-esp-placed')`), true, `${tag} A: #prepare-panel stays on screen (card pages have no element)`);
+    await evalJs(`document.querySelector('#prepare-panel .cut-cancel').click()`);
+    await board.waitFor(() => board.pages().join() === 'add', 'closing card restores Add in Tools + settings');
     // the drawing's box on screen (Prepare's world group) against the canvas's centre, and the room left free by the list (its box) / the toolbar
     const canvasC = () => evalJs(`(() => { const c = document.getElementById('prepare-canvas').getBoundingClientRect(), d = document.getElementById('prepare-world-group').getBoundingClientRect();
       const o = document.getElementById('prepare-ops').getBoundingClientRect();
@@ -157,16 +180,13 @@ async function phase({ phone = false } = {}) {
     await stage('review'); await stage('prepare'); // a re-entry not from Design: the stage's first fit (avoidEl, the list's inset), the "before"
     await sleep(400);
     const before = await canvasC();
+    // Mode 3 (Everything) on Prepare: puts Operations + Add on board, hides both #prepare-ops and #prepare-ribbon-frame, refits drawing
     await openMenu();
-    const switches = await evalJs(`[...document.querySelectorAll('.esp-menu .esp-menu-row')].map((r) => r.firstElementChild.textContent + ': ' + (r.querySelector('.esp-menu-seg button[aria-pressed="true"]')?.textContent || ''))`);
-    assert(switches.includes('Operations: Screen') && switches.includes('Add: Board'), `${tag} A: the Board menu switches list Prepare's pages: ${switches}`);
-    const switched = await evalJs(`(() => { const row = [...document.querySelectorAll('.esp-menu .esp-menu-row')].find((r) => r.firstElementChild.textContent === 'Operations');
-      const b = row && [...row.querySelectorAll('.esp-menu-seg button')].find((x) => x.textContent === 'Board');
-      if (!b) return false; b.click(); return true; })()`);
-    assert(switched, `${tag} A: Operations Board switch clicked in Board menu`);
+    await pressMenuMode('Everything');
     await closeMenu();
-    await board.waitFor(() => board.pages().join() === 'ops,add', 'Operations + Add on the board');
+    await board.waitFor(() => board.pages().join() === 'ops,add', 'Everything mode on Prepare: Operations + Add on the board');
     await waitFor(`document.getElementById('prepare-ops').getAttribute('data-esp-placed') === 'device' && getComputedStyle(document.getElementById('prepare-ops')).display === 'none'`, '#prepare-ops off the screen');
+    await waitFor(`document.getElementById('prepare-ribbon-frame').getAttribute('data-esp-placed') === 'device'`, '#prepare-ribbon-frame still off the screen');
     await sleep(400);
     const after = await canvasC();
     const axis = phone ? 'dy' : 'dx';
@@ -281,12 +301,19 @@ async function phase({ phone = false } = {}) {
     assert.equal((await stored()).find((o) => o.id === pocket.id).bitId, other.id, `${tag} C: the bit changed (${bit0} -> ${other.id})`);
     console.log(`${tag} C ok: pages ${screenTabs}, depth 6.3 -> 7.5 in one entry, Cancel none, bit ${bit0} -> ${other.id}`);
 
-    // ── D. leaving Prepare ──
+    // ── D. leaving Prepare (Everything mode stays active -> Design gets Tools + Quick, Prepare's elements return to screen) ──
     assert.equal(await stage('design'), 'design', `${tag} D: Design`);
-    await board.waitFor(() => board.pages().length === 0, 'the Prepare pages released (Design\'s are on screen: the splash)');
+    await board.waitFor(() => board.pages().join() === 'tools,quick', 'Prepare released; Design gets Tools + Quick in Everything mode');
     await waitFor(`!document.getElementById('prepare-ops').hasAttribute('data-esp-placed') && !document.getElementById('prepare-ribbon-frame').hasAttribute('data-esp-placed')`, 'Prepare\'s elements no longer placed');
+    await waitFor(`document.getElementById('design-ribbon').getAttribute('data-esp-placed') === 'device'`, 'Design ribbon hidden in Everything mode');
+    // Leaving the board (Disconnect in Board menu) puts every panel back on screen
+    await openMenu();
+    await evalJs(`[...document.querySelectorAll('.esp-menu button')].find((b) => b.textContent === 'Disconnect').click()`);
+    await closeMenu();
+    await waitFor(`!document.getElementById('design-ribbon').hasAttribute('data-esp-placed')`, 'Design ribbon back on screen after Disconnect');
+    assert.equal(await evalJs(`!document.getElementById('prepare-ops').hasAttribute('data-esp-placed') && !document.getElementById('prepare-ribbon-frame').hasAttribute('data-esp-placed')`), true, `${tag} D: Prepare elements remain unplaced after Disconnect`);
     saveLayout('design-after');
-    console.log(`${tag} D ok: released`);
+    console.log(`${tag} D ok: released and disconnected cleanly`);
   } finally {
     await board.close();
     await cdp.close();

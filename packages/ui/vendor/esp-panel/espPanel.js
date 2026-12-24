@@ -224,15 +224,79 @@ export function menuWeight(css) {
   letter-spacing:normal;background:transparent;border:0;padding:0;font:inherit;color:inherit;line-height:inherit}\n` + settings + menu;
 }
 
+// The panel types (Fred, 2026-12-23: "maybe we need a better system to identify types of panels", then "yes, build the
+// shared list with all the icons"): one name and one icon per KIND of panel, the same in every app: its menu, its board
+// tabs, the layout picture. An app says `kind: 'layers'` and gets both; it may still give its own label ("Tool options").
+// Each: { label, icon: its Lucide name, glyph: its <svg> }. A new kind goes here, not in an app, with an icon no other
+// kind has (panel_types_test.mjs). The icons are copies of https://fchabot-assets.pages.dev/lucide/icons/<icon>.svg.
+const panelType = ([label, icon, paths]) => Object.freeze({ label, icon,
+  glyph: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>` });
+export const PANEL_TYPES = Object.freeze(Object.fromEntries(Object.entries({
+  // in the apps today
+  tools: ['Tools', 'wrench', '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.106-3.105c.32-.322.863-.22.983.218a6 6 0 0 1-8.259 7.057l-7.91 7.91a1 1 0 0 1-2.999-3l7.91-7.91a6 6 0 0 1 7.057-8.259c.438.12.54.662.219.984z"/>'],
+  toolbar: ['Toolbar', 'rectangle-ellipsis', '<rect width="20" height="12" x="2" y="6" rx="2"/><path d="M12 12h.01"/><path d="M17 12h.01"/><path d="M7 12h.01"/>'],  // a strip of tool buttons (Fred, 2026-12-23: "Tools and toolbar can be different things")
+  settings: ['Settings', 'sliders-horizontal', '<path d="M10 5H3"/><path d="M12 19H3"/><path d="M14 3v4"/><path d="M16 17v4"/><path d="M21 12h-9"/><path d="M21 19h-5"/><path d="M21 5h-7"/><path d="M8 10v4"/><path d="M8 12H3"/>'],
+  menu: ['Panels', 'list', '<path d="M3 5h.01"/><path d="M3 12h.01"/><path d="M3 19h.01"/><path d="M8 5h13"/><path d="M8 12h13"/><path d="M8 19h13"/>'],
+  layers: ['Layers', 'layers', '<path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"/><path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12"/><path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"/>'],
+  steps: ['Steps', 'list-ordered', '<path d="M11 5h10"/><path d="M11 12h10"/><path d="M11 19h10"/><path d="M4 4h1v5"/><path d="M4 9h2"/><path d="M6.5 20H3.4c0-1 2.6-1.925 2.6-3.5a1.5 1.5 0 0 0-2.6-1.02"/>'],
+  actions: ['Actions', 'zap', '<path d="M15.914 4a1.5 1.5 0 0 0-2.474-1.561l-9 9A1.5 1.5 0 0 0 5.5 14h4.002a.5.5 0 0 1 .471.666L8.086 20a1.5 1.5 0 0 0 2.475 1.56l9-9A1.5 1.5 0 0 0 18.5 10h-3.997a.5.5 0 0 1-.472-.667z"/>'],
+  quick: ['Quick', 'star', '<path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.12 2.12 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.12 2.12 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.12 2.12 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.12 2.12 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.12 2.12 0 0 0 1.597-1.16z"/>'],
+  add: ['Add', 'square-plus', '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M8 12h8"/><path d="M12 8v8"/>'],
+  view3d: ['3D view', 'box', '<path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/>'],
+  canvas: ['Canvas', 'pencil', '<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/>'],
+  view: ['View', 'eye', '<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/>'],
+  photo: ['Photo', 'image', '<rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>'],
+  size: ['Size', 'ruler', '<path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z"/><path d="m14.5 12.5 2-2"/><path d="m11.5 9.5 2-2"/><path d="m8.5 6.5 2-2"/><path d="m17.5 15.5 2-2"/>'],
+  brush: ['Brush', 'brush', '<path d="m11 10 3 3"/><path d="M6.5 21A3.5 3.5 0 1 0 3 17.5a2.62 2.62 0 0 1-.708 1.792A1 1 0 0 0 3 21z"/><path d="M9.969 17.031 21.378 5.624a1 1 0 0 0-3.002-3.002L6.967 14.031"/>'],
+  export: ['Export', 'download', '<path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/>'],
+  // making and drawing
+  files: ['Files', 'folder-open', '<path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/>'],
+  library: ['Library', 'shapes', '<path d="M8.3 10a.7.7 0 0 1-.626-1.079L11.4 3a.7.7 0 0 1 1.198-.043L16.3 8.9a.7.7 0 0 1-.572 1.1Z"/><rect x="3" y="14" width="7" height="7" rx="1"/><circle cx="17.5" cy="17.5" r="3.5"/>'],
+  colours: ['Colours', 'palette', '<path d="M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z"/><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/>'],
+  text: ['Text', 'type', '<path d="M12 4v16"/><path d="M4 7V5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v2"/><path d="M9 20h6"/>'],
+  crop: ['Crop', 'crop', '<path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M18 22V8a2 2 0 0 0-2-2H2"/>'],
+  history: ['History', 'history', '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>'],
+  camera: ['Camera', 'camera', '<path d="M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4z"/><circle cx="12" cy="13" r="3"/>'],
+  scan: ['Scan', 'scan-line', '<path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 12h10"/>'],
+  keypad: ['Keypad', 'calculator', '<rect width="16" height="20" x="4" y="2" rx="2"/><line x1="8" x2="16" y1="6" y2="6"/><line x1="16" x2="16" y1="14" y2="18"/><path d="M16 10h.01"/><path d="M12 10h.01"/><path d="M8 10h.01"/><path d="M12 14h.01"/><path d="M8 14h.01"/><path d="M12 18h.01"/><path d="M8 18h.01"/>'],
+  keyboard: ['Keyboard', 'keyboard', '<path d="M10 8h.01"/><path d="M12 12h.01"/><path d="M14 8h.01"/><path d="M16 12h.01"/><path d="M18 8h.01"/><path d="M6 8h.01"/><path d="M7 16h10"/><path d="M8 12h.01"/><rect width="20" height="16" x="2" y="4" rx="2"/>'],
+  // CNC and machines
+  position: ['Position', 'locate-fixed', '<line x1="2" x2="5" y1="12" y2="12"/><line x1="19" x2="22" y1="12" y2="12"/><line x1="12" x2="12" y1="2" y2="5"/><line x1="12" x2="12" y1="19" y2="22"/><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="3"/>'],
+  jog: ['Jog', 'move-3d', '<path d="M5 3v16h16"/><path d="m5 19 6-6"/><path d="m2 6 3-3 3 3"/><path d="m18 16 3 3-3 3"/>'],
+  run: ['Run', 'play', '<path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/>'],
+  speeds: ['Speeds', 'gauge', '<path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>'],
+  probe: ['Probe', 'arrow-down-to-line', '<path d="M12 17V3"/><path d="m6 11 6 6 6-6"/><path d="M19 21H5"/>'],
+  toolpaths: ['Toolpaths', 'route', '<path d="M9 5h8.5a1 1 0 0 1 0 7h-11a1 1 0 0 0 0 7H15"/><circle cx="18" cy="19" r="3"/><circle cx="6" cy="5" r="3"/>'],
+  cutters: ['Cutters', 'drill', '<path d="M10 18a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1H5a3 3 0 0 1-3-3 1 1 0 0 1 1-1z"/><path d="M13 10H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1l-.81 3.242a1 1 0 0 1-.97.758H8"/><path d="M14 4h3a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1h-3"/><path d="M18 6h4"/><path d="m5 10-2 8"/><path d="m7 18 2-8"/>'],
+  stock: ['Stock', 'cuboid', '<path d="M10 22v-8"/><path d="M2.336 8.89 10 14l11.715-7.029"/><path d="M22 14a2 2 0 0 1-.971 1.715l-10 6a2 2 0 0 1-2.138-.05l-6-4A2 2 0 0 1 2 16v-6a2 2 0 0 1 .971-1.715l10-6a2 2 0 0 1 2.138.05l6 4A2 2 0 0 1 22 8z"/>'],
+  coolant: ['Coolant', 'droplets', '<path d="M7 16.3c2.2 0 4-1.83 4-4.05 0-1.16-.57-2.26-1.71-3.19S7.29 6.75 7 5.3c-.29 1.45-1.14 2.84-2.29 3.76S3 11.1 3 12.25c0 2.22 1.8 4.05 4 4.05"/><path d="M12.56 6.6A11 11 0 0 0 14 3.02c.5 2.5 2 4.9 4 6.5s3 3.5 3 5.5a6.98 6.98 0 0 1-11.91 4.97"/>'],
+  gcode: ['G-code', 'file-code', '<path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M10 12.5 8 15l2 2.5"/><path d="m14 12.5 2 2.5-2 2.5"/>'],
+  alarms: ['Alarms', 'triangle-alert', '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>'],
+  // everyday
+  calendar: ['Calendar', 'calendar', '<path d="M8 2v3"/><path d="M16 2v3"/><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/>'],
+  timer: ['Timer', 'timer', '<line x1="10" x2="14" y1="2" y2="2"/><line x1="12" x2="15" y1="14" y2="11"/><circle cx="12" cy="14" r="8"/>'],
+  notes: ['Notes', 'notebook-pen', '<path d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4"/><path d="M2 6h4"/><path d="M2 10h4"/><path d="M2 14h4"/><path d="M2 18h4"/><path d="M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z"/>'],
+  messages: ['Messages', 'message-circle', '<path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719"/>'],
+  music: ['Music', 'music', '<path d="M21 16V3a1 1 0 0 0-1.28-.96l-10 2.917a1 1 0 0 0-.72.96V19"/><circle cx="18" cy="16" r="3"/><circle cx="6" cy="19" r="3"/>'],
+  lights: ['Lights', 'lightbulb', '<path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/>'],
+  charts: ['Charts', 'chart-line', '<path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="m19 9-5 5-4-4-3 3"/>'],
+  status: ['Status', 'activity', '<path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/>'],
+}).map(([k, v]) => [k, panelType(v)])));
+// a glyph given as a kind's name ('layers') is that kind's icon; anything else is the app's own svg
+const glyphOf = (g) => (typeof g === 'string' && Object.hasOwn(PANEL_TYPES, g) ? PANEL_TYPES[g].glyph : g);
+
 // A small picture of a board layout, for an app's ESP settings (a mode tile, a preview next to the choices):
 // the board on the left, the app's window on the right (Fred: "the preview of what it would look like",
 // first drawn by B-spline, made generic 2026-12-21). Pure, returns SVG markup (64 x 40 units).
-//   board: one entry per page on the board, in tab order; several draw a tab strip, one fills the board,
-//          none an empty board. An entry is its glyph: an icon's SVG markup (a whole Lucide <svg>, or its
+//   board: one entry per page on the board, in tab order: every page's icon shows (the first big, in front, the
+//          others small above it, as tabs), none an empty board. An entry is a panel type's name ('layers'), or an icon's SVG markup (a whole Lucide <svg>, or its
 //          inner paths), drawn in a 24 x 24 box with Lucide's strokes; '' for none. The first page's shows.
 //   site:  the app's own window as regions, each { x, y, w, h } in a 100 x 100 frame of the window,
 //          plus leaves: true (it leaves the site while linked: a dashed empty box) and fill (a colour;
-//          default light grey). Draw only the regions that matter; none = a plain window.
+//          default light grey). Draw only the regions that matter; none = a plain window. glyph: the region's icon (as
+//          the board's entries), centred in it and sized to fit, in a dashed one too, so the picture says WHAT is there
+//          or left (Fred, 2026-12-23: "the main display image should have panel type icons too"). Regions with the very
+//          same box are one block, dashed only when all of them leave, and share it; too thin for a readable icon: none.
 //   window: the app's window as the app draws it (Fred, 2026-12-22: "each app have their own layout for the main
 //          display"): { shape, parts }. shape: 'wide' (a PC window, the default), 'tall' (a side panel: a Fusion
 //          palette) or 'phone' (upright). parts: the regions that never move, { x, y, w, h } like site's (the 3D view,
@@ -240,37 +304,70 @@ export function menuWeight(css) {
 //   width: the picture's width in pixels (default 64; height follows).
 // Colours: all currentColor at set strengths (Fred, 2026-12-22: "the drawing doesnt look good" - the white board face
 // and grey window glared on a dark menu), so it follows the text in light and dark, a selected tile's too. The board:
-// a case with its screen, the page's glyph in it, a tab per page when several. The window: a title bar, the regions
+// a case with its screen, its pages' icons in it. The window: a title bar, the regions
 // as soft blocks, a region that leaves the site a dashed outline.
 export function layoutPicture({ board = [], site = [], window: win = {}, width = 64 } = {}) {
   const n = board.length, esc = (v) => String(v).replace(/[<>"&]/g, ''), f = (v) => (+v).toFixed(2);
   const inner = (g) => String(g || '').replace(/^\s*<svg[^>]*>/i, '').replace(/<\/svg>\s*$/i, '');
   // the board, 3:4 like the real one, its screen inset; smaller than the window (Fred: "make the board smaller"), the
   // pair centred in the picture
-  // a chin under the screen, as on the real board (Fred: "give it a small footer", the black strip below its screen)
+  // no chin under the screen: tried 2026-12-22, taken out 2026-12-23 (Fred), so the pages' icons have the room
   const shape = ['tall', 'phone'].includes(win?.shape) ? win.shape : 'wide';
   const [sw, sh] = { wide: [42, 31.5], tall: [19, 34], phone: [17.5, 33] }[shape];
-  const bw = 12, bh = 17, bx = (64 - bw - 4 - sw) / 2, by = 20 - bh / 2, chin = 3.6, px = bx + 1.1, py = by + 1.1, pw = bw - 2.2, ph = bh - 1.1 - chin;
-  let tabs = '';
-  if (n > 1) {
-    const gap = 0.6, tw = (pw - 2 - gap * (n - 1)) / n;
-    for (let i = 0; i < n; i++) tabs += `<rect x="${f(px + 1 + i * (tw + gap))}" y="${f(py + 1)}" width="${f(tw)}" height="1" rx="0.5" fill="currentColor" opacity="${i === 0 ? 0.9 : 0.3}"/>`;
+  const bw = 12, bh = 17, bx = (64 - bw - 4 - sw) / 2, by = 20 - bh / 2, px = bx + 1.1, py = by + 1.1, pw = bw - 2.2, ph = bh - 2.2;
+  // every page's icon (Fred, 2026-12-23: "when the board is tabbed how do we display that?", then "I like front page big",
+  // "but tabs should go up"): the front page's big, the others small in a tab strip above it, in tab order, on two rows
+  // from the fifth page on so they still read. A page with no icon keeps its place as a small square
+  const mark = (g, x, y, s, front) => {
+    const cls = `class="esp-pic-page" opacity="${front ? 1 : 0.7}"`, p = inner(glyphOf(g)).trim();
+    return p ? `<g ${cls} transform="translate(${f(x)} ${f(y)}) scale(${(s / 24).toFixed(4)})" fill="none" stroke="currentColor" stroke-width="${front ? 2.2 : 2.6}" stroke-linecap="round" stroke-linejoin="round">${p}</g>`
+      : `<rect ${cls} x="${f(x + s * 0.2)}" y="${f(y + s * 0.2)}" width="${f(s * 0.6)}" height="${f(s * 0.6)}" rx="0.5" fill="currentColor" fill-opacity="0.45"/>`;
+  };
+  const gs = 6.5, others = board.slice(1), tabRows = others.length > 3 ? 2 : 1, cols = Math.ceil(others.length / tabRows);
+  const ts = Math.min(tabRows > 1 ? 2.2 : 2.6, (pw - 0.8 - 0.5 * (cols - 1)) / (cols || 1)), strip = others.length ? 0.6 + tabRows * ts + 0.4 * (tabRows - 1) + 0.5 : 0;
+  let pages = '';
+  if (n) {
+    const s = Math.min(gs, ph - strip - 0.9);
+    if (n > 1 || inner(glyphOf(board[0])).trim()) pages = mark(board[0], px + (pw - s) / 2, py + strip + (ph - strip - s) / 2, s, true);
+    pages += others.map((g, i) => {
+      const row = Math.floor(i / cols), inRow = Math.min(cols, others.length - row * cols);
+      return mark(g, px + (pw - inRow * ts - 0.5 * (inRow - 1)) / 2 + (i % cols) * (ts + 0.5), py + 0.6 + row * (ts + 0.4), ts, false);
+    }).join('');
+    if (strip) pages += `<path d="M${f(px + 0.8)} ${f(py + strip)}h${f(pw - 1.6)}" stroke="currentColor" stroke-opacity="0.35" stroke-width="0.3"/>`;
   }
-  const g = n ? inner(board[0]) : '', gs = 6.5, gx = px + (pw - gs) / 2, gy = py + (ph - gs) / 2 + (n > 1 ? 1.2 : 0);
-  const glyph = g ? `<g transform="translate(${f(gx)} ${f(gy)}) scale(${f(gs / 24)})" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${g}</g>` : '';
   // the app's window, centred on the board's height: a PC window (4:3, bigger: Fred, "or make other screens bigger"),
   // a side panel, a phone (no title bar: a notch, a home bar)
   const sx = bx + bw + 4, sy = 20 - sh / 2, phone = shape === 'phone', bar = phone ? 2.6 : shape === 'tall' ? 3.4 : 4;
   const cx = sx + (phone ? 1.2 : 1.4), cy = sy + bar + (phone ? 0.4 : 1.2), cw = sw - (phone ? 2.4 : 2.8), ch = sh - bar - (phone ? 3.4 : 2.6);
+  const boxOf = (r) => [cx + (+r.x || 0) * cw / 100 + 0.4, cy + (+r.y || 0) * ch / 100 + 0.4,
+    Math.max(0, (+r.w || 0) * cw / 100 - 0.8), Math.max(0, (+r.h || 0) * ch / 100 - 0.8)];
   const block = (r, strength) => {
-    const x = cx + (+r.x || 0) * cw / 100 + 0.4, y = cy + (+r.y || 0) * ch / 100 + 0.4;
-    const w = Math.max(0, (+r.w || 0) * cw / 100 - 0.8), h = Math.max(0, (+r.h || 0) * ch / 100 - 0.8);
+    const [x, y, w, h] = boxOf(r);
     const box = `x="${f(x)}" y="${f(y)}" width="${f(w)}" height="${f(h)}" rx="0.8"`;
     return r.leaves ? `<rect ${box} fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="0.6" stroke-dasharray="1.4 1"/>`
       : r.fill ? `<rect ${box} fill="${esc(r.fill)}"/>` : `<rect ${box} fill="currentColor" opacity="${strength}"/>`;
   };
   const parts = (Array.isArray(win?.parts) ? win.parts : []).map((r) => block({ ...r, leaves: false }, 0.1)).join('');
-  const regions = site.map((r) => block(r, 0.24)).join('');
+  // regions with the very same box are one block (a column of tabs: HeightMap's five pages share one): dashed only when
+  // every one of them left. Their icons share it, in whichever grid draws them biggest; one that left a block still there
+  // is faint. At most the board's own glyph size
+  const boxes = new Map();
+  for (const r of site) { const k = boxOf(r).map(f).join(); boxes.set(k, [...(boxes.get(k) ?? []), r]); }
+  const regions = [...boxes.values()].map((rs) => block({ ...rs[0], fill: rs.find((r) => r.fill)?.fill, leaves: rs.every((r) => r.leaves) }, 0.24)).join('');
+  const icons = [...boxes.values()].map((all) => {
+    const rs = all.filter((r) => inner(glyphOf(r.glyph)).trim()), gone = all.every((r) => r.leaves), gap = 0.9;
+    if (!rs.length) return '';
+    const [x, y, w, h] = boxOf(rs[0]);
+    const grid = rs.map((_, i) => { const c = i + 1, l = Math.ceil(rs.length / c); return { c, l, s: Math.min(gs, (w * 0.85 - gap * (c - 1)) / c, (h * 0.95 - gap * (l - 1)) / l) }; })
+      .reduce((best, g) => (g.s > best.s + 0.01 ? g : best));
+    const { c, l, s } = grid;
+    if (s < 1.8) return '';
+    return rs.map((r, i) => {
+      const row = Math.floor(i / c), inRow = Math.min(c, rs.length - row * c);
+      const gx = x + (w - inRow * s - gap * (inRow - 1)) / 2 + (i % c) * (s + gap), gy = y + (h - l * s - gap * (l - 1)) / 2 + row * (s + gap);
+      return `<g class="esp-pic-icon" transform="translate(${f(gx)} ${f(gy)}) scale(${(s / 24).toFixed(4)})" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" opacity="${!r.leaves ? 0.75 : gone ? 0.55 : 0.3}">${inner(glyphOf(r.glyph))}</g>`;
+    }).join('');
+  }).join('');
   const chrome = phone
     ? `<rect x="${f(sx + sw / 2 - 2.5)}" y="${f(sy + 0.9)}" width="5" height="1" rx="0.5" fill="currentColor" opacity="0.45"/>`
       + `<rect x="${f(sx + sw / 2 - 3)}" y="${f(sy + sh - 1.8)}" width="6" height="0.7" rx="0.35" fill="currentColor" opacity="0.45"/>`
@@ -278,11 +375,9 @@ export function layoutPicture({ board = [], site = [], window: win = {}, width =
       + [0, 1, 2].map((i) => `<circle cx="${f(sx + 2.4 + i * 1.9)}" cy="${f(sy + bar / 2)}" r="0.6" fill="currentColor" opacity="0.45"/>`).join('');
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 40" width="${+width || 64}" height="${((+width || 64) * 40 / 64).toFixed(1)}" aria-hidden="true">`
     + `<rect x="${bx}" y="${by}" width="${bw}" height="${bh}" rx="2.2" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="0.8"/>`
-    + `<rect x="${px}" y="${py}" width="${pw}" height="${ph}" rx="1.1" fill="currentColor" opacity="0.1"/>${tabs}${glyph}`
-    + `<path d="M${bx + 0.4} ${f(by + bh - chin + 0.5)}h${bw - 0.8}v${f(chin - 2.2)}a1.8 1.8 0 0 1 -1.8 1.8h${-(bw - 4.4)}a1.8 1.8 0 0 1 -1.8 -1.8z" fill="currentColor" opacity="0.22"/>`
-    + `<path d="M${bx} ${f(by + bh - chin + 0.5)}h${bw}" stroke="currentColor" stroke-width="0.6"/>`
+    + `<rect x="${px}" y="${py}" width="${pw}" height="${ph}" rx="1.1" fill="currentColor" opacity="0.1"/>${pages}`
     + `<rect x="${f(sx)}" y="${f(sy)}" width="${sw}" height="${sh}" rx="${phone ? 3 : 2}" fill="currentColor" fill-opacity="0.04" stroke="currentColor" stroke-opacity="0.55" stroke-width="0.8"/>`
-    + `${chrome}${parts}${regions}</svg>`;
+    + `${chrome}${parts}${regions}${icons}</svg>`;
 }
 
 // A picture -> rgba4444 (SPEC 6): a colour thumbnail, size x size, fitted and centred, per pixel two
@@ -648,6 +743,7 @@ export function createPanelLink(opts) {
   const iconSrc = new Map(); // icon id -> svg (tinted a4), or {thumb} (a colour thumbnail)
   const iconIdOf = new Map(); // svg -> icon id
   let onDevice = new Set();  // panel ids shown on the device now
+  let offScreen = new Set();  // of those, the ones that left the screen (all of them, unless a boardSettings type keeps one)
   let styled = false;
   function hideStyle() {  // one rule for every app: an element on the board is not shown on screen
     if (styled || typeof document === 'undefined') return;
@@ -710,11 +806,11 @@ export function createPanelLink(opts) {
 :where(.esp-settings-tiles){display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:6px}
 :where(.esp-settings-seg){display:flex;gap:2px;padding:2px;border-radius:9px;background:var(--esp-fill)}
 :where(.esp-settings-tile){font:inherit;font-size:.9em;color:inherit;background:transparent;border:0;border-radius:7px;padding:6px 8px;cursor:pointer;flex:1 1 0;min-width:0;text-align:center;
-  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  white-space:normal;line-height:1.2;overflow-wrap:break-word}
 :where(.esp-settings-tile:hover){background:var(--esp-fill)}
 :where(.esp-settings-tile.on){background:var(--esp-menu-bg,Canvas);box-shadow:0 1px 2px rgba(0,0,0,.25);font-weight:600}
 :where(.esp-settings-pic){display:inline-flex}
-:where(.esp-settings-preview){display:flex;justify-content:center;padding:14px 8px 10px;border-radius:10px;background:var(--esp-fill)}
+:where(.esp-settings-preview){display:flex;justify-content:center;padding:4px 8px;border-radius:10px;background:var(--esp-fill)}
 :where(.esp-settings-preview svg){max-width:100%;height:auto}
 :where(.esp-settings-swap){font:inherit;font-size:.92em;font-weight:600;color:inherit;background:var(--esp-fill);border:1px solid var(--esp-line);border-radius:9px;min-height:36px;padding:6px 10px;cursor:pointer;width:100%}
 :where(.esp-settings-swap:hover){background:var(--esp-line)}
@@ -1184,8 +1280,12 @@ export function createPanelLink(opts) {
 
   // ---- panels: where they are ----
   // nothing moves to the board unless the user chose it (Fred, 2026-12-19); opts.placement sets an app default
-  const placement = (id) => load('place.' + id, opts.placement?.[id] ?? 'screen');
+  // A panel that a boardSettings type names (`panels`) follows that type's boxes instead: on the board, and off the screen
+  // only when "Off the app" is ticked. Any other panel on the board leaves the screen, as always
+  const placement = (id) => bsCtl?.placeOf(id)?.where ?? load('place.' + id, opts.placement?.[id] ?? 'screen');
+  const leavesScreen = (id) => bsCtl?.placeOf(id)?.off ?? true;  // asked of a panel on the board
   function setPlacement(id, where) {
+    if (bsCtl?.placeOf(id)) { bsCtl.place(id, where === 'screen' ? 'screen' : 'device'); redrawControls(); return; }
     save('place.' + id, where === 'screen' ? 'screen' : 'device');
     if (state === 'linked') refresh(); else showOnScreen();
     redrawControls();
@@ -1709,12 +1809,13 @@ export function createPanelLink(opts) {
     for (const p of knownPanels.values()) {
       if (!p.element) continue;
       // an attribute, not style.display: the app may set display itself (views, tabs) and the two must not fight
-      if (next.has(p.id)) { hideStyle(); p.element.setAttribute('data-esp-placed', 'device'); }
+      if (next.has(p.id)) { hideStyle(); p.element.setAttribute('data-esp-placed', leavesScreen(p.id) ? 'device' : 'both'); }  // 'both': on the board and still on screen
       else p.element.removeAttribute('data-esp-placed');
     }
-    const changed = next.size !== onDevice.size || [...next].some((i) => !onDevice.has(i));
-    onDevice = next;
-    if (changed) onLayoutChange(new Set(onDevice));
+    const off = new Set([...next].filter(leavesScreen)), differ = (a, b) => a.size !== b.size || [...a].some((i) => !b.has(i));
+    const changed = differ(next, onDevice) || differ(off, offScreen);
+    onDevice = next; offScreen = off;
+    if (changed) onLayoutChange(new Set(onDevice), new Set(offScreen));
   }
   const showOnScreen = () => applyPlacement([]);
 
@@ -2388,7 +2489,14 @@ export function createPanelLink(opts) {
   // app and device. The app puts the pages on the board (pushContext, panels) and hides what offSite names:
   // onChange({mode, board, offSite, partOff, alt, onAlt, keys, swapped?, app?}) each time something changes, and once
   // at the start.
-  //   types:    [{id, label, glyph?: '<svg..>' (Lucide), site?: {x, y, w, h} (0-100: where the app's window shows it)}]
+  //   a type:   panels?: ['ops', 'card.*'], the app's panels it stands for: the client then puts them on the board and
+  //             takes them off the screen by the boxes, with no onChange work. when?: () => bool, drawn only then (the
+  //             app's step or stage; a mode takes one too). site may be a function of { board, offSite }, read at each
+  //             draw (null: no box). onScreen: false: nothing of it on screen, so no "Off the app" box.
+  //             aside: () => bool: chosen, but stepping aside just now (its panels aren't sent): the picture draws it back on screen
+  //   initial:  {board, offSite} or a function: the set to start from, before anything is stored (else the Board |
+  //             Screen choices already made for the types' panels, else the default mode)
+  //   types:    [{id, kind?: a PANEL_TYPES name (gives the label and the glyph), label, glyph?: '<svg..>' (Lucide), site?: {x, y, w, h} (0-100: where the app's window shows it)}]
   //   modes:    [{id, label, title?, board: [type ids], offSite?: [type ids], partOff?: [type ids]}]
   //   default:  a mode id (else the first)
   //   actions:  [{id, label, run()}]: more choices for the keys (the swap, the board's next page and nothing are built in)
@@ -2403,21 +2511,47 @@ export function createPanelLink(opts) {
   // One state behind every view of it (the app's tab, the Board button's menu): makeBoardSettings(spec) holds it, mount()
   // draws a view of it anywhere, and a change in one view draws them all again (client, the Board menu)
   function makeBoardSettings(spec = {}) {
-    const types = spec.types ?? [], modes = spec.modes ?? [], actions = spec.actions ?? [];
+    // a type's `kind` fills in the label and the icon it doesn't give itself
+    const typed = (t) => {
+      const k = t.kind != null && Object.hasOwn(PANEL_TYPES, t.kind) ? PANEL_TYPES[t.kind] : null;
+      if (t.kind != null && !k) console.warn(`espPanel: boardSettings: no panel type "${t.kind}" (PANEL_TYPES)`);
+      // over the app's own object, not a copy: a getter (B-spline's `site`) is still read at each draw
+      return Object.create(t, { label: { value: t.label ?? k?.label ?? t.id }, glyph: { value: t.glyph ?? k?.glyph } });
+    };
+    const ask = (v, what, ...a) => { try { return typeof v === 'function' ? v(...a) : v; } catch (e) { console.warn(`espPanel: boardSettings ${what}`, e); return undefined; } };
+    // the types and modes that mean something now (the app's step or stage): the others are not drawn, their boxes are kept
+    const shown = (t) => t.when === undefined || !!ask(t.when, `${t.id}: when()`);
+    const types = (spec.types ?? []).map(typed), modes = spec.modes ?? [], actions = spec.actions ?? [];
     const inOrder = (a) => types.map((t) => t.id).filter((id) => (a ?? []).includes(id));
+    const canLeave = (a) => inOrder(a).filter((id) => types.find((t) => t.id === id).onScreen !== false);  // onScreen false: nothing of it on screen to take off
     const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
-    const modeOf = (b, o, p = []) => p.length ? 'custom' : modes.find((m) => same(inOrder(m.board), b) && same(inOrder(m.offSite), o) && !inOrder(m.partOff).length)?.id ?? 'custom';
+    const modeOf = (b, o, p = []) => p.length ? 'custom' : modes.find((m) => same(inOrder(m.board), b) && same(canLeave(m.offSite), o) && !inOrder(m.partOff).length)?.id ?? 'custom';
     const def = modes.find((m) => m.id === spec.default) ?? modes[0];
     const fresh = { board: inOrder(def?.board), offSite: inOrder(def?.offSite), partOff: inOrder(def?.partOff), alt: '', onAlt: false, saved: null, keys: { 1: 'next', 2: 'swap', ...(spec.keys ?? {}) } };
+    // a type's own panels: `panels: ['ops', 'card.*']` (ids, a trailing * for any ending)
+    const has = (t, id) => (t.panels ?? []).some((p) => p === id || (p.endsWith('*') && id.startsWith(p.slice(0, -1))));
+    // nothing stored yet: the app's own `initial` set, else the Board | Screen choices made before the app had modes (a
+    // type goes to the board when one of its panels was there, and off the screen as it was then), else the default mode
+    const before = () => {
+      const i = ask(spec.initial, 'initial()');
+      if (i) return { board: i.board, offSite: i.offSite ?? [], partOff: i.partOff ?? [] };
+      const ids = new Set(types.flatMap((t) => (t.panels ?? []).filter((p) => !p.endsWith('*'))));
+      for (const p of ask(opts.allPanels ?? (() => []), 'allPanels()') ?? []) ids.add(p.id);
+      const was = [...ids].map((id) => [id, load('place.' + id, null)]).filter(([id, w]) => w && types.some((t) => has(t, id)));
+      if (!was.length) return {};
+      const board = types.filter((t) => was.some(([id, w]) => w === 'device' && has(t, id))).map((t) => t.id);
+      return { board, offSite: board, partOff: [] };
+    };
     let st;
+    if (!load('boardSettings', '')) Object.assign(fresh, before());
     try { st = { ...fresh, ...JSON.parse(load('boardSettings', '') || '{}') }; } catch { st = { ...fresh }; }
-    const tidy = () => { st.board = inOrder(st.board); st.offSite = inOrder(st.offSite); st.partOff = inOrder(st.partOff).filter((id) => !st.offSite.includes(id)); };
+    const tidy = () => { st.board = inOrder(st.board); st.offSite = canLeave(st.offSite); st.partOff = canLeave(st.partOff).filter((id) => !st.offSite.includes(id)); };
     tidy();
     const keep = () => save('boardSettings', JSON.stringify(st));
     const copy = (v) => v == null ? v : JSON.parse(JSON.stringify(v));
     const altSet = () => typeof st.alt === 'object' && st.alt ? st.alt : modes.find((m) => m.id === st.alt) ?? null;  // the set the swap goes to
     const state = () => ({ mode: modeOf(st.board, st.offSite, st.partOff), board: [...st.board], offSite: [...st.offSite], partOff: [...st.partOff], alt: copy(st.alt), onAlt: st.onAlt, keys: { ...st.keys } });
-    const tell = (extra) => { try { spec.onChange?.({ ...state(), ...extra }); } catch (e) { console.error('espPanel: boardSettings onChange', e); } };
+    const tell = (extra) => { if (types.some((t) => t.panels)) refresh(); try { spec.onChange?.({ ...state(), ...extra }); } catch (e) { console.error('espPanel: boardSettings onChange', e); } };
     const useSet = (m) => { if (m) { st.board = inOrder(m.board); st.offSite = inOrder(m.offSite); st.partOff = inOrder(m.partOff); tidy(); } };
     const useMode = (id) => useSet(modes.find((x) => x.id === id));
     function swap() {  // the main set <-> the alternate; back to the set the swap left, with the app's own snapshot
@@ -2466,12 +2600,13 @@ export function createPanelLink(opts) {
       // one preview of the set in use (Fred, 2026-12-22: "instead of many small preview, use only one that changes when
       // changing the mode tile"): the board and the app's window as they are now, Custom included; the tiles are words
       const pic = el('div', 'esp-settings-preview');
-      const glyphs = inOrder(st.board).map((id) => types.find((t) => t.id === id)?.glyph ?? '');
-      const off = inOrder(st.offSite);
+      const seen = types.filter(shown), aside = new Set(seen.filter((t) => t.aside !== undefined && ask(t.aside, `${t.id}: aside()`)).map((t) => t.id));  // chosen, but not on the board just now
+      const on = st.board.filter((id) => !aside.has(id)), glyphs = seen.filter((t) => on.includes(t.id)).map((t) => t.glyph ?? '');
+      const off = inOrder(st.offSite).filter((id) => !aside.has(id));
       let win = spec.window;
       try { if (typeof win === 'function') win = win(); } catch (e) { console.warn('espPanel: boardSettings window()', e); win = undefined; }
-      pic.innerHTML = layoutPicture({ board: glyphs, site: types.filter((t) => t.site).map((t) => ({ ...t.site, leaves: off.includes(t.id) })), window: win, width: 192 });
-      for (const m of modes) {
+      pic.innerHTML = layoutPicture({ board: glyphs, site: seen.map((t) => [t, ask(t.site, `${t.id}: site()`, { board: [...on], offSite: [...off] })]).filter(([, r]) => r).map(([t, r]) => ({ glyph: t.glyph, ...r, leaves: off.includes(t.id) })), window: win, width: 256 });
+      for (const m of modes.filter((x) => shown(x) || x.id === now)) {
         const b = el('button', 'esp-settings-tile' + (now === m.id ? ' on' : ''));
         b.type = 'button'; b.title = m.title ?? m.label;
         b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(now === m.id));
@@ -2499,7 +2634,7 @@ export function createPanelLink(opts) {
       det.addEventListener('toggle', () => { fold.open = det.open; });
       const table = el('div', 'esp-settings-types');
       table.append(el('span', 'esp-settings-head', ''), el('span', 'esp-settings-head', 'On the board'), el('span', 'esp-settings-head', 'Off the app'));
-      for (const t of types) {
+      for (const t of seen) {
         const box = (list, key) => {
           const c = el('input'); c.type = 'checkbox'; c.checked = list.includes(t.id); c.setAttribute('aria-label', `${t.label}: ${key === 'board' ? 'on the board' : 'off the app'}`);
           if (key === 'offSite' && st.partOff.includes(t.id)) { c.indeterminate = true; c.title = 'Partly off the app'; }  // a click makes it all off
@@ -2513,10 +2648,10 @@ export function createPanelLink(opts) {
           });
           return c;
         };
-        table.append(el('span', 'esp-settings-type', t.label), box(st.board, 'board'), box(st.offSite, 'offSite'));
+        table.append(el('span', 'esp-settings-type', t.label), box(st.board, 'board'), t.onScreen === false ? el('span') : box(st.offSite, 'offSite'));
       }
       det.append(table);
-      body.append(det);
+      if (seen.length) body.append(det);
       const sel = (label, value, options, onPick) => {
         const row = el('label', 'esp-settings-row'); row.append(el('span', null, label));
         const s = el('select'); for (const [v, l] of options) { const o = el('option', null, l); o.value = v; s.append(o); }
@@ -2542,6 +2677,17 @@ export function createPanelLink(opts) {
     wireKeys(); tell();
     return {
       spec, views, mount,
+      // a panel of the app -> where its types put it: { where: 'device' | 'screen', off: it leaves the screen }; null: no type's
+      placeOf(id) {
+        const mine = types.filter((t) => has(t, id)), on = mine.filter((t) => st.board.includes(t.id));
+        return mine.length ? { where: on.length ? 'device' : 'screen', off: on.some((t) => st.offSite.includes(t.id)) } : null;
+      },
+      place(id, where) {  // a Board | Screen switch elsewhere (placementControl, the app): its types' boxes, both at once as there
+        const mine = types.filter((t) => has(t, id)).map((t) => t.id), rest = (a) => a.filter((x) => !mine.includes(x));
+        st.board = rest(st.board); st.offSite = rest(st.offSite); st.partOff = rest(st.partOff);
+        if (where === 'device') { st.board.push(...mine); st.offSite.push(...mine); }
+        tidy(); st.onAlt = false; keep(); redraw(); tell();
+      },
       get state() { return state(); },
       swap,
       setMode(id) { useMode(id); st.onAlt = false; keep(); redraw(); wireKeys(); tell(); },
@@ -2615,6 +2761,8 @@ export function createPanelLink(opts) {
     get state() { return state; },
     get device() { return device; },
     get onDevice() { return new Set(onDevice); },
+    get offScreen() { return new Set(offScreen); },  // the panels on the board that left the screen
+    redrawSettings: () => bsCtl?.redraw(),    // the boardSettings tab and menu drawn again (the app's step changed); the profile calls it
     destroy() {
       closeMenu();  // B-spline: an open menu outlived the link
       disconnect(); clearInterval(keepAlive);

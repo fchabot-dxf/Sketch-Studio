@@ -24,9 +24,6 @@ const EVID = path.join(process.cwd(), '.evidence', '1180');
 fs.mkdirSync(EVID, { recursive: true });
 
 // ── the fake board ──
-// TASK 1183: Shaper's profile also declares its Prepare and card contexts (esp-prepare.js: profile.contexts), so their switches (on screen until the user chooses)
-// are listed from the start, beside the Design panels' `design`
-const switchesOf = (host, design) => [...design, ...(host === 'shaper' ? ['Operations', 'Add', 'Tool', 'Geometry', 'Supports', 'Heights', 'Passes'].map((t) => `${t}: Screen`) : [])].sort();
 
 function fakeBoard() {
   const wss = new WebSocketServer({ host: '127.0.0.1', port: 0 });
@@ -104,7 +101,7 @@ async function phase(host, { phone = false } = {}) {
       await navigate(`http://127.0.0.1:${port}${H.url}`, 20000);
       if (await evalJs(`!!document.querySelector('.sk-header-tab[data-tab="design"]') && !document.querySelector('#${H.canvas}').getBoundingClientRect().width`)) await evalJs(`document.querySelector('.sk-header-tab[data-tab="design"]').click()`);
       await waitForApp(H.canvas);
-      await waitFor(`document.getElementById('${H.ribbon}').querySelector('.sk-ribbon')?.dataset.fitted === '1'`, 'the ribbon fitted');
+      await waitFor(`document.getElementById('${H.ribbon}').querySelector('.sk-ribbon')?.dataset.fitted === '1' || document.getElementById('${H.ribbon}').getAttribute('data-esp-placed') === 'device'`, 'the ribbon fitted or placed on the board');
       await sleep(400);
     };
     const openMenu = async () => {
@@ -135,13 +132,13 @@ async function phase(host, { phone = false } = {}) {
         await waitFor(`document.querySelector('.sk-sidebar-chevron')?.getAttribute('aria-expanded') !== 'true'`, 'the drawer closed');
       }
     };
-    const menuSwitches = () => evalJs(`[...document.querySelectorAll('.esp-menu .esp-menu-row')].map((r) => r.firstElementChild.textContent + ': ' + (r.querySelector('.esp-menu-seg button[aria-pressed="true"]')?.textContent || ''))`);
-    const pressMenuSwitch = async (title, side = 'Board') => {
-      const ok = await evalJs(`(() => { const row = [...document.querySelectorAll('.esp-menu .esp-menu-row')].find((r) => r.firstElementChild.textContent === ${JSON.stringify(title)});
-        const btn = row && [...row.querySelectorAll('.esp-menu-seg button')].find((b) => b.textContent === ${JSON.stringify(side)});
-        if (!btn) return false; btn.click(); return true; })()`);
-      assert(ok, `${tag}: no "${title}: ${side}" switch in the Board menu`);
-      await sleep(150);
+    const menuModes = () => evalJs(`[...document.querySelectorAll('.esp-menu .esp-settings-tile')].map((b) => ({ label: b.textContent.trim(), on: b.getAttribute('aria-checked') === 'true' }))`);
+    const menuTypeLabels = () => evalJs(`[...document.querySelectorAll('.esp-menu .esp-settings-type')].map((e) => e.textContent.trim())`);
+    const pressMenuMode = async (label) => {
+      const ok = await evalJs(`(() => { const b = [...document.querySelectorAll('.esp-menu .esp-settings-tile')].find((x) => x.textContent.trim() === ${JSON.stringify(label)});
+        if (!b) return false; b.click(); return true; })()`);
+      assert(ok, `${tag}: no mode tile "${label}" in the Board menu`);
+      await sleep(200);
     };
     const openSettingsTab = async () => {
       await press('#btn-settings');
@@ -186,27 +183,60 @@ async function phase(host, { phone = false } = {}) {
     assert.equal(board.hellos.length, 1, `${tag} C: ONE connect on page load (ours; the client's own is off: autoConnect false): ${board.hellos.length} hellos ${JSON.stringify(board.hellos)}`);
     const hello = board.hellos[0];
     assert.deepEqual(hello.app, { id: host, name: H.name }, `${tag} C: hello names the app (registry short name)`);
-    assert.deepEqual(board.pages(), [], `${tag} C: nothing on the board until the user places a panel`);
+    // TASK 1189: default mode is Tools (board: ['tools'], offSite: ['tools']), so Tools goes to the board and the ribbon leaves the screen on link
+    assert.deepEqual(board.pages(), ['tools'], `${tag} C: default Tools mode puts Tools on the board`);
     const skin = board.layout.skin;
     for (const k of ['bg', 'panel', 'text', 'accent', 'onAccent', 'border', 'sectionInk', 'sectionRule', 'radius', 'labelCase', 'labelWeight']) assert(skin[k] !== undefined, `${tag} C: skin.${k} read from the page: ${JSON.stringify(skin)}`);
     assert.equal(skin.sectionInk, await evalJs(`(() => { const c = getComputedStyle(document.querySelector('.sk-ribbon-group-label:not(.active)')).color.match(/\\d+/g).slice(0, 3); return '#' + c.map((n) => (+n).toString(16).padStart(2, '0')).join(''); })()`), `${tag} C: sectionInk = the ribbon's section-name ink`);
     // TASK 1184 (esp32-lab fd8ccf1, owner: no nagging popups): a link made by itself is quiet: the footer's connect button shows it (Board), no notice
     await waitFor(`document.querySelector('.esp-connect-compact')?.dataset.state === 'linked'`, 'the connect button linked');
     assert.equal(await evalJs(`[...document.querySelectorAll('#notification-container [data-level]')].some((e) => /connected/i.test(e.textContent))`), false, `${tag} C: no "connected" notice for a quiet relink`);
+    await waitFor(`document.getElementById('${H.ribbon}').getAttribute('data-esp-placed') === 'device'`, 'the ribbon off the screen in default Tools mode');
+    assert.equal(await ribbonShown(), false, `${tag} C: default Tools mode hides the ribbon`);
 
     await openSettingsTab();
     assert.equal(await evalJs(`!!document.querySelector('[data-row="ESP_PANEL"] .esp-place')`), false, `${tag} C: no switches under the settings row`);
     await closeSettings();
 
+    // TASK 1189: Board menu shows Modes (Tools [default], Tools + settings, Everything), live layout picture, Design-only page-by-page rows, no legacy Board | Screen switches
     await openMenu();
     assert.equal(await evalJs(`(() => { const d = [...document.querySelectorAll('.esp-menu button')].find((b) => b.textContent === 'Disconnect'); return !!d && document.activeElement !== d; })()`), true, `${tag} C: after the menu opens, document.activeElement is not Disconnect`);
     if (!phone) assert.equal(await evalJs(`(() => { const m = document.querySelector('.esp-menu').getBoundingClientRect(), b = document.querySelector('.sk-footer-end .esp-connect-button').getBoundingClientRect(); return m.bottom <= b.top; })()`), true, `${tag} C: popover opens above the footer button`);
-    assert.deepEqual((await menuSwitches()).sort(), switchesOf(host, ['Quick: Screen', 'Tool options: Screen', 'Tools: Screen']), `${tag} C: every declared panel has its switch in the Board menu`);
-    await pressMenuSwitch('Tools', 'Board');
-    await pressMenuSwitch('Tool options', 'Board');
-    // Select is on (no options): Tool options is placed on the board but left out (its `when`); its switch is listed all the same
-    await board.waitFor(() => board.pages().join() === 'tools', 'Tools on the board; Tool options left out while Select has no options');
-    assert.deepEqual((await menuSwitches()).sort(), switchesOf(host, ['Quick: Screen', 'Tool options: Board', 'Tools: Board']), `${tag} C: every declared panel updated in the Board menu`);
+    assert.equal(await evalJs(`document.querySelectorAll('.esp-menu .esp-menu-row').length`), 0, `${tag} C: legacy per-panel Board | Screen switches are replaced by boardSettings modes`);
+    assert.deepEqual(await menuModes(), [
+      { label: 'Tools', on: true },
+      { label: 'Tools + settings', on: false },
+      { label: 'Everything', on: false },
+    ], `${tag} C: modes in the Board menu (Tools default)`);
+    assert.deepEqual(await menuTypeLabels(), ['Tools', 'Tool options', 'Quick'], `${tag} C: Design stage types only (no Operations on Design)`);
+    assert.equal(await evalJs(`!!document.querySelector('.esp-menu .esp-settings-preview svg [stroke-dasharray]')`), true, `${tag} C: preview draws dashed leaving ribbon region`);
+
+    // Mode 3: Everything -> Tools + Quick (Select active, no tool options); ribbon still hidden
+    await pressMenuMode('Everything');
+    await board.waitFor(() => board.pages().join() === 'tools,quick', 'Everything mode on Design: Tools + Quick');
+    assert.equal(await ribbonShown(), false, `${tag} C: Everything mode keeps ribbon off screen`);
+    await closeMenu();
+
+    // Reload persistence: Everything mode survives a reload
+    board.layout = null;
+    await open();
+    await board.waitFor(() => board.layout && board.pages().join() === 'tools,quick', 'Everything mode survived reload');
+    await waitFor(`document.getElementById('${H.ribbon}').getAttribute('data-esp-placed') === 'device'`, 'ribbon still hidden after reload');
+    await openMenu();
+    assert.deepEqual(await menuModes(), [
+      { label: 'Tools', on: false },
+      { label: 'Tools + settings', on: false },
+      { label: 'Everything', on: true },
+    ], `${tag} C: Everything mode active in Board menu after reload`);
+
+    // Mode 2: Tools + settings -> Select active (no options yet) so board has ['tools']; Line/Polygon brings Tool options
+    await pressMenuMode('Tools + settings');
+    await board.waitFor(() => board.pages().join() === 'tools', 'Tools + settings on Select: Tools (options hidden until tool has options)');
+    assert.deepEqual(await menuModes(), [
+      { label: 'Tools', on: false },
+      { label: 'Tools + settings', on: true },
+      { label: 'Everything', on: false },
+    ], `${tag} C: Tools + settings selected`);
     await shot(`${host}${phone ? '-phone' : ''}-placement-control.png`, '.esp-menu');
     await closeMenu();
     assert.equal(await ribbonShown(), false, `${tag} C: the ribbon left the screen (data-esp-placed)`);
@@ -342,8 +372,8 @@ async function phase(host, { phone = false } = {}) {
     board.tap('tool.polygon');
     await board.waitFor(() => board.values['tool.polygon'].lit === true, 'Polygon again after Rect check');
 
-    // ── D. another stage (Shaper's Toolpath 'prepare', SketchStudio's Drawing): the Design panels leave the board (its splash), a tap there reaches nothing ──
-    const other = host === 'shaper' ? 'prepare' : 'drawing';
+    // ── D. another stage (Shaper's Review / Prepare, SketchStudio's Drawing): Design panels leave the board, a Design tap there reaches nothing ──
+    const other = host === 'shaper' ? 'review' : 'drawing';
     const stage = (id) => evalJs(`(document.querySelector('.sk-header-tab[data-tab="${id}"]').click(), document.documentElement.dataset.skStage)`);
     const revBefore = board.layout.rev;
     assert.equal(await stage(other), other, `${tag} D: <html data-sk-stage> names ${other}`);
@@ -400,8 +430,8 @@ await phase('sketchstudio', { phone: true });
       for (const [app, ready] of [['penplotter', '.sk-style-panel'], ['trace', '.sk-style-panel']]) {
         await cdp.navigate(`http://127.0.0.1:${cdp.port}/apps/${app}/index.html`, 20000);
         await cdp.waitFor(`!!document.querySelector('${ready}')`, app + ' settings panel');
-        const r = await cdp.evalJs(`({ row: !!document.querySelector('[data-row="ESP_PANEL"]'), tab: !!document.querySelector('.sk-style-tab[data-tab="esp"]'), tabs: [...document.querySelectorAll('.sk-style-tab')].map((t) => t.dataset.tab) })`);
-        assert.deepEqual([r.row, r.tab], [false, false], `${app}: no ESP panel row or tab: ${JSON.stringify(r)}`);
+        const r = await cdp.evalJs(`({ row: !!document.querySelector('[data-row="ESP_PANEL"]'), tab: !!document.querySelector('.sk-style-tab[data-tab="esp"]'), settings: !!document.querySelector('.esp-settings'), connect: !!document.querySelector('.esp-connect'), tabs: [...document.querySelectorAll('.sk-style-tab')].map((t) => t.dataset.tab) })`);
+        assert.deepEqual([r.row, r.tab, r.settings, r.connect], [false, false, false, false], `${app}: no ESP panel row, tab, boardSettings or connect control: ${JSON.stringify(r)}`);
         console.log(`${app} ok: tabs ${r.tabs.join(',')}`);
       }
     } finally { await cdp.close(); }

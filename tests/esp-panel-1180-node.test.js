@@ -123,11 +123,22 @@ assert.strictEqual(SettingsManager.get('GRID_MODE'), 'points', 'Grid Style: the 
 assert.strictEqual(adapter.get('setting.GRID_MODE'), 'points');
 assert.strictEqual(state.history.length, histBefore, 'tool settings record no undo step');
 
-// ── 5. the vendored client loads only when turned on ──
+// ── 5. the vendored client loads only when turned on, and boardSettings is declared once for SketchStudio & Shaper only ──
 const designSrc = read('packages/ui/esp-panel-design.js');
 assert(!/^import[^;]*vendor\/esp-panel/m.test(designSrc), 'no static import of the vendored client');
 assert.strictEqual((designSrc.match(/import\('\.\/vendor\/esp-panel\/panelProfile\.js'\)/g) || []).length, 1, 'one dynamic import, in start()');
 for (const f of ['espPanel.js', 'panelProfile.js']) assert(fs.existsSync(path.join(ROOT, 'packages/ui/vendor/esp-panel', f)), f + ' vendored');
-assert(/e9904939db610d112d6a26698036b85e7929fe18/.test(read('packages/ui/vendor/esp-panel/README.txt')), 'the README names the esp32-lab commit');
+assert(/b2413941672e044604e736b0d63b034affd390e6/.test(read('packages/ui/vendor/esp-panel/README.txt')), 'the README names the esp32-lab commit');
+// TASK 1189: boardSettings declared once in esp-panel-design.js with kind 'toolbar' (not 'tools'), absent in Pen Plotter and Trace
+assert.strictEqual((designSrc.match(/link\.boardSettings\(/g) || []).length, 1, 'one boardSettings declaration, in mountEspPanelSetting');
+assert(/kind:\s*'toolbar'/.test(designSrc) && !/kind:\s*'tools'/.test(designSrc), "tools type uses PANEL_TYPES kind 'toolbar' (not 'tools')");
+assert(/default:\s*'tools'/.test(designSrc), "default board mode is 'tools'");
+for (const host of ['penplotter', 'trace']) {
+  const dir = path.join(ROOT, 'apps', host);
+  const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));
+  for (const f of walk(dir).filter((p) => /\.(js|mjs|html)$/.test(p))) {
+    assert(!fs.readFileSync(f, 'utf8').includes('boardSettings'), `${path.relative(ROOT, f)}: no boardSettings in ${host}`);
+  }
+}
 
 console.log(`esp-panel-1180-node: ok (Create in his order ${userOrder.join(' ')}; skin ${Object.keys(DESIGN_SKIN).length} tokens)`);

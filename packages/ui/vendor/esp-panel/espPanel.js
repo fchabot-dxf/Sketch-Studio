@@ -759,6 +759,8 @@ export function createPanelLink(opts) {
   let want = false;          // the user turned it on: keep reconnecting
   let bleDev = null, retry = 0, retryTimer = 0;
   let chain = Promise.resolve();
+  let syncN = 0, syncSent = 0;             // layouts begun, and the newest one sent (see sync)
+  const setAt = new Map(); let setN = 0;   // 'id key' -> the set() or touch that wrote it last: a set() whose pictures took a while must not undo a newer one
   let pendingSet = null, refreshQueued = false;
   const imgBox = new Map();  // image widget id -> [w, h] (the device's "sizes")
   const imgQ = new Map();    // image widget id -> { busy, next: {source, o, resolve}, timer }
@@ -1822,17 +1824,18 @@ export function createPanelLink(opts) {
   // ---- layout ----
   // a thumbnail's id: from its text (svg / url), or a canvas's pixels now (so a changed canvas is a new id)
   // a row's or grid's `icon: <px>` (1.03): its pictures at that size, even, within what the board takes (hello icon.sizes);
-  // an older board has one size. The size is part of the id, so one icon can be on the board at two sizes
+  // an older board has one size. The size is part of the id, so one icon can be on the board at two sizes. An app's px are
+  // units, as large on every screen; a denser screen (1.04, hello screen.scale) gets more pixels for the same size
   const iconBase = () => device?.icon?.size ?? 32;
-  const iconPx = new Map(); // icon id -> its size, when not the board's own
+  const iconPx = new Map(); // icon id -> its size in the board's pixels
   function iconFit(px) {
     const [lo, hi] = device?.icon?.sizes ?? [];
-    return Number.isFinite(px) && hi ? Math.min(hi, Math.max(lo, Math.round(px / 2) * 2)) : iconBase();
+    return Number.isFinite(px) && hi ? Math.min(hi, Math.max(lo, Math.round(px * (device?.screen?.scale ?? 1) / 2) * 2)) : iconBase();
   }
   async function iconId(key, src, px) {  // key: what the picture is; src: how sendIcons draws it
     const n = px ?? iconBase(), at = n + '|' + key;
     let id = iconIdOf.get(at);
-    if (!id) { id = await sha6(key + '|' + n); iconIdOf.set(at, id); iconSrc.set(id, src); if (n !== iconBase()) iconPx.set(id, n); }
+    if (!id) { id = await sha6(key + '|' + n); iconIdOf.set(at, id); iconSrc.set(id, src); iconPx.set(id, n); }
     return id;
   }
   async function thumbId(t, px) {
@@ -1898,8 +1901,11 @@ export function createPanelLink(opts) {
     return out;
   }
 
+  // Layouts are prepared side by side (an icon may still be loading), so they can be ready out of order: one is dropped
+  // when a newer one already went out, or when its link is gone (1.04+; it put old panels back, or hid them unlinked)
   async function sync() {
     if (state !== 'linked') return;
+    const n = ++syncN, dev = device;
     const all = panelsNow();
     for (const p of all) knownPanels.set(p.id, p);
     const mine = all.filter((p) => placement(p.id) === 'device');
@@ -1920,6 +1926,9 @@ export function createPanelLink(opts) {
       for (const [k, fn] of Object.entries(keyFns)) if (fn && !page.items.some((w) => w?.type === 'key' && String(w.key) === k)) page.items.push({ type: 'key', key: +k, id: `esp.key${k}` });
       pages.push(page);
     }
+    const drawers = await prepareDrawers(opts.drawers).catch((e) => { console.warn('espPanel: drawers()', e); return []; });  // drawers on every page (0.41)
+    if (state !== 'linked' || device !== dev || n < syncSent) return;
+    syncSent = n;  // nothing waits from here on
     // no pages: still send the (empty) layout, so the device drops the old one and shows its splash
     const msg = { t: 'layout', rev: ++rev, pages };
     try { if ((typeof opts.tabs === 'function' ? opts.tabs() : opts.tabs) === false) msg.tabs = false; } catch (e) { console.warn('espPanel: tabs()', e); } // no tab strip: the app moves between pages (showPage)
@@ -1930,7 +1939,7 @@ export function createPanelLink(opts) {
       const sk = typeof opts.skin === 'function' ? opts.skin() : opts.skin, mine = skinOverride();
       if (sk || Object.keys(mine).length) msg.skin = { ...sk, ...mine };
     } catch (e) { console.warn('espPanel: skin()', e); }
-    try { const dr = await prepareDrawers(opts.drawers); if (dr.length) msg.drawers = dr; } catch (e) { console.warn('espPanel: drawers()', e); }  // drawers on every page (0.41)
+    if (drawers.length) msg.drawers = drawers;
     sendNow(msg);
     if (Object.keys(values).length) sendNow({ t: 'set', values });
     const page = load('page', '');
@@ -1944,12 +1953,20 @@ export function createPanelLink(opts) {
     queueMicrotask(() => { refreshQueued = false; sync(); });
   }
 
-  function set(vals) {
+  function set(vals, at = ++setN) {
+    for (const [id, o] of Object.entries(vals)) for (const k of Object.keys(asEntry(o))) setAt.set(`${id} ${k}`, Math.max(at, setAt.get(`${id} ${k}`) ?? 0));
     // options sent with set may carry svg / thumb pictures: turn them into icon ids first (SPEC 6)
     const pics = Object.entries(vals).filter(([, o]) => Array.isArray(o?.options) && o.options.some((x) => x?.svg || x?.thumb));
     if (pics.length) {
       Promise.all(pics.map(async ([id, o]) => { vals[id] = { ...o, options: await prepareItems(o.options) }; }))
-        .then(() => set(vals), (e) => console.warn('espPanel: options pictures', e));
+        .then(() => {
+          const left = {};
+          for (const [id, o] of Object.entries(vals)) {
+            const e = Object.entries(asEntry(o)).filter(([k]) => setAt.get(`${id} ${k}`) === at);
+            if (e.length) left[id] = Object.fromEntries(e);
+          }
+          set(left, at);
+        }, (e) => console.warn('espPanel: options pictures', e));
       return;
     }
     mergeInto(values, vals);
@@ -1963,10 +1980,12 @@ export function createPanelLink(opts) {
     const room = (device?.max ?? 15360) - 400;  // one message at most this long: big colour icons are 8 KB each
     const chars = () => batch.reduce((n, b) => n + b.data.length + 80, 0);
     for (const id of ids) {
-      const size = iconPx.get(id) ?? iconBase();
       const svg = iconSrc.get(id);
       if (!svg) continue;
       const colour = (device?.icon?.formats ?? []).includes('rgba4444');
+      let size = iconPx.get(id) ?? iconBase();
+      // a colour icon is 8/3 characters a pixel and goes in one message: on a dense screen over Wi-Fi, a little smaller
+      if (colour && typeof svg !== 'string') size = Math.min(size, Math.max(iconBase(), Math.floor(Math.sqrt((room - 80) * 3 / 8) / 2) * 2));
       try {
         if (svg.glyph !== undefined && svg.color && colour) batch.push({ id, size, format: 'rgba4444', data: await thumbToRgba4444(await glyphCanvas(svg.glyph, size, opts.iconFont, svg.color), size) });
         else if (svg.glyph !== undefined) batch.push({ id, size, format: 'a4', data: await glyphToA4(svg.glyph, size, opts.iconFont) });
@@ -2057,7 +2076,7 @@ export function createPanelLink(opts) {
         if (m.rev !== rev && m.kind !== 'up') return; // from an older layout (SPEC 4.2); an "up" always counts: a jog must stop
         // the board shows this value already: keep it as the one to send with the next layout, so a resend never
         // brings back an older one (the app's answer goes on top if it changes it)
-        if (m.kind === 'value' && 'value' in m && m.id in values) mergeInto(values, { [m.id]: { value: m.value } });
+        if (m.kind === 'value' && 'value' in m && m.id in values) { mergeInto(values, { [m.id]: { value: m.value } }); setAt.set(`${m.id} value`, ++setN); }
         // a model's pose too (B-spline, Fred: "when I rotate the view it jumps back before following again"): kept, not
         // sent, so an app never echoes it with set(). An echo landed after the release, behind mesh parts over
         // Bluetooth, and snapped the board back to that pose while the finger had already started the next turn
@@ -2754,7 +2773,7 @@ export function createPanelLink(opts) {
     connectControl,                           // connectControl(el, {title, via, host, labels}): the ready-made dot + text + button
     connectButton,                            // connectButton(el, {title, via, host, labels, onLinkedClick}): the compact one for a header
     disconnect,
-    set,
+    set: (vals) => set(vals),
     refresh,
     setPlacement,
     placement,

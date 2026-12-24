@@ -145,7 +145,7 @@ const designSrc = read('packages/ui/esp-panel-design.js');
 assert(!/^import[^;]*vendor\/esp-panel/m.test(designSrc), 'no static import of the vendored client');
 assert.strictEqual((designSrc.match(/import\('\.\/vendor\/esp-panel\/panelProfile\.js'\)/g) || []).length, 1, 'one dynamic import, in start()');
 for (const f of ['espPanel.js', 'panelProfile.js']) assert(fs.existsSync(path.join(ROOT, 'packages/ui/vendor/esp-panel', f)), f + ' vendored');
-assert(/ff37005c7201ab6b2fdf8e50e1137a9a595c1a6f/.test(read('packages/ui/vendor/esp-panel/README.txt')), 'the README names the esp32-lab commit');
+assert(/1b2b7e10986649b824de2424aa5e2cdfda091d4d/.test(read('packages/ui/vendor/esp-panel/README.txt')), 'the README names the esp32-lab commit');
 // TASK 1189: boardSettings declared once in esp-panel-design.js with kind 'toolbar' (not 'tools'), absent in Pen Plotter and Trace
 assert.strictEqual((designSrc.match(/link\.boardSettings\(/g) || []).length, 1, 'one boardSettings declaration, in mountEspPanelSetting');
 assert(/kind:\s*'toolbar'/.test(designSrc) && !/kind:\s*'tools'/.test(designSrc), "tools type uses PANEL_TYPES kind 'toolbar' (not 'tools')");

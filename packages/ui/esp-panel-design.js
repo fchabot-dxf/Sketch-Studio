@@ -56,6 +56,20 @@ export const ESP_PANEL_SETTING = 'ESP_PANEL';
 // the Design stage's id is the common step's (stage-names.js), the same in SketchStudio and Shaper.
 const DESIGN_STAGE = commonStage('design').id;
 const PREPARE_STAGE = commonStage('prepare').id;
+
+// TASK 1189: fixed window-region boxes (0-100 of the window) for boardSettings's 64 px layoutPicture, per stage and viewport
+// width (narrow < 640 px = phone, matching index.html; measured once from the real pages with the board off — SketchStudio
+// and Shaper share Design's layout; pure table, no live DOM measurement or client attribute writes at draw time).
+export const BOARD_WINDOW_LAYOUT = Object.freeze({
+  design: {
+    wide: { shape: 'wide', parts: [{ x: 0, y: 22, w: 100, h: 73 }], tools: { x: 0, y: 8, w: 100, h: 13 }, settings: null },
+    phone: { shape: 'phone', parts: [{ x: 0, y: 18, w: 100, h: 76 }], tools: { x: 0, y: 5, w: 100, h: 12 }, settings: null },
+  },
+  prepare: {
+    wide: { shape: 'wide', parts: [{ x: 0, y: 8, w: 100, h: 87 }], tools: { x: 0, y: 8, w: 100, h: 13 }, settings: { x: 83, y: 22, w: 16, h: 73 }, steps: { x: 1, y: 23, w: 24, h: 32 } },
+    phone: { shape: 'phone', parts: [{ x: 0, y: 5, w: 100, h: 89 }], tools: { x: 0, y: 5, w: 100, h: 12 }, settings: { x: 36, y: 18, w: 61, h: 60 }, steps: { x: 3, y: 80, w: 94, h: 14 } },
+  },
+});
 /** The stage shown now (its id on <html data-sk-stage>); TASK 1182: exported, a host's own board contexts follow it too (Shaper's Prepare: esp-prepare.js). */
 export const shownStage = () => document.documentElement.dataset.skStage;
 const designShown = () => shownStage() === DESIGN_STAGE;
@@ -333,35 +347,26 @@ export function mountEspPanelSetting({ hostId, state, ribbon = null, ribbonEl = 
     // TASK 1184 / 1187 / 1189: the client's own connect controls and shared Board modes (boardSettings, declared once here for hosts with the board profile):
     // the full connectControl under the setting's row; the compact connectButton beside the footer's Settings gear (desktop, phone sideways) and in the drawer
     // (phone upright: the footer hides its item there), which opens the shared Board menu showing Mode (Tools [default], Tools + settings, Everything), the
-    // live-measured layout picture, page-by-page checkboxes, and BOOT/PWR actions (Undo / Redo); shown only while the board is on (hideWhenAway).
+    // BOARD_WINDOW_LAYOUT picture, page-by-page checkboxes, and BOOT/PWR actions (Undo / Redo); shown only while the board is on (hideWhenAway).
     injectConnectStyles();
-    const box = (target) => () => {
-      const e = typeof target === 'string' ? document.querySelector(target) : target;
-      if (!e) return null;
-      const hidden = e.getAttribute('data-esp-placed') === 'device';
-      if (hidden) e.setAttribute('data-esp-placed', 'both');
-      const r = e.getBoundingClientRect();
-      if (hidden) e.setAttribute('data-esp-placed', 'device');
-      if (!r.width || !r.height) return null;
-      const W = innerWidth, H = innerHeight, c = (v) => Math.max(0, Math.min(100, v));
-      return { x: c(r.left / W * 100), y: c(r.top / H * 100), w: c(r.width / W * 100), h: c(r.height / H * 100) };
-    };
     const onDesign = () => shownStage() === DESIGN_STAGE;
     const onPrep = () => !!contexts && shownStage() === PREPARE_STAGE;
     const onBoardStage = () => onDesign() || onPrep();
-    const either = (d, p) => () => (onDesign() ? box(d)() : onPrep() ? box(p)() : null);
+    const layoutNow = () => {
+      const stageLayout = onDesign() ? BOARD_WINDOW_LAYOUT.design : onPrep() ? BOARD_WINDOW_LAYOUT.prepare : null;
+      return stageLayout ? stageLayout[innerWidth < 640 ? 'phone' : 'wide'] : null;
+    };
     const runKeyAction = (action) => () => { runAction(action, { state, notify }); if (ribbon) ribbon.refresh(); };
     bs = link.boardSettings(null, {
       types: [
-        { id: 'tools', kind: 'toolbar', label: 'Tools', panels: ['tools', 'add'], when: onBoardStage, site: either(ribbonEl || '#toolsRibbon, #design-ribbon', '#prepare-ribbon-frame') },
-        { id: 'settings', kind: 'settings', label: 'Tool options', panels: ['options', 'card.*'], when: onBoardStage, onScreen: false, site: either(null, '#prepare-panel') },
-        ...(contexts ? [{ id: 'steps', kind: 'steps', label: 'Operations', panels: ['ops'], when: onPrep, site: box('#prepare-ops') }] : []),
+        { id: 'tools', kind: 'toolbar', label: 'Tools', panels: ['tools', 'add'], when: onBoardStage, site: () => layoutNow()?.tools ?? null },
+        { id: 'settings', kind: 'settings', label: 'Tool options', panels: ['options', 'card.*'], when: onBoardStage, onScreen: false, site: () => layoutNow()?.settings ?? null },
+        ...(contexts ? [{ id: 'steps', kind: 'steps', label: 'Operations', panels: ['ops'], when: onPrep, site: () => layoutNow()?.steps ?? null }] : []),
         { id: 'quick', kind: 'quick', panels: ['quick'], when: onDesign, onScreen: false, site: null },
       ],
       window: () => {
-        const narrow = innerWidth < 640;
-        const cv = onDesign() ? box(canvas || '#design-canvas, #svgCanvas')() : onPrep() ? box('#prepare-canvas, #view-prepare svg')() : null;
-        return { shape: narrow ? 'phone' : 'wide', parts: cv ? [cv] : [] };
+        const l = layoutNow();
+        return { shape: l ? l.shape : (innerWidth < 640 ? 'phone' : 'wide'), parts: l ? l.parts : [] };
       },
       modes: [
         { id: 'tools', label: 'Tools', board: ['tools'], offSite: ['tools'] },

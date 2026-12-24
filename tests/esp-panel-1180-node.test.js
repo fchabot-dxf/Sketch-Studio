@@ -133,6 +133,7 @@ assert(/b2413941672e044604e736b0d63b034affd390e6/.test(read('packages/ui/vendor/
 assert.strictEqual((designSrc.match(/link\.boardSettings\(/g) || []).length, 1, 'one boardSettings declaration, in mountEspPanelSetting');
 assert(/kind:\s*'toolbar'/.test(designSrc) && !/kind:\s*'tools'/.test(designSrc), "tools type uses PANEL_TYPES kind 'toolbar' (not 'tools')");
 assert(/default:\s*'tools'/.test(designSrc), "default board mode is 'tools'");
+assert(!designSrc.includes('getBoundingClientRect') && !designSrc.includes("setAttribute('data-esp-placed'"), 'boardSettings uses fixed BOARD_WINDOW_LAYOUT table, never getBoundingClientRect or mutating data-esp-placed');
 for (const host of ['penplotter', 'trace']) {
   const dir = path.join(ROOT, 'apps', host);
   const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));

@@ -21091,3 +21091,15 @@ Advisor re-vendored espPanel.js at esp32-lab c4be9f7 (the popover ignores a synt
   - Shaper (30 tools): `layout=3474 B`, `icons=65773 B` (5 msgs, 30 icons; envelope=145 B), `total=69247 B` (`Select` 54 px `rgba4444`: raw 5832 B / json 7831 B; 29 × 54 px `a4`: raw 42282 B / json 57797 B).
 - Evidence in `.evidence/1189c/`: `fake-board-sketchstudio-tools.png` (`96D40511F78397B4475C0D8203336910`), `fake-board-shaper-tools.png` (`AF9E8FCAE6B4E0E7EFBB4CFAD6CEFA9C`), `first-load-bytes.txt`.
 - Verification: `npm run gate:quick` -> `GATE tier=quick jobs=quick=22 files=804 pass=804 fail=0 elapsed=377s` (`PROFILES-LEFT 0`); direct runs on `cec665dd`: `esp-panel-1180-node`, `esp-prepare-1182-node` (59 checks), `esp-prepare-1183-node` (66 checks), and all 8 ESP live tests (`esp-panel-1180-live`, `esp-prepare-1182-live`, and all 6 `esp-connect-1184-*-live`, each run alone under `cpu_lock` short lane) all exit 0.
+
+
+## TURN 1189d
+- Re-vendored `packages/ui/vendor/esp-panel/espPanel.js` byte-for-byte from `D:\APPS\ESP32-S3-Touch-LCD-2.8` commit `1b2b7e10986649b824de2424aa5e2cdfda091d4d` (`1b2b7e1`, client stale layout/`set()` race fixes + Palette 1.04 units & density):
+  - `espPanel.js` blob `74cea4d034c1c3b3a57ebe95bf2d8b975c5b62f2` (src = dst, 210,392 B);
+  - `panelProfile.js` unchanged, blob `3e0e01bd67f71ed1ddd94e1aed8637f23d364f46` (src = dst, untouched).
+  - Updated `packages/ui/vendor/esp-panel/README.txt` and the commit pin in `tests/esp-panel-1180-node.test.js:148`.
+- Checked `1b2b7e1:panel/SPEC.md` section 4.1 "Units" against our declarations (`packages/ui/esp-panel-design.js`, `apps/shaper/src/esp-prepare.js`): all lengths (`icon: 54`, `show: 3.5`, etc.) are in units (`1 unit = 1 px` on the 240×320 2.8" board, `scale: 1`), and neither file branches on `240`/`320` or uses pixel-sized `image`/`model`/`height` boxes. Nothing draws at a different real size on the 240×320 board; no declarations changed.
+- Verification on `3fd14e85`:
+  - 3 ESP node tests (direct): `esp-panel-1180-node.test.js` (`ok`), `esp-prepare-1182-node.test.js` (`ok (59 checks)`), `esp-prepare-1183-node.test.js` (`ok (66 checks)`).
+  - All 8 ESP live tests (each run alone under `cpu_lock` short lane): `esp-panel-1180-live`, `esp-prepare-1182-live`, `esp-connect-1184-sketchstudio-{desktop,away,phone}-live`, `esp-connect-1184-shaper-{desktop,away,phone}-live` — all exit 0.
+  - `npm run gate:quick`: `GATE tier=quick jobs=quick=22 files=804 pass=804 fail=0 elapsed=308s` (`PROFILES-LEFT 0`).

@@ -21118,3 +21118,20 @@ Advisor re-vendored espPanel.js at esp32-lab c4be9f7 (the popover ignores a synt
   - Before fix under 20-worker CPU load: reproduced failure (`before-loaded-repro.log`: 1/3 failed on phone phase; `before-diag.log`: 2/2 failed on phone phase with `before=["Inch Part.dxf"]` while `Browser.downloadProgress` completed in 77 ms and 81 ms).
   - After fix (`c04a96cf`, `after-verify.log`): 2/2 alone + 5/5 under the same 20-worker CPU load passed (`exit 0`).
   - `npm run gate:quick`: `GATE tier=quick jobs=quick=22 files=804 pass=804 fail=0 elapsed=311s` (`PROFILES-LEFT 0`).
+
+
+## TURN 1191
+- Converted Shaper's Prepare (Toolpath) `Add` toolbar panel on the ESP Panel board (`apps/shaper/src/esp-prepare.js`, `PREPARE_PANELS`) from section + 3-col grid to Palette 1.03 sliding rows matching Design's Tools page (TASK 1189c):
+  - Exported `TOOL_ICON_PX = 54` from `packages/ui/esp-panel-design.js` (only change in `packages/ui/`; Design's Tools page, Quick, `BOARD_WINDOW_LAYOUT`, `boardSettings`, Pen Plotter, and Trace untouched).
+  - Exposed each group's stable lowercase `key` (`['operations', 'recalculate', 'tools']`) once from `toolbarSections(board)` in `apps/shaper/src/esp-prepare.js`.
+  - Replaced `add` panel `items` with `addRows(board)`: one `{ type: 'row', id: g.key, scroll: 'x', show: 3.5, icon: TOOL_ICON_PX, labels: false, items }` per section, edge-to-edge `{ type: 'divider' }` between rows only, no section headers; each button keeps `id`, `label`, `svg`, `action` (`userGesture` Insert STL stays off the board). Verified SPEC 5.1 / `panelProfile.js` / `espPanel.js`: `row.icon = 54` passes `px = 54` into `svgId` -> `svgToA4(svg, 54)` natively.
+- Tests (`tests/esp-prepare-1182-node.test.js`, `tests/esp-prepare-1182-live.test.js`):
+  - Fail-first proven on the old grid declaration (`.evidence/1191/fail-first.log`): node failed `toolbarSections exposes each group's stable key`; live failed `Add page is 3 sliding rows separated by edge-to-edge dividers (no sections)` (`['section' x3]` vs `['row','divider','row','divider','row']`).
+  - Updated `fakeBoard()` in `esp-prepare-1182-live.test.js` to Palette 1.03 (`icon.sizes: [32, 56]`, `rows: ['slide', 'divider']`), asserted row shape, ids, labels, non-blank 54×54 `a4` icons (1458 B raw each), and logged first-load wire bytes.
+- First-load wire measurement on the fake board (`.evidence/1191/first-load-bytes.txt`; real Bluetooth transfer time cannot be measured on the fake board):
+  - `layout=1576 B`, `icons=19986 B` (`2 msgs`, `10 icons @ 54px a4`; `raw=14580 B`, `items json=19930 B`, `envelope=56 B`), `total=21562 B`.
+- Evidence in `.evidence/1191/`: `fake-board-prepare-add-initial.png` (`MD5 9AEE72B7546FF688145294628C76A451`), `fake-board-prepare-add-slid.png` (`MD5 4FA93DCA2009EF2DFCCBBA7AB26CFB79`), `first-load-bytes.txt`, `fail-first.log`.
+- Verification on `aba3ecd8`:
+  - 3 ESP node tests: `esp-panel-1180-node` (`ok`), `esp-prepare-1182-node` (`ok (112 checks)`), `esp-prepare-1183-node` (`ok (66 checks)`).
+  - All 8 ESP live tests (each alone under `cpu_lock` short lane): `esp-prepare-1182-live`, `esp-panel-1180-live`, `esp-connect-1184-sketchstudio-{desktop,away,phone}-live`, `esp-connect-1184-shaper-{desktop,away,phone}-live` — all exit 0.
+  - `npm run gate:quick`: `GATE tier=quick jobs=quick=22 files=804 pass=803 fail=1 elapsed=2524s` (`tests/split-files-888-keep-1-node.test.js` timed out at 90.7s while `bspline` overran side lane; direct rerun passed `455 checks passed`, exit 0; advisor approved (a) since merge gate reruns all).

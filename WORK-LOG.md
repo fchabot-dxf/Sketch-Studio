@@ -21103,3 +21103,18 @@ Advisor re-vendored espPanel.js at esp32-lab c4be9f7 (the popover ignores a synt
   - 3 ESP node tests (direct): `esp-panel-1180-node.test.js` (`ok`), `esp-prepare-1182-node.test.js` (`ok (59 checks)`), `esp-prepare-1183-node.test.js` (`ok (66 checks)`).
   - All 8 ESP live tests (each run alone under `cpu_lock` short lane): `esp-panel-1180-live`, `esp-prepare-1182-live`, `esp-connect-1184-sketchstudio-{desktop,away,phone}-live`, `esp-connect-1184-shaper-{desktop,away,phone}-live` — all exit 0.
   - `npm run gate:quick`: `GATE tier=quick jobs=quick=22 files=804 pass=804 fail=0 elapsed=308s` (`PROFILES-LEFT 0`).
+
+
+## TURN 1190
+- Diagnosed and fixed the load-dependent phone-phase timeout in `tests/dxf-units-1169-live.test.js` (`timed out waiting for DXF download`).
+- **Root cause (test race, not an app bug):**
+  - The test called `Browser.setDownloadBehavior({ behavior: 'allow', downloadPath: dlDir, eventsEnabled: true })` (line 40) but never listened for CDP download events; `takeDownload()` instead polled `fs.readdirSync(dlDir)` every 60 ms and called `fs.unlinkSync(p)` as soon as a non-`.crdownload`/`.tmp` file had `data.length > 0`.
+  - On Windows, Chromium renames `Inch Part.dxf.crdownload` -> `Inch Part.dxf` **before** finishing its post-rename finalization (Zone.Identifier / attachment quarantine) and emitting `Browser.downloadProgress` `state: 'completed'` (~7 ms unloaded, 36-49 ms under CPU load).
+  - Unlinking `Inch Part.dxf` inside that window deleted it temporarily, and then Chromium's finalization recreated/left `Inch Part.dxf` in `dlDir` when `completed` fired (reproduced verbatim in `.evidence/1190/probe-unlink.mjs` and `.evidence/1190/before-diag.log`).
+  - When the phone phase then ran `before = new Set(fs.readdirSync(dlDir))`, `before` already contained `"Inch Part.dxf"`. The phone download itself succeeded and completed in ~77-81 ms to the same filename `Inch Part.dxf`, which `!before.has(n)` filtered out until the 8000 ms timeout fired.
+  - Note: `#export-panel` in `apps/sketchstudio/index.html:399` uses `.classList.toggle('hidden', ...)` rather than the HTML `.hidden` attribute (`tests/dxf-units-1169-live.test.js:91` checks `!el.hidden`, which was unaffected because the drawer click opens the panel synchronously); left untouched to keep the fix strictly to the one root cause. No other test in `tests/` uses `unlinkSync` on polled downloads.
+- **Fix (`tests/dxf-units-1169-live.test.js`, `c04a96cf`):** Replaced the `fs.readdirSync` poll in `takeDownload()` with CDP `Browser.downloadWillBegin` / `Browser.downloadProgress` (`state === 'completed' | 'canceled'`), reading and unlinking `info.filePath` only after Chromium reports `state === 'completed'`. No app code or shared test helpers changed.
+- **Verification & Evidence (`.evidence/1190/`):**
+  - Before fix under 20-worker CPU load: reproduced failure (`before-loaded-repro.log`: 1/3 failed on phone phase; `before-diag.log`: 2/2 failed on phone phase with `before=["Inch Part.dxf"]` while `Browser.downloadProgress` completed in 77 ms and 81 ms).
+  - After fix (`c04a96cf`, `after-verify.log`): 2/2 alone + 5/5 under the same 20-worker CPU load passed (`exit 0`).
+  - `npm run gate:quick`: `GATE tier=quick jobs=quick=22 files=804 pass=804 fail=0 elapsed=311s` (`PROFILES-LEFT 0`).

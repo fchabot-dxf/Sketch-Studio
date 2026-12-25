@@ -38,7 +38,7 @@ for (const f of ['apps/sketchstudio/main.js', 'apps/penplotter/src/main.js', 'ap
 // the link the vendored client gives (panelProfile.js mountPanelProfile): what esp-prepare.js uses of it. TASK 1183: a context pushed by id takes the panels the
 // profile declared for it (panelProfile.js pushContext: profile.contexts)
 function standInLink(declared) {
-  const L = { state: 'linked', contexts: [], refreshes: 0, placement: () => 'screen' };
+  const L = { state: 'linked', contexts: [], refreshes: 0, leavesScreen: () => false };
   L.pushContext = (ctx) => { const c = { ...ctx, panels: ctx.panels ?? declared.find((d) => d.id === ctx.id).panels, released: false }; L.contexts.push(c); return { update() {}, release() { c.released = true; L.contexts.splice(L.contexts.indexOf(c), 1); } }; };
   L.refresh = () => { L.refreshes++; };
   L.top = () => L.contexts[L.contexts.length - 1] || null;

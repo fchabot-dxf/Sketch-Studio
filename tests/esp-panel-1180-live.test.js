@@ -24,13 +24,10 @@ const EVID = path.join(process.cwd(), '.evidence', '1180');
 fs.mkdirSync(EVID, { recursive: true });
 
 // ── the fake board ──
-// TASK 1183: Shaper's profile also declares its Prepare and card contexts (esp-prepare.js: profile.contexts), so their switches (on screen until the user chooses)
-// are listed from the start, beside the Design panels' `design`
-const switchesOf = (host, design) => [...design, ...(host === 'shaper' ? ['Operations', 'Add', 'Tool', 'Geometry', 'Supports', 'Heights', 'Passes'].map((t) => `${t}: Screen`) : [])].sort();
 
 function fakeBoard() {
   const wss = new WebSocketServer({ host: '127.0.0.1', port: 0 });
-  const b = { wss, sock: null, refuse: false, msgs: [], layout: null, values: {}, hellos: [] };
+  const b = { wss, sock: null, refuse: false, msgs: [], raw: [], layout: null, values: {}, hellos: [] };
   b.ready = new Promise((r) => wss.on('listening', r));
   wss.on('connection', (ws) => {
     if (b.refuse) { ws.close(); return; }
@@ -40,6 +37,7 @@ function fakeBoard() {
         if (!line.trim()) continue;
         const m = JSON.parse(line);
         b.msgs.push(m);
+        b.raw.push({ t: m.t, bytes: Buffer.byteLength(line, 'utf8'), m });
         if (m.t === 'hello') b.hellos.push(m);
         if (m.t === 'layout') b.layout = m;
         if (m.t === 'set') for (const [id, v] of Object.entries(m.values)) b.values[id] = { ...(b.values[id] || {}), ...(v !== null && typeof v === 'object' && !Array.isArray(v) ? v : { value: v }) };
@@ -47,7 +45,7 @@ function fakeBoard() {
       }
     });
     ws.send(JSON.stringify({ t: 'hello', v: 1, role: 'device', device: { name: 'Fake board 1180', kind: 'test' }, screen: { w: 240, h: 320, shape: 'rect', touch: true },
-      icon: { size: 32, format: 'a4', formats: ['a4', 'rgba4444'] }, max: 15360, skin: { colors: ['bg', 'sectionInk', 'sectionRule'], radius: [0, 16] } }));
+      icon: { size: 32, format: 'a4', formats: ['a4', 'rgba4444'], sizes: [32, 56] }, rows: ['slide', 'divider'], max: 15360, skin: { colors: ['bg', 'sectionInk', 'sectionRule'], radius: [0, 16] } }));
   });
   b.url = () => `ws://127.0.0.1:${wss.address().port}/panel`;
   b.tap = (id) => b.sock.send(JSON.stringify({ t: 'event', rev: b.layout.rev, id, kind: 'tap' }));
@@ -104,7 +102,7 @@ async function phase(host, { phone = false } = {}) {
       await navigate(`http://127.0.0.1:${port}${H.url}`, 20000);
       if (await evalJs(`!!document.querySelector('.sk-header-tab[data-tab="design"]') && !document.querySelector('#${H.canvas}').getBoundingClientRect().width`)) await evalJs(`document.querySelector('.sk-header-tab[data-tab="design"]').click()`);
       await waitForApp(H.canvas);
-      await waitFor(`document.getElementById('${H.ribbon}').querySelector('.sk-ribbon')?.dataset.fitted === '1'`, 'the ribbon fitted');
+      await waitFor(`document.getElementById('${H.ribbon}').querySelector('.sk-ribbon')?.dataset.fitted === '1' || document.getElementById('${H.ribbon}').getAttribute('data-esp-placed') === 'device'`, 'the ribbon fitted or placed on the board');
       await sleep(400);
     };
     const openMenu = async () => {
@@ -135,13 +133,13 @@ async function phase(host, { phone = false } = {}) {
         await waitFor(`document.querySelector('.sk-sidebar-chevron')?.getAttribute('aria-expanded') !== 'true'`, 'the drawer closed');
       }
     };
-    const menuSwitches = () => evalJs(`[...document.querySelectorAll('.esp-menu .esp-menu-row')].map((r) => r.firstElementChild.textContent + ': ' + (r.querySelector('.esp-menu-seg button[aria-pressed="true"]')?.textContent || ''))`);
-    const pressMenuSwitch = async (title, side = 'Board') => {
-      const ok = await evalJs(`(() => { const row = [...document.querySelectorAll('.esp-menu .esp-menu-row')].find((r) => r.firstElementChild.textContent === ${JSON.stringify(title)});
-        const btn = row && [...row.querySelectorAll('.esp-menu-seg button')].find((b) => b.textContent === ${JSON.stringify(side)});
-        if (!btn) return false; btn.click(); return true; })()`);
-      assert(ok, `${tag}: no "${title}: ${side}" switch in the Board menu`);
-      await sleep(150);
+    const menuModes = () => evalJs(`[...document.querySelectorAll('.esp-menu .esp-settings-tile')].map((b) => ({ label: b.textContent.trim(), on: b.getAttribute('aria-checked') === 'true' }))`);
+    const menuTypeLabels = () => evalJs(`[...document.querySelectorAll('.esp-menu .esp-settings-type')].map((e) => e.textContent.trim())`);
+    const pressMenuMode = async (label) => {
+      const ok = await evalJs(`(() => { const b = [...document.querySelectorAll('.esp-menu .esp-settings-tile')].find((x) => x.textContent.trim() === ${JSON.stringify(label)});
+        if (!b) return false; b.click(); return true; })()`);
+      assert(ok, `${tag}: no mode tile "${label}" in the Board menu`);
+      await sleep(200);
     };
     const openSettingsTab = async () => {
       await press('#btn-settings');
@@ -186,27 +184,60 @@ async function phase(host, { phone = false } = {}) {
     assert.equal(board.hellos.length, 1, `${tag} C: ONE connect on page load (ours; the client's own is off: autoConnect false): ${board.hellos.length} hellos ${JSON.stringify(board.hellos)}`);
     const hello = board.hellos[0];
     assert.deepEqual(hello.app, { id: host, name: H.name }, `${tag} C: hello names the app (registry short name)`);
-    assert.deepEqual(board.pages(), [], `${tag} C: nothing on the board until the user places a panel`);
+    // TASK 1189: default mode is Tools (board: ['tools'], offSite: ['tools']), so Tools goes to the board and the ribbon leaves the screen on link
+    assert.deepEqual(board.pages(), ['tools'], `${tag} C: default Tools mode puts Tools on the board`);
     const skin = board.layout.skin;
     for (const k of ['bg', 'panel', 'text', 'accent', 'onAccent', 'border', 'sectionInk', 'sectionRule', 'radius', 'labelCase', 'labelWeight']) assert(skin[k] !== undefined, `${tag} C: skin.${k} read from the page: ${JSON.stringify(skin)}`);
     assert.equal(skin.sectionInk, await evalJs(`(() => { const c = getComputedStyle(document.querySelector('.sk-ribbon-group-label:not(.active)')).color.match(/\\d+/g).slice(0, 3); return '#' + c.map((n) => (+n).toString(16).padStart(2, '0')).join(''); })()`), `${tag} C: sectionInk = the ribbon's section-name ink`);
     // TASK 1184 (esp32-lab fd8ccf1, owner: no nagging popups): a link made by itself is quiet: the footer's connect button shows it (Board), no notice
     await waitFor(`document.querySelector('.esp-connect-compact')?.dataset.state === 'linked'`, 'the connect button linked');
     assert.equal(await evalJs(`[...document.querySelectorAll('#notification-container [data-level]')].some((e) => /connected/i.test(e.textContent))`), false, `${tag} C: no "connected" notice for a quiet relink`);
+    await waitFor(`document.getElementById('${H.ribbon}').getAttribute('data-esp-placed') === 'device'`, 'the ribbon off the screen in default Tools mode');
+    assert.equal(await ribbonShown(), false, `${tag} C: default Tools mode hides the ribbon`);
 
     await openSettingsTab();
     assert.equal(await evalJs(`!!document.querySelector('[data-row="ESP_PANEL"] .esp-place')`), false, `${tag} C: no switches under the settings row`);
     await closeSettings();
 
+    // TASK 1189: Board menu shows Modes (Tools [default], Tools + settings, Everything), live layout picture, Design-only page-by-page rows, no legacy Board | Screen switches
     await openMenu();
     assert.equal(await evalJs(`(() => { const d = [...document.querySelectorAll('.esp-menu button')].find((b) => b.textContent === 'Disconnect'); return !!d && document.activeElement !== d; })()`), true, `${tag} C: after the menu opens, document.activeElement is not Disconnect`);
     if (!phone) assert.equal(await evalJs(`(() => { const m = document.querySelector('.esp-menu').getBoundingClientRect(), b = document.querySelector('.sk-footer-end .esp-connect-button').getBoundingClientRect(); return m.bottom <= b.top; })()`), true, `${tag} C: popover opens above the footer button`);
-    assert.deepEqual((await menuSwitches()).sort(), switchesOf(host, ['Quick: Screen', 'Tool options: Screen', 'Tools: Screen']), `${tag} C: every declared panel has its switch in the Board menu`);
-    await pressMenuSwitch('Tools', 'Board');
-    await pressMenuSwitch('Tool options', 'Board');
-    // Select is on (no options): Tool options is placed on the board but left out (its `when`); its switch is listed all the same
-    await board.waitFor(() => board.pages().join() === 'tools', 'Tools on the board; Tool options left out while Select has no options');
-    assert.deepEqual((await menuSwitches()).sort(), switchesOf(host, ['Quick: Screen', 'Tool options: Board', 'Tools: Board']), `${tag} C: every declared panel updated in the Board menu`);
+    assert.equal(await evalJs(`document.querySelectorAll('.esp-menu .esp-menu-row').length`), 0, `${tag} C: legacy per-panel Board | Screen switches are replaced by boardSettings modes`);
+    assert.deepEqual(await menuModes(), [
+      { label: 'Tools', on: true },
+      { label: 'Tools + settings', on: false },
+      { label: 'Everything', on: false },
+    ], `${tag} C: modes in the Board menu (Tools default)`);
+    assert.deepEqual(await menuTypeLabels(), ['Tools', 'Tool options', 'Quick'], `${tag} C: Design stage types only (no Operations on Design)`);
+    assert.equal(await evalJs(`!!document.querySelector('.esp-menu .esp-settings-preview svg [stroke-dasharray]')`), true, `${tag} C: preview draws dashed leaving ribbon region`);
+
+    // Mode 3: Everything -> Tools + Quick (Select active, no tool options); ribbon still hidden
+    await pressMenuMode('Everything');
+    await board.waitFor(() => board.pages().join() === 'tools,quick', 'Everything mode on Design: Tools + Quick');
+    assert.equal(await ribbonShown(), false, `${tag} C: Everything mode keeps ribbon off screen`);
+    await closeMenu();
+
+    // Reload persistence: Everything mode survives a reload
+    board.layout = null;
+    await open();
+    await board.waitFor(() => board.layout && board.pages().join() === 'tools,quick', 'Everything mode survived reload');
+    await waitFor(`document.getElementById('${H.ribbon}').getAttribute('data-esp-placed') === 'device'`, 'ribbon still hidden after reload');
+    await openMenu();
+    assert.deepEqual(await menuModes(), [
+      { label: 'Tools', on: false },
+      { label: 'Tools + settings', on: false },
+      { label: 'Everything', on: true },
+    ], `${tag} C: Everything mode active in Board menu after reload`);
+
+    // Mode 2: Tools + settings -> Select active (no options yet) so board has ['tools']; Line/Polygon brings Tool options
+    await pressMenuMode('Tools + settings');
+    await board.waitFor(() => board.pages().join() === 'tools', 'Tools + settings on Select: Tools (options hidden until tool has options)');
+    assert.deepEqual(await menuModes(), [
+      { label: 'Tools', on: false },
+      { label: 'Tools + settings', on: true },
+      { label: 'Everything', on: false },
+    ], `${tag} C: Tools + settings selected`);
     await shot(`${host}${phone ? '-phone' : ''}-placement-control.png`, '.esp-menu');
     await closeMenu();
     assert.equal(await ribbonShown(), false, `${tag} C: the ribbon left the screen (data-esp-placed)`);
@@ -217,32 +248,42 @@ async function phase(host, { phone = false } = {}) {
     for (const id of ['tool.line', 'tool.polygon', 'tool.trim', 'tool.break', 'sketch.fix']) assert(board.ids().includes(id), `${tag} C: the board has ${id}: ${board.ids()}`);
     assert.equal(board.ids().includes('sketch.combine'), host === 'shaper', `${tag} C: Combine only where the host opts in to profiles`);
     if (!phone) await shot(`${host}-ribbon-on-board.png`, 'body');
-    // the board asks for its icons (SPEC 4.3 / TASK 1188c): Select comes back as a 32 x 32 rgba4444 colour thumbnail (2048 bytes: #111 outline + white fill),
-    // while Line and every other tool come back as a 32 x 32 tinted a4 picture (512 bytes)
-    const iconIdOf = (wid) => { let icon = null; const find = (items) => { for (const it of items || []) { if (it.id === wid) icon = it.icon; find(it.items); } }; board.layout.pages.forEach((p) => find(p.items)); return icon; };
-    const iconIds = []; const walkIcons = (items) => { for (const it of items || []) { if (it.icon) iconIds.push(it.icon); walkIcons(it.items); } }; board.layout.pages.forEach((p) => walkIcons(p.items));
+    // TASK 1189c: Tools page arrives as Palette 1.03 sliding rows (no section titles), dividers between rows, vertical divider after Select
+    const toolsPage = board.layout.pages.find((p) => p.id === 'tools');
+    assert.deepEqual(toolsPage.items.map((it) => it.type), ['row', 'divider', 'row', 'divider', 'row', 'divider', 'row'], `${tag} C: 4 sliding rows separated by edge-to-edge dividers`);
+    const toolRows = toolsPage.items.filter((it) => it.type === 'row');
+    assert.deepEqual(toolRows.map((r) => r.id), ['create', 'modify', 'inspect', 'constrain'], `${tag} C: row ids = section keys`);
+    for (const r of toolRows) assert.deepEqual([r.scroll, r.show, r.icon, r.labels], ['x', 3.5, 54, false], `${tag} C: row ${r.id} sliding-row properties`);
+    assert.equal(toolRows[0].items[0].id, 'tool.select', `${tag} C: Select leads row 1`);
+    assert.deepEqual(toolRows[0].items[1], { type: 'divider' }, `${tag} C: vertical divider after Select`);
+    assert.equal(board.layout.skin.buttons, 'flat', `${tag} C: skin.buttons is flat`);
+    // the board asks for its icons (SPEC 4.3 / TASK 1188c / 1189c): Select comes back as a 54 x 54 rgba4444 colour thumbnail (5832 bytes: #111 outline + white fill),
+    // while Line and every other tool come back as a 54 x 54 tinted a4 picture (1458 bytes)
+    const iconIdOf = (wid) => { let icon = null; const find = (items) => { for (const it of items || []) { if (it.id === wid && typeof it.icon === 'string') icon = it.icon; find(it.items); } }; board.layout.pages.forEach((p) => find(p.items)); return icon; };
+    const iconIds = []; const walkIcons = (items) => { for (const it of items || []) { if (typeof it.icon === 'string') iconIds.push(it.icon); walkIcons(it.items); } }; board.layout.pages.forEach((p) => walkIcons(p.items));
+    const iconRawStart = board.raw.length;
     board.sock.send(JSON.stringify({ t: 'need', icons: iconIds }));
     await board.waitFor(() => { const got = new Set(board.msgs.filter((m) => m.t === 'icons').flatMap((m) => m.icons.map((i) => i.id))); return iconIds.every((id) => got.has(id)); }, 'every icon the board asked for');
     const sentIcons = new Map(board.msgs.filter((m) => m.t === 'icons').flatMap((m) => m.icons).map((ic) => [ic.id, ic]));
     const selectIconId = iconIdOf('tool.select'), lineIconId = iconIdOf('tool.line');
     assert(selectIconId && lineIconId, `${tag} C: Select and Line both have board icon ids`);
     const selectIc = sentIcons.get(selectIconId), lineIc = sentIcons.get(lineIconId);
-    assert.equal(selectIc.format, 'rgba4444', `${tag} C: Select arrives as colour rgba4444`);
+    assert.deepEqual([selectIc.size, selectIc.format], [54, 'rgba4444'], `${tag} C: Select arrives as 54 px colour rgba4444`);
     const selectBytes = Buffer.from(selectIc.data, 'base64');
-    assert.equal(selectBytes.length, 2048, `${tag} C: Select rgba4444 is 32 x 32 x 2 bytes`);
+    assert.equal(selectBytes.length, 54 * 54 * 2, `${tag} C: Select rgba4444 is 54 x 54 x 2 bytes`);
     let darkOutlinePx = 0, whiteFillPx = 0;
-    for (let i = 0; i < 1024; i++) {
+    for (let i = 0; i < 54 * 54; i++) {
       const r = selectBytes[i * 2] >> 4, g = selectBytes[i * 2] & 15, b = selectBytes[i * 2 + 1] >> 4, a = selectBytes[i * 2 + 1] & 15;
       if (a >= 12 && r <= 2 && g <= 2 && b <= 2) darkOutlinePx++;
       if (a >= 12 && r === 15 && g === 15 && b === 15) whiteFillPx++;
     }
-    assert(darkOutlinePx >= 40 && whiteFillPx >= 40, `${tag} C: Select rgba4444 keeps #111 outline (${darkOutlinePx} px) and white fill (${whiteFillPx} px)`);
-    assert.equal(lineIc.format, 'a4', `${tag} C: Line arrives as tinted a4`);
-    assert.equal(Buffer.from(lineIc.data, 'base64').length, 512, `${tag} C: Line a4 is 32 x 32 / 2 bytes`);
+    assert(darkOutlinePx >= 100 && whiteFillPx >= 100, `${tag} C: Select rgba4444 keeps #111 outline (${darkOutlinePx} px) and white fill (${whiteFillPx} px)`);
+    assert.deepEqual([lineIc.size, lineIc.format], [54, 'a4'], `${tag} C: Line arrives as 54 px tinted a4`);
+    assert.equal(Buffer.from(lineIc.data, 'base64').length, (54 * 54) / 2, `${tag} C: Line a4 is 54 x 54 / 2 bytes`);
     for (const ic of sentIcons.values()) {
       if (ic.id === selectIconId) continue;
-      assert.equal(ic.format, 'a4', `${tag} C: non-Select icon ${ic.id} stays tinted a4`);
-      assert.equal(Buffer.from(ic.data, 'base64').length, 512, `${tag} C: icon ${ic.id} is 32 x 32 a4`);
+      assert.deepEqual([ic.size, ic.format], [54, 'a4'], `${tag} C: non-Select icon ${ic.id} stays 54 px tinted a4`);
+      assert.equal(Buffer.from(ic.data, 'base64').length, (54 * 54) / 2, `${tag} C: icon ${ic.id} is 54 x 54 a4`);
     }
     // Trim and Break apart on a one-colour picture (the board tints the alpha): TASK 1180 made them differ by shape, not only by a dot's colour
     const pic = (wid) => {
@@ -250,8 +291,13 @@ async function phase(host, { phone = false } = {}) {
       return [...bytes].flatMap((b) => [b >> 4, b & 15]); };
     const trimPic = pic('tool.trim'), breakPic = pic('tool.break');
     const apart = trimPic.filter((a, i) => Math.abs(a - breakPic[i]) >= 8).length;
-    assert(apart >= 60, `${tag} C: Trim and Break differ in ${apart} of 1024 pixels on the board (>= 60 wanted; origin/main's icons: 34)`);
-    console.log(`${tag} C: Select rgba4444 (dark=${darkOutlinePx}px white=${whiteFillPx}px), Line a4; Trim / Break differ in ${apart} of 1024 pixels`);
+    assert(apart >= 150, `${tag} C: Trim and Break differ in ${apart} of ${54 * 54} pixels on the board (>= 150 wanted)`);
+    const layoutWireBytes = Buffer.byteLength(JSON.stringify(board.layout), 'utf8');
+    const iconMsgs = board.raw.slice(iconRawStart).filter((x) => x.t === 'icons');
+    const iconsWireBytes = iconMsgs.reduce((s, x) => s + x.bytes, 0);
+    const thumbWireBytes = Buffer.byteLength(JSON.stringify(selectIc), 'utf8');
+    const a4WireBytes = [...sentIcons.values()].filter((ic) => ic.id !== selectIconId).reduce((s, ic) => s + Buffer.byteLength(JSON.stringify(ic), 'utf8'), 0);
+    console.log(`${tag} C: Select 54px rgba4444 (dark=${darkOutlinePx}px white=${whiteFillPx}px), Line 54px a4; Trim / Break differ in ${apart} of ${54 * 54} px; first-load wire: layout=${layoutWireBytes}B icons=${iconsWireBytes}B (${iconMsgs.length} msgs, ${sentIcons.size} icons: thumb=${thumbWireBytes}B a4=${a4WireBytes}B) total=${layoutWireBytes + iconsWireBytes}B`);
 
     board.tap('tool.line');
     await waitFor(`${JSON.stringify(`tool-line`)} === [...document.querySelectorAll('#${H.ribbon} .sk-ribbon-btn.active')].map((b) => b.id).join(',')`, 'the board\'s Line tap switches the app to Line');
@@ -342,8 +388,8 @@ async function phase(host, { phone = false } = {}) {
     board.tap('tool.polygon');
     await board.waitFor(() => board.values['tool.polygon'].lit === true, 'Polygon again after Rect check');
 
-    // ── D. another stage (Shaper's Toolpath 'prepare', SketchStudio's Drawing): the Design panels leave the board (its splash), a tap there reaches nothing ──
-    const other = host === 'shaper' ? 'prepare' : 'drawing';
+    // ── D. another stage (Shaper's Review / Prepare, SketchStudio's Drawing): Design panels leave the board, a Design tap there reaches nothing ──
+    const other = host === 'shaper' ? 'review' : 'drawing';
     const stage = (id) => evalJs(`(document.querySelector('.sk-header-tab[data-tab="${id}"]').click(), document.documentElement.dataset.skStage)`);
     const revBefore = board.layout.rev;
     assert.equal(await stage(other), other, `${tag} D: <html data-sk-stage> names ${other}`);
@@ -400,8 +446,8 @@ await phase('sketchstudio', { phone: true });
       for (const [app, ready] of [['penplotter', '.sk-style-panel'], ['trace', '.sk-style-panel']]) {
         await cdp.navigate(`http://127.0.0.1:${cdp.port}/apps/${app}/index.html`, 20000);
         await cdp.waitFor(`!!document.querySelector('${ready}')`, app + ' settings panel');
-        const r = await cdp.evalJs(`({ row: !!document.querySelector('[data-row="ESP_PANEL"]'), tab: !!document.querySelector('.sk-style-tab[data-tab="esp"]'), tabs: [...document.querySelectorAll('.sk-style-tab')].map((t) => t.dataset.tab) })`);
-        assert.deepEqual([r.row, r.tab], [false, false], `${app}: no ESP panel row or tab: ${JSON.stringify(r)}`);
+        const r = await cdp.evalJs(`({ row: !!document.querySelector('[data-row="ESP_PANEL"]'), tab: !!document.querySelector('.sk-style-tab[data-tab="esp"]'), settings: !!document.querySelector('.esp-settings'), connect: !!document.querySelector('.esp-connect'), tabs: [...document.querySelectorAll('.sk-style-tab')].map((t) => t.dataset.tab) })`);
+        assert.deepEqual([r.row, r.tab, r.settings, r.connect], [false, false, false, false], `${app}: no ESP panel row, tab, boardSettings or connect control: ${JSON.stringify(r)}`);
         console.log(`${app} ok: tabs ${r.tabs.join(',')}`);
       }
     } finally { await cdp.close(); }

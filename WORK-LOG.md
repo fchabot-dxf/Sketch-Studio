@@ -21051,3 +21051,55 @@ Advisor re-vendored espPanel.js at esp32-lab c4be9f7 (the popover ignores a synt
 - Updated `tests/app-icons-1188-node.test.js` (29 icons, 23 ribbon lib names), `tests/app-icons-1188-live.test.js` (29/29 offline + Select `#111` outline & white fill on light SketchStudio and dark Shaper themes, active and inactive), and `tests/esp-panel-1180-live.test.js` (fake board advertises `formats: ['a4', 'rgba4444']`; asserts `tool.select` arrives as `rgba4444` 2048 B with `dark=182px white=87px` and `tool.line` + all other tools arrive as `a4` 512 B).
 - Evidence in `.evidence/1188c/`: light/dark ribbon active & inactive crops + verbatim decoded `rgba4444` fake-board Select tile beside tinted `a4` Line.
 - Verification: `npm run gate:quick` -> `GATE tier=quick jobs=quick=22 files=804 pass=804 fail=0 elapsed=688s` (`PROFILES-LEFT 0`); `app-icons-1188-node`, `esp-panel-1180-node`, `app-icons-1188-live`, and `esp-panel-1180-live` (live tests run alone under the shared CPU lock short lane) all exit 0.
+
+## TURN 1189
+- Re-vendored the ESP Panel JS client byte-for-byte from `D:\APPS\ESP32-S3-Touch-LCD-2.8` commit `b2413941672e044604e736b0d63b034affd390e6` into `packages/ui/vendor/esp-panel/`:
+  - `espPanel.js` blob `3674c7fab0568a835c878d2cc85780fa5680e26d` (src = dst, md5 `75b8ea6d02213b981a1cdb94ad9fc746`);
+  - `panelProfile.js` blob `153c2cefacfea94d1a92661105e0d5ad342d827d` (src = dst, md5 `2c2feca904a505859fd419758fe76205`).
+  - Updated `packages/ui/vendor/esp-panel/README.txt` and the pinned commit SHA in `tests/esp-panel-1180-node.test.js`.
+- Declared `link.boardSettings(null, ...)` ONCE in `packages/ui/esp-panel-design.js` (`mountEspPanelSetting`, hosts SketchStudio and Shaper only; absent in Pen Plotter and Trace):
+  - Fixed `BOARD_WINDOW_LAYOUT` table (0–100 coords, `design`/`prepare` × `wide`/`phone` at `< 640 px`, measured once with board off; zero `getBoundingClientRect` and zero writes to client `data-esp-placed`).
+  - Types: `tools` (`kind: 'toolbar'`, label `'Tools'`, `panels: ['tools', 'add']`), `settings` (`kind: 'settings'`, label `'Tool options'`, `panels: ['options', 'card.*']`, `onScreen: false`), `steps` (Shaper only via `contexts`, `kind: 'steps'`, label `'Operations'`, `panels: ['ops']`, `when: onPrep`), `quick` (`kind: 'quick'`, `panels: ['quick']`, `when: onDesign`, `onScreen: false`).
+  - Modes: `Tools` (`board: ['tools'], offSite: ['tools']`, default), `Tools + settings` (`board: ['tools', 'settings'], offSite: ['tools']`), `Everything` (`board: ['tools', 'settings', 'steps', 'quick'], offSite: ['tools', 'steps']`). Actions: `Undo`, `Redo` (`edit.undo` / `edit.redo`). `stop()` tears down `offStage` and `bs.destroy()`.
+- Updated `apps/shaper/src/esp-prepare.js`: removed `placedOf` and updated `prepareAdapter.onLayoutChange(onDevice, offScreen)` to refit by `offScreen` (`INTEGRATING.md:244-245`), with an `entering` flag so entering Prepare from Design learns the entry off-screen set without breaking Design->Prepare view carry (TASK 1172), since `link.placement(id)` only returns `'device' | 'screen'` and `leavesScreen(id)` (`espPanel.js:1286`) is internal.
+- Updated tests (`tests/esp-panel-1180-node.test.js`, `tests/esp-panel-1180-live.test.js`, `tests/esp-prepare-1182-live.test.js`, `tests/helpers/esp-connect-1184-live.js`): verified all 3 modes on Design and Prepare (pages received on fake board + hidden app regions), reload persistence, leaving the board restoring every panel, absence of legacy `.esp-menu-row` switches, absence of `getBoundingClientRect`/`data-esp-placed` writes in `esp-panel-design.js`, and absence of `boardSettings` in Pen Plotter and Trace.
+- Evidence in `.evidence/1189/` (local, untracked): desktop Design/Prepare/Prepare-Everything popovers, phone bottom sheet, and Design/Prepare app screenshots in Tools and Everything modes.
+- Verification: `npm run gate:quick` -> `GATE tier=quick jobs=quick=22 files=804 pass=804 fail=0 elapsed=6955s` (`PROFILES-LEFT 0`); all 8 ESP live tests (`esp-panel-1180-live`, `esp-prepare-1182-live`, and all 6 `esp-connect-1184-*-live`) + `esp-panel-1180-node`, `esp-prepare-1182-node`, `esp-prepare-1183-node`, `fusion-panel-881-node`, `site-closure` all green on `ae1e32a8`.
+
+## TURN 1189b
+- Re-vendored `packages/ui/vendor/esp-panel/espPanel.js` byte-for-byte from `D:\APPS\ESP32-S3-Touch-LCD-2.8` commit `fea556212e7a0a23d7e5b016d83aa8f1a4f70a8e` (public `link.leavesScreen(id)`):
+  - `espPanel.js` blob `9d6cdb171a0fc76a809f807661b422882724d283` (src = dst); `panelProfile.js` unchanged at `153c2cefacfea94d1a92661105e0d5ad342d827d`.
+  - Updated `packages/ui/vendor/esp-panel/README.txt` and the commit pin in `tests/esp-panel-1180-node.test.js`.
+- Removed the `entering` workaround and `link.onDevice` read from `apps/shaper/src/esp-prepare.js`: before `link.pushContext()`, `placed = link.state === 'linked' ? PREP_IDS.filter((id) => link.leavesScreen(id)).join() : ''`, and `onLayoutChange(onDevice, offScreen)` compares only `now !== placed` (preserving TASK 1172 Design->Prepare view carry while never swallowing a real mode change right after entry). Updated `standInLink` in `tests/esp-prepare-1182-node.test.js` and `tests/esp-prepare-1183-node.test.js` to mock `leavesScreen: () => false`.
+- Fail-first test in `tests/esp-prepare-1182-live.test.js`:
+  - Immediate `Tools -> Everything` click right after entering Prepare from Review: FAILED on the `entering`-flag code (`2be86278`, `before === after`: `{"dx":46,"dy":46,"w":623,"h":312}` -> `AssertionError: immediate Tools -> Everything after entering Prepare refitted the view`) and PASSED with `link.leavesScreen` (`before {"dx":46,"dy":46,"w":623,"h":312}` -> `after {"dx":-110,"dy":0,"w":883,"h":442}`).
+  - Entering Prepare from Design with `Operations` already off-screen (`Everything` mode) keeps Design's carried view (`maxDiff < 0.05`, TASK 1172).
+- Verification: `npm run gate:quick` -> `GATE tier=quick jobs=quick=22 files=804 pass=804 fail=0 elapsed=2979s` (`PROFILES-LEFT 0`); direct runs on `c5ce8933` (live tests each alone under `cpu_lock` short lane): `esp-panel-1180-node`, `esp-prepare-1182-node` (59 checks), `esp-prepare-1183-node` (66 checks), `esp-prepare-1182-live`, `esp-panel-1180-live`, `esp-connect-1184-shaper-desktop-live`, `esp-connect-1184-shaper-away-live`, `esp-connect-1184-shaper-phone-live` all exit 0.
+
+## TURN 1189c
+- Re-vendored the ESP Panel JS client byte-for-byte from `D:\APPS\ESP32-S3-Touch-LCD-2.8` commit `ff37005c7201ab6b2fdf8e50e1137a9a595c1a6f` (Palette 1.03: sliding rows, icons up to 56 px, dividers):
+  - `espPanel.js` blob `fd8841bc825e4c40f7cb0940e740c21059315e18` (src = dst);
+  - `panelProfile.js` blob `3e0e01bd67f71ed1ddd94e1aed8637f23d364f46` (src = dst).
+  - Updated `packages/ui/vendor/esp-panel/README.txt` and the commit pin in `tests/esp-panel-1180-node.test.js`.
+- Replaced the `'tools'` panel in `packages/ui/esp-panel-design.js` (`toolRows`, `TOOL_ICON_PX = 54`) with Palette 1.03 sliding rows matching `.evidence/sim/board-toolbar-rows7-drawing.png`:
+  - 4 sliding rows (`id`: `create`, `modify`, `inspect`, `constrain`), no section titles, each `{ type: 'row', id: section.key, scroll: 'x', show: 3.5, icon: 54, labels: false, items }`, separated by edge-to-edge `{ type: 'divider' }` between rows.
+  - Row 1 (`create`) starts with `Select` (`thumb` at 54 px `rgba4444` only) followed immediately by `{ type: 'divider' }` and `Create`'s tools in the user's bar order (`sectionInUserOrder`). Every non-Select tool stays tinted `a4` at 54 px.
+  - `DESIGN_SKIN.buttons` was already `'flat'` (SPEC 5.3 skin token, unchanged for other pages). Quick, Tool options, Shaper's `esp-prepare.js`, `BOARD_WINDOW_LAYOUT`, `boardSettings`, Pen Plotter, and Trace were left untouched.
+- Tests (`tests/esp-panel-1180-node.test.js`, `tests/esp-panel-1180-live.test.js`): fail-first proven on the old grid declaration (`AssertionError: 4 sliding rows separated by edge-to-edge dividers`, got `['section' x5]`); updated fake board `hello` to Palette 1.03 (`icon.sizes: [32, 56]`, `rows: ['slide', 'divider']`); asserted row properties, ids, dividers, Select 54 px `rgba4444` (5832 B raw, dark=571 px, white=280 px), Line & non-Select 54 px `a4` (1458 B raw), Trim vs Break 266/2916 px apart, and Pen Plotter/Trace absence.
+- First-load wire measurements on the fake board (real Bluetooth time cannot be measured on the fake board; `.evidence/1189c/first-load-bytes.txt`):
+  - SketchStudio (28 tools): `layout=3325 B`, `icons=61785 B` (5 msgs, 28 icons; envelope=143 B), `total=65110 B` (`Select` 54 px `rgba4444`: raw 5832 B / json 7831 B; 27 × 54 px `a4`: raw 39366 B / json 53811 B).
+  - Shaper (30 tools): `layout=3474 B`, `icons=65773 B` (5 msgs, 30 icons; envelope=145 B), `total=69247 B` (`Select` 54 px `rgba4444`: raw 5832 B / json 7831 B; 29 × 54 px `a4`: raw 42282 B / json 57797 B).
+- Evidence in `.evidence/1189c/`: `fake-board-sketchstudio-tools.png` (`96D40511F78397B4475C0D8203336910`), `fake-board-shaper-tools.png` (`AF9E8FCAE6B4E0E7EFBB4CFAD6CEFA9C`), `first-load-bytes.txt`.
+- Verification: `npm run gate:quick` -> `GATE tier=quick jobs=quick=22 files=804 pass=804 fail=0 elapsed=377s` (`PROFILES-LEFT 0`); direct runs on `cec665dd`: `esp-panel-1180-node`, `esp-prepare-1182-node` (59 checks), `esp-prepare-1183-node` (66 checks), and all 8 ESP live tests (`esp-panel-1180-live`, `esp-prepare-1182-live`, and all 6 `esp-connect-1184-*-live`, each run alone under `cpu_lock` short lane) all exit 0.
+
+
+## TURN 1189d
+- Re-vendored `packages/ui/vendor/esp-panel/espPanel.js` byte-for-byte from `D:\APPS\ESP32-S3-Touch-LCD-2.8` commit `1b2b7e10986649b824de2424aa5e2cdfda091d4d` (`1b2b7e1`, client stale layout/`set()` race fixes + Palette 1.04 units & density):
+  - `espPanel.js` blob `74cea4d034c1c3b3a57ebe95bf2d8b975c5b62f2` (src = dst, 210,392 B);
+  - `panelProfile.js` unchanged, blob `3e0e01bd67f71ed1ddd94e1aed8637f23d364f46` (src = dst, untouched).
+  - Updated `packages/ui/vendor/esp-panel/README.txt` and the commit pin in `tests/esp-panel-1180-node.test.js:148`.
+- Checked `1b2b7e1:panel/SPEC.md` section 4.1 "Units" against our declarations (`packages/ui/esp-panel-design.js`, `apps/shaper/src/esp-prepare.js`): all lengths (`icon: 54`, `show: 3.5`, etc.) are in units (`1 unit = 1 px` on the 240×320 2.8" board, `scale: 1`), and neither file branches on `240`/`320` or uses pixel-sized `image`/`model`/`height` boxes. Nothing draws at a different real size on the 240×320 board; no declarations changed.
+- Verification on `3fd14e85`:
+  - 3 ESP node tests (direct): `esp-panel-1180-node.test.js` (`ok`), `esp-prepare-1182-node.test.js` (`ok (59 checks)`), `esp-prepare-1183-node.test.js` (`ok (66 checks)`).
+  - All 8 ESP live tests (each run alone under `cpu_lock` short lane): `esp-panel-1180-live`, `esp-prepare-1182-live`, `esp-connect-1184-sketchstudio-{desktop,away,phone}-live`, `esp-connect-1184-shaper-{desktop,away,phone}-live` — all exit 0.
+  - `npm run gate:quick`: `GATE tier=quick jobs=quick=22 files=804 pass=804 fail=0 elapsed=308s` (`PROFILES-LEFT 0`).

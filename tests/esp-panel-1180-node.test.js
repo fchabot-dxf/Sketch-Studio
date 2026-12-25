@@ -35,11 +35,28 @@ saveSection('sketchstudio', 'create', { order, off: new Set([ids[0]]) }); // the
 const userOrder = sectionInUserOrder('sketchstudio', create).map(ribbonToolId);
 assert.deepStrictEqual(userOrder, [...order.filter((id) => id !== ids[0]), ids[0]], 'his order, his bar first, the dropdown-only Line last');
 const toolsPanel = designProfile({ hostId: 'sketchstudio' }).panels.find((p) => p.id === 'tools');
-const createGrid = toolsPanel.items().find((s) => s.title === 'Create').items[0];
-assert.deepStrictEqual(createGrid.items.map((t) => t.id), userOrder.map((id) => sectionTools(create).find((t) => ribbonToolId(t) === id).shortcut), 'the board\'s Create tiles = his order (ids = shortcut ids)');
+const toolItems = toolsPanel.items();
+// TASK 1189c: Tools page uses Palette 1.03 sliding rows (no section titles), edge-to-edge dividers between rows, Select + vertical divider leading Create
+assert.deepStrictEqual(toolItems.map((it) => it.type), ['row', 'divider', 'row', 'divider', 'row', 'divider', 'row'], '4 sliding rows separated by edge-to-edge dividers (no section headers)');
+const rows = toolItems.filter((it) => it.type === 'row');
+assert.deepStrictEqual(rows.map((r) => r.id), ['create', 'modify', 'inspect', 'constrain'], 'each sliding row has id = its section.key');
+for (const r of rows) {
+  assert.deepStrictEqual([r.scroll, r.show, r.icon, r.labels], ['x', 3.5, 54, false], `row ${r.id}: scroll x, show 3.5, icon 54, labels false`);
+  for (const it of r.items) assert(['button', 'toggle', 'divider'].includes(it.type), `row ${r.id}: only buttons, toggles and dividers allowed (got ${it.type})`);
+}
+const createRow = rows.find((r) => r.id === 'create');
+assert.strictEqual(createRow.items[0].id, 'tool.select', 'Select leads the Create sliding row');
+assert(createRow.items[0].thumb && !createRow.items[0].icon, 'Select uses colour thumb only');
+assert.deepStrictEqual(createRow.items[1], { type: 'divider' }, 'vertical divider immediately follows Select inside the sliding row');
+for (const r of rows) for (const it of r.items) {
+  if (it.type === 'button' && it.id !== 'tool.select') assert(it.icon && !it.thumb, `${it.id}: non-Select tool stays tinted icon (no thumb)`);
+}
+assert.deepStrictEqual(createRow.items.slice(2).map((t) => t.id), userOrder.map((id) => sectionTools(create).find((t) => ribbonToolId(t) === id).shortcut), 'the board\'s Create tiles = his order (ids = shortcut ids)');
 assert.deepStrictEqual(sectionInUserOrder('shaper', create).map(ribbonToolId), ids, 'per app: Shaper keeps its own (declared) layout');
-const shaperModify = designProfile({ hostId: 'shaper', profiles: true }).panels.find((p) => p.id === 'tools').items().find((s) => s.title === 'Modify').items[0].items.map((t) => t.id);
-assert(shaperModify.includes('sketch.combine') && !designProfile({ hostId: 'sketchstudio' }).panels.find((p) => p.id === 'tools').items().find((s) => s.title === 'Modify').items[0].items.some((t) => t.id === 'sketch.combine'), 'Combine only where the host opts in to profiles');
+const shaperModify = designProfile({ hostId: 'shaper', profiles: true }).panels.find((p) => p.id === 'tools').items().find((r) => r.id === 'modify').items.map((t) => t.id);
+const studioModify = designProfile({ hostId: 'sketchstudio' }).panels.find((p) => p.id === 'tools').items().find((r) => r.id === 'modify').items.map((t) => t.id);
+assert(shaperModify.includes('sketch.combine') && !studioModify.includes('sketch.combine'), 'Combine only where the host opts in to profiles');
+assert.strictEqual(DESIGN_SKIN.buttons, 'flat', 'skin.buttons is flat (buttons without a face)');
 saveSection('sketchstudio', 'create', null);
 
 // ── 2. the skin's sources ──
@@ -123,11 +140,23 @@ assert.strictEqual(SettingsManager.get('GRID_MODE'), 'points', 'Grid Style: the 
 assert.strictEqual(adapter.get('setting.GRID_MODE'), 'points');
 assert.strictEqual(state.history.length, histBefore, 'tool settings record no undo step');
 
-// ── 5. the vendored client loads only when turned on ──
+// ── 5. the vendored client loads only when turned on, and boardSettings is declared once for SketchStudio & Shaper only ──
 const designSrc = read('packages/ui/esp-panel-design.js');
 assert(!/^import[^;]*vendor\/esp-panel/m.test(designSrc), 'no static import of the vendored client');
 assert.strictEqual((designSrc.match(/import\('\.\/vendor\/esp-panel\/panelProfile\.js'\)/g) || []).length, 1, 'one dynamic import, in start()');
 for (const f of ['espPanel.js', 'panelProfile.js']) assert(fs.existsSync(path.join(ROOT, 'packages/ui/vendor/esp-panel', f)), f + ' vendored');
-assert(/e9904939db610d112d6a26698036b85e7929fe18/.test(read('packages/ui/vendor/esp-panel/README.txt')), 'the README names the esp32-lab commit');
+assert(/1b2b7e10986649b824de2424aa5e2cdfda091d4d/.test(read('packages/ui/vendor/esp-panel/README.txt')), 'the README names the esp32-lab commit');
+// TASK 1189: boardSettings declared once in esp-panel-design.js with kind 'toolbar' (not 'tools'), absent in Pen Plotter and Trace
+assert.strictEqual((designSrc.match(/link\.boardSettings\(/g) || []).length, 1, 'one boardSettings declaration, in mountEspPanelSetting');
+assert(/kind:\s*'toolbar'/.test(designSrc) && !/kind:\s*'tools'/.test(designSrc), "tools type uses PANEL_TYPES kind 'toolbar' (not 'tools')");
+assert(/default:\s*'tools'/.test(designSrc), "default board mode is 'tools'");
+assert(!designSrc.includes('getBoundingClientRect') && !designSrc.includes("setAttribute('data-esp-placed'"), 'boardSettings uses fixed BOARD_WINDOW_LAYOUT table, never getBoundingClientRect or mutating data-esp-placed');
+for (const host of ['penplotter', 'trace']) {
+  const dir = path.join(ROOT, 'apps', host);
+  const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));
+  for (const f of walk(dir).filter((p) => /\.(js|mjs|html)$/.test(p))) {
+    assert(!fs.readFileSync(f, 'utf8').includes('boardSettings'), `${path.relative(ROOT, f)}: no boardSettings in ${host}`);
+  }
+}
 
 console.log(`esp-panel-1180-node: ok (Create in his order ${userOrder.join(' ')}; skin ${Object.keys(DESIGN_SKIN).length} tokens)`);

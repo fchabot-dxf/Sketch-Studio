@@ -218,7 +218,6 @@ export function espPrepareContexts(board) {
   return { declared, mount: (link) => {
     let prepCtx = null, cardCtx = null, placed = '';
     const PREP_IDS = ['ops', 'add'];
-    const placedOf = () => (link.state === 'linked' ? PREP_IDS.filter((id) => link.placement(id) === 'device').join() : '');
     const prepareAdapter = {
       get(key) {
         if (key === OPS_LIST) return opsRows(board);
@@ -243,10 +242,11 @@ export function espPrepareContexts(board) {
         if (b) b.onClick();
       },
       // Operations or Add left the screen for the board (or came back) while the Prepare pages show: the drawing is fitted again in the room there is now. Entering
-      // Prepare with them already placed is no change (`placed`: learned when the context is pushed), so Toolpath keeps following Design's view (TASK 1172)
-      onLayoutChange(onDevice) {
+      // Prepare with them already off the screen is no change (`placed`: read from link.leavesScreen before pushContext), so Toolpath keeps following Design's view (TASK 1172)
+      onLayoutChange(onDevice, offScreen) {
         if (cardCtx) return; // an open card's pages replace them for a while: no fit (they come back when it closes)
-        const now = PREP_IDS.filter((id) => onDevice.has(id)).join();
+        const off = offScreen || onDevice;
+        const now = PREP_IDS.filter((id) => off.has(id)).join();
         if (now !== placed) board.fit();
         placed = now;
       },
@@ -260,11 +260,14 @@ export function espPrepareContexts(board) {
     function sync() {
       view = null;
       const inPrepare = shownStage() === PREPARE_STAGE;
-      if (inPrepare && !prepCtx) { placed = placedOf(); prepCtx = link.pushContext({ id: PREPARE_CTX, adapter: prepareAdapter }); }
+      if (inPrepare && !prepCtx) {
+        placed = link.state === 'linked' ? PREP_IDS.filter((id) => link.leavesScreen(id)).join() : '';
+        prepCtx = link.pushContext({ id: PREPARE_CTX, adapter: prepareAdapter });
+      }
       const open = inPrepare && viewNow() !== null;
       if (open && !cardCtx) cardCtx = link.pushContext({ id: CARD_CTX, adapter: cardAdapter });
       else if (!open && cardCtx) { const c = cardCtx; cardCtx = null; c.release(); }
-      if (!inPrepare && prepCtx) { const c = prepCtx; prepCtx = null; c.release(); }
+      if (!inPrepare && prepCtx) { const c = prepCtx; prepCtx = null; placed = ''; c.release(); }
       else if (prepCtx) prepCtx.update();
     }
     const offs = [board.onRefresh(sync), onStageChange(sync)];

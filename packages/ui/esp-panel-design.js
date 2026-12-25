@@ -10,8 +10,8 @@
 // in the drawer under the stage buttons (app-sidebar.js placeInDrawer): both shown by the client only while the board is on; its connectControl under the
 // setting's row (always shown). All of them follow the one link.
 //
-// What the board shows is DATA (designProfile): three panels, each placed by the USER on the board or on screen (in the shared Board menu opened from
-// the connectButton; nothing moves until he chooses: the client's default is the screen):
+// What the board shows is DATA (designProfile): three panels on Design (plus Shaper's Prepare contexts), placed by the client's shared Board modes
+// (link.boardSettings, TASK 1189: Tools [default], Tools + settings, Everything, plus custom page-by-page checkboxes in the Board menu opened from connectButton):
 //   Tool options  the active tool's own settings, first (context first): Polygon sides, Rect / Slot / Arc variant, Fillet radius, Offset distance (both in the
 //                 document unit), Mirror's Finish, and Construction while a drawing tool is on (each section's `when`: the tool). The page shows only while
 //                 the tool has options (its `when`), and comes to the front each time a tool with options is chosen (its `front`: every change of the tool,
@@ -55,6 +55,21 @@ export const ESP_PANEL_SETTING = 'ESP_PANEL';
 // The board's panels are the Design stage's. The shown stage is named on <html data-sk-stage> (app-shell.js markStage: every host switches its stage there);
 // the Design stage's id is the common step's (stage-names.js), the same in SketchStudio and Shaper.
 const DESIGN_STAGE = commonStage('design').id;
+const PREPARE_STAGE = commonStage('prepare').id;
+
+// TASK 1189: fixed window-region boxes (0-100 of the window) for boardSettings's 64 px layoutPicture, per stage and viewport
+// width (narrow < 640 px = phone, matching index.html; measured once from the real pages with the board off — SketchStudio
+// and Shaper share Design's layout; pure table, no live DOM measurement or client attribute writes at draw time).
+export const BOARD_WINDOW_LAYOUT = Object.freeze({
+  design: {
+    wide: { shape: 'wide', parts: [{ x: 0, y: 22, w: 100, h: 73 }], tools: { x: 0, y: 8, w: 100, h: 13 }, settings: null },
+    phone: { shape: 'phone', parts: [{ x: 0, y: 18, w: 100, h: 76 }], tools: { x: 0, y: 5, w: 100, h: 12 }, settings: null },
+  },
+  prepare: {
+    wide: { shape: 'wide', parts: [{ x: 0, y: 8, w: 100, h: 87 }], tools: { x: 0, y: 8, w: 100, h: 13 }, settings: { x: 83, y: 22, w: 16, h: 73 }, steps: { x: 1, y: 23, w: 24, h: 32 } },
+    phone: { shape: 'phone', parts: [{ x: 0, y: 5, w: 100, h: 89 }], tools: { x: 0, y: 5, w: 100, h: 12 }, settings: { x: 36, y: 18, w: 61, h: 60 }, steps: { x: 3, y: 80, w: 94, h: 14 } },
+  },
+});
 /** The stage shown now (its id on <html data-sk-stage>); TASK 1182: exported, a host's own board contexts follow it too (Shaper's Prepare: esp-prepare.js). */
 export const shownStage = () => document.documentElement.dataset.skStage;
 const designShown = () => shownStage() === DESIGN_STAGE;
@@ -138,14 +153,34 @@ export function sectionInUserOrder(appId, section, { profiles = false } = {}) {
   return idsInUserOrder(appId, section.key, tools.map(ribbonToolId), { fixed: section.fixed, defaultInBar: section.defaultInBar }).map((id) => byId.get(id));
 }
 
-// TASK 1188c: Select goes as a colour thumbnail (`thumb`, SPEC 6 rgba4444) so its white fill + #111 outline survive on the board (incl. over the lit accent fill); every other tool stays tinted a4.
+// TASK 1188c / 1189c: Palette 1.03 sliding-row toolbar (54 px icons). Select goes as a colour thumbnail (`thumb`, SPEC 6 rgba4444) so its white fill + #111 outline
+// survive on the board (incl. over the lit accent fill); every other tool stays tinted a4.
+const TOOL_ICON_PX = 54;
 const toolTile = (t) => ({
   type: 'button', id: t.shortcut, label: t.label,
-  ...(t.tool === TOOL_MODES.SELECT ? { thumb: appIcons.svg(t.lib, { size: 32 }) } : { icon: ribbonToolId(t) }),
+  ...(t.tool === TOOL_MODES.SELECT ? { thumb: appIcons.svg(t.lib, { size: TOOL_ICON_PX }) } : { icon: ribbonToolId(t) }),
   action: t.shortcut,
   ...(t.tool ? { toggle: true, lit: { bind: 'tool', eq: t.tool } } : {}),
   ...(t.shortcut === 'sketch.fix' ? { toggle: true, lit: 'lock.locked', enabled: 'lock.has' } : {}), // Lock: as its ribbon button (pressed = locked, off without a selection)
 });
+
+// TASK 1189c (Palette 1.03): Tools page as sliding rows (no section titles), one row per ribbon section with Select + vertical divider leading Create
+// so row 1 slides whole, and an edge-to-edge divider between rows; every row keeps its section.key id and the user's own bar order (sectionInUserOrder).
+function toolRows(hostId, { profiles = false } = {}) {
+  const selectSec = RIBBON_SECTIONS.find((s) => s.key === 'select');
+  const lead = selectSec ? [...sectionInUserOrder(hostId, selectSec, { profiles }).map(toolTile), { type: 'divider' }] : [];
+  const out = [];
+  for (const section of RIBBON_SECTIONS) {
+    if (section.key === 'select') continue;
+    if (out.length) out.push({ type: 'divider' });
+    const tiles = sectionInUserOrder(hostId, section, { profiles }).map(toolTile);
+    out.push({
+      type: 'row', id: section.key, scroll: 'x', show: 3.5, icon: TOOL_ICON_PX, labels: false,
+      items: section.key === 'create' ? [...lead, ...tiles] : tiles,
+    });
+  }
+  return out;
+}
 
 /** The ESP Panel profile of host `hostId` (data, read by the vendored panelProfile.js). ribbonEl: the element holding the host's ribbon (the Tools panel's
  *  place on screen); profiles: the host's ribbon opt-in (Shaper's Combine / Uncombine). contexts: TASK 1183, the host's own contexts declared up front
@@ -174,8 +209,7 @@ export function designProfile({ hostId, ribbonEl = null, profiles = false, conte
         items: OPTION_TOOLS.map((tool) => ({ type: 'section', title: toolEntry(tool).label, when: { bind: 'tool', eq: tool },
           items: [...(TOOL_OPTIONS[tool] || []), ...(CREATE_TOOLS.includes(tool) ? [constructionButton('options.construction')] : [])] })) },
       { id: 'tools', title: 'Tools', header: 'Tools', element: ribbonEl, when: ON_DESIGN,
-        items: () => RIBBON_SECTIONS.map((section) => ({ type: 'section', title: section.label,
-          items: [{ type: 'grid', cols: 5, labels: false, items: sectionInUserOrder(hostId, section, { profiles }).map(toolTile) }] })) },
+        items: () => toolRows(hostId, { profiles }) },
       { id: 'quick', title: 'Quick', header: 'Quick', element: null, when: ON_DESIGN,
         items: [
           { type: 'row', items: ['edit.undo', 'edit.redo'].map((id) => ({ type: 'button', id, label: defaultShortcut(id).label, action: id, enabled: `can.${id.slice(5)}` }))
@@ -239,7 +273,7 @@ export function designAdapter({ state, ribbon = null, canvas = null, notify = un
     },
     icon(id) {
       const t = RIBBON_TOOLS.find((x) => ribbonToolId(x) === id);
-      return t.lib ? appIcons.svg(t.lib, { size: 32 }) : iconMarkup(t.icon);
+      return t.lib ? appIcons.svg(t.lib, { size: TOOL_ICON_PX }) : iconMarkup(t.icon);
     },
     // the app's state may have changed: a tool switch, an undo step, a setting, the user's bar layout, the stage; the selection and Construction (X, the
     // canvas button) announce nothing, so after each pointer / key input as the ribbon re-syncs (tool-ribbon.js syncSoon)
@@ -299,7 +333,7 @@ const STATUS_TEXT = {
  *   show), stopped when it goes. None (the default): the Design panels only.
  */
 export function mountEspPanelSetting({ hostId, state, ribbon = null, ribbonEl = null, canvas = null, settingsRow = null, notify = undefined, profiles = false, contexts = null, settings = SettingsManager }) {
-  let link = null, connectRow = null, buttons = [], loading = false, shown = null, stopContexts = null;
+  let link = null, bs = null, offStage = null, connectRow = null, buttons = [], loading = false, shown = null, stopContexts = null;
   const onStatus = (s) => {
     if (s.state === 'connecting') return;
     if (!(s.state in STATUS_TEXT) || s.state === shown) { // the same state again (a retry), or a problem that changes no state: the Log has it
@@ -329,11 +363,43 @@ export function mountEspPanelSetting({ hostId, state, ribbon = null, ribbonEl = 
     // answering null leaves the value as it is (the board's - / + still set it). Typing it in the app's own value box is a later phase.
     link = mod.mountPanelProfile(designProfile({ hostId, ribbonEl, profiles, contexts: contexts ? contexts.declared : null }), designAdapter({ state, ribbon, canvas, notify, settings }),
       { storage: localStorage, onStatus, autoConnect: false, askText: () => Promise.resolve(null), toast: (text, kind) => showNotification(text, TOAST_LEVEL[kind] || 'info') }); // TASK 1184: the client's notes, our look
-    // TASK 1184 / 1187: the client's own connect controls (its states, words, dot and what a click does are the client's; size / look are its options):
-    // the full one under the row, always shown (the status stays visible); the compact connectButton beside the footer's Settings gear (desktop, phone sideways)
-    // and in the drawer (phone upright: the footer hides its item there), which opens the shared Board menu (including Board | Screen switches, TASK 1187)
-    // and shows only while the board is on (hideWhenAway: its own look for the board, which never says hello, so never takes it)
+    // TASK 1184 / 1187 / 1189: the client's own connect controls and shared Board modes (boardSettings, declared once here for hosts with the board profile):
+    // the full connectControl under the setting's row; the compact connectButton beside the footer's Settings gear (desktop, phone sideways) and in the drawer
+    // (phone upright: the footer hides its item there), which opens the shared Board menu showing Mode (Tools [default], Tools + settings, Everything), the
+    // BOARD_WINDOW_LAYOUT picture, page-by-page checkboxes, and BOOT/PWR actions (Undo / Redo); shown only while the board is on (hideWhenAway).
     injectConnectStyles();
+    const onDesign = () => shownStage() === DESIGN_STAGE;
+    const onPrep = () => !!contexts && shownStage() === PREPARE_STAGE;
+    const onBoardStage = () => onDesign() || onPrep();
+    const layoutNow = () => {
+      const stageLayout = onDesign() ? BOARD_WINDOW_LAYOUT.design : onPrep() ? BOARD_WINDOW_LAYOUT.prepare : null;
+      return stageLayout ? stageLayout[innerWidth < 640 ? 'phone' : 'wide'] : null;
+    };
+    const runKeyAction = (action) => () => { runAction(action, { state, notify }); if (ribbon) ribbon.refresh(); };
+    bs = link.boardSettings(null, {
+      types: [
+        { id: 'tools', kind: 'toolbar', label: 'Tools', panels: ['tools', 'add'], when: onBoardStage, site: () => layoutNow()?.tools ?? null },
+        { id: 'settings', kind: 'settings', label: 'Tool options', panels: ['options', 'card.*'], when: onBoardStage, onScreen: false, site: () => layoutNow()?.settings ?? null },
+        ...(contexts ? [{ id: 'steps', kind: 'steps', label: 'Operations', panels: ['ops'], when: onPrep, site: () => layoutNow()?.steps ?? null }] : []),
+        { id: 'quick', kind: 'quick', panels: ['quick'], when: onDesign, onScreen: false, site: null },
+      ],
+      window: () => {
+        const l = layoutNow();
+        return { shape: l ? l.shape : (innerWidth < 640 ? 'phone' : 'wide'), parts: l ? l.parts : [] };
+      },
+      modes: [
+        { id: 'tools', label: 'Tools', board: ['tools'], offSite: ['tools'] },
+        { id: 'toolsettings', label: 'Tools + settings', board: ['tools', 'settings'], offSite: ['tools'] },
+        { id: 'all', label: 'Everything', board: ['tools', 'settings', 'steps', 'quick'], offSite: ['tools', 'steps'] },
+      ],
+      default: 'tools',
+      actions: [
+        { id: 'undo', label: 'Undo', run: runKeyAction('edit.undo') },
+        { id: 'redo', label: 'Redo', run: runKeyAction('edit.redo') },
+      ],
+      onChange() {},
+    });
+    offStage = onStageChange(() => { if (bs) bs.redraw(); });
     connectRow = settingsRow ? link.connectControl(settingsRow) : null;
     for (const [place, look, where] of [[placeBesideSettings, 'outline', 'the footer Settings gear'], [placeInDrawer, 'plain', 'the drawer']]) {
       const handle = link.connectButton(null, { size: look === 'plain' ? 'medium' : 'small', look, hideWhenAway: true });
@@ -346,11 +412,13 @@ export function mountEspPanelSetting({ hostId, state, ribbon = null, ribbonEl = 
   }
   function stop() {
     if (!link) return;
+    if (offStage) offStage();
+    if (bs) bs.destroy();
     if (connectRow) connectRow.remove();
     for (const { handle, placed } of buttons) { handle.remove(); if (placed) placed.remove(); }
     if (stopContexts) stopContexts();
     link.destroy(); // closes the link: every panel is back on screen
-    link = null; connectRow = null; buttons = []; shown = null; stopContexts = null;
+    link = null; bs = null; offStage = null; connectRow = null; buttons = []; shown = null; stopContexts = null;
   }
   const follow = (key, value, all, meta) => {
     if (key !== null && key !== ESP_PANEL_SETTING) return;

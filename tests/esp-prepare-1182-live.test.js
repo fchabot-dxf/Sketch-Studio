@@ -29,7 +29,7 @@ fs.mkdirSync(EVID3, { recursive: true });
 
 function fakeBoard() {
   const wss = new WebSocketServer({ host: '127.0.0.1', port: 0 });
-  const b = { wss, sock: null, msgs: [], layout: null, values: {}, layouts: [] };
+  const b = { wss, sock: null, msgs: [], raw: [], layout: null, values: {}, layouts: [] };
   b.ready = new Promise((r) => wss.on('listening', r));
   wss.on('connection', (ws) => {
     b.sock = ws;
@@ -38,13 +38,14 @@ function fakeBoard() {
         if (!line.trim()) continue;
         const m = JSON.parse(line);
         b.msgs.push(m);
+        b.raw.push({ t: m.t, bytes: Buffer.byteLength(line, 'utf8'), m });
         if (m.t === 'layout') { b.layout = m; b.layouts.push(m); }
         if (m.t === 'set') for (const [id, v] of Object.entries(m.values)) b.values[id] = { ...(b.values[id] || {}), ...(v !== null && typeof v === 'object' && !Array.isArray(v) ? v : { value: v }) };
         if (m.t === 'ping') ws.send(JSON.stringify({ t: 'pong', n: m.n }));
       }
     });
     ws.send(JSON.stringify({ t: 'hello', v: 1, role: 'device', device: { name: 'Fake board 1182', kind: 'test' }, screen: { w: 240, h: 320, shape: 'rect', touch: true },
-      icon: { size: 32, format: 'a4' }, max: 15360 }));
+      icon: { size: 32, format: 'a4', sizes: [32, 56] }, rows: ['slide', 'divider'], max: 15360, skin: { colors: ['bg', 'sectionInk', 'sectionRule'], radius: [0, 16] } }));
   });
   b.url = () => `ws://127.0.0.1:${wss.address().port}/panel`;
   b.event = (id, kind, extra = {}) => b.sock.send(JSON.stringify({ t: 'event', rev: b.layout.rev, id, kind, ...extra }));
@@ -161,6 +162,38 @@ async function phase({ phone = false } = {}) {
     for (const id of ['op-type-pocket', 'op-type-exterior', 'op-recalculate', 'op-tool-table']) assert(board.item(id), `${tag} A: the board's Add has ${id}`);
     assert.equal(board.item('prepare-insert-stl'), null, `${tag} A: Insert STL (a file chooser: a press on the page only) is not on the board`);
     assert.equal(board.layout.pages[0].header, 'Add', `${tag} A: the page's header names it`);
+    // TASK 1191: Add page arrives as Palette 1.03 sliding rows (no section titles), edge-to-edge dividers between rows, 54 px a4 icons
+    const addPage = board.layout.pages.find((p) => p.id === 'add');
+    assert.deepEqual(addPage.items.map((it) => it.type), ['row', 'divider', 'row', 'divider', 'row'], `${tag} A (1191): Add page is 3 sliding rows separated by edge-to-edge dividers (no sections)`);
+    const addRows = addPage.items.filter((it) => it.type === 'row');
+    assert.deepEqual(addRows.map((r) => r.id), ['operations', 'recalculate', 'tools'], `${tag} A (1191): Add row ids = section keys`);
+    for (const r of addRows) {
+      assert.deepEqual([r.scroll, r.show, r.icon, r.labels], ['x', 3.5, 54, false], `${tag} A (1191): row ${r.id} sliding-row properties`);
+      assert.equal('title' in r, false, `${tag} A (1191): row ${r.id} has no section title`);
+      for (const b of r.items) {
+        assert.equal(b.type, 'button', `${tag} A (1191): ${b.id} is a button`);
+        assert(typeof b.label === 'string' && b.label.length > 0, `${tag} A (1191): ${b.id} carries a label`);
+        assert(typeof b.icon === 'string' && b.icon.length > 0, `${tag} A (1191): ${b.id} carries an icon id`);
+      }
+    }
+    assert.equal(board.layout.skin.buttons, 'flat', `${tag} A (1191): skin.buttons is flat`);
+    const addIconIds = addRows.flatMap((r) => r.items.map((b) => b.icon));
+    const addIconRawStart = board.raw.length;
+    board.sock.send(JSON.stringify({ t: 'need', icons: addIconIds }));
+    await board.waitFor(() => { const got = new Set(board.msgs.filter((m) => m.t === 'icons').flatMap((m) => m.icons.map((i) => i.id))); return addIconIds.every((id) => got.has(id)); }, 'every Add toolbar icon at 54 px');
+    const addSentIcons = new Map(board.msgs.filter((m) => m.t === 'icons').flatMap((m) => m.icons).map((ic) => [ic.id, ic]));
+    for (const id of addIconIds) {
+      const ic = addSentIcons.get(id);
+      assert.deepEqual([ic.size, ic.format], [54, 'a4'], `${tag} A (1191): Add icon ${id} arrives as 54 px a4`);
+      const bytes = Buffer.from(ic.data, 'base64');
+      assert.equal(bytes.length, (54 * 54) / 2, `${tag} A (1191): Add icon ${id} is 54 x 54 / 2 bytes`);
+      const nonZero = [...bytes].filter((v) => v !== 0).length;
+      assert(nonZero >= 20, `${tag} A (1191): Add icon ${id} is not blank (${nonZero} non-zero bytes)`);
+    }
+    const addLayoutWireBytes = Buffer.byteLength(JSON.stringify(board.layout), 'utf8');
+    const addIconMsgs = board.raw.slice(addIconRawStart).filter((x) => x.t === 'icons');
+    const addIconsWireBytes = addIconMsgs.reduce((s, x) => s + x.bytes, 0);
+    console.log(`${tag} A (1191): Add 3 sliding rows (${addIconIds.length} icons @ 54px a4); first-load wire: layout=${addLayoutWireBytes}B icons=${addIconsWireBytes}B (${addIconMsgs.length} msgs) total=${addLayoutWireBytes + addIconsWireBytes}B`);
     // Mode 2 (Tools + settings) on Prepare: opening an operation card sends card.* pages; closing returns Add; #prepare-ops stays on screen
     await openMenu();
     assert.deepEqual(await menuTypes(), ['Tools', 'Tool options', 'Operations'], `${tag} A: Prepare types only (no Quick on Prepare)`);

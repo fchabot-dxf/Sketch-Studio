@@ -25,7 +25,7 @@
 // What the board's API cannot say is left out and listed in WORK-LOG TURN 1182 / 1183 (never worked around here).
 
 import { docUnit, lengthDecimals } from '#core/settings-manager.js';
-import { shownStage, onStageChange, idsInUserOrder } from '#ui/esp-panel-design.js';
+import { shownStage, onStageChange, idsInUserOrder, TOOL_ICON_PX } from '#ui/esp-panel-design.js';
 import { CARD_TABS, CARD_CHOICES, COUNT_PRESETS, boundaryPresets, clearingChoices, cardCurrent, cardRows, cardStepper, rowHint, bitPickOf } from './cut-panel.js';
 import { stepFrom, stepIn } from './number-stepper.js';
 import { rowWords, rowMenu, tickLocked, movedKeys, OPS_EMPTY_WORDS } from './op-list.js';
@@ -49,19 +49,30 @@ export const PREPARE_PANELS = (board) => [
       { type: 'text', id: OPS_NONE_TEXT, bind: OPS_NONE_TEXT, wrap: true, when: OPS_NONE }, // the empty list's words (op-list.js)
       { type: 'list', id: OPS_LIST, tick: true, reorder: true, bind: OPS_LIST, action: OPS_LIST }, // each row's menu is its own (opsRows: the screen row's menu)
     ] },
-  // the toolbar's sections (prepare-stage.js toolbarGroups: the ribbon's), each button in the user's own bar order; a button only a press on the page can run
-  // (userGesture: the browser's file chooser) is not on the board
+  // TASK 1191 (Palette 1.03): the Prepare toolbar as sliding rows (no section titles), one row per toolbar section, edge-to-edge divider between rows;
+  // each button keeps its label (shown until the icon arrives) and svg (drawn at TOOL_ICON_PX); userGesture buttons (the file chooser) stay off the board
   { id: 'add', title: 'Add', header: 'Add', element: '#prepare-ribbon-frame',
-    items: () => toolbarSections(board).map((g) => ({ type: 'section', title: g.label,
-      items: [{ type: 'grid', cols: 3, items: g.buttons.map((b) => ({ type: 'button', id: b.id, label: b.label, svg: b.svg, action: b.id })) }] })) },
+    items: () => addRows(board) },
 ];
+function addRows(board) {
+  const out = [];
+  for (const g of toolbarSections(board)) {
+    if (out.length) out.push({ type: 'divider' });
+    out.push({
+      type: 'row', id: g.key, scroll: 'x', show: 3.5, icon: TOOL_ICON_PX, labels: false,
+      items: g.buttons.map((b) => ({ type: 'button', id: b.id, label: b.label, svg: b.svg, action: b.id })),
+    });
+  }
+  return out;
+}
 /** The toolbar's sections as the board lists them: the ribbon's declared groups (keyed as tool-ribbon.js keys them), each in the user's bar order. */
 export function toolbarSections(board) {
   return board.toolbar().map((g, i) => {
+    const key = String(g.label || 'group-' + i).toLowerCase();
     const buttons = g.buttons.filter((b) => !b.userGesture);
     const byId = new Map(buttons.map((b) => [b.id, b]));
-    const order = idsInUserOrder(TOOLBAR_APP, String(g.label || 'group-' + i).toLowerCase(), g.buttons.map((b) => b.id), { fixed: Boolean(g.fixed), defaultInBar: g.defaultInBar });
-    return { label: g.label, buttons: order.filter((id) => byId.has(id)).map((id) => byId.get(id)) };
+    const order = idsInUserOrder(TOOLBAR_APP, key, g.buttons.map((b) => b.id), { fixed: Boolean(g.fixed), defaultInBar: g.defaultInBar });
+    return { key, label: g.label, buttons: order.filter((id) => byId.has(id)).map((id) => byId.get(id)) };
   }).filter((g) => g.buttons.length);
 }
 /** The list's value on the board: { rows, selected } (SPEC 5.2 list): each row's words as the screen's row (op-list.js rowWords, Prepare's: no bit headings); TASK

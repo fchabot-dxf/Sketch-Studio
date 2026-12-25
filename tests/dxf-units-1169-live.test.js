@@ -39,20 +39,37 @@ await blockRemote(cdp);
 await installFakeDriveSession(cdp, { signedIn: true });
 await send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: dlDir, eventsEnabled: true });
 
-async function takeDownload(act) {
-  const before = new Set(fs.readdirSync(dlDir));
-  await act();
-  const t0 = Date.now();
-  while (Date.now() - t0 < 8000) {
-    const now = fs.readdirSync(dlDir).filter((n) => !before.has(n) && !n.endsWith('.crdownload') && !n.endsWith('.tmp'));
-    if (now.length) {
-      const p = path.join(dlDir, now[0]);
-      const data = fs.readFileSync(p, 'utf8');
-      if (data.length > 0) { fs.unlinkSync(p); return { name: now[0], text: data }; }
-    }
-    await sleep(60);
+// TASK 1190: wait for CDP's own download completion (Browser.downloadWillBegin -> Browser.downloadProgress state='completed'),
+// rather than polling fs.readdirSync and unlinking early (on Windows, unlinking before Chromium finishes post-rename
+// finalization lets the file reappear in dlDir, so the phone phase's `before` set filters out its own download).
+const begun = new Map();
+let onDownload = null;
+cdp.ws.addEventListener('message', (ev) => {
+  const m = JSON.parse(ev.data);
+  if (m.method === 'Browser.downloadWillBegin') begun.set(m.params.guid, m.params.suggestedFilename);
+  if (m.method === 'Browser.downloadProgress' && begun.has(m.params.guid) && (m.params.state === 'completed' || m.params.state === 'canceled')) {
+    const name = begun.get(m.params.guid);
+    begun.delete(m.params.guid);
+    if (onDownload) onDownload({ state: m.params.state, name, filePath: m.params.filePath || path.join(dlDir, name) });
   }
-  throw new Error('timed out waiting for DXF download');
+});
+
+async function takeDownload(act) {
+  let early = null;
+  onDownload = (info) => { early = info; };
+  try {
+    await act();
+    const info = early || await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => { onDownload = null; reject(new Error('timed out waiting for DXF download')); }, 8000);
+      onDownload = (v) => { clearTimeout(timer); onDownload = null; resolve(v); };
+    });
+    if (info.state !== 'completed') throw new Error(`DXF download ${info.state}`);
+    const data = fs.readFileSync(info.filePath, 'utf8');
+    fs.unlinkSync(info.filePath);
+    return { name: path.basename(info.filePath), text: data };
+  } finally {
+    onDownload = null;
+  }
 }
 
 async function runPhase(tag, metrics) {

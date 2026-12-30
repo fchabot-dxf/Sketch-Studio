@@ -128,6 +128,7 @@ const EXEMPT = {
   'apps/shaper/src/tab-keys.js': [3, "TASK 1118: the ONE arrow-key handler of Shaper's tab bars (the operation card's, My bits' catalogue's): Arrow Left / Right move along the tabs (the tablist pattern)"],
   'apps/shaper/src/op-list.js': [4, 'TASK 745: Arrow Up / Down on a focused drag grip move its row; TASK 1106: ContextMenu / Shift+F10 on a focused row open its context menu'],
   'apps/shaper/src/hint.js': [1, 'TASK S2: an Esc that hides the showing hint tooltip does only that (widget-local: it is marked handled, so an open operation is not cancelled by it)'],
+  'apps/trace/src/color-list.js': [2, 'TASK 1195: ContextMenu / Shift+F10 on a focused colour row open its context menu (widget-local, like the op-list rows of TASK 1106)'],
   'apps/shaper/src/orient-view.js': [1, 'TASK 808: the Orient view is a modal dialog: Escape cancels it (the card button Cancel), whatever the canvas shortcut table says'],
 };
 const found = {};

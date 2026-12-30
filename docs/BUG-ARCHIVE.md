@@ -5299,3 +5299,18 @@ Audit-only findings live in their dedicated audit documents rather than being du
 - **Status:** fixed (pending merge)
 - **Family:** `layout-overlap`
 - **History:** introduced by merge 6cb67efd (2026-12-09); found by the advisor's full gate; fixed in task `1172`.
+
+### BUG-939
+- **Date / turn:** 2026-12-30 (task `1193`)
+- **Reported by:** the owner, on his phone (Pixel, 50 MP photos, e.g. 8160x6144), with "Outline Only (Fill Holes)" ticked
+- **App(s) & host:** Trace (`apps/trace/src/tracer-worker.js`)
+- **Report:** toast says `"Trace failed: Invalid array length"`.
+- **What was wrong:** `applyOutlineOnly()` flood-filled the exterior white background using a plain JS `Array` as a stack and pushed `(x, y)` for every neighbour before checking/marking it. On an 8160x6144 photo (~50.1M pixels), pushing unchecked neighbour pairs exceeded V8's maximum array length and threw `RangeError: Invalid array length`.
+- **Cause:** `apps/trace/src/tracer-worker.js` `applyOutlineOnly()`: unbounded plain-array stack pushing 2 numbers per unchecked neighbour instead of a bounded typed-array stack marking on push.
+- **Fix:** replaced the stack in `applyOutlineOnly()` with a pre-sized `Int32Array(w * h)` storing pixel indices `y * w + x`, marking pixels (`data[idx] = 128`) immediately on push so each pixel is pushed at most once. Pixel-for-pixel identical output on all images.
+- **Task id(s):** `1193`
+- **Fix merge sha:** pending (branch `trace-1193`)
+- **Guarding test file(s):** `tests/trace-outline-1193-node.test.js` (fails before fix with `RangeError: Invalid array length` on 8160x6144; verifies pixel-for-pixel equality against reference on 200x150 ring-with-hole and completes 8160x6144 without throw)
+- **Status:** fixed (pending merge)
+- **Family:** `trace-worker`
+- **History:** reported by the owner; reproduced and fixed in task `1193` Part A.

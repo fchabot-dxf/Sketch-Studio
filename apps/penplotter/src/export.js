@@ -9,14 +9,27 @@ import { expandLayerOutline } from "#core/plot/outlines/index.js"; // PP-6: shar
 import { toolpathToGcodeSections, toolpathToPolylines, buildZip, renderPlotSvg, NO_PEN_NAME, NO_PEN_COLOR } from "#core/plot/index.js";   // PP-6 + TASK 1192: shared vpype gcode, zip, plot SVG
 import { collectToolpathShapes } from "./core-geometry.js";         // TASK 440: unified shapes-of-a-toolpath
 import { track } from "#ui/analytics.js"; // TASK 738
+import { getGoogleAccount } from "#ui/cloud/google-account.js";
+import { getProjectStore } from "#ui/project-store.js";
+import { driveErrorText } from "#ui/cloud/drive-errors.js";
+import { PLOT_FILES_FOLDER_NAME } from "#ui/cloud/drive-adapter.js";
+import { GOOGLE } from "#ui/cloud/providers.js";
 
 const NO_ACTIVE_MSG = "No active toolpaths selected for export — check at least one.";
 const NOTHING_TO_PLOT_MSG = "Nothing to plot — draw or import geometry on the Design tab, then target it with + Outline or + Fill.";
 
-export function installExportButton() {
+/** Safe file stem for the Drive plot file: the current design's name, slugged safely (fall back to "plot"). */
+export function plotDriveStem(designName) {
+    const raw = String(designName || "").trim().replace(/\.svg$/i, "").trim();
+    if (!raw || raw.toLowerCase() === "untitled") return "plot";
+    const slug = raw.replace(/[\\/:*?"<>|\x00-\x1f]+/g, "_").replace(/\s+/g, " ").replace(/^\.+|\.+$/g, "").trim();
+    return slug || "plot";
+}
+
+export function installExportButton({ getDesignName } = {}) {
     $("#exportBtn").onclick = onExportClick;
     const svgBtn = $("#exportPlotSvgBtn");
-    if (svgBtn) svgBtn.onclick = onExportPlotSvgClick;
+    if (svgBtn) svgBtn.onclick = () => onExportPlotSvgClick({ getDesignName });
 }
 
 export async function onExportClick() {
@@ -43,23 +56,35 @@ export async function onExportClick() {
     }
 }
 
-export async function onExportPlotSvgClick() {
+export async function onExportPlotSvgClick({ getDesignName, account = getGoogleAccount(), store = getProjectStore(), download = downloadBlob, notify = toast } = {}) {
     if (state.toolpaths.every(tp => !tp.export)) {
-        return toast(NO_ACTIVE_MSG, true);
+        return notify(NO_ACTIVE_MSG, true);
     }
 
-    const btn = $("#exportPlotSvgBtn"); // null when the sidebar triggers the export before the Export stage was ever mounted
+    const btn = typeof document !== "undefined" ? $("#exportPlotSvgBtn") : null; // null before Export stage mounts or in headless Node
     if (btn) { btn.disabled = true; btn.textContent = "Exporting…"; }
     try {
         const svg = buildPlotSvg();
         if (!svg) {
-            return toast(NOTHING_TO_PLOT_MSG, true);
+            return notify(NOTHING_TO_PLOT_MSG, true);
         }
-        downloadBlob(new Blob([svg], { type: "image/svg+xml;charset=utf-8" }), "plot.svg");
+        download(new Blob([svg], { type: "image/svg+xml;charset=utf-8" }), "plot.svg");
         track("export:plot-svg"); // TASK 1192
-        toast("Exported plot file → plot.svg");
+        const signedIn = !!(account && account.state && account.state().signedIn);
+        if (signedIn && store && store.cloud && store.cloud.plotFile) {
+            const stem = plotDriveStem(typeof getDesignName === "function" ? getDesignName() : state.currentProject?.name);
+            try {
+                const saved = await store.cloud.plotFile.write(stem, svg);
+                notify(`Saved to Drive: ${GOOGLE.rootFolderName}/${PLOT_FILES_FOLDER_NAME}/${saved.name}`);
+            } catch (driveErr) {
+                notify(driveErrorText(driveErr), true);
+                console.error(driveErr);
+            }
+        } else {
+            notify("Exported plot file → plot.svg");
+        }
     } catch (e) {
-        toast(e.message, true);
+        notify(e.message, true);
         console.error(e);
     } finally {
         if (btn) { btn.disabled = false; btn.textContent = "Export plot file (.svg)"; }

@@ -32,7 +32,7 @@ chrome = mountAppChrome({
   importFile: importDrawing,
   hostActions: [
     { id: 'download', label: 'Download', icon: SIDEBAR_ICONS.download, tooltip: 'Download the G-code (.zip)', onClick: () => onExportClick() },
-    { id: 'download-svg', label: 'Download plot file (.svg)', icon: SIDEBAR_ICONS.download, tooltip: 'Download the plot file (.svg)', onClick: () => onExportPlotSvgClick() },
+    { id: 'download-svg', label: 'Download plot file (.svg)', icon: SIDEBAR_ICONS.download, tooltip: 'Download the plot file (.svg)', onClick: () => onExportPlotSvgClick({ getDesignName: () => getDocBuffer()?.designName() }) },
     { divider: true },
     { id: 'log', label: 'Log', icon: SIDEBAR_ICONS.log, onClick: () => _diagLog.toggle() },
   ],

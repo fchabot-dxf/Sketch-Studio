@@ -10,6 +10,7 @@ import path from 'node:path';
 import { launchBrowser, sleep } from './helpers/cdp-browser.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
 import { blockRemote } from './helpers/block-remote.js';
+import { installFakeDriveSession } from './helpers/fake-drive-session.js';
 
 const dlDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sk-1192-dl-'));
 const cdp = await launchBrowser({ tag: '1192-plot-svg', width: 1280, height: 800 });
@@ -17,6 +18,7 @@ if (!cdp) { console.log('skipped: no headless Edge/Chrome binary installed'); pr
 
 const { port, send, evalJs, waitFor, navigate, close } = cdp;
 await blockRemote(cdp);
+const fakeDrive = await installFakeDriveSession(cdp, { signedIn: true });
 await send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: dlDir, eventsEnabled: true });
 
 // Same CDP download completion pattern as tests/dxf-units-1169-live.test.js (TASK 1190)
@@ -65,10 +67,16 @@ function parseGcodeStrokes(gc) {
 }
 
 try {
-  // ── 1. Pen Plotter: Export plot file (.svg) ──
+  // ── 1. Pen Plotter: Export plot file (.svg) — signed in on fake Drive ──
   await resetBufferLive(cdp);
   await navigate(`http://127.0.0.1:${port}/apps/penplotter/index.html`, 15000);
   await waitFor(`!!window.__sketch && document.getElementById('design-canvas')?.dataset.docReady === '1'`, 'Pen Plotter ready');
+  // Name the current design on the fake Drive store so the plot file lands at "Sketch Studio/Plot files/Plot Demo.svg"
+  await evalJs(`import('/apps/penplotter/src/sketch-stage.js').then(async ({ getDocBuffer }) => {
+    const b = getDocBuffer();
+    await b.saveAs('Plot Demo');
+    return b.designName();
+  })`);
 
   // Populate two shapes in the shared sketch + two pens + two toolpaths on those pens + one toolpath with no pen (+ one disabled)
   const gcodeEntries = await evalJs(`import('/apps/penplotter/src/state.js').then(async ({ state, makeToolpath, makePlotColor }) => {
@@ -184,6 +192,29 @@ try {
     }
   }
   console.log(`penplotter: ok (plot.svg, ${dl.text.length} bytes, ${parsed.groups.map(g => `${g.penName}:${g.polylines.length}`).join(', ')})`);
+
+  // Signed in on fake Drive: verify "Sketch Studio/Plot files/Plot Demo.svg" was written with the exact SVG
+  const waitDriveFile = async (pred, what, ms = 8000) => {
+    const t0 = Date.now();
+    while (Date.now() - t0 < ms) { if (pred()) return; await sleep(50); }
+    throw new Error('timed out waiting for fake Drive: ' + what);
+  };
+  await waitDriveFile(
+    () => [...fakeDrive.drive.files.values()].some(f => !f.trashed && f.appProperties?.skKind === 'plotfile' && f.name === 'Plot Demo.svg'),
+    'Sketch Studio/Plot files/Plot Demo.svg'
+  );
+  const drivePlotFiles = [...fakeDrive.drive.files.values()].filter(f => !f.trashed && f.appProperties?.skKind === 'plotfile');
+  assert.equal(drivePlotFiles.length, 1, 'fake Drive has 1 plot file');
+  const dFile = drivePlotFiles[0];
+  const dFolder = fakeDrive.drive.files.get(dFile.parents[0]);
+  const dRoot = fakeDrive.drive.files.get(dFolder.parents[0]);
+  assert.equal(dRoot.name, 'Sketch Studio', 'Drive root is Sketch Studio');
+  assert.equal(dFolder.name, 'Plot files', 'Drive folder is Plot files');
+  assert.equal(dFolder.appProperties.skKind, 'plotfiles', 'Drive folder skKind=plotfiles');
+  assert.equal(dFile.name, 'Plot Demo.svg', 'Drive file is Plot Demo.svg');
+  assert.equal(dFile.mimeType, 'image/svg+xml', 'Drive file mimeType is image/svg+xml');
+  assert.equal(dFile.content, dl.text, 'Drive plot file content matches downloaded plot.svg');
+  console.log(`penplotter drive: ok (Sketch Studio/${dFolder.name}/${dFile.name}, ${dFile.content.length} bytes)`);
 
   // ── 2. SketchStudio: Export plot file button is ABSENT ──
   await resetBufferLive(cdp);

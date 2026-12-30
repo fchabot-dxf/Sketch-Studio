@@ -61,5 +61,5 @@ export function renderPlotSvg({ width, height, groups, strokeWidth = 0.5 }) {
     }
 
     lines.push("</svg>");
-    return lines.join("\n") + "\n";
+    return lines.join("\n");
 }

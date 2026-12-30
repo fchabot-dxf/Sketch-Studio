@@ -3,8 +3,9 @@
 // The HOST (Shaper, has the DOM) extracts per-element DESCRIPTORS `{ tag, ...rawAttrs }` + the root width/height/
 // viewBox; this module MAPS them → #core `joints` + `shapes`. The mapping is a DECLARED table (element → emitter),
 // not a hand-rolled chain. Output is STATIC, UNCONSTRAINED geometry — we mint joints + plain shape objects DIRECTLY
-// (never the constraint-adding factories in shapes.js), so a flattened path can't flood the GLOBAL solver. Béziers
-// (C/Q) flatten via pure de Casteljau. The world is Y-DOWN (== SVG), so no Y-flip — only a mm scale.
+// (never the constraint-adding factories in shapes.js), so an imported path can't flood the GLOBAL solver. Béziers
+// (C/S/Q/T) land as real #core cubic bezier shapes (TASK 1202; Q/T raised exactly via quadToCubic). The world is
+// Y-DOWN (== SVG), so no Y-flip — only a mm scale.
 //
 // Coverage: <line> <rect> <circle> <ellipse> <polyline> <polygon> <path>(M/L/H/V/C/Q/S/T/A/Z, abs+rel).
 // IMPORT-2B-2: <ellipse> flattens to a closed polyline ring (#core has no ellipse shape) at the same curve density
@@ -13,7 +14,7 @@
 // attribute are now APPLIED: the host recurses the tree and threads a composed CTM (per element) into each
 // descriptor; parseTransform / multiplyMatrix / applyMatrix below build + bake it. IMPORT-3 widens coverage.
 
-import { arcShape, svgCircularArcCentre, isSimilarity } from './import-arcs.js'; // TASK 478: the ONE circular-arc shape helper (shared with the DXF importer)
+import { arcShape, bezierShape, quadToCubic, svgCircularArcCentre, isSimilarity } from './import-arcs.js'; // TASK 478 / 1202: the ONE arc + bezier shape helper (shared with the DXF importer)
 
 export const PHYS = { mm: 1, cm: 10, in: 25.4, pt: 25.4 / 72 }; // physical units → mm
 const PX_MM = 25.4 / 96;                                  // 1 CSS px → mm (SVG default, 96 dpi)
@@ -92,17 +93,11 @@ export function parsePoints(str) {
   return pts;
 }
 
-export function flattenCubic(x0, y0, x1, y1, x2, y2, x3, y3, push, steps = FLATTEN_STEPS) { // TASK 761: `steps` (default 16, the import's) for #core/curve-kinds
+export function flattenCubic(x0, y0, x1, y1, x2, y2, x3, y3, push, steps = FLATTEN_STEPS) { // TASK 761: `steps` (default 16) for #core/curve-kinds
   for (let s = 1; s <= steps; s++) {
     const t = s / steps, u = 1 - t;
     push(u * u * u * x0 + 3 * u * u * t * x1 + 3 * u * t * t * x2 + t * t * t * x3,
          u * u * u * y0 + 3 * u * u * t * y1 + 3 * u * t * t * y2 + t * t * t * y3);
-  }
-}
-function flattenQuad(x0, y0, x1, y1, x2, y2, push) {
-  for (let s = 1; s <= FLATTEN_STEPS; s++) {
-    const t = s / FLATTEN_STEPS, u = 1 - t;
-    push(u * u * x0 + 2 * u * t * x1 + t * t * x2, u * u * y0 + 2 * u * t * y1 + t * t * y2);
   }
 }
 
@@ -161,9 +156,9 @@ export function flattenArc(x1, y1, rx, ry, rotDeg, fA, fS, x2, y2, push) {
   return '';
 }
 
-// parsePathSubpaths(d) → { subpaths: [{ pts:[{x,y}…], closed }], skipped: [{ reason, count }] }.
-// Supports M/L/H/V/C/Q/S/T/A/Z (absolute + relative). IMPORT-2B-3: S/T reflect the previous control point and A is a
-// real elliptical arc — all three used to be drawn as a straight CHORD to their endpoint.
+// parsePathSubpaths(d) → { subpaths: [{ pts:[{x,y}…], closed, arcs:[…], beziers:[…] }], skipped: [{ reason, count }] }.
+// Supports M/L/H/V/C/Q/S/T/A/Z (absolute + relative). TASK 1202: C/S/Q/T record real cubic beziers (Q/T raised exactly
+// via quadToCubic; S/T reflect the previous control point) instead of flattening to 16 lines. A is a real elliptical arc.
 export function parsePathSubpaths(d) {
   const subpaths = []; const skipped = [];
   const skip = (r) => { const e = skipped.find((s) => s.reason === r); if (e) e.count++; else skipped.push({ reason: r, count: 1 }); };
@@ -187,7 +182,14 @@ export function parsePathSubpaths(d) {
     i++; return num(t) ? 1 : 0;
   };
   const push = (x, y) => { if (cur) cur.pts.push({ x, y }); };
-  const begin = (x, y) => { if (cur && cur.pts.length) subpaths.push(cur); cur = { pts: [{ x, y }], closed: false, arcs: [] }; };
+  const pushBezier = (c1x, c1y, c2x, c2y, x, y) => {
+    if (!cur) return;
+    if (x === cx && y === cy && c1x === cx && c1y === cy && c2x === cx && c2y === cy) return; // zero-length degenerate curve
+    const from = cur.pts.length - 1;
+    cur.pts.push({ x, y });
+    cur.beziers.push({ from, to: from + 1, c1: { x: c1x, y: c1y }, c2: { x: c2x, y: c2y } });
+  };
+  const begin = (x, y) => { if (cur && cur.pts.length) subpaths.push(cur); cur = { pts: [{ x, y }], closed: false, arcs: [], beziers: [] }; };
   while (i < toks.length) {
     if (/[a-zA-Z]/.test(toks[i])) { cmd = toks[i]; i++; }
     if (!cmd) { i++; continue; }
@@ -197,20 +199,31 @@ export function parsePathSubpaths(d) {
       case 'L': { let x = N(), y = N(); if (rel) { x += cx; y += cy; } cx = x; cy = y; push(x, y); pKind = ''; break; }
       case 'H': { let x = N(); if (rel) x += cx; cx = x; push(x, cy); pKind = ''; break; }
       case 'V': { let y = N(); if (rel) y += cy; cy = y; push(cx, y); pKind = ''; break; }
-      case 'C': { let x1 = N(), y1 = N(), x2 = N(), y2 = N(), x = N(), y = N(); if (rel) { x1 += cx; y1 += cy; x2 += cx; y2 += cy; x += cx; y += cy; } flattenCubic(cx, cy, x1, y1, x2, y2, x, y, push); cx = x; cy = y; pcx = x2; pcy = y2; pKind = 'C'; break; }
-      case 'Q': { let x1 = N(), y1 = N(), x = N(), y = N(); if (rel) { x1 += cx; y1 += cy; x += cx; y += cy; } flattenQuad(cx, cy, x1, y1, x, y, push); cx = x; cy = y; pcx = x1; pcy = y1; pKind = 'Q'; break; }
+      case 'C': {
+        let x1 = N(), y1 = N(), x2 = N(), y2 = N(), x = N(), y = N();
+        if (rel) { x1 += cx; y1 += cy; x2 += cx; y2 += cy; x += cx; y += cy; }
+        pushBezier(x1, y1, x2, y2, x, y); cx = x; cy = y; pcx = x2; pcy = y2; pKind = 'C'; break;
+      }
+      case 'Q': {
+        let x1 = N(), y1 = N(), x = N(), y = N();
+        if (rel) { x1 += cx; y1 += cy; x += cx; y += cy; }
+        const { c1, c2 } = quadToCubic([cx, cy], [x1, y1], [x, y]);
+        pushBezier(c1[0], c1[1], c2[0], c2[1], x, y); cx = x; cy = y; pcx = x1; pcy = y1; pKind = 'Q'; break;
+      }
       // S = a cubic whose FIRST control point is the reflection of the previous cubic's SECOND control point about
-      // the current point; after a non-cubic it collapses onto the current point (spec). Was: a chord.
+      // the current point; after a non-cubic it collapses onto the current point (spec).
       case 'S': {
         let x2 = N(), y2 = N(), x = N(), y = N(); if (rel) { x2 += cx; y2 += cy; x += cx; y += cy; }
         const x1 = pKind === 'C' ? 2 * cx - pcx : cx, y1 = pKind === 'C' ? 2 * cy - pcy : cy;
-        flattenCubic(cx, cy, x1, y1, x2, y2, x, y, push); cx = x; cy = y; pcx = x2; pcy = y2; pKind = 'C'; break;
+        pushBezier(x1, y1, x2, y2, x, y); cx = x; cy = y; pcx = x2; pcy = y2; pKind = 'C'; break;
       }
-      // T = a quad whose control point is the reflection of the previous quad's control point about the current point.
+      // T = a quad whose control point is the reflection of the previous quad's control point about the current point,
+      // raised exactly to a cubic.
       case 'T': {
         let x = N(), y = N(); if (rel) { x += cx; y += cy; }
         const x1 = pKind === 'Q' ? 2 * cx - pcx : cx, y1 = pKind === 'Q' ? 2 * cy - pcy : cy;
-        flattenQuad(cx, cy, x1, y1, x, y, push); cx = x; cy = y; pcx = x1; pcy = y1; pKind = 'Q'; break;
+        const { c1, c2 } = quadToCubic([cx, cy], [x1, y1], [x, y]);
+        pushBezier(c1[0], c1[1], c2[0], c2[1], x, y); cx = x; cy = y; pcx = x1; pcy = y1; pKind = 'Q'; break;
       }
       // A = a real elliptical arc (flattenArc). NOTE the flag reads: FLAG(), not N() — see FLAG above.
       case 'A': {
@@ -260,16 +273,17 @@ export function importSvgGeometry(descriptors, { genJ, scale = 1, idPrefix = 'im
     if (closed && ids.length > 2) pushShape({ id: SID(), type: 'line', joints: [ids[ids.length - 1], ids[0]] });
   };
 
-  // TASK 478: one path SUBPATH -> connected lines + REAL arcs. A circular `A` (rx = ry, and a similarity CTM: uniform scale + rotation /
-  // flip, no skew) becomes ONE #core arc shape whose start / end joints are SHARED with the neighbouring segments (so the loop stays
-  // closed); its flattened points are dropped. The Y flip of a CTM reverses the sweep (det < 0). Any other arc keeps today's flattening
-  // (counted). A closed subpath whose last point returns to the first uses ONE joint there (no zero-length closing line).
+  // TASK 478 / 1202: one path SUBPATH -> connected lines + REAL arcs + REAL cubic beziers. A circular `A` (rx = ry, similarity CTM)
+  // becomes ONE #core arc shape whose start / end joints are SHARED with the neighbouring segments; any other arc keeps today's flattening
+  // (counted). Every C / S / Q / T becomes ONE #core bezier shape (Q/T raised exactly to cubic; affine CTM maps control points directly)
+  // sharing its start / end joints with neighbouring segments. A closed subpath whose last point returns to the first uses ONE joint there
+  // (no zero-length closing line).
+  const pt = (x, y) => { const p = applyMatrix(curCtm, x, y); return [p.x * scale, p.y * scale]; };
   const subpath = (sp) => {
     const pts = sp.pts;
     if (!pts || pts.length < 2) return;
     const n = pts.length;
     const sameXY = (p, q) => Math.abs(p.x - q.x) <= 1e-9 * (1 + Math.abs(p.x)) && Math.abs(p.y - q.y) <= 1e-9 * (1 + Math.abs(p.y));
-    const wrap = sp.closed && n > 2 && sameXY(pts[0], pts[n - 1]);
     const circular = isSimilarity(curCtm);
     const det = curCtm[0] * curCtm[3] - curCtm[1] * curCtm[2];
     const arcAt = new Map(); const keep = new Array(n).fill(true);
@@ -278,19 +292,26 @@ export function importSvgGeometry(descriptors, { genJ, scale = 1, idPrefix = 'im
         arcAt.set(a.from, a); for (let k = a.from + 1; k < a.to; k++) keep[k] = false;
       } else bump('path', 'non-circular or skewed arc flattened to lines');
     }
+    const bezierAt = new Map();
+    for (const b of (sp.beziers || [])) bezierAt.set(b.from, b);
+    const hasCurve = arcAt.size > 0 || bezierAt.size > 0;
+    const wrap = sp.closed && (n > 2 || hasCurve) && sameXY(pts[0], pts[n - 1]);
     const id = new Array(n).fill(null);
     for (let i = 0; i < n; i++) { if (!keep[i]) continue; id[i] = (wrap && i === n - 1) ? id[0] : J(pts[i].x, pts[i].y); }
     let prev = 0;
     for (let i = 1; i < n; i++) {
       if (!keep[i]) continue;
       const a = arcAt.get(prev);
+      const b = bezierAt.get(prev);
       if (a && a.to === i) {
         const c = svgCircularArcCentre(a.x1, a.y1, a.rx, a.fA, a.fS, a.x2, a.y2);
         pushShape(arcShape(SID(), J(c.cx, c.cy), id[prev], id[i], { sweep: det < 0 ? !a.fS : !!a.fS }));
+      } else if (b && b.to === i) {
+        pushShape(bezierShape(SID(), id[prev], id[i], pt(b.c1.x, b.c1.y), pt(b.c2.x, b.c2.y)));
       } else if (id[prev] !== id[i]) pushShape({ id: SID(), type: 'line', joints: [id[prev], id[i]] });
       prev = i;
     }
-    if (sp.closed && !wrap && n > 2 && id[prev] !== id[0]) pushShape({ id: SID(), type: 'line', joints: [id[prev], id[0]] });
+    if (sp.closed && !wrap && (n > 2 || hasCurve) && id[prev] !== id[0]) pushShape({ id: SID(), type: 'line', joints: [id[prev], id[0]] });
   };
 
   for (const d of (descriptors || [])) {

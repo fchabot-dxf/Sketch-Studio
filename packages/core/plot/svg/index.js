@@ -6,6 +6,12 @@
 export const NO_PEN_NAME = "No pen";
 export const NO_PEN_COLOR = "#000000";
 
+// Format marker written on the root <svg> (TASK 1203): the plot SVG is an exchange file read by other apps.
+// Bump it ONLY if one of the format rules changes: mm units / Y down; one <g> per pen in plot order carrying
+// data-pen-name, stroke, stroke-width (pen width, mm), fill="none"; <polyline> geometry only (no transforms, paths,
+// arcs or nested groups), already expanded exactly as the per-pen G-code draws it.
+export const PLOT_SVG_FORMAT = "sketch-studio-plot/1";
+
 function fmt(n) {
     const v = Math.abs(n) < 0.0005 ? 0 : n;
     return v.toFixed(3).replace(/\.?0+$/, "");
@@ -32,18 +38,18 @@ function penSlug(name, used) {
 /**
  * Build a standalone plottable SVG string from pen-grouped polylines.
  *   width, height  document size in mm (1 user unit = 1 mm, Y down)
- *   groups         [{ id?, name, color, polylines: [[[x, y], ...], ...] }] in pen order
- *   strokeWidth    plain stroke-width attribute placed on each <g> (default 0.5 mm)
+ *   groups         [{ id?, name, color, width?, polylines: [[[x, y], ...], ...] }] in pen order
+ *                  width = that pen's own stroke width in mm (TASK 1203); falls back to strokeWidth
+ *   strokeWidth    stroke-width (mm) for a group with no width (default 0.5 mm)
  */
 export function renderPlotSvg({ width, height, groups, strokeWidth = 0.5 }) {
     const w = fmt(width);
     const h = fmt(height);
-    const sw = fmt(strokeWidth);
     const usedIds = new Set();
     const lines = [
         '<?xml version="1.0" encoding="UTF-8"?>',
         '<!-- units: mm, Y down, document coordinates -->',
-        `<svg xmlns="http://www.w3.org/2000/svg" width="${w}mm" height="${h}mm" viewBox="0 0 ${w} ${h}">`,
+        `<svg xmlns="http://www.w3.org/2000/svg" data-format="${PLOT_SVG_FORMAT}" width="${w}mm" height="${h}mm" viewBox="0 0 ${w} ${h}">`,
     ];
 
     for (const g of groups || []) {
@@ -52,7 +58,7 @@ export function renderPlotSvg({ width, height, groups, strokeWidth = 0.5 }) {
         const name = g.name || NO_PEN_NAME;
         const color = g.color || NO_PEN_COLOR;
         const id = penSlug(g.id || name, usedIds);
-        lines.push(`  <g id="${escXml(id)}" data-pen-name="${escXml(name)}" stroke="${escXml(color)}" stroke-width="${sw}" fill="none">`);
+        lines.push(`  <g id="${escXml(id)}" data-pen-name="${escXml(name)}" stroke="${escXml(color)}" stroke-width="${fmt(g.width ?? strokeWidth)}" fill="none">`);
         for (const poly of polys) {
             const pts = poly.map(([x, y]) => `${fmt(x)},${fmt(y)}`).join(" ");
             lines.push(`    <polyline points="${pts}"/>`);

@@ -57,7 +57,7 @@ function assertWellFormedXml(xml, label) {
   assertWellFormedXml(svg, 'pure renderPlotSvg');
   ok(svg.startsWith('<?xml version="1.0" encoding="UTF-8"?>'), '1: XML header');
   ok(/<!--[^>]*\bmm\b[^>]*Y down[^>]*-->/i.test(svg), '1: top comment states units mm and Y down');
-  ok(svg.includes('<svg xmlns="http://www.w3.org/2000/svg" width="210mm" height="297.5mm" viewBox="0 0 210 297.5">'), '1: root svg has mm width/height and matching viewBox');
+  ok(svg.includes('<svg xmlns="http://www.w3.org/2000/svg" data-format="sketch-studio-plot/1" width="210mm" height="297.5mm" viewBox="0 0 210 297.5">'), '1: root svg has mm width/height and matching viewBox');
 
   const gTags = [...svg.matchAll(/<g\b([^>]*)>([\s\S]*?)<\/g>/g)];
   eq(gTags.length, 3, '1: one <g> per pen in order');

@@ -7,6 +7,7 @@ import { $, toast } from "./dom.js";
 import { expandLayerWithFill } from "#core/plot/fills/index.js";   // PP-6: shared fill registry
 import { expandLayerOutline } from "#core/plot/outlines/index.js"; // PP-6: shared outline registry
 import { toolpathToGcodeSections, toolpathToPolylines, buildZip, renderPlotSvg, NO_PEN_NAME, NO_PEN_COLOR } from "#core/plot/index.js";   // PP-6 + TASK 1192: shared vpype gcode, zip, plot SVG
+import { PEN_WIDTH } from "./fields.js";                           // TASK 1203: default pen width for the No pen group
 import { collectToolpathShapes } from "./core-geometry.js";         // TASK 440: unified shapes-of-a-toolpath
 import { track } from "#ui/analytics.js"; // TASK 738
 import { getGoogleAccount } from "#ui/cloud/google-account.js";
@@ -169,6 +170,7 @@ export function buildPlotSvg() {
     const groups = byPen.map(({ penId, pen, items }, i) => ({
         name: penId && pen ? (pen.name || pen.color || `Pen ${i + 1}`) : NO_PEN_NAME,
         color: penId && pen ? (pen.color || NO_PEN_COLOR) : NO_PEN_COLOR,
+        width: penId && pen ? (pen.width ?? PEN_WIDTH.default) : PEN_WIDTH.default, // TASK 1203: the pen's own width, mm
         polylines: items.flatMap(({ shapes }) => toolpathToPolylines(shapes, polyOpts)),
     })).filter(g => g.polylines.length > 0);
     if (groups.length === 0) return null;

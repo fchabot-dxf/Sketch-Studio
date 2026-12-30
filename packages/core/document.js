@@ -13,6 +13,13 @@
 // types, board thickness, …) under hosts.<hostName> and is responsible for reading/writing its own key.
 // #core never inspects it; this keeps host-specific state out of the shared geometry, matching the
 // existing rule that plotter pen colors etc. stay plotter-side.
+//
+// TASK 1196 (owner: "the project ends up being an SVG"): a shape MAY carry `paint: { stroke, fill }`, each a lowercase #rrggbb or null (none):
+// the paint its SVG element had when it was imported with a paint resolver (#ui/sketch-import.js inheritPaint, #ui/svg-paint.js: Pen Plotter's
+// import, Trace's Send to Design). It is DATA of the drawing, not of a host: every app round-trips it (shapePaintCopy below: written and read
+// back exactly, as its own copy); Pen Plotter seeds a pen per colour from it (apps/penplotter/src/plotter-doc.js seedPaintedShapes); the other
+// apps show nothing new. A shape without it is stored exactly as before (no field): DOCUMENT_VERSION is unchanged, an older build keeps it
+// along as a shape field it does not read (its shape copy keeps every field).
 
 import { restoreConstraintObject, withoutEditorSessionKeys } from '#core/constraints.js'; // TASK 1161: the editor's transient keys stay out of the document
 import { DEFAULT_SKETCH_ID, DEFAULT_SKETCH_NAME } from '#core/sketch-model.js';
@@ -60,6 +67,10 @@ export function withoutDragTarget(record) {
   return copy;
 }
 
+// TASK 1196: a stored / loaded shape's own copy of its `paint` (nothing when it has none), so a document never shares the object with the live
+// drawing. Spread AFTER the shape's fields: the key keeps the place it had in the shape.
+const shapePaintCopy = (s) => (s && s.paint ? { paint: { ...s.paint } } : {});
+
 /**
  * TASK 1120: the design's UNIT (one of #core/units.js UNITS: 'mm' | 'in'), the optional `unit` field of the envelope (read by designUnitOf: a 'cm' design reads as mm). Lengths are stored in mm
  * whatever it says (a stored size means the same length on every computer); the unit is the one the design is SHOWN and typed in (Fusion keeps it in the
@@ -92,7 +103,7 @@ export function serializeDocument(state, { hosts, unit } = {}) {
       // TASK 845: a text's LETTERS (shapes and joints marked textOutline, #core/text.js) are derived from the text and never stored: the text
       // shape is (its string, font, style, anchor); its letters are rebuilt from it when the document is read (#ui/text-fonts.js syncTextOutlines)
       joints: Array.from(state.joints.entries()).filter(([, j]) => !(j && j.textOutline)).map(([id, j]) => [id, withoutDragTarget(j)]),
-      shapes: state.shapes.filter((s) => !(s && s.textOutline)).map((s) => ({ ...withoutDragTarget(s), joints: s.joints ? [...s.joints] : [] })),
+      shapes: state.shapes.filter((s) => !(s && s.textOutline)).map((s) => ({ ...withoutDragTarget(s), joints: s.joints ? [...s.joints] : [], ...shapePaintCopy(s) })),
       constraints: state.constraints.map((c) => ({
         ...withoutEditorSessionKeys(c), // TASK 1161: the Dimension tool's placement flags are session state (#core/constraints.js EDITOR_SESSION_KEYS)
         joints: c.joints ? [...c.joints] : undefined,
@@ -162,7 +173,7 @@ export function deserializeDocument(doc, state) {
   }
 
   state.shapes.length = 0;
-  state.shapes.push(...(g.shapes || []).map((s) => ({ ...withoutDragTarget(s), joints: s.joints ? [...s.joints] : [] })));
+  state.shapes.push(...(g.shapes || []).map((s) => ({ ...withoutDragTarget(s), joints: s.joints ? [...s.joints] : [], ...shapePaintCopy(s) })));
   const damagedShapes = state.shapes.filter((s) => s.joints.some((id) => !state.joints.has(id))).length; // BUG-305 (F-105)
 
   // the parameter list first (TASK 709): a dimension named while loading (a version-1 file) must not take a kept value's name (O10)

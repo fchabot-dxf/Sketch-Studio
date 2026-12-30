@@ -9,6 +9,7 @@
 import { mountSketch }     from '#ui/sketch-canvas.js';
 import { createToolRibbon } from '#ui/tool-ribbon.js';
 import { importIntoSketch } from '#ui/sketch-import.js';
+import { inheritPaint } from '#ui/svg-paint.js'; // TASK 1196: THE paint resolver: the traced colours land on the shapes
 import { fitToDrawing } from '#ui/input-handlers/pan-zoom.js'; // TASK 494: frame a restored drawing
 import { mountDesignBrowser } from '#ui/design-browser.js'; // task 586: the floating SKETCHES browser over the canvas (the same mount all four apps use)
 import { createDocumentBuffer, SAME_TAB_REASONS } from '#ui/document-buffer.js'; // TASK 567: the SAME autosave / project buffer every other app binds its Design canvas to
@@ -65,10 +66,11 @@ export const stopEdit  = () => { if (sidePanel) { sidePanel.close(); sidePanel.t
 
 /**
  * Import an SVG (or DXF) text into the shared #core sketch as a new named sketch, through the ONE shared importer (#ui/sketch-import.js);
- * Trace only declares its shape-id prefix and the default sketch name. Used by "Send to Editor" and by the File menu's Import SVG / DXF…
+ * Trace only declares its shape-id prefix, the default sketch name and the paint resolver (TASK 1196: each shape keeps its element's colour as its
+ * #core/document.js `paint`, so the colours the user merged reach Pen Plotter's pens). Used by "Send to Editor" and by the File menu's Import SVG / DXF…
  * Returns the importer's result { ok, message, ... }.
  */
 export function importToEdit(text, name) {
   if (!designController) return { ok: false, message: 'Edit canvas not ready' };
-  return importIntoSketch(text, name || 'Traced', designController, { idPrefix: 'tr' });
+  return importIntoSketch(text, name || 'Traced', designController, { idPrefix: 'tr', inheritPaint });
 }

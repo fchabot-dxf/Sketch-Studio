@@ -6,10 +6,35 @@
 //     snapshot(), so an undo that restored them would silently revert edits made since the last snapshot.
 // Plain data only (JSON-safe); Map/Set become arrays. #core stays pure — this file is plotter-side.
 
-import { state, reseedUid, initLayers } from "./state.js";
+import { state, reseedUid, initLayers, findOrCreatePlotColor, makeShapeStyle, DEFAULT_STROKE_WIDTH } from "./state.js";
 import { sanitizeSettings, sanitizeDoc, sanitizePens, sanitizeToolpaths } from "./fields.js"; // TASK 453: declared ranges
+import { penColorFor } from "#ui/svg-paint.js"; // TASK 1196: THE paint resolver's pen-colour rule
 
 const DOC_VERSION = 1;
+
+/** STYLE-1: the style record a resolved paint ({ stroke, fill }: #ui/svg-paint.js inheritPaint, or a shape's #core/document.js `paint`) gives a
+ *  shape. An element with neither fill nor stroke is black-filled per SVG's default (what penColorFor assumes), so that colour falls back to the
+ *  STROKE rather than leaving the shape paintless. */
+export function paintStyle(paint) {
+    const color = penColorFor(paint) || "#000000";
+    return makeShapeStyle(paint.stroke || (paint.fill ? null : color), paint.fill || null, DEFAULT_STROKE_WIDTH);
+}
+
+/** Give shape `id` the style record `style` (its own copy), a pen for every colour it paints with (ONE rule, TASK 465: its STROKE colour and
+ *  its FILL colour) and mark it STATIC (imported art DISPLAYS in its pen colours via the underlay). What an import does to each shape it brings
+ *  (core-import.js afterImport), and what opening a design does to each painted shape the plotter has no style for (seedPaintedShapes). */
+export function styleShape(id, style) {
+    state.shapeStyles.set(id, { ...style });
+    for (const c of [style.stroke, style.fill]) if (c) findOrCreatePlotColor(c);
+    state.staticShapeIds.add(id);
+}
+
+/** TASK 1196 (owner: "the project ends up being an SVG"): a design made in another app carries each shape's paint (#core/document.js; Trace's
+ *  Send to Design). Every shape with a paint and NO style in the plotter state just restored (the design's own hosts.penplotter, or the
+ *  defaults when it has none) is styled exactly as Pen Plotter's import styles it: one pen per colour. A style the sidecar holds always wins. */
+export function seedPaintedShapes(shapes) {
+    for (const s of shapes) if (s.paint && !state.shapeStyles.has(s.id)) styleShape(s.id, paintStyle(s.paint));
+}
 
 /** The undo subset (what history.js snapshots). */
 export function captureHistoryState() {

@@ -472,10 +472,20 @@ input[type="range"]:hover::-webkit-slider-thumb {
   flex: 1;
   display: grid;
   grid-template-columns: 1fr 1fr;
+  grid-auto-rows: minmax(0, 1fr);
   gap: 1px;
   background: var(--line);
   min-width: 0;
   overflow: hidden;
+  /* the preview area is its own query container, so the stacking below follows ITS shape,
+     not the viewport's (a phone in landscape can still give a tall, narrow preview column) */
+  container-type: size;
+}
+
+/* Taller than wide: stack ORIGINAL over TRACED, each the full column width and half its height.
+   The 1px grid gap (var(--line)) becomes the horizontal divider. */
+@container (aspect-ratio < 1) {
+  .tr-preview-pane { grid-column: 1 / -1; }
 }
 
 .tr-preview-pane {

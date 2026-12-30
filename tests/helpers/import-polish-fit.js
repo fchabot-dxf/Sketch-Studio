@@ -29,12 +29,13 @@ export async function runImportFit(appNames, tag) {
       { name: 'SketchStudio', url: '/apps/sketchstudio/index.html', ready: `!!document.getElementById('tool-line')`, canvas: '#svgCanvas', shapes: '#svgCanvas .shape-elem' },
       { name: 'Shaper', url: '/apps/shaper/index.html', ready: `!!document.querySelector('.sk-header-tab[data-tab="design"]')`, prep: `document.querySelector('.sk-header-tab[data-tab="design"]').click()`, canvas: '#design-canvas', shapes: '#design-canvas .shape-elem' },
       { name: 'Pen Plotter', url: '/apps/penplotter/index.html', ready: `!!window.__sketch`, prep: `(document.querySelector('.sk-header-tab[data-tab="design"]') || document.body).click()`, canvas: '#design-canvas', shapes: '#design-paper > rect' }, // TASK 573: Pen Plotter frames the whole PAPER (the SVG sets the paper size, the DXF does not: both)
-      { name: 'Trace', url: '/apps/trace/index.html', ready: `!!document.getElementById('tab-edit')`, canvas: '#design-canvas', shapes: '#design-canvas .shape-elem' },
+      { name: 'Trace', url: '/apps/trace/index.html', ready: `!!document.getElementById('tab-edit')`, canvas: '#design-canvas', shapes: '#design-canvas .shape-elem[data-shape-id], .sk-static-underlay [data-shape-id]' },
     ];
     const boxes = (app) => evalJs(`(() => {
       const c = document.querySelector('${app.canvas}').getBoundingClientRect();
       let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity, n = 0;
-      for (const e of document.querySelectorAll('${app.shapes}')) { const q = e.getBoundingClientRect(); if (!q.width && !q.height) continue; n++; l = Math.min(l, q.left); t = Math.min(t, q.top); r = Math.max(r, q.right); b = Math.max(b, q.bottom); }
+      const seen = new Set();
+      for (const e of document.querySelectorAll('${app.shapes}')) { const q = e.getBoundingClientRect(); if (!q.width && !q.height) continue; const id = e.dataset.shapeId; if (id) { if (seen.has(id)) continue; seen.add(id); } n++; l = Math.min(l, q.left); t = Math.min(t, q.top); r = Math.max(r, q.right); b = Math.max(b, q.bottom); }
       return JSON.stringify({ n, canvas: [c.left, c.top, c.right, c.bottom], shapes: [l, t, r, b] });
     })()`).then(JSON.parse);
     for (const app of apps.filter((a) => appNames.includes(a.name))) {

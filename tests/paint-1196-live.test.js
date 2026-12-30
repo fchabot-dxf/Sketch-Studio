@@ -4,14 +4,13 @@
 // a named design. Pen Plotter (another page, buffer reset in between, AGENTS.md): Open that design -> 4 pens, the merged red + the 3 blues
 // (plotter-doc.js seedPaintedShapes) -> one Outline toolpath per pen -> Export plot file (.svg), caught as a real download
 // (Browser.downloadProgress, as tests/plot-svg-1192-live.test.js) -> one <g> per pen, stroke = the merged red + the 3 blues, each with polylines.
-// No request leaves the machine (blockRemote); the fake Drive session is signed OUT, so the design is stored in the browser's local store.
+// No request leaves the machine but the ImageTracer CDN script Trace loads; the fake Drive session is signed OUT, so the design is stored locally.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { launchBrowser, sleep } from './helpers/cdp-browser.js';
 import { resetBufferLive } from './helpers/reset-buffer.js';
-import { blockRemote } from './helpers/block-remote.js';
 import { installFakeDriveSession } from './helpers/fake-drive-session.js';
 
 const IMG_W = 480;
@@ -22,7 +21,20 @@ const dlDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sk-1196-dl-'));
 const cdp = await launchBrowser({ tag: '1196-paint', width: 1280, height: 800 });
 if (!cdp) { console.log('skipped: no headless Edge/Chrome binary installed'); process.exit(0); }
 const { port, send, evalJs, waitFor, navigate, close } = cdp;
-const remote = await blockRemote(cdp);
+// Every request off this machine is failed, except the ONE script Trace's page and its trace worker load from a CDN (ImageTracer, apps/trace/index.html
+// and src/tracer-worker.js; the repo holds no copy of it): the same file tests/trace-colors-1195-live.test.js loads.
+const IMAGETRACER = 'https://cdn.jsdelivr.net/npm/imagetracerjs@1.2.6/imagetracer_v1.2.6.js';
+const remote = { blockedUrls: [], blocked() { return [...this.blockedUrls]; } };
+cdp.ws.addEventListener('message', (ev) => {
+  const m = JSON.parse(ev.data);
+  if (m.method !== 'Fetch.requestPaused') return;
+  const { requestId, request } = m.params;
+  const local = /^(https?|wss?):\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?\//.test(request.url) || /^(data|blob|about|chrome|edge|devtools):/.test(request.url);
+  if (local || request.url === IMAGETRACER) { send('Fetch.continueRequest', { requestId }); return; }
+  remote.blockedUrls.push(request.url);
+  send('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' });
+});
+await send('Fetch.enable', { patterns: [{ urlPattern: '*' }] });
 await installFakeDriveSession(cdp, { signedIn: false });
 await send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: dlDir, eventsEnabled: true });
 

@@ -12,7 +12,7 @@ function initWorker() {
   if (worker) return;
   worker = new Worker(new URL('./tracer-worker.js', import.meta.url));
   worker.onmessage = (e) => {
-    const { jobId, svgStr, error } = e.data;
+    const { jobId, svgStr, palette, error } = e.data;
     const resolver = pendingResolvers.get(jobId);
     if (!resolver) return; // Stale job or already resolved
     
@@ -21,7 +21,7 @@ function initWorker() {
     // Only resolve if it's the most recent job the user requested!
     if (jobId === currentJobId) {
       if (error) resolver.reject(new Error(error));
-      else resolver.resolve(svgStr);
+      else resolver.resolve({ svgStr, palette: palette || [] });
     }
   };
 }

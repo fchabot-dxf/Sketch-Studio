@@ -26,8 +26,8 @@ export function createTraceSession({ state, preview, scale, ui, codec }) {
     cancelPending: () => { pending = null; }, // a photo the user has just loaded replaces the one still decoding
     capture: () => {
       if (pending) return { ...pending, scale: scale.getState() }; // the decode has not finished: the tab still owns its file
-      if (!state.imageBlob) return { blob: null, w: 0, h: 0, name: state.imageName, svg: state.svgString, mask: null, maskBlob: null, scale: scale.getState() };
-      const rec = { blob: state.imageBlob, w: state.imageW, h: state.imageH, name: state.imageName, svg: state.svgString, mask: preview.getMask(), maskBlob: null, scale: scale.getState() };
+      if (!state.imageBlob) return { blob: null, w: 0, h: 0, name: state.imageName, svg: state.svgString, rawSvg: state.rawSvgString ?? null, palette: state.palette ? state.palette.slice() : [], mask: null, maskBlob: null, scale: scale.getState() };
+      const rec = { blob: state.imageBlob, w: state.imageW, h: state.imageH, name: state.imageName, svg: state.svgString, rawSvg: state.rawSvgString ?? null, palette: state.palette ? state.palette.slice() : [], mask: preview.getMask(), maskBlob: null, scale: scale.getState() };
       // the mask canvas (a full-size copy) is replaced by its PNG as soon as it is encoded; if the encode fails the canvas stays (nothing is lost)
       if (rec.mask) {
         const canvas = rec.mask;
@@ -37,25 +37,31 @@ export function createTraceSession({ state, preview, scale, ui, codec }) {
     },
     // TASK 684: what the shared open-tabs working buffer (IndexedDB) keeps of a tab across a reload: its image name and scale, NOT the photo,
     // its mask or the trace made from it (TASK 567: the photo is never stored). Back in Trace such a tab has no photo (the Trace tab says so and shows its drawing in Edit).
-    stored: (rec) => ({ blob: null, w: 0, h: 0, name: rec.name, svg: null, mask: null, maskBlob: null, scale: rec.scale }),
+    stored: (rec) => ({ blob: null, w: 0, h: 0, name: rec.name, svg: null, rawSvg: null, palette: [], mask: null, maskBlob: null, scale: rec.scale }),
     restore: (s) => {
       ui.cancelTrace(); // a trace of the photo that was shown is not this tab's
       pending = null;
       if (!s || !s.blob) {
         state.imageCanvas = null; state.imageBlob = null; state.imageW = 0; state.imageH = 0; state.svgString = null;
+        if ('rawSvgString' in state) state.rawSvgString = null;
+        if ('palette' in state) state.palette = [];
         state.imageName = ui.fallbackName(); // the design's own name from its sidecar, else the default
         preview.clear();
         scale.setImageSize(0, 0);
         scale.setState(s ? s.scale : undefined);
         ui.showPhotoUi(false);
+        if (ui.onColorsRestored) ui.onColorsRestored();
         ui.onNoPhoto();
         return;
       }
       state.imageCanvas = null; state.imageBlob = s.blob; state.imageW = s.w; state.imageH = s.h; state.imageName = s.name; state.svgString = s.svg;
+      if ('rawSvgString' in state) state.rawSvgString = s.rawSvg ?? s.svg ?? null;
+      if ('palette' in state) state.palette = Array.isArray(s.palette) ? s.palette.slice() : [];
       preview.clear();
       scale.setImageSize(s.w, s.h);
       scale.setState(s.scale);
       ui.showPhotoUi(false, !!s.svg); // the photo is on its way: the drawing it traced to is already shown / exportable
+      if (ui.onColorsRestored) ui.onColorsRestored();
       pending = s;
       Promise.all([codec.decode(s.blob), s.maskBlob ? codec.decode(s.maskBlob) : Promise.resolve(null)]).then(([photo, maskPng]) => {
         if (pending !== s) return; // another tab was shown while this one decoded

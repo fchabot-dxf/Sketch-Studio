@@ -21135,3 +21135,23 @@ Advisor re-vendored espPanel.js at esp32-lab c4be9f7 (the popover ignores a synt
   - 3 ESP node tests: `esp-panel-1180-node` (`ok`), `esp-prepare-1182-node` (`ok (112 checks)`), `esp-prepare-1183-node` (`ok (66 checks)`).
   - All 8 ESP live tests (each alone under `cpu_lock` short lane): `esp-prepare-1182-live`, `esp-panel-1180-live`, `esp-connect-1184-sketchstudio-{desktop,away,phone}-live`, `esp-connect-1184-shaper-{desktop,away,phone}-live` — all exit 0.
   - `npm run gate:quick`: `GATE tier=quick jobs=quick=22 files=804 pass=803 fail=1 elapsed=2524s` (`tests/split-files-888-keep-1-node.test.js` timed out at 90.7s while `bspline` overran side lane; direct rerun passed `455 checks passed`, exit 0; advisor approved (a) since merge gate reruns all).
+
+
+## TURN 1194
+- Added the shared "Google Drive | Local" tabs to the Projects modal (`packages/ui/project-manager.js`), reusing `packages/ui/file-dialog.js` (`FILE_DIALOG_TABS`, `initialFileDialogTab`, `FILE_DIALOG_TAB_SETTING`, tab CSS, and signed-out prompt):
+  - Extracted two shared helpers in `packages/ui/file-dialog.js`: `createFileDialogTabs({ idPrefix, ariaLabel, tabs, onSelect })` and `createDriveSignInBlock({ text, onSignIn })` + `DRIVE_SIGN_IN_LINE`, and un-scoped the shared tab/sign-in CSS (`.sk-fd-tabs`, `.sk-fd-tab`, `.sk-fd-line`, `.sk-fd-signin-block`, `.sk-fd-signin`) so Save as, Open, and Projects render the exact same tabs and sign-in prompt with zero duplicated labels or markup.
+  - In `packages/ui/project-manager.js`:
+    - Mounts the tab strip directly under the "Projects" title when the store has Drive (`Boolean(store && store.cloud)`), opening on `initialFileDialogTab({ driveReady, settings })` and persisting tab switches to `FILE_DIALOG_TAB_SETTING`.
+    - **Google Drive tab (signed in):** shows `"Signed in as <name or email>"` from `account.userInfo()` (fallback `"Signed in to Google Drive"`), filters left-pane projects and right-pane Recent/project designs to Drive items (`location === 'drive'` / `store.isRemote` / `drive:` prefix), and hides `Open from file`.
+    - **Google Drive tab (signed out):** shows the shared `createDriveSignInBlock` line + "Sign in with Google" button (calling `account.signIn()` synchronously inside the click), hides the toolbar and panes, and re-renders automatically when sign-in state changes (`account.subscribe`).
+    - **Local tab:** shows local (non-Drive) projects and designs (including Recent), keeps `Open from file`, and keeps the existing `hiddenDrive` note when Drive was previously enabled while signed out.
+    - **Memory store / Fusion panel (`!store.cloud`):** renders no tab strip and lists local/memory projects and designs directly.
+    - **No store/router changes:** `project-store-core.js` and `router-adapter.js` untouched; creating a new project/design keeps today's store behaviour (router always sends new items to Drive).
+- Tests & Evidence:
+  - Fail-first logged in `.evidence/1194/fail-first.log` (`MD5 82E840B8ED61B91919804306163C49BA`): `SyntaxError: The requested module '../packages/ui/file-dialog.js' does not provide an export named 'DRIVE_SIGN_IN_LINE'`.
+  - New tests: `tests/projects-tabs-1194-node.test.js` (`44 checks`) and `tests/projects-tabs-1194-live.test.js` (Pen Plotter + SketchStudio, phone 390×844 + desktop 1280×800, fake Drive + fake GIS, `googleBlocked=0`).
+  - Updated `tests/sidebar-account.test.js:183-195` step 8 to check `drive:p2` on the Drive tab and switch to the Local tab for `p1` (`Use Google Drive` confirm/cancel/error asserts unchanged).
+  - Direct node runs (all exit 0): `projects-tabs-1194-node` (44 checks), `sidebar-projects-node`, `drive-first`, `drive-first-safety`, `drive-folder-browser-node` (14 checks), `fusion-panel-881-node` (467 checks), `drive-refresh-1171-node` (79 checks), `shortcuts`, `save-key-leave-*-node`, `unsaved-prompt-*-node`, `scripts/site-closure.cjs`.
+  - Direct live runs under `cpu_lock` short lane (all 13 exit 0): `projects-tabs-1194-live`, `sidebar-account`, `sidebar-drive`, `open-recent-modal-live`, `save-to-file-in-projects`, `trace-projects`, `drive-folder-browser-live`, `save-as-drive-759-live`, `save-as-local-759-live`, `files-1027-{desktop,phone}-{f94,f03}-live`.
+  - `npm run gate:quick`: queued behind main-lane `gate:merge` (`eta ~6min`, `cpu_lock: waiting for sketch (gate:merge D:/APPS/Sketch-Studio-merge, eta ~27min)`); cancelled and noted per task instructions.
+  - Phone evidence in `.evidence/1194/`: `phone-local-signed-out.png` (`MD5 33AD0496FD3ED5708E466D6CDB29B014`), `phone-drive-signed-out.png` (`MD5 08F26984140DDC0C901747D42A61B3EF`), `phone-drive-signed-in.png` (`MD5 1492B42DFB5164BD51DACA1E9ACD4A84`), `phone-local-signed-in.png` (`MD5 C68A60117C966152B4C6B1903993FCFD`).

@@ -69,7 +69,7 @@ export async function onExportPlotSvgClick({ getDesignName, account = getGoogleA
             return notify(NOTHING_TO_PLOT_MSG, true);
         }
         download(new Blob([svg], { type: "image/svg+xml;charset=utf-8" }), "plot.svg");
-        track("export:plot-svg"); // TASK 1192
+        track("export:svg"); // TASK 1192 (declared feature in analytics-events.js)
         const signedIn = !!(account && account.state && account.state().signedIn);
         if (signedIn && store && store.cloud && store.cloud.plotFile) {
             const stem = plotDriveStem(typeof getDesignName === "function" ? getDesignName() : state.currentProject?.name);

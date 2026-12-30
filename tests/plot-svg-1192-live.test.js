@@ -91,8 +91,11 @@ try {
       { id: 'rect_2', type: 'line', joints: ['r2', 'r3'] },
       { id: 'rect_3', type: 'line', joints: ['r3', 'r0'] },
     );
-    // Shape 2: diagonal line (110,30) -> (175,95) and second segment (175,95) -> (120,145)
-    [['l0', 110, 30], ['l1', 175, 95], ['l2', 120, 145]].forEach(([id, x, y]) => sk.joints.set(id, { x, y }));
+    // Shape 2: circle at (145,50) r=25 (closed shape for fill)
+    sk.joints.set('c0', { x: 145, y: 50 });
+    sk.shapes.push({ id: 'circ_0', type: 'circle', joints: ['c0'], radius: 25 });
+    // Shape 3: open polyline (25,110) -> (105,140) -> (175,115)
+    [['l0', 25, 110], ['l1', 105, 140], ['l2', 175, 115]].forEach(([id, x, y]) => sk.joints.set(id, { x, y }));
     sk.shapes.push(
       { id: 'diag_0', type: 'line', joints: ['l0', 'l1'] },
       { id: 'diag_1', type: 'line', joints: ['l1', 'l2'] },
@@ -106,10 +109,10 @@ try {
     tpRed.targetShapeIds = ['rect_0', 'rect_1', 'rect_2', 'rect_3'];
     tpRed.plotColorId = red.id;
 
-    const tpBlue = makeToolpath('Box Fill', 'fill');
-    tpBlue.targetShapeIds = ['rect_0', 'rect_1', 'rect_2', 'rect_3'];
+    const tpBlue = makeToolpath('Circle Fill', 'fill');
+    tpBlue.targetShapeIds = ['circ_0'];
     tpBlue.plotColorId = blue.id;
-    tpBlue.fill = { pattern: 'hatch', angle: 45, spacing: 10, offset: 0 };
+    tpBlue.fill = { pattern: 'hatch', angle: 45, spacing: 6, offset: 0 };
 
     const tpNone = makeToolpath('Loose Lines', 'outline');
     tpNone.targetShapeIds = ['diag_0', 'diag_1'];

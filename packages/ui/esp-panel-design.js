@@ -153,9 +153,9 @@ export function sectionInUserOrder(appId, section, { profiles = false } = {}) {
   return idsInUserOrder(appId, section.key, tools.map(ribbonToolId), { fixed: section.fixed, defaultInBar: section.defaultInBar }).map((id) => byId.get(id));
 }
 
-// TASK 1188c / 1189c: Palette 1.03 sliding-row toolbar (54 px icons). Select goes as a colour thumbnail (`thumb`, SPEC 6 rgba4444) so its white fill + #111 outline
+// TASK 1188c / 1189c / 1191: Palette 1.03 sliding-row toolbar (54 px icons, shared with Shaper's Prepare toolbar). Select goes as a colour thumbnail (`thumb`, SPEC 6 rgba4444) so its white fill + #111 outline
 // survive on the board (incl. over the lit accent fill); every other tool stays tinted a4.
-const TOOL_ICON_PX = 54;
+export const TOOL_ICON_PX = 54;
 const toolTile = (t) => ({
   type: 'button', id: t.shortcut, label: t.label,
   ...(t.tool === TOOL_MODES.SELECT ? { thumb: appIcons.svg(t.lib, { size: TOOL_ICON_PX }) } : { icon: ribbonToolId(t) }),

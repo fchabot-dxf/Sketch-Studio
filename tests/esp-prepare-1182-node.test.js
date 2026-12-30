@@ -19,7 +19,7 @@ import { V2_PLAN } from './helpers/plan-v2.js';
 import { storeOps, opById } from '../apps/shaper/src/operations-store.js';
 import { CARD_TABS, STEPPERS } from '../apps/shaper/src/cut-panel.js';
 import { SHAPER_STAGES } from '../apps/shaper/src/modes.js';
-import { espPrepareContexts, ROW_WIDGETS, OPS_LIST, PREPARE_STAGE, cardView } from '../apps/shaper/src/esp-prepare.js';
+import { espPrepareContexts, ROW_WIDGETS, OPS_LIST, PREPARE_STAGE, cardView, toolbarSections } from '../apps/shaper/src/esp-prepare.js';
 
 let checks = 0;
 const eq = (a, b, m) => { assert.deepStrictEqual(a, b, m); checks++; };
@@ -82,6 +82,26 @@ try {
   const stop = contexts.mount(link);
   eq(link.contexts.map((c) => c.id), ['prepare'], '2: entering Prepare (already shown) pushes the Prepare context');
   eq(link.top().panels.map((p) => [p.id, p.element]), [['ops', '#prepare-ops'], ['add', '#prepare-ribbon-frame']], '2: its pages and their places on screen');
+  // 2b. TASK 1191: the Add (Toolpath toolbar) page as Palette 1.03 sliding rows (no section titles), dividers between rows only
+  const sections = toolbarSections(board);
+  eq(sections.map((g) => g.key), ['operations', 'recalculate', 'tools'], '2b: toolbarSections exposes each group\'s stable key');
+  const addItems = link.top().panels.find((p) => p.id === 'add').items();
+  eq(addItems.map((it) => it.type), ['row', 'divider', 'row', 'divider', 'row'], '2b: Add page is sliding rows separated by edge-to-edge dividers (no section wrappers)');
+  const addRows = addItems.filter((it) => it.type === 'row');
+  eq(addRows.map((r) => r.id), sections.map((g) => g.key), '2b: each sliding row id = its toolbarSections key');
+  for (let i = 0; i < addRows.length; i++) {
+    const r = addRows[i], g = sections[i];
+    eq([r.scroll, r.show, r.icon, r.labels], ['x', 3.5, 54, false], `2b: row ${r.id} sliding-row properties`);
+    ok(!('title' in r), `2b: row ${r.id} has no section title`);
+    eq(r.items.map((b) => b.id), g.buttons.map((b) => b.id), `2b: row ${r.id} keeps the user's button order`);
+    for (const b of r.items) {
+      eq(b.type, 'button', `2b: ${b.id} is a button`);
+      ok(typeof b.label === 'string' && b.label.length > 0, `2b: ${b.id} has a label (shown until icon arrives)`);
+      ok(typeof b.svg === 'string' && b.svg.includes('<svg'), `2b: ${b.id} carries its svg`);
+      eq(b.action, b.id, `2b: ${b.id} action matches id`);
+    }
+  }
+  ok(!addRows.flatMap((r) => r.items).some((b) => b.id === 'prepare-insert-stl'), '2b: userGesture Insert STL stays off the board');
   const prep = link.top().adapter;
 
   // 2. the rows = the screen's

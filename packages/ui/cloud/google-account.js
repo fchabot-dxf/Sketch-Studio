@@ -17,27 +17,37 @@ import { createAuthStore, REFRESH_LEAD_MS, initialsOf } from '#ui/cloud/auth-sta
 const HDR = { 'X-SK-Auth': '1' };         // the custom header the server requires (a foreign page cannot send it unpreflighted)
 const MESSAGE_TYPE = 'sk-google-session';
 const ABOUT = 'https://www.googleapis.com/drive/v3/about?fields=user';
+const GIS_CLIENT_URL = 'https://accounts.google.com/gsi/client';
 
 const transient = (msg) => { const e = new Error(msg); e.transient = true; return e; };
 
 /** The real Google Identity Services token client (the GIS fallback). Injectable: tests pass a fake with the same two methods. */
 export function browserGis(config = GOOGLE) {
+  let loading = null;
   const loadGis = () => {
     const w = globalThis.window;
     if (w && w.google && w.google.accounts && w.google.accounts.oauth2) return Promise.resolve();
-    return new Promise((res, rej) => {
+    if (loading) return loading;
+    loading = new Promise((res, rej) => {
       const s = document.createElement('script');
-      s.src = 'https://accounts.google.com/gsi/client'; s.async = true; s.defer = true;
-      s.onload = res; s.onerror = () => rej(new Error('Google Identity Services failed to load'));
+      s.src = GIS_CLIENT_URL; s.async = true; s.defer = true;
+      s.onload = () => { loading = null; res(); };
+      s.onerror = () => { loading = null; rej(new Error('Google Identity Services failed to load')); };
       document.head.appendChild(s);
     });
+    return loading;
   };
   return {
     load: loadGis,
     /** Resolves { access_token, expires_in }. prompt: 'consent' (sign-in) | '' (silent re-mint when already consented). */
     requestToken({ prompt }) {
+      const oauth2 = globalThis.window && globalThis.window.google && globalThis.window.google.accounts && globalThis.window.google.accounts.oauth2;
+      if (!oauth2) {
+        loadGis().catch((e) => console.warn('google-account: GIS script preload failed:', e && e.message ? e.message : e));
+        return Promise.reject(new Error('Google sign-in is still loading. Try again in a moment.'));
+      }
       return new Promise((resolve, reject) => {
-        const client = globalThis.window.google.accounts.oauth2.initTokenClient({
+        const client = oauth2.initTokenClient({
           client_id: config.clientId, scope: config.scope,
           callback: (r) => (r && r.access_token ? resolve({ access_token: r.access_token, expires_in: r.expires_in }) : reject(new Error((r && r.error) || 'no token'))),
           error_callback: (e) => reject(new Error((e && e.type) || 'sign-in cancelled')),
@@ -79,12 +89,20 @@ export function createGoogleAccount({
     throw transient('server ' + r.status);
   }
   /** Probe ONCE per load: are the endpoints deployed, and is there already a session cookie (a cleared localStorage adopts it)? */
+  const preloadGis = () => {
+    if (gis && typeof gis.load === 'function') {
+      gis.load().catch((e) => console.warn('google-account: GIS preload failed:', e && e.message ? e.message : e));
+    }
+  };
   function probe() {
     if (probing) return probing;
     if (!eligibleForServer()) { avail = false; return (probing = Promise.resolve({ available: false })); }
     probing = fetchServerToken().then(
       (t) => { authStore.save(t.access_token, t.expires_in, now()); authStore.markServerSession(true); notify(); return { available: true, signedIn: true }; },
-      (e) => ({ available: avail === true, signedIn: false, transient: !!e.transient }),
+      (e) => {
+        if (avail === false) preloadGis(); // TASK 1192: server returned 404 -> preload GIS script so Sign in popup opens synchronously
+        return { available: avail === true, signedIn: false, transient: !!e.transient };
+      },
     );
     return probing;
   }

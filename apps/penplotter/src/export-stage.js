@@ -9,7 +9,8 @@ import { fitViewport, applyViewport, needsFit } from "./viewport.js"; // UNIFY-6
 import { renderArt } from "./render-art.js";
 import { recalcPreview } from "./preview.js";
 import { EXPORT_FILES_FIELD, keepChoice } from "./fields.js";
-import { installExportButton, buildGcodeEntries } from "./export.js";
+import { installExportButton, buildGcodeEntries, buildPlotSvg } from "./export.js";
+import { getDocBuffer } from "./sketch-stage.js";
 
 // S3-2: the machine SETTINGS block (doc size / unit / feeds / pen-heights / tolerance / auto-recalc) moved to the
 // Toolpath tab ("doesn't belong in Export", user-decided). Export now shows ONLY the export action; the pen-width
@@ -25,6 +26,7 @@ const SCAFFOLD = `
           <select id="exportFiles">${EXPORT_FILES_FIELD.options.map(o => `<option value="${o.value}">${o.label}</option>`).join("")}</select>
         </label>
         <button id="exportBtn" class="dp-btn dp-primary">Export G-code (.zip)</button>
+        <button id="exportPlotSvgBtn" class="dp-btn">Export plot file (.svg)</button>
         <div data-feedback-slot></div>
       </aside>
     </div>
@@ -35,8 +37,8 @@ export function mountExportStage(view) {
   const sel = view.querySelector("#exportFiles");
   sel.value = state.settings.export_files;
   sel.onchange = () => { state.settings.export_files = keepChoice(EXPORT_FILES_FIELD, sel.value); };
-  installExportButton();  // wires #exportBtn -> per-toolpath gcode -> zip -> download
-  if (typeof window !== "undefined") window.__export = { buildGcodeEntries }; // dev/test seam: inspect the gcode
+  installExportButton({ getDesignName: () => getDocBuffer()?.designName() });  // wires #exportBtn + #exportPlotSvgBtn
+  if (typeof window !== "undefined") window.__export = { buildGcodeEntries, buildPlotSvg }; // dev/test seam: inspect the gcode & plot SVG
   return { onEnter };
 }
 

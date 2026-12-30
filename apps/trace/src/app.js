@@ -58,7 +58,6 @@ const history = createHistoryRouter({ current: () => (getEditState() && !tabPane
 // TASK 726: the footer's Settings gear opens the shared Style panel; Trace's drawer has no Style item, the gear is its only opener
 const traceStylePanel = createStylePanel({ hostId: 'trace' });
 traceStylePanel.render(document.body);
-mountAppFooter({ router: history, view: () => (getEditState() && !tabPanes.edit.hidden ? { svg: document.getElementById('design-canvas'), state: getEditState() } : null), parameters: false, settings: traceStylePanel }); // O14: Trace has no Parameters window (no project file); TASK 677: the opener is the footer's
 
 // ── Event bus ─────────────────────────────────────────────────────────────────
 const listeners = {};
@@ -97,6 +96,7 @@ function switchTab(id) {
   if (id === 'edit') { startEdit(); updateExportButtons(); } // the shared Design canvas draws only while its tab shows (idempotent start)
   else stopEdit();
   history.refresh();
+  footer.refresh();
   if (id === 'export') {
     updateExportButtons();
     updateScaleNote();
@@ -105,6 +105,16 @@ function switchTab(id) {
 
 // ── Modules init ──────────────────────────────────────────────────────────────
 const preview = initPreview(eventBus);
+const footer = mountAppFooter({
+  router: history,
+  view: () => (
+    getEditState() && !tabPanes.edit.hidden
+      ? { svg: document.getElementById('design-canvas'), state: getEditState() }
+      : (!tabPanes.trace.hidden && state.imageCanvas ? { fit: () => preview.resetView() } : null)
+  ),
+  parameters: false,
+  settings: traceStylePanel,
+}); // O14: Trace has no Parameters window (no project file); TASK 677: the opener is the footer's; TASK 1193: Recenter fits the Trace preview panes when a photo is loaded
 const scaleCtl = initScale(eventBus);
 const { setImageSize } = scaleCtl;
 initUpload(eventBus);

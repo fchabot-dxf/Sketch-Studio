@@ -183,13 +183,15 @@
         <div class="tr-pane-label">Original</div>
         
         <div class="tr-pane-inner">
-          <canvas id="original-canvas" style="width:100%; height:100%; object-fit:contain;"></canvas>
-          <canvas id="threshold-overlay" style="position:absolute; inset:0; width:100%; height:100%; object-fit:contain; pointer-events:auto; touch-action:none; opacity: 0.6; mix-blend-mode: multiply;"></canvas>
-          <!-- Reference line overlay -->
-          <svg id="ref-overlay" id="ref-overlay"
-               style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none">
-            <svg id="ref-svg" xmlns="http://www.w3.org/2000/svg"></svg>
-          </svg>
+          <div class="tr-viewport" id="original-viewport">
+            <canvas id="original-canvas" style="width:100%; height:100%; object-fit:contain;"></canvas>
+            <canvas id="threshold-overlay" style="position:absolute; inset:0; width:100%; height:100%; object-fit:contain; pointer-events:auto; touch-action:none; opacity: 0.6; mix-blend-mode: multiply;"></canvas>
+            <!-- Reference line overlay -->
+            <svg id="ref-overlay"
+                 style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none">
+              <svg id="ref-svg" xmlns="http://www.w3.org/2000/svg"></svg>
+            </svg>
+          </div>
         </div>
         <div class="tr-empty-state" id="original-empty">
           <span>🖼</span><p>No image loaded</p>
@@ -198,7 +200,9 @@
 
       <div class="tr-preview-pane tr-checker" id="svg-pane">
         <div class="tr-pane-label">Traced</div>
-        <div class="tr-pane-inner" id="svg-output"></div>
+        <div class="tr-pane-inner">
+          <div class="tr-viewport" id="svg-output"></div>
+        </div>
         <div id="trace-overlay" class="tr-trace-overlay">
           <div class="tr-spinner"></div>
           <span class="tr-trace-msg">Tracing…</span>

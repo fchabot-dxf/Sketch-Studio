@@ -25,6 +25,10 @@ import { PROJECT_FILE_EXT } from './project-file.js';
 /** The per-device setting that remembers the tab last used (either dialog). */
 export const FILE_DIALOG_TAB_SETTING = 'FILE_DIALOG_TAB';
 export const FILE_DIALOG_TABS = Object.freeze([{ id: 'drive', label: 'Google Drive' }, { id: 'local', label: 'Local' }]);
+export const DRIVE_SIGN_IN_LINE = Object.freeze({
+  save: 'Save to your Google Drive: sign in with your Google account first.',
+  open: 'Open a design from your Google Drive: sign in with your Google account first.',
+});
 
 /** The tab the dialog opens on: the one last used on this device, else Drive when it is ready (signed in), Local otherwise. */
 export function initialFileDialogTab({ driveReady, settings = SettingsManager }) {
@@ -39,13 +43,17 @@ function injectStyles() {
   if (document.getElementById('sk-fd-styles')) { stylesInjected = true; return; }
   const s = document.createElement('style'); s.id = 'sk-fd-styles';
   s.textContent = `
-.sk-fd .sk-fd-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--sk-sidebar-sep, rgba(127,127,127,0.35)); }
-.sk-fd .sk-fd-tab { flex: 1 1 0; min-height: 44px; padding: 0 12px; border: 0; border-bottom: 3px solid transparent; background: none; color: inherit; font: inherit;
+.sk-fd-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--sk-sidebar-sep, rgba(127,127,127,0.35)); }
+.sk-fd-tab { flex: 1 1 0; min-height: 44px; padding: 0 12px; border: 0; border-bottom: 3px solid transparent; background: none; color: inherit; font: inherit;
   cursor: pointer; opacity: 0.75; }
-.sk-fd .sk-fd-tab[aria-selected="true"] { opacity: 1; font-weight: 600; border-bottom-color: var(--sk-sidebar-accent, var(--sk-selection, #2c65ff)); }
-.sk-fd .sk-fd-tab:focus-visible { outline: 2px solid var(--sk-sidebar-accent, var(--sk-selection, #2c65ff)); outline-offset: -2px; }
+.sk-fd-tab[aria-selected="true"] { opacity: 1; font-weight: 600; border-bottom-color: var(--sk-sidebar-accent, var(--sk-selection, #2c65ff)); }
+.sk-fd-tab:focus-visible { outline: 2px solid var(--sk-sidebar-accent, var(--sk-selection, #2c65ff)); outline-offset: -2px; }
 .sk-fd .sk-fd-panel { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
-.sk-fd .sk-fd-line { margin: 0; font-size: 13.5px; line-height: 1.4; opacity: 0.85; }
+.sk-fd-line { margin: 0; font-size: 13.5px; line-height: 1.4; opacity: 0.85; }
+.sk-fd-signin-block { display: flex; flex-direction: column; gap: 10px; }
+.sk-fd-signin { font: inherit; min-height: 44px; min-width: 88px; padding: 0 16px; border-radius: 8px; cursor: pointer;
+  background: var(--sk-sidebar-accent, var(--sk-selection, #2c65ff)); border: 1px solid transparent; color: #fff; font-weight: 600; align-self: flex-start; }
+.sk-fd-signin:focus-visible { outline: 2px solid var(--sk-sidebar-accent, var(--sk-selection, #2c65ff)); outline-offset: 1px; }
 .sk-fd .sk-fd-name { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
 .sk-fd .sk-fd-name .sk-tp-input { width: 100%; min-height: 44px; }
 .sk-fd .sk-fd-list { display: flex; flex-direction: column; gap: 4px; max-height: min(210px, 34vh); overflow: auto; }
@@ -79,9 +87,9 @@ function injectStyles() {
 .sk-fd .sk-fd-confirm-actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
 .sk-fd .sk-fd-confirm[hidden] { display: none; }
 .sk-fd .sk-fd-section { margin: 4px 0 0; font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; opacity: 0.6; }
-.sk-fd .sk-fd-signin, .sk-fd .sk-fd-choose, .sk-fd .sk-fd-projects { align-self: flex-start; }
+.sk-fd .sk-fd-choose, .sk-fd .sk-fd-projects { align-self: flex-start; }
 @media (max-width: 640px) {
-  .sk-fd .sk-fd-signin, .sk-fd .sk-fd-choose, .sk-fd .sk-fd-projects { align-self: stretch; }
+  .sk-fd-signin, .sk-fd .sk-fd-choose, .sk-fd .sk-fd-projects { align-self: stretch; }
   .sk-fd .sk-fd-tool, .sk-fd .sk-fd-crumb, .sk-fd .sk-fd-folder, .sk-fd .sk-fd-up, .sk-fd .sk-fd-design { min-height: 44px; }
 }
 .sk-fd .sk-fd-panel[hidden], .sk-fd .sk-fd-name[hidden], .sk-fd .sk-tp-btn[hidden] { display: none; } /* last: a hidden part stays hidden whatever its own display */
@@ -98,6 +106,53 @@ const svgIcon = (d) => {
 };
 const FOLDER_SVG = '<path d="M1.5 3.5h4.2l1.3 1.5h7.5v8h-13z"/>';
 const FILE_SVG = '<path d="M4 1.5h5.5L12.5 4.5v10H4z"/><path d="M9.5 1.5v3h3"/>';
+
+/** Shared "Google Drive | Local" tab strip (role=tablist, arrows/Home/End). Reused by Save as / Open dialogs and Projects modal (TASK 1194). */
+export function createFileDialogTabs({ idPrefix = 'dialog', ariaLabel = 'Where', tabs = FILE_DIALOG_TABS, onSelect = () => {} } = {}) {
+  injectStyles();
+  const tabBar = el('div', 'sk-fd-tabs');
+  tabBar.setAttribute('role', 'tablist');
+  tabBar.setAttribute('aria-label', ariaLabel);
+  const buttons = {};
+  for (const t of tabs) {
+    const b = el('button', 'sk-fd-tab', t.label);
+    b.type = 'button';
+    b.setAttribute('role', 'tab');
+    b.dataset.fdTab = t.id;
+    b.id = `sk-fd-tab-${idPrefix}-${t.id}`;
+    b.addEventListener('click', () => onSelect(t.id, { remember: true }));
+    b.addEventListener('keydown', (e) => {
+      const i = tabs.findIndex((x) => x.id === t.id), n = tabs.length;
+      const to = e.key === 'ArrowRight' ? (i + 1) % n : e.key === 'ArrowLeft' ? (i - 1 + n) % n : e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : -1;
+      if (to < 0) return;
+      e.preventDefault();
+      const id = tabs[to].id;
+      onSelect(id, { remember: true });
+      buttons[id].focus();
+    });
+    tabBar.appendChild(b);
+    buttons[t.id] = b;
+  }
+  const setActive = (id) => {
+    for (const t of tabs) {
+      const on = t.id === id;
+      buttons[t.id].setAttribute('aria-selected', on ? 'true' : 'false');
+      buttons[t.id].tabIndex = on ? 0 : -1;
+    }
+  };
+  return { el: tabBar, buttons, setActive };
+}
+
+/** Shared signed-out Google Drive prompt (line + "Sign in with Google" button). Reused by Save as / Open dialogs and Projects modal (TASK 1194). */
+export function createDriveSignInBlock({ text = DRIVE_SIGN_IN_LINE.open, onSignIn = () => {} } = {}) {
+  injectStyles();
+  const wrap = el('div', 'sk-fd-signin-block');
+  wrap.appendChild(el('p', 'sk-fd-line', text));
+  const b = button('sk-tp-btn sk-tp-open sk-fd-signin', 'Sign in with Google', 'sign-in');
+  b.addEventListener('click', () => onSignIn());
+  wrap.appendChild(b);
+  return { el: wrap, button: b };
+}
 
 /** THE dialog. See the header for the options. */
 export function openFileDialog({ mode = 'save', name = '', driveReady = () => true, signIn = async () => {}, subscribeAccount = () => () => {}, onSave = null,
@@ -122,21 +177,13 @@ export function openFileDialog({ mode = 'save', name = '', driveReady = () => tr
     };
 
     // the tabs (role=tablist; arrows / Home / End move between them; the choice is remembered on this device)
-    const tabBar = el('div', 'sk-fd-tabs'); tabBar.setAttribute('role', 'tablist'); tabBar.setAttribute('aria-label', label + ': where');
-    const tabBtns = {}, panels = {};
+    const tabsCtrl = createFileDialogTabs({ idPrefix: mode, ariaLabel: label + ': where', onSelect: (id, opts) => select(id, opts) });
+    const tabBtns = tabsCtrl.buttons, panels = {};
     for (const t of FILE_DIALOG_TABS) {
-      const b = el('button', 'sk-fd-tab', t.label); b.type = 'button'; b.setAttribute('role', 'tab'); b.dataset.fdTab = t.id; b.id = `sk-fd-tab-${mode}-${t.id}`;
-      b.addEventListener('click', () => select(t.id, { remember: true }));
-      b.addEventListener('keydown', (e) => {
-        const i = FILE_DIALOG_TABS.findIndex((x) => x.id === t.id), n = FILE_DIALOG_TABS.length;
-        const to = e.key === 'ArrowRight' ? (i + 1) % n : e.key === 'ArrowLeft' ? (i - 1 + n) % n : e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : -1;
-        if (to < 0) return;
-        e.preventDefault(); const id = FILE_DIALOG_TABS[to].id; select(id, { remember: true }); tabBtns[id].focus();
-      });
-      const p = el('div', 'sk-fd-panel'); p.setAttribute('role', 'tabpanel'); p.setAttribute('aria-labelledby', b.id); p.dataset.fdPanel = t.id;
-      tabBar.appendChild(b); tabBtns[t.id] = b; panels[t.id] = p;
+      const p = el('div', 'sk-fd-panel'); p.setAttribute('role', 'tabpanel'); p.setAttribute('aria-labelledby', tabBtns[t.id].id); p.dataset.fdPanel = t.id;
+      panels[t.id] = p;
     }
-    body.appendChild(tabBar);
+    body.appendChild(tabsCtrl.el);
     for (const t of FILE_DIALOG_TABS) body.appendChild(panels[t.id]);
 
     // save mode: ONE name field for both tabs (a name typed in one is kept in the other)
@@ -226,10 +273,11 @@ export function openFileDialog({ mode = 'save', name = '', driveReady = () => tr
     });
 
     const signInBlock = (panel) => {
-      panel.appendChild(el('p', 'sk-fd-line', saving ? 'Save to your Google Drive: sign in with your Google account first.' : 'Open a design from your Google Drive: sign in with your Google account first.'));
-      const b = button('sk-tp-btn sk-tp-open sk-fd-signin', 'Sign in with Google', 'sign-in');
-      b.addEventListener('click', () => act(() => Promise.resolve(signIn()).then(() => { browserInitialized = false; render(); return null; })));
-      panel.appendChild(b);
+      const blk = createDriveSignInBlock({
+        text: saving ? DRIVE_SIGN_IN_LINE.save : DRIVE_SIGN_IN_LINE.open,
+        onSignIn: () => act(() => Promise.resolve(signIn()).then(() => { browserInitialized = false; render(); return null; })),
+      });
+      panel.appendChild(blk.el);
     };
 
     const appendDesignRow = (list, r) => {
@@ -448,10 +496,8 @@ export function openFileDialog({ mode = 'save', name = '', driveReady = () => tr
     function select(id, { remember = false } = {}) {
       clearConfirm();
       tab = id;
-      for (const t of FILE_DIALOG_TABS) {
-        const on = t.id === id;
-        panels[t.id].hidden = !on; tabBtns[t.id].setAttribute('aria-selected', on ? 'true' : 'false'); tabBtns[t.id].tabIndex = on ? 0 : -1;
-      }
+      tabsCtrl.setActive(id);
+      for (const t of FILE_DIALOG_TABS) panels[t.id].hidden = t.id !== id;
       dlg.dataset.fdTab = id;
       if (saving) { const ready = id !== 'drive' || driveReady(); nameRow.hidden = !ready; saveBtn.hidden = !ready; }
       say('');

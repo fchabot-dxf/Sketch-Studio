@@ -8,6 +8,7 @@ export { coerceParam, resolveParams, sanitizeParams } from "./params.js";   // T
 export { MACHINE_FIELDS, TOLERANCE_FIELD } from "./gcode/params.js";        // TASK 453: declared machine fields
 export { DDCS } from "./gcode/profiles.js";   // PP-2a: the declared machine profile (injection-ready for PP-4)
 export { buildZip } from "./zip/index.js";
+export { renderPlotSvg, NO_PEN_NAME, NO_PEN_COLOR } from "./svg/index.js";  // TASK 1192: plottable per-pen SVG (mm, Y down)
 export {
     flattenToolpath,
     optimizePolylines,

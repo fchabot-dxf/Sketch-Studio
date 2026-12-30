@@ -162,6 +162,13 @@ export function createRouterAdapter({ local, getRemote, signedIn = () => false, 
         read: () => getRemote().settingsFile.read(),
         write: (text, id) => getRemote().settingsFile.write(text, id),
       },
+      /** TASK 1192: Pen Plotter's plot file "Sketch Studio/Plot files/<name>.svg" (the Drive adapter's own plotFile; only while signed in). */
+      plotFile: {
+        write: async (name, svgText) => {
+          if (!signedIn()) throw new Error('cloud-auth');
+          return getRemote().plotFile.write(name, svgText);
+        },
+      },
     },
   };
   return router;

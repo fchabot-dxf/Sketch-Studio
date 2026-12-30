@@ -32,7 +32,17 @@ const RETRIES = 4;
 export const SETTINGS_FOLDER_NAME = 'Settings';
 export const SETTINGS_FILE_NAME = 'settings.json';
 const SETTINGS_KIND = 'settings';
+// TASK 1192: Pen Plotter's plot files, "Sketch Studio/Plot files/<name>.svg": an app-created folder and files
+// (so the drive.file scope covers them), marked skKind='plotfiles' / skKind='plotfile', never listed as projects or designs.
+export const PLOT_FILES_FOLDER_NAME = 'Plot files';
+const PLOT_FILES_KIND = 'plotfiles';
+const PLOT_FILE_KIND = 'plotfile';
+const APP_FOLDER_KINDS = new Set([SETTINGS_KIND, PLOT_FILES_KIND]);
+const isAppFolderKind = (f) => !!(f && f.appProperties && APP_FOLDER_KINDS.has(f.appProperties.skKind));
 const isSettingsKind = (f) => !!(f && f.appProperties && f.appProperties.skKind === SETTINGS_KIND);
+const isPlotFilesKind = (f) => !!(f && f.appProperties && f.appProperties.skKind === PLOT_FILES_KIND);
+const isPlotFileKind = (f) => !!(f && f.appProperties && f.appProperties.skKind === PLOT_FILE_KIND);
+const escQ = (s) => String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
 
 // The steps of "Check Google Drive connection", in order, as DATA (the sidebar lists them; the adapter runs them).
 export const CHECK_STEPS = [
@@ -179,6 +189,45 @@ export function createDriveAdapter({ account, meta, config = GOOGLE } = {}) {
     },
   };
 
+  // ---- Pen Plotter plot files (TASK 1192) ----
+  const plotFilesFolders = async (root) => (await listAll(`'${root}' in parents and mimeType='${FOLDER}' and name='${PLOT_FILES_FOLDER_NAME}' and trashed=false`, 'id,createdTime,appProperties')).filter(isPlotFilesKind).sort(oldestFirst);
+  const plotFilesNamed = async (folder, fname) => (await listAll(`'${folder}' in parents and name='${escQ(fname)}' and trashed=false`, 'id,createdTime,version,appProperties')).filter(isPlotFileKind).sort(oldestFirst);
+  async function ensurePlotFilesFolder() {
+    const root = await ensureRoot();
+    const found = await plotFilesFolders(root);
+    if (found.length) return found[0].id;
+    const id = (await (await call(`${API}/files?fields=id`, jsonOpts('POST', { name: PLOT_FILES_FOLDER_NAME, mimeType: FOLDER, parents: [root], appProperties: { skKind: PLOT_FILES_KIND } }))).json()).id;
+    const after = await plotFilesFolders(root);
+    if (after.length && after[0].id !== id) {
+      if (!(await listAll(`'${id}' in parents and trashed=false`, 'id')).length) await call(`${API}/files/${id}?fields=id`, jsonOpts('PATCH', { trashed: true }));
+      return after[0].id;
+    }
+    return id;
+  }
+  const plotFile = {
+    /** Writes `svgText` to "Sketch Studio/Plot files/<name>.svg": creates the folder and file when absent, or overwrites
+     *  the existing file with the same name in that folder (media PATCH). Resolves { id, name, folderId, overwritten }. */
+    async write(name, svgText) {
+      const fname = String(name).endsWith('.svg') ? String(name) : `${name}.svg`;
+      const folder = await ensurePlotFilesFolder();
+      const existing = await plotFilesNamed(folder, fname);
+      if (existing.length) {
+        const id = existing[0].id;
+        await call(`${UPLOAD}/files/${id}?uploadType=media&fields=id`, { method: 'PATCH', headers: { 'Content-Type': 'image/svg+xml' }, body: svgText });
+        return { id, name: fname, folderId: folder, overwritten: true };
+      }
+      const body = multipart({ name: fname, mimeType: 'image/svg+xml', parents: [folder], appProperties: { skKind: PLOT_FILE_KIND } }, svgText, 'image/svg+xml');
+      const created = (await (await call(`${UPLOAD}/files?uploadType=multipart&fields=id`, { method: 'POST', headers: { 'Content-Type': body.type }, body: body.body })).json()).id;
+      const after = await plotFilesNamed(folder, fname);
+      if (after.length && after[0].id !== created) {
+        await call(`${API}/files/${created}?fields=id`, jsonOpts('PATCH', { trashed: true }));
+        await call(`${UPLOAD}/files/${after[0].id}?uploadType=media&fields=id`, { method: 'PATCH', headers: { 'Content-Type': 'image/svg+xml' }, body: svgText });
+        return { id: after[0].id, name: fname, folderId: folder, overwritten: true };
+      }
+      return { id: created, name: fname, folderId: folder, overwritten: false };
+    },
+  };
+
   // ---- projects (folders) ----
   const projectOf = (f) => ({ id: f.id, name: f.name, createdAt: Date.parse(f.createdTime) || 0, pinned: !!(f.appProperties && f.appProperties.skPinned === '1'), updatedAt: Number(f.appProperties && f.appProperties.skUpdatedAt) || Date.parse(f.modifiedTime) || 0 });
   const projectProps = (p) => ({ skKind: 'project', skPinned: p.pinned ? '1' : '0', skUpdatedAt: String(p.updatedAt) });
@@ -221,7 +270,7 @@ export function createDriveAdapter({ account, meta, config = GOOGLE } = {}) {
     async listProjects() {
       const root = await findRoot(); // read-only: no root yet = no projects (nothing is created by looking)
       if (!root) return [];
-      return (await listAll(`'${root}' in parents and mimeType='${FOLDER}' and trashed=false`, 'id,name,appProperties,modifiedTime,createdTime')).filter((f) => !isSettingsKind(f)).map(projectOf); // TASK 773: the Settings folder is not a project
+      return (await listAll(`'${root}' in parents and mimeType='${FOLDER}' and trashed=false`, 'id,name,appProperties,modifiedTime,createdTime')).filter((f) => !isAppFolderKind(f)).map(projectOf); // TASK 773 / 1192: app-owned folders (Settings, Plot files) are not projects
     },
     async getProject(id) { const m = await getMeta(id); return m ? projectOf(m) : null; },
     async putProject(p) { await writeProject(p, !!(await getMeta(p.id))); },
@@ -295,6 +344,7 @@ export function createDriveAdapter({ account, meta, config = GOOGLE } = {}) {
     },
 
     settingsFile, // TASK 773: "Sketch Studio/Settings/settings.json" (read / write)
+    plotFile,     // TASK 1192: "Sketch Studio/Plot files/<name>.svg" (write)
 
     // meta stays local to this device
     listMetaKeys: (prefix) => meta.listMetaKeys(prefix),

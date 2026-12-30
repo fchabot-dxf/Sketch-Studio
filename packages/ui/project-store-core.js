@@ -949,6 +949,7 @@ export function createProjectStore({ adapter = createIdbAdapter(), legacySource 
       moveProjectToDrive: async (id) => { const r = await c.moveProjectToDrive(id); changed(); return r; },
       checkConnection: (onStep) => c.checkConnection(onStep),
       settingsFile: c.settingsFile, // TASK 773: the user's settings file on Drive (read / write), used only by #ui/cloud/settings-sync.js; not a design, never listed
+      plotFile: c.plotFile, // TASK 1192: Pen Plotter's plot file on Drive ("Sketch Studio/Plot files/<name>.svg"), used only by Pen Plotter; not a design, never listed
     };
   }
   return store;

@@ -8,9 +8,12 @@
 // It only DISPLAYS and ASKS: every action is data from project-actions.js and runs against the project store.
 // Thumbnails are generated lazily (#ui/design-thumbnail.js) after the grid is painted; placeholders show first.
 
+import SettingsManager from '#core/settings-manager.js';
 import { appById } from './app-registry.js';
 import { designThumbnailSvg } from './design-thumbnail.js';
 import { driveErrorText } from './cloud/drive-adapter.js';
+import { isRemoteId } from './cloud/router-adapter.js';
+import { FILE_DIALOG_TAB_SETTING, initialFileDialogTab, createFileDialogTabs, createDriveSignInBlock, DRIVE_SIGN_IN_LINE } from './file-dialog.js';
 
 const esc = (t) => String(t == null ? '' : t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -35,11 +38,14 @@ function injectStyles() {
 .sk-pm { position: relative; width: min(980px, 94vw); height: min(640px, 90vh); box-sizing: border-box; display: flex; flex-direction: column; overflow: hidden;
   background: var(--sk-sidebar-bg, var(--sk-header-bg, #fff)); color: var(--sk-sidebar-fg, var(--sk-header-fg, #1e293b));
   font: 14px system-ui, sans-serif; border-radius: 10px; box-shadow: 0 10px 40px rgba(0,0,0,0.5); }
-.sk-pm-head { display: flex; align-items: center; gap: 10px; padding: 12px 14px 8px; }
+.sk-pm-head { display: flex; align-items: center; gap: 10px; padding: 12px 14px 8px; flex: 0 0 auto; }
 .sk-pm-title { font-size: 17px; font-weight: 600; margin: 0; flex: 1; }
 .sk-pm-x { background: transparent; color: inherit; border: 0; cursor: pointer; font-size: 22px; line-height: 1; padding: 2px 8px; border-radius: 6px; }
 .sk-pm-x:hover, .sk-pm-btn:hover, .sk-pm-rowbtn:hover, .sk-pm-more:hover, .sk-pm-menu button:hover { background: var(--sk-sidebar-hover, rgba(127,127,127,0.18)); }
-.sk-pm-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0 14px 10px; }
+.sk-pm-tabs { padding: 0 14px; flex: 0 0 auto; }
+.sk-pm-account { padding: 8px 14px 2px; font-size: 13px; opacity: 0.82; flex: 0 0 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sk-pm-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 14px 10px; flex: 0 0 auto; }
+.sk-pm-signin { flex: 1; padding: 18px 14px; display: flex; flex-direction: column; }
 .sk-pm-btn { background: transparent; color: inherit; border: 1px solid var(--sk-sidebar-sep, rgba(127,127,127,0.35)); border-radius: 6px; padding: 5px 10px; cursor: pointer; font: inherit; }
 .sk-pm-search { margin-left: auto; box-sizing: border-box; width: 200px; max-width: 100%; background: var(--sk-sidebar-hover, rgba(127,127,127,0.14)); color: inherit; border: 1px solid var(--sk-sidebar-sep, rgba(127,127,127,0.35)); border-radius: 6px; padding: 5px 8px; font: inherit; }
 .sk-pm-body { flex: 1; min-height: 0; display: flex; border-top: 1px solid var(--sk-sidebar-sep, rgba(127,127,127,0.3)); }
@@ -83,6 +89,7 @@ function injectStyles() {
   .sk-pm-search { margin-left: 0; width: 100%; }
   .sk-pm-grid { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; }
 }
+.sk-pm-tabs[hidden], .sk-pm-account[hidden], .sk-pm-bar[hidden], .sk-pm-body[hidden], .sk-pm-signin[hidden], .sk-pm-btn[hidden] { display: none; }
 `;
   document.head.appendChild(s); stylesInjected = true;
 }
@@ -97,24 +104,38 @@ function injectStyles() {
  *   start   : 'projects' (default: the project list) | 'recent' (the Recent pane; on a narrow screen the pane is shown, not the list)
  *   onClose : called once when the modal closes (focus is already restored)
  */
-export function openProjectManager({ store, actions, toolbar = [], account = null, start = 'projects', onClose = () => {} }) {
+export function openProjectManager({ store, actions, toolbar = [], account = null, start = 'projects', settings = SettingsManager, onClose = () => {} }) {
   injectStyles();
   const returnTo = document.activeElement;
+  const hasDrive = Boolean(store && store.cloud);
+  const isSignedIn = () => !!(account && account.state && account.state().signedIn);
+  const driveReady = () => hasDrive && (!account || isSignedIn());
+  const isDriveProject = (p) => !!(p && (p.location === 'drive' || (store.isRemote ? store.isRemote(p.id) : isRemoteId(p.id))));
+  const isDriveDesign = (d) => !!(d && (store.isRemote ? store.isRemote(d.id) : (isRemoteId(d.id) || (store.status ? store.status(d.id).where === 'drive' : false))));
+
   const back = document.createElement('div'); back.className = 'sk-pm-backdrop';
   const dlg = document.createElement('div'); dlg.className = 'sk-pm'; dlg.setAttribute('role', 'dialog'); dlg.setAttribute('aria-modal', 'true'); dlg.setAttribute('aria-label', 'Projects'); dlg.dataset.pane = start === 'recent' ? 'main' : 'side';
   dlg.innerHTML = `<div class="sk-pm-head"><h2 class="sk-pm-title">Projects</h2><button type="button" class="sk-pm-x" data-pm="close" aria-label="Close">&times;</button></div>
+<div class="sk-pm-tabs" hidden></div><div class="sk-pm-account" data-pm="account" hidden></div>
 <div class="sk-pm-bar"></div><div class="sk-pm-msg" hidden></div>
-<div class="sk-pm-body"><div class="sk-pm-side" data-pm="side"></div><div class="sk-pm-main" data-pm="main"></div></div><div class="sk-pm-ask" hidden></div>`;
+<div class="sk-pm-body"><div class="sk-pm-side" data-pm="side"></div><div class="sk-pm-main" data-pm="main"></div></div>
+<div class="sk-pm-signin" data-pm="drive-signin" data-fd-panel="drive" hidden></div><div class="sk-pm-ask" hidden></div>`;
   back.appendChild(dlg); document.body.appendChild(back);
   const $ = (s) => dlg.querySelector(s);
-  const bar = $('.sk-pm-bar'), msgEl = $('.sk-pm-msg'), side = $('[data-pm=side]'), main = $('[data-pm=main]'), askEl = $('.sk-pm-ask');
+  const tabsWrap = $('.sk-pm-tabs'), accountEl = $('[data-pm=account]'), bar = $('.sk-pm-bar'), msgEl = $('.sk-pm-msg');
+  const bodyEl = $('.sk-pm-body'), side = $('[data-pm=side]'), main = $('[data-pm=main]'), signInEl = $('[data-pm=drive-signin]'), askEl = $('.sk-pm-ask');
 
+  let tab = hasDrive ? initialFileDialogTab({ driveReady: driveReady(), settings }) : 'local';
   let sel = 'recent';       // 'recent' | a project id
   let query = '';
   let designs = [];         // the rows shown on the right
   let projects = [];
   let menu = null;
   let closed = false;
+  let signingIn = false;
+  let accountInfo = null;
+  let accountInfoLoaded = false;
+  let refreshSeq = 0;
   const thumbCache = new Map(); // `${id}:${updatedAt}` -> a Promise of the svg markup ('' when there is nothing to draw; TASK 1036)
 
   const showMsg = (text, kind = 'info', link = null) => {
@@ -122,6 +143,65 @@ export function openProjectManager({ store, actions, toolbar = [], account = nul
     if (text && link && link.href) { const a = document.createElement('a'); a.href = link.href; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = link.label || 'Open'; msgEl.appendChild(a); }
   };
   const fail = (e) => showMsg(driveErrorText(e), 'error');
+
+  // ---- storage tabs (TASK 1194: reuses file-dialog.js Google Drive | Local tabs & signed-out prompt) ---------------
+  let tabsCtrl = null;
+  let signInBtn = null;
+  function startSignIn() {
+    if (signingIn || !account || typeof account.signIn !== 'function') return;
+    showMsg('');
+    signingIn = true;
+    let p;
+    try { p = account.signIn(); } catch (e) { signingIn = false; fail(e); return; }
+    Promise.resolve(p).then(
+      () => { signingIn = false; if (!closed) { accountInfo = null; accountInfoLoaded = false; refresh(); } },
+      (e) => { signingIn = false; if (!closed) fail(e); },
+    );
+  }
+  function renderAccountLine() {
+    if (!hasDrive || tab !== 'drive' || !isSignedIn()) { accountEl.hidden = true; return; }
+    accountEl.hidden = false;
+    const who = accountInfo && (accountInfo.name || accountInfo.email);
+    accountEl.textContent = who ? `Signed in as ${who}` : 'Signed in to Google Drive';
+    if (!accountInfoLoaded && account && typeof account.userInfo === 'function') {
+      accountInfoLoaded = true;
+      account.userInfo().then(
+        (info) => { if (!closed) { accountInfo = info || {}; renderAccountLine(); } },
+        (e) => { console.warn('project-manager: userInfo failed:', e && e.message ? e.message : e); },
+      );
+    }
+  }
+  function applyTabUi() {
+    dlg.dataset.pmTab = tab;
+    if (hasDrive) dlg.dataset.fdTab = tab;
+    if (tabsCtrl) tabsCtrl.setActive(tab);
+    const driveSignedOut = hasDrive && tab === 'drive' && !driveReady();
+    bar.hidden = driveSignedOut;
+    bodyEl.hidden = driveSignedOut;
+    signInEl.hidden = !driveSignedOut;
+    for (const { id, el: b } of toolbarBtns) {
+      if (id === 'open-file') b.hidden = hasDrive && tab === 'drive';
+    }
+    renderAccountLine();
+    return driveSignedOut;
+  }
+  function selectTab(id, { remember = false } = {}) {
+    tab = id;
+    if (remember) settings.set(FILE_DIALOG_TAB_SETTING, id, { persist: 'local' });
+    showMsg('');
+    closeMenu();
+    sel = 'recent';
+    if (start !== 'recent') dlg.dataset.pane = 'side';
+    refresh();
+  }
+  if (hasDrive) {
+    tabsCtrl = createFileDialogTabs({ idPrefix: 'projects', ariaLabel: 'Projects: where', onSelect: (id, opts) => selectTab(id, opts) });
+    tabsWrap.appendChild(tabsCtrl.el);
+    tabsWrap.hidden = false;
+    const blk = createDriveSignInBlock({ text: DRIVE_SIGN_IN_LINE.open, onSignIn: startSignIn });
+    signInEl.appendChild(blk.el);
+    signInBtn = blk.button;
+  }
 
   let off = () => {};
   function close() {
@@ -183,9 +263,11 @@ export function openProjectManager({ store, actions, toolbar = [], account = nul
   const menuAt = (btn, items) => { const r = btn.getBoundingClientRect(); showMenu(items, r.left, r.bottom + 2); };
 
   // ---- toolbar -----------------------------------------------------------------------------------------------------
+  const toolbarBtns = [];
   for (const t of toolbar) {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'sk-pm-btn'; b.dataset.pm = t.id; b.textContent = t.label;
     b.addEventListener('click', () => runItem(t)); bar.appendChild(b);
+    toolbarBtns.push({ id: t.id, el: b });
   }
   const search = document.createElement('input'); search.type = 'search'; search.className = 'sk-pm-search'; search.placeholder = 'Search designs'; search.setAttribute('aria-label', 'Search designs'); search.dataset.pm = 'search';
   search.addEventListener('input', () => { query = search.value.trim().toLowerCase(); renderMain(); });
@@ -280,17 +362,25 @@ export function openProjectManager({ store, actions, toolbar = [], account = nul
   }
 
   async function refresh() {
+    const seq = ++refreshSeq;
+    const driveSignedOut = applyTabUi();
+    if (driveSignedOut) { projects = []; rows = []; return; }
     try {
-      projects = await store.listProjects();
+      const allProjects = await store.listProjects();
+      if (closed || seq !== refreshSeq) return;
+      projects = !hasDrive ? allProjects : (tab === 'drive' ? allProjects.filter(isDriveProject) : allProjects.filter((p) => !isDriveProject(p)));
       if (sel !== 'recent' && !projects.some((p) => p.id === sel)) sel = 'recent';
-      rows = sel === 'recent' ? await store.listRecent({ limit: 60 }) : await store.listDesigns(sel);
-    } catch (e) { fail(e); rows = []; }
+      const allRows = sel === 'recent' ? await store.listRecent({ limit: 60 }) : await store.listDesigns(sel);
+      if (closed || seq !== refreshSeq) return;
+      rows = !hasDrive ? allRows : (tab === 'drive' ? allRows.filter(isDriveDesign) : allRows.filter((d) => !isDriveDesign(d)));
+    } catch (e) { if (closed || seq !== refreshSeq) return; fail(e); rows = []; }
     let hiddenDrive = false;
-    try { hiddenDrive = !!(store.cloud && account && !account.state().signedIn && await store.cloud.isEnabled()); } catch (e) { fail(e); }
+    try { hiddenDrive = !!(hasDrive && tab === 'local' && account && !isSignedIn() && await store.cloud.isEnabled()); } catch (e) { fail(e); }
+    if (closed || seq !== refreshSeq) return;
     renderSide(hiddenDrive); renderMain();
   }
   const offStore = store.subscribe(() => { if (!closed) refresh(); });
-  const offAccount = account && account.subscribe ? account.subscribe(() => { if (!closed) refresh(); }) : () => {};
+  const offAccount = account && account.subscribe ? account.subscribe(() => { if (!closed) { accountInfo = null; accountInfoLoaded = false; refresh(); } }) : () => {};
   off = () => { offStore(); offAccount(); };
 
   // ---- keys: Esc layers (menu, then a question, then the modal); Tab stays inside ------------------------------------
@@ -313,7 +403,11 @@ export function openProjectManager({ store, actions, toolbar = [], account = nul
   // the host app's own key handlers (tool letters, arrows) must not see keys typed into the modal
   for (const type of ['keydown', 'keyup', 'keypress']) back.addEventListener(type, (e) => e.stopPropagation());
 
-  refresh().then(() => { const first = bar.querySelector('button'); if (first) first.focus(); });
+  refresh().then(() => {
+    if (closed) return;
+    const first = !bar.hidden ? bar.querySelector('button:not([hidden])') : (signInBtn || (tabsCtrl && tabsCtrl.buttons[tab]));
+    if (first) first.focus();
+  });
   /** A question asked by an action while it runs: resolves the answer, or null for Cancel / the modal closing. */
   const askAsync = (spec) => new Promise((resolve) => { if (closed) { resolve(null); return; } ask({ ask: spec }, resolve, () => resolve(null)); });
   return { el: back, close, notify: showMsg, refresh, ask: askAsync };

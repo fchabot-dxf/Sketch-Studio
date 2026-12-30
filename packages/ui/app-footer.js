@@ -318,6 +318,7 @@ export function mountAppFooter({ router, view = () => null, footer = null, param
     recenterBtn.addEventListener('click', () => {
       const v = view(); if (!v) return;
       if (v.state && v.state.view) fitViewToExtents(v.svg, v.state.view, v.state);
+      else if (typeof v.fit === 'function') v.fit();
     });
   }
 
@@ -396,7 +397,7 @@ export function mountAppFooter({ router, view = () => null, footer = null, param
     syncParams();
     if (recenterBtn) recenterBtn.hidden = !shown;
     readout.show(r);
-    el.classList.toggle('sk-footer-rail', shown); // TASK 819: a Design surface shows = the tool rail shows (the short viewport's footer sits right of it)
+    el.classList.toggle('sk-footer-rail', hasSketch); // TASK 819: a Design surface shows = the tool rail shows (the short viewport's footer sits right of it)
     lastSig = sigOf(r);
   };
   const refresh = () => apply(readoutOf());

@@ -18,7 +18,7 @@
 // closed loop. Centres are never merged.
 
 import { PHYS, arcSteps } from './svg-import.js';
-import { arcShape } from './import-arcs.js'; // the ONE circular-arc shape helper (shared with the SVG importer's `A` commands)
+import { arcShape, bezierShape, quadToCubic } from './import-arcs.js'; // the ONE arc + bezier shape helper (shared with the SVG importer)
 
 const JOINT_TOL = 1e-6;          // × drawing diagonal (DXF units)
 const TAU = Math.PI * 2;
@@ -175,8 +175,7 @@ function splinePrims(pairs) {
     const prims = [];
     for (let i = 0; i + p < cp.length; i += p) {
       const seg = cp.slice(i, i + p + 1);
-      const lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
-      const c1 = p === 3 ? seg[1] : lerp(seg[0], seg[1], 2 / 3), c2 = p === 3 ? seg[2] : lerp(seg[2], seg[1], 2 / 3);
+      const { c1, c2 } = p === 3 ? { c1: seg[1], c2: seg[2] } : quadToCubic(seg[0], seg[1], seg[2]);
       prims.push({ k: 'bezier', p0: seg[0], p3: seg[p], c1, c2 });
     }
     return { prims, flattened: false };
@@ -299,7 +298,7 @@ export function buildShapesFromPrimitives(prims, { genJ, idPrefix = 'dxf', scale
       shapes.push(arcShape(SID(), centre(q.c), js, je, { sweep: yUp ? !q.ccw : !!q.ccw }));
     } else if (q.k === 'bezier') {
       const o1 = out(q.c1), o2 = out(q.c2);
-      shapes.push({ id: SID(), type: 'bezier', joints: [endpoint(q.p0), endpoint(q.p3)], c1: [o1.x, o1.y], c2: [o2.x, o2.y] });
+      shapes.push(bezierShape(SID(), endpoint(q.p0), endpoint(q.p3), [o1.x, o1.y], [o2.x, o2.y]));
     } else {
       for (let i = 0; i + 1 < q.pts.length; i++) line(q.pts[i], q.pts[i + 1]);
       if (q.closed && q.pts.length > 2) line(q.pts[q.pts.length - 1], q.pts[0]);

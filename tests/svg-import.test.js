@@ -1,4 +1,4 @@
-import { parseLength, computeImportScale, computeImportSize, parsePoints, parsePathSubpaths, importSvgGeometry, parseTransform, multiplyMatrix, applyMatrix, linearScaleOf, IDENTITY_MATRIX } from '#core/svg-import.js';
+import { parseLength, computeImportScale, computeImportSize, parsePoints, parsePathSubpaths, flattenCubic, importSvgGeometry, parseTransform, multiplyMatrix, applyMatrix, linearScaleOf, IDENTITY_MATRIX } from '#core/svg-import.js';
 
 (async () => {
   const assert = (c, m) => { if (!c) throw new Error(m || 'Assertion failed'); };
@@ -51,20 +51,20 @@ import { parseLength, computeImportScale, computeImportSize, parsePoints, parseP
     assert(p.length === 3 && p[1].x === 10 && p[2].y === 10, 'parsePoints');
   }
 
-  // 4. parsePathSubpaths — M/L/Z, bézier flatten, multi-subpath
+  // 4. parsePathSubpaths — M/L/Z, real C/Q beziers (TASK 1202), multi-subpath
   {
     const a = parsePathSubpaths('M0 0 L10 0 L10 10 Z');
     assert(a.subpaths.length === 1 && a.subpaths[0].closed && a.subpaths[0].pts.length === 3, 'M/L/Z closed triangle');
     const b = parsePathSubpaths('M0 0 C0 10 10 10 10 0');
-    assert(b.subpaths.length === 1 && b.subpaths[0].pts.length > 3, 'cubic flattened to many points');
+    assert(b.subpaths.length === 1 && b.subpaths[0].pts.length === 2 && b.subpaths[0].beziers.length === 1, 'cubic kept as 1 bezier (2 endpoints)');
     const c = parsePathSubpaths('M0 0 L5 5 M20 20 L25 25');
     assert(c.subpaths.length === 2, 'two subpaths');
     const d = parsePathSubpaths('m0 0 l10 0 l0 10 z'); // relative
     assert(d.subpaths[0].pts.length === 3 && d.subpaths[0].pts[2].x === 10 && d.subpaths[0].pts[2].y === 10, 'relative l');
-    // UNREGRESSED: the M/L/C/Q/Z flatten counts are exactly what they were (1 start + 16 per bézier), and a path
-    // without S/T/A reports nothing skipped.
-    assert(parsePathSubpaths('M0 0 C0 10 10 10 10 0').subpaths[0].pts.length === 17, 'cubic = 1 + 16 points');
-    assert(parsePathSubpaths('M0 0 Q5 10 10 0').subpaths[0].pts.length === 17, 'quad = 1 + 16 points');
+    // TASK 1202: C and Q stay 1 bezier each (Q raised exactly to cubic: c1 = p0 + 2/3(q-p0), c2 = p3 + 2/3(q-p3))
+    const q = parsePathSubpaths('M0 0 Q5 10 10 0').subpaths[0];
+    assert(q.pts.length === 2 && q.beziers.length === 1, 'quad = 2 endpoints + 1 raised cubic bezier');
+    assert(near(q.beziers[0].c1.x, 10 / 3) && near(q.beziers[0].c1.y, 20 / 3) && near(q.beziers[0].c2.x, 20 / 3) && near(q.beziers[0].c2.y, 20 / 3), 'quad elevated exactly to cubic');
     assert(parsePathSubpaths('M0 0 L10 0 L10 10 Z').skipped.length === 0, 'M/L/Z path skips nothing');
   }
 
@@ -104,30 +104,46 @@ import { parseLength, computeImportScale, computeImportSize, parsePoints, parseP
     const glued = parsePathSubpaths('M0 0 A5 5 0 011 0'), spaced = parsePathSubpaths('M0 0 A5 5 0 0 1 1 0');
     assert(JSON.stringify(glued) === JSON.stringify(spaced), 'glued arc flags parse identically to spaced');
 
+    // Sample any real beziers in a parsePathSubpaths result at 16 steps to verify curve extrema
+    const sampledPts = (r) => r.subpaths.flatMap((sp) => {
+      const bAt = new Map((sp.beziers || []).map((b) => [b.from, b]));
+      const out = [sp.pts[0]];
+      for (let k = 0; k < sp.pts.length - 1; k++) {
+        const b = bAt.get(k);
+        if (b) flattenCubic(sp.pts[k].x, sp.pts[k].y, b.c1.x, b.c1.y, b.c2.x, b.c2.y, sp.pts[k + 1].x, sp.pts[k + 1].y, (x, y) => out.push({ x, y }));
+        else out.push(sp.pts[k + 1]);
+      }
+      return out;
+    });
+    const sys = (r) => sampledPts(r).map((p) => p.y);
+    const sxs = (r) => sampledPts(r).map((p) => p.x);
+
     // --- S: reflection of the previous cubic's 2nd control point ---
     // C(0,0)(0,5)(5,5)(5,0) peaks at y=15·t(1−t)=3.75; S reflects (5,5)→(5,−5) so the second half MIRRORS it.
     const s = parsePathSubpaths('M0 0 C0 5 5 5 5 0 S10 -5 10 0');
     assert(s.skipped.length === 0, 'S no longer flagged');
-    assert(s.subpaths[0].pts.length === 1 + 16 + 16, 'S flattens as a full cubic (16 segments), not a chord');
-    assert(near(Math.max(...ys(s)), 3.75) && near(Math.min(...ys(s)), -3.75), 'S mirrors the previous cubic exactly');
+    assert(s.subpaths[0].pts.length === 3 && s.subpaths[0].beziers.length === 2, 'C + S kept as 2 real beziers');
+    assert(near(s.subpaths[0].beziers[1].c1.x, 5) && near(s.subpaths[0].beziers[1].c1.y, -5), 'S reflects previous c2 about current point');
+    assert(near(Math.max(...sys(s)), 3.75) && near(Math.min(...sys(s)), -3.75), 'S mirrors the previous cubic exactly');
     // after a NON-cubic, S's first control point collapses to the current point (spec): the cubic is then
     // (5,0)(5,0)(10,−5)(10,0), whose true extremum −20/9 falls between two flatten samples ⇒ −2.2156.
     const s2 = parsePathSubpaths('M0 0 L5 0 S10 -5 10 0');
-    assert(near(Math.min(...ys(s2)), -2.2156, 1e-3), 'S after a line: control = current point');
+    assert(s2.subpaths[0].beziers.length === 1 && near(s2.subpaths[0].beziers[0].c1.x, 5) && near(s2.subpaths[0].beziers[0].c1.y, 0), 'S after a line: c1 = current point');
+    assert(near(Math.min(...sys(s2)), -2.2156, 1e-3), 'S after a line: curve extremum matches');
 
     // --- T: reflection of the previous quad's control point ---
     // Q ctrl (5,5) peaks at y=2.5; T's ctrl = reflect about (10,0) = (15,−5) ⇒ trough −2.5.
     const t = parsePathSubpaths('M0 0 Q5 5 10 0 T20 0');
     assert(t.skipped.length === 0, 'T no longer flagged');
-    assert(t.subpaths[0].pts.length === 1 + 16 + 16, 'T flattens as a full quad');
-    assert(near(Math.max(...ys(t)), 2.5) && near(Math.min(...ys(t)), -2.5), 'T mirrors the previous quad exactly');
-    assert(near(Math.max(...xs(t)), 20), 'T reaches its endpoint');
+    assert(t.subpaths[0].pts.length === 3 && t.subpaths[0].beziers.length === 2, 'Q + T kept as 2 real beziers');
+    assert(near(Math.max(...sys(t)), 2.5) && near(Math.min(...sys(t)), -2.5), 'T mirrors the previous quad exactly');
+    assert(near(Math.max(...sxs(t)), 20), 'T reaches its endpoint');
     // T after a non-quad → control = current point ⇒ a straight run (all y = 0)
-    assert(parsePathSubpaths('M0 0 L5 0 T15 0').subpaths.flatMap((p) => p.pts).every((p) => near(p.y, 0)), 'T after a line is straight');
+    assert(sampledPts(parsePathSubpaths('M0 0 L5 0 T15 0')).every((p) => near(p.y, 0)), 'T after a line is straight');
 
     // relative s/t/a work off the current point
     const rel = parsePathSubpaths('m0 0 c0 5 5 5 5 0 s5 -5 5 0');
-    assert(near(Math.max(...xs(rel)), 10) && near(Math.min(...ys(rel)), -3.75), 'relative s mirrors + lands at x=10');
+    assert(rel.subpaths[0].beziers.length === 2 && near(Math.max(...sxs(rel)), 10) && near(Math.min(...sys(rel)), -3.75), 'relative s mirrors + lands at x=10');
     const ra = parsePathSubpaths('m0 0 a5 5 0 0 1 10 0');
     assert(ra.subpaths[0].pts.every((p) => near(Math.hypot(p.x - 5, p.y), 5, 1e-9)), 'relative a = the same arc');
   }

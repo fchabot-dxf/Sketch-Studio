@@ -34,7 +34,7 @@ const traceUnderlayStyle = (sh) => ({
  * and Shaper's Design canvases are. The host declares ITS sidecar (doc.hosts.trace): `getHostData()` at save time, `applyHost(hosts.trace | undefined, reason)`
  * after every restore (initial, Open, New, Open from file, a tab switch). `isActive()`: the Edit tab is the showing one (gates the canvas's document-level input).
  */
-export function mountEdit({ isActive, getHostData, applyHost, session = null }) {
+export function mountEdit({ isActive, getHostData, hostRevision = null, applyHost, session = null, bufferSeams = null }) {
   const svgEl     = document.getElementById('design-canvas');
   const ribbonEl  = document.getElementById('design-ribbon');
   const bodyEl    = document.getElementById('design-body');
@@ -78,6 +78,7 @@ export function mountEdit({ isActive, getHostData, applyHost, session = null }) 
       const staticIds = staticLayer ? staticLayer.getIds() : [];
       return staticIds.length ? { ...base, staticShapeIds: staticIds } : base;
     },
+    hostRevision: () => `${typeof hostRevision === 'function' ? hostRevision() : 0}.${staticLayer ? staticLayer.revision() : 0}`, // TASK 1201: skips idle 1.5 s re-serialisation (document-buffer-core versionKey)
     session, // TASK 605: the tab's photo / mask / trace / scale (trace-session.js)
     onRestored: ({ hosts, reason }) => {
       try { designController.engine.solve(500); } catch (e) { console.error('solve after restore failed', e); }
@@ -86,6 +87,7 @@ export function mountEdit({ isActive, getHostData, applyHost, session = null }) 
       if (!SAME_TAB_REASONS.has(reason)) fitToDrawing(svgEl, designController.state); // TASK 587 / 766: the same tab shown again keeps its own view
       applyHost(traceSide, reason);
     },
+    ...(bufferSeams || {}),
   });
   docBuffer.restore();
   docBuffer.start();

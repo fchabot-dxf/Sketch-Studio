@@ -147,15 +147,19 @@ const traceSession = createTraceSession({
     onNoPhoto: () => { if (!tabPanes.trace.hidden && getEditState().shapes.length) { switchTab('edit'); toast('This design has no photo: showing its drawing in Design', 'info'); } },
   },
 });
+let hostRev = 0; // TASK 1201: bumped whenever Trace's sidecar (imageName / params) changes so document-buffer-core skips idle re-serialisation
+const traceHostRevision = () => `${hostRev}|${state.imageName}`;
 mountEdit({
   isActive: () => !tabPanes.edit.hidden,
   getHostData: () => ({ imageName: state.imageName, params: getParams() }),
+  hostRevision: traceHostRevision,
   session: traceSession, // TASK 605
   applyHost: (side, reason) => { // a design without a trace sidecar gets the defaults: it must not inherit the previous design's controls
     setParams({ ...DEFAULT_PARAMS, ...(side && side.params) });
     sidecarName = side && side.imageName ? side.imageName : null;
     // the name rides the sidecar: a new / switched-to design shows ITS name before the unsaved baseline is taken (an Untitled's name is part of what "changed" means)
     if (reason === 'new' || reason === 'switch' || !state.imageCanvas) { if (sidecarName || reason === 'new' || reason === 'switch') state.imageName = sidecarName || 'trace'; }
+    hostRev++;
     if (reason !== 'switch' && getEditState().shapes.length) switchTab('edit'); // TASK 605: a tab switch stays in the tab the user is in (the photo session decides below) // a stored design is its sketch: show it (the photo is not kept, so the Trace tab would be empty)
   },
 });
@@ -170,6 +174,7 @@ eventBus.on('imageLoaded', ({ blob, canvas, width, height, name }) => {
   state.imageW      = width;
   state.imageH      = height;
   state.imageName   = name;
+  hostRev++;
   preview.setImage(canvas);
   preview.updateThresholdOverlay(state.params);
   setImageSize(width, height);
@@ -182,6 +187,7 @@ eventBus.on('imageLoaded', ({ blob, canvas, width, height, name }) => {
 
 eventBus.on('paramsChanged', params => {
   state.params = { ...state.params, ...params };
+  hostRev++;
   preview.updateThresholdOverlay(state.params);
   scheduleTrace();
 });

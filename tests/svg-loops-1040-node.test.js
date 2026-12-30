@@ -175,12 +175,8 @@ await run('S-2 the round trip: each file through the app\'s own SVG import gives
         assert(app.state.shapes.some((s) => !before.has(s.id)), `${name} (${which}): the import lands shapes`);
         const st = { joints: app.state.joints, shapes: app.state.shapes.filter((s) => !before.has(s.id)), constraints: app.state.constraints };
         const got = curveKeys(st);
-        if (!e.hasBezier) assert.deepStrictEqual(got, keys, `${name} (${which}): the imported curves are the exported ones`);
-        else { // the import flattens a cubic (#core/svg-import flattenCubic): every curve but the bezier comes back as it was, the bezier as lines from its start to its end
-          const rest = keys.filter((k) => !k.startsWith('C ')), extra = got.filter((k) => !rest.includes(k));
-          assert(rest.every((k) => got.includes(k)), `${name} (${which}): every curve but the bezier comes back`);
-          assert(extra.length >= 8 && extra.every((k) => k.startsWith('L ')), `${name} (${which}): the bezier comes back as ${extra.length} lines`);
-        }
+        // TASK 1202: SVG import keeps cubic beziers as real #core bezier shapes, so every drawing (with or without beziers) round-trips exact curves.
+        assert.deepStrictEqual(got, keys, `${name} (${which}): the imported curves are the exported ones`);
         // every closed outline of the file comes back closed (the import does not join two ELEMENTS: the divider's open path stays apart from the outline written
         // before it, so that drawing comes back with its written outline + its circle, where the drawing had 3 loops)
         const c = count(svg);

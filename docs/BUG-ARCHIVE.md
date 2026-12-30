@@ -5314,3 +5314,19 @@ Audit-only findings live in their dedicated audit documents rather than being du
 - **Status:** fixed (pending merge)
 - **Family:** `trace-worker`
 - **History:** reported by the owner; reproduced and fixed in task `1193` Part A.
+
+### BUG-940
+- **Date / turn:** 2026-12-30 (tasks `1195b`, `1200`)
+- **Reported by:** advisor merge gate for `tracecolors-1195` (`tests/document-tabs-stages-live.test.js:166` failed 3/3 with `Error: timed out waiting for the second tab`); root-caused by worker 1195b
+- **App(s) & host:** SketchStudio, Shaper, Pen Plotter, Trace (shared document tab strip, `packages/ui/document-tabs.js`)
+- **Report:** clicking a document tab while another tab's (or its own) save dot changed between pointerdown and pointerup silently swallowed the click and did not switch tabs.
+- **What was wrong:** `createDocumentTabs()` `render(list)` removed and recreated every `.sk-doctab` DOM subtree on every signature change (`for (const w of el.querySelectorAll('.sk-doctab')) w.remove()`). When a background Drive write finished (`DRIVE_WRITE_INTERVAL_MS = 5000`) and cleared a tab's `saving` dot during the ~30 ms between `mousePressed` and `mouseReleased` on another tab (e.g. `Untitled` in Trace Export), that tab's `<button class="sk-doctab-main">` was detached mid-click so the browser never fired `click`.
+- **Cause:** `packages/ui/document-tabs.js` `render(list)` (line 184): TASK 628 (`df1039bb`) kept the `+` button across redraws to avoid click swallowing, but still tore down and rebuilt every `.sk-doctab` element on every redraw.
+- **Fix:** reconcile `.sk-doctab` DOM nodes in place by `t.key` in `packages/ui/document-tabs.js` `render(list)` — reuse each tab's existing `wrap`, `.sk-doctab-main`, and `.sk-doctab-x` elements (reading the current `wrap.dataset.key` in click handlers), update classes/attributes/name/home icon/dot in place, remove only closed keys, and `insertBefore` only when a tab is newly added or its order changed.
+- **Task id(s):** `1195b`, `1200`
+- **Fix merge sha:** pending (branch `tracecolors-1195`)
+- **Guarding test file(s):** `tests/document-tabs-reconcile-1200-node.test.js` (fails before fix with `AssertionError: Untitled button stays connected across Beta dot redraw`; passes after), `tests/document-tabs-stages-live.test.js`
+- **Status:** fixed (pending merge)
+- **Family:** `ui-input`
+- **Related:** TASK 628 (`df1039bb`)
+- **History:** present since TASK 587/628 (`df1039bb` fixed `+` only); exposed deterministically in `tests/document-tabs-stages-live.test.js:166` by `tracecolors-1195` timing alignment with `drive-writer`'s 5 s throttle; diagnosed in `1195b` and fixed in `1200`.

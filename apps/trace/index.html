@@ -67,6 +67,14 @@
           </div>
         </div>
 
+        <div class="tr-control-row" id="colors-control-row" hidden>
+          <div class="tr-control-label">
+            <label for="colors-slider">Colours</label>
+            <span id="colors-val">16</span>
+          </div>
+          <input id="colors-slider" type="range" min="2" max="64" value="16">
+        </div>
+
         <div class="tr-control-row">
           <div class="tr-control-label">
             <span>Simplify</span>
@@ -88,6 +96,14 @@
             <input type="checkbox" id="outline-only-cb" checked style="margin: 0; width: 14px; height: 14px;">
             <label for="outline-only-cb" style="cursor: pointer;">Outline Only (Fill Holes)</label>
           </div>
+        </div>
+
+        <div id="color-list-section" class="tr-color-section" hidden>
+          <div class="tr-color-header">
+            <span>Traced colours <span id="color-list-count" class="tr-color-header-count"></span></span>
+            <span class="tr-color-hint">Drag onto colour to merge</span>
+          </div>
+          <ul id="color-list" class="tr-color-list" role="list" aria-label="Traced colours"></ul>
         </div>
 
         <button id="btn-retrace" class="tr-btn tr-btn-secondary tr-btn-full">↺ Re-trace</button>

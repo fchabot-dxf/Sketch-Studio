@@ -6,7 +6,7 @@
  * Uses the shared importer #ui/sketch-import.js (the same one Shaper, Pen Plotter and SketchStudio use).
  */
 
-import { mountSketch }     from '#ui/sketch-canvas.js';
+import { mountSketch, solveWhileEditing } from '#ui/sketch-canvas.js';
 import { createToolRibbon } from '#ui/tool-ribbon.js';
 import { importIntoSketch } from '#ui/sketch-import.js';
 import { fitToDrawing } from '#ui/input-handlers/pan-zoom.js'; // TASK 494: frame a restored drawing
@@ -31,7 +31,7 @@ export function mountEdit({ isActive, getHostData, applyHost, session = null }) 
   const emptyEl   = document.getElementById('edit-empty');
   if (!svgEl) return null;
 
-  designController = mountSketch(svgEl, { isActive, seedDemo: false, grid: true, onRender: () => { if (sidePanel) sidePanel.tick(); } }); // the buffer below decides what geometry (if any) to show
+  designController = mountSketch(svgEl, { isActive, seedDemo: false, grid: true, shouldSolve: solveWhileEditing, onRender: () => { if (sidePanel) sidePanel.tick(); } }); // the buffer below decides what geometry (if any) to show; TASK 1199: shared solveWhileEditing gate skips idle per-frame solves on dense traces
   const ribbon = createToolRibbon({ state: designController.state, appId: 'trace', extraGroups: [] }); // TASK 647: appId (the ribbon layout per app). O14 (no Parameters window) is declared on Trace's footer (TASK 677)
   ribbon.render(ribbonEl); // TASK 602: render() also marks #design-ribbon / #tab-edit as the ribbon's host / design frame (the phone-landscape rail)
   ribbonEl.hidden = false;

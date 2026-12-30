@@ -21,6 +21,8 @@ import { sketchHistory } from '#ui/input-manager.js';
 import { createDiagnosticLog }            from '#ui/diagnostic-log.js'; // DIAG-OVERLAY: mobile-usable log + Copy Report
 import { initUpload, decodeImageBlob }     from './upload.js';
 import { initControls, DEFAULT_PARAMS }    from './controls.js';
+import { initColorList }                   from './color-list.js';
+import { buildColorGroups, mergeManyInto, separateGroup, reconcileMerges, normalizeMerges, recolorSvg } from './color-groups.js';
 import { initScale }                      from './scale.js';
 import { initPreview }                    from './preview.js';
 import { trace }                          from './tracer.js';
@@ -73,8 +75,11 @@ const state = {
   imageW: 0,
   imageH: 0,
   imageName: 'trace',
-  svgString: null,
-  params: { threshold: 128, blur: 0, colorMode: 'bw' },
+  rawSvgString: null,  // the raw traced SVG from ImageTracer (before colour-merge recolouring)
+  svgString: null,     // the active SVG (recoloured when colour merges apply)
+  palette: [],         // [{ hex, share, area, pathCount }] from ImageTracer (Color mode only)
+  colorMerges: [],     // [{ target, members }] persisted in doc.hosts.trace.colorMerges
+  params: { ...DEFAULT_PARAMS },
   scale: null,   // mm/px — null = unset
   unit: 'mm',
 };
@@ -119,6 +124,38 @@ const scaleCtl = initScale(eventBus);
 const { setImageSize } = scaleCtl;
 initUpload(eventBus);
 const { getParams, setParams } = initControls(eventBus);
+const colorList = initColorList({
+  onMerge: (sourceTargets, destTarget) => {
+    state.colorMerges = mergeManyInto(state.colorMerges, sourceTargets, destTarget);
+    applyColorMerges();
+  },
+  onSeparate: (targetHex) => {
+    state.colorMerges = separateGroup(state.colorMerges, targetHex);
+    applyColorMerges();
+  },
+});
+
+function refreshColorList() {
+  const isColor = state.params.colorMode === 'color';
+  if (!isColor || !state.palette.length) {
+    colorList.render([], false);
+    return;
+  }
+  colorList.render(buildColorGroups(state.palette, state.colorMerges), true);
+}
+
+function applyColorMerges() {
+  if (!state.rawSvgString) {
+    state.svgString = null;
+    refreshColorList();
+    return;
+  }
+  state.svgString = state.params.colorMode === 'color'
+    ? recolorSvg(state.rawSvgString, state.colorMerges)
+    : state.rawSvgString;
+  preview.setSVG(state.svgString);
+  refreshColorList();
+}
 
 // TASK 567: the Edit canvas is mounted now and bound to the project store. What Trace keeps of a design in its sidecar (doc.hosts.trace) is the
 // trace PARAMETERS and the image name; NOT the photo (see WORK-LOG TURN 567: the traced geometry in the sketch IS the design, the photo is a
@@ -143,15 +180,21 @@ const traceSession = createTraceSession({
       updateExportButtons(); updateScaleNote();
     },
     fallbackName: () => sidecarName || 'trace',
+    onColorsRestored: () => {
+      colorList.clearSelection();
+      refreshColorList();
+    },
     // the Trace tab shows no photo for this design: if the design is a drawing, show it (the same rule as opening a stored design: a design is its sketch)
     onNoPhoto: () => { if (!tabPanes.trace.hidden && getEditState().shapes.length) { switchTab('edit'); toast('This design has no photo: showing its drawing in Design', 'info'); } },
   },
 });
 mountEdit({
   isActive: () => !tabPanes.edit.hidden,
-  getHostData: () => ({ imageName: state.imageName, params: getParams() }),
+  getHostData: () => ({ imageName: state.imageName, params: getParams(), colorMerges: state.colorMerges }),
   session: traceSession, // TASK 605
   applyHost: (side, reason) => { // a design without a trace sidecar gets the defaults: it must not inherit the previous design's controls
+    state.colorMerges = normalizeMerges(side && side.colorMerges);
+    colorList.clearSelection();
     setParams({ ...DEFAULT_PARAMS, ...(side && side.params) });
     sidecarName = side && side.imageName ? side.imageName : null;
     // the name rides the sidecar: a new / switched-to design shows ITS name before the unsaved baseline is taken (an Untitled's name is part of what "changed" means)
@@ -182,6 +225,10 @@ eventBus.on('imageLoaded', ({ blob, canvas, width, height, name }) => {
 
 eventBus.on('paramsChanged', params => {
   state.params = { ...state.params, ...params };
+  if (state.params.colorMode !== 'color') {
+    colorList.clearSelection();
+    colorList.render([], false);
+  }
   preview.updateThresholdOverlay(state.params);
   scheduleTrace();
 });
@@ -205,10 +252,16 @@ async function runTrace() {
   const gen = traceGen;
   preview.showTracing(true);
   try {
-    const svg = await trace(maskedImageData, state.params);
+    const { svgStr, palette } = await trace(maskedImageData, state.params);
     if (gen !== traceGen) return; // a tab switch replaced the photo while this trace ran
-    state.svgString = svg;
-    preview.setSVG(svg);
+    state.rawSvgString = svgStr;
+    if (state.params.colorMode === 'color') {
+      state.palette = palette || [];
+      state.colorMerges = reconcileMerges(state.palette, state.colorMerges);
+    } else {
+      state.palette = [];
+    }
+    applyColorMerges();
     // Enable "Send to Editor"
     const btn = document.getElementById('btn-send-to-edit');
     if (btn) btn.disabled = false;

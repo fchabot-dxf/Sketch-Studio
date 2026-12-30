@@ -7,7 +7,7 @@
 // (dirty-flagged), NOT per frame. The sketcher draws the DOF/scaffold on the transparent canvas ON TOP.
 // PP-7b's "Bake to Draw" stays DORMANT (one-store; toolpaths target #core directly via UNIFY-2). Host wiring ONLY.
 
-import { mountSketch } from '#ui/sketch-canvas.js';
+import { mountSketch, solveWhileEditing } from '#ui/sketch-canvas.js';
 import { enteredShapes } from '#core/group-model.js'; // TASK 756: an entered user group dims the rest (the static underlay too)
 import { setInactiveOpacityToken } from '#ui/svg-renderer.js'; // TASK 756: the same dimming token as the shared renderer
 import { fitToDrawing } from '#ui/input-handlers/pan-zoom.js'; // TASK 494: frame a restored sketch
@@ -123,13 +123,8 @@ export function mountSketchStage(view, ctx = {}) {
     !(controller && controller.state.hoveredShape === sh.id); // HOVER-2: a HOVERED static shape renders LIVE so its
     // hover highlight shows (imported/static geometry hovers like drawn); mirrors the selected-static-goes-live rule.
 
-  // UNIFY-throttle: gate the per-frame solve to when geometry is being MANIPULATED (a drag, a selected/active edit).
-  // Idle frames skip solve (each call is ~1.3s at 13k joints); the last-solved geometry stays put. Discrete changes
-  // solve explicitly (after mount / freehand commit). Studio/Shaper (no shouldSolve) always solve -> byte-identical.
-  const shouldSolve = () => {
-    const s = controller && controller.state;
-    return !!(s && (s.drag || s.active || (s.selectedShapes && s.selectedShapes.size > 0)));
-  };
+  // UNIFY-throttle (TASK 1199): the per-frame solve gate lives in #ui/sketch-canvas.js (solveWhileEditing), shared with Trace.
+  // Idle frames skip solve; discrete changes solve explicitly (after mount / restore / freehand commit). Studio/Shaper pass none -> byte-identical.
 
   // UNIFY-4c: keep the underlay's viewBox aligned with the sketcher's (pan/zoom mutates the canvas viewBox). CHEAP —
   // a per-frame attribute copy, NOT a re-render; the path rebuild is dirty-flagged (renderUnderlay).
@@ -272,7 +267,7 @@ export function mountSketchStage(view, ctx = {}) {
   };
 
   // Mount the shared sketcher ONCE into the stage's OWN svg (isActive gates its document-level input listeners).
-  controller = mountSketch(designCanvas, { isActive: ctx.isActive || (() => true), onRender: panelTick, isStatic, shouldSolve, ...DESIGN_CANVAS_OPTIONS }); // design-canvas.js (PERSIST-2: seedDemo false, the autosave buffer below decides what geometry to show)
+  controller = mountSketch(designCanvas, { isActive: ctx.isActive || (() => true), onRender: panelTick, isStatic, shouldSolve: solveWhileEditing, ...DESIGN_CANVAS_OPTIONS }); // design-canvas.js (PERSIST-2: seedDemo false, the autosave buffer below decides what geometry to show)
   state.coreSketch = controller.state; // UNIFY-2: a toolpath can target this #core geometry directly
   // TASK 570: one Ctrl+Z of an import also puts back the paper size, pens and styles it set (the import's snapshot only: `asked`).
   controller.state.hostSnapshot = { asked: true, capture: captureImportState, restore: (d) => { applyImportState(d); underlayDirty = true; syncDocFields(); renderArt(); } };

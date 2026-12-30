@@ -72,10 +72,15 @@ function seedDemo(engine, state) {
 // opts.isStatic: (shape) => boolean — OPTIONAL host static-skip seam (UNIFY-throttle): skip that shape + its joint
 // glyphs from the per-frame render (the host draws it elsewhere, e.g. a color underlay), so dense scenes stay
 // interactive. Omitted (default) = render everything = byte-identical. 'static' is a HOST concept, not a #core flag.
-// opts.shouldSolve: () => boolean — OPTIONAL host solve gate (UNIFY-throttle): skip the per-frame engine.solve() when
+// opts.shouldSolve: (state) => boolean — OPTIONAL host solve gate (UNIFY-throttle): skip the per-frame engine.solve() when
 // it returns false (e.g. idle / nothing being edited). Omitted (default) = always solve = byte-identical.
+// Use the shared `solveWhileEditing` predicate below for hosts with dense imported/traced scenes (Pen Plotter, Trace).
 // opts.grid: boolean — OPTIONAL: draw the shared GRID_MODE-driven canvas grid (#ui/canvas-grid.js) behind the geometry.
 // Omitted/false (default) = no grid on this canvas = byte-identical. One grid per page (it owns url(#grid) ids).
+export function solveWhileEditing(s) {
+  return !!(s && (s.drag || s.active || (s.selectedShapes && s.selectedShapes.size > 0)));
+}
+
 export function mountSketch(svgEl, opts = {}) {
   loadFusionGlyphs(); // once per page; the frame loop draws the glyphs as soon as the sheet arrives
   const engine = createEngine(null);
@@ -148,7 +153,7 @@ export function mountSketch(svgEl, opts = {}) {
     // iteration count, so calling it every frame makes dense scenes unusable even with the render skip. opts.shouldSolve
     // lets the HOST gate solve to when geometry is actually being manipulated (drag/selection); idle frames skip it and
     // the last-solved geometry stays put. DEFAULT (no shouldSolve) = always solve = byte-identical (Studio/Shaper).
-    if (!opts.shouldSolve || opts.shouldSolve()) engine.solve(SolverConfig.ITERATIONS || 500);
+    if (!opts.shouldSolve || opts.shouldSolve(state)) engine.solve(SolverConfig.ITERATIONS || 500);
     // SKETCH-2b: hide a HIDDEN sketch's geometry from the canvas (a layer filter, #core/sketch-model.js visibleScene). Default (all visible) →
     // the originals pass through UNCHANGED → byte-identical. A constraint stays if ANY of its joints is still visible.
     let { joints: dJoints, shapes: dShapes, constraints: dConstraints } = visibleScene(state);

@@ -57,24 +57,48 @@ function applyThreshold(imgData, threshold) {
 function applyOutlineOnly(imgData) {
   const w = imgData.width;
   const h = imgData.height;
+  if (w <= 0 || h <= 0) return;
   const data = imgData.data;
-  const stack = [];
-  
-  for (let x = 0; x < w; x++) { stack.push(x, 0); stack.push(x, h - 1); }
-  for (let y = 0; y < h; y++) { stack.push(0, y); stack.push(w - 1, y); }
+  const size = w * h;
+  const lastRow = size - w;
+  const stack = new Int32Array(size);
+  let sp = 0;
 
-  while (stack.length > 0) {
-    const y = stack.pop();
-    const x = stack.pop();
-    if (x < 0 || x >= w || y < 0 || y >= h) continue;
-    
-    const idx = (y * w + x) * 4;
+  const pushIfWhite = (p) => {
+    const idx = p * 4;
     if (data[idx] === 255) {
       data[idx] = 128;
-      stack.push(x + 1, y);
-      stack.push(x - 1, y);
-      stack.push(x, y + 1);
-      stack.push(x, y - 1);
+      stack[sp++] = p;
+    }
+  };
+
+  for (let x = 0; x < w; x++) {
+    pushIfWhite(x);
+    pushIfWhite(lastRow + x);
+  }
+  for (let y = 1; y < h - 1; y++) {
+    pushIfWhite(y * w);
+    pushIfWhite(y * w + w - 1);
+  }
+
+  while (sp > 0) {
+    const p = stack[--sp];
+    const x = p % w;
+    if (x + 1 < w) {
+      const np = p + 1;
+      if (data[np * 4] === 255) { data[np * 4] = 128; stack[sp++] = np; }
+    }
+    if (x > 0) {
+      const np = p - 1;
+      if (data[np * 4] === 255) { data[np * 4] = 128; stack[sp++] = np; }
+    }
+    if (p < lastRow) {
+      const np = p + w;
+      if (data[np * 4] === 255) { data[np * 4] = 128; stack[sp++] = np; }
+    }
+    if (p >= w) {
+      const np = p - w;
+      if (data[np * 4] === 255) { data[np * 4] = 128; stack[sp++] = np; }
     }
   }
 

@@ -180,13 +180,19 @@ await (async () => {
     const off = await menus();
     assert(!JSON.stringify(Object.values(off)).match(/Drive|local/i), 'signed out: no Use Google Drive / Make local entries: ' + JSON.stringify(off));
 
-    // 8. signed in: entries appear, the Drive project carries the cloud marker, a move shows a confirm saying what happens, nothing runs before OK
+    // 8. signed in: Drive tab shows only the Drive project (with cloud marker), Local tab shows the local project with Use Google Drive;
+    //    a move shows a confirm saying what happens, nothing runs before OK (TASK 1194: Drive | Local tabs in Projects)
     await ev(`T.mountProjects({ signedIn: true, lapsed: false })`);
     await sleep(400);
-    assert.strictEqual(await ev(`[...document.querySelectorAll('.sk-pm-rowbtn')].filter((b) => b.querySelector('[data-project]')).map((b) => !!b.querySelector('[data-cloud=drive]'))`).then((a) => JSON.stringify(a)), '[false,true]', 'only the Drive project has the cloud marker');
-    const on = await menus();
-    assert(on.p1.includes('Use Google Drive') && !on.p1.includes('Make local'), JSON.stringify(on));
-    assert(!on['drive:p2'].includes('Make local') && !on['drive:p2'].includes('Use Google Drive'), JSON.stringify(on));
+    assert.strictEqual(await ev(`document.querySelector('.sk-pm [data-fd-tab="drive"]').getAttribute('aria-selected')`), 'true', 'signed in: Drive tab opens by default');
+    assert.strictEqual(await ev(`[...document.querySelectorAll('.sk-pm-rowbtn')].filter((b) => b.querySelector('[data-project]')).map((b) => [b.querySelector('[data-project]').dataset.project, !!b.querySelector('[data-cloud=drive]')])`).then((a) => JSON.stringify(a)), '[["drive:p2",true]]', 'Drive tab shows only the Drive project with its cloud marker');
+    const onDrive = await menus();
+    assert(!onDrive['drive:p2'].includes('Make local') && !onDrive['drive:p2'].includes('Use Google Drive'), JSON.stringify(onDrive));
+    await ev(`document.querySelector('.sk-pm [data-fd-tab="local"]').click()`);
+    await sleep(300);
+    assert.strictEqual(await ev(`[...document.querySelectorAll('.sk-pm-rowbtn')].filter((b) => b.querySelector('[data-project]')).map((b) => [b.querySelector('[data-project]').dataset.project, !!b.querySelector('[data-cloud=drive]')])`).then((a) => JSON.stringify(a)), '[["p1",false]]', 'Local tab shows only the local project without a cloud marker');
+    const onLocal = await menus();
+    assert(onLocal.p1.includes('Use Google Drive') && !onLocal.p1.includes('Make local'), JSON.stringify(onLocal));
     await ev(`document.querySelector('[data-project="p1"]').closest('.sk-pm-prow').querySelector('.sk-pm-more').click(); document.querySelector('.sk-pm-menu [data-menu=use-drive]').click()`);
     const conf = await ev(`(() => { const c = document.querySelector('.sk-pm-ask:not([hidden])'); return c && c.textContent; })()`);
     assert(conf && /copied to your Google Drive/.test(conf) && /checked/.test(conf) && /removed/.test(conf), 'the confirm says copy, verify, then remove the local copy: ' + conf);

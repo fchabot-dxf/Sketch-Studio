@@ -4,7 +4,7 @@
 // a named design. Pen Plotter (another page, buffer reset in between, AGENTS.md): Open that design -> 4 pens, the merged red + the 3 blues
 // (plotter-doc.js seedPaintedShapes) -> one Outline toolpath per pen -> Export plot file (.svg), caught as a real download
 // (Browser.downloadProgress, as tests/plot-svg-1192-live.test.js) -> one <g> per pen, stroke = the merged red + the 3 blues, each with polylines.
-// No request leaves the machine but the ImageTracer CDN script Trace loads; the fake Drive session is signed OUT, so the design is stored locally.
+// No request leaves the machine but the ImageTracer CDN script Trace loads; the design is saved on the fake Drive (signed in, tests/helpers/fake-drive-session.js).
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -35,7 +35,7 @@ cdp.ws.addEventListener('message', (ev) => {
   send('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' });
 });
 await send('Fetch.enable', { patterns: [{ urlPattern: '*' }] });
-await installFakeDriveSession(cdp, { signedIn: false });
+await installFakeDriveSession(cdp, { signedIn: true }); // a new named design goes to (the fake) Drive: the store routes every new design there
 await send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: dlDir, eventsEnabled: true });
 
 // the plot file download, caught as tests/plot-svg-1192-live.test.js does

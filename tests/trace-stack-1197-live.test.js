@@ -1,6 +1,11 @@
-// tests/trace-stack-1197-live.test.js — TASK 1197: Trace's ORIGINAL / TRACED preview panes stack vertically
-// (ORIGINAL on top, each the full preview-column width) when the preview area is taller than wide, and stay
-// side by side otherwise. Pinch zoom and the mask brush must still work (and hit the right image pixel) stacked.
+// tests/trace-stack-1197-live.test.js — TASK 1197 + 1197b:
+//  - TASK 1197: Trace's ORIGINAL / TRACED preview panes stack vertically (ORIGINAL on top, each the full
+//    preview-column width) when the preview area is taller than wide, and stay side by side otherwise.
+//    Pinch zoom and the mask brush must still work (and hit the right image pixel) stacked.
+//  - TASK 1197b: On an upright phone (390x844, HEADER_NARROW_QUERY <= 640px), the preview area moves above
+//    the sidebar at full viewport width, and the sidebar scrolls independently below so every control
+//    (down to #btn-send-to-edit) is reachable. Phone landscape (844x390) and desktop (1280x800) stay
+//    side-by-side with the 260px left sidebar.
 import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -94,7 +99,15 @@ await (async () => {
   const layout = () =>
     evalJs(`(() => {
       const r = (sel) => { const b = document.querySelector(sel).getBoundingClientRect(); return { l: b.left, t: b.top, w: b.width, h: b.height, r: b.right, b: b.bottom }; };
-      return { prev: r('.tr-preview'), o: r('#original-pane'), s: r('#svg-pane') };
+      const sbStyle = getComputedStyle(document.querySelector('.tr-sidebar'));
+      return {
+        vp: { w: window.innerWidth, h: window.innerHeight },
+        prev: r('.tr-preview'),
+        side: r('.tr-sidebar'),
+        sideBorder: { right: parseFloat(sbStyle.borderRightWidth), top: parseFloat(sbStyle.borderTopWidth) },
+        o: r('#original-pane'),
+        s: r('#svg-pane'),
+      };
     })()`);
 
   const shot = async (name) => {
@@ -117,10 +130,17 @@ await (async () => {
   };
 
   try {
-    // ── Phone portrait: stacked ────────────────────────────────────────────
+    // ── Phone portrait (390x844, touch): previews full width on top, scrollable sidebar below ──
     await phone(390, 844, false);
     const L = await layout();
-    await shot(process.env.SHOT_NAME || 'portrait-stacked.png');
+    await shot(process.env.SHOT_NAME || 'portrait-390x844-top.png');
+    // TASK 1197b: preview full width on top, sidebar full width below with top border and no right border
+    assert.ok(Math.abs(L.prev.w - L.vp.w) <= 2, `portrait: preview width = viewport width ±2px: ${JSON.stringify(L)}`);
+    assert.ok(L.side.t >= L.prev.b - 0.5, `portrait: sidebar top >= preview bottom: ${JSON.stringify(L)}`);
+    assert.ok(Math.abs(L.side.w - L.vp.w) <= 2, `portrait: sidebar full width: ${JSON.stringify(L)}`);
+    assert.strictEqual(L.sideBorder.right, 0, `portrait: sidebar has no right border: ${JSON.stringify(L.sideBorder)}`);
+    assert.ok(L.sideBorder.top >= 1, `portrait: sidebar has a top border: ${JSON.stringify(L.sideBorder)}`);
+    // TASK 1197: ORIGINAL stacked over TRACED inside .tr-preview
     assert.ok(L.o.b <= L.s.t + 1.5, `portrait: ORIGINAL above TRACED: ${JSON.stringify(L)}`);
     assert.ok(Math.abs(L.o.w - L.prev.w) < 1.5 && Math.abs(L.s.w - L.prev.w) < 1.5, `portrait: each pane full preview-column width: ${JSON.stringify(L)}`);
     assert.ok(Math.abs(L.o.h - L.s.h) < 1.5 && Math.abs(L.o.h - (L.prev.h - 1) / 2) < 1.5, `portrait: each pane half the column height: ${JSON.stringify(L)}`);
@@ -132,7 +152,38 @@ await (async () => {
                sDx: l('svg-pane').left - p('svg-pane').left, sDy: l('svg-pane').top - p('svg-pane').top };
     })()`);
     assert.ok(lab.oDx < 14 && lab.oDy < 14 && lab.sDx < 14 && lab.sDy < 14, 'portrait: labels stay at each pane top-left: ' + JSON.stringify(lab));
-    console.log(`PASS portrait stacked: ORIGINAL ${L.o.w.toFixed(0)}x${L.o.h.toFixed(0)} over TRACED ${L.s.w.toFixed(0)}x${L.s.h.toFixed(0)}`);
+    console.log(`PASS portrait stacked: preview ${L.prev.w.toFixed(0)}x${L.prev.h.toFixed(0)} above sidebar ${L.side.w.toFixed(0)}x${L.side.h.toFixed(0)}; ORIGINAL ${L.o.w.toFixed(0)}x${L.o.h.toFixed(0)} over TRACED ${L.s.w.toFixed(0)}x${L.s.h.toFixed(0)}`);
+
+    // TASK 1197b: scrolling the sidebar brings its last control (#btn-send-to-edit) fully into view and uncovered
+    const scrolled = await evalJs(`(() => {
+      const sb = document.querySelector('.tr-sidebar');
+      const btn = document.getElementById('btn-send-to-edit');
+      const footer = document.querySelector('.sk-footer');
+      sb.scrollTop = sb.scrollHeight;
+      const sr = sb.getBoundingClientRect();
+      const br = btn.getBoundingClientRect();
+      const fr = footer ? footer.getBoundingClientRect() : { top: window.innerHeight };
+      const hit = document.elementFromPoint(br.left + br.width / 2, br.top + br.height / 2);
+      return {
+        scrollTop: sb.scrollTop,
+        scrollHeight: sb.scrollHeight,
+        clientHeight: sb.clientHeight,
+        sr: { t: sr.top, b: sr.bottom },
+        br: { t: br.top, b: br.bottom, w: br.width, h: br.height },
+        footerTop: fr.top,
+        hitSelf: hit === btn || btn.contains(hit),
+        hitTag: hit ? hit.tagName + (hit.id ? '#' + hit.id : '') : null,
+      };
+    })()`);
+    await sleep(60);
+    await shot('portrait-390x844-bottom.png');
+    assert.ok(scrolled.scrollTop > 0 && scrolled.scrollHeight > scrolled.clientHeight, `portrait: sidebar scrolls independently: ${JSON.stringify(scrolled)}`);
+    assert.ok(scrolled.br.t >= scrolled.sr.t - 1 && scrolled.br.b <= scrolled.sr.b + 1, `portrait: last control (#btn-send-to-edit) inside sidebar viewport: ${JSON.stringify(scrolled)}`);
+    assert.ok(scrolled.br.b <= scrolled.footerTop + 1, `portrait: last control clears footer: ${JSON.stringify(scrolled)}`);
+    assert.ok(scrolled.hitSelf, `portrait: last control is uncovered and tappable (hit=${scrolled.hitTag}): ${JSON.stringify(scrolled)}`);
+    console.log(`PASS portrait sidebar scroll: scrollTop=${scrolled.scrollTop}, #btn-send-to-edit bottom=${scrolled.br.b.toFixed(0)} <= footer top=${scrolled.footerTop.toFixed(0)}`);
+    await evalJs(`document.querySelector('.tr-sidebar').scrollTop = 0`);
+    await sleep(40);
 
     // Pinch in the stacked Original pane zooms both panes in step
     const t0 = await readTransforms();
@@ -174,23 +225,28 @@ await (async () => {
     console.log(`PASS portrait zoomed brush painted image pixel (${target.x.toFixed(1)}, ${target.y.toFixed(1)})`);
     await evalJs(`document.querySelector('.tr-mask-btn[data-tool="include"]').click()`);
 
-    // ── Phone landscape: side by side ──────────────────────────────────────
+    // ── Phone landscape (844x390, touch): sidebar left, previews side by side ─
     await phone(844, 390, true);
     const Ll = await layout();
+    assert.ok(Math.abs(Ll.side.w - 260) <= 1.5 && Ll.side.l <= 1 && Ll.side.r <= Ll.prev.l + 1.5, `landscape: 260px sidebar on the left: ${JSON.stringify(Ll)}`);
     assert.ok(Ll.o.r <= Ll.s.l + 1.5, `landscape: ORIGINAL left of TRACED: ${JSON.stringify(Ll)}`);
     assert.ok(Math.abs(Ll.o.t - Ll.s.t) < 1 && Math.abs(Ll.o.h - Ll.prev.h) < 1.5, 'landscape: panes share the full height');
-    console.log('PASS phone landscape side by side');
+    console.log(`PASS phone landscape: sidebar ${Ll.side.w.toFixed(0)}px left, ORIGINAL/TRACED side by side`);
 
-    // ── Desktop: side by side ──────────────────────────────────────────────
+    // ── Desktop (1280x800): sidebar 260px left, previews side by side ──────
     await resetBufferLive(cdp);
     await send('Emulation.setTouchEmulationEnabled', { enabled: false });
     await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
     await navigate(traceUrl, 12000);
-    await waitFor(`!!document.getElementById('original-viewport')`, 'Trace desktop ready', 12000);
+    await waitFor(`!!document.getElementById('file-input') && !!document.getElementById('original-viewport')`, 'Trace desktop ready', 12000);
+    await uploadTestPhoto();
     const Ld = await layout();
+    await shot('desktop-1280x800.png');
+    assert.ok(Math.abs(Ld.side.w - 260) <= 1.5 && Ld.side.l <= 1 && Ld.side.r <= Ld.prev.l + 1.5, `desktop: 260px sidebar on the left: ${JSON.stringify(Ld)}`);
+    assert.ok(Ld.sideBorder.right >= 1, `desktop: sidebar keeps right border: ${JSON.stringify(Ld.sideBorder)}`);
     assert.ok(Ld.o.r <= Ld.s.l + 1.5, `desktop: ORIGINAL left of TRACED: ${JSON.stringify(Ld)}`);
     assert.ok(Math.abs(Ld.o.t - Ld.s.t) < 1 && Math.abs(Ld.o.h - Ld.prev.h) < 1.5, 'desktop: panes share the full height');
-    console.log('PASS desktop side by side');
+    console.log(`PASS desktop: sidebar ${Ld.side.w.toFixed(0)}px left, ORIGINAL/TRACED side by side`);
   } finally {
     await cdp.close();
   }

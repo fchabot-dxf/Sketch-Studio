@@ -488,6 +488,30 @@ input[type="range"]:hover::-webkit-slider-thumb {
   .tr-preview-pane { grid-column: 1 / -1; }
 }
 
+/* TASK 1197b: phone upright — shared query HEADER_NARROW_QUERY (packages/ui/app-header.js:12).
+   Previews full width on top (CSS order; index.html DOM order unchanged), settings sidebar scrolling below.
+   55% keeps .tr-preview taller than wide at 390x844 (~415px > 390px) so the @container rule above stacks
+   ORIGINAL over TRACED cleanly while leaving ~340px for the scrollable sidebar. */
+@media (max-width: 640px) {
+  :root[data-sk-stage="trace"] { --sk-doctab-surface: var(--bg); } /* preview sits directly under the tab strip */
+  #tab-trace { flex-direction: column; }
+  .tr-preview {
+    order: -1;
+    flex: 0 0 55%;
+    width: 100%;
+    min-height: 0;
+  }
+  .tr-sidebar {
+    width: 100%;
+    flex: 1 1 0;
+    min-height: 0;
+    border-right: none;
+    border-top: 1px solid var(--line);
+    overflow-y: auto;
+    padding-bottom: calc(16px + var(--sk-footer-clear, 0px));
+  }
+}
+
 .tr-preview-pane {
   position: relative;
   background: var(--bg);

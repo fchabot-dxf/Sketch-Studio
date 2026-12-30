@@ -8,7 +8,7 @@ import { getGoogleAccount } from '#ui/cloud/google-account.js'; // TASK 488: pro
 getGoogleAccount().init();
 import { applyAppIdentity } from '#ui/app-registry.js'; // TASK 473: tab title + favicon from the registry
 applyAppIdentity('penplotter');
-import { onExportClick } from './export.js';
+import { onExportClick, onExportPlotSvgClick } from './export.js';
 import { getDocBuffer, importDrawing } from './sketch-stage.js'; // UNIFY-4a: the merged 'Design' tab = the shared #core/#ui sketcher
 import { STAGES, mountStages } from './stages.js'; // TASK 583: the stage pipeline (list, nav, router, Design + Draw mounts), declared once (the node test kit calls it too)
 import { createStylePanel } from '#ui/style-panel.js';
@@ -32,6 +32,7 @@ chrome = mountAppChrome({
   importFile: importDrawing,
   hostActions: [
     { id: 'download', label: 'Download', icon: SIDEBAR_ICONS.download, tooltip: 'Download the G-code (.zip)', onClick: () => onExportClick() },
+    { id: 'download-svg', label: 'Download plot file (.svg)', icon: SIDEBAR_ICONS.download, tooltip: 'Download the plot file (.svg)', onClick: () => onExportPlotSvgClick() },
     { divider: true },
     { id: 'log', label: 'Log', icon: SIDEBAR_ICONS.log, onClick: () => _diagLog.toggle() },
   ],

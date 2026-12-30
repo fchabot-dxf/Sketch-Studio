@@ -510,8 +510,9 @@ input[type="range"]:hover::-webkit-slider-thumb {
 
 .tr-edit-empty strong { color: var(--text); }
 
-/* Shared Design canvas inside Edit tab */
-#design-canvas {
+/* Shared Design canvas inside Edit tab (TASK 1201: static underlay sits behind transparent #design-canvas, as in Pen Plotter) */
+#design-body {
+  position: relative;
   background-color: var(--sk-canvas-bg);
   --sk-canvas-bg: #F4EFE1;
   --sk-canvas-bg-snapping: #F1E9D6;
@@ -535,7 +536,16 @@ input[type="range"]:hover::-webkit-slider-thumb {
   --sk-origin: #3B82F6;
   --sk-error: #ef4444;
 }
-#design-canvas.snapping { background-color: var(--sk-canvas-bg-snapping); }
+#design-body > .sk-static-underlay,
+#design-body > #design-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+#design-body > .sk-static-underlay { pointer-events: none; }
+#design-canvas { background-color: transparent; }
+#design-canvas.snapping { background-color: transparent; }
 
 /* ── Export tab ───────────────────────────────────────── */
 #tab-export { align-items: center; justify-content: center; }

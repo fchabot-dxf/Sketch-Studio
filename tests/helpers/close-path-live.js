@@ -53,7 +53,7 @@ export async function openClosePathPage(host, { phone = false, tag = '' } = {}) 
     undo: () => key('z', 'KeyZ', 90, 2), // Ctrl+Z
   };
   // the page's drawing
-  const shapeCount = () => evalJs(`new Set([...document.querySelectorAll('${C} [data-shape-id], #pen-underlay [data-shape-id]')].map((e) => e.dataset.shapeId)).size`);
+  const shapeCount = () => evalJs(`new Set([...document.querySelectorAll('${C} [data-shape-id], .sk-static-underlay [data-shape-id]')].map((e) => e.dataset.shapeId)).size`);
   const markers = () => evalJs(`document.querySelectorAll('${C} .open-end-marker').length`);
   const offer = () => evalJs(`(() => { const t = [...document.querySelectorAll('#notification-container > div')].find((d) => d.querySelector('.notif-action-btn') && d.style.opacity !== '0');
     if (!t) return null; const b = t.querySelector('.notif-action-btn').getBoundingClientRect(), r = t.getBoundingClientRect();
@@ -83,7 +83,7 @@ export async function openClosePathPage(host, { phone = false, tag = '' } = {}) 
     const before = await shapeCount();
     await evalJs(`(() => { const dt = new DataTransfer(); dt.items.add(new File([${JSON.stringify(FIXTURE)}], 'close-path-760-engraving.svg', { type: 'image/svg+xml' })); const c = document.querySelector('${C}');
       c.dispatchEvent(new DragEvent('dragover', { dataTransfer: dt, bubbles: true, cancelable: true })); c.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true })); })()`);
-    await waitFor(`new Set([...document.querySelectorAll('${C} [data-shape-id], #pen-underlay [data-shape-id]')].map((e) => e.dataset.shapeId)).size >= ${before + IMPORTED}`, host.name + ': the dropped file drawn');
+    await waitFor(`new Set([...document.querySelectorAll('${C} [data-shape-id], .sk-static-underlay [data-shape-id]')].map((e) => e.dataset.shapeId)).size >= ${before + IMPORTED}`, host.name + ': the dropped file drawn');
     await sleep(500);
     return before;
   };

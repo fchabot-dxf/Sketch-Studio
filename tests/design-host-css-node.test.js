@@ -15,7 +15,7 @@ const svgTag = /<svg id="design-canvas"[^>]*>/.exec(html)[0];
 assert(!/background/i.test(svgTag), 'Trace: no inline background on the Design canvas: ' + svgTag);
 
 const css = read('apps/trace/styles/main.css');
-const block = /#design-canvas\s*\{([^}]*)\}/.exec(css)[1]; // TASK 741: the dead second selector (a canvas Trace never had) is gone
+const block = /#design-body\s*\{([^}]*)\}/.exec(css)[1]; // TASK 741 / 1201: the surface + --sk-* tokens live on #design-body so .sk-static-underlay shows through transparent #design-canvas (as in Pen Plotter)
 assert(/background-color:\s*var\(--sk-canvas-bg\)/.test(block), 'Trace: the canvas surface is the --sk-canvas-bg token');
 const read_ = new Set();
 for (const f of ['svg-renderer.js', 'canvas-grid.js']) for (const m of read('packages/ui/' + f).matchAll(/'(--sk-[a-z0-9-]+)'/g)) read_.add(m[1]);
@@ -24,5 +24,6 @@ assert(read_.size > 10, 'the renderer reads its tokens: ' + [...read_].join(' ')
 // (--sk-inactive-sketch-opacity is WRITTEN by draw() from the INACTIVE_SKETCH_OPACITY setting, not a theme token a host defines)
 const missing = [...read_].filter((t) => !new RegExp(t + '\\s*:').test(block) && !['--sk-profile-fill', '--sk-profile-tint', '--sk-inactive-sketch-opacity'].includes(t));
 assert.deepStrictEqual(missing, [], 'Trace defines every --sk-* token the renderer reads');
-assert(/#design-canvas\.snapping\s*\{\s*background-color:\s*var\(--sk-canvas-bg-snapping\)/.test(css), 'Trace: the snapping surface is the --sk-canvas-bg-snapping token');
+assert(/#design-canvas\s*\{\s*background-color:\s*transparent/.test(css), 'Trace: #design-canvas is transparent so the static underlay shows through');
+assert(/#design-canvas\.snapping\s*\{\s*background-color:\s*transparent/.test(css), 'Trace: #design-canvas.snapping stays transparent over the static underlay');
 console.log('PASS design host css');

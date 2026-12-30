@@ -23,6 +23,7 @@ import { initUpload, decodeImageBlob }     from './upload.js';
 import { initControls, DEFAULT_PARAMS }    from './controls.js';
 import { initColorList }                   from './color-list.js';
 import { buildColorGroups, mergeManyInto, separateGroup, reconcileMerges, normalizeMerges, recolorSvg } from './color-groups.js';
+import { createTraceSidecar }              from './trace-sidecar.js'; // TASK 1201b: one revision-tracked store for imageName / params / colorMerges
 import { initScale }                      from './scale.js';
 import { initPreview }                    from './preview.js';
 import { trace }                          from './tracer.js';
@@ -69,17 +70,22 @@ const eventBus = {
 };
 
 // ── App state ─────────────────────────────────────────────────────────────────
+let getControlParams = null;
+const sidecar = createTraceSidecar({ getParams: () => (getControlParams ? getControlParams() : sidecar.params) });
 const state = {
   imageCanvas: null,   // the SHOWN tab's photo, decoded
   imageBlob: null,     // its compressed original file: what a tab put aside keeps (TASK 609)
   imageW: 0,
   imageH: 0,
-  imageName: 'trace',
+  get imageName() { return sidecar.imageName; },
+  set imageName(v) { sidecar.setImageName(v); },
   rawSvgString: null,  // the raw traced SVG from ImageTracer (before colour-merge recolouring)
   svgString: null,     // the active SVG (recoloured when colour merges apply)
   palette: [],         // [{ hex, share, area, pathCount }] from ImageTracer (Color mode only)
-  colorMerges: [],     // [{ target, members }] persisted in doc.hosts.trace.colorMerges
-  params: { ...DEFAULT_PARAMS },
+  get colorMerges() { return sidecar.colorMerges; },   // [{ target, members }] persisted in doc.hosts.trace.colorMerges; every write bumps sidecar.revision()
+  set colorMerges(v) { sidecar.setColorMerges(v); },
+  get params() { return sidecar.params; },
+  set params(v) { sidecar.params = v; },
   scale: null,   // mm/px — null = unset
   unit: 'mm',
 };
@@ -124,6 +130,7 @@ const scaleCtl = initScale(eventBus);
 const { setImageSize } = scaleCtl;
 initUpload(eventBus);
 const { getParams, setParams } = initControls(eventBus);
+getControlParams = getParams;
 const colorList = initColorList({
   onMerge: (sourceTargets, destTarget) => {
     state.colorMerges = mergeManyInto(state.colorMerges, sourceTargets, destTarget);
@@ -190,7 +197,8 @@ const traceSession = createTraceSession({
 });
 mountEdit({
   isActive: () => !tabPanes.edit.hidden,
-  getHostData: () => ({ imageName: state.imageName, params: getParams(), colorMerges: state.colorMerges }),
+  getHostData: sidecar.getHostData,
+  hostRevision: sidecar.revision,
   session: traceSession, // TASK 605
   applyHost: (side, reason) => { // a design without a trace sidecar gets the defaults: it must not inherit the previous design's controls
     state.colorMerges = normalizeMerges(side && side.colorMerges);

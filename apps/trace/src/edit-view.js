@@ -7,6 +7,7 @@
  */
 
 import { mountSketch, solveWhileEditing } from '#ui/sketch-canvas.js';
+import { createStaticLayer } from '#ui/static-layer.js'; // TASK 1201: shared static underlay layer (with Pen Plotter)
 import { createToolRibbon } from '#ui/tool-ribbon.js';
 import { importIntoSketch } from '#ui/sketch-import.js';
 import { inheritPaint } from '#ui/svg-paint.js'; // TASK 1196: THE paint resolver: the traced colours land on the shapes
@@ -18,6 +19,15 @@ import { createDocumentBuffer, SAME_TAB_REASONS } from '#ui/document-buffer.js';
 let designController = null;
 let docBuffer        = null;
 let sidePanel        = null;
+let staticLayer      = null;
+
+// TASK 1201: simple underlay style for Trace's static traced geometry — matches Trace Design's default stroke
+// (#60A5FA underconstrained blue, #f97316 construction) at constant 1.5 screen px via non-scaling-stroke.
+const traceUnderlayStyle = (sh) => ({
+  stroke: sh.isConstruction ? '#f97316' : '#60A5FA',
+  width: 1.5,
+  vectorEffect: 'non-scaling-stroke',
+});
 
 /**
  * Mount the shared sketch canvas into the Edit tab ONCE, at boot (the project buffer must exist before the first tab visit so a saved design
@@ -25,14 +35,33 @@ let sidePanel        = null;
  * and Shaper's Design canvases are. The host declares ITS sidecar (doc.hosts.trace): `getHostData()` at save time, `applyHost(hosts.trace | undefined, reason)`
  * after every restore (initial, Open, New, Open from file, a tab switch). `isActive()`: the Edit tab is the showing one (gates the canvas's document-level input).
  */
-export function mountEdit({ isActive, getHostData, applyHost, session = null }) {
+export function mountEdit({ isActive, getHostData, hostRevision = null, applyHost, session = null, bufferSeams = null }) {
   const svgEl     = document.getElementById('design-canvas');
   const ribbonEl  = document.getElementById('design-ribbon');
   const bodyEl    = document.getElementById('design-body');
   const emptyEl   = document.getElementById('edit-empty');
   if (!svgEl) return null;
 
-  designController = mountSketch(svgEl, { isActive, seedDemo: false, grid: true, shouldSolve: solveWhileEditing, onRender: () => { if (sidePanel) sidePanel.tick(); } }); // the buffer below decides what geometry (if any) to show; TASK 1199: shared solveWhileEditing gate skips idle per-frame solves on dense traces
+  staticLayer = createStaticLayer({
+    canvas: svgEl,
+    getState: () => designController && designController.state,
+    resolveStyle: traceUnderlayStyle,
+  });
+
+  designController = mountSketch(svgEl, {
+    isActive,
+    seedDemo: false,
+    grid: true,
+    isStatic: staticLayer.isStatic,
+    shouldSolve: solveWhileEditing,
+    onRender: () => { staticLayer.tick(); if (sidePanel) sidePanel.tick(); },
+  }); // the buffer below decides what geometry (if any) to show; TASK 1199/1201: shared solveWhileEditing + staticLayer
+  // TASK 1201: one Ctrl+Z of an import also restores staticShapeIds (import snapshot only: `asked`).
+  designController.state.hostSnapshot = {
+    asked: true,
+    capture: () => staticLayer.getIds(),
+    restore: (ids) => { staticLayer.setIds(ids); },
+  };
   const ribbon = createToolRibbon({ state: designController.state, appId: 'trace', extraGroups: [] }); // TASK 647: appId (the ribbon layout per app). O14 (no Parameters window) is declared on Trace's footer (TASK 677)
   ribbon.render(ribbonEl); // TASK 602: render() also marks #design-ribbon / #tab-edit as the ribbon's host / design frame (the phone-landscape rail)
   ribbonEl.hidden = false;
@@ -44,12 +73,22 @@ export function mountEdit({ isActive, getHostData, applyHost, session = null }) 
 
   docBuffer = createDocumentBuffer({
     state: designController.state, app: 'trace', canvas: svgEl,
-    hostName: 'trace', getHostData, session, // TASK 605: the tab's photo / mask / trace / scale (trace-session.js)
+    hostName: 'trace',
+    getHostData: () => {
+      const base = (getHostData && getHostData()) || {};
+      const staticIds = staticLayer ? staticLayer.getIds() : [];
+      return staticIds.length ? { ...base, staticShapeIds: staticIds } : base;
+    },
+    hostRevision: () => `${typeof hostRevision === 'function' ? hostRevision() : 0}.${staticLayer ? staticLayer.revision() : 0}`, // TASK 1201: skips idle 1.5 s re-serialisation (document-buffer-core versionKey)
+    session, // TASK 605: the tab's photo / mask / trace / scale (trace-session.js)
     onRestored: ({ hosts, reason }) => {
       try { designController.engine.solve(500); } catch (e) { console.error('solve after restore failed', e); }
+      const traceSide = hosts && hosts.trace;
+      if (staticLayer) staticLayer.setIds(traceSide && Array.isArray(traceSide.staticShapeIds) ? traceSide.staticShapeIds : []);
       if (!SAME_TAB_REASONS.has(reason)) fitToDrawing(svgEl, designController.state); // TASK 587 / 766: the same tab shown again keeps its own view
-      applyHost(hosts && hosts.trace, reason);
+      applyHost(traceSide, reason);
     },
+    ...(bufferSeams || {}),
   });
   docBuffer.restore();
   docBuffer.start();
@@ -61,16 +100,20 @@ export const getEditBuffer = () => docBuffer;
 /** The Edit canvas's sketch state (the diagnostic report's document section reads it). */
 export const getEditState = () => designController && designController.state;
 /** The render loop runs only while the Edit tab shows (the same start / stop every host gives its Design canvas). */
-export const startEdit = () => { if (sidePanel) sidePanel.toggleEl.style.display = ''; return designController && designController.start(); };
+export const startEdit = () => { if (sidePanel) sidePanel.toggleEl.style.display = ''; if (staticLayer) staticLayer.markDirty(); return designController && designController.start(); };
 export const stopEdit  = () => { if (sidePanel) { sidePanel.close(); sidePanel.toggleEl.style.display = 'none'; } return designController && designController.stop(); };
 
 /**
  * Import an SVG (or DXF) text into the shared #core sketch as a new named sketch, through the ONE shared importer (#ui/sketch-import.js);
- * Trace only declares its shape-id prefix, the default sketch name and the paint resolver (TASK 1196: each shape keeps its element's colour as its
+ * Trace only declares its shape-id prefix, the default sketch name, the static mark (TASK 1201) and the paint resolver (TASK 1196: each shape keeps its element's colour as its
  * #core/document.js `paint`, so the colours the user merged reach Pen Plotter's pens). Used by "Send to Editor" and by the File menu's Import SVG / DXF…
  * Returns the importer's result { ok, message, ... }.
  */
 export function importToEdit(text, name) {
   if (!designController) return { ok: false, message: 'Edit canvas not ready' };
-  return importIntoSketch(text, name || 'Traced', designController, { idPrefix: 'tr', inheritPaint });
+  return importIntoSketch(text, name || 'Traced', designController, {
+    idPrefix: 'tr',
+    inheritPaint, // TASK 1196: each shape keeps its element's colour as its #core/document.js `paint`
+    afterImport: ({ shapes }) => { if (staticLayer) staticLayer.mark(shapes); },
+  });
 }

@@ -151,7 +151,7 @@ try {
 
   // ── 2. Send to Design: every shape carries its colour; saved as a named design ──
   await evalJs(`document.getElementById('btn-send-to-edit').click()`);
-  await waitFor(`!document.getElementById('tab-edit').hidden && document.querySelectorAll('#design-canvas .shape-elem').length > 0`, 'Send to Design landed the shapes', 15000);
+  await waitFor(`!document.getElementById('tab-edit').hidden && document.querySelectorAll('#design-canvas .shape-elem, .sk-static-underlay [data-shape-id]').length > 0`, 'Send to Design landed the shapes', 15000);
   const edit = await evalJs(`import('/apps/trace/src/edit-view.js').then(({ getEditState }) => {
     const shapes = getEditState().shapes.filter((s) => s.id.startsWith('tr'));
     return { n: shapes.length, unpainted: shapes.filter((s) => !s.paint).length, colours: [...new Set(shapes.flatMap((s) => [s.paint && s.paint.fill, s.paint && s.paint.stroke]).filter(Boolean))].sort() };

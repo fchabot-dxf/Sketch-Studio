@@ -139,6 +139,14 @@ const PP_IMPORT_HASH = '87f125c6199ff9c05323f166f9ab0599b880379a5dbb0a5c19a672a2
     const res = importIntoSketch(PAINT_SVG, 'painted.svg', { state: app.state, svg: app.svg }, { inheritPaint });
     ok(res.ok, 'the shared importer with inheritPaint imports');
     eq(app.state.shapes.slice(n).map((s) => s.paint), EXPECTED_PAINTS, 'the shared importer with inheritPaint stamps each shape\'s paint');
+    // TASK 1202: C / S / Q / T land as real bezier shapes: they carry their element's paint too
+    const m = app.state.shapes.length;
+    const CURVES = '<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="80mm" viewBox="0 0 100 80"><g fill="#E02828">'
+      + '<path d="M 10 10 C 20 0 30 20 40 10 S 60 0 70 10"/><path d="M 10 40 Q 25 25 40 40 T 70 40" fill="none" stroke="#1E48D8"/></g></svg>';
+    ok(importIntoSketch(CURVES, 'curves.svg', { state: app.state, svg: app.svg }, { inheritPaint }).ok, 'the curves import');
+    const curves = app.state.shapes.slice(m);
+    ok(curves.filter((s) => s.type === 'bezier').length === 4, 'C, S, Q, T land as 4 bezier shapes: ' + curves.map((s) => s.type).join(','));
+    eq(curves.map((s) => [s.type, s.paint]), [['bezier', P(null, '#e02828')], ['bezier', P(null, '#e02828')], ['bezier', P('#1e48d8', null)], ['bezier', P('#1e48d8', null)]], 'every imported bezier carries its element\'s paint');
   } finally { await app.close(); }
 }
 

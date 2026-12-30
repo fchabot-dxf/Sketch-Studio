@@ -179,37 +179,80 @@ export function createDocumentTabs({ getBuffer, store, actions, onChange = () =>
     el.insertBefore(loadingEl, plus);
   }
 
+  const tabNodes = new Map(); // TASK 1200 (BUG-940): key -> { wrap, main, homeEl, label, x, dotEl }; tabs are reconciled in place so a save-dot redraw between press and release never detaches a button and swallows its click
+  function makeTabNode(key) {
+    const wrap = doc.createElement('div'); wrap.className = 'sk-doctab'; wrap.dataset.key = key; wrap.setAttribute('role', 'presentation');
+    const main = doc.createElement('button'); main.type = 'button'; main.className = 'sk-doctab-main'; main.setAttribute('role', 'tab');
+    const label = doc.createElement('span'); label.className = 'sk-doctab-name';
+    main.appendChild(label);
+    main.addEventListener('click', () => { const k = wrap.dataset.key; run('activate', k, () => actions.activateTab(k)); });
+    const x = doc.createElement('button'); x.type = 'button'; x.className = 'sk-doctab-x'; x.tabIndex = -1; x.title = 'Close';
+    const glyph = doc.createElement('span'); glyph.className = 'sk-doctab-xg'; glyph.setAttribute('aria-hidden', 'true'); glyph.textContent = '×';
+    x.appendChild(glyph);
+    x.addEventListener('click', () => { const k = wrap.dataset.key; run('close', k, () => actions.closeTab(k)); });
+    wrap.append(main, x);
+    return { wrap, main, homeEl: null, label, x, dotEl: null };
+  }
+
   function render(list) {
     const focusKey = el.contains(doc.activeElement) && doc.activeElement.closest('[data-key]') ? doc.activeElement.closest('[data-key]').dataset.key : null;
-    for (const w of el.querySelectorAll('.sk-doctab')) w.remove(); // the "+" is never rebuilt: a redraw between its press and its release (a save dot changing) would swallow the click
+    // Remove only closed tabs; existing tabs and "+" stay in the DOM so mid-click status/dot updates never swallow clicks.
+    const keep = new Set(list.map((t) => t.key));
+    for (const [k, rec] of tabNodes) {
+      if (!keep.has(k)) { rec.wrap.remove(); tabNodes.delete(k); }
+    }
     for (const t of list) {
       const name = nameOf(t);
       const dot = dotOf(t);
-      const wrap = doc.createElement('div'); wrap.className = 'sk-doctab' + (t.active ? ' active' : ''); wrap.dataset.key = t.key; wrap.setAttribute('role', 'presentation');
-      const main = doc.createElement('button'); main.type = 'button'; main.className = 'sk-doctab-main'; main.setAttribute('role', 'tab');
       const where = homeKindOf(t);
-      main.setAttribute('aria-selected', t.active ? 'true' : 'false'); main.tabIndex = t.active ? 0 : -1;
-      main.title = [name, where ? homeTip(t) : '', dot ? dot.tip : ''].filter(Boolean).join(' · ');
+      let rec = tabNodes.get(t.key);
+      if (!rec) { rec = makeTabNode(t.key); tabNodes.set(t.key, rec); }
+      const { wrap, main, label, x } = rec;
+      wrap.dataset.key = t.key;
+      wrap.classList.toggle('active', !!t.active);
+      wrap.classList.toggle('has-dot', !!dot);
+      main.setAttribute('aria-selected', t.active ? 'true' : 'false');
+      main.tabIndex = t.active ? 0 : -1;
+      const tip = [name, where ? homeTip(t) : '', dot ? dot.tip : ''].filter(Boolean).join(' · ');
+      if (main.title !== tip) main.title = tip;
       if (where) { // TASK 759: where it lives
-        const g = doc.createElement('span'); g.className = 'sk-doctab-home'; g.dataset.home = where; g.setAttribute('aria-hidden', 'true');
-        g.innerHTML = where === 'drive' ? SIDEBAR_ICONS.cloud : SIDEBAR_ICONS.download;
-        main.appendChild(g);
+        if (!rec.homeEl) {
+          const g = doc.createElement('span'); g.className = 'sk-doctab-home'; g.setAttribute('aria-hidden', 'true');
+          main.insertBefore(g, label);
+          rec.homeEl = g;
+        }
+        if (rec.homeEl.dataset.home !== where) {
+          rec.homeEl.dataset.home = where;
+          rec.homeEl.innerHTML = where === 'drive' ? SIDEBAR_ICONS.cloud : SIDEBAR_ICONS.download;
+        }
+      } else if (rec.homeEl) {
+        rec.homeEl.remove();
+        rec.homeEl = null;
       }
-      const label = doc.createElement('span'); label.className = 'sk-doctab-name'; label.textContent = name;
-      main.appendChild(label);
-      main.addEventListener('click', () => run('activate', t.key, () => actions.activateTab(t.key)));
-      const x = doc.createElement('button'); x.type = 'button'; x.className = 'sk-doctab-x'; x.tabIndex = -1; x.title = 'Close'; x.setAttribute('aria-label', `Close ${name}`);
-      const glyph = doc.createElement('span'); glyph.className = 'sk-doctab-xg'; glyph.setAttribute('aria-hidden', 'true'); glyph.textContent = '×';
-      x.appendChild(glyph);
+      if (label.textContent !== name) label.textContent = name;
+      const closeLabel = `Close ${name}`;
+      if (x.getAttribute('aria-label') !== closeLabel) x.setAttribute('aria-label', closeLabel);
       if (dot) { // TASK 737: the dot sits in the close x's place (the CSS shows one of the two); the x button stays where it was and still closes the tab
-        wrap.classList.add('has-dot');
-        const d = doc.createElement('span'); d.className = 'sk-doctab-dot ' + dot.cls; d.setAttribute('aria-hidden', 'true'); x.appendChild(d);
+        const dotClass = dot.cls ? 'sk-doctab-dot ' + dot.cls : 'sk-doctab-dot';
+        if (!rec.dotEl) {
+          const d = doc.createElement('span'); d.setAttribute('aria-hidden', 'true');
+          x.appendChild(d);
+          rec.dotEl = d;
+        }
+        if (rec.dotEl.className !== dotClass) rec.dotEl.className = dotClass;
+      } else if (rec.dotEl) {
+        rec.dotEl.remove();
+        rec.dotEl = null;
       }
-      x.addEventListener('click', () => run('close', t.key, () => actions.closeTab(t.key)));
-      wrap.append(main, x);
-      el.insertBefore(wrap, loadingEl || plus);
     }
-    if (focusKey) { const f = el.querySelector(`[data-key="${focusKey}"] .sk-doctab-main`); if (f) f.focus(); }
+    // Insert new tabs and reorder only when a node is not already directly before its expected successor.
+    let anchor = loadingEl || plus;
+    for (let i = list.length - 1; i >= 0; i--) {
+      const wrap = tabNodes.get(list[i].key).wrap;
+      if (wrap.parentNode !== el || wrap.nextSibling !== anchor) el.insertBefore(wrap, anchor);
+      anchor = wrap;
+    }
+    if (focusKey) { const rec = tabNodes.get(focusKey); if (rec && doc.activeElement !== rec.main) rec.main.focus(); }
     const act = el.querySelector('.sk-doctab.active');
     if (act) { // phone width: the one line scrolls; keep the active tab in view (the strip's own scroll only, never the page's)
       // TASK 768: clear of what is pinned at the strip's end (the Save button where the header is hidden), which declares itself as the strip's scroll-padding
@@ -285,5 +328,5 @@ export function createDocumentTabs({ getBuffer, store, actions, onChange = () =>
   syncNames();
   refresh();
 
-  return { el, refresh, note: say, destroy() { clearInterval(timer); clearTimeout(syncTimer); offStore(); offActivity(); el.removeEventListener('keydown', onKey); el.remove(); } };
+  return { el, refresh, note: say, destroy() { clearInterval(timer); clearTimeout(syncTimer); offStore(); offActivity(); el.removeEventListener('keydown', onKey); tabNodes.clear(); el.remove(); } };
 }

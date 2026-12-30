@@ -13,23 +13,59 @@
  *   updateThresholdOverlay(params) → recalculates threshold preview and wand data
  */
 
+import { createPanePanZoom } from './pane-pan-zoom.js';
+
 export function initPreview(eventBus) {
-  const originalCanvas = document.getElementById('original-canvas');
+  const originalPane     = document.getElementById('original-pane');
+  const originalContainer = originalPane?.querySelector('.tr-pane-inner');
+  const originalViewport = document.getElementById('original-viewport');
+  const originalCanvas   = document.getElementById('original-canvas');
   const thresholdOverlay = document.getElementById('threshold-overlay');
-  const svgPane        = document.getElementById('svg-pane');
-  const svgOutput      = document.getElementById('svg-output');
-  const traceOverlay   = document.getElementById('trace-overlay');
-  const emptyState     = document.getElementById('svg-empty-state');
+  const svgPane          = document.getElementById('svg-pane');
+  const svgContainer     = svgPane?.querySelector('.tr-pane-inner');
+  const svgOutput        = document.getElementById('svg-output');
+  const traceOverlay     = document.getElementById('trace-overlay');
+  const emptyState       = document.getElementById('svg-empty-state');
 
   // Hidden canvas strictly for storing the mask data (black/white)
   const maskDataCanvas = document.createElement('canvas');
 
   let currentTool = null; // 'include', 'exclude', 'wand-include', 'wand-exclude', or null
+  let activeMaskPointerId = null;
+  let maskStartClient = null;
   let isDrawing = false;
+  let hasStroked = false;
+  let pendingWand = false;
   let lastPos = null;
   let onMaskCb = null;
   
   let lastParams = null; // Cache params for redrawing the overlay on stroke
+
+  function cancelMaskGesture() {
+    activeMaskPointerId = null;
+    maskStartClient = null;
+    isDrawing = false;
+    hasStroked = false;
+    pendingWand = false;
+    lastPos = null;
+  }
+
+  const panZoom = createPanePanZoom({
+    panes: [
+      {
+        container: originalContainer,
+        stage: originalViewport,
+        canSinglePointerPan: () => !currentTool,
+        onPinchStart: cancelMaskGesture,
+      },
+      {
+        container: svgContainer,
+        stage: svgOutput,
+        canSinglePointerPan: () => true,
+        onPinchStart: cancelMaskGesture,
+      },
+    ],
+  });
 
   // Toolbar
   const maskBtns = document.querySelectorAll('.tr-mask-btn');
@@ -69,6 +105,7 @@ export function initPreview(eventBus) {
     thresholdOverlay.height = srcCanvas.height;
     
     clearMask();
+    panZoom.setImageSize(srcCanvas.width, srcCanvas.height);
 
     // Also size the ref overlay SVG
     const refSvg = document.getElementById('ref-svg');
@@ -93,6 +130,7 @@ export function initPreview(eventBus) {
     }
 
     if (emptyState) emptyState.style.display = 'none';
+    panZoom.apply();
     showTracing(false);
   }
 
@@ -103,26 +141,7 @@ export function initPreview(eventBus) {
   // ── Painting Logic ──
   
   function getEventCoord(e) {
-    const rect = thresholdOverlay.getBoundingClientRect();
-    const imgRatio = thresholdOverlay.width / thresholdOverlay.height;
-    const rectRatio = rect.width / rect.height;
-    
-    let drawW = rect.width;
-    let drawH = rect.height;
-    let offsetX = 0;
-    let offsetY = 0;
-    
-    if (imgRatio > rectRatio) {
-      drawH = rect.width / imgRatio;
-      offsetY = (rect.height - drawH) / 2;
-    } else {
-      drawW = rect.height * imgRatio;
-      offsetX = (rect.width - drawW) / 2;
-    }
-    
-    const x = ((e.clientX - rect.left - offsetX) / drawW) * thresholdOverlay.width;
-    const y = ((e.clientY - rect.top - offsetY) / drawH) * thresholdOverlay.height;
-    return { x, y };
+    return panZoom.screenToImage(originalContainer, e.clientX, e.clientY);
   }
 
   function drawStroke(p1, p2) {
@@ -217,34 +236,71 @@ export function initPreview(eventBus) {
 
   thresholdOverlay.addEventListener('pointerdown', e => {
     if (!currentTool) return;
-    thresholdOverlay.setPointerCapture(e.pointerId);
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (panZoom.isMultiTouch() || activeMaskPointerId !== null) {
+      cancelMaskGesture();
+      return;
+    }
+    activeMaskPointerId = e.pointerId;
+    maskStartClient = { x: e.clientX, y: e.clientY };
     lastPos = getEventCoord(e);
-    
+
     if (currentTool.startsWith('wand-')) {
-      const isInclude = currentTool === 'wand-include';
-      floodFillMask(lastPos.x, lastPos.y, isInclude);
-      if (onMaskCb) onMaskCb();
+      if (e.pointerType === 'touch') {
+        pendingWand = true;
+      } else {
+        const isInclude = currentTool === 'wand-include';
+        floodFillMask(lastPos.x, lastPos.y, isInclude);
+        if (onMaskCb) onMaskCb();
+        cancelMaskGesture();
+      }
     } else {
       isDrawing = true;
-      drawStroke(lastPos, lastPos); // Draw a dot
+      hasStroked = false;
+      if (e.pointerType !== 'touch') {
+        thresholdOverlay.setPointerCapture(e.pointerId);
+        hasStroked = true;
+        drawStroke(lastPos, lastPos); // Draw a dot
+      }
     }
   });
 
-  thresholdOverlay.addEventListener('pointermove', e => {
+  window.addEventListener('pointermove', e => {
+    if (e.pointerId !== activeMaskPointerId) return;
+    if (panZoom.isMultiTouch()) { cancelMaskGesture(); return; }
     if (!isDrawing) return;
     const pos = getEventCoord(e);
+    if (!hasStroked && e.pointerType === 'touch') {
+      if (Math.hypot(e.clientX - maskStartClient.x, e.clientY - maskStartClient.y) < 4) return;
+      hasStroked = true;
+    }
     drawStroke(lastPos, pos);
     lastPos = pos;
   });
 
-  function stopDrawing() {
-    if (!isDrawing) return;
-    isDrawing = false;
-    if (onMaskCb) onMaskCb(); // Trigger retrace when stroke ends
+  function stopDrawing(e) {
+    if (e.pointerId !== activeMaskPointerId) return;
+    const wasMulti = panZoom.isMultiTouch();
+    const wasDrawing = isDrawing;
+    const wasHasStroked = hasStroked;
+    const wasWand = pendingWand;
+    const endPos = lastPos;
+    cancelMaskGesture();
+    if (e.type === 'pointercancel' || wasMulti) return;
+    if (wasWand && endPos) {
+      const isInclude = currentTool === 'wand-include';
+      floodFillMask(endPos.x, endPos.y, isInclude);
+      if (onMaskCb) onMaskCb();
+      return;
+    }
+    if (wasDrawing) {
+      if (!wasHasStroked && endPos) drawStroke(endPos, endPos);
+      if (onMaskCb) onMaskCb(); // Trigger retrace when stroke ends
+    }
   }
 
-  thresholdOverlay.addEventListener('pointerup', stopDrawing);
-  thresholdOverlay.addEventListener('pointercancel', stopDrawing);
+  window.addEventListener('pointerup', stopDrawing);
+  window.addEventListener('pointercancel', stopDrawing);
 
   // ── Compositing ──
   
@@ -312,6 +368,7 @@ export function initPreview(eventBus) {
   function setMask(c) { if (c) maskDataCanvas.getContext('2d').drawImage(c, 0, 0); }
   function clear() {
     for (const c of [originalCanvas, thresholdOverlay, maskDataCanvas]) { c.width = 0; c.height = 0; }
+    panZoom.setImageSize(0, 0);
     const refSvg = document.getElementById('ref-svg');
     if (refSvg) refSvg.innerHTML = '';
     svgOutput.innerHTML = '';
@@ -326,6 +383,7 @@ export function initPreview(eventBus) {
     showTracing, 
     getMaskedImageData,
     updateThresholdOverlay,
+    resetView: () => panZoom.resetView(),
     onMaskChanged: cb => { onMaskCb = cb; }
   };
 }

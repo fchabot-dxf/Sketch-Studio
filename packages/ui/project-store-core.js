@@ -21,6 +21,14 @@
 //   meta:     getMeta(key); setMeta(key, value|null); setMetaIfAbsent(key, value) -> boolean   (the current pointer, flags);
 //             updateMeta(key, fn) -> stored | null (TASK 684: the shared open-tabs buffer is read, merged and written in one step)
 //   update*(id, fn): fn(recordOrNull) returns the new record (or null = delete) and runs ATOMICALLY (IndexedDB: one transaction).
+//   OPTIONAL attachments capability (TASK 1206: named binary files belonging to a design, e.g. Trace's original photo + mask PNG;
+//   an adapter may omit it, in which case store.supportsAttachments(id) is false and Trace tells the user the photo is not kept):
+//     putAttachment(designId, name, blob) -> Promise<void>     store or replace a named Blob/Uint8Array belonging to designId
+//     getAttachment(designId, name) -> Promise<Blob | null>    read a named attachment as a Blob (null when absent)
+//     listAttachments(designId) -> Promise<string[]>           sorted list of attachment names belonging to designId
+//     deleteAttachment(designId, name) -> Promise<void>        remove one named attachment (no-op when absent)
+//     supportsAttachments?(designId) -> boolean                optional per-id check (router: true for Drive ids, false for local)
+//     deleteDesign(id) also removes/trashes all attachments belonging to `id`.
 //   OPTIONAL hooks a remote adapter implements (the store uses them when present, nothing else changes):
 //     newId(kind: 'p'|'d') -> id | Promise<id>   ids are OPAQUE strings the adapter owns (Drive: files.generateIds); only the local
 //                                                  default project / migrated design use the fixed ids above
@@ -92,7 +100,9 @@ export const emptyDocument = () => ({ version: DOCUMENT_VERSION, geometry: { joi
 export function createMemoryAdapter() {
   const projects = new Map();
   const designs = new Map();
+  const attachments = new Map(); // designId -> Map<name, Blob>
   const meta = new Map();
+  const toBlob = (b) => (b instanceof Blob ? b : new Blob([b]));
   const upd = (map, id, fn) => { // ONE step, like the IndexedDB adapter's transaction: fn is synchronous (TASK 1171: no await between the read and the write)
     const next = fn(map.has(id) ? clone(map.get(id)) : null);
     if (next == null) { map.delete(id); return null; }
@@ -111,7 +121,24 @@ export function createMemoryAdapter() {
     async putDesign(d) { designs.set(d.id, clone(d)); },
     async putDesignIfAbsent(d) { return ifAbsent(designs, d); },
     async updateDesign(id, fn) { return upd(designs, id, fn); },
-    async deleteDesign(id) { designs.delete(id); },
+    async deleteDesign(id) { designs.delete(id); attachments.delete(id); },
+    async putAttachment(designId, name, blob) {
+      let m = attachments.get(designId);
+      if (!m) { m = new Map(); attachments.set(designId, m); }
+      m.set(String(name), toBlob(blob));
+    },
+    async getAttachment(designId, name) {
+      const m = attachments.get(designId);
+      return (m && m.has(String(name))) ? m.get(String(name)) : null;
+    },
+    async listAttachments(designId) {
+      const m = attachments.get(designId);
+      return m ? [...m.keys()].sort() : [];
+    },
+    async deleteAttachment(designId, name) {
+      const m = attachments.get(designId);
+      if (m) { m.delete(String(name)); if (!m.size) attachments.delete(designId); }
+    },
     async listMetaKeys(prefix) { return [...meta.keys()].filter((k) => String(k).startsWith(prefix)); },
     async getMeta(k) { return meta.has(k) ? meta.get(k) : null; },
     async setMeta(k, v) { if (v == null) meta.delete(k); else meta.set(k, v); },
@@ -302,6 +329,21 @@ function pageEditorId() {
 export function createProjectStore({ adapter = createIdbAdapter(), legacySource = readLegacySlot, idFn, now = () => Date.now(), channel, setTimer, clearTimer, driveWrites = {}, editorId = pageEditorId() } = {}) {
   const newId = idFn || (adapter.newId ? (kind, projectId, opts) => adapter.newId(kind, projectId, opts) : ((prefix = 'd') => prefix + '_' + now().toString(36) + Math.random().toString(36).slice(2, 8)));
   const isRemote = (id) => !!(adapter.isRemote && adapter.isRemote(id));
+  const hasAttachApi = typeof adapter.putAttachment === 'function' && typeof adapter.getAttachment === 'function' && typeof adapter.listAttachments === 'function';
+  const adapterSupportsAttachments = (id) => {
+    if (!hasAttachApi) return false;
+    if (typeof adapter.supportsAttachments === 'function') return !!adapter.supportsAttachments(id);
+    return true;
+  };
+  async function copyAttachments(fromId, toId) {
+    if (!fromId || !toId || fromId === toId) return;
+    if (!adapterSupportsAttachments(fromId) || !adapterSupportsAttachments(toId)) return;
+    const names = await adapter.listAttachments(fromId);
+    for (const n of names) {
+      const blob = await adapter.getAttachment(fromId, n);
+      if (blob) await adapter.putAttachment(toId, n, blob);
+    }
+  }
   const listeners = new Set();
   const bc = channel !== undefined ? channel : (typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('sketch-studio-projects') : null);
   if (bc) bc.onmessage = () => { for (const fn of [...listeners]) { try { fn(); } catch (_) {} } };
@@ -469,6 +511,7 @@ export function createProjectStore({ adapter = createIdbAdapter(), legacySource 
     const name = again ? prior.name : `${rec.name} (conflicted copy ${stamp()})`;
     const copy = { id: again ? prior.copyId : await newId('d', rec.projectId), projectId: rec.projectId, name, app: content.app || rec.app, updatedAt: content.updatedAt, document: mergeHosts(rec.document, content.document) };
     await adoptRemote(copy, await adapter.putDesign(copy));
+    if (!again) await copyAttachments(rec.id, copy.id);
     copies.set(rec.id, { foreign: rec.version, copyId: copy.id, name });
     notices.set(rec.id, { text: `Another device changed this design. Your unsaved changes were kept as "${name}".` });
     changed();
@@ -680,12 +723,14 @@ export function createProjectStore({ adapter = createIdbAdapter(), legacySource 
     /** A new EMPTY design (or pre-filled when saving an Untitled from the buffer), in `projectId`, which becomes current. */
     async newDesign(name = 'Untitled', { app = null, projectId, document } = {}) { return createDesign(name, { app, projectId, ...(document !== undefined ? { document } : {}) }); },
     /** Copy a design (default: the CURRENT one; a buffer passes the one it is bound to) into a NEW named design on Drive (or in
-     *  `projectId`), which becomes current. */
+     *  `projectId`), which becomes current. Also copies its binary attachments when supported. */
     async saveAs(name, { app = null, fromId, projectId } = {}) {
       const id = fromId || (await adapter.getMeta(CURRENT));
       const src = id ? await loadDesign(id) : null;
       const pid = projectId || (src && (!adapter.isRemote || isRemote(src.projectId)) ? src.projectId : undefined);
-      return createDesign(name, { app: app || (src && src.app) || null, document: src ? src.document : emptyDocument(), projectId: pid });
+      const dest = await createDesign(name, { app: app || (src && src.app) || null, document: src ? src.document : emptyDocument(), projectId: pid });
+      if (src) await copyAttachments(src.id, dest.id);
+      return dest;
     },
     /** Overwrite an existing stored design in place (same file ID) with new document/name/app, clearing any stale local shadow. */
     async overwrite(id, name, { app = null, projectId, document = emptyDocument() } = {}) {
@@ -723,12 +768,14 @@ export function createProjectStore({ adapter = createIdbAdapter(), legacySource 
       await touchProject(d.projectId, d.updatedAt);
       changed(); return designMeta(d);
     },
-    /** Same Drive project (or default Drive project if duplicating a legacy local design), new id, not current. */
+    /** Same Drive project (or default Drive project if duplicating a legacy local design), new id, not current. Also copies its attachments. */
     async duplicate(id, name) {
       const d = await loadDesign(id);
       if (!d) throw gone('design');
       const pid = (!adapter.isRemote || isRemote(d.projectId)) ? d.projectId : undefined;
-      return createDesign(name || d.name + ' copy', { app: d.app, document: d.document, projectId: pid, makeCurrent: false });
+      const dest = await createDesign(name || d.name + ' copy', { app: d.app, document: d.document, projectId: pid, makeCurrent: false });
+      await copyAttachments(d.id, dest.id);
+      return dest;
     },
     /** Delete a design. Deleting the current one clears the pointer (the app then starts empty). */
     async remove(id) {
@@ -933,6 +980,35 @@ export function createProjectStore({ adapter = createIdbAdapter(), legacySource 
     setNotice(id, text, kind = 'info') { notices.set(resolveMoved(id), { text, kind }); notifyLocal(); },
     /** Write the pending Drive writes NOW (one design, or all): before an action that reads Drive, and when the tab goes hidden / closes. */
     async flushDrive(id) { await writer.flush(resolveMoved(id)); },
+
+    /** Optional binary attachments (TASK 1206): named Blobs stored alongside a design (Drive / Memory; absent on IndexedDB). */
+    supportsAttachments(id) {
+      return id === undefined ? adapterSupportsAttachments(undefined) : adapterSupportsAttachments(resolveMoved(id));
+    },
+    async putAttachment(id, name, blob) {
+      id = resolveMoved(id);
+      if (!adapterSupportsAttachments(id)) throw new Error('This storage does not support design attachments.');
+      const run = () => adapter.putAttachment(id, name, blob);
+      try { return await (isRemote(id) ? withLock(id, run) : run()); } catch (e) { throw translateOfflineError(e); }
+    },
+    async getAttachment(id, name) {
+      id = resolveMoved(id);
+      if (!adapterSupportsAttachments(id)) return null;
+      const run = () => adapter.getAttachment(id, name);
+      try { return await (isRemote(id) ? withLock(id, run) : run()); } catch (e) { throw translateOfflineError(e); }
+    },
+    async listAttachments(id) {
+      id = resolveMoved(id);
+      if (!adapterSupportsAttachments(id)) return [];
+      const run = () => adapter.listAttachments(id);
+      try { return await (isRemote(id) ? withLock(id, run) : run()); } catch (e) { throw translateOfflineError(e); }
+    },
+    async deleteAttachment(id, name) {
+      id = resolveMoved(id);
+      if (!adapterSupportsAttachments(id) || typeof adapter.deleteAttachment !== 'function') return;
+      const run = () => adapter.deleteAttachment(id, name);
+      try { await (isRemote(id) ? withLock(id, run) : run()); } catch (e) { throw translateOfflineError(e); }
+    },
 
     /** fn() runs after any change to the projects, designs or the current pointer, in this tab and (BroadcastChannel) in other tabs. */
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },

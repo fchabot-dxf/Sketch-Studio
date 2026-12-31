@@ -5,6 +5,7 @@
 // Every mutation bumps `version` and `modifiedTime` like Drive does; `beforeWrite` lets a test change a file "from another tab".
 export function createFakeDrive({ user = { displayName: 'Ada Lovelace', emailAddress: 'ada@example.com', photoLink: 'https://example.invalid/photo.jpg' }, pageSize = 200 } = {}) {
   const files = new Map();
+  const resumable = new Map();
   let seq = 0, clock = Date.UTC(2026, 10, 8, 10, 0, 0);
   const d = { files, calls: [], token: 'GOOD', user, beforeWrite: null, failWrites: 0, offline: false, requests: [] };
   const tick = () => { clock += 1000; return new Date(clock).toISOString(); };
@@ -12,11 +13,23 @@ export function createFakeDrive({ user = { displayName: 'Ada Lovelace', emailAdd
   const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { 'content-type': 'application/json' } });
   const meta = (f) => ({ id: f.id, name: f.name, mimeType: f.mimeType, parents: f.parents, appProperties: f.appProperties, modifiedTime: f.modifiedTime, createdTime: f.createdTime, version: String(f.version), trashed: !!f.trashed });
   const touch = (f) => { f.version++; f.modifiedTime = tick(); };
+  const toBytes = async (body) => {
+    if (body instanceof Uint8Array) return new Uint8Array(body);
+    if (body instanceof ArrayBuffer) return new Uint8Array(body);
+    if (ArrayBuffer.isView(body)) return new Uint8Array(body.buffer, body.byteOffset, body.byteLength);
+    if (body && typeof body.arrayBuffer === 'function') return new Uint8Array(await body.arrayBuffer());
+    return new TextEncoder().encode(String(body == null ? '' : body));
+  };
 
   function matches(f, q) {
     let rest = q || '';
-    const app = /appProperties has \{ key='(\w+)' and value='([^']*)' \}/.exec(rest);
-    if (app) { rest = rest.replace(app[0], 'true'); if (!(f.appProperties && f.appProperties[app[1]] === app[2])) return false; }
+    const appRe = /appProperties has \{ key='(\w+)' and value='((?:\\'|[^'])*)' \}/;
+    let app;
+    while ((app = appRe.exec(rest))) {
+      rest = rest.replace(app[0], 'true');
+      const want = app[2].replace(/\\'/g, "'");
+      if (!(f.appProperties && f.appProperties[app[1]] === want)) return false;
+    }
     for (const clause of rest.split(' and ').map((c) => c.trim()).filter((c) => c && c !== 'true')) {
       let m;
       if ((m = /^'([^']+)' in parents$/.exec(clause))) { if (!(f.parents || ['root']).includes(m[1])) return false; }
@@ -62,7 +75,9 @@ export function createFakeDrive({ user = { displayName: 'Ada Lovelace', emailAdd
     if ((m = /^\/drive\/v3\/files\/([^/]+)$/.exec(path))) {
       const f = files.get(m[1]);
       if (!f) return json({ error: 'not found' }, 404);
-      if (method === 'GET') return u.searchParams.get('alt') === 'media' ? new Response(f.content, { status: 200 }) : json(meta(f));
+      if (method === 'GET') return u.searchParams.get('alt') === 'media'
+        ? new Response(f.content, { status: 200, headers: { 'content-type': f.mimeType || 'application/octet-stream' } })
+        : json(meta(f));
       if (method === 'PATCH') {
         const b = JSON.parse(init.body);
         if (b.name !== undefined) f.name = b.name;
@@ -76,13 +91,46 @@ export function createFakeDrive({ user = { displayName: 'Ada Lovelace', emailAdd
       if (method === 'DELETE') { files.delete(f.id); return new Response(null, { status: 204 }); }
     }
     if (path === '/upload/drive/v3/files' && method === 'POST') {
+      if (u.searchParams.get('uploadType') === 'resumable') {
+        const metadata = init.body ? JSON.parse(String(init.body)) : {};
+        const sid = 'resumable-' + (++seq);
+        resumable.set(sid, { fileId: null, metadata, mimeType: headers['X-Upload-Content-Type'] || metadata.mimeType || 'application/octet-stream' });
+        return new Response(null, { status: 200, headers: { Location: `https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&upload_id=${sid}` } });
+      }
       const { metadata, content } = parseMultipart(init.body, headers['Content-Type']);
       const f = { id: metadata.id || newId(), name: metadata.name, mimeType: metadata.mimeType, parents: metadata.parents || ['root'], appProperties: metadata.appProperties || {}, version: 1, modifiedTime: tick(), createdTime: new Date(clock).toISOString(), content };
       files.set(f.id, f); return json({ id: f.id });
     }
     if ((m = /^\/upload\/drive\/v3\/files\/([^/]+)$/.exec(path)) && method === 'PATCH') {
       const f = files.get(m[1]); if (!f) return json({ error: 'not found' }, 404);
+      if (u.searchParams.get('uploadType') === 'resumable') {
+        const metadata = init.body ? JSON.parse(String(init.body)) : {};
+        const sid = 'resumable-' + (++seq);
+        resumable.set(sid, { fileId: f.id, metadata, mimeType: headers['X-Upload-Content-Type'] || metadata.mimeType || f.mimeType || 'application/octet-stream' });
+        return new Response(null, { status: 200, headers: { Location: `https://www.googleapis.com/upload/drive/v3/files/${f.id}?uploadType=resumable&upload_id=${sid}` } });
+      }
       f.content = String(init.body); touch(f); return json({ id: f.id });
+    }
+    if ((path === '/upload/drive/v3/files' || /^\/upload\/drive\/v3\/files\/[^/]+$/.test(path)) && method === 'PUT') {
+      const sid = u.searchParams.get('upload_id');
+      const sess = sid && resumable.get(sid);
+      if (!sess) return json({ error: 'upload session not found' }, 404);
+      resumable.delete(sid);
+      const bytes = await toBytes(init.body);
+      const mimeType = headers['Content-Type'] || sess.mimeType || 'application/octet-stream';
+      if (sess.fileId) {
+        const f = files.get(sess.fileId);
+        if (!f) return json({ error: 'not found' }, 404);
+        f.content = bytes; f.mimeType = mimeType; f.size = bytes.byteLength;
+        if (sess.metadata && sess.metadata.name !== undefined) f.name = sess.metadata.name;
+        if (sess.metadata && sess.metadata.appProperties) f.appProperties = { ...f.appProperties, ...sess.metadata.appProperties };
+        touch(f);
+        return json({ id: f.id });
+      }
+      const md = sess.metadata || {};
+      const f = { id: md.id || newId(), name: md.name, mimeType, parents: md.parents || ['root'], appProperties: md.appProperties || {}, version: 1, modifiedTime: tick(), createdTime: new Date(clock).toISOString(), content: bytes, size: bytes.byteLength };
+      files.set(f.id, f);
+      return json({ id: f.id });
     }
     return json({ error: 'fake drive: unhandled ' + method + ' ' + path }, 400);
   };

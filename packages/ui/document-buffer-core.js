@@ -192,7 +192,7 @@ export function mergeTabBuffers(stored, mine, base, app) {
  * exactly while it has changes not written to the file. saveHome() writes it there (the handle, else the picker again, else a download). The buffer keeps the
  * file NAME across a reload, never the handle (a page-memory object).
  */
-export function createDocumentBuffer({ state, app, hostName, getHostData, hostRevision = null, session = null, onRestored, showDesign = null, store, pollMs = 1500, hostVersion = null, onStatusChange, canvas = null, doc = globalThis.document, win = globalThis.window } = {}) {
+export function createDocumentBuffer({ state, app, hostName, getHostData, hostRevision = null, session = null, attachments = null, onRestored, showDesign = null, store, pollMs = 1500, hostVersion = null, onStatusChange, canvas = null, doc = globalThis.document, win = globalThis.window } = {}) {
   // ---- the ACTIVE tab's live binding (an inactive tab keeps the same fields in its record) ----
   let lastSig = null;     // the document signature last written (or loaded): a different one = something to save
   let boundId = null;     // the stored design this buffer reads from / writes to; null = an unsaved Untitled (never written)
@@ -208,6 +208,9 @@ export function createDocumentBuffer({ state, app, hostName, getHostData, hostRe
   let bufferOk = true;    // the last local working-buffer write succeeded (beforeunload arms on failure)
   let lastBufSig = null;  // the open-tabs buffer last persisted, as its KEY (TASK 1136: captureBufferSnapshot with the documents by key)
   let driveChanged = false; // TASK 766: another device changed the bound design on Drive (store conflict): its version waits for the user's choice (loadDriveVersion)
+  const syncedAttach = new Map(); // TASK 1206: designId -> Map<name, rev> already written/loaded on the store (autosave never re-uploads unchanged attachments)
+  const warnedUnsupportedAttach = new Set(); // TASK 1206: designIds already warned once that their store adapter has no attachments capability
+  const attachSyncLocks = new Map(); // TASK 1206: per-design serialization for attachment syncs
   let intervalId = null;
   let offConflict = () => {};
   let offHistory = () => {};
@@ -477,33 +480,93 @@ export function createDocumentBuffer({ state, app, hostName, getHostData, hostRe
     }
   }
 
+  // ---- TASK 1206: design attachments dirty-tracking & sync (only writes when an attachment's rev actually changed) ----
+  const currentAttachList = () => (attachments && typeof attachments.list === 'function' ? (attachments.list() || []) : []);
+  function seedSyncedAttachments(id) {
+    if (!attachments || !id) return;
+    const map = new Map();
+    for (const item of currentAttachList()) map.set(item.name, item.rev);
+    syncedAttach.set(id, map);
+  }
+  function hasDirtyAttachments(id) {
+    if (!attachments || !id) return false;
+    const cur = currentAttachList();
+    if (!store || typeof store.supportsAttachments !== 'function' || !store.supportsAttachments(id)) {
+      return cur.length > 0 && !warnedUnsupportedAttach.has(id);
+    }
+    const prev = syncedAttach.get(id);
+    if (!prev) return cur.length > 0;
+    if (cur.length !== prev.size) return true;
+    for (const item of cur) if (prev.get(item.name) !== item.rev) return true;
+    return false;
+  }
+  function syncAttachments(id) {
+    if (!attachments || !id) return Promise.resolve();
+    const run = (attachSyncLocks.get(id) || Promise.resolve()).then(async () => {
+      const cur = currentAttachList();
+      if (!store || typeof store.supportsAttachments !== 'function' || !store.supportsAttachments(id)) {
+        if (cur.length > 0 && !warnedUnsupportedAttach.has(id)) {
+          warnedUnsupportedAttach.add(id);
+          if (typeof attachments.onUnsupported === 'function') attachments.onUnsupported();
+        }
+        return;
+      }
+      let prev = syncedAttach.get(id);
+      if (!prev) { prev = new Map(); syncedAttach.set(id, prev); }
+      const namesNow = new Set(cur.map((x) => x.name));
+      for (const item of cur) {
+        if (prev.get(item.name) === item.rev) continue;
+        const blob = await item.getBlob();
+        if (!blob) continue;
+        await store.putAttachment(id, item.name, blob);
+        prev.set(item.name, item.rev);
+      }
+      for (const oldName of [...prev.keys()]) {
+        if (namesNow.has(oldName)) continue;
+        if (typeof store.deleteAttachment === 'function') await store.deleteAttachment(id, oldName);
+        prev.delete(oldName);
+      }
+    });
+    const tail = run.then(() => {}, () => {});
+    attachSyncLocks.set(id, tail);
+    tail.then(() => { if (attachSyncLocks.get(id) === tail) attachSyncLocks.delete(id); });
+    return run;
+  }
+
   async function poll() {
     try { followUp(); } catch (e) { follow = true; console.error('the document could not be read', e); } // a transient bad state: the next tick reads it again
     const bufPromise = saveWorkingBuffer();
     if (held) { await bufPromise; return; } // TASK 812: a document of a newer version is never written over (the working buffer above keeps its sidecar verbatim)
     if (!boundId) { await bufPromise; return; } // THE SAVE RULE: an unsaved Untitled lives only in the working buffer above
     const target = boundId; // the design this signature belongs to (the buffer may be rebound while the write is in flight)
-    let doc, sig;
+    let doc = null, sig = lastSig, docDirty = false;
     try {
       const r = sigs(); // TASK 1136: the document as last read at its version
-      if (r.sig === lastSig) { await bufPromise; return; }
-      ({ doc, sig } = r.doc ? r : readDoc()); // what is written: the document read now
+      if (r.sig !== lastSig) {
+        ({ doc, sig } = r.doc ? r : readDoc()); // what is written: the document read now
+        docDirty = sig !== lastSig;
+      }
     } catch (_) { await bufPromise; return; } // a transient bad state -- skip this tick
-    if (sig === lastSig) { await bufPromise; return; }
+    const attachDirty = hasDirtyAttachments(target);
+    if (!docDirty && !attachDirty) { await bufPromise; return; }
     notify('saving');
-    let ok = false, r = null;
-    try { r = await store.save(doc, { app, id: target }); ok = true; } catch (_) { ok = false; }
+    let ok = true, r = null, writeTarget = target;
+    if (docDirty) {
+      try { r = await store.save(doc, { app, id: target }); writeTarget = r.id; } catch (_) { ok = false; }
+    }
+    if (ok && attachDirty) {
+      try { await syncAttachments(writeTarget); } catch (_) { ok = false; }
+    }
     await bufPromise;
     if (boundId !== target) { // rebound (open / new / tab switch) while this write was in flight: the result belongs to the design we left
-      const left = ok && r.id !== target ? tabList.find((x) => x !== active && x.designId === target) : null;
+      const left = ok && r && r.id !== target ? tabList.find((x) => x !== active && x.designId === target) : null;
       if (left) { left.designId = r.id; await saveWorkingBuffer(); } // that design was re-created under a new id: its tab follows
       return;
     }
-    if (ok && r.id !== boundId) { boundId = r.id; await saveWorkingBuffer(); }
-    else if (ok) boundId = r.id;
+    if (ok && r && r.id !== boundId) { boundId = r.id; await saveWorkingBuffer(); }
+    else if (ok && r) boundId = r.id;
     saveOk = ok;
-    if (sig === lastSig) return; // a newer change landed while this write was in flight -- let the NEXT tick handle it
-    lastSig = sig;
+    if (docDirty && sig !== lastSig) lastSig = sig;
     notify(ok ? 'saved' : 'error');
   }
 
@@ -521,7 +584,8 @@ export function createDocumentBuffer({ state, app, hostName, getHostData, hostRe
     if (reason === 'conflict') state.clearHistory(); // TASK 1166: a Drive version loaded over the tab starts a FRESH undo history: Undo can never step back into the replaced state and autosave it over the newer version (TASK 1171: the state's declared clear: its listeners hear it, no old redo slot stays)
     if (sameTab && sameTab.view && state.view) Object.assign(state.view, sameTab.view); // TASK 766: the same tab keeps its view (SAME_TAB_REASONS)
     const out = restored({ restored: true, hosts: result.hosts, name: design.name, reason, removedVcarves: result.removedVcarves, damagedShapes: result.damagedShapes });
-    if (sameTab && session) session.restore(sameTab.session); // and its stage selection / view (as a tab switch brings them back)
+    if (sameTab && session) session.restore(sameTab.session, { designId: design.id, hosts: result.hosts || {}, reason }); // and its stage selection / view (as a tab switch brings them back)
+    seedSyncedAttachments(design.id);
     resetHostBaseline(docHasOwnHost(result.hosts));
     lastSig = sigNow(); // TASK 684: the baseline is taken AFTER the host applied its sidecar (or its defaults when the design has none): showing a design never writes it
     return out;
@@ -711,9 +775,35 @@ export function createDocumentBuffer({ state, app, hostName, getHostData, hostRe
   // They act on the ACTIVE tab. One that would replace an unsaved Untitled WITH content refuses: nothing is ever thrown away silently.
   // The UI never meets that refusal: it asks Save… / Don't save / Cancel first (project-actions.js settleUnsaved) and then either saves
   // (saveAs) or discards (discardUnsaved) before calling these. An empty Untitled is simply replaced.
-  async function openDesign(id) { refuseIfUnsaved(); await flush(); const out = load(await store.open(id), 'open'); await saveWorkingBuffer(); return out; }
+  async function openDesign(id) {
+    refuseIfUnsaved();
+    await flush();
+    const design = await store.open(id);
+    const out = load(design, 'open');
+    if (attachments && session) {
+      session.restore(undefined, { designId: design.id, hosts: (design.document && design.document.hosts) || {}, reason: 'open' });
+      seedSyncedAttachments(design.id);
+      resetHostBaseline(hasOwnSidecar);
+      lastSig = sigNow();
+    }
+    await saveWorkingBuffer();
+    return out;
+  }
   /** New design: an empty, UNSAVED Untitled (stored at its first named save). No design is current while it shows. */
-  async function newDesign(template = null) { refuseIfUnsaved(); await flush(); await store.setCurrent(null); const out = loadUntitled('new', template); await saveWorkingBuffer(); return out; }
+  async function newDesign(template = null) {
+    refuseIfUnsaved();
+    await flush();
+    await store.setCurrent(null);
+    const out = loadUntitled('new', template);
+    if (attachments && session) {
+      session.restore(undefined, { designId: null, hosts: {}, reason: 'new' });
+      resetHostBaseline(hasOwnSidecar);
+      lastSig = sigNow();
+      if (!template) emptySig = fullSigNow();
+    }
+    await saveWorkingBuffer();
+    return out;
+  }
   /** Save as: on an unsaved Untitled, the FIRST NAMED SAVE (it is stored under `newName`, and autosaves from then on); on a stored design,
    *  a copy under `newName` that becomes the bound one (`projectId` picks which app folder on Drive; `overwriteId` overwrites an existing design in place). */
   async function saveAs(newName, { projectId = undefined, overwriteId = undefined } = {}) {
@@ -723,6 +813,8 @@ export function createDocumentBuffer({ state, app, hostName, getHostData, hostRe
       const doc = fullDoc();
       const sig = docChangeSig(doc);
       const d = await store.overwrite(overwriteId, newName, { app, projectId, document: doc });
+      syncedAttach.delete(d.id);
+      await syncAttachments(d.id);
       const dupIdx = tabList.findIndex((x) => x !== active && x.designId === d.id);
       if (dupIdx >= 0) tabList.splice(dupIdx, 1);
       boundId = d.id; name = d.name; emptySig = null; saveOk = true; fileHome = null; resetHostBaseline(docHasOwnHost(doc.hosts)); lastSig = sig;
@@ -735,6 +827,7 @@ export function createDocumentBuffer({ state, app, hostName, getHostData, hostRe
       const doc = fullDoc();
       const sig = docChangeSig(doc);
       const d = await store.newDesign(newName, { app, document: doc, projectId }); // stored, named, current in one write; every app's sidecar goes with it (TASK 684)
+      await syncAttachments(d.id);
       boundId = d.id; name = d.name; emptySig = null; saveOk = true; fileHome = null; resetHostBaseline(docHasOwnHost(doc.hosts)); lastSig = sig;
       notify('saved');
       await saveWorkingBuffer();
@@ -742,7 +835,9 @@ export function createDocumentBuffer({ state, app, hostName, getHostData, hostRe
       return d;
     }
     await flush();
+    const prevId = boundId;
     const p = await store.saveAs(newName, { app, fromId: boundId, projectId });
+    if (syncedAttach.has(prevId)) syncedAttach.set(p.id, new Map(syncedAttach.get(prevId)));
     boundId = p.id; name = p.name; lastSig = sigNow();
     await saveWorkingBuffer();
     track('drive:save'); // TASK 738
@@ -843,6 +938,9 @@ export function createDocumentBuffer({ state, app, hostName, getHostData, hostRe
    *  (`designIds` = { old: new }). */
   function followMoves(designIds) {
     if (!designIds) return;
+    for (const [oldId, newId] of Object.entries(designIds)) {
+      if (syncedAttach.has(oldId)) { syncedAttach.set(newId, syncedAttach.get(oldId)); syncedAttach.delete(oldId); }
+    }
     if (boundId && designIds[boundId]) boundId = designIds[boundId];
     for (const t of tabList) if (t !== active && t.designId && designIds[t.designId]) t.designId = designIds[t.designId];
     saveWorkingBuffer();
@@ -885,7 +983,10 @@ export function createDocumentBuffer({ state, app, hostName, getHostData, hostRe
     if (rec.view && state.view) Object.assign(state.view, rec.view);
     for (const k of TAB_BUFFER_FIELDS) delete rec[k];
     const out = restored({ restored: true, hosts: result.hosts || {}, name, reason, removedVcarves: result.removedVcarves });
-    if (session && (reason !== 'restore' || sessions[app] !== undefined)) session.restore(sessions[app]);
+    if (session && (reason !== 'restore' || sessions[app] !== undefined || (attachments && boundId))) {
+      session.restore(sessions[app], { designId: boundId, hosts: result.hosts || {}, reason });
+    }
+    if (boundId && (reason !== 'switch' || !syncedAttach.has(boundId))) seedSyncedAttachments(boundId);
     resetHostBaseline(knownOwn !== undefined ? knownOwn : docHasOwnHost(result.hosts));
     // a tab from the shared buffer (another app, an earlier page): its baselines are THIS app's signatures, taken now that it shows (TASK 684). An empty
     // Untitled's baseline is the document as shown, so it has no dot; the autosave baseline is the shown design, so showing it never writes it.
@@ -901,7 +1002,7 @@ export function createDocumentBuffer({ state, app, hostName, getHostData, hostRe
     if (Array.isArray(state.history)) { state.history = []; state.redoStack = []; }
     const out = loadUntitled('new', template);
     if (session) {
-      session.restore(undefined);
+      session.restore(undefined, { designId: null, hosts: {}, reason: 'new' });
       resetHostBaseline(hasOwnSidecar);
       lastSig = sigNow();
       if (!template) emptySig = fullSigNow();
@@ -944,7 +1045,12 @@ export function createDocumentBuffer({ state, app, hostName, getHostData, hostRe
       active = newRecord(); tabList.push(active);
     }
     const out = load(design, reason);
-    if (!reuse && session) { session.restore(undefined); resetHostBaseline(hasOwnSidecar); lastSig = sigNow(); }
+    if ((!reuse || attachments) && session) {
+      session.restore(undefined, { designId: design.id, hosts: (design.document && design.document.hosts) || {}, reason });
+      seedSyncedAttachments(design.id);
+      resetHostBaseline(hasOwnSidecar);
+      lastSig = sigNow();
+    }
     if (typeof state._notifyHistory === 'function') state._notifyHistory();
     notify('saved');
     await saveWorkingBuffer();
@@ -962,7 +1068,7 @@ export function createDocumentBuffer({ state, app, hostName, getHostData, hostRe
       active = newRecord(); tabList.push(active);
     } else await poll();
     const out = loadFile(p);
-    if (!reuse && session) { session.restore(undefined); resetHostBaseline(hasOwnSidecar); lastSig = sigNow(); emptySig = fullSigNow(); }
+    if ((!reuse || attachments) && session) { session.restore(undefined, { designId: null, hosts: (p.document && p.document.hosts) || {}, reason: 'file' }); resetHostBaseline(hasOwnSidecar); lastSig = sigNow(); emptySig = fullSigNow(); }
     if (typeof state._notifyHistory === 'function') state._notifyHistory();
     notify('idle');
     await store.setCurrent(null);
@@ -1011,6 +1117,7 @@ export function createDocumentBuffer({ state, app, hostName, getHostData, hostRe
     designId: () => boundId, designName: () => name, isStored: () => !!boundId, needsSavePrompt, discardUnsaved,
     driveChanged: () => driveChanged, loadDriveVersion, refreshFromDrive, // TASK 766: another device changed the shown design on Drive; load its version on the user's choice
     home: () => homeOf({ designId: boundId, file: fileHome }),
+    localSaveNote: () => (attachments && typeof attachments.localSaveNote === 'function' ? attachments.localSaveNote() : null),
     tabs, openTab, openFileTab, newTab, activate, closeTab, store,
   };
 }

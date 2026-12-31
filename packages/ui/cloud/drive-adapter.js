@@ -37,6 +37,9 @@ const SETTINGS_KIND = 'settings';
 export const PLOT_FILES_FOLDER_NAME = 'Plot files';
 const PLOT_FILES_KIND = 'plotfiles';
 const PLOT_FILE_KIND = 'plotfile';
+// TASK 1206: design attachments (binary files stored in the design's project folder, uploaded via Drive v3 uploadType=resumable
+// so >5 MB phone photos upload without resizing/re-encoding; linked by appProperties skKind='attachment', skDesign, skAttach).
+const ATTACHMENT_KIND = 'attachment';
 const APP_FOLDER_KINDS = new Set([SETTINGS_KIND, PLOT_FILES_KIND]);
 const isAppFolderKind = (f) => !!(f && f.appProperties && APP_FOLDER_KINDS.has(f.appProperties.skKind));
 const isSettingsKind = (f) => !!(f && f.appProperties && f.appProperties.skKind === SETTINGS_KIND);
@@ -61,6 +64,12 @@ export function driveFolderUrl(projectId) {
 
 const fileName = (name) => String(name) + PROJECT_FILE_EXT;
 const baseName = (file) => String(file).endsWith(PROJECT_FILE_EXT) ? String(file).slice(0, -PROJECT_FILE_EXT.length) : String(file);
+const MIME_EXT = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'image/gif': '.gif', 'image/bmp': '.bmp' };
+const attachFileName = (designFile, attachName, mimeType) => {
+  const base = baseName(designFile || 'design');
+  const ext = /\.[a-z0-9]+$/i.test(String(attachName)) ? '' : (MIME_EXT[mimeType] || '');
+  return `${base}.${attachName}${ext}`;
+};
 
 export function createDriveAdapter({ account, meta, config = GOOGLE } = {}) {
   let rootId = null;
@@ -258,11 +267,51 @@ export function createDriveAdapter({ account, meta, config = GOOGLE } = {}) {
       await call(`${UPLOAD}/files/${d.id}?uploadType=media&fields=id`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: content });
       const q = moved ? `?addParents=${encodeURIComponent(d.projectId)}&removeParents=${encodeURIComponent(existingMeta.parents[0])}&fields=id` : '?fields=id';
       await call(`${API}/files/${d.id}${q}`, jsonOpts('PATCH', { name: fileName(d.name), appProperties: props }));
+      if (moved) {
+        const atts = await findAttachments(d.id);
+        for (const a of atts) {
+          const oldParent = (a.parents && a.parents[0]) || existingMeta.parents[0];
+          const aq = `?addParents=${encodeURIComponent(d.projectId)}&removeParents=${encodeURIComponent(oldParent)}&fields=id`;
+          await call(`${API}/files/${a.id}${aq}`, jsonOpts('PATCH', {}));
+        }
+      }
       return (await getMeta(d.id)).version;
     }
     const m = multipart({ id: d.id, name: fileName(d.name), mimeType: 'application/json', parents: [d.projectId], appProperties: props }, content, 'application/json');
     await call(`${UPLOAD}/files?uploadType=multipart&fields=id`, { method: 'POST', headers: { 'Content-Type': m.type }, body: m.body });
     return (await getMeta(d.id)).version;
+  }
+
+  // ---- design attachments (TASK 1206, Drive v3 uploadType=resumable) ----
+  async function findAttachments(designId, attachName = null) {
+    const clauses = [
+      `appProperties has { key='skKind' and value='${ATTACHMENT_KIND}' }`,
+      `appProperties has { key='skDesign' and value='${escQ(designId)}' }`,
+    ];
+    if (attachName != null) clauses.push(`appProperties has { key='skAttach' and value='${escQ(attachName)}' }`);
+    clauses.push('trashed=false');
+    return (await listAll(clauses.join(' and '), 'id,name,mimeType,parents,appProperties,createdTime')).sort(oldestFirst);
+  }
+  async function uploadResumable(url, method, metadata, blob) {
+    const mimeType = (blob && blob.type) || 'application/octet-stream';
+    const size = blob ? blob.size : 0;
+    const initRes = await call(url, {
+      method,
+      headers: {
+        'Content-Type': 'application/json; charset=UTF-8',
+        'X-Upload-Content-Type': mimeType,
+        'X-Upload-Content-Length': String(size),
+      },
+      body: JSON.stringify(metadata),
+    });
+    const sessionUrl = initRes.headers && (initRes.headers.get('location') || initRes.headers.get('Location'));
+    if (!sessionUrl) throw new Error('Drive resumable upload returned no Location header');
+    const done = await call(sessionUrl, {
+      method: 'PUT',
+      headers: { 'Content-Type': mimeType },
+      body: blob,
+    });
+    return done.json();
   }
 
   const adapter = {
@@ -304,7 +353,50 @@ export function createDriveAdapter({ account, meta, config = GOOGLE } = {}) {
       }
       throw new Error('This design is being changed somewhere else. Try again in a moment.');
     },
-    async deleteDesign(id) { await call(`${API}/files/${id}?fields=id`, jsonOpts('PATCH', { trashed: true }), { allow404: true }); },
+    async deleteDesign(id) {
+      await call(`${API}/files/${id}?fields=id`, jsonOpts('PATCH', { trashed: true }), { allow404: true });
+      const atts = await findAttachments(id);
+      for (const a of atts) await call(`${API}/files/${a.id}?fields=id`, jsonOpts('PATCH', { trashed: true }), { allow404: true });
+    },
+    // attachments (TASK 1206: binary files in the design's project folder via uploadType=resumable)
+    async putAttachment(designId, name, blob) {
+      const b = blob instanceof Blob ? blob : new Blob([blob]);
+      const mimeType = b.type || 'application/octet-stream';
+      const existing = await findAttachments(designId, name);
+      if (existing.length) {
+        await uploadResumable(`${UPLOAD}/files/${existing[0].id}?uploadType=resumable&fields=id`, 'PATCH', { mimeType }, b);
+        return;
+      }
+      const dm = await getMeta(designId);
+      if (!dm) throw new Error('That design no longer exists.');
+      await uploadResumable(
+        `${UPLOAD}/files?uploadType=resumable&fields=id`,
+        'POST',
+        {
+          name: attachFileName(dm.name, name, mimeType),
+          mimeType,
+          parents: dm.parents,
+          appProperties: { skKind: ATTACHMENT_KIND, skDesign: designId, skAttach: String(name) },
+        },
+        b
+      );
+    },
+    async getAttachment(designId, name) {
+      const found = await findAttachments(designId, name);
+      if (!found.length) return null;
+      const res = await call(`${API}/files/${found[0].id}?alt=media`, undefined, { allow404: true });
+      if (!res) return null;
+      const buf = await res.arrayBuffer();
+      return new Blob([buf], { type: found[0].mimeType || (res.headers && res.headers.get('content-type')) || 'application/octet-stream' });
+    },
+    async listAttachments(designId) {
+      const found = await findAttachments(designId);
+      return [...new Set(found.map((f) => f.appProperties && f.appProperties.skAttach).filter(Boolean))].sort();
+    },
+    async deleteAttachment(designId, name) {
+      const found = await findAttachments(designId, name);
+      for (const f of found) await call(`${API}/files/${f.id}?fields=id`, jsonOpts('PATCH', { trashed: true }), { allow404: true });
+    },
     /** TASK 1166: set (or, with null, clear) the editor mark of design `id` in its Drive metadata: ONE metadata PATCH, the content untouched. `only` (a mark, '' = none):
      *  the change is made only while the mark still is that one (letting go never clears a mark another page has since taken: one GET first). Resolves whether it changed. */
     async setEditor(id, editor, { only } = {}) {

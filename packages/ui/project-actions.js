@@ -185,7 +185,8 @@ export function createProjectActions({ store, getBuffer, account = null, notify 
     const b = buf();
     await b.ready;
     const value = name || (b.isStored() ? b.designName() + ' copy' : b.designName());
-    return fileDialog({ mode: 'save', name: value, ...dialogAccount, browseDrive: driveBrowserHooks({ writable: true }),
+    const localNote = (typeof b.localSaveNote === 'function' && b.localSaveNote()) || null;
+    return fileDialog({ mode: 'save', name: value, localNote, ...dialogAccount, browseDrive: driveBrowserHooks({ writable: true }),
       onSave: (tab, n, projectId, overwriteId) => (tab === 'drive'
         ? ((projectId || overwriteId) ? b.saveAs(n, { ...(projectId ? { projectId } : {}), ...(overwriteId ? { overwriteId } : {}) }) : b.saveAs(n))
         : b.saveToFile(n, fileSeam)) });

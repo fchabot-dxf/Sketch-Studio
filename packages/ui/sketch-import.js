@@ -15,7 +15,9 @@
 //     options.idPrefix        shape-id prefix (default: 'svg' / 'dxf')
 //     options.silentTags      Set of lower-case tags that are structural, not dropped geometry (default: metadata title desc defs style)
 //     options.inheritPaint    (el, parentPaint) -> paint: when given, the walk threads a paint down the tree and every descriptor carries
-//                             it as `paint` (Pen Plotter: fill / stroke -> its pen styles)
+//                             it as `paint` (Pen Plotter: fill / stroke -> its pen styles); TASK 1196: each imported SVG shape then keeps its
+//                             element's paint as its `paint` field { stroke, fill } (#core/document.js: lowercase #rrggbb, null = none), so the
+//                             colours travel with the design (Pen Plotter, Trace's Send to Design). Without it the shapes carry no paint.
 //     options.describeElement (el) -> extra descriptor fields (Shaper: the element's cut record)
 //     options.keepDescIds     keep `descId` on the imported shapes (Shaper: the cut plan is keyed by it); default: removed after afterImport
 //     options.showDesign      () -> void: TASK 706, how the host shows its Design view; called FIRST (an import lands in Design, shown: the canvas then
@@ -122,6 +124,15 @@ function elementNamer(descs, shapes) {
   };
 }
 
+// TASK 1196: every shape of an SVG element keeps that element's resolved paint (the descriptor's, threaded by options.inheritPaint) as its own copy
+function stampPaint(descs, shapes) {
+  const paintOf = new Map(descs.map((d) => [d.descId, d.paint]));
+  for (const s of shapes) {
+    const p = paintOf.get(s.descId);
+    if (p) s.paint = { stroke: p.stroke || null, fill: p.fill || null };
+  }
+}
+
 export function importIntoSketch(text, fileName, controller, options = {}) {
   if (options.showDesign) options.showDesign();
   const st = controller.state;
@@ -150,6 +161,7 @@ export function importIntoSketch(text, fileName, controller, options = {}) {
     skipped = skipRows(skippedEls, parsed.stats.skipped);
   }
   const { joints, shapes } = parsed;
+  if (options.inheritPaint) stampPaint(descs, shapes); // TASK 1196: a DXF has no descriptors, so none of its shapes gets a paint
   const skipN = skipped.reduce((n, s) => n + s.count, 0);
   if (!shapes.length) return fail('Nothing imported' + (skipN ? ` · ${skipN} skipped` : ''));
 

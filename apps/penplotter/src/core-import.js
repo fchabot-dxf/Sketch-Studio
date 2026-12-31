@@ -7,33 +7,23 @@
 
 import { computeImportSize } from '#core/svg-import.js';
 import { importIntoSketch } from '#ui/sketch-import.js';
-import { state, findOrCreatePlotColor, makeShapeStyle, DEFAULT_STROKE_WIDTH } from './state.js';
-import { inheritPaint, penColorFor } from './svg-import.js'; // the plotter's paint resolver (UNIFY-7 relocates)
+import { state, makeShapeStyle, DEFAULT_STROKE_WIDTH } from './state.js';
+import { inheritPaint } from '#ui/svg-paint.js'; // TASK 1196 (UNIFY-7): THE paint resolver, shared
+import { paintStyle, styleShape } from './plotter-doc.js'; // TASK 1196: a paint's style + pens + static mark, ONE rule for the import and an opened design
 import { setDocSize } from './settings.js';                  // IMPORT-DOC-SIZE: the import defines the paper size
 
 const SILENT_TAGS = new Set(['metadata', 'title', 'desc', 'defs', 'style', 'clippath', 'lineargradient', 'radialgradient']);
 
 // returns the paper-size note of the status message when the import changed the paper (`paperSet` reports it to the caller)
-function afterImport({ format, descs, shapes, root }, paperSet) {
+function afterImport({ descs, shapes, root }, paperSet) {
   const byDesc = new Map(descs.map((d) => [d.descId, d]));
   const styleOf = new Map(); // descId -> the style record of that element (one per element, copied per shape)
   const black = makeShapeStyle('#000000', null, DEFAULT_STROKE_WIDTH); // a DXF carries no paint: every shape gets the default pen
   for (const s of shapes) {
     const d = byDesc.get(s.descId);
-    if (d && !styleOf.has(s.descId)) {
-      // STYLE-1: one style record from the element's RESOLVED paint. An element with neither fill nor stroke is black-filled per SVG's
-      // default (what penColorFor assumes), so fall back to that colour as the STROKE rather than leaving the shape paintless.
-      const color = penColorFor(d.paint) || '#000000';
-      const style = makeShapeStyle(d.paint.stroke || (d.paint.fill ? null : color), d.paint.fill || null, DEFAULT_STROKE_WIDTH);
-      styleOf.set(s.descId, style);
-      // ONE rule (TASK 465): every colour an element paints with gets a pen: its STROKE colour and its FILL colour.
-      for (const c of [style.stroke, style.fill]) if (c) findOrCreatePlotColor(c);
-    }
-    const style = d ? styleOf.get(s.descId) : black;
-    state.shapeStyles.set(s.id, { ...style });
-    state.staticShapeIds.add(s.id);
+    if (d && !styleOf.has(s.descId)) styleOf.set(s.descId, paintStyle(d.paint)); // STYLE-1: from the element's RESOLVED paint (plotter-doc.js)
+    styleShape(s.id, d ? styleOf.get(s.descId) : black); // TASK 1196: the SAME per-shape rule a design opened with painted shapes is seeded by
   }
-  if (format === 'dxf') findOrCreatePlotColor(black.stroke);
   // IMPORT-DOC-SIZE: the SVG's size (from the SAME scale its coordinates were baked with) defines the paper; null = unknowable -> keep the doc
   const size = root ? computeImportSize(root) : null;
   if (size && setDocSize(size.w, size.h)) { paperSet(); return `paper ${state.doc.w}×${state.doc.h} mm`; }

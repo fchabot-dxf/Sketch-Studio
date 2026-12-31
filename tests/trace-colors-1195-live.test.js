@@ -296,7 +296,7 @@ await (async () => {
     assert.strictEqual((await readPreviewSvgColors()).filter(isRedHex).length, 1, 'preview SVG has 1 red before Send to Design');
 
     await evalJs(`document.getElementById('btn-send-to-edit').click()`);
-    await waitFor(`!document.getElementById('tab-edit').hidden && document.querySelectorAll('#design-canvas .shape-elem').length > 0`, 'Send to Design landed shapes in Edit canvas', 15000);
+    await waitFor(`!document.getElementById('tab-edit').hidden && document.querySelectorAll('#design-canvas .shape-elem, .sk-static-underlay [data-shape-id]').length > 0`, 'Send to Design landed shapes in Edit canvas', 15000);
     console.log('PASS phone Send to Design landed merged trace geometry in Edit canvas (Part C stopped per task spec)');
 
     // ── PHASE 2: DESKTOP (1280x800 mouse) + TIMING BENCHMARK (16 / 32 / 64) ─────────────────────────────

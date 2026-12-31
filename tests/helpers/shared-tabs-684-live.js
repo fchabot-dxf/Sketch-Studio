@@ -204,8 +204,8 @@ export async function sharedTabsPhase(parts) {
         const i = document.getElementById('file-input'); i.files = dt.files; i.dispatchEvent(new Event('change', { bubbles: true })); })()`); // the photo chooser's file (a test cannot drive the OS picker)
       await waitFor(`document.getElementById('original-canvas').width === 600 && !document.getElementById('btn-send-to-edit').disabled`, 'the photo was traced', 30000);
       await click('#btn-send-to-edit');
-      await waitFor(`document.querySelectorAll('#design-canvas .shape-elem').length > 0`, 'Send to Editor: the traced drawing in Edit');
-      const traced = await evalJs(`document.querySelectorAll('#design-canvas .shape-elem').length`);
+      await waitFor(`new Set([...document.querySelectorAll('#design-canvas .shape-elem[data-shape-id], .sk-static-underlay [data-shape-id]')].map((e) => e.dataset.shapeId)).size > 0`, 'Send to Editor: the traced drawing in Edit');
+      const traced = await evalJs(`new Set([...document.querySelectorAll('#design-canvas .shape-elem[data-shape-id], .sk-static-underlay [data-shape-id]')].map((e) => e.dataset.shapeId)).size`);
       await visit('sketchstudio');
       await waitFor(`document.querySelectorAll('#svgCanvas .shape-elem').length === ${traced}`, `SketchStudio shows the traced drawing (${traced} shapes)`);
       assert.strictEqual(await evalJs(`document.querySelectorAll('.sk-doctab').length`), 1, 'the Trace document is the one tab');
@@ -214,7 +214,7 @@ export async function sharedTabsPhase(parts) {
       await click('.sk-header-tab[data-tab="design"]'); // Shaper's own stage (it kept Prepare from above)
       await waitFor(`document.querySelectorAll('#design-canvas .shape-elem').length === ${traced}`, 'Shaper has the traced drawing in its Design canvas');
       await visit('trace');
-      await waitFor(`document.querySelectorAll('#design-canvas .shape-elem').length === ${traced} && document.querySelector('.sk-header-tab.active').dataset.tab === 'edit'`, 'back in Trace: the drawing, in Edit');
+      await waitFor(`new Set([...document.querySelectorAll('#design-canvas .shape-elem[data-shape-id], .sk-static-underlay [data-shape-id]')].map((e) => e.dataset.shapeId)).size === ${traced} && document.querySelector('.sk-header-tab.active').dataset.tab === 'edit'`, 'back in Trace: the drawing, in Edit');
       assert.strictEqual(await evalJs(`document.getElementById('original-canvas').width`), 0, 'back in Trace: the photo was not kept (never stored, TASK 567)');
       console.log(`trace document: ${traced} traced shapes shown in SketchStudio and Shaper; back in Trace: Edit with the drawing, no photo`);
     }

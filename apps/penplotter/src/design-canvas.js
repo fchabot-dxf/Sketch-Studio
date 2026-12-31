@@ -2,7 +2,7 @@
 // (sketch-stage.js mountSketchStage) and the node test kit (tests/helpers/node-app.js) both read it: the shared sketcher's options and the
 // autosave buffer's options (the plotter sidecar = plotter-doc.js). The page's own panels come in as hooks; a host without them passes none.
 
-import { capturePlotterDoc, applyPlotterDoc, resetPlotterDoc } from './plotter-doc.js';
+import { capturePlotterDoc, applyPlotterDoc, resetPlotterDoc, seedPaintedShapes } from './plotter-doc.js';
 import { captureHistorySession, restoreHistorySession } from './history.js';
 import { state } from './state.js';
 
@@ -44,7 +44,8 @@ export function storedTabSession(s) {
 /**
  * The options createDocumentBuffer gets from Pen Plotter. TASK 474: the SAME restore runs after the initial restore and after Open / New /
  * Open from file (onRestored); a design with no plotter sidecar resets the plotter state to defaults (it must not inherit the previous
- * design's pens and toolpaths). refreshPanels(): the page's panels (inside the same try as the solve); afterSidecar(): the page's repaint
+ * design's pens and toolpaths); TASK 1196: then each shape carrying a paint (#core/document.js) that the plotter state has no style for gets
+ * the style + pen its import would give it (plotter-doc.js seedPaintedShapes). refreshPanels(): the page's panels (inside the same try as the solve); afterSidecar(): the page's repaint
  * once the plotter document is back (it gets { reason }: a tab switch keeps the tab's own view, TASK 587). afterSession(): the page repaints once the tab's session is back (TASK 605). No header status text: the tab dot shows the save state (TASK 605).
  * TASK 587: `session` = the Toolpath / Export stages' own undo stacks (history.js): in memory, not in the document, so a tab keeps them aside while another is shown.
  * showDesign(): TASK 706, how the page shows its Design stage (sketch-stage.js), declared to the buffer.
@@ -56,6 +57,7 @@ export function plotterBufferOptions({ controller, canvas, refreshPanels = () =>
     onRestored: ({ hosts, reason }) => {
       try { controller.engine.solve(500); refreshPanels(); } catch (_) {}
       if (hosts && hosts.penplotter) applyPlotterDoc(hosts.penplotter); else resetPlotterDoc();
+      seedPaintedShapes(controller.state.shapes); // TASK 1196: a painted shape the sidecar has no style for gets its import's style + pen
       afterSidecar({ reason });
     },
     session: { capture: captureTabSession, restore: (s) => { restoreTabSession(s); afterSession(); }, stored: storedTabSession }, // TASK 605: afterSession() = the page repaints with the tab's own selection

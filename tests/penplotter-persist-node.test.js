@@ -82,7 +82,9 @@ let before, storedId;
 }
 
 // OLD document: strip the host sidecar from the saved buffer, reload -> plotter defaults, geometry kept.
-await profile.adapter.updateDesign(storedId, (d) => { delete d.document.hosts.penplotter; return d; });
+// TASK 1196 (advisor ruling (a)): a real pre-1196 document has no shape `paint` either (#core/document.js), so the import's paint is stripped too;
+// painted shapes without a sidecar being seeded with pens is covered by tests/paint-1196-node.test.js.
+await profile.adapter.updateDesign(storedId, (d) => { delete d.document.hosts.penplotter; for (const s of d.document.geometry.shapes) delete s.paint; return d; });
 {
   const app = await open({ host: 'penplotter', profile });
   try {

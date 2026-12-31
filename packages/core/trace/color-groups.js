@@ -1,5 +1,5 @@
-// apps/trace/src/color-groups.js — TASK 1195: pure colour-group model, drag-merge rules,
-// SVG recolouring (without re-quantization), and re-trace merge reconciliation.
+// packages/core/trace/color-groups.js — Pure colour-group model, drag-merge rules,
+// SVG recolouring (without re-quantization), and re-trace merge reconciliation (no DOM).
 //
 // Declared data shapes:
 //   PaletteEntry: { hex: '#rrggbb', share: number (0..100), area: number, pathCount: number }

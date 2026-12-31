@@ -10,7 +10,7 @@ const pendingResolvers = new Map(); // jobId -> { resolve, reject }
 
 function initWorker() {
   if (worker) return;
-  worker = new Worker(new URL('./tracer-worker.js', import.meta.url));
+  worker = new Worker(new URL('./tracer-worker.js', import.meta.url), { type: 'module' });
   worker.onmessage = (e) => {
     const { jobId, svgStr, palette, error } = e.data;
     const resolver = pendingResolvers.get(jobId);

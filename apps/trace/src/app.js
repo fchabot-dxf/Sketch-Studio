@@ -22,7 +22,7 @@ import { createDiagnosticLog }            from '#ui/diagnostic-log.js'; // DIAG-
 import { initUpload, decodeImageBlob }     from './upload.js';
 import { initControls, DEFAULT_PARAMS }    from './controls.js';
 import { initColorList }                   from './color-list.js';
-import { buildColorGroups, mergeManyInto, separateGroup, reconcileMerges, normalizeMerges, recolorSvg } from './color-groups.js';
+import { buildColorGroups, mergeManyInto, separateGroup, reconcileMerges, normalizeMerges, recolorSvg } from '#core/trace/index.js';
 import { createTraceSidecar }              from './trace-sidecar.js'; // TASK 1201b: one revision-tracked store for imageName / params / colorMerges
 import { initScale }                      from './scale.js';
 import { initPreview }                    from './preview.js';

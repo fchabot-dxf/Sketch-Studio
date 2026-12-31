@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import { Window } from 'happy-dom';
 import { createProjectStore, createMemoryAdapter } from '../packages/ui/project-store.js';
 import { createTraceSidecar } from '../apps/trace/src/trace-sidecar.js';
-import { mergeManyInto, separateGroup, reconcileMerges } from '../apps/trace/src/color-groups.js';
+import { mergeManyInto, separateGroup, reconcileMerges } from '../packages/core/trace/index.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const POLL = 25;

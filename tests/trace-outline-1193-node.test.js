@@ -1,19 +1,12 @@
 // tests/trace-outline-1193-node.test.js — TASK 1193 Part A:
-// Verifies applyOutlineOnly() in apps/trace/src/tracer-worker.js:
+// Verifies applyOutlineOnly() in packages/core/trace:
 //  1. 200x150 image with a ring and a hole produces byte-for-byte identical pixels to the original implementation.
 //  2. 8160x6144 all-white image completes without throwing RangeError ("Invalid array length"), and prints elapsed time.
 import assert from 'node:assert';
-import fs from 'node:fs';
-import path from 'node:path';
 import { performance } from 'node:perf_hooks';
-import { fileURLToPath } from 'node:url';
+import { applyOutlineOnly } from '../packages/core/trace/index.js';
 
-const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const WORKER_PATH = path.join(REPO_ROOT, 'apps', 'trace', 'src', 'tracer-worker.js');
-
-const workerSrc = fs.readFileSync(WORKER_PATH, 'utf8');
-const applyOutlineOnly = new Function('importScripts', 'self', `${workerSrc}\nreturn applyOutlineOnly;`)(() => {}, {});
-assert.strictEqual(typeof applyOutlineOnly, 'function', 'loaded applyOutlineOnly from tracer-worker.js');
+assert.strictEqual(typeof applyOutlineOnly, 'function', 'loaded applyOutlineOnly from packages/core/trace');
 
 // Reference copy of the pre-1193 applyOutlineOnly (used ONLY here to prove pixel-for-pixel equivalence on small images).
 function applyOutlineOnlyReference(imgData) {

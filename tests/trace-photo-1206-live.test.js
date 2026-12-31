@@ -158,7 +158,7 @@ let phase1 = null;
     };
     await scrollColorListIntoView();
 
-    // 1d. Merge two reds via drag (drag red[0] swatch onto red[1])
+    // 1d. Merge two reds via drag (hold red[0] swatch, then drag onto red[1])
     const rowsBefore = await evalJs(`(() => [...document.querySelectorAll('#color-list .tr-color-row')].map((row) => {
       const r = row.getBoundingClientRect();
       const sw = row.querySelector('.tr-color-swatch').getBoundingClientRect();
@@ -170,7 +170,7 @@ let phase1 = null;
     assert.strictEqual(redsBefore.length, 3, `expected 3 reds before merge, got ${redsBefore.length}`);
     const src = redsBefore[0], dst = redsBefore[1];
     await touchEv('touchStart', [{ id: 0, x: src.sx, y: src.sy }]);
-    await sleep(30);
+    await sleep(400); // hold first: HOLD_MS = 350 (TASK 1207 hold-then-drag rule, packages/ui/hold-drag.js)
     for (let i = 1; i <= 6; i++) {
       const f = i / 6;
       await touchEv('touchMove', [{ id: 0, x: src.sx + (dst.cx - src.sx) * f, y: src.sy + (dst.cy - src.sy) * f }]);

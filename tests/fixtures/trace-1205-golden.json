@@ -1,0 +1,67 @@
+{
+  "capturedFrom": "origin/main apps/trace/src/tracer-worker.js",
+  "bwOutline": {
+    "params": {
+      "threshold": 128,
+      "blur": 0,
+      "colorMode": "bw",
+      "colors": 16,
+      "simplify": 0,
+      "smooth": 0,
+      "outlineOnly": true
+    },
+    "svgStr": "<svg width=\"80\" height=\"60\" viewBox=\"0 0 80 60\" version=\"1.1\" xmlns=\"http://www.w3.org/2000/svg\" desc=\"Created with imagetracer.js version 1.2.6\" ><path fill=\"rgb(0,0,0)\" stroke=\"rgb(0,0,0)\" stroke-width=\"1\" opacity=\"1\" d=\"M 28.5 12 L 36.5 14 L 43 19.5 L 47 30.5 L 45 38.5 L 39.5 45 L 28.5 49 L 20.5 47 L 14 41.5 L 10 30.5 L 12 22.5 L 17.5 16 L 28.5 12 Z \" /><path fill=\"rgb(0,0,0)\" stroke=\"rgb(0,0,0)\" stroke-width=\"1\" opacity=\"1\" d=\"M 52 14 L 71 14 L 71 47 L 52 47 L 52 14 Z \" /><path fill=\"rgb(255,255,255)\" stroke=\"rgb(255,255,255)\" stroke-width=\"1\" opacity=\"1\" d=\"M 0 0 L 80 0 L 80 60 L 0 60 L 0 0 Z M 29 12 L 18 16 L 12 23 L 10 31 L 14 42 L 21 47 L 29 49 L 40 45 L 45 39 L 47 31 L 43 20 L 37 14 L 29 12 Z M 52 14 L 52 47 L 71 47 L 71 14 L 52 14 Z \" /></svg>",
+    "palette": []
+  },
+  "bwFull": {
+    "params": {
+      "threshold": 128,
+      "blur": 0,
+      "colorMode": "bw",
+      "colors": 16,
+      "simplify": 0,
+      "smooth": 0,
+      "outlineOnly": false
+    },
+    "svgStr": "<svg width=\"80\" height=\"60\" viewBox=\"0 0 80 60\" version=\"1.1\" xmlns=\"http://www.w3.org/2000/svg\" desc=\"Created with imagetracer.js version 1.2.6\" ><path fill=\"rgb(0,0,0)\" stroke=\"rgb(0,0,0)\" stroke-width=\"1\" opacity=\"1\" d=\"M 28.5 12 L 36.5 14 L 43 19.5 L 47 30.5 L 45 38.5 L 39.5 45 L 28.5 49 L 20.5 47 L 14 41.5 L 10 30.5 L 12 22.5 L 17.5 16 L 28.5 12 Z M 25 21 L 21 23 L 19 27 L 19 35 L 21 38 L 25 40 L 33 40 L 36 38 L 38 35 L 38 27 L 36 23 L 33 21 L 25 21 Z \" /><path fill=\"rgb(0,0,0)\" stroke=\"rgb(0,0,0)\" stroke-width=\"1\" opacity=\"1\" d=\"M 52 14 L 71 14 L 71 47 L 52 47 L 52 14 Z \" /><path fill=\"rgb(255,255,255)\" stroke=\"rgb(255,255,255)\" stroke-width=\"1\" opacity=\"1\" d=\"M 0 0 L 80 0 L 80 60 L 0 60 L 0 0 Z M 29 12 L 18 16 L 12 23 L 10 31 L 14 42 L 21 47 L 29 49 L 40 45 L 45 39 L 47 31 L 43 20 L 37 14 L 29 12 Z M 52 14 L 52 47 L 71 47 L 71 14 L 52 14 Z \" /><path fill=\"rgb(255,255,255)\" stroke=\"rgb(255,255,255)\" stroke-width=\"1\" opacity=\"1\" d=\"M 24.5 21 L 32.5 21 L 36 23 L 38 26.5 L 38 34.5 L 36 38 L 32.5 40 L 24.5 40 L 21 38 L 19 34.5 L 19 26.5 L 21 23 L 24.5 21 Z \" /></svg>",
+    "palette": []
+  },
+  "color": {
+    "params": {
+      "threshold": 128,
+      "blur": 0,
+      "colorMode": "color",
+      "colors": 4,
+      "simplify": 0,
+      "smooth": 0,
+      "outlineOnly": false
+    },
+    "svgStr": "<svg width=\"80\" height=\"60\" viewBox=\"0 0 80 60\" version=\"1.1\" xmlns=\"http://www.w3.org/2000/svg\" desc=\"Created with imagetracer.js version 1.2.6\" ><path fill=\"rgb(224,48,48)\" stroke=\"rgb(224,48,48)\" stroke-width=\"1\" opacity=\"1\" d=\"M 0 0 L 40 0 L 40 30 L 0 30 L 0 0 Z \" /><path fill=\"rgb(32,64,208)\" stroke=\"rgb(32,64,208)\" stroke-width=\"1\" opacity=\"1\" d=\"M 40 0 L 80 0 L 80 30 L 40 30 L 40 0 Z \" /><path fill=\"rgb(40,160,64)\" stroke=\"rgb(40,160,64)\" stroke-width=\"1\" opacity=\"1\" d=\"M 0 30 L 40 30 L 40 60 L 0 60 L 0 30 Z \" /><path fill=\"rgb(232,200,32)\" stroke=\"rgb(232,200,32)\" stroke-width=\"1\" opacity=\"1\" d=\"M 40 30 L 80 30 L 80 60 L 40 60 L 40 30 Z \" /></svg>",
+    "palette": [
+      {
+        "hex": "#2040d0",
+        "area": 1200,
+        "pathCount": 1,
+        "share": 25
+      },
+      {
+        "hex": "#28a040",
+        "area": 1200,
+        "pathCount": 1,
+        "share": 25
+      },
+      {
+        "hex": "#e03030",
+        "area": 1200,
+        "pathCount": 1,
+        "share": 25
+      },
+      {
+        "hex": "#e8c820",
+        "area": 1200,
+        "pathCount": 1,
+        "share": 25
+      }
+    ]
+  }
+}

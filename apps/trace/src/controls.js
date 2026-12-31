@@ -4,10 +4,10 @@
  * Reads from DOM, emits 'paramsChanged' whenever any control changes.
  */
 
-import { COLORS_DEFAULT, clampColors } from './color-groups.js';
+import { COLORS_DEFAULT, DEFAULT_TRACE_PARAMS, clampColors } from '#core/trace/index.js';
 
 // The control defaults (they match the initial values in index.html): a design without a trace sidecar resets the controls to these.
-export const DEFAULT_PARAMS = { threshold: 128, blur: 0, colorMode: 'bw', colors: COLORS_DEFAULT, simplify: 0, smooth: 0, outlineOnly: true };
+export const DEFAULT_PARAMS = { ...DEFAULT_TRACE_PARAMS };
 
 export function initControls(eventBus) {
   const thresholdSlider  = document.getElementById('threshold-slider');

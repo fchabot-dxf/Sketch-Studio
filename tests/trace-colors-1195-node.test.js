@@ -3,23 +3,25 @@
 // drag-to-merge keeping destination colour (single + multi-select), Separate, SVG recolouring without re-quantizing,
 // merge re-application after re-trace within RGB tolerance, and sidecar round-trip with old-design defaults.
 import assert from 'node:assert';
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { serializeDocument, deserializeDocument } from '../packages/core/document.js';
+import {
+  buildOptions,
+  extractPaletteFromTracedata,
+  COLORS_MIN,
+  COLORS_MAX,
+  COLORS_DEFAULT,
+  MERGE_MATCH_TOLERANCE,
+  buildColorGroups,
+  mergeGroups,
+  mergeManyInto,
+  separateGroup,
+  recolorSvg,
+  reconcileMerges,
+  normalizeMerges,
+  collectSvgColors,
+} from '../packages/core/trace/index.js';
 
-const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const WORKER_PATH = path.join(REPO_ROOT, 'apps', 'trace', 'src', 'tracer-worker.js');
-
-const workerSrc = fs.readFileSync(WORKER_PATH, 'utf8');
-const workerFns = new Function(
-  'importScripts',
-  'self',
-  `${workerSrc}\nreturn { buildOptions, extractPaletteFromTracedata: typeof extractPaletteFromTracedata === 'function' ? extractPaletteFromTracedata : null };`
-)(() => {}, {});
-
-const { buildOptions, extractPaletteFromTracedata } = workerFns;
-assert.strictEqual(typeof buildOptions, 'function', 'loaded buildOptions from tracer-worker.js');
+assert.strictEqual(typeof buildOptions, 'function', 'loaded buildOptions from packages/core/trace');
 
 // ── 1. buildOptions: Colours slider drives numberofcolors (2..64, default 16); B&W unchanged ───────────────────
 {
@@ -84,20 +86,6 @@ assert.strictEqual(typeof buildOptions, 'function', 'loaded buildOptions from tr
 }
 
 // ── 3. color-groups.js: merge (destination wins), multi-select merge, separate, SVG recolour, re-trace ────────
-const {
-  COLORS_MIN,
-  COLORS_MAX,
-  COLORS_DEFAULT,
-  MERGE_MATCH_TOLERANCE,
-  buildColorGroups,
-  mergeGroups,
-  mergeManyInto,
-  separateGroup,
-  recolorSvg,
-  reconcileMerges,
-  normalizeMerges,
-  collectSvgColors,
-} = await import('../apps/trace/src/color-groups.js');
 
 assert.strictEqual(COLORS_MIN, 2);
 assert.strictEqual(COLORS_MAX, 64);

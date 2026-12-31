@@ -225,6 +225,8 @@ input[type="range"]:hover::-webkit-slider-thumb {
   margin: 0;
   padding: 0;
   user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
 .tr-color-row {
@@ -237,7 +239,10 @@ input[type="range"]:hover::-webkit-slider-thumb {
   border: 1.5px solid var(--line);
   border-radius: 7px;
   cursor: grab;
-  transition: border-color 0.1s, background 0.1s, opacity 0.1s;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  transition: border-color 0.1s, background 0.1s, opacity 0.1s, transform 0.1s, box-shadow 0.1s;
 }
 
 .tr-color-row:hover {
@@ -258,6 +263,13 @@ input[type="range"]:hover::-webkit-slider-thumb {
   opacity: 0.35;
 }
 
+.tr-color-row.lifted {
+  opacity: 0.85;
+  border-color: var(--accent);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
+  transform: scale(1.02);
+}
+
 .tr-color-row.drop-target {
   border-color: #34d399;
   background: rgba(52, 211, 153, 0.2);
@@ -270,7 +282,6 @@ input[type="range"]:hover::-webkit-slider-thumb {
   border-radius: 5px;
   border: 1px solid rgba(255, 255, 255, 0.28);
   flex-shrink: 0;
-  touch-action: none; /* drag handle on touch devices; swipes elsewhere scroll the sidebar */
   cursor: grab;
 }
 

@@ -5330,3 +5330,18 @@ Audit-only findings live in their dedicated audit documents rather than being du
 - **Family:** `ui-input`
 - **Related:** TASK 628 (`df1039bb`)
 - **History:** present since TASK 587/628 (`df1039bb` fixed `+` only); exposed deterministically in `tests/document-tabs-stages-live.test.js:166` by `tracecolors-1195` timing alignment with `drive-writer`'s 5 s throttle; diagnosed in `1195b` and fixed in `1200`.
+
+### BUG-941
+- **Date / turn:** 2026-12-30 (task `1197c`, spotted in `1197b` desktop screenshot)
+- **Reported by:** worker `1197b`, confirmed live on `main` by advisor
+- **App(s) & host:** Trace (`apps/trace/styles/main.css`)
+- **Report:** `#colors-control-row` ("Colours 16") renders visibly in B&W mode even though `#colors-control-row.hidden === true`.
+- **What was wrong:** `.tr-control-row { display: flex; }` (`apps/trace/styles/main.css:115`) is an author stylesheet rule, which overrides the user-agent `[hidden] { display: none; }` rule on `#colors-control-row`.
+- **Cause:** `apps/trace/styles/main.css:115`: `.tr-control-row` sets `display: flex` with no matching `.tr-control-row[hidden] { display: none; }` rule (unlike `.tr-tab-pane[hidden] { display: none; }` at line 54).
+- **Fix:** added `.tr-control-row[hidden] { display: none; }` next to `.tr-tab-pane[hidden] { display: none; }` in `apps/trace/styles/main.css`.
+- **Task id(s):** `1197c`
+- **Fix merge sha:** pending (branch `tracestack-1197b`)
+- **Guarding test file(s):** `tests/trace-colors-1195-live.test.js` (fails before fix with `Colours slider is not visible in B&W mode (offsetParent === null): {"offsetParent":true,"w":227,"h":23}`; asserts zero box / `offsetParent === null` in B&W mode and non-zero visible box after switching to Color)
+- **Status:** fixed (pending merge)
+- **Family:** `css-hidden`
+- **History:** introduced when `#colors-control-row` was added with `class="tr-control-row" hidden` in TASK `1195`; spotted in `1197b` screenshot and fixed in `1197c`.

@@ -52,6 +52,7 @@ body { display: flex; flex-direction: column; }
 }
 
 .tr-tab-pane[hidden] { display: none; }
+.tr-control-row[hidden] { display: none; }
 
 /* ── Trace tab layout ────────────────────────────────── */
 #tab-trace { flex-direction: row; }
@@ -472,10 +473,44 @@ input[type="range"]:hover::-webkit-slider-thumb {
   flex: 1;
   display: grid;
   grid-template-columns: 1fr 1fr;
+  grid-auto-rows: minmax(0, 1fr);
   gap: 1px;
   background: var(--line);
   min-width: 0;
   overflow: hidden;
+  /* the preview area is its own query container, so the stacking below follows ITS shape,
+     not the viewport's (a phone in landscape can still give a tall, narrow preview column) */
+  container-type: size;
+}
+
+/* Taller than wide: stack ORIGINAL over TRACED, each the full column width and half its height.
+   The 1px grid gap (var(--line)) becomes the horizontal divider. */
+@container (aspect-ratio < 1) {
+  .tr-preview-pane { grid-column: 1 / -1; }
+}
+
+/* TASK 1197b: phone upright — shared query HEADER_NARROW_QUERY (packages/ui/app-header.js:12).
+   Previews full width on top (CSS order; index.html DOM order unchanged), settings sidebar scrolling below.
+   55% keeps .tr-preview taller than wide at 390x844 (~415px > 390px) so the @container rule above stacks
+   ORIGINAL over TRACED cleanly while leaving ~340px for the scrollable sidebar. */
+@media (max-width: 640px) {
+  :root[data-sk-stage="trace"] { --sk-doctab-surface: var(--bg); } /* preview sits directly under the tab strip */
+  #tab-trace { flex-direction: column; }
+  .tr-preview {
+    order: -1;
+    flex: 0 0 55%;
+    width: 100%;
+    min-height: 0;
+  }
+  .tr-sidebar {
+    width: 100%;
+    flex: 1 1 0;
+    min-height: 0;
+    border-right: none;
+    border-top: 1px solid var(--line);
+    overflow-y: auto;
+    padding-bottom: calc(16px + var(--sk-footer-clear, 0px));
+  }
 }
 
 .tr-preview-pane {

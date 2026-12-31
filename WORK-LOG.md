@@ -21374,3 +21374,15 @@ Plot SVG as a frozen exchange file. Each pen `<g>` now carries that pen's own `s
   - Screenshot verified: `.evidence/1207/mid-drag-phone.png` (`MD5 A25252D964686F70B8581F2A7623CF9C`) showing lifted dark-red row (blue accent border + shadow + scale), green drop-target row below it, and floating drag ghost pill.
   - `npm run gate:quick`: `GATE tier=quick jobs=quick=22 files=796 pass=796 fail=0 deferred=24 elapsed=296s`.
   - Direct live runs (4/4 exit 0): `trace-colorhold-1207-live`, `trace-colors-1195-live`, `trace-panzoom-1193-live`, `trace-stack-1197-live`.
+
+## TURN 1208
+- **Trace Design tab colours (`apps/trace/src/edit-view.js`):**
+  - Updated `traceUnderlayStyle(sh)` to stroke painted static shapes using the shared `penColorFor(sh.paint)` from `#ui/svg-paint.js` (same rule Pen Plotter uses: `paint.fill || paint.stroke || null`). Construction shapes stay `'#f97316'`; shapes without paint stay `'#60A5FA'`; width (`1.5`), `vectorEffect` (`'non-scaling-stroke'`), and strokes-only (`fill="none"`) are unchanged. Selected, hovered, and edited shapes leave the static layer and keep the shared editing colours.
+- **Tests & Evidence (`.evidence/1208/`):**
+  - New fail-first live test `tests/trace-paint-1208-live.test.js`: traces a 6-colour red/blue picture in Color mode, clicks Send to Design, and asserts `.sk-static-underlay path[data-shape-id]` strokes match `penColorFor(sh.paint)` across all shapes with `fill="none"`.
+  - Fail-first on `origin/main` (`26889e61`): `AssertionError [ERR_ASSERTION]: underlay paths must not all be default #60a5fa: got ["#60a5fa"]` (`tests/trace-paint-1208-live.test.js:117:12`).
+  - After fix: `PASS trace-paint-1208: 24 underlay paths stroked in 6 traced colours: ["#0f1e78","#1e48d8","#6cb4ff","#8e1018","#e02828","#ff7a6b"]`.
+  - Screenshots visually verified:
+    - `.evidence/1208/design-before.png` (MD5 `3F820285078F43BC15D13F50B4B98EB6`)
+    - `.evidence/1208/design-colours.png` (MD5 `0DF79F8E48DF7BF6578E5D4BBE72FED6`)
+  - Ran `npm run gate:quick` and direct live tests `trace-paint-1208-live`, `trace-colors-1195-live`, and `trace-photo-1206-live`.

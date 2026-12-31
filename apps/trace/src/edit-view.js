@@ -10,7 +10,7 @@ import { mountSketch, solveWhileEditing } from '#ui/sketch-canvas.js';
 import { createStaticLayer } from '#ui/static-layer.js'; // TASK 1201: shared static underlay layer (with Pen Plotter)
 import { createToolRibbon } from '#ui/tool-ribbon.js';
 import { importIntoSketch } from '#ui/sketch-import.js';
-import { inheritPaint } from '#ui/svg-paint.js'; // TASK 1196: THE paint resolver: the traced colours land on the shapes
+import { inheritPaint, penColorFor } from '#ui/svg-paint.js'; // TASK 1196 / 1208: THE paint resolver + pen colour rule
 import { fitToDrawing } from '#ui/input-handlers/pan-zoom.js'; // TASK 494: frame a restored drawing
 import { mountDesignBrowser } from '#ui/design-browser.js'; // task 586: the floating SKETCHES browser over the canvas (the same mount all four apps use)
 import { createDocumentBuffer, SAME_TAB_REASONS } from '#ui/document-buffer.js'; // TASK 567: the SAME autosave / project buffer every other app binds its Design canvas to
@@ -21,10 +21,11 @@ let docBuffer        = null;
 let sidePanel        = null;
 let staticLayer      = null;
 
-// TASK 1201: simple underlay style for Trace's static traced geometry — matches Trace Design's default stroke
-// (#60A5FA underconstrained blue, #f97316 construction) at constant 1.5 screen px via non-scaling-stroke.
+// TASK 1201 / 1208: underlay style for Trace's static traced geometry — construction stays #f97316,
+// painted shapes stroke in penColorFor(sh.paint), unpainted shapes default to #60A5FA (strokes only, no fill)
+// at constant 1.5 screen px via non-scaling-stroke.
 const traceUnderlayStyle = (sh) => ({
-  stroke: sh.isConstruction ? '#f97316' : '#60A5FA',
+  stroke: sh.isConstruction ? '#f97316' : ((sh.paint && penColorFor(sh.paint)) || '#60A5FA'),
   width: 1.5,
   vectorEffect: 'non-scaling-stroke',
 });

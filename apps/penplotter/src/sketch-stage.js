@@ -8,8 +8,7 @@
 // PP-7b's "Bake to Draw" stays DORMANT (one-store; toolpaths target #core directly via UNIFY-2). Host wiring ONLY.
 
 import { mountSketch, solveWhileEditing } from '#ui/sketch-canvas.js';
-import { enteredShapes } from '#core/group-model.js'; // TASK 756: an entered user group dims the rest (the static underlay too)
-import { setInactiveOpacityToken } from '#ui/svg-renderer.js'; // TASK 756: the same dimming token as the shared renderer
+import { createStaticLayer } from '#ui/static-layer.js'; // TASK 1201: shared static underlay layer (with Trace)
 import { fitToDrawing } from '#ui/input-handlers/pan-zoom.js'; // TASK 494: frame a restored sketch
 import { mountDesignBrowser } from '#ui/design-browser.js'; // task 586: the floating SKETCHES browser over the canvas
 import { sketchesSignature } from '#core/sketch-model.js';
@@ -20,7 +19,6 @@ import { createDocumentBuffer, SAME_TAB_REASONS } from '#ui/document-buffer.js';
 import { DESIGN_CANVAS_OPTIONS, plotterBufferOptions } from './design-canvas.js'; // TASK 569: the Design canvas setup, declared once (the node test kit reads it too)
 import { updateViewBox } from '#ui/input-manager.js';                   // UNIFY-6: apply the shared view to #design-canvas
 import { needsFit, markFitted, fitRectForDoc, fitViewport } from './viewport.js';   // UNIFY-6: one shared doc-fit across the 4 tabs
-import { coreShapeToPolyline } from '#core/core-shape-to-polyline.js'; // PP-7b/UNIFY-4c: #core shape -> polyline
 import { closedPolygonFor } from '#core/plot/fills/utils.js';          // STYLE-3: the pipeline's OWN closed-shape test
 import { state, shapeStyle, setShapeStyle, makeShapeStyle, docSizeLabel } from './state.js'; // UNIFY-4c/STYLE-1: the style record
 import { installFreehandTool } from './freehand-tool.js';               // UNIFY-4b: plotter-side Freehand -> #core beziers
@@ -111,30 +109,31 @@ export function mountSketchStage(view, ctx = {}) {
   const docBtn = view.querySelector('#designDocBtn'); // DOC-SIZE-IN-DESIGN: opens #docModal; label shows the size
   const mixStatus = view.querySelector('#mixStatus');
 
-  let controller = null, browser = null, infoPanel = null, ribbon = null, lastSig = '', lastUSig = '', lastMixSig = '', lastDocSig = '', underlayDirty = true;
+  let controller = null, browser = null, infoPanel = null, ribbon = null, lastSig = '', lastMixSig = '', lastDocSig = '';
 
-  // UNIFY-throttle: a shape is STATIC (drawn by the color underlay; SKIPPED by the per-frame sketcher — perf, and its
-  // joint glyphs are suppressed) ONLY when the plotter has MARKED it static (state.staticShapeIds — imported/dense
-  // geometry) AND it is not currently selected. Freehand/drawn/selected geometry is LIVE: the sketcher draws it with
-  // its JOINTS (editable). Selecting a static shape ACTIVATES it (live); deselecting returns it to static. #14: this
-  // is why a fresh freehand bezier shows its endpoint joints (it's never marked static -> live).
-  const isStatic = (sh) => state.staticShapeIds.has(sh.id) &&
-    !(controller && controller.state.selectedShapes && controller.state.selectedShapes.has(sh.id)) &&
-    !(controller && controller.state.hoveredShape === sh.id); // HOVER-2: a HOVERED static shape renders LIVE so its
-    // hover highlight shows (imported/static geometry hovers like drawn); mirrors the selected-static-goes-live rule.
+  // UNIFY-throttle / STYLE-3 / TASK 1201: the static underlay layer lives in #ui/static-layer.js (shared with Trace).
+  // Pen Plotter declares only its marked-id set (state.staticShapeIds), its digital style resolver (per-shape stroke,
+  // display width, and translucent fill for closed shapes via closedPolygonFor), and paperSvg for viewBox sync.
+  const resolvePenUnderlayStyle = (sh, pts) => {
+    const st = shapeStyle(sh.id) || makeShapeStyle();
+    // A fill-only shape (stroke None, e.g. an imported <path fill="red">) still draws its outline — in the FILL
+    // colour — so it never becomes invisible. Same stroke-then-fill precedence shapeColorFor declares.
+    const stroke = st.stroke || st.fill || null;
+    const fill = st.fill && closedPolygonFor({ type: 'polyline', points: pts }) ? st.fill : null;
+    return { stroke, width: st.width, fill, fillOpacity: FILL_PREVIEW_OPACITY };
+  };
+  const staticLayer = createStaticLayer({
+    canvas: designCanvas,
+    underlay,
+    getState: () => controller && controller.state,
+    getStaticIds: () => state.staticShapeIds,
+    resolveStyle: resolvePenUnderlayStyle,
+    extraSync: [paperSvg],
+  });
 
   // UNIFY-throttle (TASK 1199): the per-frame solve gate lives in #ui/sketch-canvas.js (solveWhileEditing), shared with Trace.
   // Idle frames skip solve; discrete changes solve explicitly (after mount / restore / freehand commit). Studio/Shaper pass none -> byte-identical.
 
-  // UNIFY-4c: keep the underlay's viewBox aligned with the sketcher's (pan/zoom mutates the canvas viewBox). CHEAP —
-  // a per-frame attribute copy, NOT a re-render; the path rebuild is dirty-flagged (renderUnderlay).
-  const syncUnderlayView = () => {
-    if (!designCanvas) return;
-    const vb = designCanvas.getAttribute('viewBox');
-    if (!vb) return;
-    if (underlay && underlay.getAttribute('viewBox') !== vb) underlay.setAttribute('viewBox', vb);
-    if (paperSvg && paperSvg.getAttribute('viewBox') !== vb) paperSvg.setAttribute('viewBox', vb); // DESIGN-PAPER-BOUNDS: paper follows pan/zoom
-  };
   // DESIGN-PAPER-BOUNDS: draw the document paper+grid (0,0)-(doc.w,doc.h) as the BACKMOST Design layer — same helper +
   // world/mm coords the plotter canvas (render-art) uses, so the Design area IS the paper. Redrawn on doc-size change.
   const renderPaper = () => { if (paperSvg) paperSvg.innerHTML = paperGridMarkup(state.doc, { grid: false }); };
@@ -153,7 +152,7 @@ export function mountSketchStage(view, ctx = {}) {
   // The stage that is showing may be Design OR a pen tab (the active stage is restored too), so fit whichever canvas has
   // a size; the Toolpath settings inputs exist only once that stage has mounted (it hydrates them itself on mount).
   const refreshAfterPlotterRestore = ({ reason } = {}) => {
-    underlayDirty = true;
+    staticLayer.markDirty();
     syncDocFields();
     if (document.getElementById('penUpZ')) loadDefaults();
     // TASK 494: a restored sketch is framed (the Design canvas shows the drawing; the paper stays visible when it is near);
@@ -165,45 +164,6 @@ export function mountSketchStage(view, ctx = {}) {
     }
     if (state.preview.showToolpath) recalcPreview();
     renderArt();
-  };
-  // STYLE-3: rebuild the underlay paths — each #core shape flattened (coreShapeToPolyline), then painted from its
-  // STYLE record: the stroke colour at the style's DISPLAY width, and, for a CLOSED shape carrying a fill colour, a
-  // translucent fill so fills are visible while designing (as the legacy did).
-  //
-  // DIGITAL, not pen-mapped. The old underlay drew every shape in its NEAREST PHYSICAL PEN colour; punch item #10
-  // rules "Design = digital colour; Toolpath = physical-pen mapping", and render-art.js (the Toolpath/Export canvas)
-  // still uses penColorForShape, so the split now matches that decision. In practice imports look the same — the
-  // palette is seeded FROM the import, so their nearest pen IS their digital colour. What changes is a user EDIT to
-  // an off-palette colour: Design now shows what they picked instead of snapping it to an owned pen.
-  //
-  // CLOSED is not our own test: closedPolygonFor is the SAME rule #core/plot/fills uses to decide what it can hatch
-  // (>=3 pts and first==last within 0.001), so a fill VISIBLE here is a fill that will actually plot. Per-SHAPE, which
-  // means an imported filled outline (decomposed into separate line shapes) shows no region fill — matching the
-  // pipeline, which cannot hatch it either. Multi-shape loops need #core findLoops (already roadmapped, S7).
-  // TASK 756: while a user group is ENTERED (#core/group-model.js), the static shapes outside it are drawn dimmed here too, in the shared
-  // renderer's way (one <g class="sketch-inactive">, the --sk-inactive-sketch-opacity token from the same setting), so every app dims alike.
-  const renderUnderlay = () => {
-    if (!underlay || !controller) return;
-    const s = controller.state, parts = [], dimmed = [];
-    const inside = enteredShapes(s);
-    for (const sh of s.shapes) {
-      if (!isStatic(sh)) continue; // live (selected) shapes are drawn by the sketcher (DOF) — not the underlay
-      const pts = coreShapeToPolyline(sh, s.joints);
-      if (!pts || pts.length < 2) continue;
-      const st = shapeStyle(sh.id) || makeShapeStyle();
-      // A fill-only shape (stroke None, e.g. an imported <path fill="red">) still draws its outline — in the FILL
-      // colour — so it never becomes invisible. Same stroke-then-fill precedence shapeColorFor declares.
-      const strokePaint = st.stroke || st.fill;
-      const ring = st.fill ? closedPolygonFor({ type: 'polyline', points: pts }) : null;
-      const d = 'M ' + pts.map(p => p[0] + ' ' + p[1]).join(' L ');
-      const dash = sh.isConstruction ? ' stroke-dasharray="4 3" stroke-opacity="0.5"' : '';
-      (inside && !inside.has(sh.id) ? dimmed : parts).push('<path data-shape-id="' + sh.id + '" d="' + d + '"' + dash +
-        (ring ? ' fill="' + st.fill + '" fill-opacity="' + FILL_PREVIEW_OPACITY + '" fill-rule="evenodd"' : ' fill="none"') +
-        (strokePaint ? ' stroke="' + strokePaint + '" stroke-width="' + st.width + '"' : ' stroke="none"') +
-        ' stroke-linecap="round" stroke-linejoin="round"/>');
-    }
-    if (dimmed.length) { setInactiveOpacityToken(underlay); parts.unshift('<g class="sketch-inactive">' + dimmed.join('') + '</g>'); } // under the entered group's paths
-    underlay.innerHTML = parts.join('');
   };
 
   // Signature-gated ribbon/info refresh (Shaper's panelTick) + the UNIFY-4b selection mirror + UNIFY-4c underlay
@@ -258,19 +218,14 @@ export function mountSketchStage(view, ctx = {}) {
     const sig = s.constraints.length + ':' + nShapes + ':' + nJoints + ':' + vsum.toFixed(1) + ':' +
       (s.selectedConstraints ? s.selectedConstraints.size : 0) + ':' + s.currentTool + ':' + sketchesSignature(s);
     if (sig !== lastSig) { lastSig = sig; if (ribbon) ribbon.refresh(); if (infoPanel) infoPanel.refresh(); }
-    // UNIFY-throttle: dirty the underlay on shape-count / SELECTION change (a shape entering/leaving the live set),
-    // NOT on per-frame joint moves — so dragging a live shape does NOT rebuild the (static) underlay's many paths.
-    const uSig = nShapes + '|' + state.staticShapeIds.size + '|' + (s.selectedShapes ? [...s.selectedShapes].sort().join(',') : '') + '|' + (s.enteredGroupId || ''); // TASK 756: + the entered group (what is dimmed)
-    if (uSig !== lastUSig) { lastUSig = uSig; underlayDirty = true; }
-    syncUnderlayView();                                   // per frame (cheap) — alignment during pan/zoom
-    if (underlayDirty) { renderUnderlay(); underlayDirty = false; } // rebuild paths only on change
+    staticLayer.tick();
   };
 
   // Mount the shared sketcher ONCE into the stage's OWN svg (isActive gates its document-level input listeners).
-  controller = mountSketch(designCanvas, { isActive: ctx.isActive || (() => true), onRender: panelTick, isStatic, shouldSolve: solveWhileEditing, ...DESIGN_CANVAS_OPTIONS }); // design-canvas.js (PERSIST-2: seedDemo false, the autosave buffer below decides what geometry to show)
+  controller = mountSketch(designCanvas, { isActive: ctx.isActive || (() => true), onRender: panelTick, isStatic: staticLayer.isStatic, shouldSolve: solveWhileEditing, ...DESIGN_CANVAS_OPTIONS }); // design-canvas.js (PERSIST-2: seedDemo false, the autosave buffer below decides what geometry to show)
   state.coreSketch = controller.state; // UNIFY-2: a toolpath can target this #core geometry directly
   // TASK 570: one Ctrl+Z of an import also puts back the paper size, pens and styles it set (the import's snapshot only: `asked`).
-  controller.state.hostSnapshot = { asked: true, capture: captureImportState, restore: (d) => { applyImportState(d); underlayDirty = true; syncDocFields(); renderArt(); } };
+  controller.state.hostSnapshot = { asked: true, capture: captureImportState, restore: (d) => { applyImportState(d); staticLayer.markDirty(); syncDocFields(); renderArt(); } };
   try { controller.engine.solve(500); } catch (_) {} // UNIFY-throttle: converge the seed once (per-frame solve is now gated)
 
   // PERSIST-2: restore the shared cross-app document (if any), then keep autosaving.
@@ -305,7 +260,7 @@ export function mountSketchStage(view, ctx = {}) {
     on: (name) => { if (name === 'tool') freehandActive(false); },
   });
   ribbon.render(view.querySelector('#design-ribbon'));
-  installFreehandTool(designCanvas, controller, { onCommit: () => { underlayDirty = true; } });
+  installFreehandTool(designCanvas, controller, { onCommit: () => { staticLayer.markDirty(); } });
   // DOC-SIZE-IN-DESIGN: wire the shared #docModal (its fields + close + the #designDocBtn / #docInfo openers) so the
   // Document dialog works from the first tab even before Toolpath is visited. Idempotent (settings.js guards it).
   try { installDocModal(); } catch (_) {}
@@ -342,7 +297,7 @@ export function mountSketchStage(view, ctx = {}) {
     // COLOR-MIX-3: if a shape is already mixed, recompute its mix for the new colour so the pens follow the edit.
     for (const id of ids) if (isMixed(id)) applyMix(id);
     lastMixSig = ''; // force the mix status to refresh next tick
-    underlayDirty = true; renderUnderlay();
+    staticLayer.markDirty(); staticLayer.render();
   };
   if (colorInput) colorInput.addEventListener('input', () => applyStyle({ stroke: colorInput.value }));
   if (widthInput) widthInput.addEventListener('change', () => {
@@ -382,7 +337,7 @@ export function mountSketchStage(view, ctx = {}) {
   const importStatus = view.querySelector('#importStatus');
   const doImport = (text, name) => {
     const res = importFileToCore(text, name || 'Imported.svg', controller, { showDesign });
-    if (res.ok) underlayDirty = true; // new static geometry -> redraw the underlay
+    if (res.ok) staticLayer.markDirty(); // new static geometry -> redraw the underlay
     // TASK 570: the shared importer framed the imported shapes; the pen tabs keep that shared view. The paper rect itself and the
     // Document button label refresh on the next panelTick (its doc-size signature changed).
     if (res.fitted) markFitted();
@@ -399,13 +354,13 @@ export function mountSketchStage(view, ctx = {}) {
   // UNIFY-7: "Bake to Draw" REMOVED (punch #3) — one store now; toolpaths target #core geometry directly (UNIFY-2),
   // so the bake bridge is meaningless.
 
-  if (typeof window !== 'undefined') window.__sketch = { controller, panelTick, renderUnderlay, importSvg: doImport, mix: { applyMix, clearMix, isMixed, mixSummary } }; // dev/test seam
+  if (typeof window !== 'undefined') window.__sketch = { controller, panelTick, renderUnderlay: staticLayer.render, importSvg: doImport, mix: { applyMix, clearMix, isMixed, mixSummary } }; // dev/test seam
 
   // RAF lifecycle tied to the active stage. onEnter re-renders the underlay (catches palette edits made on other tabs).
   return {
     controller, // TASK 618: the stage's history (stages.js)
     onEnter: () => {
-      controller.start(); underlayDirty = true;
+      controller.start(); staticLayer.markDirty();
       // UNIFY-6: the FIRST canvas shown at a real size fits the SHARED view (controller.state.view) to the plotter
       // doc. Then ALWAYS apply the shared view to #design-canvas on entry, so pan/zoom done on a pen tab reflects here
       // (persists across tabs). updateViewBox is the #ui's own applier (center-based; adjusts h to this canvas aspect).

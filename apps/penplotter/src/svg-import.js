@@ -11,10 +11,11 @@
 // IMPORT-2B-4: installSvgImport + its loadSvgFile helper are DELETED — the binder was never called (it wired
 // #importBtn/#importFile and a #canvasWrap drop, all in the permanently hidden Draw panel), so the whole chain was
 // dead. The live importer is the Design tab: the sidebar's Import SVG / DXF… + drag-drop on #design-canvas-wrap -> importFileToCore (core-import.js).
-// STILL SHARED, do not touch: inheritPaint + penColorFor below — core-import.js resolves per-element paint through
-// them. importSvgText and its art-store helpers are kept deliberately (see the WORK-LOG note): they are the
-// reference implementation for the still-open S6 [D] "Inkscape-layer split" decision.
+// TASK 1196 (UNIFY-7): the paint resolver (inheritPaint + penColorFor) moved to #ui/svg-paint.js, the ONE copy, shared with
+// core-import.js and Trace; this file reads it from there. importSvgText and its art-store helpers are kept deliberately (see
+// the WORK-LOG note): they are the reference implementation for the still-open S6 [D] "Inkscape-layer split" decision.
 
+import { inheritPaint, penColorFor } from "#ui/svg-paint.js";
 import { state, makeArtLayer, makeToolpath, findOrCreatePlotColor } from "./state.js";
 import { INK_NS } from "./dom.js";
 import { fitViewport } from "./viewport.js";
@@ -214,87 +215,6 @@ function collectShapes(node, parentPaint, out) {
     if (s) out.push(s);
 }
 
-/** Resolve effective fill + stroke for a node, inheriting from the parent
- *  paint state. Honors both XML attributes and inline `style="..."`. */
-export function inheritPaint(node, parentPaint) {
-    if (!node || node.nodeType !== 1) return parentPaint;
-    const fill = readPaint(node, "fill");
-    const stroke = readPaint(node, "stroke");
-    return {
-        fill: fill === undefined ? parentPaint.fill : fill,
-        stroke: stroke === undefined ? parentPaint.stroke : stroke,
-    };
-}
-
-function readPaint(node, attr) {
-    const direct = node.getAttribute && node.getAttribute(attr);
-    if (direct != null) {
-        const raw = direct.trim();
-        const lower = raw.toLowerCase();
-        const gradientMatch = lower.match(/^url\(\s*['"]?#([^\)'"]+)['"]?\s*\)$/);
-        if (gradientMatch) {
-            const color = resolveGradientColor(node, gradientMatch[1]);
-            if (color != null) return color;
-        }
-        if (lower === "none" || lower === "transparent") return null;
-        if (lower !== "") return normalizeColor(raw);
-    }
-    const style = node.getAttribute && node.getAttribute("style");
-    if (style) {
-        const re = new RegExp(`(?:^|;)\\s*${attr}\\s*:\\s*([^;]+)`, "i");
-        const m = style.match(re);
-        if (m) {
-            const raw = m[1].trim();
-            const lower = raw.toLowerCase();
-            const gradientMatch = lower.match(/^url\(\s*['"]?#([^\)'"]+)['"]?\s*\)$/);
-            if (gradientMatch) {
-                const color = resolveGradientColor(node, gradientMatch[1]);
-                if (color != null) return color;
-            }
-            if (lower === "none" || lower === "transparent") return null;
-            return normalizeColor(raw);
-        }
-    }
-    return undefined;
-}
-
-function resolveGradientColor(node, gradientId) {
-    const doc = node.ownerDocument || document;
-    const grad = doc.getElementById(gradientId);
-    if (!grad) return undefined;
-    const tag = grad.tagName && grad.tagName.toLowerCase();
-    if (tag !== "lineargradient" && tag !== "radialgradient") return undefined;
-
-    const stopColors = [];
-    for (const stop of Array.from(grad.querySelectorAll("stop"))) {
-        const stopColor = parseStopColor(stop);
-        if (stopColor) stopColors.push(stopColor);
-    }
-    if (!stopColors.length) return undefined;
-    return normalizeColor(stopColors[0]);
-}
-
-function parseStopColor(stop) {
-    const direct = stop.getAttribute && stop.getAttribute("stop-color");
-    if (direct != null && direct.trim() !== "") return direct.trim();
-    const style = stop.getAttribute && stop.getAttribute("style");
-    if (style) {
-        const m = style.match(/(?:^|;)\s*stop-color\s*:\s*([^;]+)/i);
-        if (m && m[1].trim() !== "") return m[1].trim();
-    }
-    return null;
-}
-
-/** Pen color = fill if it exists and isn't none, else stroke, else null.
- *  Filled shapes drive the layer color because that's the visible color
- *  the user designed with — and a pen plotter realizes "fill" as a
- *  hatching pattern in the same color. */
-export function penColorFor(paint) {
-    if (paint.fill) return paint.fill;
-    if (paint.stroke) return paint.stroke;
-    return null;
-}
-
 function nodeToShape(node) {
     const tag = node.tagName && node.tagName.toLowerCase();
     if (!tag) return null;
@@ -334,41 +254,6 @@ function nodeToShape(node) {
     return null;
 }
 let _sCounter = 0;
-
-/** Convert any CSS color (named, #rgb, #rrggbb, rgb(...)) to lowercase #rrggbb. */
-function normalizeColor(color) {
-    if (!color) return "#111111";
-    const c = String(color).trim().toLowerCase();
-    // Hex shorthand.
-    if (/^#[0-9a-f]{3}$/.test(c)) {
-        return "#" + c[1] + c[1] + c[2] + c[2] + c[3] + c[3];
-    }
-    if (/^#[0-9a-f]{6}$/.test(c)) return c;
-    // rgb(...) / rgba(...).
-    const rgb = c.match(/^rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)/);
-    if (rgb) {
-        const hex = (n) => Math.max(0, Math.min(255, +n)).toString(16).padStart(2, "0");
-        return "#" + hex(rgb[1]) + hex(rgb[2]) + hex(rgb[3]);
-    }
-    // Named color — defer to the browser via a throwaway element.
-    if (!_colorProbe) {
-        _colorProbe = document.createElement("div");
-        _colorProbe.style.display = "none";
-        document.body.appendChild(_colorProbe);
-    }
-    _colorProbe.style.color = "";
-    _colorProbe.style.color = c;
-    const computed = window.getComputedStyle(_colorProbe).color;
-    if (computed) {
-        const m = computed.match(/^rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)/);
-        if (m) {
-            const hex = (n) => Math.max(0, Math.min(255, +n)).toString(16).padStart(2, "0");
-            return "#" + hex(m[1]) + hex(m[2]) + hex(m[3]);
-        }
-    }
-    return "#111111";
-}
-let _colorProbe = null;
 
 /** Friendly layer name from a hex color. */
 function colorName(hex) {

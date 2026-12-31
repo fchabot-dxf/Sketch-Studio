@@ -45,7 +45,7 @@ export async function runGroupsLive(host, phase) {
   const shot = async (name, clip) => { const r = await send('Page.captureScreenshot', { format: 'png', ...(clip ? { clip: { ...clip, scale: 2 } } : {}) }); fs.writeFileSync(path.join(EVID, name), Buffer.from(r.data, 'base64')); return name; };
 
   // what the page draws
-  const SHAPES = `[...document.querySelectorAll('${C} [data-shape-id], #pen-underlay [data-shape-id]')]`;
+  const SHAPES = `[...document.querySelectorAll('${C} [data-shape-id], .sk-static-underlay [data-shape-id]')]`;
   const lit = () => evalJs(`[...new Set([...document.querySelectorAll('${C} .shape-elem')].filter((e) => /--sk-selection|#017afd/i.test(e.getAttribute('style') || '')).map((e) => e.dataset.shapeId))].length`);
   const dimmed = () => evalJs(`new Set([...document.querySelectorAll('g.sketch-inactive [data-shape-id]')].map((e) => e.dataset.shapeId)).size`);
   const geo = () => evalJs(`(() => { const o = {}; for (const e of document.querySelectorAll('${C} .shape-elem')) { if (!/--sk-selection|#017afd/i.test(e.getAttribute('style') || '')) continue; const a = (k) => +e.getAttribute(k);

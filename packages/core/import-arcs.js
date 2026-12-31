@@ -1,16 +1,31 @@
-// packages/core/import-arcs.js — the ONE place an IMPORTED circular arc becomes a #core arc shape (TASK 478). Used by the DXF importer
-// (ARC entities, polyline bulges) and by the SVG importer (a circular path `A` command), so both produce exactly what the arc
-// tool stores. PURE (no DOM).
+// packages/core/import-arcs.js — the ONE place IMPORTED curves (circular arcs, TASK 478; cubic beziers, TASK 1202) become #core shapes.
+// Used by the DXF importer (ARC, polyline bulges, degree-2/3 SPLINE) and by the SVG importer (path `A`, `C`/`S`/`Q`/`T`), so both produce
+// the exact same #core shapes. PURE (no DOM).
 //
 // The #core arc: { type:'arc', subType:'CENTER', joints:[centre, start, end], sweep } in the Y-DOWN world, with the SVG
 // meaning of the flag (sweep true = the positive-angle direction = clockwise on screen); see geometry.calculateArcPath. The large-arc
 // choice is not stored: it is derived from the joints and the direction (geometry.arcSweepInfo, task 550).
 // The centre is a joint of its own; the START and END joints are the endpoints the arc SHARES with its neighbouring segments, so a
 // profile stays a connected, closed loop.
+//
+// The #core bezier: { type:'bezier', joints:[start, end], c1:[x,y], c2:[x,y] } (matching shapes.js makeBezier, without constraints or groupId).
 
 /** The arc shape. `joints` = [centreId, startId, endId]; sweep = the direction, a boolean in world (Y-down) terms. */
 export function arcShape(id, centreId, startId, endId, { sweep }) {
   return { id, type: 'arc', subType: 'CENTER', joints: [centreId, startId, endId], sweep: !!sweep };
+}
+
+/** The cubic bezier shape. `joints` = [startId, endId]; c1, c2 = [x, y] control points in world mm (matching #core/shapes.js makeBezier). */
+export function bezierShape(id, startId, endId, c1, c2) {
+  return { id, type: 'bezier', joints: [startId, endId], c1: [c1[0], c1[1]], c2: [c2[0], c2[1]] };
+}
+
+/** Exact degree elevation of a quadratic bezier (p0, q, p3) to cubic control points { c1, c2 }: c1 = p0 + 2/3(q - p0), c2 = p3 + 2/3(q - p3). */
+export function quadToCubic(p0, q, p3) {
+  return {
+    c1: [p0[0] + (2 / 3) * (q[0] - p0[0]), p0[1] + (2 / 3) * (q[1] - p0[1])],
+    c2: [p3[0] + (2 / 3) * (q[0] - p3[0]), p3[1] + (2 / 3) * (q[1] - p3[1])],
+  };
 }
 
 /**

@@ -21386,3 +21386,13 @@ Plot SVG as a frozen exchange file. Each pen `<g>` now carries that pen's own `s
     - `.evidence/1208/design-before.png` (MD5 `3F820285078F43BC15D13F50B4B98EB6`)
     - `.evidence/1208/design-colours.png` (MD5 `0DF79F8E48DF7BF6578E5D4BBE72FED6`)
   - Ran `npm run gate:quick` and direct live tests `trace-paint-1208-live`, `trace-colors-1195-live`, and `trace-photo-1206-live`.
+- **1208b (owner ruling: "design should show fills only, stroke should be the design colour code"; Option 1 approved):**
+  - `packages/ui/static-layer.js`: added optional `resolveLoopFill(shape)` callback to `createStaticLayer`. When given, `render()` computes closed loops over the static shapes via cached `profileFillLoops(scene.joints, staticShapes, scene.constraints || [])` and emits `<path class="sk-static-fill" d="..." fill="<colour>" fill-opacity="0.35" fill-rule="evenodd" stroke="none" pointer-events="none"/>` BEFORE the stroke paths (with outside-entered-group loops placed in `<g class="sketch-inactive">` before dimmed strokes). Without the hook (Pen Plotter), `render()` output is byte-identical to `origin/main`.
+  - `apps/trace/src/edit-view.js`: reverted `traceUnderlayStyle` strokes to Design colours (`#f97316` construction, `#60A5FA` otherwise, no fill) and passed `resolveLoopFill: (sh) => (sh && !sh.isConstruction && sh.paint ? (sh.paint.fill || penColorFor(sh.paint)) : null)`.
+  - New Node test `tests/static-layer-loopfill-1208-node.test.js` (fail-first on `818a162b`: `(b) closed 4-line loop emits exactly 1 sk-static-fill path, got 0`; passes after: verifies byte-identical output without hook, fill-before-strokes / selection removal / construction skip / entered-group dimming with hook, and 0 fills on open chains).
+  - Updated `tests/trace-paint-1208-live.test.js` (fail-first on `818a162b`: `every underlay stroke must be Design colour (#60a5fa or #f97316), got ["#0f1e78",...]`; passes after on 6-rect `6 fills / 24 #60a5fa strokes`, open path `0 fills / 2 #60a5fa strokes`, and photo scene `852 fills (8 colours) / 7371 #60a5fa strokes`).
+  - Dense photo performance (`tests/trace-solver-gate-1199-live.test.js`): `jointCount=8146`, `shapeCount=8145`, `clickElapsedMs=304.2`, `oneSolveMs=12.5`, `idleSolves=0`, `avgFrameMs=17.2` (58 fps).
+  - Screenshots visually verified in `.evidence/1208/`:
+    - `design-fills.png` (MD5 `B5EDEC331FE3BDFEF5C249C68E874A1A`)
+    - `design-fills-photo.png` (MD5 `DBC0B40B7692DE79AE761437350F9B24`)
+    - (kept earlier `design-before.png` MD5 `3F820285078F43BC15D13F50B4B98EB6` and `design-colours.png` MD5 `0DF79F8E48DF7BF6578E5D4BBE72FED6`)

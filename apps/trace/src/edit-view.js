@@ -21,14 +21,15 @@ let docBuffer        = null;
 let sidePanel        = null;
 let staticLayer      = null;
 
-// TASK 1201 / 1208: underlay style for Trace's static traced geometry — construction stays #f97316,
-// painted shapes stroke in penColorFor(sh.paint), unpainted shapes default to #60A5FA (strokes only, no fill)
-// at constant 1.5 screen px via non-scaling-stroke.
+// TASK 1201 / 1208b: underlay strokes stay in Trace Design's colour code (#60A5FA underconstrained blue,
+// #f97316 construction) at constant 1.5 screen px via non-scaling-stroke; closed traced loops get their
+// paint fill behind the strokes via resolveLoopFill below.
 const traceUnderlayStyle = (sh) => ({
-  stroke: sh.isConstruction ? '#f97316' : ((sh.paint && penColorFor(sh.paint)) || '#60A5FA'),
+  stroke: sh.isConstruction ? '#f97316' : '#60A5FA',
   width: 1.5,
   vectorEffect: 'non-scaling-stroke',
 });
+const traceLoopFill = (sh) => (sh && !sh.isConstruction && sh.paint ? (sh.paint.fill || penColorFor(sh.paint)) : null);
 
 /**
  * Mount the shared sketch canvas into the Edit tab ONCE, at boot (the project buffer must exist before the first tab visit so a saved design
@@ -47,6 +48,7 @@ export function mountEdit({ isActive, getHostData, hostRevision = null, applyHos
     canvas: svgEl,
     getState: () => designController && designController.state,
     resolveStyle: traceUnderlayStyle,
+    resolveLoopFill: traceLoopFill,
   });
 
   designController = mountSketch(svgEl, {

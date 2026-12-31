@@ -156,7 +156,7 @@ export function createDriveSignInBlock({ text = DRIVE_SIGN_IN_LINE.open, onSignI
 
 /** THE dialog. See the header for the options. */
 export function openFileDialog({ mode = 'save', name = '', driveReady = () => true, signIn = async () => {}, subscribeAccount = () => () => {}, onSave = null,
-  browseDrive = null, listDesigns = async () => [], onOpenDesign = null, onChooseFile = null, onProjects = null, settings = SettingsManager } = {}) {
+  browseDrive = null, listDesigns = async () => [], onOpenDesign = null, onChooseFile = null, onProjects = null, localNote = null, settings = SettingsManager } = {}) {
   injectStyles();
   const saving = mode === 'save';
   const label = saving ? 'Save as' : 'Open';
@@ -487,7 +487,15 @@ export function openFileDialog({ mode = 'save', name = '', driveReady = () => tr
     }
     function renderLocal() {
       const p = panels.local; p.textContent = '';
-      if (saving) { p.appendChild(el('p', 'sk-fd-line', `Saved as a ${PROJECT_FILE_EXT} file on this device. No account needed.`)); return; }
+      if (saving) {
+        p.appendChild(el('p', 'sk-fd-line', `Saved as a ${PROJECT_FILE_EXT} file on this device. No account needed.`));
+        if (localNote) {
+          const note = el('p', 'sk-fd-line', localNote);
+          note.dataset.fd = 'local-note';
+          p.appendChild(note);
+        }
+        return;
+      }
       p.appendChild(el('p', 'sk-fd-line', `Open a Sketch Studio design file (${PROJECT_FILE_EXT}) from this device. No account needed. You can also drop the file on the drawing.`));
       const b = button('sk-tp-btn sk-tp-open sk-fd-choose', 'Choose a file…', 'choose-file');
       b.addEventListener('click', () => act(() => onChooseFile()));

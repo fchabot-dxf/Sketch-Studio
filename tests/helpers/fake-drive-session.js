@@ -20,11 +20,23 @@ export async function installFakeDriveSession(cdp, opts = {}) {
     try { req = JSON.parse(msg.params.payload); } catch (_) { return; }
     let reply;
     try {
-      const res = await drive.fetch(req.url, { method: req.method, headers: req.headers, body: req.body });
-      const body = await res.text();
+      const reqBody = req.bodyBase64 != null
+        ? new Blob([Buffer.from(req.bodyBase64, 'base64')], { type: req.bodyType || req.headers['Content-Type'] || 'application/octet-stream' })
+        : req.body;
+      const res = await drive.fetch(req.url, { method: req.method, headers: req.headers, body: reqBody });
       const headers = {};
       res.headers.forEach((v, k) => { headers[k] = v; });
-      reply = { id: req.id, ok: true, status: res.status, headers, body };
+      const ct = (headers['content-type'] || '').toLowerCase();
+      const isText = !ct || ct.startsWith('application/json') || ct.startsWith('text/') || ct.includes('svg+xml');
+      if (res.status === 204 || (res.status === 200 && headers.location && !ct)) {
+        reply = { id: req.id, ok: true, status: res.status, headers, body: null };
+      } else if (!isText) {
+        const buf = Buffer.from(await res.arrayBuffer());
+        reply = { id: req.id, ok: true, status: res.status, headers, bodyBase64: buf.toString('base64') };
+      } else {
+        const body = await res.text();
+        reply = { id: req.id, ok: true, status: res.status, headers, body };
+      }
     } catch (e) {
       reply = { id: req.id, ok: false, error: (e && e.message) || 'network error' };
     }
@@ -44,12 +56,26 @@ export async function installFakeDriveSession(cdp, opts = {}) {
     }
     const pending = new Map();
     let seq = 0;
+    const bytesToBase64 = (bytes) => {
+      let s = '';
+      for (let i = 0; i < bytes.length; i += 0x8000) {
+        s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+      }
+      return btoa(s);
+    };
+    const base64ToBytes = (b64) => {
+      const bin = atob(b64);
+      const out = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+      return out;
+    };
     window.__skFakeDriveReply = (msg) => {
       const entry = pending.get(msg.id);
       if (!entry) return;
       pending.delete(msg.id);
       if (!msg.ok) { entry.reject(new TypeError(msg.error || 'network unreachable')); return; }
-      entry.resolve(new Response(msg.body, { status: msg.status, headers: msg.headers }));
+      const body = msg.bodyBase64 != null ? base64ToBytes(msg.bodyBase64) : msg.body;
+      entry.resolve(new Response(body, { status: msg.status, headers: msg.headers }));
     };
     const origFetch = window.fetch.bind(window);
     window.fetch = (input, init = {}) => {
@@ -62,11 +88,24 @@ export async function installFakeDriveSession(cdp, opts = {}) {
       else if (init.headers && typeof init.headers === 'object') Object.assign(hdrs, init.headers);
       if (hdrs.authorization && !hdrs.Authorization) hdrs.Authorization = hdrs.authorization;
       if (hdrs['content-type'] && !hdrs['Content-Type']) hdrs['Content-Type'] = hdrs['content-type'];
-      const payload = { id, url, method: init.method || 'GET', headers: hdrs, body: init.body != null ? String(init.body) : undefined };
-      return new Promise((resolve, reject) => {
-        pending.set(id, { resolve, reject });
-        window.__skFakeDriveRpc(JSON.stringify(payload));
-      });
+      const sendReq = async () => {
+        const payload = { id, url, method: init.method || 'GET', headers: hdrs };
+        if (init.body instanceof Blob) {
+          payload.bodyBase64 = bytesToBase64(new Uint8Array(await init.body.arrayBuffer()));
+          payload.bodyType = init.body.type || '';
+        } else if (init.body instanceof ArrayBuffer) {
+          payload.bodyBase64 = bytesToBase64(new Uint8Array(init.body));
+        } else if (ArrayBuffer.isView(init.body)) {
+          payload.bodyBase64 = bytesToBase64(new Uint8Array(init.body.buffer, init.body.byteOffset, init.body.byteLength));
+        } else if (init.body != null) {
+          payload.body = String(init.body);
+        }
+        return new Promise((resolve, reject) => {
+          pending.set(id, { resolve, reject });
+          window.__skFakeDriveRpc(JSON.stringify(payload));
+        });
+      };
+      return sendReq();
     };
     window.google = {
       accounts: {

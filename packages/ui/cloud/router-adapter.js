@@ -106,6 +106,15 @@ export function createRouterAdapter({ local, getRemote, signedIn = () => false, 
     },
     async setEditor(id, editor, opts) { return isRemoteId(id) ? getRemote().setEditor(strip(id), editor, opts) : false; }, // TASK 1166: only a Drive design has an editor mark
     async deleteDesign(id) { return isRemoteId(id) ? getRemote().deleteDesign(strip(id)) : local.deleteDesign(id); },
+    // ---- attachments (TASK 1206): supported on Google Drive designs only (local IndexedDB designs have no attachments) ----
+    supportsAttachments(id) { return id === undefined ? true : isRemoteId(id); },
+    async putAttachment(id, name, blob) {
+      if (!isRemoteId(id)) throw new Error('Attachments are only supported on Google Drive designs.');
+      return getRemote().putAttachment(strip(id), name, blob);
+    },
+    async getAttachment(id, name) { return isRemoteId(id) ? getRemote().getAttachment(strip(id), name) : null; },
+    async listAttachments(id) { return isRemoteId(id) ? getRemote().listAttachments(strip(id)) : []; },
+    async deleteAttachment(id, name) { if (isRemoteId(id)) return getRemote().deleteAttachment(strip(id), name); },
     // ---- meta: always this device ----
     listMetaKeys: (prefix) => local.listMetaKeys(prefix),
     getMeta: (k) => local.getMeta(k),

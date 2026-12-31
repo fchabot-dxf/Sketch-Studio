@@ -35,7 +35,7 @@ const traceUnderlayStyle = (sh) => ({
  * and Shaper's Design canvases are. The host declares ITS sidecar (doc.hosts.trace): `getHostData()` at save time, `applyHost(hosts.trace | undefined, reason)`
  * after every restore (initial, Open, New, Open from file, a tab switch). `isActive()`: the Edit tab is the showing one (gates the canvas's document-level input).
  */
-export function mountEdit({ isActive, getHostData, hostRevision = null, applyHost, session = null, bufferSeams = null }) {
+export function mountEdit({ isActive, getHostData, hostRevision = null, applyHost, session = null, attachments = null, bufferSeams = null }) {
   const svgEl     = document.getElementById('design-canvas');
   const ribbonEl  = document.getElementById('design-ribbon');
   const bodyEl    = document.getElementById('design-body');
@@ -81,6 +81,7 @@ export function mountEdit({ isActive, getHostData, hostRevision = null, applyHos
     },
     hostRevision: () => `${typeof hostRevision === 'function' ? hostRevision() : 0}.${staticLayer ? staticLayer.revision() : 0}`, // TASK 1201: skips idle 1.5 s re-serialisation (document-buffer-core versionKey)
     session, // TASK 605: the tab's photo / mask / trace / scale (trace-session.js)
+    attachments, // TASK 1206: photo + mask PNG synced to store attachments when changed
     onRestored: ({ hosts, reason }) => {
       try { designController.engine.solve(500); } catch (e) { console.error('solve after restore failed', e); }
       const traceSide = hosts && hosts.trace;

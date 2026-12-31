@@ -23,7 +23,7 @@ import { initUpload, decodeImageBlob }     from './upload.js';
 import { initControls, DEFAULT_PARAMS }    from './controls.js';
 import { initColorList }                   from './color-list.js';
 import { buildColorGroups, mergeManyInto, separateGroup, reconcileMerges, normalizeMerges, recolorSvg } from '#core/trace/index.js';
-import { createTraceSidecar }              from './trace-sidecar.js'; // TASK 1201b: one revision-tracked store for imageName / params / colorMerges
+import { createTraceSidecar, PHOTO_ATTACHMENT, MASK_ATTACHMENT } from './trace-sidecar.js'; // TASK 1201b / 1206: one revision-tracked store for imageName / params / colorMerges / attachments
 import { initScale }                      from './scale.js';
 import { initPreview }                    from './preview.js';
 import { trace }                          from './tracer.js';
@@ -88,7 +88,11 @@ const state = {
   set params(v) { sidecar.params = v; },
   scale: null,   // mm/px — null = unset
   unit: 'mm',
+  photoRev: null, // TASK 1206: bumped only when a new photo is loaded ('loaded' when restored from store)
+  maskRev: null,  // TASK 1206: bumped only when the mask is painted/edited ('loaded' when restored from store, null when no mask)
 };
+let attachSeq = 0;
+const LOCAL_PHOTO_SAVE_NOTE = 'A file on this device keeps the trace settings and colours, not the photo. Save to Google Drive to keep the photo.';
 
 // ── Tab routing ───────────────────────────────────────────────────────────────
 const tabPanes = {
@@ -164,17 +168,22 @@ function applyColorMerges() {
   refreshColorList();
 }
 
-// TASK 567: the Edit canvas is mounted now and bound to the project store. What Trace keeps of a design in its sidecar (doc.hosts.trace) is the
-// trace PARAMETERS and the image name; NOT the photo (see WORK-LOG TURN 567: the traced geometry in the sketch IS the design, the photo is a
-// 3-25 MB re-trace source), and not the scale (mm per photo pixel: meaningless without the photo's pixel size).
+// TASK 567 / 1206: the Edit canvas is mounted now and bound to the project store. doc.hosts.trace keeps the trace parameters,
+// colour merges, image name, and attachment names; the original compressed photo and mask PNG are stored as separate binary
+// attachments on Google Drive (never in the document JSON and never in the open-tabs buffer).
 let traceGen = 0; // bumped when a tab switch replaces the photo: a trace still running for the old photo must not land in the new one
 let sidecarName = null; // the image name of the design shown, from its sidecar
 let traceTimer = null;
+const encodeCanvasPng = (canvas) => new Promise((res) => canvas.toBlob(res, 'image/png'));
 const traceSession = createTraceSession({
   state, preview, scale: scaleCtl,
+  getAttachment: (id, name) => {
+    const b = getEditBuffer();
+    return b && b.store && typeof b.store.getAttachment === 'function' ? b.store.getAttachment(id, name) : null;
+  },
   codec: {
     decode: decodeImageBlob,
-    encode: (canvas) => new Promise((res) => canvas.toBlob(res, 'image/png')), // null when the browser cannot encode: the session then keeps the canvas
+    encode: encodeCanvasPng, // null when the browser cannot encode: the session then keeps the canvas
   },
   ui: {
     onDecodeError: (err) => toast("This tab's photo could not be shown: " + err.message, 'error'),
@@ -191,6 +200,7 @@ const traceSession = createTraceSession({
       colorList.clearSelection();
       refreshColorList();
     },
+    onPhotoRestored: () => { runTrace(); },
     // the Trace tab shows no photo for this design: if the design is a drawing, show it (the same rule as opening a stored design: a design is its sketch)
     onNoPhoto: () => { if (!tabPanes.trace.hidden && getEditState().shapes.length) { switchTab('edit'); toast('This design has no photo: showing its drawing in Design', 'info'); } },
   },
@@ -200,18 +210,56 @@ mountEdit({
   getHostData: sidecar.getHostData,
   hostRevision: sidecar.revision,
   session: traceSession, // TASK 605
+  attachments: {
+    localSaveNote: () => (state.imageBlob || state.photoRev != null ? LOCAL_PHOTO_SAVE_NOTE : null),
+    list: () => {
+      const items = [];
+      if (state.photoRev != null) {
+        items.push({ name: PHOTO_ATTACHMENT, rev: state.photoRev, getBlob: () => state.imageBlob });
+      }
+      if (state.maskRev != null) {
+        items.push({
+          name: MASK_ATTACHMENT,
+          rev: state.maskRev,
+          getBlob: () => {
+            const c = preview.getMask();
+            return c ? encodeCanvasPng(c) : null;
+          },
+        });
+      }
+      return items;
+    },
+    onUnsupported: () => toast('This storage does not keep photos. Save to Google Drive to keep the photo.', 'info'),
+  },
   applyHost: (side, reason) => { // a design without a trace sidecar gets the defaults: it must not inherit the previous design's controls
     state.colorMerges = normalizeMerges(side && side.colorMerges);
     colorList.clearSelection();
     setParams({ ...DEFAULT_PARAMS, ...(side && side.params) });
     sidecarName = side && side.imageName ? side.imageName : null;
+    const att = side && side.attachments && side.attachments.photo ? side.attachments : null;
+    sidecar.setAttachments(att);
+    if (reason !== 'switch') {
+      state.photoRev = att && att.photo ? 'loaded' : null;
+      state.maskRev = att && att.mask ? 'loaded' : null;
+    }
     // the name rides the sidecar: a new / switched-to design shows ITS name before the unsaved baseline is taken (an Untitled's name is part of what "changed" means)
     if (reason === 'new' || reason === 'switch' || !state.imageCanvas) { if (sidecarName || reason === 'new' || reason === 'switch') state.imageName = sidecarName || 'trace'; }
-    if (reason !== 'switch' && getEditState().shapes.length) switchTab('edit'); // TASK 605: a tab switch stays in the tab the user is in (the photo session decides below) // a stored design is its sketch: show it (the photo is not kept, so the Trace tab would be empty)
+    if (reason !== 'switch' && getEditState().shapes.length) switchTab('edit'); // TASK 605: a tab switch stays in the tab the user is in (the photo session decides below)
   },
 });
 
-preview.onMaskChanged(() => scheduleTrace());
+preview.onMaskChanged(() => {
+  if (state.imageBlob) {
+    if (preview.hasMask()) {
+      state.maskRev = ++attachSeq;
+      sidecar.setAttachments({ photo: PHOTO_ATTACHMENT, mask: MASK_ATTACHMENT });
+    } else {
+      state.maskRev = null;
+      sidecar.setAttachments({ photo: PHOTO_ATTACHMENT });
+    }
+  }
+  scheduleTrace();
+});
 
 // ── Event handlers ────────────────────────────────────────────────────────────
 eventBus.on('imageLoaded', ({ blob, canvas, width, height, name }) => {
@@ -221,6 +269,9 @@ eventBus.on('imageLoaded', ({ blob, canvas, width, height, name }) => {
   state.imageW      = width;
   state.imageH      = height;
   state.imageName   = name;
+  state.photoRev    = ++attachSeq;
+  state.maskRev     = null;
+  sidecar.setAttachments({ photo: PHOTO_ATTACHMENT });
   preview.setImage(canvas);
   preview.updateThresholdOverlay(state.params);
   setImageSize(width, height);

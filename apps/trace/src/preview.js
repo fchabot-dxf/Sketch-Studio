@@ -29,6 +29,7 @@ export function initPreview(eventBus) {
 
   // Hidden canvas strictly for storing the mask data (black/white)
   const maskDataCanvas = document.createElement('canvas');
+  let maskPainted = false;
 
   let currentTool = null; // 'include', 'exclude', 'wand-include', 'wand-exclude', or null
   let activeMaskPointerId = null;
@@ -93,6 +94,7 @@ export function initPreview(eventBus) {
   function clearMask() {
     maskDataCanvas.width = originalCanvas.width;
     maskDataCanvas.height = originalCanvas.height;
+    maskPainted = false;
   }
 
   function setImage(srcCanvas) {
@@ -157,6 +159,7 @@ export function initPreview(eventBus) {
     mCtx.moveTo(p1.x, p1.y);
     mCtx.lineTo(p2.x, p2.y);
     mCtx.stroke();
+    maskPainted = true;
     
     // Update the visual threshold overlay immediately
     if (lastParams) {
@@ -230,6 +233,7 @@ export function initPreview(eventBus) {
     
     if (filledCount > 0) {
       mCtx.putImageData(mData, 0, 0);
+      maskPainted = true;
       if (lastParams) updateThresholdOverlay(lastParams);
     }
   }
@@ -357,16 +361,22 @@ export function initPreview(eventBus) {
     tCtx.putImageData(tOut, 0, 0);
   }
 
-  // TASK 605: a document tab keeps its photo's mask while another tab shows (trace-session.js); clear() = a design with no photo
+  // TASK 605 / 1206: a document tab keeps its photo's mask while another tab shows (trace-session.js); clear() = a design with no photo
   function getMask() {
-    if (originalCanvas.width === 0 || originalCanvas.height === 0) return null;
+    if (!maskPainted || originalCanvas.width === 0 || originalCanvas.height === 0) return null;
     const c = document.createElement('canvas');
     c.width = maskDataCanvas.width; c.height = maskDataCanvas.height;
     c.getContext('2d').drawImage(maskDataCanvas, 0, 0);
     return c;
   }
-  function setMask(c) { if (c) maskDataCanvas.getContext('2d').drawImage(c, 0, 0); }
+  function setMask(c) {
+    if (c) {
+      maskDataCanvas.getContext('2d').drawImage(c, 0, 0);
+      maskPainted = true;
+    }
+  }
   function clear() {
+    maskPainted = false;
     for (const c of [originalCanvas, thresholdOverlay, maskDataCanvas]) { c.width = 0; c.height = 0; }
     panZoom.setImageSize(0, 0);
     const refSvg = document.getElementById('ref-svg');
@@ -377,7 +387,7 @@ export function initPreview(eventBus) {
   }
 
   return { 
-    getMask, setMask, clear,
+    getMask, setMask, hasMask: () => maskPainted, clear,
     setImage, 
     setSVG, 
     showTracing, 

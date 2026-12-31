@@ -2,14 +2,15 @@
 // Renders the traced colour list under the Trace sliders:
 //   - Each row shows a swatch, its share in %, and member count when merged.
 //   - Multi-select: click / Ctrl-click / Shift-click on desktop; tap to toggle on a phone.
-//   - Drag-to-merge: drag any row (desktop) or swatch (phone — keeping row/list swipes free to scroll)
-//     onto another colour row to merge (all selected merge into destination if dragging a selected row,
+//   - Drag-to-merge: desktop drags any row immediately; touch follows the shared hold-then-drag rule
+//     (#ui/hold-drag.js, HOLD_MS 350 ms): quick swipe scrolls the sidebar, hold anywhere on a row then drag
+//     lifts and merges into the row dropped on (all selected merge into destination if dragging a selected row,
 //     else just that single row; destination's colour is kept).
-//   - Right-click (desktop) / long-press without moving (phone via #ui/long-press.js): opens the shared
-//     #ui/context-menu.js menu with "Separate" on a merged colour (no "Merge selected").
+//   - Right-click (desktop) / held still to LONG_PRESS_MS (phone): opens the shared #ui/context-menu.js menu
+//     with "Separate" on a merged colour (unmerged rows open no menu and do not block dragging).
 
 import { showContextMenu, closeContextMenu } from '#ui/context-menu.js';
-import { createLongPress } from '#ui/long-press.js';
+import { createHoldDrag } from '#ui/hold-drag.js';
 
 const DRAG_THRESHOLD_PX = 6;
 
@@ -28,20 +29,45 @@ export function initColorList({ onMerge, onSeparate }) {
   let currentGroups = [];
   const selected = new Set();
   let lastClicked = null;
-  let lastTouchTs = 0;
+  let lastPointerType = 'mouse';
 
   let press = null; // active pointer press / drag state
   let ghostEl = null;
 
-  const lp = createLongPress({
-    onFire: (x, y) => {
-      if (!press || press.dragging) return;
-      press.longPressFired = true;
+  function startDragVisuals(targetHex, lifted) {
+    press.dragging = true;
+    press.dragSources = selected.has(targetHex) ? [...selected] : [targetHex];
+    for (const h of press.dragSources) {
+      const r = listEl.querySelector(`.tr-color-row[data-color="${h}"]`);
+      if (r) r.classList.add('dragging');
+    }
+    if (lifted) {
+      const liftedRow = listEl.querySelector(`.tr-color-row[data-color="${targetHex}"]`);
+      if (liftedRow) liftedRow.classList.add('lifted');
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') navigator.vibrate(12);
+    }
+  }
+
+  const holdDrag = createHoldDrag({
+    el: listEl,
+    onLift: (e) => {
+      if (!press || !press.isTouch) return;
+      startDragVisuals(press.startTarget, true);
+      showGhost(e.clientX, e.clientY, press.startTarget, press.dragSources.length);
+      updateDropTarget(e.clientX, e.clientY);
+    },
+    onScroll: () => {
+      if (!press || !press.isTouch) return;
+      press.moved = true;
+    },
+    onMenu: (x, y) => {
+      if (!press || !press.isTouch || press.dragging) return false;
       const target = press.startTarget;
       const group = currentGroups.find((g) => g.target === target);
-      if (group && group.merged) {
-        openSeparateMenu(x, y, target, true);
-      }
+      if (!group || !group.merged) return false; // unmerged row: no menu, do not block hold-then-drag
+      press.longPressFired = true;
+      openSeparateMenu(x, y, target, true);
+      return true;
     },
   });
 
@@ -73,8 +99,8 @@ export function initColorList({ onMerge, onSeparate }) {
 
   function clearDragVisuals() {
     if (ghostEl) { ghostEl.remove(); ghostEl = null; }
-    for (const row of listEl.querySelectorAll('.tr-color-row.dragging, .tr-color-row.drop-target')) {
-      row.classList.remove('dragging', 'drop-target');
+    for (const row of listEl.querySelectorAll('.tr-color-row.dragging, .tr-color-row.lifted, .tr-color-row.drop-target')) {
+      row.classList.remove('dragging', 'lifted', 'drop-target');
     }
   }
 
@@ -165,7 +191,7 @@ export function initColorList({ onMerge, onSeparate }) {
 
   listEl.addEventListener('pointerdown', (e) => {
     const isTouch = e.pointerType === 'touch';
-    if (isTouch) lastTouchTs = Date.now();
+    lastPointerType = e.pointerType || 'mouse';
     if (!isTouch && e.button !== 0) return;
 
     const row = e.target.closest('.tr-color-row');
@@ -177,12 +203,17 @@ export function initColorList({ onMerge, onSeparate }) {
       return;
     }
 
+    if (isTouch && press) {
+      // A second finger arrived while holding/dragging: cancel cleanly
+      if (!press.dragging) {
+        holdDrag.cancel();
+        clearDragVisuals();
+        press = null;
+      }
+      return;
+    }
+
     closeContextMenu();
-    const onSwatch = !!e.target.closest('.tr-color-swatch');
-    // Phone: start drag ONLY from the swatch itself (which has touch-action: none) so vertical swipes
-    // on the rest of the row or empty list space scroll the sidebar naturally.
-    // Desktop: drag may start anywhere on the row.
-    const canDrag = !isTouch || onSwatch;
 
     press = {
       pointerId: e.pointerId,
@@ -190,7 +221,6 @@ export function initColorList({ onMerge, onSeparate }) {
       startX: e.clientX,
       startY: e.clientY,
       startTarget: row.dataset.color,
-      canDrag,
       dragging: false,
       moved: false,
       longPressFired: false,
@@ -198,28 +228,26 @@ export function initColorList({ onMerge, onSeparate }) {
       dropTarget: null,
     };
 
-    if (isTouch) lp.start(e);
+    if (isTouch) holdDrag.start(e);
   });
 
   window.addEventListener('pointermove', (e) => {
     if (!press || e.pointerId !== press.pointerId) return;
-    if (press.isTouch) lp.move(e);
-    if (press.longPressFired) return;
+
+    if (press.isTouch) {
+      const phase = holdDrag.move(e);
+      if (phase === 'drag') {
+        showGhost(e.clientX, e.clientY, press.startTarget, press.dragSources.length);
+        updateDropTarget(e.clientX, e.clientY);
+      }
+      return;
+    }
 
     const dist = Math.hypot(e.clientX - press.startX, e.clientY - press.startY);
     if (!press.dragging) {
       if (dist < DRAG_THRESHOLD_PX) return;
       press.moved = true;
-      if (!press.canDrag) return; // touch swipe outside swatch -> let browser scroll
-      lp.cancel();
-      press.dragging = true;
-      press.dragSources = selected.has(press.startTarget)
-        ? [...selected]
-        : [press.startTarget];
-      for (const h of press.dragSources) {
-        const r = listEl.querySelector(`.tr-color-row[data-color="${h}"]`);
-        if (r) r.classList.add('dragging');
-      }
+      startDragVisuals(press.startTarget, false);
     }
 
     if (press.dragging) {
@@ -232,7 +260,7 @@ export function initColorList({ onMerge, onSeparate }) {
     if (!press || e.pointerId !== press.pointerId) return;
     const p = press;
     press = null;
-    lp.cancel();
+    const holdRes = p.isTouch ? holdDrag.end(e) : null;
     clearDragVisuals();
 
     if (cancelled || p.longPressFired) return;
@@ -245,7 +273,7 @@ export function initColorList({ onMerge, onSeparate }) {
       return;
     }
 
-    if (p.moved) return; // touch scroll swipe outside swatch
+    if (p.moved || (holdRes && (holdRes.held || holdRes.scrolled))) return; // scroll swipe or held-without-dragging release
 
     // Tap (phone) or click (desktop) selection
     if (p.isTouch) {
@@ -280,12 +308,12 @@ export function initColorList({ onMerge, onSeparate }) {
   window.addEventListener('pointerup', (e) => finishPress(e, false));
   window.addEventListener('pointercancel', (e) => finishPress(e, true));
 
-  // Desktop right-click (touch long-press is owned by #ui/long-press.js above)
+  // Desktop right-click (touch long-press is owned by #ui/hold-drag.js -> #ui/long-press.js above)
   listEl.addEventListener('contextmenu', (e) => {
     const row = e.target.closest('.tr-color-row');
     if (!row || !listEl.contains(row)) return;
     e.preventDefault();
-    if (Date.now() - lastTouchTs < 800 && e.button !== 2) return;
+    if ((lastPointerType === 'touch' || (press && press.isTouch)) && e.button !== 2) return;
     if (row.dataset.merged !== 'true') return;
     openSeparateMenu(e.clientX, e.clientY, row.dataset.color, false);
   });

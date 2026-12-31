@@ -5345,3 +5345,19 @@ Audit-only findings live in their dedicated audit documents rather than being du
 - **Status:** fixed (pending merge)
 - **Family:** `css-hidden`
 - **History:** introduced when `#colors-control-row` was added with `class="tr-control-row" hidden` in TASK `1195`; spotted in `1197b` screenshot and fixed in `1197c`.
+
+### BUG-942
+- **Date / turn:** 2026-12-30 (task `1207`)
+- **Reported by:** owner on Android phone ("Hold to drag doesnt work to merge colors"; "The hold does trigger a haptic feedback but nothing after")
+- **App(s) & host:** Trace (`apps/trace/src/color-list.js`, `apps/trace/styles/main.css`), shared touch helper (`packages/ui/hold-drag.js`)
+- **Report:** holding and dragging a colour row on a phone to merge colours triggered only Android Chrome's native long-press vibration and did not lift or merge the row.
+- **What was wrong:** (1) `color-list.js` restricted touch dragging to immediate drags from `.tr-color-swatch` (`canDrag = !isTouch || onSwatch`, `touch-action: none` on the swatch only), so moving on the rest of the row scrolled the sidebar (`pointercancel`). (2) Holding a finger still fired `createLongPress` at 500 ms and set `press.longPressFired = true` unconditionally — even for unmerged rows with no Separate menu — causing `pointermove` to return early and block dragging. (3) `.tr-color-row` lacked `-webkit-user-select: none` / `-webkit-touch-callout: none` and `touchmove` cancellation after hold-arming, allowing Android Chrome's native long-press gesture/haptic to fire.
+- **Cause:** `apps/trace/src/color-list.js:36-46, 181-228` and `apps/trace/styles/main.css:220-275`: custom swatch-only immediate touch drag + unconditional `longPressFired` instead of the owner's phone list hold-then-drag rule (`HOLD_MS = 350`).
+- **Fix:** added ONE shared touch hold-then-drag helper `packages/ui/hold-drag.js` (`HOLD_MS = 350`, `HOLD_SLOP = 8`, non-passive `touchmove` cancellation once armed, paired with `#ui/long-press.js` where `onMenu` returning `false` keeps the press armed and draggable). Wired `apps/trace/src/color-list.js` to `createHoldDrag` (hold anywhere on a row then drag lifts with `.lifted`, light `navigator.vibrate(12)` haptic, and floating ghost; quick swipe scrolls; tap toggles selection; held still to 500 ms opens Separate only on merged rows without blocking drag on unmerged rows; desktop mouse unchanged; touch `contextmenu` default always prevented). Removed `touch-action: none` from `.tr-color-swatch`, added `user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;` and `.tr-color-row.lifted` styling in `apps/trace/styles/main.css`.
+- **Task id(s):** `1207`
+- **Fix merge sha:** pending (branch `colorhold-1207`)
+- **Guarding test file(s):** `tests/hold-drag-1207-node.test.js`, `tests/trace-colorhold-1207-live.test.js` (fails on `origin/main` with `AssertionError: (a) hold 400ms on row name area then drag lifts the row: {"liftedCount":0,"ghostVisible":false,"dropTargetCount":0,"dropTargetColor":null}`), `tests/trace-colors-1195-live.test.js`
+- **Status:** fixed (pending merge)
+- **Family:** `touch-list-drag`
+- **Related:** TASK `745`, TASK `1106`, TASK `1195`
+- **History:** introduced in TASK `1195` with swatch-only touch drag; reported on owner's Android phone and fixed in TASK `1207`.

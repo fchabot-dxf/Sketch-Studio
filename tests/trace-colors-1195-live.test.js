@@ -234,14 +234,15 @@ await (async () => {
     const dstRow = afterPhoneSelect.find((r) => r.hex === phoneRedsNow[2].hex);
     const expectedDestHex = dstRow.hex;
 
-    await touchEv('touchStart', [{ id: 0, x: srcRow.swatch.cx, y: srcRow.swatch.cy }]);
-    await sleep(30);
+    // Hold 400ms (HOLD_MS = 350, TASK 1207 hold-then-drag rule) before dragging onto destination row
+    await touchEv('touchStart', [{ id: 0, x: srcRow.rect.cx, y: srcRow.rect.cy }]);
+    await sleep(400);
     for (let i = 1; i <= 6; i++) {
       const f = i / 6;
       await touchEv('touchMove', [{
         id: 0,
-        x: srcRow.swatch.cx + (dstRow.rect.cx - srcRow.swatch.cx) * f,
-        y: srcRow.swatch.cy + (dstRow.rect.cy - srcRow.swatch.cy) * f,
+        x: srcRow.rect.cx + (dstRow.rect.cx - srcRow.rect.cx) * f,
+        y: srcRow.rect.cy + (dstRow.rect.cy - srcRow.rect.cy) * f,
       }]);
       await sleep(25);
     }
@@ -292,9 +293,10 @@ await (async () => {
     const freshBeforeSend = await readColorRows();
     const s2 = freshBeforeSend.find((r) => r.hex === redsBeforeSend[0].hex);
     const d2 = freshBeforeSend.find((r) => r.hex === redsBeforeSend[2].hex);
-    await touchEv('touchStart', [{ id: 0, x: s2.swatch.cx, y: s2.swatch.cy }]);
+    await touchEv('touchStart', [{ id: 0, x: s2.rect.cx, y: s2.rect.cy }]);
+    await sleep(400);
     for (let i = 1; i <= 5; i++) {
-      await touchEv('touchMove', [{ id: 0, x: s2.swatch.cx + (d2.rect.cx - s2.swatch.cx) * (i / 5), y: s2.swatch.cy + (d2.rect.cy - s2.swatch.cy) * (i / 5) }]);
+      await touchEv('touchMove', [{ id: 0, x: s2.rect.cx + (d2.rect.cx - s2.rect.cx) * (i / 5), y: s2.rect.cy + (d2.rect.cy - s2.rect.cy) * (i / 5) }]);
       await sleep(20);
     }
     await touchEv('touchEnd', []);

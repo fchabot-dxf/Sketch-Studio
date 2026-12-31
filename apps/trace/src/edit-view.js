@@ -10,7 +10,7 @@ import { mountSketch, solveWhileEditing } from '#ui/sketch-canvas.js';
 import { createStaticLayer } from '#ui/static-layer.js'; // TASK 1201: shared static underlay layer (with Pen Plotter)
 import { createToolRibbon } from '#ui/tool-ribbon.js';
 import { importIntoSketch } from '#ui/sketch-import.js';
-import { inheritPaint } from '#ui/svg-paint.js'; // TASK 1196: THE paint resolver: the traced colours land on the shapes
+import { inheritPaint, penColorFor } from '#ui/svg-paint.js'; // TASK 1196 / 1208: THE paint resolver + pen colour rule
 import { fitToDrawing } from '#ui/input-handlers/pan-zoom.js'; // TASK 494: frame a restored drawing
 import { mountDesignBrowser } from '#ui/design-browser.js'; // task 586: the floating SKETCHES browser over the canvas (the same mount all four apps use)
 import { createDocumentBuffer, SAME_TAB_REASONS } from '#ui/document-buffer.js'; // TASK 567: the SAME autosave / project buffer every other app binds its Design canvas to
@@ -21,13 +21,15 @@ let docBuffer        = null;
 let sidePanel        = null;
 let staticLayer      = null;
 
-// TASK 1201: simple underlay style for Trace's static traced geometry — matches Trace Design's default stroke
-// (#60A5FA underconstrained blue, #f97316 construction) at constant 1.5 screen px via non-scaling-stroke.
+// TASK 1201 / 1208b: underlay strokes stay in Trace Design's colour code (#60A5FA underconstrained blue,
+// #f97316 construction) at constant 1.5 screen px via non-scaling-stroke; closed traced loops get their
+// paint fill behind the strokes via resolveLoopFill below.
 const traceUnderlayStyle = (sh) => ({
   stroke: sh.isConstruction ? '#f97316' : '#60A5FA',
   width: 1.5,
   vectorEffect: 'non-scaling-stroke',
 });
+const traceLoopFill = (sh) => (sh && !sh.isConstruction && sh.paint ? (sh.paint.fill || penColorFor(sh.paint)) : null);
 
 /**
  * Mount the shared sketch canvas into the Edit tab ONCE, at boot (the project buffer must exist before the first tab visit so a saved design
@@ -46,6 +48,7 @@ export function mountEdit({ isActive, getHostData, hostRevision = null, applyHos
     canvas: svgEl,
     getState: () => designController && designController.state,
     resolveStyle: traceUnderlayStyle,
+    resolveLoopFill: traceLoopFill,
   });
 
   designController = mountSketch(svgEl, {

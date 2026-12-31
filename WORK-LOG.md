@@ -21374,3 +21374,35 @@ Plot SVG as a frozen exchange file. Each pen `<g>` now carries that pen's own `s
   - Screenshot verified: `.evidence/1207/mid-drag-phone.png` (`MD5 A25252D964686F70B8581F2A7623CF9C`) showing lifted dark-red row (blue accent border + shadow + scale), green drop-target row below it, and floating drag ghost pill.
   - `npm run gate:quick`: `GATE tier=quick jobs=quick=22 files=796 pass=796 fail=0 deferred=24 elapsed=296s`.
   - Direct live runs (4/4 exit 0): `trace-colorhold-1207-live`, `trace-colors-1195-live`, `trace-panzoom-1193-live`, `trace-stack-1197-live`.
+
+## TURN 1208
+- **Trace Design tab colours (`apps/trace/src/edit-view.js`):**
+  - Updated `traceUnderlayStyle(sh)` to stroke painted static shapes using the shared `penColorFor(sh.paint)` from `#ui/svg-paint.js` (same rule Pen Plotter uses: `paint.fill || paint.stroke || null`). Construction shapes stay `'#f97316'`; shapes without paint stay `'#60A5FA'`; width (`1.5`), `vectorEffect` (`'non-scaling-stroke'`), and strokes-only (`fill="none"`) are unchanged. Selected, hovered, and edited shapes leave the static layer and keep the shared editing colours.
+- **Tests & Evidence (`.evidence/1208/`):**
+  - New fail-first live test `tests/trace-paint-1208-live.test.js`: traces a 6-colour red/blue picture in Color mode, clicks Send to Design, and asserts `.sk-static-underlay path[data-shape-id]` strokes match `penColorFor(sh.paint)` across all shapes with `fill="none"`.
+  - Fail-first on `origin/main` (`26889e61`): `AssertionError [ERR_ASSERTION]: underlay paths must not all be default #60a5fa: got ["#60a5fa"]` (`tests/trace-paint-1208-live.test.js:117:12`).
+  - After fix: `PASS trace-paint-1208: 24 underlay paths stroked in 6 traced colours: ["#0f1e78","#1e48d8","#6cb4ff","#8e1018","#e02828","#ff7a6b"]`.
+  - Screenshots visually verified:
+    - `.evidence/1208/design-before.png` (MD5 `3F820285078F43BC15D13F50B4B98EB6`)
+    - `.evidence/1208/design-colours.png` (MD5 `0DF79F8E48DF7BF6578E5D4BBE72FED6`)
+  - Ran `npm run gate:quick` and direct live tests `trace-paint-1208-live`, `trace-colors-1195-live`, and `trace-photo-1206-live`.
+- **1208b (owner ruling: "design should show fills only, stroke should be the design colour code"; Option 1 approved):**
+  - `packages/ui/static-layer.js`: added optional `resolveLoopFill(shape)` callback to `createStaticLayer`. When given, `render()` computes closed loops over the static shapes via cached `profileFillLoops(scene.joints, staticShapes, scene.constraints || [])` and emits `<path class="sk-static-fill" d="..." fill="<colour>" fill-opacity="0.35" fill-rule="evenodd" stroke="none" pointer-events="none"/>` BEFORE the stroke paths (with outside-entered-group loops placed in `<g class="sketch-inactive">` before dimmed strokes). Without the hook (Pen Plotter), `render()` output is byte-identical to `origin/main`.
+  - `apps/trace/src/edit-view.js`: reverted `traceUnderlayStyle` strokes to Design colours (`#f97316` construction, `#60A5FA` otherwise, no fill) and passed `resolveLoopFill: (sh) => (sh && !sh.isConstruction && sh.paint ? (sh.paint.fill || penColorFor(sh.paint)) : null)`.
+  - New Node test `tests/static-layer-loopfill-1208-node.test.js` (fail-first on `818a162b`: `(b) closed 4-line loop emits exactly 1 sk-static-fill path, got 0`; passes after: verifies byte-identical output without hook, fill-before-strokes / selection removal / construction skip / entered-group dimming with hook, and 0 fills on open chains).
+  - Updated `tests/trace-paint-1208-live.test.js` (fail-first on `818a162b`: `every underlay stroke must be Design colour (#60a5fa or #f97316), got ["#0f1e78",...]`; passes after on 6-rect `6 fills / 24 #60a5fa strokes`, open path `0 fills / 2 #60a5fa strokes`, and photo scene `852 fills (8 colours) / 7371 #60a5fa strokes`).
+  - Dense photo performance (`tests/trace-solver-gate-1199-live.test.js`): `jointCount=8146`, `shapeCount=8145`, `clickElapsedMs=304.2`, `oneSolveMs=12.5`, `idleSolves=0`, `avgFrameMs=17.2` (58 fps).
+  - Screenshots visually verified in `.evidence/1208/`:
+    - `design-fills.png` (MD5 `B5EDEC331FE3BDFEF5C249C68E874A1A`)
+    - `design-fills-photo.png` (MD5 `DBC0B40B7692DE79AE761437350F9B24`)
+    - (kept earlier `design-before.png` MD5 `3F820285078F43BC15D13F50B4B98EB6` and `design-colours.png` MD5 `0DF79F8E48DF7BF6578E5D4BBE72FED6`)
+- **1208c (dense-trace selection performance fix — isolated profile-fill cache + full-scene loop input):**
+  - `packages/ui/profile-fill.js`: exported `createProfileFillLoops()` returning an isolated cached `(joints, shapes, constraints) => fills` finder with its own cache slot (zero duplicate loop logic); `profileFillLoops = createProfileFillLoops()` keeps the main renderer's output byte-identical for SketchStudio/Shaper/Pen Plotter (`tests/profile-fill.test.js` passed: `perf: 300 shapes, per frame off=1.19ms on=1.02ms delta=-0.16ms`).
+  - `packages/ui/static-layer.js`: when `resolveLoopFill` is given, creates its own `createProfileFillLoops()` instance (with optional `loopFills` hook for deterministic cache-identity testing) and feeds it ALL visible `scene.shapes` (`scene.joints, scene.shapes, scene.constraints || []`) rather than only static shapes, so selecting/hovering a shape hits the cache without re-running `findLoops` and keeps the selected shape's loop fill in the underlay. Without `resolveLoopFill`, output stays byte-identical.
+  - Updated `tests/static-layer-loopfill-1208-node.test.js`: deterministic `(d)` checks prove `createProfileFillLoops()` returns `===` same array after interleaved `profileFillLoops(...)` calls and `static-layer` re-renders after a selection change without a new `findLoops` (`seenArrays[0] === seenArrays[1]`).
+  - Live dense-trace click-select measurement (8,145 shapes / 790 loops, 1199 photo trace, `pointerdown` -> rendered frame via `.evidence/1208/measure-select.mjs`):
+    - Before (`315aad90`): `click1: 363.5ms (fillsAfter=789)`, `deselect: 287.2ms (fillsAfter=790)`, `click2: 328.6ms (fillsAfter=789)`.
+    - After (`1208c`): `click1: 118.2ms (fillsAfter=790)`, `deselect: 136.8ms (fillsAfter=790)`, `click2: 86.1ms (fillsAfter=790)` (~3x faster; zero `findLoops` recompute on click).
+  - Refreshed `.evidence/1208/design-fills-photo.png` (MD5 `DBC0B40B7692DE79AE761437350F9B24`, visually verified).
+  - `npm.cmd run gate:quick`: `GATE tier=quick jobs=quick=22 files=798 pass=798 fail=0 deferred=24 elapsed=157s`, `PROFILES-LEFT 0`.
+  - Direct live runs (5/5 exit 0): `trace-paint-1208-live`, `trace-solver-gate-1199-live`, `paint-1196-live`, `trace-colors-1195-live`, `trace-photo-1206-live`.

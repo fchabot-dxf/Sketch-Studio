@@ -7,8 +7,6 @@ import { findLoops } from '#core/loop-finder.js';
 import { loopToPathD } from '#core/loop-geometry.js';
 import { coincidentClusters } from '#core/coincident-clusters.js'; // TASK 1073: THE reader of the coincidence relation (the hash of its links)
 
-let cache = { sig: null, fills: [] }; // fills: [{ d, shapeId }] (shapeId = the first boundary shape of the loop: its sketch is the fill's sketch)
-
 function mix(h, v) { return (Math.imul(h, 31) + v) | 0; }
 function mixStr(h, s) { s = String(s); for (let i = 0; i < s.length; i++) h = mix(h, s.charCodeAt(i)); return h; }
 
@@ -28,12 +26,19 @@ export function geometrySignature(joints, shapes, constraints) {
   return h;
 }
 
-// Every closed profile as { d, shapeId }: the path and one of its boundary shapes (the renderer takes the fill's sketch from it).
-export function profileFillLoops(joints, shapes, constraints) {
-  const sig = geometrySignature(joints, shapes, constraints);
-  if (cache.sig !== sig) {
-    const state = { joints, shapes, constraints };
-    cache = { sig, fills: findLoops(state).map((l) => ({ d: loopToPathD(l, state), shapeId: l.edges[0] })).filter((f) => f.d) };
-  }
-  return cache.fills;
+// TASK 1208c: factory for an isolated cached loop finder so callers with different shape sets (main renderer vs
+// static underlay) never evict each other's cache slot. Zero duplicated loop logic.
+export function createProfileFillLoops() {
+  let cache = { sig: null, fills: [] }; // fills: [{ d, shapeId }] (shapeId = the first boundary shape of the loop: its sketch is the fill's sketch)
+  return function findCachedLoops(joints, shapes, constraints) {
+    const sig = geometrySignature(joints, shapes, constraints);
+    if (cache.sig !== sig) {
+      const state = { joints, shapes, constraints };
+      cache = { sig, fills: findLoops(state).map((l) => ({ d: loopToPathD(l, state), shapeId: l.edges[0] })).filter((f) => f.d) };
+    }
+    return cache.fills;
+  };
 }
+
+// Every closed profile as { d, shapeId }: the path and one of its boundary shapes (the renderer takes the fill's sketch from it).
+export const profileFillLoops = createProfileFillLoops();

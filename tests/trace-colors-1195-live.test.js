@@ -168,13 +168,19 @@ await (async () => {
     await navigate(traceUrl, 12000);
     await waitFor(`!!document.getElementById('colors-slider') && !!document.getElementById('color-list')`, 'Trace phone ready with colour controls', 12000);
 
-    // Colours slider hidden in B&W mode
+    // Colours slider hidden (and actually not visible, BUG-941) in B&W mode
     assert.strictEqual(await evalJs(`document.getElementById('colors-control-row').hidden`), true, 'Colours slider starts hidden in B&W mode');
+    const bwVis = await evalJs(`(() => { const el = document.getElementById('colors-control-row'); const r = el.getBoundingClientRect(); return { offsetParent: el.offsetParent !== null, w: r.width, h: r.height }; })()`);
+    assert.strictEqual(bwVis.offsetParent, false, 'Colours slider is not visible in B&W mode (offsetParent === null): ' + JSON.stringify(bwVis));
+    assert.ok(bwVis.w === 0 && bwVis.h === 0, 'Colours slider has zero box in B&W mode: ' + JSON.stringify(bwVis));
     await uploadSixColorImage();
 
     // Switch to Color mode and set slider to 6
     await setModeAndColors('color', 6);
     assert.strictEqual(await evalJs(`document.getElementById('colors-control-row').hidden`), false, 'Colours slider visible in Color mode');
+    const colorVis = await evalJs(`(() => { const el = document.getElementById('colors-control-row'); const r = el.getBoundingClientRect(); return { offsetParent: el.offsetParent !== null, w: r.width, h: r.height }; })()`);
+    assert.strictEqual(colorVis.offsetParent, true, 'Colours slider is visible in Color mode (offsetParent !== null): ' + JSON.stringify(colorVis));
+    assert.ok(colorVis.w > 0 && colorVis.h > 0, 'Colours slider has non-zero box in Color mode: ' + JSON.stringify(colorVis));
     await waitFor(`document.querySelectorAll('#color-list .tr-color-row').length >= 5`, 'colour list populated after Color trace', 10000);
     await scrollColorListIntoView();
 

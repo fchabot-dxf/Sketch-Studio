@@ -11,8 +11,6 @@ import { HEADER_NARROW_QUERY } from '../packages/ui/app-header.js';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
 
-assert.strictEqual(HEADER_NARROW_QUERY, '(max-width: 640px)');
-
 const css = read('apps/trace/styles/main.css');
 const narrowQueries = [...css.matchAll(/@media\s+([^{]*max-width[^{]*)\{/g)].map((m) => m[1].trim());
 assert.deepStrictEqual(

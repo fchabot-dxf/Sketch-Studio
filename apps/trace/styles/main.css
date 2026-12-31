@@ -52,6 +52,7 @@ body { display: flex; flex-direction: column; }
 }
 
 .tr-tab-pane[hidden] { display: none; }
+.tr-control-row[hidden] { display: none; }
 
 /* ── Trace tab layout ────────────────────────────────── */
 #tab-trace { flex-direction: row; }

@@ -21254,3 +21254,14 @@ Advisor re-vendored espPanel.js at esp32-lab c4be9f7 (the popover ignores a synt
     - `desktop-1280x800.png` (MD5 `FB3BC3531E806C4E2670E5DC2805419E`)
   - Direct runs (all exit 0): `trace-portrait-1197b-node`, `short-viewport-node`, `trace-colors-1195-node`, `trace-outline-1193-node`, `trace-stack-1197-live`, `phone-landscape-trace-live`, `trace-colors-1195-live`, `trace-panzoom-1193-live`, `groups-trace-phone-756-live`, `document-tabs-browser-737-phone-plotter-trace-live`, `document-tabs-browser-737-desktop-plotter-trace-live`.
   - `npm.cmd run gate:quick`: queued behind `gate:merge` on the shared CPU lock (`cpu_lock: waiting for sketch (gate:merge D:/APPS/Sketch-Studio-merge, eta ~26min)`); cancelled waiter cleanly so no background lock waiter remains.
+
+## TURN 1197c
+- **Fix (`apps/trace/styles/main.css`, `BUG-941`):**
+  - Added `.tr-control-row[hidden] { display: none; }` right next to `.tr-tab-pane[hidden] { display: none; }` so `.tr-control-row { display: flex; }` no longer overrides the `hidden` attribute on `#colors-control-row` in B&W mode. No JS changes, no global `[hidden]` rule.
+  - Added `### BUG-941` entry to `docs/BUG-ARCHIVE.md`.
+- **Tests:**
+  - Extended `tests/trace-colors-1195-live.test.js` to assert `#colors-control-row` is not visible (`offsetParent === null`, zero box) in B&W mode and visible (non-zero box) after clicking Color. Fail-first before CSS fix: `AssertionError [ERR_ASSERTION]: Colours slider is not visible in B&W mode (offsetParent === null): {"offsetParent":true,"w":227,"h":23}` at `tests/trace-colors-1195-live.test.js:174:12`; passed after fix.
+  - Dropped the redundant literal assertion `assert.strictEqual(HEADER_NARROW_QUERY, '(max-width: 640px)')` from `tests/trace-portrait-1197b-node.test.js`.
+  - `npm run gate:quick` ran to completion: `GATE tier=quick jobs=quick=22 files=813 pass=813 fail=0 elapsed=1944s`, `PROFILES-LEFT 0`.
+- **Report-only check (`apps/trace/index.html:241` `#design-body`):**
+  - **No** — `#design-body` is never shown while meant to be hidden: its parent `#tab-edit.tr-tab-pane` starts `hidden` (hidden by `.tr-tab-pane[hidden] { display: none; }` at `apps/trace/styles/main.css:54`), and `mountEdit()` runs at boot and immediately clears `bodyEl.hidden = false` (`apps/trace/src/edit-view.js:38`), never setting it back to `true`.

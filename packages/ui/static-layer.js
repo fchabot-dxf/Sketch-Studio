@@ -16,7 +16,7 @@
 import { coreShapeToPolyline } from '#core/core-shape-to-polyline.js';
 import { enteredShapes } from '#core/group-model.js';
 import { visibleScene } from '#core/sketch-model.js';
-import { profileFillLoops } from '#ui/profile-fill.js';
+import { createProfileFillLoops } from '#ui/profile-fill.js';
 import { setInactiveOpacityToken } from '#ui/svg-renderer.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -29,8 +29,10 @@ export function createStaticLayer({
   getStaticIds = null,
   resolveStyle = null,
   resolveLoopFill = null,
+  loopFills = null,
   extraSync = null,
 } = {}) {
+  const loopFillFinder = resolveLoopFill ? (loopFills || createProfileFillLoops()) : null;
   let underlay = providedUnderlay;
   if (!underlay && canvas && canvas.ownerDocument && canvas.parentNode) {
     underlay = canvas.ownerDocument.createElementNS(SVG_NS, 'svg');
@@ -113,8 +115,9 @@ export function createStaticLayer({
 
   // Rebuild static underlay paths. Called only when dirty (signature changed or host called markDirty).
   // TASK 756: shapes outside an entered user group render dimmed inside <g class="sketch-inactive">.
-  // TASK 1208b: when `resolveLoopFill(shape)` is supplied, emit one translucent sk-static-fill path per closed
-  // loop of the static shapes (via cached profileFillLoops) BEFORE the stroke paths so fills sit behind strokes.
+  // TASK 1208b/c: when `resolveLoopFill(shape)` is supplied, emit one translucent sk-static-fill path per closed
+  // loop of all visible scene shapes (via this layer's own createProfileFillLoops() cache, so selection changes
+  // and the main renderer never evict or re-run findLoops) BEFORE the stroke paths so fills sit behind strokes.
   const render = () => {
     if (!underlay) return;
     const s = getState && getState();
@@ -123,10 +126,8 @@ export function createStaticLayer({
     const fillParts = [], fillDimmed = [];
     const inside = enteredShapes(s);
     const scene = visibleScene(s);
-    const staticShapes = resolveLoopFill ? [] : null;
     for (const sh of scene.shapes) {
       if (!isStatic(sh)) continue;
-      if (staticShapes) staticShapes.push(sh);
       const pts = coreShapeToPolyline(sh, scene.joints);
       if (!pts || pts.length < 2) continue;
       const st = resolveStyle ? resolveStyle(sh, pts) : DEFAULT_STYLE;
@@ -139,9 +140,9 @@ export function createStaticLayer({
         (st.stroke ? ' stroke="' + st.stroke + '" stroke-width="' + st.width + '"' : ' stroke="none"') +
         ve + ' stroke-linecap="round" stroke-linejoin="round"/>');
     }
-    if (staticShapes && staticShapes.length) {
-      const shapeById = new Map(staticShapes.map((sh) => [sh.id, sh]));
-      for (const { d, shapeId } of profileFillLoops(scene.joints, staticShapes, scene.constraints || [])) {
+    if (loopFillFinder && scene.shapes.length) {
+      const shapeById = new Map(scene.shapes.map((sh) => [sh.id, sh]));
+      for (const { d, shapeId } of loopFillFinder(scene.joints, scene.shapes, scene.constraints || [])) {
         const fill = resolveLoopFill(shapeById.get(shapeId));
         if (!fill) continue;
         const markup = '<path class="sk-static-fill" d="' + d + '" fill="' + fill + '" fill-opacity="0.35" fill-rule="evenodd" stroke="none" pointer-events="none"/>';

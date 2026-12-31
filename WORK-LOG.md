@@ -21396,3 +21396,13 @@ Plot SVG as a frozen exchange file. Each pen `<g>` now carries that pen's own `s
     - `design-fills.png` (MD5 `B5EDEC331FE3BDFEF5C249C68E874A1A`)
     - `design-fills-photo.png` (MD5 `DBC0B40B7692DE79AE761437350F9B24`)
     - (kept earlier `design-before.png` MD5 `3F820285078F43BC15D13F50B4B98EB6` and `design-colours.png` MD5 `0DF79F8E48DF7BF6578E5D4BBE72FED6`)
+- **1208c (dense-trace selection performance fix — isolated profile-fill cache + full-scene loop input):**
+  - `packages/ui/profile-fill.js`: exported `createProfileFillLoops()` returning an isolated cached `(joints, shapes, constraints) => fills` finder with its own cache slot (zero duplicate loop logic); `profileFillLoops = createProfileFillLoops()` keeps the main renderer's output byte-identical for SketchStudio/Shaper/Pen Plotter (`tests/profile-fill.test.js` passed: `perf: 300 shapes, per frame off=1.19ms on=1.02ms delta=-0.16ms`).
+  - `packages/ui/static-layer.js`: when `resolveLoopFill` is given, creates its own `createProfileFillLoops()` instance (with optional `loopFills` hook for deterministic cache-identity testing) and feeds it ALL visible `scene.shapes` (`scene.joints, scene.shapes, scene.constraints || []`) rather than only static shapes, so selecting/hovering a shape hits the cache without re-running `findLoops` and keeps the selected shape's loop fill in the underlay. Without `resolveLoopFill`, output stays byte-identical.
+  - Updated `tests/static-layer-loopfill-1208-node.test.js`: deterministic `(d)` checks prove `createProfileFillLoops()` returns `===` same array after interleaved `profileFillLoops(...)` calls and `static-layer` re-renders after a selection change without a new `findLoops` (`seenArrays[0] === seenArrays[1]`).
+  - Live dense-trace click-select measurement (8,145 shapes / 790 loops, 1199 photo trace, `pointerdown` -> rendered frame via `.evidence/1208/measure-select.mjs`):
+    - Before (`315aad90`): `click1: 363.5ms (fillsAfter=789)`, `deselect: 287.2ms (fillsAfter=790)`, `click2: 328.6ms (fillsAfter=789)`.
+    - After (`1208c`): `click1: 118.2ms (fillsAfter=790)`, `deselect: 136.8ms (fillsAfter=790)`, `click2: 86.1ms (fillsAfter=790)` (~3x faster; zero `findLoops` recompute on click).
+  - Refreshed `.evidence/1208/design-fills-photo.png` (MD5 `DBC0B40B7692DE79AE761437350F9B24`, visually verified).
+  - `npm.cmd run gate:quick`: `GATE tier=quick jobs=quick=22 files=798 pass=798 fail=0 deferred=24 elapsed=157s`, `PROFILES-LEFT 0`.
+  - Direct live runs (5/5 exit 0): `trace-paint-1208-live`, `trace-solver-gate-1199-live`, `paint-1196-live`, `trace-colors-1195-live`, `trace-photo-1206-live`.

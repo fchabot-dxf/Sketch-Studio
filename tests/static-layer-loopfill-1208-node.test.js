@@ -1,12 +1,15 @@
-// tests/static-layer-loopfill-1208-node.test.js — TASK 1208b: optional resolveLoopFill(shape) hook on
-// packages/ui/static-layer.js createStaticLayer:
+// tests/static-layer-loopfill-1208-node.test.js — TASK 1208b/c: optional resolveLoopFill(shape) hook on
+// packages/ui/static-layer.js createStaticLayer + isolated cache factory createProfileFillLoops():
 //   (a) without resolveLoopFill, rendered markup for a closed 4-line loop is byte-identical to origin/main;
 //   (b) with resolveLoopFill, emits one <path class="sk-static-fill" ... fill-opacity="0.35" fill-rule="evenodd"
 //       stroke="none" pointer-events="none"/> per closed loop BEFORE the stroke paths, respects entered groups
-//       (dimmed), excludes construction / null returns, and drops the loop when an edge is selected;
-//   (c) an open chain produces no sk-static-fill path.
+//       (dimmed), excludes construction / null returns, and keeps the loop fill across selection changes;
+//   (c) an open chain produces no sk-static-fill path;
+//   (d) createProfileFillLoops() cache is isolated from default profileFillLoops (=== same array returned), and
+//       static-layer re-renders after a selection change without re-running findLoops (=== same array returned).
 import assert from 'node:assert';
 import { createStaticLayer } from '../packages/ui/static-layer.js';
+import { createProfileFillLoops, profileFillLoops } from '../packages/ui/profile-fill.js';
 
 function makeFakeSvg() {
   const attrs = new Map();
@@ -82,10 +85,11 @@ const ORIGIN_MAIN_RECT_MARKUP =
   assert.ok(fillIdx >= 0 && firstStrokeIdx > fillIdx, 'sk-static-fill sits BEFORE the stroke paths');
   assert.ok(underlay.innerHTML.endsWith(ORIGIN_MAIN_RECT_MARKUP), 'stroke paths remain unchanged after the fill path');
 
-  // Selecting one edge removes the loop from staticShapes -> fill leaves the underlay along with its edge
+  // Selecting one edge leaves s0 off the static strokes while keeping the loop's fill (TASK 1208c)
   state.selectedShapes.add('s0');
   layer.render();
-  assert.strictEqual(underlay.innerHTML.includes('sk-static-fill'), false, 'selected loop edge drops fill from underlay');
+  assert.strictEqual(underlay.innerHTML.includes('data-shape-id="s0"'), false, 'selected edge s0 leaves static strokes');
+  assert.strictEqual(underlay.innerHTML.includes('sk-static-fill'), true, 'selected loop keeps its fill in the underlay');
   state.selectedShapes.clear();
 
   // Construction loop -> no fill
@@ -123,7 +127,7 @@ const ORIGIN_MAIN_RECT_MARKUP =
   const dimFillIdx = inactiveBody.indexOf('class="sk-static-fill"');
   const dimStrokeIdx = inactiveBody.indexOf('data-shape-id="s0"');
   assert.ok(dimFillIdx >= 0 && dimStrokeIdx > dimFillIdx, 'dimmed fill sits before dimmed strokes inside sketch-inactive');
-  console.log('PASS (b): with resolveLoopFill, fill path sits before strokes, leaves on select, skips construction, dims outside entered group');
+  console.log('PASS (b): with resolveLoopFill, fill path sits before strokes, keeps fill on select, skips construction, dims outside entered group');
 }
 
 // (c) Open chain: no sk-static-fill path
@@ -148,6 +152,49 @@ const ORIGIN_MAIN_RECT_MARKUP =
   assert.strictEqual(underlay.innerHTML.includes('sk-static-fill'), false, '(c) open chain produces no sk-static-fill path');
   assert.ok(underlay.innerHTML.includes('data-shape-id="o0"') && underlay.innerHTML.includes('data-shape-id="o1"'), '(c) open chain strokes still render');
   console.log('PASS (c): open chain gives no fill');
+}
+
+// (d) TASK 1208c: isolated cache instance + zero findLoops recompute on selection change
+{
+  const state = rectState({ fill: '#e02828', stroke: '#e02828' });
+  const otherJoints = new Map([['a', { x: 0, y: 0 }], ['b', { x: 10, y: 0 }]]);
+  const otherShapes = [{ id: 'x0', type: 'line', joints: ['a', 'b'] }];
+
+  // 1. Standalone createProfileFillLoops() instance keeps === same array even when default profileFillLoops runs in between
+  const ownFinder = createProfileFillLoops();
+  const first = ownFinder(state.joints, state.shapes, state.constraints);
+  const defOut = profileFillLoops(otherJoints, otherShapes, []); // simulates main renderer calling default instance
+  assert.strictEqual(defOut.length, 0);
+  const second = ownFinder(state.joints, state.shapes, state.constraints);
+  assert.strictEqual(first, second, '(d1) createProfileFillLoops instance returns === same array after default profileFillLoops runs on other shapes');
+
+  // 2. static-layer re-render after selection change reuses the exact cached array (===, zero new findLoops)
+  const finder = createProfileFillLoops();
+  const seenArrays = [];
+  const spyFinder = (j, s, c) => {
+    const res = finder(j, s, c);
+    seenArrays.push(res);
+    return res;
+  };
+  const underlay = makeFakeSvg();
+  const layer = createStaticLayer({
+    canvas: makeFakeSvg(),
+    underlay,
+    getState: () => state,
+    resolveLoopFill: (sh) => (sh && !sh.isConstruction && sh.paint ? sh.paint.fill : null),
+    loopFills: spyFinder,
+  });
+  layer.mark(state.shapes);
+  layer.render();
+  // Interleave default profileFillLoops (main renderer frame) + select an edge + re-render static layer
+  profileFillLoops(state.joints, [state.shapes[0]], []);
+  state.selectedShapes.add('s0');
+  layer.render();
+  assert.strictEqual(seenArrays.length, 2, '(d2) spyFinder called twice across two renders');
+  assert.strictEqual(seenArrays[0], seenArrays[1], '(d2) selection change hit cache (=== same array, no new findLoops)');
+  assert.strictEqual(underlay.innerHTML.includes('data-shape-id="s0"'), false, '(d2) selected stroke s0 moved off underlay');
+  assert.strictEqual(underlay.innerHTML.includes('sk-static-fill'), true, '(d2) loop fill stays rendered from cached loops');
+  console.log('PASS (d): isolated createProfileFillLoops cache + zero findLoops recompute on selection change');
 }
 
 console.log('static-layer-loopfill-1208-node: ALL PASSED');

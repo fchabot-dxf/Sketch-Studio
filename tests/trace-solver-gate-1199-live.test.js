@@ -75,6 +75,29 @@ await (async () => {
     await resetBufferLive(cdp);
     await navigate(traceUrl, 12000);
     await waitFor(`!!document.getElementById('file-input') && !!document.getElementById('btn-send-to-edit')`, 'Trace ready', 12000);
+    await waitForApp('design-canvas');
+
+    // TASK 1199c: explicitly set every trace control this fixture depends on (B&W, threshold 128, blur/simplify/smooth 0,
+    // outlineOnly false so interior holes are traced too) so the 25,411-joint fixture is independent of boot defaults or leftovers.
+    await evalJs(`(() => {
+      const bwBtn = document.querySelector('.color-mode-btn[data-mode="bw"]');
+      if (bwBtn) bwBtn.click();
+      const setRange = (id, v) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.value = String(v);
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+      };
+      setRange('threshold-slider', 128);
+      setRange('blur-slider', 0);
+      setRange('simplify-slider', 0);
+      setRange('smooth-slider', 0);
+      const cb = document.getElementById('outline-only-cb');
+      if (cb) {
+        cb.checked = false;
+        cb.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+    })()`);
 
     // Generate a deterministic photo-like JPEG (shading + multi-frequency texture + sensor noise + JPEG 8x8 blocks)
     // and upload it through #file-input. Bright border frame ensures exterior flood-fill reaches textured islands.
@@ -227,7 +250,9 @@ await (async () => {
     await shot('design-after-send.png');
 
     assert.strictEqual(sendMetrics.editVisible, true, 'Send to Design opened the Edit/Design tab');
-    assert.ok(sendMetrics.jointCount >= 20000, `photo-like trace produced >= 20k joints: got ${sendMetrics.jointCount}`);
+    // Dense enough that a per-frame solve would show (oneSolveMs ~20 ms at this size). The bar was 20k before
+    // TASK 1202: SVG curves now land as ONE bezier each instead of 16 flattened lines, so this photo gives ~8.1k.
+    assert.ok(sendMetrics.jointCount >= 5000, `photo-like trace produced >= 5k joints: got ${sendMetrics.jointCount}`);
     assert.strictEqual(sendMetrics.idleSolves, 0, `idle frames must not call engine.solve(): got ${sendMetrics.idleSolves} solves in ${sendMetrics.idleElapsedMs} ms (oneSolveMs=${sendMetrics.oneSolveMs}, avgFrameMs=${sendMetrics.avgFrameMs})`);
 
     // ── PHASE 2: Discrete edits in Trace's Design tab still move geometry correctly ────────────────────

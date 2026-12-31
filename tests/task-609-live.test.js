@@ -88,9 +88,10 @@ await (async () => {
     assert(m.decodeMs < 5000, 'a re-decode of a 12 MP photo takes under 5 s: ' + m.decodeMs);
 
     // ---- C. a drawing with no photo, switched to while in the Trace tab ------------------------------------------------------------------------
+    const traceShapeCount = `new Set([...document.querySelectorAll('#design-canvas .shape-elem[data-shape-id], .sk-static-underlay [data-shape-id]')].map((e) => e.dataset.shapeId)).size`;
     await newTab(3);
     await importViaMenu(cdp, SVG);
-    await waitFor(`document.querySelectorAll('#design-canvas .shape-elem').length === 10`, 'the import is drawn in Edit');
+    await waitFor(`${traceShapeCount} === 10`, 'the import is drawn in Edit');
     await tab('trace'); await waitFor(`document.querySelector('.sk-header-tab.active').dataset.tab === 'trace'`, 'the Trace tab shows');
     await newTab(4);
     await tab('trace'); await waitFor(`document.querySelector('.sk-header-tab.active').dataset.tab === 'trace'`, 'the Trace tab shows');
@@ -98,7 +99,7 @@ await (async () => {
     await clickEl('.sk-doctab-main', 2);
     await waitFor(`document.querySelector('.sk-header-tab.active').dataset.tab === 'edit'`, 'the drawing-only design opens in Edit');
     await waitFor(`/This design has no photo: showing its drawing in Design/.test(document.body.innerText)`, 'the toast');
-    assert.strictEqual(await evalJs(`document.querySelectorAll('#design-canvas .shape-elem').length`), 10, "and shows the design's drawing");
+    assert.strictEqual(await evalJs(traceShapeCount), 10, "and shows the design's drawing");
     console.log('trace: a drawing-only design switched to from the Trace tab opens in Edit with the toast');
     console.log('task-609-live: ok');
   } finally { await cdp.close(); }

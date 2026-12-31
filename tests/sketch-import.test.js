@@ -32,7 +32,7 @@ await (async () => {
       await nav(app.url);
       await waitFor(`!!document.querySelector('.sk-sidebar-btn') && ${app.ready}`, 'the ' + app.name + ' page'); await sleep(800);
       if (app.prep) { await evalJs(app.prep); await sleep(1200); }
-      const countJs = app.count || `document.querySelectorAll('${app.canvas} .shape-elem').length`; // Pen Plotter draws imported (static) shapes in its underlay, so it is read from its state; Trace's Edit canvas draws them like the others (TASK 567)
+      const countJs = app.count || `new Set([...document.querySelectorAll('${app.canvas} .shape-elem[data-shape-id], .sk-static-underlay [data-shape-id]')].map((e) => e.dataset.shapeId)).size`; // TASK 1201: imported shapes in Trace draw on the static underlay until selected/hovered
       const count = () => evalJs(countJs);
       const undo = async () => {
         await sleep(1000); // the drawer has closed and focus is back on the page

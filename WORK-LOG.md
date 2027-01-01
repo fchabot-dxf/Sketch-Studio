@@ -21440,3 +21440,13 @@ Plot SVG as a frozen exchange file. Each pen `<g>` now carries that pen's own `s
       - `.evidence/1209/fill-all-after.png` (MD5 `3444CA8CC3F9E234B506836C875EBB21`)
     - `npm.cmd run gate:quick`: `GATE tier=quick jobs=quick=22 files=823 pass=823 fail=0 elapsed=272s` (all 24 exclusive tests ran too, `PROFILES-LEFT 0`).
     - Direct live runs (7/7 exit 0): `penplotter-autofill-1209-live`, `penplotter-panel-overflow`, `penplotter-cosmetics`, `penplotter-construction-live`, `paint-1196-live`, `plot-svg-1192-live`, `phone-landscape-penplotter-live`.
+## TURN 1210
+- **Design only (`docs/design/ARTWORK-SHAPE-1210.md`, 154 lines; zero app/package/test code edits):**
+  - Specified new `#core` shape type `artwork` (`joints: []`, world-mm `subpaths` of affine-invariant `M`/`L`/`C` + `closed`, `fillRule`, optional `paint`/`fixed`), bumping `DOCUMENT_VERSION` from `3` to `4` so older builds refuse cleanly instead of showing a blank canvas.
+  - Compared transform designs (anchor joints vs stored matrix vs direct immutable world-mm rewrite) and picked direct world-mm rewrite matching `packages/core/transform.js:3` and `bezier.c1`/`c2`, keeping the solver at 0 unknowns for `artwork`.
+  - Audited every `shape.type` switch across `packages/core`, `packages/ui`, and `apps/*` with `file:line` citations, including cross-app safety for SketchStudio/Shaper (shared tabs, zero new UI), opt-in `whole: true` on `importIntoSketch` (Pen Plotter + Trace only; DXF stays pieces), and `Break apart` reusing `importSvgGeometry` with `remapToolpathTargets`.
+  - Planned 4 mergeable slices with fail-first node/live tests and existing live reruns, plus 2 plain-English owner questions.
+  - Measured 1199 dense photo traces via untracked `.evidence/1210/measure-1199.mjs`:
+    - 1199 B&W photo: `8,402` shapes / `8,402` joints -> **`268`** `artwork` shapes (`0` solver joints, `31.4x` fewer).
+    - 1199 Color photo (8 colours): `7,371` shapes / `7,371` joints -> **`314`** `artwork` shapes (`23.5x` fewer).
+    - 1199 Color photo (16 colours): `11,956` shapes / `11,956` joints -> **`2,063`** `artwork` shapes (`5.8x` fewer).

@@ -250,7 +250,7 @@ export function parsePathSubpaths(d) {
 //   { tag:'line', x1,y1,x2,y2 } | { tag:'rect', x,y,width,height,rx?,ry? } | { tag:'circle', cx,cy,r }
 //   | { tag:'ellipse', … } | { tag:'polyline'|'polygon', points } | { tag:'path', d } | { tag:<other> }
 // Returns STATIC geometry (NO constraints). Coords are scaled to world mm; ids minted via genJ (joints) + idPrefix.
-export function importSvgGeometry(descriptors, { genJ, scale = 1, idPrefix = 'imp' } = {}) {
+export function importSvgGeometry(descriptors, { genJ, scale = 1, idPrefix = 'imp', whole = false } = {}) {
   const joints = [], shapes = [], skipped = [];
   let nShape = 0;
   const bump = (tag, reason, n = 1) => { const e = skipped.find((s) => s.tag === tag && s.reason === reason); if (e) e.count += n; else skipped.push({ tag, reason, count: n }); };
@@ -314,6 +314,62 @@ export function importSvgGeometry(descriptors, { genJ, scale = 1, idPrefix = 'im
     if (sp.closed && !wrap && (n > 2 || hasCurve) && id[prev] !== id[0]) pushShape({ id: SID(), type: 'line', joints: [id[prev], id[0]] });
   };
 
+  // TASK 1210: whole-element mode (`whole: true`, Pen Plotter & Trace): emit ONE `type: 'artwork'` shape per SVG
+  // element (all subpaths / holes kept together, zero solver joints, CTM + scale baked into M/L/C segments).
+  const KAPPA = 4 * (Math.SQRT2 - 1) / 3;
+  const samePt = (p, q) => Math.abs(p.x - q.x) <= 1e-9 * (1 + Math.abs(p.x)) && Math.abs(p.y - q.y) <= 1e-9 * (1 + Math.abs(p.y));
+  const pushArtwork = (subpaths, fillRule) => {
+    if (!subpaths.length) return;
+    pushShape({ id: SID(), type: 'artwork', joints: [], subpaths, fillRule: fillRule === 'evenodd' ? 'evenodd' : 'nonzero' });
+  };
+  const polySubpath = (pts, closed) => {
+    if (!pts || pts.length < 2) return null;
+    const segs = [];
+    for (let k = 0; k < pts.length; k++) {
+      const [x, y] = pt(pts[k].x, pts[k].y);
+      segs.push([k === 0 ? 'M' : 'L', x, y]);
+    }
+    return { closed: !!closed, segs };
+  };
+  const ellipseSubpath = (cx, cy, rx, ry) => {
+    const kx = rx * KAPPA, ky = ry * KAPPA;
+    const p0 = pt(cx + rx, cy), p1 = pt(cx, cy + ry), p2 = pt(cx - rx, cy), p3 = pt(cx, cy - ry);
+    const c01 = pt(cx + rx, cy + ky), c02 = pt(cx + kx, cy + ry);
+    const c11 = pt(cx - kx, cy + ry), c12 = pt(cx - rx, cy + ky);
+    const c21 = pt(cx - rx, cy - ky), c22 = pt(cx - kx, cy - ry);
+    const c31 = pt(cx + kx, cy - ry), c32 = pt(cx + rx, cy - ky);
+    return {
+      closed: true,
+      segs: [
+        ['M', p0[0], p0[1]],
+        ['C', c01[0], c01[1], c02[0], c02[1], p1[0], p1[1]],
+        ['C', c11[0], c11[1], c12[0], c12[1], p2[0], p2[1]],
+        ['C', c21[0], c21[1], c22[0], c22[1], p3[0], p3[1]],
+        ['C', c31[0], c31[1], c32[0], c32[1], p0[0], p0[1]],
+      ],
+    };
+  };
+  const pathSubpathWhole = (sp) => {
+    const pts = sp.pts;
+    if (!pts || pts.length < 2) return null;
+    const bezierAt = new Map();
+    for (const b of (sp.beziers || [])) bezierAt.set(b.from, b);
+    const [x0, y0] = pt(pts[0].x, pts[0].y);
+    const segs = [['M', x0, y0]];
+    for (let i = 1; i < pts.length; i++) {
+      const b = bezierAt.get(i - 1);
+      if (b && b.to === i) {
+        const c1 = pt(b.c1.x, b.c1.y), c2 = pt(b.c2.x, b.c2.y), p = pt(pts[i].x, pts[i].y);
+        segs.push(['C', c1[0], c1[1], c2[0], c2[1], p[0], p[1]]);
+      } else {
+        if (sp.closed && i === pts.length - 1 && samePt(pts[0], pts[i])) continue;
+        const p = pt(pts[i].x, pts[i].y);
+        segs.push(['L', p[0], p[1]]);
+      }
+    }
+    return segs.length >= 2 ? { closed: !!sp.closed, segs } : null;
+  };
+
   for (const d of (descriptors || [])) {
     if (!d || !d.tag) continue;
     curCtm = d.ctm || IDENTITY_MATRIX; // GRIEVANCE-2: bake the host-composed group/element transform per descriptor
@@ -322,6 +378,11 @@ export function importSvgGeometry(descriptors, { genJ, scale = 1, idPrefix = 'im
       case 'line': {
         const v = [coord(d.x1), coord(d.y1), coord(d.x2), coord(d.y2)];
         if (v.includes(null)) { bump('line', 'non-numeric coordinate, not imported'); break; }
+        if (whole) {
+          const sp = polySubpath([{ x: v[0], y: v[1] }, { x: v[2], y: v[3] }], false);
+          if (sp) pushArtwork([sp], d.fillRule);
+          break;
+        }
         const a = J(v[0], v[1]), b = J(v[2], v[3]); pushShape({ id: SID(), type: 'line', joints: [a, b] }); break;
       }
       case 'rect': {
@@ -329,13 +390,20 @@ export function importSvgGeometry(descriptors, { genJ, scale = 1, idPrefix = 'im
         if (v.includes(null)) { bump('rect', 'non-numeric coordinate, not imported'); break; }
         const [x, y, w, h] = v;
         if (d.rx || d.ry) bump('rect', 'rounded corners squared off');
-        polyline([{ x, y }, { x: x + w, y }, { x: x + w, y: y + h }, { x, y: y + h }], true);
+        const corners = [{ x, y }, { x: x + w, y }, { x: x + w, y: y + h }, { x, y: y + h }];
+        if (whole) {
+          const sp = polySubpath(corners, true);
+          if (sp) pushArtwork([sp], d.fillRule);
+          break;
+        }
+        polyline(corners, true);
         break;
       }
       case 'circle': {
         const v = [coord(d.cx), coord(d.cy), coord(d.r)];
         if (v.includes(null)) { bump('circle', 'non-numeric coordinate, not imported'); break; }
         if (!(v[2] > 0)) { bump('circle', 'radius zero or negative, not imported'); break; } // BUG-303 (F-47b)
+        if (whole) { pushArtwork([ellipseSubpath(v[0], v[1], v[2], v[2])], d.fillRule); break; }
         // BUG-304 (F-58): under a non-uniform scale or a skew the circle is an ELLIPSE: it comes in like an <ellipse> (the flattened ring, the CTM
         // applied to every point), not as one circle of a made-up radius
         if (!isSimilarity(curCtm)) { polyline(ellipsePoints(v[0], v[1], v[2], v[2]), true); break; }
@@ -345,10 +413,26 @@ export function importSvgGeometry(descriptors, { genJ, scale = 1, idPrefix = 'im
       case 'polyline': case 'polygon': {
         const pts = parsePoints(d.points);
         if (!pts) { bump(d.tag, 'non-numeric coordinate, not imported'); break; }
+        if (whole) {
+          const sp = polySubpath(pts, d.tag === 'polygon');
+          if (sp) pushArtwork([sp], d.fillRule);
+          break;
+        }
         polyline(pts, d.tag === 'polygon');
         break;
       }
-      case 'path': { const { subpaths, skipped: sk } = parsePathSubpaths(d.d); for (const sp of subpaths) subpath(sp); for (const r of sk) bump('path', r.reason, r.count); break; }
+      case 'path': {
+        const { subpaths, skipped: sk } = parsePathSubpaths(d.d);
+        if (whole) {
+          const subs = [];
+          for (const sp of subpaths) { const w = pathSubpathWhole(sp); if (w) subs.push(w); }
+          if (subs.length) pushArtwork(subs, d.fillRule);
+        } else {
+          for (const sp of subpaths) subpath(sp);
+        }
+        for (const r of sk) bump('path', r.reason, r.count);
+        break;
+      }
       // IMPORT-2B-2: <ellipse> → a closed polyline ring. #core has no ellipse SHAPE, so this is the audit's [R]
       // route: flatten at the pipeline's own curve density (arcSteps). SVG2 rx/ry="auto" = "use the other radius";
       // either radius still 0 means the browser does not render it either, so it is FLAGGED, not silently dropped.
@@ -359,6 +443,7 @@ export function importSvgGeometry(descriptors, { genJ, scale = 1, idPrefix = 'im
         const c = [coord(d.cx), coord(d.cy)];
         if (c.includes(null)) { bump('ellipse', 'non-numeric coordinate, not imported'); break; }
         if (!(rx > 0) || !(ry > 0)) { bump('ellipse', 'zero radius (not rendered)'); break; }
+        if (whole) { pushArtwork([ellipseSubpath(c[0], c[1], rx, ry)], d.fillRule); break; }
         polyline(ellipsePoints(c[0], c[1], rx, ry), true);
         break;
       }

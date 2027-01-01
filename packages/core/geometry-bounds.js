@@ -5,6 +5,7 @@
 
 import { hiddenSketchIds, sketchOf } from './sketch-model.js';
 import { arcSweepInfo } from './geometry.js';
+import { artworkBounds } from './artwork.js';
 
 const TAU = Math.PI * 2;
 const CARDINAL_ANGLES = [0, Math.PI / 2, Math.PI, -Math.PI / 2];
@@ -134,6 +135,9 @@ function geometryBox(state, { construction, hiddenSketches, freeJoints }) {
             ext(evalCubic1D(p0.x, s.c1[0], s.c2[0], p3.x, t), evalCubic1D(p0.y, s.c1[1], s.c2[1], p3.y, t));
           }
         }
+      } else if (s.type === 'artwork') {
+        const b = artworkBounds(s);
+        if (b) { ext(b.minX, b.minY); ext(b.maxX, b.maxY); }
       } else if (Array.isArray(s.joints)) {
         for (const jid of s.joints) {
           const p = J.get(jid);

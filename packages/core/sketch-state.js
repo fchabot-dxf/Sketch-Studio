@@ -11,6 +11,7 @@ import { createSketches, stampSketch } from './sketch-model.js'; // SKETCH-1a/2a
 import { cloneProfiles } from './profile-model.js';
 import { cloneParameters, replaceParameters } from './parameters.js'; // TASK 535: the document's user parameters ride every snapshot
 import { withoutDragTarget } from './document.js'; // TASK 575: a drag target is not part of the drawing (never in a snapshot)
+import { cloneArtworkSubpaths } from './artwork.js';
 
 // TASK 575: removes the solver targets a drag set (its member joints' dragTarget, a BODY drag's shape.dragTarget). The ONE release: the
 // select tool calls it at pointer-up (before a snap-on-release solves) and the state's `drag` setter calls it when a drag is replaced
@@ -109,7 +110,12 @@ export function createSketchState(engine, view) {
       const hs = this.hostSnapshot;
       return {
         joints: new Map(Array.from(this.joints.entries()).map(([k,v]) => [k, withoutDragTarget(v)])),
-        shapes: this.shapes.map(s => ({...withoutDragTarget(s), joints: s.joints ? [...s.joints] : []})),
+        shapes: this.shapes.map(s => ({
+          ...withoutDragTarget(s),
+          joints: s.joints ? [...s.joints] : [],
+          ...(s && s.subpaths ? { subpaths: cloneArtworkSubpaths(s.subpaths) } : {}),
+          ...(s && s.paint ? { paint: { ...s.paint } } : {}),
+        })),
         constraints: this.constraints.map(c => ({...c, joints: c.joints ? [...c.joints] : undefined, shapes: c.shapes ? [...c.shapes] : undefined})),
         // SKETCH-2a: capture the sketch container so new-sketch + active changes undo/redo correctly
         sketches: Array.isArray(this.sketches) ? this.sketches.map(s => ({...s})) : undefined,
@@ -135,7 +141,12 @@ export function createSketchState(engine, view) {
       this.joints.clear();
       for(const [k,v] of snapshot.joints) this.joints.set(k, {...v});
       this.shapes.length = 0;
-      this.shapes.push(...snapshot.shapes.map(s => ({...s, joints: s.joints ? [...s.joints] : []})));
+      this.shapes.push(...snapshot.shapes.map(s => ({
+        ...s,
+        joints: s.joints ? [...s.joints] : [],
+        ...(s && s.subpaths ? { subpaths: cloneArtworkSubpaths(s.subpaths) } : {}),
+        ...(s && s.paint ? { paint: { ...s.paint } } : {}),
+      })));
       this.constraints.length = 0;
       for(const c of snapshot.constraints){
         // Normalize arrays to avoid shared references; restoreConstraintObject validates it and puts it back as saved (no duplicate check, task 1019)
@@ -317,7 +328,12 @@ export function createSketchState(engine, view) {
         this.joints.clear();
         for(const [k,v] of snapshot.joints) this.joints.set(k, {...v});
         this.shapes.length = 0;
-        this.shapes.push(...snapshot.shapes.map(s => ({...s, joints: s.joints ? [...s.joints] : []})));
+        this.shapes.push(...snapshot.shapes.map(s => ({
+        ...s,
+        joints: s.joints ? [...s.joints] : [],
+        ...(s && s.subpaths ? { subpaths: cloneArtworkSubpaths(s.subpaths) } : {}),
+        ...(s && s.paint ? { paint: { ...s.paint } } : {}),
+      })));
         this.constraints.length = 0;
         for(const c of snapshot.constraints){
           const proto = {...c, joints: c.joints ? [...c.joints] : undefined, shapes: c.shapes ? [...c.shapes] : undefined};

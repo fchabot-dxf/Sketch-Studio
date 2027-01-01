@@ -200,7 +200,7 @@ function polylineLength(pts) {
 /** BUG-300 (F-81 / F-81b): what a drawing EXPORTS, declared once: the drawn kinds (circles included) and never construction geometry (a helper, not part
  *  of the design: Fusion leaves it out of its export too). A text's letters are lines and beziers (exported); the text record itself is not. Read by the
  *  SketchStudio SVG / DXF writer and (TASK 1036, BUG-372) the design thumbnail, so the thumbnail draws what the export draws. */
-export const EXPORTED_TYPES = Object.freeze(['line', 'arc', 'bezier', 'circle']);
+export const EXPORTED_TYPES = Object.freeze(['line', 'arc', 'bezier', 'circle', 'artwork']);
 export const exportedShapes = (state) => state.shapes.filter((s) => s && EXPORTED_TYPES.includes(s.type) && !s.isConstruction);
 
 /** The kind declaration of shape s (CURVE_KINDS), or null when it is no curve between two ends (a circle, an unknown kind, too few joints). */
@@ -246,6 +246,7 @@ export function curvePointsFrom(s, state, fromPos, n) {
  *  kind: for a bezier, Select (hover, click, drag, double click, box, the hold menu), Close path, Mirror's objects, and Offset, which gives its own reason
  *  (#core/offset.js offsetChainOf). What each refused tool would take is in WORK-LOG TURN 762. */
 const NO_BEZIER = (what) => `${what}: not available on a Bezier curve`;
+const NO_ARTWORK = (what) => `${what}: not available on an imported artwork shape (use Break apart to edit its curves)`;
 // TASK 1018: Trim and Break take lines, arcs and circles (#core/curve-cuts.js), so an arc or a circle refuses neither (task 1007 refused them).
 export const CURVE_REFUSALS = Object.freeze({
   bezier: Object.freeze({
@@ -265,6 +266,14 @@ export const CURVE_REFUSALS = Object.freeze({
     [`${TOOL_MODES.MIRROR}:${MIRROR_STEPS.LINE}`]: NO_BEZIER('Mirror line') + ' (pick a line, a construction line or the X / Y axis)',
     pointOnCurve: 'Point on curve: a point cannot be held on a Bezier curve (it stays where it was placed, not held)',
   }),
+  artwork: Object.freeze(Object.fromEntries([
+    [TOOL_MODES.TRIM, 'Trim'], [TOOL_MODES.BREAK, 'Break'], [TOOL_MODES.CLOSE_PATH, 'Close path'], [TOOL_MODES.FILLET, 'Fillet'], [TOOL_MODES.OFFSET, 'Offset'],
+    [TOOL_MODES.CIRCULAR_PATTERN, 'Circular Pattern'], [TOOL_MODES.RECTANGULAR_PATTERN, 'Rectangular Pattern'],
+    [TOOL_MODES.DIMENSION, 'Dimension'], [TOOL_MODES.COINCIDENT, 'Coincident'], [TOOL_MODES.HORIZONTAL_VERTICAL, 'Horizontal / Vertical'],
+    [TOOL_MODES.PARALLEL, 'Parallel'], [TOOL_MODES.PERPENDICULAR, 'Perpendicular'], [TOOL_MODES.COLLINEAR, 'Collinear'],
+    [TOOL_MODES.TANGENT, 'Tangent'], [TOOL_MODES.EQUAL, 'Equal'], [TOOL_MODES.MIDPOINT, 'Midpoint'], [TOOL_MODES.SYMMETRIC, 'Symmetric'],
+    [`${TOOL_MODES.MIRROR}:${MIRROR_STEPS.LINE}`, 'Mirror line'], ['pointOnCurve', 'Point on curve'],
+  ].map(([use, what]) => [use, NO_ARTWORK(what)]))),
 });
 
 /** TASK 845: THE uses a TEXT's letter refuses (a curve or a point marked textOutline: #core/text.js; its letters are derived from the text, so a

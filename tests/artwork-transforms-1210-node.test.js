@@ -5,7 +5,7 @@
 // undo/redo exact subpaths, labels/readout, and Break apart after rotate at rotated coords.
 import assert from 'node:assert/strict';
 import { open } from './helpers/node-app.js';
-import { artworkBounds, breakApartArtwork } from '#core/artwork.js';
+import { artworkBounds, breakApartArtwork, mapArtworkPoints } from '#core/artwork.js';
 import { mirrorObjects, mirrorObjectsOf } from '#core/mirror.js';
 import { isShapeLocked, lockTargets } from '#core/lock-state.js';
 import { planGroupTransform, runGroupTransform } from '#core/transform.js';
@@ -204,6 +204,9 @@ try {
 
   // ── 6. Mirror artwork ──
   {
+    const ringBefore = byId(ring.id);
+    const srcSubpathsBefore = JSON.parse(JSON.stringify(ringBefore.subpaths));
+    const expectedReflected = mapArtworkPoints(srcSubpathsBefore, (p) => ({ x: -p.x, y: p.y }));
     const mRes = mirrorObjects(st, mirrorObjectsOf([ring.id], []), 'ref_axis_y');
     assert.equal(mRes.ok, true, `mirror artwork ok: ${mRes.reason}`);
     assert.equal(mRes.shapes.length, 1);
@@ -214,6 +217,8 @@ try {
     assert.deepEqual(copy.paint, ring.paint, 'mirrored artwork keeps paint');
     assert.equal(copy.fillRule, 'evenodd', 'mirrored artwork keeps fillRule');
     const ringNow = byId(ring.id);
+    assert.deepEqual(copy.subpaths, expectedReflected, 'mirrored artwork copy subpaths equal the reflected source');
+    assert.deepEqual(ringNow.subpaths, srcSubpathsBefore, 'mirror leaves source artwork subpaths untouched');
     const bOrig = artworkBounds(ringNow), bCopy = artworkBounds(copy);
     assert.ok(Math.abs(bCopy.minX + bOrig.maxX) < 1e-4 && Math.abs(bCopy.maxX + bOrig.minX) < 1e-4, `mirrored across Y axis: ${JSON.stringify(bCopy)} vs ${JSON.stringify(bOrig)}`);
     // Remove mirrored copy

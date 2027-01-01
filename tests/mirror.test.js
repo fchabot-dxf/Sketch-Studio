@@ -144,7 +144,7 @@ function mirrorAndCheck(S, objects, lineId, label) {
   ok(docText(T) === docText(S), 'save -> load: the same document');
   ok(L.nullity(T) === L.nullity(S), 'save -> load: the same DOF');
 }
-ok(Object.keys(MIRROR_KINDS).sort().join() === 'arc,bezier,circle,line', 'MIRROR_KINDS declares line, circle, arc, bezier');
+ok(Object.keys(MIRROR_KINDS).sort().join() === 'arc,artwork,bezier,circle,line', 'MIRROR_KINDS declares line, circle, arc, bezier, artwork');
 
 // ------------------------------------------------------------------ E. refusals (data, nothing changes) and the ACTIVE sketch
 {

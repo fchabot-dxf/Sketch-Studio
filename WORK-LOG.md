@@ -21468,3 +21468,32 @@ Plot SVG as a frozen exchange file. Each pen `<g>` now carries that pen's own `s
     - AFTER (`artwork-1210`): `shapes: 314, joints: 1, importMs: 15.5, clickSelectMs: 24.2` (23.5× fewer shapes, 26.4× faster import, 5.6× faster click-select).
   - Screenshots (`.evidence/1210a/`): `ring-before.png` (`C3FF469C7CCD9D25475735E250963868`), `ring-after.png` (`ED22EA65282705CD10E3BDB9C20E46C7`), `after-break-apart.png` (`61BC5ABB0B1108012086D05C05876BA7`).
   - Gate: `GATE tier=quick jobs=quick=22 files=800 pass=800 fail=0 deferred=24 elapsed=165s`; `shell-smoke: 13/13 passed`; all 7 required live tests passed.
+
+
+## TURN 1210b — Slice 2: Transforms, Drag Move, Marquee, Mirror, Copy/Paste, Lock & Readout on `artwork`
+- **Branch:** `artwork-1210` (continuing from `c8215db4`, merged `origin/main` `3bc45ff2`).
+- **What changed:**
+  - **1210a nits folded in:** Fixed singular/plural at `packages/ui/sketch-import.js:196` (`"Imported 1 shape"` / `"Imported N shapes"`) and updated `tests/design-only-706-node.test.js:114`; updated `tests/penplotter-persist-node.test.js:42` to pick the circle artwork deterministically by fill `#00ff00` and assert `type === 'artwork'`.
+  - **Core (`bc28a0e5`, `5dcfb55f`):**
+    - `packages/core/artwork.js`: added `artworkSubpathCount` and `artworkMarqueeHit` (window + crossing via Liang-Barsky segment/box + interior hit). Every point map across the codebase goes through `mapArtworkPoints` (R4).
+    - `packages/core/transform.js`: `transformShapes` rewrites `artwork.subpaths` via `mapArtworkPoints`; added `shapeBox`, `planShapeTransform`, `runShapeTransform` for lone ungrouped artwork; `planGroupTransform` refuses locked artwork; `settleTransform` skips `engine.solve` when `jointIds.length === 0`.
+    - `packages/core/mirror.js`: added `MIRROR_KINDS.artwork` using `mapArtworkPoints` (preserves `paint` & `fillRule`, zero solver constraints, source untouched).
+    - `packages/core/lock-state.js`: `isShapeLocked` reads `artwork.fixed === true`; `lockTargets` includes `artwork`.
+    - `packages/core/solver/engine.js`: `snapshotSolverState` / `restoreSolverState` save & restore `artwork.subpaths` reference for transform rollback.
+    - `packages/core/sketch-state.js`: switched `artwork.subpaths` in undo snapshots (`_captureSnapshot` / `_restoreSnapshot`) from deep `cloneArtworkSubpaths` to reference-only (immutable contract matching `bezier.c1`/`c2`), cutting first-frame drag time on 314 artwork shapes from `202.1 ms` → `72.2 ms`.
+  - **Shared UI (`fd663aed`):**
+    - `packages/ui/input-handlers/selection-tools.js`: pure-artwork drag translates `subpaths` via `mapArtworkPoints` with 0 `engine.solve` calls (and refuses when locked); mixed selection moves artwork in lockstep with solved constrained pieces; marquee uses `artworkMarqueeHit`; single-shape artwork file groups drag on first press.
+    - `packages/ui/sketch-canvas.js`: `solveWhileEditing` skips per-frame `engine.solve` on pure-artwork selection/drag while preserving `s.drag || s.active` and non-artwork behaviour byte-identically.
+    - `packages/ui/transform-box.js`: supports both group targets and a lone selected `artwork` (rotate/scale handles + typed input, no group padlocks).
+    - `packages/ui/clipboard.js`: `pasteDocument` translates `artwork.subpaths` via `mapArtworkPoints` (no aliasing) and copies `paint`.
+    - `packages/ui/geometry-labels.js` & `packages/ui/selection-readout.js`: added `artwork: 'Artwork'` and `"Artwork · N subpath(s)"` / `"K artwork shapes"` readout.
+  - **Tests (`957dde44`, `3772112c`, `5dcfb55f`):**
+    - Fail-first `.evidence/1210b/fail-first.log`; added `tests/artwork-transforms-1210-node.test.js` (incl. 0-solve pure drag, mixed constrained drag, reflected mirror subpaths + source untouched) and `tests/artwork-transforms-1210-live.test.js`.
+    - Updated `tests/mirror.test.js:147` (`'arc,artwork,bezier,circle,line'`) and `tests/helpers/groups-live.js` (`whole: true` on Pen Plotter's two 756 wrappers; SketchStudio/Shaper/Trace unchanged).
+- **Evidence & Gate:**
+  - Drag bench on 1199 8-colour photo (314 artwork shapes, `.evidence/1210b/bench-drag-1199.mjs`):
+    - BEFORE (Slice 1, no move): frame 0 `75.2 ms`, median `7.4 ms`, mean `13.4 ms`.
+    - AFTER (with deep-clone snapshot): frame 0 `202.1 ms`, median `9.5 ms`, mean `29.39 ms`.
+    - AFTER (ref-only immutable `subpaths` in `sketch-state.js`): frame 0 `72.2 ms`, median `8.3 ms`, mean `15.2 ms` (`dx=+28.66 mm, dy=+14.33 mm`, 0 solver calls).
+  - Screenshots (`.evidence/1210b/`): `ring-transform-before.png` (`90219D577109AB299E2EADBE9D30B477`), `ring-transform-after.png` (`27A2C6EE971BDA95FE80D23089724E91`).
+  - Gate: `GATE tier=quick jobs=quick=22 files=801 pass=801 fail=0 deferred=24 elapsed=178s`; all 7 live tests passed.

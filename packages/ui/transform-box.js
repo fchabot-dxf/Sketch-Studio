@@ -17,7 +17,7 @@
 
 import { DRAG_TYPES, TOOL_MODES } from '#core/constants.js';
 import { selectedGroups, hoveredUnit, shapesInGroup, groupLockState, lockHolder, GROUP_LOCKS } from '#core/group-model.js';
-import { groupBox, planGroupTransform, applyGroupTransform, settleTransform, snapshotTransform, restoreTransform, runGroupTransform,
+import { groupBox, shapeBox, planGroupTransform, planShapeTransform, applyGroupTransform, settleTransform, snapshotTransform, restoreTransform, runGroupTransform, runShapeTransform,
   snapAngle, MIN_SCALE, TRANSFORM_UNDO_LABELS } from '#core/transform.js';
 import { screenToWorld, worldToScreen, getZoomFactor } from '#ui/coords.js';
 import { docUnit, lengthText, angleText } from '#core/settings-manager.js';
@@ -45,17 +45,27 @@ const media = (q) => typeof window !== 'undefined' && typeof window.matchMedia =
 const coarse = () => media('(pointer: coarse)');
 const canHover = () => typeof window === 'undefined' || typeof window.matchMedia !== 'function' || window.matchMedia('(hover: hover)').matches;
 const kindOf = (isCoarse) => (isCoarse ? 'coarse' : 'fine');
-const nameOf = (state, gid) => ((state.groups || []).find((g) => g.id === gid) || {}).name || 'Group';
+const nameOf = (state, gid, shapeId = null) => (gid ? (((state.groups || []).find((g) => g.id === gid) || {}).name || 'Group') : (shapeId ? 'Artwork' : 'Group'));
+const targetBox = (state, t) => (t.gid ? groupBox(state, t.gid) : shapeBox(state, t.shapeId));
+const targetLocks = (state, t) => (t.gid ? groupLockState(state, t.gid) : { sizeAngle: false, full: false });
+const planTarget = (state, t, op) => (t.gid ? planGroupTransform(state, t.gid, op) : planShapeTransform(state, t.shapeId, op));
+const runTarget = (state, t, op, opts) => (t.gid ? runGroupTransform(state, t.gid, op, opts) : runShapeTransform(state, t.shapeId, op));
 
-// The box's targets now: [{ gid, mode: 'select' | 'hover' }] (the selected group first; a hovered other group after it).
+// The box's targets now: [{ gid, shapeId?, mode: 'select' | 'hover' }] (the selected group or lone artwork first; a hovered other group after it).
 export function boxTargets(state) {
   if (!state || state.currentTool !== TOOL_MODES.SELECT) return [];
-  if (state.drag && state.drag.type === DRAG_TYPES.TRANSFORM) return [{ gid: state.drag.gid, mode: 'select' }];
+  if (state.drag && state.drag.type === DRAG_TYPES.TRANSFORM) return [{ gid: state.drag.gid || null, shapeId: state.drag.shapeId || null, mode: 'select' }];
   const out = [];
   const sel = selectedGroups(state);
   const shapes = state.selectedShapes instanceof Set ? state.selectedShapes : new Set();
   const joints = state.selectedJoints instanceof Set ? state.selectedJoints.size : 0;
-  if (sel.length === 1 && !joints && shapesInGroup(state, sel[0]).length === shapes.size) out.push({ gid: sel[0], mode: 'select' });
+  if (sel.length === 1 && !joints && shapesInGroup(state, sel[0]).length === shapes.size) {
+    out.push({ gid: sel[0], mode: 'select' });
+  } else if (!joints && shapes.size === 1) {
+    // TASK 1210: a lone selected `artwork` (ungrouped or single member inside an entered group) gets rotate/scale handles too.
+    const lone = (state.shapes || []).find((s) => s && shapes.has(s.id));
+    if (lone && lone.type === 'artwork') out.push({ gid: null, shapeId: lone.id, mode: 'select' });
+  }
   const h = canHover() ? hoveredUnit(state) : null;
   if (h && !out.some((t) => t.gid === h)) out.push({ gid: h, mode: 'hover' });
   return out;
@@ -82,7 +92,7 @@ export function boxLayout(box, z, isCoarse) {
 function hitBox(svg, lay, target, locks, sx, sy, touch) {
   const r = Math.max(TBOX.hit[lay.k], touch ? TBOX.hit.coarse : 0);
   const on = (p) => { const q = worldToScreen(svg, p); return Math.hypot(q.x - sx, q.y - sy) <= r; };
-  for (const kind of ['full', 'sizeAngle']) if (on(lay.locks[kind])) return { lock: kind };
+  if (target.gid) for (const kind of ['full', 'sizeAngle']) if (on(lay.locks[kind])) return { lock: kind };
   if (target.mode !== 'select' || locks.sizeAngle) return null;
   if (on(lay.rotate)) return { handle: 'rotate' };
   for (const c of lay.corners) if (on(c)) return { handle: 'scale', corner: c };
@@ -91,7 +101,7 @@ function hitBox(svg, lay, target, locks, sx, sy, touch) {
 
 // ---- the refusal tip (one at a time; shown at its handle for TIP_MS) and the gesture's live readout
 let tip = null;
-function showTip(gid, text, world) { tip = { gid, text, world, until: Date.now() + TIP_MS }; }
+function showTip(gid, text, world, shapeId = null) { tip = { gid, shapeId, text, world, until: Date.now() + TIP_MS }; }
 /** The refusal shown now, or null (tests and the renderer read it). */
 export function currentTip() { return tip && Date.now() < tip.until ? tip : null; }
 
@@ -131,9 +141,9 @@ export function transformBoxMarkup(state, z, view = null) {
   if (!state || !(z > 0)) return '';
   const isCoarse = coarse(), out = [];
   for (const t of boxTargets(state)) {
-    const box = groupBox(state, t.gid);
+    const box = targetBox(state, t);
     if (!box) continue;
-    const lay = boxLayout(box, z, isCoarse), locks = groupLockState(state, t.gid), name = nameOf(state, t.gid);
+    const lay = boxLayout(box, z, isCoarse), locks = targetLocks(state, t), name = nameOf(state, t.gid, t.shapeId);
     const parts = [`<rect class="tbox-outline" x="${lay.x0}" y="${lay.y0}" width="${lay.x1 - lay.x0}" height="${lay.y1 - lay.y0}" fill="none" style="stroke:var(--sk-tbox, var(--sk-selection, #017AFD))" stroke-width="${z}" stroke-dasharray="${4 * z},${3 * z}" pointer-events="none"/>`];
     if (t.mode === 'select' && !locks.sizeAngle) {
       const H = TBOX.handle[lay.k], hit = TBOX.hit[lay.k];
@@ -147,15 +157,18 @@ export function transformBoxMarkup(state, z, view = null) {
           ` class="tbox-handle" data-handle="scale-${c.id}" role="button" aria-label="Scale ${esc(name)}" style="cursor:${c.id === 'nw' || c.id === 'se' ? 'nwse' : 'nesw'}-resize"`));
       }
     }
-    parts.push(padlock('sizeAngle', locks.sizeAngle, lay.locks.sizeAngle, lay, t.gid, name));
-    parts.push(padlock('full', locks.full, lay.locks.full, lay, t.gid, name));
-    out.push(`<g class="tbox" data-group-id="${esc(t.gid)}" data-mode="${t.mode}">${parts.join('')}</g>`);
+    if (t.gid) {
+      parts.push(padlock('sizeAngle', locks.sizeAngle, lay.locks.sizeAngle, lay, t.gid, name));
+      parts.push(padlock('full', locks.full, lay.locks.full, lay, t.gid, name));
+    }
+    const idAttr = t.gid ? `data-group-id="${esc(t.gid)}"` : `data-shape-id="${esc(t.shapeId)}"`;
+    out.push(`<g class="tbox" ${idAttr} data-mode="${t.mode}">${parts.join('')}</g>`);
   }
   const d = state.drag && state.drag.type === DRAG_TYPES.TRANSFORM ? state.drag : null;
   if (d && d.readout) out.push(label({ x: d.readout.world.x + 14 * z, y: d.readout.world.y - 18 * z }, z, d.readout.text, 'tbox-readout', 'var(--sk-tbox, var(--sk-selection, #017AFD))', false, view));
   const tp = currentTip();
   if (tp) {
-    const b = groupBox(state, tp.gid), right = !!b && tp.world.x > b.cx;
+    const b = tp.gid ? groupBox(state, tp.gid) : shapeBox(state, tp.shapeId), right = !!b && tp.world.x > b.cx;
     out.push(label({ x: tp.world.x + (right ? 12 : -12) * z, y: tp.world.y + 30 * z }, z, tp.text, 'tbox-tip', 'var(--sk-error, #ef4444)', right, view));
   }
   return out.join('');
@@ -174,9 +187,9 @@ export function transformBoxPointerDown(e, svg, state, notify = () => {}) {
   const touch = e.pointerType === 'touch' || !!e.isTouch;
   const z = getZoomFactor(svg), isCoarse = coarse();
   for (const target of boxTargets(state)) {
-    const box = groupBox(state, target.gid);
+    const box = targetBox(state, target);
     if (!box) continue;
-    const lay = boxLayout(box, z, isCoarse), locks = groupLockState(state, target.gid);
+    const lay = boxLayout(box, z, isCoarse), locks = targetLocks(state, target);
     const hit = hitBox(svg, lay, target, locks, e.clientX, e.clientY, touch);
     if (!hit) continue;
     if (hit.lock) {
@@ -186,10 +199,10 @@ export function transformBoxPointerDown(e, svg, state, notify = () => {}) {
     }
     const handleAt = hit.handle === 'rotate' ? lay.rotate : hit.corner;
     const probe = hit.handle === 'rotate' ? { pivot: lay.centre, angle: 0.01, scale: 1 } : { pivot: hit.corner.opposite, angle: 0, scale: 1.01 };
-    const pre = planGroupTransform(state, target.gid, probe);
-    if (!pre.ok) { showTip(target.gid, pre.reason, handleAt); return true; }
+    const pre = planTarget(state, target, probe);
+    if (!pre.ok) { showTip(target.gid, pre.reason, handleAt, target.shapeId); return true; }
     state.drag = {
-      type: DRAG_TYPES.TRANSFORM, gid: target.gid, handle: hit.handle, corner: hit.corner || null, box, lay, handleAt,
+      type: DRAG_TYPES.TRANSFORM, gid: target.gid || null, shapeId: target.shapeId || null, handle: hit.handle, corner: hit.corner || null, box, lay, handleAt,
       startClient: { x: e.clientX, y: e.clientY }, startWorld: screenToWorld(svg, e.clientX, e.clientY), pointerId: e.pointerId,
       start: snapshotTransform(state), undo: state.captureUndoSnapshot(), moved: false, op: null, readout: null, jointIds: [],
     };
@@ -221,8 +234,8 @@ export function transformBoxPointerMove(e, svg, state) {
   const w = screenToWorld(svg, e.clientX, e.clientY);
   const op = gestureOp(d, w, !!e.shiftKey);
   restoreTransform(state, d.start);
-  const plan = planGroupTransform(state, d.gid, op);
-  if (!plan.ok) { d.op = null; d.readout = null; showTip(d.gid, plan.reason, d.handleAt); return true; }
+  const plan = planTarget(state, d, op);
+  if (!plan.ok) { d.op = null; d.readout = null; showTip(d.gid, plan.reason, d.handleAt, d.shapeId); return true; }
   applyGroupTransform(state, plan, op, { removals: false });
   settleTransform(state, plan.joints, SolverConfig.QUICK_SOLVE || 8);
   d.op = op;
@@ -245,30 +258,31 @@ export function transformBoxPointerUp(e, svg, state) {
   const d = state.drag;
   if (!d || d.type !== DRAG_TYPES.TRANSFORM) return false;
   state.drag = null;
-  if (!d.moved) { restoreTransform(state, d.start); openTransformInput(svg, state, d.gid, d.handle, d.handleAt); return true; }
+  if (!d.moved) { restoreTransform(state, d.start); openTransformInput(svg, state, d.gid, d.handle, d.handleAt, d.shapeId); return true; }
   if (!d.op) { restoreTransform(state, d.start); return true; }
-  commitTransform(state, d.gid, d.op, { undo: d.undo, start: d.start, at: d.handleAt });
+  commitTransform(state, d.gid, d.op, { shapeId: d.shapeId || null, undo: d.undo, start: d.start, at: d.handleAt });
   return true;
 }
 
 /** THE commit every box entry ends in (the handle's release, a typed value): #core/transform.js runGroupTransform from the state as it was
  *  (`start`: the gesture's rollback point; the preview is first put back), the confirm when it asks one, ONE undo step (`undo`: the snapshot
  *  taken before anything moved). A refusal: everything back, the reason at `at`. -> a Promise of the result. */
-export async function commitTransform(state, gid, op, { undo = state.captureUndoSnapshot(), start = null, at = null, notify = null } = {}) {
+export async function commitTransform(state, gid, op, { shapeId = null, undo = state.captureUndoSnapshot(), start = null, at = null, notify = null } = {}) {
   if (start) restoreTransform(state, start);
   const kind = Math.abs(op.angle || 0) > 1e-12 ? 'rotate' : 'scale';
-  let res = runGroupTransform(state, gid, op);
+  const target = { gid: gid || null, shapeId: shapeId || null };
+  let res = runTarget(state, target, op);
   if (res.needsConfirm) {
     const begin = snapshotTransform(state);
     applyGroupTransform(state, res.plan, op, { removals: false }); // the user sees what the confirm is about
     const choice = await openChoiceModal({ label: res.needsConfirm, options: [{ id: 'rotate', label: 'Rotate' }] });
     restoreTransform(state, begin);
     if (!choice) return { ok: false, cancelled: true };
-    res = runGroupTransform(state, gid, op, { confirmed: true });
+    res = runTarget(state, target, op, { confirmed: true });
   }
   if (!res.ok) {
-    const text = `Can't ${kind} ${nameOf(state, gid)}: ${res.reason}`;
-    if (at) showTip(gid, text, at); else if (notify) notify(text, 'warning');
+    const text = `Can't ${kind} ${nameOf(state, gid, shapeId)}: ${res.reason}`;
+    if (at) showTip(gid, text, at, shapeId); else if (notify) notify(text, 'warning');
     return res;
   }
   state.saveStateForce(TRANSFORM_UNDO_LABELS[kind], undo);
@@ -302,24 +316,25 @@ export function parseTransformInput(kind, text, box) {
 }
 
 /** Open the typed angle (kind 'rotate') or scale ('scale') of group `gid`, beside `world` (its handle). Enter runs it, Esc closes. */
-export function openTransformInput(svg, state, gid, kind, world) {
+export function openTransformInput(svg, state, gid, kind, world, shapeId = null) {
   closeTransformInput();
   if (typeof document === 'undefined') return null;
   ensureNumericInputStyles();
-  const box = groupBox(state, gid), name = nameOf(state, gid);
+  const target = { gid: gid || null, shapeId: shapeId || null };
+  const box = targetBox(state, target), name = nameOf(state, gid, shapeId);
   const el = document.createElement('input');
   el.id = TRANSFORM_INPUT_ID; el.type = 'text'; el.className = 'dim-input';
   el.setAttribute('aria-label', kind === 'rotate' ? `Rotate ${name} by (degrees, counter-clockwise)` : `Scale ${name}: a percent, or a width with its unit`);
   const initial = kind === 'rotate' ? '0' : '100%';
   el.value = initial; el.style.position = 'fixed'; el.style.width = '96px';
   document.body.appendChild(el);
-  openBox = { el, gid, kind };
+  openBox = { el, gid, shapeId, kind };
   placeAnchoredBox({ el, svg, world });
   const run = async () => {
-    const op = parseTransformInput(kind, el.value, groupBox(state, gid) || box);
-    if (op.error) { el.setAttribute('aria-invalid', 'true'); showTip(gid, op.error, world); return; }
+    const op = parseTransformInput(kind, el.value, targetBox(state, target) || box);
+    if (op.error) { el.setAttribute('aria-invalid', 'true'); showTip(gid, op.error, world, shapeId); return; }
     closeTransformInput();
-    await commitTransform(state, gid, op, { at: world });
+    await commitTransform(state, gid, op, { shapeId, at: world });
   };
   el.addEventListener('input', () => el.removeAttribute('aria-invalid'));
   el.addEventListener('keydown', (ev) => {
@@ -339,7 +354,7 @@ export function openTransformInput(svg, state, gid, kind, world) {
 
 /** TASK 753: a group drag that leaves the click radius on a FULL-LOCKED group: the reason at the box (the solver holds it: nothing moves). */
 export function noteGroupDragStart(svg, state) {
-  const t = boxTargets(state).find((x) => x.mode === 'select');
+  const t = boxTargets(state).find((x) => x.mode === 'select' && x.gid);
   if (!t) return;
   const holder = lockHolder(state, t.gid, 'full');
   if (!holder) return;

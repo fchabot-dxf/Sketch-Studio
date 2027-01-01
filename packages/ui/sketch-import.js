@@ -193,7 +193,7 @@ export function importIntoSketch(text, fileName, controller, options = {}) {
   // action (the shared toast, every app); nothing is closed unless the user picks it, and that is its own undo step after the import's
   const closeOffer = offerToCloseImported(st, shapes, showNotification);
   const detail = skipped.map((s) => `${s.tag} ${s.reason} ×${s.count}`).join('; ');
-  const message = `Imported ${shapes.length} shapes → ${sketch.name} @ ${label}${assumed ? ' (assumed)' : ''}` +
+  const message = `Imported ${shapes.length} ${shapes.length === 1 ? 'shape' : 'shapes'} → ${sketch.name} @ ${label}${assumed ? ' (assumed)' : ''}` +
     (construction ? ` · ${construction} construction` : '') + (extra ? ` · ${extra}` : '') + (skipN ? ` · ${skipN} skipped/degraded: ${detail}` : '');
   return { ok: true, message, imported: shapes.length, sketch, format, fitted, closeOffer };
 }

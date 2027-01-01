@@ -78,7 +78,27 @@ function seedDemo(engine, state) {
 // opts.grid: boolean — OPTIONAL: draw the shared GRID_MODE-driven canvas grid (#ui/canvas-grid.js) behind the geometry.
 // Omitted/false (default) = no grid on this canvas = byte-identical. One grid per page (it owns url(#grid) ids).
 export function solveWhileEditing(s) {
-  return !!(s && (s.drag || s.active || (s.selectedShapes && s.selectedShapes.size > 0)));
+  if (!s) return false;
+  if (s.drag || s.active) {
+    if (s.active) return true;
+    // TASK 1210: pure-artwork drag / transform moves subpaths directly with zero solver joints.
+    const d = s.drag;
+    if (d.artworks && d.artworks.length && (!d.jointIds || !d.jointIds.length) && !d.body) return false;
+    if (d.type === 'transform' && d.shapeId && !d.gid) return false;
+    return true;
+  }
+  if (s.selectedShapes && s.selectedShapes.size > 0) {
+    if (Array.isArray(s.shapes) && s.shapes.length > 0) {
+      const byId = new Map(s.shapes.map((sh) => [sh && sh.id, sh]));
+      for (const id of s.selectedShapes) {
+        const sh = byId.get(id);
+        if (!sh || sh.type !== 'artwork') return true;
+      }
+      return false;
+    }
+    return true;
+  }
+  return false;
 }
 
 export function mountSketch(svgEl, opts = {}) {

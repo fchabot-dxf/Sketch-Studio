@@ -14,6 +14,7 @@
 // floats just above the footer's buttons instead of taking a place in their row, and drops its label WORDS (the numbers stay): "42.5 mm",
 // "31.416 mm · R 10 mm", "62.832 mm · Ø 20 mm", "3 · 120.3 mm". It never takes a press (pointer-events: none): dimensions are what edit a curve.
 import { curveMeasure } from '#core/curve-kinds.js';
+import { artworkSubpathCount } from '#core/artwork.js';
 import { lengthText } from '#core/settings-manager.js';
 import { SHORT_VIEWPORT_QUERY } from '#ui/short-viewport.js';
 import { shapeWord } from '#ui/geometry-labels.js';
@@ -49,10 +50,22 @@ export function selectionReadout(state) {
   // the selected shapes: one pass over state.shapes testing the selection Set (the state keeps no id -> shape map; 5000 shapes: 0.041 ms per pass, a Map
   // built per call 0.16 ms: WORK-LOG TURN 1174)
   const ms = [];
+  const artworks = [];
   for (const s of state.shapes) {
     if (!s || !state.selectedShapes.has(s.id)) continue;
+    if (s.type === 'artwork') { artworks.push(s); continue; }
     const m = measureOf(s, state);
     if (m) ms.push(m);
+  }
+  if (!ms.length && artworks.length) {
+    let parts;
+    if (artworks.length === 1) {
+      const n = artworkSubpathCount(artworks[0]);
+      parts = [{ t: `${shapeWord('artwork')} · `, word: true }, { t: String(n) }, { t: n === 1 ? ' subpath' : ' subpaths', word: true }];
+    } else {
+      parts = [{ t: String(artworks.length) }, { t: ' artwork shapes', word: true }];
+    }
+    return { text: parts.map((p) => p.t).join(''), parts };
   }
   if (!ms.length) return null;
   let parts;

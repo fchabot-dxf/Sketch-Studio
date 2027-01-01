@@ -58,7 +58,8 @@ function showCoincidentGlyphsForCluster(state, cluster){
 import { selectPick, applyHoverPriority } from '#ui/hover-manager.js';
 import { findConnectedChain } from '#core/loop-finder.js'; // TASK 588: the double-click chain
 import { inertEntities, isConstraintInert, isJointInert, isShapeInert } from '#core/sketch-model.js'; // TASK 577: locked / hidden sketches are out of reach
-import { selectUnit, shapesInGroup, enteredGroup, enterGroup, leaveGroups, isInGroup, stepOutOfGroup, groupIndex, pickOwner, textOfGroup } from '#core/group-model.js'; // TASK 751: user groups, one level at a time
+import { selectUnit, shapesInGroup, enteredGroup, enterGroup, leaveGroups, isInGroup, stepOutOfGroup, groupIndex, pickOwner, textOfGroup, lockHolder, selectedGroups } from '#core/group-model.js'; // TASK 751: user groups, one level at a time
+import { mapArtworkPoints, artworkMarqueeHit } from '#core/artwork.js'; // TASK 1210: drag move & marquee on whole artwork shapes
 import { openTextEditor } from '#ui/input-handlers/text-tool.js'; // TASK 845: a double click on a text edits it
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -350,6 +351,33 @@ function dragControls(state, initial) {
         .map(s => ({ shape: s, c1: [...s.c1], c2: [...s.c2] }));
 }
 
+// TASK 1210: artwork shapes carried by a drag (immutable subpaths snapshots from press; moved via mapArtworkPoints).
+function dragArtworks(state, shapeIds) {
+    const ids = shapeIds instanceof Set ? shapeIds : new Set(shapeIds || []);
+    const list = (state.shapes || [])
+        .filter(s => s && s.type === 'artwork' && ids.has(s.id))
+        .map(s => ({ shape: s, subpaths: s.subpaths }));
+    const locked = list.some(({ shape }) => shape.fixed === true)
+        || selectedGroups(state).some(gid => !!lockHolder(state, gid, 'full'));
+    return { list, locked };
+}
+
+function carryArtworkShapes(state, drag, wpt) {
+    if (!drag || !drag.artworks || !drag.artworks.length || drag.artworkLocked) return;
+    let dx = 0, dy = 0;
+    if (drag.jointIds && drag.jointIds.length > 0) {
+        const jid = drag.jointIds.find(id => drag.initial && drag.initial.has(id) && state.joints.has(id));
+        if (!jid) return;
+        const j = state.joints.get(jid), j0 = drag.initial.get(jid);
+        dx = j.x - j0.x; dy = j.y - j0.y;
+    } else if (wpt && drag.startWorld) {
+        dx = wpt.x - drag.startWorld.x; dy = wpt.y - drag.startWorld.y;
+    }
+    for (const entry of drag.artworks) {
+        entry.shape.subpaths = mapArtworkPoints(entry.subpaths, (p) => ({ x: p.x + dx, y: p.y + dy }));
+    }
+}
+
 function startGroupDrag(e, svg, state, primaryId, click) {
     const startWorld = screenToWorld(svg, e.clientX, e.clientY); // the selection moves by the CURSOR's displacement (no jump to the press point)
     const ids = new Set(state.selectedJoints || []);
@@ -360,8 +388,9 @@ function startGroupDrag(e, svg, state, primaryId, click) {
     // TASK 751: a bezier's two control points are shape DATA, not solver points (#core/shapes.js makeBezier): the group drag carries each with
     // its own end joint (c1 with joints[0], c2 with joints[1]), from where they were at the press (carryControlPoints)
     const controls = dragControls(state, initial);
-    state.drag = { type: DRAG_TYPES.CLUSTER, group: true, id: primaryId, jointIds, initial, startWorld, lastTarget: startWorld, arcRims: [], click, pointerId: e.pointerId, controls };
-    dbg.log('selection', '[selection-tools] group drag', { joints: jointIds.length, click });
+    const { list: artworks, locked: artworkLocked } = dragArtworks(state, state.selectedShapes);
+    state.drag = { type: DRAG_TYPES.CLUSTER, group: true, id: primaryId, jointIds, initial, startWorld, lastTarget: startWorld, arcRims: [], click, pointerId: e.pointerId, controls, artworks, artworkLocked };
+    dbg.log('selection', '[selection-tools] group drag', { joints: jointIds.length, artworks: artworks.length, click });
     return true;
 }
 
@@ -384,7 +413,7 @@ function selectAndDrag(e, svg, state, ids, hitShape) {
     if (!state.selectedShapes) state.selectedShapes = new Set();
     for (const id of ids) state.selectedShapes.add(id);
     const first = (state.shapes || []).find(s => s.id === ids[0]);
-    if ((state.selectedShapes.size + (state.selectedJoints ? state.selectedJoints.size : 0)) > 1) return startGroupDrag(e, svg, state, (first && first.joints && first.joints[0]) || null, null);
+    if ((state.selectedShapes.size + (state.selectedJoints ? state.selectedJoints.size : 0)) > 1 || (!hitShape && first && first.type === 'artwork')) return startGroupDrag(e, svg, state, (first && first.joints && first.joints[0]) || null, null);
     return hitShape ? startShapeDrag(e, svg, state, hitShape) : true;
 }
 
@@ -603,14 +632,18 @@ function startShapeDrag(e, svg, state, hitShape) {
         const j = state.joints.get(id);
         if (j) initialPositions.set(id, { x: j.x, y: j.y });
     }
+    const { list: artworks, locked: artworkLocked } = hitShape.shape.type === 'artwork' ? dragArtworks(state, [id]) : { list: [], locked: false };
+    const startWorld = hitShape.shape.type === 'artwork' ? screenToWorld(svg, e.clientX, e.clientY) : { x: hitShape.pt.x, y: hitShape.pt.y };
     state.drag = {
         type: DRAG_TYPES.LINE,
         id: hitShape.shape.id,
         jointIds: jointIds,
         initial: initialPositions,
-        startWorld: { x: hitShape.pt.x, y: hitShape.pt.y },
-        lastTarget: { x: hitShape.pt.x, y: hitShape.pt.y },
-        pointerId: e.pointerId
+        startWorld,
+        lastTarget: startWorld,
+        pointerId: e.pointerId,
+        artworks,
+        artworkLocked,
     };
     // TASK 538: the BODY point = the point of the shape that was grabbed, fixed ONCE here by its parameter (t along a line, the angle
     // on a circle / arc rim) through the shape kind's declared entry (definitions.js BODY_POINTS); the solver's spring pulls that point.
@@ -713,7 +746,8 @@ export function handleSelectionPointerMove(e, svg, state) {
     }
 
     if (state.currentTool !== TOOL_MODES.SELECT) return false;
-    ensureDragUndo(state); // TASK 545: the first move of a geometry drag takes its ONE undo snapshot, before anything moves
+    const isPureArtwork = !state.drag.body && (!state.drag.jointIds || state.drag.jointIds.length === 0) && state.drag.artworks && state.drag.artworks.length > 0;
+    if (!(isPureArtwork && state.drag.artworkLocked)) ensureDragUndo(state); // TASK 545: the first move of a geometry drag takes its ONE undo snapshot, before anything moves
 
     // 2. Standard Dragging (Joints/Lines)
     const wpt = screenToWorld(svg, e.clientX, e.clientY);
@@ -730,6 +764,13 @@ export function handleSelectionPointerMove(e, svg, state) {
     if (state.drag.group && !selectionState.isDragging) return true; // TASK 588: a group drag moves once the pointer leaves the click radius
     if (state.drag.group && !state.drag.moveNoted) { state.drag.moveNoted = true; noteGroupDragStart(svg, state); } // TASK 753: a full-locked group says why it stays
 
+    // TASK 1210: pure-artwork drag translates subpaths directly via mapArtworkPoints with ZERO solver calls.
+    if (isPureArtwork) {
+        if (!state.drag.artworkLocked) carryArtworkShapes(state, state.drag, wpt);
+        state.drag.lastPointer = wpt;
+        return true;
+    }
+
     // Drag step (TASK 548): a JOINT drag never moves its target more than MAX_DRAG_STEP world units in one go (a lag spike, focus loss or a
     // fast flick is a huge jump). A longer pointer jump is walked as straight sub-moves of at most that length from the last pointer
     // position, each through the whole step below (mask, inference, target, solve) as a pointer event there would be, solved to convergence
@@ -744,6 +785,7 @@ export function handleSelectionPointerMove(e, svg, state) {
     for (let k = 1; k < n; k++) dragToward(e, svg, state, { x: from.x + (wpt.x - from.x) * k / n, y: from.y + (wpt.y - from.y) * k / n }, false);
     dragToward(e, svg, state, wpt, true);
     carryControlPoints(state, state.drag); // TASK 751 (a group drag); TASK 762 (a bezier's body drag)
+    carryArtworkShapes(state, state.drag, wpt); // TASK 1210: mixed selection moves artwork alongside solved pieces
     state.drag.lastPointer = wpt;
     return true;
 }
@@ -1030,7 +1072,9 @@ export function handleSelectionPointerUp(e, svg, state) {
         const inert = inertEntities(state); // TASK 577: a marquee selects nothing of a locked or hidden sketch
         const boxed = new Set(); // the shapes the box takes (window: every point inside; crossing: any)
         state.shapes.forEach(s => {
-            if (s.joints && !isShapeInert(inert, s.id)) {
+            if (s.type === 'artwork' && !isShapeInert(inert, s.id)) {
+                if (artworkMarqueeHit(s, { x1, y1, x2, y2 }, selectionState.selectMode)) boxed.add(s.id);
+            } else if (s.joints && !isShapeInert(inert, s.id)) {
                 const joints = s.joints.map(jid => state.joints.get(jid)).filter(j => j);
                 if (joints.length > 0) {
                     const allIn = joints.every(j => inRect(j));
@@ -1076,7 +1120,10 @@ export function handleSelectionPointerUp(e, svg, state) {
     // Cleanup drag targets so joints stop trying to follow the mouse (a body drag: its shape's one target, task 538), BEFORE a
     // snap-on-release below solves (TASK 575: the one release, #core/sketch-state.js releaseDragTargets)
     releaseDragTargets(state, state.drag);
-    if (state.drag) carryControlPoints(state, state.drag); // TASK 751 / 762: where the last frames left the end joints
+    if (state.drag) {
+        carryControlPoints(state, state.drag); // TASK 751 / 762: where the last frames left the end joints
+        if (state.drag.jointIds && state.drag.jointIds.length > 0) carryArtworkShapes(state, state.drag, state.drag.lastPointer);
+    }
     if (state.drag && state.drag.group && selectionState.isDragging && boxTargets(state).some((t) => t.mode === 'select')) track('group-move'); // TASK 753: a whole group moved
 
     // TASK 588: a group drag adds nothing on release; released without a move it was a click on the pressed member: that entity alone is

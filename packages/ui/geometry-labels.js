@@ -5,7 +5,7 @@
 import { referenceShape } from '#core/reference-lines.js';
 import { constraintType } from '#core/constraint-registry.js'; // TASK 1059: a type whose joints are separate points (its `jointsArePoints` facet); TASK 1060: onCurve, pointOnPair, rowJoin; TASK 1062: aboutLine; TASK 1065: segmentOf
 
-const SHAPE_BASE = { line: 'Line', arc: 'Arc', circle: 'Circle', bezier: 'Bezier' };
+const SHAPE_BASE = { line: 'Line', arc: 'Arc', circle: 'Circle', bezier: 'Bezier', artwork: 'Artwork' };
 /** TASK 1174: the word naming a shape of type `type` ("Line", "Arc", "Circle", "Bezier"; another type capitalised): the labels' below, the selection readout's. */
 export const shapeWord = (type) => SHAPE_BASE[type] || String(type || 'Shape').replace(/^./, (ch) => ch.toUpperCase());
 const JOINT_ROLES = { line: ['start', 'end'], arc: ['center', 'start', 'end'], circle: ['center', 'rim'], bezier: ['start', 'end'] };

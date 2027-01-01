@@ -31,6 +31,7 @@ import { commitDimensionEdits } from '#core/dimension-seams.js';
 import { isPatternConstraint, patternRefs, remapPattern } from '#core/pattern.js';
 import { matchShortcut } from '#ui/shortcuts.js'; // TASK 727: the clipboard keys are declared there
 import { copyGroups, wholeGroupsOf, enteredGroup } from '#core/group-model.js'; // TASK 756: a pasted copy of a whole user group is a group
+import { mapArtworkPoints } from '#core/artwork.js'; // TASK 1210: translate artwork subpaths immutably on paste
 import { syncTextOutlines } from '#ui/text-fonts.js'; // TASK 845: a pasted text gets its letters (the clipboard, a document, never carries them)
 import { showNotification } from '#ui/notification-manager.js';
 
@@ -150,6 +151,8 @@ export function pasteDocument(state, document, { step = 1, unit = 'mm' } = {}) {
       if (s.groupId) copy.groupId = groupOf(s.groupId); // the renderer's closed-shape key: the copy is its own closed shape
       if (Array.isArray(s.c1)) copy.c1 = [s.c1[0] + dx, s.c1[1] + dy]; // a bezier's control points are absolute data
       if (Array.isArray(s.c2)) copy.c2 = [s.c2[0] + dx, s.c2[1] + dy];
+      if (s.type === 'artwork') copy.subpaths = mapArtworkPoints(s.subpaths, (p) => ({ x: p.x + dx, y: p.y + dy }));
+      if (s.paint) copy.paint = { stroke: s.paint.stroke || null, fill: s.paint.fill || null };
       if (s.filletSharp) { if (jointMap.has(s.filletSharp)) copy.filletSharp = jointMap.get(s.filletSharp); else delete copy.filletSharp; }
       state.shapes.push(copy);
       copies.set(s.id, copy);

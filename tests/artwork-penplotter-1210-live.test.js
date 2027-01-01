@@ -157,7 +157,7 @@ await (async () => {
     await shot('ring-after.png');
 
     // ── 4. Save (autosave buffer) & reload preserves v4 artwork shapes ──
-    await sleep(500);
+    await cdp.flushAutosave();
     await navigate(appUrl, 15000);
     await waitFor(`!!window.__sketch && !!window.__draw && document.getElementById('design-canvas')?.dataset.docReady === '1'`, 'Pen Plotter ready after reload', 15000);
     const afterReload = await evalJs(`(() => {

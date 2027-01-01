@@ -266,12 +266,7 @@ function medianPatchRgb(img, cx, cy) {
     assert.equal(afterUndo.jointCount, 1, `Ctrl+Z must restore origin-only joints: ${JSON.stringify(afterUndo)}`);
 
     // ── Save & open the SAME design in Pen Plotter (shared open-tabs carry, NO resetBufferLive!) ──
-    await evalJs(`(async () => {
-      const { getEditBuffer } = await import('/apps/trace/src/edit-view.js');
-      const buf = getEditBuffer();
-      if (buf && typeof buf.saveNow === 'function') await buf.saveNow();
-    })()`);
-    await sleep(400);
+    await cdp.flushAutosave();
 
     await navigate(plotterUrl, 15000);
     await waitFor(

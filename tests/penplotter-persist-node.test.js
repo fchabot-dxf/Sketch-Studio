@@ -39,7 +39,9 @@ let before, storedId;
     app.press(doc.getElementById('addPlotColor'));
     assert(doc.querySelectorAll('#plotColors .pc-row').length >= 1, 'pen row added');
     const shapes = app.state.shapes;
-    const circle = (shapes.find((s) => s.type === 'circle') || shapes[1]).id; // TASK 1210: SVG elements land as whole artwork shapes (shapes[0]=path, shapes[1]=circle)
+    const circleShape = shapes.find((s) => s.paint && s.paint.fill === '#00ff00');
+    assert.strictEqual(circleShape && circleShape.type, 'artwork', 'imported circle lands as whole artwork shape');
+    const circle = circleShape.id;
     const lines = shapes.map((s) => s.id).filter((i) => i !== circle);
     state.doc = { w: 100, h: 80 };
     const a = makeToolpath('Tri', 'outline'); a.targetShapeIds = lines; a.plotColorId = state.plotColors[0].id; a.outline.passes = 2; a.outline.style = 'dashed';

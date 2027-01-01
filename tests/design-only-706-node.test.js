@@ -111,7 +111,7 @@ const RECT = '<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100m
       pp.router.showStage(stage);
       const res = pp.importFile(RECT, 'from-' + stage + '.svg');
       const status = doc.getElementById('importStatus');
-      eq([res.ok, pp.router.currentStageId(), status.closest('section.stage').hidden, /^Imported 1 shapes/.test(status.textContent)], [true, 'design', false, true],
+      eq([res.ok, pp.router.currentStageId(), status.closest('section.stage').hidden, /^Imported 1 shape\b/.test(status.textContent)], [true, 'design', false, true],
         `Pen Plotter: an import started on ${stage} lands in Design, its result line shown`);
     }
     pp.router.showStage('toolpath');

@@ -22,11 +22,12 @@ import { resetBufferLive } from './reset-buffer.js';
 import { runHostShow } from './host-show.js';
 
 const LETTERS = fs.readFileSync(path.resolve('tests/fixtures/svg/letters-756.svg'), 'utf8');
-const FILE_N = 41, O_N = 8; // the fixture: 41 curves in the file group; the letter O = outline + hole = 8 lines
 
-/** host = { name, url, canvas: '#svgCanvas' | '#design-canvas', canvasId, show: js that shows the Design tab (or null) }; phase = 'desktop' | 'phone'
+/** host = { name, url, canvas: '#svgCanvas' | '#design-canvas', canvasId, show: js that shows the Design tab (or null), whole?: boolean }; phase = 'desktop' | 'phone'
  *  (one test file per app and phase, so each stays short). */
 export async function runGroupsLive(host, phase) {
+  const whole = !!host.whole; // TASK 1210: Pen Plotter (& Trace in Slice 3) import each SVG element as 1 whole `artwork` shape (7 elements in letters-756.svg, no per-letter child group)
+  const FILE_N = whole ? 7 : 41, O_N = whole ? 1 : 8;
   const EVID = path.resolve('.evidence/756');
   fs.mkdirSync(EVID, { recursive: true });
   const cdp = await launchBrowser({ tag: '756-' + host.name + '-' + phase, width: 1280, height: 800 });
@@ -49,13 +50,13 @@ export async function runGroupsLive(host, phase) {
   const lit = () => evalJs(`[...new Set([...document.querySelectorAll('${C} .shape-elem')].filter((e) => /--sk-selection|#017afd/i.test(e.getAttribute('style') || '')).map((e) => e.dataset.shapeId))].length`);
   const dimmed = () => evalJs(`new Set([...document.querySelectorAll('g.sketch-inactive [data-shape-id]')].map((e) => e.dataset.shapeId)).size`);
   const geo = () => evalJs(`(() => { const o = {}; for (const e of document.querySelectorAll('${C} .shape-elem')) { if (!/--sk-selection|#017afd/i.test(e.getAttribute('style') || '')) continue; const a = (k) => +e.getAttribute(k);
-    o[e.dataset.shapeId] = e.tagName === 'line' ? [a('x1'), a('y1'), a('x2'), a('y2')] : e.tagName === 'circle' ? [a('cx'), a('cy')] : null; } return o; })()`);
+    o[e.dataset.shapeId] = e.tagName === 'line' ? [a('x1'), a('y1'), a('x2'), a('y2')] : e.tagName === 'circle' ? [a('cx'), a('cy')] : e.tagName === 'path' ? ((e.getAttribute('d') || '').match(/-?\\d*\\.?\\d+(?:e[-+]?\\d+)?/gi) || []).map(Number) : null; } return o; })()`);
   const rigid = (g0, g1) => { const ks = Object.keys(g0).filter((k) => g0[k] && g1[k]); const v = [g1[ks[0]][0] - g0[ks[0]][0], g1[ks[0]][1] - g0[ks[0]][1]]; let spread = 0; for (const k of ks) for (let i = 0; i < g0[k].length; i += 2) spread = Math.max(spread, Math.hypot(g1[k][i] - g0[k][i] - v[0], g1[k][i + 1] - g0[k][i + 1] - v[1])); return { n: ks.length, v, spread }; };
   // a point on the left edge of the letter O (the drawing's leftmost element: O's outline), the drawing's screen box, the dot (rightmost element)
   const where = () => evalJs(`(() => { const els = ${SHAPES}.filter((e) => e.getClientRects().length); const rs = els.map((e) => ({ e, r: e.getBoundingClientRect() }));
     const L = rs.reduce((a, b) => (b.r.left < a.r.left ? b : a)), R = rs.reduce((a, b) => (b.r.right > a.r.right ? b : a));
     const box = { x: Math.min(...rs.map((q) => q.r.left)), y: Math.min(...rs.map((q) => q.r.top)), r: Math.max(...rs.map((q) => q.r.right)), b: Math.max(...rs.map((q) => q.r.bottom)) };
-    return { o: { x: L.r.left + L.r.width / 2, y: L.r.top + L.r.height / 2 }, dot: { x: R.r.right - 0.5, y: R.r.top + R.r.height / 2 }, box, clip: { x: Math.max(0, box.x - 20), y: Math.max(0, box.y - 20), width: box.r - box.x + 40, height: box.b - box.y + 40 } }; })()`);
+    return { o: { x: ${whole ? 'L.r.left + 1' : 'L.r.left + L.r.width / 2'}, y: L.r.top + L.r.height / 2 }, dot: { x: R.r.right - 0.5, y: R.r.top + R.r.height / 2 }, box, clip: { x: Math.max(0, box.x - 20), y: Math.max(0, box.y - 20), width: box.r - box.x + 40, height: box.b - box.y + 40 } }; })()`);
   const menuIds = () => evalJs(`[...document.querySelectorAll('.sk-context-menu .sk-context-item')].map((r) => r.dataset.id)`);
   const menuRow = (id) => evalJs(`(() => { const r = document.querySelector('.sk-context-menu .sk-context-item[data-id="${id}"]').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, h: r.height }; })()`);
   const openApp = async (label) => {
@@ -85,18 +86,21 @@ export async function runGroupsLive(host, phase) {
       const g0 = await geo();
       await mouseDrag(w.o, { x: w.o.x + 60, y: w.o.y + 30 });
       out.drag = rigid(g0, await geo());
-      assert.ok(out.drag.n === FILE_N && Math.hypot(...out.drag.v) > 1 && out.drag.spread < 1e-6, `${host.name}: the drag moved every curve of the file by the same vector: ${JSON.stringify(out.drag)}`);
+      const tol = whole ? 2e-4 : 1e-6; // artworkToPathD formats d to 4 dp (0.0001 mm rounding ULP)
+      assert.ok(out.drag.n === FILE_N && Math.hypot(...out.drag.v) > 1 && out.drag.spread < tol, `${host.name}: the drag moved every curve of the file by the same vector: ${JSON.stringify(out.drag)}`);
       w = await where();
       await dblclick(w.o);
       out.enteredFile = { lit: await lit(), dimmed: await dimmed() };
       assert.deepStrictEqual(out.enteredFile, { lit: O_N, dimmed: 0 }, `${host.name}: a double click enters the file: the letter O selected (the whole drawing is the file: nothing outside it)`);
-      await sleep(300); await dblclick(w.o);
-      out.enteredO = { lit: await lit(), dimmed: await dimmed() };
-      out.enteredShot = await shot(`${host.name}-desktop-entered-letter-O-rest-dimmed.png`, w.clip);
-      assert.deepStrictEqual(out.enteredO, { lit: 1, dimmed: FILE_N - O_N }, `${host.name}: a second double click enters the letter O: one curve selected, the rest of the drawing dimmed`);
-      await sendRealKey(send, 'Escape', 'Escape', 27); await sleep(400);
-      out.escDimmed = await dimmed();
-      assert.strictEqual(out.escDimmed, 0, `${host.name}: Esc steps out of O (back in the file: nothing dimmed)`);
+      if (!whole) {
+        await sleep(300); await dblclick(w.o);
+        out.enteredO = { lit: await lit(), dimmed: await dimmed() };
+        out.enteredShot = await shot(`${host.name}-desktop-entered-letter-O-rest-dimmed.png`, w.clip);
+        assert.deepStrictEqual(out.enteredO, { lit: 1, dimmed: FILE_N - O_N }, `${host.name}: a second double click enters the letter O: one curve selected, the rest of the drawing dimmed`);
+        await sendRealKey(send, 'Escape', 'Escape', 27); await sleep(400);
+        out.escDimmed = await dimmed();
+        assert.strictEqual(out.escDimmed, 0, `${host.name}: Esc steps out of O (back in the file: nothing dimmed)`);
+      }
       await sendRealKey(send, 'Escape', 'Escape', 27); await sleep(400);
       await click(w.o);
       assert.strictEqual(await lit(), FILE_N, `${host.name}: Esc again: at the top, a click selects the file group`);
@@ -144,19 +148,22 @@ export async function runGroupsLive(host, phase) {
       await sleep(500);
       await touchDrag(w.o, { x: w.o.x + 30, y: w.o.y + 60 });
       out.phoneDrag = rigid(p0, await geo());
-      assert.ok(out.phoneDrag.n === FILE_N && Math.hypot(...out.phoneDrag.v) > 1 && out.phoneDrag.spread < 1e-6, `${host.name} phone: the touch drag moved the file rigidly: ${JSON.stringify(out.phoneDrag)}`);
+      const tol = whole ? 2e-4 : 1e-6; // artworkToPathD formats d to 4 dp (0.0001 mm rounding ULP)
+      assert.ok(out.phoneDrag.n === FILE_N && Math.hypot(...out.phoneDrag.v) > 1 && out.phoneDrag.spread < tol, `${host.name} phone: the touch drag moved the file rigidly: ${JSON.stringify(out.phoneDrag)}`);
       w = await where();
       await sleep(600);
       const dtap = async (p) => { await finger.doubleTap(p, { holdMs: 70, gapMs: 180, second: { x: p.x + 5, y: p.y + 5 } }); await sleep(600); }; // TASK 1064: the double tap sent whole
       await dtap(w.o);
       out.phoneEnteredFile = await lit();
       assert.strictEqual(out.phoneEnteredFile, O_N, `${host.name} phone: a double tap (7 px apart) enters the file: the letter O selected`);
-      await dtap(w.o);
-      out.phoneEnteredO = { lit: await lit(), dimmed: await dimmed() };
-      out.phoneEnteredShot = await shot(`${host.name}-phone-entered-letter-O-rest-dimmed.png`, { x: 0, y: Math.max(0, w.box.y - 40), width: 390, height: Math.min(400, w.box.b - w.box.y + 80) });
-      assert.deepStrictEqual(out.phoneEnteredO, { lit: 1, dimmed: FILE_N - O_N }, `${host.name} phone: a second double tap enters O: the rest dimmed`);
-      await tap(empty(w)); await sleep(600);
-      assert.strictEqual(await dimmed(), 0, `${host.name} phone: a tap on empty canvas steps out (back in the file)`);
+      if (!whole) {
+        await dtap(w.o);
+        out.phoneEnteredO = { lit: await lit(), dimmed: await dimmed() };
+        out.phoneEnteredShot = await shot(`${host.name}-phone-entered-letter-O-rest-dimmed.png`, { x: 0, y: Math.max(0, w.box.y - 40), width: 390, height: Math.min(400, w.box.b - w.box.y + 80) });
+        assert.deepStrictEqual(out.phoneEnteredO, { lit: 1, dimmed: FILE_N - O_N }, `${host.name} phone: a second double tap enters O: the rest dimmed`);
+        await tap(empty(w)); await sleep(600);
+        assert.strictEqual(await dimmed(), 0, `${host.name} phone: a tap on empty canvas steps out (back in the file)`);
+      }
       await tap(empty(w)); await sleep(600);
       await finger.longPress(w.o, { holdMs: 750 }); await sleep(300);
       out.phoneMenu = await menuIds();

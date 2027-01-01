@@ -39,7 +39,7 @@ await (async () => {
       const res = importFileToCore(${JSON.stringify(TEST_SVG)}, 'autofill-1209.svg', window.__sketch.controller);
       if (!res || !res.ok || !res.imported) throw new Error('SVG import failed: ' + JSON.stringify(res));
     })()`);
-    await waitFor(`window.__sketch.controller.state.shapes.length >= 12`, 'SVG shapes landed in #core sketch', 10000);
+    await waitFor(`window.__sketch.controller.state.shapes.length >= 5`, 'SVG shapes landed in #core sketch', 10000);
   };
 
   const openToolpathStage = async () => {

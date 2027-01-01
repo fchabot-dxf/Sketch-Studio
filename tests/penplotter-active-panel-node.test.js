@@ -39,7 +39,7 @@ try {
   const pt = app.toScreen(82, 25);
   app.dblclick(pt.x, pt.y);
   app.frames(2);
-  assert.deepStrictEqual([...P.selectedShapeIds].map((id) => app.state.shapes.find((s) => s.id === id).type), ['circle'], 'the double click selects the circle');
+  assert.deepStrictEqual([...P.selectedShapeIds].map((id) => app.state.shapes.find((s) => s.id === id).type), ['artwork'], 'the double click selects the imported circle artwork shape');
   pressEl('.sk-header-tab[data-tab="toolpath"]');
   assert(q('#addOutlineTp'), 'the toolpath stage (+ Outline there)');
 

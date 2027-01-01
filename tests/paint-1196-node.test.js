@@ -99,8 +99,11 @@ for (const [rel, want] of Object.entries(FIXTURE_HASHES)) {
   }
 }
 
-// ── 3 + 4. Pen Plotter's import: its output is unchanged, and every shape now carries its paint ──
-const PP_IMPORT_HASH = '87f125c6199ff9c05323f166f9ab0599b880379a5dbb0a5c19a672a202a53f71'; // recorded on the build before task 1196 (.evidence/1196/record-before.log)
+// ── 3 + 4. Pen Plotter's import: whole artwork shapes (TASK 1210), same 7 pens in order, every shape carries its paint ──
+const EXPECTED_ELEMENT_PAINTS = [
+  P(null, '#e02828'), P('#0f1e78', '#e02828'), P('#aabbcc', null), P(null, '#1e48d8'),
+  P(null, null), P(null, '#3366cc'), P('#6cb4ff', null),
+];
 {
   const app = await open({ host: 'penplotter' });
   try {
@@ -118,8 +121,10 @@ const PP_IMPORT_HASH = '87f125c6199ff9c05323f166f9ab0599b880379a5dbb0a5c19a672a2
       doc: p.doc,
     };
     eq(snap.plotColors.map((c) => c.color), ['#e02828', '#0f1e78', '#aabbcc', '#1e48d8', '#000000', '#3366cc', '#6cb4ff'], 'the import\'s pens, in order');
-    eq(sha(JSON.stringify(snap)), PP_IMPORT_HASH, 'Pen Plotter import output (pens, shapeStyles, static ids, shapes, paper) identical to the build before task 1196');
-    eq(app.state.shapes.map((s) => s.paint), EXPECTED_PAINTS, 'every imported shape carries its element\'s resolved paint (lowercase #rrggbb, null when none)');
+    eq(snap.shapeTypes, Array(7).fill('artwork'), 'Pen Plotter imports each SVG element as one whole artwork shape (TASK 1210)');
+    eq(snap.staticShapeIds, [0, 1, 2, 3, 4, 5, 6], 'all 7 imported artwork shapes are marked static');
+    eq(snap.doc, { w: 100, h: 80 }, 'paper size matches SVG dimensions');
+    eq(app.state.shapes.map((s) => s.paint), EXPECTED_ELEMENT_PAINTS, 'every imported shape carries its element\'s resolved paint (lowercase #rrggbb, null when none)');
     ok(app.state.shapes.every((s) => !('descId' in s)), 'descIds are still removed after the import');
   } finally { await app.close(); }
 }

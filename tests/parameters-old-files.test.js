@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { createEngine } from '#core/constraint-solver.js';
 import { createSketchState } from '#core/sketch-state.js';
-import { serializeDocument, deserializeDocument, validateDocument, DOCUMENT_VERSION } from '#core/document.js';
+import { serializeDocument, deserializeDocument, validateDocument, DOCUMENT_VERSION, MAX_DOCUMENT_VERSION } from '#core/document.js';
 import { serializeProjectFile, parseProjectFile } from '#ui/project-file.js';
 import { loadDrawings, buildDrawing } from './harness/coverage/prop-lib.js';
 
@@ -103,7 +103,7 @@ function checkLoad(label, doc, { sameAsInput = false } = {}) {
   assert(DOCUMENT_VERSION === 3, 'document version 3 (owner ruling O2: always write the new version; 3 = task 553, the angle sector)');
   assert(validateDocument({ version: 1, geometry: {} }).ok && validateDocument({ version: 2, geometry: {} }).ok, 'versions 1 and 2 are accepted');
   assert(validateDocument({ version: 3, geometry: {} }).ok, 'version 3 (this build) is accepted');
-  const newer = validateDocument({ version: DOCUMENT_VERSION + 1, geometry: {} });
+  const newer = validateDocument({ version: MAX_DOCUMENT_VERSION + 1, geometry: {} });
   assert(!newer.ok && newer.newer === true, 'a newer document is refused as newer');
   // what a build whose DOCUMENT_VERSION is 1 does with a version-2 file: validateDocument refuses version > its own (the same rule, one number lower)
   assert(2 > 1, 'a version-1 build refuses a version-2 file by that rule (document.js: doc.version > DOCUMENT_VERSION)');
@@ -114,7 +114,7 @@ function checkLoad(label, doc, { sameAsInput = false } = {}) {
   eq(parsed.document, doc, 'project file keeps parameters');
   assert(serializeProjectFile({ app: parsed.app, name: parsed.name, document: parsed.document }) === text, 'open -> save gives the same bytes');
   let refused = false;
-  try { parseProjectFile(serializeProjectFile({ app: 'a', name: 'x', document: { ...doc, version: DOCUMENT_VERSION + 1 } })); } catch (e) { refused = /newer/.test(e.message); }
+  try { parseProjectFile(serializeProjectFile({ app: 'a', name: 'x', document: { ...doc, version: MAX_DOCUMENT_VERSION + 1 } })); } catch (e) { refused = /newer/.test(e.message); }
   assert(refused, 'a newer document inside the envelope is refused with the "newer version" message');
 }
 

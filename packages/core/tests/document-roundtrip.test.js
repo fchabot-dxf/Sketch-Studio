@@ -8,7 +8,7 @@
     const { makeRectFromTwoJoints, makeArc, makeBezier } = await import('#core/shapes.js');
     const { CONSTRAINT_TYPES } = await import('#core/constants.js');
     const { createSketches } = await import('#core/sketch-model.js');
-    const { serializeDocument, deserializeDocument, DOCUMENT_VERSION } = await import('#core/document.js');
+    const { serializeDocument, deserializeDocument, DOCUMENT_VERSION, MAX_DOCUMENT_VERSION } = await import('#core/document.js');
     const assert = (cond, msg) => { if (!cond) throw new Error(msg || 'Assertion failed'); };
 
     setConstraintNotifier(() => {});
@@ -131,7 +131,7 @@
     }
 
     // ── Newer-version rejection (lesson: flag, never half-read) ────────────────
-    const futureDoc = { ...doc, version: DOCUMENT_VERSION + 1 };
+    const futureDoc = { ...doc, version: MAX_DOCUMENT_VERSION + 1 };
     const rejected = deserializeDocument(futureDoc, freshState);
     assert(rejected.ok === false, 'a document from a newer, not-yet-understood version must be rejected');
 

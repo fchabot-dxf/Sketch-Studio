@@ -14,9 +14,9 @@ const FIX = (...p) => path.join(REPO_ROOT, 'tests', 'fixtures', ...p);
 const svgText = fs.readFileSync(FIX('svg', 'import-basic.svg'), 'utf8');
 
 const apps = [
-  { name: 'SketchStudio', host: 'sketchstudio', canvas: '#svgCanvas', drop: '#svgCanvas' },
-  { name: 'Shaper', host: 'shaper', canvas: '#design-canvas', drop: '#design-view' },
-  { name: 'Pen Plotter', host: 'penplotter', canvas: '#design-canvas', count: (app) => app.state.shapes.length, drop: '#design-canvas-wrap' }, // Pen Plotter draws imported (static) shapes in its underlay, so it is read from its state
+  { name: 'SketchStudio', host: 'sketchstudio', canvas: '#svgCanvas', drop: '#svgCanvas', svgN: 10 },
+  { name: 'Shaper', host: 'shaper', canvas: '#design-canvas', drop: '#design-view', svgN: 10 },
+  { name: 'Pen Plotter', host: 'penplotter', canvas: '#design-canvas', count: (app) => app.state.shapes.length, drop: '#design-canvas-wrap', svgN: 4 }, // Pen Plotter imports SVG elements whole (TASK 1210: 4 artwork shapes) and draws them on its underlay
 ];
 for (const a of apps) {
   const app = await open({ host: a.host, sidebar: true });
@@ -25,7 +25,7 @@ for (const a of apps) {
     const count = a.count ? () => a.count(app) : () => doc.querySelectorAll(`${a.canvas} .shape-elem`).length;
     const undo = async () => { await app.pause(100); app.undo(); await app.pause(100); };
     const before = count();
-    for (const [kind, file, n] of [['SVG', FIX('svg', 'import-basic.svg'), 10], ['DXF', FIX('dxf', 'part-mm.dxf'), 7]]) {
+    for (const [kind, file, n] of [['SVG', FIX('svg', 'import-basic.svg'), a.svgN], ['DXF', FIX('dxf', 'part-mm.dxf'), 7]]) {
       app.press(doc.querySelector('.sk-sidebar-btn')); await app.pause(50);
       const entry = doc.querySelector('[data-action="import-file"]');
       assert.strictEqual(entry && entry.textContent.trim(), 'Import SVG / DXF…', a.name + ': the File menu entry');
@@ -38,7 +38,7 @@ for (const a of apps) {
     }
     // a dropped file: the same importer
     app.dropFile(doc.querySelector(a.drop), { name: 'dropped.svg', text: svgText });
-    await app.waitFor(() => count() === before + 10, `${a.name}: the dropped SVG's 10 shapes`);
+    await app.waitFor(() => count() === before + a.svgN, `${a.name}: the dropped SVG's ${a.svgN} shapes`);
     await undo();
     assert.strictEqual(count(), before, a.name + ': ONE Ctrl+Z removes the dropped import');
     console.log(a.name + ': menu entry + SVG + DXF + drop, each one undo step: ok');

@@ -106,7 +106,9 @@ const landedGrouped = (st, host) => {
     const st = app.state;
     const res = quiet(importDrawing)(SVG, 'letters.svg');
     await res;
-    landedGrouped(st, 'penplotter');
+    // TASK 1210: Pen Plotter imports each SVG element as one whole `artwork` shape, so every element lands directly in the ONE file group (no per-outline child groups)
+    eq(names(st), ['letters'], 'penplotter: whole artwork shapes land directly in the file group');
+    eq(shapesInGroup(st, st.groups.find((g) => !g.parentId).id).length, st.shapes.filter((s) => s.sketchId === st.activeSketchId).length, 'penplotter: every imported shape is in the file group');
     const pen = (app.plotter.pens && app.plotter.pens[0] && app.plotter.pens[0].id) || 'p1';
     const ids = st.shapes.filter((s) => s.sketchId === st.activeSketchId).map((s) => s.id);
     app.plotter.toolpaths = [

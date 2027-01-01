@@ -123,8 +123,8 @@ import { createStaticLayer } from '#ui/static-layer.js';
     app.frames(2);
     const underlay = app.document.getElementById('pen-underlay');
     assert(underlay && underlay.classList.contains('sk-static-underlay'), 'Pen Plotter keeps #pen-underlay + shared class');
-    assert.strictEqual(underlay.querySelectorAll('path[data-shape-id]').length, 10, 'Pen Plotter underlay renders all 10 imported shapes');
-    assert.strictEqual(app.svg.querySelectorAll('.shape-elem').length, 0, 'Pen Plotter live canvas skips all 10 static shapes');
+    assert.strictEqual(underlay.querySelectorAll('path[data-shape-id]').length, 4, 'Pen Plotter underlay renders all 4 imported artwork shapes');
+    assert.strictEqual(app.svg.querySelectorAll('.shape-elem').length, 0, 'Pen Plotter live canvas skips all 4 static shapes');
 
     // Hovering one shape promotes it live without emptying the underlay
     const sid = app.state.shapes[0].id;

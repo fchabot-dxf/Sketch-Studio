@@ -140,7 +140,7 @@ const versions = {};
   }
 }
 assert(versions[1] === fx.docs.length && versions[2] === fx.docs.length && fx.docs.some((d) => d.doc.version === 1) && fx.docs.some((d) => d.doc.version === 2), `version 1 and 2 documents load and convert: ${JSON.stringify(versions)}`);
-assert(!validateDocument({ version: 4, geometry: {} }).ok && validateDocument({ version: 3, geometry: {} }).ok, 'version 3 is this build; a newer one is refused');
+assert(!validateDocument({ version: 5, geometry: {} }).ok && validateDocument({ version: 3, geometry: {} }).ok && validateDocument({ version: 4, geometry: {} }).ok, 'versions 3..4 are understood; a newer one (5) is refused');
 assert(docs === fx.docs.length && fx.docs.some((d) => d.name === 'owner-trapezoid-angle') && fx.docs.some((d) => /d4-triangle/.test(d.name)), 'every recorded document checked');
 // the second known difference (6 edits, pinned): two SEPARATE lines (no shared vertex) whose 10 degree dimension sits in the -u/-v sector,
 // edited to 3: the crossing point moves away and main's label, left where it was, ended up nearer the +u/+v sector, so main drew that one

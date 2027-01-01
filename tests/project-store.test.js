@@ -6,7 +6,7 @@ import assert from 'node:assert';
 import { createProjectStore, createMemoryAdapter, emptyDocument, LEGACY_DESIGN_ID, DEFAULT_PROJECT_ID } from '../packages/ui/project-store.js';
 import { serializeProjectFile, parseProjectFile, ProjectFileError, PROJECT_FILE_EXT, projectFileName } from '../packages/ui/project-file.js';
 import { createDocumentBuffer } from '../packages/ui/document-buffer.js';
-import { validateDocument, DOCUMENT_VERSION } from '../packages/core/document.js';
+import { validateDocument, DOCUMENT_VERSION, MAX_DOCUMENT_VERSION } from '../packages/core/document.js';
 
 let t = 1000;
 const mk = (opts = {}) => {
@@ -150,7 +150,7 @@ const memSeam = () => { const s = { text: null, name: null, save: async (text, n
     await assert.rejects(() => other.importFile({ open: async () => ({ name: 'x', text }) }), (e) => e instanceof ProjectFileError && re.test(e.message), why);
     assert.strictEqual((await other.listRecent()).length, before, 'nothing stored after: ' + why);
   };
-  const newerDoc = { ...doc(1), version: DOCUMENT_VERSION + 1 };
+  const newerDoc = { ...doc(1), version: MAX_DOCUMENT_VERSION + 1 };
   await refuse(serializeProjectFile({ app: 'x', name: 'n', document: newerDoc }), /newer version of Sketch Studio.*Update the app/, 'a document from a newer version');
   await refuse(JSON.stringify({ format: 'sketch-studio-project', version: 99, document: doc(1) }), /newer version of Sketch Studio \(file format 99/, 'an envelope from a newer version');
   await refuse('{nope', /not valid JSON/, 'not JSON');
@@ -217,7 +217,7 @@ const memSeam = () => { const s = { text: null, name: null, save: async (text, n
   const rf = await A.openFile(seam);
   assert(rf.restored && rf.name === 'Fresh' && A.designId() !== (await store.listRecent()).find((p) => p.name === 'Version 2').id, 'openFile imports as a NEW project and loads it');
   // a newer-version file is refused by the buffer too, state untouched
-  const bad = { open: async () => ({ name: 'n', text: serializeProjectFile({ app: 'x', name: 'n', document: { ...doc(1), version: DOCUMENT_VERSION + 1 } }) }) };
+  const bad = { open: async () => ({ name: 'n', text: serializeProjectFile({ app: 'x', name: 'n', document: { ...doc(1), version: MAX_DOCUMENT_VERSION + 1 } }) }) };
   const sizeBefore = sA.joints.size;
   await assert.rejects(() => A.openFile(bad), /newer version/);
   assert.strictEqual(sA.joints.size, sizeBefore, 'a refused file changes nothing');

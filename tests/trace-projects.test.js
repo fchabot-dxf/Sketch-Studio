@@ -75,7 +75,7 @@ await (async () => {
     // ── B. Trace: import into Edit, parameters, Save as, reload ──────────────────────────────────────────────────────────────────────────────
     await loadTrace();
     await importViaMenu(cdp, SVG);
-    await waitFor(`new Set([...document.querySelectorAll('#design-canvas .shape-elem[data-shape-id], .sk-static-underlay [data-shape-id]')].map((e) => e.dataset.shapeId)).size === 10`, 'the 10 imported shapes DRAWN in the Edit canvas');
+    await waitFor(`new Set([...document.querySelectorAll('#design-canvas .shape-elem[data-shape-id], .sk-static-underlay [data-shape-id]')].map((e) => e.dataset.shapeId)).size === 4`, 'the 4 imported whole artwork shapes DRAWN in the Edit canvas');
     assert.ok(await editVisible(), 'the Edit tab shows after an import');
     await evalJs(`(() => { const t = document.getElementById('threshold-slider'); t.value = 90; t.dispatchEvent(new Event('input', { bubbles: true })); const o = document.getElementById('outline-only-cb'); o.checked = false; o.dispatchEvent(new Event('change', { bubbles: true })); })()`);
     await sleep(300);
@@ -93,14 +93,14 @@ await (async () => {
     assert.ok((await recent()).includes('T1'), 'Save as T1: ' + JSON.stringify(await recent()));
     const saved = await storedCurrent();
     assert.strictEqual(saved.name, 'T1'); assert.strictEqual(saved.app, 'trace');
-    assert.strictEqual(saved.doc.geometry.shapes.length, 10, 'the 10 shapes are in the stored design');
+    assert.strictEqual(saved.doc.geometry.shapes.length, 4, 'the 4 whole artwork shapes are in the stored design');
     assert.strictEqual(saved.doc.hosts.trace.params.threshold, 90, 'hosts.trace holds the trace parameters');
     assert.strictEqual(saved.doc.hosts.trace.params.outlineOnly, false);
     assert.ok(!JSON.stringify(saved.doc.hosts.trace).includes('data:'), 'hosts.trace holds no photo');
     console.log('stored hosts.trace:', JSON.stringify(saved.doc.hosts.trace));
 
     await loadTrace();
-    await waitFor(`new Set([...document.querySelectorAll('#design-canvas .shape-elem[data-shape-id], .sk-static-underlay [data-shape-id]')].map((e) => e.dataset.shapeId)).size === 10`, 'the reload to restore T1 into the Edit canvas');
+    await waitFor(`new Set([...document.querySelectorAll('#design-canvas .shape-elem[data-shape-id], .sk-static-underlay [data-shape-id]')].map((e) => e.dataset.shapeId)).size === 4`, 'the reload to restore T1 into the Edit canvas');
     assert.ok(await editVisible(), 'the restored design (its sketch) shows on the Edit tab');
     assert.strictEqual(await val('threshold-slider'), '90', 'the restored threshold');
     assert.strictEqual(await evalJs(`document.getElementById('outline-only-cb').checked`), false, 'the restored outline-only');
@@ -112,7 +112,7 @@ await (async () => {
     // Open recent
     await openMenu(); await clickEl('[data-action="open-recent"]'); await sleep(600);
     await evalJs(`[...document.querySelectorAll('.sk-pm .sk-pm-tile')].find((t) => t.querySelector('[data-name]').textContent === 'T1').click()`); await sleep(1000);
-    assert.strictEqual(await canvasShapes('#design-canvas'), 10, 'Open recent > T1 restores the shapes');
+    assert.strictEqual(await canvasShapes('#design-canvas'), 4, 'Open recent > T1 restores the shapes');
     assert.strictEqual(await val('threshold-slider'), '90', 'and the parameters');
     // Projects
     await openMenu(); await clickEl('[data-action="new-design"]'); await sleep(300); await clickEl('.sk-tp-card[data-template="blank"]'); await sleep(900); // TASK 651: the template modal's Blank card
@@ -120,7 +120,7 @@ await (async () => {
     await openMenu(); await clickEl('[data-action="projects"]'); await sleep(600);
     await evalJs(`[...document.querySelectorAll('.sk-pm-side .sk-pm-prow')].find((w) => w.textContent.includes('My Designs')).querySelector('.sk-pm-rowbtn').click()`); await sleep(600);
     await evalJs(`[...document.querySelectorAll('.sk-pm-tile')].find((t) => t.querySelector('[data-name]').textContent === 'T1').click()`); await sleep(1000);
-    assert.strictEqual(await canvasShapes('#design-canvas'), 10, 'Projects > My Designs > T1 opens it');
+    assert.strictEqual(await canvasShapes('#design-canvas'), 4, 'Projects > My Designs > T1 opens it');
     console.log('Trace: import is drawn, Save as T1, reload, New design, Open recent, Projects: ok');
 
     // ── C. the Trace design in SketchStudio, and back ────────────────────────────────────────────────────────────────────────────────────────
@@ -129,19 +129,19 @@ await (async () => {
     assert.strictEqual(before.name, 'T1');
     await goto('/apps/sketchstudio/index.html');
     await waitFor(`(() => { const c = document.getElementById('svgCanvas'); return !!c && c.getBoundingClientRect().width > 0 && !!document.getElementById('tool-line'); })()`, 'SketchStudio');
-    await waitFor(`document.querySelectorAll('#svgCanvas .shape-elem').length === 10`, 'SketchStudio to show the Trace design (10 shapes)');
+    await waitFor(`document.querySelectorAll('#svgCanvas .shape-elem').length === 4`, 'SketchStudio to show the Trace design (4 whole artwork shapes)');
     const rc = await evalJs(`(() => { const r = document.getElementById('svgCanvas').getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; })()`);
     await clickEl('#tool-line');
     await click(Math.round(rc.x + rc.w * 0.30), Math.round(rc.y + rc.h * 0.75));
     await click(Math.round(rc.x + rc.w * 0.55), Math.round(rc.y + rc.h * 0.75));
     await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
     await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
-    await waitFor(`(async () => { const s = ${S}; const d = await s.current(); return (await s.get(d.id)).document.geometry.shapes.length === 11; })()`, 'SketchStudio to autosave its new line', 10000);
+    await waitFor(`(async () => { const s = ${S}; const d = await s.current(); return (await s.get(d.id)).document.geometry.shapes.length === 5; })()`, 'SketchStudio to autosave its new line', 10000);
     const after = await storedCurrent();
     assert.deepStrictEqual(after.doc.hosts.trace, before.doc.hosts.trace, 'a SketchStudio save leaves hosts.trace untouched');
-    assert.deepStrictEqual(after.doc.geometry.shapes.slice(0, 10), before.doc.geometry.shapes, 'the Trace geometry is unchanged under the new line');
+    assert.deepStrictEqual(after.doc.geometry.shapes.slice(0, 4), before.doc.geometry.shapes, 'the Trace geometry is unchanged under the new line');
     await loadTrace();
-    await waitFor(`new Set([...document.querySelectorAll('#design-canvas .shape-elem[data-shape-id], .sk-static-underlay [data-shape-id]')].map((e) => e.dataset.shapeId)).size === 11`, 'Trace to show the SketchStudio edit');
+    await waitFor(`new Set([...document.querySelectorAll('#design-canvas .shape-elem[data-shape-id], .sk-static-underlay [data-shape-id]')].map((e) => e.dataset.shapeId)).size === 5`, 'Trace to show the SketchStudio edit');
     assert.strictEqual(await val('threshold-slider'), '90', 'and its parameters survived the SketchStudio save');
     console.log('Trace design -> SketchStudio -> Trace: geometry identical, hosts.trace preserved: ok');
     console.log('trace-projects: ok');

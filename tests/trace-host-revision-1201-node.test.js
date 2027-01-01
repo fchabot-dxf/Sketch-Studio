@@ -170,8 +170,8 @@ console.log('PASS idle big design: 0 getHostData reads and 0 saves across 12 pol
   await ticks(6);
   assert.ok(saves.length > s0, 'import triggered save');
   const afterImp = saves[saves.length - 1];
-  assert.ok(Array.isArray(afterImp.hosts.trace.staticShapeIds) && afterImp.hosts.trace.staticShapeIds.length === 10,
-    'saved hosts.trace persists staticShapeIds (10): ' + JSON.stringify(afterImp.hosts.trace.staticShapeIds));
+  assert.ok(Array.isArray(afterImp.hosts.trace.staticShapeIds) && afterImp.hosts.trace.staticShapeIds.length === 4,
+    'saved hosts.trace persists staticShapeIds (4 whole artwork shapes): ' + JSON.stringify(afterImp.hosts.trace.staticShapeIds));
   await assertIdle('6: after import');
   console.log('PASS import persists staticShapeIds then returns to 0 idle reads');
 }

@@ -41,7 +41,8 @@ await (async () => {
         await sleep(600);
       };
       const before = await count();
-      for (const [kind, file, n] of [['SVG', FIX('svg', 'import-basic.svg'), 10], ['DXF', FIX('dxf', 'part-mm.dxf'), 7]]) {
+      // TASK 1210c: Trace imports SVG elements as whole artwork shapes (import-basic.svg = 4); DXF stays 7 pieces.
+      for (const [kind, file, n] of [['SVG', FIX('svg', 'import-basic.svg'), 4], ['DXF', FIX('dxf', 'part-mm.dxf'), 7]]) {
         const { label } = await importViaMenu(cdp, file);
         assert.strictEqual(label, 'Import SVG / DXF…', app.name + ': the File menu entry');
         await waitFor(`Promise.resolve(${countJs}).then((c) => c === ${before + n})`, `${app.name}: the ${kind} import's ${n} shapes to appear`);
@@ -50,7 +51,7 @@ await (async () => {
       }
       // a dropped file: the same importer
       await evalJs(`(() => { const dt = new DataTransfer(); dt.items.add(new File([${JSON.stringify(svgText)}], 'dropped.svg', { type: 'image/svg+xml' })); const t = document.querySelector('${app.drop}'); t.dispatchEvent(new DragEvent('dragover', { dataTransfer: dt, bubbles: true, cancelable: true })); t.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true })); })()`);
-      await waitFor(`Promise.resolve(${countJs}).then((c) => c === ${before + 10})`, `${app.name}: the dropped SVG's 10 shapes`);
+      await waitFor(`Promise.resolve(${countJs}).then((c) => c === ${before + 4})`, `${app.name}: the dropped SVG's 4 whole artwork shapes`);
       await undo();
       assert.strictEqual(await count(), before, app.name + ': ONE Ctrl+Z removes the dropped import');
       console.log(app.name + ': menu entry + SVG + DXF + drop, each one undo step: ok');

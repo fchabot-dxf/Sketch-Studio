@@ -156,7 +156,9 @@ const landedGrouped = (st, host) => {
     const st = getEditState();
     const res = await quiet(async () => importToEdit(SVG, 'letters'))();
     ok(res.ok, 'trace: the letters imported into Edit: ' + res.message);
-    landedGrouped(st, 'trace');
+    // TASK 1210c: Trace imports SVG elements as whole `artwork` shapes directly inside the file group (no loose sub-profile groups).
+    eq(names(st), ['letters'], 'trace: whole artwork shapes land directly in the file group');
+    eq(shapesInGroup(st, st.groups.find((g) => !g.parentId).id).length, st.shapes.filter((s) => s.sketchId === st.activeSketchId).length, 'trace: every imported shape is in the file group');
     const traced = SVG; // the tracer's output (state.svgString) is what Trace exports
     const r = withAndWithout(st, () => { downloads.length = 0; downloadSVG(traced, 'letters', 0.5, 60, 'mm'); downloadDXF(traced, 'letters', 0.5, 60, 'mm'); return downloads.slice(); });
     ok(r.grouped.length === 2 && r.grouped[1].includes('ENTITIES'), 'trace: the SVG and DXF downloads were made');

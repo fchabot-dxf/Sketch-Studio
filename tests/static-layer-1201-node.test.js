@@ -183,18 +183,18 @@ import { createStaticLayer } from '#ui/static-layer.js';
   const underlay = win.document.querySelector('.sk-static-underlay');
   const canvas = win.document.getElementById('design-canvas');
   assert(underlay, 'Trace created .sk-static-underlay');
-  assert.strictEqual(underlay.querySelectorAll('path[data-shape-id]').length, 10, 'Trace underlay drew all 10 imported shapes');
-  assert.strictEqual(canvas.querySelectorAll('.shape-elem').length, 0, 'Trace live canvas skipped all 10 static shapes');
+  assert.strictEqual(underlay.querySelectorAll('path[data-shape-id]').length, 4, 'Trace underlay drew all 4 imported whole artwork shapes');
+  assert.strictEqual(canvas.querySelectorAll('.shape-elem').length, 0, 'Trace live canvas skipped all 4 static shapes');
 
   // Selecting 1 shape promotes it to live canvas and removes it from underlay
   const sid = controller.state.shapes[0].id;
   controller.state.selectedShapes.add(sid);
   stepFrames(1);
   assert.strictEqual(canvas.querySelectorAll('.shape-elem').length, 1, 'Trace selected shape renders live');
-  assert.strictEqual(underlay.querySelectorAll('path[data-shape-id]').length, 9, 'Trace underlay skips selected shape');
+  assert.strictEqual(underlay.querySelectorAll('path[data-shape-id]').length, 3, 'Trace underlay skips selected shape');
   controller.state.selectedShapes.clear();
   stepFrames(1);
-  assert.strictEqual(underlay.querySelectorAll('path[data-shape-id]').length, 10, 'Trace deselected shape returns to underlay');
+  assert.strictEqual(underlay.querySelectorAll('path[data-shape-id]').length, 4, 'Trace deselected shape returns to underlay');
 
   // Undo of import clears shapes + staticShapeIds; Redo brings them back static
   controller.state.undo();
@@ -203,7 +203,7 @@ import { createStaticLayer } from '#ui/static-layer.js';
   assert.strictEqual(underlay.querySelectorAll('path[data-shape-id]').length, 0, 'Trace undo cleared underlay');
   controller.state.redo();
   stepFrames(1);
-  assert.strictEqual(underlay.querySelectorAll('path[data-shape-id]').length, 10, 'Trace redo restored static underlay');
+  assert.strictEqual(underlay.querySelectorAll('path[data-shape-id]').length, 4, 'Trace redo restored static underlay');
 
   stopEdit();
   await win.happyDOM.close();

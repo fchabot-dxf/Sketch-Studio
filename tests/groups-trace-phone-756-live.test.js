@@ -3,4 +3,4 @@
 // Ungroup / Enter group / Leave group). One file per app and phase so each stays short.
 import { runGroupsLive } from './helpers/groups-live.js';
 
-await runGroupsLive({ name: 'trace', url: '/apps/trace/index.html', canvas: '#design-canvas', canvasId: 'design-canvas', show: `document.querySelector('.sk-header-tab[data-tab="edit"]').click()` }, 'phone');
+await runGroupsLive({ name: 'trace', url: '/apps/trace/index.html', canvas: '#design-canvas', canvasId: 'design-canvas', show: `document.querySelector('.sk-header-tab[data-tab="edit"]').click()`, whole: true }, 'phone');

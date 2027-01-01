@@ -41,7 +41,7 @@ await (async () => {
     await waitForApp('design-canvas');
     await sleep(300);
 
-    // 1. Drop import-basic.svg onto #design-canvas -> 10 shapes drawn on .sk-static-underlay, 0 live .shape-elem
+    // 1. Drop import-basic.svg onto #design-canvas -> 4 whole artwork shapes drawn on .sk-static-underlay, 0 live .shape-elem
     await evalJs(`(() => {
       const dt = new DataTransfer();
       dt.items.add(new File([${JSON.stringify(FIXTURE)}], 'import-basic.svg', { type: 'image/svg+xml' }));
@@ -49,7 +49,7 @@ await (async () => {
       c.dispatchEvent(new DragEvent('dragover', { dataTransfer: dt, bubbles: true, cancelable: true }));
       c.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
     })()`);
-    await waitFor(`document.querySelectorAll('.sk-static-underlay path[data-shape-id]').length === 10`, '10 imported shapes on Trace static underlay', 10000);
+    await waitFor(`document.querySelectorAll('.sk-static-underlay path[data-shape-id]').length === 4`, '4 imported shapes on Trace static underlay', 10000);
     await sleep(200);
 
     const idleCounts = await evalJs(`({
@@ -58,7 +58,7 @@ await (async () => {
       underlayVb: document.querySelector('.sk-static-underlay').getAttribute('viewBox'),
       canvasVb: document.getElementById('design-canvas').getAttribute('viewBox'),
     })`);
-    assert.strictEqual(idleCounts.underlay, 10, '10 paths on static underlay when idle');
+    assert.strictEqual(idleCounts.underlay, 4, '4 paths on static underlay when idle');
     assert.strictEqual(idleCounts.live, 0, '0 live .shape-elem on #design-canvas when idle');
     assert.strictEqual(idleCounts.underlayVb, idleCounts.canvasVb, 'underlay viewBox matches canvas viewBox');
 
@@ -96,21 +96,21 @@ await (async () => {
       live: document.querySelectorAll('#design-canvas .shape-elem').length,
       underlay: document.querySelectorAll('.sk-static-underlay path[data-shape-id]').length,
     })`);
-    assert.strictEqual(selCounts.live, 10, 'selecting imported group promotes all 10 shapes live');
+    assert.strictEqual(selCounts.live, 4, 'selecting imported group promotes all 4 shapes live');
     assert.strictEqual(selCounts.underlay, 0, 'selected shapes removed from static underlay');
 
     // Move cursor to an empty spot inside #design-canvas and press Escape -> returns to static underlay
     await mouse('mouseMoved', { x: canvasCenter.x, y: 730 }, 0);
     await sleep(60);
     await sendRealKey(send, 'Escape', 'Escape', 27);
-    await waitFor(`document.querySelectorAll('.sk-static-underlay path[data-shape-id]').length === 10 && document.querySelectorAll('#design-canvas .shape-elem').length === 0`, 'deselect returned all 10 shapes to static underlay', 5000);
+    await waitFor(`document.querySelectorAll('.sk-static-underlay path[data-shape-id]').length === 4 && document.querySelectorAll('#design-canvas .shape-elem').length === 0`, 'deselect returned all 4 shapes to static underlay', 5000);
 
     // 3. Reload Trace -> sidecar staticShapeIds persisted & restored so reopened art stays static
     await flushAutosave();
     await navigate(traceUrl, 12000);
     await waitForApp('design-canvas');
     await waitFor(`!document.getElementById('tab-edit').hidden`, 'reloaded Trace opened Edit tab for saved drawing', 10000);
-    await waitFor(`document.querySelectorAll('.sk-static-underlay path[data-shape-id]').length === 10`, 'reloaded Trace kept all 10 shapes static on underlay', 10000);
+    await waitFor(`document.querySelectorAll('.sk-static-underlay path[data-shape-id]').length === 4`, 'reloaded Trace kept all 4 shapes static on underlay', 10000);
     const reloadedLive = await evalJs(`document.querySelectorAll('#design-canvas .shape-elem').length`);
     assert.strictEqual(reloadedLive, 0, 'reloaded Trace has 0 live shapes on idle canvas');
 
@@ -118,7 +118,7 @@ await (async () => {
       idleUnderlay: idleCounts.underlay,
       idleLive: idleCounts.live,
       selectedLive: selCounts.live,
-      reloadedUnderlay: 10,
+      reloadedUnderlay: 4,
       reloadedLive,
     }));
   } finally {

@@ -78,20 +78,26 @@ export function parseSvgText(text) {
 
 // The DOM walk: per-element descriptors { tag, ctm, descId, [paint], ...rawAttrs }, threading the composed CTM down the tree so nested group
 // art (potrace / Illustrator / Inkscape wrap ALL art in one transformed group) imports placed + un-flipped. Unsupported tags are collected.
-function svgDescriptors(svg, { silentTags = DEFAULT_SILENT_TAGS, inheritPaint = null, describeElement = null } = {}) {
+function svgDescriptors(svg, { silentTags = DEFAULT_SILENT_TAGS, inheritPaint = null, describeElement = null, whole = false } = {}) {
   const descs = [], skippedEls = [];
   let descSeq = 0;
-  const walk = (parent, ctm, paint) => {
+  const readFillRule = (el, inherited) => {
+    const raw = (el.getAttribute && el.getAttribute('fill-rule')) || (el.style && el.style.fillRule) || '';
+    const v = String(raw).trim().toLowerCase();
+    return v === 'evenodd' || v === 'nonzero' ? v : inherited;
+  };
+  const walk = (parent, ctm, paint, fillRule) => {
     for (const el of parent.children) {
       const tag = (el.tagName || '').toLowerCase();
       const tf = (el.getAttribute && el.getAttribute('transform')) || '';
       const elCtm = tf ? multiplyMatrix(ctm, parseTransform(tf)) : ctm;
       const elPaint = inheritPaint ? inheritPaint(el, paint) : null;
-      if (tag === 'g' || tag === 'svg') { walk(el, elCtm, elPaint); continue; } // groups (and a nested svg) recurse
+      const elFillRule = whole ? readFillRule(el, fillRule) : null;
+      if (tag === 'g' || tag === 'svg') { walk(el, elCtm, elPaint, elFillRule); continue; } // groups (and a nested svg) recurse
       if (!SVG_IMPORT_TAGS.has(tag)) { if (tag && !silentTags.has(tag)) skippedEls.push('<' + tag + '>'); continue; }
       const a = (n) => el.getAttribute(n);
       const elementId = el.getAttribute('id'); // TASK 751: names the element's group (groupImport)
-      const base = { tag, ctm: elCtm, descId: 'desc_' + (descSeq++), ...(elementId ? { elementId } : {}), ...(elPaint ? { paint: elPaint } : {}), ...(describeElement ? describeElement(el) : {}) };
+      const base = { tag, ctm: elCtm, descId: 'desc_' + (descSeq++), ...(elementId ? { elementId } : {}), ...(elPaint ? { paint: elPaint } : {}), ...(elFillRule ? { fillRule: elFillRule } : {}), ...(describeElement ? describeElement(el) : {}) };
       if (tag === 'line') descs.push({ ...base, x1: a('x1'), y1: a('y1'), x2: a('x2'), y2: a('y2') });
       else if (tag === 'rect') descs.push({ ...base, x: a('x'), y: a('y'), width: a('width'), height: a('height'), rx: a('rx'), ry: a('ry') });
       else if (tag === 'circle') descs.push({ ...base, cx: a('cx'), cy: a('cy'), r: a('r') });
@@ -100,7 +106,7 @@ function svgDescriptors(svg, { silentTags = DEFAULT_SILENT_TAGS, inheritPaint = 
       else if (tag === 'path') descs.push({ ...base, d: a('d') });
     }
   };
-  walk(svg, IDENTITY_MATRIX, inheritPaint ? { fill: null, stroke: null } : null);
+  walk(svg, IDENTITY_MATRIX, inheritPaint ? { fill: null, stroke: null } : null, whole ? readFillRule(svg, 'nonzero') : null);
   return { descs, skippedEls };
 }
 
@@ -157,7 +163,7 @@ export function importIntoSketch(text, fileName, controller, options = {}) {
     root = { width: svg.getAttribute('width'), height: svg.getAttribute('height'), viewBox: svg.getAttribute('viewBox') };
     const sc = computeImportScale(root);
     label = sc.label; assumed = sc.assumed;
-    parsed = importSvgGeometry(descs, { genJ, scale: sc.scale, idPrefix });
+    parsed = importSvgGeometry(descs, { genJ, scale: sc.scale, idPrefix, whole: !!options.whole });
     skipped = skipRows(skippedEls, parsed.stats.skipped);
   }
   const { joints, shapes } = parsed;

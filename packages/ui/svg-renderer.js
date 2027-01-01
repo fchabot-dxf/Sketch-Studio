@@ -24,6 +24,7 @@ import { isShapeLocked } from '#core/lock-state.js';
 import { SHARED_POINT_COINCIDENT, sharedPointCoincidents } from '#core/shared-point.js'; // TASK 1041: the SharedPointCoincident glyphs of the scene's shared points
 import { offsetRelations, offsetRelationCurves } from '#core/offset.js'; // TASK 1046: the offset RELATION glyphs (derived from the stored offset records)
 import { constraintType, valuesOf } from '#core/constraint-registry.js'; // TASK 1056: a declared type's glyph (its `glyph` facet: sheet id, anchor); TASK 1066: a type's value labels (values.label)
+import { artworkToPathD } from '#core/artwork.js'; // TASK 1210: whole imported SVG artwork shapes
 
 // U3c: LENGTH dimension labels display in the document unit (base = world units = 1 mm). Angle labels stay degrees.
 // At DOC_UNIT='mm' + decimals 1, formatUnit(v,'mm',{decimals:1}) === v.toFixed(1) → byte-identical to the old label.
@@ -1208,6 +1209,12 @@ export function draw(joints, shapes, svg, active, snapTarget, constraints=[], se
 
       const { attr: constructionAttr, strokeW: effStrokeW, color: effStrokeColor } = getConstructionStyles(s, strokeWidth, strokeColor, scale);
       out.push(`<path class="shape-elem" data-shape-id="${s.id}" d="${pathData}" fill="none" style="cursor:pointer; stroke:${skv(effStrokeColor)}" stroke-width="${effStrokeW}" stroke-linecap="round"${constructionAttr}/>`);
+    }
+    else if (s.type === 'artwork') {
+      const pathData = artworkToPathD(s);
+      if (!pathData) continue;
+      const { attr: constructionAttr, strokeW: effStrokeW, color: effStrokeColor } = getConstructionStyles(s, strokeWidth, strokeColor, scale);
+      out.push(`<path class="shape-elem" data-shape-id="${s.id}" d="${pathData}" fill="none" style="cursor:pointer; stroke:${skv(effStrokeColor)}" stroke-width="${effStrokeW}" stroke-linecap="round" stroke-linejoin="round"${constructionAttr}/>`);
     }
   }
   out.dim = null;

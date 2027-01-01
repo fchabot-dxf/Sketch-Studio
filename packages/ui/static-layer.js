@@ -14,6 +14,7 @@
 // Each host declares only its marked set (optional) and its `resolveStyle(shape, pts)` callback.
 
 import { coreShapeToPolyline } from '#core/core-shape-to-polyline.js';
+import { artworkToPathD } from '#core/artwork.js';
 import { enteredShapes } from '#core/group-model.js';
 import { visibleScene } from '#core/sketch-model.js';
 import { createProfileFillLoops } from '#ui/profile-fill.js';
@@ -128,20 +129,38 @@ export function createStaticLayer({
     const scene = visibleScene(s);
     for (const sh of scene.shapes) {
       if (!isStatic(sh)) continue;
-      const pts = coreShapeToPolyline(sh, scene.joints);
-      if (!pts || pts.length < 2) continue;
-      const st = resolveStyle ? resolveStyle(sh, pts) : DEFAULT_STYLE;
+      let d, st, fillRule = 'evenodd';
+      if (sh.type === 'artwork') {
+        d = artworkToPathD(sh);
+        if (!d) continue;
+        st = resolveStyle ? resolveStyle(sh, null) : DEFAULT_STYLE;
+        fillRule = sh.fillRule === 'nonzero' ? 'nonzero' : 'evenodd';
+      } else {
+        const pts = coreShapeToPolyline(sh, scene.joints);
+        if (!pts || pts.length < 2) continue;
+        st = resolveStyle ? resolveStyle(sh, pts) : DEFAULT_STYLE;
+        d = 'M ' + pts.map((p) => p[0] + ' ' + p[1]).join(' L ');
+      }
       if (!st) continue;
-      const d = 'M ' + pts.map((p) => p[0] + ' ' + p[1]).join(' L ');
       const dash = st.dash !== undefined ? st.dash : (sh.isConstruction ? ' stroke-dasharray="4 3" stroke-opacity="0.5"' : '');
       const ve = st.vectorEffect ? ' vector-effect="' + st.vectorEffect + '"' : '';
       (inside && !inside.has(sh.id) ? dimmed : parts).push('<path data-shape-id="' + sh.id + '" d="' + d + '"' + dash +
-        (st.fill ? ' fill="' + st.fill + '" fill-opacity="' + (st.fillOpacity ?? 0.35) + '" fill-rule="evenodd"' : ' fill="none"') +
+        (st.fill ? ' fill="' + st.fill + '" fill-opacity="' + (st.fillOpacity ?? 0.35) + '" fill-rule="' + fillRule + '"' : ' fill="none"') +
         (st.stroke ? ' stroke="' + st.stroke + '" stroke-width="' + st.width + '"' : ' stroke="none"') +
         ve + ' stroke-linecap="round" stroke-linejoin="round"/>');
     }
     if (loopFillFinder && scene.shapes.length) {
       const shapeById = new Map(scene.shapes.map((sh) => [sh.id, sh]));
+      for (const sh of scene.shapes) {
+        if (!sh || sh.type !== 'artwork') continue;
+        const fill = resolveLoopFill(sh);
+        if (!fill) continue;
+        const d = artworkToPathD(sh);
+        if (!d) continue;
+        const fillRule = sh.fillRule === 'nonzero' ? 'nonzero' : 'evenodd';
+        const markup = '<path class="sk-static-fill" d="' + d + '" fill="' + fill + '" fill-opacity="0.35" fill-rule="' + fillRule + '" stroke="none" pointer-events="none"/>';
+        (inside && !inside.has(sh.id) ? fillDimmed : fillParts).push(markup);
+      }
       for (const { d, shapeId } of loopFillFinder(scene.joints, scene.shapes, scene.constraints || [])) {
         const fill = resolveLoopFill(shapeById.get(shapeId));
         if (!fill) continue;

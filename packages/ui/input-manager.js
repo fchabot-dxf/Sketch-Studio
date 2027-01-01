@@ -116,6 +116,8 @@ let inputCtx = defaultInputCtx;
 let isActiveFn = () => true;
 // TASK 756: the host's status line (opts.notify: Shaper's one-line toast; else the shared notification), for what the canvas menu runs (the group commands)
 let hostNotify = showNotification;
+// TASK 1210 (R2): optional host opt-in Break apart callback (Pen Plotter & Trace only; null in SketchStudio/Shaper)
+let hostBreakApart = null;
 
 // TASK 562/619: automatic touch lens — a finger is down on the canvas; the lens is ON while it draws or drags (finger hides the point it works on, lens shows it 80 px above).
 let touchPointerDown = false;
@@ -242,6 +244,7 @@ export function setupInput(svg, state, opts = {}) {
     inputCtx = opts.inputCtx || defaultInputCtx;
     isActiveFn = opts.isActive || (() => true); // P5b: gate predicate (default-on → byte-identical)
     hostNotify = typeof opts.notify === 'function' ? opts.notify : showNotification; // TASK 756
+    hostBreakApart = typeof opts.breakApart === 'function' ? opts.breakApart : null; // TASK 1210 (R2)
     setupSelectionTools(svg, state);
     setupDrawingTools(svg, state);
     watchTextOutlines(state, { notify: hostNotify }); // TASK 845
@@ -1487,6 +1490,10 @@ function openContextMenuFor(e, svg, state, { touch = false } = {}) {
         ...groupMenuActions(state, hostNotify), // TASK 756: Group / Ungroup / Enter group / Leave group
         ...textMenuActions(state, () => canvasSvg || inputCtx.getCanvasSvg?.(), hostNotify), // TASK 845: Edit text / Convert to shapes (one text selected)
         ...closePathMenuActions(state, hostNotify), // TASK 760: Close path
+        ...(hostBreakApart ? {
+            breakApartState: () => !!(state.selectedShapes && state.selectedShapes.size && (state.shapes || []).some((s) => s && s.type === 'artwork' && state.selectedShapes.has(s.id))),
+            breakApart: () => hostBreakApart(state, [...(state.selectedShapes || [])]),
+        } : {}), // TASK 1210 (R2)
     };
     const items = contextMenuItems(target.kind === 'dimension' || target.kind === 'constraint' ? target.kind : 'geometry', { target, actions });
     showContextMenu({ x: e.clientX, y: e.clientY, items, returnFocusTo: svg, touch });

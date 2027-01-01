@@ -5,6 +5,7 @@ import SettingsManager from '#core/settings-manager.js';
 import { findInference } from '#core/inference-engine.js';
 import { referenceEnds } from '#core/reference-lines.js';
 import { CURVE_KINDS } from '#core/curve-kinds.js'; // TASK 762: a bezier's body is its declared curve
+import { artworkNearestPoint } from '#core/artwork.js'; // TASK 1210: whole imported SVG artwork shapes
 import { coincidentClusters } from '#core/coincident-clusters.js'; // TASK 1073: THE reader of the coincidence relation
 
 // Find joint at screen position
@@ -81,6 +82,9 @@ function nearestPointOn(s, joints, w, svg, reachPx) {
       if (d < nearest) { nearest = d; q = p; }
     }
     return q;
+  }
+  if (s.type === 'artwork') {
+    return artworkNearestPoint(s, w, reachPx * getZoomFactor(svg));
   }
   return null;
 }

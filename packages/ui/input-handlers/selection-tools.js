@@ -221,7 +221,7 @@ export function handleSelectionPointerDown(e, svg, state, hitJoint, hitShape, hi
     if (pick && pick.shape) {
         const id = pick.shape.shape.id;
         if (pressOn('shape:' + id)) return selectChain(e, svg, state, pick.shape);
-        if (!e.shiftKey && inGeometrySelection(state, 'shape', id)) return startGroupDrag(e, svg, state, pick.shape.shape.joints[0], { kind: 'shape', id });
+        if (!e.shiftKey && inGeometrySelection(state, 'shape', id)) return startGroupDrag(e, svg, state, (pick.shape.shape.joints && pick.shape.shape.joints[0]) || null, { kind: 'shape', id });
     }
 
     // If Shift is not held, clear all selection sets before processing (single-select mode)
@@ -384,7 +384,7 @@ function selectAndDrag(e, svg, state, ids, hitShape) {
     if (!state.selectedShapes) state.selectedShapes = new Set();
     for (const id of ids) state.selectedShapes.add(id);
     const first = (state.shapes || []).find(s => s.id === ids[0]);
-    if ((state.selectedShapes.size + (state.selectedJoints ? state.selectedJoints.size : 0)) > 1) return startGroupDrag(e, svg, state, first.joints[0], null);
+    if ((state.selectedShapes.size + (state.selectedJoints ? state.selectedJoints.size : 0)) > 1) return startGroupDrag(e, svg, state, (first && first.joints && first.joints[0]) || null, null);
     return hitShape ? startShapeDrag(e, svg, state, hitShape) : true;
 }
 
@@ -416,7 +416,7 @@ function pressGroup(e, svg, state, gid, ownerId, second) {
     if (!e.shiftKey && whole) {
         const more = sel.size + (state.selectedJoints ? state.selectedJoints.size : 0) > ids.length;
         const first = (state.shapes || []).find(s => s.id === ids[0]);
-        return startGroupDrag(e, svg, state, first.joints[0], more ? { kind: 'group', ids } : null);
+        return startGroupDrag(e, svg, state, (first && first.joints && first.joints[0]) || null, more ? { kind: 'group', ids } : null);
     }
     dbg.log('selection', '[selection-tools] group selected', { gid, shapes: ids.length });
     return selectAndDrag(e, svg, state, ids, null);
@@ -598,7 +598,7 @@ function startShapeDrag(e, svg, state, hitShape) {
     const id = hitShape.shape.id;
     svg.setPointerCapture(e.pointerId);
     const initialPositions = new Map();
-    const jointIds = hitShape.shape.joints.slice();
+    const jointIds = Array.isArray(hitShape.shape.joints) ? hitShape.shape.joints.slice() : [];
     for (const id of jointIds) {
         const j = state.joints.get(id);
         if (j) initialPositions.set(id, { x: j.x, y: j.y });
@@ -763,6 +763,7 @@ export function handleSelectionPointerMove(e, svg, state) {
 // were clusters of stacked joints before; a polygon's, a slot's). findInference's attached-line tests are for a point ONE line ends on.
 const cornerDrag = (state) => state.drag.type === DRAG_TYPES.CLUSTER || curvesAtJoint(state.shapes, state.drag.id).length >= 2;
 function dragToward(e, svg, state, wpt, atPointer) {
+    if (!state.drag.body && (!state.drag.jointIds || state.drag.jointIds.length === 0)) return;
     const iters = atPointer ? (SolverConfig.QUICK_SOLVE || 8) : (SolverConfig.ITERATIONS || 500);
     const pointDrag = state.drag.type === DRAG_TYPES.JOINT || state.drag.type === DRAG_TYPES.CLUSTER;
 

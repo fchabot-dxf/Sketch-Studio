@@ -257,6 +257,8 @@ export function contextMenuItems(kind, { target, actions }) {
       ...(target && target.kind === 'joint' && actions.hasJoin && actions.hasJoin(target.id) ? [{ id: 'geo-delete-coincident', label: 'Delete Coincident', onSelect: () => actions.deleteCoincident(target.id) }] : []),
       // TASK 760: "Close path" when the selection holds an open chain it can close (#ui/close-path-actions.js: the tool's own function)
       ...(actions.closePathState && actions.closePathState() ? [{ id: 'geo-close-path', label: 'Close path', onSelect: () => actions.closePath() }] : []),
+      // TASK 1210 (R2): "Break apart" on selected artwork or group containing artwork (opt-in: Pen Plotter & Trace only)
+      ...(actions.breakApartState && actions.breakApartState() ? [{ id: 'geo-break-apart', label: 'Break apart', onSelect: () => actions.breakApart() }] : []),
       // TASK 577: sketches as layers: one entry per sketch the selection can move to (a flat list: the menu has no submenus)
       ...(actions.sketchTargets ? sketchSubmenu(actions) : []),
       ...(actions.groupState ? groupMenuItems(actions) : []), // TASK 756

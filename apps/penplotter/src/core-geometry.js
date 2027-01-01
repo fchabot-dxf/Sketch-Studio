@@ -6,6 +6,7 @@
 
 import { state, toolpathPenId, penIdForShape } from "./state.js";
 import { coreShapeToPolyline } from "#core/core-shape-to-polyline.js";
+import { artworkSubpathPolylines, artworkSignature } from "#core/artwork.js";
 import { findLoops } from "#core/loop-finder.js";
 import { loopPolygon } from "#core/loop-geometry.js";
 import { regionsFromRings } from "#core/plot/clip.js";
@@ -13,7 +14,7 @@ import { regionsFromRings } from "#core/plot/clip.js";
 // Resolve the target ids that name #core SKETCH geometry -> plotter polyline shapes (KEEP the #core id so toolpath
 // targeting / overlays / hit-tests key off it). Ids that don't name a #core shape are ignored (they name art shapes,
 // resolved by the caller against state.artLayers). Returns [] when no sketch is mounted.
-export function resolveCoreShapes(ids) {
+export function resolveCoreShapes(ids, { includeArtwork = true } = {}) {
     const cs = state.coreSketch;
     if (!cs || !cs.shapes) return [];
     const want = ids ? new Set(ids) : null;
@@ -21,44 +22,64 @@ export function resolveCoreShapes(ids) {
     for (const sh of cs.shapes) {
         if (want && !want.has(sh.id)) continue;
         if (sh.isConstruction) continue; // a drawing aid, never plotted (even when a toolpath names it)
+        if (sh.type === "artwork") {
+            if (!includeArtwork) continue;
+            for (const sp of artworkSubpathPolylines(sh)) {
+                if (sp.points.length >= 2) out.push({ id: sh.id, type: "polyline", points: sp.points });
+            }
+            continue;
+        }
         const pts = coreShapeToPolyline(sh, cs.joints);
         if (pts && pts.length >= 2) out.push({ id: sh.id, type: "polyline", points: pts });
     }
     return out;
 }
 
-// TASK 1209 / 1209b: closed regions (with holes, even-odd via clip.js regionsFromRings) formed by multi-piece
-// #core shapes (e.g. a 4-line rect or imported/traced SVG path). Single-shape closed loops (like a #core circle)
-// are skipped because resolveCoreShapes already emits them as closed polylines, so they are never filled twice.
+// TASK 1209 / 1209b / 1210: closed regions (with holes, via clip.js regionsFromRings) for Fill toolpaths.
+// Whole `artwork` shapes build their region straight from their own closed subpaths (no findLoops).
+// Multi-piece #core shapes (e.g. a 4-line rect or broken-apart SVG) use findLoops + evenodd regionsFromRings.
 export function resolveCoreLoopRegions(ids) {
     const cs = state.coreSketch;
     if (!cs || !cs.shapes || !cs.joints) return [];
     const want = ids ? new Set(ids) : null;
-    const shapes = [];
+    const artworkShapes = [];
+    const pieceShapes = [];
     for (const sh of cs.shapes) {
         if (want && !want.has(sh.id)) continue;
         if (sh.isConstruction) continue;
-        shapes.push(sh);
+        if (sh.type === "artwork") artworkShapes.push(sh);
+        else pieceShapes.push(sh);
     }
-    if (shapes.length < 2) return [];
-    const subState = { joints: cs.joints, shapes, constraints: cs.constraints || [] };
-    const shapeById = new Map(shapes.map(s => [s.id, s]));
-    const rings = [];
-    for (const loop of findLoops(subState)) {
-        if (!loop.edges || loop.edges.length < 2) continue;
-        const poly = loopPolygon(loop, subState, shapeById);
-        if (!poly || poly.length < 3) continue;
-        const pts = poly.map(p => [p.x, p.y]);
-        pts.push([pts[0][0], pts[0][1]]);
-        rings.push(pts);
+    const out = [];
+    for (const sh of artworkShapes) {
+        const rings = artworkSubpathPolylines(sh)
+            .filter(sp => sp.closed && sp.points.length >= 4)
+            .map(sp => sp.points);
+        if (!rings.length) continue;
+        const regs = regionsFromRings(rings, sh.fillRule || "evenodd");
+        for (let i = 0; i < regs.length; i++) {
+            out.push({ id: `${sh.id}_r${i}`, type: "region", outer: regs[i].outer, holes: regs[i].holes });
+        }
     }
-    if (!rings.length) return [];
-    return regionsFromRings(rings, "evenodd").map((r, i) => ({
-        id: `region_${i}`,
-        type: "region",
-        outer: r.outer,
-        holes: r.holes,
-    }));
+    if (pieceShapes.length >= 2) {
+        const subState = { joints: cs.joints, shapes: pieceShapes, constraints: cs.constraints || [] };
+        const shapeById = new Map(pieceShapes.map(s => [s.id, s]));
+        const rings = [];
+        for (const loop of findLoops(subState)) {
+            if (!loop.edges || loop.edges.length < 2) continue;
+            const poly = loopPolygon(loop, subState, shapeById);
+            if (!poly || poly.length < 3) continue;
+            const pts = poly.map(p => [p.x, p.y]);
+            pts.push([pts[0][0], pts[0][1]]);
+            rings.push(pts);
+        }
+        if (rings.length) {
+            for (const [i, r] of regionsFromRings(rings, "evenodd").entries()) {
+                out.push({ id: `region_${i}`, type: "region", outer: r.outer, holes: r.holes });
+            }
+        }
+    }
+    return out;
 }
 
 /** TASK 440: ONE shapes-of-a-toolpath function used by preview, export, and interaction.
@@ -82,7 +103,7 @@ export function collectToolpathShapes(tp) {
         }
         const rest = tp.targetShapeIds.filter(id => !found.has(id));
         if (rest.length) {
-            out.push(...resolveCoreShapes(rest));
+            out.push(...resolveCoreShapes(rest, { includeArtwork: tp.type !== "fill" }));
             if (tp.type === "fill") out.push(...resolveCoreLoopRegions(rest));
         }
         return out;
@@ -110,7 +131,7 @@ export function collectToolpathShapes(tp) {
             }
         }
         if (matchingIds.length > 0) {
-            const out = resolveCoreShapes(matchingIds);
+            const out = resolveCoreShapes(matchingIds, { includeArtwork: tp.type !== "fill" });
             if (tp.type === "fill") out.push(...resolveCoreLoopRegions(matchingIds));
             return out;
         }
@@ -144,6 +165,10 @@ export function coreSketchSig() {
     if (!cs || !cs.shapes || !cs.shapes.length) return "";
     const parts = [];
     for (const sh of cs.shapes) {
+        if (sh.type === "artwork") {
+            parts.push(sh.id + ":artwork:" + artworkSignature(sh));
+            continue;
+        }
         const js = (sh.joints || []).map(id => {
             const j = cs.joints.get(id);
             return j ? j.x.toFixed(3) + "," + j.y.toFixed(3) : "?";

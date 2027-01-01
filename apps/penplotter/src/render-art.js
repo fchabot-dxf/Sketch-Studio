@@ -10,6 +10,7 @@ import { renderPlotColorsPanel } from "./plot-colors-panel.js";
 import { renderToolpathLayersPanel } from "./toolpath-layers-panel.js";
 import { syncActiveLayerPanel } from "./active-layer-panel.js"; // TASK 454: the Active Toolpath panel follows state.activeToolpathId
 import { coreShapeToPolyline } from "#core/core-shape-to-polyline.js"; // RENDER-FIX: show the #core geometry on this canvas
+import { artworkToPathD } from "#core/artwork.js"; // TASK 1210: draw whole imported SVG artwork shapes directly
 import { paperGridMarkup } from "./paper-grid.js"; // DESIGN-PAPER-BOUNDS: shared paper+grid (also drawn on the Design canvas)
 
 // S2: opts.skipPanels redraws ONLY the canvas (geometry + overlay), leaving the ops panel DOM intact — used by op-row
@@ -69,20 +70,31 @@ function buildCoreGeometry() {
     g.setAttribute("fill", "none");
     for (const sh of cs.shapes) {
         if (sh.isConstruction) continue; // construction is a Design-stage aid, never drawn as ink
-        const pts = coreShapeToPolyline(sh, cs.joints);
-        if (!pts || pts.length < 2) continue;
-        const ptsStr = pts.map(p => `${p[0]},${p[1]}`).join(" ");
+        const isArt = sh.type === "artwork";
+        let d = null, ptsStr = null;
+        if (isArt) {
+            d = artworkToPathD(sh);
+            if (!d) continue;
+        } else {
+            const pts = coreShapeToPolyline(sh, cs.joints);
+            if (!pts || pts.length < 2) continue;
+            ptsStr = pts.map(p => `${p[0]},${p[1]}`).join(" ");
+        }
+        const makeEl = () => {
+            const el = document.createElementNS(SVG_NS, isArt ? "path" : "polyline");
+            if (isArt) el.setAttribute("d", d);
+            else el.setAttribute("points", ptsStr);
+            return el;
+        };
         if (focusIds.has(sh.id)) { // op-target halo, drawn UNDER the shape stroke
-            const halo = document.createElementNS(SVG_NS, "polyline");
-            halo.setAttribute("points", ptsStr);
+            const halo = makeEl();
             halo.setAttribute("stroke", "#ff2e88"); halo.setAttribute("stroke-width", "3");
             halo.setAttribute("stroke-opacity", "0.5"); halo.setAttribute("stroke-linecap", "round");
             halo.setAttribute("stroke-linejoin", "round"); halo.setAttribute("vector-effect", "non-scaling-stroke");
             halo.setAttribute("pointer-events", "none");
             g.appendChild(halo);
         }
-        const pl = document.createElementNS(SVG_NS, "polyline");
-        pl.setAttribute("points", ptsStr);
+        const pl = makeEl();
         // WORKFLOW-FIX: tag with the #core shape id so a canvas click can map back to the shape (selection/targeting),
         // and HIGHLIGHT the current selection (thicker blue) so "click a vector -> it selects" is visible.
         pl.setAttribute("data-shape-id", sh.id);

@@ -11,6 +11,7 @@ import { syncTargetEditingSelection } from "./toolpath-layers-panel.js"; // PP-4
 import { closedPolygonFor, pointInPolygon } from "#core/plot/fills/utils.js";
 import { crossingParams, trimSpanAt, removedSpanAt } from "./trim.js";
 import { coreShapeToPolyline } from "#core/core-shape-to-polyline.js"; // WORKFLOW-FIX: hit-test #core geometry on the canvas
+import { artworkBounds, artworkHitTest, artworkToPathD } from "#core/artwork.js"; // TASK 1210: whole imported SVG artwork shapes
 
 // Snap threshold is in SCREEN pixels — converted to mm per drag frame
 // using the current viewport scale. That way a snap engages at a constant
@@ -349,10 +350,16 @@ function updateMarquee(it) {
         const shapeNext = new Set(it.additive ? (it.initialShapeSelection || []) : []);
         if (cs && cs.shapes) for (const sh of cs.shapes) {
             if (sh.isConstruction) continue; // construction is not targetable
-            const pts = coreShapeToPolyline(sh, cs.joints);
-            if (!pts || !pts.length) continue;
             let mnx = Infinity, mny = Infinity, mxx = -Infinity, mxy = -Infinity;
-            for (const q of pts) { if (q[0] < mnx) mnx = q[0]; if (q[0] > mxx) mxx = q[0]; if (q[1] < mny) mny = q[1]; if (q[1] > mxy) mxy = q[1]; }
+            if (sh.type === "artwork") {
+                const b = artworkBounds(sh);
+                if (!b) continue;
+                mnx = b.minX; mny = b.minY; mxx = b.maxX; mxy = b.maxY;
+            } else {
+                const pts = coreShapeToPolyline(sh, cs.joints);
+                if (!pts || !pts.length) continue;
+                for (const q of pts) { if (q[0] < mnx) mnx = q[0]; if (q[0] > mxx) mxx = q[0]; if (q[1] < mny) mny = q[1]; if (q[1] > mxy) mxy = q[1]; }
+            }
             const fullyInside = mnx >= minX && mxx <= maxX && mny >= minY && mxy <= maxY;
             const touches = !(mxx < minX || mnx > maxX || mxy < minY || mny > maxY);
             if (isWindow ? fullyInside : touches) shapeNext.add(sh.id);
@@ -803,6 +810,10 @@ function coreShapeAtPoint(p, tol) {
     for (let i = cs.shapes.length - 1; i >= 0; i--) {
         const sh = cs.shapes[i];
         if (sh.isConstruction) continue; // construction is not targetable
+        if (sh.type === "artwork") {
+            if (artworkHitTest(sh, p.x, p.y, tol)) return sh.id;
+            continue;
+        }
         const pts = coreShapeToPolyline(sh, cs.joints);
         if (!pts || pts.length < 2) continue;
         const a = pts[0], b = pts[pts.length - 1];
@@ -832,10 +843,18 @@ function coreGhost(sid) {
     const cs = state.coreSketch;
     const sh = cs && cs.shapes && cs.shapes.find(s => s.id === sid);
     if (!sh) return null;
-    const pts = coreShapeToPolyline(sh, cs.joints);
-    if (!pts || pts.length < 2) return null;
-    const el = document.createElementNS(SVG_NS, "polyline");
-    el.setAttribute("points", pts.map(p => `${p[0]},${p[1]}`).join(" "));
+    let el;
+    if (sh.type === "artwork") {
+        const d = artworkToPathD(sh);
+        if (!d) return null;
+        el = document.createElementNS(SVG_NS, "path");
+        el.setAttribute("d", d);
+    } else {
+        const pts = coreShapeToPolyline(sh, cs.joints);
+        if (!pts || pts.length < 2) return null;
+        el = document.createElementNS(SVG_NS, "polyline");
+        el.setAttribute("points", pts.map(p => `${p[0]},${p[1]}`).join(" "));
+    }
     el.style.fill = "none";
     el.style.stroke = GHOST_SHAPE;
     el.style.strokeWidth = "4";

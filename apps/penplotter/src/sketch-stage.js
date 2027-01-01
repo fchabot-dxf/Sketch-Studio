@@ -20,7 +20,9 @@ import { DESIGN_CANVAS_OPTIONS, plotterBufferOptions } from './design-canvas.js'
 import { updateViewBox } from '#ui/input-manager.js';                   // UNIFY-6: apply the shared view to #design-canvas
 import { needsFit, markFitted, fitRectForDoc, fitViewport } from './viewport.js';   // UNIFY-6: one shared doc-fit across the 4 tabs
 import { closedPolygonFor } from '#core/plot/fills/utils.js';          // STYLE-3: the pipeline's OWN closed-shape test
-import { state, shapeStyle, setShapeStyle, makeShapeStyle, docSizeLabel } from './state.js'; // UNIFY-4c/STYLE-1: the style record
+import { artworkHasClosedSubpath, breakApartArtwork } from '#core/artwork.js'; // TASK 1210: whole imported SVG artwork shapes + Break apart
+import { showNotification } from '#ui/notification-manager.js';
+import { state, shapeStyle, setShapeStyle, makeShapeStyle, docSizeLabel, remapToolpathTargets } from './state.js'; // UNIFY-4c/STYLE-1: the style record
 import { installFreehandTool } from './freehand-tool.js';               // UNIFY-4b: plotter-side Freehand -> #core beziers
 import { importFileToCore } from './core-import.js';                     // UNIFY-5 / TASK 478 / TASK 566: import SVG or DXF -> #core sketch + colors (via the shared importer)
 import { mountImportDrop } from '#ui/sketch-import.js';               // TASK 566: the drop on the Design canvas
@@ -119,7 +121,8 @@ export function mountSketchStage(view, ctx = {}) {
     // A fill-only shape (stroke None, e.g. an imported <path fill="red">) still draws its outline — in the FILL
     // colour — so it never becomes invisible. Same stroke-then-fill precedence shapeColorFor declares.
     const stroke = st.stroke || st.fill || null;
-    const fill = st.fill && closedPolygonFor({ type: 'polyline', points: pts }) ? st.fill : null;
+    const closed = sh.type === 'artwork' ? artworkHasClosedSubpath(sh) : !!closedPolygonFor({ type: 'polyline', points: pts });
+    const fill = st.fill && closed ? st.fill : null;
     return { stroke, width: st.width, fill, fillOpacity: FILL_PREVIEW_OPACITY };
   };
   const staticLayer = createStaticLayer({
@@ -221,11 +224,44 @@ export function mountSketchStage(view, ctx = {}) {
     staticLayer.tick();
   };
 
+  // TASK 1210 (R2): Break apart selected `artwork` shapes (single shape or group) into editable pieces in ONE undo step,
+  // carrying shapeStyles + static marks + toolpath targeting onto the resulting pieces.
+  const handleBreakApart = (sketchState, shapeIds) => {
+    const res = breakApartArtwork(sketchState, shapeIds, {
+      onBreakApart: (replacements) => {
+        for (const { oldId, newIds } of replacements) {
+          const oldStyle = state.shapeStyles.get(oldId);
+          state.staticShapeIds.delete(oldId);
+          state.shapeStyles.delete(oldId);
+          for (const nid of newIds) {
+            if (oldStyle) state.shapeStyles.set(nid, { ...oldStyle });
+            state.staticShapeIds.add(nid);
+          }
+          remapToolpathTargets(oldId, newIds);
+        }
+      },
+    });
+    if (!res.ok) return;
+    staticLayer.markDirty();
+    renderArt();
+    const sWord = res.brokenCount === 1 ? 'shape' : 'shapes';
+    const pWord = res.piecesCount === 1 ? 'piece' : 'pieces';
+    showNotification(`Broke ${res.brokenCount.toLocaleString()} ${sWord} into ${res.piecesCount.toLocaleString()} ${pWord}.`);
+  };
+
   // Mount the shared sketcher ONCE into the stage's OWN svg (isActive gates its document-level input listeners).
-  controller = mountSketch(designCanvas, { isActive: ctx.isActive || (() => true), onRender: panelTick, isStatic: staticLayer.isStatic, shouldSolve: solveWhileEditing, ...DESIGN_CANVAS_OPTIONS }); // design-canvas.js (PERSIST-2: seedDemo false, the autosave buffer below decides what geometry to show)
+  controller = mountSketch(designCanvas, { isActive: ctx.isActive || (() => true), onRender: panelTick, isStatic: staticLayer.isStatic, shouldSolve: solveWhileEditing, breakApart: handleBreakApart, ...DESIGN_CANVAS_OPTIONS }); // design-canvas.js (PERSIST-2: seedDemo false, the autosave buffer below decides what geometry to show)
   state.coreSketch = controller.state; // UNIFY-2: a toolpath can target this #core geometry directly
-  // TASK 570: one Ctrl+Z of an import also puts back the paper size, pens and styles it set (the import's snapshot only: `asked`).
-  controller.state.hostSnapshot = { asked: true, capture: captureImportState, restore: (d) => { applyImportState(d); staticLayer.markDirty(); syncDocFields(); renderArt(); } };
+  // TASK 570 / 1210: one Ctrl+Z of an import or Break apart also puts back paper size, pens, styles, static ids and toolpaths (`asked`).
+  controller.state.hostSnapshot = {
+    asked: true,
+    capture: () => ({ ...captureImportState(), toolpaths: JSON.parse(JSON.stringify(state.toolpaths)) }),
+    restore: (d) => {
+      applyImportState(d);
+      if (d && Array.isArray(d.toolpaths)) state.toolpaths = JSON.parse(JSON.stringify(d.toolpaths));
+      staticLayer.markDirty(); syncDocFields(); renderArt();
+    },
+  };
   try { controller.engine.solve(500); } catch (_) {} // UNIFY-throttle: converge the seed once (per-frame solve is now gated)
 
   // PERSIST-2: restore the shared cross-app document (if any), then keep autosaving.

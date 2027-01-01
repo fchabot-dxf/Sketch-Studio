@@ -43,6 +43,6 @@ function paperFrame() {
  *  showDesign(): TASK 706, how the page shows its Design stage (sketch-stage.js): the shared importer calls it first, so the import lands in Design, shown. */
 export function importFileToCore(text, fileName, controller, { showDesign = null } = {}) {
   let docSet = false;
-  const res = importIntoSketch(text, fileName, controller, { showDesign, idPrefix: 'imp', frame: paperFrame, silentTags: SILENT_TAGS, inheritPaint, afterImport: (ctx) => afterImport(ctx, () => { docSet = true; }) });
+  const res = importIntoSketch(text, fileName, controller, { showDesign, idPrefix: 'imp', frame: paperFrame, silentTags: SILENT_TAGS, inheritPaint, whole: true, afterImport: (ctx) => afterImport(ctx, () => { docSet = true; }) });
   return { ...res, docSet };
 }

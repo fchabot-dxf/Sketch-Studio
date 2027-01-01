@@ -21422,3 +21422,21 @@ Plot SVG as a frozen exchange file. Each pen `<g>` now carries that pen's own `s
       - `.evidence/1209/holes.png` (MD5 `267AC17CCB615150D322AF1685BD39AA`)
     - `npm.cmd run gate:quick`: `GATE tier=quick jobs=quick=22 files=799 pass=799 fail=0 deferred=24 elapsed=141s`, `PROFILES-LEFT 0`.
     - Direct live runs (7/7 exit 0): `penplotter-autofill-1209-live`, `penplotter-panel-overflow` (`overflow=[]` at 1280/1600/1920), `penplotter-cosmetics`, `penplotter-construction-live`, `paint-1196-live`, `plot-svg-1192-live`, `phone-landscape-penplotter-live`.
+- **1209b (hole support via even-odd regions in Pen Plotter + `#core/plot/fills`):**
+  - `apps/penplotter/src/core-geometry.js`: `resolveCoreLoopRegions(ids)` combines the toolpath's multi-piece closed loops via `regionsFromRings(rings, 'evenodd')` (`packages/core/plot/clip.js`) into `{ id, type: 'region', outer, holes }` shapes (Clipper's canonical region form; single-shape closed shapes from `resolveCoreShapes` such as `#core` circles stay separate and unchanged).
+  - `packages/core/plot/fills/index.js`: added `fillRegion` in `expandLayerWithFill` for `shape.type === 'region'` (all 6 pattern generators untouched; non-region shapes follow the exact untouched path, byte-identical to `origin/main`):
+    - `concentric`: repeated `offsetRegions([shape], -inset)` emits outer + hole contours wrapping cleanly around holes.
+    - `hatch` / `crosshatch` / `zigzag` / `stipple` / `dots`: `offsetRegions([shape], -off)` when `off !== 0`, generate over each `r.outer`, then `clipOpenPaths(lines, [r])` when `r.holes.length > 0`.
+  - `apps/penplotter/src/shapes.js` & `apps/penplotter/src/preview.js`: added `case 'region'` to `shapeBounds` and `makeHitShapeElement` (`fill-rule="evenodd"` so clicking inside a hole does not hit the fill toolpath).
+  - **Tests & Evidence (`.evidence/1209/`):**
+    - Extended `tests/penplotter-autofill-1209-node.test.js`: golden byte-identical SHA-256 check across all 6 `FILL_PATTERNS` (offset 0 & 1) on rect, ellipse, circle polyline, and concave L-polyline vs `origin/main` `f207f55c` (12/12 exact matches); square ring hole-empty check and ring+island even-odd check across all 6 patterns at offset 0 & 2.
+    - Extended `tests/penplotter-autofill-1209-live.test.js`: asserts `blueHolePts === 0` (no vertices or segment midpoints inside the blue ring's inner square) in both `+ Fill` and `Fill all`.
+    - Dense 1199 photo benchmark (7,371 shapes, 8 fill toolpaths):
+      - Before (1209): `loopsMs=20.3`, `fillMs=10.3`, `recalcMs=425.7` (`totalLoops=852`, `totalFillStrokes=4330`)
+      - After (1209b): `loopsMs=75.8`, `fillMs=57.8`, `recalcMs=430.6` (`totalRegions=298`, `totalFillStrokes=4345`, +1.1% total recalc)
+    - Visually verified screenshots:
+      - `.evidence/1209/holes-after.png` (MD5 `4185A25162F9D6E626505F4D9D488B4B`; vs before `holes.png` MD5 `267AC17CCB615150D322AF1685BD39AA`)
+      - `.evidence/1209/photo-fill-after.png` (MD5 `C534DF3DE01FA02CAC935E81849CBC11`)
+      - `.evidence/1209/fill-all-after.png` (MD5 `3444CA8CC3F9E234B506836C875EBB21`)
+    - `npm.cmd run gate:quick`: `GATE tier=quick jobs=quick=22 files=823 pass=823 fail=0 elapsed=272s` (all 24 exclusive tests ran too, `PROFILES-LEFT 0`).
+    - Direct live runs (7/7 exit 0): `penplotter-autofill-1209-live`, `penplotter-panel-overflow`, `penplotter-cosmetics`, `penplotter-construction-live`, `paint-1196-live`, `plot-svg-1192-live`, `phone-landscape-penplotter-live`.

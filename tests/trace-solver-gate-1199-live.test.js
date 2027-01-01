@@ -250,9 +250,10 @@ await (async () => {
     await shot('design-after-send.png');
 
     assert.strictEqual(sendMetrics.editVisible, true, 'Send to Design opened the Edit/Design tab');
-    // Dense enough that a per-frame solve would show (oneSolveMs ~20 ms at this size). The bar was 20k before
-    // TASK 1202: SVG curves now land as ONE bezier each instead of 16 flattened lines, so this photo gives ~8.1k.
-    assert.ok(sendMetrics.jointCount >= 5000, `photo-like trace produced >= 5k joints: got ${sendMetrics.jointCount}`);
+    // TASK 1210c: Trace now lands each traced <path> as ONE whole `artwork` shape (0 non-origin joints), replacing
+    // the pre-1210 ~8k loose pieces/joints. Assert the dense photo still imports >= 100 artwork shapes with 1 joint (j_origin).
+    assert.ok(sendMetrics.shapeCount >= 100, `photo-like trace produced >= 100 whole artwork shapes: got ${sendMetrics.shapeCount}`);
+    assert.strictEqual(sendMetrics.jointCount, 1, `whole artwork import uses only j_origin (1 joint): got ${sendMetrics.jointCount}`);
     assert.strictEqual(sendMetrics.idleSolves, 0, `idle frames must not call engine.solve(): got ${sendMetrics.idleSolves} solves in ${sendMetrics.idleElapsedMs} ms (oneSolveMs=${sendMetrics.oneSolveMs}, avgFrameMs=${sendMetrics.avgFrameMs})`);
 
     // ── PHASE 2: Discrete edits in Trace's Design tab still move geometry correctly ────────────────────

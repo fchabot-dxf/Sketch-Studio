@@ -156,10 +156,11 @@ await (async () => {
         fillCount: fills.length,
       };
     })()`);
-    assert.strictEqual(openInfo.strokeCount, 2, `open 2-segment path rendered 2 strokes: ${JSON.stringify(openInfo)}`);
+    // TASK 1210c: open <path> now lands as 1 whole artwork shape (was 2 loose lines); still 0 sk-static-fill paths.
+    assert.strictEqual(openInfo.strokeCount, 1, `open 2-segment path rendered 1 whole stroke path: ${JSON.stringify(openInfo)}`);
     assert.strictEqual(openInfo.fillCount, 0, `open painted path produces 0 sk-static-fill paths: ${JSON.stringify(openInfo)}`);
     assert.ok(openInfo.strokes.every((s) => s.stroke === '#60a5fa' && s.fill === 'none'), `open path strokes stay #60a5fa with fill="none": ${JSON.stringify(openInfo)}`);
-    console.log('PASS trace-paint-1208b (open path): 0 sk-static-fill paths, 2 #60a5fa strokes with fill="none"');
+    console.log('PASS trace-paint-1208b (open path): 0 sk-static-fill paths, 1 #60a5fa whole stroke with fill="none"');
 
     // ── Phase 3: Photo-like textured colour image (1199-style shading + multi-colour regions) -> Send to Design ─
     await resetBufferLive(cdp);

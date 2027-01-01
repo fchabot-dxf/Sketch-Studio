@@ -35,6 +35,7 @@ const SCAFFOLD = `
         <div class="layer-actions">
           <button class="btn" id="addOutlineTp">+ Outline</button>
           <button class="btn" id="addFillTp">+ Fill</button>
+          <button class="btn" id="fillAllTp" title="One fill toolpath per fill colour, for every shape that has a fill">Fill all</button>
         </div>
         <div class="layer-actions">
           <button class="btn" id="exportAll" title="Select every toolpath for export">Select all</button>
@@ -61,7 +62,7 @@ const SCAFFOLD = `
 
 export function mountToolpathStage(view) {
   view.innerHTML = SCAFFOLD;
-  installToolpathLayersPanel(); // wires #addOutlineTp/#addFillTp/#exportAll/#exportNone/#recalcBtn
+  installToolpathLayersPanel(); // wires #addOutlineTp/#addFillTp/#fillAllTp/#exportAll/#exportNone/#recalcBtn
   installActiveLayerPanel(() => { recalcPreview(); renderArt(); }); // MERGE-1: fill/outline edits recompute the overlay live
   installPlotColorsPanel();     // S3-1: pens add/rename/recolor/width/delete-with-reassign (was hidden in drawHost)
   installSettingsPanel();       // S3-2: doc size / unit / feeds / pen-heights / tolerance / auto-recalc (was in Export)

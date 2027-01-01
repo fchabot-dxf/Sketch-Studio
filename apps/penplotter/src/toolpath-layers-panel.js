@@ -396,7 +396,7 @@ function el(tag, cls, text) {
 function createToolpathAndEdit(type) {
     const sel = state.selectedShapeIds;
     if (sel && sel.size > 0) {
-        createToolpathsFromSelection(type);
+        createToolpathsFromIds(type, sel);
         return;
     }
     snapshot();
@@ -431,11 +431,11 @@ function insertToolpathInStack(tp) {
     state.toolpaths.splice(at, 0, tp);
 }
 
-/** Split state.selectedShapeIds by the paint for THIS ROLE and create one toolpath per colour — the STYLE-4 model:
- *  **+Outline buckets by STROKE, +Fill buckets by FILL**, and a shape carrying None for that role is SKIPPED (it
- *  gets no pen for it). Art shapes keep the legacy pickColor fallback (_stroke||_fill / _fill||_stroke). Plot colours
- *  are matched by hex; missing pens are created via findOrCreatePlotColor — unchanged. */
-function createToolpathsFromSelection(type) {
+/** Split `ids` by the paint for THIS ROLE and create one toolpath per colour — the STYLE-4 model:
+ *  **+Outline buckets by STROKE, +Fill / Fill all buckets by FILL**, and a shape carrying None for that role is
+ *  SKIPPED (it gets no pen for it). Art shapes keep the legacy pickColor fallback (_stroke||_fill / _fill||_stroke).
+ *  Plot colours are matched by hex; missing pens are created via findOrCreatePlotColor — unchanged. */
+function createToolpathsFromIds(type, ids, { skippedAlready = 0 } = {}) {
     const artPick = (s) => (type === "outline" ? (s._stroke || s._fill) : (s._fill || s._stroke)) || "#000000";
     // STYLE-4: for #core geometry the role's paint is STRICT — no cross-fallback, so "None" actually means none.
     // A shape with NO style record is DRAWN geometry (only imports and Style edits create one), so it takes the
@@ -445,13 +445,12 @@ function createToolpathsFromSelection(type) {
         return type === "outline" ? st.stroke : st.fill;
     };
 
-    // Resolve each selected id -> { id, color }. WORKFLOW-FIX: the geometry now lives in the #core sketch (art store
+    // Resolve each id -> { id, color }. WORKFLOW-FIX: the geometry now lives in the #core sketch (art store
     // retired UNIFY-7), so resolve BOTH stores — art shapes by their _stroke/_fill, #core shapes by their DIGITAL
     // style (state.shapeStyles). Without the #core branch, a selection of drawn/imported vectors produced NO toolpath.
-    const ids = state.selectedShapeIds;
     const resolved = [];        // { id, color }
     const foundArt = new Set();
-    let skippedNone = 0;        // selected #core shapes with None for this role
+    let skippedNone = 0;        // #core shapes with None for this role
     for (const al of state.artLayers) {
         for (const s of al.shapes) if (ids.has(s.id)) { resolved.push({ id: s.id, color: artPick(s) }); foundArt.add(s.id); }
     }
@@ -502,10 +501,41 @@ function createToolpathsFromSelection(type) {
         state.activeToolpathId = firstTp.id;
         state.selectedToolpathIds = new Set([firstTp.id]);
     }
-    // STYLE-4: name the skips too, so a partly-styled selection doesn't look like it lost shapes.
-    toast(`Created ${byColor.size} ${type} toolpath${byColor.size === 1 ? "" : "s"}.`
-        + (skippedNone ? ` ${skippedNone} shape${skippedNone === 1 ? "" : "s"} skipped (no ${type === "fill" ? "fill" : "stroke"}).` : ""));
+    // STYLE-4 / TASK 1209: name any skips too, so partial results don't look like lost shapes.
+    const notes = [];
+    if (skippedNone) notes.push(`${skippedNone} shape${skippedNone === 1 ? "" : "s"} skipped (no ${type === "fill" ? "fill" : "stroke"}).`);
+    if (skippedAlready) notes.push(`${skippedAlready} already in a fill toolpath.`);
+    toast(`Created ${byColor.size} ${type} toolpath${byColor.size === 1 ? "" : "s"}.` + (notes.length ? " " + notes.join(" ") : ""));
     render();
+}
+
+/** TASK 1209: create one fill toolpath per fill colour for every #core shape that has a fill,
+ *  skipping shapes already targeted by an existing fill toolpath. Uses the same path as + Fill. */
+function fillAllFilledShapes() {
+    const cs = state.coreSketch;
+    const filledIds = [];
+    if (cs && cs.shapes) {
+        for (const sh of cs.shapes) {
+            if (sh.isConstruction) continue;
+            const st = shapeStyle(sh.id);
+            if (st && st.fill) filledIds.push(sh.id);
+        }
+    }
+    if (!filledIds.length) {
+        toast("No filled shapes — set a Fill in the Design panel's Style section.", true);
+        return;
+    }
+    const alreadyFilled = new Set();
+    for (const tp of state.toolpaths) {
+        if (tp.type !== "fill") continue;
+        for (const id of (tp.targetShapeIds || [])) alreadyFilled.add(id);
+    }
+    const todo = filledIds.filter(id => !alreadyFilled.has(id));
+    if (!todo.length) {
+        toast("All filled shapes already have a fill toolpath.");
+        return;
+    }
+    createToolpathsFromIds("fill", new Set(todo), { skippedAlready: filledIds.length - todo.length });
 }
 
 /** Move the toolpaths whose ids are in `draggedIds` to a position
@@ -710,6 +740,8 @@ export function installToolpathLayersPanel() {
     if (recalc) recalc.onclick = () => recalcPreview(); // fetchPreview re-renders on done
     $("#addOutlineTp").onclick = () => createToolpathAndEdit("outline");
     $("#addFillTp").onclick    = () => createToolpathAndEdit("fill");
+    const fillAll = $("#fillAllTp");
+    if (fillAll) fillAll.onclick = () => fillAllFilledShapes();
     $("#exportAll").onclick = () => {
         for (const tp of state.toolpaths) tp.export = true;
         render();

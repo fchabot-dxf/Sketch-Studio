@@ -6,6 +6,8 @@
 
 import { state, toolpathPenId, penIdForShape } from "./state.js";
 import { coreShapeToPolyline } from "#core/core-shape-to-polyline.js";
+import { findLoops } from "#core/loop-finder.js";
+import { loopPolygon } from "#core/loop-geometry.js";
 
 // Resolve the target ids that name #core SKETCH geometry -> plotter polyline shapes (KEEP the #core id so toolpath
 // targeting / overlays / hit-tests key off it). Ids that don't name a #core shape are ignored (they name art shapes,
@@ -20,6 +22,34 @@ export function resolveCoreShapes(ids) {
         if (sh.isConstruction) continue; // a drawing aid, never plotted (even when a toolpath names it)
         const pts = coreShapeToPolyline(sh, cs.joints);
         if (pts && pts.length >= 2) out.push({ id: sh.id, type: "polyline", points: pts });
+    }
+    return out;
+}
+
+// TASK 1209: closed polyline regions formed by multi-piece #core shapes (e.g. a 4-line rect or imported/traced
+// SVG path). Single-shape closed loops (like a #core circle) are skipped because resolveCoreShapes already emits
+// them as closed polylines, so they are never filled twice. Uses the shared #core loop finder + loopPolygon.
+export function resolveCoreLoopRegions(ids) {
+    const cs = state.coreSketch;
+    if (!cs || !cs.shapes || !cs.joints) return [];
+    const want = ids ? new Set(ids) : null;
+    const shapes = [];
+    for (const sh of cs.shapes) {
+        if (want && !want.has(sh.id)) continue;
+        if (sh.isConstruction) continue;
+        shapes.push(sh);
+    }
+    if (shapes.length < 2) return [];
+    const subState = { joints: cs.joints, shapes, constraints: cs.constraints || [] };
+    const shapeById = new Map(shapes.map(s => [s.id, s]));
+    const out = [];
+    for (const loop of findLoops(subState)) {
+        if (!loop.edges || loop.edges.length < 2) continue;
+        const poly = loopPolygon(loop, subState, shapeById);
+        if (!poly || poly.length < 3) continue;
+        const pts = poly.map(p => [p.x, p.y]);
+        pts.push([pts[0][0], pts[0][1]]);
+        out.push({ id: loop.id, type: "polyline", points: pts });
     }
     return out;
 }
@@ -44,7 +74,10 @@ export function collectToolpathShapes(tp) {
             }
         }
         const rest = tp.targetShapeIds.filter(id => !found.has(id));
-        if (rest.length) out.push(...resolveCoreShapes(rest));
+        if (rest.length) {
+            out.push(...resolveCoreShapes(rest));
+            if (tp.type === "fill") out.push(...resolveCoreLoopRegions(rest));
+        }
         return out;
     }
 
@@ -70,7 +103,9 @@ export function collectToolpathShapes(tp) {
             }
         }
         if (matchingIds.length > 0) {
-            return resolveCoreShapes(matchingIds);
+            const out = resolveCoreShapes(matchingIds);
+            if (tp.type === "fill") out.push(...resolveCoreLoopRegions(matchingIds));
+            return out;
         }
     }
 

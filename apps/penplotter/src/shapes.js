@@ -123,6 +123,14 @@ export function shapeBounds(s) {
         }
         case "path":
             return pathBounds(s.d);
+        case "region": {
+            let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+            for (const [x, y] of (s.outer || [])) {
+                if (x < minX) minX = x; if (y < minY) minY = y;
+                if (x > maxX) maxX = x; if (y > maxY) maxY = y;
+            }
+            return isFinite(minX) ? { minX, minY, maxX, maxY } : { minX: 0, minY: 0, maxX: 0, maxY: 0 };
+        }
     }
     return { minX: 0, minY: 0, maxX: 0, maxY: 0 };
 }

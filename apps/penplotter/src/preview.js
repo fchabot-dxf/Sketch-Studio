@@ -440,6 +440,13 @@ function makeHitShapeElement(shape, color = "transparent") {
             el = document.createElementNS(SVG_NS, "path");
             el.setAttribute("d", shape.d);
             break;
+        case "region": {
+            el = document.createElementNS(SVG_NS, "path");
+            const ringD = (pts) => "M " + pts.map(p => `${p[0]},${p[1]}`).join(" L ") + " Z";
+            el.setAttribute("d", [ringD(shape.outer), ...(shape.holes || []).map(ringD)].join(" "));
+            el.setAttribute("fill-rule", "evenodd");
+            break;
+        }
         default:
             return null;
     }

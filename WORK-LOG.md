@@ -21406,3 +21406,37 @@ Plot SVG as a frozen exchange file. Each pen `<g>` now carries that pen's own `s
   - Refreshed `.evidence/1208/design-fills-photo.png` (MD5 `DBC0B40B7692DE79AE761437350F9B24`, visually verified).
   - `npm.cmd run gate:quick`: `GATE tier=quick jobs=quick=22 files=798 pass=798 fail=0 deferred=24 elapsed=157s`, `PROFILES-LEFT 0`.
   - Direct live runs (5/5 exit 0): `trace-paint-1208-live`, `trace-solver-gate-1199-live`, `paint-1196-live`, `trace-colors-1195-live`, `trace-photo-1206-live`.
+## TURN 1209
+- **Pen Plotter multi-piece loop fills + automatic "Fill all" (`apps/penplotter/src/core-geometry.js`, `toolpath-stage.js`, `toolpath-layers-panel.js`):**
+  - **Part A (gap proved on `origin/main` `f207f55c`, `.evidence/1209/fail-first.log`):** importing a multi-colour SVG with filled `<path>`s + a `<circle>` into Pen Plotter and clicking Select All + `+ Fill` produced `0` preview strokes for multi-piece `<path>` colours (`#e02828` 6 shapes -> `0`, `#1e48d8` 8 shapes -> `0`) while only the single `<circle>` (`#15803d` -> `18` strokes) hatched.
+  - **Part B (`apps/penplotter/src/core-geometry.js`):** added `resolveCoreLoopRegions(ids)` using the shared `#core/loop-finder.js` `findLoops` + `#core/loop-geometry.js` `loopPolygon` (zero new loop code), skipping `isConstruction` and single-edge loops (`loop.edges.length < 2`, e.g. `#core` circles already resolved as closed polylines by `resolveCoreShapes`, so already-closed shapes are never filled twice). Called from `collectToolpathShapes(tp)` ONLY when `tp.type === "fill"`; outline toolpaths remain completely unchanged.
+  - **Part C (`apps/penplotter/src/toolpath-stage.js`, `toolpath-layers-panel.js`):** added `"Fill all"` button (`#fillAllTp`, tooltip `"One fill toolpath per fill colour, for every shape that has a fill"`) next to `+ Outline` / `+ Fill`. Refactored `createToolpathsFromSelection` into `createToolpathsFromIds(type, ids, { skippedAlready })`, shared by `+ Outline`, `+ Fill`, and `fillAllFilledShapes()` (no second copy). `Fill all` gathers all non-construction `#core` shapes with `shapeStyle(id)?.fill`, skips shapes already in an existing fill toolpath's `targetShapeIds`, and toasts `"All filled shapes already have a fill toolpath."` on a second press without adding anything.
+  - **Holes (reported, not built):** `expandLayerWithFill` hatches per region with no hole subtraction, so an outer loop's hatch covers its inner hole (and the inner loop hatches on top). In our 1209 test SVG, `1` of `5` loops lies inside another loop of the same colour (the blue ring, `.evidence/1209/holes.png`); on 1199's 8-colour photo trace, `575` of `852` loops lie inside another loop of the same colour.
+  - **Dense 1199 photo benchmark (`.evidence/1209/bench-dense-1199.mjs`, untracked):** `7,371` shapes, `8` fill toolpaths, `852` loops, `4,330` fill strokes -> `clickMs=39.5`, `shapesMs=2.1`, **`loopsMs=20.3`**, `fillMs=10.3`, `vpypeMs=103.7`, `recalcMs=425.7` (loop finding is only 20.3 ms total across all 8 toolpaths).
+  - **Tests & Evidence (`.evidence/1209/`):**
+    - New Node test `tests/penplotter-autofill-1209-node.test.js` (5/5 pass: 4-line square -> 1 region matching single rect hatch count + outline unchanged; open chain -> 0 regions; circle / art rect / closed polyline / mixed -> filled once; 2-bezier loop + construction skip; real `node-app.js` `#fillAllTp` idempotency + incremental fill).
+    - New live test `tests/penplotter-autofill-1209-live.test.js` (passes after fix: `#e02828:48`, `#1e48d8:57`, `#15803d:18` strokes; `Fill all` twice keeps count=3 with toast).
+    - Visually verified screenshots:
+      - `.evidence/1209/fill-all-before.png` (MD5 `2ABA39C31FD717802E45361A1AAA355D`)
+      - `.evidence/1209/fill-all-after.png` (MD5 `12A2B41FA3A7E14945692851CD6B79DF`)
+      - `.evidence/1209/holes.png` (MD5 `267AC17CCB615150D322AF1685BD39AA`)
+    - `npm.cmd run gate:quick`: `GATE tier=quick jobs=quick=22 files=799 pass=799 fail=0 deferred=24 elapsed=141s`, `PROFILES-LEFT 0`.
+    - Direct live runs (7/7 exit 0): `penplotter-autofill-1209-live`, `penplotter-panel-overflow` (`overflow=[]` at 1280/1600/1920), `penplotter-cosmetics`, `penplotter-construction-live`, `paint-1196-live`, `plot-svg-1192-live`, `phone-landscape-penplotter-live`.
+- **1209b (hole support via even-odd regions in Pen Plotter + `#core/plot/fills`):**
+  - `apps/penplotter/src/core-geometry.js`: `resolveCoreLoopRegions(ids)` combines the toolpath's multi-piece closed loops via `regionsFromRings(rings, 'evenodd')` (`packages/core/plot/clip.js`) into `{ id, type: 'region', outer, holes }` shapes (Clipper's canonical region form; single-shape closed shapes from `resolveCoreShapes` such as `#core` circles stay separate and unchanged).
+  - `packages/core/plot/fills/index.js`: added `fillRegion` in `expandLayerWithFill` for `shape.type === 'region'` (all 6 pattern generators untouched; non-region shapes follow the exact untouched path, byte-identical to `origin/main`):
+    - `concentric`: repeated `offsetRegions([shape], -inset)` emits outer + hole contours wrapping cleanly around holes.
+    - `hatch` / `crosshatch` / `zigzag` / `stipple` / `dots`: `offsetRegions([shape], -off)` when `off !== 0`, generate over each `r.outer`, then `clipOpenPaths(lines, [r])` when `r.holes.length > 0`.
+  - `apps/penplotter/src/shapes.js` & `apps/penplotter/src/preview.js`: added `case 'region'` to `shapeBounds` and `makeHitShapeElement` (`fill-rule="evenodd"` so clicking inside a hole does not hit the fill toolpath).
+  - **Tests & Evidence (`.evidence/1209/`):**
+    - Extended `tests/penplotter-autofill-1209-node.test.js`: golden byte-identical SHA-256 check across all 6 `FILL_PATTERNS` (offset 0 & 1) on rect, ellipse, circle polyline, and concave L-polyline vs `origin/main` `f207f55c` (12/12 exact matches); square ring hole-empty check and ring+island even-odd check across all 6 patterns at offset 0 & 2.
+    - Extended `tests/penplotter-autofill-1209-live.test.js`: asserts `blueHolePts === 0` (no vertices or segment midpoints inside the blue ring's inner square) in both `+ Fill` and `Fill all`.
+    - Dense 1199 photo benchmark (7,371 shapes, 8 fill toolpaths):
+      - Before (1209): `loopsMs=20.3`, `fillMs=10.3`, `recalcMs=425.7` (`totalLoops=852`, `totalFillStrokes=4330`)
+      - After (1209b): `loopsMs=75.8`, `fillMs=57.8`, `recalcMs=430.6` (`totalRegions=298`, `totalFillStrokes=4345`, +1.1% total recalc)
+    - Visually verified screenshots:
+      - `.evidence/1209/holes-after.png` (MD5 `4185A25162F9D6E626505F4D9D488B4B`; vs before `holes.png` MD5 `267AC17CCB615150D322AF1685BD39AA`)
+      - `.evidence/1209/photo-fill-after.png` (MD5 `C534DF3DE01FA02CAC935E81849CBC11`)
+      - `.evidence/1209/fill-all-after.png` (MD5 `3444CA8CC3F9E234B506836C875EBB21`)
+    - `npm.cmd run gate:quick`: `GATE tier=quick jobs=quick=22 files=823 pass=823 fail=0 elapsed=272s` (all 24 exclusive tests ran too, `PROFILES-LEFT 0`).
+    - Direct live runs (7/7 exit 0): `penplotter-autofill-1209-live`, `penplotter-panel-overflow`, `penplotter-cosmetics`, `penplotter-construction-live`, `paint-1196-live`, `plot-svg-1192-live`, `phone-landscape-penplotter-live`.

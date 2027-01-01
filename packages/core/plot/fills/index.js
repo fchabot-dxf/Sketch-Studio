@@ -11,9 +11,9 @@ import * as crosshatch from "./crosshatch.js"; // PP-2b-3
 import * as zigzag from "./zigzag.js";         // PP-2b-3
 import * as stipple from "./stipple.js";       // PP-2b-3
 import * as dots from "./dots.js";             // PP-2b-3
-import { closedPolygonFor, makePolylineShape, SPACING } from "./utils.js";
+import { closedPolygonFor, makeLineShape, makePolylineShape, SPACING, coerceParam } from "./utils.js";
 import { resolveParams as resolveDeclared } from "../params.js";
-import { insetPolygon } from "../clip.js";
+import { insetPolygon, offsetRegions, clipOpenPaths } from "../clip.js";
 
 // Each entry: { id, label, params:[{ key, label, type, default, unit, min? }], generate(shape, params) }.
 // params drives BOTH the UI (controls + defaults) and the pipeline (defaults merged with the layer's fill values).
@@ -84,6 +84,56 @@ export function fillPattern(id) { return BY_ID.get(id) || null; }
 // The entry's declared params resolved against the layer's fill values (TASK 453: defaults, min/max, integer: ../params.js).
 const resolveParams = (entry, fill) => resolveDeclared(entry.params, fill);
 
+const MAX_CONCENTRIC_RINGS = 500;
+
+function shapeToPoints(s) {
+  if (s.type === "line") return [[s.x1, s.y1], [s.x2, s.y2]];
+  if (s.type === "polyline" && s.points && s.points.length >= 2) return s.points;
+  return null;
+}
+
+// TASK 1209b: fill a region with holes ({ type: "region", outer, holes }, clip.js canonical form).
+// Concentric uses repeated offsetRegions so rings wrap cleanly around both outer boundaries and holes.
+// Other patterns inset via offsetRegions, generate over each outer ring, and clip to the region via clipOpenPaths.
+function fillRegion(shape, entry, params, off) {
+  const out = [];
+  if (entry.id === "concentric") {
+    const spacing = coerceParam(SPACING, params.spacing);
+    for (let i = 0; i < MAX_CONCENTRIC_RINGS; i++) {
+      const inset = off + i * spacing;
+      const rs = offsetRegions([shape], -inset);
+      if (!rs.length) {
+        if (inset > 0) break;
+        continue;
+      }
+      for (const r of rs) {
+        out.push(makePolylineShape(r.outer));
+        for (const h of r.holes) out.push(makePolylineShape(h));
+      }
+    }
+    return out;
+  }
+
+  const regions = off !== 0 ? offsetRegions([shape], -off) : [shape];
+  const genParams = off !== 0 ? { ...params, offset: 0 } : params;
+  for (const r of regions) {
+    const raw = entry.generate(makePolylineShape(r.outer), genParams);
+    if (!r.holes || r.holes.length === 0) {
+      for (const extra of raw) out.push(extra);
+      continue;
+    }
+    const lines = [];
+    for (const extra of raw) {
+      const pts = shapeToPoints(extra);
+      if (pts) lines.push(pts);
+    }
+    for (const clipped of clipOpenPaths(lines, [r])) {
+      out.push(clipped.length === 2 ? makeLineShape(clipped[0], clipped[1]) : makePolylineShape(clipped));
+    }
+  }
+  return out;
+}
+
 // The export-time shape list for `layer`: the user's drawn shapes + generated fill geometry.
 export function expandLayerWithFill(layer) {
   const out = [...layer.shapes];
@@ -96,6 +146,10 @@ export function expandLayerWithFill(layer) {
   const off = +params.offset || 0;
 
   for (const shape of layer.shapes) {
+    if (shape.type === "region") {
+      for (const extra of fillRegion(shape, entry, params, off)) out.push(extra);
+      continue;
+    }
     // offset is universal: concentric folds it into its ring schedule; every other pattern insets/bleeds the fill
     // REGION first (via clip.insetPolygon — robust on concave art) then fills the offset polygon.
     if (off !== 0 && entry.id !== "concentric") {

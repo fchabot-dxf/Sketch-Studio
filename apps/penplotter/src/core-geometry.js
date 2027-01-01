@@ -8,6 +8,7 @@ import { state, toolpathPenId, penIdForShape } from "./state.js";
 import { coreShapeToPolyline } from "#core/core-shape-to-polyline.js";
 import { findLoops } from "#core/loop-finder.js";
 import { loopPolygon } from "#core/loop-geometry.js";
+import { regionsFromRings } from "#core/plot/clip.js";
 
 // Resolve the target ids that name #core SKETCH geometry -> plotter polyline shapes (KEEP the #core id so toolpath
 // targeting / overlays / hit-tests key off it). Ids that don't name a #core shape are ignored (they name art shapes,
@@ -26,9 +27,9 @@ export function resolveCoreShapes(ids) {
     return out;
 }
 
-// TASK 1209: closed polyline regions formed by multi-piece #core shapes (e.g. a 4-line rect or imported/traced
-// SVG path). Single-shape closed loops (like a #core circle) are skipped because resolveCoreShapes already emits
-// them as closed polylines, so they are never filled twice. Uses the shared #core loop finder + loopPolygon.
+// TASK 1209 / 1209b: closed regions (with holes, even-odd via clip.js regionsFromRings) formed by multi-piece
+// #core shapes (e.g. a 4-line rect or imported/traced SVG path). Single-shape closed loops (like a #core circle)
+// are skipped because resolveCoreShapes already emits them as closed polylines, so they are never filled twice.
 export function resolveCoreLoopRegions(ids) {
     const cs = state.coreSketch;
     if (!cs || !cs.shapes || !cs.joints) return [];
@@ -42,16 +43,22 @@ export function resolveCoreLoopRegions(ids) {
     if (shapes.length < 2) return [];
     const subState = { joints: cs.joints, shapes, constraints: cs.constraints || [] };
     const shapeById = new Map(shapes.map(s => [s.id, s]));
-    const out = [];
+    const rings = [];
     for (const loop of findLoops(subState)) {
         if (!loop.edges || loop.edges.length < 2) continue;
         const poly = loopPolygon(loop, subState, shapeById);
         if (!poly || poly.length < 3) continue;
         const pts = poly.map(p => [p.x, p.y]);
         pts.push([pts[0][0], pts[0][1]]);
-        out.push({ id: loop.id, type: "polyline", points: pts });
+        rings.push(pts);
     }
-    return out;
+    if (!rings.length) return [];
+    return regionsFromRings(rings, "evenodd").map((r, i) => ({
+        id: `region_${i}`,
+        type: "region",
+        outer: r.outer,
+        holes: r.holes,
+    }));
 }
 
 /** TASK 440: ONE shapes-of-a-toolpath function used by preview, export, and interaction.

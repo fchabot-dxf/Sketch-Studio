@@ -1,19 +1,62 @@
-// tests/penplotter-autofill-1209-node.test.js — TASK 1209:
-//   1. collectToolpathShapes / resolveCoreLoopRegions for multi-piece #core loops:
-//      - 4 connected lines forming a square -> 1 closed loop region, hatched once; outline toolpath unchanged
-//      - open chain -> 0 loop regions, 0 fill strokes
+// tests/penplotter-autofill-1209-node.test.js — TASK 1209 + 1209b:
+//   0. Golden byte-identical check against origin/main (f207f55c) for every FILL_PATTERNS entry on non-region
+//      shapes (rect, ellipse, circle polyline, concave L-polyline) at offset=0 and offset=1.
+//   1. collectToolpathShapes / resolveCoreLoopRegions for multi-piece #core loops (even-odd regions with holes):
+//      - 4 connected lines forming a square -> 1 region (0 holes), hatched once; outline toolpath unchanged
+//      - open chain -> 0 regions, 0 fill strokes
 //      - single already-closed shapes (#core circle, art-layer rect, art-layer closed polyline) -> filled ONCE, not twice
-//      - 2-bezier closed loop -> 1 closed loop region, hatched
+//      - 2-bezier closed loop -> 1 region, hatched
 //      - construction lines skipped
+//      - square ring (outer + inner hole, same colour) -> EVERY FILL_PATTERNS entry leaves hole empty & fills outer band
+//      - island inside a hole (even-odd) -> empty moat stays empty, island is filled again for EVERY FILL_PATTERNS entry
 //   2. Fill all button (#fillAllTp) in the real Pen Plotter Toolpath stage (via node-app.js):
 //      - creates one fill toolpath per fill colour for every filled #core shape, skipping stroke-only shapes
 //      - pressing Fill all twice adds nothing and toasts why
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import { state, initLayers, makeToolpath, setShapeStyle, makeShapeStyle } from '../apps/penplotter/src/state.js';
 import { collectToolpathShapes, resolveCoreLoopRegions } from '../apps/penplotter/src/core-geometry.js';
-import { expandLayerWithFill } from '../packages/core/plot/fills/index.js';
+import { FILL_PATTERNS, expandLayerWithFill } from '../packages/core/plot/fills/index.js';
 import { open } from './helpers/node-app.js';
 import { importDrawing } from '../apps/penplotter/src/sketch-stage.js';
+
+// ── 0. Golden byte-identical test (captured from origin/main f207f55c BEFORE 1209b) ──
+{
+  const ORIGIN_MAIN_GOLDEN = {
+    'hatch@0':      { count: 42,  sha256: '35f12b72d2337a8ae1227080a9bff447a06dda33444a79c64eff1679ad026768' },
+    'hatch@1':      { count: 38,  sha256: 'e9a61500437c5def8c025235944c5df5b30d28120e5b3a9447f574f7aadba2ec' },
+    'concentric@0': { count: 14,  sha256: 'c2a2dd73f91c81e63eaed7930bc4d760a4b05319b1069afa45e734a5ceeb850c' },
+    'concentric@1': { count: 13,  sha256: '35e19c7a5e9663fe78674aa6080d8259b1f4102c686652d1a727cc5ea1a485e0' },
+    'crosshatch@0': { count: 84,  sha256: '692abace2e9bd30cc73c9d3190a390a7f3a802bf1cd21f27d58aed2a5036d5d0' },
+    'crosshatch@1': { count: 76,  sha256: '9166ffab1691831908a2448fa3a3a55a198b5bdd27843b947ba443664e920061' },
+    'zigzag@0':     { count: 15,  sha256: '06ecd5d0a8bcaebf1b31ea1449a4d38dfd75dfbb592052aea69417b011b1ba42' },
+    'zigzag@1':     { count: 15,  sha256: '8ab55145f868a8d38976dd3f1f4bb017affbd6325ee1bb9e4174f5988d14b4a8' },
+    'stipple@0':    { count: 217, sha256: '996f5279d383e392fcd1e167ba2401a5eb36df2bc92a98634a377dc894fefc2a' },
+    'stipple@1':    { count: 180, sha256: 'c344380cee7d5cb5512b75860aa98d6a72a684f21eff8f5aa6a9e81ed9f9843d' },
+    'dots@0':       { count: 225, sha256: '1f6e4a93680148af0d5377f13915eed9d5ef8c30aeafe68fb3dee1c38e5fdec3' },
+    'dots@1':       { count: 185, sha256: '0d9f8711a7eb9c028b364bbb0f26f37648853c29d96e23a8ac3391ee51f9525f' },
+  };
+  const circlePts = [];
+  for (let i = 0; i <= 64; i++) {
+    const t = (i / 64) * Math.PI * 2;
+    circlePts.push([25 + 12 * Math.cos(t), 25 + 12 * Math.sin(t)]);
+  }
+  const shapes = [
+    { id: 'g_rect', type: 'rect', x: 10, y: 10, w: 30, h: 20 },
+    { id: 'g_ellipse', type: 'ellipse', cx: 25, cy: 25, rx: 12, ry: 12 },
+    { id: 'g_circle_poly', type: 'polyline', points: circlePts },
+    { id: 'g_concave', type: 'polyline', points: [[0, 0], [30, 0], [30, 10], [10, 10], [10, 30], [0, 30], [0, 0]] },
+  ];
+  for (const entry of FILL_PATTERNS) {
+    for (const off of [0, 1]) {
+      const key = `${entry.id}@${off}`;
+      const res = expandLayerWithFill({ shapes, fill: { pattern: entry.id, angle: 45, spacing: 3, offset: off } }).slice(shapes.length);
+      const sha256 = crypto.createHash('sha256').update(JSON.stringify(res)).digest('hex');
+      assert.deepEqual({ count: res.length, sha256 }, ORIGIN_MAIN_GOLDEN[key], `golden mismatch for non-region ${key}`);
+    }
+  }
+  console.log(`PASS (0): golden byte-identical across all ${FILL_PATTERNS.length} FILL_PATTERNS (offset 0 & 1) vs origin/main`);
+}
 
 function fillStrokesFor(tp) {
   const targetShapes = collectToolpathShapes(tp);
@@ -44,9 +87,10 @@ function fillStrokesFor(tp) {
 
   const regions = resolveCoreLoopRegions(['l0', 'l1', 'l2', 'l3']);
   assert.equal(regions.length, 1, `4 lines forming a square -> 1 region, got ${regions.length}`);
-  assert.equal(regions[0].type, 'polyline');
-  assert.equal(regions[0].points.length, 5, 'closed square polygon has 5 points (last == first)');
-  assert.deepEqual(regions[0].points[0], regions[0].points[regions[0].points.length - 1]);
+  assert.equal(regions[0].type, 'region');
+  assert.equal(regions[0].outer.length, 5, 'closed square outer ring has 5 points (last == first)');
+  assert.deepEqual(regions[0].outer[0], regions[0].outer[regions[0].outer.length - 1]);
+  assert.equal(regions[0].holes.length, 0, 'simple square has 0 holes');
 
   // Outline toolpath is UNCHANGED (returns only the 4 lines, no loop region)
   const outTp = makeToolpath('Outline sq', 'outline');
@@ -180,6 +224,98 @@ function fillStrokesFor(tp) {
   tpBz.targetShapeIds = ['bz0', 'bz1'];
   assert.ok(fillStrokesFor(tpBz).length > 5, '2-bezier closed loop produces hatch strokes');
   console.log(`PASS (d): 2-bezier closed loop -> 1 region (${fillStrokesFor(tpBz).length} strokes), construction loop skipped`);
+}
+
+// ── 1f. Hole support + islands (even-odd) across EVERY FILL_PATTERNS entry ────
+{
+  const addSquare = (joints, shapes, prefix, x0, y0, x1, y1) => {
+    const j = [`${prefix}0`, `${prefix}1`, `${prefix}2`, `${prefix}3`];
+    joints.set(j[0], { x: x0, y: y0 });
+    joints.set(j[1], { x: x1, y: y0 });
+    joints.set(j[2], { x: x1, y: y1 });
+    joints.set(j[3], { x: x0, y: y1 });
+    const ids = [];
+    for (let i = 0; i < 4; i++) {
+      const id = `${prefix}_e${i}`;
+      shapes.push({ id, type: 'line', joints: [j[i], j[(i + 1) % 4]] });
+      ids.push(id);
+    }
+    return ids;
+  };
+  const strokePoints = (s) => (s.type === 'line' ? [[s.x1, s.y1], [s.x2, s.y2]] : (s.points || []));
+  const samplePtsAndMids = (strokes) => {
+    const pts = [];
+    for (const s of strokes) {
+      const p = strokePoints(s);
+      for (let i = 0; i < p.length; i++) {
+        pts.push(p[i]);
+        if (i + 1 < p.length) pts.push([(p[i][0] + p[i + 1][0]) / 2, (p[i][1] + p[i + 1][1]) / 2]);
+      }
+    }
+    return pts;
+  };
+
+  // (f1) Square ring: outer 0..60 + inner hole 20..40 (same fill toolpath)
+  initLayers();
+  state.artLayers = [];
+  const joints = new Map();
+  const shapes = [];
+  const ringIds = [
+    ...addSquare(joints, shapes, 'out', 0, 0, 60, 60),
+    ...addSquare(joints, shapes, 'hol', 20, 20, 40, 40),
+  ];
+  state.coreSketch = { joints, shapes, constraints: [] };
+
+  const ringRegions = resolveCoreLoopRegions(ringIds);
+  assert.equal(ringRegions.length, 1, `square ring -> 1 region, got ${ringRegions.length}`);
+  assert.equal(ringRegions[0].holes.length, 1, `square ring region has 1 hole, got ${ringRegions[0].holes.length}`);
+
+  const inHole = ([x, y]) => x > 20.05 && x < 39.95 && y > 20.05 && y < 39.95;
+  const inOuterBand = ([x, y]) => x > 0.05 && x < 59.95 && y > 0.05 && y < 59.95 && !(x >= 19.95 && x <= 40.05 && y >= 19.95 && y <= 40.05);
+  for (const off of [0, 2]) {
+    for (const entry of FILL_PATTERNS) {
+      const tp = makeToolpath(`Ring ${entry.id}`, 'fill');
+      tp.targetShapeIds = ringIds;
+      tp.fill = { pattern: entry.id, angle: 45, spacing: 3, offset: off };
+      const strokes = fillStrokesFor(tp);
+      assert.ok(strokes.length > 0, `ring ${entry.id}@${off} produced strokes`);
+      const samples = samplePtsAndMids(strokes);
+      const holeHits = samples.filter(inHole);
+      const bandHits = samples.filter(inOuterBand);
+      assert.equal(holeHits.length, 0, `ring ${entry.id}@${off} must have 0 points/midpoints inside hole, got ${holeHits.length}`);
+      assert.ok(bandHits.length > 0, `ring ${entry.id}@${off} must hatch outer band`);
+    }
+  }
+  console.log(`PASS (f1): square ring leaves hole empty & fills outer band across all ${FILL_PATTERNS.length} patterns (offset 0 & 2)`);
+
+  // (f2) Island inside a hole (even-odd): outer 0..80, hole 15..65, island 30..50
+  const joints2 = new Map();
+  const shapes2 = [];
+  const islandIds = [
+    ...addSquare(joints2, shapes2, 'o', 0, 0, 80, 80),
+    ...addSquare(joints2, shapes2, 'h', 15, 15, 65, 65),
+    ...addSquare(joints2, shapes2, 'i', 30, 30, 50, 50),
+  ];
+  state.coreSketch = { joints: joints2, shapes: shapes2, constraints: [] };
+
+  const islRegions = resolveCoreLoopRegions(islandIds);
+  assert.equal(islRegions.length, 2, `ring + island -> 2 even-odd regions, got ${islRegions.length}`);
+  assert.deepEqual(islRegions.map((r) => r.holes.length).sort(), [0, 1], 'one region has 1 hole (ring), one has 0 holes (island)');
+
+  const inMoat = ([x, y]) => (x > 15.05 && x < 64.95 && y > 15.05 && y < 64.95) && !(x >= 29.95 && x <= 50.05 && y >= 29.95 && y <= 50.05);
+  const inIsland = ([x, y]) => x > 30.05 && x < 49.95 && y > 30.05 && y < 49.95;
+  for (const off of [0, 2]) {
+    for (const entry of FILL_PATTERNS) {
+      const tp = makeToolpath(`Island ${entry.id}`, 'fill');
+      tp.targetShapeIds = islandIds;
+      tp.fill = { pattern: entry.id, angle: 45, spacing: 3, offset: off };
+      const strokes = fillStrokesFor(tp);
+      const samples = samplePtsAndMids(strokes);
+      assert.equal(samples.filter(inMoat).length, 0, `island ${entry.id}@${off} moat must be empty`);
+      assert.ok(samples.filter(inIsland).length > 0, `island ${entry.id}@${off} must fill island (even-odd)`);
+    }
+  }
+  console.log(`PASS (f2): island inside hole is filled again while moat stays empty across all ${FILL_PATTERNS.length} patterns (offset 0 & 2)`);
 }
 
 // ── 2. Real Pen Plotter UI stage test for "Fill all" via node-app.js ──────────

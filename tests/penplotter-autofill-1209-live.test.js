@@ -54,14 +54,29 @@ await (async () => {
     recalcPreview();
     await new Promise((r) => setTimeout(r, 120));
     const layers = (state.preview.cache && state.preview.cache.polylineLayers) || [];
-    const byId = new Map(layers.map((l) => [l.id, l.strokes.length]));
-    const fillTps = state.toolpaths.filter((t) => t.type === 'fill').map((t) => ({
-      id: t.id,
-      name: t.name,
-      color: toolpathColor(t).toLowerCase(),
-      targets: (t.targetShapeIds || []).length,
-      previewStrokes: byId.get(t.id) || 0,
-    }));
+    const byId = new Map(layers.map((l) => [l.id, l.strokes]));
+    const inBlueHole = ([x, y]) => x > 85.05 && x < 109.95 && y > 25.05 && y < 49.95;
+    const countPointsInBlueHole = (strokes) => {
+      let n = 0;
+      for (const st of strokes) {
+        for (let i = 0; i < st.length; i++) {
+          if (inBlueHole(st[i])) n++;
+          if (i + 1 < st.length && inBlueHole([(st[i][0] + st[i + 1][0]) / 2, (st[i][1] + st[i + 1][1]) / 2])) n++;
+        }
+      }
+      return n;
+    };
+    const fillTps = state.toolpaths.filter((t) => t.type === 'fill').map((t) => {
+      const strokes = byId.get(t.id) || [];
+      return {
+        id: t.id,
+        name: t.name,
+        color: toolpathColor(t).toLowerCase(),
+        targets: (t.targetShapeIds || []).length,
+        previewStrokes: strokes.length,
+        pointsInBlueHole: countPointsInBlueHole(strokes),
+      };
+    });
     const prevMode = state.settings.export_files;
     state.settings.export_files = 'toolpath';
     const gcode = buildGcodeEntries().map((e) => ({ name: e.name, g1Count: (e.content.match(/^G1 X/gm) || []).length }));
@@ -99,9 +114,11 @@ await (async () => {
       assert.ok(tp, `missing fill toolpath for ${color}: ${JSON.stringify(p1.fillTps)}`);
       assert.ok(tp.previewStrokes > 0, `fill toolpath ${color} produced 0 preview strokes (gap: multi-piece paths not closed into loops): ${JSON.stringify(p1.fillTps)}`);
     }
+    const blueP1 = p1.fillTps.find((t) => t.color === '#1e48d8');
+    assert.equal(blueP1.pointsInBlueHole, 0, `blue ring hole must have 0 fill points/midpoints inside, got ${blueP1.pointsInBlueHole}`);
     const gcodeWithMoves = p1.gcode.filter((g) => g.g1Count > 0);
     assert.equal(gcodeWithMoves.length, 3, `all 3 fill toolpaths must emit G1 draw moves in G-code, got ${JSON.stringify(p1.gcode)}`);
-    console.log(`PASS Phase 1 (+Fill on multi-piece paths): ${p1.fillTps.map((t) => `${t.color}:${t.previewStrokes}strokes`).join(', ')}`);
+    console.log(`PASS Phase 1 (+Fill on multi-piece paths + hole empty): ${p1.fillTps.map((t) => `${t.color}:${t.previewStrokes}strokes`).join(', ')}, blueHolePts=${blueP1.pointsInBlueHole}`);
 
     // ── Phase 2 (Part C): "Fill all" button (no selection), idempotent on second click ──
     await resetBufferLive(cdp);
@@ -137,11 +154,13 @@ await (async () => {
       const tp = p2.fillTps.find((t) => t.color === color);
       assert.ok(tp && tp.previewStrokes > 0, `Fill all toolpath ${color} must produce fill strokes: ${JSON.stringify(p2.fillTps)}`);
     }
+    const blueP2 = p2.fillTps.find((t) => t.color === '#1e48d8');
+    assert.equal(blueP2.pointsInBlueHole, 0, `Fill all blue ring hole must have 0 fill points/midpoints inside, got ${blueP2.pointsInBlueHole}`);
     assert.equal(p2.hasPlotSvg, true, 'Fill all produces polylines in plot.svg');
     await sleep(200);
     await shot('fill-all-after.png');
 
-    // Capture zoomed crop of the blue ring (outer + inner hole) showing hatch covering the hole (HOLES report)
+    // Capture zoomed crop of the blue ring (outer + inner hole) showing the hole is empty (TASK 1209b)
     if (process.env.EVIDENCE_DIR) {
       const ringClip = await evalJs(`(() => {
         const lines = [...document.querySelectorAll('[data-layer="core-geometry"] polyline[stroke="#1e48d8"]')];
@@ -155,7 +174,7 @@ await (async () => {
         const pad = 28;
         return { x: Math.max(0, Math.floor(x0 - pad)), y: Math.max(0, Math.floor(y0 - pad)), width: Math.ceil(x1 - x0 + pad * 2), height: Math.ceil(y1 - y0 + pad * 2), scale: 2 };
       })()`);
-      if (ringClip) await shot('holes.png', ringClip);
+      if (ringClip) await shot('holes-after.png', ringClip);
     }
 
     // Second click on Fill all: adds nothing, toast says so

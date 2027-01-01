@@ -7,6 +7,8 @@
  */
 
 import { mountSketch, solveWhileEditing } from '#ui/sketch-canvas.js';
+import { breakApartArtwork } from '#core/artwork.js'; // TASK 1210c: Break apart whole artwork into editable pieces
+import { showNotification } from '#ui/notification-manager.js';
 import { createStaticLayer } from '#ui/static-layer.js'; // TASK 1201: shared static underlay layer (with Pen Plotter)
 import { createToolRibbon } from '#ui/tool-ribbon.js';
 import { importIntoSketch } from '#ui/sketch-import.js';
@@ -51,12 +53,34 @@ export function mountEdit({ isActive, getHostData, hostRevision = null, applyHos
     resolveLoopFill: traceLoopFill,
   });
 
+  // TASK 1210c (R2): Break apart selected `artwork` shapes (single shape or group) into editable pieces in ONE undo step,
+  // dropping the old artwork id(s) from staticLayer and marking the new pieces static (Ctrl+Z restores via hostSnapshot).
+  const handleBreakApart = (sketchState, shapeIds) => {
+    const res = breakApartArtwork(sketchState, shapeIds, {
+      onBreakApart: (replacements) => {
+        if (!staticLayer) return;
+        const ids = new Set(staticLayer.getIds());
+        for (const { oldId, newIds } of replacements) {
+          ids.delete(oldId);
+          for (const nid of newIds) ids.add(nid);
+        }
+        staticLayer.setIds([...ids]);
+      },
+    });
+    if (!res.ok) return;
+    if (staticLayer) staticLayer.markDirty();
+    const sWord = res.brokenCount === 1 ? 'shape' : 'shapes';
+    const pWord = res.piecesCount === 1 ? 'piece' : 'pieces';
+    showNotification(`Broke ${res.brokenCount.toLocaleString()} ${sWord} into ${res.piecesCount.toLocaleString()} ${pWord}.`);
+  };
+
   designController = mountSketch(svgEl, {
     isActive,
     seedDemo: false,
     grid: true,
     isStatic: staticLayer.isStatic,
     shouldSolve: solveWhileEditing,
+    breakApart: handleBreakApart,
     onRender: () => { staticLayer.tick(); if (sidePanel) sidePanel.tick(); },
   }); // the buffer below decides what geometry (if any) to show; TASK 1199/1201: shared solveWhileEditing + staticLayer
   // TASK 1201: one Ctrl+Z of an import also restores staticShapeIds (import snapshot only: `asked`).
@@ -117,6 +141,7 @@ export function importToEdit(text, name) {
   if (!designController) return { ok: false, message: 'Edit canvas not ready' };
   return importIntoSketch(text, name || 'Traced', designController, {
     idPrefix: 'tr',
+    whole: true, // TASK 1210c: land each SVG element as ONE whole `artwork` shape (holes native; Break apart to edit)
     inheritPaint, // TASK 1196: each shape keeps its element's colour as its #core/document.js `paint`
     afterImport: ({ shapes }) => { if (staticLayer) staticLayer.mark(shapes); },
   });

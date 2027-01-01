@@ -14,7 +14,7 @@
 // Each host declares only its marked set (optional) and its `resolveStyle(shape, pts)` callback.
 
 import { coreShapeToPolyline } from '#core/core-shape-to-polyline.js';
-import { artworkToPathD } from '#core/artwork.js';
+import { artworkHasClosedSubpath, artworkToPathD } from '#core/artwork.js';
 import { enteredShapes } from '#core/group-model.js';
 import { visibleScene } from '#core/sketch-model.js';
 import { createProfileFillLoops } from '#ui/profile-fill.js';
@@ -151,8 +151,11 @@ export function createStaticLayer({
     }
     if (loopFillFinder && scene.shapes.length) {
       const shapeById = new Map(scene.shapes.map((sh) => [sh.id, sh]));
+      let hasNonArtwork = false;
       for (const sh of scene.shapes) {
-        if (!sh || sh.type !== 'artwork') continue;
+        if (!sh) continue;
+        if (sh.type !== 'artwork') { hasNonArtwork = true; continue; }
+        if (!artworkHasClosedSubpath(sh)) continue;
         const fill = resolveLoopFill(sh);
         if (!fill) continue;
         const d = artworkToPathD(sh);
@@ -161,11 +164,13 @@ export function createStaticLayer({
         const markup = '<path class="sk-static-fill" d="' + d + '" fill="' + fill + '" fill-opacity="0.35" fill-rule="' + fillRule + '" stroke="none" pointer-events="none"/>';
         (inside && !inside.has(sh.id) ? fillDimmed : fillParts).push(markup);
       }
-      for (const { d, shapeId } of loopFillFinder(scene.joints, scene.shapes, scene.constraints || [])) {
-        const fill = resolveLoopFill(shapeById.get(shapeId));
-        if (!fill) continue;
-        const markup = '<path class="sk-static-fill" d="' + d + '" fill="' + fill + '" fill-opacity="0.35" fill-rule="evenodd" stroke="none" pointer-events="none"/>';
-        (inside && !inside.has(shapeId) ? fillDimmed : fillParts).push(markup);
+      if (hasNonArtwork) {
+        for (const { d, shapeId } of loopFillFinder(scene.joints, scene.shapes, scene.constraints || [])) {
+          const fill = resolveLoopFill(shapeById.get(shapeId));
+          if (!fill) continue;
+          const markup = '<path class="sk-static-fill" d="' + d + '" fill="' + fill + '" fill-opacity="0.35" fill-rule="evenodd" stroke="none" pointer-events="none"/>';
+          (inside && !inside.has(shapeId) ? fillDimmed : fillParts).push(markup);
+        }
       }
     }
     const body = fillParts.length ? [...fillParts, ...parts] : parts;

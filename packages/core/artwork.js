@@ -257,6 +257,41 @@ export function artworkHitTest(shape, x, y, tol = 0.5) {
   return shape.fillRule === 'evenodd' ? parity : winding !== 0;
 }
 
+/** Number of subpaths in an `artwork` shape (read by selection-readout without touching `subpaths` outside artwork.js). */
+export function artworkSubpathCount(shape) {
+  return Array.isArray(shape && shape.subpaths) ? shape.subpaths.length : 0;
+}
+
+function segIntersectsBox(ax, ay, bx, by, x1, y1, x2, y2) {
+  let t0 = 0, t1 = 1;
+  const dx = bx - ax, dy = by - ay;
+  const clip = (p, q) => {
+    if (Math.abs(p) < 1e-12) return q >= 0;
+    const r = q / p;
+    if (p < 0) { if (r > t1) return false; if (r > t0) t0 = r; }
+    else { if (r < t0) return false; if (r < t1) t1 = r; }
+    return true;
+  };
+  return clip(-dx, ax - x1) && clip(dx, x2 - ax) && clip(-dy, ay - y1) && clip(dy, y2 - ay);
+}
+
+/** Marquee hit test for an `artwork` shape against world box `{ x1, y1, x2, y2 }` in `'window'` or `'crossing'` mode. */
+export function artworkMarqueeHit(shape, { x1, y1, x2, y2 }, mode) {
+  const b = artworkBounds(shape);
+  if (!b) return false;
+  if (mode === 'window') return b.minX >= x1 && b.maxX <= x2 && b.minY >= y1 && b.maxY <= y2;
+  if (b.maxX < x1 || b.minX > x2 || b.maxY < y1 || b.minY > y2) return false;
+  for (const sp of artworkSubpathPolylines(shape)) {
+    const pts = sp.points;
+    for (let i = 0; i < pts.length; i++) {
+      const [px, py] = pts[i];
+      if (px >= x1 && px <= x2 && py >= y1 && py <= y2) return true;
+      if (i > 0 && segIntersectsBox(pts[i - 1][0], pts[i - 1][1], px, py, x1, y1, x2, y2)) return true;
+    }
+  }
+  return artworkHitTest(shape, (x1 + x2) / 2, (y1 + y2) / 2, 0);
+}
+
 /**
  * TASK 1210 (R2 / R5): Break apart selected `artwork` shapes into editable `#core` pieces (lines/beziers),
  * reusing the ONE `importSvgGeometry(..., { whole: false })` converter — zero second converter.

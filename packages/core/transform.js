@@ -18,6 +18,7 @@ import { measureResidual } from './constraint-verifier.js';
 import { snapshotSolverState, restoreSolverState } from './solver/engine.js';
 import { SolverConfig } from './solver-config.js';
 import { transformText } from './text.js'; // TASK 845: a text's baseline turns and its size scales with its group
+import { mapArtworkPoints } from './artwork.js'; // TASK 1210: rewrite artwork subpaths immutably on transform
 import { registryFacet, constraintType, dimensionOf } from './constraint-registry.js'; // TASK 1056: the declared constraint types' rows (their `transform` facet; TASK 1059: and `quarterTurn`)
 
 // THE effect of a rotate / a uniform scale on a constraint whose operands are ALL inside the group (design audit section 2.2, approved),
@@ -80,6 +81,7 @@ export function transformShapes(state, shapeIds, op) {
     if (s.type === 'circle' && Number.isFinite(s.radius)) s.radius *= (op.scale ?? 1);
     if (s.type === 'bezier') { if (Array.isArray(s.c1)) s.c1 = tp(s.c1); if (Array.isArray(s.c2)) s.c2 = tp(s.c2); }
     if (s.type === 'text') transformText(s, op); // TASK 845: its letters are member curves (rewritten above); the text's own rotation / size follow
+    if (s.type === 'artwork') s.subpaths = mapArtworkPoints(s.subpaths, (p) => transformPoint(p, op)); // TASK 1210: direct world-mm subpaths rewritten immutably
   }
   return { joints: [...joints], shapes };
 }
@@ -89,6 +91,14 @@ export function transformShapes(state, shapeIds, op) {
 export function groupBox(state, gid) {
   const ids = new Set(shapesInGroup(state, gid));
   const b = computeGeometryBounds({ joints: state.joints, shapes: (state.shapes || []).filter((s) => ids.has(s.id)) });
+  return b ? { ...b, cx: (b.minX + b.maxX) / 2, cy: (b.minY + b.maxY) / 2 } : null;
+}
+
+/** TASK 1210: axis-aligned box of a single shape (used by transform-box for a lone ungrouped artwork). */
+export function shapeBox(state, shapeId) {
+  const s = ((state && state.shapes) || []).find((x) => x && x.id === shapeId);
+  if (!s) return null;
+  const b = computeGeometryBounds({ joints: state.joints, shapes: [s] });
   return b ? { ...b, cx: (b.minX + b.maxX) / 2, cy: (b.minY + b.maxY) / 2 } : null;
 }
 
@@ -139,9 +149,17 @@ export function planGroupTransform(state, gid, op) {
   const { members, inside } = insideConstraints(state, gid);
   // a fixed point inside (a Lock on a member, or a member coincident with a fixed point / the origin): the same rule as a drag
   const driving = (state.constraints || []).filter((c) => c && !c.isDriven && !c.driven);
-  if (rotating || scaling) for (const jid of members) {
-    const held = [...getCoincidentJoints(jid, driving)].some((id) => id === 'j_origin' || (state.joints.get(id) || {}).fixed);
-    if (held) return { ok: false, reason: `a point of ${name} is fixed: unlock it to ${verb}` };
+  if (rotating || scaling) {
+    const shapeSet = new Set(shapeIds);
+    for (const s of (state.shapes || [])) {
+      if (s && s.type === 'artwork' && shapeSet.has(s.id) && s.fixed === true) {
+        return { ok: false, reason: `an artwork shape of ${name} is locked: unlock it to ${verb}` };
+      }
+    }
+    for (const jid of members) {
+      const held = [...getCoincidentJoints(jid, driving)].some((id) => id === 'j_origin' || (state.joints.get(id) || {}).fixed);
+      if (held) return { ok: false, reason: `a point of ${name} is fixed: unlock it to ${verb}` };
+    }
   }
   const turns = rotating ? quarterTurns(angle) : 0;
   const swaps = [], removes = [], references = [], scales = [];
@@ -222,6 +240,7 @@ export function transformBreaks(state, before) {
  *  geometry tied to the group gives way first and the group shifts only where its outside constraints demand; then the plain solve the app's
  *  frame runs. `iters`: the quick pass while the handle moves, the full one on release. */
 export function settleTransform(state, jointIds, iters = SolverConfig.ITERATIONS || 500) {
+  if (!jointIds || !jointIds.length) return { converged: true };
   const pulled = (jointIds || []).map((id) => [id, state.joints.get(id)]).filter(([, j]) => j && !j.fixed);
   for (const [, j] of pulled) j.dragTarget = { x: j.x, y: j.y };
   try {
@@ -254,6 +273,24 @@ export function runGroupTransform(state, gid, op, { confirmed = false } = {}) {
     const names = [...new Set(broke.map(constraintLabel))];
     return { ok: false, reason: `it would break ${names.slice(0, 3).join(', ')}${names.length > 3 ? ` and ${names.length - 3} more` : ''} (tied to geometry that cannot follow)` };
   }
+  return { ok: true, plan };
+}
+
+/** TASK 1210: plan & run a transform on a lone ungrouped artwork shape (same rewrite path as groups, zero solver joints). */
+export function planShapeTransform(state, shapeId, op) {
+  const angle = op.angle || 0, scale = op.scale ?? 1;
+  const rotating = Math.abs(angle) > 1e-12, scaling = Math.abs(scale - 1) > 1e-12;
+  const s = ((state && state.shapes) || []).find((x) => x && x.id === shapeId);
+  if (!s) return { ok: false, reason: 'shape not found' };
+  if (!(scale > 0)) return { ok: false, reason: 'a scale must be more than 0 %' };
+  const verb = rotating && scaling ? 'rotate or scale' : rotating ? 'rotate' : 'scale';
+  if ((rotating || scaling) && s.fixed === true) return { ok: false, reason: `this artwork is locked: unlock it to ${verb}` };
+  return { ok: true, gid: null, shapeIds: [shapeId], joints: [], swaps: [], removes: [], references: [], scales: [], confirm: 0 };
+}
+export function runShapeTransform(state, shapeId, op) {
+  const plan = planShapeTransform(state, shapeId, op);
+  if (!plan.ok) return plan;
+  applyGroupTransform(state, plan, op);
   return { ok: true, plan };
 }
 

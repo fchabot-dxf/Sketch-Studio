@@ -47,7 +47,9 @@ export function shapeLockJoints(state, shape) {
 
 // THE single predicate for "is this shape locked?" (selectionLockState, toggleFixedSelection, svg-renderer).
 export function isShapeLocked(state, shape) {
-  if (!shape || !Array.isArray(shape.joints) || shape.joints.length === 0) return false;
+  if (!shape) return false;
+  if (shape.type === 'artwork') return shape.fixed === true;
+  if (!Array.isArray(shape.joints) || shape.joints.length === 0) return false;
   if (isScalarRadiusCircle(shape) && shape.fixed !== true) return false;
   const jids = shapeLockJoints(state, shape);
   return jids.length > 0 && jids.every((id) => isJointLocked(state && state.joints, id));
@@ -59,7 +61,7 @@ export function lockTargets(state, selectionOnly = false) {
   const circles = new Set();
   const addShape = (s) => {
     if (!s) return;
-    if (isScalarRadiusCircle(s)) circles.add(s);
+    if (isScalarRadiusCircle(s) || s.type === 'artwork') circles.add(s);
     for (const jid of shapeLockJoints(state, s)) jointIds.add(jid);
   };
 

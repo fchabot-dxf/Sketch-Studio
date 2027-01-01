@@ -19,6 +19,7 @@ import { makeArc } from './shapes.js';
 import { newShapeId } from './shape-id.js';
 import { inertEntities, inActiveSketch } from './sketch-model.js';
 import { copyGroups } from './group-model.js'; // TASK 756: a copy of a whole user group is a group
+import { mapArtworkPoints } from './artwork.js'; // TASK 1210: mirror artwork subpaths immutably
 
 // How each shape kind is copied and linked. `centre`: joints[0] is linked by the CIRCLE form of the symmetric ({ shapes: [s, s'], line }:
 // centres mirror + radii equal) instead of a point pair; `copy(copy, src, M)`: the kind's own data mirrored (M = the mirror of a point);
@@ -41,6 +42,12 @@ export const MIRROR_KINDS = Object.freeze({
     copy: (copy, src, M) => {
       const c1 = M({ x: src.c1[0], y: src.c1[1] }), c2 = M({ x: src.c2[0], y: src.c2[1] });
       copy.c1 = [c1.x, c1.y]; copy.c2 = [c2.x, c2.y];
+    },
+  },
+  artwork: {
+    copy: (copy, src, M) => {
+      copy.subpaths = mapArtworkPoints(src.subpaths, M);
+      if (src.paint) copy.paint = { stroke: src.paint.stroke || null, fill: src.paint.fill || null };
     },
   },
 });
